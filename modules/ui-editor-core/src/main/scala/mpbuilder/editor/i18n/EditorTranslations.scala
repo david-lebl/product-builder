@@ -146,6 +146,9 @@ object EditorTranslations:
       |ve-issue-empty-text = Empty text box
       |ve-issue-missing-image = Photo is missing — upload it again
       |ve-issue-not-uploaded = Photo is only stored on this device
+      |ve-issue-empty-cut = Die-cut contour is empty — add artwork or choose a standard shape
+      |ve-issue-cut-islands = Die-cut splits into { $count } separate pieces — increase the border or gap bridge to merge them
+      |ve-issue-cut-sharp = Die-cut has a sharp corner ({ $angle }°) that may tear during cutting
       |
       |# Review
       |ve-review-title = Check your design
@@ -299,6 +302,9 @@ object EditorTranslations:
       |ve-issue-empty-text = Prázdné textové pole
       |ve-issue-missing-image = Fotka chybí — nahrajte ji znovu
       |ve-issue-not-uploaded = Fotka je uložená jen v tomto zařízení
+      |ve-issue-empty-cut = Obrys výseku je prázdný — přidejte grafiku nebo vyberte standardní tvar
+      |ve-issue-cut-islands = Výsek se rozpadá na { $count } samostatné části — zvyšte okraj nebo propojení mezer
+      |ve-issue-cut-sharp = Výsek obsahuje ostrý roh ({ $angle }°), který se při řezání může trhat
       |
       |ve-review-title = Zkontrolujte svůj návrh
       |ve-review-subtitle = Takto budou stránky vypadat po oříznutí. Zkontrolujte prosím pravopis, data a fotky.

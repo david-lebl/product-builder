@@ -20,6 +20,7 @@ object HomeView:
     DesignProductKind.WallCalendar -> Icon.Calendar,
     DesignProductKind.DeskCalendar -> Icon.Calendar,
     DesignProductKind.PhotoBook    -> Icon.Book,
+    DesignProductKind.Sticker      -> Icon.Tag,
     DesignProductKind.Custom       -> Icon.Sparkles,
   )
 

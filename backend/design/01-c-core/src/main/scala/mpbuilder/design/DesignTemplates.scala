@@ -36,7 +36,9 @@ object DesignPresets:
     case DesignProductKind.DeskCalendar =>
       DesignFormat(210, 148, bleedMm = 3, safeMarginMm = 6, binding = Some(BindingGuide(BindingEdge.Top, 9)))
     case DesignProductKind.PhotoBook => DesignFormat(210, 210, bleedMm = 3, safeMarginMm = 8)
-    case DesignProductKind.Custom    => DesignFormat(210, 297, bleedMm = 3, safeMarginMm = 5)
+    case DesignProductKind.Sticker =>
+      DesignFormat(80, 80, bleedMm = 2, safeMarginMm = 3, cut = Some(CutSpec(CutKind.ThruCut, CutShape.Ellipse)))
+    case DesignProductKind.Custom => DesignFormat(210, 297, bleedMm = 3, safeMarginMm = 5)
 
   def pagePolicy(kind: DesignProductKind): PagePolicy = kind match
     case DesignProductKind.BusinessCard => PagePolicy(1, 2)
@@ -46,6 +48,7 @@ object DesignPresets:
     case DesignProductKind.WallCalendar => PagePolicy(13, 13)
     case DesignProductKind.DeskCalendar => PagePolicy(13, 13)
     case DesignProductKind.PhotoBook    => PagePolicy(12, 60, step = 2)
+    case DesignProductKind.Sticker      => PagePolicy(1, 1)
     case DesignProductKind.Custom       => PagePolicy(1, 100)
 
   /** Maps a storefront category to the editor product kind (by category id / name keywords). */
@@ -58,6 +61,7 @@ object DesignPresets:
     else if id.contains("flyer") then DesignProductKind.Flyer
     else if id.contains("poster") || id.contains("banner") || id.contains("roll-up") then DesignProductKind.Poster
     else if id.contains("booklet") || id.contains("photobook") || id.contains("photo-book") then DesignProductKind.PhotoBook
+    else if id.contains("sticker") || id.contains("label") then DesignProductKind.Sticker
     else if pageCount.exists(_ > 2) then DesignProductKind.PhotoBook
     else DesignProductKind.Custom
 
@@ -69,6 +73,7 @@ object DesignPresets:
     case DesignProductKind.WallCalendar => LocalizedString("Wall calendar", "Nástěnný kalendář")
     case DesignProductKind.DeskCalendar => LocalizedString("Desk calendar", "Stolní kalendář")
     case DesignProductKind.PhotoBook    => LocalizedString("Photo book", "Fotokniha")
+    case DesignProductKind.Sticker      => LocalizedString("Sticker", "Samolepka")
     case DesignProductKind.Custom       => LocalizedString("Custom design", "Vlastní návrh")
 
 /** Ready-made photo arrangements that can be applied to any page ("Layouts" panel). */
@@ -140,6 +145,7 @@ object DesignTemplates:
   private val Indigo    = DesignColor.unsafe("#4f46e5")
   private val DeepBlue  = DesignColor.unsafe("#1e1b4b")
   private val Coral     = DesignColor.unsafe("#f97316")
+  private val Gold      = DesignColor.unsafe("#f59e0b")
   private val Forest    = DesignColor.unsafe("#166534")
   private val Sand      = DesignColor.unsafe("#f5efe6")
   private val Muted     = DesignColor.unsafe("#6b7280")
@@ -517,6 +523,100 @@ object DesignTemplates:
     }
     inner
 
+  // ── Stickers ─────────────────────────────────────────────────────────────
+
+  private def stickerCircleBadge(ctx: TemplateContext): DesignDocument =
+    val base = formatOf(ctx, DesignProductKind.Sticker)
+    val f    = base.copy(cut = Some(CutSpec(CutKind.ThruCut, CutShape.Ellipse, BorderFill.FullBleed)))
+    val (w, h) = (f.trimWidthMm, f.trimHeightMm)
+    val l    = ctx.language
+    val ids  = Ids("stk")
+    val page = DesignPage(
+      pid(1),
+      PageRole.Single,
+      Fill.Gradient(Indigo, DeepBlue, 135),
+      Vector(
+        DesignElement(
+          ids.next(),
+          Placement(w * 0.08, h * 0.08, w * 0.84, h * 0.84),
+          ElementContent.Shape(ShapeKind.Ellipse, Fill.NoFill, Some(Stroke(White, 0.7, StrokeDash.Dashed))),
+        ),
+        DesignElement(
+          ids.next(),
+          Placement(w * 0.42, h * 0.16, w * 0.16, h * 0.16),
+          ElementContent.Clipart(ClipartKind.Star, Gold),
+        ),
+        text(
+          ids,
+          Placement(w * 0.16, h * 0.36, w * 0.68, h * 0.24),
+          tr(l)("HANDMADE", "RUČNÍ PRÁCE"),
+          TextStyle(fontKey = "bebas", sizePt = sizeFor(f, 0.18), color = White, align = TextHAlign.Center, verticalAlign = TextVAlign.Middle, letterSpacingEm = 0.08),
+        ),
+        text(
+          ids,
+          Placement(w * 0.2, h * 0.62, w * 0.6, h * 0.16),
+          tr(l)("Crafted with care", "Vyrobeno s péčí"),
+          TextStyle(fontKey = "montserrat", sizePt = sizeFor(f, 0.065), weight = 600, color = Gold, align = TextHAlign.Center, verticalAlign = TextVAlign.Middle),
+        ),
+      ),
+    )
+    doc(ctx.copy(format = Some(f)), DesignProductKind.Sticker, Vector(page))
+
+  private def stickerRoundedLabel(ctx: TemplateContext): DesignDocument =
+    val base = formatOf(ctx, DesignProductKind.Sticker)
+    val r    = math.min(base.trimWidthMm, base.trimHeightMm) * 0.12
+    val f    = base.copy(cut = Some(CutSpec(CutKind.KissCut, CutShape.Rectangle(r), BorderFill.Material, backingPaddingMm = 4.0)))
+    val (w, h, m) = (f.trimWidthMm, f.trimHeightMm, f.safeMarginMm)
+    val l    = ctx.language
+    val ids  = Ids("lbl")
+    val page = DesignPage(
+      pid(1),
+      PageRole.Single,
+      Fill.Solid(Sand),
+      Vector(
+        DesignElement(
+          ids.next(),
+          Placement(m + 2, m + 2, w - 2 * (m + 2), h - 2 * (m + 2)),
+          ElementContent.Shape(ShapeKind.Rectangle, Fill.NoFill, Some(Stroke(Forest, 0.8)), cornerRadiusMm = math.max(1.0, r - m)),
+        ),
+        text(
+          ids,
+          Placement(m + 5, h * 0.22, w - 2 * (m + 5), h * 0.28),
+          tr(l)("ORGANIC", "BIO KVALITA"),
+          TextStyle(fontKey = "playfair", sizePt = sizeFor(f, 0.16), weight = 700, color = Forest, align = TextHAlign.Center, verticalAlign = TextVAlign.Middle),
+        ),
+        text(
+          ids,
+          Placement(m + 5, h * 0.54, w - 2 * (m + 5), h * 0.22),
+          tr(l)("Small batch · 100% natural", "Malá šarže · 100% přírodní"),
+          TextStyle(fontKey = "inter", sizePt = sizeFor(f, 0.065), weight = 500, color = Ink, align = TextHAlign.Center, verticalAlign = TextVAlign.Middle),
+        ),
+      ),
+    )
+    doc(ctx.copy(format = Some(f)), DesignProductKind.Sticker, Vector(page))
+
+  private def stickerScallopedPhoto(ctx: TemplateContext): DesignDocument =
+    val base = formatOf(ctx, DesignProductKind.Sticker)
+    val f    = base.copy(cut = Some(CutSpec(CutKind.ThruCut, CutShape.ScallopedBadge(14), BorderFill.Material)))
+    val (w, h) = (f.trimWidthMm, f.trimHeightMm)
+    val l    = ctx.language
+    val ids  = Ids("scp")
+    val page = DesignPage(
+      pid(1),
+      PageRole.Single,
+      Fill.Solid(White),
+      Vector(
+        photo(ids, Placement(w * 0.15, h * 0.15, w * 0.7, h * 0.52)),
+        text(
+          ids,
+          Placement(w * 0.18, h * 0.7, w * 0.64, h * 0.16),
+          tr(l)("YOUR LOGO", "VAŠE LOGO"),
+          TextStyle(fontKey = "montserrat", sizePt = sizeFor(f, 0.095), weight = 700, color = Ink, align = TextHAlign.Center, verticalAlign = TextVAlign.Middle),
+        ),
+      ),
+    )
+    doc(ctx.copy(format = Some(f)), DesignProductKind.Sticker, Vector(page))
+
   // ── Blank ────────────────────────────────────────────────────────────────
 
   def blank(ctx: TemplateContext, kind: DesignProductKind): DesignDocument =
@@ -557,6 +657,12 @@ object DesignTemplates:
       LocalizedString("Photo left, month right", "Fotka vlevo, měsíc vpravo"), Coral, deskCalendar),
     DesignTemplate("photobook-classic", DesignProductKind.PhotoBook, LocalizedString("Classic photo book", "Klasická fotokniha"),
       LocalizedString("Cover and varied photo layouts", "Obálka a různá rozvržení fotek"), Ink, photoBook),
+    DesignTemplate("sticker-circle-badge", DesignProductKind.Sticker, LocalizedString("Circle badge", "Kruhový odznak"),
+      LocalizedString("Round die-cut badge with bold typography", "Kulatá tvarově vysekaná samolepka s výrazným textem"), Indigo, stickerCircleBadge),
+    DesignTemplate("sticker-rounded-label", DesignProductKind.Sticker, LocalizedString("Rounded label", "Zaoblený štítek"),
+      LocalizedString("Kiss-cut product label with rounded corners", "Nářezový produktový štítek se zaoblenými rohy"), Forest, stickerRoundedLabel),
+    DesignTemplate("sticker-scalloped-photo", DesignProductKind.Sticker, LocalizedString("Scalloped logo", "Vroubkované logo"),
+      LocalizedString("Die-cut scalloped sticker ready for your graphic", "Tvarová vroubkovaná samolepka pro vaši grafiku"), Coral, stickerScallopedPhoto),
   )
 
   def forKind(kind: DesignProductKind): List[DesignTemplate] =

@@ -349,3 +349,8 @@ object InspectorView:
     case IssueKind.EmptyText              => ctrl.i18n.t("ve-issue-empty-text")
     case IssueKind.MissingImage           => ctrl.i18n.t("ve-issue-missing-image")
     case IssueKind.NotUploaded            => ctrl.i18n.t("ve-issue-not-uploaded")
+    case IssueKind.EmptyCutPath           => ctrl.i18n.t("ve-issue-empty-cut")
+    case IssueKind.DisconnectedCutIslands(n) =>
+      ctrl.i18n.t("ve-issue-cut-islands", Dict("count" -> n.toString))
+    case IssueKind.SharpCutCorners(deg) =>
+      ctrl.i18n.t("ve-issue-cut-sharp", Dict("angle" -> deg.toString))

@@ -160,7 +160,159 @@ class DesignCoreSpec extends Test[Any]:
       assert(DesignPresets.kindForCategory("cat-business-cards") == DesignProductKind.BusinessCard)
       assert(DesignPresets.kindForCategory("cat-calendars") == DesignProductKind.WallCalendar)
       assert(DesignPresets.kindForCategory("cat-roll-ups") == DesignProductKind.Poster)
+      assert(DesignPresets.kindForCategory("cat-stickers") == DesignProductKind.Sticker)
       assert(DesignPresets.kindForCategory("cat-cups") == DesignProductKind.Custom)
+    }
+  }
+
+  "Die-cut geometry & contour tracing" - {
+    def makeMask(w: Int, h: Int, bounds: Rect)(opaque: (Int, Int) => Boolean): AlphaMask =
+      val bytes = new Array[Byte](w * h)
+      var y     = 0
+      while y < h do
+        var x = 0
+        while x < w do
+          bytes(y * w + x) = if opaque(x, y) then 255.toByte else 0.toByte
+          x += 1
+        y += 1
+      AlphaMask(w, h, bytes, bounds)
+
+    "parametric cut shapes produce closed contours fitting the trim box" in {
+      val box = Rect(0, 0, 80, 60)
+      val shapes = List(
+        CutShape.Rectangle(0),
+        CutShape.Rectangle(8),
+        CutShape.Ellipse,
+        CutShape.Pill,
+        CutShape.Polygon(6, 0),
+        CutShape.Polygon(6, 4),
+        CutShape.Star(5, 0.5),
+        CutShape.Heart,
+        CutShape.Arch,
+        CutShape.ScallopedBadge(12),
+      )
+      shapes.foreach { s =>
+        val path = CutGeometry.shapePath(s, box)
+        assert(path.nonEmpty, s.toString)
+        assert(CutGeometry.outerLoopCount(path) == 1, s.toString)
+        val b = CutGeometry.bounds(path).get
+        assert(b.width > 50 && b.height > 40, s"$s bounds $b")
+        assert(CutGeometry.containsPoint(path, Point(box.centerX, box.centerY)), s"$s should contain center")
+        val d = CutGeometry.toSvgPathD(path)
+        assert(d.startsWith("M") && d.endsWith("Z"), s.toString)
+      }
+      // Circle area ≈ π r² (r = 40 -> ~5026.5 mm²)
+      val circle = CutGeometry.shapePath(CutShape.Ellipse, Rect(0, 0, 80, 80))
+      val area   = CutGeometry.area(circle.contours.head)
+      assert(math.abs(area - math.Pi * 40 * 40) < 25.0, s"circle area $area")
+    }
+
+    "auto-contour traces a transparent shape with accurate outward offset and live field reuse" in {
+      // 100x100 px covering 100x100 mm (1 px/mm): centered 40x40 mm opaque square at [30..70, 30..70]
+      val mask  = makeMask(100, 100, Rect(0, 0, 100, 100))((x, y) => x >= 30 && x < 70 && y >= 30 && y < 70)
+      val field = ContourTracer.buildDistanceField(mask, maxExpandMm = 10.0)
+      val r1    = ContourTracer.traceFromField(field, TraceOptions(offsetMm = 1.0, bridgeGapsMm = 0.0, smoothingMm = 0.25))
+      val r2    = ContourTracer.traceFromField(field, TraceOptions(offsetMm = 5.0, bridgeGapsMm = 0.0, smoothingMm = 0.25))
+
+      assert(r1.hasTransparency && r1.islandCount == 1 && r1.holeCount == 0)
+      assert(r2.islandCount == 1)
+      val b1 = CutGeometry.bounds(r1.path).get
+      val b2 = CutGeometry.bounds(r2.path).get
+      // 40 mm square + 2*offset on each axis
+      assert(math.abs(b1.width - 42.0) < 2.0 && math.abs(b1.height - 42.0) < 2.0, s"b1=$b1")
+      assert(math.abs(b2.width - 50.0) < 2.0 && math.abs(b2.height - 50.0) < 2.0, s"b2=$b2")
+      assert(CutGeometry.area(r2.path.contours.head) > CutGeometry.area(r1.path.contours.head))
+    }
+
+    "auto-contour bridges gaps between nearby islands when bridgeGapsMm is enabled" in {
+      // Two 20x20 mm squares separated by a 4 mm gap (x in [20..40) and [44..64), y in [40..60))
+      val mask = makeMask(100, 100, Rect(0, 0, 100, 100)) { (x, y) =>
+        y >= 40 && y < 60 && ((x >= 20 && x < 40) || (x >= 44 && x < 64))
+      }
+      val separate = ContourTracer.trace(mask, TraceOptions(offsetMm = 0.5, bridgeGapsMm = 0.0))
+      val merged   = ContourTracer.trace(mask, TraceOptions(offsetMm = 1.0, bridgeGapsMm = 3.0))
+      assert(separate.islandCount == 2, s"expected 2 separate islands, got ${separate.islandCount}")
+      assert(merged.islandCount == 1, s"expected merged single island, got ${merged.islandCount}")
+    }
+
+    "auto-contour handles interior holes, fully opaque images and empty masks" in {
+      // Thick ring: outer radius 32 mm, inner hole radius 14 mm centered at (50, 50)
+      val ring = makeMask(100, 100, Rect(0, 0, 100, 100)) { (x, y) =>
+        val d = math.hypot(x - 50.0, y - 50.0)
+        d <= 32.0 && d >= 14.0
+      }
+      val noHoles   = ContourTracer.trace(ring, TraceOptions(offsetMm = 1.0, bridgeGapsMm = 0.0, includeHoles = false))
+      val withHoles = ContourTracer.trace(ring, TraceOptions(offsetMm = 1.0, bridgeGapsMm = 0.0, includeHoles = true))
+      assert(noHoles.islandCount == 1 && noHoles.holeCount == 0 && noHoles.path.contours.size == 1)
+      assert(withHoles.islandCount == 1 && withHoles.holeCount == 1 && withHoles.path.contours.size == 2)
+
+      val opaque = makeMask(40, 40, Rect(0, 0, 40, 40))((_, _) => true)
+      val rOp    = ContourTracer.trace(opaque, TraceOptions(offsetMm = 0.0, bridgeGapsMm = 0.0))
+      assert(!rOp.hasTransparency && rOp.islandCount == 1)
+
+      val empty = makeMask(40, 40, Rect(0, 0, 40, 40))((_, _) => false)
+      val rEm   = ContourTracer.trace(empty)
+      assert(rEm.path.isEmpty && rEm.islandCount == 0)
+    }
+
+    "preflight checks empty cut paths, disconnected islands, sharp corners and shaped safe area" in {
+      val baseDoc = DesignTemplates.blank(ctxEn, DesignProductKind.Sticker)
+
+      // 1. Empty AutoContour → Error
+      val emptyCut = DesignOps.setCutShape(baseDoc, CutShape.AutoContour())
+      val emptyIssues = DesignPreflight.check(emptyCut)
+      assert(emptyIssues.exists(i => i.severity == IssueSeverity.Error && i.kind == IssueKind.EmptyCutPath))
+
+      // 2. Disconnected islands: flagged on ThruCut, allowed on KissCut
+      val twoLoops = VectorPath(
+        Vector(
+          CutGeometry.roundedRect(Rect(5, 25, 25, 25), 2),
+          CutGeometry.roundedRect(Rect(50, 25, 25, 25), 2),
+        )
+      )
+      val thruIslands = DesignOps.updateAutoContourPath(emptyCut, twoLoops)
+      assert(DesignPreflight.check(thruIslands).exists(_.kind == IssueKind.DisconnectedCutIslands(2)))
+      val kissIslands = DesignOps.setCutKind(thruIslands, CutKind.KissCut)
+      assert(!DesignPreflight.check(kissIslands).exists(_.kind.isInstanceOf[IssueKind.DisconnectedCutIslands]))
+
+      // 3. Sharp star tips → SharpCutCorners warning
+      val spiky = DesignOps.setCutShape(baseDoc, CutShape.Star(points = 8, innerRatio = 0.2))
+      assert(DesignPreflight.check(spiky).exists(_.kind.isInstanceOf[IssueKind.SharpCutCorners]))
+
+      // 4. Shaped safe area: text in corner of an 80x80 circular sticker is inside rectangular safeBox [3..77]
+      //    but outside the circle!
+      val cornerText = DesignElement(ElementId.unsafe("corner-txt"), Placement(5, 5, 12, 8), ElementContent.Text("Hi", TextStyle(sizePt = 10)))
+      val centerText = DesignElement(ElementId.unsafe("center-txt"), Placement(25, 35, 30, 10), ElementContent.Text("Ok", TextStyle(sizePt = 10)))
+      val withTexts  = DesignOps.addElement(DesignOps.addElement(baseDoc, baseDoc.pages.head.id, cornerText), baseDoc.pages.head.id, centerText)
+      val safeIssues = DesignPreflight.check(withTexts).filter(_.kind == IssueKind.OutsideSafeArea)
+      assert(safeIssues.map(_.elementId).contains(Some(cornerText.id)))
+      assert(!safeIssues.map(_.elementId).contains(Some(centerText.id)))
+    }
+
+    "SVG renderer clips preview to cut contour, shows kiss-cut backing and toggles cut-line layer" in {
+      val doc  = DesignTemplates.instantiate(DesignTemplates.find("sticker-rounded-label").get, ctxEn)
+      val page = doc.pages.head
+      val prev = DesignSvg.renderPage(doc, page, RenderOptions(_ => None, RenderMode.Preview, idPrefix = "s", clipToTrim = true))
+      assert(prev.contains("""clip-rule="evenodd""""))
+      assert(prev.contains("stroke-dasharray")) // kiss-cut preview outline
+      assert(!prev.contains("""data-ve-layer="cut""""))
+
+      val printClean = DesignSvg.renderPage(doc, page, RenderOptions(_ => None, RenderMode.Print, idPrefix = "p"))
+      assert(!printClean.contains("""data-ve-layer="cut""""))
+
+      val withCut = DesignSvg.renderPage(doc, page, RenderOptions(_ => None, RenderMode.Editor, idPrefix = "e", includeCutLines = true))
+      assert(withCut.contains("""data-ve-layer="cut""""))
+      assert(withCut.contains("""data-ve-cut="kiss-cut""""))
+      assert(withCut.contains("""data-ve-cut="backing""""))
+    }
+
+    "validation rejects invalid cut specifications" in {
+      val base = DesignTemplates.blank(ctxEn, DesignProductKind.Sticker)
+      assert(DesignValidation.validate(DesignOps.setCutShape(base, CutShape.Polygon(2, 0))).isFailure)
+      assert(DesignValidation.validate(DesignOps.setCutShape(base, CutShape.Star(5, 1.5))).isFailure)
+      assert(DesignValidation.validate(DesignOps.setCutShape(base, CutShape.Rectangle(-2))).isFailure)
+      val nanPath = VectorPath(Vector(VectorContour(Point(Double.NaN, 0), Vector(PathSegment.LineTo(Point(10, 10))))))
+      assert(DesignValidation.validate(DesignOps.setCutShape(base, CutShape.AutoContour(cachedPath = nanPath))).isFailure)
     }
   }
 

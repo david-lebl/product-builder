@@ -223,3 +223,33 @@ object DesignOps:
           case _                             => e
       ))
     ))
+
+  // ── Die-cut / kiss-cut ───────────────────────────────────────────────────
+
+  def setCutSpec(doc: DesignDocument, cut: Option[CutSpec]): DesignDocument =
+    doc.copy(format = doc.format.copy(cut = cut))
+
+  def updateCutSpec(doc: DesignDocument)(f: CutSpec => CutSpec): DesignDocument =
+    doc.format.cut match
+      case Some(spec) => doc.copy(format = doc.format.copy(cut = Some(f(spec))))
+      case None       => doc
+
+  def setCutShape(doc: DesignDocument, shape: CutShape): DesignDocument =
+    val next = doc.format.cut match
+      case Some(spec) => spec.copy(shape = shape)
+      case None       => CutSpec(shape = shape)
+    setCutSpec(doc, Some(next))
+
+  def setCutKind(doc: DesignDocument, kind: CutKind): DesignDocument =
+    updateCutSpec(doc)(_.copy(kind = kind))
+
+  def setCutBorderFill(doc: DesignDocument, fill: BorderFill): DesignDocument =
+    updateCutSpec(doc)(_.copy(borderFill = fill))
+
+  /** Updates the cached Bézier contour when `AutoContour` is active on the document. */
+  def updateAutoContourPath(doc: DesignDocument, path: VectorPath): DesignDocument =
+    updateCutSpec(doc) { spec =>
+      spec.shape match
+        case ac: CutShape.AutoContour => spec.copy(shape = ac.copy(cachedPath = path))
+        case _                        => spec
+    }
