@@ -35,11 +35,79 @@ object EditorTranslations:
       |
       |# Tool rail
       |ve-tab-templates = Templates
+      |ve-tab-cut = Cut & Finish
       |ve-tab-text = Text
       |ve-tab-photos = Photos
       |ve-tab-elements = Elements
       |ve-tab-background = Background
       |ve-tab-layouts = Layouts
+      |
+      |# Cut & Finish
+      |ve-cut-mode = Cut type
+      |ve-cut-none = Straight
+      |ve-cut-thru = Die-cut
+      |ve-cut-kiss = Kiss-cut
+      |ve-cut-backing = Backing margin (mm)
+      |ve-cut-shape = Cut shape
+      |ve-cut-shape-rect = Square
+      |ve-cut-shape-rounded = Rounded
+      |ve-cut-shape-circle = Circle
+      |ve-cut-shape-pill = Pill
+      |ve-cut-shape-hexagon = Hexagon
+      |ve-cut-shape-star = Star
+      |ve-cut-shape-heart = Heart
+      |ve-cut-shape-arch = Arch
+      |ve-cut-shape-badge = Badge
+      |ve-cut-shape-auto = Auto-contour
+      |ve-cut-corner-radius = Corner radius (mm)
+      |ve-cut-sides = Polygon sides
+      |ve-cut-star-points = Star points
+      |ve-cut-star-inner = Inner depth
+      |ve-cut-scallops = Scallops
+      |ve-cut-auto-title = Automatic contour
+      |ve-cut-auto-hint = Traces transparent PNG, WebP or SVG artwork into a smooth plotter cut path.
+      |ve-cut-auto-source = Trace source
+      |ve-cut-auto-whole = Whole design
+      |ve-cut-auto-element = Selected image
+      |ve-cut-auto-offset = Border width (mm)
+      |ve-cut-auto-bridge = Merge gaps (mm)
+      |ve-cut-auto-smooth = Smoothness (mm)
+      |ve-cut-auto-holes = Cut interior holes
+      |ve-cut-auto-strip-bg = Remove solid white background
+      |ve-cut-auto-retrace = Retrace contour
+      |ve-cut-auto-status-tracing = Tracing contour…
+      |ve-cut-auto-status-ready = Ready — 1 contiguous sticker
+      |ve-cut-auto-status-islands = { $count } separate pieces — increase border or merge gaps
+      |ve-cut-auto-status-opaque = Image has no transparency — enable background removal or pick a standard shape
+      |ve-cut-auto-status-empty = Add artwork on the page to trace a contour
+      |ve-cut-border-fill = Border fill
+      |ve-cut-fill-material = Material
+      |ve-cut-fill-bleed = Full bleed
+      |ve-cut-fill-solid = Solid colour
+      |ve-cut-download-svg = Download CutContour SVG
+      |
+      |# Material & 3D Preview
+      |ve-mat-title = Material preview
+      |ve-mat-hint = Visual preview only — does not alter print CMYK colours.
+      |ve-mat-white-gloss = White gloss
+      |ve-mat-white-matte = White matte
+      |ve-mat-clear = Clear vinyl
+      |ve-mat-holographic = Holographic
+      |ve-mat-silver = Metallic silver
+      |ve-mat-gold = Metallic gold
+      |ve-mat-glitter = Glitter
+      |ve-mat-kraft = Kraft paper
+      |ve-mat-white-ink = White ink underprint
+      |ve-mat-white-ink-hint = Keeps printed colours opaque so the special material shows only in unprinted areas. Turn off for a full metallic / translucent look.
+      |ve-mat-backdrop = Surface backdrop
+      |ve-bg-studio-lbl = Studio
+      |ve-bg-grid-lbl = Grid
+      |ve-bg-laptop-lbl = Dark laptop
+      |ve-bg-wall-lbl = Light wall
+      |ve-bg-bottle-lbl = Bottle
+      |ve-3d-toggle = 3D Preview
+      |ve-3d-back = Back to 2D editor
+      |ve-3d-hint = Move pointer over the sticker to tilt and inspect holographic / glossy reflections. Double-click to reset.
       |
       |ve-templates-hint = Start from a ready-made layout. Your photos are moved into the new template.
       |ve-templates-confirm = Replace the current design with this template? You can undo it.
@@ -53,7 +121,7 @@ object EditorTranslations:
       |ve-text-hint = Double-click text on the page to edit it. Fonts are print-licensed and embedded in the final PDF.
       |
       |ve-photos-upload = Upload photos
-      |ve-photos-hint = JPG, PNG or WebP. Photos stay on your device until you order. Drag them straight onto a photo frame.
+      |ve-photos-hint = JPG, PNG, WebP or SVG. Transparent PNG/WebP/SVG images support automatic die-cut contouring.
       |ve-photos-empty = No photos yet
       |ve-photos-add-slot = Add photo frame
       |
@@ -193,11 +261,79 @@ object EditorTranslations:
       |ve-status-failed = Uložení selhalo
       |
       |ve-tab-templates = Šablony
+      |ve-tab-cut = Výsek a povrch
       |ve-tab-text = Text
       |ve-tab-photos = Fotky
       |ve-tab-elements = Prvky
       |ve-tab-background = Pozadí
       |ve-tab-layouts = Rozvržení
+      |
+      |# Výsek a povrch
+      |ve-cut-mode = Typ výseku
+      |ve-cut-none = Rovný ořez
+      |ve-cut-thru = Tvarový výsek
+      |ve-cut-kiss = Nářez (kiss-cut)
+      |ve-cut-backing = Okraj podkladu (mm)
+      |ve-cut-shape = Tvar výseku
+      |ve-cut-shape-rect = Čtverec
+      |ve-cut-shape-rounded = Zaoblený
+      |ve-cut-shape-circle = Kruh
+      |ve-cut-shape-pill = Pilulka
+      |ve-cut-shape-hexagon = Šestiúhelník
+      |ve-cut-shape-star = Hvězda
+      |ve-cut-shape-heart = Srdce
+      |ve-cut-shape-arch = Oblouk
+      |ve-cut-shape-badge = Odznak
+      |ve-cut-shape-auto = Auto-obrys
+      |ve-cut-corner-radius = Zaoblení rohů (mm)
+      |ve-cut-sides = Počet stran
+      |ve-cut-star-points = Počet cípů
+      |ve-cut-star-inner = Hloubka cípů
+      |ve-cut-scallops = Počet obloučků
+      |ve-cut-auto-title = Automatický obrys
+      |ve-cut-auto-hint = Převede průhledné PNG, WebP nebo SVG na hladkou řezací křivku pro plotr.
+      |ve-cut-auto-source = Zdroj obrysu
+      |ve-cut-auto-whole = Celý návrh
+      |ve-cut-auto-element = Vybraný obrázek
+      |ve-cut-auto-offset = Šířka okraje (mm)
+      |ve-cut-auto-bridge = Propojení mezer (mm)
+      |ve-cut-auto-smooth = Vyhlazení (mm)
+      |ve-cut-auto-holes = Vyříznout vnitřní otvory
+      |ve-cut-auto-strip-bg = Odstranit jednobarevné bílé pozadí
+      |ve-cut-auto-retrace = Přepočítat obrys
+      |ve-cut-auto-status-tracing = Počítám obrys…
+      |ve-cut-auto-status-ready = Připraveno — 1 souvislá samolepka
+      |ve-cut-auto-status-islands = { $count } samostatné části — zvyšte okraj nebo propojení mezer
+      |ve-cut-auto-status-opaque = Obrázek nemá průhlednost — zapněte odstranění pozadí nebo zvolte standardní tvar
+      |ve-cut-auto-status-empty = Přidejte grafiku na stránku pro výpočet obrysu
+      |ve-cut-border-fill = Výplň okraje
+      |ve-cut-fill-material = Materiál
+      |ve-cut-fill-bleed = Na spad
+      |ve-cut-fill-solid = Plná barva
+      |ve-cut-download-svg = Stáhnout SVG s CutContour
+      |
+      |# Materiál a 3D náhled
+      |ve-mat-title = Náhled materiálu
+      |ve-mat-hint = Pouze vizuální náhled — nemění tiskové barvy CMYK.
+      |ve-mat-white-gloss = Bílý lesk
+      |ve-mat-white-matte = Bílý mat
+      |ve-mat-clear = Čirý vinyl
+      |ve-mat-holographic = Holografický
+      |ve-mat-silver = Metalická stříbrná
+      |ve-mat-gold = Metalická zlatá
+      |ve-mat-glitter = Třpytivý
+      |ve-mat-kraft = Kraftový papír
+      |ve-mat-white-ink = Bílý podtisk
+      |ve-mat-white-ink-hint = Zachová barvy krycí a speciální efekt vynikne v nepotištěných místech. Vypněte pro plný metalický / průsvitný efekt.
+      |ve-mat-backdrop = Podklad náhledu
+      |ve-bg-studio-lbl = Studio
+      |ve-bg-grid-lbl = Mřížka
+      |ve-bg-laptop-lbl = Tmavý notebook
+      |ve-bg-wall-lbl = Světlá stěna
+      |ve-bg-bottle-lbl = Láhev
+      |ve-3d-toggle = 3D náhled
+      |ve-3d-back = Zpět do 2D editoru
+      |ve-3d-hint = Přejeďte kurzorem přes samolepku pro náklon a odlesky holografické fólie. Dvojklikem resetujete.
       |
       |ve-templates-hint = Začněte z hotového rozvržení. Vaše fotky se přesunou do nové šablony.
       |ve-templates-confirm = Nahradit současný návrh touto šablonou? Lze to vrátit zpět.
@@ -211,7 +347,7 @@ object EditorTranslations:
       |ve-text-hint = Text upravíte dvojklikem na stránce. Písma mají licenci pro tisk a vloží se do výsledného PDF.
       |
       |ve-photos-upload = Nahrát fotky
-      |ve-photos-hint = JPG, PNG nebo WebP. Fotky zůstávají ve vašem zařízení až do objednání. Přetáhněte je rovnou do rámečku.
+      |ve-photos-hint = JPG, PNG, WebP nebo SVG. Průhledné PNG/WebP/SVG obrázky podporují automatický tvarový výsek.
       |ve-photos-empty = Zatím žádné fotky
       |ve-photos-add-slot = Přidat rámeček na fotku
       |

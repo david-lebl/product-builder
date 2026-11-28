@@ -41,6 +41,9 @@ final case class DesignOnlineRequest(
     trimSize: Dimension2D,
     pageCount: Option[Int],
     designId: Option[DesignId],
+    materialId: Option[MaterialId] = None,
+    finishIds: List[FinishId] = Nil,
+    usesWhiteInk: Boolean = false,
 )
 
 /** A design confirmed in the Visual Editor, attached to the line as its artwork (proof until the PDF pipeline exists). */

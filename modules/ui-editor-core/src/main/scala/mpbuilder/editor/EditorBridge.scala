@@ -34,3 +34,4 @@ object EditorBridge:
   val UploadAttr: String      = "ve-upload"
   val TextInputAttr: String   = "ve-text-input"
   val PhotoAttr: String       = "ve-photo"
+  val TiltStageAttr: String   = "ve-tilt-stage"

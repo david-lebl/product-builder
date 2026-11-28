@@ -19,7 +19,10 @@ object EditorView:
         SidePanels.rail(ctrl),
         SidePanels.panel(ctrl),
         div.cssClass("ve-stage")(
-          CanvasView.render(ctrl),
+          ctrl.materialPreview.map(_.mode3D).render {
+            case true  => MaterialPreviewView.render(ctrl)
+            case false => CanvasView.render(ctrl)
+          },
           pageStrip(ctrl),
         ),
         InspectorView.render(ctrl),
@@ -65,6 +68,15 @@ object EditorView:
       },
       ctrl.showGuides.render { g =>
         iconToggle(Icon.Ruler, "Guides", g, ctrl.showGuides.set(!g))
+      },
+      ctrl.materialPreview.map(_.mode3D).render { is3d =>
+        button
+          .cssClass(if is3d then "mp-btn mp-btn-primary mp-btn-sm ve-3d-btn" else "mp-btn mp-btn-secondary mp-btn-sm ve-3d-btn")
+          .aria("pressed", is3d.toString)
+          .onClick(ctrl.toggle3DPreview)(
+            Icons(Icon.Sparkles, 15),
+            span(ctrl.i18n.t("ve-3d-toggle")).cssClass("ve-hide-sm"),
+          )
       },
       saveIndicator(ctrl),
       button
@@ -126,11 +138,12 @@ object EditorView:
     ctrl.reviewOpen.render {
       case false => (UI.empty: UI)
       case true =>
-        ctrl.doc.combineLatest(ctrl.assetUrls).combineLatest(ctrl.language).render { case ((d, urls), lang) =>
+        ctrl.doc.combineLatest(ctrl.assetUrls).combineLatest(ctrl.language).combineLatest(ctrl.materialPreview).render { case (((d, urls), lang), mp) =>
           val issues  = DesignPreflight.check(d)
           val errors  = issues.count(_.severity == IssueSeverity.Error)
           val warns   = issues.count(_.severity == IssueSeverity.Warning)
           val proof   = DesignSvg.renderPage(d, d.pages.head, RenderOptions(urls.get, RenderMode.Preview, "dl", clipToTrim = true))
+          val cutSvg  = d.format.cut.map(_ => DesignSvg.renderPage(d, d.pages.head, RenderOptions(urls.get, RenderMode.Print, "cut", clipToTrim = false, includeCutLines = true)))
           div.cssClass("mp-modal-backdrop ve-review-backdrop")(
             div.cssClass("mp-modal ve-review").role("dialog").aria("modal", "true")(
               div.cssClass("ve-review-head")(
@@ -141,7 +154,10 @@ object EditorView:
               div.cssClass("ve-review-pages")(
                 d.pages.toList.map { page =>
                   div.cssClass("ve-review-page")(
-                    pageArt(DesignSvg.renderPage(d, page, RenderOptions(urls.get, RenderMode.Preview, s"rv-${page.id.value}", clipToTrim = true)), "ve-review-art"),
+                    if d.format.cut.isDefined || mp.material != StickerMaterial.WhiteGloss then
+                      MaterialPreviewView.renderProofCard(d, page, urls, mp, s"rv-${page.id.value}")
+                    else
+                      pageArt(DesignSvg.renderPage(d, page, RenderOptions(urls.get, RenderMode.Preview, s"rv-${page.id.value}", clipToTrim = true)), "ve-review-art"),
                     span(DesignSvg.pageLabel(d, page, lang)).cssClass("ve-thumb-label"),
                   )
                 }*
@@ -154,6 +170,13 @@ object EditorView:
                   .cssClass("mp-btn mp-btn-secondary")
                   .data("ve-download", DesignSvg.svgDataUrl(proof))
                   .data("ve-download-name", "design-proof.svg")(Icons(Icon.Download, 15), span(ctrl.i18n.t("ve-review-download"))),
+                cutSvg match
+                  case Some(svgWithCut) =>
+                    button
+                      .cssClass("mp-btn mp-btn-secondary")
+                      .data("ve-download", DesignSvg.svgDataUrl(svgWithCut))
+                      .data("ve-download-name", "sticker-cutcontour.svg")(Icons(Icon.Download, 15), span(ctrl.i18n.t("ve-cut-download-svg")))
+                  case None => UI.empty,
                 div.cssClass("ve-topbar-spacer"),
                 button.cssClass("mp-btn mp-btn-secondary").onClick(ctrl.reviewOpen.set(false))(ctrl.i18n.t("ve-review-back")),
                 if ctrl.host.onComplete.isDefined then
