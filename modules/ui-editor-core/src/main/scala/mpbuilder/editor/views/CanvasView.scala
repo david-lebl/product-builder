@@ -29,7 +29,7 @@ object CanvasView:
           DesignSvg.renderPage(d, page, RenderOptions(urls.get, RenderMode.Editor, idPrefix = "cv", placeholderLabel = placeholder))
         }
 
-    val sizeSignal = ctrl.doc.map(_.format.bleedBox).combineLatest(ctrl.zoom)
+    val sizeSignal = ctrl.doc.map(d => DesignSvg.viewBox(d.format, clipToTrim = false)).combineLatest(ctrl.zoom)
 
     div
       .cssClass("ve-canvas")
@@ -68,7 +68,7 @@ object CanvasView:
 
     state.render { st =>
       val f    = st.doc.format
-      val vb   = f.bleedBox
+      val vb   = DesignSvg.viewBox(f, clipToTrim = false)
       val px   = 1.0 / math.max(0.1, st.zoom) // one screen pixel in mm
       val page = st.doc.page(st.pageId).getOrElse(st.doc.pages.head)
       val frames: List[(DesignElement, Placement)] =
@@ -89,21 +89,36 @@ object CanvasView:
   private def guidesLayer(f: DesignFormat, show: Boolean, px: Double): List[Svg.SvgChild] =
     if !show then Nil
     else
-      val b     = f.bleedBox
-      val t     = f.trimBox
-      val bleedShade =
-        Svg.path
-          .cssClass("ve-bleed-shade")
-          .fillRule(Svg.FillRule.EvenOdd)
-          .d(Svg.PathData.raw(
-            s"M${b.x * U} ${b.y * U}h${b.width * U}v${b.height * U}h${-b.width * U}Z M${t.x * U} ${t.y * U}v${t.height * U}h${t.width * U}v${-t.height * U}Z"
-          ))
+      val b       = DesignSvg.viewBox(f, clipToTrim = false)
+      val t       = f.trimBox
       val binding = f.bindingZone.toList.map(z => rect(z).cssClass("ve-binding-zone"))
-      List(
-        bleedShade,
-        rect(t).cssClass("ve-trim-line").fill(Svg.Paint.None),
-        rect(f.safeBox).cssClass("ve-safe-line").fill(Svg.Paint.None).strokeDasharray(Seq(6.0, 4.0)),
-      ) ++ binding
+      CutGeometry.resolvePath(f).filter(_.nonEmpty) match
+        case Some(cutPath) =>
+          val cutD = CutGeometry.toSvgPathD(cutPath, U)
+          val outerShade =
+            Svg.path
+              .cssClass("ve-bleed-shade")
+              .fillRule(Svg.FillRule.EvenOdd)
+              .d(Svg.PathData.raw(s"M${b.x * U} ${b.y * U}h${b.width * U}v${b.height * U}h${-b.width * U}Z $cutD"))
+          val isKiss = f.cut.exists(_.kind == CutKind.KissCut)
+          val cutLine =
+            val base = Svg.path.cssClass("ve-trim-line").fill(Svg.Paint.None).d(Svg.PathData.raw(cutD))
+            if isKiss then base.strokeDasharray(Seq(8.0, 5.0)) else base
+          val backingLine = CutGeometry.backingRect(f).toList.map(r => rect(r).cssClass("ve-safe-line").fill(Svg.Paint.None))
+          List(outerShade, cutLine) ++ backingLine ++ binding
+        case None =>
+          val bleedShade =
+            Svg.path
+              .cssClass("ve-bleed-shade")
+              .fillRule(Svg.FillRule.EvenOdd)
+              .d(Svg.PathData.raw(
+                s"M${b.x * U} ${b.y * U}h${b.width * U}v${b.height * U}h${-b.width * U}Z M${t.x * U} ${t.y * U}v${t.height * U}h${t.width * U}v${-t.height * U}Z"
+              ))
+          List(
+            bleedShade,
+            rect(t).cssClass("ve-trim-line").fill(Svg.Paint.None),
+            rect(f.safeBox).cssClass("ve-safe-line").fill(Svg.Paint.None).strokeDasharray(Seq(6.0, 4.0)),
+          ) ++ binding
 
   private def snapLayer(guides: List[SnapGuide], vb: Rect): List[Svg.SvgChild] =
     guides.map {

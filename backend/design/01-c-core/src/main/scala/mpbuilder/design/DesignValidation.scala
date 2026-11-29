@@ -10,8 +10,11 @@ object DesignValidation:
   val MaxTextLength: Int       = 5000
   val MaxAssets: Int           = 1000
   val MaxTrimMm: Double        = 3000.0
+  val MaxCutContours: Int      = 200
+  val MaxCutSegments: Int      = 5000
 
   private def finite(v: Double): Boolean = !v.isNaN && !v.isInfinite
+  private def finitePoint(p: Point): Boolean = finite(p.x) && finite(p.y)
 
   def validate(doc: DesignDocument): Validation[String, DesignDocument] =
     val errors = List.newBuilder[String]
@@ -24,6 +27,34 @@ object DesignValidation:
     check(finite(f.trimHeightMm) && f.trimHeightMm > 0 && f.trimHeightMm <= MaxTrimMm, "Trim height out of range")
     check(f.bleedMm >= 0 && f.bleedMm <= 25, "Bleed out of range")
     check(f.safeMarginMm >= 0 && f.safeMarginMm <= 50, "Safe margin out of range")
+    f.cut.foreach { spec =>
+      check(finite(spec.backingPaddingMm) && spec.backingPaddingMm >= 0 && spec.backingPaddingMm <= 50, "Cut backing padding out of range")
+      spec.shape match
+        case CutShape.Rectangle(r) =>
+          check(finite(r) && r >= 0, "Cut corner radius must be non-negative")
+        case CutShape.Polygon(sides, r) =>
+          check(sides >= 3 && sides <= 32, "Cut polygon sides out of range")
+          check(finite(r) && r >= 0, "Cut polygon corner radius must be non-negative")
+        case CutShape.Star(points, innerRatio) =>
+          check(points >= 3 && points <= 32, "Cut star points out of range")
+          check(finite(innerRatio) && innerRatio > 0.1 && innerRatio < 1.0, "Cut star inner ratio out of range")
+        case CutShape.ScallopedBadge(scallops) =>
+          check(scallops >= 4 && scallops <= 64, "Cut badge scallops out of range")
+        case CutShape.AutoContour(_, offsetMm, smoothingMm, bridgeGapsMm, _, cachedPath) =>
+          check(finite(offsetMm) && offsetMm >= 0 && offsetMm <= 30, "Auto-contour offset out of range")
+          check(finite(smoothingMm) && smoothingMm >= 0.02 && smoothingMm <= 10, "Auto-contour smoothing out of range")
+          check(finite(bridgeGapsMm) && bridgeGapsMm >= 0 && bridgeGapsMm <= 30, "Auto-contour gap bridge out of range")
+          check(cachedPath.contours.size <= MaxCutContours, s"At most $MaxCutContours cut contours")
+          check(cachedPath.segmentCount <= MaxCutSegments, s"At most $MaxCutSegments cut segments")
+          val allFinite = cachedPath.contours.forall { c =>
+            finitePoint(c.start) && c.segments.forall {
+              case PathSegment.LineTo(to)          => finitePoint(to)
+              case PathSegment.CubicTo(c1, c2, to) => finitePoint(c1) && finitePoint(c2) && finitePoint(to)
+            }
+          }
+          check(allFinite, "Auto-contour contains non-finite coordinates")
+        case CutShape.Ellipse | CutShape.Pill | CutShape.Heart | CutShape.Arch => ()
+    }
 
     val policy = doc.pagePolicy
     check(policy.minPages >= 1 && policy.maxPages >= policy.minPages && policy.maxPages <= MaxPages && policy.step >= 1, "Invalid page policy")
