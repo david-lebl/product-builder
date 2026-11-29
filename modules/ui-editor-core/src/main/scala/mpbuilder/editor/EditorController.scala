@@ -53,9 +53,11 @@ final class EditorController private (
     val confirmTemplate: SignalRef[Option[String]],
     val removeSolidBg: SignalRef[Boolean],
     val autoContourStatus: SignalRef[AutoContourStatus],
+    val previewCut: SignalRef[Boolean],
     private val gesture: AtomicRef[Option[ActiveGesture]],
     private val clipboard: AtomicRef[List[DesignElement]],
     private val dirtyTicket: AtomicRef[Long],
+    private val retraceTicket: AtomicRef[Long],
     private val viewport: AtomicRef[(Double, Double)],
     private val contourFieldCache: AtomicRef[Option[(String, CachedDistanceField)]],
 ):
@@ -98,8 +100,23 @@ final class EditorController private (
                  }.unit
             _ <- doc.set(next)
             _ <- markDirty
+            _ <-
+              if coalesce != Some("auto-contour-path") && next.pages != current.pages &&
+                next.format.cut.exists(_.shape.isInstanceOf[CutShape.AutoContour]) &&
+                host.contourExtractor != ContourExtractor.none
+              then scheduleAutoRetrace
+              else Kyo.unit
           yield ()
     yield ()
+
+  private def scheduleAutoRetrace: Unit < Sync =
+    for
+      ticket <- retraceTicket.updateAndGet(_ + 1)
+      _      <- Fiber.initUnscoped(Async.sleep(AutoRetraceDelay).andThen(retraceIfTicket(ticket))).unit
+    yield ()
+
+  private def retraceIfTicket(ticket: Long): Unit < Async =
+    retraceTicket.get.map(current => if current == ticket then retraceAutoContour(forceMask = false) else Kyo.unit)
 
   def undo: Unit < Sync =
     for
@@ -225,6 +242,7 @@ final class EditorController private (
       _ <- history.set(History(Nil, Nil, None, 0L))
       _ <- contourFieldCache.set(None)
       _ <- autoContourStatus.set(AutoContourStatus.Idle)
+      _ <- previewCut.set(false)
       initialPanel =
         if d.product.kind == DesignProductKind.Sticker || d.format.cut.isDefined then LeftPanel.Cut
         else if d.allElements.exists(_.isImage) then LeftPanel.Photos
@@ -537,7 +555,14 @@ final class EditorController private (
   // ── Die-cut / kiss-cut & auto-contour ────────────────────────────────────
 
   def setCutSpec(cut: Option[CutSpec]): Unit < Sync =
-    commit(d => DesignOps.setCutSpec(d, cut))
+    commit(d => DesignOps.setCutSpec(d, cut)).andThen(if cut.isEmpty then previewCut.set(false) else Kyo.unit)
+
+  def togglePreviewCut: Unit < Sync =
+    previewCut.getAndUpdate(!_).unit
+
+  /** Quick-fix for disconnected cut islands: increases `bridgeGapsMm` and retraces. */
+  def mergeAutoContourIslands: Unit < Async =
+    updateAutoContour(ac => ac.copy(bridgeGapsMm = math.min(10.0, DesignGeometry.round2(ac.bridgeGapsMm + 2.0))), coalesceKey = Some("ac-bridge"))
 
   def setCutKind(kind: CutKind): Unit < Sync =
     commit(d => DesignOps.setCutKind(d, kind))
@@ -852,7 +877,8 @@ object EditorController:
   val MaxHistory: Int       = 100
   val MinZoom: Double       = 0.4
   val MaxZoom: Double       = 16.0
-  val AutosaveDelay: Duration = 900.millis
+  val AutosaveDelay: Duration    = 900.millis
+  val AutoRetraceDelay: Duration = 220.millis
 
   /** Placeholder document shown before a design is opened. */
   def placeholderDocument: DesignDocument =
@@ -881,14 +907,16 @@ object EditorController:
       confirmT  <- Signal.initRef[Option[String]](None)
       stripBg   <- Signal.initRef(false)
       acStatus  <- Signal.initRef[AutoContourStatus](AutoContourStatus.Idle)
+      prevCut   <- Signal.initRef(false)
       gesture   <- AtomicRef.init[Option[ActiveGesture]](None)
       clip      <- AtomicRef.init[List[DesignElement]](Nil)
       ticket    <- AtomicRef.init(0L)
+      rtTicket  <- AtomicRef.init(0L)
       viewport  <- AtomicRef.init((960.0, 680.0))
       acCache   <- AtomicRef.init[Option[(String, CachedDistanceField)]](None)
       ctrl = new EditorController(
                i18n, host, launch, screen, doc, session, pageId, selection, panel, zoom, zoomMode, preview, guides, status, urls,
-               designs, history, showGuide, toast, review, homeKind, confirmT, stripBg, acStatus, gesture, clip, ticket, viewport, acCache,
+               designs, history, showGuide, toast, review, homeKind, confirmT, stripBg, acStatus, prevCut, gesture, clip, ticket, rtTicket, viewport, acCache,
              )
       _ <- ctrl.refreshDesigns
       _ <- launch.designId match

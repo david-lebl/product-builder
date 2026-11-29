@@ -23,20 +23,29 @@ object CanvasView:
         .combineLatest(ctrl.pageId)
         .combineLatest(ctrl.assetUrls)
         .combineLatest(ctrl.language)
-        .map { case (((d, pid), urls), lang) =>
+        .combineLatest(ctrl.previewCut)
+        .map { case ((((d, pid), urls), lang), clipCut) =>
           val page        = d.page(pid).getOrElse(d.pages.head)
           val placeholder = if lang == mpbuilder.shared.Language.Cs then "Klikněte pro fotku" else "Add a photo"
-          DesignSvg.renderPage(d, page, RenderOptions(urls.get, RenderMode.Editor, idPrefix = "cv", placeholderLabel = placeholder))
+          val clipped     = clipCut && d.format.cut.isDefined
+          val mode        = if clipped then RenderMode.Preview else RenderMode.Editor
+          DesignSvg.renderPage(d, page, RenderOptions(urls.get, mode, idPrefix = "cv", clipToTrim = clipped, placeholderLabel = placeholder))
         }
 
-    val sizeSignal = ctrl.doc.map(d => DesignSvg.viewBox(d.format, clipToTrim = false)).combineLatest(ctrl.zoom)
+    val sizeSignal = ctrl.doc
+      .combineLatest(ctrl.previewCut)
+      .map { case (d, clipCut) =>
+        val clipped = clipCut && d.format.cut.isDefined
+        (DesignSvg.viewBox(d.format, clipToTrim = clipped), clipped)
+      }
+      .combineLatest(ctrl.zoom)
 
     div
       .cssClass("ve-canvas")
       .data(EditorBridge.CanvasAttr, "true")(
-        sizeSignal.render { case (box, zoom) =>
+        sizeSignal.render { case ((box, clipped), zoom) =>
           div
-            .cssClass("ve-page-wrap")
+            .cssClass(if clipped then "ve-page-wrap ve-page-wrap-cut" else "ve-page-wrap")
             .data(EditorBridge.PageAttr, s"${box.x} ${box.y} ${box.width} ${box.height}")
             .style(Style.width((box.width * zoom).px).height((box.height * zoom).px))(
               artSignal.render(svg => div.cssClass("ve-page-art")(UI.rawHtml(svg))),
@@ -53,6 +62,7 @@ object CanvasView:
       guides: List[SnapGuide],
       zoom: Double,
       showGuides: Boolean,
+      previewCut: Boolean,
   ) derives CanEqual
 
   private def overlay(ctrl: EditorController): UI =
@@ -64,13 +74,15 @@ object CanvasView:
         .combineLatest(ctrl.guides)
         .combineLatest(ctrl.zoom)
         .combineLatest(ctrl.showGuides)
-        .map { case ((((((d, pid), sel), prev), gd), z), sg) => OverlayState(d, pid, sel, prev, gd, z, sg) }
+        .combineLatest(ctrl.previewCut)
+        .map { case (((((((d, pid), sel), prev), gd), z), sg), pc) => OverlayState(d, pid, sel, prev, gd, z, sg, pc) }
 
     state.render { st =>
-      val f    = st.doc.format
-      val vb   = DesignSvg.viewBox(f, clipToTrim = false)
-      val px   = 1.0 / math.max(0.1, st.zoom) // one screen pixel in mm
-      val page = st.doc.page(st.pageId).getOrElse(st.doc.pages.head)
+      val f       = st.doc.format
+      val clipped = st.previewCut && f.cut.isDefined
+      val vb      = DesignSvg.viewBox(f, clipToTrim = clipped)
+      val px      = 1.0 / math.max(0.1, st.zoom) // one screen pixel in mm
+      val page    = st.doc.page(st.pageId).getOrElse(st.doc.pages.head)
       val frames: List[(DesignElement, Placement)] =
         st.selection.flatMap(id => page.element(id)).map { el =>
           el -> st.preview.find(_.id == el.id).map(_.current).getOrElse(el.frame)
@@ -79,7 +91,7 @@ object CanvasView:
         .cssClass("ve-overlay")
         .viewBox(Svg.ViewBox(vb.x * U, vb.y * U, vb.width * U, vb.height * U))
         .preserveAspectRatio(Svg.PreserveAspectRatio(Svg.Align.XMidYMid))(
-          (guidesLayer(f, st.showGuides, px) ++ snapLayer(st.guides, vb) ++ selectionLayer(frames, px))*
+          (guidesLayer(f, st.showGuides && !clipped, px) ++ snapLayer(st.guides, vb) ++ selectionLayer(frames, px))*
         )
     }
 

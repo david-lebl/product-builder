@@ -174,10 +174,10 @@ class EditorUiSpec extends Test[Any]:
     "editor stylesheet covers the workspace and responsive breakpoints" in {
       val css = EditorTheme.css
       assert(css.contains(".ve-canvas") && css.contains(".ve-handle-rotate") && css.contains("@media (max-width:640px)"))
-      assert(css.contains(".ve-cut-grid") && css.contains(".ve-auto-box"))
+      assert(css.contains(".ve-auto-cta") && css.contains(".ve-auto-box") && css.contains(".ve-page-wrap-cut"))
     }
 
-    "sticker cut panel, auto-contour tracing and CutContour download render cleanly in EN and CS" in {
+    "sticker cut panel, auto-contour tracing, cut preview and CutContour download render cleanly in EN and CS" in {
       // Synthetic 80x80 px alpha mask (1 px/mm) with a centered 40x40 mm opaque square
       val maskBytes = Array.tabulate(80 * 80) { i =>
         val x = i % 80
@@ -206,18 +206,21 @@ class EditorUiSpec extends Test[Any]:
         doc1  <- ctrl.doc.get
         _     <- ctrl.updateAutoContour(_.copy(offsetMm = 5.0), coalesceKey = Some("ac-offset"))
         doc2  <- ctrl.doc.get
+        _     <- ctrl.togglePreviewCut
+        prevEn <- html(EditorApp.render(ctrl), i18n)
         _     <- i18n.setLanguage(Language.Cs)
         cutCs <- html(EditorApp.render(ctrl), i18n)
         _     <- ctrl.openReview
         revCs <- html(EditorApp.render(ctrl), i18n)
       yield
         assert(p0.contains(LeftPanel.Cut))
-        assert(cutEn.contains("Cut shape") && noMissingKeys(cutEn))
+        assert(cutEn.contains("Auto-contour from artwork") && cutEn.contains("Standard shape") && noMissingKeys(cutEn))
         assert(st1 == AutoContourStatus.Ready(1, 0, hasTransparency = true))
         val path1 = CutGeometry.resolvePath(doc1.format).get
         val path2 = CutGeometry.resolvePath(doc2.format).get
         assert(path1.nonEmpty && path2.nonEmpty)
         assert(CutGeometry.area(path2.contours.head) > CutGeometry.area(path1.contours.head))
+        assert(prevEn.contains("ve-page-wrap-cut") && noMissingKeys(prevEn))
         assert(cutCs.contains("Tvar výseku") && cutCs.contains("Přepočítat obrys") && noMissingKeys(cutCs))
         assert(revCs.contains("sticker-cutcontour.svg") && noMissingKeys(revCs))
     }

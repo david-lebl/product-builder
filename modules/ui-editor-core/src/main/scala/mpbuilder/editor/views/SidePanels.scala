@@ -14,12 +14,12 @@ object SidePanels:
 
   private val tabs: List[(LeftPanel, Icon, String)] = List(
     (LeftPanel.Templates, Icon.Layers, "ve-tab-templates"),
-    (LeftPanel.Cut, Icon.Wand, "ve-tab-cut"),
     (LeftPanel.Text, Icon.FileText, "ve-tab-text"),
     (LeftPanel.Photos, Icon.Image, "ve-tab-photos"),
     (LeftPanel.Elements, Icon.Star, "ve-tab-elements"),
     (LeftPanel.Background, Icon.Palette, "ve-tab-background"),
     (LeftPanel.Layouts, Icon.Grid, "ve-tab-layouts"),
+    (LeftPanel.Cut, Icon.Scissors, "ve-tab-cut"),
   )
 
   def rail(ctrl: EditorController): UI =
@@ -95,16 +95,22 @@ object SidePanels:
 
   // ── Cut (die-cut, kiss-cut & auto-contour) ───────────────────────────────
 
+  private enum StandardShapeOption derives CanEqual:
+    case CustomAuto, Square, Rounded, Circle, Pill, Polygon, Star, Heart, Arch, Badge
+
   private def cutPanel(ctrl: EditorController): UI =
     val state = ctrl.doc
       .combineLatest(ctrl.pageId)
       .combineLatest(ctrl.selection)
+      .combineLatest(ctrl.language)
       .combineLatest(ctrl.removeSolidBg)
       .combineLatest(ctrl.autoContourStatus)
+      .combineLatest(ctrl.previewCut)
 
-    state.render { case ((((d, pid), sel), stripBg), acStatus) =>
+    state.render { case ((((((d, pid), sel), lang), stripBg), acStatus), prevCut) =>
       val cutOpt = d.format.cut
       val page   = d.page(pid).getOrElse(d.pages.head)
+      val cs     = lang == Language.Cs
       val selectedImageId = sel.flatMap(page.element).collectFirst {
         case e @ DesignElement(_, _, ElementContent.Image(Some(_), _, _, _, _), _, _, _) => e.id
       }
@@ -130,6 +136,14 @@ object SidePanels:
                 case None    => ctrl.setCutSpec(Some(CutSpec(CutKind.KissCut, CutShape.Rectangle(6.0))))
               )(ctrl.i18n.t("ve-cut-kiss")),
           ),
+          p(
+            ctrl.i18n.t(
+              cutOpt match
+                case None                                => "ve-cut-mode-hint-none"
+                case Some(CutSpec(CutKind.ThruCut, _, _, _)) => "ve-cut-mode-hint-thru"
+                case Some(CutSpec(CutKind.KissCut, _, _, _)) => "ve-cut-mode-hint-kiss"
+            )
+          ).cssClass("ve-hint"),
           cutOpt match
             case Some(CutSpec(CutKind.KissCut, _, _, pad)) =>
               field(
@@ -142,44 +156,77 @@ object SidePanels:
             case _ => UI.empty,
         ),
 
-        // 2. Cut shape presets + Auto-contour
+        // 2. Cut shape: Auto-contour at top, standard shapes as a compact selector below
         cutOpt match
           case None => UI.empty
           case Some(spec) =>
-            val presets: List[(String, CutShape, Boolean)] = List(
-              ("ve-cut-shape-rect", CutShape.Rectangle(0.0), spec.shape match { case CutShape.Rectangle(r) => r <= 0.1; case _ => false }),
-              ("ve-cut-shape-rounded", CutShape.Rectangle(8.0), spec.shape match { case CutShape.Rectangle(r) => r > 0.1; case _ => false }),
-              ("ve-cut-shape-circle", CutShape.Ellipse, spec.shape == CutShape.Ellipse),
-              ("ve-cut-shape-pill", CutShape.Pill, spec.shape == CutShape.Pill),
-              ("ve-cut-shape-hexagon", CutShape.Polygon(6, 2.0), spec.shape.isInstanceOf[CutShape.Polygon]),
-              ("ve-cut-shape-star", CutShape.Star(5, 0.5), spec.shape.isInstanceOf[CutShape.Star]),
-              ("ve-cut-shape-heart", CutShape.Heart, spec.shape == CutShape.Heart),
-              ("ve-cut-shape-arch", CutShape.Arch, spec.shape == CutShape.Arch),
-              ("ve-cut-shape-badge", CutShape.ScallopedBadge(12), spec.shape.isInstanceOf[CutShape.ScallopedBadge]),
-            )
             val isAuto = spec.shape.isInstanceOf[CutShape.AutoContour]
+            val activeStd: StandardShapeOption = spec.shape match
+              case _: CutShape.AutoContour         => StandardShapeOption.CustomAuto
+              case CutShape.Rectangle(r) if r <= 0.1 => StandardShapeOption.Square
+              case _: CutShape.Rectangle           => StandardShapeOption.Rounded
+              case CutShape.Ellipse                => StandardShapeOption.Circle
+              case CutShape.Pill                   => StandardShapeOption.Pill
+              case _: CutShape.Polygon             => StandardShapeOption.Polygon
+              case _: CutShape.Star                => StandardShapeOption.Star
+              case CutShape.Heart                  => StandardShapeOption.Heart
+              case CutShape.Arch                   => StandardShapeOption.Arch
+              case _: CutShape.ScallopedBadge      => StandardShapeOption.Badge
+
+            val stdOptions: List[(StandardShapeOption, String)] =
+              (if isAuto then List(StandardShapeOption.CustomAuto -> (if cs then "— Vyberte standardní tvar —" else "— Choose standard shape —")) else Nil) ++
+                List(
+                  StandardShapeOption.Circle  -> (if cs then "Kruh / elipsa" else "Circle / Ellipse"),
+                  StandardShapeOption.Rounded -> (if cs then "Zaoblený obdélník" else "Rounded rectangle"),
+                  StandardShapeOption.Square  -> (if cs then "Čtverec / obdélník" else "Square / Rectangle"),
+                  StandardShapeOption.Pill    -> (if cs then "Pilulka" else "Pill"),
+                  StandardShapeOption.Polygon -> (if cs then "Mnohoúhelník (šestiúhelník)" else "Polygon (Hexagon)"),
+                  StandardShapeOption.Star    -> (if cs then "Hvězda" else "Star"),
+                  StandardShapeOption.Heart   -> (if cs then "Srdce" else "Heart"),
+                  StandardShapeOption.Arch    -> (if cs then "Oblouk" else "Arch"),
+                  StandardShapeOption.Badge   -> (if cs then "Vroubkovaný odznak" else "Scalloped badge"),
+                )
+
+            def applyStandardShape(opt: StandardShapeOption): Unit < Async = opt match
+              case StandardShapeOption.CustomAuto => Kyo.unit
+              case StandardShapeOption.Square     => ctrl.setCutShape(CutShape.Rectangle(0.0))
+              case StandardShapeOption.Rounded    => ctrl.setCutShape(CutShape.Rectangle(8.0))
+              case StandardShapeOption.Circle     => ctrl.setCutShape(CutShape.Ellipse)
+              case StandardShapeOption.Pill       => ctrl.setCutShape(CutShape.Pill)
+              case StandardShapeOption.Polygon    => ctrl.setCutShape(CutShape.Polygon(6, 2.0))
+              case StandardShapeOption.Star       => ctrl.setCutShape(CutShape.Star(5, 0.5))
+              case StandardShapeOption.Heart      => ctrl.setCutShape(CutShape.Heart)
+              case StandardShapeOption.Arch       => ctrl.setCutShape(CutShape.Arch)
+              case StandardShapeOption.Badge      => ctrl.setCutShape(CutShape.ScallopedBadge(12))
+
+            val borderFillHintKey = spec.borderFill match
+              case BorderFill.Material  => "ve-cut-fill-hint-material"
+              case BorderFill.FullBleed => "ve-cut-fill-hint-bleed"
+              case _: BorderFill.Solid  => "ve-cut-fill-hint-solid"
+
             UI.fragment(
               panelSection(
                 ctrl.i18n.t("ve-cut-shape"),
-                div.cssClass("ve-cut-grid")(
-                  UI.fragment(
-                    presets.map { case (key, shape, active) =>
-                      button
-                        .cssClass(if active then "ve-cut-btn ve-cut-btn-active" else "ve-cut-btn")
-                        .aria("label", key)
-                        .onClick(ctrl.setCutShape(shape))(
-                          cutShapeGlyph(shape),
-                          span(ctrl.i18n.t(key)),
-                        )
-                    }*
-                  ),
-                  button
-                    .cssClass(if isAuto then "ve-cut-btn ve-cut-btn-active ve-cut-btn-auto" else "ve-cut-btn ve-cut-btn-auto")
-                    .aria("label", "ve-cut-shape-auto")
-                    .onClick(ctrl.enableAutoContour(selectedImageId.map(ContourSource.Element(_)).getOrElse(ContourSource.WholePage)))(
-                      Icons(Icon.Sparkles, 20),
-                      span(ctrl.i18n.t("ve-cut-shape-auto")),
+                // Auto-contour first as the primary sticker action
+                button
+                  .cssClass(if isAuto then "ve-auto-cta ve-auto-cta-active" else "ve-auto-cta")
+                  .aria("pressed", isAuto.toString)
+                  .onClick(ctrl.enableAutoContour(selectedImageId.map(ContourSource.Element(_)).getOrElse(ContourSource.WholePage)))(
+                    span.cssClass("ve-auto-cta-icon")(Icons(Icon.Sparkles, 18)),
+                    div.cssClass("ve-auto-cta-text")(
+                      span(ctrl.i18n.t("ve-cut-shape-auto")).cssClass("ve-auto-cta-title"),
+                      span(ctrl.i18n.t("ve-cut-auto-short")).cssClass("ve-auto-cta-sub"),
                     ),
+                  ),
+                // Compact standard shape selector with live glyph
+                field(
+                  ctrl.i18n.t("ve-cut-standard-shape"),
+                  div.cssClass("ve-row ve-shape-select-row")(
+                    span.cssClass("ve-shape-preview-glyph")(
+                      if isAuto then Icons(Icon.Scissors, 18) else cutShapeGlyph(spec.shape)
+                    ),
+                    selectBox[StandardShapeOption](stdOptions, activeStd, applyStandardShape),
+                  ),
                 ),
                 cutShapeControls(ctrl, spec.shape, selectedImageId, stripBg, acStatus),
               ),
@@ -196,9 +243,21 @@ object SidePanels:
                     .cssClass(if spec.borderFill.isInstanceOf[BorderFill.Solid] then "ve-seg-btn ve-seg-btn-active" else "ve-seg-btn")
                     .onClick(ctrl.setCutBorderFill(BorderFill.Solid(DesignColor.White)))(ctrl.i18n.t("ve-cut-fill-solid")),
                 ),
+                p(ctrl.i18n.t(borderFillHintKey)).cssClass("ve-hint"),
                 spec.borderFill match
                   case BorderFill.Solid(c) => colorPicker(Some(c), nc => ctrl.setCutBorderFill(BorderFill.Solid(nc)))
                   case _                   => UI.empty,
+              ),
+              panelSection(
+                ctrl.i18n.t("ve-cut-preview-section"),
+                button
+                  .cssClass(if prevCut then "mp-btn mp-btn-primary mp-btn-sm ve-toggle-row" else "mp-btn mp-btn-secondary mp-btn-sm ve-toggle-row")
+                  .aria("pressed", prevCut.toString)
+                  .onClick(ctrl.togglePreviewCut)(
+                    Icons(Icon.Eye, 15),
+                    span(ctrl.i18n.t(if prevCut then "ve-cut-preview-off" else "ve-cut-preview-on")),
+                  ),
+                p(ctrl.i18n.t("ve-cut-preview-hint")).cssClass("ve-hint"),
               ),
             ),
       )
@@ -269,16 +328,29 @@ object SidePanels:
         case AutoContourStatus.NoArtwork =>
           div.cssClass("ve-check ve-check-warn")(span(ctrl.i18n.t("ve-cut-auto-status-empty")))
         case AutoContourStatus.Ready(_, _, false) =>
-          div.cssClass("ve-check ve-check-info")(span(ctrl.i18n.t("ve-cut-auto-status-opaque")))
+          div.cssClass("ve-stack-xs")(
+            div.cssClass("ve-check ve-check-info")(span(ctrl.i18n.t("ve-cut-auto-status-opaque"))),
+            if !stripBg then
+              button.cssClass("mp-btn mp-btn-secondary mp-btn-sm").onClick(ctrl.setRemoveSolidBg(true))(
+                Icons(Icon.Wand, 13),
+                span(ctrl.i18n.t("ve-cut-auto-strip-bg")),
+              )
+            else UI.empty,
+          )
         case AutoContourStatus.Ready(1, _, true) =>
           div.cssClass("ve-check ve-check-ok")(Icons(Icon.CheckCircle, 14), span(ctrl.i18n.t("ve-cut-auto-status-ready")))
         case AutoContourStatus.Ready(n, _, true) =>
-          div.cssClass("ve-check ve-check-warn")(
-            Icons(Icon.AlertTriangle, 14),
-            span(ctrl.i18n.t("ve-cut-auto-status-islands", Dict("count" -> n.toString))),
+          div.cssClass("ve-stack-xs")(
+            div.cssClass("ve-check ve-check-warn")(
+              Icons(Icon.AlertTriangle, 14),
+              span(ctrl.i18n.t("ve-cut-auto-status-islands", Dict("count" -> n.toString))),
+            ),
+            button.cssClass("mp-btn mp-btn-secondary mp-btn-sm").onClick(ctrl.mergeAutoContourIslands)(
+              Icons(Icon.Plus, 13),
+              span(ctrl.i18n.t("ve-cut-auto-merge-btn")),
+            ),
           )
       div.cssClass("ve-stack-xs ve-auto-box")(
-        p(ctrl.i18n.t("ve-cut-auto-hint")).cssClass("ve-hint"),
         div.cssClass("ve-seg")(
           button
             .cssClass(if ac.source == ContourSource.WholePage then "ve-seg-btn ve-seg-btn-active" else "ve-seg-btn")
@@ -324,7 +396,7 @@ object SidePanels:
             span(ctrl.i18n.t("ve-cut-auto-strip-bg")),
           ),
         button
-          .cssClass("mp-btn mp-btn-primary mp-btn-sm")
+          .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
           .onClick(ctrl.retraceAutoContour(forceMask = true))(
             Icons(Icon.Refresh, 14),
             span(ctrl.i18n.t("ve-cut-auto-retrace")),
@@ -336,8 +408,8 @@ object SidePanels:
   private def cutShapeGlyph(shape: CutShape): UI =
     val path = CutGeometry.shapePath(shape, Rect(4, 4, 32, 32))
     val d    = CutGeometry.toSvgPathD(path, scale = 1.0)
-    Svg.svg.viewBox(Svg.ViewBox(0, 0, 40, 40)).width(26).height(26)(
-      Svg.path.d(Svg.PathData.raw(d)).fill(Svg.Paint.None).stroke(Svg.Paint.CurrentColor).strokeWidth(2.2)
+    Svg.svg.viewBox(Svg.ViewBox(0, 0, 40, 40)).width(22).height(22)(
+      Svg.path.d(Svg.PathData.raw(d)).fill(Svg.Paint.None).stroke(Svg.Paint.CurrentColor).strokeWidth(2.4)
     )
 
   // ── Text ─────────────────────────────────────────────────────────────────

@@ -47,26 +47,19 @@ object EditorTranslations:
       |ve-cut-none = Straight
       |ve-cut-thru = Die-cut
       |ve-cut-kiss = Kiss-cut
+      |ve-cut-mode-hint-none = Standard rectangular trim with no custom contour cut.
+      |ve-cut-mode-hint-thru = Cuts all the way through the sticker and backing liner into the chosen shape.
+      |ve-cut-mode-hint-kiss = Cuts only the top sticker film, leaving a rectangular backing liner around it.
       |ve-cut-backing = Backing margin (mm)
       |ve-cut-shape = Cut shape
-      |ve-cut-shape-rect = Square
-      |ve-cut-shape-rounded = Rounded
-      |ve-cut-shape-circle = Circle
-      |ve-cut-shape-pill = Pill
-      |ve-cut-shape-hexagon = Hexagon
-      |ve-cut-shape-star = Star
-      |ve-cut-shape-heart = Heart
-      |ve-cut-shape-arch = Arch
-      |ve-cut-shape-badge = Badge
-      |ve-cut-shape-auto = Auto-contour
+      |ve-cut-standard-shape = Standard shape
+      |ve-cut-shape-auto = Auto-contour from artwork
+      |ve-cut-auto-short = Traces transparent PNG, WebP or SVG into a smooth cut path
       |ve-cut-corner-radius = Corner radius (mm)
       |ve-cut-sides = Polygon sides
       |ve-cut-star-points = Star points
       |ve-cut-star-inner = Inner depth
       |ve-cut-scallops = Scallops
-      |ve-cut-auto-title = Automatic contour
-      |ve-cut-auto-hint = Traces transparent PNG, WebP or SVG artwork into a smooth plotter cut path.
-      |ve-cut-auto-source = Trace source
       |ve-cut-auto-whole = Whole design
       |ve-cut-auto-element = Selected image
       |ve-cut-auto-offset = Border width (mm)
@@ -75,6 +68,7 @@ object EditorTranslations:
       |ve-cut-auto-holes = Cut interior holes
       |ve-cut-auto-strip-bg = Remove solid white background
       |ve-cut-auto-retrace = Retrace contour
+      |ve-cut-auto-merge-btn = Merge pieces (+2 mm)
       |ve-cut-auto-status-tracing = Tracing contour…
       |ve-cut-auto-status-ready = Ready — 1 contiguous sticker
       |ve-cut-auto-status-islands = { $count } separate pieces — increase border or merge gaps
@@ -84,6 +78,13 @@ object EditorTranslations:
       |ve-cut-fill-material = Material
       |ve-cut-fill-bleed = Full bleed
       |ve-cut-fill-solid = Solid colour
+      |ve-cut-fill-hint-material = Bare sticker material shows between your artwork and the cut line (classic white or clear border).
+      |ve-cut-fill-hint-bleed = Artwork and background run past the cut line into the bleed so there is no border after cutting.
+      |ve-cut-fill-hint-solid = Fills the area inside the cut shape with one solid colour behind your artwork.
+      |ve-cut-preview-section = Canvas view
+      |ve-cut-preview-on = Preview cut shape
+      |ve-cut-preview-off = Show bleed & cut guides
+      |ve-cut-preview-hint = Hides the trimmed bleed area on the canvas so you can inspect the final cut silhouette.
       |ve-cut-download-svg = Download CutContour SVG
       |
       |ve-templates-hint = Start from a ready-made layout. Your photos are moved into the new template.
@@ -175,8 +176,12 @@ object EditorTranslations:
       |ve-fact-bleed = Bleed
       |ve-fact-safe = Safe margin
       |ve-fact-pages = Pages
+      |ve-fact-cut = Cut
       |ve-legend-bleed = Bleed — trimmed off
       |ve-legend-safe = Keep text inside
+      |ve-legend-cut = Die-cut line — cut through
+      |ve-legend-kiss = Kiss-cut line — vinyl only
+      |ve-legend-backing = Outer backing liner
       |
       |# Design checks
       |ve-checks-title = Print checks
@@ -250,26 +255,19 @@ object EditorTranslations:
       |ve-cut-none = Rovný ořez
       |ve-cut-thru = Tvarový výsek
       |ve-cut-kiss = Nářez (kiss-cut)
+      |ve-cut-mode-hint-none = Standardní obdélníkový ořez bez tvarové křivky.
+      |ve-cut-mode-hint-thru = Prořízne samolepku i podkladový papír přesně do zvoleného tvaru.
+      |ve-cut-mode-hint-kiss = Nařízne jen horní fólii samolepky a ponechá kolem ní obdélníkový podklad.
       |ve-cut-backing = Okraj podkladu (mm)
       |ve-cut-shape = Tvar výseku
-      |ve-cut-shape-rect = Čtverec
-      |ve-cut-shape-rounded = Zaoblený
-      |ve-cut-shape-circle = Kruh
-      |ve-cut-shape-pill = Pilulka
-      |ve-cut-shape-hexagon = Šestiúhelník
-      |ve-cut-shape-star = Hvězda
-      |ve-cut-shape-heart = Srdce
-      |ve-cut-shape-arch = Oblouk
-      |ve-cut-shape-badge = Odznak
-      |ve-cut-shape-auto = Auto-obrys
+      |ve-cut-standard-shape = Standardní tvar
+      |ve-cut-shape-auto = Auto-obrys z grafiky
+      |ve-cut-auto-short = Převede průhledné PNG, WebP nebo SVG na hladkou křivku
       |ve-cut-corner-radius = Zaoblení rohů (mm)
       |ve-cut-sides = Počet stran
       |ve-cut-star-points = Počet cípů
       |ve-cut-star-inner = Hloubka cípů
       |ve-cut-scallops = Počet obloučků
-      |ve-cut-auto-title = Automatický obrys
-      |ve-cut-auto-hint = Převede průhledné PNG, WebP nebo SVG na hladkou řezací křivku pro plotr.
-      |ve-cut-auto-source = Zdroj obrysu
       |ve-cut-auto-whole = Celý návrh
       |ve-cut-auto-element = Vybraný obrázek
       |ve-cut-auto-offset = Šířka okraje (mm)
@@ -278,6 +276,7 @@ object EditorTranslations:
       |ve-cut-auto-holes = Vyříznout vnitřní otvory
       |ve-cut-auto-strip-bg = Odstranit jednobarevné bílé pozadí
       |ve-cut-auto-retrace = Přepočítat obrys
+      |ve-cut-auto-merge-btn = Spojit části (+2 mm)
       |ve-cut-auto-status-tracing = Počítám obrys…
       |ve-cut-auto-status-ready = Připraveno — 1 souvislá samolepka
       |ve-cut-auto-status-islands = { $count } samostatné části — zvyšte okraj nebo propojení mezer
@@ -287,6 +286,13 @@ object EditorTranslations:
       |ve-cut-fill-material = Materiál
       |ve-cut-fill-bleed = Na spad
       |ve-cut-fill-solid = Plná barva
+      |ve-cut-fill-hint-material = Mezi grafikou a linií řezu zůstane viditelný samotný materiál samolepky (klasický bílý či čirý okraj).
+      |ve-cut-fill-hint-bleed = Grafika a pozadí přesahují až do spadávky za linií řezu, takže po výseku nevznikne žádný okraj.
+      |ve-cut-fill-hint-solid = Vyplní plochu uvnitř tvaru výseku jednou plnou barvou pod vaší grafikou.
+      |ve-cut-preview-section = Zobrazení plátna
+      |ve-cut-preview-on = Náhled výseku
+      |ve-cut-preview-off = Zobrazit spadávku a vodítka
+      |ve-cut-preview-hint = Skryje ořezávanou spadávku přímo na plátně, abyste viděli výslednou siluetu samolepky.
       |ve-cut-download-svg = Stáhnout SVG s CutContour
       |
       |ve-templates-hint = Začněte z hotového rozvržení. Vaše fotky se přesunou do nové šablony.
@@ -377,8 +383,12 @@ object EditorTranslations:
       |ve-fact-bleed = Spadávka
       |ve-fact-safe = Bezpečný okraj
       |ve-fact-pages = Stran
+      |ve-fact-cut = Výsek
       |ve-legend-bleed = Spadávka — odřízne se
       |ve-legend-safe = Text držte uvnitř
+      |ve-legend-cut = Linie výseku — prořízne se skrz
+      |ve-legend-kiss = Linie nářezu — jen horní fólie
+      |ve-legend-backing = Obrys podkladového papíru
       |
       |ve-checks-title = Kontrola tisku
       |ve-checks-ok = Vše vypadá připravené k tisku.
