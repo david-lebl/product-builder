@@ -181,6 +181,22 @@ object EditorTheme:
       |.ve-design-meta{flex-direction:row;display:flex;align-items:flex-start;justify-content:space-between;gap:6px}
       |.ve-design-name{font-size:14px;font-weight:700}
       |.ve-loading{position:fixed;inset:0;z-index:95;display:flex;align-items:center;justify-content:center;background:var(--mp-backdrop);color:#fff;font-weight:600}
+      |
+      |/* Cut panel */
+      |.ve-stack-xs{display:flex;flex-direction:column;gap:8px}
+      |.ve-seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;padding:3px;border-radius:10px;background:var(--mp-surface-alt);border:1px solid var(--mp-border)}
+      |.ve-seg-btn{padding:6px 8px;border:0;border-radius:8px;background:transparent;color:var(--mp-ink-secondary);font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
+      |.ve-seg-btn:disabled{opacity:.45;cursor:not-allowed}
+      |.ve-seg-btn-active{background:var(--mp-surface);color:var(--mp-ink);box-shadow:0 1px 3px rgba(0,0,0,.1)}
+      |.ve-cut-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+      |.ve-cut-btn{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 6px;border:1px solid var(--mp-border);border-radius:10px;background:var(--mp-surface-alt);color:var(--mp-ink-secondary);cursor:pointer;font-size:11px;font-weight:600}
+      |.ve-cut-btn:hover{border-color:var(--mp-brand)}
+      |.ve-cut-btn-active{border-color:var(--mp-brand);background:var(--mp-brand-soft);color:var(--mp-brand-ink)}
+      |.ve-cut-btn-auto{color:var(--mp-brand)}
+      |.ve-auto-box{padding:10px;border-radius:12px;background:var(--mp-surface-alt);border:1px solid var(--mp-border)}
+      |.ve-range-val{font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--mp-ink-secondary);min-width:44px;text-align:right}
+      |.ve-toggle-row{flex-direction:row;display:flex;align-items:center;justify-content:flex-start;gap:6px;text-align:left}
+      |.ve-toggle-on{border-color:var(--mp-brand);background:var(--mp-brand-soft);color:var(--mp-brand-ink)}
       |@media (max-width:1200px){.ve-inspector{width:264px}.ve-panel{width:264px}.ve-hide-md{display:none}}
       |@media (max-width:960px){
       |  .ve-inspector{position:absolute;right:0;bottom:0;top:auto;max-height:46%;width:100%;z-index:5;border-left:0;border-top:1px solid var(--mp-border);box-shadow:0 -12px 30px -16px var(--mp-shadow-lg)}

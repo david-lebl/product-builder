@@ -41,6 +41,7 @@ final case class DesignOnlineRequest(
     trimSize: Dimension2D,
     pageCount: Option[Int],
     designId: Option[DesignId],
+    finishIds: List[FinishId] = Nil,
 )
 
 /** A design confirmed in the Visual Editor, attached to the line as its artwork (proof until the PDF pipeline exists). */

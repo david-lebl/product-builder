@@ -1124,6 +1124,7 @@ object ConfiguratorView:
           trimSize = d.specs.dimensions.finishedBoundingBox,
           pageCount = d.specs.binding.map(_.totalPages),
           designId = existing,
+          finishIds = comp.finishes.map(_.finishId),
         )
         div.cssClass("mp-design-online").style(
           Style.row.align(Alignment.center).justify(Justification.spaceBetween).gap(12.px).flexWrap(FlexWrap.wrap)

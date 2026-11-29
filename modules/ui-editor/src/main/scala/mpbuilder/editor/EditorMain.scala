@@ -56,6 +56,7 @@ object EditorMain extends KyoApp:
                 deviceId = BrowserEditor.deviceId,
                 store = Option(store).getOrElse(mem),
                 assets = IndexedDbStores.assetResolver,
+                contourExtractor = BrowserEditor.contourExtractor,
                 onClose = Option.when(embed.embedded)(() => Sync.defer(EmbedProtocol.postClose())),
                 onComplete = Option.when(embed.embedded)((r: EditorResult) => Sync.defer(EmbedProtocol.postComplete(r))),
                 completeLabelKey = "ve-complete-cart",

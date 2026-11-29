@@ -35,11 +35,56 @@ object EditorTranslations:
       |
       |# Tool rail
       |ve-tab-templates = Templates
+      |ve-tab-cut = Cut
       |ve-tab-text = Text
       |ve-tab-photos = Photos
       |ve-tab-elements = Elements
       |ve-tab-background = Background
       |ve-tab-layouts = Layouts
+      |
+      |# Cut & Finish
+      |ve-cut-mode = Cut type
+      |ve-cut-none = Straight
+      |ve-cut-thru = Die-cut
+      |ve-cut-kiss = Kiss-cut
+      |ve-cut-backing = Backing margin (mm)
+      |ve-cut-shape = Cut shape
+      |ve-cut-shape-rect = Square
+      |ve-cut-shape-rounded = Rounded
+      |ve-cut-shape-circle = Circle
+      |ve-cut-shape-pill = Pill
+      |ve-cut-shape-hexagon = Hexagon
+      |ve-cut-shape-star = Star
+      |ve-cut-shape-heart = Heart
+      |ve-cut-shape-arch = Arch
+      |ve-cut-shape-badge = Badge
+      |ve-cut-shape-auto = Auto-contour
+      |ve-cut-corner-radius = Corner radius (mm)
+      |ve-cut-sides = Polygon sides
+      |ve-cut-star-points = Star points
+      |ve-cut-star-inner = Inner depth
+      |ve-cut-scallops = Scallops
+      |ve-cut-auto-title = Automatic contour
+      |ve-cut-auto-hint = Traces transparent PNG, WebP or SVG artwork into a smooth plotter cut path.
+      |ve-cut-auto-source = Trace source
+      |ve-cut-auto-whole = Whole design
+      |ve-cut-auto-element = Selected image
+      |ve-cut-auto-offset = Border width (mm)
+      |ve-cut-auto-bridge = Merge gaps (mm)
+      |ve-cut-auto-smooth = Smoothness (mm)
+      |ve-cut-auto-holes = Cut interior holes
+      |ve-cut-auto-strip-bg = Remove solid white background
+      |ve-cut-auto-retrace = Retrace contour
+      |ve-cut-auto-status-tracing = Tracing contour…
+      |ve-cut-auto-status-ready = Ready — 1 contiguous sticker
+      |ve-cut-auto-status-islands = { $count } separate pieces — increase border or merge gaps
+      |ve-cut-auto-status-opaque = Image has no transparency — enable background removal or pick a standard shape
+      |ve-cut-auto-status-empty = Add artwork on the page to trace a contour
+      |ve-cut-border-fill = Border fill
+      |ve-cut-fill-material = Material
+      |ve-cut-fill-bleed = Full bleed
+      |ve-cut-fill-solid = Solid colour
+      |ve-cut-download-svg = Download CutContour SVG
       |
       |ve-templates-hint = Start from a ready-made layout. Your photos are moved into the new template.
       |ve-templates-confirm = Replace the current design with this template? You can undo it.
@@ -53,7 +98,7 @@ object EditorTranslations:
       |ve-text-hint = Double-click text on the page to edit it. Fonts are print-licensed and embedded in the final PDF.
       |
       |ve-photos-upload = Upload photos
-      |ve-photos-hint = JPG, PNG or WebP. Photos stay on your device until you order. Drag them straight onto a photo frame.
+      |ve-photos-hint = JPG, PNG, WebP or SVG. Transparent PNG/WebP/SVG images support automatic die-cut contouring.
       |ve-photos-empty = No photos yet
       |ve-photos-add-slot = Add photo frame
       |
@@ -193,11 +238,56 @@ object EditorTranslations:
       |ve-status-failed = Uložení selhalo
       |
       |ve-tab-templates = Šablony
+      |ve-tab-cut = Výsek
       |ve-tab-text = Text
       |ve-tab-photos = Fotky
       |ve-tab-elements = Prvky
       |ve-tab-background = Pozadí
       |ve-tab-layouts = Rozvržení
+      |
+      |# Výsek a povrch
+      |ve-cut-mode = Typ výseku
+      |ve-cut-none = Rovný ořez
+      |ve-cut-thru = Tvarový výsek
+      |ve-cut-kiss = Nářez (kiss-cut)
+      |ve-cut-backing = Okraj podkladu (mm)
+      |ve-cut-shape = Tvar výseku
+      |ve-cut-shape-rect = Čtverec
+      |ve-cut-shape-rounded = Zaoblený
+      |ve-cut-shape-circle = Kruh
+      |ve-cut-shape-pill = Pilulka
+      |ve-cut-shape-hexagon = Šestiúhelník
+      |ve-cut-shape-star = Hvězda
+      |ve-cut-shape-heart = Srdce
+      |ve-cut-shape-arch = Oblouk
+      |ve-cut-shape-badge = Odznak
+      |ve-cut-shape-auto = Auto-obrys
+      |ve-cut-corner-radius = Zaoblení rohů (mm)
+      |ve-cut-sides = Počet stran
+      |ve-cut-star-points = Počet cípů
+      |ve-cut-star-inner = Hloubka cípů
+      |ve-cut-scallops = Počet obloučků
+      |ve-cut-auto-title = Automatický obrys
+      |ve-cut-auto-hint = Převede průhledné PNG, WebP nebo SVG na hladkou řezací křivku pro plotr.
+      |ve-cut-auto-source = Zdroj obrysu
+      |ve-cut-auto-whole = Celý návrh
+      |ve-cut-auto-element = Vybraný obrázek
+      |ve-cut-auto-offset = Šířka okraje (mm)
+      |ve-cut-auto-bridge = Propojení mezer (mm)
+      |ve-cut-auto-smooth = Vyhlazení (mm)
+      |ve-cut-auto-holes = Vyříznout vnitřní otvory
+      |ve-cut-auto-strip-bg = Odstranit jednobarevné bílé pozadí
+      |ve-cut-auto-retrace = Přepočítat obrys
+      |ve-cut-auto-status-tracing = Počítám obrys…
+      |ve-cut-auto-status-ready = Připraveno — 1 souvislá samolepka
+      |ve-cut-auto-status-islands = { $count } samostatné části — zvyšte okraj nebo propojení mezer
+      |ve-cut-auto-status-opaque = Obrázek nemá průhlednost — zapněte odstranění pozadí nebo zvolte standardní tvar
+      |ve-cut-auto-status-empty = Přidejte grafiku na stránku pro výpočet obrysu
+      |ve-cut-border-fill = Výplň okraje
+      |ve-cut-fill-material = Materiál
+      |ve-cut-fill-bleed = Na spad
+      |ve-cut-fill-solid = Plná barva
+      |ve-cut-download-svg = Stáhnout SVG s CutContour
       |
       |ve-templates-hint = Začněte z hotového rozvržení. Vaše fotky se přesunou do nové šablony.
       |ve-templates-confirm = Nahradit současný návrh touto šablonou? Lze to vrátit zpět.
@@ -211,7 +301,7 @@ object EditorTranslations:
       |ve-text-hint = Text upravíte dvojklikem na stránce. Písma mají licenci pro tisk a vloží se do výsledného PDF.
       |
       |ve-photos-upload = Nahrát fotky
-      |ve-photos-hint = JPG, PNG nebo WebP. Fotky zůstávají ve vašem zařízení až do objednání. Přetáhněte je rovnou do rámečku.
+      |ve-photos-hint = JPG, PNG, WebP nebo SVG. Průhledné PNG/WebP/SVG obrázky podporují automatický tvarový výsek.
       |ve-photos-empty = Zatím žádné fotky
       |ve-photos-add-slot = Přidat rámeček na fotku
       |
