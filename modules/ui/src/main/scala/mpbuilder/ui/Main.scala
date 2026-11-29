@@ -292,6 +292,10 @@ object Main extends KyoApp:
              import kyo.AllowUnsafe.embrace.danger
              def enc(v: String): String = scala.scalajs.js.URIUtils.encodeURIComponent(v)
              val theme = Option(dom.document.documentElement.getAttribute("data-theme")).getOrElse("system")
+             val cutParam: Option[String] =
+               if req.finishIds.exists(_.value.toLowerCase.contains("kiss")) then Some("kiss-cut")
+               else if req.finishIds.exists(f => f.value.toLowerCase.contains("die") || f.value.toLowerCase.contains("contour")) then Some("die-cut")
+               else None
              val params = List(
                "embed"      -> "1",
                "v"          -> "1",
@@ -304,6 +308,9 @@ object Main extends KyoApp:
                "h"          -> req.trimSize.height.value.toString,
              ) ++ req.pageCount.map(p => "pages" -> p.toString) ++
                req.designId.map(d => "design" -> d.value) ++
+               req.materialId.map(m => "material" -> m.value) ++
+               cutParam.map(c => "cut" -> c) ++
+               Option.when(req.usesWhiteInk)("whiteInk" -> "1") ++
                customer.map(c => "customer" -> c.id.value)
              val src = "editor/index.html?" + params.map((k, v) => s"$k=${enc(v)}").mkString("&")
 

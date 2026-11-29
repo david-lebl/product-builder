@@ -1124,6 +1124,9 @@ object ConfiguratorView:
           trimSize = d.specs.dimensions.finishedBoundingBox,
           pageCount = d.specs.binding.map(_.totalPages),
           designId = existing,
+          materialId = Some(comp.materialId),
+          finishIds = comp.finishes.map(_.finishId),
+          usesWhiteInk = comp.inkConfiguration.exists(_.allSpecialInks.contains(SpecialInk.White)),
         )
         div.cssClass("mp-design-online").style(
           Style.row.align(Alignment.center).justify(Justification.spaceBetween).gap(12.px).flexWrap(FlexWrap.wrap)

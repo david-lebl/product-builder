@@ -17,6 +17,8 @@ final case class EditorLaunch(
     designId: Option[DesignId] = None,
     title: Option[String] = None,
     year: Option[Int] = None,
+    initialMaterial: Option[StickerMaterial] = None,
+    initialWhiteUnderprint: Option[Boolean] = None,
 ) derives CanEqual:
   def kind: Option[DesignProductKind] = product.map(_.kind)
 
@@ -51,6 +53,28 @@ trait DesignStore:
 trait AssetResolver:
   def resolve(asset: ImageAsset): Option[String] < Async
 
+/** Platform bridge that rasterizes a page or single element into an [[AlphaMask]] for automatic die-cut
+  * contour tracing (implemented with Canvas2D in the browser; stubbed in JVM tests).
+  */
+trait ContourExtractor:
+  def extractMask(
+      doc: DesignDocument,
+      page: DesignPage,
+      source: ContourSource,
+      assetUrls: Map[AssetId, String],
+      removeSolidBg: Boolean,
+  ): Option[AlphaMask] < Async
+
+object ContourExtractor:
+  val none: ContourExtractor = new ContourExtractor:
+    def extractMask(
+        doc: DesignDocument,
+        page: DesignPage,
+        source: ContourSource,
+        assetUrls: Map[AssetId, String],
+        removeSolidBg: Boolean,
+    ): Option[AlphaMask] < Async = None
+
 /** Optional server sync for signed-in customers (see docs/analysis/visual-editor-architecture.md §Sync). */
 trait DesignSync:
   /** Pushes a local design; `Left(remote)` on a revision conflict with the server copy. */
@@ -80,6 +104,7 @@ final case class EditorHost(
     deviceId: String,
     store: DesignStore,
     assets: AssetResolver = AssetResolver.builtinOnly,
+    contourExtractor: ContourExtractor = ContourExtractor.none,
     sync: Option[DesignSync] = None,
     onClose: Option[() => Unit < Async] = None,
     onComplete: Option[EditorResult => Unit < Async] = None,
@@ -98,7 +123,63 @@ enum EditorScreen derives CanEqual:
   case Home, Editing
 
 enum LeftPanel derives CanEqual:
-  case Templates, Text, Photos, Elements, Background, Layouts
+  case Templates, Cut, Text, Photos, Elements, Background, Layouts
+
+/** Preview-only substrate / finish visualisations (never baked into print CMYK output). */
+enum StickerMaterial derives CanEqual:
+  case WhiteGloss, WhiteMatte, Clear, Holographic, MetallicSilver, MetallicGold, Glitter, Kraft
+
+  def supportsWhiteUnderprint: Boolean = this match
+    case Clear | Holographic | MetallicSilver | MetallicGold | Glitter | Kraft => true
+    case WhiteGloss | WhiteMatte                                               => false
+
+  def cssClass: String = this match
+    case WhiteGloss     => "ve-mat-white-gloss"
+    case WhiteMatte     => "ve-mat-white-matte"
+    case Clear          => "ve-mat-clear"
+    case Holographic    => "ve-mat-holographic"
+    case MetallicSilver => "ve-mat-silver"
+    case MetallicGold   => "ve-mat-gold"
+    case Glitter        => "ve-mat-glitter"
+    case Kraft          => "ve-mat-kraft"
+
+object StickerMaterial:
+  def fromToken(raw: String): Option[StickerMaterial] =
+    val s = raw.trim.toLowerCase
+    if s.isEmpty then None
+    else if s.contains("clear") || s.contains("transparent") then Some(Clear)
+    else if s.contains("holo") then Some(Holographic)
+    else if s.contains("gold") then Some(MetallicGold)
+    else if s.contains("silver") || s.contains("metal") || s.contains("chrome") then Some(MetallicSilver)
+    else if s.contains("glitter") || s.contains("sparkle") then Some(Glitter)
+    else if s.contains("kraft") then Some(Kraft)
+    else if s.contains("matte") || s.contains("matt") || s.contains("adhesive") then Some(WhiteMatte)
+    else if s.contains("vinyl") || s.contains("gloss") || s.contains("white") then Some(WhiteGloss)
+    else None
+
+enum PreviewBackdrop derives CanEqual:
+  case Studio, TransparencyGrid, DarkLaptop, LightWall, Bottle
+
+  def cssClass: String = this match
+    case Studio           => "ve-bg-studio"
+    case TransparencyGrid => "ve-bg-grid"
+    case DarkLaptop       => "ve-bg-laptop"
+    case LightWall        => "ve-bg-wall"
+    case Bottle           => "ve-bg-bottle"
+
+final case class MaterialPreviewState(
+    material: StickerMaterial = StickerMaterial.WhiteGloss,
+    whiteUnderprint: Boolean = true,
+    backdrop: PreviewBackdrop = PreviewBackdrop.Studio,
+    mode3D: Boolean = false,
+) derives CanEqual
+
+enum AutoContourStatus derives CanEqual:
+  case Idle
+  case Tracing
+  case Ready(islandCount: Int, holeCount: Int, hasTransparency: Boolean)
+  case NoArtwork
+  case Unavailable
 
 enum SaveStatus derives CanEqual:
   case Idle

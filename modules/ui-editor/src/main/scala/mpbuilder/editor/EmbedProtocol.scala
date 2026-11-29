@@ -58,11 +58,31 @@ object EmbedProtocol:
       w <- p.get("w").flatMap(_.toDoubleOption).filter(_ > 0)
       h <- p.get("h").flatMap(_.toDoubleOption).filter(_ > 0)
     yield (w, h)
+    val material = p.get("material").flatMap(StickerMaterial.fromToken)
+    val whiteInk = p.get("whiteInk").flatMap {
+      case "1" | "true"  => Some(true)
+      case "0" | "false" => Some(false)
+      case _             => None
+    }
+    val cutOverride: Option[CutKind] = p.get("cut").map(_.toLowerCase).collect {
+      case "kiss" | "kiss-cut" | "kisscut"             => CutKind.KissCut
+      case "thru" | "die" | "die-cut" | "contour-cut"  => CutKind.ThruCut
+    }
     val launch = category match
-      case None => hashLaunch.copy(designId = p.get("design").map(DesignId.unsafe).orElse(hashLaunch.designId))
+      case None =>
+        hashLaunch.copy(
+          designId = p.get("design").map(DesignId.unsafe).orElse(hashLaunch.designId),
+          initialMaterial = material.orElse(hashLaunch.initialMaterial),
+          initialWhiteUnderprint = whiteInk.orElse(hashLaunch.initialWhiteUnderprint),
+        )
       case Some(cat) =>
-        val kind   = DesignPresets.kindForCategory(cat, pages)
-        val format = trim.map((w, h) => DesignPresets.format(kind).copy(trimWidthMm = w, trimHeightMm = h))
+        val kind = DesignPresets.kindForCategory(cat, pages)
+        val baseFmt = DesignPresets.format(kind)
+        val cutSpec = cutOverride match
+          case Some(ck) => Some(baseFmt.cut.getOrElse(CutSpec()).copy(kind = ck))
+          case None     => baseFmt.cut
+        val format = trim.map((w, h) => baseFmt.copy(trimWidthMm = w, trimHeightMm = h, cut = cutSpec))
+          .orElse(Option.when(cutOverride.isDefined)(baseFmt.copy(cut = cutSpec)))
         EditorLaunch(
           product = Some(ProductBinding(kind, Some(CategoryId.unsafe(cat)), p.get("component").map(ComponentKey.unsafe), p.get("title"))),
           format = format,
@@ -70,6 +90,8 @@ object EmbedProtocol:
           pageCount = if kind == DesignProductKind.PhotoBook || kind == DesignProductKind.Custom then pages else None,
           designId = p.get("design").filter(_.nonEmpty).map(DesignId.unsafe),
           title = p.get("title"),
+          initialMaterial = material,
+          initialWhiteUnderprint = whiteInk,
         )
     EmbedParams(
       embedded = p.get("embed").contains("1") && dom.window.parent != dom.window,
