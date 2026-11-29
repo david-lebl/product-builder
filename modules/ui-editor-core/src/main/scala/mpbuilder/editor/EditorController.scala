@@ -51,10 +51,15 @@ final class EditorController private (
     val reviewOpen: SignalRef[Boolean],
     val homeKind: SignalRef[Option[DesignProductKind]],
     val confirmTemplate: SignalRef[Option[String]],
+    val removeSolidBg: SignalRef[Boolean],
+    val autoContourStatus: SignalRef[AutoContourStatus],
+    val previewCut: SignalRef[Boolean],
     private val gesture: AtomicRef[Option[ActiveGesture]],
     private val clipboard: AtomicRef[List[DesignElement]],
     private val dirtyTicket: AtomicRef[Long],
+    private val retraceTicket: AtomicRef[Long],
     private val viewport: AtomicRef[(Double, Double)],
+    private val contourFieldCache: AtomicRef[Option[(String, CachedDistanceField)]],
 ):
 
   import EditorController.*
@@ -95,8 +100,23 @@ final class EditorController private (
                  }.unit
             _ <- doc.set(next)
             _ <- markDirty
+            _ <-
+              if coalesce != Some("auto-contour-path") && next.pages != current.pages &&
+                next.format.cut.exists(_.shape.isInstanceOf[CutShape.AutoContour]) &&
+                host.contourExtractor != ContourExtractor.none
+              then scheduleAutoRetrace
+              else Kyo.unit
           yield ()
     yield ()
+
+  private def scheduleAutoRetrace: Unit < Sync =
+    for
+      ticket <- retraceTicket.updateAndGet(_ + 1)
+      _      <- Fiber.initUnscoped(Async.sleep(AutoRetraceDelay).andThen(retraceIfTicket(ticket))).unit
+    yield ()
+
+  private def retraceIfTicket(ticket: Long): Unit < Async =
+    retraceTicket.get.map(current => if current == ticket then retraceAutoContour(forceMask = false) else Kyo.unit)
 
   def undo: Unit < Sync =
     for
@@ -220,7 +240,14 @@ final class EditorController private (
       _ <- preview.set(Nil)
       _ <- guides.set(Nil)
       _ <- history.set(History(Nil, Nil, None, 0L))
-      _ <- panel.set(Some(if d.allElements.exists(_.isImage) then LeftPanel.Photos else LeftPanel.Text))
+      _ <- contourFieldCache.set(None)
+      _ <- autoContourStatus.set(AutoContourStatus.Idle)
+      _ <- previewCut.set(false)
+      initialPanel =
+        if d.product.kind == DesignProductKind.Sticker || d.format.cut.isDefined then LeftPanel.Cut
+        else if d.allElements.exists(_.isImage) then LeftPanel.Photos
+        else LeftPanel.Text
+      _ <- panel.set(Some(initialPanel))
       _ <- saveStatus.set(SaveStatus.Saved)
       _ <- zoomMode.set(ZoomMode.Fit)
       _ <- applyFit
@@ -525,6 +552,124 @@ final class EditorController private (
   def updateCalendars(f: CalendarSpec => CalendarSpec): Unit < Sync =
     commit(d => DesignOps.updateAllCalendars(d)(f), Some("calendar-all"))
 
+  // ── Die-cut / kiss-cut & auto-contour ────────────────────────────────────
+
+  def setCutSpec(cut: Option[CutSpec]): Unit < Sync =
+    commit(d => DesignOps.setCutSpec(d, cut)).andThen(if cut.isEmpty then previewCut.set(false) else Kyo.unit)
+
+  def togglePreviewCut: Unit < Sync =
+    previewCut.getAndUpdate(!_).unit
+
+  /** Quick-fix for disconnected cut islands: increases `bridgeGapsMm` and retraces. */
+  def mergeAutoContourIslands: Unit < Async =
+    updateAutoContour(ac => ac.copy(bridgeGapsMm = math.min(10.0, DesignGeometry.round2(ac.bridgeGapsMm + 2.0))), coalesceKey = Some("ac-bridge"))
+
+  def setCutKind(kind: CutKind): Unit < Sync =
+    commit(d => DesignOps.setCutKind(d, kind))
+
+  def setCutShape(shape: CutShape): Unit < Sync =
+    commit(d => DesignOps.setCutShape(d, shape))
+
+  def setCutBorderFill(fill: BorderFill): Unit < Sync =
+    commit(d => DesignOps.setCutBorderFill(d, fill), Some("cut-border-fill"))
+
+  def setCutBackingPadding(padMm: Double): Unit < Sync =
+    val clamped = math.max(0.0, math.min(25.0, DesignGeometry.round2(padMm)))
+    commit(d => DesignOps.updateCutSpec(d)(_.copy(backingPaddingMm = clamped)), Some("cut-backing-pad"))
+
+  def enableAutoContour(source: ContourSource = ContourSource.WholePage): Unit < Async =
+    for
+      d <- doc.get
+      nextShape = d.format.cut.map(_.shape) match
+        case Some(ac: CutShape.AutoContour) => ac.copy(source = source)
+        case _                              => CutShape.AutoContour(source = source)
+      _ <- setCutShape(nextShape)
+      _ <- retraceAutoContour(forceMask = true)
+    yield ()
+
+  def updateAutoContour(
+      f: CutShape.AutoContour => CutShape.AutoContour,
+      coalesceKey: Option[String] = None,
+      forceMask: Boolean = false,
+  ): Unit < Async =
+    for
+      _ <- commit(
+             d =>
+               DesignOps.updateCutSpec(d) { spec =>
+                 spec.shape match
+                   case ac: CutShape.AutoContour => spec.copy(shape = f(ac))
+                   case _                        => spec
+               },
+             coalesceKey,
+           )
+      _ <- retraceAutoContour(forceMask = forceMask)
+    yield ()
+
+  def setRemoveSolidBg(enabled: Boolean): Unit < Async =
+    for
+      _ <- removeSolidBg.set(enabled)
+      _ <- contourFieldCache.set(None)
+      d <- doc.get
+      _ <- d.format.cut.map(_.shape) match
+             case Some(_: CutShape.AutoContour) => retraceAutoContour(forceMask = true)
+             case _                             => Kyo.unit
+    yield ()
+
+  private def autoContourFingerprint(d: DesignDocument, page: DesignPage, ac: CutShape.AutoContour, stripBg: Boolean): String =
+    val srcKey = ac.source match
+      case ContourSource.WholePage    => page.elements.map(e => s"${e.id.value}:${e.frame.hashCode}:${e.content.hashCode}").mkString("|")
+      case ContourSource.Element(eid) => page.element(eid).map(e => s"${e.id.value}:${e.frame.hashCode}:${e.content.hashCode}").getOrElse("missing")
+    s"${d.format.trimWidthMm}x${d.format.trimHeightMm}|${page.id.value}|$stripBg|$srcKey"
+
+  /** Traces the active `AutoContour` shape, reusing the cached distance field when only offset/smoothing changed. */
+  def retraceAutoContour(forceMask: Boolean = false): Unit < Async =
+    for
+      d <- doc.get
+      _ <- d.format.cut.map(_.shape) match
+             case Some(ac: CutShape.AutoContour) =>
+               for
+                 pid     <- pageId.get
+                 urls    <- assetUrls.get
+                 stripBg <- removeSolidBg.get
+                 page     = d.page(pid).getOrElse(d.pages.head)
+                 fp       = autoContourFingerprint(d, page, ac, stripBg)
+                 cached  <- contourFieldCache.get
+                 _       <- autoContourStatus.set(AutoContourStatus.Tracing)
+                 fieldOpt <- cached match
+                               case Some((oldFp, field)) if !forceMask && oldFp == fp => Kyo.lift(Some(field): Option[CachedDistanceField])
+                               case _ =>
+                                 host.contourExtractor.extractMask(d, page, ac.source, urls, stripBg).map {
+                                   case None => None
+                                   case Some(mask) =>
+                                     val maxExpand = math.max(14.0, ac.offsetMm + ac.bridgeGapsMm + 4.0)
+                                     val field     = ContourTracer.buildDistanceField(mask, maxExpandMm = maxExpand)
+                                     Some(field)
+                                 }
+                 _ <- fieldOpt match
+                        case None =>
+                          autoContourStatus.set(AutoContourStatus.Unavailable)
+                        case Some(field) =>
+                          for
+                            _ <- contourFieldCache.set(Some((fp, field)))
+                            opts = TraceOptions(
+                                     offsetMm = ac.offsetMm,
+                                     smoothingMm = ac.smoothingMm,
+                                     bridgeGapsMm = ac.bridgeGapsMm,
+                                     includeHoles = ac.includeHoles,
+                                   )
+                            res = ContourTracer.traceFromField(field, opts)
+                            _ <-
+                              if res.path.isEmpty then
+                                commit(dd => DesignOps.updateAutoContourPath(dd, VectorPath()), Some("auto-contour-path"))
+                                  .andThen(autoContourStatus.set(AutoContourStatus.NoArtwork))
+                              else
+                                commit(dd => DesignOps.updateAutoContourPath(dd, res.path), Some("auto-contour-path"))
+                                  .andThen(autoContourStatus.set(AutoContourStatus.Ready(res.islandCount, res.holeCount, res.hasTransparency)))
+                          yield ()
+               yield ()
+             case _ => Kyo.unit
+    yield ()
+
   // ── Zoom & viewport ──────────────────────────────────────────────────────
 
   def setViewport(width: Double, height: Double): Unit < Sync =
@@ -732,7 +877,8 @@ object EditorController:
   val MaxHistory: Int       = 100
   val MinZoom: Double       = 0.4
   val MaxZoom: Double       = 16.0
-  val AutosaveDelay: Duration = 900.millis
+  val AutosaveDelay: Duration    = 900.millis
+  val AutoRetraceDelay: Duration = 220.millis
 
   /** Placeholder document shown before a design is opened. */
   def placeholderDocument: DesignDocument =
@@ -759,13 +905,18 @@ object EditorController:
       review    <- Signal.initRef(false)
       homeKind  <- Signal.initRef[Option[DesignProductKind]](launch.kind)
       confirmT  <- Signal.initRef[Option[String]](None)
+      stripBg   <- Signal.initRef(false)
+      acStatus  <- Signal.initRef[AutoContourStatus](AutoContourStatus.Idle)
+      prevCut   <- Signal.initRef(false)
       gesture   <- AtomicRef.init[Option[ActiveGesture]](None)
       clip      <- AtomicRef.init[List[DesignElement]](Nil)
       ticket    <- AtomicRef.init(0L)
+      rtTicket  <- AtomicRef.init(0L)
       viewport  <- AtomicRef.init((960.0, 680.0))
+      acCache   <- AtomicRef.init[Option[(String, CachedDistanceField)]](None)
       ctrl = new EditorController(
                i18n, host, launch, screen, doc, session, pageId, selection, panel, zoom, zoomMode, preview, guides, status, urls,
-               designs, history, showGuide, toast, review, homeKind, confirmT, gesture, clip, ticket, viewport,
+               designs, history, showGuide, toast, review, homeKind, confirmT, stripBg, acStatus, prevCut, gesture, clip, ticket, rtTicket, viewport, acCache,
              )
       _ <- ctrl.refreshDesigns
       _ <- launch.designId match

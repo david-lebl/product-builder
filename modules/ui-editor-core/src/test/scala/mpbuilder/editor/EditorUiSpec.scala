@@ -174,5 +174,54 @@ class EditorUiSpec extends Test[Any]:
     "editor stylesheet covers the workspace and responsive breakpoints" in {
       val css = EditorTheme.css
       assert(css.contains(".ve-canvas") && css.contains(".ve-handle-rotate") && css.contains("@media (max-width:640px)"))
+      assert(css.contains(".ve-auto-cta") && css.contains(".ve-auto-box") && css.contains(".ve-page-wrap-cut"))
+    }
+
+    "sticker cut panel, auto-contour tracing, cut preview and CutContour download render cleanly in EN and CS" in {
+      // Synthetic 80x80 px alpha mask (1 px/mm) with a centered 40x40 mm opaque square
+      val maskBytes = Array.tabulate(80 * 80) { i =>
+        val x = i % 80
+        val y = i / 80
+        if x >= 20 && x < 60 && y >= 20 && y < 60 then 255.toByte else 0.toByte
+      }
+      val fakeExtractor = new ContourExtractor:
+        def extractMask(
+            doc: DesignDocument,
+            page: DesignPage,
+            source: ContourSource,
+            assetUrls: Map[AssetId, String],
+            removeSolidBg: Boolean,
+        ): Option[AlphaMask] < Async = Some(AlphaMask(80, 80, maskBytes, doc.format.trimBox))
+
+      for
+        i18n  <- EditorTranslations.init(Language.En)
+        store <- InMemoryDesignStore.make
+        host   = EditorHost("dev-stk", store, contourExtractor = fakeExtractor)
+        ctrl  <- I18n.let(i18n.handle)(EditorController.init(i18n, host, EditorLaunch()))
+        _     <- I18n.let(i18n.handle)(ctrl.createFromTemplate(Some("sticker-circle-badge"), DesignProductKind.Sticker))
+        p0    <- ctrl.panel.get
+        cutEn <- html(EditorApp.render(ctrl), i18n)
+        _     <- ctrl.enableAutoContour(ContourSource.WholePage)
+        st1   <- ctrl.autoContourStatus.get
+        doc1  <- ctrl.doc.get
+        _     <- ctrl.updateAutoContour(_.copy(offsetMm = 5.0), coalesceKey = Some("ac-offset"))
+        doc2  <- ctrl.doc.get
+        _     <- ctrl.togglePreviewCut
+        prevEn <- html(EditorApp.render(ctrl), i18n)
+        _     <- i18n.setLanguage(Language.Cs)
+        cutCs <- html(EditorApp.render(ctrl), i18n)
+        _     <- ctrl.openReview
+        revCs <- html(EditorApp.render(ctrl), i18n)
+      yield
+        assert(p0.contains(LeftPanel.Cut))
+        assert(cutEn.contains("Auto-contour from artwork") && cutEn.contains("Standard shape") && noMissingKeys(cutEn))
+        assert(st1 == AutoContourStatus.Ready(1, 0, hasTransparency = true))
+        val path1 = CutGeometry.resolvePath(doc1.format).get
+        val path2 = CutGeometry.resolvePath(doc2.format).get
+        assert(path1.nonEmpty && path2.nonEmpty)
+        assert(CutGeometry.area(path2.contours.head) > CutGeometry.area(path1.contours.head))
+        assert(prevEn.contains("ve-page-wrap-cut") && noMissingKeys(prevEn))
+        assert(cutCs.contains("Tvar výseku") && cutCs.contains("Přepočítat obrys") && noMissingKeys(cutCs))
+        assert(revCs.contains("sticker-cutcontour.svg") && noMissingKeys(revCs))
     }
   }

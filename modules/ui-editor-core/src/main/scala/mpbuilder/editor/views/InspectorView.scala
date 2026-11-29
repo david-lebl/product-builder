@@ -299,18 +299,52 @@ object InspectorView:
           fact(t(ctrl, "ve-fact-format"), s"${fmt(f.trimWidthMm)} × ${fmt(f.trimHeightMm)} mm"),
           fact(t(ctrl, "ve-fact-bleed"), s"${fmt(f.bleedMm)} mm"),
           fact(t(ctrl, "ve-fact-safe"), s"${fmt(f.safeMarginMm)} mm"),
-          fact(t(ctrl, "ve-fact-pages"), d.pages.size.toString),
+          f.cut match
+            case Some(spec) =>
+              button.cssClass("ve-fact ve-fact-btn").onClick(ctrl.panel.set(Some(LeftPanel.Cut)))(
+                span(t(ctrl, "ve-fact-cut")).cssClass("ve-fact-label"),
+                span(cutSummary(spec, lang)).cssClass("ve-fact-value"),
+              )
+            case None => fact(t(ctrl, "ve-fact-pages"), d.pages.size.toString),
         ),
-        div.cssClass("ve-legend")(
-          span.cssClass("ve-legend-swatch ve-legend-bleed"), span(t(ctrl, "ve-legend-bleed")),
-          span.cssClass("ve-legend-swatch ve-legend-safe"), span(t(ctrl, "ve-legend-safe")),
-        ),
+        f.cut match
+          case Some(spec) =>
+            div.cssClass("ve-legend")(
+              span.cssClass(if spec.kind == CutKind.KissCut then "ve-legend-swatch ve-legend-kiss" else "ve-legend-swatch ve-legend-bleed"),
+              span(t(ctrl, if spec.kind == CutKind.KissCut then "ve-legend-kiss" else "ve-legend-cut")),
+              if spec.kind == CutKind.KissCut then
+                UI.fragment(span.cssClass("ve-legend-swatch ve-legend-backing"), span(t(ctrl, "ve-legend-backing")))
+              else UI.empty,
+            )
+          case None =>
+            div.cssClass("ve-legend")(
+              span.cssClass("ve-legend-swatch ve-legend-bleed"), span(t(ctrl, "ve-legend-bleed")),
+              span.cssClass("ve-legend-swatch ve-legend-safe"), span(t(ctrl, "ve-legend-safe")),
+            ),
         calendar match
           case Some(spec) => panelSection(t(ctrl, "ve-cal-settings"), calendarInspector(ctrl, spec, lang, document = true))
           case None       => UI.empty,
         checksPanel(ctrl, d, lang),
       )
     }
+
+  private def cutSummary(spec: CutSpec, lang: Language): String =
+    val cs = lang == Language.Cs
+    val shape = spec.shape match
+      case CutShape.AutoContour(_, _, _, _, _, _) => if cs then "Auto-obrys" else "Auto-contour"
+      case CutShape.Rectangle(r) if r <= 0.1      => if cs then "Čtverec" else "Square"
+      case CutShape.Rectangle(_)                  => if cs then "Zaoblený" else "Rounded"
+      case CutShape.Ellipse                       => if cs then "Kruh" else "Circle"
+      case CutShape.Pill                          => if cs then "Pilulka" else "Pill"
+      case CutShape.Polygon(_, _)                 => if cs then "Mnohoúhelník" else "Polygon"
+      case CutShape.Star(_, _)                    => if cs then "Hvězda" else "Star"
+      case CutShape.Heart                         => if cs then "Srdce" else "Heart"
+      case CutShape.Arch                          => if cs then "Oblouk" else "Arch"
+      case CutShape.ScallopedBadge(_)             => if cs then "Odznak" else "Badge"
+    val kind = spec.kind match
+      case CutKind.ThruCut => if cs then "Výsek" else "Die-cut"
+      case CutKind.KissCut => if cs then "Nářez" else "Kiss-cut"
+    s"$kind · $shape"
 
   private def fact(label: Signal[String], value: String): UI =
     div.cssClass("ve-fact")(span(label).cssClass("ve-fact-label"), span(value).cssClass("ve-fact-value"))
@@ -328,9 +362,12 @@ object InspectorView:
               case IssueSeverity.Error   => "ve-check ve-check-error"
               case IssueSeverity.Warning => "ve-check ve-check-warn"
               case IssueSeverity.Info    => "ve-check ve-check-info"
+            val onFix: Unit < Async =
+              if issue.elementId.isDefined then ctrl.selectPage(issue.pageId).andThen(ctrl.select(issue.elementId.toList))
+              else ctrl.selectPage(issue.pageId).andThen(ctrl.panel.set(Some(LeftPanel.Cut)))
             button
               .cssClass(tone)
-              .onClick(ctrl.selectPage(issue.pageId).andThen(ctrl.select(issue.elementId.toList)))(
+              .onClick(onFix)(
                 Icons(if issue.severity == IssueSeverity.Error then Icon.XCircle else Icon.AlertTriangle, 15),
                 span.cssClass("ve-check-text")(span(issueText(ctrl, issue.kind)), span(s" · $label").cssClass("ve-check-page")),
               )

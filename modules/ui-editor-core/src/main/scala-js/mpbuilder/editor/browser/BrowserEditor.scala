@@ -139,7 +139,15 @@ object BrowserEditor:
 
   // ── Photo import ─────────────────────────────────────────────────────────
 
-  private val AcceptedTypes = Set("image/jpeg", "image/png", "image/webp")
+  private val AcceptedTypes = Set("image/jpeg", "image/png", "image/webp", "image/svg+xml")
+
+  private def isAccepted(file: dom.File): Boolean =
+    AcceptedTypes.contains(file.`type`) || file.name.toLowerCase.endsWith(".svg")
+
+  private def mimeOf(file: dom.File): String =
+    if file.`type` != null && file.`type`.nonEmpty then file.`type`
+    else if file.name.toLowerCase.endsWith(".svg") then "image/svg+xml"
+    else "application/octet-stream"
 
   private def hex(buf: ArrayBuffer): String =
     val bytes = new Uint8Array(buf)
@@ -159,28 +167,41 @@ object BrowserEditor:
         subtle.digest("SHA-256", buf).asInstanceOf[js.Promise[ArrayBuffer]].`then`[Option[String]]((digest: ArrayBuffer) => Some(hex(digest)))
       )
 
-  private def measure(url: String): js.Promise[(Int, Int)] =
-    new js.Promise[(Int, Int)]((resolve, reject) => {
+  private def loadImage(url: String): js.Promise[dom.HTMLImageElement] =
+    new js.Promise[dom.HTMLImageElement]((resolve, reject) => {
       val img = dom.document.createElement("img").asInstanceOf[dom.HTMLImageElement]
-      img.onload = (_: dom.Event) => resolve((img.naturalWidth, img.naturalHeight))
+      img.onload = (_: dom.Event) => resolve(img)
       img.addEventListener("error", (_: dom.Event) => reject("decode failed"))
       img.src = url
     })
 
+  private def measure(url: String): js.Promise[(Int, Int)] =
+    loadImage(url).`then`[(Int, Int)] { img =>
+      // SVGs without explicit width/height attributes may report 0; default to 1000×1000 so scaling works cleanly.
+      val w = if img.naturalWidth > 0 then img.naturalWidth else 1000
+      val h = if img.naturalHeight > 0 then img.naturalHeight else 1000
+      (w, h)
+    }
+
   /** Hashes, measures and stores each photo, then hands it to the controller (placing the first at `drop`). */
   def importFiles(files: Seq[dom.File], drop: Option[Point]): Unit =
     controller.foreach { ctrl =>
-      files.filter(f => AcceptedTypes.contains(f.`type`)).zipWithIndex.foreach { (file, idx) =>
+      files.filter(isAccepted).zipWithIndex.foreach { (file, idx) =>
+        val mime = mimeOf(file)
         val fut =
           for
             digest <- sha256(file).toFuture
             id      = AssetId.unsafe("img-" + digest.map(_.take(24)).getOrElse(s"${file.size.toLong}-${scala.util.Random.alphanumeric.take(10).mkString.toLowerCase}"))
             url     = IndexedDbStores.objectUrl(id, file)
             dims   <- measure(url).toFuture
-            asset   = ImageAsset(id, file.name, file.`type`, dims._1, dims._2, file.size.toLong, digest, AssetStorage.DeviceOnly)
+            asset   = ImageAsset(id, file.name, mime, dims._1, dims._2, file.size.toLong, digest, AssetStorage.DeviceOnly)
             _      <- (if IndexedDbStores.available then IndexedDbStores.putAsset(asset, file).toFuture.map(_ => ()) else scala.concurrent.Future.unit)
           yield (asset, url)
-        fut.foreach((asset, url) => EditorBridge.runAsync(ctrl.addPhoto(asset, url, if idx == 0 then drop else None)))
+        fut.foreach { (asset, url) =>
+          EditorBridge.runAsync(
+            ctrl.addPhoto(asset, url, if idx == 0 then drop else None).andThen(ctrl.retraceAutoContour(forceMask = true))
+          )
+        }
         fut.failed.foreach { err =>
           dom.console.error(s"Photo import failed: $err")
           EditorBridge.runAsync(ctrl.toastMessage("ve-toast-upload-failed"))
@@ -191,11 +212,238 @@ object BrowserEditor:
   private def pickFiles(): Unit =
     val input = dom.document.createElement("input").asInstanceOf[dom.HTMLInputElement]
     input.`type` = "file"
-    input.accept = "image/jpeg,image/png,image/webp"
+    input.accept = "image/jpeg,image/png,image/webp,image/svg+xml,.svg"
     input.multiple = true
     input.onchange = (_: dom.Event) =>
       if input.files != null then importFiles((0 until input.files.length).map(input.files(_)), None)
     input.click()
+
+  // ── Canvas2D alpha mask extraction for AutoContour ───────────────────────
+
+  private val MaxMaskDimPx: Int = 512
+
+  /** Browser [[ContourExtractor]] using an offscreen Canvas2D to rasterize transparent PNG/WebP/SVG
+    * images, vector shapes, clipart, and text into an [[AlphaMask]] for [[ContourTracer]].
+    */
+  val contourExtractor: ContourExtractor = new ContourExtractor:
+    def extractMask(
+        doc: DesignDocument,
+        page: DesignPage,
+        source: ContourSource,
+        assetUrls: Map[AssetId, String],
+        removeSolidBg: Boolean,
+    ): Option[AlphaMask] < Async =
+      Async.fromFuture(rasterizeMask(doc, page, source, assetUrls, removeSolidBg))
+
+  private def rasterizeMask(
+      doc: DesignDocument,
+      page: DesignPage,
+      source: ContourSource,
+      assetUrls: Map[AssetId, String],
+      removeSolidBg: Boolean,
+  ): scala.concurrent.Future[Option[AlphaMask]] =
+    val trim = doc.format.trimBox
+    val targets = source match
+      case ContourSource.WholePage    => page.elements
+      case ContourSource.Element(eid) => page.element(eid).toVector
+    if targets.isEmpty || trim.width <= 0 || trim.height <= 0 then scala.concurrent.Future.successful(None)
+    else
+      val scale  = MaxMaskDimPx.toDouble / math.max(trim.width, trim.height)
+      val cw     = math.max(16, math.round(trim.width * scale).toInt)
+      val ch     = math.max(16, math.round(trim.height * scale).toInt)
+      val pxPerX = cw.toDouble / trim.width
+      val pxPerY = ch.toDouble / trim.height
+
+      val neededImages: List[(AssetId, String)] = targets.collect {
+        case DesignElement(_, _, ElementContent.Image(Some(aid), _, _, _, _), _, _, _) => aid
+      }.distinct.flatMap(aid => assetUrls.get(aid).map(aid -> _)).toList
+
+      val loadedFuts: List[scala.concurrent.Future[(AssetId, dom.HTMLImageElement)]] =
+        neededImages.map { case (aid, url) => loadImage(url).toFuture.map(aid -> _) }
+
+      scala.concurrent.Future.sequence(loadedFuts).map { loadedList =>
+        val loaded = loadedList.toMap
+        val canvas = dom.document.createElement("canvas").asInstanceOf[dom.HTMLCanvasElement]
+        canvas.width = cw
+        canvas.height = ch
+        val ctx = canvas.getContext("2d").asInstanceOf[dom.CanvasRenderingContext2D]
+        ctx.clearRect(0, 0, cw, ch)
+        ctx.save()
+        ctx.scale(pxPerX, pxPerY)
+        targets.foreach(el => drawElementForMask(ctx, doc, el, loaded))
+        ctx.restore()
+
+        val imgData = ctx.getImageData(0, 0, cw, ch)
+        val rgba    = imgData.data
+        val alpha   = new Array[Byte](cw * ch)
+        var i       = 0
+        while i < alpha.length do
+          alpha(i) = rgba(i * 4 + 3).toByte
+          i += 1
+
+        if removeSolidBg then stripSolidCornerBackground(rgba, alpha, cw, ch, tolerance = 34)
+        Some(AlphaMask(cw, ch, alpha, trim))
+      }.recover { case err =>
+        dom.console.warn(s"Contour mask extraction failed: $err")
+        None
+      }
+
+  private def drawElementForMask(
+      ctx: dom.CanvasRenderingContext2D,
+      doc: DesignDocument,
+      el: DesignElement,
+      images: Map[AssetId, dom.HTMLImageElement],
+  ): Unit =
+    if el.opacity <= 0.01 then return
+    val fr = el.frame
+    ctx.save()
+    if fr.rotation != 0.0 then
+      ctx.translate(fr.centerX, fr.centerY)
+      ctx.rotate(math.toRadians(fr.rotation))
+      ctx.translate(-fr.centerX, -fr.centerY)
+    el.content match
+      case ElementContent.Image(Some(aid), crop, radius, _, _) =>
+        for
+          asset <- doc.asset(aid)
+          img   <- images.get(aid)
+        do
+          ctx.save()
+          clipRoundedRect(ctx, fr.x, fr.y, fr.width, fr.height, radius)
+          val p = DesignGeometry.imagePlacement(fr, crop, asset.pixelWidth, asset.pixelHeight)
+          ctx.drawImage(img, fr.x + p.x, fr.y + p.y, p.width, p.height)
+          ctx.restore()
+      case ElementContent.Shape(kind, fill, stroke, radius) =>
+        ctx.fillStyle = "#000000"
+        ctx.strokeStyle = "#000000"
+        val hasFill = fill != Fill.NoFill
+        kind match
+          case ShapeKind.Rectangle =>
+            ctx.beginPath()
+            traceRoundedRect(ctx, fr.x, fr.y, fr.width, fr.height, radius)
+            if hasFill then ctx.fill()
+            stroke.foreach { s => ctx.lineWidth = s.widthMm; ctx.stroke() }
+          case ShapeKind.Ellipse =>
+            ctx.beginPath()
+            ctx.asInstanceOf[js.Dynamic].ellipse(fr.centerX, fr.centerY, fr.width / 2, fr.height / 2, 0, 0, math.Pi * 2)
+            if hasFill then ctx.fill()
+            stroke.foreach { s => ctx.lineWidth = s.widthMm; ctx.stroke() }
+          case ShapeKind.Triangle =>
+            ctx.beginPath()
+            ctx.moveTo(fr.centerX, fr.y)
+            ctx.lineTo(fr.x + fr.width, fr.y + fr.height)
+            ctx.lineTo(fr.x, fr.y + fr.height)
+            ctx.closePath()
+            if hasFill then ctx.fill()
+            stroke.foreach { s => ctx.lineWidth = s.widthMm; ctx.stroke() }
+          case ShapeKind.Line =>
+            ctx.beginPath()
+            ctx.moveTo(fr.x, fr.centerY)
+            ctx.lineTo(fr.x + fr.width, fr.centerY)
+            ctx.lineWidth = stroke.map(_.widthMm).getOrElse(math.max(0.4, fr.height))
+            ctx.stroke()
+      case ElementContent.Clipart(art, _) =>
+        ctx.save()
+        ctx.translate(fr.x, fr.y)
+        ctx.scale(fr.width / 100.0, fr.height / 100.0)
+        ctx.fillStyle = "#000000"
+        val path2d = js.Dynamic.newInstance(js.Dynamic.global.Path2D)(Clipart.path(art))
+        if Clipart.evenOdd(art) then ctx.asInstanceOf[js.Dynamic].fill(path2d, "evenodd")
+        else ctx.asInstanceOf[js.Dynamic].fill(path2d)
+        ctx.restore()
+      case ElementContent.Text(text, style) if text.trim.nonEmpty =>
+        val face   = FontCatalog.get(style.fontKey)
+        val sizeMm = Units.ptToMm(style.sizePt)
+        val weight = face.nearestWeight(style.weight)
+        val italic = if style.italic && face.hasItalic then "italic " else ""
+        ctx.fillStyle = "#000000"
+        ctx.font = s"$italic$weight ${sizeMm}px ${face.cssFamily}"
+        ctx.textBaseline = "middle"
+        val lines = (if style.uppercase then text.toUpperCase else text).split('\n').toVector
+        val lh    = sizeMm * style.lineHeight
+        val total = lines.size * lh
+        val y0 = style.verticalAlign match
+          case TextVAlign.Top    => fr.y + lh * 0.5
+          case TextVAlign.Middle => fr.centerY - total * 0.5 + lh * 0.5
+          case TextVAlign.Bottom => fr.y + fr.height - total + lh * 0.5
+        val (tx, alignStr) = style.align match
+          case TextHAlign.Center => (fr.centerX, "center")
+          case TextHAlign.Right  => (fr.x + fr.width, "right")
+          case _                 => (fr.x, "left")
+        ctx.textAlign = alignStr
+        lines.zipWithIndex.foreach { case (line, idx) =>
+          ctx.fillText(line, tx, y0 + idx * lh, fr.width)
+        }
+      case ElementContent.Calendar(_) =>
+        ctx.fillStyle = "#000000"
+        ctx.fillRect(fr.x, fr.y, fr.width, fr.height)
+      case _ => ()
+    ctx.restore()
+
+  private def traceRoundedRect(ctx: dom.CanvasRenderingContext2D, x: Double, y: Double, w: Double, h: Double, radius: Double): Unit =
+    val r = math.max(0.0, math.min(radius, math.min(w, h) / 2.0))
+    if r <= 1e-4 then ctx.rect(x, y, w, h)
+    else
+      ctx.moveTo(x + r, y)
+      ctx.lineTo(x + w - r, y)
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r)
+      ctx.lineTo(x + w, y + h - r)
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h)
+      ctx.lineTo(x + r, y + h)
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r)
+      ctx.lineTo(x, y + r)
+      ctx.quadraticCurveTo(x, y, x + r, y)
+      ctx.closePath()
+
+  private def clipRoundedRect(ctx: dom.CanvasRenderingContext2D, x: Double, y: Double, w: Double, h: Double, radius: Double): Unit =
+    ctx.beginPath()
+    traceRoundedRect(ctx, x, y, w, h, radius)
+    ctx.clip()
+
+  /** Deterministic corner flood-fill that knocks out connected solid-colour backgrounds (e.g. white JPG logos). */
+  private def stripSolidCornerBackground(
+      rgba: scala.scalajs.js.typedarray.Uint8ClampedArray,
+      alpha: Array[Byte],
+      w: Int,
+      h: Int,
+      tolerance: Int,
+  ): Unit =
+    val corners = Array(0, w - 1, (h - 1) * w, h * w - 1)
+    val tol2    = tolerance * tolerance * 3
+    val visited = new Array[Boolean](w * h)
+    val queue   = new Array[Int](w * h)
+
+    corners.foreach { startIdx =>
+      if !visited(startIdx) && (alpha(startIdx) & 0xff) >= 16 then
+        val sr = rgba(startIdx * 4)
+        val sg = rgba(startIdx * 4 + 1)
+        val sb = rgba(startIdx * 4 + 2)
+        // Only treat light/neutral or uniform edge pixels as removable background.
+        var head = 0
+        var tail = 0
+        visited(startIdx) = true
+        queue(tail) = startIdx
+        tail += 1
+        while head < tail do
+          val idx = queue(head)
+          head += 1
+          alpha(idx) = 0.toByte
+          val x = idx % w
+          val y = idx / w
+          inline def tryNeighbor(nx: Int, ny: Int): Unit =
+            val ni = ny * w + nx
+            if !visited(ni) && (alpha(ni) & 0xff) >= 16 then
+              val dr = rgba(ni * 4) - sr
+              val dg = rgba(ni * 4 + 1) - sg
+              val db = rgba(ni * 4 + 2) - sb
+              if dr * dr + dg * dg + db * db <= tol2 then
+                visited(ni) = true
+                queue(tail) = ni
+                tail += 1
+          if x > 0 then tryNeighbor(x - 1, y)
+          if x + 1 < w then tryNeighbor(x + 1, y)
+          if y > 0 then tryNeighbor(x, y - 1)
+          if y + 1 < h then tryNeighbor(x, y + 1)
+    }
 
   // ── Listener installation ────────────────────────────────────────────────
 
