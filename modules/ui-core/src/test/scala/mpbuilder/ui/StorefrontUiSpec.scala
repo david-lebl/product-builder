@@ -812,4 +812,90 @@ class StorefrontUiSpec extends Test[Any]:
           }
         }
       }
+
+      "CartDrawer supports editing configuration in place, duplicating items, and uploading/removing artwork directly on cart lines" in {
+        withClient { client =>
+          for
+            appI18n <- Translations.init(Language.En)
+            state   <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder()))
+            appUi   <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
+            // 1. Add configured item to cart (opens CartDrawer)
+            draft0  <- state.configurator.draft.get
+            _       <- state.configurator.productionNote.set("Card design 1")
+            addedOk <- I18n.let(appI18n.handle)(state.addDraftToCart(draft0))
+            cart1   <- state.cart.get.map(_.get)
+            line1    = cart1.lines.head
+            drawerEn <- renderHtml(appUi, appI18n)
+            // 2. Upload artwork directly on the cart line
+            sampleFile = mpbuilder.ui.components.ArtworkComponents.demoPrintReadyFile(ComponentKey.Main, line1.product.components.head.finishedSize)
+            _       <- I18n.let(appI18n.handle)(state.uploadCartLineArtwork(line1.lineId, ComponentKey.Main, line1.product.components.head.finishedSize, Some(1), sampleFile))
+            cart2   <- state.cart.get.map(_.get)
+            arts2   <- state.cartArtworks.get
+            // 3. Duplicate the cart line (same specs, fresh empty artwork)
+            _       <- I18n.let(appI18n.handle)(state.duplicateCartLine(line1.lineId))
+            cart3   <- state.cart.get.map(_.get)
+            // 4. Edit configuration of the first cart line (loads into configurator with editing banner & CTA)
+            _       <- I18n.let(appI18n.handle)(state.editCartLine(line1.lineId))
+            editOpt <- state.configurator.editingCartLine.get
+            editRoute <- state.route.get
+            editNote  <- state.configurator.productionNote.get
+            editDraft <- state.configurator.draft.get
+            editEnHtml <- renderHtml(appUi, appI18n)
+            _          <- I18n.let(appI18n.handle)(state.setLanguage(Language.Cs))
+            editCsHtml <- renderHtml(appUi, appI18n)
+            _          <- I18n.let(appI18n.handle)(state.setLanguage(Language.En))
+            // 5. Change quantity and save back to the same cart line in place
+            _       <- I18n.let(appI18n.handle)(state.configurator.updateSpecs(_.copy(quantity = Quantity.unsafe(500))))
+            dUpdated <- state.configurator.draft.get
+            savedOk <- I18n.let(appI18n.handle)(state.addDraftToCart(dUpdated))
+            cart4   <- state.cart.get.map(_.get)
+            editAfter <- state.configurator.editingCartLine.get
+            // 6. Remove artwork from the cart line
+            _       <- I18n.let(appI18n.handle)(state.removeCartLineArtwork(line1.lineId, ComponentKey.Main))
+            cart5   <- state.cart.get.map(_.get)
+            _       <- I18n.let(appI18n.handle)(state.setLanguage(Language.Cs))
+            drawerCs <- renderHtml(appUi, appI18n)
+          yield {
+            assert(addedOk)
+            // CartDrawer renders Edit configuration, Duplicate, and Upload artwork in EN
+            assert(drawerEn.contains("Edit configuration"))
+            assert(drawerEn.contains("Duplicate"))
+            assert(drawerEn.contains("Upload artwork"))
+            assert(!drawerEn.contains("‹") && !drawerEn.contains("›"))
+            // Direct artwork upload attached & cached
+            val artId = cart2.lines.head.artworkIds.get(ComponentKey.Main)
+            assert(artId.isDefined)
+            assert(arts2.contains(artId.get))
+            // Duplicate created a 2nd line with identical specs and empty artwork
+            assert(cart3.lines.size == 2)
+            assert(cart3.lines(1).lineId != line1.lineId)
+            assert(cart3.lines(1).artworkIds.isEmpty)
+            // Edit configuration loaded line into configurator
+            assert(editOpt.exists(_.lineId == line1.lineId))
+            assert(editRoute == AppRoute.Builder(Some(line1.product.categoryId), None))
+            assert(editNote == "Card design 1")
+            assert(editDraft.artworks.contains(ComponentKey.Main))
+            assert(editEnHtml.contains("Editing item from your cart"))
+            assert(editEnHtml.contains("Update Cart Item"))
+            assert(editEnHtml.contains("Cancel edit"))
+            assert(!editEnHtml.contains("‹") && !editEnHtml.contains("›"))
+            assert(editCsHtml.contains("Upravujete položku z košíku"))
+            assert(editCsHtml.contains("Aktualizovat v košíku"))
+            assert(!editCsHtml.contains("‹") && !editCsHtml.contains("›"))
+            // Saving updated the line in place without adding a 3rd line
+            assert(savedOk)
+            assert(editAfter.isEmpty)
+            assert(cart4.lines.size == 2)
+            assert(cart4.lines.head.lineId == line1.lineId)
+            assert(cart4.lines.head.runQuantity.value == 500)
+            // Removing artwork cleared it from the line
+            assert(cart5.lines.head.artworkIds.isEmpty)
+            // Czech CartDrawer translations complete
+            assert(drawerCs.contains("Upravit konfiguraci"))
+            assert(drawerCs.contains("Duplikovat"))
+            assert(drawerCs.contains("Nahrát tisková data"))
+            assert(!drawerCs.contains("‹") && !drawerCs.contains("›"))
+          }
+        }
+      }
   }

@@ -113,6 +113,44 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
   ): CartView < (Async & Abort[StorefrontError]) =
     http.call[CartView]("POST", cart(cartId, "lines"), sessionToken, json(AddToCartRequest(cmd, currency, speed, copies, artworkIds, productionNote)))
 
+  override def replaceConfiguredCartLine(
+      cartId: CartId,
+      lineId: OrderLineId,
+      cmd: ConfigureProductCmd,
+      currency: Currency,
+      speed: ManufacturingSpeed,
+      copies: Quantity,
+      sessionToken: Option[SessionToken],
+      artworkIds: Map[ComponentKey, ArtworkId],
+      productionNote: Option[String],
+  ): CartView < (Async & Abort[StorefrontError]) =
+    http.call[CartView]("PUT", cart(cartId, "lines", seg(lineId.value)), sessionToken, json(AddToCartRequest(cmd, currency, speed, copies, artworkIds, productionNote)))
+
+  override def duplicateCartLine(cartId: CartId, lineId: OrderLineId): CartView < (Async & Abort[StorefrontError]) =
+    http.call[CartView]("POST", cart(cartId, "lines", seg(lineId.value), "duplicate"))
+
+  override def uploadCartLineArtwork(
+      cartId: CartId,
+      lineId: OrderLineId,
+      componentKey: ComponentKey,
+      payload: ArtworkUploadPayload,
+  ): CartLineArtworkResult < (Async & Abort[StorefrontError]) =
+    http.call[CartLineArtworkResult](
+      "POST",
+      cart(cartId, "lines", seg(lineId.value), "artwork"),
+      body = json(CartLineArtworkRequest(componentKey, payload)),
+    )
+
+  override def removeCartLineArtwork(
+      cartId: CartId,
+      lineId: OrderLineId,
+      componentKey: ComponentKey,
+  ): CartView < (Async & Abort[StorefrontError]) =
+    http.call[CartView]("DELETE", cart(cartId, "lines", seg(lineId.value), "artwork", seg(componentKey.value)))
+
+  override def listCartArtworks(cartId: CartId): List[ArtworkSubmissionView] < (Async & Abort[StorefrontError]) =
+    http.call[List[ArtworkSubmissionView]]("GET", cart(cartId, "artwork"))
+
   override def updateCartLineProductionNote(cartId: CartId, lineId: OrderLineId, note: Option[String]): CartView < (Async & Abort[StorefrontError]) =
     http.call[CartView]("PUT", cart(cartId, "lines", seg(lineId.value), "production-note"), body = json(ProductionNoteRequest(note)))
 

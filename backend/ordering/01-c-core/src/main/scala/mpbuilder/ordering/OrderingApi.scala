@@ -62,18 +62,73 @@ object FinishSnapshot:
     case LinearLength(lengthMeters: BigDecimal)
     case Scoring(creaseCount: Int)
 
+/** Frozen ink configuration of a component (front & back sides). */
+final case class InkSnapshot(
+    front: InkSnapshot.Side,
+    back: InkSnapshot.Side,
+):
+  def isDoubleSided: Boolean = !back.isBlank
+  def notation: String       = s"${front.notation}/${back.notation}"
+
+object InkSnapshot:
+  enum Process:
+    case None
+    case Grayscale
+    case CMYK
+    case ExtendedGamut(channels: Int)
+
+    def channelCount: Int = this match
+      case None             => 0
+      case Grayscale        => 1
+      case CMYK             => 4
+      case ExtendedGamut(n) => n
+
+  enum Special:
+    case White, MetallicGold, MetallicSilver, ClearSpotVarnish, Fluorescent
+
+  final case class Side(
+      process: Process,
+      spotColors: Int = 0,
+      specialInks: Set[Special] = Set.empty,
+  ):
+    def totalChannels: Int = process.channelCount + math.max(0, spotColors) + specialInks.size
+    def isBlank: Boolean   = totalChannels == 0
+
+    def notation: String =
+      val base = process.channelCount + math.max(0, spotColors)
+      val specials = specialInks.toList.sortBy(_.ordinal).map {
+        case Special.White            => "W"
+        case Special.MetallicGold     => "Au"
+        case Special.MetallicSilver   => "Ag"
+        case Special.ClearSpotVarnish => "V"
+        case Special.Fluorescent      => "Fl"
+      }
+      if specials.isEmpty then base.toString
+      else s"$base+${specials.mkString("+")}"
+
+  object Side:
+    val blank: Side     = Side(Process.None)
+    val grayscale: Side = Side(Process.Grayscale)
+    val cmyk: Side      = Side(Process.CMYK)
+    val cmykWhite: Side = Side(Process.CMYK, specialInks = Set(Special.White))
+
+  val cmyk4_0: InkSnapshot = InkSnapshot(Side.cmyk, Side.blank)
+  val cmyk4_4: InkSnapshot = InkSnapshot(Side.cmyk, Side.cmyk)
+  val mono1_0: InkSnapshot = InkSnapshot(Side.grayscale, Side.blank)
+
 final case class ComponentSnapshot(
     key: ComponentKey,
     materialId: MaterialId,
     materialName: LocalizedString,
     printingMethodId: Option[PrintingMethodId],
-    inkNotation: Option[String],
+    ink: Option[InkSnapshot],
     finishes: List[FinishSnapshot],
     flatSize: Dimension2D,
     finishedSize: Dimension2D,
     sheetsUsed: Int,
 ):
-  def isDoubleSidedPrint: Boolean = inkNotation.exists(n => !n.endsWith("/0"))
+  def isDoubleSidedPrint: Boolean = ink.exists(_.isDoubleSided)
+  def inkNotation: Option[String] = ink.map(_.notation)
 
 /** Frozen physical specification of the ordered product (catalog `ProductSpecs` without quantity/versions,
   * which live on the line itself).
@@ -559,6 +614,9 @@ trait CartService:
   def updateLineCopies(cartId: CartId, lineId: OrderLineId, copies: Quantity): CartView < (Async & Abort[OrderError])
   def updateLineProductionNote(cartId: CartId, lineId: OrderLineId, note: Option[String]): CartView < (Async & Abort[OrderError])
   def replaceLine(cartId: CartId, line: CartLine): CartView < (Async & Abort[OrderError])
+  def duplicateLine(cartId: CartId, lineId: OrderLineId, newLineId: OrderLineId): CartView < (Async & Abort[OrderError])
+  def attachLineArtwork(cartId: CartId, lineId: OrderLineId, componentKey: ComponentKey, artworkId: ArtworkId): CartView < (Async & Abort[OrderError])
+  def removeLineArtwork(cartId: CartId, lineId: OrderLineId, componentKey: ComponentKey): CartView < (Async & Abort[OrderError])
   def removeLine(cartId: CartId, lineId: OrderLineId): CartView < (Async & Abort[OrderError])
   def clearCart(cartId: CartId): CartView < (Async & Abort[OrderError])
   def applyPromo(cartId: CartId, promo: AppliedPromoSnapshot): CartView < (Async & Abort[OrderError])

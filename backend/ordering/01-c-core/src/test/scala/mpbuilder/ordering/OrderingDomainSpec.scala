@@ -40,7 +40,7 @@ class OrderingDomainSpec extends Test[Any]:
             materialId = MaterialId.unsafe("art-350"),
             materialName = LocalizedString("Art 350g"),
             printingMethodId = Some(PrintingMethodId.unsafe("digital")),
-            inkNotation = Some("4/4"),
+            ink = Some(InkSnapshot.cmyk4_4),
             finishes = List(
               FinishSnapshot(FinishId.unsafe("matte-lam"), LocalizedString("Matte Lamination"), "Lamination", Some(FinishSnapshot.Side.Both), None)
             ),
@@ -135,7 +135,7 @@ class OrderingDomainSpec extends Test[Any]:
   "OrderingDomainSpec" - {
     "ProductSnapshot derives artwork page counts from the ordered binding and print sides" in {
       val product = sampleLine("l-pages", Currency.CZK, Money(BigDecimal(100))).product
-      val oneSided = product.copy(components = product.components.map(_.copy(inkNotation = Some("4/0"))))
+      val oneSided = product.copy(components = product.components.map(_.copy(ink = Some(InkSnapshot.cmyk4_0))))
       val booklet = product.copy(
         components = NonEmptyChunk(
           product.components.head.copy(key = ComponentKey.Cover),

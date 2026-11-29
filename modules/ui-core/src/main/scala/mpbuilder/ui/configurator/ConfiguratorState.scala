@@ -4,6 +4,7 @@ import kyo.*
 import mpbuilder.artwork.*
 import mpbuilder.catalog.*
 import mpbuilder.identity.SessionToken
+import mpbuilder.ordering.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
 import mpbuilder.ui.components.{ArtworkComponents, BrowserPickedFile}
@@ -63,6 +64,13 @@ enum QuoteStatus:
 enum CartFeedback derives CanEqual:
   case Idle, Adding, Added
 
+/** Identifies the cart line currently loaded into the configurator for in-place editing. */
+final case class EditingCartLine(
+    cartId: CartId,
+    lineId: OrderLineId,
+    copies: Quantity,
+)
+
 /** Reactive controller driving the shared Product Configurator (for both Storefront SPA and Calculator Widget). */
 final class ConfiguratorController(
     val client: StorefrontClient,
@@ -83,6 +91,8 @@ final class ConfiguratorController(
     val cartFeedback: SignalRef[CartFeedback],
     /** Customer's optional production instructions for the line being configured (sent with add-to-cart). */
     val productionNote: SignalRef[String],
+    /** When `Some`, saving the configurator updates that cart line in place instead of appending a new line. */
+    val editingCartLine: SignalRef[Option[EditingCartLine]],
     val draftSessionId: NonEmptyString = NonEmptyString.unsafe("draft-session-ui"),
 ):
 
@@ -254,20 +264,42 @@ final class ConfiguratorController(
       _ <- recompute
     yield ()
 
+  def loadCartLine(
+      cartId: CartId,
+      line: CartLine,
+      artworks: Map[ComponentKey, ArtworkSubmissionView] = Map.empty,
+  ): Unit < Async =
+    for
+      catalog <- catalogRef.get
+      next     = ConfiguratorController.draftFromCartLine(line, catalog, artworks)
+      _       <- draft.set(next)
+      _       <- productionNote.set(line.productionNote.getOrElse(""))
+      _       <- editingCartLine.set(Some(EditingCartLine(cartId, line.lineId, line.copies)))
+      _       <- cartFeedback.set(CartFeedback.Idle)
+      _       <- recompute
+    yield ()
+
+  def clearEditingCartLine: Unit < Sync =
+    editingCartLine.set(None)
+
   def uploadDraftArtwork(
       key: ComponentKey,
       file: BrowserPickedFile,
   ): Option[ArtworkSubmissionView] < Async =
     for
-      d   <- draft.get
-      tok <- sessionToken.current
+      d       <- draft.get
+      editing <- editingCartLine.get
+      tok     <- sessionToken.current
       expectedTrim = d.specs.dimensions.finishedBoundingBox
       expectedPages = d.specs.binding.map(_.totalPages)
       payload = ArtworkComponents.toUploadPayload(file, expectedTrim, expectedPages)
-      // Delete previous draft artwork for this component if replacing
-      _ <- d.artworks.get(key) match
-             case Some(prev) => Abort.run[StorefrontError](client.deleteDraftArtwork(prev.id)).unit
-             case None       => Kyo.unit
+      // Delete previous draft artwork for this component if replacing (skip when editing a cart line so cancel preserves it)
+      _ <-
+        if editing.isEmpty then
+          d.artworks.get(key) match
+            case Some(prev) => Abort.run[StorefrontError](client.deleteDraftArtwork(prev.id)).unit
+            case None       => Kyo.unit
+        else Kyo.unit
       res <- Abort.run[StorefrontError](
                client.uploadDraftArtwork(
                  sessionId = draftSessionId,
@@ -330,10 +362,14 @@ final class ConfiguratorController(
 
   def removeDraftArtwork(key: ComponentKey): Unit < Async =
     for
-      d <- draft.get
-      _ <- d.artworks.get(key) match
-             case Some(existing) => Abort.run[StorefrontError](client.deleteDraftArtwork(existing.id)).unit
-             case None           => Kyo.unit
+      d       <- draft.get
+      editing <- editingCartLine.get
+      _ <-
+        if editing.isEmpty then
+          d.artworks.get(key) match
+            case Some(existing) => Abort.run[StorefrontError](client.deleteDraftArtwork(existing.id)).unit
+            case None           => Kyo.unit
+        else Kyo.unit
       _ <- draft.updateAndGet(cur => cur.copy(artworks = cur.artworks - key, designs = cur.designs - key)).unit
     yield ()
 
@@ -504,6 +540,7 @@ object ConfiguratorController:
       dockRef    <- Signal.initRef(false)
       feedbackRef <- Signal.initRef[CartFeedback](CartFeedback.Idle)
       noteRef     <- Signal.initRef("")
+      editRef     <- Signal.initRef[Option[EditingCartLine]](None)
       ctrl        = new ConfiguratorController(
                       client,
                       catalogRef,
@@ -520,6 +557,7 @@ object ConfiguratorController:
                       dockRef,
                       feedbackRef,
                       noteRef,
+                      editRef,
                     )
       _          <- ctrl.recompute
     yield ctrl
@@ -541,6 +579,125 @@ object ConfiguratorController:
       components = comps,
       specs = preset.defaultSpecs,
       speed = ManufacturingSpeed.Standard,
+    )
+
+  /** Reconstructs an editable `DraftConfig` from a frozen `CartLine` snapshot. */
+  def draftFromCartLine(
+      line: CartLine,
+      catalog: ProductCatalog,
+      artworks: Map[ComponentKey, ArtworkSubmissionView] = Map.empty,
+  ): DraftConfig =
+    import ProductSpecSnapshot as S
+    val snap = line.product
+
+    def toFinishSelection(f: FinishSnapshot): FinishSelection =
+      val side = f.side.map {
+        case FinishSnapshot.Side.Front => FinishSide.Front
+        case FinishSnapshot.Side.Back  => FinishSide.Back
+        case FinishSnapshot.Side.Both  => FinishSide.Both
+      }
+      val params = f.params.map {
+        case FinishSnapshot.Params.RoundCorners(n, r) => FinishParams.RoundCorners(n, r)
+        case FinishSnapshot.Params.FoilStamping(c) =>
+          val color = c match
+            case FinishSnapshot.FoilColor.Gold        => FoilColor.Gold
+            case FinishSnapshot.FoilColor.Silver      => FoilColor.Silver
+            case FinishSnapshot.FoilColor.Copper      => FoilColor.Copper
+            case FinishSnapshot.FoilColor.RoseGold    => FoilColor.RoseGold
+            case FinishSnapshot.FoilColor.Holographic => FoilColor.Holographic
+          FinishParams.FoilStamping(color)
+        case FinishSnapshot.Params.Grommets(s)      => FinishParams.Grommets(s)
+        case FinishSnapshot.Params.Perforation(p)   => FinishParams.Perforation(p)
+        case FinishSnapshot.Params.LinearLength(m)  => FinishParams.LinearLength(m)
+        case FinishSnapshot.Params.Scoring(n)       => FinishParams.Scoring(n)
+      }
+      FinishSelection(f.finishId, side, params)
+
+    def toInkConfiguration(ink: InkSnapshot): InkConfiguration =
+      def toSide(s: InkSnapshot.Side): SideInk =
+        val proc = s.process match
+          case InkSnapshot.Process.None             => ProcessInk.None
+          case InkSnapshot.Process.Grayscale        => ProcessInk.Grayscale
+          case InkSnapshot.Process.CMYK             => ProcessInk.CMYK
+          case InkSnapshot.Process.ExtendedGamut(n) => ProcessInk.ExtendedGamut(n)
+        val specials = s.specialInks.map {
+          case InkSnapshot.Special.White            => SpecialInk.White
+          case InkSnapshot.Special.MetallicGold     => SpecialInk.MetallicGold
+          case InkSnapshot.Special.MetallicSilver   => SpecialInk.MetallicSilver
+          case InkSnapshot.Special.ClearSpotVarnish => SpecialInk.ClearSpotVarnish
+          case InkSnapshot.Special.Fluorescent      => SpecialInk.Fluorescent
+        }
+        SideInk(proc, s.spotColors, specials)
+      InkConfiguration(toSide(ink.front), toSide(ink.back))
+
+    val comps = snap.components.toList.map { c =>
+      val inkOpt = c.ink.map(toInkConfiguration).orElse(
+        if c.printingMethodId.isDefined then Some(InkConfiguration.cmyk4_0) else None
+      )
+      DraftComponent(
+        key = c.key,
+        materialId = c.materialId,
+        printingMethodId = c.printingMethodId,
+        inkConfiguration = inkOpt,
+        finishes = c.finishes.filter(f => catalog.finishes.get(f.finishId).exists(_.enabled)).map(toFinishSelection),
+      )
+    }
+
+    val foldType: S.FoldType => FoldType =
+      case S.FoldType.Half       => FoldType.Half
+      case S.FoldType.Tri        => FoldType.Tri
+      case S.FoldType.Gate       => FoldType.Gate
+      case S.FoldType.Accordion  => FoldType.Accordion
+      case S.FoldType.ZFold      => FoldType.ZFold
+      case S.FoldType.RollFold   => FoldType.RollFold
+      case S.FoldType.FrenchFold => FoldType.FrenchFold
+      case S.FoldType.CrossFold  => FoldType.CrossFold
+
+    val bindingMethod: S.BindingMethod => BindingMethod =
+      case S.BindingMethod.SaddleStitch   => BindingMethod.SaddleStitch
+      case S.BindingMethod.PerfectBinding => BindingMethod.PerfectBinding
+      case S.BindingMethod.SpiralBinding  => BindingMethod.SpiralBinding
+      case S.BindingMethod.WireOBinding   => BindingMethod.WireOBinding
+      case S.BindingMethod.CaseBinding    => BindingMethod.CaseBinding
+
+    val dims: ProductDimensions = snap.specs.dimensions match
+      case S.Dimensions.Flat2D(size)           => ProductDimensions.Flat2D(size)
+      case S.Dimensions.Folded2D(size, ft)     => ProductDimensions.Folded2D(size, foldType(ft))
+      case S.Dimensions.Box3D(box, blank)      => ProductDimensions.Box3D(box, blank)
+      case S.Dimensions.Circular(d)            => ProductDimensions.Circular(d)
+      case S.Dimensions.PrintArea(area, label) => ProductDimensions.PrintArea(area, label)
+
+    val orient: Option[Orientation] = snap.specs.orientation.map {
+      case S.Orientation.Portrait  => Orientation.Portrait
+      case S.Orientation.Landscape => Orientation.Landscape
+    }
+
+    val binding: Option[BindingSpec] = snap.specs.binding.map { b =>
+      BindingSpec(bindingMethod(b.method), b.totalPages, b.selfCover)
+    }
+
+    val deliveryFmt: DeliveryFormat = snap.specs.deliveryFormat match
+      case S.DeliveryFormat.CutSingles            => DeliveryFormat.CutSingles
+      case S.DeliveryFormat.KissCutSheets         => DeliveryFormat.KissCutSheets
+      case S.DeliveryFormat.RollLabels(core, dir) => DeliveryFormat.RollLabels(core, dir)
+      case S.DeliveryFormat.PackedUnits           => DeliveryFormat.PackedUnits
+
+    DraftConfig(
+      categoryId = snap.categoryId,
+      activePresetId = None,
+      activeComponentKey = comps.headOption.map(_.key).getOrElse(ComponentKey.Main),
+      components = comps,
+      specs = ProductSpecs(
+        dimensions = dims,
+        quantity = line.runQuantity,
+        versionCount = line.versionCount,
+        orientation = orient,
+        bleed = Some(snap.specs.bleed),
+        binding = binding,
+        deliveryFormat = deliveryFmt,
+      ),
+      speed = line.speed,
+      artworks = artworks,
     )
 
   def initialDraftForCategory(cat: ProductCategory, catalog: ProductCatalog): DraftConfig =

@@ -91,6 +91,40 @@ trait StorefrontFacade:
       productionNote: Option[String] = None,
   ): CartView < (Async & Abort[StorefrontError])
 
+  /** Replaces an existing cart line's configuration, pricing, artwork, and production note in place. */
+  def replaceConfiguredCartLine(
+      cartId: CartId,
+      lineId: OrderLineId,
+      cmd: ConfigureProductCmd,
+      currency: Currency,
+      speed: ManufacturingSpeed = ManufacturingSpeed.Standard,
+      copies: Quantity = Quantity.one,
+      sessionToken: Option[SessionToken] = None,
+      artworkIds: Map[ComponentKey, ArtworkId] = Map.empty,
+      productionNote: Option[String] = None,
+  ): CartView < (Async & Abort[StorefrontError])
+
+  /** Duplicates an existing cart line right after it with a new line ID and empty artwork slots. */
+  def duplicateCartLine(cartId: CartId, lineId: OrderLineId): CartView < (Async & Abort[StorefrontError])
+
+  /** Uploads & preflights artwork directly onto a cart line component (replacing any previous artwork on that slot). */
+  def uploadCartLineArtwork(
+      cartId: CartId,
+      lineId: OrderLineId,
+      componentKey: ComponentKey,
+      payload: ArtworkUploadPayload,
+  ): CartLineArtworkResult < (Async & Abort[StorefrontError])
+
+  /** Detaches and discards artwork from a cart line component. */
+  def removeCartLineArtwork(
+      cartId: CartId,
+      lineId: OrderLineId,
+      componentKey: ComponentKey,
+  ): CartView < (Async & Abort[StorefrontError])
+
+  /** Lists all artworks currently attached to lines in the given cart. */
+  def listCartArtworks(cartId: CartId): List[ArtworkSubmissionView] < (Async & Abort[StorefrontError])
+
   def updateCartLineCopies(cartId: CartId, lineId: OrderLineId, copies: Quantity): CartView < (Async & Abort[StorefrontError])
 
   /** Sets (or clears, with `None` / blank) a cart line's optional production instructions. */
@@ -379,6 +413,98 @@ final class StorefrontFacadeLive(
                 )
       cart   <- cartService.addLine(cartId, line).mapAbort(StorefrontError.OrderFailure.apply)
     yield cart
+
+  override def replaceConfiguredCartLine(
+      cartId: CartId,
+      lineId: OrderLineId,
+      cmd: ConfigureProductCmd,
+      currency: Currency,
+      speed: ManufacturingSpeed,
+      copies: Quantity,
+      sessionToken: Option[SessionToken],
+      artworkIds: Map[ComponentKey, ArtworkId],
+      productionNote: Option[String],
+  ): CartView < (Async & Abort[StorefrontError]) =
+    for
+      quoted <- configureAndQuote(cmd, currency, speed, sessionToken, promoCode = None)
+      line    = StorefrontTranslators.toCartLine(
+                  lineId = lineId,
+                  product = quoted.configuration.product,
+                  speed = speed,
+                  quote = quoted.pricing.effectiveQuote,
+                  copies = copies,
+                  artworkIds = artworkIds,
+                  productionNote = productionNote,
+                )
+      cart   <- cartService.replaceLine(cartId, line).mapAbort(StorefrontError.OrderFailure.apply)
+    yield cart
+
+  override def duplicateCartLine(cartId: CartId, lineId: OrderLineId): CartView < (Async & Abort[StorefrontError]) =
+    for
+      newLineId <- nextLineId
+      cart      <- cartService.duplicateLine(cartId, lineId, newLineId).mapAbort(StorefrontError.OrderFailure.apply)
+    yield cart
+
+  override def uploadCartLineArtwork(
+      cartId: CartId,
+      lineId: OrderLineId,
+      componentKey: ComponentKey,
+      payload: ArtworkUploadPayload,
+  ): CartLineArtworkResult < (Async & Abort[StorefrontError]) =
+    for
+      cart     <- cartService.getCart(cartId).mapAbort(StorefrontError.OrderFailure.apply)
+      line     <- cart.lines.find(_.lineId == lineId).orFail(StorefrontError.OrderFailure(OrderError.CartLineNotFound(cartId, lineId)))
+      prevOpt   = line.artworkIds.get(componentKey)
+      comp      = line.product.component(componentKey)
+      expPages  = line.product.expectedArtworkPages(componentKey)
+      trimSize  = payload.trimSizeOverride.getOrElse(comp.finishedSize)
+      pageCnt   = payload.pageCount.getOrElse(expPages)
+      req       = buildPreflightRequirement(comp.finishedSize, Some(expPages), Some(line.product.bleed))
+      artId    <- nextArtworkId
+      file     <- assetFile(s"drafts/cart-${cartId.value}/${artId.value}-${sanitizeFileSegment(payload.fileName.value)}", payload)
+      view     <- artworkService
+                    .upload(
+                      UploadArtworkCmd(
+                        artworkId = artId,
+                        owner = ArtworkOwner.DraftSession(NonEmptyString.unsafe(s"cart-${cartId.value}")),
+                        componentKey = componentKey,
+                        file = file,
+                        extractedSpecs = ExtractedFileSpecs(
+                          resolutionDpi = payload.resolutionDpi,
+                          trimSize = trimSize,
+                          bleed = NonNegativeMm.unsafe(payload.bleedMm.max(0)),
+                          colorSpace = payload.colorSpace,
+                          pageCount = pageCnt,
+                          fontsEmbedded = payload.fontsEmbedded,
+                          hasUnflattenedTransparency = payload.hasUnflattenedTransparency,
+                        ),
+                        requirement = Some(req),
+                      )
+                    )
+                    .mapAbort(StorefrontError.ArtworkFailure.apply)
+      updated  <- cartService.attachLineArtwork(cartId, lineId, componentKey, artId).mapAbort(StorefrontError.OrderFailure.apply)
+      _        <- Kyo.foreachDiscard(prevOpt)(prevId => deleteDraftArtwork(prevId).ignore)
+    yield CartLineArtworkResult(updated, view)
+
+  override def removeCartLineArtwork(
+      cartId: CartId,
+      lineId: OrderLineId,
+      componentKey: ComponentKey,
+  ): CartView < (Async & Abort[StorefrontError]) =
+    for
+      cart    <- cartService.getCart(cartId).mapAbort(StorefrontError.OrderFailure.apply)
+      line    <- cart.lines.find(_.lineId == lineId).orFail(StorefrontError.OrderFailure(OrderError.CartLineNotFound(cartId, lineId)))
+      prevOpt  = line.artworkIds.get(componentKey)
+      updated <- cartService.removeLineArtwork(cartId, lineId, componentKey).mapAbort(StorefrontError.OrderFailure.apply)
+      _       <- Kyo.foreachDiscard(prevOpt)(prevId => deleteDraftArtwork(prevId).ignore)
+    yield updated
+
+  override def listCartArtworks(cartId: CartId): List[ArtworkSubmissionView] < (Async & Abort[StorefrontError]) =
+    for
+      cart <- cartService.getCart(cartId).mapAbort(StorefrontError.OrderFailure.apply)
+      ids   = cart.lines.flatMap(_.artworkIds.values).distinct
+      views <- Effects.traverse(ids)(id => artworkService.getById(id).orNone)
+    yield views.flatten
 
   override def updateCartLineProductionNote(
       cartId: CartId,

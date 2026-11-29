@@ -18,6 +18,7 @@ object StorefrontApiCodecs:
   given Schema[StorefrontError]            = Schema.derived
   given Schema[ExchangeRateQuote]          = Schema.derived
   given Schema[ArtworkUploadPayload]       = Schema.derived
+  given Schema[CartLineArtworkResult]      = Schema.derived
   given Schema[ProductBuilderQuoteResult]  = Schema.derived
   given Schema[AuthResult]                 = Schema.derived
   given Schema[CheckoutSource]             = Schema.derived
@@ -42,4 +43,5 @@ object StorefrontApiCodecs:
   given Schema[UpdateAddressesRequest]       = Schema.derived
   given Schema[DraftArtworkRequest]          = Schema.derived
   given Schema[OrderLineArtworkRequest]      = Schema.derived
+  given Schema[CartLineArtworkRequest]       = Schema.derived
   given Schema[ReuploadArtworkRequest]       = Schema.derived

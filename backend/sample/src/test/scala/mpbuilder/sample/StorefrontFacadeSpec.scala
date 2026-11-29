@@ -563,4 +563,85 @@ class StorefrontFacadeSpec extends Test[Any]:
         assert(customEur.pricing.effectiveQuote.netTotal == (czkQuote.pricing.effectiveQuote.netTotal * BigDecimal("0.05")).rounded)
       }
     }.provideRuntime(seedSampleOrders = false).atTime(validNow)
+
+    "Cart lines can be edited in place, duplicated with clean artwork slots, and receive direct artwork uploads" in {
+      for
+        sf      <- Env.get[StorefrontFacade]
+        cartId   = CartId.unsafe("cart-edit-dup-art")
+        _       <- sf.createCart(cartId, Currency.CZK)
+        added   <- sf.addConfiguredProductToCart(
+                     cartId = cartId,
+                     cmd = flyersCmd(250),
+                     currency = Currency.CZK,
+                     speed = ManufacturingSpeed.Standard,
+                     copies = Quantity.unsafe(2),
+                     productionNote = Some("Original note"),
+                   )
+        origLine = added.lines.head
+        // 1. Upload artwork directly onto the cart line
+        artRes1 <- sf.uploadCartLineArtwork(
+                     cartId = cartId,
+                     lineId = origLine.lineId,
+                     componentKey = ComponentKey.Main,
+                     payload = ArtworkUploadPayload(
+                       fileName = NonEmptyString.unsafe("design-a-cmyk.pdf"),
+                       resolutionDpi = 300,
+                       bleedMm = 3,
+                       colorSpace = mpbuilder.artwork.ColorSpace.CMYK,
+                     ),
+                   )
+        // 2. Duplicate the line (e.g., for a second design with identical specs)
+        duped   <- sf.duplicateCartLine(cartId, origLine.lineId)
+        dupLine  = duped.lines(1)
+        // 3. Upload a different artwork to the duplicated line
+        artRes2 <- sf.uploadCartLineArtwork(
+                     cartId = cartId,
+                     lineId = dupLine.lineId,
+                     componentKey = ComponentKey.Main,
+                     payload = ArtworkUploadPayload(
+                       fileName = NonEmptyString.unsafe("design-b-cmyk.pdf"),
+                       resolutionDpi = 300,
+                       bleedMm = 3,
+                       colorSpace = mpbuilder.artwork.ColorSpace.CMYK,
+                     ),
+                   )
+        listed  <- sf.listCartArtworks(cartId)
+        // 4. Replace the original line's configuration in place (qty 250 -> 500, Express speed)
+        edited  <- sf.replaceConfiguredCartLine(
+                     cartId = cartId,
+                     lineId = origLine.lineId,
+                     cmd = flyersCmd(500),
+                     currency = Currency.CZK,
+                     speed = ManufacturingSpeed.Express,
+                     copies = origLine.copies,
+                     artworkIds = artRes1.cart.lines.head.artworkIds,
+                     productionNote = Some("Updated note"),
+                   )
+        // 5. Remove artwork from the duplicated line
+        removed <- sf.removeCartLineArtwork(cartId, dupLine.lineId, ComponentKey.Main)
+      yield {
+        assert(artRes1.cart.lines.head.artworkIds.get(ComponentKey.Main).contains(artRes1.artwork.id))
+        assert(duped.lines.size == 2)
+        assert(duped.lines.head.lineId == origLine.lineId)
+        assert(dupLine.lineId != origLine.lineId)
+        assert(dupLine.runQuantity == origLine.runQuantity)
+        assert(dupLine.copies == origLine.copies)
+        assert(dupLine.productionNote == origLine.productionNote)
+        // Duplicated line starts with empty artwork slots so each design gets its own file
+        assert(dupLine.artworkIds.isEmpty)
+        assert(artRes2.cart.lines(1).artworkIds.get(ComponentKey.Main).contains(artRes2.artwork.id))
+        assert(listed.map(_.id).toSet == Set(artRes1.artwork.id, artRes2.artwork.id))
+        // In-place edit preserved line count, lineId, position, copies, and artwork while updating specs & note
+        assert(edited.lines.size == 2)
+        assert(edited.lines.head.lineId == origLine.lineId)
+        assert(edited.lines.head.runQuantity.value == 500)
+        assert(edited.lines.head.speed == ManufacturingSpeed.Express)
+        assert(edited.lines.head.copies == Quantity.unsafe(2))
+        assert(edited.lines.head.productionNote.contains("Updated note"))
+        assert(edited.lines.head.artworkIds.get(ComponentKey.Main).contains(artRes1.artwork.id))
+        // Artwork removal cleared only the targeted line
+        assert(removed.lines(1).artworkIds.isEmpty)
+        assert(removed.lines.head.artworkIds.get(ComponentKey.Main).contains(artRes1.artwork.id))
+      }
+    }.provideRuntime(seedSampleOrders = false).atTime(validNow)
   }

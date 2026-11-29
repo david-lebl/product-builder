@@ -67,7 +67,28 @@ private[ordering] final case class Cart(
   def replaceLine(line: CartLine): Either[OrderError, Cart] =
     if line.price.currency != currency then Left(OrderError.CurrencyMismatch(currency, line.price.currency))
     else if !lines.exists(_.lineId == line.lineId) then Left(OrderError.CartLineNotFound(id, line.lineId))
-    else Right(copy(lines = lines.map(l => if l.lineId == line.lineId then line else l)))
+    else
+      val normalized = line.copy(productionNote = ProductionNote.normalize(line.productionNote))
+      Right(copy(lines = lines.map(l => if l.lineId == line.lineId then normalized else l)))
+
+  /** Duplicates a cart line right after the source line with a fresh ID and empty artwork map
+    * (so each design variant receives its own artwork without sharing mutable ArtworkId ownership).
+    */
+  def duplicateLine(lineId: OrderLineId, newLineId: OrderLineId): Either[OrderError, Cart] =
+    val idx = lines.indexWhere(_.lineId == lineId)
+    if idx < 0 then Left(OrderError.CartLineNotFound(id, lineId))
+    else
+      val copyLine = lines(idx).copy(lineId = newLineId, artworkIds = Map.empty)
+      val (before, after) = lines.splitAt(idx + 1)
+      Right(copy(lines = (before :+ copyLine) ++ after))
+
+  def attachLineArtwork(lineId: OrderLineId, componentKey: ComponentKey, artworkId: ArtworkId): Either[OrderError, Cart] =
+    if !lines.exists(_.lineId == lineId) then Left(OrderError.CartLineNotFound(id, lineId))
+    else Right(copy(lines = lines.map(l => if l.lineId == lineId then l.copy(artworkIds = l.artworkIds + (componentKey -> artworkId)) else l)))
+
+  def removeLineArtwork(lineId: OrderLineId, componentKey: ComponentKey): Either[OrderError, Cart] =
+    if !lines.exists(_.lineId == lineId) then Left(OrderError.CartLineNotFound(id, lineId))
+    else Right(copy(lines = lines.map(l => if l.lineId == lineId then l.copy(artworkIds = l.artworkIds - componentKey) else l)))
 
   def removeLine(lineId: OrderLineId): Cart =
     val remaining = lines.filterNot(_.lineId == lineId)
@@ -507,6 +528,36 @@ private[ordering] final class CartServiceLive(repo: CartRepository) extends Cart
     for
       cart    <- repo.findById(cartId).someOrFail(OrderError.CartNotFound(cartId))
       updated <- cart.replaceLine(line).orAbort
+      _       <- repo.save(updated)
+    yield updated.toView
+
+  override def duplicateLine(cartId: CartId, lineId: OrderLineId, newLineId: OrderLineId): CartView < (Async & Abort[OrderError]) =
+    for
+      cart    <- repo.findById(cartId).someOrFail(OrderError.CartNotFound(cartId))
+      updated <- cart.duplicateLine(lineId, newLineId).orAbort
+      _       <- repo.save(updated)
+    yield updated.toView
+
+  override def attachLineArtwork(
+      cartId: CartId,
+      lineId: OrderLineId,
+      componentKey: ComponentKey,
+      artworkId: ArtworkId,
+  ): CartView < (Async & Abort[OrderError]) =
+    for
+      cart    <- repo.findById(cartId).someOrFail(OrderError.CartNotFound(cartId))
+      updated <- cart.attachLineArtwork(lineId, componentKey, artworkId).orAbort
+      _       <- repo.save(updated)
+    yield updated.toView
+
+  override def removeLineArtwork(
+      cartId: CartId,
+      lineId: OrderLineId,
+      componentKey: ComponentKey,
+  ): CartView < (Async & Abort[OrderError]) =
+    for
+      cart    <- repo.findById(cartId).someOrFail(OrderError.CartNotFound(cartId))
+      updated <- cart.removeLineArtwork(lineId, componentKey).orAbort
       _       <- repo.save(updated)
     yield updated.toView
 

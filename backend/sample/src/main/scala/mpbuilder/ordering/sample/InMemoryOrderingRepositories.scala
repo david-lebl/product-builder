@@ -208,7 +208,7 @@ object SampleSeedOrders:
       matEn: String,
       matCs: String,
       pmId: String,
-      ink: String,
+      ink: InkSnapshot,
       wMm: Int,
       hMm: Int,
       qty: Int,
@@ -234,7 +234,7 @@ object SampleSeedOrders:
             materialId = MaterialId.unsafe(matId),
             materialName = LocalizedString(matEn, matCs),
             printingMethodId = Some(PrintingMethodId.unsafe(pmId)),
-            inkNotation = Some(ink),
+            ink = Some(ink),
             finishes = finishes,
             flatSize = Dimension2D(PositiveMm.unsafe(wMm), PositiveMm.unsafe(hMm)),
             finishedSize = Dimension2D(PositiveMm.unsafe(wMm), PositiveMm.unsafe(hMm)),
@@ -278,7 +278,7 @@ object SampleSeedOrders:
     val ord1Line = mkLine(
       "seed-line-1", "cat-business-cards", "Business Cards", "Vizitky",
       "mat-coated-350", "Coated Silk 350g", "Křída matná 350g",
-      "pm-digital", "4/4", 90, 50, 500, 26, BigDecimal("690.00"),
+      "pm-digital", InkSnapshot.cmyk4_4, 90, 50, 500, 26, BigDecimal("690.00"),
       artworkId = Some("art-seed-0901"),
       finishes = List(
         FinishSnapshot(
@@ -329,7 +329,7 @@ object SampleSeedOrders:
     val ord2Line = mkLine(
       "seed-line-2", "cat-flyers", "Flyers", "Letáky",
       "mat-coated-170", "Coated Silk 170g", "Křída matná 170g",
-      "pm-digital", "4/4", 148, 210, 1000, 260, BigDecimal("2450.00"),
+      "pm-digital", InkSnapshot.cmyk4_4, 148, 210, 1000, 260, BigDecimal("2450.00"),
       speed = ManufacturingSpeed.Express,
       artworkId = Some("art-seed-0902"),
       productionNote = Some("Logo side is the front. Please match the blue to Pantone 286 C as closely as possible."),
@@ -379,7 +379,7 @@ object SampleSeedOrders:
     val ord3Line = mkLine(
       "seed-line-3", "cat-posters", "Posters", "Plakáty",
       "mat-coated-200", "Coated Gloss 200g", "Křída lesklá 200g",
-      "pm-large-format", "4/0", 420, 594, 50, 50, BigDecimal("3120.00"),
+      "pm-large-format", InkSnapshot.cmyk4_0, 420, 594, 50, 50, BigDecimal("3120.00"),
       artworkId = Some("art-seed-0903"),
     )
     val ord3 = Order
@@ -418,7 +418,7 @@ object SampleSeedOrders:
     val ord4Line = mkLine(
       "seed-line-4", "cat-brochures", "Brochures", "Brožury",
       "mat-coated-135", "Coated Silk 135g", "Křída matná 135g",
-      "pm-offset", "4/4", 210, 297, 250, 140, BigDecimal("4850.00"),
+      "pm-offset", InkSnapshot.cmyk4_4, 210, 297, 250, 140, BigDecimal("4850.00"),
       speed = ManufacturingSpeed.Economy,
       artworkId = Some("art-seed-0904"),
     )

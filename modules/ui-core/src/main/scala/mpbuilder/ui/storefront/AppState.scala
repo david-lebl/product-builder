@@ -52,6 +52,8 @@ final class StorefrontState(
     val authSession: SignalRef[Option[AuthSession]],
     val currentCustomer: SignalRef[Option[CustomerView]],
     val cart: SignalRef[Option[CartView]],
+    /** Cached artwork views attached to cart lines (keyed by ArtworkId) for inline previews & edit-in-configurator. */
+    val cartArtworks: SignalRef[Map[ArtworkId, mpbuilder.artwork.ArtworkSubmissionView]],
     val cartDrawerOpen: SignalRef[Boolean],
     val authModalOpen: SignalRef[Boolean],
     val mobileMenuOpen: SignalRef[Boolean],
@@ -85,6 +87,7 @@ final class StorefrontState(
   def navigate(next: AppRoute, syncHash: Boolean = true): Unit < Async =
     for
       _ <- mobileMenuOpen.set(false)
+      _ <- configurator.clearEditingCartLine
       _ <- next match
              case AppRoute.Checkout(source) =>
                CheckoutSession.init(this, source).flatMap(s => checkoutSession.set(Some(s)))
@@ -134,6 +137,8 @@ final class StorefrontState(
                _ <- currency.set(cur)
                // Reset local cart handle when switching currencies (carts are single-currency in backend)
                _ <- cart.set(None)
+               _ <- cartArtworks.set(Map.empty)
+               _ <- configurator.clearEditingCartLine
                _ <- configurator.recompute
                r <- route.get
                _ <- r match
@@ -455,28 +460,40 @@ final class StorefrontState(
         yield c.id
     }
 
-  /** Adds the draft to the cart (opening the cart drawer); returns whether it succeeded. */
+  /** Adds the draft to the cart (or updates the cart line currently being edited) and opens the cart drawer. */
   def addDraftToCart(d: DraftConfig): Boolean < Async =
     for
-      _   <- cartError.set(None)
-      cmd <- configurator.buildConfigureCmd(d)
-      cur <- currency.get
-      tok <- authSession.get.map(_.map(_.token))
-      artIds = d.artworks.view.mapValues(_.id).toMap
-      note <- configurator.currentProductionNote
+      _          <- cartError.set(None)
+      cmd        <- configurator.buildConfigureCmd(d)
+      cur        <- currency.get
+      tok        <- authSession.get.map(_.map(_.token))
+      artIds      = d.artworks.view.mapValues(_.id).toMap
+      note       <- configurator.currentProductionNote
+      editingOpt <- configurator.editingCartLine.get
+      currentCart <- cart.get
+      activeEdit  = editingOpt.filter(e => currentCart.exists(c => c.id == e.cartId && c.lines.exists(_.lineId == e.lineId)))
       res <- Abort.run[StorefrontError] {
-               for
-                 cid     <- ensureCartId
-                 updated <- client.addConfiguredProductToCart(cid, cmd, cur, d.speed, Quantity.one, tok, artIds, note)
-               yield updated
+               activeEdit match
+                 case Some(edit) =>
+                   client.replaceConfiguredCartLine(edit.cartId, edit.lineId, cmd, cur, d.speed, edit.copies, tok, artIds, note)
+                 case None =>
+                   for
+                     cid     <- ensureCartId
+                     updated <- client.addConfiguredProductToCart(cid, cmd, cur, d.speed, Quantity.one, tok, artIds, note)
+                   yield updated
              }
       ok <- res match
              case Result.Success(updated) =>
                for
                  _   <- cart.set(Some(updated))
+                 _   <-
+                   if d.artworks.nonEmpty then
+                     cartArtworks.updateAndGet(_ ++ d.artworks.values.map(a => a.id -> a)).unit
+                   else Kyo.unit
+                 _   <- configurator.clearEditingCartLine
                  _   <- configurator.clearDraftArtworks
                  _   <- cartDrawerOpen.set(true)
-                 msg <- i18n.now("cfg-added-toast")
+                 msg <- i18n.now(if activeEdit.isDefined then "cart-updated-toast" else "cfg-added-toast")
                  _   <- showToast(msg)
                yield true
              case Result.Failure(err) =>
@@ -484,6 +501,111 @@ final class StorefrontState(
              case Result.Panic(ex) =>
                showToast(Option(ex.getMessage).getOrElse("Cart error")).andThen(false)
     yield ok
+
+  /** Loads an existing cart line back into the Product Configurator for in-place editing. */
+  def editCartLine(lineId: OrderLineId): Unit < Async =
+    cart.get.flatMap {
+      case None => Kyo.unit
+      case Some(c) =>
+        c.lines.find(_.lineId == lineId) match
+          case None => Kyo.unit
+          case Some(line) =>
+            for
+              knownArts <- cartArtworks.get
+              artsMap <-
+                if line.artworkIds.values.forall(knownArts.contains) then Kyo.lift(knownArts)
+                else
+                  Abort.run[StorefrontError](client.listCartArtworks(c.id)).flatMap {
+                    case Result.Success(list) =>
+                      val merged = knownArts ++ list.map(a => a.id -> a)
+                      cartArtworks.set(merged).as(merged)
+                    case _ => Kyo.lift(knownArts)
+                  }
+              lineArts = line.artworkIds.flatMap { case (compKey, artId) => artsMap.get(artId).map(compKey -> _) }
+              _ <- configurator.loadCartLine(c.id, line, lineArts)
+              _ <- cartDrawerOpen.set(false)
+              _ <- mobileMenuOpen.set(false)
+              nextRoute = AppRoute.Builder(Some(line.product.categoryId), None)
+              _ <- route.set(nextRoute)
+              _ <- onRouteChange(nextRoute)
+            yield ()
+    }
+
+  /** Cancels editing a cart line, leaving the cart untouched and re-opening the cart drawer. */
+  def cancelEditCartLine: Unit < Async =
+    for
+      _ <- configurator.clearEditingCartLine
+      _ <- configurator.clearDraftArtworks
+      _ <- cartDrawerOpen.set(true)
+    yield ()
+
+  /** Duplicates a cart line with identical specs and empty artwork slots (ideal for multiple designs). */
+  def duplicateCartLine(lineId: OrderLineId): Unit < Async =
+    cart.get.flatMap {
+      case None => Kyo.unit
+      case Some(c) =>
+        for
+          _   <- cartError.set(None)
+          res <- Abort.run[StorefrontError](client.duplicateCartLine(c.id, lineId))
+          _ <- res match
+                 case Result.Success(updated) =>
+                   for
+                     _   <- cart.set(Some(updated))
+                     msg <- i18n.now("cart-duplicated-toast")
+                     _   <- showToast(msg)
+                   yield ()
+                 case Result.Failure(err) => cartError.set(Some(err.message))
+                 case Result.Panic(ex)    => cartError.set(Some(Option(ex.getMessage).getOrElse("Cart error")))
+        yield ()
+    }
+
+  /** Uploads & preflights artwork directly onto a cart line component from the Cart Drawer. */
+  def uploadCartLineArtwork(
+      lineId: OrderLineId,
+      componentKey: ComponentKey,
+      expectedTrim: Dimension2D,
+      expectedPages: Option[Int],
+      file: BrowserPickedFile,
+  ): Unit < Async =
+    cart.get.flatMap {
+      case None => Kyo.unit
+      case Some(c) =>
+        val payload = ArtworkComponents.toUploadPayload(file, expectedTrim, expectedPages)
+        for
+          _   <- cartError.set(None)
+          res <- Abort.run[StorefrontError](client.uploadCartLineArtwork(c.id, lineId, componentKey, payload))
+          _ <- res match
+                 case Result.Success(out) =>
+                   for
+                     _   <- cart.set(Some(out.cart))
+                     _   <- cartArtworks.updateAndGet(_.updated(out.artwork.id, out.artwork)).unit
+                     msg <- i18n.now("cart-artwork-uploaded-toast")
+                     _   <- showToast(msg)
+                   yield ()
+                 case Result.Failure(err) => cartError.set(Some(err.message))
+                 case Result.Panic(ex)    => cartError.set(Some(Option(ex.getMessage).getOrElse("Cart error")))
+        yield ()
+    }
+
+  /** Removes attached artwork from a cart line component. */
+  def removeCartLineArtwork(lineId: OrderLineId, componentKey: ComponentKey): Unit < Async =
+    cart.get.flatMap {
+      case None => Kyo.unit
+      case Some(c) =>
+        for
+          _   <- cartError.set(None)
+          res <- Abort.run[StorefrontError](client.removeCartLineArtwork(c.id, lineId, componentKey))
+          _ <- res match
+                 case Result.Success(updated) =>
+                   for
+                     _   <- cart.set(Some(updated))
+                     msg <- i18n.now("cart-artwork-removed-toast")
+                     _   <- showToast(msg)
+                   yield ()
+                 case Result.Failure(err) => cartError.set(Some(err.message))
+                 case Result.Panic(ex)    => cartError.set(Some(Option(ex.getMessage).getOrElse("Cart error")))
+        yield ()
+    }
 
   def addPresetToCart(categoryId: CategoryId, presetId: PresetId): Unit < Async =
     presetDraft(categoryId, presetId).flatMap {
@@ -572,9 +694,14 @@ final class StorefrontState(
       case None => Kyo.unit
       case Some(c) =>
         Abort.run[StorefrontError](client.removeCartLine(c.id, lineId)).flatMap {
-          case Result.Success(updated) => cart.set(Some(updated))
-          case Result.Failure(err)     => cartError.set(Some(err.message))
-          case _                       => Kyo.unit
+          case Result.Success(updated) =>
+            for
+              _    <- cart.set(Some(updated))
+              edit <- configurator.editingCartLine.get
+              _    <- if edit.exists(_.lineId == lineId) then configurator.clearEditingCartLine else Kyo.unit
+            yield ()
+          case Result.Failure(err) => cartError.set(Some(err.message))
+          case _                   => Kyo.unit
         }
     }
 
@@ -583,9 +710,10 @@ final class StorefrontState(
       case None => Kyo.unit
       case Some(c) =>
         Abort.run[StorefrontError](client.clearCart(c.id)).flatMap {
-          case Result.Success(updated) => cart.set(Some(updated)).andThen(cartError.set(None))
-          case Result.Failure(err)     => cartError.set(Some(err.message))
-          case _                       => Kyo.unit
+          case Result.Success(updated) =>
+            cart.set(Some(updated)).andThen(cartArtworks.set(Map.empty)).andThen(cartError.set(None)).andThen(configurator.clearEditingCartLine)
+          case Result.Failure(err) => cartError.set(Some(err.message))
+          case _                   => Kyo.unit
         }
     }
 
@@ -621,8 +749,9 @@ final class StorefrontState(
   def onOrderPlaced(source: CheckoutSource): Unit < Async =
     for
       _ <- source match
-             case CheckoutSource.FromCart(_) => cart.set(None)
-             case _                          => Kyo.unit
+             case CheckoutSource.FromCart(_) =>
+               cart.set(None).andThen(cartArtworks.set(Map.empty)).andThen(configurator.clearEditingCartLine)
+             case _ => Kyo.unit
       _ <- refreshOrders
     yield ()
 
@@ -654,6 +783,7 @@ object StorefrontState:
       authRef     <- Signal.initRef[Option[AuthSession]](None)
       custRef     <- Signal.initRef[Option[CustomerView]](None)
       cartRef     <- Signal.initRef[Option[CartView]](None)
+      cartArtRef  <- Signal.initRef(Map.empty[ArtworkId, mpbuilder.artwork.ArtworkSubmissionView])
       drawerRef   <- Signal.initRef(false)
       authModal   <- Signal.initRef(false)
       mobileMenu  <- Signal.initRef(false)
@@ -694,6 +824,7 @@ object StorefrontState:
                        authRef,
                        custRef,
                        cartRef,
+                       cartArtRef,
                        drawerRef,
                        authModal,
                        mobileMenu,

@@ -15,9 +15,10 @@ import mpbuilder.ui.theme.AppTheme.Palette.*
 
 enum ConfiguratorHost:
   case Storefront(
-      /** Adds the configured product to the cart; returns whether it succeeded (drives the "Added ✓" feedback). */
+      /** Adds the configured product to the cart (or updates the line being edited); returns whether it succeeded. */
       onAddToCart: (DraftConfig, ProductBuilderQuoteResult) => Boolean < Async,
       onQuickOrder: (DraftConfig, ProductBuilderQuoteResult) => Unit < Async,
+      onCancelEditCartLine: () => Unit < Async = () => Kyo.unit,
       onPreviewArtwork: (ArtworkSubmissionView, Option[String]) => Unit < Sync = (_, _) => Kyo.unit,
       onLinkCopied: String => Unit < Async = _ => Kyo.unit,
       onArtworkUploaded: () => Unit < Async = () => Kyo.unit,
@@ -63,6 +64,7 @@ object ConfiguratorView:
         .combineLatest(ctrl.displayCurrency)
         .combineLatest(ctrl.i18n.language)
         .combineLatest(ctrl.cartFeedback)
+        .combineLatest(ctrl.editingCartLine)
 
     div.style(Style.column.gap(20.px).width(100.pct))(
       if showHeader then
@@ -71,6 +73,30 @@ object ConfiguratorView:
           p(ctrl.i18n.t("cfg-subtitle")).style(mutedText.margin(0.px)),
         )
       else UI.empty,
+      host match
+        case sf: ConfiguratorHost.Storefront =>
+          ctrl.editingCartLine.render {
+            case None => UI.empty: UI
+            case Some(_) =>
+              div.style(
+                rowBetween
+                  .flexWrap(FlexWrap.wrap)
+                  .gap(10.px)
+                  .padding(12.px, 16.px)
+                  .rounded(12.px)
+                  .bg(brandSoft)
+                  .border(1.px, brandBorder),
+              )(
+                div.style(Style.row.align(Alignment.center).gap(8.px).color(brand))(
+                  Icons(Icons.Icon.Pencil, 16),
+                  span(ctrl.i18n.t("cfg-editing-banner")).style(Style.fontSize(13.px).fontWeight(FontWeight.w700).color(ink)),
+                ),
+                button
+                  .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
+                  .onClick(sf.onCancelEditCartLine())(ctrl.i18n.t("cfg-editing-cancel")),
+              ): UI
+          }
+        case _: ConfiguratorHost.Calculator => UI.empty,
       div.cssClass("mp-split-layout")(
         // Left: 5-step configuration & artwork form
         div.cssClass("mp-split-main")(
@@ -98,8 +124,8 @@ object ConfiguratorView:
         ),
         // Right: Sticky Live Price Summary (replaced by the price dock at <= 960px)
         div.cssClass("mp-split-aside mp-cfg-aside")(
-          quoteCombined.render { case ((((status, d), cur), lang), feedback) =>
-            renderQuoteSidebar(ctrl, status, d, cur, lang, host, feedback)
+          quoteCombined.render { case (((((status, d), cur), lang), feedback), editingOpt) =>
+            renderQuoteSidebar(ctrl, status, d, cur, lang, host, feedback, editingOpt.isDefined)
           },
         ),
       ),
@@ -1118,6 +1144,7 @@ object ConfiguratorView:
       lang: Language,
       host: ConfiguratorHost,
       feedback: CartFeedback,
+      isEditingCartLine: Boolean,
   ): UI =
     div.cssClass("mp-card").style(Style.gap(16.px))(
       div.style(rowBetween)(
@@ -1135,7 +1162,7 @@ object ConfiguratorView:
           div.style(Style.column.gap(14.px))(
             renderPriceBlock(ctrl, res, lang),
             renderSavingsAndBadges(ctrl, res, d, lang),
-            renderCtas(ctrl, host, d, res, feedback),
+            renderCtas(ctrl, host, d, res, feedback, isEditingCartLine),
             renderQuoteFootnotes(ctrl, res, lang),
           ),
     )
@@ -1291,18 +1318,26 @@ object ConfiguratorView:
       ),
     )
 
-  /** Add-to-cart button with idle → adding → added ✓ feedback. */
+  /** Add-to-cart / Update-cart-item button with idle → adding → added ✓ feedback. */
   private def addToCartButton(
       ctrl: ConfiguratorController,
       feedback: CartFeedback,
       size: String,
       compactLabel: Boolean,
+      isEditingCartLine: Boolean,
       action: => Boolean < Async,
   ): UI =
     val (cls, icon, key) = feedback match
-      case CartFeedback.Idle   => ("mp-btn-primary", Icons.Icon.Cart, if compactLabel then "cfg-dock-add" else "cfg-btn-add-cart")
-      case CartFeedback.Adding => ("mp-btn-primary", Icons.Icon.Clock, "cfg-btn-adding")
-      case CartFeedback.Added  => ("mp-btn-success", Icons.Icon.Check, "cfg-btn-added")
+      case CartFeedback.Idle =>
+        val idleIcon = if isEditingCartLine then Icons.Icon.Check else Icons.Icon.Cart
+        val idleKey =
+          if isEditingCartLine then (if compactLabel then "cfg-dock-update" else "cfg-btn-update-cart")
+          else (if compactLabel then "cfg-dock-add" else "cfg-btn-add-cart")
+        ("mp-btn-primary", idleIcon, idleKey)
+      case CartFeedback.Adding =>
+        ("mp-btn-primary", Icons.Icon.Clock, if isEditingCartLine then "cfg-btn-updating" else "cfg-btn-adding")
+      case CartFeedback.Added =>
+        ("mp-btn-success", Icons.Icon.Check, if isEditingCartLine then "cfg-btn-updated" else "cfg-btn-added")
     button
       .cssClass(s"mp-btn $cls $size")
       .disabled(feedback == CartFeedback.Adding)
@@ -1316,14 +1351,20 @@ object ConfiguratorView:
       d: DraftConfig,
       res: ProductBuilderQuoteResult,
       feedback: CartFeedback,
+      isEditingCartLine: Boolean,
   ): UI =
     host match
       case sf: ConfiguratorHost.Storefront =>
         div.style(Style.column.gap(8.px))(
-          addToCartButton(ctrl, feedback, "mp-btn-lg", compactLabel = false, sf.onAddToCart(d, res)),
-          button
-            .cssClass("mp-btn mp-btn-secondary mp-btn-lg")
-            .onClick(ctrl.collapseDock.andThen(sf.onQuickOrder(d, res)))(Icons(Icons.Icon.Zap, 17), span(ctrl.i18n.t("cfg-btn-quick-order"))),
+          addToCartButton(ctrl, feedback, "mp-btn-lg", compactLabel = false, isEditingCartLine, sf.onAddToCart(d, res)),
+          if isEditingCartLine then
+            button
+              .cssClass("mp-btn mp-btn-secondary mp-btn-lg")
+              .onClick(ctrl.collapseDock.andThen(sf.onCancelEditCartLine()))(span(ctrl.i18n.t("cfg-editing-cancel")))
+          else
+            button
+              .cssClass("mp-btn mp-btn-secondary mp-btn-lg")
+              .onClick(ctrl.collapseDock.andThen(sf.onQuickOrder(d, res)))(Icons(Icons.Icon.Zap, 17), span(ctrl.i18n.t("cfg-btn-quick-order"))),
         )
       case ConfiguratorHost.Calculator(_, onRequestEmailOrder) =>
         button
@@ -1345,8 +1386,10 @@ object ConfiguratorView:
         .combineLatest(ctrl.i18n.language)
         .combineLatest(ctrl.dockExpanded)
         .combineLatest(ctrl.cartFeedback)
+        .combineLatest(ctrl.editingCartLine)
 
-    dockSignal.render { case (((((status, d), cur), lang), expanded), feedback) =>
+    dockSignal.render { case ((((((status, d), cur), lang), expanded), feedback), editingOpt) =>
+      val isEditing = editingOpt.isDefined
       val readyOpt = status match
         case QuoteStatus.Ready(res) => Some(res)
         case _                      => None
@@ -1355,7 +1398,7 @@ object ConfiguratorView:
         if expanded then div.cssClass("mp-cfg-dock-backdrop").aria("hidden", "true").onClick(ctrl.collapseDock)
         else UI.empty,
         div.cssClass(if expanded then "mp-cfg-dock mp-cfg-dock-open" else "mp-cfg-dock").role("region").aria("label", if lang == Language.Cs then "Cena" else "Price")(
-          if expanded then renderDockSheet(ctrl, status, d, cur, lang, host, feedback) else UI.empty,
+          if expanded then renderDockSheet(ctrl, status, d, cur, lang, host, feedback, isEditing) else UI.empty,
           div.cssClass("mp-cfg-dock-bar")(
             button
               .cssClass("mp-cfg-dock-toggle")
@@ -1369,7 +1412,7 @@ object ConfiguratorView:
               case Some(res) =>
                 host match
                   case sf: ConfiguratorHost.Storefront =>
-                    addToCartButton(ctrl, feedback, "mp-cfg-dock-cta", compactLabel = true, sf.onAddToCart(d, res))
+                    addToCartButton(ctrl, feedback, "mp-cfg-dock-cta", compactLabel = true, isEditing, sf.onAddToCart(d, res))
                   case ConfiguratorHost.Calculator(_, onRequestEmailOrder) =>
                     button
                       .cssClass("mp-btn mp-btn-primary mp-cfg-dock-cta")
@@ -1377,7 +1420,7 @@ object ConfiguratorView:
               case None =>
                 button
                   .cssClass("mp-btn mp-btn-primary mp-cfg-dock-cta")
-                  .disabled(true)(Icons(Icons.Icon.Cart, 18), span(ctrl.i18n.t("cfg-dock-add"))),
+                  .disabled(true)(Icons(if isEditing then Icons.Icon.Check else Icons.Icon.Cart, 18), span(ctrl.i18n.t(if isEditing then "cfg-dock-update" else "cfg-dock-add"))),
           ),
         ),
       )
@@ -1429,6 +1472,7 @@ object ConfiguratorView:
       lang: Language,
       host: ConfiguratorHost,
       feedback: CartFeedback,
+      isEditingCartLine: Boolean,
   ): UI =
     div.cssClass("mp-cfg-dock-sheet")(
       div.cssClass("mp-cfg-dock-grabber"),
@@ -1455,10 +1499,16 @@ object ConfiguratorView:
             renderQuoteFootnotes(ctrl, res, lang),
             host match
               case sf: ConfiguratorHost.Storefront =>
-                button
-                  .cssClass("mp-btn mp-btn-secondary")
-                  .style(Style.width(100.pct))
-                  .onClick(ctrl.collapseDock.andThen(sf.onQuickOrder(d, res)))(Icons(Icons.Icon.Zap, 16), span(ctrl.i18n.t("cfg-btn-quick-order")))
+                if isEditingCartLine then
+                  button
+                    .cssClass("mp-btn mp-btn-secondary")
+                    .style(Style.width(100.pct))
+                    .onClick(ctrl.collapseDock.andThen(sf.onCancelEditCartLine()))(span(ctrl.i18n.t("cfg-editing-cancel")))
+                else
+                  button
+                    .cssClass("mp-btn mp-btn-secondary")
+                    .style(Style.width(100.pct))
+                    .onClick(ctrl.collapseDock.andThen(sf.onQuickOrder(d, res)))(Icons(Icons.Icon.Zap, 16), span(ctrl.i18n.t("cfg-btn-quick-order")))
               case _: ConfiguratorHost.Calculator => UI.empty,
           ),
     )

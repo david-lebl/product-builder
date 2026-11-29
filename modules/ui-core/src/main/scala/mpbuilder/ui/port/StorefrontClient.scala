@@ -102,6 +102,40 @@ trait StorefrontClient:
       productionNote: Option[String] = None,
   ): CartView < (Abort[StorefrontError] & Async)
 
+  def replaceConfiguredCartLine(
+      cartId: CartId,
+      lineId: OrderLineId,
+      cmd: ConfigureProductCmd,
+      currency: Currency,
+      speed: ManufacturingSpeed = ManufacturingSpeed.Standard,
+      copies: Quantity = Quantity.one,
+      sessionToken: Option[SessionToken] = None,
+      artworkIds: Map[ComponentKey, ArtworkId] = Map.empty,
+      productionNote: Option[String] = None,
+  ): CartView < (Abort[StorefrontError] & Async)
+
+  def duplicateCartLine(
+      cartId: CartId,
+      lineId: OrderLineId,
+  ): CartView < (Abort[StorefrontError] & Async)
+
+  def uploadCartLineArtwork(
+      cartId: CartId,
+      lineId: OrderLineId,
+      componentKey: ComponentKey,
+      payload: ArtworkUploadPayload,
+  ): CartLineArtworkResult < (Abort[StorefrontError] & Async)
+
+  def removeCartLineArtwork(
+      cartId: CartId,
+      lineId: OrderLineId,
+      componentKey: ComponentKey,
+  ): CartView < (Abort[StorefrontError] & Async)
+
+  def listCartArtworks(
+      cartId: CartId,
+  ): List[mpbuilder.artwork.ArtworkSubmissionView] < (Abort[StorefrontError] & Async)
+
   def updateCartLineProductionNote(
       cartId: CartId,
       lineId: OrderLineId,
@@ -323,6 +357,45 @@ object StorefrontClient:
         productionNote: Option[String],
     ): CartView < (Abort[StorefrontError] & Async) =
       facade.addConfiguredProductToCart(cartId, cmd, currency, speed, copies, sessionToken, artworkIds, productionNote)
+
+    override def replaceConfiguredCartLine(
+        cartId: CartId,
+        lineId: OrderLineId,
+        cmd: ConfigureProductCmd,
+        currency: Currency,
+        speed: ManufacturingSpeed,
+        copies: Quantity,
+        sessionToken: Option[SessionToken],
+        artworkIds: Map[ComponentKey, ArtworkId],
+        productionNote: Option[String],
+    ): CartView < (Abort[StorefrontError] & Async) =
+      facade.replaceConfiguredCartLine(cartId, lineId, cmd, currency, speed, copies, sessionToken, artworkIds, productionNote)
+
+    override def duplicateCartLine(
+        cartId: CartId,
+        lineId: OrderLineId,
+    ): CartView < (Abort[StorefrontError] & Async) =
+      facade.duplicateCartLine(cartId, lineId)
+
+    override def uploadCartLineArtwork(
+        cartId: CartId,
+        lineId: OrderLineId,
+        componentKey: ComponentKey,
+        payload: ArtworkUploadPayload,
+    ): CartLineArtworkResult < (Abort[StorefrontError] & Async) =
+      facade.uploadCartLineArtwork(cartId, lineId, componentKey, payload)
+
+    override def removeCartLineArtwork(
+        cartId: CartId,
+        lineId: OrderLineId,
+        componentKey: ComponentKey,
+    ): CartView < (Abort[StorefrontError] & Async) =
+      facade.removeCartLineArtwork(cartId, lineId, componentKey)
+
+    override def listCartArtworks(
+        cartId: CartId,
+    ): List[mpbuilder.artwork.ArtworkSubmissionView] < (Abort[StorefrontError] & Async) =
+      facade.listCartArtworks(cartId)
 
     override def updateCartLineProductionNote(
         cartId: CartId,
