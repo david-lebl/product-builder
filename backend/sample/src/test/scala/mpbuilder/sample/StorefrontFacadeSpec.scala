@@ -15,7 +15,7 @@ import ShowcaseTestEnv.*
 import java.time.Instant
 
 /** End-to-end Product Builder frontend scenarios exercised through `StorefrontFacade`:
-  *   1. Agency OTP login by IČO / DIČ + customer password login + employee password login
+  *   1. Agency OTP login by IČO / DIČ + customer password login; staff credentials are refused
   *   2. Dual pricing (walk-in base price vs B2B customer savings) + localized EN/CS breakdown
   *   3. Configurator option & parameter cap discovery (`finishParameterLimits`, speed tier availability)
   *   4. Full shopping cart lifecycle (`add` creates the shopper's cart, `updateCopies`, `applyPromo`, `removePromo`)
@@ -91,19 +91,19 @@ class StorefrontFacadeSpec extends Test[Any]:
         oldGuest <- facade.currentSession(guest.token).either
         // 2) Customer password login
         pwAuth   <- signIn(EmailAddress.unsafe("marie@graphicdesign.cz"), SampleIdentity.demoCustomerPassword)
-        // 3) Employee password login (no CustomerView attached)
-        empAuth  <- signIn(SampleIdentity.adminEmployeePrincipal.email, SampleIdentity.demoEmployeePassword)
-        notCust  <- facade.currentSession(empAuth.token).either
+        // 3) Staff credentials are refused on the storefront; the caller keeps their guest session
+        guest2   <- facade.startSession
+        empAuth  <- facade.loginWithPassword(guest2.token, SampleIdentity.adminEmployeePrincipal.email, SampleIdentity.demoEmployeePassword).either
+        kept     <- facade.currentSession(guest2.token)
         // 4) Suspended customer blocked from OTP login
         suspRes  <- facade.requestCustomerOtp(LoginIdentifier.Email(EmailAddress.unsafe("karel@suspendedco.cz"))).either
       yield {
         assert(otpAuth.customer.exists(_.company.exists(_.legalName.value == "Print Shop Pro s.r.o.")))
         assert(pwAuth.customer.exists(_.tier == CustomerTier.Silver))
-        assert(empAuth.session.employee.map(_.employeeId) == Some(EmployeeId.unsafe("emp-1")))
-        assert(empAuth.customer.isEmpty)
+        assert(empAuth == Left(StorefrontError.NotAShopperSession))
+        assert(kept.session.token == guest2.token && !kept.isSignedIn)
         assert(guest.customer.isEmpty && guest.session.subject.isInstanceOf[SessionSubject.Guest])
         assert(oldGuest == Left(StorefrontError.IdentityFailure(IdentityError.SessionNotFound)))
-        assert(notCust == Left(StorefrontError.NotAShopperSession))
         assert(suspRes.isLeft)
       }
     }.provideRuntime().atTime(validNow)

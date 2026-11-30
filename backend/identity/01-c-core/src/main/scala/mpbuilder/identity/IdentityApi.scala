@@ -86,6 +86,12 @@ final case class AuthSession(
 
   def employee: Option[Principal.Employee] = principal.collect { case e: Principal.Employee => e }
 
+  /** The storefront shopper this session acts for; `None` for staff, who never own carts or drafts. */
+  def shopper: Option[Shopper] = subject match
+    case SessionSubject.Guest(id)                                     => Some(Shopper.Guest(id))
+    case SessionSubject.Authenticated(Principal.Customer(id, _, _), _) => Some(Shopper.Customer(id))
+    case SessionSubject.Authenticated(_: Principal.Employee, _)       => None
+
 final case class OtpChallengeView(
     challengeId: OtpChallengeId,
     principal: Principal,

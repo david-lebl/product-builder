@@ -463,10 +463,11 @@ final class StorefrontFacadeLive(
   override def logout(sessionToken: SessionToken): ShopperSession < Async =
     identityService.logout(sessionToken).andThen(startSession)
 
-  /** Replaces the caller's session by the one `signIn` issues. A guest's cart and drafts move to the signed-in
-    * customer (the guest cart merges into the customer's). The
-    * previous session is revoked last, so a failed sign-in leaves the caller's session (and drafts) untouched. An
-    * expired previous session is not an error: there is simply nothing to carry over.
+  /** Replaces the caller's session by the one `signIn` issues. Only customers can sign in here: a staff session is
+    * revoked straight away and the caller keeps their session. A guest's cart and drafts move to the customer (the
+    * guest cart merges into the customer's). The previous session is revoked last, so a failed sign-in leaves the
+    * caller's session (and drafts) untouched. An expired previous session is not an error: there is simply nothing
+    * to carry over.
     */
   private def upgradeSession(previous: SessionToken)(
       signIn: AuthSession < (Async & Abort[IdentityError])
@@ -474,9 +475,12 @@ final class StorefrontFacadeLive(
     for
       before   <- identityService.validateSession(previous).orNone
       session  <- signIn.mapAbort(StorefrontError.IdentityFailure.apply)
+      to       <- session.shopper match
+                    case Some(customer: Shopper.Customer) => Kyo.lift(customer)
+                    case _ => identityService.logout(session.token).andThen(Abort.fail(StorefrontError.NotAShopperSession))
       customer <- loadCustomer(session)
-      _        <- (before.flatMap(shopperOf), shopperOf(session)) match
-                    case (Some(from @ Shopper.Guest(_)), Some(to)) =>
+      _        <- before.flatMap(_.shopper) match
+                    case Some(from: Shopper.Guest) =>
                       artworkService.transferDrafts(from, to).unit.andThen(cartService.transferCart(from, to))
                     case _ => Kyo.unit
       _        <- identityService.logout(previous)
@@ -956,16 +960,10 @@ final class StorefrontFacadeLive(
   private final case class ShopperContext(session: AuthSession, shopper: Shopper, customer: Option[CustomerView]):
     def toView: ShopperSession = ShopperSession(session, customer)
 
-  private def shopperOf(session: AuthSession): Option[Shopper] =
-    session.subject match
-      case SessionSubject.Guest(id)                                    => Some(Shopper.Guest(id))
-      case SessionSubject.Authenticated(Principal.Customer(id, _, _), _) => Some(Shopper.Customer(id))
-      case SessionSubject.Authenticated(_: Principal.Employee, _)      => None
-
   private def resolve(sessionToken: SessionToken): ShopperContext < (Async & Abort[StorefrontError]) =
     for
       session  <- identityService.validateSession(sessionToken).mapAbort(StorefrontError.IdentityFailure.apply)
-      shopper  <- shopperOf(session).orFail(StorefrontError.NotAShopperSession)
+      shopper  <- session.shopper.orFail(StorefrontError.NotAShopperSession)
       customer <- loadCustomer(session)
     yield ShopperContext(session, shopper, customer)
 
