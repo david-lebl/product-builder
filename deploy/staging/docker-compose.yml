@@ -1,0 +1,90 @@
+# PrintCraft Studio — Staging Stack (Works identically on GCP Compute Engine VM & On-Premises Linux)
+#
+# Architecture:
+#   Browser -> Cloudflare Edge (HTTPS + Cloudflare Access login gate)
+#           -> cloudflared (outbound tunnel, zero open inbound ports)
+#           -> web (Caddy: static Scala.js SPAs + /api/* reverse proxy)
+#           -> backend (JDK 25 Kyo HTTP API)
+#           -> postgres (PostgreSQL 17) + blobs volume
+#
+# Setup:
+#   cp .env.example .env && chmod 600 .env   # fill in POSTGRES_PASSWORD and CLOUDFLARE_TUNNEL_TOKEN
+#   docker compose pull
+#   docker compose up -d
+#
+# Local smoke test (without Cloudflare Tunnel, exposes http://localhost:8088):
+#   POSTGRES_PASSWORD=local docker compose -f docker-compose.yml -f docker-compose.local.yml up
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-printcraft}
+      POSTGRES_USER: ${POSTGRES_USER:-printcraft}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - printcraft-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-printcraft} -d ${POSTGRES_DB:-printcraft}"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    networks:
+      - internal
+
+  backend:
+    image: ${IMAGE_REGISTRY:-ghcr.io/david-lebl}/product-builder-backend:${IMAGE_TAG:-staging}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      STORAGE: postgres
+      HOST: 0.0.0.0
+      PORT: "8080"
+      DATABASE_URL: postgresql://postgres:5432/${POSTGRES_DB:-printcraft}
+      DATABASE_USER: ${POSTGRES_USER:-printcraft}
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      DATABASE_POOL_SIZE: ${DATABASE_POOL_SIZE:-10}
+      BLOB_DIR: /data/blobs
+      BLOB_PUBLIC_BASE_URL: /api/v1/blobs
+      CORS_ORIGINS: ${CORS_ORIGINS:-*}
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
+      JAVA_OPTS: ${JAVA_OPTS:--XX:MaxRAMPercentage=75.0 --enable-native-access=ALL-UNNAMED}
+    volumes:
+      - printcraft-blobs:/data/blobs
+    networks:
+      - internal
+
+  web:
+    image: ${IMAGE_REGISTRY:-ghcr.io/david-lebl}/product-builder-web:${IMAGE_TAG:-staging}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      PORT: "80"
+      BACKEND_UPSTREAM: backend:8080
+      API_BASE_URL: ${API_BASE_URL:-/}
+    networks:
+      - internal
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    networks:
+      - internal
+
+volumes:
+  printcraft-pg:
+  printcraft-blobs:
+
+networks:
+  internal:
+    driver: bridge

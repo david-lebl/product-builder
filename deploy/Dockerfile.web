@@ -1,0 +1,30 @@
+# PrintCraft Studio — Static Frontend + Reverse Proxy Image (Caddy 2)
+#
+# Prerequisites (built on host or CI runner before `docker build`):
+#   scripts/assemble-site.sh _site
+#
+# Build:
+#   docker build -f deploy/Dockerfile.web -t printcraft-web .
+FROM caddy:2-alpine
+
+ARG SITE_DIR=_site
+
+COPY deploy/Caddyfile /etc/caddy/Caddyfile
+COPY ${SITE_DIR}/ /srv/www/
+
+# Inject runtime `/env-config.js` right before `main.js` so every SPA connects to the live backend API.
+RUN for html in \
+      /srv/www/index.html \
+      /srv/www/admin/index.html \
+      /srv/www/calculator/index.html \
+      /srv/www/editor/index.html; do \
+      if [ -f "$html" ]; then \
+        sed -i 's|<script src="main.js"></script>|<script src="/env-config.js"></script>\n  <script src="main.js"></script>|' "$html"; \
+      fi; \
+    done \
+    && caddy validate --config /etc/caddy/Caddyfile
+
+EXPOSE 80
+
+HEALTHCHECK --interval=15s --timeout=5s --start-period=5s --retries=3 \
+    CMD wget -qO- http://127.0.0.1:80/env-config.js >/dev/null || exit 1
