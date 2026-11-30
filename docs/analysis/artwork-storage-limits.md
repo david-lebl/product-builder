@@ -1,7 +1,8 @@
 # Artwork Storage Limits, Retention & Abuse Prevention
 
 **Status:** Phase 0 implemented (2026-11-29); phase 1 in progress: drafts are owned by the session's shopper
-(2026-11-30); ledger, quotas and signed URLs open; phases 2–3 open.
+(2026-11-30) and the artwork service owns ingest and the storage policy (§4.1, 2026-11-30); ledger, quotas
+and signed URLs open; phases 2–3 open.
 
 **Decisions (2026-11-29):** retention and limits are code-level settings (plain Scala values such as
 `ArtworkStoragePolicy.default`, changed by redeploying; a file-based config can come later for the whole app), no

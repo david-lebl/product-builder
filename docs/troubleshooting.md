@@ -548,8 +548,20 @@ build enables `-Wvalue-discard`, which reports these sites — treat that warnin
 
 **Symptom:** A file that used to upload is now rejected, or a renamed file is refused.
 
-**Cause:** Uploads are validated by content (`FileFormat.sniff`) against `allowedFormats` in `ArtworkStoragePolicy.default`; the file name and declared MIME type are ignored. External `https:` links are refused, and draft session ids must be 16–128 chars of `[A-Za-z0-9_-]`.
+**Cause:** Uploads are validated by content (`FileFormat.sniff`) against `allowedFormats` in `ArtworkStoragePolicy.default`; the file name and declared MIME type are ignored. External `https:` links are refused. The facade reports `ArtworkFailure(ArtworkError.FileRejected(<BlobError>))`.
 
-**Solution:** Send the real bytes as a `data:` URL, add the format to `allowedFormats` if it should be accepted, or raise the tier's `maxFileBytes` (then rebuild). Tests should use realistic payloads (e.g. `%PDF-1.7…`) and long draft session ids.
+**Solution:** Send the real bytes as a `data:` URL, add the format to `allowedFormats` if it should be accepted, or raise the tier's `maxFileBytes` (then rebuild). Tests should use realistic payloads (e.g. `%PDF-1.7…`).
 
 **Files:** `backend/shared/src/main/scala/mpbuilder/shared/FileFormat.scala`, `backend/artwork/01-c-core/src/main/scala/mpbuilder/artwork/ArtworkApi.scala` (`ArtworkStoragePolicy.default`)
+
+---
+
+### `class … needs to be abstract … parameter java.time.Instant … does not match` in a Postgres adapter
+
+**Symptom:** Implementing a repository method that takes `java.time.Instant` fails to compile in a `02-o-db` adapter, although the signature looks identical to the port.
+
+**Cause:** The adapters `import kyo.*`, which brings Kyo's own `Instant` into scope and shadows `java.time.Instant`; the domain ports use `java.time.Instant`.
+
+**Solution:** Spell the parameter type as `java.time.Instant` in files that import `kyo.*` (as `PostgresSessionRepository.deleteEnded` does).
+
+**Files:** `backend/identity/02-o-db/src/main/scala/mpbuilder/identity/db/PostgresIdentityRepositories.scala`
