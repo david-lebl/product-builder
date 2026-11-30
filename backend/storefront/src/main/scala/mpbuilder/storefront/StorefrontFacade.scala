@@ -281,8 +281,8 @@ final class StorefrontFacadeLive(
       cmd: ConfigureProductCmd,
       currency: Currency,
       speed: ManufacturingSpeed,
-      promoCode: Option[String] = None,
-      lang: Language = Language.En,
+      promoCode: Option[String],
+      lang: Language,
   ): ProductBuilderQuoteResult < (Async & Abort[StorefrontError]) =
     val pricingCurrency = if currency == Currency.EUR then Currency.CZK else currency
     for
@@ -440,7 +440,7 @@ final class StorefrontFacadeLive(
     identityService.startGuestSession.map(ShopperSession(_, None))
 
   override def currentSession(sessionToken: SessionToken): ShopperSession < (Async & Abort[StorefrontError]) =
-    resolve(sessionToken).map(_.toView)
+    resolve(sessionToken).map(_.session)
 
   override def loginWithPassword(
       sessionToken: SessionToken,
@@ -489,7 +489,7 @@ final class StorefrontFacadeLive(
 
   /** Runs a cart operation on the session shopper's cart. */
   private def onCart[A](sessionToken: SessionToken)(f: Shopper => A < (Async & Abort[OrderError])): A < (Async & Abort[StorefrontError]) =
-    resolve(sessionToken).map(ctx => f(ctx.shopper).mapAbort(StorefrontError.OrderFailure.apply))
+    resolveShopper(sessionToken).map(f(_).mapAbort(StorefrontError.OrderFailure.apply))
 
   override def getCart(sessionToken: SessionToken): Option[CartView] < (Async & Abort[StorefrontError]) =
     onCart(sessionToken)(cartService.getCart)
@@ -506,7 +506,7 @@ final class StorefrontFacadeLive(
     for
       ctx    <- resolve(sessionToken)
       _      <- verifyDraftOwnership(ctx.shopper, artworkIds)
-      quoted <- quoteFor(ctx.customer, cmd, currency, speed)
+      quoted <- quoteFor(ctx.customer, cmd, currency, speed, promoCode = None, Language.En)
       lineId <- nextLineId
       line    = StorefrontTranslators.toCartLine(
                   lineId = lineId,
@@ -776,8 +776,8 @@ final class StorefrontFacadeLive(
 
   override def deleteDraftArtwork(sessionToken: SessionToken, artworkId: ArtworkId): Unit < (Async & Abort[StorefrontError]) =
     for
-      ctx <- resolve(sessionToken)
-      _   <- verifyDrafts(List(artworkId))(_.owner == ArtworkOwner.Draft(ctx.shopper))
+      shopper <- resolveShopper(sessionToken)
+      _       <- verifyDrafts(List(artworkId))(_.owner == ArtworkOwner.Draft(shopper))
       _   <- artworkService.deleteDraft(artworkId).mapAbort(StorefrontError.ArtworkFailure.apply)
     yield ()
 
@@ -917,16 +917,27 @@ final class StorefrontFacadeLive(
       _     <- Effects.failUnless(order.customer.customerId.contains(customerId))(StorefrontError.OrderNotOwned(orderId))
     yield order
 
-  /** The caller behind a storefront session: the shopper owning cart & drafts, and the customer account if signed in. */
-  private final case class ShopperContext(session: AuthSession, shopper: Shopper, customer: Option[CustomerView]):
-    def toView: ShopperSession = ShopperSession(session, customer)
+  /** The caller behind a storefront session: the shopper owning cart & drafts, and their session view (with the
+    * customer account when signed in).
+    */
+  private final case class ShopperContext(shopper: Shopper, session: ShopperSession):
+    def customer: Option[CustomerView] = session.customer
+
+  private def validShopperSession(sessionToken: SessionToken): (AuthSession, Shopper) < (Async & Abort[StorefrontError]) =
+    for
+      session <- identityService.validateSession(sessionToken).mapAbort(StorefrontError.IdentityFailure.apply)
+      shopper <- session.shopper.orFail(StorefrontError.NotAShopperSession)
+    yield (session, shopper)
+
+  /** Just the shopper (no customer lookup): enough for cart and draft calls. */
+  private def resolveShopper(sessionToken: SessionToken): Shopper < (Async & Abort[StorefrontError]) =
+    validShopperSession(sessionToken).map(_._2)
 
   private def resolve(sessionToken: SessionToken): ShopperContext < (Async & Abort[StorefrontError]) =
     for
-      session  <- identityService.validateSession(sessionToken).mapAbort(StorefrontError.IdentityFailure.apply)
-      shopper  <- session.shopper.orFail(StorefrontError.NotAShopperSession)
-      customer <- loadCustomer(session)
-    yield ShopperContext(session, shopper, customer)
+      (session, shopper) <- validShopperSession(sessionToken)
+      customer           <- loadCustomer(session)
+    yield ShopperContext(shopper, ShopperSession(session, customer))
 
   private def requireCustomer(sessionToken: SessionToken): CustomerView < (Async & Abort[StorefrontError]) =
     resolve(sessionToken).map(_.customer.orFail(StorefrontError.NotACustomerSession))
@@ -998,7 +1009,7 @@ final class StorefrontFacadeLive(
         cartService.getCart(ctx.shopper).map(c => (c.fold(Nil)(_.lines), c.flatMap(_.appliedPromo)))
       case CheckoutSource.QuickSingleLine(item) =>
         for
-          quoted <- quoteFor(ctx.customer, item.cmd, item.currency, item.speed)
+          quoted <- quoteFor(ctx.customer, item.cmd, item.currency, item.speed, promoCode = None, Language.En)
           lineId <- quickLineId
         yield (
           List(

@@ -172,6 +172,8 @@ final case class ShopperSession(
 ):
   def token: SessionToken = session.token
   def isSignedIn: Boolean  = customer.isDefined
+  /** The signed-in person's name; empty for a guest. */
+  def displayName: String = session.displayName.fold("")(_.value)
 
 /** A successful sign-in: the customer's session, and the guest cart lines that could not join the customer's cart
   * because it is in another currency (normally none).

@@ -80,7 +80,7 @@ final class StorefrontState(
 ):
 
   /** The signed-in customer's session; `None` while browsing as a guest. */
-  def authSession: Signal[Option[AuthSession]] = session.map(s => Option.when(s.isSignedIn)(s.session))
+  def authSession: Signal[Option[ShopperSession]] = session.map(s => Option.when(s.isSignedIn)(s))
 
   def currentCustomer: Signal[Option[CustomerView]] = session.map(_.customer)
 
@@ -320,7 +320,7 @@ final class StorefrontState(
              case AppRoute.Checkout(_) =>
                checkoutSession.get.flatMap(_.map(_.applyAccountPrefill(this)).getOrElse(Kyo.unit))
              case _ => Kyo.unit
-      name = result.session.session.displayName.fold("")(_.value)
+      name = result.session.displayName
       msg <- result.droppedCartLines match
                case Nil     => i18n.now("auth-welcome-toast", Dict("name" -> name))
                case dropped => i18n.now("auth-welcome-dropped-toast", Dict("name" -> name, "count" -> dropped.size.toString))

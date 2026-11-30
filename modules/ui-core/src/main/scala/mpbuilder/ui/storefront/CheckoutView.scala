@@ -743,7 +743,7 @@ object CheckoutView:
           )
       case Some(sess) =>
         div.style(Style.row.align(Alignment.center).gap(8.px).padding(10.px, 14.px).rounded(12.px).bg(emeraldSoft).border(1.px, emeraldBorder))(
-          span(state.i18n.t("checkout-logged-in-as", Dict("name" -> sess.displayName.fold("")(_.value))))
+          span(state.i18n.t("checkout-logged-in-as", Dict("name" -> sess.displayName)))
             .style(Style.fontSize(13.px).fontWeight(FontWeight.w600).color(emeraldInk)),
         )
     }
