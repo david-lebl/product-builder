@@ -54,4 +54,23 @@ class DesignCodecsSpec extends Test[Any]:
       assert(DesignCodecs.decodeDocument(json.replace("#4f46e5", "purple")).isLeft)
       assert(DesignCodecs.decodeDocument("""{"formatVersion":1}""").isLeft)
     }
+
+    "die-cut documents with cached cubic Bézier contours round-trip losslessly" in {
+      val base = DesignTemplates.blank(TemplateContext(Language.En, 2027), DesignProductKind.Sticker)
+      val path = CutGeometry.shapePath(CutShape.Heart, base.format.trimBox)
+      val auto = CutShape.AutoContour(
+        source = ContourSource.WholePage,
+        offsetMm = 3.0,
+        smoothingMm = 0.25,
+        bridgeGapsMm = 2.0,
+        includeHoles = false,
+        cachedPath = path,
+      )
+      val doc = DesignOps.setCutSpec(
+        base,
+        Some(CutSpec(CutKind.KissCut, auto, BorderFill.Solid(DesignColor.White), backingPaddingMm = 5.0)),
+      )
+      val json = DesignCodecs.encodeDocument(doc)
+      assert(DesignCodecs.decodeDocument(json) == Right(doc))
+    }
   }

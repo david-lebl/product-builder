@@ -22,7 +22,16 @@ object DesignCodecs:
   given Schema[Fill]              = Schema.derived
   given Schema[StrokeDash]        = Schema.derived
   given Schema[Stroke]            = Schema.derived
-  given Schema[Placement]             = Schema.derived
+  given Schema[Point]             = Schema.derived
+  given Schema[PathSegment]       = Schema.derived
+  given Schema[VectorContour]     = Schema.derived
+  given Schema[VectorPath]        = Schema.derived
+  given Schema[CutKind]           = Schema.derived
+  given Schema[ContourSource]     = Schema.derived
+  given Schema[BorderFill]        = Schema.derived
+  given Schema[CutShape]          = Schema.derived
+  given Schema[CutSpec]           = Schema.derived
+  given Schema[Placement]         = Schema.derived
   given Schema[TextHAlign]        = Schema.derived
   given Schema[TextVAlign]        = Schema.derived
   given Schema[TextStyle]         = Schema.derived

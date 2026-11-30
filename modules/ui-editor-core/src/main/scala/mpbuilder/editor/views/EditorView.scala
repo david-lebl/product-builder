@@ -131,6 +131,7 @@ object EditorView:
           val errors  = issues.count(_.severity == IssueSeverity.Error)
           val warns   = issues.count(_.severity == IssueSeverity.Warning)
           val proof   = DesignSvg.renderPage(d, d.pages.head, RenderOptions(urls.get, RenderMode.Preview, "dl", clipToTrim = true))
+          val cutSvg  = d.format.cut.map(_ => DesignSvg.renderPage(d, d.pages.head, RenderOptions(urls.get, RenderMode.Print, "cut", clipToTrim = false, includeCutLines = true)))
           div.cssClass("mp-modal-backdrop ve-review-backdrop")(
             div.cssClass("mp-modal ve-review").role("dialog").aria("modal", "true")(
               div.cssClass("ve-review-head")(
@@ -154,6 +155,13 @@ object EditorView:
                   .cssClass("mp-btn mp-btn-secondary")
                   .data("ve-download", DesignSvg.svgDataUrl(proof))
                   .data("ve-download-name", "design-proof.svg")(Icons(Icon.Download, 15), span(ctrl.i18n.t("ve-review-download"))),
+                cutSvg match
+                  case Some(svgWithCut) =>
+                    button
+                      .cssClass("mp-btn mp-btn-secondary")
+                      .data("ve-download", DesignSvg.svgDataUrl(svgWithCut))
+                      .data("ve-download-name", "sticker-cutcontour.svg")(Icons(Icon.Download, 15), span(ctrl.i18n.t("ve-cut-download-svg")))
+                  case None => UI.empty,
                 div.cssClass("ve-topbar-spacer"),
                 button.cssClass("mp-btn mp-btn-secondary").onClick(ctrl.reviewOpen.set(false))(ctrl.i18n.t("ve-review-back")),
                 if ctrl.host.onComplete.isDefined then

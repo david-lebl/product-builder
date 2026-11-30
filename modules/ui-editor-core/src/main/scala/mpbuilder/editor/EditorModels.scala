@@ -51,6 +51,28 @@ trait DesignStore:
 trait AssetResolver:
   def resolve(asset: ImageAsset): Option[String] < Async
 
+/** Platform bridge that rasterizes a page or single element into an [[AlphaMask]] for automatic die-cut
+  * contour tracing (implemented with Canvas2D in the browser; stubbed in JVM tests).
+  */
+trait ContourExtractor:
+  def extractMask(
+      doc: DesignDocument,
+      page: DesignPage,
+      source: ContourSource,
+      assetUrls: Map[AssetId, String],
+      removeSolidBg: Boolean,
+  ): Option[AlphaMask] < Async
+
+object ContourExtractor:
+  val none: ContourExtractor = new ContourExtractor:
+    def extractMask(
+        doc: DesignDocument,
+        page: DesignPage,
+        source: ContourSource,
+        assetUrls: Map[AssetId, String],
+        removeSolidBg: Boolean,
+    ): Option[AlphaMask] < Async = None
+
 /** Optional server sync for signed-in customers (see docs/analysis/visual-editor-architecture.md §Sync). */
 trait DesignSync:
   /** Pushes a local design; `Left(remote)` on a revision conflict with the server copy. */
@@ -80,6 +102,7 @@ final case class EditorHost(
     deviceId: String,
     store: DesignStore,
     assets: AssetResolver = AssetResolver.builtinOnly,
+    contourExtractor: ContourExtractor = ContourExtractor.none,
     sync: Option[DesignSync] = None,
     onClose: Option[() => Unit < Async] = None,
     onComplete: Option[EditorResult => Unit < Async] = None,
@@ -98,7 +121,14 @@ enum EditorScreen derives CanEqual:
   case Home, Editing
 
 enum LeftPanel derives CanEqual:
-  case Templates, Text, Photos, Elements, Background, Layouts
+  case Templates, Cut, Text, Photos, Elements, Background, Layouts
+
+enum AutoContourStatus derives CanEqual:
+  case Idle
+  case Tracing
+  case Ready(islandCount: Int, holeCount: Int, hasTransparency: Boolean)
+  case NoArtwork
+  case Unavailable
 
 enum SaveStatus derives CanEqual:
   case Idle

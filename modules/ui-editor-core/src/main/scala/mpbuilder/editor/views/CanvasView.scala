@@ -23,20 +23,29 @@ object CanvasView:
         .combineLatest(ctrl.pageId)
         .combineLatest(ctrl.assetUrls)
         .combineLatest(ctrl.language)
-        .map { case (((d, pid), urls), lang) =>
+        .combineLatest(ctrl.previewCut)
+        .map { case ((((d, pid), urls), lang), clipCut) =>
           val page        = d.page(pid).getOrElse(d.pages.head)
           val placeholder = if lang == mpbuilder.shared.Language.Cs then "Klikněte pro fotku" else "Add a photo"
-          DesignSvg.renderPage(d, page, RenderOptions(urls.get, RenderMode.Editor, idPrefix = "cv", placeholderLabel = placeholder))
+          val clipped     = clipCut && d.format.cut.isDefined
+          val mode        = if clipped then RenderMode.Preview else RenderMode.Editor
+          DesignSvg.renderPage(d, page, RenderOptions(urls.get, mode, idPrefix = "cv", clipToTrim = clipped, placeholderLabel = placeholder))
         }
 
-    val sizeSignal = ctrl.doc.map(_.format.bleedBox).combineLatest(ctrl.zoom)
+    val sizeSignal = ctrl.doc
+      .combineLatest(ctrl.previewCut)
+      .map { case (d, clipCut) =>
+        val clipped = clipCut && d.format.cut.isDefined
+        (DesignSvg.viewBox(d.format, clipToTrim = clipped), clipped)
+      }
+      .combineLatest(ctrl.zoom)
 
     div
       .cssClass("ve-canvas")
       .data(EditorBridge.CanvasAttr, "true")(
-        sizeSignal.render { case (box, zoom) =>
+        sizeSignal.render { case ((box, clipped), zoom) =>
           div
-            .cssClass("ve-page-wrap")
+            .cssClass(if clipped then "ve-page-wrap ve-page-wrap-cut" else "ve-page-wrap")
             .data(EditorBridge.PageAttr, s"${box.x} ${box.y} ${box.width} ${box.height}")
             .style(Style.width((box.width * zoom).px).height((box.height * zoom).px))(
               artSignal.render(svg => div.cssClass("ve-page-art")(UI.rawHtml(svg))),
@@ -53,6 +62,7 @@ object CanvasView:
       guides: List[SnapGuide],
       zoom: Double,
       showGuides: Boolean,
+      previewCut: Boolean,
   ) derives CanEqual
 
   private def overlay(ctrl: EditorController): UI =
@@ -64,13 +74,15 @@ object CanvasView:
         .combineLatest(ctrl.guides)
         .combineLatest(ctrl.zoom)
         .combineLatest(ctrl.showGuides)
-        .map { case ((((((d, pid), sel), prev), gd), z), sg) => OverlayState(d, pid, sel, prev, gd, z, sg) }
+        .combineLatest(ctrl.previewCut)
+        .map { case (((((((d, pid), sel), prev), gd), z), sg), pc) => OverlayState(d, pid, sel, prev, gd, z, sg, pc) }
 
     state.render { st =>
-      val f    = st.doc.format
-      val vb   = f.bleedBox
-      val px   = 1.0 / math.max(0.1, st.zoom) // one screen pixel in mm
-      val page = st.doc.page(st.pageId).getOrElse(st.doc.pages.head)
+      val f       = st.doc.format
+      val clipped = st.previewCut && f.cut.isDefined
+      val vb      = DesignSvg.viewBox(f, clipToTrim = clipped)
+      val px      = 1.0 / math.max(0.1, st.zoom) // one screen pixel in mm
+      val page    = st.doc.page(st.pageId).getOrElse(st.doc.pages.head)
       val frames: List[(DesignElement, Placement)] =
         st.selection.flatMap(id => page.element(id)).map { el =>
           el -> st.preview.find(_.id == el.id).map(_.current).getOrElse(el.frame)
@@ -79,7 +91,7 @@ object CanvasView:
         .cssClass("ve-overlay")
         .viewBox(Svg.ViewBox(vb.x * U, vb.y * U, vb.width * U, vb.height * U))
         .preserveAspectRatio(Svg.PreserveAspectRatio(Svg.Align.XMidYMid))(
-          (guidesLayer(f, st.showGuides, px) ++ snapLayer(st.guides, vb) ++ selectionLayer(frames, px))*
+          (guidesLayer(f, st.showGuides && !clipped, px) ++ snapLayer(st.guides, vb) ++ selectionLayer(frames, px))*
         )
     }
 
@@ -89,21 +101,36 @@ object CanvasView:
   private def guidesLayer(f: DesignFormat, show: Boolean, px: Double): List[Svg.SvgChild] =
     if !show then Nil
     else
-      val b     = f.bleedBox
-      val t     = f.trimBox
-      val bleedShade =
-        Svg.path
-          .cssClass("ve-bleed-shade")
-          .fillRule(Svg.FillRule.EvenOdd)
-          .d(Svg.PathData.raw(
-            s"M${b.x * U} ${b.y * U}h${b.width * U}v${b.height * U}h${-b.width * U}Z M${t.x * U} ${t.y * U}v${t.height * U}h${t.width * U}v${-t.height * U}Z"
-          ))
+      val b       = DesignSvg.viewBox(f, clipToTrim = false)
+      val t       = f.trimBox
       val binding = f.bindingZone.toList.map(z => rect(z).cssClass("ve-binding-zone"))
-      List(
-        bleedShade,
-        rect(t).cssClass("ve-trim-line").fill(Svg.Paint.None),
-        rect(f.safeBox).cssClass("ve-safe-line").fill(Svg.Paint.None).strokeDasharray(Seq(6.0, 4.0)),
-      ) ++ binding
+      CutGeometry.resolvePath(f).filter(_.nonEmpty) match
+        case Some(cutPath) =>
+          val cutD = CutGeometry.toSvgPathD(cutPath, U)
+          val outerShade =
+            Svg.path
+              .cssClass("ve-bleed-shade")
+              .fillRule(Svg.FillRule.EvenOdd)
+              .d(Svg.PathData.raw(s"M${b.x * U} ${b.y * U}h${b.width * U}v${b.height * U}h${-b.width * U}Z $cutD"))
+          val isKiss = f.cut.exists(_.kind == CutKind.KissCut)
+          val cutLine =
+            val base = Svg.path.cssClass("ve-trim-line").fill(Svg.Paint.None).d(Svg.PathData.raw(cutD))
+            if isKiss then base.strokeDasharray(Seq(8.0, 5.0)) else base
+          val backingLine = CutGeometry.backingRect(f).toList.map(r => rect(r).cssClass("ve-safe-line").fill(Svg.Paint.None))
+          List(outerShade, cutLine) ++ backingLine ++ binding
+        case None =>
+          val bleedShade =
+            Svg.path
+              .cssClass("ve-bleed-shade")
+              .fillRule(Svg.FillRule.EvenOdd)
+              .d(Svg.PathData.raw(
+                s"M${b.x * U} ${b.y * U}h${b.width * U}v${b.height * U}h${-b.width * U}Z M${t.x * U} ${t.y * U}v${t.height * U}h${t.width * U}v${-t.height * U}Z"
+              ))
+          List(
+            bleedShade,
+            rect(t).cssClass("ve-trim-line").fill(Svg.Paint.None),
+            rect(f.safeBox).cssClass("ve-safe-line").fill(Svg.Paint.None).strokeDasharray(Seq(6.0, 4.0)),
+          ) ++ binding
 
   private def snapLayer(guides: List[SnapGuide], vb: Rect): List[Svg.SvgChild] =
     guides.map {

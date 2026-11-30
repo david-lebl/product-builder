@@ -17,7 +17,7 @@ object Icons:
       Inbox, Package, Tag, Sliders, Globe, Sun, Moon, Monitor, Sparkles, Info, AlertTriangle, CheckCircle,
       XCircle, Clock, Truck, Zap, More, Filter, Layers, Wand, Store, Shield, Printer, FileText, CreditCard,
       Mail, Lock, ExternalLink, Link, Pause, Play, Image, Star, Message, Building, TrendingUp, Percent,
-      Calendar, Box, Settings, Grid, Phone, Palette, Ruler, Wallet, Book
+      Calendar, Box, Settings, Grid, Phone, Palette, Ruler, Wallet, Book, Scissors
 
   private sealed trait Shape
   private final case class P(d: String)                                        extends Shape
@@ -150,6 +150,8 @@ object Icons:
       Seq(P("M12 7v14M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"))
     case Icon.Wallet =>
       Seq(P("M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"))
+    case Icon.Scissors =>
+      Seq(C(6, 6, 3), C(6, 18, 3), P("M8.12 8.12 12 12"), P("M20 4 8.12 15.88"), P("M14.8 14.8 20 20"))
 
   /** Renders an icon at `size` px (square) with the given stroke width, inheriting `color` from its parent. */
   def apply(icon: Icon, size: Int = 18, strokeWidth: Double = 2.0): UI =
