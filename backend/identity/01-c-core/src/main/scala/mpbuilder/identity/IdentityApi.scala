@@ -64,13 +64,27 @@ enum LoginIdentifier:
 enum AuthMethod:
   case Password, Otp
 
+/** Who a session acts for: an anonymous guest (storefront visitors before signing in) or a signed-in principal. */
+enum SessionSubject derives CanEqual:
+  case Guest(guestId: GuestId)
+  case Authenticated(principal: Principal, method: AuthMethod)
+
+/** A bearer session. Every storefront client holds one (guest until sign-in); staff only ever hold authenticated ones. */
 final case class AuthSession(
     token: SessionToken,
-    principal: Principal,
-    method: AuthMethod,
+    subject: SessionSubject,
     issuedAt: Instant,
     expiresAt: Instant,
-)
+):
+  def principal: Option[Principal] = subject match
+    case SessionSubject.Authenticated(p, _) => Some(p)
+    case SessionSubject.Guest(_)            => None
+
+  def customerId: Option[CustomerId] = principal.flatMap(_.customerIdOpt)
+
+  def displayName: Option[NonEmptyString] = principal.map(_.displayName)
+
+  def employee: Option[Principal.Employee] = principal.collect { case e: Principal.Employee => e }
 
 final case class OtpChallengeView(
     challengeId: OtpChallengeId,
@@ -151,6 +165,8 @@ final case class UserLoggedOut(
 // ── Public Inbound Port (Module API) ─────────────────────────────────────────
 
 trait IdentityService:
+  /** Starts an anonymous session for a new storefront visitor (fresh [[GuestId]], guest TTL). */
+  def startGuestSession: AuthSession < Async
   def registerPasswordCredential(cmd: RegisterPasswordCmd): Unit < (Async & Abort[IdentityError])
   def loginWithPassword(email: EmailAddress, rawPassword: NonEmptyString): AuthSession < (Async & Abort[IdentityError])
   def requestCustomerOtp(identifier: LoginIdentifier): OtpChallengeView < (Async & Abort[IdentityError])

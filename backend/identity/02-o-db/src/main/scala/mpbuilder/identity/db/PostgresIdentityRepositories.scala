@@ -20,6 +20,10 @@ private[identity] object IdentityDbCodecs:
     case c: Principal.Customer => ("Customer", c.customerId.value)
     case e: Principal.Employee => ("Employee", e.employeeId.value)
 
+  def subjectKey(s: SessionSubject): (String, String) = s match
+    case SessionSubject.Guest(id)           => ("Guest", id.value)
+    case SessionSubject.Authenticated(p, _) => principalKey(p)
+
 import IdentityDbCodecs.{given, *}
 
 private[identity] final class PostgresCredentialRepository(db: Database) extends CredentialRepository:
@@ -64,9 +68,9 @@ private[identity] final class PostgresSessionRepository(db: Database) extends Se
     db.run(sql"SELECT doc FROM identity.sessions WHERE token = ${token.value}".as[StoredSession].run.map(_.headOption))
 
   override def save(s: StoredSession): Unit < Async =
-    val (kind, ref) = principalKey(s.principal)
+    val (kind, ref) = subjectKey(s.subject)
     db.tx(
-      sql"""INSERT INTO identity.sessions (token, principal_kind, principal_ref, expires_at, revoked, doc)
+      sql"""INSERT INTO identity.sessions (token, subject_kind, subject_ref, expires_at, revoked, doc)
             VALUES (${s.token.value}, $kind, $ref, ${s.expiresAt}, ${s.revoked}, $s)
             ON CONFLICT (token) DO UPDATE SET
               expires_at = EXCLUDED.expires_at,

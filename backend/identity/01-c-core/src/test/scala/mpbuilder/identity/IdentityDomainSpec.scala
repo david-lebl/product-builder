@@ -39,7 +39,8 @@ class IdentityDomainSpec extends Test[Any]:
 
   /** Runs `f` against a fresh in-memory identity service with a controlled clock starting at `t0`. */
   private def withFixture[A, S](
-      config: IdentityConfig = IdentityConfig(otpTtl = 5.minutes, otpMaxAttempts = 3, sessionTtl = 1.hour),
+      config: IdentityConfig =
+        IdentityConfig(otpTtl = 5.minutes, otpMaxAttempts = 3, sessionTtl = 1.hour, guestSessionTtl = 30.days),
   )(f: (Fixture, Clock.TimeControl) => A < S): A < (S & Async) =
     Clock.withTimeControl { clock =>
       for
@@ -79,6 +80,8 @@ class IdentityDomainSpec extends Test[Any]:
         tokens = new TokenGenerator:
                    override def generateSessionToken: SessionToken < Async =
                      counter.incrementAndGet.map(n => SessionToken.unsafe(s"tok-$n"))
+                   override def generateGuestId: GuestId < Async =
+                     counter.incrementAndGet.map(n => GuestId.unsafe(s"guest-$n"))
                    override def generateOtpChallengeId: OtpChallengeId < Async =
                      counter.incrementAndGet.map(n => OtpChallengeId.unsafe(s"otp-$n"))
                    override def generateOtpCode: OtpCode < Async =
@@ -114,10 +117,9 @@ class IdentityDomainSpec extends Test[Any]:
           ev3        = events(2)
         yield {
           assert(badLogin == Left(IdentityError.InvalidCredentials))
-          assert(custSess.principal == customerPrincipal)
-          assert(custSess.method == AuthMethod.Password)
-          assert(empSess.principal == employeePrincipal)
-          assert(empSess.principal.employeeIdOpt == Some(EmployeeId.unsafe("emp-1")))
+          assert(custSess.subject == SessionSubject.Authenticated(customerPrincipal, AuthMethod.Password))
+          assert(empSess.principal == Some(employeePrincipal))
+          assert(empSess.employee.map(_.employeeId) == Some(EmployeeId.unsafe("emp-1")))
           assert(validated.token == custSess.token)
           assert(revoked == Left(IdentityError.SessionNotFound))
           assert(ev1.isInstanceOf[UserLoggedIn])
@@ -147,8 +149,7 @@ class IdentityDomainSpec extends Test[Any]:
         assert(suspendedRes.isLeft)
         assert(chIco.maskedDestination == "ja***@printshoppro.cz")
         assert(wrongAttempt == Left(IdentityError.OtpInvalid(2)))
-        assert(session.principal == customerPrincipal)
-        assert(session.method == AuthMethod.Otp)
+        assert(session.subject == SessionSubject.Authenticated(customerPrincipal, AuthMethod.Otp))
         assert(replay == Left(IdentityError.OtpAlreadyUsed(chIco.challengeId)))
         assert(expired == Left(IdentityError.OtpExpired(chVat.challengeId)))
       }
@@ -166,6 +167,33 @@ class IdentityDomainSpec extends Test[Any]:
         _    <- clock.advance(2.hours)
         res  <- svc.validateSession(sess.token).either
       yield assert(res == Left(IdentityError.SessionExpired))
+      }
+    }
+
+    "guest sessions get a fresh guest id each, outlive signed-in sessions, and log no login events" in {
+      withFixture() { (fx, clock) =>
+      val svc = fx.svc
+      for
+        queue     <- fx.bus.subscribe
+        a         <- svc.startGuestSession
+        b         <- svc.startGuestSession
+        _         <- clock.advance(29.days)
+        stillOk   <- svc.validateSession(a.token)
+        _         <- clock.advance(2.days)
+        expired   <- svc.validateSession(a.token).either
+        _         <- svc.logout(b.token)
+        loggedOut <- svc.validateSession(b.token).either
+        events    <- queue.drain
+      yield {
+        assert(a.subject.isInstanceOf[SessionSubject.Guest])
+        assert(a.subject != b.subject && a.token != b.token)
+        assert(a.principal.isEmpty && a.customerId.isEmpty && a.employee.isEmpty)
+        assert(a.expiresAt == t0.plusSeconds(30L * 24 * 3600))
+        assert(stillOk.subject == a.subject)
+        assert(expired == Left(IdentityError.SessionExpired))
+        assert(loggedOut == Left(IdentityError.SessionNotFound))
+        assert(events.isEmpty)
+      }
       }
     }
   }
