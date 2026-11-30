@@ -103,16 +103,16 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
       sessionToken: SessionToken,
       email: EmailAddress,
       rawPassword: NonEmptyString,
-  ): ShopperSession < (Async & Abort[StorefrontError]) =
-    http.call[ShopperSession]("POST", path("auth", "login"), Some(sessionToken), json(PasswordLoginRequest(email, rawPassword)))
+  ): SignedIn < (Async & Abort[StorefrontError]) =
+    http.call[SignedIn]("POST", path("auth", "login"), Some(sessionToken), json(PasswordLoginRequest(email, rawPassword)))
   override def requestCustomerOtp(identifier: LoginIdentifier): OtpChallengeView < (Async & Abort[StorefrontError]) =
     http.call[OtpChallengeView]("POST", path("auth", "otp", "request"), body = json(OtpRequest(identifier)))
   override def verifyOtp(
       sessionToken: SessionToken,
       challengeId: OtpChallengeId,
       code: OtpCode,
-  ): ShopperSession < (Async & Abort[StorefrontError]) =
-    http.call[ShopperSession]("POST", path("auth", "otp", "verify"), Some(sessionToken), json(OtpVerifyRequest(challengeId, code)))
+  ): SignedIn < (Async & Abort[StorefrontError]) =
+    http.call[SignedIn]("POST", path("auth", "otp", "verify"), Some(sessionToken), json(OtpVerifyRequest(challengeId, code)))
   /** Never fails: when the server cannot be reached the client still needs a fresh guest session afterwards. */
   override def logout(sessionToken: SessionToken): ShopperSession < Async =
     Abort.run[StorefrontError](http.call[ShopperSession]("POST", path("auth", "logout"), Some(sessionToken))).map {
@@ -124,8 +124,8 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
 
   private def cart(rest: String*): String = path(("cart" +: rest)*)
 
-  override def getCart(sessionToken: SessionToken): CartView < (Async & Abort[StorefrontError]) =
-    http.call[CartView]("GET", cart(), Some(sessionToken))
+  override def getCart(sessionToken: SessionToken): Option[CartView] < (Async & Abort[StorefrontError]) =
+    http.call[CartResponse]("GET", cart(), Some(sessionToken)).map(_.cart)
 
   override def addConfiguredProductToCart(
       sessionToken: SessionToken,
@@ -150,14 +150,14 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
 
   override def updateCartLineCopies(sessionToken: SessionToken, lineId: OrderLineId, copies: Quantity): CartView < (Async & Abort[StorefrontError]) =
     http.call[CartView]("PATCH", cart("lines", seg(lineId.value)), Some(sessionToken), json(UpdateCopiesRequest(copies)))
-  override def removeCartLine(sessionToken: SessionToken, lineId: OrderLineId): CartView < (Async & Abort[StorefrontError]) =
-    http.call[CartView]("DELETE", cart("lines", seg(lineId.value)), Some(sessionToken))
-  override def clearCart(sessionToken: SessionToken): CartView < (Async & Abort[StorefrontError]) =
-    http.call[CartView]("DELETE", cart("lines"), Some(sessionToken))
+  override def removeCartLine(sessionToken: SessionToken, lineId: OrderLineId): Option[CartView] < (Async & Abort[StorefrontError]) =
+    http.call[CartResponse]("DELETE", cart("lines", seg(lineId.value)), Some(sessionToken)).map(_.cart)
+  override def clearCart(sessionToken: SessionToken): Unit < (Async & Abort[StorefrontError]) =
+    http.callUnit("DELETE", cart("lines"), Some(sessionToken))
   override def applyCartPromo(sessionToken: SessionToken, promoCode: String): CartView < (Async & Abort[StorefrontError]) =
     http.call[CartView]("PUT", cart("promo"), Some(sessionToken), json(ApplyPromoRequest(promoCode)))
-  override def removeCartPromo(sessionToken: SessionToken): CartView < (Async & Abort[StorefrontError]) =
-    http.call[CartView]("DELETE", cart("promo"), Some(sessionToken))
+  override def removeCartPromo(sessionToken: SessionToken): Option[CartView] < (Async & Abort[StorefrontError]) =
+    http.call[CartResponse]("DELETE", cart("promo"), Some(sessionToken)).map(_.cart)
 
   // ── Checkout ───────────────────────────────────────────────────────────────
 

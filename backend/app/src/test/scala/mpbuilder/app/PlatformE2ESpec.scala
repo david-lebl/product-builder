@@ -137,7 +137,7 @@ class PlatformE2ESpec extends Test[Any]:
       ownDel   <- c.sf.deleteDraftArtwork(guest.token, proof.id).either
       // ── Sign-in upgrades the guest session: its drafts now belong to the customer
       badLogin <- c.sf.loginWithPassword(guest.token, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("wrong")).either
-      auth     <- c.sf.loginWithPassword(guest.token, EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
+      auth     <- c.sf.loginWithPassword(guest.token, EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword).map(_.session)
       me       <- c.sf.currentSession(auth.token)
       oldGuest <- c.sf.currentSession(guest.token).either
       carried  <- c.sf.addConfiguredProductToCart(auth.token, cmd, Currency.CZK, artworkIds = Map(cmd.components.head.key -> draft.id))

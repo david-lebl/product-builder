@@ -160,21 +160,22 @@ class OrderingDomainSpec extends Test[Any]:
     }
 
     "Cart enforces currency consistency across lines, scales copies, and applies cart-level promo with VAT" in {
-      val cart = Cart(Shopper.Guest(GuestId.unsafe("guest-1")), Currency.EUR, List.empty, None)
       val czkLine = sampleLine("l1", Currency.CZK, Money(1000))
       val eurLine = sampleLine("l2", Currency.EUR, Money(40))
       val cartLineCzk = CartLine(czkLine.lineId, czkLine.product, czkLine.runQuantity, czkLine.versionCount, czkLine.speed, czkLine.price, weightGrams = Some(BigDecimal(500)))
       val cartLineEur = CartLine(eurLine.lineId, eurLine.product, eurLine.runQuantity, eurLine.versionCount, eurLine.speed, eurLine.price)
 
-      val added1  = cart.addLine(cartLineCzk)
-      val added2  = added1.flatMap(_.addLine(cartLineEur))
-      val doubled = added1.flatMap(_.updateLineCopies(cartLineCzk.lineId, Quantity.unsafe(2)))
+      val added1  = Cart.start(Shopper.Guest(GuestId.unsafe("guest-1")), cartLineCzk)
+      val added2  = added1.addLine(cartLineEur)
+      val doubled = added1.updateLine(cartLineCzk.lineId)(_.copy(copies = Quantity.unsafe(2)))
+      val removed = added1.removeLine(cartLineCzk.lineId)
       val promo   = AppliedPromoSnapshot(DiscountCodeId.unsafe("save10"), NonEmptyString.unsafe("SAVE10"), Money("200.00"))
       val withPr  = doubled.map(_.withPromo(promo).toView)
 
       // 2 copies × 1000 net = 2000 net; -200 promo = 1800 net; 21% VAT = 378.00; gross = 2178.00; weight = 1000g
-      assert(added1.map(_.currency) == Right(Currency.CZK)) // an empty cart takes the first line's currency
-      assert(added1.map(_.toView.netTotal) == Right(Money("1000.00")))
+      assert(added1.currency == Currency.CZK) // a cart takes its first line's currency
+      assert(added1.toView.netTotal == Money("1000.00"))
+      assert(removed == Right(None)) // removing the last line ends the cart
       assert(added2 == Left(OrderError.CurrencyMismatch(Currency.CZK, Currency.EUR)))
       assert(withPr.map(_.linesNetTotal) == Right(Money("2000.00")))
       assert(withPr.map(_.promoDiscountNet) == Right(Money("200.00")))
@@ -194,15 +195,13 @@ class OrderingDomainSpec extends Test[Any]:
         carts    <- services.map(_.carts)
         first    <- carts.addLine(owner, withArt("a1"))
         second   <- carts.addLine(owner, withArt("a2")).either
-        replaced <- carts.replaceLine(owner, withArt("a1"))
       yield {
         assert(first.lines.size == 1)
         assert(second == Left(OrderError.ArtworkAlreadyInCart(art)))
-        assert(replaced.lines.flatMap(_.artworkIds.values) == List(art))
       }
     }
 
-    "transferCart moves a guest cart to the customer, or merges it into theirs keeping one currency" in {
+    "transferCart moves a guest cart to the customer, or merges it into theirs and reports lines in another currency" in {
       def cartLine(id: String, currency: Currency) =
         val l = sampleLine(id, currency, Money(100))
         CartLine(l.lineId, l.product, l.runQuantity, l.versionCount, l.speed, l.price)
@@ -211,22 +210,28 @@ class OrderingDomainSpec extends Test[Any]:
       val customer = Shopper.Customer(CustomerId.unsafe("cust-1"))
       for
         carts     <- services.map(_.carts)
-        none      <- carts.getCart(guestA).either
+        none      <- carts.getCart(guestA)
         _         <- carts.addLine(guestA, cartLine("g1", Currency.CZK))
         _         <- carts.transferCart(guestA, customer)
         moved     <- carts.getCart(customer)
-        goneA     <- carts.getCart(guestA).either
+        goneA     <- carts.getCart(guestA)
         _         <- carts.addLine(guestB, cartLine("g2", Currency.CZK))
         _         <- carts.addLine(guestB, cartLine("g3", Currency.CZK))
-        _         <- carts.transferCart(guestB, customer)
+        noDrops   <- carts.transferCart(guestB, customer)
         merged    <- carts.getCart(customer)
-        noSource  <- carts.transferCart(guestA, customer).andThen(carts.getCart(customer))
+        _         <- carts.addLine(guestA, cartLine("e1", Currency.EUR))
+        dropped   <- carts.transferCart(guestA, customer)
+        afterEur  <- carts.getCart(customer)
+        noSource  <- carts.transferCart(guestA, customer)
       yield {
-        assert(none == Left(OrderError.CartNotFound))
-        assert(moved.owner == customer && moved.lines.map(_.lineId.value) == List("g1"))
-        assert(goneA == Left(OrderError.CartNotFound))
-        assert(merged.lines.map(_.lineId.value) == List("g1", "g2", "g3"))
-        assert(noSource == merged)
+        assert(none.isEmpty)
+        assert(moved.exists(c => c.owner == customer && c.lines.map(_.lineId.value) == List("g1")))
+        assert(goneA.isEmpty)
+        assert(noDrops.isEmpty)
+        assert(merged.map(_.lines.map(_.lineId.value)) == Some(List("g1", "g2", "g3")))
+        assert(dropped.map(_.lineId.value) == List("e1"))
+        assert(afterEur == merged)
+        assert(noSource.isEmpty)
       }
     }
 

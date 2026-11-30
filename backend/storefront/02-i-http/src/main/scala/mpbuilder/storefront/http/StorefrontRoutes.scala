@@ -96,8 +96,8 @@ final class StorefrontRoutes private[storefront] (
       .doc(Tags.Auth, "The caller's session and, when signed in, customer account (401 once expired)")
       .handler(req => authed(req.fields.authorization)(facade.currentSession)),
     HttpRoute.postRaw(base / "auth" / "login").request(_.headerOpt[String]("authorization", "Authorization").bodyJson[PasswordLoginRequest])
-      .response(_.bodyJson[ShopperSession]).apiErrors
-      .doc(Tags.Auth, "Password sign-in; replaces the caller's session (guest drafts move to the customer)")
+      .response(_.bodyJson[SignedIn]).apiErrors
+      .doc(Tags.Auth, "Password sign-in; replaces the caller's session (guest drafts and cart move to the customer)")
       .handler { req =>
         val r = req.fields.body
         authed(req.fields.authorization)(facade.loginWithPassword(_, r.email, r.password))
@@ -107,7 +107,7 @@ final class StorefrontRoutes private[storefront] (
       .doc(Tags.Auth, "Request a passwordless one-time code (e-mail, IČO or DIČ)")
       .handler(req => ok(facade.requestCustomerOtp(req.fields.body.identifier))),
     HttpRoute.postRaw(base / "auth" / "otp" / "verify").request(_.headerOpt[String]("authorization", "Authorization").bodyJson[OtpVerifyRequest])
-      .response(_.bodyJson[ShopperSession]).apiErrors
+      .response(_.bodyJson[SignedIn]).apiErrors
       .doc(Tags.Auth, "Verify a one-time code; replaces the caller's session like password sign-in")
       .handler { req =>
         val r = req.fields.body
@@ -119,9 +119,9 @@ final class StorefrontRoutes private[storefront] (
       .handler(req => authed(req.fields.authorization)(facade.logout)),
     // ── Cart (the session shopper's; created by the first add)
     HttpRoute.getRaw(base / "cart").request(_.headerOpt[String]("authorization", "Authorization"))
-      .response(_.bodyJson[CartView]).apiErrors
-      .doc(Tags.Cart, "The session's cart (404 until something is added)")
-      .handler(req => authed(req.fields.authorization)(facade.getCart)),
+      .response(_.bodyJson[CartResponse]).apiErrors
+      .doc(Tags.Cart, "The session's cart (absent until something is added)")
+      .handler(req => authed(req.fields.authorization)(facade.getCart(_).map(CartResponse(_)))),
     HttpRoute.postRaw(base / "cart" / "lines")
       .request(_.headerOpt[String]("authorization", "Authorization").bodyJson[AddToCartRequest])
       .response(_.bodyJson[CartView]).apiErrors
@@ -142,14 +142,14 @@ final class StorefrontRoutes private[storefront] (
       .handler(req => authed(req.fields.authorization)(facade.updateCartLineCopies(_, req.fields.lineId, req.fields.body.copies))),
     HttpRoute.deleteRaw(base / "cart" / "lines" / Capture[OrderLineId]("lineId"))
       .request(_.headerOpt[String]("authorization", "Authorization"))
-      .response(_.bodyJson[CartView]).apiErrors
-      .doc(Tags.Cart, "Remove a cart line")
-      .handler(req => authed(req.fields.authorization)(facade.removeCartLine(_, req.fields.lineId))),
+      .response(_.bodyJson[CartResponse]).apiErrors
+      .doc(Tags.Cart, "Remove a cart line (the cart is gone once its last line is removed)")
+      .handler(req => authed(req.fields.authorization)(facade.removeCartLine(_, req.fields.lineId).map(CartResponse(_)))),
     HttpRoute.deleteRaw(base / "cart" / "lines")
       .request(_.headerOpt[String]("authorization", "Authorization"))
-      .response(_.bodyJson[CartView]).apiErrors
-      .doc(Tags.Cart, "Remove all cart lines")
-      .handler(req => authed(req.fields.authorization)(facade.clearCart)),
+      .response(_.status(HttpStatus.NoContent)).apiErrors
+      .doc(Tags.Cart, "Empty the cart")
+      .handler(req => required(req.fields.authorization).map(tok => run(facade.clearCart(tok)).andThen(HttpResponse.noContent))),
     HttpRoute.putRaw(base / "cart" / "promo")
       .request(_.headerOpt[String]("authorization", "Authorization").bodyJson[ApplyPromoRequest])
       .response(_.bodyJson[CartView]).apiErrors
@@ -157,9 +157,9 @@ final class StorefrontRoutes private[storefront] (
       .handler(req => authed(req.fields.authorization)(facade.applyCartPromo(_, req.fields.body.code))),
     HttpRoute.deleteRaw(base / "cart" / "promo")
       .request(_.headerOpt[String]("authorization", "Authorization"))
-      .response(_.bodyJson[CartView]).apiErrors
+      .response(_.bodyJson[CartResponse]).apiErrors
       .doc(Tags.Cart, "Remove the applied promo code")
-      .handler(req => authed(req.fields.authorization)(facade.removeCartPromo)),
+      .handler(req => authed(req.fields.authorization)(facade.removeCartPromo(_).map(CartResponse(_)))),
     // ── Checkout
     HttpRoute.postRaw(base / "checkout" / "options")
       .request(_.headerOpt[String]("authorization", "Authorization").bodyJson[CheckoutOptionsRequest])

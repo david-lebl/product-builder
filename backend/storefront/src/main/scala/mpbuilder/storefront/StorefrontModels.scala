@@ -173,6 +173,11 @@ final case class ShopperSession(
   def token: SessionToken = session.token
   def isSignedIn: Boolean  = customer.isDefined
 
+/** A successful sign-in: the customer's session, and the guest cart lines that could not join the customer's cart
+  * because it is in another currency (normally none).
+  */
+final case class SignedIn(session: ShopperSession, droppedCartLines: List[CartLine])
+
 // ── Checkout & Order History Models ──────────────────────────────────────────
 
 /** A single "buy now" item. Carries only the configuration — never a price.

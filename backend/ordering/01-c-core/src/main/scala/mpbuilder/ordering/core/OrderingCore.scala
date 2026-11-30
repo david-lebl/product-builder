@@ -43,68 +43,43 @@ private[ordering] object TotalsCalculator:
     else None
 
 /** Internal Cart aggregate (compile-time isolated via `private[ordering]`). Every shopper has at most one cart, so
-  * the owner is its identity. An empty cart takes the currency of the first line added to it. An artwork backs at
-  * most one line: checkout moves each artwork to exactly one order line.
+  * the owner is its identity. A cart exists only while it has lines, so its currency is always that of its lines.
+  * An artwork backs at most one line: checkout moves each artwork to exactly one order line.
   */
 private[ordering] final case class Cart(
     owner: Shopper,
-    currency: Currency,
-    lines: List[CartLine],
+    lines: NonEmptyChunk[CartLine],
     appliedPromo: Option[AppliedPromoSnapshot] = None,
 ):
-  def addLine(line: CartLine): Either[OrderError, Cart] =
-    if lines.nonEmpty && line.price.currency != currency then Left(OrderError.CurrencyMismatch(currency, line.price.currency))
-    else
-      artworkClash(line) match
-        case Some(artworkId) => Left(OrderError.ArtworkAlreadyInCart(artworkId))
-        case None =>
-          Right(
-            copy(
-              currency = line.price.currency,
-              lines = lines :+ line.copy(productionNote = ProductionNote.normalize(line.productionNote)),
-            )
-          )
+  def currency: Currency = lines.head.price.currency
 
-  /** Appends `other`'s lines (a guest's cart being claimed on sign-in). Lines in another currency are dropped:
-    * the cart has a single currency and this cart's lines win.
+  def addLine(line: CartLine): Either[OrderError, Cart] =
+    for
+      _ <- Either.cond(line.price.currency == currency, (), OrderError.CurrencyMismatch(currency, line.price.currency))
+      _ <- artworkClash(line).map(OrderError.ArtworkAlreadyInCart(_)).toLeft(())
+    yield copy(lines = lines.appended(Cart.normalized(line)))
+
+  /** Appends `other`'s lines (a guest's cart being claimed on sign-in) and returns the lines that could not join
+    * because they are in another currency.
     */
-  def absorb(other: Cart): Cart =
-    val movable = if lines.isEmpty then other.lines else other.lines.filter(_.price.currency == currency)
-    copy(
-      currency = if lines.isEmpty then other.currency else currency,
-      lines = lines ++ movable,
-      appliedPromo = appliedPromo.orElse(other.appliedPromo.filter(_ => lines.isEmpty)),
+  def absorb(other: Cart): (Cart, List[CartLine]) =
+    val (movable, dropped) = other.lines.toList.partition(_.price.currency == currency)
+    (copy(lines = movable.foldLeft(lines)(_.appended(_))), dropped)
+
+  def updateLine(lineId: OrderLineId)(f: CartLine => CartLine): Either[OrderError, Cart] =
+    Either.cond(
+      lines.exists(_.lineId == lineId),
+      copy(lines = lines.map(l => if l.lineId == lineId then Cart.normalized(f(l)) else l)),
+      OrderError.CartLineNotFound(lineId),
     )
 
-  def updateLineCopies(lineId: OrderLineId, copies: Quantity): Either[OrderError, Cart] =
-    if !lines.exists(_.lineId == lineId) then Left(OrderError.CartLineNotFound(lineId))
-    else Right(copy(lines = lines.map(l => if l.lineId == lineId then l.copy(copies = copies) else l)))
-
-  def updateLineProductionNote(lineId: OrderLineId, note: Option[String]): Either[OrderError, Cart] =
-    if !lines.exists(_.lineId == lineId) then Left(OrderError.CartLineNotFound(lineId))
-    else
-      val normalized = ProductionNote.normalize(note)
-      Right(copy(lines = lines.map(l => if l.lineId == lineId then l.copy(productionNote = normalized) else l)))
-
-  def replaceLine(line: CartLine): Either[OrderError, Cart] =
-    if line.price.currency != currency then Left(OrderError.CurrencyMismatch(currency, line.price.currency))
-    else if !lines.exists(_.lineId == line.lineId) then Left(OrderError.CartLineNotFound(line.lineId))
-    else
-      artworkClash(line) match
-        case Some(artworkId) => Left(OrderError.ArtworkAlreadyInCart(artworkId))
-        case None            => Right(copy(lines = lines.map(l => if l.lineId == line.lineId then line else l)))
-
-  /** An artwork of `line` that another line of this cart already uses. */
-  private def artworkClash(line: CartLine): Option[ArtworkId] =
-    val taken = lines.filterNot(_.lineId == line.lineId).flatMap(_.artworkIds.values).toSet
-    line.artworkIds.values.find(taken)
-
-  def removeLine(lineId: OrderLineId): Cart =
-    val remaining = lines.filterNot(_.lineId == lineId)
-    copy(lines = remaining, appliedPromo = if remaining.isEmpty then None else appliedPromo)
-
-  def clear: Cart =
-    copy(lines = Nil, appliedPromo = None)
+  /** Removes a line; `None` when it was the last one (the cart ceases to exist). */
+  def removeLine(lineId: OrderLineId): Either[OrderError, Option[Cart]] =
+    Either.cond(
+      lines.exists(_.lineId == lineId),
+      NonEmptyChunk.fromIterableOption(lines.filterNot(_.lineId == lineId)).map(rest => copy(lines = rest)),
+      OrderError.CartLineNotFound(lineId),
+    )
 
   def withPromo(promo: AppliedPromoSnapshot): Cart =
     copy(appliedPromo = Some(promo))
@@ -112,18 +87,23 @@ private[ordering] final case class Cart(
   def withoutPromo: Cart =
     copy(appliedPromo = None)
 
+  /** An artwork of `line` that another line of this cart already uses. */
+  private def artworkClash(line: CartLine): Option[ArtworkId] =
+    val taken = lines.filterNot(_.lineId == line.lineId).flatMap(_.artworkIds.values).toSet
+    line.artworkIds.values.find(taken)
+
   def toView: CartView =
     val (rawNet, discNet, taxTotal) = TotalsCalculator.computeLinesNetAndTax(
-      lines.map(l => (l.lineNetTotal, l.price.taxRate)),
+      lines.toList.map(l => (l.lineNetTotal, l.price.taxRate)),
       appliedPromo.map(_.discountNet).getOrElse(Money.zero),
     )
     val netTotal    = (rawNet - discNet).rounded
     val grossTotal  = (netTotal + taxTotal).rounded
-    val totalWeight = TotalsCalculator.aggregateWeight(lines.map(_.totalWeightGrams))
+    val totalWeight = TotalsCalculator.aggregateWeight(lines.toList.map(_.totalWeightGrams))
     CartView(
       owner = owner,
       currency = currency,
-      lines = lines,
+      lines = lines.toList,
       appliedPromo = appliedPromo,
       linesNetTotal = rawNet,
       promoDiscountNet = discNet,
@@ -132,6 +112,11 @@ private[ordering] final case class Cart(
       grossTotal = grossTotal,
       totalWeightGrams = totalWeight,
     )
+
+private[ordering] object Cart:
+  def start(owner: Shopper, line: CartLine): Cart = Cart(owner, NonEmptyChunk.single(normalized(line)))
+
+  private def normalized(line: CartLine): CartLine = line.copy(productionNote = ProductionNote.normalize(line.productionNote))
 
 /** Internal Order aggregate enforcing legal lifecycle state transitions and currency consistency. */
 private[ordering] final case class Order(
@@ -501,57 +486,59 @@ private[ordering] trait DeliveryCatalogRepository:
 
 private[ordering] final class CartServiceLive(repo: CartRepository) extends CartService:
 
-  private def load(owner: Shopper): Cart < (Async & Abort[OrderError]) =
-    repo.find(owner).someOrFail(OrderError.CartNotFound)
-
-  private def modify(owner: Shopper)(f: Cart => Either[OrderError, Cart]): CartView < (Async & Abort[OrderError]) =
+  /** Applies `f` to `owner`'s cart; without a cart there is nothing to change and the call fails with `missing`. */
+  private def update(owner: Shopper, missing: => OrderError)(f: Cart => Either[OrderError, Cart]): CartView < (Async & Abort[OrderError]) =
     for
-      cart    <- load(owner)
+      cart    <- repo.find(owner).someOrFail(missing)
       updated <- f(cart).orAbort
       _       <- repo.save(updated)
     yield updated.toView
 
-  override def getCart(owner: Shopper): CartView < (Async & Abort[OrderError]) =
-    load(owner).map(_.toView)
+  override def getCart(owner: Shopper): Option[CartView] < Async =
+    repo.find(owner).map(_.map(_.toView))
 
   override def addLine(owner: Shopper, line: CartLine): CartView < (Async & Abort[OrderError]) =
     for
-      cart    <- repo.find(owner).map(_.getOrElse(Cart(owner, line.price.currency, Nil)))
-      updated <- cart.addLine(line).orAbort
-      _       <- repo.save(updated)
+      existing <- repo.find(owner)
+      updated  <- existing.map(_.addLine(line)).getOrElse(Right(Cart.start(owner, line))).orAbort
+      _        <- repo.save(updated)
     yield updated.toView
 
   override def updateLineCopies(owner: Shopper, lineId: OrderLineId, copies: Quantity): CartView < (Async & Abort[OrderError]) =
-    modify(owner)(_.updateLineCopies(lineId, copies))
+    update(owner, OrderError.CartLineNotFound(lineId))(_.updateLine(lineId)(_.copy(copies = copies)))
 
   override def updateLineProductionNote(owner: Shopper, lineId: OrderLineId, note: Option[String]): CartView < (Async & Abort[OrderError]) =
-    modify(owner)(_.updateLineProductionNote(lineId, note))
+    update(owner, OrderError.CartLineNotFound(lineId))(_.updateLine(lineId)(_.copy(productionNote = note)))
 
-  override def replaceLine(owner: Shopper, line: CartLine): CartView < (Async & Abort[OrderError]) =
-    modify(owner)(_.replaceLine(line))
+  override def removeLine(owner: Shopper, lineId: OrderLineId): Option[CartView] < (Async & Abort[OrderError]) =
+    for
+      cart <- repo.find(owner).someOrFail(OrderError.CartLineNotFound(lineId))
+      rest <- cart.removeLine(lineId).orAbort
+      _    <- rest.fold(repo.delete(owner))(repo.save)
+    yield rest.map(_.toView)
 
-  override def removeLine(owner: Shopper, lineId: OrderLineId): CartView < (Async & Abort[OrderError]) =
-    modify(owner)(c => Right(c.removeLine(lineId)))
-
-  override def clearCart(owner: Shopper): CartView < (Async & Abort[OrderError]) =
-    modify(owner)(c => Right(c.clear))
+  override def clearCart(owner: Shopper): Unit < Async =
+    repo.delete(owner)
 
   override def applyPromo(owner: Shopper, promo: AppliedPromoSnapshot): CartView < (Async & Abort[OrderError]) =
-    modify(owner)(c => Right(c.withPromo(promo)))
+    update(owner, OrderError.EmptyCart)(c => Right(c.withPromo(promo)))
 
-  override def removePromo(owner: Shopper): CartView < (Async & Abort[OrderError]) =
-    modify(owner)(c => Right(c.withoutPromo))
+  override def removePromo(owner: Shopper): Option[CartView] < Async =
+    repo.find(owner).map(Effects.traverse(_) { cart =>
+      val updated = cart.withoutPromo
+      repo.save(updated).as(updated.toView)
+    })
 
-  override def transferCart(from: Shopper, to: Shopper): Unit < Async =
+  override def transferCart(from: Shopper, to: Shopper): List[CartLine] < Async =
     repo.find(from).map {
-      case None => Kyo.unit
+      case None => Nil
       case Some(source) =>
         for
-          target <- repo.find(to)
-          merged  = target.fold(source.copy(owner = to))(_.absorb(source))
-          _      <- repo.save(merged)
-          _      <- repo.delete(from)
-        yield ()
+          target           <- repo.find(to)
+          (merged, dropped) = target.fold((source.copy(owner = to), Nil))(_.absorb(source))
+          _                <- repo.save(merged)
+          _                <- repo.delete(from)
+        yield dropped
     }
 
 private[ordering] final class CheckoutOptionsServiceLive(

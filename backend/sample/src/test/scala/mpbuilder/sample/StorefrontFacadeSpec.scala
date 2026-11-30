@@ -56,7 +56,7 @@ class StorefrontFacadeSpec extends Test[Any]:
       sf    <- Env.get[StorefrontFacade]
       guest <- sf.startSession
       auth  <- sf.loginWithPassword(guest.token, email, password)
-    yield auth
+    yield auth.session
 
   private def flyersCmd(qty: Int = 500): ConfigureProductCmd =
     ConfigureProductCmd(
@@ -86,7 +86,7 @@ class StorefrontFacadeSpec extends Test[Any]:
         ch       <- facade.requestCustomerOtp(LoginIdentifier.CompanyRegNo(NonEmptyString.unsafe("12345678")))
         codeOpt  <- otpInbox.codeFor(ch.challengeId)
         guest    <- facade.startSession
-        otpAuth  <- facade.verifyOtp(guest.token, ch.challengeId, codeOpt.get)
+        otpAuth  <- facade.verifyOtp(guest.token, ch.challengeId, codeOpt.get).map(_.session)
         // Signing in replaces the guest session: the old token stops working
         oldGuest <- facade.currentSession(guest.token).either
         // 2) Customer password login
@@ -210,7 +210,7 @@ class StorefrontFacadeSpec extends Test[Any]:
             amt == confirm.order.totals.grandTotalGross && qr.startsWith("SPD*1.0*ACC:")
           case _ => false)
         // Cart cleared after basket checkout
-        assert(afterCart.lines.isEmpty)
+        assert(afterCart.isEmpty) // checkout ends the cart
       }
     }.provideRuntime().atTime(validNow)
 
@@ -286,7 +286,7 @@ class StorefrontFacadeSpec extends Test[Any]:
           StorefrontTranslators.toLinePriceSnapshot(serverQ.pricing.effectiveQuote))
         assert(confirm1.order.totals.promoDiscountNet.isPositive)
         assert(confirm1.paymentInstructions == PaymentInstructions.InvoiceScheduled(14, NonEmptyString.unsafe(confirm1.order.orderNumber.value)))
-        assert(cartStillFull.lines.size == 1)
+        assert(cartStillFull.map(_.lines.size) == Some(1))
         assert(reusedPromo.isLeft)
         assert(confirm2.order.status == OrderStatus.Confirmed)
         assert(history.size == 2)
@@ -693,13 +693,14 @@ class StorefrontFacadeSpec extends Test[Any]:
         guestCart <- sf.addConfiguredProductToCart(guest.token, flyersCmd(250), Currency.CZK)
         badLogin  <- sf.loginWithPassword(guest.token, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("wrong")).either
         stillMine <- sf.currentSession(guest.token)
-        auth      <- sf.loginWithPassword(guest.token, EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
+        signedIn  <- sf.loginWithPassword(guest.token, EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
+        auth       = signedIn.session
         moved     <- Env.get[ArtworkService].map(_.getById(art.id))
         added     <- sf.addConfiguredProductToCart(auth.token, flyersCmd(500), Currency.CZK, artworkIds = Map(ComponentKey.Main -> art.id))
         oldToken  <- sf.uploadDraftArtwork(guest.token, ComponentKey.Main, Dimension2D.A5, Some(2), payload).either
         signedOut <- sf.logout(auth.token)
         afterOut  <- sf.currentSession(auth.token).either
-        newGuest  <- sf.getCart(signedOut.token).either
+        newGuest  <- sf.getCart(signedOut.token)
       yield {
         val customerId = auth.customer.map(_.id).get
         assert(badLogin.isLeft)
@@ -712,7 +713,8 @@ class StorefrontFacadeSpec extends Test[Any]:
         assert(oldToken == Left(StorefrontError.IdentityFailure(IdentityError.SessionNotFound)))
         assert(!signedOut.isSignedIn && signedOut.token != auth.token)
         assert(afterOut == Left(StorefrontError.IdentityFailure(IdentityError.SessionNotFound)))
-        assert(newGuest == Left(StorefrontError.OrderFailure(OrderError.CartNotFound)))
+        assert(signedIn.droppedCartLines.isEmpty)
+        assert(newGuest.isEmpty)
       }
     }.provideRuntime(seedSampleOrders = false).atTime(validNow)
 

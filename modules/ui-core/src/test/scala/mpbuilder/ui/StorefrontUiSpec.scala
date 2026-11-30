@@ -222,8 +222,8 @@ class StorefrontUiSpec extends Test[Any]:
             guest     <- client.startSession
             auth      <- client.verifyOtp(guest.token, challenge.challengeId, code)
           yield {
-            assert(auth.customer.isDefined)
-            assert(auth.customer.flatMap(_.company).exists(_.legalName.value.contains("Print Shop Pro")))
+            assert(auth.session.customer.isDefined)
+            assert(auth.session.customer.flatMap(_.company).exists(_.legalName.value.contains("Print Shop Pro")))
           }
         }
       }
@@ -250,8 +250,8 @@ class StorefrontUiSpec extends Test[Any]:
             assert(added)
             assert(resumed.map(_.lines.size) == Some(1))
             assert(fresh.isEmpty)
-            assert(signedIn.exists(c => c.lines.size == 1 && c.customerId == auth.customer.map(_.id)))
-            assert(out.isEmpty && outTok != auth.token)
+            assert(signedIn.exists(c => c.lines.size == 1 && c.customerId == auth.session.customer.map(_.id)))
+            assert(out.isEmpty && outTok != auth.session.token)
           }
         }
       }
