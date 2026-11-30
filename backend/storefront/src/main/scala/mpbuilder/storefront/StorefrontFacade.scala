@@ -74,31 +74,51 @@ trait StorefrontFacade:
 
   // ── Authentication & Session ───────────────────────────────────────────────
 
-  def loginWithPassword(email: EmailAddress, rawPassword: NonEmptyString): AuthResult < (Async & Abort[StorefrontError])
+  /** Starts a guest session. Every storefront client holds exactly one session; signing in upgrades it. */
+  def startSession: ShopperSession < Async
+
+  /** The caller's session and account. Fails when the session expired or was revoked (the client starts a new one). */
+  def currentSession(sessionToken: SessionToken): ShopperSession < (Async & Abort[StorefrontError])
+
+  /** Signs the session in: issues a customer session, moves the guest's drafts to the customer and revokes the
+    * previous session (so a token captured before sign-in stops working).
+    */
+  def loginWithPassword(
+      sessionToken: SessionToken,
+      email: EmailAddress,
+      rawPassword: NonEmptyString,
+  ): ShopperSession < (Async & Abort[StorefrontError])
+
   def requestCustomerOtp(identifier: LoginIdentifier): OtpChallengeView < (Async & Abort[StorefrontError])
-  def verifyOtp(challengeId: OtpChallengeId, code: OtpCode): AuthResult < (Async & Abort[StorefrontError])
-  def currentCustomer(sessionToken: SessionToken): CustomerView < (Async & Abort[StorefrontError])
-  def logout(sessionToken: SessionToken): Unit < Async
+
+  /** OTP variant of [[loginWithPassword]]. */
+  def verifyOtp(
+      sessionToken: SessionToken,
+      challengeId: OtpChallengeId,
+      code: OtpCode,
+  ): ShopperSession < (Async & Abort[StorefrontError])
+
+  /** Ends the session and returns a fresh guest session. */
+  def logout(sessionToken: SessionToken): ShopperSession < Async
 
   // ── Shopping Cart ──────────────────────────────────────────────────────────
 
   def createCart(
+      sessionToken: SessionToken,
       cartId: CartId,
       currency: Currency,
-      sessionToken: Option[SessionToken] = None,
   ): CartView < (Async & Abort[StorefrontError])
 
+  /** `artworkIds` must be drafts of the session's shopper, uploaded for the component they are attached to. */
   def addConfiguredProductToCart(
+      sessionToken: SessionToken,
       cartId: CartId,
       cmd: ConfigureProductCmd,
       currency: Currency,
       speed: ManufacturingSpeed = ManufacturingSpeed.Standard,
       copies: Quantity = Quantity.one,
-      sessionToken: Option[SessionToken] = None,
       artworkIds: Map[ComponentKey, ArtworkId] = Map.empty,
       productionNote: Option[String] = None,
-      /** Draft session that uploaded `artworkIds`; required whenever artwork is attached. */
-      draftSessionId: Option[NonEmptyString] = None,
   ): CartView < (Async & Abort[StorefrontError])
 
   def updateCartLineCopies(cartId: CartId, lineId: OrderLineId, copies: Quantity): CartView < (Async & Abort[StorefrontError])
@@ -113,9 +133,9 @@ trait StorefrontFacade:
   def clearCart(cartId: CartId): CartView < (Async & Abort[StorefrontError])
 
   def applyCartPromo(
+      sessionToken: SessionToken,
       cartId: CartId,
       promoCode: String,
-      sessionToken: Option[SessionToken] = None,
   ): CartView < (Async & Abort[StorefrontError])
 
   def removeCartPromo(cartId: CartId): CartView < (Async & Abort[StorefrontError])
@@ -124,21 +144,21 @@ trait StorefrontFacade:
   // ── Checkout & Order History ───────────────────────────────────────────────
 
   def getCheckoutOptions(
+      sessionToken: SessionToken,
       source: CheckoutSource,
       currency: Currency,
-      sessionToken: Option[SessionToken] = None,
       promoCode: Option[String] = None,
   ): CheckoutOptionsView < (Async & Abort[StorefrontError])
 
   def previewCheckout(
+      sessionToken: SessionToken,
       source: CheckoutSource,
       currency: Currency,
       deliveryChoice: Option[DeliveryOptionChoice],
-      sessionToken: Option[SessionToken] = None,
       promoCode: Option[String] = None,
   ): CheckoutPreview < (Async & Abort[StorefrontError])
 
-  def submitCheckout(cmd: SubmitCheckoutCmd): CheckoutConfirmation < (Async & Abort[StorefrontError])
+  def submitCheckout(sessionToken: SessionToken, cmd: SubmitCheckoutCmd): CheckoutConfirmation < (Async & Abort[StorefrontError])
 
   def listMyOrders(sessionToken: SessionToken): List[OrderView] < (Async & Abort[StorefrontError])
 
@@ -156,20 +176,17 @@ trait StorefrontFacade:
       orderId: OrderId,
   ): PaymentInstructions < (Async & Abort[StorefrontError])
 
-  /** Uploads draft artwork owned by `sessionId` (an unguessable client token, see [[StorefrontFacade.validateDraftSessionId]]).
-    * A signed-in B2B customer (`sessionToken`) gets the B2B storage limits.
-    */
+  /** Uploads draft artwork owned by the session's shopper; signed-in B2B customers get the B2B storage limits. */
   def uploadDraftArtwork(
-      sessionId: NonEmptyString,
+      sessionToken: SessionToken,
       componentKey: ComponentKey,
       expectedTrimSize: Dimension2D,
       expectedPageCount: Option[Int] = None,
       payload: ArtworkUploadPayload,
-      sessionToken: Option[SessionToken] = None,
   ): ArtworkSubmissionView < (Async & Abort[StorefrontError])
 
-  /** Discards a draft; only the draft session that uploaded it may do so. */
-  def deleteDraftArtwork(sessionId: NonEmptyString, artworkId: ArtworkId): Unit < (Async & Abort[StorefrontError])
+  /** Discards one of the session shopper's drafts. */
+  def deleteDraftArtwork(sessionToken: SessionToken, artworkId: ArtworkId): Unit < (Async & Abort[StorefrontError])
 
   def listOrderArtworks(
       sessionToken: SessionToken,
@@ -267,9 +284,19 @@ final class StorefrontFacadeLive(
       promoCode: Option[String],
       lang: Language,
   ): ProductBuilderQuoteResult < (Async & Abort[StorefrontError]) =
+    resolveOptionalCustomer(sessionToken).map(quoteFor(_, cmd, currency, speed, promoCode, lang))
+
+  /** Configures and prices `cmd` for `customerOpt` (B2B agreement prices) or a walk-in guest. */
+  private def quoteFor(
+      customerOpt: Option[CustomerView],
+      cmd: ConfigureProductCmd,
+      currency: Currency,
+      speed: ManufacturingSpeed,
+      promoCode: Option[String] = None,
+      lang: Language = Language.En,
+  ): ProductBuilderQuoteResult < (Async & Abort[StorefrontError]) =
     val pricingCurrency = if currency == Currency.EUR then Currency.CZK else currency
     for
-      customerOpt  <- resolveOptionalCustomer(sessionToken)
       catalog      <- catalogService.getCatalog
       cfgRes       <- catalogService.configure(cmd).mapAbort(StorefrontError.CatalogFailure.apply)
       subject       = StorefrontTranslators.toPricingSubject(cfgRes.product, speed)
@@ -420,57 +447,75 @@ final class StorefrontFacadeLive(
 
   // ── Auth ───────────────────────────────────────────────────────────────────
 
-  override def loginWithPassword(email: EmailAddress, rawPassword: NonEmptyString): AuthResult < (Async & Abort[StorefrontError]) =
-    for
-      session  <- identityService.loginWithPassword(email, rawPassword).mapAbort(StorefrontError.IdentityFailure.apply)
-      customer <- loadCustomer(session)
-    yield AuthResult(session, customer)
+  override def startSession: ShopperSession < Async =
+    identityService.startGuestSession.map(ShopperSession(_, None))
+
+  override def currentSession(sessionToken: SessionToken): ShopperSession < (Async & Abort[StorefrontError]) =
+    resolve(sessionToken).map(_.toView)
+
+  override def loginWithPassword(
+      sessionToken: SessionToken,
+      email: EmailAddress,
+      rawPassword: NonEmptyString,
+  ): ShopperSession < (Async & Abort[StorefrontError]) =
+    upgradeSession(sessionToken)(identityService.loginWithPassword(email, rawPassword))
 
   override def requestCustomerOtp(identifier: LoginIdentifier): OtpChallengeView < (Async & Abort[StorefrontError]) =
     identityService.requestCustomerOtp(identifier).mapAbort(StorefrontError.IdentityFailure.apply)
 
-  override def verifyOtp(challengeId: OtpChallengeId, code: OtpCode): AuthResult < (Async & Abort[StorefrontError]) =
+  override def verifyOtp(
+      sessionToken: SessionToken,
+      challengeId: OtpChallengeId,
+      code: OtpCode,
+  ): ShopperSession < (Async & Abort[StorefrontError]) =
+    upgradeSession(sessionToken)(identityService.verifyOtp(challengeId, code))
+
+  override def logout(sessionToken: SessionToken): ShopperSession < Async =
+    identityService.logout(sessionToken).andThen(startSession)
+
+  /** Replaces the caller's session by the one `signIn` issues. A guest's drafts move to the signed-in customer. The
+    * previous session is revoked last, so a failed sign-in leaves the caller's session (and drafts) untouched. An
+    * expired previous session is not an error: there is simply nothing to carry over.
+    */
+  private def upgradeSession(previous: SessionToken)(
+      signIn: AuthSession < (Async & Abort[IdentityError])
+  ): ShopperSession < (Async & Abort[StorefrontError]) =
     for
-      session  <- identityService.verifyOtp(challengeId, code).mapAbort(StorefrontError.IdentityFailure.apply)
+      before   <- identityService.validateSession(previous).orNone
+      session  <- signIn.mapAbort(StorefrontError.IdentityFailure.apply)
       customer <- loadCustomer(session)
-    yield AuthResult(session, customer)
-
-  override def currentCustomer(sessionToken: SessionToken): CustomerView < (Async & Abort[StorefrontError]) =
-    for
-      session <- identityService.validateSession(sessionToken).mapAbort(StorefrontError.IdentityFailure.apply)
-      cid     <- session.customerId.orFail(StorefrontError.NotACustomerSession)
-      cust    <- customerService.getById(cid).mapAbort(StorefrontError.CustomerFailure.apply)
-    yield cust
-
-  override def logout(sessionToken: SessionToken): Unit < Async =
-    identityService.logout(sessionToken)
+      _        <- (before.flatMap(shopperOf), shopperOf(session)) match
+                    case (Some(from @ Shopper.Guest(_)), Some(to)) => artworkService.transferDrafts(from, to).unit
+                    case _                                         => Kyo.unit
+      _        <- identityService.logout(previous)
+    yield ShopperSession(session, customer)
 
   // ── Cart ───────────────────────────────────────────────────────────────────
 
   override def createCart(
+      sessionToken: SessionToken,
       cartId: CartId,
       currency: Currency,
-      sessionToken: Option[SessionToken],
   ): CartView < (Async & Abort[StorefrontError]) =
     for
-      customerOpt <- resolveOptionalCustomer(sessionToken)
-      cart        <- cartService.createCart(cartId, currency, customerOpt.map(_.id)).mapAbort(StorefrontError.OrderFailure.apply)
+      ctx  <- resolve(sessionToken)
+      cart <- cartService.createCart(cartId, currency, ctx.shopper.customerIdOpt).mapAbort(StorefrontError.OrderFailure.apply)
     yield cart
 
   override def addConfiguredProductToCart(
+      sessionToken: SessionToken,
       cartId: CartId,
       cmd: ConfigureProductCmd,
       currency: Currency,
       speed: ManufacturingSpeed,
       copies: Quantity,
-      sessionToken: Option[SessionToken],
       artworkIds: Map[ComponentKey, ArtworkId],
       productionNote: Option[String],
-      draftSessionId: Option[NonEmptyString],
   ): CartView < (Async & Abort[StorefrontError]) =
     for
-      _      <- verifyDraftOwnership(draftSessionId, artworkIds)
-      quoted <- configureAndQuote(cmd, currency, speed, sessionToken, promoCode = None)
+      ctx    <- resolve(sessionToken)
+      _      <- verifyDraftOwnership(ctx.shopper, artworkIds)
+      quoted <- quoteFor(ctx.customer, cmd, currency, speed)
       lineId <- nextLineId
       line    = StorefrontTranslators.toCartLine(
                   lineId = lineId,
@@ -501,15 +546,15 @@ final class StorefrontFacadeLive(
     cartService.clearCart(cartId).mapAbort(StorefrontError.OrderFailure.apply)
 
   override def applyCartPromo(
+      sessionToken: SessionToken,
       cartId: CartId,
       promoCode: String,
-      sessionToken: Option[SessionToken],
   ): CartView < (Async & Abort[StorefrontError]) =
     for
+      ctx         <- resolve(sessionToken)
       cart        <- cartService.getCart(cartId).mapAbort(StorefrontError.OrderFailure.apply)
       _           <- Effects.failWhen(cart.lines.isEmpty)(StorefrontError.OrderFailure(OrderError.EmptyCart(cartId)))
-      customerOpt <- resolveOptionalCustomer(sessionToken)
-      eval        <- evaluateCartPromo(promoCode, cart.lines, cart.currency, customerOpt)
+      eval        <- evaluateCartPromo(promoCode, cart.lines, cart.currency, ctx.customer)
       snap         = AppliedPromoSnapshot(eval.codeId, eval.code, eval.discountNet, eval.freeDelivery)
       updated     <- cartService.applyPromo(cartId, snap).mapAbort(StorefrontError.OrderFailure.apply)
     yield updated
@@ -523,14 +568,15 @@ final class StorefrontFacadeLive(
   // ── Checkout & Order History ───────────────────────────────────────────────
 
   override def getCheckoutOptions(
+      sessionToken: SessionToken,
       source: CheckoutSource,
       currency: Currency,
-      sessionToken: Option[SessionToken],
       promoCode: Option[String],
   ): CheckoutOptionsView < (Async & Abort[StorefrontError]) =
     for
-      customerOpt                     <- resolveOptionalCustomer(sessionToken)
-      loaded                          <- loadCheckoutLines(source, sessionToken, Kyo.lift(quickPreviewLineId))
+      ctx                             <- resolve(sessionToken)
+      customerOpt                      = ctx.customer
+      loaded                          <- loadCheckoutLines(source, customerOpt, Kyo.lift(quickPreviewLineId))
       (lines, existingPromoOpt)        = loaded
       effectivePromoOpt               <- resolveEffectivePromo(promoCode, existingPromoOpt, lines, currency, customerOpt)
       itemsNet                         = lines.map(_.lineNetTotal).foldLeft(Money.zero)(_ + _).rounded
@@ -555,15 +601,16 @@ final class StorefrontFacadeLive(
     yield CheckoutOptionsView(prefill, deliveryOptions, paymentOptions)
 
   override def previewCheckout(
+      sessionToken: SessionToken,
       source: CheckoutSource,
       currency: Currency,
       deliveryChoice: Option[DeliveryOptionChoice],
-      sessionToken: Option[SessionToken],
       promoCode: Option[String],
   ): CheckoutPreview < (Async & Abort[StorefrontError]) =
     for
-      customerOpt               <- resolveOptionalCustomer(sessionToken)
-      loaded                    <- loadCheckoutLines(source, sessionToken, Kyo.lift(quickPreviewLineId))
+      ctx                       <- resolve(sessionToken)
+      customerOpt                = ctx.customer
+      loaded                    <- loadCheckoutLines(source, customerOpt, Kyo.lift(quickPreviewLineId))
       (lines, existingPromoOpt)  = loaded
       effectivePromoOpt         <- resolveEffectivePromo(promoCode, existingPromoOpt, lines, currency, customerOpt)
       itemsNet                   = lines.map(_.lineNetTotal).foldLeft(Money.zero)(_ + _).rounded
@@ -596,10 +643,11 @@ final class StorefrontFacadeLive(
       totalWeightGrams = totalWeight,
     )
 
-  override def submitCheckout(cmd: SubmitCheckoutCmd): CheckoutConfirmation < (Async & Abort[StorefrontError]) =
+  override def submitCheckout(sessionToken: SessionToken, cmd: SubmitCheckoutCmd): CheckoutConfirmation < (Async & Abort[StorefrontError]) =
     for
-      customerOpt                     <- resolveOptionalCustomer(cmd.sessionToken)
-      loaded                          <- loadCheckoutLines(cmd.source, cmd.sessionToken, nextLineId)
+      ctx                             <- resolve(sessionToken)
+      customerOpt                      = ctx.customer
+      loaded                          <- loadCheckoutLines(cmd.source, customerOpt, nextLineId)
       (lines, existingPromoOpt)        = loaded
       nonEmptyLines                   <- NonEmptyChunk.fromIterableOption(lines).orFail(
                                              cmd.source match
@@ -625,7 +673,7 @@ final class StorefrontFacadeLive(
                                            )
       // Fail before placing the order: every attached artwork must still be an unclaimed draft of the caller.
       _                               <- cmd.source match
-                                           case CheckoutSource.QuickSingleLine(item) => verifyDraftOwnership(item.draftSessionId, item.artworkIds)
+                                           case CheckoutSource.QuickSingleLine(item) => verifyDraftOwnership(ctx.shopper, item.artworkIds)
                                            case CheckoutSource.FromCart(_)           => verifyStillDrafts(lines.flatMap(_.artworkIds.values))
       orderId                         <- nextOrderId
       orderNumber                     <- nextOrderNumber
@@ -673,7 +721,7 @@ final class StorefrontFacadeLive(
 
   override def listMyOrders(sessionToken: SessionToken): List[OrderView] < (Async & Abort[StorefrontError]) =
     for
-      customer <- currentCustomer(sessionToken)
+      customer <- requireCustomer(sessionToken)
       orders   <- orderService.listOrdersByCustomer(customer.id)
     yield orders
 
@@ -684,7 +732,7 @@ final class StorefrontFacadeLive(
       defaultShippingIndex: Option[Int],
   ): CustomerView < (Async & Abort[StorefrontError]) =
     for
-      customer <- currentCustomer(sessionToken)
+      customer <- requireCustomer(sessionToken)
       updated  <- customerService
                     .updateAddresses(
                       UpdateCustomerAddressesCmd(
@@ -706,7 +754,7 @@ final class StorefrontFacadeLive(
       orderId: OrderId,
   ): PaymentInstructions < (Async & Abort[StorefrontError]) =
     for
-      customer <- currentCustomer(sessionToken)
+      customer <- requireCustomer(sessionToken)
       order    <- loadOwnedOrder(customer.id, orderId)
       (_, dueOpt) = invoiceEligibility(Some(customer))
       instr    <- checkoutOptionsService.generatePaymentInstructions(
@@ -719,27 +767,25 @@ final class StorefrontFacadeLive(
     yield instr
 
   override def uploadDraftArtwork(
-      sessionId: NonEmptyString,
+      sessionToken: SessionToken,
       componentKey: ComponentKey,
       expectedTrimSize: Dimension2D,
       expectedPageCount: Option[Int],
       payload: ArtworkUploadPayload,
-      sessionToken: Option[SessionToken],
   ): ArtworkSubmissionView < (Async & Abort[StorefrontError]) =
     val trimSize = payload.trimSizeOverride.getOrElse(expectedTrimSize)
     val pageCnt  = payload.pageCount.orElse(expectedPageCount).getOrElse(1)
     val req      = buildPreflightRequirement(expectedTrimSize, expectedPageCount, orderedBleed = None)
     for
-      _        <- StorefrontFacade.validateDraftSessionId(sessionId).orAbort
-      customer <- resolveOptionalCustomer(sessionToken)
-      artId    <- nextArtworkId
-      key       = s"drafts/${sessionId.value}/${artId.value}-${sanitizeFileSegment(payload.fileName.value)}"
-      file     <- assetFile(key, payload, limitsFor(customer))
-      view     <- cleanupOnFailure(key)(artworkService
+      ctx   <- resolve(sessionToken)
+      artId <- nextArtworkId
+      key    = s"drafts/${artId.value}-${sanitizeFileSegment(payload.fileName.value)}"
+      file  <- assetFile(key, payload, limitsFor(ctx.customer))
+      view  <- cleanupOnFailure(key)(artworkService
                  .upload(
                    UploadArtworkCmd(
                      artworkId = artId,
-                     owner = ArtworkOwner.DraftSession(sessionId),
+                     owner = ArtworkOwner.Draft(ctx.shopper),
                      componentKey = componentKey,
                      file = file,
                      extractedSpecs = ExtractedFileSpecs(
@@ -757,10 +803,11 @@ final class StorefrontFacadeLive(
                  .mapAbort(StorefrontError.ArtworkFailure.apply))
     yield view
 
-  override def deleteDraftArtwork(sessionId: NonEmptyString, artworkId: ArtworkId): Unit < (Async & Abort[StorefrontError]) =
+  override def deleteDraftArtwork(sessionToken: SessionToken, artworkId: ArtworkId): Unit < (Async & Abort[StorefrontError]) =
     for
+      ctx      <- resolve(sessionToken)
       existing <- artworkService.getById(artworkId).orNone
-      _        <- Effects.failUnless(existing.exists(isDraftOf(sessionId, _)))(StorefrontError.DraftArtworkNotOwned(artworkId))
+      _        <- Effects.failUnless(existing.exists(_.owner == ArtworkOwner.Draft(ctx.shopper)))(StorefrontError.DraftArtworkNotOwned(artworkId))
       _        <- artworkService.deleteDraft(artworkId).mapAbort(StorefrontError.ArtworkFailure.apply)
       // Best-effort cleanup of stored print files & previews of the discarded draft.
       keys      = existing.toList.flatMap(_.revisions.map(_.file.storageKey.value))
@@ -772,7 +819,7 @@ final class StorefrontFacadeLive(
       orderId: OrderId,
   ): List[ArtworkSubmissionView] < (Async & Abort[StorefrontError]) =
     for
-      customer <- currentCustomer(sessionToken)
+      customer <- requireCustomer(sessionToken)
       order    <- loadOwnedOrder(customer.id, orderId)
       byIdx    <- Effects.traverse(order.lines.toList.zipWithIndex) { case (_, idx) =>
                     artworkService.listByOwner(ArtworkOwner.OrderLineRef(orderId, idx))
@@ -787,7 +834,7 @@ final class StorefrontFacadeLive(
       payload: ArtworkUploadPayload,
   ): ArtworkSubmissionView < (Async & Abort[StorefrontError]) =
     for
-      customer <- currentCustomer(sessionToken)
+      customer <- requireCustomer(sessionToken)
       order    <- loadOwnedOrder(customer.id, orderId)
       _        <- Effects.failUnless(order.status.allowsCustomerArtworkUpload)(StorefrontError.OrderAlreadyAcceptedForArtwork(orderId, order.status))
       line     <- order.lines.lift(lineIndex).orFail(StorefrontError.OrderFailure(OrderError.OrderLineNotFound(orderId, OrderLineId.unsafe(s"index-$lineIndex"))))
@@ -837,7 +884,7 @@ final class StorefrontFacadeLive(
       note: Option[String],
   ): OrderView < (Async & Abort[StorefrontError]) =
     for
-      customer <- currentCustomer(sessionToken)
+      customer <- requireCustomer(sessionToken)
       order    <- loadOwnedOrder(customer.id, orderId)
       actor     = OrderActor.Customer(Some(customer.id), order.customer.fullName)
       updated  <- orderService.updateLineProductionNote(orderId, lineId, note, actor).mapAbort(StorefrontError.OrderFailure.apply)
@@ -850,7 +897,7 @@ final class StorefrontFacadeLive(
       payload: ArtworkUploadPayload,
   ): ArtworkSubmissionView < (Async & Abort[StorefrontError]) =
     for
-      customer <- currentCustomer(sessionToken)
+      customer <- requireCustomer(sessionToken)
       order    <- loadOwnedOrder(customer.id, orderId)
       existing <- artworkService.getById(artworkId).mapAbort(StorefrontError.ArtworkFailure.apply)
       _        <- existing.owner match
@@ -928,14 +975,31 @@ final class StorefrontFacadeLive(
       _     <- Effects.failUnless(order.customer.customerId.contains(customerId))(StorefrontError.OrderNotOwned(orderId))
     yield order
 
+  /** The caller behind a storefront session: the shopper owning cart & drafts, and the customer account if signed in. */
+  private final case class ShopperContext(session: AuthSession, shopper: Shopper, customer: Option[CustomerView]):
+    def toView: ShopperSession = ShopperSession(session, customer)
+
+  private def shopperOf(session: AuthSession): Option[Shopper] =
+    session.subject match
+      case SessionSubject.Guest(id)                                    => Some(Shopper.Guest(id))
+      case SessionSubject.Authenticated(Principal.Customer(id, _, _), _) => Some(Shopper.Customer(id))
+      case SessionSubject.Authenticated(_: Principal.Employee, _)      => None
+
+  private def resolve(sessionToken: SessionToken): ShopperContext < (Async & Abort[StorefrontError]) =
+    for
+      session  <- identityService.validateSession(sessionToken).mapAbort(StorefrontError.IdentityFailure.apply)
+      shopper  <- shopperOf(session).orFail(StorefrontError.NotAShopperSession)
+      customer <- loadCustomer(session)
+    yield ShopperContext(session, shopper, customer)
+
+  private def requireCustomer(sessionToken: SessionToken): CustomerView < (Async & Abort[StorefrontError]) =
+    resolve(sessionToken).map(_.customer.orFail(StorefrontError.NotACustomerSession))
+
+  /** Pricing works without a session (walk-in prices); a session only personalises them. */
   private def resolveOptionalCustomer(sessionToken: Option[SessionToken]): Option[CustomerView] < (Async & Abort[StorefrontError]) =
     sessionToken match
-      case None => Kyo.lift(None)
-      case Some(tok) =>
-        for
-          session  <- identityService.validateSession(tok).mapAbort(StorefrontError.IdentityFailure.apply)
-          customer <- loadCustomer(session)
-        yield customer
+      case None      => Kyo.lift(None)
+      case Some(tok) => resolve(tok).map(_.customer)
 
   private def loadCustomer(session: AuthSession): Option[CustomerView] < (Async & Abort[StorefrontError]) =
     session.customerId match
@@ -990,7 +1054,7 @@ final class StorefrontFacadeLive(
     */
   private def loadCheckoutLines(
       source: CheckoutSource,
-      sessionToken: Option[SessionToken],
+      customerOpt: Option[CustomerView],
       quickLineId: OrderLineId < Async,
   ): ((List[CartLine], Option[AppliedPromoSnapshot])) < (Async & Abort[StorefrontError]) =
     source match
@@ -998,7 +1062,7 @@ final class StorefrontFacadeLive(
         cartService.getCart(cartId).mapAbort(StorefrontError.OrderFailure.apply).map(c => (c.lines, c.appliedPromo))
       case CheckoutSource.QuickSingleLine(item) =>
         for
-          quoted <- configureAndQuote(item.cmd, item.currency, item.speed, sessionToken, promoCode = None)
+          quoted <- quoteFor(customerOpt, item.cmd, item.currency, item.speed)
           lineId <- quickLineId
         yield (
           List(
@@ -1141,21 +1205,16 @@ final class StorefrontFacadeLive(
   private def limitsFor(customer: Option[CustomerView]): ArtworkTierLimits =
     storagePolicy.limitsFor(customer.exists(isB2b))
 
-  private def isDraftOf(sessionId: NonEmptyString, view: ArtworkSubmissionView): Boolean =
-    view.owner match
-      case ArtworkOwner.DraftSession(owner) => owner.value == sessionId.value
-      case _                                => false
-
-  /** Every artwork must be a draft of `sessionId` uploaded for the component it is attached to. Unknown ids fail
-    * the same way as foreign ones, so the check does not reveal which artwork ids exist.
+  /** Every artwork must be a draft of `shopper` uploaded for the component it is attached to. Unknown ids fail the
+    * same way as foreign ones, so the check does not reveal which artwork ids exist.
     */
   private def verifyDraftOwnership(
-      sessionId: Option[NonEmptyString],
+      shopper: Shopper,
       artworkIds: Map[ComponentKey, ArtworkId],
   ): Unit < (Async & Abort[StorefrontError]) =
     Kyo.foreachDiscard(artworkIds.toList) { case (componentKey, artId) =>
       artworkService.getById(artId).orNone.map { viewOpt =>
-        val owned = viewOpt.exists(v => v.componentKey == componentKey && sessionId.exists(isDraftOf(_, v)))
+        val owned = viewOpt.exists(v => v.componentKey == componentKey && v.owner == ArtworkOwner.Draft(shopper))
         Effects.failUnless(owned)(StorefrontError.DraftArtworkNotOwned(artId))
       }
     }
@@ -1164,7 +1223,7 @@ final class StorefrontFacadeLive(
   private def verifyStillDrafts(artworkIds: List[ArtworkId]): Unit < (Async & Abort[StorefrontError]) =
     Kyo.foreachDiscard(artworkIds) { artId =>
       artworkService.getById(artId).orNone.map { viewOpt =>
-        Effects.failUnless(viewOpt.exists(_.owner.isInstanceOf[ArtworkOwner.DraftSession]))(StorefrontError.DraftArtworkNotOwned(artId))
+        Effects.failUnless(viewOpt.exists(_.owner.isDraft))(StorefrontError.DraftArtworkNotOwned(artId))
       }
     }
 
@@ -1202,9 +1261,3 @@ object StorefrontFacade:
       storagePolicy,
     )
 
-  /** Draft session ids double as the ownership proof of anonymous drafts, so they must be unguessable tokens. */
-  val DraftSessionIdPattern: scala.util.matching.Regex = "^[A-Za-z0-9_-]{16,128}$".r
-
-  def validateDraftSessionId(id: NonEmptyString): Either[StorefrontError, NonEmptyString] =
-    if DraftSessionIdPattern.matches(id.value) then Right(id)
-    else Left(StorefrontError.InvalidDraftSession("expected 16-128 characters of [A-Za-z0-9_-]"))

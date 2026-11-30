@@ -93,40 +93,53 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
       json(PriceMatrixRequest(cmd, quantities, currency, promoCode)),
     )
 
-  // ── Authentication ─────────────────────────────────────────────────────────
+  // ── Session & authentication ───────────────────────────────────────────────
 
-  override def loginWithPassword(email: EmailAddress, rawPassword: NonEmptyString): AuthResult < (Async & Abort[StorefrontError]) =
-    http.call[AuthResult]("POST", path("auth", "login"), body = json(PasswordLoginRequest(email, rawPassword)))
+  override def startSession: ShopperSession < Async =
+    orPanic(http.call[ShopperSession]("POST", path("session")))
+  override def currentSession(sessionToken: SessionToken): ShopperSession < (Async & Abort[StorefrontError]) =
+    http.call[ShopperSession]("GET", path("session"), Some(sessionToken))
+  override def loginWithPassword(
+      sessionToken: SessionToken,
+      email: EmailAddress,
+      rawPassword: NonEmptyString,
+  ): ShopperSession < (Async & Abort[StorefrontError]) =
+    http.call[ShopperSession]("POST", path("auth", "login"), Some(sessionToken), json(PasswordLoginRequest(email, rawPassword)))
   override def requestCustomerOtp(identifier: LoginIdentifier): OtpChallengeView < (Async & Abort[StorefrontError]) =
     http.call[OtpChallengeView]("POST", path("auth", "otp", "request"), body = json(OtpRequest(identifier)))
-  override def verifyOtp(challengeId: OtpChallengeId, code: OtpCode): AuthResult < (Async & Abort[StorefrontError]) =
-    http.call[AuthResult]("POST", path("auth", "otp", "verify"), body = json(OtpVerifyRequest(challengeId, code)))
-  override def currentCustomer(sessionToken: SessionToken): CustomerView < (Async & Abort[StorefrontError]) =
-    http.call[CustomerView]("GET", path("auth", "me"), Some(sessionToken))
-  override def logout(sessionToken: SessionToken): Unit < Async =
-    http.callUnit("POST", path("auth", "logout"), Some(sessionToken)).ignore
+  override def verifyOtp(
+      sessionToken: SessionToken,
+      challengeId: OtpChallengeId,
+      code: OtpCode,
+  ): ShopperSession < (Async & Abort[StorefrontError]) =
+    http.call[ShopperSession]("POST", path("auth", "otp", "verify"), Some(sessionToken), json(OtpVerifyRequest(challengeId, code)))
+  /** Never fails: when the server cannot be reached the client still needs a fresh guest session afterwards. */
+  override def logout(sessionToken: SessionToken): ShopperSession < Async =
+    Abort.run[StorefrontError](http.call[ShopperSession]("POST", path("auth", "logout"), Some(sessionToken))).map {
+      case Result.Success(guest) => Kyo.lift(guest)
+      case _                     => startSession
+    }
 
   // ── Cart ───────────────────────────────────────────────────────────────────
 
   private def cart(cartId: CartId, rest: String*): String = path(("carts" +: seg(cartId.value) +: rest)*)
 
-  override def createCart(cartId: CartId, currency: Currency, sessionToken: Option[SessionToken]): CartView < (Async & Abort[StorefrontError]) =
-    http.call[CartView]("POST", path("carts"), sessionToken, json(CreateCartRequest(cartId, currency)))
+  override def createCart(sessionToken: SessionToken, cartId: CartId, currency: Currency): CartView < (Async & Abort[StorefrontError]) =
+    http.call[CartView]("POST", path("carts"), Some(sessionToken), json(CreateCartRequest(cartId, currency)))
 
   override def addConfiguredProductToCart(
+      sessionToken: SessionToken,
       cartId: CartId,
       cmd: ConfigureProductCmd,
       currency: Currency,
       speed: ManufacturingSpeed,
       copies: Quantity,
-      sessionToken: Option[SessionToken],
       artworkIds: Map[ComponentKey, ArtworkId],
       productionNote: Option[String],
-      draftSessionId: Option[NonEmptyString],
   ): CartView < (Async & Abort[StorefrontError]) =
     http.call[CartView](
-      "POST", cart(cartId, "lines"), sessionToken,
-      json(AddToCartRequest(cmd, currency, speed, copies, artworkIds, productionNote, draftSessionId)),
+      "POST", cart(cartId, "lines"), Some(sessionToken),
+      json(AddToCartRequest(cmd, currency, speed, copies, artworkIds, productionNote)),
     )
 
   override def updateCartLineProductionNote(cartId: CartId, lineId: OrderLineId, note: Option[String]): CartView < (Async & Abort[StorefrontError]) =
@@ -138,8 +151,8 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
     http.call[CartView]("DELETE", cart(cartId, "lines", seg(lineId.value)))
   override def clearCart(cartId: CartId): CartView < (Async & Abort[StorefrontError]) =
     http.call[CartView]("DELETE", cart(cartId, "lines"))
-  override def applyCartPromo(cartId: CartId, promoCode: String, sessionToken: Option[SessionToken]): CartView < (Async & Abort[StorefrontError]) =
-    http.call[CartView]("PUT", cart(cartId, "promo"), sessionToken, json(ApplyPromoRequest(promoCode)))
+  override def applyCartPromo(sessionToken: SessionToken, cartId: CartId, promoCode: String): CartView < (Async & Abort[StorefrontError]) =
+    http.call[CartView]("PUT", cart(cartId, "promo"), Some(sessionToken), json(ApplyPromoRequest(promoCode)))
   override def removeCartPromo(cartId: CartId): CartView < (Async & Abort[StorefrontError]) =
     http.call[CartView]("DELETE", cart(cartId, "promo"))
   override def getCart(cartId: CartId): CartView < (Async & Abort[StorefrontError]) =
@@ -148,26 +161,28 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
   // ── Checkout ───────────────────────────────────────────────────────────────
 
   override def getCheckoutOptions(
+      sessionToken: SessionToken,
       source: CheckoutSource,
       currency: Currency,
-      sessionToken: Option[SessionToken],
       promoCode: Option[String],
   ): CheckoutOptionsView < (Async & Abort[StorefrontError]) =
-    http.call[CheckoutOptionsView]("POST", path("checkout", "options"), sessionToken, json(CheckoutOptionsRequest(source, currency, promoCode)))
+    http.call[CheckoutOptionsView](
+      "POST", path("checkout", "options"), Some(sessionToken), json(CheckoutOptionsRequest(source, currency, promoCode)),
+    )
 
   override def previewCheckout(
+      sessionToken: SessionToken,
       source: CheckoutSource,
       currency: Currency,
       deliveryChoice: Option[DeliveryOptionChoice],
-      sessionToken: Option[SessionToken],
       promoCode: Option[String],
   ): CheckoutPreview < (Async & Abort[StorefrontError]) =
     http.call[CheckoutPreview](
-      "POST", path("checkout", "preview"), sessionToken, json(CheckoutPreviewRequest(source, currency, deliveryChoice, promoCode)),
+      "POST", path("checkout", "preview"), Some(sessionToken), json(CheckoutPreviewRequest(source, currency, deliveryChoice, promoCode)),
     )
 
-  override def submitCheckout(cmd: SubmitCheckoutCmd): CheckoutConfirmation < (Async & Abort[StorefrontError]) =
-    http.call[CheckoutConfirmation]("POST", path("checkout"), body = json(cmd))
+  override def submitCheckout(sessionToken: SessionToken, cmd: SubmitCheckoutCmd): CheckoutConfirmation < (Async & Abort[StorefrontError]) =
+    http.call[CheckoutConfirmation]("POST", path("checkout"), Some(sessionToken), json(cmd))
 
   override def listMyOrders(sessionToken: SessionToken): List[OrderView] < (Async & Abort[StorefrontError]) =
     http.call[List[OrderView]]("GET", path("me", "orders"), Some(sessionToken))
@@ -191,23 +206,19 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
     http.call[PaymentInstructions]("GET", myOrder(orderId, "payment-instructions"), Some(sessionToken))
 
   override def uploadDraftArtwork(
-      sessionId: NonEmptyString,
+      sessionToken: SessionToken,
       componentKey: ComponentKey,
       expectedTrimSize: Dimension2D,
       expectedPageCount: Option[Int],
       payload: ArtworkUploadPayload,
-      sessionToken: Option[SessionToken],
   ): ArtworkSubmissionView < (Async & Abort[StorefrontError]) =
     http.call[ArtworkSubmissionView](
-      "POST", path("artwork", "drafts"), sessionToken,
-      body = json(DraftArtworkRequest(sessionId, componentKey, expectedTrimSize, expectedPageCount, payload)),
+      "POST", path("artwork", "drafts"), Some(sessionToken),
+      json(DraftArtworkRequest(componentKey, expectedTrimSize, expectedPageCount, payload)),
     )
 
-  override def deleteDraftArtwork(sessionId: NonEmptyString, artworkId: ArtworkId): Unit < (Async & Abort[StorefrontError]) =
-    http.callUnit(
-      "DELETE", path("artwork", "drafts", seg(artworkId.value)),
-      extraHeaders = Seq(StorefrontApi.DraftSessionHeader -> sessionId.value),
-    )
+  override def deleteDraftArtwork(sessionToken: SessionToken, artworkId: ArtworkId): Unit < (Async & Abort[StorefrontError]) =
+    http.callUnit("DELETE", path("artwork", "drafts", seg(artworkId.value)), Some(sessionToken))
 
   override def listOrderArtworks(sessionToken: SessionToken, orderId: OrderId): List[ArtworkSubmissionView] < (Async & Abort[StorefrontError]) =
     http.call[List[ArtworkSubmissionView]]("GET", myOrder(orderId, "artwork"), Some(sessionToken))

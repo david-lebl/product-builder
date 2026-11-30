@@ -1,6 +1,7 @@
 # Artwork Storage Limits, Retention & Abuse Prevention
 
-**Status:** Phase 0 implemented (2026-11-29); phases 1–3 open.
+**Status:** Phase 0 implemented (2026-11-29); phase 1 in progress: drafts are owned by the session's shopper
+(2026-11-30); ledger, quotas and signed URLs open; phases 2–3 open.
 
 **Decisions (2026-11-29):** retention and limits are code-level settings (plain Scala values such as
 `ArtworkStoragePolicy.default`, changed by redeploying; a file-based config can come later for the whole app), no
@@ -123,6 +124,11 @@ With signed, expiring, attachment-only URLs the platform is useless as a hosting
 retention kicks in — this is the single highest-leverage control.
 
 ### 3.4 Draft ownership
+
+> **Implemented differently (2026-11-30):** every storefront client now holds one server-issued session
+> (guest until sign-in, see [backend-persistence-and-http-api.md](../backend-persistence-and-http-api.md)).
+> Drafts are owned by the session's `Shopper` (`ArtworkOwner.Draft(Guest(guestId) | Customer(customerId))`);
+> signing in moves the guest's drafts to the customer. Quotas count per `Shopper`. The original proposal:
 
 Bind drafts to something the server issued, not a client string:
 

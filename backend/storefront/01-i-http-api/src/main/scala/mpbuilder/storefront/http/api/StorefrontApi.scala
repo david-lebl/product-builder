@@ -11,12 +11,9 @@ object StorefrontApi:
   def seg(raw: String): String       = ApiConventions.segment(raw)
   def path(segments: String*): String = (Base +: segments).mkString("/")
 
-  /** Header carrying the draft session id that proves ownership of anonymous draft artwork. */
-  val DraftSessionHeader: String = "X-Draft-Session"
-
   object Tags:
     val Catalog  = "Storefront · Catalog & Product Builder"
-    val Auth     = "Storefront · Authentication"
+    val Auth     = "Storefront · Session & Authentication"
     val Cart     = "Storefront · Cart"
     val Checkout = "Storefront · Checkout"
     val Me       = "Storefront · My Account"

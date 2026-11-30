@@ -6,9 +6,14 @@ import java.time.Instant
 
 // ── Public Models, Commands, Errors & Events ─────────────────────────────────
 
-enum ArtworkOwner:
-  case DraftSession(sessionId: NonEmptyString)
+/** A draft belongs to the shopper who uploaded it until checkout moves it to the order line it was ordered with. */
+enum ArtworkOwner derives CanEqual:
+  case Draft(shopper: Shopper)
   case OrderLineRef(orderId: OrderId, lineIndex: Int)
+
+  def isDraft: Boolean = this match
+    case Draft(_)           => true
+    case OrderLineRef(_, _) => false
 
 enum ColorSpace:
   case CMYK, RGB, Grayscale, SpotPantone, CMYKWithSpot
@@ -222,5 +227,7 @@ trait ArtworkService:
   /** Claims a draft for a new owner (checkout). Fails with `NotADraft` when the artwork is no longer a draft. */
   def reassignOwner(artworkId: ArtworkId, newOwner: ArtworkOwner): ArtworkSubmissionView < (Async & Abort[ArtworkError])
   def deleteDraft(artworkId: ArtworkId): Unit < (Async & Abort[ArtworkError])
+  /** Moves every draft of `from` to `to` (a guest signing in). Returns how many drafts moved. */
+  def transferDrafts(from: Shopper, to: Shopper): Int < Async
   def getById(artworkId: ArtworkId): ArtworkSubmissionView < (Async & Abort[ArtworkError.NotFound])
   def listByOwner(owner: ArtworkOwner): List[ArtworkSubmissionView] < Async

@@ -200,7 +200,7 @@ private[artwork] object ArtworkSubmission:
 
 private[artwork] trait ArtworkRepository:
   def findById(id: ArtworkId): Option[ArtworkSubmission] < Async
-  def findByOwner(owner: ArtworkOwner): List[ArtworkSubmission] < Async = Kyo.lift(Nil)
+  def findByOwner(owner: ArtworkOwner): List[ArtworkSubmission] < Async
   def save(submission: ArtworkSubmission): Unit < Async
   def delete(id: ArtworkId): Unit < Async = Kyo.unit
 
@@ -269,7 +269,7 @@ private[artwork] final class ArtworkServiceLive(
     for
       sub <- repo.findById(artworkId).someOrFail(ArtworkError.NotFound(artworkId))
       // Only drafts are claimable: an artwork already attached to an order line can never be moved elsewhere.
-      _   <- Effects.failUnless(sub.owner.isInstanceOf[ArtworkOwner.DraftSession])(ArtworkError.NotADraft(artworkId, sub.owner))
+      _   <- Effects.failUnless(sub.owner.isDraft)(ArtworkError.NotADraft(artworkId, sub.owner))
       upd  = sub.withOwner(newOwner)
       _   <- repo.save(upd)
     yield upd.toView
@@ -278,9 +278,15 @@ private[artwork] final class ArtworkServiceLive(
     for
       sub <- repo.findById(artworkId).someOrFail(ArtworkError.NotFound(artworkId))
       _ <- sub.owner match
-             case _: ArtworkOwner.DraftSession => repo.delete(artworkId)
-             case other                        => Abort.fail(ArtworkError.CannotDeleteNonDraft(artworkId, other))
+             case ArtworkOwner.Draft(_) => repo.delete(artworkId)
+             case other                 => Abort.fail(ArtworkError.CannotDeleteNonDraft(artworkId, other))
     yield ()
+
+  override def transferDrafts(from: Shopper, to: Shopper): Int < Async =
+    for
+      drafts <- repo.findByOwner(ArtworkOwner.Draft(from))
+      _      <- Kyo.foreachDiscard(drafts)(d => repo.save(d.withOwner(ArtworkOwner.Draft(to))))
+    yield drafts.size
 
   override def getById(artworkId: ArtworkId): ArtworkSubmissionView < (Async & Abort[ArtworkError.NotFound]) =
     repo.findById(artworkId).someOrFail(new ArtworkError.NotFound(artworkId)).map(_.toView)

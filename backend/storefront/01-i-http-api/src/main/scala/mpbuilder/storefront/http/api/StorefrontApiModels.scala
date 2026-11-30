@@ -61,8 +61,6 @@ final case class AddToCartRequest(
     copies: Quantity = Quantity.one,
     artworkIds: Map[ComponentKey, ArtworkId] = Map.empty,
     productionNote: Option[String] = None,
-    /** Draft session that uploaded `artworkIds` (required when artwork is attached). */
-    draftSessionId: Option[NonEmptyString] = None,
 )
 
 final case class UpdateCopiesRequest(copies: Quantity)
@@ -91,7 +89,6 @@ final case class UpdateAddressesRequest(
 )
 
 final case class DraftArtworkRequest(
-    sessionId: NonEmptyString,
     componentKey: ComponentKey,
     expectedTrimSize: Dimension2D,
     expectedPageCount: Option[Int] = None,

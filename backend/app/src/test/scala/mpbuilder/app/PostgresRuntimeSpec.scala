@@ -3,6 +3,7 @@ package mpbuilder.app
 import mpbuilder.backoffice.*
 import mpbuilder.catalog.*
 import mpbuilder.catalog.sample.SampleCatalog
+import mpbuilder.identity.{SessionSubject, SessionToken}
 import mpbuilder.identity.sample.SampleIdentity
 import mpbuilder.ordering.*
 import mpbuilder.ordering.sample.SampleDeliveryCatalog
@@ -25,7 +26,13 @@ class PostgresRuntimeSpec extends Test[Any]:
   private val staffPass  = SampleIdentity.demoEmployeePassword
   private val pdf        = Chunk.from("%PDF-1.7\n%%EOF".getBytes("UTF-8"))
 
-  final case class FirstRun(orderId: OrderId, history: List[OrderStatusEvent], artworkKey: String, seededOrders: Int)
+  final case class FirstRun(
+      orderId: OrderId,
+      history: List[OrderStatusEvent],
+      artworkKey: String,
+      seededOrders: Int,
+      guestSession: SessionToken,
+  )
 
   /** Opens a pool on `cfg` (closed with the scope) and wires every PostgreSQL-backed service on it. */
   private def runtime(cfg: DbConfig, blobDir: Path) =
@@ -44,8 +51,9 @@ class PostgresRuntimeSpec extends Test[Any]:
       bcCat    = cat.categories(SampleCatalog.businessCardsId)
       cmd      = StorefrontTranslators.presetToConfigureCmd(ConfigurationId.unsafe("cfg-pg"), bcCat.id, bcCat.presets.head)
       quote   <- sf.configureAndQuote(cmd, Currency.CZK, ManufacturingSpeed.Standard, None, None, Language.En)
+      guest   <- sf.startSession
       draft   <- sf.uploadDraftArtwork(
-                   NonEmptyString.unsafe("postgres-runtime-draft-session"),
+                   guest.token,
                    cmd.components.head.key,
                    Dimension2D.unsafeMm(90, 50),
                    Some(2),
@@ -56,8 +64,8 @@ class PostgresRuntimeSpec extends Test[Any]:
                  )
       item     = QuickOrderItem(cmd, Currency.CZK)
       confirm <- sf.submitCheckout(
+                   guest.token,
                    SubmitCheckoutCmd(
-                     sessionToken = None,
                      source = CheckoutSource.QuickSingleLine(item),
                      customer = OrderCustomerSnapshot(
                        customerId = None,
@@ -78,7 +86,7 @@ class PostgresRuntimeSpec extends Test[Any]:
       _       <- bo.acceptOrder(admin.session.token, orderId, None)
       _       <- bo.advanceOrderStage(admin.session.token, orderId, OrderStatus.InProduction, None)
       noted   <- bo.addOrderInternalNote(admin.session.token, orderId, NonEmptyString.unsafe("persist me"))
-    yield FirstRun(orderId, noted.statusHistory, draft.latestRevision.file.storageKey.value, seeded.size)
+    yield FirstRun(orderId, noted.statusHistory, draft.latestRevision.file.storageKey.value, seeded.size, guest.token)
 
   "Phase 3 — facades on PostgreSQL" - {
     "seeded database serves the facades and all state survives a full runtime rebuild".timeout(5.minutes) in {
@@ -93,10 +101,11 @@ class PostgresRuntimeSpec extends Test[Any]:
                          admin <- rt.backoffice.loginStaff(adminEmail, staffPass)
                          order <- rt.backoffice.getOrder(admin.session.token, first.orderId)
                          all   <- rt.backoffice.listOrders(admin.session.token, OrderFilter())
-                       yield (order, all.size)
+                         guest <- rt.storefront.currentSession(first.guestSession)
+                       yield (order, all.size, guest)
                      }
                    }
-        (order, total) = second
+        (order, total, guest) = second
         stored  <- Sync.defer(Files.readAllBytes(blobDir.resolve(first.artworkKey)))
       yield
         assert(first.seededOrders == 4)
@@ -104,6 +113,7 @@ class PostgresRuntimeSpec extends Test[Any]:
         assert(order.statusHistory == first.history)
         assert(order.internalNotes.exists(_.text.value == "persist me"))
         assert(total == 5)
+        assert(guest.session.subject.isInstanceOf[SessionSubject.Guest]) // guest sessions survive restarts
         assert(Chunk.from(stored) == pdf)
         // restart-safe IDs come from platform.id_sequence (starts at 10000)
         assert(first.orderId.value.stripPrefix("ord-").toLongOption.exists(_ >= 10000L))

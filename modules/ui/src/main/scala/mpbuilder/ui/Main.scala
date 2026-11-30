@@ -9,6 +9,7 @@ import mpbuilder.admin.port.BackofficeClient
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
 import mpbuilder.admin.theme.AdminTheme
 import mpbuilder.backoffice.BackofficeFacade
+import mpbuilder.identity.SessionToken
 import mpbuilder.identity.sample.InMemoryOtpInbox
 import mpbuilder.sample.SampleShowcaseRuntime
 import mpbuilder.shared.{Currency, DesignId, Language}
@@ -28,6 +29,8 @@ import scala.scalajs.js
 object Main extends KyoApp:
 
   private val LangStorageKey = "mpbuilder.lang"
+  /** Storefront session token (guest or signed-in), so a reload resumes the same cart, drafts and sign-in. */
+  private val SessionStorageKey = "mpbuilder.session"
 
   private enum AppMode:
     case Storefront, Admin
@@ -58,6 +61,16 @@ object Main extends KyoApp:
         StorefrontClient.fromFacade(rt.storefront, rt.otpInbox.codeFor),
         BackofficeClient.fromFacade(rt.backoffice),
       )
+    }
+
+  private def savedSession: Option[SessionToken] =
+    try Option(dom.window.localStorage.getItem(SessionStorageKey)).flatMap(SessionToken(_).toOption)
+    catch case _: Throwable => None
+
+  private def persistSession(token: SessionToken): Unit < Sync =
+    Sync.defer {
+      try dom.window.localStorage.setItem(SessionStorageKey, token.value)
+      catch case _: Throwable => ()
     }
 
   private def persistLanguage(lang: Language): Unit < Sync =
@@ -285,7 +298,7 @@ object Main extends KyoApp:
   ): Unit < Async =
     for
       lang     <- appI18n.currentLanguage
-      customer <- sfState.currentCustomer.get
+      customer <- sfState.currentCustomer.current
       _ <- Sync.defer {
              import kyo.AllowUnsafe.embrace.danger
              def enc(v: String): String = scala.scalajs.js.URIUtils.encodeURIComponent(v)
@@ -396,6 +409,8 @@ object Main extends KyoApp:
                                 scrollToTop()
                               },
                             onLanguagePersist = persistLanguage,
+                            savedSession = savedSession,
+                            onSessionPersist = persistSession,
                             theme = Some(themeCtl),
                           )
                boState <- BackofficeState.init(
