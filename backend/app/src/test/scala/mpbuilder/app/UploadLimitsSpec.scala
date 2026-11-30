@@ -3,14 +3,15 @@ package mpbuilder.app
 import kyo.*
 import kyo.test.*
 import mpbuilder.api.server.{RateLimit, RateLimiter}
+import mpbuilder.app.http.{ApiHttpServer, HttpConfig}
 import mpbuilder.artwork.ArtworkStoragePolicy
 
 class UploadLimitsSpec extends Test[Any]:
 
   "Upload limits" - {
     "the HTTP body limit derives from the policy's largest upload" in {
-      for cfg <- AppConfig.load(Nil)
-      yield assert(cfg.http.maxRequestBytes.toLong == ArtworkStoragePolicy.default.maxUploadRequestBytes)
+      val policy = ArtworkStoragePolicy.default
+      assert(ApiHttpServer.serverConfig(HttpConfig(), policy).maxContentLength.toLong == policy.maxUploadRequestBytes)
     }
 
     "per-client and global budgets reset with the window; proxy headers are ignored unless trusted" in {

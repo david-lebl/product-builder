@@ -21,6 +21,7 @@ object Main extends KyoApp:
                     Throttles(cfg.uploadRateLimit, cfg.sessionRateLimit),
                   ),
                   cfg.http,
+                  cfg.artworkPolicy,
                 )
       _      <- server.await
     yield ()

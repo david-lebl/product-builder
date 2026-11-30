@@ -77,8 +77,6 @@ object AppConfig:
           host = setting("host", "HOST", "0.0.0.0"),
           port = port,
           corsOrigin = cors,
-          // Uploads travel base64-encoded inside JSON: size the body limit from the file limits.
-          maxRequestBytes = ArtworkStoragePolicy.default.maxUploadRequestBytes.max(HttpConfig.MinRequestBytes).toInt,
         ),
         db = db,
         blobDir = Paths.get(setting("blob-dir", "BLOB_DIR", "./data/blobs")),

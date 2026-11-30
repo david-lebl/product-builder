@@ -3,7 +3,7 @@ package mpbuilder.app
 import kyo.*
 import kyo.test.*
 import mpbuilder.app.http.{ApiHttpServer, HttpConfig, Throttles}
-import mpbuilder.artwork.ArtworkError
+import mpbuilder.artwork.{ArtworkError, ArtworkStoragePolicy}
 import mpbuilder.backoffice.*
 import mpbuilder.catalog.*
 import mpbuilder.catalog.sample.SampleCatalog
@@ -71,7 +71,7 @@ class PlatformE2ESpec extends Test[Any]:
   /** Boots the kyo-http server for a runtime on a random port (closed with the scope) and returns HTTP-backed facades. */
   def serve(rt: AppRuntime, throttles: Throttles = Throttles.off)(using Frame): Clients < (Async & Scope & Abort[Any]) =
     val handlers = ApiHttpServer.handlers(rt.storefront, rt.backoffice, rt.blobs, rt.storageLabel, rt.readiness(), throttles)
-    ApiHttpServer.start(handlers, HttpConfig(host = "127.0.0.1", port = 0)).map { server =>
+    ApiHttpServer.start(handlers, HttpConfig(host = "127.0.0.1", port = 0), ArtworkStoragePolicy.default).map { server =>
       val base = s"http://127.0.0.1:${server.port}"
       Clients(
         new HttpStorefrontFacade(HttpTransport.default, base),
