@@ -11,7 +11,6 @@ import mpbuilder.storefront.*
 import mpbuilder.ui.components.{ArtworkComponents, BrowserPickedFile, PriceMatrixStatus, ProductionNoteEditor}
 import mpbuilder.ui.configurator.*
 import mpbuilder.ui.i18n.AppI18n
-import mpbuilder.ui.port.StorefrontClient
 
 enum AppRoute:
   case Catalog
@@ -43,7 +42,9 @@ object AppRoute:
 
 /** Reactive storefront coordinator holding navigation, currency, auth, cart, configurator & account state. */
 final class StorefrontState(
-    val client: StorefrontClient,
+    val client: StorefrontFacade,
+    /** Demo only: the generated OTP code, so the static showcase can display it (`None` against a real server). */
+    val demoOtpCode: OtpChallengeId => Option[OtpCode] < Async,
     val catalogRef: SignalRef[ProductCatalog],
     val listingsRef: SignalRef[List[ShowcaseListing]],
     val i18n: AppI18n,
@@ -646,7 +647,7 @@ final class StorefrontState(
 object StorefrontState:
 
   def init(
-      client: StorefrontClient,
+      client: StorefrontFacade,
       i18n: AppI18n,
       initialCurrency: Currency = Currency.CZK,
       initialRoute: AppRoute = AppRoute.Catalog,
@@ -656,6 +657,7 @@ object StorefrontState:
       /** Token saved by a previous visit; resumed when still valid, otherwise a new guest session starts. */
       savedSession: Option[SessionToken] = None,
       onSessionPersist: SessionToken => Unit < Sync = _ => Kyo.unit,
+      demoOtpCode: OtpChallengeId => Option[OtpCode] < Async = _ => None,
   ): StorefrontState < Async =
     for
       themeCtl    <- theme.fold(mpbuilder.ui.theme.ThemeController.init())(t => Sync.defer(t))
@@ -703,6 +705,7 @@ object StorefrontState:
                      )
       state        = new StorefrontState(
                        client,
+                       demoOtpCode,
                        catalogRef,
                        listingsRef,
                        i18n,
@@ -737,7 +740,7 @@ object StorefrontState:
              case _                             => Kyo.unit
     yield state
 
-  private def resumeOrStartSession(client: StorefrontClient, saved: Option[SessionToken]): ShopperSession < Async =
+  private def resumeOrStartSession(client: StorefrontFacade, saved: Option[SessionToken]): ShopperSession < Async =
     saved match
       case None => client.startSession
       case Some(token) =>
