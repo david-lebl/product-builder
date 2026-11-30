@@ -177,9 +177,9 @@ final case class QuickOrderItem(
     productionNote: Option[String] = None,
 )
 
-/** Checkout either consumes a shopping cart (clearing it on submit) or orders a single quick item. */
+/** Checkout either consumes the session shopper's cart (clearing it on submit) or orders a single quick item. */
 enum CheckoutSource:
-  case FromCart(cartId: CartId)
+  case FromCart
   case QuickSingleLine(item: QuickOrderItem)
 
 final case class CheckoutPrefill(

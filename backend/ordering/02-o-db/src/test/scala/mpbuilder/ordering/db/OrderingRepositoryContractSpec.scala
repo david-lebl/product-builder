@@ -18,7 +18,7 @@ class OrderingRepositoryContractSpec extends Test[Any]:
 
   private def inMemory: Fresh =
     for
-      carts  <- OrderingSampleWiring.cartRepository(Nil)
+      carts  <- OrderingSampleWiring.cartRepository
       orders <- OrderingSampleWiring.orderRepository(Nil)
       p      <- AtomicRef.init(List.empty[ShopPickupLocation])
       c      <- AtomicRef.init(Map.empty[Currency, List[CourierServiceOption]])
@@ -36,16 +36,25 @@ class OrderingRepositoryContractSpec extends Test[Any]:
 
   private def contract(label: String, fresh: => Fresh): Unit =
     label - {
-      "carts: save & find" in {
+      "carts: one per shopper — save, find, overwrite, delete" in {
+        val customer = Shopper.Customer(CustomerId.unsafe("same-ref"))
+        val guest    = Shopper.Guest(GuestId.unsafe("same-ref"))
         for
-          repo <- fresh.map(_.carts)
-          cart  = Cart(CartId.unsafe("cart-1"), Some(CustomerId.unsafe("cust-1")), Currency.CZK, Nil, None)
-          _    <- repo.save(cart)
-          back <- repo.findById(cart.id)
-          none <- repo.findById(CartId.unsafe("missing"))
+          repo    <- fresh.map(_.carts)
+          cart     = Cart(customer, Currency.CZK, Nil, None)
+          _       <- repo.save(cart)
+          _       <- repo.save(Cart(guest, Currency.EUR, Nil, None))
+          back    <- repo.find(customer)
+          other   <- repo.find(guest)
+          _       <- repo.save(cart.copy(currency = Currency.USD))
+          updated <- repo.find(customer)
+          _       <- repo.delete(customer)
+          gone    <- repo.find(customer)
         yield {
           assert(back.contains(cart))
-          assert(none.isEmpty)
+          assert(other.map(_.currency).contains(Currency.EUR))
+          assert(updated.map(_.currency).contains(Currency.USD))
+          assert(gone.isEmpty)
         }
       }
 

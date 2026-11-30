@@ -139,9 +139,7 @@ class PlatformE2ESpec extends Test[Any]:
       auth     <- c.sf.loginWithPassword(guest.token, EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
       me       <- c.sf.currentSession(auth.token)
       oldGuest <- c.sf.currentSession(guest.token).either
-      cartId    = CartId.unsafe(s"cart-e2e-$tag")
-      _        <- c.sf.createCart(auth.token, cartId, Currency.CZK)
-      carried  <- c.sf.addConfiguredProductToCart(auth.token, cartId, cmd, Currency.CZK, artworkIds = Map(cmd.components.head.key -> draft.id))
+      carried  <- c.sf.addConfiguredProductToCart(auth.token, cmd, Currency.CZK, artworkIds = Map(cmd.components.head.key -> draft.id))
       // ── Checkout as another guest
       buyer    <- c.sf.startSession
       item      = QuickOrderItem(cmd, Currency.CZK)

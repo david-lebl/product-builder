@@ -228,6 +228,34 @@ class StorefrontUiSpec extends Test[Any]:
         }
       }
 
+      "A reload resumes the saved session with its server-side cart; signing in keeps the cart and signing out drops it" in {
+        withClient { client =>
+          for
+            appI18n  <- Translations.init(Language.En)
+            first    <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder()))
+            draft    <- first.configurator.draft.get
+            added    <- I18n.let(appI18n.handle)(first.addDraftToCart(draft))
+            token    <- first.sessionToken
+            reloaded <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, savedSession = Some(token)))
+            resumed  <- reloaded.cart.get
+            stale    <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, savedSession = Some(SessionToken.unsafe("expired"))))
+            fresh    <- stale.cart.get
+            auth     <- reloaded.sessionToken.map(client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234")))
+            _        <- I18n.let(appI18n.handle)(reloaded.completeAuth(auth))
+            signedIn <- reloaded.cart.get
+            _        <- I18n.let(appI18n.handle)(reloaded.signOut)
+            out      <- reloaded.cart.get
+            outTok   <- reloaded.sessionToken
+          yield {
+            assert(added)
+            assert(resumed.map(_.lines.size) == Some(1))
+            assert(fresh.isEmpty)
+            assert(signedIn.exists(c => c.lines.size == 1 && c.customerId == auth.customer.map(_.id)))
+            assert(out.isEmpty && outTok != auth.token)
+          }
+        }
+      }
+
       "Cart, SAVE10 promo code, BankTransferQR checkout with SVG QR, and Account Order History work end-to-end" in {
         withClient { client =>
           for

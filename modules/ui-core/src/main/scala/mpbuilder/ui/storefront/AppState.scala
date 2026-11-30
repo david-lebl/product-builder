@@ -72,7 +72,6 @@ final class StorefrontState(
     val checkoutSession: SignalRef[Option[CheckoutSession]],
     /** Inline editor for cart / order line production instructions (one line edited at a time). */
     val noteEditor: ProductionNoteEditor.Handle,
-    private val idSeq: SignalRef[Long],
     val onRouteChange: AppRoute => Unit < Sync,
     val onLanguagePersist: Language => Unit < Sync,
     /** Persists the session token (browser glue: `localStorage`) so a reload resumes the same session. */
@@ -145,9 +144,8 @@ final class StorefrontState(
       _ <- if prev == cur then Kyo.unit
            else
              for
+               // The cart keeps its currency (carts are single-currency); new lines in another one are rejected
                _ <- currency.set(cur)
-               // Reset local cart handle when switching currencies (carts are single-currency in backend)
-               _ <- cart.set(None)
                _ <- configurator.recompute
                r <- route.get
                _ <- r match
@@ -312,6 +310,7 @@ final class StorefrontState(
   def completeAuth(result: ShopperSession): Unit < Async =
     for
       _ <- adoptSession(result)
+      _ <- refreshCart // a guest cart merges into the customer's on sign-in
       _ <- authModalOpen.set(false)
       _ <- configurator.recompute
       r <- route.get
@@ -330,6 +329,7 @@ final class StorefrontState(
       tok   <- sessionToken
       guest <- client.logout(tok)
       _     <- adoptSession(guest)
+      _ <- cart.set(None)
       _ <- orders.set(Nil)
       _ <- orderArtworks.set(Map.empty)
       _ <- paymentModal.set(None)
@@ -508,18 +508,16 @@ final class StorefrontState(
 
   // ── Shopping Cart ──────────────────────────────────────────────────────────
 
-  private def ensureCartId: CartId < (Abort[StorefrontError] & Async) =
-    cart.get.flatMap {
-      case Some(existing) => existing.id
-      case None =>
-        for
-          seq <- idSeq.updateAndGet(_ + 1)
-          cur <- currency.get
-          tok <- sessionToken
-          cid  = CartId.unsafe(s"cart-ui-$seq")
-          c   <- client.createCart(tok, cid, cur)
-          _   <- cart.set(Some(c))
-        yield c.id
+  /** Loads the session's cart (`None` until something is added). */
+  def refreshCart: Unit < Async =
+    sessionToken.map(tok => Abort.run[StorefrontError](client.getCart(tok))).map(res => cart.set(res.toMaybe.toOption))
+
+  /** Runs a cart operation for the session; stores the updated cart or the error. Returns whether it succeeded. */
+  private def cartOp(op: SessionToken => CartView < (Async & Abort[StorefrontError])): Boolean < Async =
+    sessionToken.map(tok => Abort.run[StorefrontError](op(tok))).map {
+      case Result.Success(updated) => cart.set(Some(updated)).andThen(cartError.set(None)).andThen(true)
+      case Result.Failure(err)     => cartError.set(Some(err.message)).andThen(false)
+      case Result.Panic(ex)        => cartError.set(Some(Option(ex.getMessage).getOrElse("Cart error"))).andThen(false)
     }
 
   /** Adds the draft to the cart (opening the cart drawer); returns whether it succeeded. */
@@ -531,12 +529,7 @@ final class StorefrontState(
       tok <- sessionToken
       artIds = d.artworks.view.mapValues(_.id).toMap
       note <- configurator.currentProductionNote
-      res <- Abort.run[StorefrontError] {
-               for
-                 cid     <- ensureCartId
-                 updated <- client.addConfiguredProductToCart(tok, cid, cmd, cur, d.speed, Quantity.one, artIds, note)
-               yield updated
-             }
+      res <- Abort.run[StorefrontError](client.addConfiguredProductToCart(tok, cmd, cur, d.speed, Quantity.one, artIds, note))
       ok <- res match
              case Result.Success(updated) =>
                for
@@ -587,35 +580,18 @@ final class StorefrontState(
       case Some(c) if c.lines.nonEmpty =>
         for
           _ <- cartDrawerOpen.set(false)
-          _ <- navigate(AppRoute.Checkout(CheckoutSource.FromCart(c.id)))
+          _ <- navigate(AppRoute.Checkout(CheckoutSource.FromCart))
         yield ()
       case _ => Kyo.unit
     }
 
   def updateCartLineCopies(lineId: OrderLineId, copies: Int): Unit < Async =
     if copies < 1 then removeCartLine(lineId)
-    else
-      cart.get.flatMap {
-        case None => Kyo.unit
-        case Some(c) =>
-          Abort.run[StorefrontError](client.updateCartLineCopies(c.id, lineId, Quantity.unsafe(copies))).flatMap {
-            case Result.Success(updated) => cart.set(Some(updated))
-            case Result.Failure(err)     => cartError.set(Some(err.message))
-            case _                       => Kyo.unit
-          }
-      }
+    else cartOp(client.updateCartLineCopies(_, lineId, Quantity.unsafe(copies))).unit
 
   /** Saves a cart line's production instructions; returns whether it succeeded. */
   def updateCartLineProductionNote(lineId: OrderLineId, note: Option[String]): Boolean < Async =
-    cart.get.flatMap {
-      case None => false
-      case Some(c) =>
-        Abort.run[StorefrontError](client.updateCartLineProductionNote(c.id, lineId, note)).flatMap {
-          case Result.Success(updated) => cart.set(Some(updated)).andThen(true)
-          case Result.Failure(err)     => cartError.set(Some(err.message)).andThen(false)
-          case Result.Panic(ex)        => cartError.set(Some(Option(ex.getMessage).getOrElse("Cart error"))).andThen(false)
-        }
-    }
+    cartOp(client.updateCartLineProductionNote(_, lineId, note))
 
   /** Saves an order line's production instructions (allowed until the order is accepted). */
   def updateOrderLineProductionNote(orderId: OrderId, lineId: OrderLineId, note: Option[String]): Boolean < Async =
@@ -635,61 +611,24 @@ final class StorefrontState(
     }
 
   def removeCartLine(lineId: OrderLineId): Unit < Async =
-    cart.get.flatMap {
-      case None => Kyo.unit
-      case Some(c) =>
-        Abort.run[StorefrontError](client.removeCartLine(c.id, lineId)).flatMap {
-          case Result.Success(updated) => cart.set(Some(updated))
-          case Result.Failure(err)     => cartError.set(Some(err.message))
-          case _                       => Kyo.unit
-        }
-    }
+    cartOp(client.removeCartLine(_, lineId)).unit
 
   def clearCart: Unit < Async =
-    cart.get.flatMap {
-      case None => Kyo.unit
-      case Some(c) =>
-        Abort.run[StorefrontError](client.clearCart(c.id)).flatMap {
-          case Result.Success(updated) => cart.set(Some(updated)).andThen(cartError.set(None))
-          case Result.Failure(err)     => cartError.set(Some(err.message))
-          case _                       => Kyo.unit
-        }
-    }
+    cartOp(client.clearCart).unit
 
   def applyCartPromo(code: String): Unit < Async =
     val trimmed = code.trim
     if trimmed.isEmpty then Kyo.unit
-    else
-      cart.get.flatMap {
-        case None => Kyo.unit
-        case Some(c) =>
-          for
-            _   <- cartError.set(None)
-            tok <- sessionToken
-            res <- Abort.run[StorefrontError](client.applyCartPromo(tok, c.id, trimmed))
-            _ <- res match
-                   case Result.Success(updated) => cart.set(Some(updated))
-                   case Result.Failure(err)     => cartError.set(Some(err.message))
-                   case _                       => Kyo.unit
-          yield ()
-      }
+    else cartOp(client.applyCartPromo(_, trimmed)).unit
 
   def removeCartPromo: Unit < Async =
-    cart.get.flatMap {
-      case None => Kyo.unit
-      case Some(c) =>
-        Abort.run[StorefrontError](client.removeCartPromo(c.id)).flatMap {
-          case Result.Success(updated) => cart.set(Some(updated)).andThen(cartError.set(None))
-          case Result.Failure(err)     => cartError.set(Some(err.message))
-          case _                       => Kyo.unit
-        }
-    }
+    cartOp(client.removeCartPromo).unit
 
   def onOrderPlaced(source: CheckoutSource): Unit < Async =
     for
       _ <- source match
-             case CheckoutSource.FromCart(_) => cart.set(None)
-             case _                          => Kyo.unit
+             case CheckoutSource.FromCart => cart.set(None)
+             case _                       => Kyo.unit
       _ <- refreshOrders
     yield ()
 
@@ -724,7 +663,8 @@ object StorefrontState:
       resumed     <- resumeOrStartSession(client, savedSession)
       _           <- onSessionPersist(resumed.token)
       sessionRef  <- Signal.initRef(resumed)
-      cartRef     <- Signal.initRef[Option[CartView]](None)
+      savedCart   <- Abort.run[StorefrontError](client.getCart(resumed.token)).map(_.toMaybe.toOption)
+      cartRef     <- Signal.initRef[Option[CartView]](savedCart)
       drawerRef   <- Signal.initRef(false)
       authModal   <- Signal.initRef(false)
       mobileMenu  <- Signal.initRef(false)
@@ -740,7 +680,6 @@ object StorefrontState:
       cartErrRef  <- Signal.initRef[Option[String]](None)
       checkoutRef <- Signal.initRef[Option[CheckoutSession]](None)
       noteEdH     <- ProductionNoteEditor.Handle.make
-      seqRef      <- Signal.initRef(0L)
       initCatOpt   = initialRoute match
                        case AppRoute.Builder(c, _) => c
                        case AppRoute.ProductDetail(c) => Some(c)
@@ -782,7 +721,6 @@ object StorefrontState:
                        cartErrRef,
                        checkoutRef,
                        noteEdH,
-                       seqRef,
                        onRouteChange,
                        onLanguagePersist,
                        onSessionPersist,

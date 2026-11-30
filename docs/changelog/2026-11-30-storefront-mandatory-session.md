@@ -51,7 +51,7 @@ artwork is owned by the session's `Shopper`; signing in moves the guest's drafts
 
 ## Known limitations
 
-- Carts are still addressed by a client-chosen `CartId` (next PR scopes the cart to the shopper).
+- Carts are still addressed by a client-chosen `CartId`; [the follow-up](2026-11-30-shopper-cart.md) scopes the cart to the shopper.
 - `POST /session` is not rate-limited; every visitor that shops creates a session row (expired rows are
   purged with the retention sweeper, phase 2).
 - Memory mode (`--storage=memory`) still issues sequential demo session tokens.
