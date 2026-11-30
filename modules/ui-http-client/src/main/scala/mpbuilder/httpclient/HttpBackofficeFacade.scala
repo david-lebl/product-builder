@@ -193,6 +193,9 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
   override def addCustomerNote(token: SessionToken, id: CustomerId, text: NonEmptyString): CustomerView < (Async & Abort[BackofficeError]) =
     http.call[CustomerView]("POST", path("customers", seg(id.value), "notes"), Some(token), json(TextRequest(text = text)))
 
+  override def lookupCompanyByIdentifier(token: SessionToken, identifier: String): CompanyRegistryEntry < (Async & Abort[BackofficeError]) =
+    http.call[CompanyRegistryEntry]("POST", path("customers", "registry-lookup"), Some(token), json(CompanyLookupRequest(identifier)))
+
   override def listStaffMembers(token: SessionToken): List[StaffMemberView] < (Async & Abort[BackofficeError]) =
     http.call[List[StaffMemberView]]("GET", path("staff"), Some(token), None)
 

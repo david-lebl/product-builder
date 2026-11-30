@@ -15,6 +15,7 @@ enum StorefrontError(val message: String):
   case CatalogFailure(error: CatalogError)             extends StorefrontError(error.message)
   case PricingFailure(error: PricingError)             extends StorefrontError(error.message)
   case CustomerFailure(error: CustomerError)           extends StorefrontError(error.message)
+  case CompanyRegistryFailure(error: CompanyRegistryError) extends StorefrontError(error.message)
   case IdentityFailure(error: IdentityError)           extends StorefrontError(error.message)
   case ArtworkFailure(error: ArtworkError)             extends StorefrontError(error.message)
   case BlobFailure(error: BlobError)                   extends StorefrontError(error.message)

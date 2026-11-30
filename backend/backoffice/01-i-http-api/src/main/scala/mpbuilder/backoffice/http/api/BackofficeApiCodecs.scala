@@ -34,5 +34,6 @@ object BackofficeApiCodecs:
   given Schema[DeleteAgreementRequest]       = Schema.derived
   given Schema[ActiveRequest]                = Schema.derived
   given Schema[TierRequest]                  = Schema.derived
+  given Schema[CompanyLookupRequest]         = Schema.derived
   given Schema[RolesRequest]                 = Schema.derived
   given Schema[PasswordResetRequest]         = Schema.derived

@@ -6,6 +6,8 @@ import mpbuilder.app.http.{ApiHttpServer, HttpConfig}
 import mpbuilder.backoffice.*
 import mpbuilder.catalog.*
 import mpbuilder.catalog.sample.SampleCatalog
+import mpbuilder.customers.CompanyRegistryError
+import mpbuilder.customers.sample.SampleCompanyRegistry
 import mpbuilder.httpclient.{HttpBackofficeFacade, HttpStorefrontFacade, HttpTransport}
 import mpbuilder.identity.*
 import mpbuilder.identity.sample.SampleIdentity
@@ -92,6 +94,9 @@ class PlatformE2ESpec extends Test[Any]:
                   )
       dlUrl     = draft.latestRevision.file.downloadUrl.map(_.value).getOrElse("")
       blob     <- httpGet(c.baseUrl + dlUrl)
+      // ── Storefront ARES company lookup (guest checkout autofill)
+      aresSf    <- c.sf.lookupCompanyByIdentifier("CZ27082440")
+      aresMiss  <- c.sf.lookupCompanyByIdentifier("99999999").either
       // ── Checkout as guest
       item      = QuickOrderItem(cmd, Currency.CZK)
       confirm  <- c.sf.submitCheckout(
@@ -123,8 +128,17 @@ class PlatformE2ESpec extends Test[Any]:
       accepted    <- c.bo.acceptOrder(admin.session.token, orderId, Some(NonEmptyString.unsafe("Artwork OK")))
       inProd      <- c.bo.advanceOrderStage(admin.session.token, orderId, OrderStatus.InProduction, None)
       noted       <- c.bo.addOrderInternalNote(admin.session.token, orderId, NonEmptyString.unsafe(s"note-$tag"))
+      aresBo      <- c.bo.lookupCompanyByIdentifier(admin.session.token, "6947")
       missing     <- c.bo.getOrder(admin.session.token, OrderId.unsafe("ord-does-not-exist")).either
     yield
+      assert(aresSf.legalName.value == "Alza.cz a.s.")
+      assert(aresSf.registrationNumber.value == "27082440")
+      assert(aresMiss.left.exists {
+        case StorefrontError.CompanyRegistryFailure(_: CompanyRegistryError.NotFound) => true
+        case _                                                                        => false
+      })
+      assert(aresBo.legalName.value == "Ministerstvo financí")
+      assert(aresBo.registrationNumber.value == "00006947")
       assert(quote.pricing.effectiveQuote.netTotal.value > BigDecimal(0))
       assert(badLogin.isLeft)
       assert(me.contact.email == EmailAddress.unsafe("jan@printshoppro.cz"))
@@ -154,7 +168,7 @@ class PlatformE2ESpec extends Test[Any]:
   "Platform E2E over HTTP" - {
     "memory mode: storefront checkout lands in backoffice intake (typed errors, RBAC, blobs)".timeout(5.minutes) in {
       for
-        rt      <- AppRuntime.memory(appCfg(StorageMode.Memory, None))
+        rt      <- AppRuntime.memory(appCfg(StorageMode.Memory, None), companyRegistry = SampleCompanyRegistry.mock)
         c       <- serve(rt)
         _       <- storefrontToIntake(c, "mem")
         openapi <- httpGet(s"${c.baseUrl}/openapi.json")
@@ -179,7 +193,7 @@ class PlatformE2ESpec extends Test[Any]:
         cfg     = appCfg(StorageMode.Postgres, Some(dbCfg))
         placed <- Scope.run {
                     for
-                      rt     <- AppRuntime.postgres(cfg, dbCfg)
+                      rt     <- AppRuntime.postgres(cfg, dbCfg, companyRegistry = SampleCompanyRegistry.mock)
                       c      <- serve(rt)
                       placed <- storefrontToIntake(c, "pg")
                     yield placed
@@ -187,7 +201,7 @@ class PlatformE2ESpec extends Test[Any]:
         // ── second boot against the same database & blob directory
         _      <- Scope.run {
                     for
-                      rt    <- AppRuntime.postgres(cfg, dbCfg)
+                      rt    <- AppRuntime.postgres(cfg, dbCfg, companyRegistry = SampleCompanyRegistry.mock)
                       c     <- serve(rt)
                       admin <- c.bo.loginStaff(adminEmail, staffPass)
                       order <- c.bo.getOrder(admin.session.token, placed.orderId)

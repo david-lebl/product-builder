@@ -3,10 +3,12 @@ package mpbuilder.ui.storefront
 import kyo.*
 import kyo.UI.*
 import kyo.Style.*
+import mpbuilder.customers.CompanyRegistryError
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
-import mpbuilder.ui.components.Icons
+import mpbuilder.ui.components.{AresAutofill, Icons}
+import mpbuilder.ui.components.AresAutofill.AresStatus
 import mpbuilder.ui.components.CommonComponents.*
 import mpbuilder.ui.theme.AppTheme.*
 import mpbuilder.ui.theme.AppTheme.Palette.*
@@ -39,6 +41,8 @@ final class CheckoutSession(
     val errorRef: SignalRef[Option[String]],
     val submittingRef: SignalRef[Boolean],
     val confirmationRef: SignalRef[Option[CheckoutConfirmation]],
+    val aresStatusRef: SignalRef[AresStatus],
+    val lastEditedIsIcoRef: SignalRef[Boolean],
 ):
 
   private def buildAddress(st: String, ci: String, po: String, co: String): Either[String, Address] =
@@ -92,10 +96,62 @@ final class CheckoutSession(
       _ <- put(billCityRef, bill.map(_.city.value))
       _ <- put(billPostalRef, bill.map(_.postalCode.value))
       _ <- put(billCountryRef, bill.map(_.countryCode.value))
+      _ <- aresStatusRef.set(AresStatus.Idle)
       _ <- ship match
              case Some(a) => selectSavedShipping(a)
              case None    => Kyo.unit
     yield ()
+
+  /** Resolves Czech company legal name, canonical IČO/DIČ and billing address from ARES. */
+  def autofillFromAres(state: StorefrontState, overrideId: Option[String] = None): Unit < Async =
+    aresStatusRef.get.flatMap {
+      case AresStatus.Loading => Kyo.unit
+      case _ =>
+        for
+          lang      <- state.i18n.currentLanguage
+          ico       <- icoRef.get
+          dic       <- dicRef.get
+          preferIco <- lastEditedIsIcoRef.get
+          queryOpt   = overrideId.map(_.trim).filter(_.nonEmpty).orElse(AresAutofill.pickIdentifier(ico, dic, preferIco))
+          _ <- (queryOpt match
+                 case None =>
+                   aresStatusRef.set(AresStatus.Error(AresAutofill.emptyIdentifierMessage(lang)))
+                 case Some(query) =>
+                   for
+                     _   <- aresStatusRef.set(AresStatus.Loading)
+                     res <- Abort.run[StorefrontError](state.client.lookupCompanyByIdentifier(query))
+                     _ <- (res match
+                            case Result.Success(entry) =>
+                              for
+                                _ <- companyRef.set(entry.legalName.value)
+                                _ <- icoRef.set(entry.registrationNumber.value)
+                                _ <- dicRef.set(entry.vatId.map(_.value).getOrElse(""))
+                                _ <- billStreetRef.set(entry.billingAddress.street.value)
+                                _ <- billCityRef.set(entry.billingAddress.city.value)
+                                _ <- billPostalRef.set(entry.billingAddress.postalCode.value)
+                                _ <- billCountryRef.set(entry.billingAddress.countryCode.value)
+                                _ <- aresStatusRef.set(AresStatus.Found(AresAutofill.foundSummary(entry, lang)))
+                              yield ()
+                            case Result.Failure(StorefrontError.CompanyRegistryFailure(err)) =>
+                              aresStatusRef.set(AresStatus.Error(AresAutofill.errorMessage(err, lang)))
+                            case Result.Failure(other) =>
+                              aresStatusRef.set(
+                                AresStatus.Error(AresAutofill.errorMessage(CompanyRegistryError.Unavailable(other.message), lang))
+                              )
+                            case Result.Panic(ex) =>
+                              aresStatusRef.set(
+                                AresStatus.Error(
+                                  AresAutofill.errorMessage(
+                                    CompanyRegistryError.Unavailable(Option(ex.getMessage).getOrElse("Unexpected error")),
+                                    lang,
+                                  )
+                                )
+                              )
+                          ): Unit < Async
+                   yield ()
+               ): Unit < Async
+        yield ()
+    }
 
   /** One-click pick of a saved delivery address: ships separately from billing and fills the shipping fields. */
   def selectSavedShipping(a: Address): Unit < Sync =
@@ -320,8 +376,10 @@ object CheckoutSession:
       noteRef         <- Signal.initRef("")
       previewRef      <- Signal.initRef[Option[CheckoutPreview]](None)
       errorRef        <- Signal.initRef[Option[String]](None)
-      submittingRef   <- Signal.initRef(false)
-      confirmationRef <- Signal.initRef[Option[CheckoutConfirmation]](None)
+      submittingRef      <- Signal.initRef(false)
+      confirmationRef    <- Signal.initRef[Option[CheckoutConfirmation]](None)
+      aresStatusRef      <- Signal.initRef[AresStatus](AresStatus.Idle)
+      lastEditedIsIcoRef <- Signal.initRef(true)
 
       session = new CheckoutSession(
                   source,
@@ -350,6 +408,8 @@ object CheckoutSession:
                   errorRef,
                   submittingRef,
                   confirmationRef,
+                  aresStatusRef,
+                  lastEditedIsIcoRef,
                 )
       _ <- initOpts.map(o => session.applyPrefill(o.prefill)).getOrElse(Kyo.unit)
       _ <- session.refreshPreview(state)
@@ -438,31 +498,79 @@ object CheckoutView:
             div.cssClass("mp-split-layout")(
               // Left form steps
               div.cssClass("mp-split-main")(
-                // Step 1: Contact & Billing
+                // Step 1: Contact & Billing (IČO/DIČ ARES autofill first → Company & Billing → Contact)
                 div.cssClass("mp-card")(
                   h2(state.i18n.t("checkout-step-contact")).style(sectionTitle.margin(0.px)),
                   accountPrompt(state),
-                  div.cssClass("mp-field-row")(
-                    textField(state.i18n.t("checkout-full-name"), session.fullNameRef, "Jan Novák"),
-                    div.cssClass("mp-field")(
-                      label.style(labelStyle)(state.i18n.t("checkout-email")),
-                      emailInput.cssClass("mp-input").value(session.emailRef).placeholder("jan@example.com"),
+                  // Optional Company & ARES autofill strip — enter IČO or DIČ first to populate company & billing address
+                  div.cssClass("mp-ares-box")(
+                    div.cssClass("mp-ares-head")(
+                      Icons(Icons.Icon.Sparkles, 14),
+                      span(state.i18n.t("checkout-ares-title")),
                     ),
-                    div.cssClass("mp-field")(
-                      label.style(labelStyle)(state.i18n.t("checkout-phone")),
-                      telInput.cssClass("mp-input").value(session.phoneRef).placeholder("+420 601 234 567"),
+                    div.cssClass("mp-ares-row")(
+                      div.cssClass("mp-field")(
+                        label.style(labelStyle)(state.i18n.t("checkout-ico")),
+                        input
+                          .cssClass("mp-input")
+                          .value(session.icoRef)
+                          .placeholder("27082440")
+                          .onInput(v => session.icoRef.set(v).andThen(session.lastEditedIsIcoRef.set(true)))
+                          .onKeyDown { ev =>
+                            (if ev.key == UI.Keyboard.Enter then session.icoRef.get.flatMap(v => session.autofillFromAres(state, Some(v)))
+                             else Kyo.unit): Unit < Async
+                          },
+                      ),
+                      div.cssClass("mp-field")(
+                        label.style(labelStyle)(state.i18n.t("checkout-dic")),
+                        input
+                          .cssClass("mp-input")
+                          .value(session.dicRef)
+                          .placeholder("CZ27082440")
+                          .onInput(v => session.dicRef.set(v).andThen(session.lastEditedIsIcoRef.set(false)))
+                          .onKeyDown { ev =>
+                            (if ev.key == UI.Keyboard.Enter then session.dicRef.get.flatMap(v => session.autofillFromAres(state, Some(v)))
+                             else Kyo.unit): Unit < Async
+                          },
+                      ),
+                      session.aresStatusRef.render { st =>
+                        val loading = st == AresStatus.Loading
+                        button
+                          .cssClass("mp-btn mp-btn-secondary mp-ares-action")
+                          .disabled(loading)
+                          .onClick(session.autofillFromAres(state))(
+                            Icons(Icons.Icon.Search, 14),
+                            if loading then state.i18n.t("checkout-ares-loading") else state.i18n.t("checkout-ares-btn"),
+                          )
+                      },
+                    ),
+                    session.aresStatusRef.render(AresAutofill.statusView(_, lang)),
+                    div.cssClass("mp-field-row")(
+                      textField(state.i18n.t("checkout-company"), session.companyRef, "Print Shop Pro s.r.o."),
                     ),
                   ),
-                  div.cssClass("mp-field-row")(
-                    textField(state.i18n.t("checkout-company"), session.companyRef, "Print Shop Pro s.r.o."),
-                    textField(state.i18n.t("checkout-ico"), session.icoRef, "12345678"),
-                    textField(state.i18n.t("checkout-dic"), session.dicRef, "CZ12345678"),
+                  div.style(Style.column.gap(8.px))(
+                    span(state.i18n.t("checkout-section-billing")).style(labelStyle),
+                    div.cssClass("mp-field-row")(
+                      textField(state.i18n.t("checkout-street"), session.billStreetRef, "Vodičkova 12"),
+                      textField(state.i18n.t("checkout-city"), session.billCityRef, "Praha"),
+                      textField(state.i18n.t("checkout-postal"), session.billPostalRef, "11000"),
+                      textField(state.i18n.t("checkout-country"), session.billCountryRef, "CZ"),
+                    ),
                   ),
-                  div.cssClass("mp-field-row")(
-                    textField(state.i18n.t("checkout-street"), session.billStreetRef, "Vodičkova 12"),
-                    textField(state.i18n.t("checkout-city"), session.billCityRef, "Praha"),
-                    textField(state.i18n.t("checkout-postal"), session.billPostalRef, "11000"),
-                    textField(state.i18n.t("checkout-country"), session.billCountryRef, "CZ"),
+                  div.style(Style.column.gap(8.px).padding(10.px, 0.px, 0.px, 0.px).borderTop(1.px, Palette.border))(
+                    span(state.i18n.t("checkout-section-contact")).style(labelStyle),
+                    div.cssClass("mp-field-row")(
+                      textField(state.i18n.t("checkout-full-name"), session.fullNameRef, "Jan Novák"),
+                      div.cssClass("mp-field")(
+                        label.style(labelStyle)(state.i18n.t("checkout-email")),
+                        emailInput.cssClass("mp-input").value(session.emailRef).placeholder("jan@example.com"),
+                      ),
+                      div.cssClass("mp-field")(
+                        label.style(labelStyle)(state.i18n.t("checkout-phone")),
+                        telInput.cssClass("mp-input").value(session.phoneRef).placeholder("+420 601 234 567"),
+                      ),
+                    ),
                   ),
                 ),
 

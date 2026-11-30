@@ -149,6 +149,9 @@ trait StorefrontFacade:
       defaultShippingIndex: Option[Int],
   ): CustomerView < (Async & Abort[StorefrontError])
 
+  /** Resolves Czech company details & billing address from ARES by IČO or DIČ for checkout autofill. */
+  def lookupCompanyByIdentifier(identifier: String): CompanyRegistryEntry < (Async & Abort[StorefrontError])
+
   def getOrderPaymentInstructions(
       sessionToken: SessionToken,
       orderId: OrderId,
@@ -215,6 +218,7 @@ final class StorefrontFacadeLive(
     idSequence: IdSequence,
     blobStorage: BlobStorage,
     currencyConversion: CurrencyConversionService = CurrencyConversionService.make(),
+    companyRegistry: CompanyRegistry = CompanyRegistry.empty,
 ) extends StorefrontFacade:
 
   override def getCatalog: ProductCatalog < Async =
@@ -1101,6 +1105,9 @@ final class StorefrontFacadeLive(
     val cleaned = raw.trim.replaceAll("[^a-zA-Z0-9._-]+", "-")
     if cleaned.nonEmpty then cleaned else "artwork.pdf"
 
+  override def lookupCompanyByIdentifier(identifier: String): CompanyRegistryEntry < (Async & Abort[StorefrontError]) =
+    companyRegistry.lookup(identifier).mapAbort(StorefrontError.CompanyRegistryFailure.apply)
+
 object StorefrontFacade:
   def make(
       catalog: CatalogService,
@@ -1115,7 +1122,9 @@ object StorefrontFacade:
       idSequence: IdSequence,
       blobs: BlobStorage,
       currencyConversion: CurrencyConversionService = CurrencyConversionService.make(),
+      companyRegistry: CompanyRegistry = CompanyRegistry.empty,
   ): StorefrontFacade =
     new StorefrontFacadeLive(
       catalog, pricing, customers, identity, artwork, carts, checkoutOptions, orders, manufacturing, idSequence, blobs, currencyConversion,
+      companyRegistry,
     )

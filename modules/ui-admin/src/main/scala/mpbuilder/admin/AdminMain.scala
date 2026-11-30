@@ -7,6 +7,9 @@ import mpbuilder.admin.port.BackofficeClient
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
 import mpbuilder.admin.theme.AdminTheme
 import mpbuilder.backoffice.BackofficeFacade
+import mpbuilder.customers.CompanyRegistry
+import mpbuilder.customers.ares.PlatformAresRegistry
+import mpbuilder.customers.sample.SampleCompanyRegistry
 import mpbuilder.sample.SampleShowcaseRuntime
 import mpbuilder.shared.Language
 import mpbuilder.ui.components.{BrowserPickedFile, FileDropRegistry}
@@ -38,7 +41,8 @@ object AdminMain extends KyoApp:
       case None       => bootInMemoryBackofficeClient
 
   private def bootInMemoryBackofficeClient: BackofficeClient < Async =
-    SampleShowcaseRuntime.make().map(rt => BackofficeClient.fromFacade(rt.backoffice))
+    val registry = CompanyRegistry.withFallback(PlatformAresRegistry.live(), SampleCompanyRegistry.mock)
+    SampleShowcaseRuntime.make(companyRegistry = registry).map(rt => BackofficeClient.fromFacade(rt.backoffice))
 
   /** Installs delegated pointer-drag resizing (plus double-click 50/50 reset) on any
     * Vaadin-style `[data-mp-dt-splitter]` divider inside a `[data-mp-dt-split-root]` container.

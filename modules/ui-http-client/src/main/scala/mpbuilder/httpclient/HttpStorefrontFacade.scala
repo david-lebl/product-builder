@@ -3,7 +3,7 @@ package mpbuilder.httpclient
 import kyo.*
 import mpbuilder.artwork.{ArtworkSubmissionView, ColorSpace}
 import mpbuilder.catalog.*
-import mpbuilder.customers.CustomerView
+import mpbuilder.customers.{CompanyRegistryEntry, CustomerView}
 import mpbuilder.identity.*
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
@@ -182,6 +182,9 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
       "PUT", path("me", "addresses"), Some(sessionToken),
       json(UpdateAddressesRequest(billingAddress, shippingAddresses, defaultShippingIndex)),
     )
+
+  override def lookupCompanyByIdentifier(identifier: String): CompanyRegistryEntry < (Async & Abort[StorefrontError]) =
+    http.call[CompanyRegistryEntry]("POST", path("company-registry", "lookup"), body = json(CompanyLookupRequest(identifier)))
 
   override def getOrderPaymentInstructions(sessionToken: SessionToken, orderId: OrderId): PaymentInstructions < (Async & Abort[StorefrontError]) =
     http.call[PaymentInstructions]("GET", myOrder(orderId, "payment-instructions"), Some(sessionToken))

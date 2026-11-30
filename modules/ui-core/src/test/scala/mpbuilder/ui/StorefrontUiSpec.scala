@@ -314,6 +314,57 @@ class StorefrontUiSpec extends Test[Any]:
         }
       }
 
+      "Guest checkout autofills company & billing address from ARES using IČO or DIČ (EN & CS)" in {
+        withClient { client =>
+          for
+            appI18n  <- Translations.init(Language.En)
+            state    <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder()))
+            draft    <- state.configurator.draft.get
+            _        <- I18n.let(appI18n.handle)(state.addDraftToCart(draft))
+            _        <- I18n.let(appI18n.handle)(state.startCartCheckout)
+            sessOpt  <- state.checkoutSession.get
+            sess     <- Abort.get(sessOpt.toRight("Expected initialized CheckoutSession"))
+            ui       <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
+            enHtml   <- renderHtml(ui, appI18n)
+            _        <- appI18n.setLanguage(Language.Cs)
+            csHtml   <- renderHtml(ui, appI18n)
+            _        <- appI18n.setLanguage(Language.En)
+            // Lookup by IČO
+            _        <- sess.icoRef.set("27082440")
+            _        <- sess.lastEditedIsIcoRef.set(true)
+            _        <- I18n.let(appI18n.handle)(sess.autofillFromAres(state))
+            co1      <- sess.companyRef.get
+            dic1     <- sess.dicRef.get
+            st1      <- sess.billStreetRef.get
+            ci1      <- sess.billCityRef.get
+            pc1      <- sess.billPostalRef.get
+            filledEn <- renderHtml(ui, appI18n)
+            // Lookup by DIČ
+            _        <- sess.dicRef.set("CZ26168685")
+            _        <- sess.lastEditedIsIcoRef.set(false)
+            _        <- I18n.let(appI18n.handle)(sess.autofillFromAres(state))
+            co2      <- sess.companyRef.get
+            ico2     <- sess.icoRef.get
+            // Unknown IČO renders an error status
+            _        <- sess.icoRef.set("99999999")
+            _        <- sess.lastEditedIsIcoRef.set(true)
+            _        <- I18n.let(appI18n.handle)(sess.autofillFromAres(state))
+            errHtml  <- renderHtml(ui, appI18n)
+          yield
+            assert(enHtml.contains("Fill from ARES"))
+            assert(csHtml.contains("Doplnit z ARES"))
+            assert(enHtml.indexOf("Company Reg. No. (IČO)") < enHtml.indexOf("Company Name (optional)"))
+            assert(!enHtml.contains("‹") && !enHtml.contains("›"))
+            assert(!csHtml.contains("‹") && !csHtml.contains("›"))
+            assert(co1 == "Alza.cz a.s.")
+            assert(dic1 == "CZ27082440")
+            assert(st1 == "Jankovcova 1522/53" && ci1 == "Praha" && pc1 == "170 00")
+            assert(filledEn.contains("Filled from ARES: Alza.cz a.s."))
+            assert(co2 == "Seznam.cz, a.s." && ico2 == "26168685")
+            assert(errHtml.contains("No company found in ARES"))
+        }
+      }
+
       "Cart checkout renders the promo input, prefills the cart's code and applies a new one to cart & preview" in {
         withClient { client =>
           for

@@ -8,7 +8,8 @@ import mpbuilder.admin.views.customers.CustomerDrafts.*
 import mpbuilder.admin.views.customers.CustomerUi.*
 import mpbuilder.customers.*
 import mpbuilder.shared.*
-import mpbuilder.ui.components.{Controls, Icons}
+import mpbuilder.ui.components.{AresAutofill, Controls, Icons}
+import mpbuilder.ui.components.AresAutofill.AresStatus
 import mpbuilder.ui.components.Icons.Icon
 import mpbuilder.ui.theme.AppTheme.*
 import mpbuilder.ui.theme.AppTheme.Palette.*
@@ -16,10 +17,11 @@ import mpbuilder.ui.theme.AppTheme.Palette.*
 /** Customer registration form (rendered in the DataTable create pane).
   *
   * Rendering model: the form tree is static, every input is bound to its own `SignalRef[String]` (`.value(ref)` +
-  * `.onInput(ref.set)`), and only small regions are reactive — the segment-dependent blocks, per-field error
-  * messages and the generated-ID preview. Typing therefore never re-renders the form. Validation (required fields,
-  * email format, duplicate email / ID) runs on submit against the customers loaded at that moment; errors then show
-  * inline and in a summary box.
+  * `.onInput(ref.set)`), and only small regions are reactive — the segment-dependent blocks, ARES lookup status,
+  * per-field error messages and the generated-ID preview. Typing therefore never re-renders the form.
+  *
+  * For B2B segments (Business / Agency), IČO and DIČ appear first inside an ARES autofill strip so staff can enter
+  * either identifier and populate the legal name, canonical IČO/DIČ and billing address in one click (or Enter).
   */
 private[views] object CustomerCreateForm:
 
@@ -40,6 +42,8 @@ private[views] object CustomerCreateForm:
       val customId: SignalRef[String],
       val errors: SignalRef[Errors],
       val busy: SignalRef[Boolean],
+      val aresStatus: SignalRef[AresStatus],
+      val lastEditedIsIco: SignalRef[Boolean],
   ):
     private def texts: List[SignalRef[String]] =
       List(companyName, regNo, vatId, firstName, lastName, email, phone, role, street, city, postalCode, customId)
@@ -70,6 +74,56 @@ private[views] object CustomerCreateForm:
         customId = id,
       )
 
+    /** Looks up the company in ARES using the entered IČO or DIČ and fills company name, IČO, DIČ and billing address. */
+    def autofillFromAres(state: BackofficeState, lang: Language, overrideId: Option[String] = None): Unit < Async =
+      aresStatus.get.flatMap {
+        case AresStatus.Loading => Kyo.unit
+        case _ =>
+          for
+            ico       <- regNo.get
+            dic       <- vatId.get
+            preferIco <- lastEditedIsIco.get
+            queryOpt   = overrideId.map(_.trim).filter(_.nonEmpty).orElse(AresAutofill.pickIdentifier(ico, dic, preferIco))
+            _ <- (queryOpt match
+                   case None =>
+                     aresStatus.set(AresStatus.Error(AresAutofill.emptyIdentifierMessage(lang)))
+                   case Some(query) =>
+                     for
+                       _   <- aresStatus.set(AresStatus.Loading)
+                       res <- state.lookupCompanyByIdentifier(query)
+                       _ <- (res match
+                              case Right(entry) =>
+                                for
+                                  _ <- companyName.set(entry.legalName.value)
+                                  _ <- regNo.set(entry.registrationNumber.value)
+                                  _ <- vatId.set(entry.vatId.map(_.value).getOrElse(""))
+                                  _ <- street.set(entry.billingAddress.street.value)
+                                  _ <- city.set(entry.billingAddress.city.value)
+                                  _ <- postalCode.set(entry.billingAddress.postalCode.value)
+                                  _ <- countryCode.set(entry.billingAddress.countryCode.value)
+                                  _ <- errors
+                                         .updateAndGet(
+                                           _ -- Set(
+                                             "companyName",
+                                             "regNo",
+                                             "vatId",
+                                             "billing.street",
+                                             "billing.city",
+                                             "billing.postalCode",
+                                             "billing.countryCode",
+                                           )
+                                         )
+                                         .unit
+                                  _ <- aresStatus.set(AresStatus.Found(AresAutofill.foundSummary(entry, lang)))
+                                yield ()
+                              case Left(err) =>
+                                aresStatus.set(AresStatus.Error(AresAutofill.errorMessage(err, lang)))
+                            ): Unit < Async
+                     yield ()
+                 ): Unit < Async
+          yield ()
+      }
+
     def reset: Unit < Sync =
       for
         _ <- Kyo.foreachDiscard(texts)(_.set(""))
@@ -77,29 +131,33 @@ private[views] object CustomerCreateForm:
         _ <- countryCode.set("CZ")
         _ <- errors.set(Map.empty)
         _ <- busy.set(false)
+        _ <- aresStatus.set(AresStatus.Idle)
+        _ <- lastEditedIsIco.set(true)
       yield ()
   end Refs
 
   object Refs:
     def make: Refs < Sync =
       for
-        seg <- Signal.initRef[CustomerSegment](CustomerSegment.Business)
-        co  <- Signal.initRef("")
-        reg <- Signal.initRef("")
-        vat <- Signal.initRef("")
-        fn  <- Signal.initRef("")
-        ln  <- Signal.initRef("")
-        em  <- Signal.initRef("")
-        ph  <- Signal.initRef("")
-        rl  <- Signal.initRef("")
-        st  <- Signal.initRef("")
-        ci  <- Signal.initRef("")
-        pc  <- Signal.initRef("")
-        cc  <- Signal.initRef("CZ")
-        id  <- Signal.initRef("")
-        err <- Signal.initRef[Errors](Map.empty)
-        bsy <- Signal.initRef(false)
-      yield Refs(seg, co, reg, vat, fn, ln, em, ph, rl, st, ci, pc, cc, id, err, bsy)
+        seg  <- Signal.initRef[CustomerSegment](CustomerSegment.Business)
+        co   <- Signal.initRef("")
+        reg  <- Signal.initRef("")
+        vat  <- Signal.initRef("")
+        fn   <- Signal.initRef("")
+        ln   <- Signal.initRef("")
+        em   <- Signal.initRef("")
+        ph   <- Signal.initRef("")
+        rl   <- Signal.initRef("")
+        st   <- Signal.initRef("")
+        ci   <- Signal.initRef("")
+        pc   <- Signal.initRef("")
+        cc   <- Signal.initRef("CZ")
+        id   <- Signal.initRef("")
+        err  <- Signal.initRef[Errors](Map.empty)
+        bsy  <- Signal.initRef(false)
+        ares <- Signal.initRef[AresStatus](AresStatus.Idle)
+        pref <- Signal.initRef(true)
+      yield Refs(seg, co, reg, vat, fn, ln, em, ph, rl, st, ci, pc, cc, id, err, bsy, ares, pref)
   end Refs
 
   def render(
@@ -112,7 +170,7 @@ private[views] object CustomerCreateForm:
     val isCs = lang == Language.Cs
     def t(k: String): UI = span(state.i18n.t(k))
 
-    /** Input bound to `ref`, with required marker and a reactive inline error (or hint). */
+    /** Input bound to `ref`, with required marker, optional input side-effect / Enter handler, and reactive error. */
     def boundField(
         lbl: UI,
         ref: SignalRef[String],
@@ -121,18 +179,26 @@ private[views] object CustomerCreateForm:
         placeholder: String = "",
         kind: FieldKind = FieldKind.Text,
         hint: Option[String] = None,
+        onInputAfter: String => Unit < Async = _ => Kyo.unit,
+        onEnter: Option[Unit < Async] = None,
     ): UI =
-      val control: UI = kind match
-        case FieldKind.Email  => emailInput.cssClass("mp-input").value(ref).placeholder(placeholder).onInput(v => ref.set(v))
-        case FieldKind.Phone  => telInput.cssClass("mp-input").value(ref).placeholder(placeholder).onInput(v => ref.set(v))
-        case FieldKind.Number => numberInput.cssClass("mp-input").value(ref).placeholder(placeholder).onInput(v => ref.set(v))
-        case FieldKind.Text   => input.cssClass("mp-input").value(ref).placeholder(placeholder).onInput(v => ref.set(v))
+      val handleInput: String => Unit < Async = v => ref.set(v).andThen(onInputAfter(v))
+      val baseControl: UI = kind match
+        case FieldKind.Email  => emailInput.cssClass("mp-input").value(ref).placeholder(placeholder).onInput(handleInput)
+        case FieldKind.Phone  => telInput.cssClass("mp-input").value(ref).placeholder(placeholder).onInput(handleInput)
+        case FieldKind.Number => numberInput.cssClass("mp-input").value(ref).placeholder(placeholder).onInput(handleInput)
+        case FieldKind.Text =>
+          val inp = input.cssClass("mp-input").value(ref).placeholder(placeholder).onInput(handleInput)
+          onEnter match
+            case Some(action) =>
+              inp.onKeyDown(ev => (if ev.key == UI.Keyboard.Enter then action else Kyo.unit): Unit < Async)
+            case None => inp
       div.cssClass("mp-field")(
         label(
           lbl,
           if required then span(" *").cssClass("mp-field-required") else UI.empty,
         ).style(smallText.fontWeight(FontWeight.w600).color(inkSecondary)),
-        control,
+        baseControl,
         refs.errors.render { errs =>
           errs.get(key) match
             case Some(msg) => span(msg).cssClass("mp-field-error")
@@ -198,10 +264,45 @@ private[views] object CustomerCreateForm:
         else
           div.cssClass("mp-cust-form-group")(
             span(t("adm-cust-sec-company")).cssClass("mp-cust-form-legend"),
+            // ARES autofill strip first: enter IČO or DIČ to populate company name & billing address
+            div.cssClass("mp-ares-box")(
+              div.cssClass("mp-ares-head")(
+                Icons(Icon.Sparkles, 14),
+                span(t("adm-cust-ares-hint")),
+              ),
+              div.cssClass("mp-ares-row")(
+                boundField(
+                  t("adm-cust-f-regno"),
+                  refs.regNo,
+                  "regNo",
+                  required = true,
+                  placeholder = "27082440",
+                  onInputAfter = _ => refs.lastEditedIsIco.set(true),
+                  onEnter = Some(refs.regNo.get.flatMap(v => refs.autofillFromAres(state, lang, Some(v)))),
+                ),
+                boundField(
+                  t("adm-cust-f-vat"),
+                  refs.vatId,
+                  "vatId",
+                  placeholder = "CZ27082440",
+                  onInputAfter = _ => refs.lastEditedIsIco.set(false),
+                  onEnter = Some(refs.vatId.get.flatMap(v => refs.autofillFromAres(state, lang, Some(v)))),
+                ),
+                refs.aresStatus.render { st =>
+                  val loading = st == AresStatus.Loading
+                  button
+                    .cssClass("mp-btn mp-btn-secondary mp-ares-action")
+                    .disabled(loading)
+                    .onClick(refs.autofillFromAres(state, lang))(
+                      Icons(Icon.Search, 14),
+                      if loading then t("adm-cust-ares-loading") else t("adm-cust-ares-btn"),
+                    )
+                },
+              ),
+              refs.aresStatus.render(AresAutofill.statusView(_, lang)),
+            ),
             div.cssClass("mp-field-row")(
               boundField(t("adm-cust-f-company"), refs.companyName, "companyName", required = true, placeholder = "Atelier Nova s.r.o."),
-              boundField(t("adm-cust-f-regno"), refs.regNo, "regNo", required = true, placeholder = "28991122"),
-              boundField(t("adm-cust-f-vat"), refs.vatId, "vatId", placeholder = "CZ28991122"),
             ),
           )
       }
@@ -234,10 +335,23 @@ private[views] object CustomerCreateForm:
       segmentBlock,
       refs.errors.render(errs => if errs.isEmpty then UI.empty else errorSummary(errs.values, lang)),
 
-      // 2. Company (Business / Agency only)
+      // 2. Company & ARES autofill (Business / Agency only — IČO/DIČ first so the rest autofills)
       companyBlock,
 
-      // 3. Primary contact
+      // 3. Billing address (placed right below Company so ARES-populated fields are immediately visible)
+      div.cssClass("mp-cust-form-group")(
+        span(t("adm-cust-billing")).cssClass("mp-cust-form-legend"),
+        div.cssClass("mp-field-row")(
+          boundField(t("adm-cust-f-street"), refs.street, "billing.street", required = true, placeholder = "Vinohradská 12"),
+          boundField(t("adm-cust-f-city"), refs.city, "billing.city", required = true, placeholder = "Praha"),
+        ),
+        div.cssClass("mp-field-row")(
+          boundField(t("adm-cust-f-postal"), refs.postalCode, "billing.postalCode", required = true, placeholder = "120 00"),
+          boundField(t("adm-cust-f-country"), refs.countryCode, "billing.countryCode", required = true, placeholder = "CZ"),
+        ),
+      ),
+
+      // 4. Primary contact
       div.cssClass("mp-cust-form-group")(
         span(if isCs then "Hlavní kontaktní osoba" else "Primary contact").cssClass("mp-cust-form-legend"),
         div.cssClass("mp-field-row")(
@@ -248,19 +362,6 @@ private[views] object CustomerCreateForm:
           boundField(t("adm-cust-f-email"), refs.email, "contact.email", required = true, kind = FieldKind.Email, placeholder = "tereza@ateliernova.cz"),
           boundField(t("adm-cust-f-phone"), refs.phone, "contact.phone", kind = FieldKind.Phone, placeholder = "+420 601 234 567"),
           roleField,
-        ),
-      ),
-
-      // 4. Billing address
-      div.cssClass("mp-cust-form-group")(
-        span(t("adm-cust-billing")).cssClass("mp-cust-form-legend"),
-        div.cssClass("mp-field-row")(
-          boundField(t("adm-cust-f-street"), refs.street, "billing.street", required = true, placeholder = "Vinohradská 12"),
-          boundField(t("adm-cust-f-city"), refs.city, "billing.city", required = true, placeholder = "Praha"),
-        ),
-        div.cssClass("mp-field-row")(
-          boundField(t("adm-cust-f-postal"), refs.postalCode, "billing.postalCode", required = true, placeholder = "120 00"),
-          boundField(t("adm-cust-f-country"), refs.countryCode, "billing.countryCode", required = true, placeholder = "CZ"),
         ),
       ),
 

@@ -6,6 +6,8 @@ import mpbuilder.artwork.wiring.ArtworkWiring
 import mpbuilder.backoffice.BackofficeFacade
 import mpbuilder.catalog.db.CatalogDb
 import mpbuilder.catalog.sample.{SampleCatalog, SampleRules}
+import mpbuilder.customers.CompanyRegistry
+import mpbuilder.customers.ares.PlatformAresRegistry
 import mpbuilder.customers.db.CustomersDb
 import mpbuilder.customers.wiring.CustomerWiring
 import mpbuilder.identity.IdentityService
@@ -45,10 +47,15 @@ object AppRuntime:
 
   // ── Mode A: in-memory sample runtime behind HTTP (zero-DB API dev) ─────────
 
-  def memory(cfg: AppConfig)(using Frame): AppRuntime < Async =
-    SampleShowcaseRuntime.make(blobStorage = BlobStorage.inMemory(publicBaseUrl = Some(cfg.blobPublicBaseUrl))).map { rt =>
-      AppRuntime(rt.storefront, rt.backoffice, rt.blobs, "memory", () => ())
-    }
+  def memory(cfg: AppConfig, companyRegistry: CompanyRegistry = PlatformAresRegistry.live())(using Frame): AppRuntime < Async =
+    SampleShowcaseRuntime
+      .make(
+        blobStorage = BlobStorage.inMemory(publicBaseUrl = Some(cfg.blobPublicBaseUrl)),
+        companyRegistry = companyRegistry,
+      )
+      .map { rt =>
+        AppRuntime(rt.storefront, rt.backoffice, rt.blobs, "memory", () => ())
+      }
 
   // ── Mode B: PostgreSQL persistence ─────────────────────────────────────────
 
@@ -62,7 +69,11 @@ object AppRuntime:
       backoffice: BackofficeFacade,
   )
 
-  def postgresServices(db: Database, blobs: BlobStorage)(using Frame): PostgresServices < Sync =
+  def postgresServices(
+      db: Database,
+      blobs: BlobStorage,
+      companyRegistry: CompanyRegistry = PlatformAresRegistry.live(),
+  )(using Frame): PostgresServices < Sync =
     for
       bus           <- EventBus.init
       manufacturing <- ManufacturingSampleWiring.service(bus)
@@ -81,9 +92,12 @@ object AppRuntime:
         identity,
         StorefrontFacade.make(
           catalog, pricing, customers, identity, artwork, ordering.carts, ordering.checkoutOptions, ordering.orders,
-          manufacturing, ids, blobs,
+          manufacturing, ids, blobs, companyRegistry = companyRegistry,
         ),
-        BackofficeFacade.make(catalog, pricing, customers, identity, ordering.orders, ordering.checkoutOptions, artwork, blobs),
+        BackofficeFacade.make(
+          catalog, pricing, customers, identity, ordering.orders, ordering.checkoutOptions, artwork, blobs,
+          companyRegistry = companyRegistry,
+        ),
       )
 
   /** DB Seeder: fills an EMPTY database with the `backend/sample` showcase fixtures (idempotent). */
@@ -107,10 +121,14 @@ object AppRuntime:
                    )
     yield ()
 
-  def postgres(cfg: AppConfig, dbConfig: DbConfig)(using Frame): AppRuntime < (Async & Scope & Abort[DbError]) =
+  def postgres(
+      cfg: AppConfig,
+      dbConfig: DbConfig,
+      companyRegistry: CompanyRegistry = PlatformAresRegistry.live(),
+  )(using Frame): AppRuntime < (Async & Scope & Abort[DbError]) =
     for
       db  <- Database.init(dbConfig, migrationSets)
-      svc <- postgresServices(db, new LocalFileBlobStorage(cfg.blobDir, Some(cfg.blobPublicBaseUrl)))
+      svc <- postgresServices(db, new LocalFileBlobStorage(cfg.blobDir, Some(cfg.blobPublicBaseUrl)), companyRegistry)
       _   <- Effects.when(cfg.seed)(seedIfEmpty(db, svc.identity))
     yield AppRuntime(
       svc.storefront,

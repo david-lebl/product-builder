@@ -42,6 +42,7 @@ object StorefrontApiCodecs:
   given Schema[CheckoutOptionsRequest]       = Schema.derived
   given Schema[CheckoutPreviewRequest]       = Schema.derived
   given Schema[UpdateAddressesRequest]       = Schema.derived
+  given Schema[CompanyLookupRequest]         = Schema.derived
   given Schema[DraftArtworkRequest]          = Schema.derived
   given Schema[OrderLineArtworkRequest]      = Schema.derived
   given Schema[ReuploadArtworkRequest]       = Schema.derived

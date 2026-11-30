@@ -128,6 +128,7 @@ trait BackofficeFacade:
   def grantCustomerPaymentTerms(token: SessionToken, id: CustomerId, terms: PaymentTerms): CustomerView < (Async & Abort[BackofficeError])
   def updateCustomerProfile(token: SessionToken, cmd: UpdateCustomerProfileCmd): CustomerView < (Async & Abort[BackofficeError])
   def addCustomerNote(token: SessionToken, id: CustomerId, text: NonEmptyString): CustomerView < (Async & Abort[BackofficeError])
+  def lookupCompanyByIdentifier(token: SessionToken, identifier: String): CompanyRegistryEntry < (Async & Abort[BackofficeError])
 
   // ── 8. Staff Directory & Store Delivery / Bank Settings ────────────────────
   def listStaffMembers(token: SessionToken): List[StaffMemberView] < (Async & Abort[BackofficeError])
@@ -153,8 +154,9 @@ object BackofficeFacade:
       checkoutOptions: CheckoutOptionsService,
       artwork: ArtworkService,
       blobs: BlobStorage,
+      companyRegistry: CompanyRegistry = CompanyRegistry.empty,
   ): BackofficeFacade =
-    new BackofficeFacadeLive(catalog, pricing, customers, identity, orders, checkoutOptions, artwork, blobs)
+    new BackofficeFacadeLive(catalog, pricing, customers, identity, orders, checkoutOptions, artwork, blobs, companyRegistry)
 
 final class BackofficeFacadeLive(
     catalogService: CatalogService,
@@ -165,6 +167,7 @@ final class BackofficeFacadeLive(
     checkoutOptionsService: CheckoutOptionsService,
     artworkService: ArtworkService,
     blobStorage: BlobStorage,
+    companyRegistry: CompanyRegistry = CompanyRegistry.empty,
 ) extends BackofficeFacade:
 
   private val AnyStaffRoles: Set[EmployeeRole]     = EmployeeRole.values.toSet
@@ -829,6 +832,13 @@ final class BackofficeFacadeLive(
                .addNote(id, text, Some(emp.employeeId), Some(emp.displayName))
                .mapAbort(BackofficeError.CustomerFailure.apply)
     yield res
+
+  override def lookupCompanyByIdentifier(
+      token: SessionToken,
+      identifier: String,
+  ): CompanyRegistryEntry < (Async & Abort[BackofficeError]) =
+    authorize(token, AnyStaffRoles) *>
+      companyRegistry.lookup(identifier).mapAbort(BackofficeError.CompanyRegistryFailure.apply)
 
   // ── 8. Staff Directory & Store Delivery / Bank Settings ────────────────────
 

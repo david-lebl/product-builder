@@ -9,6 +9,9 @@ import mpbuilder.admin.port.BackofficeClient
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
 import mpbuilder.admin.theme.AdminTheme
 import mpbuilder.backoffice.BackofficeFacade
+import mpbuilder.customers.CompanyRegistry
+import mpbuilder.customers.ares.PlatformAresRegistry
+import mpbuilder.customers.sample.SampleCompanyRegistry
 import mpbuilder.identity.sample.InMemoryOtpInbox
 import mpbuilder.sample.SampleShowcaseRuntime
 import mpbuilder.shared.{Currency, DesignId, Language}
@@ -53,7 +56,8 @@ object Main extends KyoApp:
       case None => bootInMemoryClients
 
   private def bootInMemoryClients: (StorefrontClient, BackofficeClient) < Async =
-    SampleShowcaseRuntime.make().map { rt =>
+    val registry = CompanyRegistry.withFallback(PlatformAresRegistry.live(), SampleCompanyRegistry.mock)
+    SampleShowcaseRuntime.make(companyRegistry = registry).map { rt =>
       (
         StorefrontClient.fromFacade(rt.storefront, rt.otpInbox.codeFor),
         BackofficeClient.fromFacade(rt.backoffice),

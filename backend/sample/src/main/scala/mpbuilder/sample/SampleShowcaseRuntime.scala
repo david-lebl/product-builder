@@ -5,8 +5,8 @@ import mpbuilder.artwork.sample.ArtworkSampleWiring
 import mpbuilder.backoffice.BackofficeFacade
 import mpbuilder.catalog.*
 import mpbuilder.catalog.sample.CatalogSampleWiring
-import mpbuilder.customers.CustomerService
-import mpbuilder.customers.sample.CustomerSampleWiring
+import mpbuilder.customers.{CompanyRegistry, CustomerService}
+import mpbuilder.customers.sample.{CustomerSampleWiring, SampleCompanyRegistry}
 import mpbuilder.identity.IdentityService
 import mpbuilder.identity.sample.{IdentitySampleWiring, InMemoryOtpInbox}
 import mpbuilder.manufacturing.ManufacturingService
@@ -34,6 +34,7 @@ final case class ShowcaseRuntime(
     manufacturing: ManufacturingService,
     blobs: BlobStorage,
     idSequence: IdSequence,
+    companyRegistry: CompanyRegistry,
     storefront: StorefrontFacade,
     backoffice: BackofficeFacade,
 )
@@ -57,6 +58,7 @@ object SampleShowcaseRuntime:
       busyPeriods: List[BusyPeriodMultiplier] = Nil,
       seedSampleOrders: Boolean = true,
       blobStorage: => BlobStorage < Sync = BlobStorage.inMemory(),
+      companyRegistry: CompanyRegistry = SampleCompanyRegistry.mock,
   ): ShowcaseRuntime < Async =
     for
       bus              <- EventBus.init
@@ -75,14 +77,15 @@ object SampleShowcaseRuntime:
                           )
       storefront        = StorefrontFacade.make(
                             catalog, pricing, customers, identity, artwork, ordering.carts, ordering.checkoutOptions,
-                            ordering.orders, manufacturing, ids, blobs,
+                            ordering.orders, manufacturing, ids, blobs, companyRegistry = companyRegistry,
                           )
       backoffice        = BackofficeFacade.make(
                             catalog, pricing, customers, identity, ordering.orders, ordering.checkoutOptions, artwork, blobs,
+                            companyRegistry = companyRegistry,
                           )
     yield ShowcaseRuntime(
       bus, catalog, pricing, customers, identity, inbox, artwork, ordering.carts, ordering.checkoutOptions, ordering.orders,
-      manufacturing, blobs, ids, storefront, backoffice,
+      manufacturing, blobs, ids, companyRegistry, storefront, backoffice,
     )
 
 /** Error union returned by high-level showcase orchestration operations. */

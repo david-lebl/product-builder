@@ -267,6 +267,9 @@ object AdminTranslations:
       |adm-cust-f-company = Company name
       |adm-cust-f-regno = Reg. No. (IČO)
       |adm-cust-f-vat = VAT ID (DIČ)
+      |adm-cust-ares-hint = Enter IČO or DIČ to autofill company & billing address from ARES
+      |adm-cust-ares-btn = Fill from ARES
+      |adm-cust-ares-loading = Looking up…
       |adm-cust-f-first = First name
       |adm-cust-f-last = Last name
       |adm-cust-f-email = Email
@@ -547,6 +550,9 @@ object AdminTranslations:
       |adm-cust-f-company = Název firmy
       |adm-cust-f-regno = IČO
       |adm-cust-f-vat = DIČ
+      |adm-cust-ares-hint = Zadejte IČO nebo DIČ pro doplnění firmy a fakturační adresy z ARES
+      |adm-cust-ares-btn = Doplnit z ARES
+      |adm-cust-ares-loading = Hledám…
       |adm-cust-f-first = Jméno
       |adm-cust-f-last = Příjmení
       |adm-cust-f-email = E-mail

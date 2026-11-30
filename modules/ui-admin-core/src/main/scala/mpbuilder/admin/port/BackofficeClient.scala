@@ -126,6 +126,7 @@ trait BackofficeClient:
   def grantCustomerPaymentTerms(token: SessionToken, id: CustomerId, terms: PaymentTerms): CustomerView < (Abort[BackofficeError] & Async)
   def updateCustomerProfile(token: SessionToken, cmd: UpdateCustomerProfileCmd): CustomerView < (Abort[BackofficeError] & Async)
   def addCustomerNote(token: SessionToken, id: CustomerId, text: NonEmptyString): CustomerView < (Abort[BackofficeError] & Async)
+  def lookupCompanyByIdentifier(token: SessionToken, identifier: String): CompanyRegistryEntry < (Abort[BackofficeError] & Async)
 
   // ── 8. Staff Directory & Store Delivery / Bank Settings ────────────────────
   def listStaffMembers(token: SessionToken): List[StaffMemberView] < (Abort[BackofficeError] & Async)
@@ -332,6 +333,9 @@ object BackofficeClient:
 
     override def addCustomerNote(token: SessionToken, id: CustomerId, text: NonEmptyString) =
       facade.addCustomerNote(token, id, text)
+
+    override def lookupCompanyByIdentifier(token: SessionToken, identifier: String) =
+      facade.lookupCompanyByIdentifier(token, identifier)
 
     override def listStaffMembers(token: SessionToken) =
       facade.listStaffMembers(token)

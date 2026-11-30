@@ -349,6 +349,11 @@ final class BackofficeRoutes private[backoffice] (f: BackofficeFacade):
       .response(_.bodyJson[CustomerView]).apiErrors
       .doc(Tags.Customers, "Add an account note")
       .handler(req => authed(req.fields.authorization)(t => ok(f.addCustomerNote(t, req.fields.customerId, req.fields.body.text)))),
+    HttpRoute.postRaw(base / "customers" / "registry-lookup")
+      .request(_.headerOpt[String]("authorization", "Authorization").bodyJson[CompanyLookupRequest])
+      .response(_.bodyJson[CompanyRegistryEntry]).apiErrors
+      .doc(Tags.Customers, "Look up Czech company details & billing address from ARES by IČO or DIČ")
+      .handler(req => authed(req.fields.authorization)(t => ok(f.lookupCompanyByIdentifier(t, req.fields.body.identifier)))),
   )
 
   private def staffRoutes: Seq[HttpHandler[?, ?, ?]] = Seq(

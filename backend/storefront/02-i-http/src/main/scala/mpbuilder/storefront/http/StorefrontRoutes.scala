@@ -5,7 +5,7 @@ import api.*
 import api.StorefrontApi.Tags
 import api.StorefrontApiCodecs.given
 import mpbuilder.artwork.ArtworkSubmissionView
-import mpbuilder.customers.CustomerView
+import mpbuilder.customers.{CompanyRegistryEntry, CustomerView}
 import kyo.*
 import mpbuilder.api.server.ApiServer.*
 import mpbuilder.catalog.*
@@ -231,6 +231,10 @@ final class StorefrontRoutes private[storefront] (facade: StorefrontFacade):
         )
       },
     // ── Draft artwork (product builder, before checkout)
+    HttpRoute.postRaw(base / "company-registry" / "lookup").request(_.bodyJson[CompanyLookupRequest])
+      .response(_.bodyJson[CompanyRegistryEntry]).apiErrors
+      .doc(Tags.Checkout, "Look up Czech company details & billing address from ARES by IČO or DIČ")
+      .handler(req => ok(facade.lookupCompanyByIdentifier(req.fields.body.identifier))),
     HttpRoute.postRaw(base / "artwork" / "drafts").request(_.bodyJson[DraftArtworkRequest])
       .response(_.bodyJson[ArtworkSubmissionView]).apiErrors
       .doc(Tags.Artwork, "Upload draft artwork with automated preflight")

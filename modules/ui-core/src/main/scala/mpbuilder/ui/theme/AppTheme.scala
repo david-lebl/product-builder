@@ -645,6 +645,61 @@ object AppTheme:
         "mp-field",
         Style.column.gap(6.px).flexGrow(1.0).minWidth(0.px),
       )
+      // ARES IČO/DIČ autofill strip (shared by Storefront Checkout & Backoffice Customer forms)
+      .rule(
+        "mp-ares-box",
+        Style.column
+          .gap(10.px)
+          .width(100.pct)
+          .padding(12.px, 14.px)
+          .rounded(12.px)
+          .bg(surfaceAlt)
+          .border(1.px, Palette.border),
+      )
+      .rule(
+        "mp-ares-head",
+        Style.row
+          .align(Alignment.center)
+          .gap(6.px)
+          .fontSize(12.px)
+          .fontWeight(FontWeight.w700)
+          .color(inkSecondary),
+      )
+      .rule(
+        "mp-ares-row",
+        Style.row
+          .flexWrap(FlexWrap.wrap)
+          .align(Alignment.end)
+          .gap(10.px)
+          .width(100.pct),
+      )
+      .rule(
+        "mp-ares-action",
+        Style.flexShrink(0.0).whiteSpace(WhiteSpace.noWrap),
+      )
+      .rule(
+        "mp-ares-status",
+        Style.row
+          .align(Alignment.center)
+          .gap(6.px)
+          .padding(6.px, 10.px)
+          .rounded(8.px)
+          .fontSize(12.px)
+          .fontWeight(FontWeight.w600)
+          .lineHeight(1.35),
+      )
+      .rule(
+        "mp-ares-status-loading",
+        Style.bg(brandSoft).color(brandDark).border(1.px, brandBorder),
+      )
+      .rule(
+        "mp-ares-status-ok",
+        Style.bg(emeraldSoft).color(emeraldInk).border(1.px, emeraldBorder),
+      )
+      .rule(
+        "mp-ares-status-err",
+        Style.bg(roseSoft).color(roseInk).border(1.px, roseBorder),
+      )
       // Configurator price dock (mobile / tablet only; shown by the <= 960px media block)
       .rule("mp-cfg-dock", Style.displayNone)
       .rule("mp-cfg-dock-backdrop", Style.displayNone)

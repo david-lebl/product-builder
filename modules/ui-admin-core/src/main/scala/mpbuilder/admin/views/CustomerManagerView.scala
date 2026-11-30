@@ -44,14 +44,14 @@ object CustomerManagerView:
       dialog         <- ConfirmDialog.Handle.make
       actionMenu     <- ActionMenu.Handle.make
       detailTabRef   <- Signal.initRef[DetailTab](DetailTab.Profile)
-      editingRef     <- Signal.initRef[Option[(CustomerId, Section)]](None)
-      profileDraft   <- Signal.initRef[Option[ProfileDraft]](None)
+      profileRefs    <- CustomerProfileTab.Refs.make
       pendingTierRef <- Signal.initRef[Option[(CustomerId, CustomerTier)]](None)
       termsRef       <- Signal.initRef[Option[TermsDraft]](None)
       createRefs     <- CustomerCreateForm.Refs.make
       noteRef        <- Signal.initRef("")
     yield
-      val profileRefs    = CustomerProfileTab.Refs(editingRef, profileDraft)
+      val editingRef     = profileRefs.editing
+      val profileDraft   = profileRefs.draft
       val commercialRefs = CustomerCommercialTab.Refs(pendingTierRef, termsRef)
 
       val resetDetailState: Unit < Async =
@@ -59,6 +59,7 @@ object CustomerManagerView:
           _ <- actionMenu.close
           _ <- editingRef.set(None)
           _ <- profileDraft.set(None)
+          _ <- profileRefs.aresStatus.set(mpbuilder.ui.components.AresAutofill.AresStatus.Idle)
           _ <- pendingTierRef.set(None)
           _ <- termsRef.set(None)
           _ <- noteRef.set("")

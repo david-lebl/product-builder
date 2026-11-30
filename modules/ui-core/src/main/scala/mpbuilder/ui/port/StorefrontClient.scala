@@ -180,6 +180,8 @@ trait StorefrontClient:
       defaultShippingIndex: Option[Int],
   ): CustomerView < (Abort[StorefrontError] & Async)
 
+  def lookupCompanyByIdentifier(identifier: String): CompanyRegistryEntry < (Abort[StorefrontError] & Async)
+
   def getOrderPaymentInstructions(
       sessionToken: SessionToken,
       orderId: OrderId,
@@ -419,6 +421,9 @@ object StorefrontClient:
         defaultShippingIndex: Option[Int],
     ): CustomerView < (Abort[StorefrontError] & Async) =
       facade.updateMyAddresses(sessionToken, billingAddress, shippingAddresses, defaultShippingIndex)
+
+    override def lookupCompanyByIdentifier(identifier: String): CompanyRegistryEntry < (Abort[StorefrontError] & Async) =
+      facade.lookupCompanyByIdentifier(identifier)
 
     override def getOrderPaymentInstructions(
         sessionToken: SessionToken,

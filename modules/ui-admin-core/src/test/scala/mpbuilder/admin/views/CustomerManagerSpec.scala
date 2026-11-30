@@ -175,10 +175,65 @@ class CustomerManagerSpec extends Test[Any]:
         yield
           assert(en.contains("cust-atelier-nova"))
           assert(en.contains("Atelier Nova s.r.o.")) // company placeholder → company block shown for Business
+          assert(en.contains("Fill from ARES"))
+          assert(cs.contains("Doplnit z ARES"))
+          assert(en.indexOf("Reg. No. (IČO)") < en.indexOf("Company name"))
           assert(!ind.contains("Atelier Nova s.r.o."))
           assert(noMissingKeys(en) && noMissingKeys(cs) && noMissingKeys(ind))
           assert(d.companyName == "Ateliér Nová" && d.segment == CustomerSegment.Individual)
           assert(d0 == RegisterDraft())
+      }
+    }
+
+    "autofills company name, IČO, DIČ and billing address from ARES by IČO or DIČ (and handles errors)" in {
+      withState { (state, i18n) =>
+        for
+          refs <- CustomerCreateForm.Refs.make
+          // 1. Lookup by IČO (with spaces)
+          _     <- refs.regNo.set("270 82 440")
+          _     <- refs.lastEditedIsIco.set(true)
+          _     <- I18n.let(i18n.handle)(refs.autofillFromAres(state, Language.En))
+          d1    <- refs.draft
+          st1   <- refs.aresStatus.get
+          // 2. Lookup by DIČ (after editing DIČ even while old IČO is still present)
+          _     <- refs.vatId.set("cz26168685")
+          _     <- refs.lastEditedIsIco.set(false)
+          _     <- I18n.let(i18n.handle)(refs.autofillFromAres(state, Language.Cs))
+          d2    <- refs.draft
+          st2   <- refs.aresStatus.get
+          // 3. Non-VAT payer clears stale DIČ
+          _     <- refs.regNo.set("01234567")
+          _     <- refs.lastEditedIsIco.set(true)
+          _     <- I18n.let(i18n.handle)(refs.autofillFromAres(state, Language.En))
+          d3    <- refs.draft
+          // 4. Birth-number DIČ produces a helpful localized error
+          _     <- refs.vatId.set("CZ8001011234")
+          _     <- refs.lastEditedIsIco.set(false)
+          _     <- I18n.let(i18n.handle)(refs.autofillFromAres(state, Language.Cs))
+          stErr <- refs.aresStatus.get
+          formEn <- renderHtml(CustomerCreateForm.render(state, refs, Language.En, _ => Kyo.unit, Kyo.unit), i18n)
+          _      <- I18n.let(i18n.handle)(state.setLanguage(Language.Cs))
+          formCs <- renderHtml(CustomerCreateForm.render(state, refs, Language.Cs, _ => Kyo.unit, Kyo.unit), i18n)
+        yield
+          assert(d1.companyName == "Alza.cz a.s.")
+          assert(d1.regNo == "27082440")
+          assert(d1.vatId == "CZ27082440")
+          assert(d1.billing.street == "Jankovcova 1522/53")
+          assert(d1.billing.city == "Praha")
+          assert(d1.billing.postalCode == "170 00")
+          assert(st1.toString.contains("Alza.cz a.s."))
+
+          assert(d2.companyName == "Seznam.cz, a.s.")
+          assert(d2.regNo == "26168685")
+          assert(d2.vatId == "CZ26168685")
+          assert(d2.billing.street == "Radlická 3294/10")
+          assert(st2.toString.contains("Doplněno z ARES"))
+
+          assert(d3.companyName == "Studio Šumava s.r.o.")
+          assert(d3.vatId.isEmpty)
+
+          assert(stErr.toString.contains("rodným číslem"))
+          assert(noMissingKeys(formEn) && noMissingKeys(formCs))
       }
     }
 
@@ -198,13 +253,14 @@ class CustomerManagerSpec extends Test[Any]:
           cs      <- renderHtml(CustomerCommercialTab.render(state, c, agrs, stats, refs, canManage = true, Language.Cs), i18n)
           _       <- I18n.let(i18n.handle)(state.setLanguage(Language.En))
           // Profile tab in edit mode renders the form; saving a tag through the state records an audit entry
-          dialog  <- ConfirmDialog.Handle.make
-          editRef <- Signal.initRef[Option[(CustomerId, Section)]](Some(c.id -> Section.Contacts))
-          dRef    <- Signal.initRef[Option[ProfileDraft]](Some(ProfileDraft.from(c, Section.Contacts)))
-          editEn  <- renderHtml(
-                       CustomerProfileTab.render(state, c, custs, Some(Section.Contacts), CustomerProfileTab.Refs(editRef, dRef), dialog, canManage = true, Language.En),
-                       i18n,
-                     )
+          dialog      <- ConfirmDialog.Handle.make
+          profileRefs <- CustomerProfileTab.Refs.make
+          _           <- profileRefs.editing.set(Some(c.id -> Section.Contacts))
+          _           <- profileRefs.draft.set(Some(ProfileDraft.from(c, Section.Contacts)))
+          editEn      <- renderHtml(
+                           CustomerProfileTab.render(state, c, custs, Some(Section.Contacts), profileRefs, dialog, canManage = true, Language.En),
+                           i18n,
+                         )
           ok      <- I18n.let(i18n.handle)(state.updateCustomerProfile(currentCmd(c).copy(tags = c.tags + "vip")))
           after   <- state.customers.get
         yield

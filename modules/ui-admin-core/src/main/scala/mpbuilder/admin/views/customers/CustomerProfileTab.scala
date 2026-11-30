@@ -8,7 +8,8 @@ import mpbuilder.admin.views.customers.CustomerDrafts.*
 import mpbuilder.admin.views.customers.CustomerUi.*
 import mpbuilder.customers.*
 import mpbuilder.shared.*
-import mpbuilder.ui.components.{ConfirmDialog, Controls, Icons}
+import mpbuilder.ui.components.{AresAutofill, ConfirmDialog, Controls, Icons}
+import mpbuilder.ui.components.AresAutofill.AresStatus
 import mpbuilder.ui.components.Icons.Icon
 import mpbuilder.ui.components.CommonComponents.*
 import mpbuilder.ui.theme.AppTheme.*
@@ -25,7 +26,18 @@ private[views] object CustomerProfileTab:
   final case class Refs(
       editing: SignalRef[Option[(CustomerId, Section)]],
       draft: SignalRef[Option[ProfileDraft]],
+      aresStatus: SignalRef[AresStatus],
+      lastEditedIsIco: SignalRef[Boolean],
   )
+
+  object Refs:
+    def make: Refs < Sync =
+      for
+        editing <- Signal.initRef[Option[(CustomerId, Section)]](None)
+        draft   <- Signal.initRef[Option[ProfileDraft]](None)
+        ares    <- Signal.initRef[AresStatus](AresStatus.Idle)
+        pref    <- Signal.initRef(true)
+      yield Refs(editing, draft, ares, pref)
 
   def render(
       state: BackofficeState,
@@ -44,9 +56,14 @@ private[views] object CustomerProfileTab:
     def t(k: String): UI = span(state.i18n.t(k))
 
     def startEdit(sec: Section, f: ProfileDraft => ProfileDraft = identity): Unit < Async =
-      refs.draft.set(Some(f(ProfileDraft.from(c, sec)))).andThen(refs.editing.set(Some(c.id -> sec)))
+      refs.aresStatus
+        .set(AresStatus.Idle)
+        .andThen(refs.lastEditedIsIco.set(true))
+        .andThen(refs.draft.set(Some(f(ProfileDraft.from(c, sec)))))
+        .andThen(refs.editing.set(Some(c.id -> sec)))
 
-    val closeEdit: Unit < Async = refs.draft.set(None).andThen(refs.editing.set(None))
+    val closeEdit: Unit < Async =
+      refs.aresStatus.set(AresStatus.Idle).andThen(refs.draft.set(None)).andThen(refs.editing.set(None))
 
     def save(cmd: UpdateCustomerProfileCmd): Unit < Async =
       state.updateCustomerProfile(cmd).map(ok => (if ok then closeEdit else Kyo.unit): Unit < Async)
@@ -112,10 +129,79 @@ private[views] object CustomerProfileTab:
         sectionCard(Icon.Building, t("adm-cust-sec-company"), if isEditing then UI.empty else editButton(Section.Company), isEditing)(
           if isEditing then
             editor(Section.Company) { (d, errs, upd) =>
-              div.cssClass("mp-field-row")(
-                field(t("adm-cust-f-company"), d.companyName, v => upd(_.copy(companyName = v)), errs.get("companyName"), required = true),
-                field(t("adm-cust-f-regno"), d.regNo, v => upd(_.copy(regNo = v)), errs.get("regNo"), required = true),
-                field(t("adm-cust-f-vat"), d.vatId, v => upd(_.copy(vatId = v)), placeholder = "CZ12345678"),
+              def lookupAres(overrideId: Option[String] = None): Unit < Async =
+                refs.aresStatus.get.flatMap {
+                  case AresStatus.Loading => Kyo.unit
+                  case _ =>
+                    for
+                      preferIco <- refs.lastEditedIsIco.get
+                      queryOpt   = overrideId.map(_.trim).filter(_.nonEmpty).orElse(AresAutofill.pickIdentifier(d.regNo, d.vatId, preferIco))
+                      _ <- (queryOpt match
+                             case None =>
+                               refs.aresStatus.set(AresStatus.Error(AresAutofill.emptyIdentifierMessage(lang)))
+                             case Some(query) =>
+                               for
+                                 _   <- refs.aresStatus.set(AresStatus.Loading)
+                                 res <- state.lookupCompanyByIdentifier(query)
+                                 _ <- (res match
+                                        case Right(entry) =>
+                                          upd(
+                                            _.copy(
+                                              companyName = entry.legalName.value,
+                                              regNo = entry.registrationNumber.value,
+                                              vatId = entry.vatId.map(_.value).getOrElse(""),
+                                              billing = AddressDraft.from(entry.billingAddress),
+                                            )
+                                          ).andThen(
+                                            refs.aresStatus.set(
+                                              AresStatus.Found(AresAutofill.foundSummary(entry, lang, noteAddressSync = true))
+                                            )
+                                          )
+                                        case Left(err) =>
+                                          refs.aresStatus.set(AresStatus.Error(AresAutofill.errorMessage(err, lang)))
+                                      ): Unit < Async
+                               yield ()
+                           ): Unit < Async
+                    yield ()
+                }
+
+              div.style(stackSm)(
+                div.cssClass("mp-ares-box")(
+                  div.cssClass("mp-ares-head")(
+                    Icons(Icon.Sparkles, 14),
+                    span(t("adm-cust-ares-hint")),
+                  ),
+                  div.cssClass("mp-ares-row")(
+                    field(
+                      t("adm-cust-f-regno"),
+                      d.regNo,
+                      v => refs.lastEditedIsIco.set(true).andThen(upd(_.copy(regNo = v))),
+                      errs.get("regNo"),
+                      required = true,
+                      placeholder = "27082440",
+                    ),
+                    field(
+                      t("adm-cust-f-vat"),
+                      d.vatId,
+                      v => refs.lastEditedIsIco.set(false).andThen(upd(_.copy(vatId = v))),
+                      placeholder = "CZ27082440",
+                    ),
+                    refs.aresStatus.render { st =>
+                      val loading = st == AresStatus.Loading
+                      button
+                        .cssClass("mp-btn mp-btn-secondary mp-ares-action")
+                        .disabled(loading)
+                        .onClick(lookupAres())(
+                          Icons(Icon.Search, 14),
+                          if loading then t("adm-cust-ares-loading") else t("adm-cust-ares-btn"),
+                        )
+                    },
+                  ),
+                  refs.aresStatus.render(AresAutofill.statusView(_, lang)),
+                ),
+                div.cssClass("mp-field-row")(
+                  field(t("adm-cust-f-company"), d.companyName, v => upd(_.copy(companyName = v)), errs.get("companyName"), required = true),
+                ),
               )
             }
           else

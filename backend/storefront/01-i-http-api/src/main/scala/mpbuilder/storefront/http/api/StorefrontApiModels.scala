@@ -88,6 +88,8 @@ final case class UpdateAddressesRequest(
     defaultShippingIndex: Option[Int],
 )
 
+final case class CompanyLookupRequest(identifier: String)
+
 final case class DraftArtworkRequest(
     sessionId: NonEmptyString,
     componentKey: ComponentKey,

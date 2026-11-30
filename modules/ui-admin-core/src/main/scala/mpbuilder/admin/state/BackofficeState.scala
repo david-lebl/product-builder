@@ -724,6 +724,20 @@ final class BackofficeState(
   def updateCustomerProfile(cmd: UpdateCustomerProfileCmd): Boolean < Async =
     customerMutation(cmd.id)(tok => client.updateCustomerProfile(tok, cmd))
 
+  /** Looks up Czech company details from ARES by IČO or DIČ without clobbering the global error banner. */
+  def lookupCompanyByIdentifier(identifier: String): Either[CompanyRegistryError, CompanyRegistryEntry] < Async =
+    auth.get.flatMap {
+      case None => Left(CompanyRegistryError.Unavailable("Not authenticated"))
+      case Some(staffAuth) =>
+        Abort.run[BackofficeError](client.lookupCompanyByIdentifier(staffAuth.session.token, identifier)).map {
+          case Result.Success(entry)                                        => Right(entry)
+          case Result.Failure(BackofficeError.CompanyRegistryFailure(err))  => Left(err)
+          case Result.Failure(other)                                        => Left(CompanyRegistryError.Unavailable(other.message))
+          case Result.Panic(ex) =>
+            Left(CompanyRegistryError.Unavailable(Option(ex.getMessage).getOrElse("Unexpected error")))
+        }
+    }
+
   /** Opens a customer's detail in the Customers screen (e.g. from the dashboard approvals queue). */
   def openCustomer(id: CustomerId): Unit < Async =
     selectCustomer(id).andThen(navigate(AdminRoute.Customers))

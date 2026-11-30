@@ -23,6 +23,7 @@ enum BackofficeError(val message: String):
   case CatalogFailure(error: CatalogError)   extends BackofficeError(error.message)
   case PricingFailure(error: PricingError)   extends BackofficeError(error.message)
   case CustomerFailure(error: CustomerError) extends BackofficeError(error.message)
+  case CompanyRegistryFailure(error: CompanyRegistryError) extends BackofficeError(error.message)
   case IdentityFailure(error: IdentityError) extends BackofficeError(error.message)
   case OrderFailure(error: OrderError)       extends BackofficeError(error.message)
   case ArtworkFailure(error: ArtworkError)   extends BackofficeError(error.message)

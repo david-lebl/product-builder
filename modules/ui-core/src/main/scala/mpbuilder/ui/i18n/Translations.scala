@@ -325,6 +325,11 @@ object Translations:
       |checkout-company = Company Name (optional)
       |checkout-ico = Company Reg. No. (IČO)
       |checkout-dic = VAT ID (DIČ)
+      |checkout-ares-title = Buying for a company? Autofill from ARES
+      |checkout-ares-btn = Fill from ARES
+      |checkout-ares-loading = Looking up…
+      |checkout-section-billing = Billing Address
+      |checkout-section-contact = Contact Person
       |checkout-street = Street & Number
       |checkout-city = City
       |checkout-postal = Postal Code
@@ -728,6 +733,11 @@ object Translations:
       |checkout-company = Název firmy (volitelné)
       |checkout-ico = IČO
       |checkout-dic = DIČ
+      |checkout-ares-title = Nakupujete na firmu? Doplnit údaje z ARES
+      |checkout-ares-btn = Doplnit z ARES
+      |checkout-ares-loading = Hledám…
+      |checkout-section-billing = Fakturační adresa
+      |checkout-section-contact = Kontaktní osoba
       |checkout-street = Ulice a číslo popisné
       |checkout-city = Město
       |checkout-postal = PSČ
