@@ -313,7 +313,7 @@ final class StorefrontState(
              case AppRoute.Checkout(_) =>
                checkoutSession.get.flatMap(_.map(_.applyAccountPrefill(this)).getOrElse(Kyo.unit))
              case _ => Kyo.unit
-      msg <- i18n.now("auth-welcome-toast", Dict("name" -> result.session.principal.displayName.value))
+      msg <- i18n.now("auth-welcome-toast", Dict("name" -> result.session.displayName.fold("")(_.value)))
       _   <- showToast(msg)
     yield ()
 

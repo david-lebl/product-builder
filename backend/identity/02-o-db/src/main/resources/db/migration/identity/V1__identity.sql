@@ -1,4 +1,4 @@
--- Identity bounded context: password credentials (customers + staff), OTP challenges, sessions.
+-- Identity bounded context: password credentials (customers + staff), OTP challenges, sessions (guest + signed-in).
 -- Key/query columns are relational & indexed; the full aggregate lives in `doc` (JSONB).
 
 CREATE TABLE identity.password_credentials (
@@ -20,13 +20,14 @@ CREATE TABLE identity.otp_challenges (
 );
 CREATE INDEX otp_challenges_expires_idx ON identity.otp_challenges (expires_at);
 
+-- A session's subject is a guest or an authenticated principal (customer / employee).
 CREATE TABLE identity.sessions (
     token           TEXT        PRIMARY KEY,
-    principal_kind  TEXT        NOT NULL,
-    principal_ref   TEXT        NOT NULL,
+    subject_kind    TEXT        NOT NULL CHECK (subject_kind IN ('Guest', 'Customer', 'Employee')),
+    subject_ref     TEXT        NOT NULL,
     expires_at      TIMESTAMPTZ NOT NULL,
     revoked         BOOLEAN     NOT NULL,
     doc             JSONB       NOT NULL
 );
-CREATE INDEX sessions_principal_idx ON identity.sessions (principal_kind, principal_ref);
+CREATE INDEX sessions_subject_idx ON identity.sessions (subject_kind, subject_ref);
 CREATE INDEX sessions_expires_idx ON identity.sessions (expires_at);

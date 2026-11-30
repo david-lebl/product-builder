@@ -186,8 +186,8 @@ object StorefrontApp:
                     .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
                     .style(Style.padding(3.px, 10.px, 3.px, 3.px).gap(8.px).rounded(999.px))
                     .onClick(state.openAccount)(
-                      Controls.avatar(sess.principal.displayName.value, "sm"),
-                      span(sess.principal.displayName.value).cssClass("mp-nav-label").style(Style.fontSize(13.px).fontWeight(FontWeight.w700).color(ink)),
+                      Controls.avatar(sess.displayName.fold("")(_.value), "sm"),
+                      span(sess.displayName.fold("")(_.value)).cssClass("mp-nav-label").style(Style.fontSize(13.px).fontWeight(FontWeight.w700).color(ink)),
                       custOpt match
                         case Some(c) => tierBadge(c.tier, compact = true)
                         case None    => UI.empty,
@@ -243,9 +243,9 @@ object StorefrontApp:
           sessOpt match
             case Some(sess) =>
               div.style(rowMd.padding(4.px, 4.px, 10.px, 4.px).borderBottom(1.px, Palette.border))(
-                Controls.avatar(sess.principal.displayName.value, "lg"),
+                Controls.avatar(sess.displayName.fold("")(_.value), "lg"),
                 div.style(stackXs)(
-                  span(sess.principal.displayName.value).style(Style.fontWeight(FontWeight.w700).fontSize(15.px)),
+                  span(sess.displayName.fold("")(_.value)).style(Style.fontWeight(FontWeight.w700).fontSize(15.px)),
                   custOpt.fold(UI.empty: UI)(c => tierBadge(c.tier, compact = true)),
                 ),
               )

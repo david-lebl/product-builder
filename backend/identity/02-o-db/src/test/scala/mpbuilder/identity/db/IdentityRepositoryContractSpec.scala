@@ -74,17 +74,21 @@ class IdentityRepositoryContractSpec extends Test[Any]:
         yield assert(back.contains(ch.copy(attempts = 2)))
       }
 
-      "sessions: save, find, revoke" in {
+      "sessions: save, find, revoke (authenticated and guest subjects)" in {
         for
-          repo <- fresh.map(_.sessions)
-          sess  = StoredSession(SessionToken.unsafe("tok-1"), employee, AuthMethod.Password, now, now.plusSeconds(3600))
-          _    <- repo.save(sess)
-          a    <- repo.findByToken(sess.token)
-          _    <- repo.revoke(sess.token)
-          b    <- repo.findByToken(sess.token)
-          _    <- repo.revoke(SessionToken.unsafe("missing"))
+          repo  <- fresh.map(_.sessions)
+          sess   = StoredSession(SessionToken.unsafe("tok-1"), SessionSubject.Authenticated(employee, AuthMethod.Password), now, now.plusSeconds(3600))
+          guest  = StoredSession(SessionToken.unsafe("tok-2"), SessionSubject.Guest(GuestId.unsafe("guest-1")), now, now.plusSeconds(3600))
+          _     <- repo.save(sess)
+          _     <- repo.save(guest)
+          a     <- repo.findByToken(sess.token)
+          g     <- repo.findByToken(guest.token)
+          _     <- repo.revoke(sess.token)
+          b     <- repo.findByToken(sess.token)
+          _     <- repo.revoke(SessionToken.unsafe("missing"))
         yield
           assert(a.contains(sess))
+          assert(g.contains(guest))
           assert(b.exists(_.revoked))
       }
     }

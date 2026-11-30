@@ -115,6 +115,8 @@ object IdentitySampleWiring:
         tokenGen = new TokenGenerator:
           override def generateSessionToken: SessionToken < Async =
             seqRef.incrementAndGet.map(n => SessionToken.unsafe(s"sess-token-$n"))
+          override def generateGuestId: GuestId < Async =
+            seqRef.incrementAndGet.map(n => GuestId.unsafe(s"guest-$n"))
           override def generateOtpChallengeId: OtpChallengeId < Async =
             seqRef.incrementAndGet.map(n => OtpChallengeId.unsafe(s"otp-ch-$n"))
           override def generateOtpCode: OtpCode < Async =

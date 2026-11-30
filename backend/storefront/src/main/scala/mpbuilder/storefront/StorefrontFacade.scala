@@ -423,7 +423,7 @@ final class StorefrontFacadeLive(
   override def loginWithPassword(email: EmailAddress, rawPassword: NonEmptyString): AuthResult < (Async & Abort[StorefrontError]) =
     for
       session  <- identityService.loginWithPassword(email, rawPassword).mapAbort(StorefrontError.IdentityFailure.apply)
-      customer <- loadCustomerForPrincipal(session.principal)
+      customer <- loadCustomer(session)
     yield AuthResult(session, customer)
 
   override def requestCustomerOtp(identifier: LoginIdentifier): OtpChallengeView < (Async & Abort[StorefrontError]) =
@@ -432,13 +432,13 @@ final class StorefrontFacadeLive(
   override def verifyOtp(challengeId: OtpChallengeId, code: OtpCode): AuthResult < (Async & Abort[StorefrontError]) =
     for
       session  <- identityService.verifyOtp(challengeId, code).mapAbort(StorefrontError.IdentityFailure.apply)
-      customer <- loadCustomerForPrincipal(session.principal)
+      customer <- loadCustomer(session)
     yield AuthResult(session, customer)
 
   override def currentCustomer(sessionToken: SessionToken): CustomerView < (Async & Abort[StorefrontError]) =
     for
       session <- identityService.validateSession(sessionToken).mapAbort(StorefrontError.IdentityFailure.apply)
-      cid     <- session.principal.customerIdOpt.orFail(StorefrontError.NotACustomerSession)
+      cid     <- session.customerId.orFail(StorefrontError.NotACustomerSession)
       cust    <- customerService.getById(cid).mapAbort(StorefrontError.CustomerFailure.apply)
     yield cust
 
@@ -934,11 +934,11 @@ final class StorefrontFacadeLive(
       case Some(tok) =>
         for
           session  <- identityService.validateSession(tok).mapAbort(StorefrontError.IdentityFailure.apply)
-          customer <- loadCustomerForPrincipal(session.principal)
+          customer <- loadCustomer(session)
         yield customer
 
-  private def loadCustomerForPrincipal(principal: Principal): Option[CustomerView] < (Async & Abort[StorefrontError]) =
-    principal.customerIdOpt match
+  private def loadCustomer(session: AuthSession): Option[CustomerView] < (Async & Abort[StorefrontError]) =
+    session.customerId match
       case None      => Kyo.lift(None)
       case Some(cid) => customerService.getById(cid).mapAbort(StorefrontError.CustomerFailure.apply).map(Some(_))
 
