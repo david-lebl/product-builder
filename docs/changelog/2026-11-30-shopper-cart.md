@@ -33,7 +33,7 @@ the customer, and a reload resumes the cart with the session.
 
 - `POST /carts` is gone: the first `POST /cart/lines` creates the cart.
 - `GET|POST|PUT|PATCH|DELETE /carts/{cartId}/…` → the same operations on `/cart/…`, with the session token.
-- `CheckoutSource.FromCart` is a plain value (`{"FromCart":{}}`), `CartView` has `owner` instead of
+- `CheckoutSource.FromCart` carries no cart id, `CartView` has `owner` instead of
   `id` / `customerId`.
 
 ## Tests
