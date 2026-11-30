@@ -15,6 +15,10 @@ import mpbuilder.platform.PostgresTestSupport
 import mpbuilder.platform.db.DbConfig
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
+import mpbuilder.storefront.http.api.{DraftArtworkRequest, StorefrontApi}
+import mpbuilder.storefront.http.api.StorefrontApiCodecs.given
+import mpbuilder.api.server.{UploadRateLimit, UploadRateLimiter}
+import mpbuilder.json.JsonSupport
 
 import java.net.URI
 import java.net.http.{HttpClient as JHttpClient, HttpRequest as JHttpRequest, HttpResponse as JHttpResponse}
@@ -29,9 +33,24 @@ class PlatformE2ESpec extends Test[Any]:
 
   /** Plain JDK client, independent of the code under test. */
   private def httpGet(url: String)(using Frame): (Int, Array[Byte], String) < Sync =
+    httpGetHeaders(url).map((status, body, headers) => (status, body, headers.getOrElse("content-type", "")))
+
+  private def httpGetHeaders(url: String)(using Frame): (Int, Array[Byte], Map[String, String]) < Sync =
     Sync.defer {
       val res = JHttpClient.newHttpClient().send(JHttpRequest.newBuilder(URI.create(url)).GET().build(), JHttpResponse.BodyHandlers.ofByteArray())
-      (res.statusCode(), res.body(), res.headers().firstValue("Content-Type").orElse(""))
+      val headers = Map.from(
+        scala.jdk.CollectionConverters.MapHasAsScala(res.headers().map()).asScala.map((k, v) => k.toLowerCase -> v.get(0))
+      )
+      (res.statusCode(), res.body(), headers)
+    }
+
+  private def httpPostJson(url: String, json: String)(using Frame): Int < Sync =
+    Sync.defer {
+      val req = JHttpRequest.newBuilder(URI.create(url))
+        .header("Content-Type", "application/json")
+        .POST(JHttpRequest.BodyPublishers.ofString(json))
+        .build()
+      JHttpClient.newHttpClient().send(req, JHttpResponse.BodyHandlers.discarding()).statusCode()
     }
 
   /** What a browser on another origin sends before a JSON POST carrying a bearer token. */
@@ -41,7 +60,7 @@ class PlatformE2ESpec extends Test[Any]:
         .method("OPTIONS", JHttpRequest.BodyPublishers.noBody())
         .header("Origin", "http://localhost:3000")
         .header("Access-Control-Request-Method", "POST")
-        .header("Access-Control-Request-Headers", "content-type,authorization")
+        .header("Access-Control-Request-Headers", "content-type,authorization,x-draft-session")
         .build()
       val res = JHttpClient.newHttpClient().send(req, JHttpResponse.BodyHandlers.discarding())
       def h(name: String) = Option(res.headers().firstValue(name).orElse(null))
@@ -49,8 +68,8 @@ class PlatformE2ESpec extends Test[Any]:
     }
 
   /** Boots the kyo-http server for a runtime on a random port (closed with the scope) and returns HTTP-backed facades. */
-  def serve(rt: AppRuntime)(using Frame): Clients < (Async & Scope & Abort[Any]) =
-    val handlers = ApiHttpServer.handlers(rt.storefront, rt.backoffice, rt.blobs, rt.storageLabel, rt.readiness())
+  def serve(rt: AppRuntime, limiter: Option[UploadRateLimiter] = None)(using Frame): Clients < (Async & Scope & Abort[Any]) =
+    val handlers = ApiHttpServer.handlers(rt.storefront, rt.backoffice, rt.blobs, rt.storageLabel, rt.readiness(), limiter)
     ApiHttpServer.start(handlers, HttpConfig(host = "127.0.0.1", port = 0)).map { server =>
       val base = s"http://127.0.0.1:${server.port}"
       Clients(
@@ -78,8 +97,9 @@ class PlatformE2ESpec extends Test[Any]:
       badLogin <- c.sf.loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("wrong")).either
       auth     <- c.sf.loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
       me       <- c.sf.currentCustomer(auth.session.token)
+      draftSess = NonEmptyString.unsafe(s"e2e-draft-session-$tag")
       draft    <- c.sf.uploadDraftArtwork(
-                    sessionId = NonEmptyString.unsafe(s"sess-$tag"),
+                    sessionId = draftSess,
                     componentKey = cmd.components.head.key,
                     expectedTrimSize = Dimension2D.unsafeMm(90, 50),
                     expectedPageCount = Some(2),
@@ -92,6 +112,26 @@ class PlatformE2ESpec extends Test[Any]:
                   )
       dlUrl     = draft.latestRevision.file.downloadUrl.map(_.value).getOrElse("")
       blob     <- httpGet(c.baseUrl + dlUrl)
+      // ── Abuse guards over HTTP: content sniffing, ownership via the X-Draft-Session header, safe serving
+      htmlUp   <- c.sf.uploadDraftArtwork(
+                    draftSess, cmd.components.head.key, Dimension2D.unsafeMm(90, 50), Some(2),
+                    ArtworkUploadPayload(
+                      fileName = NonEmptyString.unsafe("page.pdf"),
+                      downloadUrl = Some(NonEmptyString.unsafe(DataUrl.encode("application/pdf", Chunk.from("<html><script>alert(1)</script>".getBytes("UTF-8"))))),
+                    ),
+                  ).either
+      proof    <- c.sf.uploadDraftArtwork(
+                    draftSess, cmd.components.head.key, Dimension2D.unsafeMm(90, 50), Some(2),
+                    ArtworkUploadPayload(
+                      fileName = NonEmptyString.unsafe("proof.svg"),
+                      mimeType = NonEmptyString.unsafe("text/html"),
+                      downloadUrl = Some(NonEmptyString.unsafe(DataUrl.encode("image/svg+xml", Chunk.from("<svg xmlns=\"http://www.w3.org/2000/svg\"/>".getBytes("UTF-8"))))),
+                    ),
+                  )
+      svgBlob  <- httpGetHeaders(c.baseUrl + proof.latestRevision.file.downloadUrl.map(_.value).getOrElse(""))
+      pdfBlob  <- httpGetHeaders(c.baseUrl + dlUrl)
+      foreign  <- c.sf.deleteDraftArtwork(NonEmptyString.unsafe(s"someone-elses-session-$tag"), proof.id).either
+      ownDel   <- c.sf.deleteDraftArtwork(draftSess, proof.id).either
       // ── Checkout as guest
       item      = QuickOrderItem(cmd, Currency.CZK)
       confirm  <- c.sf.submitCheckout(
@@ -134,6 +174,17 @@ class PlatformE2ESpec extends Test[Any]:
       assert(blob._1 == 200)
       assert(blob._2.toSeq == tinyPdf.toSeq)
       assert(blob._3 == "application/pdf")
+      assert(htmlUp.left.exists {
+          case StorefrontError.BlobFailure(_: BlobError.UnsupportedFormat) => true
+          case _                                                           => false
+        })
+      assert(svgBlob._3.get("content-type").contains("image/svg+xml")) // detected type, not the declared text/html
+      assert(svgBlob._3.get("content-disposition").exists(_.startsWith("attachment")))
+      assert(svgBlob._3.get("content-security-policy").exists(_.contains("sandbox")))
+      assert(svgBlob._3.get("x-content-type-options").contains("nosniff"))
+      assert(pdfBlob._3.get("content-disposition").exists(_.startsWith("inline")))
+      assert(foreign == Left(StorefrontError.DraftArtworkNotOwned(proof.id)))
+      assert(ownDel == Right(()))
       assert(custAsStaff.left.exists(_.isInstanceOf[BackofficeError.NotAnEmployeeSession.type]))
       assert(denied.left.exists(_.isInstanceOf[BackofficeError.Forbidden]))
       assert(intake.exists(_.id == orderId))
@@ -169,8 +220,46 @@ class PlatformE2ESpec extends Test[Any]:
         assert(sfPre._1 / 100 == 2)
         assert(sfPre._2.contains("*"))
         assert(sfPre._3.exists(_.toLowerCase.contains("authorization")))
+        assert(sfPre._3.exists(_.toLowerCase.contains("x-draft-session")))
         assert(boPre._1 / 100 == 2)
         assert(boPre._2.contains("*"))
+    }
+
+    "upload routes answer 429 once the upload budget is spent".timeout(2.minutes) in {
+      val tinyLimit = UploadRateLimit(perClientMaxRequests = 1, globalMaxRequests = 2, windowSeconds = 600, trustProxyHeaders = true)
+      val body = JsonSupport.toJson(
+        DraftArtworkRequest(
+          NonEmptyString.unsafe("e2e-rate-limit-session"),
+          ComponentKey.Main,
+          Dimension2D.unsafeMm(90, 50),
+          payload = ArtworkUploadPayload(
+            fileName = NonEmptyString.unsafe("a.pdf"),
+            downloadUrl = Some(NonEmptyString.unsafe(DataUrl.encode("application/pdf", tinyPdf))),
+          ),
+        )
+      )
+      def upload(c: Clients, ip: String) = Sync.defer {
+        val req = JHttpRequest.newBuilder(URI.create(c.baseUrl + StorefrontApi.path("artwork", "drafts")))
+          .header("Content-Type", "application/json")
+          .header("X-Real-IP", ip)
+          .POST(JHttpRequest.BodyPublishers.ofString(body))
+          .build()
+        JHttpClient.newHttpClient().send(req, JHttpResponse.BodyHandlers.discarding()).statusCode()
+      }
+      for
+        rt     <- AppRuntime.memory(appCfg(StorageMode.Memory, None))
+        c      <- serve(rt, Some(UploadRateLimiter(tinyLimit)))
+        first  <- upload(c, "10.0.0.1")
+        again  <- upload(c, "10.0.0.1") // per-client budget (1) spent
+        other  <- upload(c, "10.0.0.2")
+        third  <- upload(c, "10.0.0.3") // global budget (2) spent
+        quote  <- httpPostJson(c.baseUrl + StorefrontApi.path("builder", "quote"), "{}") // non-upload routes are not throttled
+      yield
+        assert(first == 200)
+        assert(again == 429)
+        assert(other == 200)
+        assert(third == 429)
+        assert(quote != 429)
     }
 
     "postgres mode: seeded DB serves the flow, and state survives a full server restart".timeout(5.minutes) in {

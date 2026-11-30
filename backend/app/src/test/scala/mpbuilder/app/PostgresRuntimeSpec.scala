@@ -45,7 +45,7 @@ class PostgresRuntimeSpec extends Test[Any]:
       cmd      = StorefrontTranslators.presetToConfigureCmd(ConfigurationId.unsafe("cfg-pg"), bcCat.id, bcCat.presets.head)
       quote   <- sf.configureAndQuote(cmd, Currency.CZK, ManufacturingSpeed.Standard, None, None, Language.En)
       draft   <- sf.uploadDraftArtwork(
-                   NonEmptyString.unsafe("sess-pg"),
+                   NonEmptyString.unsafe("postgres-runtime-draft-session"),
                    cmd.components.head.key,
                    Dimension2D.unsafeMm(90, 50),
                    Some(2),

@@ -119,10 +119,13 @@ private[artwork] final case class ArtworkSubmission(
       specs: ExtractedFileSpecs,
       reqOpt: Option[PreflightRequirement],
       now: Instant,
+      maxRevisions: Option[Int] = None,
   ): Either[ArtworkError, ArtworkSubmission] =
     status match
       case _: ArtworkStatus.OperatorApproved =>
         Left(ArtworkError.AlreadyFinalized(id, status))
+      case _ if maxRevisions.exists(revisions.size >= _) =>
+        Left(ArtworkError.TooManyRevisions(id, maxRevisions.getOrElse(0)))
       case _ if file.sizeBytes <= 0 =>
         Left(ArtworkError.InvalidFileSize(file.sizeBytes))
       case _ =>
@@ -218,7 +221,7 @@ private[artwork] final class ArtworkServiceLive(
     for
       now <- Effects.now
       sub <- repo.findById(cmd.artworkId).someOrFail(ArtworkError.NotFound(cmd.artworkId))
-      upd <- (sub.addRevision(cmd.file, cmd.extractedSpecs, cmd.requirement, now)).orAbort
+      upd <- (sub.addRevision(cmd.file, cmd.extractedSpecs, cmd.requirement, now, cmd.maxRevisions)).orAbort
       _   <- repo.save(upd)
       _   <- eventBus.publish(ArtworkUploaded(upd.id, upd.owner, upd.componentKey, upd.latest.revisionNumber, now))
     yield upd.toView
@@ -265,6 +268,8 @@ private[artwork] final class ArtworkServiceLive(
   override def reassignOwner(artworkId: ArtworkId, newOwner: ArtworkOwner): ArtworkSubmissionView < (Async & Abort[ArtworkError]) =
     for
       sub <- repo.findById(artworkId).someOrFail(ArtworkError.NotFound(artworkId))
+      // Only drafts are claimable: an artwork already attached to an order line can never be moved elsewhere.
+      _   <- Effects.failUnless(sub.owner.isInstanceOf[ArtworkOwner.DraftSession])(ArtworkError.NotADraft(artworkId, sub.owner))
       upd  = sub.withOwner(newOwner)
       _   <- repo.save(upd)
     yield upd.toView

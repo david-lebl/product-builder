@@ -529,7 +529,10 @@ final class StorefrontState(
       res <- Abort.run[StorefrontError] {
                for
                  cid     <- ensureCartId
-                 updated <- client.addConfiguredProductToCart(cid, cmd, cur, d.speed, Quantity.one, tok, artIds, note)
+                 updated <- client.addConfiguredProductToCart(
+                              cid, cmd, cur, d.speed, Quantity.one, tok, artIds, note,
+                              Option.when(artIds.nonEmpty)(configurator.draftSessionId),
+                            )
                yield updated
              }
       ok <- res match
@@ -566,6 +569,7 @@ final class StorefrontState(
                 copies = Quantity.one,
                 artworkIds = d.artworks.view.mapValues(_.id).toMap,
                 productionNote = note,
+                draftSessionId = Option.when(d.artworks.nonEmpty)(configurator.draftSessionId),
               )
       _ <- configurator.clearDraftArtworks
       _ <- navigate(AppRoute.Checkout(CheckoutSource.QuickSingleLine(item)))

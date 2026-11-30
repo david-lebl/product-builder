@@ -114,6 +114,8 @@ final case class UploadRevisionCmd(
     file: AssetFileMetadata,
     extractedSpecs: ExtractedFileSpecs,
     requirement: Option[PreflightRequirement] = None,
+    /** Upper bound of revisions the submission may hold after this upload (`None` = unlimited, e.g. staff). */
+    maxRevisions: Option[Int] = None,
 )
 
 enum ArtworkError(val message: String):
@@ -129,6 +131,60 @@ enum ArtworkError(val message: String):
       extends ArtworkError(s"Artwork '${id.value}' is already finalized in status $status")
   case CannotDeleteNonDraft(id: ArtworkId, owner: ArtworkOwner)
       extends ArtworkError(s"Artwork '${id.value}' belongs to $owner and cannot be deleted as a draft")
+  case TooManyRevisions(id: ArtworkId, max: Int)
+      extends ArtworkError(s"Artwork '${id.value}' already has the maximum of $max revisions")
+  case NotADraft(id: ArtworkId, owner: ArtworkOwner)
+      extends ArtworkError(s"Artwork '${id.value}' is no longer a draft (owner: $owner)")
+
+// ── Storage Policy (configuration) ──────────────────────────────────────────
+
+/** Per-customer-class limits. */
+final case class ArtworkTierLimits(
+    /** Max size of one original print file. */
+    maxFileBytes: Long,
+    /** Max revisions one artwork submission may accumulate (customer uploads only). */
+    maxRevisionsPerArtwork: Int,
+)
+
+/** Artwork storage rules. The values in use are [[ArtworkStoragePolicy.default]]: plain Scala, so changing a limit
+  * means editing it there and redeploying (one source for the API server and the static demo).
+  *
+  * Formats are content-sniffed ([[FileFormat.sniff]]), so a format listed here is accepted only when the bytes
+  * really are that format. Archives are not a [[FileFormat]] at all and therefore can never be enabled.
+  */
+final case class ArtworkStoragePolicy(
+    allowedFormats: List[FileFormat],
+    previewFormats: List[FileFormat],
+    maxPreviewBytes: Long,
+    /** Individuals and anonymous visitors. */
+    standard: ArtworkTierLimits,
+    /** Active Business / Agency customers. */
+    b2b: ArtworkTierLimits,
+):
+  def limitsFor(isB2b: Boolean): ArtworkTierLimits = if isB2b then b2b else standard
+
+  /** Largest original any caller may upload (staff uploads use it too). */
+  def maxFileBytes: Long = standard.maxFileBytes.max(b2b.maxFileBytes)
+
+  def ingestRules(limits: ArtworkTierLimits): IngestRules =
+    IngestRules(
+      original = UploadRules(allowedFormats.toSet, limits.maxFileBytes),
+      preview = UploadRules(previewFormats.toSet, maxPreviewBytes),
+    )
+
+  /** Largest JSON upload request this policy can produce (base64 inflates by 4/3; +1 MiB for the envelope). */
+  def maxUploadRequestBytes: Long = (maxFileBytes + maxPreviewBytes) / 3 * 4 + ArtworkStoragePolicy.MiB
+
+object ArtworkStoragePolicy:
+  val MiB: Long = 1024L * 1024L
+
+  val default: ArtworkStoragePolicy = ArtworkStoragePolicy(
+    allowedFormats = List(FileFormat.Pdf, FileFormat.Tiff, FileFormat.Png, FileFormat.Jpeg, FileFormat.Svg),
+    previewFormats = List(FileFormat.Png, FileFormat.Jpeg, FileFormat.Webp, FileFormat.Svg),
+    maxPreviewBytes = 2L * MiB,
+    standard = ArtworkTierLimits(maxFileBytes = 50L * MiB, maxRevisionsPerArtwork = 10),
+    b2b = ArtworkTierLimits(maxFileBytes = 100L * MiB, maxRevisionsPerArtwork = 25),
+  )
 
 // ── Domain Events ────────────────────────────────────────────────────────────
 
@@ -163,6 +219,7 @@ trait ArtworkService:
   def approve(artworkId: ArtworkId, operatorId: EmployeeId, overrideWarningsOrFailures: Boolean = false): ArtworkSubmissionView < (Async & Abort[ArtworkError])
   def requestChanges(artworkId: ArtworkId, notes: NonEmptyString): ArtworkSubmissionView < (Async & Abort[ArtworkError])
   def reject(artworkId: ArtworkId, operatorId: EmployeeId, reason: NonEmptyString): ArtworkSubmissionView < (Async & Abort[ArtworkError])
+  /** Claims a draft for a new owner (checkout). Fails with `NotADraft` when the artwork is no longer a draft. */
   def reassignOwner(artworkId: ArtworkId, newOwner: ArtworkOwner): ArtworkSubmissionView < (Async & Abort[ArtworkError])
   def deleteDraft(artworkId: ArtworkId): Unit < (Async & Abort[ArtworkError])
   def getById(artworkId: ArtworkId): ArtworkSubmissionView < (Async & Abort[ArtworkError.NotFound])

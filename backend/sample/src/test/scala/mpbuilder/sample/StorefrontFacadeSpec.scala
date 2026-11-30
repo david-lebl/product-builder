@@ -27,6 +27,9 @@ import java.time.Instant
   */
 class StorefrontFacadeSpec extends Test[Any]:
 
+  private val tinyPdfUrl: NonEmptyString =
+    NonEmptyString.unsafe(DataUrl.encode("application/pdf", Chunk.from("%PDF-1.7\n%%EOF".getBytes("UTF-8"))))
+
   private val validNow = Instant.parse("2025-06-15T12:00:00Z")
 
   private val pragueAddress = Address(
@@ -301,7 +304,7 @@ class StorefrontFacadeSpec extends Test[Any]:
                         fileName = NonEmptyString.unsafe("flyers-draft-press.pdf"),
                         mimeType = NonEmptyString.unsafe("application/pdf"),
                         sizeBytes = 1_850_000L,
-                        downloadUrl = Some(NonEmptyString.unsafe("https://cdn.printcraft.demo/flyers-draft-press.pdf")),
+                        downloadUrl = Some(tinyPdfUrl),
                         previewUrl = Some(NonEmptyString.unsafe("data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=")),
                         resolutionDpi = 300,
                         bleedMm = 3,
@@ -321,6 +324,7 @@ class StorefrontFacadeSpec extends Test[Any]:
                       copies = Quantity.unsafe(1),
                       sessionToken = Some(tok),
                       artworkIds = Map(ComponentKey.Main -> draftArt.id),
+                      draftSessionId = Some(draftSess),
                     )
         _        <- sf.addConfiguredProductToCart(
                       cartId = cartId,
@@ -397,7 +401,7 @@ class StorefrontFacadeSpec extends Test[Any]:
                         fileName = NonEmptyString.unsafe("line2-artwork-v2.pdf"),
                         mimeType = NonEmptyString.unsafe("application/pdf"),
                         sizeBytes = 1_100_000L,
-                        downloadUrl = Some(NonEmptyString.unsafe("https://cdn.printcraft.demo/line2-artwork-v2.pdf")),
+                        downloadUrl = Some(tinyPdfUrl),
                         resolutionDpi = 300,
                         bleedMm = 3,
                         colorSpace = ColorSpace.CMYK,
@@ -607,6 +611,114 @@ class StorefrontFacadeSpec extends Test[Any]:
         // B2B signed-in customer receives lower prices in the matrix
         val b2bStd500 = b2bMatrix.rows.find(_.quantity.value == 500).get.cells.find(_.speed == ManufacturingSpeed.Standard).get
         assert(b2bStd500.netTotal.value < std500.netTotal.value)
+      }
+    }.provideRuntime(seedSampleOrders = false).atTime(validNow)
+
+    "draft artwork is owned by its draft session: foreign sessions cannot delete, attach or check it out; bad files are rejected" in {
+      import mpbuilder.artwork.*
+
+      val ownerSess = NonEmptyString.unsafe("draft-owner-session-0001")
+      val thiefSess = NonEmptyString.unsafe("draft-thief-session-0002")
+      val payload   = ArtworkUploadPayload(fileName = NonEmptyString.unsafe("flyer.pdf"), downloadUrl = Some(tinyPdfUrl), pageCount = Some(2))
+      def upload(sess: NonEmptyString, p: ArtworkUploadPayload = payload) =
+        Env.get[StorefrontFacade].map(_.uploadDraftArtwork(sess, ComponentKey.Main, Dimension2D.A5, Some(2), p))
+      def dataUrl(mime: String, text: String) = Some(NonEmptyString.unsafe(DataUrl.encode(mime, Chunk.from(text.getBytes("UTF-8")))))
+
+      for
+        sf         <- Env.get[StorefrontFacade]
+        art        <- upload(ownerSess)
+        weakSess   <- upload(NonEmptyString.unsafe("sess-1")).either
+        html       <- upload(ownerSess, payload.copy(downloadUrl = dataUrl("application/pdf", "<html><script>alert(1)</script></html>"))).either
+        external   <- upload(ownerSess, payload.copy(downloadUrl = Some(NonEmptyString.unsafe("https://evil.example/x.pdf")))).either
+        bigPreview <- upload(ownerSess, payload.copy(previewUrl = dataUrl("image/svg+xml", "<svg>" + "x" * (3 * 1024 * 1024) + "</svg>"))).either
+        // the stored MIME type is the detected one, not the client's claim
+        lying      <- upload(ownerSess, payload.copy(mimeType = NonEmptyString.unsafe("text/html")))
+
+        foreignDel <- sf.deleteDraftArtwork(thiefSess, art.id).either
+        cartId      = CartId.unsafe("cart-thief")
+        _          <- sf.createCart(cartId, Currency.CZK)
+        noSession  <- sf.addConfiguredProductToCart(cartId, flyersCmd(500), Currency.CZK, artworkIds = Map(ComponentKey.Main -> art.id)).either
+        foreignAdd <- sf
+                        .addConfiguredProductToCart(
+                          cartId, flyersCmd(500), Currency.CZK, artworkIds = Map(ComponentKey.Main -> art.id), draftSessionId = Some(thiefSess),
+                        )
+                        .either
+        unknownId  <- sf
+                        .addConfiguredProductToCart(
+                          cartId, flyersCmd(500), Currency.CZK, artworkIds = Map(ComponentKey.Main -> ArtworkId.unsafe("art-999999")),
+                          draftSessionId = Some(ownerSess),
+                        )
+                        .either
+        quickItem   = QuickOrderItem(flyersCmd(500), Currency.CZK, artworkIds = Map(ComponentKey.Main -> art.id), draftSessionId = Some(thiefSess))
+        foreignBuy <- sf
+                        .submitCheckout(
+                          SubmitCheckoutCmd(
+                            sessionToken = None,
+                            source = CheckoutSource.QuickSingleLine(quickItem),
+                            customer = guestCustomer,
+                            billingAddress = pragueAddress,
+                            deliveryChoice = DeliveryOptionChoice.ShopPickup(SampleDeliveryCatalog.shopPragueId),
+                            paymentMethod = PaymentMethod.BankTransferQR,
+                          )
+                        )
+                        .either
+        stillDraft <- Env.get[ArtworkService].map(_.getById(art.id))
+        ownAdd     <- sf.addConfiguredProductToCart(
+                        cartId, flyersCmd(500), Currency.CZK, artworkIds = Map(ComponentKey.Main -> art.id), draftSessionId = Some(ownerSess),
+                      )
+        ownDel     <- sf.deleteDraftArtwork(ownerSess, lying.id).either
+      yield {
+        assert(weakSess.left.exists(_.isInstanceOf[StorefrontError.InvalidDraftSession]))
+        assert(html.left.exists {
+          case StorefrontError.BlobFailure(BlobError.UnsupportedFormat(None, _)) => true
+          case _                                                                => false
+        })
+        assert(external == Left(StorefrontError.BlobFailure(BlobError.UrlNotAllowed("https"))))
+        assert(bigPreview.left.exists {
+          case StorefrontError.BlobFailure(BlobError.TooLarge(_, max)) => max == ArtworkStoragePolicy.default.maxPreviewBytes
+          case _                                                       => false
+        })
+        assert(lying.latestRevision.file.mimeType.value == "application/pdf")
+        assert(foreignDel == Left(StorefrontError.DraftArtworkNotOwned(art.id)))
+        assert(noSession == Left(StorefrontError.DraftArtworkNotOwned(art.id)))
+        assert(foreignAdd == Left(StorefrontError.DraftArtworkNotOwned(art.id)))
+        assert(unknownId == Left(StorefrontError.DraftArtworkNotOwned(ArtworkId.unsafe("art-999999"))))
+        assert(foreignBuy == Left(StorefrontError.DraftArtworkNotOwned(art.id)))
+        assert(stillDraft.owner == ArtworkOwner.DraftSession(ownerSess))
+        assert(ownAdd.lines.exists(_.artworkIds.get(ComponentKey.Main).contains(art.id)))
+        assert(ownDel == Right(()))
+      }
+    }.provideRuntime(seedSampleOrders = false).atTime(validNow)
+
+    "order-line revisions are capped per customer tier and a capped upload stores nothing" in {
+      import mpbuilder.artwork.*
+      for
+        sf     <- Env.get[StorefrontFacade]
+        auth   <- sf.loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
+        tok     = auth.session.token
+        isB2b   = auth.customer.exists(c => c.segment != CustomerSegment.Individual && c.status == CustomerStatus.Active)
+        limit   = ArtworkStoragePolicy.default.limitsFor(isB2b).maxRevisionsPerArtwork
+        confirm <- sf.submitCheckout(
+                     SubmitCheckoutCmd(
+                       sessionToken = Some(tok),
+                       source = CheckoutSource.QuickSingleLine(QuickOrderItem(flyersCmd(500), Currency.CZK)),
+                       customer = guestCustomer.copy(customerId = auth.customer.map(_.id)),
+                       billingAddress = pragueAddress,
+                       deliveryChoice = DeliveryOptionChoice.ShopPickup(SampleDeliveryCatalog.shopPragueId),
+                       paymentMethod = PaymentMethod.BankTransferQR,
+                     )
+                   )
+        orderId  = confirm.order.id
+        payload  = ArtworkUploadPayload(fileName = NonEmptyString.unsafe("rev.pdf"), downloadUrl = Some(tinyPdfUrl), pageCount = Some(2))
+        first   <- sf.uploadOrderLineArtwork(tok, orderId, 0, ComponentKey.Main, payload)
+        _       <- Kyo.foreachDiscard((2 to limit).toList)(_ => sf.reuploadOrderArtworkPayload(tok, orderId, first.id, payload).unit)
+        capped  <- sf.reuploadOrderArtworkPayload(tok, orderId, first.id, payload).either
+        blobs   <- Env.get[BlobStorage]
+        orphan  <- blobs.get(s"uploads/${orderId.value}/${first.id.value}-v${limit + 1}-rev.pdf")
+      yield {
+        assert(isB2b)
+        assert(capped == Left(StorefrontError.ArtworkFailure(ArtworkError.TooManyRevisions(first.id, limit))))
+        assert(orphan.isEmpty)
       }
     }.provideRuntime(seedSampleOrders = false).atTime(validNow)
   }

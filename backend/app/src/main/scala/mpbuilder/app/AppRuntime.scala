@@ -1,6 +1,7 @@
 package mpbuilder.app
 
 import kyo.*
+import mpbuilder.artwork.ArtworkStoragePolicy
 import mpbuilder.artwork.db.ArtworkDb
 import mpbuilder.artwork.wiring.ArtworkWiring
 import mpbuilder.backoffice.BackofficeFacade
@@ -46,7 +47,11 @@ object AppRuntime:
   // ── Mode A: in-memory sample runtime behind HTTP (zero-DB API dev) ─────────
 
   def memory(cfg: AppConfig)(using Frame): AppRuntime < Async =
-    SampleShowcaseRuntime.make(blobStorage = BlobStorage.inMemory(publicBaseUrl = Some(cfg.blobPublicBaseUrl))).map { rt =>
+    val policy = cfg.artworkPolicy
+    SampleShowcaseRuntime.make(
+      blobStorage = BlobStorage.inMemory(publicBaseUrl = Some(cfg.blobPublicBaseUrl), maxBytes = policy.maxFileBytes),
+      storagePolicy = policy,
+    ).map { rt =>
       AppRuntime(rt.storefront, rt.backoffice, rt.blobs, "memory", () => ())
     }
 
@@ -62,7 +67,11 @@ object AppRuntime:
       backoffice: BackofficeFacade,
   )
 
-  def postgresServices(db: Database, blobs: BlobStorage)(using Frame): PostgresServices < Sync =
+  def postgresServices(
+      db: Database,
+      blobs: BlobStorage,
+      storagePolicy: ArtworkStoragePolicy = ArtworkStoragePolicy.default,
+  )(using Frame): PostgresServices < Sync =
     for
       bus           <- EventBus.init
       manufacturing <- ManufacturingSampleWiring.service(bus)
@@ -81,9 +90,11 @@ object AppRuntime:
         identity,
         StorefrontFacade.make(
           catalog, pricing, customers, identity, artwork, ordering.carts, ordering.checkoutOptions, ordering.orders,
-          manufacturing, ids, blobs,
+          manufacturing, ids, blobs, storagePolicy = storagePolicy,
         ),
-        BackofficeFacade.make(catalog, pricing, customers, identity, ordering.orders, ordering.checkoutOptions, artwork, blobs),
+        BackofficeFacade.make(
+          catalog, pricing, customers, identity, ordering.orders, ordering.checkoutOptions, artwork, blobs, storagePolicy,
+        ),
       )
 
   /** DB Seeder: fills an EMPTY database with the `backend/sample` showcase fixtures (idempotent). */
@@ -110,7 +121,8 @@ object AppRuntime:
   def postgres(cfg: AppConfig, dbConfig: DbConfig)(using Frame): AppRuntime < (Async & Scope & Abort[DbError]) =
     for
       db  <- Database.init(dbConfig, migrationSets)
-      svc <- postgresServices(db, new LocalFileBlobStorage(cfg.blobDir, Some(cfg.blobPublicBaseUrl)))
+      policy = cfg.artworkPolicy
+      svc <- postgresServices(db, new LocalFileBlobStorage(cfg.blobDir, Some(cfg.blobPublicBaseUrl), policy.maxFileBytes), policy)
       _   <- Effects.when(cfg.seed)(seedIfEmpty(db, svc.identity))
     yield AppRuntime(
       svc.storefront,

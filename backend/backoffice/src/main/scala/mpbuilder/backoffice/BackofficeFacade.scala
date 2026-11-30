@@ -153,8 +153,9 @@ object BackofficeFacade:
       checkoutOptions: CheckoutOptionsService,
       artwork: ArtworkService,
       blobs: BlobStorage,
+      storagePolicy: ArtworkStoragePolicy = ArtworkStoragePolicy.default,
   ): BackofficeFacade =
-    new BackofficeFacadeLive(catalog, pricing, customers, identity, orders, checkoutOptions, artwork, blobs)
+    new BackofficeFacadeLive(catalog, pricing, customers, identity, orders, checkoutOptions, artwork, blobs, storagePolicy)
 
 final class BackofficeFacadeLive(
     catalogService: CatalogService,
@@ -165,7 +166,12 @@ final class BackofficeFacadeLive(
     checkoutOptionsService: CheckoutOptionsService,
     artworkService: ArtworkService,
     blobStorage: BlobStorage,
+    storagePolicy: ArtworkStoragePolicy = ArtworkStoragePolicy.default,
 ) extends BackofficeFacade:
+
+  /** Staff uploads get the most generous file size of any tier and no revision cap, but the same format checks. */
+  private val staffIngestRules: IngestRules =
+    storagePolicy.ingestRules(ArtworkTierLimits(storagePolicy.maxFileBytes, Int.MaxValue))
 
   private val AnyStaffRoles: Set[EmployeeRole]     = EmployeeRole.values.toSet
   private val IntakeRoles: Set[EmployeeRole]       = Set(EmployeeRole.Operator, EmployeeRole.Manager, EmployeeRole.Admin)
@@ -539,12 +545,18 @@ final class BackofficeFacadeLive(
   /** Builds artwork file metadata, moving inline `data:` URL payloads into `BlobStorage` (Phase 5). */
   private def assetFile(storageKey: String, payload: StaffArtworkUploadPayload): AssetFileMetadata < (Async & Abort[BackofficeError]) =
     BlobIngest
-      .ingest(blobStorage, storageKey, payload.downloadUrl.map(_.value), payload.previewUrl.orElse(payload.downloadUrl).map(_.value))
+      .ingest(
+        blobStorage,
+        storageKey,
+        payload.downloadUrl.map(_.value),
+        payload.previewUrl.orElse(payload.downloadUrl).map(_.value),
+        staffIngestRules,
+      )
       .mapAbort(BackofficeError.BlobFailure.apply)
       .map { ing =>
         AssetFileMetadata(
           fileName = payload.fileName,
-          mimeType = payload.mimeType,
+          mimeType = ing.format.map(f => NonEmptyString.unsafe(f.mimeType)).getOrElse(payload.mimeType),
           sizeBytes = ing.sizeBytes.getOrElse(payload.sizeBytes).max(1L),
           storageKey = NonEmptyString.unsafe(storageKey),
           checksumSha256 = ing.checksumSha256.map(NonEmptyString.unsafe),

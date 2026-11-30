@@ -26,6 +26,7 @@ Research documents, gap analyses, and architecture decisions — context for *wh
 
 | Document | Description |
 |----------|-------------|
+| [analysis/artwork-storage-limits.md](analysis/artwork-storage-limits.md) | Artwork storage abuse prevention (phase 0 implemented): current upload/download flow, security defects (public blobs, XSS via MIME, draft IDORs), size/type limits, quotas, retention per order state, blob ledger, sweeper & phased rollout |
 | [analysis/order-line-production-notes.md](analysis/order-line-production-notes.md) | Customer production instructions per order line vs. a customer ↔ backoffice conversation: decision (dedicated field now, one order-level thread later) and resulting model |
 | [analysis/visual-editor-architecture.md](analysis/visual-editor-architecture.md) | Design Studio (visual editor): document model in mm/pt, shared SVG renderer, local-first IndexedDB storage, server sync & asset upload design, print-PDF pipeline, iframe embedding & bundle-size measurements |
 | [analysis/sticker-die-cut-and-pdf.md](analysis/sticker-die-cut-and-pdf.md) | Design Studio die-cut & kiss-cut stickers: parametric shapes, pure-Scala auto-contour tracing from transparent images, material & 3D preview, frontend vs. backend split, and 3-stage CMYK + spot-color PDF/X-4 pipeline |
@@ -95,6 +96,7 @@ Session-by-session work logs documenting what was done, decisions made, and issu
 | [changelog/2026-11-25-ci-workflow-review.md](changelog/2026-11-25-ci-workflow-review.md) | Session log for the CI workflow fixes, official Mill launcher, caching and report-only scalafmt check |
 | [changelog/2026-11-25-scalajs-link-oom.md](changelog/2026-11-25-scalajs-link-oom.md) | Session log for the Scala.js link OutOfMemoryError fix (Mill daemon `-Xmx6g`) |
 | [changelog/2026-11-25-fulllinkjs-oom-deploy.md](changelog/2026-11-25-fulllinkjs-oom-deploy.md) | Session log for the deploy `fullLinkJS` OutOfMemoryError fix (link bundles one at a time) |
+| [changelog/2026-11-29-artwork-storage-phase0.md](changelog/2026-11-29-artwork-storage-phase0.md) | Feature — artwork upload abuse protection: content-sniffed formats, tiered size/revision limits, draft ownership checks, safe blob serving, upload rate limit, limits as Scala settings |
 | [changelog/README.md](changelog/README.md) | Changelog format, template, and log entries index |
 | [changelog/2026-11-27-order-line-full-product-configuration.md](changelog/2026-11-27-order-line-full-product-configuration.md) | Feature — cart and order lines keep the full product configuration (finish sides/settings, orientation, bleed, binding, delivery format) |
 | [changelog/2026-11-26-order-line-production-notes.md](changelog/2026-11-26-order-line-production-notes.md) | Feature — optional customer production instructions per cart/order line (configurator, cart, My orders, backoffice, manufacturing) |

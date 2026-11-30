@@ -165,14 +165,41 @@ server instead (CI, or a Docker VM that cannot forward published ports).
   payloads never land in database rows; the static browser mode keeps its data URL.
 * Discarding a draft artwork also deletes its stored files.
 
+### Upload limits & abuse protection
+
+Plain Scala settings, changed by editing and redeploying: `ArtworkStoragePolicy.default` (artwork core, shared by
+the API server and the static demo) and `UploadRateLimit.default` (api-kernel). A file-based app config (JSON /
+HOCON) can come later for the whole app. See
+[analysis/artwork-storage-limits.md](analysis/artwork-storage-limits.md) for the full plan.
+
+* **Formats are detected from the bytes** (`FileFormat.sniff`: PDF, TIFF, PNG, JPEG, WebP, SVG, EPS, PSD) and
+  must be listed in `allowedFormats` (`previewFormats` for a separate preview). Archives are not a known
+  format, so they can never be enabled. The stored and served MIME type is the detected one, never the
+  client's claim. SVGs with scripts, event handlers, `javascript:` URLs, entities or embedded documents are
+  rejected.
+* **Size limits per tier:** `standard` (anonymous / individuals) and `b2b` (active Business / Agency
+  customers) each set `maxFileBytes` and `maxRevisionsPerArtwork`; previews have `maxPreviewBytes`. Staff
+  uploads get the larger file limit and no revision cap. The HTTP body limit is derived from the policy.
+* **Only uploaded bytes are accepted:** `data:` URLs are stored, `blob:` URLs pass through, any other URL
+  (`https:` …) is rejected.
+* **Draft ownership:** draft session ids must be 16–128 chars of `[A-Za-z0-9_-]` (the UI generates a random
+  one per configurator). Deleting a draft needs the `X-Draft-Session` header; attaching drafts to a cart or
+  a quick order needs `draftSessionId`; checkout fails before the order is placed if an attached artwork is
+  not an unclaimed draft. `ArtworkService.reassignOwner` only moves drafts.
+* **Rate limit:** the upload routes (`POST /artwork/drafts`, `/me/orders/{id}/artwork`, `…/revisions`) share
+  a global budget and, when `trustProxyHeaders` is on (only behind a proxy that sets `X-Real-IP` /
+  `X-Forwarded-For`), a per-client budget; over budget → `429` with `Retry-After`.
+* **Safe serving:** `GET /api/v1/blobs/<key>` re-detects the type, sends `X-Content-Type-Options: nosniff`,
+  serves only raster images and PDF inline (everything else as an attachment) and adds a sandboxing CSP to
+  everything except PDF.
+
 ## 7. Known limitations / follow-ups
 
 * Password hashing is salted SHA-256 (unchanged from the identity core) — switch to Argon2/bcrypt
   before production.
-* Blob downloads are not access-controlled (keys are unguessable-ish but not secret), and
-  `DELETE /artwork/drafts/{id}` is unauthenticated like the existing facade contract — add ownership
-  checks (draft session / order owner / staff role) before production.
-* Uploads travel as base64 inside JSON (limit 80 MB per request); a multipart or presigned upload
+* Blob downloads are still public (no signed/expiring URLs yet) and nothing expires — artwork storage
+  phases 1–2 in [analysis/artwork-storage-limits.md](analysis/artwork-storage-limits.md).
+* Uploads travel as base64 inside JSON (limit derived from the artwork policy); a multipart or presigned upload
   endpoint is the next step for large print files.
 * The generated `/openapi.json` inlines every body/error schema per route (~9 MB); Swagger UI loads it,
   but slowly.

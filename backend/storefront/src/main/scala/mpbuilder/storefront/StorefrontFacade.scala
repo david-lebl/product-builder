@@ -97,6 +97,8 @@ trait StorefrontFacade:
       sessionToken: Option[SessionToken] = None,
       artworkIds: Map[ComponentKey, ArtworkId] = Map.empty,
       productionNote: Option[String] = None,
+      /** Draft session that uploaded `artworkIds`; required whenever artwork is attached. */
+      draftSessionId: Option[NonEmptyString] = None,
   ): CartView < (Async & Abort[StorefrontError])
 
   def updateCartLineCopies(cartId: CartId, lineId: OrderLineId, copies: Quantity): CartView < (Async & Abort[StorefrontError])
@@ -154,15 +156,20 @@ trait StorefrontFacade:
       orderId: OrderId,
   ): PaymentInstructions < (Async & Abort[StorefrontError])
 
+  /** Uploads draft artwork owned by `sessionId` (an unguessable client token, see [[StorefrontFacade.validateDraftSessionId]]).
+    * A signed-in B2B customer (`sessionToken`) gets the B2B storage limits.
+    */
   def uploadDraftArtwork(
       sessionId: NonEmptyString,
       componentKey: ComponentKey,
       expectedTrimSize: Dimension2D,
       expectedPageCount: Option[Int] = None,
       payload: ArtworkUploadPayload,
+      sessionToken: Option[SessionToken] = None,
   ): ArtworkSubmissionView < (Async & Abort[StorefrontError])
 
-  def deleteDraftArtwork(artworkId: ArtworkId): Unit < (Async & Abort[StorefrontError])
+  /** Discards a draft; only the draft session that uploaded it may do so. */
+  def deleteDraftArtwork(sessionId: NonEmptyString, artworkId: ArtworkId): Unit < (Async & Abort[StorefrontError])
 
   def listOrderArtworks(
       sessionToken: SessionToken,
@@ -215,6 +222,7 @@ final class StorefrontFacadeLive(
     idSequence: IdSequence,
     blobStorage: BlobStorage,
     currencyConversion: CurrencyConversionService = CurrencyConversionService.make(),
+    storagePolicy: ArtworkStoragePolicy = ArtworkStoragePolicy.default,
 ) extends StorefrontFacade:
 
   override def getCatalog: ProductCatalog < Async =
@@ -458,8 +466,10 @@ final class StorefrontFacadeLive(
       sessionToken: Option[SessionToken],
       artworkIds: Map[ComponentKey, ArtworkId],
       productionNote: Option[String],
+      draftSessionId: Option[NonEmptyString],
   ): CartView < (Async & Abort[StorefrontError]) =
     for
+      _      <- verifyDraftOwnership(draftSessionId, artworkIds)
       quoted <- configureAndQuote(cmd, currency, speed, sessionToken, promoCode = None)
       lineId <- nextLineId
       line    = StorefrontTranslators.toCartLine(
@@ -613,6 +623,10 @@ final class StorefrontFacadeLive(
                                                chosenPay.unavailableReason.getOrElse("Not available"),
                                              )
                                            )
+      // Fail before placing the order: every attached artwork must still be an unclaimed draft of the caller.
+      _                               <- cmd.source match
+                                           case CheckoutSource.QuickSingleLine(item) => verifyDraftOwnership(item.draftSessionId, item.artworkIds)
+                                           case CheckoutSource.FromCart(_)           => verifyStillDrafts(lines.flatMap(_.artworkIds.values))
       orderId                         <- nextOrderId
       orderNumber                     <- nextOrderNumber
       orderCustomer                    = customerOpt.fold(cmd.customer)(c => cmd.customer.copy(customerId = Some(c.id), segment = c.segment))
@@ -710,14 +724,18 @@ final class StorefrontFacadeLive(
       expectedTrimSize: Dimension2D,
       expectedPageCount: Option[Int],
       payload: ArtworkUploadPayload,
+      sessionToken: Option[SessionToken],
   ): ArtworkSubmissionView < (Async & Abort[StorefrontError]) =
     val trimSize = payload.trimSizeOverride.getOrElse(expectedTrimSize)
     val pageCnt  = payload.pageCount.orElse(expectedPageCount).getOrElse(1)
     val req      = buildPreflightRequirement(expectedTrimSize, expectedPageCount, orderedBleed = None)
     for
-      artId <- nextArtworkId
-      file  <- assetFile(s"drafts/${sessionId.value}/${artId.value}-${sanitizeFileSegment(payload.fileName.value)}", payload)
-      view  <- artworkService
+      _        <- StorefrontFacade.validateDraftSessionId(sessionId).orAbort
+      customer <- resolveOptionalCustomer(sessionToken)
+      artId    <- nextArtworkId
+      key       = s"drafts/${sessionId.value}/${artId.value}-${sanitizeFileSegment(payload.fileName.value)}"
+      file     <- assetFile(key, payload, limitsFor(customer))
+      view     <- cleanupOnFailure(key)(artworkService
                  .upload(
                    UploadArtworkCmd(
                      artworkId = artId,
@@ -736,12 +754,13 @@ final class StorefrontFacadeLive(
                      requirement = Some(req),
                    )
                  )
-                 .mapAbort(StorefrontError.ArtworkFailure.apply)
+                 .mapAbort(StorefrontError.ArtworkFailure.apply))
     yield view
 
-  override def deleteDraftArtwork(artworkId: ArtworkId): Unit < (Async & Abort[StorefrontError]) =
+  override def deleteDraftArtwork(sessionId: NonEmptyString, artworkId: ArtworkId): Unit < (Async & Abort[StorefrontError]) =
     for
       existing <- artworkService.getById(artworkId).orNone
+      _        <- Effects.failUnless(existing.exists(isDraftOf(sessionId, _)))(StorefrontError.DraftArtworkNotOwned(artworkId))
       _        <- artworkService.deleteDraft(artworkId).mapAbort(StorefrontError.ArtworkFailure.apply)
       // Best-effort cleanup of stored print files & previews of the discarded draft.
       keys      = existing.toList.flatMap(_.revisions.map(_.file.storageKey.value))
@@ -785,8 +804,9 @@ final class StorefrontFacadeLive(
                  val req      = buildPreflightRequirement(comp.finishedSize, Some(expPages), Some(line.product.bleed))
                  for
                    artId <- nextArtworkId
-                   file  <- assetFile(s"uploads/${orderId.value}/${artId.value}-${sanitizeFileSegment(payload.fileName.value)}", payload)
-                   view  <- artworkService
+                   key    = s"uploads/${orderId.value}/${artId.value}-${sanitizeFileSegment(payload.fileName.value)}"
+                   file  <- assetFile(key, payload, limitsFor(Some(customer)))
+                   view  <- cleanupOnFailure(key)(artworkService
                               .upload(
                                 UploadArtworkCmd(
                                   artworkId = artId,
@@ -805,7 +825,7 @@ final class StorefrontFacadeLive(
                                   requirement = Some(req),
                                 )
                               )
-                              .mapAbort(StorefrontError.ArtworkFailure.apply)
+                              .mapAbort(StorefrontError.ArtworkFailure.apply))
                    _ <- orderService.attachArtwork(orderId, lineIndex, componentKey, artId).mapAbort(StorefrontError.OrderFailure.apply)
                  yield view
     yield res
@@ -849,9 +869,15 @@ final class StorefrontFacadeLive(
       trimSize  = payload.trimSizeOverride.getOrElse(expTrim)
       pageCnt   = payload.pageCount.getOrElse(existing.latestRevision.extractedSpecs.pageCount)
       req       = buildPreflightRequirement(expTrim, Some(existing.latestRevision.extractedSpecs.pageCount), lineOpt.map(_.product.bleed))
+      limits    = limitsFor(Some(customer))
+      // Checked before storing bytes so a capped artwork never leaves an orphaned file behind.
+      _        <- Effects.failWhen(existing.revisionCount >= limits.maxRevisionsPerArtwork)(
+                    StorefrontError.ArtworkFailure(ArtworkError.TooManyRevisions(artworkId, limits.maxRevisionsPerArtwork))
+                  )
       revNum    = existing.revisionCount + 1
-      file     <- assetFile(s"uploads/${orderId.value}/${artworkId.value}-v$revNum-${sanitizeFileSegment(payload.fileName.value)}", payload)
-      updated  <- artworkService
+      key       = s"uploads/${orderId.value}/${artworkId.value}-v$revNum-${sanitizeFileSegment(payload.fileName.value)}"
+      file     <- assetFile(key, payload, limits)
+      updated  <- cleanupOnFailure(key)(artworkService
                     .uploadRevision(
                       UploadRevisionCmd(
                         artworkId = artworkId,
@@ -866,9 +892,10 @@ final class StorefrontFacadeLive(
                           hasUnflattenedTransparency = payload.hasUnflattenedTransparency,
                         ),
                         requirement = Some(req),
+                        maxRevisions = Some(limits.maxRevisionsPerArtwork),
                       )
                     )
-                    .mapAbort(StorefrontError.ArtworkFailure.apply)
+                    .mapAbort(StorefrontError.ArtworkFailure.apply))
     yield updated
 
   override def reuploadOrderArtwork(
@@ -1081,14 +1108,25 @@ final class StorefrontFacadeLive(
     )
 
   /** Builds artwork file metadata, moving inline `data:` URL payloads into `BlobStorage` (Phase 5). */
-  private def assetFile(storageKey: String, payload: ArtworkUploadPayload): AssetFileMetadata < (Async & Abort[StorefrontError]) =
+  private def assetFile(
+      storageKey: String,
+      payload: ArtworkUploadPayload,
+      limits: ArtworkTierLimits,
+  ): AssetFileMetadata < (Async & Abort[StorefrontError]) =
     BlobIngest
-      .ingest(blobStorage, storageKey, payload.downloadUrl.map(_.value), payload.previewUrl.orElse(payload.downloadUrl).map(_.value))
+      .ingest(
+        blobStorage,
+        storageKey,
+        payload.downloadUrl.map(_.value),
+        payload.previewUrl.orElse(payload.downloadUrl).map(_.value),
+        storagePolicy.ingestRules(limits),
+      )
       .mapAbort(StorefrontError.BlobFailure.apply)
       .map { ing =>
         AssetFileMetadata(
           fileName = payload.fileName,
-          mimeType = payload.mimeType,
+          // The detected format wins over the client's claim whenever bytes were stored.
+          mimeType = ing.format.map(f => NonEmptyString.unsafe(f.mimeType)).getOrElse(payload.mimeType),
           sizeBytes = ing.sizeBytes.getOrElse(payload.sizeBytes).max(1L),
           storageKey = NonEmptyString.unsafe(storageKey),
           checksumSha256 = ing.checksumSha256.map(NonEmptyString.unsafe),
@@ -1096,6 +1134,48 @@ final class StorefrontFacadeLive(
           previewUrl = ing.previewUrl.map(NonEmptyString.unsafe),
         )
       }
+
+  private def isB2b(c: CustomerView): Boolean =
+    c.status == CustomerStatus.Active && (c.segment == CustomerSegment.Business || c.segment == CustomerSegment.Agency)
+
+  private def limitsFor(customer: Option[CustomerView]): ArtworkTierLimits =
+    storagePolicy.limitsFor(customer.exists(isB2b))
+
+  private def isDraftOf(sessionId: NonEmptyString, view: ArtworkSubmissionView): Boolean =
+    view.owner match
+      case ArtworkOwner.DraftSession(owner) => owner.value == sessionId.value
+      case _                                => false
+
+  /** Every artwork must be a draft of `sessionId` uploaded for the component it is attached to. Unknown ids fail
+    * the same way as foreign ones, so the check does not reveal which artwork ids exist.
+    */
+  private def verifyDraftOwnership(
+      sessionId: Option[NonEmptyString],
+      artworkIds: Map[ComponentKey, ArtworkId],
+  ): Unit < (Async & Abort[StorefrontError]) =
+    Kyo.foreachDiscard(artworkIds.toList) { case (componentKey, artId) =>
+      artworkService.getById(artId).orNone.map { viewOpt =>
+        val owned = viewOpt.exists(v => v.componentKey == componentKey && sessionId.exists(isDraftOf(_, v)))
+        Effects.failUnless(owned)(StorefrontError.DraftArtworkNotOwned(artId))
+      }
+    }
+
+  /** Cart lines were ownership-checked when added; at checkout they must not have been claimed by another order. */
+  private def verifyStillDrafts(artworkIds: List[ArtworkId]): Unit < (Async & Abort[StorefrontError]) =
+    Kyo.foreachDiscard(artworkIds) { artId =>
+      artworkService.getById(artId).orNone.map { viewOpt =>
+        Effects.failUnless(viewOpt.exists(_.owner.isInstanceOf[ArtworkOwner.DraftSession]))(StorefrontError.DraftArtworkNotOwned(artId))
+      }
+    }
+
+  /** Removes the just-stored blob (and preview) when the follow-up domain write fails, so failures leave no orphans. */
+  private def cleanupOnFailure[A](storageKey: String)(eff: A < (Async & Abort[StorefrontError])): A < (Async & Abort[StorefrontError]) =
+    Abort.run[StorefrontError](eff).map {
+      case Result.Success(a) => a
+      case Result.Failure(e) =>
+        blobStorage.delete(storageKey).ignore.andThen(blobStorage.delete(s"$storageKey.preview").ignore).andThen(Abort.fail(e))
+      case Result.Panic(t) => Abort.panic(t)
+    }
 
   private def sanitizeFileSegment(raw: String): String =
     val cleaned = raw.trim.replaceAll("[^a-zA-Z0-9._-]+", "-")
@@ -1115,7 +1195,16 @@ object StorefrontFacade:
       idSequence: IdSequence,
       blobs: BlobStorage,
       currencyConversion: CurrencyConversionService = CurrencyConversionService.make(),
+      storagePolicy: ArtworkStoragePolicy = ArtworkStoragePolicy.default,
   ): StorefrontFacade =
     new StorefrontFacadeLive(
       catalog, pricing, customers, identity, artwork, carts, checkoutOptions, orders, manufacturing, idSequence, blobs, currencyConversion,
+      storagePolicy,
     )
+
+  /** Draft session ids double as the ownership proof of anonymous drafts, so they must be unguessable tokens. */
+  val DraftSessionIdPattern: scala.util.matching.Regex = "^[A-Za-z0-9_-]{16,128}$".r
+
+  def validateDraftSessionId(id: NonEmptyString): Either[StorefrontError, NonEmptyString] =
+    if DraftSessionIdPattern.matches(id.value) then Right(id)
+    else Left(StorefrontError.InvalidDraftSession("expected 16-128 characters of [A-Za-z0-9_-]"))
