@@ -179,6 +179,8 @@ trait IdentityService:
   def verifyOtp(challengeId: OtpChallengeId, code: OtpCode): AuthSession < (Async & Abort[IdentityError])
   def validateSession(token: SessionToken): AuthSession < (Async & Abort[IdentityError])
   def logout(token: SessionToken): Unit < Async
+  /** Deletes expired and revoked sessions (every guest visit leaves one); returns how many. Run periodically. */
+  def purgeEndedSessions: Int < Async
 
   // ── Staff directory management ─────────────────────────────────────────────
   def listStaffMembers: List[StaffMemberView] < Async
