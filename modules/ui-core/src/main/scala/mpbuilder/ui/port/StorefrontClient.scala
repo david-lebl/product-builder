@@ -108,6 +108,7 @@ trait StorefrontClient:
       sessionToken: Option[SessionToken] = None,
       artworkIds: Map[ComponentKey, ArtworkId] = Map.empty,
       productionNote: Option[String] = None,
+      draftSessionId: Option[NonEmptyString] = None,
   ): CartView < (Abort[StorefrontError] & Async)
 
   def updateCartLineProductionNote(
@@ -200,6 +201,7 @@ trait StorefrontClient:
   ): mpbuilder.artwork.ArtworkSubmissionView < (Abort[StorefrontError] & Async)
 
   def deleteDraftArtwork(
+      sessionId: NonEmptyString,
       artworkId: ArtworkId,
   ): Unit < (Abort[StorefrontError] & Async)
 
@@ -338,8 +340,9 @@ object StorefrontClient:
         sessionToken: Option[SessionToken],
         artworkIds: Map[ComponentKey, ArtworkId],
         productionNote: Option[String],
+        draftSessionId: Option[NonEmptyString],
     ): CartView < (Abort[StorefrontError] & Async) =
-      facade.addConfiguredProductToCart(cartId, cmd, currency, speed, copies, sessionToken, artworkIds, productionNote)
+      facade.addConfiguredProductToCart(cartId, cmd, currency, speed, copies, sessionToken, artworkIds, productionNote, draftSessionId)
 
     override def updateCartLineProductionNote(
         cartId: CartId,
@@ -440,12 +443,13 @@ object StorefrontClient:
         payload: ArtworkUploadPayload,
         sessionToken: Option[SessionToken],
     ): mpbuilder.artwork.ArtworkSubmissionView < (Abort[StorefrontError] & Async) =
-      facade.uploadDraftArtwork(sessionId, componentKey, expectedTrim, expectedPages, payload)
+      facade.uploadDraftArtwork(sessionId, componentKey, expectedTrim, expectedPages, payload, sessionToken)
 
     override def deleteDraftArtwork(
+        sessionId: NonEmptyString,
         artworkId: ArtworkId,
     ): Unit < (Abort[StorefrontError] & Async) =
-      facade.deleteDraftArtwork(artworkId)
+      facade.deleteDraftArtwork(sessionId, artworkId)
 
     override def uploadOrderLineArtwork(
         sessionToken: SessionToken,

@@ -61,6 +61,8 @@ final case class AddToCartRequest(
     copies: Quantity = Quantity.one,
     artworkIds: Map[ComponentKey, ArtworkId] = Map.empty,
     productionNote: Option[String] = None,
+    /** Draft session that uploaded `artworkIds` (required when artwork is attached). */
+    draftSessionId: Option[NonEmptyString] = None,
 )
 
 final case class UpdateCopiesRequest(copies: Quantity)

@@ -14,7 +14,11 @@ import mpbuilder.ordering.*
 import mpbuilder.shared.*
 
 /** Inbound HTTP adapter: kyo-http routes for `/api/v1/storefront`, bound to `StorefrontFacade`. */
-final class StorefrontRoutes private[storefront] (facade: StorefrontFacade):
+final class StorefrontRoutes private[storefront] (
+    facade: StorefrontFacade,
+    /** Applied to every route that accepts file bytes (rate limiting); no-op by default. */
+    uploadFilter: HttpFilter.Passthrough[Nothing] = HttpFilter.noop,
+):
   import StorefrontRoutes.{given, *}
 
   private def run[A](v: => A < (Async & Abort[StorefrontError]))(using Frame): A < (Async & Abort[Failure]) =
@@ -117,7 +121,12 @@ final class StorefrontRoutes private[storefront] (facade: StorefrontFacade):
       .doc(Tags.Cart, "Add a configured product to the cart")
       .handler { req =>
         val r = req.fields.body
-        ok(facade.addConfiguredProductToCart(req.fields.cartId, r.cmd, r.currency, r.speed, r.copies, bearerToken(req.fields.authorization), r.artworkIds, r.productionNote))
+        ok(
+          facade.addConfiguredProductToCart(
+            req.fields.cartId, r.cmd, r.currency, r.speed, r.copies, bearerToken(req.fields.authorization), r.artworkIds, r.productionNote,
+            r.draftSessionId,
+          )
+        )
       },
     HttpRoute.putRaw(base / "carts" / Capture[CartId]("cartId") / "lines" / Capture[OrderLineId]("lineId") / "production-note")
       .request(_.bodyJson[ProductionNoteRequest])
@@ -194,6 +203,7 @@ final class StorefrontRoutes private[storefront] (facade: StorefrontFacade):
       .handler(req => required(req.fields.authorization).map(tok => ok(facade.listOrderArtworks(tok, req.fields.orderId)))),
     HttpRoute.postRaw(base / "me" / "orders" / Capture[OrderId]("orderId") / "artwork")
       .request(_.headerOpt[String]("authorization", "Authorization").bodyJson[OrderLineArtworkRequest])
+      .filter(uploadFilter)
       .response(_.bodyJson[ArtworkSubmissionView]).apiErrors
       .doc(Tags.Me, "Upload artwork for an order line (or a new revision)")
       .handler { req =>
@@ -213,6 +223,7 @@ final class StorefrontRoutes private[storefront] (facade: StorefrontFacade):
       },
     HttpRoute.postRaw(base / "me" / "orders" / Capture[OrderId]("orderId") / "artwork" / Capture[ArtworkId]("artworkId") / "revisions")
       .request(_.headerOpt[String]("authorization", "Authorization").bodyJson[ArtworkUploadPayload])
+      .filter(uploadFilter)
       .response(_.bodyJson[ArtworkSubmissionView]).apiErrors
       .doc(Tags.Me, "Upload a new artwork revision")
       .handler { req =>
@@ -231,21 +242,32 @@ final class StorefrontRoutes private[storefront] (facade: StorefrontFacade):
         )
       },
     // ── Draft artwork (product builder, before checkout)
-    HttpRoute.postRaw(base / "artwork" / "drafts").request(_.bodyJson[DraftArtworkRequest])
+    HttpRoute.postRaw(base / "artwork" / "drafts")
+      .request(_.headerOpt[String]("authorization", "Authorization").bodyJson[DraftArtworkRequest])
+      .filter(uploadFilter)
       .response(_.bodyJson[ArtworkSubmissionView]).apiErrors
-      .doc(Tags.Artwork, "Upload draft artwork with automated preflight")
+      .doc(Tags.Artwork, "Upload draft artwork with automated preflight (optional bearer token: B2B limits)")
       .handler { req =>
         val r = req.fields.body
-        ok(facade.uploadDraftArtwork(r.sessionId, r.componentKey, r.expectedTrimSize, r.expectedPageCount, r.payload))
+        ok(facade.uploadDraftArtwork(r.sessionId, r.componentKey, r.expectedTrimSize, r.expectedPageCount, r.payload, bearerToken(req.fields.authorization)))
       },
     HttpRoute.deleteRaw(base / "artwork" / "drafts" / Capture[ArtworkId]("artworkId"))
+      .request(_.headerOpt[String]("draftSession", DraftSessionHeader))
       .response(_.status(HttpStatus.NoContent)).apiErrors
-      .doc(Tags.Artwork, "Discard a draft artwork")
-      .handler(req => run(facade.deleteDraftArtwork(req.fields.artworkId)).andThen(HttpResponse.noContent)),
+      .doc(Tags.Artwork, s"Discard a draft artwork (`$DraftSessionHeader` must name the uploading draft session)")
+      .handler { req =>
+        val sessionId = req.fields.draftSession.toOption.flatMap(NonEmptyString(_).toOption)
+        sessionId match
+          case Some(sid) => run(facade.deleteDraftArtwork(sid, req.fields.artworkId)).andThen(HttpResponse.noContent)
+          case None      => Abort.fail(Failure(StorefrontError.InvalidDraftSession(s"missing $DraftSessionHeader header")))
+      },
   )
 
 object StorefrontRoutes:
   private[http] val base: HttpPath[Any] = api / "storefront"
+
+  /** Header proving ownership of anonymous draft artwork (`DELETE /artwork/drafts/{id}`). */
+  val DraftSessionHeader: String = mpbuilder.storefront.http.api.StorefrontApi.DraftSessionHeader
 
   /** Error envelopes — one concrete type per HTTP status (kyo-http maps error types to statuses). */
   sealed trait Failure
@@ -280,4 +302,5 @@ object StorefrontRoutes:
   private given HttpCodec[Currency]    = enumCodec(Currency.values)
 
   /** Public constructor for composition roots: routes over any `StorefrontFacade`. */
-  def apply(facade: StorefrontFacade): StorefrontRoutes = new StorefrontRoutes(facade)
+  def apply(facade: StorefrontFacade, uploadFilter: HttpFilter.Passthrough[Nothing] = HttpFilter.noop): StorefrontRoutes =
+    new StorefrontRoutes(facade, uploadFilter)

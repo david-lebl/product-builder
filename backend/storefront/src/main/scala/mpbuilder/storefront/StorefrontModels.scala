@@ -32,6 +32,10 @@ enum StorefrontError(val message: String):
       extends StorefrontError(s"Payment method $method is not allowed: $reason")
   case UnsupportedCurrencyConversion(from: Currency, to: Currency)
       extends StorefrontError(s"Currency conversion from $from to $to is not supported")
+  case DraftArtworkNotOwned(artworkId: ArtworkId)
+      extends StorefrontError(s"Artwork '${artworkId.value}' is not a draft of this session")
+  case InvalidDraftSession(reason: String)
+      extends StorefrontError(s"Invalid draft session id: $reason")
 
 /** Exchange rate quote returned by the storefront currency conversion service. */
 final case class ExchangeRateQuote(
@@ -168,6 +172,8 @@ final case class QuickOrderItem(
     copies: Quantity = Quantity.one,
     artworkIds: Map[ComponentKey, ArtworkId] = Map.empty,
     productionNote: Option[String] = None,
+    /** Draft session that uploaded `artworkIds` — proves the caller owns them. */
+    draftSessionId: Option[NonEmptyString] = None,
 )
 
 /** Checkout either consumes a shopping cart (clearing it on submit) or orders a single quick item. */

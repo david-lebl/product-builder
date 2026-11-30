@@ -139,12 +139,45 @@ class ArtworkDomainSpec extends Test[Any]:
         reassigned <- svc.reassignOwner(draftId1, lineOwner)
         // Deleting an order-owned artwork fails with CannotDeleteNonDraft
         delBlocked <- svc.deleteDraft(draftId1).either
+        // An artwork already claimed by an order can never be moved to another owner
+        stolen     <- svc.reassignOwner(draftId1, ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-evil"), 0)).either
       yield {
+        assert(stolen == Left(ArtworkError.NotADraft(draftId1, lineOwner)))
         assert(u1.latestRevision.file.shareableUrl == "https://cdn.printcraft.demo/flyer-v1.pdf")
         assert(u2.latestRevision.file.shareableUrl == "https://assets.printcraft.demo/s3://artworks/flyer-v1.pdf")
         assert(afterDel == Left(ArtworkError.NotFound(draftId2)))
         assert(reassigned.owner == lineOwner)
         assert(delBlocked == Left(ArtworkError.CannotDeleteNonDraft(draftId1, lineOwner)))
       }
+    }
+
+    "uploadRevision honours the caller's revision cap" in {
+      val id    = ArtworkId.unsafe("art-capped")
+      val owner = ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-7"), lineIndex = 0)
+      def rev   = UploadRevisionCmd(id, goodFile, goodSpecs, Some(a5Req), maxRevisions = Some(2))
+      for
+        (svc, _) <- services
+        _        <- svc.upload(UploadArtworkCmd(id, owner, ComponentKey.Main, 1, goodFile, goodSpecs, Some(a5Req)))
+        second   <- svc.uploadRevision(rev)
+        third    <- svc.uploadRevision(rev).either
+        uncapped <- svc.uploadRevision(rev.copy(maxRevisions = None))
+      yield {
+        assert(second.revisionCount == 2)
+        assert(third == Left(ArtworkError.TooManyRevisions(id, 2)))
+        assert(uncapped.revisionCount == 3)
+      }
+    }
+
+    "storage policy: defaults are sane, B2B gets more, ingest rules and request ceiling derive from it" in {
+      val p = ArtworkStoragePolicy.default
+      assert(p.allowedFormats.nonEmpty && p.maxPreviewBytes > 0 && p.standard.maxFileBytes > 0)
+      assert(p.standard.maxRevisionsPerArtwork >= 1)
+      assert(p.maxUploadRequestBytes <= Int.MaxValue)
+      assert(p.b2b.maxFileBytes > p.standard.maxFileBytes)
+      assert(p.b2b.maxRevisionsPerArtwork > p.standard.maxRevisionsPerArtwork)
+      assert(p.limitsFor(isB2b = true) == p.b2b)
+      assert(p.ingestRules(p.standard).original.maxBytes == p.standard.maxFileBytes)
+      assert(p.ingestRules(p.standard).preview.allowedFormats == p.previewFormats.toSet)
+      assert(p.maxUploadRequestBytes > p.b2b.maxFileBytes * 4 / 3)
     }
   }

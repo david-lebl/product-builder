@@ -8,6 +8,11 @@ import mpbuilder.shared.*
 object SharedCodecs:
 
   // ── Identifiers ────────────────────────────────────────────────────────────
+  /** File formats travel as their config id (`"pdf"`, `"jpeg"`, …); `"jpg"` / `"tif"` are accepted aliases. */
+  given Schema[FileFormat] =
+    stringOpaque("FileFormat")(raw =>
+      Validation.fromOptionWith(s"Unknown file format '$raw' (known: ${FileFormat.values.map(_.id).mkString(", ")})")(FileFormat.fromId(raw))
+    )(_.id)
   given Schema[CategoryId]       = stringOpaque("CategoryId")(CategoryId(_))(_.value)
   given Schema[MaterialId]       = stringOpaque("MaterialId")(MaterialId(_))(_.value)
   given Schema[FinishId]         = stringOpaque("FinishId")(FinishId(_))(_.value)

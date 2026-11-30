@@ -1,7 +1,9 @@
 package mpbuilder.app
 
 import kyo.*
+import mpbuilder.api.server.UploadRateLimit
 import mpbuilder.app.http.HttpConfig
+import mpbuilder.artwork.ArtworkStoragePolicy
 import mpbuilder.platform.db.DbConfig
 import mpbuilder.shared.Effects
 
@@ -21,6 +23,9 @@ final case class AppConfig(
     /** Public URL prefix under which stored blobs are served (`GET /api/v1/blobs/<key>`). */
     blobPublicBaseUrl: String,
     seed: Boolean,
+    /** Upload limits and accepted formats (code-level settings: `ArtworkStoragePolicy.default`). */
+    artworkPolicy: ArtworkStoragePolicy = ArtworkStoragePolicy.default,
+    uploadRateLimit: UploadRateLimit = UploadRateLimit.default,
 )
 
 object AppConfig:
@@ -67,7 +72,13 @@ object AppConfig:
         db      <- db(storage)
       yield AppConfig(
         storage = storage,
-        http = HttpConfig(host = setting("host", "HOST", "0.0.0.0"), port = port, corsOrigin = cors),
+        http = HttpConfig(
+          host = setting("host", "HOST", "0.0.0.0"),
+          port = port,
+          corsOrigin = cors,
+          // Uploads travel base64-encoded inside JSON: size the body limit from the file limits.
+          maxRequestBytes = ArtworkStoragePolicy.default.maxUploadRequestBytes.max(HttpConfig.MinRequestBytes).toInt,
+        ),
         db = db,
         blobDir = Paths.get(setting("blob-dir", "BLOB_DIR", "./data/blobs")),
         blobPublicBaseUrl = setting("blob-public-base-url", "BLOB_PUBLIC_BASE_URL", "/api/v1/blobs"),

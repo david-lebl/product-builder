@@ -122,8 +122,12 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
       sessionToken: Option[SessionToken],
       artworkIds: Map[ComponentKey, ArtworkId],
       productionNote: Option[String],
+      draftSessionId: Option[NonEmptyString],
   ): CartView < (Async & Abort[StorefrontError]) =
-    http.call[CartView]("POST", cart(cartId, "lines"), sessionToken, json(AddToCartRequest(cmd, currency, speed, copies, artworkIds, productionNote)))
+    http.call[CartView](
+      "POST", cart(cartId, "lines"), sessionToken,
+      json(AddToCartRequest(cmd, currency, speed, copies, artworkIds, productionNote, draftSessionId)),
+    )
 
   override def updateCartLineProductionNote(cartId: CartId, lineId: OrderLineId, note: Option[String]): CartView < (Async & Abort[StorefrontError]) =
     http.call[CartView]("PUT", cart(cartId, "lines", seg(lineId.value), "production-note"), body = json(ProductionNoteRequest(note)))
@@ -192,14 +196,18 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
       expectedTrimSize: Dimension2D,
       expectedPageCount: Option[Int],
       payload: ArtworkUploadPayload,
+      sessionToken: Option[SessionToken],
   ): ArtworkSubmissionView < (Async & Abort[StorefrontError]) =
     http.call[ArtworkSubmissionView](
-      "POST", path("artwork", "drafts"),
+      "POST", path("artwork", "drafts"), sessionToken,
       body = json(DraftArtworkRequest(sessionId, componentKey, expectedTrimSize, expectedPageCount, payload)),
     )
 
-  override def deleteDraftArtwork(artworkId: ArtworkId): Unit < (Async & Abort[StorefrontError]) =
-    http.callUnit("DELETE", path("artwork", "drafts", seg(artworkId.value)))
+  override def deleteDraftArtwork(sessionId: NonEmptyString, artworkId: ArtworkId): Unit < (Async & Abort[StorefrontError]) =
+    http.callUnit(
+      "DELETE", path("artwork", "drafts", seg(artworkId.value)),
+      extraHeaders = Seq(StorefrontApi.DraftSessionHeader -> sessionId.value),
+    )
 
   override def listOrderArtworks(sessionToken: SessionToken, orderId: OrderId): List[ArtworkSubmissionView] < (Async & Abort[StorefrontError]) =
     http.call[List[ArtworkSubmissionView]]("GET", myOrder(orderId, "artwork"), Some(sessionToken))
