@@ -3,7 +3,7 @@
 
 CREATE TABLE artwork.submissions (
     id               TEXT        PRIMARY KEY,
-    owner_kind       TEXT        NOT NULL CHECK (owner_kind IN ('DraftSession', 'OrderLineRef')),
+    owner_kind       TEXT        NOT NULL CHECK (owner_kind IN ('DraftGuest', 'DraftCustomer', 'OrderLineRef')),
     owner_ref        TEXT        NOT NULL,
     owner_line_index INT,
     component_key    TEXT        NOT NULL,

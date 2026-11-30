@@ -12,8 +12,9 @@ private[artwork] object ArtworkDbCodecs:
   given SqlSchema.Column[ArtworkSubmission] = Sql.jsonColumn
 
   def ownerKey(o: ArtworkOwner): (String, String, Option[Int]) = o match
-    case ArtworkOwner.DraftSession(sid)        => ("DraftSession", sid.value, None)
-    case ArtworkOwner.OrderLineRef(oid, index) => ("OrderLineRef", oid.value, Some(index))
+    case ArtworkOwner.Draft(Shopper.Guest(id))    => ("DraftGuest", id.value, None)
+    case ArtworkOwner.Draft(Shopper.Customer(id)) => ("DraftCustomer", id.value, None)
+    case ArtworkOwner.OrderLineRef(oid, index)    => ("OrderLineRef", oid.value, Some(index))
 
 import ArtworkDbCodecs.{given, *}
 

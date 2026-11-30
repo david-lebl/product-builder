@@ -29,7 +29,8 @@
 ```
 
 The facades already speak Kyo (`A < (Async & Abort[E])`), so `StorefrontClient.fromFacade` /
-`BackofficeClient.fromFacade` are plain pass-throughs. The HTTP clients **implement the same facade
+`BackofficeClient.fromFacade` are plain pass-throughs (`StorefrontClient` *is* the `StorefrontFacade` API,
+forwarded with `export`, plus the demo OTP inbox). The HTTP clients **implement the same facade
 traits**, so the JVM test-suite drives the real server through the very same client code the browser
 uses (only the raw transport differs).
 
@@ -142,8 +143,16 @@ server instead (CI, or a Docker VM that cannot forward published ports).
   in use), else 400. kyo-http maps one concrete error type to one status, so each route module declares one
   envelope case class per status (`BadRequest`, `Unauthorized`, …) with that same wire shape. Clients decode
   the typed error back, so UI error handling is identical in both modes.
-* **Auth** is `Authorization: Bearer <SessionToken>`; optional on storefront pricing/cart/checkout
-  endpoints (enables B2B pricing & prefill), required on `/me/**` and all `/admin/**` except login.
+* **Sessions.** Every storefront client holds exactly one session, sent as `Authorization: Bearer <SessionToken>`.
+  `POST /storefront/session` starts a **guest** session (identity `SessionSubject.Guest(guestId)`, 30-day TTL);
+  `POST /auth/login` and `/auth/otp/verify` take the caller's session and **replace** it with a customer session
+  (24 h), moving the guest's draft artwork to the customer and revoking the guest token; `POST /auth/logout`
+  revokes it and returns a fresh guest session; `GET /session` resolves it (401 once expired → start a new one).
+  The session is **required** on everything that reads or writes shopper state (drafts, cart, checkout,
+  `/me/**`); catalog and pricing routes take it optionally (B2B prices). Staff sessions are rejected by the
+  storefront (`NotAShopperSession`, 403) and required on all `/admin/**` except login. The owner of shopper
+  state is the shared-kernel `Shopper` (`Guest(GuestId)` | `Customer(CustomerId)`), derived server-side from
+  the session — clients never send owner ids.
 * **CORS** is kyo-http's server-wide policy (preflights answered for every route); one origin or `*`.
 * **Prices are never accepted from the client.** Requests carry configurations (`ConfigureProductCmd`)
   and IDs; the server prices them. Cart lines are priced at add-to-cart time; a quick-order checkout
@@ -182,10 +191,9 @@ HOCON) can come later for the whole app. See
   uploads get the larger file limit and no revision cap. The HTTP body limit is derived from the policy.
 * **Only uploaded bytes are accepted:** `data:` URLs are stored, `blob:` URLs pass through, any other URL
   (`https:` …) is rejected.
-* **Draft ownership:** draft session ids must be 16–128 chars of `[A-Za-z0-9_-]` (the UI generates a random
-  one per configurator). Deleting a draft needs the `X-Draft-Session` header; attaching drafts to a cart or
-  a quick order needs `draftSessionId`; checkout fails before the order is placed if an attached artwork is
-  not an unclaimed draft. `ArtworkService.reassignOwner` only moves drafts.
+* **Draft ownership:** a draft belongs to the session's shopper (`ArtworkOwner.Draft(shopper)`). Only that
+  shopper can delete it or attach it to a cart line / quick order; checkout fails before the order is placed
+  if an attached artwork is not an unclaimed draft. `ArtworkService.reassignOwner` only moves drafts.
 * **Rate limit:** the upload routes (`POST /artwork/drafts`, `/me/orders/{id}/artwork`, `…/revisions`) share
   a global budget and, when `trustProxyHeaders` is on (only behind a proxy that sets `X-Real-IP` /
   `X-Forwarded-For`), a per-client budget; over budget → `429` with `Retry-After`.

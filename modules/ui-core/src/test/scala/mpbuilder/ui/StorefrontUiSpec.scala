@@ -190,7 +190,7 @@ class StorefrontUiSpec extends Test[Any]:
             appI18n    <- Translations.init(Language.En)
             state      <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder()))
             guestQuote <- state.configurator.quoteStatus.get
-            auth       <- client.loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+            auth       <- state.sessionToken.map(client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234")))
             _          <- I18n.let(appI18n.handle)(state.completeAuth(auth))
             b2bQuote   <- state.configurator.quoteStatus.get
             ui         <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
@@ -219,7 +219,8 @@ class StorefrontUiSpec extends Test[Any]:
             challenge <- client.requestCustomerOtp(LoginIdentifier.CompanyRegNo(NonEmptyString.unsafe("12345678")))
             codeOpt   <- client.demoOtpCode(challenge.challengeId)
             code      <- Abort.get(codeOpt.toRight("Expected demo OTP code in static inbox"))
-            auth      <- client.verifyOtp(challenge.challengeId, code)
+            guest     <- client.startSession
+            auth      <- client.verifyOtp(guest.token, challenge.challengeId, code)
           yield {
             assert(auth.customer.isDefined)
             assert(auth.customer.flatMap(_.company).exists(_.legalName.value.contains("Print Shop Pro")))
@@ -232,7 +233,7 @@ class StorefrontUiSpec extends Test[Any]:
           for
             appI18n <- Translations.init(Language.En)
             state   <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder()))
-            auth    <- client.loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+            auth    <- state.sessionToken.map(client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234")))
             _       <- I18n.let(appI18n.handle)(state.completeAuth(auth))
             draft   <- state.configurator.draft.get
             _       <- I18n.let(appI18n.handle)(state.addDraftToCart(draft))
@@ -289,7 +290,7 @@ class StorefrontUiSpec extends Test[Any]:
             _         <- appI18n.setLanguage(Language.Cs)
             guestCsHtml <- renderHtml(ui, appI18n)
             _         <- appI18n.setLanguage(Language.En)
-            auth      <- client.loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+            auth      <- state.sessionToken.map(client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234")))
             _         <- I18n.let(appI18n.handle)(state.completeAuth(auth))
             sameSess  <- state.checkoutSession.get
             name      <- sess.fullNameRef.get
@@ -357,7 +358,7 @@ class StorefrontUiSpec extends Test[Any]:
           for
             appI18n   <- Translations.init(Language.En)
             state     <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder()))
-            auth      <- client.loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+            auth      <- state.sessionToken.map(client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234")))
             _         <- I18n.let(appI18n.handle)(state.completeAuth(auth))
             draft     <- state.configurator.draft.get
             _         <- I18n.let(appI18n.handle)(state.addDraftToCart(draft))
@@ -515,7 +516,7 @@ class StorefrontUiSpec extends Test[Any]:
           for
             appI18n <- Translations.init(Language.En)
             state   <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n))
-            auth    <- client.loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+            auth    <- state.sessionToken.map(client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234")))
             _       <- I18n.let(appI18n.handle)(state.completeAuth(auth))
             _       <- I18n.let(appI18n.handle)(state.openAccount)
             // Update billing + 2 delivery addresses with index 1 as default
@@ -538,7 +539,7 @@ class StorefrontUiSpec extends Test[Any]:
                        NonEmptyString.unsafe("CZ"),
                      )
             _       <- I18n.let(appI18n.handle)(state.updateMyAddresses(newBilling, List(deliv1, deliv2), Some(1)))
-            updated <- state.currentCustomer.get
+            updated <- state.currentCustomer.current
             // Open payment modal for first order (if any) and test artwork reupload if seeded
             orders  <- state.orders.get
             _       <- orders.headOption match
@@ -738,7 +739,7 @@ class StorefrontUiSpec extends Test[Any]:
             cartHtml <- renderHtml(appUi, i18n)
             _       <- state.cartDrawerOpen.set(false)
             // 5. Login as Print Shop Pro -> AccountView shows seeded artworks, Preview/Download/Copy Link, and upload dropzone for non-accepted orders
-            auth    <- client.loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+            auth    <- state.sessionToken.map(client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234")))
             _       <- I18n.let(i18n.handle)(state.completeAuth(auth))
             _       <- I18n.let(i18n.handle)(state.openAccount)
             acctEn  <- renderHtml(appUi, i18n)

@@ -60,7 +60,7 @@ class PlatformE2ESpec extends Test[Any]:
         .method("OPTIONS", JHttpRequest.BodyPublishers.noBody())
         .header("Origin", "http://localhost:3000")
         .header("Access-Control-Request-Method", "POST")
-        .header("Access-Control-Request-Headers", "content-type,authorization,x-draft-session")
+        .header("Access-Control-Request-Headers", "content-type,authorization")
         .build()
       val res = JHttpClient.newHttpClient().send(req, JHttpResponse.BodyHandlers.discarding())
       def h(name: String) = Option(res.headers().firstValue(name).orElse(null))
@@ -94,12 +94,9 @@ class PlatformE2ESpec extends Test[Any]:
       bcCat     = cat.categories(SampleCatalog.businessCardsId)
       cmd       = StorefrontTranslators.presetToConfigureCmd(ConfigurationId.unsafe(s"cfg-$tag"), bcCat.id, bcCat.presets.head)
       quote    <- c.sf.configureAndQuote(cmd, Currency.CZK, ManufacturingSpeed.Standard, None, None, Language.En)
-      badLogin <- c.sf.loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("wrong")).either
-      auth     <- c.sf.loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
-      me       <- c.sf.currentCustomer(auth.session.token)
-      draftSess = NonEmptyString.unsafe(s"e2e-draft-session-$tag")
+      guest    <- c.sf.startSession
       draft    <- c.sf.uploadDraftArtwork(
-                    sessionId = draftSess,
+                    sessionToken = guest.token,
                     componentKey = cmd.components.head.key,
                     expectedTrimSize = Dimension2D.unsafeMm(90, 50),
                     expectedPageCount = Some(2),
@@ -112,16 +109,20 @@ class PlatformE2ESpec extends Test[Any]:
                   )
       dlUrl     = draft.latestRevision.file.downloadUrl.map(_.value).getOrElse("")
       blob     <- httpGet(c.baseUrl + dlUrl)
-      // ── Abuse guards over HTTP: content sniffing, ownership via the X-Draft-Session header, safe serving
+      // ── Abuse guards over HTTP: content sniffing, ownership by session, safe serving
+      noSess   <- c.sf.uploadDraftArtwork(
+                    SessionToken.unsafe(s"forged-$tag"), cmd.components.head.key, Dimension2D.unsafeMm(90, 50), Some(2),
+                    ArtworkUploadPayload(fileName = NonEmptyString.unsafe("x.pdf"), downloadUrl = Some(NonEmptyString.unsafe(DataUrl.encode("application/pdf", tinyPdf)))),
+                  ).either
       htmlUp   <- c.sf.uploadDraftArtwork(
-                    draftSess, cmd.components.head.key, Dimension2D.unsafeMm(90, 50), Some(2),
+                    guest.token, cmd.components.head.key, Dimension2D.unsafeMm(90, 50), Some(2),
                     ArtworkUploadPayload(
                       fileName = NonEmptyString.unsafe("page.pdf"),
                       downloadUrl = Some(NonEmptyString.unsafe(DataUrl.encode("application/pdf", Chunk.from("<html><script>alert(1)</script>".getBytes("UTF-8"))))),
                     ),
                   ).either
       proof    <- c.sf.uploadDraftArtwork(
-                    draftSess, cmd.components.head.key, Dimension2D.unsafeMm(90, 50), Some(2),
+                    guest.token, cmd.components.head.key, Dimension2D.unsafeMm(90, 50), Some(2),
                     ArtworkUploadPayload(
                       fileName = NonEmptyString.unsafe("proof.svg"),
                       mimeType = NonEmptyString.unsafe("text/html"),
@@ -130,13 +131,23 @@ class PlatformE2ESpec extends Test[Any]:
                   )
       svgBlob  <- httpGetHeaders(c.baseUrl + proof.latestRevision.file.downloadUrl.map(_.value).getOrElse(""))
       pdfBlob  <- httpGetHeaders(c.baseUrl + dlUrl)
-      foreign  <- c.sf.deleteDraftArtwork(NonEmptyString.unsafe(s"someone-elses-session-$tag"), proof.id).either
-      ownDel   <- c.sf.deleteDraftArtwork(draftSess, proof.id).either
-      // ── Checkout as guest
+      stranger <- c.sf.startSession
+      foreign  <- c.sf.deleteDraftArtwork(stranger.token, proof.id).either
+      ownDel   <- c.sf.deleteDraftArtwork(guest.token, proof.id).either
+      // ── Sign-in upgrades the guest session: its drafts now belong to the customer
+      badLogin <- c.sf.loginWithPassword(guest.token, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("wrong")).either
+      auth     <- c.sf.loginWithPassword(guest.token, EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
+      me       <- c.sf.currentSession(auth.token)
+      oldGuest <- c.sf.currentSession(guest.token).either
+      cartId    = CartId.unsafe(s"cart-e2e-$tag")
+      _        <- c.sf.createCart(auth.token, cartId, Currency.CZK)
+      carried  <- c.sf.addConfiguredProductToCart(auth.token, cartId, cmd, Currency.CZK, artworkIds = Map(cmd.components.head.key -> draft.id))
+      // ── Checkout as another guest
+      buyer    <- c.sf.startSession
       item      = QuickOrderItem(cmd, Currency.CZK)
       confirm  <- c.sf.submitCheckout(
+                    buyer.token,
                     SubmitCheckoutCmd(
-                      sessionToken = None,
                       source = CheckoutSource.QuickSingleLine(item),
                       customer = OrderCustomerSnapshot(
                         customerId = None,
@@ -167,7 +178,10 @@ class PlatformE2ESpec extends Test[Any]:
     yield
       assert(quote.pricing.effectiveQuote.netTotal.value > BigDecimal(0))
       assert(badLogin.isLeft)
-      assert(me.contact.email == EmailAddress.unsafe("jan@printshoppro.cz"))
+      assert(me.customer.map(_.contact.email).contains(EmailAddress.unsafe("jan@printshoppro.cz")))
+      assert(oldGuest == Left(StorefrontError.IdentityFailure(IdentityError.SessionNotFound)))
+      assert(noSess == Left(StorefrontError.IdentityFailure(IdentityError.SessionNotFound)))
+      assert(carried.lines.exists(_.artworkIds.values.toList.contains(draft.id)))
       assert(dlUrl.startsWith("/api/v1/blobs/drafts/"))
       assert(draft.latestRevision.file.checksumSha256.map(_.value).contains(Sha256.hex(tinyPdf.toArray)))
       assert(draft.latestRevision.file.sizeBytes == tinyPdf.size.toLong)
@@ -220,7 +234,6 @@ class PlatformE2ESpec extends Test[Any]:
         assert(sfPre._1 / 100 == 2)
         assert(sfPre._2.contains("*"))
         assert(sfPre._3.exists(_.toLowerCase.contains("authorization")))
-        assert(sfPre._3.exists(_.toLowerCase.contains("x-draft-session")))
         assert(boPre._1 / 100 == 2)
         assert(boPre._2.contains("*"))
     }
@@ -229,7 +242,6 @@ class PlatformE2ESpec extends Test[Any]:
       val tinyLimit = UploadRateLimit(perClientMaxRequests = 1, globalMaxRequests = 2, windowSeconds = 600, trustProxyHeaders = true)
       val body = JsonSupport.toJson(
         DraftArtworkRequest(
-          NonEmptyString.unsafe("e2e-rate-limit-session"),
           ComponentKey.Main,
           Dimension2D.unsafeMm(90, 50),
           payload = ArtworkUploadPayload(
@@ -238,9 +250,10 @@ class PlatformE2ESpec extends Test[Any]:
           ),
         )
       )
-      def upload(c: Clients, ip: String) = Sync.defer {
+      def upload(c: Clients, session: SessionToken, ip: String) = Sync.defer {
         val req = JHttpRequest.newBuilder(URI.create(c.baseUrl + StorefrontApi.path("artwork", "drafts")))
           .header("Content-Type", "application/json")
+          .header("Authorization", s"Bearer ${session.value}")
           .header("X-Real-IP", ip)
           .POST(JHttpRequest.BodyPublishers.ofString(body))
           .build()
@@ -249,10 +262,11 @@ class PlatformE2ESpec extends Test[Any]:
       for
         rt     <- AppRuntime.memory(appCfg(StorageMode.Memory, None))
         c      <- serve(rt, Some(UploadRateLimiter(tinyLimit)))
-        first  <- upload(c, "10.0.0.1")
-        again  <- upload(c, "10.0.0.1") // per-client budget (1) spent
-        other  <- upload(c, "10.0.0.2")
-        third  <- upload(c, "10.0.0.3") // global budget (2) spent
+        tok    <- c.sf.startSession.map(_.token)
+        first  <- upload(c, tok, "10.0.0.1")
+        again  <- upload(c, tok, "10.0.0.1") // per-client budget (1) spent
+        other  <- upload(c, tok, "10.0.0.2")
+        third  <- upload(c, tok, "10.0.0.3") // global budget (2) spent
         quote  <- httpPostJson(c.baseUrl + StorefrontApi.path("builder", "quote"), "{}") // non-upload routes are not throttled
       yield
         assert(first == 200)

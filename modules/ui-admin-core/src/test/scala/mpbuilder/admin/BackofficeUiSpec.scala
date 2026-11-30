@@ -136,7 +136,7 @@ class BackofficeUiSpec extends Test[Any]:
             i18n    <- AdminTranslations.init(Language.En)
             // 1. Customer logs in & places order in Storefront
             sfState <- I18n.let(i18n.handle)(StorefrontState.init(sfClient, i18n, initialRoute = AppRoute.Builder()))
-            cAuth   <- sfClient.loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+            cAuth   <- sfState.sessionToken.map(sfClient.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234")))
             _       <- I18n.let(i18n.handle)(sfState.completeAuth(cAuth))
             draft   <- sfState.configurator.draft.get
             _       <- sfState.configurator.productionNote.set("Logo side is the front")

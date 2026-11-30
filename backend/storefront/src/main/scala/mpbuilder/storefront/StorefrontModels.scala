@@ -23,7 +23,9 @@ enum StorefrontError(val message: String):
   case PresetNotFound(categoryId: CategoryId, presetId: PresetId)
       extends StorefrontError(s"Preset '${presetId.value}' not found in category '${categoryId.value}'")
   case NotACustomerSession
-      extends StorefrontError("Authenticated principal is not a customer account")
+      extends StorefrontError("This requires signing in with a customer account")
+  case NotAShopperSession
+      extends StorefrontError("Staff sessions cannot use the storefront; continue as a guest or sign in as a customer")
   case OrderNotOwned(orderId: OrderId)
       extends StorefrontError(s"Order '${orderId.value}' does not belong to the signed-in customer")
   case OrderAlreadyAcceptedForArtwork(orderId: OrderId, status: OrderStatus)
@@ -34,8 +36,6 @@ enum StorefrontError(val message: String):
       extends StorefrontError(s"Currency conversion from $from to $to is not supported")
   case DraftArtworkNotOwned(artworkId: ArtworkId)
       extends StorefrontError(s"Artwork '${artworkId.value}' is not a draft of this session")
-  case InvalidDraftSession(reason: String)
-      extends StorefrontError(s"Invalid draft session id: $reason")
 
 /** Exchange rate quote returned by the storefront currency conversion service. */
 final case class ExchangeRateQuote(
@@ -154,10 +154,13 @@ object PriceMatrixTiers:
 
 // ── Auth Models ──────────────────────────────────────────────────────────────
 
-final case class AuthResult(
+/** The caller's storefront session (guest or signed-in customer) and, when signed in, their customer account. */
+final case class ShopperSession(
     session: AuthSession,
     customer: Option[CustomerView],
-)
+):
+  def token: SessionToken = session.token
+  def isSignedIn: Boolean  = customer.isDefined
 
 // ── Checkout & Order History Models ──────────────────────────────────────────
 
@@ -172,8 +175,6 @@ final case class QuickOrderItem(
     copies: Quantity = Quantity.one,
     artworkIds: Map[ComponentKey, ArtworkId] = Map.empty,
     productionNote: Option[String] = None,
-    /** Draft session that uploaded `artworkIds` — proves the caller owns them. */
-    draftSessionId: Option[NonEmptyString] = None,
 )
 
 /** Checkout either consumes a shopping cart (clearing it on submit) or orders a single quick item. */
@@ -209,7 +210,6 @@ final case class CheckoutPreview(
 )
 
 final case class SubmitCheckoutCmd(
-    sessionToken: Option[SessionToken],
     source: CheckoutSource,
     customer: OrderCustomerSnapshot,
     billingAddress: Address,

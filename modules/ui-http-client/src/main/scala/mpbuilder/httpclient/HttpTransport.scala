@@ -27,18 +27,13 @@ final class ApiCaller[E](transport: HttpTransport, baseUrl: String)(using errorS
 
   def json[B](body: B)(using Schema[B], Frame): Option[String] = Some(JsonSupport.toJson(body))
 
-  private def exchange(
-      method: String,
-      path: String,
-      token: Option[SessionToken],
-      body: Option[String],
-      extraHeaders: Seq[(String, String)] = Nil,
-  )(using Frame): HttpTransport.Response < (Async & Abort[E]) =
+  private def exchange(method: String, path: String, token: Option[SessionToken], body: Option[String])(using
+      Frame
+  ): HttpTransport.Response < (Async & Abort[E]) =
     val headers =
       Seq("Accept" -> "application/json") ++
         body.map(_ => "Content-Type" -> "application/json") ++
-        token.map(t => "Authorization" -> s"Bearer ${t.value}") ++
-        extraHeaders
+        token.map(t => "Authorization" -> s"Bearer ${t.value}")
     transport.send(method, root + path, headers, body).map { resp =>
       if resp.status >= 200 && resp.status < 300 then resp
       else
@@ -59,11 +54,7 @@ final class ApiCaller[E](transport: HttpTransport, baseUrl: String)(using errorS
     }
 
   /** A call answering `204 No Content`. */
-  def callUnit(
-      method: String,
-      path: String,
-      token: Option[SessionToken] = None,
-      body: Option[String] = None,
-      extraHeaders: Seq[(String, String)] = Nil,
-  )(using Frame): Unit < (Async & Abort[E]) =
-    exchange(method, path, token, body, extraHeaders).unit
+  def callUnit(method: String, path: String, token: Option[SessionToken] = None, body: Option[String] = None)(using
+      Frame
+  ): Unit < (Async & Abort[E]) =
+    exchange(method, path, token, body).unit

@@ -48,7 +48,7 @@ object ApiHttpServer:
       .host(cfg.host)
       .port(cfg.port)
       .maxContentLength(cfg.maxRequestBytes)
-      .cors(HttpServerConfig.Cors(allowOrigin = cfg.corsOrigin, allowHeaders = Seq("Content-Type", "Authorization", StorefrontRoutes.DraftSessionHeader)))
+      .cors(HttpServerConfig.Cors(allowOrigin = cfg.corsOrigin, allowHeaders = Seq("Content-Type", "Authorization")))
       .openApi("/openapi.json", ApiTitle, ApiVersion, Some("Storefront (`/api/v1/storefront`) and Staff Backoffice (`/api/v1/admin`) BFF APIs."))
 
   /** Binds the server to the enclosing `Scope` (closed when the scope ends). */

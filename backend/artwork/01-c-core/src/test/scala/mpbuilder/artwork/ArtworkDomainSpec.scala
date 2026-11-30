@@ -53,6 +53,8 @@ class ArtworkDomainSpec extends Test[Any]:
           ref.update(_ + (submission.id -> submission))
         override def delete(id: ArtworkId): Unit < Async =
           ref.update(_ - id)
+        override def findByOwner(owner: ArtworkOwner): List[ArtworkSubmission] < Async =
+          ref.get.map(_.values.filter(_.owner == owner).toList.sortBy(_.id.value))
     }
 
   private def services: (ArtworkService, EventBus) < Sync =
@@ -121,7 +123,7 @@ class ArtworkDomainSpec extends Test[Any]:
     "URL metadata, reassignOwner (Draft -> OrderLine), and deleteDraft guard work cleanly" in {
       val draftId1  = ArtworkId.unsafe("art-draft-1")
       val draftId2  = ArtworkId.unsafe("art-draft-2")
-      val draftOwn  = ArtworkOwner.DraftSession(NonEmptyString.unsafe("sess-42"))
+      val draftOwn  = ArtworkOwner.Draft(Shopper.Guest(GuestId.unsafe("guest-42")))
       val lineOwner = ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-42"), lineIndex = 0)
       val fileWithUrls = goodFile.copy(
         downloadUrl = Some(NonEmptyString.unsafe("https://cdn.printcraft.demo/flyer-v1.pdf")),
@@ -148,6 +150,30 @@ class ArtworkDomainSpec extends Test[Any]:
         assert(afterDel == Left(ArtworkError.NotFound(draftId2)))
         assert(reassigned.owner == lineOwner)
         assert(delBlocked == Left(ArtworkError.CannotDeleteNonDraft(draftId1, lineOwner)))
+      }
+    }
+
+    "transferDrafts moves only the guest's drafts to the customer" in {
+      val guest    = Shopper.Guest(GuestId.unsafe("guest-1"))
+      val other    = Shopper.Guest(GuestId.unsafe("guest-2"))
+      val customer = Shopper.Customer(CustomerId.unsafe("cust-1"))
+      def upload(id: String, owner: ArtworkOwner) =
+        UploadArtworkCmd(ArtworkId.unsafe(id), owner, ComponentKey.Main, 1, goodFile, goodSpecs, Some(a5Req))
+      for
+        (svc, _) <- services
+        _        <- svc.upload(upload("art-g1", ArtworkOwner.Draft(guest)))
+        _        <- svc.upload(upload("art-g2", ArtworkOwner.Draft(guest)))
+        _        <- svc.upload(upload("art-o1", ArtworkOwner.Draft(other)))
+        _        <- svc.upload(upload("art-ord", ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-1"), 0)))
+        moved    <- svc.transferDrafts(guest, customer)
+        mine     <- svc.listByOwner(ArtworkOwner.Draft(customer))
+        left     <- svc.listByOwner(ArtworkOwner.Draft(guest))
+        others   <- svc.listByOwner(ArtworkOwner.Draft(other))
+      yield {
+        assert(moved == 2)
+        assert(mine.map(_.id.value) == List("art-g1", "art-g2"))
+        assert(left.isEmpty)
+        assert(others.map(_.id.value) == List("art-o1"))
       }
     }
 
