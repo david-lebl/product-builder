@@ -122,14 +122,13 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
 
   // ── Cart ───────────────────────────────────────────────────────────────────
 
-  private def cart(cartId: CartId, rest: String*): String = path(("carts" +: seg(cartId.value) +: rest)*)
+  private def cart(rest: String*): String = path(("cart" +: rest)*)
 
-  override def createCart(sessionToken: SessionToken, cartId: CartId, currency: Currency): CartView < (Async & Abort[StorefrontError]) =
-    http.call[CartView]("POST", path("carts"), Some(sessionToken), json(CreateCartRequest(cartId, currency)))
+  override def getCart(sessionToken: SessionToken): CartView < (Async & Abort[StorefrontError]) =
+    http.call[CartView]("GET", cart(), Some(sessionToken))
 
   override def addConfiguredProductToCart(
       sessionToken: SessionToken,
-      cartId: CartId,
       cmd: ConfigureProductCmd,
       currency: Currency,
       speed: ManufacturingSpeed,
@@ -138,25 +137,27 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
       productionNote: Option[String],
   ): CartView < (Async & Abort[StorefrontError]) =
     http.call[CartView](
-      "POST", cart(cartId, "lines"), Some(sessionToken),
+      "POST", cart("lines"), Some(sessionToken),
       json(AddToCartRequest(cmd, currency, speed, copies, artworkIds, productionNote)),
     )
 
-  override def updateCartLineProductionNote(cartId: CartId, lineId: OrderLineId, note: Option[String]): CartView < (Async & Abort[StorefrontError]) =
-    http.call[CartView]("PUT", cart(cartId, "lines", seg(lineId.value), "production-note"), body = json(ProductionNoteRequest(note)))
+  override def updateCartLineProductionNote(
+      sessionToken: SessionToken,
+      lineId: OrderLineId,
+      note: Option[String],
+  ): CartView < (Async & Abort[StorefrontError]) =
+    http.call[CartView]("PUT", cart("lines", seg(lineId.value), "production-note"), Some(sessionToken), json(ProductionNoteRequest(note)))
 
-  override def updateCartLineCopies(cartId: CartId, lineId: OrderLineId, copies: Quantity): CartView < (Async & Abort[StorefrontError]) =
-    http.call[CartView]("PATCH", cart(cartId, "lines", seg(lineId.value)), body = json(UpdateCopiesRequest(copies)))
-  override def removeCartLine(cartId: CartId, lineId: OrderLineId): CartView < (Async & Abort[StorefrontError]) =
-    http.call[CartView]("DELETE", cart(cartId, "lines", seg(lineId.value)))
-  override def clearCart(cartId: CartId): CartView < (Async & Abort[StorefrontError]) =
-    http.call[CartView]("DELETE", cart(cartId, "lines"))
-  override def applyCartPromo(sessionToken: SessionToken, cartId: CartId, promoCode: String): CartView < (Async & Abort[StorefrontError]) =
-    http.call[CartView]("PUT", cart(cartId, "promo"), Some(sessionToken), json(ApplyPromoRequest(promoCode)))
-  override def removeCartPromo(cartId: CartId): CartView < (Async & Abort[StorefrontError]) =
-    http.call[CartView]("DELETE", cart(cartId, "promo"))
-  override def getCart(cartId: CartId): CartView < (Async & Abort[StorefrontError]) =
-    http.call[CartView]("GET", cart(cartId))
+  override def updateCartLineCopies(sessionToken: SessionToken, lineId: OrderLineId, copies: Quantity): CartView < (Async & Abort[StorefrontError]) =
+    http.call[CartView]("PATCH", cart("lines", seg(lineId.value)), Some(sessionToken), json(UpdateCopiesRequest(copies)))
+  override def removeCartLine(sessionToken: SessionToken, lineId: OrderLineId): CartView < (Async & Abort[StorefrontError]) =
+    http.call[CartView]("DELETE", cart("lines", seg(lineId.value)), Some(sessionToken))
+  override def clearCart(sessionToken: SessionToken): CartView < (Async & Abort[StorefrontError]) =
+    http.call[CartView]("DELETE", cart("lines"), Some(sessionToken))
+  override def applyCartPromo(sessionToken: SessionToken, promoCode: String): CartView < (Async & Abort[StorefrontError]) =
+    http.call[CartView]("PUT", cart("promo"), Some(sessionToken), json(ApplyPromoRequest(promoCode)))
+  override def removeCartPromo(sessionToken: SessionToken): CartView < (Async & Abort[StorefrontError]) =
+    http.call[CartView]("DELETE", cart("promo"), Some(sessionToken))
 
   // ── Checkout ───────────────────────────────────────────────────────────────
 

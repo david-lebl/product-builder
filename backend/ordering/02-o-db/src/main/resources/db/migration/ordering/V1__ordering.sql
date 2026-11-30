@@ -1,14 +1,16 @@
 -- Ordering bounded context: carts, orders (+ normalized, append-only status audit trail),
 -- and store delivery / payment settings (pickup locations, couriers, bank accounts).
 
+-- One cart per shopper (guest or customer): the owner is the key.
 CREATE TABLE ordering.carts (
-    id           TEXT        PRIMARY KEY,
-    customer_id  TEXT,
-    currency     TEXT        NOT NULL,
-    doc          JSONB       NOT NULL,
-    updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+    owner_kind  TEXT        NOT NULL CHECK (owner_kind IN ('Guest', 'Customer')),
+    owner_ref   TEXT        NOT NULL,
+    currency    TEXT        NOT NULL,
+    doc         JSONB       NOT NULL,
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (owner_kind, owner_ref)
 );
-CREATE INDEX carts_customer_idx ON ordering.carts (customer_id);
+CREATE INDEX carts_updated_idx ON ordering.carts (updated_at);
 
 -- `doc` holds the order aggregate WITHOUT `statusHistory`; history lives in order_status_events.
 CREATE TABLE ordering.orders (

@@ -34,7 +34,6 @@ object StorefrontApiCodecs:
   given Schema[PasswordLoginRequest]         = Schema.derived
   given Schema[OtpRequest]                   = Schema.derived
   given Schema[OtpVerifyRequest]             = Schema.derived
-  given Schema[CreateCartRequest]            = Schema.derived
   given Schema[AddToCartRequest]             = Schema.derived
   given Schema[UpdateCopiesRequest]          = Schema.derived
   given Schema[ProductionNoteRequest]        = Schema.derived

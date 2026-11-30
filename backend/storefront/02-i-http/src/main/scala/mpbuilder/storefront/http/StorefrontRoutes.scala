@@ -117,55 +117,49 @@ final class StorefrontRoutes private[storefront] (
       .response(_.bodyJson[ShopperSession]).apiErrors
       .doc(Tags.Auth, "Revoke the session; returns a fresh guest session")
       .handler(req => authed(req.fields.authorization)(facade.logout)),
-    // ── Cart
-    HttpRoute.postRaw(base / "carts").request(_.headerOpt[String]("authorization", "Authorization").bodyJson[CreateCartRequest])
+    // ── Cart (the session shopper's; created by the first add)
+    HttpRoute.getRaw(base / "cart").request(_.headerOpt[String]("authorization", "Authorization"))
       .response(_.bodyJson[CartView]).apiErrors
-      .doc(Tags.Cart, "Create (or reset) a cart")
-      .handler { req =>
-        val r = req.fields.body
-        authed(req.fields.authorization)(facade.createCart(_, r.cartId, r.currency))
-      },
-    HttpRoute.getRaw(base / "carts" / Capture[CartId]("cartId"))
-      .response(_.bodyJson[CartView]).apiErrors
-      .doc(Tags.Cart, "Get a cart")
-      .handler(req => ok(facade.getCart(req.fields.cartId))),
-    HttpRoute.postRaw(base / "carts" / Capture[CartId]("cartId") / "lines")
+      .doc(Tags.Cart, "The session's cart (404 until something is added)")
+      .handler(req => authed(req.fields.authorization)(facade.getCart)),
+    HttpRoute.postRaw(base / "cart" / "lines")
       .request(_.headerOpt[String]("authorization", "Authorization").bodyJson[AddToCartRequest])
       .response(_.bodyJson[CartView]).apiErrors
       .doc(Tags.Cart, "Add a configured product to the cart")
       .handler { req =>
         val r = req.fields.body
-        authed(req.fields.authorization)(
-          facade.addConfiguredProductToCart(_, req.fields.cartId, r.cmd, r.currency, r.speed, r.copies, r.artworkIds, r.productionNote)
-        )
+        authed(req.fields.authorization)(facade.addConfiguredProductToCart(_, r.cmd, r.currency, r.speed, r.copies, r.artworkIds, r.productionNote))
       },
-    HttpRoute.putRaw(base / "carts" / Capture[CartId]("cartId") / "lines" / Capture[OrderLineId]("lineId") / "production-note")
-      .request(_.bodyJson[ProductionNoteRequest])
+    HttpRoute.putRaw(base / "cart" / "lines" / Capture[OrderLineId]("lineId") / "production-note")
+      .request(_.headerOpt[String]("authorization", "Authorization").bodyJson[ProductionNoteRequest])
       .response(_.bodyJson[CartView]).apiErrors
       .doc(Tags.Cart, "Set or clear a cart line's production instructions")
-      .handler(req => ok(facade.updateCartLineProductionNote(req.fields.cartId, req.fields.lineId, req.fields.body.note))),
-    HttpRoute.patchRaw(base / "carts" / Capture[CartId]("cartId") / "lines" / Capture[OrderLineId]("lineId"))
-      .request(_.bodyJson[UpdateCopiesRequest])
+      .handler(req => authed(req.fields.authorization)(facade.updateCartLineProductionNote(_, req.fields.lineId, req.fields.body.note))),
+    HttpRoute.patchRaw(base / "cart" / "lines" / Capture[OrderLineId]("lineId"))
+      .request(_.headerOpt[String]("authorization", "Authorization").bodyJson[UpdateCopiesRequest])
       .response(_.bodyJson[CartView]).apiErrors
       .doc(Tags.Cart, "Change the number of copies of a cart line")
-      .handler(req => ok(facade.updateCartLineCopies(req.fields.cartId, req.fields.lineId, req.fields.body.copies))),
-    HttpRoute.deleteRaw(base / "carts" / Capture[CartId]("cartId") / "lines" / Capture[OrderLineId]("lineId"))
+      .handler(req => authed(req.fields.authorization)(facade.updateCartLineCopies(_, req.fields.lineId, req.fields.body.copies))),
+    HttpRoute.deleteRaw(base / "cart" / "lines" / Capture[OrderLineId]("lineId"))
+      .request(_.headerOpt[String]("authorization", "Authorization"))
       .response(_.bodyJson[CartView]).apiErrors
       .doc(Tags.Cart, "Remove a cart line")
-      .handler(req => ok(facade.removeCartLine(req.fields.cartId, req.fields.lineId))),
-    HttpRoute.deleteRaw(base / "carts" / Capture[CartId]("cartId") / "lines")
+      .handler(req => authed(req.fields.authorization)(facade.removeCartLine(_, req.fields.lineId))),
+    HttpRoute.deleteRaw(base / "cart" / "lines")
+      .request(_.headerOpt[String]("authorization", "Authorization"))
       .response(_.bodyJson[CartView]).apiErrors
       .doc(Tags.Cart, "Remove all cart lines")
-      .handler(req => ok(facade.clearCart(req.fields.cartId))),
-    HttpRoute.putRaw(base / "carts" / Capture[CartId]("cartId") / "promo")
+      .handler(req => authed(req.fields.authorization)(facade.clearCart)),
+    HttpRoute.putRaw(base / "cart" / "promo")
       .request(_.headerOpt[String]("authorization", "Authorization").bodyJson[ApplyPromoRequest])
       .response(_.bodyJson[CartView]).apiErrors
       .doc(Tags.Cart, "Apply a promo code")
-      .handler(req => authed(req.fields.authorization)(facade.applyCartPromo(_, req.fields.cartId, req.fields.body.code))),
-    HttpRoute.deleteRaw(base / "carts" / Capture[CartId]("cartId") / "promo")
+      .handler(req => authed(req.fields.authorization)(facade.applyCartPromo(_, req.fields.body.code))),
+    HttpRoute.deleteRaw(base / "cart" / "promo")
+      .request(_.headerOpt[String]("authorization", "Authorization"))
       .response(_.bodyJson[CartView]).apiErrors
       .doc(Tags.Cart, "Remove the applied promo code")
-      .handler(req => ok(facade.removeCartPromo(req.fields.cartId))),
+      .handler(req => authed(req.fields.authorization)(facade.removeCartPromo)),
     // ── Checkout
     HttpRoute.postRaw(base / "checkout" / "options")
       .request(_.headerOpt[String]("authorization", "Authorization").bodyJson[CheckoutOptionsRequest])
@@ -300,7 +294,6 @@ object StorefrontRoutes:
         .error[NotFound](HttpStatus.NotFound)
         .error[Conflict](HttpStatus.Conflict)
 
-  private given HttpCodec[CartId]      = opaqueCodec(CartId(_), _.value)
   private given HttpCodec[OrderId]     = opaqueCodec(OrderId(_), _.value)
   private given HttpCodec[OrderLineId] = opaqueCodec(OrderLineId(_), _.value)
   private given HttpCodec[ArtworkId]   = opaqueCodec(ArtworkId(_), _.value)

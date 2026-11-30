@@ -22,17 +22,26 @@ import OrderingDbCodecs.given
 
 private[ordering] final class PostgresCartRepository(db: Database) extends CartRepository:
 
-  override def findById(id: CartId): Option[Cart] < Async =
-    db.run(sql"SELECT doc FROM ordering.carts WHERE id = ${id.value}".as[Cart].run.map(_.headOption))
+  private def ownerKey(owner: Shopper): (String, String) = owner match
+    case Shopper.Guest(id)    => ("Guest", id.value)
+    case Shopper.Customer(id) => ("Customer", id.value)
+
+  override def find(owner: Shopper): Option[Cart] < Async =
+    val (kind, ref) = ownerKey(owner)
+    db.run(sql"SELECT doc FROM ordering.carts WHERE owner_kind = $kind AND owner_ref = $ref".as[Cart].run.map(_.headOption))
 
   override def save(cart: Cart): Unit < Async =
+    val (kind, ref) = ownerKey(cart.owner)
     db.tx(
-      sql"""INSERT INTO ordering.carts (id, customer_id, currency, doc)
-            VALUES (${cart.id.value}, ${cart.customerId.map(_.value)}, ${cart.currency.toString}, $cart)
-            ON CONFLICT (id) DO UPDATE SET
-              customer_id = EXCLUDED.customer_id, currency = EXCLUDED.currency,
-              doc = EXCLUDED.doc, updated_at = now()""".execute
+      sql"""INSERT INTO ordering.carts (owner_kind, owner_ref, currency, doc)
+            VALUES ($kind, $ref, ${cart.currency.toString}, $cart)
+            ON CONFLICT (owner_kind, owner_ref) DO UPDATE SET
+              currency = EXCLUDED.currency, doc = EXCLUDED.doc, updated_at = now()""".execute
     ).unit
+
+  override def delete(owner: Shopper): Unit < Async =
+    val (kind, ref) = ownerKey(owner)
+    db.tx(sql"DELETE FROM ordering.carts WHERE owner_kind = $kind AND owner_ref = $ref".execute).unit
 
 /** Orders persist as a JSONB aggregate (without history) plus an insert-only `order_status_events`
   * table that is the source of truth for the audit timeline.
@@ -181,7 +190,6 @@ object OrderingDb:
       pickups: List[ShopPickupLocation],
       couriers: List[CourierServiceOption],
       bankAccounts: Map[Currency, BankAccountConfig],
-      carts: List[Cart],
       orders: List[Order],
   ): Boolean < Async =
     val r = repositories(db)
@@ -192,7 +200,6 @@ object OrderingDb:
           _ <- Kyo.foreachDiscard(pickups)(r.delivery.savePickupLocation)
           _ <- Kyo.foreachDiscard(couriers)(r.delivery.saveCourierOption)
           _ <- Kyo.foreachDiscard(bankAccounts.toList)((c, a) => r.delivery.saveBankAccount(c, a))
-          _ <- Kyo.foreachDiscard(carts)(r.carts.save)
           _ <- Kyo.foreachDiscard(orders)(r.orders.save)
         yield true
     }

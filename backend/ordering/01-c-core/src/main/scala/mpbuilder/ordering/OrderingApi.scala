@@ -265,9 +265,9 @@ object ProductionNote:
   def normalize(raw: Option[String]): Option[String] =
     raw.map(_.trim).filter(_.nonEmpty).map(_.take(MaxLength))
 
+/** A shopper's cart (each shopper has at most one). */
 final case class CartView(
-    id: CartId,
-    customerId: Option[CustomerId],
+    owner: Shopper,
     currency: Currency,
     lines: List[CartLine],
     appliedPromo: Option[AppliedPromoSnapshot],
@@ -279,6 +279,7 @@ final case class CartView(
     totalWeightGrams: Option[BigDecimal],
 ):
   def appliedPromoCode: Option[String] = appliedPromo.map(_.code.value)
+  def customerId: Option[CustomerId]   = owner.customerIdOpt
 
 // ── Order Models (Zero UI Wizard State, Zero Passwords) ──────────────────────
 
@@ -476,18 +477,18 @@ final case class EditOrderLineCmd(
 )
 
 enum OrderError(val message: String):
-  case CartNotFound(cartId: CartId)
-      extends OrderError(s"Cart '${cartId.value}' not found")
-  case CartLineNotFound(cartId: CartId, lineId: OrderLineId)
-      extends OrderError(s"Line '${lineId.value}' not found in cart '${cartId.value}'")
+  case CartNotFound
+      extends OrderError("There is no cart yet")
+  case CartLineNotFound(lineId: OrderLineId)
+      extends OrderError(s"Line '${lineId.value}' is not in the cart")
   case OrderNotFound(orderId: OrderId)
       extends OrderError(s"Order '${orderId.value}' not found")
   case OrderLineNotFound(orderId: OrderId, lineId: OrderLineId)
       extends OrderError(s"Line '${lineId.value}' not found in order '${orderId.value}'")
   case OrderNotEditable(orderId: OrderId, status: OrderStatus)
       extends OrderError(s"Order '${orderId.value}' cannot be edited while in status $status")
-  case EmptyCart(cartId: CartId)
-      extends OrderError(s"Cannot place order from empty cart '${cartId.value}'")
+  case EmptyCart
+      extends OrderError("Cannot place an order from an empty cart")
   case CurrencyMismatch(expected: Currency, actual: Currency)
       extends OrderError(s"Currency mismatch: expected $expected, got $actual")
   case InvoiceNotAllowed(customerEmail: EmailAddress)
@@ -553,18 +554,19 @@ final case class OrderCancelled(
 
 // ── Public Inbound Ports (Module API) ────────────────────────────────────────
 
+/** The shopper's cart. Created by the first `addLine`; every other operation fails with `CartNotFound` until then. */
 trait CartService:
-  def createCart(cartId: CartId, currency: Currency, customerId: Option[CustomerId] = None): CartView < (Async & Abort[OrderError])
-  def addLine(cartId: CartId, line: CartLine): CartView < (Async & Abort[OrderError])
-  def updateLineCopies(cartId: CartId, lineId: OrderLineId, copies: Quantity): CartView < (Async & Abort[OrderError])
-  def updateLineProductionNote(cartId: CartId, lineId: OrderLineId, note: Option[String]): CartView < (Async & Abort[OrderError])
-  def replaceLine(cartId: CartId, line: CartLine): CartView < (Async & Abort[OrderError])
-  def removeLine(cartId: CartId, lineId: OrderLineId): CartView < (Async & Abort[OrderError])
-  def clearCart(cartId: CartId): CartView < (Async & Abort[OrderError])
-  def applyPromo(cartId: CartId, promo: AppliedPromoSnapshot): CartView < (Async & Abort[OrderError])
-  def removePromo(cartId: CartId): CartView < (Async & Abort[OrderError])
-  def assignCustomer(cartId: CartId, customerId: Option[CustomerId]): CartView < (Async & Abort[OrderError])
-  def getCart(cartId: CartId): CartView < (Async & Abort[OrderError.CartNotFound])
+  def getCart(owner: Shopper): CartView < (Async & Abort[OrderError])
+  def addLine(owner: Shopper, line: CartLine): CartView < (Async & Abort[OrderError])
+  def updateLineCopies(owner: Shopper, lineId: OrderLineId, copies: Quantity): CartView < (Async & Abort[OrderError])
+  def updateLineProductionNote(owner: Shopper, lineId: OrderLineId, note: Option[String]): CartView < (Async & Abort[OrderError])
+  def replaceLine(owner: Shopper, line: CartLine): CartView < (Async & Abort[OrderError])
+  def removeLine(owner: Shopper, lineId: OrderLineId): CartView < (Async & Abort[OrderError])
+  def clearCart(owner: Shopper): CartView < (Async & Abort[OrderError])
+  def applyPromo(owner: Shopper, promo: AppliedPromoSnapshot): CartView < (Async & Abort[OrderError])
+  def removePromo(owner: Shopper): CartView < (Async & Abort[OrderError])
+  /** Moves `from`'s cart to `to` (a guest signing in), merging into `to`'s cart when they already have one. */
+  def transferCart(from: Shopper, to: Shopper): Unit < Async
 
 trait CheckoutOptionsService:
   def availableDeliveryOptions(

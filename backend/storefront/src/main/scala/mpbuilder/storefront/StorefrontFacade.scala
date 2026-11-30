@@ -80,8 +80,8 @@ trait StorefrontFacade:
   /** The caller's session and account. Fails when the session expired or was revoked (the client starts a new one). */
   def currentSession(sessionToken: SessionToken): ShopperSession < (Async & Abort[StorefrontError])
 
-  /** Signs the session in: issues a customer session, moves the guest's drafts to the customer and revokes the
-    * previous session (so a token captured before sign-in stops working).
+  /** Signs the session in: issues a customer session, moves the guest's cart and drafts to the customer and
+    * revokes the previous session (so a token captured before sign-in stops working).
     */
   def loginWithPassword(
       sessionToken: SessionToken,
@@ -101,18 +101,14 @@ trait StorefrontFacade:
   /** Ends the session and returns a fresh guest session. */
   def logout(sessionToken: SessionToken): ShopperSession < Async
 
-  // ── Shopping Cart ──────────────────────────────────────────────────────────
+  // ── Shopping Cart (one per shopper, created by the first add) ──────────────
 
-  def createCart(
-      sessionToken: SessionToken,
-      cartId: CartId,
-      currency: Currency,
-  ): CartView < (Async & Abort[StorefrontError])
+  /** The session shopper's cart; fails with `OrderFailure(CartNotFound)` (404) while they have none. */
+  def getCart(sessionToken: SessionToken): CartView < (Async & Abort[StorefrontError])
 
   /** `artworkIds` must be drafts of the session's shopper, uploaded for the component they are attached to. */
   def addConfiguredProductToCart(
       sessionToken: SessionToken,
-      cartId: CartId,
       cmd: ConfigureProductCmd,
       currency: Currency,
       speed: ManufacturingSpeed = ManufacturingSpeed.Standard,
@@ -121,25 +117,19 @@ trait StorefrontFacade:
       productionNote: Option[String] = None,
   ): CartView < (Async & Abort[StorefrontError])
 
-  def updateCartLineCopies(cartId: CartId, lineId: OrderLineId, copies: Quantity): CartView < (Async & Abort[StorefrontError])
+  def updateCartLineCopies(sessionToken: SessionToken, lineId: OrderLineId, copies: Quantity): CartView < (Async & Abort[StorefrontError])
 
   /** Sets (or clears, with `None` / blank) a cart line's optional production instructions. */
   def updateCartLineProductionNote(
-      cartId: CartId,
+      sessionToken: SessionToken,
       lineId: OrderLineId,
       note: Option[String],
   ): CartView < (Async & Abort[StorefrontError])
-  def removeCartLine(cartId: CartId, lineId: OrderLineId): CartView < (Async & Abort[StorefrontError])
-  def clearCart(cartId: CartId): CartView < (Async & Abort[StorefrontError])
 
-  def applyCartPromo(
-      sessionToken: SessionToken,
-      cartId: CartId,
-      promoCode: String,
-  ): CartView < (Async & Abort[StorefrontError])
-
-  def removeCartPromo(cartId: CartId): CartView < (Async & Abort[StorefrontError])
-  def getCart(cartId: CartId): CartView < (Async & Abort[StorefrontError])
+  def removeCartLine(sessionToken: SessionToken, lineId: OrderLineId): CartView < (Async & Abort[StorefrontError])
+  def clearCart(sessionToken: SessionToken): CartView < (Async & Abort[StorefrontError])
+  def applyCartPromo(sessionToken: SessionToken, promoCode: String): CartView < (Async & Abort[StorefrontError])
+  def removeCartPromo(sessionToken: SessionToken): CartView < (Async & Abort[StorefrontError])
 
   // ── Checkout & Order History ───────────────────────────────────────────────
 
@@ -473,7 +463,8 @@ final class StorefrontFacadeLive(
   override def logout(sessionToken: SessionToken): ShopperSession < Async =
     identityService.logout(sessionToken).andThen(startSession)
 
-  /** Replaces the caller's session by the one `signIn` issues. A guest's drafts move to the signed-in customer. The
+  /** Replaces the caller's session by the one `signIn` issues. A guest's cart and drafts move to the signed-in
+    * customer (the guest cart merges into the customer's). The
     * previous session is revoked last, so a failed sign-in leaves the caller's session (and drafts) untouched. An
     * expired previous session is not an error: there is simply nothing to carry over.
     */
@@ -485,26 +476,23 @@ final class StorefrontFacadeLive(
       session  <- signIn.mapAbort(StorefrontError.IdentityFailure.apply)
       customer <- loadCustomer(session)
       _        <- (before.flatMap(shopperOf), shopperOf(session)) match
-                    case (Some(from @ Shopper.Guest(_)), Some(to)) => artworkService.transferDrafts(from, to).unit
-                    case _                                         => Kyo.unit
+                    case (Some(from @ Shopper.Guest(_)), Some(to)) =>
+                      artworkService.transferDrafts(from, to).unit.andThen(cartService.transferCart(from, to))
+                    case _ => Kyo.unit
       _        <- identityService.logout(previous)
     yield ShopperSession(session, customer)
 
   // ── Cart ───────────────────────────────────────────────────────────────────
 
-  override def createCart(
-      sessionToken: SessionToken,
-      cartId: CartId,
-      currency: Currency,
-  ): CartView < (Async & Abort[StorefrontError]) =
-    for
-      ctx  <- resolve(sessionToken)
-      cart <- cartService.createCart(cartId, currency, ctx.shopper.customerIdOpt).mapAbort(StorefrontError.OrderFailure.apply)
-    yield cart
+  /** Runs a cart operation on the session shopper's cart. */
+  private def onCart[A](sessionToken: SessionToken)(f: Shopper => A < (Async & Abort[OrderError])): A < (Async & Abort[StorefrontError]) =
+    resolve(sessionToken).map(ctx => f(ctx.shopper).mapAbort(StorefrontError.OrderFailure.apply))
+
+  override def getCart(sessionToken: SessionToken): CartView < (Async & Abort[StorefrontError]) =
+    onCart(sessionToken)(cartService.getCart)
 
   override def addConfiguredProductToCart(
       sessionToken: SessionToken,
-      cartId: CartId,
       cmd: ConfigureProductCmd,
       currency: Currency,
       speed: ManufacturingSpeed,
@@ -526,44 +514,37 @@ final class StorefrontFacadeLive(
                   artworkIds = artworkIds,
                   productionNote = productionNote,
                 )
-      cart   <- cartService.addLine(cartId, line).mapAbort(StorefrontError.OrderFailure.apply)
+      cart   <- cartService.addLine(ctx.shopper, line).mapAbort(StorefrontError.OrderFailure.apply)
     yield cart
 
   override def updateCartLineProductionNote(
-      cartId: CartId,
+      sessionToken: SessionToken,
       lineId: OrderLineId,
       note: Option[String],
   ): CartView < (Async & Abort[StorefrontError]) =
-    cartService.updateLineProductionNote(cartId, lineId, note).mapAbort(StorefrontError.OrderFailure.apply)
+    onCart(sessionToken)(cartService.updateLineProductionNote(_, lineId, note))
 
-  override def updateCartLineCopies(cartId: CartId, lineId: OrderLineId, copies: Quantity): CartView < (Async & Abort[StorefrontError]) =
-    cartService.updateLineCopies(cartId, lineId, copies).mapAbort(StorefrontError.OrderFailure.apply)
+  override def updateCartLineCopies(sessionToken: SessionToken, lineId: OrderLineId, copies: Quantity): CartView < (Async & Abort[StorefrontError]) =
+    onCart(sessionToken)(cartService.updateLineCopies(_, lineId, copies))
 
-  override def removeCartLine(cartId: CartId, lineId: OrderLineId): CartView < (Async & Abort[StorefrontError]) =
-    cartService.removeLine(cartId, lineId).mapAbort(StorefrontError.OrderFailure.apply)
+  override def removeCartLine(sessionToken: SessionToken, lineId: OrderLineId): CartView < (Async & Abort[StorefrontError]) =
+    onCart(sessionToken)(cartService.removeLine(_, lineId))
 
-  override def clearCart(cartId: CartId): CartView < (Async & Abort[StorefrontError]) =
-    cartService.clearCart(cartId).mapAbort(StorefrontError.OrderFailure.apply)
+  override def clearCart(sessionToken: SessionToken): CartView < (Async & Abort[StorefrontError]) =
+    onCart(sessionToken)(cartService.clearCart)
 
-  override def applyCartPromo(
-      sessionToken: SessionToken,
-      cartId: CartId,
-      promoCode: String,
-  ): CartView < (Async & Abort[StorefrontError]) =
+  override def applyCartPromo(sessionToken: SessionToken, promoCode: String): CartView < (Async & Abort[StorefrontError]) =
     for
-      ctx         <- resolve(sessionToken)
-      cart        <- cartService.getCart(cartId).mapAbort(StorefrontError.OrderFailure.apply)
-      _           <- Effects.failWhen(cart.lines.isEmpty)(StorefrontError.OrderFailure(OrderError.EmptyCart(cartId)))
-      eval        <- evaluateCartPromo(promoCode, cart.lines, cart.currency, ctx.customer)
-      snap         = AppliedPromoSnapshot(eval.codeId, eval.code, eval.discountNet, eval.freeDelivery)
-      updated     <- cartService.applyPromo(cartId, snap).mapAbort(StorefrontError.OrderFailure.apply)
+      ctx     <- resolve(sessionToken)
+      cart    <- cartService.getCart(ctx.shopper).mapAbort(StorefrontError.OrderFailure.apply)
+      _       <- Effects.failWhen(cart.lines.isEmpty)(StorefrontError.OrderFailure(OrderError.EmptyCart))
+      eval    <- evaluateCartPromo(promoCode, cart.lines, cart.currency, ctx.customer)
+      snap     = AppliedPromoSnapshot(eval.codeId, eval.code, eval.discountNet, eval.freeDelivery)
+      updated <- cartService.applyPromo(ctx.shopper, snap).mapAbort(StorefrontError.OrderFailure.apply)
     yield updated
 
-  override def removeCartPromo(cartId: CartId): CartView < (Async & Abort[StorefrontError]) =
-    cartService.removePromo(cartId).mapAbort(StorefrontError.OrderFailure.apply)
-
-  override def getCart(cartId: CartId): CartView < (Async & Abort[StorefrontError]) =
-    cartService.getCart(cartId).mapAbort(StorefrontError.OrderFailure.apply)
+  override def removeCartPromo(sessionToken: SessionToken): CartView < (Async & Abort[StorefrontError]) =
+    onCart(sessionToken)(cartService.removePromo)
 
   // ── Checkout & Order History ───────────────────────────────────────────────
 
@@ -576,7 +557,7 @@ final class StorefrontFacadeLive(
     for
       ctx                             <- resolve(sessionToken)
       customerOpt                      = ctx.customer
-      loaded                          <- loadCheckoutLines(source, customerOpt, Kyo.lift(quickPreviewLineId))
+      loaded                          <- loadCheckoutLines(source, ctx, Kyo.lift(quickPreviewLineId))
       (lines, existingPromoOpt)        = loaded
       effectivePromoOpt               <- resolveEffectivePromo(promoCode, existingPromoOpt, lines, currency, customerOpt)
       itemsNet                         = lines.map(_.lineNetTotal).foldLeft(Money.zero)(_ + _).rounded
@@ -610,7 +591,7 @@ final class StorefrontFacadeLive(
     for
       ctx                       <- resolve(sessionToken)
       customerOpt                = ctx.customer
-      loaded                    <- loadCheckoutLines(source, customerOpt, Kyo.lift(quickPreviewLineId))
+      loaded                    <- loadCheckoutLines(source, ctx, Kyo.lift(quickPreviewLineId))
       (lines, existingPromoOpt)  = loaded
       effectivePromoOpt         <- resolveEffectivePromo(promoCode, existingPromoOpt, lines, currency, customerOpt)
       itemsNet                   = lines.map(_.lineNetTotal).foldLeft(Money.zero)(_ + _).rounded
@@ -647,13 +628,9 @@ final class StorefrontFacadeLive(
     for
       ctx                             <- resolve(sessionToken)
       customerOpt                      = ctx.customer
-      loaded                          <- loadCheckoutLines(cmd.source, customerOpt, nextLineId)
+      loaded                          <- loadCheckoutLines(cmd.source, ctx, nextLineId)
       (lines, existingPromoOpt)        = loaded
-      nonEmptyLines                   <- NonEmptyChunk.fromIterableOption(lines).orFail(
-                                             cmd.source match
-                                               case CheckoutSource.FromCart(cid) => StorefrontError.OrderFailure(OrderError.EmptyCart(cid))
-                                               case _                            => StorefrontError.OrderFailure(OrderError.EmptyCart(CartId.unsafe("quick")))
-                                           )
+      nonEmptyLines                   <- NonEmptyChunk.fromIterableOption(lines).orFail(StorefrontError.OrderFailure(OrderError.EmptyCart))
       currency                         = nonEmptyLines.head.price.currency
       effectivePromoOpt               <- resolveEffectivePromo(cmd.promoCode, existingPromoOpt, lines, currency, customerOpt)
       itemsNet                         = lines.map(_.lineNetTotal).foldLeft(Money.zero)(_ + _).rounded
@@ -674,7 +651,7 @@ final class StorefrontFacadeLive(
       // Fail before placing the order: every attached artwork must still be an unclaimed draft of the caller.
       _                               <- cmd.source match
                                            case CheckoutSource.QuickSingleLine(item) => verifyDraftOwnership(ctx.shopper, item.artworkIds)
-                                           case CheckoutSource.FromCart(_)           => verifyStillDrafts(lines.flatMap(_.artworkIds.values))
+                                           case CheckoutSource.FromCart              => verifyStillDrafts(lines.flatMap(_.artworkIds.values))
       orderId                         <- nextOrderId
       orderNumber                     <- nextOrderNumber
       orderCustomer                    = customerOpt.fold(cmd.customer)(c => cmd.customer.copy(customerId = Some(c.id), segment = c.segment))
@@ -706,8 +683,8 @@ final class StorefrontFacadeLive(
                                            pricingService.redeemPromoCode(p.codeId).mapAbort(StorefrontError.PricingFailure.apply)
                                          )
       _                               <- cmd.source match
-                                           case CheckoutSource.FromCart(cartId) =>
-                                             cartService.clearCart(cartId).mapAbort(StorefrontError.OrderFailure.apply).unit
+                                           case CheckoutSource.FromCart =>
+                                             cartService.clearCart(ctx.shopper).mapAbort(StorefrontError.OrderFailure.apply).unit
                                            case CheckoutSource.QuickSingleLine(_) =>
                                              Kyo.unit
       instructions                    <- checkoutOptionsService.generatePaymentInstructions(
@@ -1054,15 +1031,15 @@ final class StorefrontFacadeLive(
     */
   private def loadCheckoutLines(
       source: CheckoutSource,
-      customerOpt: Option[CustomerView],
+      ctx: ShopperContext,
       quickLineId: OrderLineId < Async,
   ): ((List[CartLine], Option[AppliedPromoSnapshot])) < (Async & Abort[StorefrontError]) =
     source match
-      case CheckoutSource.FromCart(cartId) =>
-        cartService.getCart(cartId).mapAbort(StorefrontError.OrderFailure.apply).map(c => (c.lines, c.appliedPromo))
+      case CheckoutSource.FromCart =>
+        cartService.getCart(ctx.shopper).mapAbort(StorefrontError.OrderFailure.apply).map(c => (c.lines, c.appliedPromo))
       case CheckoutSource.QuickSingleLine(item) =>
         for
-          quoted <- quoteFor(customerOpt, item.cmd, item.currency, item.speed)
+          quoted <- quoteFor(ctx.customer, item.cmd, item.currency, item.speed)
           lineId <- quickLineId
         yield (
           List(

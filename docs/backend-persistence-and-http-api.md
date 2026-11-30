@@ -132,7 +132,7 @@ server instead (CI, or a Docker VM that cannot forward published ports).
 * **Each BFF owns its API**: `01-i-http-api` (cross-compiled DTOs, schemas, URL layout) and `02-i-http`
   (JVM kyo-http routes). The two BFFs compile independently and cannot import each other; route
   constructors are `private[<bff>]` with a public `apply` for the composition root.
-* **Routes are typed kyo-http `HttpRoute`s**: path captures (`Capture[CartId]("cartId")`, decoded through
+* **Routes are typed kyo-http `HttpRoute`s**: path captures (`Capture[OrderId]("orderId")`, decoded through
   the smart constructor), `headerOpt("authorization")`, `bodyJson[T]` / `.response(_.bodyJson[T])`,
   `.metadata(tag, summary)`; the server generates `/openapi.json` from them.
 * **Wire format** = kyo-schema JSON from `backend/json`: case classes as objects, sum types as
@@ -153,6 +153,11 @@ server instead (CI, or a Docker VM that cannot forward published ports).
   storefront (`NotAShopperSession`, 403) and required on all `/admin/**` except login. The owner of shopper
   state is the shared-kernel `Shopper` (`Guest(GuestId)` | `Customer(CustomerId)`), derived server-side from
   the session — clients never send owner ids.
+* **Cart = the session shopper's cart** (`/storefront/cart`, `/cart/lines[/{lineId}]`, `/cart/promo`). Each
+  shopper has at most one (`ordering.carts` keyed by `owner_kind, owner_ref`); the first add creates it in the
+  line's currency, `GET /cart` is 404 until then, and checkout `FromCart` uses and then clears it. On sign-in
+  a guest's cart moves to the customer or merges into their existing cart (lines in another currency are
+  dropped).
 * **CORS** is kyo-http's server-wide policy (preflights answered for every route); one origin or `*`.
 * **Prices are never accepted from the client.** Requests carry configurations (`ConfigureProductCmd`)
   and IDs; the server prices them. Cart lines are priced at add-to-cart time; a quick-order checkout

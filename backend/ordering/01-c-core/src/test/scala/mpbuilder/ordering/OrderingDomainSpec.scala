@@ -86,10 +86,11 @@ class OrderingDomainSpec extends Test[Any]:
           override def save(order: Order): Unit < Async = ref.update(_ + (order.id -> order))
       }
     val cartRepo: CartRepository < Sync =
-      AtomicRef.init(Map.empty[CartId, Cart]).map { ref =>
+      AtomicRef.init(Map.empty[Shopper, Cart]).map { ref =>
         new CartRepository:
-          override def findById(id: CartId): Option[Cart] < Async = ref.get.map(_.get(id))
-          override def save(cart: Cart): Unit < Async             = ref.update(_ + (cart.id -> cart))
+          override def find(owner: Shopper): Option[Cart] < Async = ref.get.map(_.get(owner))
+          override def save(cart: Cart): Unit < Async             = ref.update(_ + (cart.owner -> cart))
+          override def delete(owner: Shopper): Unit < Async       = ref.update(_ - owner)
       }
     val deliveryRepo: DeliveryCatalogRepository =
       new DeliveryCatalogRepository:
@@ -159,7 +160,7 @@ class OrderingDomainSpec extends Test[Any]:
     }
 
     "Cart enforces currency consistency across lines, scales copies, and applies cart-level promo with VAT" in {
-      val cart = Cart(CartId.unsafe("cart-1"), None, Currency.CZK, List.empty, None)
+      val cart = Cart(Shopper.Guest(GuestId.unsafe("guest-1")), Currency.EUR, List.empty, None)
       val czkLine = sampleLine("l1", Currency.CZK, Money(1000))
       val eurLine = sampleLine("l2", Currency.EUR, Money(40))
       val cartLineCzk = CartLine(czkLine.lineId, czkLine.product, czkLine.runQuantity, czkLine.versionCount, czkLine.speed, czkLine.price, weightGrams = Some(BigDecimal(500)))
@@ -172,6 +173,7 @@ class OrderingDomainSpec extends Test[Any]:
       val withPr  = doubled.map(_.withPromo(promo).toView)
 
       // 2 copies × 1000 net = 2000 net; -200 promo = 1800 net; 21% VAT = 378.00; gross = 2178.00; weight = 1000g
+      assert(added1.map(_.currency) == Right(Currency.CZK)) // an empty cart takes the first line's currency
       assert(added1.map(_.toView.netTotal) == Right(Money("1000.00")))
       assert(added2 == Left(OrderError.CurrencyMismatch(Currency.CZK, Currency.EUR)))
       assert(withPr.map(_.linesNetTotal) == Right(Money("2000.00")))
@@ -180,6 +182,34 @@ class OrderingDomainSpec extends Test[Any]:
       assert(withPr.map(_.taxTotal) == Right(Money("378.00")))
       assert(withPr.map(_.grossTotal) == Right(Money("2178.00")))
       assert(withPr.map(_.totalWeightGrams) == Right(Some(BigDecimal(1000))))
+    }
+
+    "transferCart moves a guest cart to the customer, or merges it into theirs keeping one currency" in {
+      def cartLine(id: String, currency: Currency) =
+        val l = sampleLine(id, currency, Money(100))
+        CartLine(l.lineId, l.product, l.runQuantity, l.versionCount, l.speed, l.price)
+      val guestA   = Shopper.Guest(GuestId.unsafe("guest-a"))
+      val guestB   = Shopper.Guest(GuestId.unsafe("guest-b"))
+      val customer = Shopper.Customer(CustomerId.unsafe("cust-1"))
+      for
+        carts     <- services.map(_.carts)
+        none      <- carts.getCart(guestA).either
+        _         <- carts.addLine(guestA, cartLine("g1", Currency.CZK))
+        _         <- carts.transferCart(guestA, customer)
+        moved     <- carts.getCart(customer)
+        goneA     <- carts.getCart(guestA).either
+        _         <- carts.addLine(guestB, cartLine("g2", Currency.CZK))
+        _         <- carts.addLine(guestB, cartLine("g3", Currency.CZK))
+        _         <- carts.transferCart(guestB, customer)
+        merged    <- carts.getCart(customer)
+        noSource  <- carts.transferCart(guestA, customer).andThen(carts.getCart(customer))
+      yield {
+        assert(none == Left(OrderError.CartNotFound))
+        assert(moved.owner == customer && moved.lines.map(_.lineId.value) == List("g1"))
+        assert(goneA == Left(OrderError.CartNotFound))
+        assert(merged.lines.map(_.lineId.value) == List("g1", "g2", "g3"))
+        assert(noSource == merged)
+      }
     }
 
     "Order.place rejects unapproved InvoiceOnAccount, computes shipping VAT, and auto-confirms approved InvoiceOnAccount" in {

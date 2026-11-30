@@ -176,7 +176,7 @@ final class CheckoutSession(
     */
   def applyPromo(state: StorefrontState): Unit < Async =
     source match
-      case CheckoutSource.FromCart(_) =>
+      case CheckoutSource.FromCart =>
         for
           code <- promoOverride.get.map(_.trim)
           _    <- if code.isEmpty then state.removeCartPromo else state.applyCartPromo(code)
@@ -313,7 +313,7 @@ object CheckoutSession:
       selectedDeliv   <- Signal.initRef[Option[DeliveryOptionQuote]](initDelivOpt)
       selectedPay     <- Signal.initRef[PaymentMethod](initPayOpt)
       cartPromo       <- source match
-                           case CheckoutSource.FromCart(_) => state.cart.get.map(_.flatMap(_.appliedPromoCode).getOrElse(""))
+                           case CheckoutSource.FromCart => state.cart.get.map(_.flatMap(_.appliedPromoCode).getOrElse(""))
                            case _                          => Kyo.lift("")
       promoOverride   <- Signal.initRef(cartPromo)
       noteRef         <- Signal.initRef("")

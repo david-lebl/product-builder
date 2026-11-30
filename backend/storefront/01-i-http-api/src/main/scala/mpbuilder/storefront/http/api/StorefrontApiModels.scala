@@ -52,8 +52,6 @@ final case class PasswordLoginRequest(email: EmailAddress, password: NonEmptyStr
 final case class OtpRequest(identifier: LoginIdentifier)
 final case class OtpVerifyRequest(challengeId: OtpChallengeId, code: OtpCode)
 
-final case class CreateCartRequest(cartId: CartId, currency: Currency)
-
 final case class AddToCartRequest(
     cmd: ConfigureProductCmd,
     currency: Currency,
