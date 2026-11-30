@@ -104,23 +104,44 @@ final case class ArtworkSubmissionView(
   def allRevisions: List[ArtworkRevision] =
     if revisions.nonEmpty then revisions else List(latestRevision)
 
+/** Who uploads a file; picks the file size limit and revision cap from the [[ArtworkStoragePolicy]]. */
+enum Uploader derives CanEqual:
+  /** Guests and individual customers. */
+  case Standard
+  /** Active business / agency customers. */
+  case B2b
+  /** Prepress staff: the largest file limit, no revision cap. */
+  case Staff
+
+/** A file as the client sends it. Bytes travel inline as a `data:` URL: they are stored in [[BlobStorage]] and their
+  * format is detected from the content. A browser-local `blob:` URL is kept as is; any other URL is refused. The
+  * declared type and size only count when no bytes were sent (metadata-only demo uploads).
+  */
+final case class FileUpload(
+    fileName: NonEmptyString,
+    declaredMimeType: NonEmptyString,
+    declaredSizeBytes: Long,
+    downloadUrl: Option[NonEmptyString] = None,
+    previewUrl: Option[NonEmptyString] = None,
+)
+
 final case class UploadArtworkCmd(
     artworkId: ArtworkId,
     owner: ArtworkOwner,
     componentKey: ComponentKey,
-    versionIndex: Int = 1,
-    file: AssetFileMetadata,
+    file: FileUpload,
     extractedSpecs: ExtractedFileSpecs,
-    requirement: Option[PreflightRequirement] = None,
+    requirement: Option[PreflightRequirement],
+    uploader: Uploader,
+    versionIndex: Int = 1,
 )
 
 final case class UploadRevisionCmd(
     artworkId: ArtworkId,
-    file: AssetFileMetadata,
+    file: FileUpload,
     extractedSpecs: ExtractedFileSpecs,
-    requirement: Option[PreflightRequirement] = None,
-    /** Upper bound of revisions the submission may hold after this upload (`None` = unlimited, e.g. staff). */
-    maxRevisions: Option[Int] = None,
+    requirement: Option[PreflightRequirement],
+    uploader: Uploader,
 )
 
 enum ArtworkError(val message: String):
@@ -140,6 +161,9 @@ enum ArtworkError(val message: String):
       extends ArtworkError(s"Artwork '${id.value}' already has the maximum of $max revisions")
   case NotADraft(id: ArtworkId, owner: ArtworkOwner)
       extends ArtworkError(s"Artwork '${id.value}' is no longer a draft (owner: $owner)")
+  /** The uploaded bytes break the storage policy (format, size, unsafe content, external link). */
+  case FileRejected(error: BlobError)
+      extends ArtworkError(error.message)
 
 // ── Storage Policy (configuration) ──────────────────────────────────────────
 
@@ -147,7 +171,7 @@ enum ArtworkError(val message: String):
 final case class ArtworkTierLimits(
     /** Max size of one original print file. */
     maxFileBytes: Long,
-    /** Max revisions one artwork submission may accumulate (customer uploads only). */
+    /** Max revisions one artwork submission may accumulate (customer uploads only; staff are not capped). */
     maxRevisionsPerArtwork: Int,
 )
 
@@ -166,14 +190,23 @@ final case class ArtworkStoragePolicy(
     /** Active Business / Agency customers. */
     b2b: ArtworkTierLimits,
 ):
-  def limitsFor(isB2b: Boolean): ArtworkTierLimits = if isB2b then b2b else standard
-
-  /** Largest original any caller may upload (staff uploads use it too). */
+  /** Largest original anyone may upload (the staff limit; sizes the blob adapters and the HTTP body limit). */
   def maxFileBytes: Long = standard.maxFileBytes.max(b2b.maxFileBytes)
 
-  def ingestRules(limits: ArtworkTierLimits): IngestRules =
+  def maxFileBytes(uploader: Uploader): Long = uploader match
+    case Uploader.Standard => standard.maxFileBytes
+    case Uploader.B2b      => b2b.maxFileBytes
+    case Uploader.Staff    => maxFileBytes
+
+  /** Max revisions an artwork may hold after an upload by `uploader`; `None` = not capped. */
+  def revisionCap(uploader: Uploader): Option[Int] = uploader match
+    case Uploader.Standard => Some(standard.maxRevisionsPerArtwork)
+    case Uploader.B2b      => Some(b2b.maxRevisionsPerArtwork)
+    case Uploader.Staff    => None
+
+  def ingestRules(uploader: Uploader): IngestRules =
     IngestRules(
-      original = UploadRules(allowedFormats.toSet, limits.maxFileBytes),
+      original = UploadRules(allowedFormats.toSet, maxFileBytes(uploader)),
       preview = UploadRules(previewFormats.toSet, maxPreviewBytes),
     )
 
@@ -218,7 +251,11 @@ final case class ArtworkChangesRequested(
 // ── Public Inbound Port (Module API) ─────────────────────────────────────────
 
 trait ArtworkService:
+  /** Stores the file (checked against the uploader's limits) and records the submission. A refused upload leaves no
+    * stored files behind.
+    */
   def upload(cmd: UploadArtworkCmd): ArtworkSubmissionView < (Async & Abort[ArtworkError])
+  /** Like [[upload]] for a new revision; a revision over the uploader's cap is refused before anything is stored. */
   def uploadRevision(cmd: UploadRevisionCmd): ArtworkSubmissionView < (Async & Abort[ArtworkError])
   def runPreflight(artworkId: ArtworkId, requirement: PreflightRequirement): ArtworkSubmissionView < (Async & Abort[ArtworkError])
   def approve(artworkId: ArtworkId, operatorId: EmployeeId, overrideWarningsOrFailures: Boolean = false): ArtworkSubmissionView < (Async & Abort[ArtworkError])
@@ -226,6 +263,7 @@ trait ArtworkService:
   def reject(artworkId: ArtworkId, operatorId: EmployeeId, reason: NonEmptyString): ArtworkSubmissionView < (Async & Abort[ArtworkError])
   /** Claims a draft for a new owner (checkout). Fails with `NotADraft` when the artwork is no longer a draft. */
   def reassignOwner(artworkId: ArtworkId, newOwner: ArtworkOwner): ArtworkSubmissionView < (Async & Abort[ArtworkError])
+  /** Deletes a draft together with its stored files. */
   def deleteDraft(artworkId: ArtworkId): Unit < (Async & Abort[ArtworkError])
   /** Moves every draft of `from` to `to` (a guest signing in). Returns how many drafts moved. */
   def transferDrafts(from: Shopper, to: Shopper): Int < Async

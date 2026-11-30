@@ -70,7 +70,7 @@ object AppRuntime:
   def postgresServices(
       db: Database,
       blobs: BlobStorage,
-      storagePolicy: ArtworkStoragePolicy = ArtworkStoragePolicy.default,
+      storagePolicy: ArtworkStoragePolicy,
   )(using Frame): PostgresServices < Sync =
     for
       bus           <- EventBus.init
@@ -78,7 +78,7 @@ object AppRuntime:
     yield
       val catalog   = CatalogDb.service(db)
       val customers = CustomersDb.service(db, bus)
-      val artwork   = ArtworkDb.service(db, bus)
+      val artwork   = ArtworkDb.service(db, bus, blobs, storagePolicy)
       val ordering  = OrderingDb.services(db, bus)
       val identity  = IdentityWiring.postgres(db, customers, bus)
       val pricing   = PricingDb.service(db, bus, manufacturing.currentCapacity.map(DomainBridges.toDynamicPricingContext(_)))
@@ -90,11 +90,9 @@ object AppRuntime:
         identity,
         StorefrontFacade.make(
           catalog, pricing, customers, identity, artwork, ordering.carts, ordering.checkoutOptions, ordering.orders,
-          manufacturing, ids, blobs, storagePolicy = storagePolicy,
+          manufacturing, ids,
         ),
-        BackofficeFacade.make(
-          catalog, pricing, customers, identity, ordering.orders, ordering.checkoutOptions, artwork, blobs, storagePolicy,
-        ),
+        BackofficeFacade.make(catalog, pricing, customers, identity, ordering.orders, ordering.checkoutOptions, artwork),
       )
 
   /** DB Seeder: fills an EMPTY database with the `backend/sample` showcase fixtures (idempotent). */

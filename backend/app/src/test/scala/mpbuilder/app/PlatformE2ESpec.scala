@@ -3,6 +3,7 @@ package mpbuilder.app
 import kyo.*
 import kyo.test.*
 import mpbuilder.app.http.{ApiHttpServer, HttpConfig}
+import mpbuilder.artwork.ArtworkError
 import mpbuilder.backoffice.*
 import mpbuilder.catalog.*
 import mpbuilder.catalog.sample.SampleCatalog
@@ -180,14 +181,14 @@ class PlatformE2ESpec extends Test[Any]:
       assert(oldGuest == Left(StorefrontError.IdentityFailure(IdentityError.SessionNotFound)))
       assert(noSess == Left(StorefrontError.IdentityFailure(IdentityError.SessionNotFound)))
       assert(carried.lines.exists(_.artworkIds.values.toList.contains(draft.id)))
-      assert(dlUrl.startsWith("/api/v1/blobs/drafts/"))
+      assert(dlUrl.startsWith(s"/api/v1/blobs/artwork/${draft.id.value}/r1-"))
       assert(draft.latestRevision.file.checksumSha256.map(_.value).contains(Sha256.hex(tinyPdf.toArray)))
       assert(draft.latestRevision.file.sizeBytes == tinyPdf.size.toLong)
       assert(blob._1 == 200)
       assert(blob._2.toSeq == tinyPdf.toSeq)
       assert(blob._3 == "application/pdf")
       assert(htmlUp.left.exists {
-          case StorefrontError.BlobFailure(_: BlobError.UnsupportedFormat) => true
+          case StorefrontError.ArtworkFailure(ArtworkError.FileRejected(_: BlobError.UnsupportedFormat)) => true
           case _                                                           => false
         })
       assert(svgBlob._3.get("content-type").contains("image/svg+xml")) // detected type, not the declared text/html

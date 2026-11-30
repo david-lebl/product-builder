@@ -70,10 +70,13 @@ enum ArtworkUploadIssue derives CanEqual:
 object ArtworkUploadIssue:
   def from(error: Option[StorefrontError]): ArtworkUploadIssue =
     error match
-      case Some(StorefrontError.BlobFailure(BlobError.UnsupportedFormat(_, allowed))) => UnsupportedFormat(allowed)
-      case Some(StorefrontError.BlobFailure(BlobError.TooLarge(_, max)))            => TooLarge((max + 1024 * 1024 - 1) / (1024 * 1024))
-      case Some(StorefrontError.BlobFailure(BlobError.UnsafeContent(_)))            => Unsafe
-      case _                                                                        => Failed
+      case Some(StorefrontError.ArtworkFailure(ArtworkError.FileRejected(rejected))) =>
+        rejected match
+          case BlobError.UnsupportedFormat(_, allowed) => UnsupportedFormat(allowed)
+          case BlobError.TooLarge(_, max)              => TooLarge((max + 1024 * 1024 - 1) / (1024 * 1024))
+          case BlobError.UnsafeContent(_)              => Unsafe
+          case _                                       => Failed
+      case _ => Failed
 
 /** Feedback phase of the "Add to cart" CTA (idle → adding → added ✓ → idle). */
 enum CartFeedback derives CanEqual:

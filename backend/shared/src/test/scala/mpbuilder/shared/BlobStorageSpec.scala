@@ -7,6 +7,11 @@ class BlobStorageSpec extends Test[Any]:
 
   private val bytes = Chunk.from("%PDF-1.7 tiny".getBytes("UTF-8"))
 
+  /** Every known format up to the adapter max, for tests about URL handling rather than validation. */
+  private val anyFormat: IngestRules =
+    val all = UploadRules(FileFormat.values.toSet, BlobStorage.DefaultMaxBytes)
+    IngestRules(all, all)
+
   "Blob storage & artwork ingest (Phase 5)" - {
     "pure SHA-256 matches FIPS 180-4 test vectors" in {
       assert(Sha256.hex(Array.emptyByteArray) == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
@@ -53,10 +58,10 @@ class BlobStorageSpec extends Test[Any]:
       for
         served   <- BlobStorage.inMemory(publicBaseUrl = Some("/api/v1/blobs"))
         browser  <- BlobStorage.inMemory()
-        a        <- BlobIngest.ingest(served, "uploads/o/a.pdf", Some(dataUrl), Some(dataUrl))
-        b        <- BlobIngest.ingest(browser, "uploads/o/b.pdf", Some(dataUrl), None)
-        c        <- BlobIngest.ingest(served, "uploads/o/c.pdf", Some("blob:https://shop.example/1234"), None)
-        ext      <- Abort.run[BlobError](BlobIngest.ingest(served, "uploads/o/d.pdf", Some("https://cdn.example/c.pdf"), None))
+        a        <- BlobIngest.ingest(served, "uploads/o/a.pdf", Some(dataUrl), Some(dataUrl), anyFormat)
+        b        <- BlobIngest.ingest(browser, "uploads/o/b.pdf", Some(dataUrl), None, anyFormat)
+        c        <- BlobIngest.ingest(served, "uploads/o/c.pdf", Some("blob:https://shop.example/1234"), None, anyFormat)
+        ext      <- Abort.run[BlobError](BlobIngest.ingest(served, "uploads/o/d.pdf", Some("https://cdn.example/c.pdf"), None, anyFormat))
         stored   <- served.get("uploads/o/a.pdf")
       yield {
         assert(ext == Result.fail(BlobError.UrlNotAllowed("https")))

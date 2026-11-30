@@ -663,12 +663,12 @@ class StorefrontFacadeSpec extends Test[Any]:
           case other                    => fail(s"expected a guest session, got $other")
         assert(noSession == Left(StorefrontError.IdentityFailure(IdentityError.SessionNotFound)))
         assert(html.left.exists {
-          case StorefrontError.BlobFailure(BlobError.UnsupportedFormat(None, _)) => true
+          case StorefrontError.ArtworkFailure(ArtworkError.FileRejected(BlobError.UnsupportedFormat(None, _))) => true
           case _                                                                => false
         })
-        assert(external == Left(StorefrontError.BlobFailure(BlobError.UrlNotAllowed("https"))))
+        assert(external == Left(StorefrontError.ArtworkFailure(ArtworkError.FileRejected(BlobError.UrlNotAllowed("https")))))
         assert(bigPreview.left.exists {
-          case StorefrontError.BlobFailure(BlobError.TooLarge(_, max)) => max == ArtworkStoragePolicy.default.maxPreviewBytes
+          case StorefrontError.ArtworkFailure(ArtworkError.FileRejected(BlobError.TooLarge(_, max))) => max == ArtworkStoragePolicy.default.maxPreviewBytes
           case _                                                       => false
         })
         assert(lying.latestRevision.file.mimeType.value == "application/pdf")
@@ -723,7 +723,7 @@ class StorefrontFacadeSpec extends Test[Any]:
         auth   <- signIn(EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
         tok     = auth.session.token
         isB2b   = auth.customer.exists(_.isActiveB2b)
-        limit   = ArtworkStoragePolicy.default.limitsFor(isB2b).maxRevisionsPerArtwork
+        limit   = ArtworkStoragePolicy.default.b2b.maxRevisionsPerArtwork
         confirm <- sf.submitCheckout(
                      tok,
                      SubmitCheckoutCmd(
@@ -740,7 +740,7 @@ class StorefrontFacadeSpec extends Test[Any]:
         _       <- Kyo.foreachDiscard((2 to limit).toList)(_ => sf.reuploadOrderArtworkPayload(tok, orderId, first.id, payload).unit)
         capped  <- sf.reuploadOrderArtworkPayload(tok, orderId, first.id, payload).either
         blobs   <- Env.get[BlobStorage]
-        orphan  <- blobs.get(s"uploads/${orderId.value}/${first.id.value}-v${limit + 1}-rev.pdf")
+        orphan  <- blobs.get(s"artwork/${first.id.value}/r${limit + 1}-rev.pdf")
       yield {
         assert(isB2b)
         assert(capped == Left(StorefrontError.ArtworkFailure(ArtworkError.TooManyRevisions(first.id, limit))))
