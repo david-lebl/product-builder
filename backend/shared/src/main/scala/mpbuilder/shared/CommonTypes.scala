@@ -80,6 +80,9 @@ enum CustomerTier:
 enum CustomerSegment:
   case Individual, Business, Agency
 
+  /** Companies (business customers and agencies), as opposed to individuals. */
+  def isB2b: Boolean = this != Individual
+
 final case class Address(
     street: NonEmptyString,
     city: NonEmptyString,

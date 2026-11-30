@@ -22,26 +22,19 @@ import OrderingDbCodecs.given
 
 private[ordering] final class PostgresCartRepository(db: Database) extends CartRepository:
 
-  private def ownerKey(owner: Shopper): (String, String) = owner match
-    case Shopper.Guest(id)    => ("Guest", id.value)
-    case Shopper.Customer(id) => ("Customer", id.value)
-
   override def find(owner: Shopper): Option[Cart] < Async =
-    val (kind, ref) = ownerKey(owner)
-    db.run(sql"SELECT doc FROM ordering.carts WHERE owner_kind = $kind AND owner_ref = $ref".as[Cart].run.map(_.headOption))
+    db.run(sql"SELECT doc FROM ordering.carts WHERE owner_kind = ${owner.kind} AND owner_ref = ${owner.ref}".as[Cart].run.map(_.headOption))
 
   override def save(cart: Cart): Unit < Async =
-    val (kind, ref) = ownerKey(cart.owner)
     db.tx(
       sql"""INSERT INTO ordering.carts (owner_kind, owner_ref, currency, doc)
-            VALUES ($kind, $ref, ${cart.currency.toString}, $cart)
+            VALUES (${cart.owner.kind}, ${cart.owner.ref}, ${cart.currency.toString}, $cart)
             ON CONFLICT (owner_kind, owner_ref) DO UPDATE SET
               currency = EXCLUDED.currency, doc = EXCLUDED.doc, updated_at = now()""".execute
     ).unit
 
   override def delete(owner: Shopper): Unit < Async =
-    val (kind, ref) = ownerKey(owner)
-    db.tx(sql"DELETE FROM ordering.carts WHERE owner_kind = $kind AND owner_ref = $ref".execute).unit
+    db.tx(sql"DELETE FROM ordering.carts WHERE owner_kind = ${owner.kind} AND owner_ref = ${owner.ref}".execute).unit
 
 /** Orders persist as a JSONB aggregate (without history) plus an insert-only `order_status_events`
   * table that is the source of truth for the audit timeline.

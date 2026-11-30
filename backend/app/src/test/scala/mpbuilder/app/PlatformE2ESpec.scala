@@ -2,7 +2,8 @@ package mpbuilder.app
 
 import kyo.*
 import kyo.test.*
-import mpbuilder.app.http.{ApiHttpServer, HttpConfig}
+import mpbuilder.app.http.{ApiHttpServer, HttpConfig, Throttles}
+import mpbuilder.artwork.{ArtworkError, ArtworkStoragePolicy}
 import mpbuilder.backoffice.*
 import mpbuilder.catalog.*
 import mpbuilder.catalog.sample.SampleCatalog
@@ -17,7 +18,7 @@ import mpbuilder.shared.*
 import mpbuilder.storefront.*
 import mpbuilder.storefront.http.api.{DraftArtworkRequest, StorefrontApi}
 import mpbuilder.storefront.http.api.StorefrontApiCodecs.given
-import mpbuilder.api.server.{UploadRateLimit, UploadRateLimiter}
+import mpbuilder.api.server.RateLimit
 import mpbuilder.json.JsonSupport
 
 import java.net.URI
@@ -68,9 +69,9 @@ class PlatformE2ESpec extends Test[Any]:
     }
 
   /** Boots the kyo-http server for a runtime on a random port (closed with the scope) and returns HTTP-backed facades. */
-  def serve(rt: AppRuntime, limiter: Option[UploadRateLimiter] = None)(using Frame): Clients < (Async & Scope & Abort[Any]) =
-    val handlers = ApiHttpServer.handlers(rt.storefront, rt.backoffice, rt.blobs, rt.storageLabel, rt.readiness(), limiter)
-    ApiHttpServer.start(handlers, HttpConfig(host = "127.0.0.1", port = 0)).map { server =>
+  def serve(rt: AppRuntime, throttles: Throttles = Throttles.off)(using Frame): Clients < (Async & Scope & Abort[Any]) =
+    val handlers = ApiHttpServer.handlers(rt.storefront, rt.backoffice, rt.blobs, rt.storageLabel, rt.readiness(), throttles)
+    ApiHttpServer.start(handlers, HttpConfig(host = "127.0.0.1", port = 0), ArtworkStoragePolicy.default).map { server =>
       val base = s"http://127.0.0.1:${server.port}"
       Clients(
         new HttpStorefrontFacade(HttpTransport.default, base),
@@ -136,7 +137,7 @@ class PlatformE2ESpec extends Test[Any]:
       ownDel   <- c.sf.deleteDraftArtwork(guest.token, proof.id).either
       // ── Sign-in upgrades the guest session: its drafts now belong to the customer
       badLogin <- c.sf.loginWithPassword(guest.token, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("wrong")).either
-      auth     <- c.sf.loginWithPassword(guest.token, EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
+      auth     <- c.sf.loginWithPassword(guest.token, EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword).map(_.session)
       me       <- c.sf.currentSession(auth.token)
       oldGuest <- c.sf.currentSession(guest.token).either
       carried  <- c.sf.addConfiguredProductToCart(auth.token, cmd, Currency.CZK, artworkIds = Map(cmd.components.head.key -> draft.id))
@@ -180,14 +181,14 @@ class PlatformE2ESpec extends Test[Any]:
       assert(oldGuest == Left(StorefrontError.IdentityFailure(IdentityError.SessionNotFound)))
       assert(noSess == Left(StorefrontError.IdentityFailure(IdentityError.SessionNotFound)))
       assert(carried.lines.exists(_.artworkIds.values.toList.contains(draft.id)))
-      assert(dlUrl.startsWith("/api/v1/blobs/drafts/"))
+      assert(dlUrl.startsWith(s"/api/v1/blobs/artwork/${draft.id.value}/r1-"))
       assert(draft.latestRevision.file.checksumSha256.map(_.value).contains(Sha256.hex(tinyPdf.toArray)))
       assert(draft.latestRevision.file.sizeBytes == tinyPdf.size.toLong)
       assert(blob._1 == 200)
       assert(blob._2.toSeq == tinyPdf.toSeq)
       assert(blob._3 == "application/pdf")
       assert(htmlUp.left.exists {
-          case StorefrontError.BlobFailure(_: BlobError.UnsupportedFormat) => true
+          case StorefrontError.ArtworkFailure(ArtworkError.FileRejected(_: BlobError.UnsupportedFormat)) => true
           case _                                                           => false
         })
       assert(svgBlob._3.get("content-type").contains("image/svg+xml")) // detected type, not the declared text/html
@@ -237,7 +238,7 @@ class PlatformE2ESpec extends Test[Any]:
     }
 
     "upload routes answer 429 once the upload budget is spent".timeout(2.minutes) in {
-      val tinyLimit = UploadRateLimit(perClientMaxRequests = 1, globalMaxRequests = 2, windowSeconds = 600, trustProxyHeaders = true)
+      val tinyLimit = RateLimit(perClientMaxRequests = 1, globalMaxRequests = 2, windowSeconds = 600, trustProxyHeaders = true)
       val body = JsonSupport.toJson(
         DraftArtworkRequest(
           ComponentKey.Main,
@@ -259,7 +260,7 @@ class PlatformE2ESpec extends Test[Any]:
       }
       for
         rt     <- AppRuntime.memory(appCfg(StorageMode.Memory, None))
-        c      <- serve(rt, Some(UploadRateLimiter(tinyLimit)))
+        c      <- serve(rt, Throttles(tinyLimit, RateLimit.guestSessions))
         tok    <- c.sf.startSession.map(_.token)
         first  <- upload(c, tok, "10.0.0.1")
         again  <- upload(c, tok, "10.0.0.1") // per-client budget (1) spent
@@ -272,6 +273,28 @@ class PlatformE2ESpec extends Test[Any]:
         assert(other == 200)
         assert(third == 429)
         assert(quote != 429)
+    }
+
+    "guest-session creation answers 429 once its budget is spent".timeout(2.minutes) in {
+      val tinyLimit = RateLimit(perClientMaxRequests = 2, globalMaxRequests = 100, windowSeconds = 600, trustProxyHeaders = true)
+      def startSession(c: Clients, ip: String) = Sync.defer {
+        val req = JHttpRequest.newBuilder(URI.create(c.baseUrl + StorefrontApi.path("session")))
+          .header("X-Real-IP", ip)
+          .POST(JHttpRequest.BodyPublishers.noBody())
+          .build()
+        JHttpClient.newHttpClient().send(req, JHttpResponse.BodyHandlers.discarding()).statusCode()
+      }
+      for
+        rt     <- AppRuntime.memory(appCfg(StorageMode.Memory, None))
+        c      <- serve(rt, Throttles(RateLimit.uploads, tinyLimit))
+        first  <- startSession(c, "10.0.0.1")
+        second <- startSession(c, "10.0.0.1")
+        third  <- startSession(c, "10.0.0.1")
+        other  <- startSession(c, "10.0.0.2")
+      yield
+        assert(first == 200 && second == 200)
+        assert(third == 429)
+        assert(other == 200)
     }
 
     "postgres mode: seeded DB serves the flow, and state survives a full server restart".timeout(5.minutes) in {

@@ -265,7 +265,7 @@ object ProductionNote:
   def normalize(raw: Option[String]): Option[String] =
     raw.map(_.trim).filter(_.nonEmpty).map(_.take(MaxLength))
 
-/** A shopper's cart (each shopper has at most one). */
+/** A shopper's cart: each shopper has at most one, and it exists only while it has lines. */
 final case class CartView(
     owner: Shopper,
     currency: Currency,
@@ -477,8 +477,6 @@ final case class EditOrderLineCmd(
 )
 
 enum OrderError(val message: String):
-  case CartNotFound
-      extends OrderError("There is no cart yet")
   case CartLineNotFound(lineId: OrderLineId)
       extends OrderError(s"Line '${lineId.value}' is not in the cart")
   case OrderNotFound(orderId: OrderId)
@@ -491,6 +489,8 @@ enum OrderError(val message: String):
       extends OrderError("Cannot place an order from an empty cart")
   case CurrencyMismatch(expected: Currency, actual: Currency)
       extends OrderError(s"Currency mismatch: expected $expected, got $actual")
+  case ArtworkAlreadyInCart(artworkId: ArtworkId)
+      extends OrderError(s"Artwork '${artworkId.value}' is already attached to another cart line")
   case InvoiceNotAllowed(customerEmail: EmailAddress)
       extends OrderError(s"Customer '${customerEmail.value}' is not approved for InvoiceOnAccount payment")
   case DeliveryOptionNotFound(optionId: DeliveryOptionId)
@@ -556,17 +556,20 @@ final case class OrderCancelled(
 
 /** The shopper's cart. Created by the first `addLine`; every other operation fails with `CartNotFound` until then. */
 trait CartService:
-  def getCart(owner: Shopper): CartView < (Async & Abort[OrderError])
+  def getCart(owner: Shopper): Option[CartView] < Async
+  /** Adds a line, starting the shopper's cart if they have none. */
   def addLine(owner: Shopper, line: CartLine): CartView < (Async & Abort[OrderError])
   def updateLineCopies(owner: Shopper, lineId: OrderLineId, copies: Quantity): CartView < (Async & Abort[OrderError])
   def updateLineProductionNote(owner: Shopper, lineId: OrderLineId, note: Option[String]): CartView < (Async & Abort[OrderError])
-  def replaceLine(owner: Shopper, line: CartLine): CartView < (Async & Abort[OrderError])
-  def removeLine(owner: Shopper, lineId: OrderLineId): CartView < (Async & Abort[OrderError])
-  def clearCart(owner: Shopper): CartView < (Async & Abort[OrderError])
+  /** Removes a line; `None` when it was the last one (the cart is gone). */
+  def removeLine(owner: Shopper, lineId: OrderLineId): Option[CartView] < (Async & Abort[OrderError])
+  def clearCart(owner: Shopper): Unit < Async
   def applyPromo(owner: Shopper, promo: AppliedPromoSnapshot): CartView < (Async & Abort[OrderError])
-  def removePromo(owner: Shopper): CartView < (Async & Abort[OrderError])
-  /** Moves `from`'s cart to `to` (a guest signing in), merging into `to`'s cart when they already have one. */
-  def transferCart(from: Shopper, to: Shopper): Unit < Async
+  def removePromo(owner: Shopper): Option[CartView] < Async
+  /** Moves `from`'s cart to `to` (a guest signing in), merging into `to`'s cart when they already have one. Returns
+    * the lines that could not join because `to`'s cart is in another currency.
+    */
+  def transferCart(from: Shopper, to: Shopper): List[CartLine] < Async
 
 trait CheckoutOptionsService:
   def availableDeliveryOptions(

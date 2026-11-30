@@ -72,6 +72,9 @@ final case class CustomerView(
   def defaultShippingAddress: Option[Address] =
     defaultShippingIndex.flatMap(shippingAddresses.lift).orElse(shippingAddresses.headOption)
 
+  /** An active company account: the customers that get B2B terms (higher artwork limits, agreements, …). */
+  def isActiveB2b: Boolean = status == CustomerStatus.Active && segment.isB2b
+
 final case class CustomerFilter(
     status: Option[CustomerStatus] = None,
     segment: Option[CustomerSegment] = None,

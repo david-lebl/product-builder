@@ -111,6 +111,11 @@ object IdentitySampleWiring:
           override def save(session: StoredSession): Unit < Async                      = sessRef.update(_ + (session.token -> session))
           override def revoke(token: SessionToken): Unit < Async =
             sessRef.update(_.updatedWith(token)(_.map(_.copy(revoked = true))))
+          override def deleteEnded(now: java.time.Instant): Int < Async =
+            sessRef.modify { all =>
+              val (ended, kept) = all.partition((_, s) => s.revoked || s.expiresAt.isBefore(now))
+              (ended.size, kept)
+            }
 
         tokenGen = new TokenGenerator:
           override def generateSessionToken: SessionToken < Async =

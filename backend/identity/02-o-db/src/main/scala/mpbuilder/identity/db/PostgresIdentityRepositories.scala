@@ -85,6 +85,9 @@ private[identity] final class PostgresSessionRepository(db: Database) extends Se
             WHERE token = ${token.value}""".execute
     ).unit
 
+  override def deleteEnded(now: java.time.Instant): Int < Async =
+    db.tx(sql"DELETE FROM identity.sessions WHERE revoked OR expires_at < $now".execute).map(_.toInt)
+
 /** PostgreSQL-backed identity repositories. */
 private[identity] final case class IdentityRepositories(
     credentials: CredentialRepository,

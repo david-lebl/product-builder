@@ -22,6 +22,7 @@ object StorefrontApiCodecs:
   given Schema[PriceMatrix]                = Schema.derived
   given Schema[PriceMatrixRequest]         = Schema.derived
   given Schema[ShopperSession]                 = Schema.derived
+  given Schema[SignedIn]                       = Schema.derived
   given Schema[CheckoutSource]             = Schema.derived
   given Schema[CheckoutOptionsView]        = Schema.derived
   given Schema[CheckoutPreview]            = Schema.derived
@@ -38,6 +39,7 @@ object StorefrontApiCodecs:
   given Schema[UpdateCopiesRequest]          = Schema.derived
   given Schema[ProductionNoteRequest]        = Schema.derived
   given Schema[ApplyPromoRequest]            = Schema.derived
+  given Schema[CartResponse]                 = Schema.derived
   given Schema[CheckoutOptionsRequest]       = Schema.derived
   given Schema[CheckoutPreviewRequest]       = Schema.derived
   given Schema[UpdateAddressesRequest]       = Schema.derived

@@ -1,7 +1,7 @@
 package mpbuilder.app
 
 import kyo.*
-import mpbuilder.api.server.UploadRateLimit
+import mpbuilder.api.server.RateLimit
 import mpbuilder.app.http.HttpConfig
 import mpbuilder.artwork.ArtworkStoragePolicy
 import mpbuilder.platform.db.DbConfig
@@ -25,7 +25,8 @@ final case class AppConfig(
     seed: Boolean,
     /** Upload limits and accepted formats (code-level settings: `ArtworkStoragePolicy.default`). */
     artworkPolicy: ArtworkStoragePolicy = ArtworkStoragePolicy.default,
-    uploadRateLimit: UploadRateLimit = UploadRateLimit.default,
+    uploadRateLimit: RateLimit = RateLimit.uploads,
+    sessionRateLimit: RateLimit = RateLimit.guestSessions,
 )
 
 object AppConfig:
@@ -76,8 +77,6 @@ object AppConfig:
           host = setting("host", "HOST", "0.0.0.0"),
           port = port,
           corsOrigin = cors,
-          // Uploads travel base64-encoded inside JSON: size the body limit from the file limits.
-          maxRequestBytes = ArtworkStoragePolicy.default.maxUploadRequestBytes.max(HttpConfig.MinRequestBytes).toInt,
         ),
         db = db,
         blobDir = Paths.get(setting("blob-dir", "BLOB_DIR", "./data/blobs")),

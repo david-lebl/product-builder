@@ -1,5 +1,6 @@
 package mpbuilder.app
 
+import mpbuilder.artwork.ArtworkStoragePolicy
 import mpbuilder.backoffice.*
 import mpbuilder.catalog.*
 import mpbuilder.catalog.sample.SampleCatalog
@@ -37,7 +38,7 @@ class PostgresRuntimeSpec extends Test[Any]:
   /** Opens a pool on `cfg` (closed with the scope) and wires every PostgreSQL-backed service on it. */
   private def runtime(cfg: DbConfig, blobDir: Path) =
     Database.init(cfg, AppRuntime.migrationSets).map(db =>
-      AppRuntime.postgresServices(db, new LocalFileBlobStorage(blobDir, Some("/api/v1/blobs")))
+      AppRuntime.postgresServices(db, new LocalFileBlobStorage(blobDir, Some("/api/v1/blobs")), ArtworkStoragePolicy.default)
     )
 
   private def firstRun(rt: AppRuntime.PostgresServices) =

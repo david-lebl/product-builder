@@ -12,9 +12,8 @@ private[artwork] object ArtworkDbCodecs:
   given SqlSchema.Column[ArtworkSubmission] = Sql.jsonColumn
 
   def ownerKey(o: ArtworkOwner): (String, String, Option[Int]) = o match
-    case ArtworkOwner.Draft(Shopper.Guest(id))    => ("DraftGuest", id.value, None)
-    case ArtworkOwner.Draft(Shopper.Customer(id)) => ("DraftCustomer", id.value, None)
-    case ArtworkOwner.OrderLineRef(oid, index)    => ("OrderLineRef", oid.value, Some(index))
+    case ArtworkOwner.Draft(shopper)           => (shopper.kind, shopper.ref, None)
+    case ArtworkOwner.OrderLineRef(oid, index) => ("OrderLineRef", oid.value, Some(index))
 
 import ArtworkDbCodecs.{given, *}
 
@@ -58,7 +57,8 @@ object ArtworkDb:
   private[artwork] def repository(db: Database): ArtworkRepository = new PostgresArtworkRepository(db)
 
   /** `ArtworkService` backed by PostgreSQL. */
-  def service(db: Database, eventBus: EventBus): ArtworkService = ArtworkServiceLive.make(repository(db), eventBus)
+  def service(db: Database, eventBus: EventBus, blobs: BlobStorage, policy: ArtworkStoragePolicy): ArtworkService =
+    ArtworkServiceLive.make(repository(db), eventBus, blobs, policy)
 
   private[artwork] def seedIfEmpty(db: Database, submissions: List[ArtworkSubmission]): Boolean < Async =
     val repo = new PostgresArtworkRepository(db)

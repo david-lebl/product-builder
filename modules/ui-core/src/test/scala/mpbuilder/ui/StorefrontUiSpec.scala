@@ -5,22 +5,24 @@ import mpbuilder.catalog.*
 import mpbuilder.identity.*
 import mpbuilder.identity.sample.InMemoryOtpInbox
 import mpbuilder.ordering.*
-import mpbuilder.sample.SampleShowcaseRuntime
+import mpbuilder.sample.{SampleShowcaseRuntime, ShowcaseRuntime}
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
 import mpbuilder.ui.calculator.{CalculatorConfig, CalculatorView}
 import mpbuilder.ui.configurator.*
 import mpbuilder.ui.i18n.{AppI18n, Translations}
-import mpbuilder.ui.port.StorefrontClient
 import mpbuilder.ui.storefront.*
 import mpbuilder.ui.theme.AppTheme
 import kyo.test.*
 
 class StorefrontUiSpec extends Test[Any]:
 
-  /** Boots a fresh isolated in-memory SampleShowcaseRuntime + StorefrontClient for a single test. */
-  private def withClient[A](f: StorefrontClient => A < (Abort[Any] & Async)): A < (Abort[Any] & Async) =
-    SampleShowcaseRuntime.make().map(rt => f(StorefrontClient.fromFacade(rt.storefront, rt.otpInbox.codeFor)))
+  /** Boots a fresh isolated in-memory SampleShowcaseRuntime for a single test and hands over its storefront. */
+  private def withRuntime[A](f: ShowcaseRuntime => A < (Abort[Any] & Async)): A < (Abort[Any] & Async) =
+    SampleShowcaseRuntime.make().map(f)
+
+  private def withClient[A](f: StorefrontFacade => A < (Abort[Any] & Async)): A < (Abort[Any] & Async) =
+    withRuntime(rt => f(rt.storefront))
 
   private def renderHtml(ui: UI, i18n: AppI18n): String < Async =
     I18n.let(i18n.handle) {
@@ -214,16 +216,17 @@ class StorefrontUiSpec extends Test[Any]:
       }
 
       "Passwordless OTP authentication works end-to-end via Czech IČO + static demo OTP inbox" in {
-        withClient { client =>
+        withRuntime { rt =>
+          val client = rt.storefront
           for
             challenge <- client.requestCustomerOtp(LoginIdentifier.CompanyRegNo(NonEmptyString.unsafe("12345678")))
-            codeOpt   <- client.demoOtpCode(challenge.challengeId)
+            codeOpt   <- rt.otpInbox.codeFor(challenge.challengeId)
             code      <- Abort.get(codeOpt.toRight("Expected demo OTP code in static inbox"))
             guest     <- client.startSession
             auth      <- client.verifyOtp(guest.token, challenge.challengeId, code)
           yield {
-            assert(auth.customer.isDefined)
-            assert(auth.customer.flatMap(_.company).exists(_.legalName.value.contains("Print Shop Pro")))
+            assert(auth.session.customer.isDefined)
+            assert(auth.session.customer.flatMap(_.company).exists(_.legalName.value.contains("Print Shop Pro")))
           }
         }
       }
@@ -250,8 +253,8 @@ class StorefrontUiSpec extends Test[Any]:
             assert(added)
             assert(resumed.map(_.lines.size) == Some(1))
             assert(fresh.isEmpty)
-            assert(signedIn.exists(c => c.lines.size == 1 && c.customerId == auth.customer.map(_.id)))
-            assert(out.isEmpty && outTok != auth.token)
+            assert(signedIn.exists(c => c.lines.size == 1 && c.customerId == auth.session.customer.map(_.id)))
+            assert(out.isEmpty && outTok != auth.session.token)
           }
         }
       }

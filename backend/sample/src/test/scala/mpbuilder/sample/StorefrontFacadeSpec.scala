@@ -15,7 +15,7 @@ import ShowcaseTestEnv.*
 import java.time.Instant
 
 /** End-to-end Product Builder frontend scenarios exercised through `StorefrontFacade`:
-  *   1. Agency OTP login by IČO / DIČ + customer password login + employee password login
+  *   1. Agency OTP login by IČO / DIČ + customer password login; staff credentials are refused
   *   2. Dual pricing (walk-in base price vs B2B customer savings) + localized EN/CS breakdown
   *   3. Configurator option & parameter cap discovery (`finishParameterLimits`, speed tier availability)
   *   4. Full shopping cart lifecycle (`add` creates the shopper's cart, `updateCopies`, `applyPromo`, `removePromo`)
@@ -56,7 +56,7 @@ class StorefrontFacadeSpec extends Test[Any]:
       sf    <- Env.get[StorefrontFacade]
       guest <- sf.startSession
       auth  <- sf.loginWithPassword(guest.token, email, password)
-    yield auth
+    yield auth.session
 
   private def flyersCmd(qty: Int = 500): ConfigureProductCmd =
     ConfigureProductCmd(
@@ -86,24 +86,24 @@ class StorefrontFacadeSpec extends Test[Any]:
         ch       <- facade.requestCustomerOtp(LoginIdentifier.CompanyRegNo(NonEmptyString.unsafe("12345678")))
         codeOpt  <- otpInbox.codeFor(ch.challengeId)
         guest    <- facade.startSession
-        otpAuth  <- facade.verifyOtp(guest.token, ch.challengeId, codeOpt.get)
+        otpAuth  <- facade.verifyOtp(guest.token, ch.challengeId, codeOpt.get).map(_.session)
         // Signing in replaces the guest session: the old token stops working
         oldGuest <- facade.currentSession(guest.token).either
         // 2) Customer password login
         pwAuth   <- signIn(EmailAddress.unsafe("marie@graphicdesign.cz"), SampleIdentity.demoCustomerPassword)
-        // 3) Employee password login (no CustomerView attached)
-        empAuth  <- signIn(SampleIdentity.adminEmployeePrincipal.email, SampleIdentity.demoEmployeePassword)
-        notCust  <- facade.currentSession(empAuth.token).either
+        // 3) Staff credentials are refused on the storefront; the caller keeps their guest session
+        guest2   <- facade.startSession
+        empAuth  <- facade.loginWithPassword(guest2.token, SampleIdentity.adminEmployeePrincipal.email, SampleIdentity.demoEmployeePassword).either
+        kept     <- facade.currentSession(guest2.token)
         // 4) Suspended customer blocked from OTP login
         suspRes  <- facade.requestCustomerOtp(LoginIdentifier.Email(EmailAddress.unsafe("karel@suspendedco.cz"))).either
       yield {
         assert(otpAuth.customer.exists(_.company.exists(_.legalName.value == "Print Shop Pro s.r.o.")))
         assert(pwAuth.customer.exists(_.tier == CustomerTier.Silver))
-        assert(empAuth.session.employee.map(_.employeeId) == Some(EmployeeId.unsafe("emp-1")))
-        assert(empAuth.customer.isEmpty)
+        assert(empAuth == Left(StorefrontError.NotAShopperSession))
+        assert(kept.session.token == guest2.token && !kept.isSignedIn)
         assert(guest.customer.isEmpty && guest.session.subject.isInstanceOf[SessionSubject.Guest])
         assert(oldGuest == Left(StorefrontError.IdentityFailure(IdentityError.SessionNotFound)))
-        assert(notCust == Left(StorefrontError.NotAShopperSession))
         assert(suspRes.isLeft)
       }
     }.provideRuntime().atTime(validNow)
@@ -210,7 +210,7 @@ class StorefrontFacadeSpec extends Test[Any]:
             amt == confirm.order.totals.grandTotalGross && qr.startsWith("SPD*1.0*ACC:")
           case _ => false)
         // Cart cleared after basket checkout
-        assert(afterCart.lines.isEmpty)
+        assert(afterCart.isEmpty) // checkout ends the cart
       }
     }.provideRuntime().atTime(validNow)
 
@@ -286,7 +286,7 @@ class StorefrontFacadeSpec extends Test[Any]:
           StorefrontTranslators.toLinePriceSnapshot(serverQ.pricing.effectiveQuote))
         assert(confirm1.order.totals.promoDiscountNet.isPositive)
         assert(confirm1.paymentInstructions == PaymentInstructions.InvoiceScheduled(14, NonEmptyString.unsafe(confirm1.order.orderNumber.value)))
-        assert(cartStillFull.lines.size == 1)
+        assert(cartStillFull.map(_.lines.size) == Some(1))
         assert(reusedPromo.isLeft)
         assert(confirm2.order.status == OrderStatus.Confirmed)
         assert(history.size == 2)
@@ -663,12 +663,12 @@ class StorefrontFacadeSpec extends Test[Any]:
           case other                    => fail(s"expected a guest session, got $other")
         assert(noSession == Left(StorefrontError.IdentityFailure(IdentityError.SessionNotFound)))
         assert(html.left.exists {
-          case StorefrontError.BlobFailure(BlobError.UnsupportedFormat(None, _)) => true
+          case StorefrontError.ArtworkFailure(ArtworkError.FileRejected(BlobError.UnsupportedFormat(None, _))) => true
           case _                                                                => false
         })
-        assert(external == Left(StorefrontError.BlobFailure(BlobError.UrlNotAllowed("https"))))
+        assert(external == Left(StorefrontError.ArtworkFailure(ArtworkError.FileRejected(BlobError.UrlNotAllowed("https")))))
         assert(bigPreview.left.exists {
-          case StorefrontError.BlobFailure(BlobError.TooLarge(_, max)) => max == ArtworkStoragePolicy.default.maxPreviewBytes
+          case StorefrontError.ArtworkFailure(ArtworkError.FileRejected(BlobError.TooLarge(_, max))) => max == ArtworkStoragePolicy.default.maxPreviewBytes
           case _                                                       => false
         })
         assert(lying.latestRevision.file.mimeType.value == "application/pdf")
@@ -693,13 +693,14 @@ class StorefrontFacadeSpec extends Test[Any]:
         guestCart <- sf.addConfiguredProductToCart(guest.token, flyersCmd(250), Currency.CZK)
         badLogin  <- sf.loginWithPassword(guest.token, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("wrong")).either
         stillMine <- sf.currentSession(guest.token)
-        auth      <- sf.loginWithPassword(guest.token, EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
+        signedIn  <- sf.loginWithPassword(guest.token, EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
+        auth       = signedIn.session
         moved     <- Env.get[ArtworkService].map(_.getById(art.id))
         added     <- sf.addConfiguredProductToCart(auth.token, flyersCmd(500), Currency.CZK, artworkIds = Map(ComponentKey.Main -> art.id))
         oldToken  <- sf.uploadDraftArtwork(guest.token, ComponentKey.Main, Dimension2D.A5, Some(2), payload).either
         signedOut <- sf.logout(auth.token)
         afterOut  <- sf.currentSession(auth.token).either
-        newGuest  <- sf.getCart(signedOut.token).either
+        newGuest  <- sf.getCart(signedOut.token)
       yield {
         val customerId = auth.customer.map(_.id).get
         assert(badLogin.isLeft)
@@ -712,7 +713,8 @@ class StorefrontFacadeSpec extends Test[Any]:
         assert(oldToken == Left(StorefrontError.IdentityFailure(IdentityError.SessionNotFound)))
         assert(!signedOut.isSignedIn && signedOut.token != auth.token)
         assert(afterOut == Left(StorefrontError.IdentityFailure(IdentityError.SessionNotFound)))
-        assert(newGuest == Left(StorefrontError.OrderFailure(OrderError.CartNotFound)))
+        assert(signedIn.droppedCartLines.isEmpty)
+        assert(newGuest.isEmpty)
       }
     }.provideRuntime(seedSampleOrders = false).atTime(validNow)
 
@@ -722,8 +724,8 @@ class StorefrontFacadeSpec extends Test[Any]:
         sf     <- Env.get[StorefrontFacade]
         auth   <- signIn(EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
         tok     = auth.session.token
-        isB2b   = auth.customer.exists(c => c.segment != CustomerSegment.Individual && c.status == CustomerStatus.Active)
-        limit   = ArtworkStoragePolicy.default.limitsFor(isB2b).maxRevisionsPerArtwork
+        isB2b   = auth.customer.exists(_.isActiveB2b)
+        limit   = ArtworkStoragePolicy.default.b2b.maxRevisionsPerArtwork
         confirm <- sf.submitCheckout(
                      tok,
                      SubmitCheckoutCmd(
@@ -740,7 +742,7 @@ class StorefrontFacadeSpec extends Test[Any]:
         _       <- Kyo.foreachDiscard((2 to limit).toList)(_ => sf.reuploadOrderArtworkPayload(tok, orderId, first.id, payload).unit)
         capped  <- sf.reuploadOrderArtworkPayload(tok, orderId, first.id, payload).either
         blobs   <- Env.get[BlobStorage]
-        orphan  <- blobs.get(s"uploads/${orderId.value}/${first.id.value}-v${limit + 1}-rev.pdf")
+        orphan  <- blobs.get(s"artwork/${first.id.value}/r${limit + 1}-rev.pdf")
       yield {
         assert(isB2b)
         assert(capped == Left(StorefrontError.ArtworkFailure(ArtworkError.TooManyRevisions(first.id, limit))))

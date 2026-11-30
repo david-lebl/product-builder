@@ -138,12 +138,6 @@ final case class UploadRules(allowedFormats: Set[FileFormat], maxBytes: Long):
 /** Rules [[BlobIngest.ingest]] applies to the original print file and to a separately supplied preview. */
 final case class IngestRules(original: UploadRules, preview: UploadRules)
 
-object IngestRules:
-  /** Permissive rules (every known format, adapter max) for callers without a configured policy. */
-  val permissive: IngestRules =
-    val all = UploadRules(FileFormat.values.toSet, BlobStorage.DefaultMaxBytes)
-    IngestRules(all, all)
-
 /** Result of moving inline (`data:` URL) artwork payloads into [[BlobStorage]]. */
 final case class IngestedAsset(
     downloadUrl: Option[String],
@@ -186,34 +180,39 @@ object BlobIngest:
       storageKey: String,
       downloadUrl: Option[String],
       previewUrl: Option[String],
-      rules: IngestRules = IngestRules.permissive,
+      rules: IngestRules,
   )(using Frame): IngestedAsset < (Async & Abort[BlobError]) =
-    def store(key: String, url: Option[String], r: UploadRules): (Option[String], Option[(StoredBlob, FileFormat)]) < (Async & Abort[BlobError]) =
+    /** What became of one URL: the URL to keep, plus the blob and its format when bytes were stored. */
+    final case class Ingested(url: Option[String], stored: Option[(StoredBlob, FileFormat)])
+
+    def store(key: String, url: Option[String], r: UploadRules): Ingested < (Async & Abort[BlobError]) =
       url match
         case Some(u) if DataUrl.isDataUrl(u) =>
+          val estimate = estimatedBytes(u)
           for
-            _       <- Effects.failWhen(estimatedBytes(u) > r.maxBytes + 3)(BlobError.TooLarge(estimatedBytes(u), r.maxBytes))
+            _       <- Effects.failWhen(estimate > r.maxBytes + 3)(BlobError.TooLarge(estimate, r.maxBytes))
             decoded <- DataUrl.decode(u).orAbort
             format  <- validate(decoded.bytes, r).orAbort
             meta    <- blobs.put(key, decoded.bytes, format.mimeType)
-          yield (Some(meta.publicUrl.getOrElse(u)), Some((meta, format)))
-        case Some(u) if u.startsWith("blob:") => (Some(u), None)
+          yield Ingested(Some(meta.publicUrl.getOrElse(u)), Some((meta, format)))
+        case Some(u) if u.startsWith("blob:") => Ingested(Some(u), None)
         case Some(u)                           => Abort.fail(BlobError.UrlNotAllowed(u.takeWhile(_ != ':').take(16)))
-        case None                              => (None, None)
+        case None                              => Ingested(None, None)
 
-    val previewIsSameAsDownload = previewUrl.isDefined && previewUrl == downloadUrl
     for
       main <- store(storageKey, downloadUrl, rules.original)
-      prev <- (if previewIsSameAsDownload then (main._1, None)
+      prev <- (if previewUrl.isDefined && previewUrl == downloadUrl then Ingested(main.url, None)
                else
                  // A rejected preview must not leave the already stored original behind.
-                 Abort.run[BlobError](store(s"$storageKey.preview", previewUrl, rules.preview)).map {
-                   case Result.Success(p) => p
-                   case Result.Failure(e) =>
-                     Kyo.when(main._2.isDefined)(Abort.run[BlobError](blobs.delete(storageKey)).unit).andThen(Abort.fail(e))
-                   case Result.Panic(t) => Abort.panic(t)
-                 }): (Option[String], Option[(StoredBlob, FileFormat)]) < (Async & Abort[BlobError])
-    yield IngestedAsset(main._1, prev._1, main._2.map(_._1.sizeBytes), main._2.map(_._1.checksumSha256), main._2.map(_._2))
+                 store(s"$storageKey.preview", previewUrl, rules.preview)
+                   .onAbort(Kyo.when(main.stored.isDefined)(blobs.delete(storageKey).ignore))): Ingested < (Async & Abort[BlobError])
+    yield IngestedAsset(
+      downloadUrl = main.url,
+      previewUrl = prev.url,
+      sizeBytes = main.stored.map(_._1.sizeBytes),
+      checksumSha256 = main.stored.map(_._1.checksumSha256),
+      format = main.stored.map(_._2),
+    )
 
 // ── Monotonic ID sequence port ───────────────────────────────────────────────
 

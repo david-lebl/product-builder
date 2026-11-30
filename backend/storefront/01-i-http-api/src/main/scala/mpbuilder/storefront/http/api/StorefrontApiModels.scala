@@ -67,6 +67,9 @@ final case class UpdateCopiesRequest(copies: Quantity)
 final case class ProductionNoteRequest(note: Option[String] = None)
 final case class ApplyPromoRequest(code: String)
 
+/** The session's cart, absent while the shopper has none (a cart exists only while it has lines). */
+final case class CartResponse(cart: Option[CartView])
+
 final case class CheckoutOptionsRequest(
     source: CheckoutSource,
     currency: Currency,

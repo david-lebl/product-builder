@@ -13,17 +13,16 @@ import mpbuilder.sample.SampleShowcaseRuntime
 import mpbuilder.shared.*
 import mpbuilder.storefront.StorefrontFacade
 import mpbuilder.ui.i18n.AppI18n
-import mpbuilder.ui.port.StorefrontClient
 import mpbuilder.ui.storefront.{AppRoute, StorefrontState}
 import kyo.test.*
 
 class BackofficeUiSpec extends Test[Any]:
 
   private def withSharedClients[A](
-      f: (StorefrontClient, BackofficeClient) => A < (Abort[Any] & Async),
+      f: (StorefrontFacade, BackofficeClient) => A < (Abort[Any] & Async),
   ): A < (Abort[Any] & Async) =
     SampleShowcaseRuntime.make().map { rt =>
-      f(StorefrontClient.fromFacade(rt.storefront, rt.otpInbox.codeFor), BackofficeClient.fromFacade(rt.backoffice))
+      f(rt.storefront, BackofficeClient.fromFacade(rt.backoffice))
     }
 
   private def renderHtml(ui: UI, i18n: AppI18n): String < Async =
@@ -325,7 +324,7 @@ class BackofficeUiSpec extends Test[Any]:
             _         <- I18n.let(i18n.handle)(boState.navigate(AdminRoute.Customers))
             custs     <- boState.customers.get
             b2bCust   <- Abort.get(
-                           custs.find(c => c.segment == CustomerSegment.Business || c.segment == CustomerSegment.Agency)
+                           custs.find(_.segment.isB2b)
                              .toRight("Expected B2B customer")
                          )
             extraCp    = ContactPerson(

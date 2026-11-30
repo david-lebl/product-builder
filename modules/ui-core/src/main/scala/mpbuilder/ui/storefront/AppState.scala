@@ -11,7 +11,6 @@ import mpbuilder.storefront.*
 import mpbuilder.ui.components.{ArtworkComponents, BrowserPickedFile, PriceMatrixStatus, ProductionNoteEditor}
 import mpbuilder.ui.configurator.*
 import mpbuilder.ui.i18n.AppI18n
-import mpbuilder.ui.port.StorefrontClient
 
 enum AppRoute:
   case Catalog
@@ -43,7 +42,9 @@ object AppRoute:
 
 /** Reactive storefront coordinator holding navigation, currency, auth, cart, configurator & account state. */
 final class StorefrontState(
-    val client: StorefrontClient,
+    val client: StorefrontFacade,
+    /** Demo only: the generated OTP code, so the static showcase can display it (`None` against a real server). */
+    val demoOtpCode: OtpChallengeId => Option[OtpCode] < Async,
     val catalogRef: SignalRef[ProductCatalog],
     val listingsRef: SignalRef[List[ShowcaseListing]],
     val i18n: AppI18n,
@@ -80,7 +81,7 @@ final class StorefrontState(
 ):
 
   /** The signed-in customer's session; `None` while browsing as a guest. */
-  def authSession: Signal[Option[AuthSession]] = session.map(s => Option.when(s.isSignedIn)(s.session))
+  def authSession: Signal[Option[ShopperSession]] = session.map(s => Option.when(s.isSignedIn)(s))
 
   def currentCustomer: Signal[Option[CustomerView]] = session.map(_.customer)
 
@@ -307,9 +308,9 @@ final class StorefrontState(
 
   // ── Auth & Account ─────────────────────────────────────────────────────────
 
-  def completeAuth(result: ShopperSession): Unit < Async =
+  def completeAuth(result: SignedIn): Unit < Async =
     for
-      _ <- adoptSession(result)
+      _ <- adoptSession(result.session)
       _ <- refreshCart // a guest cart merges into the customer's on sign-in
       _ <- authModalOpen.set(false)
       _ <- configurator.recompute
@@ -320,7 +321,10 @@ final class StorefrontState(
              case AppRoute.Checkout(_) =>
                checkoutSession.get.flatMap(_.map(_.applyAccountPrefill(this)).getOrElse(Kyo.unit))
              case _ => Kyo.unit
-      msg <- i18n.now("auth-welcome-toast", Dict("name" -> result.session.displayName.fold("")(_.value)))
+      name = result.session.displayName
+      msg <- result.droppedCartLines match
+               case Nil     => i18n.now("auth-welcome-toast", Dict("name" -> name))
+               case dropped => i18n.now("auth-welcome-dropped-toast", Dict("name" -> name, "count" -> dropped.size.toString))
       _   <- showToast(msg)
     yield ()
 
@@ -508,14 +512,16 @@ final class StorefrontState(
 
   // ── Shopping Cart ──────────────────────────────────────────────────────────
 
-  /** Loads the session's cart (`None` until something is added). */
+  /** Loads the session's cart (`None` until something is added). A failed load keeps the cart shown and reports. */
   def refreshCart: Unit < Async =
-    sessionToken.map(tok => Abort.run[StorefrontError](client.getCart(tok))).map(res => cart.set(res.toMaybe.toOption))
+    cartOp(client.getCart).unit
 
-  /** Runs a cart operation for the session; stores the updated cart or the error. Returns whether it succeeded. */
-  private def cartOp(op: SessionToken => CartView < (Async & Abort[StorefrontError])): Boolean < Async =
+  /** Runs a cart operation for the session; stores the resulting cart (`None` = no cart) or the error. Returns whether
+    * it succeeded.
+    */
+  private def cartOp(op: SessionToken => Option[CartView] < (Async & Abort[StorefrontError])): Boolean < Async =
     sessionToken.map(tok => Abort.run[StorefrontError](op(tok))).map {
-      case Result.Success(updated) => cart.set(Some(updated)).andThen(cartError.set(None)).andThen(true)
+      case Result.Success(updated) => cart.set(updated).andThen(cartError.set(None)).andThen(true)
       case Result.Failure(err)     => cartError.set(Some(err.message)).andThen(false)
       case Result.Panic(ex)        => cartError.set(Some(Option(ex.getMessage).getOrElse("Cart error"))).andThen(false)
     }
@@ -587,11 +593,11 @@ final class StorefrontState(
 
   def updateCartLineCopies(lineId: OrderLineId, copies: Int): Unit < Async =
     if copies < 1 then removeCartLine(lineId)
-    else cartOp(client.updateCartLineCopies(_, lineId, Quantity.unsafe(copies))).unit
+    else cartOp(client.updateCartLineCopies(_, lineId, Quantity.unsafe(copies)).map(Some(_))).unit
 
   /** Saves a cart line's production instructions; returns whether it succeeded. */
   def updateCartLineProductionNote(lineId: OrderLineId, note: Option[String]): Boolean < Async =
-    cartOp(client.updateCartLineProductionNote(_, lineId, note))
+    cartOp(client.updateCartLineProductionNote(_, lineId, note).map(Some(_)))
 
   /** Saves an order line's production instructions (allowed until the order is accepted). */
   def updateOrderLineProductionNote(orderId: OrderId, lineId: OrderLineId, note: Option[String]): Boolean < Async =
@@ -614,12 +620,12 @@ final class StorefrontState(
     cartOp(client.removeCartLine(_, lineId)).unit
 
   def clearCart: Unit < Async =
-    cartOp(client.clearCart).unit
+    cartOp(client.clearCart(_).as(None)).unit
 
   def applyCartPromo(code: String): Unit < Async =
     val trimmed = code.trim
     if trimmed.isEmpty then Kyo.unit
-    else cartOp(client.applyCartPromo(_, trimmed)).unit
+    else cartOp(client.applyCartPromo(_, trimmed).map(Some(_))).unit
 
   def removeCartPromo: Unit < Async =
     cartOp(client.removeCartPromo).unit
@@ -641,7 +647,7 @@ final class StorefrontState(
 object StorefrontState:
 
   def init(
-      client: StorefrontClient,
+      client: StorefrontFacade,
       i18n: AppI18n,
       initialCurrency: Currency = Currency.CZK,
       initialRoute: AppRoute = AppRoute.Catalog,
@@ -651,6 +657,7 @@ object StorefrontState:
       /** Token saved by a previous visit; resumed when still valid, otherwise a new guest session starts. */
       savedSession: Option[SessionToken] = None,
       onSessionPersist: SessionToken => Unit < Sync = _ => Kyo.unit,
+      demoOtpCode: OtpChallengeId => Option[OtpCode] < Async = _ => None,
   ): StorefrontState < Async =
     for
       themeCtl    <- theme.fold(mpbuilder.ui.theme.ThemeController.init())(t => Sync.defer(t))
@@ -663,7 +670,7 @@ object StorefrontState:
       resumed     <- resumeOrStartSession(client, savedSession)
       _           <- onSessionPersist(resumed.token)
       sessionRef  <- Signal.initRef(resumed)
-      savedCart   <- Abort.run[StorefrontError](client.getCart(resumed.token)).map(_.toMaybe.toOption)
+      savedCart   <- Abort.run[StorefrontError](client.getCart(resumed.token)).map(_.toMaybe.toOption.flatten)
       cartRef     <- Signal.initRef[Option[CartView]](savedCart)
       drawerRef   <- Signal.initRef(false)
       authModal   <- Signal.initRef(false)
@@ -698,6 +705,7 @@ object StorefrontState:
                      )
       state        = new StorefrontState(
                        client,
+                       demoOtpCode,
                        catalogRef,
                        listingsRef,
                        i18n,
@@ -732,7 +740,7 @@ object StorefrontState:
              case _                             => Kyo.unit
     yield state
 
-  private def resumeOrStartSession(client: StorefrontClient, saved: Option[SessionToken]): ShopperSession < Async =
+  private def resumeOrStartSession(client: StorefrontFacade, saved: Option[SessionToken]): ShopperSession < Async =
     saved match
       case None => client.startSession
       case Some(token) =>

@@ -17,7 +17,6 @@ enum StorefrontError(val message: String):
   case CustomerFailure(error: CustomerError)           extends StorefrontError(error.message)
   case IdentityFailure(error: IdentityError)           extends StorefrontError(error.message)
   case ArtworkFailure(error: ArtworkError)             extends StorefrontError(error.message)
-  case BlobFailure(error: BlobError)                   extends StorefrontError(error.message)
   case OrderFailure(error: OrderError)                 extends StorefrontError(error.message)
   case ManufacturingFailure(error: ManufacturingError) extends StorefrontError(error.message)
   case PresetNotFound(categoryId: CategoryId, presetId: PresetId)
@@ -63,7 +62,19 @@ final case class ArtworkUploadPayload(
     fontsEmbedded: Boolean = true,
     hasUnflattenedTransparency: Boolean = false,
     trimSizeOverride: Option[Dimension2D] = None,
-)
+):
+  def file: FileUpload = FileUpload(fileName, mimeType, sizeBytes, downloadUrl, previewUrl)
+
+  def extractedSpecs(trimSize: Dimension2D, pageCount: Int): ExtractedFileSpecs =
+    ExtractedFileSpecs(
+      resolutionDpi = resolutionDpi,
+      trimSize = trimSize,
+      bleed = NonNegativeMm.unsafe(bleedMm.max(0)),
+      colorSpace = colorSpace,
+      pageCount = pageCount,
+      fontsEmbedded = fontsEmbedded,
+      hasUnflattenedTransparency = hasUnflattenedTransparency,
+    )
 
 // ── Product Builder & Dual-Pricing Models ────────────────────────────────────
 
@@ -161,6 +172,13 @@ final case class ShopperSession(
 ):
   def token: SessionToken = session.token
   def isSignedIn: Boolean  = customer.isDefined
+  /** The signed-in person's name; empty for a guest. */
+  def displayName: String = session.displayName.fold("")(_.value)
+
+/** A successful sign-in: the customer's session, and the guest cart lines that could not join the customer's cart
+  * because it is in another currency (normally none).
+  */
+final case class SignedIn(session: ShopperSession, droppedCartLines: List[CartLine])
 
 // ── Checkout & Order History Models ──────────────────────────────────────────
 

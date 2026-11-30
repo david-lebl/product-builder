@@ -152,10 +152,8 @@ object BackofficeFacade:
       orders: OrderService,
       checkoutOptions: CheckoutOptionsService,
       artwork: ArtworkService,
-      blobs: BlobStorage,
-      storagePolicy: ArtworkStoragePolicy = ArtworkStoragePolicy.default,
   ): BackofficeFacade =
-    new BackofficeFacadeLive(catalog, pricing, customers, identity, orders, checkoutOptions, artwork, blobs, storagePolicy)
+    new BackofficeFacadeLive(catalog, pricing, customers, identity, orders, checkoutOptions, artwork)
 
 final class BackofficeFacadeLive(
     catalogService: CatalogService,
@@ -165,13 +163,7 @@ final class BackofficeFacadeLive(
     orderService: OrderService,
     checkoutOptionsService: CheckoutOptionsService,
     artworkService: ArtworkService,
-    blobStorage: BlobStorage,
-    storagePolicy: ArtworkStoragePolicy = ArtworkStoragePolicy.default,
 ) extends BackofficeFacade:
-
-  /** Staff uploads get the most generous file size of any tier and no revision cap, but the same format checks. */
-  private val staffIngestRules: IngestRules =
-    storagePolicy.ingestRules(ArtworkTierLimits(storagePolicy.maxFileBytes, Int.MaxValue))
 
   private val AnyStaffRoles: Set[EmployeeRole]     = EmployeeRole.values.toSet
   private val IntakeRoles: Set[EmployeeRole]       = Set(EmployeeRole.Operator, EmployeeRole.Manager, EmployeeRole.Admin)
@@ -433,23 +425,9 @@ final class BackofficeFacadeLive(
       trimSize  = compOpt.map(_.finishedSize).getOrElse(existing.latestRevision.extractedSpecs.trimSize)
       pageCnt   = payload.pageCount.getOrElse(existing.latestRevision.extractedSpecs.pageCount)
       req       = preflightRequirementFor(trimSize, pageCnt, lineOpt.map(_.product.bleed))
-      revNum    = existing.revisionCount + 1
-      file     <- assetFile(s"uploads/${orderId.value}/${artworkId.value}-v$revNum-${sanitizeFileSegment(payload.fileName.value)}", payload)
       updated  <- artworkService
                     .uploadRevision(
-                      UploadRevisionCmd(
-                        artworkId = artworkId,
-                        file = file,
-                        extractedSpecs = ExtractedFileSpecs(
-                          resolutionDpi = payload.resolutionDpi,
-                          trimSize = trimSize,
-                          bleed = NonNegativeMm.unsafe(payload.bleedMm.max(0)),
-                          colorSpace = payload.colorSpace,
-                          pageCount = pageCnt,
-                          fontsEmbedded = payload.fontsEmbedded,
-                        ),
-                        requirement = Some(req),
-                      )
+                      UploadRevisionCmd(artworkId, payload.file, payload.extractedSpecs(trimSize, pageCnt), Some(req), Uploader.Staff)
                     )
                     .mapAbort(BackofficeError.ArtworkFailure.apply)
     yield updated
@@ -479,23 +457,16 @@ final class BackofficeFacadeLive(
                    now   <- Effects.now
                    rnd   <- Random.nextInt(8999).map(_ + 1000)
                    artId  = ArtworkId.unsafe(s"art-staff-${now.toEpochMilli}-$rnd")
-                   file  <- assetFile(s"uploads/${orderId.value}/${artId.value}-${sanitizeFileSegment(payload.fileName.value)}", payload)
                    view  <- artworkService
                               .upload(
                                 UploadArtworkCmd(
                                   artworkId = artId,
                                   owner = ArtworkOwner.OrderLineRef(orderId, lineIndex),
                                   componentKey = componentKey,
-                                  file = file,
-                                  extractedSpecs = ExtractedFileSpecs(
-                                    resolutionDpi = payload.resolutionDpi,
-                                    trimSize = trimSize,
-                                    bleed = NonNegativeMm.unsafe(payload.bleedMm.max(0)),
-                                    colorSpace = payload.colorSpace,
-                                    pageCount = pageCnt,
-                                    fontsEmbedded = payload.fontsEmbedded,
-                                  ),
+                                  file = payload.file,
+                                  extractedSpecs = payload.extractedSpecs(trimSize, pageCnt),
                                   requirement = Some(req),
+                                  uploader = Uploader.Staff,
                                 )
                               )
                               .mapAbort(BackofficeError.ArtworkFailure.apply)
@@ -535,33 +506,6 @@ final class BackofficeFacadeLive(
       minResolutionDpi = if isLargeFormat then 150 else 300,
       expectedPageCount = Some(pageCount),
     )
-
-  /** Builds artwork file metadata, moving inline `data:` URL payloads into `BlobStorage` (Phase 5). */
-  private def assetFile(storageKey: String, payload: StaffArtworkUploadPayload): AssetFileMetadata < (Async & Abort[BackofficeError]) =
-    BlobIngest
-      .ingest(
-        blobStorage,
-        storageKey,
-        payload.downloadUrl.map(_.value),
-        payload.previewUrl.orElse(payload.downloadUrl).map(_.value),
-        staffIngestRules,
-      )
-      .mapAbort(BackofficeError.BlobFailure.apply)
-      .map { ing =>
-        AssetFileMetadata(
-          fileName = payload.fileName,
-          mimeType = ing.format.map(f => NonEmptyString.unsafe(f.mimeType)).getOrElse(payload.mimeType),
-          sizeBytes = ing.sizeBytes.getOrElse(payload.sizeBytes).max(1L),
-          storageKey = NonEmptyString.unsafe(storageKey),
-          checksumSha256 = ing.checksumSha256.map(NonEmptyString.unsafe),
-          downloadUrl = ing.downloadUrl.map(NonEmptyString.unsafe),
-          previewUrl = ing.previewUrl.map(NonEmptyString.unsafe),
-        )
-      }
-
-  private def sanitizeFileSegment(raw: String): String =
-    val cleaned = raw.trim.replaceAll("[^a-zA-Z0-9._-]+", "-")
-    if cleaned.nonEmpty then cleaned else "artwork.pdf"
 
   // ── 5. Catalog Management ──────────────────────────────────────────────────
 

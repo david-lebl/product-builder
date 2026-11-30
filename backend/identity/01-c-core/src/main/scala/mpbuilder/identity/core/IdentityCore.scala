@@ -187,6 +187,8 @@ private[identity] trait SessionRepository:
   def findByToken(token: SessionToken): Option[StoredSession] < Async
   def save(session: StoredSession): Unit < Async
   def revoke(token: SessionToken): Unit < Async
+  /** Deletes sessions that are revoked or expired before `now`; returns how many. */
+  def deleteEnded(now: Instant): Int < Async
 
 private[identity] trait TokenGenerator:
   def generateSessionToken: SessionToken < Async
@@ -304,6 +306,9 @@ private[identity] final class IdentityServiceLive(
       _       <- sessions.revoke(token)
       _       <- Kyo.foreachDiscard(sessOpt.filterNot(_.revoked).flatMap(_.toPublic.principal))(p => eventBus.publish(UserLoggedOut(p, now)))
     yield ()
+
+  override def purgeEndedSessions: Int < Async =
+    Effects.now.map(sessions.deleteEnded)
 
   override def listStaffMembers: List[StaffMemberView] < Async =
     credentials.listAll.map { creds =>

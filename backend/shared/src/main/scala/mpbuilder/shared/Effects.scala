@@ -58,6 +58,13 @@ extension [A, S, E](effect: A < (Abort[E] & S))
   def orNone(using ConcreteTag[E], Frame): Option[A] < (S & Abort[Nothing]) =
     Abort.runPartial[E](effect).map(_.toEitherPartial.toOption)
 
+  /** Runs `cleanup` when `effect` fails with `E`, then fails with the same error (panics keep propagating). */
+  def onAbort[S2](cleanup: => Any < S2)(using ConcreteTag[E], Frame): A < (S & S2 & Abort[E]) =
+    Abort.runPartial[E](effect).map {
+      case Result.Success(a) => a
+      case Result.Failure(e) => cleanup.andThen(Abort.fail(e))
+    }
+
 object Effects:
 
   /** Fails with `error` when `cond` holds. */

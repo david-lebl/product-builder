@@ -65,6 +65,11 @@ class IdentityDomainSpec extends Test[Any]:
                        sessRef.update(_ + (session.token -> session))
                      override def revoke(token: SessionToken): Unit < Async =
                        sessRef.update(_.updatedWith(token)(_.map(_.copy(revoked = true))))
+                     override def deleteEnded(now: Instant): Int < Async =
+                       sessRef.modify { all =>
+                         val (ended, kept) = all.partition((_, s) => s.revoked || s.expiresAt.isBefore(now))
+                         (ended.size, kept)
+                       }
         lookup = new CustomerAccountLookupPort:
                    override def resolveCustomer(identifier: LoginIdentifier): Option[ResolvedAccount] < Async =
                      identifier match
