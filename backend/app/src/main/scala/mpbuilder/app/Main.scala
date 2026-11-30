@@ -1,8 +1,7 @@
 package mpbuilder.app
 
 import kyo.*
-import mpbuilder.api.server.UploadRateLimiter
-import mpbuilder.app.http.ApiHttpServer
+import mpbuilder.app.http.{ApiHttpServer, Throttles}
 
 /** Composition root: `./mill backend.app.run --storage=memory|postgres`. */
 object Main extends KyoApp:
@@ -19,7 +18,7 @@ object Main extends KyoApp:
                     rt.blobs,
                     rt.storageLabel,
                     rt.readiness(),
-                    Some(UploadRateLimiter(cfg.uploadRateLimit)),
+                    Throttles(cfg.uploadRateLimit, cfg.sessionRateLimit),
                   ),
                   cfg.http,
                 )

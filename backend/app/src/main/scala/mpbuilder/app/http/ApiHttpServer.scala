@@ -3,7 +3,7 @@ package mpbuilder.app.http
 import kyo.*
 import mpbuilder.backoffice.BackofficeFacade
 import mpbuilder.backoffice.http.BackofficeRoutes
-import mpbuilder.api.server.UploadRateLimiter
+import mpbuilder.api.server.{RateLimit, RateLimiter}
 import mpbuilder.artwork.ArtworkStoragePolicy
 import mpbuilder.shared.BlobStorage
 import mpbuilder.storefront.StorefrontFacade
@@ -22,6 +22,16 @@ object HttpConfig:
   /** Floor for the body limit so non-upload JSON requests always fit. */
   val MinRequestBytes: Long = 1L * 1024 * 1024
 
+/** Rate-limit filters of the throttled route groups. */
+final case class Throttles(uploads: HttpFilter.Passthrough[Nothing], guestSessions: HttpFilter.Passthrough[Nothing])
+
+object Throttles:
+  /** No throttling (tests that are not about it). */
+  val off: Throttles = Throttles(HttpFilter.noop, HttpFilter.noop)
+
+  def apply(uploads: RateLimit, guestSessions: RateLimit): Throttles =
+    Throttles(RateLimiter(uploads).filter, RateLimiter(guestSessions).filter)
+
 /** Assembles every kyo-http handler (+ generated OpenAPI at `/openapi.json`, Swagger UI at `/docs`) into one server. */
 object ApiHttpServer:
 
@@ -34,9 +44,9 @@ object ApiHttpServer:
       blobs: BlobStorage,
       storageLabel: String,
       readiness: => Unit < (Async & Abort[String]),
-      uploadLimiter: Option[UploadRateLimiter] = None,
+      throttles: Throttles = Throttles.off,
   ): Seq[HttpHandler[?, ?, ?]] =
-    StorefrontRoutes(storefront, uploadLimiter.fold(HttpFilter.noop)(_.filter)).handlers ++
+    StorefrontRoutes(storefront, throttles.uploads, throttles.guestSessions).handlers ++
       BackofficeRoutes(backoffice).handlers ++
       new SystemRoutes(blobs, storageLabel, ApiVersion, readiness).handlers
 
