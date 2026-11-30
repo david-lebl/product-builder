@@ -722,7 +722,7 @@ class StorefrontFacadeSpec extends Test[Any]:
         sf     <- Env.get[StorefrontFacade]
         auth   <- signIn(EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
         tok     = auth.session.token
-        isB2b   = auth.customer.exists(c => c.segment != CustomerSegment.Individual && c.status == CustomerStatus.Active)
+        isB2b   = auth.customer.exists(_.isActiveB2b)
         limit   = ArtworkStoragePolicy.default.limitsFor(isB2b).maxRevisionsPerArtwork
         confirm <- sf.submitCheckout(
                      tok,

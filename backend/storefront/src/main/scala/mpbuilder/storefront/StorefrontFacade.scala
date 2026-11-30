@@ -1174,11 +1174,8 @@ final class StorefrontFacadeLive(
         )
       }
 
-  private def isB2b(c: CustomerView): Boolean =
-    c.status == CustomerStatus.Active && (c.segment == CustomerSegment.Business || c.segment == CustomerSegment.Agency)
-
   private def limitsFor(customer: Option[CustomerView]): ArtworkTierLimits =
-    storagePolicy.limitsFor(customer.exists(isB2b))
+    storagePolicy.limitsFor(customer.exists(_.isActiveB2b))
 
   /** Every artwork must be a draft of `shopper` uploaded for the component it is attached to. Unknown ids fail the
     * same way as foreign ones, so the check does not reveal which artwork ids exist.

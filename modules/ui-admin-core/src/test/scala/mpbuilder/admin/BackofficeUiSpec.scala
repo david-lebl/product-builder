@@ -325,7 +325,7 @@ class BackofficeUiSpec extends Test[Any]:
             _         <- I18n.let(i18n.handle)(boState.navigate(AdminRoute.Customers))
             custs     <- boState.customers.get
             b2bCust   <- Abort.get(
-                           custs.find(c => c.segment == CustomerSegment.Business || c.segment == CustomerSegment.Agency)
+                           custs.find(_.segment.isB2b)
                              .toRight("Expected B2B customer")
                          )
             extraCp    = ContactPerson(
