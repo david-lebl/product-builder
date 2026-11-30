@@ -491,6 +491,8 @@ enum OrderError(val message: String):
       extends OrderError("Cannot place an order from an empty cart")
   case CurrencyMismatch(expected: Currency, actual: Currency)
       extends OrderError(s"Currency mismatch: expected $expected, got $actual")
+  case ArtworkAlreadyInCart(artworkId: ArtworkId)
+      extends OrderError(s"Artwork '${artworkId.value}' is already attached to another cart line")
   case InvoiceNotAllowed(customerEmail: EmailAddress)
       extends OrderError(s"Customer '${customerEmail.value}' is not approved for InvoiceOnAccount payment")
   case DeliveryOptionNotFound(optionId: DeliveryOptionId)

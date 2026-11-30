@@ -184,6 +184,24 @@ class OrderingDomainSpec extends Test[Any]:
       assert(withPr.map(_.totalWeightGrams) == Right(Some(BigDecimal(1000))))
     }
 
+    "an artwork backs at most one cart line" in {
+      val art      = ArtworkId.unsafe("art-1")
+      val owner    = Shopper.Guest(GuestId.unsafe("guest-art"))
+      def withArt(id: String) =
+        val l = sampleLine(id, Currency.CZK, Money(100))
+        CartLine(l.lineId, l.product, l.runQuantity, l.versionCount, l.speed, l.price, artworkIds = Map(ComponentKey.Main -> art))
+      for
+        carts    <- services.map(_.carts)
+        first    <- carts.addLine(owner, withArt("a1"))
+        second   <- carts.addLine(owner, withArt("a2")).either
+        replaced <- carts.replaceLine(owner, withArt("a1"))
+      yield {
+        assert(first.lines.size == 1)
+        assert(second == Left(OrderError.ArtworkAlreadyInCart(art)))
+        assert(replaced.lines.flatMap(_.artworkIds.values) == List(art))
+      }
+    }
+
     "transferCart moves a guest cart to the customer, or merges it into theirs keeping one currency" in {
       def cartLine(id: String, currency: Currency) =
         val l = sampleLine(id, currency, Money(100))

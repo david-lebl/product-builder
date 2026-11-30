@@ -43,7 +43,8 @@ private[ordering] object TotalsCalculator:
     else None
 
 /** Internal Cart aggregate (compile-time isolated via `private[ordering]`). Every shopper has at most one cart, so
-  * the owner is its identity. An empty cart takes the currency of the first line added to it.
+  * the owner is its identity. An empty cart takes the currency of the first line added to it. An artwork backs at
+  * most one line: checkout moves each artwork to exactly one order line.
   */
 private[ordering] final case class Cart(
     owner: Shopper,
@@ -54,12 +55,15 @@ private[ordering] final case class Cart(
   def addLine(line: CartLine): Either[OrderError, Cart] =
     if lines.nonEmpty && line.price.currency != currency then Left(OrderError.CurrencyMismatch(currency, line.price.currency))
     else
-      Right(
-        copy(
-          currency = line.price.currency,
-          lines = lines :+ line.copy(productionNote = ProductionNote.normalize(line.productionNote)),
-        )
-      )
+      artworkClash(line) match
+        case Some(artworkId) => Left(OrderError.ArtworkAlreadyInCart(artworkId))
+        case None =>
+          Right(
+            copy(
+              currency = line.price.currency,
+              lines = lines :+ line.copy(productionNote = ProductionNote.normalize(line.productionNote)),
+            )
+          )
 
   /** Appends `other`'s lines (a guest's cart being claimed on sign-in). Lines in another currency are dropped:
     * the cart has a single currency and this cart's lines win.
@@ -85,7 +89,15 @@ private[ordering] final case class Cart(
   def replaceLine(line: CartLine): Either[OrderError, Cart] =
     if line.price.currency != currency then Left(OrderError.CurrencyMismatch(currency, line.price.currency))
     else if !lines.exists(_.lineId == line.lineId) then Left(OrderError.CartLineNotFound(line.lineId))
-    else Right(copy(lines = lines.map(l => if l.lineId == line.lineId then line else l)))
+    else
+      artworkClash(line) match
+        case Some(artworkId) => Left(OrderError.ArtworkAlreadyInCart(artworkId))
+        case None            => Right(copy(lines = lines.map(l => if l.lineId == line.lineId then line else l)))
+
+  /** An artwork of `line` that another line of this cart already uses. */
+  private def artworkClash(line: CartLine): Option[ArtworkId] =
+    val taken = lines.filterNot(_.lineId == line.lineId).flatMap(_.artworkIds.values).toSet
+    line.artworkIds.values.find(taken)
 
   def removeLine(lineId: OrderLineId): Cart =
     val remaining = lines.filterNot(_.lineId == lineId)
