@@ -96,15 +96,41 @@ Demo logins are the same as the static demo (`admin@printshop.cz` / `staff1234`,
   `MigrationSet` lists (in order, each in its own transaction, under a PostgreSQL advisory lock) and
   refuses to start if an applied script's SHA-256 changed. Never edit an applied script — add `V<n+1>__*.sql`
   and append it to the context's `MigrationSet`.
-* **Relational key columns + typed JSONB aggregate.** Lookup/filter columns (e-mail, normalized IČO/DIČ,
-  status, tier, customer id, placed_at, promo code …) are real indexed columns; the aggregate is a
-  `doc JSONB` column bound and read as a typed value through `given SqlSchema.Column[X] = Sql.jsonColumn`
-  (kyo-schema). Keyed reads use `KeyedDoc[A](key, doc)` rows (`SELECT order_id AS key, doc …`).
-* **Normalized, append-only order audit trail.** `ordering.order_status_events` is the source of truth
-  for `Order.statusHistory`; `save` appends only unseen events (`ON CONFLICT DO NOTHING`).
+* **Relational tables for transactional data.** `identity`, `customers`, `ordering`, `artwork` and
+  `pricing.promo_codes` are fully relational: one column per scalar field, value objects flattened into column groups
+  (`billing_*`, `principal_*`, `shipping_*`), ADTs as a discriminator column plus nullable payload
+  columns guarded by `CHECK` constraints (e.g. `payment_terms` + `credit_*`, `delivery_kind` +
+  `pickup_location_id` / `courier_service_id`, order `status` + `status_reason`), and collections in
+  child tables keyed by `(parent_id, position|seq)` with `ON DELETE CASCADE` (shipping addresses,
+  contacts, notes, audit log, cart/order lines, line artwork links, revisions, preflight checks).
+  Adapters read rows into private `*Row` case classes (`given SqlNaming = SqlNaming.SnakeCase` maps
+  `camelCase` fields to `snake_case` columns) and assemble aggregates with one query per child table
+  (`WHERE parent_id = ANY($ids)`); `save` upserts the parent and replaces mutable child rows in one
+  transaction. Domain value types bind directly as columns via `mpbuilder.platform.db.SqlColumns` /
+  `SharedColumns` (reads go through the validating smart constructors; a corrupt value is a defect).
+* **JSONB only for document-shaped data.** The `catalog` (catalog + ruleset) and `pricing`
+  (pricelists, customer agreements, cost sheets) configuration aggregates stay `doc JSONB` columns
+  (`Sql.jsonColumn`, kyo-schema) beside indexed key columns; in `ordering`, a line's frozen
+  `ProductSnapshot` (`product JSONB`, it mirrors the catalog configuration model and is only read back
+  whole) and localized delivery-option texts (`{"En": …, "Cs": …}`) are JSONB too.
+* **Search runs in SQL.** `OrderRepository.search(OrderFilter)` and `CustomerRepository.search(CustomerFilter)`
+  replace `listAll` + in-Scala filtering: status / payment status / customer / segment / tier become
+  `WHERE` conditions and the free-text query a case-insensitive substring match
+  (`strpos(lower(col), $needle) > 0`, so `%`/`_` need no escaping) over the order number, customer name,
+  e-mail, company and IČO (orders) or id, primary & additional contacts, company, IČO, DIČ and tags
+  (customers, via `EXISTS` sub-queries). Results come back newest first. The reference semantics live in
+  the core (`OrderSearch` / `CustomerSearch`), which the in-memory adapters apply directly; the contract
+  specs check that Postgres returns exactly the same ids in the same order for a battery of filters.
+  `mpbuilder.platform.db.SqlWhere` builds the dynamic clauses with every value bound as a parameter.
+  Case-folding of non-ASCII text (`Ň`, `Š`, …) relies on a UTF-8 database locale (the default of the
+  `postgres` image).
+* **Append-only audit trails.** `ordering.order_status_events` (source of truth for
+  `Order.statusHistory`) and `customers.audit_log` are insert-only; `save` appends only unseen entries
+  (`ON CONFLICT DO NOTHING`).
 * **Catalog versioning.** `catalog.documents` holds the active catalog/ruleset;
   `catalog.document_history` keeps every published version.
-* **Atomic promo redemption.** `incrementUsage` is a single `jsonb_set` `UPDATE` (no read-modify-write).
+* **Atomic promo redemption.** `incrementUsage` is a single `UPDATE … SET current_uses = current_uses + 1`
+  (no read-modify-write).
 * **Restart-safe IDs.** Facades draw `ord-N`, `art-N`, `line-N`, `ORD-YYYY-N` numbers from the
   `IdSequence` port: in-memory in the static demo, `platform.id_sequence` (starts at 10000) in Postgres.
 * **Secure tokens.** Postgres mode wires a `SecureRandom` token generator (the sample runtime keeps

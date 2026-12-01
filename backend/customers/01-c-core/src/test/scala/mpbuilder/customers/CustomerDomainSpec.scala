@@ -41,6 +41,8 @@ class CustomerDomainSpec extends Test[Any]:
             ref.get.map(_.values.find(_.company.exists(_.registrationNumber == regNo)))
           override def findByVatId(vatId: NonEmptyString): Option[Customer] < Async =
             ref.get.map(_.values.find(_.company.flatMap(_.vatId).contains(vatId)))
+          override def search(filter: CustomerFilter): List[Customer] < Async =
+            ref.get.map(all => CustomerSearch(filter, all.values))
           override def save(customer: Customer): Unit < Async =
             ref.update(_ + (customer.id -> customer))
     }

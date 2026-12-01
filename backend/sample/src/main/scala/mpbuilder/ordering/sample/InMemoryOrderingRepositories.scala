@@ -1,7 +1,7 @@
 package mpbuilder.ordering.sample
 
 import mpbuilder.ordering.*
-import mpbuilder.ordering.core.{Cart, CartRepository, DeliveryCatalogRepository, Order, OrderRepository, OrderingCoreLayers}
+import mpbuilder.ordering.core.{Cart, CartRepository, DeliveryCatalogRepository, Order, OrderRepository, OrderSearch, OrderingCoreLayers}
 import mpbuilder.shared.*
 import kyo.*
 
@@ -137,17 +137,11 @@ final class InMemoryOrderRepository(
   override def findById(id: OrderId): Option[Order] < Async =
     ref.get.map(_.get(id))
 
-  override def findByCustomer(customerId: CustomerId): List[Order] < Async =
-    ref.get.map(_.values.filter(_.customer.customerId.contains(customerId)).toList)
-
-  override def listAll: List[Order] < Async =
-    ref.get.map(_.values.toList.sortBy(_.placedAt))
+  override def search(filter: OrderFilter): List[Order] < Async =
+    ref.get.map(all => OrderSearch(filter, all.values))
 
   override def save(order: Order): Unit < Async =
     ref.update(_ + (order.id -> order))
-
-  def listAllViews: List[OrderView] < Async =
-    listAll.map(_.map(_.toView))
 
 final class InMemoryDeliveryCatalogRepository(
     pickupsRef: AtomicRef[List[ShopPickupLocation]],
