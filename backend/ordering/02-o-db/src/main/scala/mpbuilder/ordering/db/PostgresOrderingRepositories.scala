@@ -4,7 +4,7 @@ package db
 import core.*
 import kyo.*
 import mpbuilder.json.DomainCodecs.given
-import mpbuilder.platform.db.{Database, MigrationSet, SqlColumns}
+import mpbuilder.platform.db.{Database, MigrationSet, SqlColumns, SqlWhere}
 import mpbuilder.platform.db.SharedColumns.given
 import mpbuilder.shared.*
 
@@ -390,11 +390,17 @@ private[ordering] final class PostgresOrderRepository(db: Database) extends Orde
   override def findById(id: OrderId): Option[Order] < Async =
     load(sql" WHERE id = $id").map(_.headOption)
 
-  override def findByCustomer(customerId: CustomerId): List[Order] < Async =
-    load(sql" WHERE customer_id = $customerId ORDER BY placed_at")
-
-  override def listAll: List[Order] < Async =
-    load(sql" ORDER BY placed_at")
+  override def search(filter: OrderFilter): List[Order] < Async =
+    val statuses = Chunk.from(filter.statuses.toList.map(_.toString).sorted)
+    val conditions = List(
+      Option.when(filter.statuses.nonEmpty)(sql"status = ANY($statuses)"),
+      filter.paymentStatus.map(ps => sql"payment_status = $ps"),
+      filter.customerId.map(cid => sql"customer_id = $cid"),
+      OrderSearch
+        .needle(filter)
+        .map(SqlWhere.containsAny(_, "order_number", "customer_name", "customer_email", "company_name", "company_reg_no")),
+    ).flatten
+    load(SqlWhere(conditions) ++ sql""" ORDER BY placed_at DESC, id COLLATE "C" DESC""")
 
   override def save(order: Order): Unit < Async =
     val c                    = order.customer

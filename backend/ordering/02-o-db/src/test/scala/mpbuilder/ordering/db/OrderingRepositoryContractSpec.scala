@@ -96,15 +96,46 @@ class OrderingRepositoryContractSpec extends Test[Any]:
         }
       }
 
-      "sample orders round-trip with full status history, sorted by placedAt" in {
+      "sample orders round-trip with full status history, newest first" in {
         for
           repo <- fresh.map(_.orders)
           _    <- Kyo.foreachDiscard(orders)(repo.save)
-          all  <- repo.listAll
+          all  <- repo.search(OrderFilter())
           one  <- repo.findById(orders.last.id)
         yield {
-          assert(all == orders.sortBy(_.placedAt))
+          assert(all == orders.sortBy(_.placedAt).reverse)
           assert(one.contains(orders.last))
+        }
+      }
+
+      "search agrees with the reference OrderFilter semantics" in {
+        val o       = orders.find(_.customer.companyName.isDefined).getOrElse(orders.head)
+        val c       = o.customer
+        val filters = List(
+          OrderFilter(),
+          OrderFilter(statuses = Set(o.status.kind)),
+          OrderFilter(statuses = Set(OrderStatusKind.Completed, OrderStatusKind.Cancelled, OrderStatusKind.Placed)),
+          OrderFilter(paymentStatus = Some(o.payment.status)),
+          OrderFilter(customerId = orders.flatMap(_.customer.customerId).headOption),
+          OrderFilter(customerId = Some(CustomerId.unsafe("nobody"))),
+          OrderFilter(query = Some(o.orderNumber.value.takeRight(3))),
+          OrderFilter(query = Some(s"  ${c.fullName.value.toUpperCase}  ")),
+          OrderFilter(query = Some(c.email.value.split('@').last)),
+          OrderFilter(query = c.companyName.map(_.value.drop(2).toUpperCase)),
+          OrderFilter(query = c.companyRegNo.map(_.value)),
+          OrderFilter(query = Some("%")),
+          OrderFilter(query = Some("   ")),
+          OrderFilter(statuses = Set(o.status.kind), paymentStatus = Some(o.payment.status), query = Some(c.fullName.value.take(4))),
+        )
+        for
+          repo    <- fresh.map(_.orders)
+          _       <- Kyo.foreachDiscard(orders)(repo.save)
+          results <- Kyo.foreach(filters)(repo.search)
+        yield {
+          assert(results.toList.map(_.map(_.id)) == filters.map(f => OrderSearch(f, orders).map(_.id)))
+          assert(results(7).exists(_.id == o.id))
+          assert(results(13).exists(_.id == o.id))
+          assert(results(5).isEmpty && results(11).isEmpty)
         }
       }
 
@@ -130,7 +161,7 @@ class OrderingRepositoryContractSpec extends Test[Any]:
         for
           repo <- fresh.map(_.orders)
           _    <- Kyo.foreachDiscard(orders)(repo.save)
-          mine <- repo.findByCustomer(cid)
+          mine <- repo.search(OrderFilter(customerId = Some(cid)))
         yield {
           assert(mine.map(_.id).toSet == orders.filter(_.customer.customerId.contains(cid)).map(_.id).toSet)
           assert(mine.nonEmpty)

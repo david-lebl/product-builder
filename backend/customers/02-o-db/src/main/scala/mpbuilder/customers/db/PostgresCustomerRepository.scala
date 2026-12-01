@@ -3,7 +3,7 @@ package db
 
 import core.*
 import kyo.*
-import mpbuilder.platform.db.{Database, MigrationSet, SqlColumns}
+import mpbuilder.platform.db.{Database, MigrationSet, SqlColumns, SqlWhere}
 import mpbuilder.platform.db.SharedColumns.given
 import mpbuilder.shared.*
 
@@ -164,8 +164,27 @@ private[customers] final class PostgresCustomerRepository(db: Database) extends 
     query(sql" WHERE upper(regexp_replace(company_vat_id, '\s+', '', 'g')) = ${normalizeVatId(vatId.value)} ORDER BY id LIMIT 1")
       .map(_.headOption)
 
-  override def listAll: List[Customer] < Async =
-    query(sql" ORDER BY id")
+  override def search(filter: CustomerFilter): List[Customer] < Async =
+    val conditions = List(
+      filter.status.map(s => sql"status = $s"),
+      filter.segment.map(s => sql"segment = $s"),
+      filter.tier.map(t => sql"tier = $t"),
+      CustomerSearch.needle(filter).map { q =>
+        SqlWhere.anyOf(
+          List(
+            SqlWhere.containsAny(
+              q, "id", "email", "first_name || ' ' || last_name", "company_legal_name", "company_reg_no", "company_vat_id",
+            ),
+            Sql.Fragment.lit[Any]("EXISTS (SELECT 1 FROM unnest(tags) AS t(tag) WHERE ") ++ SqlWhere.contains("tag", q) ++
+              Sql.Fragment.lit[Any](")"),
+            Sql.Fragment.lit[Any](
+              "EXISTS (SELECT 1 FROM customers.additional_contacts ac WHERE ac.customer_id = customers.customers.id AND "
+            ) ++ SqlWhere.containsAny(q, "ac.email", "ac.first_name || ' ' || ac.last_name") ++ Sql.Fragment.lit[Any](")"),
+          )
+        )
+      },
+    ).flatten
+    query(SqlWhere(conditions) ++ sql""" ORDER BY created_at DESC, id COLLATE "C" DESC""")
 
   override def save(c: Customer): Unit < Async =
     val co = c.company

@@ -34,9 +34,17 @@ are always read and written whole.
 - **pricing**: `promo_codes` is relational: benefit discriminator + `benefit_*` columns, validity window,
   `max_uses` / `current_uses` (atomic `current_uses + 1` redemption), `minimum_order_net`, and the
   eligibility sets as `TEXT[]`, with a unique `upper(btrim(code))` index. The `code_upper` copy column is gone.
+- **Search in SQL**: `OrderRepository` / `CustomerRepository` swap `listAll` (and `findByCustomer`) for
+  `search(OrderFilter)` / `search(CustomerFilter)`. Filters and the free-text query run as `WHERE`
+  conditions (case-insensitive `strpos(lower(…))` substring match, `EXISTS` sub-queries for tags and
+  additional contacts), newest first. The services just map the results; the reference semantics moved to
+  core `OrderSearch` / `CustomerSearch`, used by the in-memory adapters. New `platform` helper `db/SqlWhere`.
 - All five `02-o-db` adapters are rewritten around private `*Row` case classes, using
   `given SqlNaming = SqlNaming.SnakeCase`.
-- New contract cases: carts with lines, artwork links and promo (then edit/remove); orders with promo,
+- New contract cases: order and customer search agree with the reference filter semantics (same ids, same
+  order) for status/payment/customer/segment/tier filters and free-text queries (case, padding, diacritics,
+  `%`, tags, additional contacts).
+- Further contract cases: carts with lines, artwork links and promo (then edit/remove); orders with promo,
   staff notes, spec notes and hold → cancel; artwork request-changes → new revision → re-preflight →
   approve, and reject; promo codes with every benefit kind and constraint.
 - Docs: `CLAUDE.md` (persistence convention), `README.md`, `docs/backend-persistence-and-http-api.md` §4.
@@ -68,4 +76,5 @@ are always read and written whole.
 ## Follow-up Items
 
 - [ ] **Breaking for local DBs:** recreate dev databases (`docker compose down -v && docker compose up -d postgres`).
-- [ ] Optional: push `OrderFilter` / customer search down into SQL now that the columns exist.
+- [x] Push `OrderFilter` / customer search down into SQL.
+- [ ] Optional: paginate `search` (`LIMIT`/keyset) and add trigram (`pg_trgm`) indexes once the lists grow.

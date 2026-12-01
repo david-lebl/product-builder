@@ -452,9 +452,34 @@ private[ordering] trait CartRepository:
 
 private[ordering] trait OrderRepository:
   def findById(id: OrderId): Option[Order] < Async
-  def findByCustomer(customerId: CustomerId): List[Order] < Async
-  def listAll: List[Order] < Async
+
+  /** Orders matching `filter` (semantics: [[OrderSearch.matches]]), newest first. */
+  def search(filter: OrderFilter): List[Order] < Async
   def save(order: Order): Unit < Async
+
+/** The reference semantics of [[OrderFilter]]. In-memory adapters apply it directly; the Postgres adapter
+  * translates it to SQL and must agree with it (checked by the repository contract spec).
+  */
+private[ordering] object OrderSearch:
+  /** The free-text needle: trimmed, lower-cased, `None` when blank. */
+  def needle(filter: OrderFilter): Option[String] = filter.query.map(_.trim.toLowerCase).filter(_.nonEmpty)
+
+  /** Free text matches (case-insensitive substring) the order number, customer name & e-mail, company name & IČO. */
+  def matches(filter: OrderFilter)(o: Order): Boolean =
+    (filter.statuses.isEmpty || filter.statuses.contains(o.status.kind)) &&
+      filter.paymentStatus.forall(_ == o.payment.status) &&
+      filter.customerId.forall(cid => o.customer.customerId.contains(cid)) &&
+      needle(filter).forall { q =>
+        o.orderNumber.value.toLowerCase.contains(q) ||
+        o.customer.fullName.value.toLowerCase.contains(q) ||
+        o.customer.email.value.toLowerCase.contains(q) ||
+        o.customer.companyName.exists(_.value.toLowerCase.contains(q)) ||
+        o.customer.companyRegNo.exists(_.value.toLowerCase.contains(q))
+      }
+
+  /** In-memory reference implementation of [[OrderRepository.search]]. */
+  def apply(filter: OrderFilter, orders: Iterable[Order]): List[Order] =
+    orders.filter(matches(filter)).toList.sortBy(o => (o.placedAt, o.id.value))(using Ordering[(Instant, String)].reverse)
 
 private[ordering] trait DeliveryCatalogRepository:
   def pickupLocations: List[ShopPickupLocation] < Async
@@ -761,28 +786,10 @@ private[ordering] final class OrderServiceLive(
     repo.findById(orderId).someOrFail(new OrderError.OrderNotFound(orderId)).map(_.toView)
 
   override def listOrdersByCustomer(customerId: CustomerId): List[OrderView] < Async =
-    repo.findByCustomer(customerId).map(_.map(_.toView).sortBy(_.placedAt)(using Ordering[Instant].reverse))
+    listOrders(OrderFilter(customerId = Some(customerId)))
 
   override def listOrders(filter: OrderFilter): List[OrderView] < Async =
-    repo.listAll.map { orders =>
-      val qOpt = filter.query.map(_.trim.toLowerCase).filter(_.nonEmpty)
-      orders
-        .filter { o =>
-          val statusOk = filter.statuses.isEmpty || filter.statuses.contains(o.status.kind)
-          val payOk    = filter.paymentStatus.forall(_ == o.payment.status)
-          val custOk   = filter.customerId.forall(cid => o.customer.customerId.contains(cid))
-          val queryOk  = qOpt.forall { q =>
-            o.orderNumber.value.toLowerCase.contains(q) ||
-            o.customer.fullName.value.toLowerCase.contains(q) ||
-            o.customer.email.value.toLowerCase.contains(q) ||
-            o.customer.companyName.exists(_.value.toLowerCase.contains(q)) ||
-            o.customer.companyRegNo.exists(_.value.toLowerCase.contains(q))
-          }
-          statusOk && payOk && custOk && queryOk
-        }
-        .map(_.toView)
-        .sortBy(_.placedAt)(using Ordering[Instant].reverse)
-    }
+    repo.search(filter).map(_.map(_.toView))
 
   override def acceptOrder(
       orderId: OrderId,

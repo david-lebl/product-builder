@@ -80,9 +80,8 @@ class OrderingDomainSpec extends Test[Any]:
       AtomicRef.init(Map.empty[OrderId, Order]).map { ref =>
         new OrderRepository:
           override def findById(id: OrderId): Option[Order] < Async = ref.get.map(_.get(id))
-          override def findByCustomer(customerId: CustomerId): List[Order] < Async =
-            ref.get.map(_.values.filter(_.customer.customerId.contains(customerId)).toList)
-          override def listAll: List[Order] < Async     = ref.get.map(_.values.toList)
+          override def search(filter: OrderFilter): List[Order] < Async =
+            ref.get.map(all => OrderSearch(filter, all.values))
           override def save(order: Order): Unit < Async = ref.update(_ + (order.id -> order))
       }
     val cartRepo: CartRepository < Sync =

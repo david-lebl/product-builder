@@ -113,6 +113,17 @@ Demo logins are the same as the static demo (`admin@printshop.cz` / `staff1234`,
   (`Sql.jsonColumn`, kyo-schema) beside indexed key columns; in `ordering`, a line's frozen
   `ProductSnapshot` (`product JSONB`, it mirrors the catalog configuration model and is only read back
   whole) and localized delivery-option texts (`{"En": …, "Cs": …}`) are JSONB too.
+* **Search runs in SQL.** `OrderRepository.search(OrderFilter)` and `CustomerRepository.search(CustomerFilter)`
+  replace `listAll` + in-Scala filtering: status / payment status / customer / segment / tier become
+  `WHERE` conditions and the free-text query a case-insensitive substring match
+  (`strpos(lower(col), $needle) > 0`, so `%`/`_` need no escaping) over the order number, customer name,
+  e-mail, company and IČO (orders) or id, primary & additional contacts, company, IČO, DIČ and tags
+  (customers, via `EXISTS` sub-queries). Results come back newest first. The reference semantics live in
+  the core (`OrderSearch` / `CustomerSearch`), which the in-memory adapters apply directly; the contract
+  specs check that Postgres returns exactly the same ids in the same order for a battery of filters.
+  `mpbuilder.platform.db.SqlWhere` builds the dynamic clauses with every value bound as a parameter.
+  Case-folding of non-ASCII text (`Ň`, `Š`, …) relies on a UTF-8 database locale (the default of the
+  `postgres` image).
 * **Append-only audit trails.** `ordering.order_status_events` (source of truth for
   `Order.statusHistory`) and `customers.audit_log` are insert-only; `save` appends only unseen entries
   (`ON CONFLICT DO NOTHING`).
