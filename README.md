@@ -66,7 +66,7 @@ All UI copy is available in **English and Czech**.
 | Language & build | Scala 3.9.0, Scala.js 1.22.0, Mill 1.1.3, JDK 25 |
 | Domain & effects | Kyo 1.0.0-RC7 (`kyo-core`, `kyo-combinators`: `Async`, `Abort`, `AtomicRef`, `Clock`), error-accumulating `Validation`, opaque types with smart constructors |
 | UI | Kyo UI 1.0.0-RC7 (`kyo-ui`, `kyo-i18n` Fluent bundles), cross-compiled to JVM (tests) and Scala.js |
-| Persistence | PostgreSQL 17 via `kyo-sql` (native wire driver + pool, typed JSONB columns), schema-per-context migrations |
+| Persistence | PostgreSQL 17 via `kyo-sql` (native wire driver + pool; relational tables, JSONB only for catalog/pricing configuration), schema-per-context migrations |
 | HTTP API | `kyo-http` typed routes + server (generated OpenAPI / Swagger UI), kyo-http client (JVM) / `fetch` (browser), `kyo-schema` JSON |
 | Testing | `kyo-test`, Kyo UI JVM render tests, `kyo-pod` throwaway PostgreSQL containers |
 | CI/CD | GitHub Actions → GitHub Pages (static demo) |
@@ -88,7 +88,7 @@ backend/
 │   └── 02-i-http/               kyo-http routes
 ├── backoffice/                  Staff RBAC BFF facade (+ 01-i-http-api /api/v1/admin, 02-i-http)
 ├── api-kernel/                  Shared transport helpers: error envelope, status mapping, health; kyo-http helpers (JVM)
-├── json/                        kyo-schema codecs (JSONB rows + HTTP wire)
+├── json/                        kyo-schema codecs (HTTP wire + JSONB documents)
 ├── platform/                    kyo-sql pool, migration runner, local blob storage (JVM)
 ├── sample/                      Showcase data, in-memory adapters, SampleShowcaseRuntime
 └── app/                         Composition root: --storage=memory|postgres, seeder, HTTP server
