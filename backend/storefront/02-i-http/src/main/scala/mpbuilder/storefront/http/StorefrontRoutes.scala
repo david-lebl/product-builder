@@ -119,6 +119,34 @@ final class StorefrontRoutes private[storefront] (facade: StorefrontFacade):
         val r = req.fields.body
         ok(facade.addConfiguredProductToCart(req.fields.cartId, r.cmd, r.currency, r.speed, r.copies, bearerToken(req.fields.authorization), r.artworkIds, r.productionNote))
       },
+    HttpRoute.putRaw(base / "carts" / Capture[CartId]("cartId") / "lines" / Capture[OrderLineId]("lineId"))
+      .request(_.headerOpt[String]("authorization", "Authorization").bodyJson[AddToCartRequest])
+      .response(_.bodyJson[CartView]).apiErrors
+      .doc(Tags.Cart, "Replace a cart line's configuration, artwork, and production note")
+      .handler { req =>
+        val r = req.fields.body
+        ok(facade.replaceConfiguredCartLine(req.fields.cartId, req.fields.lineId, r.cmd, r.currency, r.speed, r.copies, bearerToken(req.fields.authorization), r.artworkIds, r.productionNote))
+      },
+    HttpRoute.postRaw(base / "carts" / Capture[CartId]("cartId") / "lines" / Capture[OrderLineId]("lineId") / "duplicate")
+      .response(_.bodyJson[CartView]).apiErrors
+      .doc(Tags.Cart, "Duplicate a cart line with fresh artwork slots")
+      .handler(req => ok(facade.duplicateCartLine(req.fields.cartId, req.fields.lineId))),
+    HttpRoute.getRaw(base / "carts" / Capture[CartId]("cartId") / "artwork")
+      .response(_.bodyJson[List[ArtworkSubmissionView]]).apiErrors
+      .doc(Tags.Cart, "List artworks attached to cart lines")
+      .handler(req => ok(facade.listCartArtworks(req.fields.cartId))),
+    HttpRoute.postRaw(base / "carts" / Capture[CartId]("cartId") / "lines" / Capture[OrderLineId]("lineId") / "artwork")
+      .request(_.bodyJson[CartLineArtworkRequest])
+      .response(_.bodyJson[CartLineArtworkResult]).apiErrors
+      .doc(Tags.Cart, "Upload and attach artwork directly to a cart line component")
+      .handler { req =>
+        val r = req.fields.body
+        ok(facade.uploadCartLineArtwork(req.fields.cartId, req.fields.lineId, r.componentKey, r.payload))
+      },
+    HttpRoute.deleteRaw(base / "carts" / Capture[CartId]("cartId") / "lines" / Capture[OrderLineId]("lineId") / "artwork" / Capture[ComponentKey]("componentKey"))
+      .response(_.bodyJson[CartView]).apiErrors
+      .doc(Tags.Cart, "Remove attached artwork from a cart line component")
+      .handler(req => ok(facade.removeCartLineArtwork(req.fields.cartId, req.fields.lineId, req.fields.componentKey))),
     HttpRoute.putRaw(base / "carts" / Capture[CartId]("cartId") / "lines" / Capture[OrderLineId]("lineId") / "production-note")
       .request(_.bodyJson[ProductionNoteRequest])
       .response(_.bodyJson[CartView]).apiErrors
@@ -273,11 +301,12 @@ object StorefrontRoutes:
         .error[NotFound](HttpStatus.NotFound)
         .error[Conflict](HttpStatus.Conflict)
 
-  private given HttpCodec[CartId]      = opaqueCodec(CartId(_), _.value)
-  private given HttpCodec[OrderId]     = opaqueCodec(OrderId(_), _.value)
-  private given HttpCodec[OrderLineId] = opaqueCodec(OrderLineId(_), _.value)
-  private given HttpCodec[ArtworkId]   = opaqueCodec(ArtworkId(_), _.value)
-  private given HttpCodec[Currency]    = enumCodec(Currency.values)
+  private given HttpCodec[CartId]       = opaqueCodec(CartId(_), _.value)
+  private given HttpCodec[OrderId]      = opaqueCodec(OrderId(_), _.value)
+  private given HttpCodec[OrderLineId]  = opaqueCodec(OrderLineId(_), _.value)
+  private given HttpCodec[ArtworkId]    = opaqueCodec(ArtworkId(_), _.value)
+  private given HttpCodec[ComponentKey] = opaqueCodec(ComponentKey(_), _.value)
+  private given HttpCodec[Currency]     = enumCodec(Currency.values)
 
   /** Public constructor for composition roots: routes over any `StorefrontFacade`. */
   def apply(facade: StorefrontFacade): StorefrontRoutes = new StorefrontRoutes(facade)

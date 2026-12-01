@@ -102,6 +102,11 @@ final case class OrderLineArtworkRequest(
     payload: ArtworkUploadPayload,
 )
 
+final case class CartLineArtworkRequest(
+    componentKey: ComponentKey,
+    payload: ArtworkUploadPayload,
+)
+
 final case class ReuploadArtworkRequest(
     fileName: NonEmptyString,
     resolutionDpi: Int = 300,

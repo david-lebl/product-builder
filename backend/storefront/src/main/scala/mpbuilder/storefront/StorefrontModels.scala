@@ -61,6 +61,12 @@ final case class ArtworkUploadPayload(
     trimSizeOverride: Option[Dimension2D] = None,
 )
 
+/** Updated cart + preflighted artwork view returned when uploading artwork directly on a cart line. */
+final case class CartLineArtworkResult(
+    cart: CartView,
+    artwork: ArtworkSubmissionView,
+)
+
 // ── Product Builder & Dual-Pricing Models ────────────────────────────────────
 
 /** Speed tier option rendered as a card in the Product Builder form. */
