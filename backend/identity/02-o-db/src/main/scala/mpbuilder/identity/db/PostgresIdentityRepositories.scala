@@ -98,10 +98,10 @@ private[identity] object IdentityRows:
       revoked: Boolean,
   ):
     def toDomain: StoredSession =
+      val principal = PrincipalCols(principalKind, principalRef, principalName, principalEmail, principalRoles).toPrincipal
       StoredSession(
         token,
-        PrincipalCols(principalKind, principalRef, principalName, principalEmail, principalRoles).toPrincipal,
-        method,
+        SessionSubject.Authenticated(principal, method),
         issuedAt,
         expiresAt,
         revoked,
@@ -176,13 +176,16 @@ private[identity] final class PostgresSessionRepository(db: Database) extends Se
     )
 
   override def save(s: StoredSession): Unit < Async =
-    val p = PrincipalCols(s.principal)
+    val (p, m) = s.subject match
+      case SessionSubject.Authenticated(pr, method) => (PrincipalCols(pr), method)
+      case SessionSubject.Guest(gid) =>
+        throw new IllegalStateException(s"Guest session ${gid.value} persistence is added in Commit 2.4")
     db.tx(
       sql"""INSERT INTO identity.sessions
               (token, principal_kind, principal_ref, principal_name, principal_email, principal_roles,
                method, issued_at, expires_at, revoked)
             VALUES (${s.token}, ${p.kind}, ${p.ref}, ${p.name}, ${p.email}, ${p.roles},
-                    ${s.method}, ${s.issuedAt}, ${s.expiresAt}, ${s.revoked})
+                    $m, ${s.issuedAt}, ${s.expiresAt}, ${s.revoked})
             ON CONFLICT (token) DO UPDATE SET
               expires_at = EXCLUDED.expires_at,
               revoked    = EXCLUDED.revoked""".execute

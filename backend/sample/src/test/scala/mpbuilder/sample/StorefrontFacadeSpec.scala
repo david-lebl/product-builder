@@ -82,7 +82,7 @@ class StorefrontFacadeSpec extends Test[Any]:
       yield {
         assert(otpAuth.customer.exists(_.company.exists(_.legalName.value == "Print Shop Pro s.r.o.")))
         assert(pwAuth.customer.exists(_.tier == CustomerTier.Silver))
-        assert(empAuth.session.principal.employeeIdOpt == Some(EmployeeId.unsafe("emp-1")))
+        assert(empAuth.session.employee.map(_.employeeId) == Some(EmployeeId.unsafe("emp-1")))
         assert(empAuth.customer.isEmpty)
         assert(notCust == Left(StorefrontError.NotACustomerSession))
         assert(suspRes.isLeft)

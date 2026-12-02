@@ -33,14 +33,13 @@ private[identity] final case class OtpChallenge(
 
 private[identity] final case class StoredSession(
     token: SessionToken,
-    principal: Principal,
-    method: AuthMethod,
+    subject: SessionSubject,
     issuedAt: Instant,
     expiresAt: Instant,
     revoked: Boolean = false,
 ):
   def toPublic: AuthSession =
-    AuthSession(token, principal, method, issuedAt, expiresAt)
+    AuthSession(token, subject, issuedAt, expiresAt)
 
 /** ACL projection returned by `CustomerAccountLookupPort` (decouples `identity` from `customers`). */
 private[identity] final case class ResolvedAccount(
@@ -293,7 +292,11 @@ private[identity] final class IdentityServiceLive(
       now     <- Effects.now
       sessOpt <- sessions.findByToken(token)
       _       <- sessions.revoke(token)
-      _       <- Kyo.foreachDiscard(sessOpt.filterNot(_.revoked))(s => eventBus.publish(UserLoggedOut(s.principal, now)))
+      _ <- Kyo.foreachDiscard(sessOpt.filterNot(_.revoked).flatMap { s =>
+             s.subject match
+               case SessionSubject.Authenticated(p, _) => Some(p)
+               case SessionSubject.Guest(_)            => None
+           })(p => eventBus.publish(UserLoggedOut(p, now)))
     yield ()
 
   override def listStaffMembers: List[StaffMemberView] < Async =
@@ -351,8 +354,7 @@ private[identity] final class IdentityServiceLive(
       token <- tokens.generateSessionToken
       stored = StoredSession(
                  token = token,
-                 principal = principal,
-                 method = method,
+                 subject = SessionSubject.Authenticated(principal, method),
                  issuedAt = now,
                  expiresAt = now.plusMillis(config.sessionTtl.toMillis),
                  revoked = false,

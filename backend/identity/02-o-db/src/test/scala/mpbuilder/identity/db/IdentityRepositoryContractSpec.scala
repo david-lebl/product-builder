@@ -77,7 +77,12 @@ class IdentityRepositoryContractSpec extends Test[Any]:
       "sessions: save, find, revoke" in {
         for
           repo <- fresh.map(_.sessions)
-          sess  = StoredSession(SessionToken.unsafe("tok-1"), employee, AuthMethod.Password, now, now.plusSeconds(3600))
+          sess = StoredSession(
+            SessionToken.unsafe("tok-1"),
+            SessionSubject.Authenticated(employee, AuthMethod.Password),
+            now,
+            now.plusSeconds(3600),
+          )
           _    <- repo.save(sess)
           a    <- repo.findByToken(sess.token)
           _    <- repo.revoke(sess.token)

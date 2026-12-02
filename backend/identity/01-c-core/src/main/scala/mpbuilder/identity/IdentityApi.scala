@@ -64,13 +64,40 @@ enum LoginIdentifier:
 enum AuthMethod:
   case Password, Otp
 
+enum SessionSubject:
+  case Guest(guestId: GuestId)
+  case Authenticated(principal: Principal, method: AuthMethod)
+
 final case class AuthSession(
     token: SessionToken,
-    principal: Principal,
-    method: AuthMethod,
+    subject: SessionSubject,
     issuedAt: Instant,
     expiresAt: Instant,
-)
+):
+  def principal: Option[Principal] = subject match
+    case SessionSubject.Authenticated(p, _) => Some(p)
+    case SessionSubject.Guest(_)            => None
+
+  def authMethod: Option[AuthMethod] = subject match
+    case SessionSubject.Authenticated(_, m) => Some(m)
+    case SessionSubject.Guest(_)            => None
+
+  def customerId: Option[CustomerId] = principal.flatMap(_.customerIdOpt)
+
+  def employee: Option[Principal.Employee] = principal.collect { case e: Principal.Employee => e }
+
+  def displayName: Option[NonEmptyString] = principal.map(_.displayName)
+
+  def shopper: Option[Shopper] = subject match
+    case SessionSubject.Guest(id)                               => Some(Shopper.Guest(id))
+    case SessionSubject.Authenticated(p: Principal.Customer, _) => Some(Shopper.Customer(p.customerId))
+    case SessionSubject.Authenticated(_: Principal.Employee, _) => None
+
+  def isGuest: Boolean = subject match
+    case SessionSubject.Guest(_) => true
+    case _                       => false
+
+  def isAuthenticated: Boolean = !isGuest
 
 final case class OtpChallengeView(
     challengeId: OtpChallengeId,
