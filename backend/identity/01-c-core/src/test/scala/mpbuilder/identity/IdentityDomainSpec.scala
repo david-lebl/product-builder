@@ -79,6 +79,8 @@ class IdentityDomainSpec extends Test[Any]:
         tokens = new TokenGenerator:
                    override def generateSessionToken: SessionToken < Async =
                      counter.incrementAndGet.map(n => SessionToken.unsafe(s"tok-$n"))
+                   override def generateGuestId: GuestId < Async =
+                     counter.incrementAndGet.map(n => GuestId.unsafe(s"guest-$n"))
                    override def generateOtpChallengeId: OtpChallengeId < Async =
                      counter.incrementAndGet.map(n => OtpChallengeId.unsafe(s"otp-$n"))
                    override def generateOtpCode: OtpCode < Async =
@@ -166,6 +168,45 @@ class IdentityDomainSpec extends Test[Any]:
         _    <- clock.advance(2.hours)
         res  <- svc.validateSession(sess.token).either
       yield assert(res == Left(IdentityError.SessionExpired))
+      }
+    }
+
+    "guest sessions get distinct ids, 30-day TTL, shopper mapping across subjects, revocation, and zero login/logout events" in {
+      withFixture(IdentityConfig(otpTtl = 5.minutes, otpMaxAttempts = 3, sessionTtl = 24.hours, guestSessionTtl = 30.days)) { (fx, clock) =>
+        val svc = fx.svc
+        for
+          queue <- fx.bus.subscribe
+          _     <- svc.registerPasswordCredential(
+                     RegisterPasswordCmd(customerPrincipal, customerPrincipal.email, NonEmptyString.unsafe("pass123"))
+                   )
+          _     <- svc.registerPasswordCredential(
+                     RegisterPasswordCmd(employeePrincipal, employeePrincipal.email, NonEmptyString.unsafe("empPass!"))
+                   )
+          g1        <- svc.startGuestSession
+          g2        <- svc.startGuestSession
+          custSess  <- svc.loginWithPassword(customerPrincipal.email, NonEmptyString.unsafe("pass123"))
+          empSess   <- svc.loginWithPassword(employeePrincipal.email, NonEmptyString.unsafe("empPass!"))
+          _         <- queue.drain // ignore authenticated logins for this check
+          _         <- clock.advance(2.days)
+          stillOk   <- svc.validateSession(g1.token)
+          _         <- svc.logout(g1.token)
+          revokedG1 <- svc.validateSession(g1.token).either
+          _         <- clock.advance(29.days)
+          expiredG2 <- svc.validateSession(g2.token).either
+          events    <- queue.drain
+        yield {
+          assert(g1.isGuest && !g1.isAuthenticated)
+          assert(g1.principal.isEmpty && g1.authMethod.isEmpty && g1.displayName.isEmpty)
+          assert(g1.shopper.isDefined && g2.shopper.isDefined)
+          assert(g1.shopper != g2.shopper)
+          assert(custSess.isAuthenticated && !custSess.isGuest)
+          assert(custSess.shopper.contains(Shopper.Customer(CustomerId.unsafe("cust-1"))))
+          assert(empSess.shopper.isEmpty)
+          assert(stillOk.token == g1.token)
+          assert(revokedG1 == Left(IdentityError.SessionNotFound))
+          assert(expiredG2 == Left(IdentityError.SessionExpired))
+          assert(events.isEmpty)
+        }
       }
     }
   }

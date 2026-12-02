@@ -52,6 +52,7 @@ private[identity] final case class IdentityConfig(
     otpTtl: Duration = 5.minutes,
     otpMaxAttempts: Int = 5,
     sessionTtl: Duration = 24.hours,
+    guestSessionTtl: Duration = 30.days,
 )
 
 // ── Pure Cross-Platform SHA-256 Hashing & Masking Helpers ────────────────────
@@ -188,6 +189,7 @@ private[identity] trait SessionRepository:
 
 private[identity] trait TokenGenerator:
   def generateSessionToken: SessionToken < Async
+  def generateGuestId: GuestId < Async
   def generateOtpChallengeId: OtpChallengeId < Async
   def generateOtpCode: OtpCode < Async
   def generateSalt: String < Async
@@ -211,6 +213,21 @@ private[identity] final class IdentityServiceLive(
     eventBus: EventBus,
     config: IdentityConfig = IdentityConfig(),
 ) extends IdentityService:
+
+  override def startGuestSession: AuthSession < Async =
+    for
+      now     <- Effects.now
+      guestId <- tokens.generateGuestId
+      token   <- tokens.generateSessionToken
+      stored   = StoredSession(
+                   token = token,
+                   subject = SessionSubject.Guest(guestId),
+                   issuedAt = now,
+                   expiresAt = now.plusMillis(config.guestSessionTtl.toMillis),
+                   revoked = false,
+                 )
+      _       <- sessions.save(stored)
+    yield stored.toPublic
 
   override def registerPasswordCredential(cmd: RegisterPasswordCmd): Unit < (Async & Abort[IdentityError]) =
     for

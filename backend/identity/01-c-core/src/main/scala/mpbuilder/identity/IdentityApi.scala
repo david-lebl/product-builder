@@ -178,6 +178,7 @@ final case class UserLoggedOut(
 // ── Public Inbound Port (Module API) ─────────────────────────────────────────
 
 trait IdentityService:
+  def startGuestSession: AuthSession < Async
   def registerPasswordCredential(cmd: RegisterPasswordCmd): Unit < (Async & Abort[IdentityError])
   def loginWithPassword(email: EmailAddress, rawPassword: NonEmptyString): AuthSession < (Async & Abort[IdentityError])
   def requestCustomerOtp(identifier: LoginIdentifier): OtpChallengeView < (Async & Abort[IdentityError])
