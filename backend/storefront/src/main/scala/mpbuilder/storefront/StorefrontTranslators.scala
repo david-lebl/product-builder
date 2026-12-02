@@ -213,6 +213,119 @@ object StorefrontTranslators:
       ,
     )
 
+  // ── Snapshot → configuration (re-opening a cart line in the configurator) ──
+
+  /** The configuration request that reproduces a frozen line product. The snapshot keeps the *effective* bleed, so
+    * the result requests it explicitly; callers that know the default can drop it again (see the facade).
+    */
+  def toConfigureCmd(
+      configId: ConfigurationId,
+      product: ProductSnapshot,
+      quantity: Quantity,
+      versionCount: VersionCount,
+  ): ConfigureProductCmd =
+    import ProductSpecSnapshot as S
+    def fold(ft: S.FoldType): FoldType = ft match
+      case S.FoldType.Half       => FoldType.Half
+      case S.FoldType.Tri        => FoldType.Tri
+      case S.FoldType.Gate       => FoldType.Gate
+      case S.FoldType.Accordion  => FoldType.Accordion
+      case S.FoldType.ZFold      => FoldType.ZFold
+      case S.FoldType.RollFold   => FoldType.RollFold
+      case S.FoldType.FrenchFold => FoldType.FrenchFold
+      case S.FoldType.CrossFold  => FoldType.CrossFold
+    def binding(m: S.BindingMethod): BindingMethod = m match
+      case S.BindingMethod.SaddleStitch   => BindingMethod.SaddleStitch
+      case S.BindingMethod.PerfectBinding => BindingMethod.PerfectBinding
+      case S.BindingMethod.SpiralBinding  => BindingMethod.SpiralBinding
+      case S.BindingMethod.WireOBinding   => BindingMethod.WireOBinding
+      case S.BindingMethod.CaseBinding    => BindingMethod.CaseBinding
+    val specs = product.specs
+    ConfigureProductCmd(
+      configurationId = configId,
+      categoryId = product.categoryId,
+      components = product.components.map { c =>
+        ComponentSelection(
+          key = c.key,
+          materialId = c.materialId,
+          printingMethodId = c.printingMethodId,
+          inkConfiguration = c.ink.map(fromInkSnapshot),
+          finishes = c.finishes.map(fromFinishSnapshot),
+        )
+      },
+      specs = ProductSpecs(
+        dimensions = specs.dimensions match
+          case S.Dimensions.Flat2D(size)           => ProductDimensions.Flat2D(size)
+          case S.Dimensions.Folded2D(size, ft)     => ProductDimensions.Folded2D(size, fold(ft))
+          case S.Dimensions.Box3D(box, blank)      => ProductDimensions.Box3D(box, blank)
+          case S.Dimensions.Circular(d)            => ProductDimensions.Circular(d)
+          case S.Dimensions.PrintArea(area, label) => ProductDimensions.PrintArea(area, label)
+        ,
+        quantity = quantity,
+        versionCount = versionCount,
+        orientation = specs.orientation.map {
+          case S.Orientation.Portrait  => Orientation.Portrait
+          case S.Orientation.Landscape => Orientation.Landscape
+        },
+        bleed = Some(specs.bleed),
+        binding = specs.binding.map(b => BindingSpec(binding(b.method), b.totalPages, b.selfCover)),
+        deliveryFormat = specs.deliveryFormat match
+          case S.DeliveryFormat.CutSingles            => DeliveryFormat.CutSingles
+          case S.DeliveryFormat.KissCutSheets         => DeliveryFormat.KissCutSheets
+          case S.DeliveryFormat.RollLabels(core, dir) => DeliveryFormat.RollLabels(core, dir)
+          case S.DeliveryFormat.PackedUnits           => DeliveryFormat.PackedUnits
+        ,
+      ),
+    )
+
+  def fromInkSnapshot(ink: InkSnapshot): InkConfiguration =
+    InkConfiguration(fromSideInkSnapshot(ink.front), fromSideInkSnapshot(ink.back))
+
+  private def fromSideInkSnapshot(side: SideInkSnapshot): SideInk =
+    import SideInkSnapshot as S
+    SideInk(
+      process = side.process match
+        case S.Process.None             => ProcessInk.None
+        case S.Process.Grayscale        => ProcessInk.Grayscale
+        case S.Process.CMYK             => ProcessInk.CMYK
+        case S.Process.ExtendedGamut(n) => ProcessInk.ExtendedGamut(n)
+      ,
+      spotColors = side.spotColors,
+      specialInks = side.specialInks.map {
+        case S.SpecialInk.White            => SpecialInk.White
+        case S.SpecialInk.MetallicGold     => SpecialInk.MetallicGold
+        case S.SpecialInk.MetallicSilver   => SpecialInk.MetallicSilver
+        case S.SpecialInk.ClearSpotVarnish => SpecialInk.ClearSpotVarnish
+        case S.SpecialInk.Fluorescent      => SpecialInk.Fluorescent
+      },
+    )
+
+  /** The frozen side is the side that was applied, so requesting it again reproduces the same finish. */
+  def fromFinishSnapshot(f: FinishSnapshot): FinishSelection =
+    FinishSelection(
+      finishId = f.finishId,
+      requestedSide = f.side.map {
+        case FinishSnapshot.Side.Front => FinishSide.Front
+        case FinishSnapshot.Side.Back  => FinishSide.Back
+        case FinishSnapshot.Side.Both  => FinishSide.Both
+      },
+      params = f.params.map {
+        case FinishSnapshot.Params.RoundCorners(n, r) => FinishParams.RoundCorners(n, r)
+        case FinishSnapshot.Params.FoilStamping(c)    => FinishParams.FoilStamping(fromFoilColor(c))
+        case FinishSnapshot.Params.Grommets(sp)       => FinishParams.Grommets(sp)
+        case FinishSnapshot.Params.Perforation(p)     => FinishParams.Perforation(p)
+        case FinishSnapshot.Params.LinearLength(m)    => FinishParams.LinearLength(m)
+        case FinishSnapshot.Params.Scoring(n)         => FinishParams.Scoring(n)
+      },
+    )
+
+  private def fromFoilColor(c: FinishSnapshot.FoilColor): FoilColor = c match
+    case FinishSnapshot.FoilColor.Gold        => FoilColor.Gold
+    case FinishSnapshot.FoilColor.Silver      => FoilColor.Silver
+    case FinishSnapshot.FoilColor.Copper      => FoilColor.Copper
+    case FinishSnapshot.FoilColor.RoseGold    => FoilColor.RoseGold
+    case FinishSnapshot.FoilColor.Holographic => FoilColor.Holographic
+
   def toLinePriceSnapshot(quote: PriceQuote): LinePriceSnapshot =
     LinePriceSnapshot(
       quoteId = quote.quoteId,
