@@ -445,6 +445,7 @@ final class BackofficeFacadeLive(
                           fontsEmbedded = payload.fontsEmbedded,
                         ),
                         requirement = Some(req),
+                        uploader = Uploader.Staff,
                       )
                     )
                     .mapAbort(BackofficeError.ArtworkFailure.apply)
@@ -491,6 +492,7 @@ final class BackofficeFacadeLive(
                                     fontsEmbedded = payload.fontsEmbedded,
                                   ),
                                   requirement = Some(req),
+                                  uploader = Uploader.Staff,
                                 )
                               )
                               .mapAbort(BackofficeError.ArtworkFailure.apply)

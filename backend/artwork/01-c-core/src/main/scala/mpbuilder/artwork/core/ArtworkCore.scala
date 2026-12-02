@@ -214,7 +214,10 @@ private[artwork] final class ArtworkServiceLive(
     repo: ArtworkRepository,
     blobs: BlobStorage,
     eventBus: EventBus,
+    policy: ArtworkStoragePolicy = ArtworkStoragePolicy.default,
 ) extends ArtworkService:
+
+  private final case class ValidatedUpload(rawUrl: String, format: FileFormat, bytes: Chunk[Byte])
 
   private def sanitizeFileSegment(raw: String): String =
     val cleaned = raw.trim.replaceAll("[^a-zA-Z0-9._-]+", "-")
@@ -223,33 +226,75 @@ private[artwork] final class ArtworkServiceLive(
   private def storageKeyFor(artworkId: ArtworkId, revisionNumber: Int, fileName: NonEmptyString): String =
     s"artwork/${artworkId.value}/r$revisionNumber-${sanitizeFileSegment(fileName.value)}"
 
+  private def decodeAndValidate(
+      rawUrl: String,
+      maxBytes: Long,
+      allowedFormats: Set[FileFormat],
+      formatKind: String,
+  ): ValidatedUpload < (Async & Abort[ArtworkError]) =
+    for
+      _       <- Effects.failUnless(DataUrl.isDataUrl(rawUrl))(ArtworkError.FileRejected(BlobError.UnsupportedUrl("only data: URLs are allowed")))
+      decoded <- DataUrl.decodeBounded(rawUrl, maxBytes).left.map(ArtworkError.FileRejected.apply).orAbort
+      format  <- FileFormat
+                   .detect(decoded.bytes)
+                   .orFail(ArtworkError.FileRejected(BlobError.UnsupportedFormat(s"unrecognized $formatKind file content")))
+      _       <- Effects.failUnless(allowedFormats.contains(format))(
+                   ArtworkError.FileRejected(BlobError.UnsupportedFormat(s"${format.mimeType} is not allowed for $formatKind"))
+                 )
+      _       <- Effects.when(format == FileFormat.Svg) {
+                   FileFormat.validateSvgSafety(decoded.bytes).left.map(r => ArtworkError.FileRejected(BlobError.UnsafeContent(r))).orAbort
+                 }
+    yield ValidatedUpload(rawUrl, format, decoded.bytes)
+
+  private def checkRevisionCap(artworkId: ArtworkId, targetRevisionCount: Int, uploader: Uploader): Unit < Abort[ArtworkError] =
+    policy.maxRevisions(uploader) match
+      case Some(max) if targetRevisionCount > max => Abort.fail(ArtworkError.RevisionLimitExceeded(artworkId, max))
+      case _                                      => ()
+
   private def storeUpload(
       artworkId: ArtworkId,
       revisionNumber: Int,
       upload: ArtworkFileUpload,
+      uploader: Uploader,
   ): AssetFileMetadata < (Async & Abort[ArtworkError]) =
     val key = storageKeyFor(artworkId, revisionNumber, upload.fileName)
-    BlobIngest
-      .ingest(blobs, key, upload.downloadUrl.map(_.value), upload.previewUrl.orElse(upload.downloadUrl).map(_.value))
-      .mapAbort(ArtworkError.FileRejected.apply)
-      .map { ing =>
-        AssetFileMetadata(
-          fileName = upload.fileName,
-          mimeType = upload.mimeType,
-          sizeBytes = ing.sizeBytes.getOrElse(upload.sizeBytes).max(1L),
-          storageKey = NonEmptyString.unsafe(key),
-          checksumSha256 = ing.checksumSha256.map(NonEmptyString.unsafe),
-          downloadUrl = ing.downloadUrl.map(NonEmptyString.unsafe),
-          previewUrl = ing.previewUrl.map(NonEmptyString.unsafe),
-        )
-      }
+    for
+      origRaw  <- upload.downloadUrl.map(_.value).orFail(ArtworkError.FileRejected(BlobError.InvalidDataUrl("missing downloadUrl")))
+      orig     <- decodeAndValidate(origRaw, policy.maxFileBytes(uploader), policy.allowedOriginalFormats, "artwork")
+      origBlob <- blobs.put(key, orig.bytes, orig.format.mimeType).mapAbort(ArtworkError.FileRejected.apply)
+      prevUrl <- Effects.traverse(upload.previewUrl.map(_.value)) { raw =>
+                   if raw == origRaw then
+                     for
+                       _ <- Effects.failWhen(orig.bytes.size.toLong > policy.maxPreviewBytes)(
+                              ArtworkError.FileRejected(BlobError.TooLarge(orig.bytes.size.toLong, policy.maxPreviewBytes))
+                            )
+                       _ <- Effects.failUnless(policy.allowedPreviewFormats.contains(orig.format))(
+                              ArtworkError.FileRejected(BlobError.UnsupportedFormat(s"${orig.format.mimeType} is not allowed for preview"))
+                            )
+                     yield origBlob.publicUrl.getOrElse(origRaw)
+                   else
+                     for
+                       prev     <- decodeAndValidate(raw, policy.maxPreviewBytes, policy.allowedPreviewFormats, "preview")
+                       prevBlob <- blobs.put(s"$key.preview", prev.bytes, prev.format.mimeType).mapAbort(ArtworkError.FileRejected.apply)
+                     yield prevBlob.publicUrl.getOrElse(raw)
+                 }
+    yield AssetFileMetadata(
+      fileName = upload.fileName,
+      mimeType = NonEmptyString.unsafe(orig.format.mimeType),
+      sizeBytes = origBlob.sizeBytes,
+      storageKey = NonEmptyString.unsafe(key),
+      checksumSha256 = Some(NonEmptyString.unsafe(origBlob.checksumSha256)),
+      downloadUrl = Some(NonEmptyString.unsafe(origBlob.publicUrl.getOrElse(origRaw))),
+      previewUrl = prevUrl.map(NonEmptyString.unsafe),
+    )
 
   override def upload(cmd: UploadArtworkCmd): ArtworkSubmissionView < (Async & Abort[ArtworkError]) =
     for
       _    <- Effects.failWhen(cmd.file.sizeBytes <= 0)(ArtworkError.InvalidFileSize(cmd.file.sizeBytes))
       _    <- Effects.failWhen(cmd.versionIndex < 1)(ArtworkError.InvalidVersionIndex(cmd.versionIndex))
+      _    <- checkRevisionCap(cmd.artworkId, 1, cmd.uploader)
       now  <- Effects.now
-      file <- storeUpload(cmd.artworkId, 1, cmd.file)
+      file <- storeUpload(cmd.artworkId, 1, cmd.file, cmd.uploader)
       sub  <- ArtworkSubmission
                 .create(cmd.artworkId, cmd.owner, cmd.componentKey, cmd.versionIndex, file, cmd.extractedSpecs, cmd.requirement, now)
                 .orAbort
@@ -265,10 +310,12 @@ private[artwork] final class ArtworkServiceLive(
       _    <- sub.status match
                 case _: ArtworkStatus.OperatorApproved => Abort.fail(ArtworkError.AlreadyFinalized(sub.id, sub.status))
                 case _                                 => Kyo.unit
-      file <- storeUpload(cmd.artworkId, sub.revisions.size + 1, cmd.file)
-      upd  <- sub.addRevision(file, cmd.extractedSpecs, cmd.requirement, now).orAbort
-      _    <- repo.save(upd)
-      _    <- eventBus.publish(ArtworkUploaded(upd.id, upd.owner, upd.componentKey, upd.latest.revisionNumber, now))
+      nextRev = sub.revisions.size + 1
+      _      <- checkRevisionCap(cmd.artworkId, nextRev, cmd.uploader)
+      file   <- storeUpload(cmd.artworkId, nextRev, cmd.file, cmd.uploader)
+      upd    <- sub.addRevision(file, cmd.extractedSpecs, cmd.requirement, now).orAbort
+      _      <- repo.save(upd)
+      _      <- eventBus.publish(ArtworkUploaded(upd.id, upd.owner, upd.componentKey, upd.latest.revisionNumber, now))
     yield upd.toView
 
   override def runPreflight(artworkId: ArtworkId, requirement: PreflightRequirement): ArtworkSubmissionView < (Async & Abort[ArtworkError]) =
@@ -335,5 +382,10 @@ private[artwork] final class ArtworkServiceLive(
     repo.findByOwner(owner).map(_.map(_.toView))
 
 private[artwork] object ArtworkServiceLive:
-  def make(repo: ArtworkRepository, blobs: BlobStorage, eventBus: EventBus): ArtworkService =
-    ArtworkServiceLive(repo, blobs, eventBus)
+  def make(
+      repo: ArtworkRepository,
+      blobs: BlobStorage,
+      eventBus: EventBus,
+      policy: ArtworkStoragePolicy = ArtworkStoragePolicy.default,
+  ): ArtworkService =
+    ArtworkServiceLive(repo, blobs, eventBus, policy)

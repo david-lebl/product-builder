@@ -249,5 +249,10 @@ object ArtworkSampleWiring:
     val init = if seedSampleArtworks then seedArtworks else Map.empty[ArtworkId, ArtworkSubmission]
     AtomicRef.init(init).map(new InMemoryArtworkRepository(_))
 
-  def service(blobs: BlobStorage, eventBus: EventBus, seedSampleArtworks: Boolean = true): ArtworkService < Sync =
-    repository(seedSampleArtworks).map(ArtworkServiceLive.make(_, blobs, eventBus))
+  def service(
+      blobs: BlobStorage,
+      eventBus: EventBus,
+      seedSampleArtworks: Boolean = true,
+      policy: ArtworkStoragePolicy = ArtworkStoragePolicy.default,
+  ): ArtworkService < Sync =
+    repository(seedSampleArtworks).map(ArtworkServiceLive.make(_, blobs, eventBus, policy))

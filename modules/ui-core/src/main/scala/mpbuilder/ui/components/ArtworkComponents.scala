@@ -181,6 +181,12 @@ object ArtworkComponents:
       hasUnflattenedTransparency = lowerName.contains("draft"),
     )
 
+  private val DemoPdfDataUrl: String =
+    "data:application/pdf;base64," + base64EncodeUtf8("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n")
+
+  private val DemoPngDataUrl: String =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg=="
+
   /** Builds a press-ready sample `BrowserPickedFile` for one-click demo testing. */
   def demoPrintReadyFile(componentKey: ComponentKey, trimSize: Dimension2D): BrowserPickedFile =
     val name = s"${componentKey.value.toLowerCase}-press-ready-cmyk.pdf"
@@ -197,7 +203,7 @@ object ArtworkComponents:
       fileName = name,
       mimeType = "application/pdf",
       sizeBytes = 6_450_000L,
-      downloadUrl = proof,
+      downloadUrl = DemoPdfDataUrl,
       previewUrl = Some(proof),
     )
 
@@ -217,7 +223,7 @@ object ArtworkComponents:
       fileName = name,
       mimeType = "image/png",
       sizeBytes = 1_280_000L,
-      downloadUrl = proof,
+      downloadUrl = DemoPngDataUrl,
       previewUrl = Some(proof),
     )
 

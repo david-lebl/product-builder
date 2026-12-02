@@ -115,6 +115,7 @@ final case class UploadArtworkCmd(
     file: ArtworkFileUpload,
     extractedSpecs: ExtractedFileSpecs,
     requirement: Option[PreflightRequirement] = None,
+    uploader: Uploader = Uploader.Standard,
 )
 
 final case class UploadRevisionCmd(
@@ -122,6 +123,7 @@ final case class UploadRevisionCmd(
     file: ArtworkFileUpload,
     extractedSpecs: ExtractedFileSpecs,
     requirement: Option[PreflightRequirement] = None,
+    uploader: Uploader = Uploader.Standard,
 )
 
 enum ArtworkError(val message: String):
@@ -133,6 +135,8 @@ enum ArtworkError(val message: String):
       extends ArtworkError(s"Artwork version index must be >= 1, got $versionIndex")
   case FileRejected(error: BlobError)
       extends ArtworkError(error.message)
+  case RevisionLimitExceeded(id: ArtworkId, maxRevisions: Int)
+      extends ArtworkError(s"Artwork '${id.value}' reached the maximum of $maxRevisions revisions")
   case CannotApproveFailedPreflight(id: ArtworkId)
       extends ArtworkError(s"Artwork '${id.value}' has failed preflight checks and cannot be approved without override")
   case AlreadyFinalized(id: ArtworkId, status: ArtworkStatus)

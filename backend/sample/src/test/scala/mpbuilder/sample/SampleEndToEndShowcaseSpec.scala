@@ -95,6 +95,11 @@ class SampleEndToEndShowcaseSpec extends Test[Any]:
                         fileName = NonEmptyString.unsafe("rollup-banner-100x200.pdf"),
                         mimeType = NonEmptyString.unsafe("application/pdf"),
                         sizeBytes = 12_500_000L,
+                        downloadUrl = Some(
+                          NonEmptyString.unsafe(
+                            DataUrl.encode("application/pdf", Chunk.from("%PDF-1.4\n%%EOF".getBytes("UTF-8")))
+                          )
+                        ),
                       ),
                       extractedSpecs = ExtractedFileSpecs(
                         resolutionDpi = 180, // >= 150 DPI for large format!

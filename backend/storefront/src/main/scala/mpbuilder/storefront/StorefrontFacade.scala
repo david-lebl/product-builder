@@ -160,6 +160,7 @@ trait StorefrontFacade:
       expectedTrimSize: Dimension2D,
       expectedPageCount: Option[Int] = None,
       payload: ArtworkUploadPayload,
+      sessionToken: Option[SessionToken] = None,
   ): ArtworkSubmissionView < (Async & Abort[StorefrontError])
 
   def deleteDraftArtwork(artworkId: ArtworkId): Unit < (Async & Abort[StorefrontError])
@@ -709,32 +710,36 @@ final class StorefrontFacadeLive(
       expectedTrimSize: Dimension2D,
       expectedPageCount: Option[Int],
       payload: ArtworkUploadPayload,
+      sessionToken: Option[SessionToken],
   ): ArtworkSubmissionView < (Async & Abort[StorefrontError]) =
     val trimSize = payload.trimSizeOverride.getOrElse(expectedTrimSize)
     val pageCnt  = payload.pageCount.orElse(expectedPageCount).getOrElse(1)
     val req      = buildPreflightRequirement(expectedTrimSize, expectedPageCount, orderedBleed = None)
     for
-      artId <- nextArtworkId
-      view  <- artworkService
-                 .upload(
-                   UploadArtworkCmd(
-                     artworkId = artId,
-                     owner = ArtworkOwner.DraftSession(sessionId),
-                     componentKey = componentKey,
-                     file = toFileUpload(payload),
-                     extractedSpecs = ExtractedFileSpecs(
-                       resolutionDpi = payload.resolutionDpi,
-                       trimSize = trimSize,
-                       bleed = NonNegativeMm.unsafe(payload.bleedMm.max(0)),
-                       colorSpace = payload.colorSpace,
-                       pageCount = pageCnt,
-                       fontsEmbedded = payload.fontsEmbedded,
-                       hasUnflattenedTransparency = payload.hasUnflattenedTransparency,
-                     ),
-                     requirement = Some(req),
-                   )
-                 )
-                 .mapAbort(StorefrontError.ArtworkFailure.apply)
+      customerOpt <- resolveOptionalCustomer(sessionToken)
+      uploader     = if customerOpt.exists(_.isActiveB2b) then Uploader.B2b else Uploader.Standard
+      artId       <- nextArtworkId
+      view        <- artworkService
+                       .upload(
+                         UploadArtworkCmd(
+                           artworkId = artId,
+                           owner = ArtworkOwner.DraftSession(sessionId),
+                           componentKey = componentKey,
+                           file = toFileUpload(payload),
+                           extractedSpecs = ExtractedFileSpecs(
+                             resolutionDpi = payload.resolutionDpi,
+                             trimSize = trimSize,
+                             bleed = NonNegativeMm.unsafe(payload.bleedMm.max(0)),
+                             colorSpace = payload.colorSpace,
+                             pageCount = pageCnt,
+                             fontsEmbedded = payload.fontsEmbedded,
+                             hasUnflattenedTransparency = payload.hasUnflattenedTransparency,
+                           ),
+                           requirement = Some(req),
+                           uploader = uploader,
+                         )
+                       )
+                       .mapAbort(StorefrontError.ArtworkFailure.apply)
     yield view
 
   override def deleteDraftArtwork(artworkId: ArtworkId): Unit < (Async & Abort[StorefrontError]) =
@@ -794,6 +799,7 @@ final class StorefrontFacadeLive(
                                     hasUnflattenedTransparency = payload.hasUnflattenedTransparency,
                                   ),
                                   requirement = Some(req),
+                                  uploader = if customer.isActiveB2b then Uploader.B2b else Uploader.Standard,
                                 )
                               )
                               .mapAbort(StorefrontError.ArtworkFailure.apply)
@@ -855,6 +861,7 @@ final class StorefrontFacadeLive(
                           hasUnflattenedTransparency = payload.hasUnflattenedTransparency,
                         ),
                         requirement = Some(req),
+                        uploader = if customer.isActiveB2b then Uploader.B2b else Uploader.Standard,
                       )
                     )
                     .mapAbort(StorefrontError.ArtworkFailure.apply)
@@ -869,16 +876,18 @@ final class StorefrontFacadeLive(
       bleedMm: Int,
       colorSpace: ColorSpace,
   ): ArtworkSubmissionView < (Async & Abort[StorefrontError]) =
+    val minimalPdf = Chunk.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n".getBytes("UTF-8"))
     reuploadOrderArtworkPayload(
       sessionToken = sessionToken,
       orderId = orderId,
       artworkId = artworkId,
       payload = ArtworkUploadPayload(
         fileName = fileName,
+        downloadUrl = Some(NonEmptyString.unsafe(DataUrl.encode("application/pdf", minimalPdf))),
         resolutionDpi = resolutionDpi,
         bleedMm = bleedMm,
         colorSpace = colorSpace,
-        sizeBytes = 6_400_000L,
+        sizeBytes = minimalPdf.size.toLong,
       ),
     )
 

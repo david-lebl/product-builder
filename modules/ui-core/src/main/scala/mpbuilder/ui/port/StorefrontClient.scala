@@ -440,7 +440,7 @@ object StorefrontClient:
         payload: ArtworkUploadPayload,
         sessionToken: Option[SessionToken],
     ): mpbuilder.artwork.ArtworkSubmissionView < (Abort[StorefrontError] & Async) =
-      facade.uploadDraftArtwork(sessionId, componentKey, expectedTrim, expectedPages, payload)
+      facade.uploadDraftArtwork(sessionId, componentKey, expectedTrim, expectedPages, payload, sessionToken)
 
     override def deleteDraftArtwork(
         artworkId: ArtworkId,

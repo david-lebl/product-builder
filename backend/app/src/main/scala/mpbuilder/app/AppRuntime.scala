@@ -1,6 +1,7 @@
 package mpbuilder.app
 
 import kyo.*
+import mpbuilder.artwork.ArtworkStoragePolicy
 import mpbuilder.artwork.db.ArtworkDb
 import mpbuilder.artwork.wiring.ArtworkWiring
 import mpbuilder.backoffice.BackofficeFacade
@@ -110,7 +111,10 @@ object AppRuntime:
   def postgres(cfg: AppConfig, dbConfig: DbConfig)(using Frame): AppRuntime < (Async & Scope & Abort[DbError]) =
     for
       db  <- Database.init(dbConfig, migrationSets)
-      svc <- postgresServices(db, new LocalFileBlobStorage(cfg.blobDir, Some(cfg.blobPublicBaseUrl)))
+      svc <- postgresServices(
+               db,
+               new LocalFileBlobStorage(cfg.blobDir, Some(cfg.blobPublicBaseUrl), ArtworkStoragePolicy.default.maxAllowedFileBytes),
+             )
       _   <- Effects.when(cfg.seed)(seedIfEmpty(db, svc.identity))
     yield AppRuntime(
       svc.storefront,
