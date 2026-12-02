@@ -615,6 +615,10 @@ trait CartService:
   def addLine(owner: Shopper, line: CartLine): CartView < (Async & Abort[OrderError])
   def updateLineCopies(owner: Shopper, lineId: OrderLineId, copies: Quantity): CartView < (Async & Abort[OrderError])
   def updateLineProductionNote(owner: Shopper, lineId: OrderLineId, note: Option[String]): CartView < (Async & Abort[OrderError])
+  /** Replaces the line with `line.lineId` (an edited configuration) in place. Fails with `CartLineNotFound`,
+    * `CurrencyMismatch` against the other lines, or `ArtworkAlreadyInCart` when another line uses its artwork.
+    */
+  def replaceLine(owner: Shopper, line: CartLine): CartView < (Async & Abort[OrderError])
   /** Removes a line; `None` when it was the last one (the cart is gone). */
   def removeLine(owner: Shopper, lineId: OrderLineId): Option[CartView] < (Async & Abort[OrderError])
   def clearCart(owner: Shopper): Unit < Async

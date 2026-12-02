@@ -200,6 +200,32 @@ class OrderingDomainSpec extends Test[Any]:
       }
     }
 
+    "replaceLine swaps a line's product in place and keeps the cart's invariants" in {
+      val owner = Shopper.Guest(GuestId.unsafe("guest-edit"))
+      def cartLine(id: String, currency: Currency = Currency.CZK, net: Money = Money(100), art: Option[String] = None) =
+        val l = sampleLine(id, currency, net)
+        CartLine(l.lineId, l.product, l.runQuantity, l.versionCount, l.speed, l.price,
+          artworkIds = art.map(a => ComponentKey.Main -> ArtworkId.unsafe(a)).toMap)
+      for
+        carts    <- services.map(_.carts)
+        _        <- carts.addLine(owner, cartLine("e1"))
+        _        <- carts.addLine(owner, cartLine("e2", art = Some("art-e2")))
+        _        <- carts.addLine(owner, cartLine("e3"))
+        _        <- carts.updateLineCopies(owner, OrderLineId.unsafe("e1"), Quantity.unsafe(3))
+        replaced <- carts.replaceLine(owner, cartLine("e1", net = Money(250)).copy(copies = Quantity.unsafe(3)))
+        missing  <- carts.replaceLine(owner, cartLine("nope")).either
+        clash    <- carts.replaceLine(owner, cartLine("e1", art = Some("art-e2"))).either
+        currency <- carts.replaceLine(owner, cartLine("e1", currency = Currency.EUR)).either
+      yield {
+        assert(replaced.lines.map(_.lineId.value) == List("e1", "e2", "e3"))
+        assert(replaced.lines.head.price.netAmount == Money(250))
+        assert(replaced.lines.head.copies == Quantity.unsafe(3))
+        assert(missing == Left(OrderError.CartLineNotFound(OrderLineId.unsafe("nope"))))
+        assert(clash == Left(OrderError.ArtworkAlreadyInCart(ArtworkId.unsafe("art-e2"))))
+        assert(currency == Left(OrderError.CurrencyMismatch(Currency.CZK, Currency.EUR)))
+      }
+    }
+
     "transferCart moves a guest cart to the customer, or merges it into theirs and reports lines in another currency" in {
       def cartLine(id: String, currency: Currency) =
         val l = sampleLine(id, currency, Money(100))
