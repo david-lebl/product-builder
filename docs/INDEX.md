@@ -18,6 +18,7 @@ Core feature specifications — stable documents describing *what* the system do
 | [email-order-option.md](email-order-option.md) | Email order option — pre-filled modal popup for requesting orders via email |
 | [standalone-calculator.md](standalone-calculator.md) | Embeddable price calculator widget — scope, e-mail ordering, indicative (non-promised) lead times, and the two embedding modes |
 | [order-line-product-configuration.md](order-line-product-configuration.md) | What a cart/order line stores about the product (finish sides & settings, orientation, bleed, binding, delivery format) and how it drives the backoffice view and artwork preflight |
+| [cart-line-editing.md](cart-line-editing.md) | Editing cart lines in place, copying a line as an alternative (artwork copied), adding missing artwork from the cart/checkout — rules, BFF operations and UX |
 | [company-registry-autofill.md](company-registry-autofill.md) | Czech IČO / DIČ validation and ARES company autofill — rules, `CompanyRegistry` port, endpoints, per-runtime wiring, form UX and the backend-vs-frontend decision |
 | [backoffice-customer-management.md](backoffice-customer-management.md) | Backoffice customer list, registration form, and customer detail (header actions, KPI tiles, Profile / Pricing & Terms / Orders / Artworks / Activity tabs) |
 
@@ -90,6 +91,7 @@ Session-by-session work logs documenting what was done, decisions made, and issu
 
 | Document | Description |
 |----------|-------------|
+| [changelog/2026-12-02-cart-line-edit-backend.md](changelog/2026-12-02-cart-line-edit-backend.md) | Feature — cart lines re-open as their exact configuration, update in place, copy as an alternative with copied artwork; structured `InkSnapshot` |
 | [changelog/2026-12-02-ares-company-autofill-ui.md](changelog/2026-12-02-ares-company-autofill-ui.md) | Feature — IČO-first company forms with ARES autofill (checkout *Buying as* switch, backoffice create/profile), browser ARES in the static demo |
 | [changelog/2026-12-02-ares-company-autofill-backend.md](changelog/2026-12-02-ares-company-autofill-backend.md) | Feature — IČO / DIČ validation on writes, `CompanyRegistry` port, ARES adapter (JVM + browser), storefront/backoffice lookup routes |
 | [changelog/2026-12-02-shopper-sessions.md](changelog/2026-12-02-shopper-sessions.md) | Refactoring — one server-issued session per storefront client (guest or customer), drafts and the cart owned by the session's `Shopper`, sign-in carries them over, `CartId` removed, session purge & throttling |
