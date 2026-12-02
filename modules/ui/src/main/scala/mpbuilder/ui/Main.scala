@@ -159,15 +159,18 @@ object Main extends KyoApp:
       val eff = I18n.let(appI18n.handle)(FileDropRegistry.dispatch(zoneId, picked))
       val _   = Sync.Unsafe.evalOrThrow(Fiber.initUnscoped(eff))
 
+    /** Reads the picked file as a `data:` URL so its real bytes reach the server (which validates the format and
+      * size and stores it once; the same URL doubles as the preview). Images are probed for pixel dimensions.
+      */
     def processFile(zoneId: String, file: dom.File): Unit =
       val mime    = inferMime(file)
       val blobUrl = dom.URL.createObjectURL(file)
       val size    = file.size.toLong.max(1L)
-      if mime.startsWith("image/") then
-        val reader = new dom.FileReader()
-        reader.onload = _ =>
-          val dataUrl = Option(reader.result).map(_.toString).filter(_.nonEmpty).getOrElse(blobUrl)
-          val probe   = new dom.Image()
+      val reader  = new dom.FileReader()
+      reader.onload = _ =>
+        val dataUrl = Option(reader.result).map(_.toString).filter(_.nonEmpty).getOrElse(blobUrl)
+        if mime.startsWith("image/") then
+          val probe = new dom.Image()
           probe.onload = _ =>
             dispatchPicked(
               zoneId,
@@ -175,7 +178,7 @@ object Main extends KyoApp:
                 fileName = file.name,
                 mimeType = mime,
                 sizeBytes = size,
-                downloadUrl = blobUrl,
+                downloadUrl = dataUrl,
                 previewUrl = Some(dataUrl),
                 pixelWidth = Option.when(probe.naturalWidth > 0)(probe.naturalWidth),
                 pixelHeight = Option.when(probe.naturalHeight > 0)(probe.naturalHeight),
@@ -183,18 +186,13 @@ object Main extends KyoApp:
             )
           probe.addEventListener(
             "error",
-            (_: dom.Event) =>
-              dispatchPicked(
-                zoneId,
-                BrowserPickedFile(file.name, mime, size, blobUrl, Some(dataUrl)),
-              ),
+            (_: dom.Event) => dispatchPicked(zoneId, BrowserPickedFile(file.name, mime, size, dataUrl, Some(dataUrl))),
           )
           probe.src = dataUrl
-        reader.onerror = _ =>
-          dispatchPicked(zoneId, BrowserPickedFile(file.name, mime, size, blobUrl, Some(blobUrl)))
-        reader.readAsDataURL(file)
-      else
+        else dispatchPicked(zoneId, BrowserPickedFile(file.name, mime, size, dataUrl, Some(dataUrl)))
+      reader.onerror = _ =>
         dispatchPicked(zoneId, BrowserPickedFile(file.name, mime, size, blobUrl, Some(blobUrl)))
+      reader.readAsDataURL(file)
 
     def activeDropZone(target: dom.EventTarget): Option[(dom.Element, String)] =
       target match

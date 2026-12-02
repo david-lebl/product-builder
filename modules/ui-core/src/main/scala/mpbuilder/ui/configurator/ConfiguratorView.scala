@@ -1083,11 +1083,37 @@ object ConfiguratorView:
                     compact = false,
                     showDemoQuickAttach = true,
                   ),
+              artworkUploadIssue(ctrl, comp.key),
             )
           }*
         ),
         productionNoteField(ctrl),
       )
+
+  /** Explains why the last upload for `key` was rejected (format, size, unsafe content, throttling/other). */
+  private def artworkUploadIssue(ctrl: ConfiguratorController, key: ComponentKey): UI =
+    ctrl.artworkUploadIssues.render { issues =>
+      issues.get(key) match
+        case None => UI.empty
+        case Some(issue) =>
+          val message = issue match
+            case ArtworkUploadIssue.UnsupportedFormat(allowed) =>
+              ctrl.i18n.t("cfg-artwork-error-format", Dict("allowed" -> allowed.map(_.toUpperCase).mkString(", ")))
+            case ArtworkUploadIssue.TooLarge(maxMb) => ctrl.i18n.t("cfg-artwork-error-size", Dict("max" -> maxMb.toString))
+            case ArtworkUploadIssue.Unsafe          => ctrl.i18n.t("cfg-artwork-error-unsafe")
+            case ArtworkUploadIssue.Failed          => ctrl.i18n.t("cfg-artwork-error-generic")
+          message.render { text =>
+            div.cssClass("mp-artwork-upload-error").style(
+              Style
+                .padding(6.px, 10.px)
+                .rounded(8.px)
+                .bg(roseSoft)
+                .color(roseInk)
+                .border(1.px, roseBorder)
+                .fontSize(12.px),
+            )(s"⚠ $text")
+          }
+    }
 
   /** Optional free-text production instructions for this line (kept in its own ref so typing never re-renders the form). */
   private def productionNoteField(ctrl: ConfiguratorController): UI =

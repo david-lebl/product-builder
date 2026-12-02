@@ -60,6 +60,24 @@ enum QuoteStatus:
   case Ready(result: ProductBuilderQuoteResult)
   case Failed(error: StorefrontError)
 
+/** Why the last artwork upload for a component was rejected (rendered via i18n). */
+enum ArtworkUploadIssue derives CanEqual:
+  case UnsupportedFormat(allowed: List[String])
+  case TooLarge(maxMb: Long)
+  case Unsafe
+  case Failed
+
+object ArtworkUploadIssue:
+  def from(error: Option[StorefrontError]): ArtworkUploadIssue =
+    error match
+      case Some(StorefrontError.ArtworkFailure(ArtworkError.FileRejected(rejected))) =>
+        rejected match
+          case BlobError.UnsupportedFormat(_, allowed) => UnsupportedFormat(allowed)
+          case BlobError.TooLarge(_, max)              => TooLarge((max + 1024 * 1024 - 1) / (1024 * 1024))
+          case BlobError.UnsafeContent(_)              => Unsafe
+          case _                                       => Failed
+      case _ => Failed
+
 /** Feedback phase of the "Add to cart" CTA (idle → adding → added ✓ → idle). */
 enum CartFeedback derives CanEqual:
   case Idle, Adding, Added
@@ -88,6 +106,8 @@ final class ConfiguratorController(
     val cartFeedback: SignalRef[CartFeedback],
     /** Customer's optional production instructions for the line being configured (sent with add-to-cart). */
     val productionNote: SignalRef[String],
+    /** Last rejected upload per component (cleared by the next successful upload or removal). */
+    val artworkUploadIssues: SignalRef[Map[ComponentKey, ArtworkUploadIssue]],
     val draftSessionId: NonEmptyString = NonEmptyString.unsafe("draft-session-ui"),
 ):
 
@@ -305,9 +325,11 @@ final class ConfiguratorController(
              )
       out <- res match
                case Result.Success(view) =>
-                 draft.updateAndGet(cur => cur.copy(artworks = cur.artworks.updated(key, view), designs = cur.designs - key)).map(_ => Some(view))
-               case _ =>
-                 Kyo.lift(None)
+                 artworkUploadIssues.updateAndGet(_ - key)
+                   .andThen(draft.updateAndGet(cur => cur.copy(artworks = cur.artworks.updated(key, view), designs = cur.designs - key)))
+                   .map(_ => Some(view))
+               case other =>
+                 artworkUploadIssues.updateAndGet(_.updated(key, ArtworkUploadIssue.from(other.failure.toOption))).map(_ => None)
     yield out
 
   /** Attaches a Visual Editor design as the component's draft artwork (replacing any previous file). */
@@ -347,10 +369,11 @@ final class ConfiguratorController(
              )
       out <- res match
                case Result.Success(view) =>
-                 draft
-                   .updateAndGet(cur => cur.copy(artworks = cur.artworks.updated(key, view), designs = cur.designs.updated(key, design.designId)))
+                 artworkUploadIssues.updateAndGet(_ - key)
+                   .andThen(draft.updateAndGet(cur => cur.copy(artworks = cur.artworks.updated(key, view), designs = cur.designs.updated(key, design.designId))))
                    .map(_ => Some(view))
-               case _ => Kyo.lift(None)
+               case other =>
+                 artworkUploadIssues.updateAndGet(_.updated(key, ArtworkUploadIssue.from(other.failure.toOption))).map(_ => None)
     yield out
 
   def removeDraftArtwork(key: ComponentKey): Unit < Async =
@@ -360,6 +383,7 @@ final class ConfiguratorController(
              case Some(existing) => Abort.run[StorefrontError](client.deleteDraftArtwork(existing.id)).unit
              case None           => Kyo.unit
       _ <- draft.updateAndGet(cur => cur.copy(artworks = cur.artworks - key, designs = cur.designs - key)).unit
+      _ <- artworkUploadIssues.updateAndGet(_ - key).unit
     yield ()
 
   def clearDraftArtworks: Unit < Sync =
@@ -594,6 +618,7 @@ object ConfiguratorController:
       dockRef    <- Signal.initRef(false)
       feedbackRef <- Signal.initRef[CartFeedback](CartFeedback.Idle)
       noteRef     <- Signal.initRef("")
+      issuesRef   <- Signal.initRef(Map.empty[ComponentKey, ArtworkUploadIssue])
       ctrl        = new ConfiguratorController(
                       client,
                       catalogRef,
@@ -613,6 +638,7 @@ object ConfiguratorController:
                       dockRef,
                       feedbackRef,
                       noteRef,
+                      issuesRef,
                     )
       _          <- ctrl.recompute
     yield ctrl

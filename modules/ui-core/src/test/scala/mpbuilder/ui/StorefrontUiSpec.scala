@@ -677,6 +677,43 @@ class StorefrontUiSpec extends Test[Any]:
         }
       }
 
+      "Rejected artwork uploads explain why in the configurator (EN & CS) and clear after a good upload" in {
+        import mpbuilder.ui.components.{ArtworkComponents, BrowserPickedFile}
+        import mpbuilder.ui.configurator.ArtworkUploadIssue
+
+        withClient { client =>
+          val htmlFile = BrowserPickedFile(
+            fileName = "page.pdf",
+            mimeType = "application/pdf",
+            sizeBytes = 40,
+            downloadUrl = DataUrl.encode("application/pdf", kyo.Chunk.from("<html><script>alert(1)</script></html>".getBytes("UTF-8"))),
+          )
+          for
+            i18n    <- Translations.init(Language.En)
+            state   <- StorefrontState.init(client, i18n, initialRoute = AppRoute.Builder(Some(CategoryId.unsafe("flyers")), None))
+            appUi   <- I18n.let(i18n.handle)(StorefrontApp.render(state))
+            bad     <- I18n.let(i18n.handle)(state.configurator.uploadDraftArtwork(ComponentKey.Main, htmlFile))
+            issues  <- state.configurator.artworkUploadIssues.get
+            enHtml  <- renderHtml(appUi, i18n)
+            _       <- I18n.let(i18n.handle)(state.setLanguage(Language.Cs))
+            csHtml  <- renderHtml(appUi, i18n)
+            good    <- I18n.let(i18n.handle)(
+                         state.configurator.uploadDraftArtwork(ComponentKey.Main, ArtworkComponents.demoPrintReadyFile(ComponentKey.Main, Dimension2D.A5))
+                       )
+            cleared <- state.configurator.artworkUploadIssues.get
+          yield {
+            assert(bad.isEmpty)
+            assert(issues.get(ComponentKey.Main).exists(_.isInstanceOf[ArtworkUploadIssue.UnsupportedFormat]))
+            assert(enHtml.contains("mp-artwork-upload-error") && enHtml.contains("This file type is not accepted") && enHtml.contains("PDF"))
+            assert(csHtml.contains("Tento typ souboru nepřijímáme"))
+            assert(!enHtml.contains("‹") && !csHtml.contains("‹"))
+            assert(good.isDefined)
+            assert(cleared.isEmpty)
+          }
+        }
+      }
+
+
       "Artwork management UI: configurator drag&drop upload, preview modal, cart/checkout badges, and AccountView upload/lock (EN & CS)" in {
         import mpbuilder.ui.components.{ArtworkComponents, BrowserPickedFile}
 
