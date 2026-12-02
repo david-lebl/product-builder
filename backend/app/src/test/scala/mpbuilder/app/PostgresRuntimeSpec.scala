@@ -3,6 +3,7 @@ package mpbuilder.app
 import mpbuilder.backoffice.*
 import mpbuilder.catalog.*
 import mpbuilder.catalog.sample.SampleCatalog
+import mpbuilder.identity.SessionToken
 import mpbuilder.identity.sample.SampleIdentity
 import mpbuilder.ordering.*
 import mpbuilder.ordering.sample.SampleDeliveryCatalog
@@ -25,7 +26,13 @@ class PostgresRuntimeSpec extends Test[Any]:
   private val staffPass  = SampleIdentity.demoEmployeePassword
   private val pdf        = Chunk.from("%PDF-1.7\n%%EOF".getBytes("UTF-8"))
 
-  final case class FirstRun(orderId: OrderId, history: List[OrderStatusEvent], artworkKey: String, seededOrders: Int)
+  final case class FirstRun(
+      orderId: OrderId,
+      history: List[OrderStatusEvent],
+      artworkKey: String,
+      seededOrders: Int,
+      guestToken: SessionToken,
+  )
 
   /** Opens a pool on `cfg` (closed with the scope) and wires every PostgreSQL-backed service on it. */
   private def runtime(cfg: DbConfig, blobDir: Path) =
@@ -79,7 +86,7 @@ class PostgresRuntimeSpec extends Test[Any]:
       _       <- bo.acceptOrder(admin.session.token, orderId, None)
       _       <- bo.advanceOrderStage(admin.session.token, orderId, OrderStatus.InProduction, None)
       noted   <- bo.addOrderInternalNote(admin.session.token, orderId, NonEmptyString.unsafe("persist me"))
-    yield FirstRun(orderId, noted.statusHistory, draft.latestRevision.file.storageKey.value, seeded.size)
+    yield FirstRun(orderId, noted.statusHistory, draft.latestRevision.file.storageKey.value, seeded.size, guest.token)
 
   "Phase 3 — facades on PostgreSQL" - {
     "seeded database serves the facades and all state survives a full runtime rebuild".timeout(5.minutes) in {
@@ -92,15 +99,17 @@ class PostgresRuntimeSpec extends Test[Any]:
                        for
                          _     <- AppRuntime.seedIfEmpty(rt.db, rt.identity) // must be a no-op now
                          admin <- rt.backoffice.loginStaff(adminEmail, staffPass)
-                         order <- rt.backoffice.getOrder(admin.session.token, first.orderId)
-                         all   <- rt.backoffice.listOrders(admin.session.token, OrderFilter())
-                       yield (order, all.size)
+                         order     <- rt.backoffice.getOrder(admin.session.token, first.orderId)
+                         all       <- rt.backoffice.listOrders(admin.session.token, OrderFilter())
+                         guestSess <- rt.storefront.currentSession(first.guestToken)
+                       yield (order, all.size, guestSess)
                      }
                    }
-        (order, total) = second
+        (order, total, guestSess) = second
         stored  <- Sync.defer(Files.readAllBytes(blobDir.resolve(first.artworkKey)))
       yield
         assert(first.seededOrders == 4)
+        assert(guestSess.isGuest && guestSess.token == first.guestToken)
         assert(order.status == OrderStatus.InProduction)
         assert(order.statusHistory == first.history)
         assert(order.internalNotes.exists(_.text.value == "persist me"))

@@ -54,6 +54,14 @@ class PlatformE2ESpec extends Test[Any]:
   private def httpGet(url: String)(using Frame): (Int, Array[Byte], String) < Sync =
     httpGetResponse(url).map(r => (r.status, r.body, r.header("Content-Type").getOrElse("")))
 
+  private def httpDeleteStatus(url: String)(using Frame): Int < Sync =
+    Sync.defer {
+      JHttpClient
+        .newHttpClient()
+        .send(JHttpRequest.newBuilder(URI.create(url)).DELETE().build(), JHttpResponse.BodyHandlers.discarding())
+        .statusCode()
+    }
+
   /** What a browser on another origin sends before a JSON POST carrying a bearer token. */
   private def corsPreflight(url: String)(using Frame): (Int, Option[String], Option[String]) < Sync =
     Sync.defer {
@@ -321,6 +329,65 @@ class PlatformE2ESpec extends Test[Any]:
         assert(spoof.header("Content-Disposition").contains("inline"))
         assert(spoof.header("X-Content-Type-Options").contains("nosniff"))
         assert(spoof.header("Content-Security-Policy").contains("default-src 'none'; sandbox"))
+      }
+    }
+
+    "storefront session lifecycle over HTTP: guest -> unauth/staff guards -> customer upgrade carries draft -> logout issues fresh guest".timeout(2.minutes) in {
+      for
+        rt     <- AppRuntime.memory(appCfg(StorageMode.Memory, None))
+        c      <- serve(rt)
+        cat    <- c.sf.getCatalog
+        bcCat   = cat.categories(SampleCatalog.businessCardsId)
+        cmd     = StorefrontTranslators.presetToConfigureCmd(ConfigurationId.unsafe("cfg-http-sess"), bcCat.id, bcCat.presets.head)
+        guest  <- c.sf.startSession
+        gSess  <- c.sf.currentSession(guest.token)
+        draft  <- c.sf.uploadDraftArtwork(
+                    guest.token,
+                    cmd.components.head.key,
+                    Dimension2D.unsafeMm(90, 50),
+                    Some(2),
+                    ArtworkUploadPayload(
+                      fileName = NonEmptyString.unsafe("guest-http.pdf"),
+                      downloadUrl = Some(NonEmptyString.unsafe(DataUrl.encode("application/pdf", tinyPdf))),
+                      pageCount = Some(2),
+                    ),
+                  )
+        // Unauthenticated draft delete is 401
+        unauthDel <- httpDeleteStatus(s"${c.baseUrl}/api/v1/storefront/artwork/drafts/${draft.id.value}")
+        // Staff sign-in returns 403 NotAShopperSession, leaving guest + draft intact
+        staffTry  <- c.sf.loginWithPassword(guest.token, adminEmail, staffPass).either
+        stillG    <- c.sf.currentSession(guest.token)
+        // Customer sign-in upgrades session, carries draft, and revokes old guest token (401)
+        signedIn  <- c.sf.loginWithPassword(guest.token, EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
+        oldGone   <- c.sf.currentSession(guest.token).either
+        cust       = signedIn.session.customer.get
+        confirm   <- c.sf.submitCheckout(
+                       signedIn.session.token,
+                       SubmitCheckoutCmd(
+                         source = CheckoutSource.QuickSingleLine(
+                           QuickOrderItem(cmd, Currency.CZK, artworkIds = Map(cmd.components.head.key -> draft.id))
+                         ),
+                         customer = StorefrontTranslators.toOrderCustomerSnapshot(cust),
+                         billingAddress = cust.billingAddress,
+                         deliveryChoice = DeliveryOptionChoice.ShopPickup(SampleDeliveryCatalog.shopPragueId),
+                         paymentMethod = PaymentMethod.InvoiceOnAccount,
+                       ),
+                     )
+        // Logout revokes old customer token (401) and returns a fresh active guest session
+        freshGuest <- c.sf.logout(signedIn.session.token)
+        custGone   <- c.sf.currentSession(signedIn.session.token).either
+        freshView  <- c.sf.currentSession(freshGuest.token)
+      yield {
+        assert(guest.isGuest && gSess.isGuest && gSess.token == guest.token)
+        assert(unauthDel == 401)
+        assert(staffTry == Left(StorefrontError.NotAShopperSession))
+        assert(stillG.isGuest && stillG.token == guest.token)
+        assert(signedIn.session.isAuthenticated)
+        assert(oldGone == Left(StorefrontError.IdentityFailure(IdentityError.SessionNotFound)))
+        assert(confirm.order.lines.head.artworkIds == Map(cmd.components.head.key -> draft.id))
+        assert(freshGuest.isGuest && freshGuest.token != signedIn.session.token)
+        assert(custGone == Left(StorefrontError.IdentityFailure(IdentityError.SessionNotFound)))
+        assert(freshView.isGuest && freshView.token == freshGuest.token)
       }
     }
   }
