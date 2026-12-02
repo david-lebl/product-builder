@@ -645,6 +645,10 @@ object AppTheme:
         "mp-field",
         Style.column.gap(6.px).flexGrow(1.0).minWidth(0.px),
       )
+      // IČO field with its "Load from ARES" button (CompanyLookup)
+      .rule("mp-lookup-row", Style.row.align(Alignment.center).gap(8.px).width(100.pct))
+      .rule(Selector.cls("mp-lookup-row").child(Selector.cls("mp-input")), Style.flexGrow(1.0).minWidth(0.px))
+      .rule("mp-lookup-btn", Style.flexShrink(0.0).whiteSpace(WhiteSpace.noWrap))
       // Configurator price dock (mobile / tablet only; shown by the <= 960px media block)
       .rule("mp-cfg-dock", Style.displayNone)
       .rule("mp-cfg-dock-backdrop", Style.displayNone)
