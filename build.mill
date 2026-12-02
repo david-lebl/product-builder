@@ -549,6 +549,7 @@ object backend extends Module {
       backend.catalog.`02-o-db`,
       backend.pricing.`02-o-db`,
       backend.customers.`02-o-db`,
+      backend.customers.`02-o-ares`.jvm,
       backend.identity.`02-o-db`,
       backend.ordering.`02-o-db`,
       backend.artwork.`02-o-db`,

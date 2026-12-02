@@ -28,4 +28,5 @@ object ApiConventions:
         else if Set("Forbidden", "NotOwned", "NotACustomerSession", "NotAShopperSession", "NotAnEmployeeSession", "AccountNotActive").exists(name.contains) then 403
         else if name.contains("NotFound") then 404
         else if Set("Already", "InUse", "Conflict", "Exists", "Locked").exists(name.contains) then 409
+        else if name.contains("Unavailable") then 503
         else 400

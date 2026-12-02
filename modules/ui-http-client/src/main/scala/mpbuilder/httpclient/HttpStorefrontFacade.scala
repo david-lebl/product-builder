@@ -3,7 +3,7 @@ package mpbuilder.httpclient
 import kyo.*
 import mpbuilder.artwork.{ArtworkSubmissionView, ColorSpace}
 import mpbuilder.catalog.*
-import mpbuilder.customers.CustomerView
+import mpbuilder.customers.{CustomerView, RegisteredCompany}
 import mpbuilder.identity.*
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
@@ -114,6 +114,9 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
   ): SignedIn < (Async & Abort[StorefrontError]) =
     http.call[SignedIn]("POST", path("auth", "otp", "verify"), Some(sessionToken), json(OtpVerifyRequest(challengeId, code)))
   /** Never fails: when the server cannot be reached the client still needs a fresh guest session afterwards. */
+  override def lookupCompany(sessionToken: SessionToken, query: String): RegisteredCompany < (Async & Abort[StorefrontError]) =
+    http.call[RegisteredCompany]("GET", path("company-registry", seg(query)), Some(sessionToken))
+
   override def logout(sessionToken: SessionToken): ShopperSession < Async =
     Abort.run[StorefrontError](http.call[ShopperSession]("POST", path("auth", "logout"), Some(sessionToken))).map {
       case Result.Success(guest) => Kyo.lift(guest)

@@ -5,8 +5,8 @@ import mpbuilder.artwork.sample.ArtworkSampleWiring
 import mpbuilder.backoffice.BackofficeFacade
 import mpbuilder.catalog.*
 import mpbuilder.catalog.sample.CatalogSampleWiring
-import mpbuilder.customers.CustomerService
-import mpbuilder.customers.sample.CustomerSampleWiring
+import mpbuilder.customers.{CompanyRegistry, CustomerService}
+import mpbuilder.customers.sample.{CustomerSampleWiring, SampleCompanyRegistry}
 import mpbuilder.identity.IdentityService
 import mpbuilder.identity.sample.{IdentitySampleWiring, InMemoryOtpInbox}
 import mpbuilder.manufacturing.ManufacturingService
@@ -58,6 +58,8 @@ object SampleShowcaseRuntime:
       seedSampleOrders: Boolean = true,
       blobStorage: => BlobStorage < Sync = BlobStorage.inMemory(),
       storagePolicy: ArtworkStoragePolicy = ArtworkStoragePolicy.default,
+      /** Company registry behind the IČO autofill: offline fixtures by default; the browser demo passes ARES. */
+      companyRegistry: CompanyRegistry = SampleCompanyRegistry.registry,
   ): ShowcaseRuntime < Async =
     for
       bus              <- EventBus.init
@@ -76,10 +78,11 @@ object SampleShowcaseRuntime:
                           )
       storefront        = StorefrontFacade.make(
                             catalog, pricing, customers, identity, artwork, ordering.carts, ordering.checkoutOptions,
-                            ordering.orders, manufacturing, ids,
+                            ordering.orders, manufacturing, ids, companyRegistry,
                           )
       backoffice        = BackofficeFacade.make(
                             catalog, pricing, customers, identity, ordering.orders, ordering.checkoutOptions, artwork,
+                            companyRegistry,
                           )
     yield ShowcaseRuntime(
       bus, catalog, pricing, customers, identity, inbox, artwork, ordering.carts, ordering.checkoutOptions, ordering.orders,

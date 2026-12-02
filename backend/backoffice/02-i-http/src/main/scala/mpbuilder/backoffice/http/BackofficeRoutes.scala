@@ -309,6 +309,11 @@ final class BackofficeRoutes private[backoffice] (f: BackofficeFacade):
       .response(_.bodyJson[CustomerDetailView]).apiErrors
       .doc(Tags.Customers, "Customer detail with orders & artwork")
       .handler(req => authed(req.fields.authorization)(t => ok(f.getCustomerDetail(t, req.fields.customerId)))),
+    HttpRoute.getRaw(base / "company-registry" / Capture[String]("query"))
+      .authorization
+      .response(_.bodyJson[RegisteredCompany]).apiErrors
+      .doc(Tags.Customers, "Look a company up in ARES by IČO or legal-entity DIČ (any staff role)")
+      .handler(req => authed(req.fields.authorization)(t => ok(f.lookupCompany(t, req.fields.query)))),
     HttpRoute.postRaw(base / "customers")
       .authorization.request(_.bodyJson[RegisterCustomerCmd])
       .response(_.bodyJson[CustomerView]).apiErrors

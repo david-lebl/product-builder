@@ -5,7 +5,7 @@ import api.*
 import api.StorefrontApi.Tags
 import api.StorefrontApiCodecs.given
 import mpbuilder.artwork.ArtworkSubmissionView
-import mpbuilder.customers.CustomerView
+import mpbuilder.customers.{CustomerView, RegisteredCompany}
 import kyo.*
 import mpbuilder.api.server.ApiServer.*
 import mpbuilder.catalog.*
@@ -120,6 +120,11 @@ final class StorefrontRoutes private[storefront] (
       .response(_.bodyJson[ShopperSession]).apiErrors
       .doc(Tags.Auth, "Revoke the session; returns a fresh guest session")
       .handler(req => authed(req.fields.authorization)(facade.logout)),
+    // ── Company registry (ARES autofill)
+    HttpRoute.getRaw(base / "company-registry" / Capture[String]("query")).authorization
+      .response(_.bodyJson[RegisteredCompany]).apiErrors
+      .doc(Tags.Registry, "Look a company up in ARES by IČO or legal-entity DIČ, to pre-fill company details")
+      .handler(req => authed(req.fields.authorization)(facade.lookupCompany(_, req.fields.query))),
     // ── Cart (the session shopper's; created by the first add)
     HttpRoute.getRaw(base / "cart").authorization
       .response(_.bodyJson[CartResponse]).apiErrors

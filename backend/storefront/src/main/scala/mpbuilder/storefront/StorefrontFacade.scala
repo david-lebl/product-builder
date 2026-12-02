@@ -101,6 +101,13 @@ trait StorefrontFacade:
   /** Ends the session and returns a fresh guest session. */
   def logout(sessionToken: SessionToken): ShopperSession < Async
 
+  // ── Company Registry (ARES) ────────────────────────────────────────────────
+
+  /** Looks a company up in the public business registry by IČO or legal-entity DIČ, to pre-fill company details.
+    * Needs a valid storefront session (guest or customer) so the registry proxy is not an open relay.
+    */
+  def lookupCompany(sessionToken: SessionToken, query: String): RegisteredCompany < (Async & Abort[StorefrontError])
+
   // ── Shopping Cart (one per shopper, created by the first add) ──────────────
 
   /** The session shopper's cart; `None` while they have none (a cart exists only while it has lines). */
@@ -228,6 +235,7 @@ final class StorefrontFacadeLive(
     orderService: OrderService,
     manufacturingService: ManufacturingService,
     idSequence: IdSequence,
+    companyRegistry: CompanyRegistry,
     currencyConversion: CurrencyConversionService = CurrencyConversionService.make(),
 ) extends StorefrontFacade:
 
@@ -462,6 +470,10 @@ final class StorefrontFacadeLive(
   override def logout(sessionToken: SessionToken): ShopperSession < Async =
     identityService.logout(sessionToken).andThen(startSession)
 
+  override def lookupCompany(sessionToken: SessionToken, query: String): RegisteredCompany < (Async & Abort[StorefrontError]) =
+    validShopperSession(sessionToken) *>
+      CompanyRegistry.lookupQuery(companyRegistry, query).mapAbort(StorefrontError.CompanyLookupFailure.apply)
+
   /** Replaces the caller's session by the one `signIn` issues. Only customers can sign in here: a staff session is
     * revoked straight away and the caller keeps their session. A guest's cart and drafts move to the customer (the
     * guest cart merges into the customer's; lines in another currency are reported, not kept). The previous session
@@ -630,6 +642,7 @@ final class StorefrontFacadeLive(
     for
       ctx                             <- resolve(sessionToken)
       customerOpt                      = ctx.customer
+      checkoutCustomer                <- normalizeCompanyIds(cmd.customer, cmd.billingAddress)
       loaded                          <- loadCheckoutLines(cmd.source, ctx, nextLineId)
       (lines, existingPromoOpt)        = loaded
       nonEmptyLines                   <- NonEmptyChunk.fromIterableOption(lines).orFail(StorefrontError.OrderFailure(OrderError.EmptyCart))
@@ -657,7 +670,7 @@ final class StorefrontFacadeLive(
                                            case CheckoutSource.FromCart => verifyDrafts(lines.flatMap(_.artworkIds.values))(_.owner.isDraft)
       orderId                         <- nextOrderId
       orderNumber                     <- nextOrderNumber
-      orderCustomer                    = customerOpt.fold(cmd.customer)(c => cmd.customer.copy(customerId = Some(c.id), segment = c.segment))
+      orderCustomer                    = customerOpt.fold(checkoutCustomer)(c => checkoutCustomer.copy(customerId = Some(c.id), segment = c.segment))
       order                           <- orderService
                                            .placeOrder(
                                              PlaceOrderCmd(
@@ -911,6 +924,29 @@ final class StorefrontFacadeLive(
 
   // ── Private Helpers ────────────────────────────────────────────────────────
 
+  /** The company identifiers typed at checkout, normalised; for a Czech billing address a given IČO / DIČ must be
+    * valid (the same rules as customer accounts).
+    */
+  private def normalizeCompanyIds(
+      snapshot: OrderCustomerSnapshot,
+      billing: Address,
+  ): OrderCustomerSnapshot < Abort[StorefrontError] =
+    val czech = CzechBusinessIds.isCzech(billing.countryCode.value)
+    def check(raw: Option[NonEmptyString])(validate: String => Either[String, String]) =
+      raw match
+        case None => Right(None)
+        case Some(v) =>
+          val compact = CzechBusinessIds.compact(v.value)
+          (if czech then validate(compact) else Right(compact)).map(n => Some(NonEmptyString.unsafe(n)))
+    val normalized =
+      for
+        regNo <- check(snapshot.companyRegNo)(Ico(_).map(_.value))
+        vatId <- check(snapshot.vatId)(CzechBusinessIds.validateDic)
+      yield snapshot.copy(companyRegNo = regNo, vatId = vatId)
+    normalized match
+      case Right(s)     => s
+      case Left(reason) => Abort.fail(StorefrontError.CustomerFailure(CustomerError.InvalidCompanyIdentifier(reason)))
+
   private def loadOwnedOrder(customerId: CustomerId, orderId: OrderId): OrderView < (Async & Abort[StorefrontError]) =
     for
       order <- orderService.getOrder(orderId).mapAbort(StorefrontError.OrderFailure.apply)
@@ -1149,9 +1185,11 @@ object StorefrontFacade:
       orders: OrderService,
       manufacturing: ManufacturingService,
       idSequence: IdSequence,
+      companyRegistry: CompanyRegistry,
       currencyConversion: CurrencyConversionService = CurrencyConversionService.make(),
   ): StorefrontFacade =
     new StorefrontFacadeLive(
-      catalog, pricing, customers, identity, artwork, carts, checkoutOptions, orders, manufacturing, idSequence, currencyConversion,
+      catalog, pricing, customers, identity, artwork, carts, checkoutOptions, orders, manufacturing, idSequence,
+      companyRegistry, currencyConversion,
     )
 

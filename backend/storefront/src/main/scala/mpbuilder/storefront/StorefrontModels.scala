@@ -35,6 +35,7 @@ enum StorefrontError(val message: String):
       extends StorefrontError(s"Currency conversion from $from to $to is not supported")
   case DraftArtworkNotOwned(artworkId: ArtworkId)
       extends StorefrontError(s"Artwork '${artworkId.value}' is not a draft of this session")
+  case CompanyLookupFailure(error: CompanyLookupError) extends StorefrontError(error.message)
 
 /** Exchange rate quote returned by the storefront currency conversion service. */
 final case class ExchangeRateQuote(

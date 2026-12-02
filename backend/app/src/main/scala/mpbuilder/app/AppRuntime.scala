@@ -7,7 +7,10 @@ import mpbuilder.artwork.wiring.ArtworkWiring
 import mpbuilder.backoffice.BackofficeFacade
 import mpbuilder.catalog.db.CatalogDb
 import mpbuilder.catalog.sample.{SampleCatalog, SampleRules}
+import mpbuilder.customers.CompanyRegistry
+import mpbuilder.customers.ares.AresCompanyRegistry
 import mpbuilder.customers.db.CustomersDb
+import mpbuilder.customers.sample.SampleCompanyRegistry
 import mpbuilder.customers.wiring.CustomerWiring
 import mpbuilder.identity.IdentityService
 import mpbuilder.identity.db.IdentityDb
@@ -45,14 +48,23 @@ object AppRuntime:
     ArtworkDb.migrations,
   )
 
+  /** The registry behind company autofill: ARES (answers cached for 6 hours) or the offline fixtures. */
+  def companyRegistry(mode: CompanyRegistryMode)(using Frame): CompanyRegistry < Sync =
+    mode match
+      case CompanyRegistryMode.Ares   => CompanyRegistry.cached(AresCompanyRegistry())
+      case CompanyRegistryMode.Sample => SampleCompanyRegistry.registry
+
   // ── Mode A: in-memory sample runtime behind HTTP (zero-DB API dev) ─────────
 
   def memory(cfg: AppConfig)(using Frame): AppRuntime < Async =
     val policy = cfg.artworkPolicy
-    SampleShowcaseRuntime.make(
-      blobStorage = BlobStorage.inMemory(publicBaseUrl = Some(cfg.blobPublicBaseUrl), maxBytes = policy.maxFileBytes),
-      storagePolicy = policy,
-    ).map { rt =>
+    companyRegistry(cfg.companyRegistry).map { registry =>
+      SampleShowcaseRuntime.make(
+        blobStorage = BlobStorage.inMemory(publicBaseUrl = Some(cfg.blobPublicBaseUrl), maxBytes = policy.maxFileBytes),
+        storagePolicy = policy,
+        companyRegistry = registry,
+      )
+    }.map { rt =>
       AppRuntime(rt.storefront, rt.backoffice, rt.identity, rt.blobs, "memory", () => ())
     }
 
@@ -72,6 +84,7 @@ object AppRuntime:
       db: Database,
       blobs: BlobStorage,
       storagePolicy: ArtworkStoragePolicy,
+      companyRegistry: CompanyRegistry = SampleCompanyRegistry.registry,
   )(using Frame): PostgresServices < Sync =
     for
       bus           <- EventBus.init
@@ -91,9 +104,11 @@ object AppRuntime:
         identity,
         StorefrontFacade.make(
           catalog, pricing, customers, identity, artwork, ordering.carts, ordering.checkoutOptions, ordering.orders,
-          manufacturing, ids,
+          manufacturing, ids, companyRegistry,
         ),
-        BackofficeFacade.make(catalog, pricing, customers, identity, ordering.orders, ordering.checkoutOptions, artwork),
+        BackofficeFacade.make(
+          catalog, pricing, customers, identity, ordering.orders, ordering.checkoutOptions, artwork, companyRegistry,
+        ),
       )
 
   /** DB Seeder: fills an EMPTY database with the `backend/sample` showcase fixtures (idempotent). */
@@ -121,7 +136,13 @@ object AppRuntime:
     for
       db  <- Database.init(dbConfig, migrationSets)
       policy = cfg.artworkPolicy
-      svc <- postgresServices(db, new LocalFileBlobStorage(cfg.blobDir, Some(cfg.blobPublicBaseUrl), policy.maxFileBytes), policy)
+      registry <- companyRegistry(cfg.companyRegistry)
+      svc <- postgresServices(
+               db,
+               new LocalFileBlobStorage(cfg.blobDir, Some(cfg.blobPublicBaseUrl), policy.maxFileBytes),
+               policy,
+               registry,
+             )
       _   <- Effects.when(cfg.seed)(seedIfEmpty(db, svc.identity))
     yield AppRuntime(
       svc.storefront,

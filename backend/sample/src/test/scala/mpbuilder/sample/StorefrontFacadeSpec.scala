@@ -749,4 +749,52 @@ class StorefrontFacadeSpec extends Test[Any]:
         assert(orphan.isEmpty)
       }
     }.provideRuntime(seedSampleOrders = false).atTime(validNow)
+
+    "company registry lookup needs a session, resolves IČO / DIČ, and checkout normalises & validates Czech company ids" in {
+      for
+        sf        <- Env.get[StorefrontFacade]
+        guest     <- guestToken
+        byIco     <- sf.lookupCompany(guest, "289 911 25")
+        byDic     <- sf.lookupCompany(guest, "cz28991125")
+        missing   <- sf.lookupCompany(guest, "87654334").either
+        badDigit  <- sf.lookupCompany(guest, "28991126").either
+        noSession <- sf.lookupCompany(SessionToken.unsafe("nope"), "28991125").either
+        company    = guestCustomer.copy(
+                       segment = CustomerSegment.Business,
+                       companyName = Some(NonEmptyString.unsafe("Atelier Nova s.r.o.")),
+                       companyRegNo = Some(NonEmptyString.unsafe("289 911 26")),
+                     )
+        quick      = CheckoutSource.QuickSingleLine(QuickOrderItem(flyersCmd(250), Currency.CZK))
+        cmd        = SubmitCheckoutCmd(
+                       source = quick,
+                       customer = company,
+                       billingAddress = pragueAddress,
+                       deliveryChoice = DeliveryOptionChoice.ShopPickup(SampleDeliveryCatalog.shopPragueId),
+                       paymentMethod = PaymentMethod.BankTransferQR,
+                     )
+        rejected  <- sf.submitCheckout(guest, cmd).either
+        placed    <- sf.submitCheckout(
+                       guest,
+                       cmd.copy(customer = company.copy(companyRegNo = Some(NonEmptyString.unsafe("289 911 25")), vatId = Some(NonEmptyString.unsafe("cz28991125")))),
+                     )
+        foreign   <- sf.submitCheckout(
+                       guest,
+                       cmd.copy(billingAddress = pragueAddress.copy(countryCode = NonEmptyString.unsafe("DE")), customer = company.copy(companyRegNo = Some(NonEmptyString.unsafe("HRB 12345")))),
+                     )
+      yield {
+        assert(byIco.legalName.value == "Atelier Nova s.r.o.")
+        assert(byIco.address.map(_.city.value).contains("Praha 10"))
+        assert(byDic == byIco)
+        assert(missing == Left(StorefrontError.CompanyLookupFailure(CompanyLookupError.NotFound("87654334"))))
+        assert(badDigit.left.exists(_.isInstanceOf[StorefrontError.CompanyLookupFailure]))
+        assert(noSession.left.exists(_.isInstanceOf[StorefrontError.IdentityFailure]))
+        assert(rejected.left.exists {
+          case StorefrontError.CustomerFailure(_: CustomerError.InvalidCompanyIdentifier) => true
+          case _                                                                         => false
+        })
+        assert(placed.order.customer.companyRegNo.map(_.value).contains("28991125"))
+        assert(placed.order.customer.vatId.map(_.value).contains("CZ28991125"))
+        assert(foreign.order.customer.companyRegNo.map(_.value).contains("HRB12345"))
+      }
+    }.provideRuntime(seedSampleOrders = false).atTime(validNow)
   }
