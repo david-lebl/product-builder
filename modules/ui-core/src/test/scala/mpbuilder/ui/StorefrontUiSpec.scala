@@ -11,16 +11,18 @@ import mpbuilder.storefront.*
 import mpbuilder.ui.calculator.{CalculatorConfig, CalculatorView}
 import mpbuilder.ui.configurator.*
 import mpbuilder.ui.i18n.{AppI18n, Translations}
-import mpbuilder.ui.port.StorefrontClient
 import mpbuilder.ui.storefront.*
 import mpbuilder.ui.theme.AppTheme
 import kyo.test.*
 
 class StorefrontUiSpec extends Test[Any]:
 
-  /** Boots a fresh isolated in-memory SampleShowcaseRuntime + StorefrontClient for a single test. */
-  private def withClient[A](f: StorefrontClient => A < (Abort[Any] & Async)): A < (Abort[Any] & Async) =
-    SampleShowcaseRuntime.make().map(rt => f(StorefrontClient.fromFacade(rt.storefront, rt.otpInbox.codeFor)))
+  /** Boots a fresh isolated in-memory SampleShowcaseRuntime + StorefrontFacade for a single test. */
+  private def withClient[A](f: StorefrontFacade => A < (Abort[Any] & Async)): A < (Abort[Any] & Async) =
+    SampleShowcaseRuntime.make().map(rt => f(rt.storefront))
+
+  private def withRuntime[A](f: (StorefrontFacade, OtpChallengeId => Option[OtpCode] < Async) => A < (Abort[Any] & Async)): A < (Abort[Any] & Async) =
+    SampleShowcaseRuntime.make().map(rt => f(rt.storefront, rt.otpInbox.codeFor))
 
   private def renderHtml(ui: UI, i18n: AppI18n): String < Async =
     I18n.let(i18n.handle) {
@@ -190,7 +192,8 @@ class StorefrontUiSpec extends Test[Any]:
             appI18n    <- Translations.init(Language.En)
             state      <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder()))
             guestQuote <- state.configurator.quoteStatus.get
-            auth       <- client.loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+            tok        <- state.session.get.map(_.token)
+            auth       <- client.loginWithPassword(tok, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
             _          <- I18n.let(appI18n.handle)(state.completeAuth(auth))
             b2bQuote   <- state.configurator.quoteStatus.get
             ui         <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
@@ -214,15 +217,16 @@ class StorefrontUiSpec extends Test[Any]:
       }
 
       "Passwordless OTP authentication works end-to-end via Czech IČO + static demo OTP inbox" in {
-        withClient { client =>
+        withRuntime { (facade, demoOtp) =>
           for
-            challenge <- client.requestCustomerOtp(LoginIdentifier.CompanyRegNo(NonEmptyString.unsafe("12345678")))
-            codeOpt   <- client.demoOtpCode(challenge.challengeId)
+            guest     <- facade.startSession
+            challenge <- facade.requestCustomerOtp(LoginIdentifier.CompanyRegNo(NonEmptyString.unsafe("12345678")))
+            codeOpt   <- demoOtp(challenge.challengeId)
             code      <- Abort.get(codeOpt.toRight("Expected demo OTP code in static inbox"))
-            auth      <- client.verifyOtp(challenge.challengeId, code)
+            auth      <- facade.verifyOtp(guest.token, challenge.challengeId, code)
           yield {
-            assert(auth.customer.isDefined)
-            assert(auth.customer.flatMap(_.company).exists(_.legalName.value.contains("Print Shop Pro")))
+            assert(auth.session.customer.isDefined)
+            assert(auth.session.customer.flatMap(_.company).exists(_.legalName.value.contains("Print Shop Pro")))
           }
         }
       }
@@ -232,7 +236,8 @@ class StorefrontUiSpec extends Test[Any]:
           for
             appI18n <- Translations.init(Language.En)
             state   <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder()))
-            auth    <- client.loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+            tok     <- state.session.get.map(_.token)
+            auth    <- client.loginWithPassword(tok, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
             _       <- I18n.let(appI18n.handle)(state.completeAuth(auth))
             draft   <- state.configurator.draft.get
             _       <- I18n.let(appI18n.handle)(state.addDraftToCart(draft))
@@ -289,7 +294,8 @@ class StorefrontUiSpec extends Test[Any]:
             _         <- appI18n.setLanguage(Language.Cs)
             guestCsHtml <- renderHtml(ui, appI18n)
             _         <- appI18n.setLanguage(Language.En)
-            auth      <- client.loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+            tok       <- state.session.get.map(_.token)
+            auth      <- client.loginWithPassword(tok, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
             _         <- I18n.let(appI18n.handle)(state.completeAuth(auth))
             sameSess  <- state.checkoutSession.get
             name      <- sess.fullNameRef.get
@@ -357,7 +363,8 @@ class StorefrontUiSpec extends Test[Any]:
           for
             appI18n   <- Translations.init(Language.En)
             state     <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder()))
-            auth      <- client.loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+            tok       <- state.session.get.map(_.token)
+            auth      <- client.loginWithPassword(tok, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
             _         <- I18n.let(appI18n.handle)(state.completeAuth(auth))
             draft     <- state.configurator.draft.get
             _         <- I18n.let(appI18n.handle)(state.addDraftToCart(draft))
@@ -480,7 +487,7 @@ class StorefrontUiSpec extends Test[Any]:
             appI18n <- Translations.init(Language.En)
             calcUi  <- I18n.let(appI18n.handle)(
                          CalculatorView.render(
-                           client = client,
+                           facade = client,
                            i18n = appI18n,
                            config = CalculatorConfig(initialLanguage = Language.En, initialCurrency = Currency.CZK),
                          )
@@ -515,7 +522,8 @@ class StorefrontUiSpec extends Test[Any]:
           for
             appI18n <- Translations.init(Language.En)
             state   <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n))
-            auth    <- client.loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+            tok     <- state.session.get.map(_.token)
+            auth    <- client.loginWithPassword(tok, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
             _       <- I18n.let(appI18n.handle)(state.completeAuth(auth))
             _       <- I18n.let(appI18n.handle)(state.openAccount)
             // Update billing + 2 delivery addresses with index 1 as default
@@ -538,7 +546,7 @@ class StorefrontUiSpec extends Test[Any]:
                        NonEmptyString.unsafe("CZ"),
                      )
             _       <- I18n.let(appI18n.handle)(state.updateMyAddresses(newBilling, List(deliv1, deliv2), Some(1)))
-            updated <- state.currentCustomer.get
+            updated <- state.session.get.map(_.customer)
             // Open payment modal for first order (if any) and test artwork reupload if seeded
             orders  <- state.orders.get
             _       <- orders.headOption match
@@ -702,7 +710,8 @@ class StorefrontUiSpec extends Test[Any]:
             cartHtml <- renderHtml(appUi, i18n)
             _       <- state.cartDrawerOpen.set(false)
             // 5. Login as Print Shop Pro -> AccountView shows seeded artworks, Preview/Download/Copy Link, and upload dropzone for non-accepted orders
-            auth    <- client.loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+            tok     <- state.session.get.map(_.token)
+            auth    <- client.loginWithPassword(tok, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
             _       <- I18n.let(i18n.handle)(state.completeAuth(auth))
             _       <- I18n.let(i18n.handle)(state.openAccount)
             acctEn  <- renderHtml(appUi, i18n)
@@ -906,6 +915,46 @@ class StorefrontUiSpec extends Test[Any]:
             assert(pdCs.contains("Cenová matice nákladu a rychlosti"))
             assert(!pdCs.contains("‹") && !pdCs.contains("›"))
             assert(cart.exists(_.lines.exists(l => l.runQuantity.value == 1000 && l.speed == ManufacturingSpeed.Economy)))
+          }
+        }
+      }
+
+      "StorefrontState resumes stored session token across reload and recovers from expired/unknown stored token" in {
+        withClient { facade =>
+          for
+            appI18n <- Translations.init(Language.En)
+            stored  <- AtomicRef.init(Option.empty[SessionToken])
+            load     = () => stored.get
+            save     = (t: SessionToken) => stored.set(Some(t))
+
+            // 1. Fresh boot starts and persists a guest session
+            s1      <- I18n.let(appI18n.handle)(StorefrontState.init(facade, appI18n, loadStoredToken = load, saveStoredToken = save))
+            sess1   <- s1.session.get
+            saved1  <- stored.get
+
+            // 2. Simulated page reload with the stored guest token resumes the SAME guest session
+            s2      <- I18n.let(appI18n.handle)(StorefrontState.init(facade, appI18n, loadStoredToken = load, saveStoredToken = save))
+            sess2   <- s2.session.get
+
+            // 3. Sign in upgrades and persists the customer token; reload resumes authenticated customer
+            signed  <- facade.loginWithPassword(sess2.token, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+            _       <- I18n.let(appI18n.handle)(s2.completeAuth(signed))
+            s3      <- I18n.let(appI18n.handle)(StorefrontState.init(facade, appI18n, loadStoredToken = load, saveStoredToken = save))
+            sess3   <- s3.session.get
+
+            // 4. Simulated reload with a stale/unknown token falls back to a fresh guest session and overwrites storage
+            _       <- stored.set(Some(SessionToken.unsafe("expired-or-unknown-token")))
+            s4      <- I18n.let(appI18n.handle)(StorefrontState.init(facade, appI18n, loadStoredToken = load, saveStoredToken = save))
+            sess4   <- s4.session.get
+            saved4  <- stored.get
+          yield {
+            assert(sess1.isGuest)
+            assert(saved1.contains(sess1.token))
+            assert(sess2.isGuest && sess2.token == sess1.token)
+            assert(sess3.isAuthenticated && sess3.token == signed.session.token)
+            assert(sess3.customer.exists(_.contact.email == EmailAddress.unsafe("jan@printshoppro.cz")))
+            assert(sess4.isGuest && sess4.token != SessionToken.unsafe("expired-or-unknown-token"))
+            assert(saved4.contains(sess4.token))
           }
         }
       }

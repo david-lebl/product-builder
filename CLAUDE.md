@@ -95,7 +95,7 @@ All backend modules cross-compile to both `.jvm` and `.js` so the static fronten
 
 ### Frontend (`modules/`)
 
-- **`modules/ui-core`** (`ui-core.jvm`, `ui-core.js`) — Cross-compiled Kyo UI library with **zero** `org.scalajs.dom` imports and **zero** dependency on `backend.sample`. Contains `StorefrontClient`, `Translations` (EN/CS Fluent), `AppTheme`, shared `ConfiguratorView`, `StorefrontApp`, and `CalculatorView`, plus JVM UI tests in `StorefrontUiSpec.scala`.
+- **`modules/ui-core`** (`ui-core.jvm`, `ui-core.js`) — Cross-compiled Kyo UI library with **zero** `org.scalajs.dom` imports and **zero** dependency on `backend.sample`. Uses `StorefrontFacade` directly (`ShopperSession` persisted via `BrowserGlue`), and contains `Translations` (EN/CS Fluent), `AppTheme`, shared `ConfiguratorView`, `StorefrontApp`, and `CalculatorView`, plus JVM UI tests in `StorefrontUiSpec.scala`.
 - **`modules/ui-admin-core`** (`ui-admin-core.jvm`, `ui-admin-core.js`) — Cross-compiled Kyo UI Backoffice library with **zero** `org.scalajs.dom` imports and **zero** dependency on `backend.sample`. Contains:
   - `mpbuilder.admin.port.BackofficeClient` — Pure Kyo async port (`BackofficeClient.fromFacade`).
   - `mpbuilder.admin.i18n.AdminTranslations` — EN/CS Fluent bundles composed with `Translations`.
@@ -131,7 +131,6 @@ All backend modules cross-compile to both `.jvm` and `.js` so the static fronten
 | Storefront BFF facade | `backend/storefront/src/main/scala/mpbuilder/storefront/` |
 | Backoffice BFF facade | `backend/backoffice/src/main/scala/mpbuilder/backoffice/` |
 | Sample showcase runtime | `backend/sample/src/main/scala/mpbuilder/sample/SampleShowcaseRuntime.scala` |
-| StorefrontClient port | `modules/ui-core/src/main/scala/mpbuilder/ui/port/StorefrontClient.scala` |
 | BackofficeClient port | `modules/ui-admin-core/src/main/scala/mpbuilder/admin/port/BackofficeClient.scala` |
 | i18n (EN/CS Fluent) | `modules/ui-core/src/main/scala/mpbuilder/ui/i18n/Translations.scala`, `modules/ui-admin-core/src/main/scala/mpbuilder/admin/i18n/AdminTranslations.scala` |
 | Responsive Kyo Stylesheets | `modules/ui-core/src/main/scala/mpbuilder/ui/theme/AppTheme.scala`, `modules/ui-admin-core/src/main/scala/mpbuilder/admin/theme/AdminTheme.scala` |

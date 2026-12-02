@@ -21,6 +21,13 @@ final class InMemoryArtworkRepository(
   override def delete(id: ArtworkId): Unit < Async =
     ref.update(_ - id)
 
+  override def reassignDraftOwner(from: Shopper, to: Shopper): Int < Async =
+    val fromOwner = ArtworkOwner.Draft(from)
+    val toOwner   = ArtworkOwner.Draft(to)
+    ref
+      .getAndUpdate(_.view.mapValues(s => if s.owner == fromOwner then s.withOwner(toOwner) else s).toMap)
+      .map(_.values.count(_.owner == fromOwner))
+
   def listAll: List[ArtworkSubmissionView] < Async =
     ref.get.map(_.values.map(_.toView).toList)
 

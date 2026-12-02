@@ -63,10 +63,18 @@ class ArtworkDomainSpec extends Test[Any]:
       new ArtworkRepository:
         override def findById(id: ArtworkId): Option[ArtworkSubmission] < Async =
           ref.get.map(_.get(id))
+        override def findByOwner(owner: ArtworkOwner): List[ArtworkSubmission] < Async =
+          ref.get.map(_.values.filter(_.owner == owner).toList)
         override def save(submission: ArtworkSubmission): Unit < Async =
           ref.update(_ + (submission.id -> submission))
         override def delete(id: ArtworkId): Unit < Async =
           ref.update(_ - id)
+        override def reassignDraftOwner(from: Shopper, to: Shopper): Int < Async =
+          val fromOwner = ArtworkOwner.Draft(from)
+          val toOwner   = ArtworkOwner.Draft(to)
+          ref
+            .getAndUpdate(_.view.mapValues(s => if s.owner == fromOwner then s.withOwner(toOwner) else s).toMap)
+            .map(_.values.count(_.owner == fromOwner))
     }
 
   private def servicesWith(
@@ -139,22 +147,27 @@ class ArtworkDomainSpec extends Test[Any]:
       }
     }
 
-    "URL metadata, reassignOwner (Draft -> OrderLine), and deleteDraft guard work cleanly" in {
+    "URL metadata, reassignOwner (Draft -> OrderLine), transferDrafts, and deleteDraft guard work cleanly" in {
       val draftId1        = ArtworkId.unsafe("art-draft-1")
       val draftId2        = ArtworkId.unsafe("art-draft-2")
-      val draftOwn        = ArtworkOwner.DraftSession(NonEmptyString.unsafe("sess-42"))
+      val guestOwn        = ArtworkOwner.Draft(Shopper.Guest(GuestId.unsafe("guest-42")))
+      val custShopper     = Shopper.Customer(CustomerId.unsafe("cust-42"))
+      val custOwn         = ArtworkOwner.Draft(custShopper)
       val lineOwner       = ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-42"), lineIndex = 0)
       val fileWithPreview = goodFile.copy(previewUrl = Some(svgDataUrl))
 
       for
         (svc, _, _) <- servicesWith(publicBaseUrl = Some("/api/v1/blobs"))
         u1          <- svc.upload(
-          UploadArtworkCmd(draftId1, draftOwn, ComponentKey.Main, 1, fileWithPreview, goodSpecs, Some(a5Req))
+          UploadArtworkCmd(draftId1, guestOwn, ComponentKey.Main, 1, fileWithPreview, goodSpecs, Some(a5Req))
         )
-        u2 <- svc.upload(UploadArtworkCmd(draftId2, draftOwn, ComponentKey.Main, 1, goodFile, goodSpecs, Some(a5Req)))
-        _  <- svc.deleteDraft(draftId2)
+        u2 <- svc.upload(UploadArtworkCmd(draftId2, guestOwn, ComponentKey.Main, 1, goodFile, goodSpecs, Some(a5Req)))
+        moved      <- svc.transferDrafts(Shopper.Guest(GuestId.unsafe("guest-42")), custShopper)
+        afterMove  <- svc.listByOwner(custOwn)
+        _          <- svc.deleteDraft(draftId2)
         afterDel   <- svc.getById(draftId2).either
         reassigned <- svc.reassignOwner(draftId1, lineOwner)
+        notADraft  <- svc.reassignOwner(draftId1, custOwn).either
         delBlocked <- svc.deleteDraft(draftId1).either
       yield {
         assert(u1.latestRevision.file.downloadUrl.exists(_.value.startsWith("/api/v1/blobs/artwork/")))
@@ -162,14 +175,17 @@ class ArtworkDomainSpec extends Test[Any]:
         assert(
           u2.latestRevision.file.shareableUrl == s"https://assets.printcraft.demo/artwork/${draftId2.value}/r1-flyer-v1.pdf"
         )
+        assert(moved == 2)
+        assert(afterMove.map(_.id).toSet == Set(draftId1, draftId2))
         assert(afterDel == Left(ArtworkError.NotFound(draftId2)))
         assert(reassigned.owner == lineOwner)
+        assert(notADraft == Left(ArtworkError.NotADraft(draftId1, lineOwner)))
         assert(delBlocked == Left(ArtworkError.CannotDeleteNonDraft(draftId1, lineOwner)))
       }
     }
 
     "storage policy rejects non-data URLs, unknown formats, unsafe SVGs, and PDF previews, and stores detected MIME" in {
-      val owner      = ArtworkOwner.DraftSession(NonEmptyString.unsafe("sess-sec"))
+      val owner      = ArtworkOwner.Draft(Shopper.Guest(GuestId.unsafe("sess-sec")))
       val tinyPolicy = ArtworkStoragePolicy(
         maxPreviewBytes = 80L,
         standardMaxFileBytes = 100L,
@@ -282,7 +298,7 @@ class ArtworkDomainSpec extends Test[Any]:
     }
 
     "no orphaned blobs remain on rejected preview, failed repository save, or draft deletion" in {
-      val owner           = ArtworkOwner.DraftSession(NonEmptyString.unsafe("sess-orphan"))
+      val owner           = ArtworkOwner.Draft(Shopper.Guest(GuestId.unsafe("sess-orphan")))
       val idBadPrev       = ArtworkId.unsafe("art-bad-prev")
       val idSaveFail      = ArtworkId.unsafe("art-save-fail")
       val idDraft         = ArtworkId.unsafe("art-del-blobs")
@@ -290,9 +306,12 @@ class ArtworkDomainSpec extends Test[Any]:
       val goodWithPreview = goodFile.copy(previewUrl = Some(svgDataUrl))
 
       val failingRepo = new ArtworkRepository:
-        override def findById(id: ArtworkId): Option[ArtworkSubmission] < Async = None
-        override def save(submission: ArtworkSubmission): Unit < Async          =
+        override def findById(id: ArtworkId): Option[ArtworkSubmission] < Async          = None
+        override def findByOwner(owner: ArtworkOwner): List[ArtworkSubmission] < Async = Nil
+        override def save(submission: ArtworkSubmission): Unit < Async =
           Abort.panic(new RuntimeException("simulated DB failure"))
+        override def delete(id: ArtworkId): Unit < Async                         = Kyo.unit
+        override def reassignDraftOwner(from: Shopper, to: Shopper): Int < Async = 0
 
       for
         (svc, blobs, _) <- services

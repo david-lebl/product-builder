@@ -7,7 +7,7 @@ import java.time.Instant
 // ── Public Models, Commands, Errors & Events ─────────────────────────────────
 
 enum ArtworkOwner:
-  case DraftSession(sessionId: NonEmptyString)
+  case Draft(shopper: Shopper)
   case OrderLineRef(orderId: OrderId, lineIndex: Int)
 
 enum ColorSpace:
@@ -141,6 +141,8 @@ enum ArtworkError(val message: String):
       extends ArtworkError(s"Artwork '${id.value}' has failed preflight checks and cannot be approved without override")
   case AlreadyFinalized(id: ArtworkId, status: ArtworkStatus)
       extends ArtworkError(s"Artwork '${id.value}' is already finalized in status $status")
+  case NotADraft(id: ArtworkId, owner: ArtworkOwner)
+      extends ArtworkError(s"Artwork '${id.value}' belongs to $owner and is not a draft")
   case CannotDeleteNonDraft(id: ArtworkId, owner: ArtworkOwner)
       extends ArtworkError(s"Artwork '${id.value}' belongs to $owner and cannot be deleted as a draft")
 
@@ -178,6 +180,7 @@ trait ArtworkService:
   def requestChanges(artworkId: ArtworkId, notes: NonEmptyString): ArtworkSubmissionView < (Async & Abort[ArtworkError])
   def reject(artworkId: ArtworkId, operatorId: EmployeeId, reason: NonEmptyString): ArtworkSubmissionView < (Async & Abort[ArtworkError])
   def reassignOwner(artworkId: ArtworkId, newOwner: ArtworkOwner): ArtworkSubmissionView < (Async & Abort[ArtworkError])
+  def transferDrafts(from: Shopper, to: Shopper): Int < Async
   def deleteDraft(artworkId: ArtworkId): Unit < (Async & Abort[ArtworkError])
   def getById(artworkId: ArtworkId): ArtworkSubmissionView < (Async & Abort[ArtworkError.NotFound])
   def listByOwner(owner: ArtworkOwner): List[ArtworkSubmissionView] < Async

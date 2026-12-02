@@ -73,11 +73,11 @@ object AuthModal:
           _ <- idEither match
                  case Left(msg) => errorRef.set(Some(msg))
                  case Right(ident) =>
-                   Abort.run[StorefrontError](state.client.requestCustomerOtp(ident)).flatMap {
+                   Abort.run[StorefrontError](state.facade.requestCustomerOtp(ident)).flatMap {
                      case Result.Success(ch) =>
                        for
                          _       <- challengeRef.set(Some(ch))
-                         codeOpt <- state.client.demoOtpCode(ch.challengeId)
+                         codeOpt <- state.demoOtpLookup(ch.challengeId)
                          _       <- demoOtpRef.set(codeOpt)
                        yield ()
                      case Result.Failure(err) => errorRef.set(Some(err.message))
@@ -96,16 +96,18 @@ object AuthModal:
                  case (None, _) => errorRef.set(Some("No active OTP challenge"))
                  case (_, Left(errs)) => errorRef.set(Some(errs.mkString(", ")))
                  case (Some(ch), Right(code)) =>
-                   Abort.run[StorefrontError](state.client.verifyOtp(ch.challengeId, code)).flatMap {
-                     case Result.Success(res) =>
-                       for
-                         _ <- challengeRef.set(None)
-                         _ <- demoOtpRef.set(None)
-                         _ <- otpCodeRef.set("")
-                         _ <- state.completeAuth(res)
-                       yield ()
-                     case Result.Failure(err) => errorRef.set(Some(err.message))
-                     case Result.Panic(ex)    => errorRef.set(Some(Option(ex.getMessage).getOrElse("Verify error")))
+                   state.session.get.flatMap { sess =>
+                     Abort.run[StorefrontError](state.facade.verifyOtp(sess.token, ch.challengeId, code)).flatMap {
+                       case Result.Success(res) =>
+                         for
+                           _ <- challengeRef.set(None)
+                           _ <- demoOtpRef.set(None)
+                           _ <- otpCodeRef.set("")
+                           _ <- state.completeAuth(res)
+                         yield ()
+                       case Result.Failure(err) => errorRef.set(Some(err.message))
+                       case Result.Panic(ex)    => errorRef.set(Some(Option(ex.getMessage).getOrElse("Verify error")))
+                     }
                    }
           _ <- busyRef.set(false)
         yield ()
@@ -120,10 +122,12 @@ object AuthModal:
                  case (Left(e), _) => errorRef.set(Some(e.mkString(", ")))
                  case (_, Left(e)) => errorRef.set(Some(e.mkString(", ")))
                  case (Right(email), Right(pass)) =>
-                   Abort.run[StorefrontError](state.client.loginWithPassword(email, pass)).flatMap {
-                     case Result.Success(res) => state.completeAuth(res)
-                     case Result.Failure(err) => errorRef.set(Some(err.message))
-                     case Result.Panic(ex)    => errorRef.set(Some(Option(ex.getMessage).getOrElse("Login error")))
+                   state.session.get.flatMap { sess =>
+                     Abort.run[StorefrontError](state.facade.loginWithPassword(sess.token, email, pass)).flatMap {
+                       case Result.Success(res) => state.completeAuth(res)
+                       case Result.Failure(err) => errorRef.set(Some(err.message))
+                       case Result.Panic(ex)    => errorRef.set(Some(Option(ex.getMessage).getOrElse("Login error")))
+                     }
                    }
           _ <- busyRef.set(false)
         yield ()

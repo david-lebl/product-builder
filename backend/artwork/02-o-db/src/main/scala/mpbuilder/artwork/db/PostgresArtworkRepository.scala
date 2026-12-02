@@ -30,7 +30,8 @@ private[artwork] object ArtworkRows:
   ):
     def ownerValue: ArtworkOwner = (ownerKind, ownerLineIndex) match
       case ("OrderLineRef", Some(line)) => ArtworkOwner.OrderLineRef(SqlColumns.decoded("OrderId", OrderId(ownerRef)), line)
-      case _                            => ArtworkOwner.DraftSession(SqlColumns.decoded("DraftSession", NonEmptyString(ownerRef)))
+      case (kind, None)                 => ArtworkOwner.Draft(SqlColumns.decoded("Shopper", Shopper.fromStorage(kind, ownerRef)))
+      case (kind, Some(line))           => throw new IllegalStateException(s"Invalid owner row ($kind, $ownerRef, $line)")
 
     def statusValue: ArtworkStatus = status match
       case "PreflightPassed"  => ArtworkStatus.PreflightPassed
@@ -77,7 +78,7 @@ private[artwork] object ArtworkRows:
       PreflightCheckResult(kind, o)
 
   def ownerColumns(o: ArtworkOwner): (String, String, Option[Int]) = o match
-    case ArtworkOwner.DraftSession(sid)        => ("DraftSession", sid.value, None)
+    case ArtworkOwner.Draft(shopper)           => (shopper.storageKind, shopper.storageRef, None)
     case ArtworkOwner.OrderLineRef(oid, index) => ("OrderLineRef", oid.value, Some(index))
 
   def statusColumns(s: ArtworkStatus): (String, Option[NonEmptyString], Option[EmployeeId], Option[Instant]) = s match
@@ -200,6 +201,14 @@ private[artwork] final class PostgresArtworkRepository(db: Database) extends Art
 
   override def delete(id: ArtworkId): Unit < Async =
     db.tx(sql"DELETE FROM artwork.submissions WHERE id = $id".execute).unit
+
+  override def reassignDraftOwner(from: Shopper, to: Shopper): Int < Async =
+    db.tx(
+      sql"""UPDATE artwork.submissions
+            SET owner_kind = ${to.storageKind}, owner_ref = ${to.storageRef}, updated_at = now()
+            WHERE owner_kind = ${from.storageKind} AND owner_ref = ${from.storageRef} AND owner_line_index IS NULL""".execute
+        .map(_.toInt)
+    )
 
   def isEmpty: Boolean < Async =
     db.run(sql"SELECT count(*) FROM artwork.submissions".as[Long].run.map(_.head == 0L))

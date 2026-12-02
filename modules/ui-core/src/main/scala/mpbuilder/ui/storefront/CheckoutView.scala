@@ -120,8 +120,8 @@ final class CheckoutSession(
   def applyAccountPrefill(state: StorefrontState): Unit < Async =
     for
       cur <- state.currency.get
-      tok <- state.authSession.get.map(_.map(_.token))
-      res <- Abort.run[StorefrontError](state.client.getCheckoutOptions(source, cur, tok, None))
+      tok <- state.session.get.map(_.token)
+      res <- Abort.run[StorefrontError](state.facade.getCheckoutOptions(tok, source, cur, None))
       _ <- res match
              case Result.Success(opts) => applyPrefill(opts.prefill)
              case _                    => Kyo.unit
@@ -144,9 +144,9 @@ final class CheckoutSession(
   def refreshPreview(state: StorefrontState): Unit < Async =
     for
       cNow    <- state.currency.get
-      tNow    <- state.authSession.get.map(_.map(_.token))
+      tNow    <- state.session.get.map(_.token)
       promo   <- promoOverride.get.map(s => Option(s.trim).filter(_.nonEmpty))
-      optsRes <- Abort.run[StorefrontError](state.client.getCheckoutOptions(source, cNow, tNow, promo))
+      optsRes <- Abort.run[StorefrontError](state.facade.getCheckoutOptions(tNow, source, cNow, promo))
       _ <- optsRes.toMaybe.toOption match
              case Some(o) => optionsRef.set(Some(o)).andThen(reconcileSelections(o))
              case None    => Kyo.unit
@@ -164,7 +164,7 @@ final class CheckoutSession(
                         ),
                       )
                   }
-      prevRes <- Abort.run[StorefrontError](state.client.previewCheckout(source, cNow, choiceOpt, tNow, promo))
+      prevRes <- Abort.run[StorefrontError](state.facade.previewCheckout(tNow, source, cNow, choiceOpt, promo))
       _ <- prevRes match
              case Result.Success(prev) => previewRef.set(Some(prev)).andThen(errorRef.set(None))
              case Result.Failure(err)  => errorRef.set(Some(err.message))
@@ -202,8 +202,9 @@ final class CheckoutSession(
       payM <- selectedPay.get
       pr   <- promoOverride.get.map(s => Option(s.trim).filter(_.nonEmpty))
       nt   <- noteRef.get.map(s => Option(s.trim).filter(_.nonEmpty))
-      cust <- state.currentCustomer.get
-      tok  <- state.authSession.get.map(_.map(_.token))
+      sess <- state.session.get
+      cust  = sess.customer
+      tok   = sess.token
 
       valErrMsg <- state.i18n.now("checkout-validation-error")
 
@@ -238,7 +239,6 @@ final class CheckoutSession(
              case Left(msg) => errorRef.set(Some(msg))
              case Right((snap, billAddr, choice)) =>
                val cmd = SubmitCheckoutCmd(
-                 sessionToken = tok,
                  source = source,
                  customer = snap,
                  billingAddress = billAddr,
@@ -247,7 +247,7 @@ final class CheckoutSession(
                  promoCode = pr,
                  customerNote = nt,
                )
-               Abort.run[StorefrontError](state.client.submitCheckout(cmd)).flatMap {
+               Abort.run[StorefrontError](state.facade.submitCheckout(tok, cmd)).flatMap {
                  case Result.Success(conf) =>
                    for
                      _ <- confirmationRef.set(Some(conf))
@@ -286,8 +286,8 @@ object CheckoutSession:
   def init(state: StorefrontState, source: CheckoutSource): CheckoutSession < Async =
     for
       cur            <- state.currency.get
-      tok            <- state.authSession.get.map(_.map(_.token))
-      initialOptsRes <- Abort.run[StorefrontError](state.client.getCheckoutOptions(source, cur, tok, None))
+      tok            <- state.session.get.map(_.token)
+      initialOptsRes <- Abort.run[StorefrontError](state.facade.getCheckoutOptions(tok, source, cur, None))
       initOpts        = initialOptsRes.toMaybe.toOption
       initDelivOpt    = initOpts.flatMap(_.deliveryOptions.find(_.available))
       initPayOpt      = initOpts.flatMap(_.paymentOptions.find(_.available)).map(_.method).getOrElse(PaymentMethod.BankTransferQR)
@@ -727,8 +727,8 @@ object CheckoutView:
 
   /** Sign-in call-to-action for guests; a "signed in as" note once the customer is logged in. */
   private def accountPrompt(state: StorefrontState): UI =
-    state.authSession.render {
-      case None =>
+    state.session.render { sess =>
+      if !sess.isAuthenticated then
         div.cssClass("mp-checkout-login")
           .style(rowBetween.flexWrap(FlexWrap.wrap).gap(10.px).padding(12.px, 14.px).rounded(12.px).bg(brandSoft).border(1.px, brandBorder))(
             div.style(Style.column.gap(2.px).flexGrow(1.0).minWidth(200.px))(
@@ -742,9 +742,9 @@ object CheckoutView:
                 span(state.i18n.t("checkout-login-cta")),
               ),
           )
-      case Some(sess) =>
+      else
         div.style(Style.row.align(Alignment.center).gap(8.px).padding(10.px, 14.px).rounded(12.px).bg(emeraldSoft).border(1.px, emeraldBorder))(
-          span(state.i18n.t("checkout-logged-in-as", Dict("name" -> sess.displayName.map(_.value).getOrElse(""))))
+          span(state.i18n.t("checkout-logged-in-as", Dict("name" -> sess.displayNameOrEmpty)))
             .style(Style.fontSize(13.px).fontWeight(FontWeight.w600).color(emeraldInk)),
         )
     }

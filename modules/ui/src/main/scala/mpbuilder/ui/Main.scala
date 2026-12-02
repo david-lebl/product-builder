@@ -8,9 +8,10 @@ import mpbuilder.admin.port.BackofficeClient
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
 import mpbuilder.admin.theme.AdminTheme
 import mpbuilder.browser.BrowserGlue
+import mpbuilder.identity.{OtpChallengeId, OtpCode, SessionToken}
 import mpbuilder.sample.SampleShowcaseRuntime
 import mpbuilder.shared.{Currency, DesignId}
-import mpbuilder.ui.port.StorefrontClient
+import mpbuilder.storefront.StorefrontFacade
 import mpbuilder.ui.storefront.{AppRoute, StorefrontApp, StorefrontState}
 import mpbuilder.ui.theme.{AppTheme, ThemeController}
 import org.scalajs.dom
@@ -24,22 +25,29 @@ import scala.scalajs.js
   */
 object Main extends KyoApp:
 
+  private val StorefrontSessionStorageKey = "mpbuilder.storefront.sessionToken"
+
   private enum AppMode:
     case Storefront, Admin
 
-  private def bootSharedClients: (StorefrontClient, BackofficeClient) < Async =
+  private def bootSharedClients: (StorefrontFacade, OtpChallengeId => Option[OtpCode] < Async, BackofficeClient) < Async =
     BrowserGlue.apiBaseUrl() match
       case Some(base) =>
         Sync.defer(
-          (mpbuilder.httpclient.HttpClients.storefront(base), mpbuilder.httpclient.HttpClients.backoffice(base))
+          (
+            mpbuilder.httpclient.HttpClients.storefront(base),
+            (_: OtpChallengeId) => (None: Option[OtpCode] < Async),
+            mpbuilder.httpclient.HttpClients.backoffice(base),
+          )
         )
       case None => bootInMemoryClients
 
-  private def bootInMemoryClients: (StorefrontClient, BackofficeClient) < Async =
+  private def bootInMemoryClients: (StorefrontFacade, OtpChallengeId => Option[OtpCode] < Async, BackofficeClient) < Async =
     SampleShowcaseRuntime.make().map { rt =>
       (
-        StorefrontClient.fromFacade(rt.storefront, rt.otpInbox.codeFor),
-        BackofficeClient.fromFacade(rt.backoffice)
+        rt.storefront,
+        rt.otpInbox.codeFor,
+        BackofficeClient.fromFacade(rt.backoffice),
       )
     }
 
@@ -52,7 +60,7 @@ object Main extends KyoApp:
   ): Unit < Async =
     for
       lang     <- appI18n.currentLanguage
-      customer <- sfState.currentCustomer.get
+      customer <- sfState.session.get.map(_.customer)
       _        <- Sync.defer {
         def enc(v: String): String = js.URIUtils.encodeURIComponent(v)
         val theme                  = Option(dom.document.documentElement.getAttribute("data-theme")).getOrElse("system")
@@ -133,7 +141,7 @@ object Main extends KyoApp:
 
     for
       clients <- bootSharedClients
-      (sfClient, boClient) = clients
+      (sfFacade, demoOtp, boClient) = clients
       appI18n  <- AdminTranslations.init(initialLang)
       _        <- UI.runStylesheet(AdminTheme.adminStylesheet)
       _        <- Sync.defer(BrowserGlue.installDocumentCss(AppTheme.documentCss + AdminTheme.documentCss))
@@ -145,13 +153,16 @@ object Main extends KyoApp:
       _        <- I18n.let(appI18n.handle) {
         for
           sfState <- StorefrontState.init(
-            client = sfClient,
+            facade = sfFacade,
             i18n = appI18n,
             initialCurrency = Currency.CZK,
             initialRoute = initialSfRoute,
             onRouteChange = r => BrowserGlue.syncHash(AppRoute.toHash(r)),
             onLanguagePersist = BrowserGlue.persistLanguage,
-            theme = Some(themeCtl)
+            theme = Some(themeCtl),
+            demoOtpLookup = demoOtp,
+            loadStoredToken = () => Sync.defer(BrowserGlue.getStorage(StorefrontSessionStorageKey).flatMap(raw => SessionToken(raw).toOption)),
+            saveStoredToken = tok => Sync.defer(BrowserGlue.setStorage(StorefrontSessionStorageKey, tok.value)),
           )
           boState <- BackofficeState.init(
             client = boClient,

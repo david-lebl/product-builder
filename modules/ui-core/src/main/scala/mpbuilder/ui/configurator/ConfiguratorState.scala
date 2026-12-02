@@ -8,7 +8,6 @@ import mpbuilder.shared.*
 import mpbuilder.storefront.*
 import mpbuilder.ui.components.{ArtworkComponents, BrowserPickedFile, PriceMatrixStatus}
 import mpbuilder.ui.i18n.AppI18n
-import mpbuilder.ui.port.StorefrontClient
 
 /** Mutable-friendly draft state for a single component inside the product configurator. */
 final case class DraftComponent(
@@ -66,7 +65,7 @@ enum CartFeedback derives CanEqual:
 
 /** Reactive controller driving the shared Product Configurator (for both Storefront SPA and Calculator Widget). */
 final class ConfiguratorController(
-    val client: StorefrontClient,
+    val facade: StorefrontFacade,
     val catalogRef: SignalRef[ProductCatalog],
     val i18n: AppI18n,
     val currency: Signal[Currency],
@@ -90,7 +89,6 @@ final class ConfiguratorController(
     val productionNote: SignalRef[String],
     /** Validation/policy error message key+args shown when the most recent draft artwork upload is rejected. */
     val artworkError: SignalRef[Option[ConfiguratorController.ArtworkUploadIssue]],
-    val draftSessionId: NonEmptyString = NonEmptyString.unsafe("draft-session-ui"),
 ):
 
   def setDisplayCurrency(cur: Currency): Unit < Async =
@@ -292,23 +290,26 @@ final class ConfiguratorController(
       expectedTrim  = d.specs.dimensions.finishedBoundingBox
       expectedPages = d.specs.binding.map(_.totalPages)
       prevOpt       = d.artworks.get(key)
-      res <- Abort.run[StorefrontError](
-               client.uploadDraftArtwork(
-                 sessionId = draftSessionId,
-                 componentKey = key,
-                 expectedTrim = expectedTrim,
-                 expectedPages = expectedPages,
-                 payload = payload,
-                 sessionToken = tok,
-               )
-             )
+      res <- tok match
+               case None =>
+                 Kyo.lift(Result.Failure(StorefrontError.IdentityFailure(mpbuilder.identity.IdentityError.SessionNotFound)))
+               case Some(t) =>
+                 Abort.run[StorefrontError](
+                   facade.uploadDraftArtwork(
+                     sessionToken = t,
+                     componentKey = key,
+                     expectedTrimSize = expectedTrim,
+                     expectedPageCount = expectedPages,
+                     payload = payload,
+                   )
+                 )
       out <- res match
                case Result.Success(view) =>
                  for
                    _ <- artworkError.set(None)
-                   _ <- prevOpt match
-                          case Some(prev) => Abort.run[StorefrontError](client.deleteDraftArtwork(prev.id)).unit
-                          case None       => Kyo.unit
+                   _ <- (prevOpt, tok) match
+                          case (Some(prev), Some(t)) => Abort.run[StorefrontError](facade.deleteDraftArtwork(t, prev.id)).unit
+                          case _                     => Kyo.unit
                    _ <- draft.updateAndGet(cur =>
                           cur.copy(artworks = cur.artworks.updated(key, view), designs = updateDesigns(cur.designs))
                         )
@@ -357,11 +358,12 @@ final class ConfiguratorController(
 
   def removeDraftArtwork(key: ComponentKey): Unit < Async =
     for
-      _ <- artworkError.set(None)
-      d <- draft.get
-      _ <- d.artworks.get(key) match
-             case Some(existing) => Abort.run[StorefrontError](client.deleteDraftArtwork(existing.id)).unit
-             case None           => Kyo.unit
+      _   <- artworkError.set(None)
+      d   <- draft.get
+      tok <- sessionToken.current
+      _ <- (d.artworks.get(key), tok) match
+             case (Some(existing), Some(t)) => Abort.run[StorefrontError](facade.deleteDraftArtwork(t, existing.id)).unit
+             case _                         => Kyo.unit
       _ <- draft.updateAndGet(cur => cur.copy(artworks = cur.artworks - key, designs = cur.designs - key)).unit
     yield ()
 
@@ -402,7 +404,7 @@ final class ConfiguratorController(
         specs = d.specs,
       )
 
-  /** Refreshes compatible finishes, parameter limits, and live dual-price quote via `StorefrontClient`. */
+  /** Refreshes compatible finishes, parameter limits, and live dual-price quote via `StorefrontFacade`. */
   def recompute: Unit < Async =
     for
       d     <- draft.get
@@ -421,7 +423,7 @@ final class ConfiguratorController(
       _     <- if pruned.components != d.components then draft.set(pruned) else Kyo.unit
       cmd   <- buildConfigureCmd(pruned)
       res   <- Abort.run[StorefrontError](
-                 client.configureAndQuote(
+                 facade.configureAndQuote(
                    cmd = cmd,
                    currency = cur,
                    speed = pruned.speed,
@@ -477,7 +479,7 @@ final class ConfiguratorController(
                tiers   = PriceMatrixTiers.forAnchor(anchorQty)
                _      <- matrixKeyRef.set(Some(key))
                _      <- priceMatrix.set(PriceMatrixStatus.Loading)
-               matRes <- Abort.run[StorefrontError](client.quotePriceMatrix(cmd, tiers, cur, tok, promoCode = None))
+               matRes <- Abort.run[StorefrontError](facade.quotePriceMatrix(cmd, tiers, cur, tok, promoCode = None))
                latest <- matrixKeyRef.get
                _      <-
                  if latest.contains(key) then
@@ -505,7 +507,7 @@ final class ConfiguratorController(
                    val selectedIds = comp.finishes.map(_.finishId).toSet
                    for
                      finRes <- Abort.run[StorefrontError](
-                                 client.compatibleFinishes(
+                                 facade.compatibleFinishes(
                                    categoryId = d.categoryId,
                                    componentKey = comp.key,
                                    materialId = comp.materialId,
@@ -514,7 +516,7 @@ final class ConfiguratorController(
                                  )
                                )
                      limRes <- Abort.run[StorefrontError](
-                                 client.finishParameterLimits(
+                                 facade.finishParameterLimits(
                                    categoryId = d.categoryId,
                                    componentKey = comp.key,
                                    materialId = comp.materialId,
@@ -577,7 +579,7 @@ object ConfiguratorController:
     }
 
   def init(
-      client: StorefrontClient,
+      facade: StorefrontFacade,
       catalog: ProductCatalog,
       i18n: AppI18n,
       currency: Signal[Currency],
@@ -616,7 +618,7 @@ object ConfiguratorController:
       noteRef     <- Signal.initRef("")
       artErrRef   <- Signal.initRef[Option[ArtworkUploadIssue]](None)
       ctrl        = new ConfiguratorController(
-                      client,
+                      facade,
                       catalogRef,
                       i18n,
                       currency,

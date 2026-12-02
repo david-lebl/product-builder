@@ -89,7 +89,7 @@ class SampleEndToEndShowcaseSpec extends Test[Any]:
         artSub <- artSvc.upload(
                     UploadArtworkCmd(
                       artworkId = artId,
-                      owner = ArtworkOwner.DraftSession(NonEmptyString.unsafe("sess-1")),
+                      owner = ArtworkOwner.Draft(Shopper.Guest(GuestId.unsafe("sess-1"))),
                       componentKey = ComponentKey.Main,
                       file = ArtworkFileUpload(
                         fileName = NonEmptyString.unsafe("rollup-banner-100x200.pdf"),

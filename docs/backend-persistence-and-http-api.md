@@ -9,10 +9,11 @@
 
 ```
               Kyo UI (ui / ui-admin / ui-calculator)
-                         │  StorefrontClient / BackofficeClient (unchanged ports)
+                         │  StorefrontFacade / BackofficeClient
           ┌──────────────┴───────────────┐
  Mode A: static (default)        Mode B: window.__API_BASE_URL__ set
- fromFacade(SampleShowcaseRuntime)  fromFacade(HttpStorefrontFacade / HttpBackofficeFacade)
+ SampleShowcaseRuntime.storefront   HttpStorefrontFacade /
+   / BackofficeClient.fromFacade     BackofficeClient.fromFacade(HttpBackofficeFacade)
                                          │  JSON over HTTP (kyo-schema); fetch in the browser,
                                          │  kyo-http client on the JVM
                                          ▼
@@ -28,8 +29,7 @@
                           └─ PostgreSQL adapters (backend/<ctx>/02-o-db, kyo-sql)
 ```
 
-The facades already speak Kyo (`A < (Async & Abort[E])`), so `StorefrontClient.fromFacade` /
-`BackofficeClient.fromFacade` are plain pass-throughs. The HTTP clients **implement the same facade
+Storefront UI talks directly to `StorefrontFacade`, while backoffice still uses `BackofficeClient.fromFacade`. The HTTP clients **implement the same facade
 traits**, so the JVM test-suite drives the real server through the very same client code the browser
 uses (only the raw transport differs).
 
@@ -171,8 +171,9 @@ server instead (CI, or a Docker VM that cannot forward published ports).
   in use), else 400. kyo-http maps one concrete error type to one status, so each route module declares one
   envelope case class per status (`BadRequest`, `Unauthorized`, …) with that same wire shape. Clients decode
   the typed error back, so UI error handling is identical in both modes.
-* **Auth** is `Authorization: Bearer <SessionToken>`; optional on storefront pricing/cart/checkout
-  endpoints (enables B2B pricing & prefill), required on `/me/**` and all `/admin/**` except login.
+* **Auth** is `Authorization: Bearer <SessionToken>`.
+  * **Storefront sessions**: `POST /api/v1/storefront/session` starts an anonymous guest session (`ShopperSession`, `Shopper.Guest`) or resumes a valid shopper session (and re-issues a fresh guest if missing/expired/invalid); `GET /api/v1/storefront/session` requires a shopper bearer token. Pricing/catalog/delivery endpoints accept an optional shopper token (for B2B pricing/eligibility), while all stateful endpoints (`/carts/**`, `/checkout/**`, `/artwork/drafts/**`, `/me/**`) require a valid shopper token (`401` when missing/invalid, `403` `NotAShopperSession` for staff tokens). Draft artworks are owned by the session's `Shopper` (`Shopper.Guest` or `Shopper.Customer`) and checked on read, re-upload, delete, add-to-cart, and checkout. `POST /api/v1/storefront/auth/login` and `/auth/otp/verify` accept the active guest token in `Authorization`, verify credentials before upgrading, transfer owned draft artworks (`ArtworkService.transferDrafts`), revoke the superseded guest token, and return `SignedIn`; `POST /api/v1/storefront/auth/logout` revokes the current token and returns a fresh guest `AuthSession`. `/me/**` requires an authenticated customer session.
+  * **Backoffice**: bearer token required on all `/admin/**` routes except login (`Operator` / `Prepress` / `Manager` / `Admin` RBAC).
 * **CORS** is kyo-http's server-wide policy (preflights answered for every route); one origin or `*`.
 * **Prices are never accepted from the client.** Requests carry configurations (`ConfigureProductCmd`)
   and IDs; the server prices them. Cart lines are priced at add-to-cart time; a quick-order checkout
@@ -210,8 +211,8 @@ server instead (CI, or a Docker VM that cannot forward published ports).
 
 * Password hashing is salted SHA-256 (unchanged from the identity core) — switch to Argon2/bcrypt
   before production.
-* Blob downloads are not access-controlled (keys are unguessable-ish but not secret), and
-  `DELETE /artwork/drafts/{id}` is unauthenticated until the single storefront-session work lands.
+* Blob downloads are not access-controlled (keys are unguessable-ish but not secret); draft artwork
+  mutations (`GET`/`POST`/`DELETE /artwork/drafts/{id}`) require the owning shopper session.
 * Uploads travel as base64 inside JSON (HTTP max content length derived from `ArtworkStoragePolicy.default.maxHttpRequestBytes`);
   a multipart or presigned upload endpoint is the next step for larger print files.
 * The generated `/openapi.json` inlines every body/error schema per route (~9 MB); Swagger UI loads it,

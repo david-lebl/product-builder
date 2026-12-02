@@ -4,9 +4,9 @@ import kyo.*
 import mpbuilder.browser.BrowserGlue
 import mpbuilder.sample.SampleShowcaseRuntime
 import mpbuilder.shared.{CategoryId, Currency, Language}
+import mpbuilder.storefront.StorefrontFacade
 import mpbuilder.ui.calculator.{CalculatorConfig, CalculatorView}
 import mpbuilder.ui.i18n.Translations
-import mpbuilder.ui.port.StorefrontClient
 import mpbuilder.ui.theme.AppTheme
 import scala.scalajs.js
 import scala.scalajs.js.annotation.{JSExport, JSExportTopLevel}
@@ -70,13 +70,13 @@ object CalculatorWidget:
     }
     BrowserGlue.apiBaseUrl(explicit)
 
-  private def bootClient(raw: js.UndefOr[js.Dynamic]): StorefrontClient < Async =
+  private def bootFacade(raw: js.UndefOr[js.Dynamic]): StorefrontFacade < Async =
     apiBaseUrl(raw) match
       case Some(base) => Sync.defer(mpbuilder.httpclient.HttpClients.storefront(base))
-      case None       => bootSampleClient
+      case None       => bootSampleFacade
 
-  private def bootSampleClient: StorefrontClient < Async =
-    SampleShowcaseRuntime.make().map(rt => StorefrontClient.fromFacade(rt.storefront, rt.otpInbox.codeFor))
+  private def bootSampleFacade: StorefrontFacade < Async =
+    SampleShowcaseRuntime.make().map(_.storefront)
 
   @JSExport
   def mount(selector: String, config: js.UndefOr[js.Dynamic] = js.undefined): Unit =
@@ -85,7 +85,7 @@ object CalculatorWidget:
     val program: Unit < Async =
       Scope.run {
         for
-          client  <- bootClient(config)
+          facade  <- bootFacade(config)
           appI18n <- Translations.init(parsed.initialLanguage)
           _       <- {
             if !stylesheetInjected then
@@ -95,7 +95,7 @@ object CalculatorWidget:
           _ <- I18n.let(appI18n.handle) {
             for
               ui <- CalculatorView.render(
-                client = client,
+                facade = facade,
                 i18n = appI18n,
                 config = parsed,
                 onCopyText = BrowserGlue.copyToClipboardEffect,

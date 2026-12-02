@@ -33,7 +33,8 @@ class BackofficeFacadeSpec extends Test[Any]:
         sf       <- Env.get[StorefrontFacade]
         bo       <- Env.get[BackofficeFacade]
         // Customer session must be rejected by Backoffice
-        custAuth <- sf.loginWithPassword(customerEmail, customerPass)
+        guest    <- sf.startSession
+        custAuth <- sf.loginWithPassword(guest.token, customerEmail, customerPass)
         custDash <- bo.getDashboardSummary(custAuth.session.token).either
         custLogin <- bo.loginStaff(customerEmail, customerPass).either
 
@@ -127,9 +128,10 @@ class BackofficeFacadeSpec extends Test[Any]:
                      ),
                      currency = Currency.CZK,
                    )
+        guest   <- sf.startSession
         confirm <- sf.submitCheckout(
+                     guest.token,
                      SubmitCheckoutCmd(
-                       sessionToken = None,
                        source = CheckoutSource.QuickSingleLine(item),
                        customer = OrderCustomerSnapshot(
                          customerId = None,
@@ -146,7 +148,7 @@ class BackofficeFacadeSpec extends Test[Any]:
                        deliveryChoice = DeliveryOptionChoice.ShopPickup(SampleDeliveryCatalog.shopPragueId),
                        paymentMethod = PaymentMethod.BankTransferQR,
                        customerNote = Some("Call when ready"),
-                     )
+                     ),
                    )
         orderId  = confirm.order.id
 
@@ -397,9 +399,10 @@ class BackofficeFacadeSpec extends Test[Any]:
     "Customer self-service address editing, payment instructions re-view, and artwork re-upload" in {
       for
         sf      <- Env.get[StorefrontFacade]
-        auth    <- sf.loginWithPassword(customerEmail, customerPass)
+        guest   <- sf.startSession
+        auth    <- sf.loginWithPassword(guest.token, customerEmail, customerPass)
         tok      = auth.session.token
-        cust0    = auth.customer.get
+        cust0    = auth.session.customer.get
 
         // 1. Update billing + multiple delivery addresses with default index
         newBill  = cust0.billingAddress.copy(street = NonEmptyString.unsafe("Na Příkopě 22"))

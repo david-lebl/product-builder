@@ -53,21 +53,32 @@ class ArtworkRepositoryContractSpec extends Test[Any]:
           assert(back4.contains(rejected))
       }
 
-      "find by owner distinguishes draft sessions and order lines" in {
-        val draft = seeds.head.copy(id = ArtworkId.unsafe("art-draft-x"), owner = ArtworkOwner.DraftSession(NonEmptyString.unsafe("sess-42")))
-        val line0 = seeds.head.copy(id = ArtworkId.unsafe("art-l0"), owner = ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-x"), 0))
-        val line1 = seeds.head.copy(id = ArtworkId.unsafe("art-l1"), owner = ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-x"), 1))
+      "find by owner distinguishes guest drafts, customer drafts with the same ref, and order lines, and transfers drafts" in {
+        val guestShopper = Shopper.Guest(GuestId.unsafe("same-42"))
+        val custShopper  = Shopper.Customer(CustomerId.unsafe("same-42"))
+        val draftGuest   = seeds.head.copy(id = ArtworkId.unsafe("art-draft-g"), owner = ArtworkOwner.Draft(guestShopper))
+        val draftCust    = seeds.head.copy(id = ArtworkId.unsafe("art-draft-c"), owner = ArtworkOwner.Draft(custShopper))
+        val line0        = seeds.head.copy(id = ArtworkId.unsafe("art-l0"), owner = ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-x"), 0))
+        val line1        = seeds.head.copy(id = ArtworkId.unsafe("art-l1"), owner = ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-x"), 1))
         for
           repo  <- fresh
-          _     <- Kyo.foreachDiscard(List(draft, line0, line1))(repo.save)
-          d     <- repo.findByOwner(ArtworkOwner.DraftSession(NonEmptyString.unsafe("sess-42")))
+          _     <- Kyo.foreachDiscard(List(draftGuest, draftCust, line0, line1))(repo.save)
+          gList <- repo.findByOwner(ArtworkOwner.Draft(guestShopper))
+          cList <- repo.findByOwner(ArtworkOwner.Draft(custShopper))
           l1    <- repo.findByOwner(ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-x"), 1))
-          _     <- repo.delete(draft.id)
-          dGone <- repo.findByOwner(ArtworkOwner.DraftSession(NonEmptyString.unsafe("sess-42")))
+          moved <- repo.reassignDraftOwner(guestShopper, custShopper)
+          gPost <- repo.findByOwner(ArtworkOwner.Draft(guestShopper))
+          cPost <- repo.findByOwner(ArtworkOwner.Draft(custShopper))
+          _     <- repo.delete(draftCust.id)
+          cRem  <- repo.findByOwner(ArtworkOwner.Draft(custShopper))
         yield
-          assert(d.map(_.id) == List(draft.id))
+          assert(gList.map(_.id) == List(draftGuest.id))
+          assert(cList.map(_.id) == List(draftCust.id))
           assert(l1.map(_.id) == List(line1.id))
-          assert(dGone.isEmpty)
+          assert(moved == 1)
+          assert(gPost.isEmpty)
+          assert(cPost.map(_.id).toSet == Set(draftGuest.id, draftCust.id))
+          assert(cRem.map(_.id) == List(draftGuest.id))
       }
     }
 

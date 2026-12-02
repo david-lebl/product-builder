@@ -11,7 +11,6 @@ import mpbuilder.storefront.*
 import mpbuilder.ui.components.{ArtworkComponents, BrowserPickedFile, PriceMatrixStatus, ProductionNoteEditor}
 import mpbuilder.ui.configurator.*
 import mpbuilder.ui.i18n.AppI18n
-import mpbuilder.ui.port.StorefrontClient
 
 enum AppRoute:
   case Catalog
@@ -43,14 +42,13 @@ object AppRoute:
 
 /** Reactive storefront coordinator holding navigation, currency, auth, cart, configurator & account state. */
 final class StorefrontState(
-    val client: StorefrontClient,
+    val facade: StorefrontFacade,
     val catalogRef: SignalRef[ProductCatalog],
     val listingsRef: SignalRef[List[ShowcaseListing]],
     val i18n: AppI18n,
     val route: SignalRef[AppRoute],
     val currency: SignalRef[Currency],
-    val authSession: SignalRef[Option[AuthSession]],
-    val currentCustomer: SignalRef[Option[CustomerView]],
+    val session: SignalRef[ShopperSession],
     val cart: SignalRef[Option[CartView]],
     val cartDrawerOpen: SignalRef[Boolean],
     val authModalOpen: SignalRef[Boolean],
@@ -76,10 +74,18 @@ final class StorefrontState(
     val onRouteChange: AppRoute => Unit < Sync,
     val onLanguagePersist: Language => Unit < Sync,
     val theme: mpbuilder.ui.theme.ThemeController,
+    val demoOtpLookup: OtpChallengeId => Option[OtpCode] < Async,
+    private val saveStoredToken: SessionToken => Unit < Sync,
 ):
 
-  def sessionTokenSignal: Signal[Option[SessionToken]] =
-    authSession.map(_.map(_.token))
+  def currentCustomer: Signal[Option[CustomerView]] =
+    session.map(_.customer)
+
+  def sessionTokenSignal: Signal[SessionToken] =
+    session.map(_.token)
+
+  def optionalTokenSignal: Signal[Option[SessionToken]] =
+    session.map(s => Some(s.token))
 
   def cartItemCountSignal: Signal[Int] =
     cart.map(_.map(_.lines.map(_.copies.value).sum).getOrElse(0))
@@ -151,8 +157,8 @@ final class StorefrontState(
 
   def refreshCatalog: Unit < Async =
     for
-      cat  <- client.getCatalog
-      list <- client.listShowcaseListings
+      cat  <- facade.getCatalog
+      list <- facade.listShowcaseListings
       _    <- catalogRef.set(cat)
       _    <- listingsRef.set(list.sortBy(_.sortOrder))
       _    <- configurator.updateCatalog(cat)
@@ -220,12 +226,12 @@ final class StorefrontState(
   private def quotePresetMatrix(cat: ProductCategory, preset: CategoryPreset): PriceMatrixStatus < Async =
     for
       cur <- currency.get
-      tok <- authSession.get.map(_.map(_.token))
+      tok <- session.get.map(s => Some(s.token))
       d    = ConfiguratorController.draftFromPreset(cat, preset)
       cmd <- configurator.buildConfigureCmd(d)
       tiers = PriceMatrixTiers.forAnchor(preset.defaultSpecs.quantity.value)
       res <- Abort
-               .run[StorefrontError](client.quotePriceMatrix(cmd, tiers, cur, tok, promoCode = None))
+               .run[StorefrontError](facade.quotePriceMatrix(cmd, tiers, cur, tok, promoCode = None))
                .map {
                  case Result.Success(m)   => PriceMatrixStatus.Ready(m)
                  case Result.Failure(err) => PriceMatrixStatus.Failed(err)
@@ -249,11 +255,11 @@ final class StorefrontState(
   ): QuoteStatus < Async =
     for
       cur  <- currency.get
-      tok  <- authSession.get.map(_.map(_.token))
+      tok  <- session.get.map(s => Some(s.token))
       lang <- i18n.currentLanguage
       status <- Abort
                   .run[StorefrontError](
-                    client.pricePreset(
+                    facade.pricePreset(
                       categoryId = categoryId,
                       presetId = preset.id,
                       currency = cur,
@@ -300,10 +306,10 @@ final class StorefrontState(
 
   // ── Auth & Account ─────────────────────────────────────────────────────────
 
-  def completeAuth(result: AuthResult): Unit < Async =
+  def completeAuth(result: SignedIn): Unit < Async =
     for
-      _ <- authSession.set(Some(result.session))
-      _ <- currentCustomer.set(result.customer)
+      _ <- session.set(result.session)
+      _ <- saveStoredToken(result.session.token)
       _ <- authModalOpen.set(false)
       _ <- configurator.recompute
       r <- route.get
@@ -313,94 +319,85 @@ final class StorefrontState(
              case AppRoute.Checkout(_) =>
                checkoutSession.get.flatMap(_.map(_.applyAccountPrefill(this)).getOrElse(Kyo.unit))
              case _ => Kyo.unit
-      msg <- i18n.now("auth-welcome-toast", Dict("name" -> result.session.displayName.map(_.value).getOrElse("")))
+      msg <- i18n.now("auth-welcome-toast", Dict("name" -> result.session.displayNameOrEmpty))
       _   <- showToast(msg)
     yield ()
 
   def signOut: Unit < Async =
     for
-      sessOpt <- authSession.get
-      _ <- sessOpt match
-             case Some(s) => client.logout(s.token)
-             case None    => Kyo.unit
-      _ <- authSession.set(None)
-      _ <- currentCustomer.set(None)
-      _ <- orders.set(Nil)
-      _ <- orderArtworks.set(Map.empty)
-      _ <- paymentModal.set(None)
-      _ <- configurator.recompute
-      r <- route.get
-      _ <- r match
-             case AppRoute.ProductDetail(catId) => refreshPresetQuotes(catId)
-             case AppRoute.Checkout(_) =>
-               checkoutSession.get.flatMap(_.map(_.refreshPreview(this)).getOrElse(Kyo.unit))
-             case _ => Kyo.unit
-      msg <- i18n.now("auth-signed-out-toast")
-      _   <- showToast(msg)
+      cur        <- session.get
+      freshGuest <- facade.logout(cur.token)
+      _          <- session.set(ShopperSession(freshGuest, None))
+      _          <- saveStoredToken(freshGuest.token)
+      _          <- orders.set(Nil)
+      _          <- orderArtworks.set(Map.empty)
+      _          <- paymentModal.set(None)
+      _          <- configurator.recompute
+      r          <- route.get
+      _          <- r match
+                      case AppRoute.ProductDetail(catId) => refreshPresetQuotes(catId)
+                      case AppRoute.Checkout(_) =>
+                        checkoutSession.get.flatMap(_.map(_.refreshPreview(this)).getOrElse(Kyo.unit))
+                      case _ => Kyo.unit
+      msg        <- i18n.now("auth-signed-out-toast")
+      _          <- showToast(msg)
     yield ()
 
   def refreshOrders: Unit < Async =
-    for
-      sessOpt <- authSession.get
-      _ <- sessOpt match
-             case None =>
-               orders.set(Nil).andThen(orderArtworks.set(Map.empty))
-             case Some(sess) =>
-               Abort.run[StorefrontError](client.listMyOrders(sess.token)).flatMap {
-                 case Result.Success(list) =>
-                   for
-                     _ <- orders.set(list)
-                     artPairs <- Kyo.foreach(list) { ord =>
-                                   Abort.run[StorefrontError](client.listOrderArtworks(sess.token, ord.id)).map {
-                                     case Result.Success(arts) => ord.id -> arts
-                                     case _                    => ord.id -> Nil
-                                   }
-                                 }
-                     _ <- orderArtworks.set(artPairs.toMap)
-                   yield ()
-                 case _ =>
-                   orders.set(Nil).andThen(orderArtworks.set(Map.empty))
-               }
-    yield ()
+    session.get.flatMap { sess =>
+      if !sess.isAuthenticated then orders.set(Nil).andThen(orderArtworks.set(Map.empty))
+      else
+        Abort.run[StorefrontError](facade.listMyOrders(sess.token)).flatMap {
+          case Result.Success(list) =>
+            for
+              _ <- orders.set(list)
+              artPairs <- Kyo.foreach(list) { ord =>
+                            Abort.run[StorefrontError](facade.listOrderArtworks(sess.token, ord.id)).map {
+                              case Result.Success(arts) => ord.id -> arts
+                              case _                    => ord.id -> Nil
+                            }
+                          }
+              _ <- orderArtworks.set(artPairs.toMap)
+            yield ()
+          case _ =>
+            orders.set(Nil).andThen(orderArtworks.set(Map.empty))
+        }
+    }
 
   def updateMyAddresses(
       billingAddress: Address,
       shippingAddresses: List[Address],
       defaultShippingIndex: Option[Int],
   ): Unit < Async =
-    for
-      sessOpt <- authSession.get
-      _ <- sessOpt match
-             case None => Kyo.unit
-             case Some(sess) =>
-               Abort
-                 .run[StorefrontError](
-                   client.updateMyAddresses(sess.token, billingAddress, shippingAddresses, defaultShippingIndex)
-                 )
-                 .flatMap {
-                   case Result.Success(updated) =>
-                     for
-                       _   <- currentCustomer.set(Some(updated))
-                       msg <- i18n.now("account-addresses-saved")
-                       _   <- showToast(msg)
-                     yield ()
-                   case Result.Failure(err) => showToast(err.message)
-                   case Result.Panic(ex)    => showToast(Option(ex.getMessage).getOrElse("Error"))
-                 }
-    yield ()
+    session.get.flatMap { sess =>
+      if !sess.isAuthenticated then Kyo.unit
+      else
+        Abort
+          .run[StorefrontError](
+            facade.updateMyAddresses(sess.token, billingAddress, shippingAddresses, defaultShippingIndex)
+          )
+          .flatMap {
+            case Result.Success(updated) =>
+              for
+                _   <- session.updateAndGet(_.copy(customer = Some(updated))).unit
+                msg <- i18n.now("account-addresses-saved")
+                _   <- showToast(msg)
+              yield ()
+            case Result.Failure(err) => showToast(err.message)
+            case Result.Panic(ex)    => showToast(Option(ex.getMessage).getOrElse("Error"))
+          }
+    }
 
   def openPaymentInstructions(order: OrderView): Unit < Async =
-    for
-      sessOpt <- authSession.get
-      _ <- sessOpt match
-             case None => Kyo.unit
-             case Some(sess) =>
-               Abort.run[StorefrontError](client.getOrderPaymentInstructions(sess.token, order.id)).flatMap {
-                 case Result.Success(instr) => paymentModal.set(Some((order, instr)))
-                 case Result.Failure(err)   => showToast(err.message)
-                 case Result.Panic(ex)      => showToast(Option(ex.getMessage).getOrElse("Error"))
-               }
-    yield ()
+    session.get.flatMap { sess =>
+      if !sess.isAuthenticated then Kyo.unit
+      else
+        Abort.run[StorefrontError](facade.getOrderPaymentInstructions(sess.token, order.id)).flatMap {
+          case Result.Success(instr) => paymentModal.set(Some((order, instr)))
+          case Result.Failure(err)   => showToast(err.message)
+          case Result.Panic(ex)      => showToast(Option(ex.getMessage).getOrElse("Error"))
+        }
+    }
 
   def closePaymentInstructions: Unit < Sync =
     paymentModal.set(None)
@@ -410,34 +407,32 @@ final class StorefrontState(
       artworkId: ArtworkId,
       fileName: NonEmptyString,
   ): Unit < Async =
-    for
-      sessOpt <- authSession.get
-      _ <- sessOpt match
-             case None => Kyo.unit
-             case Some(sess) =>
-               Abort
-                 .run[StorefrontError](
-                   client.reuploadOrderArtwork(
-                     sessionToken = sess.token,
-                     orderId = orderId,
-                     artworkId = artworkId,
-                     fileName = fileName,
-                     resolutionDpi = 300,
-                     bleedMm = 3,
-                     colorSpace = mpbuilder.artwork.ColorSpace.CMYK,
-                   )
-                 )
-                 .flatMap {
-                   case Result.Success(_) =>
-                     for
-                       _   <- refreshOrders
-                       msg <- i18n.now("account-artwork-reuploaded")
-                       _   <- showToast(msg)
-                     yield ()
-                   case Result.Failure(err) => showToast(err.message)
-                   case Result.Panic(ex)    => showToast(Option(ex.getMessage).getOrElse("Error"))
-                 }
-    yield ()
+    session.get.flatMap { sess =>
+      if !sess.isAuthenticated then Kyo.unit
+      else
+        Abort
+          .run[StorefrontError](
+            facade.reuploadOrderArtwork(
+              sessionToken = sess.token,
+              orderId = orderId,
+              artworkId = artworkId,
+              fileName = fileName,
+              resolutionDpi = 300,
+              bleedMm = 3,
+              colorSpace = mpbuilder.artwork.ColorSpace.CMYK,
+            )
+          )
+          .flatMap {
+            case Result.Success(_) =>
+              for
+                _   <- refreshOrders
+                msg <- i18n.now("account-artwork-reuploaded")
+                _   <- showToast(msg)
+              yield ()
+            case Result.Failure(err) => showToast(err.message)
+            case Result.Panic(ex)    => showToast(Option(ex.getMessage).getOrElse("Error"))
+          }
+    }
 
   def uploadOrderLineArtwork(
       orderId: OrderId,
@@ -447,27 +442,25 @@ final class StorefrontState(
       expectedPages: Option[Int],
       file: BrowserPickedFile,
   ): Unit < Async =
-    for
-      sessOpt <- authSession.get
-      _ <- sessOpt match
-             case None => Kyo.unit
-             case Some(sess) =>
-               val payload = ArtworkComponents.toUploadPayload(file, expectedTrim, expectedPages)
-               Abort
-                 .run[StorefrontError](
-                   client.uploadOrderLineArtwork(sess.token, orderId, lineIndex, componentKey, payload)
-                 )
-                 .flatMap {
-                   case Result.Success(_) =>
-                     for
-                       _   <- refreshOrders
-                       msg <- i18n.now("account-artwork-uploaded")
-                       _   <- showToast(msg)
-                     yield ()
-                   case Result.Failure(err) => showToast(err.message)
-                   case Result.Panic(ex)    => showToast(Option(ex.getMessage).getOrElse("Error"))
-                 }
-    yield ()
+    session.get.flatMap { sess =>
+      if !sess.isAuthenticated then Kyo.unit
+      else
+        val payload = ArtworkComponents.toUploadPayload(file, expectedTrim, expectedPages)
+        Abort
+          .run[StorefrontError](
+            facade.uploadOrderLineArtwork(sess.token, orderId, lineIndex, componentKey, payload)
+          )
+          .flatMap {
+            case Result.Success(_) =>
+              for
+                _   <- refreshOrders
+                msg <- i18n.now("account-artwork-uploaded")
+                _   <- showToast(msg)
+              yield ()
+            case Result.Failure(err) => showToast(err.message)
+            case Result.Panic(ex)    => showToast(Option(ex.getMessage).getOrElse("Error"))
+          }
+    }
 
   def reuploadOrderArtworkFile(
       orderId: OrderId,
@@ -476,27 +469,25 @@ final class StorefrontState(
       expectedPages: Option[Int],
       file: BrowserPickedFile,
   ): Unit < Async =
-    for
-      sessOpt <- authSession.get
-      _ <- sessOpt match
-             case None => Kyo.unit
-             case Some(sess) =>
-               val payload = ArtworkComponents.toUploadPayload(file, expectedTrim, expectedPages)
-               Abort
-                 .run[StorefrontError](
-                   client.reuploadOrderArtworkPayload(sess.token, orderId, artworkId, payload)
-                 )
-                 .flatMap {
-                   case Result.Success(_) =>
-                     for
-                       _   <- refreshOrders
-                       msg <- i18n.now("account-artwork-reuploaded")
-                       _   <- showToast(msg)
-                     yield ()
-                   case Result.Failure(err) => showToast(err.message)
-                   case Result.Panic(ex)    => showToast(Option(ex.getMessage).getOrElse("Error"))
-                 }
-    yield ()
+    session.get.flatMap { sess =>
+      if !sess.isAuthenticated then Kyo.unit
+      else
+        val payload = ArtworkComponents.toUploadPayload(file, expectedTrim, expectedPages)
+        Abort
+          .run[StorefrontError](
+            facade.reuploadOrderArtworkPayload(sess.token, orderId, artworkId, payload)
+          )
+          .flatMap {
+            case Result.Success(_) =>
+              for
+                _   <- refreshOrders
+                msg <- i18n.now("account-artwork-reuploaded")
+                _   <- showToast(msg)
+              yield ()
+            case Result.Failure(err) => showToast(err.message)
+            case Result.Panic(ex)    => showToast(Option(ex.getMessage).getOrElse("Error"))
+          }
+    }
 
   def notifyLinkCopied(url: String): Unit < Async =
     i18n.now("cfg-artwork-link-copied").flatMap(showToast)
@@ -510,9 +501,9 @@ final class StorefrontState(
         for
           seq <- idSeq.updateAndGet(_ + 1)
           cur <- currency.get
-          tok <- authSession.get.map(_.map(_.token))
+          tok <- session.get.map(_.token)
           cid  = CartId.unsafe(s"cart-ui-$seq")
-          c   <- client.createCart(cid, cur, tok)
+          c   <- facade.createCart(tok, cid, cur)
           _   <- cart.set(Some(c))
         yield c.id
     }
@@ -523,13 +514,13 @@ final class StorefrontState(
       _   <- cartError.set(None)
       cmd <- configurator.buildConfigureCmd(d)
       cur <- currency.get
-      tok <- authSession.get.map(_.map(_.token))
+      tok <- session.get.map(_.token)
       artIds = d.artworks.view.mapValues(_.id).toMap
       note <- configurator.currentProductionNote
       res <- Abort.run[StorefrontError] {
                for
                  cid     <- ensureCartId
-                 updated <- client.addConfiguredProductToCart(cid, cmd, cur, d.speed, Quantity.one, tok, artIds, note)
+                 updated <- facade.addConfiguredProductToCart(tok, cid, cmd, cur, d.speed, Quantity.one, artIds, note)
                yield updated
              }
       ok <- res match
@@ -593,10 +584,12 @@ final class StorefrontState(
       cart.get.flatMap {
         case None => Kyo.unit
         case Some(c) =>
-          Abort.run[StorefrontError](client.updateCartLineCopies(c.id, lineId, Quantity.unsafe(copies))).flatMap {
-            case Result.Success(updated) => cart.set(Some(updated))
-            case Result.Failure(err)     => cartError.set(Some(err.message))
-            case _                       => Kyo.unit
+          session.get.flatMap { sess =>
+            Abort.run[StorefrontError](facade.updateCartLineCopies(sess.token, c.id, lineId, Quantity.unsafe(copies))).flatMap {
+              case Result.Success(updated) => cart.set(Some(updated))
+              case Result.Failure(err)     => cartError.set(Some(err.message))
+              case _                       => Kyo.unit
+            }
           }
       }
 
@@ -605,19 +598,21 @@ final class StorefrontState(
     cart.get.flatMap {
       case None => false
       case Some(c) =>
-        Abort.run[StorefrontError](client.updateCartLineProductionNote(c.id, lineId, note)).flatMap {
-          case Result.Success(updated) => cart.set(Some(updated)).andThen(true)
-          case Result.Failure(err)     => cartError.set(Some(err.message)).andThen(false)
-          case Result.Panic(ex)        => cartError.set(Some(Option(ex.getMessage).getOrElse("Cart error"))).andThen(false)
+        session.get.flatMap { sess =>
+          Abort.run[StorefrontError](facade.updateCartLineProductionNote(sess.token, c.id, lineId, note)).flatMap {
+            case Result.Success(updated) => cart.set(Some(updated)).andThen(true)
+            case Result.Failure(err)     => cartError.set(Some(err.message)).andThen(false)
+            case Result.Panic(ex)        => cartError.set(Some(Option(ex.getMessage).getOrElse("Cart error"))).andThen(false)
+          }
         }
     }
 
   /** Saves an order line's production instructions (allowed until the order is accepted). */
   def updateOrderLineProductionNote(orderId: OrderId, lineId: OrderLineId, note: Option[String]): Boolean < Async =
-    authSession.get.flatMap {
-      case None => false
-      case Some(sess) =>
-        Abort.run[StorefrontError](client.updateMyOrderLineProductionNote(sess.token, orderId, lineId, note)).flatMap {
+    session.get.flatMap { sess =>
+      if !sess.isAuthenticated then false
+      else
+        Abort.run[StorefrontError](facade.updateMyOrderLineProductionNote(sess.token, orderId, lineId, note)).flatMap {
           case Result.Success(updated) =>
             for
               _   <- orders.updateAndGet(_.map(o => if o.id == updated.id then updated else o)).unit
@@ -633,10 +628,12 @@ final class StorefrontState(
     cart.get.flatMap {
       case None => Kyo.unit
       case Some(c) =>
-        Abort.run[StorefrontError](client.removeCartLine(c.id, lineId)).flatMap {
-          case Result.Success(updated) => cart.set(Some(updated))
-          case Result.Failure(err)     => cartError.set(Some(err.message))
-          case _                       => Kyo.unit
+        session.get.flatMap { sess =>
+          Abort.run[StorefrontError](facade.removeCartLine(sess.token, c.id, lineId)).flatMap {
+            case Result.Success(updated) => cart.set(Some(updated))
+            case Result.Failure(err)     => cartError.set(Some(err.message))
+            case _                       => Kyo.unit
+          }
         }
     }
 
@@ -644,10 +641,12 @@ final class StorefrontState(
     cart.get.flatMap {
       case None => Kyo.unit
       case Some(c) =>
-        Abort.run[StorefrontError](client.clearCart(c.id)).flatMap {
-          case Result.Success(updated) => cart.set(Some(updated)).andThen(cartError.set(None))
-          case Result.Failure(err)     => cartError.set(Some(err.message))
-          case _                       => Kyo.unit
+        session.get.flatMap { sess =>
+          Abort.run[StorefrontError](facade.clearCart(sess.token, c.id)).flatMap {
+            case Result.Success(updated) => cart.set(Some(updated)).andThen(cartError.set(None))
+            case Result.Failure(err)     => cartError.set(Some(err.message))
+            case _                       => Kyo.unit
+          }
         }
     }
 
@@ -660,8 +659,8 @@ final class StorefrontState(
         case Some(c) =>
           for
             _   <- cartError.set(None)
-            tok <- authSession.get.map(_.map(_.token))
-            res <- Abort.run[StorefrontError](client.applyCartPromo(c.id, trimmed, tok))
+            tok <- session.get.map(_.token)
+            res <- Abort.run[StorefrontError](facade.applyCartPromo(tok, c.id, trimmed))
             _ <- res match
                    case Result.Success(updated) => cart.set(Some(updated))
                    case Result.Failure(err)     => cartError.set(Some(err.message))
@@ -673,10 +672,12 @@ final class StorefrontState(
     cart.get.flatMap {
       case None => Kyo.unit
       case Some(c) =>
-        Abort.run[StorefrontError](client.removeCartPromo(c.id)).flatMap {
-          case Result.Success(updated) => cart.set(Some(updated)).andThen(cartError.set(None))
-          case Result.Failure(err)     => cartError.set(Some(err.message))
-          case _                       => Kyo.unit
+        session.get.flatMap { sess =>
+          Abort.run[StorefrontError](facade.removeCartPromo(sess.token, c.id)).flatMap {
+            case Result.Success(updated) => cart.set(Some(updated)).andThen(cartError.set(None))
+            case Result.Failure(err)     => cartError.set(Some(err.message))
+            case _                       => Kyo.unit
+          }
         }
     }
 
@@ -696,25 +697,47 @@ final class StorefrontState(
 
 object StorefrontState:
 
+  private def resolveInitialSession(
+      facade: StorefrontFacade,
+      loadStoredToken: () => Option[SessionToken] < Sync,
+      saveStoredToken: SessionToken => Unit < Sync,
+  ): ShopperSession < Async =
+    for
+      storedOpt  <- loadStoredToken()
+      resumedOpt <- storedOpt match
+                      case None      => Kyo.lift(None)
+                      case Some(tok) => facade.currentSession(tok).orNone
+      sess       <- resumedOpt match
+                      case Some(existing) => Kyo.lift(existing)
+                      case None =>
+                        for
+                          guest <- facade.startSession
+                          _     <- saveStoredToken(guest.token)
+                        yield ShopperSession(guest, None)
+    yield sess
+
   def init(
-      client: StorefrontClient,
+      facade: StorefrontFacade,
       i18n: AppI18n,
       initialCurrency: Currency = Currency.CZK,
       initialRoute: AppRoute = AppRoute.Catalog,
       onRouteChange: AppRoute => Unit < Sync = _ => Kyo.unit,
       onLanguagePersist: Language => Unit < Sync = _ => Kyo.unit,
       theme: Option[mpbuilder.ui.theme.ThemeController] = None,
+      demoOtpLookup: OtpChallengeId => Option[OtpCode] < Async = _ => None,
+      loadStoredToken: () => Option[SessionToken] < Sync = () => None,
+      saveStoredToken: SessionToken => Unit < Sync = _ => (),
   ): StorefrontState < Async =
     for
       themeCtl    <- theme.fold(mpbuilder.ui.theme.ThemeController.init())(t => Sync.defer(t))
-      catalog     <- client.getCatalog
-      listings    <- client.listShowcaseListings
+      initSess    <- resolveInitialSession(facade, loadStoredToken, saveStoredToken)
+      catalog     <- facade.getCatalog
+      listings    <- facade.listShowcaseListings
       catalogRef  <- Signal.initRef(catalog)
       listingsRef <- Signal.initRef(listings.sortBy(_.sortOrder))
       routeRef    <- Signal.initRef[AppRoute](initialRoute)
       curRef      <- Signal.initRef[Currency](initialCurrency)
-      authRef     <- Signal.initRef[Option[AuthSession]](None)
-      custRef     <- Signal.initRef[Option[CustomerView]](None)
+      sessionRef  <- Signal.initRef[ShopperSession](initSess)
       cartRef     <- Signal.initRef[Option[CartView]](None)
       drawerRef   <- Signal.initRef(false)
       authModal   <- Signal.initRef(false)
@@ -740,23 +763,22 @@ object StorefrontState:
                        case AppRoute.Builder(_, p) => p
                        case _ => None
       ctrl        <- ConfiguratorController.init(
-                       client = client,
+                       facade = facade,
                        catalog = catalog,
                        i18n = i18n,
                        currency = curRef,
-                       sessionToken = authRef.map(_.map(_.token)),
+                       sessionToken = sessionRef.map(s => Some(s.token)),
                        initialCategoryId = initCatOpt,
                        initialPresetId = initPreset,
                      )
       state        = new StorefrontState(
-                       client,
+                       facade,
                        catalogRef,
                        listingsRef,
                        i18n,
                        routeRef,
                        curRef,
-                       authRef,
-                       custRef,
+                       sessionRef,
                        cartRef,
                        drawerRef,
                        authModal,
@@ -778,9 +800,12 @@ object StorefrontState:
                        onRouteChange,
                        onLanguagePersist,
                        themeCtl,
+                       demoOtpLookup,
+                       saveStoredToken,
                      )
       _ <- initialRoute match
              case AppRoute.ProductDetail(catId) => state.refreshPresetQuotes(catId)
              case AppRoute.Checkout(source)     => CheckoutSession.init(state, source).flatMap(s => checkoutRef.set(Some(s)))
+             case AppRoute.Account if initSess.isAuthenticated => state.refreshOrders
              case _                             => Kyo.unit
     yield state
