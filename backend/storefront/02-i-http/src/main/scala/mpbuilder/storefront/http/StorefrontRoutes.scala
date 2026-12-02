@@ -14,7 +14,11 @@ import mpbuilder.ordering.*
 import mpbuilder.shared.*
 
 /** Inbound HTTP adapter: kyo-http routes for `/api/v1/storefront`, bound to `StorefrontFacade`. */
-final class StorefrontRoutes private[storefront] (facade: StorefrontFacade):
+final class StorefrontRoutes private[storefront] (
+    facade: StorefrontFacade,
+    /** Throttles the routes that store files (artwork uploads). */
+    uploadFilter: HttpFilter.Passthrough[Nothing],
+):
   import StorefrontRoutes.{given, *}
 
   private def run[A](v: => A < (Async & Abort[StorefrontError]))(using Frame): A < (Async & Abort[Failure]) =
@@ -194,6 +198,7 @@ final class StorefrontRoutes private[storefront] (facade: StorefrontFacade):
       .handler(req => required(req.fields.authorization).map(tok => ok(facade.listOrderArtworks(tok, req.fields.orderId)))),
     HttpRoute.postRaw(base / "me" / "orders" / Capture[OrderId]("orderId") / "artwork")
       .request(_.headerOpt[String]("authorization", "Authorization").bodyJson[OrderLineArtworkRequest])
+      .filter(uploadFilter)
       .response(_.bodyJson[ArtworkSubmissionView]).apiErrors
       .doc(Tags.Me, "Upload artwork for an order line (or a new revision)")
       .handler { req =>
@@ -213,6 +218,7 @@ final class StorefrontRoutes private[storefront] (facade: StorefrontFacade):
       },
     HttpRoute.postRaw(base / "me" / "orders" / Capture[OrderId]("orderId") / "artwork" / Capture[ArtworkId]("artworkId") / "revisions")
       .request(_.headerOpt[String]("authorization", "Authorization").bodyJson[ArtworkUploadPayload])
+      .filter(uploadFilter)
       .response(_.bodyJson[ArtworkSubmissionView]).apiErrors
       .doc(Tags.Me, "Upload a new artwork revision")
       .handler { req =>
@@ -232,6 +238,7 @@ final class StorefrontRoutes private[storefront] (facade: StorefrontFacade):
       },
     // ── Draft artwork (product builder, before checkout)
     HttpRoute.postRaw(base / "artwork" / "drafts").request(_.bodyJson[DraftArtworkRequest])
+      .filter(uploadFilter)
       .response(_.bodyJson[ArtworkSubmissionView]).apiErrors
       .doc(Tags.Artwork, "Upload draft artwork with automated preflight")
       .handler { req =>
@@ -280,4 +287,5 @@ object StorefrontRoutes:
   private given HttpCodec[Currency]    = enumCodec(Currency.values)
 
   /** Public constructor for composition roots: routes over any `StorefrontFacade`. */
-  def apply(facade: StorefrontFacade): StorefrontRoutes = new StorefrontRoutes(facade)
+  def apply(facade: StorefrontFacade, uploadFilter: HttpFilter.Passthrough[Nothing]): StorefrontRoutes =
+    new StorefrontRoutes(facade, uploadFilter)

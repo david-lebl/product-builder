@@ -2,8 +2,9 @@ package mpbuilder.app
 
 import kyo.*
 import kyo.test.*
-import mpbuilder.app.http.{ApiHttpServer, HttpConfig}
-import mpbuilder.artwork.ArtworkError
+import mpbuilder.api.server.RateLimit
+import mpbuilder.app.http.{ApiHttpServer, HttpConfig, Throttles}
+import mpbuilder.artwork.{ArtworkError, ArtworkStoragePolicy}
 import mpbuilder.backoffice.*
 import mpbuilder.catalog.*
 import mpbuilder.catalog.sample.SampleCatalog
@@ -16,6 +17,9 @@ import mpbuilder.platform.PostgresTestSupport
 import mpbuilder.platform.db.DbConfig
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
+import mpbuilder.storefront.http.api.{DraftArtworkRequest, StorefrontApi}
+import mpbuilder.storefront.http.api.StorefrontApiCodecs.given
+import mpbuilder.json.JsonSupport
 
 import java.net.URI
 import java.net.http.{HttpClient as JHttpClient, HttpRequest as JHttpRequest, HttpResponse as JHttpResponse}
@@ -31,6 +35,15 @@ class PlatformE2ESpec extends Test[Any]:
   /** Plain JDK client, independent of the code under test. */
   private def httpGet(url: String)(using Frame): (Int, Array[Byte], String) < Sync =
     httpGetHeaders(url).map((status, body, headers) => (status, body, headers.getOrElse("content-type", "")))
+
+  private def httpPostJson(url: String, json: String)(using Frame): Int < Sync =
+    Sync.defer {
+      val req = JHttpRequest.newBuilder(URI.create(url))
+        .header("Content-Type", "application/json")
+        .POST(JHttpRequest.BodyPublishers.ofString(json))
+        .build()
+      JHttpClient.newHttpClient().send(req, JHttpResponse.BodyHandlers.discarding()).statusCode()
+    }
 
   private def httpGetHeaders(url: String)(using Frame): (Int, Array[Byte], Map[String, String]) < Sync =
     Sync.defer {
@@ -56,9 +69,9 @@ class PlatformE2ESpec extends Test[Any]:
     }
 
   /** Boots the kyo-http server for a runtime on a random port (closed with the scope) and returns HTTP-backed facades. */
-  def serve(rt: AppRuntime)(using Frame): Clients < (Async & Scope & Abort[Any]) =
-    val handlers = ApiHttpServer.handlers(rt.storefront, rt.backoffice, rt.blobs, rt.storageLabel, rt.readiness())
-    ApiHttpServer.start(handlers, HttpConfig(host = "127.0.0.1", port = 0)).map { server =>
+  def serve(rt: AppRuntime, throttles: Throttles = Throttles.off)(using Frame): Clients < (Async & Scope & Abort[Any]) =
+    val handlers = ApiHttpServer.handlers(rt.storefront, rt.backoffice, rt.blobs, rt.storageLabel, rt.readiness(), throttles)
+    ApiHttpServer.start(handlers, HttpConfig(host = "127.0.0.1", port = 0), ArtworkStoragePolicy.default).map { server =>
       val base = s"http://127.0.0.1:${server.port}"
       Clients(
         new HttpStorefrontFacade(HttpTransport.default, base),
@@ -205,6 +218,43 @@ class PlatformE2ESpec extends Test[Any]:
         assert(sfPre._3.exists(_.toLowerCase.contains("authorization")))
         assert(boPre._1 / 100 == 2)
         assert(boPre._2.contains("*"))
+    }
+
+    "upload routes answer 429 once the upload budget is spent".timeout(2.minutes) in {
+      val tinyLimit = RateLimit(perClientMaxRequests = 1, globalMaxRequests = 2, windowSeconds = 600, trustProxyHeaders = true)
+      val body = JsonSupport.toJson(
+        DraftArtworkRequest(
+          NonEmptyString.unsafe("sess-rate-limit-0001"),
+          ComponentKey.Main,
+          Dimension2D.unsafeMm(90, 50),
+          payload = ArtworkUploadPayload(
+            fileName = NonEmptyString.unsafe("a.pdf"),
+            downloadUrl = Some(NonEmptyString.unsafe(DataUrl.encode("application/pdf", tinyPdf))),
+          ),
+        )
+      )
+      def upload(c: Clients, ip: String) = Sync.defer {
+        val req = JHttpRequest.newBuilder(URI.create(c.baseUrl + StorefrontApi.path("artwork", "drafts")))
+          .header("Content-Type", "application/json")
+          .header("X-Real-IP", ip)
+          .POST(JHttpRequest.BodyPublishers.ofString(body))
+          .build()
+        JHttpClient.newHttpClient().send(req, JHttpResponse.BodyHandlers.discarding()).statusCode()
+      }
+      for
+        rt     <- AppRuntime.memory(appCfg(StorageMode.Memory, None))
+        c      <- serve(rt, Throttles(tinyLimit))
+        first  <- upload(c, "10.0.0.1")
+        again  <- upload(c, "10.0.0.1") // per-client budget (1) spent
+        other  <- upload(c, "10.0.0.2")
+        third  <- upload(c, "10.0.0.3") // global budget (2) spent
+        quote  <- httpPostJson(c.baseUrl + StorefrontApi.path("builder", "quote"), "{}") // non-upload routes are not throttled
+      yield
+        assert(first == 200)
+        assert(again == 429)
+        assert(other == 200)
+        assert(third == 429)
+        assert(quote != 429)
     }
 
     "postgres mode: seeded DB serves the flow, and state survives a full server restart".timeout(5.minutes) in {

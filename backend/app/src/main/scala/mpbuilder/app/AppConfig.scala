@@ -1,6 +1,7 @@
 package mpbuilder.app
 
 import kyo.*
+import mpbuilder.api.server.RateLimit
 import mpbuilder.app.http.HttpConfig
 import mpbuilder.artwork.ArtworkStoragePolicy
 import mpbuilder.platform.db.DbConfig
@@ -24,6 +25,7 @@ final case class AppConfig(
     seed: Boolean,
     /** Upload limits and accepted formats (code-level settings: `ArtworkStoragePolicy.default`). */
     artworkPolicy: ArtworkStoragePolicy = ArtworkStoragePolicy.default,
+    uploadRateLimit: RateLimit = RateLimit.uploads,
 )
 
 object AppConfig:
