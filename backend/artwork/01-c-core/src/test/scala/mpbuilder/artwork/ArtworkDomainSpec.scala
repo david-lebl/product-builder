@@ -125,6 +125,26 @@ class ArtworkDomainSpec extends Test[Any]:
       }
     }
 
+    "requestChanges and reject announce distinct events carrying the component" in {
+      val owner = ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-2"), lineIndex = 0)
+      val opId  = EmployeeId.unsafe("emp-prepress")
+      val a1    = ArtworkId.unsafe("art-review-1")
+      val a2    = ArtworkId.unsafe("art-review-2")
+      for
+        (svc, bus) <- services
+        queue      <- bus.subscribe
+        _          <- svc.upload(upload(a1, owner))
+        _          <- svc.upload(upload(a2, owner))
+        _          <- svc.requestChanges(a1, NonEmptyString.unsafe("Add bleed"))
+        _          <- svc.reject(a2, opId, NonEmptyString.unsafe("Wrong product"))
+        events     <- queue.drain
+      yield
+        assert(events.collect { case e: ArtworkChangesRequested => (e.artworkId, e.componentKey, e.notes.value) } ==
+          Chunk((a1, ComponentKey.Main, "Add bleed")))
+        assert(events.collect { case e: ArtworkRejected => (e.artworkId, e.rejectedBy, e.reason.value) } ==
+          Chunk((a2, opId, "Wrong product")))
+    }
+
     "URL metadata, reassignOwner (Draft -> OrderLine), and deleteDraft guard work cleanly" in {
       val draftId1  = ArtworkId.unsafe("art-draft-1")
       val draftId2  = ArtworkId.unsafe("art-draft-2")

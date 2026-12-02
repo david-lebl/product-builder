@@ -241,10 +241,22 @@ final case class ArtworkApproved(
     occurredAt: Instant,
 ) extends DomainEvent
 
+/** Staff asked the customer for a new revision of the file. */
 final case class ArtworkChangesRequested(
     artworkId: ArtworkId,
     owner: ArtworkOwner,
+    componentKey: ComponentKey,
     notes: NonEmptyString,
+    occurredAt: Instant,
+) extends DomainEvent
+
+/** Staff refused the file outright (it cannot be fixed by a small revision). */
+final case class ArtworkRejected(
+    artworkId: ArtworkId,
+    owner: ArtworkOwner,
+    componentKey: ComponentKey,
+    rejectedBy: EmployeeId,
+    reason: NonEmptyString,
     occurredAt: Instant,
 ) extends DomainEvent
 
