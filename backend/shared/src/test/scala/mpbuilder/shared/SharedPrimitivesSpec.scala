@@ -97,5 +97,19 @@ class SharedPrimitivesSpec extends Test[Any]:
           events <- sub.drain
         yield assert(events == Chunk(TestEvent("order.confirmed", now)))
       }
+
+      "EventBus runs registered handlers in order and isolates a failing one" in {
+        val now = Instant.parse("2026-01-15T10:00:00Z")
+        for
+          bus    <- EventBus.init
+          seen   <- AtomicRef.init(Chunk.empty[String])
+          _      <- bus.register("first")(e => seen.update(_.append(s"first:${e.asInstanceOf[TestEvent].name}")))
+          _      <- bus.register("broken")(_ => Abort.panic(new RuntimeException("boom")))
+          _      <- bus.register("last")(e => seen.update(_.append(s"last:${e.asInstanceOf[TestEvent].name}")))
+          _      <- bus.publish(TestEvent("a", now))
+          _      <- bus.publish(TestEvent("b", now))
+          result <- seen.get
+        yield assert(result == Chunk("first:a", "last:a", "first:b", "last:b"))
+      }
     }
   }
