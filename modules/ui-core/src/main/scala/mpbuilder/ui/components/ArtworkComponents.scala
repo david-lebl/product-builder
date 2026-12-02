@@ -164,8 +164,8 @@ object ArtworkComponents:
       colorSpace = inferredColorSpace,
       bleedMm = inferredBleed,
     )
-    val effectiveDownload = NonEmptyString(file.downloadUrl).toOption.orElse(Some(NonEmptyString.unsafe(proofFallback)))
-    val effectivePreview  = file.previewUrl.flatMap(NonEmptyString(_).toOption).orElse(effectiveDownload)
+    val effectiveDownload = NonEmptyString(file.downloadUrl).toOption
+    val effectivePreview  = file.previewUrl.flatMap(NonEmptyString(_).toOption)
 
     ArtworkUploadPayload(
       fileName = NonEmptyString.unsafe(if file.fileName.trim.nonEmpty then file.fileName.trim else "artwork.pdf"),
@@ -180,6 +180,12 @@ object ArtworkComponents:
       fontsEmbedded = true,
       hasUnflattenedTransparency = lowerName.contains("draft"),
     )
+
+  private val DemoPdfDataUrl: String =
+    "data:application/pdf;base64," + base64EncodeUtf8("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n")
+
+  private val DemoPngDataUrl: String =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg=="
 
   /** Builds a press-ready sample `BrowserPickedFile` for one-click demo testing. */
   def demoPrintReadyFile(componentKey: ComponentKey, trimSize: Dimension2D): BrowserPickedFile =
@@ -197,7 +203,7 @@ object ArtworkComponents:
       fileName = name,
       mimeType = "application/pdf",
       sizeBytes = 6_450_000L,
-      downloadUrl = proof,
+      downloadUrl = DemoPdfDataUrl,
       previewUrl = Some(proof),
     )
 
@@ -217,7 +223,7 @@ object ArtworkComponents:
       fileName = name,
       mimeType = "image/png",
       sizeBytes = 1_280_000L,
-      downloadUrl = proof,
+      downloadUrl = DemoPngDataUrl,
       previewUrl = Some(proof),
     )
 
@@ -229,7 +235,7 @@ object ArtworkComponents:
       val b64Part  = url.substring(idx + 8)
       if mimePart.startsWith("image/") && b64Part.nonEmpty then Some(UI.ImgSrc.Data(mimePart, b64Part))
       else None
-    else if (url.startsWith("blob:") || url.startsWith("http://") || url.startsWith("https://")) && mimeType.startsWith("image/") then
+    else if (url.startsWith("/") || url.startsWith("http://") || url.startsWith("https://")) && mimeType.startsWith("image/") then
       Some(UI.ImgSrc.Path(url))
     else None
 
@@ -431,7 +437,7 @@ object ArtworkComponents:
                         .border(1.px, Palette.border)
                         .bg(Color.white),
                     )
-                  case None if rev.file.mimeType.value.toLowerCase.contains("pdf") && (url.startsWith("blob:") || url.startsWith("http")) =>
+                  case None if rev.file.mimeType.value.toLowerCase.contains("pdf") && (url.startsWith("/") || url.startsWith("http://") || url.startsWith("https://")) =>
                     iframe(url).style(
                       Style
                         .width(100.pct)

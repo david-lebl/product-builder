@@ -192,9 +192,11 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
       expectedTrimSize: Dimension2D,
       expectedPageCount: Option[Int],
       payload: ArtworkUploadPayload,
+      sessionToken: Option[SessionToken],
   ): ArtworkSubmissionView < (Async & Abort[StorefrontError]) =
     http.call[ArtworkSubmissionView](
       "POST", path("artwork", "drafts"),
+      token = sessionToken,
       body = json(DraftArtworkRequest(sessionId, componentKey, expectedTrimSize, expectedPageCount, payload)),
     )
 

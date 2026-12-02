@@ -91,11 +91,15 @@ class SampleEndToEndShowcaseSpec extends Test[Any]:
                       artworkId = artId,
                       owner = ArtworkOwner.DraftSession(NonEmptyString.unsafe("sess-1")),
                       componentKey = ComponentKey.Main,
-                      file = AssetFileMetadata(
-                        NonEmptyString.unsafe("rollup-banner-100x200.pdf"),
-                        NonEmptyString.unsafe("application/pdf"),
-                        12_500_000L,
-                        NonEmptyString.unsafe("s3://bucket/rollup-1.pdf"),
+                      file = ArtworkFileUpload(
+                        fileName = NonEmptyString.unsafe("rollup-banner-100x200.pdf"),
+                        mimeType = NonEmptyString.unsafe("application/pdf"),
+                        sizeBytes = 12_500_000L,
+                        downloadUrl = Some(
+                          NonEmptyString.unsafe(
+                            DataUrl.encode("application/pdf", Chunk.from("%PDF-1.4\n%%EOF".getBytes("UTF-8")))
+                          )
+                        ),
                       ),
                       extractedSpecs = ExtractedFileSpecs(
                         resolutionDpi = 180, // >= 150 DPI for large format!

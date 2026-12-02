@@ -21,6 +21,10 @@ class BlobStorageSpec extends Test[Any]:
       assert(DataUrl.decode("data:,Hello%2C%20World") == Right(DecodedDataUrl("text/plain", Chunk.from("Hello, World".getBytes("UTF-8")))))
       assert(DataUrl.decode("https://example.com/x.pdf").isLeft)
       assert(DataUrl.decode("data:image/png;base64,@@@").isLeft)
+      assert(DataUrl.estimateDecodedSize(encoded) == Right(bytes.size.toLong))
+      assert(DataUrl.decodeBounded(encoded, bytes.size.toLong) == Right(DecodedDataUrl("application/pdf", bytes)))
+      assert(DataUrl.decodeBounded(encoded, bytes.size.toLong - 1L) == Left(BlobError.TooLarge(bytes.size.toLong, bytes.size.toLong - 1L)))
+      assert(DataUrl.decodeBounded("data:application/pdf;base64,", 1024L).isLeft)
     }
 
     "storage keys reject traversal and absolute paths" in {
@@ -29,6 +33,8 @@ class BlobStorageSpec extends Test[Any]:
       assert(BlobStorage.validateKey("/etc/passwd").isLeft)
       assert(BlobStorage.validateKey("a//b").isLeft)
       assert(BlobStorage.validateKey("a/./b").isLeft)
+      assert(BlobStorage.validateKey("a/.hidden").isLeft)
+      assert(BlobStorage.validateKey("uploads/art.pdf.meta").isLeft)
     }
 
     "in-memory adapter stores, enforces max size, and deletes" in {

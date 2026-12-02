@@ -462,7 +462,11 @@ class BackofficeFacadeSpec extends Test[Any]:
                         fileName = NonEmptyString.unsafe("prepress-fixed-v3.pdf"),
                         mimeType = NonEmptyString.unsafe("application/pdf"),
                         sizeBytes = 3_200_000L,
-                        downloadUrl = Some(NonEmptyString.unsafe("https://assets.printcraft.demo/prepress-fixed-v3.pdf")),
+                        downloadUrl = Some(
+                          NonEmptyString.unsafe(
+                            DataUrl.encode("application/pdf", Chunk.from("%PDF-1.4\n%%EOF".getBytes("UTF-8")))
+                          )
+                        ),
                         previewUrl = Some(NonEmptyString.unsafe("data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=")),
                         resolutionDpi = 300,
                         bleedMm = 3,
@@ -485,7 +489,11 @@ class BackofficeFacadeSpec extends Test[Any]:
                         fileName = NonEmptyString.unsafe("cover-spot-uv.pdf"),
                         mimeType = NonEmptyString.unsafe("application/pdf"),
                         sizeBytes = 1_500_000L,
-                        downloadUrl = Some(NonEmptyString.unsafe("https://assets.printcraft.demo/cover-spot-uv.pdf")),
+                        downloadUrl = Some(
+                          NonEmptyString.unsafe(
+                            DataUrl.encode("application/pdf", Chunk.from("%PDF-1.4\n%%EOF".getBytes("UTF-8")))
+                          )
+                        ),
                         resolutionDpi = 300,
                         bleedMm = 3,
                         colorSpace = ColorSpace.CMYK,

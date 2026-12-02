@@ -22,9 +22,9 @@ final case class AssetFileMetadata(
     downloadUrl: Option[NonEmptyString] = None,
     previewUrl: Option[NonEmptyString] = None,
 ):
-  /** Shareable/copyable URL representing future cloud blob / S3 presigned link or active in-memory URL. */
+  /** Shareable/copyable URL representing future cloud blob / S3 presigned link or fallback CDN link. */
   def shareableUrl: String =
-    downloadUrl.map(_.value).filter(u => u.startsWith("http://") || u.startsWith("https://") || u.startsWith("blob:"))
+    downloadUrl.map(_.value).filter(u => u.startsWith("http://") || u.startsWith("https://"))
       .getOrElse(s"https://assets.printcraft.demo/${storageKey.value}")
 
 final case class ExtractedFileSpecs(
@@ -99,21 +99,31 @@ final case class ArtworkSubmissionView(
   def allRevisions: List[ArtworkRevision] =
     if revisions.nonEmpty then revisions else List(latestRevision)
 
+final case class ArtworkFileUpload(
+    fileName: NonEmptyString,
+    mimeType: NonEmptyString,
+    sizeBytes: Long,
+    downloadUrl: Option[NonEmptyString] = None,
+    previewUrl: Option[NonEmptyString] = None,
+)
+
 final case class UploadArtworkCmd(
     artworkId: ArtworkId,
     owner: ArtworkOwner,
     componentKey: ComponentKey,
     versionIndex: Int = 1,
-    file: AssetFileMetadata,
+    file: ArtworkFileUpload,
     extractedSpecs: ExtractedFileSpecs,
     requirement: Option[PreflightRequirement] = None,
+    uploader: Uploader = Uploader.Standard,
 )
 
 final case class UploadRevisionCmd(
     artworkId: ArtworkId,
-    file: AssetFileMetadata,
+    file: ArtworkFileUpload,
     extractedSpecs: ExtractedFileSpecs,
     requirement: Option[PreflightRequirement] = None,
+    uploader: Uploader = Uploader.Standard,
 )
 
 enum ArtworkError(val message: String):
@@ -123,6 +133,10 @@ enum ArtworkError(val message: String):
       extends ArtworkError(s"Artwork file size must be positive, got $sizeBytes bytes")
   case InvalidVersionIndex(versionIndex: Int)
       extends ArtworkError(s"Artwork version index must be >= 1, got $versionIndex")
+  case FileRejected(error: BlobError)
+      extends ArtworkError(error.message)
+  case RevisionLimitExceeded(id: ArtworkId, maxRevisions: Int)
+      extends ArtworkError(s"Artwork '${id.value}' reached the maximum of $maxRevisions revisions")
   case CannotApproveFailedPreflight(id: ArtworkId)
       extends ArtworkError(s"Artwork '${id.value}' has failed preflight checks and cannot be approved without override")
   case AlreadyFinalized(id: ArtworkId, status: ArtworkStatus)

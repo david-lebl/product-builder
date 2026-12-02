@@ -1,6 +1,7 @@
 package mpbuilder.app
 
 import kyo.*
+import mpbuilder.artwork.ArtworkStoragePolicy
 import mpbuilder.artwork.db.ArtworkDb
 import mpbuilder.artwork.wiring.ArtworkWiring
 import mpbuilder.backoffice.BackofficeFacade
@@ -69,7 +70,7 @@ object AppRuntime:
     yield
       val catalog   = CatalogDb.service(db)
       val customers = CustomersDb.service(db, bus)
-      val artwork   = ArtworkDb.service(db, bus)
+      val artwork   = ArtworkDb.service(db, blobs, bus)
       val ordering  = OrderingDb.services(db, bus)
       val identity  = IdentityWiring.postgres(db, customers, bus)
       val pricing   = PricingDb.service(db, bus, manufacturing.currentCapacity.map(DomainBridges.toDynamicPricingContext(_)))
@@ -81,9 +82,9 @@ object AppRuntime:
         identity,
         StorefrontFacade.make(
           catalog, pricing, customers, identity, artwork, ordering.carts, ordering.checkoutOptions, ordering.orders,
-          manufacturing, ids, blobs,
+          manufacturing, ids,
         ),
-        BackofficeFacade.make(catalog, pricing, customers, identity, ordering.orders, ordering.checkoutOptions, artwork, blobs),
+        BackofficeFacade.make(catalog, pricing, customers, identity, ordering.orders, ordering.checkoutOptions, artwork),
       )
 
   /** DB Seeder: fills an EMPTY database with the `backend/sample` showcase fixtures (idempotent). */
@@ -110,7 +111,10 @@ object AppRuntime:
   def postgres(cfg: AppConfig, dbConfig: DbConfig)(using Frame): AppRuntime < (Async & Scope & Abort[DbError]) =
     for
       db  <- Database.init(dbConfig, migrationSets)
-      svc <- postgresServices(db, new LocalFileBlobStorage(cfg.blobDir, Some(cfg.blobPublicBaseUrl)))
+      svc <- postgresServices(
+               db,
+               new LocalFileBlobStorage(cfg.blobDir, Some(cfg.blobPublicBaseUrl), ArtworkStoragePolicy.default.maxAllowedFileBytes),
+             )
       _   <- Effects.when(cfg.seed)(seedIfEmpty(db, svc.identity))
     yield AppRuntime(
       svc.storefront,

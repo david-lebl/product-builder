@@ -65,21 +65,21 @@ object SampleShowcaseRuntime:
       catalog          <- CatalogSampleWiring.service()
       customers        <- CustomerSampleWiring.service(bus)
       (identity, inbox) <- IdentitySampleWiring.service(customers, bus)
-      artwork          <- ArtworkSampleWiring.service(bus, seedSampleArtworks = seedSampleOrders)
-      ordering         <- OrderingSampleWiring.services(bus, seedSampleOrders = seedSampleOrders)
-      manufacturing    <- ManufacturingSampleWiring.service(bus)
-      pricing          <- PricingSampleWiring.serviceWithLiveCapacity(
-                            bus,
-                            manufacturing.currentCapacity.map(DomainBridges.toDynamicPricingContext(_, busyPeriods)),
-                            useSheetCzk = useSheetCzk,
-                          )
-      storefront        = StorefrontFacade.make(
-                            catalog, pricing, customers, identity, artwork, ordering.carts, ordering.checkoutOptions,
-                            ordering.orders, manufacturing, ids, blobs,
-                          )
-      backoffice        = BackofficeFacade.make(
-                            catalog, pricing, customers, identity, ordering.orders, ordering.checkoutOptions, artwork, blobs,
-                          )
+      artwork           <- ArtworkSampleWiring.service(blobs, bus, seedSampleArtworks = seedSampleOrders)
+      ordering          <- OrderingSampleWiring.services(bus, seedSampleOrders = seedSampleOrders)
+      manufacturing     <- ManufacturingSampleWiring.service(bus)
+      pricing           <- PricingSampleWiring.serviceWithLiveCapacity(
+                             bus,
+                             manufacturing.currentCapacity.map(DomainBridges.toDynamicPricingContext(_, busyPeriods)),
+                             useSheetCzk = useSheetCzk,
+                           )
+      storefront         = StorefrontFacade.make(
+                             catalog, pricing, customers, identity, artwork, ordering.carts, ordering.checkoutOptions,
+                             ordering.orders, manufacturing, ids,
+                           )
+      backoffice         = BackofficeFacade.make(
+                             catalog, pricing, customers, identity, ordering.orders, ordering.checkoutOptions, artwork,
+                           )
     yield ShowcaseRuntime(
       bus, catalog, pricing, customers, identity, inbox, artwork, ordering.carts, ordering.checkoutOptions, ordering.orders,
       manufacturing, blobs, ids, storefront, backoffice,

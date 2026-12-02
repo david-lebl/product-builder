@@ -1,6 +1,7 @@
 package mpbuilder.app.http
 
 import kyo.*
+import mpbuilder.artwork.ArtworkStoragePolicy
 import mpbuilder.backoffice.BackofficeFacade
 import mpbuilder.backoffice.http.BackofficeRoutes
 import mpbuilder.shared.BlobStorage
@@ -11,9 +12,7 @@ final case class HttpConfig(
     host: String = "0.0.0.0",
     port: Int = 8080,
     /** Allowed browser origin for CORS: `*` (any) or exactly one origin. The static SPA usually runs on another origin. */
-    corsOrigin: String = "*",
-    /** Max request body (artwork uploads travel as base64 `data:` URLs inside JSON). */
-    maxRequestBytes: Int = 80 * 1024 * 1024,
+    corsOrigin: String = "*"
 )
 
 /** Assembles every kyo-http handler (+ generated OpenAPI at `/openapi.json`, Swagger UI at `/docs`) into one server. */
@@ -27,7 +26,7 @@ object ApiHttpServer:
       backoffice: BackofficeFacade,
       blobs: BlobStorage,
       storageLabel: String,
-      readiness: => Unit < (Async & Abort[String]),
+      readiness: => Unit < (Async & Abort[String])
   ): Seq[HttpHandler[?, ?, ?]] =
     StorefrontRoutes(storefront).handlers ++
       BackofficeRoutes(backoffice).handlers ++
@@ -40,12 +39,21 @@ object ApiHttpServer:
     HttpServerConfig.default
       .host(cfg.host)
       .port(cfg.port)
-      .maxContentLength(cfg.maxRequestBytes)
+      .maxContentLength(ArtworkStoragePolicy.default.maxHttpRequestBytes)
       .cors(HttpServerConfig.Cors(allowOrigin = cfg.corsOrigin, allowHeaders = Seq("Content-Type", "Authorization")))
-      .openApi("/openapi.json", ApiTitle, ApiVersion, Some("Storefront (`/api/v1/storefront`) and Staff Backoffice (`/api/v1/admin`) BFF APIs."))
+      .openApi(
+        "/openapi.json",
+        ApiTitle,
+        ApiVersion,
+        Some("Storefront (`/api/v1/storefront`) and Staff Backoffice (`/api/v1/admin`) BFF APIs.")
+      )
 
   /** Binds the server to the enclosing `Scope` (closed when the scope ends). */
-  def start(handlers: Seq[HttpHandler[?, ?, ?]], cfg: HttpConfig)(using Frame): HttpServer < (Async & Scope & Abort[HttpBindException]) =
+  def start(handlers: Seq[HttpHandler[?, ?, ?]], cfg: HttpConfig)(using
+      Frame
+  ): HttpServer < (Async & Scope & Abort[HttpBindException]) =
     HttpServer.init(serverConfig(cfg))(handlers*).map { server =>
-      Log.info(s"$ApiTitle listening on http://${cfg.host}:${server.port} (OpenAPI: /openapi.json, Swagger UI: /docs)").andThen(server)
+      Log
+        .info(s"$ApiTitle listening on http://${cfg.host}:${server.port} (OpenAPI: /openapi.json, Swagger UI: /docs)")
+        .andThen(server)
     }

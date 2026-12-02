@@ -23,10 +23,13 @@ final case class StoredBlob(
 final case class BlobContent(meta: StoredBlob, bytes: Chunk[Byte])
 
 enum BlobError(val message: String):
-  case InvalidKey(key: String)          extends BlobError(s"Invalid blob storage key: '$key'")
-  case InvalidDataUrl(reason: String)   extends BlobError(s"Invalid data URL: $reason")
-  case TooLarge(size: Long, max: Long)  extends BlobError(s"Blob of $size bytes exceeds the maximum of $max bytes")
-  case StorageFailure(detail: String)   extends BlobError(s"Blob storage failure: $detail")
+  case InvalidKey(key: String)           extends BlobError(s"Invalid blob storage key: '$key'")
+  case InvalidDataUrl(reason: String)    extends BlobError(s"Invalid data URL: $reason")
+  case UnsupportedUrl(reason: String)    extends BlobError(s"Unsupported URL: $reason")
+  case UnsupportedFormat(detail: String) extends BlobError(s"Unsupported file format: $detail")
+  case UnsafeContent(reason: String)     extends BlobError(s"Unsafe file content: $reason")
+  case TooLarge(size: Long, max: Long)   extends BlobError(s"Blob of $size bytes exceeds the maximum of $max bytes")
+  case StorageFailure(detail: String)    extends BlobError(s"Blob storage failure: $detail")
 
 /** Outbound port for binary object storage.
   *
@@ -41,14 +44,15 @@ trait BlobStorage:
 
 object BlobStorage:
 
-  val DefaultMaxBytes: Long = 50L * 1024 * 1024
+  val DefaultMaxBytes: Long = 100L * 1024 * 1024
 
   private val KeyPattern = "^[A-Za-z0-9][A-Za-z0-9._/-]{0,511}$".r
 
-  /** Keys are relative, slash-separated paths without `..` segments (safe for filesystem & S3). */
+  /** Keys are relative, slash-separated paths without `.`-prefixed segments or `.meta` sidecar names. */
   def validateKey(key: String): Either[BlobError, String] =
     val segments = key.split('/')
-    if KeyPattern.matches(key) && !segments.exists(s => s.isEmpty || s == "." || s == "..") then Right(key)
+    if KeyPattern.matches(key) && !key.endsWith(".meta") && !segments.exists(s => s.isEmpty || s.startsWith(".")) then
+      Right(key)
     else Left(BlobError.InvalidKey(key))
 
   def describe(key: String, bytes: Chunk[Byte], mimeType: String, publicUrl: Option[String]): StoredBlob =
@@ -88,6 +92,51 @@ final case class DecodedDataUrl(mimeType: String, bytes: Chunk[Byte])
 object DataUrl:
 
   def isDataUrl(raw: String): Boolean = raw.startsWith("data:")
+
+  /** Estimates decoded byte length without decoding or allocating the payload buffer. */
+  def estimateDecodedSize(raw: String): Either[BlobError, Long] =
+    if !isDataUrl(raw) then Left(BlobError.InvalidDataUrl("missing 'data:' scheme"))
+    else
+      val comma = raw.indexOf(',')
+      if comma < 0 then Left(BlobError.InvalidDataUrl("missing ',' separator"))
+      else
+        val header   = raw.substring(5, comma)
+        val parts    = header.split(';').toList
+        val isBase64 = parts.contains("base64")
+        if isBase64 then
+          var chars = 0L
+          var pad   = 0L
+          var i     = comma + 1
+          while i < raw.length do
+            val c = raw.charAt(i)
+            if !c.isWhitespace then
+              chars += 1L
+              if c == '=' then pad += 1L
+            i += 1
+          val est = ((chars + 3L) / 4L) * 3L - math.min(pad, 2L)
+          Right(math.max(0L, est))
+        else
+          var est = 0L
+          var i   = comma + 1
+          while i < raw.length do
+            val c = raw.charAt(i)
+            if c == '%' && i + 2 < raw.length then
+              est += 1L
+              i += 3
+            else
+              est += (if c <= 0x7f then 1L else if c <= 0x7ff then 2L else 3L)
+              i += 1
+          Right(est)
+
+  /** Checks estimated size against `maxBytes` BEFORE decoding, then decodes and rejects empty or oversized payloads. */
+  def decodeBounded(raw: String, maxBytes: Long): Either[BlobError, DecodedDataUrl] =
+    for
+      est <- estimateDecodedSize(raw)
+      _   <- if est > maxBytes then Left(BlobError.TooLarge(est, maxBytes)) else Right(())
+      dec <- decode(raw)
+      _   <- if dec.bytes.isEmpty then Left(BlobError.InvalidDataUrl("empty payload")) else Right(())
+      _   <- if dec.bytes.size.toLong > maxBytes then Left(BlobError.TooLarge(dec.bytes.size.toLong, maxBytes)) else Right(())
+    yield dec
 
   /** Parses RFC 2397 `data:[<mime>][;base64],<payload>` URLs. */
   def decode(raw: String): Either[BlobError, DecodedDataUrl] =
@@ -135,6 +184,8 @@ final case class IngestedAsset(
 
 object BlobIngest:
 
+  private final case class StoredPart(url: Option[String], blob: Option[StoredBlob])
+
   /** Moves `data:` URL payloads into blob storage under `storageKey` (and `<storageKey>.preview`).
     *
     * Non-`data:` URLs (http(s), `blob:`) pass through untouched. When the adapter exposes a
@@ -147,21 +198,21 @@ object BlobIngest:
       downloadUrl: Option[String],
       previewUrl: Option[String],
   )(using Frame): IngestedAsset < (Async & Abort[BlobError]) =
-    def store(key: String, url: Option[String]): (Option[String], Option[StoredBlob]) < (Async & Abort[BlobError]) =
+    def store(key: String, url: Option[String]): StoredPart < (Async & Abort[BlobError]) =
       url match
         case Some(u) if DataUrl.isDataUrl(u) =>
           for
             decoded <- DataUrl.decode(u).orAbort
             meta    <- blobs.put(key, decoded.bytes, decoded.mimeType)
-          yield (Some(meta.publicUrl.getOrElse(u)), Some(meta))
-        case other => (other, None)
+          yield StoredPart(Some(meta.publicUrl.getOrElse(u)), Some(meta))
+        case other => StoredPart(other, None)
 
     val previewIsSameAsDownload = previewUrl.isDefined && previewUrl == downloadUrl
     for
       main <- store(storageKey, downloadUrl)
-      prev <- (if previewIsSameAsDownload then (main._1, None)
-               else store(s"$storageKey.preview", previewUrl)): (Option[String], Option[StoredBlob]) < (Async & Abort[BlobError])
-    yield IngestedAsset(main._1, prev._1, main._2.map(_.sizeBytes), main._2.map(_.checksumSha256))
+      prev <- (if previewIsSameAsDownload then StoredPart(main.url, None)
+               else store(s"$storageKey.preview", previewUrl)): StoredPart < (Async & Abort[BlobError])
+    yield IngestedAsset(main.url, prev.url, main.blob.map(_.sizeBytes), main.blob.map(_.checksumSha256))
 
 // ── Monotonic ID sequence port ───────────────────────────────────────────────
 

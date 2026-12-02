@@ -231,12 +231,12 @@ final class StorefrontRoutes private[storefront] (facade: StorefrontFacade):
         )
       },
     // ── Draft artwork (product builder, before checkout)
-    HttpRoute.postRaw(base / "artwork" / "drafts").request(_.bodyJson[DraftArtworkRequest])
+    HttpRoute.postRaw(base / "artwork" / "drafts").authorization.request(_.bodyJson[DraftArtworkRequest])
       .response(_.bodyJson[ArtworkSubmissionView]).apiErrors
       .doc(Tags.Artwork, "Upload draft artwork with automated preflight")
       .handler { req =>
         val r = req.fields.body
-        ok(facade.uploadDraftArtwork(r.sessionId, r.componentKey, r.expectedTrimSize, r.expectedPageCount, r.payload))
+        ok(facade.uploadDraftArtwork(r.sessionId, r.componentKey, r.expectedTrimSize, r.expectedPageCount, r.payload, bearerToken(req.fields.authorization)))
       },
     HttpRoute.deleteRaw(base / "artwork" / "drafts" / Capture[ArtworkId]("artworkId"))
       .response(_.status(HttpStatus.NoContent)).apiErrors

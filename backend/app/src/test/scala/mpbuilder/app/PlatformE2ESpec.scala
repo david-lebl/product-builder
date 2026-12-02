@@ -27,23 +27,44 @@ class PlatformE2ESpec extends Test[Any]:
 
   final case class Clients(sf: HttpStorefrontFacade, bo: HttpBackofficeFacade, baseUrl: String)
 
+  final case class RawHttpResponse(status: Int, body: Array[Byte], headers: Map[String, String]):
+    def header(name: String): Option[String] = headers.get(name.toLowerCase)
+
   /** Plain JDK client, independent of the code under test. */
-  private def httpGet(url: String)(using Frame): (Int, Array[Byte], String) < Sync =
+  private def httpGetResponse(url: String)(using Frame): RawHttpResponse < Sync =
     Sync.defer {
-      val res = JHttpClient.newHttpClient().send(JHttpRequest.newBuilder(URI.create(url)).GET().build(), JHttpResponse.BodyHandlers.ofByteArray())
-      (res.statusCode(), res.body(), res.headers().firstValue("Content-Type").orElse(""))
+      val res = JHttpClient
+        .newHttpClient()
+        .send(JHttpRequest.newBuilder(URI.create(url)).GET().build(), JHttpResponse.BodyHandlers.ofByteArray())
+      val hdrs = res
+        .headers()
+        .map()
+        .entrySet()
+        .stream()
+        .collect(
+          java.util.stream.Collectors.toMap[java.util.Map.Entry[String, java.util.List[String]], String, String](
+            _.getKey.toLowerCase,
+            e => String.join(", ", e.getValue)
+          )
+        )
+      import scala.jdk.CollectionConverters.*
+      RawHttpResponse(res.statusCode(), res.body(), hdrs.asScala.toMap)
     }
+
+  private def httpGet(url: String)(using Frame): (Int, Array[Byte], String) < Sync =
+    httpGetResponse(url).map(r => (r.status, r.body, r.header("Content-Type").getOrElse("")))
 
   /** What a browser on another origin sends before a JSON POST carrying a bearer token. */
   private def corsPreflight(url: String)(using Frame): (Int, Option[String], Option[String]) < Sync =
     Sync.defer {
-      val req = JHttpRequest.newBuilder(URI.create(url))
+      val req = JHttpRequest
+        .newBuilder(URI.create(url))
         .method("OPTIONS", JHttpRequest.BodyPublishers.noBody())
         .header("Origin", "http://localhost:3000")
         .header("Access-Control-Request-Method", "POST")
         .header("Access-Control-Request-Headers", "content-type,authorization")
         .build()
-      val res = JHttpClient.newHttpClient().send(req, JHttpResponse.BodyHandlers.discarding())
+      val res             = JHttpClient.newHttpClient().send(req, JHttpResponse.BodyHandlers.discarding())
       def h(name: String) = Option(res.headers().firstValue(name).orElse(null))
       (res.statusCode(), h("Access-Control-Allow-Origin"), h("Access-Control-Allow-Headers"))
     }
@@ -56,7 +77,7 @@ class PlatformE2ESpec extends Test[Any]:
       Clients(
         new HttpStorefrontFacade(HttpTransport.default, base),
         new HttpBackofficeFacade(HttpTransport.default, base),
-        base,
+        base
       )
     }
 
@@ -71,49 +92,57 @@ class PlatformE2ESpec extends Test[Any]:
   def storefrontToIntake(c: Clients, tag: String)(using AssertScope): Placed < (Async & Abort[Any]) =
     for
       // ── Storefront: catalog, quote, login, draft artwork with a real file payload
-      cat      <- c.sf.getCatalog
-      bcCat     = cat.categories(SampleCatalog.businessCardsId)
-      cmd       = StorefrontTranslators.presetToConfigureCmd(ConfigurationId.unsafe(s"cfg-$tag"), bcCat.id, bcCat.presets.head)
+      cat <- c.sf.getCatalog
+      bcCat = cat.categories(SampleCatalog.businessCardsId)
+      cmd   = StorefrontTranslators.presetToConfigureCmd(
+        ConfigurationId.unsafe(s"cfg-$tag"),
+        bcCat.id,
+        bcCat.presets.head
+      )
       quote    <- c.sf.configureAndQuote(cmd, Currency.CZK, ManufacturingSpeed.Standard, None, None, Language.En)
-      badLogin <- c.sf.loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("wrong")).either
-      auth     <- c.sf.loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
-      me       <- c.sf.currentCustomer(auth.session.token)
-      draft    <- c.sf.uploadDraftArtwork(
-                    sessionId = NonEmptyString.unsafe(s"sess-$tag"),
-                    componentKey = cmd.components.head.key,
-                    expectedTrimSize = Dimension2D.unsafeMm(90, 50),
-                    expectedPageCount = Some(2),
-                    payload = ArtworkUploadPayload(
-                      fileName = NonEmptyString.unsafe("card front.pdf"),
-                      downloadUrl = Some(NonEmptyString.unsafe(DataUrl.encode("application/pdf", tinyPdf))),
-                      pageCount = Some(2),
-                      trimSizeOverride = Some(Dimension2D.unsafeMm(90, 50)),
-                    ),
-                  )
-      dlUrl     = draft.latestRevision.file.downloadUrl.map(_.value).getOrElse("")
-      blob     <- httpGet(c.baseUrl + dlUrl)
+      badLogin <- c.sf
+        .loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("wrong"))
+        .either
+      auth  <- c.sf.loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
+      me    <- c.sf.currentCustomer(auth.session.token)
+      draft <- c.sf.uploadDraftArtwork(
+        sessionId = NonEmptyString.unsafe(s"sess-$tag"),
+        componentKey = cmd.components.head.key,
+        expectedTrimSize = Dimension2D.unsafeMm(90, 50),
+        expectedPageCount = Some(2),
+        payload = ArtworkUploadPayload(
+          fileName = NonEmptyString.unsafe("card front.pdf"),
+          downloadUrl = Some(NonEmptyString.unsafe(DataUrl.encode("application/pdf", tinyPdf))),
+          pageCount = Some(2),
+          trimSizeOverride = Some(Dimension2D.unsafeMm(90, 50))
+        )
+      )
+      dlUrl = draft.latestRevision.file.downloadUrl.map(_.value).getOrElse("")
+      blob <- httpGetResponse(c.baseUrl + dlUrl)
       // ── Checkout as guest
-      item      = QuickOrderItem(cmd, Currency.CZK)
-      confirm  <- c.sf.submitCheckout(
-                    SubmitCheckoutCmd(
-                      sessionToken = None,
-                      source = CheckoutSource.QuickSingleLine(item),
-                      customer = OrderCustomerSnapshot(
-                        customerId = None,
-                        segment = CustomerSegment.Individual,
-                        fullName = NonEmptyString.unsafe(s"Tereza $tag"),
-                        email = EmailAddress.unsafe("tereza@example.cz"),
-                      ),
-                      billingAddress = Address(
-                        NonEmptyString.unsafe("Spálená 12"), NonEmptyString.unsafe("Praha"),
-                        NonEmptyString.unsafe("11000"), NonEmptyString.unsafe("CZ"),
-                      ),
-                      deliveryChoice = DeliveryOptionChoice.ShopPickup(SampleDeliveryCatalog.shopPragueId),
-                      paymentMethod = PaymentMethod.BankTransferQR,
-                      customerNote = Some("Call when ready"),
-                    )
-                  )
-      orderId   = confirm.order.id
+      item = QuickOrderItem(cmd, Currency.CZK)
+      confirm <- c.sf.submitCheckout(
+        SubmitCheckoutCmd(
+          sessionToken = None,
+          source = CheckoutSource.QuickSingleLine(item),
+          customer = OrderCustomerSnapshot(
+            customerId = None,
+            segment = CustomerSegment.Individual,
+            fullName = NonEmptyString.unsafe(s"Tereza $tag"),
+            email = EmailAddress.unsafe("tereza@example.cz")
+          ),
+          billingAddress = Address(
+            NonEmptyString.unsafe("Spálená 12"),
+            NonEmptyString.unsafe("Praha"),
+            NonEmptyString.unsafe("11000"),
+            NonEmptyString.unsafe("CZ")
+          ),
+          deliveryChoice = DeliveryOptionChoice.ShopPickup(SampleDeliveryCatalog.shopPragueId),
+          paymentMethod = PaymentMethod.BankTransferQR,
+          customerNote = Some("Call when ready")
+        )
+      )
+      orderId = confirm.order.id
       // ── Backoffice over HTTP: RBAC, intake, lifecycle, audit trail
       custAsStaff <- c.bo.getDashboardSummary(auth.session.token).either
       prepress    <- c.bo.loginStaff(prepressEmail, staffPass)
@@ -128,12 +157,15 @@ class PlatformE2ESpec extends Test[Any]:
       assert(quote.pricing.effectiveQuote.netTotal.value > BigDecimal(0))
       assert(badLogin.isLeft)
       assert(me.contact.email == EmailAddress.unsafe("jan@printshoppro.cz"))
-      assert(dlUrl.startsWith("/api/v1/blobs/drafts/"))
+      assert(dlUrl.startsWith("/api/v1/blobs/artwork/"))
       assert(draft.latestRevision.file.checksumSha256.map(_.value).contains(Sha256.hex(tinyPdf.toArray)))
       assert(draft.latestRevision.file.sizeBytes == tinyPdf.size.toLong)
-      assert(blob._1 == 200)
-      assert(blob._2.toSeq == tinyPdf.toSeq)
-      assert(blob._3 == "application/pdf")
+      assert(blob.status == 200)
+      assert(blob.body.toSeq == tinyPdf.toSeq)
+      assert(blob.header("Content-Type").contains("application/pdf"))
+      assert(blob.header("Content-Disposition").contains("inline"))
+      assert(blob.header("X-Content-Type-Options").contains("nosniff"))
+      assert(blob.header("Content-Security-Policy").isEmpty)
       assert(custAsStaff.left.exists(_.isInstanceOf[BackofficeError.NotAnEmployeeSession.type]))
       assert(denied.left.exists(_.isInstanceOf[BackofficeError.Forbidden]))
       assert(intake.exists(_.id == orderId))
@@ -141,9 +173,9 @@ class PlatformE2ESpec extends Test[Any]:
       assert(inProd.status == OrderStatus.InProduction)
       assert(noted.internalNotes.exists(_.text.value == s"note-$tag"))
       assert(missing.left.exists {
-          case BackofficeError.OrderFailure(_: OrderError.OrderNotFound) => true
-          case _                                                         => false
-        })
+        case BackofficeError.OrderFailure(_: OrderError.OrderNotFound) => true
+        case _                                                         => false
+      })
       Placed(orderId, draft.latestRevision.file.storageKey.value, noted.statusHistory)
 
   private def tmpBlobDir = Files.createTempDirectory("e2e-blobs-")
@@ -175,34 +207,117 @@ class PlatformE2ESpec extends Test[Any]:
 
     "postgres mode: seeded DB serves the flow, and state survives a full server restart".timeout(5.minutes) in {
       for
-        dbCfg  <- PostgresTestSupport.freshDatabaseConfig
-        cfg     = appCfg(StorageMode.Postgres, Some(dbCfg))
+        dbCfg <- PostgresTestSupport.freshDatabaseConfig
+        cfg = appCfg(StorageMode.Postgres, Some(dbCfg))
         placed <- Scope.run {
-                    for
-                      rt     <- AppRuntime.postgres(cfg, dbCfg)
-                      c      <- serve(rt)
-                      placed <- storefrontToIntake(c, "pg")
-                    yield placed
-                  }
+          for
+            rt     <- AppRuntime.postgres(cfg, dbCfg)
+            c      <- serve(rt)
+            placed <- storefrontToIntake(c, "pg")
+          yield placed
+        }
         // ── second boot against the same database & blob directory
-        _      <- Scope.run {
-                    for
-                      rt    <- AppRuntime.postgres(cfg, dbCfg)
-                      c     <- serve(rt)
-                      admin <- c.bo.loginStaff(adminEmail, staffPass)
-                      order <- c.bo.getOrder(admin.session.token, placed.orderId)
-                      all   <- c.bo.listOrders(admin.session.token, OrderFilter())
-                      blob  <- httpGet(s"${c.baseUrl}/api/v1/blobs/${placed.artworkKey}")
-                      ready <- httpGet(s"${c.baseUrl}/readyz")
-                    yield
-                      assert(order.status == OrderStatus.InProduction)
-                      assert(order.statusHistory == placed.history) // immutable audit trail restored exactly
-                      assert(placed.history.map(_.to.kind).takeRight(2) == List(OrderStatusKind.Accepted, OrderStatusKind.InProduction))
-                      assert(order.internalNotes.exists(_.text.value == "note-pg"))
-                      assert(all.size == 5) // 4 seeded demo orders + the new one (seeder did not run twice)
-                      assert(blob._1 == 200)
-                      assert(ready._1 == 200)
-                  }
+        _ <- Scope.run {
+          for
+            rt    <- AppRuntime.postgres(cfg, dbCfg)
+            c     <- serve(rt)
+            admin <- c.bo.loginStaff(adminEmail, staffPass)
+            order <- c.bo.getOrder(admin.session.token, placed.orderId)
+            all   <- c.bo.listOrders(admin.session.token, OrderFilter())
+            blob  <- httpGet(s"${c.baseUrl}/api/v1/blobs/${placed.artworkKey}")
+            ready <- httpGet(s"${c.baseUrl}/readyz")
+          yield
+            assert(order.status == OrderStatus.InProduction)
+            assert(order.statusHistory == placed.history) // immutable audit trail restored exactly
+            assert(
+              placed.history.map(_.to.kind).takeRight(2) == List(OrderStatusKind.Accepted, OrderStatusKind.InProduction)
+            )
+            assert(order.internalNotes.exists(_.text.value == "note-pg"))
+            assert(all.size == 5) // 4 seeded demo orders + the new one (seeder did not run twice)
+            assert(blob._1 == 200)
+            assert(ready._1 == 200)
+        }
       yield ()
+    }
+
+    "blob route re-detects format and serves PDF, PNG, and SVG with safe security headers".timeout(2.minutes) in {
+      val tinyPng = Chunk.from(
+        java.util.Base64.getDecoder
+          .decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=")
+      )
+      val tinySvg = Chunk.from(
+        """<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>"""
+          .getBytes("UTF-8")
+      )
+      for
+        rt  <- AppRuntime.memory(appCfg(StorageMode.Memory, None))
+        c   <- serve(rt)
+        cat <- c.sf.getCatalog
+        bcCat   = cat.categories(SampleCatalog.businessCardsId)
+        compKey = StorefrontTranslators
+          .presetToConfigureCmd(ConfigurationId.unsafe("cfg-hdr"), bcCat.id, bcCat.presets.head)
+          .components
+          .head
+          .key
+        pdfDraft <- c.sf.uploadDraftArtwork(
+          NonEmptyString.unsafe("sess-headers"),
+          compKey,
+          Dimension2D.unsafeMm(90, 50),
+          None,
+          ArtworkUploadPayload(
+            fileName = NonEmptyString.unsafe("safe.pdf"),
+            downloadUrl = Some(NonEmptyString.unsafe(DataUrl.encode("application/pdf", tinyPdf)))
+          )
+        )
+        pngDraft <- c.sf.uploadDraftArtwork(
+          NonEmptyString.unsafe("sess-headers"),
+          compKey,
+          Dimension2D.unsafeMm(90, 50),
+          None,
+          ArtworkUploadPayload(
+            fileName = NonEmptyString.unsafe("preview.png"),
+            downloadUrl = Some(NonEmptyString.unsafe(DataUrl.encode("image/png", tinyPng)))
+          )
+        )
+        svgDraft <- c.sf.uploadDraftArtwork(
+          NonEmptyString.unsafe("sess-headers"),
+          compKey,
+          Dimension2D.unsafeMm(90, 50),
+          None,
+          ArtworkUploadPayload(
+            fileName = NonEmptyString.unsafe("logo.svg"),
+            downloadUrl = Some(NonEmptyString.unsafe(DataUrl.encode("image/svg+xml", tinySvg)))
+          )
+        )
+        pdfResp <- httpGetResponse(c.baseUrl + pdfDraft.latestRevision.file.downloadUrl.get.value)
+        pngResp <- httpGetResponse(c.baseUrl + pngDraft.latestRevision.file.downloadUrl.get.value)
+        svgResp <- httpGetResponse(c.baseUrl + svgDraft.latestRevision.file.downloadUrl.get.value)
+        _       <- rt.blobs.put("custom/spoofed.html", tinyPng, "text/html")
+        spoof   <- httpGetResponse(s"${c.baseUrl}/api/v1/blobs/custom/spoofed.html")
+      yield {
+        assert(pdfResp.status == 200)
+        assert(pdfResp.header("Content-Type").contains("application/pdf"))
+        assert(pdfResp.header("Content-Disposition").contains("inline"))
+        assert(pdfResp.header("X-Content-Type-Options").contains("nosniff"))
+        assert(pdfResp.header("Content-Security-Policy").isEmpty)
+
+        assert(pngResp.status == 200)
+        assert(pngResp.header("Content-Type").contains("image/png"))
+        assert(pngResp.header("Content-Disposition").contains("inline"))
+        assert(pngResp.header("X-Content-Type-Options").contains("nosniff"))
+        assert(pngResp.header("Content-Security-Policy").contains("default-src 'none'; sandbox"))
+
+        assert(svgResp.status == 200)
+        assert(svgResp.header("Content-Type").contains("image/svg+xml"))
+        assert(svgResp.header("Content-Disposition").exists(_.startsWith("attachment; filename=\"r1-logo.svg\"")))
+        assert(svgResp.header("X-Content-Type-Options").contains("nosniff"))
+        assert(svgResp.header("Content-Security-Policy").contains("default-src 'none'; sandbox"))
+
+        assert(spoof.status == 200)
+        assert(spoof.header("Content-Type").contains("image/png"))
+        assert(spoof.header("Content-Disposition").contains("inline"))
+        assert(spoof.header("X-Content-Type-Options").contains("nosniff"))
+        assert(spoof.header("Content-Security-Policy").contains("default-src 'none'; sandbox"))
+      }
     }
   }

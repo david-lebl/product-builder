@@ -32,7 +32,7 @@ extension [A](ref: AtomicRef[A])
       @scala.annotation.tailrec
       def loop(): B =
         import AllowUnsafe.embrace.danger
-        val current      = ref.unsafe.get()
+        val current     = ref.unsafe.get()
         val (out, next) = f(current)
         if ref.unsafe.compareAndSet(current, next) then out else loop()
       loop()
@@ -75,7 +75,9 @@ object Effects:
       case None    => None
 
   /** Sequentially traverses any collection, preserving its type and order. */
-  def traverse[CC[+X] <: Iterable[X] & scala.collection.IterableOps[X, CC, CC[X]], A, B, S](source: CC[A])(f: A => B < S)(using
+  def traverse[CC[+X] <: Iterable[X] & scala.collection.IterableOps[X, CC, CC[X]], A, B, S](
+      source: CC[A]
+  )(f: A => B < S)(using
       Frame
   ): CC[B] < S =
     Kyo.foreach(source)(f)
@@ -88,7 +90,16 @@ object Effects:
   def when[S](cond: Boolean)(f: => Any < S)(using Frame): Unit < S =
     if cond then f.unit else ()
 
+  /** Runs `cleanup` if `effect` aborts or panics, then re-raises the original failure. */
+  def onAbort[E, A, S](effect: => A < (S & Abort[E]))(cleanup: => Unit < S)(using
+      ct: ConcreteTag[E],
+      frame: Frame
+  ): A < (S & Abort[E]) =
+    Abort.run[E](effect).flatMap {
+      case Result.Success(a)                 => a
+      case err: (Result.Error[E] @unchecked) => cleanup.andThen(Abort.error(err))
+    }
+
   /** Current wall-clock time as a `java.time.Instant` (domain models use `java.time`). */
   def now(using Frame): java.time.Instant < Sync =
     Clock.now.map(_.toJava)
-

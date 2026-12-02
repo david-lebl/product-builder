@@ -301,7 +301,11 @@ class StorefrontFacadeSpec extends Test[Any]:
                         fileName = NonEmptyString.unsafe("flyers-draft-press.pdf"),
                         mimeType = NonEmptyString.unsafe("application/pdf"),
                         sizeBytes = 1_850_000L,
-                        downloadUrl = Some(NonEmptyString.unsafe("https://cdn.printcraft.demo/flyers-draft-press.pdf")),
+                        downloadUrl = Some(
+                          NonEmptyString.unsafe(
+                            DataUrl.encode("application/pdf", Chunk.from("%PDF-1.4\n%%EOF".getBytes("UTF-8")))
+                          )
+                        ),
                         previewUrl = Some(NonEmptyString.unsafe("data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=")),
                         resolutionDpi = 300,
                         bleedMm = 3,
@@ -364,6 +368,11 @@ class StorefrontFacadeSpec extends Test[Any]:
                         fileName = NonEmptyString.unsafe("line2-artwork.pdf"),
                         mimeType = NonEmptyString.unsafe("application/pdf"),
                         sizeBytes = 900_000L,
+                        downloadUrl = Some(
+                          NonEmptyString.unsafe(
+                            DataUrl.encode("application/pdf", Chunk.from("%PDF-1.4\n%%EOF".getBytes("UTF-8")))
+                          )
+                        ),
                         resolutionDpi = 300,
                         bleedMm = 3,
                         colorSpace = ColorSpace.CMYK,
@@ -383,6 +392,11 @@ class StorefrontFacadeSpec extends Test[Any]:
                           fileName = NonEmptyString.unsafe("late-upload.pdf"),
                           mimeType = NonEmptyString.unsafe("application/pdf"),
                           sizeBytes = 500_000L,
+                          downloadUrl = Some(
+                            NonEmptyString.unsafe(
+                              DataUrl.encode("application/pdf", Chunk.from("%PDF-1.4\n%%EOF".getBytes("UTF-8")))
+                            )
+                          ),
                         ),
                       )
                       .either
@@ -397,7 +411,11 @@ class StorefrontFacadeSpec extends Test[Any]:
                         fileName = NonEmptyString.unsafe("line2-artwork-v2.pdf"),
                         mimeType = NonEmptyString.unsafe("application/pdf"),
                         sizeBytes = 1_100_000L,
-                        downloadUrl = Some(NonEmptyString.unsafe("https://cdn.printcraft.demo/line2-artwork-v2.pdf")),
+                        downloadUrl = Some(
+                          NonEmptyString.unsafe(
+                            DataUrl.encode("application/pdf", Chunk.from("%PDF-1.4\n%%EOF".getBytes("UTF-8")))
+                          )
+                        ),
                         resolutionDpi = 300,
                         bleedMm = 3,
                         colorSpace = ColorSpace.CMYK,

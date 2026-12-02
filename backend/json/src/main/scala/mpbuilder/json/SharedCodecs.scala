@@ -59,6 +59,7 @@ object SharedCodecs:
 
   given Schema[Address]     = Schema.derived
   given Schema[Dimension2D] = Schema.derived
+  given Schema[BlobError]   = Schema.derived
 
   // ── Maps keyed by identifiers / enums (JSON objects rather than key-value arrays) ──
   given categoryIdMap[V: Schema]: Schema[Map[CategoryId, V]] = keyedMap("CategoryId")(CategoryId(_))(_.value)
