@@ -91,6 +91,7 @@ Session-by-session work logs documenting what was done, decisions made, and issu
 
 | Document | Description |
 |----------|-------------|
+| [changelog/2026-12-02-cart-line-edit-ui.md](changelog/2026-12-02-cart-line-edit-ui.md) | Feature — cart drawer Edit / Copy as alternative / Add artwork, configurator edit & copy modes, add missing artwork from checkout |
 | [changelog/2026-12-02-cart-line-edit-backend.md](changelog/2026-12-02-cart-line-edit-backend.md) | Feature — cart lines re-open as their exact configuration, update in place, copy as an alternative with copied artwork; structured `InkSnapshot` |
 | [changelog/2026-12-02-ares-company-autofill-ui.md](changelog/2026-12-02-ares-company-autofill-ui.md) | Feature — IČO-first company forms with ARES autofill (checkout *Buying as* switch, backoffice create/profile), browser ARES in the static demo |
 | [changelog/2026-12-02-ares-company-autofill-backend.md](changelog/2026-12-02-ares-company-autofill-backend.md) | Feature — IČO / DIČ validation on writes, `CompanyRegistry` port, ARES adapter (JVM + browser), storefront/backoffice lookup routes |

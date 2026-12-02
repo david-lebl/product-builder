@@ -38,6 +38,17 @@ stored files included). The source line is left untouched.
   re-opened the line only lets go of it. It is deleted once an edit of its line replaces it.
 - Missing artwork is added by editing the line: there is no separate upload step in the cart or checkout.
 
+## Storefront UX
+
+- **Cart drawer:** every line has *Edit* and *Copy as alternative*. A line whose printed components have no artwork
+  shows *Add artwork*, which opens the line for editing.
+- **Configurator:** a banner says which mode is active (editing / alternative) with *Cancel*. While editing, the
+  main button reads *Save changes* and saving opens the cart again; *Quick Order* is hidden for re-opened lines.
+  Switching preset or category keeps uploaded artworks of components that still exist.
+- **Checkout (cart):** lines without artwork offer *Add artwork*; saving returns to the same checkout with the
+  details already filled in. Quick orders show a passive badge.
+- Removing a line that is being edited turns the edit into a new product.
+
 ## HTTP
 
 | Method | Path | Purpose |
