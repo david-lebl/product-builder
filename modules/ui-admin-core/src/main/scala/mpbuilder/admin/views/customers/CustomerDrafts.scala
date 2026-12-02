@@ -134,7 +134,7 @@ private[views] object CustomerDrafts:
   def validateProfile(d: ProfileDraft, segment: CustomerSegment, owners: Map[String, String], isCs: Boolean): Errors =
     val m = Msg(isCs)
     val company =
-      if CustomerUi.isB2B(segment) then
+      if segment.isB2b then
         List(
           Option.when(!req(d.companyName))("companyName" -> m.required),
           Option.when(!req(d.regNo))("regNo" -> m.required),
@@ -154,7 +154,7 @@ private[views] object CustomerDrafts:
     contact = c.contact,
     billingAddress = c.billingAddress,
     tags = c.tags,
-    additionalContacts = Option.when(CustomerUi.isB2B(c.segment))(c.additionalContacts),
+    additionalContacts = Option.when(c.segment.isB2b)(c.additionalContacts),
     shippingAddresses = Some(c.shippingAddresses),
     defaultShippingIndex = c.defaultShippingIndex,
   )
@@ -165,7 +165,7 @@ private[views] object CustomerDrafts:
     val shipping = d.shipping.map(toAddress)
     UpdateCustomerProfileCmd(
       id = c.id,
-      company = Option.when(CustomerUi.isB2B(c.segment))(
+      company = Option.when(c.segment.isB2b)(
         CompanyProfile(
           legalName = nes(d.companyName),
           registrationNumber = nes(d.regNo),
@@ -176,7 +176,7 @@ private[views] object CustomerDrafts:
       contact = primary,
       billingAddress = toAddress(d.billing),
       tags = parseTags(d.tags),
-      additionalContacts = Option.when(CustomerUi.isB2B(c.segment))(d.extras.map(toContact)),
+      additionalContacts = Option.when(c.segment.isB2b)(d.extras.map(toContact)),
       shippingAddresses = Some(shipping),
       defaultShippingIndex = Option.when(shipping.nonEmpty)(d.defaultShipping.max(0).min(shipping.size - 1)),
     )
@@ -247,7 +247,7 @@ private[views] object CustomerDrafts:
   /** Readable, collision-free id derived from company or person name (`cust-atelier-nova`, `cust-atelier-nova-2`, ...). */
   def suggestedId(d: RegisterDraft, existing: Set[String]): String =
     val source =
-      if CustomerUi.isB2B(d.segment) && d.companyName.trim.nonEmpty then d.companyName
+      if d.segment.isB2b && d.companyName.trim.nonEmpty then d.companyName
       else s"${d.contact.firstName} ${d.contact.lastName}".trim match
         case ""   => d.contact.email.takeWhile(_ != '@')
         case name => name
@@ -258,7 +258,7 @@ private[views] object CustomerDrafts:
   def validateRegister(d: RegisterDraft, existingIds: Set[String], owners: Map[String, String], isCs: Boolean): Errors =
     val m = Msg(isCs)
     val company =
-      if CustomerUi.isB2B(d.segment) then
+      if d.segment.isB2b then
         List(
           Option.when(!req(d.companyName))("companyName" -> m.required),
           Option.when(!req(d.regNo))("regNo" -> m.required),
@@ -280,7 +280,7 @@ private[views] object CustomerDrafts:
     RegisterCustomerCmd(
       id = CustomerId.unsafe(if d.customId.trim.nonEmpty then d.customId.trim else suggestedId(d, existingIds)),
       segment = d.segment,
-      company = Option.when(CustomerUi.isB2B(d.segment))(
+      company = Option.when(d.segment.isB2b)(
         CompanyProfile(
           legalName = nes(d.companyName),
           registrationNumber = nes(d.regNo),

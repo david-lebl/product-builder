@@ -4,14 +4,65 @@ package db
 import core.*
 import kyo.*
 import mpbuilder.json.DomainCodecs.given
-import mpbuilder.platform.db.{Database, MigrationSet}
+import mpbuilder.platform.db.{Database, MigrationSet, SqlColumns}
+import mpbuilder.platform.db.SharedColumns.given
 import mpbuilder.shared.*
 
+import java.time.Instant
+
+/** Pricing configuration (pricelists, agreements, cost sheets) is stored as JSONB documents; promo codes are
+  * relational rows.
+  */
 private[pricing] object PricingDbKeys:
+  given SqlNaming = SqlNaming.SnakeCase
+
   given SqlSchema.Column[Pricelist]              = Sql.jsonColumn
   given SqlSchema.Column[CustomerPriceAgreement] = Sql.jsonColumn
-  given SqlSchema.Column[PromoCode]              = Sql.jsonColumn
   given SqlSchema.Column[ProductionCostSheet]    = Sql.jsonColumn
+
+  final case class PromoRow(
+      id: DiscountCodeId,
+      code: NonEmptyString,
+      isActive: Boolean,
+      benefitKind: String,
+      benefitPercent: Option[Percentage],
+      benefitAmount: Option[Money],
+      benefitCurrency: Option[Currency],
+      validFrom: Option[Instant],
+      validUntil: Option[Instant],
+      maxUses: Option[Int],
+      currentUses: Int,
+      minimumOrderNet: Option[Money],
+      allowedCategories: Chunk[String],
+      allowedSegments: Chunk[String],
+      allowedCustomerIds: Chunk[String],
+      createdAt: Instant,
+  ):
+    def toDomain: PromoCode =
+      val benefit = benefitKind match
+        case "PercentageOff"  => PromoBenefit.PercentageOff(benefitPercent.get)
+        case "FixedAmountOff" => PromoBenefit.FixedAmountOff(Price(benefitAmount.get, benefitCurrency.get))
+        case _                => PromoBenefit.FreeDelivery
+      val segments = CustomerSegment.values.map(s => s.toString -> s).toMap
+      PromoCode(
+        id,
+        code,
+        benefit,
+        PromoConstraints(
+          validFrom,
+          validUntil,
+          maxUses,
+          currentUses,
+          minimumOrderNet,
+          allowedCategories.map(c => SqlColumns.decoded("CategoryId", CategoryId(c))).toSet,
+          allowedSegments.map(s => SqlColumns.decoded("CustomerSegment", Validation.fromOptionWith(s)(segments.get(s)))).toSet,
+          allowedCustomerIds.map(c => SqlColumns.decoded("CustomerId", CustomerId(c))).toSet,
+        ),
+        isActive,
+        createdAt,
+      )
+
+  def sortedStrings(values: Set[String]): Chunk[String] = Chunk.from(values.toList.sorted)
 
   def target(t: AgreementTarget): (String, String) = t match
     case AgreementTarget.SpecificCustomer(id) => ("SpecificCustomer", id.value)
@@ -75,41 +126,54 @@ private[pricing] final class PostgresCustomerAgreementRepository(db: Database) e
 
 private[pricing] final class PostgresPromoCodeRepository(db: Database) extends PromoCodeRepository:
 
+  private def select(using Frame) =
+    sql"""SELECT id, code, is_active, benefit_kind, benefit_percent, benefit_amount, benefit_currency, valid_from,
+                 valid_until, max_uses, current_uses, minimum_order_net, allowed_categories, allowed_segments,
+                 allowed_customer_ids, created_at
+          FROM pricing.promo_codes"""
+
+  private def query(where: Sql.Fragment[Any])(using Frame): List[PromoCode] < Async =
+    db.run((select ++ where).as[PromoRow].run.map(_.toList.map(_.toDomain)))
+
   override def findByCode(code: String): Option[PromoCode] < Async =
-    db.run(
-      sql"SELECT doc FROM pricing.promo_codes WHERE code_upper = ${normalizeCode(code)}".as[PromoCode].run.map(_.headOption)
-    )
+    query(sql" WHERE upper(btrim(code)) = ${normalizeCode(code)}").map(_.headOption)
 
   override def findById(id: DiscountCodeId): Option[PromoCode] < Async =
-    db.run(
-      sql"SELECT doc FROM pricing.promo_codes WHERE id = ${id.value}".as[PromoCode].run.map(_.headOption)
-    )
+    query(sql" WHERE id = $id").map(_.headOption)
 
   override def listAll: List[PromoCode] < Async =
-    db.run(sql"SELECT doc FROM pricing.promo_codes ORDER BY code_upper".as[PromoCode].run.map(_.toList))
+    query(sql" ORDER BY upper(btrim(code))")
 
   /** Mirrors the in-memory semantics: a promo replaces any existing one with the same id OR code. */
   override def save(p: PromoCode): Unit < Async =
-    val code = normalizeCode(p.code.value)
+    val (kind, percent, amount) = p.benefit match
+      case PromoBenefit.PercentageOff(pct)  => ("PercentageOff", Some(pct), None)
+      case PromoBenefit.FixedAmountOff(amt) => ("FixedAmountOff", None, Some(amt))
+      case PromoBenefit.FreeDelivery        => ("FreeDelivery", None, None)
+    val c = p.constraints
     db.tx {
       for
-        _ <- sql"DELETE FROM pricing.promo_codes WHERE id = ${p.id.value} OR code_upper = $code".execute
-        _ <- sql"""INSERT INTO pricing.promo_codes (id, code_upper, is_active, doc)
-                   VALUES (${p.id.value}, $code, ${p.isActive}, $p)""".execute
+        _ <- sql"DELETE FROM pricing.promo_codes WHERE id = ${p.id} OR upper(btrim(code)) = ${normalizeCode(p.code.value)}".execute
+        _ <- sql"""INSERT INTO pricing.promo_codes
+                     (id, code, is_active, benefit_kind, benefit_percent, benefit_amount, benefit_currency, valid_from,
+                      valid_until, max_uses, current_uses, minimum_order_net, allowed_categories, allowed_segments,
+                      allowed_customer_ids, created_at)
+                   VALUES (${p.id}, ${p.code}, ${p.isActive}, $kind, $percent, ${amount.map(_.amount)},
+                           ${amount.map(_.currency)}, ${c.validFrom}, ${c.validUntil}, ${c.maxUses}, ${c.currentUses},
+                           ${c.minimumOrderNet}, ${sortedStrings(c.allowedCategories.map(_.value))},
+                           ${sortedStrings(c.allowedSegments.map(_.toString))},
+                           ${sortedStrings(c.allowedCustomerIds.map(_.value))}, ${p.createdAt})""".execute
       yield ()
     }
 
   override def delete(id: DiscountCodeId): Unit < Async =
-    db.tx(sql"DELETE FROM pricing.promo_codes WHERE id = ${id.value}".execute).unit
+    db.tx(sql"DELETE FROM pricing.promo_codes WHERE id = $id".execute).unit
 
   /** Atomic, race-free redemption counter (no read-modify-write in the application). */
   override def incrementUsage(codeId: DiscountCodeId): Unit < Async =
     db.tx(
-      sql"""UPDATE pricing.promo_codes
-            SET doc = jsonb_set(doc, '{constraints,currentUses}',
-                                to_jsonb(COALESCE((doc #>> '{constraints,currentUses}')::int, 0) + 1)),
-                updated_at = now()
-            WHERE id = ${codeId.value}""".execute
+      sql"""UPDATE pricing.promo_codes SET current_uses = current_uses + 1, updated_at = now()
+            WHERE id = $codeId""".execute
     ).unit
 
 private[pricing] final class PostgresCostSheetRepository(db: Database) extends CostSheetRepository:

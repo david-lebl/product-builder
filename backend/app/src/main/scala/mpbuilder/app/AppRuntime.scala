@@ -1,6 +1,7 @@
 package mpbuilder.app
 
 import kyo.*
+import mpbuilder.artwork.ArtworkStoragePolicy
 import mpbuilder.artwork.db.ArtworkDb
 import mpbuilder.artwork.wiring.ArtworkWiring
 import mpbuilder.backoffice.BackofficeFacade
@@ -28,6 +29,7 @@ import mpbuilder.storefront.StorefrontFacade
 final case class AppRuntime(
     storefront: StorefrontFacade,
     backoffice: BackofficeFacade,
+    identity: IdentityService,
     blobs: BlobStorage,
     storageLabel: String,
     readiness: () => Unit < (Async & Abort[String]),
@@ -48,13 +50,15 @@ object AppRuntime:
   // ── Mode A: in-memory sample runtime behind HTTP (zero-DB API dev) ─────────
 
   def memory(cfg: AppConfig, companyRegistry: CompanyRegistry = PlatformAresRegistry.live())(using Frame): AppRuntime < Async =
+    val policy = cfg.artworkPolicy
     SampleShowcaseRuntime
       .make(
-        blobStorage = BlobStorage.inMemory(publicBaseUrl = Some(cfg.blobPublicBaseUrl)),
+        blobStorage = BlobStorage.inMemory(publicBaseUrl = Some(cfg.blobPublicBaseUrl), maxBytes = policy.maxFileBytes),
+        storagePolicy = policy,
         companyRegistry = companyRegistry,
       )
       .map { rt =>
-        AppRuntime(rt.storefront, rt.backoffice, rt.blobs, "memory", () => ())
+        AppRuntime(rt.storefront, rt.backoffice, rt.identity, rt.blobs, "memory", () => ())
       }
 
   // ── Mode B: PostgreSQL persistence ─────────────────────────────────────────
@@ -72,6 +76,7 @@ object AppRuntime:
   def postgresServices(
       db: Database,
       blobs: BlobStorage,
+      storagePolicy: ArtworkStoragePolicy,
       companyRegistry: CompanyRegistry = PlatformAresRegistry.live(),
   )(using Frame): PostgresServices < Sync =
     for
@@ -80,7 +85,7 @@ object AppRuntime:
     yield
       val catalog   = CatalogDb.service(db)
       val customers = CustomersDb.service(db, bus)
-      val artwork   = ArtworkDb.service(db, bus)
+      val artwork   = ArtworkDb.service(db, bus, blobs, storagePolicy)
       val ordering  = OrderingDb.services(db, bus)
       val identity  = IdentityWiring.postgres(db, customers, bus)
       val pricing   = PricingDb.service(db, bus, manufacturing.currentCapacity.map(DomainBridges.toDynamicPricingContext(_)))
@@ -92,10 +97,10 @@ object AppRuntime:
         identity,
         StorefrontFacade.make(
           catalog, pricing, customers, identity, artwork, ordering.carts, ordering.checkoutOptions, ordering.orders,
-          manufacturing, ids, blobs, companyRegistry = companyRegistry,
+          manufacturing, ids, companyRegistry = companyRegistry,
         ),
         BackofficeFacade.make(
-          catalog, pricing, customers, identity, ordering.orders, ordering.checkoutOptions, artwork, blobs,
+          catalog, pricing, customers, identity, ordering.orders, ordering.checkoutOptions, artwork,
           companyRegistry = companyRegistry,
         ),
       )
@@ -128,11 +133,18 @@ object AppRuntime:
   )(using Frame): AppRuntime < (Async & Scope & Abort[DbError]) =
     for
       db  <- Database.init(dbConfig, migrationSets)
-      svc <- postgresServices(db, new LocalFileBlobStorage(cfg.blobDir, Some(cfg.blobPublicBaseUrl)), companyRegistry)
+      policy = cfg.artworkPolicy
+      svc <- postgresServices(
+               db,
+               new LocalFileBlobStorage(cfg.blobDir, Some(cfg.blobPublicBaseUrl), policy.maxFileBytes),
+               policy,
+               companyRegistry,
+             )
       _   <- Effects.when(cfg.seed)(seedIfEmpty(db, svc.identity))
     yield AppRuntime(
       svc.storefront,
       svc.backoffice,
+      svc.identity,
       svc.blobs,
       "postgres",
       () =>

@@ -26,6 +26,7 @@ Research documents, gap analyses, and architecture decisions — context for *wh
 
 | Document | Description |
 |----------|-------------|
+| [analysis/artwork-storage-limits.md](analysis/artwork-storage-limits.md) | Artwork storage abuse prevention (phase 0 implemented): upload/download flow, security defects (public blobs, XSS via MIME, draft IDORs), size/type limits, quotas, retention per order state, blob ledger, sweeper & phased rollout |
 | [analysis/order-line-production-notes.md](analysis/order-line-production-notes.md) | Customer production instructions per order line vs. a customer ↔ backoffice conversation: decision (dedicated field now, one order-level thread later) and resulting model |
 | [analysis/visual-editor-architecture.md](analysis/visual-editor-architecture.md) | Design Studio (visual editor): document model in mm/pt, shared SVG renderer, local-first IndexedDB storage, server sync & asset upload design, print-PDF pipeline, iframe embedding & bundle-size measurements |
 | [analysis/sticker-die-cut-and-pdf.md](analysis/sticker-die-cut-and-pdf.md) | Design Studio die-cut & kiss-cut stickers: parametric shapes, pure-Scala auto-contour tracing from transparent images, material & 3D preview, frontend vs. backend split, and 3-stage CMYK + spot-color PDF/X-4 pipeline |
@@ -88,6 +89,10 @@ Session-by-session work logs documenting what was done, decisions made, and issu
 
 | Document | Description |
 |----------|-------------|
+| [changelog/2026-12-02-shopper-sessions.md](changelog/2026-12-02-shopper-sessions.md) | Refactoring — one server-issued session per storefront client (guest or customer), drafts and the cart owned by the session's `Shopper`, sign-in carries them over, `CartId` removed, session purge & throttling |
+| [changelog/2026-12-02-ui-http-cleanups.md](changelog/2026-12-02-ui-http-cleanups.md) | Refactoring — one bearer-header declaration for all routes, `StorefrontClient` port removed (UI uses `StorefrontFacade`), shared `ui-browser` glue |
+| [changelog/2026-12-02-artwork-upload-limits.md](changelog/2026-12-02-artwork-upload-limits.md) | Feature — artwork upload limits: content-sniffed formats, tiered size/revision limits enforced by the artwork service, safe blob serving, upload rate limit, limits as Scala settings |
+| [changelog/2026-12-01-relational-db-columns.md](changelog/2026-12-01-relational-db-columns.md) | Refactoring — identity, customers, ordering, artwork & promo codes persisted in relational tables instead of JSONB aggregates (catalog/pricing configuration stays JSONB) |
 | [changelog/2026-11-30-ares-customer-autofill.md](changelog/2026-11-30-ares-customer-autofill.md) | Feature — Czech ARES customer autofill by IČO/DIČ (`CompanyRegistry` port + real token-free ARES adapter + BO & Storefront IČO/DIČ-first UX) |
 | [changelog/2026-11-27-product-detail-custom-first.md](changelog/2026-11-27-product-detail-custom-first.md) | Feature — product detail leads with "Configure your own" / "Design it online"; presets become a secondary quick start |
 | [changelog/2026-11-26-backoffice-customer-detail-ux.md](changelog/2026-11-26-backoffice-customer-detail-ux.md) | Feature — customer detail redesign (per-section editing, terms editor, tier preview, KPI tiles), validated registration, duplicate-ID guard |

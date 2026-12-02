@@ -235,7 +235,7 @@ private[views] object CustomerCreateForm:
 
     val segmentBlock: UI =
       refs.segment.render { seg =>
-        val b2b = isB2B(seg)
+        val b2b = seg.isB2b
         div.style(stackSm)(
           span(t("adm-cust-f-segment")).style(labelStyle),
           Controls.segmented[CustomerSegment](
@@ -260,7 +260,7 @@ private[views] object CustomerCreateForm:
 
     val companyBlock: UI =
       refs.segment.render { seg =>
-        if !isB2B(seg) then UI.empty
+        if !seg.isB2b then UI.empty
         else
           div.cssClass("mp-cust-form-group")(
             span(t("adm-cust-sec-company")).cssClass("mp-cust-form-legend"),
@@ -309,7 +309,7 @@ private[views] object CustomerCreateForm:
 
     val roleField: UI =
       refs.segment.render { seg =>
-        if isB2B(seg) then boundField(t("adm-cust-f-role"), refs.role, "contact.roleTitle", placeholder = if isCs then "Např. nákup" else "e.g. Purchasing")
+        if seg.isB2b then boundField(t("adm-cust-f-role"), refs.role, "contact.roleTitle", placeholder = if isCs then "Např. nákup" else "e.g. Purchasing")
         else UI.empty
       }
 

@@ -33,7 +33,7 @@ class BackofficeFacadeSpec extends Test[Any]:
         sf       <- Env.get[StorefrontFacade]
         bo       <- Env.get[BackofficeFacade]
         // Customer session must be rejected by Backoffice
-        custAuth <- sf.loginWithPassword(customerEmail, customerPass)
+        custAuth <- sf.startSession.map(g => sf.loginWithPassword(g.token, customerEmail, customerPass)).map(_.session)
         custDash <- bo.getDashboardSummary(custAuth.session.token).either
         custLogin <- bo.loginStaff(customerEmail, customerPass).either
 
@@ -127,9 +127,10 @@ class BackofficeFacadeSpec extends Test[Any]:
                      ),
                      currency = Currency.CZK,
                    )
+        guest   <- sf.startSession
         confirm <- sf.submitCheckout(
+                     guest.token,
                      SubmitCheckoutCmd(
-                       sessionToken = None,
                        source = CheckoutSource.QuickSingleLine(item),
                        customer = OrderCustomerSnapshot(
                          customerId = None,
@@ -397,7 +398,7 @@ class BackofficeFacadeSpec extends Test[Any]:
     "Customer self-service address editing, payment instructions re-view, and artwork re-upload" in {
       for
         sf      <- Env.get[StorefrontFacade]
-        auth    <- sf.loginWithPassword(customerEmail, customerPass)
+        auth    <- sf.startSession.map(g => sf.loginWithPassword(g.token, customerEmail, customerPass)).map(_.session)
         tok      = auth.session.token
         cust0    = auth.customer.get
 
@@ -462,7 +463,7 @@ class BackofficeFacadeSpec extends Test[Any]:
                         fileName = NonEmptyString.unsafe("prepress-fixed-v3.pdf"),
                         mimeType = NonEmptyString.unsafe("application/pdf"),
                         sizeBytes = 3_200_000L,
-                        downloadUrl = Some(NonEmptyString.unsafe("https://assets.printcraft.demo/prepress-fixed-v3.pdf")),
+                        downloadUrl = Some(NonEmptyString.unsafe(DataUrl.encode("application/pdf", Chunk.from("%PDF-1.7\n%%EOF".getBytes("UTF-8"))))),
                         previewUrl = Some(NonEmptyString.unsafe("data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=")),
                         resolutionDpi = 300,
                         bleedMm = 3,
@@ -485,7 +486,7 @@ class BackofficeFacadeSpec extends Test[Any]:
                         fileName = NonEmptyString.unsafe("cover-spot-uv.pdf"),
                         mimeType = NonEmptyString.unsafe("application/pdf"),
                         sizeBytes = 1_500_000L,
-                        downloadUrl = Some(NonEmptyString.unsafe("https://assets.printcraft.demo/cover-spot-uv.pdf")),
+                        downloadUrl = Some(NonEmptyString.unsafe(DataUrl.encode("application/pdf", Chunk.from("%PDF-1.7\n%%EOF".getBytes("UTF-8"))))),
                         resolutionDpi = 300,
                         bleedMm = 3,
                         colorSpace = ColorSpace.CMYK,

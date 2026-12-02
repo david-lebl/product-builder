@@ -7,6 +7,11 @@ class BlobStorageSpec extends Test[Any]:
 
   private val bytes = Chunk.from("%PDF-1.7 tiny".getBytes("UTF-8"))
 
+  /** Every known format up to the adapter max, for tests about URL handling rather than validation. */
+  private val anyFormat: IngestRules =
+    val all = UploadRules(FileFormat.values.toSet, BlobStorage.DefaultMaxBytes)
+    IngestRules(all, all)
+
   "Blob storage & artwork ingest (Phase 5)" - {
     "pure SHA-256 matches FIPS 180-4 test vectors" in {
       assert(Sha256.hex(Array.emptyByteArray) == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
@@ -48,16 +53,18 @@ class BlobStorageSpec extends Test[Any]:
       }
     }
 
-    "ingest moves data URLs into storage; public URLs replace inline payloads, others pass through" in {
+    "ingest moves data URLs into storage; public URLs replace inline payloads, blob: passes, external links fail" in {
       val dataUrl = DataUrl.encode("application/pdf", bytes)
       for
         served   <- BlobStorage.inMemory(publicBaseUrl = Some("/api/v1/blobs"))
         browser  <- BlobStorage.inMemory()
-        a        <- BlobIngest.ingest(served, "uploads/o/a.pdf", Some(dataUrl), Some(dataUrl))
-        b        <- BlobIngest.ingest(browser, "uploads/o/b.pdf", Some(dataUrl), None)
-        c        <- BlobIngest.ingest(served, "uploads/o/c.pdf", Some("https://cdn.example/c.pdf"), None)
+        a        <- BlobIngest.ingest(served, "uploads/o/a.pdf", Some(dataUrl), Some(dataUrl), anyFormat)
+        b        <- BlobIngest.ingest(browser, "uploads/o/b.pdf", Some(dataUrl), None, anyFormat)
+        c        <- BlobIngest.ingest(served, "uploads/o/c.pdf", Some("blob:https://shop.example/1234"), None, anyFormat)
+        ext      <- Abort.run[BlobError](BlobIngest.ingest(served, "uploads/o/d.pdf", Some("https://cdn.example/c.pdf"), None, anyFormat))
         stored   <- served.get("uploads/o/a.pdf")
       yield {
+        assert(ext == Result.fail(BlobError.UrlNotAllowed("https")))
         assert(a.downloadUrl.contains("/api/v1/blobs/uploads/o/a.pdf"))
         assert(a.previewUrl == a.downloadUrl)
         assert(a.checksumSha256.contains(Sha256.hex(bytes.toArray)))
@@ -66,7 +73,39 @@ class BlobStorageSpec extends Test[Any]:
         assert(b.downloadUrl.contains(dataUrl))
         // browser in-memory mode keeps the original data URL
         assert(b.checksumSha256.isDefined)
-        assert(c == IngestedAsset(Some("https://cdn.example/c.pdf"), None, None, None))
+        assert(c == IngestedAsset(Some("blob:https://shop.example/1234"), None, None, None))
+        assert(a.format.contains(FileFormat.Pdf))
+      }
+    }
+
+    "ingest rules enforce formats, sizes and preview limits, store the detected MIME and clean up on rejection" in {
+      val pdfOnly = IngestRules(
+        original = UploadRules(Set(FileFormat.Pdf, FileFormat.Svg), maxBytes = 64),
+        preview = UploadRules(Set(FileFormat.Png), maxBytes = 16),
+      )
+      val html    = DataUrl.encode("application/pdf", Chunk.from("<html><script>x</script></html>".getBytes("UTF-8")))
+      val pdfUrl  = DataUrl.encode("text/html", bytes) // lies about its type: stored as application/pdf anyway
+      val bigPdf  = DataUrl.encode("application/pdf", Chunk.from(("%PDF-1.7 " + "x" * 200).getBytes("UTF-8")))
+      val evilSvg = DataUrl.encode("image/svg+xml", Chunk.from("""<svg onload="alert(1)"/>""".getBytes("UTF-8")))
+      val pngUrl  = DataUrl.encode("image/png", Chunk.from(Array(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a).map(_.toByte)) ++ Chunk.fill(20)(0.toByte))
+      for
+        store   <- BlobStorage.inMemory(publicBaseUrl = Some("/api/v1/blobs"))
+        ok      <- BlobIngest.ingest(store, "u/ok.pdf", Some(pdfUrl), None, pdfOnly)
+        okMeta  <- store.get("u/ok.pdf")
+        wrong   <- Abort.run[BlobError](BlobIngest.ingest(store, "u/html.pdf", Some(html), None, pdfOnly))
+        big     <- Abort.run[BlobError](BlobIngest.ingest(store, "u/big.pdf", Some(bigPdf), None, pdfOnly))
+        svg     <- Abort.run[BlobError](BlobIngest.ingest(store, "u/evil.svg", Some(evilSvg), None, pdfOnly))
+        bigPrev <- Abort.run[BlobError](BlobIngest.ingest(store, "u/withprev.pdf", Some(pdfUrl), Some(pngUrl), pdfOnly))
+        orphan  <- store.get("u/withprev.pdf")
+      yield {
+        assert(ok.format.contains(FileFormat.Pdf))
+        assert(okMeta.map(_.meta.mimeType).contains("application/pdf"))
+        assert(wrong == Result.fail(BlobError.UnsupportedFormat(None, List("pdf", "svg"))))
+        assert(big.failure.exists(_.isInstanceOf[BlobError.TooLarge]))
+        assert(svg.failure.exists(_.isInstanceOf[BlobError.UnsafeContent]))
+        assert(bigPrev.failure.exists(_.isInstanceOf[BlobError.TooLarge]))
+        // the rejected preview must not leave the already stored original behind
+        assert(orphan.isEmpty)
       }
     }
 

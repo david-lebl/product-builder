@@ -52,8 +52,6 @@ final case class PasswordLoginRequest(email: EmailAddress, password: NonEmptyStr
 final case class OtpRequest(identifier: LoginIdentifier)
 final case class OtpVerifyRequest(challengeId: OtpChallengeId, code: OtpCode)
 
-final case class CreateCartRequest(cartId: CartId, currency: Currency)
-
 final case class AddToCartRequest(
     cmd: ConfigureProductCmd,
     currency: Currency,
@@ -68,6 +66,9 @@ final case class UpdateCopiesRequest(copies: Quantity)
 /** Sets (or clears, with `None` / blank) a cart or order line's production instructions. */
 final case class ProductionNoteRequest(note: Option[String] = None)
 final case class ApplyPromoRequest(code: String)
+
+/** The session's cart, absent while the shopper has none (a cart exists only while it has lines). */
+final case class CartResponse(cart: Option[CartView])
 
 final case class CheckoutOptionsRequest(
     source: CheckoutSource,
@@ -91,7 +92,6 @@ final case class UpdateAddressesRequest(
 final case class CompanyLookupRequest(identifier: String)
 
 final case class DraftArtworkRequest(
-    sessionId: NonEmptyString,
     componentKey: ComponentKey,
     expectedTrimSize: Dimension2D,
     expectedPageCount: Option[Int] = None,

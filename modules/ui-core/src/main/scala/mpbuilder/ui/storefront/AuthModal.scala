@@ -77,7 +77,7 @@ object AuthModal:
                      case Result.Success(ch) =>
                        for
                          _       <- challengeRef.set(Some(ch))
-                         codeOpt <- state.client.demoOtpCode(ch.challengeId)
+                         codeOpt <- state.demoOtpCode(ch.challengeId)
                          _       <- demoOtpRef.set(codeOpt)
                        yield ()
                      case Result.Failure(err) => errorRef.set(Some(err.message))
@@ -96,7 +96,7 @@ object AuthModal:
                  case (None, _) => errorRef.set(Some("No active OTP challenge"))
                  case (_, Left(errs)) => errorRef.set(Some(errs.mkString(", ")))
                  case (Some(ch), Right(code)) =>
-                   Abort.run[StorefrontError](state.client.verifyOtp(ch.challengeId, code)).flatMap {
+                   Abort.run[StorefrontError](state.sessionToken.map(state.client.verifyOtp(_, ch.challengeId, code))).flatMap {
                      case Result.Success(res) =>
                        for
                          _ <- challengeRef.set(None)
@@ -120,7 +120,7 @@ object AuthModal:
                  case (Left(e), _) => errorRef.set(Some(e.mkString(", ")))
                  case (_, Left(e)) => errorRef.set(Some(e.mkString(", ")))
                  case (Right(email), Right(pass)) =>
-                   Abort.run[StorefrontError](state.client.loginWithPassword(email, pass)).flatMap {
+                   Abort.run[StorefrontError](state.sessionToken.map(state.client.loginWithPassword(_, email, pass))).flatMap {
                      case Result.Success(res) => state.completeAuth(res)
                      case Result.Failure(err) => errorRef.set(Some(err.message))
                      case Result.Panic(ex)    => errorRef.set(Some(Option(ex.getMessage).getOrElse("Login error")))

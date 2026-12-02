@@ -114,25 +114,29 @@ private[artwork] final case class ArtworkSubmission(
 ):
   def latest: ArtworkRevision = revisions.last
 
+  def nextRevisionNumber: Int = revisions.size + 1
+
+  /** Whether another revision may be added: not once approved, and not beyond `cap` revisions. */
+  def checkRevisable(cap: Option[Int]): Either[ArtworkError, Unit] =
+    status match
+      case _: ArtworkStatus.OperatorApproved => Left(ArtworkError.AlreadyFinalized(id, status))
+      case _ =>
+        cap.filter(revisions.size >= _).map(max => ArtworkError.TooManyRevisions(id, max)).toLeft(())
+
   def addRevision(
       file: AssetFileMetadata,
       specs: ExtractedFileSpecs,
       reqOpt: Option[PreflightRequirement],
       now: Instant,
+      cap: Option[Int],
   ): Either[ArtworkError, ArtworkSubmission] =
-    status match
-      case _: ArtworkStatus.OperatorApproved =>
-        Left(ArtworkError.AlreadyFinalized(id, status))
-      case _ if file.sizeBytes <= 0 =>
-        Left(ArtworkError.InvalidFileSize(file.sizeBytes))
-      case _ =>
-        val reportOpt = reqOpt.map(r => PreflightEvaluator.evaluate(specs, r, now))
-        val newStatus = reportOpt match
-          case None                        => ArtworkStatus.Uploaded
-          case Some(r) if r.hasFailures    => ArtworkStatus.PreflightFailed
-          case Some(_)                     => ArtworkStatus.PreflightPassed
-        val rev = ArtworkRevision(revisions.size + 1, file, specs, reportOpt, now)
-        Right(copy(status = newStatus, revisions = revisions.appended(rev)))
+    for
+      _ <- checkRevisable(cap)
+      _ <- ArtworkSubmission.checkFileSize(file)
+    yield
+      val report = reqOpt.map(r => PreflightEvaluator.evaluate(specs, r, now))
+      val rev    = ArtworkRevision(nextRevisionNumber, file, specs, report, now)
+      copy(status = ArtworkSubmission.statusAfter(report), revisions = revisions.appended(rev))
 
   def withPreflight(req: PreflightRequirement, now: Instant): ArtworkSubmission =
     val report    = PreflightEvaluator.evaluate(latest.extractedSpecs, req, now)
@@ -183,45 +187,103 @@ private[artwork] final case class ArtworkSubmission(
     )
 
 private[artwork] object ArtworkSubmission:
-  def create(cmd: UploadArtworkCmd, now: Instant): Either[ArtworkError, ArtworkSubmission] =
-    if cmd.file.sizeBytes <= 0 then Left(ArtworkError.InvalidFileSize(cmd.file.sizeBytes))
-    else if cmd.versionIndex < 1 then Left(ArtworkError.InvalidVersionIndex(cmd.versionIndex))
-    else
-      val reportOpt = cmd.requirement.map(r => PreflightEvaluator.evaluate(cmd.extractedSpecs, r, now))
-      val status = reportOpt match
-        case None                     => ArtworkStatus.Uploaded
-        case Some(r) if r.hasFailures => ArtworkStatus.PreflightFailed
-        case Some(_)                  => ArtworkStatus.PreflightPassed
-      val rev = ArtworkRevision(1, cmd.file, cmd.extractedSpecs, reportOpt, now)
-      Right(ArtworkSubmission(cmd.artworkId, cmd.owner, cmd.componentKey, cmd.versionIndex, status, NonEmptyChunk.single(rev)))
+  def create(
+      id: ArtworkId,
+      owner: ArtworkOwner,
+      componentKey: ComponentKey,
+      file: AssetFileMetadata,
+      specs: ExtractedFileSpecs,
+      requirement: Option[PreflightRequirement],
+      now: Instant,
+      versionIndex: Int = 1,
+  ): Either[ArtworkError, ArtworkSubmission] =
+    for
+      _ <- checkFileSize(file)
+      _ <- Either.cond(versionIndex >= 1, (), ArtworkError.InvalidVersionIndex(versionIndex))
+    yield
+      val report = requirement.map(r => PreflightEvaluator.evaluate(specs, r, now))
+      val rev    = ArtworkRevision(1, file, specs, report, now)
+      ArtworkSubmission(id, owner, componentKey, versionIndex, statusAfter(report), NonEmptyChunk.single(rev))
+
+  def checkFileSize(file: AssetFileMetadata): Either[ArtworkError, Unit] =
+    Either.cond(file.sizeBytes > 0, (), ArtworkError.InvalidFileSize(file.sizeBytes))
+
+  /** Status after a file is uploaded: preflight result when a requirement was evaluated, else plain `Uploaded`. */
+  def statusAfter(report: Option[PreflightReport]): ArtworkStatus = report match
+    case None                     => ArtworkStatus.Uploaded
+    case Some(r) if r.hasFailures => ArtworkStatus.PreflightFailed
+    case Some(_)                  => ArtworkStatus.PreflightPassed
 
 private[artwork] trait ArtworkRepository:
   def findById(id: ArtworkId): Option[ArtworkSubmission] < Async
-  def findByOwner(owner: ArtworkOwner): List[ArtworkSubmission] < Async = Kyo.lift(Nil)
+  def findByOwner(owner: ArtworkOwner): List[ArtworkSubmission] < Async
   def save(submission: ArtworkSubmission): Unit < Async
   def delete(id: ArtworkId): Unit < Async = Kyo.unit
 
 private[artwork] final class ArtworkServiceLive(
     repo: ArtworkRepository,
     eventBus: EventBus,
+    blobs: BlobStorage,
+    policy: ArtworkStoragePolicy,
 ) extends ArtworkService:
 
   override def upload(cmd: UploadArtworkCmd): ArtworkSubmissionView < (Async & Abort[ArtworkError]) =
     for
       now <- Effects.now
-      sub <- (ArtworkSubmission.create(cmd, now)).orAbort
-      _   <- repo.save(sub)
+      sub <- storing(cmd.artworkId, 1, cmd.file, cmd.uploader) { file =>
+               ArtworkSubmission
+                 .create(cmd.artworkId, cmd.owner, cmd.componentKey, file, cmd.extractedSpecs, cmd.requirement, now, cmd.versionIndex)
+                 .orAbort
+                 .map(sub => repo.save(sub).as(sub))
+             }
       _   <- eventBus.publish(ArtworkUploaded(sub.id, sub.owner, sub.componentKey, sub.latest.revisionNumber, now))
     yield sub.toView
 
   override def uploadRevision(cmd: UploadRevisionCmd): ArtworkSubmissionView < (Async & Abort[ArtworkError]) =
+    val cap = policy.revisionCap(cmd.uploader)
     for
       now <- Effects.now
       sub <- repo.findById(cmd.artworkId).someOrFail(ArtworkError.NotFound(cmd.artworkId))
-      upd <- (sub.addRevision(cmd.file, cmd.extractedSpecs, cmd.requirement, now)).orAbort
-      _   <- repo.save(upd)
+      _   <- sub.checkRevisable(cap).orAbort
+      upd <- storing(sub.id, sub.nextRevisionNumber, cmd.file, cmd.uploader) { file =>
+               sub.addRevision(file, cmd.extractedSpecs, cmd.requirement, now, cap).orAbort.map(upd => repo.save(upd).as(upd))
+             }
       _   <- eventBus.publish(ArtworkUploaded(upd.id, upd.owner, upd.componentKey, upd.latest.revisionNumber, now))
     yield upd.toView
+
+  /** Stores `upload` under the artwork's key for `revision` (checked against `uploader`'s limits) and runs `record`
+    * with the stored file's metadata; when `record` fails the stored files are removed again.
+    */
+  private def storing[A](id: ArtworkId, revision: Int, upload: FileUpload, uploader: Uploader)(
+      record: AssetFileMetadata => A < (Async & Abort[ArtworkError])
+  ): A < (Async & Abort[ArtworkError]) =
+    val key = ArtworkServiceLive.storageKey(id, revision, upload.fileName)
+    BlobIngest
+      .ingest(
+        blobs,
+        key,
+        upload.downloadUrl.map(_.value),
+        upload.previewUrl.orElse(upload.downloadUrl).map(_.value),
+        policy.ingestRules(uploader),
+      )
+      .mapAbort(ArtworkError.FileRejected(_))
+      .map { ingested =>
+        val file = AssetFileMetadata(
+          fileName = upload.fileName,
+          // The detected format wins over the client's claim whenever bytes were stored.
+          mimeType = ingested.format.map(f => NonEmptyString.unsafe(f.mimeType)).getOrElse(upload.declaredMimeType),
+          sizeBytes = ingested.sizeBytes.getOrElse(upload.declaredSizeBytes).max(1L),
+          storageKey = NonEmptyString.unsafe(key),
+          checksumSha256 = ingested.checksumSha256.map(NonEmptyString.unsafe),
+          downloadUrl = ingested.downloadUrl.map(NonEmptyString.unsafe),
+          previewUrl = ingested.previewUrl.map(NonEmptyString.unsafe),
+        )
+        record(file).onAbort(deleteFiles(key))
+      }
+
+  /** Best effort: a missing file is not an error. */
+  private def deleteFiles(storageKey: String): Unit < Async =
+    blobs.delete(storageKey).ignore.andThen(blobs.delete(s"$storageKey.preview").ignore)
 
   override def runPreflight(artworkId: ArtworkId, requirement: PreflightRequirement): ArtworkSubmissionView < (Async & Abort[ArtworkError]) =
     for
@@ -265,6 +327,8 @@ private[artwork] final class ArtworkServiceLive(
   override def reassignOwner(artworkId: ArtworkId, newOwner: ArtworkOwner): ArtworkSubmissionView < (Async & Abort[ArtworkError]) =
     for
       sub <- repo.findById(artworkId).someOrFail(ArtworkError.NotFound(artworkId))
+      // Only drafts are claimable: an artwork already attached to an order line can never be moved elsewhere.
+      _   <- Effects.failUnless(sub.owner.isDraft)(ArtworkError.NotADraft(artworkId, sub.owner))
       upd  = sub.withOwner(newOwner)
       _   <- repo.save(upd)
     yield upd.toView
@@ -272,10 +336,16 @@ private[artwork] final class ArtworkServiceLive(
   override def deleteDraft(artworkId: ArtworkId): Unit < (Async & Abort[ArtworkError]) =
     for
       sub <- repo.findById(artworkId).someOrFail(ArtworkError.NotFound(artworkId))
-      _ <- sub.owner match
-             case _: ArtworkOwner.DraftSession => repo.delete(artworkId)
-             case other                        => Abort.fail(ArtworkError.CannotDeleteNonDraft(artworkId, other))
+      _   <- Effects.failUnless(sub.owner.isDraft)(ArtworkError.CannotDeleteNonDraft(artworkId, sub.owner))
+      _   <- repo.delete(artworkId)
+      _   <- Kyo.foreachDiscard(sub.revisions.toList)(r => deleteFiles(r.file.storageKey.value))
     yield ()
+
+  override def transferDrafts(from: Shopper, to: Shopper): Int < Async =
+    for
+      drafts <- repo.findByOwner(ArtworkOwner.Draft(from))
+      _      <- Kyo.foreachDiscard(drafts)(d => repo.save(d.withOwner(ArtworkOwner.Draft(to))))
+    yield drafts.size
 
   override def getById(artworkId: ArtworkId): ArtworkSubmissionView < (Async & Abort[ArtworkError.NotFound]) =
     repo.findById(artworkId).someOrFail(new ArtworkError.NotFound(artworkId)).map(_.toView)
@@ -284,4 +354,11 @@ private[artwork] final class ArtworkServiceLive(
     repo.findByOwner(owner).map(_.map(_.toView))
 
 private[artwork] object ArtworkServiceLive:
-  def make(repo: ArtworkRepository, eventBus: EventBus): ArtworkService = ArtworkServiceLive(repo, eventBus)
+  def make(repo: ArtworkRepository, eventBus: EventBus, blobs: BlobStorage, policy: ArtworkStoragePolicy): ArtworkService =
+    ArtworkServiceLive(repo, eventBus, blobs, policy)
+
+  /** One folder per artwork, one file per revision: the key never changes when a draft becomes an order's artwork. */
+  def storageKey(id: ArtworkId, revision: Int, fileName: NonEmptyString): String =
+    val cleaned = fileName.value.trim.replaceAll("[^a-zA-Z0-9._-]+", "-")
+    s"artwork/${id.value}/r$revision-${if cleaned.nonEmpty then cleaned else "artwork"}"
+

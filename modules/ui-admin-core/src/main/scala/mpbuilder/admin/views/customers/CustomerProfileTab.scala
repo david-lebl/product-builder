@@ -50,7 +50,7 @@ private[views] object CustomerProfileTab:
       lang: Language,
   ): UI =
     val isCs        = lang == Language.Cs
-    val b2b         = isB2B(c.segment)
+    val b2b         = c.segment.isB2b
     val owners      = emailOwners(allCustomers, except = Some(c.id))
     val canEdit     = canManage && c.status != CustomerStatus.Deactivated
     def t(k: String): UI = span(state.i18n.t(k))

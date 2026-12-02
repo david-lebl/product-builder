@@ -1,7 +1,7 @@
 package mpbuilder.customers.sample
 
 import mpbuilder.customers.*
-import mpbuilder.customers.core.{Customer, CustomerRepository, CustomerServiceLive}
+import mpbuilder.customers.core.{Customer, CustomerRepository, CustomerSearch, CustomerServiceLive}
 import mpbuilder.shared.*
 import kyo.*
 import java.time.Instant
@@ -350,11 +350,8 @@ final class InMemoryCustomerRepository(
   override def save(customer: Customer): Unit < Async =
     ref.update(_ + (customer.id -> customer))
 
-  override def listAll: List[Customer] < Async =
-    ref.get.map(_.values.toList.sortBy(_.id.value))
-
-  def listAllViews: List[CustomerView] < Async =
-    listAll.map(_.map(_.toView))
+  override def search(filter: CustomerFilter): List[Customer] < Async =
+    ref.get.map(all => CustomerSearch(filter, all.values))
 
 object CustomerSampleWiring:
 

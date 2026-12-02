@@ -192,6 +192,10 @@ object Translations:
       |cfg-design-attach-failed = The design could not be attached — please try again
       |cfg-artwork-removed-toast = Draft artwork removed
       |cfg-artwork-link-copied = Artwork URL copied to clipboard
+      |cfg-artwork-error-format = This file type is not accepted. Please upload { $allowed }.
+      |cfg-artwork-error-size = The file is too large (maximum { $max } MB).
+      |cfg-artwork-error-unsafe = The file contains active content (scripts) and was rejected.
+      |cfg-artwork-error-generic = The file could not be uploaded. Please try again in a few minutes.
       |cfg-category-label = Product Category
       |cfg-presets-label = Quick-Start Presets
       |cfg-component-material = Substrate / Material
@@ -401,6 +405,7 @@ object Translations:
       |auth-submit-password = Sign In
       |auth-demo-accounts = Quick Demo Accounts (password: demo1234)
       |auth-welcome-toast = Signed in as { $name }
+      |auth-welcome-dropped-toast = Signed in as { $name }. Cart items priced in another currency could not be carried over ({ $count }).
       |auth-signed-out-toast = You have been signed out
       |
       |# Account & Order History
@@ -600,6 +605,10 @@ object Translations:
       |cfg-design-attach-failed = Návrh se nepodařilo připojit — zkuste to prosím znovu
       |cfg-artwork-removed-toast = Rozpracovaný soubor odebrán
       |cfg-artwork-link-copied = Odkaz na soubor zkopírován do schránky
+      |cfg-artwork-error-format = Tento typ souboru nepřijímáme. Nahrajte prosím { $allowed }.
+      |cfg-artwork-error-size = Soubor je příliš velký (maximum { $max } MB).
+      |cfg-artwork-error-unsafe = Soubor obsahuje aktivní obsah (skripty) a byl odmítnut.
+      |cfg-artwork-error-generic = Soubor se nepodařilo nahrát. Zkuste to prosím znovu za několik minut.
       |cfg-category-label = Kategorie produktu
       |cfg-presets-label = Rychlé šablony
       |cfg-component-material = Materiál / substrát
@@ -809,6 +818,7 @@ object Translations:
       |auth-submit-password = Přihlásit se
       |auth-demo-accounts = Rychlé demo účty (heslo: demo1234)
       |auth-welcome-toast = Přihlášeno jako { $name }
+      |auth-welcome-dropped-toast = Přihlášeno jako { $name }. Položky košíku v jiné měně nešlo přenést (počet: { $count }).
       |auth-signed-out-toast = Byl(a) jste odhlášen(a)
       |
       |# Můj účet a historie objednávek

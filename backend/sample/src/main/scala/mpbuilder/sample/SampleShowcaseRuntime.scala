@@ -1,6 +1,6 @@
 package mpbuilder.sample
 
-import mpbuilder.artwork.ArtworkService
+import mpbuilder.artwork.{ArtworkService, ArtworkStoragePolicy}
 import mpbuilder.artwork.sample.ArtworkSampleWiring
 import mpbuilder.backoffice.BackofficeFacade
 import mpbuilder.catalog.*
@@ -58,6 +58,7 @@ object SampleShowcaseRuntime:
       busyPeriods: List[BusyPeriodMultiplier] = Nil,
       seedSampleOrders: Boolean = true,
       blobStorage: => BlobStorage < Sync = BlobStorage.inMemory(),
+      storagePolicy: ArtworkStoragePolicy = ArtworkStoragePolicy.default,
       companyRegistry: CompanyRegistry = SampleCompanyRegistry.mock,
   ): ShowcaseRuntime < Async =
     for
@@ -67,7 +68,7 @@ object SampleShowcaseRuntime:
       catalog          <- CatalogSampleWiring.service()
       customers        <- CustomerSampleWiring.service(bus)
       (identity, inbox) <- IdentitySampleWiring.service(customers, bus)
-      artwork          <- ArtworkSampleWiring.service(bus, seedSampleArtworks = seedSampleOrders)
+      artwork          <- ArtworkSampleWiring.service(bus, blobs, storagePolicy, seedSampleArtworks = seedSampleOrders)
       ordering         <- OrderingSampleWiring.services(bus, seedSampleOrders = seedSampleOrders)
       manufacturing    <- ManufacturingSampleWiring.service(bus)
       pricing          <- PricingSampleWiring.serviceWithLiveCapacity(
@@ -77,10 +78,10 @@ object SampleShowcaseRuntime:
                           )
       storefront        = StorefrontFacade.make(
                             catalog, pricing, customers, identity, artwork, ordering.carts, ordering.checkoutOptions,
-                            ordering.orders, manufacturing, ids, blobs, companyRegistry = companyRegistry,
+                            ordering.orders, manufacturing, ids, companyRegistry = companyRegistry,
                           )
       backoffice        = BackofficeFacade.make(
-                            catalog, pricing, customers, identity, ordering.orders, ordering.checkoutOptions, artwork, blobs,
+                            catalog, pricing, customers, identity, ordering.orders, ordering.checkoutOptions, artwork,
                             companyRegistry = companyRegistry,
                           )
     yield ShowcaseRuntime(

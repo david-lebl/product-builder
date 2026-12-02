@@ -176,8 +176,8 @@ final class CheckoutSession(
   def applyAccountPrefill(state: StorefrontState): Unit < Async =
     for
       cur <- state.currency.get
-      tok <- state.authSession.get.map(_.map(_.token))
-      res <- Abort.run[StorefrontError](state.client.getCheckoutOptions(source, cur, tok, None))
+      tok <- state.sessionToken
+      res <- Abort.run[StorefrontError](state.client.getCheckoutOptions(tok, source, cur, None))
       _ <- res match
              case Result.Success(opts) => applyPrefill(opts.prefill)
              case _                    => Kyo.unit
@@ -200,9 +200,9 @@ final class CheckoutSession(
   def refreshPreview(state: StorefrontState): Unit < Async =
     for
       cNow    <- state.currency.get
-      tNow    <- state.authSession.get.map(_.map(_.token))
+      tNow    <- state.sessionToken
       promo   <- promoOverride.get.map(s => Option(s.trim).filter(_.nonEmpty))
-      optsRes <- Abort.run[StorefrontError](state.client.getCheckoutOptions(source, cNow, tNow, promo))
+      optsRes <- Abort.run[StorefrontError](state.client.getCheckoutOptions(tNow, source, cNow, promo))
       _ <- optsRes.toMaybe.toOption match
              case Some(o) => optionsRef.set(Some(o)).andThen(reconcileSelections(o))
              case None    => Kyo.unit
@@ -220,7 +220,7 @@ final class CheckoutSession(
                         ),
                       )
                   }
-      prevRes <- Abort.run[StorefrontError](state.client.previewCheckout(source, cNow, choiceOpt, tNow, promo))
+      prevRes <- Abort.run[StorefrontError](state.client.previewCheckout(tNow, source, cNow, choiceOpt, promo))
       _ <- prevRes match
              case Result.Success(prev) => previewRef.set(Some(prev)).andThen(errorRef.set(None))
              case Result.Failure(err)  => errorRef.set(Some(err.message))
@@ -232,7 +232,7 @@ final class CheckoutSession(
     */
   def applyPromo(state: StorefrontState): Unit < Async =
     source match
-      case CheckoutSource.FromCart(_) =>
+      case CheckoutSource.FromCart =>
         for
           code <- promoOverride.get.map(_.trim)
           _    <- if code.isEmpty then state.removeCartPromo else state.applyCartPromo(code)
@@ -258,8 +258,8 @@ final class CheckoutSession(
       payM <- selectedPay.get
       pr   <- promoOverride.get.map(s => Option(s.trim).filter(_.nonEmpty))
       nt   <- noteRef.get.map(s => Option(s.trim).filter(_.nonEmpty))
-      cust <- state.currentCustomer.get
-      tok  <- state.authSession.get.map(_.map(_.token))
+      cust <- state.currentCustomer.current
+      tok  <- state.sessionToken
 
       valErrMsg <- state.i18n.now("checkout-validation-error")
 
@@ -294,7 +294,6 @@ final class CheckoutSession(
              case Left(msg) => errorRef.set(Some(msg))
              case Right((snap, billAddr, choice)) =>
                val cmd = SubmitCheckoutCmd(
-                 sessionToken = tok,
                  source = source,
                  customer = snap,
                  billingAddress = billAddr,
@@ -303,7 +302,7 @@ final class CheckoutSession(
                  promoCode = pr,
                  customerNote = nt,
                )
-               Abort.run[StorefrontError](state.client.submitCheckout(cmd)).flatMap {
+               Abort.run[StorefrontError](state.client.submitCheckout(tok, cmd)).flatMap {
                  case Result.Success(conf) =>
                    for
                      _ <- confirmationRef.set(Some(conf))
@@ -342,8 +341,8 @@ object CheckoutSession:
   def init(state: StorefrontState, source: CheckoutSource): CheckoutSession < Async =
     for
       cur            <- state.currency.get
-      tok            <- state.authSession.get.map(_.map(_.token))
-      initialOptsRes <- Abort.run[StorefrontError](state.client.getCheckoutOptions(source, cur, tok, None))
+      tok            <- state.sessionToken
+      initialOptsRes <- Abort.run[StorefrontError](state.client.getCheckoutOptions(tok, source, cur, None))
       initOpts        = initialOptsRes.toMaybe.toOption
       initDelivOpt    = initOpts.flatMap(_.deliveryOptions.find(_.available))
       initPayOpt      = initOpts.flatMap(_.paymentOptions.find(_.available)).map(_.method).getOrElse(PaymentMethod.BankTransferQR)
@@ -370,7 +369,7 @@ object CheckoutSession:
       selectedDeliv   <- Signal.initRef[Option[DeliveryOptionQuote]](initDelivOpt)
       selectedPay     <- Signal.initRef[PaymentMethod](initPayOpt)
       cartPromo       <- source match
-                           case CheckoutSource.FromCart(_) => state.cart.get.map(_.flatMap(_.appliedPromoCode).getOrElse(""))
+                           case CheckoutSource.FromCart => state.cart.get.map(_.flatMap(_.appliedPromoCode).getOrElse(""))
                            case _                          => Kyo.lift("")
       promoOverride   <- Signal.initRef(cartPromo)
       noteRef         <- Signal.initRef("")
@@ -852,7 +851,7 @@ object CheckoutView:
           )
       case Some(sess) =>
         div.style(Style.row.align(Alignment.center).gap(8.px).padding(10.px, 14.px).rounded(12.px).bg(emeraldSoft).border(1.px, emeraldBorder))(
-          span(state.i18n.t("checkout-logged-in-as", Dict("name" -> sess.principal.displayName.value)))
+          span(state.i18n.t("checkout-logged-in-as", Dict("name" -> sess.displayName)))
             .style(Style.fontSize(13.px).fontWeight(FontWeight.w600).color(emeraldInk)),
         )
     }

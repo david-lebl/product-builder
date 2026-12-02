@@ -3,12 +3,11 @@ package mpbuilder.ui.configurator
 import kyo.*
 import mpbuilder.artwork.*
 import mpbuilder.catalog.*
-import mpbuilder.identity.SessionToken
+import mpbuilder.identity.{IdentityError, SessionToken}
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
 import mpbuilder.ui.components.{ArtworkComponents, BrowserPickedFile, PriceMatrixStatus}
 import mpbuilder.ui.i18n.AppI18n
-import mpbuilder.ui.port.StorefrontClient
 
 /** Mutable-friendly draft state for a single component inside the product configurator. */
 final case class DraftComponent(
@@ -60,13 +59,31 @@ enum QuoteStatus:
   case Ready(result: ProductBuilderQuoteResult)
   case Failed(error: StorefrontError)
 
+/** Why the last artwork upload for a component was rejected (rendered via i18n). */
+enum ArtworkUploadIssue derives CanEqual:
+  case UnsupportedFormat(allowed: List[String])
+  case TooLarge(maxMb: Long)
+  case Unsafe
+  case Failed
+
+object ArtworkUploadIssue:
+  def from(error: Option[StorefrontError]): ArtworkUploadIssue =
+    error match
+      case Some(StorefrontError.ArtworkFailure(ArtworkError.FileRejected(rejected))) =>
+        rejected match
+          case BlobError.UnsupportedFormat(_, allowed) => UnsupportedFormat(allowed)
+          case BlobError.TooLarge(_, max)              => TooLarge((max + 1024 * 1024 - 1) / (1024 * 1024))
+          case BlobError.UnsafeContent(_)              => Unsafe
+          case _                                       => Failed
+      case _ => Failed
+
 /** Feedback phase of the "Add to cart" CTA (idle → adding → added ✓ → idle). */
 enum CartFeedback derives CanEqual:
   case Idle, Adding, Added
 
 /** Reactive controller driving the shared Product Configurator (for both Storefront SPA and Calculator Widget). */
 final class ConfiguratorController(
-    val client: StorefrontClient,
+    val client: StorefrontFacade,
     val catalogRef: SignalRef[ProductCatalog],
     val i18n: AppI18n,
     val currency: Signal[Currency],
@@ -88,7 +105,8 @@ final class ConfiguratorController(
     val cartFeedback: SignalRef[CartFeedback],
     /** Customer's optional production instructions for the line being configured (sent with add-to-cart). */
     val productionNote: SignalRef[String],
-    val draftSessionId: NonEmptyString = NonEmptyString.unsafe("draft-session-ui"),
+    /** Last rejected upload per component (cleared by the next successful upload or removal). */
+    val artworkUploadIssues: SignalRef[Map[ComponentKey, ArtworkUploadIssue]],
 ):
 
   def setDisplayCurrency(cur: Currency): Unit < Async =
@@ -283,83 +301,68 @@ final class ConfiguratorController(
       key: ComponentKey,
       file: BrowserPickedFile,
   ): Option[ArtworkSubmissionView] < Async =
-    for
-      d   <- draft.get
-      tok <- sessionToken.current
-      expectedTrim = d.specs.dimensions.finishedBoundingBox
-      expectedPages = d.specs.binding.map(_.totalPages)
-      payload = ArtworkComponents.toUploadPayload(file, expectedTrim, expectedPages)
-      // Delete previous draft artwork for this component if replacing
-      _ <- d.artworks.get(key) match
-             case Some(prev) => Abort.run[StorefrontError](client.deleteDraftArtwork(prev.id)).unit
-             case None       => Kyo.unit
-      res <- Abort.run[StorefrontError](
-               client.uploadDraftArtwork(
-                 sessionId = draftSessionId,
-                 componentKey = key,
-                 expectedTrim = expectedTrim,
-                 expectedPages = expectedPages,
-                 payload = payload,
-                 sessionToken = tok,
-               )
-             )
-      out <- res match
-               case Result.Success(view) =>
-                 draft.updateAndGet(cur => cur.copy(artworks = cur.artworks.updated(key, view), designs = cur.designs - key)).map(_ => Some(view))
-               case _ =>
-                 Kyo.lift(None)
-    yield out
+    draft.get.flatMap { d =>
+      val payload = ArtworkComponents.toUploadPayload(file, d.specs.dimensions.finishedBoundingBox, d.specs.binding.map(_.totalPages))
+      replaceDraftArtwork(key, payload)(cur => cur.copy(designs = cur.designs - key))
+    }
 
   /** Attaches a Visual Editor design as the component's draft artwork (replacing any previous file). */
   def attachDesignArtwork(key: ComponentKey, design: DesignArtwork): Option[ArtworkSubmissionView] < Async =
+    draft.get.flatMap { d =>
+      val expectedPages = d.specs.binding.map(_.totalPages)
+      val safeName      = design.name.trim.filter(c => c.isLetterOrDigit || c == ' ' || c == '_' || c == '.' || c == '-').take(60)
+      val payload = ArtworkUploadPayload(
+        fileName = NonEmptyString.unsafe(s"${if safeName.isEmpty then "design" else safeName}.design.svg"),
+        mimeType = NonEmptyString.unsafe("image/svg+xml"),
+        sizeBytes = design.proofDataUrl.length.toLong.max(1L),
+        downloadUrl = NonEmptyString(design.proofDataUrl).toOption,
+        previewUrl = NonEmptyString(design.proofDataUrl).toOption,
+        resolutionDpi = design.minimumDpi.getOrElse(300).max(72).min(1200),
+        bleedMm = math.round(design.bleedMm).toInt,
+        // Browser designs are sRGB; the server PDF pipeline converts to the press CMYK profile.
+        colorSpace = ColorSpace.RGB,
+        pageCount = expectedPages.map(_ => design.pageCount),
+        fontsEmbedded = true,
+        trimSizeOverride = Some(design.trimSize),
+      )
+      replaceDraftArtwork(key, payload)(cur => cur.copy(designs = cur.designs.updated(key, design.designId)))
+    }
+
+  /** Uploads `payload` as the component's draft artwork (owned by the session's shopper), discarding the previous
+    * draft. Records the rejection reason on failure. Needs a session: the embeddable calculator has none and
+    * never offers uploads.
+    */
+  private def replaceDraftArtwork(key: ComponentKey, payload: ArtworkUploadPayload)(
+      updateDesigns: DraftConfig => DraftConfig
+  ): Option[ArtworkSubmissionView] < Async =
     for
       d   <- draft.get
       tok <- sessionToken.current
-      expectedTrim  = d.specs.dimensions.finishedBoundingBox
-      expectedPages = d.specs.binding.map(_.totalPages)
-      safeName      = design.name.trim.filter(c => c.isLetterOrDigit || c == ' ' || c == '_' || c == '.' || c == '-').take(60)
-      payload = ArtworkUploadPayload(
-                  fileName = NonEmptyString.unsafe(s"${if safeName.isEmpty then "design" else safeName}.design.svg"),
-                  mimeType = NonEmptyString.unsafe("image/svg+xml"),
-                  sizeBytes = design.proofDataUrl.length.toLong.max(1L),
-                  downloadUrl = NonEmptyString(design.proofDataUrl).toOption,
-                  previewUrl = NonEmptyString(design.proofDataUrl).toOption,
-                  resolutionDpi = design.minimumDpi.getOrElse(300).max(72).min(1200),
-                  bleedMm = math.round(design.bleedMm).toInt,
-                  // Browser designs are sRGB; the server PDF pipeline converts to the press CMYK profile.
-                  colorSpace = ColorSpace.RGB,
-                  pageCount = expectedPages.map(_ => design.pageCount),
-                  fontsEmbedded = true,
-                  trimSizeOverride = Some(design.trimSize),
-                )
-      _ <- d.artworks.get(key) match
-             case Some(prev) => Abort.run[StorefrontError](client.deleteDraftArtwork(prev.id)).unit
-             case None       => Kyo.unit
-      res <- Abort.run[StorefrontError](
-               client.uploadDraftArtwork(
-                 sessionId = draftSessionId,
-                 componentKey = key,
-                 expectedTrim = expectedTrim,
-                 expectedPages = expectedPages,
-                 payload = payload,
-                 sessionToken = tok,
-               )
-             )
+      res <- Abort.run[StorefrontError] {
+               for
+                 t    <- tok.orFail(StorefrontError.IdentityFailure(IdentityError.SessionNotFound))
+                 _    <- Kyo.foreachDiscard(d.artworks.get(key).toList)(prev => Abort.run[StorefrontError](client.deleteDraftArtwork(t, prev.id)).unit)
+                 view <- client.uploadDraftArtwork(t, key, d.specs.dimensions.finishedBoundingBox, d.specs.binding.map(_.totalPages), payload)
+               yield view
+             }
       out <- res match
                case Result.Success(view) =>
-                 draft
-                   .updateAndGet(cur => cur.copy(artworks = cur.artworks.updated(key, view), designs = cur.designs.updated(key, design.designId)))
+                 artworkUploadIssues.updateAndGet(_ - key)
+                   .andThen(draft.updateAndGet(cur => updateDesigns(cur.copy(artworks = cur.artworks.updated(key, view)))))
                    .map(_ => Some(view))
-               case _ => Kyo.lift(None)
+               case other =>
+                 artworkUploadIssues.updateAndGet(_.updated(key, ArtworkUploadIssue.from(other.failure.toOption))).map(_ => None)
     yield out
 
   def removeDraftArtwork(key: ComponentKey): Unit < Async =
     for
-      d <- draft.get
-      _ <- d.artworks.get(key) match
-             case Some(existing) => Abort.run[StorefrontError](client.deleteDraftArtwork(existing.id)).unit
-             case None           => Kyo.unit
+      d   <- draft.get
+      tok <- sessionToken.current
+      _   <- Kyo.foreachDiscard(d.artworks.get(key).zip(tok).toList) { case (existing, t) =>
+               Abort.run[StorefrontError](client.deleteDraftArtwork(t, existing.id)).unit
+             }
       _ <- draft.updateAndGet(cur => cur.copy(artworks = cur.artworks - key, designs = cur.designs - key)).unit
+      _ <- artworkUploadIssues.updateAndGet(_ - key).unit
     yield ()
 
   def clearDraftArtworks: Unit < Sync =
@@ -399,7 +402,7 @@ final class ConfiguratorController(
         specs = d.specs,
       )
 
-  /** Refreshes compatible finishes, parameter limits, and live dual-price quote via `StorefrontClient`. */
+  /** Refreshes compatible finishes, parameter limits, and live dual-price quote via the storefront facade. */
   def recompute: Unit < Async =
     for
       d     <- draft.get
@@ -557,7 +560,7 @@ object ConfiguratorController:
     }
 
   def init(
-      client: StorefrontClient,
+      client: StorefrontFacade,
       catalog: ProductCatalog,
       i18n: AppI18n,
       currency: Signal[Currency],
@@ -594,6 +597,7 @@ object ConfiguratorController:
       dockRef    <- Signal.initRef(false)
       feedbackRef <- Signal.initRef[CartFeedback](CartFeedback.Idle)
       noteRef     <- Signal.initRef("")
+      issuesRef   <- Signal.initRef(Map.empty[ComponentKey, ArtworkUploadIssue])
       ctrl        = new ConfiguratorController(
                       client,
                       catalogRef,
@@ -613,6 +617,7 @@ object ConfiguratorController:
                       dockRef,
                       feedbackRef,
                       noteRef,
+                      issuesRef,
                     )
       _          <- ctrl.recompute
     yield ctrl
