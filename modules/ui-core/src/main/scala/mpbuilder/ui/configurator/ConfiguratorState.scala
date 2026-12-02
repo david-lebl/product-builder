@@ -4,6 +4,7 @@ import kyo.*
 import mpbuilder.artwork.*
 import mpbuilder.catalog.*
 import mpbuilder.identity.{IdentityError, SessionToken}
+import mpbuilder.ordering.OrderLineId
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
 import mpbuilder.ui.components.{ArtworkComponents, BrowserPickedFile, PriceMatrixStatus}
@@ -77,6 +78,22 @@ object ArtworkUploadIssue:
           case _                                       => Failed
       case _ => Failed
 
+/** Where the shopper goes once an edited cart line is saved. */
+enum CartLineReturn derives CanEqual:
+  case CartDrawer, Checkout
+
+/** A cart line re-opened in the configurator. `Edit` saves back into the line; `Copy` adds the result as a new line
+  * (a slight alternative), leaving the source line untouched.
+  */
+enum CartLineMode derives CanEqual:
+  case Edit(editedLineId: OrderLineId, returnTo: CartLineReturn)
+  case Copy(sourceLineId: OrderLineId)
+
+  /** The cart line this mode was opened from. */
+  def lineId: OrderLineId = this match
+    case Edit(id, _) => id
+    case Copy(id)    => id
+
 /** Feedback phase of the "Add to cart" CTA (idle → adding → added ✓ → idle). */
 enum CartFeedback derives CanEqual:
   case Idle, Adding, Added
@@ -107,7 +124,49 @@ final class ConfiguratorController(
     val productionNote: SignalRef[String],
     /** Last rejected upload per component (cleared by the next successful upload or removal). */
     val artworkUploadIssues: SignalRef[Map[ComponentKey, ArtworkUploadIssue]],
+    /** The cart line being edited or copied (`None` while configuring a new product). */
+    val lineMode: SignalRef[Option[CartLineMode]],
 ):
+
+  /** Loads a cart line's configuration — artworks and production note included — into the draft. */
+  def loadCartLine(cfg: CartLineConfiguration, mode: CartLineMode): Unit < Async =
+    val comps = cfg.cmd.components.toList.map(c =>
+      DraftComponent(c.key, c.materialId, c.printingMethodId, c.inkConfiguration, c.finishes)
+    )
+    for
+      _ <- draft.set(
+             DraftConfig(
+               categoryId = cfg.cmd.categoryId,
+               activePresetId = None,
+               activeComponentKey = comps.headOption.map(_.key).getOrElse(ComponentKey.Main),
+               components = comps,
+               specs = cfg.cmd.specs,
+               speed = cfg.speed,
+               artworks = cfg.artworks,
+             )
+           )
+      _ <- productionNote.set(cfg.productionNote.getOrElse(""))
+      _ <- artworkUploadIssues.set(Map.empty)
+      _ <- cartFeedback.set(CartFeedback.Idle)
+      _ <- lineMode.set(Some(mode))
+      _ <- recompute
+    yield ()
+
+  /** Stops editing / copying a cart line. The draft keeps its configuration but lets go of the line's artworks and
+    * note, which stay with the line.
+    */
+  def leaveLineMode: Unit < Sync =
+    lineMode.get.map {
+      case None    => Kyo.unit
+      case Some(_) => clearDraftArtworks
+    }
+
+  /** The cart line `lineId` is gone: an edit of it continues as a new product (its artworks are plain drafts now). */
+  def onCartLineRemoved(lineId: OrderLineId): Unit < Sync =
+    lineMode.get.map {
+      case Some(mode) if mode.lineId == lineId => lineMode.set(None)
+      case _                                   => Kyo.unit
+    }
 
   def setDisplayCurrency(cur: Currency): Unit < Async =
     for
@@ -191,8 +250,7 @@ final class ConfiguratorController(
       catalog.categories.get(catId).filter(_.enabled) match
         case None => Kyo.unit
         case Some(cat) =>
-          val next = ConfiguratorController.initialDraftForCategory(cat, catalog)
-          draft.set(next).andThen(recompute)
+          startOver(ConfiguratorController.initialDraftForCategory(cat, catalog))
     }
 
   def applyPreset(catId: CategoryId, presetId: PresetId): Unit < Async =
@@ -203,9 +261,17 @@ final class ConfiguratorController(
           cat.presets.find(p => p.id == presetId && ConfiguratorController.isPresetAvailable(p, catalog)) match
             case None => selectCategory(catId)
             case Some(preset) =>
-              val next = ConfiguratorController.draftFromPreset(cat, preset)
-              draft.set(next).andThen(recompute)
+              startOver(ConfiguratorController.draftFromPreset(cat, preset))
     }
+
+  /** Replaces the configuration with `next`, keeping the uploaded artworks of components `next` still has (they
+    * are the customer's files, and an edited cart line must not lose its artwork to a preset switch).
+    */
+  private def startOver(next: DraftConfig): Unit < Async =
+    draft.updateAndGet { cur =>
+      val keys = next.components.map(_.key).toSet
+      next.copy(artworks = cur.artworks.filter((k, _) => keys(k)), designs = cur.designs.filter((k, _) => keys(k)))
+    }.unit.andThen(recompute)
 
   def selectComponentTab(key: ComponentKey): Unit < Sync =
     draft.updateAndGet(_.copy(activeComponentKey = key)).unit
@@ -365,8 +431,11 @@ final class ConfiguratorController(
       _ <- artworkUploadIssues.updateAndGet(_ - key).unit
     yield ()
 
+  /** Hands the draft's artworks and note off (to a cart line or a quick order) and ends any cart-line mode. */
   def clearDraftArtworks: Unit < Sync =
-    draft.updateAndGet(_.copy(artworks = Map.empty, designs = Map.empty)).unit.andThen(productionNote.set(""))
+    draft.updateAndGet(_.copy(artworks = Map.empty, designs = Map.empty)).unit
+      .andThen(productionNote.set(""))
+      .andThen(lineMode.set(None))
 
   /** The production note to attach to the line (`None` when blank). */
   def currentProductionNote: Option[String] < Sync =
@@ -598,6 +667,7 @@ object ConfiguratorController:
       feedbackRef <- Signal.initRef[CartFeedback](CartFeedback.Idle)
       noteRef     <- Signal.initRef("")
       issuesRef   <- Signal.initRef(Map.empty[ComponentKey, ArtworkUploadIssue])
+      lineModeRef <- Signal.initRef[Option[CartLineMode]](None)
       ctrl        = new ConfiguratorController(
                       client,
                       catalogRef,
@@ -618,6 +688,7 @@ object ConfiguratorController:
                       feedbackRef,
                       noteRef,
                       issuesRef,
+                      lineModeRef,
                     )
       _          <- ctrl.recompute
     yield ctrl

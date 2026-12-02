@@ -291,6 +291,15 @@ object Translations:
       |cfg-dock-recap-quantity = Quantity
       |cfg-dock-recap-speed = Production speed
       |cfg-dock-recap-material = Material
+      |cfg-btn-save-line = Save Changes
+      |cfg-btn-saving-line = Saving…
+      |cfg-btn-saved-line = Saved
+      |cfg-dock-save-line = Save changes
+      |cfg-line-edit-title = Editing an item in your cart
+      |cfg-line-edit-desc = Change anything — options, quantity, artwork or instructions — then save. The item keeps its place and number of copies in the cart.
+      |cfg-line-copy-title = Alternative of an item in your cart
+      |cfg-line-copy-desc = Adjust what should differ and add it to the cart as a new item. The original item stays as it is; attached artwork is copied.
+      |cfg-line-cancel = Cancel
       |
       |# Cart Drawer
       |cart-title = Shopping Cart
@@ -299,6 +308,11 @@ object Translations:
       |cart-browse-cta = Browse Products
       |cart-copies = Copies / Sets
       |cart-remove = Remove
+      |cart-edit = Edit
+      |cart-copy = Copy as alternative
+      |cart-add-artwork = Add artwork
+      |cart-artwork-missing = Artwork missing
+      |cart-line-updated-toast = Cart item updated
       |cart-clear = Clear Cart
       |cart-promo-label = Promo Code
       |cart-promo-placeholder = Enter code (e.g. SAVE10, FREESHIP)
@@ -714,6 +728,15 @@ object Translations:
       |cfg-dock-recap-quantity = Množství
       |cfg-dock-recap-speed = Rychlost výroby
       |cfg-dock-recap-material = Materiál
+      |cfg-btn-save-line = Uložit změny
+      |cfg-btn-saving-line = Ukládám…
+      |cfg-btn-saved-line = Uloženo
+      |cfg-dock-save-line = Uložit změny
+      |cfg-line-edit-title = Upravujete položku v košíku
+      |cfg-line-edit-desc = Změňte cokoliv — parametry, množství, tisková data nebo pokyny — a uložte. Položka si v košíku ponechá své místo i počet sad.
+      |cfg-line-copy-title = Varianta položky z košíku
+      |cfg-line-copy-desc = Upravte, co se má lišit, a přidejte ji do košíku jako novou položku. Původní položka zůstane beze změny; přiložená tisková data se zkopírují.
+      |cfg-line-cancel = Zrušit
       |
       |# Košík
       |cart-title = Nákupní košík
@@ -722,6 +745,11 @@ object Translations:
       |cart-browse-cta = Prohlédnout produkty
       |cart-copies = Počet sad
       |cart-remove = Odebrat
+      |cart-edit = Upravit
+      |cart-copy = Kopírovat jako variantu
+      |cart-add-artwork = Přidat tisková data
+      |cart-artwork-missing = Chybí tisková data
+      |cart-line-updated-toast = Položka v košíku byla upravena
       |cart-clear = Vyprázdnit košík
       |cart-promo-label = Slevový kód
       |cart-promo-placeholder = Zadejte kód (např. SAVE10, FREESHIP)

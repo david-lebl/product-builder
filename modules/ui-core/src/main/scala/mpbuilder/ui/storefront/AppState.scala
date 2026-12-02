@@ -97,6 +97,7 @@ final class StorefrontState(
 
   def navigate(next: AppRoute, syncHash: Boolean = true): Unit < Async =
     for
+      prev <- route.get
       _ <- mobileMenuOpen.set(false)
       _ <- next match
              case AppRoute.Checkout(source) =>
@@ -107,10 +108,12 @@ final class StorefrontState(
       _ <- next match
              case AppRoute.ProductDetail(catId) =>
                presetQuantities.set(Map.empty).andThen(presetSpeeds.set(Map.empty)).andThen(refreshPresetQuotes(catId))
-             case AppRoute.Builder(Some(catId), Some(presetId)) =>
-               configurator.applyPreset(catId, presetId)
-             case AppRoute.Builder(Some(catId), None) =>
-               configurator.selectCategory(catId)
+             // Entering the builder starts a fresh product; re-entering the route already shown (the hash echo of
+             // a navigation, or a cart line just loaded into it) keeps the draft.
+             case AppRoute.Builder(Some(catId), presetOpt) if prev != next =>
+               configurator.clearDraftArtworks.andThen(
+                 presetOpt.fold(configurator.selectCategory(catId))(configurator.applyPreset(catId, _))
+               )
              case AppRoute.Account => refreshOrders
              case _                => Kyo.unit
     yield ()
@@ -526,21 +529,78 @@ final class StorefrontState(
       case Result.Panic(ex)        => cartError.set(Some(Option(ex.getMessage).getOrElse("Cart error"))).andThen(false)
     }
 
-  /** Adds the draft to the cart (opening the cart drawer); returns whether it succeeded. */
+  /** The configurator's main action: saves an edited cart line, otherwise adds the draft as a new line. */
   def addDraftToCart(d: DraftConfig): Boolean < Async =
+    configurator.lineMode.get.flatMap {
+      case Some(CartLineMode.Edit(lineId, returnTo)) => saveEditedCartLine(d, lineId, returnTo)
+      case _                                         => addNewCartLine(d)
+    }
+
+  /** Re-opens a cart line in the configurator to change it (`returnTo`: where saving leads). */
+  def editCartLine(lineId: OrderLineId, returnTo: CartLineReturn = CartLineReturn.CartDrawer): Unit < Async =
+    openCartLine(lineId, CartLineMode.Edit(lineId, returnTo))
+
+  /** Opens a copy of a cart line in the configurator, to add a slight alternative of it as a new line. */
+  def copyCartLine(lineId: OrderLineId): Unit < Async =
+    openCartLine(lineId, CartLineMode.Copy(lineId))
+
+  private def openCartLine(lineId: OrderLineId, mode: CartLineMode): Unit < Async =
+    for
+      tok <- sessionToken
+      res <- Abort.run[StorefrontError](client.getCartLineConfiguration(tok, lineId))
+      _ <- res match
+             case Result.Success(cfg) =>
+               for
+                 _ <- cartDrawerOpen.set(false)
+                 _ <- navigate(AppRoute.Builder(Some(cfg.cmd.categoryId)))
+                 _ <- configurator.loadCartLine(cfg, mode)
+               yield ()
+             case Result.Failure(err) => showToast(err.message)
+             case Result.Panic(ex)    => showToast(Option(ex.getMessage).getOrElse("Cart error"))
+    yield ()
+
+  private def saveEditedCartLine(d: DraftConfig, lineId: OrderLineId, returnTo: CartLineReturn): Boolean < Async =
+    for
+      _    <- cartError.set(None)
+      cmd  <- configurator.buildConfigureCmd(d)
+      cur  <- currency.get
+      tok  <- sessionToken
+      note <- configurator.currentProductionNote
+      res  <- Abort.run[StorefrontError](
+                client.updateCartLineConfiguration(tok, lineId, cmd, cur, d.speed, d.artworks.view.mapValues(_.id).toMap, note)
+              )
+      ok <- res match
+              case Result.Success(updated) =>
+                for
+                  _   <- cart.set(Some(updated))
+                  _   <- configurator.clearDraftArtworks
+                  msg <- i18n.now("cart-line-updated-toast")
+                  _   <- showToast(msg)
+                  _   <- returnTo match
+                           case CartLineReturn.CartDrawer => cartDrawerOpen.set(true)
+                           case CartLineReturn.Checkout   => navigate(AppRoute.Checkout(CheckoutSource.FromCart))
+                yield true
+              case Result.Failure(err) => showToast(err.message).andThen(false)
+              case Result.Panic(ex)    => showToast(Option(ex.getMessage).getOrElse("Cart error")).andThen(false)
+    yield ok
+
+  /** Adds `d` as a new cart line (opening the cart drawer); returns whether it succeeded. `fromConfigurator` is false
+    * for a preset added straight from a product page, which must leave the configurator's draft alone.
+    */
+  private def addNewCartLine(d: DraftConfig, fromConfigurator: Boolean = true): Boolean < Async =
     for
       _   <- cartError.set(None)
       cmd <- configurator.buildConfigureCmd(d)
       cur <- currency.get
       tok <- sessionToken
       artIds = d.artworks.view.mapValues(_.id).toMap
-      note <- configurator.currentProductionNote
+      note <- if fromConfigurator then configurator.currentProductionNote else Kyo.lift(None)
       res <- Abort.run[StorefrontError](client.addConfiguredProductToCart(tok, cmd, cur, d.speed, Quantity.one, artIds, note))
       ok <- res match
              case Result.Success(updated) =>
                for
                  _   <- cart.set(Some(updated))
-                 _   <- configurator.clearDraftArtworks
+                 _   <- if fromConfigurator then configurator.clearDraftArtworks else Kyo.unit
                  _   <- cartDrawerOpen.set(true)
                  msg <- i18n.now("cfg-added-toast")
                  _   <- showToast(msg)
@@ -554,7 +614,7 @@ final class StorefrontState(
   def addPresetToCart(categoryId: CategoryId, presetId: PresetId): Unit < Async =
     presetDraft(categoryId, presetId).flatMap {
       case None        => Kyo.unit
-      case Some(draft) => addDraftToCart(draft).unit
+      case Some(draft) => addNewCartLine(draft, fromConfigurator = false).unit
     }
 
   /** Starts a "buy now" checkout. Sends only the configuration; the backend re-prices it on every checkout call. */
@@ -617,10 +677,14 @@ final class StorefrontState(
     }
 
   def removeCartLine(lineId: OrderLineId): Unit < Async =
-    cartOp(client.removeCartLine(_, lineId)).unit
+    cartOp(client.removeCartLine(_, lineId)).flatMap(ok => if ok then configurator.onCartLineRemoved(lineId) else Kyo.unit)
 
   def clearCart: Unit < Async =
-    cartOp(client.clearCart(_).as(None)).unit
+    for
+      lines <- cart.get.map(_.toList.flatMap(_.lines.map(_.lineId)))
+      ok    <- cartOp(client.clearCart(_).as(None))
+      _     <- if ok then Kyo.foreachDiscard(lines)(configurator.onCartLineRemoved) else Kyo.unit
+    yield ()
 
   def applyCartPromo(code: String): Unit < Async =
     val trimmed = code.trim

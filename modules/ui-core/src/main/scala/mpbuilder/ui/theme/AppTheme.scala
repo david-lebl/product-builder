@@ -711,6 +711,32 @@ object AppTheme:
         "mp-cfg-dock-grabber",
         Style.width(40.px).height(4.px).rounded(999.px).bg(borderStrong).margin(4.px, Length.Auto, 0.px, Length.Auto).flexShrink(0.0),
       )
+      // Configurator: re-opened cart line banner (edit / copy as alternative)
+      .rule(
+        "mp-cfg-line-banner",
+        Style.row
+          .align(Alignment.center)
+          .gap(12.px)
+          .padding(12.px, 14.px)
+          .rounded(12.px)
+          .bg(brandSoft)
+          .color(brandDark)
+          .border(1.px, brandBorder),
+      )
+      .rule(
+        "mp-cfg-line-banner-icon",
+        Style.row
+          .align(Alignment.center)
+          .justify(Justification.center)
+          .width(34.px)
+          .height(34.px)
+          .flexShrink(0.0)
+          .rounded(999.px)
+          .bg(surface)
+          .color(brand),
+      )
+      // Cart line actions (edit / copy as alternative / remove)
+      .rule("mp-cart-line-actions", Style.row.flexWrap(FlexWrap.wrap).align(Alignment.center).gap(4.px))
       // Drawer & Modal Overlays
       .rule(
         "mp-backdrop",
