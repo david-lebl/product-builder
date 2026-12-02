@@ -127,9 +127,10 @@ class BackofficeFacadeSpec extends Test[Any]:
                      ),
                      currency = Currency.CZK,
                    )
+        guest   <- sf.startSession
         confirm <- sf.submitCheckout(
+                     guest.token,
                      SubmitCheckoutCmd(
-                       sessionToken = None,
                        source = CheckoutSource.QuickSingleLine(item),
                        customer = OrderCustomerSnapshot(
                          customerId = None,
@@ -146,7 +147,7 @@ class BackofficeFacadeSpec extends Test[Any]:
                        deliveryChoice = DeliveryOptionChoice.ShopPickup(SampleDeliveryCatalog.shopPragueId),
                        paymentMethod = PaymentMethod.BankTransferQR,
                        customerNote = Some("Call when ready"),
-                     )
+                     ),
                    )
         orderId  = confirm.order.id
 

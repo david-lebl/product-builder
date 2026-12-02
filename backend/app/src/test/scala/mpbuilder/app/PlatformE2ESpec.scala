@@ -105,8 +105,9 @@ class PlatformE2ESpec extends Test[Any]:
         .either
       auth  <- c.sf.loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
       me    <- c.sf.currentCustomer(auth.session.token)
+      guest <- c.sf.startSession
       draft <- c.sf.uploadDraftArtwork(
-        sessionId = NonEmptyString.unsafe(s"sess-$tag"),
+        sessionToken = guest.token,
         componentKey = cmd.components.head.key,
         expectedTrimSize = Dimension2D.unsafeMm(90, 50),
         expectedPageCount = Some(2),
@@ -120,10 +121,10 @@ class PlatformE2ESpec extends Test[Any]:
       dlUrl = draft.latestRevision.file.downloadUrl.map(_.value).getOrElse("")
       blob <- httpGetResponse(c.baseUrl + dlUrl)
       // ── Checkout as guest
-      item = QuickOrderItem(cmd, Currency.CZK)
+      item = QuickOrderItem(cmd, Currency.CZK, artworkIds = Map(cmd.components.head.key -> draft.id))
       confirm <- c.sf.submitCheckout(
+        guest.token,
         SubmitCheckoutCmd(
-          sessionToken = None,
           source = CheckoutSource.QuickSingleLine(item),
           customer = OrderCustomerSnapshot(
             customerId = None,
@@ -253,6 +254,7 @@ class PlatformE2ESpec extends Test[Any]:
         rt  <- AppRuntime.memory(appCfg(StorageMode.Memory, None))
         c   <- serve(rt)
         cat <- c.sf.getCatalog
+        guest <- c.sf.startSession
         bcCat   = cat.categories(SampleCatalog.businessCardsId)
         compKey = StorefrontTranslators
           .presetToConfigureCmd(ConfigurationId.unsafe("cfg-hdr"), bcCat.id, bcCat.presets.head)
@@ -260,7 +262,7 @@ class PlatformE2ESpec extends Test[Any]:
           .head
           .key
         pdfDraft <- c.sf.uploadDraftArtwork(
-          NonEmptyString.unsafe("sess-headers"),
+          guest.token,
           compKey,
           Dimension2D.unsafeMm(90, 50),
           None,
@@ -270,7 +272,7 @@ class PlatformE2ESpec extends Test[Any]:
           )
         )
         pngDraft <- c.sf.uploadDraftArtwork(
-          NonEmptyString.unsafe("sess-headers"),
+          guest.token,
           compKey,
           Dimension2D.unsafeMm(90, 50),
           None,
@@ -280,7 +282,7 @@ class PlatformE2ESpec extends Test[Any]:
           )
         )
         svgDraft <- c.sf.uploadDraftArtwork(
-          NonEmptyString.unsafe("sess-headers"),
+          guest.token,
           compKey,
           Dimension2D.unsafeMm(90, 50),
           None,

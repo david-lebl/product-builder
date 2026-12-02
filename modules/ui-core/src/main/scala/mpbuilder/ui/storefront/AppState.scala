@@ -76,10 +76,14 @@ final class StorefrontState(
     val onRouteChange: AppRoute => Unit < Sync,
     val onLanguagePersist: Language => Unit < Sync,
     val theme: mpbuilder.ui.theme.ThemeController,
+    private val guestSessionToken: SessionToken,
 ):
 
+  def activeShopperToken: SessionToken < Sync =
+    authSession.get.map(_.map(_.token).getOrElse(guestSessionToken))
+
   def sessionTokenSignal: Signal[Option[SessionToken]] =
-    authSession.map(_.map(_.token))
+    authSession.map(_.map(_.token).orElse(Some(guestSessionToken)))
 
   def cartItemCountSignal: Signal[Int] =
     cart.map(_.map(_.lines.map(_.copies.value).sum).getOrElse(0))
@@ -510,9 +514,9 @@ final class StorefrontState(
         for
           seq <- idSeq.updateAndGet(_ + 1)
           cur <- currency.get
-          tok <- authSession.get.map(_.map(_.token))
+          tok <- activeShopperToken
           cid  = CartId.unsafe(s"cart-ui-$seq")
-          c   <- client.createCart(cid, cur, tok)
+          c   <- client.createCart(tok, cid, cur)
           _   <- cart.set(Some(c))
         yield c.id
     }
@@ -523,13 +527,13 @@ final class StorefrontState(
       _   <- cartError.set(None)
       cmd <- configurator.buildConfigureCmd(d)
       cur <- currency.get
-      tok <- authSession.get.map(_.map(_.token))
+      tok <- activeShopperToken
       artIds = d.artworks.view.mapValues(_.id).toMap
       note <- configurator.currentProductionNote
       res <- Abort.run[StorefrontError] {
                for
                  cid     <- ensureCartId
-                 updated <- client.addConfiguredProductToCart(cid, cmd, cur, d.speed, Quantity.one, tok, artIds, note)
+                 updated <- client.addConfiguredProductToCart(tok, cid, cmd, cur, d.speed, Quantity.one, artIds, note)
                yield updated
              }
       ok <- res match
@@ -593,10 +597,12 @@ final class StorefrontState(
       cart.get.flatMap {
         case None => Kyo.unit
         case Some(c) =>
-          Abort.run[StorefrontError](client.updateCartLineCopies(c.id, lineId, Quantity.unsafe(copies))).flatMap {
-            case Result.Success(updated) => cart.set(Some(updated))
-            case Result.Failure(err)     => cartError.set(Some(err.message))
-            case _                       => Kyo.unit
+          activeShopperToken.flatMap { tok =>
+            Abort.run[StorefrontError](client.updateCartLineCopies(tok, c.id, lineId, Quantity.unsafe(copies))).flatMap {
+              case Result.Success(updated) => cart.set(Some(updated))
+              case Result.Failure(err)     => cartError.set(Some(err.message))
+              case _                       => Kyo.unit
+            }
           }
       }
 
@@ -605,10 +611,12 @@ final class StorefrontState(
     cart.get.flatMap {
       case None => false
       case Some(c) =>
-        Abort.run[StorefrontError](client.updateCartLineProductionNote(c.id, lineId, note)).flatMap {
-          case Result.Success(updated) => cart.set(Some(updated)).andThen(true)
-          case Result.Failure(err)     => cartError.set(Some(err.message)).andThen(false)
-          case Result.Panic(ex)        => cartError.set(Some(Option(ex.getMessage).getOrElse("Cart error"))).andThen(false)
+        activeShopperToken.flatMap { tok =>
+          Abort.run[StorefrontError](client.updateCartLineProductionNote(tok, c.id, lineId, note)).flatMap {
+            case Result.Success(updated) => cart.set(Some(updated)).andThen(true)
+            case Result.Failure(err)     => cartError.set(Some(err.message)).andThen(false)
+            case Result.Panic(ex)        => cartError.set(Some(Option(ex.getMessage).getOrElse("Cart error"))).andThen(false)
+          }
         }
     }
 
@@ -633,10 +641,12 @@ final class StorefrontState(
     cart.get.flatMap {
       case None => Kyo.unit
       case Some(c) =>
-        Abort.run[StorefrontError](client.removeCartLine(c.id, lineId)).flatMap {
-          case Result.Success(updated) => cart.set(Some(updated))
-          case Result.Failure(err)     => cartError.set(Some(err.message))
-          case _                       => Kyo.unit
+        activeShopperToken.flatMap { tok =>
+          Abort.run[StorefrontError](client.removeCartLine(tok, c.id, lineId)).flatMap {
+            case Result.Success(updated) => cart.set(Some(updated))
+            case Result.Failure(err)     => cartError.set(Some(err.message))
+            case _                       => Kyo.unit
+          }
         }
     }
 
@@ -644,10 +654,12 @@ final class StorefrontState(
     cart.get.flatMap {
       case None => Kyo.unit
       case Some(c) =>
-        Abort.run[StorefrontError](client.clearCart(c.id)).flatMap {
-          case Result.Success(updated) => cart.set(Some(updated)).andThen(cartError.set(None))
-          case Result.Failure(err)     => cartError.set(Some(err.message))
-          case _                       => Kyo.unit
+        activeShopperToken.flatMap { tok =>
+          Abort.run[StorefrontError](client.clearCart(tok, c.id)).flatMap {
+            case Result.Success(updated) => cart.set(Some(updated)).andThen(cartError.set(None))
+            case Result.Failure(err)     => cartError.set(Some(err.message))
+            case _                       => Kyo.unit
+          }
         }
     }
 
@@ -660,8 +672,8 @@ final class StorefrontState(
         case Some(c) =>
           for
             _   <- cartError.set(None)
-            tok <- authSession.get.map(_.map(_.token))
-            res <- Abort.run[StorefrontError](client.applyCartPromo(c.id, trimmed, tok))
+            tok <- activeShopperToken
+            res <- Abort.run[StorefrontError](client.applyCartPromo(tok, c.id, trimmed))
             _ <- res match
                    case Result.Success(updated) => cart.set(Some(updated))
                    case Result.Failure(err)     => cartError.set(Some(err.message))
@@ -673,10 +685,12 @@ final class StorefrontState(
     cart.get.flatMap {
       case None => Kyo.unit
       case Some(c) =>
-        Abort.run[StorefrontError](client.removeCartPromo(c.id)).flatMap {
-          case Result.Success(updated) => cart.set(Some(updated)).andThen(cartError.set(None))
-          case Result.Failure(err)     => cartError.set(Some(err.message))
-          case _                       => Kyo.unit
+        activeShopperToken.flatMap { tok =>
+          Abort.run[StorefrontError](client.removeCartPromo(tok, c.id)).flatMap {
+            case Result.Success(updated) => cart.set(Some(updated)).andThen(cartError.set(None))
+            case Result.Failure(err)     => cartError.set(Some(err.message))
+            case _                       => Kyo.unit
+          }
         }
     }
 
@@ -707,6 +721,7 @@ object StorefrontState:
   ): StorefrontState < Async =
     for
       themeCtl    <- theme.fold(mpbuilder.ui.theme.ThemeController.init())(t => Sync.defer(t))
+      guestSess   <- client.startSession
       catalog     <- client.getCatalog
       listings    <- client.listShowcaseListings
       catalogRef  <- Signal.initRef(catalog)
@@ -744,7 +759,7 @@ object StorefrontState:
                        catalog = catalog,
                        i18n = i18n,
                        currency = curRef,
-                       sessionToken = authRef.map(_.map(_.token)),
+                       sessionToken = authRef.map(_.map(_.token).orElse(Some(guestSess.token))),
                        initialCategoryId = initCatOpt,
                        initialPresetId = initPreset,
                      )
@@ -778,6 +793,7 @@ object StorefrontState:
                        onRouteChange,
                        onLanguagePersist,
                        themeCtl,
+                       guestSess.token,
                      )
       _ <- initialRoute match
              case AppRoute.ProductDetail(catId) => state.refreshPresetQuotes(catId)

@@ -78,7 +78,14 @@ final class StorefrontRoutes private[storefront] (facade: StorefrontFacade):
         val r = req.fields.body
         ok(facade.quotePriceMatrix(r.cmd, r.quantities, r.currency, bearerToken(req.fields.authorization), r.promoCode))
       },
-    // ── Authentication
+    // ── Session & Authentication
+    HttpRoute.postRaw(base / "session").response(_.bodyJson[AuthSession]).apiErrors
+      .doc(Tags.Auth, "Start an anonymous guest session")
+      .handler(_ => run(facade.startSession).map(HttpResponse.ok(_))),
+    HttpRoute.getRaw(base / "session").authorization
+      .response(_.bodyJson[ShopperSession]).apiErrors
+      .doc(Tags.Auth, "Current storefront session (guest or signed-in customer)")
+      .handler(req => required(req.fields.authorization).map(tok => ok(facade.currentSession(tok)))),
     HttpRoute.postRaw(base / "auth" / "login").request(_.bodyJson[PasswordLoginRequest])
       .response(_.bodyJson[AuthResult]).apiErrors
       .doc(Tags.Auth, "Password login")
@@ -105,47 +112,60 @@ final class StorefrontRoutes private[storefront] (facade: StorefrontFacade):
       .doc(Tags.Cart, "Create (or reset) a cart")
       .handler { req =>
         val r = req.fields.body
-        ok(facade.createCart(r.cartId, r.currency, bearerToken(req.fields.authorization)))
+        required(req.fields.authorization).map(tok => ok(facade.createCart(tok, r.cartId, r.currency)))
       },
-    HttpRoute.getRaw(base / "carts" / Capture[CartId]("cartId"))
+    HttpRoute.getRaw(base / "carts" / Capture[CartId]("cartId")).authorization
       .response(_.bodyJson[CartView]).apiErrors
       .doc(Tags.Cart, "Get a cart")
-      .handler(req => ok(facade.getCart(req.fields.cartId))),
+      .handler(req => required(req.fields.authorization).map(tok => ok(facade.getCart(tok, req.fields.cartId)))),
     HttpRoute.postRaw(base / "carts" / Capture[CartId]("cartId") / "lines")
       .authorization.request(_.bodyJson[AddToCartRequest])
       .response(_.bodyJson[CartView]).apiErrors
       .doc(Tags.Cart, "Add a configured product to the cart")
       .handler { req =>
         val r = req.fields.body
-        ok(facade.addConfiguredProductToCart(req.fields.cartId, r.cmd, r.currency, r.speed, r.copies, bearerToken(req.fields.authorization), r.artworkIds, r.productionNote))
+        required(req.fields.authorization).map(tok =>
+          ok(facade.addConfiguredProductToCart(tok, req.fields.cartId, r.cmd, r.currency, r.speed, r.copies, r.artworkIds, r.productionNote))
+        )
       },
     HttpRoute.putRaw(base / "carts" / Capture[CartId]("cartId") / "lines" / Capture[OrderLineId]("lineId") / "production-note")
-      .request(_.bodyJson[ProductionNoteRequest])
+      .authorization.request(_.bodyJson[ProductionNoteRequest])
       .response(_.bodyJson[CartView]).apiErrors
       .doc(Tags.Cart, "Set or clear a cart line's production instructions")
-      .handler(req => ok(facade.updateCartLineProductionNote(req.fields.cartId, req.fields.lineId, req.fields.body.note))),
+      .handler(req =>
+        required(req.fields.authorization).map(tok =>
+          ok(facade.updateCartLineProductionNote(tok, req.fields.cartId, req.fields.lineId, req.fields.body.note))
+        )
+      ),
     HttpRoute.patchRaw(base / "carts" / Capture[CartId]("cartId") / "lines" / Capture[OrderLineId]("lineId"))
-      .request(_.bodyJson[UpdateCopiesRequest])
+      .authorization.request(_.bodyJson[UpdateCopiesRequest])
       .response(_.bodyJson[CartView]).apiErrors
       .doc(Tags.Cart, "Change the number of copies of a cart line")
-      .handler(req => ok(facade.updateCartLineCopies(req.fields.cartId, req.fields.lineId, req.fields.body.copies))),
+      .handler(req =>
+        required(req.fields.authorization).map(tok =>
+          ok(facade.updateCartLineCopies(tok, req.fields.cartId, req.fields.lineId, req.fields.body.copies))
+        )
+      ),
     HttpRoute.deleteRaw(base / "carts" / Capture[CartId]("cartId") / "lines" / Capture[OrderLineId]("lineId"))
+      .authorization
       .response(_.bodyJson[CartView]).apiErrors
       .doc(Tags.Cart, "Remove a cart line")
-      .handler(req => ok(facade.removeCartLine(req.fields.cartId, req.fields.lineId))),
+      .handler(req => required(req.fields.authorization).map(tok => ok(facade.removeCartLine(tok, req.fields.cartId, req.fields.lineId)))),
     HttpRoute.deleteRaw(base / "carts" / Capture[CartId]("cartId") / "lines")
+      .authorization
       .response(_.bodyJson[CartView]).apiErrors
       .doc(Tags.Cart, "Remove all cart lines")
-      .handler(req => ok(facade.clearCart(req.fields.cartId))),
+      .handler(req => required(req.fields.authorization).map(tok => ok(facade.clearCart(tok, req.fields.cartId)))),
     HttpRoute.putRaw(base / "carts" / Capture[CartId]("cartId") / "promo")
       .authorization.request(_.bodyJson[ApplyPromoRequest])
       .response(_.bodyJson[CartView]).apiErrors
       .doc(Tags.Cart, "Apply a promo code")
-      .handler(req => ok(facade.applyCartPromo(req.fields.cartId, req.fields.body.code, bearerToken(req.fields.authorization)))),
+      .handler(req => required(req.fields.authorization).map(tok => ok(facade.applyCartPromo(tok, req.fields.cartId, req.fields.body.code)))),
     HttpRoute.deleteRaw(base / "carts" / Capture[CartId]("cartId") / "promo")
+      .authorization
       .response(_.bodyJson[CartView]).apiErrors
       .doc(Tags.Cart, "Remove the applied promo code")
-      .handler(req => ok(facade.removeCartPromo(req.fields.cartId))),
+      .handler(req => required(req.fields.authorization).map(tok => ok(facade.removeCartPromo(tok, req.fields.cartId)))),
     // ── Checkout
     HttpRoute.postRaw(base / "checkout" / "options")
       .authorization.request(_.bodyJson[CheckoutOptionsRequest])
@@ -153,7 +173,7 @@ final class StorefrontRoutes private[storefront] (facade: StorefrontFacade):
       .doc(Tags.Checkout, "Delivery & payment options with prefill")
       .handler { req =>
         val r = req.fields.body
-        ok(facade.getCheckoutOptions(r.source, r.currency, bearerToken(req.fields.authorization), r.promoCode))
+        required(req.fields.authorization).map(tok => ok(facade.getCheckoutOptions(tok, r.source, r.currency, r.promoCode)))
       },
     HttpRoute.postRaw(base / "checkout" / "preview")
       .authorization.request(_.bodyJson[CheckoutPreviewRequest])
@@ -161,12 +181,12 @@ final class StorefrontRoutes private[storefront] (facade: StorefrontFacade):
       .doc(Tags.Checkout, "Totals preview for the selected delivery option")
       .handler { req =>
         val r = req.fields.body
-        ok(facade.previewCheckout(r.source, r.currency, r.deliveryChoice, bearerToken(req.fields.authorization), r.promoCode))
+        required(req.fields.authorization).map(tok => ok(facade.previewCheckout(tok, r.source, r.currency, r.deliveryChoice, r.promoCode)))
       },
-    HttpRoute.postRaw(base / "checkout").request(_.bodyJson[SubmitCheckoutCmd])
+    HttpRoute.postRaw(base / "checkout").authorization.request(_.bodyJson[SubmitCheckoutCmd])
       .response(_.bodyJson[CheckoutConfirmation]).apiErrors
       .doc(Tags.Checkout, "Place the order")
-      .handler(req => ok(facade.submitCheckout(req.fields.body))),
+      .handler(req => required(req.fields.authorization).map(tok => ok(facade.submitCheckout(tok, req.fields.body)))),
     // ── My account
     HttpRoute.getRaw(base / "me" / "orders").authorization
       .response(_.bodyJson[List[OrderView]]).apiErrors
@@ -236,12 +256,16 @@ final class StorefrontRoutes private[storefront] (facade: StorefrontFacade):
       .doc(Tags.Artwork, "Upload draft artwork with automated preflight")
       .handler { req =>
         val r = req.fields.body
-        ok(facade.uploadDraftArtwork(r.sessionId, r.componentKey, r.expectedTrimSize, r.expectedPageCount, r.payload, bearerToken(req.fields.authorization)))
+        required(req.fields.authorization).map(tok =>
+          ok(facade.uploadDraftArtwork(tok, r.componentKey, r.expectedTrimSize, r.expectedPageCount, r.payload))
+        )
       },
-    HttpRoute.deleteRaw(base / "artwork" / "drafts" / Capture[ArtworkId]("artworkId"))
+    HttpRoute.deleteRaw(base / "artwork" / "drafts" / Capture[ArtworkId]("artworkId")).authorization
       .response(_.status(HttpStatus.NoContent)).apiErrors
       .doc(Tags.Artwork, "Discard a draft artwork")
-      .handler(req => run(facade.deleteDraftArtwork(req.fields.artworkId)).andThen(HttpResponse.noContent)),
+      .handler(req =>
+        required(req.fields.authorization).flatMap(tok => run(facade.deleteDraftArtwork(tok, req.fields.artworkId)).andThen(HttpResponse.noContent))
+      ),
   )
 
 object StorefrontRoutes:

@@ -23,6 +23,10 @@ enum StorefrontError(val message: String):
       extends StorefrontError(s"Preset '${presetId.value}' not found in category '${categoryId.value}'")
   case NotACustomerSession
       extends StorefrontError("Authenticated principal is not a customer account")
+  case NotAShopperSession
+      extends StorefrontError("Session does not belong to a storefront shopper")
+  case DraftArtworkNotFound(artworkId: ArtworkId)
+      extends StorefrontError(s"Draft artwork '${artworkId.value}' not found")
   case OrderNotOwned(orderId: OrderId)
       extends StorefrontError(s"Order '${orderId.value}' does not belong to the signed-in customer")
   case OrderAlreadyAcceptedForArtwork(orderId: OrderId, status: OrderStatus)
@@ -147,7 +151,24 @@ object PriceMatrixTiers:
         (clamped :: Ladder).distinct.sortBy(dist).take(5).sorted
     ints.map(Quantity.unsafe)
 
-// ── Auth Models ──────────────────────────────────────────────────────────────
+// ── Auth & Session Models ────────────────────────────────────────────────────
+
+final case class ShopperSession(
+    session: AuthSession,
+    customer: Option[CustomerView],
+):
+  def token: SessionToken      = session.token
+  def isGuest: Boolean         = session.isGuest
+  def isAuthenticated: Boolean = session.isAuthenticated
+  def shopper: Shopper =
+    session.shopper.getOrElse(
+      throw new IllegalStateException(s"ShopperSession built from non-shopper session ${session.subject}")
+    )
+  def displayName: Option[NonEmptyString] =
+    session.displayName.orElse(
+      customer.map(c => NonEmptyString.unsafe(s"${c.contact.firstName.value} ${c.contact.lastName.value}"))
+    )
+  def displayNameOrEmpty: String = displayName.map(_.value).getOrElse("")
 
 final case class AuthResult(
     session: AuthSession,
@@ -202,7 +223,6 @@ final case class CheckoutPreview(
 )
 
 final case class SubmitCheckoutCmd(
-    sessionToken: Option[SessionToken],
     source: CheckoutSource,
     customer: OrderCustomerSnapshot,
     billingAddress: Address,

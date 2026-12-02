@@ -66,6 +66,10 @@ trait StorefrontClient:
 
   // ── Authentication & Session ───────────────────────────────────────────────
 
+  def startSession: AuthSession < Async
+
+  def currentSession(sessionToken: SessionToken): ShopperSession < (Abort[StorefrontError] & Async)
+
   def loginWithPassword(
       email: EmailAddress,
       rawPassword: NonEmptyString,
@@ -94,23 +98,24 @@ trait StorefrontClient:
   // ── Shopping Cart ──────────────────────────────────────────────────────────
 
   def createCart(
+      sessionToken: SessionToken,
       cartId: CartId,
       currency: Currency,
-      sessionToken: Option[SessionToken] = None,
   ): CartView < (Abort[StorefrontError] & Async)
 
   def addConfiguredProductToCart(
+      sessionToken: SessionToken,
       cartId: CartId,
       cmd: ConfigureProductCmd,
       currency: Currency,
       speed: ManufacturingSpeed = ManufacturingSpeed.Standard,
       copies: Quantity = Quantity.one,
-      sessionToken: Option[SessionToken] = None,
       artworkIds: Map[ComponentKey, ArtworkId] = Map.empty,
       productionNote: Option[String] = None,
   ): CartView < (Abort[StorefrontError] & Async)
 
   def updateCartLineProductionNote(
+      sessionToken: SessionToken,
       cartId: CartId,
       lineId: OrderLineId,
       note: Option[String],
@@ -124,46 +129,49 @@ trait StorefrontClient:
   ): OrderView < (Abort[StorefrontError] & Async)
 
   def updateCartLineCopies(
+      sessionToken: SessionToken,
       cartId: CartId,
       lineId: OrderLineId,
       copies: Quantity,
   ): CartView < (Abort[StorefrontError] & Async)
 
   def removeCartLine(
+      sessionToken: SessionToken,
       cartId: CartId,
       lineId: OrderLineId,
   ): CartView < (Abort[StorefrontError] & Async)
 
-  def clearCart(cartId: CartId): CartView < (Abort[StorefrontError] & Async)
+  def clearCart(sessionToken: SessionToken, cartId: CartId): CartView < (Abort[StorefrontError] & Async)
 
   def applyCartPromo(
+      sessionToken: SessionToken,
       cartId: CartId,
       promoCode: String,
-      sessionToken: Option[SessionToken] = None,
   ): CartView < (Abort[StorefrontError] & Async)
 
-  def removeCartPromo(cartId: CartId): CartView < (Abort[StorefrontError] & Async)
+  def removeCartPromo(sessionToken: SessionToken, cartId: CartId): CartView < (Abort[StorefrontError] & Async)
 
-  def getCart(cartId: CartId): CartView < (Abort[StorefrontError] & Async)
+  def getCart(sessionToken: SessionToken, cartId: CartId): CartView < (Abort[StorefrontError] & Async)
 
   // ── Checkout & Order History ───────────────────────────────────────────────
 
   def getCheckoutOptions(
+      sessionToken: SessionToken,
       source: CheckoutSource,
       currency: Currency,
-      sessionToken: Option[SessionToken] = None,
       promoCode: Option[String] = None,
   ): CheckoutOptionsView < (Abort[StorefrontError] & Async)
 
   def previewCheckout(
+      sessionToken: SessionToken,
       source: CheckoutSource,
       currency: Currency,
       deliveryChoice: Option[DeliveryOptionChoice],
-      sessionToken: Option[SessionToken] = None,
       promoCode: Option[String] = None,
   ): CheckoutPreview < (Abort[StorefrontError] & Async)
 
   def submitCheckout(
+      sessionToken: SessionToken,
       cmd: SubmitCheckoutCmd,
   ): CheckoutConfirmation < (Abort[StorefrontError] & Async)
 
@@ -191,15 +199,15 @@ trait StorefrontClient:
   ): List[mpbuilder.artwork.ArtworkSubmissionView] < (Abort[StorefrontError] & Async)
 
   def uploadDraftArtwork(
-      sessionId: NonEmptyString,
+      sessionToken: SessionToken,
       componentKey: ComponentKey,
       expectedTrim: Dimension2D,
       expectedPages: Option[Int],
       payload: ArtworkUploadPayload,
-      sessionToken: Option[SessionToken] = None,
   ): mpbuilder.artwork.ArtworkSubmissionView < (Abort[StorefrontError] & Async)
 
   def deleteDraftArtwork(
+      sessionToken: SessionToken,
       artworkId: ArtworkId,
   ): Unit < (Abort[StorefrontError] & Async)
 
@@ -294,6 +302,12 @@ object StorefrontClient:
     ): PriceMatrix < (Abort[StorefrontError] & Async) =
       facade.quotePriceMatrix(cmd, quantities, currency, sessionToken, promoCode)
 
+    override def startSession: AuthSession < Async =
+      facade.startSession
+
+    override def currentSession(sessionToken: SessionToken): ShopperSession < (Abort[StorefrontError] & Async) =
+      facade.currentSession(sessionToken)
+
     override def loginWithPassword(
         email: EmailAddress,
         rawPassword: NonEmptyString,
@@ -323,30 +337,31 @@ object StorefrontClient:
       locally(demoOtpLookup(challengeId))
 
     override def createCart(
+        sessionToken: SessionToken,
         cartId: CartId,
         currency: Currency,
-        sessionToken: Option[SessionToken],
     ): CartView < (Abort[StorefrontError] & Async) =
-      facade.createCart(cartId, currency, sessionToken)
+      facade.createCart(sessionToken, cartId, currency)
 
     override def addConfiguredProductToCart(
+        sessionToken: SessionToken,
         cartId: CartId,
         cmd: ConfigureProductCmd,
         currency: Currency,
         speed: ManufacturingSpeed,
         copies: Quantity,
-        sessionToken: Option[SessionToken],
         artworkIds: Map[ComponentKey, ArtworkId],
         productionNote: Option[String],
     ): CartView < (Abort[StorefrontError] & Async) =
-      facade.addConfiguredProductToCart(cartId, cmd, currency, speed, copies, sessionToken, artworkIds, productionNote)
+      facade.addConfiguredProductToCart(sessionToken, cartId, cmd, currency, speed, copies, artworkIds, productionNote)
 
     override def updateCartLineProductionNote(
+        sessionToken: SessionToken,
         cartId: CartId,
         lineId: OrderLineId,
         note: Option[String],
     ): CartView < (Abort[StorefrontError] & Async) =
-      facade.updateCartLineProductionNote(cartId, lineId, note)
+      facade.updateCartLineProductionNote(sessionToken, cartId, lineId, note)
 
     override def updateMyOrderLineProductionNote(
         sessionToken: SessionToken,
@@ -357,55 +372,58 @@ object StorefrontClient:
       facade.updateMyOrderLineProductionNote(sessionToken, orderId, lineId, note)
 
     override def updateCartLineCopies(
+        sessionToken: SessionToken,
         cartId: CartId,
         lineId: OrderLineId,
         copies: Quantity,
     ): CartView < (Abort[StorefrontError] & Async) =
-      facade.updateCartLineCopies(cartId, lineId, copies)
+      facade.updateCartLineCopies(sessionToken, cartId, lineId, copies)
 
     override def removeCartLine(
+        sessionToken: SessionToken,
         cartId: CartId,
         lineId: OrderLineId,
     ): CartView < (Abort[StorefrontError] & Async) =
-      facade.removeCartLine(cartId, lineId)
+      facade.removeCartLine(sessionToken, cartId, lineId)
 
-    override def clearCart(cartId: CartId): CartView < (Abort[StorefrontError] & Async) =
-      facade.clearCart(cartId)
+    override def clearCart(sessionToken: SessionToken, cartId: CartId): CartView < (Abort[StorefrontError] & Async) =
+      facade.clearCart(sessionToken, cartId)
 
     override def applyCartPromo(
+        sessionToken: SessionToken,
         cartId: CartId,
         promoCode: String,
-        sessionToken: Option[SessionToken],
     ): CartView < (Abort[StorefrontError] & Async) =
-      facade.applyCartPromo(cartId, promoCode, sessionToken)
+      facade.applyCartPromo(sessionToken, cartId, promoCode)
 
-    override def removeCartPromo(cartId: CartId): CartView < (Abort[StorefrontError] & Async) =
-      facade.removeCartPromo(cartId)
+    override def removeCartPromo(sessionToken: SessionToken, cartId: CartId): CartView < (Abort[StorefrontError] & Async) =
+      facade.removeCartPromo(sessionToken, cartId)
 
-    override def getCart(cartId: CartId): CartView < (Abort[StorefrontError] & Async) =
-      facade.getCart(cartId)
+    override def getCart(sessionToken: SessionToken, cartId: CartId): CartView < (Abort[StorefrontError] & Async) =
+      facade.getCart(sessionToken, cartId)
 
     override def getCheckoutOptions(
+        sessionToken: SessionToken,
         source: CheckoutSource,
         currency: Currency,
-        sessionToken: Option[SessionToken],
         promoCode: Option[String],
     ): CheckoutOptionsView < (Abort[StorefrontError] & Async) =
-      facade.getCheckoutOptions(source, currency, sessionToken, promoCode)
+      facade.getCheckoutOptions(sessionToken, source, currency, promoCode)
 
     override def previewCheckout(
+        sessionToken: SessionToken,
         source: CheckoutSource,
         currency: Currency,
         deliveryChoice: Option[DeliveryOptionChoice],
-        sessionToken: Option[SessionToken],
         promoCode: Option[String],
     ): CheckoutPreview < (Abort[StorefrontError] & Async) =
-      facade.previewCheckout(source, currency, deliveryChoice, sessionToken, promoCode)
+      facade.previewCheckout(sessionToken, source, currency, deliveryChoice, promoCode)
 
     override def submitCheckout(
+        sessionToken: SessionToken,
         cmd: SubmitCheckoutCmd,
     ): CheckoutConfirmation < (Abort[StorefrontError] & Async) =
-      facade.submitCheckout(cmd)
+      facade.submitCheckout(sessionToken, cmd)
 
     override def listMyOrders(
         sessionToken: SessionToken,
@@ -433,19 +451,19 @@ object StorefrontClient:
       facade.listOrderArtworks(sessionToken, orderId)
 
     override def uploadDraftArtwork(
-        sessionId: NonEmptyString,
+        sessionToken: SessionToken,
         componentKey: ComponentKey,
         expectedTrim: Dimension2D,
         expectedPages: Option[Int],
         payload: ArtworkUploadPayload,
-        sessionToken: Option[SessionToken],
     ): mpbuilder.artwork.ArtworkSubmissionView < (Abort[StorefrontError] & Async) =
-      facade.uploadDraftArtwork(sessionId, componentKey, expectedTrim, expectedPages, payload, sessionToken)
+      facade.uploadDraftArtwork(sessionToken, componentKey, expectedTrim, expectedPages, payload)
 
     override def deleteDraftArtwork(
+        sessionToken: SessionToken,
         artworkId: ArtworkId,
     ): Unit < (Abort[StorefrontError] & Async) =
-      facade.deleteDraftArtwork(artworkId)
+      facade.deleteDraftArtwork(sessionToken, artworkId)
 
     override def uploadOrderLineArtwork(
         sessionToken: SessionToken,

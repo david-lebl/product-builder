@@ -44,8 +44,9 @@ class PostgresRuntimeSpec extends Test[Any]:
       bcCat    = cat.categories(SampleCatalog.businessCardsId)
       cmd      = StorefrontTranslators.presetToConfigureCmd(ConfigurationId.unsafe("cfg-pg"), bcCat.id, bcCat.presets.head)
       quote   <- sf.configureAndQuote(cmd, Currency.CZK, ManufacturingSpeed.Standard, None, None, Language.En)
+      guest   <- sf.startSession
       draft   <- sf.uploadDraftArtwork(
-                   NonEmptyString.unsafe("sess-pg"),
+                   guest.token,
                    cmd.components.head.key,
                    Dimension2D.unsafeMm(90, 50),
                    Some(2),
@@ -56,8 +57,8 @@ class PostgresRuntimeSpec extends Test[Any]:
                  )
       item     = QuickOrderItem(cmd, Currency.CZK)
       confirm <- sf.submitCheckout(
+                   guest.token,
                    SubmitCheckoutCmd(
-                     sessionToken = None,
                      source = CheckoutSource.QuickSingleLine(item),
                      customer = OrderCustomerSnapshot(
                        customerId = None,
@@ -72,7 +73,7 @@ class PostgresRuntimeSpec extends Test[Any]:
                      deliveryChoice = DeliveryOptionChoice.ShopPickup(SampleDeliveryCatalog.shopPragueId),
                      paymentMethod = PaymentMethod.BankTransferQR,
                      customerNote = None,
-                   )
+                   ),
                  )
       orderId  = confirm.order.id
       _       <- bo.acceptOrder(admin.session.token, orderId, None)

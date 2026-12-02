@@ -89,7 +89,6 @@ final case class UpdateAddressesRequest(
 )
 
 final case class DraftArtworkRequest(
-    sessionId: NonEmptyString,
     componentKey: ComponentKey,
     expectedTrimSize: Dimension2D,
     expectedPageCount: Option[Int] = None,

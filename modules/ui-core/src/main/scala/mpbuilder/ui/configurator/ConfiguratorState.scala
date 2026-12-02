@@ -292,23 +292,26 @@ final class ConfiguratorController(
       expectedTrim  = d.specs.dimensions.finishedBoundingBox
       expectedPages = d.specs.binding.map(_.totalPages)
       prevOpt       = d.artworks.get(key)
-      res <- Abort.run[StorefrontError](
-               client.uploadDraftArtwork(
-                 sessionId = draftSessionId,
-                 componentKey = key,
-                 expectedTrim = expectedTrim,
-                 expectedPages = expectedPages,
-                 payload = payload,
-                 sessionToken = tok,
-               )
-             )
+      res <- tok match
+               case None =>
+                 Kyo.lift(Result.Failure(StorefrontError.IdentityFailure(mpbuilder.identity.IdentityError.SessionNotFound)))
+               case Some(t) =>
+                 Abort.run[StorefrontError](
+                   client.uploadDraftArtwork(
+                     sessionToken = t,
+                     componentKey = key,
+                     expectedTrim = expectedTrim,
+                     expectedPages = expectedPages,
+                     payload = payload,
+                   )
+                 )
       out <- res match
                case Result.Success(view) =>
                  for
                    _ <- artworkError.set(None)
-                   _ <- prevOpt match
-                          case Some(prev) => Abort.run[StorefrontError](client.deleteDraftArtwork(prev.id)).unit
-                          case None       => Kyo.unit
+                   _ <- (prevOpt, tok) match
+                          case (Some(prev), Some(t)) => Abort.run[StorefrontError](client.deleteDraftArtwork(t, prev.id)).unit
+                          case _                     => Kyo.unit
                    _ <- draft.updateAndGet(cur =>
                           cur.copy(artworks = cur.artworks.updated(key, view), designs = updateDesigns(cur.designs))
                         )
@@ -357,11 +360,12 @@ final class ConfiguratorController(
 
   def removeDraftArtwork(key: ComponentKey): Unit < Async =
     for
-      _ <- artworkError.set(None)
-      d <- draft.get
-      _ <- d.artworks.get(key) match
-             case Some(existing) => Abort.run[StorefrontError](client.deleteDraftArtwork(existing.id)).unit
-             case None           => Kyo.unit
+      _   <- artworkError.set(None)
+      d   <- draft.get
+      tok <- sessionToken.current
+      _ <- (d.artworks.get(key), tok) match
+             case (Some(existing), Some(t)) => Abort.run[StorefrontError](client.deleteDraftArtwork(t, existing.id)).unit
+             case _                         => Kyo.unit
       _ <- draft.updateAndGet(cur => cur.copy(artworks = cur.artworks - key, designs = cur.designs - key)).unit
     yield ()
 
