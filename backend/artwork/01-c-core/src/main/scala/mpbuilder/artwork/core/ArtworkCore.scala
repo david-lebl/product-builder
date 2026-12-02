@@ -333,6 +333,52 @@ private[artwork] final class ArtworkServiceLive(
       _   <- repo.save(upd)
     yield upd.toView
 
+  override def copyDraft(sourceId: ArtworkId, newId: ArtworkId): ArtworkSubmissionView < (Async & Abort[ArtworkError]) =
+    for
+      now    <- Effects.now
+      source <- repo.findById(sourceId).someOrFail(ArtworkError.NotFound(sourceId))
+      _      <- Effects.failUnless(source.owner.isDraft)(ArtworkError.NotADraft(sourceId, source.owner))
+      rev     = source.latest
+      key     = ArtworkServiceLive.storageKey(newId, 1, rev.file.fileName)
+      file   <- copyFiles(rev.file, key)
+      copied  = ArtworkSubmission(
+                  id = newId,
+                  owner = source.owner,
+                  componentKey = source.componentKey,
+                  versionIndex = source.versionIndex,
+                  status = source.status,
+                  revisions = NonEmptyChunk.single(rev.copy(revisionNumber = 1, file = file, uploadedAt = now)),
+                )
+      _      <- repo.save(copied)
+      _      <- eventBus.publish(ArtworkUploaded(copied.id, copied.owner, copied.componentKey, 1, now))
+    yield copied.toView
+
+  /** Copies the stored original (and its separate preview, if any) of `file` to `key`. Metadata-only files (nothing
+    * stored, e.g. browser-local `blob:` URLs) are copied as metadata.
+    */
+  private def copyFiles(file: AssetFileMetadata, key: String): AssetFileMetadata < (Async & Abort[ArtworkError]) =
+    def copyBlob(from: String, to: String): Option[StoredBlob] < (Async & Abort[BlobError]) =
+      blobs.get(from).map {
+        case None          => None
+        case Some(content) => blobs.put(to, content.bytes, content.meta.mimeType).map(Some(_))
+      }
+    val from          = file.storageKey.value
+    val sharedPreview = file.previewUrl.isEmpty || file.previewUrl == file.downloadUrl
+    val copied =
+      for
+        main    <- copyBlob(from, key)
+        preview <- if sharedPreview then Kyo.lift(None) else copyBlob(s"$from.preview", s"$key.preview").onAbort(deleteFiles(key))
+      yield
+        val downloadUrl = main.flatMap(_.publicUrl).map(NonEmptyString.unsafe).orElse(file.downloadUrl)
+        file.copy(
+          storageKey = NonEmptyString.unsafe(key),
+          downloadUrl = downloadUrl,
+          previewUrl =
+            if sharedPreview then file.previewUrl.flatMap(_ => downloadUrl)
+            else preview.flatMap(_.publicUrl).map(NonEmptyString.unsafe).orElse(file.previewUrl),
+        )
+    copied.mapAbort(ArtworkError.FileRejected(_))
+
   override def deleteDraft(artworkId: ArtworkId): Unit < (Async & Abort[ArtworkError]) =
     for
       sub <- repo.findById(artworkId).someOrFail(ArtworkError.NotFound(artworkId))
