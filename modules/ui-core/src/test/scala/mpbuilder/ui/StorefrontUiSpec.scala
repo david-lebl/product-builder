@@ -798,6 +798,105 @@ class StorefrontUiSpec extends Test[Any]:
         }
       }
 
+      "Cart lines re-open in the configurator: edit saves in place, copy adds an alternative, missing artwork offers Add artwork (EN & CS)" in {
+        import mpbuilder.ui.components.ArtworkComponents
+
+        withClient { client =>
+          val flyers = mpbuilder.catalog.sample.SampleCatalog.flyersId
+          for
+            i18n     <- Translations.init(Language.En)
+            state    <- StorefrontState.init(client, i18n, Currency.CZK, AppRoute.Builder(Some(flyers), None))
+            appUi    <- I18n.let(i18n.handle)(StorefrontApp.render(state))
+            draft0   <- state.configurator.draft.get
+            _        <- I18n.let(i18n.handle)(state.addDraftToCart(draft0))
+            cart0    <- state.cart.get
+            line0     = cart0.get.lines.head
+            _        <- state.cartDrawerOpen.set(true)
+            drawer   <- renderHtml(appUi, i18n)
+            // ── Edit: the drawer's "Add artwork" re-opens the line; the hash echo of the navigation keeps it loaded
+            _        <- I18n.let(i18n.handle)(state.editCartLine(line0.lineId))
+            route    <- state.route.get
+            _        <- I18n.let(i18n.handle)(state.navigate(route, syncHash = false))
+            editMode <- state.configurator.lineMode.get
+            drawerUp <- state.cartDrawerOpen.get
+            editHtml <- renderHtml(appUi, i18n)
+            _        <- I18n.let(i18n.handle)(state.setLanguage(Language.Cs))
+            editCs   <- renderHtml(appUi, i18n)
+            _        <- I18n.let(i18n.handle)(state.setLanguage(Language.En))
+            art      <- I18n.let(i18n.handle)(
+                          state.configurator.uploadDraftArtwork(ComponentKey.Main, ArtworkComponents.demoPrintReadyFile(ComponentKey.Main, Dimension2D.A5))
+                        )
+            _        <- state.configurator.updateSpecs(_.copy(quantity = Quantity.unsafe(1000)))
+            draft1   <- state.configurator.draft.get
+            _        <- I18n.let(i18n.handle)(state.addDraftToCart(draft1))
+            cart1    <- state.cart.get
+            afterEd  <- state.configurator.lineMode.get
+            // ── Copy as alternative: a new line with its own copy of the artwork; the source line is untouched
+            _        <- I18n.let(i18n.handle)(state.copyCartLine(line0.lineId))
+            copyMode <- state.configurator.lineMode.get
+            copyArt  <- state.configurator.draft.get.map(_.artworks.get(ComponentKey.Main).map(_.id))
+            copyHtml <- renderHtml(appUi, i18n)
+            _        <- state.configurator.updateSpecs(_.copy(quantity = Quantity.unsafe(250)))
+            draft2   <- state.configurator.draft.get
+            _        <- I18n.let(i18n.handle)(state.addDraftToCart(draft2))
+            cart2    <- state.cart.get
+            // ── Checkout: a line without artwork is edited from the summary and returns to the same checkout session
+            _        <- I18n.let(i18n.handle)(state.openBuilder(Some(flyers)))
+            draft3   <- state.configurator.draft.get
+            _        <- I18n.let(i18n.handle)(state.addDraftToCart(draft3))
+            cart3    <- state.cart.get
+            bare      = cart3.get.lines.last
+            _        <- I18n.let(i18n.handle)(state.startCartCheckout)
+            checkout <- state.checkoutSession.get
+            _        <- checkout.get.fullNameRef.set("Anna Nová")
+            chkHtml  <- renderHtml(appUi, i18n)
+            _        <- I18n.let(i18n.handle)(state.editCartLine(bare.lineId, CartLineReturn.Checkout))
+            _        <- I18n.let(i18n.handle)(
+                          state.configurator.uploadDraftArtwork(ComponentKey.Main, ArtworkComponents.demoPrintReadyFile(ComponentKey.Main, Dimension2D.A5))
+                        )
+            draft4   <- state.configurator.draft.get
+            _        <- I18n.let(i18n.handle)(state.addDraftToCart(draft4))
+            backTo   <- state.route.get
+            sameSess <- state.checkoutSession.get
+            keptName <- sameSess.get.fullNameRef.get
+            cart4    <- state.cart.get
+          yield {
+            assert(CartLineArtwork.missing(line0) == List(ComponentKey.Main))
+            assert(drawer.contains("mp-cart-add-artwork") && drawer.contains("Add artwork"))
+            assert(drawer.contains("Edit") && drawer.contains("Copy as alternative"))
+
+            assert(editMode == Some(CartLineMode.Edit(line0.lineId, CartLineReturn.CartDrawer)))
+            assert(route == AppRoute.Builder(Some(flyers), None))
+            assert(!drawerUp)
+            assert(editHtml.contains("Editing an item in your cart") && editHtml.contains("Save Changes"))
+            assert(!editHtml.contains("Quick Order"))
+            assert(editCs.contains("Upravujete položku v košíku") && editCs.contains("Uložit změny"))
+            assert(!editHtml.contains("‹") && !editCs.contains("‹"))
+
+            val edited = cart1.get.lines
+            assert(edited.size == 1 && edited.head.lineId == line0.lineId)
+            assert(edited.head.runQuantity == Quantity.unsafe(1000))
+            assert(edited.head.artworkIds.get(ComponentKey.Main) == art.map(_.id))
+            assert(afterEd.isEmpty)
+
+            assert(copyMode == Some(CartLineMode.Copy(line0.lineId)))
+            assert(copyArt == art.map(_.id))
+            assert(copyHtml.contains("Alternative of an item in your cart") && copyHtml.contains("Add to Cart"))
+            val lines2 = cart2.get.lines
+            assert(lines2.size == 2 && lines2.head == edited.head)
+            assert(lines2.last.runQuantity == Quantity.unsafe(250))
+            assert(lines2.last.artworkIds.get(ComponentKey.Main).exists(id => !art.map(_.id).contains(id)))
+
+            assert(CartLineArtwork.missing(bare) == List(ComponentKey.Main))
+            assert(chkHtml.contains("mp-cart-add-artwork"))
+            assert(backTo == AppRoute.Checkout(CheckoutSource.FromCart))
+            assert(sameSess.exists(s => checkout.exists(_ eq s)))
+            assert(keptName == "Anna Nová")
+            assert(cart4.get.lines.find(_.lineId == bare.lineId).exists(CartLineArtwork.missing(_).isEmpty))
+          }
+        }
+      }
+
       "Artwork management UI: configurator drag&drop upload, preview modal, cart/checkout badges, and AccountView upload/lock (EN & CS)" in {
         import mpbuilder.ui.components.{ArtworkComponents, BrowserPickedFile}
 
