@@ -89,7 +89,7 @@ class SampleEndToEndShowcaseSpec extends Test[Any]:
         artSub <- artSvc.upload(
                     UploadArtworkCmd(
                       artworkId = artId,
-                      owner = ArtworkOwner.DraftSession(NonEmptyString.unsafe("sess-1")),
+                      owner = ArtworkOwner.Draft(Shopper.Guest(GuestId.unsafe("guest-1"))),
                       componentKey = ComponentKey.Main,
                       file = FileUpload(
                         NonEmptyString.unsafe("rollup-banner-100x200.pdf"),
@@ -113,7 +113,7 @@ class SampleEndToEndShowcaseSpec extends Test[Any]:
         // 5. Add both lines to showcase cart & place B2B InvoiceOnAccount order
         cartSvc  <- Env.get[CartService]
         orderSvc <- Env.get[OrderService]
-        cartId    = CartId.unsafe("cart-showcase-czk")
+        shopper   = Shopper.Guest(GuestId.unsafe("guest-showcase"))
         line1 = CartLine(
                   lineId = OrderLineId.unsafe("line-1"),
                   product = DomainBridges.toProductSnapshot(rollupCQ.configuration.product),
@@ -131,8 +131,8 @@ class SampleEndToEndShowcaseSpec extends Test[Any]:
                   speed = ManufacturingSpeed.Standard,
                   price = DomainBridges.toLinePriceSnapshot(bookletCQ.quote),
                 )
-        _        <- cartSvc.addLine(cartId, line1)
-        cartView <- cartSvc.addLine(cartId, line2)
+        _        <- cartSvc.addLine(shopper, line1)
+        cartView <- cartSvc.addLine(shopper, line2)
 
         orderId = OrderId.unsafe("ord-2026-0001")
         order <- orderSvc.placeOrder(

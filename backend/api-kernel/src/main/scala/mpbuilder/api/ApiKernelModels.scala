@@ -25,7 +25,7 @@ object ApiConventions:
       case Some(inner) => statusOf(inner)
       case None =>
         if Set("Unauthenticated", "InvalidCredentials", "SessionExpired", "SessionNotFound", "SessionRevoked").exists(name.contains) then 401
-        else if Set("Forbidden", "NotOwned", "NotACustomerSession", "NotAnEmployeeSession", "AccountNotActive").exists(name.contains) then 403
+        else if Set("Forbidden", "NotOwned", "NotACustomerSession", "NotAShopperSession", "NotAnEmployeeSession", "AccountNotActive").exists(name.contains) then 403
         else if name.contains("NotFound") then 404
         else if Set("Already", "InUse", "Conflict", "Exists", "Locked").exists(name.contains) then 409
         else 400

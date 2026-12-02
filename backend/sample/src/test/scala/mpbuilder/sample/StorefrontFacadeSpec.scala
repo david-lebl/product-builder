@@ -15,10 +15,10 @@ import ShowcaseTestEnv.*
 import java.time.Instant
 
 /** End-to-end Product Builder frontend scenarios exercised through `StorefrontFacade`:
-  *   1. Agency OTP login by IČO / DIČ + customer password login + employee password login
+  *   1. Agency OTP login by IČO / DIČ + customer password login; staff credentials are refused
   *   2. Dual pricing (walk-in base price vs B2B customer savings) + localized EN/CS breakdown
   *   3. Configurator option & parameter cap discovery (`finishParameterLimits`, speed tier availability)
-  *   4. Full shopping cart lifecycle (`createCart`, `add`, `updateCopies`, `applyPromo`, `removePromo`)
+  *   4. Full shopping cart lifecycle (`add` creates the shopper's cart, `updateCopies`, `applyPromo`, `removePromo`)
   *   5. Checkout options & submission:
   *      - Guest BankTransferQR + `FREESHIP` promo -> waived courier fee + SPD 1.0 QR payload + cart cleared
   *      - Corporate Print Shop Pro `InvoiceOnAccount` -> auto-confirmed + `InvoiceScheduled` + order history
@@ -47,6 +47,17 @@ class StorefrontFacadeSpec extends Test[Any]:
     phone = Some(NonEmptyString.unsafe("+420 600 111 222")),
   )
 
+  private def guestToken =
+    Env.get[StorefrontFacade].map(_.startSession).map(_.token)
+
+  /** Signs a fresh guest session in: the storefront always upgrades the caller's existing session. */
+  private def signIn(email: EmailAddress, password: NonEmptyString) =
+    for
+      sf    <- Env.get[StorefrontFacade]
+      guest <- sf.startSession
+      auth  <- sf.loginWithPassword(guest.token, email, password)
+    yield auth.session
+
   private def flyersCmd(qty: Int = 500): ConfigureProductCmd =
     ConfigureProductCmd(
       configurationId = ConfigurationId.unsafe(s"cfg-flyers-$qty"),
@@ -74,20 +85,25 @@ class StorefrontFacadeSpec extends Test[Any]:
         // 1) Agency OTP login via Czech Company Registration Number (IČO = 12345678 -> Print Shop Pro)
         ch       <- facade.requestCustomerOtp(LoginIdentifier.CompanyRegNo(NonEmptyString.unsafe("12345678")))
         codeOpt  <- otpInbox.codeFor(ch.challengeId)
-        otpAuth  <- facade.verifyOtp(ch.challengeId, codeOpt.get)
+        guest    <- facade.startSession
+        otpAuth  <- facade.verifyOtp(guest.token, ch.challengeId, codeOpt.get).map(_.session)
+        // Signing in replaces the guest session: the old token stops working
+        oldGuest <- facade.currentSession(guest.token).either
         // 2) Customer password login
-        pwAuth   <- facade.loginWithPassword(EmailAddress.unsafe("marie@graphicdesign.cz"), SampleIdentity.demoCustomerPassword)
-        // 3) Employee password login (no CustomerView attached)
-        empAuth  <- facade.loginWithPassword(SampleIdentity.adminEmployeePrincipal.email, SampleIdentity.demoEmployeePassword)
-        notCust  <- facade.currentCustomer(empAuth.session.token).either
+        pwAuth   <- signIn(EmailAddress.unsafe("marie@graphicdesign.cz"), SampleIdentity.demoCustomerPassword)
+        // 3) Staff credentials are refused on the storefront; the caller keeps their guest session
+        guest2   <- facade.startSession
+        empAuth  <- facade.loginWithPassword(guest2.token, SampleIdentity.adminEmployeePrincipal.email, SampleIdentity.demoEmployeePassword).either
+        kept     <- facade.currentSession(guest2.token)
         // 4) Suspended customer blocked from OTP login
         suspRes  <- facade.requestCustomerOtp(LoginIdentifier.Email(EmailAddress.unsafe("karel@suspendedco.cz"))).either
       yield {
         assert(otpAuth.customer.exists(_.company.exists(_.legalName.value == "Print Shop Pro s.r.o.")))
         assert(pwAuth.customer.exists(_.tier == CustomerTier.Silver))
-        assert(empAuth.session.principal.employeeIdOpt == Some(EmployeeId.unsafe("emp-1")))
-        assert(empAuth.customer.isEmpty)
-        assert(notCust == Left(StorefrontError.NotACustomerSession))
+        assert(empAuth == Left(StorefrontError.NotAShopperSession))
+        assert(kept.session.token == guest2.token && !kept.isSignedIn)
+        assert(guest.customer.isEmpty && guest.session.subject.isInstanceOf[SessionSubject.Guest])
+        assert(oldGuest == Left(StorefrontError.IdentityFailure(IdentityError.SessionNotFound)))
         assert(suspRes.isLeft)
       }
     }.provideRuntime().atTime(validNow)
@@ -95,7 +111,7 @@ class StorefrontFacadeSpec extends Test[Any]:
     "configureAndQuote returns dual base-vs-customer pricing, EN/CS breakdown, speed options, and finish parameter limits" in {
       for
         facade   <- Env.get[StorefrontFacade]
-        auth     <- facade.loginWithPassword(EmailAddress.unsafe("petr@megacorp.cz"), SampleIdentity.demoCustomerPassword)
+        auth     <- signIn(EmailAddress.unsafe("petr@megacorp.cz"), SampleIdentity.demoCustomerPassword)
         // Configure flyers as Platinum customer (MegaCorp) in CZK
         quotedCs <- facade.configureAndQuote(
                       cmd = flyersCmd(500),
@@ -140,25 +156,25 @@ class StorefrontFacadeSpec extends Test[Any]:
     "Guest checkout with cart lifecycle, FREESHIP promo, QR payment instructions, and cart clearing" in {
       for
         facade   <- Env.get[StorefrontFacade]
-        cartId    = CartId.unsafe("cart-guest-1")
-        _        <- facade.createCart(cartId, Currency.CZK)
-        added    <- facade.addConfiguredProductToCart(cartId, flyersCmd(250), Currency.CZK, copies = Quantity.unsafe(1))
+        guest    <- guestToken
+        added    <- facade.addConfiguredProductToCart(guest, flyersCmd(250), Currency.CZK, copies = Quantity.unsafe(1))
         lineId    = added.lines.head.lineId
-        doubled  <- facade.updateCartLineCopies(cartId, lineId, Quantity.unsafe(2))
+        doubled  <- facade.updateCartLineCopies(guest, lineId, Quantity.unsafe(2))
         // Apply FREESHIP promo to cart
-        withFree <- facade.applyCartPromo(cartId, "FREESHIP")
-        opts     <- facade.getCheckoutOptions(CheckoutSource.FromCart(cartId), Currency.CZK)
+        withFree <- facade.applyCartPromo(guest, "FREESHIP")
+        opts     <- facade.getCheckoutOptions(guest, CheckoutSource.FromCart, Currency.CZK)
         preview  <- facade.previewCheckout(
-                      source = CheckoutSource.FromCart(cartId),
+                      sessionToken = guest,
+                      source = CheckoutSource.FromCart,
                       currency = Currency.CZK,
                       deliveryChoice = Some(DeliveryOptionChoice.Courier(SampleDeliveryCatalog.courierStandardId, pragueAddress)),
                     )
         // Guest cannot choose InvoiceOnAccount
         badInv   <- facade
                       .submitCheckout(
+                        guest,
                         SubmitCheckoutCmd(
-                          sessionToken = None,
-                          source = CheckoutSource.FromCart(cartId),
+                          source = CheckoutSource.FromCart,
                           customer = guestCustomer,
                           billingAddress = pragueAddress,
                           deliveryChoice = DeliveryOptionChoice.Courier(SampleDeliveryCatalog.courierStandardId, pragueAddress),
@@ -168,9 +184,9 @@ class StorefrontFacadeSpec extends Test[Any]:
                       .either
         // Guest succeeds with BankTransferQR
         confirm  <- facade.submitCheckout(
+                      guest,
                       SubmitCheckoutCmd(
-                        sessionToken = None,
-                        source = CheckoutSource.FromCart(cartId),
+                        source = CheckoutSource.FromCart,
                         customer = guestCustomer,
                         billingAddress = pragueAddress,
                         deliveryChoice = DeliveryOptionChoice.Courier(SampleDeliveryCatalog.courierStandardId, pragueAddress),
@@ -178,7 +194,7 @@ class StorefrontFacadeSpec extends Test[Any]:
                         customerNote = Some("Leave at reception"),
                       )
                     )
-        afterCart <- facade.getCart(cartId)
+        afterCart <- facade.getCart(guest)
       yield {
         assert(doubled.linesNetTotal == (added.linesNetTotal * BigDecimal(2)).rounded)
         assert(withFree.appliedPromo.exists(_.freeDelivery))
@@ -194,22 +210,20 @@ class StorefrontFacadeSpec extends Test[Any]:
             amt == confirm.order.totals.grandTotalGross && qr.startsWith("SPD*1.0*ACC:")
           case _ => false)
         // Cart cleared after basket checkout
-        assert(afterCart.lines.isEmpty)
+        assert(afterCart.isEmpty) // checkout ends the cart
       }
     }.provideRuntime().atTime(validNow)
 
     "Corporate InvoiceOnAccount auto-confirms, redeems single-use promo once, quick checkout preserves cart, and listMyOrders shows history" in {
       for
         facade   <- Env.get[StorefrontFacade]
-        auth     <- facade.loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
+        auth     <- signIn(EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
         token     = auth.session.token
         customer  = auth.customer.get
         custSnap  = StorefrontTranslators.toOrderCustomerSnapshot(customer)
 
         // Add item to persistent shopping cart
-        cartId    = CartId.unsafe("cart-corp-1")
-        _        <- facade.createCart(cartId, Currency.CZK, Some(token))
-        _        <- facade.addConfiguredProductToCart(cartId, flyersCmd(500), Currency.CZK, sessionToken = Some(token))
+        _        <- facade.addConfiguredProductToCart(token, flyersCmd(500), Currency.CZK)
 
         // Quick single-item checkout with single-use promo code ONEUSE (does NOT clear cart-corp-1!)
         catalog  <- facade.getCatalog
@@ -223,10 +237,10 @@ class StorefrontFacadeSpec extends Test[Any]:
                       Currency.CZK,
                     )
         serverQ  <- facade.configureAndQuote(quickItem.cmd, Currency.CZK, ManufacturingSpeed.Standard, Some(token), None)
-        opts     <- facade.getCheckoutOptions(CheckoutSource.QuickSingleLine(quickItem), Currency.CZK, Some(token))
+        opts     <- facade.getCheckoutOptions(token, CheckoutSource.QuickSingleLine(quickItem), Currency.CZK)
         confirm1 <- facade.submitCheckout(
+                      token,
                       SubmitCheckoutCmd(
-                        sessionToken = Some(token),
                         source = CheckoutSource.QuickSingleLine(quickItem),
                         customer = custSnap,
                         billingAddress = customer.billingAddress,
@@ -236,13 +250,13 @@ class StorefrontFacadeSpec extends Test[Any]:
                       )
                     )
         // Cart is STILL intact after quick checkout!
-        cartStillFull <- facade.getCart(cartId)
+        cartStillFull <- facade.getCart(token)
         // Reusing ONEUSE on cart checkout now fails because redemption incremented currentUses to maxUses (1)!
         reusedPromo   <- facade
                            .submitCheckout(
+                             token,
                              SubmitCheckoutCmd(
-                               sessionToken = Some(token),
-                               source = CheckoutSource.FromCart(cartId),
+                               source = CheckoutSource.FromCart,
                                customer = custSnap,
                                billingAddress = customer.billingAddress,
                                deliveryChoice = DeliveryOptionChoice.ShopPickup(SampleDeliveryCatalog.shopPragueId),
@@ -253,9 +267,9 @@ class StorefrontFacadeSpec extends Test[Any]:
                            .either
         // Checkout cart without ONEUSE succeeds
         confirm2 <- facade.submitCheckout(
+                      token,
                       SubmitCheckoutCmd(
-                        sessionToken = Some(token),
-                        source = CheckoutSource.FromCart(cartId),
+                        source = CheckoutSource.FromCart,
                         customer = custSnap,
                         billingAddress = customer.billingAddress,
                         deliveryChoice = DeliveryOptionChoice.ShopPickup(SampleDeliveryCatalog.shopPragueId),
@@ -272,7 +286,7 @@ class StorefrontFacadeSpec extends Test[Any]:
           StorefrontTranslators.toLinePriceSnapshot(serverQ.pricing.effectiveQuote))
         assert(confirm1.order.totals.promoDiscountNet.isPositive)
         assert(confirm1.paymentInstructions == PaymentInstructions.InvoiceScheduled(14, NonEmptyString.unsafe(confirm1.order.orderNumber.value)))
-        assert(cartStillFull.lines.size == 1)
+        assert(cartStillFull.map(_.lines.size) == Some(1))
         assert(reusedPromo.isLeft)
         assert(confirm2.order.status == OrderStatus.Confirmed)
         assert(history.size == 2)
@@ -287,16 +301,15 @@ class StorefrontFacadeSpec extends Test[Any]:
       for
         sf       <- Env.get[StorefrontFacade]
         bo       <- Env.get[BackofficeFacade]
-        auth     <- sf.loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
+        auth     <- signIn(EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
         tok       = auth.session.token
         customer  = auth.customer.get
         empAuth  <- bo.loginStaff(SampleIdentity.adminEmployeePrincipal.email, SampleIdentity.demoEmployeePassword)
         empTok    = empAuth.session.token
 
-        // 1. Upload draft artwork during product configuration
-        draftSess = NonEmptyString.unsafe("draft-sess-test-1")
+        // 1. Upload draft artwork during product configuration (owned by the signed-in customer)
         draftArt <- sf.uploadDraftArtwork(
-                      sessionId = draftSess,
+                      sessionToken = tok,
                       componentKey = ComponentKey.Main,
                       expectedTrimSize = Dimension2D.A5,
                       expectedPageCount = Some(2),
@@ -314,24 +327,20 @@ class StorefrontFacadeSpec extends Test[Any]:
                     )
 
         // 2. Add two items to cart: line 0 with draft artwork, line 1 without artwork yet
-        cartId    = CartId.unsafe("cart-artwork-e2e")
-        _        <- sf.createCart(cartId, Currency.CZK)
         _        <- sf.addConfiguredProductToCart(
-                      cartId = cartId,
+                      sessionToken = tok,
                       cmd = flyersCmd(500),
                       currency = Currency.CZK,
                       speed = ManufacturingSpeed.Standard,
                       copies = Quantity.unsafe(1),
-                      sessionToken = Some(tok),
                       artworkIds = Map(ComponentKey.Main -> draftArt.id),
                     )
         _        <- sf.addConfiguredProductToCart(
-                      cartId = cartId,
+                      sessionToken = tok,
                       cmd = flyersCmd(1000),
                       currency = Currency.CZK,
                       speed = ManufacturingSpeed.Standard,
                       copies = Quantity.unsafe(1),
-                      sessionToken = Some(tok),
                       artworkIds = Map.empty,
                     )
 
@@ -345,9 +354,9 @@ class StorefrontFacadeSpec extends Test[Any]:
                      companyName = customer.company.map(_.legalName),
                    )
         confirm  <- sf.submitCheckout(
+                      tok,
                       SubmitCheckoutCmd(
-                        sessionToken = Some(tok),
-                        source = CheckoutSource.FromCart(cartId),
+                        source = CheckoutSource.FromCart,
                         customer = custSnap,
                         billingAddress = customer.billingAddress,
                         deliveryChoice = DeliveryOptionChoice.ShopPickup(SampleDeliveryCatalog.shopPragueId),
@@ -408,7 +417,7 @@ class StorefrontFacadeSpec extends Test[Any]:
                       ),
                     )
       yield {
-        assert(draftArt.owner == ArtworkOwner.DraftSession(draftSess))
+        assert(draftArt.owner == ArtworkOwner.Draft(Shopper.Customer(customer.id)))
         assert(arts1.size == 1)
         assert(arts1.head.id == draftArt.id)
         assert(arts1.head.owner == ArtworkOwner.OrderLineRef(orderId, 0))
@@ -426,24 +435,20 @@ class StorefrontFacadeSpec extends Test[Any]:
       for
         sf       <- Env.get[StorefrontFacade]
         bo       <- Env.get[BackofficeFacade]
-        auth     <- sf.loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
+        auth     <- signIn(EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
         tok       = auth.session.token
         customer  = auth.customer.get
         empAuth  <- bo.loginStaff(SampleIdentity.adminEmployeePrincipal.email, SampleIdentity.demoEmployeePassword)
         empTok    = empAuth.session.token
-
-        cartId    = CartId.unsafe("cart-production-note")
-        _        <- sf.createCart(cartId, Currency.CZK)
         added    <- sf.addConfiguredProductToCart(
-                      cartId = cartId,
+                      sessionToken = tok,
                       cmd = flyersCmd(500),
                       currency = Currency.CZK,
-                      sessionToken = Some(tok),
                       productionNote = Some("  Logo side is the front  "),
                     )
         lineId    = added.lines.head.lineId
-        blanked  <- sf.updateCartLineProductionNote(cartId, lineId, Some("   "))
-        edited   <- sf.updateCartLineProductionNote(cartId, lineId, Some("Match Pantone 286 C"))
+        blanked  <- sf.updateCartLineProductionNote(tok, lineId, Some("   "))
+        edited   <- sf.updateCartLineProductionNote(tok, lineId, Some("Match Pantone 286 C"))
 
         custSnap  = OrderCustomerSnapshot(
                       customerId = Some(customer.id),
@@ -452,9 +457,9 @@ class StorefrontFacadeSpec extends Test[Any]:
                       email = customer.contact.email,
                     )
         confirm  <- sf.submitCheckout(
+                      tok,
                       SubmitCheckoutCmd(
-                        sessionToken = Some(tok),
-                        source = CheckoutSource.FromCart(cartId),
+                        source = CheckoutSource.FromCart,
                         customer = custSnap,
                         billingAddress = customer.billingAddress,
                         deliveryChoice = DeliveryOptionChoice.ShopPickup(SampleDeliveryCatalog.shopPragueId),
@@ -489,15 +494,14 @@ class StorefrontFacadeSpec extends Test[Any]:
       )
       for
         sf      <- Env.get[StorefrontFacade]
-        cartId   = CartId.unsafe("cart-full-spec")
-        _       <- sf.createCart(cartId, Currency.CZK)
-        added   <- sf.addConfiguredProductToCart(cartId = cartId, cmd = cmd, currency = Currency.CZK)
-        _       <- sf.createCart(CartId.unsafe("cart-default-bleed"), Currency.CZK)
-        defaulted <- sf.addConfiguredProductToCart(cartId = CartId.unsafe("cart-default-bleed"), cmd = flyersCmd(), currency = Currency.CZK)
+        guest   <- guestToken
+        other   <- guestToken
+        added   <- sf.addConfiguredProductToCart(guest, cmd = cmd, currency = Currency.CZK)
+        defaulted <- sf.addConfiguredProductToCart(other, cmd = flyersCmd(), currency = Currency.CZK)
         confirm <- sf.submitCheckout(
+                     guest,
                      SubmitCheckoutCmd(
-                       sessionToken = None,
-                       source = CheckoutSource.FromCart(cartId),
+                       source = CheckoutSource.FromCart,
                        customer = OrderCustomerSnapshot(
                          customerId = None,
                          segment = CustomerSegment.Individual,
@@ -574,7 +578,7 @@ class StorefrontFacadeSpec extends Test[Any]:
         czkMatrix <- facade.quotePriceMatrix(flyersCmd(250), tiers, Currency.CZK)
         eurMatrix <- facade.quotePriceMatrix(flyersCmd(250), tiers, Currency.EUR)
         ref500    <- facade.configureAndQuote(flyersCmd(500), Currency.CZK, ManufacturingSpeed.Standard)
-        auth      <- facade.loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+        auth      <- signIn(EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
         b2bMatrix <- facade.quotePriceMatrix(flyersCmd(250), tiers, Currency.CZK, Some(auth.session.token))
       yield {
         assert(tiers.map(_.value) == List(100, 250, 500, 1000, 2500))
@@ -610,6 +614,139 @@ class StorefrontFacadeSpec extends Test[Any]:
         // B2B signed-in customer receives lower prices in the matrix
         val b2bStd500 = b2bMatrix.rows.find(_.quantity.value == 500).get.cells.find(_.speed == ManufacturingSpeed.Standard).get
         assert(b2bStd500.netTotal.value < std500.netTotal.value)
+      }
+    }.provideRuntime(seedSampleOrders = false).atTime(validNow)
+
+    "draft artwork belongs to the session's shopper: other sessions cannot delete, attach or check it out; bad files are rejected" in {
+      import mpbuilder.artwork.*
+
+      val payload = ArtworkUploadPayload(fileName = NonEmptyString.unsafe("flyer.pdf"), downloadUrl = Some(tinyPdfUrl), pageCount = Some(2))
+      def upload(tok: SessionToken, p: ArtworkUploadPayload = payload) =
+        Env.get[StorefrontFacade].map(_.uploadDraftArtwork(tok, ComponentKey.Main, Dimension2D.A5, Some(2), p))
+      def dataUrl(mime: String, text: String) = Some(NonEmptyString.unsafe(DataUrl.encode(mime, Chunk.from(text.getBytes("UTF-8")))))
+      def withArt(id: ArtworkId) = Map(ComponentKey.Main -> id)
+
+      for
+        sf         <- Env.get[StorefrontFacade]
+        owner      <- sf.startSession
+        thief      <- guestToken
+        art        <- upload(owner.token)
+        noSession  <- upload(SessionToken.unsafe("forged-token")).either
+        html       <- upload(owner.token, payload.copy(downloadUrl = dataUrl("application/pdf", "<html><script>alert(1)</script></html>"))).either
+        external   <- upload(owner.token, payload.copy(downloadUrl = Some(NonEmptyString.unsafe("https://evil.example/x.pdf")))).either
+        bigPreview <- upload(owner.token, payload.copy(previewUrl = dataUrl("image/svg+xml", "<svg>" + "x" * (3 * 1024 * 1024) + "</svg>"))).either
+        // the stored MIME type is the detected one, not the client's claim
+        lying      <- upload(owner.token, payload.copy(mimeType = NonEmptyString.unsafe("text/html")))
+
+        foreignDel <- sf.deleteDraftArtwork(thief, art.id).either
+        foreignAdd <- sf.addConfiguredProductToCart(thief, flyersCmd(500), Currency.CZK, artworkIds = withArt(art.id)).either
+        unknownId  <- sf.addConfiguredProductToCart(owner.token, flyersCmd(500), Currency.CZK, artworkIds = withArt(ArtworkId.unsafe("art-999999"))).either
+        quickItem   = QuickOrderItem(flyersCmd(500), Currency.CZK, artworkIds = withArt(art.id))
+        foreignBuy <- sf
+                        .submitCheckout(
+                          thief,
+                          SubmitCheckoutCmd(
+                            source = CheckoutSource.QuickSingleLine(quickItem),
+                            customer = guestCustomer,
+                            billingAddress = pragueAddress,
+                            deliveryChoice = DeliveryOptionChoice.ShopPickup(SampleDeliveryCatalog.shopPragueId),
+                            paymentMethod = PaymentMethod.BankTransferQR,
+                          )
+                        )
+                        .either
+        stillDraft <- Env.get[ArtworkService].map(_.getById(art.id))
+        ownAdd     <- sf.addConfiguredProductToCart(owner.token, flyersCmd(500), Currency.CZK, artworkIds = withArt(art.id))
+        ownDel     <- sf.deleteDraftArtwork(owner.token, lying.id).either
+      yield {
+        val ownerShopper = owner.session.subject match
+          case SessionSubject.Guest(id) => Shopper.Guest(id)
+          case other                    => fail(s"expected a guest session, got $other")
+        assert(noSession == Left(StorefrontError.IdentityFailure(IdentityError.SessionNotFound)))
+        assert(html.left.exists {
+          case StorefrontError.ArtworkFailure(ArtworkError.FileRejected(BlobError.UnsupportedFormat(None, _))) => true
+          case _                                                                => false
+        })
+        assert(external == Left(StorefrontError.ArtworkFailure(ArtworkError.FileRejected(BlobError.UrlNotAllowed("https")))))
+        assert(bigPreview.left.exists {
+          case StorefrontError.ArtworkFailure(ArtworkError.FileRejected(BlobError.TooLarge(_, max))) => max == ArtworkStoragePolicy.default.maxPreviewBytes
+          case _                                                       => false
+        })
+        assert(lying.latestRevision.file.mimeType.value == "application/pdf")
+        assert(foreignDel == Left(StorefrontError.DraftArtworkNotOwned(art.id)))
+        assert(foreignAdd == Left(StorefrontError.DraftArtworkNotOwned(art.id)))
+        assert(unknownId == Left(StorefrontError.DraftArtworkNotOwned(ArtworkId.unsafe("art-999999"))))
+        assert(foreignBuy == Left(StorefrontError.DraftArtworkNotOwned(art.id)))
+        assert(stillDraft.owner == ArtworkOwner.Draft(ownerShopper))
+        assert(ownAdd.lines.exists(_.artworkIds.get(ComponentKey.Main).contains(art.id)))
+        assert(ownDel == Right(()))
+      }
+    }.provideRuntime(seedSampleOrders = false).atTime(validNow)
+
+    "signing in carries the guest's cart and drafts over to the customer; a failed sign-in keeps the guest session; sign-out starts a new guest" in {
+      import mpbuilder.artwork.*
+
+      val payload = ArtworkUploadPayload(fileName = NonEmptyString.unsafe("flyer.pdf"), downloadUrl = Some(tinyPdfUrl), pageCount = Some(2))
+      for
+        sf        <- Env.get[StorefrontFacade]
+        guest     <- sf.startSession
+        art       <- sf.uploadDraftArtwork(guest.token, ComponentKey.Main, Dimension2D.A5, Some(2), payload)
+        guestCart <- sf.addConfiguredProductToCart(guest.token, flyersCmd(250), Currency.CZK)
+        badLogin  <- sf.loginWithPassword(guest.token, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("wrong")).either
+        stillMine <- sf.currentSession(guest.token)
+        signedIn  <- sf.loginWithPassword(guest.token, EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
+        auth       = signedIn.session
+        moved     <- Env.get[ArtworkService].map(_.getById(art.id))
+        added     <- sf.addConfiguredProductToCart(auth.token, flyersCmd(500), Currency.CZK, artworkIds = Map(ComponentKey.Main -> art.id))
+        oldToken  <- sf.uploadDraftArtwork(guest.token, ComponentKey.Main, Dimension2D.A5, Some(2), payload).either
+        signedOut <- sf.logout(auth.token)
+        afterOut  <- sf.currentSession(auth.token).either
+        newGuest  <- sf.getCart(signedOut.token)
+      yield {
+        val customerId = auth.customer.map(_.id).get
+        assert(badLogin.isLeft)
+        assert(stillMine.session.token == guest.token)
+        assert(auth.token != guest.token && auth.isSignedIn)
+        assert(moved.owner == ArtworkOwner.Draft(Shopper.Customer(customerId)))
+        assert(added.owner == Shopper.Customer(customerId))
+        assert(added.lines.map(_.lineId) == guestCart.lines.map(_.lineId) :+ added.lines.last.lineId)
+        assert(added.lines.last.artworkIds.get(ComponentKey.Main).contains(art.id))
+        assert(oldToken == Left(StorefrontError.IdentityFailure(IdentityError.SessionNotFound)))
+        assert(!signedOut.isSignedIn && signedOut.token != auth.token)
+        assert(afterOut == Left(StorefrontError.IdentityFailure(IdentityError.SessionNotFound)))
+        assert(signedIn.droppedCartLines.isEmpty)
+        assert(newGuest.isEmpty)
+      }
+    }.provideRuntime(seedSampleOrders = false).atTime(validNow)
+
+    "order-line revisions are capped per customer tier and a capped upload stores nothing" in {
+      import mpbuilder.artwork.*
+      for
+        sf     <- Env.get[StorefrontFacade]
+        auth   <- signIn(EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
+        tok     = auth.session.token
+        isB2b   = auth.customer.exists(_.isActiveB2b)
+        limit   = ArtworkStoragePolicy.default.b2b.maxRevisionsPerArtwork
+        confirm <- sf.submitCheckout(
+                     tok,
+                     SubmitCheckoutCmd(
+                       source = CheckoutSource.QuickSingleLine(QuickOrderItem(flyersCmd(500), Currency.CZK)),
+                       customer = guestCustomer.copy(customerId = auth.customer.map(_.id)),
+                       billingAddress = pragueAddress,
+                       deliveryChoice = DeliveryOptionChoice.ShopPickup(SampleDeliveryCatalog.shopPragueId),
+                       paymentMethod = PaymentMethod.BankTransferQR,
+                     )
+                   )
+        orderId  = confirm.order.id
+        payload  = ArtworkUploadPayload(fileName = NonEmptyString.unsafe("rev.pdf"), downloadUrl = Some(tinyPdfUrl), pageCount = Some(2))
+        first   <- sf.uploadOrderLineArtwork(tok, orderId, 0, ComponentKey.Main, payload)
+        _       <- Kyo.foreachDiscard((2 to limit).toList)(_ => sf.reuploadOrderArtworkPayload(tok, orderId, first.id, payload).unit)
+        capped  <- sf.reuploadOrderArtworkPayload(tok, orderId, first.id, payload).either
+        blobs   <- Env.get[BlobStorage]
+        orphan  <- blobs.get(s"artwork/${first.id.value}/r${limit + 1}-rev.pdf")
+      yield {
+        assert(isB2b)
+        assert(capped == Left(StorefrontError.ArtworkFailure(ArtworkError.TooManyRevisions(first.id, limit))))
+        assert(orphan.isEmpty)
       }
     }.provideRuntime(seedSampleOrders = false).atTime(validNow)
   }
