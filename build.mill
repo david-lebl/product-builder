@@ -197,6 +197,26 @@ object backend extends Module {
         def moduleDeps = super.moduleDeps ++ Seq(backend.sample.jvm, backend.platform.test)
       }
     }
+
+    /** Outbound adapter to ARES (Czech public business register) behind the `CompanyRegistry` port. Cross-compiled:
+      * kyo-http's client on the JVM (`scala-jvm`), `window.fetch` in the browser demo (`scala-js`).
+      */
+    object `02-o-ares` extends Module {
+      private val dir = backendDir / "customers" / "02-o-ares"
+      object jvm extends BackendJvmModule {
+        def baseDir    = dir
+        def sources    = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-jvm")
+        def moduleDeps = Seq(backend.customers.`01-c-core`.jvm)
+        def mvnDeps    = backendCoreDeps ++ jsonDeps ++ httpDeps
+        object test extends CoreTests
+      }
+      object js extends BackendJsModule {
+        def baseDir    = dir
+        def sources    = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-js")
+        def moduleDeps = Seq(backend.customers.`01-c-core`.js)
+        def mvnDeps    = backendCoreDeps ++ backendJsExtraDeps ++ jsonDeps
+      }
+    }
   }
 
   /** Bounded Context 4: Artwork Assets, Revisions & Prepress Preflight. */
