@@ -958,4 +958,105 @@ class StorefrontUiSpec extends Test[Any]:
           }
         }
       }
+
+      "StorefrontState restores cart across reload, preserves cart across currency switch, and handles cart errors & drop toasts" in {
+        withClient { facade =>
+          for
+            appI18n <- Translations.init(Language.En)
+            stored  <- AtomicRef.init(Option.empty[SessionToken])
+            load     = () => stored.get
+            save     = (t: SessionToken) => stored.set(Some(t))
+
+            // 1. Add item to guest CZK cart, reload StorefrontState -> cart restored automatically
+            s1 <- I18n.let(appI18n.handle)(
+                    StorefrontState.init(
+                      facade,
+                      appI18n,
+                      Currency.CZK,
+                      AppRoute.Builder(),
+                      loadStoredToken = load,
+                      saveStoredToken = save,
+                    )
+                  )
+            draft1  <- s1.configurator.draft.get
+            okAdd   <- I18n.let(appI18n.handle)(s1.addDraftToCart(draft1))
+            cart1   <- s1.cart.get
+
+            s2 <- I18n.let(appI18n.handle)(
+                    StorefrontState.init(
+                      facade,
+                      appI18n,
+                      Currency.CZK,
+                      AppRoute.Builder(),
+                      loadStoredToken = load,
+                      saveStoredToken = save,
+                    )
+                  )
+            reloadedCart <- s2.cart.get
+
+            // 2. Switching currency to USD keeps CZK cart; adding a USD item leaves CZK cart intact and populates localized cartError
+            _       <- I18n.let(appI18n.handle)(s2.setCurrency(Currency.USD))
+            keptCzk <- s2.cart.get
+            draft2  <- s2.configurator.draft.get
+            badAdd  <- I18n.let(appI18n.handle)(s2.addDraftToCart(draft2))
+            errCcy  <- s2.cartError.get
+            afterBd <- s2.cart.get
+
+            // 3. Invalid promo mutation preserves existing cart and sets cartError
+            _       <- I18n.let(appI18n.handle)(s2.applyCartPromo("NOPE999"))
+            errPrm  <- s2.cartError.get
+            afterPr <- s2.cart.get
+
+            // 4. Customer already holds CZK cart -> fresh guest builds USD cart -> sign in reports dropped lines in EN & CS
+            sessNow <- s2.session.get
+            auth0   <- facade.loginWithPassword(sessNow.token, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+            _       <- I18n.let(appI18n.handle)(s2.completeAuth(auth0))
+            // Sign out to fresh guest in USD, add a USD line, then sign in -> dropped lines toast in EN
+            _       <- I18n.let(appI18n.handle)(s2.signOut)
+            cartOut <- s2.cart.get
+            draftUs <- s2.configurator.draft.get
+            okUsd   <- I18n.let(appI18n.handle)(s2.addDraftToCart(draftUs))
+            gTok1   <- s2.session.get.map(_.token)
+            authEn  <- facade.loginWithPassword(gTok1, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+            _       <- I18n.let(appI18n.handle)(s2.completeAuth(authEn))
+            toastEn <- s2.toast.get
+            restEn  <- s2.cart.get
+
+            // Repeat in CS locale
+            _       <- I18n.let(appI18n.handle)(s2.signOut)
+            _       <- I18n.let(appI18n.handle)(s2.setLanguage(Language.Cs))
+            draftCs <- s2.configurator.draft.get
+            okCs    <- I18n.let(appI18n.handle)(s2.addDraftToCart(draftCs))
+            gTok2   <- s2.session.get.map(_.token)
+            authCs  <- facade.loginWithPassword(gTok2, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+            _       <- I18n.let(appI18n.handle)(s2.completeAuth(authCs))
+            toastCs <- s2.toast.get
+          yield {
+            assert(okAdd && cart1.exists(_.lines.size == 1))
+            assert(reloadedCart == cart1)
+            assert(keptCzk == cart1)
+            assert(!badAdd)
+            assert(errCcy.exists(m => m.contains("CZK") && m.contains("USD") && !m.contains("‹") && !m.contains("›")))
+            assert(afterBd == cart1)
+            assert(errPrm.nonEmpty && afterPr == cart1)
+            assert(cartOut.isEmpty && okUsd && okCs)
+            assert(authEn.droppedCartLines == 1)
+            assert(toastEn.exists(t =>
+              t.contains(authEn.session.displayNameOrEmpty) &&
+                t.contains("1") &&
+                t.contains("guest cart") &&
+                !t.contains("‹") &&
+                !t.contains("›")
+            ))
+            assert(restEn.exists(c => c.currency == Currency.CZK && c.lines.size == 1))
+            assert(toastCs.exists(t =>
+              t.contains(authCs.session.displayNameOrEmpty) &&
+                t.contains("1") &&
+                t.contains("dočasného košíku") &&
+                !t.contains("‹") &&
+                !t.contains("›")
+            ))
+          }
+        }
+      }
   }

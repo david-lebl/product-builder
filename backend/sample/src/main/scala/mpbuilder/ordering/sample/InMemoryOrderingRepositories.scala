@@ -115,20 +115,33 @@ object SampleDeliveryCatalog:
     ),
   )
 
-/** In-memory `CartRepository` with convenience `createCart` for UI showcase sessions. */
+/** In-memory `CartRepository` keyed by [[Shopper]], enforcing unique artwork attachments across carts. */
 final class InMemoryCartRepository(
-    ref: AtomicRef[Map[CartId, Cart]],
+    ref: AtomicRef[Map[Shopper, Cart]],
 ) extends CartRepository:
 
-  override def findById(id: CartId): Option[Cart] < Async =
-    ref.get.map(_.get(id))
+  override def findByOwner(owner: Shopper): Option[Cart] < Async =
+    ref.get.map(_.get(owner))
 
-  override def save(cart: Cart): Unit < Async =
-    ref.update(_ + (cart.id -> cart))
+  override def save(cart: Cart): Unit < (Async & Abort[OrderError.ArtworkAlreadyInCart]) =
+    ref.modify { carts =>
+      val internalDup = Cart.findDuplicateArtwork(cart.lines.toList.flatMap(_.artworkIds.values), Set.empty)
+      val crossDup = carts.collectFirst {
+        case (owner, existing) if owner != cart.owner =>
+          existing.artworkIds.intersect(cart.artworkIds).headOption
+      }.flatten
+      internalDup.orElse(crossDup) match
+        case Some(dup) =>
+          (Left[OrderError.ArtworkAlreadyInCart, Unit](OrderError.ArtworkAlreadyInCart(dup)), carts)
+        case None =>
+          (Right[OrderError.ArtworkAlreadyInCart, Unit](()), carts.updated(cart.owner, cart))
+    }.flatMap(_.orAbort)
 
-  def createCart(cartId: CartId, currency: Currency, customerId: Option[CustomerId] = None): CartView < Async =
-    val cart = Cart(cartId, customerId, currency, Nil, None)
-    save(cart).as(cart.toView)
+  override def delete(owner: Shopper): Unit < Async =
+    ref.update(_ - owner)
+
+  override def transfer(from: Shopper, merged: Cart): Unit < Async =
+    ref.update(m => (m - from).updated(merged.owner, merged))
 
 final class InMemoryOrderRepository(
     ref: AtomicRef[Map[OrderId, Order]],
@@ -466,14 +479,8 @@ object OrderingSampleWiring:
 
   final case class Services(carts: CartService, checkoutOptions: CheckoutOptionsService, orders: OrderService)
 
-  def cartRepository(
-      seedCarts: List[(CartId, Currency, Option[CustomerId])] = List(
-        (CartId.unsafe("cart-showcase-czk"), Currency.CZK, None),
-        (CartId.unsafe("cart-showcase-usd"), Currency.USD, None),
-      ),
-  ): InMemoryCartRepository < Sync =
-    val initial = seedCarts.map { case (id, cur, cid) => id -> Cart(id, cid, cur, Nil, None) }.toMap
-    AtomicRef.init(initial).map(new InMemoryCartRepository(_))
+  def cartRepository(initialCarts: List[Cart] = Nil): InMemoryCartRepository < Sync =
+    AtomicRef.init(initialCarts.map(c => c.owner -> c).toMap).map(new InMemoryCartRepository(_))
 
   def orderRepository(seedOrders: List[Order] = SampleSeedOrders.initialOrders): InMemoryOrderRepository < Sync =
     AtomicRef.init(seedOrders.map(o => o.id -> o).toMap).map(new InMemoryOrderRepository(_))

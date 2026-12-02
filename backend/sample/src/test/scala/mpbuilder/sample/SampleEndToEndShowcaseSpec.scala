@@ -114,10 +114,10 @@ class SampleEndToEndShowcaseSpec extends Test[Any]:
                   )
         artApproved <- artSvc.approve(artId, SampleManufacturing.empPrepressId)
 
-        // 5. Add both lines to showcase cart & place B2B InvoiceOnAccount order
+        // 5. Add both lines to showcase shopper cart & place B2B InvoiceOnAccount order
         cartSvc  <- Env.get[CartService]
         orderSvc <- Env.get[OrderService]
-        cartId    = CartId.unsafe("cart-showcase-czk")
+        shopper   = Shopper.Customer(creditCust.id)
         line1 = CartLine(
                   lineId = OrderLineId.unsafe("line-1"),
                   product = DomainBridges.toProductSnapshot(rollupCQ.configuration.product),
@@ -135,8 +135,8 @@ class SampleEndToEndShowcaseSpec extends Test[Any]:
                   speed = ManufacturingSpeed.Standard,
                   price = DomainBridges.toLinePriceSnapshot(bookletCQ.quote),
                 )
-        _        <- cartSvc.addLine(cartId, line1)
-        cartView <- cartSvc.addLine(cartId, line2)
+        _        <- cartSvc.addLine(shopper, line1)
+        cartView <- cartSvc.addLine(shopper, line2)
 
         orderId = OrderId.unsafe("ord-2026-0001")
         order <- orderSvc.placeOrder(

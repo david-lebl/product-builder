@@ -67,12 +67,6 @@ object GuestId:
   def unsafe(value: String): GuestId = value
   extension (id: GuestId) def value: String = id
 
-opaque type CartId = String
-object CartId:
-  def apply(value: String): Validation[String, CartId] = IdValidation.nonEmpty("CartId", value)
-  def unsafe(value: String): CartId = value
-  extension (id: CartId) def value: String = id
-
 opaque type OrderId = String
 object OrderId:
   def apply(value: String): Validation[String, OrderId] = IdValidation.nonEmpty("OrderId", value)

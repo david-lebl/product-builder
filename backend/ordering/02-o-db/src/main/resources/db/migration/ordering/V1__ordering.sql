@@ -11,24 +11,25 @@
 -- ── Carts ───────────────────────────────────────────────────────────────────
 
 CREATE TABLE ordering.carts (
-    id                   TEXT        PRIMARY KEY,
-    customer_id          TEXT,
+    owner_kind           TEXT        NOT NULL CHECK (owner_kind IN ('Guest', 'Customer')),
+    owner_ref            TEXT        NOT NULL,
     currency             TEXT        NOT NULL,
     promo_code_id        TEXT,
     promo_code           TEXT,
     promo_discount_net   NUMERIC,
     promo_free_delivery  BOOLEAN,
     updated_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (owner_kind, owner_ref),
     CONSTRAINT carts_promo_ck CHECK (
         (promo_code_id IS NULL) = (promo_code IS NULL)
         AND (promo_code_id IS NULL) = (promo_discount_net IS NULL)
         AND (promo_code_id IS NULL) = (promo_free_delivery IS NULL)
     )
 );
-CREATE INDEX carts_customer_idx ON ordering.carts (customer_id);
 
 CREATE TABLE ordering.cart_lines (
-    cart_id            TEXT    NOT NULL REFERENCES ordering.carts (id) ON DELETE CASCADE,
+    owner_kind         TEXT    NOT NULL,
+    owner_ref          TEXT    NOT NULL,
     line_id            TEXT    NOT NULL,
     position           INT     NOT NULL,
     product            JSONB   NOT NULL,
@@ -47,18 +48,22 @@ CREATE TABLE ordering.cart_lines (
     tax_rate           NUMERIC NOT NULL,
     unit_tax           NUMERIC NOT NULL,
     unit_gross         NUMERIC NOT NULL,
-    PRIMARY KEY (cart_id, line_id),
-    UNIQUE (cart_id, position)
+    PRIMARY KEY (owner_kind, owner_ref, line_id),
+    UNIQUE (owner_kind, owner_ref, position),
+    FOREIGN KEY (owner_kind, owner_ref) REFERENCES ordering.carts (owner_kind, owner_ref) ON DELETE CASCADE
 );
 
 CREATE TABLE ordering.cart_line_artworks (
-    cart_id        TEXT NOT NULL,
+    owner_kind     TEXT NOT NULL,
+    owner_ref      TEXT NOT NULL,
     line_id        TEXT NOT NULL,
     component_key  TEXT NOT NULL,
     artwork_id     TEXT NOT NULL,
-    PRIMARY KEY (cart_id, line_id, component_key),
-    FOREIGN KEY (cart_id, line_id) REFERENCES ordering.cart_lines (cart_id, line_id) ON DELETE CASCADE
+    PRIMARY KEY (owner_kind, owner_ref, line_id, component_key),
+    FOREIGN KEY (owner_kind, owner_ref, line_id) REFERENCES ordering.cart_lines (owner_kind, owner_ref, line_id) ON DELETE CASCADE
 );
+
+CREATE UNIQUE INDEX cart_line_artworks_artwork_uidx ON ordering.cart_line_artworks (artwork_id);
 
 -- ── Orders ──────────────────────────────────────────────────────────────────
 

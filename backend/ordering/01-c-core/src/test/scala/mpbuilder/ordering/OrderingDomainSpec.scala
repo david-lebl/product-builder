@@ -85,10 +85,23 @@ class OrderingDomainSpec extends Test[Any]:
           override def save(order: Order): Unit < Async = ref.update(_ + (order.id -> order))
       }
     val cartRepo: CartRepository < Sync =
-      AtomicRef.init(Map.empty[CartId, Cart]).map { ref =>
+      AtomicRef.init(Map.empty[Shopper, Cart]).map { ref =>
         new CartRepository:
-          override def findById(id: CartId): Option[Cart] < Async = ref.get.map(_.get(id))
-          override def save(cart: Cart): Unit < Async             = ref.update(_ + (cart.id -> cart))
+          override def findByOwner(owner: Shopper): Option[Cart] < Async = ref.get.map(_.get(owner))
+          override def save(cart: Cart): Unit < (Async & Abort[OrderError.ArtworkAlreadyInCart]) =
+            ref.modify { carts =>
+              val colliding = carts.collectFirst {
+                case (owner, existing) if owner != cart.owner =>
+                  existing.artworkIds.intersect(cart.artworkIds).headOption
+              }.flatten
+              colliding match
+                case Some(dup) => (Left[OrderError.ArtworkAlreadyInCart, Unit](OrderError.ArtworkAlreadyInCart(dup)), carts)
+                case None      => (Right[OrderError.ArtworkAlreadyInCart, Unit](()), carts.updated(cart.owner, cart))
+            }.flatMap(_.orAbort)
+          override def delete(owner: Shopper): Unit < Async =
+            ref.update(_ - owner)
+          override def transfer(from: Shopper, merged: Cart): Unit < Async =
+            ref.update(m => (m - from).updated(merged.owner, merged))
       }
     val deliveryRepo: DeliveryCatalogRepository =
       new DeliveryCatalogRepository:
@@ -158,17 +171,18 @@ class OrderingDomainSpec extends Test[Any]:
     }
 
     "Cart enforces currency consistency across lines, scales copies, and applies cart-level promo with VAT" in {
-      val cart = Cart(CartId.unsafe("cart-1"), None, Currency.CZK, List.empty, None)
+      val owner   = Shopper.Guest(GuestId.unsafe("guest-1"))
       val czkLine = sampleLine("l1", Currency.CZK, Money(1000))
       val eurLine = sampleLine("l2", Currency.EUR, Money(40))
       val cartLineCzk = CartLine(czkLine.lineId, czkLine.product, czkLine.runQuantity, czkLine.versionCount, czkLine.speed, czkLine.price, weightGrams = Some(BigDecimal(500)))
       val cartLineEur = CartLine(eurLine.lineId, eurLine.product, eurLine.runQuantity, eurLine.versionCount, eurLine.speed, eurLine.price)
 
-      val added1  = cart.addLine(cartLineCzk)
+      val added1  = Cart.create(owner, cartLineCzk)
       val added2  = added1.flatMap(_.addLine(cartLineEur))
       val doubled = added1.flatMap(_.updateLineCopies(cartLineCzk.lineId, Quantity.unsafe(2)))
       val promo   = AppliedPromoSnapshot(DiscountCodeId.unsafe("save10"), NonEmptyString.unsafe("SAVE10"), Money("200.00"))
       val withPr  = doubled.map(_.withPromo(promo).toView)
+      val removed = added1.flatMap(_.removeLine(cartLineCzk.lineId))
 
       // 2 copies × 1000 net = 2000 net; -200 promo = 1800 net; 21% VAT = 378.00; gross = 2178.00; weight = 1000g
       assert(added1.map(_.toView.netTotal) == Right(Money("1000.00")))
@@ -179,6 +193,79 @@ class OrderingDomainSpec extends Test[Any]:
       assert(withPr.map(_.taxTotal) == Right(Money("378.00")))
       assert(withPr.map(_.grossTotal) == Right(Money("2178.00")))
       assert(withPr.map(_.totalWeightGrams) == Right(Some(BigDecimal(1000))))
+      assert(removed == Right(None))
+    }
+
+    "CartService enforces unique artwork across lines/carts, deletes cart on last line removal, and handles transferCart" in {
+      def toCart(id: String, currency: Currency, net: Money, arts: Map[ComponentKey, ArtworkId] = Map.empty): CartLine =
+        val o = sampleLine(id, currency, net)
+        CartLine(o.lineId, o.product, o.runQuantity, o.versionCount, o.speed, o.price, artworkIds = arts)
+
+      val guest1  = Shopper.Guest(GuestId.unsafe("guest-move"))
+      val guest2  = Shopper.Guest(GuestId.unsafe("guest-merge"))
+      val guest3  = Shopper.Guest(GuestId.unsafe("guest-drop"))
+      val cust1   = Shopper.Customer(CustomerId.unsafe("cust-move"))
+      val cust2   = Shopper.Customer(CustomerId.unsafe("cust-merge"))
+      val cust3   = Shopper.Customer(CustomerId.unsafe("cust-drop"))
+      val art1    = ArtworkId.unsafe("art-uniq-1")
+      val art2    = ArtworkId.unsafe("art-uniq-2")
+      val comp    = ComponentKey.unsafe("main")
+      val lineA1  = toCart("la1", Currency.CZK, Money(400), Map(comp -> art1))
+      val lineDup = toCart("la2", Currency.CZK, Money(500), Map(comp -> art1))
+      val lineA2  = toCart("lb1", Currency.CZK, Money(600), Map(comp -> art2))
+      val lineUsd = toCart("lu1", Currency.USD, Money(25))
+      val promo   = AppliedPromoSnapshot(DiscountCodeId.unsafe("p1"), NonEmptyString.unsafe("SAVE50"), Money("50.00"))
+      val dupSameLine = toCart(
+        "l-dup",
+        Currency.CZK,
+        Money(300),
+        Map(ComponentKey.unsafe("front") -> art1, ComponentKey.unsafe("back") -> art1),
+      )
+
+      for
+        svc       <- services.map(_.carts)
+        // Duplicate artwork inside one line
+        dupSingle <- svc.addLine(guest1, dupSameLine).either
+        _         <- svc.addLine(guest1, lineA1)
+        // Duplicate artwork in another line of the same cart
+        dupSame   <- svc.addLine(guest1, lineDup).either
+        // Duplicate artwork across another shopper's cart
+        dupCross  <- svc.addLine(cust2, lineDup).either
+        // Removing last line disappears the cart
+        _         <- svc.addLine(guest2, lineA2)
+        afterRem  <- svc.removeLine(guest2, lineA2.lineId)
+        missing   <- svc.getCart(guest2)
+        // Move guest1 -> empty cust1
+        _         <- svc.applyPromo(guest1, promo)
+        moved     <- svc.transferCart(guest1, cust1)
+        guest1Now <- svc.getCart(guest1)
+        // Self-transfer and empty-source transfer are no-ops
+        selfRes   <- svc.transferCart(cust1, cust1)
+        emptyRes  <- svc.transferCart(guest2, cust1)
+        // Merge same currency (guest2 -> cust2), keeping target promo or falling back to source
+        _         <- svc.addLine(cust2, lineA2)
+        _         <- svc.addLine(guest2, toCart("lm", Currency.CZK, Money(200)))
+        _         <- svc.applyPromo(guest2, promo)
+        merged    <- svc.transferCart(guest2, cust2)
+        // Mismatched currency drops guest lines and reports droppedLines
+        _         <- svc.addLine(cust3, toCart("lc3", Currency.CZK, Money(800)))
+        _         <- svc.addLine(guest3, lineUsd)
+        _         <- svc.addLine(guest3, toCart("lu2", Currency.USD, Money(30)))
+        dropped   <- svc.transferCart(guest3, cust3)
+        guest3Now <- svc.getCart(guest3)
+      yield {
+        assert(dupSingle == Left(OrderError.ArtworkAlreadyInCart(art1)))
+        assert(dupSame == Left(OrderError.ArtworkAlreadyInCart(art1)))
+        assert(dupCross == Left(OrderError.ArtworkAlreadyInCart(art1)))
+        assert(afterRem.isEmpty && missing.isEmpty)
+        assert(moved.droppedLines == 0 && moved.cart.exists(c => c.owner == cust1 && c.lines.size == 1 && c.appliedPromo.contains(promo)))
+        assert(guest1Now.isEmpty)
+        assert(selfRes == moved)
+        assert(emptyRes == moved)
+        assert(merged.droppedLines == 0 && merged.cart.exists(c => c.lines.size == 2 && c.appliedPromo.contains(promo)))
+        assert(dropped.droppedLines == 2 && dropped.cart.exists(c => c.currency == Currency.CZK && c.lines.size == 1))
+        assert(guest3Now.isEmpty)
+      }
     }
 
     "Order.place rejects unapproved InvoiceOnAccount, computes shipping VAT, and auto-confirms approved InvoiceOnAccount" in {

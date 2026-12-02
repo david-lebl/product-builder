@@ -54,12 +54,25 @@ class PlatformE2ESpec extends Test[Any]:
   private def httpGet(url: String)(using Frame): (Int, Array[Byte], String) < Sync =
     httpGetResponse(url).map(r => (r.status, r.body, r.header("Content-Type").getOrElse("")))
 
-  private def httpDeleteStatus(url: String)(using Frame): Int < Sync =
+  private def httpDeleteStatus(url: String, token: Option[SessionToken] = None)(using Frame): Int < Sync =
     Sync.defer {
+      val b = JHttpRequest.newBuilder(URI.create(url)).DELETE()
+      token.foreach(t => b.header("Authorization", s"Bearer ${t.value}"))
       JHttpClient
         .newHttpClient()
-        .send(JHttpRequest.newBuilder(URI.create(url)).DELETE().build(), JHttpResponse.BodyHandlers.discarding())
+        .send(b.build(), JHttpResponse.BodyHandlers.discarding())
         .statusCode()
+    }
+
+  private def httpPostJsonStatus(url: String, token: SessionToken, jsonBody: String)(using Frame): Int < Sync =
+    Sync.defer {
+      val req = JHttpRequest
+        .newBuilder(URI.create(url))
+        .header("Authorization", s"Bearer ${token.value}")
+        .header("Content-Type", "application/json")
+        .POST(JHttpRequest.BodyPublishers.ofString(jsonBody))
+        .build()
+      JHttpClient.newHttpClient().send(req, JHttpResponse.BodyHandlers.discarding()).statusCode()
     }
 
   /** What a browser on another origin sends before a JSON POST carrying a bearer token. */
@@ -388,6 +401,74 @@ class PlatformE2ESpec extends Test[Any]:
         assert(freshGuest.isGuest && freshGuest.token != signedIn.session.token)
         assert(custGone == Left(StorefrontError.IdentityFailure(IdentityError.SessionNotFound)))
         assert(freshView.isGuest && freshView.token == freshGuest.token)
+      }
+    }
+
+    "single shopper /cart HTTP endpoints enforce 409 unique artwork, merge/drop on login, and return 204 on DELETE /cart/lines".timeout(2.minutes) in {
+      import mpbuilder.storefront.http.api.AddToCartRequest
+      import mpbuilder.storefront.http.api.StorefrontApiCodecs.given
+      import mpbuilder.json.JsonSupport
+
+      for
+        rt    <- AppRuntime.memory(appCfg(StorageMode.Memory, None))
+        c     <- serve(rt)
+        cat   <- c.sf.getCatalog
+        bcCat  = cat.categories(SampleCatalog.businessCardsId)
+        cmd1   = StorefrontTranslators.presetToConfigureCmd(ConfigurationId.unsafe("cfg-http-c1"), bcCat.id, bcCat.presets.head)
+        cmd2   = StorefrontTranslators.presetToConfigureCmd(ConfigurationId.unsafe("cfg-http-c2"), bcCat.id, bcCat.presets.last)
+
+        // 1. Guest uploads draft, adds line with draft, duplicate draft in 2nd line returns 409 ArtworkAlreadyInCart
+        g1    <- c.sf.startSession
+        draft <- c.sf.uploadDraftArtwork(
+                   g1.token,
+                   cmd1.components.head.key,
+                   Dimension2D.unsafeMm(90, 50),
+                   Some(2),
+                   ArtworkUploadPayload(
+                     fileName = NonEmptyString.unsafe("http-cart.pdf"),
+                     downloadUrl = Some(NonEmptyString.unsafe(DataUrl.encode("application/pdf", tinyPdf))),
+                     pageCount = Some(2),
+                   ),
+                 )
+        added <- c.sf.addConfiguredProductToCart(g1.token, cmd1, Currency.CZK, artworkIds = Map(cmd1.components.head.key -> draft.id))
+        dupTyped <- c.sf
+                      .addConfiguredProductToCart(g1.token, cmd2, Currency.CZK, artworkIds = Map(cmd2.components.head.key -> draft.id))
+                      .either
+        dupStatus <- httpPostJsonStatus(
+                       s"${c.baseUrl}/api/v1/storefront/cart/lines",
+                       g1.token,
+                       JsonSupport.toJson(AddToCartRequest(cmd2, Currency.CZK, artworkIds = Map(cmd2.components.head.key -> draft.id))),
+                     )
+
+        // 2. Guest1 signs in -> cart moves to customer; sign out -> fresh guest gets None; Guest2 merges same-currency CZK line
+        s1     <- c.sf.loginWithPassword(g1.token, EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
+        g2Tok  <- c.sf.logout(s1.session.token)
+        emptyG <- c.sf.getCart(g2Tok.token)
+        _      <- c.sf.addConfiguredProductToCart(g2Tok.token, cmd2, Currency.CZK)
+        s2     <- c.sf.loginWithPassword(g2Tok.token, EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
+        merged <- c.sf.getCart(s2.session.token)
+
+        // 3. Guest3 (USD) signs in -> customer CZK cart kept, droppedCartLines == 1
+        g3Tok <- c.sf.logout(s2.session.token)
+        _     <- c.sf.addConfiguredProductToCart(g3Tok.token, cmd1, Currency.USD)
+        s3    <- c.sf.loginWithPassword(g3Tok.token, EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
+        kept  <- c.sf.getCart(s3.session.token)
+
+        // 4. DELETE /api/v1/storefront/cart/lines returns 204 and GET /cart returns None
+        delStatus <- httpDeleteStatus(s"${c.baseUrl}/api/v1/storefront/cart/lines", Some(s3.session.token))
+        afterDel  <- c.sf.getCart(s3.session.token)
+      yield {
+        assert(added.lines.size == 1)
+        assert(dupTyped == Left(StorefrontError.OrderFailure(OrderError.ArtworkAlreadyInCart(draft.id))))
+        assert(dupStatus == 409)
+        assert(s1.droppedCartLines == 0)
+        assert(emptyG.isEmpty)
+        assert(s2.droppedCartLines == 0)
+        assert(merged.exists(_.lines.size == 2))
+        assert(s3.droppedCartLines == 1)
+        assert(kept.exists(v => v.currency == Currency.CZK && v.lines.size == 2))
+        assert(delStatus == 204)
+        assert(afterDel.isEmpty)
       }
     }
   }

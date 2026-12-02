@@ -36,38 +36,108 @@ class OrderingRepositoryContractSpec extends Test[Any]:
 
   private def contract(label: String, fresh: => Fresh): Unit =
     label - {
-      "carts: save & find" in {
+      "carts: save, find & delete with Guest/Customer isolation" in {
+        val src   = orders.head.lines.head
+        val lineG = CartLine(OrderLineId.unsafe("cg-1"), src.product, src.runQuantity, src.versionCount, src.speed, src.price)
+        val lineC = CartLine(OrderLineId.unsafe("cc-1"), src.product, src.runQuantity, src.versionCount, src.speed, src.price)
+        val guest = Shopper.Guest(GuestId.unsafe("shared-ref"))
+        val cust  = Shopper.Customer(CustomerId.unsafe("shared-ref"))
+        val cartG = Cart(guest, NonEmptyChunk.single(lineG))
+        val cartC = Cart(cust, NonEmptyChunk.single(lineC))
         for
-          repo <- fresh.map(_.carts)
-          cart  = Cart(CartId.unsafe("cart-1"), Some(CustomerId.unsafe("cust-1")), Currency.CZK, Nil, None)
-          _    <- repo.save(cart)
-          back <- repo.findById(cart.id)
-          none <- repo.findById(CartId.unsafe("missing"))
+          repo       <- fresh.map(_.carts)
+          _          <- repo.save(cartG)
+          _          <- repo.save(cartC)
+          backG      <- repo.findByOwner(guest)
+          backC      <- repo.findByOwner(cust)
+          _          <- repo.delete(guest)
+          afterDelG  <- repo.findByOwner(guest)
+          afterDelC  <- repo.findByOwner(cust)
+          missing    <- repo.findByOwner(Shopper.Guest(GuestId.unsafe("missing")))
         yield {
-          assert(back.contains(cart))
-          assert(none.isEmpty)
+          assert(backG.contains(cartG))
+          assert(backC.contains(cartC))
+          assert(afterDelG.isEmpty)
+          assert(afterDelC.contains(cartC))
+          assert(missing.isEmpty)
         }
       }
 
       "carts: lines (with artworks), promo, edits and removals round-trip" in {
         val src   = orders.head.lines.head
+        val owner = Shopper.Guest(GuestId.unsafe("guest-edit"))
         val promo = AppliedPromoSnapshot(DiscountCodeId.unsafe("promo-1"), NonEmptyString.unsafe("SPRING10"), Money("125.50"), freeDelivery = true)
         val line1 = CartLine(
           OrderLineId.unsafe("cl-1"), src.product, src.runQuantity, src.versionCount, src.speed, src.price,
           Map(ComponentKey.Main -> ArtworkId.unsafe("art-1")), Quantity.unsafe(3), Some(BigDecimal("12.5")), Some("Logo side first"),
         )
         val line2 = line1.copy(lineId = OrderLineId.unsafe("cl-2"), artworkIds = Map.empty, weightGrams = None, productionNote = None)
-        val cart  = Cart(CartId.unsafe("cart-2"), None, src.price.currency, List(line1, line2), Some(promo))
+        val cart  = Cart(owner, NonEmptyChunk(line1, line2), Some(promo))
         for
           repo   <- fresh.map(_.carts)
           _      <- repo.save(cart)
-          back   <- repo.findById(cart.id)
-          edited  = cart.removeLine(line1.lineId).withoutPromo
+          back   <- repo.findByOwner(owner)
+          edited  = cart.removeLine(line1.lineId).toOption.flatten.get.withoutPromo
           _      <- repo.save(edited)
-          back2  <- repo.findById(cart.id)
+          back2  <- repo.findByOwner(owner)
         yield {
           assert(back.contains(cart))
           assert(back2.contains(edited))
+        }
+      }
+
+      "carts: rejects duplicate artwork across shoppers without mutating either cart" in {
+        val src   = orders.head.lines.head
+        val owner1 = Shopper.Guest(GuestId.unsafe("guest-art-1"))
+        val owner2 = Shopper.Customer(CustomerId.unsafe("cust-art-2"))
+        val art1  = ArtworkId.unsafe("art-shared-1")
+        val art2  = ArtworkId.unsafe("art-free-2")
+        val line1 = CartLine(OrderLineId.unsafe("ca-1"), src.product, src.runQuantity, src.versionCount, src.speed, src.price, Map(ComponentKey.Main -> art1))
+        val line2 = CartLine(
+          OrderLineId.unsafe("ca-2"), src.product, src.runQuantity, src.versionCount, src.speed, src.price,
+          Map(ComponentKey.unsafe("front") -> art2, ComponentKey.unsafe("back") -> art1),
+        )
+        val cart1 = Cart(owner1, NonEmptyChunk.single(line1))
+        val cart2 = Cart(owner2, NonEmptyChunk.single(line2))
+        for
+          repo   <- fresh.map(_.carts)
+          _      <- repo.save(cart1)
+          res    <- repo.save(cart2).either
+          back1  <- repo.findByOwner(owner1)
+          back2  <- repo.findByOwner(owner2)
+        yield {
+          assert(res == Left(OrderError.ArtworkAlreadyInCart(art1)))
+          assert(back1.contains(cart1))
+          assert(back2.isEmpty)
+        }
+      }
+
+      "carts: transfer atomically moves and merges carts with artworks" in {
+        val src    = orders.head.lines.head
+        val guest1 = Shopper.Guest(GuestId.unsafe("guest-tr-1"))
+        val guest2 = Shopper.Guest(GuestId.unsafe("guest-tr-2"))
+        val cust   = Shopper.Customer(CustomerId.unsafe("cust-tr"))
+        val art1   = ArtworkId.unsafe("art-tr-1")
+        val art2   = ArtworkId.unsafe("art-tr-2")
+        val line1  = CartLine(OrderLineId.unsafe("ctr-1"), src.product, src.runQuantity, src.versionCount, src.speed, src.price, Map(ComponentKey.Main -> art1))
+        val line2  = CartLine(OrderLineId.unsafe("ctr-2"), src.product, src.runQuantity, src.versionCount, src.speed, src.price, Map(ComponentKey.Main -> art2))
+        val cartG1 = Cart(guest1, NonEmptyChunk.single(line1))
+        val cartG2 = Cart(guest2, NonEmptyChunk.single(line2))
+        val moved  = cartG1.copy(owner = cust)
+        val merged = Cart(cust, NonEmptyChunk(line1, line2))
+        for
+          repo  <- fresh.map(_.carts)
+          _     <- repo.save(cartG1)
+          _     <- repo.transfer(guest1, moved)
+          g1Now <- repo.findByOwner(guest1)
+          cNow1 <- repo.findByOwner(cust)
+          _     <- repo.save(cartG2)
+          _     <- repo.transfer(guest2, merged)
+          g2Now <- repo.findByOwner(guest2)
+          cNow2 <- repo.findByOwner(cust)
+        yield {
+          assert(g1Now.isEmpty && cNow1.contains(moved))
+          assert(g2Now.isEmpty && cNow2.contains(merged))
         }
       }
 

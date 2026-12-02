@@ -4,7 +4,7 @@ package db
 import core.*
 import kyo.*
 import mpbuilder.json.DomainCodecs.given
-import mpbuilder.platform.db.{Database, MigrationSet, SqlColumns, SqlWhere}
+import mpbuilder.platform.db.{Database, DbError, DbIO, MigrationSet, SqlColumns, SqlWhere}
 import mpbuilder.platform.db.SharedColumns.given
 import mpbuilder.shared.*
 
@@ -141,14 +141,37 @@ private[ordering] object OrderingRows:
   // ── Carts ────────────────────────────────────────────────────────────────────
 
   final case class CartRow(
-      id: CartId,
-      customerId: Option[CustomerId],
+      ownerKind: String,
+      ownerRef: String,
       currency: Currency,
       promoCodeId: Option[DiscountCodeId],
       promoCode: Option[NonEmptyString],
       promoDiscountNet: Option[Money],
       promoFreeDelivery: Option[Boolean],
   )
+
+  final case class CartLineRow(
+      lineId: OrderLineId,
+      product: ProductSnapshot,
+      runQuantity: Quantity,
+      versionCount: VersionCount,
+      speed: ManufacturingSpeed,
+      copies: Quantity,
+      weightGrams: Option[BigDecimal],
+      productionNote: Option[String],
+      quoteId: QuoteId,
+      pricelistId: PricelistId,
+      pricelistVersion: Version,
+      priceCurrency: Currency,
+      unitNet: Money,
+      taxRate: TaxRate,
+      unitTax: Money,
+      unitGross: Money,
+  ):
+    def price: LinePriceSnapshot =
+      LinePriceSnapshot(quoteId, pricelistId, pricelistVersion, priceCurrency, unitNet, taxRate, unitTax, unitGross)
+
+  final case class CartArtworkRow(lineId: OrderLineId, componentKey: ComponentKey, artworkId: ArtworkId)
 
   def promoOf(id: Option[DiscountCodeId], code: Option[NonEmptyString], discount: Option[Money], free: Option[Boolean]) =
     for i <- id; c <- code; d <- discount yield AppliedPromoSnapshot(i, c, d, free.getOrElse(false))
@@ -276,48 +299,108 @@ import OrderingRows.{given, *}
 
 private[ordering] final class PostgresCartRepository(db: Database) extends CartRepository:
 
-  override def findById(id: CartId): Option[Cart] < Async =
+  override def findByOwner(owner: Shopper): Option[Cart] < Async =
+    val kind = owner.storageKind
+    val ref  = owner.storageRef
     db.run {
       for
-        rows             <- sql"""SELECT id, customer_id, currency, promo_code_id, promo_code, promo_discount_net,
-                                         promo_free_delivery
-                                  FROM ordering.carts WHERE id = $id""".as[CartRow].run
-        (lines, artworks) <- loadLines("cart_lines", "cart_id", specNote = false, Chunk(id.value))
-      yield rows.headOption.map { r =>
-        val cartLines = lines.map { l =>
-          CartLine(
-            l.lineId, l.product, l.runQuantity, l.versionCount, l.speed, l.price,
-            artworks.getOrElse((l.parentId, l.lineId), Map.empty), l.copies, l.weightGrams, l.productionNote,
-          )
+        rows <- sql"""SELECT owner_kind, owner_ref, currency, promo_code_id, promo_code, promo_discount_net, promo_free_delivery
+                      FROM ordering.carts
+                      WHERE owner_kind = $kind AND owner_ref = $ref""".as[CartRow].run
+        lines <- sql"""SELECT line_id, product, run_quantity, version_count, speed, copies, weight_grams, production_note,
+                              quote_id, pricelist_id, pricelist_version, price_currency, unit_net, tax_rate, unit_tax, unit_gross
+                       FROM ordering.cart_lines
+                       WHERE owner_kind = $kind AND owner_ref = $ref
+                       ORDER BY position""".as[CartLineRow].run
+        links <- sql"""SELECT line_id, component_key, artwork_id
+                       FROM ordering.cart_line_artworks
+                       WHERE owner_kind = $kind AND owner_ref = $ref""".as[CartArtworkRow].run
+      yield
+        val artworksByLine = links.toList.groupMap(_.lineId)(l => l.componentKey -> l.artworkId).view.mapValues(_.toMap).toMap
+        rows.headOption.flatMap { r =>
+          val decodedOwner = SqlColumns.decoded("Shopper", Shopper.fromStorage(r.ownerKind, r.ownerRef))
+          val cartLines = lines.toList.map { l =>
+            CartLine(
+              l.lineId, l.product, l.runQuantity, l.versionCount, l.speed, l.price,
+              artworksByLine.getOrElse(l.lineId, Map.empty), l.copies, l.weightGrams, l.productionNote,
+            )
+          }
+          NonEmptyChunk.fromIterableOption(cartLines).map { nec =>
+            Cart(decodedOwner, nec, promoOf(r.promoCodeId, r.promoCode, r.promoDiscountNet, r.promoFreeDelivery))
+          }
         }
-        Cart(r.id, r.customerId, r.currency, cartLines, promoOf(r.promoCodeId, r.promoCode, r.promoDiscountNet, r.promoFreeDelivery))
-      }
     }
 
-  override def save(cart: Cart): Unit < Async =
+  private def upsertCartTx(cart: Cart)(using Frame): DbIO[Unit] =
+    val kind  = cart.owner.storageKind
+    val ref   = cart.owner.storageRef
     val promo = cart.appliedPromo
-    val pid   = cart.id.value
+    for
+      _ <- sql"""INSERT INTO ordering.carts
+                   (owner_kind, owner_ref, currency, promo_code_id, promo_code, promo_discount_net, promo_free_delivery)
+                 VALUES ($kind, $ref, ${cart.currency}, ${promo.map(_.codeId)}, ${promo.map(_.code)},
+                         ${promo.map(_.discountNet)}, ${promo.map(_.freeDelivery)})
+                 ON CONFLICT (owner_kind, owner_ref) DO UPDATE SET
+                   currency = EXCLUDED.currency,
+                   promo_code_id = EXCLUDED.promo_code_id,
+                   promo_code = EXCLUDED.promo_code,
+                   promo_discount_net = EXCLUDED.promo_discount_net,
+                   promo_free_delivery = EXCLUDED.promo_free_delivery,
+                   updated_at = now()""".execute
+      _ <- sql"DELETE FROM ordering.cart_lines WHERE owner_kind = $kind AND owner_ref = $ref".execute
+      _ <- Kyo.foreachDiscard(cart.lines.toList.zipWithIndex) { (l, position) =>
+             sql"""INSERT INTO ordering.cart_lines
+                     (owner_kind, owner_ref, line_id, position, product, run_quantity, version_count, speed, copies,
+                      weight_grams, production_note, quote_id, pricelist_id, pricelist_version, price_currency,
+                      unit_net, tax_rate, unit_tax, unit_gross)
+                   VALUES ($kind, $ref, ${l.lineId}, $position, ${l.product}, ${l.runQuantity}, ${l.versionCount},
+                           ${l.speed}, ${l.copies}, ${l.weightGrams}, ${l.productionNote}, ${l.price.quoteId},
+                           ${l.price.pricelistId}, ${l.price.pricelistVersion}, ${l.price.currency},
+                           ${l.price.netAmount}, ${l.price.taxRate}, ${l.price.taxAmount}, ${l.price.grossAmount})""".execute
+           }
+      _ <- Kyo.foreachDiscard(cart.lines.toList) { l =>
+             val entries = l.artworkIds.toList.sortBy(_._1.value)
+             Kyo.foreachDiscard(entries) { (compKey, artworkId) =>
+               sql"""INSERT INTO ordering.cart_line_artworks
+                       (owner_kind, owner_ref, line_id, component_key, artwork_id)
+                     VALUES ($kind, $ref, ${l.lineId}, $compKey, $artworkId)""".execute
+             }
+           }
+    yield ()
+
+  override def save(cart: Cart): Unit < (Async & Abort[OrderError.ArtworkAlreadyInCart]) =
+    Abort.runPartial[DbError](db.attempt(upsertCartTx(cart))).flatMap {
+      case Result.Success(_) => Kyo.unit
+      case Result.Failure(DbError.UniqueViolation(detail)) =>
+        identifyCollidingArtwork(cart, detail).flatMap(dup => Abort.fail(OrderError.ArtworkAlreadyInCart(dup)))
+      case Result.Failure(DbError.Unexpected(cause)) => Abort.panic(cause)
+      case Result.Failure(other)                    => Abort.panic(new IllegalStateException(other.message))
+    }
+
+  private def identifyCollidingArtwork(cart: Cart, detail: String)(using Frame): ArtworkId < Async =
+    val ids = cart.artworkIds
+    ids.find(id => detail.contains(s"(${id.value})")).orElse(ids.find(id => detail.contains(id.value))) match
+      case Some(id) => Kyo.lift(id)
+      case None if ids.nonEmpty =>
+        val rawIds = Chunk.from(ids.map(_.value))
+        db.run(
+          sql"SELECT artwork_id FROM ordering.cart_line_artworks WHERE artwork_id = ANY($rawIds)"
+            .as[ArtworkId].run
+        ).map(_.headOption.getOrElse(ids.head))
+      case None =>
+        Kyo.lift(ArtworkId.unsafe("unknown"))
+
+  override def delete(owner: Shopper): Unit < Async =
+    db.run(
+      sql"DELETE FROM ordering.carts WHERE owner_kind = ${owner.storageKind} AND owner_ref = ${owner.storageRef}".execute
+    ).unit
+
+  override def transfer(from: Shopper, merged: Cart): Unit < Async =
     db.tx {
       for
-        _ <- sql"""INSERT INTO ordering.carts
-                     (id, customer_id, currency, promo_code_id, promo_code, promo_discount_net, promo_free_delivery)
-                   VALUES (${cart.id}, ${cart.customerId}, ${cart.currency}, ${promo.map(_.codeId)}, ${promo.map(_.code)},
-                           ${promo.map(_.discountNet)}, ${promo.map(_.freeDelivery)})
-                   ON CONFLICT (id) DO UPDATE SET
-                     customer_id = EXCLUDED.customer_id, currency = EXCLUDED.currency,
-                     promo_code_id = EXCLUDED.promo_code_id, promo_code = EXCLUDED.promo_code,
-                     promo_discount_net = EXCLUDED.promo_discount_net, promo_free_delivery = EXCLUDED.promo_free_delivery,
-                     updated_at = now()""".execute
-        _ <- replaceLines(
-               "cart_lines",
-               "cart_id",
-               pid,
-               cart.lines.map(l =>
-                 lineRow(pid, l.lineId, l.product, l.runQuantity, l.versionCount, l.speed, l.copies, l.weightGrams, None,
-                   l.productionNote, l.price)
-               ),
-               cart.lines.flatMap(l => artworkRows(pid, l.lineId, l.artworkIds)),
-             )
+        // Delete source cart first so cascading cart_line_artworks rows are cleared before re-inserting merged artworks.
+        _ <- sql"DELETE FROM ordering.carts WHERE owner_kind = ${from.storageKind} AND owner_ref = ${from.storageRef}".execute
+        _ <- upsertCartTx(merged)
       yield ()
     }
 
@@ -588,13 +671,12 @@ object OrderingDb:
       OrderingCoreLayers.orderService(r.orders, eventBus),
     )
 
-  /** Seeds delivery settings, demo carts and demo orders on an empty database. */
+  /** Seeds delivery settings and demo orders on an empty database. */
   private[ordering] def seedIfEmpty(
       db: Database,
       pickups: List[ShopPickupLocation],
       couriers: List[CourierServiceOption],
       bankAccounts: Map[Currency, BankAccountConfig],
-      carts: List[Cart],
       orders: List[Order],
   ): Boolean < Async =
     val r = repositories(db)
@@ -605,7 +687,6 @@ object OrderingDb:
           _ <- Kyo.foreachDiscard(pickups)(r.delivery.savePickupLocation)
           _ <- Kyo.foreachDiscard(couriers)(r.delivery.saveCourierOption)
           _ <- Kyo.foreachDiscard(bankAccounts.toList)((c, a) => r.delivery.saveBankAccount(c, a))
-          _ <- Kyo.foreachDiscard(carts)(r.carts.save)
           _ <- Kyo.foreachDiscard(orders)(r.orders.save)
         yield true
     }
