@@ -92,6 +92,24 @@ class IdentityRepositoryContractSpec extends Test[Any]:
           assert(a.contains(sess))
           assert(b.exists(_.revoked))
       }
+
+      "guest sessions: save, find, revoke" in {
+        for
+          repo  <- fresh.map(_.sessions)
+          guest  = StoredSession(
+                     SessionToken.unsafe("guest-tok-1"),
+                     SessionSubject.Guest(GuestId.unsafe("guest-42")),
+                     now,
+                     now.plusSeconds(86400L * 30),
+                   )
+          _     <- repo.save(guest)
+          found <- repo.findByToken(guest.token)
+          _     <- repo.revoke(guest.token)
+          rev   <- repo.findByToken(guest.token)
+        yield
+          assert(found.contains(guest))
+          assert(rev.exists(_.revoked))
+      }
     }
 
   "Identity repository contract" - {
