@@ -178,9 +178,7 @@ final class BackofficeFacadeLive(
       session <- identityService
                    .validateSession(token)
                    .mapAbort(e => BackofficeError.Unauthenticated(e.message))
-      emp     <- session.principal match
-                   case e: Principal.Employee => Kyo.lift(e)
-                   case _                     => Abort.fail(BackofficeError.NotAnEmployeeSession)
+      emp     <- session.employee.orFail(BackofficeError.NotAnEmployeeSession)
       _       <- Effects.failWhen(emp.roles.intersect(allowedRoles).isEmpty)(BackofficeError.Forbidden(allowedRoles, emp.roles))
     yield emp
 
@@ -194,9 +192,9 @@ final class BackofficeFacadeLive(
       session <- identityService
                    .loginWithPassword(email, rawPassword)
                    .mapAbort(BackofficeError.IdentityFailure.apply)
-      emp     <- session.principal match
-                   case e: Principal.Employee => Kyo.lift(e)
-                   case _ =>
+      emp     <- session.employee match
+                   case Some(e) => Kyo.lift(e)
+                   case None =>
                      identityService.logout(session.token) *>
                        Abort.fail(BackofficeError.NotAnEmployeeSession)
     yield StaffAuthResult(session, emp)
@@ -206,9 +204,7 @@ final class BackofficeFacadeLive(
       session <- identityService
                    .validateSession(token)
                    .mapAbort(e => BackofficeError.Unauthenticated(e.message))
-      emp     <- session.principal match
-                   case e: Principal.Employee => Kyo.lift(e)
-                   case _                     => Abort.fail(BackofficeError.NotAnEmployeeSession)
+      emp     <- session.employee.orFail(BackofficeError.NotAnEmployeeSession)
     yield StaffAuthResult(session, emp)
 
   override def logoutStaff(token: SessionToken): Unit < Async =

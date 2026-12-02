@@ -17,6 +17,7 @@ object IdentityCodecs:
   given Schema[Principal]        = Schema.derived
   given Schema[LoginIdentifier]  = Schema.derived
   given Schema[AuthMethod]       = Schema.derived
+  given Schema[SessionSubject]   = Schema.derived
   given Schema[AuthSession]      = Schema.derived
   given Schema[OtpChallengeView] = Schema.derived
   given Schema[StaffMemberView]  = Schema.derived

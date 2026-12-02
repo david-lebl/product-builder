@@ -33,14 +33,16 @@ private[identity] final case class OtpChallenge(
 
 private[identity] final case class StoredSession(
     token: SessionToken,
-    principal: Principal,
-    method: AuthMethod,
+    subject: SessionSubject,
     issuedAt: Instant,
     expiresAt: Instant,
     revoked: Boolean = false,
 ):
+  def isEndedAt(now: Instant): Boolean =
+    revoked || !expiresAt.isAfter(now)
+
   def toPublic: AuthSession =
-    AuthSession(token, principal, method, issuedAt, expiresAt)
+    AuthSession(token, subject, issuedAt, expiresAt)
 
 /** ACL projection returned by `CustomerAccountLookupPort` (decouples `identity` from `customers`). */
 private[identity] final case class ResolvedAccount(
@@ -53,6 +55,7 @@ private[identity] final case class IdentityConfig(
     otpTtl: Duration = 5.minutes,
     otpMaxAttempts: Int = 5,
     sessionTtl: Duration = 24.hours,
+    guestSessionTtl: Duration = 30.days,
 )
 
 // ── Pure Cross-Platform SHA-256 Hashing & Masking Helpers ────────────────────
@@ -186,9 +189,11 @@ private[identity] trait SessionRepository:
   def findByToken(token: SessionToken): Option[StoredSession] < Async
   def save(session: StoredSession): Unit < Async
   def revoke(token: SessionToken): Unit < Async
+  def deleteEnded(now: Instant): Int < Async
 
 private[identity] trait TokenGenerator:
   def generateSessionToken: SessionToken < Async
+  def generateGuestId: GuestId < Async
   def generateOtpChallengeId: OtpChallengeId < Async
   def generateOtpCode: OtpCode < Async
   def generateSalt: String < Async
@@ -212,6 +217,21 @@ private[identity] final class IdentityServiceLive(
     eventBus: EventBus,
     config: IdentityConfig = IdentityConfig(),
 ) extends IdentityService:
+
+  override def startGuestSession: AuthSession < Async =
+    for
+      now     <- Effects.now
+      guestId <- tokens.generateGuestId
+      token   <- tokens.generateSessionToken
+      stored   = StoredSession(
+                   token = token,
+                   subject = SessionSubject.Guest(guestId),
+                   issuedAt = now,
+                   expiresAt = now.plusMillis(config.guestSessionTtl.toMillis),
+                   revoked = false,
+                 )
+      _       <- sessions.save(stored)
+    yield stored.toPublic
 
   override def registerPasswordCredential(cmd: RegisterPasswordCmd): Unit < (Async & Abort[IdentityError]) =
     for
@@ -293,8 +313,15 @@ private[identity] final class IdentityServiceLive(
       now     <- Effects.now
       sessOpt <- sessions.findByToken(token)
       _       <- sessions.revoke(token)
-      _       <- Kyo.foreachDiscard(sessOpt.filterNot(_.revoked))(s => eventBus.publish(UserLoggedOut(s.principal, now)))
+      _ <- Kyo.foreachDiscard(sessOpt.filterNot(_.revoked).flatMap { s =>
+             s.subject match
+               case SessionSubject.Authenticated(p, _) => Some(p)
+               case SessionSubject.Guest(_)            => None
+           })(p => eventBus.publish(UserLoggedOut(p, now)))
     yield ()
+
+  override def purgeEndedSessions: Int < Async =
+    Effects.now.flatMap(sessions.deleteEnded)
 
   override def listStaffMembers: List[StaffMemberView] < Async =
     credentials.listAll.map { creds =>
@@ -351,8 +378,7 @@ private[identity] final class IdentityServiceLive(
       token <- tokens.generateSessionToken
       stored = StoredSession(
                  token = token,
-                 principal = principal,
-                 method = method,
+                 subject = SessionSubject.Authenticated(principal, method),
                  issuedAt = now,
                  expiresAt = now.plusMillis(config.sessionTtl.toMillis),
                  revoked = false,

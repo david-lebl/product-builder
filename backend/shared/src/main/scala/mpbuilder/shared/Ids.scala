@@ -61,6 +61,12 @@ object CustomerId:
   def unsafe(value: String): CustomerId = value
   extension (id: CustomerId) def value: String = id
 
+opaque type GuestId = String
+object GuestId:
+  def apply(value: String): Validation[String, GuestId] = IdValidation.nonEmpty("GuestId", value)
+  def unsafe(value: String): GuestId = value
+  extension (id: GuestId) def value: String = id
+
 opaque type CartId = String
 object CartId:
   def apply(value: String): Validation[String, CartId] = IdValidation.nonEmpty("CartId", value)
@@ -132,3 +138,33 @@ object ComponentKey:
   val BackPrint: ComponentKey  = "back-print"
 
   extension (key: ComponentKey) def value: String = key
+
+/** Storefront actor owning drafts and carts: either an anonymous guest session or a signed-in customer. */
+enum Shopper:
+  case Guest(guestId: GuestId)
+  case Customer(customerId: CustomerId)
+
+  def storageKind: String = this match
+    case Guest(_)    => Shopper.GuestKind
+    case Customer(_) => Shopper.CustomerKind
+
+  def storageRef: String = this match
+    case Guest(id)    => id.value
+    case Customer(id) => id.value
+
+  def customerIdOpt: Option[CustomerId] = this match
+    case Customer(id) => Some(id)
+    case Guest(_)     => None
+
+  def guestIdOpt: Option[GuestId] = this match
+    case Guest(id)   => Some(id)
+    case Customer(_) => None
+
+object Shopper:
+  val GuestKind: String    = "Guest"
+  val CustomerKind: String = "Customer"
+
+  def fromStorage(kind: String, ref: String): Validation[String, Shopper] = kind match
+    case GuestKind    => GuestId(ref).map(Shopper.Guest.apply)
+    case CustomerKind => CustomerId(ref).map(Shopper.Customer.apply)
+    case other        => Validation.fail(s"Unknown Shopper kind '$other'")

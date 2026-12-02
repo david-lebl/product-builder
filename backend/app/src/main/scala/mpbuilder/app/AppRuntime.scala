@@ -25,6 +25,7 @@ import mpbuilder.storefront.StorefrontFacade
 
 /** What the HTTP server needs from either storage mode. */
 final case class AppRuntime(
+    identity: IdentityService,
     storefront: StorefrontFacade,
     backoffice: BackofficeFacade,
     blobs: BlobStorage,
@@ -48,7 +49,7 @@ object AppRuntime:
 
   def memory(cfg: AppConfig)(using Frame): AppRuntime < Async =
     SampleShowcaseRuntime.make(blobStorage = BlobStorage.inMemory(publicBaseUrl = Some(cfg.blobPublicBaseUrl))).map { rt =>
-      AppRuntime(rt.storefront, rt.backoffice, rt.blobs, "memory", () => ())
+      AppRuntime(rt.identity, rt.storefront, rt.backoffice, rt.blobs, "memory", () => ())
     }
 
   // ── Mode B: PostgreSQL persistence ─────────────────────────────────────────
@@ -117,6 +118,7 @@ object AppRuntime:
              )
       _   <- Effects.when(cfg.seed)(seedIfEmpty(db, svc.identity))
     yield AppRuntime(
+      svc.identity,
       svc.storefront,
       svc.backoffice,
       svc.blobs,

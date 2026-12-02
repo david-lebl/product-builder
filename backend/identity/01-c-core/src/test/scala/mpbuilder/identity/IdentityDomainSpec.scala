@@ -64,6 +64,10 @@ class IdentityDomainSpec extends Test[Any]:
                        sessRef.update(_ + (session.token -> session))
                      override def revoke(token: SessionToken): Unit < Async =
                        sessRef.update(_.updatedWith(token)(_.map(_.copy(revoked = true))))
+                     override def deleteEnded(now: Instant): Int < Async =
+                       sessRef
+                         .getAndUpdate(_.filterNot((_, s) => s.isEndedAt(now)))
+                         .map(_.values.count(_.isEndedAt(now)))
         lookup = new CustomerAccountLookupPort:
                    override def resolveCustomer(identifier: LoginIdentifier): Option[ResolvedAccount] < Async =
                      identifier match
@@ -79,6 +83,8 @@ class IdentityDomainSpec extends Test[Any]:
         tokens = new TokenGenerator:
                    override def generateSessionToken: SessionToken < Async =
                      counter.incrementAndGet.map(n => SessionToken.unsafe(s"tok-$n"))
+                   override def generateGuestId: GuestId < Async =
+                     counter.incrementAndGet.map(n => GuestId.unsafe(s"guest-$n"))
                    override def generateOtpChallengeId: OtpChallengeId < Async =
                      counter.incrementAndGet.map(n => OtpChallengeId.unsafe(s"otp-$n"))
                    override def generateOtpCode: OtpCode < Async =
@@ -114,10 +120,10 @@ class IdentityDomainSpec extends Test[Any]:
           ev3        = events(2)
         yield {
           assert(badLogin == Left(IdentityError.InvalidCredentials))
-          assert(custSess.principal == customerPrincipal)
-          assert(custSess.method == AuthMethod.Password)
-          assert(empSess.principal == employeePrincipal)
-          assert(empSess.principal.employeeIdOpt == Some(EmployeeId.unsafe("emp-1")))
+          assert(custSess.principal.contains(customerPrincipal))
+          assert(custSess.authMethod.contains(AuthMethod.Password))
+          assert(empSess.principal.contains(employeePrincipal))
+          assert(empSess.employee.map(_.employeeId) == Some(EmployeeId.unsafe("emp-1")))
           assert(validated.token == custSess.token)
           assert(revoked == Left(IdentityError.SessionNotFound))
           assert(ev1.isInstanceOf[UserLoggedIn])
@@ -147,8 +153,8 @@ class IdentityDomainSpec extends Test[Any]:
         assert(suspendedRes.isLeft)
         assert(chIco.maskedDestination == "ja***@printshoppro.cz")
         assert(wrongAttempt == Left(IdentityError.OtpInvalid(2)))
-        assert(session.principal == customerPrincipal)
-        assert(session.method == AuthMethod.Otp)
+        assert(session.principal.contains(customerPrincipal))
+        assert(session.authMethod.contains(AuthMethod.Otp))
         assert(replay == Left(IdentityError.OtpAlreadyUsed(chIco.challengeId)))
         assert(expired == Left(IdentityError.OtpExpired(chVat.challengeId)))
       }
@@ -166,6 +172,70 @@ class IdentityDomainSpec extends Test[Any]:
         _    <- clock.advance(2.hours)
         res  <- svc.validateSession(sess.token).either
       yield assert(res == Left(IdentityError.SessionExpired))
+      }
+    }
+
+    "guest sessions get distinct ids, 30-day TTL, shopper mapping across subjects, revocation, and zero login/logout events" in {
+      withFixture(IdentityConfig(otpTtl = 5.minutes, otpMaxAttempts = 3, sessionTtl = 24.hours, guestSessionTtl = 30.days)) { (fx, clock) =>
+        val svc = fx.svc
+        for
+          queue <- fx.bus.subscribe
+          _     <- svc.registerPasswordCredential(
+                     RegisterPasswordCmd(customerPrincipal, customerPrincipal.email, NonEmptyString.unsafe("pass123"))
+                   )
+          _     <- svc.registerPasswordCredential(
+                     RegisterPasswordCmd(employeePrincipal, employeePrincipal.email, NonEmptyString.unsafe("empPass!"))
+                   )
+          g1        <- svc.startGuestSession
+          g2        <- svc.startGuestSession
+          custSess  <- svc.loginWithPassword(customerPrincipal.email, NonEmptyString.unsafe("pass123"))
+          empSess   <- svc.loginWithPassword(employeePrincipal.email, NonEmptyString.unsafe("empPass!"))
+          _         <- queue.drain // ignore authenticated logins for this check
+          _         <- clock.advance(2.days)
+          stillOk   <- svc.validateSession(g1.token)
+          _         <- svc.logout(g1.token)
+          revokedG1 <- svc.validateSession(g1.token).either
+          _         <- clock.advance(29.days)
+          expiredG2 <- svc.validateSession(g2.token).either
+          events    <- queue.drain
+        yield {
+          assert(g1.isGuest && !g1.isAuthenticated)
+          assert(g1.principal.isEmpty && g1.authMethod.isEmpty && g1.displayName.isEmpty)
+          assert(g1.shopper.isDefined && g2.shopper.isDefined)
+          assert(g1.shopper != g2.shopper)
+          assert(custSess.isAuthenticated && !custSess.isGuest)
+          assert(custSess.shopper.contains(Shopper.Customer(CustomerId.unsafe("cust-1"))))
+          assert(empSess.shopper.isEmpty)
+          assert(stillOk.token == g1.token)
+          assert(revokedG1 == Left(IdentityError.SessionNotFound))
+          assert(expiredG2 == Left(IdentityError.SessionExpired))
+          assert(events.isEmpty)
+        }
+      }
+    }
+
+    "purgeEndedSessions deletes revoked and expired sessions while preserving active sessions" in {
+      withFixture(IdentityConfig(otpTtl = 5.minutes, otpMaxAttempts = 3, sessionTtl = 1.hour, guestSessionTtl = 30.days)) { (fx, clock) =>
+        val svc = fx.svc
+        for
+          _       <- svc.registerPasswordCredential(
+                       RegisterPasswordCmd(customerPrincipal, customerPrincipal.email, NonEmptyString.unsafe("pass123"))
+                     )
+          short   <- svc.loginWithPassword(customerPrincipal.email, NonEmptyString.unsafe("pass123"))
+          revoked <- svc.startGuestSession
+          _       <- svc.logout(revoked.token)
+          active  <- svc.startGuestSession
+          _       <- clock.advance(2.hours)
+          purged  <- svc.purgeEndedSessions
+          rShort  <- svc.validateSession(short.token).either
+          rRev    <- svc.validateSession(revoked.token).either
+          rAct    <- svc.validateSession(active.token)
+        yield {
+          assert(purged == 2)
+          assert(rShort == Left(IdentityError.SessionNotFound))
+          assert(rRev == Left(IdentityError.SessionNotFound))
+          assert(rAct.token == active.token)
+        }
       }
     }
   }

@@ -99,7 +99,8 @@ Demo logins are the same as the static demo (`admin@printshop.cz` / `staff1234`,
 * **Relational tables for transactional data.** `identity`, `customers`, `ordering`, `artwork` and
   `pricing.promo_codes` are fully relational: one column per scalar field, value objects flattened into column groups
   (`billing_*`, `principal_*`, `shipping_*`), ADTs as a discriminator column plus nullable payload
-  columns guarded by `CHECK` constraints (e.g. `payment_terms` + `credit_*`, `delivery_kind` +
+  columns guarded by `CHECK` constraints (e.g. `identity.sessions` `subject_kind` `Guest` | `Customer` | `Employee`
+  with nullable principal columns for guests, `payment_terms` + `credit_*`, `delivery_kind` +
   `pickup_location_id` / `courier_service_id`, order `status` + `status_reason`), and collections in
   child tables keyed by `(parent_id, position|seq)` with `ON DELETE CASCADE` (shipping addresses,
   contacts, notes, audit log, cart/order lines, line artwork links, revisions, preflight checks).
@@ -133,8 +134,10 @@ Demo logins are the same as the static demo (`admin@printshop.cz` / `staff1234`,
   (no read-modify-write).
 * **Restart-safe IDs.** Facades draw `ord-N`, `art-N`, `line-N`, `ORD-YYYY-N` numbers from the
   `IdSequence` port: in-memory in the static demo, `platform.id_sequence` (starts at 10000) in Postgres.
-* **Secure tokens.** Postgres mode wires a `SecureRandom` token generator (the sample runtime keeps
-  its deterministic demo tokens).
+* **Secure tokens & guest sessions.** Postgres mode wires a `SecureRandom` token generator (the sample runtime keeps
+  its deterministic demo tokens). `IdentityService.startGuestSession` issues guest sessions (`30` day TTL, vs
+  `24` hours for authenticated sessions), and `Main` runs `IdentityService.purgeEndedSessions` on startup
+  and then hourly in a scoped background fiber to prune expired and revoked sessions.
 * **DB seeder.** On an empty database the app seeds the `backend/sample` fixtures (catalog, rules,
   pricelists, agreements, promo codes, cost sheets, customers, delivery settings, demo orders &
   artwork, demo credentials). Every step is idempotent.

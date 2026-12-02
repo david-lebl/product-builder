@@ -16,6 +16,7 @@ object SharedCodecs:
   given Schema[PricelistId]      = stringOpaque("PricelistId")(PricelistId(_))(_.value)
   given Schema[QuoteId]          = stringOpaque("QuoteId")(QuoteId(_))(_.value)
   given Schema[CustomerId]       = stringOpaque("CustomerId")(CustomerId(_))(_.value)
+  given Schema[GuestId]          = stringOpaque("GuestId")(GuestId(_))(_.value)
   given Schema[CartId]           = stringOpaque("CartId")(CartId(_))(_.value)
   given Schema[OrderId]          = stringOpaque("OrderId")(OrderId(_))(_.value)
   given Schema[ArtworkId]        = stringOpaque("ArtworkId")(ArtworkId(_))(_.value)
@@ -60,6 +61,7 @@ object SharedCodecs:
   given Schema[Address]     = Schema.derived
   given Schema[Dimension2D] = Schema.derived
   given Schema[BlobError]   = Schema.derived
+  given Schema[Shopper]     = Schema.derived
 
   // ── Maps keyed by identifiers / enums (JSON objects rather than key-value arrays) ──
   given categoryIdMap[V: Schema]: Schema[Map[CategoryId, V]] = keyedMap("CategoryId")(CategoryId(_))(_.value)

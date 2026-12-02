@@ -87,25 +87,27 @@ private[identity] object IdentityRows:
 
   final case class SessionRow(
       token: SessionToken,
-      principalKind: String,
-      principalRef: String,
-      principalName: NonEmptyString,
-      principalEmail: EmailAddress,
+      subjectKind: String,
+      subjectRef: String,
+      principalName: Option[NonEmptyString],
+      principalEmail: Option[EmailAddress],
       principalRoles: Chunk[String],
-      method: AuthMethod,
+      method: Option[AuthMethod],
       issuedAt: Instant,
       expiresAt: Instant,
       revoked: Boolean,
   ):
     def toDomain: StoredSession =
-      StoredSession(
-        token,
-        PrincipalCols(principalKind, principalRef, principalName, principalEmail, principalRoles).toPrincipal,
-        method,
-        issuedAt,
-        expiresAt,
-        revoked,
-      )
+      val subject = subjectKind match
+        case Shopper.GuestKind =>
+          SessionSubject.Guest(SqlColumns.decoded("GuestId", GuestId(subjectRef)))
+        case kind =>
+          val name  = principalName.getOrElse(throw new IllegalStateException(s"Missing principal_name for $kind session"))
+          val email = principalEmail.getOrElse(throw new IllegalStateException(s"Missing principal_email for $kind session"))
+          val m     = method.getOrElse(throw new IllegalStateException(s"Missing method for $kind session"))
+          val pr    = PrincipalCols(kind, subjectRef, name, email, principalRoles).toPrincipal
+          SessionSubject.Authenticated(pr, m)
+      StoredSession(token, subject, issuedAt, expiresAt, revoked)
 
 import IdentityRows.{given, *}
 
@@ -170,19 +172,24 @@ private[identity] final class PostgresSessionRepository(db: Database) extends Se
 
   override def findByToken(token: SessionToken): Option[StoredSession] < Async =
     db.run(
-      sql"""SELECT token, principal_kind, principal_ref, principal_name, principal_email, principal_roles,
+      sql"""SELECT token, subject_kind, subject_ref, principal_name, principal_email, principal_roles,
                    method, issued_at, expires_at, revoked
             FROM identity.sessions WHERE token = $token""".as[SessionRow].run.map(_.headOption.map(_.toDomain))
     )
 
   override def save(s: StoredSession): Unit < Async =
-    val p = PrincipalCols(s.principal)
+    val (kind, ref, nameOpt, emailOpt, roles, methodOpt) = s.subject match
+      case SessionSubject.Guest(gid) =>
+        (Shopper.GuestKind, gid.value, Option.empty[NonEmptyString], Option.empty[EmailAddress], Chunk.empty[String], Option.empty[AuthMethod])
+      case SessionSubject.Authenticated(pr, m) =>
+        val p = PrincipalCols(pr)
+        (p.kind, p.ref, Some(p.name), Some(p.email), p.roles, Some(m))
     db.tx(
       sql"""INSERT INTO identity.sessions
-              (token, principal_kind, principal_ref, principal_name, principal_email, principal_roles,
+              (token, subject_kind, subject_ref, principal_name, principal_email, principal_roles,
                method, issued_at, expires_at, revoked)
-            VALUES (${s.token}, ${p.kind}, ${p.ref}, ${p.name}, ${p.email}, ${p.roles},
-                    ${s.method}, ${s.issuedAt}, ${s.expiresAt}, ${s.revoked})
+            VALUES (${s.token}, $kind, $ref, $nameOpt, $emailOpt, $roles,
+                    $methodOpt, ${s.issuedAt}, ${s.expiresAt}, ${s.revoked})
             ON CONFLICT (token) DO UPDATE SET
               expires_at = EXCLUDED.expires_at,
               revoked    = EXCLUDED.revoked""".execute
@@ -190,6 +197,9 @@ private[identity] final class PostgresSessionRepository(db: Database) extends Se
 
   override def revoke(token: SessionToken): Unit < Async =
     db.tx(sql"UPDATE identity.sessions SET revoked = TRUE WHERE token = $token".execute).unit
+
+  override def deleteEnded(now: Instant): Int < Async =
+    db.tx(sql"DELETE FROM identity.sessions WHERE revoked = TRUE OR expires_at <= $now".execute.map(_.toInt))
 
 /** PostgreSQL-backed identity repositories. */
 private[identity] final case class IdentityRepositories(

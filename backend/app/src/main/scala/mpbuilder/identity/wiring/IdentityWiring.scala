@@ -23,6 +23,8 @@ private[identity] final class SecureTokenGenerator extends TokenGenerator:
 
   override def generateSessionToken: SessionToken < Async =
     Sync.defer(SessionToken.unsafe(Base64.getUrlEncoder.withoutPadding.encodeToString(randomBytes(32))))
+  override def generateGuestId: GuestId < Async =
+    Sync.defer(GuestId.unsafe(s"guest-${UUID.randomUUID()}"))
   override def generateOtpChallengeId: OtpChallengeId < Async =
     Sync.defer(OtpChallengeId.unsafe(s"otp-${UUID.randomUUID()}"))
   override def generateOtpCode: OtpCode < Async =

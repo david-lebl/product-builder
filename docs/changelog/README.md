@@ -46,6 +46,7 @@ Brief description of what was accomplished in this session.
 
 | Date | Title | PR | Type |
 |------|-------|----|------|
+| 2026-12-02 | [Guest Sessions in Identity](2026-12-02-identity-guest-sessions.md) | t3/identity-guest-sessions | feature |
 | 2026-12-02 | [Artwork Upload Validation, Storage Policy & Safe Blob Serving](2026-12-02-artwork-upload-safety.md) | t3/artwork-upload-safety-serving | feature |
 | 2026-12-02 | [Cleanups: B2B Helpers, Route Authorization & Shared Browser Glue](2026-12-02-cleanups-b2b-auth-browser-glue.md) | t3/cleanups-b2b-auth-browser-glue | refactoring |
 | 2026-12-01 | [Relational Persistence for Transactional Contexts](2026-12-01-relational-db-columns.md) | t3/relational-db-columns | refactoring |
