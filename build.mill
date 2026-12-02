@@ -343,6 +343,34 @@ object backend extends Module {
         def moduleDeps = Seq(backend.shared.js)
       }
     }
+
+    /** Inbound event adapter (ACL): ordering & artwork events → customer notifications (JVM + JS). */
+    object `02-i-events` extends Module {
+      private val dir = backendDir / "notifications" / "02-i-events"
+      object jvm extends BackendJvmModule {
+        def baseDir = dir
+        def moduleDeps = Seq(
+          backend.notifications.`01-c-core`.jvm,
+          backend.ordering.`01-c-core`.jvm,
+          backend.artwork.`01-c-core`.jvm,
+        )
+      }
+      object js extends BackendJsModule {
+        def baseDir = dir
+        def moduleDeps = Seq(
+          backend.notifications.`01-c-core`.js,
+          backend.ordering.`01-c-core`.js,
+          backend.artwork.`01-c-core`.js,
+        )
+      }
+    }
+
+    /** Outbound delivery adapters (JVM): local file drop for development. */
+    object `02-o-email` extends BackendJvmModule {
+      def baseDir    = backendDir / "notifications" / "02-o-email"
+      def moduleDeps = Seq(backend.notifications.`01-c-core`.jvm)
+      object test extends CoreTests
+    }
   }
 
   /** Storefront BFF / Application Orchestration Facade (depends ONLY on public context APIs). */
@@ -468,6 +496,7 @@ object backend extends Module {
         backend.storefront.jvm,
         backend.backoffice.jvm,
         backend.design.`01-c-core`.jvm,
+        backend.notifications.`02-i-events`.jvm,
       )
       object test extends CoreTests
     }
@@ -485,6 +514,7 @@ object backend extends Module {
         backend.storefront.js,
         backend.backoffice.js,
         backend.design.`01-c-core`.js,
+        backend.notifications.`02-i-events`.js,
       )
     }
   }
@@ -570,6 +600,7 @@ object backend extends Module {
       backend.identity.`02-o-db`,
       backend.ordering.`02-o-db`,
       backend.artwork.`02-o-db`,
+      backend.notifications.`02-o-email`,
     )
     def mvnDeps = backendCoreDeps ++ dbDeps ++ httpDeps
     def mainClass = Some("mpbuilder.app.Main")
