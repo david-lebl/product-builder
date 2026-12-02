@@ -36,17 +36,19 @@ CREATE TABLE identity.otp_challenges (
 );
 CREATE INDEX otp_challenges_expires_idx ON identity.otp_challenges (expires_at);
 
+-- A session acts for a guest (subject_kind 'Guest', no principal_* or method) or a signed-in principal.
 CREATE TABLE identity.sessions (
     token            TEXT        PRIMARY KEY,
-    principal_kind   TEXT        NOT NULL CHECK (principal_kind IN ('Customer', 'Employee')),
-    principal_ref    TEXT        NOT NULL,
-    principal_name   TEXT        NOT NULL,
-    principal_email  TEXT        NOT NULL,
+    subject_kind     TEXT        NOT NULL CHECK (subject_kind IN ('Guest', 'Customer', 'Employee')),
+    subject_ref      TEXT        NOT NULL,
+    principal_name   TEXT,
+    principal_email  TEXT,
     principal_roles  TEXT[]      NOT NULL DEFAULT '{}',
-    method           TEXT        NOT NULL CHECK (method IN ('Password', 'Otp')),
+    method           TEXT        CHECK (method IN ('Password', 'Otp')),
     issued_at        TIMESTAMPTZ NOT NULL,
     expires_at       TIMESTAMPTZ NOT NULL,
-    revoked          BOOLEAN     NOT NULL
+    revoked          BOOLEAN     NOT NULL,
+    CHECK ((subject_kind = 'Guest') = (principal_name IS NULL AND principal_email IS NULL AND method IS NULL))
 );
-CREATE INDEX sessions_principal_idx ON identity.sessions (principal_kind, principal_ref);
+CREATE INDEX sessions_subject_idx ON identity.sessions (subject_kind, subject_ref);
 CREATE INDEX sessions_expires_idx ON identity.sessions (expires_at);

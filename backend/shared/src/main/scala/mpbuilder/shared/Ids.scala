@@ -67,6 +67,13 @@ object CartId:
   def unsafe(value: String): CartId = value
   extension (id: CartId) def value: String = id
 
+/** Anonymous storefront visitor, issued by the identity context with a guest session (not a secret). */
+opaque type GuestId = String
+object GuestId:
+  def apply(value: String): Validation[String, GuestId] = IdValidation.nonEmpty("GuestId", value)
+  def unsafe(value: String): GuestId = value
+  extension (id: GuestId) def value: String = id
+
 opaque type OrderId = String
 object OrderId:
   def apply(value: String): Validation[String, OrderId] = IdValidation.nonEmpty("OrderId", value)

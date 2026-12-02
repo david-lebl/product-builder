@@ -40,6 +40,11 @@ class IdentityRepositoryContractSpec extends Test[Any]:
         def findByToken(t: SessionToken): Option[StoredSession] < Async = s.get.map(_.get(t))
         def save(x: StoredSession): Unit < Async                        = s.update(_ + (x.token -> x))
         def revoke(t: SessionToken): Unit < Async                       = s.update(_.updatedWith(t)(_.map(_.copy(revoked = true))))
+        def deleteEnded(now: Instant): Int < Async =
+          s.modify { all =>
+            val (ended, kept) = all.partition((_, x) => x.revoked || x.expiresAt.isBefore(now))
+            (ended.size, kept)
+          }
     )
 
   private def postgres: Fresh = PostgresTestSupport.database(List(IdentityDb.migrations)).map(IdentityDb.repositories)
@@ -74,18 +79,40 @@ class IdentityRepositoryContractSpec extends Test[Any]:
         yield assert(back.contains(ch.copy(attempts = 2)))
       }
 
-      "sessions: save, find, revoke" in {
+      "sessions: save, find, revoke (authenticated and guest subjects)" in {
         for
-          repo <- fresh.map(_.sessions)
-          sess  = StoredSession(SessionToken.unsafe("tok-1"), employee, AuthMethod.Password, now, now.plusSeconds(3600))
-          _    <- repo.save(sess)
-          a    <- repo.findByToken(sess.token)
-          _    <- repo.revoke(sess.token)
-          b    <- repo.findByToken(sess.token)
-          _    <- repo.revoke(SessionToken.unsafe("missing"))
+          repo  <- fresh.map(_.sessions)
+          sess   = StoredSession(SessionToken.unsafe("tok-1"), SessionSubject.Authenticated(employee, AuthMethod.Password), now, now.plusSeconds(3600))
+          guest  = StoredSession(SessionToken.unsafe("tok-2"), SessionSubject.Guest(GuestId.unsafe("guest-1")), now, now.plusSeconds(3600))
+          _     <- repo.save(sess)
+          _     <- repo.save(guest)
+          a     <- repo.findByToken(sess.token)
+          g     <- repo.findByToken(guest.token)
+          _     <- repo.revoke(sess.token)
+          b     <- repo.findByToken(sess.token)
+          _     <- repo.revoke(SessionToken.unsafe("missing"))
         yield
           assert(a.contains(sess))
+          assert(g.contains(guest))
           assert(b.exists(_.revoked))
+      }
+
+      "sessions: deleteEnded removes revoked and expired sessions only" in {
+        def guest(tok: String, expires: Instant) =
+          StoredSession(SessionToken.unsafe(tok), SessionSubject.Guest(GuestId.unsafe(tok)), now.minusSeconds(7200), expires)
+        for
+          repo    <- fresh.map(_.sessions)
+          _       <- repo.save(guest("live", now.plusSeconds(3600)))
+          _       <- repo.save(guest("expired", now.minusSeconds(1)))
+          _       <- repo.save(guest("revoked", now.plusSeconds(3600)))
+          _       <- repo.revoke(SessionToken.unsafe("revoked"))
+          deleted <- repo.deleteEnded(now)
+          live    <- repo.findByToken(SessionToken.unsafe("live"))
+          expired <- repo.findByToken(SessionToken.unsafe("expired"))
+          revoked <- repo.findByToken(SessionToken.unsafe("revoked"))
+        yield
+          assert(deleted == 2)
+          assert(live.isDefined && expired.isEmpty && revoked.isEmpty)
       }
     }
 
