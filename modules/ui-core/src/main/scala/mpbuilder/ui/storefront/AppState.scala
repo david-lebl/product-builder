@@ -578,11 +578,20 @@ final class StorefrontState(
                   _   <- showToast(msg)
                   _   <- returnTo match
                            case CartLineReturn.CartDrawer => cartDrawerOpen.set(true)
-                           case CartLineReturn.Checkout   => navigate(AppRoute.Checkout(CheckoutSource.FromCart))
+                           case CartLineReturn.Checkout   => returnToCartCheckout
                 yield true
               case Result.Failure(err) => showToast(err.message).andThen(false)
               case Result.Panic(ex)    => showToast(Option(ex.getMessage).getOrElse("Cart error")).andThen(false)
     yield ok
+
+  /** Back to the cart checkout the shopper left to edit a line, keeping what they already filled in. */
+  private def returnToCartCheckout: Unit < Async =
+    val target = AppRoute.Checkout(CheckoutSource.FromCart)
+    checkoutSession.get.flatMap {
+      case Some(open) if open.source == CheckoutSource.FromCart =>
+        route.set(target).andThen(onRouteChange(target)).andThen(open.refreshPreview(this))
+      case _ => navigate(target)
+    }
 
   /** Adds `d` as a new cart line (opening the cart drawer); returns whether it succeeded. `fromConfigurator` is false
     * for a preset added straight from a product page, which must leave the configurator's draft alone.
