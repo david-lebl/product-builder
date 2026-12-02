@@ -3,6 +3,7 @@ package mpbuilder.app
 import kyo.*
 import kyo.test.*
 import mpbuilder.app.http.{ApiHttpServer, HttpConfig}
+import mpbuilder.artwork.ArtworkError
 import mpbuilder.backoffice.*
 import mpbuilder.catalog.*
 import mpbuilder.catalog.sample.SampleCatalog
@@ -29,9 +30,15 @@ class PlatformE2ESpec extends Test[Any]:
 
   /** Plain JDK client, independent of the code under test. */
   private def httpGet(url: String)(using Frame): (Int, Array[Byte], String) < Sync =
+    httpGetHeaders(url).map((status, body, headers) => (status, body, headers.getOrElse("content-type", "")))
+
+  private def httpGetHeaders(url: String)(using Frame): (Int, Array[Byte], Map[String, String]) < Sync =
     Sync.defer {
       val res = JHttpClient.newHttpClient().send(JHttpRequest.newBuilder(URI.create(url)).GET().build(), JHttpResponse.BodyHandlers.ofByteArray())
-      (res.statusCode(), res.body(), res.headers().firstValue("Content-Type").orElse(""))
+      val headers = Map.from(
+        scala.jdk.CollectionConverters.MapHasAsScala(res.headers().map()).asScala.map((k, v) => k.toLowerCase -> v.get(0))
+      )
+      (res.statusCode(), res.body(), headers)
     }
 
   /** What a browser on another origin sends before a JSON POST carrying a bearer token. */
@@ -92,6 +99,24 @@ class PlatformE2ESpec extends Test[Any]:
                   )
       dlUrl     = draft.latestRevision.file.downloadUrl.map(_.value).getOrElse("")
       blob     <- httpGet(c.baseUrl + dlUrl)
+      // ── Upload guards and safe serving over HTTP
+      htmlUp   <- c.sf.uploadDraftArtwork(
+                    NonEmptyString.unsafe(s"sess-$tag"), cmd.components.head.key, Dimension2D.unsafeMm(90, 50), Some(2),
+                    ArtworkUploadPayload(
+                      fileName = NonEmptyString.unsafe("page.pdf"),
+                      downloadUrl = Some(NonEmptyString.unsafe(DataUrl.encode("application/pdf", Chunk.from("<html><script>alert(1)</script>".getBytes("UTF-8"))))),
+                    ),
+                  ).either
+      proof    <- c.sf.uploadDraftArtwork(
+                    NonEmptyString.unsafe(s"sess-$tag"), cmd.components.head.key, Dimension2D.unsafeMm(90, 50), Some(2),
+                    ArtworkUploadPayload(
+                      fileName = NonEmptyString.unsafe("proof.svg"),
+                      mimeType = NonEmptyString.unsafe("text/html"),
+                      downloadUrl = Some(NonEmptyString.unsafe(DataUrl.encode("image/svg+xml", Chunk.from("<svg xmlns=\"http://www.w3.org/2000/svg\"/>".getBytes("UTF-8"))))),
+                    ),
+                  )
+      svgBlob  <- httpGetHeaders(c.baseUrl + proof.latestRevision.file.downloadUrl.map(_.value).getOrElse(""))
+      pdfBlob  <- httpGetHeaders(c.baseUrl + dlUrl)
       // ── Checkout as guest
       item      = QuickOrderItem(cmd, Currency.CZK)
       confirm  <- c.sf.submitCheckout(
@@ -134,6 +159,15 @@ class PlatformE2ESpec extends Test[Any]:
       assert(blob._1 == 200)
       assert(blob._2.toSeq == tinyPdf.toSeq)
       assert(blob._3 == "application/pdf")
+      assert(htmlUp.left.exists {
+          case StorefrontError.ArtworkFailure(ArtworkError.FileRejected(_: BlobError.UnsupportedFormat)) => true
+          case _                                                           => false
+        })
+      assert(svgBlob._3.get("content-type").contains("image/svg+xml")) // detected type, not the declared text/html
+      assert(svgBlob._3.get("content-disposition").exists(_.startsWith("attachment")))
+      assert(svgBlob._3.get("content-security-policy").exists(_.contains("sandbox")))
+      assert(svgBlob._3.get("x-content-type-options").contains("nosniff"))
+      assert(pdfBlob._3.get("content-disposition").exists(_.startsWith("inline")))
       assert(custAsStaff.left.exists(_.isInstanceOf[BackofficeError.NotAnEmployeeSession.type]))
       assert(denied.left.exists(_.isInstanceOf[BackofficeError.Forbidden]))
       assert(intake.exists(_.id == orderId))
