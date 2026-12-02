@@ -365,6 +365,15 @@ object backend extends Module {
       }
     }
 
+    /** Outbound PostgreSQL persistence adapter (kyo-sql): the outbox / delivery log. */
+    object `02-o-db` extends BackendDbModule {
+      def baseDir    = backendDir / "notifications" / "02-o-db"
+      def moduleDeps = Seq(backend.notifications.`01-c-core`.jvm, backend.platform, backend.json.jvm)
+      object test extends DbTests {
+        def moduleDeps = super.moduleDeps ++ Seq(backend.sample.jvm, backend.platform.test)
+      }
+    }
+
     /** Outbound delivery adapters (JVM): local file drop for development. */
     object `02-o-email` extends BackendJvmModule {
       def baseDir    = backendDir / "notifications" / "02-o-email"
@@ -600,6 +609,7 @@ object backend extends Module {
       backend.identity.`02-o-db`,
       backend.ordering.`02-o-db`,
       backend.artwork.`02-o-db`,
+      backend.notifications.`02-o-db`,
       backend.notifications.`02-o-email`,
     )
     def mvnDeps = backendCoreDeps ++ dbDeps ++ httpDeps
