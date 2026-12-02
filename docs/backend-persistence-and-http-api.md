@@ -179,27 +179,38 @@ server instead (CI, or a Docker VM that cannot forward published ports).
   `window.fetch` transport (`modules/ui-http-client/src/main/scala-js`); request building, error decoding
   and JSON are shared (`ApiCaller`).
 
-## 6. Artwork blob storage (Phase 5.1)
+## 6. Artwork blob storage & upload safety
 
 * `mpbuilder.shared.BlobStorage` port (`put` / `get` / `delete`, `A < (Async & Abort[BlobError])`) with a
   cross-platform in-memory adapter and the JVM `LocalFileBlobStorage` (atomic writes, `.meta` sidecar,
   strict key validation against path traversal). S3/R2 adapters only need to implement the same trait.
-* Both facades route every artwork upload through `BlobIngest`: inline `data:` URLs are decoded and
-  stored under the artwork's storage key (preview under `<key>.preview`), `sizeBytes` and the
-  **SHA-256 checksum** (pure cross-platform implementation) are recorded on `AssetFileMetadata`.
-  When the adapter serves files (server mode), the stored URL becomes `/api/v1/blobs/<key>` so large
-  payloads never land in database rows; the static browser mode keeps its data URL.
-* Discarding a draft artwork also deletes its stored files.
+* `mpbuilder.shared.FileFormat` (`Pdf`, `Png`, `Jpeg`, `Webp`, `Tiff`, `Svg`, `Eps`, `Psd`) detects the real
+  format from magic bytes (scanning the first 1 KiB for `%PDF-`) and validates SVG safety (rejecting `<script>`,
+  custom XML entities / `DOCTYPE`, `<iframe>`/`<embed>`/`<object>`, inline `on*=` handlers, and
+  `javascript:`/`data:text/` URLs).
+* `ArtworkServiceLive` owns `BlobStorage` and `ArtworkStoragePolicy` (neither facade touches `BlobStorage`
+  directly). Every upload is checked before decoding/storing:
+  * Only `data:` URLs are accepted; `blob:` and external `http(s):` links are rejected.
+  * Estimated decoded size is checked before base64 decoding.
+  * Size & revision caps depend on `Uploader`: `Standard` (50 MiB, 10 revisions), `B2b` via `CustomerView.isActiveB2b`
+    (100 MiB, 25 revisions), and `Staff` (100 MiB, uncapped `Option[Int] = None`).
+  * Detected MIME type is stored on `AssetFileMetadata` (client-claimed MIME is ignored), with `SHA-256` checksum
+    under `artwork/<id>/r<rev>-<sanitized>` (preview under `<key>.preview`).
+* Failed previews delete the already-stored original, failed repository writes clean up stored blobs via
+  `Effects.onAbort`, and deleting a draft removes all of its revision blobs.
+* `GET /api/v1/blobs/<key>` re-detects `FileFormat` from bytes on every download, sets
+  `X-Content-Type-Options: nosniff`, serves `inline` only for PDF and inline-safe raster images (PNG, JPEG, WebP) and
+  `attachment; filename="..."` otherwise (including SVG), and sends `Content-Security-Policy: default-src 'none'; sandbox`
+  on every response except PDF.
 
 ## 7. Known limitations / follow-ups
 
 * Password hashing is salted SHA-256 (unchanged from the identity core) — switch to Argon2/bcrypt
   before production.
 * Blob downloads are not access-controlled (keys are unguessable-ish but not secret), and
-  `DELETE /artwork/drafts/{id}` is unauthenticated like the existing facade contract — add ownership
-  checks (draft session / order owner / staff role) before production.
-* Uploads travel as base64 inside JSON (limit 80 MB per request); a multipart or presigned upload
-  endpoint is the next step for large print files.
+  `DELETE /artwork/drafts/{id}` is unauthenticated until the single storefront-session work lands.
+* Uploads travel as base64 inside JSON (HTTP max content length derived from `ArtworkStoragePolicy.default.maxHttpRequestBytes`);
+  a multipart or presigned upload endpoint is the next step for larger print files.
 * The generated `/openapi.json` inlines every body/error schema per route (~9 MB); Swagger UI loads it,
   but slowly.
 * CORS allows a single origin (or `*`): kyo-http's server-wide policy has no allow-list.
