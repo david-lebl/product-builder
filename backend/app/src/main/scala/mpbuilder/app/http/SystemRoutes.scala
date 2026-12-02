@@ -10,14 +10,24 @@ final class SystemRoutes(
     blobs: BlobStorage,
     storageLabel: String,
     version: String,
-    readiness: => Unit < (Async & Abort[String]),
+    readiness: => Unit < (Async & Abort[String])
 ):
   private def status(s: String) = HealthStatus(s, storageLabel, version)
 
+  private def safeDownloadFilename(key: String): String =
+    val base    = key.split('/').lastOption.getOrElse("")
+    val cleaned = base.replaceAll("[^a-zA-Z0-9._-]+", "_").dropWhile(_ == '.')
+    if cleaned.nonEmpty then cleaned else "download"
+
   val handlers: Seq[HttpHandler[?, ?, ?]] = Seq(
-    HttpRoute.getRaw("healthz").response(_.bodyJson[HealthStatus]).metadata(_.tag("System").summary("Liveness probe"))
+    HttpRoute
+      .getRaw("healthz")
+      .response(_.bodyJson[HealthStatus])
+      .metadata(_.tag("System").summary("Liveness probe"))
       .handler(_ => HttpResponse.ok(status("ok"))),
-    HttpRoute.getRaw("readyz").response(_.bodyJson[HealthStatus])
+    HttpRoute
+      .getRaw("readyz")
+      .response(_.bodyJson[HealthStatus])
       .metadata(_.tag("System").summary("Readiness probe (database reachable)"))
       .handler { _ =>
         Abort.run[String](readiness).map {
@@ -25,20 +35,35 @@ final class SystemRoutes(
           case _                 => HttpResponse.halt(HttpResponse.serviceUnavailable)
         }
       },
-    // `GET /api/v1/blobs/<storage key…>` streams a stored artwork file / preview.
-    HttpRoute.getRaw("api" / "v1" / "blobs" / HttpPath.Rest("key")).response(_.bodyBinary)
+    // `GET /api/v1/blobs/<storage key…>` streams a stored artwork file / preview safely.
+    HttpRoute
+      .getRaw("api" / "v1" / "blobs" / HttpPath.Rest("key"))
+      .response(_.bodyBinary)
       .metadata(_.tag("System").summary("Download a stored artwork file"))
       .handler { req =>
         Abort.run[BlobError](blobs.get(req.fields.key)).map {
           case Result.Success(Some(c)) =>
-            HttpResponse.ok(Span.from(c.bytes.toArray))
-              .setHeader("Content-Type", c.meta.mimeType)
+            val detected    = FileFormat.detect(c.bytes)
+            val contentType = detected.map(_.mimeType).getOrElse("application/octet-stream")
+            val disposition =
+              if detected.exists(_.inlineSafe) then "inline"
+              else s"""attachment; filename="${safeDownloadFilename(c.meta.key)}""""
+            val base = HttpResponse
+              .ok(Span.from(c.bytes.toArray))
+              .setHeader("Content-Type", contentType)
+              .setHeader("Content-Disposition", disposition)
+              .setHeader("X-Content-Type-Options", "nosniff")
               .cacheControl("private, max-age=3600")
+            if detected.contains(FileFormat.Pdf) then base
+            else base.setHeader("Content-Security-Policy", "default-src 'none'; sandbox")
           case _ => HttpResponse.halt(HttpResponse.notFound)
         }
       },
-    HttpRoute.getRaw("docs").response(_.bodyText).metadata(_.tag("System").summary("Swagger UI"))
-      .handler(_ => HttpResponse.ok(SystemRoutes.swaggerUi).setHeader("Content-Type", "text/html; charset=utf-8")),
+    HttpRoute
+      .getRaw("docs")
+      .response(_.bodyText)
+      .metadata(_.tag("System").summary("Swagger UI"))
+      .handler(_ => HttpResponse.ok(SystemRoutes.swaggerUi).setHeader("Content-Type", "text/html; charset=utf-8"))
   )
 
 object SystemRoutes:
