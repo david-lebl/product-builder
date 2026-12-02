@@ -76,11 +76,19 @@ trait StorefrontFacade:
 
   def startSession: AuthSession < Async
   def currentSession(sessionToken: SessionToken): ShopperSession < (Async & Abort[StorefrontError])
-  def loginWithPassword(email: EmailAddress, rawPassword: NonEmptyString): AuthResult < (Async & Abort[StorefrontError])
+  def loginWithPassword(
+      currentToken: SessionToken,
+      email: EmailAddress,
+      rawPassword: NonEmptyString,
+  ): SignedIn < (Async & Abort[StorefrontError])
   def requestCustomerOtp(identifier: LoginIdentifier): OtpChallengeView < (Async & Abort[StorefrontError])
-  def verifyOtp(challengeId: OtpChallengeId, code: OtpCode): AuthResult < (Async & Abort[StorefrontError])
+  def verifyOtp(
+      currentToken: SessionToken,
+      challengeId: OtpChallengeId,
+      code: OtpCode,
+  ): SignedIn < (Async & Abort[StorefrontError])
   def currentCustomer(sessionToken: SessionToken): CustomerView < (Async & Abort[StorefrontError])
-  def logout(sessionToken: SessionToken): Unit < Async
+  def logout(sessionToken: SessionToken): AuthSession < Async
 
   // ── Shopping Cart ──────────────────────────────────────────────────────────
 
@@ -428,26 +436,48 @@ final class StorefrontFacadeLive(
       customerOpt <- loadCustomerForContext(ctx)
     yield ShopperSession(ctx.session, customerOpt)
 
-  override def loginWithPassword(email: EmailAddress, rawPassword: NonEmptyString): AuthResult < (Async & Abort[StorefrontError]) =
-    for
-      session  <- identityService.loginWithPassword(email, rawPassword).mapAbort(StorefrontError.IdentityFailure.apply)
-      customer <- loadCustomerForSession(session)
-    yield AuthResult(session, customer)
+  override def loginWithPassword(
+      currentToken: SessionToken,
+      email: EmailAddress,
+      rawPassword: NonEmptyString,
+  ): SignedIn < (Async & Abort[StorefrontError]) =
+    upgradeSession(currentToken)(identityService.loginWithPassword(email, rawPassword))
 
   override def requestCustomerOtp(identifier: LoginIdentifier): OtpChallengeView < (Async & Abort[StorefrontError]) =
     identityService.requestCustomerOtp(identifier).mapAbort(StorefrontError.IdentityFailure.apply)
 
-  override def verifyOtp(challengeId: OtpChallengeId, code: OtpCode): AuthResult < (Async & Abort[StorefrontError]) =
-    for
-      session  <- identityService.verifyOtp(challengeId, code).mapAbort(StorefrontError.IdentityFailure.apply)
-      customer <- loadCustomerForSession(session)
-    yield AuthResult(session, customer)
+  override def verifyOtp(
+      currentToken: SessionToken,
+      challengeId: OtpChallengeId,
+      code: OtpCode,
+  ): SignedIn < (Async & Abort[StorefrontError]) =
+    upgradeSession(currentToken)(identityService.verifyOtp(challengeId, code))
 
   override def currentCustomer(sessionToken: SessionToken): CustomerView < (Async & Abort[StorefrontError]) =
     resolveCustomer(sessionToken).map(_._2)
 
-  override def logout(sessionToken: SessionToken): Unit < Async =
-    identityService.logout(sessionToken)
+  override def logout(sessionToken: SessionToken): AuthSession < Async =
+    identityService.logout(sessionToken).andThen(identityService.startGuestSession)
+
+  private def upgradeSession(
+      currentToken: SessionToken,
+  )(authenticate: => AuthSession < (Async & Abort[IdentityError])): SignedIn < (Async & Abort[StorefrontError]) =
+    for
+      prevSessOpt <- identityService.validateSession(currentToken).orNone
+      prevGuest    = prevSessOpt.flatMap(_.shopper).collect { case g: Shopper.Guest => g }
+      newSession  <- authenticate.mapAbort(StorefrontError.IdentityFailure.apply)
+      custShopper <- newSession.shopper match
+                       case Some(c: Shopper.Customer) => Kyo.lift(c)
+                       case _ =>
+                         identityService.logout(newSession.token).andThen(Abort.fail(StorefrontError.NotAShopperSession))
+      customer    <- Effects.onAbort(
+                       customerService.getById(custShopper.customerId).mapAbort(StorefrontError.CustomerFailure.apply)
+                     )(identityService.logout(newSession.token))
+      _           <- prevGuest match
+                       case Some(guest) => artworkService.transferDrafts(guest, custShopper).unit
+                       case None        => Kyo.unit
+      _           <- Effects.when(currentToken != newSession.token)(identityService.logout(currentToken))
+    yield SignedIn(ShopperSession(newSession, Some(customer)))
 
   // ── Cart ───────────────────────────────────────────────────────────────────
 

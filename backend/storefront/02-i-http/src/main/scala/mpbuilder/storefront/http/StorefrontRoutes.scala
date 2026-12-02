@@ -86,26 +86,26 @@ final class StorefrontRoutes private[storefront] (facade: StorefrontFacade):
       .response(_.bodyJson[ShopperSession]).apiErrors
       .doc(Tags.Auth, "Current storefront session (guest or signed-in customer)")
       .handler(req => required(req.fields.authorization).map(tok => ok(facade.currentSession(tok)))),
-    HttpRoute.postRaw(base / "auth" / "login").request(_.bodyJson[PasswordLoginRequest])
-      .response(_.bodyJson[AuthResult]).apiErrors
-      .doc(Tags.Auth, "Password login")
-      .handler(req => ok(facade.loginWithPassword(req.fields.body.email, req.fields.body.password))),
+    HttpRoute.postRaw(base / "auth" / "login").authorization.request(_.bodyJson[PasswordLoginRequest])
+      .response(_.bodyJson[SignedIn]).apiErrors
+      .doc(Tags.Auth, "Password login (upgrades current shopper session)")
+      .handler(req => required(req.fields.authorization).map(tok => ok(facade.loginWithPassword(tok, req.fields.body.email, req.fields.body.password)))),
     HttpRoute.postRaw(base / "auth" / "otp" / "request").request(_.bodyJson[OtpRequest])
       .response(_.bodyJson[OtpChallengeView]).apiErrors
       .doc(Tags.Auth, "Request a passwordless one-time code (e-mail, IČO or DIČ)")
       .handler(req => ok(facade.requestCustomerOtp(req.fields.body.identifier))),
-    HttpRoute.postRaw(base / "auth" / "otp" / "verify").request(_.bodyJson[OtpVerifyRequest])
-      .response(_.bodyJson[AuthResult]).apiErrors
-      .doc(Tags.Auth, "Verify a one-time code")
-      .handler(req => ok(facade.verifyOtp(req.fields.body.challengeId, req.fields.body.code))),
+    HttpRoute.postRaw(base / "auth" / "otp" / "verify").authorization.request(_.bodyJson[OtpVerifyRequest])
+      .response(_.bodyJson[SignedIn]).apiErrors
+      .doc(Tags.Auth, "Verify a one-time code (upgrades current shopper session)")
+      .handler(req => required(req.fields.authorization).map(tok => ok(facade.verifyOtp(tok, req.fields.body.challengeId, req.fields.body.code)))),
     HttpRoute.getRaw(base / "auth" / "me").authorization
       .response(_.bodyJson[CustomerView]).apiErrors
       .doc(Tags.Auth, "Signed-in customer")
       .handler(req => required(req.fields.authorization).map(tok => ok(facade.currentCustomer(tok)))),
     HttpRoute.postRaw(base / "auth" / "logout").authorization
-      .response(_.status(HttpStatus.NoContent)).apiErrors
-      .doc(Tags.Auth, "Revoke the session")
-      .handler(req => required(req.fields.authorization).map(tok => facade.logout(tok).andThen(HttpResponse.noContent))),
+      .response(_.bodyJson[AuthSession]).apiErrors
+      .doc(Tags.Auth, "Revoke the session and issue a fresh guest session")
+      .handler(req => required(req.fields.authorization).map(tok => ok(facade.logout(tok)))),
     // ── Cart
     HttpRoute.postRaw(base / "carts").authorization.request(_.bodyJson[CreateCartRequest])
       .response(_.bodyJson[CartView]).apiErrors

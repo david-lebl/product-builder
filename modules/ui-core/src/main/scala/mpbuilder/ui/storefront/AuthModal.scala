@@ -96,16 +96,18 @@ object AuthModal:
                  case (None, _) => errorRef.set(Some("No active OTP challenge"))
                  case (_, Left(errs)) => errorRef.set(Some(errs.mkString(", ")))
                  case (Some(ch), Right(code)) =>
-                   Abort.run[StorefrontError](state.client.verifyOtp(ch.challengeId, code)).flatMap {
-                     case Result.Success(res) =>
-                       for
-                         _ <- challengeRef.set(None)
-                         _ <- demoOtpRef.set(None)
-                         _ <- otpCodeRef.set("")
-                         _ <- state.completeAuth(res)
-                       yield ()
-                     case Result.Failure(err) => errorRef.set(Some(err.message))
-                     case Result.Panic(ex)    => errorRef.set(Some(Option(ex.getMessage).getOrElse("Verify error")))
+                   state.activeShopperToken.flatMap { tok =>
+                     Abort.run[StorefrontError](state.client.verifyOtp(tok, ch.challengeId, code)).flatMap {
+                       case Result.Success(res) =>
+                         for
+                           _ <- challengeRef.set(None)
+                           _ <- demoOtpRef.set(None)
+                           _ <- otpCodeRef.set("")
+                           _ <- state.completeAuth(res)
+                         yield ()
+                       case Result.Failure(err) => errorRef.set(Some(err.message))
+                       case Result.Panic(ex)    => errorRef.set(Some(Option(ex.getMessage).getOrElse("Verify error")))
+                     }
                    }
           _ <- busyRef.set(false)
         yield ()
@@ -120,10 +122,12 @@ object AuthModal:
                  case (Left(e), _) => errorRef.set(Some(e.mkString(", ")))
                  case (_, Left(e)) => errorRef.set(Some(e.mkString(", ")))
                  case (Right(email), Right(pass)) =>
-                   Abort.run[StorefrontError](state.client.loginWithPassword(email, pass)).flatMap {
-                     case Result.Success(res) => state.completeAuth(res)
-                     case Result.Failure(err) => errorRef.set(Some(err.message))
-                     case Result.Panic(ex)    => errorRef.set(Some(Option(ex.getMessage).getOrElse("Login error")))
+                   state.activeShopperToken.flatMap { tok =>
+                     Abort.run[StorefrontError](state.client.loginWithPassword(tok, email, pass)).flatMap {
+                       case Result.Success(res) => state.completeAuth(res)
+                       case Result.Failure(err) => errorRef.set(Some(err.message))
+                       case Result.Panic(ex)    => errorRef.set(Some(Option(ex.getMessage).getOrElse("Login error")))
+                     }
                    }
           _ <- busyRef.set(false)
         yield ()

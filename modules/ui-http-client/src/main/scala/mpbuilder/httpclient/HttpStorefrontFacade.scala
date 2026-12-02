@@ -101,16 +101,24 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
   override def currentSession(sessionToken: SessionToken): ShopperSession < (Async & Abort[StorefrontError]) =
     http.call[ShopperSession]("GET", path("session"), Some(sessionToken))
 
-  override def loginWithPassword(email: EmailAddress, rawPassword: NonEmptyString): AuthResult < (Async & Abort[StorefrontError]) =
-    http.call[AuthResult]("POST", path("auth", "login"), body = json(PasswordLoginRequest(email, rawPassword)))
+  override def loginWithPassword(
+      currentToken: SessionToken,
+      email: EmailAddress,
+      rawPassword: NonEmptyString,
+  ): SignedIn < (Async & Abort[StorefrontError]) =
+    http.call[SignedIn]("POST", path("auth", "login"), Some(currentToken), json(PasswordLoginRequest(email, rawPassword)))
   override def requestCustomerOtp(identifier: LoginIdentifier): OtpChallengeView < (Async & Abort[StorefrontError]) =
     http.call[OtpChallengeView]("POST", path("auth", "otp", "request"), body = json(OtpRequest(identifier)))
-  override def verifyOtp(challengeId: OtpChallengeId, code: OtpCode): AuthResult < (Async & Abort[StorefrontError]) =
-    http.call[AuthResult]("POST", path("auth", "otp", "verify"), body = json(OtpVerifyRequest(challengeId, code)))
+  override def verifyOtp(
+      currentToken: SessionToken,
+      challengeId: OtpChallengeId,
+      code: OtpCode,
+  ): SignedIn < (Async & Abort[StorefrontError]) =
+    http.call[SignedIn]("POST", path("auth", "otp", "verify"), Some(currentToken), json(OtpVerifyRequest(challengeId, code)))
   override def currentCustomer(sessionToken: SessionToken): CustomerView < (Async & Abort[StorefrontError]) =
     http.call[CustomerView]("GET", path("auth", "me"), Some(sessionToken))
-  override def logout(sessionToken: SessionToken): Unit < Async =
-    http.callUnit("POST", path("auth", "logout"), Some(sessionToken)).ignore
+  override def logout(sessionToken: SessionToken): AuthSession < Async =
+    orPanic(http.call[AuthSession]("POST", path("auth", "logout"), Some(sessionToken)))
 
   // ── Cart ───────────────────────────────────────────────────────────────────
 

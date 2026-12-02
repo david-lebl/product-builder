@@ -170,9 +170,8 @@ final case class ShopperSession(
     )
   def displayNameOrEmpty: String = displayName.map(_.value).getOrElse("")
 
-final case class AuthResult(
-    session: AuthSession,
-    customer: Option[CustomerView],
+final case class SignedIn(
+    session: ShopperSession,
 )
 
 // ── Checkout & Order History Models ──────────────────────────────────────────

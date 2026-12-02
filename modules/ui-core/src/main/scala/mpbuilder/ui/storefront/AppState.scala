@@ -304,10 +304,10 @@ final class StorefrontState(
 
   // ── Auth & Account ─────────────────────────────────────────────────────────
 
-  def completeAuth(result: AuthResult): Unit < Async =
+  def completeAuth(result: SignedIn): Unit < Async =
     for
-      _ <- authSession.set(Some(result.session))
-      _ <- currentCustomer.set(result.customer)
+      _ <- authSession.set(Some(result.session.session))
+      _ <- currentCustomer.set(result.session.customer)
       _ <- authModalOpen.set(false)
       _ <- configurator.recompute
       r <- route.get
@@ -317,7 +317,7 @@ final class StorefrontState(
              case AppRoute.Checkout(_) =>
                checkoutSession.get.flatMap(_.map(_.applyAccountPrefill(this)).getOrElse(Kyo.unit))
              case _ => Kyo.unit
-      msg <- i18n.now("auth-welcome-toast", Dict("name" -> result.session.displayName.map(_.value).getOrElse("")))
+      msg <- i18n.now("auth-welcome-toast", Dict("name" -> result.session.displayNameOrEmpty))
       _   <- showToast(msg)
     yield ()
 
@@ -325,7 +325,7 @@ final class StorefrontState(
     for
       sessOpt <- authSession.get
       _ <- sessOpt match
-             case Some(s) => client.logout(s.token)
+             case Some(s) => client.logout(s.token).unit
              case None    => Kyo.unit
       _ <- authSession.set(None)
       _ <- currentCustomer.set(None)

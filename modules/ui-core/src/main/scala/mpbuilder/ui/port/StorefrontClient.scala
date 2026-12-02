@@ -71,24 +71,26 @@ trait StorefrontClient:
   def currentSession(sessionToken: SessionToken): ShopperSession < (Abort[StorefrontError] & Async)
 
   def loginWithPassword(
+      currentToken: SessionToken,
       email: EmailAddress,
       rawPassword: NonEmptyString,
-  ): AuthResult < (Abort[StorefrontError] & Async)
+  ): SignedIn < (Abort[StorefrontError] & Async)
 
   def requestCustomerOtp(
       identifier: LoginIdentifier,
   ): OtpChallengeView < (Abort[StorefrontError] & Async)
 
   def verifyOtp(
+      currentToken: SessionToken,
       challengeId: OtpChallengeId,
       code: OtpCode,
-  ): AuthResult < (Abort[StorefrontError] & Async)
+  ): SignedIn < (Abort[StorefrontError] & Async)
 
   def currentCustomer(
       sessionToken: SessionToken,
   ): CustomerView < (Abort[StorefrontError] & Async)
 
-  def logout(sessionToken: SessionToken): Unit < Async
+  def logout(sessionToken: SessionToken): AuthSession < Async
 
   /** Optional demo-only OTP lookup so the static showcase UI can display the generated 6-digit code.
     * Real REST/GraphQL/server implementations always return `None`.
@@ -309,10 +311,11 @@ object StorefrontClient:
       facade.currentSession(sessionToken)
 
     override def loginWithPassword(
+        currentToken: SessionToken,
         email: EmailAddress,
         rawPassword: NonEmptyString,
-    ): AuthResult < (Abort[StorefrontError] & Async) =
-      facade.loginWithPassword(email, rawPassword)
+    ): SignedIn < (Abort[StorefrontError] & Async) =
+      facade.loginWithPassword(currentToken, email, rawPassword)
 
     override def requestCustomerOtp(
         identifier: LoginIdentifier,
@@ -320,17 +323,18 @@ object StorefrontClient:
       facade.requestCustomerOtp(identifier)
 
     override def verifyOtp(
+        currentToken: SessionToken,
         challengeId: OtpChallengeId,
         code: OtpCode,
-    ): AuthResult < (Abort[StorefrontError] & Async) =
-      facade.verifyOtp(challengeId, code)
+    ): SignedIn < (Abort[StorefrontError] & Async) =
+      facade.verifyOtp(currentToken, challengeId, code)
 
     override def currentCustomer(
         sessionToken: SessionToken,
     ): CustomerView < (Abort[StorefrontError] & Async) =
       facade.currentCustomer(sessionToken)
 
-    override def logout(sessionToken: SessionToken): Unit < Async =
+    override def logout(sessionToken: SessionToken): AuthSession < Async =
       facade.logout(sessionToken)
 
     override def demoOtpCode(challengeId: OtpChallengeId): Option[OtpCode] < Async =

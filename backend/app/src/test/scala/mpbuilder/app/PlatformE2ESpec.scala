@@ -99,15 +99,16 @@ class PlatformE2ESpec extends Test[Any]:
         bcCat.id,
         bcCat.presets.head
       )
+      guest    <- c.sf.startSession
       quote    <- c.sf.configureAndQuote(cmd, Currency.CZK, ManufacturingSpeed.Standard, None, None, Language.En)
       badLogin <- c.sf
-        .loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("wrong"))
+        .loginWithPassword(guest.token, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("wrong"))
         .either
-      auth  <- c.sf.loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
+      auth  <- c.sf.loginWithPassword(guest.token, EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
       me    <- c.sf.currentCustomer(auth.session.token)
-      guest <- c.sf.startSession
+      guest2 <- c.sf.startSession
       draft <- c.sf.uploadDraftArtwork(
-        sessionToken = guest.token,
+        sessionToken = guest2.token,
         componentKey = cmd.components.head.key,
         expectedTrimSize = Dimension2D.unsafeMm(90, 50),
         expectedPageCount = Some(2),
@@ -123,7 +124,7 @@ class PlatformE2ESpec extends Test[Any]:
       // ── Checkout as guest
       item = QuickOrderItem(cmd, Currency.CZK, artworkIds = Map(cmd.components.head.key -> draft.id))
       confirm <- c.sf.submitCheckout(
-        guest.token,
+        guest2.token,
         SubmitCheckoutCmd(
           source = CheckoutSource.QuickSingleLine(item),
           customer = OrderCustomerSnapshot(
