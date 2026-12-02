@@ -137,6 +137,8 @@ enum CustomerError(val message: String):
       extends CustomerError(s"Customer '${id.value}' is not eligible for NetInvoice terms: $reason")
   case InvalidCreditTerms(detail: String)
       extends CustomerError(s"Invalid credit terms: $detail")
+  case InvalidCompanyIdentifier(detail: String)
+      extends CustomerError(s"Invalid company identifier: $detail")
 
 // ── Domain Events ────────────────────────────────────────────────────────────
 

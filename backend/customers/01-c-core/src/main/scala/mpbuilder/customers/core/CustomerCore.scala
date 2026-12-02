@@ -97,12 +97,12 @@ private[customers] final case class Customer(
     if isB2B && cmd.company.isEmpty then Left(CustomerError.CompanyProfileRequired(segment))
     else if !isB2B && cmd.additionalContacts.exists(_.nonEmpty) then
       Left(CustomerError.MultipleContactsNotAllowed(segment))
-    else
+    else Customer.normalizeCompany(cmd.company, cmd.billingAddress).map { nextCompany =>
       val nextContacts = cmd.additionalContacts.getOrElse(additionalContacts)
       val nextShipping = cmd.shippingAddresses.getOrElse(shippingAddresses)
       val nextDefIdx   = normalizeDefaultIndex(nextShipping, cmd.defaultShippingIndex.orElse(defaultShippingIndex))
       val diffs = List(
-        Option.when(cmd.company != company)("company details"),
+        Option.when(nextCompany != company)("company details"),
         Option.when(cmd.contact != contact)("primary contact"),
         Option.when(nextContacts != additionalContacts)(s"additional contacts (${nextContacts.size})"),
         Option.when(cmd.billingAddress != billingAddress)("billing address"),
@@ -110,18 +110,17 @@ private[customers] final case class Customer(
         Option.when(cmd.tags != tags)("tags"),
       ).flatten
       val summary = if diffs.nonEmpty then s"Updated ${diffs.mkString(", ")}" else "Profile saved (no field changes)"
-      Right(
-        copy(
-          company = cmd.company,
-          contact = cmd.contact,
-          billingAddress = cmd.billingAddress,
-          shippingAddresses = nextShipping,
-          defaultShippingIndex = nextDefIdx,
-          additionalContacts = nextContacts,
-          tags = cmd.tags,
-          auditLog = appendAudit("ProfileUpdated", summary, cmd.actor, at),
-        )
+      copy(
+        company = nextCompany,
+        contact = cmd.contact,
+        billingAddress = cmd.billingAddress,
+        shippingAddresses = nextShipping,
+        defaultShippingIndex = nextDefIdx,
+        additionalContacts = nextContacts,
+        tags = cmd.tags,
+        auditLog = appendAudit("ProfileUpdated", summary, cmd.actor, at),
       )
+    }
 
   def updateAddresses(cmd: UpdateCustomerAddressesCmd, at: Instant): Customer =
     val nextDefIdx = normalizeDefaultIndex(cmd.shippingAddresses, cmd.defaultShippingIndex)
@@ -199,20 +198,19 @@ private[customers] object Customer:
       Left(CustomerError.CompanyProfileRequired(cmd.segment))
     else if !isB2B && cmd.additionalContacts.nonEmpty then
       Left(CustomerError.MultipleContactsNotAllowed(cmd.segment))
-    else
+    else normalizeCompany(cmd.company, cmd.billingAddress).map { company =>
       val initialStatus =
         if cmd.segment == CustomerSegment.Individual then CustomerStatus.Active
         else CustomerStatus.PendingApproval
       val normDefIdx =
         if cmd.shippingAddresses.isEmpty then None
         else cmd.defaultShippingIndex.filter(i => i >= 0 && i < cmd.shippingAddresses.size).orElse(Some(0))
-      Right(
-        Customer(
+      Customer(
           id = cmd.id,
           segment = cmd.segment,
           status = initialStatus,
           tier = CustomerTier.Standard,
-          company = cmd.company,
+          company = company,
           contact = cmd.contact,
           billingAddress = cmd.billingAddress,
           shippingAddresses = cmd.shippingAddresses,
@@ -231,7 +229,13 @@ private[customers] object Customer:
             )
           ),
         )
-      )
+    }
+
+  /** Company identifiers normalised for the billing country (Czech IČO / DIČ must be valid). */
+  def normalizeCompany(company: Option[CompanyProfile], billing: Address): Either[CustomerError, Option[CompanyProfile]] =
+    company match
+      case None    => Right(None)
+      case Some(c) => CzechBusinessIds.normalizeProfile(c, billing.countryCode.value).map(Some(_))
 
 private[customers] trait CustomerRepository:
   def findById(id: CustomerId): Option[Customer] < Async

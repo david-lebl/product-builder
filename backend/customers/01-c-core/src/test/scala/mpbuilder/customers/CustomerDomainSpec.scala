@@ -76,6 +76,37 @@ class CustomerDomainSpec extends Test[Any]:
       assert(Customer.register(indiv, now).map(_.status) == Right(CustomerStatus.Active))
     }
 
+    "Czech company identifiers are normalised and validated on registration and profile edits; foreign ones are kept" in {
+      def reg(regNo: String, vat: Option[String], country: String = "CZ") =
+        Customer.register(
+          RegisterCustomerCmd(
+            CustomerId.unsafe("c-ids"),
+            CustomerSegment.Business,
+            Some(sampleCompany.copy(registrationNumber = NonEmptyString.unsafe(regNo), vatId = vat.map(NonEmptyString.unsafe))),
+            contact("ids@co.cz"),
+            sampleAddress.copy(countryCode = NonEmptyString.unsafe(country)),
+          ),
+          now,
+        )
+      val ok = reg(" 270 74 358 ", Some("cz 27074358"))
+      assert(ok.map(_.company.map(c => (c.registrationNumber.value, c.vatId.map(_.value)))) == Right(Some(("27074358", Some("CZ27074358")))))
+      assert(reg("27074359", None).left.exists(_.isInstanceOf[CustomerError.InvalidCompanyIdentifier]))
+      assert(reg("27074358", Some("DE123")).left.exists(_.isInstanceOf[CustomerError.InvalidCompanyIdentifier]))
+      assert(reg("HRB 1234", Some("de 123456789"), country = "DE").map(_.company.map(_.registrationNumber.value)) == Right(Some("HRB1234")))
+
+      val badEdit = ok.toOption.get.updateProfile(
+        UpdateCustomerProfileCmd(
+          id = CustomerId.unsafe("c-ids"),
+          company = Some(sampleCompany.copy(registrationNumber = NonEmptyString.unsafe("1234"))),
+          contact = contact("ids@co.cz"),
+          billingAddress = sampleAddress,
+          tags = Set.empty,
+        ),
+        now,
+      )
+      assert(badEdit.left.exists(_.isInstanceOf[CustomerError.InvalidCompanyIdentifier]))
+    }
+
     "NetInvoice terms are blocked for Individual or PendingApproval, granted to Active Business, and revoked on Suspend" in {
       val net30 = PaymentTerms.NetInvoice(dueDays = 30, creditLimit = Price(Money(50000), Currency.CZK))
       val b2b   = Customer.register(
