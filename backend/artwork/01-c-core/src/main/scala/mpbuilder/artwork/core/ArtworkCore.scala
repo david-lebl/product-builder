@@ -183,17 +183,26 @@ private[artwork] final case class ArtworkSubmission(
     )
 
 private[artwork] object ArtworkSubmission:
-  def create(cmd: UploadArtworkCmd, now: Instant): Either[ArtworkError, ArtworkSubmission] =
-    if cmd.file.sizeBytes <= 0 then Left(ArtworkError.InvalidFileSize(cmd.file.sizeBytes))
-    else if cmd.versionIndex < 1 then Left(ArtworkError.InvalidVersionIndex(cmd.versionIndex))
+  def create(
+      artworkId: ArtworkId,
+      owner: ArtworkOwner,
+      componentKey: ComponentKey,
+      versionIndex: Int,
+      file: AssetFileMetadata,
+      extractedSpecs: ExtractedFileSpecs,
+      requirement: Option[PreflightRequirement],
+      now: Instant,
+  ): Either[ArtworkError, ArtworkSubmission] =
+    if file.sizeBytes <= 0 then Left(ArtworkError.InvalidFileSize(file.sizeBytes))
+    else if versionIndex < 1 then Left(ArtworkError.InvalidVersionIndex(versionIndex))
     else
-      val reportOpt = cmd.requirement.map(r => PreflightEvaluator.evaluate(cmd.extractedSpecs, r, now))
+      val reportOpt = requirement.map(r => PreflightEvaluator.evaluate(extractedSpecs, r, now))
       val status = reportOpt match
         case None                     => ArtworkStatus.Uploaded
         case Some(r) if r.hasFailures => ArtworkStatus.PreflightFailed
         case Some(_)                  => ArtworkStatus.PreflightPassed
-      val rev = ArtworkRevision(1, cmd.file, cmd.extractedSpecs, reportOpt, now)
-      Right(ArtworkSubmission(cmd.artworkId, cmd.owner, cmd.componentKey, cmd.versionIndex, status, NonEmptyChunk.single(rev)))
+      val rev = ArtworkRevision(1, file, extractedSpecs, reportOpt, now)
+      Right(ArtworkSubmission(artworkId, owner, componentKey, versionIndex, status, NonEmptyChunk.single(rev)))
 
 private[artwork] trait ArtworkRepository:
   def findById(id: ArtworkId): Option[ArtworkSubmission] < Async
@@ -203,24 +212,63 @@ private[artwork] trait ArtworkRepository:
 
 private[artwork] final class ArtworkServiceLive(
     repo: ArtworkRepository,
+    blobs: BlobStorage,
     eventBus: EventBus,
 ) extends ArtworkService:
 
+  private def sanitizeFileSegment(raw: String): String =
+    val cleaned = raw.trim.replaceAll("[^a-zA-Z0-9._-]+", "-")
+    if cleaned.nonEmpty then cleaned else "artwork.pdf"
+
+  private def storageKeyFor(artworkId: ArtworkId, revisionNumber: Int, fileName: NonEmptyString): String =
+    s"artwork/${artworkId.value}/r$revisionNumber-${sanitizeFileSegment(fileName.value)}"
+
+  private def storeUpload(
+      artworkId: ArtworkId,
+      revisionNumber: Int,
+      upload: ArtworkFileUpload,
+  ): AssetFileMetadata < (Async & Abort[ArtworkError]) =
+    val key = storageKeyFor(artworkId, revisionNumber, upload.fileName)
+    BlobIngest
+      .ingest(blobs, key, upload.downloadUrl.map(_.value), upload.previewUrl.orElse(upload.downloadUrl).map(_.value))
+      .mapAbort(ArtworkError.FileRejected.apply)
+      .map { ing =>
+        AssetFileMetadata(
+          fileName = upload.fileName,
+          mimeType = upload.mimeType,
+          sizeBytes = ing.sizeBytes.getOrElse(upload.sizeBytes).max(1L),
+          storageKey = NonEmptyString.unsafe(key),
+          checksumSha256 = ing.checksumSha256.map(NonEmptyString.unsafe),
+          downloadUrl = ing.downloadUrl.map(NonEmptyString.unsafe),
+          previewUrl = ing.previewUrl.map(NonEmptyString.unsafe),
+        )
+      }
+
   override def upload(cmd: UploadArtworkCmd): ArtworkSubmissionView < (Async & Abort[ArtworkError]) =
     for
-      now <- Effects.now
-      sub <- (ArtworkSubmission.create(cmd, now)).orAbort
-      _   <- repo.save(sub)
-      _   <- eventBus.publish(ArtworkUploaded(sub.id, sub.owner, sub.componentKey, sub.latest.revisionNumber, now))
+      _    <- Effects.failWhen(cmd.file.sizeBytes <= 0)(ArtworkError.InvalidFileSize(cmd.file.sizeBytes))
+      _    <- Effects.failWhen(cmd.versionIndex < 1)(ArtworkError.InvalidVersionIndex(cmd.versionIndex))
+      now  <- Effects.now
+      file <- storeUpload(cmd.artworkId, 1, cmd.file)
+      sub  <- ArtworkSubmission
+                .create(cmd.artworkId, cmd.owner, cmd.componentKey, cmd.versionIndex, file, cmd.extractedSpecs, cmd.requirement, now)
+                .orAbort
+      _    <- repo.save(sub)
+      _    <- eventBus.publish(ArtworkUploaded(sub.id, sub.owner, sub.componentKey, sub.latest.revisionNumber, now))
     yield sub.toView
 
   override def uploadRevision(cmd: UploadRevisionCmd): ArtworkSubmissionView < (Async & Abort[ArtworkError]) =
     for
-      now <- Effects.now
-      sub <- repo.findById(cmd.artworkId).someOrFail(ArtworkError.NotFound(cmd.artworkId))
-      upd <- (sub.addRevision(cmd.file, cmd.extractedSpecs, cmd.requirement, now)).orAbort
-      _   <- repo.save(upd)
-      _   <- eventBus.publish(ArtworkUploaded(upd.id, upd.owner, upd.componentKey, upd.latest.revisionNumber, now))
+      _    <- Effects.failWhen(cmd.file.sizeBytes <= 0)(ArtworkError.InvalidFileSize(cmd.file.sizeBytes))
+      now  <- Effects.now
+      sub  <- repo.findById(cmd.artworkId).someOrFail(ArtworkError.NotFound(cmd.artworkId))
+      _    <- sub.status match
+                case _: ArtworkStatus.OperatorApproved => Abort.fail(ArtworkError.AlreadyFinalized(sub.id, sub.status))
+                case _                                 => Kyo.unit
+      file <- storeUpload(cmd.artworkId, sub.revisions.size + 1, cmd.file)
+      upd  <- sub.addRevision(file, cmd.extractedSpecs, cmd.requirement, now).orAbort
+      _    <- repo.save(upd)
+      _    <- eventBus.publish(ArtworkUploaded(upd.id, upd.owner, upd.componentKey, upd.latest.revisionNumber, now))
     yield upd.toView
 
   override def runPreflight(artworkId: ArtworkId, requirement: PreflightRequirement): ArtworkSubmissionView < (Async & Abort[ArtworkError]) =
@@ -273,8 +321,11 @@ private[artwork] final class ArtworkServiceLive(
     for
       sub <- repo.findById(artworkId).someOrFail(ArtworkError.NotFound(artworkId))
       _ <- sub.owner match
-             case _: ArtworkOwner.DraftSession => repo.delete(artworkId)
-             case other                        => Abort.fail(ArtworkError.CannotDeleteNonDraft(artworkId, other))
+             case _: ArtworkOwner.DraftSession =>
+               val keys = sub.revisions.toList.map(_.file.storageKey.value)
+               repo.delete(artworkId) *>
+                 Kyo.foreachDiscard(keys)(k => blobs.delete(k).ignore *> blobs.delete(s"$k.preview").ignore)
+             case other => Abort.fail(ArtworkError.CannotDeleteNonDraft(artworkId, other))
     yield ()
 
   override def getById(artworkId: ArtworkId): ArtworkSubmissionView < (Async & Abort[ArtworkError.NotFound]) =
@@ -284,4 +335,5 @@ private[artwork] final class ArtworkServiceLive(
     repo.findByOwner(owner).map(_.map(_.toView))
 
 private[artwork] object ArtworkServiceLive:
-  def make(repo: ArtworkRepository, eventBus: EventBus): ArtworkService = ArtworkServiceLive(repo, eventBus)
+  def make(repo: ArtworkRepository, blobs: BlobStorage, eventBus: EventBus): ArtworkService =
+    ArtworkServiceLive(repo, blobs, eventBus)

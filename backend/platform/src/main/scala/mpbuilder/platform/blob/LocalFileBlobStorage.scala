@@ -43,9 +43,12 @@ final class LocalFileBlobStorage(
       _    <- io {
                   Files.createDirectories(path.getParent)
                   val tmp = Files.createTempFile(path.getParent, ".upload-", ".tmp")
-                  Files.write(tmp, bytes.toArray)
-                  Files.move(tmp, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-                  Files.writeString(metaPath(path), s"${meta.mimeType}\n${meta.checksumSha256}", StandardCharsets.UTF_8)
+                  try
+                    Files.write(tmp, bytes.toArray)
+                    Files.move(tmp, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+                    Files.writeString(metaPath(path), s"${meta.mimeType}\n${meta.checksumSha256}", StandardCharsets.UTF_8)
+                  finally
+                    val _ = Files.deleteIfExists(tmp)
                 }
     yield meta
 

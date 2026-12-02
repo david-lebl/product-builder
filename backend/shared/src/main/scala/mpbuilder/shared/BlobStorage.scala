@@ -45,10 +45,11 @@ object BlobStorage:
 
   private val KeyPattern = "^[A-Za-z0-9][A-Za-z0-9._/-]{0,511}$".r
 
-  /** Keys are relative, slash-separated paths without `..` segments (safe for filesystem & S3). */
+  /** Keys are relative, slash-separated paths without `.`-prefixed segments or `.meta` sidecar names. */
   def validateKey(key: String): Either[BlobError, String] =
     val segments = key.split('/')
-    if KeyPattern.matches(key) && !segments.exists(s => s.isEmpty || s == "." || s == "..") then Right(key)
+    if KeyPattern.matches(key) && !key.endsWith(".meta") && !segments.exists(s => s.isEmpty || s.startsWith(".")) then
+      Right(key)
     else Left(BlobError.InvalidKey(key))
 
   def describe(key: String, bytes: Chunk[Byte], mimeType: String, publicUrl: Option[String]): StoredBlob =
@@ -135,6 +136,8 @@ final case class IngestedAsset(
 
 object BlobIngest:
 
+  private final case class StoredPart(url: Option[String], blob: Option[StoredBlob])
+
   /** Moves `data:` URL payloads into blob storage under `storageKey` (and `<storageKey>.preview`).
     *
     * Non-`data:` URLs (http(s), `blob:`) pass through untouched. When the adapter exposes a
@@ -147,21 +150,21 @@ object BlobIngest:
       downloadUrl: Option[String],
       previewUrl: Option[String],
   )(using Frame): IngestedAsset < (Async & Abort[BlobError]) =
-    def store(key: String, url: Option[String]): (Option[String], Option[StoredBlob]) < (Async & Abort[BlobError]) =
+    def store(key: String, url: Option[String]): StoredPart < (Async & Abort[BlobError]) =
       url match
         case Some(u) if DataUrl.isDataUrl(u) =>
           for
             decoded <- DataUrl.decode(u).orAbort
             meta    <- blobs.put(key, decoded.bytes, decoded.mimeType)
-          yield (Some(meta.publicUrl.getOrElse(u)), Some(meta))
-        case other => (other, None)
+          yield StoredPart(Some(meta.publicUrl.getOrElse(u)), Some(meta))
+        case other => StoredPart(other, None)
 
     val previewIsSameAsDownload = previewUrl.isDefined && previewUrl == downloadUrl
     for
       main <- store(storageKey, downloadUrl)
-      prev <- (if previewIsSameAsDownload then (main._1, None)
-               else store(s"$storageKey.preview", previewUrl)): (Option[String], Option[StoredBlob]) < (Async & Abort[BlobError])
-    yield IngestedAsset(main._1, prev._1, main._2.map(_.sizeBytes), main._2.map(_.checksumSha256))
+      prev <- (if previewIsSameAsDownload then StoredPart(main.url, None)
+               else store(s"$storageKey.preview", previewUrl)): StoredPart < (Async & Abort[BlobError])
+    yield IngestedAsset(main.url, prev.url, main.blob.map(_.sizeBytes), main.blob.map(_.checksumSha256))
 
 // ── Monotonic ID sequence port ───────────────────────────────────────────────
 

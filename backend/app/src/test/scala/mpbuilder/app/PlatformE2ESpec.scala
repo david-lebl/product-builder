@@ -128,7 +128,7 @@ class PlatformE2ESpec extends Test[Any]:
       assert(quote.pricing.effectiveQuote.netTotal.value > BigDecimal(0))
       assert(badLogin.isLeft)
       assert(me.contact.email == EmailAddress.unsafe("jan@printshoppro.cz"))
-      assert(dlUrl.startsWith("/api/v1/blobs/drafts/"))
+      assert(dlUrl.startsWith("/api/v1/blobs/artwork/"))
       assert(draft.latestRevision.file.checksumSha256.map(_.value).contains(Sha256.hex(tinyPdf.toArray)))
       assert(draft.latestRevision.file.sizeBytes == tinyPdf.size.toLong)
       assert(blob._1 == 200)

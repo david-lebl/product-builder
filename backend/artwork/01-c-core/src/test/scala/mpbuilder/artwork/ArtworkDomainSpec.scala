@@ -19,11 +19,10 @@ class ArtworkDomainSpec extends Test[Any]:
     requireEmbeddedFonts = true,
   )
 
-  private val goodFile = AssetFileMetadata(
+  private val goodFile = ArtworkFileUpload(
     fileName = NonEmptyString.unsafe("flyer-v1.pdf"),
     mimeType = NonEmptyString.unsafe("application/pdf"),
     sizeBytes = 2_400_000L,
-    storageKey = NonEmptyString.unsafe("s3://artworks/flyer-v1.pdf"),
   )
 
   private val badSpecs = ExtractedFileSpecs(
@@ -55,11 +54,12 @@ class ArtworkDomainSpec extends Test[Any]:
           ref.update(_ - id)
     }
 
-  private def services: (ArtworkService, EventBus) < Sync =
+  private def services: (ArtworkService, BlobStorage, EventBus) < Sync =
     for
-      bus  <- EventBus.init
-      repo <- inMemoryRepo
-    yield (ArtworkServiceLive.make(repo, bus), bus)
+      bus   <- EventBus.init
+      repo  <- inMemoryRepo
+      blobs <- BlobStorage.inMemory()
+    yield (ArtworkServiceLive.make(repo, blobs, bus), blobs, bus)
 
   "ArtworkDomainSpec" - {
     "PreflightEvaluator catches low DPI, missing bleed, wrong trim size, wrong page count, unembedded fonts, and passes rotated match" in {
@@ -78,8 +78,8 @@ class ArtworkDomainSpec extends Test[Any]:
 
       locally {
         for
-          (svc, bus) <- services
-          queue     <- bus.subscribe
+          (svc, _, bus) <- services
+          queue         <- bus.subscribe
           v1        <- svc.upload(UploadArtworkCmd(artId, owner, ComponentKey.Main, 1, goodFile, badSpecs, Some(a5Req)))
           blockAppr <- svc.approve(artId, opId, overrideWarningsOrFailures = false).either
           chg       <- svc.requestChanges(artId, NonEmptyString.unsafe("Please add 3mm bleed and embed fonts"))
@@ -129,19 +129,19 @@ class ArtworkDomainSpec extends Test[Any]:
       )
 
       for
-        (svc, _)   <- services
-        u1         <- svc.upload(UploadArtworkCmd(draftId1, draftOwn, ComponentKey.Main, 1, fileWithUrls, goodSpecs, Some(a5Req)))
-        u2         <- svc.upload(UploadArtworkCmd(draftId2, draftOwn, ComponentKey.Main, 1, goodFile, goodSpecs, Some(a5Req)))
+        (svc, _, _) <- services
+        u1          <- svc.upload(UploadArtworkCmd(draftId1, draftOwn, ComponentKey.Main, 1, fileWithUrls, goodSpecs, Some(a5Req)))
+        u2          <- svc.upload(UploadArtworkCmd(draftId2, draftOwn, ComponentKey.Main, 1, goodFile, goodSpecs, Some(a5Req)))
         // Delete draft2 succeeds
-        _          <- svc.deleteDraft(draftId2)
-        afterDel   <- svc.getById(draftId2).either
+        _           <- svc.deleteDraft(draftId2)
+        afterDel    <- svc.getById(draftId2).either
         // Reassign draft1 to OrderLineRef succeeds
-        reassigned <- svc.reassignOwner(draftId1, lineOwner)
+        reassigned  <- svc.reassignOwner(draftId1, lineOwner)
         // Deleting an order-owned artwork fails with CannotDeleteNonDraft
-        delBlocked <- svc.deleteDraft(draftId1).either
+        delBlocked  <- svc.deleteDraft(draftId1).either
       yield {
         assert(u1.latestRevision.file.shareableUrl == "https://cdn.printcraft.demo/flyer-v1.pdf")
-        assert(u2.latestRevision.file.shareableUrl == "https://assets.printcraft.demo/s3://artworks/flyer-v1.pdf")
+        assert(u2.latestRevision.file.shareableUrl == s"https://assets.printcraft.demo/artwork/${draftId2.value}/r1-flyer-v1.pdf")
         assert(afterDel == Left(ArtworkError.NotFound(draftId2)))
         assert(reassigned.owner == lineOwner)
         assert(delBlocked == Left(ArtworkError.CannotDeleteNonDraft(draftId1, lineOwner)))

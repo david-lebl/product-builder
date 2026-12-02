@@ -29,6 +29,8 @@ class BlobStorageSpec extends Test[Any]:
       assert(BlobStorage.validateKey("/etc/passwd").isLeft)
       assert(BlobStorage.validateKey("a//b").isLeft)
       assert(BlobStorage.validateKey("a/./b").isLeft)
+      assert(BlobStorage.validateKey("a/.hidden").isLeft)
+      assert(BlobStorage.validateKey("uploads/art.pdf.meta").isLeft)
     }
 
     "in-memory adapter stores, enforces max size, and deletes" in {
