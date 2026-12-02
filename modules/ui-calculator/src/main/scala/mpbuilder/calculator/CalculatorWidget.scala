@@ -7,7 +7,6 @@ import mpbuilder.shared.{CategoryId, Currency, Language}
 import mpbuilder.storefront.StorefrontFacade
 import mpbuilder.ui.calculator.{CalculatorConfig, CalculatorView}
 import mpbuilder.ui.i18n.Translations
-import mpbuilder.ui.port.StorefrontClient
 import mpbuilder.ui.theme.AppTheme
 import org.scalajs.dom
 import scala.scalajs.js
@@ -72,13 +71,13 @@ object CalculatorWidget:
     raw.toOption.flatMap(cfg => clean(cfg.selectDynamic("apiBaseUrl")))
       .orElse(clean(dom.window.asInstanceOf[js.Dynamic].selectDynamic("__API_BASE_URL__")))
 
-  private def bootClient(raw: js.UndefOr[js.Dynamic]): StorefrontClient < Async =
+  private def bootClient(raw: js.UndefOr[js.Dynamic]): StorefrontFacade < Async =
     apiBaseUrl(raw) match
       case Some(base) => Sync.defer(mpbuilder.httpclient.HttpClients.storefront(base))
       case None       => bootSampleClient
 
-  private def bootSampleClient: StorefrontClient < Async =
-    SampleShowcaseRuntime.make().map(rt => StorefrontClient.fromFacade(rt.storefront, rt.otpInbox.codeFor))
+  private def bootSampleClient: StorefrontFacade < Async =
+    SampleShowcaseRuntime.make().map(rt => rt.storefront)
 
   private def copyToClipboard(text: String): Unit < Sync =
     Sync.defer {

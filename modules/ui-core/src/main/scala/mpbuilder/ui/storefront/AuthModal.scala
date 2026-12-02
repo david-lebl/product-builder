@@ -77,7 +77,7 @@ object AuthModal:
                      case Result.Success(ch) =>
                        for
                          _       <- challengeRef.set(Some(ch))
-                         codeOpt <- state.client.demoOtpCode(ch.challengeId)
+                         codeOpt <- state.demoOtpCode(ch.challengeId)
                          _       <- demoOtpRef.set(codeOpt)
                        yield ()
                      case Result.Failure(err) => errorRef.set(Some(err.message))

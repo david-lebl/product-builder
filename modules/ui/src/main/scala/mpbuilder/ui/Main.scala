@@ -9,12 +9,11 @@ import mpbuilder.admin.port.BackofficeClient
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
 import mpbuilder.admin.theme.AdminTheme
 import mpbuilder.backoffice.BackofficeFacade
-import mpbuilder.identity.sample.InMemoryOtpInbox
+import mpbuilder.identity.{OtpChallengeId, OtpCode}
 import mpbuilder.sample.SampleShowcaseRuntime
 import mpbuilder.shared.{Currency, DesignId, Language}
 import mpbuilder.storefront.StorefrontFacade
 import mpbuilder.ui.components.{BrowserPickedFile, FileDropRegistry}
-import mpbuilder.ui.port.StorefrontClient
 import mpbuilder.ui.storefront.{AppRoute, StorefrontApp, StorefrontState}
 import org.scalajs.dom
 import scala.scalajs.js
@@ -46,19 +45,18 @@ object Main extends KyoApp:
       if scala.scalajs.js.isUndefined(v) || v == null then None else Option(v.toString.trim).filter(_.nonEmpty)
     catch case _: Throwable => None
 
-  private def bootSharedClients: (StorefrontClient, BackofficeClient) < Async =
+  /** The storefront, the backoffice, and (static demo only) the OTP inbox lookup. */
+  private type Clients = (StorefrontFacade, BackofficeClient, OtpChallengeId => Option[OtpCode] < Async)
+
+  private def bootSharedClients: Clients < Async =
     apiBaseUrl match
       case Some(base) =>
-        Sync.defer((mpbuilder.httpclient.HttpClients.storefront(base), mpbuilder.httpclient.HttpClients.backoffice(base)))
+        val noDemoOtp: OtpChallengeId => Option[OtpCode] < Async = _ => None
+        Sync.defer((mpbuilder.httpclient.HttpClients.storefront(base), mpbuilder.httpclient.HttpClients.backoffice(base), noDemoOtp))
       case None => bootInMemoryClients
 
-  private def bootInMemoryClients: (StorefrontClient, BackofficeClient) < Async =
-    SampleShowcaseRuntime.make().map { rt =>
-      (
-        StorefrontClient.fromFacade(rt.storefront, rt.otpInbox.codeFor),
-        BackofficeClient.fromFacade(rt.backoffice),
-      )
-    }
+  private def bootInMemoryClients: Clients < Async =
+    SampleShowcaseRuntime.make().map(rt => (rt.storefront, BackofficeClient.fromFacade(rt.backoffice), rt.otpInbox.codeFor))
 
   private def persistLanguage(lang: Language): Unit < Sync =
     Sync.defer {
@@ -372,7 +370,7 @@ object Main extends KyoApp:
 
     for
       clients <- bootSharedClients
-      (sfClient, boClient) = clients
+      (sfClient, boClient, demoOtp) = clients
       appI18n <- AdminTranslations.init(initialLang)
       _       <- UI.runStylesheet(AdminTheme.adminStylesheet)
       _       <- Sync.defer(installDocumentCss())
@@ -397,6 +395,7 @@ object Main extends KyoApp:
                               },
                             onLanguagePersist = persistLanguage,
                             theme = Some(themeCtl),
+                            demoOtpCode = demoOtp,
                           )
                boState <- BackofficeState.init(
                             client = boClient,

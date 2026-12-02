@@ -11,7 +11,6 @@ import mpbuilder.storefront.*
 import mpbuilder.ui.components.{ArtworkComponents, BrowserPickedFile, PriceMatrixStatus, ProductionNoteEditor}
 import mpbuilder.ui.configurator.*
 import mpbuilder.ui.i18n.AppI18n
-import mpbuilder.ui.port.StorefrontClient
 
 enum AppRoute:
   case Catalog
@@ -43,7 +42,9 @@ object AppRoute:
 
 /** Reactive storefront coordinator holding navigation, currency, auth, cart, configurator & account state. */
 final class StorefrontState(
-    val client: StorefrontClient,
+    val client: StorefrontFacade,
+    /** Demo-only OTP inbox lookup, so the static showcase can show the generated code (`None` over HTTP). */
+    val demoOtpCode: OtpChallengeId => Option[OtpCode] < Async,
     val catalogRef: SignalRef[ProductCatalog],
     val listingsRef: SignalRef[List[ShowcaseListing]],
     val i18n: AppI18n,
@@ -697,13 +698,14 @@ final class StorefrontState(
 object StorefrontState:
 
   def init(
-      client: StorefrontClient,
+      client: StorefrontFacade,
       i18n: AppI18n,
       initialCurrency: Currency = Currency.CZK,
       initialRoute: AppRoute = AppRoute.Catalog,
       onRouteChange: AppRoute => Unit < Sync = _ => Kyo.unit,
       onLanguagePersist: Language => Unit < Sync = _ => Kyo.unit,
       theme: Option[mpbuilder.ui.theme.ThemeController] = None,
+      demoOtpCode: OtpChallengeId => Option[OtpCode] < Async = _ => None,
   ): StorefrontState < Async =
     for
       themeCtl    <- theme.fold(mpbuilder.ui.theme.ThemeController.init())(t => Sync.defer(t))
@@ -750,6 +752,7 @@ object StorefrontState:
                      )
       state        = new StorefrontState(
                        client,
+                       demoOtpCode,
                        catalogRef,
                        listingsRef,
                        i18n,

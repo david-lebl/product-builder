@@ -8,7 +8,6 @@ import mpbuilder.shared.*
 import mpbuilder.storefront.*
 import mpbuilder.ui.components.{ArtworkComponents, BrowserPickedFile, PriceMatrixStatus}
 import mpbuilder.ui.i18n.AppI18n
-import mpbuilder.ui.port.StorefrontClient
 
 /** Mutable-friendly draft state for a single component inside the product configurator. */
 final case class DraftComponent(
@@ -84,7 +83,7 @@ enum CartFeedback derives CanEqual:
 
 /** Reactive controller driving the shared Product Configurator (for both Storefront SPA and Calculator Widget). */
 final class ConfiguratorController(
-    val client: StorefrontClient,
+    val client: StorefrontFacade,
     val catalogRef: SignalRef[ProductCatalog],
     val i18n: AppI18n,
     val currency: Signal[Currency],
@@ -305,7 +304,6 @@ final class ConfiguratorController(
   ): Option[ArtworkSubmissionView] < Async =
     for
       d   <- draft.get
-      tok <- sessionToken.current
       expectedTrim = d.specs.dimensions.finishedBoundingBox
       expectedPages = d.specs.binding.map(_.totalPages)
       payload = ArtworkComponents.toUploadPayload(file, expectedTrim, expectedPages)
@@ -317,10 +315,9 @@ final class ConfiguratorController(
                client.uploadDraftArtwork(
                  sessionId = draftSessionId,
                  componentKey = key,
-                 expectedTrim = expectedTrim,
-                 expectedPages = expectedPages,
+                 expectedTrimSize = expectedTrim,
+                 expectedPageCount = expectedPages,
                  payload = payload,
-                 sessionToken = tok,
                )
              )
       out <- res match
@@ -336,7 +333,6 @@ final class ConfiguratorController(
   def attachDesignArtwork(key: ComponentKey, design: DesignArtwork): Option[ArtworkSubmissionView] < Async =
     for
       d   <- draft.get
-      tok <- sessionToken.current
       expectedTrim  = d.specs.dimensions.finishedBoundingBox
       expectedPages = d.specs.binding.map(_.totalPages)
       safeName      = design.name.trim.filter(c => c.isLetterOrDigit || c == ' ' || c == '_' || c == '.' || c == '-').take(60)
@@ -361,10 +357,9 @@ final class ConfiguratorController(
                client.uploadDraftArtwork(
                  sessionId = draftSessionId,
                  componentKey = key,
-                 expectedTrim = expectedTrim,
-                 expectedPages = expectedPages,
+                 expectedTrimSize = expectedTrim,
+                 expectedPageCount = expectedPages,
                  payload = payload,
-                 sessionToken = tok,
                )
              )
       out <- res match
@@ -423,7 +418,7 @@ final class ConfiguratorController(
         specs = d.specs,
       )
 
-  /** Refreshes compatible finishes, parameter limits, and live dual-price quote via `StorefrontClient`. */
+  /** Refreshes compatible finishes, parameter limits, and live dual-price quote via the `StorefrontFacade`. */
   def recompute: Unit < Async =
     for
       d     <- draft.get
@@ -581,7 +576,7 @@ object ConfiguratorController:
     }
 
   def init(
-      client: StorefrontClient,
+      client: StorefrontFacade,
       catalog: ProductCatalog,
       i18n: AppI18n,
       currency: Signal[Currency],

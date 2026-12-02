@@ -13,7 +13,7 @@ import mpbuilder.storefront.http.api.StorefrontApi.{path, seg}
 import mpbuilder.storefront.http.api.StorefrontApiCodecs.given
 
 /** `StorefrontFacade` implemented over HTTP (`/api/v1/storefront`). Drop-in replacement for the
-  * in-memory facade: `StorefrontClient.fromFacade(new HttpStorefrontFacade(…))`.
+  * in-memory facade: the UI takes either.
   */
 final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) extends StorefrontFacade:
 
