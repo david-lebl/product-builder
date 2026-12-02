@@ -108,7 +108,7 @@ object StorefrontTranslators:
           materialId = c.material.id,
           materialName = c.material.name,
           printingMethodId = c.print.map(_.printingMethod.id),
-          inkNotation = c.print.map(_.ink.notation),
+          ink = c.print.map(p => toInkSnapshot(p.ink)),
           finishes = c.finishes.map(toFinishSnapshot),
           flatSize = c.geometry.flatSize,
           finishedSize = c.geometry.finishedSize,
@@ -117,6 +117,28 @@ object StorefrontTranslators:
       },
       specs = toProductSpecSnapshot(product),
       summaryNotes = summaryNotes,
+    )
+
+  def toInkSnapshot(ink: InkConfiguration): InkSnapshot =
+    InkSnapshot(toSideInkSnapshot(ink.front), toSideInkSnapshot(ink.back))
+
+  private def toSideInkSnapshot(side: SideInk): SideInkSnapshot =
+    import SideInkSnapshot as S
+    SideInkSnapshot(
+      process = side.process match
+        case ProcessInk.None             => S.Process.None
+        case ProcessInk.Grayscale        => S.Process.Grayscale
+        case ProcessInk.CMYK             => S.Process.CMYK
+        case ProcessInk.ExtendedGamut(n) => S.Process.ExtendedGamut(n)
+      ,
+      spotColors = side.spotColors,
+      specialInks = side.specialInks.map {
+        case SpecialInk.White            => S.SpecialInk.White
+        case SpecialInk.MetallicGold     => S.SpecialInk.MetallicGold
+        case SpecialInk.MetallicSilver   => S.SpecialInk.MetallicSilver
+        case SpecialInk.ClearSpotVarnish => S.SpecialInk.ClearSpotVarnish
+        case SpecialInk.Fluorescent      => S.SpecialInk.Fluorescent
+      },
     )
 
   /** Bleed when the customer did not choose one: 5 mm for large-format inkjet, 3 mm otherwise. */
