@@ -6,6 +6,7 @@ import mpbuilder.catalog.*
 import mpbuilder.catalog.sample.SampleCatalog
 import mpbuilder.identity.{SessionSubject, SessionToken}
 import mpbuilder.identity.sample.SampleIdentity
+import mpbuilder.notifications.{DeliveryStatus, NotificationKind}
 import mpbuilder.ordering.*
 import mpbuilder.ordering.sample.SampleDeliveryCatalog
 import mpbuilder.platform.PostgresTestSupport
@@ -103,10 +104,14 @@ class PostgresRuntimeSpec extends Test[Any]:
                          order <- rt.backoffice.getOrder(admin.session.token, first.orderId)
                          all   <- rt.backoffice.listOrders(admin.session.token, OrderFilter())
                          guest <- rt.storefront.currentSession(first.guestSession)
-                       yield (order, all.size, guest)
+                         // Nothing dispatched mails in the first run: they wait in the outbox across the restart.
+                         queued <- rt.notifications.listForOrder(first.orderId)
+                         report <- rt.notifications.dispatchDue
+                         sent   <- rt.notifications.listForOrder(first.orderId)
+                       yield (order, all.size, guest, (queued, report, sent))
                      }
                    }
-        (order, total, guest) = second
+        (order, total, guest, (queued, report, sent)) = second
         stored  <- Sync.defer(Files.readAllBytes(blobDir.resolve(first.artworkKey)))
       yield
         assert(first.seededOrders == 4)
@@ -116,6 +121,9 @@ class PostgresRuntimeSpec extends Test[Any]:
         assert(total == 5)
         assert(guest.session.subject.isInstanceOf[SessionSubject.Guest]) // guest sessions survive restarts
         assert(Chunk.from(stored) == pdf)
+        assert(queued.map(_.kind).toSet == Set(NotificationKind.OrderReceived, NotificationKind.OrderAccepted))
+        assert(queued.forall(_.status == DeliveryStatus.Pending))
+        assert(report.sent == 2 && sent.forall(_.status == DeliveryStatus.Sent))
         // restart-safe IDs come from platform.id_sequence (starts at 10000)
         assert(first.orderId.value.stripPrefix("ord-").toLongOption.exists(_ >= 10000L))
     }
