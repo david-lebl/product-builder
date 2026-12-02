@@ -39,3 +39,7 @@ object ApiServer:
     /** OpenAPI tag + summary. */
     def doc(tag: String, summary: String): HttpRoute[In, Out, E] =
       route.metadata(_.tag(tag).summary(summary))
+
+    /** Declares an optional `Authorization` header (`req.fields.authorization`). */
+    inline def authorization: HttpRoute[In & ("authorization" ~ Maybe[String]), Out, E] =
+      route.request(_.headerOpt[String]("authorization", "Authorization"))
