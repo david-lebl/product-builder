@@ -107,65 +107,60 @@ final class StorefrontRoutes private[storefront] (facade: StorefrontFacade):
       .doc(Tags.Auth, "Revoke the session and issue a fresh guest session")
       .handler(req => required(req.fields.authorization).map(tok => ok(facade.logout(tok)))),
     // ── Cart
-    HttpRoute.postRaw(base / "carts").authorization.request(_.bodyJson[CreateCartRequest])
-      .response(_.bodyJson[CartView]).apiErrors
-      .doc(Tags.Cart, "Create (or reset) a cart")
-      .handler { req =>
-        val r = req.fields.body
-        required(req.fields.authorization).map(tok => ok(facade.createCart(tok, r.cartId, r.currency)))
-      },
-    HttpRoute.getRaw(base / "carts" / Capture[CartId]("cartId")).authorization
-      .response(_.bodyJson[CartView]).apiErrors
-      .doc(Tags.Cart, "Get a cart")
-      .handler(req => required(req.fields.authorization).map(tok => ok(facade.getCart(tok, req.fields.cartId)))),
-    HttpRoute.postRaw(base / "carts" / Capture[CartId]("cartId") / "lines")
+    HttpRoute.getRaw(base / "cart").authorization
+      .response(_.bodyJson[CartResponse]).apiErrors
+      .doc(Tags.Cart, "Get the active shopper's cart")
+      .handler(req => required(req.fields.authorization).map(tok => ok(facade.getCart(tok).map(CartResponse.apply)))),
+    HttpRoute.postRaw(base / "cart" / "lines")
       .authorization.request(_.bodyJson[AddToCartRequest])
       .response(_.bodyJson[CartView]).apiErrors
-      .doc(Tags.Cart, "Add a configured product to the cart")
+      .doc(Tags.Cart, "Add a configured product to the active shopper's cart")
       .handler { req =>
         val r = req.fields.body
         required(req.fields.authorization).map(tok =>
-          ok(facade.addConfiguredProductToCart(tok, req.fields.cartId, r.cmd, r.currency, r.speed, r.copies, r.artworkIds, r.productionNote))
+          ok(facade.addConfiguredProductToCart(tok, r.cmd, r.currency, r.speed, r.copies, r.artworkIds, r.productionNote))
         )
       },
-    HttpRoute.putRaw(base / "carts" / Capture[CartId]("cartId") / "lines" / Capture[OrderLineId]("lineId") / "production-note")
+    HttpRoute.putRaw(base / "cart" / "lines" / Capture[OrderLineId]("lineId") / "production-note")
       .authorization.request(_.bodyJson[ProductionNoteRequest])
       .response(_.bodyJson[CartView]).apiErrors
       .doc(Tags.Cart, "Set or clear a cart line's production instructions")
       .handler(req =>
         required(req.fields.authorization).map(tok =>
-          ok(facade.updateCartLineProductionNote(tok, req.fields.cartId, req.fields.lineId, req.fields.body.note))
+          ok(facade.updateCartLineProductionNote(tok, req.fields.lineId, req.fields.body.note))
         )
       ),
-    HttpRoute.patchRaw(base / "carts" / Capture[CartId]("cartId") / "lines" / Capture[OrderLineId]("lineId"))
+    HttpRoute.patchRaw(base / "cart" / "lines" / Capture[OrderLineId]("lineId"))
       .authorization.request(_.bodyJson[UpdateCopiesRequest])
       .response(_.bodyJson[CartView]).apiErrors
       .doc(Tags.Cart, "Change the number of copies of a cart line")
       .handler(req =>
         required(req.fields.authorization).map(tok =>
-          ok(facade.updateCartLineCopies(tok, req.fields.cartId, req.fields.lineId, req.fields.body.copies))
+          ok(facade.updateCartLineCopies(tok, req.fields.lineId, req.fields.body.copies))
         )
       ),
-    HttpRoute.deleteRaw(base / "carts" / Capture[CartId]("cartId") / "lines" / Capture[OrderLineId]("lineId"))
+    HttpRoute.deleteRaw(base / "cart" / "lines" / Capture[OrderLineId]("lineId"))
       .authorization
-      .response(_.bodyJson[CartView]).apiErrors
+      .response(_.bodyJson[CartResponse]).apiErrors
       .doc(Tags.Cart, "Remove a cart line")
-      .handler(req => required(req.fields.authorization).map(tok => ok(facade.removeCartLine(tok, req.fields.cartId, req.fields.lineId)))),
-    HttpRoute.deleteRaw(base / "carts" / Capture[CartId]("cartId") / "lines")
+      .handler(req => required(req.fields.authorization).map(tok => ok(facade.removeCartLine(tok, req.fields.lineId).map(CartResponse.apply)))),
+    HttpRoute.deleteRaw(base / "cart" / "lines")
       .authorization
-      .response(_.bodyJson[CartView]).apiErrors
+      .response(_.status(HttpStatus.NoContent)).apiErrors
       .doc(Tags.Cart, "Remove all cart lines")
-      .handler(req => required(req.fields.authorization).map(tok => ok(facade.clearCart(tok, req.fields.cartId)))),
-    HttpRoute.putRaw(base / "carts" / Capture[CartId]("cartId") / "promo")
+      .handler(req =>
+        required(req.fields.authorization).flatMap(tok => run(facade.clearCart(tok)).andThen(HttpResponse.noContent))
+      ),
+    HttpRoute.putRaw(base / "cart" / "promo")
       .authorization.request(_.bodyJson[ApplyPromoRequest])
       .response(_.bodyJson[CartView]).apiErrors
       .doc(Tags.Cart, "Apply a promo code")
-      .handler(req => required(req.fields.authorization).map(tok => ok(facade.applyCartPromo(tok, req.fields.cartId, req.fields.body.code)))),
-    HttpRoute.deleteRaw(base / "carts" / Capture[CartId]("cartId") / "promo")
+      .handler(req => required(req.fields.authorization).map(tok => ok(facade.applyCartPromo(tok, req.fields.body.code)))),
+    HttpRoute.deleteRaw(base / "cart" / "promo")
       .authorization
-      .response(_.bodyJson[CartView]).apiErrors
+      .response(_.bodyJson[CartResponse]).apiErrors
       .doc(Tags.Cart, "Remove the applied promo code")
-      .handler(req => required(req.fields.authorization).map(tok => ok(facade.removeCartPromo(tok, req.fields.cartId)))),
+      .handler(req => required(req.fields.authorization).map(tok => ok(facade.removeCartPromo(tok).map(CartResponse.apply)))),
     // ── Checkout
     HttpRoute.postRaw(base / "checkout" / "options")
       .authorization.request(_.bodyJson[CheckoutOptionsRequest])
@@ -297,7 +292,6 @@ object StorefrontRoutes:
         .error[NotFound](HttpStatus.NotFound)
         .error[Conflict](HttpStatus.Conflict)
 
-  private given HttpCodec[CartId]      = opaqueCodec(CartId(_), _.value)
   private given HttpCodec[OrderId]     = opaqueCodec(OrderId(_), _.value)
   private given HttpCodec[OrderLineId] = opaqueCodec(OrderLineId(_), _.value)
   private given HttpCodec[ArtworkId]   = opaqueCodec(ArtworkId(_), _.value)

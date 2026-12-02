@@ -32,6 +32,8 @@ class PostgresRuntimeSpec extends Test[Any]:
       artworkKey: String,
       seededOrders: Int,
       guestToken: SessionToken,
+      cartGuestToken: SessionToken,
+      cartDraftId: ArtworkId,
   )
 
   /** Opens a pool on `cfg` (closed with the scope) and wires every PostgreSQL-backed service on it. */
@@ -86,7 +88,19 @@ class PostgresRuntimeSpec extends Test[Any]:
       _       <- bo.acceptOrder(admin.session.token, orderId, None)
       _       <- bo.advanceOrderStage(admin.session.token, orderId, OrderStatus.InProduction, None)
       noted   <- bo.addOrderInternalNote(admin.session.token, orderId, NonEmptyString.unsafe("persist me"))
-    yield FirstRun(orderId, noted.statusHistory, draft.latestRevision.file.storageKey.value, seeded.size, guest.token)
+      cartG   <- sf.startSession
+      cartArt <- sf.uploadDraftArtwork(
+                   cartG.token,
+                   cmd.components.head.key,
+                   Dimension2D.unsafeMm(90, 50),
+                   Some(2),
+                   ArtworkUploadPayload(
+                     fileName = NonEmptyString.unsafe("cart-persist.pdf"),
+                     downloadUrl = Some(NonEmptyString.unsafe(DataUrl.encode("application/pdf", pdf))),
+                   ),
+                 )
+      _       <- sf.addConfiguredProductToCart(cartG.token, cmd, Currency.CZK, artworkIds = Map(cmd.components.head.key -> cartArt.id))
+    yield FirstRun(orderId, noted.statusHistory, draft.latestRevision.file.storageKey.value, seeded.size, guest.token, cartG.token, cartArt.id)
 
   "Phase 3 — facades on PostgreSQL" - {
     "seeded database serves the facades and all state survives a full runtime rebuild".timeout(5.minutes) in {
@@ -97,19 +111,21 @@ class PostgresRuntimeSpec extends Test[Any]:
         second  <- Scope.run {
                      runtime(cfg, blobDir).map { rt =>
                        for
-                         _     <- AppRuntime.seedIfEmpty(rt.db, rt.identity) // must be a no-op now
-                         admin <- rt.backoffice.loginStaff(adminEmail, staffPass)
+                         _         <- AppRuntime.seedIfEmpty(rt.db, rt.identity) // must be a no-op now
+                         admin     <- rt.backoffice.loginStaff(adminEmail, staffPass)
                          order     <- rt.backoffice.getOrder(admin.session.token, first.orderId)
                          all       <- rt.backoffice.listOrders(admin.session.token, OrderFilter())
                          guestSess <- rt.storefront.currentSession(first.guestToken)
-                       yield (order, all.size, guestSess)
+                         cartAfter <- rt.storefront.getCart(first.cartGuestToken)
+                       yield (order, all.size, guestSess, cartAfter)
                      }
                    }
-        (order, total, guestSess) = second
+        (order, total, guestSess, cartAfter) = second
         stored  <- Sync.defer(Files.readAllBytes(blobDir.resolve(first.artworkKey)))
       yield
         assert(first.seededOrders == 4)
         assert(guestSess.isGuest && guestSess.token == first.guestToken)
+        assert(cartAfter.exists(c => c.lines.size == 1 && c.lines.head.artworkIds == Map(ComponentKey.Main -> first.cartDraftId)))
         assert(order.status == OrderStatus.InProduction)
         assert(order.statusHistory == first.history)
         assert(order.internalNotes.exists(_.text.value == "persist me"))
