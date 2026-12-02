@@ -89,6 +89,7 @@ Session-by-session work logs documenting what was done, decisions made, and issu
 
 | Document | Description |
 |----------|-------------|
+| [changelog/2026-12-02-ui-http-cleanups.md](changelog/2026-12-02-ui-http-cleanups.md) | Refactoring — one bearer-header declaration for all routes, `StorefrontClient` port removed (UI uses `StorefrontFacade`), shared `ui-browser` glue |
 | [changelog/2026-12-02-artwork-upload-limits.md](changelog/2026-12-02-artwork-upload-limits.md) | Feature — artwork upload limits: content-sniffed formats, tiered size/revision limits enforced by the artwork service, safe blob serving, upload rate limit, limits as Scala settings |
 | [changelog/2026-12-01-relational-db-columns.md](changelog/2026-12-01-relational-db-columns.md) | Refactoring — identity, customers, ordering, artwork & promo codes persisted in relational tables instead of JSONB aggregates (catalog/pricing configuration stays JSONB) |
 | [changelog/2026-11-27-product-detail-custom-first.md](changelog/2026-11-27-product-detail-custom-first.md) | Feature — product detail leads with "Configure your own" / "Design it online"; presets become a secondary quick start |

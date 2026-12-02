@@ -9,10 +9,10 @@
 
 ```
               Kyo UI (ui / ui-admin / ui-calculator)
-                         │  StorefrontClient / BackofficeClient (unchanged ports)
+                         │  StorefrontFacade / BackofficeClient
           ┌──────────────┴───────────────┐
  Mode A: static (default)        Mode B: window.__API_BASE_URL__ set
- fromFacade(SampleShowcaseRuntime)  fromFacade(HttpStorefrontFacade / HttpBackofficeFacade)
+ SampleShowcaseRuntime facades      HttpStorefrontFacade / HttpBackofficeFacade
                                          │  JSON over HTTP (kyo-schema); fetch in the browser,
                                          │  kyo-http client on the JVM
                                          ▼
@@ -28,8 +28,9 @@
                           └─ PostgreSQL adapters (backend/<ctx>/02-o-db, kyo-sql)
 ```
 
-The facades already speak Kyo (`A < (Async & Abort[E])`), so `StorefrontClient.fromFacade` /
-`BackofficeClient.fromFacade` are plain pass-throughs. The HTTP clients **implement the same facade
+The facades already speak Kyo (`A < (Async & Abort[E])`), so the storefront UI uses `StorefrontFacade` directly
+(the static demo additionally hands `StorefrontState.init` its OTP inbox lookup) and `BackofficeClient.fromFacade`
+is a plain pass-through. The HTTP clients **implement the same facade
 traits**, so the JVM test-suite drives the real server through the very same client code the browser
 uses (only the raw transport differs).
 
