@@ -18,6 +18,7 @@ Core feature specifications — stable documents describing *what* the system do
 | [email-order-option.md](email-order-option.md) | Email order option — pre-filled modal popup for requesting orders via email |
 | [standalone-calculator.md](standalone-calculator.md) | Embeddable price calculator widget — scope, e-mail ordering, indicative (non-promised) lead times, and the two embedding modes |
 | [order-line-product-configuration.md](order-line-product-configuration.md) | What a cart/order line stores about the product (finish sides & settings, orientation, bleed, binding, delivery format) and how it drives the backoffice view and artwork preflight |
+| [company-registry-autofill.md](company-registry-autofill.md) | Czech IČO / DIČ validation and ARES company autofill — rules, `CompanyRegistry` port, endpoints, per-runtime wiring and the backend-vs-frontend decision |
 | [backoffice-customer-management.md](backoffice-customer-management.md) | Backoffice customer list, registration form, and customer detail (header actions, KPI tiles, Profile / Pricing & Terms / Orders / Artworks / Activity tabs) |
 
 ## 🔬 Analysis & Research
@@ -89,6 +90,7 @@ Session-by-session work logs documenting what was done, decisions made, and issu
 
 | Document | Description |
 |----------|-------------|
+| [changelog/2026-12-02-ares-company-autofill-backend.md](changelog/2026-12-02-ares-company-autofill-backend.md) | Feature — IČO / DIČ validation on writes, `CompanyRegistry` port, ARES adapter (JVM + browser), storefront/backoffice lookup routes |
 | [changelog/2026-12-02-shopper-sessions.md](changelog/2026-12-02-shopper-sessions.md) | Refactoring — one server-issued session per storefront client (guest or customer), drafts and the cart owned by the session's `Shopper`, sign-in carries them over, `CartId` removed, session purge & throttling |
 | [changelog/2026-12-02-ui-http-cleanups.md](changelog/2026-12-02-ui-http-cleanups.md) | Refactoring — one bearer-header declaration for all routes, `StorefrontClient` port removed (UI uses `StorefrontFacade`), shared `ui-browser` glue |
 | [changelog/2026-12-02-artwork-upload-limits.md](changelog/2026-12-02-artwork-upload-limits.md) | Feature — artwork upload limits: content-sniffed formats, tiered size/revision limits enforced by the artwork service, safe blob serving, upload rate limit, limits as Scala settings |
