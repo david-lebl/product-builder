@@ -5,6 +5,7 @@ import mpbuilder.api.server.RateLimit
 import mpbuilder.app.http.HttpConfig
 import mpbuilder.artwork.ArtworkStoragePolicy
 import mpbuilder.notifications.{Mailbox, NotificationSettings}
+import mpbuilder.notifications.email.{SmtpConfig, SmtpSecurity}
 import mpbuilder.platform.db.DbConfig
 import mpbuilder.shared.{EmailAddress, Effects}
 
@@ -23,6 +24,8 @@ enum MailMode:
   case Log
   /** Written as `.eml` + `.html` files into a folder, to open in a browser or mail client. */
   case File(dir: Path)
+  /** Sent over SMTP (production, or a local catcher such as Mailpit). */
+  case Smtp(config: SmtpConfig)
 
 enum StorageMode:
   /** Zero-DB local API dev: the in-memory `SampleShowcaseRuntime` behind HTTP. */
@@ -54,11 +57,13 @@ object AppConfig:
     """Usage: backend.app.run [--storage=memory|postgres] [--port=8080] [--host=0.0.0.0]
       |                       [--blob-dir=./data/blobs] [--cors=https://shop.example] [--no-seed]
       |                       [--company-registry=ares|sample]
-      |                       [--mail=log|file] [--mail-dir=./data/mail] [--mail-from=orders@shop.example]
+      |                       [--mail=log|file|smtp] [--mail-dir=./data/mail] [--mail-from=orders@shop.example]
+      |                       [--smtp-host=localhost] [--smtp-port=587] [--smtp-security=starttls|tls|plain]
       |                       [--storefront-url=https://shop.example]
       |
       |Environment (flags win): STORAGE, PORT, HOST, BLOB_DIR, BLOB_PUBLIC_BASE_URL, CORS_ORIGINS (`*` or one origin),
       |                         COMPANY_REGISTRY, MAIL, MAIL_DIR, MAIL_FROM, MAIL_FROM_NAME, MAIL_REPLY_TO, STOREFRONT_URL,
+      |                         SMTP_HOST, SMTP_PORT, SMTP_SECURITY, SMTP_USER, SMTP_PASSWORD (env only),
       |                         DATABASE_URL (postgresql://host:5432/db), DATABASE_USER, DATABASE_PASSWORD, DATABASE_POOL_SIZE
       |""".stripMargin
 
@@ -88,9 +93,37 @@ object AppConfig:
         case "ares"   => CompanyRegistryMode.Ares
         case "sample" => CompanyRegistryMode.Sample
         case other    => Abort.fail(s"Unknown --company-registry=$other\n$usage")
+      def smtp: SmtpConfig < Abort[String] =
+        val security: SmtpSecurity < Abort[String] = setting("smtp-security", "SMTP_SECURITY", "starttls") match
+          case "starttls" => SmtpSecurity.StartTls
+          case "tls"      => SmtpSecurity.Tls
+          case "plain"    => SmtpSecurity.Plain
+          case other      => Abort.fail(s"Unknown --smtp-security=$other\n$usage")
+        val defaultPort = setting("smtp-security", "SMTP_SECURITY", "starttls") match
+          case "tls"   => "465"
+          case "plain" => "25"
+          case _       => "587"
+        val rawPort = setting("smtp-port", "SMTP_PORT", defaultPort)
+        for
+          host <- (flags.get("smtp-host").orElse(env.get("SMTP_HOST")) match
+                    case Some(h) => h: String < Abort[String]
+                    case None    => Abort.fail(s"--mail=smtp requires SMTP_HOST\n$usage"))
+          port <- (rawPort.toIntOption match
+                    case Some(p) => p: Int < Abort[String]
+                    case None    => Abort.fail(s"Invalid SMTP port '$rawPort'"))
+          sec  <- security
+        yield SmtpConfig(
+          host = host,
+          port = port,
+          security = sec,
+          // Credentials come from the environment only, so they never show up in a process list.
+          username = env.get("SMTP_USER").filter(_.nonEmpty),
+          password = env.get("SMTP_PASSWORD").filter(_.nonEmpty),
+        )
       val mail: MailMode < Abort[String] = setting("mail", "MAIL", "log") match
         case "log"  => MailMode.Log
         case "file" => MailMode.File(Paths.get(setting("mail-dir", "MAIL_DIR", "./data/mail")))
+        case "smtp" => smtp.map(MailMode.Smtp(_))
         case other  => Abort.fail(s"Unknown --mail=$other\n$usage")
       def address(flag: String, raw: String): EmailAddress < Abort[String] =
         EmailAddress(raw).toEither.fold(_ => Abort.fail(s"Invalid --$flag=$raw"), identity)

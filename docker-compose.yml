@@ -21,5 +21,15 @@ services:
       timeout: 3s
       retries: 10
 
+  # Local mail catcher for customer e-mails: every mail the API sends shows up at http://localhost:8025
+  #
+  #   docker compose up -d mailpit
+  #   ./mill backend.app.run --mail=smtp --smtp-host=localhost --smtp-port=1025 --smtp-security=plain
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
 volumes:
   printcraft-pg:
