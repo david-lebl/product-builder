@@ -682,6 +682,20 @@ object `ui-editor-core` extends Module {
 }
 
 // ---------------------------------------------------------------------------
+// UI Browser — Scala.js-only DOM glue shared across browser apps
+// (`localStorage`, hash routing, clipboard, mailto:, API base URL, file bridge).
+// ---------------------------------------------------------------------------
+
+object `ui-browser` extends ScalaJSModule {
+  def scalaVersion   = scala3Version
+  def scalaJSVersion = build.scalaJsVersion
+  def scalacOptions  = commonScalacOptions
+  def sources        = Task.Sources(rootDir / "modules" / "ui-browser" / "src" / "main" / "scala")
+  def moduleDeps     = Seq(`ui-core`.js)
+  def mvnDeps        = kyoUiDeps
+}
+
+// ---------------------------------------------------------------------------
 // UI — Static Scala.js Unified Demo SPA (Storefront + #/admin Backoffice)
 // Shares a single in-memory SampleShowcaseRuntime so Storefront orders land
 // immediately in Staff Order Intake.
@@ -694,7 +708,7 @@ object ui extends ScalaJSModule {
   def sources                         = Task.Sources(rootDir / "modules" / "ui" / "src" / "main" / "scala")
   def resources                       = Task.Sources(rootDir / "modules" / "ui" / "src" / "main" / "resources")
   def scalaJSUseMainModuleInitializer = true
-  def moduleDeps                      = Seq(`ui-core`.js, `ui-admin-core`.js, `ui-http-client`.js, backend.sample.js)
+  def moduleDeps                      = Seq(`ui-core`.js, `ui-admin-core`.js, `ui-browser`, `ui-http-client`.js, backend.sample.js)
   def mvnDeps                         = kyoUiDeps
 }
 
@@ -710,7 +724,7 @@ object `ui-admin` extends ScalaJSModule {
   def sources                         = Task.Sources(rootDir / "modules" / "ui-admin" / "src" / "main" / "scala")
   def resources                       = Task.Sources(rootDir / "modules" / "ui-admin" / "src" / "main" / "resources")
   def scalaJSUseMainModuleInitializer = true
-  def moduleDeps                      = Seq(`ui-admin-core`.js, `ui-http-client`.js, backend.sample.js)
+  def moduleDeps                      = Seq(`ui-admin-core`.js, `ui-browser`, `ui-http-client`.js, backend.sample.js)
   def mvnDeps                         = kyoUiDeps
 }
 
@@ -743,7 +757,7 @@ object `ui-calculator` extends ScalaJSModule {
   def sources                       = Task.Sources(rootDir / "modules" / "ui-calculator" / "src" / "main" / "scala")
   def resources                     = Task.Sources(rootDir / "modules" / "ui-calculator" / "src" / "main" / "resources")
   def scalaJSUseMainModuleInitializer = false
-  def moduleDeps                    = Seq(`ui-core`.js, `ui-http-client`.js, backend.sample.js)
+  def moduleDeps                    = Seq(`ui-core`.js, `ui-browser`, `ui-http-client`.js, backend.sample.js)
   def mvnDeps                       = kyoUiDeps
 }
 
