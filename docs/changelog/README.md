@@ -46,6 +46,7 @@ Brief description of what was accomplished in this session.
 
 | Date | Title | PR | Type |
 |------|-------|----|------|
+| 2026-12-02 | [One Session per Storefront Client, One Cart per Shopper](2026-12-02-shopper-sessions.md) | t3/shopper-sessions | refactoring |
 | 2026-12-02 | [UI & HTTP Cleanups](2026-12-02-ui-http-cleanups.md) | t3/storefront-cleanups | refactoring |
 | 2026-12-02 | [Artwork Upload Limits & Safe File Serving](2026-12-02-artwork-upload-limits.md) | t3/artwork-upload-limits | feature |
 | 2026-12-01 | [Relational Persistence for Transactional Contexts](2026-12-01-relational-db-columns.md) | t3/relational-db-columns | refactoring |

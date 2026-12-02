@@ -158,7 +158,7 @@ server instead (CI, or a Docker VM that cannot forward published ports).
 * **Each BFF owns its API**: `01-i-http-api` (cross-compiled DTOs, schemas, URL layout) and `02-i-http`
   (JVM kyo-http routes). The two BFFs compile independently and cannot import each other; route
   constructors are `private[<bff>]` with a public `apply` for the composition root.
-* **Routes are typed kyo-http `HttpRoute`s**: path captures (`Capture[CartId]("cartId")`, decoded through
+* **Routes are typed kyo-http `HttpRoute`s**: path captures (`Capture[OrderId]("orderId")`, decoded through
   the smart constructor), `headerOpt("authorization")`, `bodyJson[T]` / `.response(_.bodyJson[T])`,
   `.metadata(tag, summary)`; the server generates `/openapi.json` from them.
 * **Wire format** = kyo-schema JSON from `backend/json`: case classes as objects, sum types as
@@ -169,8 +169,26 @@ server instead (CI, or a Docker VM that cannot forward published ports).
   in use), else 400. kyo-http maps one concrete error type to one status, so each route module declares one
   envelope case class per status (`BadRequest`, `Unauthorized`, …) with that same wire shape. Clients decode
   the typed error back, so UI error handling is identical in both modes.
-* **Auth** is `Authorization: Bearer <SessionToken>`; optional on storefront pricing/cart/checkout
-  endpoints (enables B2B pricing & prefill), required on `/me/**` and all `/admin/**` except login.
+* **Sessions.** Every storefront client holds exactly one session, sent as `Authorization: Bearer <SessionToken>`.
+  `POST /storefront/session` starts a **guest** session (identity `SessionSubject.Guest(guestId)`, 30-day TTL);
+  `POST /auth/login` and `/auth/otp/verify` take the caller's session and **replace** it with a customer session
+  (24 h), moving the guest's draft artwork and cart to the customer and revoking the guest token (they answer
+  `SignedIn(session, droppedCartLines)`; only customers can sign in here, staff credentials get 403 and the
+  caller keeps their session); `POST /auth/logout`
+  revokes it and returns a fresh guest session; `GET /session` resolves it (401 once expired → start a new one).
+  The session is **required** on everything that reads or writes shopper state (drafts, cart, checkout,
+  `/me/**`); catalog and pricing routes take it optionally (B2B prices). Staff sessions are rejected by the
+  storefront (`NotAShopperSession`, 403) and required on all `/admin/**` except login. The owner of shopper
+  state is the shared-kernel `Shopper` (`Guest(GuestId)` | `Customer(CustomerId)`), derived server-side from
+  the session — clients never send owner ids. `POST /session` is rate-limited (`RateLimit.guestSessions`), and
+  the API server purges revoked and expired sessions at start-up and hourly.
+* **Cart = the session shopper's cart** (`/storefront/cart`, `/cart/lines[/{lineId}]`, `/cart/promo`). Each
+  shopper has at most one (`ordering.carts` keyed by `owner_kind, owner_ref`), and it exists only while it has
+  lines: the first add creates it in the line's currency, removing the last line, `DELETE /cart/lines` (204) or a
+  `FromCart` checkout ends it. `GET /cart`, line removal and promo removal answer `CartResponse(cart: Option)`.
+  An artwork backs at most one cart line (409 otherwise). On sign-in a guest's cart moves to the customer or
+  merges into their existing cart; lines in another currency are reported back (`droppedCartLines`) instead of
+  kept, and carried-over lines keep their guest prices.
 * **CORS** is kyo-http's server-wide policy (preflights answered for every route); one origin or `*`.
 * **Prices are never accepted from the client.** Requests carry configurations (`ConfigureProductCmd`)
   and IDs; the server prices them. Cart lines are priced at add-to-cart time; a quick-order checkout
@@ -197,7 +215,7 @@ server instead (CI, or a Docker VM that cannot forward published ports).
 ### Upload limits & abuse protection
 
 Plain Scala settings, changed by editing and redeploying: `ArtworkStoragePolicy.default` (artwork core, shared by
-the API server and the static demo) and `RateLimit.uploads` (api-kernel). A file-based app config (JSON /
+the API server and the static demo) and `RateLimit.uploads` / `RateLimit.guestSessions` (api-kernel). A file-based app config (JSON /
 HOCON) can come later for the whole app. See
 [analysis/artwork-storage-limits.md](analysis/artwork-storage-limits.md) for the full plan.
 
@@ -212,6 +230,9 @@ HOCON) can come later for the whole app. See
   stored. The HTTP body limit is derived from the policy the server runs with.
 * **Only uploaded bytes are accepted:** `data:` URLs are stored, `blob:` URLs pass through, any other URL
   (`https:` …) is rejected.
+* **Draft ownership:** a draft belongs to the session's shopper (`ArtworkOwner.Draft(shopper)`). Only that
+  shopper can delete it or attach it to a cart line / quick order; checkout fails before the order is placed
+  if an attached artwork is not an unclaimed draft. `ArtworkService.reassignOwner` only moves drafts.
 * **Rate limit:** the upload routes (`POST /artwork/drafts`, `/me/orders/{id}/artwork`, `…/revisions`) share
   a global budget and, when `trustProxyHeaders` is on (only behind a proxy that sets `X-Real-IP` /
   `X-Forwarded-For`), a per-client budget; over budget → `429` with `Retry-After`.
@@ -223,8 +244,6 @@ HOCON) can come later for the whole app. See
 
 * Password hashing is salted SHA-256 (unchanged from the identity core) — switch to Argon2/bcrypt
   before production.
-* `DELETE /artwork/drafts/{id}` and attaching a draft to a cart are not owner-checked yet (drafts are keyed by
-  a client-chosen draft session id) — fixed by the storefront session refactor.
 * Blob downloads are still public (no signed/expiring URLs yet) and nothing expires — artwork storage
   phases 1–2 in [analysis/artwork-storage-limits.md](analysis/artwork-storage-limits.md).
 * Uploads travel as base64 inside JSON (limit derived from the artwork policy); a multipart or presigned upload

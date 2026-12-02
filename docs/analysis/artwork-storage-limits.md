@@ -1,8 +1,8 @@
 # Artwork Storage Limits, Retention & Abuse Prevention
 
-**Status:** Phase 0 upload hardening implemented (2026-12-02): the artwork service owns ingest and the storage
-policy (§4.1). Draft ownership (S3–S5) follows with the storefront session refactor; ledger, quotas and signed
-URLs (phase 1) and phases 2–3 are open.
+**Status:** Phase 0 implemented (2026-12-02): the artwork service owns ingest and the storage policy (§4.1), and
+drafts are owned by the session's shopper (§3.4). Ledger, quotas and signed URLs (phase 1) and phases 2–3 are
+open.
 
 **Decisions (2026-11-29):** retention and limits are code-level settings (plain Scala values such as
 `ArtworkStoragePolicy.default`, changed by redeploying; a file-based config can come later for the whole app), no
@@ -10,7 +10,8 @@ UI · B2B customers get higher quotas and longer retention · no customer notifi
 accepted formats are configured, archives are not accepted · storage stays behind the `BlobStorage` port
 (Google Cloud Storage or on-prem later); no new infrastructure now.
 
-**Phase 0 delivered:** S1 (sniffed types, safe serving), configurable format allowlist, tiered file size and
+**Phase 0 delivered:** S1 (sniffed types, safe serving), S3–S5 (drafts owned by the session's shopper; delete,
+cart, quick order, checkout and `reassignOwner` check it), configurable format allowlist, tiered file size and
 revision caps, 2 MiB image-only previews, external URLs rejected, upload rate limiting, no orphaned blobs on
 rejected uploads or failed writes. Details:
 [backend-persistence-and-http-api.md](../backend-persistence-and-http-api.md#upload-limits--abuse-protection).
@@ -124,6 +125,11 @@ With signed, expiring, attachment-only URLs the platform is useless as a hosting
 retention kicks in — this is the single highest-leverage control.
 
 ### 3.4 Draft ownership
+
+> **Implemented differently (2026-12-02):** every storefront client now holds one server-issued session
+> (guest until sign-in, see [backend-persistence-and-http-api.md](../backend-persistence-and-http-api.md)).
+> Drafts are owned by the session's `Shopper` (`ArtworkOwner.Draft(Guest(guestId) | Customer(customerId))`);
+> signing in moves the guest's drafts to the customer. Quotas count per `Shopper`. The original proposal:
 
 Bind drafts to something the server issued, not a client string:
 
