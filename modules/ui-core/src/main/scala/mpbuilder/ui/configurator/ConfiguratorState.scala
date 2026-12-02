@@ -3,7 +3,7 @@ package mpbuilder.ui.configurator
 import kyo.*
 import mpbuilder.artwork.*
 import mpbuilder.catalog.*
-import mpbuilder.identity.SessionToken
+import mpbuilder.identity.{IdentityError, SessionToken}
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
 import mpbuilder.ui.components.{ArtworkComponents, BrowserPickedFile, PriceMatrixStatus}
@@ -107,7 +107,6 @@ final class ConfiguratorController(
     val productionNote: SignalRef[String],
     /** Last rejected upload per component (cleared by the next successful upload or removal). */
     val artworkUploadIssues: SignalRef[Map[ComponentKey, ArtworkUploadIssue]],
-    val draftSessionId: NonEmptyString = NonEmptyString.unsafe("draft-session-ui"),
 ):
 
   def setDisplayCurrency(cur: Currency): Unit < Async =
@@ -302,70 +301,54 @@ final class ConfiguratorController(
       key: ComponentKey,
       file: BrowserPickedFile,
   ): Option[ArtworkSubmissionView] < Async =
-    for
-      d   <- draft.get
-      expectedTrim = d.specs.dimensions.finishedBoundingBox
-      expectedPages = d.specs.binding.map(_.totalPages)
-      payload = ArtworkComponents.toUploadPayload(file, expectedTrim, expectedPages)
-      // Delete previous draft artwork for this component if replacing
-      _ <- d.artworks.get(key) match
-             case Some(prev) => Abort.run[StorefrontError](client.deleteDraftArtwork(prev.id)).unit
-             case None       => Kyo.unit
-      res <- Abort.run[StorefrontError](
-               client.uploadDraftArtwork(
-                 sessionId = draftSessionId,
-                 componentKey = key,
-                 expectedTrimSize = expectedTrim,
-                 expectedPageCount = expectedPages,
-                 payload = payload,
-               )
-             )
-      out <- res match
-               case Result.Success(view) =>
-                 artworkUploadIssues.updateAndGet(_ - key)
-                   .andThen(draft.updateAndGet(cur => cur.copy(artworks = cur.artworks.updated(key, view), designs = cur.designs - key)))
-                   .map(_ => Some(view))
-               case other =>
-                 artworkUploadIssues.updateAndGet(_.updated(key, ArtworkUploadIssue.from(other.failure.toOption))).map(_ => None)
-    yield out
+    draft.get.flatMap { d =>
+      val payload = ArtworkComponents.toUploadPayload(file, d.specs.dimensions.finishedBoundingBox, d.specs.binding.map(_.totalPages))
+      replaceDraftArtwork(key, payload)(cur => cur.copy(designs = cur.designs - key))
+    }
 
   /** Attaches a Visual Editor design as the component's draft artwork (replacing any previous file). */
   def attachDesignArtwork(key: ComponentKey, design: DesignArtwork): Option[ArtworkSubmissionView] < Async =
+    draft.get.flatMap { d =>
+      val expectedPages = d.specs.binding.map(_.totalPages)
+      val safeName      = design.name.trim.filter(c => c.isLetterOrDigit || c == ' ' || c == '_' || c == '.' || c == '-').take(60)
+      val payload = ArtworkUploadPayload(
+        fileName = NonEmptyString.unsafe(s"${if safeName.isEmpty then "design" else safeName}.design.svg"),
+        mimeType = NonEmptyString.unsafe("image/svg+xml"),
+        sizeBytes = design.proofDataUrl.length.toLong.max(1L),
+        downloadUrl = NonEmptyString(design.proofDataUrl).toOption,
+        previewUrl = NonEmptyString(design.proofDataUrl).toOption,
+        resolutionDpi = design.minimumDpi.getOrElse(300).max(72).min(1200),
+        bleedMm = math.round(design.bleedMm).toInt,
+        // Browser designs are sRGB; the server PDF pipeline converts to the press CMYK profile.
+        colorSpace = ColorSpace.RGB,
+        pageCount = expectedPages.map(_ => design.pageCount),
+        fontsEmbedded = true,
+        trimSizeOverride = Some(design.trimSize),
+      )
+      replaceDraftArtwork(key, payload)(cur => cur.copy(designs = cur.designs.updated(key, design.designId)))
+    }
+
+  /** Uploads `payload` as the component's draft artwork (owned by the session's shopper), discarding the previous
+    * draft. Records the rejection reason on failure. Needs a session: the embeddable calculator has none and
+    * never offers uploads.
+    */
+  private def replaceDraftArtwork(key: ComponentKey, payload: ArtworkUploadPayload)(
+      updateDesigns: DraftConfig => DraftConfig
+  ): Option[ArtworkSubmissionView] < Async =
     for
       d   <- draft.get
-      expectedTrim  = d.specs.dimensions.finishedBoundingBox
-      expectedPages = d.specs.binding.map(_.totalPages)
-      safeName      = design.name.trim.filter(c => c.isLetterOrDigit || c == ' ' || c == '_' || c == '.' || c == '-').take(60)
-      payload = ArtworkUploadPayload(
-                  fileName = NonEmptyString.unsafe(s"${if safeName.isEmpty then "design" else safeName}.design.svg"),
-                  mimeType = NonEmptyString.unsafe("image/svg+xml"),
-                  sizeBytes = design.proofDataUrl.length.toLong.max(1L),
-                  downloadUrl = NonEmptyString(design.proofDataUrl).toOption,
-                  previewUrl = NonEmptyString(design.proofDataUrl).toOption,
-                  resolutionDpi = design.minimumDpi.getOrElse(300).max(72).min(1200),
-                  bleedMm = math.round(design.bleedMm).toInt,
-                  // Browser designs are sRGB; the server PDF pipeline converts to the press CMYK profile.
-                  colorSpace = ColorSpace.RGB,
-                  pageCount = expectedPages.map(_ => design.pageCount),
-                  fontsEmbedded = true,
-                  trimSizeOverride = Some(design.trimSize),
-                )
-      _ <- d.artworks.get(key) match
-             case Some(prev) => Abort.run[StorefrontError](client.deleteDraftArtwork(prev.id)).unit
-             case None       => Kyo.unit
-      res <- Abort.run[StorefrontError](
-               client.uploadDraftArtwork(
-                 sessionId = draftSessionId,
-                 componentKey = key,
-                 expectedTrimSize = expectedTrim,
-                 expectedPageCount = expectedPages,
-                 payload = payload,
-               )
-             )
+      tok <- sessionToken.current
+      res <- Abort.run[StorefrontError] {
+               for
+                 t    <- tok.orFail(StorefrontError.IdentityFailure(IdentityError.SessionNotFound))
+                 _    <- Kyo.foreachDiscard(d.artworks.get(key).toList)(prev => Abort.run[StorefrontError](client.deleteDraftArtwork(t, prev.id)).unit)
+                 view <- client.uploadDraftArtwork(t, key, d.specs.dimensions.finishedBoundingBox, d.specs.binding.map(_.totalPages), payload)
+               yield view
+             }
       out <- res match
                case Result.Success(view) =>
                  artworkUploadIssues.updateAndGet(_ - key)
-                   .andThen(draft.updateAndGet(cur => cur.copy(artworks = cur.artworks.updated(key, view), designs = cur.designs.updated(key, design.designId))))
+                   .andThen(draft.updateAndGet(cur => updateDesigns(cur.copy(artworks = cur.artworks.updated(key, view)))))
                    .map(_ => Some(view))
                case other =>
                  artworkUploadIssues.updateAndGet(_.updated(key, ArtworkUploadIssue.from(other.failure.toOption))).map(_ => None)
@@ -373,10 +356,11 @@ final class ConfiguratorController(
 
   def removeDraftArtwork(key: ComponentKey): Unit < Async =
     for
-      d <- draft.get
-      _ <- d.artworks.get(key) match
-             case Some(existing) => Abort.run[StorefrontError](client.deleteDraftArtwork(existing.id)).unit
-             case None           => Kyo.unit
+      d   <- draft.get
+      tok <- sessionToken.current
+      _   <- Kyo.foreachDiscard(d.artworks.get(key).zip(tok).toList) { case (existing, t) =>
+               Abort.run[StorefrontError](client.deleteDraftArtwork(t, existing.id)).unit
+             }
       _ <- draft.updateAndGet(cur => cur.copy(artworks = cur.artworks - key, designs = cur.designs - key)).unit
       _ <- artworkUploadIssues.updateAndGet(_ - key).unit
     yield ()
@@ -418,7 +402,7 @@ final class ConfiguratorController(
         specs = d.specs,
       )
 
-  /** Refreshes compatible finishes, parameter limits, and live dual-price quote via the `StorefrontFacade`. */
+  /** Refreshes compatible finishes, parameter limits, and live dual-price quote via the storefront facade. */
   def recompute: Unit < Async =
     for
       d     <- draft.get

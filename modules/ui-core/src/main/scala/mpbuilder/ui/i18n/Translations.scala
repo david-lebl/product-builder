@@ -400,6 +400,7 @@ object Translations:
       |auth-submit-password = Sign In
       |auth-demo-accounts = Quick Demo Accounts (password: demo1234)
       |auth-welcome-toast = Signed in as { $name }
+      |auth-welcome-dropped-toast = Signed in as { $name }. Cart items priced in another currency could not be carried over ({ $count }).
       |auth-signed-out-toast = You have been signed out
       |
       |# Account & Order History
@@ -807,6 +808,7 @@ object Translations:
       |auth-submit-password = Přihlásit se
       |auth-demo-accounts = Rychlé demo účty (heslo: demo1234)
       |auth-welcome-toast = Přihlášeno jako { $name }
+      |auth-welcome-dropped-toast = Přihlášeno jako { $name }. Položky košíku v jiné měně nešlo přenést (počet: { $count }).
       |auth-signed-out-toast = Byl(a) jste odhlášen(a)
       |
       |# Můj účet a historie objednávek
