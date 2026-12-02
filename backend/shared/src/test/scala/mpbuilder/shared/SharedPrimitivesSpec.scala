@@ -97,5 +97,19 @@ class SharedPrimitivesSpec extends Test[Any]:
           events <- sub.drain
         yield assert(events == Chunk(TestEvent("order.confirmed", now)))
       }
+
+      "GuestId and Shopper provide validated identity and canonical storage encoding" in {
+        assert(GuestId("  ").isFailure)
+        val guestShopper = Shopper.Guest(GuestId.unsafe("guest-42"))
+        val custShopper  = Shopper.Customer(CustomerId.unsafe("cust-7"))
+        assert(guestShopper.storageKind == Shopper.GuestKind && guestShopper.storageRef == "guest-42")
+        assert(custShopper.storageKind == Shopper.CustomerKind && custShopper.storageRef == "cust-7")
+        assert(guestShopper.guestIdOpt.contains(GuestId.unsafe("guest-42")) && guestShopper.customerIdOpt.isEmpty)
+        assert(custShopper.customerIdOpt.contains(CustomerId.unsafe("cust-7")) && custShopper.guestIdOpt.isEmpty)
+        assert(Shopper.fromStorage(guestShopper.storageKind, guestShopper.storageRef).toEither == Right(guestShopper))
+        assert(Shopper.fromStorage(custShopper.storageKind, custShopper.storageRef).toEither == Right(custShopper))
+        assert(Shopper.fromStorage("Employee", "emp-1").isFailure)
+        assert(Shopper.fromStorage(Shopper.GuestKind, "   ").isFailure)
+      }
     }
   }
