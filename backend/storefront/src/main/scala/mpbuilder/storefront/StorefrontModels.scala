@@ -172,6 +172,7 @@ final case class ShopperSession(
 
 final case class SignedIn(
     session: ShopperSession,
+    droppedCartLines: Int = 0,
 )
 
 // ── Checkout & Order History Models ──────────────────────────────────────────
@@ -189,9 +190,9 @@ final case class QuickOrderItem(
     productionNote: Option[String] = None,
 )
 
-/** Checkout either consumes a shopping cart (clearing it on submit) or orders a single quick item. */
+/** Checkout either consumes the active shopper's cart (clearing it on submit) or orders a single quick item. */
 enum CheckoutSource:
-  case FromCart(cartId: CartId)
+  case Cart
   case QuickSingleLine(item: QuickOrderItem)
 
 final case class CheckoutPrefill(
