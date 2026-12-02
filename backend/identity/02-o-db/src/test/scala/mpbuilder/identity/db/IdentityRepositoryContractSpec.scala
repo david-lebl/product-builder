@@ -40,6 +40,9 @@ class IdentityRepositoryContractSpec extends Test[Any]:
         def findByToken(t: SessionToken): Option[StoredSession] < Async = s.get.map(_.get(t))
         def save(x: StoredSession): Unit < Async                        = s.update(_ + (x.token -> x))
         def revoke(t: SessionToken): Unit < Async                       = s.update(_.updatedWith(t)(_.map(_.copy(revoked = true))))
+        def deleteEnded(cutoff: Instant): Int < Async =
+          s.getAndUpdate(_.filterNot((_, sess) => sess.isEndedAt(cutoff)))
+            .map(_.values.count(_.isEndedAt(cutoff)))
     )
 
   private def postgres: Fresh = PostgresTestSupport.database(List(IdentityDb.migrations)).map(IdentityDb.repositories)
@@ -109,6 +112,59 @@ class IdentityRepositoryContractSpec extends Test[Any]:
         yield
           assert(found.contains(guest))
           assert(rev.exists(_.revoked))
+      }
+
+      "sessions: deleteEnded removes revoked and expired sessions while keeping active ones" in {
+        for
+          repo <- fresh.map(_.sessions)
+          cutoff = now.plusSeconds(3600)
+          revokedAuth = StoredSession(
+                          SessionToken.unsafe("tok-rev"),
+                          SessionSubject.Authenticated(customer, AuthMethod.Password),
+                          now,
+                          now.plusSeconds(7200),
+                          revoked = true,
+                        )
+          expiredGuest = StoredSession(
+                           SessionToken.unsafe("tok-exp-guest"),
+                           SessionSubject.Guest(GuestId.unsafe("guest-exp")),
+                           now,
+                           cutoff.minusSeconds(1),
+                         )
+          boundaryExpired = StoredSession(
+                              SessionToken.unsafe("tok-boundary"),
+                              SessionSubject.Guest(GuestId.unsafe("guest-bnd")),
+                              now,
+                              cutoff,
+                            )
+          activeAuth = StoredSession(
+                         SessionToken.unsafe("tok-act-auth"),
+                         SessionSubject.Authenticated(employee, AuthMethod.Password),
+                         now,
+                         cutoff.plusSeconds(60),
+                       )
+          activeGuest = StoredSession(
+                          SessionToken.unsafe("tok-act-guest"),
+                          SessionSubject.Guest(GuestId.unsafe("guest-act")),
+                          now,
+                          cutoff.plusSeconds(86400),
+                        )
+          _       <- repo.save(revokedAuth)
+          _       <- repo.save(expiredGuest)
+          _       <- repo.save(boundaryExpired)
+          _       <- repo.save(activeAuth)
+          _       <- repo.save(activeGuest)
+          deleted <- repo.deleteEnded(cutoff)
+          r1      <- repo.findByToken(revokedAuth.token)
+          r2      <- repo.findByToken(expiredGuest.token)
+          r3      <- repo.findByToken(boundaryExpired.token)
+          a1      <- repo.findByToken(activeAuth.token)
+          a2      <- repo.findByToken(activeGuest.token)
+        yield
+          assert(deleted == 3)
+          assert(r1.isEmpty && r2.isEmpty && r3.isEmpty)
+          assert(a1.contains(activeAuth))
+          assert(a2.contains(activeGuest))
       }
     }
 

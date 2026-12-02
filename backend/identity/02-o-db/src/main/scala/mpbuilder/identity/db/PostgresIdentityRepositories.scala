@@ -198,6 +198,9 @@ private[identity] final class PostgresSessionRepository(db: Database) extends Se
   override def revoke(token: SessionToken): Unit < Async =
     db.tx(sql"UPDATE identity.sessions SET revoked = TRUE WHERE token = $token".execute).unit
 
+  override def deleteEnded(now: Instant): Int < Async =
+    db.tx(sql"DELETE FROM identity.sessions WHERE revoked = TRUE OR expires_at <= $now".execute.map(_.toInt))
+
 /** PostgreSQL-backed identity repositories. */
 private[identity] final case class IdentityRepositories(
     credentials: CredentialRepository,

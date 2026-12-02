@@ -64,6 +64,10 @@ class IdentityDomainSpec extends Test[Any]:
                        sessRef.update(_ + (session.token -> session))
                      override def revoke(token: SessionToken): Unit < Async =
                        sessRef.update(_.updatedWith(token)(_.map(_.copy(revoked = true))))
+                     override def deleteEnded(now: Instant): Int < Async =
+                       sessRef
+                         .getAndUpdate(_.filterNot((_, s) => s.isEndedAt(now)))
+                         .map(_.values.count(_.isEndedAt(now)))
         lookup = new CustomerAccountLookupPort:
                    override def resolveCustomer(identifier: LoginIdentifier): Option[ResolvedAccount] < Async =
                      identifier match
@@ -206,6 +210,31 @@ class IdentityDomainSpec extends Test[Any]:
           assert(revokedG1 == Left(IdentityError.SessionNotFound))
           assert(expiredG2 == Left(IdentityError.SessionExpired))
           assert(events.isEmpty)
+        }
+      }
+    }
+
+    "purgeEndedSessions deletes revoked and expired sessions while preserving active sessions" in {
+      withFixture(IdentityConfig(otpTtl = 5.minutes, otpMaxAttempts = 3, sessionTtl = 1.hour, guestSessionTtl = 30.days)) { (fx, clock) =>
+        val svc = fx.svc
+        for
+          _       <- svc.registerPasswordCredential(
+                       RegisterPasswordCmd(customerPrincipal, customerPrincipal.email, NonEmptyString.unsafe("pass123"))
+                     )
+          short   <- svc.loginWithPassword(customerPrincipal.email, NonEmptyString.unsafe("pass123"))
+          revoked <- svc.startGuestSession
+          _       <- svc.logout(revoked.token)
+          active  <- svc.startGuestSession
+          _       <- clock.advance(2.hours)
+          purged  <- svc.purgeEndedSessions
+          rShort  <- svc.validateSession(short.token).either
+          rRev    <- svc.validateSession(revoked.token).either
+          rAct    <- svc.validateSession(active.token)
+        yield {
+          assert(purged == 2)
+          assert(rShort == Left(IdentityError.SessionNotFound))
+          assert(rRev == Left(IdentityError.SessionNotFound))
+          assert(rAct.token == active.token)
         }
       }
     }

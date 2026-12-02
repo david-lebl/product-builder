@@ -185,6 +185,7 @@ trait IdentityService:
   def verifyOtp(challengeId: OtpChallengeId, code: OtpCode): AuthSession < (Async & Abort[IdentityError])
   def validateSession(token: SessionToken): AuthSession < (Async & Abort[IdentityError])
   def logout(token: SessionToken): Unit < Async
+  def purgeEndedSessions: Int < Async
 
   // ── Staff directory management ─────────────────────────────────────────────
   def listStaffMembers: List[StaffMemberView] < Async
