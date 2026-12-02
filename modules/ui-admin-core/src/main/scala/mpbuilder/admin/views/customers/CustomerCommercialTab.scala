@@ -105,9 +105,9 @@ private[views] object CustomerCommercialTab:
       )
 
     // ── Payment terms ────────────────────────────────────────────────────────
-    val netEligible = c.status == CustomerStatus.Active && isB2B(c.segment)
+    val netEligible = c.isActiveB2b
     val ineligibleReason: Option[String] =
-      if !isB2B(c.segment) then
+      if !c.segment.isB2b then
         Some(if isCs then "Faktura se splatností je dostupná jen pro firemní a agenturní účty." else "Invoice terms are only available to Business and Agency accounts.")
       else if c.status != CustomerStatus.Active then
         Some(

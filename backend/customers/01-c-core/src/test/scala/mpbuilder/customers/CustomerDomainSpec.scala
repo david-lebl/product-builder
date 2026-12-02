@@ -137,4 +137,26 @@ class CustomerDomainSpec extends Test[Any]:
         }
       }
     }
+
+    "CustomerSegment.isB2b and CustomerView.isActiveB2b classify active B2B customers" in {
+      assert(!CustomerSegment.Individual.isB2b)
+      assert(CustomerSegment.Business.isB2b)
+      assert(CustomerSegment.Agency.isB2b)
+
+      val pendingB2b = Customer.register(
+        RegisterCustomerCmd(CustomerId.unsafe("c-pend"), CustomerSegment.Business, Some(sampleCompany), contact("p@co.cz"), sampleAddress),
+        now,
+      ).toOption.get
+      val activeB2b = pendingB2b.approve(CustomerActor.System, now).toOption.get.toView
+      val suspendedB2b = activeB2b.copy(status = CustomerStatus.Suspended)
+      val activeIndiv = Customer.register(
+        RegisterCustomerCmd(CustomerId.unsafe("c-ind2"), CustomerSegment.Individual, None, contact("i@co.cz"), sampleAddress),
+        now,
+      ).toOption.get.toView
+
+      assert(!pendingB2b.toView.isActiveB2b)
+      assert(activeB2b.isActiveB2b)
+      assert(!suspendedB2b.isActiveB2b)
+      assert(!activeIndiv.isActiveB2b)
+    }
   }

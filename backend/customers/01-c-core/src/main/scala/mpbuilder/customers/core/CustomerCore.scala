@@ -93,7 +93,7 @@ private[customers] final case class Customer(
     )
 
   def updateProfile(cmd: UpdateCustomerProfileCmd, at: Instant): Either[CustomerError, Customer] =
-    val isB2B = segment == CustomerSegment.Business || segment == CustomerSegment.Agency
+    val isB2B = segment.isB2b
     if isB2B && cmd.company.isEmpty then Left(CustomerError.CompanyProfileRequired(segment))
     else if !isB2B && cmd.additionalContacts.exists(_.nonEmpty) then
       Left(CustomerError.MultipleContactsNotAllowed(segment))
@@ -154,7 +154,7 @@ private[customers] final case class Customer(
       case PaymentTerms.NetInvoice(days, limit) =>
         if status != CustomerStatus.Active then
           Left(CustomerError.NetInvoiceNotEligible(id, s"Customer status is $status (must be Active)"))
-        else if segment == CustomerSegment.Individual then
+        else if !segment.isB2b then
           Left(CustomerError.NetInvoiceNotEligible(id, "Individual customers cannot use NetInvoice terms"))
         else if days <= 0 || days > 90 then
           Left(CustomerError.InvalidCreditTerms(s"dueDays must be between 1 and 90, got $days"))
@@ -194,14 +194,14 @@ private[customers] final case class Customer(
 
 private[customers] object Customer:
   def register(cmd: RegisterCustomerCmd, now: Instant): Either[CustomerError, Customer] =
-    val isB2B = cmd.segment == CustomerSegment.Business || cmd.segment == CustomerSegment.Agency
+    val isB2B = cmd.segment.isB2b
     if isB2B && cmd.company.isEmpty then
       Left(CustomerError.CompanyProfileRequired(cmd.segment))
     else if !isB2B && cmd.additionalContacts.nonEmpty then
       Left(CustomerError.MultipleContactsNotAllowed(cmd.segment))
     else
       val initialStatus =
-        if cmd.segment == CustomerSegment.Individual then CustomerStatus.Active
+        if !isB2B then CustomerStatus.Active
         else CustomerStatus.PendingApproval
       val normDefIdx =
         if cmd.shippingAddresses.isEmpty then None
