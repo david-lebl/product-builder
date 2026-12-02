@@ -11,7 +11,7 @@ import mpbuilder.ui.components.CommonComponents.*
 import mpbuilder.ui.theme.AppTheme.*
 import mpbuilder.ui.theme.AppTheme.Palette.*
 
-/** Effectfully initialized reactive state for a single Checkout session (FromCart or QuickSingleLine). */
+/** Effectfully initialized reactive state for a single Checkout session (Cart or QuickSingleLine). */
 final class CheckoutSession(
     val source: CheckoutSource,
     val fullNameRef: SignalRef[String],
@@ -116,10 +116,13 @@ final class CheckoutSession(
       _ <- shipPostalRef.set("")
     yield ()
 
+  private def checkoutCurrency(state: StorefrontState): Currency < Async =
+    CheckoutSession.checkoutCurrency(state, source)
+
   /** Called after the customer signs in on the checkout page: pulls the account prefill and re-prices for the account. */
   def applyAccountPrefill(state: StorefrontState): Unit < Async =
     for
-      cur <- state.currency.get
+      cur <- checkoutCurrency(state)
       tok <- state.session.get.map(_.token)
       res <- Abort.run[StorefrontError](state.facade.getCheckoutOptions(tok, source, cur, None))
       _ <- res match
@@ -143,7 +146,7 @@ final class CheckoutSession(
 
   def refreshPreview(state: StorefrontState): Unit < Async =
     for
-      cNow    <- state.currency.get
+      cNow    <- checkoutCurrency(state)
       tNow    <- state.session.get.map(_.token)
       promo   <- promoOverride.get.map(s => Option(s.trim).filter(_.nonEmpty))
       optsRes <- Abort.run[StorefrontError](state.facade.getCheckoutOptions(tNow, source, cNow, promo))
@@ -176,7 +179,7 @@ final class CheckoutSession(
     */
   def applyPromo(state: StorefrontState): Unit < Async =
     source match
-      case CheckoutSource.FromCart(_) =>
+      case CheckoutSource.Cart =>
         for
           code <- promoOverride.get.map(_.trim)
           _    <- if code.isEmpty then state.removeCartPromo else state.applyCartPromo(code)
@@ -283,9 +286,19 @@ object ShippingChoice:
 
 object CheckoutSession:
 
+  private[storefront] def checkoutCurrency(state: StorefrontState, source: CheckoutSource): Currency < Async =
+    source match
+      case CheckoutSource.Cart =>
+        for
+          cartOpt  <- state.cart.get
+          fallback <- state.currency.get
+        yield cartOpt.map(_.currency).getOrElse(fallback)
+      case CheckoutSource.QuickSingleLine(item) =>
+        Kyo.lift(item.currency)
+
   def init(state: StorefrontState, source: CheckoutSource): CheckoutSession < Async =
     for
-      cur            <- state.currency.get
+      cur            <- checkoutCurrency(state, source)
       tok            <- state.session.get.map(_.token)
       initialOptsRes <- Abort.run[StorefrontError](state.facade.getCheckoutOptions(tok, source, cur, None))
       initOpts        = initialOptsRes.toMaybe.toOption
@@ -314,8 +327,8 @@ object CheckoutSession:
       selectedDeliv   <- Signal.initRef[Option[DeliveryOptionQuote]](initDelivOpt)
       selectedPay     <- Signal.initRef[PaymentMethod](initPayOpt)
       cartPromo       <- source match
-                           case CheckoutSource.FromCart(_) => state.cart.get.map(_.flatMap(_.appliedPromoCode).getOrElse(""))
-                           case _                          => Kyo.lift("")
+                           case CheckoutSource.Cart => state.cart.get.map(_.flatMap(_.appliedPromoCode).getOrElse(""))
+                           case _                   => Kyo.lift("")
       promoOverride   <- Signal.initRef(cartPromo)
       noteRef         <- Signal.initRef("")
       previewRef      <- Signal.initRef[Option[CheckoutPreview]](None)

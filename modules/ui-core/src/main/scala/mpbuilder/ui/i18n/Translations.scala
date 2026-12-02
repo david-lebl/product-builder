@@ -312,6 +312,10 @@ object Translations:
       |cart-tax = VAT
       |cart-total-gross = Total incl. VAT
       |cart-checkout-cta = Proceed to Checkout
+      |cart-error-artwork-in-cart = This artwork file is already attached to another cart item.
+      |cart-error-currency-mismatch = Your cart uses { $cartCurrency }. Clear the cart or switch currency back to add { $itemCurrency } items.
+      |cart-error-empty = Your cart is empty.
+      |cart-error-draft-not-found = The uploaded artwork draft is no longer available. Please upload it again.
       |
       |# Checkout
       |checkout-title = Checkout
@@ -402,6 +406,7 @@ object Translations:
       |auth-submit-password = Sign In
       |auth-demo-accounts = Quick Demo Accounts (password: demo1234)
       |auth-welcome-toast = Signed in as { $name }
+      |auth-welcome-dropped-cart-toast = Signed in as { $name }. { $count } item(s) from your guest cart used a different currency and were not merged.
       |auth-signed-out-toast = You have been signed out
       |
       |# Account & Order History
@@ -721,6 +726,10 @@ object Translations:
       |cart-tax = DPH
       |cart-total-gross = Celkem s DPH
       |cart-checkout-cta = Přejít k pokladně
+      |cart-error-artwork-in-cart = Tento tiskový soubor je již přiřazen k jiné položce v košíku.
+      |cart-error-currency-mismatch = Váš košík používá měnu { $cartCurrency }. Chcete-li přidat položky v měně { $itemCurrency }, vyprázdněte košík nebo přepněte měnu zpět.
+      |cart-error-empty = Váš košík je prázdný.
+      |cart-error-draft-not-found = Nahraný návrh tiskových dat již není k dispozici. Nahrajte jej prosím znovu.
       |
       |# Pokladna
       |checkout-title = Dokončení objednávky
@@ -811,6 +820,7 @@ object Translations:
       |auth-submit-password = Přihlásit se
       |auth-demo-accounts = Rychlé demo účty (heslo: demo1234)
       |auth-welcome-toast = Přihlášeno jako { $name }
+      |auth-welcome-dropped-cart-toast = Přihlášeno jako { $name }. Počet položek z dočasného košíku v jiné měně, které nebyly sloučeny: { $count }.
       |auth-signed-out-toast = Byl(a) jste odhlášen(a)
       |
       |# Můj účet a historie objednávek

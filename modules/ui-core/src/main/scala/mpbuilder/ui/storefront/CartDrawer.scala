@@ -47,10 +47,13 @@ object CartDrawer:
             div.style(Style.column.gap(16.px).padding(18.px, 20.px).flexGrow(1.0))(
               contentSignal.render { case ((cartOpt, errOpt), lang) =>
                 cartOpt match
-                  case Some(cart) if cart.lines.nonEmpty =>
+                  case Some(cart) =>
                     renderNonEmptyCart(state, cart, errOpt, promoInput, lang)
-                  case _ =>
+                  case None =>
                     div.style(Style.column.align(Alignment.center).textAlign(TextAlign.center).gap(10.px).padding(40.px, 12.px))(
+                      errOpt
+                        .map(msg => div.style(Style.fontSize(12.px).color(roseInk).fontWeight(FontWeight.w600))(msg))
+                        .getOrElse(UI.empty),
                       h3(state.i18n.t("cart-empty-title")).style(Style.margin(0.px).fontSize(17.px).color(ink)),
                       p(state.i18n.t("cart-empty-desc")).style(mutedText.margin(0.px)),
                       button
@@ -77,7 +80,7 @@ object CartDrawer:
     div.style(Style.column.gap(16.px))(
       // Cart Lines
       div.style(Style.column.gap(10.px))(
-        cart.lines.map { line =>
+        cart.lines.toList.map { line =>
           val firstComp = line.product.components.head
           div.style(Style.column.gap(8.px).padding(14.px).rounded(12.px).border(1.px, Palette.border).bg(surfaceAlt))(
             div.style(rowBetween)(
