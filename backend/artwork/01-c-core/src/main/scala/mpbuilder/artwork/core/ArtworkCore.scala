@@ -214,9 +214,10 @@ private[artwork] object ArtworkSubmission:
 
 private[artwork] trait ArtworkRepository:
   def findById(id: ArtworkId): Option[ArtworkSubmission] < Async
-  def findByOwner(owner: ArtworkOwner): List[ArtworkSubmission] < Async = Kyo.lift(Nil)
+  def findByOwner(owner: ArtworkOwner): List[ArtworkSubmission] < Async
   def save(submission: ArtworkSubmission): Unit < Async
-  def delete(id: ArtworkId): Unit < Async = Kyo.unit
+  def delete(id: ArtworkId): Unit < Async
+  def reassignDraftOwner(from: Shopper, to: Shopper): Int < Async
 
 private[artwork] final class ArtworkServiceLive(
     repo: ArtworkRepository,
@@ -424,15 +425,22 @@ private[artwork] final class ArtworkServiceLive(
   ): ArtworkSubmissionView < (Async & Abort[ArtworkError]) =
     for
       sub <- repo.findById(artworkId).someOrFail(ArtworkError.NotFound(artworkId))
+      _   <- sub.owner match
+               case _: ArtworkOwner.Draft => Kyo.unit
+               case other                 => Abort.fail(ArtworkError.NotADraft(artworkId, other))
       upd = sub.withOwner(newOwner)
       _ <- repo.save(upd)
     yield upd.toView
+
+  override def transferDrafts(from: Shopper, to: Shopper): Int < Async =
+    if from == to then Kyo.lift(0)
+    else repo.reassignDraftOwner(from, to)
 
   override def deleteDraft(artworkId: ArtworkId): Unit < (Async & Abort[ArtworkError]) =
     for
       sub <- repo.findById(artworkId).someOrFail(ArtworkError.NotFound(artworkId))
       _   <- sub.owner match
-        case _: ArtworkOwner.DraftSession =>
+        case _: ArtworkOwner.Draft =>
           val keys = sub.revisions.toList.map(_.file.storageKey.value)
           repo.delete(artworkId) *>
             Kyo.foreachDiscard(keys)(k => blobs.delete(k).ignore *> blobs.delete(s"$k.preview").ignore)

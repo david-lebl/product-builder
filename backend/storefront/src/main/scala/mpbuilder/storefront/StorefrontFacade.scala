@@ -723,7 +723,7 @@ final class StorefrontFacadeLive(
                        .upload(
                          UploadArtworkCmd(
                            artworkId = artId,
-                           owner = ArtworkOwner.DraftSession(sessionId),
+                           owner = ArtworkOwner.Draft(Shopper.Guest(GuestId.unsafe(sessionId.value))),
                            componentKey = componentKey,
                            file = toFileUpload(payload),
                            extractedSpecs = ExtractedFileSpecs(

@@ -423,7 +423,7 @@ class StorefrontFacadeSpec extends Test[Any]:
                       ),
                     )
       yield {
-        assert(draftArt.owner == ArtworkOwner.DraftSession(draftSess))
+        assert(draftArt.owner == ArtworkOwner.Draft(Shopper.Guest(GuestId.unsafe(draftSess.value))))
         assert(arts1.size == 1)
         assert(arts1.head.id == draftArt.id)
         assert(arts1.head.owner == ArtworkOwner.OrderLineRef(orderId, 0))
