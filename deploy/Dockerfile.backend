@@ -1,0 +1,40 @@
+# PrintCraft Studio — Backend API Runtime Image (JDK 25 / Kyo HTTP + PostgreSQL)
+#
+# Prerequisites (built on host or CI runner before `docker build`):
+#   ./mill backend.app.assembly
+#
+# Build:
+#   docker build -f deploy/Dockerfile.backend -t printcraft-backend .
+FROM eclipse-temurin:25-jre-noble
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN groupadd --system --gid 10001 app \
+    && useradd --system --uid 10001 --gid app --home-dir /app --no-create-home app \
+    && mkdir -p /app /data/blobs \
+    && chown -R app:app /app /data
+
+WORKDIR /app
+
+ARG JAR_PATH=out/backend/app/assembly.dest/out.jar
+COPY --chown=app:app ${JAR_PATH} /app/printcraft-backend.jar
+
+USER app
+
+ENV STORAGE=postgres \
+    HOST=0.0.0.0 \
+    PORT=8080 \
+    BLOB_DIR=/data/blobs \
+    BLOB_PUBLIC_BASE_URL=/api/v1/blobs \
+    CORS_ORIGINS=* \
+    SEED_DEMO_DATA=true \
+    JAVA_OPTS="-XX:MaxRAMPercentage=75.0 --enable-native-access=ALL-UNNAMED"
+
+EXPOSE 8080
+
+HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=3 \
+    CMD curl -fsS "http://127.0.0.1:${PORT}/readyz" >/dev/null || exit 1
+
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/printcraft-backend.jar \"$@\"", "--"]

@@ -1,0 +1,24 @@
+# Local override for testing the staging Docker stack without Cloudflare Tunnel.
+#
+# Usage (after building local images with `./scripts/build-docker.sh --fast`):
+#   POSTGRES_PASSWORD=local docker compose -f deploy/staging/docker-compose.yml -f deploy/staging/docker-compose.local.yml up
+#
+# Then open:
+#   http://localhost:8088/            (Storefront)
+#   http://localhost:8088/admin/      (Standalone Backoffice)
+#   http://localhost:8088/editor/     (Design Studio)
+#   http://localhost:8088/calculator/ (Calculator Widget)
+#   http://localhost:8088/docs        (Swagger UI)
+services:
+  backend:
+    image: ${IMAGE_REGISTRY:-local}/product-builder-backend:${IMAGE_TAG:-local}
+
+  web:
+    image: ${IMAGE_REGISTRY:-local}/product-builder-web:${IMAGE_TAG:-local}
+    ports:
+      - "${LOCAL_PORT:-8088}:80"
+
+  # Disable cloudflared during local testing by moving it to an opt-in profile.
+  cloudflared:
+    profiles:
+      - tunnel
