@@ -19,12 +19,14 @@ class ArtworkDomainSpec extends Test[Any]:
     requireEmbeddedFonts = true,
   )
 
-  private val goodFile = AssetFileMetadata(
+  /** Metadata only (no bytes): nothing is stored, the declared type and size are kept. */
+  private val goodFile = FileUpload(
     fileName = NonEmptyString.unsafe("flyer-v1.pdf"),
-    mimeType = NonEmptyString.unsafe("application/pdf"),
-    sizeBytes = 2_400_000L,
-    storageKey = NonEmptyString.unsafe("s3://artworks/flyer-v1.pdf"),
+    declaredMimeType = NonEmptyString.unsafe("application/pdf"),
+    declaredSizeBytes = 2_400_000L,
   )
+
+  private val pdfUrl = NonEmptyString.unsafe(DataUrl.encode("application/pdf", Chunk.from("%PDF-1.7\n%%EOF".getBytes("UTF-8"))))
 
   private val badSpecs = ExtractedFileSpecs(
     resolutionDpi = 120,                   // FAIL (< 200)
@@ -55,11 +57,21 @@ class ArtworkDomainSpec extends Test[Any]:
           ref.update(_ - id)
     }
 
-  private def services: (ArtworkService, EventBus) < Sync =
+  private def servicesWith(policy: ArtworkStoragePolicy): (ArtworkService, EventBus, BlobStorage) < Sync =
     for
-      bus  <- EventBus.init
-      repo <- inMemoryRepo
-    yield (ArtworkServiceLive.make(repo, bus), bus)
+      bus   <- EventBus.init
+      repo  <- inMemoryRepo
+      blobs <- BlobStorage.inMemory()
+    yield (ArtworkServiceLive.make(repo, bus, blobs, policy), bus, blobs)
+
+  private def services: (ArtworkService, EventBus) < Sync =
+    servicesWith(ArtworkStoragePolicy.default).map((svc, bus, _) => (svc, bus))
+
+  private def upload(id: ArtworkId, owner: ArtworkOwner, file: FileUpload = goodFile, specs: ExtractedFileSpecs = goodSpecs) =
+    UploadArtworkCmd(id, owner, ComponentKey.Main, file, specs, Some(a5Req), Uploader.Standard)
+
+  private def revision(id: ArtworkId, file: FileUpload = goodFile, uploader: Uploader = Uploader.Standard) =
+    UploadRevisionCmd(id, file, goodSpecs, Some(a5Req), uploader)
 
   "ArtworkDomainSpec" - {
     "PreflightEvaluator catches low DPI, missing bleed, wrong trim size, wrong page count, unembedded fonts, and passes rotated match" in {
@@ -80,19 +92,12 @@ class ArtworkDomainSpec extends Test[Any]:
         for
           (svc, bus) <- services
           queue     <- bus.subscribe
-          v1        <- svc.upload(UploadArtworkCmd(artId, owner, ComponentKey.Main, 1, goodFile, badSpecs, Some(a5Req)))
+          v1        <- svc.upload(upload(artId, owner, specs = badSpecs))
           blockAppr <- svc.approve(artId, opId, overrideWarningsOrFailures = false).either
           chg       <- svc.requestChanges(artId, NonEmptyString.unsafe("Please add 3mm bleed and embed fonts"))
-          v2        <- svc.uploadRevision(
-                         UploadRevisionCmd(
-                           artId,
-                           goodFile.copy(fileName = NonEmptyString.unsafe("flyer-v2.pdf")),
-                           goodSpecs,
-                           Some(a5Req),
-                         )
-                       )
+          v2        <- svc.uploadRevision(revision(artId, goodFile.copy(fileName = NonEmptyString.unsafe("flyer-v2.pdf"))))
           approved  <- svc.approve(artId, opId)
-          noMoreRev <- svc.uploadRevision(UploadRevisionCmd(artId, goodFile, goodSpecs, Some(a5Req))).either
+          noMoreRev <- svc.uploadRevision(revision(artId)).either
           events    <- queue.drain
           ev1        = events(0)
           ev2        = events(1)
@@ -124,14 +129,14 @@ class ArtworkDomainSpec extends Test[Any]:
       val draftOwn  = ArtworkOwner.DraftSession(NonEmptyString.unsafe("sess-42"))
       val lineOwner = ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-42"), lineIndex = 0)
       val fileWithUrls = goodFile.copy(
-        downloadUrl = Some(NonEmptyString.unsafe("https://cdn.printcraft.demo/flyer-v1.pdf")),
+        downloadUrl = Some(NonEmptyString.unsafe("blob:https://shop.example/flyer-v1")),
         previewUrl = Some(NonEmptyString.unsafe("data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=")),
       )
 
       for
         (svc, _)   <- services
-        u1         <- svc.upload(UploadArtworkCmd(draftId1, draftOwn, ComponentKey.Main, 1, fileWithUrls, goodSpecs, Some(a5Req)))
-        u2         <- svc.upload(UploadArtworkCmd(draftId2, draftOwn, ComponentKey.Main, 1, goodFile, goodSpecs, Some(a5Req)))
+        u1         <- svc.upload(upload(draftId1, draftOwn, fileWithUrls))
+        u2         <- svc.upload(upload(draftId2, draftOwn))
         // Delete draft2 succeeds
         _          <- svc.deleteDraft(draftId2)
         afterDel   <- svc.getById(draftId2).either
@@ -140,11 +145,69 @@ class ArtworkDomainSpec extends Test[Any]:
         // Deleting an order-owned artwork fails with CannotDeleteNonDraft
         delBlocked <- svc.deleteDraft(draftId1).either
       yield {
-        assert(u1.latestRevision.file.shareableUrl == "https://cdn.printcraft.demo/flyer-v1.pdf")
-        assert(u2.latestRevision.file.shareableUrl == "https://assets.printcraft.demo/s3://artworks/flyer-v1.pdf")
+        assert(u1.latestRevision.file.shareableUrl == "blob:https://shop.example/flyer-v1")
+        assert(u2.latestRevision.file.shareableUrl == "https://assets.printcraft.demo/artwork/art-draft-2/r1-flyer-v1.pdf")
         assert(afterDel == Left(ArtworkError.NotFound(draftId2)))
         assert(reassigned.owner == lineOwner)
         assert(delBlocked == Left(ArtworkError.CannotDeleteNonDraft(draftId1, lineOwner)))
       }
+    }
+
+    "uploadRevision caps revisions per uploader tier (staff are not capped); a capped revision stores nothing" in {
+      val id     = ArtworkId.unsafe("art-capped")
+      val owner  = ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-7"), lineIndex = 0)
+      val policy = ArtworkStoragePolicy.default.copy(standard = ArtworkStoragePolicy.default.standard.copy(maxRevisionsPerArtwork = 2))
+      val withBytes = goodFile.copy(downloadUrl = Some(pdfUrl))
+      for
+        (svc, _, blobs) <- servicesWith(policy)
+        _               <- svc.upload(upload(id, owner, withBytes))
+        second          <- svc.uploadRevision(revision(id, withBytes))
+        third           <- svc.uploadRevision(revision(id, withBytes)).either
+        orphan          <- blobs.get("artwork/art-capped/r3-flyer-v1.pdf")
+        staff           <- svc.uploadRevision(revision(id, withBytes, Uploader.Staff))
+      yield {
+        assert(second.revisionCount == 2)
+        assert(third == Left(ArtworkError.TooManyRevisions(id, 2)))
+        assert(orphan.isEmpty)
+        assert(staff.revisionCount == 3)
+      }
+    }
+
+    "stored files: refused formats and failed records leave nothing behind; deleting a draft removes its files" in {
+      val draft = ArtworkOwner.DraftSession(NonEmptyString.unsafe("sess-9"))
+      val html  = NonEmptyString.unsafe(DataUrl.encode("text/html", Chunk.from("<html><script>x</script></html>".getBytes("UTF-8"))))
+      for
+        (svc, _, blobs) <- servicesWith(ArtworkStoragePolicy.default)
+        refused         <- svc.upload(upload(ArtworkId.unsafe("art-html"), draft, goodFile.copy(downloadUrl = Some(html)))).either
+        noHtml          <- blobs.get("artwork/art-html/r1-flyer-v1.pdf")
+        badIndex        <- svc.upload(upload(ArtworkId.unsafe("art-bad"), draft, goodFile.copy(downloadUrl = Some(pdfUrl))).copy(versionIndex = 0)).either
+        noBad           <- blobs.get("artwork/art-bad/r1-flyer-v1.pdf")
+        kept            <- svc.upload(upload(ArtworkId.unsafe("art-ok"), draft, goodFile.copy(downloadUrl = Some(pdfUrl))))
+        stored          <- blobs.get("artwork/art-ok/r1-flyer-v1.pdf")
+        _               <- svc.deleteDraft(kept.id)
+        deleted         <- blobs.get("artwork/art-ok/r1-flyer-v1.pdf")
+      yield {
+        assert(refused.left.exists { case ArtworkError.FileRejected(_: BlobError.UnsupportedFormat) => true; case _ => false })
+        assert(noHtml.isEmpty)
+        assert(badIndex == Left(ArtworkError.InvalidVersionIndex(0)))
+        assert(noBad.isEmpty)
+        assert(kept.latestRevision.file.mimeType.value == "application/pdf")
+        assert(stored.isDefined)
+        assert(deleted.isEmpty)
+      }
+    }
+
+    "storage policy: defaults are sane, B2B gets more, ingest rules and request ceiling derive from it" in {
+      val p = ArtworkStoragePolicy.default
+      assert(p.allowedFormats.nonEmpty && p.maxPreviewBytes > 0 && p.standard.maxFileBytes > 0)
+      assert(p.standard.maxRevisionsPerArtwork >= 1)
+      assert(p.maxUploadRequestBytes <= Int.MaxValue)
+      assert(p.b2b.maxFileBytes > p.standard.maxFileBytes)
+      assert(p.b2b.maxRevisionsPerArtwork > p.standard.maxRevisionsPerArtwork)
+      assert(p.revisionCap(Uploader.B2b).contains(p.b2b.maxRevisionsPerArtwork) && p.revisionCap(Uploader.Staff).isEmpty)
+      assert(p.maxFileBytes(Uploader.Staff) == p.b2b.maxFileBytes)
+      assert(p.ingestRules(Uploader.Standard).original.maxBytes == p.standard.maxFileBytes)
+      assert(p.ingestRules(Uploader.Standard).preview.allowedFormats == p.previewFormats.toSet)
+      assert(p.maxUploadRequestBytes > p.b2b.maxFileBytes * 4 / 3)
     }
   }

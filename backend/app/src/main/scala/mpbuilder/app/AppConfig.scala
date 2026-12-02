@@ -2,6 +2,7 @@ package mpbuilder.app
 
 import kyo.*
 import mpbuilder.app.http.HttpConfig
+import mpbuilder.artwork.ArtworkStoragePolicy
 import mpbuilder.platform.db.DbConfig
 import mpbuilder.shared.Effects
 
@@ -21,6 +22,8 @@ final case class AppConfig(
     /** Public URL prefix under which stored blobs are served (`GET /api/v1/blobs/<key>`). */
     blobPublicBaseUrl: String,
     seed: Boolean,
+    /** Upload limits and accepted formats (code-level settings: `ArtworkStoragePolicy.default`). */
+    artworkPolicy: ArtworkStoragePolicy = ArtworkStoragePolicy.default,
 )
 
 object AppConfig:

@@ -213,7 +213,6 @@ final class StorefrontFacadeLive(
     orderService: OrderService,
     manufacturingService: ManufacturingService,
     idSequence: IdSequence,
-    blobStorage: BlobStorage,
     currencyConversion: CurrencyConversionService = CurrencyConversionService.make(),
 ) extends StorefrontFacade:
 
@@ -716,37 +715,23 @@ final class StorefrontFacadeLive(
     val req      = buildPreflightRequirement(expectedTrimSize, expectedPageCount, orderedBleed = None)
     for
       artId <- nextArtworkId
-      file  <- assetFile(s"drafts/${sessionId.value}/${artId.value}-${sanitizeFileSegment(payload.fileName.value)}", payload)
       view  <- artworkService
                  .upload(
                    UploadArtworkCmd(
                      artworkId = artId,
                      owner = ArtworkOwner.DraftSession(sessionId),
                      componentKey = componentKey,
-                     file = file,
-                     extractedSpecs = ExtractedFileSpecs(
-                       resolutionDpi = payload.resolutionDpi,
-                       trimSize = trimSize,
-                       bleed = NonNegativeMm.unsafe(payload.bleedMm.max(0)),
-                       colorSpace = payload.colorSpace,
-                       pageCount = pageCnt,
-                       fontsEmbedded = payload.fontsEmbedded,
-                       hasUnflattenedTransparency = payload.hasUnflattenedTransparency,
-                     ),
+                     file = payload.file,
+                     extractedSpecs = payload.extractedSpecs(trimSize, pageCnt),
                      requirement = Some(req),
+                     uploader = Uploader.Standard,
                    )
                  )
                  .mapAbort(StorefrontError.ArtworkFailure.apply)
     yield view
 
   override def deleteDraftArtwork(artworkId: ArtworkId): Unit < (Async & Abort[StorefrontError]) =
-    for
-      existing <- artworkService.getById(artworkId).orNone
-      _        <- artworkService.deleteDraft(artworkId).mapAbort(StorefrontError.ArtworkFailure.apply)
-      // Best-effort cleanup of stored print files & previews of the discarded draft.
-      keys      = existing.toList.flatMap(_.revisions.map(_.file.storageKey.value))
-      _        <- Kyo.foreachDiscard(keys)(k => blobStorage.delete(k).ignore *> blobStorage.delete(s"$k.preview").ignore)
-    yield ()
+    artworkService.deleteDraft(artworkId).mapAbort(StorefrontError.ArtworkFailure.apply)
 
   override def listOrderArtworks(
       sessionToken: SessionToken,
@@ -785,24 +770,16 @@ final class StorefrontFacadeLive(
                  val req      = buildPreflightRequirement(comp.finishedSize, Some(expPages), Some(line.product.bleed))
                  for
                    artId <- nextArtworkId
-                   file  <- assetFile(s"uploads/${orderId.value}/${artId.value}-${sanitizeFileSegment(payload.fileName.value)}", payload)
                    view  <- artworkService
                               .upload(
                                 UploadArtworkCmd(
                                   artworkId = artId,
                                   owner = ArtworkOwner.OrderLineRef(orderId, lineIndex),
                                   componentKey = componentKey,
-                                  file = file,
-                                  extractedSpecs = ExtractedFileSpecs(
-                                    resolutionDpi = payload.resolutionDpi,
-                                    trimSize = trimSize,
-                                    bleed = NonNegativeMm.unsafe(payload.bleedMm.max(0)),
-                                    colorSpace = payload.colorSpace,
-                                    pageCount = pageCnt,
-                                    fontsEmbedded = payload.fontsEmbedded,
-                                    hasUnflattenedTransparency = payload.hasUnflattenedTransparency,
-                                  ),
+                                  file = payload.file,
+                                  extractedSpecs = payload.extractedSpecs(trimSize, pageCnt),
                                   requirement = Some(req),
+                                  uploader = uploaderOf(Some(customer)),
                                 )
                               )
                               .mapAbort(StorefrontError.ArtworkFailure.apply)
@@ -849,23 +826,14 @@ final class StorefrontFacadeLive(
       trimSize  = payload.trimSizeOverride.getOrElse(expTrim)
       pageCnt   = payload.pageCount.getOrElse(existing.latestRevision.extractedSpecs.pageCount)
       req       = buildPreflightRequirement(expTrim, Some(existing.latestRevision.extractedSpecs.pageCount), lineOpt.map(_.product.bleed))
-      revNum    = existing.revisionCount + 1
-      file     <- assetFile(s"uploads/${orderId.value}/${artworkId.value}-v$revNum-${sanitizeFileSegment(payload.fileName.value)}", payload)
       updated  <- artworkService
                     .uploadRevision(
                       UploadRevisionCmd(
                         artworkId = artworkId,
-                        file = file,
-                        extractedSpecs = ExtractedFileSpecs(
-                          resolutionDpi = payload.resolutionDpi,
-                          trimSize = trimSize,
-                          bleed = NonNegativeMm.unsafe(payload.bleedMm.max(0)),
-                          colorSpace = payload.colorSpace,
-                          pageCount = pageCnt,
-                          fontsEmbedded = payload.fontsEmbedded,
-                          hasUnflattenedTransparency = payload.hasUnflattenedTransparency,
-                        ),
+                        file = payload.file,
+                        extractedSpecs = payload.extractedSpecs(trimSize, pageCnt),
                         requirement = Some(req),
+                        uploader = uploaderOf(Some(customer)),
                       )
                     )
                     .mapAbort(StorefrontError.ArtworkFailure.apply)
@@ -1080,26 +1048,9 @@ final class StorefrontFacadeLive(
       expectedPageCount = expectedPageCount,
     )
 
-  /** Builds artwork file metadata, moving inline `data:` URL payloads into `BlobStorage` (Phase 5). */
-  private def assetFile(storageKey: String, payload: ArtworkUploadPayload): AssetFileMetadata < (Async & Abort[StorefrontError]) =
-    BlobIngest
-      .ingest(blobStorage, storageKey, payload.downloadUrl.map(_.value), payload.previewUrl.orElse(payload.downloadUrl).map(_.value))
-      .mapAbort(StorefrontError.BlobFailure.apply)
-      .map { ing =>
-        AssetFileMetadata(
-          fileName = payload.fileName,
-          mimeType = payload.mimeType,
-          sizeBytes = ing.sizeBytes.getOrElse(payload.sizeBytes).max(1L),
-          storageKey = NonEmptyString.unsafe(storageKey),
-          checksumSha256 = ing.checksumSha256.map(NonEmptyString.unsafe),
-          downloadUrl = ing.downloadUrl.map(NonEmptyString.unsafe),
-          previewUrl = ing.previewUrl.map(NonEmptyString.unsafe),
-        )
-      }
-
-  private def sanitizeFileSegment(raw: String): String =
-    val cleaned = raw.trim.replaceAll("[^a-zA-Z0-9._-]+", "-")
-    if cleaned.nonEmpty then cleaned else "artwork.pdf"
+  /** Active business / agency customers get the B2B upload limits. */
+  private def uploaderOf(customer: Option[CustomerView]): Uploader =
+    if customer.exists(_.isActiveB2b) then Uploader.B2b else Uploader.Standard
 
 object StorefrontFacade:
   def make(
@@ -1113,9 +1064,8 @@ object StorefrontFacade:
       orders: OrderService,
       manufacturing: ManufacturingService,
       idSequence: IdSequence,
-      blobs: BlobStorage,
       currencyConversion: CurrencyConversionService = CurrencyConversionService.make(),
   ): StorefrontFacade =
     new StorefrontFacadeLive(
-      catalog, pricing, customers, identity, artwork, carts, checkoutOptions, orders, manufacturing, idSequence, blobs, currencyConversion,
+      catalog, pricing, customers, identity, artwork, carts, checkoutOptions, orders, manufacturing, idSequence, currencyConversion,
     )

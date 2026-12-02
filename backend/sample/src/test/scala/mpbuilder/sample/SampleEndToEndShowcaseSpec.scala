@@ -91,11 +91,10 @@ class SampleEndToEndShowcaseSpec extends Test[Any]:
                       artworkId = artId,
                       owner = ArtworkOwner.DraftSession(NonEmptyString.unsafe("sess-1")),
                       componentKey = ComponentKey.Main,
-                      file = AssetFileMetadata(
+                      file = FileUpload(
                         NonEmptyString.unsafe("rollup-banner-100x200.pdf"),
                         NonEmptyString.unsafe("application/pdf"),
                         12_500_000L,
-                        NonEmptyString.unsafe("s3://bucket/rollup-1.pdf"),
                       ),
                       extractedSpecs = ExtractedFileSpecs(
                         resolutionDpi = 180, // >= 150 DPI for large format!
@@ -106,6 +105,7 @@ class SampleEndToEndShowcaseSpec extends Test[Any]:
                         fontsEmbedded = true,
                       ),
                       requirement = reqOpt,
+                      uploader = Uploader.B2b,
                     )
                   )
         artApproved <- artSvc.approve(artId, SampleManufacturing.empPrepressId)

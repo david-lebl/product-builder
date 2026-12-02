@@ -17,7 +17,6 @@ enum StorefrontError(val message: String):
   case CustomerFailure(error: CustomerError)           extends StorefrontError(error.message)
   case IdentityFailure(error: IdentityError)           extends StorefrontError(error.message)
   case ArtworkFailure(error: ArtworkError)             extends StorefrontError(error.message)
-  case BlobFailure(error: BlobError)                   extends StorefrontError(error.message)
   case OrderFailure(error: OrderError)                 extends StorefrontError(error.message)
   case ManufacturingFailure(error: ManufacturingError) extends StorefrontError(error.message)
   case PresetNotFound(categoryId: CategoryId, presetId: PresetId)
@@ -59,7 +58,19 @@ final case class ArtworkUploadPayload(
     fontsEmbedded: Boolean = true,
     hasUnflattenedTransparency: Boolean = false,
     trimSizeOverride: Option[Dimension2D] = None,
-)
+):
+  def file: FileUpload = FileUpload(fileName, mimeType, sizeBytes, downloadUrl, previewUrl)
+
+  def extractedSpecs(trimSize: Dimension2D, pageCount: Int): ExtractedFileSpecs =
+    ExtractedFileSpecs(
+      resolutionDpi = resolutionDpi,
+      trimSize = trimSize,
+      bleed = NonNegativeMm.unsafe(bleedMm.max(0)),
+      colorSpace = colorSpace,
+      pageCount = pageCount,
+      fontsEmbedded = fontsEmbedded,
+      hasUnflattenedTransparency = hasUnflattenedTransparency,
+    )
 
 // ── Product Builder & Dual-Pricing Models ────────────────────────────────────
 

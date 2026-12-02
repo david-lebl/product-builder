@@ -210,7 +210,8 @@ object ArtworkDb:
   private[artwork] def repository(db: Database): ArtworkRepository = new PostgresArtworkRepository(db)
 
   /** `ArtworkService` backed by PostgreSQL. */
-  def service(db: Database, eventBus: EventBus): ArtworkService = ArtworkServiceLive.make(repository(db), eventBus)
+  def service(db: Database, eventBus: EventBus, blobs: BlobStorage, policy: ArtworkStoragePolicy): ArtworkService =
+    ArtworkServiceLive.make(repository(db), eventBus, blobs, policy)
 
   private[artwork] def seedIfEmpty(db: Database, submissions: List[ArtworkSubmission]): Boolean < Async =
     val repo = new PostgresArtworkRepository(db)

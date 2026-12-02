@@ -33,7 +33,7 @@ class ArtworkRepositoryContractSpec extends Test[Any]:
         val req  = PreflightRequirement(expectedTrimSize = base.latest.extractedSpecs.trimSize, requiredBleed = NonNegativeMm.unsafe(3))
         def ok[A](e: Either[ArtworkError, A]): A = e.fold(err => throw new RuntimeException(err.message), identity)
         val changes  = ok(base.requestChanges(NonEmptyString.unsafe("Bleed missing")))
-        val revised  = ok(changes.addRevision(base.latest.file, base.latest.extractedSpecs, None, t0)).withPreflight(req, t0.plusSeconds(5))
+        val revised  = ok(changes.addRevision(base.latest.file, base.latest.extractedSpecs, None, t0, cap = None)).withPreflight(req, t0.plusSeconds(5))
         val approved = ok(revised.approve(EmployeeId.unsafe("emp-3"), overrideFailures = true, t0.plusSeconds(10)))
         val rejected = ok(base.copy(id = ArtworkId.unsafe("art-rej")).reject(NonEmptyString.unsafe("Wrong product")))
         for
