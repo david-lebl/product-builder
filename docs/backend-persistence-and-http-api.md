@@ -101,8 +101,11 @@ Demo logins are the same as the static demo (`admin@printshop.cz` / `staff1234`,
   (`billing_*`, `principal_*`, `shipping_*`), ADTs as a discriminator column plus nullable payload
   columns guarded by `CHECK` constraints (e.g. `identity.sessions` `subject_kind` `Guest` | `Customer` | `Employee`
   with nullable principal columns for guests, `payment_terms` + `credit_*`, `delivery_kind` +
-  `pickup_location_id` / `courier_service_id`, order `status` + `status_reason`), and collections in
-  child tables keyed by `(parent_id, position|seq)` with `ON DELETE CASCADE` (shipping addresses,
+  `pickup_location_id` / `courier_service_id`, order `status` + `status_reason`, and `ordering.carts`
+  keyed by `(owner_kind, owner_ref)` for `Guest` | `Customer` with a unique index on
+  `ordering.cart_line_artworks(artwork_id)`), and collections in
+  child tables keyed by `(parent_id, position|seq)` (or `(owner_kind, owner_ref, line_id|position)` for carts)
+  with `ON DELETE CASCADE` (shipping addresses,
   contacts, notes, audit log, cart/order lines, line artwork links, revisions, preflight checks).
   Adapters read rows into private `*Row` case classes (`given SqlNaming = SqlNaming.SnakeCase` maps
   `camelCase` fields to `snake_case` columns) and assemble aggregates with one query per child table
@@ -160,7 +163,7 @@ server instead (CI, or a Docker VM that cannot forward published ports).
 * **Each BFF owns its API**: `01-i-http-api` (cross-compiled DTOs, schemas, URL layout) and `02-i-http`
   (JVM kyo-http routes). The two BFFs compile independently and cannot import each other; route
   constructors are `private[<bff>]` with a public `apply` for the composition root.
-* **Routes are typed kyo-http `HttpRoute`s**: path captures (`Capture[CartId]("cartId")`, decoded through
+* **Routes are typed kyo-http `HttpRoute`s**: path captures (`Capture[OrderId]("orderId")`, decoded through
   the smart constructor), `headerOpt("authorization")`, `bodyJson[T]` / `.response(_.bodyJson[T])`,
   `.metadata(tag, summary)`; the server generates `/openapi.json` from them.
 * **Wire format** = kyo-schema JSON from `backend/json`: case classes as objects, sum types as
@@ -172,7 +175,7 @@ server instead (CI, or a Docker VM that cannot forward published ports).
   envelope case class per status (`BadRequest`, `Unauthorized`, …) with that same wire shape. Clients decode
   the typed error back, so UI error handling is identical in both modes.
 * **Auth** is `Authorization: Bearer <SessionToken>`.
-  * **Storefront sessions**: `POST /api/v1/storefront/session` starts an anonymous guest session (`ShopperSession`, `Shopper.Guest`) or resumes a valid shopper session (and re-issues a fresh guest if missing/expired/invalid); `GET /api/v1/storefront/session` requires a shopper bearer token. Pricing/catalog/delivery endpoints accept an optional shopper token (for B2B pricing/eligibility), while all stateful endpoints (`/carts/**`, `/checkout/**`, `/artwork/drafts/**`, `/me/**`) require a valid shopper token (`401` when missing/invalid, `403` `NotAShopperSession` for staff tokens). Draft artworks are owned by the session's `Shopper` (`Shopper.Guest` or `Shopper.Customer`) and checked on read, re-upload, delete, add-to-cart, and checkout. `POST /api/v1/storefront/auth/login` and `/auth/otp/verify` accept the active guest token in `Authorization`, verify credentials before upgrading, transfer owned draft artworks (`ArtworkService.transferDrafts`), revoke the superseded guest token, and return `SignedIn`; `POST /api/v1/storefront/auth/logout` revokes the current token and returns a fresh guest `AuthSession`. `/me/**` requires an authenticated customer session.
+  * **Storefront sessions & single cart**: `POST /api/v1/storefront/session` starts an anonymous guest session (`ShopperSession`, `Shopper.Guest`) or resumes a valid shopper session (and re-issues a fresh guest if missing/expired/invalid); `GET /api/v1/storefront/session` requires a shopper bearer token. Pricing/catalog/delivery endpoints accept an optional shopper token (for B2B pricing/eligibility), while all stateful endpoints (`/cart/**`, `/checkout/**`, `/artwork/drafts/**`, `/me/**`) require a valid shopper token (`401` when missing/invalid, `403` `NotAShopperSession` for staff tokens). Draft artworks are owned by the session's `Shopper` (`Shopper.Guest` or `Shopper.Customer`) and checked on read, re-upload, delete, add-to-cart, and checkout. Each `Shopper` owns at most one non-empty cart exposed at `/api/v1/storefront/cart/**` (`GET /cart` -> `CartResponse`, `DELETE /cart/lines` -> `204 No Content`, `OrderError.ArtworkAlreadyInCart` -> `409 Conflict` when attaching a draft already in a cart). `POST /api/v1/storefront/auth/login` and `/auth/otp/verify` accept the active guest token in `Authorization`, verify credentials before upgrading, transfer owned draft artworks (`ArtworkService.transferDrafts`), move or same-currency merge the guest's cart (`CartService.transferCart`, reporting `droppedCartLines` in `SignedIn` when currencies differ), revoke the superseded guest token, and return `SignedIn`; `POST /api/v1/storefront/auth/logout` revokes the current token and returns a fresh guest `AuthSession`. `/me/**` requires an authenticated customer session.
   * **Backoffice**: bearer token required on all `/admin/**` routes except login (`Operator` / `Prepress` / `Manager` / `Admin` RBAC).
 * **CORS** is kyo-http's server-wide policy (preflights answered for every route); one origin or `*`.
 * **Prices are never accepted from the client.** Requests carry configurations (`ConfigureProductCmd`)
