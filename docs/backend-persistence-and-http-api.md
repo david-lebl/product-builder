@@ -184,21 +184,49 @@ server instead (CI, or a Docker VM that cannot forward published ports).
 * `mpbuilder.shared.BlobStorage` port (`put` / `get` / `delete`, `A < (Async & Abort[BlobError])`) with a
   cross-platform in-memory adapter and the JVM `LocalFileBlobStorage` (atomic writes, `.meta` sidecar,
   strict key validation against path traversal). S3/R2 adapters only need to implement the same trait.
-* Both facades route every artwork upload through `BlobIngest`: inline `data:` URLs are decoded and
-  stored under the artwork's storage key (preview under `<key>.preview`), `sizeBytes` and the
+* `ArtworkService` owns uploads: commands carry the raw `FileUpload` and the `Uploader` (`Standard`, `B2b`,
+  `Staff`), and the service runs `BlobIngest`, so inline `data:` URLs are decoded and stored under
+  `artwork/<id>/r<revision>-<file>` (preview under `<key>.preview`). A refused file is
+  `ArtworkError.FileRejected(BlobError)`; a failed domain write deletes the stored files again. `sizeBytes` and the
   **SHA-256 checksum** (pure cross-platform implementation) are recorded on `AssetFileMetadata`.
   When the adapter serves files (server mode), the stored URL becomes `/api/v1/blobs/<key>` so large
   payloads never land in database rows; the static browser mode keeps its data URL.
 * Discarding a draft artwork also deletes its stored files.
 
+### Upload limits & abuse protection
+
+Plain Scala settings, changed by editing and redeploying: `ArtworkStoragePolicy.default` (artwork core, shared by
+the API server and the static demo) and `RateLimit.uploads` (api-kernel). A file-based app config (JSON /
+HOCON) can come later for the whole app. See
+[analysis/artwork-storage-limits.md](analysis/artwork-storage-limits.md) for the full plan.
+
+* **Formats are detected from the bytes** (`FileFormat.sniff`: PDF, TIFF, PNG, JPEG, WebP, SVG, EPS, PSD) and
+  must be listed in `allowedFormats` (`previewFormats` for a separate preview). Archives are not a known
+  format, so they can never be enabled. The stored and served MIME type is the detected one, never the
+  client's claim. SVGs with scripts, event handlers, `javascript:` URLs, entities or embedded documents are
+  rejected.
+* **Size limits per tier:** `standard` (anonymous / individuals) and `b2b` (active Business / Agency
+  customers) each set `maxFileBytes` and `maxRevisionsPerArtwork`; previews have `maxPreviewBytes`. Staff
+  uploads get the larger file limit and no revision cap. A capped revision is refused before anything is
+  stored. The HTTP body limit is derived from the policy the server runs with.
+* **Only uploaded bytes are accepted:** `data:` URLs are stored, `blob:` URLs pass through, any other URL
+  (`https:` …) is rejected.
+* **Rate limit:** the upload routes (`POST /artwork/drafts`, `/me/orders/{id}/artwork`, `…/revisions`) share
+  a global budget and, when `trustProxyHeaders` is on (only behind a proxy that sets `X-Real-IP` /
+  `X-Forwarded-For`), a per-client budget; over budget → `429` with `Retry-After`.
+* **Safe serving:** `GET /api/v1/blobs/<key>` re-detects the type, sends `X-Content-Type-Options: nosniff`,
+  serves only raster images and PDF inline (everything else as an attachment) and adds a sandboxing CSP to
+  everything except PDF.
+
 ## 7. Known limitations / follow-ups
 
 * Password hashing is salted SHA-256 (unchanged from the identity core) — switch to Argon2/bcrypt
   before production.
-* Blob downloads are not access-controlled (keys are unguessable-ish but not secret), and
-  `DELETE /artwork/drafts/{id}` is unauthenticated like the existing facade contract — add ownership
-  checks (draft session / order owner / staff role) before production.
-* Uploads travel as base64 inside JSON (limit 80 MB per request); a multipart or presigned upload
+* `DELETE /artwork/drafts/{id}` and attaching a draft to a cart are not owner-checked yet (drafts are keyed by
+  a client-chosen draft session id) — fixed by the storefront session refactor.
+* Blob downloads are still public (no signed/expiring URLs yet) and nothing expires — artwork storage
+  phases 1–2 in [analysis/artwork-storage-limits.md](analysis/artwork-storage-limits.md).
+* Uploads travel as base64 inside JSON (limit derived from the artwork policy); a multipart or presigned upload
   endpoint is the next step for large print files.
 * The generated `/openapi.json` inlines every body/error schema per route (~9 MB); Swagger UI loads it,
   but slowly.

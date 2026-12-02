@@ -46,6 +46,7 @@ Brief description of what was accomplished in this session.
 
 | Date | Title | PR | Type |
 |------|-------|----|------|
+| 2026-12-02 | [Artwork Upload Limits & Safe File Serving](2026-12-02-artwork-upload-limits.md) | t3/artwork-upload-limits | feature |
 | 2026-12-01 | [Relational Persistence for Transactional Contexts](2026-12-01-relational-db-columns.md) | t3/relational-db-columns | refactoring |
 | 2026-11-27 | [Full Product Configuration on Cart & Order Lines](2026-11-27-order-line-full-product-configuration.md) | t3/store-full-product-config-on-order-lines | feature |
 | 2026-11-26 | [Backoffice Customer Management UX Redesign](2026-11-26-backoffice-customer-detail-ux.md) | t3/backoffice-customer-detail-ux | feature |
