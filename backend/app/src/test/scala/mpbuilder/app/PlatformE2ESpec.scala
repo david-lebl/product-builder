@@ -142,6 +142,14 @@ class PlatformE2ESpec extends Test[Any]:
       me       <- c.sf.currentSession(auth.token)
       oldGuest <- c.sf.currentSession(guest.token).either
       carried  <- c.sf.addConfiguredProductToCart(auth.token, cmd, Currency.CZK, artworkIds = Map(cmd.components.head.key -> draft.id))
+      // ── Cart line edit & copy as alternative over HTTP (configuration + artworks round-trip the wire and JSONB)
+      lineCfg  <- c.sf.getCartLineConfiguration(auth.token, carried.lines.last.lineId)
+      altCart  <- c.sf.addConfiguredProductToCart(auth.token, lineCfg.cmd, Currency.CZK, artworkIds = lineCfg.artworks.view.mapValues(_.id).toMap)
+      editCart <- c.sf.updateCartLineConfiguration(
+                    auth.token, carried.lines.last.lineId,
+                    lineCfg.cmd.copy(specs = lineCfg.cmd.specs.copy(quantity = Quantity.unsafe(lineCfg.cmd.specs.quantity.value * 2))),
+                    Currency.CZK, lineCfg.speed, lineCfg.artworks.view.mapValues(_.id).toMap, Some("edited"),
+                  )
       // ── Checkout as another guest
       buyer    <- c.sf.startSession
       item      = QuickOrderItem(cmd, Currency.CZK)
@@ -182,6 +190,12 @@ class PlatformE2ESpec extends Test[Any]:
       assert(oldGuest == Left(StorefrontError.IdentityFailure(IdentityError.SessionNotFound)))
       assert(noSess == Left(StorefrontError.IdentityFailure(IdentityError.SessionNotFound)))
       assert(carried.lines.exists(_.artworkIds.values.toList.contains(draft.id)))
+      assert(lineCfg.artworks.values.map(_.id).toList == List(draft.id))
+      assert(altCart.lines.last.product == carried.lines.last.product)
+      assert(altCart.lines.last.artworkIds.values.forall(_ != draft.id)) // the alternative got its own artwork copy
+      assert(editCart.lines.find(_.lineId == carried.lines.last.lineId).exists(l =>
+        l.runQuantity.value == lineCfg.cmd.specs.quantity.value * 2 && l.productionNote.contains("edited")
+      ))
       assert(dlUrl.startsWith(s"/api/v1/blobs/artwork/${draft.id.value}/r1-"))
       assert(draft.latestRevision.file.checksumSha256.map(_.value).contains(Sha256.hex(tinyPdf.toArray)))
       assert(draft.latestRevision.file.sizeBytes == tinyPdf.size.toLong)
