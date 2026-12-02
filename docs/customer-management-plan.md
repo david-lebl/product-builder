@@ -611,7 +611,7 @@ Added `LoginState` sealed ADT (LoggedOut/EnteringIdentifier/EnteringOtp/LoggedIn
 
 **LoginWidget (`components/LoginWidget.scala`):**
 - Shows "👤 Guest" status in top bar with "🔑 Login" button
-- Login popup: identifier type selector + input field + demo hints (`jan@printshoppro.cz` / IČO `12345678`)
+- Login popup: identifier type selector + input field + demo hints (`jan@printshoppro.cz` / IČO `12345601`)
 - OTP popup: shows generated token as demo hint, accepts empty OTP (mock mode — auto-fills with actual token)
 - Logged-in state: company name + tier badge (Gold/Silver/etc.) + Logout button
 - `checkoutAgencyLogin()` method provides the same login flow as a checkout card for Checkout Step 1

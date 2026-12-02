@@ -19,8 +19,8 @@ class CustomerDomainSpec extends Test[Any]:
 
   private val sampleCompany = CompanyProfile(
     legalName = NonEmptyString.unsafe("PrintStudio s.r.o."),
-    registrationNumber = NonEmptyString.unsafe("12345678"),
-    vatId = Some(NonEmptyString.unsafe("CZ12345678")),
+    registrationNumber = NonEmptyString.unsafe("12345601"),
+    vatId = Some(NonEmptyString.unsafe("CZ12345601")),
     contactPerson = NonEmptyString.unsafe("Jan Novák"),
   )
 

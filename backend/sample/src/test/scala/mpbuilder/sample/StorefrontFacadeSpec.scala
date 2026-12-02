@@ -82,8 +82,8 @@ class StorefrontFacadeSpec extends Test[Any]:
       for
         facade   <- Env.get[StorefrontFacade]
         otpInbox <- Env.get[InMemoryOtpInbox]
-        // 1) Agency OTP login via Czech Company Registration Number (IČO = 12345678 -> Print Shop Pro)
-        ch       <- facade.requestCustomerOtp(LoginIdentifier.CompanyRegNo(NonEmptyString.unsafe("12345678")))
+        // 1) Agency OTP login via Czech Company Registration Number (IČO = 12345601 -> Print Shop Pro)
+        ch       <- facade.requestCustomerOtp(LoginIdentifier.CompanyRegNo(NonEmptyString.unsafe("12345601")))
         codeOpt  <- otpInbox.codeFor(ch.challengeId)
         guest    <- facade.startSession
         otpAuth  <- facade.verifyOtp(guest.token, ch.challengeId, codeOpt.get).map(_.session)

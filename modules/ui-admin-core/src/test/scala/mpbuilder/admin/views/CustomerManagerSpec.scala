@@ -107,7 +107,7 @@ class CustomerManagerSpec extends Test[Any]:
       withState { (state, i18n) =>
         val draft = RegisterDraft(
           companyName = "Atelier Nova s.r.o.",
-          regNo = "28991122",
+          regNo = "28991125",
           contact = ContactDraft("Tereza", "Králová", "tereza@ateliernova.cz", "", ""),
           billing = AddressDraft("Vinohradská 12", "Praha", "120 00", "CZ"),
         )

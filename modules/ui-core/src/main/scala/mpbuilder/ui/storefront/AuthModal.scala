@@ -29,9 +29,9 @@ object AuthModal:
   )
 
   private val demoAccounts: List[DemoAccount] = List(
-    DemoAccount("Print Shop Pro", "Gold · Net-14", "jan@printshoppro.cz", Some("12345678"), Some("CZ12345678")),
-    DemoAccount("MegaCorp", "Platinum · Custom", "petr@megacorp.cz", Some("11223344"), Some("CZ11223344")),
-    DemoAccount("Graphic Design Co.", "Silver", "marie@graphicdesign.cz", Some("87654321"), Some("CZ87654321")),
+    DemoAccount("Print Shop Pro", "Gold · Net-14", "jan@printshoppro.cz", Some("12345601"), Some("CZ12345601")),
+    DemoAccount("MegaCorp", "Platinum · Custom", "petr@megacorp.cz", Some("11223341"), Some("CZ11223341")),
+    DemoAccount("Graphic Design Co.", "Silver", "marie@graphicdesign.cz", Some("87654326"), Some("CZ87654326")),
     DemoAccount("Local Print", "Standard", "eva@localprint.cz", None, None),
   )
 
@@ -182,12 +182,12 @@ object AuthModal:
                                 ),
                               button
                                 .cssClass(if idKind == IdKind.Ico then "mp-pill-active" else "mp-pill")
-                                .onClick(idKindRef.set(IdKind.Ico).andThen(idInputRef.set("12345678")))(
+                                .onClick(idKindRef.set(IdKind.Ico).andThen(idInputRef.set("12345601")))(
                                   state.i18n.t("auth-id-ico"),
                                 ),
                               button
                                 .cssClass(if idKind == IdKind.Dic then "mp-pill-active" else "mp-pill")
-                                .onClick(idKindRef.set(IdKind.Dic).andThen(idInputRef.set("CZ12345678")))(
+                                .onClick(idKindRef.set(IdKind.Dic).andThen(idInputRef.set("CZ12345601")))(
                                   state.i18n.t("auth-id-dic"),
                                 ),
                             ),
@@ -196,7 +196,7 @@ object AuthModal:
                             input
                               .cssClass("mp-input")
                               .value(idInputRef)
-                              .placeholder("jan@printshoppro.cz / 12345678 / CZ12345678"),
+                              .placeholder("jan@printshoppro.cz / 12345601 / CZ12345601"),
                           ),
                           button
                             .cssClass("mp-btn mp-btn-primary mp-btn-lg")

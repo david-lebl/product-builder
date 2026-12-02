@@ -386,7 +386,7 @@ object Translations:
       |auth-id-email = Email
       |auth-id-ico = Company Reg. No. (IČO)
       |auth-id-dic = VAT ID (DIČ)
-      |auth-id-placeholder = Enter Email, IČO (e.g. 12345678), or DIČ
+      |auth-id-placeholder = Enter Email, IČO (e.g. 12345601), or DIČ
       |auth-send-otp = Send 6-Digit Code
       |auth-otp-sent = We sent a 6-digit verification code to { $dest }.
       |auth-otp-code = 6-Digit Code
@@ -794,7 +794,7 @@ object Translations:
       |auth-id-email = E-mail
       |auth-id-ico = IČO
       |auth-id-dic = DIČ
-      |auth-id-placeholder = Zadejte e-mail, IČO (např. 12345678) nebo DIČ
+      |auth-id-placeholder = Zadejte e-mail, IČO (např. 12345601) nebo DIČ
       |auth-send-otp = Poslat 6místný kód
       |auth-otp-sent = 6místný ověřovací kód jsme odeslali na { $dest }.
       |auth-otp-code = 6místný kód

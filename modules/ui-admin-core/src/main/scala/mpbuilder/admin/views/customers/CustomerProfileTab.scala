@@ -115,7 +115,7 @@ private[views] object CustomerProfileTab:
               div.cssClass("mp-field-row")(
                 field(t("adm-cust-f-company"), d.companyName, v => upd(_.copy(companyName = v)), errs.get("companyName"), required = true),
                 field(t("adm-cust-f-regno"), d.regNo, v => upd(_.copy(regNo = v)), errs.get("regNo"), required = true),
-                field(t("adm-cust-f-vat"), d.vatId, v => upd(_.copy(vatId = v)), placeholder = "CZ12345678"),
+                field(t("adm-cust-f-vat"), d.vatId, v => upd(_.copy(vatId = v)), placeholder = "CZ12345601"),
               )
             }
           else

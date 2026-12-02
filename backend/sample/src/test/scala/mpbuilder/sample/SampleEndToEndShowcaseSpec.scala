@@ -37,8 +37,8 @@ class SampleEndToEndShowcaseSpec extends Test[Any]:
                        company = Some(
                          CompanyProfile(
                            NonEmptyString.unsafe("Pixel Craft s.r.o."),
-                           NonEmptyString.unsafe("22334455"),
-                           Some(NonEmptyString.unsafe("CZ22334455")),
+                           NonEmptyString.unsafe("22334459"),
+                           Some(NonEmptyString.unsafe("CZ22334459")),
                            NonEmptyString.unsafe("Ondřej Marek"),
                          )
                        ),

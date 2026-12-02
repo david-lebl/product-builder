@@ -200,8 +200,8 @@ private[views] object CustomerCreateForm:
             span(t("adm-cust-sec-company")).cssClass("mp-cust-form-legend"),
             div.cssClass("mp-field-row")(
               boundField(t("adm-cust-f-company"), refs.companyName, "companyName", required = true, placeholder = "Atelier Nova s.r.o."),
-              boundField(t("adm-cust-f-regno"), refs.regNo, "regNo", required = true, placeholder = "28991122"),
-              boundField(t("adm-cust-f-vat"), refs.vatId, "vatId", placeholder = "CZ28991122"),
+              boundField(t("adm-cust-f-regno"), refs.regNo, "regNo", required = true, placeholder = "28991125"),
+              boundField(t("adm-cust-f-vat"), refs.vatId, "vatId", placeholder = "CZ28991125"),
             ),
           )
       }

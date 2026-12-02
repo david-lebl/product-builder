@@ -454,8 +454,8 @@ object CheckoutView:
                   ),
                   div.cssClass("mp-field-row")(
                     textField(state.i18n.t("checkout-company"), session.companyRef, "Print Shop Pro s.r.o."),
-                    textField(state.i18n.t("checkout-ico"), session.icoRef, "12345678"),
-                    textField(state.i18n.t("checkout-dic"), session.dicRef, "CZ12345678"),
+                    textField(state.i18n.t("checkout-ico"), session.icoRef, "12345601"),
+                    textField(state.i18n.t("checkout-dic"), session.dicRef, "CZ12345601"),
                   ),
                   div.cssClass("mp-field-row")(
                     textField(state.i18n.t("checkout-street"), session.billStreetRef, "Vodičkova 12"),

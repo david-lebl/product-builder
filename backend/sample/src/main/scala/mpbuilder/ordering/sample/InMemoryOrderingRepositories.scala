@@ -339,8 +339,8 @@ object SampleSeedOrders:
             email = EmailAddress.unsafe("jan@printshoppro.cz"),
             phone = Some(NonEmptyString.unsafe("+420 123 456 789")),
             companyName = Some(NonEmptyString.unsafe("Print Shop Pro s.r.o.")),
-            companyRegNo = Some(NonEmptyString.unsafe("12345678")),
-            vatId = Some(NonEmptyString.unsafe("CZ12345678")),
+            companyRegNo = Some(NonEmptyString.unsafe("12345601")),
+            vatId = Some(NonEmptyString.unsafe("CZ12345601")),
           ),
           billingAddress = Address(
             NonEmptyString.unsafe("Vinohradská 10"),
@@ -387,8 +387,8 @@ object SampleSeedOrders:
             email = EmailAddress.unsafe("petr@megacorp.cz"),
             phone = Some(NonEmptyString.unsafe("+420 111 222 333")),
             companyName = Some(NonEmptyString.unsafe("MegaCorp a.s.")),
-            companyRegNo = Some(NonEmptyString.unsafe("11223344")),
-            vatId = Some(NonEmptyString.unsafe("CZ11223344")),
+            companyRegNo = Some(NonEmptyString.unsafe("11223341")),
+            vatId = Some(NonEmptyString.unsafe("CZ11223341")),
           ),
           billingAddress = Address(
             NonEmptyString.unsafe("Wenceslas Square 1"),
@@ -427,8 +427,8 @@ object SampleSeedOrders:
             email = EmailAddress.unsafe("marie@graphicdesign.cz"),
             phone = Some(NonEmptyString.unsafe("+420 987 654 321")),
             companyName = Some(NonEmptyString.unsafe("Graphic Design Co.")),
-            companyRegNo = Some(NonEmptyString.unsafe("87654321")),
-            vatId = Some(NonEmptyString.unsafe("CZ87654321")),
+            companyRegNo = Some(NonEmptyString.unsafe("87654326")),
+            vatId = Some(NonEmptyString.unsafe("CZ87654326")),
           ),
           billingAddress = Address(
             NonEmptyString.unsafe("Národní 5"),

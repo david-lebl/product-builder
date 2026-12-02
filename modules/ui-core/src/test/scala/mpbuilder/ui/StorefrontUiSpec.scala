@@ -219,7 +219,7 @@ class StorefrontUiSpec extends Test[Any]:
         withRuntime { rt =>
           val client = rt.storefront
           for
-            challenge <- client.requestCustomerOtp(LoginIdentifier.CompanyRegNo(NonEmptyString.unsafe("12345678")))
+            challenge <- client.requestCustomerOtp(LoginIdentifier.CompanyRegNo(NonEmptyString.unsafe("12345601")))
             codeOpt   <- rt.otpInbox.codeFor(challenge.challengeId)
             code      <- Abort.get(codeOpt.toRight("Expected demo OTP code in static inbox"))
             guest     <- client.startSession
@@ -338,7 +338,7 @@ class StorefrontUiSpec extends Test[Any]:
             assert(sameSess.contains(sess))
             assert(email == "jan@printshoppro.cz")
             assert(name.nonEmpty)
-            assert(ico == "12345678")
+            assert(ico == "12345601")
             assert(street.nonEmpty && city.nonEmpty)
             assert(!authedHtml.contains("Already have an account?"))
             assert(authedHtml.contains("details filled from your account"))
