@@ -524,31 +524,26 @@ final case class OrderConfirmed(
     occurredAt: Instant,
 ) extends DomainEvent
 
-final case class OrderAccepted(
+/** Every change of an order's lifecycle status, whoever caused it (staff, customer or `System`). The actor and note
+  * are the ones recorded in the order's status history.
+  */
+final case class OrderStatusChanged(
     orderId: OrderId,
     orderNumber: OrderNumber,
-    acceptedBy: EmployeeId,
-    occurredAt: Instant,
-) extends DomainEvent
-
-final case class OrderPutOnHold(
-    orderId: OrderId,
-    reason: NonEmptyString,
-    by: EmployeeId,
-    occurredAt: Instant,
-) extends DomainEvent
-
-final case class OrderStageChanged(
-    orderId: OrderId,
     from: OrderStatus,
     to: OrderStatus,
-    by: EmployeeId,
+    actor: OrderActor,
+    note: Option[String],
     occurredAt: Instant,
 ) extends DomainEvent
 
-final case class OrderCancelled(
+/** Every change of an order's payment status (independent of whether it moved the order status too). */
+final case class OrderPaymentStatusChanged(
     orderId: OrderId,
-    reason: NonEmptyString,
+    orderNumber: OrderNumber,
+    method: PaymentMethod,
+    from: PaymentStatus,
+    to: PaymentStatus,
     occurredAt: Instant,
 ) extends DomainEvent
 

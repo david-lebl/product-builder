@@ -84,7 +84,7 @@ Retention is a **deadline (`retainUntil`)** recomputed on every state transition
 | `OrderOpen` | order placed, not terminal | **no expiry** | Needed for production |
 | `Superseded` | a newer revision was uploaded / approved | **30 d** after supersession | Keep only the approved/latest revision long-term |
 | `Rejected` | operator `reject` | **30 d** | |
-| `OrderCancelled` | `OrderCancelled` event | **30 d** after cancel | Allows "reinstate order" / dispute window |
+| `OrderCancelled` | `OrderStatusChanged` → `Cancelled` | **30 d** after cancel | Allows "reinstate order" / dispute window |
 | `OrderCompleted` | `Completed` | **180 d** (configurable), then originals purged | Reprints/complaints. Previews (small) kept up to **24 months** (CZ consumer-claim period) |
 | `LegalHold` | staff flag (dispute, complaint) | until hold is lifted | Overrides every rule above |
 
@@ -200,7 +200,7 @@ Artwork core cannot see ordering, so transitions arrive via a new inbound method
 `artworkService.ownerOutcome(owner, OwnerOutcome.{InCart, RemovedFromCart, Placed, Cancelled, Completed}, at)`:
 
 - `StorefrontFacade` calls it on add/remove cart line and checkout (it already calls `reassignOwner` there).
-- An app-level subscriber on the `EventBus` maps `OrderCancelled` / completion events → `ownerOutcome`
+- An app-level subscriber on the `EventBus` maps `OrderStatusChanged` (→ `Cancelled` / `Completed`) → `ownerOutcome`
   (also covers cancellations done from the backoffice).
 - `uploadRevision` / `approve` / `reject` mark previous revisions `Superseded` / `Rejected` internally.
 - Cart expiry: the cart TTL sweep (if/when carts get one) emits `RemovedFromCart` for its lines; until then the
