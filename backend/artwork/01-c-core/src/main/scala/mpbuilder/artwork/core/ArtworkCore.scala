@@ -216,7 +216,7 @@ private[artwork] object ArtworkSubmission:
 
 private[artwork] trait ArtworkRepository:
   def findById(id: ArtworkId): Option[ArtworkSubmission] < Async
-  def findByOwner(owner: ArtworkOwner): List[ArtworkSubmission] < Async = Kyo.lift(Nil)
+  def findByOwner(owner: ArtworkOwner): List[ArtworkSubmission] < Async
   def save(submission: ArtworkSubmission): Unit < Async
   def delete(id: ArtworkId): Unit < Async = Kyo.unit
 
@@ -327,6 +327,8 @@ private[artwork] final class ArtworkServiceLive(
   override def reassignOwner(artworkId: ArtworkId, newOwner: ArtworkOwner): ArtworkSubmissionView < (Async & Abort[ArtworkError]) =
     for
       sub <- repo.findById(artworkId).someOrFail(ArtworkError.NotFound(artworkId))
+      // Only drafts are claimable: an artwork already attached to an order line can never be moved elsewhere.
+      _   <- Effects.failUnless(sub.owner.isDraft)(ArtworkError.NotADraft(artworkId, sub.owner))
       upd  = sub.withOwner(newOwner)
       _   <- repo.save(upd)
     yield upd.toView
@@ -334,11 +336,16 @@ private[artwork] final class ArtworkServiceLive(
   override def deleteDraft(artworkId: ArtworkId): Unit < (Async & Abort[ArtworkError]) =
     for
       sub <- repo.findById(artworkId).someOrFail(ArtworkError.NotFound(artworkId))
-      _ <- sub.owner match
-             case _: ArtworkOwner.DraftSession => repo.delete(artworkId)
-             case other                        => Abort.fail(ArtworkError.CannotDeleteNonDraft(artworkId, other))
+      _   <- Effects.failUnless(sub.owner.isDraft)(ArtworkError.CannotDeleteNonDraft(artworkId, sub.owner))
+      _   <- repo.delete(artworkId)
       _   <- Kyo.foreachDiscard(sub.revisions.toList)(r => deleteFiles(r.file.storageKey.value))
     yield ()
+
+  override def transferDrafts(from: Shopper, to: Shopper): Int < Async =
+    for
+      drafts <- repo.findByOwner(ArtworkOwner.Draft(from))
+      _      <- Kyo.foreachDiscard(drafts)(d => repo.save(d.withOwner(ArtworkOwner.Draft(to))))
+    yield drafts.size
 
   override def getById(artworkId: ArtworkId): ArtworkSubmissionView < (Async & Abort[ArtworkError.NotFound]) =
     repo.findById(artworkId).someOrFail(new ArtworkError.NotFound(artworkId)).map(_.toView)

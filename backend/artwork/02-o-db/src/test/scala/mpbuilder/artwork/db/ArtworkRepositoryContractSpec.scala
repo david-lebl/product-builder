@@ -53,19 +53,24 @@ class ArtworkRepositoryContractSpec extends Test[Any]:
           assert(back4.contains(rejected))
       }
 
-      "find by owner distinguishes draft sessions and order lines" in {
-        val draft = seeds.head.copy(id = ArtworkId.unsafe("art-draft-x"), owner = ArtworkOwner.DraftSession(NonEmptyString.unsafe("sess-42")))
-        val line0 = seeds.head.copy(id = ArtworkId.unsafe("art-l0"), owner = ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-x"), 0))
-        val line1 = seeds.head.copy(id = ArtworkId.unsafe("art-l1"), owner = ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-x"), 1))
+      "find by owner distinguishes guest drafts, customer drafts and order lines" in {
+        val guest    = ArtworkOwner.Draft(Shopper.Guest(GuestId.unsafe("guest-42")))
+        val customer = ArtworkOwner.Draft(Shopper.Customer(CustomerId.unsafe("guest-42")))
+        val draft    = seeds.head.copy(id = ArtworkId.unsafe("art-draft-x"), owner = guest)
+        val custDft  = seeds.head.copy(id = ArtworkId.unsafe("art-draft-c"), owner = customer)
+        val line0    = seeds.head.copy(id = ArtworkId.unsafe("art-l0"), owner = ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-x"), 0))
+        val line1    = seeds.head.copy(id = ArtworkId.unsafe("art-l1"), owner = ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-x"), 1))
         for
           repo  <- fresh
-          _     <- Kyo.foreachDiscard(List(draft, line0, line1))(repo.save)
-          d     <- repo.findByOwner(ArtworkOwner.DraftSession(NonEmptyString.unsafe("sess-42")))
+          _     <- Kyo.foreachDiscard(List(draft, custDft, line0, line1))(repo.save)
+          d     <- repo.findByOwner(guest)
+          c     <- repo.findByOwner(customer)
           l1    <- repo.findByOwner(ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-x"), 1))
           _     <- repo.delete(draft.id)
-          dGone <- repo.findByOwner(ArtworkOwner.DraftSession(NonEmptyString.unsafe("sess-42")))
+          dGone <- repo.findByOwner(guest)
         yield
           assert(d.map(_.id) == List(draft.id))
+          assert(c.map(_.id) == List(custDft.id))
           assert(l1.map(_.id) == List(line1.id))
           assert(dGone.isEmpty)
       }

@@ -55,6 +55,8 @@ class ArtworkDomainSpec extends Test[Any]:
           ref.update(_ + (submission.id -> submission))
         override def delete(id: ArtworkId): Unit < Async =
           ref.update(_ - id)
+        override def findByOwner(owner: ArtworkOwner): List[ArtworkSubmission] < Async =
+          ref.get.map(_.values.filter(_.owner == owner).toList.sortBy(_.id.value))
     }
 
   private def servicesWith(policy: ArtworkStoragePolicy): (ArtworkService, EventBus, BlobStorage) < Sync =
@@ -126,7 +128,7 @@ class ArtworkDomainSpec extends Test[Any]:
     "URL metadata, reassignOwner (Draft -> OrderLine), and deleteDraft guard work cleanly" in {
       val draftId1  = ArtworkId.unsafe("art-draft-1")
       val draftId2  = ArtworkId.unsafe("art-draft-2")
-      val draftOwn  = ArtworkOwner.DraftSession(NonEmptyString.unsafe("sess-42"))
+      val draftOwn  = ArtworkOwner.Draft(Shopper.Guest(GuestId.unsafe("guest-42")))
       val lineOwner = ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-42"), lineIndex = 0)
       val fileWithUrls = goodFile.copy(
         downloadUrl = Some(NonEmptyString.unsafe("blob:https://shop.example/flyer-v1")),
@@ -144,12 +146,38 @@ class ArtworkDomainSpec extends Test[Any]:
         reassigned <- svc.reassignOwner(draftId1, lineOwner)
         // Deleting an order-owned artwork fails with CannotDeleteNonDraft
         delBlocked <- svc.deleteDraft(draftId1).either
+        // An artwork already claimed by an order can never be moved to another owner
+        stolen     <- svc.reassignOwner(draftId1, ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-evil"), 0)).either
       yield {
+        assert(stolen == Left(ArtworkError.NotADraft(draftId1, lineOwner)))
         assert(u1.latestRevision.file.shareableUrl == "blob:https://shop.example/flyer-v1")
         assert(u2.latestRevision.file.shareableUrl == "https://assets.printcraft.demo/artwork/art-draft-2/r1-flyer-v1.pdf")
         assert(afterDel == Left(ArtworkError.NotFound(draftId2)))
         assert(reassigned.owner == lineOwner)
         assert(delBlocked == Left(ArtworkError.CannotDeleteNonDraft(draftId1, lineOwner)))
+      }
+    }
+
+    "transferDrafts moves only the guest's drafts to the customer" in {
+      val guest    = Shopper.Guest(GuestId.unsafe("guest-1"))
+      val other    = Shopper.Guest(GuestId.unsafe("guest-2"))
+      val customer = Shopper.Customer(CustomerId.unsafe("cust-1"))
+      def up(id: String, owner: ArtworkOwner) = upload(ArtworkId.unsafe(id), owner)
+      for
+        (svc, _) <- services
+        _        <- svc.upload(up("art-g1", ArtworkOwner.Draft(guest)))
+        _        <- svc.upload(up("art-g2", ArtworkOwner.Draft(guest)))
+        _        <- svc.upload(up("art-o1", ArtworkOwner.Draft(other)))
+        _        <- svc.upload(up("art-ord", ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-1"), 0)))
+        moved    <- svc.transferDrafts(guest, customer)
+        mine     <- svc.listByOwner(ArtworkOwner.Draft(customer))
+        left     <- svc.listByOwner(ArtworkOwner.Draft(guest))
+        others   <- svc.listByOwner(ArtworkOwner.Draft(other))
+      yield {
+        assert(moved == 2)
+        assert(mine.map(_.id.value) == List("art-g1", "art-g2"))
+        assert(left.isEmpty)
+        assert(others.map(_.id.value) == List("art-o1"))
       }
     }
 
@@ -174,7 +202,7 @@ class ArtworkDomainSpec extends Test[Any]:
     }
 
     "stored files: refused formats and failed records leave nothing behind; deleting a draft removes its files" in {
-      val draft = ArtworkOwner.DraftSession(NonEmptyString.unsafe("sess-9"))
+      val draft = ArtworkOwner.Draft(Shopper.Guest(GuestId.unsafe("guest-9")))
       val html  = NonEmptyString.unsafe(DataUrl.encode("text/html", Chunk.from("<html><script>x</script></html>".getBytes("UTF-8"))))
       for
         (svc, _, blobs) <- servicesWith(ArtworkStoragePolicy.default)
