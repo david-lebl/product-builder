@@ -11,7 +11,7 @@ import mpbuilder.customers.*
 import mpbuilder.customers.sample.SampleCustomers
 import mpbuilder.sample.SampleShowcaseRuntime
 import mpbuilder.shared.*
-import mpbuilder.ui.components.ConfirmDialog
+import mpbuilder.ui.components.{CompanyLookup, ConfirmDialog}
 import mpbuilder.ui.i18n.AppI18n
 
 class CustomerManagerSpec extends Test[Any]:
@@ -48,7 +48,7 @@ class CustomerManagerSpec extends Test[Any]:
 
       val filled = RegisterDraft(
         companyName = "Nova",
-        regNo = "123",
+        regNo = "28991125",
         contact = ContactDraft("Tereza", "Králová", "Tereza@Nova.cz", "", ""),
         billing = AddressDraft("Main 1", "Praha", "110 00", "CZ"),
       )
@@ -160,7 +160,7 @@ class CustomerManagerSpec extends Test[Any]:
     "create form renders with bound inputs, a generated-ID preview and segment-aware company block (EN & CS)" in {
       withState { (state, i18n) =>
         for
-          refs <- CustomerCreateForm.Refs.make
+          refs <- CustomerCreateForm.Refs.make(state.lookupCompany)
           _    <- refs.companyName.set("Ateliér Nová")
           form  = CustomerCreateForm.render(state, refs, Language.En, _ => Kyo.unit, Kyo.unit)
           en   <- renderHtml(form, i18n)
@@ -179,6 +179,32 @@ class CustomerManagerSpec extends Test[Any]:
           assert(noMissingKeys(en) && noMissingKeys(cs) && noMissingKeys(ind))
           assert(d.companyName == "Ateliér Nová" && d.segment == CustomerSegment.Individual)
           assert(d0 == RegisterDraft())
+      }
+    }
+
+    "create form: the IČO comes first and ARES autofill fills company, VAT id and billing; bad Czech ids fail validation" in {
+      withState { (state, i18n) =>
+        for
+          refs   <- CustomerCreateForm.Refs.make(state.lookupCompany)
+          html   <- renderHtml(CustomerCreateForm.render(state, refs, Language.En, _ => Kyo.unit, Kyo.unit), i18n)
+          _      <- refs.companyLookup.input("CZ 28991125")
+          d      <- refs.draft
+          _      <- refs.companyLookup.input("87654334")
+          miss   <- refs.companyLookup.status.get
+          bad     = validateRegister(d.copy(regNo = "28991126", vatId = "DE1"), Set.empty, Map.empty, isCs = false)
+          foreign = validateRegister(
+                      d.copy(regNo = "HRB 1", vatId = "DE1", billing = d.billing.copy(countryCode = "DE")),
+                      Set.empty,
+                      Map.empty,
+                      isCs = false,
+                    )
+        yield
+          assert(html.indexOf("Load from ARES") < html.indexOf("Atelier Nova s.r.o.")) // IČO field precedes the name
+          assert(d.companyName == "Atelier Nova s.r.o." && d.vatId == "CZ28991125")
+          assert(d.billing == AddressDraft("Korunní 2569/108", "Praha 10", "10100", "CZ"))
+          assert(miss == CompanyLookup.Status.Failed(CompanyLookupError.NotFound("87654334")))
+          assert(bad.contains("regNo") && bad.contains("vatId"))
+          assert(!foreign.contains("regNo") && !foreign.contains("vatId"))
       }
     }
 

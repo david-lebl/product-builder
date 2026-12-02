@@ -48,7 +48,7 @@ object CustomerManagerView:
       profileDraft   <- Signal.initRef[Option[ProfileDraft]](None)
       pendingTierRef <- Signal.initRef[Option[(CustomerId, CustomerTier)]](None)
       termsRef       <- Signal.initRef[Option[TermsDraft]](None)
-      createRefs     <- CustomerCreateForm.Refs.make
+      createRefs     <- CustomerCreateForm.Refs.make(state.lookupCompany)
       noteRef        <- Signal.initRef("")
     yield
       val profileRefs    = CustomerProfileTab.Refs(editingRef, profileDraft)

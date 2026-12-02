@@ -63,6 +63,28 @@ private[views] object CustomerProfileTab:
         )
       )
 
+    /** Re-reads the company from ARES by the typed IČO / DIČ: fills name and VAT id (the address lives in its own
+      * section), the outcome is reported as a toast.
+      */
+    def fillFromRegistry(regNo: String, upd: (ProfileDraft => ProfileDraft) => Unit < Async): Unit < Async =
+      Abort.run[CompanyLookupError](state.lookupCompany(regNo)).flatMap {
+        case Result.Success(co) =>
+          for
+            _   <- upd(_.copy(companyName = co.legalName.value, regNo = co.registrationNumber.value, vatId = co.vatId.map(_.value).getOrElse("")))
+            key  = if co.active then "company-lookup-found" else "company-lookup-found-inactive"
+            msg <- state.i18n.now(key, Dict("name" -> co.legalName.value))
+            _   <- state.showToast(msg)
+          yield ()
+        case Result.Failure(err) =>
+          val msg = err match
+            case CompanyLookupError.NotFound(ico)          => state.i18n.now("company-lookup-not-found", Dict("ico" -> ico))
+            case _: CompanyLookupError.InvalidIdentifier   => state.i18n.now("company-lookup-invalid")
+            case _: CompanyLookupError.NotResolvable       => state.i18n.now("company-lookup-person-dic")
+            case _: CompanyLookupError.RegistryUnavailable => state.i18n.now("company-lookup-unavailable")
+          msg.flatMap(state.showToast)
+        case Result.Panic(ex) => state.showToast(Option(ex.getMessage).getOrElse("ARES lookup failed"))
+      }
+
     /** Edit button in a card header — hidden while any section is being edited. */
     def editButton(sec: Section): UI =
       if canEdit && editing.isEmpty then iconAction(Icon.Pencil, t("adm-cust-edit"), startEdit(sec)) else UI.empty
@@ -112,10 +134,18 @@ private[views] object CustomerProfileTab:
         sectionCard(Icon.Building, t("adm-cust-sec-company"), if isEditing then UI.empty else editButton(Section.Company), isEditing)(
           if isEditing then
             editor(Section.Company) { (d, errs, upd) =>
-              div.cssClass("mp-field-row")(
-                field(t("adm-cust-f-company"), d.companyName, v => upd(_.copy(companyName = v)), errs.get("companyName"), required = true),
-                field(t("adm-cust-f-regno"), d.regNo, v => upd(_.copy(regNo = v)), errs.get("regNo"), required = true),
-                field(t("adm-cust-f-vat"), d.vatId, v => upd(_.copy(vatId = v)), placeholder = "CZ12345601"),
+              div.style(stackSm)(
+                div.cssClass("mp-field-row")(
+                  field(t("adm-cust-f-regno"), d.regNo, v => upd(_.copy(regNo = v)), errs.get("regNo"), required = true),
+                  field(t("adm-cust-f-company"), d.companyName, v => upd(_.copy(companyName = v)), errs.get("companyName"), required = true),
+                  field(t("adm-cust-f-vat"), d.vatId, v => upd(_.copy(vatId = v)), errs.get("vatId"), placeholder = "CZ12345601"),
+                ),
+                div.style(Style.row.align(Alignment.center).gap(8.px))(
+                  button
+                    .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
+                    .onClick(fillFromRegistry(d.regNo, upd))(Icons(Icon.Search, 14), t("company-lookup-button")),
+                  span(t("company-lookup-hint")).style(smallText),
+                ),
               )
             }
           else
