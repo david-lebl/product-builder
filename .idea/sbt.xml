@@ -20,7 +20,6 @@
           </set>
         </option>
         <option name="sbtVersion" value="1.12.3" />
-        <option name="separateProdAndTestSourcesIsExplicit" value="true" />
       </SbtProjectSettings>
     </option>
   </component>
