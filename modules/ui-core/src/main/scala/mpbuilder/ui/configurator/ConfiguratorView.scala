@@ -974,6 +974,21 @@ object ConfiguratorView:
           else
             badge(if isCs then "Volitelné" else "Optional", BadgeTone.Neutral),
         ),
+        ctrl.artworkError.render {
+          case None => UI.empty: UI
+          case Some(err) =>
+            div
+              .cssClass("mp-artwork-error")
+              .style(
+                Style
+                  .padding(8.px, 12.px)
+                  .rounded(8.px)
+                  .bg(roseSoft)
+                  .color(roseInk)
+                  .border(1.px, roseBorder)
+                  .fontSize(13.px),
+              )(ctrl.i18n.t(err.key, err.args)): UI
+        },
         div.style(stackMd)(
           printableComps.map { comp =>
             val compLabel = cat.templateFor(comp.key).map(_.label(lang)).getOrElse(comp.key.value)

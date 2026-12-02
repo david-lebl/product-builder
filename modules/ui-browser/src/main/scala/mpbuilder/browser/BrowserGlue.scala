@@ -200,14 +200,13 @@ object BrowserGlue:
       runI18nFiber(appI18n)(FileDropRegistry.dispatch(zoneId, picked))
 
     def processFile(zoneId: String, file: dom.File): Unit =
-      val mime    = inferMime(file)
-      val blobUrl = dom.URL.createObjectURL(file)
-      val size    = file.size.toLong.max(1L)
-      if mime.startsWith("image/") then
-        val reader = new dom.FileReader()
-        reader.onload = _ =>
-          val dataUrl = Option(reader.result).map(_.toString).filter(_.nonEmpty).getOrElse(blobUrl)
-          val probe   = new dom.Image()
+      val mime   = inferMime(file)
+      val size   = file.size.toLong.max(1L)
+      val reader = new dom.FileReader()
+      reader.onload = _ =>
+        val dataUrl = Option(reader.result).map(_.toString).getOrElse("")
+        if mime.startsWith("image/") && dataUrl.nonEmpty then
+          val probe = new dom.Image()
           probe.onload = _ =>
             dispatchPicked(
               zoneId,
@@ -215,8 +214,8 @@ object BrowserGlue:
                 fileName = file.name,
                 mimeType = mime,
                 sizeBytes = size,
-                downloadUrl = blobUrl,
-                previewUrl = Some(dataUrl),
+                downloadUrl = dataUrl,
+                previewUrl = None,
                 pixelWidth = Option.when(probe.naturalWidth > 0)(probe.naturalWidth),
                 pixelHeight = Option.when(probe.naturalHeight > 0)(probe.naturalHeight)
               )
@@ -226,13 +225,21 @@ object BrowserGlue:
             (_: dom.Event) =>
               dispatchPicked(
                 zoneId,
-                BrowserPickedFile(file.name, mime, size, blobUrl, Some(dataUrl))
+                BrowserPickedFile(file.name, mime, size, downloadUrl = dataUrl, previewUrl = None)
               )
           )
           probe.src = dataUrl
-        reader.onerror = _ => dispatchPicked(zoneId, BrowserPickedFile(file.name, mime, size, blobUrl, Some(blobUrl)))
-        reader.readAsDataURL(file)
-      else dispatchPicked(zoneId, BrowserPickedFile(file.name, mime, size, blobUrl, Some(blobUrl)))
+        else
+          dispatchPicked(
+            zoneId,
+            BrowserPickedFile(file.name, mime, size, downloadUrl = dataUrl, previewUrl = None)
+          )
+      reader.onerror = _ =>
+        dispatchPicked(
+          zoneId,
+          BrowserPickedFile(file.name, mime, size, downloadUrl = "", previewUrl = None)
+        )
+      reader.readAsDataURL(file)
 
     def activeDropZone(target: dom.EventTarget): Option[(dom.Element, String)] =
       target match

@@ -191,6 +191,12 @@ object Translations:
       |cfg-design-loading = Opening the Design Studio…
       |cfg-design-attach-failed = The design could not be attached — please try again
       |cfg-artwork-removed-toast = Draft artwork removed
+      |cfg-artwork-error-too-large = File is too large (maximum allowed is { $maxMb } MB).
+      |cfg-artwork-error-unsupported-format = Unsupported file format. Upload PDF, PNG, JPEG, WebP, TIFF, SVG, EPS, or PSD.
+      |cfg-artwork-error-unsafe-content = The file was rejected because it contains disallowed active or unsafe content.
+      |cfg-artwork-error-invalid-upload = The selected file could not be read as a valid upload. Please choose the file again.
+      |cfg-artwork-error-revision-limit = This artwork reached the maximum number of revisions ({ $max }).
+      |cfg-artwork-error-generic = Artwork upload failed: { $detail }
       |cfg-artwork-link-copied = Artwork URL copied to clipboard
       |cfg-category-label = Product Category
       |cfg-presets-label = Quick-Start Presets
@@ -594,6 +600,12 @@ object Translations:
       |cfg-design-loading = Otevírám návrhové studio…
       |cfg-design-attach-failed = Návrh se nepodařilo připojit — zkuste to prosím znovu
       |cfg-artwork-removed-toast = Rozpracovaný soubor odebrán
+      |cfg-artwork-error-too-large = Soubor je příliš velký (maximální povolená velikost je { $maxMb } MB).
+      |cfg-artwork-error-unsupported-format = Nepodporovaný formát souboru. Nahrajte PDF, PNG, JPEG, WebP, TIFF, SVG, EPS nebo PSD.
+      |cfg-artwork-error-unsafe-content = Soubor byl zamítnut, protože obsahuje nepovolený aktivní nebo nebezpečný obsah.
+      |cfg-artwork-error-invalid-upload = Vybraný soubor se nepodařilo načíst jako platné nahrání. Vyberte soubor prosím znovu.
+      |cfg-artwork-error-revision-limit = Tato grafika dosáhla maximálního počtu revizí ({ $max }).
+      |cfg-artwork-error-generic = Nahrání tiskových dat se nezdařilo: { $detail }
       |cfg-artwork-link-copied = Odkaz na soubor zkopírován do schránky
       |cfg-category-label = Kategorie produktu
       |cfg-presets-label = Rychlé šablony

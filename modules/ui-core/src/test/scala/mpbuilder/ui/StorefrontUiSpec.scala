@@ -733,6 +733,39 @@ class StorefrontUiSpec extends Test[Any]:
         }
       }
 
+      "Configurator shows localized rejection error (EN & CS) and preserves existing draft when replacement upload fails" in {
+        import mpbuilder.ui.components.{ArtworkComponents, BrowserPickedFile}
+
+        withClient { client =>
+          for
+            i18n    <- Translations.init(Language.En)
+            state   <- StorefrontState.init(client, i18n, Currency.CZK, AppRoute.Builder(Some(CategoryId.unsafe("flyers")), None))
+            appUi   <- I18n.let(i18n.handle)(StorefrontApp.render(state))
+            good     = ArtworkComponents.demoPrintReadyFile(ComponentKey.Main, Dimension2D.A5)
+            first   <- I18n.let(i18n.handle)(state.configurator.uploadDraftArtwork(ComponentKey.Main, good))
+            unsafeSvg = BrowserPickedFile(
+                          fileName = "xss.svg",
+                          mimeType = "image/svg+xml",
+                          sizeBytes = 64L,
+                          downloadUrl = DataUrl.encode("image/svg+xml", Chunk.from("<svg><script>alert(1)</script></svg>".getBytes("UTF-8"))),
+                        )
+            bad     <- I18n.let(i18n.handle)(state.configurator.uploadDraftArtwork(ComponentKey.Main, unsafeSvg))
+            draft   <- state.configurator.draft.get
+            enHtml  <- renderHtml(appUi, i18n)
+            _       <- I18n.let(i18n.handle)(state.setLanguage(Language.Cs))
+            csHtml  <- renderHtml(appUi, i18n)
+          yield {
+            assert(first.isDefined)
+            assert(bad.isEmpty)
+            assert(draft.artworks.get(ComponentKey.Main).map(_.id) == first.map(_.id))
+            assert(enHtml.contains("mp-artwork-error"))
+            assert(enHtml.contains("disallowed active or unsafe content"))
+            assert(csHtml.contains("mp-artwork-error"))
+            assert(csHtml.contains("nepovolený aktivní nebo nebezpečný obsah"))
+          }
+        }
+      }
+
       "Configurator numeric inputs wire input & numeric-change handlers and highlight Custom pill for manual quantity/dimensions" in {
         withClient { client =>
           for

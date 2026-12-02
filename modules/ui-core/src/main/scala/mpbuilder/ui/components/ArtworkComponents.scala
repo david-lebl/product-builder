@@ -164,8 +164,8 @@ object ArtworkComponents:
       colorSpace = inferredColorSpace,
       bleedMm = inferredBleed,
     )
-    val effectiveDownload = NonEmptyString(file.downloadUrl).toOption.orElse(Some(NonEmptyString.unsafe(proofFallback)))
-    val effectivePreview  = file.previewUrl.flatMap(NonEmptyString(_).toOption).orElse(effectiveDownload)
+    val effectiveDownload = NonEmptyString(file.downloadUrl).toOption
+    val effectivePreview  = file.previewUrl.flatMap(NonEmptyString(_).toOption)
 
     ArtworkUploadPayload(
       fileName = NonEmptyString.unsafe(if file.fileName.trim.nonEmpty then file.fileName.trim else "artwork.pdf"),
@@ -235,7 +235,7 @@ object ArtworkComponents:
       val b64Part  = url.substring(idx + 8)
       if mimePart.startsWith("image/") && b64Part.nonEmpty then Some(UI.ImgSrc.Data(mimePart, b64Part))
       else None
-    else if (url.startsWith("blob:") || url.startsWith("http://") || url.startsWith("https://")) && mimeType.startsWith("image/") then
+    else if (url.startsWith("/") || url.startsWith("http://") || url.startsWith("https://")) && mimeType.startsWith("image/") then
       Some(UI.ImgSrc.Path(url))
     else None
 
@@ -437,7 +437,7 @@ object ArtworkComponents:
                         .border(1.px, Palette.border)
                         .bg(Color.white),
                     )
-                  case None if rev.file.mimeType.value.toLowerCase.contains("pdf") && (url.startsWith("blob:") || url.startsWith("http")) =>
+                  case None if rev.file.mimeType.value.toLowerCase.contains("pdf") && (url.startsWith("/") || url.startsWith("http://") || url.startsWith("https://")) =>
                     iframe(url).style(
                       Style
                         .width(100.pct)

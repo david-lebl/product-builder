@@ -88,6 +88,8 @@ final class ConfiguratorController(
     val cartFeedback: SignalRef[CartFeedback],
     /** Customer's optional production instructions for the line being configured (sent with add-to-cart). */
     val productionNote: SignalRef[String],
+    /** Validation/policy error message key+args shown when the most recent draft artwork upload is rejected. */
+    val artworkError: SignalRef[Option[ConfiguratorController.ArtworkUploadIssue]],
     val draftSessionId: NonEmptyString = NonEmptyString.unsafe("draft-session-ui"),
 ):
 
@@ -174,7 +176,7 @@ final class ConfiguratorController(
         case None => Kyo.unit
         case Some(cat) =>
           val next = ConfiguratorController.initialDraftForCategory(cat, catalog)
-          draft.set(next).andThen(recompute)
+          artworkError.set(None).andThen(draft.set(next)).andThen(recompute)
     }
 
   def applyPreset(catId: CategoryId, presetId: PresetId): Unit < Async =
@@ -186,7 +188,7 @@ final class ConfiguratorController(
             case None => selectCategory(catId)
             case Some(preset) =>
               val next = ConfiguratorController.draftFromPreset(cat, preset)
-              draft.set(next).andThen(recompute)
+              artworkError.set(None).andThen(draft.set(next)).andThen(recompute)
     }
 
   def selectComponentTab(key: ComponentKey): Unit < Sync =
@@ -279,20 +281,17 @@ final class ConfiguratorController(
       _ <- recompute
     yield ()
 
-  def uploadDraftArtwork(
+  private def replaceDraftComponent(
       key: ComponentKey,
-      file: BrowserPickedFile,
+      payload: ArtworkUploadPayload,
+      updateDesigns: Map[ComponentKey, DesignId] => Map[ComponentKey, DesignId],
   ): Option[ArtworkSubmissionView] < Async =
     for
       d   <- draft.get
       tok <- sessionToken.current
-      expectedTrim = d.specs.dimensions.finishedBoundingBox
+      expectedTrim  = d.specs.dimensions.finishedBoundingBox
       expectedPages = d.specs.binding.map(_.totalPages)
-      payload = ArtworkComponents.toUploadPayload(file, expectedTrim, expectedPages)
-      // Delete previous draft artwork for this component if replacing
-      _ <- d.artworks.get(key) match
-             case Some(prev) => Abort.run[StorefrontError](client.deleteDraftArtwork(prev.id)).unit
-             case None       => Kyo.unit
+      prevOpt       = d.artworks.get(key)
       res <- Abort.run[StorefrontError](
                client.uploadDraftArtwork(
                  sessionId = draftSessionId,
@@ -305,17 +304,38 @@ final class ConfiguratorController(
              )
       out <- res match
                case Result.Success(view) =>
-                 draft.updateAndGet(cur => cur.copy(artworks = cur.artworks.updated(key, view), designs = cur.designs - key)).map(_ => Some(view))
-               case _ =>
-                 Kyo.lift(None)
+                 for
+                   _ <- artworkError.set(None)
+                   _ <- prevOpt match
+                          case Some(prev) => Abort.run[StorefrontError](client.deleteDraftArtwork(prev.id)).unit
+                          case None       => Kyo.unit
+                   _ <- draft.updateAndGet(cur =>
+                          cur.copy(artworks = cur.artworks.updated(key, view), designs = updateDesigns(cur.designs))
+                        )
+                 yield Some(view)
+               case Result.Failure(err) =>
+                 artworkError.set(Some(ConfiguratorController.mapArtworkError(err))).as(None)
+               case Result.Panic(ex) =>
+                 val detail = Option(ex.getMessage).filter(_.nonEmpty).getOrElse("unexpected error")
+                 artworkError.set(Some(ConfiguratorController.ArtworkUploadIssue("cfg-artwork-error-generic", Dict("detail" -> detail)))).as(None)
+    yield out
+
+  def uploadDraftArtwork(
+      key: ComponentKey,
+      file: BrowserPickedFile,
+  ): Option[ArtworkSubmissionView] < Async =
+    for
+      d   <- draft.get
+      expectedTrim  = d.specs.dimensions.finishedBoundingBox
+      expectedPages = d.specs.binding.map(_.totalPages)
+      payload       = ArtworkComponents.toUploadPayload(file, expectedTrim, expectedPages)
+      out           <- replaceDraftComponent(key, payload, _ - key)
     yield out
 
   /** Attaches a Visual Editor design as the component's draft artwork (replacing any previous file). */
   def attachDesignArtwork(key: ComponentKey, design: DesignArtwork): Option[ArtworkSubmissionView] < Async =
     for
-      d   <- draft.get
-      tok <- sessionToken.current
-      expectedTrim  = d.specs.dimensions.finishedBoundingBox
+      d <- draft.get
       expectedPages = d.specs.binding.map(_.totalPages)
       safeName      = design.name.trim.filter(c => c.isLetterOrDigit || c == ' ' || c == '_' || c == '.' || c == '-').take(60)
       payload = ArtworkUploadPayload(
@@ -332,29 +352,12 @@ final class ConfiguratorController(
                   fontsEmbedded = true,
                   trimSizeOverride = Some(design.trimSize),
                 )
-      _ <- d.artworks.get(key) match
-             case Some(prev) => Abort.run[StorefrontError](client.deleteDraftArtwork(prev.id)).unit
-             case None       => Kyo.unit
-      res <- Abort.run[StorefrontError](
-               client.uploadDraftArtwork(
-                 sessionId = draftSessionId,
-                 componentKey = key,
-                 expectedTrim = expectedTrim,
-                 expectedPages = expectedPages,
-                 payload = payload,
-                 sessionToken = tok,
-               )
-             )
-      out <- res match
-               case Result.Success(view) =>
-                 draft
-                   .updateAndGet(cur => cur.copy(artworks = cur.artworks.updated(key, view), designs = cur.designs.updated(key, design.designId)))
-                   .map(_ => Some(view))
-               case _ => Kyo.lift(None)
+      out <- replaceDraftComponent(key, payload, _.updated(key, design.designId))
     yield out
 
   def removeDraftArtwork(key: ComponentKey): Unit < Async =
     for
+      _ <- artworkError.set(None)
       d <- draft.get
       _ <- d.artworks.get(key) match
              case Some(existing) => Abort.run[StorefrontError](client.deleteDraftArtwork(existing.id)).unit
@@ -363,7 +366,7 @@ final class ConfiguratorController(
     yield ()
 
   def clearDraftArtworks: Unit < Sync =
-    draft.updateAndGet(_.copy(artworks = Map.empty, designs = Map.empty)).unit.andThen(productionNote.set(""))
+    artworkError.set(None).andThen(draft.updateAndGet(_.copy(artworks = Map.empty, designs = Map.empty)).unit).andThen(productionNote.set(""))
 
   /** The production note to attach to the line (`None` when blank). */
   def currentProductionNote: Option[String] < Sync =
@@ -529,6 +532,23 @@ final class ConfiguratorController(
 
 object ConfiguratorController:
 
+  final case class ArtworkUploadIssue(key: String, args: I18n.Args = Dict.empty)
+
+  def mapArtworkError(err: StorefrontError): ArtworkUploadIssue = err match
+    case StorefrontError.ArtworkFailure(ArtworkError.FileRejected(BlobError.TooLarge(_, max))) =>
+      val maxMb = ((max + (1024L * 1024L - 1L)) / (1024L * 1024L)).max(1L)
+      ArtworkUploadIssue("cfg-artwork-error-too-large", Dict("maxMb" -> maxMb.toString))
+    case StorefrontError.ArtworkFailure(ArtworkError.FileRejected(_: BlobError.UnsupportedFormat)) =>
+      ArtworkUploadIssue("cfg-artwork-error-unsupported-format")
+    case StorefrontError.ArtworkFailure(ArtworkError.FileRejected(_: BlobError.UnsafeContent)) =>
+      ArtworkUploadIssue("cfg-artwork-error-unsafe-content")
+    case StorefrontError.ArtworkFailure(ArtworkError.FileRejected(_: BlobError.InvalidDataUrl | _: BlobError.UnsupportedUrl)) =>
+      ArtworkUploadIssue("cfg-artwork-error-invalid-upload")
+    case StorefrontError.ArtworkFailure(ArtworkError.RevisionLimitExceeded(_, max)) =>
+      ArtworkUploadIssue("cfg-artwork-error-revision-limit", Dict("max" -> max.toString))
+    case other =>
+      ArtworkUploadIssue("cfg-artwork-error-generic", Dict("detail" -> other.message))
+
   /** Cache key for the price matrix (everything except selected quantity & speed). */
   final case class MatrixCacheKey(
       categoryId: CategoryId,
@@ -594,6 +614,7 @@ object ConfiguratorController:
       dockRef    <- Signal.initRef(false)
       feedbackRef <- Signal.initRef[CartFeedback](CartFeedback.Idle)
       noteRef     <- Signal.initRef("")
+      artErrRef   <- Signal.initRef[Option[ArtworkUploadIssue]](None)
       ctrl        = new ConfiguratorController(
                       client,
                       catalogRef,
@@ -613,6 +634,7 @@ object ConfiguratorController:
                       dockRef,
                       feedbackRef,
                       noteRef,
+                      artErrRef,
                     )
       _          <- ctrl.recompute
     yield ctrl
