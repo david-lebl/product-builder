@@ -16,7 +16,6 @@ object SharedCodecs:
   given Schema[PricelistId]      = stringOpaque("PricelistId")(PricelistId(_))(_.value)
   given Schema[QuoteId]          = stringOpaque("QuoteId")(QuoteId(_))(_.value)
   given Schema[CustomerId]       = stringOpaque("CustomerId")(CustomerId(_))(_.value)
-  given Schema[CartId]           = stringOpaque("CartId")(CartId(_))(_.value)
   given Schema[GuestId]          = stringOpaque("GuestId")(GuestId(_))(_.value)
   given Schema[OrderId]          = stringOpaque("OrderId")(OrderId(_))(_.value)
   given Schema[ArtworkId]        = stringOpaque("ArtworkId")(ArtworkId(_))(_.value)

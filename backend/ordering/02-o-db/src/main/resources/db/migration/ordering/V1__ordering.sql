@@ -10,25 +10,29 @@
 
 -- ── Carts ───────────────────────────────────────────────────────────────────
 
+-- One cart per shopper (guest or customer), keyed by its owner. A cart exists only while it has lines
+-- (its currency is theirs).
 CREATE TABLE ordering.carts (
-    id                   TEXT        PRIMARY KEY,
-    customer_id          TEXT,
-    currency             TEXT        NOT NULL,
+    owner_kind           TEXT        NOT NULL CHECK (owner_kind IN ('Guest', 'Customer')),
+    owner_ref            TEXT        NOT NULL,
+    -- Single-column key the line tables reference
+    cart_key             TEXT        GENERATED ALWAYS AS (owner_kind || ':' || owner_ref) STORED PRIMARY KEY,
     promo_code_id        TEXT,
     promo_code           TEXT,
     promo_discount_net   NUMERIC,
     promo_free_delivery  BOOLEAN,
     updated_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (owner_kind, owner_ref),
     CONSTRAINT carts_promo_ck CHECK (
         (promo_code_id IS NULL) = (promo_code IS NULL)
         AND (promo_code_id IS NULL) = (promo_discount_net IS NULL)
         AND (promo_code_id IS NULL) = (promo_free_delivery IS NULL)
     )
 );
-CREATE INDEX carts_customer_idx ON ordering.carts (customer_id);
+CREATE INDEX carts_updated_idx ON ordering.carts (updated_at);
 
 CREATE TABLE ordering.cart_lines (
-    cart_id            TEXT    NOT NULL REFERENCES ordering.carts (id) ON DELETE CASCADE,
+    cart_key           TEXT    NOT NULL REFERENCES ordering.carts (cart_key) ON DELETE CASCADE,
     line_id            TEXT    NOT NULL,
     position           INT     NOT NULL,
     product            JSONB   NOT NULL,
@@ -47,17 +51,19 @@ CREATE TABLE ordering.cart_lines (
     tax_rate           NUMERIC NOT NULL,
     unit_tax           NUMERIC NOT NULL,
     unit_gross         NUMERIC NOT NULL,
-    PRIMARY KEY (cart_id, line_id),
-    UNIQUE (cart_id, position)
+    PRIMARY KEY (cart_key, line_id),
+    UNIQUE (cart_key, position)
 );
 
 CREATE TABLE ordering.cart_line_artworks (
-    cart_id        TEXT NOT NULL,
+    cart_key       TEXT NOT NULL,
     line_id        TEXT NOT NULL,
     component_key  TEXT NOT NULL,
     artwork_id     TEXT NOT NULL,
-    PRIMARY KEY (cart_id, line_id, component_key),
-    FOREIGN KEY (cart_id, line_id) REFERENCES ordering.cart_lines (cart_id, line_id) ON DELETE CASCADE
+    PRIMARY KEY (cart_key, line_id, component_key),
+    -- An artwork backs at most one line of a cart
+    UNIQUE (cart_key, artwork_id),
+    FOREIGN KEY (cart_key, line_id) REFERENCES ordering.cart_lines (cart_key, line_id) ON DELETE CASCADE
 );
 
 -- ── Orders ──────────────────────────────────────────────────────────────────

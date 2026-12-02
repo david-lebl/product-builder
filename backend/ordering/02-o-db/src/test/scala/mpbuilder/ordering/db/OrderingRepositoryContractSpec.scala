@@ -18,7 +18,7 @@ class OrderingRepositoryContractSpec extends Test[Any]:
 
   private def inMemory: Fresh =
     for
-      carts  <- OrderingSampleWiring.cartRepository(Nil)
+      carts  <- OrderingSampleWiring.cartRepository
       orders <- OrderingSampleWiring.orderRepository(Nil)
       p      <- AtomicRef.init(List.empty[ShopPickupLocation])
       c      <- AtomicRef.init(Map.empty[Currency, List[CourierServiceOption]])
@@ -32,20 +32,35 @@ class OrderingRepositoryContractSpec extends Test[Any]:
     }
 
   private val orders = SampleSeedOrders.initialOrders
+
+  /** A cart line built from a seeded order line, priced in `currency`. */
+  private def cartLine(id: String, currency: Currency): CartLine =
+    val l = orders.head.lines.head
+    CartLine(OrderLineId.unsafe(id), l.product, l.runQuantity, l.versionCount, l.speed, l.price.copy(currency = currency))
   private val staff  = OrderActor.Employee(EmployeeId.unsafe("emp-1"), Some(NonEmptyString.unsafe("Admin")))
 
   private def contract(label: String, fresh: => Fresh): Unit =
     label - {
-      "carts: save & find" in {
+      "carts: one per shopper — save, find, overwrite, delete" in {
+        val customer = Shopper.Customer(CustomerId.unsafe("same-ref"))
+        val guest    = Shopper.Guest(GuestId.unsafe("same-ref"))
+        val cart     = Cart.start(customer, cartLine("c1", Currency.CZK))
         for
-          repo <- fresh.map(_.carts)
-          cart  = Cart(CartId.unsafe("cart-1"), Some(CustomerId.unsafe("cust-1")), Currency.CZK, Nil, None)
-          _    <- repo.save(cart)
-          back <- repo.findById(cart.id)
-          none <- repo.findById(CartId.unsafe("missing"))
+          repo    <- fresh.map(_.carts)
+          _       <- repo.save(cart)
+          _       <- repo.save(Cart.start(guest, cartLine("g1", Currency.EUR)))
+          back    <- repo.find(customer)
+          other   <- repo.find(guest)
+          more     = cart.addLine(cartLine("c2", Currency.CZK)).toOption.get
+          _       <- repo.save(more)
+          updated <- repo.find(customer)
+          _       <- repo.delete(customer)
+          gone    <- repo.find(customer)
         yield {
           assert(back.contains(cart))
-          assert(none.isEmpty)
+          assert(other.map(_.currency).contains(Currency.EUR))
+          assert(updated.contains(more))
+          assert(gone.isEmpty)
         }
       }
 
@@ -57,14 +72,15 @@ class OrderingRepositoryContractSpec extends Test[Any]:
           Map(ComponentKey.Main -> ArtworkId.unsafe("art-1")), Quantity.unsafe(3), Some(BigDecimal("12.5")), Some("Logo side first"),
         )
         val line2 = line1.copy(lineId = OrderLineId.unsafe("cl-2"), artworkIds = Map.empty, weightGrams = None, productionNote = None)
-        val cart  = Cart(CartId.unsafe("cart-2"), None, src.price.currency, List(line1, line2), Some(promo))
+        val owner = Shopper.Guest(GuestId.unsafe("guest-2"))
+        val cart  = Cart(owner, NonEmptyChunk(line1, line2), Some(promo))
         for
           repo   <- fresh.map(_.carts)
           _      <- repo.save(cart)
-          back   <- repo.findById(cart.id)
-          edited  = cart.removeLine(line1.lineId).withoutPromo
+          back   <- repo.find(owner)
+          edited  = cart.removeLine(line1.lineId).toOption.flatten.get.withoutPromo
           _      <- repo.save(edited)
-          back2  <- repo.findById(cart.id)
+          back2  <- repo.find(owner)
         yield {
           assert(back.contains(cart))
           assert(back2.contains(edited))
