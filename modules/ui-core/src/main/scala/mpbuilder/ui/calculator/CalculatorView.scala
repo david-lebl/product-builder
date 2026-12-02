@@ -9,7 +9,6 @@ import mpbuilder.storefront.*
 import mpbuilder.ui.components.CommonComponents.*
 import mpbuilder.ui.configurator.*
 import mpbuilder.ui.i18n.AppI18n
-import mpbuilder.ui.port.StorefrontClient
 import mpbuilder.ui.theme.AppTheme.*
 import mpbuilder.ui.theme.AppTheme.Palette.*
 
@@ -24,18 +23,18 @@ final case class CalculatorConfig(
 object CalculatorView:
 
   def render(
-      client: StorefrontClient,
+      facade: StorefrontFacade,
       i18n: AppI18n,
       config: CalculatorConfig = CalculatorConfig(),
       onCopyText: String => Unit < Sync = _ => Kyo.unit,
       onOpenMailto: (String, String, String) => Unit < Sync = (_, _, _) => Kyo.unit,
   ): UI < Async =
     for
-      catalog      <- client.getCatalog
+      catalog      <- facade.getCatalog
       currencyRef  <- Signal.initRef[Currency](config.initialCurrency)
       noSession    <- Signal.initRef[Option[mpbuilder.identity.SessionToken]](None)
       ctrl         <- ConfiguratorController.init(
-                        client = client,
+                        facade = facade,
                         catalog = catalog,
                         i18n = i18n,
                         currency = currencyRef,

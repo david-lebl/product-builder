@@ -124,8 +124,7 @@ object StorefrontApp:
     val headerSignal =
       state.route
         .combineLatest(state.i18n.language)
-        .combineLatest(state.authSession)
-        .combineLatest(state.currentCustomer)
+        .combineLatest(state.session)
         .combineLatest(state.cartItemCountSignal)
 
     def navBtn(icon: Icon, labelKey: String, active: Boolean, action: => Unit < Async): UI =
@@ -149,7 +148,7 @@ object StorefrontApp:
           ),
 
         // Navigation & Controls
-        headerSignal.render { case ((((activeRoute, lang), sessOpt), custOpt), cartCount) =>
+        headerSignal.render { case (((activeRoute, lang), sess), cartCount) =>
           val isCatalog = activeRoute match
             case AppRoute.Catalog | _: AppRoute.ProductDetail => true
             case _                                            => false
@@ -166,7 +165,7 @@ object StorefrontApp:
                   a.cssClass("mp-btn mp-btn-ghost mp-btn-sm")
                     .href(UI.Href.Path(href))(Icons(Icon.Pencil, 16), span(state.i18n.t("nav-design-studio")).cssClass("mp-nav-label"))
                 case None => UI.empty,
-              if sessOpt.isDefined then navBtn(Icon.User, "nav-account", isAccount, state.openAccount) else UI.empty,
+              if sess.isAuthenticated then navBtn(Icon.User, "nav-account", isAccount, state.openAccount) else UI.empty,
               onOpenAdmin match
                 case Some(openAdmin) => navBtn(Icon.Shield, "nav-admin", false, openAdmin())
                 case None            => UI.empty,
@@ -180,23 +179,22 @@ object StorefrontApp:
 
             // Account (desktop)
             div.cssClass("mp-desktop-nav")(
-              sessOpt match
-                case Some(sess) =>
-                  val nameLabel = sess.displayName.map(_.value).getOrElse(if isCs then "Účet" else "Account")
-                  button
-                    .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                    .style(Style.padding(3.px, 10.px, 3.px, 3.px).gap(8.px).rounded(999.px))
-                    .onClick(state.openAccount)(
-                      Controls.avatar(nameLabel, "sm"),
-                      span(nameLabel).cssClass("mp-nav-label").style(Style.fontSize(13.px).fontWeight(FontWeight.w700).color(ink)),
-                      custOpt match
-                        case Some(c) => tierBadge(c.tier, compact = true)
-                        case None    => UI.empty,
-                    )
-                case None =>
-                  button
-                    .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                    .onClick(state.authModalOpen.set(true))(Icons(Icon.LogIn, 15), span(state.i18n.t("nav-sign-in")).cssClass("mp-nav-label")),
+              if sess.isAuthenticated then
+                val nameLabel = sess.displayName.map(_.value).getOrElse(if isCs then "Účet" else "Account")
+                button
+                  .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
+                  .style(Style.padding(3.px, 10.px, 3.px, 3.px).gap(8.px).rounded(999.px))
+                  .onClick(state.openAccount)(
+                    Controls.avatar(nameLabel, "sm"),
+                    span(nameLabel).cssClass("mp-nav-label").style(Style.fontSize(13.px).fontWeight(FontWeight.w700).color(ink)),
+                    sess.customer match
+                      case Some(c) => tierBadge(c.tier, compact = true)
+                      case None    => UI.empty,
+                  )
+              else
+                button
+                  .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
+                  .onClick(state.authModalOpen.set(true))(Icons(Icon.LogIn, 15), span(state.i18n.t("nav-sign-in")).cssClass("mp-nav-label")),
             ),
 
             // Cart
@@ -239,26 +237,25 @@ object StorefrontApp:
         .onClick(state.mobileMenuOpen.set(false).andThen(action))(Icons(icon, 18), labelNode)
 
     UI.when(state.mobileMenuOpen)(
-      state.authSession.combineLatest(state.currentCustomer).render { case (sessOpt, custOpt) =>
+      state.session.render { sess =>
         div.cssClass("mp-mobile-menu").style(Style.animation("mp-drop-in", 160, Easing.easeOut))(
-          sessOpt match
-            case Some(sess) =>
-              val nameLabel = sess.displayName.map(_.value).getOrElse("")
-              div.style(rowMd.padding(4.px, 4.px, 10.px, 4.px).borderBottom(1.px, Palette.border))(
-                Controls.avatar(nameLabel, "lg"),
-                div.style(stackXs)(
-                  span(nameLabel).style(Style.fontWeight(FontWeight.w700).fontSize(15.px)),
-                  custOpt.fold(UI.empty: UI)(c => tierBadge(c.tier, compact = true)),
-                ),
-              )
-            case None =>
-              button
-                .cssClass("mp-btn mp-btn-primary")
-                .style(Style.width(100.pct))
-                .onClick(state.mobileMenuOpen.set(false).andThen(state.authModalOpen.set(true)))(
-                  Icons(Icon.LogIn, 16),
-                  span(state.i18n.t("nav-sign-in")),
-                ),
+          if sess.isAuthenticated then
+            val nameLabel = sess.displayNameOrEmpty
+            div.style(rowMd.padding(4.px, 4.px, 10.px, 4.px).borderBottom(1.px, Palette.border))(
+              Controls.avatar(nameLabel, "lg"),
+              div.style(stackXs)(
+                span(nameLabel).style(Style.fontWeight(FontWeight.w700).fontSize(15.px)),
+                sess.customer.fold(UI.empty: UI)(c => tierBadge(c.tier, compact = true)),
+              ),
+            )
+          else
+            button
+              .cssClass("mp-btn mp-btn-primary")
+              .style(Style.width(100.pct))
+              .onClick(state.mobileMenuOpen.set(false).andThen(state.authModalOpen.set(true)))(
+                Icons(Icon.LogIn, 16),
+                span(state.i18n.t("nav-sign-in")),
+              ),
           nav.style(Style.column.gap(2.px))(
             item(Icon.Grid, span(state.i18n.t("nav-catalog")), state.openCatalog),
             item(Icon.Wand, span(state.i18n.t("nav-builder")), state.openBuilder()),
@@ -268,7 +265,7 @@ object StorefrontApp:
                   .style(Style.justify(Justification.start).width(100.pct).padding(11.px, 12.px).fontSize(15.px))
                   .href(UI.Href.Path(href))(Icons(Icon.Pencil, 18), span(state.i18n.t("nav-design-studio")))
               case None => UI.empty,
-            if sessOpt.isDefined then item(Icon.User, span(state.i18n.t("nav-account")), state.openAccount) else UI.empty,
+            if sess.isAuthenticated then item(Icon.User, span(state.i18n.t("nav-account")), state.openAccount) else UI.empty,
             onOpenAdmin match
               case Some(openAdmin) => item(Icon.Shield, span(state.i18n.t("nav-admin")), openAdmin())
               case None            => UI.empty,
