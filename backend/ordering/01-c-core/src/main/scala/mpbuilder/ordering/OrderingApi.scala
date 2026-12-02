@@ -292,6 +292,8 @@ final case class OrderCustomerSnapshot(
     companyName: Option[NonEmptyString] = None,
     companyRegNo: Option[NonEmptyString] = None,
     vatId: Option[NonEmptyString] = None,
+    /** The language the customer shopped in; customer e-mails about the order are written in it. */
+    language: Language = Language.Cs,
 )
 
 enum DeliverySelection:
