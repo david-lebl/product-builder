@@ -13,14 +13,17 @@
 ## Creating a customer (`+ New Customer`)
 
 - **Customer type** segmented control: Business, Agency, Individual.
-  - Business / Agency: company block (name*, IČO*, DIČ) is shown; account starts as *Pending approval*.
+  - Business / Agency: company block is shown, **IČO* first** with *Load from ARES*: a complete, valid IČO (or legal-entity
+    DIČ) is looked up by itself and fills company name, DIČ and the billing address from the registered seat (all still
+    editable); then name* and DIČ. Account starts as *Pending approval*. See [company-registry-autofill.md](company-registry-autofill.md).
   - Individual: no company block; account is *Active* immediately and is always prepaid.
 - **Primary contact**: first name*, last name*, email*, phone, role (role for B2B only).
 - **Billing address**: street*, city*, postal code*, country code* (default `CZ`).
 - **Customer ID** is optional. When it is empty, the system generates a readable ID from the company or person name
   (`cust-atelier-nova`, then `-2`, `-3` … if that ID is taken). The ID that will be used is previewed live under the field.
 - Validation runs when *Create customer* is clicked and is then shown inline and in a summary box: required fields, email format, an email already used by
-  another customer (names that customer), and an ID that is malformed or already taken.
+  another customer (names that customer), an ID that is malformed or already taken, and — for a Czech billing address — an
+  IČO with a wrong check digit or a malformed DIČ (the backend enforces the same rules).
 - After saving, the new customer opens in the detail pane.
 - The backend also rejects a duplicate customer ID (`CustomerIdAlreadyExists`, HTTP 409), so an existing account is
   never overwritten.
@@ -47,7 +50,7 @@
 
 | Tab | Content |
 |-----|---------|
-| Profile | Cards for **Company** (B2B), **Contacts**, **Addresses**, **Tags**. Each card has its own *Edit* button and opens an inline editor (one section at a time) with *Save changes* / *Cancel*. |
+| Profile | Cards for **Company** (B2B), **Contacts**, **Addresses**, **Tags**. Each card has its own *Edit* button and opens an inline editor (one section at a time) with *Save changes* / *Cancel*. The Company editor has *Load from ARES* (fills name and DIČ from the typed IČO; the outcome shows as a toast). |
 | Pricing & Terms | **Pricing tier**, **Payment terms**, **Price agreements** (see below). |
 | Orders | Customer's orders, newest first, with status, payment status and total. Each row opens Order Detail. |
 | Artworks | Artwork files uploaded on the customer's orders (preview, download, copy link). |

@@ -46,6 +46,7 @@ Brief description of what was accomplished in this session.
 
 | Date | Title | PR | Type |
 |------|-------|----|------|
+| 2026-12-02 | [ARES Company Autofill (UI)](2026-12-02-ares-company-autofill-ui.md) | t3/ares-company-autofill-ui | feature |
 | 2026-12-02 | [ARES Company Autofill (Backend)](2026-12-02-ares-company-autofill-backend.md) | t3/ares-company-autofill | feature |
 | 2026-12-02 | [One Session per Storefront Client, One Cart per Shopper](2026-12-02-shopper-sessions.md) | t3/shopper-sessions | refactoring |
 | 2026-12-02 | [UI & HTTP Cleanups](2026-12-02-ui-http-cleanups.md) | t3/storefront-cleanups | refactoring |

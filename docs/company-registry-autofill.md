@@ -70,7 +70,27 @@ A natural person's DIČ cannot be resolved (ARES cannot be searched by DIČ, and
 All demo IČOs have a valid check digit but are **not** registered in the real ARES, so demo companies never
 collide with real ones.
 
-## 3. Decision: backend checks, frontend checks, or both?
+## 3. User experience
+
+Shared component `CompanyLookup` (`modules/ui-core`, DOM-free): an IČO input with a *Load from ARES* / *Načíst z ARES*
+button and a status line.
+
+- Typing a **complete, valid** IČO (8 digits) or legal-entity DIČ (`CZ` + 8 digits) starts the lookup by itself; the
+  button retries or forces it. A complete number with a wrong check digit is flagged at once.
+- A hit fills the form and says so (*"Asseco Central Europe, a.s. — filled in from ARES. Please check the details; you can
+  still edit them."*). A dissolved company is filled but flagged with a warning.
+- Not found, a sole trader's DIČ, or ARES unavailable → a hint to fill in the details by hand; nothing is blocked.
+- **Filled fields stay editable.** Rationale: the invoicing address often differs from the registered seat, legal names
+  are written differently on invoices, ARES may be stale or down, and foreign companies are not in ARES. The status line
+  makes clear where the data came from; staff approval of B2B accounts is the trust gate, not the form.
+
+| Form | Behaviour |
+|---|---|
+| Storefront checkout | *Buying as: Individual / Company*. Company mode shows the hint *"Start with your IČO…"*, the IČO field first, then company name and DIČ; a hit also fills the billing address. Company mode requires company name + IČO; Czech ids are checked before submit. A signed-in company account starts in company mode with its details prefilled. Individual mode sends no company fields. |
+| Backoffice: new customer | Business / Agency: IČO field first (with lookup), then name and DIČ; a hit fills the billing address. Validation flags invalid Czech IČO / DIČ inline. |
+| Backoffice: profile → Company editor | IČO, name, DIČ plus *Load from ARES* (fills name and DIČ; the address has its own editor); outcome as a toast. |
+
+## 4. Decision: backend checks, frontend checks, or both?
 
 **Both — with different responsibilities.**
 
