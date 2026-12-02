@@ -88,8 +88,32 @@ Use a port other than 8080, because the API is on 8080. CORS allows any origin b
 | Blob URL prefix | `--blob-public-base-url` | `BLOB_PUBLIC_BASE_URL` | `/api/v1/blobs` |
 | Skip sample-data seeding | `--no-seed` | — | seeding on |
 | Database | — | `DATABASE_URL` (`postgresql://host:port/db`), `DATABASE_USER`, `DATABASE_PASSWORD`, `DATABASE_POOL_SIZE` | user and password `printcraft` |
+| Customer e-mail delivery | `--mail=log\|file\|smtp` | `MAIL` | `log` |
+| Mail drop folder (`--mail=file`) | `--mail-dir` | `MAIL_DIR` | `./data/mail` |
+| Sender / reply-to | `--mail-from`, `--mail-from-name`, `--mail-reply-to` | `MAIL_FROM`, `MAIL_FROM_NAME`, `MAIL_REPLY_TO` | `orders@printcraft.demo`, `PrintCraft Studio`, none |
+| Storefront URL (account links in mails) | `--storefront-url=https://shop.example` | `STOREFRONT_URL` | no links |
+| SMTP server (`--mail=smtp`) | `--smtp-host`, `--smtp-port`, `--smtp-security=starttls\|tls\|plain` | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`; credentials only `SMTP_USER`, `SMTP_PASSWORD` | port by security: 587 / 465 / 25 |
 
 Flags take precedence over environment variables.
+
+### Customer e-mails
+
+Order and artwork-review events become customer e-mails (see
+[analysis/customer-notifications.md](analysis/customer-notifications.md)). Where they go:
+
+- `--mail=log` (default) — each mail is printed in the server log (`[DEV E-MAIL] …`). The static demo prints them to
+  the browser console.
+- `--mail=file` — each mail is written to `./data/mail/` as an `.html` file (open it in a browser; the log shows a
+  `file://` link) and an `.eml` file (open it in any mail client).
+- `--mail=smtp` — real delivery. Locally, catch everything with Mailpit:
+
+  ```bash
+  docker compose up -d mailpit       # web UI: http://localhost:8025
+  ./mill backend.app.run --mail=smtp --smtp-host=localhost --smtp-port=1025 --smtp-security=plain
+  ```
+
+In memory mode mails are sent right away; in PostgreSQL mode they are stored in `notifications.notifications`
+(the outbox and delivery log) and a background dispatcher sends them within ~5 s, retrying failures with backoff.
 
 ## 5. Tests
 

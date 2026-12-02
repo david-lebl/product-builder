@@ -81,6 +81,8 @@ All backend modules cross-compile to both `.jvm` and `.js` so the static fronten
 - **`backend/ordering/01-c-core`** — Shopping Cart, Order Placement, Manual Order Intake Lifecycle (`Accepted`, `OnHold`/`Resume`, `InProduction`, `ReadyForDispatch`, `Dispatched`, `Completed`, `Cancelled`), `OrderStatusEvent` Audit Trail & Delivery/Bank Settings.
 - **`backend/manufacturing/01-c-core`** — Shop-Floor Manufacturing Workflows, Capacity & Fulfilment.
 - **`backend/identity/01-c-core`** — Identity, Authentication (Password + Passwordless OTP), Sessions & Staff Directory Management.
+- **`backend/notifications/01-c-core`** — Customer e-mail notifications: typed `NotificationContent` per mail kind, EN/CS `EmailTemplates`, `NotificationService` outbox (delivery log, retries, `NotificationDispatcher`), `EmailSender` port + `LoggingEmailSender`. Knows nothing about ordering/artwork.
+- **`backend/notifications/02-i-events`** (JVM + JS) — `CustomerNotificationHandler`: the ACL that registers on the `EventBus` and turns `OrderPlaced` / `OrderStatusChanged` / `OrderPaymentStatusChanged` / `ArtworkChangesRequested` / `ArtworkRejected` into mails (`CustomerNotificationPolicy` decides which). `02-o-db`: PostgreSQL outbox. `02-o-email` (JVM): `SmtpEmailSender`, `FileDropEmailSender`. See `docs/analysis/customer-notifications.md`.
 - **`backend/design/01-c-core`** — Customer Design Projects (Visual Editor): print document model (mm / pt, trim-relative), templates & presets, calendar math, preflight, shared SVG renderer (`DesignSvg`), `DesignService` (revisions, device/customer ownership, submit-freeze).
 - **`backend/storefront`** — Storefront BFF / Application Orchestration Facade (`StorefrontFacade`). Depends only on public context APIs.
 - **`backend/backoffice`** — Role-based Staff Backoffice & Order Intake BFF (`BackofficeFacade`). Enforces `Operator` / `Prepress` / `Manager` / `Admin` RBAC across all contexts. Depends only on public context APIs.
@@ -115,6 +117,7 @@ All backend modules cross-compile to both `.jvm` and `.js` so the static fronten
 
 - **Bounded context isolation** — Every `backend/<context>/01-c-core` depends ONLY on `backend/shared` (zero cross-core dependencies).
 - **Opaque types with smart constructors** — IDs and value objects use Scala 3 opaque types validated via `mpbuilder.shared.Validation[E, A]` (error-accumulating; Kyo has none). Use `.unsafe(...)` only in tests/sample fixtures.
+- **Domain events** — Cores publish thin events on the in-process `EventBus`; other contexts react through `EventBus.register` handlers in an inbound `02-i-events` adapter (never a cross-core dependency). `publish` runs handlers synchronously and isolates their failures, so handlers should only do quick work (e.g. enqueue). Ordering announces every change through `OrderStatusChanged` / `OrderPaymentStatusChanged`.
 - **Kyo effects** — Service methods return `A < Async` or `A < (Async & Abort[E])`; wire services with plain constructors (`XServiceLive.make`, `*SampleWiring`, `SampleShowcaseRuntime.make`), not `Layer`s. Shared helpers live in `mpbuilder.shared.Effects` (`orFail`, `someOrFail`, `.either`, `.as`, `ref.update`, `Effects.traverse`, …) plus kyo-combinators (`mapAbort`, `orPanic`, `*>`). **Never discard an effect** (`-Wvalue-discard` is on): `ref.updateAndGet(f)` in a `Unit < Async` method silently never runs — use `ref.update(f)` / `.unit`. Mixed pure/effect `if`/`match` branches need an `A < S` ascription. Tests use kyo-test (`class XSpec extends Test[Any]`).
 - **Money** — `Money` is an opaque type over `BigDecimal` (`HALF_UP` rounding). Never use `Double` for monetary calculations.
 - **i18n** — UI copy lives in `Translations.scala` & `AdminTranslations.scala` (`kyo-i18n` Fluent bundles, EN & CS); domain entities use `LocalizedString`. Every UI change must keep EN & CS complete without missing-key markers (`‹` / `›`).
@@ -147,6 +150,7 @@ All backend modules cross-compile to both `.jvm` and `.js` so the static fronten
 | DB platform & migrations | `backend/platform/src/main/scala/mpbuilder/platform/`, `backend/*/02-o-db/src/main/resources/db/migration/` |
 | HTTP API DTOs / routes / server | `backend/{storefront,backoffice}/01-i-http-api/`, `backend/{storefront,backoffice}/02-i-http/`, `backend/api-kernel/`, `backend/app/…/mpbuilder/app/http/` |
 | HTTP clients | `modules/ui-http-client/src/main/scala/mpbuilder/httpclient/` |
+| Customer e-mail notifications | `backend/notifications/`, `docs/analysis/customer-notifications.md` |
 | Design Studio (editor) | `backend/design/01-c-core/`, `modules/ui-editor-core/`, `modules/ui-editor/`, `docs/analysis/visual-editor-architecture.md` |
 | Calculator JS export | `modules/ui-calculator/src/main/scala/mpbuilder/calculator/CalculatorWidget.scala` |
 
