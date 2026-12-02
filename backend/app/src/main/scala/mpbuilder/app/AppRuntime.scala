@@ -27,6 +27,7 @@ import mpbuilder.storefront.StorefrontFacade
 final case class AppRuntime(
     storefront: StorefrontFacade,
     backoffice: BackofficeFacade,
+    identity: IdentityService,
     blobs: BlobStorage,
     storageLabel: String,
     readiness: () => Unit < (Async & Abort[String]),
@@ -52,7 +53,7 @@ object AppRuntime:
       blobStorage = BlobStorage.inMemory(publicBaseUrl = Some(cfg.blobPublicBaseUrl), maxBytes = policy.maxFileBytes),
       storagePolicy = policy,
     ).map { rt =>
-      AppRuntime(rt.storefront, rt.backoffice, rt.blobs, "memory", () => ())
+      AppRuntime(rt.storefront, rt.backoffice, rt.identity, rt.blobs, "memory", () => ())
     }
 
   // ── Mode B: PostgreSQL persistence ─────────────────────────────────────────
@@ -125,6 +126,7 @@ object AppRuntime:
     yield AppRuntime(
       svc.storefront,
       svc.backoffice,
+      svc.identity,
       svc.blobs,
       "postgres",
       () =>

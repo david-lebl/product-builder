@@ -26,6 +26,7 @@ final case class AppConfig(
     /** Upload limits and accepted formats (code-level settings: `ArtworkStoragePolicy.default`). */
     artworkPolicy: ArtworkStoragePolicy = ArtworkStoragePolicy.default,
     uploadRateLimit: RateLimit = RateLimit.uploads,
+    sessionRateLimit: RateLimit = RateLimit.guestSessions,
 )
 
 object AppConfig:
@@ -72,7 +73,11 @@ object AppConfig:
         db      <- db(storage)
       yield AppConfig(
         storage = storage,
-        http = HttpConfig(host = setting("host", "HOST", "0.0.0.0"), port = port, corsOrigin = cors),
+        http = HttpConfig(
+          host = setting("host", "HOST", "0.0.0.0"),
+          port = port,
+          corsOrigin = cors,
+        ),
         db = db,
         blobDir = Paths.get(setting("blob-dir", "BLOB_DIR", "./data/blobs")),
         blobPublicBaseUrl = setting("blob-public-base-url", "BLOB_PUBLIC_BASE_URL", "/api/v1/blobs"),

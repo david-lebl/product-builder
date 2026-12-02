@@ -24,6 +24,10 @@ object RateLimit:
   val uploads: RateLimit =
     RateLimit(perClientMaxRequests = 20, globalMaxRequests = 600, windowSeconds = 600, trustProxyHeaders = false)
 
+  /** Guest sessions (`POST /storefront/session`): every one is a database row until it expires. */
+  val guestSessions: RateLimit =
+    RateLimit(perClientMaxRequests = 30, globalMaxRequests = 3000, windowSeconds = 600, trustProxyHeaders = false)
+
 /** Fixed-window request counter per key (thread-safe, in-process — one budget per server instance). */
 final class FixedWindowCounter(maxRequests: Int, windowMillis: Long):
   /** Requests seen in the window starting at `start`, saturating at `maxRequests + 1` (= refused). */
