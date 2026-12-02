@@ -36,6 +36,9 @@ object ApiServer:
 
   extension [In, Out, E](route: HttpRoute[In, Out, E])
 
+    /** Declares the optional `Authorization` header (bearer session token) as request field `authorization`. */
+    transparent inline def authorization = route.request(_.headerOpt[String]("authorization", "Authorization"))
+
     /** OpenAPI tag + summary. */
     def doc(tag: String, summary: String): HttpRoute[In, Out, E] =
       route.metadata(_.tag(tag).summary(summary))
