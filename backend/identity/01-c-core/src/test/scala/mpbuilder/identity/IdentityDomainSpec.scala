@@ -75,9 +75,9 @@ class IdentityDomainSpec extends Test[Any]:
                      identifier match
                        case LoginIdentifier.Email(e) if e == customerPrincipal.email =>
                          Some(ResolvedAccount(customerPrincipal, isActive = true))
-                       case LoginIdentifier.CompanyRegNo(r) if r.value == "12345678" =>
+                       case LoginIdentifier.CompanyRegNo(r) if r.value == "12345601" =>
                          Some(ResolvedAccount(customerPrincipal, isActive = true))
-                       case LoginIdentifier.VatId(v) if v.value == "CZ12345678" =>
+                       case LoginIdentifier.VatId(v) if v.value == "CZ12345601" =>
                          Some(ResolvedAccount(customerPrincipal, isActive = true))
                        case LoginIdentifier.Email(e) if e == suspendedPrincipal.email =>
                          Some(ResolvedAccount(suspendedPrincipal, isActive = false, inactiveReason = Some("Account is Suspended")))
@@ -140,13 +140,13 @@ class IdentityDomainSpec extends Test[Any]:
       val delivery = fx.delivery
       for
         suspendedRes <- svc.requestCustomerOtp(LoginIdentifier.Email(suspendedPrincipal.email)).either
-        chIco        <- svc.requestCustomerOtp(LoginIdentifier.CompanyRegNo(NonEmptyString.unsafe("12345678")))
+        chIco        <- svc.requestCustomerOtp(LoginIdentifier.CompanyRegNo(NonEmptyString.unsafe("12345601")))
         codeOpt      <- delivery.codeFor(chIco.challengeId)
         wrongAttempt <- svc.verifyOtp(chIco.challengeId, OtpCode.unsafe("000000")).either
         session      <- svc.verifyOtp(chIco.challengeId, codeOpt.get)
         replay       <- svc.verifyOtp(chIco.challengeId, codeOpt.get).either
         // Second challenge via VAT ID (DIČ) to test expiry
-        chVat        <- svc.requestCustomerOtp(LoginIdentifier.VatId(NonEmptyString.unsafe("CZ12345678")))
+        chVat        <- svc.requestCustomerOtp(LoginIdentifier.VatId(NonEmptyString.unsafe("CZ12345601")))
         vatCode      <- delivery.codeFor(chVat.challengeId)
         _            <- clock.advance(6.minutes)
         expired      <- svc.verifyOtp(chVat.challengeId, vatCode.get).either

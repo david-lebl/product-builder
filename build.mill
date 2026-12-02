@@ -197,6 +197,26 @@ object backend extends Module {
         def moduleDeps = super.moduleDeps ++ Seq(backend.sample.jvm, backend.platform.test)
       }
     }
+
+    /** Outbound adapter to ARES (Czech public business register) behind the `CompanyRegistry` port. Cross-compiled:
+      * kyo-http's client on the JVM (`scala-jvm`), `window.fetch` in the browser demo (`scala-js`).
+      */
+    object `02-o-ares` extends Module {
+      private val dir = backendDir / "customers" / "02-o-ares"
+      object jvm extends BackendJvmModule {
+        def baseDir    = dir
+        def sources    = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-jvm")
+        def moduleDeps = Seq(backend.customers.`01-c-core`.jvm)
+        def mvnDeps    = backendCoreDeps ++ jsonDeps ++ httpDeps
+        object test extends CoreTests
+      }
+      object js extends BackendJsModule {
+        def baseDir    = dir
+        def sources    = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-js")
+        def moduleDeps = Seq(backend.customers.`01-c-core`.js)
+        def mvnDeps    = backendCoreDeps ++ backendJsExtraDeps ++ jsonDeps
+      }
+    }
   }
 
   /** Bounded Context 4: Artwork Assets, Revisions & Prepress Preflight. */
@@ -529,6 +549,7 @@ object backend extends Module {
       backend.catalog.`02-o-db`,
       backend.pricing.`02-o-db`,
       backend.customers.`02-o-db`,
+      backend.customers.`02-o-ares`.jvm,
       backend.identity.`02-o-db`,
       backend.ordering.`02-o-db`,
       backend.artwork.`02-o-db`,
@@ -694,7 +715,7 @@ object ui extends ScalaJSModule {
   def sources                         = Task.Sources(rootDir / "modules" / "ui" / "src" / "main" / "scala")
   def resources                       = Task.Sources(rootDir / "modules" / "ui" / "src" / "main" / "resources")
   def scalaJSUseMainModuleInitializer = true
-  def moduleDeps                      = Seq(`ui-core`.js, `ui-admin-core`.js, `ui-http-client`.js, `ui-browser`, backend.sample.js)
+  def moduleDeps                      = Seq(`ui-core`.js, `ui-admin-core`.js, `ui-http-client`.js, `ui-browser`, backend.sample.js, backend.customers.`02-o-ares`.js)
   def mvnDeps                         = kyoUiDeps
 }
 
@@ -723,7 +744,7 @@ object `ui-admin` extends ScalaJSModule {
   def sources                         = Task.Sources(rootDir / "modules" / "ui-admin" / "src" / "main" / "scala")
   def resources                       = Task.Sources(rootDir / "modules" / "ui-admin" / "src" / "main" / "resources")
   def scalaJSUseMainModuleInitializer = true
-  def moduleDeps                      = Seq(`ui-admin-core`.js, `ui-http-client`.js, `ui-browser`, backend.sample.js)
+  def moduleDeps                      = Seq(`ui-admin-core`.js, `ui-http-client`.js, `ui-browser`, backend.sample.js, backend.customers.`02-o-ares`.js)
   def mvnDeps                         = kyoUiDeps
 }
 

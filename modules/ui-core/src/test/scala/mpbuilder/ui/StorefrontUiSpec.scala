@@ -9,6 +9,7 @@ import mpbuilder.sample.{SampleShowcaseRuntime, ShowcaseRuntime}
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
 import mpbuilder.ui.calculator.{CalculatorConfig, CalculatorView}
+import mpbuilder.ui.components.CompanyLookup
 import mpbuilder.ui.configurator.*
 import mpbuilder.ui.i18n.{AppI18n, Translations}
 import mpbuilder.ui.storefront.*
@@ -219,7 +220,7 @@ class StorefrontUiSpec extends Test[Any]:
         withRuntime { rt =>
           val client = rt.storefront
           for
-            challenge <- client.requestCustomerOtp(LoginIdentifier.CompanyRegNo(NonEmptyString.unsafe("12345678")))
+            challenge <- client.requestCustomerOtp(LoginIdentifier.CompanyRegNo(NonEmptyString.unsafe("12345601")))
             codeOpt   <- rt.otpInbox.codeFor(challenge.challengeId)
             code      <- Abort.get(codeOpt.toRight("Expected demo OTP code in static inbox"))
             guest     <- client.startSession
@@ -338,11 +339,63 @@ class StorefrontUiSpec extends Test[Any]:
             assert(sameSess.contains(sess))
             assert(email == "jan@printshoppro.cz")
             assert(name.nonEmpty)
-            assert(ico == "12345678")
+            assert(ico == "12345601")
             assert(street.nonEmpty && city.nonEmpty)
             assert(!authedHtml.contains("Already have an account?"))
             assert(authedHtml.contains("details filled from your account"))
             assert(!authedHtml.contains("‹") && !authedHtml.contains("›"))
+        }
+      }
+
+      "Company checkout: the IČO comes first, ARES autofill fills company & billing, invalid ids are caught before submit (EN & CS)" in {
+        withClient { client =>
+          for
+            appI18n  <- Translations.init(Language.En)
+            state    <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder()))
+            draft    <- state.configurator.draft.get
+            _        <- I18n.let(appI18n.handle)(state.addDraftToCart(draft))
+            _        <- I18n.let(appI18n.handle)(state.startCartCheckout)
+            sessOpt  <- state.checkoutSession.get
+            sess     <- Abort.get(sessOpt.toRight("Expected initialized CheckoutSession"))
+            ui       <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
+            personHtml <- renderHtml(ui, appI18n)
+            _        <- sess.companyModeRef.set(true)
+            enHtml   <- renderHtml(ui, appI18n)
+            _        <- appI18n.setLanguage(Language.Cs)
+            csHtml   <- renderHtml(ui, appI18n)
+            _        <- appI18n.setLanguage(Language.En)
+            // Typing a complete, valid IČO looks the company up by itself
+            _        <- sess.companyLookup.input("2899112")
+            partial  <- sess.companyLookup.status.get
+            _        <- sess.companyLookup.input("28991125")
+            found    <- sess.companyLookup.status.get
+            company  <- sess.companyRef.get
+            dic      <- sess.dicRef.get
+            street   <- sess.billStreetRef.get
+            city     <- sess.billCityRef.get
+            foundHtml <- renderHtml(ui, appI18n)
+            // A wrong check digit is reported immediately, and submit is blocked client-side
+            _        <- sess.companyLookup.input("28991126")
+            bad      <- sess.companyLookup.status.get
+            _        <- sess.fullNameRef.set("Tereza Králová")
+            _        <- sess.emailRef.set("tereza@ateliernova.cz")
+            _        <- I18n.let(appI18n.handle)(sess.submitOrder(state))
+            err      <- sess.errorRef.get
+            conf     <- sess.confirmationRef.get
+          yield
+            assert(!personHtml.contains("Load from ARES"))
+            assert(enHtml.contains("Load from ARES") && enHtml.contains("Buying as"))
+            assert(csHtml.contains("Načíst z ARES") && csHtml.contains("Nakupuji jako"))
+            assert(!enHtml.contains("‹") && !csHtml.contains("‹"))
+            assert(partial == CompanyLookup.Status.Idle)
+            assert(found.isInstanceOf[CompanyLookup.Status.Found])
+            assert(company == "Atelier Nova s.r.o.")
+            assert(dic == "CZ28991125")
+            assert(street == "Korunní 2569/108" && city == "Praha 10")
+            assert(foundHtml.contains("filled in from ARES"))
+            assert(bad.isInstanceOf[CompanyLookup.Status.Failed])
+            assert(err.exists(_.contains("Invalid IČO")))
+            assert(conf.isEmpty)
         }
       }
 

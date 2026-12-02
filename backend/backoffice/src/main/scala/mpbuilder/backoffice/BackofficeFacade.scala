@@ -129,6 +129,9 @@ trait BackofficeFacade:
   def updateCustomerProfile(token: SessionToken, cmd: UpdateCustomerProfileCmd): CustomerView < (Async & Abort[BackofficeError])
   def addCustomerNote(token: SessionToken, id: CustomerId, text: NonEmptyString): CustomerView < (Async & Abort[BackofficeError])
 
+  /** Looks a company up in the public business registry (ARES) by IČO or legal-entity DIČ — any staff role. */
+  def lookupCompany(token: SessionToken, query: String): RegisteredCompany < (Async & Abort[BackofficeError])
+
   // ── 8. Staff Directory & Store Delivery / Bank Settings ────────────────────
   def listStaffMembers(token: SessionToken): List[StaffMemberView] < (Async & Abort[BackofficeError])
   def createStaffMember(token: SessionToken, cmd: CreateStaffCmd): StaffMemberView < (Async & Abort[BackofficeError])
@@ -152,8 +155,9 @@ object BackofficeFacade:
       orders: OrderService,
       checkoutOptions: CheckoutOptionsService,
       artwork: ArtworkService,
+      companyRegistry: CompanyRegistry,
   ): BackofficeFacade =
-    new BackofficeFacadeLive(catalog, pricing, customers, identity, orders, checkoutOptions, artwork)
+    new BackofficeFacadeLive(catalog, pricing, customers, identity, orders, checkoutOptions, artwork, companyRegistry)
 
 final class BackofficeFacadeLive(
     catalogService: CatalogService,
@@ -163,6 +167,7 @@ final class BackofficeFacadeLive(
     orderService: OrderService,
     checkoutOptionsService: CheckoutOptionsService,
     artworkService: ArtworkService,
+    companyRegistry: CompanyRegistry,
 ) extends BackofficeFacade:
 
   private val AnyStaffRoles: Set[EmployeeRole]     = EmployeeRole.values.toSet
@@ -700,6 +705,10 @@ final class BackofficeFacadeLive(
   ): CustomerView < (Async & Abort[BackofficeError]) =
     authorize(token, ManagerAdminRoles) *>
       customerService.register(cmd).mapAbort(BackofficeError.CustomerFailure.apply)
+
+  override def lookupCompany(token: SessionToken, query: String): RegisteredCompany < (Async & Abort[BackofficeError]) =
+    authorize(token, AnyStaffRoles) *>
+      CompanyRegistry.lookupQuery(companyRegistry, query).mapAbort(BackofficeError.CompanyLookupFailure.apply)
 
   override def approveCustomer(token: SessionToken, id: CustomerId): CustomerView < (Async & Abort[BackofficeError]) =
     for

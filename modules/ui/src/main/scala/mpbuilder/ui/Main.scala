@@ -9,6 +9,9 @@ import mpbuilder.admin.port.BackofficeClient
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
 import mpbuilder.admin.theme.AdminTheme
 import mpbuilder.backoffice.BackofficeFacade
+import mpbuilder.customers.CompanyRegistry
+import mpbuilder.customers.ares.AresCompanyRegistry
+import mpbuilder.customers.sample.SampleCompanyRegistry
 import mpbuilder.identity.{OtpChallengeId, OtpCode, SessionToken}
 import mpbuilder.sample.SampleShowcaseRuntime
 import mpbuilder.shared.{Currency, DesignId, Language}
@@ -49,8 +52,16 @@ object Main extends KyoApp:
         Sync.defer((mpbuilder.httpclient.HttpClients.storefront(base), mpbuilder.httpclient.HttpClients.backoffice(base), noDemoOtp))
       case None => bootInMemoryClients
 
+  /** Company autofill in the static demo: demo companies first, then the real ARES straight from the browser
+    * (ARES answers with `Access-Control-Allow-Origin: *`), cached for the page's lifetime.
+    */
+  private def demoCompanyRegistry: CompanyRegistry < Sync =
+    CompanyRegistry.cached(CompanyRegistry.orElse(SampleCompanyRegistry.registry, AresCompanyRegistry()))
+
   private def bootInMemoryClients: Clients < Async =
-    SampleShowcaseRuntime.make().map(rt => (rt.storefront, BackofficeClient.fromFacade(rt.backoffice), rt.otpInbox.codeFor))
+    demoCompanyRegistry
+      .map(registry => SampleShowcaseRuntime.make(companyRegistry = registry))
+      .map(rt => (rt.storefront, BackofficeClient.fromFacade(rt.backoffice), rt.otpInbox.codeFor))
 
   private def savedSession: Option[SessionToken] =
     try Option(dom.window.localStorage.getItem(SessionStorageKey)).flatMap(SessionToken(_).toOption)

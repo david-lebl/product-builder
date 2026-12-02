@@ -7,6 +7,7 @@ import mpbuilder.artwork.{ArtworkError, ArtworkStoragePolicy}
 import mpbuilder.backoffice.*
 import mpbuilder.catalog.*
 import mpbuilder.catalog.sample.SampleCatalog
+import mpbuilder.customers.CompanyLookupError
 import mpbuilder.httpclient.{HttpBackofficeFacade, HttpStorefrontFacade, HttpTransport}
 import mpbuilder.identity.*
 import mpbuilder.identity.sample.SampleIdentity
@@ -235,6 +236,31 @@ class PlatformE2ESpec extends Test[Any]:
         assert(sfPre._3.exists(_.toLowerCase.contains("authorization")))
         assert(boPre._1 / 100 == 2)
         assert(boPre._2.contains("*"))
+    }
+
+    "company registry lookups round-trip over HTTP with typed errors (offline registry)".timeout(2.minutes) in {
+      def status(c: Clients, path: String, token: SessionToken) = Sync.defer {
+        val req = JHttpRequest.newBuilder(URI.create(c.baseUrl + path)).header("Authorization", s"Bearer ${token.value}").GET().build()
+        JHttpClient.newHttpClient().send(req, JHttpResponse.BodyHandlers.discarding()).statusCode()
+      }
+      for
+        rt      <- AppRuntime.memory(appCfg(StorageMode.Memory, None))
+        c       <- serve(rt)
+        guest   <- c.sf.startSession.map(_.token)
+        found   <- c.sf.lookupCompany(guest, "CZ28991125")
+        missing <- c.sf.lookupCompany(guest, "87654334").either
+        invalid <- status(c, StorefrontApi.path("company-registry", "28991126"), guest)
+        notFound <- status(c, StorefrontApi.path("company-registry", "87654334"), guest)
+        admin   <- c.bo.loginStaff(adminEmail, staffPass)
+        staff   <- c.bo.lookupCompany(admin.session.token, "28991125")
+        anon    <- c.bo.lookupCompany(guest, "28991125").either
+      yield
+        assert(found.legalName.value == "Atelier Nova s.r.o.")
+        assert(missing == Left(StorefrontError.CompanyLookupFailure(CompanyLookupError.NotFound("87654334"))))
+        assert(invalid == 400)
+        assert(notFound == 404)
+        assert(staff == found)
+        assert(anon.left.exists(_.isInstanceOf[BackofficeError.NotAnEmployeeSession.type]))
     }
 
     "upload routes answer 429 once the upload budget is spent".timeout(2.minutes) in {
