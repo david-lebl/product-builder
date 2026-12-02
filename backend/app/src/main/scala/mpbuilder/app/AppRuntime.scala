@@ -16,6 +16,9 @@ import mpbuilder.identity.IdentityService
 import mpbuilder.identity.db.IdentityDb
 import mpbuilder.identity.wiring.IdentityWiring
 import mpbuilder.manufacturing.sample.ManufacturingSampleWiring
+import mpbuilder.notifications.{EmailSender, LoggingEmailSender, NotificationService, NotificationSettings}
+import mpbuilder.notifications.email.FileDropEmailSender
+import mpbuilder.notifications.sample.NotificationsSampleWiring
 import mpbuilder.ordering.db.OrderingDb
 import mpbuilder.ordering.wiring.OrderingWiring
 import mpbuilder.platform.blob.LocalFileBlobStorage
@@ -54,6 +57,11 @@ object AppRuntime:
       case CompanyRegistryMode.Ares   => CompanyRegistry.cached(AresCompanyRegistry())
       case CompanyRegistryMode.Sample => SampleCompanyRegistry.registry
 
+  def emailSender(mode: MailMode): EmailSender =
+    mode match
+      case MailMode.Log       => new LoggingEmailSender
+      case MailMode.File(dir) => new FileDropEmailSender(dir)
+
   // ── Mode A: in-memory sample runtime behind HTTP (zero-DB API dev) ─────────
 
   def memory(cfg: AppConfig)(using Frame): AppRuntime < Async =
@@ -63,6 +71,8 @@ object AppRuntime:
         blobStorage = BlobStorage.inMemory(publicBaseUrl = Some(cfg.blobPublicBaseUrl), maxBytes = policy.maxFileBytes),
         storagePolicy = policy,
         companyRegistry = registry,
+        emailSender = emailSender(cfg.mail),
+        notificationSettings = cfg.notifications,
       )
     }.map { rt =>
       AppRuntime(rt.storefront, rt.backoffice, rt.identity, rt.blobs, "memory", () => ())
@@ -76,6 +86,7 @@ object AppRuntime:
       eventBus: EventBus,
       blobs: BlobStorage,
       identity: IdentityService,
+      notifications: NotificationService,
       storefront: StorefrontFacade,
       backoffice: BackofficeFacade,
   )
@@ -85,15 +96,21 @@ object AppRuntime:
       blobs: BlobStorage,
       storagePolicy: ArtworkStoragePolicy,
       companyRegistry: CompanyRegistry = SampleCompanyRegistry.registry,
+      emailSender: EmailSender = new LoggingEmailSender,
+      notificationSettings: NotificationSettings = NotificationSettings(),
   )(using Frame): PostgresServices < Sync =
     for
       bus           <- EventBus.init
       manufacturing <- ManufacturingSampleWiring.service(bus)
+      ordering       = OrderingDb.services(db, bus)
+      // In-memory outbox, sent inline, until the notifications context gets its PostgreSQL adapter.
+      notifications <- NotificationsSampleWiring.service(
+                         bus, ordering.orders, ordering.checkoutOptions, emailSender, notificationSettings,
+                       )
     yield
       val catalog   = CatalogDb.service(db)
       val customers = CustomersDb.service(db, bus)
       val artwork   = ArtworkDb.service(db, bus, blobs, storagePolicy)
-      val ordering  = OrderingDb.services(db, bus)
       val identity  = IdentityWiring.postgres(db, customers, bus)
       val pricing   = PricingDb.service(db, bus, manufacturing.currentCapacity.map(DomainBridges.toDynamicPricingContext(_)))
       val ids       = new PostgresIdSequence(db)
@@ -102,6 +119,7 @@ object AppRuntime:
         bus,
         blobs,
         identity,
+        notifications,
         StorefrontFacade.make(
           catalog, pricing, customers, identity, artwork, ordering.carts, ordering.checkoutOptions, ordering.orders,
           manufacturing, ids, companyRegistry,
@@ -142,6 +160,8 @@ object AppRuntime:
                new LocalFileBlobStorage(cfg.blobDir, Some(cfg.blobPublicBaseUrl), policy.maxFileBytes),
                policy,
                registry,
+               emailSender(cfg.mail),
+               cfg.notifications,
              )
       _   <- Effects.when(cfg.seed)(seedIfEmpty(db, svc.identity))
     yield AppRuntime(

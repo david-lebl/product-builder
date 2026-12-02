@@ -4,8 +4,9 @@ import kyo.*
 import mpbuilder.api.server.RateLimit
 import mpbuilder.app.http.HttpConfig
 import mpbuilder.artwork.ArtworkStoragePolicy
+import mpbuilder.notifications.{Mailbox, NotificationSettings}
 import mpbuilder.platform.db.DbConfig
-import mpbuilder.shared.Effects
+import mpbuilder.shared.{EmailAddress, Effects}
 
 import java.nio.file.{Path, Paths}
 
@@ -15,6 +16,13 @@ enum CompanyRegistryMode:
   case Ares
   /** Offline demo fixtures (`SampleCompanyRegistry`) — tests and air-gapped development. */
   case Sample
+
+/** Where customer e-mails go. */
+enum MailMode:
+  /** Written to the server log (default). */
+  case Log
+  /** Written as `.eml` + `.html` files into a folder, to open in a browser or mail client. */
+  case File(dir: Path)
 
 enum StorageMode:
   /** Zero-DB local API dev: the in-memory `SampleShowcaseRuntime` behind HTTP. */
@@ -36,6 +44,8 @@ final case class AppConfig(
     sessionRateLimit: RateLimit = RateLimit.guestSessions,
     /** Offline fixtures unless configured: the CLI / `COMPANY_REGISTRY` default to ARES. */
     companyRegistry: CompanyRegistryMode = CompanyRegistryMode.Sample,
+    mail: MailMode = MailMode.Log,
+    notifications: NotificationSettings = NotificationSettings(),
 )
 
 object AppConfig:
@@ -44,9 +54,11 @@ object AppConfig:
     """Usage: backend.app.run [--storage=memory|postgres] [--port=8080] [--host=0.0.0.0]
       |                       [--blob-dir=./data/blobs] [--cors=https://shop.example] [--no-seed]
       |                       [--company-registry=ares|sample]
+      |                       [--mail=log|file] [--mail-dir=./data/mail] [--mail-from=orders@shop.example]
+      |                       [--storefront-url=https://shop.example]
       |
       |Environment (flags win): STORAGE, PORT, HOST, BLOB_DIR, BLOB_PUBLIC_BASE_URL, CORS_ORIGINS (`*` or one origin),
-      |                         COMPANY_REGISTRY,
+      |                         COMPANY_REGISTRY, MAIL, MAIL_DIR, MAIL_FROM, MAIL_FROM_NAME, MAIL_REPLY_TO, STOREFRONT_URL,
       |                         DATABASE_URL (postgresql://host:5432/db), DATABASE_USER, DATABASE_PASSWORD, DATABASE_POOL_SIZE
       |""".stripMargin
 
@@ -76,6 +88,26 @@ object AppConfig:
         case "ares"   => CompanyRegistryMode.Ares
         case "sample" => CompanyRegistryMode.Sample
         case other    => Abort.fail(s"Unknown --company-registry=$other\n$usage")
+      val mail: MailMode < Abort[String] = setting("mail", "MAIL", "log") match
+        case "log"  => MailMode.Log
+        case "file" => MailMode.File(Paths.get(setting("mail-dir", "MAIL_DIR", "./data/mail")))
+        case other  => Abort.fail(s"Unknown --mail=$other\n$usage")
+      def address(flag: String, raw: String): EmailAddress < Abort[String] =
+        EmailAddress(raw).toEither.fold(_ => Abort.fail(s"Invalid --$flag=$raw"), identity)
+      val notifications: NotificationSettings < Abort[String] =
+        val defaults = NotificationSettings()
+        val replyTo: Option[EmailAddress] < Abort[String] =
+          flags.get("mail-reply-to").orElse(env.get("MAIL_REPLY_TO")) match
+            case Some(raw) => address("mail-reply-to", raw).map(Some(_))
+            case None      => None
+        for
+          from    <- address("mail-from", setting("mail-from", "MAIL_FROM", defaults.from.email.value))
+          replyTo <- replyTo
+        yield defaults.copy(
+          from = Mailbox(from, Some(setting("mail-from-name", "MAIL_FROM_NAME", defaults.shopName))),
+          replyTo = replyTo,
+          accountUrl = flags.get("storefront-url").orElse(env.get("STOREFRONT_URL")).map(u => s"${u.stripSuffix("/")}/#/account"),
+        )
       def db(mode: StorageMode): Option[DbConfig] < (Sync & Abort[String]) = mode match
         case StorageMode.Postgres => DbConfig.fromEnv.map(Some(_))
         case StorageMode.Memory   => None
@@ -87,6 +119,8 @@ object AppConfig:
         cors    <- cors
         db      <- db(storage)
         reg     <- registry
+        mail    <- mail
+        notif   <- notifications
       yield AppConfig(
         storage = storage,
         http = HttpConfig(
@@ -99,5 +133,7 @@ object AppConfig:
         blobPublicBaseUrl = setting("blob-public-base-url", "BLOB_PUBLIC_BASE_URL", "/api/v1/blobs"),
         seed = !flags.contains("no-seed"),
         companyRegistry = reg,
+        mail = mail,
+        notifications = notif,
       )
     }
