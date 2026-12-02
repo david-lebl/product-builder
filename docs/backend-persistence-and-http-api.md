@@ -9,10 +9,10 @@
 
 ```
               Kyo UI (ui / ui-admin / ui-calculator)
-                         │  StorefrontClient / BackofficeClient (unchanged ports)
+                         │  StorefrontFacade / BackofficeClient
           ┌──────────────┴───────────────┐
  Mode A: static (default)        Mode B: window.__API_BASE_URL__ set
- fromFacade(SampleShowcaseRuntime)  fromFacade(HttpStorefrontFacade / HttpBackofficeFacade)
+ SampleShowcaseRuntime facades      HttpStorefrontFacade / HttpBackofficeFacade
                                          │  JSON over HTTP (kyo-schema); fetch in the browser,
                                          │  kyo-http client on the JVM
                                          ▼
@@ -28,8 +28,9 @@
                           └─ PostgreSQL adapters (backend/<ctx>/02-o-db, kyo-sql)
 ```
 
-The facades already speak Kyo (`A < (Async & Abort[E])`), so `StorefrontClient.fromFacade` /
-`BackofficeClient.fromFacade` are plain pass-throughs. The HTTP clients **implement the same facade
+The facades already speak Kyo (`A < (Async & Abort[E])`), so the storefront UI uses `StorefrontFacade` directly
+(the static demo additionally hands `StorefrontState.init` its OTP inbox lookup) and `BackofficeClient.fromFacade`
+is a plain pass-through. The HTTP clients **implement the same facade
 traits**, so the JVM test-suite drives the real server through the very same client code the browser
 uses (only the raw transport differs).
 
@@ -157,7 +158,7 @@ server instead (CI, or a Docker VM that cannot forward published ports).
 * **Each BFF owns its API**: `01-i-http-api` (cross-compiled DTOs, schemas, URL layout) and `02-i-http`
   (JVM kyo-http routes). The two BFFs compile independently and cannot import each other; route
   constructors are `private[<bff>]` with a public `apply` for the composition root.
-* **Routes are typed kyo-http `HttpRoute`s**: path captures (`Capture[CartId]("cartId")`, decoded through
+* **Routes are typed kyo-http `HttpRoute`s**: path captures (`Capture[OrderId]("orderId")`, decoded through
   the smart constructor), `headerOpt("authorization")`, `bodyJson[T]` / `.response(_.bodyJson[T])`,
   `.metadata(tag, summary)`; the server generates `/openapi.json` from them.
 * **Wire format** = kyo-schema JSON from `backend/json`: case classes as objects, sum types as
@@ -168,8 +169,26 @@ server instead (CI, or a Docker VM that cannot forward published ports).
   in use), else 400. kyo-http maps one concrete error type to one status, so each route module declares one
   envelope case class per status (`BadRequest`, `Unauthorized`, …) with that same wire shape. Clients decode
   the typed error back, so UI error handling is identical in both modes.
-* **Auth** is `Authorization: Bearer <SessionToken>`; optional on storefront pricing/cart/checkout
-  endpoints (enables B2B pricing & prefill), required on `/me/**` and all `/admin/**` except login.
+* **Sessions.** Every storefront client holds exactly one session, sent as `Authorization: Bearer <SessionToken>`.
+  `POST /storefront/session` starts a **guest** session (identity `SessionSubject.Guest(guestId)`, 30-day TTL);
+  `POST /auth/login` and `/auth/otp/verify` take the caller's session and **replace** it with a customer session
+  (24 h), moving the guest's draft artwork and cart to the customer and revoking the guest token (they answer
+  `SignedIn(session, droppedCartLines)`; only customers can sign in here, staff credentials get 403 and the
+  caller keeps their session); `POST /auth/logout`
+  revokes it and returns a fresh guest session; `GET /session` resolves it (401 once expired → start a new one).
+  The session is **required** on everything that reads or writes shopper state (drafts, cart, checkout,
+  `/me/**`); catalog and pricing routes take it optionally (B2B prices). Staff sessions are rejected by the
+  storefront (`NotAShopperSession`, 403) and required on all `/admin/**` except login. The owner of shopper
+  state is the shared-kernel `Shopper` (`Guest(GuestId)` | `Customer(CustomerId)`), derived server-side from
+  the session — clients never send owner ids. `POST /session` is rate-limited (`RateLimit.guestSessions`), and
+  the API server purges revoked and expired sessions at start-up and hourly.
+* **Cart = the session shopper's cart** (`/storefront/cart`, `/cart/lines[/{lineId}]`, `/cart/promo`). Each
+  shopper has at most one (`ordering.carts` keyed by `owner_kind, owner_ref`), and it exists only while it has
+  lines: the first add creates it in the line's currency, removing the last line, `DELETE /cart/lines` (204) or a
+  `FromCart` checkout ends it. `GET /cart`, line removal and promo removal answer `CartResponse(cart: Option)`.
+  An artwork backs at most one cart line (409 otherwise). On sign-in a guest's cart moves to the customer or
+  merges into their existing cart; lines in another currency are reported back (`droppedCartLines`) instead of
+  kept, and carried-over lines keep their guest prices.
 * **CORS** is kyo-http's server-wide policy (preflights answered for every route); one origin or `*`.
 * **Prices are never accepted from the client.** Requests carry configurations (`ConfigureProductCmd`)
   and IDs; the server prices them. Cart lines are priced at add-to-cart time; a quick-order checkout
@@ -184,21 +203,50 @@ server instead (CI, or a Docker VM that cannot forward published ports).
 * `mpbuilder.shared.BlobStorage` port (`put` / `get` / `delete`, `A < (Async & Abort[BlobError])`) with a
   cross-platform in-memory adapter and the JVM `LocalFileBlobStorage` (atomic writes, `.meta` sidecar,
   strict key validation against path traversal). S3/R2 adapters only need to implement the same trait.
-* Both facades route every artwork upload through `BlobIngest`: inline `data:` URLs are decoded and
-  stored under the artwork's storage key (preview under `<key>.preview`), `sizeBytes` and the
+* `ArtworkService` owns uploads: commands carry the raw `FileUpload` and the `Uploader` (`Standard`, `B2b`,
+  `Staff`), and the service runs `BlobIngest`, so inline `data:` URLs are decoded and stored under
+  `artwork/<id>/r<revision>-<file>` (preview under `<key>.preview`). A refused file is
+  `ArtworkError.FileRejected(BlobError)`; a failed domain write deletes the stored files again. `sizeBytes` and the
   **SHA-256 checksum** (pure cross-platform implementation) are recorded on `AssetFileMetadata`.
   When the adapter serves files (server mode), the stored URL becomes `/api/v1/blobs/<key>` so large
   payloads never land in database rows; the static browser mode keeps its data URL.
 * Discarding a draft artwork also deletes its stored files.
 
+### Upload limits & abuse protection
+
+Plain Scala settings, changed by editing and redeploying: `ArtworkStoragePolicy.default` (artwork core, shared by
+the API server and the static demo) and `RateLimit.uploads` / `RateLimit.guestSessions` (api-kernel). A file-based app config (JSON /
+HOCON) can come later for the whole app. See
+[analysis/artwork-storage-limits.md](analysis/artwork-storage-limits.md) for the full plan.
+
+* **Formats are detected from the bytes** (`FileFormat.sniff`: PDF, TIFF, PNG, JPEG, WebP, SVG, EPS, PSD) and
+  must be listed in `allowedFormats` (`previewFormats` for a separate preview). Archives are not a known
+  format, so they can never be enabled. The stored and served MIME type is the detected one, never the
+  client's claim. SVGs with scripts, event handlers, `javascript:` URLs, entities or embedded documents are
+  rejected.
+* **Size limits per tier:** `standard` (anonymous / individuals) and `b2b` (active Business / Agency
+  customers) each set `maxFileBytes` and `maxRevisionsPerArtwork`; previews have `maxPreviewBytes`. Staff
+  uploads get the larger file limit and no revision cap. A capped revision is refused before anything is
+  stored. The HTTP body limit is derived from the policy the server runs with.
+* **Only uploaded bytes are accepted:** `data:` URLs are stored, `blob:` URLs pass through, any other URL
+  (`https:` …) is rejected.
+* **Draft ownership:** a draft belongs to the session's shopper (`ArtworkOwner.Draft(shopper)`). Only that
+  shopper can delete it or attach it to a cart line / quick order; checkout fails before the order is placed
+  if an attached artwork is not an unclaimed draft. `ArtworkService.reassignOwner` only moves drafts.
+* **Rate limit:** the upload routes (`POST /artwork/drafts`, `/me/orders/{id}/artwork`, `…/revisions`) share
+  a global budget and, when `trustProxyHeaders` is on (only behind a proxy that sets `X-Real-IP` /
+  `X-Forwarded-For`), a per-client budget; over budget → `429` with `Retry-After`.
+* **Safe serving:** `GET /api/v1/blobs/<key>` re-detects the type, sends `X-Content-Type-Options: nosniff`,
+  serves only raster images and PDF inline (everything else as an attachment) and adds a sandboxing CSP to
+  everything except PDF.
+
 ## 7. Known limitations / follow-ups
 
 * Password hashing is salted SHA-256 (unchanged from the identity core) — switch to Argon2/bcrypt
   before production.
-* Blob downloads are not access-controlled (keys are unguessable-ish but not secret), and
-  `DELETE /artwork/drafts/{id}` is unauthenticated like the existing facade contract — add ownership
-  checks (draft session / order owner / staff role) before production.
-* Uploads travel as base64 inside JSON (limit 80 MB per request); a multipart or presigned upload
+* Blob downloads are still public (no signed/expiring URLs yet) and nothing expires — artwork storage
+  phases 1–2 in [analysis/artwork-storage-limits.md](analysis/artwork-storage-limits.md).
+* Uploads travel as base64 inside JSON (limit derived from the artwork policy); a multipart or presigned upload
   endpoint is the next step for large print files.
 * The generated `/openapi.json` inlines every body/error schema per route (~9 MB); Swagger UI loads it,
   but slowly.

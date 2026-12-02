@@ -51,7 +51,6 @@ object SharedColumns:
   import SqlColumns.*
 
   given SqlSchema.Column[CustomerId]     = text("CustomerId")(CustomerId(_))(_.value)
-  given SqlSchema.Column[CartId]         = text("CartId")(CartId(_))(_.value)
   given SqlSchema.Column[OrderId]        = text("OrderId")(OrderId(_))(_.value)
   given SqlSchema.Column[ArtworkId]      = text("ArtworkId")(ArtworkId(_))(_.value)
   given SqlSchema.Column[EmployeeId]     = text("EmployeeId")(EmployeeId(_))(_.value)

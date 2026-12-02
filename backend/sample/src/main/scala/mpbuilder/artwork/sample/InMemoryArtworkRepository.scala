@@ -92,36 +92,34 @@ object ArtworkSampleWiring:
     val proof1 = generateProofSvgDataUrl("Dvořák Business Cards", "dvorak-business-cards-v1.pdf · 2 pages", "#4F46E5", 90, 50, 240, "RGB", 3)
     val art1 = ArtworkSubmission
       .create(
-        UploadArtworkCmd(
-          artworkId = ArtworkId.unsafe("art-seed-0901"),
-          owner = ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-seed-0901"), 0),
-          componentKey = ComponentKey.Main,
-          file = AssetFileMetadata(
-            fileName = NonEmptyString.unsafe("dvorak-business-cards-v1.pdf"),
-            mimeType = NonEmptyString.unsafe("application/pdf"),
-            sizeBytes = 4_820_000L,
-            storageKey = NonEmptyString.unsafe("demo/ord-seed-0901/dvorak-bc-v1.pdf"),
-            downloadUrl = Some(proof1),
-            previewUrl = Some(proof1),
-          ),
-          extractedSpecs = ExtractedFileSpecs(
-            resolutionDpi = 240,
-            trimSize = Dimension2D(PositiveMm.unsafe(90), PositiveMm.unsafe(50)),
-            bleed = NonNegativeMm.unsafe(3),
-            colorSpace = ColorSpace.RGB,
-            pageCount = 2,
-            fontsEmbedded = true,
-          ),
-          requirement = Some(
-            PreflightRequirement(
-              expectedTrimSize = Dimension2D(PositiveMm.unsafe(90), PositiveMm.unsafe(50)),
-              requiredBleed = NonNegativeMm.unsafe(3),
-              minResolutionDpi = 300,
-              expectedPageCount = Some(2),
-            )
-          ),
+        id = ArtworkId.unsafe("art-seed-0901"),
+        owner = ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-seed-0901"), 0),
+        componentKey = ComponentKey.Main,
+        file = AssetFileMetadata(
+          fileName = NonEmptyString.unsafe("dvorak-business-cards-v1.pdf"),
+          mimeType = NonEmptyString.unsafe("application/pdf"),
+          sizeBytes = 4_820_000L,
+          storageKey = NonEmptyString.unsafe("demo/ord-seed-0901/dvorak-bc-v1.pdf"),
+          downloadUrl = Some(proof1),
+          previewUrl = Some(proof1),
         ),
-        baseInstant,
+        specs = ExtractedFileSpecs(
+          resolutionDpi = 240,
+          trimSize = Dimension2D(PositiveMm.unsafe(90), PositiveMm.unsafe(50)),
+          bleed = NonNegativeMm.unsafe(3),
+          colorSpace = ColorSpace.RGB,
+          pageCount = 2,
+          fontsEmbedded = true,
+        ),
+        requirement = Some(
+          PreflightRequirement(
+            expectedTrimSize = Dimension2D(PositiveMm.unsafe(90), PositiveMm.unsafe(50)),
+            requiredBleed = NonNegativeMm.unsafe(3),
+            minResolutionDpi = 300,
+            expectedPageCount = Some(2),
+          )
+        ),
+        now = baseInstant,
       )
       .toOption
       .get
@@ -129,37 +127,35 @@ object ArtworkSampleWiring:
     val proof2 = generateProofSvgDataUrl("Spring Promo Flyers A5", "printshoppro-a5-flyers-spring.pdf · Low DPI & Bleed", "#D97706", 148, 210, 180, "RGB", 1)
     val art2 = ArtworkSubmission
       .create(
-        UploadArtworkCmd(
-          artworkId = ArtworkId.unsafe("art-seed-0902"),
-          owner = ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-seed-0902"), 0),
-          componentKey = ComponentKey.Main,
-          file = AssetFileMetadata(
-            fileName = NonEmptyString.unsafe("printshoppro-a5-flyers-spring.pdf"),
-            mimeType = NonEmptyString.unsafe("application/pdf"),
-            sizeBytes = 12_400_000L,
-            storageKey = NonEmptyString.unsafe("demo/ord-seed-0902/flyers-spring.pdf"),
-            downloadUrl = Some(proof2),
-            previewUrl = Some(proof2),
-          ),
-          extractedSpecs = ExtractedFileSpecs(
-            resolutionDpi = 180,
-            trimSize = Dimension2D(PositiveMm.unsafe(148), PositiveMm.unsafe(210)),
-            bleed = NonNegativeMm.unsafe(1),
-            colorSpace = ColorSpace.RGB,
-            pageCount = 2,
-            fontsEmbedded = true,
-            hasUnflattenedTransparency = true,
-          ),
-          requirement = Some(
-            PreflightRequirement(
-              expectedTrimSize = Dimension2D(PositiveMm.unsafe(148), PositiveMm.unsafe(210)),
-              requiredBleed = NonNegativeMm.unsafe(3),
-              minResolutionDpi = 300,
-              expectedPageCount = Some(2),
-            )
-          ),
+        id = ArtworkId.unsafe("art-seed-0902"),
+        owner = ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-seed-0902"), 0),
+        componentKey = ComponentKey.Main,
+        file = AssetFileMetadata(
+          fileName = NonEmptyString.unsafe("printshoppro-a5-flyers-spring.pdf"),
+          mimeType = NonEmptyString.unsafe("application/pdf"),
+          sizeBytes = 12_400_000L,
+          storageKey = NonEmptyString.unsafe("demo/ord-seed-0902/flyers-spring.pdf"),
+          downloadUrl = Some(proof2),
+          previewUrl = Some(proof2),
         ),
-        baseInstant.plusSeconds(3600),
+        specs = ExtractedFileSpecs(
+          resolutionDpi = 180,
+          trimSize = Dimension2D(PositiveMm.unsafe(148), PositiveMm.unsafe(210)),
+          bleed = NonNegativeMm.unsafe(1),
+          colorSpace = ColorSpace.RGB,
+          pageCount = 2,
+          fontsEmbedded = true,
+          hasUnflattenedTransparency = true,
+        ),
+        requirement = Some(
+          PreflightRequirement(
+            expectedTrimSize = Dimension2D(PositiveMm.unsafe(148), PositiveMm.unsafe(210)),
+            requiredBleed = NonNegativeMm.unsafe(3),
+            minResolutionDpi = 300,
+            expectedPageCount = Some(2),
+          )
+        ),
+        now = baseInstant.plusSeconds(3600),
       )
       .toOption
       .get
@@ -170,36 +166,34 @@ object ArtworkSampleWiring:
     val proof3 = generateProofSvgDataUrl("MegaCorp Product Brochure", "megacorp-brochure-final-cmyk.pdf · Approved Press-Ready", "#059669", 210, 297, 300, "CMYK", 3)
     val art3 = ArtworkSubmission
       .create(
-        UploadArtworkCmd(
-          artworkId = ArtworkId.unsafe("art-seed-0903"),
-          owner = ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-seed-0903"), 0),
-          componentKey = ComponentKey.Main,
-          file = AssetFileMetadata(
-            fileName = NonEmptyString.unsafe("megacorp-brochure-final-cmyk.pdf"),
-            mimeType = NonEmptyString.unsafe("application/pdf"),
-            sizeBytes = 28_900_000L,
-            storageKey = NonEmptyString.unsafe("demo/ord-seed-0903/megacorp-brochure.pdf"),
-            downloadUrl = Some(proof3),
-            previewUrl = Some(proof3),
-          ),
-          extractedSpecs = ExtractedFileSpecs(
-            resolutionDpi = 300,
-            trimSize = Dimension2D(PositiveMm.unsafe(210), PositiveMm.unsafe(297)),
-            bleed = NonNegativeMm.unsafe(3),
-            colorSpace = ColorSpace.CMYK,
-            pageCount = 4,
-            fontsEmbedded = true,
-          ),
-          requirement = Some(
-            PreflightRequirement(
-              expectedTrimSize = Dimension2D(PositiveMm.unsafe(210), PositiveMm.unsafe(297)),
-              requiredBleed = NonNegativeMm.unsafe(3),
-              minResolutionDpi = 300,
-              expectedPageCount = Some(4),
-            )
-          ),
+        id = ArtworkId.unsafe("art-seed-0903"),
+        owner = ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-seed-0903"), 0),
+        componentKey = ComponentKey.Main,
+        file = AssetFileMetadata(
+          fileName = NonEmptyString.unsafe("megacorp-brochure-final-cmyk.pdf"),
+          mimeType = NonEmptyString.unsafe("application/pdf"),
+          sizeBytes = 28_900_000L,
+          storageKey = NonEmptyString.unsafe("demo/ord-seed-0903/megacorp-brochure.pdf"),
+          downloadUrl = Some(proof3),
+          previewUrl = Some(proof3),
         ),
-        baseInstant.plusSeconds(7200),
+        specs = ExtractedFileSpecs(
+          resolutionDpi = 300,
+          trimSize = Dimension2D(PositiveMm.unsafe(210), PositiveMm.unsafe(297)),
+          bleed = NonNegativeMm.unsafe(3),
+          colorSpace = ColorSpace.CMYK,
+          pageCount = 4,
+          fontsEmbedded = true,
+        ),
+        requirement = Some(
+          PreflightRequirement(
+            expectedTrimSize = Dimension2D(PositiveMm.unsafe(210), PositiveMm.unsafe(297)),
+            requiredBleed = NonNegativeMm.unsafe(3),
+            minResolutionDpi = 300,
+            expectedPageCount = Some(4),
+          )
+        ),
+        now = baseInstant.plusSeconds(7200),
       )
       .toOption
       .get
@@ -210,36 +204,34 @@ object ArtworkSampleWiring:
     val proof4 = generateProofSvgDataUrl("GraphicDesign Roll-up Banner", "graphicdesign-rollups-cmyk.pdf · Approved Large Format", "#0284C7", 850, 2000, 300, "CMYK", 5)
     val art4 = ArtworkSubmission
       .create(
-        UploadArtworkCmd(
-          artworkId = ArtworkId.unsafe("art-seed-0904"),
-          owner = ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-seed-0904"), 0),
-          componentKey = ComponentKey.Main,
-          file = AssetFileMetadata(
-            fileName = NonEmptyString.unsafe("graphicdesign-rollups-cmyk.pdf"),
-            mimeType = NonEmptyString.unsafe("application/pdf"),
-            sizeBytes = 19_500_000L,
-            storageKey = NonEmptyString.unsafe("demo/ord-seed-0904/rollups.pdf"),
-            downloadUrl = Some(proof4),
-            previewUrl = Some(proof4),
-          ),
-          extractedSpecs = ExtractedFileSpecs(
-            resolutionDpi = 300,
-            trimSize = Dimension2D(PositiveMm.unsafe(850), PositiveMm.unsafe(2000)),
-            bleed = NonNegativeMm.unsafe(5),
-            colorSpace = ColorSpace.CMYK,
-            pageCount = 1,
-            fontsEmbedded = true,
-          ),
-          requirement = Some(
-            PreflightRequirement(
-              expectedTrimSize = Dimension2D(PositiveMm.unsafe(850), PositiveMm.unsafe(2000)),
-              requiredBleed = NonNegativeMm.unsafe(3),
-              minResolutionDpi = 150,
-              expectedPageCount = Some(1),
-            )
-          ),
+        id = ArtworkId.unsafe("art-seed-0904"),
+        owner = ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-seed-0904"), 0),
+        componentKey = ComponentKey.Main,
+        file = AssetFileMetadata(
+          fileName = NonEmptyString.unsafe("graphicdesign-rollups-cmyk.pdf"),
+          mimeType = NonEmptyString.unsafe("application/pdf"),
+          sizeBytes = 19_500_000L,
+          storageKey = NonEmptyString.unsafe("demo/ord-seed-0904/rollups.pdf"),
+          downloadUrl = Some(proof4),
+          previewUrl = Some(proof4),
         ),
-        baseInstant.plusSeconds(10800),
+        specs = ExtractedFileSpecs(
+          resolutionDpi = 300,
+          trimSize = Dimension2D(PositiveMm.unsafe(850), PositiveMm.unsafe(2000)),
+          bleed = NonNegativeMm.unsafe(5),
+          colorSpace = ColorSpace.CMYK,
+          pageCount = 1,
+          fontsEmbedded = true,
+        ),
+        requirement = Some(
+          PreflightRequirement(
+            expectedTrimSize = Dimension2D(PositiveMm.unsafe(850), PositiveMm.unsafe(2000)),
+            requiredBleed = NonNegativeMm.unsafe(3),
+            minResolutionDpi = 150,
+            expectedPageCount = Some(1),
+          )
+        ),
+        now = baseInstant.plusSeconds(10800),
       )
       .toOption
       .get
@@ -253,5 +245,10 @@ object ArtworkSampleWiring:
     val init = if seedSampleArtworks then seedArtworks else Map.empty[ArtworkId, ArtworkSubmission]
     AtomicRef.init(init).map(new InMemoryArtworkRepository(_))
 
-  def service(eventBus: EventBus, seedSampleArtworks: Boolean = true): ArtworkService < Sync =
-    repository(seedSampleArtworks).map(ArtworkServiceLive.make(_, eventBus))
+  def service(
+      eventBus: EventBus,
+      blobs: BlobStorage,
+      policy: ArtworkStoragePolicy,
+      seedSampleArtworks: Boolean = true,
+  ): ArtworkService < Sync =
+    repository(seedSampleArtworks).map(ArtworkServiceLive.make(_, eventBus, blobs, policy))

@@ -22,8 +22,6 @@ private[views] object CustomerUi:
   def formatAddress(a: Address): String =
     s"${a.street.value}, ${a.postalCode.value} ${a.city.value}, ${a.countryCode.value}"
 
-  def isB2B(segment: CustomerSegment): Boolean =
-    segment == CustomerSegment.Business || segment == CustomerSegment.Agency
 
   def statusTone(s: CustomerStatus): BadgeTone = s match
     case CustomerStatus.Active          => BadgeTone.Emerald

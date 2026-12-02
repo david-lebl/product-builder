@@ -93,7 +93,7 @@ private[customers] final case class Customer(
     )
 
   def updateProfile(cmd: UpdateCustomerProfileCmd, at: Instant): Either[CustomerError, Customer] =
-    val isB2B = segment == CustomerSegment.Business || segment == CustomerSegment.Agency
+    val isB2B = segment.isB2b
     if isB2B && cmd.company.isEmpty then Left(CustomerError.CompanyProfileRequired(segment))
     else if !isB2B && cmd.additionalContacts.exists(_.nonEmpty) then
       Left(CustomerError.MultipleContactsNotAllowed(segment))
@@ -194,7 +194,7 @@ private[customers] final case class Customer(
 
 private[customers] object Customer:
   def register(cmd: RegisterCustomerCmd, now: Instant): Either[CustomerError, Customer] =
-    val isB2B = cmd.segment == CustomerSegment.Business || cmd.segment == CustomerSegment.Agency
+    val isB2B = cmd.segment.isB2b
     if isB2B && cmd.company.isEmpty then
       Left(CustomerError.CompanyProfileRequired(cmd.segment))
     else if !isB2B && cmd.additionalContacts.nonEmpty then

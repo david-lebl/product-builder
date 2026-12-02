@@ -30,7 +30,8 @@ private[artwork] object ArtworkRows:
   ):
     def ownerValue: ArtworkOwner = (ownerKind, ownerLineIndex) match
       case ("OrderLineRef", Some(line)) => ArtworkOwner.OrderLineRef(SqlColumns.decoded("OrderId", OrderId(ownerRef)), line)
-      case _                            => ArtworkOwner.DraftSession(SqlColumns.decoded("DraftSession", NonEmptyString(ownerRef)))
+      case ("Customer", _)              => ArtworkOwner.Draft(Shopper.Customer(SqlColumns.decoded("CustomerId", CustomerId(ownerRef))))
+      case _                            => ArtworkOwner.Draft(Shopper.Guest(SqlColumns.decoded("GuestId", GuestId(ownerRef))))
 
     def statusValue: ArtworkStatus = status match
       case "PreflightPassed"  => ArtworkStatus.PreflightPassed
@@ -77,7 +78,7 @@ private[artwork] object ArtworkRows:
       PreflightCheckResult(kind, o)
 
   def ownerColumns(o: ArtworkOwner): (String, String, Option[Int]) = o match
-    case ArtworkOwner.DraftSession(sid)        => ("DraftSession", sid.value, None)
+    case ArtworkOwner.Draft(shopper)           => (shopper.kind, shopper.ref, None)
     case ArtworkOwner.OrderLineRef(oid, index) => ("OrderLineRef", oid.value, Some(index))
 
   def statusColumns(s: ArtworkStatus): (String, Option[NonEmptyString], Option[EmployeeId], Option[Instant]) = s match
@@ -210,7 +211,8 @@ object ArtworkDb:
   private[artwork] def repository(db: Database): ArtworkRepository = new PostgresArtworkRepository(db)
 
   /** `ArtworkService` backed by PostgreSQL. */
-  def service(db: Database, eventBus: EventBus): ArtworkService = ArtworkServiceLive.make(repository(db), eventBus)
+  def service(db: Database, eventBus: EventBus, blobs: BlobStorage, policy: ArtworkStoragePolicy): ArtworkService =
+    ArtworkServiceLive.make(repository(db), eventBus, blobs, policy)
 
   private[artwork] def seedIfEmpty(db: Database, submissions: List[ArtworkSubmission]): Boolean < Async =
     val repo = new PostgresArtworkRepository(db)

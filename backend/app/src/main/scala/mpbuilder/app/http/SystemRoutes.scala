@@ -31,9 +31,16 @@ final class SystemRoutes(
       .handler { req =>
         Abort.run[BlobError](blobs.get(req.fields.key)).map {
           case Result.Success(Some(c)) =>
-            HttpResponse.ok(Span.from(c.bytes.toArray))
-              .setHeader("Content-Type", c.meta.mimeType)
+            val (contentType, disposition) = SystemRoutes.servingHeaders(c)
+            val base = HttpResponse.ok(Span.from(c.bytes.toArray))
+              .setHeader("Content-Type", contentType)
+              .setHeader("Content-Disposition", disposition)
+              .setHeader("X-Content-Type-Options", "nosniff")
+              .setHeader("Cross-Origin-Resource-Policy", "cross-origin")
               .cacheControl("private, max-age=3600")
+            // A sandbox CSP breaks the browsers' built-in PDF viewers; every other type gets it.
+            if contentType == FileFormat.Pdf.mimeType then base
+            else base.setHeader("Content-Security-Policy", SystemRoutes.BlobCsp)
           case _ => HttpResponse.halt(HttpResponse.notFound)
         }
       },
@@ -42,6 +49,25 @@ final class SystemRoutes(
   )
 
 object SystemRoutes:
+
+  /** No scripts, plugins or network access for anything opened straight from the blob endpoint. */
+  val BlobCsp: String = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox"
+
+  /** `Content-Type` and `Content-Disposition` for a stored blob.
+    *
+    * The type is re-detected from the bytes (never the stored/client-declared MIME), so even files stored before
+    * upload validation existed cannot be served as HTML. Only [[FileFormat.inlineSafe]] types (raster images, PDF)
+    * are served inline; everything else, SVG included, downloads as an attachment.
+    */
+  def servingHeaders(c: BlobContent): (String, String) =
+    val format   = FileFormat.sniff(c.bytes)
+    val fileName = c.meta.key.split('/').lastOption.getOrElse("file").replaceAll("[^A-Za-z0-9._-]", "_")
+    val inline   = format.exists(_.inlineSafe)
+    (
+      format.map(_.mimeType).getOrElse("application/octet-stream"),
+      s"""${if inline then "inline" else "attachment"}; filename="$fileName"""",
+    )
+
   /** Swagger UI (from a CDN) rendering the OpenAPI document kyo-http generates from the routes. */
   val swaggerUi: String =
     """<!doctype html>

@@ -16,7 +16,7 @@ object SharedCodecs:
   given Schema[PricelistId]      = stringOpaque("PricelistId")(PricelistId(_))(_.value)
   given Schema[QuoteId]          = stringOpaque("QuoteId")(QuoteId(_))(_.value)
   given Schema[CustomerId]       = stringOpaque("CustomerId")(CustomerId(_))(_.value)
-  given Schema[CartId]           = stringOpaque("CartId")(CartId(_))(_.value)
+  given Schema[GuestId]          = stringOpaque("GuestId")(GuestId(_))(_.value)
   given Schema[OrderId]          = stringOpaque("OrderId")(OrderId(_))(_.value)
   given Schema[ArtworkId]        = stringOpaque("ArtworkId")(ArtworkId(_))(_.value)
   given Schema[DesignId]         = stringOpaque("DesignId")(DesignId(_))(_.value)
@@ -56,6 +56,7 @@ object SharedCodecs:
   given Schema[ManufacturingSpeed] = Schema.derived
   given Schema[CustomerTier]       = Schema.derived
   given Schema[CustomerSegment]    = Schema.derived
+  given Schema[Shopper]            = Schema.derived
 
   given Schema[Address]     = Schema.derived
   given Schema[Dimension2D] = Schema.derived

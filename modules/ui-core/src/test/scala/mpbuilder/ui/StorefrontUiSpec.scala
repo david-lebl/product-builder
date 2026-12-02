@@ -5,22 +5,24 @@ import mpbuilder.catalog.*
 import mpbuilder.identity.*
 import mpbuilder.identity.sample.InMemoryOtpInbox
 import mpbuilder.ordering.*
-import mpbuilder.sample.SampleShowcaseRuntime
+import mpbuilder.sample.{SampleShowcaseRuntime, ShowcaseRuntime}
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
 import mpbuilder.ui.calculator.{CalculatorConfig, CalculatorView}
 import mpbuilder.ui.configurator.*
 import mpbuilder.ui.i18n.{AppI18n, Translations}
-import mpbuilder.ui.port.StorefrontClient
 import mpbuilder.ui.storefront.*
 import mpbuilder.ui.theme.AppTheme
 import kyo.test.*
 
 class StorefrontUiSpec extends Test[Any]:
 
-  /** Boots a fresh isolated in-memory SampleShowcaseRuntime + StorefrontClient for a single test. */
-  private def withClient[A](f: StorefrontClient => A < (Abort[Any] & Async)): A < (Abort[Any] & Async) =
-    SampleShowcaseRuntime.make().map(rt => f(StorefrontClient.fromFacade(rt.storefront, rt.otpInbox.codeFor)))
+  /** Boots a fresh isolated in-memory SampleShowcaseRuntime for a single test and hands over its storefront. */
+  private def withRuntime[A](f: ShowcaseRuntime => A < (Abort[Any] & Async)): A < (Abort[Any] & Async) =
+    SampleShowcaseRuntime.make().map(f)
+
+  private def withClient[A](f: StorefrontFacade => A < (Abort[Any] & Async)): A < (Abort[Any] & Async) =
+    withRuntime(rt => f(rt.storefront))
 
   private def renderHtml(ui: UI, i18n: AppI18n): String < Async =
     I18n.let(i18n.handle) {
@@ -190,7 +192,7 @@ class StorefrontUiSpec extends Test[Any]:
             appI18n    <- Translations.init(Language.En)
             state      <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder()))
             guestQuote <- state.configurator.quoteStatus.get
-            auth       <- client.loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+            auth       <- state.sessionToken.map(client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234")))
             _          <- I18n.let(appI18n.handle)(state.completeAuth(auth))
             b2bQuote   <- state.configurator.quoteStatus.get
             ui         <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
@@ -214,15 +216,45 @@ class StorefrontUiSpec extends Test[Any]:
       }
 
       "Passwordless OTP authentication works end-to-end via Czech IČO + static demo OTP inbox" in {
-        withClient { client =>
+        withRuntime { rt =>
+          val client = rt.storefront
           for
             challenge <- client.requestCustomerOtp(LoginIdentifier.CompanyRegNo(NonEmptyString.unsafe("12345678")))
-            codeOpt   <- client.demoOtpCode(challenge.challengeId)
+            codeOpt   <- rt.otpInbox.codeFor(challenge.challengeId)
             code      <- Abort.get(codeOpt.toRight("Expected demo OTP code in static inbox"))
-            auth      <- client.verifyOtp(challenge.challengeId, code)
+            guest     <- client.startSession
+            auth      <- client.verifyOtp(guest.token, challenge.challengeId, code)
           yield {
-            assert(auth.customer.isDefined)
-            assert(auth.customer.flatMap(_.company).exists(_.legalName.value.contains("Print Shop Pro")))
+            assert(auth.session.customer.isDefined)
+            assert(auth.session.customer.flatMap(_.company).exists(_.legalName.value.contains("Print Shop Pro")))
+          }
+        }
+      }
+
+      "A reload resumes the saved session with its server-side cart; signing in keeps the cart and signing out drops it" in {
+        withClient { client =>
+          for
+            appI18n  <- Translations.init(Language.En)
+            first    <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder()))
+            draft    <- first.configurator.draft.get
+            added    <- I18n.let(appI18n.handle)(first.addDraftToCart(draft))
+            token    <- first.sessionToken
+            reloaded <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, savedSession = Some(token)))
+            resumed  <- reloaded.cart.get
+            stale    <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, savedSession = Some(SessionToken.unsafe("expired"))))
+            fresh    <- stale.cart.get
+            auth     <- reloaded.sessionToken.map(client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234")))
+            _        <- I18n.let(appI18n.handle)(reloaded.completeAuth(auth))
+            signedIn <- reloaded.cart.get
+            _        <- I18n.let(appI18n.handle)(reloaded.signOut)
+            out      <- reloaded.cart.get
+            outTok   <- reloaded.sessionToken
+          yield {
+            assert(added)
+            assert(resumed.map(_.lines.size) == Some(1))
+            assert(fresh.isEmpty)
+            assert(signedIn.exists(c => c.lines.size == 1 && c.customerId == auth.session.customer.map(_.id)))
+            assert(out.isEmpty && outTok != auth.session.token)
           }
         }
       }
@@ -232,7 +264,7 @@ class StorefrontUiSpec extends Test[Any]:
           for
             appI18n <- Translations.init(Language.En)
             state   <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder()))
-            auth    <- client.loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+            auth    <- state.sessionToken.map(client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234")))
             _       <- I18n.let(appI18n.handle)(state.completeAuth(auth))
             draft   <- state.configurator.draft.get
             _       <- I18n.let(appI18n.handle)(state.addDraftToCart(draft))
@@ -289,7 +321,7 @@ class StorefrontUiSpec extends Test[Any]:
             _         <- appI18n.setLanguage(Language.Cs)
             guestCsHtml <- renderHtml(ui, appI18n)
             _         <- appI18n.setLanguage(Language.En)
-            auth      <- client.loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+            auth      <- state.sessionToken.map(client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234")))
             _         <- I18n.let(appI18n.handle)(state.completeAuth(auth))
             sameSess  <- state.checkoutSession.get
             name      <- sess.fullNameRef.get
@@ -357,7 +389,7 @@ class StorefrontUiSpec extends Test[Any]:
           for
             appI18n   <- Translations.init(Language.En)
             state     <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder()))
-            auth      <- client.loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+            auth      <- state.sessionToken.map(client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234")))
             _         <- I18n.let(appI18n.handle)(state.completeAuth(auth))
             draft     <- state.configurator.draft.get
             _         <- I18n.let(appI18n.handle)(state.addDraftToCart(draft))
@@ -515,7 +547,7 @@ class StorefrontUiSpec extends Test[Any]:
           for
             appI18n <- Translations.init(Language.En)
             state   <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n))
-            auth    <- client.loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+            auth    <- state.sessionToken.map(client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234")))
             _       <- I18n.let(appI18n.handle)(state.completeAuth(auth))
             _       <- I18n.let(appI18n.handle)(state.openAccount)
             // Update billing + 2 delivery addresses with index 1 as default
@@ -538,7 +570,7 @@ class StorefrontUiSpec extends Test[Any]:
                        NonEmptyString.unsafe("CZ"),
                      )
             _       <- I18n.let(appI18n.handle)(state.updateMyAddresses(newBilling, List(deliv1, deliv2), Some(1)))
-            updated <- state.currentCustomer.get
+            updated <- state.currentCustomer.current
             // Open payment modal for first order (if any) and test artwork reupload if seeded
             orders  <- state.orders.get
             _       <- orders.headOption match
@@ -677,6 +709,42 @@ class StorefrontUiSpec extends Test[Any]:
         }
       }
 
+      "Rejected artwork uploads explain why in the configurator (EN & CS) and clear after a good upload" in {
+        import mpbuilder.ui.components.{ArtworkComponents, BrowserPickedFile}
+        import mpbuilder.ui.configurator.ArtworkUploadIssue
+
+        withClient { client =>
+          val htmlFile = BrowserPickedFile(
+            fileName = "page.pdf",
+            mimeType = "application/pdf",
+            sizeBytes = 40,
+            downloadUrl = DataUrl.encode("application/pdf", kyo.Chunk.from("<html><script>alert(1)</script></html>".getBytes("UTF-8"))),
+          )
+          for
+            i18n    <- Translations.init(Language.En)
+            state   <- StorefrontState.init(client, i18n, Currency.CZK, AppRoute.Builder(Some(CategoryId.unsafe("flyers")), None))
+            appUi   <- I18n.let(i18n.handle)(StorefrontApp.render(state))
+            bad     <- I18n.let(i18n.handle)(state.configurator.uploadDraftArtwork(ComponentKey.Main, htmlFile))
+            issues  <- state.configurator.artworkUploadIssues.get
+            enHtml  <- renderHtml(appUi, i18n)
+            _       <- I18n.let(i18n.handle)(state.setLanguage(Language.Cs))
+            csHtml  <- renderHtml(appUi, i18n)
+            good    <- I18n.let(i18n.handle)(
+                         state.configurator.uploadDraftArtwork(ComponentKey.Main, ArtworkComponents.demoPrintReadyFile(ComponentKey.Main, Dimension2D.A5))
+                       )
+            cleared <- state.configurator.artworkUploadIssues.get
+          yield {
+            assert(bad.isEmpty)
+            assert(issues.get(ComponentKey.Main).exists(_.isInstanceOf[ArtworkUploadIssue.UnsupportedFormat]))
+            assert(enHtml.contains("mp-artwork-upload-error") && enHtml.contains("This file type is not accepted") && enHtml.contains("PDF"))
+            assert(csHtml.contains("Tento typ souboru nepřijímáme"))
+            assert(!enHtml.contains("‹") && !csHtml.contains("‹"))
+            assert(good.isDefined)
+            assert(cleared.isEmpty)
+          }
+        }
+      }
+
       "Artwork management UI: configurator drag&drop upload, preview modal, cart/checkout badges, and AccountView upload/lock (EN & CS)" in {
         import mpbuilder.ui.components.{ArtworkComponents, BrowserPickedFile}
 
@@ -702,7 +770,7 @@ class StorefrontUiSpec extends Test[Any]:
             cartHtml <- renderHtml(appUi, i18n)
             _       <- state.cartDrawerOpen.set(false)
             // 5. Login as Print Shop Pro -> AccountView shows seeded artworks, Preview/Download/Copy Link, and upload dropzone for non-accepted orders
-            auth    <- client.loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+            auth    <- state.sessionToken.map(client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234")))
             _       <- I18n.let(i18n.handle)(state.completeAuth(auth))
             _       <- I18n.let(i18n.handle)(state.openAccount)
             acctEn  <- renderHtml(appUi, i18n)

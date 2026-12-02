@@ -529,3 +529,27 @@ build enables `-Wvalue-discard`, which reports these sites — treat that warnin
 **Solution:** Don't use Unicode-property regex (`\p{L}`, `\p{M}`, …) in cross-compiled UI or domain code. Write a small character loop instead. For example, strip diacritics with `java.text.Normalizer` (NFD) and drop the chars `\u0300`–`\u036f`, as `CustomerDrafts.slug` does. Lookbehind (`(?<=…)`) and named groups also need ES2018.
 
 **Files:** `modules/ui-admin-core/src/main/scala/mpbuilder/admin/views/customers/CustomerDrafts.scala`, `modules/ui-admin-core/src/main/scala/mpbuilder/admin/views/customers/CustomerCreateForm.scala`
+
+---
+
+### PostgreSQL test suites fail with `Connection refused` on 127.0.0.1:<random port>
+
+**Symptom:** All `postgres` cases in `02-o-db`, `platform` and `app` tests fail with `SqlConnectionConnectFailedException … Connection refused`, while the in-memory cases pass. A manually started `docker run -p 127.0.0.1:55432:5432 postgres` is unreachable too.
+
+**Cause:** The local Docker VM does not forward newly published ports to the host (older containers may still be reachable). kyo-pod's container starts fine but the JVM cannot connect.
+
+**Solution:** Restart Docker Desktop / the VM, or point the tests at a reachable PostgreSQL with a `CREATEDB` role: `TEST_DATABASE_URL=postgresql://user:pw@host:5432/postgres ./mill …`. Throwaway databases are created and dropped per run.
+
+**Files:** `backend/platform/src/test/scala/mpbuilder/platform/PostgresTestSupport.scala`
+
+---
+
+### Artwork upload silently rejected / "This file type is not accepted"
+
+**Symptom:** A file that used to upload is now rejected, or a renamed file is refused.
+
+**Cause:** Uploads are validated by content (`FileFormat.sniff`) against `allowedFormats` in `ArtworkStoragePolicy.default`; the file name and declared MIME type are ignored. External `https:` links are refused. The facade reports `ArtworkFailure(ArtworkError.FileRejected(<BlobError>))`.
+
+**Solution:** Send the real bytes as a `data:` URL, add the format to `allowedFormats` if it should be accepted, or raise the tier's `maxFileBytes` (then rebuild). Tests should use realistic payloads (e.g. `%PDF-1.7…`).
+
+**Files:** `backend/shared/src/main/scala/mpbuilder/shared/FileFormat.scala`, `backend/artwork/01-c-core/src/main/scala/mpbuilder/artwork/ArtworkApi.scala` (`ArtworkStoragePolicy.default`)
