@@ -46,7 +46,8 @@ A production instruction and a conversation are different things:
 
 - `CartLine.productionNote` / `OrderLine.productionNote: Option[String]` — customer-owned, normalised by
   `ProductionNote.normalize` (trimmed, blank → `None`, max 1000 chars). Separate from the staff-owned `specNote`.
-- Entered in the configurator's artwork step, editable in the cart drawer, and editable in *My orders* while
+- Entered in the configurator's artwork step, changed in the cart by editing the whole line (see
+  [cart-line-editing.md](../cart-line-editing.md); the cart drawer only shows them), and editable in *My orders* while
   `OrderStatus.allowsCustomerArtworkUpload` (before acceptance) — the same window as free artwork uploads.
   Afterwards the API returns `OrderError.ProductionNoteLocked` (HTTP 409); changes go through staff.
 - Each customer edit on a placed order appends an `OrderStatusEvent` to the audit timeline.

@@ -542,9 +542,6 @@ private[ordering] final class CartServiceLive(repo: CartRepository) extends Cart
   override def updateLineCopies(owner: Shopper, lineId: OrderLineId, copies: Quantity): CartView < (Async & Abort[OrderError]) =
     update(owner, OrderError.CartLineNotFound(lineId))(_.updateLine(lineId)(_.copy(copies = copies)))
 
-  override def updateLineProductionNote(owner: Shopper, lineId: OrderLineId, note: Option[String]): CartView < (Async & Abort[OrderError]) =
-    update(owner, OrderError.CartLineNotFound(lineId))(_.updateLine(lineId)(_.copy(productionNote = note)))
-
   override def replaceLine(owner: Shopper, line: CartLine): CartView < (Async & Abort[OrderError]) =
     update(owner, OrderError.CartLineNotFound(line.lineId))(_.replaceLine(line))
 

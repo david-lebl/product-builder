@@ -153,11 +153,6 @@ final class StorefrontRoutes private[storefront] (
           facade.updateCartLineConfiguration(_, req.fields.lineId, r.cmd, r.currency, r.speed, r.artworkIds, r.productionNote)
         )
       },
-    HttpRoute.putRaw(base / "cart" / "lines" / Capture[OrderLineId]("lineId") / "production-note")
-      .authorization.request(_.bodyJson[ProductionNoteRequest])
-      .response(_.bodyJson[CartView]).apiErrors
-      .doc(Tags.Cart, "Set or clear a cart line's production instructions")
-      .handler(req => authed(req.fields.authorization)(facade.updateCartLineProductionNote(_, req.fields.lineId, req.fields.body.note))),
     HttpRoute.patchRaw(base / "cart" / "lines" / Capture[OrderLineId]("lineId"))
       .authorization.request(_.bodyJson[UpdateCopiesRequest])
       .response(_.bodyJson[CartView]).apiErrors

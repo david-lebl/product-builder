@@ -21,6 +21,11 @@ line for editing.
   page no longer touches the configurator draft.
 - `CartDrawer`: *Edit* / *Copy as alternative* actions; `CartLineArtwork` renders attached / *Add artwork* state
   (also used by `CheckoutView`).
+- Cart production instructions are changed only through *Edit*: the cart drawer's inline note editor
+  (`+ Add production instructions`) is replaced by a read-only box (`ProductionNoteEditor.readOnly`), and the
+  unused cart endpoint is removed — **breaking:** `StorefrontFacade.updateCartLineProductionNote`,
+  `CartService.updateLineProductionNote` and `PUT /api/v1/storefront/cart/lines/{lineId}/production-note`.
+  Order-line instructions in *My orders* are unchanged.
 - `AppTheme`: `mp-cfg-line-banner`, `mp-cart-line-actions`. EN & CS copy.
 - `StorefrontUiSpec`: end-to-end edit / copy / checkout add-artwork test.
 - Docs: UX section of [cart-line-editing.md](../cart-line-editing.md); troubleshooting entry on the hash echo.
@@ -31,6 +36,8 @@ line for editing.
   component's trim and pages; a second uploader would duplicate that. Lines without artwork get a prominent button.
 - **Copy opens the configurator** (rather than an instant duplicate) because an alternative always differs in
   something; the result is a new line and the original stays.
+- **One way to change a cart line:** with *Edit* in place, a second inline editor for the instructions only
+  duplicated it.
 - **Quick Order hidden in line modes:** a quick order would claim artwork still attached to a cart line.
 
 ## Issues Encountered

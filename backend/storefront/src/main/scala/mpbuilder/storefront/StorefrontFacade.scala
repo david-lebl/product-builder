@@ -144,13 +144,6 @@ trait StorefrontFacade:
 
   def updateCartLineCopies(sessionToken: SessionToken, lineId: OrderLineId, copies: Quantity): CartView < (Async & Abort[StorefrontError])
 
-  /** Sets (or clears, with `None` / blank) a cart line's optional production instructions. */
-  def updateCartLineProductionNote(
-      sessionToken: SessionToken,
-      lineId: OrderLineId,
-      note: Option[String],
-  ): CartView < (Async & Abort[StorefrontError])
-
   /** `None` when the removed line was the last one. */
   def removeCartLine(sessionToken: SessionToken, lineId: OrderLineId): Option[CartView] < (Async & Abort[StorefrontError])
   def clearCart(sessionToken: SessionToken): Unit < (Async & Abort[StorefrontError])
@@ -598,13 +591,6 @@ final class StorefrontFacadeLive(
                     Abort.run[ArtworkError](artworkService.deleteDraft(artId)).unit
                   }
     yield cart
-
-  override def updateCartLineProductionNote(
-      sessionToken: SessionToken,
-      lineId: OrderLineId,
-      note: Option[String],
-  ): CartView < (Async & Abort[StorefrontError]) =
-    onCart(sessionToken)(cartService.updateLineProductionNote(_, lineId, note))
 
   override def updateCartLineCopies(sessionToken: SessionToken, lineId: OrderLineId, copies: Quantity): CartView < (Async & Abort[StorefrontError]) =
     onCart(sessionToken)(cartService.updateLineCopies(_, lineId, copies))

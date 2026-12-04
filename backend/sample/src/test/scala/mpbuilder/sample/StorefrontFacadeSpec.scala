@@ -447,8 +447,8 @@ class StorefrontFacadeSpec extends Test[Any]:
                       productionNote = Some("  Logo side is the front  "),
                     )
         lineId    = added.lines.head.lineId
-        blanked  <- sf.updateCartLineProductionNote(tok, lineId, Some("   "))
-        edited   <- sf.updateCartLineProductionNote(tok, lineId, Some("Match Pantone 286 C"))
+        blanked  <- sf.updateCartLineConfiguration(tok, lineId, flyersCmd(500), Currency.CZK, productionNote = Some("   "))
+        edited   <- sf.updateCartLineConfiguration(tok, lineId, flyersCmd(500), Currency.CZK, productionNote = Some("Match Pantone 286 C"))
 
         custSnap  = OrderCustomerSnapshot(
                       customerId = Some(customer.id),
