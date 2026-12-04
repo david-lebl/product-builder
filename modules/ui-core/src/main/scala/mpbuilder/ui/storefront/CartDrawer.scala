@@ -5,7 +5,7 @@ import kyo.UI.*
 import kyo.Style.*
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
-import mpbuilder.ui.components.{Icons, LineSpecFormat}
+import mpbuilder.ui.components.{Icons, LineSpecFormat, ProductionNoteEditor}
 import mpbuilder.ui.components.CommonComponents.*
 import mpbuilder.ui.theme.AppTheme.*
 import mpbuilder.ui.theme.AppTheme.Palette.*
@@ -122,13 +122,8 @@ object CartDrawer:
               ),
               span(formatMoney(line.lineGrossTotal, cur, lang)).style(Style.fontWeight(FontWeight.w800).fontSize(15.px).color(ink)),
             ),
-            state.noteEditor.render(
-              key = s"cart-${line.lineId.value}",
-              current = line.productionNote,
-              editable = true,
-              i18n = state.i18n,
-              onSave = note => state.updateCartLineProductionNote(line.lineId, note),
-            ),
+            // Changed only by editing the whole line (Edit above), like every other part of it
+            line.productionNote.map(ProductionNoteEditor.readOnly(_, state.i18n)).getOrElse(UI.empty),
           )
         }*
       ),

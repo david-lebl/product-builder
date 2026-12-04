@@ -664,10 +664,6 @@ final class StorefrontState(
     if copies < 1 then removeCartLine(lineId)
     else cartOp(client.updateCartLineCopies(_, lineId, Quantity.unsafe(copies)).map(Some(_))).unit
 
-  /** Saves a cart line's production instructions; returns whether it succeeded. */
-  def updateCartLineProductionNote(lineId: OrderLineId, note: Option[String]): Boolean < Async =
-    cartOp(client.updateCartLineProductionNote(_, lineId, note).map(Some(_)))
-
   /** Saves an order line's production instructions (allowed until the order is accepted). */
   def updateOrderLineProductionNote(orderId: OrderId, lineId: OrderLineId, note: Option[String]): Boolean < Async =
     authSession.current.flatMap {

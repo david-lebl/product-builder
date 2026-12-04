@@ -864,6 +864,7 @@ class StorefrontUiSpec extends Test[Any]:
             assert(CartLineArtwork.missing(line0) == List(ComponentKey.Main))
             assert(drawer.contains("mp-cart-add-artwork") && drawer.contains("Add artwork"))
             assert(drawer.contains("Edit") && drawer.contains("Copy as alternative"))
+            assert(!drawer.contains("mp-production-note-add")) // instructions change only through Edit
 
             assert(editMode == Some(CartLineMode.Edit(line0.lineId, CartLineReturn.CartDrawer)))
             assert(route == AppRoute.Builder(Some(flyers), None))
