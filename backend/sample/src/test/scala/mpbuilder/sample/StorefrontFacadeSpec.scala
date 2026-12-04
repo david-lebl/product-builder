@@ -682,6 +682,98 @@ class StorefrontFacadeSpec extends Test[Any]:
       }
     }.provideRuntime(seedSampleOrders = false).atTime(validNow)
 
+    "a cart line re-opens as its exact configuration and is edited in place; replaced artwork is deleted" in {
+      import mpbuilder.artwork.*
+
+      val payload = ArtworkUploadPayload(fileName = NonEmptyString.unsafe("flyer.pdf"), downloadUrl = Some(tinyPdfUrl), pageCount = Some(2))
+      for
+        sf       <- Env.get[StorefrontFacade]
+        arts     <- Env.get[ArtworkService]
+        catalog  <- Env.get[CatalogService]
+        session  <- sf.startSession
+        tok       = session.token
+        first    <- sf.uploadDraftArtwork(tok, ComponentKey.Main, Dimension2D.A5, Some(2), payload)
+        other    <- sf.addConfiguredProductToCart(tok, flyersCmd(250), Currency.CZK)
+        added    <- sf.addConfiguredProductToCart(
+                      tok, flyersCmd(500), Currency.CZK, ManufacturingSpeed.Express, Quantity.unsafe(2),
+                      Map(ComponentKey.Main -> first.id), Some("logo side first"),
+                    )
+        line      = added.lines.last
+        config   <- sf.getCartLineConfiguration(tok, line.lineId)
+        reopened <- catalog.configure(config.cmd)
+        // the configurator re-opening the line lets go of its artwork without deleting it
+        _        <- sf.deleteDraftArtwork(tok, first.id)
+        kept     <- arts.getById(first.id).either
+        second   <- sf.uploadDraftArtwork(tok, ComponentKey.Main, Dimension2D.A5, Some(2), payload)
+        edited   <- sf.updateCartLineConfiguration(
+                      tok, line.lineId, flyersCmd(1000), Currency.CZK, ManufacturingSpeed.Standard,
+                      Map(ComponentKey.Main -> second.id), Some("new note"),
+                    )
+        replaced <- arts.getById(first.id).either
+        missing  <- sf.getCartLineConfiguration(tok, OrderLineId.unsafe("line-missing")).either
+      yield {
+        assert(config.lineId == line.lineId)
+        assert(config.cmd.specs.bleed.isEmpty) // the default bleed is not pinned
+        assert(StorefrontTranslators.toProductSnapshot(reopened.product) == line.product)
+        assert(config.speed == ManufacturingSpeed.Express && config.copies == Quantity.unsafe(2))
+        assert(config.artworks.get(ComponentKey.Main).map(_.id).contains(first.id))
+        assert(config.productionNote.contains("logo side first"))
+        assert(kept.isRight)
+
+        val editedLine = edited.lines.find(_.lineId == line.lineId).get
+        assert(edited.lines.map(_.lineId) == added.lines.map(_.lineId)) // same line, same position
+        assert(editedLine.runQuantity == Quantity.unsafe(1000))
+        assert(editedLine.speed == ManufacturingSpeed.Standard)
+        assert(editedLine.copies == Quantity.unsafe(2))
+        assert(editedLine.price.netAmount != line.price.netAmount)
+        assert(editedLine.artworkIds == Map(ComponentKey.Main -> second.id))
+        assert(editedLine.productionNote.contains("new note"))
+        assert(edited.lines.head == other.lines.head)
+        assert(replaced.isLeft)
+        assert(missing == Left(StorefrontError.OrderFailure(OrderError.CartLineNotFound(OrderLineId.unsafe("line-missing")))))
+      }
+    }.provideRuntime(seedSampleOrders = false).atTime(validNow)
+
+    "a line copied as an alternative gets its own copy of the artwork, so both lines can be checked out" in {
+      import mpbuilder.artwork.*
+
+      val payload = ArtworkUploadPayload(fileName = NonEmptyString.unsafe("flyer.pdf"), downloadUrl = Some(tinyPdfUrl), pageCount = Some(2))
+      for
+        sf       <- Env.get[StorefrontFacade]
+        arts     <- Env.get[ArtworkService]
+        session  <- sf.startSession
+        tok       = session.token
+        art      <- sf.uploadDraftArtwork(tok, ComponentKey.Main, Dimension2D.A5, Some(2), payload)
+        original <- sf.addConfiguredProductToCart(tok, flyersCmd(500), Currency.CZK, artworkIds = Map(ComponentKey.Main -> art.id))
+        config   <- sf.getCartLineConfiguration(tok, original.lines.head.lineId)
+        copied   <- sf.addConfiguredProductToCart(
+                      tok, config.cmd.copy(specs = config.cmd.specs.copy(quantity = Quantity.unsafe(1000))), Currency.CZK,
+                      artworkIds = config.artworks.view.mapValues(_.id).toMap,
+                    )
+        copyArt   = copied.lines.last.artworkIds(ComponentKey.Main)
+        copyView <- arts.getById(copyArt)
+        placed   <- sf.submitCheckout(
+                      tok,
+                      SubmitCheckoutCmd(
+                        source = CheckoutSource.FromCart,
+                        customer = guestCustomer,
+                        billingAddress = pragueAddress,
+                        deliveryChoice = DeliveryOptionChoice.ShopPickup(SampleDeliveryCatalog.shopPragueId),
+                        paymentMethod = PaymentMethod.BankTransferQR,
+                      ),
+                    )
+        claimedA <- arts.getById(art.id)
+        claimedB <- arts.getById(copyArt)
+      yield {
+        assert(copied.lines.size == 2)
+        assert(copyArt != art.id)
+        assert(copyView.componentKey == ComponentKey.Main && copyView.owner == art.owner)
+        assert(copied.lines.head.artworkIds(ComponentKey.Main) == art.id)
+        assert(claimedA.owner == ArtworkOwner.OrderLineRef(placed.order.id, 0))
+        assert(claimedB.owner == ArtworkOwner.OrderLineRef(placed.order.id, 1))
+      }
+    }.provideRuntime(seedSampleOrders = false).atTime(validNow)
+
     "signing in carries the guest's cart and drafts over to the customer; a failed sign-in keeps the guest session; sign-out starts a new guest" in {
       import mpbuilder.artwork.*
 

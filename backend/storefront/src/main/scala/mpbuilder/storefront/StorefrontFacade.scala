@@ -113,13 +113,31 @@ trait StorefrontFacade:
   /** The session shopper's cart; `None` while they have none (a cart exists only while it has lines). */
   def getCart(sessionToken: SessionToken): Option[CartView] < (Async & Abort[StorefrontError])
 
-  /** `artworkIds` must be drafts of the session's shopper, uploaded for the component they are attached to. */
+  /** `artworkIds` must be drafts of the session's shopper, uploaded for the component they are attached to. An
+    * artwork that already backs another line of the cart (a line copied as an alternative) is copied for the new line.
+    */
   def addConfiguredProductToCart(
       sessionToken: SessionToken,
       cmd: ConfigureProductCmd,
       currency: Currency,
       speed: ManufacturingSpeed = ManufacturingSpeed.Standard,
       copies: Quantity = Quantity.one,
+      artworkIds: Map[ComponentKey, ArtworkId] = Map.empty,
+      productionNote: Option[String] = None,
+  ): CartView < (Async & Abort[StorefrontError])
+
+  /** The configuration of a cart line, to re-open it in the configurator ("Edit" / "Copy as alternative"). */
+  def getCartLineConfiguration(sessionToken: SessionToken, lineId: OrderLineId): CartLineConfiguration < (Async & Abort[StorefrontError])
+
+  /** Re-configures and re-prices a cart line in place (same line id, position and copies). Artworks follow the rules
+    * of [[addConfiguredProductToCart]]; the line's previous artworks it no longer uses are deleted.
+    */
+  def updateCartLineConfiguration(
+      sessionToken: SessionToken,
+      lineId: OrderLineId,
+      cmd: ConfigureProductCmd,
+      currency: Currency,
+      speed: ManufacturingSpeed = ManufacturingSpeed.Standard,
       artworkIds: Map[ComponentKey, ArtworkId] = Map.empty,
       productionNote: Option[String] = None,
   ): CartView < (Async & Abort[StorefrontError])
@@ -183,7 +201,9 @@ trait StorefrontFacade:
       payload: ArtworkUploadPayload,
   ): ArtworkSubmissionView < (Async & Abort[StorefrontError])
 
-  /** Discards one of the session shopper's drafts. */
+  /** Discards one of the session shopper's drafts. A draft still attached to a cart line is kept (the configurator
+    * re-opening that line only lets go of it); editing the line deletes it once it is replaced.
+    */
   def deleteDraftArtwork(sessionToken: SessionToken, artworkId: ArtworkId): Unit < (Async & Abort[StorefrontError])
 
   def listOrderArtworks(
@@ -520,16 +540,63 @@ final class StorefrontFacadeLive(
       _      <- verifyDraftOwnership(ctx.shopper, artworkIds)
       quoted <- quoteFor(ctx.customer, cmd, currency, speed, promoCode = None, Language.En)
       lineId <- nextLineId
+      owned  <- artworksOfOwn(ctx.shopper, lineId, artworkIds)
       line    = StorefrontTranslators.toCartLine(
                   lineId = lineId,
                   product = quoted.configuration.product,
                   speed = speed,
                   quote = quoted.pricing.effectiveQuote,
                   copies = copies,
-                  artworkIds = artworkIds,
+                  artworkIds = owned,
                   productionNote = productionNote,
                 )
       cart   <- cartService.addLine(ctx.shopper, line).mapAbort(StorefrontError.OrderFailure.apply)
+    yield cart
+
+  override def getCartLineConfiguration(
+      sessionToken: SessionToken,
+      lineId: OrderLineId,
+  ): CartLineConfiguration < (Async & Abort[StorefrontError]) =
+    for
+      shopper  <- resolveShopper(sessionToken)
+      line     <- cartLine(shopper, lineId)
+      configId <- idSequence.next.map(n => ConfigurationId.unsafe(s"cfg-line-$n"))
+      explicit  = StorefrontTranslators.toConfigureCmd(configId, line.product, line.runQuantity, line.versionCount)
+      cmd      <- withoutDefaultBleed(explicit, line.product.bleed)
+      artworks <- Kyo.foreach(line.artworkIds.toList) { (key, artId) =>
+                    artworkService.getById(artId).orNone.map(_.map(key -> _))
+                  }
+    yield CartLineConfiguration(lineId, cmd, line.speed, line.copies, artworks.flatten.toMap, line.productionNote)
+
+  override def updateCartLineConfiguration(
+      sessionToken: SessionToken,
+      lineId: OrderLineId,
+      cmd: ConfigureProductCmd,
+      currency: Currency,
+      speed: ManufacturingSpeed,
+      artworkIds: Map[ComponentKey, ArtworkId],
+      productionNote: Option[String],
+  ): CartView < (Async & Abort[StorefrontError]) =
+    for
+      ctx      <- resolve(sessionToken)
+      existing <- cartLine(ctx.shopper, lineId)
+      _        <- verifyDraftOwnership(ctx.shopper, artworkIds)
+      quoted   <- quoteFor(ctx.customer, cmd, currency, speed, promoCode = None, Language.En)
+      owned    <- artworksOfOwn(ctx.shopper, lineId, artworkIds)
+      line      = StorefrontTranslators.toCartLine(
+                    lineId = lineId,
+                    product = quoted.configuration.product,
+                    speed = speed,
+                    quote = quoted.pricing.effectiveQuote,
+                    copies = existing.copies,
+                    artworkIds = owned,
+                    productionNote = productionNote,
+                  )
+      cart     <- cartService.replaceLine(ctx.shopper, line).mapAbort(StorefrontError.OrderFailure.apply)
+      // Artworks the edit replaced or removed are referenced by nothing any more.
+      _        <- Kyo.foreachDiscard((existing.artworkIds.values.toSet -- owned.values).toList) { artId =>
+                    Abort.run[ArtworkError](artworkService.deleteDraft(artId)).unit
+                  }
     yield cart
 
   override def updateCartLineProductionNote(
@@ -791,7 +858,10 @@ final class StorefrontFacadeLive(
     for
       shopper <- resolveShopper(sessionToken)
       _       <- verifyDrafts(List(artworkId))(_.owner == ArtworkOwner.Draft(shopper))
-      _   <- artworkService.deleteDraft(artworkId).mapAbort(StorefrontError.ArtworkFailure.apply)
+      onCart  <- cartService.getCart(shopper).map(_.exists(_.lines.exists(_.artworkIds.values.exists(_ == artworkId))))
+      // Still printed by a cart line: the configurator only lets go of it (an edit that replaces it deletes it).
+      _       <- if onCart then Kyo.unit
+                 else artworkService.deleteDraft(artworkId).mapAbort(StorefrontError.ArtworkFailure.apply)
     yield ()
 
   override def listOrderArtworks(
@@ -1156,6 +1226,39 @@ final class StorefrontFacadeLive(
 
   private def uploaderOf(customer: Option[CustomerView]): Uploader =
     if customer.exists(_.isActiveB2b) then Uploader.B2b else Uploader.Standard
+
+  private def cartLine(shopper: Shopper, lineId: OrderLineId): CartLine < (Async & Abort[StorefrontError]) =
+    cartService.getCart(shopper).map(_.flatMap(_.lines.find(_.lineId == lineId)))
+      .someOrFail(StorefrontError.OrderFailure(OrderError.CartLineNotFound(lineId)))
+
+  /** The snapshot keeps the effective bleed; request it only when it differs from the product's default, so the
+    * re-opened configuration behaves like the original (e.g. switching to large format picks its larger default).
+    */
+  private def withoutDefaultBleed(cmd: ConfigureProductCmd, bleed: NonNegativeMm): ConfigureProductCmd < Async =
+    val auto = cmd.copy(specs = cmd.specs.copy(bleed = None))
+    Abort.run[CatalogError](catalogService.configure(auto)).map {
+      case Result.Success(res) if StorefrontTranslators.defaultBleed(res.product) == bleed => auto
+      case _                                                                               => cmd
+    }
+
+  /** The artworks for cart line `lineId`: each one already backing *another* line of the shopper's cart (a line
+    * copied as an alternative) is replaced by a copy, because an artwork belongs to exactly one line.
+    */
+  private def artworksOfOwn(
+      shopper: Shopper,
+      lineId: OrderLineId,
+      artworkIds: Map[ComponentKey, ArtworkId],
+  ): Map[ComponentKey, ArtworkId] < (Async & Abort[StorefrontError]) =
+    cartService.getCart(shopper).map { cartOpt =>
+      val taken = cartOpt.toList.flatMap(_.lines).filterNot(_.lineId == lineId).flatMap(_.artworkIds.values).toSet
+      Kyo.foreach(artworkIds.toList) { (key, artId) =>
+        if !taken(artId) then Kyo.lift(key -> artId)
+        else
+          nextArtworkId.map(copyId =>
+            artworkService.copyDraft(artId, copyId).mapAbort(StorefrontError.ArtworkFailure.apply).map(v => key -> v.id)
+          )
+      }.map(_.toMap)
+    }
 
   /** Fails with `DraftArtworkNotOwned` unless every artwork exists and satisfies `allowed`. Unknown ids fail the same
     * way as foreign ones, so the check does not reveal which artwork ids exist.

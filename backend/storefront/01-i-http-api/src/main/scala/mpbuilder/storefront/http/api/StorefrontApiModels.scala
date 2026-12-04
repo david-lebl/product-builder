@@ -61,6 +61,15 @@ final case class AddToCartRequest(
     productionNote: Option[String] = None,
 )
 
+/** Re-configures a cart line in place (its copies stay). */
+final case class UpdateCartLineRequest(
+    cmd: ConfigureProductCmd,
+    currency: Currency,
+    speed: ManufacturingSpeed = ManufacturingSpeed.Standard,
+    artworkIds: Map[ComponentKey, ArtworkId] = Map.empty,
+    productionNote: Option[String] = None,
+)
+
 final case class UpdateCopiesRequest(copies: Quantity)
 
 /** Sets (or clears, with `None` / blank) a cart or order line's production instructions. */

@@ -263,6 +263,10 @@ trait ArtworkService:
   def reject(artworkId: ArtworkId, operatorId: EmployeeId, reason: NonEmptyString): ArtworkSubmissionView < (Async & Abort[ArtworkError])
   /** Claims a draft for a new owner (checkout). Fails with `NotADraft` when the artwork is no longer a draft. */
   def reassignOwner(artworkId: ArtworkId, newOwner: ArtworkOwner): ArtworkSubmissionView < (Async & Abort[ArtworkError])
+  /** Copies a draft's latest revision (stored files included) into a new draft `newId` of the same owner and
+    * component, keeping its preflight result. Fails with `NotADraft` once the source belongs to an order.
+    */
+  def copyDraft(sourceId: ArtworkId, newId: ArtworkId): ArtworkSubmissionView < (Async & Abort[ArtworkError])
   /** Deletes a draft together with its stored files. */
   def deleteDraft(artworkId: ArtworkId): Unit < (Async & Abort[ArtworkError])
   /** Moves every draft of `from` to `to` (a guest signing in). Returns how many drafts moved. */

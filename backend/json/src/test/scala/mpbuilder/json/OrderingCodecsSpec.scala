@@ -22,7 +22,7 @@ class OrderingCodecsSpec extends Test[Any]:
           materialId = MaterialId.unsafe("mat-1"),
           materialName = LocalizedString("Silk 170g", "Křída 170g"),
           printingMethodId = Some(PrintingMethodId.unsafe("pm-digital")),
-          inkNotation = Some("4/4"),
+          ink = Some(InkSnapshot.cmyk4_4),
           finishes = List(
             FinishSnapshot(
               finishId = FinishId.unsafe("fin-foil"),

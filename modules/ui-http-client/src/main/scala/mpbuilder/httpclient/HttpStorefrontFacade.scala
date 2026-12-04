@@ -151,6 +151,23 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
   ): CartView < (Async & Abort[StorefrontError]) =
     http.call[CartView]("PUT", cart("lines", seg(lineId.value), "production-note"), Some(sessionToken), json(ProductionNoteRequest(note)))
 
+  override def getCartLineConfiguration(sessionToken: SessionToken, lineId: OrderLineId): CartLineConfiguration < (Async & Abort[StorefrontError]) =
+    http.call[CartLineConfiguration]("GET", cart("lines", seg(lineId.value), "configuration"), Some(sessionToken))
+
+  override def updateCartLineConfiguration(
+      sessionToken: SessionToken,
+      lineId: OrderLineId,
+      cmd: ConfigureProductCmd,
+      currency: Currency,
+      speed: ManufacturingSpeed,
+      artworkIds: Map[ComponentKey, ArtworkId],
+      productionNote: Option[String],
+  ): CartView < (Async & Abort[StorefrontError]) =
+    http.call[CartView](
+      "PUT", cart("lines", seg(lineId.value), "configuration"), Some(sessionToken),
+      json(UpdateCartLineRequest(cmd, currency, speed, artworkIds, productionNote)),
+    )
+
   override def updateCartLineCopies(sessionToken: SessionToken, lineId: OrderLineId, copies: Quantity): CartView < (Async & Abort[StorefrontError]) =
     http.call[CartView]("PATCH", cart("lines", seg(lineId.value)), Some(sessionToken), json(UpdateCopiesRequest(copies)))
   override def removeCartLine(sessionToken: SessionToken, lineId: OrderLineId): Option[CartView] < (Async & Abort[StorefrontError]) =

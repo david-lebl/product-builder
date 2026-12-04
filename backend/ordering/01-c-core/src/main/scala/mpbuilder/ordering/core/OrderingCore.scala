@@ -73,6 +73,16 @@ private[ordering] final case class Cart(
       OrderError.CartLineNotFound(lineId),
     )
 
+  /** Replaces the line with the same id in place (an edited configuration), keeping its position in the cart. */
+  def replaceLine(line: CartLine): Either[OrderError, Cart] =
+    val others = lines.filterNot(_.lineId == line.lineId)
+    for
+      _ <- Either.cond(lines.exists(_.lineId == line.lineId), (), OrderError.CartLineNotFound(line.lineId))
+      _ <- others.headOption.map(_.price.currency).filter(_ != line.price.currency)
+             .map(OrderError.CurrencyMismatch(_, line.price.currency)).toLeft(())
+      _ <- artworkClash(line).map(OrderError.ArtworkAlreadyInCart(_)).toLeft(())
+    yield copy(lines = lines.map(l => if l.lineId == line.lineId then Cart.normalized(line) else l))
+
   /** Removes a line; `None` when it was the last one (the cart ceases to exist). */
   def removeLine(lineId: OrderLineId): Either[OrderError, Option[Cart]] =
     Either.cond(
@@ -534,6 +544,9 @@ private[ordering] final class CartServiceLive(repo: CartRepository) extends Cart
 
   override def updateLineProductionNote(owner: Shopper, lineId: OrderLineId, note: Option[String]): CartView < (Async & Abort[OrderError]) =
     update(owner, OrderError.CartLineNotFound(lineId))(_.updateLine(lineId)(_.copy(productionNote = note)))
+
+  override def replaceLine(owner: Shopper, line: CartLine): CartView < (Async & Abort[OrderError]) =
+    update(owner, OrderError.CartLineNotFound(line.lineId))(_.replaceLine(line))
 
   override def removeLine(owner: Shopper, lineId: OrderLineId): Option[CartView] < (Async & Abort[OrderError]) =
     for

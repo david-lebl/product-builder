@@ -138,6 +138,21 @@ final class StorefrontRoutes private[storefront] (
         val r = req.fields.body
         authed(req.fields.authorization)(facade.addConfiguredProductToCart(_, r.cmd, r.currency, r.speed, r.copies, r.artworkIds, r.productionNote))
       },
+    HttpRoute.getRaw(base / "cart" / "lines" / Capture[OrderLineId]("lineId") / "configuration")
+      .authorization
+      .response(_.bodyJson[CartLineConfiguration]).apiErrors
+      .doc(Tags.Cart, "A cart line's configuration, to re-open it in the configurator (edit / copy as alternative)")
+      .handler(req => authed(req.fields.authorization)(facade.getCartLineConfiguration(_, req.fields.lineId))),
+    HttpRoute.putRaw(base / "cart" / "lines" / Capture[OrderLineId]("lineId") / "configuration")
+      .authorization.request(_.bodyJson[UpdateCartLineRequest])
+      .response(_.bodyJson[CartView]).apiErrors
+      .doc(Tags.Cart, "Re-configure and re-price a cart line in place (artworks it no longer uses are deleted)")
+      .handler { req =>
+        val r = req.fields.body
+        authed(req.fields.authorization)(
+          facade.updateCartLineConfiguration(_, req.fields.lineId, r.cmd, r.currency, r.speed, r.artworkIds, r.productionNote)
+        )
+      },
     HttpRoute.putRaw(base / "cart" / "lines" / Capture[OrderLineId]("lineId") / "production-note")
       .authorization.request(_.bodyJson[ProductionNoteRequest])
       .response(_.bodyJson[CartView]).apiErrors

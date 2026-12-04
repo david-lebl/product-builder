@@ -40,7 +40,7 @@ class OrderingDomainSpec extends Test[Any]:
             materialId = MaterialId.unsafe("art-350"),
             materialName = LocalizedString("Art 350g"),
             printingMethodId = Some(PrintingMethodId.unsafe("digital")),
-            inkNotation = Some("4/4"),
+            ink = Some(InkSnapshot.cmyk4_4),
             finishes = List(
               FinishSnapshot(FinishId.unsafe("matte-lam"), LocalizedString("Matte Lamination"), "Lamination", Some(FinishSnapshot.Side.Both), None)
             ),
@@ -135,7 +135,7 @@ class OrderingDomainSpec extends Test[Any]:
   "OrderingDomainSpec" - {
     "ProductSnapshot derives artwork page counts from the ordered binding and print sides" in {
       val product = sampleLine("l-pages", Currency.CZK, Money(BigDecimal(100))).product
-      val oneSided = product.copy(components = product.components.map(_.copy(inkNotation = Some("4/0"))))
+      val oneSided = product.copy(components = product.components.map(_.copy(ink = Some(InkSnapshot.cmyk4_0))))
       val booklet = product.copy(
         components = NonEmptyChunk(
           product.components.head.copy(key = ComponentKey.Cover),
@@ -197,6 +197,32 @@ class OrderingDomainSpec extends Test[Any]:
       yield {
         assert(first.lines.size == 1)
         assert(second == Left(OrderError.ArtworkAlreadyInCart(art)))
+      }
+    }
+
+    "replaceLine swaps a line's product in place and keeps the cart's invariants" in {
+      val owner = Shopper.Guest(GuestId.unsafe("guest-edit"))
+      def cartLine(id: String, currency: Currency = Currency.CZK, net: Money = Money(100), art: Option[String] = None) =
+        val l = sampleLine(id, currency, net)
+        CartLine(l.lineId, l.product, l.runQuantity, l.versionCount, l.speed, l.price,
+          artworkIds = art.map(a => ComponentKey.Main -> ArtworkId.unsafe(a)).toMap)
+      for
+        carts    <- services.map(_.carts)
+        _        <- carts.addLine(owner, cartLine("e1"))
+        _        <- carts.addLine(owner, cartLine("e2", art = Some("art-e2")))
+        _        <- carts.addLine(owner, cartLine("e3"))
+        _        <- carts.updateLineCopies(owner, OrderLineId.unsafe("e1"), Quantity.unsafe(3))
+        replaced <- carts.replaceLine(owner, cartLine("e1", net = Money(250)).copy(copies = Quantity.unsafe(3)))
+        missing  <- carts.replaceLine(owner, cartLine("nope")).either
+        clash    <- carts.replaceLine(owner, cartLine("e1", art = Some("art-e2"))).either
+        currency <- carts.replaceLine(owner, cartLine("e1", currency = Currency.EUR)).either
+      yield {
+        assert(replaced.lines.map(_.lineId.value) == List("e1", "e2", "e3"))
+        assert(replaced.lines.head.price.netAmount == Money(250))
+        assert(replaced.lines.head.copies == Quantity.unsafe(3))
+        assert(missing == Left(OrderError.CartLineNotFound(OrderLineId.unsafe("nope"))))
+        assert(clash == Left(OrderError.ArtworkAlreadyInCart(ArtworkId.unsafe("art-e2"))))
+        assert(currency == Left(OrderError.CurrencyMismatch(Currency.CZK, Currency.EUR)))
       }
     }
 

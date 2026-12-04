@@ -8,7 +8,7 @@ fully specified for prepress and production without going back to the catalog.
 | Part | Content |
 |------|---------|
 | Category | id, localized name, catalog version |
-| Components (`ComponentSnapshot`) | material (id + name), printing method, ink notation (e.g. `4/0`, `4+W/0`), finished & flat size, sheets used |
+| Components (`ComponentSnapshot`) | material (id + name), printing method, ink per side (`InkSnapshot`: process, spot colours, special inks — notation such as `4/0`, `4+W/0` is derived), finished & flat size, sheets used |
 | Finishes (`FinishSnapshot`, per component) | finish id + name, finish type key, **applied side** (front / back / both), **settings** (corner count & radius, foil color, grommet spacing, perforation pitch, length, crease count) |
 | Physical spec (`ProductSpecSnapshot`) | dimensions (flat, folded + fold type, box, circular, print area), **orientation** (if any), **bleed** (always set — see below), **binding** (if any) (method, total pages, self-cover), **delivery format** (cut singles, kiss-cut sheets, roll labels with core & unwind direction, packed units) |
 

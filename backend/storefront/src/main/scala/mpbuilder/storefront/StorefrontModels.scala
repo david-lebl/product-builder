@@ -181,6 +181,18 @@ final case class ShopperSession(
   */
 final case class SignedIn(session: ShopperSession, droppedCartLines: List[CartLine])
 
+/** A cart line re-opened in the configurator ("Edit" / "Copy as alternative"): the configuration that reproduces
+  * its frozen product, plus its speed, copies, attached artworks and production note.
+  */
+final case class CartLineConfiguration(
+    lineId: OrderLineId,
+    cmd: ConfigureProductCmd,
+    speed: ManufacturingSpeed,
+    copies: Quantity,
+    artworks: Map[ComponentKey, ArtworkSubmissionView],
+    productionNote: Option[String],
+)
+
 // ── Checkout & Order History Models ──────────────────────────────────────────
 
 /** A single "buy now" item. Carries only the configuration — never a price.

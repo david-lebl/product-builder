@@ -225,6 +225,31 @@ class ArtworkDomainSpec extends Test[Any]:
       }
     }
 
+    "copyDraft duplicates the latest revision and its stored file into an independent draft" in {
+      val draft = ArtworkOwner.Draft(Shopper.Guest(GuestId.unsafe("guest-7")))
+      for
+        (svc, _, blobs) <- servicesWith(ArtworkStoragePolicy.default)
+        source          <- svc.upload(upload(ArtworkId.unsafe("art-src"), draft, goodFile.copy(downloadUrl = Some(pdfUrl))))
+        copy            <- svc.copyDraft(source.id, ArtworkId.unsafe("art-copy"))
+        copiedBlob      <- blobs.get("artwork/art-copy/r1-flyer-v1.pdf")
+        _               <- svc.deleteDraft(source.id)
+        sourceGone      <- blobs.get("artwork/art-src/r1-flyer-v1.pdf")
+        copyKept        <- blobs.get("artwork/art-copy/r1-flyer-v1.pdf")
+        metaOnly        <- svc.upload(upload(ArtworkId.unsafe("art-meta"), draft))
+        metaCopy        <- svc.copyDraft(metaOnly.id, ArtworkId.unsafe("art-meta-copy"))
+        _               <- svc.reassignOwner(metaOnly.id, ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-1"), 0))
+        claimed         <- svc.copyDraft(metaOnly.id, ArtworkId.unsafe("art-late")).either
+      yield {
+        assert(copy.owner == draft && copy.componentKey == source.componentKey)
+        assert(copy.status == source.status && copy.revisionCount == 1)
+        assert(copy.latestRevision.preflight == source.latestRevision.preflight)
+        assert(copy.latestRevision.file.storageKey.value == "artwork/art-copy/r1-flyer-v1.pdf")
+        assert(copiedBlob.isDefined && sourceGone.isEmpty && copyKept.isDefined)
+        assert(metaCopy.latestRevision.file.sizeBytes == metaOnly.latestRevision.file.sizeBytes)
+        assert(claimed.left.exists { case ArtworkError.NotADraft(_, _) => true; case _ => false })
+      }
+    }
+
     "storage policy: defaults are sane, B2B gets more, ingest rules and request ceiling derive from it" in {
       val p = ArtworkStoragePolicy.default
       assert(p.allowedFormats.nonEmpty && p.maxPreviewBytes > 0 && p.standard.maxFileBytes > 0)
