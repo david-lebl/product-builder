@@ -38,6 +38,24 @@ stored files included). The source line is left untouched.
   re-opened the line only lets go of it. It is deleted once an edit of its line replaces it.
 - Missing artwork is added by editing the line: there is no separate upload step in the cart or checkout.
 
+## Production instructions
+
+A cart line's production instructions change only together with the rest of the line (*Edit*), so the cart has a
+single way to change a line. The cart drawer shows them read-only; the former inline cart editor and its
+`PUT /cart/lines/{lineId}/production-note` endpoint (`CartService.updateLineProductionNote`) were removed. Placed
+orders keep their own inline editor in *My orders* until the order is accepted.
+
+## Storefront UX
+
+- **Cart drawer:** every line has *Edit* and *Copy as alternative*. A line whose printed components have no artwork
+  shows *Add artwork*, which opens the line for editing. Production instructions are shown read-only.
+- **Configurator:** a banner says which mode is active (editing / alternative) with *Cancel*. While editing, the
+  main button reads *Save changes* and saving opens the cart again; *Quick Order* is hidden for re-opened lines.
+  Switching preset or category keeps uploaded artworks of components that still exist.
+- **Checkout (cart):** lines without artwork offer *Add artwork*; saving returns to the same checkout with the
+  details already filled in. Quick orders show a passive badge.
+- Removing a line that is being edited turns the edit into a new product.
+
 ## HTTP
 
 | Method | Path | Purpose |

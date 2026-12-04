@@ -144,13 +144,6 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
       json(AddToCartRequest(cmd, currency, speed, copies, artworkIds, productionNote)),
     )
 
-  override def updateCartLineProductionNote(
-      sessionToken: SessionToken,
-      lineId: OrderLineId,
-      note: Option[String],
-  ): CartView < (Async & Abort[StorefrontError]) =
-    http.call[CartView]("PUT", cart("lines", seg(lineId.value), "production-note"), Some(sessionToken), json(ProductionNoteRequest(note)))
-
   override def getCartLineConfiguration(sessionToken: SessionToken, lineId: OrderLineId): CartLineConfiguration < (Async & Abort[StorefrontError]) =
     http.call[CartLineConfiguration]("GET", cart("lines", seg(lineId.value), "configuration"), Some(sessionToken))
 

@@ -614,7 +614,6 @@ trait CartService:
   /** Adds a line, starting the shopper's cart if they have none. */
   def addLine(owner: Shopper, line: CartLine): CartView < (Async & Abort[OrderError])
   def updateLineCopies(owner: Shopper, lineId: OrderLineId, copies: Quantity): CartView < (Async & Abort[OrderError])
-  def updateLineProductionNote(owner: Shopper, lineId: OrderLineId, note: Option[String]): CartView < (Async & Abort[OrderError])
   /** Replaces the line with `line.lineId` (an edited configuration) in place. Fails with `CartLineNotFound`,
     * `CurrencyMismatch` against the other lines, or `ArtworkAlreadyInCart` when another line uses its artwork.
     */

@@ -553,3 +553,20 @@ build enables `-Wvalue-discard`, which reports these sites — treat that warnin
 **Solution:** Send the real bytes as a `data:` URL, add the format to `allowedFormats` if it should be accepted, or raise the tier's `maxFileBytes` (then rebuild). Tests should use realistic payloads (e.g. `%PDF-1.7…`).
 
 **Files:** `backend/shared/src/main/scala/mpbuilder/shared/FileFormat.scala`, `backend/artwork/01-c-core/src/main/scala/mpbuilder/artwork/ArtworkApi.scala` (`ArtworkStoragePolicy.default`)
+
+---
+
+### Configurator draft resets right after opening the builder programmatically
+
+**Symptom:** Something loaded into the configurator (e.g. a cart line opened with *Edit*) is replaced by the
+category's first preset a moment later in the browser, while JVM UI tests pass.
+
+**Cause:** `StorefrontState.navigate` writes `location.hash`; the browser's `hashchange` listener in `Main.scala`
+calls `navigate` again (`syncHash = false`) with the same route, and entering `AppRoute.Builder` used to always run
+`selectCategory` / `applyPreset`.
+
+**Solution:** `navigate` only starts a fresh product when the builder route differs from the current one. Load
+state into the configurator *after* `navigate`, and don't rely on re-navigating to the same builder route to reset it.
+
+**Files:** `modules/ui-core/src/main/scala/mpbuilder/ui/storefront/AppState.scala`, `modules/ui/src/main/scala/mpbuilder/ui/Main.scala`
+

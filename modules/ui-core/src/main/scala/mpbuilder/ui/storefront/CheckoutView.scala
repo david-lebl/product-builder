@@ -9,6 +9,7 @@ import mpbuilder.storefront.*
 import mpbuilder.customers.{CompanyLookupError, CzechBusinessIds, Ico, RegisteredCompany}
 import mpbuilder.ui.components.{CompanyLookup, Controls, Icons}
 import mpbuilder.ui.components.CommonComponents.*
+import mpbuilder.ui.configurator.CartLineReturn
 import mpbuilder.ui.theme.AppTheme.*
 import mpbuilder.ui.theme.AppTheme.Palette.*
 
@@ -637,14 +638,15 @@ object CheckoutView:
                                   .style(Style.color(inkSecondary)),
                                 span(formatMoney(ln.lineNetTotal, pCur, lang)).style(Style.fontWeight(FontWeight.w600)),
                               ),
-                              div.style(Style.row.flexWrap(FlexWrap.wrap).gap(4.px))(
-                                if ln.artworkIds.nonEmpty then
-                                  reactiveBadge(
-                                    state.i18n.t("cfg-artwork-attached-badge", Dict("count" -> ln.artworkIds.size.toString)),
-                                    BadgeTone.Emerald,
-                                  )
-                                else
-                                  reactiveBadge(state.i18n.t("cfg-artwork-none-badge"), BadgeTone.Neutral),
+                              div.style(Style.row.flexWrap(FlexWrap.wrap).align(Alignment.center).gap(4.px))(
+                                // Cart lines re-open for editing; a quick order is still in the configurator's hands.
+                                CartLineArtwork.render(
+                                  state,
+                                  ln,
+                                  Option.when(session.source == CheckoutSource.FromCart)(
+                                    state.editCartLine(ln.lineId, CartLineReturn.Checkout)
+                                  ),
+                                ),
                                 if ln.productionNote.isDefined then
                                   reactiveBadge(state.i18n.t("note-production-badge"), BadgeTone.Brand)
                                 else UI.empty,

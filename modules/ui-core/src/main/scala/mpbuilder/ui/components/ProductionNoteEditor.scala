@@ -10,8 +10,23 @@ import mpbuilder.ui.theme.AppTheme.Palette.*
 /** Shows a line's customer production instructions and, while editable, lets the customer add / change /
   * clear them inline. One [[Handle]] serves a whole view: at most one line (identified by a string key) is
   * in edit mode at a time, and the text lives in its own ref so typing never re-renders the surrounding list.
+  * Cart lines only use [[readOnly]]: their instructions change with the rest of the line in the configurator.
   */
 object ProductionNoteEditor:
+
+  /** The instructions box without any edit control. */
+  def readOnly(note: String, i18n: AppI18n): UI = box(note, i18n, UI.empty)
+
+  private def box(note: String, i18n: AppI18n, action: UI): UI =
+    div
+      .cssClass("mp-production-note")
+      .style(stackXs.padding(8.px, 10.px).rounded(8.px).bg(surface).border(1.px, Palette.border))(
+        div.style(rowBetween)(
+          span(i18n.t("note-production-label")).style(smallText.fontWeight(FontWeight.w700)),
+          action,
+        ),
+        span(note).style(Style.fontSize(13.px).color(inkSecondary).whiteSpace(WhiteSpace.preWrap)),
+      )
 
   final class Handle(val editingKey: SignalRef[Option[String]], val text: SignalRef[String]):
 
@@ -56,20 +71,16 @@ object ProductionNoteEditor:
     private def display(key: String, current: Option[String], editable: Boolean, i18n: AppI18n): UI =
       current match
         case Some(note) =>
-          div
-            .cssClass("mp-production-note")
-            .style(stackXs.padding(8.px, 10.px).rounded(8.px).bg(surface).border(1.px, Palette.border))(
-              div.style(rowBetween)(
-                span(i18n.t("note-production-label")).style(smallText.fontWeight(FontWeight.w700)),
-                if editable then
-                  button
-                    .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
-                    .style(Style.padding(2.px, 8.px))
-                    .onClick(start(key, current))(i18n.t("note-production-edit"))
-                else UI.empty,
-              ),
-              span(note).style(Style.fontSize(13.px).color(inkSecondary).whiteSpace(WhiteSpace.preWrap)),
-            )
+          box(
+            note,
+            i18n,
+            if editable then
+              button
+                .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
+                .style(Style.padding(2.px, 8.px))
+                .onClick(start(key, current))(i18n.t("note-production-edit"))
+            else UI.empty,
+          )
         case None if editable =>
           button
             .cssClass("mp-btn mp-btn-ghost mp-btn-sm mp-production-note-add")
