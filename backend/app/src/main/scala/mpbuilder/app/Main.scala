@@ -2,6 +2,7 @@ package mpbuilder.app
 
 import kyo.*
 import mpbuilder.app.http.{ApiHttpServer, Throttles}
+import mpbuilder.notifications.core.NotificationDispatcher
 
 /** Composition root: `./mill backend.app.run --storage=memory|postgres`. */
 object Main extends KyoApp:
@@ -23,6 +24,7 @@ object Main extends KyoApp:
       _      <- Log.info(s"Starting with storage=${cfg.storage}, port=${cfg.http.port}")
       rt     <- AppRuntime.fromConfig(cfg)
       _      <- Fiber.init(purgeEndedSessionsForever(rt))
+      _      <- Fiber.init(NotificationDispatcher.loop(rt.notifications, 2.seconds))
       server <- ApiHttpServer.start(
                   ApiHttpServer.handlers(
                     rt.storefront,

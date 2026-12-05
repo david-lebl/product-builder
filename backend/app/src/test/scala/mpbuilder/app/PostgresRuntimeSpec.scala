@@ -6,6 +6,7 @@ import mpbuilder.catalog.*
 import mpbuilder.catalog.sample.SampleCatalog
 import mpbuilder.identity.{SessionSubject, SessionToken}
 import mpbuilder.identity.sample.SampleIdentity
+import mpbuilder.notifications.{DeliveryStatus, NotificationChannel, NotificationKind}
 import mpbuilder.ordering.*
 import mpbuilder.ordering.sample.SampleDeliveryCatalog
 import mpbuilder.platform.PostgresTestSupport
@@ -103,10 +104,12 @@ class PostgresRuntimeSpec extends Test[Any]:
                          order <- rt.backoffice.getOrder(admin.session.token, first.orderId)
                          all   <- rt.backoffice.listOrders(admin.session.token, OrderFilter())
                          guest <- rt.storefront.currentSession(first.guestSession)
-                       yield (order, all.size, guest)
+                         due   <- rt.notifications.dispatchDue
+                         mails <- rt.notifications.listForOrder(first.orderId)
+                       yield (order, all.size, guest, due, mails)
                      }
                    }
-        (order, total, guest) = second
+        (order, total, guest, due, mails) = second
         stored  <- Sync.defer(Files.readAllBytes(blobDir.resolve(first.artworkKey)))
       yield
         assert(first.seededOrders == 4)
@@ -118,5 +121,9 @@ class PostgresRuntimeSpec extends Test[Any]:
         assert(Chunk.from(stored) == pdf)
         // restart-safe IDs come from platform.id_sequence (starts at 10000)
         assert(first.orderId.value.stripPrefix("ord-").toLongOption.exists(_ >= 10000L))
+        // Customer notifications queued before restart survive in PostgreSQL and dispatch after rebuild.
+        assert(due.sent == 2 && due.failed == 0)
+        assert(mails.map(_.kind).toSet == Set(NotificationKind.OrderReceived, NotificationKind.OrderAccepted))
+        assert(mails.forall(n => n.channel == NotificationChannel.Email && n.status == DeliveryStatus.Sent))
     }
   }
