@@ -17,6 +17,7 @@ target/
 .idea/libraries/
 .idea/sbt.xml
 .idea/copilot.data.migration.ask2agent.xml
+.idea/dataSources.xml
 *.iws
 *.iml
 *.ipr
@@ -73,6 +74,10 @@ modules/*/src/main/resources/main.js
 
 # Local agent skills (not part of the project)
 /skills/
+
+# Local dev files and IDE-generated sbt project directory
+/_dev/
+/project/
 
 ### Local environment & deployment secrets ###
 .env
