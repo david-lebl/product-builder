@@ -18,7 +18,7 @@ import mpbuilder.identity.wiring.IdentityWiring
 import mpbuilder.manufacturing.sample.ManufacturingSampleWiring
 import mpbuilder.notifications.{EmailSender, LoggingEmailSender, NotificationService, NotificationSettings}
 import mpbuilder.notifications.db.NotificationsDb
-import mpbuilder.notifications.email.FileDropEmailSender
+import mpbuilder.notifications.email.{FileDropEmailSender, SmtpEmailSender}
 import mpbuilder.notifications.events.{CustomerNotificationHandler, DispatchMode}
 import mpbuilder.ordering.db.OrderingDb
 import mpbuilder.ordering.wiring.OrderingWiring
@@ -65,6 +65,7 @@ object AppRuntime:
     mode match
       case MailMode.Log       => new LoggingEmailSender
       case MailMode.File(dir) => new FileDropEmailSender(dir)
+      case MailMode.Smtp(cfg) => new SmtpEmailSender(cfg)
 
   // ── Mode A: in-memory sample runtime behind HTTP (zero-DB API dev) ─────────
 

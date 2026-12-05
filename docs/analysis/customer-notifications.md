@@ -44,7 +44,7 @@ So notifications become their own context with the usual layout:
 | `backend/notifications/01-c-core` (JVM + JS) | notification model, typed message content, EN/CS templates (subject, text, HTML), the outbox service, ports `EmailSender` and `NotificationRepository` |
 | `backend/notifications/02-i-events` (JVM + JS) | **inbound** adapter: subscribes to ordering & artwork events and turns them into notifications (the ACL — the only place that knows both sides) |
 | `backend/notifications/02-o-db` (JVM) | PostgreSQL outbox (`notifications.notifications`) |
-| `backend/notifications/02-o-smtp` (JVM) | real delivery over SMTP (Jakarta Mail / Angus) |
+| `backend/notifications/02-o-email` (JVM) | delivery adapters: SMTP (Jakarta Mail / Angus) and a local file drop |
 | `backend/sample` | in-memory outbox, recording sender, wiring into `SampleShowcaseRuntime` |
 
 The core depends only on `shared` — like every other core it does not know orders or artwork exist.
@@ -107,8 +107,13 @@ event log, not for this first version.
 
 Dispatch runs:
 
-- **API server:** a background fiber drains the outbox every few seconds (and right after enqueue).
-- **In-memory runtimes (static demo, tests):** inline, right after enqueue — deterministic and no scheduler.
+- **API server, PostgreSQL mode:** handlers only enqueue (`DispatchMode.Background`); `NotificationDispatcher.loop`
+  (started by `Main`) sends due mails every 5 s and drives retries.
+- **In-memory runtimes (`--storage=memory`, static demo, tests):** inline, right after enqueue
+  (`DispatchMode.Inline`) — deterministic; on the server the same loop retries failures.
+
+A single dispatcher per database is assumed. Several API instances would need to claim due rows
+(`FOR UPDATE SKIP LOCKED`) before sending.
 
 ## Decision 4 — templates as typed Scala, EN + CS
 
@@ -132,9 +137,8 @@ at checkout), so mails come in the language the customer shopped in.
 | Adapter | Where | Use |
 |---|---|---|
 | `LoggingEmailSender` | core (cross-platform) | default for local dev & the static demo: one log line per mail |
-| `FileDropEmailSender` | `02-o-smtp` (JVM) | writes each mail as `.eml` + `.html` into a folder (default `tmp/mail/`) to open in a browser / mail client |
-| `RecordingEmailSender` | `sample` | tests and the in-memory runtime: keeps sent mails in memory |
-| `SmtpEmailSender` | `02-o-smtp` (JVM) | production SMTP (STARTTLS/TLS, auth). Locally against **Mailpit** (`docker compose up -d mailpit`, UI on <http://localhost:8025>) |
+| `FileDropEmailSender` | `02-o-email` (JVM) | writes each mail as `.eml` + `.html` into a folder (default `tmp/mail/`) to open in a browser / mail client |
+| `SmtpEmailSender` | `02-o-email` (JVM) | production SMTP (STARTTLS/TLS, auth). Locally against **Mailpit** (`docker compose up -d mailpit`, UI on <http://localhost:8025>) |
 
 Selected on the server with `--mail=log|file|smtp` (see `docs/running-the-platform.md`).
 
@@ -146,4 +150,23 @@ Selected on the server with `--mail=log|file|smtp` (see `docs/running-the-platfo
 3. `notifications` core: model, templates, outbox service, ports.
 4. Event handler (ACL) + in-memory wiring (sample runtime, `--storage=memory`, static demo) + log/file adapters.
 5. PostgreSQL outbox + background dispatcher in the API server.
-6. SMTP adapter, `--mail` configuration, Mailpit.
+6. SMTP adapter, `--mail=smtp` configuration, Mailpit.
+
+## Implementation map
+
+| Piece | Where |
+|---|---|
+| Content, settings, ports, service API | `backend/notifications/01-c-core/…/NotificationsApi.scala` |
+| EN/CS templates, money format | `backend/notifications/01-c-core/…/EmailTemplates.scala` |
+| Outbox service, retry policy, dispatcher loop | `backend/notifications/01-c-core/…/core/NotificationsCore.scala` |
+| Event handler & policy (which change → which mail) | `backend/notifications/02-i-events/…/CustomerNotificationHandler.scala` |
+| PostgreSQL outbox | `backend/notifications/02-o-db/` (`V1__notifications.sql`) |
+| SMTP & file-drop senders | `backend/notifications/02-o-email/` |
+| In-memory outbox & wiring | `backend/sample/…/notifications/sample/InMemoryNotificationRepository.scala` |
+| Server wiring & `--mail` | `backend/app/…/AppRuntime.scala`, `AppConfig.scala`, `Main.scala` |
+
+## Next steps
+
+- Show the delivery log on the backoffice order detail ("e-mails sent to the customer") and allow a manual resend.
+- Route the sign-in code (`OtpDeliveryPort`) and B2B account approval through the same sender.
+- A *new order* alert to the shop's inbox; per-customer opt-out of non-essential mails.

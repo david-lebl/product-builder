@@ -544,6 +544,18 @@ build enables `-Wvalue-discard`, which reports these sites — treat that warnin
 
 ---
 
+### An event handler (or any Kyo code) silently does nothing
+
+**Symptom:** A step that returns `Unit < Async` never runs — e.g. a customer e-mail for an artwork event was never enqueued, with no error logged.
+
+**Cause:** The effect was discarded. `opt.fold(())(x => effect(x))` infers `Unit` from the `()` argument, so the `Unit < Async` the lambda returns is thrown away; the compiler only *warns* ("discarded non-Unit value of type Unit | Unit < kyo.Async").
+
+**Solution:** Treat that warning as an error. Use a `match` with both branches returning `Unit < Async` (or `Kyo.unit` instead of `()`). Check `./mill <module>.compile` output for `discarded non-Unit value` after touching effectful code.
+
+**Files:** `backend/notifications/02-i-events/src/main/scala/mpbuilder/notifications/events/CustomerNotificationHandler.scala`
+
+---
+
 ### Artwork upload silently rejected / "This file type is not accepted"
 
 **Symptom:** A file that used to upload is now rejected, or a renamed file is refused.

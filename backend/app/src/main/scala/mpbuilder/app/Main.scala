@@ -21,7 +21,7 @@ object Main extends KyoApp:
   run {
     for
       cfg    <- AppConfig.load(args)
-      _      <- Log.info(s"Starting with storage=${cfg.storage}, port=${cfg.http.port}")
+      _      <- Log.info(s"Starting with storage=${cfg.storage}, port=${cfg.http.port}, mail=${cfg.mail}")
       rt     <- AppRuntime.fromConfig(cfg)
       _      <- Fiber.init(purgeEndedSessionsForever(rt))
       _      <- Fiber.init(NotificationDispatcher.loop(rt.notifications, 5.seconds))
