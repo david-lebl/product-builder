@@ -75,3 +75,4 @@ object SharedColumns:
   given SqlSchema.Column[ManufacturingSpeed] = enumName("ManufacturingSpeed", ManufacturingSpeed.values)
   given SqlSchema.Column[CustomerTier]       = enumName("CustomerTier", CustomerTier.values)
   given SqlSchema.Column[CustomerSegment]    = enumName("CustomerSegment", CustomerSegment.values)
+  given SqlSchema.Column[Language]           = enumName("Language", Language.values)
