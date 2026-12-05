@@ -6,7 +6,7 @@ CREATE TABLE notifications.notifications (
     kind                TEXT        NOT NULL CHECK (kind IN (
                             'OrderReceived', 'PaymentReceived', 'OrderAccepted', 'OrderOnHold', 'OrderResumed',
                             'ReadyForPickup', 'OrderDispatched', 'OrderCancelled', 'ArtworkChangesRequested',
-                            'ArtworkRejected')),
+                            'ArtworkRejected', 'LoginOtp')),
     channel             TEXT        NOT NULL CHECK (channel IN ('Email', 'Sms', 'WhatsApp')),
     recipient_address   TEXT        NOT NULL,
     recipient_name      TEXT        NOT NULL,

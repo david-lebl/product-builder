@@ -44,11 +44,12 @@ class EmailNotificationRendererSpec extends Test[Any]:
     NotificationContent.OrderCancelled(accountOrder, "Cancelled on customer request"),
     NotificationContent.ArtworkChangesRequested(accountOrder, "Business Cards", "Low image resolution (72 DPI)"),
     NotificationContent.ArtworkRejected(accountOrder, "A4 Flyers", "Corrupted PDF file"),
+    NotificationContent.LoginOtp("482910", 5),
   )
 
   "EmailNotificationRendererSpec" - {
 
-    "renders non-empty subject, text and HTML for all 10 notification kinds in EN and CS" in {
+    "renders non-empty subject, text and HTML for all notification kinds in EN and CS" in {
       val renderedKinds = allContents.map(_.kind).toSet
       assert(renderedKinds == NotificationKind.values.toSet, s"Missing kinds: ${NotificationKind.values.toSet -- renderedKinds}")
 
