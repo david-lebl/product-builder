@@ -30,8 +30,12 @@ production while managing catalog, pricing, customers and store settings. The pl
 | 3 | PostgreSQL persistence: Magnum + Flyway, schema per context, DB seeder, in-memory ⇄ Postgres contract tests | ✅ Done |
 | 4 | HTTP API per BFF (Tapir + ZIO HTTP, OpenAPI), `--storage=memory\|postgres` server, HTTP clients & frontend mode switch | ✅ Done |
 | 5.1 | Artwork blob storage (`BlobStorage` port, local filesystem adapter, SHA-256), download endpoint | ✅ Done |
-| 5.2 | Visual editor PoC in isolated `modules/ui-editor` (SVG canvas, `ArtworkDraftBridge` into the artwork context) | ⏭ Next |
-| 6+ | Manufacturing & shop-floor UI (incl. persistence), payment / e-mail / courier integrations, S3/R2 storage, print-ready PDF engine | 🗓 Later |
+| 5.2 | Visual editor (Design Studio) in isolated `modules/ui-editor` (mm/pt model, templates, calendars, die-cut/auto-contour, SVG renderer, IndexedDB) | ✅ Done |
+| 6 | Cloud staging & hardening (Docker/reverse proxy, Argon2, blob/draft auth, typed HTTP errors) | ⏭ Next |
+| 7 | `Env[CallContext]` (unified `Actor`, RBAC, DB audit, tracing) & ambient cross-context transactions | 🗓 Planned |
+| 8+ | SaaS multi-tenancy (`tenants` context, Postgres RLS, white-labeling, billing), Design Studio sync & PDF/X-4 engine, Manufacturing persistence & UI, S3/R2, payment & courier integrations | 🗓 Later |
+
+> SaaS, multi-tenancy, and `Env[CallContext]` design: [docs/analysis/saas-multitenancy-and-call-context.md](docs/analysis/saas-multitenancy-and-call-context.md).
 
 ## Before Production
 
