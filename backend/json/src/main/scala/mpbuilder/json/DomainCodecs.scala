@@ -12,3 +12,4 @@ object DomainCodecs:
   export OrderingCodecs.given
   export ManufacturingCodecs.given
   export DesignCodecs.given
+  export NotificationCodecs.given
