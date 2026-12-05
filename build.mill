@@ -328,6 +328,25 @@ object backend extends Module {
     }
   }
 
+  /** Bounded Context 9: Customer Notifications — channel-agnostic content, outbox (delivery log with retries),
+    * and outbound `NotificationRenderer` / `NotificationSender` ports. Knows nothing about triggering contexts,
+    * message copy or delivery providers.
+    */
+  object notifications extends Module {
+    object `01-c-core` extends Module {
+      private val dir = backendDir / "notifications" / "01-c-core"
+      object jvm extends BackendJvmModule {
+        def baseDir    = dir
+        def moduleDeps = Seq(backend.shared.jvm)
+        object test extends CoreTests
+      }
+      object js extends BackendJsModule {
+        def baseDir    = dir
+        def moduleDeps = Seq(backend.shared.js)
+      }
+    }
+  }
+
   /** Storefront BFF / Application Orchestration Facade (depends ONLY on public context APIs). */
   object storefront extends Module {
     private val dir = backendDir / "storefront"
