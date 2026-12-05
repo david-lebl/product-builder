@@ -18,7 +18,11 @@ services:
     ports:
       - "${LOCAL_PORT:-8088}:80"
 
-  # Disable cloudflared during local testing by moving it to an opt-in profile.
+  # Disable cloudflared and watchtower during local testing by moving them to opt-in profiles.
   cloudflared:
     profiles:
       - tunnel
+
+  watchtower:
+    profiles:
+      - auto-update

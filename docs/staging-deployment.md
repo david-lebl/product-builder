@@ -155,11 +155,13 @@ Open `https://staging.yourdomain.com/` — complete the Cloudflare Access login 
 
 ## 4. Everyday Staging Operations
 
-Run these commands inside `/srv/printcraft`:
+The `watchtower` container polls GHCR every 5 minutes (`WATCHTOWER_POLL_INTERVAL=300`) and automatically redeploys updated `:staging` images while pruning old ones.
+
+Run these commands inside `/srv/printcraft` for manual operations:
 
 | Action | Command |
 |---|---|
-| **Update to latest `develop` build** | `docker compose pull && docker compose up -d` |
+| **Update to latest `develop` build immediately** | `docker compose pull && docker compose up -d` |
 | **Pin / roll back to a specific commit** | Set `IMAGE_TAG=staging-<sha>` in `.env`, then `docker compose up -d` |
 | **View backend logs (incl. dev OTP codes)** | `docker compose logs -f backend` |
 | **Check container health** | `docker compose ps` |
