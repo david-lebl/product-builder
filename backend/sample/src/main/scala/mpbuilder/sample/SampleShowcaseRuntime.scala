@@ -11,6 +11,9 @@ import mpbuilder.identity.IdentityService
 import mpbuilder.identity.sample.{IdentitySampleWiring, InMemoryOtpInbox}
 import mpbuilder.manufacturing.ManufacturingService
 import mpbuilder.manufacturing.sample.ManufacturingSampleWiring
+import mpbuilder.notifications.{NotificationRenderer, NotificationSender, NotificationService}
+import mpbuilder.notifications.sample.NotificationsSampleWiring
+import mpbuilder.notifications.templates.{BrandingSettings, EmailNotificationRenderer}
 import mpbuilder.ordering.{CartService, CheckoutOptionsService, OrderService}
 import mpbuilder.ordering.sample.OrderingSampleWiring
 import mpbuilder.pricing.*
@@ -32,6 +35,7 @@ final case class ShowcaseRuntime(
     checkoutOptions: CheckoutOptionsService,
     orders: OrderService,
     manufacturing: ManufacturingService,
+    notifications: NotificationService,
     blobs: BlobStorage,
     idSequence: IdSequence,
     storefront: StorefrontFacade,
@@ -60,6 +64,10 @@ object SampleShowcaseRuntime:
       storagePolicy: ArtworkStoragePolicy = ArtworkStoragePolicy.default,
       /** Company registry behind the IČO autofill: offline fixtures by default; the browser demo passes ARES. */
       companyRegistry: CompanyRegistry = SampleCompanyRegistry.registry,
+      /** Renders typed notification content into channel payloads (EN/CS e-mails by default). */
+      notificationRenderer: NotificationRenderer = new EmailNotificationRenderer(BrandingSettings()),
+      /** Where customer notifications go: logged by default (console in the browser demo). Sent inline, right away. */
+      notificationSender: NotificationSender = NotificationSender.logging,
   ): ShowcaseRuntime < Async =
     for
       bus              <- EventBus.init
@@ -71,6 +79,9 @@ object SampleShowcaseRuntime:
       artwork          <- ArtworkSampleWiring.service(bus, blobs, storagePolicy, seedSampleArtworks = seedSampleOrders)
       ordering         <- OrderingSampleWiring.services(bus, seedSampleOrders = seedSampleOrders)
       manufacturing    <- ManufacturingSampleWiring.service(bus)
+      notifications    <- NotificationsSampleWiring.service(
+                            bus, ordering.orders, ordering.checkoutOptions, notificationRenderer, notificationSender,
+                          )
       pricing          <- PricingSampleWiring.serviceWithLiveCapacity(
                             bus,
                             manufacturing.currentCapacity.map(DomainBridges.toDynamicPricingContext(_, busyPeriods)),
@@ -86,7 +97,7 @@ object SampleShowcaseRuntime:
                           )
     yield ShowcaseRuntime(
       bus, catalog, pricing, customers, identity, inbox, artwork, ordering.carts, ordering.checkoutOptions, ordering.orders,
-      manufacturing, blobs, ids, storefront, backoffice,
+      manufacturing, notifications, blobs, ids, storefront, backoffice,
     )
 
 /** Error union returned by high-level showcase orchestration operations. */
