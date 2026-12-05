@@ -119,28 +119,27 @@ PostgreSQL schema per context**, each with its own migrations.
 > Quick start: see **[HOW_TO_RUN.md](HOW_TO_RUN.md)** for the one-command [`scripts/dev.scala`](scripts/dev.scala) runner covering all frontend, backend, and PostgreSQL combinations.
 
 **Prerequisites:** Mill 1.1.3 (`./mill` wrapper included; it auto-downloads the JDK 25 pinned in `build.mill`,
-so any installed `java` works), and Docker (or Podman) for PostgreSQL and the database tests.
+so any installed `java` works), `scala-cli` (for [`scripts/dev.scala`](scripts/dev.scala)), and Docker
+(or Podman) for PostgreSQL and the database tests.
 
 ### Static demo (no backend)
 
 ```bash
-./mill ui.fastLinkJS
-mkdir -p dist && cp modules/ui/src/main/resources/index.html out/ui/fastLinkJS.dest/main.js dist/
-cd dist && python3 -m http.server 8000      # http://localhost:8000 (storefront), /#/admin (backoffice)
+./scripts/dev.scala frontend                # http://localhost:3000/ (storefront), /#/admin (backoffice), /admin/, /calculator/, /editor/
 ```
 
 ### API server
 
 ```bash
-./mill backend.app.run --storage=memory     # http://localhost:8080/docs (Swagger UI), /openapi.json
-
-docker compose up -d postgres
-DATABASE_URL=postgresql://localhost:5432/printcraft ./mill backend.app.run --storage=postgres
+./scripts/dev.scala backend                 # in-memory storage; http://localhost:8080/docs (Swagger UI), /openapi.json
+./scripts/dev.scala backend-db              # starts PostgreSQL via Docker Compose and runs with --storage=postgres
 ```
 
-On first boot the database is migrated and seeded with the showcase data. To point the SPA at the
-server, see **[docs/running-the-platform.md](docs/running-the-platform.md)**, which also covers all
-server options and demo logins.
+To run the frontend connected to the API server, use `./scripts/dev.scala frontend-api` (in-memory)
+or `./scripts/dev.scala fullstack` (PostgreSQL). On first boot the database is migrated and seeded
+with the showcase data. See **[HOW_TO_RUN.md](HOW_TO_RUN.md)** for all runner options and
+**[docs/running-the-platform.md](docs/running-the-platform.md)** for manual `./mill` commands,
+server flags, and demo logins.
 
 ### Tests
 
