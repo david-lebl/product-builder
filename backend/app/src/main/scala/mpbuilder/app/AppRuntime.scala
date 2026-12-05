@@ -109,9 +109,9 @@ object AppRuntime:
       ordering       = OrderingDb.services(db, bus)
       notifications  = NotificationsDb.service(db, emailSender, notificationSettings)
       // Handlers only enqueue; `Main` runs the dispatcher that sends (and retries) in the background.
-      _             <- CustomerNotificationHandler.register(
-                         bus, notifications, ordering.orders, ordering.checkoutOptions, DispatchMode.Background,
-                       )
+      _             <- CustomerNotificationHandler
+                         .register(bus, notifications, ordering.orders, ordering.checkoutOptions, DispatchMode.Background)
+                         .orPanic
     yield
       val catalog   = CatalogDb.service(db)
       val customers = CustomersDb.service(db, bus)
