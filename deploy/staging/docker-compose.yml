@@ -6,6 +6,7 @@
 #           -> web (Caddy: static Scala.js SPAs + /api/* reverse proxy)
 #           -> backend (JDK 25 Kyo HTTP API)
 #           -> postgres (PostgreSQL 17) + blobs volume
+#   watchtower (polls GHCR every 5 min and redeploys updated containers)
 #
 # Setup:
 #   cp .env.example .env && chmod 600 .env   # fill in POSTGRES_PASSWORD and CLOUDFLARE_TUNNEL_TOKEN
@@ -80,6 +81,17 @@ services:
       TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
     networks:
       - internal
+
+  watchtower:
+    image: nickfedor/watchtower:latest
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ~/.docker:/docker-config:ro
+    environment:
+      DOCKER_CONFIG: /docker-config
+      WATCHTOWER_CLEANUP: "true"
+      WATCHTOWER_POLL_INTERVAL: 300
 
 volumes:
   printcraft-pg:
