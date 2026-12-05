@@ -28,11 +28,14 @@ jobs:
 
       - uses: coursier/cache-action@v9
 
+      - name: Set up Scala CLI
+        uses: VirtusLab/scala-cli-setup@v1
+
       - name: Build & assemble site
-        run: scripts/assemble-site.sh _site
+        run: ./scripts/dev.scala site out/site
 
       - name: Deploy to GitHub Pages
         uses: JamesIves/github-pages-deploy-action@v4
         with:
-          folder: _site
+          folder: out/site
           clean-exclude: pr-preview

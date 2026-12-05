@@ -32,17 +32,141 @@ object DeliveryOptionId:
 
 // ── Immutable Order Snapshots (No Mutable Catalog Aggregates Embedded!) ──────
 
+// The types below mirror the catalog's configuration model so an order line carries the complete
+// production specification without `ordering` depending on `catalog` (translated by the BFF ACLs).
+
+/** Frozen finish selection of a component: which finish, on which side, with which settings. */
+final case class FinishSnapshot(
+    finishId: FinishId,
+    name: LocalizedString,
+    /** Catalog `FinishType` key (e.g. `Lamination`, `RoundCorners`). */
+    finishType: String,
+    /** `None` when the finish has no side (e.g. die cut, grommets). */
+    side: Option[FinishSnapshot.Side],
+    /** `None` when the finish takes no settings. */
+    params: Option[FinishSnapshot.Params],
+)
+
+object FinishSnapshot:
+  enum Side:
+    case Front, Back, Both
+
+  enum FoilColor:
+    case Gold, Silver, Copper, RoseGold, Holographic
+
+  enum Params:
+    case RoundCorners(cornerCount: Int, radiusMm: Int)
+    case FoilStamping(color: FoilColor)
+    case Grommets(spacingMm: Int)
+    case Perforation(pitchMm: Int)
+    case LinearLength(lengthMeters: BigDecimal)
+    case Scoring(creaseCount: Int)
+
+/** Frozen ink channels of one printed side (mirror of the catalog `SideInk`). Kept structured, not as a notation
+  * string, because notations are ambiguous (`4` is CMYK or four spot colours) and a cart line must be re-openable
+  * in the configurator exactly as it was configured.
+  */
+final case class SideInkSnapshot(
+    process: SideInkSnapshot.Process,
+    spotColors: Int = 0,
+    specialInks: Set[SideInkSnapshot.SpecialInk] = Set.empty,
+):
+  def totalChannels: Int = process.channelCount + math.max(0, spotColors) + specialInks.size
+  def isBlank: Boolean   = totalChannels == 0
+
+  /** Same notation as the catalog `SideInk` (`4`, `4+W`, `1`, `0`). */
+  def notation: String =
+    val base     = process.channelCount + math.max(0, spotColors)
+    val specials = specialInks.toList.sortBy(_.ordinal).map(_.code)
+    if specials.isEmpty then base.toString else s"$base+${specials.mkString("+")}"
+
+object SideInkSnapshot:
+  enum Process:
+    case None, Grayscale, CMYK
+    case ExtendedGamut(channels: Int)
+
+    def channelCount: Int = this match
+      case None             => 0
+      case Grayscale        => 1
+      case CMYK             => 4
+      case ExtendedGamut(n) => n
+
+  /** Declared in the catalog's `SpecialInk` order (the notation sorts by it). */
+  enum SpecialInk(val code: String):
+    case White            extends SpecialInk("W")
+    case MetallicGold     extends SpecialInk("Au")
+    case MetallicSilver   extends SpecialInk("Ag")
+    case ClearSpotVarnish extends SpecialInk("V")
+    case Fluorescent      extends SpecialInk("Fl")
+
+  val blank: SideInkSnapshot     = SideInkSnapshot(Process.None)
+  val grayscale: SideInkSnapshot = SideInkSnapshot(Process.Grayscale)
+  val cmyk: SideInkSnapshot      = SideInkSnapshot(Process.CMYK)
+
+/** Frozen ink configuration of a printed component (mirror of the catalog `InkConfiguration`). */
+final case class InkSnapshot(front: SideInkSnapshot, back: SideInkSnapshot):
+  def notation: String       = s"${front.notation}/${back.notation}"
+  def isDoubleSided: Boolean = !back.isBlank
+
+object InkSnapshot:
+  val cmyk4_0: InkSnapshot = InkSnapshot(SideInkSnapshot.cmyk, SideInkSnapshot.blank)
+  val cmyk4_4: InkSnapshot = InkSnapshot(SideInkSnapshot.cmyk, SideInkSnapshot.cmyk)
+
 final case class ComponentSnapshot(
     key: ComponentKey,
     materialId: MaterialId,
     materialName: LocalizedString,
     printingMethodId: Option[PrintingMethodId],
-    inkNotation: Option[String],
-    finishIds: List[FinishId],
+    /** `None` for unprinted components. */
+    ink: Option[InkSnapshot],
+    finishes: List[FinishSnapshot],
     flatSize: Dimension2D,
     finishedSize: Dimension2D,
     sheetsUsed: Int,
+):
+  def inkNotation: Option[String]  = ink.map(_.notation)
+  def isDoubleSidedPrint: Boolean  = ink.exists(_.isDoubleSided)
+  /** Whether the customer has to supply artwork for this component. */
+  def isPrinted: Boolean           = ink.exists(i => !i.front.isBlank || !i.back.isBlank)
+
+/** Frozen physical specification of the ordered product (catalog `ProductSpecs` without quantity/versions,
+  * which live on the line itself).
+  */
+final case class ProductSpecSnapshot(
+    dimensions: ProductSpecSnapshot.Dimensions,
+    /** `None` for products without an orientation (e.g. circular, packaging). */
+    orientation: Option[ProductSpecSnapshot.Orientation],
+    /** Effective bleed: the customer's choice or the default for the printing process, resolved when frozen. */
+    bleed: NonNegativeMm,
+    /** `None` for unbound products. */
+    binding: Option[ProductSpecSnapshot.Binding],
+    deliveryFormat: ProductSpecSnapshot.DeliveryFormat,
 )
+
+object ProductSpecSnapshot:
+  enum Orientation:
+    case Portrait, Landscape
+
+  enum FoldType:
+    case Half, Tri, Gate, Accordion, ZFold, RollFold, FrenchFold, CrossFold
+
+  enum Dimensions:
+    case Flat2D(size: Dimension2D)
+    case Folded2D(finishedSize: Dimension2D, foldType: FoldType)
+    case Box3D(box: Dimension3D, customBlankSize: Option[Dimension2D] = None)
+    case Circular(diameter: PositiveMm)
+    case PrintArea(area: Dimension2D, variantLabel: Option[String] = None)
+
+  enum BindingMethod:
+    case SaddleStitch, PerfectBinding, SpiralBinding, WireOBinding, CaseBinding
+
+  final case class Binding(method: BindingMethod, totalPages: Int, selfCover: Boolean)
+
+  enum DeliveryFormat:
+    case CutSingles
+    case KissCutSheets
+    case RollLabels(coreDiameterMm: Int, unwindDirection: Int)
+    case PackedUnits
 
 /** Frozen product specification snapshot persisted with an order line. */
 final case class ProductSnapshot(
@@ -50,8 +174,25 @@ final case class ProductSnapshot(
     categoryName: LocalizedString,
     catalogVersion: Version,
     components: NonEmptyChunk[ComponentSnapshot],
+    specs: ProductSpecSnapshot,
     summaryNotes: Option[String] = None,
-)
+):
+  def component(key: ComponentKey): ComponentSnapshot =
+    components.find(_.key == key).getOrElse(components.head)
+
+  def bleed: NonNegativeMm = specs.bleed
+
+  /** Pages the customer's artwork for `key` must have: the bound page count for a booklet body
+    * (minus a separate 4-page cover), otherwise one page per printed side.
+    */
+  def expectedArtworkPages(key: ComponentKey): Int =
+    val comp  = component(key)
+    val sides = if comp.isDoubleSidedPrint then 2 else 1
+    specs.binding match
+      case Some(b) if comp.key == ComponentKey.Body =>
+        val coverPages = if b.selfCover then 0 else 4
+        math.max(1, b.totalPages - coverPages)
+      case _ => sides
 
 /** Frozen commercial valuation snapshot persisted with an order line (per 1 copy/set). */
 final case class LinePriceSnapshot(
@@ -178,9 +319,9 @@ object ProductionNote:
   def normalize(raw: Option[String]): Option[String] =
     raw.map(_.trim).filter(_.nonEmpty).map(_.take(MaxLength))
 
+/** A shopper's cart: each shopper has at most one, and it exists only while it has lines. */
 final case class CartView(
-    id: CartId,
-    customerId: Option[CustomerId],
+    owner: Shopper,
     currency: Currency,
     lines: List[CartLine],
     appliedPromo: Option[AppliedPromoSnapshot],
@@ -192,6 +333,7 @@ final case class CartView(
     totalWeightGrams: Option[BigDecimal],
 ):
   def appliedPromoCode: Option[String] = appliedPromo.map(_.code.value)
+  def customerId: Option[CustomerId]   = owner.customerIdOpt
 
 // ── Order Models (Zero UI Wizard State, Zero Passwords) ──────────────────────
 
@@ -204,6 +346,8 @@ final case class OrderCustomerSnapshot(
     companyName: Option[NonEmptyString] = None,
     companyRegNo: Option[NonEmptyString] = None,
     vatId: Option[NonEmptyString] = None,
+    /** The language the customer shopped in; customer e-mails about the order are written in it. */
+    language: Language = Language.Cs,
 )
 
 enum DeliverySelection:
@@ -389,20 +533,20 @@ final case class EditOrderLineCmd(
 )
 
 enum OrderError(val message: String):
-  case CartNotFound(cartId: CartId)
-      extends OrderError(s"Cart '${cartId.value}' not found")
-  case CartLineNotFound(cartId: CartId, lineId: OrderLineId)
-      extends OrderError(s"Line '${lineId.value}' not found in cart '${cartId.value}'")
+  case CartLineNotFound(lineId: OrderLineId)
+      extends OrderError(s"Line '${lineId.value}' is not in the cart")
   case OrderNotFound(orderId: OrderId)
       extends OrderError(s"Order '${orderId.value}' not found")
   case OrderLineNotFound(orderId: OrderId, lineId: OrderLineId)
       extends OrderError(s"Line '${lineId.value}' not found in order '${orderId.value}'")
   case OrderNotEditable(orderId: OrderId, status: OrderStatus)
       extends OrderError(s"Order '${orderId.value}' cannot be edited while in status $status")
-  case EmptyCart(cartId: CartId)
-      extends OrderError(s"Cannot place order from empty cart '${cartId.value}'")
+  case EmptyCart
+      extends OrderError("Cannot place an order from an empty cart")
   case CurrencyMismatch(expected: Currency, actual: Currency)
       extends OrderError(s"Currency mismatch: expected $expected, got $actual")
+  case ArtworkAlreadyInCart(artworkId: ArtworkId)
+      extends OrderError(s"Artwork '${artworkId.value}' is already attached to another cart line")
   case InvoiceNotAllowed(customerEmail: EmailAddress)
       extends OrderError(s"Customer '${customerEmail.value}' is not approved for InvoiceOnAccount payment")
   case DeliveryOptionNotFound(optionId: DeliveryOptionId)
@@ -436,48 +580,50 @@ final case class OrderConfirmed(
     occurredAt: Instant,
 ) extends DomainEvent
 
-final case class OrderAccepted(
+/** Every change of an order's lifecycle status, whoever caused it (staff, customer or `System`). The actor and note
+  * are the ones recorded in the order's status history.
+  */
+final case class OrderStatusChanged(
     orderId: OrderId,
     orderNumber: OrderNumber,
-    acceptedBy: EmployeeId,
-    occurredAt: Instant,
-) extends DomainEvent
-
-final case class OrderPutOnHold(
-    orderId: OrderId,
-    reason: NonEmptyString,
-    by: EmployeeId,
-    occurredAt: Instant,
-) extends DomainEvent
-
-final case class OrderStageChanged(
-    orderId: OrderId,
     from: OrderStatus,
     to: OrderStatus,
-    by: EmployeeId,
+    actor: OrderActor,
+    note: Option[String],
     occurredAt: Instant,
 ) extends DomainEvent
 
-final case class OrderCancelled(
+/** Every change of an order's payment status (independent of whether it moved the order status too). */
+final case class OrderPaymentStatusChanged(
     orderId: OrderId,
-    reason: NonEmptyString,
+    orderNumber: OrderNumber,
+    method: PaymentMethod,
+    from: PaymentStatus,
+    to: PaymentStatus,
     occurredAt: Instant,
 ) extends DomainEvent
 
 // ── Public Inbound Ports (Module API) ────────────────────────────────────────
 
+/** The shopper's cart. Created by the first `addLine`; every other operation fails with `CartNotFound` until then. */
 trait CartService:
-  def createCart(cartId: CartId, currency: Currency, customerId: Option[CustomerId] = None): CartView < (Async & Abort[OrderError])
-  def addLine(cartId: CartId, line: CartLine): CartView < (Async & Abort[OrderError])
-  def updateLineCopies(cartId: CartId, lineId: OrderLineId, copies: Quantity): CartView < (Async & Abort[OrderError])
-  def updateLineProductionNote(cartId: CartId, lineId: OrderLineId, note: Option[String]): CartView < (Async & Abort[OrderError])
-  def replaceLine(cartId: CartId, line: CartLine): CartView < (Async & Abort[OrderError])
-  def removeLine(cartId: CartId, lineId: OrderLineId): CartView < (Async & Abort[OrderError])
-  def clearCart(cartId: CartId): CartView < (Async & Abort[OrderError])
-  def applyPromo(cartId: CartId, promo: AppliedPromoSnapshot): CartView < (Async & Abort[OrderError])
-  def removePromo(cartId: CartId): CartView < (Async & Abort[OrderError])
-  def assignCustomer(cartId: CartId, customerId: Option[CustomerId]): CartView < (Async & Abort[OrderError])
-  def getCart(cartId: CartId): CartView < (Async & Abort[OrderError.CartNotFound])
+  def getCart(owner: Shopper): Option[CartView] < Async
+  /** Adds a line, starting the shopper's cart if they have none. */
+  def addLine(owner: Shopper, line: CartLine): CartView < (Async & Abort[OrderError])
+  def updateLineCopies(owner: Shopper, lineId: OrderLineId, copies: Quantity): CartView < (Async & Abort[OrderError])
+  /** Replaces the line with `line.lineId` (an edited configuration) in place. Fails with `CartLineNotFound`,
+    * `CurrencyMismatch` against the other lines, or `ArtworkAlreadyInCart` when another line uses its artwork.
+    */
+  def replaceLine(owner: Shopper, line: CartLine): CartView < (Async & Abort[OrderError])
+  /** Removes a line; `None` when it was the last one (the cart is gone). */
+  def removeLine(owner: Shopper, lineId: OrderLineId): Option[CartView] < (Async & Abort[OrderError])
+  def clearCart(owner: Shopper): Unit < Async
+  def applyPromo(owner: Shopper, promo: AppliedPromoSnapshot): CartView < (Async & Abort[OrderError])
+  def removePromo(owner: Shopper): Option[CartView] < Async
+  /** Moves `from`'s cart to `to` (a guest signing in), merging into `to`'s cart when they already have one. Returns
+    * the lines that could not join because `to`'s cart is in another currency.
+    */
+  def transferCart(from: Shopper, to: Shopper): List[CartLine] < Async
 
 trait CheckoutOptionsService:
   def availableDeliveryOptions(

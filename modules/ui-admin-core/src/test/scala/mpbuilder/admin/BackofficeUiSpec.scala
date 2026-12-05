@@ -13,17 +13,16 @@ import mpbuilder.sample.SampleShowcaseRuntime
 import mpbuilder.shared.*
 import mpbuilder.storefront.StorefrontFacade
 import mpbuilder.ui.i18n.AppI18n
-import mpbuilder.ui.port.StorefrontClient
 import mpbuilder.ui.storefront.{AppRoute, StorefrontState}
 import kyo.test.*
 
 class BackofficeUiSpec extends Test[Any]:
 
   private def withSharedClients[A](
-      f: (StorefrontClient, BackofficeClient) => A < (Abort[Any] & Async),
+      f: (StorefrontFacade, BackofficeClient) => A < (Abort[Any] & Async),
   ): A < (Abort[Any] & Async) =
     SampleShowcaseRuntime.make().map { rt =>
-      f(StorefrontClient.fromFacade(rt.storefront, rt.otpInbox.codeFor), BackofficeClient.fromFacade(rt.backoffice))
+      f(rt.storefront, BackofficeClient.fromFacade(rt.backoffice))
     }
 
   private def renderHtml(ui: UI, i18n: AppI18n): String < Async =
@@ -136,7 +135,7 @@ class BackofficeUiSpec extends Test[Any]:
             i18n    <- AdminTranslations.init(Language.En)
             // 1. Customer logs in & places order in Storefront
             sfState <- I18n.let(i18n.handle)(StorefrontState.init(sfClient, i18n, initialRoute = AppRoute.Builder()))
-            cAuth   <- sfClient.loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+            cAuth   <- sfState.sessionToken.map(sfClient.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234")))
             _       <- I18n.let(i18n.handle)(sfState.completeAuth(cAuth))
             draft   <- sfState.configurator.draft.get
             _       <- sfState.configurator.productionNote.set("Logo side is the front")
@@ -325,7 +324,7 @@ class BackofficeUiSpec extends Test[Any]:
             _         <- I18n.let(i18n.handle)(boState.navigate(AdminRoute.Customers))
             custs     <- boState.customers.get
             b2bCust   <- Abort.get(
-                           custs.find(c => c.segment == CustomerSegment.Business || c.segment == CustomerSegment.Agency)
+                           custs.find(_.segment.isB2b)
                              .toRight("Expected B2B customer")
                          )
             extraCp    = ContactPerson(
@@ -393,6 +392,13 @@ class BackofficeUiSpec extends Test[Any]:
             assert(detEnHtml.contains("mp-action-menu-wrap"))
             assert(detEnHtml.contains("Next stage:"))
             assert(detEnHtml.contains("Pantone 286 C spot check"))
+            // Full ordered configuration: physical spec + finish sides/settings of seeded ORD-2026-0901
+            assert(detEnHtml.contains("mp-od-line-spec"))
+            assert(detEnHtml.contains("Orientation: Landscape"))
+            assert(detEnHtml.contains("Bleed: 3 mm"))
+            assert(detEnHtml.contains("Delivery: Cut Singles"))
+            assert(detEnHtml.contains("Matte Lamination (Both sides)"))
+            assert(detEnHtml.contains("Rounded Corners (4 corners, r 3 mm)"))
             assert(detEnHtml.contains("Artwork &amp; Preflight Review"))
             assert(!detEnHtml.contains("‹") && !detEnHtml.contains("›"))
             assert(embOrdHtml.contains("mp-tabs-sm"))

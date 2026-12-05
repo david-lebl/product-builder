@@ -43,8 +43,8 @@ DATABASE_URL=postgresql://localhost:5432/printcraft ./mill backend.app.run --sto
   recreate them with `docker compose down -v`.
 - Data survives restarts. Uploaded artwork files are stored in `./data/blobs` (git-ignored).
 - To start from a clean database: `docker compose down -v`.
-- Passwordless sign-in codes are not e-mailed yet. They are printed in the server log as
-  `[DEV OTP DELIVERY] … code=123456`.
+- Passwordless sign-in OTP codes are delivered directly through the configured `--mail=log|file|smtp`
+  transport (never persisted in the notification outbox).
 
 ## 3. Frontend talking to the server
 
@@ -87,9 +87,24 @@ Use a port other than 8080, because the API is on 8080. CORS allows any origin b
 | Blob directory | `--blob-dir=/tmp/blobs` | `BLOB_DIR` | `./data/blobs` |
 | Blob URL prefix | `--blob-public-base-url` | `BLOB_PUBLIC_BASE_URL` | `/api/v1/blobs` |
 | Skip sample-data seeding | `--no-seed` | — | seeding on |
+| Customer e-mail delivery | `--mail=log\|file\|smtp` | `MAIL` | `log` |
+| File-drop mail folder | `--mail-dir=./data/mail` | `MAIL_DIR` | `./data/mail` |
+| Sender & reply-to | `--mail-from`, `--mail-from-name`, `--mail-reply-to` | `MAIL_FROM`, `MAIL_FROM_NAME`, `MAIL_REPLY_TO` | `orders@printcraft.demo` |
+| Storefront URL (for account links) | `--storefront-url=https://shop.example` | `STOREFRONT_URL` | none |
+| SMTP server | `--smtp-host`, `--smtp-port`, `--smtp-security=starttls\|tls\|plain` | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USER`, `SMTP_PASSWORD` (env only) | port 587 / `starttls` |
 | Database | — | `DATABASE_URL` (`postgresql://host:port/db`), `DATABASE_USER`, `DATABASE_PASSWORD`, `DATABASE_POOL_SIZE` | user and password `printcraft` |
 
 Flags take precedence over environment variables.
+
+### Local e-mail inbox (Mailpit or file drop)
+
+- **File drop (no Docker):** `./mill backend.app.run --mail=file` writes `<timestamp>-<id>.html` and `.eml` files to `./data/mail`.
+- **Mailpit (local SMTP catcher + web UI):**
+  ```bash
+  docker compose up -d mailpit
+  ./mill backend.app.run --mail=smtp --smtp-host=localhost --smtp-port=1025 --smtp-security=plain
+  # open http://localhost:8025
+  ```
 
 ## 5. Tests
 

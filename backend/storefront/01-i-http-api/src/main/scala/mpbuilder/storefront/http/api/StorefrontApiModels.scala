@@ -41,11 +41,16 @@ final case class PricePresetRequest(
     lang: Language = Language.En,
 )
 
-final case class PasswordLoginRequest(email: EmailAddress, password: NonEmptyString)
-final case class OtpRequest(identifier: LoginIdentifier)
-final case class OtpVerifyRequest(challengeId: OtpChallengeId, code: OtpCode)
+final case class PriceMatrixRequest(
+    cmd: ConfigureProductCmd,
+    quantities: List[Quantity],
+    currency: Currency,
+    promoCode: Option[String] = None,
+)
 
-final case class CreateCartRequest(cartId: CartId, currency: Currency)
+final case class PasswordLoginRequest(email: EmailAddress, password: NonEmptyString)
+final case class OtpRequest(identifier: LoginIdentifier, language: Language = Language.En)
+final case class OtpVerifyRequest(challengeId: OtpChallengeId, code: OtpCode)
 
 final case class AddToCartRequest(
     cmd: ConfigureProductCmd,
@@ -56,11 +61,23 @@ final case class AddToCartRequest(
     productionNote: Option[String] = None,
 )
 
+/** Re-configures a cart line in place (its copies stay). */
+final case class UpdateCartLineRequest(
+    cmd: ConfigureProductCmd,
+    currency: Currency,
+    speed: ManufacturingSpeed = ManufacturingSpeed.Standard,
+    artworkIds: Map[ComponentKey, ArtworkId] = Map.empty,
+    productionNote: Option[String] = None,
+)
+
 final case class UpdateCopiesRequest(copies: Quantity)
 
 /** Sets (or clears, with `None` / blank) a cart or order line's production instructions. */
 final case class ProductionNoteRequest(note: Option[String] = None)
 final case class ApplyPromoRequest(code: String)
+
+/** The session's cart, absent while the shopper has none (a cart exists only while it has lines). */
+final case class CartResponse(cart: Option[CartView])
 
 final case class CheckoutOptionsRequest(
     source: CheckoutSource,
@@ -82,7 +99,6 @@ final case class UpdateAddressesRequest(
 )
 
 final case class DraftArtworkRequest(
-    sessionId: NonEmptyString,
     componentKey: ComponentKey,
     expectedTrimSize: Dimension2D,
     expectedPageCount: Option[Int] = None,

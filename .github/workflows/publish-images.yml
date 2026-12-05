@@ -52,6 +52,9 @@ jobs:
 
       - uses: coursier/cache-action@v9
 
+      - name: Set up Scala CLI
+        uses: VirtusLab/scala-cli-setup@v1
+
       - name: Compile (JVM + Scala.js)
         run: ./mill __.compile
 
@@ -63,7 +66,7 @@ jobs:
         run: ./mill backend.app.assembly
 
       - name: Build production Scala.js site
-        run: scripts/assemble-site.sh _site
+        run: ./scripts/dev.scala site out/site
 
       - name: Compute image names and tags
         id: meta

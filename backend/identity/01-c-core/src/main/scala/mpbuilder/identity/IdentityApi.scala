@@ -64,13 +64,33 @@ enum LoginIdentifier:
 enum AuthMethod:
   case Password, Otp
 
+/** Who a session acts for: an anonymous guest (storefront visitors before signing in) or a signed-in principal. */
+enum SessionSubject derives CanEqual:
+  case Guest(guestId: GuestId)
+  case Authenticated(principal: Principal, method: AuthMethod)
+
+/** A bearer session. Every storefront client holds one (guest until sign-in); staff only ever hold authenticated ones. */
 final case class AuthSession(
     token: SessionToken,
-    principal: Principal,
-    method: AuthMethod,
+    subject: SessionSubject,
     issuedAt: Instant,
     expiresAt: Instant,
-)
+):
+  def principal: Option[Principal] = subject match
+    case SessionSubject.Authenticated(p, _) => Some(p)
+    case SessionSubject.Guest(_)            => None
+
+  def customerId: Option[CustomerId] = principal.flatMap(_.customerIdOpt)
+
+  def displayName: Option[NonEmptyString] = principal.map(_.displayName)
+
+  def employee: Option[Principal.Employee] = principal.collect { case e: Principal.Employee => e }
+
+  /** The storefront shopper this session acts for; `None` for staff, who never own carts or drafts. */
+  def shopper: Option[Shopper] = subject match
+    case SessionSubject.Guest(id)                                     => Some(Shopper.Guest(id))
+    case SessionSubject.Authenticated(Principal.Customer(id, _, _), _) => Some(Shopper.Customer(id))
+    case SessionSubject.Authenticated(_: Principal.Employee, _)       => None
 
 final case class OtpChallengeView(
     challengeId: OtpChallengeId,
@@ -151,12 +171,16 @@ final case class UserLoggedOut(
 // ── Public Inbound Port (Module API) ─────────────────────────────────────────
 
 trait IdentityService:
+  /** Starts an anonymous session for a new storefront visitor (fresh [[GuestId]], guest TTL). */
+  def startGuestSession: AuthSession < Async
   def registerPasswordCredential(cmd: RegisterPasswordCmd): Unit < (Async & Abort[IdentityError])
   def loginWithPassword(email: EmailAddress, rawPassword: NonEmptyString): AuthSession < (Async & Abort[IdentityError])
-  def requestCustomerOtp(identifier: LoginIdentifier): OtpChallengeView < (Async & Abort[IdentityError])
+  def requestCustomerOtp(identifier: LoginIdentifier, language: Language = Language.En): OtpChallengeView < (Async & Abort[IdentityError])
   def verifyOtp(challengeId: OtpChallengeId, code: OtpCode): AuthSession < (Async & Abort[IdentityError])
   def validateSession(token: SessionToken): AuthSession < (Async & Abort[IdentityError])
   def logout(token: SessionToken): Unit < Async
+  /** Deletes expired and revoked sessions (every guest visit leaves one); returns how many. Run periodically. */
+  def purgeEndedSessions: Int < Async
 
   // ── Staff directory management ─────────────────────────────────────────────
   def listStaffMembers: List[StaffMemberView] < Async

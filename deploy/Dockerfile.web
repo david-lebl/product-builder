@@ -1,13 +1,13 @@
 # PrintCraft Studio — Static Frontend + Reverse Proxy Image (Caddy 2)
 #
 # Prerequisites (built on host or CI runner before `docker build`):
-#   scripts/assemble-site.sh _site
+#   ./scripts/dev.scala site out/site
 #
 # Build:
 #   docker build -f deploy/Dockerfile.web -t printcraft-web .
 FROM caddy:2-alpine
 
-ARG SITE_DIR=_site
+ARG SITE_DIR=out/site
 
 COPY deploy/Caddyfile /etc/caddy/Caddyfile
 COPY ${SITE_DIR}/ /srv/www/

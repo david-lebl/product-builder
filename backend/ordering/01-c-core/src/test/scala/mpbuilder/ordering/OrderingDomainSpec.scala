@@ -40,12 +40,21 @@ class OrderingDomainSpec extends Test[Any]:
             materialId = MaterialId.unsafe("art-350"),
             materialName = LocalizedString("Art 350g"),
             printingMethodId = Some(PrintingMethodId.unsafe("digital")),
-            inkNotation = Some("4/4"),
-            finishIds = List(FinishId.unsafe("matte-lam")),
+            ink = Some(InkSnapshot.cmyk4_4),
+            finishes = List(
+              FinishSnapshot(FinishId.unsafe("matte-lam"), LocalizedString("Matte Lamination"), "Lamination", Some(FinishSnapshot.Side.Both), None)
+            ),
             flatSize = Dimension2D.unsafeMm(90, 50),
             finishedSize = Dimension2D.unsafeMm(90, 50),
             sheetsUsed = 25,
           )
+        ),
+        specs = ProductSpecSnapshot(
+          dimensions = ProductSpecSnapshot.Dimensions.Flat2D(Dimension2D.unsafeMm(90, 50)),
+          orientation = Some(ProductSpecSnapshot.Orientation.Landscape),
+          bleed = NonNegativeMm.unsafe(3),
+          binding = None,
+          deliveryFormat = ProductSpecSnapshot.DeliveryFormat.CutSingles,
         ),
       ),
       runQuantity = Quantity.unsafe(500),
@@ -71,16 +80,16 @@ class OrderingDomainSpec extends Test[Any]:
       AtomicRef.init(Map.empty[OrderId, Order]).map { ref =>
         new OrderRepository:
           override def findById(id: OrderId): Option[Order] < Async = ref.get.map(_.get(id))
-          override def findByCustomer(customerId: CustomerId): List[Order] < Async =
-            ref.get.map(_.values.filter(_.customer.customerId.contains(customerId)).toList)
-          override def listAll: List[Order] < Async     = ref.get.map(_.values.toList)
+          override def search(filter: OrderFilter): List[Order] < Async =
+            ref.get.map(all => OrderSearch(filter, all.values))
           override def save(order: Order): Unit < Async = ref.update(_ + (order.id -> order))
       }
     val cartRepo: CartRepository < Sync =
-      AtomicRef.init(Map.empty[CartId, Cart]).map { ref =>
+      AtomicRef.init(Map.empty[Shopper, Cart]).map { ref =>
         new CartRepository:
-          override def findById(id: CartId): Option[Cart] < Async = ref.get.map(_.get(id))
-          override def save(cart: Cart): Unit < Async             = ref.update(_ + (cart.id -> cart))
+          override def find(owner: Shopper): Option[Cart] < Async = ref.get.map(_.get(owner))
+          override def save(cart: Cart): Unit < Async             = ref.update(_ + (cart.owner -> cart))
+          override def delete(owner: Shopper): Unit < Async       = ref.update(_ - owner)
       }
     val deliveryRepo: DeliveryCatalogRepository =
       new DeliveryCatalogRepository:
@@ -124,21 +133,48 @@ class OrderingDomainSpec extends Test[Any]:
     )
 
   "OrderingDomainSpec" - {
+    "ProductSnapshot derives artwork page counts from the ordered binding and print sides" in {
+      val product = sampleLine("l-pages", Currency.CZK, Money(BigDecimal(100))).product
+      val oneSided = product.copy(components = product.components.map(_.copy(ink = Some(InkSnapshot.cmyk4_0))))
+      val booklet = product.copy(
+        components = NonEmptyChunk(
+          product.components.head.copy(key = ComponentKey.Cover),
+          product.components.head.copy(key = ComponentKey.Body),
+        ),
+        specs = product.specs.copy(
+          bleed = NonNegativeMm.unsafe(5),
+          binding = Some(ProductSpecSnapshot.Binding(ProductSpecSnapshot.BindingMethod.SaddleStitch, 16, selfCover = false)),
+        ),
+      )
+      val selfCover = booklet.copy(
+        specs = booklet.specs.copy(binding = Some(ProductSpecSnapshot.Binding(ProductSpecSnapshot.BindingMethod.SaddleStitch, 16, selfCover = true)))
+      )
+      // Unbound product: one page per printed side
+      assert(product.expectedArtworkPages(ComponentKey.Main) == 2)
+      assert(oneSided.expectedArtworkPages(ComponentKey.Main) == 1)
+      assert(booklet.expectedArtworkPages(ComponentKey.Body) == 12)
+      assert(booklet.expectedArtworkPages(ComponentKey.Cover) == 2)
+      assert(selfCover.expectedArtworkPages(ComponentKey.Body) == 16)
+      assert(booklet.bleed == NonNegativeMm.unsafe(5))
+    }
+
     "Cart enforces currency consistency across lines, scales copies, and applies cart-level promo with VAT" in {
-      val cart = Cart(CartId.unsafe("cart-1"), None, Currency.CZK, List.empty, None)
       val czkLine = sampleLine("l1", Currency.CZK, Money(1000))
       val eurLine = sampleLine("l2", Currency.EUR, Money(40))
       val cartLineCzk = CartLine(czkLine.lineId, czkLine.product, czkLine.runQuantity, czkLine.versionCount, czkLine.speed, czkLine.price, weightGrams = Some(BigDecimal(500)))
       val cartLineEur = CartLine(eurLine.lineId, eurLine.product, eurLine.runQuantity, eurLine.versionCount, eurLine.speed, eurLine.price)
 
-      val added1  = cart.addLine(cartLineCzk)
-      val added2  = added1.flatMap(_.addLine(cartLineEur))
-      val doubled = added1.flatMap(_.updateLineCopies(cartLineCzk.lineId, Quantity.unsafe(2)))
+      val added1  = Cart.start(Shopper.Guest(GuestId.unsafe("guest-1")), cartLineCzk)
+      val added2  = added1.addLine(cartLineEur)
+      val doubled = added1.updateLine(cartLineCzk.lineId)(_.copy(copies = Quantity.unsafe(2)))
+      val removed = added1.removeLine(cartLineCzk.lineId)
       val promo   = AppliedPromoSnapshot(DiscountCodeId.unsafe("save10"), NonEmptyString.unsafe("SAVE10"), Money("200.00"))
       val withPr  = doubled.map(_.withPromo(promo).toView)
 
       // 2 copies × 1000 net = 2000 net; -200 promo = 1800 net; 21% VAT = 378.00; gross = 2178.00; weight = 1000g
-      assert(added1.map(_.toView.netTotal) == Right(Money("1000.00")))
+      assert(added1.currency == Currency.CZK) // a cart takes its first line's currency
+      assert(added1.toView.netTotal == Money("1000.00"))
+      assert(removed == Right(None)) // removing the last line ends the cart
       assert(added2 == Left(OrderError.CurrencyMismatch(Currency.CZK, Currency.EUR)))
       assert(withPr.map(_.linesNetTotal) == Right(Money("2000.00")))
       assert(withPr.map(_.promoDiscountNet) == Right(Money("200.00")))
@@ -146,6 +182,82 @@ class OrderingDomainSpec extends Test[Any]:
       assert(withPr.map(_.taxTotal) == Right(Money("378.00")))
       assert(withPr.map(_.grossTotal) == Right(Money("2178.00")))
       assert(withPr.map(_.totalWeightGrams) == Right(Some(BigDecimal(1000))))
+    }
+
+    "an artwork backs at most one cart line" in {
+      val art      = ArtworkId.unsafe("art-1")
+      val owner    = Shopper.Guest(GuestId.unsafe("guest-art"))
+      def withArt(id: String) =
+        val l = sampleLine(id, Currency.CZK, Money(100))
+        CartLine(l.lineId, l.product, l.runQuantity, l.versionCount, l.speed, l.price, artworkIds = Map(ComponentKey.Main -> art))
+      for
+        carts    <- services.map(_.carts)
+        first    <- carts.addLine(owner, withArt("a1"))
+        second   <- carts.addLine(owner, withArt("a2")).either
+      yield {
+        assert(first.lines.size == 1)
+        assert(second == Left(OrderError.ArtworkAlreadyInCart(art)))
+      }
+    }
+
+    "replaceLine swaps a line's product in place and keeps the cart's invariants" in {
+      val owner = Shopper.Guest(GuestId.unsafe("guest-edit"))
+      def cartLine(id: String, currency: Currency = Currency.CZK, net: Money = Money(100), art: Option[String] = None) =
+        val l = sampleLine(id, currency, net)
+        CartLine(l.lineId, l.product, l.runQuantity, l.versionCount, l.speed, l.price,
+          artworkIds = art.map(a => ComponentKey.Main -> ArtworkId.unsafe(a)).toMap)
+      for
+        carts    <- services.map(_.carts)
+        _        <- carts.addLine(owner, cartLine("e1"))
+        _        <- carts.addLine(owner, cartLine("e2", art = Some("art-e2")))
+        _        <- carts.addLine(owner, cartLine("e3"))
+        _        <- carts.updateLineCopies(owner, OrderLineId.unsafe("e1"), Quantity.unsafe(3))
+        replaced <- carts.replaceLine(owner, cartLine("e1", net = Money(250)).copy(copies = Quantity.unsafe(3)))
+        missing  <- carts.replaceLine(owner, cartLine("nope")).either
+        clash    <- carts.replaceLine(owner, cartLine("e1", art = Some("art-e2"))).either
+        currency <- carts.replaceLine(owner, cartLine("e1", currency = Currency.EUR)).either
+      yield {
+        assert(replaced.lines.map(_.lineId.value) == List("e1", "e2", "e3"))
+        assert(replaced.lines.head.price.netAmount == Money(250))
+        assert(replaced.lines.head.copies == Quantity.unsafe(3))
+        assert(missing == Left(OrderError.CartLineNotFound(OrderLineId.unsafe("nope"))))
+        assert(clash == Left(OrderError.ArtworkAlreadyInCart(ArtworkId.unsafe("art-e2"))))
+        assert(currency == Left(OrderError.CurrencyMismatch(Currency.CZK, Currency.EUR)))
+      }
+    }
+
+    "transferCart moves a guest cart to the customer, or merges it into theirs and reports lines in another currency" in {
+      def cartLine(id: String, currency: Currency) =
+        val l = sampleLine(id, currency, Money(100))
+        CartLine(l.lineId, l.product, l.runQuantity, l.versionCount, l.speed, l.price)
+      val guestA   = Shopper.Guest(GuestId.unsafe("guest-a"))
+      val guestB   = Shopper.Guest(GuestId.unsafe("guest-b"))
+      val customer = Shopper.Customer(CustomerId.unsafe("cust-1"))
+      for
+        carts     <- services.map(_.carts)
+        none      <- carts.getCart(guestA)
+        _         <- carts.addLine(guestA, cartLine("g1", Currency.CZK))
+        _         <- carts.transferCart(guestA, customer)
+        moved     <- carts.getCart(customer)
+        goneA     <- carts.getCart(guestA)
+        _         <- carts.addLine(guestB, cartLine("g2", Currency.CZK))
+        _         <- carts.addLine(guestB, cartLine("g3", Currency.CZK))
+        noDrops   <- carts.transferCart(guestB, customer)
+        merged    <- carts.getCart(customer)
+        _         <- carts.addLine(guestA, cartLine("e1", Currency.EUR))
+        dropped   <- carts.transferCart(guestA, customer)
+        afterEur  <- carts.getCart(customer)
+        noSource  <- carts.transferCart(guestA, customer)
+      yield {
+        assert(none.isEmpty)
+        assert(moved.exists(c => c.owner == customer && c.lines.map(_.lineId.value) == List("g1")))
+        assert(goneA.isEmpty)
+        assert(noDrops.isEmpty)
+        assert(merged.map(_.lines.map(_.lineId.value)) == Some(List("g1", "g2", "g3")))
+        assert(dropped.map(_.lineId.value) == List("e1"))
+        assert(afterEur == merged)
+        assert(noSource.isEmpty)
+      }
     }
 
     "Order.place rejects unapproved InvoiceOnAccount, computes shipping VAT, and auto-confirms approved InvoiceOnAccount" in {
@@ -208,7 +320,6 @@ class OrderingDomainSpec extends Test[Any]:
           done       <- svc.complete(placed.id)
           events     <- queue.drain
           ev1         = events(0)
-          ev2         = events(1)
         yield {
           assert(placed.status == OrderStatus.AwaitingPayment)
           assert(history.map(_.id) == List(placed.id))
@@ -220,7 +331,18 @@ class OrderingDomainSpec extends Test[Any]:
           assert(shipped.status == OrderStatus.Dispatched)
           assert(done.status == OrderStatus.Completed)
           assert(ev1.isInstanceOf[OrderPlaced])
-          assert(ev2.isInstanceOf[OrderConfirmed])
+          // Payment confirmation: payment change, status change, then the production hand-off.
+          assert(events.collect { case e: OrderPaymentStatusChanged => (e.from, e.to) } ==
+            Chunk((PaymentStatus.Pending, PaymentStatus.Confirmed)))
+          assert(events.collect { case e: OrderConfirmed => e.orderId } == Chunk(placed.id))
+          // Every transition is announced once, `System` ones included; refused ones are not.
+          assert(events.collect { case e: OrderStatusChanged => (e.from, e.to, e.actor) } == Chunk(
+            (OrderStatus.AwaitingPayment, OrderStatus.Confirmed, OrderActor.System),
+            (OrderStatus.Confirmed, OrderStatus.InProduction, OrderActor.System),
+            (OrderStatus.InProduction, OrderStatus.ReadyForDispatch, OrderActor.System),
+            (OrderStatus.ReadyForDispatch, OrderStatus.Dispatched, OrderActor.System),
+            (OrderStatus.Dispatched, OrderStatus.Completed, OrderActor.System),
+          ))
         }
       }
     }

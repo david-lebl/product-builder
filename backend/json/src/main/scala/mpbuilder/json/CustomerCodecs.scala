@@ -22,3 +22,5 @@ object CustomerCodecs:
   given Schema[UpdateCustomerAddressesCmd] = Schema.derived
   given Schema[CustomerIdentifier]         = Schema.derived
   given Schema[CustomerError]              = Schema.derived
+  given Schema[RegisteredCompany]          = Schema.derived
+  given Schema[CompanyLookupError]         = Schema.derived

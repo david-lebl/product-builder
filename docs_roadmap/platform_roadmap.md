@@ -209,6 +209,7 @@ Keeping these cleanly out of scope for now preserves momentum and avoids prematu
 - **Dedicated Payments & Delivery Contexts**: Extract rich carrier tracking, parcel labels, refund/ledger accounting once real providers are chosen.
 - **External Infrastructure Integrations**: Stripe/GoPay/Comgate payment webhooks, transactional email (Resend/Postmark/SMTP) for real OTP & order confirmations, S3/Cloudflare R2 blob storage, courier APIs (Zásilkovna/PPL/DPD).
 - **Print-Ready PDF Engine**: Server-side PDF/X-4 generation from `EditorDocument` (e.g., PDFBox / Typst / Chromium headless / Skia).
+- **Cloud Staging, `Env[CallContext]` & SaaS Multi-Tenancy**: Cloud staging deployment and security hardening (Docker, Argon2, blob/draft auth, typed HTTP errors), followed by introducing `Env[CallContext(tenantId, actor)]` for unified RBAC, unforgeable audit trails, and ambient cross-context transactions, and eventually shared multi-tenancy (`tenants` context, PostgreSQL RLS, white-label branding, per-tenant provisioning & subscription billing). See [saas-multitenancy-and-call-context.md](../docs/analysis/saas-multitenancy-and-call-context.md).
 
 ---
 

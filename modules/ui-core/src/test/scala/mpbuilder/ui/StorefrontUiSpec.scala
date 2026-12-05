@@ -5,22 +5,25 @@ import mpbuilder.catalog.*
 import mpbuilder.identity.*
 import mpbuilder.identity.sample.InMemoryOtpInbox
 import mpbuilder.ordering.*
-import mpbuilder.sample.SampleShowcaseRuntime
+import mpbuilder.sample.{SampleShowcaseRuntime, ShowcaseRuntime}
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
 import mpbuilder.ui.calculator.{CalculatorConfig, CalculatorView}
+import mpbuilder.ui.components.CompanyLookup
 import mpbuilder.ui.configurator.*
 import mpbuilder.ui.i18n.{AppI18n, Translations}
-import mpbuilder.ui.port.StorefrontClient
 import mpbuilder.ui.storefront.*
 import mpbuilder.ui.theme.AppTheme
 import kyo.test.*
 
 class StorefrontUiSpec extends Test[Any]:
 
-  /** Boots a fresh isolated in-memory SampleShowcaseRuntime + StorefrontClient for a single test. */
-  private def withClient[A](f: StorefrontClient => A < (Abort[Any] & Async)): A < (Abort[Any] & Async) =
-    SampleShowcaseRuntime.make().map(rt => f(StorefrontClient.fromFacade(rt.storefront, rt.otpInbox.codeFor)))
+  /** Boots a fresh isolated in-memory SampleShowcaseRuntime for a single test and hands over its storefront. */
+  private def withRuntime[A](f: ShowcaseRuntime => A < (Abort[Any] & Async)): A < (Abort[Any] & Async) =
+    SampleShowcaseRuntime.make().map(f)
+
+  private def withClient[A](f: StorefrontFacade => A < (Abort[Any] & Async)): A < (Abort[Any] & Async) =
+    withRuntime(rt => f(rt.storefront))
 
   private def renderHtml(ui: UI, i18n: AppI18n): String < Async =
     I18n.let(i18n.handle) {
@@ -129,8 +132,19 @@ class StorefrontUiSpec extends Test[Any]:
             quotes  <- state.presetQuotes.get
             ui      <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
             html    <- renderHtml(ui, appI18n)
+            _       <- appI18n.setLanguage(Language.Cs)
+            uiCs    <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
+            htmlCs  <- renderHtml(uiCs, appI18n)
           yield {
             assert(cat.presets.nonEmpty)
+            // Custom configuration leads; presets are a secondary quick start with their own order actions.
+            assert(html.contains("mp-pd-path-primary"))
+            assert(html.contains("Configure your own"))
+            assert(html.contains("mp-pd-quick"))
+            assert(html.contains("Add to Cart"))
+            assert(html.indexOf("mp-pd-path-primary") < html.indexOf("mp-pd-quick"))
+            assert(htmlCs.contains("Vlastní konfigurace"))
+            assert(!htmlCs.contains("‹") && !htmlCs.contains("›"))
             assert(quotes.size == cat.presets.size)
             assert(quotes.values.forall {
               case QuoteStatus.Ready(res) => res.pricing.effectiveQuote.grossTotal.value > 0
@@ -142,13 +156,44 @@ class StorefrontUiSpec extends Test[Any]:
         }
       }
 
+      "ProductDetailView quick-start quantity re-prices the preset and flows into the cart" in {
+        withClient { client =>
+          for
+            appI18n <- Translations.init(Language.En)
+            state   <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n))
+            listings <- state.listingsRef.get
+            catalog <- state.catalogRef.get
+            catId    = listings.head.categoryId
+            preset   = catalog.categories(catId).presets.head
+            newQty   = Quantity.unsafe(preset.defaultSpecs.quantity.value * 4)
+            _       <- I18n.let(appI18n.handle)(state.openProductDetail(catId))
+            before  <- state.presetQuotes.get
+            _       <- I18n.let(appI18n.handle)(state.setPresetQuantity(catId, preset.id, newQty))
+            after   <- state.presetQuotes.get
+            ui      <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
+            html    <- renderHtml(ui, appI18n)
+            _       <- I18n.let(appI18n.handle)(state.addPresetToCart(catId, preset.id))
+            cart    <- state.cart.get
+            _       <- I18n.let(appI18n.handle)(state.openProductDetail(catId))
+            reset   <- state.presetQuantities.get
+          yield
+            def gross(m: Map[PresetId, QuoteStatus]) = m.get(preset.id).collect { case QuoteStatus.Ready(r) => r.pricing.effectiveQuote.grossTotal.value }
+            assert(gross(before).isDefined && gross(after).isDefined)
+            assert(gross(after).get > gross(before).get)
+            assert(html.contains("mp-pd-qty"))
+            assert(html.contains(s"${newQty.value} pcs"))
+            assert(cart.exists(_.lines.exists(_.runQuantity == newQty)))
+            assert(reset.isEmpty)
+        }
+      }
+
       "Configurator computes live quote and unlocks B2B dual-pricing savings after B2B login" in {
         withClient { client =>
           for
             appI18n    <- Translations.init(Language.En)
             state      <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder()))
             guestQuote <- state.configurator.quoteStatus.get
-            auth       <- client.loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+            auth       <- state.sessionToken.map(client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234")))
             _          <- I18n.let(appI18n.handle)(state.completeAuth(auth))
             b2bQuote   <- state.configurator.quoteStatus.get
             ui         <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
@@ -172,15 +217,45 @@ class StorefrontUiSpec extends Test[Any]:
       }
 
       "Passwordless OTP authentication works end-to-end via Czech IČO + static demo OTP inbox" in {
+        withRuntime { rt =>
+          val client = rt.storefront
+          for
+            challenge <- client.requestCustomerOtp(LoginIdentifier.CompanyRegNo(NonEmptyString.unsafe("12345601")))
+            codeOpt   <- rt.otpInbox.codeFor(challenge.challengeId)
+            code      <- Abort.get(codeOpt.toRight("Expected demo OTP code in static inbox"))
+            guest     <- client.startSession
+            auth      <- client.verifyOtp(guest.token, challenge.challengeId, code)
+          yield {
+            assert(auth.session.customer.isDefined)
+            assert(auth.session.customer.flatMap(_.company).exists(_.legalName.value.contains("Print Shop Pro")))
+          }
+        }
+      }
+
+      "A reload resumes the saved session with its server-side cart; signing in keeps the cart and signing out drops it" in {
         withClient { client =>
           for
-            challenge <- client.requestCustomerOtp(LoginIdentifier.CompanyRegNo(NonEmptyString.unsafe("12345678")))
-            codeOpt   <- client.demoOtpCode(challenge.challengeId)
-            code      <- Abort.get(codeOpt.toRight("Expected demo OTP code in static inbox"))
-            auth      <- client.verifyOtp(challenge.challengeId, code)
+            appI18n  <- Translations.init(Language.En)
+            first    <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder()))
+            draft    <- first.configurator.draft.get
+            added    <- I18n.let(appI18n.handle)(first.addDraftToCart(draft))
+            token    <- first.sessionToken
+            reloaded <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, savedSession = Some(token)))
+            resumed  <- reloaded.cart.get
+            stale    <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, savedSession = Some(SessionToken.unsafe("expired"))))
+            fresh    <- stale.cart.get
+            auth     <- reloaded.sessionToken.map(client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234")))
+            _        <- I18n.let(appI18n.handle)(reloaded.completeAuth(auth))
+            signedIn <- reloaded.cart.get
+            _        <- I18n.let(appI18n.handle)(reloaded.signOut)
+            out      <- reloaded.cart.get
+            outTok   <- reloaded.sessionToken
           yield {
-            assert(auth.customer.isDefined)
-            assert(auth.customer.flatMap(_.company).exists(_.legalName.value.contains("Print Shop Pro")))
+            assert(added)
+            assert(resumed.map(_.lines.size) == Some(1))
+            assert(fresh.isEmpty)
+            assert(signedIn.exists(c => c.lines.size == 1 && c.customerId == auth.session.customer.map(_.id)))
+            assert(out.isEmpty && outTok != auth.session.token)
           }
         }
       }
@@ -190,7 +265,7 @@ class StorefrontUiSpec extends Test[Any]:
           for
             appI18n <- Translations.init(Language.En)
             state   <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder()))
-            auth    <- client.loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+            auth    <- state.sessionToken.map(client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234")))
             _       <- I18n.let(appI18n.handle)(state.completeAuth(auth))
             draft   <- state.configurator.draft.get
             _       <- I18n.let(appI18n.handle)(state.addDraftToCart(draft))
@@ -227,6 +302,191 @@ class StorefrontUiSpec extends Test[Any]:
             assert(confOpt.exists(c => orders.exists(_.orderNumber == c.order.orderNumber)))
             assert(acctHtml.contains(confOpt.get.order.orderNumber.value))
             assert(!acctHtml.contains("‹") && !acctHtml.contains("›"))
+        }
+      }
+
+      "Guest checkout offers sign-in and fills contact & billing details from the account after login (EN & CS)" in {
+        withClient { client =>
+          for
+            appI18n   <- Translations.init(Language.En)
+            state     <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder()))
+            draft     <- state.configurator.draft.get
+            _         <- I18n.let(appI18n.handle)(state.addDraftToCart(draft))
+            _         <- I18n.let(appI18n.handle)(state.startCartCheckout)
+            sessOpt   <- state.checkoutSession.get
+            sess      <- Abort.get(sessOpt.toRight("Expected initialized CheckoutSession"))
+            nameBefore <- sess.fullNameRef.get
+            emailBefore <- sess.emailRef.get
+            ui        <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
+            guestHtml <- renderHtml(ui, appI18n)
+            _         <- appI18n.setLanguage(Language.Cs)
+            guestCsHtml <- renderHtml(ui, appI18n)
+            _         <- appI18n.setLanguage(Language.En)
+            auth      <- state.sessionToken.map(client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234")))
+            _         <- I18n.let(appI18n.handle)(state.completeAuth(auth))
+            sameSess  <- state.checkoutSession.get
+            name      <- sess.fullNameRef.get
+            email     <- sess.emailRef.get
+            ico       <- sess.icoRef.get
+            street    <- sess.billStreetRef.get
+            city      <- sess.billCityRef.get
+            authedHtml <- renderHtml(ui, appI18n)
+          yield
+            assert(nameBefore.isEmpty && emailBefore.isEmpty)
+            assert(guestHtml.contains("Already have an account?"))
+            assert(guestCsHtml.contains("Už u nás máte účet?"))
+            assert(!guestCsHtml.contains("‹") && !guestCsHtml.contains("›"))
+            assert(sameSess.contains(sess))
+            assert(email == "jan@printshoppro.cz")
+            assert(name.nonEmpty)
+            assert(ico == "12345601")
+            assert(street.nonEmpty && city.nonEmpty)
+            assert(!authedHtml.contains("Already have an account?"))
+            assert(authedHtml.contains("details filled from your account"))
+            assert(!authedHtml.contains("‹") && !authedHtml.contains("›"))
+        }
+      }
+
+      "Company checkout: the IČO comes first, ARES autofill fills company & billing, invalid ids are caught before submit (EN & CS)" in {
+        withClient { client =>
+          for
+            appI18n  <- Translations.init(Language.En)
+            state    <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder()))
+            draft    <- state.configurator.draft.get
+            _        <- I18n.let(appI18n.handle)(state.addDraftToCart(draft))
+            _        <- I18n.let(appI18n.handle)(state.startCartCheckout)
+            sessOpt  <- state.checkoutSession.get
+            sess     <- Abort.get(sessOpt.toRight("Expected initialized CheckoutSession"))
+            ui       <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
+            personHtml <- renderHtml(ui, appI18n)
+            _        <- sess.companyModeRef.set(true)
+            enHtml   <- renderHtml(ui, appI18n)
+            _        <- appI18n.setLanguage(Language.Cs)
+            csHtml   <- renderHtml(ui, appI18n)
+            _        <- appI18n.setLanguage(Language.En)
+            // Typing a complete, valid IČO looks the company up by itself
+            _        <- sess.companyLookup.input("2899112")
+            partial  <- sess.companyLookup.status.get
+            _        <- sess.companyLookup.input("28991125")
+            found    <- sess.companyLookup.status.get
+            company  <- sess.companyRef.get
+            dic      <- sess.dicRef.get
+            street   <- sess.billStreetRef.get
+            city     <- sess.billCityRef.get
+            foundHtml <- renderHtml(ui, appI18n)
+            // A wrong check digit is reported immediately, and submit is blocked client-side
+            _        <- sess.companyLookup.input("28991126")
+            bad      <- sess.companyLookup.status.get
+            _        <- sess.fullNameRef.set("Tereza Králová")
+            _        <- sess.emailRef.set("tereza@ateliernova.cz")
+            _        <- I18n.let(appI18n.handle)(sess.submitOrder(state))
+            err      <- sess.errorRef.get
+            conf     <- sess.confirmationRef.get
+          yield
+            assert(!personHtml.contains("Load from ARES"))
+            assert(enHtml.contains("Load from ARES") && enHtml.contains("Buying as"))
+            assert(csHtml.contains("Načíst z ARES") && csHtml.contains("Nakupuji jako"))
+            assert(!enHtml.contains("‹") && !csHtml.contains("‹"))
+            assert(partial == CompanyLookup.Status.Idle)
+            assert(found.isInstanceOf[CompanyLookup.Status.Found])
+            assert(company == "Atelier Nova s.r.o.")
+            assert(dic == "CZ28991125")
+            assert(street == "Korunní 2569/108" && city == "Praha 10")
+            assert(foundHtml.contains("filled in from ARES"))
+            assert(bad.isInstanceOf[CompanyLookup.Status.Failed])
+            assert(err.exists(_.contains("Invalid IČO")))
+            assert(conf.isEmpty)
+        }
+      }
+
+      "Cart checkout renders the promo input, prefills the cart's code and applies a new one to cart & preview" in {
+        withClient { client =>
+          for
+            appI18n  <- Translations.init(Language.En)
+            state    <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder()))
+            draft    <- state.configurator.draft.get
+            _        <- I18n.let(appI18n.handle)(state.addDraftToCart(draft))
+            _        <- I18n.let(appI18n.handle)(state.startCartCheckout)
+            sessOpt  <- state.checkoutSession.get
+            sess     <- Abort.get(sessOpt.toRight("Expected initialized CheckoutSession"))
+            before   <- sess.previewRef.get
+            ui       <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
+            html     <- renderHtml(ui, appI18n)
+            _        <- sess.promoOverride.set("SAVE10")
+            _        <- I18n.let(appI18n.handle)(sess.applyPromo(state))
+            after    <- sess.previewRef.get
+            cart     <- state.cart.get
+            // Re-entering checkout prefills the code already applied to the cart
+            _        <- I18n.let(appI18n.handle)(state.startCartCheckout)
+            sess2Opt <- state.checkoutSession.get
+            sess2    <- Abort.get(sess2Opt.toRight("Expected CheckoutSession"))
+            prefill  <- sess2.promoOverride.get
+            // Clearing the field removes the promo from the cart
+            _        <- sess2.promoOverride.set("")
+            _        <- I18n.let(appI18n.handle)(sess2.applyPromo(state))
+            cleared  <- state.cart.get
+            after2   <- sess2.previewRef.get
+          yield
+            assert(html.contains("Promo Code"))
+            assert(before.exists(_.promoDiscountNet.value == BigDecimal(0)))
+            assert(after.exists(_.promoDiscountNet.value > 0))
+            assert(cart.exists(_.appliedPromoCode.contains("SAVE10")))
+            assert(prefill == "SAVE10")
+            assert(cleared.exists(_.appliedPromoCode.isEmpty))
+            assert(after2.exists(_.promoDiscountNet.value == BigDecimal(0)))
+        }
+      }
+
+      "Signed-in checkout offers saved delivery addresses as a one-click picker, defaulting to the account's default (EN & CS)" in {
+        withClient { client =>
+          for
+            appI18n   <- Translations.init(Language.En)
+            state     <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder()))
+            auth      <- state.sessionToken.map(client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234")))
+            _         <- I18n.let(appI18n.handle)(state.completeAuth(auth))
+            draft     <- state.configurator.draft.get
+            _         <- I18n.let(appI18n.handle)(state.addDraftToCart(draft))
+            _         <- I18n.let(appI18n.handle)(state.startCartCheckout)
+            sessOpt   <- state.checkoutSession.get
+            sess      <- Abort.get(sessOpt.toRight("Expected initialized CheckoutSession"))
+            opts      <- sess.optionsRef.get
+            courier   <- Abort.get(opts.flatMap(_.deliveryOptions.find(o => o.available && !o.isPickup)).toRight("Expected a courier option"))
+            _         <- sess.selectedDeliv.set(Some(courier))
+            saved     <- sess.savedShipRef.get
+            sameInit  <- sess.sameShipRef.get
+            streetInit <- sess.shipStreetRef.get
+            ui        <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
+            enHtml    <- renderHtml(ui, appI18n)
+            _         <- appI18n.setLanguage(Language.Cs)
+            csHtml    <- renderHtml(ui, appI18n)
+            _         <- appI18n.setLanguage(Language.En)
+            // One click on the other saved address fills the shipping fields
+            _         <- sess.selectSavedShipping(saved.find(!_.isDefault).get.address)
+            same2     <- sess.sameShipRef.get
+            street2   <- sess.shipStreetRef.get
+            city2     <- sess.shipCityRef.get
+            postal2   <- sess.shipPostalRef.get
+            country2  <- sess.shipCountryRef.get
+            // "Different address" clears the fields for a one-off address
+            _         <- sess.selectNewShipping
+            street3   <- sess.shipStreetRef.get
+            same3     <- sess.sameShipRef.get
+          yield
+            assert(saved.map(_.address.street.value) == List("Průmyslová 45, Sklad B", "Vinohradská 10"))
+            assert(saved.map(_.isDefault) == List(true, false))
+            assert(!sameInit && streetInit == "Průmyslová 45, Sklad B")
+            assert(ShippingChoice.of(sameInit, saved, streetInit, "Praha 10", "10200", "CZ") == ShippingChoice.Saved(0))
+            assert(enHtml.contains("Ship to") && enHtml.contains("Different address"))
+            assert(enHtml.contains("Průmyslová 45, Sklad B") && enHtml.contains("Vinohradská 10"))
+            assert(enHtml.contains("mp-option-card-active mp-ship-choice"))
+            assert(csHtml.contains("Doručit na") && csHtml.contains("Jiná adresa"))
+            assert(!enHtml.contains("‹") && !enHtml.contains("›"))
+            assert(!csHtml.contains("‹") && !csHtml.contains("›"))
+            assert(!same2 && street2 == "Vinohradská 10" && city2 == "Praha" && postal2 == "12000" && country2 == "CZ")
+            assert(ShippingChoice.of(same2, saved, street2, city2, postal2, country2) == ShippingChoice.Saved(1))
+            assert(!same3 && street3.isEmpty)
+            assert(ShippingChoice.of(same3, saved, street3, "", "", "CZ") == ShippingChoice.Other)
+            assert(ShippingChoice.of(true, saved, street2, city2, postal2, country2) == ShippingChoice.SameAsBilling)
         }
       }
 
@@ -340,7 +600,7 @@ class StorefrontUiSpec extends Test[Any]:
           for
             appI18n <- Translations.init(Language.En)
             state   <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n))
-            auth    <- client.loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+            auth    <- state.sessionToken.map(client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234")))
             _       <- I18n.let(appI18n.handle)(state.completeAuth(auth))
             _       <- I18n.let(appI18n.handle)(state.openAccount)
             // Update billing + 2 delivery addresses with index 1 as default
@@ -363,7 +623,7 @@ class StorefrontUiSpec extends Test[Any]:
                        NonEmptyString.unsafe("CZ"),
                      )
             _       <- I18n.let(appI18n.handle)(state.updateMyAddresses(newBilling, List(deliv1, deliv2), Some(1)))
-            updated <- state.currentCustomer.get
+            updated <- state.currentCustomer.current
             // Open payment modal for first order (if any) and test artwork reupload if seeded
             orders  <- state.orders.get
             _       <- orders.headOption match
@@ -502,6 +762,142 @@ class StorefrontUiSpec extends Test[Any]:
         }
       }
 
+      "Rejected artwork uploads explain why in the configurator (EN & CS) and clear after a good upload" in {
+        import mpbuilder.ui.components.{ArtworkComponents, BrowserPickedFile}
+        import mpbuilder.ui.configurator.ArtworkUploadIssue
+
+        withClient { client =>
+          val htmlFile = BrowserPickedFile(
+            fileName = "page.pdf",
+            mimeType = "application/pdf",
+            sizeBytes = 40,
+            downloadUrl = DataUrl.encode("application/pdf", kyo.Chunk.from("<html><script>alert(1)</script></html>".getBytes("UTF-8"))),
+          )
+          for
+            i18n    <- Translations.init(Language.En)
+            state   <- StorefrontState.init(client, i18n, Currency.CZK, AppRoute.Builder(Some(CategoryId.unsafe("flyers")), None))
+            appUi   <- I18n.let(i18n.handle)(StorefrontApp.render(state))
+            bad     <- I18n.let(i18n.handle)(state.configurator.uploadDraftArtwork(ComponentKey.Main, htmlFile))
+            issues  <- state.configurator.artworkUploadIssues.get
+            enHtml  <- renderHtml(appUi, i18n)
+            _       <- I18n.let(i18n.handle)(state.setLanguage(Language.Cs))
+            csHtml  <- renderHtml(appUi, i18n)
+            good    <- I18n.let(i18n.handle)(
+                         state.configurator.uploadDraftArtwork(ComponentKey.Main, ArtworkComponents.demoPrintReadyFile(ComponentKey.Main, Dimension2D.A5))
+                       )
+            cleared <- state.configurator.artworkUploadIssues.get
+          yield {
+            assert(bad.isEmpty)
+            assert(issues.get(ComponentKey.Main).exists(_.isInstanceOf[ArtworkUploadIssue.UnsupportedFormat]))
+            assert(enHtml.contains("mp-artwork-upload-error") && enHtml.contains("This file type is not accepted") && enHtml.contains("PDF"))
+            assert(csHtml.contains("Tento typ souboru nepřijímáme"))
+            assert(!enHtml.contains("‹") && !csHtml.contains("‹"))
+            assert(good.isDefined)
+            assert(cleared.isEmpty)
+          }
+        }
+      }
+
+      "Cart lines re-open in the configurator: edit saves in place, copy adds an alternative, missing artwork offers Add artwork (EN & CS)" in {
+        import mpbuilder.ui.components.ArtworkComponents
+
+        withClient { client =>
+          val flyers = mpbuilder.catalog.sample.SampleCatalog.flyersId
+          for
+            i18n     <- Translations.init(Language.En)
+            state    <- StorefrontState.init(client, i18n, Currency.CZK, AppRoute.Builder(Some(flyers), None))
+            appUi    <- I18n.let(i18n.handle)(StorefrontApp.render(state))
+            draft0   <- state.configurator.draft.get
+            _        <- I18n.let(i18n.handle)(state.addDraftToCart(draft0))
+            cart0    <- state.cart.get
+            line0     = cart0.get.lines.head
+            _        <- state.cartDrawerOpen.set(true)
+            drawer   <- renderHtml(appUi, i18n)
+            // ── Edit: the drawer's "Add artwork" re-opens the line; the hash echo of the navigation keeps it loaded
+            _        <- I18n.let(i18n.handle)(state.editCartLine(line0.lineId))
+            route    <- state.route.get
+            _        <- I18n.let(i18n.handle)(state.navigate(route, syncHash = false))
+            editMode <- state.configurator.lineMode.get
+            drawerUp <- state.cartDrawerOpen.get
+            editHtml <- renderHtml(appUi, i18n)
+            _        <- I18n.let(i18n.handle)(state.setLanguage(Language.Cs))
+            editCs   <- renderHtml(appUi, i18n)
+            _        <- I18n.let(i18n.handle)(state.setLanguage(Language.En))
+            art      <- I18n.let(i18n.handle)(
+                          state.configurator.uploadDraftArtwork(ComponentKey.Main, ArtworkComponents.demoPrintReadyFile(ComponentKey.Main, Dimension2D.A5))
+                        )
+            _        <- state.configurator.updateSpecs(_.copy(quantity = Quantity.unsafe(1000)))
+            draft1   <- state.configurator.draft.get
+            _        <- I18n.let(i18n.handle)(state.addDraftToCart(draft1))
+            cart1    <- state.cart.get
+            afterEd  <- state.configurator.lineMode.get
+            // ── Copy as alternative: a new line with its own copy of the artwork; the source line is untouched
+            _        <- I18n.let(i18n.handle)(state.copyCartLine(line0.lineId))
+            copyMode <- state.configurator.lineMode.get
+            copyArt  <- state.configurator.draft.get.map(_.artworks.get(ComponentKey.Main).map(_.id))
+            copyHtml <- renderHtml(appUi, i18n)
+            _        <- state.configurator.updateSpecs(_.copy(quantity = Quantity.unsafe(250)))
+            draft2   <- state.configurator.draft.get
+            _        <- I18n.let(i18n.handle)(state.addDraftToCart(draft2))
+            cart2    <- state.cart.get
+            // ── Checkout: a line without artwork is edited from the summary and returns to the same checkout session
+            _        <- I18n.let(i18n.handle)(state.openBuilder(Some(flyers)))
+            draft3   <- state.configurator.draft.get
+            _        <- I18n.let(i18n.handle)(state.addDraftToCart(draft3))
+            cart3    <- state.cart.get
+            bare      = cart3.get.lines.last
+            _        <- I18n.let(i18n.handle)(state.startCartCheckout)
+            checkout <- state.checkoutSession.get
+            _        <- checkout.get.fullNameRef.set("Anna Nová")
+            chkHtml  <- renderHtml(appUi, i18n)
+            _        <- I18n.let(i18n.handle)(state.editCartLine(bare.lineId, CartLineReturn.Checkout))
+            _        <- I18n.let(i18n.handle)(
+                          state.configurator.uploadDraftArtwork(ComponentKey.Main, ArtworkComponents.demoPrintReadyFile(ComponentKey.Main, Dimension2D.A5))
+                        )
+            draft4   <- state.configurator.draft.get
+            _        <- I18n.let(i18n.handle)(state.addDraftToCart(draft4))
+            backTo   <- state.route.get
+            sameSess <- state.checkoutSession.get
+            keptName <- sameSess.get.fullNameRef.get
+            cart4    <- state.cart.get
+          yield {
+            assert(CartLineArtwork.missing(line0) == List(ComponentKey.Main))
+            assert(drawer.contains("mp-cart-add-artwork") && drawer.contains("Add artwork"))
+            assert(drawer.contains("Edit") && drawer.contains("Copy as alternative"))
+            assert(!drawer.contains("mp-production-note-add")) // instructions change only through Edit
+
+            assert(editMode == Some(CartLineMode.Edit(line0.lineId, CartLineReturn.CartDrawer)))
+            assert(route == AppRoute.Builder(Some(flyers), None))
+            assert(!drawerUp)
+            assert(editHtml.contains("Editing an item in your cart") && editHtml.contains("Save Changes"))
+            assert(!editHtml.contains("Quick Order"))
+            assert(editCs.contains("Upravujete položku v košíku") && editCs.contains("Uložit změny"))
+            assert(!editHtml.contains("‹") && !editCs.contains("‹"))
+
+            val edited = cart1.get.lines
+            assert(edited.size == 1 && edited.head.lineId == line0.lineId)
+            assert(edited.head.runQuantity == Quantity.unsafe(1000))
+            assert(edited.head.artworkIds.get(ComponentKey.Main) == art.map(_.id))
+            assert(afterEd.isEmpty)
+
+            assert(copyMode == Some(CartLineMode.Copy(line0.lineId)))
+            assert(copyArt == art.map(_.id))
+            assert(copyHtml.contains("Alternative of an item in your cart") && copyHtml.contains("Add to Cart"))
+            val lines2 = cart2.get.lines
+            assert(lines2.size == 2 && lines2.head == edited.head)
+            assert(lines2.last.runQuantity == Quantity.unsafe(250))
+            assert(lines2.last.artworkIds.get(ComponentKey.Main).exists(id => !art.map(_.id).contains(id)))
+
+            assert(CartLineArtwork.missing(bare) == List(ComponentKey.Main))
+            assert(chkHtml.contains("mp-cart-add-artwork"))
+            assert(backTo == AppRoute.Checkout(CheckoutSource.FromCart))
+            assert(sameSess.exists(s => checkout.exists(_ eq s)))
+            assert(keptName == "Anna Nová")
+            assert(cart4.get.lines.find(_.lineId == bare.lineId).exists(CartLineArtwork.missing(_).isEmpty))
+          }
+        }
+      }
+
       "Artwork management UI: configurator drag&drop upload, preview modal, cart/checkout badges, and AccountView upload/lock (EN & CS)" in {
         import mpbuilder.ui.components.{ArtworkComponents, BrowserPickedFile}
 
@@ -527,7 +923,7 @@ class StorefrontUiSpec extends Test[Any]:
             cartHtml <- renderHtml(appUi, i18n)
             _       <- state.cartDrawerOpen.set(false)
             // 5. Login as Print Shop Pro -> AccountView shows seeded artworks, Preview/Download/Copy Link, and upload dropzone for non-accepted orders
-            auth    <- client.loginWithPassword(EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+            auth    <- state.sessionToken.map(client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234")))
             _       <- I18n.let(i18n.handle)(state.completeAuth(auth))
             _       <- I18n.let(i18n.handle)(state.openAccount)
             acctEn  <- renderHtml(appUi, i18n)
@@ -634,6 +1030,70 @@ class StorefrontUiSpec extends Test[Any]:
             assert(eurHtml.contains("€"))
             assert(storeCur == Currency.CZK)
             assert(!eurHtml.contains("‹") && !eurHtml.contains("›"))
+          }
+        }
+      }
+
+      "Configurator opens Quantity & Speed Price Matrix as popup modal and ProductDetailView places it below details" in {
+        withClient { client =>
+          for
+            appI18n  <- Translations.init(Language.En)
+            state    <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder()))
+            ui       <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
+            // Hidden by default in configurator; trigger button is visible
+            closedEn <- renderHtml(ui, appI18n)
+            _        <- I18n.let(appI18n.handle)(state.configurator.openPriceMatrix)
+            openEn   <- renderHtml(ui, appI18n)
+            mat      <- state.configurator.priceMatrix.get
+            _        <- I18n.let(appI18n.handle)(state.setLanguage(Language.Cs))
+            openCs   <- renderHtml(ui, appI18n)
+            // Selecting a cell applies quantity + speed and closes the modal
+            _        <- I18n.let(appI18n.handle)(state.configurator.selectQuantityAndSpeed(Quantity.unsafe(1000), ManufacturingSpeed.Economy))
+            isOpen   <- state.configurator.priceMatrixOpen.get
+            draft    <- state.configurator.draft.get
+            quote    <- state.configurator.quoteStatus.get
+            // ProductDetailView places the matrix below the details section and flows selection into cart
+            listings <- state.listingsRef.get
+            catalog  <- state.catalogRef.get
+            catId     = listings.head.categoryId
+            preset    = catalog.categories(catId).presets.head
+            _        <- I18n.let(appI18n.handle)(state.setLanguage(Language.En))
+            _        <- I18n.let(appI18n.handle)(state.openProductDetail(catId))
+            pdEn     <- renderHtml(ui, appI18n)
+            _        <- I18n.let(appI18n.handle)(state.setPresetQuantityAndSpeed(catId, preset.id, Quantity.unsafe(1000), ManufacturingSpeed.Economy))
+            _        <- I18n.let(appI18n.handle)(state.addPresetToCart(catId, preset.id))
+            cart     <- state.cart.get
+            _        <- I18n.let(appI18n.handle)(state.setLanguage(Language.Cs))
+            pdCs     <- renderHtml(ui, appI18n)
+          yield {
+            assert(closedEn.contains("mp-matrix-trigger"))
+            assert(closedEn.contains("Compare volume prices"))
+            assert(!closedEn.contains("mp-price-matrix"))
+            assert(openEn.contains("mp-matrix-modal"))
+            assert(openEn.contains("mp-price-matrix"))
+            assert(openEn.contains("Quantity &amp; Speed Price Matrix"))
+            assert(openEn.contains("mp-matrix-cell-active"))
+            assert(!openEn.contains("‹") && !openEn.contains("›"))
+            assert(openCs.contains("Cenová matice nákladu a rychlosti"))
+            assert(!openCs.contains("‹") && !openCs.contains("›"))
+            assert(mat match
+              case mpbuilder.ui.components.PriceMatrixStatus.Ready(m) => m.rows.nonEmpty && m.speeds.size == 3
+              case _                                                  => false
+            )
+            assert(!isOpen)
+            assert(draft.specs.quantity.value == 1000)
+            assert(draft.speed == ManufacturingSpeed.Economy)
+            assert(quote match
+              case QuoteStatus.Ready(r) => r.pricing.effectiveQuote.quantity.value == 1000
+              case _                    => false
+            )
+            assert(pdEn.contains("mp-price-matrix"))
+            assert(pdEn.indexOf("mp-pd-details") < pdEn.indexOf("mp-price-matrix"))
+            assert(pdEn.contains("Quantity &amp; Speed Price Matrix"))
+            assert(!pdEn.contains("‹") && !pdEn.contains("›"))
+            assert(pdCs.contains("Cenová matice nákladu a rychlosti"))
+            assert(!pdCs.contains("‹") && !pdCs.contains("›"))
+            assert(cart.exists(_.lines.exists(l => l.runQuantity.value == 1000 && l.speed == ManufacturingSpeed.Economy)))
           }
         }
       }

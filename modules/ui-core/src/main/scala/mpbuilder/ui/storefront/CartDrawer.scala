@@ -5,7 +5,7 @@ import kyo.UI.*
 import kyo.Style.*
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
-import mpbuilder.ui.components.Icons
+import mpbuilder.ui.components.{Icons, LineSpecFormat, ProductionNoteEditor}
 import mpbuilder.ui.components.CommonComponents.*
 import mpbuilder.ui.theme.AppTheme.*
 import mpbuilder.ui.theme.AppTheme.Palette.*
@@ -86,23 +86,26 @@ object CartDrawer:
                 div.style(smallText)(
                   s"${firstComp.materialName(lang)} · ${formatDimension(firstComp.finishedSize)} · ${line.runQuantity.value} pcs",
                 ),
+                div.cssClass("mp-cart-line-spec").style(smallText)(LineSpecFormat.lineSummary(line.product, lang)),
               ),
               button
                 .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
                 .style(Style.color(roseInk).padding(4.px, 8.px))
                 .onClick(state.removeCartLine(line.lineId))(state.i18n.t("cart-remove")),
             ),
+            div.cssClass("mp-cart-line-actions")(
+              button
+                .cssClass("mp-btn mp-btn-ghost mp-btn-sm mp-cart-line-edit")
+                .onClick(state.editCartLine(line.lineId))(Icons(Icons.Icon.Pencil, 14), span(state.i18n.t("cart-edit"))),
+              button
+                .cssClass("mp-btn mp-btn-ghost mp-btn-sm mp-cart-line-copy")
+                .onClick(state.copyCartLine(line.lineId))(Icons(Icons.Icon.Copy, 14), span(state.i18n.t("cart-copy"))),
+            ),
             div.style(Style.row.flexWrap(FlexWrap.wrap).gap(6.px))(
               badge(speedLabel(line.speed, lang), BadgeTone.Brand),
               firstComp.inkNotation.map(ink => badge(ink, BadgeTone.Neutral)).getOrElse(UI.empty),
               line.totalWeightGrams.map(w => badge(formatWeight(w), BadgeTone.Neutral)).getOrElse(UI.empty),
-              if line.artworkIds.nonEmpty then
-                reactiveBadge(
-                  state.i18n.t("cfg-artwork-attached-badge", Dict("count" -> line.artworkIds.size.toString)),
-                  BadgeTone.Emerald,
-                )
-              else
-                reactiveBadge(state.i18n.t("cfg-artwork-none-badge"), BadgeTone.Neutral),
+              CartLineArtwork.render(state, line, Some(state.editCartLine(line.lineId))),
             ),
             div.style(rowBetween)(
               div.style(Style.row.align(Alignment.center).gap(6.px))(
@@ -119,13 +122,8 @@ object CartDrawer:
               ),
               span(formatMoney(line.lineGrossTotal, cur, lang)).style(Style.fontWeight(FontWeight.w800).fontSize(15.px).color(ink)),
             ),
-            state.noteEditor.render(
-              key = s"cart-${line.lineId.value}",
-              current = line.productionNote,
-              editable = true,
-              i18n = state.i18n,
-              onSave = note => state.updateCartLineProductionNote(line.lineId, note),
-            ),
+            // Changed only by editing the whole line (Edit above), like every other part of it
+            line.productionNote.map(ProductionNoteEditor.readOnly(_, state.i18n)).getOrElse(UI.empty),
           )
         }*
       ),

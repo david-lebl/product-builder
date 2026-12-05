@@ -13,8 +13,9 @@ object StorefrontApi:
 
   object Tags:
     val Catalog  = "Storefront · Catalog & Product Builder"
-    val Auth     = "Storefront · Authentication"
+    val Auth     = "Storefront · Session & Authentication"
     val Cart     = "Storefront · Cart"
+    val Registry = "Storefront · Company Registry"
     val Checkout = "Storefront · Checkout"
     val Me       = "Storefront · My Account"
     val Artwork  = "Storefront · Artwork"

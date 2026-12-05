@@ -26,7 +26,7 @@ enum BackofficeError(val message: String):
   case IdentityFailure(error: IdentityError) extends BackofficeError(error.message)
   case OrderFailure(error: OrderError)       extends BackofficeError(error.message)
   case ArtworkFailure(error: ArtworkError)   extends BackofficeError(error.message)
-  case BlobFailure(error: BlobError)         extends BackofficeError(error.message)
+  case CompanyLookupFailure(error: CompanyLookupError) extends BackofficeError(error.message)
   case PresetNotFound(categoryId: CategoryId, presetId: PresetId)
       extends BackofficeError(s"Preset '${presetId.value}' not found in category '${categoryId.value}'")
 
@@ -75,7 +75,18 @@ final case class StaffArtworkUploadPayload(
     colorSpace: ColorSpace = ColorSpace.CMYK,
     pageCount: Option[Int] = None,
     fontsEmbedded: Boolean = true,
-)
+):
+  def file: FileUpload = FileUpload(fileName, mimeType, sizeBytes, downloadUrl, previewUrl)
+
+  def extractedSpecs(trimSize: Dimension2D, pageCount: Int): ExtractedFileSpecs =
+    ExtractedFileSpecs(
+      resolutionDpi = resolutionDpi,
+      trimSize = trimSize,
+      bleed = NonNegativeMm.unsafe(bleedMm.max(0)),
+      colorSpace = colorSpace,
+      pageCount = pageCount,
+      fontsEmbedded = fontsEmbedded,
+    )
 
 final case class CustomerDetailView(
     customer: CustomerView,

@@ -27,6 +27,12 @@ enum BlobError(val message: String):
   case InvalidDataUrl(reason: String)   extends BlobError(s"Invalid data URL: $reason")
   case TooLarge(size: Long, max: Long)  extends BlobError(s"Blob of $size bytes exceeds the maximum of $max bytes")
   case StorageFailure(detail: String)   extends BlobError(s"Blob storage failure: $detail")
+  case UnsupportedFormat(detected: Option[String], allowed: List[String])
+      extends BlobError(
+        s"File type ${detected.getOrElse("unknown")} is not accepted (allowed: ${allowed.mkString(", ")})"
+      )
+  case UnsafeContent(reason: String)    extends BlobError(s"File rejected: $reason")
+  case UrlNotAllowed(scheme: String)    extends BlobError(s"Only uploaded files are accepted, not '$scheme' links")
 
 /** Outbound port for binary object storage.
   *
@@ -125,43 +131,88 @@ object DataUrl:
         i += 1
     out.toByteArray
 
+/** Acceptance rules for one uploaded file role (original print file or preview). */
+final case class UploadRules(allowedFormats: Set[FileFormat], maxBytes: Long):
+  def allowedIds: List[String] = allowedFormats.toList.map(_.id).sorted
+
+/** Rules [[BlobIngest.ingest]] applies to the original print file and to a separately supplied preview. */
+final case class IngestRules(original: UploadRules, preview: UploadRules)
+
 /** Result of moving inline (`data:` URL) artwork payloads into [[BlobStorage]]. */
 final case class IngestedAsset(
     downloadUrl: Option[String],
     previewUrl: Option[String],
     sizeBytes: Option[Long],
     checksumSha256: Option[String],
+    /** Format detected from the original's bytes (`None` when no bytes were uploaded). */
+    format: Option[FileFormat] = None,
 )
 
 object BlobIngest:
 
+  /** Upper bound of the decoded size of a `data:` URL, computed before decoding (cheap rejection of huge payloads). */
+  private def estimatedBytes(raw: String): Long =
+    val comma = raw.indexOf(',')
+    val payload = if comma < 0 then 0L else (raw.length - comma - 1).toLong
+    if raw.substring(0, comma.max(0)).contains(";base64") then payload / 4 * 3 else payload
+
+  /** Validates a decoded payload against `rules`: size, content-sniffed format, SVG script safety. */
+  def validate(bytes: Chunk[Byte], rules: UploadRules): Either[BlobError, FileFormat] =
+    val size = bytes.size.toLong
+    if size > rules.maxBytes then Left(BlobError.TooLarge(size, rules.maxBytes))
+    else
+      FileFormat.sniff(bytes) match
+        case Some(f) if rules.allowedFormats.contains(f) =>
+          if f == FileFormat.Svg then FileFormat.checkSvgSafety(bytes).left.map(BlobError.UnsafeContent(_)).map(_ => f)
+          else Right(f)
+        case other => Left(BlobError.UnsupportedFormat(other.map(_.id), rules.allowedIds))
+
   /** Moves `data:` URL payloads into blob storage under `storageKey` (and `<storageKey>.preview`).
     *
-    * Non-`data:` URLs (http(s), `blob:`) pass through untouched. When the adapter exposes a
-    * `publicUrl`, the inline `data:` URL is replaced by it so large payloads never end up in
-    * aggregates / database rows; otherwise (browser in-memory mode) the original URL is kept.
+    * Every stored payload is validated by [[validate]] and stored with the *detected* MIME type, never the one
+    * the client declared. `blob:` URLs (browser-local, nothing to store) pass through untouched; any other URL
+    * scheme is rejected so customers cannot attach external links. When the adapter exposes a `publicUrl`, the
+    * inline `data:` URL is replaced by it so large payloads never end up in aggregates / database rows;
+    * otherwise (browser in-memory mode) the original URL is kept.
     */
   def ingest(
       blobs: BlobStorage,
       storageKey: String,
       downloadUrl: Option[String],
       previewUrl: Option[String],
+      rules: IngestRules,
   )(using Frame): IngestedAsset < (Async & Abort[BlobError]) =
-    def store(key: String, url: Option[String]): (Option[String], Option[StoredBlob]) < (Async & Abort[BlobError]) =
+    /** What became of one URL: the URL to keep, plus the blob and its format when bytes were stored. */
+    final case class Ingested(url: Option[String], stored: Option[(StoredBlob, FileFormat)])
+
+    def store(key: String, url: Option[String], r: UploadRules): Ingested < (Async & Abort[BlobError]) =
       url match
         case Some(u) if DataUrl.isDataUrl(u) =>
+          val estimate = estimatedBytes(u)
           for
+            _       <- Effects.failWhen(estimate > r.maxBytes + 3)(BlobError.TooLarge(estimate, r.maxBytes))
             decoded <- DataUrl.decode(u).orAbort
-            meta    <- blobs.put(key, decoded.bytes, decoded.mimeType)
-          yield (Some(meta.publicUrl.getOrElse(u)), Some(meta))
-        case other => (other, None)
+            format  <- validate(decoded.bytes, r).orAbort
+            meta    <- blobs.put(key, decoded.bytes, format.mimeType)
+          yield Ingested(Some(meta.publicUrl.getOrElse(u)), Some((meta, format)))
+        case Some(u) if u.startsWith("blob:") => Ingested(Some(u), None)
+        case Some(u)                           => Abort.fail(BlobError.UrlNotAllowed(u.takeWhile(_ != ':').take(16)))
+        case None                              => Ingested(None, None)
 
-    val previewIsSameAsDownload = previewUrl.isDefined && previewUrl == downloadUrl
     for
-      main <- store(storageKey, downloadUrl)
-      prev <- (if previewIsSameAsDownload then (main._1, None)
-               else store(s"$storageKey.preview", previewUrl)): (Option[String], Option[StoredBlob]) < (Async & Abort[BlobError])
-    yield IngestedAsset(main._1, prev._1, main._2.map(_.sizeBytes), main._2.map(_.checksumSha256))
+      main <- store(storageKey, downloadUrl, rules.original)
+      prev <- (if previewUrl.isDefined && previewUrl == downloadUrl then Ingested(main.url, None)
+               else
+                 // A rejected preview must not leave the already stored original behind.
+                 store(s"$storageKey.preview", previewUrl, rules.preview)
+                   .onAbort(Kyo.when(main.stored.isDefined)(blobs.delete(storageKey).ignore))): Ingested < (Async & Abort[BlobError])
+    yield IngestedAsset(
+      downloadUrl = main.url,
+      previewUrl = prev.url,
+      sizeBytes = main.stored.map(_._1.sizeBytes),
+      checksumSha256 = main.stored.map(_._1.checksumSha256),
+      format = main.stored.map(_._2),
+    )
 
 // ── Monotonic ID sequence port ───────────────────────────────────────────────
 

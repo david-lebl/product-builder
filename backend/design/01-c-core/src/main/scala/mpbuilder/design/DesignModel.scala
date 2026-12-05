@@ -280,6 +280,73 @@ enum BindingEdge derives CanEqual:
 /** A no-content strip reserved for wire-o / spiral binding holes. */
 final case class BindingGuide(edge: BindingEdge, depthMm: Double) derives CanEqual
 
+// ── Die-cut / kiss-cut geometry ─────────────────────────────────────────────
+
+/** One segment of a closed vector contour in mm (trim-box coordinates). */
+enum PathSegment derives CanEqual:
+  case LineTo(to: Point)
+  case CubicTo(c1: Point, c2: Point, to: Point)
+
+/** A single closed vector loop (outer cut contour or inner cutout hole) starting at `start` and closing back to `start`. */
+final case class VectorContour(start: Point, segments: Vector[PathSegment]) derives CanEqual:
+  def isEmpty: Boolean  = segments.isEmpty
+  def nonEmpty: Boolean = segments.nonEmpty
+
+/** One or more closed vector contours in mm (trim-box coordinates). */
+final case class VectorPath(contours: Vector[VectorContour] = Vector.empty) derives CanEqual:
+  def isEmpty: Boolean  = contours.isEmpty || contours.forall(_.isEmpty)
+  def nonEmpty: Boolean = !isEmpty
+  def segmentCount: Int = contours.map(_.segments.size).sum
+
+enum CutKind derives CanEqual:
+  /** Die-cut: cuts through both sticker face stock and backing liner into the custom shape. */
+  case ThruCut
+  /** Kiss-cut: cuts only the sticker face film, leaving a rectangular backing liner intact. */
+  case KissCut
+
+enum ContourSource derives CanEqual:
+  /** Trace the union of all visible elements on the page. */
+  case WholePage
+  /** Trace a single image or graphic element on the page. */
+  case Element(elementId: ElementId)
+
+enum BorderFill derives CanEqual:
+  /** Bare substrate shows inside the cut border (white vinyl, clear, holographic, etc.). */
+  case Material
+  /** Solid colour fills the area inside the cut contour behind artwork. */
+  case Solid(color: DesignColor)
+  /** Artwork runs full-bleed past the cut line into the bleed zone. */
+  case FullBleed
+
+enum CutShape derives CanEqual:
+  case Rectangle(cornerRadiusMm: Double = 0.0)
+  case Ellipse
+  case Pill
+  case Polygon(sides: Int = 6, cornerRadiusMm: Double = 0.0)
+  case Star(points: Int = 5, innerRatio: Double = 0.5)
+  case Heart
+  case Arch
+  case ScallopedBadge(scallops: Int = 12)
+  /** Auto-traced contour around transparent artwork. `cachedPath` stores the computed Bézier path in mm so
+    * JVM & JS renderers and the future PDF pipeline reproduce the approved cut line without re-tracing pixels.
+    */
+  case AutoContour(
+      source: ContourSource = ContourSource.WholePage,
+      offsetMm: Double = 2.5,
+      smoothingMm: Double = 0.25,
+      bridgeGapsMm: Double = 2.0,
+      includeHoles: Boolean = false,
+      cachedPath: VectorPath = VectorPath(),
+  )
+
+/** Die-cut / kiss-cut specification for shaped products (stickers, labels, tags). */
+final case class CutSpec(
+    kind: CutKind = CutKind.ThruCut,
+    shape: CutShape = CutShape.Rectangle(),
+    borderFill: BorderFill = BorderFill.Material,
+    backingPaddingMm: Double = 4.0,
+) derives CanEqual
+
 /** Physical page geometry of the product being designed. */
 final case class DesignFormat(
     trimWidthMm: Double,
@@ -287,6 +354,7 @@ final case class DesignFormat(
     bleedMm: Double = 3.0,
     safeMarginMm: Double = 4.0,
     binding: Option[BindingGuide] = None,
+    cut: Option[CutSpec] = None,
 ) derives CanEqual:
   def trimBox: Rect  = Rect(0, 0, trimWidthMm, trimHeightMm)
   def bleedBox: Rect = Rect(-bleedMm, -bleedMm, trimWidthMm + 2 * bleedMm, trimHeightMm + 2 * bleedMm)
@@ -318,7 +386,7 @@ final case class PagePolicy(minPages: Int, maxPages: Int, step: Int = 1) derives
   def canRemove(count: Int): Boolean = allows(count - math.max(1, step))
 
 enum DesignProductKind derives CanEqual:
-  case BusinessCard, Flyer, Poster, Postcard, WallCalendar, DeskCalendar, PhotoBook, Custom
+  case BusinessCard, Flyer, Poster, Postcard, WallCalendar, DeskCalendar, PhotoBook, Sticker, Custom
 
 /** What the design is for — links the document back to the storefront configuration it was opened from. */
 final case class ProductBinding(

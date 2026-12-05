@@ -17,6 +17,10 @@ Core feature specifications — stable documents describing *what* the system do
 | [help-information.md](help-information.md) | Contextual help system specification (field-level `?` and `i` buttons) |
 | [email-order-option.md](email-order-option.md) | Email order option — pre-filled modal popup for requesting orders via email |
 | [standalone-calculator.md](standalone-calculator.md) | Embeddable price calculator widget — scope, e-mail ordering, indicative (non-promised) lead times, and the two embedding modes |
+| [order-line-product-configuration.md](order-line-product-configuration.md) | What a cart/order line stores about the product (finish sides & settings, orientation, bleed, binding, delivery format) and how it drives the backoffice view and artwork preflight |
+| [cart-line-editing.md](cart-line-editing.md) | Editing cart lines in place, copying a line as an alternative (artwork copied), adding missing artwork from the cart/checkout — rules, BFF operations and UX |
+| [company-registry-autofill.md](company-registry-autofill.md) | Czech IČO / DIČ validation and ARES company autofill — rules, `CompanyRegistry` port, endpoints, per-runtime wiring, form UX and the backend-vs-frontend decision |
+| [backoffice-customer-management.md](backoffice-customer-management.md) | Backoffice customer list, registration form, and customer detail (header actions, KPI tiles, Profile / Pricing & Terms / Orders / Artworks / Activity tabs) |
 
 ## 🔬 Analysis & Research
 
@@ -24,8 +28,11 @@ Research documents, gap analyses, and architecture decisions — context for *wh
 
 | Document | Description |
 |----------|-------------|
+| [analysis/saas-multitenancy-and-call-context.md](analysis/saas-multitenancy-and-call-context.md) | SaaS & multi-tenancy architecture: single-tenant vs. shared multi-tenant models, `Env[CallContext(tenantId, actor)]` for RBAC & DB audit, `kyo.Local` ambient transactions, PostgreSQL RLS, and phased rollout timeline |
+| [analysis/artwork-storage-limits.md](analysis/artwork-storage-limits.md) | Artwork storage abuse prevention (phase 0 implemented): upload/download flow, security defects (public blobs, XSS via MIME, draft IDORs), size/type limits, quotas, retention per order state, blob ledger, sweeper & phased rollout |
 | [analysis/order-line-production-notes.md](analysis/order-line-production-notes.md) | Customer production instructions per order line vs. a customer ↔ backoffice conversation: decision (dedicated field now, one order-level thread later) and resulting model |
 | [analysis/visual-editor-architecture.md](analysis/visual-editor-architecture.md) | Design Studio (visual editor): document model in mm/pt, shared SVG renderer, local-first IndexedDB storage, server sync & asset upload design, print-PDF pipeline, iframe embedding & bundle-size measurements |
+| [analysis/sticker-die-cut-and-pdf.md](analysis/sticker-die-cut-and-pdf.md) | Design Studio die-cut & kiss-cut stickers: parametric shapes, pure-Scala auto-contour tracing from transparent images, material & 3D preview, frontend vs. backend split, and 3-stage CMYK + spot-color PDF/X-4 pipeline |
 | [analysis/ci-optimization-plan.md](analysis/ci-optimization-plan.md) | GitHub Actions / Mill CI review: fixed issues (CI skipped `develop` PRs, broken preview cleanup, custom Mill wrapper) and backlog (scalafmt enforcement, scalafix, staged jobs, `out/` caching, Scala Steward) |
 | [analysis/kyo-ecosystem-findings.md](analysis/kyo-ecosystem-findings.md) | Kyo 1.0.0-RC7 bugs, gaps & footguns found during the backend rewrite (with reproductions) — input for upstream issues |
 | [analysis/printing-domain-analysis.md](analysis/printing-domain-analysis.md) | Comprehensive printing industry domain analysis (50+ product categories, materials, methods) |
@@ -58,7 +65,7 @@ How-to guides for developers working with the codebase.
 | Document | Description |
 |----------|-------------|
 | [ui-guide.md](ui-guide.md) | Build, run, and test instructions (Mill) |
-| [../HOW_TO_RUN.md](../HOW_TO_RUN.md) | Local development script (`scripts/dev.sh`) for frontend, backend, and PostgreSQL combinations |
+| [../HOW_TO_RUN.md](../HOW_TO_RUN.md) | Local development script (`scripts/dev.scala`) for frontend, backend, and PostgreSQL combinations |
 | [ui-design-system.md](ui-design-system.md) | UI design system — theme tokens, light/dark/system mode, icons, shared controls, responsive rules |
 | [running-the-platform.md](running-the-platform.md) | How to run the API server (`--storage=memory\|postgres`), demo logins, pointing the SPAs/calculator at it, server options, and tests |
 | [staging-deployment.md](staging-deployment.md) | Staging deployment guide — Dockerfiles, Caddy reverse proxy, GHCR CI/CD (`develop` → staging, `main` → prod), and Docker Compose behind Cloudflare Tunnel & Access (GCP VM + On-Prem) |
@@ -86,12 +93,23 @@ Session-by-session work logs documenting what was done, decisions made, and issu
 
 | Document | Description |
 |----------|-------------|
+| [changelog/2026-12-02-cart-line-edit-ui.md](changelog/2026-12-02-cart-line-edit-ui.md) | Feature — cart drawer Edit / Copy as alternative / Add artwork, configurator edit & copy modes, add missing artwork from checkout |
+| [changelog/2026-12-02-cart-line-edit-backend.md](changelog/2026-12-02-cart-line-edit-backend.md) | Feature — cart lines re-open as their exact configuration, update in place, copy as an alternative with copied artwork; structured `InkSnapshot` |
+| [changelog/2026-12-02-ares-company-autofill-ui.md](changelog/2026-12-02-ares-company-autofill-ui.md) | Feature — IČO-first company forms with ARES autofill (checkout *Buying as* switch, backoffice create/profile), browser ARES in the static demo |
+| [changelog/2026-12-02-ares-company-autofill-backend.md](changelog/2026-12-02-ares-company-autofill-backend.md) | Feature — IČO / DIČ validation on writes, `CompanyRegistry` port, ARES adapter (JVM + browser), storefront/backoffice lookup routes |
+| [changelog/2026-12-02-shopper-sessions.md](changelog/2026-12-02-shopper-sessions.md) | Refactoring — one server-issued session per storefront client (guest or customer), drafts and the cart owned by the session's `Shopper`, sign-in carries them over, `CartId` removed, session purge & throttling |
+| [changelog/2026-12-02-ui-http-cleanups.md](changelog/2026-12-02-ui-http-cleanups.md) | Refactoring — one bearer-header declaration for all routes, `StorefrontClient` port removed (UI uses `StorefrontFacade`), shared `ui-browser` glue |
+| [changelog/2026-12-02-artwork-upload-limits.md](changelog/2026-12-02-artwork-upload-limits.md) | Feature — artwork upload limits: content-sniffed formats, tiered size/revision limits enforced by the artwork service, safe blob serving, upload rate limit, limits as Scala settings |
+| [changelog/2026-12-01-relational-db-columns.md](changelog/2026-12-01-relational-db-columns.md) | Refactoring — identity, customers, ordering, artwork & promo codes persisted in relational tables instead of JSONB aggregates (catalog/pricing configuration stays JSONB) |
+| [changelog/2026-11-27-product-detail-custom-first.md](changelog/2026-11-27-product-detail-custom-first.md) | Feature — product detail leads with "Configure your own" / "Design it online"; presets become a secondary quick start |
+| [changelog/2026-11-26-backoffice-customer-detail-ux.md](changelog/2026-11-26-backoffice-customer-detail-ux.md) | Feature — customer detail redesign (per-section editing, terms editor, tier preview, KPI tiles), validated registration, duplicate-ID guard |
 | [changelog/2026-11-26-backoffice-margin-simulator-fix.md](changelog/2026-11-26-backoffice-margin-simulator-fix.md) | Bugfix — Backoffice Margin Simulator selects no longer reset (option `selected`), digit-filtered quantity, inputs applied on run |
 | [changelog/2026-11-26-mill-pinned-jdk25.md](changelog/2026-11-26-mill-pinned-jdk25.md) | Session log for pinning JDK 25 in `build.mill` (`mill-jvm-version`) so no manual JDK switching is needed |
 | [changelog/2026-11-25-ci-workflow-review.md](changelog/2026-11-25-ci-workflow-review.md) | Session log for the CI workflow fixes, official Mill launcher, caching and report-only scalafmt check |
 | [changelog/2026-11-25-scalajs-link-oom.md](changelog/2026-11-25-scalajs-link-oom.md) | Session log for the Scala.js link OutOfMemoryError fix (Mill daemon `-Xmx6g`) |
 | [changelog/2026-11-25-fulllinkjs-oom-deploy.md](changelog/2026-11-25-fulllinkjs-oom-deploy.md) | Session log for the deploy `fullLinkJS` OutOfMemoryError fix (link bundles one at a time) |
 | [changelog/README.md](changelog/README.md) | Changelog format, template, and log entries index |
+| [changelog/2026-11-27-order-line-full-product-configuration.md](changelog/2026-11-27-order-line-full-product-configuration.md) | Feature — cart and order lines keep the full product configuration (finish sides/settings, orientation, bleed, binding, delivery format) |
 | [changelog/2026-11-26-order-line-production-notes.md](changelog/2026-11-26-order-line-production-notes.md) | Feature — optional customer production instructions per cart/order line (configurator, cart, My orders, backoffice, manufacturing) |
 | [changelog/2026-11-26-backoffice-b2b-agreement-editor.md](changelog/2026-11-26-backoffice-b2b-agreement-editor.md) | Feature — full B2B agreement editor in the backoffice (category/material/finish discounts, fixed rates, JSON mode) |
 | [changelog/2026-11-25-mobile-configurator-sticky-dock.md](changelog/2026-11-25-mobile-configurator-sticky-dock.md) | Feature — sticky bottom price dock on mobile/tablet with expandable price-detail sheet, add-to-cart feedback and bottom-sheet cart |

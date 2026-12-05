@@ -12,9 +12,11 @@ enum RenderMode derives CanEqual:
 
 /** Rendering options for [[DesignSvg]].
   *
-  * @param assetUrl   resolves an asset to a loadable URL (blob:, data:, https: …); `None` renders a placeholder
-  * @param idPrefix   prefix for `<defs>` ids — must be unique per SVG on the same HTML page
-  * @param clipToTrim crop the bleed away (thumbnails & proofs); print output keeps the bleed
+  * @param assetUrl        resolves an asset to a loadable URL (blob:, data:, https: …); `None` renders a placeholder
+  * @param idPrefix        prefix for `<defs>` ids — must be unique per SVG on the same HTML page
+  * @param clipToTrim      crop the bleed away (thumbnails & proofs); for die-cut products clips to the cut contour
+  * @param includeCutLines emit a vector `<g data-ve-layer="cut">` overlay (kept `false` in `Print` mode so the
+  *                        PDF pipeline can stamp true spot-color `CutContour` layers separately)
   */
 final case class RenderOptions(
     assetUrl: AssetId => Option[String],
@@ -23,6 +25,7 @@ final case class RenderOptions(
     clipToTrim: Boolean = false,
     placeholderLabel: String = "",
     widthAttr: Option[String] = None,
+    includeCutLines: Boolean = false,
 )
 
 /** Pure SVG serializer of a [[DesignPage]].
@@ -56,29 +59,66 @@ object DesignSvg:
     sb.toString
 
   def viewBox(format: DesignFormat, clipToTrim: Boolean): Rect =
-    if clipToTrim then format.trimBox else format.bleedBox
+    if clipToTrim then CutGeometry.backingRect(format).getOrElse(format.trimBox)
+    else
+      CutGeometry.backingRect(format) match
+        case Some(backing) => format.bleedBox.union(backing)
+        case None          => format.bleedBox
 
   def renderPage(doc: DesignDocument, page: DesignPage, opts: RenderOptions): String =
-    val format = doc.format
-    val vb     = viewBox(format, opts.clipToTrim)
-    val sb     = new StringBuilder(4096)
-    val width  = opts.widthAttr.map(w => s""" width="$w"""").getOrElse("")
+    val format   = doc.format
+    val vb       = viewBox(format, opts.clipToTrim)
+    val cutPath  = CutGeometry.resolvePath(format).filter(_.nonEmpty)
+    val cutD     = cutPath.map(p => CutGeometry.toSvgPathD(p, U)).filter(_.nonEmpty)
+    val sb       = new StringBuilder(4096)
+    val width    = opts.widthAttr.map(w => s""" width="$w"""").getOrElse("")
     sb.append(
       s"""<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="${u(vb.x)} ${u(vb.y)} ${u(vb.width)} ${u(vb.height)}"$width preserveAspectRatio="xMidYMid meet" style="display:block;overflow:hidden">"""
     )
     val defs = new StringBuilder
-    defs.append(
-      s"""<clipPath id="${opts.idPrefix}-page"><rect x="${u(vb.x)}" y="${u(vb.y)}" width="${u(vb.width)}" height="${u(vb.height)}"/></clipPath>"""
-    )
+    val pageClipShape = (opts.clipToTrim, cutD) match
+      case (true, Some(d)) => s"""<path d="$d" clip-rule="evenodd"/>"""
+      case _               => s"""<rect x="${u(vb.x)}" y="${u(vb.y)}" width="${u(vb.width)}" height="${u(vb.height)}"/>"""
+    defs.append(s"""<clipPath id="${opts.idPrefix}-page">$pageClipShape</clipPath>""")
     defs.append(
       s"""<filter id="${opts.idPrefix}-gray"><feColorMatrix type="saturate" values="0"/></filter>""" +
         s"""<filter id="${opts.idPrefix}-sepia"><feColorMatrix type="matrix" values="0.393 0.769 0.189 0 0 0.349 0.686 0.168 0 0 0.272 0.534 0.131 0 0 0 0 0 1 0"/></filter>"""
     )
     val body = new StringBuilder
     body.append(fillRect(format.bleedBox, page.background, s"${opts.idPrefix}-bg", defs))
+    (format.cut, cutD) match
+      case (Some(CutSpec(_, _, BorderFill.Solid(c), _)), Some(d)) =>
+        body.append(s"""<path d="$d" fill="${c.hex}" fill-rule="evenodd"/>""")
+      case _ => ()
     page.elements.foreach(el => body.append(renderElement(doc, el, opts, defs)))
     sb.append("<defs>").append(defs).append("</defs>")
+    // Kiss-cut previews render the rectangular backing liner beneath the cut-clipped sticker.
+    if opts.clipToTrim && opts.mode != RenderMode.Print then
+      CutGeometry.backingRect(format).foreach { backing =>
+        sb.append(
+          s"""<rect x="${u(backing.x)}" y="${u(backing.y)}" width="${u(backing.width)}" height="${u(backing.height)}" rx="${u(1.0)}" fill="#f8fafc" stroke="#cbd5e1" stroke-width="${u(0.3)}"/>"""
+        )
+      }
     sb.append(s"""<g clip-path="url(#${opts.idPrefix}-page)">""").append(body).append("</g>")
+    if opts.clipToTrim && opts.mode != RenderMode.Print then
+      (format.cut, cutD) match
+        case (Some(CutSpec(CutKind.KissCut, _, _, _)), Some(d)) =>
+          sb.append(s"""<path d="$d" fill="none" stroke="#94a3b8" stroke-width="${u(0.25)}" stroke-dasharray="${u(1.2)} ${u(0.8)}"/>""")
+        case _ => ()
+    if opts.includeCutLines then
+      (format.cut, cutD) match
+        case (Some(spec), Some(d)) =>
+          val cutKindAttr = spec.kind match
+            case CutKind.ThruCut => "thru-cut"
+            case CutKind.KissCut => "kiss-cut"
+          val dash = if spec.kind == CutKind.KissCut then s""" stroke-dasharray="${u(1.5)} ${u(1.0)}"""" else ""
+          val backingSvg = CutGeometry.backingRect(format).map { b =>
+            s"""<rect data-ve-cut="backing" x="${u(b.x)}" y="${u(b.y)}" width="${u(b.width)}" height="${u(b.height)}" fill="none" stroke="#00aeef" stroke-width="${u(0.2)}"/>"""
+          }.getOrElse("")
+          sb.append(
+            s"""<g id="${opts.idPrefix}-cutlines" data-ve-layer="cut">$backingSvg<path data-ve-cut="$cutKindAttr" d="$d" fill="none" stroke="#ec008c" stroke-width="${u(0.25)}"$dash/></g>"""
+          )
+        case _ => ()
     sb.append("</svg>")
     sb.toString
 

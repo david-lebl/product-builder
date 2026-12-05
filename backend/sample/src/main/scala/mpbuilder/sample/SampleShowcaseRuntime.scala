@@ -1,16 +1,19 @@
 package mpbuilder.sample
 
-import mpbuilder.artwork.ArtworkService
+import mpbuilder.artwork.{ArtworkService, ArtworkStoragePolicy}
 import mpbuilder.artwork.sample.ArtworkSampleWiring
 import mpbuilder.backoffice.BackofficeFacade
 import mpbuilder.catalog.*
 import mpbuilder.catalog.sample.CatalogSampleWiring
-import mpbuilder.customers.CustomerService
-import mpbuilder.customers.sample.CustomerSampleWiring
+import mpbuilder.customers.{CompanyRegistry, CustomerService}
+import mpbuilder.customers.sample.{CustomerSampleWiring, SampleCompanyRegistry}
 import mpbuilder.identity.IdentityService
-import mpbuilder.identity.sample.{IdentitySampleWiring, InMemoryOtpInbox}
+import mpbuilder.identity.sample.{IdentitySampleWiring, InMemoryOtpInbox, NotificationOtpDelivery}
 import mpbuilder.manufacturing.ManufacturingService
 import mpbuilder.manufacturing.sample.ManufacturingSampleWiring
+import mpbuilder.notifications.{NotificationRenderer, NotificationSender, NotificationService}
+import mpbuilder.notifications.sample.NotificationsSampleWiring
+import mpbuilder.notifications.templates.{BrandingSettings, EmailNotificationRenderer}
 import mpbuilder.ordering.{CartService, CheckoutOptionsService, OrderService}
 import mpbuilder.ordering.sample.OrderingSampleWiring
 import mpbuilder.pricing.*
@@ -32,6 +35,7 @@ final case class ShowcaseRuntime(
     checkoutOptions: CheckoutOptionsService,
     orders: OrderService,
     manufacturing: ManufacturingService,
+    notifications: NotificationService,
     blobs: BlobStorage,
     idSequence: IdSequence,
     storefront: StorefrontFacade,
@@ -57,6 +61,13 @@ object SampleShowcaseRuntime:
       busyPeriods: List[BusyPeriodMultiplier] = Nil,
       seedSampleOrders: Boolean = true,
       blobStorage: => BlobStorage < Sync = BlobStorage.inMemory(),
+      storagePolicy: ArtworkStoragePolicy = ArtworkStoragePolicy.default,
+      /** Company registry behind the IČO autofill: offline fixtures by default; the browser demo passes ARES. */
+      companyRegistry: CompanyRegistry = SampleCompanyRegistry.registry,
+      /** Renders typed notification content into channel payloads (EN/CS e-mails by default). */
+      notificationRenderer: NotificationRenderer = new EmailNotificationRenderer(BrandingSettings()),
+      /** Where customer notifications go: logged by default (console in the browser demo). Sent inline, right away. */
+      notificationSender: NotificationSender = NotificationSender.logging,
   ): ShowcaseRuntime < Async =
     for
       bus              <- EventBus.init
@@ -64,10 +75,17 @@ object SampleShowcaseRuntime:
       ids              <- IdSequence.inMemory()
       catalog          <- CatalogSampleWiring.service()
       customers        <- CustomerSampleWiring.service(bus)
-      (identity, inbox) <- IdentitySampleWiring.service(customers, bus)
-      artwork          <- ArtworkSampleWiring.service(bus, seedSampleArtworks = seedSampleOrders)
+      (identity, inbox) <- IdentitySampleWiring.service(
+                             customers,
+                             bus,
+                             otpDelegate = Some(new NotificationOtpDelivery(notificationRenderer, notificationSender)),
+                           )
+      artwork          <- ArtworkSampleWiring.service(bus, blobs, storagePolicy, seedSampleArtworks = seedSampleOrders)
       ordering         <- OrderingSampleWiring.services(bus, seedSampleOrders = seedSampleOrders)
       manufacturing    <- ManufacturingSampleWiring.service(bus)
+      notifications    <- NotificationsSampleWiring.service(
+                            bus, ordering.orders, ordering.checkoutOptions, notificationRenderer, notificationSender,
+                          )
       pricing          <- PricingSampleWiring.serviceWithLiveCapacity(
                             bus,
                             manufacturing.currentCapacity.map(DomainBridges.toDynamicPricingContext(_, busyPeriods)),
@@ -75,14 +93,15 @@ object SampleShowcaseRuntime:
                           )
       storefront        = StorefrontFacade.make(
                             catalog, pricing, customers, identity, artwork, ordering.carts, ordering.checkoutOptions,
-                            ordering.orders, manufacturing, ids, blobs,
+                            ordering.orders, manufacturing, ids, companyRegistry,
                           )
       backoffice        = BackofficeFacade.make(
-                            catalog, pricing, customers, identity, ordering.orders, ordering.checkoutOptions, artwork, blobs,
+                            catalog, pricing, customers, identity, ordering.orders, ordering.checkoutOptions, artwork,
+                            companyRegistry,
                           )
     yield ShowcaseRuntime(
       bus, catalog, pricing, customers, identity, inbox, artwork, ordering.carts, ordering.checkoutOptions, ordering.orders,
-      manufacturing, blobs, ids, storefront, backoffice,
+      manufacturing, notifications, blobs, ids, storefront, backoffice,
     )
 
 /** Error union returned by high-level showcase orchestration operations. */

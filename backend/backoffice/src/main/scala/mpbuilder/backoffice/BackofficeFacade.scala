@@ -129,6 +129,9 @@ trait BackofficeFacade:
   def updateCustomerProfile(token: SessionToken, cmd: UpdateCustomerProfileCmd): CustomerView < (Async & Abort[BackofficeError])
   def addCustomerNote(token: SessionToken, id: CustomerId, text: NonEmptyString): CustomerView < (Async & Abort[BackofficeError])
 
+  /** Looks a company up in the public business registry (ARES) by IČO or legal-entity DIČ — any staff role. */
+  def lookupCompany(token: SessionToken, query: String): RegisteredCompany < (Async & Abort[BackofficeError])
+
   // ── 8. Staff Directory & Store Delivery / Bank Settings ────────────────────
   def listStaffMembers(token: SessionToken): List[StaffMemberView] < (Async & Abort[BackofficeError])
   def createStaffMember(token: SessionToken, cmd: CreateStaffCmd): StaffMemberView < (Async & Abort[BackofficeError])
@@ -152,9 +155,9 @@ object BackofficeFacade:
       orders: OrderService,
       checkoutOptions: CheckoutOptionsService,
       artwork: ArtworkService,
-      blobs: BlobStorage,
+      companyRegistry: CompanyRegistry,
   ): BackofficeFacade =
-    new BackofficeFacadeLive(catalog, pricing, customers, identity, orders, checkoutOptions, artwork, blobs)
+    new BackofficeFacadeLive(catalog, pricing, customers, identity, orders, checkoutOptions, artwork, companyRegistry)
 
 final class BackofficeFacadeLive(
     catalogService: CatalogService,
@@ -164,7 +167,7 @@ final class BackofficeFacadeLive(
     orderService: OrderService,
     checkoutOptionsService: CheckoutOptionsService,
     artworkService: ArtworkService,
-    blobStorage: BlobStorage,
+    companyRegistry: CompanyRegistry,
 ) extends BackofficeFacade:
 
   private val AnyStaffRoles: Set[EmployeeRole]     = EmployeeRole.values.toSet
@@ -180,9 +183,7 @@ final class BackofficeFacadeLive(
       session <- identityService
                    .validateSession(token)
                    .mapAbort(e => BackofficeError.Unauthenticated(e.message))
-      emp     <- session.principal match
-                   case e: Principal.Employee => Kyo.lift(e)
-                   case _                     => Abort.fail(BackofficeError.NotAnEmployeeSession)
+      emp     <- session.employee.orFail(BackofficeError.NotAnEmployeeSession)
       _       <- Effects.failWhen(emp.roles.intersect(allowedRoles).isEmpty)(BackofficeError.Forbidden(allowedRoles, emp.roles))
     yield emp
 
@@ -196,11 +197,9 @@ final class BackofficeFacadeLive(
       session <- identityService
                    .loginWithPassword(email, rawPassword)
                    .mapAbort(BackofficeError.IdentityFailure.apply)
-      emp     <- session.principal match
-                   case e: Principal.Employee => Kyo.lift(e)
-                   case _ =>
-                     identityService.logout(session.token) *>
-                       Abort.fail(BackofficeError.NotAnEmployeeSession)
+      emp     <- session.employee match
+                   case Some(e) => Kyo.lift(e)
+                   case None    => identityService.logout(session.token) *> Abort.fail(BackofficeError.NotAnEmployeeSession)
     yield StaffAuthResult(session, emp)
 
   override def validateStaffSession(token: SessionToken): StaffAuthResult < (Async & Abort[BackofficeError]) =
@@ -208,9 +207,7 @@ final class BackofficeFacadeLive(
       session <- identityService
                    .validateSession(token)
                    .mapAbort(e => BackofficeError.Unauthenticated(e.message))
-      emp     <- session.principal match
-                   case e: Principal.Employee => Kyo.lift(e)
-                   case _                     => Abort.fail(BackofficeError.NotAnEmployeeSession)
+      emp     <- session.employee.orFail(BackofficeError.NotAnEmployeeSession)
     yield StaffAuthResult(session, emp)
 
   override def logoutStaff(token: SessionToken): Unit < Async =
@@ -429,27 +426,13 @@ final class BackofficeFacadeLive(
       lineOpt   = existing.owner match
                     case ArtworkOwner.OrderLineRef(_, idx) => order.lines.lift(idx)
                     case _                                 => None
-      compOpt   = lineOpt.flatMap(_.product.components.find(_.key == existing.componentKey)).orElse(lineOpt.map(_.product.components.head))
+      compOpt   = lineOpt.map(_.product.component(existing.componentKey))
       trimSize  = compOpt.map(_.finishedSize).getOrElse(existing.latestRevision.extractedSpecs.trimSize)
       pageCnt   = payload.pageCount.getOrElse(existing.latestRevision.extractedSpecs.pageCount)
-      req       = preflightRequirementFor(trimSize, pageCnt)
-      revNum    = existing.revisionCount + 1
-      file     <- assetFile(s"uploads/${orderId.value}/${artworkId.value}-v$revNum-${sanitizeFileSegment(payload.fileName.value)}", payload)
+      req       = preflightRequirementFor(trimSize, pageCnt, lineOpt.map(_.product.bleed))
       updated  <- artworkService
                     .uploadRevision(
-                      UploadRevisionCmd(
-                        artworkId = artworkId,
-                        file = file,
-                        extractedSpecs = ExtractedFileSpecs(
-                          resolutionDpi = payload.resolutionDpi,
-                          trimSize = trimSize,
-                          bleed = NonNegativeMm.unsafe(payload.bleedMm.max(0)),
-                          colorSpace = payload.colorSpace,
-                          pageCount = pageCnt,
-                          fontsEmbedded = payload.fontsEmbedded,
-                        ),
-                        requirement = Some(req),
-                      )
+                      UploadRevisionCmd(artworkId, payload.file, payload.extractedSpecs(trimSize, pageCnt), Some(req), Uploader.Staff)
                     )
                     .mapAbort(BackofficeError.ArtworkFailure.apply)
     yield updated
@@ -471,31 +454,24 @@ final class BackofficeFacadeLive(
                case Some(existing) if !existing.status.isInstanceOf[ArtworkStatus.OperatorApproved] =>
                  uploadStaffArtworkRevision(token, orderId, existing.id, payload)
                case _ =>
-                 val comp     = line.product.components.find(_.key == componentKey).getOrElse(line.product.components.head)
+                 val comp     = line.product.component(componentKey)
                  val trimSize = comp.finishedSize
-                 val pageCnt  = payload.pageCount.getOrElse(defaultPageCountFor(comp))
-                 val req      = preflightRequirementFor(trimSize, pageCnt)
+                 val pageCnt  = payload.pageCount.getOrElse(line.product.expectedArtworkPages(componentKey))
+                 val req      = preflightRequirementFor(trimSize, pageCnt, Some(line.product.bleed))
                  for
                    now   <- Effects.now
                    rnd   <- Random.nextInt(8999).map(_ + 1000)
                    artId  = ArtworkId.unsafe(s"art-staff-${now.toEpochMilli}-$rnd")
-                   file  <- assetFile(s"uploads/${orderId.value}/${artId.value}-${sanitizeFileSegment(payload.fileName.value)}", payload)
                    view  <- artworkService
                               .upload(
                                 UploadArtworkCmd(
                                   artworkId = artId,
                                   owner = ArtworkOwner.OrderLineRef(orderId, lineIndex),
                                   componentKey = componentKey,
-                                  file = file,
-                                  extractedSpecs = ExtractedFileSpecs(
-                                    resolutionDpi = payload.resolutionDpi,
-                                    trimSize = trimSize,
-                                    bleed = NonNegativeMm.unsafe(payload.bleedMm.max(0)),
-                                    colorSpace = payload.colorSpace,
-                                    pageCount = pageCnt,
-                                    fontsEmbedded = payload.fontsEmbedded,
-                                  ),
+                                  file = payload.file,
+                                  extractedSpecs = payload.extractedSpecs(trimSize, pageCnt),
                                   requirement = Some(req),
+                                  uploader = Uploader.Staff,
                                 )
                               )
                               .mapAbort(BackofficeError.ArtworkFailure.apply)
@@ -515,48 +491,26 @@ final class BackofficeFacadeLive(
       lineOpt   = existing.owner match
                     case ArtworkOwner.OrderLineRef(_, idx) => order.lines.lift(idx)
                     case _                                 => None
-      compOpt   = lineOpt.flatMap(_.product.components.find(_.key == existing.componentKey)).orElse(lineOpt.map(_.product.components.head))
+      compOpt   = lineOpt.map(_.product.component(existing.componentKey))
       trimSize  = compOpt.map(_.finishedSize).getOrElse(existing.latestRevision.extractedSpecs.trimSize)
-      pageCnt   = compOpt.map(defaultPageCountFor).getOrElse(existing.latestRevision.extractedSpecs.pageCount)
-      req       = preflightRequirementFor(trimSize, pageCnt)
+      pageCnt   = lineOpt.map(_.product.expectedArtworkPages(existing.componentKey)).getOrElse(existing.latestRevision.extractedSpecs.pageCount)
+      req       = preflightRequirementFor(trimSize, pageCnt, lineOpt.map(_.product.bleed))
       updated  <- artworkService.runPreflight(artworkId, req).mapAbort(BackofficeError.ArtworkFailure.apply)
     yield updated
 
-  private def defaultPageCountFor(comp: ComponentSnapshot): Int =
-    comp.inkNotation match
-      case Some(n) if n.endsWith("/0") => 1
-      case Some(_)                     => 2
-      case None                        => 1
-
-  private def preflightRequirementFor(trimSize: Dimension2D, pageCount: Int): PreflightRequirement =
+  /** Preflight requirement for an order-line artwork; the bleed is the ordered one (3 mm when the artwork has no line). */
+  private def preflightRequirementFor(
+      trimSize: Dimension2D,
+      pageCount: Int,
+      orderedBleed: Option[NonNegativeMm],
+  ): PreflightRequirement =
     val isLargeFormat = trimSize.width.value >= BigDecimal(400) || trimSize.height.value >= BigDecimal(400)
     PreflightRequirement(
       expectedTrimSize = trimSize,
-      requiredBleed = NonNegativeMm.unsafe(3),
+      requiredBleed = orderedBleed.getOrElse(NonNegativeMm.unsafe(3)),
       minResolutionDpi = if isLargeFormat then 150 else 300,
       expectedPageCount = Some(pageCount),
     )
-
-  /** Builds artwork file metadata, moving inline `data:` URL payloads into `BlobStorage` (Phase 5). */
-  private def assetFile(storageKey: String, payload: StaffArtworkUploadPayload): AssetFileMetadata < (Async & Abort[BackofficeError]) =
-    BlobIngest
-      .ingest(blobStorage, storageKey, payload.downloadUrl.map(_.value), payload.previewUrl.orElse(payload.downloadUrl).map(_.value))
-      .mapAbort(BackofficeError.BlobFailure.apply)
-      .map { ing =>
-        AssetFileMetadata(
-          fileName = payload.fileName,
-          mimeType = payload.mimeType,
-          sizeBytes = ing.sizeBytes.getOrElse(payload.sizeBytes).max(1L),
-          storageKey = NonEmptyString.unsafe(storageKey),
-          checksumSha256 = ing.checksumSha256.map(NonEmptyString.unsafe),
-          downloadUrl = ing.downloadUrl.map(NonEmptyString.unsafe),
-          previewUrl = ing.previewUrl.map(NonEmptyString.unsafe),
-        )
-      }
-
-  private def sanitizeFileSegment(raw: String): String =
-    val cleaned = raw.trim.replaceAll("[^a-zA-Z0-9._-]+", "-")
-    if cleaned.nonEmpty then cleaned else "artwork.pdf"
 
   // ── 5. Catalog Management ──────────────────────────────────────────────────
 
@@ -751,6 +705,10 @@ final class BackofficeFacadeLive(
   ): CustomerView < (Async & Abort[BackofficeError]) =
     authorize(token, ManagerAdminRoles) *>
       customerService.register(cmd).mapAbort(BackofficeError.CustomerFailure.apply)
+
+  override def lookupCompany(token: SessionToken, query: String): RegisteredCompany < (Async & Abort[BackofficeError]) =
+    authorize(token, AnyStaffRoles) *>
+      CompanyRegistry.lookupQuery(companyRegistry, query).mapAbort(BackofficeError.CompanyLookupFailure.apply)
 
   override def approveCustomer(token: SessionToken, id: CustomerId): CustomerView < (Async & Abort[BackofficeError]) =
     for

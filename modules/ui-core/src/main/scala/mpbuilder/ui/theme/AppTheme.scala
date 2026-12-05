@@ -645,6 +645,10 @@ object AppTheme:
         "mp-field",
         Style.column.gap(6.px).flexGrow(1.0).minWidth(0.px),
       )
+      // IČO field with its "Load from ARES" button (CompanyLookup)
+      .rule("mp-lookup-row", Style.row.align(Alignment.center).gap(8.px).width(100.pct))
+      .rule(Selector.cls("mp-lookup-row").child(Selector.cls("mp-input")), Style.flexGrow(1.0).minWidth(0.px))
+      .rule("mp-lookup-btn", Style.flexShrink(0.0).whiteSpace(WhiteSpace.noWrap))
       // Configurator price dock (mobile / tablet only; shown by the <= 960px media block)
       .rule("mp-cfg-dock", Style.displayNone)
       .rule("mp-cfg-dock-backdrop", Style.displayNone)
@@ -707,6 +711,32 @@ object AppTheme:
         "mp-cfg-dock-grabber",
         Style.width(40.px).height(4.px).rounded(999.px).bg(borderStrong).margin(4.px, Length.Auto, 0.px, Length.Auto).flexShrink(0.0),
       )
+      // Configurator: re-opened cart line banner (edit / copy as alternative)
+      .rule(
+        "mp-cfg-line-banner",
+        Style.row
+          .align(Alignment.center)
+          .gap(12.px)
+          .padding(12.px, 14.px)
+          .rounded(12.px)
+          .bg(brandSoft)
+          .color(brandDark)
+          .border(1.px, brandBorder),
+      )
+      .rule(
+        "mp-cfg-line-banner-icon",
+        Style.row
+          .align(Alignment.center)
+          .justify(Justification.center)
+          .width(34.px)
+          .height(34.px)
+          .flexShrink(0.0)
+          .rounded(999.px)
+          .bg(surface)
+          .color(brand),
+      )
+      // Cart line actions (edit / copy as alternative / remove)
+      .rule("mp-cart-line-actions", Style.row.flexWrap(FlexWrap.wrap).align(Alignment.center).gap(4.px))
       // Drawer & Modal Overlays
       .rule(
         "mp-backdrop",
@@ -1687,19 +1717,78 @@ object AppTheme:
       )
       .rule(
         "mp-pd-price",
-        Style.fontSize(34.px).fontWeight(FontWeight.w800).letterSpacing((-0.6).px).lineHeight(1.1).color(ink),
+        Style.fontSize(26.px).fontWeight(FontWeight.w800).letterSpacing((-0.6).px).lineHeight(1.1).color(ink),
+      )
+      .rule("mp-pd-paths", Style.column.gap(10.px))
+      .rule(
+        "mp-pd-path",
+        Style.row
+          .align(Alignment.center)
+          .gap(14.px)
+          .width(100.pct)
+          .padding(16.px, 18.px)
+          .rounded(16.px)
+          .border(1.px, Color.transparent)
+          .color(Color.white)
+          .textAlign(TextAlign.left)
+          .textDecoration(TextDecoration.none)
+          .cursor(Cursor.pointer)
+          .transition(TransitionProperty.all, 160, Easing.easeOut)
+          .active(Style.translate(0.px, 1.px)),
       )
       .rule(
-        "mp-pd-studio-btn",
-        Style.width(100.pct)
-          .padding(12.px, 18.px)
-          .rounded(12.px)
-          .fontSize(15.px)
-          .fontWeight(FontWeight.w700)
-          .color(Color.white)
-          .bgGradient(GradientDirection.toRight, (brandStatic, 0.pct), (violetStatic, 100.pct))
-          .shadow(0.px, 10.px, 24.px, (-10).px, Color.rgba(124, 58, 237, 0.6))
+        "mp-pd-path-primary",
+        Style.bg(brand)
+          .shadow(0.px, 10.px, 24.px, (-10).px, Color.rgba(79, 70, 229, 0.55))
+          .hover(Style.bg(brandHover).shadow(0.px, 14.px, 30.px, (-10).px, Color.rgba(79, 70, 229, 0.7)).translate(0.px, (-1).px)),
+      )
+      .rule(
+        "mp-pd-path-studio",
+        Style.bgGradient(GradientDirection.toRight, (brandDeep, 0.pct), (violetStatic, 100.pct))
+          .shadow(0.px, 10.px, 24.px, (-10).px, Color.rgba(124, 58, 237, 0.55))
           .hover(Style.shadow(0.px, 14.px, 30.px, (-10).px, Color.rgba(124, 58, 237, 0.75)).translate(0.px, (-1).px)),
+      )
+      .rule(
+        "mp-pd-path-icon",
+        Style.row
+          .align(Alignment.center)
+          .justify(Justification.center)
+          .width(44.px)
+          .height(44.px)
+          .flexShrink(0.0)
+          .rounded(12.px)
+          .bg(Color.rgba(255, 255, 255, 0.18)),
+      )
+      .rule("mp-pd-path-copy", Style.column.gap(3.px).flexGrow(1.0).minWidth(0.px))
+      .rule("mp-pd-path-title", Style.fontSize(16.px).fontWeight(FontWeight.w700).lineHeight(1.25))
+      .rule(
+        "mp-pd-path-desc",
+        Style.fontSize(13.px).fontWeight(FontWeight.w400).lineHeight(1.45).color(Color.rgba(255, 255, 255, 0.86)),
+      )
+      .rule("mp-pd-path-arrow", Style.row.align(Alignment.center).flexShrink(0.0).opacity(0.85))
+      .rule(
+        "mp-pd-link",
+        Style.bg(Color.transparent)
+          .border(0.px, BorderStyle.none, Color.transparent)
+          .padding(0.px)
+          .fontSize(13.px)
+          .fontWeight(FontWeight.w600)
+          .color(brand)
+          .cursor(Cursor.pointer)
+          .textDecoration(TextDecoration.underline)
+          .hover(Style.color(brandHover)),
+      )
+      .rule("mp-pd-qty", Style.column.gap(8.px).padding(0.px, 0.px, 12.px, 0.px).borderBottom(1.px, border))
+      .rule("mp-pd-qty-row", Style.row.flexWrap(FlexWrap.wrap).align(Alignment.center).gap(6.px))
+      .rule("mp-pd-qty-input", Style.width(96.px).padding(6.px, 10.px).fontSize(13.px))
+      .rule(
+        "mp-pd-quick",
+        Style.column
+          .gap(14.px)
+          .padding(18.px)
+          .rounded(18.px)
+          .bg(surfaceAlt)
+          .border(1.px, border),
       )
       .rule(
         "mp-pd-trust",
@@ -1941,6 +2030,105 @@ object AppTheme:
       .rule(Selector.cls("mp-option-card").pseudo("focus-visible"), focusVisibleRing)
       .rule(Selector.cls("mp-combo-trigger").pseudo("focus-visible"), focusVisibleRing)
       .rule(Selector.cls("mp-action-menu-item").pseudo("focus-visible"), focusVisibleRing)
+      .rule(Selector.cls("mp-matrix-cell-btn").pseudo("focus-visible"), focusVisibleRing)
+      // Quantity & Speed Price Matrix (Tier Table)
+      .rule(
+        "mp-matrix-modal",
+        Style.width(680.px),
+      )
+      .rule(
+        "mp-matrix-scroll",
+        Style.width(100.pct).overflowX(Overflow.auto),
+      )
+      .rule(
+        "mp-matrix-grid",
+        Style.column.width(100.pct).minWidth(480.px).gap(6.px),
+      )
+      .rule(
+        "mp-matrix-header",
+        Style.row
+          .align(Alignment.center)
+          .gap(8.px)
+          .padding(0.px, 4.px, 6.px, 4.px)
+          .borderBottom(1.px, border),
+      )
+      .rule(
+        "mp-matrix-row",
+        Style.row
+          .align(Alignment.stretch)
+          .gap(8.px)
+          .padding(4.px)
+          .rounded(12.px)
+          .transition(TransitionProperty.backgroundColor, 140, Easing.easeOut),
+      )
+      .rule(
+        "mp-matrix-row-active",
+        Style.bg(surfaceAlt),
+      )
+      .rule(
+        "mp-matrix-qty-col",
+        Style.column
+          .justify(Justification.center)
+          .align(Alignment.start)
+          .gap(3.px)
+          .width(136.px)
+          .flexShrink(0.0)
+          .padding(6.px, 8.px),
+      )
+      .rule(
+        "mp-matrix-speed-col",
+        Style.column
+          .align(Alignment.center)
+          .justify(Justification.center)
+          .flexGrow(1.0)
+          .flexBasis(110.px)
+          .minWidth(100.px),
+      )
+      .rule(
+        "mp-matrix-cell-btn",
+        Style.column
+          .align(Alignment.center)
+          .justify(Justification.center)
+          .gap(2.px)
+          .width(100.pct)
+          .padding(9.px, 10.px)
+          .rounded(10.px)
+          .bg(surface)
+          .border(1.px, border)
+          .color(ink)
+          .cursor(Cursor.pointer)
+          .textAlign(TextAlign.center)
+          .transition(TransitionProperty.all, 140, Easing.easeOut)
+          .hover(Style.borderColor(brandBorder).bg(surfaceAlt)),
+      )
+      .rule(
+        "mp-matrix-cell-active",
+        Style.bg(brandSoft)
+          .border(1.px, brand)
+          .shadow(0.px, 0.px, 0.px, 2.px, focusRing)
+          .hover(Style.bg(brandSoft).borderColor(brand)),
+      )
+      .rule(
+        "mp-matrix-cell-disabled",
+        Style.bg(surfaceAlt)
+          .border(1.px, border)
+          .color(inkMuted)
+          .opacity(0.6)
+          .cursor(Cursor.notAllowed)
+          .hover(Style.borderColor(border).bg(surfaceAlt)),
+      )
+      .rule(
+        "mp-matrix-unit",
+        Style.fontSize(13.px).fontWeight(FontWeight.w700).color(ink).lineHeight(1.2),
+      )
+      .rule(
+        "mp-matrix-unit-active",
+        Style.color(brandDark),
+      )
+      .rule(
+        "mp-matrix-total",
+        Style.fontSize(11.px).color(inkMuted).lineHeight(1.25),
+      )
       // Field rows: fields share a row and wrap at 180px
       .rule(
         Selector.cls("mp-field-row").child(Selector.cls("mp-field")),
@@ -2035,7 +2223,9 @@ object AppTheme:
           .rule("mp-hero-title", Style.fontSize(24.px))
           .rule("mp-pd-media", Style.height(260.px).rounded(16.px))
           .rule("mp-pd-title", Style.fontSize(26.px))
-          .rule("mp-pd-price", Style.fontSize(28.px))
+          .rule("mp-pd-price", Style.fontSize(24.px))
+          .rule("mp-pd-path", Style.padding(14.px).gap(12.px))
+          .rule("mp-pd-quick", Style.padding(14.px))
           .rule("mp-studio-promo", Style.padding(24.px, 18.px).rounded(18.px))
           .rule("mp-studio-title", Style.fontSize(22.px))
           .rule("mp-studio-visual", Style.displayNone)

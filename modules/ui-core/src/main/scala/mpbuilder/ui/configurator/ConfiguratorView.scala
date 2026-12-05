@@ -7,7 +7,7 @@ import mpbuilder.artwork.*
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
-import mpbuilder.ui.components.{ArtworkComponents, BrowserPickedFile, ComboBox, CommonComponents, Controls}
+import mpbuilder.ui.components.{ArtworkComponents, BrowserPickedFile, ComboBox, CommonComponents, Controls, PriceMatrixView}
 import mpbuilder.ui.components.Icons
 import mpbuilder.ui.components.CommonComponents.*
 import mpbuilder.ui.theme.AppTheme.*
@@ -71,6 +71,7 @@ object ConfiguratorView:
           p(ctrl.i18n.t("cfg-subtitle")).style(mutedText.margin(0.px)),
         )
       else UI.empty,
+      lineModeBanner(ctrl),
       div.cssClass("mp-split-layout")(
         // Left: 5-step configuration & artwork form
         div.cssClass("mp-split-main")(
@@ -105,6 +106,8 @@ object ConfiguratorView:
       ),
       // Mobile / tablet: sticky bottom price dock (hidden on desktop)
       renderDock(ctrl, host),
+      // On-demand Quantity & Speed Price Matrix popup modal
+      renderPriceMatrixModal(ctrl),
     )
 
   // ── Step 1: Product Category & Quick-Start Presets ─────────────────────────
@@ -565,7 +568,15 @@ object ConfiguratorView:
 
       // Quantity pills + custom input + Artwork Versions
       div.style(Style.column.gap(8.px))(
-        label.style(labelStyle)(ctrl.i18n.t("cfg-quantity-label")),
+        div.style(rowBetween.flexWrap(FlexWrap.wrap))(
+          label.style(labelStyle)(ctrl.i18n.t("cfg-quantity-label")),
+          button
+            .cssClass("mp-btn mp-btn-ghost mp-btn-sm mp-matrix-trigger")
+            .onClick(ctrl.openPriceMatrix)(
+              Icons(Icons.Icon.Percent, 14),
+              span(ctrl.i18n.t("matrix-open-btn")),
+            ),
+        ),
         div.style(Style.row.flexWrap(FlexWrap.wrap).gap(6.px))(
           UI.fragment(
             standardQuantities.map { q =>
@@ -911,6 +922,33 @@ object ConfiguratorView:
       },
     )
 
+  // ── Quantity & Speed Price Matrix Popup Modal ──────────────────────────────
+
+  private def renderPriceMatrixModal(ctrl: ConfiguratorController): UI =
+    ctrl.priceMatrixOpen
+      .combineLatest(ctrl.priceMatrix)
+      .combineLatest(ctrl.draft)
+      .combineLatest(ctrl.quoteStatus)
+      .combineLatest(ctrl.i18n.language)
+      .render { case ((((isOpen, matStatus), d), qStatus), lang) =>
+        if !isOpen then UI.empty
+        else
+          val speedOpts = qStatus match
+            case QuoteStatus.Ready(res) => res.speedOptions
+            case _                      => Nil
+          PriceMatrixView.renderModal(
+            status = matStatus,
+            selectedQuantity = d.specs.quantity,
+            selectedSpeed = d.speed,
+            i18n = ctrl.i18n,
+            lang = lang,
+            subtitle = ctrl.i18n.t("matrix-subtitle"),
+            onSelect = (qty, speed) => ctrl.selectQuantityAndSpeed(qty, speed),
+            onClose = ctrl.closePriceMatrix,
+            speedOptions = speedOpts,
+          )
+      }
+
   // ── Step 5: Print Artwork Upload (Storefront Mode) ─────────────────────────
 
   private def renderArtworkCard(
@@ -1046,11 +1084,37 @@ object ConfiguratorView:
                     compact = false,
                     showDemoQuickAttach = true,
                   ),
+              artworkUploadIssue(ctrl, comp.key),
             )
           }*
         ),
         productionNoteField(ctrl),
       )
+
+  /** Explains why the last upload for `key` was rejected (format, size, unsafe content, throttling/other). */
+  private def artworkUploadIssue(ctrl: ConfiguratorController, key: ComponentKey): UI =
+    ctrl.artworkUploadIssues.render { issues =>
+      issues.get(key) match
+        case None => UI.empty
+        case Some(issue) =>
+          val message = issue match
+            case ArtworkUploadIssue.UnsupportedFormat(allowed) =>
+              ctrl.i18n.t("cfg-artwork-error-format", Dict("allowed" -> allowed.map(_.toUpperCase).mkString(", ")))
+            case ArtworkUploadIssue.TooLarge(maxMb) => ctrl.i18n.t("cfg-artwork-error-size", Dict("max" -> maxMb.toString))
+            case ArtworkUploadIssue.Unsafe          => ctrl.i18n.t("cfg-artwork-error-unsafe")
+            case ArtworkUploadIssue.Failed          => ctrl.i18n.t("cfg-artwork-error-generic")
+          message.render { text =>
+            div.cssClass("mp-artwork-upload-error").style(
+              Style
+                .padding(6.px, 10.px)
+                .rounded(8.px)
+                .bg(roseSoft)
+                .color(roseInk)
+                .border(1.px, roseBorder)
+                .fontSize(12.px),
+            )(s"⚠ $text")
+          }
+    }
 
   /** Optional free-text production instructions for this line (kept in its own ref so typing never re-renders the form). */
   private def productionNoteField(ctrl: ConfiguratorController): UI =
@@ -1087,6 +1151,7 @@ object ConfiguratorView:
           trimSize = d.specs.dimensions.finishedBoundingBox,
           pageCount = d.specs.binding.map(_.totalPages),
           designId = existing,
+          finishIds = comp.finishes.map(_.finishId),
         )
         div.cssClass("mp-design-online").style(
           Style.row.align(Alignment.center).justify(Justification.spaceBetween).gap(12.px).flexWrap(FlexWrap.wrap)
@@ -1291,7 +1356,27 @@ object ConfiguratorView:
       ),
     )
 
-  /** Add-to-cart button with idle → adding → added ✓ feedback. */
+  /** Banner shown while a cart line is re-opened: what saving will do, and a way out. */
+  private def lineModeBanner(ctrl: ConfiguratorController): UI =
+    ctrl.lineMode.render {
+      case None => UI.empty
+      case Some(mode) =>
+        val (icon, title, desc) = mode match
+          case _: CartLineMode.Edit => (Icons.Icon.Pencil, "cfg-line-edit-title", "cfg-line-edit-desc")
+          case _: CartLineMode.Copy => (Icons.Icon.Copy, "cfg-line-copy-title", "cfg-line-copy-desc")
+        div.cssClass("mp-cfg-line-banner").role("status")(
+          span.cssClass("mp-cfg-line-banner-icon")(Icons(icon, 18)),
+          div.style(Style.column.gap(2.px).flexGrow(1.0))(
+            div.style(Style.fontWeight(FontWeight.w700).fontSize(14.px))(ctrl.i18n.t(title)),
+            div.style(Style.fontSize(13.px).lineHeight(1.4))(ctrl.i18n.t(desc)),
+          ),
+          button
+            .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
+            .onClick(ctrl.leaveLineMode)(ctrl.i18n.t("cfg-line-cancel")),
+        )
+    }
+
+  /** Add-to-cart button with idle → adding → added ✓ feedback ("Save changes" while editing a cart line). */
   private def addToCartButton(
       ctrl: ConfiguratorController,
       feedback: CartFeedback,
@@ -1299,15 +1384,32 @@ object ConfiguratorView:
       compactLabel: Boolean,
       action: => Boolean < Async,
   ): UI =
-    val (cls, icon, key) = feedback match
-      case CartFeedback.Idle   => ("mp-btn-primary", Icons.Icon.Cart, if compactLabel then "cfg-dock-add" else "cfg-btn-add-cart")
-      case CartFeedback.Adding => ("mp-btn-primary", Icons.Icon.Clock, "cfg-btn-adding")
-      case CartFeedback.Added  => ("mp-btn-success", Icons.Icon.Check, "cfg-btn-added")
-    button
-      .cssClass(s"mp-btn $cls $size")
-      .disabled(feedback == CartFeedback.Adding)
-      .aria("live", "polite")
-      .onClick(ctrl.runAddToCart(action))(Icons(icon, 18), span(ctrl.i18n.t(key)))
+    ctrl.lineMode.render { mode =>
+      val editing = mode.exists(_.isInstanceOf[CartLineMode.Edit])
+      val (cls, icon, key) = (feedback, editing) match
+        case (CartFeedback.Idle, false)   => ("mp-btn-primary", Icons.Icon.Cart, if compactLabel then "cfg-dock-add" else "cfg-btn-add-cart")
+        case (CartFeedback.Idle, true)    => ("mp-btn-primary", Icons.Icon.Check, if compactLabel then "cfg-dock-save-line" else "cfg-btn-save-line")
+        case (CartFeedback.Adding, false) => ("mp-btn-primary", Icons.Icon.Clock, "cfg-btn-adding")
+        case (CartFeedback.Adding, true)  => ("mp-btn-primary", Icons.Icon.Clock, "cfg-btn-saving-line")
+        case (CartFeedback.Added, false)  => ("mp-btn-success", Icons.Icon.Check, "cfg-btn-added")
+        case (CartFeedback.Added, true)   => ("mp-btn-success", Icons.Icon.Check, "cfg-btn-saved-line")
+      button
+        .cssClass(s"mp-btn $cls $size")
+        .disabled(feedback == CartFeedback.Adding)
+        .aria("live", "polite")
+        .onClick(ctrl.runAddToCart(action))(Icons(icon, 18), span(ctrl.i18n.t(key)))
+    }
+
+  /** "Quick Order" for a new product; hidden while a cart line is re-opened (it belongs in the cart). */
+  private def quickOrderButton(ctrl: ConfiguratorController, cls: String, iconSize: Int, action: => Unit < Async): UI =
+    ctrl.lineMode.render {
+      case Some(_) => UI.empty
+      case None =>
+        button
+          .cssClass(s"mp-btn mp-btn-secondary $cls")
+          .style(Style.width(100.pct))
+          .onClick(ctrl.collapseDock.andThen(action))(Icons(Icons.Icon.Zap, iconSize), span(ctrl.i18n.t("cfg-btn-quick-order")))
+    }
 
   /** Host-specific call-to-action buttons (desktop sidebar & expanded mobile sheet). */
   private def renderCtas(
@@ -1321,9 +1423,7 @@ object ConfiguratorView:
       case sf: ConfiguratorHost.Storefront =>
         div.style(Style.column.gap(8.px))(
           addToCartButton(ctrl, feedback, "mp-btn-lg", compactLabel = false, sf.onAddToCart(d, res)),
-          button
-            .cssClass("mp-btn mp-btn-secondary mp-btn-lg")
-            .onClick(ctrl.collapseDock.andThen(sf.onQuickOrder(d, res)))(Icons(Icons.Icon.Zap, 17), span(ctrl.i18n.t("cfg-btn-quick-order"))),
+          quickOrderButton(ctrl, "mp-btn-lg", 17, sf.onQuickOrder(d, res)),
         )
       case ConfiguratorHost.Calculator(_, onRequestEmailOrder) =>
         button
@@ -1455,10 +1555,7 @@ object ConfiguratorView:
             renderQuoteFootnotes(ctrl, res, lang),
             host match
               case sf: ConfiguratorHost.Storefront =>
-                button
-                  .cssClass("mp-btn mp-btn-secondary")
-                  .style(Style.width(100.pct))
-                  .onClick(ctrl.collapseDock.andThen(sf.onQuickOrder(d, res)))(Icons(Icons.Icon.Zap, 16), span(ctrl.i18n.t("cfg-btn-quick-order")))
+                quickOrderButton(ctrl, "", 16, sf.onQuickOrder(d, res))
               case _: ConfiguratorHost.Calculator => UI.empty,
           ),
     )

@@ -37,19 +37,19 @@ echo "[docker] 1/3 Building backend assembly JAR..."
 
 echo "[docker] 2/3 Building frontend bundles (mode=$LINK_MODE)..."
 if [[ "$LINK_MODE" == "full" ]]; then
-  scripts/assemble-site.sh _site
+  ./scripts/dev.scala site out/site
 else
   ./mill '{ui,ui-admin,ui-calculator,ui-editor}.fastLinkJS'
-  rm -rf _site
-  mkdir -p _site/admin _site/calculator _site/editor
-  cp modules/ui/src/main/resources/index.html _site/
-  cp out/ui/fastLinkJS.dest/main.js _site/
-  cp modules/ui-admin/src/main/resources/index.html _site/admin/
-  cp out/ui-admin/fastLinkJS.dest/main.js _site/admin/
-  cp modules/ui-calculator/src/main/resources/* _site/calculator/
-  cp out/ui-calculator/fastLinkJS.dest/main.js _site/calculator/
-  cp modules/ui-editor/src/main/resources/index.html _site/editor/
-  cp out/ui-editor/fastLinkJS.dest/main.js _site/editor/
+  rm -rf out/site
+  mkdir -p out/site/admin out/site/calculator out/site/editor
+  cp modules/ui/src/main/resources/index.html out/site/
+  cp out/ui/fastLinkJS.dest/main.js out/site/
+  cp modules/ui-admin/src/main/resources/index.html out/site/admin/
+  cp out/ui-admin/fastLinkJS.dest/main.js out/site/admin/
+  cp modules/ui-calculator/src/main/resources/* out/site/calculator/
+  cp out/ui-calculator/fastLinkJS.dest/main.js out/site/calculator/
+  cp modules/ui-editor/src/main/resources/index.html out/site/editor/
+  cp out/ui-editor/fastLinkJS.dest/main.js out/site/editor/
 fi
 
 echo "[docker] 3/3 Building Docker images (${IMAGE_REGISTRY}/product-builder-{backend,web}:${IMAGE_TAG})..."

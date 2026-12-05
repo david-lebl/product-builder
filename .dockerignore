@@ -1,12 +1,12 @@
 # Keep Docker build contexts small and clean.
-# Only pre-built runtime artifacts (assembly JAR, _site, deploy/) are needed by the Dockerfiles.
+# Only pre-built runtime artifacts (assembly JAR, out/site, deploy/) are needed by the Dockerfiles.
 *
 !deploy/
 !deploy/**
-!_site/
-!_site/**
 !out/
 out/*
+!out/site/
+!out/site/**
 !out/backend/
 out/backend/*
 !out/backend/app/

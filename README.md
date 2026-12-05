@@ -66,7 +66,7 @@ All UI copy is available in **English and Czech**.
 | Language & build | Scala 3.9.0, Scala.js 1.22.0, Mill 1.1.3, JDK 25 |
 | Domain & effects | Kyo 1.0.0-RC7 (`kyo-core`, `kyo-combinators`: `Async`, `Abort`, `AtomicRef`, `Clock`), error-accumulating `Validation`, opaque types with smart constructors |
 | UI | Kyo UI 1.0.0-RC7 (`kyo-ui`, `kyo-i18n` Fluent bundles), cross-compiled to JVM (tests) and Scala.js |
-| Persistence | PostgreSQL 17 via `kyo-sql` (native wire driver + pool, typed JSONB columns), schema-per-context migrations |
+| Persistence | PostgreSQL 17 via `kyo-sql` (native wire driver + pool; relational tables, JSONB only for catalog/pricing configuration), schema-per-context migrations |
 | HTTP API | `kyo-http` typed routes + server (generated OpenAPI / Swagger UI), kyo-http client (JVM) / `fetch` (browser), `kyo-schema` JSON |
 | Testing | `kyo-test`, Kyo UI JVM render tests, `kyo-pod` throwaway PostgreSQL containers |
 | CI/CD | GitHub Actions → GitHub Pages (static demo) |
@@ -88,7 +88,7 @@ backend/
 │   └── 02-i-http/               kyo-http routes
 ├── backoffice/                  Staff RBAC BFF facade (+ 01-i-http-api /api/v1/admin, 02-i-http)
 ├── api-kernel/                  Shared transport helpers: error envelope, status mapping, health; kyo-http helpers (JVM)
-├── json/                        kyo-schema codecs (JSONB rows + HTTP wire)
+├── json/                        kyo-schema codecs (HTTP wire + JSONB documents)
 ├── platform/                    kyo-sql pool, migration runner, local blob storage (JVM)
 ├── sample/                      Showcase data, in-memory adapters, SampleShowcaseRuntime
 └── app/                         Composition root: --storage=memory|postgres, seeder, HTTP server
@@ -116,31 +116,30 @@ PostgreSQL schema per context**, each with its own migrations.
 
 ## Getting Started
 
-> Quick start: see **[HOW_TO_RUN.md](HOW_TO_RUN.md)** for the one-command [`scripts/dev.sh`](scripts/dev.sh) runner covering all frontend, backend, and PostgreSQL combinations.
+> Quick start: see **[HOW_TO_RUN.md](HOW_TO_RUN.md)** for the one-command [`scripts/dev.scala`](scripts/dev.scala) runner covering all frontend, backend, and PostgreSQL combinations.
 
 **Prerequisites:** Mill 1.1.3 (`./mill` wrapper included; it auto-downloads the JDK 25 pinned in `build.mill`,
-so any installed `java` works), and Docker (or Podman) for PostgreSQL and the database tests.
+so any installed `java` works), `scala-cli` (for [`scripts/dev.scala`](scripts/dev.scala)), and Docker
+(or Podman) for PostgreSQL and the database tests.
 
 ### Static demo (no backend)
 
 ```bash
-./mill ui.fastLinkJS
-mkdir -p dist && cp modules/ui/src/main/resources/index.html out/ui/fastLinkJS.dest/main.js dist/
-cd dist && python3 -m http.server 8000      # http://localhost:8000 (storefront), /#/admin (backoffice)
+./scripts/dev.scala frontend                # http://localhost:3000/ (storefront), /#/admin (backoffice), /admin/, /calculator/, /editor/
 ```
 
 ### API server
 
 ```bash
-./mill backend.app.run --storage=memory     # http://localhost:8080/docs (Swagger UI), /openapi.json
-
-docker compose up -d postgres
-DATABASE_URL=postgresql://localhost:5432/printcraft ./mill backend.app.run --storage=postgres
+./scripts/dev.scala backend                 # in-memory storage; http://localhost:8080/docs (Swagger UI), /openapi.json
+./scripts/dev.scala backend-db              # starts PostgreSQL via Docker Compose and runs with --storage=postgres
 ```
 
-On first boot the database is migrated and seeded with the showcase data. To point the SPA at the
-server, see **[docs/running-the-platform.md](docs/running-the-platform.md)**, which also covers all
-server options and demo logins.
+To run the frontend connected to the API server, use `./scripts/dev.scala frontend-api` (in-memory)
+or `./scripts/dev.scala fullstack` (PostgreSQL). On first boot the database is migrated and seeded
+with the showcase data. See **[HOW_TO_RUN.md](HOW_TO_RUN.md)** for all runner options and
+**[docs/running-the-platform.md](docs/running-the-platform.md)** for manual `./mill` commands,
+server flags, and demo logins.
 
 ### Tests
 
@@ -154,7 +153,7 @@ server options and demo logins.
 
 ## Documentation
 
-- **[HOW_TO_RUN.md](HOW_TO_RUN.md)**: one-command local development guide (`scripts/dev.sh`)
+- **[HOW_TO_RUN.md](HOW_TO_RUN.md)**: one-command local development guide (`scripts/dev.scala`)
 - **[docs/INDEX.md](docs/INDEX.md)**: master index of all documentation (start here)
 - **[PLAN.md](PLAN.md)**: goals and roadmap status; details in [docs_roadmap/platform_roadmap.md](docs_roadmap/platform_roadmap.md)
 - **[docs/backend-persistence-and-http-api.md](docs/backend-persistence-and-http-api.md)**: persistence, HTTP API and blob storage design

@@ -17,13 +17,14 @@ enum StorefrontError(val message: String):
   case CustomerFailure(error: CustomerError)           extends StorefrontError(error.message)
   case IdentityFailure(error: IdentityError)           extends StorefrontError(error.message)
   case ArtworkFailure(error: ArtworkError)             extends StorefrontError(error.message)
-  case BlobFailure(error: BlobError)                   extends StorefrontError(error.message)
   case OrderFailure(error: OrderError)                 extends StorefrontError(error.message)
   case ManufacturingFailure(error: ManufacturingError) extends StorefrontError(error.message)
   case PresetNotFound(categoryId: CategoryId, presetId: PresetId)
       extends StorefrontError(s"Preset '${presetId.value}' not found in category '${categoryId.value}'")
   case NotACustomerSession
-      extends StorefrontError("Authenticated principal is not a customer account")
+      extends StorefrontError("This requires signing in with a customer account")
+  case NotAShopperSession
+      extends StorefrontError("Staff sessions cannot use the storefront; continue as a guest or sign in as a customer")
   case OrderNotOwned(orderId: OrderId)
       extends StorefrontError(s"Order '${orderId.value}' does not belong to the signed-in customer")
   case OrderAlreadyAcceptedForArtwork(orderId: OrderId, status: OrderStatus)
@@ -32,6 +33,9 @@ enum StorefrontError(val message: String):
       extends StorefrontError(s"Payment method $method is not allowed: $reason")
   case UnsupportedCurrencyConversion(from: Currency, to: Currency)
       extends StorefrontError(s"Currency conversion from $from to $to is not supported")
+  case DraftArtworkNotOwned(artworkId: ArtworkId)
+      extends StorefrontError(s"Artwork '${artworkId.value}' is not a draft of this session")
+  case CompanyLookupFailure(error: CompanyLookupError) extends StorefrontError(error.message)
 
 /** Exchange rate quote returned by the storefront currency conversion service. */
 final case class ExchangeRateQuote(
@@ -59,7 +63,19 @@ final case class ArtworkUploadPayload(
     fontsEmbedded: Boolean = true,
     hasUnflattenedTransparency: Boolean = false,
     trimSizeOverride: Option[Dimension2D] = None,
-)
+):
+  def file: FileUpload = FileUpload(fileName, mimeType, sizeBytes, downloadUrl, previewUrl)
+
+  def extractedSpecs(trimSize: Dimension2D, pageCount: Int): ExtractedFileSpecs =
+    ExtractedFileSpecs(
+      resolutionDpi = resolutionDpi,
+      trimSize = trimSize,
+      bleed = NonNegativeMm.unsafe(bleedMm.max(0)),
+      colorSpace = colorSpace,
+      pageCount = pageCount,
+      fontsEmbedded = fontsEmbedded,
+      hasUnflattenedTransparency = hasUnflattenedTransparency,
+    )
 
 // ── Product Builder & Dual-Pricing Models ────────────────────────────────────
 
@@ -97,11 +113,84 @@ final case class ProductBuilderQuoteResult(
     localizedBreakdown: List[LocalizedChargeLine],
 )
 
+// ── Quantity & Speed Price Matrix (Tier Table) ───────────────────────────────
+
+/** One (quantity, speed) cell inside the Quantity & Speed Price Matrix. */
+final case class PriceMatrixCell(
+    speed: ManufacturingSpeed,
+    available: Boolean,
+    unavailableReason: Option[String],
+    netTotal: Money,
+    grossTotal: Money,
+    unitNet: Money,
+    unitGross: Money,
+)
+
+/** One quantity tier row in the Price Matrix, with cells for each manufacturing speed
+  * and the volume savings percentage relative to the smallest tier's per-piece net price.
+  */
+final case class PriceMatrixRow(
+    quantity: Quantity,
+    cells: List[PriceMatrixCell],
+    volumeMultiplier: BigDecimal,
+    savingsVsSmallestPercent: Option[BigDecimal],
+)
+
+/** Quantity × ManufacturingSpeed price comparison table for a product configuration. */
+final case class PriceMatrix(
+    currency: Currency,
+    speeds: List[ManufacturingSpeed],
+    rows: List[PriceMatrixRow],
+)
+
+object PriceMatrixTiers:
+
+  /** Canonical print-run ladder spanning single-piece large-format runs through high-volume offset runs. */
+  val Ladder: List[Int] = List(1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000)
+
+  /** Picks 5 stable quantity tiers suited to a product's typical run size (`anchorQty`).
+    *
+    *   - Sheet print (100–1,000 pcs): `100 / 250 / 500 / 1,000 / 2,500`
+    *   - Single-unit / large-format (1–5 pcs): `1 / 2 / 5 / 10 / 25`
+    *   - Other anchors: 5 ladder values nearest the anchor in log space, sorted ascending
+    */
+  def forAnchor(anchorQty: Int): List[Quantity] =
+    val clamped = anchorQty.max(1)
+    val ints: List[Int] =
+      if clamped >= 100 && clamped <= 1000 then List(100, 250, 500, 1000, 2500)
+      else if clamped <= 5 then List(1, 2, 5, 10, 25)
+      else
+        def dist(q: Int): Double = math.abs(math.log(q.toDouble) - math.log(clamped.toDouble))
+        (clamped :: Ladder).distinct.sortBy(dist).take(5).sorted
+    ints.map(Quantity.unsafe)
+
 // ── Auth Models ──────────────────────────────────────────────────────────────
 
-final case class AuthResult(
+/** The caller's storefront session (guest or signed-in customer) and, when signed in, their customer account. */
+final case class ShopperSession(
     session: AuthSession,
     customer: Option[CustomerView],
+):
+  def token: SessionToken = session.token
+  def isSignedIn: Boolean  = customer.isDefined
+  /** The signed-in person's name; empty for a guest. */
+  def displayName: String = session.displayName.fold("")(_.value)
+
+/** A successful sign-in: the customer's session, and the guest cart lines that could not join the customer's cart
+  * because it is in another currency (normally none).
+  */
+final case class SignedIn(session: ShopperSession, droppedCartLines: List[CartLine])
+
+/** A cart line re-opened in the configurator ("Edit" / "Copy as alternative"): the configuration that reproduces
+  * its frozen product, plus its speed, copies, attached artworks and production note.
+  */
+final case class CartLineConfiguration(
+    lineId: OrderLineId,
+    cmd: ConfigureProductCmd,
+    speed: ManufacturingSpeed,
+    copies: Quantity,
+    artworks: Map[ComponentKey, ArtworkSubmissionView],
+    productionNote: Option[String],
 )
 
 // ── Checkout & Order History Models ──────────────────────────────────────────
@@ -119,9 +208,9 @@ final case class QuickOrderItem(
     productionNote: Option[String] = None,
 )
 
-/** Checkout either consumes a shopping cart (clearing it on submit) or orders a single quick item. */
+/** Checkout either consumes the session shopper's cart (clearing it on submit) or orders a single quick item. */
 enum CheckoutSource:
-  case FromCart(cartId: CartId)
+  case FromCart
   case QuickSingleLine(item: QuickOrderItem)
 
 final case class CheckoutPrefill(
@@ -152,7 +241,6 @@ final case class CheckoutPreview(
 )
 
 final case class SubmitCheckoutCmd(
-    sessionToken: Option[SessionToken],
     source: CheckoutSource,
     customer: OrderCustomerSnapshot,
     billingAddress: Address,

@@ -29,9 +29,9 @@ object AuthModal:
   )
 
   private val demoAccounts: List[DemoAccount] = List(
-    DemoAccount("Print Shop Pro", "Gold · Net-14", "jan@printshoppro.cz", Some("12345678"), Some("CZ12345678")),
-    DemoAccount("MegaCorp", "Platinum · Custom", "petr@megacorp.cz", Some("11223344"), Some("CZ11223344")),
-    DemoAccount("Graphic Design Co.", "Silver", "marie@graphicdesign.cz", Some("87654321"), Some("CZ87654321")),
+    DemoAccount("Print Shop Pro", "Gold · Net-14", "jan@printshoppro.cz", Some("12345601"), Some("CZ12345601")),
+    DemoAccount("MegaCorp", "Platinum · Custom", "petr@megacorp.cz", Some("11223341"), Some("CZ11223341")),
+    DemoAccount("Graphic Design Co.", "Silver", "marie@graphicdesign.cz", Some("87654326"), Some("CZ87654326")),
     DemoAccount("Local Print", "Standard", "eva@localprint.cz", None, None),
   )
 
@@ -63,6 +63,7 @@ object AuthModal:
           _    <- busyRef.set(true)
           kind <- idKindRef.get
           raw  <- idInputRef.get.map(_.trim)
+          lang <- state.i18n.currentLanguage
           idEither: Either[String, LoginIdentifier] = kind match
             case IdKind.Email =>
               EmailAddress(raw).toEither.left.map(_.mkString(", ")).map(LoginIdentifier.Email.apply)
@@ -73,11 +74,11 @@ object AuthModal:
           _ <- idEither match
                  case Left(msg) => errorRef.set(Some(msg))
                  case Right(ident) =>
-                   Abort.run[StorefrontError](state.client.requestCustomerOtp(ident)).flatMap {
+                   Abort.run[StorefrontError](state.client.requestCustomerOtp(ident, lang)).flatMap {
                      case Result.Success(ch) =>
                        for
                          _       <- challengeRef.set(Some(ch))
-                         codeOpt <- state.client.demoOtpCode(ch.challengeId)
+                         codeOpt <- state.demoOtpCode(ch.challengeId)
                          _       <- demoOtpRef.set(codeOpt)
                        yield ()
                      case Result.Failure(err) => errorRef.set(Some(err.message))
@@ -96,7 +97,7 @@ object AuthModal:
                  case (None, _) => errorRef.set(Some("No active OTP challenge"))
                  case (_, Left(errs)) => errorRef.set(Some(errs.mkString(", ")))
                  case (Some(ch), Right(code)) =>
-                   Abort.run[StorefrontError](state.client.verifyOtp(ch.challengeId, code)).flatMap {
+                   Abort.run[StorefrontError](state.sessionToken.map(state.client.verifyOtp(_, ch.challengeId, code))).flatMap {
                      case Result.Success(res) =>
                        for
                          _ <- challengeRef.set(None)
@@ -120,7 +121,7 @@ object AuthModal:
                  case (Left(e), _) => errorRef.set(Some(e.mkString(", ")))
                  case (_, Left(e)) => errorRef.set(Some(e.mkString(", ")))
                  case (Right(email), Right(pass)) =>
-                   Abort.run[StorefrontError](state.client.loginWithPassword(email, pass)).flatMap {
+                   Abort.run[StorefrontError](state.sessionToken.map(state.client.loginWithPassword(_, email, pass))).flatMap {
                      case Result.Success(res) => state.completeAuth(res)
                      case Result.Failure(err) => errorRef.set(Some(err.message))
                      case Result.Panic(ex)    => errorRef.set(Some(Option(ex.getMessage).getOrElse("Login error")))
@@ -182,12 +183,12 @@ object AuthModal:
                                 ),
                               button
                                 .cssClass(if idKind == IdKind.Ico then "mp-pill-active" else "mp-pill")
-                                .onClick(idKindRef.set(IdKind.Ico).andThen(idInputRef.set("12345678")))(
+                                .onClick(idKindRef.set(IdKind.Ico).andThen(idInputRef.set("12345601")))(
                                   state.i18n.t("auth-id-ico"),
                                 ),
                               button
                                 .cssClass(if idKind == IdKind.Dic then "mp-pill-active" else "mp-pill")
-                                .onClick(idKindRef.set(IdKind.Dic).andThen(idInputRef.set("CZ12345678")))(
+                                .onClick(idKindRef.set(IdKind.Dic).andThen(idInputRef.set("CZ12345601")))(
                                   state.i18n.t("auth-id-dic"),
                                 ),
                             ),
@@ -196,7 +197,7 @@ object AuthModal:
                             input
                               .cssClass("mp-input")
                               .value(idInputRef)
-                              .placeholder("jan@printshoppro.cz / 12345678 / CZ12345678"),
+                              .placeholder("jan@printshoppro.cz / 12345601 / CZ12345601"),
                           ),
                           button
                             .cssClass("mp-btn mp-btn-primary mp-btn-lg")

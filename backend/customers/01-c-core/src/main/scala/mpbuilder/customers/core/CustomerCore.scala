@@ -93,16 +93,16 @@ private[customers] final case class Customer(
     )
 
   def updateProfile(cmd: UpdateCustomerProfileCmd, at: Instant): Either[CustomerError, Customer] =
-    val isB2B = segment == CustomerSegment.Business || segment == CustomerSegment.Agency
+    val isB2B = segment.isB2b
     if isB2B && cmd.company.isEmpty then Left(CustomerError.CompanyProfileRequired(segment))
     else if !isB2B && cmd.additionalContacts.exists(_.nonEmpty) then
       Left(CustomerError.MultipleContactsNotAllowed(segment))
-    else
+    else Customer.normalizeCompany(cmd.company, cmd.billingAddress).map { nextCompany =>
       val nextContacts = cmd.additionalContacts.getOrElse(additionalContacts)
       val nextShipping = cmd.shippingAddresses.getOrElse(shippingAddresses)
       val nextDefIdx   = normalizeDefaultIndex(nextShipping, cmd.defaultShippingIndex.orElse(defaultShippingIndex))
       val diffs = List(
-        Option.when(cmd.company != company)("company details"),
+        Option.when(nextCompany != company)("company details"),
         Option.when(cmd.contact != contact)("primary contact"),
         Option.when(nextContacts != additionalContacts)(s"additional contacts (${nextContacts.size})"),
         Option.when(cmd.billingAddress != billingAddress)("billing address"),
@@ -110,18 +110,17 @@ private[customers] final case class Customer(
         Option.when(cmd.tags != tags)("tags"),
       ).flatten
       val summary = if diffs.nonEmpty then s"Updated ${diffs.mkString(", ")}" else "Profile saved (no field changes)"
-      Right(
-        copy(
-          company = cmd.company,
-          contact = cmd.contact,
-          billingAddress = cmd.billingAddress,
-          shippingAddresses = nextShipping,
-          defaultShippingIndex = nextDefIdx,
-          additionalContacts = nextContacts,
-          tags = cmd.tags,
-          auditLog = appendAudit("ProfileUpdated", summary, cmd.actor, at),
-        )
+      copy(
+        company = nextCompany,
+        contact = cmd.contact,
+        billingAddress = cmd.billingAddress,
+        shippingAddresses = nextShipping,
+        defaultShippingIndex = nextDefIdx,
+        additionalContacts = nextContacts,
+        tags = cmd.tags,
+        auditLog = appendAudit("ProfileUpdated", summary, cmd.actor, at),
       )
+    }
 
   def updateAddresses(cmd: UpdateCustomerAddressesCmd, at: Instant): Customer =
     val nextDefIdx = normalizeDefaultIndex(cmd.shippingAddresses, cmd.defaultShippingIndex)
@@ -194,25 +193,24 @@ private[customers] final case class Customer(
 
 private[customers] object Customer:
   def register(cmd: RegisterCustomerCmd, now: Instant): Either[CustomerError, Customer] =
-    val isB2B = cmd.segment == CustomerSegment.Business || cmd.segment == CustomerSegment.Agency
+    val isB2B = cmd.segment.isB2b
     if isB2B && cmd.company.isEmpty then
       Left(CustomerError.CompanyProfileRequired(cmd.segment))
     else if !isB2B && cmd.additionalContacts.nonEmpty then
       Left(CustomerError.MultipleContactsNotAllowed(cmd.segment))
-    else
+    else normalizeCompany(cmd.company, cmd.billingAddress).map { company =>
       val initialStatus =
         if cmd.segment == CustomerSegment.Individual then CustomerStatus.Active
         else CustomerStatus.PendingApproval
       val normDefIdx =
         if cmd.shippingAddresses.isEmpty then None
         else cmd.defaultShippingIndex.filter(i => i >= 0 && i < cmd.shippingAddresses.size).orElse(Some(0))
-      Right(
-        Customer(
+      Customer(
           id = cmd.id,
           segment = cmd.segment,
           status = initialStatus,
           tier = CustomerTier.Standard,
-          company = cmd.company,
+          company = company,
           contact = cmd.contact,
           billingAddress = cmd.billingAddress,
           shippingAddresses = cmd.shippingAddresses,
@@ -231,15 +229,55 @@ private[customers] object Customer:
             )
           ),
         )
-      )
+    }
+
+  /** Company identifiers normalised for the billing country (Czech IČO / DIČ must be valid). */
+  def normalizeCompany(company: Option[CompanyProfile], billing: Address): Either[CustomerError, Option[CompanyProfile]] =
+    company match
+      case None    => Right(None)
+      case Some(c) => CzechBusinessIds.normalizeProfile(c, billing.countryCode.value).map(Some(_))
 
 private[customers] trait CustomerRepository:
   def findById(id: CustomerId): Option[Customer] < Async
   def findByEmail(email: EmailAddress): Option[Customer] < Async
   def findByRegistrationNumber(regNo: NonEmptyString): Option[Customer] < Async
   def findByVatId(vatId: NonEmptyString): Option[Customer] < Async
-  def listAll: List[Customer] < Async = Kyo.lift(Nil)
+
+  /** Customers matching `filter` (semantics: [[CustomerSearch.matches]]), newest first. */
+  def search(filter: CustomerFilter): List[Customer] < Async
   def save(customer: Customer): Unit < Async
+
+/** The reference semantics of [[CustomerFilter]]. In-memory adapters apply it directly; the Postgres adapter
+  * translates it to SQL and must agree with it (checked by the repository contract spec).
+  */
+private[customers] object CustomerSearch:
+  /** The free-text needle: trimmed, lower-cased, `None` when blank. */
+  def needle(filter: CustomerFilter): Option[String] = filter.query.map(_.trim.toLowerCase).filter(_.nonEmpty)
+
+  /** Free text matches (case-insensitive substring) the id, primary & additional contacts' name and e-mail,
+    * company name, IČO, DIČ and tags.
+    */
+  def matches(filter: CustomerFilter)(c: Customer): Boolean =
+    filter.status.forall(_ == c.status) &&
+      filter.segment.forall(_ == c.segment) &&
+      filter.tier.forall(_ == c.tier) &&
+      needle(filter).forall { q =>
+        def contact(p: ContactPerson) =
+          p.email.value.toLowerCase.contains(q) || s"${p.firstName.value} ${p.lastName.value}".toLowerCase.contains(q)
+        c.id.value.toLowerCase.contains(q) ||
+        contact(c.contact) ||
+        c.additionalContacts.exists(contact) ||
+        c.company.exists(co =>
+          co.legalName.value.toLowerCase.contains(q) ||
+            co.registrationNumber.value.toLowerCase.contains(q) ||
+            co.vatId.exists(_.value.toLowerCase.contains(q))
+        ) ||
+        c.tags.exists(_.toLowerCase.contains(q))
+      }
+
+  /** In-memory reference implementation of [[CustomerRepository.search]]. */
+  def apply(filter: CustomerFilter, customers: Iterable[Customer]): List[Customer] =
+    customers.filter(matches(filter)).toList.sortBy(c => (c.createdAt, c.id.value))(using Ordering[(Instant, String)].reverse)
 
 private[customers] final class CustomerServiceLive(
     repo: CustomerRepository,
@@ -249,6 +287,8 @@ private[customers] final class CustomerServiceLive(
   override def register(cmd: RegisterCustomerCmd): CustomerView < (Async & Abort[CustomerError]) =
     for
       now      <- Effects.now
+      sameId   <- repo.findById(cmd.id)
+      _        <- Effects.failWhen(sameId.isDefined)(CustomerError.CustomerIdAlreadyExists(cmd.id))
       existing <- repo.findByEmail(cmd.contact.email)
       _        <- Effects.failWhen(existing.isDefined)(CustomerError.EmailAlreadyRegistered(cmd.contact.email))
       customer <- (Customer.register(cmd, now)).orAbort
@@ -269,32 +309,7 @@ private[customers] final class CustomerServiceLive(
     lookup.someOrFail(new CustomerError.NotFoundByIdentifier(identifier)).map(_.toView)
 
   override def listCustomers(filter: CustomerFilter = CustomerFilter()): List[CustomerView] < Async =
-    repo.listAll.map { all =>
-      val q = filter.query.map(_.trim.toLowerCase).filter(_.nonEmpty)
-      all
-        .filter { c =>
-          filter.status.forall(_ == c.status) &&
-          filter.segment.forall(_ == c.segment) &&
-          filter.tier.forall(_ == c.tier) &&
-          q.forall { needle =>
-            c.id.value.toLowerCase.contains(needle) ||
-            c.contact.email.value.toLowerCase.contains(needle) ||
-            s"${c.contact.firstName.value} ${c.contact.lastName.value}".toLowerCase.contains(needle) ||
-            c.additionalContacts.exists(ac =>
-              ac.email.value.toLowerCase.contains(needle) ||
-                s"${ac.firstName.value} ${ac.lastName.value}".toLowerCase.contains(needle)
-            ) ||
-            c.company.exists(co =>
-              co.legalName.value.toLowerCase.contains(needle) ||
-                co.registrationNumber.value.toLowerCase.contains(needle) ||
-                co.vatId.exists(_.value.toLowerCase.contains(needle))
-            ) ||
-            c.tags.exists(_.toLowerCase.contains(needle))
-          }
-        }
-        .sortBy(_.createdAt)(using Ordering[Instant].reverse)
-        .map(_.toView)
-    }
+    repo.search(filter).map(_.map(_.toView))
 
   override def approve(id: CustomerId, actor: CustomerActor = CustomerActor.System): CustomerView < (Async & Abort[CustomerError]) =
     for
