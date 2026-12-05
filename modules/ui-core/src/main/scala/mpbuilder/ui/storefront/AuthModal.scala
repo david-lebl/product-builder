@@ -63,6 +63,7 @@ object AuthModal:
           _    <- busyRef.set(true)
           kind <- idKindRef.get
           raw  <- idInputRef.get.map(_.trim)
+          lang <- state.i18n.currentLanguage
           idEither: Either[String, LoginIdentifier] = kind match
             case IdKind.Email =>
               EmailAddress(raw).toEither.left.map(_.mkString(", ")).map(LoginIdentifier.Email.apply)
@@ -73,7 +74,7 @@ object AuthModal:
           _ <- idEither match
                  case Left(msg) => errorRef.set(Some(msg))
                  case Right(ident) =>
-                   Abort.run[StorefrontError](state.client.requestCustomerOtp(ident)).flatMap {
+                   Abort.run[StorefrontError](state.client.requestCustomerOtp(ident, lang)).flatMap {
                      case Result.Success(ch) =>
                        for
                          _       <- challengeRef.set(Some(ch))

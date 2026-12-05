@@ -198,7 +198,7 @@ private[identity] trait TokenGenerator:
   def generateSalt: String < Async
 
 private[identity] trait OtpDeliveryPort:
-  def sendOtp(challengeId: OtpChallengeId, principal: Principal, code: OtpCode): Unit < Async
+  def sendOtp(challengeId: OtpChallengeId, principal: Principal, code: OtpCode, language: Language, ttl: Duration): Unit < Async
 
 /** Outbound ACL port to resolve customer accounts by Email / IČO / DIČ without depending on `customers`. */
 private[identity] trait CustomerAccountLookupPort:
@@ -246,7 +246,10 @@ private[identity] final class IdentityServiceLive(
       sess <- issueSession(cred.principal, AuthMethod.Password, now)
     yield sess
 
-  override def requestCustomerOtp(identifier: LoginIdentifier): OtpChallengeView < (Async & Abort[IdentityError]) =
+  override def requestCustomerOtp(
+      identifier: LoginIdentifier,
+      language: Language = Language.En,
+  ): OtpChallengeView < (Async & Abort[IdentityError]) =
     for
       now      <- Effects.now
       resolved <- customerLookup.resolveCustomer(identifier).someOrFail(IdentityError.AccountNotFound(identifier))
@@ -267,7 +270,7 @@ private[identity] final class IdentityServiceLive(
                     consumed = false,
                   )
       _        <- otps.save(challenge)
-      _        <- otpDelivery.sendOtp(cid, resolved.principal, code)
+      _        <- otpDelivery.sendOtp(cid, resolved.principal, code, language, config.otpTtl)
       _        <- eventBus.publish(OtpRequested(cid, resolved.principal, now))
     yield challenge.toView
 

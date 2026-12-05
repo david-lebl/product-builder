@@ -273,6 +273,30 @@ object EmailTemplates:
           ) ++ link(order),
         )
 
+      case NotificationContent.LoginOtp(code, expiresInMinutes) =>
+        val expiryCs =
+          if expiresInMinutes == 1 then "1 minutu"
+          else if expiresInMinutes >= 2 && expiresInMinutes <= 4 then s"$expiresInMinutes minuty"
+          else s"$expiresInMinutes minut"
+        val expiryEn = if expiresInMinutes == 1 then "1 minute" else s"$expiresInMinutes minutes"
+        Mail(
+          subject =
+            if isCs then s"Váš přihlašovací kód: $code"
+            else s"Your sign-in code: $code",
+          heading = if isCs then "Přihlašovací kód" else "Your sign-in code",
+          blocks = List(
+            Block.Para(
+              if isCs then s"Pro přihlášení do svého účtu zadejte tento jednorázový kód. Kód je platný $expiryCs."
+              else s"Use this one-time code to sign in to your account. It expires in $expiryEn."
+            ),
+            Block.Callout(if isCs then "Jednorázový kód" else "One-time code", code),
+            Block.Para(
+              if isCs then "Pokud jste o přihlášení nežádali, můžete tento e-mail bezpečně ignorovat."
+              else "If you did not request this code, you can safely ignore this e-mail."
+            ),
+          ),
+        )
+
   // ── Shared wording ─────────────────────────────────────────────────────────
 
   private final case class Labels(

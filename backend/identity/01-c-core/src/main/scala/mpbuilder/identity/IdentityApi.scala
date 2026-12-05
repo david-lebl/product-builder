@@ -175,7 +175,7 @@ trait IdentityService:
   def startGuestSession: AuthSession < Async
   def registerPasswordCredential(cmd: RegisterPasswordCmd): Unit < (Async & Abort[IdentityError])
   def loginWithPassword(email: EmailAddress, rawPassword: NonEmptyString): AuthSession < (Async & Abort[IdentityError])
-  def requestCustomerOtp(identifier: LoginIdentifier): OtpChallengeView < (Async & Abort[IdentityError])
+  def requestCustomerOtp(identifier: LoginIdentifier, language: Language = Language.En): OtpChallengeView < (Async & Abort[IdentityError])
   def verifyOtp(challengeId: OtpChallengeId, code: OtpCode): AuthSession < (Async & Abort[IdentityError])
   def validateSession(token: SessionToken): AuthSession < (Async & Abort[IdentityError])
   def logout(token: SessionToken): Unit < Async

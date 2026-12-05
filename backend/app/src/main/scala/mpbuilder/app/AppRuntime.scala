@@ -121,7 +121,7 @@ object AppRuntime:
       val catalog   = CatalogDb.service(db)
       val customers = CustomersDb.service(db, bus)
       val artwork   = ArtworkDb.service(db, bus, blobs, storagePolicy)
-      val identity  = IdentityWiring.postgres(db, customers, bus)
+      val identity  = IdentityWiring.postgres(db, customers, bus, notificationRenderer, notificationSender)
       val pricing   = PricingDb.service(db, bus, manufacturing.currentCapacity.map(DomainBridges.toDynamicPricingContext(_)))
       val ids       = new PostgresIdSequence(db)
       PostgresServices(

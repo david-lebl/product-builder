@@ -98,6 +98,8 @@ enum NotificationContent:
   case OrderCancelled(order: OrderRef, reason: String)
   case ArtworkChangesRequested(order: OrderRef, item: String, notes: String)
   case ArtworkRejected(order: OrderRef, item: String, reason: String)
+  /** Passwordless sign-in one-time code. Delivered directly (never stored in the persistent outbox). */
+  case LoginOtp(code: String, expiresInMinutes: Int)
 
   def kind: NotificationKind = this match
     case _: OrderReceived           => NotificationKind.OrderReceived
@@ -110,10 +112,11 @@ enum NotificationContent:
     case _: OrderCancelled          => NotificationKind.OrderCancelled
     case _: ArtworkChangesRequested => NotificationKind.ArtworkChangesRequested
     case _: ArtworkRejected         => NotificationKind.ArtworkRejected
+    case _: LoginOtp                => NotificationKind.LoginOtp
 
 enum NotificationKind:
   case OrderReceived, PaymentReceived, OrderAccepted, OrderOnHold, OrderResumed, ReadyForPickup, OrderDispatched,
-    OrderCancelled, ArtworkChangesRequested, ArtworkRejected
+    OrderCancelled, ArtworkChangesRequested, ArtworkRejected, LoginOtp
 
 // ── Rendered channel payload ─────────────────────────────────────────────────
 

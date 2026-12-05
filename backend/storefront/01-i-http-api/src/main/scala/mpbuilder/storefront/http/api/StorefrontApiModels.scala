@@ -49,7 +49,7 @@ final case class PriceMatrixRequest(
 )
 
 final case class PasswordLoginRequest(email: EmailAddress, password: NonEmptyString)
-final case class OtpRequest(identifier: LoginIdentifier)
+final case class OtpRequest(identifier: LoginIdentifier, language: Language = Language.En)
 final case class OtpVerifyRequest(challengeId: OtpChallengeId, code: OtpCode)
 
 final case class AddToCartRequest(
