@@ -16,6 +16,10 @@ import mpbuilder.identity.IdentityService
 import mpbuilder.identity.db.IdentityDb
 import mpbuilder.identity.wiring.IdentityWiring
 import mpbuilder.manufacturing.sample.ManufacturingSampleWiring
+import mpbuilder.notifications.{NotificationRenderer, NotificationSender, NotificationService}
+import mpbuilder.notifications.db.NotificationsDb
+import mpbuilder.notifications.events.{CustomerNotificationHandler, DispatchMode}
+import mpbuilder.notifications.templates.{BrandingSettings, EmailNotificationRenderer}
 import mpbuilder.ordering.db.OrderingDb
 import mpbuilder.ordering.wiring.OrderingWiring
 import mpbuilder.platform.blob.LocalFileBlobStorage
@@ -31,6 +35,8 @@ final case class AppRuntime(
     storefront: StorefrontFacade,
     backoffice: BackofficeFacade,
     identity: IdentityService,
+    /** Customer notification outbox; `Main` runs its background dispatcher. */
+    notifications: NotificationService,
     blobs: BlobStorage,
     storageLabel: String,
     readiness: () => Unit < (Async & Abort[String]),
@@ -46,6 +52,7 @@ object AppRuntime:
     PricingDb.migrations,
     OrderingDb.migrations,
     ArtworkDb.migrations,
+    NotificationsDb.migrations,
   )
 
   /** The registry behind company autofill: ARES (answers cached for 6 hours) or the offline fixtures. */
@@ -63,9 +70,11 @@ object AppRuntime:
         blobStorage = BlobStorage.inMemory(publicBaseUrl = Some(cfg.blobPublicBaseUrl), maxBytes = policy.maxFileBytes),
         storagePolicy = policy,
         companyRegistry = registry,
+        notificationRenderer = new EmailNotificationRenderer(cfg.branding),
+        notificationSender = NotificationSender.logging,
       )
     }.map { rt =>
-      AppRuntime(rt.storefront, rt.backoffice, rt.identity, rt.blobs, "memory", () => ())
+      AppRuntime(rt.storefront, rt.backoffice, rt.identity, rt.notifications, rt.blobs, "memory", () => ())
     }
 
   // ── Mode B: PostgreSQL persistence ─────────────────────────────────────────
@@ -76,6 +85,7 @@ object AppRuntime:
       eventBus: EventBus,
       blobs: BlobStorage,
       identity: IdentityService,
+      notifications: NotificationService,
       storefront: StorefrontFacade,
       backoffice: BackofficeFacade,
   )
@@ -85,15 +95,22 @@ object AppRuntime:
       blobs: BlobStorage,
       storagePolicy: ArtworkStoragePolicy,
       companyRegistry: CompanyRegistry = SampleCompanyRegistry.registry,
+      notificationRenderer: NotificationRenderer = new EmailNotificationRenderer(BrandingSettings()),
+      notificationSender: NotificationSender = NotificationSender.logging,
   )(using Frame): PostgresServices < Sync =
     for
       bus           <- EventBus.init
       manufacturing <- ManufacturingSampleWiring.service(bus)
+      ordering       = OrderingDb.services(db, bus)
+      notifications  = NotificationsDb.service(db, notificationRenderer, notificationSender)
+      // Handlers only enqueue; `Main` runs the dispatcher that sends (and retries) in the background.
+      _             <- CustomerNotificationHandler
+                         .register(bus, notifications, ordering.orders, ordering.checkoutOptions, DispatchMode.Background)
+                         .orPanic
     yield
       val catalog   = CatalogDb.service(db)
       val customers = CustomersDb.service(db, bus)
       val artwork   = ArtworkDb.service(db, bus, blobs, storagePolicy)
-      val ordering  = OrderingDb.services(db, bus)
       val identity  = IdentityWiring.postgres(db, customers, bus)
       val pricing   = PricingDb.service(db, bus, manufacturing.currentCapacity.map(DomainBridges.toDynamicPricingContext(_)))
       val ids       = new PostgresIdSequence(db)
@@ -102,6 +119,7 @@ object AppRuntime:
         bus,
         blobs,
         identity,
+        notifications,
         StorefrontFacade.make(
           catalog, pricing, customers, identity, artwork, ordering.carts, ordering.checkoutOptions, ordering.orders,
           manufacturing, ids, companyRegistry,
@@ -142,12 +160,15 @@ object AppRuntime:
                new LocalFileBlobStorage(cfg.blobDir, Some(cfg.blobPublicBaseUrl), policy.maxFileBytes),
                policy,
                registry,
+               new EmailNotificationRenderer(cfg.branding),
+               NotificationSender.logging,
              )
       _   <- Effects.when(cfg.seed)(seedIfEmpty(db, svc.identity))
     yield AppRuntime(
       svc.storefront,
       svc.backoffice,
       svc.identity,
+      svc.notifications,
       svc.blobs,
       "postgres",
       () =>

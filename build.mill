@@ -381,6 +381,15 @@ object backend extends Module {
         )
       }
     }
+
+    /** Outbound PostgreSQL persistence adapter (kyo-sql) for the `notifications` outbox. */
+    object `02-o-db` extends BackendDbModule {
+      def baseDir    = backendDir / "notifications" / "02-o-db"
+      def moduleDeps = Seq(backend.notifications.`01-c-core`.jvm, backend.platform, backend.json.jvm)
+      object test extends DbTests {
+        def moduleDeps = super.moduleDeps ++ Seq(backend.platform.test)
+      }
+    }
   }
 
   /** Storefront BFF / Application Orchestration Facade (depends ONLY on public context APIs). */
@@ -544,6 +553,7 @@ object backend extends Module {
       backend.ordering.`01-c-core`.jvm,
       backend.manufacturing.`01-c-core`.jvm,
       backend.design.`01-c-core`.jvm,
+      backend.notifications.`01-c-core`.jvm,
     )
     object jvm extends BackendJvmModule {
       def baseDir    = dir
@@ -565,6 +575,7 @@ object backend extends Module {
         backend.ordering.`01-c-core`.js,
         backend.manufacturing.`01-c-core`.js,
         backend.design.`01-c-core`.js,
+        backend.notifications.`01-c-core`.js,
       )
       def mvnDeps = backendCoreDeps ++ backendJsExtraDeps ++ jsonDeps
     }
@@ -612,6 +623,7 @@ object backend extends Module {
       backend.identity.`02-o-db`,
       backend.ordering.`02-o-db`,
       backend.artwork.`02-o-db`,
+      backend.notifications.`02-o-db`,
     )
     def mvnDeps = backendCoreDeps ++ dbDeps ++ httpDeps
     def mainClass = Some("mpbuilder.app.Main")

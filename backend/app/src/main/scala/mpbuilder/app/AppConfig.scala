@@ -4,6 +4,7 @@ import kyo.*
 import mpbuilder.api.server.RateLimit
 import mpbuilder.app.http.HttpConfig
 import mpbuilder.artwork.ArtworkStoragePolicy
+import mpbuilder.notifications.templates.BrandingSettings
 import mpbuilder.platform.db.DbConfig
 import mpbuilder.shared.Effects
 
@@ -36,6 +37,7 @@ final case class AppConfig(
     sessionRateLimit: RateLimit = RateLimit.guestSessions,
     /** Offline fixtures unless configured: the CLI / `COMPANY_REGISTRY` default to ARES. */
     companyRegistry: CompanyRegistryMode = CompanyRegistryMode.Sample,
+    branding: BrandingSettings = BrandingSettings(),
 )
 
 object AppConfig:
@@ -43,10 +45,10 @@ object AppConfig:
   val usage: String =
     """Usage: backend.app.run [--storage=memory|postgres] [--port=8080] [--host=0.0.0.0]
       |                       [--blob-dir=./data/blobs] [--cors=https://shop.example] [--no-seed]
-      |                       [--company-registry=ares|sample]
+      |                       [--company-registry=ares|sample] [--storefront-url=https://shop.example]
       |
       |Environment (flags win): STORAGE, PORT, HOST, BLOB_DIR, BLOB_PUBLIC_BASE_URL, CORS_ORIGINS (`*` or one origin),
-      |                         COMPANY_REGISTRY,
+      |                         COMPANY_REGISTRY, STOREFRONT_URL,
       |                         DATABASE_URL (postgresql://host:5432/db), DATABASE_USER, DATABASE_PASSWORD, DATABASE_POOL_SIZE
       |""".stripMargin
 
@@ -99,5 +101,8 @@ object AppConfig:
         blobPublicBaseUrl = setting("blob-public-base-url", "BLOB_PUBLIC_BASE_URL", "/api/v1/blobs"),
         seed = !flags.contains("no-seed"),
         companyRegistry = reg,
+        branding = BrandingSettings(
+          accountUrl = flags.get("storefront-url").orElse(env.get("STOREFRONT_URL")).map(u => s"${u.stripSuffix("/")}/#/account"),
+        ),
       )
     }
