@@ -33,15 +33,20 @@ Both the static SPAs and `/api/v1/*` are served under **one hostname** (`https:/
 
 ---
 
-## Branch & Image Tag Strategy
+## Branch & Image Tag Strategy (Manual Confirmation)
 
-GitHub Actions ([publish-images.yml](../.github/workflows/publish-images.yml)) automatically builds multi-arch (`linux/amd64` + `linux/arm64`) Docker images and pushes them to **GitHub Container Registry (`ghcr.io`)**:
+To save GitHub Actions compute minutes and container registry storage, Docker images are **only built and pushed when you manually trigger** [publish-images.yml](../.github/workflows/publish-images.yml) (nothing runs automatically on `git push`).
 
-| Git Branch | Environment | Published Image Tags |
+How to publish a new build:
+1. Open **GitHub → Actions → Publish Docker Images (GHCR) → Run workflow**.
+2. Select the branch (`develop` for staging, `main` for production) and leave `target` on `auto` (or override it).
+3. Click **Run workflow** to confirm — CI runs tests, builds multi-arch (`linux/amd64` + `linux/arm64`) images, and pushes them to **GitHub Container Registry (`ghcr.io`)**:
+
+| Branch / Target | Environment | Published Image Tags |
 |---|---|---|
-| `develop` | **Staging** | `:staging`, `:staging-<short-sha>` |
-| `main` | **Production** | `:prod`, `:latest`, `:prod-<short-sha>` |
-| Other (manual dispatch) | Ad-hoc test | `:sha-<short-sha>` (plus optional custom tag) |
+| `develop` (`target=auto` or `staging`) | **Staging** | `:staging`, `:staging-<short-sha>` |
+| `main` (`target=auto` or `prod`) | **Production** | `:prod`, `:latest`, `:prod-<short-sha>` |
+| Other branch (`target=auto`) | Ad-hoc test | `:sha-<short-sha>` (plus optional `extra_tag`) |
 
 Images:
 - `ghcr.io/david-lebl/product-builder-backend`

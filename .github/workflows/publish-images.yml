@@ -1,14 +1,22 @@
 name: Publish Docker Images (GHCR)
 
-# Branch strategy:
-#   - `develop` -> Staging images (`:staging`, `:staging-<short-sha>`)
-#   - `main`    -> Production images (`:prod`, `:latest`, `:prod-<short-sha>`)
-#   - Manual `workflow_dispatch` on any other branch -> `:sha-<short-sha>` (or custom tag input)
+# Manual-only image build & publish (saves GitHub Actions compute and GHCR storage).
+#
+# Trigger via: GitHub -> Actions -> "Publish Docker Images (GHCR)" -> "Run workflow"
+#   - From `develop` (target=auto) -> `:staging`, `:staging-<short-sha>`
+#   - From `main`    (target=auto) -> `:prod`, `:latest`, `:prod-<short-sha>`
+#   - From any other branch (target=auto) -> `:sha-<short-sha>` (or pick target=staging/prod explicitly)
 on:
-  push:
-    branches: [develop, main]
   workflow_dispatch:
     inputs:
+      target:
+        description: "Image target tag (auto: develop -> staging, main -> prod)"
+        type: choice
+        default: auto
+        options:
+          - auto
+          - staging
+          - prod
       skip_tests:
         description: "Skip `./mill __.test` (emergency rebuild only)"
         type: boolean
@@ -69,10 +77,19 @@ jobs:
           BACKEND_IMAGE="ghcr.io/${OWNER}/${REPO_NAME}-backend"
           WEB_IMAGE="ghcr.io/${OWNER}/${REPO_NAME}-web"
 
+          TARGET="${{ inputs.target }}"
+          if [[ "$TARGET" == "auto" ]]; then
+            if [[ "${GITHUB_REF}" == "refs/heads/develop" ]]; then
+              TARGET="staging"
+            elif [[ "${GITHUB_REF}" == "refs/heads/main" ]]; then
+              TARGET="prod"
+            fi
+          fi
+
           TAGS=()
-          if [[ "${GITHUB_REF}" == "refs/heads/develop" ]]; then
+          if [[ "$TARGET" == "staging" ]]; then
             TAGS+=("staging" "staging-${SHORT_SHA}")
-          elif [[ "${GITHUB_REF}" == "refs/heads/main" ]]; then
+          elif [[ "$TARGET" == "prod" ]]; then
             TAGS+=("prod" "latest" "prod-${SHORT_SHA}")
           else
             TAGS+=("sha-${SHORT_SHA}")
