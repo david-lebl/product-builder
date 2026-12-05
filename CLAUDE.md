@@ -46,7 +46,7 @@ This project uses **Mill** (`build.mill`).
 ./mill mill.scalalib.scalafmt/reformatAll
 
 # Assemble the GitHub Pages site locally (4 fullLinkJS bundles → _site/)
-scripts/assemble-site.sh _site
+./scripts/dev.scala site _site
 
 # Run the API server (kyo-http; Swagger UI at http://localhost:8080/docs, OpenAPI at /openapi.json)
 ./mill backend.app.run --storage=memory

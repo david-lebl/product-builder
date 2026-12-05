@@ -50,8 +50,8 @@ The calculator and backoffice bundles do not reference the editor at all.
 ### 1.3 Local preview
 
 ```bash
-./scripts/dev.sh frontend              # storefront at /, Design Studio at /editor/ (plus admin, calculator)
-./scripts/dev.sh frontend --app=editor # Design Studio only
+./scripts/dev.scala frontend              # storefront at /, Design Studio at /editor/ (plus admin, calculator)
+./scripts/dev.scala frontend --app editor # Design Studio only
 ```
 
 `--app=ui` builds the editor too, because the storefront's "Design online" opens `editor/index.html` in an iframe.

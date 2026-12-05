@@ -56,6 +56,7 @@ build/
 .bsp/
 .bloop/
 .metals/
+.scala-build/
 
 ### Mill ###
 out/

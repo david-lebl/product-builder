@@ -1,0 +1,640 @@
+#!/usr/bin/env -S scala-cli shebang
+//> using scala 3.9.0
+//> using jvm temurin:25.0.1
+//> using dep com.lihaoyi::os-lib:0.11.10
+//> using dep com.lihaoyi::ujson:4.4.3
+//> using javaOpt --sun-misc-unsafe-memory-access=allow
+
+import com.sun.net.httpserver.{HttpExchange, HttpHandler, HttpServer, SimpleFileServer}
+import java.net.{InetSocketAddress, URI}
+import java.net.http.{HttpClient, HttpRequest, HttpResponse}
+import java.time.Duration
+import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
+import java.util.concurrent.atomic.AtomicReference
+import scala.annotation.tailrec
+import scala.jdk.StreamConverters.*
+
+// -----------------------------------------------------------------------------
+// PrintCraft Studio — Local Development Runner (scala-cli)
+// -----------------------------------------------------------------------------
+
+enum LinkMode(val task: String):
+  case Fast extends LinkMode("fastLinkJS")
+  case Full extends LinkMode("fullLinkJS")
+
+enum Storage(val flag: String):
+  case Memory   extends Storage("memory")
+  case Postgres extends Storage("postgres")
+
+enum DbAction:
+  case Up, Down, Reset
+
+final case class AppSpec(
+    id: String,
+    module: String,
+    subPath: String,
+    urls: Int => Seq[(String, String)],
+):
+  def resourcesDir(root: os.Path): os.Path =
+    root / "modules" / module / "src" / "main" / "resources"
+
+  def linkedJs(root: os.Path, mode: LinkMode): os.Path =
+    root / "out" / module / s"${mode.task}.dest" / "main.js"
+
+  def outputDir(devDir: os.Path): os.Path =
+    if subPath.isEmpty then devDir else devDir / subPath
+
+object AppSpec:
+  val ui = AppSpec(
+    id = "ui",
+    module = "ui",
+    subPath = "",
+    urls = port =>
+      Seq(
+        "Storefront"           -> s"http://localhost:$port/",
+        "Backoffice (unified)" -> s"http://localhost:$port/#/admin",
+      ),
+  )
+  val admin = AppSpec(
+    id = "admin",
+    module = "ui-admin",
+    subPath = "admin",
+    urls = port => Seq("Backoffice (standalone)" -> s"http://localhost:$port/admin/"),
+  )
+  val calculator = AppSpec(
+    id = "calculator",
+    module = "ui-calculator",
+    subPath = "calculator",
+    urls = port => Seq("Price Calculator" -> s"http://localhost:$port/calculator/"),
+  )
+  val editor = AppSpec(
+    id = "editor",
+    module = "ui-editor",
+    subPath = "editor",
+    urls = port => Seq("Design Studio" -> s"http://localhost:$port/editor/"),
+  )
+
+enum AppTarget(val apps: Seq[AppSpec]):
+  case All        extends AppTarget(Seq(AppSpec.ui, AppSpec.admin, AppSpec.calculator, AppSpec.editor))
+  case Ui         extends AppTarget(Seq(AppSpec.ui, AppSpec.editor)) // storefront embeds Design Studio in an iframe
+  case Admin      extends AppTarget(Seq(AppSpec.admin))
+  case Calculator extends AppTarget(Seq(AppSpec.calculator))
+  case Editor     extends AppTarget(Seq(AppSpec.editor))
+
+object AppTarget:
+  def parse(raw: String): Either[String, AppTarget] = raw match
+    case "all"        => Right(All)
+    case "ui"         => Right(Ui)
+    case "admin"      => Right(Admin)
+    case "calculator" => Right(Calculator)
+    case "editor"     => Right(Editor)
+    case other        => Left(s"Unknown --app '$other'. Expected: all | ui | admin | calculator | editor")
+
+final case class Config(
+    app: AppTarget = AppTarget.All,
+    frontendPort: Int = 3000,
+    apiPort: Int = 8080,
+    linkMode: LinkMode = LinkMode.Fast,
+    buildOnly: Boolean = false,
+    noSeed: Boolean = false,
+    mailpit: Boolean = false,
+    dbUrl: String = "postgresql://localhost:5432/printcraft",
+    checkOnly: Boolean = false,
+)
+
+enum Command:
+  case Frontend
+  case FrontendApi
+  case Fullstack
+  case Backend
+  case BackendDb
+  case Db(action: DbAction)
+  case Site(outputDir: String)
+  case Build(targets: Seq[String])
+  case Test(targets: Seq[String])
+  case Format
+  case Help
+
+final case class CliError(message: String) extends RuntimeException(message)
+
+object DevRunner:
+
+  private val Usage =
+    """PrintCraft Studio — Local Development Runner
+      |
+      |Usage:
+      |  ./scripts/dev.scala <command> [options]
+      |
+      |Commands:
+      |  frontend               Build & serve frontend only (static in-memory mode, no backend)
+      |  frontend-api           Build & serve frontend + backend API (in-memory storage, no DB)
+      |  fullstack              Start PostgreSQL + backend API + build & serve frontend
+      |  backend                Run backend API server only (in-memory storage, no DB)
+      |  backend-db             Start PostgreSQL + run backend API server
+      |  db <up|down|reset>     Manage PostgreSQL container via Docker Compose
+      |  site [dir]             Build all 4 production bundles & assemble static site (default: _site)
+      |  build [mill-args...]   Compile/link targets without starting servers
+      |  test [mill-args...]    Run Mill tests (defaults to __.test)
+      |  format [--check]       Format Scala sources with scalafmt (or check formatting)
+      |  help                   Show this help message
+      |
+      |Options:
+      |  --app <target>         Frontend(s) to build/serve: all | ui | admin | calculator | editor
+      |                         (default: all; 'ui' also builds 'editor' for the embedded studio)
+      |  --port <port>          Frontend HTTP server port (default: 3000, env: FRONTEND_PORT)
+      |  --api-port <port>      Backend API server port (default: 8080, env: API_PORT)
+      |  --prod, --full         Use Scala.js fullLinkJS instead of fastLinkJS (env: LINK_MODE=full)
+      |  --build-only           Build & assemble _dev/ without starting servers
+      |  --no-seed              Pass --no-seed to backend.app.run
+      |  --mailpit              Start Mailpit SMTP catcher and route backend emails to it
+      |  --db-url <url>         PostgreSQL URL (default: postgresql://localhost:5432/printcraft, env: DATABASE_URL)
+      |  -h, --help             Show this help message
+      |
+      |Flags accept both '--flag value' and '--flag=value'.
+      |
+      |Examples:
+      |  ./scripts/dev.scala frontend
+      |  ./scripts/dev.scala frontend --app ui --port 4000
+      |  ./scripts/dev.scala frontend-api
+      |  ./scripts/dev.scala fullstack --mailpit
+      |  ./scripts/dev.scala fullstack --app admin --prod
+      |  ./scripts/dev.scala backend-db --no-seed
+      |  ./scripts/dev.scala db reset
+      |  ./scripts/dev.scala site _site
+      |  ./scripts/dev.scala test backend.sample.jvm.test
+      |  ./scripts/dev.scala format --check
+      |""".stripMargin
+
+  private val activeBackend = new AtomicReference[Option[os.SubProcess]](None)
+  private val activeServer  = new AtomicReference[Option[HttpServer]](None)
+  private val shutdownLatch = new CountDownLatch(1)
+
+  private def log(msg: String): Unit     = println(s"\u001b[1;34m[dev]\u001b[0m $msg")
+  private def fail(msg: String): Nothing = throw CliError(msg)
+
+  private def findRepoRoot(): os.Path =
+    @tailrec
+    def search(dir: os.Path): Option[os.Path] =
+      if os.exists(dir / "build.mill") then Some(dir)
+      else if dir == os.root then None
+      else search(dir / os.up)
+
+    search(os.pwd).getOrElse(fail(s"Could not locate build.mill from ${os.pwd}"))
+
+  private def parsePort(flag: String, raw: String): Int =
+    raw.toIntOption.filter(p => p >= 1 && p <= 65535).getOrElse(
+      fail(s"Invalid $flag '$raw'. Expected an integer between 1 and 65535."),
+    )
+
+  private def envDefaultConfig(): Config =
+    val env = sys.env
+    val app = env.get("APP").map(raw => AppTarget.parse(raw).fold(fail, identity)).getOrElse(AppTarget.All)
+    val frontendPort = env.get("FRONTEND_PORT").map(parsePort("FRONTEND_PORT", _)).getOrElse(3000)
+    val apiPort      = env.get("API_PORT").map(parsePort("API_PORT", _)).getOrElse(8080)
+    val linkMode = env.get("LINK_MODE") match
+      case Some("full") | Some("prod") => LinkMode.Full
+      case Some("fast") | None         => LinkMode.Fast
+      case Some(other)                 => fail(s"Invalid LINK_MODE '$other'. Expected: fast | full")
+    val dbUrl = env.getOrElse("DATABASE_URL", "postgresql://localhost:5432/printcraft")
+    Config(app = app, frontendPort = frontendPort, apiPort = apiPort, linkMode = linkMode, dbUrl = dbUrl)
+
+  private def parseCli(rawArgs: List[String]): (Command, Config) =
+    if rawArgs.isEmpty then fail(s"Missing command.\n\n$Usage")
+    if rawArgs.contains("-h") || rawArgs.contains("--help") then return (Command.Help, Config())
+
+    val (cmdName, afterCmd) = (rawArgs.head, rawArgs.tail)
+    val (baseCmd, restArgs) = cmdName match
+      case "help"         => return (Command.Help, Config())
+      case "frontend"     => (Command.Frontend, afterCmd)
+      case "frontend-api" => (Command.FrontendApi, afterCmd)
+      case "fullstack"    => (Command.Fullstack, afterCmd)
+      case "backend"      => (Command.Backend, afterCmd)
+      case "backend-db"   => (Command.BackendDb, afterCmd)
+      case "db" =>
+        afterCmd match
+          case "up" :: tail    => (Command.Db(DbAction.Up), tail)
+          case "down" :: tail  => (Command.Db(DbAction.Down), tail)
+          case "reset" :: tail => (Command.Db(DbAction.Reset), tail)
+          case other :: _      => fail(s"Unknown db action '$other'. Expected: up | down | reset")
+          case Nil             => fail("Missing db action. Expected: db up | db down | db reset")
+      case "site" =>
+        afterCmd match
+          case dir :: tail if !dir.startsWith("-") => (Command.Site(dir), tail)
+          case tail                                => (Command.Site("_site"), tail)
+      case "build"  => (Command.Build(Nil), afterCmd)
+      case "test"   => (Command.Test(Nil), afterCmd)
+      case "format" => (Command.Format, afterCmd)
+      case other    => fail(s"Unknown command '$other'.\n\n$Usage")
+
+    val allowPassthrough = baseCmd match
+      case Command.Build(_) | Command.Test(_) => true
+      case _                                  => false
+
+    @tailrec
+    def loop(args: List[String], cfg: Config, extra: Vector[String]): (Config, Vector[String]) = args match
+      case Nil => (cfg, extra)
+      case "--" :: tail if allowPassthrough => (cfg, extra ++ tail)
+      case head :: tail =>
+        def valueFlag(name: String): Option[(String, List[String])] =
+          if head.startsWith(s"$name=") then Some(head.stripPrefix(s"$name=") -> tail)
+          else if head == name then
+            tail match
+              case v :: more => Some(v -> more)
+              case Nil       => fail(s"Option $name requires a value.")
+          else None
+
+        valueFlag("--app") match
+          case Some((v, more)) =>
+            val target = AppTarget.parse(v).fold(fail, identity)
+            loop(more, cfg.copy(app = target), extra)
+          case None =>
+            valueFlag("--port") match
+              case Some((v, more)) => loop(more, cfg.copy(frontendPort = parsePort("--port", v)), extra)
+              case None =>
+                valueFlag("--api-port") match
+                  case Some((v, more)) => loop(more, cfg.copy(apiPort = parsePort("--api-port", v)), extra)
+                  case None =>
+                    valueFlag("--db-url") match
+                      case Some((v, more)) => loop(more, cfg.copy(dbUrl = v), extra)
+                      case None =>
+                        head match
+                          case "--prod" | "--full" => loop(tail, cfg.copy(linkMode = LinkMode.Full), extra)
+                          case "--build-only"      => loop(tail, cfg.copy(buildOnly = true), extra)
+                          case "--no-seed"         => loop(tail, cfg.copy(noSeed = true), extra)
+                          case "--mailpit"         => loop(tail, cfg.copy(mailpit = true), extra)
+                          case "--check" if baseCmd == Command.Format =>
+                            loop(tail, cfg.copy(checkOnly = true), extra)
+                          case other if allowPassthrough =>
+                            loop(tail, cfg, extra :+ other)
+                          case other =>
+                            fail(s"Unknown option '$other'. Run './scripts/dev.scala --help' for usage.")
+
+    val (cfg, extra) = loop(restArgs, envDefaultConfig(), Vector.empty)
+    val finalCmd = baseCmd match
+      case Command.Build(_) => Command.Build(extra)
+      case Command.Test(_)  => Command.Test(extra)
+      case other            => other
+    (finalCmd, cfg)
+
+  private def installShutdownHook(): Unit =
+    val hook: Runnable = () =>
+      activeServer.getAndSet(None).foreach { srv =>
+        log("Stopping frontend server...")
+        srv.stop(0)
+      }
+      activeBackend.getAndSet(None).foreach { proc =>
+        if proc.isAlive() then
+          log(s"Stopping backend server (pid ${proc.wrapped.pid()})...")
+          terminateProcessTree(proc.wrapped)
+      }
+      shutdownLatch.countDown()
+    Runtime.getRuntime.addShutdownHook(new Thread(hook, "dev-cleanup"))
+
+  private def terminateProcessTree(proc: Process): Unit =
+    val handle      = proc.toHandle
+    val descendants = handle.descendants().toScala(List)
+    descendants.foreach(_.destroy())
+    handle.destroy()
+    if !proc.waitFor(3, TimeUnit.SECONDS) then
+      descendants.filter(_.isAlive).foreach(_.destroyForcibly())
+      handle.destroyForcibly()
+      proc.waitFor(2, TimeUnit.SECONDS)
+
+  private def runMill(root: os.Path, args: Seq[String], env: Map[String, String] = Map.empty): Unit =
+    val res = os.proc(Seq((root / "mill").toString) ++ args).call(
+      cwd = root,
+      env = env,
+      stdin = os.Inherit,
+      stdout = os.Inherit,
+      stderr = os.Inherit,
+      check = false,
+    )
+    if res.exitCode != 0 then fail(s"./mill ${args.mkString(" ")} exited with code ${res.exitCode}")
+
+  private def requireDocker(root: os.Path): Unit =
+    val check = os.proc("docker", "compose", "version").call(
+      cwd = root,
+      stdout = os.Pipe,
+      stderr = os.Pipe,
+      check = false,
+    )
+    if check.exitCode != 0 then
+      fail("Docker Compose is required for this command (could not run 'docker compose version').")
+
+  private def runDockerCompose(root: os.Path, args: String*): Unit =
+    val res = os.proc(Seq("docker", "compose") ++ args).call(
+      cwd = root,
+      stdin = os.Inherit,
+      stdout = os.Inherit,
+      stderr = os.Inherit,
+      check = false,
+    )
+    if res.exitCode != 0 then fail(s"docker compose ${args.mkString(" ")} exited with code ${res.exitCode}")
+
+  private def ensurePostgres(root: os.Path): Unit =
+    requireDocker(root)
+    log("Starting PostgreSQL container...")
+    runDockerCompose(root, "up", "-d", "postgres")
+
+    log("Waiting for PostgreSQL to accept connections...")
+    val maxRetries = 30
+    var ready      = false
+    var attempt    = 0
+    while !ready && attempt < maxRetries do
+      attempt += 1
+      val res = os.proc("docker", "compose", "exec", "-T", "postgres", "pg_isready", "-U", "printcraft", "-d", "printcraft")
+        .call(cwd = root, stdout = os.Pipe, stderr = os.Pipe, check = false)
+      if res.exitCode == 0 then ready = true
+      else Thread.sleep(1000)
+
+    if ready then log("PostgreSQL is ready.")
+    else fail(s"PostgreSQL did not become ready within ${maxRetries}s.")
+
+  private def ensureMailpit(root: os.Path): Unit =
+    requireDocker(root)
+    log("Starting Mailpit container...")
+    runDockerCompose(root, "up", "-d", "mailpit")
+
+  private def millJoinedTargets(targets: Seq[String]): Seq[String] =
+    targets.flatMap(t => Seq("+", t)).drop(1)
+
+  private val BackendPrepTargets = Seq("backend.app.runClasspath", "backend.app.forkArgs")
+  private val BackendMainClass   = "mpbuilder.app.Main"
+
+  private def buildFrontend(
+      root: os.Path,
+      cfg: Config,
+      apiBaseUrl: Option[String],
+      alsoPrepareBackend: Boolean,
+      outputDir: Option[os.Path] = None,
+  ): os.Path =
+    val apps = cfg.app.apps
+    val dest = outputDir.getOrElse(root / "_dev")
+
+    if cfg.linkMode == LinkMode.Full && apps.size > 1 then
+      // Production fullLinkJS (optimizer + Closure) can OOM if all bundles link in one daemon.
+      val compileTargets = apps.map(a => s"${a.module}.compile") ++
+        (if alsoPrepareBackend then BackendPrepTargets else Nil)
+      log(s"Compiling targets: ${compileTargets.mkString(", ")}...")
+      runMill(root, millJoinedTargets(compileTargets))
+      runMill(root, Seq("shutdown"))
+      apps.foreach { app =>
+        val linkTarget = s"${app.module}.${cfg.linkMode.task}"
+        log(s"Linking production bundle: $linkTarget...")
+        runMill(root, Seq(linkTarget))
+        runMill(root, Seq("shutdown"))
+      }
+    else
+      val targets = apps.map(a => s"${a.module}.${cfg.linkMode.task}") ++
+        (if alsoPrepareBackend then BackendPrepTargets else Nil)
+      log(s"Building Mill target(s): ${targets.mkString(", ")}...")
+      runMill(root, millJoinedTargets(targets))
+
+    os.remove.all(dest)
+    os.makeDir.all(dest)
+
+    apps.foreach(app => assembleApp(root, app, cfg.linkMode, dest, apiBaseUrl))
+    log(s"Assembled frontend in $dest")
+    dest
+
+  private def assembleApp(
+      root: os.Path,
+      app: AppSpec,
+      mode: LinkMode,
+      devDir: os.Path,
+      apiBaseUrl: Option[String],
+  ): Unit =
+    val outDir = app.outputDir(devDir)
+    os.makeDir.all(outDir)
+
+    val resDir = app.resourcesDir(root)
+    if os.exists(resDir) then
+      os.list(resDir).foreach { entry =>
+        os.copy(entry, outDir / entry.last, replaceExisting = true, copyAttributes = false, createFolders = true)
+      }
+
+    os.copy(app.linkedJs(root, mode), outDir / "main.js", replaceExisting = true)
+
+    val indexHtml = outDir / "index.html"
+    apiBaseUrl.filter(_ => os.exists(indexHtml)).foreach { url =>
+      val content = os.read(indexHtml)
+      val script  = s"""<script>window.__API_BASE_URL__ = ${ujson.Str(url).render()};</script>"""
+      val needle  = """<script src="main.js"></script>"""
+      val updated =
+        if content.contains(needle) then
+          content.replaceFirst(
+            java.util.regex.Pattern.quote(needle),
+            java.util.regex.Matcher.quoteReplacement(s"$script\n  $needle"),
+          )
+        else content.replaceFirst("</body>", java.util.regex.Matcher.quoteReplacement(s"  $script\n</body>"))
+      os.write.over(indexHtml, updated)
+    }
+
+  private def resolveMillPathRef(raw: String): String =
+    raw.split(":", 4) match
+      case Array("qref" | "ref", _, _, path) => path
+      case _                                 => raw
+
+  private def backendJvmCommand(root: os.Path, storage: Storage, cfg: Config): (Seq[String], Map[String, String]) =
+    val cpJson   = ujson.read(os.read(root / "out" / "backend" / "app" / "runClasspath.json"))
+    val forkJson = ujson.read(os.read(root / "out" / "backend" / "app" / "forkArgs.json"))
+
+    val classpath = cpJson("value").arr.map(v => resolveMillPathRef(v.str)).mkString(java.io.File.pathSeparator)
+    val forkArgs  = forkJson("value").arr.map(_.str).toSeq
+    val javaBin   = (os.Path(System.getProperty("java.home")) / "bin" / "java").toString
+
+    val appArgs = Seq(
+      s"--storage=${storage.flag}",
+      s"--port=${cfg.apiPort}",
+    ) ++
+      (if cfg.noSeed then Seq("--no-seed") else Nil) ++
+      (if cfg.mailpit then Seq("--mail=smtp", "--smtp-host=localhost", "--smtp-port=1025", "--smtp-security=plain") else Nil)
+
+    val env = storage match
+      case Storage.Postgres => Map("DATABASE_URL" -> cfg.dbUrl)
+      case Storage.Memory   => Map.empty[String, String]
+
+    val cmd = Seq(javaBin) ++ forkArgs ++ Seq("-cp", classpath, BackendMainClass) ++ appArgs
+    (cmd, env)
+
+  private def runBackendFg(root: os.Path, storage: Storage, cfg: Config): Unit =
+    val (cmd, env) = backendJvmCommand(root, storage, cfg)
+    log(s"Running backend server (storage=${storage.flag}, port=${cfg.apiPort})...")
+    val proc = os.proc(cmd).spawn(
+      cwd = root,
+      env = env,
+      stdin = os.Inherit,
+      stdout = os.Inherit,
+      stderr = os.Inherit,
+    )
+    activeBackend.set(Some(proc))
+    val exitCode = proc.wrapped.waitFor()
+    activeBackend.set(None)
+    if exitCode != 0 then fail(s"Backend server exited with code $exitCode")
+
+  private def startBackendBg(root: os.Path, storage: Storage, cfg: Config): Unit =
+    val (cmd, env) = backendJvmCommand(root, storage, cfg)
+    log(s"Starting backend server (storage=${storage.flag}, port=${cfg.apiPort})...")
+    val proc = os.proc(cmd).spawn(
+      cwd = root,
+      env = env,
+      stdin = os.Inherit,
+      stdout = os.Inherit,
+      stderr = os.Inherit,
+    )
+    activeBackend.set(Some(proc))
+
+    val healthUrl = s"http://localhost:${cfg.apiPort}/healthz"
+    log(s"Waiting for backend health check at $healthUrl ...")
+    val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build()
+    val req    = HttpRequest.newBuilder(URI.create(healthUrl)).timeout(Duration.ofSeconds(2)).GET().build()
+
+    val maxRetries = 120
+    var healthy    = false
+    var attempt    = 0
+    while !healthy && attempt < maxRetries do
+      if !proc.isAlive() then
+        activeBackend.set(None)
+        fail(s"Backend process exited unexpectedly with code ${proc.exitCode()}.")
+      attempt += 1
+      try
+        val resp = client.send(req, HttpResponse.BodyHandlers.discarding())
+        if resp.statusCode() >= 200 && resp.statusCode() < 300 then healthy = true
+      catch case _: Exception => ()
+      if !healthy then Thread.sleep(1000)
+
+    if healthy then log("Backend is healthy.")
+    else fail(s"Backend did not become healthy within ${maxRetries}s.")
+
+  private def printUrls(cfg: Config, withApi: Boolean): Unit =
+    val entries = cfg.app.apps.flatMap(_.urls(cfg.frontendPort)) ++
+      (if withApi then
+         Seq(
+           "API Swagger UI" -> s"http://localhost:${cfg.apiPort}/docs",
+           "API Health"     -> s"http://localhost:${cfg.apiPort}/healthz",
+         )
+       else Nil) ++
+      (if cfg.mailpit && withApi then Seq("Mailpit Inbox" -> "http://localhost:8025/") else Nil)
+
+    val labelWidth = entries.map(_._1.length).maxOption.getOrElse(20).max(20)
+    println()
+    log("Ready! Available URLs:")
+    entries.foreach { (label, url) =>
+      println(s"  ${(label + ":").padTo(labelWidth + 2, ' ')} $url")
+    }
+    println()
+    println(s"  ${"Demo staff login:".padTo(labelWidth + 2, ' ')} admin@printshop.cz / staff1234")
+    println(s"  ${"Demo B2B customer:".padTo(labelWidth + 2, ' ')} jan@printshoppro.cz / demo1234")
+    println("  Press Ctrl+C to stop.")
+    println()
+
+  private def serveFrontendFg(devDir: os.Path, cfg: Config, withApi: Boolean): Unit =
+    val fileHandler = SimpleFileServer.createFileHandler(devDir.toNIO)
+    val noCacheHandler: HttpHandler = (exchange: HttpExchange) => {
+      exchange.getResponseHeaders.set("Cache-Control", "no-store")
+      fileHandler.handle(exchange)
+    }
+
+    val server =
+      try HttpServer.create(new InetSocketAddress(cfg.frontendPort), 0)
+      catch
+        case e: java.net.BindException =>
+          fail(s"Port ${cfg.frontendPort} is already in use (${e.getMessage}). Try --port <other>.")
+
+    server.createContext("/", noCacheHandler)
+    server.setExecutor(Executors.newVirtualThreadPerTaskExecutor())
+    server.start()
+    activeServer.set(Some(server))
+
+    printUrls(cfg, withApi)
+    shutdownLatch.await()
+
+  def main(args: Array[String]): Unit =
+    try
+      val (cmd, cfg) = parseCli(args.toList)
+      if cmd == Command.Help then
+        print(Usage)
+        return
+
+      val root = findRepoRoot()
+      installShutdownHook()
+
+      cmd match
+        case Command.Help => ()
+
+        case Command.Frontend =>
+          val devDir = buildFrontend(root, cfg, apiBaseUrl = None, alsoPrepareBackend = false)
+          if cfg.buildOnly then log(s"Build-only mode complete. Static files are in $devDir")
+          else serveFrontendFg(devDir, cfg, withApi = false)
+
+        case Command.FrontendApi =>
+          val apiUrl = s"http://localhost:${cfg.apiPort}"
+          val devDir = buildFrontend(root, cfg, apiBaseUrl = Some(apiUrl), alsoPrepareBackend = true)
+          if cfg.buildOnly then log(s"Build-only mode complete. Static files are in $devDir")
+          else
+            if cfg.mailpit then ensureMailpit(root)
+            startBackendBg(root, Storage.Memory, cfg)
+            serveFrontendFg(devDir, cfg, withApi = true)
+
+        case Command.Fullstack =>
+          val apiUrl = s"http://localhost:${cfg.apiPort}"
+          val devDir = buildFrontend(root, cfg, apiBaseUrl = Some(apiUrl), alsoPrepareBackend = true)
+          if cfg.buildOnly then log(s"Build-only mode complete. Static files are in $devDir")
+          else
+            ensurePostgres(root)
+            if cfg.mailpit then ensureMailpit(root)
+            startBackendBg(root, Storage.Postgres, cfg)
+            serveFrontendFg(devDir, cfg, withApi = true)
+
+        case Command.Backend =>
+          log("Preparing backend classpath...")
+          runMill(root, millJoinedTargets(BackendPrepTargets))
+          if cfg.mailpit then ensureMailpit(root)
+          runBackendFg(root, Storage.Memory, cfg)
+
+        case Command.BackendDb =>
+          log("Preparing backend classpath...")
+          runMill(root, millJoinedTargets(BackendPrepTargets))
+          ensurePostgres(root)
+          if cfg.mailpit then ensureMailpit(root)
+          runBackendFg(root, Storage.Postgres, cfg)
+
+        case Command.Db(DbAction.Up) =>
+          ensurePostgres(root)
+
+        case Command.Db(DbAction.Down) =>
+          requireDocker(root)
+          log("Stopping PostgreSQL container...")
+          runDockerCompose(root, "stop", "postgres")
+
+        case Command.Db(DbAction.Reset) =>
+          requireDocker(root)
+          log("Resetting PostgreSQL volume...")
+          runDockerCompose(root, "down", "-v")
+          ensurePostgres(root)
+
+        case Command.Site(outputDir) =>
+          val siteDir = os.Path(outputDir, root)
+          val siteCfg = cfg.copy(app = AppTarget.All, linkMode = LinkMode.Full)
+          buildFrontend(root, siteCfg, apiBaseUrl = None, alsoPrepareBackend = false, outputDir = Some(siteDir))
+          log(s"Site assembled in $siteDir")
+
+        case Command.Build(targets) =>
+          if targets.nonEmpty then runMill(root, targets)
+          else
+            buildFrontend(root, cfg, apiBaseUrl = None, alsoPrepareBackend = true)
+            ()
+
+        case Command.Test(targets) =>
+          val millArgs = if targets.nonEmpty then targets else Seq("__.test")
+          runMill(root, millArgs)
+
+        case Command.Format =>
+          val task =
+            if cfg.checkOnly then "mill.scalalib.scalafmt/checkFormatAll"
+            else "mill.scalalib.scalafmt/reformatAll"
+          runMill(root, Seq(task))
+    catch
+      case e: CliError =>
+        System.err.println(s"\u001b[1;31m[dev]\u001b[0m ${e.message}")
+        sys.exit(1)
