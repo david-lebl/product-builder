@@ -345,6 +345,20 @@ object backend extends Module {
         def moduleDeps = Seq(backend.shared.js)
       }
     }
+
+    /** Outbound template renderer: EN/CS customer e-mail copy, inline HTML & money formatting (`EmailNotificationRenderer`). */
+    object `02-o-templates` extends Module {
+      private val dir = backendDir / "notifications" / "02-o-templates"
+      object jvm extends BackendJvmModule {
+        def baseDir    = dir
+        def moduleDeps = Seq(backend.notifications.`01-c-core`.jvm)
+        object test extends CoreTests
+      }
+      object js extends BackendJsModule {
+        def baseDir    = dir
+        def moduleDeps = Seq(backend.notifications.`01-c-core`.js)
+      }
+    }
   }
 
   /** Storefront BFF / Application Orchestration Facade (depends ONLY on public context APIs). */
