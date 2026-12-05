@@ -41,9 +41,9 @@ jobs:
 
       - name: Build & assemble site
         if: github.event.action != 'closed'
-        run: ./scripts/dev.scala site _site
+        run: ./scripts/dev.scala site out/site
 
       - name: Deploy PR Preview
         uses: rossjrw/pr-preview-action@v1
         with:
-          source-dir: ./_site
+          source-dir: ./out/site
