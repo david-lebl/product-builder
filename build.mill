@@ -381,6 +381,15 @@ object backend extends Module {
         )
       }
     }
+
+    /** Outbound PostgreSQL persistence adapter (kyo-sql) for the `notifications` outbox. */
+    object `02-o-db` extends BackendDbModule {
+      def baseDir    = backendDir / "notifications" / "02-o-db"
+      def moduleDeps = Seq(backend.notifications.`01-c-core`.jvm, backend.platform, backend.json.jvm)
+      object test extends DbTests {
+        def moduleDeps = super.moduleDeps ++ Seq(backend.platform.test)
+      }
+    }
   }
 
   /** Storefront BFF / Application Orchestration Facade (depends ONLY on public context APIs). */
