@@ -328,6 +328,23 @@ object backend extends Module {
     }
   }
 
+  /** Bounded Context 9: Customer Notifications — typed e-mail content, EN/CS templates, the outbox (delivery log
+    * with retries) and the `EmailSender` port. Knows nothing about the contexts that trigger notifications. */
+  object notifications extends Module {
+    object `01-c-core` extends Module {
+      private val dir = backendDir / "notifications" / "01-c-core"
+      object jvm extends BackendJvmModule {
+        def baseDir    = dir
+        def moduleDeps = Seq(backend.shared.jvm)
+        object test extends CoreTests
+      }
+      object js extends BackendJsModule {
+        def baseDir    = dir
+        def moduleDeps = Seq(backend.shared.js)
+      }
+    }
+  }
+
   /** Storefront BFF / Application Orchestration Facade (depends ONLY on public context APIs). */
   object storefront extends Module {
     private val dir = backendDir / "storefront"
