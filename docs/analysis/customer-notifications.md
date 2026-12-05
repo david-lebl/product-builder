@@ -71,8 +71,12 @@ We use **events**:
 What that required in the existing contexts (PR 1):
 
 - **Push handlers on the `EventBus`.** It only had pull-style buffered subscriptions (used by tests). It now has
-  `register(name)(handler)`; `publish` runs every handler in order, and a failing handler is logged and isolated
-  so it can never fail the publisher. Buffered subscriptions remain for tests, built on the same mechanism.
+  `register(EventHandler[E](name)(handle))`, where `E` is the event type the handler declares — one class, a
+  parent, or a union such as `OrderPlaced | OrderStatusChanged` (Kyo `ConcreteTag`, works on JVM and Scala.js).
+  `publish` asks each handler `handles(event)` and runs only the ones that match, in registration order, so a
+  handler receives exactly its own events (no catch-all `case _`, no casts) and `handlersFor(event)` can tell who
+  will react. A failing handler is logged and isolated so it can never fail the publisher. Buffered subscriptions
+  remain for tests, built on the same mechanism.
 - **Complete, uniform ordering events.** Status changes were announced unevenly (`OrderAccepted`,
   `OrderPutOnHold`, `OrderStageChanged`, `OrderCancelled`; nothing for `System` transitions, resume published as
   a stage change, payment changes only when they flipped the status). They are replaced by one

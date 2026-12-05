@@ -7,6 +7,8 @@ import java.time.Instant
 class SharedPrimitivesSpec extends Test[Any]:
 
   private final case class TestEvent(name: String, occurredAt: Instant) extends DomainEvent
+  private final case class OtherEvent(code: Int, occurredAt: Instant)     extends DomainEvent
+  private final case class UnhandledEvent(occurredAt: Instant)            extends DomainEvent
 
   "SharedPrimitivesSpec" - {
     "Money & Price" - {
@@ -103,13 +105,36 @@ class SharedPrimitivesSpec extends Test[Any]:
         for
           bus    <- EventBus.init
           seen   <- AtomicRef.init(Chunk.empty[String])
-          _      <- bus.register("first")(e => seen.update(_.append(s"first:${e.asInstanceOf[TestEvent].name}")))
-          _      <- bus.register("broken")(_ => Abort.panic(new RuntimeException("boom")))
-          _      <- bus.register("last")(e => seen.update(_.append(s"last:${e.asInstanceOf[TestEvent].name}")))
+          _      <- bus.register(EventHandler[TestEvent]("first")(e => seen.update(_.append(s"first:${e.name}"))))
+          _      <- bus.register(EventHandler[TestEvent]("broken")(_ => Abort.panic(new RuntimeException("boom"))))
+          _      <- bus.register(EventHandler[TestEvent]("last")(e => seen.update(_.append(s"last:${e.name}"))))
           _      <- bus.publish(TestEvent("a", now))
           _      <- bus.publish(TestEvent("b", now))
           result <- seen.get
         yield assert(result == Chunk("first:a", "last:a", "first:b", "last:b"))
+      }
+
+      "EventBus runs only the handlers that declared the event's type (classes and unions)" in {
+        val now = Instant.parse("2026-01-15T10:00:00Z")
+        for
+          bus     <- EventBus.init
+          seen    <- AtomicRef.init(Chunk.empty[String])
+          _       <- bus.register(EventHandler[TestEvent]("tests")(e => seen.update(_.append(s"tests:${e.name}"))))
+          _       <- bus.register(EventHandler[OtherEvent]("others")(e => seen.update(_.append(s"others:${e.code}"))))
+          _       <- bus.register(EventHandler[TestEvent | OtherEvent]("both") {
+                       case e: TestEvent  => seen.update(_.append(s"both:${e.name}"))
+                       case e: OtherEvent => seen.update(_.append(s"both:${e.code}"))
+                     })
+          forTest <- bus.handlersFor(TestEvent("a", now))
+          forNone <- bus.handlersFor(UnhandledEvent(now))
+          _       <- bus.publish(TestEvent("a", now))
+          _       <- bus.publish(OtherEvent(7, now))
+          _       <- bus.publish(UnhandledEvent(now))
+          result  <- seen.get
+        yield
+          assert(forTest == Chunk("tests", "both"))
+          assert(forNone.isEmpty)
+          assert(result == Chunk("tests:a", "both:a", "others:7", "both:7"))
       }
     }
   }
