@@ -21,5 +21,15 @@ services:
       timeout: 3s
       retries: 10
 
+  # Local SMTP catcher + web inbox for developing customer e-mails:
+  #   docker compose up -d mailpit
+  #   ./mill backend.app.run --mail=smtp --smtp-host=localhost --smtp-port=1025 --smtp-security=plain
+  #   open http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "1025:1025"   # SMTP
+      - "8025:8025"   # Web UI
+
 volumes:
   printcraft-pg:
