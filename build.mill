@@ -395,6 +395,13 @@ object backend extends Module {
         def moduleDeps = super.moduleDeps ++ Seq(backend.platform.test)
       }
     }
+
+    /** Thin outbound email adapter translating `NotificationSender` calls onto `backend/platform`'s `MailClient`. */
+    object `02-o-email` extends BackendJvmModule {
+      def baseDir    = backendDir / "notifications" / "02-o-email"
+      def moduleDeps = Seq(backend.notifications.`01-c-core`.jvm, backend.platform)
+      object test extends CoreTests
+    }
   }
 
   /** Storefront BFF / Application Orchestration Facade (depends ONLY on public context APIs). */
