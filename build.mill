@@ -55,6 +55,11 @@ val dbDeps = Seq(
   mvn"io.getkyo::kyo-sql-postgres::${kyoVersion}",
 )
 
+// JVM-only SMTP infrastructure: Jakarta Mail API + Eclipse Angus implementation.
+val smtpDeps = Seq(
+  mvn"org.eclipse.angus:angus-mail:2.0.5",
+)
+
 // Throwaway PostgreSQL containers for persistence tests (kyo-pod drives Docker/Podman directly).
 val dbTestDeps = Seq(
   mvn"io.getkyo::kyo-pod::${kyoVersion}",
@@ -581,11 +586,11 @@ object backend extends Module {
     }
   }
 
-  /** Bottom infrastructure (JVM): kyo-sql PostgreSQL pool, schema migrations, local blob storage. */
+  /** Bottom infrastructure (JVM): kyo-sql PostgreSQL pool, schema migrations, local blob storage, SMTP mail client. */
   object platform extends BackendJvmModule {
     def baseDir    = backendDir / "platform"
     def moduleDeps = Seq(backend.shared.jvm)
-    def mvnDeps    = backendCoreDeps ++ dbDeps
+    def mvnDeps    = backendCoreDeps ++ dbDeps ++ smtpDeps
     object test extends CoreTests {
       def mvnDeps = backendTestDeps ++ dbTestDeps
     }
