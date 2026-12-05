@@ -15,8 +15,8 @@ upload or was rejected. Mails are in the language the customer shopped in (EN/CS
 ## Changes Made
 
 1. **Event foundation** — typed push handlers `EventBus.register(EventHandler[E](name)(handle))`: `E` is a class or
-   union the handler declares, the bus runs only handlers that `handles(event)` (failures isolated, `publish` is
-   `Unit < Async`);
+   union the handler declares, the bus runs only handlers whose `isApplicable(event)` is true (failures isolated,
+   `publish` is `Unit < Async`);
    ordering's `OrderAccepted` / `OrderPutOnHold` / `OrderStageChanged` / `OrderCancelled` replaced by
    `OrderStatusChanged` + `OrderPaymentStatusChanged`, published by one `change()` helper for every mutation
    (System transitions were silent before); `ArtworkRejected` (reject used to publish `ArtworkChangesRequested`);
