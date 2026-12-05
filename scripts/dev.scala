@@ -5,9 +5,11 @@
 //> using dep com.lihaoyi::ujson:4.4.3
 //> using javaOpt --sun-misc-unsafe-memory-access=allow
 
-import com.sun.net.httpserver.{HttpExchange, HttpHandler, HttpServer, SimpleFileServer}
+import com.sun.net.httpserver.{HttpExchange, HttpHandler, HttpServer}
 import java.net.{InetSocketAddress, URI}
 import java.net.http.{HttpClient, HttpRequest, HttpResponse}
+import java.nio.charset.StandardCharsets
+import java.nio.file.{Files, Path as NioPath}
 import java.time.Duration
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import java.util.concurrent.atomic.AtomicReference
@@ -38,11 +40,14 @@ final case class AppSpec(
   def resourcesDir(root: os.Path): os.Path =
     root / "modules" / module / "src" / "main" / "resources"
 
-  def linkedJs(root: os.Path, mode: LinkMode): os.Path =
-    root / "out" / module / s"${mode.task}.dest" / "main.js"
+  def linkedDir(root: os.Path, mode: LinkMode): os.Path =
+    root / "out" / module / s"${mode.task}.dest"
 
-  def outputDir(devDir: os.Path): os.Path =
-    if subPath.isEmpty then devDir else devDir / subPath
+  def linkedJs(root: os.Path, mode: LinkMode): os.Path =
+    linkedDir(root, mode) / "main.js"
+
+  def outputDir(siteDir: os.Path): os.Path =
+    if subPath.isEmpty then siteDir else siteDir / subPath
 
 object AppSpec:
   val ui = AppSpec(
@@ -96,6 +101,7 @@ final case class Config(
     apiPort: Int = 8080,
     linkMode: LinkMode = LinkMode.Fast,
     buildOnly: Boolean = false,
+    watch: Boolean = false,
     noSeed: Boolean = false,
     mailpit: Boolean = false,
     dbUrl: String = "postgresql://localhost:5432/printcraft",
@@ -132,7 +138,7 @@ object DevRunner:
       |  backend                Run backend API server only (in-memory storage, no DB)
       |  backend-db             Start PostgreSQL + run backend API server
       |  db <up|down|reset>     Manage PostgreSQL container via Docker Compose
-      |  site [dir]             Build all 4 production bundles & assemble static site (default: _site)
+      |  site [dir]             Build all 4 production bundles & assemble static site (default: out/site)
       |  build [mill-args...]   Compile/link targets without starting servers
       |  test [mill-args...]    Run Mill tests (defaults to __.test)
       |  format [--check]       Format Scala sources with scalafmt (or check formatting)
@@ -144,7 +150,8 @@ object DevRunner:
       |  --port <port>          Frontend HTTP server port (default: 3000, env: FRONTEND_PORT)
       |  --api-port <port>      Backend API server port (default: 8080, env: API_PORT)
       |  --prod, --full         Use Scala.js fullLinkJS instead of fastLinkJS (env: LINK_MODE=full)
-      |  --build-only           Build & assemble _dev/ without starting servers
+      |  --build-only           Build/link targets without starting servers
+      |  --watch                Watch Scala UI sources and re-link automatically (frontend / frontend-api / fullstack)
       |  --no-seed              Pass --no-seed to backend.app.run
       |  --mailpit              Start Mailpit SMTP catcher and route backend emails to it
       |  --db-url <url>         PostgreSQL URL (default: postgresql://localhost:5432/printcraft, env: DATABASE_URL)
@@ -154,18 +161,19 @@ object DevRunner:
       |
       |Examples:
       |  ./scripts/dev.scala frontend
-      |  ./scripts/dev.scala frontend --app ui --port 4000
-      |  ./scripts/dev.scala frontend-api
+      |  ./scripts/dev.scala frontend --app ui --port 4000 --watch
+      |  ./scripts/dev.scala frontend-api --watch
       |  ./scripts/dev.scala fullstack --mailpit
       |  ./scripts/dev.scala fullstack --app admin --prod
       |  ./scripts/dev.scala backend-db --no-seed
       |  ./scripts/dev.scala db reset
-      |  ./scripts/dev.scala site _site
+      |  ./scripts/dev.scala site
       |  ./scripts/dev.scala test backend.sample.jvm.test
       |  ./scripts/dev.scala format --check
       |""".stripMargin
 
   private val activeBackend = new AtomicReference[Option[os.SubProcess]](None)
+  private val activeWatcher = new AtomicReference[Option[os.SubProcess]](None)
   private val activeServer  = new AtomicReference[Option[HttpServer]](None)
   private val shutdownLatch = new CountDownLatch(1)
 
@@ -220,7 +228,7 @@ object DevRunner:
       case "site" =>
         afterCmd match
           case dir :: tail if !dir.startsWith("-") => (Command.Site(dir), tail)
-          case tail                                => (Command.Site("_site"), tail)
+          case tail                                => (Command.Site("out/site"), tail)
       case "build"  => (Command.Build(Nil), afterCmd)
       case "test"   => (Command.Test(Nil), afterCmd)
       case "format" => (Command.Format, afterCmd)
@@ -260,6 +268,7 @@ object DevRunner:
                         head match
                           case "--prod" | "--full" => loop(tail, cfg.copy(linkMode = LinkMode.Full), extra)
                           case "--build-only"      => loop(tail, cfg.copy(buildOnly = true), extra)
+                          case "--watch"           => loop(tail, cfg.copy(watch = true), extra)
                           case "--no-seed"         => loop(tail, cfg.copy(noSeed = true), extra)
                           case "--mailpit"         => loop(tail, cfg.copy(mailpit = true), extra)
                           case "--check" if baseCmd == Command.Format =>
@@ -278,6 +287,11 @@ object DevRunner:
 
   private def installShutdownHook(): Unit =
     val hook: Runnable = () =>
+      activeWatcher.getAndSet(None).foreach { proc =>
+        if proc.isAlive() then
+          log(s"Stopping Mill watcher (pid ${proc.wrapped.pid()})...")
+          terminateProcessTree(proc.wrapped)
+      }
       activeServer.getAndSet(None).foreach { srv =>
         log("Stopping frontend server...")
         srv.stop(0)
@@ -361,15 +375,12 @@ object DevRunner:
   private val BackendPrepTargets = Seq("backend.app.runClasspath", "backend.app.forkArgs")
   private val BackendMainClass   = "mpbuilder.app.Main"
 
-  private def buildFrontend(
+  private def linkFrontend(
       root: os.Path,
       cfg: Config,
-      apiBaseUrl: Option[String],
       alsoPrepareBackend: Boolean,
-      outputDir: Option[os.Path] = None,
-  ): os.Path =
+  ): Unit =
     val apps = cfg.app.apps
-    val dest = outputDir.getOrElse(root / "_dev")
 
     if cfg.linkMode == LinkMode.Full && apps.size > 1 then
       // Production fullLinkJS (optimizer + Closure) can OOM if all bundles link in one daemon.
@@ -390,45 +401,48 @@ object DevRunner:
       log(s"Building Mill target(s): ${targets.mkString(", ")}...")
       runMill(root, millJoinedTargets(targets))
 
-    os.remove.all(dest)
-    os.makeDir.all(dest)
-
-    apps.foreach(app => assembleApp(root, app, cfg.linkMode, dest, apiBaseUrl))
-    log(s"Assembled frontend in $dest")
-    dest
-
-  private def assembleApp(
+  private def assembleSite(
       root: os.Path,
-      app: AppSpec,
-      mode: LinkMode,
-      devDir: os.Path,
-      apiBaseUrl: Option[String],
+      cfg: Config,
+      siteDir: os.Path,
   ): Unit =
-    val outDir = app.outputDir(devDir)
-    os.makeDir.all(outDir)
+    os.remove.all(siteDir)
+    os.makeDir.all(siteDir)
 
-    val resDir = app.resourcesDir(root)
-    if os.exists(resDir) then
-      os.list(resDir).foreach { entry =>
-        os.copy(entry, outDir / entry.last, replaceExisting = true, copyAttributes = false, createFolders = true)
-      }
+    cfg.app.apps.foreach { app =>
+      val outDir = app.outputDir(siteDir)
+      os.makeDir.all(outDir)
 
-    os.copy(app.linkedJs(root, mode), outDir / "main.js", replaceExisting = true)
+      val resDir = app.resourcesDir(root)
+      if os.exists(resDir) then
+        os.list(resDir).foreach { entry =>
+          os.copy(entry, outDir / entry.last, replaceExisting = true, copyAttributes = false, createFolders = true)
+        }
 
-    val indexHtml = outDir / "index.html"
-    apiBaseUrl.filter(_ => os.exists(indexHtml)).foreach { url =>
-      val content = os.read(indexHtml)
-      val script  = s"""<script>window.__API_BASE_URL__ = ${ujson.Str(url).render()};</script>"""
-      val needle  = """<script src="main.js"></script>"""
-      val updated =
-        if content.contains(needle) then
-          content.replaceFirst(
-            java.util.regex.Pattern.quote(needle),
-            java.util.regex.Matcher.quoteReplacement(s"$script\n  $needle"),
-          )
-        else content.replaceFirst("</body>", java.util.regex.Matcher.quoteReplacement(s"  $script\n</body>"))
-      os.write.over(indexHtml, updated)
+      os.copy(app.linkedJs(root, cfg.linkMode), outDir / "main.js", replaceExisting = true)
     }
+
+  private def injectApiBaseUrl(html: String, apiBaseUrl: String): String =
+    val script = s"""<script>window.__API_BASE_URL__ = ${ujson.Str(apiBaseUrl).render()};</script>"""
+    val needle = """<script src="main.js"></script>"""
+    if html.contains(needle) then
+      html.replaceFirst(
+        java.util.regex.Pattern.quote(needle),
+        java.util.regex.Matcher.quoteReplacement(s"$script\n  $needle"),
+      )
+    else html.replaceFirst("</body>", java.util.regex.Matcher.quoteReplacement(s"  $script\n</body>"))
+
+  private def startWatchBg(root: os.Path, cfg: Config): Unit =
+    val linkTargets = cfg.app.apps.map(a => s"${a.module}.${cfg.linkMode.task}")
+    val millArgs    = Seq("-w") ++ millJoinedTargets(linkTargets)
+    log(s"Starting Mill watcher: ./mill ${millArgs.mkString(" ")}")
+    val proc = os.proc(Seq((root / "mill").toString) ++ millArgs).spawn(
+      cwd = root,
+      stdin = os.Pipe,
+      stdout = os.Inherit,
+      stderr = os.Inherit,
+    )
+    activeWatcher.set(Some(proc))
 
   private def resolveMillPathRef(raw: String): String =
     raw.split(":", 4) match
@@ -525,28 +539,140 @@ object DevRunner:
     println()
     println(s"  ${"Demo staff login:".padTo(labelWidth + 2, ' ')} admin@printshop.cz / staff1234")
     println(s"  ${"Demo B2B customer:".padTo(labelWidth + 2, ' ')} jan@printshoppro.cz / demo1234")
+    if cfg.watch then
+      println(s"  ${"Watch mode:".padTo(labelWidth + 2, ' ')} active (editing Scala UI sources re-links automatically)")
     println("  Press Ctrl+C to stop.")
     println()
 
-  private def serveFrontendFg(devDir: os.Path, cfg: Config, withApi: Boolean): Unit =
-    val fileHandler = SimpleFileServer.createFileHandler(devDir.toNIO)
-    val noCacheHandler: HttpHandler = (exchange: HttpExchange) => {
-      exchange.getResponseHeaders.set("Cache-Control", "no-store")
-      fileHandler.handle(exchange)
-    }
+  private def contentTypeFor(path: String): String =
+    val lower = path.toLowerCase
+    if lower.endsWith(".html") || lower.endsWith(".htm") then "text/html; charset=utf-8"
+    else if lower.endsWith(".js") || lower.endsWith(".mjs") then "application/javascript; charset=utf-8"
+    else if lower.endsWith(".js.map") || lower.endsWith(".map") || lower.endsWith(".json") then "application/json; charset=utf-8"
+    else if lower.endsWith(".css") then "text/css; charset=utf-8"
+    else if lower.endsWith(".svg") then "image/svg+xml"
+    else if lower.endsWith(".png") then "image/png"
+    else if lower.endsWith(".jpg") || lower.endsWith(".jpeg") then "image/jpeg"
+    else if lower.endsWith(".gif") then "image/gif"
+    else if lower.endsWith(".webp") then "image/webp"
+    else if lower.endsWith(".ico") then "image/x-icon"
+    else if lower.endsWith(".woff") then "font/woff"
+    else if lower.endsWith(".woff2") then "font/woff2"
+    else if lower.endsWith(".ttf") then "font/ttf"
+    else if lower.endsWith(".txt") then "text/plain; charset=utf-8"
+    else if lower.endsWith(".xml") then "application/xml; charset=utf-8"
+    else if lower.endsWith(".wasm") then "application/wasm"
+    else "application/octet-stream"
 
+  private def resolveSafePath(baseDir: NioPath, relPath: String): Option[NioPath] =
+    val normalizedBase = baseDir.toAbsolutePath.normalize()
+    val candidate      = normalizedBase.resolve(relPath).normalize()
+    if candidate.startsWith(normalizedBase) then Some(candidate) else None
+
+  private def sendEmpty(exchange: HttpExchange, status: Int): Unit =
+    exchange.sendResponseHeaders(status, -1)
+
+  private def sendBytes(exchange: HttpExchange, status: Int, contentType: String, body: Array[Byte], isHead: Boolean): Unit =
+    exchange.getResponseHeaders.set("Content-Type", contentType)
+    if isHead then
+      exchange.getResponseHeaders.set("Content-Length", body.length.toString)
+      exchange.sendResponseHeaders(status, -1)
+    else
+      exchange.sendResponseHeaders(status, if body.isEmpty then -1 else body.length.toLong)
+      if body.nonEmpty then
+        val out = exchange.getResponseBody
+        out.write(body)
+
+  private def sendFile(exchange: HttpExchange, file: NioPath, contentType: String, isHead: Boolean): Unit =
+    val size = Files.size(file)
+    exchange.getResponseHeaders.set("Content-Type", contentType)
+    if isHead then
+      exchange.getResponseHeaders.set("Content-Length", size.toString)
+      exchange.sendResponseHeaders(200, -1)
+    else
+      exchange.sendResponseHeaders(200, if size == 0 then -1 else size)
+      if size > 0 then Files.copy(file, exchange.getResponseBody)
+
+  private enum RouteMatch:
+    case Redirect(location: String)
+    case AppFile(app: AppSpec, relPath: String)
+
+  private def createDevHandler(root: os.Path, cfg: Config, apiBaseUrl: Option[String]): HttpHandler =
+    // Check longer / non-empty subPath prefixes before root ("") so `ui` never shadows `/admin/`, etc.
+    val orderedApps = cfg.app.apps.sortBy(a => (-a.subPath.length, a.subPath))
+
+    (exchange: HttpExchange) =>
+      try
+        exchange.getResponseHeaders.set("Cache-Control", "no-store")
+        val method = exchange.getRequestMethod
+        if method != "GET" && method != "HEAD" then
+          exchange.getResponseHeaders.set("Allow", "GET, HEAD")
+          sendEmpty(exchange, 405)
+        else
+          val isHead  = method == "HEAD"
+          val reqUri  = exchange.getRequestURI
+          val rawPath = Option(reqUri.getPath).filter(_.nonEmpty).getOrElse("/")
+          val query   = Option(reqUri.getRawQuery).filter(_.nonEmpty).map(q => s"?$q").getOrElse("")
+
+          val matched: Option[RouteMatch] = orderedApps.collectFirst {
+            case app if app.subPath.nonEmpty && rawPath == s"/${app.subPath}" =>
+              RouteMatch.Redirect(s"/${app.subPath}/$query")
+            case app if app.subPath.nonEmpty && rawPath.startsWith(s"/${app.subPath}/") =>
+              RouteMatch.AppFile(app, rawPath.stripPrefix(s"/${app.subPath}/"))
+            case app if app.subPath.isEmpty && rawPath.startsWith("/") =>
+              RouteMatch.AppFile(app, rawPath.stripPrefix("/"))
+          }
+
+          matched match
+            case Some(RouteMatch.Redirect(location)) =>
+              exchange.getResponseHeaders.set("Location", location)
+              sendEmpty(exchange, 302)
+
+            case Some(RouteMatch.AppFile(app, relPath)) =>
+              val effectiveRel =
+                if relPath.isEmpty || relPath.endsWith("/") then s"${relPath}index.html"
+                else relPath
+
+              val targetPath: Option[NioPath] =
+                if effectiveRel == "main.js" || effectiveRel == "main.js.map" then
+                  Some((app.linkedDir(root, cfg.linkMode) / effectiveRel).toNIO)
+                else
+                  resolveSafePath(app.resourcesDir(root).toNIO, effectiveRel).map { p =>
+                    if Files.isDirectory(p) then p.resolve("index.html") else p
+                  }
+
+              targetPath.filter(Files.isRegularFile(_)) match
+                case None =>
+                  sendBytes(exchange, 404, "text/plain; charset=utf-8", "Not Found".getBytes(StandardCharsets.UTF_8), isHead)
+                case Some(file) =>
+                  val ct = contentTypeFor(file.getFileName.toString)
+                  apiBaseUrl match
+                    case Some(url) if effectiveRel == "index.html" =>
+                      val rawHtml  = Files.readString(file, StandardCharsets.UTF_8)
+                      val injected = injectApiBaseUrl(rawHtml, url)
+                      sendBytes(exchange, 200, ct, injected.getBytes(StandardCharsets.UTF_8), isHead)
+                    case _ =>
+                      sendFile(exchange, file, ct, isHead)
+
+            case None =>
+              sendBytes(exchange, 404, "text/plain; charset=utf-8", "Not Found".getBytes(StandardCharsets.UTF_8), isHead)
+      finally exchange.close()
+
+  private def serveFrontendFg(root: os.Path, cfg: Config, apiBaseUrl: Option[String]): Unit =
     val server =
       try HttpServer.create(new InetSocketAddress(cfg.frontendPort), 0)
       catch
         case e: java.net.BindException =>
           fail(s"Port ${cfg.frontendPort} is already in use (${e.getMessage}). Try --port <other>.")
 
-    server.createContext("/", noCacheHandler)
+    server.createContext("/", createDevHandler(root, cfg, apiBaseUrl))
     server.setExecutor(Executors.newVirtualThreadPerTaskExecutor())
     server.start()
     activeServer.set(Some(server))
 
-    printUrls(cfg, withApi)
+    if cfg.watch then startWatchBg(root, cfg)
+
+    printUrls(cfg, withApi = apiBaseUrl.isDefined)
     shutdownLatch.await()
 
   def main(args: Array[String]): Unit =
@@ -563,28 +689,28 @@ object DevRunner:
         case Command.Help => ()
 
         case Command.Frontend =>
-          val devDir = buildFrontend(root, cfg, apiBaseUrl = None, alsoPrepareBackend = false)
-          if cfg.buildOnly then log(s"Build-only mode complete. Static files are in $devDir")
-          else serveFrontendFg(devDir, cfg, withApi = false)
+          linkFrontend(root, cfg, alsoPrepareBackend = false)
+          if cfg.buildOnly then log("Build-only mode complete.")
+          else serveFrontendFg(root, cfg, apiBaseUrl = None)
 
         case Command.FrontendApi =>
           val apiUrl = s"http://localhost:${cfg.apiPort}"
-          val devDir = buildFrontend(root, cfg, apiBaseUrl = Some(apiUrl), alsoPrepareBackend = true)
-          if cfg.buildOnly then log(s"Build-only mode complete. Static files are in $devDir")
+          linkFrontend(root, cfg, alsoPrepareBackend = true)
+          if cfg.buildOnly then log("Build-only mode complete.")
           else
             if cfg.mailpit then ensureMailpit(root)
             startBackendBg(root, Storage.Memory, cfg)
-            serveFrontendFg(devDir, cfg, withApi = true)
+            serveFrontendFg(root, cfg, apiBaseUrl = Some(apiUrl))
 
         case Command.Fullstack =>
           val apiUrl = s"http://localhost:${cfg.apiPort}"
-          val devDir = buildFrontend(root, cfg, apiBaseUrl = Some(apiUrl), alsoPrepareBackend = true)
-          if cfg.buildOnly then log(s"Build-only mode complete. Static files are in $devDir")
+          linkFrontend(root, cfg, alsoPrepareBackend = true)
+          if cfg.buildOnly then log("Build-only mode complete.")
           else
             ensurePostgres(root)
             if cfg.mailpit then ensureMailpit(root)
             startBackendBg(root, Storage.Postgres, cfg)
-            serveFrontendFg(devDir, cfg, withApi = true)
+            serveFrontendFg(root, cfg, apiBaseUrl = Some(apiUrl))
 
         case Command.Backend =>
           log("Preparing backend classpath...")
@@ -616,14 +742,13 @@ object DevRunner:
         case Command.Site(outputDir) =>
           val siteDir = os.Path(outputDir, root)
           val siteCfg = cfg.copy(app = AppTarget.All, linkMode = LinkMode.Full)
-          buildFrontend(root, siteCfg, apiBaseUrl = None, alsoPrepareBackend = false, outputDir = Some(siteDir))
+          linkFrontend(root, siteCfg, alsoPrepareBackend = false)
+          assembleSite(root, siteCfg, siteDir)
           log(s"Site assembled in $siteDir")
 
         case Command.Build(targets) =>
           if targets.nonEmpty then runMill(root, targets)
-          else
-            buildFrontend(root, cfg, apiBaseUrl = None, alsoPrepareBackend = true)
-            ()
+          else linkFrontend(root, cfg, alsoPrepareBackend = true)
 
         case Command.Test(targets) =>
           val millArgs = if targets.nonEmpty then targets else Seq("__.test")
