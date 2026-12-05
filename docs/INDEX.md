@@ -28,6 +28,7 @@ Research documents, gap analyses, and architecture decisions — context for *wh
 
 | Document | Description |
 |----------|-------------|
+| [analysis/saas-multitenancy-and-call-context.md](analysis/saas-multitenancy-and-call-context.md) | SaaS & multi-tenancy architecture: single-tenant vs. shared multi-tenant models, `Env[CallContext(tenantId, actor)]` for RBAC & DB audit, `kyo.Local` ambient transactions, PostgreSQL RLS, and phased rollout timeline |
 | [analysis/artwork-storage-limits.md](analysis/artwork-storage-limits.md) | Artwork storage abuse prevention (phase 0 implemented): upload/download flow, security defects (public blobs, XSS via MIME, draft IDORs), size/type limits, quotas, retention per order state, blob ledger, sweeper & phased rollout |
 | [analysis/order-line-production-notes.md](analysis/order-line-production-notes.md) | Customer production instructions per order line vs. a customer ↔ backoffice conversation: decision (dedicated field now, one order-level thread later) and resulting model |
 | [analysis/visual-editor-architecture.md](analysis/visual-editor-architecture.md) | Design Studio (visual editor): document model in mm/pt, shared SVG renderer, local-first IndexedDB storage, server sync & asset upload design, print-PDF pipeline, iframe embedding & bundle-size measurements |
