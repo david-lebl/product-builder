@@ -359,6 +359,28 @@ object backend extends Module {
         def moduleDeps = Seq(backend.notifications.`01-c-core`.js)
       }
     }
+
+    /** Inbound event adapter (ACL): subscribes to ordering & artwork events and enqueues customer notifications. */
+    object `02-i-events` extends Module {
+      private val dir = backendDir / "notifications" / "02-i-events"
+      object jvm extends BackendJvmModule {
+        def baseDir = dir
+        def moduleDeps = Seq(
+          backend.notifications.`01-c-core`.jvm,
+          backend.ordering.`01-c-core`.jvm,
+          backend.artwork.`01-c-core`.jvm,
+        )
+        object test extends CoreTests
+      }
+      object js extends BackendJsModule {
+        def baseDir = dir
+        def moduleDeps = Seq(
+          backend.notifications.`01-c-core`.js,
+          backend.ordering.`01-c-core`.js,
+          backend.artwork.`01-c-core`.js,
+        )
+      }
+    }
   }
 
   /** Storefront BFF / Application Orchestration Facade (depends ONLY on public context APIs). */
