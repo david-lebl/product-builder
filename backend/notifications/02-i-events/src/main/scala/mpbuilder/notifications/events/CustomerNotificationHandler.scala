@@ -26,7 +26,7 @@ final class CustomerNotificationHandler(
     dispatch: DispatchMode,
 ):
 
-  def handle(event: DomainEvent)(using Frame): Unit < Async =
+  def handle(event: CustomerNotificationHandler.Consumed)(using Frame): Unit < Async =
     event match
       case e: OrderPlaced =>
         withOrder(e.orderId)(order => orderReceived(order).map(notify(order, s"placed/${e.occurredAt.toEpochMilli}", _)))
@@ -40,10 +40,12 @@ final class CustomerNotificationHandler(
               }
             case None => ()
         }
-      case e: OrderPaymentStatusChanged if e.to == PaymentStatus.Confirmed =>
-        withOrder(e.orderId) { order =>
-          val content = NotificationContent.PaymentReceived(ref(order), order.totals.grandTotalGross, order.totals.currency)
-          notify(order, s"payment/${e.from}-${e.to}/${e.occurredAt.toEpochMilli}", content)
+      case e: OrderPaymentStatusChanged =>
+        Effects.when(e.to == PaymentStatus.Confirmed) {
+          withOrder(e.orderId) { order =>
+            val content = NotificationContent.PaymentReceived(ref(order), order.totals.grandTotalGross, order.totals.currency)
+            notify(order, s"payment/${e.from}-${e.to}/${e.occurredAt.toEpochMilli}", content)
+          }
         }
       case e: ArtworkChangesRequested =>
         onOrderLine(e.owner) { (order, line) =>
@@ -55,7 +57,6 @@ final class CustomerNotificationHandler(
           val content = NotificationContent.ArtworkRejected(ref(order), itemName(order, line, e.componentKey), e.reason.value)
           notify(order, s"artwork/${e.artworkId.value}/rejected/${e.occurredAt.toEpochMilli}", content)
         }
-      case _ => ()
 
   // ── Enqueue ────────────────────────────────────────────────────────────────
 
@@ -162,6 +163,9 @@ final class CustomerNotificationHandler(
 
 object CustomerNotificationHandler:
 
+  /** The events this handler declares to the bus; every other event never reaches it. */
+  type Consumed = OrderPlaced | OrderStatusChanged | OrderPaymentStatusChanged | ArtworkChangesRequested | ArtworkRejected
+
   /** Subscribes a handler to `bus` for the bus's lifetime. */
   def register(
       bus: EventBus,
@@ -171,7 +175,7 @@ object CustomerNotificationHandler:
       dispatch: DispatchMode,
   )(using Frame): Unit < Sync =
     val handler = new CustomerNotificationHandler(notifications, orders, checkout, dispatch)
-    bus.register("customer-notifications")(handler.handle)
+    bus.register(EventHandler[Consumed]("customer-notifications")(handler.handle))
 
 /** Order details a status mail may need, read only when that mail is actually sent. */
 trait Lookups:
