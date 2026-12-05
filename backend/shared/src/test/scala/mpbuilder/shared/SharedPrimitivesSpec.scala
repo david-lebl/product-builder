@@ -117,24 +117,35 @@ class SharedPrimitivesSpec extends Test[Any]:
       "EventBus runs only the handlers that declared the event's type (classes and unions)" in {
         val now = Instant.parse("2026-01-15T10:00:00Z")
         for
-          bus     <- EventBus.init
-          seen    <- AtomicRef.init(Chunk.empty[String])
-          _       <- bus.register(EventHandler[TestEvent]("tests")(e => seen.update(_.append(s"tests:${e.name}"))))
-          _       <- bus.register(EventHandler[OtherEvent]("others")(e => seen.update(_.append(s"others:${e.code}"))))
-          _       <- bus.register(EventHandler[TestEvent | OtherEvent]("both") {
-                       case e: TestEvent  => seen.update(_.append(s"both:${e.name}"))
-                       case e: OtherEvent => seen.update(_.append(s"both:${e.code}"))
-                     })
-          forTest <- bus.handlersFor(TestEvent("a", now))
-          forNone <- bus.handlersFor(UnhandledEvent(now))
-          _       <- bus.publish(TestEvent("a", now))
-          _       <- bus.publish(OtherEvent(7, now))
-          _       <- bus.publish(UnhandledEvent(now))
-          result  <- seen.get
+          bus    <- EventBus.init
+          seen   <- AtomicRef.init(Chunk.empty[String])
+          _      <- bus.register(EventHandler[TestEvent]("tests")(e => seen.update(_.append(s"tests:${e.name}"))))
+          _      <- bus.register(EventHandler[OtherEvent]("others")(e => seen.update(_.append(s"others:${e.code}"))))
+          _      <- bus.register(EventHandler[TestEvent | OtherEvent]("both") {
+                      case e: TestEvent  => seen.update(_.append(s"both:${e.name}"))
+                      case e: OtherEvent => seen.update(_.append(s"both:${e.code}"))
+                    })
+          _      <- bus.publish(TestEvent("a", now))
+          _      <- bus.publish(OtherEvent(7, now))
+          _      <- bus.publish(UnhandledEvent(now))
+          result <- seen.get
+        yield assert(result == Chunk("tests:a", "both:a", "others:7", "both:7"))
+      }
+
+      "EventBus refuses a second handler under a taken name and keeps the first" in {
+        val now = Instant.parse("2026-01-15T10:00:00Z")
+        for
+          bus    <- EventBus.init
+          seen   <- AtomicRef.init(Chunk.empty[String])
+          first  <- Abort.run(bus.register(EventHandler[TestEvent]("audit")(e => seen.update(_.append(s"first:${e.name}")))))
+          second <- Abort.run(bus.register(EventHandler[OtherEvent]("audit")(e => seen.update(_.append(s"second:${e.code}")))))
+          _      <- bus.publish(TestEvent("a", now))
+          _      <- bus.publish(OtherEvent(7, now))
+          result <- seen.get
         yield
-          assert(forTest == Chunk("tests", "both"))
-          assert(forNone.isEmpty)
-          assert(result == Chunk("tests:a", "both:a", "others:7", "both:7"))
+          assert(first.isSuccess)
+          assert(second == Result.fail(EventBus.HandlerAlreadyRegistered("audit")))
+          assert(result == Chunk("first:a"))
       }
     }
   }

@@ -47,16 +47,20 @@ object EventHandler:
 trait EventBus:
   def publish(event: DomainEvent)(using Frame): Unit < Async
 
-  /** Registers `handler` for the lifetime of the bus (composition-root wiring). */
-  def register[E <: DomainEvent](handler: EventHandler[E])(using Frame): Unit < Sync
+  /** Registers `handler` for the lifetime of the bus (composition-root wiring). Handler names identify handlers in
+    * logs, so they are unique: registering a second handler under a taken name fails and leaves the bus unchanged.
+    */
+  def register[E <: DomainEvent](handler: EventHandler[E])(using
+      Frame
+  ): Unit < (Sync & Abort[EventBus.HandlerAlreadyRegistered])
 
-  /** Names of the registered handlers that would receive `event`, in the order they would run. */
-  def handlersFor(event: DomainEvent)(using Frame): Chunk[String] < Sync
-
-  /** Buffers every event published while the enclosing `Scope` is open (mostly for tests). */
-  def subscribe(using Frame): EventBus.Subscription < (Sync & Scope)
+  /** Test support: buffers every event published while the enclosing `Scope` is open. */
+  private[mpbuilder] def subscribe(using Frame): EventBus.Subscription < (Sync & Scope)
 
 object EventBus:
+
+  /** `register` was called with a name another registered handler already uses. */
+  final case class HandlerAlreadyRegistered(name: String)
 
   /** A live subscription buffering every event published after it was opened. */
   final class Subscription private[EventBus] (buffer: AtomicRef[Chunk[DomainEvent]]):
@@ -76,20 +80,23 @@ object EventBus:
     private def isolated(h: EventHandler[?], event: DomainEvent)(using Frame): Unit < Async =
       Abort.run[Throwable](h.offer(event)).map {
         case Result.Success(_) => ()
-        case failure           => Log.error(s"Event handler '${h.name}' failed on ${event.getClass.getSimpleName}: $failure")
+        case failure => Log.error(s"Event handler '${h.name}' failed on ${event.getClass.getSimpleName}: $failure")
       }
 
-    override def register[E <: DomainEvent](handler: EventHandler[E])(using Frame): Unit < Sync =
-      handlers.update(_.append(handler))
+    override def register[E <: DomainEvent](handler: EventHandler[E])(using
+        Frame
+    ): Unit < (Sync & Abort[HandlerAlreadyRegistered]) =
+      def taken(hs: Chunk[EventHandler[?]]) = hs.exists(_.name == handler.name)
+      handlers.getAndUpdate(hs => if taken(hs) then hs else hs.append(handler)).map { before =>
+        if taken(before) then Abort.fail(HandlerAlreadyRegistered(handler.name)) else ()
+      }
 
-    override def handlersFor(event: DomainEvent)(using Frame): Chunk[String] < Sync =
-      handlers.get.map(_.filter(_.isApplicable(event)).map(_.name))
-
-    override def subscribe(using Frame): Subscription < (Sync & Scope) =
+    // Subscriptions bypass the name check: several may be open at once and they never appear in logs as failures.
+    override private[mpbuilder] def subscribe(using Frame): Subscription < (Sync & Scope) =
       for
         buffer <- AtomicRef.init(Chunk.empty[DomainEvent])
         sub     = new Subscription(buffer)
         handler = EventHandler[DomainEvent]("subscription")(sub.offer(_))
-        _      <- handlers.update(_.append(handler))
-        _      <- Scope.ensure(handlers.update(_.filterNot(_ eq handler)))
+        _ <- handlers.update(_.append(handler))
+        _ <- Scope.ensure(handlers.update(_.filterNot(_ eq handler)))
       yield sub
