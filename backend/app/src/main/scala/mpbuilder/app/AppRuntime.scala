@@ -25,7 +25,7 @@ import mpbuilder.ordering.db.OrderingDb
 import mpbuilder.ordering.wiring.OrderingWiring
 import mpbuilder.platform.blob.LocalFileBlobStorage
 import mpbuilder.platform.db.*
-import mpbuilder.platform.mail.{FileDropMailClient, SmtpClient}
+import mpbuilder.platform.mail.{FileDropMailClient, FilteredMailClient, SmtpClient}
 import mpbuilder.pricing.db.PricingDb
 import mpbuilder.pricing.sample.*
 import mpbuilder.sample.{DomainBridges, SampleShowcaseRuntime}
@@ -63,13 +63,19 @@ object AppRuntime:
       case CompanyRegistryMode.Ares   => CompanyRegistry.cached(AresCompanyRegistry())
       case CompanyRegistryMode.Sample => SampleCompanyRegistry.registry
 
-  def notificationSender(mode: MailMode, envelope: EmailEnvelopeConfig): NotificationSender =
+  def notificationSender(
+      mode: MailMode,
+      envelope: EmailEnvelopeConfig,
+      allowedSuffixes: List[String] = Nil,
+  ): NotificationSender =
     mode match
       case MailMode.Log => NotificationSender.logging
       case MailMode.File(dir) =>
-        NotificationSender.byChannel(Map(NotificationChannel.Email -> new EmailNotificationSender(new FileDropMailClient(dir), envelope)))
+        val client = FilteredMailClient.wrap(new FileDropMailClient(dir), allowedSuffixes)
+        NotificationSender.byChannel(Map(NotificationChannel.Email -> new EmailNotificationSender(client, envelope)))
       case MailMode.Smtp(cfg) =>
-        NotificationSender.byChannel(Map(NotificationChannel.Email -> new EmailNotificationSender(new SmtpClient(cfg), envelope)))
+        val client = FilteredMailClient.wrap(new SmtpClient(cfg), allowedSuffixes)
+        NotificationSender.byChannel(Map(NotificationChannel.Email -> new EmailNotificationSender(client, envelope)))
 
   // ── Mode A: in-memory sample runtime behind HTTP (zero-DB API dev) ─────────
 
@@ -81,7 +87,7 @@ object AppRuntime:
         storagePolicy = policy,
         companyRegistry = registry,
         notificationRenderer = new EmailNotificationRenderer(cfg.branding),
-        notificationSender = notificationSender(cfg.mail, cfg.emailEnvelope),
+        notificationSender = notificationSender(cfg.mail, cfg.emailEnvelope, cfg.mailAllowSuffixes),
       )
     }.map { rt =>
       AppRuntime(rt.storefront, rt.backoffice, rt.identity, rt.notifications, rt.blobs, "memory", () => ())
@@ -171,7 +177,7 @@ object AppRuntime:
                policy,
                registry,
                new EmailNotificationRenderer(cfg.branding),
-               notificationSender(cfg.mail, cfg.emailEnvelope),
+               notificationSender(cfg.mail, cfg.emailEnvelope, cfg.mailAllowSuffixes),
              )
       _   <- Effects.when(cfg.seed)(seedIfEmpty(db, svc.identity))
     yield AppRuntime(

@@ -153,6 +153,41 @@ Open `https://staging.yourdomain.com/` — complete the Cloudflare Access login 
 
 ---
 
+## 3.5 Optional: Real Outbound Email (SMTP) with Test-User Filtering
+
+By default (`MAIL=log`), order notifications and passwordless OTP codes are only printed to the `backend` container logs. To send real emails from staging while ensuring seeded demo addresses (`jan@printshoppro.cz`, `admin@printshop.cz`, etc.) or external addresses can never be emailed by accident:
+
+1. **Pick an SMTP relay** (Resend, Postmark, Brevo, AWS SES, or any standard SMTP server) and verify your sending domain (SPF/DKIM) for `MAIL_FROM`.
+2. **Configure `.env`** in `/srv/printcraft/`:
+   ```dotenv
+   MAIL=smtp
+   MAIL_FROM=orders@staging.yourdomain.com
+   MAIL_FROM_NAME=PrintCraft Studio (Staging)
+   # MAIL_REPLY_TO=support@yourdomain.com
+   STOREFRONT_URL=https://staging.yourdomain.com
+
+   # Only deliver to recipients whose email ends with one of these (comma-separated, case-insensitive).
+   # Any other recipient is logged and silently dropped (never retried or marked failed).
+   MAIL_ALLOW_SUFFIXES=@yourcompany.cz,tester@gmail.com
+
+   SMTP_HOST=smtp.resend.com
+   SMTP_PORT=587
+   SMTP_SECURITY=starttls
+   SMTP_USER=resend
+   SMTP_PASSWORD=<your-smtp-password-or-api-key>
+   ```
+   - `SMTP_SECURITY` accepts `starttls` (default, port `587`), `tls` / `smtps` (port `465`), or `plain` (local catcher like Mailpit).
+   - Both customer notification emails (order confirmation, status updates, artwork review) and passwordless login OTP emails go through `SmtpClient` and obey `MAIL_ALLOW_SUFFIXES`.
+   - `STOREFRONT_URL` populates the account link inside emails (`https://staging.yourdomain.com/#/account`).
+3. **Recreate the backend container** so it picks up the new `.env`:
+   ```bash
+   docker compose up -d backend
+   docker compose logs -f backend
+   ```
+   Startup logs confirm the active mail config (with `SMTP_PASSWORD` redacted) and allowlist. Suppressed deliveries appear as `Mail suppressed by recipient allowlist (to=..., subject=...)`.
+
+---
+
 ## 4. Everyday Staging Operations
 
 The `watchtower` container polls GHCR every 5 minutes (`WATCHTOWER_POLL_INTERVAL=300`) and automatically redeploys updated `:staging` images while pruning old ones.
@@ -183,6 +218,6 @@ Before exposing a **public** production instance (without Cloudflare Access in f
 - Set `SEED_DEMO_DATA=false` and bootstrap real admin credentials.
 - Upgrade password hashing in `backend/identity` from salted SHA-256 to Argon2id/bcrypt.
 - Enforce auth/ownership checks on `GET /api/v1/blobs/<key>` and `DELETE /artwork/drafts/{id}`.
-- Wire transactional email (SMTP / Resend / Postmark) for `OtpDeliveryPort`.
+- Set `MAIL=smtp` with a verified production domain and clear `MAIL_ALLOW_SUFFIXES` so all customers receive notifications and OTP codes.
 - Disable or restrict `/docs` and `/openapi.json` at the reverse proxy.
 - Set up automated off-server PostgreSQL + blob backups (and test restores).

@@ -38,7 +38,7 @@ object SmtpConfig:
   def fromEnv(overrides: Map[String, String] = Map.empty)(using Frame): SmtpConfig < (Sync & Abort[String]) =
     Sync.defer(sys.env).map(env => from(env, overrides))
 
-  private[mail] def from(env: Map[String, String], overrides: Map[String, String] = Map.empty): SmtpConfig < Abort[String] =
+  def from(env: Map[String, String], overrides: Map[String, String] = Map.empty): SmtpConfig < Abort[String] =
     def setting(key: String): Option[String] =
       overrides.get(key).orElse(env.get(key)).map(_.trim).filter(_.nonEmpty)
 
