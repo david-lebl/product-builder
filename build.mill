@@ -636,6 +636,7 @@ object backend extends Module {
       backend.ordering.`02-o-db`,
       backend.artwork.`02-o-db`,
       backend.notifications.`02-o-db`,
+      backend.notifications.`02-o-email`,
     )
     def mvnDeps = backendCoreDeps ++ dbDeps ++ httpDeps
     def mainClass = Some("mpbuilder.app.Main")
