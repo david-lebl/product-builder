@@ -429,7 +429,6 @@ object SampleSeedOrders:
             companyName = Some(NonEmptyString.unsafe("Graphic Design Co.")),
             companyRegNo = Some(NonEmptyString.unsafe("87654326")),
             vatId = Some(NonEmptyString.unsafe("CZ87654326")),
-            language = Language.En,
           ),
           billingAddress = Address(
             NonEmptyString.unsafe("Národní 5"),
