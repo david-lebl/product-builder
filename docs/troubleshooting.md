@@ -18,15 +18,15 @@
 
 ### `OutOfMemoryError: Java heap space` while linking Scala.js bundles
 
-**Symptom:** `./mill '{ui,ui-admin,ui-calculator,ui-editor}.fastLinkJS'` (CI step "Link Scala.js bundles", or `scripts/assemble-site.sh`) fails with `java.lang.OutOfMemoryError: Java heap space` in `org.scalajs.linker.backend.javascript.ByteArrayWriter` / `SourceMapWriter`.
+**Symptom:** `./mill '{ui,ui-admin,ui-calculator,ui-editor}.fastLinkJS'` (CI step "Link Scala.js bundles", or `./scripts/dev.scala site`) fails with `java.lang.OutOfMemoryError: Java heap space` in `org.scalajs.linker.backend.javascript.ByteArrayWriter` / `SourceMapWriter`.
 
 **Cause:** The Scala.js linker runs inside the Mill daemon JVM. Without `-Xmx` the JVM caps its heap at ¼ of physical RAM (4 GB on the 16 GB `ubuntu-latest` runner). The four bundles are linked in parallel and each one, with its source map, is held in memory while it is written (fastLink output is 60–107 MB of JS plus 38–57 MB of source map per bundle). After `__.compile` and `__.test` have already filled the daemon, 4 GB is not enough.
 
 **Solution:** `.mill-jvm-opts` sets `-Xmx6g` (next to `-Xss8m`). Mill restarts the daemon when this file changes. If a bundle grows enough to hit the limit again, raise `-Xmx` or link with fewer parallel jobs (`./mill -j 2 …`).
 
-**Production variant (`fullLinkJS`, deploy workflows):** 6 GB is still not enough for four parallel `fullLinkJS` runs (optimizer + Closure Compiler per bundle; the log ends with `Emitter: Class tree cache stats …` then `OutOfMemoryError`). `scripts/assemble-site.sh` therefore compiles the apps in one parallel invocation, then links each production bundle in its own `./mill <app>.fullLinkJS` and runs `./mill shutdown` after each, so every link starts in a fresh daemon with the full heap and no linker caches from the previous bundle.
+**Production variant (`fullLinkJS`, deploy workflows):** 6 GB is still not enough for four parallel `fullLinkJS` runs (optimizer + Closure Compiler per bundle; the log ends with `Emitter: Class tree cache stats …` then `OutOfMemoryError`). `./scripts/dev.scala site` (and multi-app `--prod` builds) therefore compiles the apps in one parallel invocation, then links each production bundle in its own `./mill <app>.fullLinkJS` and runs `./mill shutdown` after each, so every link starts in a fresh daemon with the full heap and no linker caches from the previous bundle.
 
-**Files:** `.mill-jvm-opts`, `scripts/assemble-site.sh`
+**Files:** `.mill-jvm-opts`, `scripts/dev.scala`
 
 ---
 
@@ -55,28 +55,6 @@ chmod +x /usr/local/bin/mill
 Note: Use the `-mill.sh` suffix for Linux (not `.exe`).
 
 **Files:** `.github/workflows/ci.yml`
-
----
-
-### Mill SSL issues in Copilot Agent environment
-
-**Symptom:** `javax.net.ssl.SSLHandshakeException: PKIX path building failed` when Mill (via Coursier) tries to download `mill-runner-daemon` or other JARs from Maven Central. The native Mill binary downloads fine, but dependency resolution fails.
-
-**Cause:** The default JVM in the Copilot Agent runner lacks the root CA certificates required to validate Maven Central's TLS certificate. Installing Temurin JDK 17 (via `actions/setup-java`) provides an up-to-date CA bundle that resolves this.
-
-**Solution:** The repository ships `.github/workflows/copilot-setup-steps.yml` which the Copilot Agent runs automatically before starting work. It installs Temurin JDK 17 and pre-warms the Coursier cache so all subsequent `./mill` commands work without network access.
-
-If you need to fix this manually in a fresh shell (e.g. outside the Copilot Agent):
-```bash
-# Option A — pass the JVM flag that disables SSL verification (dev-only, not for CI)
-JAVA_OPTS="-Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts" ./mill __.compile
-
-# Option B — install Temurin JDK and re-run
-sudo apt-get install -y temurin-17-jdk   # or use SDKMAN / jabba
-./mill __.compile
-```
-
-**Files:** `.github/workflows/copilot-setup-steps.yml`
 
 ---
 
@@ -529,3 +507,44 @@ build enables `-Wvalue-discard`, which reports these sites — treat that warnin
 **Solution:** Don't use Unicode-property regex (`\p{L}`, `\p{M}`, …) in cross-compiled UI or domain code. Write a small character loop instead. For example, strip diacritics with `java.text.Normalizer` (NFD) and drop the chars `\u0300`–`\u036f`, as `CustomerDrafts.slug` does. Lookbehind (`(?<=…)`) and named groups also need ES2018.
 
 **Files:** `modules/ui-admin-core/src/main/scala/mpbuilder/admin/views/customers/CustomerDrafts.scala`, `modules/ui-admin-core/src/main/scala/mpbuilder/admin/views/customers/CustomerCreateForm.scala`
+
+---
+
+### PostgreSQL test suites fail with `Connection refused` on 127.0.0.1:<random port>
+
+**Symptom:** All `postgres` cases in `02-o-db`, `platform` and `app` tests fail with `SqlConnectionConnectFailedException … Connection refused`, while the in-memory cases pass. A manually started `docker run -p 127.0.0.1:55432:5432 postgres` is unreachable too.
+
+**Cause:** The local Docker VM does not forward newly published ports to the host (older containers may still be reachable). kyo-pod's container starts fine but the JVM cannot connect.
+
+**Solution:** Restart Docker Desktop / the VM, or point the tests at a reachable PostgreSQL with a `CREATEDB` role: `TEST_DATABASE_URL=postgresql://user:pw@host:5432/postgres ./mill …`. Throwaway databases are created and dropped per run.
+
+**Files:** `backend/platform/src/test/scala/mpbuilder/platform/PostgresTestSupport.scala`
+
+---
+
+### Artwork upload silently rejected / "This file type is not accepted"
+
+**Symptom:** A file that used to upload is now rejected, or a renamed file is refused.
+
+**Cause:** Uploads are validated by content (`FileFormat.sniff`) against `allowedFormats` in `ArtworkStoragePolicy.default`; the file name and declared MIME type are ignored. External `https:` links are refused. The facade reports `ArtworkFailure(ArtworkError.FileRejected(<BlobError>))`.
+
+**Solution:** Send the real bytes as a `data:` URL, add the format to `allowedFormats` if it should be accepted, or raise the tier's `maxFileBytes` (then rebuild). Tests should use realistic payloads (e.g. `%PDF-1.7…`).
+
+**Files:** `backend/shared/src/main/scala/mpbuilder/shared/FileFormat.scala`, `backend/artwork/01-c-core/src/main/scala/mpbuilder/artwork/ArtworkApi.scala` (`ArtworkStoragePolicy.default`)
+
+---
+
+### Configurator draft resets right after opening the builder programmatically
+
+**Symptom:** Something loaded into the configurator (e.g. a cart line opened with *Edit*) is replaced by the
+category's first preset a moment later in the browser, while JVM UI tests pass.
+
+**Cause:** `StorefrontState.navigate` writes `location.hash`; the browser's `hashchange` listener in `Main.scala`
+calls `navigate` again (`syncHash = false`) with the same route, and entering `AppRoute.Builder` used to always run
+`selectCategory` / `applyPreset`.
+
+**Solution:** `navigate` only starts a fresh product when the builder route differs from the current one. Load
+state into the configurator *after* `navigate`, and don't rely on re-navigating to the same builder route to reset it.
+
+**Files:** `modules/ui-core/src/main/scala/mpbuilder/ui/storefront/AppState.scala`, `modules/ui/src/main/scala/mpbuilder/ui/Main.scala`
+

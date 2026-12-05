@@ -8,7 +8,7 @@ import mpbuilder.admin.views.customers.CustomerDrafts.*
 import mpbuilder.admin.views.customers.CustomerUi.*
 import mpbuilder.customers.*
 import mpbuilder.shared.*
-import mpbuilder.ui.components.{Controls, Icons}
+import mpbuilder.ui.components.{CompanyLookup, Controls, Icons}
 import mpbuilder.ui.components.Icons.Icon
 import mpbuilder.ui.theme.AppTheme.*
 import mpbuilder.ui.theme.AppTheme.Palette.*
@@ -40,6 +40,8 @@ private[views] object CustomerCreateForm:
       val customId: SignalRef[String],
       val errors: SignalRef[Errors],
       val busy: SignalRef[Boolean],
+      /** ARES autofill over `regNo`: fills company name, VAT id and the billing address from the registered seat. */
+      val companyLookup: CompanyLookup.Controller,
   ):
     private def texts: List[SignalRef[String]] =
       List(companyName, regNo, vatId, firstName, lastName, email, phone, role, street, city, postalCode, customId)
@@ -73,6 +75,7 @@ private[views] object CustomerCreateForm:
     def reset: Unit < Sync =
       for
         _ <- Kyo.foreachDiscard(texts)(_.set(""))
+        _ <- companyLookup.reset()
         _ <- segment.set(CustomerSegment.Business)
         _ <- countryCode.set("CZ")
         _ <- errors.set(Map.empty)
@@ -81,7 +84,7 @@ private[views] object CustomerCreateForm:
   end Refs
 
   object Refs:
-    def make: Refs < Sync =
+    def make(lookup: CompanyLookup.Lookup): Refs < Sync =
       for
         seg <- Signal.initRef[CustomerSegment](CustomerSegment.Business)
         co  <- Signal.initRef("")
@@ -99,7 +102,22 @@ private[views] object CustomerCreateForm:
         id  <- Signal.initRef("")
         err <- Signal.initRef[Errors](Map.empty)
         bsy <- Signal.initRef(false)
-      yield Refs(seg, co, reg, vat, fn, ln, em, ph, rl, st, ci, pc, cc, id, err, bsy)
+        ctl <- CompanyLookup.Controller.over(
+                 reg,
+                 lookup,
+                 (c: RegisteredCompany) =>
+                   for
+                     _ <- co.set(c.legalName.value)
+                     _ <- vat.set(c.vatId.map(_.value).getOrElse(""))
+                     _ <- Kyo.foreachDiscard(c.address.toList) { a =>
+                            st.set(a.street.value)
+                              .andThen(ci.set(a.city.value))
+                              .andThen(pc.set(a.postalCode.value))
+                              .andThen(cc.set(a.countryCode.value))
+                          }
+                   yield (),
+               )
+      yield Refs(seg, co, reg, vat, fn, ln, em, ph, rl, st, ci, pc, cc, id, err, bsy, ctl)
   end Refs
 
   def render(
@@ -169,7 +187,7 @@ private[views] object CustomerCreateForm:
 
     val segmentBlock: UI =
       refs.segment.render { seg =>
-        val b2b = isB2B(seg)
+        val b2b = seg.isB2b
         div.style(stackSm)(
           span(t("adm-cust-f-segment")).style(labelStyle),
           Controls.segmented[CustomerSegment](
@@ -194,21 +212,29 @@ private[views] object CustomerCreateForm:
 
     val companyBlock: UI =
       refs.segment.render { seg =>
-        if !isB2B(seg) then UI.empty
+        if !seg.isB2b then UI.empty
         else
           div.cssClass("mp-cust-form-group")(
             span(t("adm-cust-sec-company")).cssClass("mp-cust-form-legend"),
+            // IČO first: a registry hit fills the name, VAT id and billing address (all still editable).
+            CompanyLookup.field(
+              state.i18n,
+              refs.companyLookup,
+              t("adm-cust-f-regno"),
+              placeholder = "28991125",
+              required = true,
+              error = refs.errors.map(_.get("regNo")),
+            ),
             div.cssClass("mp-field-row")(
               boundField(t("adm-cust-f-company"), refs.companyName, "companyName", required = true, placeholder = "Atelier Nova s.r.o."),
-              boundField(t("adm-cust-f-regno"), refs.regNo, "regNo", required = true, placeholder = "28991122"),
-              boundField(t("adm-cust-f-vat"), refs.vatId, "vatId", placeholder = "CZ28991122"),
+              boundField(t("adm-cust-f-vat"), refs.vatId, "vatId", placeholder = "CZ28991125"),
             ),
           )
       }
 
     val roleField: UI =
       refs.segment.render { seg =>
-        if isB2B(seg) then boundField(t("adm-cust-f-role"), refs.role, "contact.roleTitle", placeholder = if isCs then "Např. nákup" else "e.g. Purchasing")
+        if seg.isB2b then boundField(t("adm-cust-f-role"), refs.role, "contact.roleTitle", placeholder = if isCs then "Např. nákup" else "e.g. Purchasing")
         else UI.empty
       }
 

@@ -6,8 +6,10 @@ import kyo.Style.*
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
-import mpbuilder.ui.components.Icons
+import mpbuilder.customers.{CompanyLookupError, CzechBusinessIds, Ico, RegisteredCompany}
+import mpbuilder.ui.components.{CompanyLookup, Controls, Icons}
 import mpbuilder.ui.components.CommonComponents.*
+import mpbuilder.ui.configurator.CartLineReturn
 import mpbuilder.ui.theme.AppTheme.*
 import mpbuilder.ui.theme.AppTheme.Palette.*
 
@@ -17,6 +19,9 @@ final class CheckoutSession(
     val fullNameRef: SignalRef[String],
     val emailRef: SignalRef[String],
     val phoneRef: SignalRef[String],
+    /** "Buying as a company": shows the company block (IČO first, ARES autofill) and sends its fields. */
+    val companyModeRef: SignalRef[Boolean],
+    val companyLookup: CompanyLookup.Controller,
     val companyRef: SignalRef[String],
     val icoRef: SignalRef[String],
     val dicRef: SignalRef[String],
@@ -85,6 +90,7 @@ final class CheckoutSession(
       _ <- put(fullNameRef, cust.map(c => s"${c.contact.firstName.value} ${c.contact.lastName.value}"))
       _ <- put(emailRef, cust.map(_.contact.email.value))
       _ <- put(phoneRef, cust.flatMap(_.contact.phone).map(_.value))
+      _ <- Kyo.foreachDiscard(cust.flatMap(_.company).toList)(_ => companyModeRef.set(true))
       _ <- put(companyRef, cust.flatMap(_.company).map(_.legalName.value))
       _ <- put(icoRef, cust.flatMap(_.company).map(_.registrationNumber.value))
       _ <- put(dicRef, cust.flatMap(_.company).flatMap(_.vatId).map(_.value))
@@ -120,8 +126,8 @@ final class CheckoutSession(
   def applyAccountPrefill(state: StorefrontState): Unit < Async =
     for
       cur <- state.currency.get
-      tok <- state.authSession.get.map(_.map(_.token))
-      res <- Abort.run[StorefrontError](state.client.getCheckoutOptions(source, cur, tok, None))
+      tok <- state.sessionToken
+      res <- Abort.run[StorefrontError](state.client.getCheckoutOptions(tok, source, cur, None))
       _ <- res match
              case Result.Success(opts) => applyPrefill(opts.prefill)
              case _                    => Kyo.unit
@@ -144,9 +150,9 @@ final class CheckoutSession(
   def refreshPreview(state: StorefrontState): Unit < Async =
     for
       cNow    <- state.currency.get
-      tNow    <- state.authSession.get.map(_.map(_.token))
+      tNow    <- state.sessionToken
       promo   <- promoOverride.get.map(s => Option(s.trim).filter(_.nonEmpty))
-      optsRes <- Abort.run[StorefrontError](state.client.getCheckoutOptions(source, cNow, tNow, promo))
+      optsRes <- Abort.run[StorefrontError](state.client.getCheckoutOptions(tNow, source, cNow, promo))
       _ <- optsRes.toMaybe.toOption match
              case Some(o) => optionsRef.set(Some(o)).andThen(reconcileSelections(o))
              case None    => Kyo.unit
@@ -164,7 +170,7 @@ final class CheckoutSession(
                         ),
                       )
                   }
-      prevRes <- Abort.run[StorefrontError](state.client.previewCheckout(source, cNow, choiceOpt, tNow, promo))
+      prevRes <- Abort.run[StorefrontError](state.client.previewCheckout(tNow, source, cNow, choiceOpt, promo))
       _ <- prevRes match
              case Result.Success(prev) => previewRef.set(Some(prev)).andThen(errorRef.set(None))
              case Result.Failure(err)  => errorRef.set(Some(err.message))
@@ -176,7 +182,7 @@ final class CheckoutSession(
     */
   def applyPromo(state: StorefrontState): Unit < Async =
     source match
-      case CheckoutSource.FromCart(_) =>
+      case CheckoutSource.FromCart =>
         for
           code <- promoOverride.get.map(_.trim)
           _    <- if code.isEmpty then state.removeCartPromo else state.applyCartPromo(code)
@@ -191,9 +197,10 @@ final class CheckoutSession(
       fn   <- fullNameRef.get
       em   <- emailRef.get
       ph   <- phoneRef.get
-      co   <- companyRef.get
-      ico  <- icoRef.get
-      dic  <- dicRef.get
+      biz  <- companyModeRef.get
+      co   <- companyRef.get.map(v => if biz then v else "")
+      ico  <- icoRef.get.map(v => if biz then v else "")
+      dic  <- dicRef.get.map(v => if biz then v else "")
       bs   <- billStreetRef.get
       bc   <- billCityRef.get
       bp   <- billPostalRef.get
@@ -202,10 +209,19 @@ final class CheckoutSession(
       payM <- selectedPay.get
       pr   <- promoOverride.get.map(s => Option(s.trim).filter(_.nonEmpty))
       nt   <- noteRef.get.map(s => Option(s.trim).filter(_.nonEmpty))
-      cust <- state.currentCustomer.get
-      tok  <- state.authSession.get.map(_.map(_.token))
+      cust <- state.currentCustomer.current
+      tok  <- state.sessionToken
+      lang <- state.i18n.currentLanguage
 
       valErrMsg <- state.i18n.now("checkout-validation-error")
+      icoErrMsg <- state.i18n.now("company-id-invalid-ico")
+      dicErrMsg <- state.i18n.now("company-id-invalid-dic")
+      czech      = CzechBusinessIds.isCzech(bk)
+      companyErr = CheckoutSession.companyError(biz, co, ico, dic, czech).map {
+                     case CheckoutSession.CompanyFieldError.Missing    => valErrMsg
+                     case CheckoutSession.CompanyFieldError.InvalidIco => icoErrMsg
+                     case CheckoutSession.CompanyFieldError.InvalidDic => dicErrMsg
+                   }
 
       validated: Either[String, (OrderCustomerSnapshot, Address, DeliveryOptionChoice)] <-
         (for
@@ -213,6 +229,7 @@ final class CheckoutSession(
           email    <- EmailAddress(em.trim).toEither.left.map(_ => valErrMsg)
           billAddr <- buildAddress(bs, bc, bp, bk).left.map(_ => valErrMsg)
           delOpt   <- delO.toRight(valErrMsg)
+          _        <- companyErr.toLeft(())
         yield (fullName, email, billAddr, delOpt)) match
           case Left(msg) => Kyo.lift(Left(msg))
           case Right((fullName, email, billAddr, delOpt)) =>
@@ -222,7 +239,7 @@ final class CheckoutSession(
                 val snap = OrderCustomerSnapshot(
                   customerId = cust.map(_.id),
                   segment = cust.map(_.segment).getOrElse(
-                    if co.trim.nonEmpty then CustomerSegment.Business else CustomerSegment.Individual
+                    if biz then CustomerSegment.Business else CustomerSegment.Individual
                   ),
                   fullName = fullName,
                   email = email,
@@ -230,6 +247,7 @@ final class CheckoutSession(
                   companyName = NonEmptyString(co.trim).toOption,
                   companyRegNo = NonEmptyString(ico.trim).toOption,
                   vatId = NonEmptyString(dic.trim).toOption,
+                  language = lang,
                 )
                 Right((snap, billAddr, choice))
             }
@@ -238,7 +256,6 @@ final class CheckoutSession(
              case Left(msg) => errorRef.set(Some(msg))
              case Right((snap, billAddr, choice)) =>
                val cmd = SubmitCheckoutCmd(
-                 sessionToken = tok,
                  source = source,
                  customer = snap,
                  billingAddress = billAddr,
@@ -247,7 +264,7 @@ final class CheckoutSession(
                  promoCode = pr,
                  customerNote = nt,
                )
-               Abort.run[StorefrontError](state.client.submitCheckout(cmd)).flatMap {
+               Abort.run[StorefrontError](state.client.submitCheckout(tok, cmd)).flatMap {
                  case Result.Success(conf) =>
                    for
                      _ <- confirmationRef.set(Some(conf))
@@ -283,11 +300,31 @@ object ShippingChoice:
 
 object CheckoutSession:
 
+  enum CompanyFieldError:
+    case Missing, InvalidIco, InvalidDic
+
+  /** Company-mode checks run before submit (the server enforces the same IČO / DIČ rules). */
+  def companyError(companyMode: Boolean, name: String, ico: String, dic: String, czech: Boolean): Option[CompanyFieldError] =
+    if !companyMode then None
+    else if name.trim.isEmpty || ico.trim.isEmpty then Some(CompanyFieldError.Missing)
+    else if czech && Ico(ico).isLeft then Some(CompanyFieldError.InvalidIco)
+    else if czech && dic.trim.nonEmpty && CzechBusinessIds.validateDic(dic).isLeft then Some(CompanyFieldError.InvalidDic)
+    else None
+
+  /** The storefront's registry lookup, its errors narrowed to lookup errors. */
+  def registryLookup(state: StorefrontState): CompanyLookup.Lookup = query =>
+    state.sessionToken.map { tok =>
+      state.client.lookupCompany(tok, query).mapAbort {
+        case StorefrontError.CompanyLookupFailure(err) => err
+        case other                                     => CompanyLookupError.RegistryUnavailable(other.message)
+      }
+    }
+
   def init(state: StorefrontState, source: CheckoutSource): CheckoutSession < Async =
     for
       cur            <- state.currency.get
-      tok            <- state.authSession.get.map(_.map(_.token))
-      initialOptsRes <- Abort.run[StorefrontError](state.client.getCheckoutOptions(source, cur, tok, None))
+      tok            <- state.sessionToken
+      initialOptsRes <- Abort.run[StorefrontError](state.client.getCheckoutOptions(tok, source, cur, None))
       initOpts        = initialOptsRes.toMaybe.toOption
       initDelivOpt    = initOpts.flatMap(_.deliveryOptions.find(_.available))
       initPayOpt      = initOpts.flatMap(_.paymentOptions.find(_.available)).map(_.method).getOrElse(PaymentMethod.BankTransferQR)
@@ -295,6 +332,7 @@ object CheckoutSession:
       fullNameRef     <- Signal.initRef("")
       emailRef        <- Signal.initRef("")
       phoneRef        <- Signal.initRef("")
+      companyModeRef  <- Signal.initRef(false)
       companyRef      <- Signal.initRef("")
       icoRef          <- Signal.initRef("")
       dicRef          <- Signal.initRef("")
@@ -302,6 +340,22 @@ object CheckoutSession:
       billCityRef     <- Signal.initRef("")
       billPostalRef   <- Signal.initRef("")
       billCountryRef  <- Signal.initRef("CZ")
+      // A registry hit fills the company and its registered seat as the billing address (all still editable).
+      companyLookup   <- CompanyLookup.Controller.over(
+                           icoRef,
+                           registryLookup(state),
+                           (c: RegisteredCompany) =>
+                             for
+                               _ <- companyRef.set(c.legalName.value)
+                               _ <- dicRef.set(c.vatId.map(_.value).getOrElse(""))
+                               _ <- Kyo.foreachDiscard(c.address.toList) { a =>
+                                      billStreetRef.set(a.street.value)
+                                        .andThen(billCityRef.set(a.city.value))
+                                        .andThen(billPostalRef.set(a.postalCode.value))
+                                        .andThen(billCountryRef.set(a.countryCode.value))
+                                    }
+                             yield (),
+                         )
 
       sameShipRef     <- Signal.initRef(true)
       shipStreetRef   <- Signal.initRef("")
@@ -314,7 +368,7 @@ object CheckoutSession:
       selectedDeliv   <- Signal.initRef[Option[DeliveryOptionQuote]](initDelivOpt)
       selectedPay     <- Signal.initRef[PaymentMethod](initPayOpt)
       cartPromo       <- source match
-                           case CheckoutSource.FromCart(_) => state.cart.get.map(_.flatMap(_.appliedPromoCode).getOrElse(""))
+                           case CheckoutSource.FromCart => state.cart.get.map(_.flatMap(_.appliedPromoCode).getOrElse(""))
                            case _                          => Kyo.lift("")
       promoOverride   <- Signal.initRef(cartPromo)
       noteRef         <- Signal.initRef("")
@@ -328,6 +382,8 @@ object CheckoutSession:
                   fullNameRef,
                   emailRef,
                   phoneRef,
+                  companyModeRef,
+                  companyLookup,
                   companyRef,
                   icoRef,
                   dicRef,
@@ -442,6 +498,7 @@ object CheckoutView:
                 div.cssClass("mp-card")(
                   h2(state.i18n.t("checkout-step-contact")).style(sectionTitle.margin(0.px)),
                   accountPrompt(state),
+                  buyerBlock(state, session),
                   div.cssClass("mp-field-row")(
                     textField(state.i18n.t("checkout-full-name"), session.fullNameRef, "Jan Novák"),
                     div.cssClass("mp-field")(
@@ -452,11 +509,6 @@ object CheckoutView:
                       label.style(labelStyle)(state.i18n.t("checkout-phone")),
                       telInput.cssClass("mp-input").value(session.phoneRef).placeholder("+420 601 234 567"),
                     ),
-                  ),
-                  div.cssClass("mp-field-row")(
-                    textField(state.i18n.t("checkout-company"), session.companyRef, "Print Shop Pro s.r.o."),
-                    textField(state.i18n.t("checkout-ico"), session.icoRef, "12345678"),
-                    textField(state.i18n.t("checkout-dic"), session.dicRef, "CZ12345678"),
                   ),
                   div.cssClass("mp-field-row")(
                     textField(state.i18n.t("checkout-street"), session.billStreetRef, "Vodičkova 12"),
@@ -588,14 +640,15 @@ object CheckoutView:
                                   .style(Style.color(inkSecondary)),
                                 span(formatMoney(ln.lineNetTotal, pCur, lang)).style(Style.fontWeight(FontWeight.w600)),
                               ),
-                              div.style(Style.row.flexWrap(FlexWrap.wrap).gap(4.px))(
-                                if ln.artworkIds.nonEmpty then
-                                  reactiveBadge(
-                                    state.i18n.t("cfg-artwork-attached-badge", Dict("count" -> ln.artworkIds.size.toString)),
-                                    BadgeTone.Emerald,
-                                  )
-                                else
-                                  reactiveBadge(state.i18n.t("cfg-artwork-none-badge"), BadgeTone.Neutral),
+                              div.style(Style.row.flexWrap(FlexWrap.wrap).align(Alignment.center).gap(4.px))(
+                                // Cart lines re-open for editing; a quick order is still in the configurator's hands.
+                                CartLineArtwork.render(
+                                  state,
+                                  ln,
+                                  Option.when(session.source == CheckoutSource.FromCart)(
+                                    state.editCartLine(ln.lineId, CartLineReturn.Checkout)
+                                  ),
+                                ),
                                 if ln.productionNote.isDefined then
                                   reactiveBadge(state.i18n.t("note-production-badge"), BadgeTone.Brand)
                                 else UI.empty,
@@ -744,9 +797,38 @@ object CheckoutView:
           )
       case Some(sess) =>
         div.style(Style.row.align(Alignment.center).gap(8.px).padding(10.px, 14.px).rounded(12.px).bg(emeraldSoft).border(1.px, emeraldBorder))(
-          span(state.i18n.t("checkout-logged-in-as", Dict("name" -> sess.principal.displayName.value)))
+          span(state.i18n.t("checkout-logged-in-as", Dict("name" -> sess.displayName)))
             .style(Style.fontSize(13.px).fontWeight(FontWeight.w600).color(emeraldInk)),
         )
+    }
+
+  /** "Buying as" switch; in company mode the IČO comes first and fills the rest from ARES. */
+  private def buyerBlock(state: StorefrontState, session: CheckoutSession): UI =
+    session.companyModeRef.render { biz =>
+      div.style(Style.column.gap(12.px))(
+        div.style(Style.column.gap(6.px))(
+          label.style(labelStyle)(state.i18n.t("checkout-buyer-type")),
+          Controls.segmented[Boolean](
+            options = List(
+              false -> span(state.i18n.t("checkout-buyer-person")),
+              true  -> span(state.i18n.t("checkout-buyer-company")),
+            ),
+            current = biz,
+            onSelect = v => session.companyModeRef.set(v),
+            ariaLabel = "Buyer type",
+          ),
+        ),
+        if !biz then UI.empty
+        else
+          div.cssClass("mp-checkout-company").style(Style.column.gap(10.px))(
+            span(state.i18n.t("checkout-buyer-company-hint")).style(smallText),
+            CompanyLookup.field(state.i18n, session.companyLookup, span(state.i18n.t("checkout-ico")), placeholder = "27074358", required = true),
+            div.cssClass("mp-field-row")(
+              textField(state.i18n.t("checkout-company"), session.companyRef, "Print Shop Pro s.r.o."),
+              textField(state.i18n.t("checkout-dic"), session.dicRef, "CZ27074358"),
+            ),
+          ),
+      )
     }
 
   private def textField(lbl: Signal[String], ref: SignalRef[String], ph: String): UI =

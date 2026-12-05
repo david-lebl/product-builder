@@ -35,11 +35,15 @@ jobs:
       - if: github.event.action != 'closed'
         uses: coursier/cache-action@v9
 
+      - name: Set up Scala CLI
+        if: github.event.action != 'closed'
+        uses: VirtusLab/scala-cli-setup@v1
+
       - name: Build & assemble site
         if: github.event.action != 'closed'
-        run: scripts/assemble-site.sh _site
+        run: ./scripts/dev.scala site out/site
 
       - name: Deploy PR Preview
         uses: rossjrw/pr-preview-action@v1
         with:
-          source-dir: ./_site
+          source-dir: ./out/site

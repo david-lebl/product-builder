@@ -192,6 +192,10 @@ object Translations:
       |cfg-design-attach-failed = The design could not be attached — please try again
       |cfg-artwork-removed-toast = Draft artwork removed
       |cfg-artwork-link-copied = Artwork URL copied to clipboard
+      |cfg-artwork-error-format = This file type is not accepted. Please upload { $allowed }.
+      |cfg-artwork-error-size = The file is too large (maximum { $max } MB).
+      |cfg-artwork-error-unsafe = The file contains active content (scripts) and was rejected.
+      |cfg-artwork-error-generic = The file could not be uploaded. Please try again in a few minutes.
       |cfg-category-label = Product Category
       |cfg-presets-label = Quick-Start Presets
       |cfg-component-material = Substrate / Material
@@ -287,6 +291,15 @@ object Translations:
       |cfg-dock-recap-quantity = Quantity
       |cfg-dock-recap-speed = Production speed
       |cfg-dock-recap-material = Material
+      |cfg-btn-save-line = Save Changes
+      |cfg-btn-saving-line = Saving…
+      |cfg-btn-saved-line = Saved
+      |cfg-dock-save-line = Save changes
+      |cfg-line-edit-title = Editing an item in your cart
+      |cfg-line-edit-desc = Change anything — options, quantity, artwork or instructions — then save. The item keeps its place and number of copies in the cart.
+      |cfg-line-copy-title = Alternative of an item in your cart
+      |cfg-line-copy-desc = Adjust what should differ and add it to the cart as a new item. The original item stays as it is; attached artwork is copied.
+      |cfg-line-cancel = Cancel
       |
       |# Cart Drawer
       |cart-title = Shopping Cart
@@ -295,6 +308,11 @@ object Translations:
       |cart-browse-cta = Browse Products
       |cart-copies = Copies / Sets
       |cart-remove = Remove
+      |cart-edit = Edit
+      |cart-copy = Copy as alternative
+      |cart-add-artwork = Add artwork
+      |cart-artwork-missing = Artwork missing
+      |cart-line-updated-toast = Cart item updated
       |cart-clear = Clear Cart
       |cart-promo-label = Promo Code
       |cart-promo-placeholder = Enter code (e.g. SAVE10, FREESHIP)
@@ -322,9 +340,24 @@ object Translations:
       |checkout-full-name = Full Name
       |checkout-email = Email Address
       |checkout-phone = Phone
-      |checkout-company = Company Name (optional)
+      |checkout-company = Company Name
       |checkout-ico = Company Reg. No. (IČO)
       |checkout-dic = VAT ID (DIČ)
+      |checkout-buyer-type = Buying as
+      |checkout-buyer-person = Individual
+      |checkout-buyer-company = Company
+      |checkout-buyer-company-hint = Start with your IČO — we fill in the company name, VAT ID and registered address from ARES. You can edit everything afterwards.
+      |company-lookup-button = Load from ARES
+      |company-lookup-hint = Enter the IČO (or DIČ) and we fill in the company details from ARES.
+      |company-lookup-searching = Looking the company up in ARES…
+      |company-lookup-found = { $name } — filled in from ARES. Please check the details; you can still edit them.
+      |company-lookup-found-inactive = { $name } is recorded in ARES as dissolved. Please check the IČO.
+      |company-lookup-not-found = No company with IČO { $ico } is registered in ARES — please fill in the details yourself.
+      |company-lookup-invalid = This is not a valid IČO — please check the digits.
+      |company-lookup-person-dic = A sole trader's DIČ cannot be looked up — enter the IČO instead.
+      |company-lookup-unavailable = ARES is not available right now — please fill in the details yourself.
+      |company-id-invalid-ico = Invalid IČO (8 digits with a valid check digit).
+      |company-id-invalid-dic = Invalid DIČ (CZ followed by 8–10 digits).
       |checkout-street = Street & Number
       |checkout-city = City
       |checkout-postal = Postal Code
@@ -382,7 +415,7 @@ object Translations:
       |auth-id-email = Email
       |auth-id-ico = Company Reg. No. (IČO)
       |auth-id-dic = VAT ID (DIČ)
-      |auth-id-placeholder = Enter Email, IČO (e.g. 12345678), or DIČ
+      |auth-id-placeholder = Enter Email, IČO (e.g. 12345601), or DIČ
       |auth-send-otp = Send 6-Digit Code
       |auth-otp-sent = We sent a 6-digit verification code to { $dest }.
       |auth-otp-code = 6-Digit Code
@@ -396,6 +429,7 @@ object Translations:
       |auth-submit-password = Sign In
       |auth-demo-accounts = Quick Demo Accounts (password: demo1234)
       |auth-welcome-toast = Signed in as { $name }
+      |auth-welcome-dropped-toast = Signed in as { $name }. Cart items priced in another currency could not be carried over ({ $count }).
       |auth-signed-out-toast = You have been signed out
       |
       |# Account & Order History
@@ -595,6 +629,10 @@ object Translations:
       |cfg-design-attach-failed = Návrh se nepodařilo připojit — zkuste to prosím znovu
       |cfg-artwork-removed-toast = Rozpracovaný soubor odebrán
       |cfg-artwork-link-copied = Odkaz na soubor zkopírován do schránky
+      |cfg-artwork-error-format = Tento typ souboru nepřijímáme. Nahrajte prosím { $allowed }.
+      |cfg-artwork-error-size = Soubor je příliš velký (maximum { $max } MB).
+      |cfg-artwork-error-unsafe = Soubor obsahuje aktivní obsah (skripty) a byl odmítnut.
+      |cfg-artwork-error-generic = Soubor se nepodařilo nahrát. Zkuste to prosím znovu za několik minut.
       |cfg-category-label = Kategorie produktu
       |cfg-presets-label = Rychlé šablony
       |cfg-component-material = Materiál / substrát
@@ -690,6 +728,15 @@ object Translations:
       |cfg-dock-recap-quantity = Množství
       |cfg-dock-recap-speed = Rychlost výroby
       |cfg-dock-recap-material = Materiál
+      |cfg-btn-save-line = Uložit změny
+      |cfg-btn-saving-line = Ukládám…
+      |cfg-btn-saved-line = Uloženo
+      |cfg-dock-save-line = Uložit změny
+      |cfg-line-edit-title = Upravujete položku v košíku
+      |cfg-line-edit-desc = Změňte cokoliv — parametry, množství, tisková data nebo pokyny — a uložte. Položka si v košíku ponechá své místo i počet sad.
+      |cfg-line-copy-title = Varianta položky z košíku
+      |cfg-line-copy-desc = Upravte, co se má lišit, a přidejte ji do košíku jako novou položku. Původní položka zůstane beze změny; přiložená tisková data se zkopírují.
+      |cfg-line-cancel = Zrušit
       |
       |# Košík
       |cart-title = Nákupní košík
@@ -698,6 +745,11 @@ object Translations:
       |cart-browse-cta = Prohlédnout produkty
       |cart-copies = Počet sad
       |cart-remove = Odebrat
+      |cart-edit = Upravit
+      |cart-copy = Kopírovat jako variantu
+      |cart-add-artwork = Přidat tisková data
+      |cart-artwork-missing = Chybí tisková data
+      |cart-line-updated-toast = Položka v košíku byla upravena
       |cart-clear = Vyprázdnit košík
       |cart-promo-label = Slevový kód
       |cart-promo-placeholder = Zadejte kód (např. SAVE10, FREESHIP)
@@ -725,9 +777,24 @@ object Translations:
       |checkout-full-name = Jméno a příjmení
       |checkout-email = E-mailová adresa
       |checkout-phone = Telefon
-      |checkout-company = Název firmy (volitelné)
+      |checkout-company = Název firmy
       |checkout-ico = IČO
       |checkout-dic = DIČ
+      |checkout-buyer-type = Nakupuji jako
+      |checkout-buyer-person = Soukromá osoba
+      |checkout-buyer-company = Firma
+      |checkout-buyer-company-hint = Začněte IČO — název firmy, DIČ a sídlo doplníme z ARES. Vše pak můžete upravit.
+      |company-lookup-button = Načíst z ARES
+      |company-lookup-hint = Zadejte IČO (nebo DIČ) a údaje o firmě doplníme z ARES.
+      |company-lookup-searching = Hledám firmu v ARES…
+      |company-lookup-found = { $name } — doplněno z ARES. Údaje prosím zkontrolujte, stále je můžete upravit.
+      |company-lookup-found-inactive = { $name } je v ARES vedena jako zaniklá. Zkontrolujte prosím IČO.
+      |company-lookup-not-found = Firmu s IČO { $ico } jsme v ARES nenašli — vyplňte prosím údaje ručně.
+      |company-lookup-invalid = Toto není platné IČO — zkontrolujte prosím číslice.
+      |company-lookup-person-dic = DIČ fyzické osoby nelze dohledat — zadejte prosím IČO.
+      |company-lookup-unavailable = ARES je teď nedostupný — vyplňte prosím údaje ručně.
+      |company-id-invalid-ico = Neplatné IČO (8 číslic s platnou kontrolní číslicí).
+      |company-id-invalid-dic = Neplatné DIČ (CZ a 8–10 číslic).
       |checkout-street = Ulice a číslo popisné
       |checkout-city = Město
       |checkout-postal = PSČ
@@ -785,7 +852,7 @@ object Translations:
       |auth-id-email = E-mail
       |auth-id-ico = IČO
       |auth-id-dic = DIČ
-      |auth-id-placeholder = Zadejte e-mail, IČO (např. 12345678) nebo DIČ
+      |auth-id-placeholder = Zadejte e-mail, IČO (např. 12345601) nebo DIČ
       |auth-send-otp = Poslat 6místný kód
       |auth-otp-sent = 6místný ověřovací kód jsme odeslali na { $dest }.
       |auth-otp-code = 6místný kód
@@ -799,6 +866,7 @@ object Translations:
       |auth-submit-password = Přihlásit se
       |auth-demo-accounts = Rychlé demo účty (heslo: demo1234)
       |auth-welcome-toast = Přihlášeno jako { $name }
+      |auth-welcome-dropped-toast = Přihlášeno jako { $name }. Položky košíku v jiné měně nešlo přenést (počet: { $count }).
       |auth-signed-out-toast = Byl(a) jste odhlášen(a)
       |
       |# Můj účet a historie objednávek

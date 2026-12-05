@@ -1,7 +1,7 @@
 package mpbuilder.ordering.sample
 
 import mpbuilder.ordering.*
-import mpbuilder.ordering.core.{Cart, CartRepository, DeliveryCatalogRepository, Order, OrderRepository, OrderingCoreLayers}
+import mpbuilder.ordering.core.{Cart, CartRepository, DeliveryCatalogRepository, Order, OrderRepository, OrderSearch, OrderingCoreLayers}
 import mpbuilder.shared.*
 import kyo.*
 
@@ -115,20 +115,19 @@ object SampleDeliveryCatalog:
     ),
   )
 
-/** In-memory `CartRepository` with convenience `createCart` for UI showcase sessions. */
+/** In-memory `CartRepository` (one cart per shopper). */
 final class InMemoryCartRepository(
-    ref: AtomicRef[Map[CartId, Cart]],
+    ref: AtomicRef[Map[Shopper, Cart]],
 ) extends CartRepository:
 
-  override def findById(id: CartId): Option[Cart] < Async =
-    ref.get.map(_.get(id))
+  override def find(owner: Shopper): Option[Cart] < Async =
+    ref.get.map(_.get(owner))
 
   override def save(cart: Cart): Unit < Async =
-    ref.update(_ + (cart.id -> cart))
+    ref.update(_ + (cart.owner -> cart))
 
-  def createCart(cartId: CartId, currency: Currency, customerId: Option[CustomerId] = None): CartView < Async =
-    val cart = Cart(cartId, customerId, currency, Nil, None)
-    save(cart).as(cart.toView)
+  override def delete(owner: Shopper): Unit < Async =
+    ref.update(_ - owner)
 
 final class InMemoryOrderRepository(
     ref: AtomicRef[Map[OrderId, Order]],
@@ -137,17 +136,11 @@ final class InMemoryOrderRepository(
   override def findById(id: OrderId): Option[Order] < Async =
     ref.get.map(_.get(id))
 
-  override def findByCustomer(customerId: CustomerId): List[Order] < Async =
-    ref.get.map(_.values.filter(_.customer.customerId.contains(customerId)).toList)
-
-  override def listAll: List[Order] < Async =
-    ref.get.map(_.values.toList.sortBy(_.placedAt))
+  override def search(filter: OrderFilter): List[Order] < Async =
+    ref.get.map(all => OrderSearch(filter, all.values))
 
   override def save(order: Order): Unit < Async =
     ref.update(_ + (order.id -> order))
-
-  def listAllViews: List[OrderView] < Async =
-    listAll.map(_.map(_.toView))
 
 final class InMemoryDeliveryCatalogRepository(
     pickupsRef: AtomicRef[List[ShopPickupLocation]],
@@ -208,7 +201,7 @@ object SampleSeedOrders:
       matEn: String,
       matCs: String,
       pmId: String,
-      ink: String,
+      ink: InkSnapshot,
       wMm: Int,
       hMm: Int,
       qty: Int,
@@ -234,7 +227,7 @@ object SampleSeedOrders:
             materialId = MaterialId.unsafe(matId),
             materialName = LocalizedString(matEn, matCs),
             printingMethodId = Some(PrintingMethodId.unsafe(pmId)),
-            inkNotation = Some(ink),
+            ink = Some(ink),
             finishes = finishes,
             flatSize = Dimension2D(PositiveMm.unsafe(wMm), PositiveMm.unsafe(hMm)),
             finishedSize = Dimension2D(PositiveMm.unsafe(wMm), PositiveMm.unsafe(hMm)),
@@ -278,7 +271,7 @@ object SampleSeedOrders:
     val ord1Line = mkLine(
       "seed-line-1", "cat-business-cards", "Business Cards", "Vizitky",
       "mat-coated-350", "Coated Silk 350g", "Křída matná 350g",
-      "pm-digital", "4/4", 90, 50, 500, 26, BigDecimal("690.00"),
+      "pm-digital", InkSnapshot.cmyk4_4, 90, 50, 500, 26, BigDecimal("690.00"),
       artworkId = Some("art-seed-0901"),
       finishes = List(
         FinishSnapshot(
@@ -329,7 +322,7 @@ object SampleSeedOrders:
     val ord2Line = mkLine(
       "seed-line-2", "cat-flyers", "Flyers", "Letáky",
       "mat-coated-170", "Coated Silk 170g", "Křída matná 170g",
-      "pm-digital", "4/4", 148, 210, 1000, 260, BigDecimal("2450.00"),
+      "pm-digital", InkSnapshot.cmyk4_4, 148, 210, 1000, 260, BigDecimal("2450.00"),
       speed = ManufacturingSpeed.Express,
       artworkId = Some("art-seed-0902"),
       productionNote = Some("Logo side is the front. Please match the blue to Pantone 286 C as closely as possible."),
@@ -346,8 +339,8 @@ object SampleSeedOrders:
             email = EmailAddress.unsafe("jan@printshoppro.cz"),
             phone = Some(NonEmptyString.unsafe("+420 123 456 789")),
             companyName = Some(NonEmptyString.unsafe("Print Shop Pro s.r.o.")),
-            companyRegNo = Some(NonEmptyString.unsafe("12345678")),
-            vatId = Some(NonEmptyString.unsafe("CZ12345678")),
+            companyRegNo = Some(NonEmptyString.unsafe("12345601")),
+            vatId = Some(NonEmptyString.unsafe("CZ12345601")),
           ),
           billingAddress = Address(
             NonEmptyString.unsafe("Vinohradská 10"),
@@ -379,7 +372,7 @@ object SampleSeedOrders:
     val ord3Line = mkLine(
       "seed-line-3", "cat-posters", "Posters", "Plakáty",
       "mat-coated-200", "Coated Gloss 200g", "Křída lesklá 200g",
-      "pm-large-format", "4/0", 420, 594, 50, 50, BigDecimal("3120.00"),
+      "pm-large-format", InkSnapshot.cmyk4_0, 420, 594, 50, 50, BigDecimal("3120.00"),
       artworkId = Some("art-seed-0903"),
     )
     val ord3 = Order
@@ -394,8 +387,8 @@ object SampleSeedOrders:
             email = EmailAddress.unsafe("petr@megacorp.cz"),
             phone = Some(NonEmptyString.unsafe("+420 111 222 333")),
             companyName = Some(NonEmptyString.unsafe("MegaCorp a.s.")),
-            companyRegNo = Some(NonEmptyString.unsafe("11223344")),
-            vatId = Some(NonEmptyString.unsafe("CZ11223344")),
+            companyRegNo = Some(NonEmptyString.unsafe("11223341")),
+            vatId = Some(NonEmptyString.unsafe("CZ11223341")),
           ),
           billingAddress = Address(
             NonEmptyString.unsafe("Wenceslas Square 1"),
@@ -418,7 +411,7 @@ object SampleSeedOrders:
     val ord4Line = mkLine(
       "seed-line-4", "cat-brochures", "Brochures", "Brožury",
       "mat-coated-135", "Coated Silk 135g", "Křída matná 135g",
-      "pm-offset", "4/4", 210, 297, 250, 140, BigDecimal("4850.00"),
+      "pm-offset", InkSnapshot.cmyk4_4, 210, 297, 250, 140, BigDecimal("4850.00"),
       speed = ManufacturingSpeed.Economy,
       artworkId = Some("art-seed-0904"),
     )
@@ -434,8 +427,9 @@ object SampleSeedOrders:
             email = EmailAddress.unsafe("marie@graphicdesign.cz"),
             phone = Some(NonEmptyString.unsafe("+420 987 654 321")),
             companyName = Some(NonEmptyString.unsafe("Graphic Design Co.")),
-            companyRegNo = Some(NonEmptyString.unsafe("87654321")),
-            vatId = Some(NonEmptyString.unsafe("CZ87654321")),
+            companyRegNo = Some(NonEmptyString.unsafe("87654326")),
+            vatId = Some(NonEmptyString.unsafe("CZ87654326")),
+            language = Language.En,
           ),
           billingAddress = Address(
             NonEmptyString.unsafe("Národní 5"),
@@ -472,14 +466,8 @@ object OrderingSampleWiring:
 
   final case class Services(carts: CartService, checkoutOptions: CheckoutOptionsService, orders: OrderService)
 
-  def cartRepository(
-      seedCarts: List[(CartId, Currency, Option[CustomerId])] = List(
-        (CartId.unsafe("cart-showcase-czk"), Currency.CZK, None),
-        (CartId.unsafe("cart-showcase-usd"), Currency.USD, None),
-      ),
-  ): InMemoryCartRepository < Sync =
-    val initial = seedCarts.map { case (id, cur, cid) => id -> Cart(id, cid, cur, Nil, None) }.toMap
-    AtomicRef.init(initial).map(new InMemoryCartRepository(_))
+  def cartRepository: InMemoryCartRepository < Sync =
+    AtomicRef.init(Map.empty[Shopper, Cart]).map(new InMemoryCartRepository(_))
 
   def orderRepository(seedOrders: List[Order] = SampleSeedOrders.initialOrders): InMemoryOrderRepository < Sync =
     AtomicRef.init(seedOrders.map(o => o.id -> o).toMap).map(new InMemoryOrderRepository(_))
@@ -494,7 +482,7 @@ object OrderingSampleWiring:
   def services(eventBus: EventBus, seedSampleOrders: Boolean = true): Services < Sync =
     val seed = if seedSampleOrders then SampleSeedOrders.initialOrders else Nil
     for
-      carts    <- cartRepository()
+      carts    <- cartRepository
       delivery <- deliveryCatalog
       orders   <- orderRepository(seed)
     yield Services(

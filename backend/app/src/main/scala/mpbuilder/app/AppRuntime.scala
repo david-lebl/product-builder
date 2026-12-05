@@ -1,21 +1,31 @@
 package mpbuilder.app
 
 import kyo.*
+import mpbuilder.artwork.ArtworkStoragePolicy
 import mpbuilder.artwork.db.ArtworkDb
 import mpbuilder.artwork.wiring.ArtworkWiring
 import mpbuilder.backoffice.BackofficeFacade
 import mpbuilder.catalog.db.CatalogDb
 import mpbuilder.catalog.sample.{SampleCatalog, SampleRules}
+import mpbuilder.customers.CompanyRegistry
+import mpbuilder.customers.ares.AresCompanyRegistry
 import mpbuilder.customers.db.CustomersDb
+import mpbuilder.customers.sample.SampleCompanyRegistry
 import mpbuilder.customers.wiring.CustomerWiring
 import mpbuilder.identity.IdentityService
 import mpbuilder.identity.db.IdentityDb
 import mpbuilder.identity.wiring.IdentityWiring
 import mpbuilder.manufacturing.sample.ManufacturingSampleWiring
+import mpbuilder.notifications.{NotificationChannel, NotificationRenderer, NotificationSender, NotificationService}
+import mpbuilder.notifications.db.NotificationsDb
+import mpbuilder.notifications.email.{EmailEnvelopeConfig, EmailNotificationSender}
+import mpbuilder.notifications.events.{CustomerNotificationHandler, DispatchMode}
+import mpbuilder.notifications.templates.{BrandingSettings, EmailNotificationRenderer}
 import mpbuilder.ordering.db.OrderingDb
 import mpbuilder.ordering.wiring.OrderingWiring
 import mpbuilder.platform.blob.LocalFileBlobStorage
 import mpbuilder.platform.db.*
+import mpbuilder.platform.mail.{FileDropMailClient, SmtpClient}
 import mpbuilder.pricing.db.PricingDb
 import mpbuilder.pricing.sample.*
 import mpbuilder.sample.{DomainBridges, SampleShowcaseRuntime}
@@ -26,6 +36,9 @@ import mpbuilder.storefront.StorefrontFacade
 final case class AppRuntime(
     storefront: StorefrontFacade,
     backoffice: BackofficeFacade,
+    identity: IdentityService,
+    /** Customer notification outbox; `Main` runs its background dispatcher. */
+    notifications: NotificationService,
     blobs: BlobStorage,
     storageLabel: String,
     readiness: () => Unit < (Async & Abort[String]),
@@ -41,13 +54,37 @@ object AppRuntime:
     PricingDb.migrations,
     OrderingDb.migrations,
     ArtworkDb.migrations,
+    NotificationsDb.migrations,
   )
+
+  /** The registry behind company autofill: ARES (answers cached for 6 hours) or the offline fixtures. */
+  def companyRegistry(mode: CompanyRegistryMode)(using Frame): CompanyRegistry < Sync =
+    mode match
+      case CompanyRegistryMode.Ares   => CompanyRegistry.cached(AresCompanyRegistry())
+      case CompanyRegistryMode.Sample => SampleCompanyRegistry.registry
+
+  def notificationSender(mode: MailMode, envelope: EmailEnvelopeConfig): NotificationSender =
+    mode match
+      case MailMode.Log => NotificationSender.logging
+      case MailMode.File(dir) =>
+        NotificationSender.byChannel(Map(NotificationChannel.Email -> new EmailNotificationSender(new FileDropMailClient(dir), envelope)))
+      case MailMode.Smtp(cfg) =>
+        NotificationSender.byChannel(Map(NotificationChannel.Email -> new EmailNotificationSender(new SmtpClient(cfg), envelope)))
 
   // ── Mode A: in-memory sample runtime behind HTTP (zero-DB API dev) ─────────
 
   def memory(cfg: AppConfig)(using Frame): AppRuntime < Async =
-    SampleShowcaseRuntime.make(blobStorage = BlobStorage.inMemory(publicBaseUrl = Some(cfg.blobPublicBaseUrl))).map { rt =>
-      AppRuntime(rt.storefront, rt.backoffice, rt.blobs, "memory", () => ())
+    val policy = cfg.artworkPolicy
+    companyRegistry(cfg.companyRegistry).map { registry =>
+      SampleShowcaseRuntime.make(
+        blobStorage = BlobStorage.inMemory(publicBaseUrl = Some(cfg.blobPublicBaseUrl), maxBytes = policy.maxFileBytes),
+        storagePolicy = policy,
+        companyRegistry = registry,
+        notificationRenderer = new EmailNotificationRenderer(cfg.branding),
+        notificationSender = notificationSender(cfg.mail, cfg.emailEnvelope),
+      )
+    }.map { rt =>
+      AppRuntime(rt.storefront, rt.backoffice, rt.identity, rt.notifications, rt.blobs, "memory", () => ())
     }
 
   // ── Mode B: PostgreSQL persistence ─────────────────────────────────────────
@@ -58,20 +95,33 @@ object AppRuntime:
       eventBus: EventBus,
       blobs: BlobStorage,
       identity: IdentityService,
+      notifications: NotificationService,
       storefront: StorefrontFacade,
       backoffice: BackofficeFacade,
   )
 
-  def postgresServices(db: Database, blobs: BlobStorage)(using Frame): PostgresServices < Sync =
+  def postgresServices(
+      db: Database,
+      blobs: BlobStorage,
+      storagePolicy: ArtworkStoragePolicy,
+      companyRegistry: CompanyRegistry = SampleCompanyRegistry.registry,
+      notificationRenderer: NotificationRenderer = new EmailNotificationRenderer(BrandingSettings()),
+      notificationSender: NotificationSender = NotificationSender.logging,
+  )(using Frame): PostgresServices < Sync =
     for
       bus           <- EventBus.init
       manufacturing <- ManufacturingSampleWiring.service(bus)
+      ordering       = OrderingDb.services(db, bus)
+      notifications  = NotificationsDb.service(db, notificationRenderer, notificationSender)
+      // Handlers only enqueue; `Main` runs the dispatcher that sends (and retries) in the background.
+      _             <- CustomerNotificationHandler
+                         .register(bus, notifications, ordering.orders, ordering.checkoutOptions, DispatchMode.Background)
+                         .orPanic
     yield
       val catalog   = CatalogDb.service(db)
       val customers = CustomersDb.service(db, bus)
-      val artwork   = ArtworkDb.service(db, bus)
-      val ordering  = OrderingDb.services(db, bus)
-      val identity  = IdentityWiring.postgres(db, customers, bus)
+      val artwork   = ArtworkDb.service(db, bus, blobs, storagePolicy)
+      val identity  = IdentityWiring.postgres(db, customers, bus, notificationRenderer, notificationSender)
       val pricing   = PricingDb.service(db, bus, manufacturing.currentCapacity.map(DomainBridges.toDynamicPricingContext(_)))
       val ids       = new PostgresIdSequence(db)
       PostgresServices(
@@ -79,11 +129,14 @@ object AppRuntime:
         bus,
         blobs,
         identity,
+        notifications,
         StorefrontFacade.make(
           catalog, pricing, customers, identity, artwork, ordering.carts, ordering.checkoutOptions, ordering.orders,
-          manufacturing, ids, blobs,
+          manufacturing, ids, companyRegistry,
         ),
-        BackofficeFacade.make(catalog, pricing, customers, identity, ordering.orders, ordering.checkoutOptions, artwork, blobs),
+        BackofficeFacade.make(
+          catalog, pricing, customers, identity, ordering.orders, ordering.checkoutOptions, artwork, companyRegistry,
+        ),
       )
 
   /** DB Seeder: fills an EMPTY database with the `backend/sample` showcase fixtures (idempotent). */
@@ -110,11 +163,22 @@ object AppRuntime:
   def postgres(cfg: AppConfig, dbConfig: DbConfig)(using Frame): AppRuntime < (Async & Scope & Abort[DbError]) =
     for
       db  <- Database.init(dbConfig, migrationSets)
-      svc <- postgresServices(db, new LocalFileBlobStorage(cfg.blobDir, Some(cfg.blobPublicBaseUrl)))
+      policy = cfg.artworkPolicy
+      registry <- companyRegistry(cfg.companyRegistry)
+      svc <- postgresServices(
+               db,
+               new LocalFileBlobStorage(cfg.blobDir, Some(cfg.blobPublicBaseUrl), policy.maxFileBytes),
+               policy,
+               registry,
+               new EmailNotificationRenderer(cfg.branding),
+               notificationSender(cfg.mail, cfg.emailEnvelope),
+             )
       _   <- Effects.when(cfg.seed)(seedIfEmpty(db, svc.identity))
     yield AppRuntime(
       svc.storefront,
       svc.backoffice,
+      svc.identity,
+      svc.notifications,
       svc.blobs,
       "postgres",
       () =>

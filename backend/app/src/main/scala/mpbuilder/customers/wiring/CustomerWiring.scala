@@ -10,7 +10,7 @@ object CustomerWiring:
   /** Seeds the sample customer directory when no customer exists yet. Returns `true` when seeded. */
   def seedIfEmpty(db: Database): Boolean < Async =
     val repo = CustomersDb.repository(db)
-    repo.listAll.map { existing =>
+    repo.search(CustomerFilter()).map { existing =>
       if existing.nonEmpty then false
       else Kyo.foreachDiscard(SampleCustomers.all)(repo.save).andThen(true)
     }

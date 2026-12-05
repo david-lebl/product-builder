@@ -11,9 +11,12 @@ target/
 
 ### IntelliJ IDEA ###
 .idea/modules.xml
+.idea/modules/
 .idea/jarRepositories.xml
 .idea/compiler.xml
 .idea/libraries/
+.idea/sbt.xml
+.idea/copilot.data.migration.ask2agent.xml
 *.iws
 *.iml
 *.ipr
@@ -51,16 +54,15 @@ build/
 
 ### Scala ###
 .bsp/
+.bloop/
+.metals/
+.scala-build/
 
 ### Mill ###
 out/
 
-### Build outputs ###
-dist/
-
 ### UI resources symlinks ###
 modules/ui/src/main/resources/main.js
-dist/
 
 # Linked Scala.js output must never be committed into a source resources dir.
 # The deploy workflows copy it from out/<module>/fullLinkJS.dest/ at build time.
@@ -69,9 +71,11 @@ modules/*/src/main/resources/main.js
 # Local blob storage of the dev API server (artwork uploads)
 /data/
 
-# Local SPA preview / deploy staging (copied from out/<module>/*LinkJS.dest/)
-/_site/
-/_dev*/
-
 # Local agent skills (not part of the project)
 /skills/
+
+### Local environment ###
+.env
+.env.local
+.env.*.local
+!.env.example

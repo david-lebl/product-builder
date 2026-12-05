@@ -127,6 +127,17 @@ final class BackofficeState(
         }
     }
 
+  /** Company registry (ARES) lookup for the customer forms; errors stay in the form (no error banner). */
+  def lookupCompany(query: String): RegisteredCompany < (Async & Abort[CompanyLookupError]) =
+    auth.get.flatMap {
+      case None => Abort.fail(CompanyLookupError.RegistryUnavailable("not signed in"))
+      case Some(staffAuth) =>
+        client.lookupCompany(staffAuth.session.token, query).mapAbort {
+          case BackofficeError.CompanyLookupFailure(err) => err
+          case other                                    => CompanyLookupError.RegistryUnavailable(other.message)
+        }
+    }
+
   def showToast(msg: String): Unit < Sync = toast.set(Some(msg))
   def dismissToast: Unit < Sync           = toast.set(None)
   def dismissError: Unit < Sync           = errorBanner.set(None)

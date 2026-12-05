@@ -1,0 +1,63 @@
+---
+name: platform-and-adapters
+description: >
+  Architecture guide for placing backend code in the modular monolith:
+  backend/<context>/01-c-core (pure domain & ports), backend/<context>/02-*
+  (thin domain adapters), and backend/platform (shared JVM infrastructure
+  wrapping external libraries into Kyo APIs). Use when adding a new outbound
+  integration, channel adapter, persistence layer, or platform client.
+---
+
+# Backend Layering: `01-c-core` vs `02-*` Adapters vs `backend/platform`
+
+Keep domain logic, domain-to-infrastructure translation, and third-party SDK wrappers in three distinct layers so bounded contexts stay cross-compiled, testable, and decoupled from vendor libraries.
+
+## 1. `backend/<context>/01-c-core` — Pure Domain & Ports
+
+- **Dependencies:** `backend.shared` only (zero cross-core dependencies, zero third-party SDKs). Cross-compiles to JVM and Scala.js.
+- **Owns:**
+  - Domain models, aggregates, value objects, invariants, and state machines (e.g. outbox retry policy, order intake lifecycle).
+  - Inbound ports (module public API traits, e.g. `NotificationService`, `OrderService`) and outbound ports (e.g. `NotificationRenderer`, `NotificationSender`, `private[context]` repository traits).
+  - Trivial dev/in-memory fallbacks that require no external libraries (e.g. `NotificationSender.logging`).
+- **Never contains:**
+  - Message copy, localized templates, HTML/SMS/WhatsApp markup, or formatting.
+  - Third-party provider SDKs (Jakarta Mail, AWS/GCS SDKs, Twilio, WhatsApp Business API, HTTP clients, SQL drivers).
+  - Environment variable parsing or filesystem/network I/O.
+
+## 2. `backend/<context>/02-*` — Thin Domain Adapters
+
+Adapters live inside their owning bounded context and implement or drive its ports. Each adapter stays focused on one concern and translates between domain types and a platform API (or another context's public API):
+
+| Module pattern | Role | Example |
+|---|---|---|
+| `02-o-db` | PostgreSQL repository adapter over `backend/platform` (`Database`, `SqlColumns`, `Migrations`) | `backend/ordering/02-o-db` |
+| `02-o-templates` | Outbound copy, localization, and markup rendering implementing `NotificationRenderer` | `backend/notifications/02-o-templates` |
+| `02-o-<channel>` | Thin delivery adapter translating domain outbound types onto a `backend/platform` client | `backend/notifications/02-o-email` (`EmailNotificationSender` → `MailClient`) |
+| `02-i-events` | Inbound event ACL translating events from other contexts into commands on this context's inbound port | `backend/notifications/02-i-events` |
+| `02-i-http` | Inbound HTTP routes binding `01-i-http-api` DTOs to a BFF facade | `backend/storefront/02-i-http` |
+
+**Key rule for `02-o-<channel>`:** Do **not** pull vendor SDKs (e.g. `angus-mail`, Twilio SDK) directly into `02-o-<channel>`'s `mvnDeps`. Depend on `backend.platform` and program against its Kyo client trait (e.g. `MailClient`), mapping platform errors (`MailError`) to domain port errors (`DeliveryError`). That keeps `02-o-<channel>` tiny, trivially unit-testable with an in-memory fake client, and insulated from SDK changes.
+
+## 3. `backend/platform` — Shared JVM Infrastructure
+
+- **Dependencies:** `backend.shared.jvm` plus JVM-only infrastructure libraries (`kyo-sql-postgres`, `angus-mail`, future SMS/WhatsApp/S3/GCS SDKs).
+- **Owns:** Reusable, domain-agnostic Kyo wrappers around external systems:
+  - `mpbuilder.platform.db` — PostgreSQL pool (`Database`, `DbConfig`, `DbError`), schema migrations (`Migrations`), `PostgresIdSequence`, `SqlColumns`, `SqlWhere`.
+  - `mpbuilder.platform.blob` — Filesystem / object storage (`LocalFileBlobStorage`, future S3/GCS).
+  - `mpbuilder.platform.mail` — E-mail transport (`MailClient`, `MailMessage`, `Mailbox`, `MailError`, `SmtpClient`, `SmtpConfig`, `FileDropMailClient`).
+  - Future shared clients (e.g. `mpbuilder.platform.sms`, `mpbuilder.platform.whatsapp`) follow the same pattern.
+- **Conventions for every platform client:**
+  1. **Clean Kyo API:** Trait methods return `A < (Async & Abort[PlatformError])` (or `A < Async` when infallible by contract, like `Database.run`), never raw Java exceptions or `Future`s.
+  2. **Typed errors:** Classify transport failures into a small domain-agnostic error type (e.g. `MailError(message, permanent)` distinguishing 5xx permanent rejections from 4xx/network/auth transient failures, or `DbError`).
+  3. **`*Config` with `fromEnv`:** Provide a case class with redacted `toString` for secrets and a companion `fromEnv(overrides: Map[String, String] = Map.empty)(using Frame): XConfig < (Sync & Abort[String])`. Read credentials (`*_PASSWORD`, `*_TOKEN`, `*_KEY`, `*_USER`) from the environment only so secrets never appear in CLI flags or process lists.
+  4. **Local-dev implementation:** Where useful, provide a zero-external-dependency local implementation alongside the production one (e.g. `FileDropMailClient` alongside `SmtpClient`).
+  5. **Tests in `backend/platform`:** Verify protocol handling, error classification, and `*Config.fromEnv` directly in `backend/platform` (e.g. fake local socket server for SMTP, temp directory for file-drop).
+
+## Decision Checklist
+
+When adding new code, ask:
+
+1. **Is it pure business state, rules, or a port interface?** → `backend/<context>/01-c-core`.
+2. **Does it wrap a third-party library, protocol, or external service (DB, SMTP, S3, SMS gateway)?** → `backend/platform/<area>`.
+3. **Does it translate between a bounded context's domain types and a platform API, event bus, HTTP wire format, or message template?** → `backend/<context>/02-*`.
+4. **Does it wire adapters, configs, and runtimes together for deployment?** → `backend/app` (composition root).

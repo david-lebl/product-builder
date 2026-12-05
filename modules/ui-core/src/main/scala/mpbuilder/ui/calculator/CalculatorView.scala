@@ -9,7 +9,6 @@ import mpbuilder.storefront.*
 import mpbuilder.ui.components.CommonComponents.*
 import mpbuilder.ui.configurator.*
 import mpbuilder.ui.i18n.AppI18n
-import mpbuilder.ui.port.StorefrontClient
 import mpbuilder.ui.theme.AppTheme.*
 import mpbuilder.ui.theme.AppTheme.Palette.*
 
@@ -24,7 +23,7 @@ final case class CalculatorConfig(
 object CalculatorView:
 
   def render(
-      client: StorefrontClient,
+      client: StorefrontFacade,
       i18n: AppI18n,
       config: CalculatorConfig = CalculatorConfig(),
       onCopyText: String => Unit < Sync = _ => Kyo.unit,

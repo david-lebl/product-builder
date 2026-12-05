@@ -46,6 +46,15 @@ Brief description of what was accomplished in this session.
 
 | Date | Title | PR | Type |
 |------|-------|----|------|
+| 2026-12-05 | [Channel-Agnostic Customer Notifications & Platform Mail Client](2026-12-05-channel-agnostic-notifications.md) | t3/notifications-3-core..7-platform-mail | feature |
+| 2026-12-02 | [Cart Line Edit, Copy & Add Artwork (UI)](2026-12-02-cart-line-edit-ui.md) | t3/basket-edit-copy-artwork | feature |
+| 2026-12-02 | [Cart Line Editing & Copies (Backend)](2026-12-02-cart-line-edit-backend.md) | t3/cart-line-edit-backend | feature |
+| 2026-12-02 | [ARES Company Autofill (UI)](2026-12-02-ares-company-autofill-ui.md) | t3/ares-company-autofill-ui | feature |
+| 2026-12-02 | [ARES Company Autofill (Backend)](2026-12-02-ares-company-autofill-backend.md) | t3/ares-company-autofill | feature |
+| 2026-12-02 | [One Session per Storefront Client, One Cart per Shopper](2026-12-02-shopper-sessions.md) | t3/shopper-sessions | refactoring |
+| 2026-12-02 | [UI & HTTP Cleanups](2026-12-02-ui-http-cleanups.md) | t3/storefront-cleanups | refactoring |
+| 2026-12-02 | [Artwork Upload Limits & Safe File Serving](2026-12-02-artwork-upload-limits.md) | t3/artwork-upload-limits | feature |
+| 2026-12-01 | [Relational Persistence for Transactional Contexts](2026-12-01-relational-db-columns.md) | t3/relational-db-columns | refactoring |
 | 2026-11-27 | [Full Product Configuration on Cart & Order Lines](2026-11-27-order-line-full-product-configuration.md) | t3/store-full-product-config-on-order-lines | feature |
 | 2026-11-26 | [Backoffice Customer Management UX Redesign](2026-11-26-backoffice-customer-detail-ux.md) | t3/backoffice-customer-detail-ux | feature |
 | 2026-11-26 | [Order-Line Production Instructions](2026-11-26-order-line-production-notes.md) | t3/order-line-manufacturing-note | feature |

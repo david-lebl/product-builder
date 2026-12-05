@@ -48,7 +48,7 @@ object CustomerManagerView:
       profileDraft   <- Signal.initRef[Option[ProfileDraft]](None)
       pendingTierRef <- Signal.initRef[Option[(CustomerId, CustomerTier)]](None)
       termsRef       <- Signal.initRef[Option[TermsDraft]](None)
-      createRefs     <- CustomerCreateForm.Refs.make
+      createRefs     <- CustomerCreateForm.Refs.make(state.lookupCompany)
       noteRef        <- Signal.initRef("")
     yield
       val profileRefs    = CustomerProfileTab.Refs(editingRef, profileDraft)
@@ -240,7 +240,7 @@ object CustomerManagerView:
                 val editItems =
                   if !isOpen then Nil
                   else
-                    (if isB2B(c.segment) then List(ActionMenu.Item(t("adm-cust-menu-edit-company"), () => openEdit(Section.Company))) else Nil) ++ List(
+                    (if c.segment.isB2b then List(ActionMenu.Item(t("adm-cust-menu-edit-company"), () => openEdit(Section.Company))) else Nil) ++ List(
                       ActionMenu.Item(t("adm-cust-menu-edit-contacts"), () => openEdit(Section.Contacts)),
                       ActionMenu.Item(t("adm-cust-menu-edit-addresses"), () => openEdit(Section.Addresses)),
                       ActionMenu.Item(t("adm-cust-menu-terms"), () => goTab(DetailTab.Commercial)),

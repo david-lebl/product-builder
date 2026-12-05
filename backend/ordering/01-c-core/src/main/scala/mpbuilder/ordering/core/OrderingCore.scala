@@ -42,39 +42,54 @@ private[ordering] object TotalsCalculator:
     if weights.nonEmpty && weights.forall(_.isDefined) then Some(weights.flatten.sum)
     else None
 
-/** Internal Cart aggregate (compile-time isolated via `private[ordering]`). */
+/** Internal Cart aggregate (compile-time isolated via `private[ordering]`). Every shopper has at most one cart, so
+  * the owner is its identity. A cart exists only while it has lines, so its currency is always that of its lines.
+  * An artwork backs at most one line: checkout moves each artwork to exactly one order line.
+  */
 private[ordering] final case class Cart(
-    id: CartId,
-    customerId: Option[CustomerId],
-    currency: Currency,
-    lines: List[CartLine],
+    owner: Shopper,
+    lines: NonEmptyChunk[CartLine],
     appliedPromo: Option[AppliedPromoSnapshot] = None,
 ):
+  def currency: Currency = lines.head.price.currency
+
   def addLine(line: CartLine): Either[OrderError, Cart] =
-    if line.price.currency != currency then Left(OrderError.CurrencyMismatch(currency, line.price.currency))
-    else Right(copy(lines = lines :+ line.copy(productionNote = ProductionNote.normalize(line.productionNote))))
+    for
+      _ <- Either.cond(line.price.currency == currency, (), OrderError.CurrencyMismatch(currency, line.price.currency))
+      _ <- artworkClash(line).map(OrderError.ArtworkAlreadyInCart(_)).toLeft(())
+    yield copy(lines = lines.appended(Cart.normalized(line)))
 
-  def updateLineCopies(lineId: OrderLineId, copies: Quantity): Either[OrderError, Cart] =
-    if !lines.exists(_.lineId == lineId) then Left(OrderError.CartLineNotFound(id, lineId))
-    else Right(copy(lines = lines.map(l => if l.lineId == lineId then l.copy(copies = copies) else l)))
+  /** Appends `other`'s lines (a guest's cart being claimed on sign-in) and returns the lines that could not join
+    * because they are in another currency.
+    */
+  def absorb(other: Cart): (Cart, List[CartLine]) =
+    val (movable, dropped) = other.lines.toList.partition(_.price.currency == currency)
+    (copy(lines = movable.foldLeft(lines)(_.appended(_))), dropped)
 
-  def updateLineProductionNote(lineId: OrderLineId, note: Option[String]): Either[OrderError, Cart] =
-    if !lines.exists(_.lineId == lineId) then Left(OrderError.CartLineNotFound(id, lineId))
-    else
-      val normalized = ProductionNote.normalize(note)
-      Right(copy(lines = lines.map(l => if l.lineId == lineId then l.copy(productionNote = normalized) else l)))
+  def updateLine(lineId: OrderLineId)(f: CartLine => CartLine): Either[OrderError, Cart] =
+    Either.cond(
+      lines.exists(_.lineId == lineId),
+      copy(lines = lines.map(l => if l.lineId == lineId then Cart.normalized(f(l)) else l)),
+      OrderError.CartLineNotFound(lineId),
+    )
 
+  /** Replaces the line with the same id in place (an edited configuration), keeping its position in the cart. */
   def replaceLine(line: CartLine): Either[OrderError, Cart] =
-    if line.price.currency != currency then Left(OrderError.CurrencyMismatch(currency, line.price.currency))
-    else if !lines.exists(_.lineId == line.lineId) then Left(OrderError.CartLineNotFound(id, line.lineId))
-    else Right(copy(lines = lines.map(l => if l.lineId == line.lineId then line else l)))
+    val others = lines.filterNot(_.lineId == line.lineId)
+    for
+      _ <- Either.cond(lines.exists(_.lineId == line.lineId), (), OrderError.CartLineNotFound(line.lineId))
+      _ <- others.headOption.map(_.price.currency).filter(_ != line.price.currency)
+             .map(OrderError.CurrencyMismatch(_, line.price.currency)).toLeft(())
+      _ <- artworkClash(line).map(OrderError.ArtworkAlreadyInCart(_)).toLeft(())
+    yield copy(lines = lines.map(l => if l.lineId == line.lineId then Cart.normalized(line) else l))
 
-  def removeLine(lineId: OrderLineId): Cart =
-    val remaining = lines.filterNot(_.lineId == lineId)
-    copy(lines = remaining, appliedPromo = if remaining.isEmpty then None else appliedPromo)
-
-  def clear: Cart =
-    copy(lines = Nil, appliedPromo = None)
+  /** Removes a line; `None` when it was the last one (the cart ceases to exist). */
+  def removeLine(lineId: OrderLineId): Either[OrderError, Option[Cart]] =
+    Either.cond(
+      lines.exists(_.lineId == lineId),
+      NonEmptyChunk.fromIterableOption(lines.filterNot(_.lineId == lineId)).map(rest => copy(lines = rest)),
+      OrderError.CartLineNotFound(lineId),
+    )
 
   def withPromo(promo: AppliedPromoSnapshot): Cart =
     copy(appliedPromo = Some(promo))
@@ -82,22 +97,23 @@ private[ordering] final case class Cart(
   def withoutPromo: Cart =
     copy(appliedPromo = None)
 
-  def withCustomer(cid: Option[CustomerId]): Cart =
-    copy(customerId = cid)
+  /** An artwork of `line` that another line of this cart already uses. */
+  private def artworkClash(line: CartLine): Option[ArtworkId] =
+    val taken = lines.filterNot(_.lineId == line.lineId).flatMap(_.artworkIds.values).toSet
+    line.artworkIds.values.find(taken)
 
   def toView: CartView =
     val (rawNet, discNet, taxTotal) = TotalsCalculator.computeLinesNetAndTax(
-      lines.map(l => (l.lineNetTotal, l.price.taxRate)),
+      lines.toList.map(l => (l.lineNetTotal, l.price.taxRate)),
       appliedPromo.map(_.discountNet).getOrElse(Money.zero),
     )
     val netTotal    = (rawNet - discNet).rounded
     val grossTotal  = (netTotal + taxTotal).rounded
-    val totalWeight = TotalsCalculator.aggregateWeight(lines.map(_.totalWeightGrams))
+    val totalWeight = TotalsCalculator.aggregateWeight(lines.toList.map(_.totalWeightGrams))
     CartView(
-      id = id,
-      customerId = customerId,
+      owner = owner,
       currency = currency,
-      lines = lines,
+      lines = lines.toList,
       appliedPromo = appliedPromo,
       linesNetTotal = rawNet,
       promoDiscountNet = discNet,
@@ -106,6 +122,11 @@ private[ordering] final case class Cart(
       grossTotal = grossTotal,
       totalWeightGrams = totalWeight,
     )
+
+private[ordering] object Cart:
+  def start(owner: Shopper, line: CartLine): Cart = Cart(owner, NonEmptyChunk.single(normalized(line)))
+
+  private def normalized(line: CartLine): CartLine = line.copy(productionNote = ProductionNote.normalize(line.productionNote))
 
 /** Internal Order aggregate enforcing legal lifecycle state transitions and currency consistency. */
 private[ordering] final case class Order(
@@ -447,14 +468,40 @@ private[ordering] object Order:
 // ── Outbound Ports ───────────────────────────────────────────────────────────
 
 private[ordering] trait CartRepository:
-  def findById(id: CartId): Option[Cart] < Async
+  def find(owner: Shopper): Option[Cart] < Async
   def save(cart: Cart): Unit < Async
+  def delete(owner: Shopper): Unit < Async
 
 private[ordering] trait OrderRepository:
   def findById(id: OrderId): Option[Order] < Async
-  def findByCustomer(customerId: CustomerId): List[Order] < Async
-  def listAll: List[Order] < Async
+
+  /** Orders matching `filter` (semantics: [[OrderSearch.matches]]), newest first. */
+  def search(filter: OrderFilter): List[Order] < Async
   def save(order: Order): Unit < Async
+
+/** The reference semantics of [[OrderFilter]]. In-memory adapters apply it directly; the Postgres adapter
+  * translates it to SQL and must agree with it (checked by the repository contract spec).
+  */
+private[ordering] object OrderSearch:
+  /** The free-text needle: trimmed, lower-cased, `None` when blank. */
+  def needle(filter: OrderFilter): Option[String] = filter.query.map(_.trim.toLowerCase).filter(_.nonEmpty)
+
+  /** Free text matches (case-insensitive substring) the order number, customer name & e-mail, company name & IČO. */
+  def matches(filter: OrderFilter)(o: Order): Boolean =
+    (filter.statuses.isEmpty || filter.statuses.contains(o.status.kind)) &&
+      filter.paymentStatus.forall(_ == o.payment.status) &&
+      filter.customerId.forall(cid => o.customer.customerId.contains(cid)) &&
+      needle(filter).forall { q =>
+        o.orderNumber.value.toLowerCase.contains(q) ||
+        o.customer.fullName.value.toLowerCase.contains(q) ||
+        o.customer.email.value.toLowerCase.contains(q) ||
+        o.customer.companyName.exists(_.value.toLowerCase.contains(q)) ||
+        o.customer.companyRegNo.exists(_.value.toLowerCase.contains(q))
+      }
+
+  /** In-memory reference implementation of [[OrderRepository.search]]. */
+  def apply(filter: OrderFilter, orders: Iterable[Order]): List[Order] =
+    orders.filter(matches(filter)).toList.sortBy(o => (o.placedAt, o.id.value))(using Ordering[(Instant, String)].reverse)
 
 private[ordering] trait DeliveryCatalogRepository:
   def pickupLocations: List[ShopPickupLocation] < Async
@@ -474,79 +521,60 @@ private[ordering] trait DeliveryCatalogRepository:
 
 private[ordering] final class CartServiceLive(repo: CartRepository) extends CartService:
 
-  override def createCart(cartId: CartId, currency: Currency, customerId: Option[CustomerId]): CartView < (Async & Abort[OrderError]) =
-    val cart = Cart(cartId, customerId, currency, Nil, None)
-    repo.save(cart).as(cart.toView)
-
-  override def addLine(cartId: CartId, line: CartLine): CartView < (Async & Abort[OrderError]) =
+  /** Applies `f` to `owner`'s cart; without a cart there is nothing to change and the call fails with `missing`. */
+  private def update(owner: Shopper, missing: => OrderError)(f: Cart => Either[OrderError, Cart]): CartView < (Async & Abort[OrderError]) =
     for
-      cart    <- repo.findById(cartId).someOrFail(OrderError.CartNotFound(cartId))
-      updated <- cart.addLine(line).orAbort
+      cart    <- repo.find(owner).someOrFail(missing)
+      updated <- f(cart).orAbort
       _       <- repo.save(updated)
     yield updated.toView
 
-  override def updateLineCopies(cartId: CartId, lineId: OrderLineId, copies: Quantity): CartView < (Async & Abort[OrderError]) =
+  override def getCart(owner: Shopper): Option[CartView] < Async =
+    repo.find(owner).map(_.map(_.toView))
+
+  override def addLine(owner: Shopper, line: CartLine): CartView < (Async & Abort[OrderError]) =
     for
-      cart    <- repo.findById(cartId).someOrFail(OrderError.CartNotFound(cartId))
-      updated <- (cart.updateLineCopies(lineId, copies)).orAbort
-      _       <- repo.save(updated)
+      existing <- repo.find(owner)
+      updated  <- existing.map(_.addLine(line)).getOrElse(Right(Cart.start(owner, line))).orAbort
+      _        <- repo.save(updated)
     yield updated.toView
 
-  override def updateLineProductionNote(
-      cartId: CartId,
-      lineId: OrderLineId,
-      note: Option[String],
-  ): CartView < (Async & Abort[OrderError]) =
-    for
-      cart    <- repo.findById(cartId).someOrFail(OrderError.CartNotFound(cartId))
-      updated <- (cart.updateLineProductionNote(lineId, note)).orAbort
-      _       <- repo.save(updated)
-    yield updated.toView
+  override def updateLineCopies(owner: Shopper, lineId: OrderLineId, copies: Quantity): CartView < (Async & Abort[OrderError]) =
+    update(owner, OrderError.CartLineNotFound(lineId))(_.updateLine(lineId)(_.copy(copies = copies)))
 
-  override def replaceLine(cartId: CartId, line: CartLine): CartView < (Async & Abort[OrderError]) =
-    for
-      cart    <- repo.findById(cartId).someOrFail(OrderError.CartNotFound(cartId))
-      updated <- cart.replaceLine(line).orAbort
-      _       <- repo.save(updated)
-    yield updated.toView
+  override def replaceLine(owner: Shopper, line: CartLine): CartView < (Async & Abort[OrderError]) =
+    update(owner, OrderError.CartLineNotFound(line.lineId))(_.replaceLine(line))
 
-  override def removeLine(cartId: CartId, lineId: OrderLineId): CartView < (Async & Abort[OrderError]) =
+  override def removeLine(owner: Shopper, lineId: OrderLineId): Option[CartView] < (Async & Abort[OrderError]) =
     for
-      cart   <- repo.findById(cartId).someOrFail(OrderError.CartNotFound(cartId))
-      updated = cart.removeLine(lineId)
-      _      <- repo.save(updated)
-    yield updated.toView
+      cart <- repo.find(owner).someOrFail(OrderError.CartLineNotFound(lineId))
+      rest <- cart.removeLine(lineId).orAbort
+      _    <- rest.fold(repo.delete(owner))(repo.save)
+    yield rest.map(_.toView)
 
-  override def clearCart(cartId: CartId): CartView < (Async & Abort[OrderError]) =
-    for
-      cart   <- repo.findById(cartId).someOrFail(OrderError.CartNotFound(cartId))
-      updated = cart.clear
-      _      <- repo.save(updated)
-    yield updated.toView
+  override def clearCart(owner: Shopper): Unit < Async =
+    repo.delete(owner)
 
-  override def applyPromo(cartId: CartId, promo: AppliedPromoSnapshot): CartView < (Async & Abort[OrderError]) =
-    for
-      cart   <- repo.findById(cartId).someOrFail(OrderError.CartNotFound(cartId))
-      updated = cart.withPromo(promo)
-      _      <- repo.save(updated)
-    yield updated.toView
+  override def applyPromo(owner: Shopper, promo: AppliedPromoSnapshot): CartView < (Async & Abort[OrderError]) =
+    update(owner, OrderError.EmptyCart)(c => Right(c.withPromo(promo)))
 
-  override def removePromo(cartId: CartId): CartView < (Async & Abort[OrderError]) =
-    for
-      cart   <- repo.findById(cartId).someOrFail(OrderError.CartNotFound(cartId))
-      updated = cart.withoutPromo
-      _      <- repo.save(updated)
-    yield updated.toView
+  override def removePromo(owner: Shopper): Option[CartView] < Async =
+    repo.find(owner).map(Effects.traverse(_) { cart =>
+      val updated = cart.withoutPromo
+      repo.save(updated).as(updated.toView)
+    })
 
-  override def assignCustomer(cartId: CartId, customerId: Option[CustomerId]): CartView < (Async & Abort[OrderError]) =
-    for
-      cart   <- repo.findById(cartId).someOrFail(OrderError.CartNotFound(cartId))
-      updated = cart.withCustomer(customerId)
-      _      <- repo.save(updated)
-    yield updated.toView
-
-  override def getCart(cartId: CartId): CartView < (Async & Abort[OrderError.CartNotFound]) =
-    repo.findById(cartId).someOrFail(new OrderError.CartNotFound(cartId)).map(_.toView)
+  override def transferCart(from: Shopper, to: Shopper): List[CartLine] < Async =
+    repo.find(from).map {
+      case None => Nil
+      case Some(source) =>
+        for
+          target           <- repo.find(to)
+          (merged, dropped) = target.fold((source.copy(owner = to), Nil))(_.absorb(source))
+          _                <- repo.save(merged)
+          _                <- repo.delete(from)
+        yield dropped
+    }
 
 private[ordering] final class CheckoutOptionsServiceLive(
     deliveryRepo: DeliveryCatalogRepository,
@@ -740,7 +768,7 @@ private[ordering] final class OrderServiceLive(
     yield order.toView
 
   override def confirmPayment(orderId: OrderId, reference: Option[String]): OrderView < (Async & Abort[OrderError]) =
-    confirmPaymentInternal(orderId, reference, OrderActor.System)
+    change(orderId)((order, now) => order.confirmPayment(reference, now, OrderActor.System))
 
   override def markInProduction(orderId: OrderId): OrderView < (Async & Abort[OrderError]) =
     transition(orderId, OrderStatus.InProduction, OrderActor.System, None)
@@ -755,34 +783,16 @@ private[ordering] final class OrderServiceLive(
     transition(orderId, OrderStatus.Completed, OrderActor.System, None)
 
   override def cancel(orderId: OrderId, reason: NonEmptyString): OrderView < (Async & Abort[OrderError]) =
-    cancelInternal(orderId, reason, OrderActor.System)
+    transition(orderId, OrderStatus.Cancelled(reason), OrderActor.System, Some(reason.value))
 
   override def getOrder(orderId: OrderId): OrderView < (Async & Abort[OrderError.OrderNotFound]) =
     repo.findById(orderId).someOrFail(new OrderError.OrderNotFound(orderId)).map(_.toView)
 
   override def listOrdersByCustomer(customerId: CustomerId): List[OrderView] < Async =
-    repo.findByCustomer(customerId).map(_.map(_.toView).sortBy(_.placedAt)(using Ordering[Instant].reverse))
+    listOrders(OrderFilter(customerId = Some(customerId)))
 
   override def listOrders(filter: OrderFilter): List[OrderView] < Async =
-    repo.listAll.map { orders =>
-      val qOpt = filter.query.map(_.trim.toLowerCase).filter(_.nonEmpty)
-      orders
-        .filter { o =>
-          val statusOk = filter.statuses.isEmpty || filter.statuses.contains(o.status.kind)
-          val payOk    = filter.paymentStatus.forall(_ == o.payment.status)
-          val custOk   = filter.customerId.forall(cid => o.customer.customerId.contains(cid))
-          val queryOk  = qOpt.forall { q =>
-            o.orderNumber.value.toLowerCase.contains(q) ||
-            o.customer.fullName.value.toLowerCase.contains(q) ||
-            o.customer.email.value.toLowerCase.contains(q) ||
-            o.customer.companyName.exists(_.value.toLowerCase.contains(q)) ||
-            o.customer.companyRegNo.exists(_.value.toLowerCase.contains(q))
-          }
-          statusOk && payOk && custOk && queryOk
-        }
-        .map(_.toView)
-        .sortBy(_.placedAt)(using Ordering[Instant].reverse)
-    }
+    repo.search(filter).map(_.map(_.toView))
 
   override def acceptOrder(
       orderId: OrderId,
@@ -790,14 +800,7 @@ private[ordering] final class OrderServiceLive(
       byName: Option[NonEmptyString],
       note: Option[String],
   ): OrderView < (Async & Abort[OrderError]) =
-    for
-      now     <- Effects.now
-      order   <- repo.findById(orderId).someOrFail(OrderError.OrderNotFound(orderId))
-      updated <- (order.accept(OrderActor.Employee(by, byName), note, now)).orAbort
-      _       <- repo.save(updated)
-      _       <- eventBus.publish(OrderAccepted(updated.id, updated.orderNumber, by, now))
-      _       <- eventBus.publish(OrderStageChanged(updated.id, order.status, updated.status, by, now))
-    yield updated.toView
+    change(orderId)((order, now) => order.accept(OrderActor.Employee(by, byName), note, now))
 
   override def putOnHold(
       orderId: OrderId,
@@ -805,14 +808,7 @@ private[ordering] final class OrderServiceLive(
       byName: Option[NonEmptyString],
       reason: NonEmptyString,
   ): OrderView < (Async & Abort[OrderError]) =
-    for
-      now     <- Effects.now
-      order   <- repo.findById(orderId).someOrFail(OrderError.OrderNotFound(orderId))
-      updated <- (order.putOnHold(reason, OrderActor.Employee(by, byName), now)).orAbort
-      _       <- repo.save(updated)
-      _       <- eventBus.publish(OrderPutOnHold(updated.id, reason, by, now))
-      _       <- eventBus.publish(OrderStageChanged(updated.id, order.status, updated.status, by, now))
-    yield updated.toView
+    change(orderId)((order, now) => order.putOnHold(reason, OrderActor.Employee(by, byName), now))
 
   override def resumeFromHold(
       orderId: OrderId,
@@ -820,13 +816,7 @@ private[ordering] final class OrderServiceLive(
       byName: Option[NonEmptyString],
       note: Option[String],
   ): OrderView < (Async & Abort[OrderError]) =
-    for
-      now     <- Effects.now
-      order   <- repo.findById(orderId).someOrFail(OrderError.OrderNotFound(orderId))
-      updated <- (order.resumeFromHold(OrderActor.Employee(by, byName), note, now)).orAbort
-      _       <- repo.save(updated)
-      _       <- eventBus.publish(OrderStageChanged(updated.id, order.status, updated.status, by, now))
-    yield updated.toView
+    change(orderId)((order, now) => order.resumeFromHold(OrderActor.Employee(by, byName), note, now))
 
   override def advanceStage(
       orderId: OrderId,
@@ -839,14 +829,7 @@ private[ordering] final class OrderServiceLive(
       case OrderStatus.Accepted          => acceptOrder(orderId, by, byName, note)
       case OrderStatus.OnHold(reason)    => putOnHold(orderId, by, byName, reason)
       case OrderStatus.Cancelled(reason) => cancelByStaff(orderId, by, byName, reason)
-      case other =>
-        for
-          now     <- Effects.now
-          order   <- repo.findById(orderId).someOrFail(OrderError.OrderNotFound(orderId))
-          updated <- (order.transitionTo(other, OrderActor.Employee(by, byName), note, now)).orAbort
-          _       <- repo.save(updated)
-          _       <- eventBus.publish(OrderStageChanged(updated.id, order.status, updated.status, by, now))
-        yield updated.toView
+      case other                         => transition(orderId, other, OrderActor.Employee(by, byName), note)
 
   override def confirmPaymentByStaff(
       orderId: OrderId,
@@ -854,7 +837,7 @@ private[ordering] final class OrderServiceLive(
       byName: Option[NonEmptyString],
       reference: Option[String],
   ): OrderView < (Async & Abort[OrderError]) =
-    confirmPaymentInternal(orderId, reference, OrderActor.Employee(by, byName))
+    change(orderId)((order, now) => order.confirmPayment(reference, now, OrderActor.Employee(by, byName)))
 
   override def markPaymentStatus(
       orderId: OrderId,
@@ -863,26 +846,14 @@ private[ordering] final class OrderServiceLive(
       byName: Option[NonEmptyString],
       reference: Option[String],
   ): OrderView < (Async & Abort[OrderError]) =
-    for
-      now     <- Effects.now
-      order   <- repo.findById(orderId).someOrFail(OrderError.OrderNotFound(orderId))
-      updated <- (order.setPaymentStatus(status, reference, now, OrderActor.Employee(by, byName))).orAbort
-      _       <- repo.save(updated)
-      _       <- eventBus.publish(OrderConfirmed(updated.id, updated.orderNumber, updated.lines, now))
-                   .when(order.status != OrderStatus.Confirmed && updated.status == OrderStatus.Confirmed)
-    yield updated.toView
+    change(orderId)((order, now) => order.setPaymentStatus(status, reference, now, OrderActor.Employee(by, byName)))
 
   override def editOrderLine(
       cmd: EditOrderLineCmd,
       by: EmployeeId,
       byName: Option[NonEmptyString],
   ): OrderView < (Async & Abort[OrderError]) =
-    for
-      now     <- Effects.now
-      order   <- repo.findById(cmd.orderId).someOrFail(OrderError.OrderNotFound(cmd.orderId))
-      updated <- (order.editLine(cmd, OrderActor.Employee(by, byName), now)).orAbort
-      _       <- repo.save(updated)
-    yield updated.toView
+    change(cmd.orderId)((order, now) => order.editLine(cmd, OrderActor.Employee(by, byName), now))
 
   override def cancelByStaff(
       orderId: OrderId,
@@ -890,7 +861,7 @@ private[ordering] final class OrderServiceLive(
       byName: Option[NonEmptyString],
       reason: NonEmptyString,
   ): OrderView < (Async & Abort[OrderError]) =
-    cancelInternal(orderId, reason, OrderActor.Employee(by, byName))
+    transition(orderId, OrderStatus.Cancelled(reason), OrderActor.Employee(by, byName), Some(reason.value))
 
   override def addInternalNote(
       orderId: OrderId,
@@ -898,12 +869,7 @@ private[ordering] final class OrderServiceLive(
       byName: Option[NonEmptyString],
       text: NonEmptyString,
   ): OrderView < (Async & Abort[OrderError]) =
-    for
-      now     <- Effects.now
-      order   <- repo.findById(orderId).someOrFail(OrderError.OrderNotFound(orderId))
-      updated  = order.addNote(by, byName, text, now)
-      _       <- repo.save(updated)
-    yield updated.toView
+    change(orderId)((order, now) => Right(order.addNote(by, byName, text, now)))
 
   override def attachArtwork(
       orderId: OrderId,
@@ -911,11 +877,7 @@ private[ordering] final class OrderServiceLive(
       componentKey: ComponentKey,
       artworkId: ArtworkId,
   ): OrderView < (Async & Abort[OrderError]) =
-    for
-      order   <- repo.findById(orderId).someOrFail(OrderError.OrderNotFound(orderId))
-      updated <- (order.attachArtwork(lineIndex, componentKey, artworkId)).orAbort
-      _       <- repo.save(updated)
-    yield updated.toView
+    change(orderId)((order, _) => order.attachArtwork(lineIndex, componentKey, artworkId))
 
   override def updateLineProductionNote(
       orderId: OrderId,
@@ -923,39 +885,7 @@ private[ordering] final class OrderServiceLive(
       note: Option[String],
       actor: OrderActor,
   ): OrderView < (Async & Abort[OrderError]) =
-    for
-      now     <- Effects.now
-      order   <- repo.findById(orderId).someOrFail(OrderError.OrderNotFound(orderId))
-      updated <- (order.updateLineProductionNote(lineId, note, actor, now)).orAbort
-      _       <- repo.save(updated)
-    yield updated.toView
-
-  private def confirmPaymentInternal(
-      orderId: OrderId,
-      reference: Option[String],
-      actor: OrderActor,
-  ): OrderView < (Async & Abort[OrderError]) =
-    for
-      now     <- Effects.now
-      order   <- repo.findById(orderId).someOrFail(OrderError.OrderNotFound(orderId))
-      updated <- (order.confirmPayment(reference, now, actor)).orAbort
-      _       <- repo.save(updated)
-      _       <- eventBus.publish(OrderConfirmed(updated.id, updated.orderNumber, updated.lines, now))
-                   .when(order.status != OrderStatus.Confirmed && updated.status == OrderStatus.Confirmed)
-    yield updated.toView
-
-  private def cancelInternal(
-      orderId: OrderId,
-      reason: NonEmptyString,
-      actor: OrderActor,
-  ): OrderView < (Async & Abort[OrderError]) =
-    for
-      now     <- Effects.now
-      order   <- repo.findById(orderId).someOrFail(OrderError.OrderNotFound(orderId))
-      updated <- (order.transitionTo(OrderStatus.Cancelled(reason), actor, Some(reason.value), now)).orAbort
-      _       <- repo.save(updated)
-      _       <- eventBus.publish(OrderCancelled(updated.id, reason, now))
-    yield updated.toView
+    change(orderId)((order, now) => order.updateLineProductionNote(lineId, note, actor, now))
 
   private def transition(
       orderId: OrderId,
@@ -963,12 +893,46 @@ private[ordering] final class OrderServiceLive(
       actor: OrderActor,
       note: Option[String],
   ): OrderView < (Async & Abort[OrderError]) =
+    change(orderId)((order, now) => order.transitionTo(next, actor, note, now))
+
+  /** Loads the order, applies `f`, saves the result and announces what changed. Every mutation of a placed order goes
+    * through here, so each status or payment change is published exactly once, whichever entry point caused it.
+    */
+  private def change(orderId: OrderId)(f: (Order, Instant) => Either[OrderError, Order]): OrderView < (Async & Abort[OrderError]) =
     for
       now     <- Effects.now
-      order   <- repo.findById(orderId).someOrFail(OrderError.OrderNotFound(orderId))
-      updated <- (order.transitionTo(next, actor, note, now)).orAbort
-      _       <- repo.save(updated)
-    yield updated.toView
+      before  <- repo.findById(orderId).someOrFail(OrderError.OrderNotFound(orderId))
+      after   <- f(before, now).orAbort
+      _       <- repo.save(after)
+      _       <- publishChanges(before, after, now)
+    yield after.toView
+
+  private def publishChanges(before: Order, after: Order, now: Instant): Unit < Async =
+    val statusChanged = before.status != after.status
+    for
+      _ <- Effects.when(statusChanged) {
+             val recorded = after.statusHistory.lastOption
+             eventBus.publish(
+               OrderStatusChanged(
+                 after.id,
+                 after.orderNumber,
+                 before.status,
+                 after.status,
+                 recorded.fold(OrderActor.System)(_.actor),
+                 recorded.flatMap(_.note),
+                 now,
+               )
+             )
+           }
+      _ <- Effects.when(before.payment.status != after.payment.status)(
+             eventBus.publish(
+               OrderPaymentStatusChanged(after.id, after.orderNumber, after.payment.method, before.payment.status, after.payment.status, now)
+             )
+           )
+      _ <- Effects.when(statusChanged && after.status == OrderStatus.Confirmed)(
+             eventBus.publish(OrderConfirmed(after.id, after.orderNumber, after.lines, now))
+           )
+    yield ()
 
 private[ordering] object OrderingCoreLayers:
   def cartService(repo: CartRepository): CartService                                  = CartServiceLive(repo)

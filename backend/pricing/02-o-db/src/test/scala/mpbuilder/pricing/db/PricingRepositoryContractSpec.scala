@@ -79,6 +79,33 @@ class PricingRepositoryContractSpec extends Test[Any]:
         }
       }
 
+      "promo codes: every benefit kind and constraint round-trips" in {
+        val t0 = java.time.Instant.parse("2026-05-01T00:00:00Z")
+        val restricted = PromoCode(
+          DiscountCodeId.unsafe("promo-full"),
+          NonEmptyString.unsafe("B2B-ONLY"),
+          PromoBenefit.FixedAmountOff(Price(Money("250.00"), Currency.CZK)),
+          PromoConstraints(
+            validFrom = Some(t0),
+            validUntil = Some(t0.plusSeconds(86400)),
+            maxUses = Some(50),
+            currentUses = 7,
+            minimumOrderNet = Some(Money("1000")),
+            allowedCategories = Set(CategoryId.unsafe("cat-flyers"), CategoryId.unsafe("cat-cards")),
+            allowedSegments = Set(CustomerSegment.Business, CustomerSegment.Agency),
+            allowedCustomerIds = Set(CustomerId.unsafe("cust-1")),
+          ),
+          isActive = false,
+          createdAt = t0,
+        )
+        val promos = restricted :: SamplePromoCodes.all
+        for
+          repo <- fresh.map(_.promoCodes)
+          _    <- Kyo.foreachDiscard(promos)(repo.save)
+          back <- Kyo.foreach(promos)(p => repo.findById(p.id))
+        yield assert(back == promos.map(Some(_)))
+      }
+
       "promo codes: case-insensitive lookup, atomic usage increment, replace by id, delete" in {
         val promo = SamplePromoCodes.all.head
         for

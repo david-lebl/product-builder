@@ -22,6 +22,18 @@ private[views] object CustomerDrafts:
     def idFormat: String       = if isCs then "Použijte malá písmena, číslice a pomlčky." else "Use lowercase letters, digits and dashes."
     def dueDays: String        = if isCs then "Zadejte 1 až 90 dní." else "Enter 1 to 90 days."
     def limit: String          = if isCs then "Zadejte kladnou částku." else "Enter a positive amount."
+    def ico: String            = if isCs then "Neplatné IČO (8 číslic s platnou kontrolní číslicí)." else "Invalid IČO (8 digits with a valid check digit)."
+    def dic: String            = if isCs then "Neplatné DIČ (CZ a 8–10 číslic)." else "Invalid DIČ (CZ followed by 8–10 digits)."
+
+  /** Required company fields plus the Czech IČO / DIČ rules (billing country CZ) the server enforces too. */
+  private def validateCompany(name: String, regNo: String, vatId: String, country: String, m: Msg): Errors =
+    val czech = CzechBusinessIds.isCzech(country)
+    List(
+      Option.when(!req(name))("companyName" -> m.required),
+      if !req(regNo) then Some("regNo" -> m.required)
+      else Option.when(czech && Ico(regNo).isLeft)("regNo" -> m.ico),
+      Option.when(czech && req(vatId) && CzechBusinessIds.validateDic(vatId).isLeft)("vatId" -> m.dic),
+    ).flatten.toMap
 
   private def req(v: String): Boolean = v.trim.nonEmpty
   private def nes(v: String): NonEmptyString = NonEmptyString.unsafe(v.trim)
@@ -134,11 +146,7 @@ private[views] object CustomerDrafts:
   def validateProfile(d: ProfileDraft, segment: CustomerSegment, owners: Map[String, String], isCs: Boolean): Errors =
     val m = Msg(isCs)
     val company =
-      if CustomerUi.isB2B(segment) then
-        List(
-          Option.when(!req(d.companyName))("companyName" -> m.required),
-          Option.when(!req(d.regNo))("regNo" -> m.required),
-        ).flatten.toMap
+      if segment.isB2b then validateCompany(d.companyName, d.regNo, d.vatId, d.billing.countryCode, m)
       else Map.empty
     val contacts = ("primary" -> d.primary) :: d.extras.zipWithIndex.map { case (cd, i) => s"extras.$i" -> cd }
     company ++
@@ -154,7 +162,7 @@ private[views] object CustomerDrafts:
     contact = c.contact,
     billingAddress = c.billingAddress,
     tags = c.tags,
-    additionalContacts = Option.when(CustomerUi.isB2B(c.segment))(c.additionalContacts),
+    additionalContacts = Option.when(c.segment.isB2b)(c.additionalContacts),
     shippingAddresses = Some(c.shippingAddresses),
     defaultShippingIndex = c.defaultShippingIndex,
   )
@@ -165,7 +173,7 @@ private[views] object CustomerDrafts:
     val shipping = d.shipping.map(toAddress)
     UpdateCustomerProfileCmd(
       id = c.id,
-      company = Option.when(CustomerUi.isB2B(c.segment))(
+      company = Option.when(c.segment.isB2b)(
         CompanyProfile(
           legalName = nes(d.companyName),
           registrationNumber = nes(d.regNo),
@@ -176,7 +184,7 @@ private[views] object CustomerDrafts:
       contact = primary,
       billingAddress = toAddress(d.billing),
       tags = parseTags(d.tags),
-      additionalContacts = Option.when(CustomerUi.isB2B(c.segment))(d.extras.map(toContact)),
+      additionalContacts = Option.when(c.segment.isB2b)(d.extras.map(toContact)),
       shippingAddresses = Some(shipping),
       defaultShippingIndex = Option.when(shipping.nonEmpty)(d.defaultShipping.max(0).min(shipping.size - 1)),
     )
@@ -247,7 +255,7 @@ private[views] object CustomerDrafts:
   /** Readable, collision-free id derived from company or person name (`cust-atelier-nova`, `cust-atelier-nova-2`, ...). */
   def suggestedId(d: RegisterDraft, existing: Set[String]): String =
     val source =
-      if CustomerUi.isB2B(d.segment) && d.companyName.trim.nonEmpty then d.companyName
+      if d.segment.isB2b && d.companyName.trim.nonEmpty then d.companyName
       else s"${d.contact.firstName} ${d.contact.lastName}".trim match
         case ""   => d.contact.email.takeWhile(_ != '@')
         case name => name
@@ -258,11 +266,7 @@ private[views] object CustomerDrafts:
   def validateRegister(d: RegisterDraft, existingIds: Set[String], owners: Map[String, String], isCs: Boolean): Errors =
     val m = Msg(isCs)
     val company =
-      if CustomerUi.isB2B(d.segment) then
-        List(
-          Option.when(!req(d.companyName))("companyName" -> m.required),
-          Option.when(!req(d.regNo))("regNo" -> m.required),
-        ).flatten.toMap
+      if d.segment.isB2b then validateCompany(d.companyName, d.regNo, d.vatId, d.billing.countryCode, m)
       else Map.empty
     val id = d.customId.trim
     val idErr =
@@ -280,7 +284,7 @@ private[views] object CustomerDrafts:
     RegisterCustomerCmd(
       id = CustomerId.unsafe(if d.customId.trim.nonEmpty then d.customId.trim else suggestedId(d, existingIds)),
       segment = d.segment,
-      company = Option.when(CustomerUi.isB2B(d.segment))(
+      company = Option.when(d.segment.isB2b)(
         CompanyProfile(
           legalName = nes(d.companyName),
           registrationNumber = nes(d.regNo),
