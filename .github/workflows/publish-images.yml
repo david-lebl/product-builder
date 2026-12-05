@@ -1,0 +1,153 @@
+name: Publish Docker Images (GHCR)
+
+# Manual-only image build & publish (saves GitHub Actions compute and GHCR storage).
+#
+# Trigger via: GitHub -> Actions -> "Publish Docker Images (GHCR)" -> "Run workflow"
+#   - From `develop` (target=auto) -> `:staging`, `:staging-<short-sha>`
+#   - From `main`    (target=auto) -> `:prod`, `:latest`, `:prod-<short-sha>`
+#   - From any other branch (target=auto) -> `:sha-<short-sha>` (or pick target=staging/prod explicitly)
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Image target tag (auto: develop -> staging, main -> prod)"
+        type: choice
+        default: auto
+        options:
+          - auto
+          - staging
+          - prod
+      skip_tests:
+        description: "Skip `./mill __.test` (emergency rebuild only)"
+        type: boolean
+        default: false
+      extra_tag:
+        description: "Optional extra image tag (e.g. v0.1.0)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  packages: write
+
+# Avoid overlapping image builds on the same branch.
+concurrency:
+  group: publish-images-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-publish:
+    name: Build & publish backend + web images
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v6
+        with:
+          java-version: '25'
+          distribution: 'temurin'
+
+      - uses: coursier/cache-action@v9
+
+      - name: Set up Scala CLI
+        uses: VirtusLab/scala-cli-setup@v1
+
+      - name: Compile (JVM + Scala.js)
+        run: ./mill __.compile
+
+      - name: Run tests
+        if: ${{ inputs.skip_tests != true }}
+        run: ./mill __.test
+
+      - name: Assemble backend fat JAR
+        run: ./mill backend.app.assembly
+
+      - name: Build production Scala.js site
+        run: ./scripts/dev.scala site out/site
+
+      - name: Compute image names and tags
+        id: meta
+        shell: bash
+        run: |
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          REPO_NAME="${GITHUB_REPOSITORY#*/}"
+          REPO_NAME="${REPO_NAME,,}"
+          SHORT_SHA="${GITHUB_SHA::7}"
+
+          BACKEND_IMAGE="ghcr.io/${OWNER}/${REPO_NAME}-backend"
+          WEB_IMAGE="ghcr.io/${OWNER}/${REPO_NAME}-web"
+
+          TARGET="${{ inputs.target }}"
+          if [[ "$TARGET" == "auto" ]]; then
+            if [[ "${GITHUB_REF}" == "refs/heads/develop" ]]; then
+              TARGET="staging"
+            elif [[ "${GITHUB_REF}" == "refs/heads/main" ]]; then
+              TARGET="prod"
+            fi
+          fi
+
+          TAGS=()
+          if [[ "$TARGET" == "staging" ]]; then
+            TAGS+=("staging" "staging-${SHORT_SHA}")
+          elif [[ "$TARGET" == "prod" ]]; then
+            TAGS+=("prod" "latest" "prod-${SHORT_SHA}")
+          else
+            TAGS+=("sha-${SHORT_SHA}")
+          fi
+
+          EXTRA_TAG="${{ inputs.extra_tag }}"
+          if [[ -n "$EXTRA_TAG" ]]; then
+            TAGS+=("$EXTRA_TAG")
+          fi
+
+          {
+            echo "backend_tags<<EOF"
+            for t in "${TAGS[@]}"; do echo "${BACKEND_IMAGE}:${t}"; done
+            echo "EOF"
+            echo "web_tags<<EOF"
+            for t in "${TAGS[@]}"; do echo "${WEB_IMAGE}:${t}"; done
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "Backend image: ${BACKEND_IMAGE} (tags: ${TAGS[*]})"
+          echo "Web image:     ${WEB_IMAGE} (tags: ${TAGS[*]})"
+
+      - name: Set up QEMU (for multi-arch linux/amd64 + linux/arm64)
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile.backend
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.backend_tags }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+
+      - name: Build and push web image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile.web
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.web_tags }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}

@@ -1,0 +1,49 @@
+# PrintCraft Studio — Reverse Proxy & Static Frontend Server (Caddy 2)
+#
+# Designed to sit behind Cloudflare Tunnel (TLS terminated at Cloudflare Edge),
+# or behind any external load balancer / reverse proxy.
+#
+# Same-origin routing guarantees:
+#   - Cloudflare Access cookies are sent automatically on browser `fetch` calls and `/api/v1/blobs/*`.
+#   - The Design Studio iframe (`/editor/`) shares the Storefront's origin (`postMessage` check passes).
+#   - No CORS headaches for Storefront, Backoffice, or Design Studio.
+{
+	auto_https off
+	admin off
+}
+
+:{$PORT:80} {
+	# Backend accepts up to 80 MiB artwork uploads (base64-in-JSON); leave headroom for framing.
+	request_body {
+		max_size 85MB
+	}
+
+	encode zstd gzip
+
+	# Runtime API base URL consumed by all 4 Scala.js apps before main.js boots.
+	# Defaults to "/" (same-origin) so requests go to `/api/v1/...`.
+	handle /env-config.js {
+		header Content-Type "application/javascript; charset=utf-8"
+		header Cache-Control "no-store"
+		respond `window.__API_BASE_URL__ = "{$API_BASE_URL:/}";` 200
+	}
+
+	# Backend HTTP API, artwork blobs, health checks, and OpenAPI / Swagger UI.
+	@backend path /api/* /healthz /readyz /docs /openapi.json
+	handle @backend {
+		reverse_proxy {$BACKEND_UPSTREAM:backend:8080}
+	}
+
+	# Static Scala.js bundles:
+	#   /            -> Unified Storefront (+ #/admin demo switcher)
+	#   /admin/      -> Standalone Staff Backoffice
+	#   /calculator/ -> Embeddable Price Calculator
+	#   /editor/     -> Design Studio (opened by Storefront in an iframe)
+	handle {
+		root * /srv/www
+		# main.js filenames are unhashed; force ETag revalidation so staging updates appear immediately.
+		@revalidate path / /admin/ /calculator/ /editor/ *.html *.js
+		header @revalidate Cache-Control "no-cache"
+		file_server
+	}
+}

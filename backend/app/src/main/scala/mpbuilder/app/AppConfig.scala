@@ -64,6 +64,7 @@ object AppConfig:
       |                       [--storefront-url=https://shop.example]
       |
       |Environment (flags win): STORAGE, PORT, HOST, BLOB_DIR, BLOB_PUBLIC_BASE_URL, CORS_ORIGINS (`*` or one origin),
+      |                         SEED_DEMO_DATA (true|false),
       |                         COMPANY_REGISTRY, MAIL, MAIL_DIR, MAIL_FROM, MAIL_FROM_NAME, MAIL_REPLY_TO, STOREFRONT_URL,
       |                         SMTP_HOST, SMTP_PORT, SMTP_SECURITY, SMTP_USER, SMTP_PASSWORD (env only),
       |                         DATABASE_URL (postgresql://host:5432/db), DATABASE_USER, DATABASE_PASSWORD, DATABASE_POOL_SIZE
@@ -123,11 +124,20 @@ object AppConfig:
         case StorageMode.Postgres => DbConfig.fromEnv.map(Some(_))
         case StorageMode.Memory   => None
 
+      val seed: Boolean < Abort[String] =
+        if flags.contains("no-seed") then false
+        else
+          env.get("SEED_DEMO_DATA").map(_.trim.toLowerCase) match
+            case None | Some("") | Some("true") | Some("1") | Some("yes") => true
+            case Some("false") | Some("0") | Some("no")                   => false
+            case Some(other)                                              => Abort.fail(s"Invalid SEED_DEMO_DATA='$other' (expected true/false)")
+
       for
         _        <- Effects.failWhen(flags.contains("help"))(usage)
         storage  <- storage
         port     <- port
         cors     <- cors
+        seed     <- seed
         db       <- db(storage)
         reg      <- registry
         mailMode <- mail
@@ -142,7 +152,7 @@ object AppConfig:
         db = db,
         blobDir = Paths.get(setting("blob-dir", "BLOB_DIR", "./data/blobs")),
         blobPublicBaseUrl = setting("blob-public-base-url", "BLOB_PUBLIC_BASE_URL", "/api/v1/blobs"),
-        seed = !flags.contains("no-seed"),
+        seed = seed,
         companyRegistry = reg,
         mail = mailMode,
         emailEnvelope = envelope,

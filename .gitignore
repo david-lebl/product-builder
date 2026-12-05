@@ -74,8 +74,10 @@ modules/*/src/main/resources/main.js
 # Local agent skills (not part of the project)
 /skills/
 
-### Local environment ###
+### Local environment & deployment secrets ###
 .env
 .env.local
 .env.*.local
+deploy/**/.env
 !.env.example
+!deploy/**/.env.example

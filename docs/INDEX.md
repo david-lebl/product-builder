@@ -68,6 +68,7 @@ How-to guides for developers working with the codebase.
 | [../HOW_TO_RUN.md](../HOW_TO_RUN.md) | Local development script (`scripts/dev.scala`) for frontend, backend, and PostgreSQL combinations |
 | [ui-design-system.md](ui-design-system.md) | UI design system — theme tokens, light/dark/system mode, icons, shared controls, responsive rules |
 | [running-the-platform.md](running-the-platform.md) | How to run the API server (`--storage=memory\|postgres`), demo logins, pointing the SPAs/calculator at it, server options, and tests |
+| [staging-deployment.md](staging-deployment.md) | Staging deployment guide — Dockerfiles, Caddy reverse proxy, GHCR CI/CD (`develop` → staging, `main` → prod), and Docker Compose behind Cloudflare Tunnel & Access (GCP VM + On-Prem) |
 | [backend-persistence-and-http-api.md](backend-persistence-and-http-api.md) | PostgreSQL persistence (kyo-sql, schema per context, migration runner), kyo-http API (OpenAPI & Swagger), `--storage=memory\|postgres`, HTTP client wiring (`window.__API_BASE_URL__`), artwork `BlobStorage`, and Kyo coding conventions |
 | [adding-new-product-guide.md](adding-new-product-guide.md) | Step-by-step guide for adding new products to the catalog |
 | [../CLAUDE.md](../CLAUDE.md) | AI assistant guidance — architecture, build commands, coding conventions |

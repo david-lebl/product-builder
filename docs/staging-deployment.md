@@ -1,0 +1,186 @@
+# Staging Deployment Guide (Cloudflare Access + Docker Compose)
+
+This guide explains how to deploy PrintCraft Studio to a private **staging environment** behind **Cloudflare Tunnel + Cloudflare Access**, using the exact same Docker Compose stack on either a **Google Cloud VM** or an **On-Premises Linux server**.
+
+---
+
+## Architecture Overview
+
+```
+Browser (Authorized Tester)
+   │  HTTPS + Cloudflare Access Login Gate (staging.yourdomain.com)
+   ▼
+Cloudflare Edge
+   │  Outbound encrypted tunnel (zero open inbound ports!)
+   ▼
+cloudflared container
+   ▼
+web container (Caddy 2, port 80 internal)
+   ├── /*            -> Static Scala.js bundles (/, /admin/, /editor/, /calculator/)
+   ├── /env-config.js -> Runtime `window.__API_BASE_URL__ = "/";`
+   └── /api/*, /docs, /openapi.json, /healthz, /readyz -> backend:8080
+        ▼
+backend container (Temurin 25 JRE + Kyo HTTP API)
+   ├── postgres:5432 (PostgreSQL 17, auto-migrates on boot)
+   └── /data/blobs   (Docker volume for uploaded artwork files)
+```
+
+### Why Same-Origin Routing Matters
+Both the static SPAs and `/api/v1/*` are served under **one hostname** (`https://staging.yourdomain.com`). This ensures:
+1. Browsers automatically include Cloudflare Access's `CF_Authorization` cookie on API `fetch` calls and `/api/v1/blobs/*` images.
+2. The Design Studio iframe (`/editor/`) shares the Storefront's origin (`postMessage` security check passes).
+3. No CORS configuration issues.
+
+---
+
+## Branch & Image Tag Strategy (Manual Confirmation)
+
+To save GitHub Actions compute minutes and container registry storage, Docker images are **only built and pushed when you manually trigger** [publish-images.yml](../.github/workflows/publish-images.yml) (nothing runs automatically on `git push`).
+
+How to publish a new build:
+1. Open **GitHub → Actions → Publish Docker Images (GHCR) → Run workflow**.
+2. Select the branch (`develop` for staging, `main` for production) and leave `target` on `auto` (or override it).
+3. Click **Run workflow** to confirm — CI runs tests, builds multi-arch (`linux/amd64` + `linux/arm64`) images, and pushes them to **GitHub Container Registry (`ghcr.io`)**:
+
+| Branch / Target | Environment | Published Image Tags |
+|---|---|---|
+| `develop` (`target=auto` or `staging`) | **Staging** | `:staging`, `:staging-<short-sha>` |
+| `main` (`target=auto` or `prod`) | **Production** | `:prod`, `:latest`, `:prod-<short-sha>` |
+| Other branch (`target=auto`) | Ad-hoc test | `:sha-<short-sha>` (plus optional `extra_tag`) |
+
+Images:
+- `ghcr.io/david-lebl/product-builder-backend`
+- `ghcr.io/david-lebl/product-builder-web`
+
+---
+
+## 1. Local Smoke Test (Before Touching Any Server)
+
+Build both images locally (use `--fast` for quick iteration, or omit `--fast` for full production JS bundles):
+
+```bash
+./scripts/build-docker.sh --fast
+```
+
+Run the staging Compose stack locally on `http://localhost:8088` (Cloudflare Tunnel is disabled by `docker-compose.local.yml`):
+
+```bash
+POSTGRES_PASSWORD=local docker compose \
+  -f deploy/staging/docker-compose.yml \
+  -f deploy/staging/docker-compose.local.yml \
+  up
+```
+
+Verify in your browser:
+- Storefront: `http://localhost:8088/`
+- Standalone Backoffice: `http://localhost:8088/admin/`
+- Design Studio: `http://localhost:8088/editor/`
+- Price Calculator: `http://localhost:8088/calculator/`
+- Swagger UI: `http://localhost:8088/docs`
+- Health / Readiness: `http://localhost:8088/healthz` and `http://localhost:8088/readyz`
+
+Stop and clean up local test volumes:
+```bash
+POSTGRES_PASSWORD=local docker compose \
+  -f deploy/staging/docker-compose.yml \
+  -f deploy/staging/docker-compose.local.yml \
+  down -v
+```
+
+---
+
+## 2. One-Time Cloudflare Tunnel & Access Setup
+
+1. Ensure your domain's DNS is managed by Cloudflare (Free plan works) and activate **Cloudflare Zero Trust** (Free plan covers up to 50 users).
+2. **Create a Tunnel:**
+   - Go to **Zero Trust → Networks → Tunnels → Create a tunnel → Cloudflared**.
+   - Name it `printcraft-staging`.
+   - Copy the **Tunnel Token** (you will paste it into `.env` as `CLOUDFLARE_TUNNEL_TOKEN`).
+   - Add a **Public Hostname**:
+     - Subdomain: `staging` (e.g., `staging.yourdomain.com`)
+     - Service Type: `HTTP`
+     - URL: `web:80`
+3. **Protect It with Cloudflare Access:**
+   - Go to **Zero Trust → Access → Applications → Add an application → Self-hosted**.
+   - Application domain: `staging.yourdomain.com`.
+   - **Session Duration:** `1 week` (prevents mid-testing session timeouts).
+   - **Policy:** Action `Allow`, Include your allowed tester emails or domain (e.g., `@yourcompany.cz`).
+   - Enable **One-time PIN** login (zero identity provider setup needed) and/or Google/GitHub login.
+
+---
+
+## 3. Server Setup (GCP Compute Engine VM *or* On-Premises Linux)
+
+Minimum server: **Ubuntu 24.04 LTS**, 2+ vCPU, 4 GB RAM, 40+ GB SSD.
+*(On GCP: an `e2-medium` in `europe-west3` or `europe-central2` with **all inbound HTTP/HTTPS firewall ports closed** — Cloudflare Tunnel only needs outbound internet.)*
+
+```bash
+# 1. Install Docker Engine + Compose plugin
+curl -fsSL https://get.docker.com | sh
+sudo usermod -aG docker "$USER"
+# Log out and back in so the docker group takes effect.
+
+# 2. If the GitHub repository is private, log in to GHCR once
+#    (use a GitHub Personal Access Token with `read:packages` scope):
+echo "<GITHUB_PAT>" | docker login ghcr.io -u <GITHUB_USERNAME> --password-stdin
+
+# 3. Create deployment directory and copy files
+sudo mkdir -p /srv/printcraft && sudo chown "$USER:$USER" /srv/printcraft
+cd /srv/printcraft
+```
+
+Copy `deploy/staging/docker-compose.yml` and `deploy/staging/.env.example` into `/srv/printcraft/`, then configure `.env`:
+
+```bash
+cp .env.example .env
+chmod 600 .env
+# Edit .env and set:
+#   POSTGRES_PASSWORD=$(openssl rand -hex 24)
+#   CLOUDFLARE_TUNNEL_TOKEN=<token from Cloudflare>
+#   IMAGE_TAG=staging
+nano .env
+```
+
+Start the stack:
+
+```bash
+docker compose pull
+docker compose up -d
+docker compose ps
+```
+
+Open `https://staging.yourdomain.com/` — complete the Cloudflare Access login prompt, and PrintCraft Studio will load connected to PostgreSQL.
+
+---
+
+## 4. Everyday Staging Operations
+
+Run these commands inside `/srv/printcraft`:
+
+| Action | Command |
+|---|---|
+| **Update to latest `develop` build** | `docker compose pull && docker compose up -d` |
+| **Pin / roll back to a specific commit** | Set `IMAGE_TAG=staging-<sha>` in `.env`, then `docker compose up -d` |
+| **View backend logs (incl. dev OTP codes)** | `docker compose logs -f backend` |
+| **Check container health** | `docker compose ps` |
+| **Manual PostgreSQL backup** | `docker compose exec -T postgres pg_dump -Fc -U printcraft printcraft > backup-$(date +%F).dump` |
+| **Wipe & reset staging to fresh demo data** | `docker compose down -v && docker compose up -d` |
+
+### Demo Logins (when `SEED_DEMO_DATA=true`)
+- **Admin:** `admin@printshop.cz` / `staff1234`
+- **Operations Manager:** `manager@printshop.cz` / `staff1234`
+- **Prepress:** `prepress@printshop.cz` / `staff1234`
+- **B2B Customer:** `jan@printshoppro.cz` / `demo1234`
+- **Passwordless OTP:** printed in backend logs (`docker compose logs backend | grep OTP`)
+
+---
+
+## 5. Moving to Production (`main` Branch) Later
+
+Before exposing a **public** production instance (without Cloudflare Access in front), complete the production-hardening items tracked in [backend-persistence-and-http-api.md](backend-persistence-and-http-api.md#7-known-limitations--follow-ups):
+- Set `SEED_DEMO_DATA=false` and bootstrap real admin credentials.
+- Upgrade password hashing in `backend/identity` from salted SHA-256 to Argon2id/bcrypt.
+- Enforce auth/ownership checks on `GET /api/v1/blobs/<key>` and `DELETE /artwork/drafts/{id}`.
+- Wire transactional email (SMTP / Resend / Postmark) for `OtpDeliveryPort`.
+- Disable or restrict `/docs` and `/openapi.json` at the reverse proxy.
+- Set up automated off-server PostgreSQL + blob backups (and test restores).
