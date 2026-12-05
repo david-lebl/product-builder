@@ -162,4 +162,24 @@ class CustomerNotificationsSpec extends Test[Any]:
         mails      <- sent.get
       yield assert(mails.isEmpty)
     }
+
+    "OTP login requests e-mail the 6-digit code in the requested language without storing it in the outbox" in {
+      for
+        (rt, sent) <- runtime
+        ident       = mpbuilder.identity.LoginIdentifier.Email(EmailAddress.unsafe("jan@printshoppro.cz"))
+        chCs       <- rt.storefront.requestCustomerOtp(ident, Language.Cs)
+        chEn       <- rt.storefront.requestCustomerOtp(ident, Language.En)
+        codeCs     <- rt.otpInbox.codeFor(chCs.challengeId).map(_.get)
+        codeEn     <- rt.otpInbox.codeFor(chEn.challengeId).map(_.get)
+        mails      <- sent.get
+        outbox     <- rt.notifications.listRecent()
+      yield
+        assert(mails.size == 2)
+        val List(csMail, enMail) = mails.toList: @unchecked
+        assert(csMail.kind == NotificationKind.LoginOtp && csMail.recipient.address.raw == "jan@printshoppro.cz")
+        assert(emailOf(csMail).subject.contains("přihlašovací kód") && emailOf(csMail).text.contains(codeCs.value))
+        assert(enMail.kind == NotificationKind.LoginOtp && enMail.recipient.address.raw == "jan@printshoppro.cz")
+        assert(emailOf(enMail).subject.contains("sign-in code") && emailOf(enMail).text.contains(codeEn.value))
+        assert(outbox.isEmpty, "plaintext OTP codes must never be stored in the persistent outbox")
+    }
   }

@@ -108,7 +108,7 @@ final class StorefrontRoutes private[storefront] (
     HttpRoute.postRaw(base / "auth" / "otp" / "request").request(_.bodyJson[OtpRequest])
       .response(_.bodyJson[OtpChallengeView]).apiErrors
       .doc(Tags.Auth, "Request a passwordless one-time code (e-mail, IČO or DIČ)")
-      .handler(req => ok(facade.requestCustomerOtp(req.fields.body.identifier))),
+      .handler(req => ok(facade.requestCustomerOtp(req.fields.body.identifier, req.fields.body.language))),
     HttpRoute.postRaw(base / "auth" / "otp" / "verify").authorization.request(_.bodyJson[OtpVerifyRequest])
       .response(_.bodyJson[SignedIn]).apiErrors
       .doc(Tags.Auth, "Verify a one-time code; replaces the caller's session like password sign-in")

@@ -8,7 +8,7 @@ import mpbuilder.catalog.sample.CatalogSampleWiring
 import mpbuilder.customers.{CompanyRegistry, CustomerService}
 import mpbuilder.customers.sample.{CustomerSampleWiring, SampleCompanyRegistry}
 import mpbuilder.identity.IdentityService
-import mpbuilder.identity.sample.{IdentitySampleWiring, InMemoryOtpInbox}
+import mpbuilder.identity.sample.{IdentitySampleWiring, InMemoryOtpInbox, NotificationOtpDelivery}
 import mpbuilder.manufacturing.ManufacturingService
 import mpbuilder.manufacturing.sample.ManufacturingSampleWiring
 import mpbuilder.notifications.{NotificationRenderer, NotificationSender, NotificationService}
@@ -75,7 +75,11 @@ object SampleShowcaseRuntime:
       ids              <- IdSequence.inMemory()
       catalog          <- CatalogSampleWiring.service()
       customers        <- CustomerSampleWiring.service(bus)
-      (identity, inbox) <- IdentitySampleWiring.service(customers, bus)
+      (identity, inbox) <- IdentitySampleWiring.service(
+                             customers,
+                             bus,
+                             otpDelegate = Some(new NotificationOtpDelivery(notificationRenderer, notificationSender)),
+                           )
       artwork          <- ArtworkSampleWiring.service(bus, blobs, storagePolicy, seedSampleArtworks = seedSampleOrders)
       ordering         <- OrderingSampleWiring.services(bus, seedSampleOrders = seedSampleOrders)
       manufacturing    <- ManufacturingSampleWiring.service(bus)
