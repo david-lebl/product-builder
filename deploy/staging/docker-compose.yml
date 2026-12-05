@@ -51,6 +51,17 @@ services:
       BLOB_PUBLIC_BASE_URL: /api/v1/blobs
       CORS_ORIGINS: ${CORS_ORIGINS:-*}
       SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
+      MAIL: ${MAIL:-log}
+      MAIL_FROM: ${MAIL_FROM:-orders@printcraft.demo}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-PrintCraft Studio}
+      MAIL_REPLY_TO: ${MAIL_REPLY_TO:-}
+      MAIL_ALLOW_SUFFIXES: ${MAIL_ALLOW_SUFFIXES:-}
+      STOREFRONT_URL: ${STOREFRONT_URL:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURITY: ${SMTP_SECURITY:-starttls}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       JAVA_OPTS: ${JAVA_OPTS:--XX:MaxRAMPercentage=75.0 --enable-native-access=ALL-UNNAMED}
     volumes:
       - printcraft-blobs:/data/blobs
