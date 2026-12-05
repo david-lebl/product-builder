@@ -43,8 +43,8 @@ DATABASE_URL=postgresql://localhost:5432/printcraft ./mill backend.app.run --sto
   recreate them with `docker compose down -v`.
 - Data survives restarts. Uploaded artwork files are stored in `./data/blobs` (git-ignored).
 - To start from a clean database: `docker compose down -v`.
-- Passwordless sign-in codes are not e-mailed yet. They are printed in the server log as
-  `[DEV OTP DELIVERY] … code=123456`.
+- Passwordless sign-in OTP codes are delivered directly through the configured `--mail=log|file|smtp`
+  transport (never persisted in the notification outbox).
 
 ## 3. Frontend talking to the server
 

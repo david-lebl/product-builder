@@ -4,7 +4,8 @@ package wiring
 import core.*
 import db.IdentityDb
 import mpbuilder.customers.CustomerService
-import mpbuilder.identity.sample.{CustomerServiceLookupAdapter, SampleIdentity}
+import mpbuilder.identity.sample.{CustomerServiceLookupAdapter, NotificationOtpDelivery, SampleIdentity}
+import mpbuilder.notifications.{NotificationRenderer, NotificationSender}
 import mpbuilder.platform.db.Database
 import mpbuilder.shared.*
 import kyo.*
@@ -32,22 +33,25 @@ private[identity] final class SecureTokenGenerator extends TokenGenerator:
   override def generateSalt: String < Async =
     Sync.defer(randomBytes(16).map(b => f"${b & 0xff}%02x").mkString)
 
-/** Until transactional e-mail exists (Phase 6), one-time codes are written to the server log. */
-private[identity] final class LoggingOtpDelivery extends OtpDeliveryPort:
-  override def sendOtp(challengeId: OtpChallengeId, principal: Principal, code: OtpCode, language: Language, ttl: Duration): Unit < Async =
-    Log.warn(s"[DEV OTP DELIVERY] challenge=${challengeId.value} to=${principal.email.value} code=${code.value}")
-
 object IdentityWiring:
 
-  /** `IdentityService` on PostgreSQL, bridged to `CustomerService` for IČO / DIČ / e-mail OTP lookups. */
-  def postgres(db: Database, customers: CustomerService, eventBus: EventBus): IdentityService =
+  /** `IdentityService` on PostgreSQL, bridged to `CustomerService` for IČO / DIČ / e-mail OTP lookups and
+    * delivering OTP codes directly via [[NotificationOtpDelivery]] (bypassing the persistent outbox).
+    */
+  def postgres(
+      db: Database,
+      customers: CustomerService,
+      eventBus: EventBus,
+      renderer: NotificationRenderer,
+      sender: NotificationSender,
+  ): IdentityService =
     val repos = IdentityDb.repositories(db)
     IdentityCoreLayers.make(
       repos.credentials,
       repos.otps,
       repos.sessions,
       new CustomerServiceLookupAdapter(customers),
-      new LoggingOtpDelivery,
+      new NotificationOtpDelivery(renderer, sender),
       new SecureTokenGenerator,
       eventBus,
     )

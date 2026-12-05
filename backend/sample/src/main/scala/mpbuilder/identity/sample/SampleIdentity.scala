@@ -6,10 +6,17 @@ import mpbuilder.identity.core.*
 import mpbuilder.shared.*
 import kyo.*
 
-/** In-memory OTP inbox so dev UI / tests can retrieve the 6-digit code sent for a challenge. */
-final class InMemoryOtpInbox(ref: AtomicRef[Map[OtpChallengeId, OtpCode]]) extends OtpDeliveryPort:
+/** In-memory OTP inbox so dev UI / tests can retrieve the 6-digit code sent for a challenge, optionally
+  * forwarding delivery to a real [[OtpDeliveryPort]] (e.g. [[NotificationOtpDelivery]]).
+  */
+final class InMemoryOtpInbox(
+    ref: AtomicRef[Map[OtpChallengeId, OtpCode]],
+    delegate: Option[OtpDeliveryPort] = None,
+) extends OtpDeliveryPort:
   override def sendOtp(challengeId: OtpChallengeId, principal: Principal, code: OtpCode, language: Language, ttl: Duration): Unit < Async =
-    ref.update(_ + (challengeId -> code))
+    ref.update(_ + (challengeId -> code)).andThen(
+      delegate.fold(Kyo.unit)(_.sendOtp(challengeId, principal, code, language, ttl))
+    )
 
   def codeFor(challengeId: OtpChallengeId): Option[OtpCode] < Async =
     ref.get.map(_.get(challengeId))
@@ -86,11 +93,12 @@ object IdentitySampleWiring:
       eventBus: EventBus,
       seedCustomerEmails: List[(CustomerId, String, EmailAddress)] = SampleIdentity.demoCustomerLogins,
       config: IdentityConfig = IdentityConfig(),
+      otpDelegate: Option[OtpDeliveryPort] = None,
   ): (IdentityService, InMemoryOtpInbox) < Async =
     locally {
       for
         inboxRef <- AtomicRef.init(Map.empty[OtpChallengeId, OtpCode])
-        inbox     = new InMemoryOtpInbox(inboxRef)
+        inbox     = new InMemoryOtpInbox(inboxRef, otpDelegate)
 
         credRef  <- AtomicRef.init(Map.empty[EmailAddress, PasswordCredential])
         otpRef   <- AtomicRef.init(Map.empty[OtpChallengeId, OtpChallenge])

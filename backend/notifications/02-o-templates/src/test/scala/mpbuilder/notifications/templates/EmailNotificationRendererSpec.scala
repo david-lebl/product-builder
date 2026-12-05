@@ -65,7 +65,8 @@ class EmailNotificationRendererSpec extends Test[Any]:
           msg match
             case RenderedMessage.Email(subject, text, html) =>
               assert(subject.trim.nonEmpty, s"$lang/$kind subject was empty")
-              assert(subject.contains("ORD-2026-0042"), s"$lang/$kind subject missing order number: $subject")
+              val expectedToken = if kind == NotificationKind.LoginOtp then "482910" else "ORD-2026-0042"
+              assert(subject.contains(expectedToken), s"$lang/$kind subject missing $expectedToken: $subject")
               assert(subject.endsWith("| PrintCraft Studio"), s"$lang/$kind subject missing shop name: $subject")
               assert(text.trim.nonEmpty, s"$lang/$kind text was empty")
               assert(html.trim.nonEmpty, s"$lang/$kind html was empty")
