@@ -166,16 +166,19 @@ object CustomerNotificationHandler:
   /** The events this handler declares to the bus; every other event never reaches it. */
   type Consumed = OrderPlaced | OrderStatusChanged | OrderPaymentStatusChanged | ArtworkChangesRequested | ArtworkRejected
 
-  /** Subscribes a handler to `bus` for the bus's lifetime. */
+  /** Name of the handler on the bus; one per bus. */
+  val name = "customer-notifications"
+
+  /** Subscribes a handler to `bus` for the bus's lifetime; fails if `bus` already has one. */
   def register(
       bus: EventBus,
       notifications: NotificationService,
       orders: OrderService,
       checkout: CheckoutOptionsService,
       dispatch: DispatchMode,
-  )(using Frame): Unit < Sync =
+  )(using Frame): Unit < (Sync & Abort[EventBus.HandlerAlreadyRegistered]) =
     val handler = new CustomerNotificationHandler(notifications, orders, checkout, dispatch)
-    bus.register(EventHandler[Consumed]("customer-notifications")(handler.handle))
+    bus.register(EventHandler[Consumed](name)(handler.handle))
 
 /** Order details a status mail may need, read only when that mail is actually sent. */
 trait Lookups:

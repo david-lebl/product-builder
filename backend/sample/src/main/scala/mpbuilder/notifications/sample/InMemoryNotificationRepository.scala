@@ -34,5 +34,6 @@ object NotificationsSampleWiring:
   ): NotificationService < Sync =
     repository.map { repo =>
       val svc = NotificationsCoreLayers.make(repo, sender, settings)
-      CustomerNotificationHandler.register(bus, svc, orders, checkout, DispatchMode.Inline).andThen(svc)
+      // A second handler on the same bus would be a wiring bug: fail loudly.
+      CustomerNotificationHandler.register(bus, svc, orders, checkout, DispatchMode.Inline).orPanic.andThen(svc)
     }
