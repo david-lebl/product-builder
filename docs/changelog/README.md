@@ -46,6 +46,7 @@ Brief description of what was accomplished in this session.
 
 | Date | Title | PR | Type |
 |------|-------|----|------|
+| 2026-12-05 | [Channel-Agnostic Customer Notifications & Platform Mail Client](2026-12-05-channel-agnostic-notifications.md) | t3/notifications-3-core..7-platform-mail | feature |
 | 2026-12-02 | [Cart Line Edit, Copy & Add Artwork (UI)](2026-12-02-cart-line-edit-ui.md) | t3/basket-edit-copy-artwork | feature |
 | 2026-12-02 | [Cart Line Editing & Copies (Backend)](2026-12-02-cart-line-edit-backend.md) | t3/cart-line-edit-backend | feature |
 | 2026-12-02 | [ARES Company Autofill (UI)](2026-12-02-ares-company-autofill-ui.md) | t3/ares-company-autofill-ui | feature |
