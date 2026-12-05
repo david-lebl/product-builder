@@ -320,7 +320,6 @@ class OrderingDomainSpec extends Test[Any]:
           done       <- svc.complete(placed.id)
           events     <- queue.drain
           ev1         = events(0)
-          ev2         = events(1)
         yield {
           assert(placed.status == OrderStatus.AwaitingPayment)
           assert(history.map(_.id) == List(placed.id))
@@ -332,7 +331,18 @@ class OrderingDomainSpec extends Test[Any]:
           assert(shipped.status == OrderStatus.Dispatched)
           assert(done.status == OrderStatus.Completed)
           assert(ev1.isInstanceOf[OrderPlaced])
-          assert(ev2.isInstanceOf[OrderConfirmed])
+          // Payment confirmation: payment change, status change, then the production hand-off.
+          assert(events.collect { case e: OrderPaymentStatusChanged => (e.from, e.to) } ==
+            Chunk((PaymentStatus.Pending, PaymentStatus.Confirmed)))
+          assert(events.collect { case e: OrderConfirmed => e.orderId } == Chunk(placed.id))
+          // Every transition is announced once, `System` ones included; refused ones are not.
+          assert(events.collect { case e: OrderStatusChanged => (e.from, e.to, e.actor) } == Chunk(
+            (OrderStatus.AwaitingPayment, OrderStatus.Confirmed, OrderActor.System),
+            (OrderStatus.Confirmed, OrderStatus.InProduction, OrderActor.System),
+            (OrderStatus.InProduction, OrderStatus.ReadyForDispatch, OrderActor.System),
+            (OrderStatus.ReadyForDispatch, OrderStatus.Dispatched, OrderActor.System),
+            (OrderStatus.Dispatched, OrderStatus.Completed, OrderActor.System),
+          ))
         }
       }
     }

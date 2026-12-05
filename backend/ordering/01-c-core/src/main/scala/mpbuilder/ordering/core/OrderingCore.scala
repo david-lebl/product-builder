@@ -768,7 +768,7 @@ private[ordering] final class OrderServiceLive(
     yield order.toView
 
   override def confirmPayment(orderId: OrderId, reference: Option[String]): OrderView < (Async & Abort[OrderError]) =
-    confirmPaymentInternal(orderId, reference, OrderActor.System)
+    change(orderId)((order, now) => order.confirmPayment(reference, now, OrderActor.System))
 
   override def markInProduction(orderId: OrderId): OrderView < (Async & Abort[OrderError]) =
     transition(orderId, OrderStatus.InProduction, OrderActor.System, None)
@@ -783,7 +783,7 @@ private[ordering] final class OrderServiceLive(
     transition(orderId, OrderStatus.Completed, OrderActor.System, None)
 
   override def cancel(orderId: OrderId, reason: NonEmptyString): OrderView < (Async & Abort[OrderError]) =
-    cancelInternal(orderId, reason, OrderActor.System)
+    transition(orderId, OrderStatus.Cancelled(reason), OrderActor.System, Some(reason.value))
 
   override def getOrder(orderId: OrderId): OrderView < (Async & Abort[OrderError.OrderNotFound]) =
     repo.findById(orderId).someOrFail(new OrderError.OrderNotFound(orderId)).map(_.toView)
@@ -800,14 +800,7 @@ private[ordering] final class OrderServiceLive(
       byName: Option[NonEmptyString],
       note: Option[String],
   ): OrderView < (Async & Abort[OrderError]) =
-    for
-      now     <- Effects.now
-      order   <- repo.findById(orderId).someOrFail(OrderError.OrderNotFound(orderId))
-      updated <- (order.accept(OrderActor.Employee(by, byName), note, now)).orAbort
-      _       <- repo.save(updated)
-      _       <- eventBus.publish(OrderAccepted(updated.id, updated.orderNumber, by, now))
-      _       <- eventBus.publish(OrderStageChanged(updated.id, order.status, updated.status, by, now))
-    yield updated.toView
+    change(orderId)((order, now) => order.accept(OrderActor.Employee(by, byName), note, now))
 
   override def putOnHold(
       orderId: OrderId,
@@ -815,14 +808,7 @@ private[ordering] final class OrderServiceLive(
       byName: Option[NonEmptyString],
       reason: NonEmptyString,
   ): OrderView < (Async & Abort[OrderError]) =
-    for
-      now     <- Effects.now
-      order   <- repo.findById(orderId).someOrFail(OrderError.OrderNotFound(orderId))
-      updated <- (order.putOnHold(reason, OrderActor.Employee(by, byName), now)).orAbort
-      _       <- repo.save(updated)
-      _       <- eventBus.publish(OrderPutOnHold(updated.id, reason, by, now))
-      _       <- eventBus.publish(OrderStageChanged(updated.id, order.status, updated.status, by, now))
-    yield updated.toView
+    change(orderId)((order, now) => order.putOnHold(reason, OrderActor.Employee(by, byName), now))
 
   override def resumeFromHold(
       orderId: OrderId,
@@ -830,13 +816,7 @@ private[ordering] final class OrderServiceLive(
       byName: Option[NonEmptyString],
       note: Option[String],
   ): OrderView < (Async & Abort[OrderError]) =
-    for
-      now     <- Effects.now
-      order   <- repo.findById(orderId).someOrFail(OrderError.OrderNotFound(orderId))
-      updated <- (order.resumeFromHold(OrderActor.Employee(by, byName), note, now)).orAbort
-      _       <- repo.save(updated)
-      _       <- eventBus.publish(OrderStageChanged(updated.id, order.status, updated.status, by, now))
-    yield updated.toView
+    change(orderId)((order, now) => order.resumeFromHold(OrderActor.Employee(by, byName), note, now))
 
   override def advanceStage(
       orderId: OrderId,
@@ -849,14 +829,7 @@ private[ordering] final class OrderServiceLive(
       case OrderStatus.Accepted          => acceptOrder(orderId, by, byName, note)
       case OrderStatus.OnHold(reason)    => putOnHold(orderId, by, byName, reason)
       case OrderStatus.Cancelled(reason) => cancelByStaff(orderId, by, byName, reason)
-      case other =>
-        for
-          now     <- Effects.now
-          order   <- repo.findById(orderId).someOrFail(OrderError.OrderNotFound(orderId))
-          updated <- (order.transitionTo(other, OrderActor.Employee(by, byName), note, now)).orAbort
-          _       <- repo.save(updated)
-          _       <- eventBus.publish(OrderStageChanged(updated.id, order.status, updated.status, by, now))
-        yield updated.toView
+      case other                         => transition(orderId, other, OrderActor.Employee(by, byName), note)
 
   override def confirmPaymentByStaff(
       orderId: OrderId,
@@ -864,7 +837,7 @@ private[ordering] final class OrderServiceLive(
       byName: Option[NonEmptyString],
       reference: Option[String],
   ): OrderView < (Async & Abort[OrderError]) =
-    confirmPaymentInternal(orderId, reference, OrderActor.Employee(by, byName))
+    change(orderId)((order, now) => order.confirmPayment(reference, now, OrderActor.Employee(by, byName)))
 
   override def markPaymentStatus(
       orderId: OrderId,
@@ -873,26 +846,14 @@ private[ordering] final class OrderServiceLive(
       byName: Option[NonEmptyString],
       reference: Option[String],
   ): OrderView < (Async & Abort[OrderError]) =
-    for
-      now     <- Effects.now
-      order   <- repo.findById(orderId).someOrFail(OrderError.OrderNotFound(orderId))
-      updated <- (order.setPaymentStatus(status, reference, now, OrderActor.Employee(by, byName))).orAbort
-      _       <- repo.save(updated)
-      _       <- eventBus.publish(OrderConfirmed(updated.id, updated.orderNumber, updated.lines, now))
-                   .when(order.status != OrderStatus.Confirmed && updated.status == OrderStatus.Confirmed)
-    yield updated.toView
+    change(orderId)((order, now) => order.setPaymentStatus(status, reference, now, OrderActor.Employee(by, byName)))
 
   override def editOrderLine(
       cmd: EditOrderLineCmd,
       by: EmployeeId,
       byName: Option[NonEmptyString],
   ): OrderView < (Async & Abort[OrderError]) =
-    for
-      now     <- Effects.now
-      order   <- repo.findById(cmd.orderId).someOrFail(OrderError.OrderNotFound(cmd.orderId))
-      updated <- (order.editLine(cmd, OrderActor.Employee(by, byName), now)).orAbort
-      _       <- repo.save(updated)
-    yield updated.toView
+    change(cmd.orderId)((order, now) => order.editLine(cmd, OrderActor.Employee(by, byName), now))
 
   override def cancelByStaff(
       orderId: OrderId,
@@ -900,7 +861,7 @@ private[ordering] final class OrderServiceLive(
       byName: Option[NonEmptyString],
       reason: NonEmptyString,
   ): OrderView < (Async & Abort[OrderError]) =
-    cancelInternal(orderId, reason, OrderActor.Employee(by, byName))
+    transition(orderId, OrderStatus.Cancelled(reason), OrderActor.Employee(by, byName), Some(reason.value))
 
   override def addInternalNote(
       orderId: OrderId,
@@ -908,12 +869,7 @@ private[ordering] final class OrderServiceLive(
       byName: Option[NonEmptyString],
       text: NonEmptyString,
   ): OrderView < (Async & Abort[OrderError]) =
-    for
-      now     <- Effects.now
-      order   <- repo.findById(orderId).someOrFail(OrderError.OrderNotFound(orderId))
-      updated  = order.addNote(by, byName, text, now)
-      _       <- repo.save(updated)
-    yield updated.toView
+    change(orderId)((order, now) => Right(order.addNote(by, byName, text, now)))
 
   override def attachArtwork(
       orderId: OrderId,
@@ -921,11 +877,7 @@ private[ordering] final class OrderServiceLive(
       componentKey: ComponentKey,
       artworkId: ArtworkId,
   ): OrderView < (Async & Abort[OrderError]) =
-    for
-      order   <- repo.findById(orderId).someOrFail(OrderError.OrderNotFound(orderId))
-      updated <- (order.attachArtwork(lineIndex, componentKey, artworkId)).orAbort
-      _       <- repo.save(updated)
-    yield updated.toView
+    change(orderId)((order, _) => order.attachArtwork(lineIndex, componentKey, artworkId))
 
   override def updateLineProductionNote(
       orderId: OrderId,
@@ -933,39 +885,7 @@ private[ordering] final class OrderServiceLive(
       note: Option[String],
       actor: OrderActor,
   ): OrderView < (Async & Abort[OrderError]) =
-    for
-      now     <- Effects.now
-      order   <- repo.findById(orderId).someOrFail(OrderError.OrderNotFound(orderId))
-      updated <- (order.updateLineProductionNote(lineId, note, actor, now)).orAbort
-      _       <- repo.save(updated)
-    yield updated.toView
-
-  private def confirmPaymentInternal(
-      orderId: OrderId,
-      reference: Option[String],
-      actor: OrderActor,
-  ): OrderView < (Async & Abort[OrderError]) =
-    for
-      now     <- Effects.now
-      order   <- repo.findById(orderId).someOrFail(OrderError.OrderNotFound(orderId))
-      updated <- (order.confirmPayment(reference, now, actor)).orAbort
-      _       <- repo.save(updated)
-      _       <- eventBus.publish(OrderConfirmed(updated.id, updated.orderNumber, updated.lines, now))
-                   .when(order.status != OrderStatus.Confirmed && updated.status == OrderStatus.Confirmed)
-    yield updated.toView
-
-  private def cancelInternal(
-      orderId: OrderId,
-      reason: NonEmptyString,
-      actor: OrderActor,
-  ): OrderView < (Async & Abort[OrderError]) =
-    for
-      now     <- Effects.now
-      order   <- repo.findById(orderId).someOrFail(OrderError.OrderNotFound(orderId))
-      updated <- (order.transitionTo(OrderStatus.Cancelled(reason), actor, Some(reason.value), now)).orAbort
-      _       <- repo.save(updated)
-      _       <- eventBus.publish(OrderCancelled(updated.id, reason, now))
-    yield updated.toView
+    change(orderId)((order, now) => order.updateLineProductionNote(lineId, note, actor, now))
 
   private def transition(
       orderId: OrderId,
@@ -973,12 +893,46 @@ private[ordering] final class OrderServiceLive(
       actor: OrderActor,
       note: Option[String],
   ): OrderView < (Async & Abort[OrderError]) =
+    change(orderId)((order, now) => order.transitionTo(next, actor, note, now))
+
+  /** Loads the order, applies `f`, saves the result and announces what changed. Every mutation of a placed order goes
+    * through here, so each status or payment change is published exactly once, whichever entry point caused it.
+    */
+  private def change(orderId: OrderId)(f: (Order, Instant) => Either[OrderError, Order]): OrderView < (Async & Abort[OrderError]) =
     for
       now     <- Effects.now
-      order   <- repo.findById(orderId).someOrFail(OrderError.OrderNotFound(orderId))
-      updated <- (order.transitionTo(next, actor, note, now)).orAbort
-      _       <- repo.save(updated)
-    yield updated.toView
+      before  <- repo.findById(orderId).someOrFail(OrderError.OrderNotFound(orderId))
+      after   <- f(before, now).orAbort
+      _       <- repo.save(after)
+      _       <- publishChanges(before, after, now)
+    yield after.toView
+
+  private def publishChanges(before: Order, after: Order, now: Instant): Unit < Async =
+    val statusChanged = before.status != after.status
+    for
+      _ <- Effects.when(statusChanged) {
+             val recorded = after.statusHistory.lastOption
+             eventBus.publish(
+               OrderStatusChanged(
+                 after.id,
+                 after.orderNumber,
+                 before.status,
+                 after.status,
+                 recorded.fold(OrderActor.System)(_.actor),
+                 recorded.flatMap(_.note),
+                 now,
+               )
+             )
+           }
+      _ <- Effects.when(before.payment.status != after.payment.status)(
+             eventBus.publish(
+               OrderPaymentStatusChanged(after.id, after.orderNumber, after.payment.method, before.payment.status, after.payment.status, now)
+             )
+           )
+      _ <- Effects.when(statusChanged && after.status == OrderStatus.Confirmed)(
+             eventBus.publish(OrderConfirmed(after.id, after.orderNumber, after.lines, now))
+           )
+    yield ()
 
 private[ordering] object OrderingCoreLayers:
   def cartService(repo: CartRepository): CartService                                  = CartServiceLive(repo)

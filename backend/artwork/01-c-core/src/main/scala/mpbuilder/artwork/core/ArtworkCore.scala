@@ -312,7 +312,7 @@ private[artwork] final class ArtworkServiceLive(
       sub <- repo.findById(artworkId).someOrFail(ArtworkError.NotFound(artworkId))
       upd <- sub.requestChanges(notes).orAbort
       _   <- repo.save(upd)
-      _   <- eventBus.publish(ArtworkChangesRequested(upd.id, upd.owner, notes, now))
+      _   <- eventBus.publish(ArtworkChangesRequested(upd.id, upd.owner, upd.componentKey, notes, now))
     yield upd.toView
 
   override def reject(artworkId: ArtworkId, operatorId: EmployeeId, reason: NonEmptyString): ArtworkSubmissionView < (Async & Abort[ArtworkError]) =
@@ -321,7 +321,7 @@ private[artwork] final class ArtworkServiceLive(
       sub <- repo.findById(artworkId).someOrFail(ArtworkError.NotFound(artworkId))
       upd <- sub.reject(reason).orAbort
       _   <- repo.save(upd)
-      _   <- eventBus.publish(ArtworkChangesRequested(upd.id, upd.owner, reason, now))
+      _   <- eventBus.publish(ArtworkRejected(upd.id, upd.owner, upd.componentKey, operatorId, reason, now))
     yield upd.toView
 
   override def reassignOwner(artworkId: ArtworkId, newOwner: ArtworkOwner): ArtworkSubmissionView < (Async & Abort[ArtworkError]) =
