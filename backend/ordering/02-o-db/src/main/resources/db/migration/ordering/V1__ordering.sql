@@ -88,6 +88,7 @@ CREATE TABLE ordering.orders (
     company_name                TEXT,
     company_reg_no              TEXT,
     company_vat_id              TEXT,
+    customer_language           TEXT        NOT NULL CHECK (customer_language IN ('En', 'Cs')),
     -- Billing address
     billing_street              TEXT        NOT NULL,
     billing_city                TEXT        NOT NULL,

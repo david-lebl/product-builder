@@ -210,6 +210,7 @@ final class CheckoutSession(
       nt   <- noteRef.get.map(s => Option(s.trim).filter(_.nonEmpty))
       cust <- state.currentCustomer.current
       tok  <- state.sessionToken
+      lang <- state.i18n.currentLanguage
 
       valErrMsg <- state.i18n.now("checkout-validation-error")
       icoErrMsg <- state.i18n.now("company-id-invalid-ico")
@@ -245,6 +246,7 @@ final class CheckoutSession(
                   companyName = NonEmptyString(co.trim).toOption,
                   companyRegNo = NonEmptyString(ico.trim).toOption,
                   vatId = NonEmptyString(dic.trim).toOption,
+                  language = lang,
                 )
                 Right((snap, billAddr, choice))
             }
