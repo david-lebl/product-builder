@@ -8,7 +8,7 @@ import kyo.*
 
 /** In-memory OTP inbox so dev UI / tests can retrieve the 6-digit code sent for a challenge. */
 final class InMemoryOtpInbox(ref: AtomicRef[Map[OtpChallengeId, OtpCode]]) extends OtpDeliveryPort:
-  override def sendOtp(challengeId: OtpChallengeId, principal: Principal, code: OtpCode): Unit < Async =
+  override def sendOtp(challengeId: OtpChallengeId, principal: Principal, code: OtpCode, language: Language, ttl: Duration): Unit < Async =
     ref.update(_ + (challengeId -> code))
 
   def codeFor(challengeId: OtpChallengeId): Option[OtpCode] < Async =

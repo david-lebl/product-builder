@@ -105,8 +105,8 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
       rawPassword: NonEmptyString,
   ): SignedIn < (Async & Abort[StorefrontError]) =
     http.call[SignedIn]("POST", path("auth", "login"), Some(sessionToken), json(PasswordLoginRequest(email, rawPassword)))
-  override def requestCustomerOtp(identifier: LoginIdentifier): OtpChallengeView < (Async & Abort[StorefrontError]) =
-    http.call[OtpChallengeView]("POST", path("auth", "otp", "request"), body = json(OtpRequest(identifier)))
+  override def requestCustomerOtp(identifier: LoginIdentifier, language: Language = Language.En): OtpChallengeView < (Async & Abort[StorefrontError]) =
+    http.call[OtpChallengeView]("POST", path("auth", "otp", "request"), body = json(OtpRequest(identifier, language)))
   override def verifyOtp(
       sessionToken: SessionToken,
       challengeId: OtpChallengeId,

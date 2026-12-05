@@ -89,7 +89,7 @@ trait StorefrontFacade:
       rawPassword: NonEmptyString,
   ): SignedIn < (Async & Abort[StorefrontError])
 
-  def requestCustomerOtp(identifier: LoginIdentifier): OtpChallengeView < (Async & Abort[StorefrontError])
+  def requestCustomerOtp(identifier: LoginIdentifier, language: Language = Language.En): OtpChallengeView < (Async & Abort[StorefrontError])
 
   /** OTP variant of [[loginWithPassword]]. */
   def verifyOtp(
@@ -470,8 +470,8 @@ final class StorefrontFacadeLive(
   ): SignedIn < (Async & Abort[StorefrontError]) =
     upgradeSession(sessionToken)(identityService.loginWithPassword(email, rawPassword))
 
-  override def requestCustomerOtp(identifier: LoginIdentifier): OtpChallengeView < (Async & Abort[StorefrontError]) =
-    identityService.requestCustomerOtp(identifier).mapAbort(StorefrontError.IdentityFailure.apply)
+  override def requestCustomerOtp(identifier: LoginIdentifier, language: Language = Language.En): OtpChallengeView < (Async & Abort[StorefrontError]) =
+    identityService.requestCustomerOtp(identifier, language).mapAbort(StorefrontError.IdentityFailure.apply)
 
   override def verifyOtp(
       sessionToken: SessionToken,

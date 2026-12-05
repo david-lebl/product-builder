@@ -34,7 +34,7 @@ private[identity] final class SecureTokenGenerator extends TokenGenerator:
 
 /** Until transactional e-mail exists (Phase 6), one-time codes are written to the server log. */
 private[identity] final class LoggingOtpDelivery extends OtpDeliveryPort:
-  override def sendOtp(challengeId: OtpChallengeId, principal: Principal, code: OtpCode): Unit < Async =
+  override def sendOtp(challengeId: OtpChallengeId, principal: Principal, code: OtpCode, language: Language, ttl: Duration): Unit < Async =
     Log.warn(s"[DEV OTP DELIVERY] challenge=${challengeId.value} to=${principal.email.value} code=${code.value}")
 
 object IdentityWiring:

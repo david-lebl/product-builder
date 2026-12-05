@@ -28,7 +28,7 @@ class IdentityDomainSpec extends Test[Any]:
   )
 
   private final class RecordingOtpDelivery(ref: AtomicRef[Map[OtpChallengeId, OtpCode]]) extends OtpDeliveryPort:
-    override def sendOtp(challengeId: OtpChallengeId, principal: Principal, code: OtpCode): Unit < Async =
+    override def sendOtp(challengeId: OtpChallengeId, principal: Principal, code: OtpCode, language: Language, ttl: Duration): Unit < Async =
       ref.update(_ + (challengeId -> code))
     def codeFor(challengeId: OtpChallengeId): Option[OtpCode] < Async =
       ref.get.map(_.get(challengeId))
