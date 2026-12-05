@@ -131,3 +131,17 @@ private[notifications] object NotificationsCoreLayers:
       batchSize: Int = 50,
   ): NotificationService =
     NotificationServiceLive(repo, sender, settings, policy, batchSize)
+
+/** Background delivery: attempts due notifications every `interval`, forever. A failed round is logged and the next
+  * one runs as usual (each notification's own retry schedule lives in the outbox).
+  */
+object NotificationDispatcher:
+  def loop(service: NotificationService, interval: Duration)(using Frame): Nothing < Async =
+    Loop.forever {
+      Abort.run[Throwable](service.dispatchDue).map {
+        case Result.Success(r) if r.retrying + r.failed > 0 =>
+          Log.warn(s"Customer notifications: sent=${r.sent} retrying=${r.retrying} failed=${r.failed}")
+        case Result.Success(_) => ()
+        case other             => Log.error(s"Customer notification dispatch failed: $other")
+      }.andThen(Async.sleep(interval))
+    }

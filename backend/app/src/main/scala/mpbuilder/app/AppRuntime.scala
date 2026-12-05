@@ -17,8 +17,9 @@ import mpbuilder.identity.db.IdentityDb
 import mpbuilder.identity.wiring.IdentityWiring
 import mpbuilder.manufacturing.sample.ManufacturingSampleWiring
 import mpbuilder.notifications.{EmailSender, LoggingEmailSender, NotificationService, NotificationSettings}
+import mpbuilder.notifications.db.NotificationsDb
 import mpbuilder.notifications.email.FileDropEmailSender
-import mpbuilder.notifications.sample.NotificationsSampleWiring
+import mpbuilder.notifications.events.{CustomerNotificationHandler, DispatchMode}
 import mpbuilder.ordering.db.OrderingDb
 import mpbuilder.ordering.wiring.OrderingWiring
 import mpbuilder.platform.blob.LocalFileBlobStorage
@@ -34,6 +35,8 @@ final case class AppRuntime(
     storefront: StorefrontFacade,
     backoffice: BackofficeFacade,
     identity: IdentityService,
+    /** Customer e-mail outbox; `Main` runs its background dispatcher. */
+    notifications: NotificationService,
     blobs: BlobStorage,
     storageLabel: String,
     readiness: () => Unit < (Async & Abort[String]),
@@ -49,6 +52,7 @@ object AppRuntime:
     PricingDb.migrations,
     OrderingDb.migrations,
     ArtworkDb.migrations,
+    NotificationsDb.migrations,
   )
 
   /** The registry behind company autofill: ARES (answers cached for 6 hours) or the offline fixtures. */
@@ -75,7 +79,7 @@ object AppRuntime:
         notificationSettings = cfg.notifications,
       )
     }.map { rt =>
-      AppRuntime(rt.storefront, rt.backoffice, rt.identity, rt.blobs, "memory", () => ())
+      AppRuntime(rt.storefront, rt.backoffice, rt.identity, rt.notifications, rt.blobs, "memory", () => ())
     }
 
   // ── Mode B: PostgreSQL persistence ─────────────────────────────────────────
@@ -103,10 +107,11 @@ object AppRuntime:
       bus           <- EventBus.init
       manufacturing <- ManufacturingSampleWiring.service(bus)
       ordering       = OrderingDb.services(db, bus)
-      // In-memory outbox, sent inline, until the notifications context gets its PostgreSQL adapter.
-      notifications <- NotificationsSampleWiring.service(
-                         bus, ordering.orders, ordering.checkoutOptions, emailSender, notificationSettings,
-                       )
+      notifications  = NotificationsDb.service(db, emailSender, notificationSettings)
+      // Handlers only enqueue; `Main` runs the dispatcher that sends (and retries) in the background.
+      _             <- CustomerNotificationHandler
+                         .register(bus, notifications, ordering.orders, ordering.checkoutOptions, DispatchMode.Background)
+                         .orPanic
     yield
       val catalog   = CatalogDb.service(db)
       val customers = CustomersDb.service(db, bus)
@@ -168,6 +173,7 @@ object AppRuntime:
       svc.storefront,
       svc.backoffice,
       svc.identity,
+      svc.notifications,
       svc.blobs,
       "postgres",
       () =>
