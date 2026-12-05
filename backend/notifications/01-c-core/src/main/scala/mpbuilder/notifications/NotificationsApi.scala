@@ -158,10 +158,12 @@ final case class EmailDeliveryError(message: String, permanent: Boolean = false)
 trait EmailSender:
   def send(message: EmailMessage): Unit < (Async & Abort[EmailDeliveryError])
 
-/** Writes one log line per mail instead of sending it — the default for local development and the static demo. */
+/** Logs each mail instead of sending it — the default for local development and the static demo (browser console).
+  * At WARN, like the dev OTP delivery, so it shows with the server's default log level.
+  */
 final class LoggingEmailSender extends EmailSender:
   override def send(message: EmailMessage): Unit < (Async & Abort[EmailDeliveryError]) =
-    Log.info(
+    Log.warn(
       s"[DEV E-MAIL] to=${message.to.email.value} subject=\"${message.subject}\" id=${message.id.value}\n${message.text}"
     )
 
