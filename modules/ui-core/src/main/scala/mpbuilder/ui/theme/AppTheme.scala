@@ -191,8 +191,30 @@ object AppTheme:
         Stylesheet.Keyframe.to   -> Style.opacity(1.0).translate(0.px, 0.px),
       )
 
+  // ── Loading: skeleton placeholders & network progress bar ────────────────
+  // Static shapes are typed (so the embeddable calculator, which gets no `documentCss`, still shows grey
+  // placeholders); the infinite shimmer / indeterminate sweep and the 150 ms fade-in delay live in `documentCss`.
+
+  val loadingStylesheet: Stylesheet =
+    Stylesheet
+      .rule("mp-skel", Style.display(Display.block).bg(surfaceHover).rounded(6.px).flexShrink(0.0).maxWidth(100.pct))
+      .rule("mp-skel-strong", Style.rounded(8.px))
+      .rule("mp-skel-btn", Style.rounded(12.px))
+      .rule("mp-skel-region", Style.column.gap(8.px).width(100.pct).position(Position.relative))
+      .rule("mp-skel-stack", Style.column.gap(8.px).width(100.pct))
+      .rule("mp-skel-inline", Style.display(Display.inlineFlex).align(Alignment.center).position(Position.relative))
+      .rule("mp-skel-cell", Style.column.gap(6.px).align(Alignment.center).width(100.pct).padding(10.px, 6.px))
+      .rule(
+        "mp-net-bar",
+        Style.position(Position.fixed).top(0.px).left(0.px).right(0.px).height(3.px).zIndex(1000).overflow(Overflow.hidden)
+          .bg(brandSoft)
+          .animation("mp-fade-in", 200, Easing.easeOut)
+          .animationDelay(150),
+      )
+      .rule("mp-net-bar-fill", Style.height(100.pct).width(40.pct).bg(brand).rounded(0.px, 3.px, 3.px, 0.px))
+
   val coreStylesheet: Stylesheet =
-    themeStylesheet ++ motionStylesheet ++ Stylesheet
+    themeStylesheet ++ motionStylesheet ++ loadingStylesheet ++ Stylesheet
       // Root containers
       .rule(
         "mp-app",
@@ -2351,5 +2373,10 @@ object AppTheme:
       |.mp-dock-toggle:active .mp-dock-chevron{transform:scale(.9)}
       |.mp-dock-sheet,.mp-drawer-body{overscroll-behavior:contain}
       |.mp-drawer-footer{padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+      |@keyframes mp-skel-shimmer{from{background-position:150% 0}to{background-position:-50% 0}}
+      |@keyframes mp-net-sweep{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+      |.mp-skel{background-image:linear-gradient(90deg,transparent 0,var(--mp-surface-alt) 45%,transparent 90%);background-size:200% 100%;background-repeat:no-repeat;animation:mp-skel-shimmer 1.4s ease-in-out infinite}
+      |.mp-net-bar-fill{animation:mp-net-sweep 1.1s cubic-bezier(.4,0,.2,1) infinite}
+      |@media (prefers-reduced-motion: reduce){.mp-skel{animation:none!important;background-image:none}.mp-net-bar-fill{animation:none!important;width:100%;opacity:.55}}
       |@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:1ms!important;animation-iteration-count:1!important;transition-duration:1ms!important;scroll-behavior:auto!important}}
       |""".stripMargin

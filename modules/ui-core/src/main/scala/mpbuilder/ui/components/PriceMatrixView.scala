@@ -50,10 +50,7 @@ object PriceMatrixView:
           ),
           status match
             case PriceMatrixStatus.Loading =>
-              div.style(rowSm.padding(12.px, 0.px).color(inkMuted))(
-                Icons(Icon.Clock, 15),
-                span(i18n.t("matrix-loading")).style(mutedText),
-              )
+              loadingSkeleton(i18n, speedOptions)
             case PriceMatrixStatus.Failed(_) =>
               UI.empty
             case PriceMatrixStatus.Ready(matrix) =>
@@ -95,10 +92,7 @@ object PriceMatrixView:
           ),
           status match
             case PriceMatrixStatus.Loading =>
-              div.style(rowSm.padding(20.px, 0.px).color(inkMuted).justify(Justification.center))(
-                Icons(Icon.Clock, 16),
-                span(i18n.t("matrix-loading")).style(mutedText),
-              )
+              loadingSkeleton(i18n, speedOptions)
             case PriceMatrixStatus.Failed(err) =>
               alertBanner(BadgeTone.Rose, span(i18n.t("cfg-errors-title")), List(err.message))
             case PriceMatrixStatus.Ready(matrix) if matrix.rows.isEmpty =>
@@ -106,6 +100,13 @@ object PriceMatrixView:
             case PriceMatrixStatus.Ready(matrix) =>
               renderTable(matrix, selectedQuantity, selectedSpeed, i18n, lang, onSelect, speedOptions),
         )
+    )
+
+  /** Grid-shaped placeholder: one column per known speed tier (all speeds until the quote lists them). */
+  private def loadingSkeleton(i18n: AppI18n, speedOptions: List[SpeedTierOption]): UI =
+    LoadingIndicators.matrix(
+      i18n.t("matrix-loading"),
+      cols = if speedOptions.nonEmpty then speedOptions.size else LoadingIndicators.defaultMatrixCols,
     )
 
   private def renderTable(

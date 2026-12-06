@@ -6,7 +6,8 @@ import kyo.Style.*
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
 import mpbuilder.ui.components.CommonComponents.*
-import mpbuilder.ui.components.{Icons, PriceMatrixStatus, PriceMatrixView}
+import mpbuilder.ui.components.{Icons, LoadingIndicators, PriceMatrixStatus, PriceMatrixView}
+import mpbuilder.ui.components.SignalOps.*
 import mpbuilder.ui.components.Icons.Icon
 import mpbuilder.ui.configurator.{ConfiguratorController, QuoteStatus}
 import mpbuilder.ui.theme.AppTheme.*
@@ -33,17 +34,18 @@ object ProductDetailView:
       onDesignInStudio: Option[(ProductCategory, PresetId) => Unit < Async] = None,
       designStudioHref: Option[String] = None,
   ): UI =
+    // Quotes and matrices are deliberately NOT part of the page signal: they arrive preset by preset, and each
+    // price / matrix region subscribes to its own preset's slice (`Ctx.quoteOf` / `Ctx.matrixOf`), so a quote
+    // landing re-renders only that preset's price instead of the whole page.
     val combined =
       state.catalogRef
-        .combineLatest(state.presetQuotes)
         .combineLatest(state.currency)
         .combineLatest(state.i18n.language)
         .combineLatest(selectedPreset)
         .combineLatest(state.presetQuantities)
         .combineLatest(state.presetSpeeds)
-        .combineLatest(state.presetMatrices)
 
-    combined.render { case (((((((catalog, quotesMap), cur), lang), selectedOpt), qtyMap), speedMap), matrixMap) =>
+    combined.render { case (((((catalog, cur), lang), selectedOpt), qtyMap), speedMap) =>
       catalog.categories.get(categoryId) match
         case None =>
           div.cssClass("mp-card")(
@@ -63,7 +65,7 @@ object ProductDetailView:
           val listingOpt       = catalog.showcases.get(categoryId)
           val availablePresets = cat.presets.filter(ConfiguratorController.isPresetAvailable(_, catalog))
           val activePreset     = selectedOpt.flatMap(id => availablePresets.find(_.id == id)).orElse(availablePresets.headOption)
-          val ctx              = Ctx(state, catalog, cat, listingOpt, quotesMap, qtyMap, speedMap, matrixMap, cur, lang, onDesignInStudio, designStudioHref)
+          val ctx              = Ctx(state, catalog, cat, listingOpt, qtyMap, speedMap, cur, lang, onDesignInStudio, designStudioHref)
 
           div.style(Style.column.gap(28.px).width(100.pct))(
             renderBreadcrumb(ctx),
@@ -92,10 +94,8 @@ object ProductDetailView:
       catalog: ProductCatalog,
       cat: ProductCategory,
       listing: Option[ShowcaseListing],
-      quotes: Map[PresetId, QuoteStatus],
       quantities: Map[PresetId, Quantity],
       speeds: Map[PresetId, ManufacturingSpeed],
-      matrices: Map[PresetId, PriceMatrixStatus],
       currency: Currency,
       lang: Language,
       onDesignInStudio: Option[(ProductCategory, PresetId) => Unit < Async],
@@ -108,6 +108,13 @@ object ProductDetailView:
     def qtyOf(preset: CategoryPreset): Int = quantities.getOrElse(preset.id, preset.defaultSpecs.quantity).value
     /** Quick-start production speed of a preset (Standard until changed from the price matrix). */
     def speedOf(preset: CategoryPreset): ManufacturingSpeed = speeds.getOrElse(preset.id, ManufacturingSpeed.Standard)
+    /** This preset's live quote; emits only when *its* status changes. */
+    def quoteOf(preset: CategoryPreset): Signal[QuoteStatus] =
+      state.presetQuotes.mapDistinct(_.getOrElse(preset.id, QuoteStatus.Loading))
+    /** This preset's price matrix; emits only when *its* status changes. */
+    def matrixOf(preset: CategoryPreset): Signal[PriceMatrixStatus] =
+      state.presetMatrices.mapDistinct(_.getOrElse(preset.id, PriceMatrixStatus.Loading))
+    def loadingPriceLabel: Signal[String] = t("detail-loading-price")
 
   // ── Breadcrumb ─────────────────────────────────────────────────────────────
 
@@ -191,10 +198,11 @@ object ProductDetailView:
 
   /** "From X" teaser — the cheapest ready preset quote, so the custom-first box still anchors a price. */
   private def renderFromPrice(c: Ctx, presets: List[CategoryPreset]): UI =
-    val cheapest = presets.flatMap(p =>
-      c.quotes.get(p.id).collect { case QuoteStatus.Ready(res) => res.pricing.effectiveQuote.grossTotal }
-    ).minByOption(_.value)
-    cheapest match
+    val ids = presets.map(_.id)
+    val cheapest = c.state.presetQuotes.mapDistinct(quotes =>
+      ids.flatMap(id => quotes.get(id).collect { case QuoteStatus.Ready(res) => res.pricing.effectiveQuote.grossTotal }).minByOption(_.value)
+    )
+    cheapest.render {
       case Some(price) =>
         div.style(rowSm)(
           span(c.state.i18n.t("detail-from-price", Dict("price" -> formatMoney(price, c.currency, c.lang))))
@@ -203,6 +211,7 @@ object ProductDetailView:
           span(c.t("detail-from-price-note")).style(smallText),
         )
       case None => UI.empty
+    }
 
   private def pathCard(icon: Icon, titleKey: String, descKey: String, c: Ctx): UI =
     UI.fragment(
@@ -280,10 +289,13 @@ object ProductDetailView:
     )
 
   private def renderPresetOption(c: Ctx, preset: CategoryPreset, isActive: Boolean, selectedRef: SignalRef[Option[PresetId]]): UI =
-    val priceText = c.quotes.get(preset.id) match
-      case Some(QuoteStatus.Ready(res)) => span(formatMoney(res.pricing.effectiveQuote.grossTotal, c.currency, c.lang)).cssClass("mp-num")
-      case Some(QuoteStatus.Failed(_))  => span("—")
-      case _                            => span("…")
+    val priceStyle = Style.fontSize(14.px).fontWeight(FontWeight.w700).color(ink).whiteSpace(WhiteSpace.noWrap)
+    val priceText = c.quoteOf(preset).render {
+      case QuoteStatus.Ready(res) =>
+        span(formatMoney(res.pricing.effectiveQuote.grossTotal, c.currency, c.lang)).cssClass("mp-num").style(priceStyle)
+      case QuoteStatus.Failed(_) => span("—").style(priceStyle)
+      case QuoteStatus.Loading   => LoadingIndicators.inlinePrice(c.loadingPriceLabel, width = 64, height = 14)
+    }
 
     button
       .cssClass(if isActive then "mp-pd-preset mp-pd-preset-active" else "mp-pd-preset")
@@ -295,7 +307,7 @@ object ProductDetailView:
           span(preset.name(c.lang)).style(Style.fontSize(14.px).fontWeight(FontWeight.w700).color(ink)),
           span(presetSummary(preset, c.lang, c.qtyOf(preset))).style(smallText),
         ),
-        priceText.style(Style.fontSize(14.px).fontWeight(FontWeight.w700).color(ink).whiteSpace(WhiteSpace.noWrap)),
+        priceText,
       )
 
   /** Quick quantity choices around the preset's default: a log-scale ladder, the 6 values nearest the default. */
@@ -344,13 +356,13 @@ object ProductDetailView:
 
   /** Price + order-as-is actions for the selected preset (secondary to the custom paths above). */
   private def renderPresetOrder(c: Ctx, preset: CategoryPreset): UI =
-    val quote = c.quotes.getOrElse(preset.id, QuoteStatus.Loading)
+    val quote = c.quoteOf(preset)
 
     div.cssClass("mp-pd-price-box")(
       renderQuantityPicker(c, preset),
-      quote match
+      quote.render {
         case QuoteStatus.Loading =>
-          div.style(rowSm)(Icons(Icon.Clock, 16), span(c.t("detail-loading-price")).style(mutedText))
+          LoadingIndicators.priceBlock(c.loadingPriceLabel)
         case QuoteStatus.Failed(err) =>
           span(err.message).style(Style.fontSize(13.px).color(roseInk))
         case QuoteStatus.Ready(res) =>
@@ -371,7 +383,8 @@ object ProductDetailView:
               s"${if c.isCs then "Bez DPH" else "Excl. VAT"}: ${formatMoney(q.netTotal, c.currency, c.lang)}" +
                 (if qty > 0 then s" · ${formatMoney(q.grossTotal / qty, c.currency, c.lang)} / ${if c.isCs then "ks" else "pc"}" else "")
             ).style(smallText),
-          ),
+          )
+      },
       div.style(rowSm.padding(10.px, 0.px, 0.px, 0.px).borderTop(1.px, Palette.border))(
         span(Icons(Icon.Truck, 15)).style(Style.color(emerald).row.align(Alignment.center)),
         span(c.t("detail-dispatch-note")).style(smallText),
@@ -387,33 +400,36 @@ object ProductDetailView:
           .cssClass("mp-btn mp-btn-secondary")
           .style(Style.flexGrow(1.0).flexBasis(150.px))
           .onClick(c.state.addPresetToCart(c.cat.id, preset.id))(Icons(Icon.Cart, 16), span(c.t("detail-add-cart"))),
-        quote match
+        quote.render {
           case QuoteStatus.Ready(_) =>
             button
               .cssClass("mp-btn mp-btn-ghost")
               .style(Style.flexGrow(1.0).flexBasis(130.px))
-              .onClick(c.state.startPresetQuickOrder(c.cat.id, preset.id))(Icons(Icon.Zap, 15), span(c.t("detail-quick-order")))
-          case _ => UI.empty,
+              .onClick(c.state.startPresetQuickOrder(c.cat.id, preset.id))(Icons(Icon.Zap, 15), span(c.t("detail-quick-order"))): UI
+          case _ => UI.empty: UI
+        },
       ),
     )
 
   // ── Quantity & Speed Price Matrix ──────────────────────────────────────────
 
   private def renderPriceMatrixSection(c: Ctx, preset: CategoryPreset): UI =
-    val status    = c.matrices.getOrElse(preset.id, PriceMatrixStatus.Loading)
-    val speedOpts = c.quotes.get(preset.id) match
-      case Some(QuoteStatus.Ready(res)) => res.speedOptions
-      case _                            => Nil
-    PriceMatrixView.render(
-      status = status,
-      selectedQuantity = Quantity.unsafe(c.qtyOf(preset)),
-      selectedSpeed = c.speedOf(preset),
-      i18n = c.state.i18n,
-      lang = c.lang,
-      subtitle = c.state.i18n.t("matrix-preset-subtitle", Dict("preset" -> preset.name(c.lang))),
-      onSelect = (qty, speed) => c.state.setPresetQuantityAndSpeed(c.cat.id, preset.id, qty, speed),
-      speedOptions = speedOpts,
-    )
+    val speedOpts = c.quoteOf(preset).mapDistinct {
+      case QuoteStatus.Ready(res) => res.speedOptions
+      case _                      => Nil
+    }
+    c.matrixOf(preset).combineLatest(speedOpts).render { case (status, opts) =>
+      PriceMatrixView.render(
+        status = status,
+        selectedQuantity = Quantity.unsafe(c.qtyOf(preset)),
+        selectedSpeed = c.speedOf(preset),
+        i18n = c.state.i18n,
+        lang = c.lang,
+        subtitle = c.state.i18n.t("matrix-preset-subtitle", Dict("preset" -> preset.name(c.lang))),
+        onSelect = (qty, speed) => c.state.setPresetQuantityAndSpeed(c.cat.id, preset.id, qty, speed),
+        speedOptions = opts,
+      )
+    }
 
   // ── Trust strip ────────────────────────────────────────────────────────────
 
@@ -465,7 +481,6 @@ object ProductDetailView:
       div.cssClass("mp-pd-compare")(
         presets.map { preset =>
           val isActive = active.exists(_.id == preset.id)
-          val quote    = c.quotes.getOrElse(preset.id, QuoteStatus.Loading)
           div.cssClass(if isActive then "mp-pd-compare-card mp-pd-compare-card-active" else "mp-pd-compare-card")(
             div.style(stackXs)(
               div.style(rowBetween)(
@@ -476,13 +491,14 @@ object ProductDetailView:
             ),
             presetFacts(c, preset),
             div.style(rowBetween.padding(10.px, 0.px, 0.px, 0.px).borderTop(1.px, Palette.border))(
-              quote match
+              c.quoteOf(preset).render {
                 case QuoteStatus.Ready(res) =>
                   span(formatMoney(res.pricing.effectiveQuote.grossTotal, c.currency, c.lang))
                     .cssClass("mp-num")
                     .style(Style.fontSize(18.px).fontWeight(FontWeight.w800).color(ink))
                 case QuoteStatus.Failed(_) => span("—").style(mutedText)
-                case QuoteStatus.Loading   => span(c.t("detail-loading-price")).style(smallText),
+                case QuoteStatus.Loading   => LoadingIndicators.inlinePrice(c.loadingPriceLabel, width = 88, height = 20)
+              },
               button
                 .cssClass(if isActive then "mp-btn mp-btn-secondary mp-btn-sm" else "mp-btn mp-btn-ghost mp-btn-sm")
                 .disabled(isActive)

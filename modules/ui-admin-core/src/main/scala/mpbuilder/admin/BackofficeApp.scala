@@ -8,7 +8,7 @@ import mpbuilder.admin.theme.AdminTheme.AdminPalette.*
 import mpbuilder.admin.views.*
 import mpbuilder.shared.Language
 import mpbuilder.ui.components.CommonComponents.*
-import mpbuilder.ui.components.{Controls, Icons}
+import mpbuilder.ui.components.{Controls, Icons, LoadingIndicators}
 import mpbuilder.ui.components.Icons.Icon
 import mpbuilder.ui.theme.AppTheme.*
 import mpbuilder.ui.theme.AppTheme.Palette.*
@@ -19,6 +19,7 @@ object BackofficeApp:
   def render(
       state: BackofficeState,
       onBackToStorefront: Option[() => Unit < Async] = None,
+      networkActivity: Option[Signal[Int]] = None,
   ): UI < Sync =
     for
       loginUI        <- AdminLoginView.render(state, onBackToStorefront)
@@ -80,6 +81,7 @@ object BackofficeApp:
         }
 
       UI.fragment(
+        networkActivity.map(LoadingIndicators.networkBar(_, state.i18n.t("net-loading"))).getOrElse(UI.empty),
         shellUI,
         state.artworkPreview.render(state.i18n.language, url => state.notifyLinkCopied(url)),
         renderToast(state),
