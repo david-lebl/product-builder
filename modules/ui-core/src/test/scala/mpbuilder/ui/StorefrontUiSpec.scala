@@ -1435,6 +1435,45 @@ class StorefrontUiSpec extends Test[Any]:
           }
         }
       }
+
+      "Changing one preset's quantity re-prices only that preset, and catalog updates invalidate the configurator matrix" in {
+        withClient { rawClient =>
+          for
+            priced   <- AtomicRef.init(List.empty[PresetId])
+            matrices <- AtomicInt.init(0)
+            client    = new CountingStorefrontFacade(rawClient, priced, matrices)
+            appI18n  <- Translations.init(Language.En)
+            state    <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n))
+            catalog  <- state.catalogRef.get
+            cat       = catalog.categories.values.find(c => c.enabled && c.presets.size > 1).get
+            first     = cat.presets.head
+            _        <- I18n.let(appI18n.handle)(state.openProductDetail(cat.id))
+            _        <- state.settled
+            _        <- priced.set(Nil)
+            nextQty   = Quantity.unsafe(first.defaultSpecs.quantity.value * 2)
+            _        <- I18n.let(appI18n.handle)(state.setPresetQuantity(cat.id, first.id, nextQty))
+            _        <- state.settled
+            repriced <- priced.get
+            // Configurator price matrix: quantity/speed changes reuse it; a catalog update reloads it
+            _        <- I18n.let(appI18n.handle)(state.navigate(AppRoute.Builder()))
+            _        <- state.settled
+            _        <- matrices.set(0)
+            _        <- I18n.let(appI18n.handle)(state.configurator.openPriceMatrix)
+            _        <- state.settled
+            afterOpen <- matrices.get
+            _        <- I18n.let(appI18n.handle)(state.configurator.updateSpeed(ManufacturingSpeed.Express))
+            _        <- state.settled
+            afterSpd <- matrices.get
+            _        <- I18n.let(appI18n.handle)(state.configurator.updateCatalog(catalog))
+            _        <- state.settled
+            afterCat <- matrices.get
+          yield
+            assert(repriced == List(first.id))
+            assert(afterOpen == 1)
+            assert(afterSpd == 1)
+            assert(afterCat == 2)
+        }
+      }
   }
 
 /** Delegates to `underlying`, holding the preset quotes & price matrices of `slowCategory` until `gate` opens. */
@@ -1464,3 +1503,35 @@ private final class GatedStorefrontFacade(underlying: StorefrontFacade, slowCate
       promoCode: Option[String],
   ): PriceMatrix < (Async & Abort[StorefrontError]) =
     hold(cmd.categoryId).andThen(underlying.quotePriceMatrix(cmd, quantities, currency, sessionToken, promoCode))
+
+/** Delegates to `underlying`, recording `pricePreset` and `quotePriceMatrix` calls. */
+private final class CountingStorefrontFacade(
+    underlying: StorefrontFacade,
+    pricedPresets: AtomicRef[List[PresetId]],
+    matrixCalls: AtomicInt,
+) extends StorefrontFacade:
+  export underlying.{pricePreset as _, quotePriceMatrix as _, *}
+
+  override def pricePreset(
+      categoryId: CategoryId,
+      presetId: PresetId,
+      currency: Currency,
+      speed: ManufacturingSpeed,
+      specsOverride: Option[ProductSpecs],
+      sessionToken: Option[SessionToken],
+      lang: Language,
+  ): ProductBuilderQuoteResult < (Async & Abort[StorefrontError]) =
+    pricedPresets.updateAndGet(presetId :: _).andThen(
+      underlying.pricePreset(categoryId, presetId, currency, speed, specsOverride, sessionToken, lang)
+    )
+
+  override def quotePriceMatrix(
+      cmd: ConfigureProductCmd,
+      quantities: List[Quantity],
+      currency: Currency,
+      sessionToken: Option[SessionToken],
+      promoCode: Option[String],
+  ): PriceMatrix < (Async & Abort[StorefrontError]) =
+    matrixCalls.incrementAndGet.andThen(
+      underlying.quotePriceMatrix(cmd, quantities, currency, sessionToken, promoCode)
+    )

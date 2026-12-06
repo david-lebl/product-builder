@@ -32,7 +32,7 @@ private[catalog] object CatalogRepository:
     override def loadRuleset: CompatibilityRuleset < Async = ruleset.get
 
     override def saveCatalog(value: ProductCatalog): Unit < Async =
-      underlying.saveCatalog(value).andThen(catalog.invalidate)
+      Sync.ensure(catalog.invalidate)(underlying.saveCatalog(value))
 
     override def saveRuleset(value: CompatibilityRuleset): Unit < Async =
-      underlying.saveRuleset(value).andThen(ruleset.invalidate)
+      Sync.ensure(ruleset.invalidate)(underlying.saveRuleset(value))

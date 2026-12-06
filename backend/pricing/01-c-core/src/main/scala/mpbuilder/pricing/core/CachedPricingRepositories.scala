@@ -25,7 +25,7 @@ private[pricing] object CachedPricingRepositories:
         override def listAll: List[Pricelist] < Async = all.get
 
         override def save(pricelist: Pricelist): Unit < Async =
-          underlying.save(pricelist).andThen(all.invalidate)
+          Sync.ensure(all.invalidate)(underlying.save(pricelist))
     }
 
   def agreements(underlying: CustomerAgreementRepository)(using Frame): CustomerAgreementRepository < Sync =
@@ -43,10 +43,10 @@ private[pricing] object CachedPricingRepositories:
         override def listAll: List[CustomerPriceAgreement] < Async = all.get
 
         override def save(agreement: CustomerPriceAgreement): Unit < Async =
-          underlying.save(agreement).andThen(all.invalidate)
+          Sync.ensure(all.invalidate)(underlying.save(agreement))
 
         override def delete(target: AgreementTarget, currency: Currency): Unit < Async =
-          underlying.delete(target, currency).andThen(all.invalidate)
+          Sync.ensure(all.invalidate)(underlying.delete(target, currency))
     }
 
   def costSheets(underlying: CostSheetRepository)(using Frame): CostSheetRepository < Sync =
@@ -58,5 +58,5 @@ private[pricing] object CachedPricingRepositories:
         override def listAll: List[ProductionCostSheet] < Async = all.get
 
         override def save(sheet: ProductionCostSheet): Unit < Async =
-          underlying.save(sheet).andThen(all.invalidate)
+          Sync.ensure(all.invalidate)(underlying.save(sheet))
     }

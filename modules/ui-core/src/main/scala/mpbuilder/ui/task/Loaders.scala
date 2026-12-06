@@ -27,7 +27,7 @@ final class Loaders private (active: AtomicRef[Set[Loaders.Entry]]):
     for
       seen <- AtomicRef.init(Maybe.empty[A])
       _    <- track(new Entry(() => key.current.map(cur => seen.get.map(_.exists(_ == cur)))))
-      _    <- Fiber.init(key.observe(a => setup(a).andThen(seen.set(Present(a))))).unit
+      _    <- Fiber.init(key.observe(a => Sync.ensure(seen.set(Present(a)))(logged(setup(a))))).unit
     yield ()
 
   /** Forks `load` for the current value of `key` and again on every change; a change interrupts the running load. */
@@ -65,7 +65,7 @@ final class Loaders private (active: AtomicRef[Set[Loaders.Entry]]):
   private def pass(using Frame): (Boolean, Set[Entry]) < Async =
     active.get.map(snapshot => Kyo.foreach(snapshot.toList)(_.ready()).map(ready => (ready.forall(identity), snapshot)))
 
-  private def logged(load: => Unit < Async)(using Frame): Unit < Async =
+  private def logged[S](load: => Unit < (Async & S))(using Frame): Unit < (Async & S) =
     Abort.run[Throwable](load).map {
       case Result.Success(_) => Kyo.unit
       case other             => Log.error(s"Background load failed: $other")
