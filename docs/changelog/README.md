@@ -48,6 +48,7 @@ Brief description of what was accomplished in this session.
 |------|-------|----|------|
 | 2026-12-06 | [Non-Blocking Storefront Navigation](2026-12-06-storefront-nonblocking-navigation.md) | perf/storefront-nonblocking-navigation | bugfix |
 | 2026-12-06 | [Price Matrix Performance (Postgres)](2026-12-06-backend-price-matrix-performance.md) | perf/backend-price-matrix | refactoring |
+| 2026-12-06 | [Fast First Paint for the SPAs](2026-12-06-fast-first-paint.md) | perf/fast-first-paint | feature |
 | 2026-12-05 | [Channel-Agnostic Customer Notifications & Platform Mail Client](2026-12-05-channel-agnostic-notifications.md) | t3/notifications-3-core..7-platform-mail | feature |
 | 2026-12-02 | [Cart Line Edit, Copy & Add Artwork (UI)](2026-12-02-cart-line-edit-ui.md) | t3/basket-edit-copy-artwork | feature |
 | 2026-12-02 | [Cart Line Editing & Copies (Backend)](2026-12-02-cart-line-edit-backend.md) | t3/cart-line-edit-backend | feature |

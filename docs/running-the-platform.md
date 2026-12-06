@@ -69,6 +69,12 @@ Use a port other than 8080, because the API is on 8080. CORS allows any origin b
 
 - **Standalone backoffice SPA:** same recipe with `./mill ui-admin.fastLinkJS`,
   `out/ui-admin/fastLinkJS.dest/main.js` and `modules/ui-admin/src/main/resources/index.html`.
+- **First paint:** every SPA `index.html` carries a static, theme-aware EN/CS boot splash inside `#app-root`
+  (Kyo UI's mount replaces it). If boot fails, `BrowserGlue.guardBoot` calls `window.__mpBootFailed()` and the
+  splash shows a "could not be loaded — Reload" message; after 15 s it shows a slow-connection hint. Boot
+  round-trips run concurrently (catalog ∥ listings ∥ session → cart; storefront ∥ backoffice state), and the
+  unified SPA defers staff data until the first switch into `#/admin`. `./scripts/dev.scala frontend-api`
+  also injects `<link rel="preconnect">` to a cross-origin API.
 - **Calculator widget:** pass the API URL as a mount option, or set `window.__API_BASE_URL__` on the page:
 
   ```js
