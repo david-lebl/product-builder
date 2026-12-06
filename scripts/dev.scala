@@ -425,13 +425,12 @@ object DevRunner:
 
   private def injectApiBaseUrl(html: String, apiBaseUrl: String): String =
     val script = s"""<script>window.__API_BASE_URL__ = ${ujson.Str(apiBaseUrl).render()};</script>"""
-    val needle = """<script src="main.js"></script>"""
-    if html.contains(needle) then
-      html.replaceFirst(
-        java.util.regex.Pattern.quote(needle),
-        java.util.regex.Matcher.quoteReplacement(s"$script\n  $needle"),
-      )
-    else html.replaceFirst("</body>", java.util.regex.Matcher.quoteReplacement(s"  $script\n</body>"))
+    val mainJs = """<script\b[^>]*\bsrc="main\.js"[^>]*></script>""".r
+    mainJs.findFirstMatchIn(html) match
+      case Some(m) =>
+        html.substring(0, m.start) + s"$script\n  ${m.matched}" + html.substring(m.end)
+      case None =>
+        html.replaceFirst("</head>", java.util.regex.Matcher.quoteReplacement(s"  $script\n</head>"))
 
   /** Warm the TCP/TLS connection to a cross-origin API while main.js downloads (no-op for a same-origin path). */
   private def injectApiPreconnect(html: String, apiBaseUrl: String): String =
