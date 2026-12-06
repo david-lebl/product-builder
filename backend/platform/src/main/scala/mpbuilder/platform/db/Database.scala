@@ -52,17 +52,27 @@ type DbIO[+A] = A < (DB & Abort[SqlException] & Async)
   */
 final class Database(val client: SqlClient):
 
+  private val blocks = new java.util.concurrent.atomic.AtomicLong(0L)
+
+  /** Number of [[run]] / [[tx]] / [[attempt]] blocks started on this pool so far — a cheap diagnostic
+    * (≈ database round trips) used by performance tests to guard query budgets.
+    */
+  def blockCount: Long = blocks.get
+
+  private def counted[A, S](v: => A < S)(using Frame): A < (S & Sync) =
+    Sync.defer(blocks.incrementAndGet()).andThen(v)
+
   /** Runs statements, each leasing a pooled connection. */
   def run[A](v: => DbIO[A])(using Frame): A < Async =
-    DB.run(client)(v).orPanic
+    counted(DB.run(client)(v).orPanic)
 
   /** Runs statements inside one transaction (commit on success, rollback on failure). */
   def tx[A](v: => DbIO[A])(using Frame): A < Async =
-    DB.run(client)(DB.transaction(v)).orPanic
+    counted(DB.run(client)(DB.transaction(v)).orPanic)
 
   /** Like [[tx]], but surfaces SQL failures as typed [[DbError]]s. */
   def attempt[A](v: => DbIO[A])(using Frame): A < (Async & Abort[DbError]) =
-    DB.run(client)(DB.transaction(v)).mapAbort(DbError.fromSqlException)
+    counted(DB.run(client)(DB.transaction(v)).mapAbort(DbError.fromSqlException))
 
 object Database:
 

@@ -121,6 +121,14 @@ Demo logins are the same as the static demo (`admin@printshop.cz` / `staff1234`,
 * **Append-only audit trails.** `ordering.order_status_events` (source of truth for
   `Order.statusHistory`) and `customers.audit_log` are insert-only; `save` appends only unseen entries
   (`ON CONFLICT DO NOTHING`).
+* **Configuration documents are cached in memory.** `CatalogDb.service` wraps its repository in
+  `CatalogRepository.cached` and `PricingDb.service` wraps pricelists, customer agreements and cost
+  sheets in `CachedPricingRepositories` — read-through copies built on `mpbuilder.shared.CachedValue`
+  (single-flight load; a failed load is never cached). Every save/delete through the same service drops
+  the copy, so the next read sees the write; a load still running when a write lands answers its waiters
+  but is never cached. Promo codes (usage counters) are always read from the database. **Assumption:** one
+  application instance per database — writes from another instance or manual SQL are only seen after a
+  restart. With the caches, a 12-quantity price matrix costs one DB round trip (its quote-ID draw).
 * **Catalog versioning.** `catalog.documents` holds the active catalog/ruleset;
   `catalog.document_history` keeps every published version.
 * **Atomic promo redemption.** `incrementUsage` is a single `UPDATE … SET current_uses = current_uses + 1`
@@ -246,6 +254,8 @@ HOCON) can come later for the whole app. See
 * CORS allows a single origin (or `*`): kyo-http's server-wide policy has no allow-list.
 * Transport failures in the HTTP client surface as panics (UI "unexpected error"), not typed errors.
 * Manufacturing has no tables yet; its in-memory state resets on restart.
+* The catalog/pricing configuration caches are per process; running several API instances against one
+  database needs a version-checked cache or `LISTEN/NOTIFY` invalidation first.
 
 ## 8. Kyo conventions
 
