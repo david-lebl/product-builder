@@ -323,6 +323,7 @@ object Translations:
       |cart-promo-discount = Promo Discount
       |cart-tax = VAT
       |cart-total-gross = Total incl. VAT
+      |cart-excl-vat-summary = { $amount } excl. VAT
       |cart-checkout-cta = Proceed to Checkout
       |
       |# Checkout
@@ -385,6 +386,11 @@ object Translations:
       |checkout-place-order = Place Order
       |checkout-placing = Placing Order...
       |checkout-validation-error = Please complete all required contact and address fields.
+      |checkout-dock-toggle = Show order summary
+      |checkout-dock-items-one = 1 item
+      |checkout-dock-items-few = { $count } items
+      |checkout-dock-items-many = { $count } items
+      |checkout-dock-free-shipping = Free shipping
       |
       |# Order Confirmation
       |confirm-badge = Order Confirmed
@@ -760,6 +766,7 @@ object Translations:
       |cart-promo-discount = Sleva (kód)
       |cart-tax = DPH
       |cart-total-gross = Celkem s DPH
+      |cart-excl-vat-summary = { $amount } bez DPH
       |cart-checkout-cta = Přejít k pokladně
       |
       |# Pokladna
@@ -822,6 +829,11 @@ object Translations:
       |checkout-place-order = Odeslat objednávku
       |checkout-placing = Odesílám objednávku...
       |checkout-validation-error = Vyplňte prosím všechna povinná kontaktní a adresní pole.
+      |checkout-dock-toggle = Zobrazit shrnutí objednávky
+      |checkout-dock-items-one = 1 položka
+      |checkout-dock-items-few = { $count } položky
+      |checkout-dock-items-many = { $count } položek
+      |checkout-dock-free-shipping = Doprava zdarma
       |
       |# Potvrzení objednávky
       |confirm-badge = Objednávka přijata

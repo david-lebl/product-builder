@@ -44,7 +44,11 @@ final class CheckoutSession(
     val errorRef: SignalRef[Option[String]],
     val submittingRef: SignalRef[Boolean],
     val confirmationRef: SignalRef[Option[CheckoutConfirmation]],
+    val dockExpanded: SignalRef[Boolean],
 ):
+
+  def toggleDock: Unit < Sync   = dockExpanded.updateAndGet(!_).unit
+  def collapseDock: Unit < Sync = dockExpanded.set(false)
 
   private def buildAddress(st: String, ci: String, po: String, co: String): Either[String, Address] =
     for
@@ -253,7 +257,7 @@ final class CheckoutSession(
             }
 
       _ <- validated match
-             case Left(msg) => errorRef.set(Some(msg))
+             case Left(msg) => errorRef.set(Some(msg)).andThen(collapseDock)
              case Right((snap, billAddr, choice)) =>
                val cmd = SubmitCheckoutCmd(
                  source = source,
@@ -267,11 +271,12 @@ final class CheckoutSession(
                Abort.run[StorefrontError](state.client.submitCheckout(tok, cmd)).flatMap {
                  case Result.Success(conf) =>
                    for
+                     _ <- collapseDock
                      _ <- confirmationRef.set(Some(conf))
                      _ <- state.onOrderPlaced(source)
                    yield ()
-                 case Result.Failure(err) => errorRef.set(Some(err.message))
-                 case Result.Panic(ex)    => errorRef.set(Some(Option(ex.getMessage).getOrElse("Checkout failed")))
+                 case Result.Failure(err) => errorRef.set(Some(err.message)).andThen(collapseDock)
+                 case Result.Panic(ex)    => errorRef.set(Some(Option(ex.getMessage).getOrElse("Checkout failed"))).andThen(collapseDock)
                }
       _ <- submittingRef.set(false)
     yield ()
@@ -376,6 +381,7 @@ object CheckoutSession:
       errorRef        <- Signal.initRef[Option[String]](None)
       submittingRef   <- Signal.initRef(false)
       confirmationRef <- Signal.initRef[Option[CheckoutConfirmation]](None)
+      dockExpanded    <- Signal.initRef(false)
 
       session = new CheckoutSession(
                   source,
@@ -406,6 +412,7 @@ object CheckoutSession:
                   errorRef,
                   submittingRef,
                   confirmationRef,
+                  dockExpanded,
                 )
       _ <- initOpts.map(o => session.applyPrefill(o.prefill)).getOrElse(Kyo.unit)
       _ <- session.refreshPreview(state)
@@ -622,76 +629,178 @@ object CheckoutView:
                 ),
               ),
 
-              // Right Summary Sidebar
-              div.cssClass("mp-split-aside")(
+              // Right Summary Sidebar (desktop; hidden <= 960px where the sticky bottom dock takes over)
+              div.cssClass("mp-split-aside mp-dock-aside")(
                 div.cssClass("mp-card")(
                   h2(state.i18n.t("checkout-summary-title")).style(sectionTitle.margin(0.px)),
+                  renderOrderSummary(state, session, prevOpt, lang),
                   prevOpt match
-                    case None =>
-                      span(state.i18n.t("cfg-quote-calculating")).style(mutedText)
-                    case Some(prev) =>
-                      val pCur = prev.currency
-                      div.style(Style.column.gap(12.px))(
-                        div.style(Style.column.gap(8.px))(
-                          prev.lines.map { ln =>
-                            div.style(Style.column.gap(4.px))(
-                              div.style(rowBetween.fontSize(13.px))(
-                                span(s"${ln.copies.value}× ${ln.product.categoryName(lang)} (${ln.runQuantity.value} pcs)")
-                                  .style(Style.color(inkSecondary)),
-                                span(formatMoney(ln.lineNetTotal, pCur, lang)).style(Style.fontWeight(FontWeight.w600)),
-                              ),
-                              div.style(Style.row.flexWrap(FlexWrap.wrap).align(Alignment.center).gap(4.px))(
-                                // Cart lines re-open for editing; a quick order is still in the configurator's hands.
-                                CartLineArtwork.render(
-                                  state,
-                                  ln,
-                                  Option.when(session.source == CheckoutSource.FromCart)(
-                                    state.editCartLine(ln.lineId, CartLineReturn.Checkout)
-                                  ),
-                                ),
-                                if ln.productionNote.isDefined then
-                                  reactiveBadge(state.i18n.t("note-production-badge"), BadgeTone.Brand)
-                                else UI.empty,
-                              ),
-                            )
-                          }*
-                        ),
-                        div.style(Style.column.gap(6.px).padding(12.px).rounded(12.px).bg(surfaceAlt).border(1.px, Palette.border))(
-                          div.style(rowBetween.fontSize(13.px))(
-                            span(state.i18n.t("cart-subtotal-net")).style(Style.color(inkSecondary)),
-                            span(formatMoney(prev.itemsNetTotal, pCur, lang)),
-                          ),
-                          if prev.promoDiscountNet.value > BigDecimal(0) then
-                            div.style(rowBetween.fontSize(13.px))(
-                              span(state.i18n.t("cart-promo-discount")).style(Style.color(emeraldInk)),
-                              span(s"−${formatMoney(prev.promoDiscountNet, pCur, lang)}").style(Style.color(emeraldInk).fontWeight(FontWeight.w700)),
-                            )
-                          else UI.empty,
-                          div.style(rowBetween.fontSize(13.px))(
-                            span(state.i18n.t("checkout-shipping")).style(Style.color(inkSecondary)),
-                            span(formatMoney(prev.shippingNet, pCur, lang)),
-                          ),
-                          div.style(rowBetween.fontSize(13.px))(
-                            span(state.i18n.t("cart-tax")).style(Style.color(inkSecondary)),
-                            span(formatMoney(prev.taxTotal, pCur, lang)),
-                          ),
-                          div.style(rowBetween.padding(8.px, 0.px, 0.px, 0.px).borderTop(1.px, Palette.border))(
-                            span(state.i18n.t("cart-total-gross")).style(Style.fontWeight(FontWeight.w700)),
-                            span(formatMoney(prev.grandTotalGross, pCur, lang)).style(Style.fontSize(22.px).fontWeight(FontWeight.w800).color(ink)),
-                          ),
-                        ),
-                        button
-                          .cssClass("mp-btn mp-btn-primary mp-btn-lg")
-                          .disabled(submitting)
-                          .onClick(session.submitOrder(state))(
-                            if submitting then state.i18n.t("checkout-placing") else state.i18n.t("checkout-place-order"),
-                          ),
-                      ),
+                    case Some(_) =>
+                      button
+                        .cssClass("mp-btn mp-btn-primary mp-btn-lg")
+                        .disabled(submitting)
+                        .onClick(session.submitOrder(state))(
+                          if submitting then state.i18n.t("checkout-placing") else state.i18n.t("checkout-place-order"),
+                        )
+                    case None => UI.empty,
                 ),
               ),
             ),
+
+            // Mobile / tablet: sticky bottom checkout dock (hidden on desktop)
+            renderCheckoutDock(state, session, prevOpt, errOpt, submitting, lang),
           )
     }
+
+  private def renderOrderSummary(
+      state: StorefrontState,
+      session: CheckoutSession,
+      prevOpt: Option[CheckoutPreview],
+      lang: Language,
+  ): UI =
+    prevOpt match
+      case None =>
+        span(state.i18n.t("cfg-quote-calculating")).style(mutedText)
+      case Some(prev) =>
+        val pCur = prev.currency
+        div.style(Style.column.gap(12.px))(
+          div.style(Style.column.gap(8.px))(
+            prev.lines.map { ln =>
+              div.style(Style.column.gap(4.px))(
+                div.style(rowBetween.fontSize(13.px))(
+                  span(s"${ln.copies.value}× ${ln.product.categoryName(lang)} (${ln.runQuantity.value} pcs)")
+                    .style(Style.color(inkSecondary)),
+                  span(formatMoney(ln.lineNetTotal, pCur, lang)).style(Style.fontWeight(FontWeight.w600)),
+                ),
+                div.style(Style.row.flexWrap(FlexWrap.wrap).align(Alignment.center).gap(4.px))(
+                  // Cart lines re-open for editing; a quick order is still in the configurator's hands.
+                  CartLineArtwork.render(
+                    state,
+                    ln,
+                    Option.when(session.source == CheckoutSource.FromCart)(
+                      state.editCartLine(ln.lineId, CartLineReturn.Checkout)
+                    ),
+                  ),
+                  if ln.productionNote.isDefined then
+                    reactiveBadge(state.i18n.t("note-production-badge"), BadgeTone.Brand)
+                  else UI.empty,
+                ),
+              )
+            }*
+          ),
+          div.cssClass("mp-num").style(Style.column.gap(6.px).padding(12.px).rounded(12.px).bg(surfaceAlt).border(1.px, Palette.border))(
+            div.style(rowBetween.fontSize(13.px))(
+              span(state.i18n.t("cart-subtotal-net")).style(Style.color(inkSecondary)),
+              span(formatMoney(prev.itemsNetTotal, pCur, lang)),
+            ),
+            if prev.promoDiscountNet.value > BigDecimal(0) then
+              div.style(rowBetween.fontSize(13.px))(
+                span(state.i18n.t("cart-promo-discount")).style(Style.color(emeraldInk)),
+                span(s"−${formatMoney(prev.promoDiscountNet, pCur, lang)}").style(Style.color(emeraldInk).fontWeight(FontWeight.w700)),
+              )
+            else UI.empty,
+            div.style(rowBetween.fontSize(13.px))(
+              span(state.i18n.t("checkout-shipping")).style(Style.color(inkSecondary)),
+              span(formatMoney(prev.shippingNet, pCur, lang)),
+            ),
+            div.style(rowBetween.fontSize(13.px))(
+              span(state.i18n.t("cart-tax")).style(Style.color(inkSecondary)),
+              span(formatMoney(prev.taxTotal, pCur, lang)),
+            ),
+            div.style(rowBetween.padding(8.px, 0.px, 0.px, 0.px).borderTop(1.px, Palette.border))(
+              span(state.i18n.t("cart-total-gross")).style(Style.fontWeight(FontWeight.w700)),
+              span(formatMoney(prev.grandTotalGross, pCur, lang)).style(Style.fontSize(22.px).fontWeight(FontWeight.w800).color(ink)),
+            ),
+          ),
+        )
+
+  // ── Mobile / Tablet Sticky Checkout Dock ─────────────────────────────────
+  //
+  // Below 960px the Order Summary sidebar is hidden and this dock sticks to the bottom of the
+  // viewport: a compact bar (live grand total + item count / shipping + Place Order CTA) that
+  // expands into a sheet with the full order summary. Any validation error is echoed right above
+  // the bar so tapping Place Order mid-form gives immediate feedback without scrolling up.
+
+  private def renderCheckoutDock(
+      state: StorefrontState,
+      session: CheckoutSession,
+      prevOpt: Option[CheckoutPreview],
+      errOpt: Option[String],
+      submitting: Boolean,
+      lang: Language,
+  ): UI =
+    session.dockExpanded.render { expanded =>
+      UI.fragment(
+        if expanded then div.cssClass("mp-dock-backdrop").aria("hidden", "true").onClick(session.collapseDock)
+        else UI.empty,
+        div
+          .cssClass(if expanded then "mp-dock mp-dock-open" else "mp-dock")
+          .role("region")
+          .aria("label", if lang == Language.Cs then "Shrnutí objednávky" else "Order Summary")(
+            if expanded then
+              div.cssClass("mp-dock-sheet")(
+                div.cssClass("mp-dock-grabber"),
+                div.style(rowBetween.gap(10.px))(
+                  h2(state.i18n.t("checkout-summary-title")).style(sectionTitle.margin(0.px).fontSize(16.px)),
+                  button
+                    .cssClass("mp-icon-btn mp-icon-btn-sm")
+                    .aria("label", if lang == Language.Cs then "Zavřít" else "Close")
+                    .onClick(session.collapseDock)(Icons(Icons.Icon.Close, 16)),
+                ),
+                renderOrderSummary(state, session, prevOpt, lang),
+              )
+            else UI.empty,
+            errOpt.map { msg =>
+              div.cssClass("mp-dock-error").role("alert")(
+                Icons(Icons.Icon.AlertTriangle, 15),
+                span(msg),
+              )
+            }.getOrElse(UI.empty),
+            div.cssClass("mp-dock-bar")(
+              button
+                .cssClass("mp-dock-toggle")
+                .aria("expanded", expanded.toString)
+                .aria("label", if lang == Language.Cs then "Zobrazit shrnutí objednávky" else "Show order summary")
+                .onClick(session.toggleDock)(
+                  renderDockTotal(state, prevOpt, lang),
+                  span.cssClass("mp-dock-chevron")(Icons(if expanded then Icons.Icon.ChevronDown else Icons.Icon.ChevronUp, 18)),
+                ),
+              button
+                .cssClass("mp-btn mp-btn-primary mp-dock-cta")
+                .disabled(submitting || prevOpt.isEmpty)
+                .onClick(session.submitOrder(state))(
+                  if submitting then state.i18n.t("checkout-placing") else state.i18n.t("checkout-place-order"),
+                ),
+            ),
+          ),
+      )
+    }
+
+  private def renderDockTotal(state: StorefrontState, prevOpt: Option[CheckoutPreview], lang: Language): UI =
+    div.cssClass("mp-num").style(Style.column.gap(1.px).minWidth(0.px).flexGrow(1.0).align(Alignment.start))(
+      prevOpt match
+        case None =>
+          UI.fragment(
+            span(state.i18n.t("cart-total-gross")).cssClass("mp-dock-label"),
+            span(state.i18n.t("cfg-quote-calculating")).cssClass("mp-dock-price").style(Style.color(inkMuted).fontSize(15.px)),
+          )
+        case Some(prev) =>
+          val itemCount = prev.lines.map(_.copies.value).sum
+          val itemsKey  = pluralKey("checkout-dock-items", itemCount, lang)
+          UI.fragment(
+            span(state.i18n.t("cart-total-gross")).cssClass("mp-dock-label"),
+            span(formatMoney(prev.grandTotalGross, prev.currency, lang)).cssClass("mp-dock-price"),
+            div.cssClass("mp-dock-sub").style(Style.row.align(Alignment.center).gap(5.px))(
+              span(state.i18n.t(itemsKey, Dict("count" -> itemCount.toString))),
+              if prev.shippingNet.value == BigDecimal(0) then
+                UI.fragment(
+                  span("·"),
+                  span(state.i18n.t("checkout-dock-free-shipping")).style(Style.color(emeraldInk)),
+                )
+              else UI.empty,
+            ),
+          ),
+    )
 
   private def renderConfirmation(
       state: StorefrontState,
