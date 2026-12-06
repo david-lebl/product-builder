@@ -3,6 +3,7 @@ package mpbuilder.editor
 import kyo.*
 import mpbuilder.design.*
 import mpbuilder.shared.*
+import mpbuilder.ui.components.ToastState
 import mpbuilder.ui.i18n.AppI18n
 
 /** Undo/redo stacks of immutable document snapshots (cheap thanks to structural sharing). */
@@ -47,7 +48,7 @@ final class EditorController private (
     val designs: SignalRef[List[LocalDesign]],
     val history: SignalRef[History],
     val showGuides: SignalRef[Boolean],
-    val toast: SignalRef[Option[String]],
+    val toast: ToastState,
     val reviewOpen: SignalRef[Boolean],
     val homeKind: SignalRef[Option[DesignProductKind]],
     val confirmTemplate: SignalRef[Option[String]],
@@ -865,7 +866,10 @@ final class EditorController private (
 
   /** Shows a transient message (an i18n key, translated by the view). */
   def toastMessage(key: String): Unit < Sync =
-    toast.set(Some(key))
+    toast.show(key)
+
+  def dismissToast: Unit < Sync =
+    toast.dismiss
 
 end EditorController
 
@@ -901,7 +905,7 @@ object EditorController:
       designs   <- Signal.initRef[List[LocalDesign]](Nil)
       history   <- Signal.initRef(History(Nil, Nil, None, 0L))
       showGuide <- Signal.initRef(true)
-      toast     <- Signal.initRef[Option[String]](None)
+      toast     <- ToastState.init()
       review    <- Signal.initRef(false)
       homeKind  <- Signal.initRef[Option[DesignProductKind]](launch.kind)
       confirmT  <- Signal.initRef[Option[String]](None)

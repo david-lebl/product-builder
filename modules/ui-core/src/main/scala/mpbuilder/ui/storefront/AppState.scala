@@ -8,7 +8,7 @@ import mpbuilder.identity.*
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
-import mpbuilder.ui.components.{ArtworkComponents, BrowserPickedFile, PriceMatrixStatus, ProductionNoteEditor}
+import mpbuilder.ui.components.{ArtworkComponents, BrowserPickedFile, PriceMatrixStatus, ProductionNoteEditor, ToastState}
 import mpbuilder.ui.configurator.*
 import mpbuilder.ui.i18n.AppI18n
 
@@ -56,7 +56,7 @@ final class StorefrontState(
     val cartDrawerOpen: SignalRef[Boolean],
     val authModalOpen: SignalRef[Boolean],
     val mobileMenuOpen: SignalRef[Boolean],
-    val toast: SignalRef[Option[String]],
+    val toast: ToastState,
     val configurator: ConfiguratorController,
     val presetQuotes: SignalRef[Map[PresetId, QuoteStatus]],
     /** Quantity picked per preset in the product-detail quick start (absent = the preset's default quantity). */
@@ -708,10 +708,10 @@ final class StorefrontState(
     yield ()
 
   def showToast(msg: String): Unit < Sync =
-    toast.set(Some(msg))
+    toast.show(msg)
 
   def dismissToast: Unit < Sync =
-    toast.set(None)
+    toast.dismiss
 
 object StorefrontState:
 
@@ -744,7 +744,7 @@ object StorefrontState:
       drawerRef   <- Signal.initRef(false)
       authModal   <- Signal.initRef(false)
       mobileMenu  <- Signal.initRef(false)
-      toastRef    <- Signal.initRef[Option[String]](None)
+      toastRef    <- ToastState.init()
       presetsRef  <- Signal.initRef(Map.empty[PresetId, QuoteStatus])
       presetQtyRef <- Signal.initRef(Map.empty[PresetId, Quantity])
       presetSpdRef <- Signal.initRef(Map.empty[PresetId, ManufacturingSpeed])
