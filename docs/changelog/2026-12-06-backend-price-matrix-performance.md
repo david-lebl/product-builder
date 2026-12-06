@@ -20,7 +20,7 @@ parallel with one quote-ID draw per matrix.
 
 ## Changes Made
 
-- `backend/shared/…/CachedValue.scala` (new) — thin read-through, invalidatable, single-flight wrapper over `kyo.Cache` (since `Cache.memo` has no invalidation API).
+- `backend/shared/…/CachedValue.scala` (new) — thin read-through, invalidatable, single-flight cache over Kyo's `AtomicRef` + `Promise`.
 - `backend/catalog/01-c-core/…/CatalogRepository.scala` — `CatalogRepository.cached` decorator; `CatalogDb.service` uses it.
 - `backend/pricing/01-c-core/…/CachedPricingRepositories.scala` (new) — caching decorators for pricelists,
   customer agreements and cost sheets (whole set loaded via `listAll`, lookups in memory); `PricingDb.service` uses them.
@@ -43,7 +43,7 @@ parallel with one quote-ID draw per matrix.
 
 ## Issues Encountered
 
-- `kyo.Cache.memo` handles single-flight deduplication but does not expose key removal/invalidation; `CachedValue` stores the in-flight `Promise` in a 1-entry `kyo.Cache` so `invalidate` can call `cache.remove(())`.
+- `kyo.Cache.memo` handles single-flight deduplication but does not expose key removal (and `Cache` uses bounded CLOCK eviction, which is unnecessary overhead for a single slot); `CachedValue` stores the in-flight `Promise` in Kyo's safe `AtomicRef[Maybe[Promise[A, Any]]]` with atomic `updateAndGet` for race-free failure cleanup.
 
 ## Follow-up Items
 
