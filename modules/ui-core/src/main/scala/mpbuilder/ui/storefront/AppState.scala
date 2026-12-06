@@ -806,6 +806,7 @@ object StorefrontState:
       _ <- initialRoute match
              case AppRoute.ProductDetail(catId) => state.refreshPresetQuotes(catId)
              case AppRoute.Checkout(source)     => CheckoutSession.init(state, source).flatMap(s => checkoutRef.set(Some(s)))
+             case AppRoute.Account              => state.refreshOrders
              case _                             => Kyo.unit
     yield state
 
