@@ -35,7 +35,7 @@ Both the static SPAs and `/api/v1/*` are served under **one hostname** (`https:/
 
 ## Branch & Image Tag Strategy (Manual Confirmation)
 
-To save GitHub Actions compute minutes and container registry storage, Docker images are **only built and pushed when you manually trigger** [publish-images.yml](../.github/workflows/publish-images.yml) (nothing runs automatically on `git push`).
+To save GitHub Actions compute minutes and container registry storage, Docker images are **only built and pushed when you manually trigger** [publish-images.yml](../../.github/workflows/publish-images.yml) (nothing runs automatically on `git push`).
 
 How to publish a new build:
 1. Open **GitHub → Actions → Publish Docker Images (GHCR) → Run workflow**.
@@ -129,7 +129,7 @@ sudo mkdir -p /srv/printcraft && sudo chown "$USER:$USER" /srv/printcraft
 cd /srv/printcraft
 ```
 
-Copy `deploy/staging/docker-compose.yml` and `deploy/staging/.env.example` into `/srv/printcraft/`, then configure `.env`:
+Copy `docker-compose.yml`, `.env.example`, and `bootstrap-admin.sh` from `deploy/staging/` into `/srv/printcraft/`, then configure `.env`:
 
 ```bash
 cp .env.example .env
@@ -188,6 +188,20 @@ By default (`MAIL=log`), order notifications and passwordless OTP codes are only
 
 ---
 
+## 3.6 Bootstrapping an Admin Account (`SEED_DEMO_DATA=false`)
+
+When `SEED_DEMO_DATA=false`, no demo staff accounts are created. After starting the stack once (`docker compose up -d`) so the backend creates the database tables, run [`bootstrap-admin.sh`](bootstrap-admin.sh) to create an Admin user with a generated random password:
+
+```bash
+cd /srv/printcraft
+chmod +x bootstrap-admin.sh
+./bootstrap-admin.sh admin@yourdomain.com
+```
+
+The script prints the email and generated password (pass no argument to default to `admin@printcraft.local`). Sign in at `/admin/` and add the rest of your staff under **Staff Directory**.
+
+---
+
 ## 4. Everyday Staging Operations
 
 The `watchtower` container polls GHCR every 5 minutes (`WATCHTOWER_POLL_INTERVAL=300`) and automatically redeploys updated `:staging` images while pruning old ones.
@@ -214,9 +228,9 @@ Run these commands inside `/srv/printcraft` for manual operations:
 
 ## 5. Moving to Production (`main` Branch) Later
 
-Before exposing a **public** production instance (without Cloudflare Access in front), complete the production-hardening items tracked in [backend-persistence-and-http-api.md](backend-persistence-and-http-api.md#7-known-limitations--follow-ups):
-- Set `SEED_DEMO_DATA=false` and bootstrap real admin credentials.
-- Upgrade password hashing in `backend/identity` from salted SHA-256 to Argon2id/bcrypt.
+Before exposing a **public** production instance (without Cloudflare Access in front), complete the production-hardening items tracked in [backend-persistence-and-http-api.md](../../docs/backend-persistence-and-http-api.md#7-known-limitations--follow-ups):
+- Set `SEED_DEMO_DATA=false` and bootstrap real admin credentials (see [Section 3.6](#36-bootstrapping-an-admin-account-seed_demo_datafalse)).
+- Upgrade password hashing in `../../backend/identity` from salted SHA-256 to Argon2id/bcrypt.
 - Enforce auth/ownership checks on `GET /api/v1/blobs/<key>` and `DELETE /artwork/drafts/{id}`.
 - Set `MAIL=smtp` with a verified production domain and clear `MAIL_ALLOW_SUFFIXES` so all customers receive notifications and OTP codes.
 - Disable or restrict `/docs` and `/openapi.json` at the reverse proxy.
