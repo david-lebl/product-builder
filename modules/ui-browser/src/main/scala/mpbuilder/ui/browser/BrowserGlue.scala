@@ -1,6 +1,7 @@
 package mpbuilder.ui.browser
 
 import kyo.*
+import mpbuilder.identity.SessionToken
 import mpbuilder.shared.Language
 import mpbuilder.ui.components.{BrowserPickedFile, FileDropRegistry}
 import mpbuilder.ui.i18n.AppI18n
@@ -14,7 +15,21 @@ import scala.scalajs.js
   */
 object BrowserGlue:
 
-  val LangStorageKey = "mpbuilder.lang"
+  val LangStorageKey         = "mpbuilder.lang"
+  val AdminSessionStorageKey = "mpbuilder.admin.session"
+
+  def savedAdminSession: Option[SessionToken] =
+    try Option(dom.window.localStorage.getItem(AdminSessionStorageKey)).flatMap(SessionToken(_).toOption)
+    catch case _: Throwable => None
+
+  def persistAdminSession(token: Option[SessionToken]): Unit < Sync =
+    Sync.defer {
+      try
+        token match
+          case Some(t) => dom.window.localStorage.setItem(AdminSessionStorageKey, t.value)
+          case None    => dom.window.localStorage.removeItem(AdminSessionStorageKey)
+      catch case _: Throwable => ()
+    }
 
   def detectInitialLanguage: Language =
     val saved =

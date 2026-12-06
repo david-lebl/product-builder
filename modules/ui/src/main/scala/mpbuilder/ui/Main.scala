@@ -214,6 +214,8 @@ object Main extends KyoApp:
                             onLanguagePersist = persistLanguage,
                             onDataMutated = () => sfState.refreshCatalog,
                             theme = Some(themeCtl),
+                            savedSession = savedAdminSession,
+                            onSessionPersist = persistAdminSession,
                           )
                openAdmin: (() => Unit < Async) = () =>
                  for

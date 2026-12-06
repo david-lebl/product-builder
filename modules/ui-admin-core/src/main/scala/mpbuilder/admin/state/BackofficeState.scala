@@ -93,6 +93,8 @@ final class BackofficeState(
     val onRouteChange: AdminRoute => Unit < Sync,
     val onLanguagePersist: Language => Unit < Sync,
     val onDataMutated: () => Unit < Async,
+    /** Persists or clears the staff session token (browser glue: `localStorage`) so a reload stays signed in. */
+    val onSessionPersist: Option[SessionToken] => Unit < Sync,
     val theme: mpbuilder.ui.theme.ThemeController,
 ):
 
@@ -120,6 +122,8 @@ final class BackofficeState(
       case Some(staffAuth) =>
         Abort.run[BackofficeError](f(staffAuth.session.token)).flatMap {
           case Result.Success(v) => Some(v)
+          case Result.Failure(err @ (BackofficeError.Unauthenticated(_) | BackofficeError.NotAnEmployeeSession)) =>
+            auth.set(None).andThen(onSessionPersist(None)).andThen(errorBanner.set(Some(err.message))).andThen(None)
           case Result.Failure(err) =>
             errorBanner.set(Some(err.message)).andThen(None)
           case Result.Panic(ex) =>
@@ -167,6 +171,7 @@ final class BackofficeState(
                    case Result.Success(staffAuth) =>
                      for
                        _   <- auth.set(Some(staffAuth))
+                       _   <- onSessionPersist(Some(staffAuth.session.token))
                        _   <- refreshCurrentRoute
                        msg <- i18n.now("adm-toast-signed-in", Dict("name" -> staffAuth.employee.displayName.value))
                        _   <- showToast(msg)
@@ -184,6 +189,7 @@ final class BackofficeState(
              case Some(sa) => client.logoutStaff(sa.session.token)
              case None     => Kyo.unit
       _   <- auth.set(None)
+      _   <- onSessionPersist(None)
       _   <- dashboard.set(None)
       _   <- orders.set(Nil)
       _   <- selectedOrder.set(None)
@@ -862,11 +868,19 @@ object BackofficeState:
       onLanguagePersist: Language => Unit < Sync = _ => Kyo.unit,
       onDataMutated: () => Unit < Async = () => Kyo.unit,
       theme: Option[mpbuilder.ui.theme.ThemeController] = None,
-  ): BackofficeState < Sync =
+      /** Token saved by a previous visit; resumed when still valid, otherwise cleared and the login gate is shown. */
+      savedSession: Option[SessionToken] = None,
+      onSessionPersist: Option[SessionToken] => Unit < Sync = _ => Kyo.unit,
+  ): BackofficeState < Async =
     for
       themeCtl    <- theme.fold(mpbuilder.ui.theme.ThemeController.init())(t => Sync.defer(t))
       routeRef    <- Signal.initRef[AdminRoute](initialRoute)
-      authRef     <- Signal.initRef[Option[StaffAuthResult]](None)
+      resumedAuth <- resumeSession(client, savedSession)
+      _           <- (savedSession, resumedAuth) match
+                       case (Some(_), None) => onSessionPersist(None)
+                       case (_, Some(sa))   => onSessionPersist(Some(sa.session.token))
+                       case (None, None)    => Kyo.unit
+      authRef     <- Signal.initRef[Option[StaffAuthResult]](resumedAuth)
       dashRef     <- Signal.initRef[Option[BackofficeDashboardSummary]](None)
       ordersRef   <- Signal.initRef[List[OrderView]](Nil)
       ordFiltRef  <- Signal.initRef[Option[OrderStatusKind]](None)
@@ -892,38 +906,52 @@ object BackofficeState:
       toastRef    <- Signal.initRef[Option[String]](None)
       errRef      <- Signal.initRef[Option[String]](None)
       busyRef     <- Signal.initRef(false)
-    yield new BackofficeState(
-      client,
-      i18n,
-      routeRef,
-      authRef,
-      dashRef,
-      ordersRef,
-      ordFiltRef,
-      ordSearch,
-      selOrdRef,
-      selArtRef,
-      artPrevH,
-      catRef,
-      rulesRef,
-      plRef,
-      agrRef,
-      promoRef,
-      costRef,
-      custRef,
-      custFiltRef,
-      custSearch,
-      selCustRef,
-      staffRef,
-      delivRef,
-      priTabRef,
-      priCustRef,
-      mobNavRef,
-      toastRef,
-      errRef,
-      busyRef,
-      onRouteChange,
-      onLanguagePersist,
-      onDataMutated,
-      themeCtl,
-    )
+      state        = new BackofficeState(
+                       client,
+                       i18n,
+                       routeRef,
+                       authRef,
+                       dashRef,
+                       ordersRef,
+                       ordFiltRef,
+                       ordSearch,
+                       selOrdRef,
+                       selArtRef,
+                       artPrevH,
+                       catRef,
+                       rulesRef,
+                       plRef,
+                       agrRef,
+                       promoRef,
+                       costRef,
+                       custRef,
+                       custFiltRef,
+                       custSearch,
+                       selCustRef,
+                       staffRef,
+                       delivRef,
+                       priTabRef,
+                       priCustRef,
+                       mobNavRef,
+                       toastRef,
+                       errRef,
+                       busyRef,
+                       onRouteChange,
+                       onLanguagePersist,
+                       onDataMutated,
+                       onSessionPersist,
+                       themeCtl,
+                     )
+      _ <- resumedAuth match
+             case Some(_) => state.refreshCurrentRoute
+             case None    => Kyo.unit
+    yield state
+
+  private def resumeSession(client: BackofficeClient, saved: Option[SessionToken]): Option[StaffAuthResult] < Async =
+    saved match
+      case None => None
+      case Some(token) =>
+        Abort.run[BackofficeError](client.validateStaffSession(token)).map {
+          case Result.Success(sa) => Some(sa)
+          case _                  => None
+        }
