@@ -33,6 +33,17 @@ class PricingRepositoryContractSpec extends Test[Any]:
       Repos(r.pricelists, r.agreements, r.promoCodes, r.costSheets)
     }
 
+  /** The decorators `PricingDb.service` uses: every write through them must be visible on the next read. */
+  private def cachedPostgres: Fresh =
+    postgres.map(r =>
+      Repos(
+        CachedPricingRepositories.pricelists(r.pricelists),
+        CachedPricingRepositories.agreements(r.agreements),
+        r.promoCodes,
+        CachedPricingRepositories.costSheets(r.costSheets),
+      )
+    )
+
   private def contract(label: String, fresh: => Fresh): Unit =
     label - {
       "pricelists: one active per currency, missing currency fails" in {
@@ -150,4 +161,24 @@ class PricingRepositoryContractSpec extends Test[Any]:
   "Pricing repository contract" - {
     contract("in-memory", inMemory)
     contract("postgres", postgres)
+    contract("postgres (cached)", cachedPostgres)
+
+    "cached pricing documents are read once and re-read only after a write" in {
+      for
+        db     <- PostgresTestSupport.database(List(PricingDb.migrations))
+        r       = PricingDb.repositories(db)
+        _      <- r.pricelists.save(SamplePricelist.pricelistCzk)
+        cached  = CachedPricingRepositories.pricelists(r.pricelists)
+        first  <- cached.findActive(Currency.CZK)
+        before <- Sync.defer(db.blockCount)
+        _      <- Kyo.foreachDiscard(1 to 5)(_ => cached.findActive(Currency.CZK))
+        hits   <- Sync.defer(db.blockCount - before)
+        _      <- cached.save(SamplePricelist.pricelistCzkSheet)
+        after  <- cached.findActive(Currency.CZK)
+      yield {
+        assert(first == SamplePricelist.pricelistCzk)
+        assert(hits == 0L)
+        assert(after == SamplePricelist.pricelistCzkSheet)
+      }
+    }
   }

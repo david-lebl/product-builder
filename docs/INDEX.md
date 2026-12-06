@@ -70,6 +70,7 @@ How-to guides for developers working with the codebase.
 | [running-the-platform.md](running-the-platform.md) | How to run the API server (dev `MemoryMain` / `DevPostgresMain`, prod `ProdMain`), env-var configuration, demo logins, pointing the SPAs/calculator at it, server options, and tests |
 | [staging-deployment.md](../deploy/staging/staging-deployment.md) | Staging deployment guide — Dockerfiles, Caddy reverse proxy, GHCR CI/CD (`develop` → staging, `main` → prod), and Docker Compose behind Cloudflare Tunnel & Access (GCP VM + On-Prem) |
 | [backend-persistence-and-http-api.md](backend-persistence-and-http-api.md) | PostgreSQL persistence (kyo-sql, schema per context, migration runner), kyo-http API (OpenAPI & Swagger), prod/dev entrypoints, HTTP client wiring (`window.__API_BASE_URL__`), artwork `BlobStorage`, and Kyo coding conventions |
+| [backend-persistence-and-http-api.md](backend-persistence-and-http-api.md) | PostgreSQL persistence (kyo-sql, schema per context, migration runner, in-memory configuration caches), kyo-http API (OpenAPI & Swagger), `--storage=memory\|postgres`, HTTP client wiring (`window.__API_BASE_URL__`), artwork `BlobStorage`, and Kyo coding conventions |
 | [adding-new-product-guide.md](adding-new-product-guide.md) | Step-by-step guide for adding new products to the catalog |
 | [../CLAUDE.md](../CLAUDE.md) | AI assistant guidance — architecture, build commands, coding conventions |
 
@@ -95,6 +96,7 @@ Session-by-session work logs documenting what was done, decisions made, and issu
 |----------|-------------|
 | [changelog/2026-12-06-env-config-split-mains.md](changelog/2026-12-06-env-config-split-mains.md) | Refactoring — separate prod (`backend.app`, no `sample`) and dev (`backend.app-dev`) entrypoints, env-only typed config via `EnvReader` + `ConfigReaders` |
 | [changelog/2026-12-06-storefront-nonblocking-navigation.md](changelog/2026-12-06-storefront-nonblocking-navigation.md) | Bugfix — storefront event handlers no longer await network I/O (Kyo UI single event drain); loads observe state via `Loaders` (`Signal.observe` + scoped `Fiber.init`), concurrent per-preset quotes & matrices |
+| [changelog/2026-12-06-backend-price-matrix-performance.md](changelog/2026-12-06-backend-price-matrix-performance.md) | Refactoring — in-memory caching of catalog/pricing configuration documents (invalidated on write), parallel price-matrix rows; matrix 96 → 1 DB round trip |
 | [changelog/2026-12-02-cart-line-edit-ui.md](changelog/2026-12-02-cart-line-edit-ui.md) | Feature — cart drawer Edit / Copy as alternative / Add artwork, configurator edit & copy modes, add missing artwork from checkout |
 | [changelog/2026-12-02-cart-line-edit-backend.md](changelog/2026-12-02-cart-line-edit-backend.md) | Feature — cart lines re-open as their exact configuration, update in place, copy as an alternative with copied artwork; structured `InkSnapshot` |
 | [changelog/2026-12-02-ares-company-autofill-ui.md](changelog/2026-12-02-ares-company-autofill-ui.md) | Feature — IČO-first company forms with ARES autofill (checkout *Buying as* switch, backoffice create/profile), browser ARES in the static demo |

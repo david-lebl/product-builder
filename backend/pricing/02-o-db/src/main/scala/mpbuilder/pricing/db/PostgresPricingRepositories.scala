@@ -215,10 +215,22 @@ object PricingDb:
       new PostgresCostSheetRepository(db),
     )
 
-  /** `PricingService` backed by PostgreSQL, with shop-floor load supplied by any cross-context effect. */
+  /** `PricingService` backed by PostgreSQL, with shop-floor load supplied by any cross-context effect.
+    *
+    * Pricelists, customer agreements and cost sheets are cached in memory and invalidated by the service's own
+    * writes (one application instance per database — see `CachedPricingRepositories`); promo codes are always read
+    * from the database.
+    */
   def service(db: Database, eventBus: EventBus, capacity: => DynamicPricingContext < Async): PricingService =
     val r = repositories(db)
-    PricingServiceLive.make(r.pricelists, r.agreements, r.promoCodes, r.costSheets, new FetchShopCapacityPort(capacity), eventBus)
+    PricingServiceLive.make(
+      CachedPricingRepositories.pricelists(r.pricelists),
+      CachedPricingRepositories.agreements(r.agreements),
+      r.promoCodes,
+      CachedPricingRepositories.costSheets(r.costSheets),
+      new FetchShopCapacityPort(capacity),
+      eventBus,
+    )
 
   /** Seeds pricing master data when no pricelist exists yet. Returns `true` when seeded. */
   def seedIfEmpty(
