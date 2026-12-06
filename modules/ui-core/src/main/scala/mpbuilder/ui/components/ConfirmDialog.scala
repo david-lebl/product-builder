@@ -46,53 +46,57 @@ object ConfirmDialog:
       yield ()
 
     def render: UI =
-      config
-        .combineLatest(reason)
-        .combineLatest(error)
-        .render { case ((cfgOpt, reasonVal), errOpt) =>
-          cfgOpt match
-            case None => UI.empty: UI
-            case Some(cfg) =>
-              val confirmClass = cfg.tone match
-                case DialogTone.Danger  => "mp-btn mp-btn-danger"
-                case DialogTone.Amber   => "mp-btn mp-btn-secondary"
-                case DialogTone.Primary => "mp-btn mp-btn-primary"
+      config.render {
+        case None => UI.empty: UI
+        case Some(cfg) =>
+          val confirmClass = cfg.tone match
+            case DialogTone.Danger  => "mp-btn mp-btn-danger"
+            case DialogTone.Amber   => "mp-btn mp-btn-secondary"
+            case DialogTone.Primary => "mp-btn mp-btn-primary"
 
-              val confirmStyle = cfg.tone match
-                case DialogTone.Amber =>
-                  Style.bg(amberSoft).color(amberInk).border(1.px, amberBorder)
-                case _ => Style.empty
+          val confirmStyle = cfg.tone match
+            case DialogTone.Amber =>
+              Style.bg(amberSoft).color(amberInk).border(1.px, amberBorder)
+            case _ => Style.empty
 
-              div.cssClass("mp-modal-backdrop")(
-                div.cssClass("mp-modal")(
-                  div.style(rowBetween)(
-                    h3(cfg.title).style(Style.margin(0.px).fontSize(18.px).fontWeight(FontWeight.w800).color(ink)),
-                    button.cssClass("mp-icon-btn mp-icon-btn-sm").aria("label", "Close").onClick(close)(Icons(Icons.Icon.Close, 16)),
-                  ),
-                  p(cfg.message).style(Style.margin(0.px).fontSize(14.px).color(inkSecondary).lineHeight(1.5)),
-                  cfg.reasonLabel match
-                    case Some(lbl) =>
-                      div.style(stackXs)(
-                        label(lbl).style(labelStyle),
-                        textarea
-                          .cssClass("mp-input")
-                          .style(Style.minHeight(84.px))
-                          .value(reasonVal)
-                          .placeholder(cfg.reasonPlaceholder.getOrElse(""))
-                          .onInput(v => reason.set(v).andThen(error.set(None))),
-                        errOpt match
-                          case Some(e) =>
-                            span(e).style(Style.fontSize(12.px).fontWeight(FontWeight.w600).color(roseInk))
-                          case None => UI.empty,
-                      )
-                    case None => UI.empty,
-                  div.style(Style.row.justify(Justification.end).gap(10.px).padding(8.px, 0.px, 0.px, 0.px))(
-                    button.cssClass("mp-btn mp-btn-secondary").onClick(close)(cfg.cancelLabel),
-                    button
-                      .cssClass(confirmClass)
-                      .style(confirmStyle)
-                      .onClick {
-                        val trimmed = reasonVal.trim
+          div.cssClass("mp-modal-backdrop")(
+            div.cssClass("mp-modal")(
+              div.style(rowBetween)(
+                h3(cfg.title).style(Style.margin(0.px).fontSize(18.px).fontWeight(FontWeight.w800).color(ink)),
+                button.cssClass("mp-icon-btn mp-icon-btn-sm").aria("label", "Close").onClick(close)(Icons(Icons.Icon.Close, 16)),
+              ),
+              p(cfg.message).style(Style.margin(0.px).fontSize(14.px).color(inkSecondary).lineHeight(1.5)),
+              cfg.reasonLabel match
+                case Some(lbl) =>
+                  div.style(stackXs)(
+                    label(lbl).style(labelStyle),
+                    textarea
+                      .cssClass("mp-input")
+                      .style(Style.minHeight(84.px))
+                      .value(reason)
+                      .placeholder(cfg.reasonPlaceholder.getOrElse(""))
+                      .onInput(v =>
+                        reason.set(v).andThen(
+                          error.get.flatMap(e => if e.isDefined then error.set(None) else Kyo.unit)
+                        )
+                      ),
+                    error.render {
+                      case Some(e) =>
+                        span(e).style(Style.fontSize(12.px).fontWeight(FontWeight.w600).color(roseInk))
+                      case None => UI.empty: UI
+                    },
+                  )
+                case None => UI.empty,
+              div.style(Style.row.justify(Justification.end).gap(10.px).padding(8.px, 0.px, 0.px, 0.px))(
+                button.cssClass("mp-btn mp-btn-secondary").onClick(close)(cfg.cancelLabel),
+                button
+                  .cssClass(confirmClass)
+                  .style(confirmStyle)
+                  .onClick {
+                    for
+                      raw <- reason.get
+                      trimmed = raw.trim
+                      _ <-
                         if cfg.reasonLabel.isDefined && cfg.reasonRequired && trimmed.isEmpty then
                           error.set(Some(cfg.reasonErrorText))
                         else
@@ -101,11 +105,12 @@ object ConfirmDialog:
                             _ <- close
                             _ <- cfg.onConfirm(arg)
                           yield ()
-                      }(cfg.confirmLabel),
-                  ),
-                ),
-              )
-        }
+                    yield ()
+                  }(cfg.confirmLabel),
+              ),
+            ),
+          )
+      }
 
   object Handle:
     def make: Handle < Sync =
