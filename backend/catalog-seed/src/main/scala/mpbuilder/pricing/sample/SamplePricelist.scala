@@ -620,3 +620,9 @@ object SamplePricelist:
       minimumOrderNet = Some(Money("200")),
       taxPolicy = TaxPolicy(defaultRate = TaxRate.czStandard),
     )
+
+  def defaultPricelists(useSheetCzk: Boolean = true): Map[Currency, Pricelist] =
+    Map(
+      Currency.USD -> pricelistUsd,
+      Currency.CZK -> (if useSheetCzk then pricelistCzkSheet else pricelistCzk),
+    )

@@ -1,7 +1,7 @@
-package mpbuilder.identity.sample
+package mpbuilder.identity
+package adapters
 
 import kyo.*
-import mpbuilder.identity.*
 import mpbuilder.identity.core.OtpDeliveryPort
 import mpbuilder.notifications.*
 import mpbuilder.shared.*

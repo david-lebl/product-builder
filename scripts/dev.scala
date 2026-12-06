@@ -152,7 +152,7 @@ object DevRunner:
       |  --prod, --full         Use Scala.js fullLinkJS instead of fastLinkJS (env: LINK_MODE=full)
       |  --build-only           Build/link targets without starting servers
       |  --watch                Watch Scala UI sources and re-link automatically (frontend / frontend-api / fullstack)
-      |  --no-seed              Pass --no-seed to backend.app.run
+      |  --no-seed              Disable demo data seeding (sets SEED_DEMO_DATA=false for DevPostgresMain)
       |  --mailpit              Start Mailpit SMTP catcher and route backend emails to it
       |  --db-url <url>         PostgreSQL URL (default: postgresql://localhost:5432/printcraft, env: DATABASE_URL)
       |  -h, --help             Show this help message
@@ -372,8 +372,9 @@ object DevRunner:
   private def millJoinedTargets(targets: Seq[String]): Seq[String] =
     targets.flatMap(t => Seq("+", t)).drop(1)
 
-  private val BackendPrepTargets = Seq("backend.app.runClasspath", "backend.app.forkArgs")
-  private val BackendMainClass   = "mpbuilder.app.Main"
+  private val BackendPrepTargets    = Seq("backend.app-dev.runClasspath", "backend.app-dev.forkArgs")
+  private val MemoryMainClass       = "mpbuilder.app.dev.MemoryMain"
+  private val DevPostgresMainClass  = "mpbuilder.app.dev.DevPostgresMain"
 
   private def linkFrontend(
       root: os.Path,
@@ -450,25 +451,29 @@ object DevRunner:
       case _                                 => raw
 
   private def backendJvmCommand(root: os.Path, storage: Storage, cfg: Config): (Seq[String], Map[String, String]) =
-    val cpJson   = ujson.read(os.read(root / "out" / "backend" / "app" / "runClasspath.json"))
-    val forkJson = ujson.read(os.read(root / "out" / "backend" / "app" / "forkArgs.json"))
+    val cpJson   = ujson.read(os.read(root / "out" / "backend" / "app-dev" / "runClasspath.json"))
+    val forkJson = ujson.read(os.read(root / "out" / "backend" / "app-dev" / "forkArgs.json"))
 
     val classpath = cpJson("value").arr.map(v => resolveMillPathRef(v.str)).mkString(java.io.File.pathSeparator)
     val forkArgs  = forkJson("value").arr.map(_.str).toSeq
     val javaBin   = (os.Path(System.getProperty("java.home")) / "bin" / "java").toString
 
-    val appArgs = Seq(
-      s"--storage=${storage.flag}",
-      s"--port=${cfg.apiPort}",
-    ) ++
-      (if cfg.noSeed then Seq("--no-seed") else Nil) ++
-      (if cfg.mailpit then Seq("--mail=smtp", "--smtp-host=localhost", "--smtp-port=1025", "--smtp-security=plain") else Nil)
+    val (mainClass, storageEnv) = storage match
+      case Storage.Postgres =>
+        (
+          DevPostgresMainClass,
+          Map("DATABASE_URL" -> cfg.dbUrl) ++ (if cfg.noSeed then Map("SEED_DEMO_DATA" -> "false") else Map.empty),
+        )
+      case Storage.Memory =>
+        (MemoryMainClass, Map.empty[String, String])
 
-    val env = storage match
-      case Storage.Postgres => Map("DATABASE_URL" -> cfg.dbUrl)
-      case Storage.Memory   => Map.empty[String, String]
+    val mailpitEnv =
+      if cfg.mailpit then
+        Map("MAIL" -> "smtp", "SMTP_HOST" -> "localhost", "SMTP_PORT" -> "1025", "SMTP_SECURITY" -> "plain")
+      else Map.empty[String, String]
 
-    val cmd = Seq(javaBin) ++ forkArgs ++ Seq("-cp", classpath, BackendMainClass) ++ appArgs
+    val env = Map("PORT" -> cfg.apiPort.toString) ++ storageEnv ++ mailpitEnv
+    val cmd = Seq(javaBin) ++ forkArgs ++ Seq("-cp", classpath, mainClass)
     (cmd, env)
 
   private def runBackendFg(root: os.Path, storage: Storage, cfg: Config): Unit =

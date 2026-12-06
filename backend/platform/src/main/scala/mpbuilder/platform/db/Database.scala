@@ -2,6 +2,7 @@ package mpbuilder.platform
 package db
 
 import kyo.*
+import mpbuilder.platform.config.EnvReader
 
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
@@ -26,20 +27,38 @@ final case class DbConfig(
       def enc(s: String) = URLEncoder.encode(s, StandardCharsets.UTF_8)
       s"${bare.substring(0, schemeEnd + 3)}${enc(user)}:${enc(password)}@${bare.substring(schemeEnd + 3)}"
 
+  override def toString: String =
+    val safeUrl = url.replaceFirst("://([^:/@]+):([^@]+)@", "://$1:***@")
+    s"DbConfig($safeUrl, user=$user, password=***, maxPoolSize=$maxPoolSize)"
+
 object DbConfig:
-  /** Reads `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD`, `DATABASE_POOL_SIZE`. */
+  /** Reader for `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD`, `DATABASE_POOL_SIZE`.
+    *
+    * When `defaultUrl` is `None` (production), `DATABASE_URL` is required.
+    */
+  def reader(
+      defaultUrl: Option[String] = None,
+      defaultUser: String = "printcraft",
+      defaultPassword: String = "printcraft",
+      defaultPoolSize: Int = 10,
+  ): EnvReader[DbConfig] =
+    val urlReader = defaultUrl match
+      case Some(d) => EnvReader.withDefault("DATABASE_URL", d)
+      case None    => EnvReader.required("DATABASE_URL", "e.g. postgresql://localhost:5432/printcraft")
+    EnvReader.map4(
+      urlReader,
+      EnvReader.withDefault("DATABASE_USER", defaultUser),
+      EnvReader.withDefault("DATABASE_PASSWORD", defaultPassword),
+      EnvReader.positiveInt("DATABASE_POOL_SIZE", defaultPoolSize),
+    )(DbConfig.apply)
+
+  /** Reads `DATABASE_URL` (required), `DATABASE_USER`, `DATABASE_PASSWORD`, `DATABASE_POOL_SIZE` from `env`. */
+  def fromEnv(env: Map[String, String])(using Frame): DbConfig < Abort[String] =
+    reader().parse(env)
+
+  /** Reads `DATABASE_URL` (required), `DATABASE_USER`, `DATABASE_PASSWORD`, `DATABASE_POOL_SIZE` from `sys.env`. */
   def fromEnv(using Frame): DbConfig < (Sync & Abort[String]) =
-    Sync.defer(sys.env).map { env =>
-      env.get("DATABASE_URL").filter(_.trim.nonEmpty) match
-        case None => Abort.fail("DATABASE_URL is not set (e.g. postgresql://localhost:5432/printcraft)")
-        case Some(url) =>
-          DbConfig(
-            url = url,
-            user = env.getOrElse("DATABASE_USER", "printcraft"),
-            password = env.getOrElse("DATABASE_PASSWORD", "printcraft"),
-            maxPoolSize = env.get("DATABASE_POOL_SIZE").flatMap(_.toIntOption).getOrElse(10),
-          )
-    }
+    reader().load
 
 /** Infrastructure-level database errors (confined to platform & `02-o-db` adapters). */
 enum DbError(val message: String):

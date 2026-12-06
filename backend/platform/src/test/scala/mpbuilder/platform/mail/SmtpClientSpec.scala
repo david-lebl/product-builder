@@ -108,7 +108,7 @@ class SmtpClientSpec extends Test[Any]:
   }
 
   "SmtpConfig" - {
-    "fromEnv parses overrides and applies default ports per security mode" in {
+    "fromEnv applies default ports per security mode" in {
       for
         startTls <- Abort.run[String](SmtpConfig.fromEnv(Map("SMTP_HOST" -> "smtp.example.test", "SMTP_SECURITY" -> "starttls")))
         tls      <- Abort.run[String](SmtpConfig.fromEnv(Map("SMTP_HOST" -> "smtp.example.test", "SMTP_SECURITY" -> "tls")))
@@ -119,21 +119,16 @@ class SmtpClientSpec extends Test[Any]:
         assert(plain.value.contains(SmtpConfig("localhost", 1025, SmtpSecurity.Plain)))
     }
 
-    "reads credentials from env only (ignoring overrides) and redacts password in toString" in {
+    "reads credentials from env and redacts password in toString" in {
       val env = Map(
         "SMTP_HOST"     -> "env.example.test",
+        "SMTP_PORT"     -> "2525",
         "SMTP_USER"     -> "mailer",
         "SMTP_PASSWORD" -> "super-secret",
       )
-      val overrides = Map(
-        "SMTP_HOST"     -> "flag.example.test",
-        "SMTP_PORT"     -> "2525",
-        "SMTP_USER"     -> "override-user",
-        "SMTP_PASSWORD" -> "override-secret",
-      )
-      Abort.run[String](SmtpConfig.from(env, overrides)).map { result =>
+      Abort.run[String](SmtpConfig.fromEnv(env)).map { result =>
         val cfg = result.value.get
-        assert(cfg.host == "flag.example.test")
+        assert(cfg.host == "env.example.test")
         assert(cfg.port == 2525)
         assert(cfg.username.contains("mailer"))
         assert(cfg.password.contains("super-secret"))
@@ -144,9 +139,9 @@ class SmtpClientSpec extends Test[Any]:
 
     "rejects missing host, invalid port and unknown security" in {
       for
-        noHost  <- Abort.run[String](SmtpConfig.from(Map.empty))
-        badPort <- Abort.run[String](SmtpConfig.from(Map("SMTP_HOST" -> "h", "SMTP_PORT" -> "abc")))
-        badSec  <- Abort.run[String](SmtpConfig.from(Map("SMTP_HOST" -> "h", "SMTP_SECURITY" -> "ssl2")))
+        noHost  <- Abort.run[String](SmtpConfig.fromEnv(Map.empty))
+        badPort <- Abort.run[String](SmtpConfig.fromEnv(Map("SMTP_HOST" -> "h", "SMTP_PORT" -> "abc")))
+        badSec  <- Abort.run[String](SmtpConfig.fromEnv(Map("SMTP_HOST" -> "h", "SMTP_SECURITY" -> "ssl2")))
       yield
         assert(noHost.isFailure)
         assert(badPort.isFailure)

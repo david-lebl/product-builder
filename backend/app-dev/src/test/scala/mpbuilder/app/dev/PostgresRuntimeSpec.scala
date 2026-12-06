@@ -1,9 +1,11 @@
 package mpbuilder.app
+package dev
 
 import mpbuilder.artwork.ArtworkStoragePolicy
 import mpbuilder.backoffice.*
 import mpbuilder.catalog.*
 import mpbuilder.catalog.sample.SampleCatalog
+import mpbuilder.customers.sample.SampleCompanyRegistry
 import mpbuilder.identity.{SessionSubject, SessionToken}
 import mpbuilder.identity.sample.SampleIdentity
 import mpbuilder.notifications.{DeliveryStatus, NotificationChannel, NotificationKind}
@@ -38,15 +40,20 @@ class PostgresRuntimeSpec extends Test[Any]:
 
   /** Opens a pool on `cfg` (closed with the scope) and wires every PostgreSQL-backed service on it. */
   private def runtime(cfg: DbConfig, blobDir: Path) =
-    Database.init(cfg, AppRuntime.migrationSets).map(db =>
-      AppRuntime.postgresServices(db, new LocalFileBlobStorage(blobDir, Some("/api/v1/blobs")), ArtworkStoragePolicy.default)
+    Database.init(cfg, PostgresRuntime.migrationSets).map(db =>
+      PostgresRuntime.services(
+        db,
+        new LocalFileBlobStorage(blobDir, Some("/api/v1/blobs")),
+        ArtworkStoragePolicy.default,
+        SampleCompanyRegistry.registry,
+      )
     )
 
-  private def firstRun(rt: AppRuntime.PostgresServices) =
+  private def firstRun(rt: PostgresRuntime.PostgresServices) =
     val sf = rt.storefront
     val bo = rt.backoffice
     for
-      _       <- AppRuntime.seedIfEmpty(rt.db, rt.identity)
+      _       <- DevRuntime.seedDemoIfEmpty(rt.db, rt.identity)
       admin   <- bo.loginStaff(adminEmail, staffPass)
       seeded  <- bo.listOrders(admin.session.token, OrderFilter())
       cat     <- sf.getCatalog
@@ -99,7 +106,7 @@ class PostgresRuntimeSpec extends Test[Any]:
         second  <- Scope.run {
                      runtime(cfg, blobDir).map { rt =>
                        for
-                         _     <- AppRuntime.seedIfEmpty(rt.db, rt.identity) // must be a no-op now
+                         _     <- DevRuntime.seedDemoIfEmpty(rt.db, rt.identity) // must be a no-op now
                          admin <- rt.backoffice.loginStaff(adminEmail, staffPass)
                          order <- rt.backoffice.getOrder(admin.session.token, first.orderId)
                          all   <- rt.backoffice.listOrders(admin.session.token, OrderFilter())

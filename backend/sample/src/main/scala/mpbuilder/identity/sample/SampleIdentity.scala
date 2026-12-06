@@ -1,13 +1,14 @@
 package mpbuilder.identity.sample
 
-import mpbuilder.customers.{CustomerIdentifier, CustomerService, CustomerStatus}
+import mpbuilder.customers.CustomerService
 import mpbuilder.identity.*
+import mpbuilder.identity.adapters.CustomerServiceLookupAdapter
 import mpbuilder.identity.core.*
 import mpbuilder.shared.*
 import kyo.*
 
 /** In-memory OTP inbox so dev UI / tests can retrieve the 6-digit code sent for a challenge, optionally
-  * forwarding delivery to a real [[OtpDeliveryPort]] (e.g. [[NotificationOtpDelivery]]).
+  * forwarding delivery to a real [[OtpDeliveryPort]] (e.g. `NotificationOtpDelivery`).
   */
 final class InMemoryOtpInbox(
     ref: AtomicRef[Map[OtpChallengeId, OtpCode]],
@@ -20,29 +21,6 @@ final class InMemoryOtpInbox(
 
   def codeFor(challengeId: OtpChallengeId): Option[OtpCode] < Async =
     ref.get.map(_.get(challengeId))
-
-/** ACL adapter bridging `identity`'s `CustomerAccountLookupPort` to `customers`'s `CustomerService`. */
-final class CustomerServiceLookupAdapter(
-    customerService: CustomerService,
-) extends CustomerAccountLookupPort:
-
-  override def resolveCustomer(identifier: LoginIdentifier): Option[ResolvedAccount] < Async =
-    val custId = identifier match
-      case LoginIdentifier.Email(e)        => CustomerIdentifier.Email(e)
-      case LoginIdentifier.CompanyRegNo(r) => CustomerIdentifier.CompanyRegNo(r)
-      case LoginIdentifier.VatId(v)        => CustomerIdentifier.VatId(v)
-
-    customerService.findByIdentifier(custId).either.map {
-      case Left(_) => None
-      case Right(view) =>
-        val display = NonEmptyString.unsafe(
-          view.company.map(_.legalName.value).getOrElse(s"${view.contact.firstName.value} ${view.contact.lastName.value}")
-        )
-        val principal = Principal.Customer(view.id, display, view.contact.email)
-        val isActive  = view.status == CustomerStatus.Active
-        val reason    = if isActive then None else Some(s"Customer account is ${view.status}")
-        Some(ResolvedAccount(principal, isActive, reason))
-    }
 
 object SampleIdentity:
 

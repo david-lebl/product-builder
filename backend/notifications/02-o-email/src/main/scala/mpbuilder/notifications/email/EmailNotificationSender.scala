@@ -1,6 +1,7 @@
 package mpbuilder.notifications
 package email
 
+import mpbuilder.platform.config.EnvReader
 import mpbuilder.platform.mail.{MailClient, MailMessage, Mailbox}
 import mpbuilder.shared.EmailAddress
 import kyo.*
@@ -10,6 +11,17 @@ final case class EmailEnvelopeConfig(
     from: Mailbox = Mailbox(EmailAddress.unsafe("orders@printcraft.demo"), Some("PrintCraft Studio")),
     replyTo: Option[EmailAddress] = None,
 )
+
+object EmailEnvelopeConfig:
+  private val defaultEnvelope = EmailEnvelopeConfig()
+
+  /** Reads `MAIL_FROM`, `MAIL_FROM_NAME`, and optional `MAIL_REPLY_TO`. */
+  val reader: EnvReader[EmailEnvelopeConfig] =
+    EnvReader.map3(
+      EnvReader.email("MAIL_FROM", defaultEnvelope.from.email),
+      EnvReader.withDefault("MAIL_FROM_NAME", defaultEnvelope.from.name.getOrElse("PrintCraft Studio")),
+      EnvReader.emailOpt("MAIL_REPLY_TO"),
+    )((from, fromName, replyTo) => EmailEnvelopeConfig(Mailbox(from, Some(fromName)), replyTo))
 
 /** Thin outbound adapter translating channel-agnostic [[OutboundNotification]]s onto the platform [[MailClient]]. */
 final class EmailNotificationSender(

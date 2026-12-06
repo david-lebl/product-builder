@@ -1,4 +1,5 @@
 package mpbuilder.app
+package dev
 
 import kyo.*
 import kyo.test.*
@@ -227,13 +228,20 @@ class PlatformE2ESpec extends Test[Any]:
 
   private def tmpBlobDir = Files.createTempDirectory("e2e-blobs-")
 
-  private def appCfg(storage: StorageMode, db: Option[DbConfig]) =
-    AppConfig(storage, HttpConfig(), db, tmpBlobDir, "/api/v1/blobs", seed = true)
+  private val memoryCfg = MemoryConfig(companyRegistry = CompanyRegistryMode.Sample)
+
+  private def pgCfg(db: DbConfig) =
+    DevPostgresConfig(
+      db = db,
+      blobDir = tmpBlobDir,
+      seedDemoData = true,
+      companyRegistry = CompanyRegistryMode.Sample,
+    )
 
   "Platform E2E over HTTP" - {
     "memory mode: storefront checkout lands in backoffice intake (typed errors, RBAC, blobs)".timeout(5.minutes) in {
       for
-        rt      <- AppRuntime.memory(appCfg(StorageMode.Memory, None))
+        rt      <- DevRuntime.memory(memoryCfg)
         c       <- serve(rt)
         _       <- storefrontToIntake(c, "mem")
         openapi <- httpGet(s"${c.baseUrl}/openapi.json")
@@ -258,7 +266,7 @@ class PlatformE2ESpec extends Test[Any]:
         JHttpClient.newHttpClient().send(req, JHttpResponse.BodyHandlers.discarding()).statusCode()
       }
       for
-        rt      <- AppRuntime.memory(appCfg(StorageMode.Memory, None))
+        rt      <- DevRuntime.memory(memoryCfg)
         c       <- serve(rt)
         guest   <- c.sf.startSession.map(_.token)
         found   <- c.sf.lookupCompany(guest, "CZ28991125")
@@ -299,7 +307,7 @@ class PlatformE2ESpec extends Test[Any]:
         JHttpClient.newHttpClient().send(req, JHttpResponse.BodyHandlers.discarding()).statusCode()
       }
       for
-        rt     <- AppRuntime.memory(appCfg(StorageMode.Memory, None))
+        rt     <- DevRuntime.memory(memoryCfg)
         c      <- serve(rt, Throttles(tinyLimit, RateLimit.guestSessions))
         tok    <- c.sf.startSession.map(_.token)
         first  <- upload(c, tok, "10.0.0.1")
@@ -325,7 +333,7 @@ class PlatformE2ESpec extends Test[Any]:
         JHttpClient.newHttpClient().send(req, JHttpResponse.BodyHandlers.discarding()).statusCode()
       }
       for
-        rt     <- AppRuntime.memory(appCfg(StorageMode.Memory, None))
+        rt     <- DevRuntime.memory(memoryCfg)
         c      <- serve(rt, Throttles(RateLimit.uploads, tinyLimit))
         first  <- startSession(c, "10.0.0.1")
         second <- startSession(c, "10.0.0.1")
@@ -340,10 +348,10 @@ class PlatformE2ESpec extends Test[Any]:
     "postgres mode: seeded DB serves the flow, and state survives a full server restart".timeout(5.minutes) in {
       for
         dbCfg  <- PostgresTestSupport.freshDatabaseConfig
-        cfg     = appCfg(StorageMode.Postgres, Some(dbCfg))
+        cfg     = pgCfg(dbCfg)
         placed <- Scope.run {
                     for
-                      rt     <- AppRuntime.postgres(cfg, dbCfg)
+                      rt     <- DevRuntime.postgres(cfg)
                       c      <- serve(rt)
                       placed <- storefrontToIntake(c, "pg")
                     yield placed
@@ -351,7 +359,7 @@ class PlatformE2ESpec extends Test[Any]:
         // ── second boot against the same database & blob directory
         _      <- Scope.run {
                     for
-                      rt    <- AppRuntime.postgres(cfg, dbCfg)
+                      rt    <- DevRuntime.postgres(cfg)
                       c     <- serve(rt)
                       admin <- c.bo.loginStaff(adminEmail, staffPass)
                       order <- c.bo.getOrder(admin.session.token, placed.orderId)

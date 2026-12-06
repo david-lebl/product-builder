@@ -5,6 +5,7 @@ import jakarta.mail.{Address, AuthenticationFailedException, Message, MessagingE
 import jakarta.mail.internet.{InternetAddress, MimeBodyPart, MimeMessage, MimeMultipart}
 import org.eclipse.angus.mail.smtp.{SMTPAddressFailedException, SMTPSendFailedException}
 import kyo.*
+import mpbuilder.platform.config.EnvReader
 
 import java.util.Properties
 
@@ -30,49 +31,41 @@ final case class SmtpConfig(
     s"SmtpConfig($host:$port, $security, user=${username.getOrElse("-")}, password=${password.fold("-")(_ => "***")})"
 
 object SmtpConfig:
-  /** Reads `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USER`, `SMTP_PASSWORD` from the environment.
-    *
-    * `overrides` may override `SMTP_HOST`, `SMTP_PORT` and `SMTP_SECURITY` (e.g. from CLI flags). Credentials
-    * (`SMTP_USER`, `SMTP_PASSWORD`) are read from the environment only so secrets never appear in a process list.
-    */
-  def fromEnv(overrides: Map[String, String] = Map.empty)(using Frame): SmtpConfig < (Sync & Abort[String]) =
-    Sync.defer(sys.env).map(env => from(env, overrides))
-
-  def from(env: Map[String, String], overrides: Map[String, String] = Map.empty): SmtpConfig < Abort[String] =
-    def setting(key: String): Option[String] =
-      overrides.get(key).orElse(env.get(key)).map(_.trim).filter(_.nonEmpty)
-
-    val hostEff: String < Abort[String] = setting("SMTP_HOST") match
-      case Some(h) => h
-      case None    => Abort.fail("SMTP_HOST is not set")
-
-    val securityEff: SmtpSecurity < Abort[String] = setting("SMTP_SECURITY").map(_.toLowerCase) match
-      case None | Some("starttls") => SmtpSecurity.StartTls
-      case Some("tls") | Some("smtps") => SmtpSecurity.Tls
-      case Some("plain")           => SmtpSecurity.Plain
-      case Some(other)             => Abort.fail(s"Unknown SMTP_SECURITY '$other' (expected starttls, tls, or plain)")
-
-    for
-      host     <- hostEff
-      security <- securityEff
-      defaultPort = security match
+  /** Composable reader for `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USER`, `SMTP_PASSWORD`. */
+  val reader: EnvReader[SmtpConfig] =
+    val securityReader = EnvReader.oneOf("SMTP_SECURITY", SmtpSecurity.StartTls)(
+      "starttls" -> SmtpSecurity.StartTls,
+      "tls"      -> SmtpSecurity.Tls,
+      "smtps"    -> SmtpSecurity.Tls,
+      "plain"    -> SmtpSecurity.Plain,
+    )
+    EnvReader.map5(
+      EnvReader.required("SMTP_HOST"),
+      securityReader,
+      EnvReader.portOpt("SMTP_PORT"),
+      EnvReader.optional("SMTP_USER"),
+      EnvReader.optional("SMTP_PASSWORD"),
+    ) { (host, security, portOpt, user, pass) =>
+      val defaultPort = security match
         case SmtpSecurity.Tls      => 465
         case SmtpSecurity.Plain    => 25
         case SmtpSecurity.StartTls => 587
-      port <- setting("SMTP_PORT") match
-        case None => defaultPort: Int < Abort[String]
-        case Some(raw) =>
-          raw.toIntOption.filter(p => p >= 1 && p <= 65535) match
-            case Some(p) => p: Int < Abort[String]
-            case None    => Abort.fail(s"Invalid SMTP_PORT '$raw'")
-    yield SmtpConfig(
-      host = host,
-      port = port,
-      security = security,
-      // Credentials come from the environment only, so they never show up in a process list.
-      username = env.get("SMTP_USER").filter(_.nonEmpty),
-      password = env.get("SMTP_PASSWORD").filter(_.nonEmpty),
-    )
+      SmtpConfig(
+        host = host,
+        port = portOpt.getOrElse(defaultPort),
+        security = security,
+        username = user,
+        password = pass,
+      )
+    }
+
+  /** Reads `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USER`, `SMTP_PASSWORD` from `env`. */
+  def fromEnv(env: Map[String, String])(using Frame): SmtpConfig < Abort[String] =
+    reader.parse(env)
+
+  /** Reads `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USER`, `SMTP_PASSWORD` from `sys.env`. */
+  def fromEnv(using Frame): SmtpConfig < (Sync & Abort[String]) =
+    reader.load
 
 /** Production mail delivery over SMTP (Jakarta Mail / Angus): one `multipart/alternative` message (text + HTML) per
   * call. Rejections the server reports as permanent (5xx on a recipient or the message) carry `permanent = true`;
