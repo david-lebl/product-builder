@@ -260,6 +260,33 @@ class StorefrontUiSpec extends Test[Any]:
         }
       }
 
+      "Refreshing directly on My Account loads order history and artworks for a resumed signed-in session" in {
+        withClient { client =>
+          for
+            appI18n  <- Translations.init(Language.En)
+            guest    <- client.startSession
+            auth     <- client.loginWithPassword(guest.token, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+            reloaded <- I18n.let(appI18n.handle)(
+                          StorefrontState.init(
+                            client,
+                            appI18n,
+                            initialRoute = AppRoute.Account,
+                            savedSession = Some(auth.session.token),
+                          )
+                        )
+            orders   <- reloaded.orders.get
+            artworks <- reloaded.orderArtworks.get
+            ui       <- I18n.let(appI18n.handle)(StorefrontApp.render(reloaded))
+            html     <- renderHtml(ui, appI18n)
+          yield {
+            assert(orders.nonEmpty)
+            assert(artworks.keySet == orders.map(_.id).toSet)
+            assert(orders.forall(o => html.contains(o.orderNumber.value)))
+            assert(!html.contains("‹") && !html.contains("›"))
+          }
+        }
+      }
+
       "Cart, SAVE10 promo code, BankTransferQR checkout with SVG QR, and Account Order History work end-to-end" in {
         withClient { client =>
           for
