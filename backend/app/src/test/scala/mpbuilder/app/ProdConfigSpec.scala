@@ -19,7 +19,7 @@ class ProdConfigSpec extends Test[Any]:
         assert(cfg.http.corsOrigin == "*")
         assert(cfg.db.url == "postgresql://postgres:5432/printcraft")
         assert(cfg.db.maxPoolSize == 10)
-        assert(cfg.blobs == BlobConfig(Paths.get("./data/blobs"), "/api/v1/blobs"))
+        assert(cfg.blobs == BlobConfig(BlobStorageMode.File(Paths.get("./data/blobs")), "/api/v1/blobs"))
         assert(cfg.mail.mode == ProdMailMode.Log)
         assert(cfg.mail.allowSuffixes.isEmpty)
         assert(cfg.branding.accountUrl.isEmpty)
@@ -53,7 +53,7 @@ class ProdConfigSpec extends Test[Any]:
         val cfg = res.value.get
         assert(cfg.http.corsOrigin == "https://shop.example.com")
         assert(cfg.db.maxPoolSize == 16)
-        assert(cfg.blobs.dir == Paths.get("/data/blobs"))
+        assert(cfg.blobs.mode == BlobStorageMode.File(Paths.get("/data/blobs")))
         assert(cfg.mail.allowSuffixes == List("@company.cz", "tester@gmail.com"))
         assert(cfg.mail.envelope.from.email.value == "orders@staging.example.com")
         assert(cfg.mail.envelope.from.name.contains("PrintCraft Staging"))
@@ -80,6 +80,25 @@ class ProdConfigSpec extends Test[Any]:
       val env = baseEnv + ("STOREFRONT_URL" -> "https://staging.example.com/")
       Abort.run[String](ProdConfig.fromEnv(env)).map { res =>
         assert(res.value.get.branding.accountUrl.contains("https://staging.example.com/#/account"))
+      }
+    }
+
+    "supports GCS blob storage mode while keeping file as default" in {
+      val env = baseEnv ++ Map(
+        "BLOB_STORAGE"         -> "gcs",
+        "GCS_BUCKET"           -> "printcraft-blobs",
+        "GCS_KEY_PREFIX"       -> "prod",
+        "GCS_CREDENTIALS_JSON" -> """{"private_key":"secret-sa-key"}"""
+      )
+      Abort.run[String](ProdConfig.fromEnv(env)).map { res =>
+        val cfg = res.value.get
+        cfg.blobs.mode match
+          case BlobStorageMode.Gcs(gcs) =>
+            assert(gcs.bucket == "printcraft-blobs")
+            assert(gcs.keyPrefix.contains("prod"))
+          case other =>
+            fail(s"Expected BlobStorageMode.Gcs, got $other")
+        assert(!cfg.toString.contains("secret-sa-key"))
       }
     }
 

@@ -38,7 +38,8 @@ enum BlobError(val message: String):
   *
   * Adapters:
   *   - [[BlobStorage.inMemory]] — cross-platform `Ref`-backed store (static browser demo & tests)
-  *   - `mpbuilder.platform.blob.LocalFileBlobStorage` — JVM local filesystem (dev server); S3/R2 later
+  *   - `mpbuilder.platform.blob.LocalFileBlobStorage` — JVM local filesystem (default)
+  *   - `mpbuilder.platform.blob.GcsBlobStorage` — Google Cloud Storage (`BLOB_STORAGE=gcs`)
   */
 trait BlobStorage:
   def put(key: String, bytes: Chunk[Byte], mimeType: String)(using Frame): StoredBlob < (Async & Abort[BlobError])

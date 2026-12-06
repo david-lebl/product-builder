@@ -47,7 +47,7 @@ object DevRuntime:
       }
 
   /** Local PostgreSQL runtime, seeded with the full demo data set (or only catalog & pricing). */
-  def postgres(cfg: DevPostgresConfig)(using Frame): AppRuntime < (Async & Scope & Abort[DbError]) =
+  def postgres(cfg: DevPostgresConfig)(using Frame): AppRuntime < (Async & Scope & Abort[DbError | BlobError]) =
     for
       registry <- companyRegistry(cfg.companyRegistry)
       svc      <- PostgresRuntime.init(

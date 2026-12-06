@@ -23,7 +23,7 @@ class ProdRuntimeSpec extends Test[Any]:
         cfg      = ProdConfig(
                      http = HttpConfig(host = "127.0.0.1", port = 0),
                      db = dbCfg,
-                     blobs = BlobConfig(dir = blobDir),
+                     blobs = BlobConfig(mode = BlobStorageMode.File(blobDir)),
                      mail = MailConfig(ProdMailMode.Log),
                      branding = BrandingSettings(),
                    )

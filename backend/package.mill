@@ -231,10 +231,10 @@ object `package` extends Module {
     }
   }
 
-  /** Bottom infrastructure (JVM): kyo-sql PostgreSQL pool, schema migrations, local blob storage, SMTP mail client. */
+  /** Bottom infrastructure (JVM): kyo-sql PostgreSQL pool, schema migrations, blob storage (local & GCS), SMTP mail client. */
   object platform extends BackendJvmModule {
     def moduleDeps = Seq(shared.jvm)
-    def mvnDeps = backendCoreDeps ++ dbDeps ++ smtpDeps
+    def mvnDeps = backendCoreDeps ++ dbDeps ++ smtpDeps ++ gcsDeps
     object test extends CoreTests {
       def mvnDeps = backendTestDeps ++ dbTestDeps
     }

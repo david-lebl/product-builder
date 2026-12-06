@@ -18,7 +18,6 @@ import mpbuilder.notifications.db.NotificationsDb
 import mpbuilder.notifications.events.{CustomerNotificationHandler, DispatchMode}
 import mpbuilder.notifications.templates.{BrandingSettings, EmailNotificationRenderer}
 import mpbuilder.ordering.db.OrderingDb
-import mpbuilder.platform.blob.LocalFileBlobStorage
 import mpbuilder.platform.db.*
 import mpbuilder.platform.mail.SmtpClient
 import mpbuilder.pricing.adapters.ManufacturingCapacityBridge
@@ -133,20 +132,21 @@ object PostgresRuntime:
       notificationRenderer: NotificationRenderer,
       notificationSender: NotificationSender,
       artworkPolicy: ArtworkStoragePolicy = ArtworkStoragePolicy.default,
-  )(using Frame): PostgresServices < (Async & Scope & Abort[DbError]) =
+  )(using Frame): PostgresServices < (Async & Scope & Abort[DbError | BlobError]) =
     for
-      db  <- Database.init(dbConfig, migrationSets)
-      svc <- services(
-               db,
-               new LocalFileBlobStorage(blobs.dir, Some(blobs.publicBaseUrl), artworkPolicy.maxFileBytes),
-               artworkPolicy,
-               companyRegistry,
-               notificationRenderer,
-               notificationSender,
-             )
+      db          <- Database.init(dbConfig, migrationSets)
+      blobStorage <- blobs.makeStorage(artworkPolicy.maxFileBytes)
+      svc         <- services(
+                       db,
+                       blobStorage,
+                       artworkPolicy,
+                       companyRegistry,
+                       notificationRenderer,
+                       notificationSender,
+                     )
     yield svc
 
-  /** Full production runtime from [[ProdConfig]]: Postgres + local blobs + cached ARES + catalog/pricing bootstrap. */
+  /** Full production runtime from [[ProdConfig]]: Postgres + configured blobs + cached ARES + catalog/pricing bootstrap. */
   def prod(cfg: ProdConfig)(using Frame): AppRuntime < (Async & Scope & Abort[String]) =
     for
       registry <- CompanyRegistry.cached(AresCompanyRegistry())
@@ -159,6 +159,9 @@ object PostgresRuntime:
                       case ProdMailMode.Log        => None
                       case ProdMailMode.Smtp(smtp) => Some(new SmtpClient(smtp))
                     },
-                  ).mapAbort(_.message)
+                  ).mapAbort {
+                    case e: DbError   => e.message
+                    case e: BlobError => e.message
+                  }
       _        <- seedCatalogAndPricingIfEmpty(svc.db)
     yield svc.toAppRuntime

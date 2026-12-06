@@ -15,7 +15,7 @@ enum ProdMailMode:
   /** Sent over SMTP (optionally restricted by `MAIL_ALLOW_SUFFIXES` on staging). */
   case Smtp(config: SmtpConfig)
 
-/** Production server configuration: PostgreSQL + local-filesystem blobs + ARES company registry.
+/** Production server configuration: PostgreSQL + blob storage (local filesystem or GCS) + ARES company registry.
   *
   * Impossible states are unrepresentable: `db` is mandatory, and there is no in-memory storage, offline company
   * registry, file-drop mail or demo-data seeding.
