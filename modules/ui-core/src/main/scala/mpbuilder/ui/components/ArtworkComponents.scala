@@ -221,6 +221,10 @@ object ArtworkComponents:
       previewUrl = Some(proof),
     )
 
+  private def isRenderableUrl(url: String): Boolean =
+    url.startsWith("blob:") || url.startsWith("http://") || url.startsWith("https://") ||
+      (url.startsWith("/") && !url.startsWith("//"))
+
   /** Extracts typed `UI.ImgSrc` from a URL if it can be rendered as an `<img>` element. */
   def imageSrcFor(url: String, mimeType: String): Option[UI.ImgSrc] =
     if url.startsWith("data:") && url.contains(";base64,") then
@@ -229,7 +233,7 @@ object ArtworkComponents:
       val b64Part  = url.substring(idx + 8)
       if mimePart.startsWith("image/") && b64Part.nonEmpty then Some(UI.ImgSrc.Data(mimePart, b64Part))
       else None
-    else if (url.startsWith("blob:") || url.startsWith("http://") || url.startsWith("https://")) && mimeType.startsWith("image/") then
+    else if isRenderableUrl(url) && mimeType.startsWith("image/") then
       Some(UI.ImgSrc.Path(url))
     else None
 
@@ -431,7 +435,7 @@ object ArtworkComponents:
                         .border(1.px, Palette.border)
                         .bg(Color.white),
                     )
-                  case None if rev.file.mimeType.value.toLowerCase.contains("pdf") && (url.startsWith("blob:") || url.startsWith("http")) =>
+                  case None if rev.file.mimeType.value.toLowerCase.contains("pdf") && isRenderableUrl(url) =>
                     iframe(url).style(
                       Style
                         .width(100.pct)

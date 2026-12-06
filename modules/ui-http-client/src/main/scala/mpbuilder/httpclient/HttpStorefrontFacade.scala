@@ -146,6 +146,7 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
 
   override def getCartLineConfiguration(sessionToken: SessionToken, lineId: OrderLineId): CartLineConfiguration < (Async & Abort[StorefrontError]) =
     http.call[CartLineConfiguration]("GET", cart("lines", seg(lineId.value), "configuration"), Some(sessionToken))
+      .map(cfg => cfg.copy(artworks = cfg.artworks.view.mapValues(http.resolveArtwork).toMap))
 
   override def updateCartLineConfiguration(
       sessionToken: SessionToken,
@@ -229,13 +230,13 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
     http.call[ArtworkSubmissionView](
       "POST", path("artwork", "drafts"), Some(sessionToken),
       json(DraftArtworkRequest(componentKey, expectedTrimSize, expectedPageCount, payload)),
-    )
+    ).map(http.resolveArtwork)
 
   override def deleteDraftArtwork(sessionToken: SessionToken, artworkId: ArtworkId): Unit < (Async & Abort[StorefrontError]) =
     http.callUnit("DELETE", path("artwork", "drafts", seg(artworkId.value)), Some(sessionToken))
 
   override def listOrderArtworks(sessionToken: SessionToken, orderId: OrderId): List[ArtworkSubmissionView] < (Async & Abort[StorefrontError]) =
-    http.call[List[ArtworkSubmissionView]]("GET", myOrder(orderId, "artwork"), Some(sessionToken))
+    http.call[List[ArtworkSubmissionView]]("GET", myOrder(orderId, "artwork"), Some(sessionToken)).map(_.map(http.resolveArtwork))
 
   override def uploadOrderLineArtwork(
       sessionToken: SessionToken,
@@ -246,7 +247,7 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
   ): ArtworkSubmissionView < (Async & Abort[StorefrontError]) =
     http.call[ArtworkSubmissionView](
       "POST", myOrder(orderId, "artwork"), Some(sessionToken), json(OrderLineArtworkRequest(lineIndex, componentKey, payload)),
-    )
+    ).map(http.resolveArtwork)
 
   override def updateMyOrderLineProductionNote(
       sessionToken: SessionToken,
@@ -265,6 +266,7 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
       payload: ArtworkUploadPayload,
   ): ArtworkSubmissionView < (Async & Abort[StorefrontError]) =
     http.call[ArtworkSubmissionView]("POST", myOrder(orderId, "artwork", seg(artworkId.value), "revisions"), Some(sessionToken), json(payload))
+      .map(http.resolveArtwork)
 
   override def reuploadOrderArtwork(
       sessionToken: SessionToken,
@@ -278,4 +280,4 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
     http.call[ArtworkSubmissionView](
       "POST", myOrder(orderId, "artwork", seg(artworkId.value), "reupload"), Some(sessionToken),
       json(ReuploadArtworkRequest(fileName, resolutionDpi, bleedMm, colorSpace)),
-    )
+    ).map(http.resolveArtwork)
