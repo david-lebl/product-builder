@@ -798,6 +798,54 @@ class StorefrontUiSpec extends Test[Any]:
         }
       }
 
+      "Artwork preview renders uploaded blob-storage URLs (root-relative and HTTP) instead of the fallback proof SVG" in {
+        import mpbuilder.artwork.*
+        import mpbuilder.ui.components.ArtworkComponents
+        import java.time.Instant
+
+        def viewWith(fileName: String, mime: String, url: String): ArtworkSubmissionView =
+          val rev = ArtworkRevision(
+            revisionNumber = 1,
+            file = AssetFileMetadata(
+              fileName = NonEmptyString.unsafe(fileName),
+              mimeType = NonEmptyString.unsafe(mime),
+              sizeBytes = 1024L,
+              storageKey = NonEmptyString.unsafe(s"artwork/art-1/r1-$fileName"),
+              downloadUrl = Some(NonEmptyString.unsafe(url)),
+              previewUrl = Some(NonEmptyString.unsafe(url)),
+            ),
+            extractedSpecs = ExtractedFileSpecs(300, Dimension2D.A5, NonNegativeMm.unsafe(3), ColorSpace.CMYK, 1, fontsEmbedded = true),
+            preflight = None,
+            uploadedAt = Instant.EPOCH,
+          )
+          ArtworkSubmissionView(
+            id = ArtworkId.unsafe("art-1"),
+            owner = ArtworkOwner.Draft(Shopper.Guest(GuestId.unsafe("g-1"))),
+            componentKey = ComponentKey.Main,
+            versionIndex = 1,
+            status = ArtworkStatus.Uploaded,
+            latestRevision = rev,
+            revisionCount = 1,
+            revisions = List(rev),
+            createdAt = Instant.EPOCH,
+          )
+
+        for
+          i18n    <- Translations.init(Language.En)
+          handle  <- ArtworkComponents.PreviewModal.Handle.make
+          modalUi  = handle.render(i18n.language, _ => Kyo.unit)
+          _       <- handle.open(viewWith("photo.png", "image/png", "/api/v1/blobs/artwork/art-1/r1-photo.png"))
+          imgHtml <- renderHtml(modalUi, i18n)
+          _       <- handle.open(viewWith("flyer.pdf", "application/pdf", "/api/v1/blobs/artwork/art-1/r1-flyer.pdf"))
+          pdfHtml <- renderHtml(modalUi, i18n)
+        yield {
+          assert(ArtworkComponents.imageSrcFor("/api/v1/blobs/artwork/art-1/r1-photo.png", "image/png").contains(UI.ImgSrc.Path("/api/v1/blobs/artwork/art-1/r1-photo.png")))
+          assert(ArtworkComponents.imageSrcFor("//evil.example/a.png", "image/png").isEmpty)
+          assert(imgHtml.contains("/api/v1/blobs/artwork/art-1/r1-photo.png") && !imgHtml.contains("data:image/svg+xml"))
+          assert(pdfHtml.contains("<iframe") && pdfHtml.contains("/api/v1/blobs/artwork/art-1/r1-flyer.pdf") && !pdfHtml.contains("data:image/svg+xml"))
+        }
+      }
+
       "Cart lines re-open in the configurator: edit saves in place, copy adds an alternative, missing artwork offers Add artwork (EN & CS)" in {
         import mpbuilder.ui.components.ArtworkComponents
 
