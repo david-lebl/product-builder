@@ -98,7 +98,7 @@ object ConfiguratorView:
           },
         ),
         // Right: Sticky Live Price Summary (replaced by the price dock at <= 960px)
-        div.cssClass("mp-split-aside mp-cfg-aside")(
+        div.cssClass("mp-split-aside mp-dock-aside")(
           quoteCombined.render { case ((((status, d), cur), lang), feedback) =>
             renderQuoteSidebar(ctrl, status, d, cur, lang, host, feedback)
           },
@@ -1452,31 +1452,31 @@ object ConfiguratorView:
         case _                      => None
 
       UI.fragment(
-        if expanded then div.cssClass("mp-cfg-dock-backdrop").aria("hidden", "true").onClick(ctrl.collapseDock)
+        if expanded then div.cssClass("mp-dock-backdrop").aria("hidden", "true").onClick(ctrl.collapseDock)
         else UI.empty,
-        div.cssClass(if expanded then "mp-cfg-dock mp-cfg-dock-open" else "mp-cfg-dock").role("region").aria("label", if lang == Language.Cs then "Cena" else "Price")(
+        div.cssClass(if expanded then "mp-dock mp-dock-open" else "mp-dock").role("region").aria("label", if lang == Language.Cs then "Cena" else "Price")(
           if expanded then renderDockSheet(ctrl, status, d, cur, lang, host, feedback) else UI.empty,
-          div.cssClass("mp-cfg-dock-bar")(
+          div.cssClass("mp-dock-bar")(
             button
-              .cssClass("mp-cfg-dock-toggle")
+              .cssClass("mp-dock-toggle")
               .aria("expanded", expanded.toString)
               .aria("label", if lang == Language.Cs then "Zobrazit detail ceny" else "Show price details")
               .onClick(ctrl.toggleDock)(
                 renderDockPrice(ctrl, status, lang),
-                span.cssClass("mp-cfg-dock-chevron")(Icons(if expanded then Icons.Icon.ChevronDown else Icons.Icon.ChevronUp, 18)),
+                span.cssClass("mp-dock-chevron")(Icons(if expanded then Icons.Icon.ChevronDown else Icons.Icon.ChevronUp, 18)),
               ),
             readyOpt match
               case Some(res) =>
                 host match
                   case sf: ConfiguratorHost.Storefront =>
-                    addToCartButton(ctrl, feedback, "mp-cfg-dock-cta", compactLabel = true, sf.onAddToCart(d, res))
+                    addToCartButton(ctrl, feedback, "mp-dock-cta", compactLabel = true, sf.onAddToCart(d, res))
                   case ConfiguratorHost.Calculator(_, onRequestEmailOrder) =>
                     button
-                      .cssClass("mp-btn mp-btn-primary mp-cfg-dock-cta")
+                      .cssClass("mp-btn mp-btn-primary mp-dock-cta")
                       .onClick(onRequestEmailOrder(d, res))(Icons(Icons.Icon.Mail, 17), span(ctrl.i18n.t("cfg-dock-email")))
               case None =>
                 button
-                  .cssClass("mp-btn mp-btn-primary mp-cfg-dock-cta")
+                  .cssClass("mp-btn mp-btn-primary mp-dock-cta")
                   .disabled(true)(Icons(Icons.Icon.Cart, 18), span(ctrl.i18n.t("cfg-dock-add"))),
           ),
         ),
@@ -1489,14 +1489,14 @@ object ConfiguratorView:
       status match
         case QuoteStatus.Loading =>
           UI.fragment(
-            span(ctrl.i18n.t("cfg-quote-gross")).cssClass("mp-cfg-dock-label"),
-            span(ctrl.i18n.t("cfg-quote-calculating")).cssClass("mp-cfg-dock-price").style(Style.color(inkMuted).fontSize(15.px)),
+            span(ctrl.i18n.t("cfg-quote-gross")).cssClass("mp-dock-label"),
+            span(ctrl.i18n.t("cfg-quote-calculating")).cssClass("mp-dock-price").style(Style.color(inkMuted).fontSize(15.px)),
           )
         case QuoteStatus.Failed(err) =>
           UI.fragment(
-            span(ctrl.i18n.t("cfg-errors-title")).cssClass("mp-cfg-dock-label").style(Style.color(rose)),
+            span(ctrl.i18n.t("cfg-errors-title")).cssClass("mp-dock-label").style(Style.color(rose)),
             span(ctrl.i18n.t("cfg-dock-fix", Dict("count" -> quoteErrors(err).size.toString)))
-              .cssClass("mp-cfg-dock-price")
+              .cssClass("mp-dock-price")
               .style(Style.color(roseInk).fontSize(15.px)),
           )
         case QuoteStatus.Ready(res) =>
@@ -1504,9 +1504,9 @@ object ConfiguratorView:
           val qCur = q.currency
           val hasSavings = res.pricing.savingsNet.exists(_.value > BigDecimal(0))
           UI.fragment(
-            span(ctrl.i18n.t("cfg-quote-gross")).cssClass("mp-cfg-dock-label"),
+            span(ctrl.i18n.t("cfg-quote-gross")).cssClass("mp-dock-label"),
             div.style(Style.row.align(Alignment.center).gap(8.px).minWidth(0.px))(
-              span(formatMoney(q.grossTotal, qCur, lang)).cssClass("mp-cfg-dock-price"),
+              span(formatMoney(q.grossTotal, qCur, lang)).cssClass("mp-dock-price"),
               res.pricing.walkInBaseQuote match
                 case Some(walkIn) if hasSavings =>
                   span(formatMoney(walkIn.grossTotal, qCur, lang)).cssClass("mp-hide-sm").style(smallText.strikethrough)
@@ -1517,7 +1517,7 @@ object ConfiguratorView:
                 "cfg-dock-unit",
                 Dict("unit" -> formatMoney(unitNetOf(res), qCur, lang), "qty" -> q.quantity.value.toString),
               )
-            ).cssClass("mp-cfg-dock-sub"),
+            ).cssClass("mp-dock-sub"),
           ),
     )
 
@@ -1530,8 +1530,8 @@ object ConfiguratorView:
       host: ConfiguratorHost,
       feedback: CartFeedback,
   ): UI =
-    div.cssClass("mp-cfg-dock-sheet")(
-      div.cssClass("mp-cfg-dock-grabber"),
+    div.cssClass("mp-dock-sheet")(
+      div.cssClass("mp-dock-grabber"),
       div.style(rowBetween.gap(10.px))(
         h2(ctrl.i18n.t("cfg-quote-title")).style(sectionTitle.margin(0.px).fontSize(16.px)),
         div.style(Style.row.align(Alignment.center).gap(6.px))(
