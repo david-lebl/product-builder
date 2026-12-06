@@ -3,6 +3,7 @@ package mpbuilder.app
 import kyo.*
 import kyo.test.*
 import mpbuilder.app.http.HttpConfig
+import mpbuilder.notifications.templates.BrandingSettings
 import mpbuilder.catalog.*
 import mpbuilder.catalog.sample.SampleCatalog
 import mpbuilder.platform.PostgresTestSupport
@@ -22,9 +23,9 @@ class ProdRuntimeSpec extends Test[Any]:
         cfg      = ProdConfig(
                      http = HttpConfig(host = "127.0.0.1", port = 0),
                      db = dbCfg,
-                     blobDir = blobDir,
-                     blobPublicBaseUrl = "/api/v1/blobs",
-                     mail = ProdMailMode.Log,
+                     blobs = BlobConfig(dir = blobDir),
+                     mail = MailConfig(ProdMailMode.Log),
+                     branding = BrandingSettings(),
                    )
         _       <- Scope.run {
                      for

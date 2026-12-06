@@ -18,9 +18,10 @@ class DevConfigSpec extends Test[Any]:
         assert(cfg.http.corsOrigin == "*")
         assert(cfg.blobPublicBaseUrl == "/api/v1/blobs")
         assert(cfg.companyRegistry == CompanyRegistryMode.Ares)
-        assert(cfg.mail == DevMailMode.Log)
-        assert(cfg.mailAllowSuffixes.isEmpty)
+        assert(cfg.mail.mode == DevMailMode.Log)
+        assert(cfg.mail.allowSuffixes.isEmpty)
         assert(cfg.branding.accountUrl.isEmpty)
+        assert(cfg == MemoryConfig())
       }
     }
 
@@ -29,7 +30,7 @@ class DevConfigSpec extends Test[Any]:
         "PORT"             -> "9090",
         "COMPANY_REGISTRY" -> "sample",
         "MAIL"             -> "file",
-        "MAIL_DIR"         -> "/tmp/dev-mail",
+        "MAIL_DIR"         -> "/tmp/dev-mail"
       )
       val smtpEnv = Map(
         "MAIL"                -> "smtp",
@@ -38,7 +39,7 @@ class DevConfigSpec extends Test[Any]:
         "SMTP_SECURITY"       -> "plain",
         "SMTP_PASSWORD"       -> "dev-secret",
         "MAIL_ALLOW_SUFFIXES" -> "@Local.Test, dev@example.com",
-        "STOREFRONT_URL"      -> "http://localhost:3000/",
+        "STOREFRONT_URL"      -> "http://localhost:3000/"
       )
       for
         fileRes <- Abort.run[String](MemoryConfig.fromEnv(fileEnv))
@@ -47,12 +48,16 @@ class DevConfigSpec extends Test[Any]:
         val f = fileRes.value.get
         assert(f.http.port == 9090)
         assert(f.companyRegistry == CompanyRegistryMode.Sample)
-        assert(f.mail == DevMailMode.File(Paths.get("/tmp/dev-mail")))
+        assert(f.mail.mode == DevMailMode.File(Paths.get("/tmp/dev-mail")))
 
         val s = smtpRes.value.get
-        assert(s.mailAllowSuffixes == List("@local.test", "dev@example.com"))
+        assert(s.mail.allowSuffixes == List("@local.test", "dev@example.com"))
         assert(s.branding.accountUrl.contains("http://localhost:3000/#/account"))
-        assert(s.mail == DevMailMode.Smtp(mpbuilder.platform.mail.SmtpConfig("localhost", 1025, SmtpSecurity.Plain, password = Some("dev-secret"))))
+        assert(
+          s.mail.mode == DevMailMode.Smtp(
+            mpbuilder.platform.mail.SmtpConfig("localhost", 1025, SmtpSecurity.Plain, password = Some("dev-secret"))
+          )
+        )
         assert(!s.toString.contains("dev-secret"))
     }
   }
@@ -66,7 +71,8 @@ class DevConfigSpec extends Test[Any]:
         assert(cfg.db.password == "printcraft")
         assert(cfg.db.maxPoolSize == 10)
         assert(cfg.seedDemoData)
-        assert(cfg.mail == DevMailMode.Log)
+        assert(cfg.mail.mode == DevMailMode.Log)
+        assert(cfg == DevPostgresConfig())
         assert(!cfg.toString.contains("password=printcraft"))
         assert(cfg.toString.contains("password=***"))
       }
@@ -80,13 +86,13 @@ class DevConfigSpec extends Test[Any]:
         "MAIL"              -> "smtp",
         "SMTP_HOST"         -> "localhost",
         "SMTP_PORT"         -> "1025",
-        "SMTP_SECURITY"     -> "plain",
+        "SMTP_SECURITY"     -> "plain"
       )
       Abort.run[String](DevPostgresConfig.fromEnv(env)).map { res =>
         val cfg = res.value.get
         assert(cfg.db.url == "postgresql://127.0.0.1:5433/custom")
         assert(!cfg.seedDemoData)
-        assert(cfg.mail.isInstanceOf[DevMailMode.Smtp])
+        assert(cfg.mail.mode.isInstanceOf[DevMailMode.Smtp])
         assert(!cfg.toString.contains("local-secret"))
       }
     }

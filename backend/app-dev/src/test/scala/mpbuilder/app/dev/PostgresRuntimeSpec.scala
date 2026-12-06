@@ -53,7 +53,7 @@ class PostgresRuntimeSpec extends Test[Any]:
     val sf = rt.storefront
     val bo = rt.backoffice
     for
-      _       <- DevRuntime.seedDemoIfEmpty(rt.db, rt.identity)
+      _       <- DemoSeeder.seedIfEmpty(rt.db, rt.identity)
       admin   <- bo.loginStaff(adminEmail, staffPass)
       seeded  <- bo.listOrders(admin.session.token, OrderFilter())
       cat     <- sf.getCatalog
@@ -106,7 +106,7 @@ class PostgresRuntimeSpec extends Test[Any]:
         second  <- Scope.run {
                      runtime(cfg, blobDir).map { rt =>
                        for
-                         _     <- DevRuntime.seedDemoIfEmpty(rt.db, rt.identity) // must be a no-op now
+                         _     <- DemoSeeder.seedIfEmpty(rt.db, rt.identity) // must be a no-op now
                          admin <- rt.backoffice.loginStaff(adminEmail, staffPass)
                          order <- rt.backoffice.getOrder(admin.session.token, first.orderId)
                          all   <- rt.backoffice.listOrders(admin.session.token, OrderFilter())

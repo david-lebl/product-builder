@@ -14,6 +14,6 @@ object ProdMain extends KyoApp:
       cfg <- ProdConfig.load
       _   <- Log.info(s"Starting production server: $cfg")
       rt  <- PostgresRuntime.prod(cfg)
-      _   <- AppServer.run(rt, cfg.http, cfg.artworkPolicy, cfg.uploadRateLimit, cfg.sessionRateLimit)
+      _   <- AppServer.run(rt, cfg.http)
     yield ()
   }

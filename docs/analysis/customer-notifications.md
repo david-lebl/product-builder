@@ -136,7 +136,7 @@ at checkout), so mails come in the language the customer shopped in.
 | `RecordingEmailSender` | `sample` | tests and the in-memory runtime: keeps sent mails in memory |
 | `SmtpEmailSender` | `02-o-smtp` (JVM) | production SMTP (STARTTLS/TLS, auth). Locally against **Mailpit** (`docker compose up -d mailpit`, UI on <http://localhost:8025>) |
 
-Selected on the server with `--mail=log|file|smtp` (see `docs/running-the-platform.md`).
+Selected on the server with `MAIL=log|file|smtp` (prod: `log|smtp`) (see `docs/running-the-platform.md`).
 
 ## Delivery stack (PRs)
 

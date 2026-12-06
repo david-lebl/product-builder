@@ -49,9 +49,9 @@ Adapters live inside their owning bounded context and implement or drive its por
 - **Conventions for every platform client:**
   1. **Clean Kyo API:** Trait methods return `A < (Async & Abort[PlatformError])` (or `A < Async` when infallible by contract, like `Database.run`), never raw Java exceptions or `Future`s.
   2. **Typed errors:** Classify transport failures into a small domain-agnostic error type (e.g. `MailError(message, permanent)` distinguishing 5xx permanent rejections from 4xx/network/auth transient failures, or `DbError`).
-  3. **`*Config` with `fromEnv`:** Provide a case class with redacted `toString` for secrets and a companion `fromEnv(overrides: Map[String, String] = Map.empty)(using Frame): XConfig < (Sync & Abort[String])`. Read credentials (`*_PASSWORD`, `*_TOKEN`, `*_KEY`, `*_USER`) from the environment only so secrets never appear in CLI flags or process lists.
+  3. **Plain typed `*Config`:** Provide a case class with defaults and a redacted `toString` for secrets. Platform and adapter configs know nothing about environment variables: the env-var → config mapping lives in ONE place, `mpbuilder.app.ConfigReaders` (`backend/app`), built with `mpbuilder.platform.config.EnvReader` (typed via Kyo's `System.Parser`, error-accumulating `EnvReader.product[Config]`). Read credentials (`*_PASSWORD`, `*_TOKEN`, `*_KEY`, `*_USER`) from the environment only so secrets never appear in CLI flags or process lists.
   4. **Local-dev implementation:** Where useful, provide a zero-external-dependency local implementation alongside the production one (e.g. `FileDropMailClient` alongside `SmtpClient`).
-  5. **Tests in `backend/platform`:** Verify protocol handling, error classification, and `*Config.fromEnv` directly in `backend/platform` (e.g. fake local socket server for SMTP, temp directory for file-drop).
+  5. **Tests in `backend/platform`:** Verify protocol handling, and error classification directly in `backend/platform` (env parsing is tested in `backend/app`'s `ConfigReadersSpec`) (e.g. fake local socket server for SMTP, temp directory for file-drop).
 
 ## Decision Checklist
 

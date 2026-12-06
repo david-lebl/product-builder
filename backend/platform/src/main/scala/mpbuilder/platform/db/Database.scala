@@ -2,7 +2,6 @@ package mpbuilder.platform
 package db
 
 import kyo.*
-import mpbuilder.platform.config.EnvReader
 
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
@@ -30,35 +29,6 @@ final case class DbConfig(
   override def toString: String =
     val safeUrl = url.replaceFirst("://([^:/@]+):([^@]+)@", "://$1:***@")
     s"DbConfig($safeUrl, user=$user, password=***, maxPoolSize=$maxPoolSize)"
-
-object DbConfig:
-  /** Reader for `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD`, `DATABASE_POOL_SIZE`.
-    *
-    * When `defaultUrl` is `None` (production), `DATABASE_URL` is required.
-    */
-  def reader(
-      defaultUrl: Option[String] = None,
-      defaultUser: String = "printcraft",
-      defaultPassword: String = "printcraft",
-      defaultPoolSize: Int = 10,
-  ): EnvReader[DbConfig] =
-    val urlReader = defaultUrl match
-      case Some(d) => EnvReader.withDefault("DATABASE_URL", d)
-      case None    => EnvReader.required("DATABASE_URL", "e.g. postgresql://localhost:5432/printcraft")
-    EnvReader.map4(
-      urlReader,
-      EnvReader.withDefault("DATABASE_USER", defaultUser),
-      EnvReader.withDefault("DATABASE_PASSWORD", defaultPassword),
-      EnvReader.positiveInt("DATABASE_POOL_SIZE", defaultPoolSize),
-    )(DbConfig.apply)
-
-  /** Reads `DATABASE_URL` (required), `DATABASE_USER`, `DATABASE_PASSWORD`, `DATABASE_POOL_SIZE` from `env`. */
-  def fromEnv(env: Map[String, String])(using Frame): DbConfig < Abort[String] =
-    reader().parse(env)
-
-  /** Reads `DATABASE_URL` (required), `DATABASE_USER`, `DATABASE_PASSWORD`, `DATABASE_POOL_SIZE` from `sys.env`. */
-  def fromEnv(using Frame): DbConfig < (Sync & Abort[String]) =
-    reader().load
 
 /** Infrastructure-level database errors (confined to platform & `02-o-db` adapters). */
 enum DbError(val message: String):

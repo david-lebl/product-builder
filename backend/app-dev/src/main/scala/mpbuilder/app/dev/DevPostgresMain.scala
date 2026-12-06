@@ -13,6 +13,6 @@ object DevPostgresMain extends KyoApp:
       cfg <- DevPostgresConfig.load
       _   <- Log.info(s"Starting dev PostgreSQL server: $cfg")
       rt  <- DevRuntime.postgres(cfg).mapAbort(_.message)
-      _   <- AppServer.run(rt, cfg.http, cfg.artworkPolicy, cfg.uploadRateLimit, cfg.sessionRateLimit)
+      _   <- AppServer.run(rt, cfg.http)
     yield ()
   }

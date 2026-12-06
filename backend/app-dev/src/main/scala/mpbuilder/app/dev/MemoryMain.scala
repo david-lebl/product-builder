@@ -11,6 +11,6 @@ object MemoryMain extends KyoApp:
       cfg <- MemoryConfig.load
       _   <- Log.info(s"Starting in-memory dev server: $cfg")
       rt  <- DevRuntime.memory(cfg)
-      _   <- AppServer.run(rt, cfg.http, cfg.artworkPolicy, cfg.uploadRateLimit, cfg.sessionRateLimit)
+      _   <- AppServer.run(rt, cfg.http)
     yield ()
   }

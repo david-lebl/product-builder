@@ -234,7 +234,7 @@ class PlatformE2ESpec extends Test[Any]:
   private def pgCfg(db: DbConfig) =
     DevPostgresConfig(
       db = db,
-      blobDir = tmpBlobDir,
+      blobs = BlobConfig(dir = tmpBlobDir),
       seedDemoData = true,
       companyRegistry = CompanyRegistryMode.Sample,
     )

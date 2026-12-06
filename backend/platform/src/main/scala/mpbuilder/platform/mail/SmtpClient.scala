@@ -5,7 +5,6 @@ import jakarta.mail.{Address, AuthenticationFailedException, Message, MessagingE
 import jakarta.mail.internet.{InternetAddress, MimeBodyPart, MimeMessage, MimeMultipart}
 import org.eclipse.angus.mail.smtp.{SMTPAddressFailedException, SMTPSendFailedException}
 import kyo.*
-import mpbuilder.platform.config.EnvReader
 
 import java.util.Properties
 
@@ -18,6 +17,12 @@ enum SmtpSecurity:
   /** No encryption — only for a local catcher such as Mailpit (port 1025). */
   case Plain
 
+  /** The conventional port for this security mode (587 / 465 / 25). */
+  def defaultPort: Int = this match
+    case StartTls => 587
+    case Tls      => 465
+    case Plain    => 25
+
 final case class SmtpConfig(
     host: String,
     port: Int = 587,
@@ -29,43 +34,6 @@ final case class SmtpConfig(
 ):
   override def toString: String =
     s"SmtpConfig($host:$port, $security, user=${username.getOrElse("-")}, password=${password.fold("-")(_ => "***")})"
-
-object SmtpConfig:
-  /** Composable reader for `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USER`, `SMTP_PASSWORD`. */
-  val reader: EnvReader[SmtpConfig] =
-    val securityReader = EnvReader.oneOf("SMTP_SECURITY", SmtpSecurity.StartTls)(
-      "starttls" -> SmtpSecurity.StartTls,
-      "tls"      -> SmtpSecurity.Tls,
-      "smtps"    -> SmtpSecurity.Tls,
-      "plain"    -> SmtpSecurity.Plain,
-    )
-    EnvReader.map5(
-      EnvReader.required("SMTP_HOST"),
-      securityReader,
-      EnvReader.portOpt("SMTP_PORT"),
-      EnvReader.optional("SMTP_USER"),
-      EnvReader.optional("SMTP_PASSWORD"),
-    ) { (host, security, portOpt, user, pass) =>
-      val defaultPort = security match
-        case SmtpSecurity.Tls      => 465
-        case SmtpSecurity.Plain    => 25
-        case SmtpSecurity.StartTls => 587
-      SmtpConfig(
-        host = host,
-        port = portOpt.getOrElse(defaultPort),
-        security = security,
-        username = user,
-        password = pass,
-      )
-    }
-
-  /** Reads `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USER`, `SMTP_PASSWORD` from `env`. */
-  def fromEnv(env: Map[String, String])(using Frame): SmtpConfig < Abort[String] =
-    reader.parse(env)
-
-  /** Reads `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USER`, `SMTP_PASSWORD` from `sys.env`. */
-  def fromEnv(using Frame): SmtpConfig < (Sync & Abort[String]) =
-    reader.load
 
 /** Production mail delivery over SMTP (Jakarta Mail / Angus): one `multipart/alternative` message (text + HTML) per
   * call. Rejections the server reports as permanent (5xx on a recipient or the message) carry `permanent = true`;

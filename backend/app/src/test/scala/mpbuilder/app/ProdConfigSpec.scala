@@ -19,10 +19,9 @@ class ProdConfigSpec extends Test[Any]:
         assert(cfg.http.corsOrigin == "*")
         assert(cfg.db.url == "postgresql://postgres:5432/printcraft")
         assert(cfg.db.maxPoolSize == 10)
-        assert(cfg.blobDir == Paths.get("./data/blobs"))
-        assert(cfg.blobPublicBaseUrl == "/api/v1/blobs")
-        assert(cfg.mail == ProdMailMode.Log)
-        assert(cfg.mailAllowSuffixes.isEmpty)
+        assert(cfg.blobs == BlobConfig(Paths.get("./data/blobs"), "/api/v1/blobs"))
+        assert(cfg.mail.mode == ProdMailMode.Log)
+        assert(cfg.mail.allowSuffixes.isEmpty)
         assert(cfg.branding.accountUrl.isEmpty)
       }
     }
@@ -48,19 +47,19 @@ class ProdConfigSpec extends Test[Any]:
         "MAIL_FROM_NAME"       -> "PrintCraft Staging",
         "MAIL_REPLY_TO"        -> "",
         "STOREFRONT_URL"       -> "   ",
-        "MAIL_ALLOW_SUFFIXES"  -> " @Company.CZ, tester@gmail.com , , @company.cz ",
+        "MAIL_ALLOW_SUFFIXES"  -> " @Company.CZ, tester@gmail.com , , @company.cz "
       )
       Abort.run[String](ProdConfig.fromEnv(env)).map { res =>
         val cfg = res.value.get
         assert(cfg.http.corsOrigin == "https://shop.example.com")
         assert(cfg.db.maxPoolSize == 16)
-        assert(cfg.blobDir == Paths.get("/data/blobs"))
-        assert(cfg.mailAllowSuffixes == List("@company.cz", "tester@gmail.com"))
-        assert(cfg.emailEnvelope.from.email.value == "orders@staging.example.com")
-        assert(cfg.emailEnvelope.from.name.contains("PrintCraft Staging"))
-        assert(cfg.emailEnvelope.replyTo.isEmpty)
+        assert(cfg.blobs.dir == Paths.get("/data/blobs"))
+        assert(cfg.mail.allowSuffixes == List("@company.cz", "tester@gmail.com"))
+        assert(cfg.mail.envelope.from.email.value == "orders@staging.example.com")
+        assert(cfg.mail.envelope.from.name.contains("PrintCraft Staging"))
+        assert(cfg.mail.envelope.replyTo.isEmpty)
         assert(cfg.branding.accountUrl.isEmpty)
-        cfg.mail match
+        cfg.mail.mode match
           case ProdMailMode.Smtp(smtp) =>
             assert(smtp.host == "smtp.resend.com")
             assert(smtp.port == 587)
@@ -86,16 +85,25 @@ class ProdConfigSpec extends Test[Any]:
 
     "rejects missing DATABASE_URL, unknown MAIL modes (including file), and invalid settings" in {
       for
-        noDb       <- Abort.run[String](ProdConfig.fromEnv(Map.empty))
-        fileMail   <- Abort.run[String](ProdConfig.fromEnv(baseEnv + ("MAIL" -> "file")))
-        multiCors  <- Abort.run[String](ProdConfig.fromEnv(baseEnv + ("CORS_ORIGINS" -> "https://a.test,https://b.test")))
+        noDb      <- Abort.run[String](ProdConfig.fromEnv(Map.empty))
+        fileMail  <- Abort.run[String](ProdConfig.fromEnv(baseEnv + ("MAIL" -> "file")))
+        multiCors <- Abort.run[String](
+          ProdConfig.fromEnv(baseEnv + ("CORS_ORIGINS" -> "https://a.test,https://b.test"))
+        )
         badPort    <- Abort.run[String](ProdConfig.fromEnv(baseEnv + ("PORT" -> "not-a-port")))
+        portRange  <- Abort.run[String](ProdConfig.fromEnv(baseEnv + ("PORT" -> "70000")))
+        manyErrors <- Abort.run[String](ProdConfig.fromEnv(Map("PORT" -> "x", "MAIL" -> "smtp", "MAIL_FROM" -> "nope")))
         smtpNoHost <- Abort.run[String](ProdConfig.fromEnv(baseEnv + ("MAIL" -> "smtp")))
       yield
         assert(noDb.failure.exists(_.contains("DATABASE_URL")))
         assert(fileMail.failure.exists(_.contains("MAIL")))
         assert(multiCors.failure.exists(_.contains("CORS_ORIGINS")))
         assert(badPort.failure.exists(_.contains("PORT")))
+        assert(portRange.failure.exists(_.contains("1..65535")))
+        // every invalid variable is reported at once, not just the first
+        assert(
+          manyErrors.failure.exists(m => List("DATABASE_URL", "PORT", "SMTP_HOST", "MAIL_FROM").forall(m.contains))
+        )
         assert(smtpNoHost.failure.exists(_.contains("SMTP_HOST")))
     }
   }

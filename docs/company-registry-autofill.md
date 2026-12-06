@@ -63,7 +63,7 @@ A natural person's DIČ cannot be resolved (ARES cannot be searched by DIČ, and
 
 | Runtime | Registry |
 |---|---|
-| API server (`backend/app`) | `--company-registry=ares` (default): `CompanyRegistry.cached(AresCompanyRegistry())`; `--company-registry=sample`: offline fixtures |
+| API server (`backend/app`) | Production (`ProdMain`) always uses `CompanyRegistry.cached(AresCompanyRegistry())`; dev entrypoints read `COMPANY_REGISTRY=ares` (default) or `sample` (offline fixtures) |
 | `SampleShowcaseRuntime.make` (tests, default) | `SampleCompanyRegistry.registry` — the demo B2B accounts plus a few registry-only "prospects" (e.g. `28991125` Atelier Nova s.r.o., `11009918` dissolved) |
 | Static browser demo (GitHub Pages) | demo fixtures first, then the real ARES via `window.fetch` (`CompanyRegistry.orElse`) |
 

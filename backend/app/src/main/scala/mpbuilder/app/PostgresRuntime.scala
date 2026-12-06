@@ -13,22 +13,19 @@ import mpbuilder.identity.IdentityService
 import mpbuilder.identity.db.IdentityDb
 import mpbuilder.identity.wiring.IdentityWiring
 import mpbuilder.manufacturing.inmemory.InMemoryManufacturing
-import mpbuilder.notifications.{NotificationChannel, NotificationRenderer, NotificationSender, NotificationService}
+import mpbuilder.notifications.{NotificationRenderer, NotificationSender, NotificationService}
 import mpbuilder.notifications.db.NotificationsDb
-import mpbuilder.notifications.email.{EmailEnvelopeConfig, EmailNotificationSender}
 import mpbuilder.notifications.events.{CustomerNotificationHandler, DispatchMode}
 import mpbuilder.notifications.templates.{BrandingSettings, EmailNotificationRenderer}
 import mpbuilder.ordering.db.OrderingDb
 import mpbuilder.platform.blob.LocalFileBlobStorage
 import mpbuilder.platform.db.*
-import mpbuilder.platform.mail.{FilteredMailClient, SmtpClient}
+import mpbuilder.platform.mail.SmtpClient
 import mpbuilder.pricing.adapters.ManufacturingCapacityBridge
 import mpbuilder.pricing.db.PricingDb
 import mpbuilder.pricing.sample.{SampleAgreements, SampleCostSheets, SamplePricelist, SamplePromoCodes}
 import mpbuilder.shared.*
 import mpbuilder.storefront.StorefrontFacade
-
-import java.nio.file.Path
 
 /** PostgreSQL service assembly and catalog/pricing bootstrap seeder (shared by prod and dev-postgres). */
 object PostgresRuntime:
@@ -68,17 +65,6 @@ object PostgresRuntime:
             case other             => Abort.fail(s"database unavailable: $other")
           },
       )
-
-  def prodNotificationSender(
-      mode: ProdMailMode,
-      envelope: EmailEnvelopeConfig,
-      allowedSuffixes: List[String] = Nil,
-  ): NotificationSender =
-    mode match
-      case ProdMailMode.Log => NotificationSender.logging
-      case ProdMailMode.Smtp(cfg) =>
-        val client = FilteredMailClient.wrap(new SmtpClient(cfg), allowedSuffixes)
-        NotificationSender.byChannel(Map(NotificationChannel.Email -> new EmailNotificationSender(client, envelope)))
 
   def services(
       db: Database,
@@ -135,28 +121,25 @@ object PostgresRuntime:
       _       <- Log.info(s"Catalog/pricing bootstrap seeder: catalog=$catalog pricing=$pricing")
     yield (catalog, pricing)
 
-  /** Opens the Postgres pool, runs migrations, wires all production services, and bootstraps catalog/pricing if empty. */
+  /** Opens the Postgres pool, runs migrations and wires all services (seeding is up to the caller). */
   def init(
       dbConfig: DbConfig,
-      blobDir: Path,
-      blobPublicBaseUrl: String,
-      artworkPolicy: ArtworkStoragePolicy,
+      blobs: BlobConfig,
       companyRegistry: CompanyRegistry,
       notificationRenderer: NotificationRenderer,
       notificationSender: NotificationSender,
-      seedCatalogAndPricing: Boolean = true,
+      artworkPolicy: ArtworkStoragePolicy = ArtworkStoragePolicy.default,
   )(using Frame): PostgresServices < (Async & Scope & Abort[DbError]) =
     for
       db  <- Database.init(dbConfig, migrationSets)
       svc <- services(
                db,
-               new LocalFileBlobStorage(blobDir, Some(blobPublicBaseUrl), artworkPolicy.maxFileBytes),
+               new LocalFileBlobStorage(blobs.dir, Some(blobs.publicBaseUrl), artworkPolicy.maxFileBytes),
                artworkPolicy,
                companyRegistry,
                notificationRenderer,
                notificationSender,
              )
-      _   <- Effects.when(seedCatalogAndPricing)(seedCatalogAndPricingIfEmpty(db).unit)
     yield svc
 
   /** Full production runtime from [[ProdConfig]]: Postgres + local blobs + cached ARES + catalog/pricing bootstrap. */
@@ -165,12 +148,13 @@ object PostgresRuntime:
       registry <- CompanyRegistry.cached(AresCompanyRegistry())
       svc      <- init(
                     dbConfig = cfg.db,
-                    blobDir = cfg.blobDir,
-                    blobPublicBaseUrl = cfg.blobPublicBaseUrl,
-                    artworkPolicy = cfg.artworkPolicy,
+                    blobs = cfg.blobs,
                     companyRegistry = registry,
                     notificationRenderer = new EmailNotificationRenderer(cfg.branding),
-                    notificationSender = prodNotificationSender(cfg.mail, cfg.emailEnvelope, cfg.mailAllowSuffixes),
-                    seedCatalogAndPricing = true,
+                    notificationSender = cfg.mail.notificationSender {
+                      case ProdMailMode.Log        => None
+                      case ProdMailMode.Smtp(smtp) => Some(new SmtpClient(smtp))
+                    },
                   ).mapAbort(_.message)
+      _        <- seedCatalogAndPricingIfEmpty(svc.db)
     yield svc.toAppRuntime

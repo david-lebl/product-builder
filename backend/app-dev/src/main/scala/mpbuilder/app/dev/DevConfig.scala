@@ -2,10 +2,8 @@ package mpbuilder.app
 package dev
 
 import kyo.*
-import mpbuilder.api.server.RateLimit
+import mpbuilder.app.ConfigReaders.given
 import mpbuilder.app.http.HttpConfig
-import mpbuilder.artwork.ArtworkStoragePolicy
-import mpbuilder.notifications.email.EmailEnvelopeConfig
 import mpbuilder.notifications.templates.BrandingSettings
 import mpbuilder.platform.config.EnvReader
 import mpbuilder.platform.db.DbConfig
@@ -17,6 +15,7 @@ import java.nio.file.{Path, Paths}
 enum CompanyRegistryMode:
   /** The real ARES registry (cached). */
   case Ares
+
   /** Offline demo fixtures (`SampleCompanyRegistry`) — tests and air-gapped development. */
   case Sample
 
@@ -24,108 +23,79 @@ enum CompanyRegistryMode:
 enum DevMailMode:
   /** Written to the server log (default). */
   case Log
+
   /** Written as `.eml` + `.html` files into a folder, to open in a browser or mail client. */
   case File(dir: Path)
-  /** Sent over SMTP (e.g. local Mailpit catcher or staging relay). */
+
+  /** Sent over SMTP (e.g. a local Mailpit catcher). */
   case Smtp(config: SmtpConfig)
 
 private[dev] object DevConfigReaders:
-  val companyRegistry: EnvReader[CompanyRegistryMode] =
-    EnvReader.oneOf("COMPANY_REGISTRY", CompanyRegistryMode.Ares)(
+  def companyRegistry(using Frame): EnvReader[CompanyRegistryMode] =
+    EnvReader.oneOf("COMPANY_REGISTRY", "ares")(
       "ares"   -> CompanyRegistryMode.Ares,
-      "sample" -> CompanyRegistryMode.Sample,
+      "sample" -> CompanyRegistryMode.Sample
     )
 
-  val mail: EnvReader[DevMailMode] =
-    EnvReader.oneOf("MAIL", "log")("log" -> "log", "file" -> "file", "smtp" -> "smtp").flatMap {
-      case "log"  => EnvReader.succeed(DevMailMode.Log)
-      case "file" => EnvReader.path("MAIL_DIR", "./data/mail").map(DevMailMode.File(_))
-      case "smtp" => SmtpConfig.reader.map(DevMailMode.Smtp(_))
-    }
+  def mail(using Frame): EnvReader[MailConfig[DevMailMode]] =
+    ConfigReaders.mail(
+      "log"  -> EnvReader.succeed(DevMailMode.Log),
+      "file" -> EnvReader.withDefault("MAIL_DIR", Paths.get("./data/mail")).map(DevMailMode.File(_)),
+      "smtp" -> ConfigReaders.smtp.map(DevMailMode.Smtp(_))
+    )
 
-/** Configuration for zero-DB in-memory local API development (`MemoryMain`).
-  * Zero environment variables are required to run.
-  */
+/** Zero-DB in-memory local API development (`MemoryMain`); runs with no environment variables at all. */
 final case class MemoryConfig(
     http: HttpConfig = HttpConfig(),
-    blobPublicBaseUrl: String = "/api/v1/blobs",
+    blobPublicBaseUrl: String = BlobConfig().publicBaseUrl,
     companyRegistry: CompanyRegistryMode = CompanyRegistryMode.Ares,
-    mail: DevMailMode = DevMailMode.Log,
-    emailEnvelope: EmailEnvelopeConfig = EmailEnvelopeConfig(),
-    mailAllowSuffixes: List[String] = Nil,
-    branding: BrandingSettings = BrandingSettings(),
-    artworkPolicy: ArtworkStoragePolicy = ArtworkStoragePolicy.default,
-    uploadRateLimit: RateLimit = RateLimit.uploads,
-    sessionRateLimit: RateLimit = RateLimit.guestSessions,
-):
-  override def toString: String =
-    s"MemoryConfig(http=$http, companyRegistry=$companyRegistry, mail=$mail)"
+    mail: MailConfig[DevMailMode] = MailConfig(DevMailMode.Log),
+    branding: BrandingSettings = BrandingSettings()
+)
 
 object MemoryConfig:
-  val reader: EnvReader[MemoryConfig] =
-    EnvReader.map7(
-      ConfigReaders.http(),
-      EnvReader.withDefault("BLOB_PUBLIC_BASE_URL", "/api/v1/blobs"),
-      DevConfigReaders.companyRegistry,
-      DevConfigReaders.mail,
-      EmailEnvelopeConfig.reader,
-      ConfigReaders.mailAllowSuffixes,
-      ConfigReaders.branding,
-    )(MemoryConfig(_, _, _, _, _, _, _))
+  def reader(using Frame): EnvReader[MemoryConfig] =
+    EnvReader.product[MemoryConfig](
+      (
+        ConfigReaders.http,
+        ConfigReaders.blobs.map(_.publicBaseUrl),
+        DevConfigReaders.companyRegistry,
+        DevConfigReaders.mail,
+        ConfigReaders.branding
+      )
+    )
 
-  def fromEnv(env: Map[String, String])(using Frame): MemoryConfig < Abort[String] =
-    reader.parse(env)
+  def fromEnv(env: Map[String, String])(using Frame): MemoryConfig < Abort[String] = reader.parse(env)
 
-  def load(using Frame): MemoryConfig < (Sync & Abort[String]) =
-    reader.load
+  def load(using Frame): MemoryConfig < (Sync & Abort[String]) = reader.load
 
-/** Configuration for local PostgreSQL development (`DevPostgresMain`) with full demo seeding.
-  * Defaults to `postgresql://localhost:5432/printcraft` (matching root `docker-compose.yml`).
-  */
+/** Local PostgreSQL development (`DevPostgresMain`) with demo seeding; defaults match the root `docker-compose.yml`. */
 final case class DevPostgresConfig(
     http: HttpConfig = HttpConfig(),
-    db: DbConfig = DbConfig("postgresql://localhost:5432/printcraft", "printcraft", "printcraft"),
-    blobDir: Path = Paths.get("./data/blobs"),
-    blobPublicBaseUrl: String = "/api/v1/blobs",
+    db: DbConfig = DbConfig(DevPostgresConfig.DefaultLocalDbUrl, "printcraft", "printcraft"),
+    blobs: BlobConfig = BlobConfig(),
     seedDemoData: Boolean = true,
     companyRegistry: CompanyRegistryMode = CompanyRegistryMode.Ares,
-    mail: DevMailMode = DevMailMode.Log,
-    emailEnvelope: EmailEnvelopeConfig = EmailEnvelopeConfig(),
-    mailAllowSuffixes: List[String] = Nil,
-    branding: BrandingSettings = BrandingSettings(),
-    artworkPolicy: ArtworkStoragePolicy = ArtworkStoragePolicy.default,
-    uploadRateLimit: RateLimit = RateLimit.uploads,
-    sessionRateLimit: RateLimit = RateLimit.guestSessions,
-):
-  override def toString: String =
-    s"DevPostgresConfig(http=$http, db=$db, blobDir=$blobDir, seedDemoData=$seedDemoData, companyRegistry=$companyRegistry, mail=$mail)"
+    mail: MailConfig[DevMailMode] = MailConfig(DevMailMode.Log),
+    branding: BrandingSettings = BrandingSettings()
+)
 
 object DevPostgresConfig:
   val DefaultLocalDbUrl = "postgresql://localhost:5432/printcraft"
 
-  val reader: EnvReader[DevPostgresConfig] =
-    val core = EnvReader.map5(
-      ConfigReaders.http(),
-      DbConfig.reader(defaultUrl = Some(DefaultLocalDbUrl)),
-      EnvReader.path("BLOB_DIR", "./data/blobs"),
-      EnvReader.withDefault("BLOB_PUBLIC_BASE_URL", "/api/v1/blobs"),
-      EnvReader.boolean("SEED_DEMO_DATA", default = true),
-    )((_, _, _, _, _))
+  def reader(using Frame): EnvReader[DevPostgresConfig] =
+    EnvReader.product[DevPostgresConfig](
+      (
+        ConfigReaders.http,
+        ConfigReaders.db(defaultUrl = Some(DefaultLocalDbUrl)),
+        ConfigReaders.blobs,
+        EnvReader.withDefault("SEED_DEMO_DATA", true),
+        DevConfigReaders.companyRegistry,
+        DevConfigReaders.mail,
+        ConfigReaders.branding
+      )
+    )
 
-    val extra = EnvReader.map5(
-      DevConfigReaders.companyRegistry,
-      DevConfigReaders.mail,
-      EmailEnvelopeConfig.reader,
-      ConfigReaders.mailAllowSuffixes,
-      ConfigReaders.branding,
-    )((_, _, _, _, _))
+  def fromEnv(env: Map[String, String])(using Frame): DevPostgresConfig < Abort[String] = reader.parse(env)
 
-    core.zipWith(extra) { case ((http, db, blobDir, blobUrl, seed), (reg, mail, env, allow, brand)) =>
-      DevPostgresConfig(http, db, blobDir, blobUrl, seed, reg, mail, env, allow, brand)
-    }
-
-  def fromEnv(env: Map[String, String])(using Frame): DevPostgresConfig < Abort[String] =
-    reader.parse(env)
-
-  def load(using Frame): DevPostgresConfig < (Sync & Abort[String]) =
-    reader.load
+  def load(using Frame): DevPostgresConfig < (Sync & Abort[String]) = reader.load

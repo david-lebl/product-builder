@@ -1,12 +1,12 @@
 package mpbuilder.customers
-package wiring
+package dev
 
 import db.CustomersDb
 import kyo.*
 import mpbuilder.customers.sample.SampleCustomers
 import mpbuilder.platform.db.Database
 
-object CustomerWiring:
+object CustomerDevSeeder:
   /** Seeds the sample customer directory when no customer exists yet. Returns `true` when seeded. */
   def seedIfEmpty(db: Database): Boolean < Async =
     val repo = CustomersDb.repository(db)
