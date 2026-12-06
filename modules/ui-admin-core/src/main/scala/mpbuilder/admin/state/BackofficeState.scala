@@ -10,7 +10,7 @@ import mpbuilder.identity.*
 import mpbuilder.ordering.*
 import mpbuilder.pricing.*
 import mpbuilder.shared.*
-import mpbuilder.ui.components.{ArtworkComponents, BrowserPickedFile}
+import mpbuilder.ui.components.{ArtworkComponents, BrowserPickedFile, ToastState}
 import mpbuilder.ui.i18n.AppI18n
 
 enum AdminRoute:
@@ -87,7 +87,7 @@ final class BackofficeState(
     val pricingFocusTab: SignalRef[String],
     val pricingFocusCustomerId: SignalRef[Option[CustomerId]],
     val mobileNavOpen: SignalRef[Boolean],
-    val toast: SignalRef[Option[String]],
+    val toast: ToastState,
     val errorBanner: SignalRef[Option[String]],
     val busy: SignalRef[Boolean],
     val onRouteChange: AdminRoute => Unit < Sync,
@@ -142,8 +142,8 @@ final class BackofficeState(
         }
     }
 
-  def showToast(msg: String): Unit < Sync = toast.set(Some(msg))
-  def dismissToast: Unit < Sync           = toast.set(None)
+  def showToast(msg: String): Unit < Sync = toast.show(msg)
+  def dismissToast: Unit < Sync           = toast.dismiss
   def dismissError: Unit < Sync           = errorBanner.set(None)
 
   // ── Language ───────────────────────────────────────────────────────────────
@@ -903,7 +903,7 @@ object BackofficeState:
       priTabRef   <- Signal.initRef("simulator")
       priCustRef  <- Signal.initRef[Option[CustomerId]](None)
       mobNavRef   <- Signal.initRef(false)
-      toastRef    <- Signal.initRef[Option[String]](None)
+      toastRef    <- ToastState.init()
       errRef      <- Signal.initRef[Option[String]](None)
       busyRef     <- Signal.initRef(false)
       state        = new BackofficeState(
