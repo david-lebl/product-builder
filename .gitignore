@@ -10,14 +10,7 @@ target/
 !**/src/test/**/target/
 
 ### IntelliJ IDEA ###
-.idea/modules.xml
-.idea/modules/
-.idea/jarRepositories.xml
-.idea/compiler.xml
-.idea/libraries/
-.idea/sbt.xml
-.idea/copilot.data.migration.ask2agent.xml
-.idea/dataSources.xml
+.idea/
 *.iws
 *.iml
 *.ipr
