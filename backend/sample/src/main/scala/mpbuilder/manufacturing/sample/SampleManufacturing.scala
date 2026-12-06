@@ -1,8 +1,7 @@
 package mpbuilder.manufacturing.sample
 
-import mpbuilder.catalog.sample.SampleCatalog
 import mpbuilder.manufacturing.*
-import mpbuilder.manufacturing.core.{ManufacturingServiceLive, ProductionJob, ProductionJobRepository, ShopResourceRepository}
+import mpbuilder.manufacturing.wiring.{DefaultSpeedPolicies, InMemoryManufacturing, InMemoryProductionJobRepository, InMemoryShopResourceRepository}
 import mpbuilder.shared.*
 import kyo.*
 import java.time.{DayOfWeek, LocalTime}
@@ -11,8 +10,6 @@ import java.time.{DayOfWeek, LocalTime}
   * `SpeedAvailabilityPolicy` rules replicated from legacy `SampleManufacturing` + `SampleTierRestrictions`.
   */
 object SampleManufacturing:
-
-  import SampleCatalog.*
 
   // ── Employees ──────────────────────────────────────────────────────────────
   val empPrepressId: EmployeeId   = EmployeeId.unsafe("emp-1")
@@ -66,70 +63,19 @@ object SampleManufacturing:
   )
 
   // ── Unified Speed Availability Policies (from legacy SampleTierRestrictions) ─
-  val speedPolicies: List[SpeedAvailabilityPolicy] = List(
-    // Sheet & bound categories: Express max 2000 units, no custom embossing/foil rush dies
-    SpeedAvailabilityPolicy(businessCardsId, ManufacturingSpeed.Express, maxQuantity = Some(2000), blockedFinishOps = Set(FinishingOperation.EmbossingOrFoil)),
-    SpeedAvailabilityPolicy(flyersId, ManufacturingSpeed.Express, maxQuantity = Some(2000)),
-    SpeedAvailabilityPolicy(brochuresId, ManufacturingSpeed.Express, maxQuantity = Some(2000)),
-    SpeedAvailabilityPolicy(bookletsId, ManufacturingSpeed.Express, maxQuantity = Some(2000)),
-    SpeedAvailabilityPolicy(postcardsId, ManufacturingSpeed.Express, maxQuantity = Some(2000)),
-    SpeedAvailabilityPolicy(stickersId, ManufacturingSpeed.Express, maxQuantity = Some(2000)),
-    SpeedAvailabilityPolicy(calendarsId, ManufacturingSpeed.Express, maxQuantity = Some(2000)),
-    // Large format & packaging: Express max 500 units
-    SpeedAvailabilityPolicy(bannersId, ManufacturingSpeed.Express, maxQuantity = Some(500)),
-    SpeedAvailabilityPolicy(rollUpsId, ManufacturingSpeed.Express, maxQuantity = Some(500)),
-    SpeedAvailabilityPolicy(packagingId, ManufacturingSpeed.Express, maxQuantity = Some(500)),
-  )
-
-final class InMemoryProductionJobRepository(
-    ref: AtomicRef[Map[JobId, ProductionJob]],
-) extends ProductionJobRepository:
-
-  override def findById(id: JobId): Option[ProductionJob] < Async =
-    ref.get.map(_.get(id))
-
-  override def listActive: List[ProductionJob] < Async =
-    ref.get.map(_.values.filterNot(_.isAllWorkflowsCompleted).toList)
-
-  override def save(job: ProductionJob): Unit < Async =
-    ref.update(_ + (job.id -> job))
-
-final class InMemoryShopResourceRepository(
-    employeesRef: AtomicRef[Map[EmployeeId, Employee]],
-    machinesRef: AtomicRef[Map[MachineId, Machine]],
-    policiesRef: AtomicRef[Map[(CategoryId, ManufacturingSpeed), SpeedAvailabilityPolicy]],
-) extends ShopResourceRepository:
-
-  override def findEmployee(id: EmployeeId): Option[Employee] < Async =
-    employeesRef.get.map(_.get(id))
-
-  override def findMachine(id: MachineId): Option[Machine] < Async =
-    machinesRef.get.map(_.get(id))
-
-  override def listMachines: List[Machine] < Async =
-    machinesRef.get.map(_.values.toList)
-
-  override def findSpeedPolicy(categoryId: CategoryId, speed: ManufacturingSpeed): Option[SpeedAvailabilityPolicy] < Async =
-    policiesRef.get.map(_.get((categoryId, speed)))
+  val speedPolicies: List[SpeedAvailabilityPolicy] = DefaultSpeedPolicies.all
 
 object ManufacturingSampleWiring:
 
   def jobRepository: InMemoryProductionJobRepository < Sync =
-    AtomicRef.init(Map.empty[JobId, ProductionJob]).map(new InMemoryProductionJobRepository(_))
+    InMemoryManufacturing.jobRepository
 
   def resourceRepository(
       employees: List[Employee] = SampleManufacturing.employees,
       machines: List[Machine] = SampleManufacturing.machines,
       policies: List[SpeedAvailabilityPolicy] = SampleManufacturing.speedPolicies,
   ): InMemoryShopResourceRepository < Sync =
-    for
-      eRef <- AtomicRef.init(employees.map(e => e.id -> e).toMap)
-      mRef <- AtomicRef.init(machines.map(m => m.id -> m).toMap)
-      pRef <- AtomicRef.init(policies.map(p => (p.categoryId, p.speed) -> p).toMap)
-    yield new InMemoryShopResourceRepository(eRef, mRef, pRef)
+    InMemoryManufacturing.resourceRepository(employees, machines, policies)
 
   def service(eventBus: EventBus): ManufacturingService < Sync =
-    for
-      jobs      <- jobRepository
-      resources <- resourceRepository()
-    yield ManufacturingServiceLive.make(jobs, resources, eventBus)
+    InMemoryManufacturing.service(eventBus, SampleManufacturing.employees, SampleManufacturing.machines, SampleManufacturing.speedPolicies)

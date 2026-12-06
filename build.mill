@@ -60,6 +60,11 @@ val smtpDeps = Seq(
   mvn"org.eclipse.angus:angus-mail:2.0.5",
 )
 
+// JVM-only HOCON configuration (Typesafe Config, zero transitive dependencies).
+val configDeps = Seq(
+  mvn"com.typesafe:config:1.4.3",
+)
+
 // Throwaway PostgreSQL containers for persistence tests (kyo-pod drives Docker/Podman directly).
 val dbTestDeps = Seq(
   mvn"io.getkyo::kyo-pod::${kyoVersion}",

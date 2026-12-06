@@ -8,7 +8,8 @@ import mpbuilder.catalog.sample.CatalogSampleWiring
 import mpbuilder.customers.{CompanyRegistry, CustomerService}
 import mpbuilder.customers.sample.{CustomerSampleWiring, SampleCompanyRegistry}
 import mpbuilder.identity.IdentityService
-import mpbuilder.identity.sample.{IdentitySampleWiring, InMemoryOtpInbox, NotificationOtpDelivery}
+import mpbuilder.identity.sample.{IdentitySampleWiring, InMemoryOtpInbox}
+import mpbuilder.identity.wiring.NotificationOtpDelivery
 import mpbuilder.manufacturing.ManufacturingService
 import mpbuilder.manufacturing.sample.ManufacturingSampleWiring
 import mpbuilder.notifications.{NotificationRenderer, NotificationSender, NotificationService}

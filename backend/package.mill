@@ -94,6 +94,60 @@ object `package` extends Module {
     object `01-c-core` extends DomainCoreModule
   }
 
+  /** Catalog & pricing bootstrap seed data ONLY (zero demo users, customers, orders, or artwork).
+    * Cross-compiled so both production (`backend.app`) and `backend.sample` share the exact same catalog/pricing fixtures.
+    */
+  object `seed-catalog` extends Module {
+    private def dir = moduleDir
+    object jvm extends BackendJvmModule {
+      def baseDir = dir
+      def moduleDeps = Seq(
+        shared.jvm,
+        catalog.`01-c-core`.jvm,
+        pricing.`01-c-core`.jvm,
+      )
+    }
+    object js extends BackendJsModule {
+      def baseDir = dir
+      def moduleDeps = Seq(
+        shared.js,
+        catalog.`01-c-core`.js,
+        pricing.`01-c-core`.js,
+      )
+    }
+  }
+
+  /** Cross-context ACL bridges & temporary in-memory manufacturing wiring shared by `backend.app` and `backend.sample`. */
+  object `app-wiring` extends Module {
+    private def dir = moduleDir
+    object jvm extends BackendJvmModule {
+      def baseDir = dir
+      def moduleDeps = Seq(
+        shared.jvm,
+        catalog.`01-c-core`.jvm,
+        pricing.`01-c-core`.jvm,
+        customers.`01-c-core`.jvm,
+        identity.`01-c-core`.jvm,
+        manufacturing.`01-c-core`.jvm,
+        backend.notifications.`01-c-core`.jvm,
+        `seed-catalog`.jvm,
+      )
+    }
+    object js extends BackendJsModule {
+      def baseDir = dir
+      def moduleDeps = Seq(
+        shared.js,
+        catalog.`01-c-core`.js,
+        pricing.`01-c-core`.js,
+        customers.`01-c-core`.js,
+        identity.`01-c-core`.js,
+        manufacturing.`01-c-core`.js,
+        backend.notifications.`01-c-core`.js,
+        `seed-catalog`.js,
+      )
+    }
+  }
+
   /** Sample data, in-memory adapters, cross-context ACL bridges & standalone showcase runtime. */
   object sample extends Module {
     private def dir = moduleDir
@@ -113,6 +167,8 @@ object `package` extends Module {
         backend.storefront.jvm,
         backend.backoffice.jvm,
         design.`01-c-core`.jvm,
+        `seed-catalog`.jvm,
+        `app-wiring`.jvm,
       )
       object test extends CoreTests
     }
@@ -132,6 +188,8 @@ object `package` extends Module {
         backend.storefront.js,
         backend.backoffice.js,
         design.`01-c-core`.js,
+        `seed-catalog`.js,
+        `app-wiring`.js,
       )
     }
   }
@@ -177,10 +235,10 @@ object `package` extends Module {
     }
   }
 
-  /** Bottom infrastructure (JVM): kyo-sql PostgreSQL pool, schema migrations, local blob storage, SMTP mail client. */
+  /** Bottom infrastructure (JVM): kyo-sql PostgreSQL pool, schema migrations, local blob storage, SMTP mail client, HOCON config. */
   object platform extends BackendJvmModule {
     def moduleDeps = Seq(shared.jvm)
-    def mvnDeps = backendCoreDeps ++ dbDeps ++ smtpDeps
+    def mvnDeps = backendCoreDeps ++ dbDeps ++ smtpDeps ++ jsonDeps ++ configDeps
     object test extends CoreTests {
       def mvnDeps = backendTestDeps ++ dbTestDeps
     }
@@ -204,13 +262,26 @@ object `package` extends Module {
     }
   }
 
-  /** Composition root (JVM): `--storage=postgres|memory`, per-context Postgres wiring, DB seeder & server Main. */
-  object app extends BackendJvmModule {
+  /** Shared HTTP server assembly & runtime lifecycle (no Postgres, no sample, no config loading). */
+  object `app-server` extends BackendJvmModule {
     def moduleDeps = Seq(
       backend.storefront.`02-i-http`,
       backend.backoffice.`02-i-http`,
+      backend.notifications.`01-c-core`.jvm,
+    )
+    def mvnDeps = backendCoreDeps ++ httpDeps
+    object test extends CoreTests
+  }
+
+  /** Production composition root (JVM): PostgreSQL + LocalFileBlobStorage + ARES + SMTP/Log mail + catalog/pricing seed ONLY.
+    * Zero dependency on `backend.sample`.
+    */
+  object app extends BackendJvmModule {
+    def moduleDeps = Seq(
+      `app-server`,
+      `app-wiring`.jvm,
+      `seed-catalog`.jvm,
       platform,
-      sample.jvm,
       catalog.`02-o-db`,
       pricing.`02-o-db`,
       customers.`02-o-db`,
@@ -220,9 +291,25 @@ object `package` extends Module {
       artwork.`02-o-db`,
       backend.notifications.`02-o-db`,
       backend.notifications.`02-o-email`,
+      backend.notifications.`02-o-templates`.jvm,
+      backend.notifications.`02-i-events`.jvm,
     )
     def mvnDeps = backendCoreDeps ++ dbDeps ++ httpDeps
-    def mainClass = Some("mpbuilder.app.Main")
+    def mainClass = Some("mpbuilder.app.ProdMain")
+    object test extends CoreTests {
+      def mvnDeps = backendTestDeps ++ dbTestDeps
+      def moduleDeps = super.moduleDeps ++ Seq(platform.test)
+    }
+  }
+
+  /** Local development composition root (JVM): `MemoryMain` (zero-DB showcase) & `DevPostgresMain` (local Postgres + full demo seed). */
+  object `app-dev` extends BackendJvmModule {
+    def moduleDeps = Seq(
+      app,
+      sample.jvm,
+    )
+    def mvnDeps = backendCoreDeps ++ dbDeps ++ httpDeps
+    def mainClass = Some("mpbuilder.app.dev.MemoryMain")
     object test extends CoreTests {
       def mvnDeps = backendTestDeps ++ dbTestDeps
       def moduleDeps = super.moduleDeps ++ Seq(`ui-http-client`.jvm, platform.test)
