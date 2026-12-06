@@ -115,7 +115,9 @@ final class StorefrontState(
              case AppRoute.Checkout(source) =>
                CheckoutSession.init(this, source).flatMap(s => checkoutSession.set(Some(s)))
              // A product page opens on every preset's default quantity & speed, with no prices of the previous one.
-             case AppRoute.ProductDetail(_) =>
+             // Re-entering the route already shown (e.g. the browser's `hashchange` echo) keeps the current prices
+             // because `route` does not change and `showProductDetail` will not re-run.
+             case AppRoute.ProductDetail(_) if prev != next =>
                presetQuantities.set(Map.empty).andThen(presetSpeeds.set(Map.empty))
                  .andThen(presetQuotes.set(Map.empty)).andThen(presetMatrices.set(Map.empty))
              case _ => Kyo.unit

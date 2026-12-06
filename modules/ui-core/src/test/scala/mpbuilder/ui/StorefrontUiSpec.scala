@@ -285,6 +285,14 @@ class StorefrontUiSpec extends Test[Any]:
             html    <- renderHtml(ui, appI18n)
             _       <- I18n.let(appI18n.handle)(state.addPresetToCart(catId, preset.id))
             cart    <- state.cart.get
+            // A same-route hashchange echo must not wipe the loaded quotes/matrices or quick-start selection.
+            matricesBefore <- state.presetMatrices.get
+            _              <- I18n.let(appI18n.handle)(state.navigate(AppRoute.ProductDetail(catId), syncHash = false))
+            quotesEcho     <- state.presetQuotes.get
+            matricesEcho   <- state.presetMatrices.get
+            qtysEcho       <- state.presetQuantities.get
+            // Leaving and re-entering the product page resets quick-start quantities.
+            _       <- I18n.let(appI18n.handle)(state.openCatalog)
             _       <- I18n.let(appI18n.handle)(state.openProductDetail(catId))
             reset   <- state.presetQuantities.get
           yield
@@ -294,6 +302,9 @@ class StorefrontUiSpec extends Test[Any]:
             assert(html.contains("mp-pd-qty"))
             assert(html.contains(s"${newQty.value} pcs"))
             assert(cart.exists(_.lines.exists(_.runQuantity == newQty)))
+            assert(quotesEcho == after)
+            assert(matricesEcho == matricesBefore && matricesEcho.nonEmpty)
+            assert(qtysEcho.get(preset.id).contains(newQty))
             assert(reset.isEmpty)
         }
       }
