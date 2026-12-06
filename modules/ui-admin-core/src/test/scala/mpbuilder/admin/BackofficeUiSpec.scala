@@ -574,6 +574,20 @@ class BackofficeUiSpec extends Test[Any]:
             resumedA  <- reloaded.auth.get
             resumedO  <- reloaded.orders.get
 
+            // 2b. The unified SPA booting into the storefront resumes auth but defers staff data to the first navigate
+            deferred  <- BackofficeState.init(
+                           boClient,
+                           i18n,
+                           initialRoute = AdminRoute.Orders,
+                           savedSession = savedTok,
+                           onSessionPersist = persist,
+                           loadRouteData = false,
+                         )
+            deferredA <- deferred.auth.get
+            deferredO <- deferred.orders.get
+            _         <- I18n.let(i18n.handle)(deferred.navigate(AdminRoute.Orders, syncHash = false))
+            loadedO   <- deferred.orders.get
+
             // 3. Logout revokes the session and clears persisted token
             _         <- I18n.let(i18n.handle)(reloaded.logout)
             afterOut  <- storedRef.get
@@ -601,6 +615,7 @@ class BackofficeUiSpec extends Test[Any]:
             assert(savedTok.isDefined)
             assert(resumedA.map(_.employee.email.value).contains("admin@printshop.cz"))
             assert(resumedO.nonEmpty)
+            assert(deferredA.isDefined && deferredO.isEmpty && loadedO.nonEmpty)
             assert(afterOut.isEmpty)
             assert(staleAuth.isEmpty)
             assert(cleared.isEmpty)
