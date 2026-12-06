@@ -384,7 +384,9 @@ final class StorefrontFacadeLive(
 
     for
       customerOpt <- resolveOptionalCustomer(sessionToken)
-      rawRows     <- Effects.traverse(sortedQtys) { qty =>
+      // One ID draw per matrix: the cell quotes are throw-away previews, each tagged `q-<n>-<row>.<speed>`.
+      matrixSeq   <- idSequence.next
+      rawRows     <- Async.foreach(sortedQtys.zipWithIndex, concurrency = PriceMatrixConcurrency) { case (qty, rowIdx) =>
                        val qtyCmd = cmd.copy(specs = cmd.specs.copy(quantity = qty))
                        catalogService.configure(qtyCmd).either.flatMap {
                          case Left(_) => Kyo.lift(Option.empty[(PriceMatrixRow, BigDecimal)])
@@ -393,7 +395,7 @@ final class StorefrontFacadeLive(
                            val materialIds  = prod.components.toList.map(_.material.id).toSet
                            val finishingOps = prod.components.toList.flatMap(_.finishes).flatMap(sf => StorefrontTranslators.toFinishingOperation(sf.finishType)).toSet
                            for
-                             speedResults <- Effects.traverse(orderedSpeeds) { speed =>
+                             speedResults <- Effects.traverse(orderedSpeeds.zipWithIndex) { case (speed, speedIdx) =>
                                                val subject = StorefrontTranslators.toPricingSubject(prod, speed)
                                                for
                                                  availRes <- manufacturingService
@@ -406,11 +408,10 @@ final class StorefrontFacadeLive(
                                                                  finishingOps = finishingOps,
                                                                )
                                                                .either
-                                                 qId      <- nextQuoteId
                                                  quote    <- pricingService
                                                                .quote(
                                                                  PriceQuoteCmd(
-                                                                   quoteId = qId,
+                                                                   quoteId = QuoteId.unsafe(s"q-$matrixSeq-$rowIdx.$speedIdx"),
                                                                    subject = subject,
                                                                    currency = pricingCurrency,
                                                                    customerId = customerOpt.map(_.id),
@@ -440,7 +441,7 @@ final class StorefrontFacadeLive(
                              Some((PriceMatrixRow(qty, cells, volMult, savingsVsSmallestPercent = None), exactUnitNet))
                        }
                      }
-      validRows    = rawRows.flatten
+      validRows    = rawRows.toList.flatten
       baselineUnit = validRows.headOption.map(_._2).getOrElse(BigDecimal(0))
       rowsWithSav  = validRows.zipWithIndex.map { case ((row, exactUnit), idx) =>
                        val savOpt =
@@ -1084,6 +1085,9 @@ final class StorefrontFacadeLive(
                          }
                      }
     yield options
+
+  /** Price-matrix rows (configure + 3 speed quotes each) evaluated in parallel; order is preserved. */
+  private val PriceMatrixConcurrency = 8
 
   /** Line ID used for quick-order lines in options / preview, so repeated previews don't consume the ID sequence. */
   private val quickPreviewLineId: OrderLineId = OrderLineId.unsafe("quick-preview")

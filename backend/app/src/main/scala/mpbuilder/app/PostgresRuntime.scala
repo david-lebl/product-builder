@@ -83,12 +83,16 @@ object PostgresRuntime:
       _             <- CustomerNotificationHandler
                          .register(bus, notifications, ordering.orders, ordering.checkoutOptions, DispatchMode.Background)
                          .orPanic
+      catalog       <- CatalogDb.service(db)
+      pricing       <- PricingDb.service(
+                         db,
+                         bus,
+                         manufacturing.currentCapacity.map(ManufacturingCapacityBridge.toDynamicPricingContext(_)),
+                       )
     yield
-      val catalog   = CatalogDb.service(db)
       val customers = CustomersDb.service(db, bus)
       val artwork   = ArtworkDb.service(db, bus, blobs, storagePolicy)
       val identity  = IdentityWiring.postgres(db, customers, bus, notificationRenderer, notificationSender)
-      val pricing   = PricingDb.service(db, bus, manufacturing.currentCapacity.map(ManufacturingCapacityBridge.toDynamicPricingContext(_)))
       val ids       = new PostgresIdSequence(db)
       PostgresServices(
         db,
