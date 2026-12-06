@@ -52,6 +52,7 @@ object Translations:
   val enFtl: String =
     """# Brand & Navigation
       |brand-name = PrintCraft Studio
+      |net-loading = Loading…
       |brand-tagline = Custom Print & Packaging
       |nav-catalog = Products
       |nav-builder = Configurator
@@ -99,7 +100,7 @@ object Translations:
       |detail-custom-cta = Configure from Scratch
       |detail-quick-order = Quick Order
       |detail-add-cart = Add to Cart
-      |detail-loading-price = Calculating...
+      |detail-loading-price = Loading prices…
       |detail-components-label = Components
       |detail-starting-specs = Default Specs
       |detail-not-found-title = Product not found
@@ -495,6 +496,7 @@ object Translations:
   val csFtl: String =
     """# Značka & Navigace
       |brand-name = PrintCraft Studio
+      |net-loading = Načítání…
       |brand-tagline = Zakázkový tisk a obaly
       |nav-catalog = Produkty
       |nav-builder = Konfigurátor
@@ -542,7 +544,7 @@ object Translations:
       |detail-custom-cta = Konfigurovat od začátku
       |detail-quick-order = Rychlá objednávka
       |detail-add-cart = Přidat do košíku
-      |detail-loading-price = Počítám cenu...
+      |detail-loading-price = Načítám ceny…
       |detail-components-label = Komponenty
       |detail-starting-specs = Výchozí specifikace
       |detail-not-found-title = Produkt nenalezen

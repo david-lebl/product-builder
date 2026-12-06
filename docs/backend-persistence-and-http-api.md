@@ -48,7 +48,7 @@ uses (only the raw transport differs).
 | `backend/backoffice/01-i-http-api` | JVM + JS | `mpbuilder.backoffice.http.api`: request DTOs, `BackofficeApiCodecs`, URL layout `BackofficeApi`. |
 | `backend/backoffice/02-i-http` | JVM | `BackofficeRoutes` — kyo-http routes bound to `BackofficeFacade` (70 routes, grouped per area). |
 | `backend/app` | JVM | Composition root (`KyoApp`): config, per-context Postgres wiring (`mpbuilder.<ctx>.wiring`), DB seeder, server assembly (`mpbuilder.app.http.ApiHttpServer`: both BFFs + system routes, OpenAPI, CORS). |
-| `modules/ui-http-client` | JVM + JS | `ApiCaller`, `HttpStorefrontFacade`, `HttpBackofficeFacade`, `HttpClients`; transport `PlatformHttpTransport` = kyo-http client (`scala-jvm`) / `window.fetch` (`scala-js`). |
+| `modules/ui-http-client` | JVM + JS | `ApiCaller`, `HttpStorefrontFacade`, `HttpBackofficeFacade`, `HttpClients`; transport `PlatformHttpTransport` = kyo-http client (`scala-jvm`) / `window.fetch` (`scala-js`); the default transport is counted in `HttpClients.activity` (drives the top progress bar, see [ui-loading-indicators.md](ui-loading-indicators.md)). |
 
 Manufacturing stays in-memory in both modes (deferred to its own chapter, per the roadmap).
 

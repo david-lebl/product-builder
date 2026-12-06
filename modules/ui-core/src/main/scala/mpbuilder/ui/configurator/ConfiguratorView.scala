@@ -7,7 +7,7 @@ import mpbuilder.artwork.*
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
-import mpbuilder.ui.components.{ArtworkComponents, BrowserPickedFile, ComboBox, CommonComponents, Controls, PriceMatrixView}
+import mpbuilder.ui.components.{ArtworkComponents, BrowserPickedFile, ComboBox, CommonComponents, Controls, LoadingIndicators, PriceMatrixView}
 import mpbuilder.ui.components.Icons
 import mpbuilder.ui.components.CommonComponents.*
 import mpbuilder.ui.theme.AppTheme.*
@@ -1191,9 +1191,7 @@ object ConfiguratorView:
       ),
       status match
         case QuoteStatus.Loading =>
-          div.style(Style.padding(24.px, 0.px).textAlign(TextAlign.center).color(inkMuted))(
-            ctrl.i18n.t("cfg-quote-calculating"),
-          )
+          quoteSkeleton(ctrl, withCtas = true)
         case QuoteStatus.Failed(err) =>
           quoteErrorBanner(ctrl, err)
         case QuoteStatus.Ready(res) =>
@@ -1203,6 +1201,18 @@ object ConfiguratorView:
             renderCtas(ctrl, host, d, res, feedback),
             renderQuoteFootnotes(ctrl, res, lang),
           ),
+    )
+
+  /** Quote panel placeholder: price block, savings line and (sidebar only) the CTA buttons' footprint. */
+  private def quoteSkeleton(ctrl: ConfiguratorController, withCtas: Boolean): UI =
+    div.style(Style.column.gap(14.px))(
+      LoadingIndicators.priceBlock(ctrl.i18n.t("cfg-quote-calculating")),
+      div.cssClass("mp-skel-stack").aria("hidden", "true")(
+        LoadingIndicators.block(100.pct, 12),
+        LoadingIndicators.block(70.pct, 12),
+        if withCtas then LoadingIndicators.block(100.pct, 44, "mp-skel-btn") else UI.empty,
+        if withCtas then LoadingIndicators.block(100.pct, 40, "mp-skel-btn") else UI.empty,
+      ),
     )
 
   private def currencySwitch(ctrl: ConfiguratorController, currency: Currency, lang: Language): UI =
@@ -1490,7 +1500,8 @@ object ConfiguratorView:
         case QuoteStatus.Loading =>
           UI.fragment(
             span(ctrl.i18n.t("cfg-quote-gross")).cssClass("mp-dock-label"),
-            span(ctrl.i18n.t("cfg-quote-calculating")).cssClass("mp-dock-price").style(Style.color(inkMuted).fontSize(15.px)),
+            LoadingIndicators.inlinePrice(ctrl.i18n.t("cfg-quote-calculating"), width = 110, height = 20),
+            span.cssClass("mp-skel mp-dock-sub").aria("hidden", "true").style(Style.width(90.px).height(10.px)),
           )
         case QuoteStatus.Failed(err) =>
           UI.fragment(
@@ -1544,7 +1555,7 @@ object ConfiguratorView:
       ),
       status match
         case QuoteStatus.Loading =>
-          div.style(Style.padding(16.px, 0.px).textAlign(TextAlign.center).color(inkMuted))(ctrl.i18n.t("cfg-quote-calculating"))
+          quoteSkeleton(ctrl, withCtas = false)
         case QuoteStatus.Failed(err) =>
           quoteErrorBanner(ctrl, err)
         case QuoteStatus.Ready(res) =>
