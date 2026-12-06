@@ -20,8 +20,8 @@ import kyo.test.*
 class BackofficeUiSpec extends Test[Any]:
 
   private def withSharedClients[A](
-      f: (StorefrontFacade, BackofficeClient) => A < (Abort[Any] & Async),
-  ): A < (Abort[Any] & Async) =
+      f: (StorefrontFacade, BackofficeClient) => A < (Abort[Any] & Async & Scope),
+  ): A < (Abort[Any] & Async & Scope) =
     SampleShowcaseRuntime.make().map { rt =>
       f(rt.storefront, BackofficeClient.fromFacade(rt.backoffice))
     }
@@ -170,6 +170,7 @@ class BackofficeUiSpec extends Test[Any]:
             boUi      <- I18n.let(i18n.handle)(BackofficeApp.render(boState))
             detHtml   <- renderHtml(boUi, i18n)
             _         <- I18n.let(i18n.handle)(sfState.refreshOrders)
+            _         <- sfState.settled
             sfOrders  <- sfState.orders.get
           yield {
             assert(conf.order.lines.head.productionNote.contains("Logo side is the front"))
@@ -487,7 +488,7 @@ class BackofficeUiSpec extends Test[Any]:
           for
             i18n    <- AdminTranslations.init(Language.En)
             sfState <- I18n.let(i18n.handle)(StorefrontState.init(sfClient, i18n))
-            boState <- BackofficeState.init(boClient, i18n, AdminRoute.Catalog, onDataMutated = () => sfState.refreshCatalog)
+            boState <- BackofficeState.init(boClient, i18n, AdminRoute.Catalog, onDataMutated = () => sfState.refreshCatalog.andThen(sfState.settled))
             boUi    <- I18n.let(i18n.handle)(BackofficeApp.render(boState, onBackToStorefront = None))
             _       <- I18n.let(i18n.handle)(boState.login("manager@printshop.cz", "staff1234"))
             _       <- I18n.let(i18n.handle)(boState.navigate(AdminRoute.Catalog))

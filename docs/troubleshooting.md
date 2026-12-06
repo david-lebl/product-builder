@@ -128,6 +128,32 @@ signal1.combineWith(signal2).map { case (a, b) => ... }
 
 ---
 
+### Every click freezes for seconds after opening a product page (real backend only)
+
+**Symptom:** Against the HTTP backend (`HttpStorefrontFacade`), opening a product detail page makes the whole UI
+unresponsive: further clicks (navigation, menu, cart) only take effect seconds later, all at once. The in-memory
+demo feels fine and JVM UI tests pass.
+
+**Cause:** Kyo UI's DOM backend (kyo-ui 1.0.0-RC7, `kyo/internal/DomBackend.scala`) runs **every** event handler
+(`onClick`, `onInput`, …) on ONE single-consumer drain fiber, sequentially, to preserve event ordering. A handler
+that awaits network I/O blocks every later event until it returns. `navigate` used to await all preset quotes and
+then all price matrices one by one.
+
+**Solution:** Event handlers only set signals (route, currency, preset selection, draft, …); loads are derived from
+them with `mpbuilder.ui.task.Loaders`, a thin layer over Kyo's structured concurrency: `latest(key)(load)` /
+`observe(key)(setup)` run `Signal.observe` on a scoped `Fiber.init`, so every key value gets its own `Scope`, which
+Kyo closes — interrupting that value's loads and waiting for them — before the next value starts. Superseded loads
+therefore never publish, and everything stops with the `Scope` that started it (`StorefrontState.init` and
+`ConfiguratorController.init` require one: `KyoApp`'s run, the calculator widget's `Scope.run`, a kyo-test leaf).
+Publish each result as it arrives. Tests await the loads with `state.settled` / `configurator.settled` instead of
+sleeping.
+
+**Files:** `modules/ui-core/src/main/scala/mpbuilder/ui/task/Loaders.scala`,
+`modules/ui-core/src/main/scala/mpbuilder/ui/storefront/AppState.scala`,
+`modules/ui-core/src/main/scala/mpbuilder/ui/configurator/ConfiguratorState.scala`
+
+---
+
 ## Agent Session Issues
 
 ### Agent cannot push to repository

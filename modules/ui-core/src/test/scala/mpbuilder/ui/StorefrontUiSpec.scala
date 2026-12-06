@@ -19,10 +19,14 @@ import kyo.test.*
 class StorefrontUiSpec extends Test[Any]:
 
   /** Boots a fresh isolated in-memory SampleShowcaseRuntime for a single test and hands over its storefront. */
-  private def withRuntime[A](f: ShowcaseRuntime => A < (Abort[Any] & Async)): A < (Abort[Any] & Async) =
+  private def withRuntime[A](f: ShowcaseRuntime => A < (Abort[Any] & Async & Scope)): A < (Abort[Any] & Async & Scope) =
     SampleShowcaseRuntime.make().map(f)
 
-  private def withClient[A](f: StorefrontFacade => A < (Abort[Any] & Async)): A < (Abort[Any] & Async) =
+  /** Polls `ref` until it holds a non-empty map (for state a background load is still filling in). */
+  private def awaitNonEmpty[K, V](ref: SignalRef[Map[K, V]]): Map[K, V] < Async =
+    ref.get.map(m => if m.nonEmpty then m else Async.sleep(1.millis).andThen(awaitNonEmpty(ref)))
+
+  private def withClient[A](f: StorefrontFacade => A < (Abort[Any] & Async & Scope)): A < (Abort[Any] & Async & Scope) =
     withRuntime(rt => f(rt.storefront))
 
   private def renderHtml(ui: UI, i18n: AppI18n): String < Async =
@@ -194,6 +198,7 @@ class StorefrontUiSpec extends Test[Any]:
             catId     = listings.head.categoryId
             cat       = catalog.categories(catId)
             _       <- I18n.let(appI18n.handle)(state.openProductDetail(catId))
+            _ <- state.settled
             quotes  <- state.presetQuotes.get
             ui      <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
             html    <- renderHtml(ui, appI18n)
@@ -221,6 +226,45 @@ class StorefrontUiSpec extends Test[Any]:
         }
       }
 
+      "Navigation never waits for route loads, and a superseded product page's late quotes never overwrite the newer one" in {
+        withClient { base =>
+          for
+            gate     <- Latch.init(1)
+            appI18n  <- Translations.init(Language.En)
+            catalog  <- base.getCatalog
+            listings <- base.listShowcaseListings
+            withPresets = listings.map(_.categoryId).distinct.filter(id =>
+                            catalog.categories.get(id).exists(c => c.enabled && c.presets.exists(ConfiguratorController.isPresetAvailable(_, catalog)))
+                          )
+            slowId    = withPresets(0)
+            fastId    = withPresets(1)
+            fastIds   = catalog.categories(fastId).presets.filter(ConfiguratorController.isPresetAvailable(_, catalog)).map(_.id).toSet
+            state    <- I18n.let(appI18n.handle)(StorefrontState.init(GatedStorefrontFacade(base, slowId, gate), appI18n))
+            // The slow product's quotes are held by the gate: navigating there must still return at once, and its
+            // presets show as loading …
+            _        <- Async.timeout(2.seconds)(I18n.let(appI18n.handle)(state.openProductDetail(slowId)))
+            slowView <- Async.timeout(2.seconds)(awaitNonEmpty(state.presetQuotes))
+            // … and so must the next navigation, which supersedes the slow page's load.
+            _        <- Async.timeout(2.seconds)(I18n.let(appI18n.handle)(state.openProductDetail(fastId)))
+            _        <- Async.timeout(10.seconds)(state.settled)
+            route    <- state.route.get
+            fastView <- state.presetQuotes.get
+            matrices <- state.presetMatrices.get
+            // Releasing the slow product's requests must not bring its quotes back.
+            _        <- gate.release
+            _        <- state.settled
+            after    <- state.presetQuotes.get
+          yield
+            assert(slowView.nonEmpty && slowView.values.forall(_ == QuoteStatus.Loading))
+            assert(route == AppRoute.ProductDetail(fastId))
+            assert(fastView.keySet == fastIds)
+            assert(fastView.values.forall { case QuoteStatus.Ready(_) => true; case _ => false })
+            assert(matrices.keySet == fastIds)
+            assert(matrices.values.forall(_ != mpbuilder.ui.components.PriceMatrixStatus.Loading))
+            assert(after == fastView)
+        }
+      }
+
       "ProductDetailView quick-start quantity re-prices the preset and flows into the cart" in {
         withClient { client =>
           for
@@ -232,13 +276,23 @@ class StorefrontUiSpec extends Test[Any]:
             preset   = catalog.categories(catId).presets.head
             newQty   = Quantity.unsafe(preset.defaultSpecs.quantity.value * 4)
             _       <- I18n.let(appI18n.handle)(state.openProductDetail(catId))
+            _ <- state.settled
             before  <- state.presetQuotes.get
             _       <- I18n.let(appI18n.handle)(state.setPresetQuantity(catId, preset.id, newQty))
+            _ <- state.settled
             after   <- state.presetQuotes.get
             ui      <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
             html    <- renderHtml(ui, appI18n)
             _       <- I18n.let(appI18n.handle)(state.addPresetToCart(catId, preset.id))
             cart    <- state.cart.get
+            // A same-route hashchange echo must not wipe the loaded quotes/matrices or quick-start selection.
+            matricesBefore <- state.presetMatrices.get
+            _              <- I18n.let(appI18n.handle)(state.navigate(AppRoute.ProductDetail(catId), syncHash = false))
+            quotesEcho     <- state.presetQuotes.get
+            matricesEcho   <- state.presetMatrices.get
+            qtysEcho       <- state.presetQuantities.get
+            // Leaving and re-entering the product page resets quick-start quantities.
+            _       <- I18n.let(appI18n.handle)(state.openCatalog)
             _       <- I18n.let(appI18n.handle)(state.openProductDetail(catId))
             reset   <- state.presetQuantities.get
           yield
@@ -248,6 +302,9 @@ class StorefrontUiSpec extends Test[Any]:
             assert(html.contains("mp-pd-qty"))
             assert(html.contains(s"${newQty.value} pcs"))
             assert(cart.exists(_.lines.exists(_.runQuantity == newQty)))
+            assert(quotesEcho == after)
+            assert(matricesEcho == matricesBefore && matricesEcho.nonEmpty)
+            assert(qtysEcho.get(preset.id).contains(newQty))
             assert(reset.isEmpty)
         }
       }
@@ -257,9 +314,11 @@ class StorefrontUiSpec extends Test[Any]:
           for
             appI18n    <- Translations.init(Language.En)
             state      <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder()))
+            _ <- state.settled
             guestQuote <- state.configurator.quoteStatus.get
             auth       <- state.sessionToken.map(client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234")))
             _          <- I18n.let(appI18n.handle)(state.completeAuth(auth))
+            _ <- state.settled
             b2bQuote   <- state.configurator.quoteStatus.get
             ui         <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
             html       <- renderHtml(ui, appI18n)
@@ -339,6 +398,7 @@ class StorefrontUiSpec extends Test[Any]:
                             savedSession = Some(auth.session.token),
                           )
                         )
+            _ <- reloaded.settled
             orders   <- reloaded.orders.get
             artworks <- reloaded.orderArtworks.get
             ui       <- I18n.let(appI18n.handle)(StorefrontApp.render(reloaded))
@@ -373,6 +433,7 @@ class StorefrontUiSpec extends Test[Any]:
             ui      <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
             confHtml <- renderHtml(ui, appI18n)
             _       <- I18n.let(appI18n.handle)(state.openAccount)
+            _       <- state.settled
             orders  <- state.orders.get
             acctHtml <- renderHtml(ui, appI18n)
           yield
@@ -416,6 +477,7 @@ class StorefrontUiSpec extends Test[Any]:
             _         <- appI18n.setLanguage(Language.En)
             auth      <- state.sessionToken.map(client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234")))
             _         <- I18n.let(appI18n.handle)(state.completeAuth(auth))
+            _ <- state.settled
             sameSess  <- state.checkoutSession.get
             name      <- sess.fullNameRef.get
             email     <- sess.emailRef.get
@@ -671,6 +733,7 @@ class StorefrontUiSpec extends Test[Any]:
             curRef  <- Signal.initRef(Currency.CZK)
             noTok   <- Signal.initRef[Option[SessionToken]](None)
             ctrl    <- I18n.let(appI18n.handle)(ConfiguratorController.init(client, catalog, appI18n, curRef, noTok, Some(cat.id)))
+            _ <- ctrl.settled
             qStatus <- ctrl.quoteStatus.get
             summary  = qStatus match
                          case QuoteStatus.Ready(res) => CalculatorView.formatEmailSummary(catalog, draft, res, Currency.CZK, Language.En)
@@ -695,6 +758,7 @@ class StorefrontUiSpec extends Test[Any]:
             auth    <- state.sessionToken.map(client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234")))
             _       <- I18n.let(appI18n.handle)(state.completeAuth(auth))
             _       <- I18n.let(appI18n.handle)(state.openAccount)
+            _ <- state.settled
             // Update billing + 2 delivery addresses with index 1 as default
             newBilling = Address(
                            NonEmptyString.unsafe("Revoluční 22"),
@@ -1066,8 +1130,10 @@ class StorefrontUiSpec extends Test[Any]:
             auth    <- state.sessionToken.map(client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234")))
             _       <- I18n.let(i18n.handle)(state.completeAuth(auth))
             _       <- I18n.let(i18n.handle)(state.openAccount)
+            _       <- state.settled
             acctEn  <- renderHtml(appUi, i18n)
             _       <- I18n.let(i18n.handle)(state.setLanguage(Language.Cs))
+            _       <- state.settled
             acctCs  <- renderHtml(appUi, i18n)
             // 6. Verify artwork CSS rules emitted
             css      = AppTheme.storefrontStylesheet.render
@@ -1146,10 +1212,12 @@ class StorefrontUiSpec extends Test[Any]:
           for
             appI18n   <- Translations.init(Language.En)
             state     <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder()))
+            _ <- state.settled
             appUi     <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
             czkHtml   <- renderHtml(appUi, appI18n)
             czkQuote  <- state.configurator.quoteStatus.get
             _         <- I18n.let(appI18n.handle)(state.configurator.setDisplayCurrency(Currency.EUR))
+            _ <- state.settled
             eurQuote  <- state.configurator.quoteStatus.get
             eurHtml   <- renderHtml(appUi, appI18n)
             storeCur  <- state.currency.get
@@ -1183,12 +1251,14 @@ class StorefrontUiSpec extends Test[Any]:
             // Hidden by default in configurator; trigger button is visible
             closedEn <- renderHtml(ui, appI18n)
             _        <- I18n.let(appI18n.handle)(state.configurator.openPriceMatrix)
+            _ <- state.settled
             openEn   <- renderHtml(ui, appI18n)
             mat      <- state.configurator.priceMatrix.get
             _        <- I18n.let(appI18n.handle)(state.setLanguage(Language.Cs))
             openCs   <- renderHtml(ui, appI18n)
             // Selecting a cell applies quantity + speed and closes the modal
             _        <- I18n.let(appI18n.handle)(state.configurator.selectQuantityAndSpeed(Quantity.unsafe(1000), ManufacturingSpeed.Economy))
+            _ <- state.settled
             isOpen   <- state.configurator.priceMatrixOpen.get
             draft    <- state.configurator.draft.get
             quote    <- state.configurator.quoteStatus.get
@@ -1199,8 +1269,10 @@ class StorefrontUiSpec extends Test[Any]:
             preset    = catalog.categories(catId).presets.head
             _        <- I18n.let(appI18n.handle)(state.setLanguage(Language.En))
             _        <- I18n.let(appI18n.handle)(state.openProductDetail(catId))
+            _ <- state.settled
             pdEn     <- renderHtml(ui, appI18n)
             _        <- I18n.let(appI18n.handle)(state.setPresetQuantityAndSpeed(catId, preset.id, Quantity.unsafe(1000), ManufacturingSpeed.Economy))
+            _ <- state.settled
             _        <- I18n.let(appI18n.handle)(state.addPresetToCart(catId, preset.id))
             cart     <- state.cart.get
             _        <- I18n.let(appI18n.handle)(state.setLanguage(Language.Cs))
@@ -1238,3 +1310,31 @@ class StorefrontUiSpec extends Test[Any]:
         }
       }
   }
+
+/** Delegates to `underlying`, holding the preset quotes & price matrices of `slowCategory` until `gate` opens. */
+private final class GatedStorefrontFacade(underlying: StorefrontFacade, slowCategory: CategoryId, gate: Latch)
+    extends StorefrontFacade:
+  export underlying.{pricePreset as _, quotePriceMatrix as _, *}
+
+  private def hold(categoryId: CategoryId): Unit < Async =
+    if categoryId == slowCategory then gate.await else Kyo.unit
+
+  override def pricePreset(
+      categoryId: CategoryId,
+      presetId: PresetId,
+      currency: Currency,
+      speed: ManufacturingSpeed,
+      specsOverride: Option[ProductSpecs],
+      sessionToken: Option[SessionToken],
+      lang: Language,
+  ): ProductBuilderQuoteResult < (Async & Abort[StorefrontError]) =
+    hold(categoryId).andThen(underlying.pricePreset(categoryId, presetId, currency, speed, specsOverride, sessionToken, lang))
+
+  override def quotePriceMatrix(
+      cmd: ConfigureProductCmd,
+      quantities: List[Quantity],
+      currency: Currency,
+      sessionToken: Option[SessionToken],
+      promoCode: Option[String],
+  ): PriceMatrix < (Async & Abort[StorefrontError]) =
+    hold(cmd.categoryId).andThen(underlying.quotePriceMatrix(cmd, quantities, currency, sessionToken, promoCode))

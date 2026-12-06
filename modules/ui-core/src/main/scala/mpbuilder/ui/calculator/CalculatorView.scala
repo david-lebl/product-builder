@@ -28,7 +28,7 @@ object CalculatorView:
       config: CalculatorConfig = CalculatorConfig(),
       onCopyText: String => Unit < Sync = _ => Kyo.unit,
       onOpenMailto: (String, String, String) => Unit < Sync = (_, _, _) => Kyo.unit,
-  ): UI < Async =
+  )(using Frame): UI < (Async & Scope) =
     for
       catalog      <- client.getCatalog
       currencyRef  <- Signal.initRef[Currency](config.initialCurrency)
@@ -55,7 +55,7 @@ object CalculatorView:
       )
 
       def switchLanguage(lang: Language): Unit < Async =
-        i18n.setLanguage(lang).andThen(ctrl.recompute)
+        i18n.setLanguage(lang)
 
       div.cssClass("mp-calc-root")(
         // Top Widget Header
