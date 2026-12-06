@@ -871,6 +871,11 @@ object BackofficeState:
       /** Token saved by a previous visit; resumed when still valid, otherwise cleared and the login gate is shown. */
       savedSession: Option[SessionToken] = None,
       onSessionPersist: Option[SessionToken] => Unit < Sync = _ => Kyo.unit,
+      /** Load the initial route's data for a resumed session now. The unified SPA passes `false` when it boots
+        * into the storefront: staff data then loads on the first `navigate` into `#/admin` instead of delaying
+        * the storefront's first paint.
+        */
+      loadRouteData: Boolean = true,
   ): BackofficeState < Async =
     for
       themeCtl    <- theme.fold(mpbuilder.ui.theme.ThemeController.init())(t => Sync.defer(t))
@@ -943,8 +948,8 @@ object BackofficeState:
                        themeCtl,
                      )
       _ <- resumedAuth match
-             case Some(_) => state.refreshCurrentRoute
-             case None    => Kyo.unit
+             case Some(_) if loadRouteData => state.refreshCurrentRoute
+             case _                        => Kyo.unit
     yield state
 
   private def resumeSession(client: BackofficeClient, saved: Option[SessionToken]): Option[StaffAuthResult] < Async =

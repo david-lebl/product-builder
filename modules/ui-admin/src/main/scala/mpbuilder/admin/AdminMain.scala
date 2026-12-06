@@ -55,51 +55,53 @@ object AdminMain extends KyoApp:
     val initialLang  = detectInitialLanguage
     val initialRoute = AdminRoute.fromHash(dom.window.location.hash, requireAdminPrefix = false).getOrElse(AdminRoute.Dashboard)
 
-    for
-      client  <- bootBackofficeClient
-      appI18n <- AdminTranslations.init(initialLang)
-      _       <- UI.runStylesheet(AdminTheme.adminStylesheet)
-      _       <- Sync.defer(installDocumentCss())
-      _       <- Sync.defer(disableScrollRestoration())
-      themeCtl <- ThemeController.init(detectThemeMode, applyTheme)
-      _       <- Sync.defer(installMasterDetailSplitter())
-      _       <- Sync.defer(installArtworkFileBridge(appI18n))
-      _ <- I18n.let(appI18n.handle) {
-             for
-               state <- BackofficeState.init(
-                          client = client,
-                          i18n = appI18n,
-                          initialRoute = initialRoute,
-                          onRouteChange = r =>
-                            Sync.defer {
-                              val target = AdminRoute.toHash(r, prefix = "#")
-                              if dom.window.location.hash != target then
-                                dom.window.location.hash = target
-                              scrollToTop()
-                            },
-                          onLanguagePersist = lang =>
-                            Sync.defer {
-                              try dom.window.localStorage.setItem(LangStorageKey, lang.code)
-                              catch case _: Throwable => ()
-                            },
-                          theme = Some(themeCtl),
-                          savedSession = savedAdminSession,
-                          onSessionPersist = persistAdminSession,
-                        )
-               _ <- Sync.defer {
-                      import kyo.AllowUnsafe.embrace.danger
-                      val listener: js.Function1[dom.HashChangeEvent, Unit] = _ =>
-                        scrollToTop()
-                        AdminRoute.fromHash(dom.window.location.hash, requireAdminPrefix = false).foreach { nextRoute =>
-                          val eff = I18n.let(appI18n.handle)(state.navigate(nextRoute, syncHash = false))
-                          val _   = Sync.Unsafe.evalOrThrow(Fiber.initUnscoped(eff))
-                        }
-                      dom.window.addEventListener("hashchange", listener)
-                    }
-               ui <- BackofficeApp.render(state, onBackToStorefront = None)
-               _  <- UI.runMount(ui, "#app-root")
-               _  <- Async.never
-             yield ()
-           }
-    yield ()
+    guardBoot {
+      for
+        client  <- bootBackofficeClient
+        appI18n <- AdminTranslations.init(initialLang)
+        _       <- UI.runStylesheet(AdminTheme.adminStylesheet)
+        _       <- Sync.defer(installDocumentCss())
+        _       <- Sync.defer(disableScrollRestoration())
+        themeCtl <- ThemeController.init(detectThemeMode, applyTheme)
+        _       <- Sync.defer(installMasterDetailSplitter())
+        _       <- Sync.defer(installArtworkFileBridge(appI18n))
+        _ <- I18n.let(appI18n.handle) {
+               for
+                 state <- BackofficeState.init(
+                            client = client,
+                            i18n = appI18n,
+                            initialRoute = initialRoute,
+                            onRouteChange = r =>
+                              Sync.defer {
+                                val target = AdminRoute.toHash(r, prefix = "#")
+                                if dom.window.location.hash != target then
+                                  dom.window.location.hash = target
+                                scrollToTop()
+                              },
+                            onLanguagePersist = lang =>
+                              Sync.defer {
+                                try dom.window.localStorage.setItem(LangStorageKey, lang.code)
+                                catch case _: Throwable => ()
+                              },
+                            theme = Some(themeCtl),
+                            savedSession = savedAdminSession,
+                            onSessionPersist = persistAdminSession,
+                          )
+                 _ <- Sync.defer {
+                        import kyo.AllowUnsafe.embrace.danger
+                        val listener: js.Function1[dom.HashChangeEvent, Unit] = _ =>
+                          scrollToTop()
+                          AdminRoute.fromHash(dom.window.location.hash, requireAdminPrefix = false).foreach { nextRoute =>
+                            val eff = I18n.let(appI18n.handle)(state.navigate(nextRoute, syncHash = false))
+                            val _   = Sync.Unsafe.evalOrThrow(Fiber.initUnscoped(eff))
+                          }
+                        dom.window.addEventListener("hashchange", listener)
+                      }
+                 ui <- BackofficeApp.render(state, onBackToStorefront = None)
+                 _  <- UI.runMount(ui, "#app-root")
+                 _  <- Async.never
+               yield ()
+             }
+      yield ()
+    }
   }

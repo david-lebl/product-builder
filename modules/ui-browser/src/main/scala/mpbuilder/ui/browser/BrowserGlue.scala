@@ -251,3 +251,24 @@ object BrowserGlue:
   def disableScrollRestoration(): Unit =
     try dom.window.history.asInstanceOf[js.Dynamic].updateDynamic("scrollRestoration")("manual")
     catch case _: Throwable => ()
+
+  /** Runs an SPA's boot program; if it fails before (or while) mounting, logs the cause and asks the static boot
+    * splash in `index.html` (`window.__mpBootFailed`) to show its localized "couldn't load — retry" message.
+    * Once Kyo UI has mounted, the splash markup is gone and the hook is a no-op.
+    */
+  def guardBoot(boot: Unit < (Async & Scope)): Unit < (Async & Scope) =
+    Abort.run[Throwable](boot).map {
+      case Result.Success(_) => Kyo.unit
+      case Result.Failure(e) => reportBootFailure(e)
+      case Result.Panic(e)   => reportBootFailure(e)
+    }
+
+  private def reportBootFailure(error: Throwable): Unit < Sync =
+    Sync.defer {
+      dom.console.error("Application failed to start:", error.toString)
+      try
+        val hook = dom.window.asInstanceOf[js.Dynamic].selectDynamic("__mpBootFailed")
+        if js.typeOf(hook) == "function" then
+          val _ = hook.asInstanceOf[js.Function0[Any]]()
+      catch case _: Throwable => ()
+    }
