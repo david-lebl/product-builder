@@ -7,6 +7,7 @@ import mpbuilder.admin.state.{AdminRoute, BackofficeState}
 import mpbuilder.admin.theme.AdminTheme
 import mpbuilder.backoffice.{BackofficeFacade, MarginSimulationCmd}
 import mpbuilder.customers.*
+import mpbuilder.identity.SessionToken
 import mpbuilder.identity.sample.InMemoryOtpInbox
 import mpbuilder.ordering.*
 import mpbuilder.sample.SampleShowcaseRuntime
@@ -545,6 +546,66 @@ class BackofficeUiSpec extends Test[Any]:
             assert(csHtml.contains("Neaktivní"))
             assert(csHtml.contains("Dostupnost"))
             assert(!csHtml.contains("‹") && !csHtml.contains("›"))
+          }
+        }
+      }
+
+      "A reload resumes a saved staff session and loads its route; logout and expired tokens clear persistence" in {
+        withSharedClients { (_, boClient) =>
+          for
+            i18n      <- AdminTranslations.init(Language.En)
+            storedRef <- AtomicRef.init(Option.empty[SessionToken])
+            persist    = (tok: Option[SessionToken]) => storedRef.set(tok)
+
+            // 1. Login persists the staff session token
+            first     <- BackofficeState.init(boClient, i18n, onSessionPersist = persist)
+            loginRes  <- I18n.let(i18n.handle)(first.login("admin@printshop.cz", "staff1234"))
+            savedTok  <- storedRef.get
+
+            // 2. Reloading with the saved token resumes auth without logging in again and loads the route
+            reloaded  <- BackofficeState.init(
+                           boClient,
+                           i18n,
+                           initialRoute = AdminRoute.Orders,
+                           savedSession = savedTok,
+                           onSessionPersist = persist,
+                         )
+            resumedA  <- reloaded.auth.get
+            resumedO  <- reloaded.orders.get
+
+            // 3. Logout revokes the session and clears persisted token
+            _         <- I18n.let(i18n.handle)(reloaded.logout)
+            afterOut  <- storedRef.get
+
+            // 4. Reloading with the revoked (or expired) token stays signed out and clears storage
+            _         <- storedRef.set(savedTok)
+            stale     <- BackofficeState.init(
+                           boClient,
+                           i18n,
+                           savedSession = savedTok,
+                           onSessionPersist = persist,
+                         )
+            staleAuth <- stale.auth.get
+            cleared   <- storedRef.get
+
+            // 5. Server-side session revocation during an active session signs out and clears storage
+            relogin   <- I18n.let(i18n.handle)(stale.login("admin@printshop.cz", "staff1234"))
+            activeTok <- storedRef.get
+            _         <- activeTok.fold(Kyo.unit: Unit < Async)(boClient.logoutStaff)
+            _         <- stale.refreshOrders
+            revAuth   <- stale.auth.get
+            revStored <- storedRef.get
+          yield {
+            assert(loginRes.isRight)
+            assert(savedTok.isDefined)
+            assert(resumedA.map(_.employee.email.value).contains("admin@printshop.cz"))
+            assert(resumedO.nonEmpty)
+            assert(afterOut.isEmpty)
+            assert(staleAuth.isEmpty)
+            assert(cleared.isEmpty)
+            assert(relogin.isRight)
+            assert(revAuth.isEmpty)
+            assert(revStored.isEmpty)
           }
         }
       }
