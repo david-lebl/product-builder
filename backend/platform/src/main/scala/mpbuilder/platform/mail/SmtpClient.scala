@@ -17,6 +17,12 @@ enum SmtpSecurity:
   /** No encryption — only for a local catcher such as Mailpit (port 1025). */
   case Plain
 
+  /** The conventional port for this security mode (587 / 465 / 25). */
+  def defaultPort: Int = this match
+    case StartTls => 587
+    case Tls      => 465
+    case Plain    => 25
+
 final case class SmtpConfig(
     host: String,
     port: Int = 587,
@@ -28,51 +34,6 @@ final case class SmtpConfig(
 ):
   override def toString: String =
     s"SmtpConfig($host:$port, $security, user=${username.getOrElse("-")}, password=${password.fold("-")(_ => "***")})"
-
-object SmtpConfig:
-  /** Reads `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USER`, `SMTP_PASSWORD` from the environment.
-    *
-    * `overrides` may override `SMTP_HOST`, `SMTP_PORT` and `SMTP_SECURITY` (e.g. from CLI flags). Credentials
-    * (`SMTP_USER`, `SMTP_PASSWORD`) are read from the environment only so secrets never appear in a process list.
-    */
-  def fromEnv(overrides: Map[String, String] = Map.empty)(using Frame): SmtpConfig < (Sync & Abort[String]) =
-    Sync.defer(sys.env).map(env => from(env, overrides))
-
-  def from(env: Map[String, String], overrides: Map[String, String] = Map.empty): SmtpConfig < Abort[String] =
-    def setting(key: String): Option[String] =
-      overrides.get(key).orElse(env.get(key)).map(_.trim).filter(_.nonEmpty)
-
-    val hostEff: String < Abort[String] = setting("SMTP_HOST") match
-      case Some(h) => h
-      case None    => Abort.fail("SMTP_HOST is not set")
-
-    val securityEff: SmtpSecurity < Abort[String] = setting("SMTP_SECURITY").map(_.toLowerCase) match
-      case None | Some("starttls") => SmtpSecurity.StartTls
-      case Some("tls") | Some("smtps") => SmtpSecurity.Tls
-      case Some("plain")           => SmtpSecurity.Plain
-      case Some(other)             => Abort.fail(s"Unknown SMTP_SECURITY '$other' (expected starttls, tls, or plain)")
-
-    for
-      host     <- hostEff
-      security <- securityEff
-      defaultPort = security match
-        case SmtpSecurity.Tls      => 465
-        case SmtpSecurity.Plain    => 25
-        case SmtpSecurity.StartTls => 587
-      port <- setting("SMTP_PORT") match
-        case None => defaultPort: Int < Abort[String]
-        case Some(raw) =>
-          raw.toIntOption.filter(p => p >= 1 && p <= 65535) match
-            case Some(p) => p: Int < Abort[String]
-            case None    => Abort.fail(s"Invalid SMTP_PORT '$raw'")
-    yield SmtpConfig(
-      host = host,
-      port = port,
-      security = security,
-      // Credentials come from the environment only, so they never show up in a process list.
-      username = env.get("SMTP_USER").filter(_.nonEmpty),
-      password = env.get("SMTP_PASSWORD").filter(_.nonEmpty),
-    )
 
 /** Production mail delivery over SMTP (Jakarta Mail / Angus): one `multipart/alternative` message (text + HTML) per
   * call. Rejections the server reports as permanent (5xx on a recipient or the message) carry `permanent = true`;

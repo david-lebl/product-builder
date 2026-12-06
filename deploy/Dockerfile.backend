@@ -23,13 +23,11 @@ COPY --chown=app:app ${JAR_PATH} /app/printcraft-backend.jar
 
 USER app
 
-ENV STORAGE=postgres \
-    HOST=0.0.0.0 \
+ENV HOST=0.0.0.0 \
     PORT=8080 \
     BLOB_DIR=/data/blobs \
     BLOB_PUBLIC_BASE_URL=/api/v1/blobs \
     CORS_ORIGINS=* \
-    SEED_DEMO_DATA=true \
     JAVA_OPTS="-XX:MaxRAMPercentage=75.0 --enable-native-access=ALL-UNNAMED"
 
 EXPOSE 8080

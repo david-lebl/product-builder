@@ -1,0 +1,63 @@
+package mpbuilder.app
+package dev
+
+import kyo.*
+import mpbuilder.artwork.ArtworkStoragePolicy
+import mpbuilder.customers.CompanyRegistry
+import mpbuilder.customers.ares.AresCompanyRegistry
+import mpbuilder.customers.sample.SampleCompanyRegistry
+import mpbuilder.notifications.NotificationSender
+import mpbuilder.notifications.templates.EmailNotificationRenderer
+import mpbuilder.platform.db.DbError
+import mpbuilder.platform.mail.{FileDropMailClient, SmtpClient}
+import mpbuilder.sample.SampleShowcaseRuntime
+import mpbuilder.shared.*
+
+/** Local development runtimes (`MemoryMain` & `DevPostgresMain`). */
+object DevRuntime:
+
+  def companyRegistry(mode: CompanyRegistryMode)(using Frame): CompanyRegistry < Sync =
+    mode match
+      case CompanyRegistryMode.Ares   => CompanyRegistry.cached(AresCompanyRegistry())
+      case CompanyRegistryMode.Sample => SampleCompanyRegistry.registry
+
+  def notificationSender(mail: MailConfig[DevMailMode]): NotificationSender =
+    mail.notificationSender {
+      case DevMailMode.Log        => None
+      case DevMailMode.File(dir)  => Some(new FileDropMailClient(dir))
+      case DevMailMode.Smtp(smtp) => Some(new SmtpClient(smtp))
+    }
+
+  /** Zero-DB in-memory sample showcase runtime behind HTTP. */
+  def memory(cfg: MemoryConfig)(using Frame): AppRuntime < Async =
+    val policy = ArtworkStoragePolicy.default
+    companyRegistry(cfg.companyRegistry)
+      .map { registry =>
+        SampleShowcaseRuntime.make(
+          blobStorage =
+            BlobStorage.inMemory(publicBaseUrl = Some(cfg.blobPublicBaseUrl), maxBytes = policy.maxFileBytes),
+          storagePolicy = policy,
+          companyRegistry = registry,
+          notificationRenderer = new EmailNotificationRenderer(cfg.branding),
+          notificationSender = notificationSender(cfg.mail)
+        )
+      }
+      .map { rt =>
+        AppRuntime(rt.storefront, rt.backoffice, rt.identity, rt.notifications, rt.blobs, "memory", () => ())
+      }
+
+  /** Local PostgreSQL runtime, seeded with the full demo data set (or only catalog & pricing). */
+  def postgres(cfg: DevPostgresConfig)(using Frame): AppRuntime < (Async & Scope & Abort[DbError]) =
+    for
+      registry <- companyRegistry(cfg.companyRegistry)
+      svc      <- PostgresRuntime.init(
+        dbConfig = cfg.db,
+        blobs = cfg.blobs,
+        companyRegistry = registry,
+        notificationRenderer = new EmailNotificationRenderer(cfg.branding),
+        notificationSender = notificationSender(cfg.mail)
+      )
+      _ <-
+        if cfg.seedDemoData then DemoSeeder.seedIfEmpty(svc.db, svc.identity)
+        else PostgresRuntime.seedCatalogAndPricingIfEmpty(svc.db).unit
+    yield svc.toAppRuntime

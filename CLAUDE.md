@@ -40,6 +40,7 @@ This project uses **Mill** (`build.mill`).
 # Persistence contract tests (in-memory vs PostgreSQL via kyo-pod / TEST_DATABASE_URL) & live HTTP E2E
 ./mill 'backend.ordering.02-o-db.test'
 ./mill backend.app.test
+./mill backend.app-dev.test
 
 # Formatting (scalafmt, .scalafmt.conf) — CI runs checkFormatAll (report-only for now)
 ./mill mill.scalalib.scalafmt/checkFormatAll
@@ -53,8 +54,9 @@ This project uses **Mill** (`build.mill`).
 ./scripts/dev.scala frontend-api --watch
 
 # Run the API server (kyo-http; Swagger UI at http://localhost:8080/docs, OpenAPI at /openapi.json)
-./mill backend.app.run --storage=memory
-docker compose up -d postgres && DATABASE_URL=postgresql://localhost:5432/printcraft ./mill backend.app.run --storage=postgres
+./mill backend.app-dev.run                                                     # zero-DB in-memory (MemoryMain)
+docker compose up -d postgres && ./mill backend.app-dev.runMain mpbuilder.app.dev.DevPostgresMain  # local Postgres + demo seeds
+DATABASE_URL=postgresql://localhost:5432/printcraft ./mill backend.app.run     # production binary (ProdMain, catalog/pricing bootstrap only)
 
 # Build Scala.js bundles
 ./mill ui.fastLinkJS             # Dev Unified Storefront + #/admin SPA → out/ui/fastLinkJS.dest/main.js
@@ -91,14 +93,18 @@ All backend modules cross-compile to both `.jvm` and `.js` so the static fronten
 - **`backend/storefront`** — Storefront BFF / Application Orchestration Facade (`StorefrontFacade`). Depends only on public context APIs.
 - **`backend/backoffice`** — Role-based Staff Backoffice & Order Intake BFF (`BackofficeFacade`). Enforces `Operator` / `Prepress` / `Manager` / `Admin` RBAC across all contexts. Depends only on public context APIs.
 - **`backend/json`** (JVM + JS) — kyo-schema `Schema`s for all public domain types (HTTP wire + JSONB configuration documents); opaque types decode through smart constructors (`JsonSupport.validated`).
-- **`backend/platform`** (JVM) — Shared JVM infrastructure wrapping third-party libraries/providers into Kyo APIs + `*Config`: kyo-sql `Database` (pool), `Migrations`, `PostgresIdSequence`, `LocalFileBlobStorage`, `SqlColumns`/`SharedColumns`, `SqlWhere`, and `mail` (`MailClient`, `SmtpClient` / `SmtpConfig`, `FileDropMailClient`).
+- **`backend/platform`** (JVM) — Shared JVM infrastructure wrapping third-party libraries/providers into Kyo APIs + `*Config`: composable env-var reader `EnvReader` (`mpbuilder.platform.config`; Kyo `System.Parser` types, `EnvReader.product[Config]` accumulates all errors), kyo-sql `Database` (pool), `Migrations`, `PostgresIdSequence`, `LocalFileBlobStorage`, `SqlColumns`/`SharedColumns`, `SqlWhere`, and `mail` (`MailClient`, `SmtpClient` / `SmtpConfig`, `FileDropMailClient`).
 - **`backend/customers/02-o-ares`** (JVM + JS) — `AresCompanyRegistry`: the `CompanyRegistry` port (IČO / DIČ company autofill) over the Czech ARES REST API; kyo-http client on the JVM, `window.fetch` in the browser (ARES allows any origin). See `docs/company-registry-autofill.md`.
 - **`backend/<context>/02-o-db`** (JVM) — kyo-sql PostgreSQL repository adapters (relational tables for identity/customers/ordering/artwork; JSONB documents for catalog/pricing configuration) + migrations for identity, customers, catalog, pricing, ordering, artwork (manufacturing stays in-memory).
 - **`backend/api-kernel`** (JVM + JS) — Transport kernel shared by both BFF APIs (`mpbuilder.api`): `ApiError` envelope, `ApiConventions.statusOf`, `HealthStatus`; JVM-only `src/main/scala-jvm` adds `ApiServer` kyo-http helpers (bearer extraction, opaque path codecs, `.doc`).
 - **`backend/storefront/01-i-http-api`** & **`backend/backoffice/01-i-http-api`** (JVM + JS) — Each BFF's wire DTOs, schemas & URL layout (`StorefrontApi` / `BackofficeApi`, `mpbuilder.<bff>.http.api`).
 - **`backend/storefront/02-i-http`** & **`backend/backoffice/02-i-http`** (JVM) — kyo-http `HttpRoute`s + handlers binding each API to its facade (`mpbuilder.<bff>.http`), one error envelope type per HTTP status.
-- **`backend/app`** (JVM) — Composition root `mpbuilder.app.Main` (`KyoApp`, `--storage=memory|postgres`), per-context Postgres wiring in `mpbuilder.<ctx>.wiring`, idempotent DB seeder, kyo-http server assembly (`mpbuilder.app.http.ApiHttpServer`: OpenAPI, Swagger UI page, CORS, health, blobs).
-- **`backend/sample`** — Sample showcase data (15 products, 5 groups, demo B2B accounts, 4 seeded demo orders, demo staff accounts, promo codes), in-memory adapters (`AtomicRef`), `*SampleWiring` constructors, ACL bridges, and `SampleShowcaseRuntime.make` (→ `ShowcaseRuntime`).
+- **`backend/catalog-seed`** (JVM + JS) — Catalog & pricing bootstrap data ONLY (`SampleCatalog`, `SampleRules`, `SamplePricelist`, `SampleAgreements`, `SamplePromoCodes`, `SampleCostSheets`), shared by `backend.app` and `backend.sample`.
+- **`backend/app-wiring`** (JVM + JS) — Cross-context ACL adapters (`CustomerServiceLookupAdapter`, `NotificationOtpDelivery`, `ManufacturingCapacityBridge`) and temporary in-memory `InMemoryManufacturing`, shared by `backend.app` and `backend.sample`.
+- **`backend/app-server`** (JVM) — Shared HTTP server assembly & runtime lifecycle (`ApiHttpServer`, `SystemRoutes`, `AppRuntime`, `AppServer.run`, `Throttles`, `HttpConfig`). Knows nothing about Postgres, `sample`, or config loading.
+- **`backend/app`** (JVM) — Production composition root (`mpbuilder.app.ProdMain`, `./mill backend.app.assembly`), `ConfigReaders` (the ONLY place mapping env vars → typed config, also used by `app-dev`), `ProdConfig`, `MailConfig`/`BlobConfig`, `PostgresRuntime` (always Postgres + ARES + local blobs + catalog/pricing bootstrap only; zero dependency on `backend.sample`).
+- **`backend/app-dev`** (JVM) — Local development entrypoints (`MemoryMain`, `DevPostgresMain`) with `MemoryConfig`, `DevPostgresConfig`, and full demo seeding (`DemoSeeder` + `mpbuilder.<ctx>.dev.*DevSeeder`, `backend.sample.jvm`).
+- **`backend/sample`** — Sample showcase demo data (demo B2B accounts, 4 seeded demo orders, demo staff accounts), in-memory adapters (`AtomicRef`), `*SampleWiring` constructors, and `SampleShowcaseRuntime.make` (→ `ShowcaseRuntime`).
 
 ### Frontend (`modules/`)
 

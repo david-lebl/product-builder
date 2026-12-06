@@ -26,20 +26,9 @@ final case class DbConfig(
       def enc(s: String) = URLEncoder.encode(s, StandardCharsets.UTF_8)
       s"${bare.substring(0, schemeEnd + 3)}${enc(user)}:${enc(password)}@${bare.substring(schemeEnd + 3)}"
 
-object DbConfig:
-  /** Reads `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD`, `DATABASE_POOL_SIZE`. */
-  def fromEnv(using Frame): DbConfig < (Sync & Abort[String]) =
-    Sync.defer(sys.env).map { env =>
-      env.get("DATABASE_URL").filter(_.trim.nonEmpty) match
-        case None => Abort.fail("DATABASE_URL is not set (e.g. postgresql://localhost:5432/printcraft)")
-        case Some(url) =>
-          DbConfig(
-            url = url,
-            user = env.getOrElse("DATABASE_USER", "printcraft"),
-            password = env.getOrElse("DATABASE_PASSWORD", "printcraft"),
-            maxPoolSize = env.get("DATABASE_POOL_SIZE").flatMap(_.toIntOption).getOrElse(10),
-          )
-    }
+  override def toString: String =
+    val safeUrl = url.replaceFirst("://([^:/@]+):([^@]+)@", "://$1:***@")
+    s"DbConfig($safeUrl, user=$user, password=***, maxPoolSize=$maxPoolSize)"
 
 /** Infrastructure-level database errors (confined to platform & `02-o-db` adapters). */
 enum DbError(val message: String):
