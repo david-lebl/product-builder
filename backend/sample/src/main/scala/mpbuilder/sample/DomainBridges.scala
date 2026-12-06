@@ -237,8 +237,4 @@ object DomainBridges:
       busyPeriods: List[BusyPeriodMultiplier] = Nil,
       expressMultiplierCap: BigDecimal = BigDecimal(2),
   ): DynamicPricingContext =
-    DynamicPricingContext(
-      globalUtilisation = snapshot.globalUtilisation,
-      busyPeriods = busyPeriods,
-      expressMultiplierCap = expressMultiplierCap,
-    )
+    mpbuilder.pricing.wiring.PricingBridges.toDynamicPricingContext(snapshot, busyPeriods, expressMultiplierCap)

@@ -188,9 +188,9 @@ By default (`MAIL=log`), order notifications and passwordless OTP codes are only
 
 ---
 
-## 3.6 Bootstrapping an Admin Account (`SEED_DEMO_DATA=false`)
+## 3.6 Bootstrapping an Admin Account
 
-When `SEED_DEMO_DATA=false`, no demo staff accounts are created. After starting the stack once (`docker compose up -d`) so the backend creates the database tables, run [`bootstrap-admin.sh`](bootstrap-admin.sh) to create an Admin user with a generated random password:
+The production/staging backend (`backend.app` / `ProdMain`) only seeds catalog and pricing data on an empty database — it **never** creates demo staff, customers, or orders. After starting the stack once (`docker compose up -d`) so the backend runs migrations, run [`bootstrap-admin.sh`](bootstrap-admin.sh) to create an Admin user with a generated random password:
 
 ```bash
 cd /srv/printcraft
@@ -215,21 +215,14 @@ Run these commands inside `/srv/printcraft` for manual operations:
 | **View backend logs (incl. dev OTP codes)** | `docker compose logs -f backend` |
 | **Check container health** | `docker compose ps` |
 | **Manual PostgreSQL backup** | `docker compose exec -T postgres pg_dump -Fc -U printcraft printcraft > backup-$(date +%F).dump` |
-| **Wipe & reset staging to fresh demo data** | `docker compose down -v && docker compose up -d` |
-
-### Demo Logins (when `SEED_DEMO_DATA=true`)
-- **Admin:** `admin@printshop.cz` / `staff1234`
-- **Operations Manager:** `manager@printshop.cz` / `staff1234`
-- **Prepress:** `prepress@printshop.cz` / `staff1234`
-- **B2B Customer:** `jan@printshoppro.cz` / `demo1234`
-- **Passwordless OTP:** printed in backend logs (`docker compose logs backend | grep OTP`)
+| **Wipe & reset staging database** | `docker compose down -v && docker compose up -d` (re-run `./bootstrap-admin.sh` afterwards) |
 
 ---
 
 ## 5. Moving to Production (`main` Branch) Later
 
 Before exposing a **public** production instance (without Cloudflare Access in front), complete the production-hardening items tracked in [backend-persistence-and-http-api.md](../../docs/backend-persistence-and-http-api.md#7-known-limitations--follow-ups):
-- Set `SEED_DEMO_DATA=false` and bootstrap real admin credentials (see [Section 3.6](#36-bootstrapping-an-admin-account-seed_demo_datafalse)).
+- Bootstrap real admin credentials (see [Section 3.6](#36-bootstrapping-an-admin-account)).
 - Upgrade password hashing in `../../backend/identity` from salted SHA-256 to Argon2id/bcrypt.
 - Enforce auth/ownership checks on `GET /api/v1/blobs/<key>` and `DELETE /artwork/drafts/{id}`.
 - Set `MAIL=smtp` with a verified production domain and clear `MAIL_ALLOW_SUFFIXES` so all customers receive notifications and OTP codes.

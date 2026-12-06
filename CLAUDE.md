@@ -40,6 +40,7 @@ This project uses **Mill** (`build.mill`).
 # Persistence contract tests (in-memory vs PostgreSQL via kyo-pod / TEST_DATABASE_URL) & live HTTP E2E
 ./mill 'backend.ordering.02-o-db.test'
 ./mill backend.app.test
+./mill backend.app-dev.test
 
 # Formatting (scalafmt, .scalafmt.conf) — CI runs checkFormatAll (report-only for now)
 ./mill mill.scalalib.scalafmt/checkFormatAll
@@ -53,8 +54,9 @@ This project uses **Mill** (`build.mill`).
 ./scripts/dev.scala frontend-api --watch
 
 # Run the API server (kyo-http; Swagger UI at http://localhost:8080/docs, OpenAPI at /openapi.json)
-./mill backend.app.run --storage=memory
-docker compose up -d postgres && DATABASE_URL=postgresql://localhost:5432/printcraft ./mill backend.app.run --storage=postgres
+./mill backend.app-dev.run                                                                     # Dev in-memory (MemoryMain)
+docker compose up -d postgres && ./mill backend.app-dev.runMain mpbuilder.app.dev.DevPostgresMain # Dev Postgres + demo seed
+DATABASE_URL=postgresql://localhost:5432/printcraft DATABASE_PASSWORD=printcraft ./mill backend.app.run # Production (ProdMain)
 
 # Build Scala.js bundles
 ./mill ui.fastLinkJS             # Dev Unified Storefront + #/admin SPA → out/ui/fastLinkJS.dest/main.js
@@ -91,14 +93,18 @@ All backend modules cross-compile to both `.jvm` and `.js` so the static fronten
 - **`backend/storefront`** — Storefront BFF / Application Orchestration Facade (`StorefrontFacade`). Depends only on public context APIs.
 - **`backend/backoffice`** — Role-based Staff Backoffice & Order Intake BFF (`BackofficeFacade`). Enforces `Operator` / `Prepress` / `Manager` / `Admin` RBAC across all contexts. Depends only on public context APIs.
 - **`backend/json`** (JVM + JS) — kyo-schema `Schema`s for all public domain types (HTTP wire + JSONB configuration documents); opaque types decode through smart constructors (`JsonSupport.validated`).
-- **`backend/platform`** (JVM) — Shared JVM infrastructure wrapping third-party libraries/providers into Kyo APIs + `*Config`: kyo-sql `Database` (pool), `Migrations`, `PostgresIdSequence`, `LocalFileBlobStorage`, `SqlColumns`/`SharedColumns`, `SqlWhere`, and `mail` (`MailClient`, `SmtpClient` / `SmtpConfig`, `FileDropMailClient`).
+- **`backend/platform`** (JVM) — Shared JVM infrastructure wrapping third-party libraries/providers into Kyo APIs: kyo-sql `Database` (pool), `Migrations`, `PostgresIdSequence`, `LocalFileBlobStorage`, `SqlColumns`/`SharedColumns`, `SqlWhere`, `mail` (`MailClient`, `SmtpClient` / `SmtpConfig`, `FileDropMailClient`, `FilteredMailClient`), and `config` (`HoconConfig` + `ConfigCodecs` backed by Typesafe Config + `kyo-schema-json`).
 - **`backend/customers/02-o-ares`** (JVM + JS) — `AresCompanyRegistry`: the `CompanyRegistry` port (IČO / DIČ company autofill) over the Czech ARES REST API; kyo-http client on the JVM, `window.fetch` in the browser (ARES allows any origin). See `docs/company-registry-autofill.md`.
 - **`backend/<context>/02-o-db`** (JVM) — kyo-sql PostgreSQL repository adapters (relational tables for identity/customers/ordering/artwork; JSONB documents for catalog/pricing configuration) + migrations for identity, customers, catalog, pricing, ordering, artwork (manufacturing stays in-memory).
 - **`backend/api-kernel`** (JVM + JS) — Transport kernel shared by both BFF APIs (`mpbuilder.api`): `ApiError` envelope, `ApiConventions.statusOf`, `HealthStatus`; JVM-only `src/main/scala-jvm` adds `ApiServer` kyo-http helpers (bearer extraction, opaque path codecs, `.doc`).
 - **`backend/storefront/01-i-http-api`** & **`backend/backoffice/01-i-http-api`** (JVM + JS) — Each BFF's wire DTOs, schemas & URL layout (`StorefrontApi` / `BackofficeApi`, `mpbuilder.<bff>.http.api`).
 - **`backend/storefront/02-i-http`** & **`backend/backoffice/02-i-http`** (JVM) — kyo-http `HttpRoute`s + handlers binding each API to its facade (`mpbuilder.<bff>.http`), one error envelope type per HTTP status.
-- **`backend/app`** (JVM) — Composition root `mpbuilder.app.Main` (`KyoApp`, `--storage=memory|postgres`), per-context Postgres wiring in `mpbuilder.<ctx>.wiring`, idempotent DB seeder, kyo-http server assembly (`mpbuilder.app.http.ApiHttpServer`: OpenAPI, Swagger UI page, CORS, health, blobs).
-- **`backend/sample`** — Sample showcase data (15 products, 5 groups, demo B2B accounts, 4 seeded demo orders, demo staff accounts, promo codes), in-memory adapters (`AtomicRef`), `*SampleWiring` constructors, ACL bridges, and `SampleShowcaseRuntime.make` (→ `ShowcaseRuntime`).
+- **`backend/seed-catalog`** (JVM + JS) — Catalog & pricing bootstrap seed data only (`SampleCatalog`, `SampleRules`, `SamplePricelist`, `SampleAgreements`, `SamplePromoCodes`, `SampleCostSheets`), shared by production (`backend/app`) and `backend/sample`.
+- **`backend/app-wiring`** (JVM + JS) — Cross-context ACL bridges (`CustomerServiceLookupAdapter`, `NotificationOtpDelivery`, `PricingBridges.toDynamicPricingContext`) and temporary in-memory `InMemoryManufacturing` wiring shared by `backend/app` and `backend/sample`.
+- **`backend/app-server`** (JVM) — Shared HTTP server assembly & runtime lifecycle (`ApiHttpServer`, `SystemRoutes`, `AppRuntime`, `AppServer`, `Throttles`, `HttpConfig`). Zero dependency on Postgres, `sample`, or config loading.
+- **`backend/app`** (JVM) — **Production** composition root `mpbuilder.app.ProdMain` (`KyoApp`, HOCON `application.conf` → `ProdConfig`), `PostgresRuntime`, `IdentityWiring.postgres`, and catalog/pricing-only bootstrap. Zero dependency on `backend.sample`.
+- **`backend/app-dev`** (JVM) — **Local development** composition root (`mpbuilder.app.dev.MemoryMain` & `mpbuilder.app.dev.DevPostgresMain`, HOCON `application.conf` → `MemoryConfig` / `DevPostgresConfig`, `DemoSeeder` for full demo users/customers/orders/artwork).
+- **`backend/sample`** — Demo accounts/customers/orders/artwork fixtures, in-memory adapters (`AtomicRef`), `*SampleWiring` constructors, and `SampleShowcaseRuntime.make` (→ `ShowcaseRuntime`).
 
 ### Frontend (`modules/`)
 
@@ -151,7 +157,7 @@ All backend modules cross-compile to both `.jvm` and `.js` so the static fronten
 | Standalone Admin SPA | `modules/ui-admin/src/main/scala/mpbuilder/admin/AdminMain.scala` |
 | JSON codecs | `backend/json/src/main/scala/mpbuilder/json/` |
 | DB platform & migrations | `backend/platform/src/main/scala/mpbuilder/platform/`, `backend/*/02-o-db/src/main/resources/db/migration/` |
-| HTTP API DTOs / routes / server | `backend/{storefront,backoffice}/01-i-http-api/`, `backend/{storefront,backoffice}/02-i-http/`, `backend/api-kernel/`, `backend/app/…/mpbuilder/app/http/` |
+| HTTP API DTOs / routes / server | `backend/{storefront,backoffice}/01-i-http-api/`, `backend/{storefront,backoffice}/02-i-http/`, `backend/api-kernel/`, `backend/app-server/…/mpbuilder/app/http/` |
 | HTTP clients | `modules/ui-http-client/src/main/scala/mpbuilder/httpclient/` |
 | Customer notifications | `backend/notifications/`, `backend/platform/src/main/scala/mpbuilder/platform/mail/`, `docs/analysis/customer-notifications.md` |
 | Design Studio (editor) | `backend/design/01-c-core/`, `modules/ui-editor-core/`, `modules/ui-editor/`, `docs/analysis/visual-editor-architecture.md` |

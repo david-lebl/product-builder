@@ -1,9 +1,9 @@
 # Local PostgreSQL for the persistent backend (Phase 3).
 #
 #   docker compose up -d postgres
-#   DATABASE_URL=postgresql://localhost:5432/printcraft ./mill backend.app.run --storage=postgres
+#   DATABASE_URL=postgresql://localhost:5432/printcraft ./mill backend.app-dev.runMain mpbuilder.app.dev.DevPostgresMain
 #
-# Schema migrations (kyo-sql runner) and the sample-data seeder run automatically on first boot.
+# Schema migrations (kyo-sql runner) and the dev demo seeder run automatically on first boot.
 services:
   postgres:
     image: postgres:17-alpine
@@ -23,7 +23,7 @@ services:
 
   # Local SMTP catcher + web inbox for developing customer e-mails:
   #   docker compose up -d mailpit
-  #   ./mill backend.app.run --mail=smtp --smtp-host=localhost --smtp-port=1025 --smtp-security=plain
+  #   MAIL=smtp SMTP_HOST=localhost SMTP_PORT=1025 SMTP_SECURITY=plain ./mill backend.app-dev.run
   #   open http://localhost:8025
   mailpit:
     image: axllent/mailpit:latest
