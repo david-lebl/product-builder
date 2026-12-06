@@ -13,13 +13,15 @@ COPY deploy/Caddyfile /etc/caddy/Caddyfile
 COPY ${SITE_DIR}/ /srv/www/
 
 # Inject runtime `/env-config.js` right before `main.js` so every SPA connects to the live backend API.
-RUN for html in \
+RUN set -e; \
+    for html in \
       /srv/www/index.html \
       /srv/www/admin/index.html \
       /srv/www/calculator/index.html \
       /srv/www/editor/index.html; do \
       if [ -f "$html" ]; then \
-        sed -i 's|<script src="main.js"></script>|<script src="/env-config.js"></script>\n  <script src="main.js"></script>|' "$html"; \
+        sed -i 's|<script[^>]*src="main\.js"[^>]*></script>|<script src="/env-config.js"></script>\n  &|' "$html"; \
+        grep -q '<script src="/env-config.js"></script>' "$html" || { echo "Failed to inject /env-config.js into $html" >&2; exit 1; }; \
       fi; \
     done \
     && caddy validate --config /etc/caddy/Caddyfile
