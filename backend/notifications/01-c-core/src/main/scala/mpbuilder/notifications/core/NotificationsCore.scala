@@ -110,14 +110,25 @@ private[notifications] final class NotificationServiceLive(
     }
 
   private def attempt(n: Notification, now: Instant): Notification < Async =
-    Abort.run[DeliveryError](sender.send(Delivery.outbound(n))).map { result =>
-      val next = result match
+    for
+      result <- Abort.run[DeliveryError](sender.send(Delivery.outbound(n)))
+      next = result match
         case Result.Success(_)     => Delivery.sent(n, now)
         case Result.Failure(error) => Delivery.failed(n, error, policy, now)
         case Result.Panic(ex) =>
           Delivery.failed(n, DeliveryError(s"${ex.getClass.getSimpleName}: ${ex.getMessage}"), policy, now)
-      repo.update(next).andThen(next)
-    }
+      _ <- logFailure(next)
+      _ <- repo.update(next)
+    yield next
+
+  private def logFailure(n: Notification): Unit < Sync =
+    n.lastError match
+      case None => Kyo.unit
+      case Some(err) =>
+        val label = s"Notification ${n.id.value} (${n.channel} to ${n.recipient.address.raw}, attempt ${n.attempts}/${policy.maxAttempts})"
+        n.nextAttemptAt match
+          case Some(at) => Log.warn(s"$label failed, retrying at $at: $err")
+          case None     => Log.error(s"$label failed permanently: $err")
 
   private def add(report: DispatchReport, n: Notification): DispatchReport = n.status match
     case DeliveryStatus.Sent    => report.copy(sent = report.sent + 1)
