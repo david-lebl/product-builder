@@ -217,11 +217,14 @@ final class BackofficeFacadeLive(
 
   override def getDashboardSummary(token: SessionToken): BackofficeDashboardSummary < (Async & Abort[BackofficeError]) =
     for
-      _         <- authorize(token, AnyStaffRoles)
-      orders    <- orderService.listOrders(OrderFilter())
-      customers <- customerService.listCustomers(CustomerFilter())
-      promos    <- pricingService.listPromoCodes
-      catalog   <- catalogService.getCatalog
+      _ <- authorize(token, AnyStaffRoles)
+      fetched <- Async.zip(
+                   orderService.listOrders(OrderFilter()),
+                   customerService.listCustomers(CustomerFilter()),
+                   pricingService.listPromoCodes,
+                   catalogService.getCatalog,
+                 )
+      (orders, customers, promos, catalog) = fetched
     yield
       val pendingCustomers = customers.filter(_.status == CustomerStatus.PendingApproval)
       BackofficeDashboardSummary(
@@ -376,10 +379,10 @@ final class BackofficeFacadeLive(
     for
       _     <- authorize(token, AnyStaffRoles)
       order <- orderService.getOrder(orderId).mapAbort(BackofficeError.OrderFailure.apply)
-      byIdx <- Effects.traverse(order.lines.toList.zipWithIndex) { case (_, idx) =>
+      byIdx <- Async.foreach(order.lines.toList.indices.toList, concurrency = 8) { idx =>
                  artworkService.listByOwner(ArtworkOwner.OrderLineRef(orderId, idx))
                }
-    yield byIdx.flatten
+    yield byIdx.toList.flatten
 
   override def approveArtwork(
       token: SessionToken,
@@ -673,30 +676,29 @@ final class BackofficeFacadeLive(
       id: CustomerId,
   ): CustomerDetailView < (Async & Abort[BackofficeError]) =
     for
-      _          <- authorize(token, AnyStaffRoles)
-      customer   <- customerService.getById(id).mapAbort(BackofficeError.CustomerFailure.apply)
-      orders     <- orderService.listOrdersByCustomer(id)
-      agreements <- pricingService.listAgreements.map(
-                      _.filter(_.target == AgreementTarget.SpecificCustomer(id))
-                    )
-      artLists   <- Effects.traverse(orders) { ord =>
-                      Effects.traverse(ord.lines.toList.zipWithIndex) { case (line, idx) =>
-                          artworkService.listByOwner(ArtworkOwner.OrderLineRef(ord.id, idx)).map { arts =>
-                            arts.map { art =>
-                              CustomerArtworkEntry(
-                                artwork = art,
-                                orderId = ord.id,
-                                orderNumber = ord.orderNumber,
-                                orderStatus = ord.status,
-                                lineIndex = idx,
-                                productName = line.product.categoryName,
-                              )
-                            }
-                          }
-                        }
-                        .map(_.flatten)
+      _ <- authorize(token, AnyStaffRoles)
+      fetched <- Async.zip(
+                   customerService.getById(id).mapAbort(BackofficeError.CustomerFailure.apply),
+                   orderService.listOrdersByCustomer(id),
+                   pricingService.listAgreements.map(_.filter(_.target == AgreementTarget.SpecificCustomer(id))),
+                 )
+      (customer, orders, agreements) = fetched
+      lineSlots = orders.flatMap(ord => ord.lines.toList.zipWithIndex.map { case (line, idx) => (ord, line, idx) })
+      artLists <- Async.foreach(lineSlots, concurrency = 8) { case (ord, line, idx) =>
+                    artworkService.listByOwner(ArtworkOwner.OrderLineRef(ord.id, idx)).map { arts =>
+                      arts.map { art =>
+                        CustomerArtworkEntry(
+                          artwork = art,
+                          orderId = ord.id,
+                          orderNumber = ord.orderNumber,
+                          orderStatus = ord.status,
+                          lineIndex = idx,
+                          productName = line.product.categoryName,
+                        )
+                      }
                     }
-      allArtworks = artLists.flatten.sortBy(_.artwork.createdAt)(using Ordering[java.time.Instant].reverse)
+                  }
+      allArtworks = artLists.toList.flatten.sortBy(_.artwork.createdAt)(using Ordering[java.time.Instant].reverse)
     yield CustomerDetailView(customer, orders, agreements, allArtworks)
 
   override def registerCustomer(
@@ -827,10 +829,13 @@ final class BackofficeFacadeLive(
 
   override def getStoreDeliverySettings(token: SessionToken): StoreDeliverySettingsView < (Async & Abort[BackofficeError]) =
     for
-      _        <- authorize(token, AnyStaffRoles)
-      pickups  <- checkoutOptionsService.listAllPickupLocations
-      couriers <- checkoutOptionsService.listAllCourierOptions
-      banks    <- checkoutOptionsService.listBankAccounts
+      _ <- authorize(token, AnyStaffRoles)
+      fetched <- Async.zip(
+                   checkoutOptionsService.listAllPickupLocations,
+                   checkoutOptionsService.listAllCourierOptions,
+                   checkoutOptionsService.listBankAccounts,
+                 )
+      (pickups, couriers, banks) = fetched
     yield StoreDeliverySettingsView(
       pickupLocations = pickups,
       couriersByCurrency = couriers.groupBy(_.currency),

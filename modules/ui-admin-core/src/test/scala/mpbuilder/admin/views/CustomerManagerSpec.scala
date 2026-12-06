@@ -16,13 +16,14 @@ import mpbuilder.ui.i18n.AppI18n
 
 class CustomerManagerSpec extends Test[Any]:
 
-  private def withState[A](f: (BackofficeState, AppI18n) => A < (Abort[Any] & Async)): A < (Abort[Any] & Async) =
+  private def withState[A](f: (BackofficeState, AppI18n) => A < (Abort[Any] & Async & Scope)): A < (Abort[Any] & Async & Scope) =
     for
       rt    <- SampleShowcaseRuntime.make()
       i18n  <- AdminTranslations.init(Language.En)
       state <- BackofficeState.init(BackofficeClient.fromFacade(rt.backoffice), i18n)
       _     <- I18n.let(i18n.handle)(state.login("admin@printshop.cz", "staff1234"))
       _     <- I18n.let(i18n.handle)(state.navigate(AdminRoute.Customers))
+      _     <- state.settled
       res   <- f(state, i18n)
     yield res
 
@@ -132,12 +133,14 @@ class CustomerManagerSpec extends Test[Any]:
       withState { (state, i18n) =>
         for
           _      <- I18n.let(i18n.handle)(state.selectCustomer(SampleCustomers.printShopProId))
+          _      <- state.settled
           ui     <- I18n.let(i18n.handle)(CustomerManagerView.render(state))
           en     <- renderHtml(ui, i18n)
           _      <- I18n.let(i18n.handle)(state.setLanguage(Language.Cs))
           cs     <- renderHtml(ui, i18n)
           _      <- I18n.let(i18n.handle)(state.setLanguage(Language.En))
           _      <- I18n.let(i18n.handle)(state.selectCustomer(SampleCustomers.pendingCoId))
+          _      <- state.settled
           pendUi <- I18n.let(i18n.handle)(CustomerManagerView.render(state))
           pend   <- renderHtml(pendUi, i18n)
         yield
