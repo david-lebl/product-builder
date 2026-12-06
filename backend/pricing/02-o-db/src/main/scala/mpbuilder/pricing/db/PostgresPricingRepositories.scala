@@ -221,13 +221,17 @@ object PricingDb:
     * writes (one application instance per database — see `CachedPricingRepositories`); promo codes are always read
     * from the database.
     */
-  def service(db: Database, eventBus: EventBus, capacity: => DynamicPricingContext < Async): PricingService =
+  def service(db: Database, eventBus: EventBus, capacity: => DynamicPricingContext < Async)(using Frame): PricingService < Sync =
     val r = repositories(db)
-    PricingServiceLive.make(
-      CachedPricingRepositories.pricelists(r.pricelists),
-      CachedPricingRepositories.agreements(r.agreements),
+    for
+      pricelists <- CachedPricingRepositories.pricelists(r.pricelists)
+      agreements <- CachedPricingRepositories.agreements(r.agreements)
+      costSheets <- CachedPricingRepositories.costSheets(r.costSheets)
+    yield PricingServiceLive.make(
+      pricelists,
+      agreements,
       r.promoCodes,
-      CachedPricingRepositories.costSheets(r.costSheets),
+      costSheets,
       new FetchShopCapacityPort(capacity),
       eventBus,
     )

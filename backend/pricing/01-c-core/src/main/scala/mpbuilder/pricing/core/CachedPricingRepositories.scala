@@ -16,47 +16,47 @@ import kyo.*
   */
 private[pricing] object CachedPricingRepositories:
 
-  def pricelists(underlying: PricelistRepository): PricelistRepository =
-    new PricelistRepository:
-      private val all = CachedValue(underlying.listAll)
+  def pricelists(underlying: PricelistRepository)(using Frame): PricelistRepository < Sync =
+    CachedValue.init(underlying.listAll).map { all =>
+      new PricelistRepository:
+        override def findActive(currency: Currency): Pricelist < (Async & Abort[PricingError.PricelistNotFound]) =
+          all.get.map(_.find(_.currency == currency)).someOrFail(new PricingError.PricelistNotFound(currency))
 
-      override def findActive(currency: Currency): Pricelist < (Async & Abort[PricingError.PricelistNotFound]) =
-        all.get.map(_.find(_.currency == currency)).someOrFail(new PricingError.PricelistNotFound(currency))
+        override def listAll: List[Pricelist] < Async = all.get
 
-      override def listAll: List[Pricelist] < Async = all.get
+        override def save(pricelist: Pricelist): Unit < Async =
+          underlying.save(pricelist).andThen(all.invalidate)
+    }
 
-      override def save(pricelist: Pricelist): Unit < Async =
-        underlying.save(pricelist).andThen(all.invalidate)
+  def agreements(underlying: CustomerAgreementRepository)(using Frame): CustomerAgreementRepository < Sync =
+    CachedValue.init(underlying.listAll).map { all =>
+      new CustomerAgreementRepository:
+        private def find(target: AgreementTarget, currency: Currency): Option[CustomerPriceAgreement] < Async =
+          all.get.map(_.find(a => a.target == target && a.currency == currency))
 
-  def agreements(underlying: CustomerAgreementRepository): CustomerAgreementRepository =
-    new CustomerAgreementRepository:
-      private val all = CachedValue(underlying.listAll)
+        override def findForCustomer(customerId: CustomerId, currency: Currency): Option[CustomerPriceAgreement] < Async =
+          find(AgreementTarget.SpecificCustomer(customerId), currency)
 
-      private def find(target: AgreementTarget, currency: Currency): Option[CustomerPriceAgreement] < Async =
-        all.get.map(_.find(a => a.target == target && a.currency == currency))
+        override def findForTier(tier: CustomerTier, currency: Currency): Option[CustomerPriceAgreement] < Async =
+          find(AgreementTarget.TierDefault(tier), currency)
 
-      override def findForCustomer(customerId: CustomerId, currency: Currency): Option[CustomerPriceAgreement] < Async =
-        find(AgreementTarget.SpecificCustomer(customerId), currency)
+        override def listAll: List[CustomerPriceAgreement] < Async = all.get
 
-      override def findForTier(tier: CustomerTier, currency: Currency): Option[CustomerPriceAgreement] < Async =
-        find(AgreementTarget.TierDefault(tier), currency)
+        override def save(agreement: CustomerPriceAgreement): Unit < Async =
+          underlying.save(agreement).andThen(all.invalidate)
 
-      override def listAll: List[CustomerPriceAgreement] < Async = all.get
+        override def delete(target: AgreementTarget, currency: Currency): Unit < Async =
+          underlying.delete(target, currency).andThen(all.invalidate)
+    }
 
-      override def save(agreement: CustomerPriceAgreement): Unit < Async =
-        underlying.save(agreement).andThen(all.invalidate)
+  def costSheets(underlying: CostSheetRepository)(using Frame): CostSheetRepository < Sync =
+    CachedValue.init(underlying.listAll).map { all =>
+      new CostSheetRepository:
+        override def findActive(currency: Currency): Option[ProductionCostSheet] < Async =
+          all.get.map(_.find(_.currency == currency))
 
-      override def delete(target: AgreementTarget, currency: Currency): Unit < Async =
-        underlying.delete(target, currency).andThen(all.invalidate)
+        override def listAll: List[ProductionCostSheet] < Async = all.get
 
-  def costSheets(underlying: CostSheetRepository): CostSheetRepository =
-    new CostSheetRepository:
-      private val all = CachedValue(underlying.listAll)
-
-      override def findActive(currency: Currency): Option[ProductionCostSheet] < Async =
-        all.get.map(_.find(_.currency == currency))
-
-      override def listAll: List[ProductionCostSheet] < Async = all.get
-
-      override def save(sheet: ProductionCostSheet): Unit < Async =
-        underlying.save(sheet).andThen(all.invalidate)
+        override def save(sheet: ProductionCostSheet): Unit < Async =
+          underlying.save(sheet).andThen(all.invalidate)
+    }

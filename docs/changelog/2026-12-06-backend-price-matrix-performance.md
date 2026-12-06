@@ -20,7 +20,7 @@ parallel with one quote-ID draw per matrix.
 
 ## Changes Made
 
-- `backend/shared/…/CachedValue.scala` (new) — generic read-through, invalidatable, single-flight cached value.
+- `backend/shared/…/CachedValue.scala` (new) — thin read-through, invalidatable, single-flight wrapper over `kyo.Cache` (since `Cache.memo` has no invalidation API).
 - `backend/catalog/01-c-core/…/CatalogRepository.scala` — `CatalogRepository.cached` decorator; `CatalogDb.service` uses it.
 - `backend/pricing/01-c-core/…/CachedPricingRepositories.scala` (new) — caching decorators for pricelists,
   customer agreements and cost sheets (whole set loaded via `listAll`, lookups in memory); `PricingDb.service` uses them.
@@ -43,7 +43,7 @@ parallel with one quote-ID draw per matrix.
 
 ## Issues Encountered
 
-- `Fiber.Promise.Unsafe[A, Any] | Null` isn't flow-narrowed after a `!= null` check — used `.nn`.
+- `kyo.Cache.memo` handles single-flight deduplication but does not expose key removal/invalidation; `CachedValue` stores the in-flight `Promise` in a 1-entry `kyo.Cache` so `invalidate` can call `cache.remove(())`.
 
 ## Follow-up Items
 

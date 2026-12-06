@@ -44,8 +44,8 @@ object CatalogDb:
   /** `CatalogService` backed by PostgreSQL. The catalog & ruleset documents are cached in memory and invalidated
     * by the service's own writes (one application instance per database — see `CatalogRepository.cached`).
     */
-  def service(db: Database): CatalogService =
-    CatalogServiceLive.make(CatalogRepository.cached(new PostgresCatalogRepository(db)))
+  def service(db: Database)(using Frame): CatalogService < Sync =
+    CatalogRepository.cached(new PostgresCatalogRepository(db)).map(CatalogServiceLive.make)
 
   /** Seeds the catalog & ruleset documents when the database is empty. Returns `true` when seeded. */
   def seedIfEmpty(db: Database, catalog: ProductCatalog, ruleset: CompatibilityRuleset): Boolean < Async =

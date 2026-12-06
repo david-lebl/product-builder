@@ -16,11 +16,17 @@ private[catalog] object CatalogRepository:
     * every save through this repository invalidates the corresponding copy. Writes that bypass it (another
     * application instance, manual SQL) are not seen until restart.
     */
-  def cached(underlying: CatalogRepository): CatalogRepository = new CachedCatalogRepository(underlying)
+  def cached(underlying: CatalogRepository)(using Frame): CatalogRepository < Sync =
+    for
+      catalog <- mpbuilder.shared.CachedValue.init(underlying.loadCatalog)
+      ruleset <- mpbuilder.shared.CachedValue.init(underlying.loadRuleset)
+    yield new CachedCatalogRepository(underlying, catalog, ruleset)
 
-  private final class CachedCatalogRepository(underlying: CatalogRepository) extends CatalogRepository:
-    private val catalog = mpbuilder.shared.CachedValue(underlying.loadCatalog)
-    private val ruleset = mpbuilder.shared.CachedValue(underlying.loadRuleset)
+  private final class CachedCatalogRepository(
+      underlying: CatalogRepository,
+      catalog: mpbuilder.shared.CachedValue[ProductCatalog],
+      ruleset: mpbuilder.shared.CachedValue[CompatibilityRuleset],
+  ) extends CatalogRepository:
 
     override def loadCatalog: ProductCatalog < Async       = catalog.get
     override def loadRuleset: CompatibilityRuleset < Async = ruleset.get

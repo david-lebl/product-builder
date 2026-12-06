@@ -35,14 +35,12 @@ class PricingRepositoryContractSpec extends Test[Any]:
 
   /** The decorators `PricingDb.service` uses: every write through them must be visible on the next read. */
   private def cachedPostgres: Fresh =
-    postgres.map(r =>
-      Repos(
-        CachedPricingRepositories.pricelists(r.pricelists),
-        CachedPricingRepositories.agreements(r.agreements),
-        r.promoCodes,
-        CachedPricingRepositories.costSheets(r.costSheets),
-      )
-    )
+    for
+      r  <- postgres
+      pl <- CachedPricingRepositories.pricelists(r.pricelists)
+      ag <- CachedPricingRepositories.agreements(r.agreements)
+      cs <- CachedPricingRepositories.costSheets(r.costSheets)
+    yield Repos(pl, ag, r.promoCodes, cs)
 
   private def contract(label: String, fresh: => Fresh): Unit =
     label - {
@@ -168,7 +166,7 @@ class PricingRepositoryContractSpec extends Test[Any]:
         db     <- PostgresTestSupport.database(List(PricingDb.migrations))
         r       = PricingDb.repositories(db)
         _      <- r.pricelists.save(SamplePricelist.pricelistCzk)
-        cached  = CachedPricingRepositories.pricelists(r.pricelists)
+        cached <- CachedPricingRepositories.pricelists(r.pricelists)
         first  <- cached.findActive(Currency.CZK)
         before <- Sync.defer(db.blockCount)
         _      <- Kyo.foreachDiscard(1 to 5)(_ => cached.findActive(Currency.CZK))

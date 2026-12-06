@@ -59,7 +59,7 @@ class CatalogRepositoryContractSpec extends Test[Any]:
       for
         db     <- PostgresTestSupport.database(List(CatalogDb.migrations))
         _      <- CatalogDb.seedIfEmpty(db, SampleCatalog.catalog, SampleRules.ruleset)
-        repo    = CatalogRepository.cached(new PostgresCatalogRepository(db))
+        repo   <- CatalogRepository.cached(new PostgresCatalogRepository(db))
         _      <- repo.loadCatalog
         before <- Sync.defer(db.blockCount)
         _      <- Kyo.foreachDiscard(1 to 5)(_ => repo.loadCatalog)

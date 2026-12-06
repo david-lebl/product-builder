@@ -124,7 +124,7 @@ Demo logins are the same as the static demo (`admin@printshop.cz` / `staff1234`,
 * **Configuration documents are cached in memory.** `CatalogDb.service` wraps its repository in
   `CatalogRepository.cached` and `PricingDb.service` wraps pricelists, customer agreements and cost
   sheets in `CachedPricingRepositories` — read-through copies built on `mpbuilder.shared.CachedValue`
-  (single-flight load; a failed load is never cached). Every save/delete through the same service drops
+  over Kyo's `kyo.Cache` (single-flight load; a failed load is never cached). Every save/delete through the same service drops
   the copy, so the next read sees the write; a load still running when a write lands answers its waiters
   but is never cached. Promo codes (usage counters) are always read from the database. **Assumption:** one
   application instance per database — writes from another instance or manual SQL are only seen after a
