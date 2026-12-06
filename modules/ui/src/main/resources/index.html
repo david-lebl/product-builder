@@ -81,6 +81,6 @@
       setTimeout(function () { var b = document.getElementById("mp-boot"); if (b && b.className.indexOf("is-error") < 0) show(t.slow, false); }, 15000);
     })();
   </script>
-  <script src="main.js"></script>
+  <script src="main.js" onerror="window.__mpBootFailed && window.__mpBootFailed()"></script>
 </body>
 </html>

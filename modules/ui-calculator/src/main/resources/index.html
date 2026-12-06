@@ -24,10 +24,12 @@
     </div>
   </div>
   <noscript><p style="text-align:center">The price calculator needs JavaScript. · Cenová kalkulačka vyžaduje JavaScript.</p></noscript>
-  <script src="main.js"></script>
   <script>
     var calcLang = (navigator.language || "en").toLowerCase().startsWith("cs") ? "cs" : "en";
     if (calcLang === "cs") document.getElementById("mp-calc-boot-msg").textContent = "Načítám cenovou kalkulačku…";
+  </script>
+  <script src="main.js"></script>
+  <script>
     MPCalculator.mount("#calculator-root", {
       lang: calcLang,
       currency: "CZK",

@@ -8,6 +8,7 @@ import mpbuilder.editor.i18n.EditorTranslations
 import mpbuilder.shared.{DesignId, Language}
 import mpbuilder.ui.theme.AppTheme
 import org.scalajs.dom
+import scala.scalajs.js
 
 /** Standalone Design Studio page (`_site/editor/`): "My designs" + the editor, everything stored on this device.
   *
@@ -43,32 +44,51 @@ object EditorMain extends KyoApp:
     BrowserEditor.installStyles()
     BrowserEditor.install()
 
+  private def guardBoot(boot: Unit < (Async & Scope)): Unit < (Async & Scope) =
+    Abort.run[Throwable](boot).map {
+      case Result.Success(_) => Kyo.unit
+      case Result.Failure(e) => reportBootFailure(e)
+      case Result.Panic(e)   => reportBootFailure(e)
+    }
+
+  private def reportBootFailure(error: Throwable): Unit < Sync =
+    Sync.defer {
+      dom.console.error("Design Studio failed to start:", error.toString)
+      try
+        val hook = dom.window.asInstanceOf[js.Dynamic].selectDynamic("__mpBootFailed")
+        if js.typeOf(hook) == "function" then
+          val _ = hook.asInstanceOf[js.Function0[Any]]()
+      catch case _: Throwable => ()
+    }
+
   run {
-    val embed = EmbedProtocol.parse(launchFromHash)
-    val lang  = embed.language.getOrElse(detectLanguage)
-    for
-      _    <- Sync.defer(installPage(embed.theme))
-      _    <- UI.runStylesheet(AppTheme.storefrontStylesheet)
-      i18n <- EditorTranslations.init(lang)
-      store = if IndexedDbStores.available then IndexedDbStores.designStore else null
-      mem  <- InMemoryDesignStore.make
-      host  = EditorHost(
-                deviceId = BrowserEditor.deviceId,
-                store = Option(store).getOrElse(mem),
-                assets = IndexedDbStores.assetResolver,
-                contourExtractor = BrowserEditor.contourExtractor,
-                onClose = Option.when(embed.embedded)(() => Sync.defer(EmbedProtocol.postClose())),
-                onComplete = Option.when(embed.embedded)((r: EditorResult) => Sync.defer(EmbedProtocol.postComplete(r))),
-                completeLabelKey = "ve-complete-cart",
-                customerId = embed.customerId,
-              )
-      _ <- I18n.let(i18n.handle) {
-             for
-               ctrl <- EditorController.init(i18n, host, embed.launch)
-               _ <- Sync.defer(EditorBridge.attach(ctrl, eff => { val _ = Sync.Unsafe.evalOrThrow(Fiber.initUnscoped(I18n.let(i18n.handle)(eff))) }))
-               _ <- UI.runMount(EditorApp.render(ctrl, embedded = true), "#app-root")
-               _ <- Async.never
-             yield ()
-           }
-    yield ()
+    guardBoot {
+      val embed = EmbedProtocol.parse(launchFromHash)
+      val lang  = embed.language.getOrElse(detectLanguage)
+      for
+        _    <- Sync.defer(installPage(embed.theme))
+        _    <- UI.runStylesheet(AppTheme.storefrontStylesheet)
+        i18n <- EditorTranslations.init(lang)
+        store = if IndexedDbStores.available then IndexedDbStores.designStore else null
+        mem  <- InMemoryDesignStore.make
+        host  = EditorHost(
+                  deviceId = BrowserEditor.deviceId,
+                  store = Option(store).getOrElse(mem),
+                  assets = IndexedDbStores.assetResolver,
+                  contourExtractor = BrowserEditor.contourExtractor,
+                  onClose = Option.when(embed.embedded)(() => Sync.defer(EmbedProtocol.postClose())),
+                  onComplete = Option.when(embed.embedded)((r: EditorResult) => Sync.defer(EmbedProtocol.postComplete(r))),
+                  completeLabelKey = "ve-complete-cart",
+                  customerId = embed.customerId,
+                )
+        _ <- I18n.let(i18n.handle) {
+               for
+                 ctrl <- EditorController.init(i18n, host, embed.launch)
+                 _ <- Sync.defer(EditorBridge.attach(ctrl, eff => { val _ = Sync.Unsafe.evalOrThrow(Fiber.initUnscoped(I18n.let(i18n.handle)(eff))) }))
+                 _ <- UI.runMount(EditorApp.render(ctrl, embedded = true), "#app-root")
+                 _ <- Async.never
+               yield ()
+             }
+      yield ()
+    }
   }

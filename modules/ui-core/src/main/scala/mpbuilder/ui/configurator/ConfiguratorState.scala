@@ -8,6 +8,7 @@ import mpbuilder.ordering.OrderLineId
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
 import mpbuilder.ui.components.{ArtworkComponents, BrowserPickedFile, PriceMatrixStatus}
+import mpbuilder.ui.components.SignalOps.*
 import mpbuilder.ui.i18n.AppI18n
 import mpbuilder.ui.task.Loaders
 
@@ -488,8 +489,11 @@ final class ConfiguratorController(
         .combineLatest(pricing)
         .combineLatest(displayCurrency)
         .combineLatest(sessionToken)
-        .map { case (((open, (catId, comps, specs, _)), cur), tok) =>
-          Option.when(open)(ConfiguratorController.MatrixCacheKey(catId, comps, specs.copy(quantity = Quantity.one), cur, tok))
+        .combineLatest(catalogRevision)
+        .mapDistinct { case ((((open, (catId, comps, specs, _)), cur), tok), rev) =>
+          Option.when(open)(
+            ConfiguratorController.MatrixCacheKey(catId, comps, specs.copy(quantity = Quantity.one), cur, tok, rev)
+          )
         }
     for
       _ <- loaders.latest(quoteKey)(loadQuote)
@@ -550,7 +554,7 @@ final class ConfiguratorController(
                     .map(_.defaultSpecs.quantity.value)
                     .getOrElse(100)
       d      <- draft.get
-      cmd    <- buildConfigureCmd(d.copy(categoryId = key.categoryId, components = key.components))
+      cmd    <- buildConfigureCmd(d.copy(categoryId = key.categoryId, components = key.components, specs = key.specsWithoutQty))
       matRes <- Abort.run[StorefrontError](
                   client.quotePriceMatrix(cmd, PriceMatrixTiers.forAnchor(anchorQty), key.currency, key.sessionToken, promoCode = None)
                 )
@@ -631,6 +635,7 @@ object ConfiguratorController:
       specsWithoutQty: ProductSpecs,
       currency: Currency,
       sessionToken: Option[SessionToken],
+      catalogRevision: Int,
   )
 
   /** How long the add-to-cart button shows its "Added ✓" state. */

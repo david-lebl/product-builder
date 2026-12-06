@@ -29,31 +29,43 @@ final class CachedValue[A] private (
       case Present(promise) => promise.get
       case Absent           =>
         Promise.init[A, Any].map { fresh =>
-          slot
-            .updateAndGet {
-              case Absent   => Present(fresh)
-              case existing => existing
-            }
-            .map {
-              case Present(winner) if winner.asInstanceOf[AnyRef] eq fresh.asInstanceOf[AnyRef] =>
-                // The load runs in its own fiber so an interrupted caller can't leave waiters hanging.
-                Fiber.initUnscoped(Abort.run[Throwable](load).map(settle(fresh, _))).andThen(fresh.get)
-              case Present(winner) => winner.get
-              case Absent          => fresh.get // unreachable: updateAndGet always yields Present
-            }
+          // If the winning caller is interrupted before the loader fiber starts, drop `fresh` so callers never hang.
+          AtomicBoolean.init(false).map { started =>
+            val target: Promise[A, Any] < Sync =
+              Sync.ensure(started.get.map(if _ then Kyo.unit else clearSlot(fresh))) {
+                slot
+                  .updateAndGet {
+                    case Absent   => Present(fresh)
+                    case existing => existing
+                  }
+                  .map {
+                    case Present(winner) if winner.asInstanceOf[AnyRef] eq fresh.asInstanceOf[AnyRef] =>
+                      // The load runs in its own fiber so an interrupted caller can't leave waiters hanging.
+                      Fiber
+                        .initUnscoped(Abort.run[Throwable](load).map(settle(fresh, _)))
+                        .andThen(started.set(true))
+                        .andThen(fresh)
+                    case Present(winner) => winner
+                    case Absent          => fresh // unreachable: updateAndGet always yields Present
+                  }
+              }
+            target.map(_.get)
+          }
         }
     }
 
   private def settle(promise: Promise[A, Any], result: Result[Throwable, A])(using Frame): Unit < Sync =
     result match
       case Result.Success(a) => promise.completeDiscard(Result.succeed(a))
-      case Result.Error(e)   =>
-        slot
-          .updateAndGet {
-            case Present(curr) if curr.asInstanceOf[AnyRef] eq promise.asInstanceOf[AnyRef] => Absent
-            case other                                                                      => other
-          }
-          .andThen(promise.completeDiscard(Result.panic(e)))
+      case Result.Error(e)   => clearSlot(promise).andThen(promise.completeDiscard(Result.panic(e)))
+
+  private def clearSlot(promise: Promise[A, Any])(using Frame): Unit < Sync =
+    slot
+      .updateAndGet {
+        case Present(curr) if curr.asInstanceOf[AnyRef] eq promise.asInstanceOf[AnyRef] => Absent
+        case other                                                                      => other
+      }
+      .unit
 
   /** Drops the cached value (call after every write of the underlying data). */
   def invalidate(using Frame): Unit < Sync =

@@ -7,8 +7,12 @@ object SignalOps:
   extension [A](source: Signal[A])
     /** Like `map`, but only emits when the projected value actually changes.
       *
-      * Use it to give a sub-region its own slice of a shared map signal (e.g. one preset's quote out of
-      * `Map[PresetId, QuoteStatus]`): unrelated keys arriving one by one no longer re-render that region.
+      * Use it to give a sub-region or loader its own slice of a shared signal (e.g. one preset's quote out of
+      * `Map[PresetId, QuoteStatus]`): unrelated keys arriving one by one no longer re-render that region or
+      * restart unrelated loaders (`kyo.Signal.map` delegates `observe` without deduplicating the mapped output).
+      *
+      * Note: through `Signal.observe` / `UI.render`, Kyo's repairing loop reconciles any concurrent update between
+      * `currentWith` and `nextWith`; direct `nextWith` callers share the same read-then-arm window as `Signal.switchMap`.
       */
     def mapDistinct[B](f: A => B)(using CanEqual[B, B], Frame): Signal[B] =
       Signal.initRaw[B](

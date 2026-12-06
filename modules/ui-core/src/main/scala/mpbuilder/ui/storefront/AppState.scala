@@ -9,6 +9,7 @@ import mpbuilder.ordering.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
 import mpbuilder.ui.components.{ArtworkComponents, BrowserPickedFile, PriceMatrixStatus, ProductionNoteEditor, ToastState}
+import mpbuilder.ui.components.SignalOps.*
 import mpbuilder.ui.configurator.*
 import mpbuilder.ui.i18n.AppI18n
 import mpbuilder.ui.task.Loaders
@@ -194,8 +195,8 @@ final class StorefrontState(
 
   private def loadCatalog: Unit < Async =
     for
-      cat  <- client.getCatalog
-      list <- client.listShowcaseListings
+      fetched <- Async.zip(client.getCatalog, client.listShowcaseListings)
+      (cat, list) = fetched
       _    <- catalogRef.set(cat)
       _    <- listingsRef.set(list.sortBy(_.sortOrder))
       _    <- configurator.updateCatalog(cat)
@@ -253,7 +254,7 @@ final class StorefrontState(
   private def presetSelection(presetId: PresetId): Signal[(Option[Quantity], ManufacturingSpeed)] =
     presetQuantities
       .combineLatest(presetSpeeds)
-      .map((qtys, speeds) => (qtys.get(presetId), speeds.getOrElse(presetId, ManufacturingSpeed.Standard)))
+      .mapDistinct((qtys, speeds) => (qtys.get(presetId), speeds.getOrElse(presetId, ManufacturingSpeed.Standard)))
 
   /** Sets the quick-start quantity of one preset and re-prices only that preset. */
   def setPresetQuantity(categoryId: CategoryId, presetId: PresetId, qty: Quantity): Unit < Async =
