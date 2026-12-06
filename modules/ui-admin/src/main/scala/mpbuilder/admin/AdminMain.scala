@@ -83,6 +83,8 @@ object AdminMain extends KyoApp:
                               catch case _: Throwable => ()
                             },
                           theme = Some(themeCtl),
+                          savedSession = savedAdminSession,
+                          onSessionPersist = persistAdminSession,
                         )
                _ <- Sync.defer {
                       import kyo.AllowUnsafe.embrace.danger

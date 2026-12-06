@@ -19,7 +19,7 @@ object EditorApp:
         case Some(key) =>
           div.cssClass("mp-toast ve-toast").role("status").aria("live", "polite")(
             span(ctrl.i18n.t(key)),
-            button.cssClass("mp-icon-btn mp-icon-btn-sm").aria("label", "Dismiss").onClick(ctrl.toast.set(None))("×"),
+            button.cssClass("mp-icon-btn mp-icon-btn-sm").aria("label", "Dismiss").onClick(ctrl.dismissToast)("×"),
           )
       },
     )

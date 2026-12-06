@@ -111,7 +111,7 @@ class PlatformE2ESpec extends Test[Any]:
                     ),
                   )
       dlUrl     = draft.latestRevision.file.downloadUrl.map(_.value).getOrElse("")
-      blob     <- httpGet(c.baseUrl + dlUrl)
+      blob     <- httpGet(dlUrl)
       // ── Abuse guards over HTTP: content sniffing, ownership by session, safe serving
       noSess   <- c.sf.uploadDraftArtwork(
                     SessionToken.unsafe(s"forged-$tag"), cmd.components.head.key, Dimension2D.unsafeMm(90, 50), Some(2),
@@ -132,8 +132,8 @@ class PlatformE2ESpec extends Test[Any]:
                       downloadUrl = Some(NonEmptyString.unsafe(DataUrl.encode("image/svg+xml", Chunk.from("<svg xmlns=\"http://www.w3.org/2000/svg\"/>".getBytes("UTF-8"))))),
                     ),
                   )
-      svgBlob  <- httpGetHeaders(c.baseUrl + proof.latestRevision.file.downloadUrl.map(_.value).getOrElse(""))
-      pdfBlob  <- httpGetHeaders(c.baseUrl + dlUrl)
+      svgBlob  <- httpGetHeaders(proof.latestRevision.file.downloadUrl.map(_.value).getOrElse(""))
+      pdfBlob  <- httpGetHeaders(dlUrl)
       stranger <- c.sf.startSession
       foreign  <- c.sf.deleteDraftArtwork(stranger.token, proof.id).either
       ownDel   <- c.sf.deleteDraftArtwork(guest.token, proof.id).either
@@ -197,7 +197,8 @@ class PlatformE2ESpec extends Test[Any]:
       assert(editCart.lines.find(_.lineId == carried.lines.last.lineId).exists(l =>
         l.runQuantity.value == lineCfg.cmd.specs.quantity.value * 2 && l.productionNote.contains("edited")
       ))
-      assert(dlUrl.startsWith(s"/api/v1/blobs/artwork/${draft.id.value}/r1-"))
+      assert(dlUrl.startsWith(s"${c.baseUrl}/api/v1/blobs/artwork/${draft.id.value}/r1-"))
+      assert(draft.latestRevision.file.previewUrl.map(_.value).contains(dlUrl))
       assert(draft.latestRevision.file.checksumSha256.map(_.value).contains(Sha256.hex(tinyPdf.toArray)))
       assert(draft.latestRevision.file.sizeBytes == tinyPdf.size.toLong)
       assert(blob._1 == 200)

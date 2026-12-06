@@ -649,11 +649,11 @@ object AppTheme:
       .rule("mp-lookup-row", Style.row.align(Alignment.center).gap(8.px).width(100.pct))
       .rule(Selector.cls("mp-lookup-row").child(Selector.cls("mp-input")), Style.flexGrow(1.0).minWidth(0.px))
       .rule("mp-lookup-btn", Style.flexShrink(0.0).whiteSpace(WhiteSpace.noWrap))
-      // Configurator price dock (mobile / tablet only; shown by the <= 960px media block)
-      .rule("mp-cfg-dock", Style.displayNone)
-      .rule("mp-cfg-dock-backdrop", Style.displayNone)
+      // Sticky bottom dock (mobile / tablet only; shared by configurator & checkout, shown by the <= 960px media block)
+      .rule("mp-dock", Style.displayNone)
+      .rule("mp-dock-backdrop", Style.displayNone)
       .rule(
-        "mp-cfg-dock-bar",
+        "mp-dock-bar",
         Style.row
           .align(Alignment.center)
           .gap(10.px)
@@ -661,7 +661,20 @@ object AppTheme:
           .bg(surface),
       )
       .rule(
-        "mp-cfg-dock-toggle",
+        "mp-dock-error",
+        Style.row
+          .align(Alignment.center)
+          .gap(8.px)
+          .padding(8.px, 14.px)
+          .bg(roseSoft)
+          .color(roseInk)
+          .borderBottom(1.px, roseBorder)
+          .fontSize(12.px)
+          .fontWeight(FontWeight.w600)
+          .lineHeight(1.35),
+      )
+      .rule(
+        "mp-dock-toggle",
         Style.row
           .align(Alignment.center)
           .gap(8.px)
@@ -678,7 +691,7 @@ object AppTheme:
           .hover(Style.bg(surfaceHover)),
       )
       .rule(
-        "mp-cfg-dock-chevron",
+        "mp-dock-chevron",
         Style.row
           .align(Alignment.center)
           .justify(Justification.center)
@@ -689,15 +702,15 @@ object AppTheme:
           .bg(surfaceAlt)
           .color(inkSecondary),
       )
-      .rule("mp-cfg-dock-label", Style.fontSize(11.px).fontWeight(FontWeight.w600).color(inkMuted).letterSpacing(0.3.px).lineHeight(1.2))
-      .rule("mp-cfg-dock-price", Style.fontSize(20.px).fontWeight(FontWeight.w800).color(ink).lineHeight(1.2).letterSpacing((-0.3).px))
-      .rule("mp-cfg-dock-sub", Style.fontSize(12.px).fontWeight(FontWeight.w600).color(brand).lineHeight(1.2))
+      .rule("mp-dock-label", Style.fontSize(11.px).fontWeight(FontWeight.w600).color(inkMuted).letterSpacing(0.3.px).lineHeight(1.2))
+      .rule("mp-dock-price", Style.fontSize(20.px).fontWeight(FontWeight.w800).color(ink).lineHeight(1.2).letterSpacing((-0.3).px))
+      .rule("mp-dock-sub", Style.fontSize(12.px).fontWeight(FontWeight.w600).color(brand).lineHeight(1.2))
       .rule(
-        "mp-cfg-dock-cta",
+        "mp-dock-cta",
         Style.flexShrink(0.0).minHeight(48.px).padding(10.px, 18.px).rounded(12.px).fontSize(15.px),
       )
       .rule(
-        "mp-cfg-dock-sheet",
+        "mp-dock-sheet",
         Style.column
           .gap(14.px)
           .padding(6.px, 16.px, 16.px, 16.px)
@@ -708,7 +721,7 @@ object AppTheme:
           .animation("mp-rise-in", 200, Easing.easeOut),
       )
       .rule(
-        "mp-cfg-dock-grabber",
+        "mp-dock-grabber",
         Style.width(40.px).height(4.px).rounded(999.px).bg(borderStrong).margin(4.px, Length.Auto, 0.px, Length.Auto).flexShrink(0.0),
       )
       // Configurator: re-opened cart line banner (edit / copy as alternative)
@@ -761,8 +774,37 @@ object AppTheme:
           .borderLeft(1.px, border)
           .shadow((-12).px, 0.px, 40.px, 0.px, shadowStrong)
           .animation("mp-slide-in-right", 220, Easing.easeOut)
+          .overflow(Overflow.hidden),
+      )
+      .rule("mp-drawer-grabber", Style.displayNone)
+      .rule(
+        "mp-drawer-header",
+        rowBetween
+          .padding(18.px, 20.px)
+          .borderBottom(1.px, border)
+          .bg(surface)
+          .flexShrink(0.0),
+      )
+      .rule(
+        "mp-drawer-body",
+        Style.column
+          .gap(16.px)
+          .padding(18.px, 20.px)
+          .flexGrow(1.0)
+          .minHeight(0.px)
           .overflowY(Overflow.auto),
       )
+      .rule(
+        "mp-drawer-footer",
+        Style.column
+          .gap(10.px)
+          .padding(14.px, 20.px, 16.px, 20.px)
+          .borderTop(1.px, border)
+          .bg(surface)
+          .flexShrink(0.0)
+          .shadow(0.px, (-8).px, 24.px, (-12).px, shadowMedium),
+      )
+      .rule("mp-drawer-cta", Style.minHeight(48.px))
       .rule(
         "mp-modal-backdrop",
         Style.position(Position.fixed)
@@ -2142,12 +2184,12 @@ object AppTheme:
       .media(Stylesheet.MediaQuery.maxWidth(960.px))(
         Stylesheet
           .rule("mp-split-layout", Style.column.gap(20.px))
-          // Stacked asides flow below the main column at full width (e.g. checkout's Order Summary)...
+          // Stacked asides flow below the main column at full width...
           .rule("mp-split-aside", Style.width(100.pct).position(Position.relative).top(0.px))
-          // ...except the configurator's, whose role is taken over by the sticky price dock
-          .rule("mp-cfg-aside", Style.displayNone)
+          // ...except docked asides (configurator & checkout), whose role is taken over by the sticky bottom dock
+          .rule("mp-dock-aside", Style.displayNone)
           .rule(
-            "mp-cfg-dock",
+            "mp-dock",
             Style.display(Display.flex).column
               .position(Position.sticky)
               .bottom(12.px)
@@ -2159,9 +2201,9 @@ object AppTheme:
               .overflow(Overflow.hidden)
               .shadow(0.px, 18.px, 48.px, (-12).px, shadowStrong),
           )
-          .rule("mp-cfg-dock-open", Style.borderColor(brandBorder))
+          .rule("mp-dock-open", Style.borderColor(brandBorder))
           .rule(
-            "mp-cfg-dock-backdrop",
+            "mp-dock-backdrop",
             Style.display(Display.block)
               .position(Position.fixed)
               .top(0.px)
@@ -2215,9 +2257,22 @@ object AppTheme:
               .shadow(0.px, (-12).px, 40.px, 0.px, shadowStrong)
               .animation("mp-slide-up", 240, Easing.easeOut),
           )
-          .rule("mp-cfg-dock", Style.bottom(8.px).rounded(16.px))
-          .rule("mp-cfg-dock-price", Style.fontSize(19.px))
-          .rule("mp-cfg-dock-cta", Style.padding(10.px, 14.px))
+          .rule(
+            "mp-drawer-grabber",
+            Style.display(Display.block)
+              .width(40.px)
+              .height(4.px)
+              .rounded(999.px)
+              .bg(borderStrong)
+              .margin(10.px, Length.Auto, 2.px, Length.Auto)
+              .flexShrink(0.0),
+          )
+          .rule("mp-drawer-header", Style.padding(10.px, 16.px, 12.px, 16.px))
+          .rule("mp-drawer-body", Style.padding(14.px, 16.px))
+          .rule("mp-drawer-footer", Style.padding(12.px, 16.px, 14.px, 16.px))
+          .rule("mp-dock", Style.bottom(8.px).rounded(16.px))
+          .rule("mp-dock-price", Style.fontSize(19.px))
+          .rule("mp-dock-cta", Style.padding(10.px, 14.px))
           .rule("mp-header-inner", Style.padding(10.px, 14.px).gap(8.px))
           .rule("mp-hero", Style.padding(28.px, 20.px).rounded(18.px))
           .rule("mp-hero-title", Style.fontSize(24.px))
@@ -2290,10 +2345,11 @@ object AppTheme:
       |[data-tooltip]{position:relative}
       |[data-tooltip]:hover::after,[data-tooltip]:focus-visible::after{content:attr(data-tooltip);position:absolute;top:calc(100% + 8px);right:0;white-space:nowrap;padding:5px 9px;border-radius:8px;background:var(--mp-inverse-bg);color:var(--mp-inverse-ink);font-size:12px;font-weight:600;line-height:1.2;box-shadow:0 8px 20px -6px var(--mp-shadow-lg);z-index:70;pointer-events:none;animation:mp-drop-in 120ms ease-out}
       |:focus:not(:focus-visible){outline:none}
-      |.mp-cfg-dock{margin-bottom:env(safe-area-inset-bottom)}
-      |.mp-cfg-dock-toggle{-webkit-tap-highlight-color:transparent}
-      |.mp-cfg-dock-chevron{transition:transform .2s ease}
-      |.mp-cfg-dock-toggle:active .mp-cfg-dock-chevron{transform:scale(.9)}
-      |.mp-cfg-dock-sheet{overscroll-behavior:contain}
+      |.mp-dock{margin-bottom:env(safe-area-inset-bottom)}
+      |.mp-dock-toggle{-webkit-tap-highlight-color:transparent}
+      |.mp-dock-chevron{transition:transform .2s ease}
+      |.mp-dock-toggle:active .mp-dock-chevron{transform:scale(.9)}
+      |.mp-dock-sheet,.mp-drawer-body{overscroll-behavior:contain}
+      |.mp-drawer-footer{padding-bottom:calc(16px + env(safe-area-inset-bottom))}
       |@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:1ms!important;animation-iteration-count:1!important;transition-duration:1ms!important;scroll-behavior:auto!important}}
       |""".stripMargin

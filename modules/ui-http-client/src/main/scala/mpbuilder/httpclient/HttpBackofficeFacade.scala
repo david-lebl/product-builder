@@ -66,24 +66,31 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
 
   override def listOrderArtwork(token: SessionToken, orderId: OrderId): List[ArtworkSubmissionView] < (Async & Abort[BackofficeError]) =
     http.call[List[ArtworkSubmissionView]]("GET", path("orders", seg(orderId.value), "artwork"), Some(token), None)
+      .map(_.map(http.resolveArtwork))
 
   override def approveArtwork(token: SessionToken, artworkId: ArtworkId, overrideFailures: Boolean): ArtworkSubmissionView < (Async & Abort[BackofficeError]) =
     http.call[ArtworkSubmissionView]("POST", path("artwork", seg(artworkId.value), "approve"), Some(token), json(ApproveArtworkRequest(overrideFailures = overrideFailures)))
+      .map(http.resolveArtwork)
 
   override def requestArtworkChanges(token: SessionToken, artworkId: ArtworkId, notes: NonEmptyString): ArtworkSubmissionView < (Async & Abort[BackofficeError]) =
     http.call[ArtworkSubmissionView]("POST", path("artwork", seg(artworkId.value), "request-changes"), Some(token), json(TextRequest(text = notes)))
+      .map(http.resolveArtwork)
 
   override def rejectArtwork(token: SessionToken, artworkId: ArtworkId, reason: NonEmptyString): ArtworkSubmissionView < (Async & Abort[BackofficeError]) =
     http.call[ArtworkSubmissionView]("POST", path("artwork", seg(artworkId.value), "reject"), Some(token), json(ReasonRequest(reason = reason)))
+      .map(http.resolveArtwork)
 
   override def uploadStaffArtworkRevision(token: SessionToken, orderId: OrderId, artworkId: ArtworkId, payload: StaffArtworkUploadPayload): ArtworkSubmissionView < (Async & Abort[BackofficeError]) =
     http.call[ArtworkSubmissionView]("POST", path("orders", seg(orderId.value), "artwork", seg(artworkId.value), "revisions"), Some(token), json(payload))
+      .map(http.resolveArtwork)
 
   override def uploadStaffOrderLineArtwork(token: SessionToken, orderId: OrderId, lineIndex: Int, componentKey: ComponentKey, payload: StaffArtworkUploadPayload): ArtworkSubmissionView < (Async & Abort[BackofficeError]) =
     http.call[ArtworkSubmissionView]("POST", path("orders", seg(orderId.value), "artwork"), Some(token), json(StaffOrderLineArtworkRequest(lineIndex = lineIndex, componentKey = componentKey, payload = payload)))
+      .map(http.resolveArtwork)
 
   override def rerunArtworkPreflight(token: SessionToken, orderId: OrderId, artworkId: ArtworkId): ArtworkSubmissionView < (Async & Abort[BackofficeError]) =
     http.call[ArtworkSubmissionView]("POST", path("orders", seg(orderId.value), "artwork", seg(artworkId.value), "preflight"), Some(token), None)
+      .map(http.resolveArtwork)
 
   override def getCatalog(token: SessionToken): ProductCatalog < (Async & Abort[BackofficeError]) =
     http.call[ProductCatalog]("GET", path("catalog"), Some(token), None)
@@ -168,6 +175,7 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
 
   override def getCustomerDetail(token: SessionToken, id: CustomerId): CustomerDetailView < (Async & Abort[BackofficeError]) =
     http.call[CustomerDetailView]("GET", path("customers", seg(id.value)), Some(token), None)
+      .map(d => d.copy(artworks = d.artworks.map(e => e.copy(artwork = http.resolveArtwork(e.artwork)))))
 
   override def registerCustomer(token: SessionToken, cmd: RegisterCustomerCmd): CustomerView < (Async & Abort[BackofficeError]) =
     http.call[CustomerView]("POST", path("customers"), Some(token), json(cmd))

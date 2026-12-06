@@ -43,16 +43,81 @@ class StorefrontUiSpec extends Test[Any]:
         assert(calcCss.contains(".mp-calc-root"))
       }
 
-      "Tablet/phone breakpoint keeps the checkout Order Summary aside visible and hides only the configurator's" in {
+      "Tablet/phone breakpoint keeps generic split asides visible, hides docked asides, and pins the bottom dock & cart drawer footer" in {
         val css     = AppTheme.storefrontStylesheet.render
         val start   = css.indexOf("@media (max-width: 960px)")
         val tablet  = css.substring(start, css.indexOf("@media", start + 1) match { case -1 => css.length; case i => i })
         val asideAt = tablet.indexOf(".mp-split-aside")
-        val cfgAt   = tablet.indexOf(".mp-cfg-aside")
-        assert(asideAt >= 0 && cfgAt >= 0)
+        val dockAsideAt = tablet.indexOf(".mp-dock-aside")
+        val dockAt  = tablet.indexOf(".mp-dock{") match { case -1 => tablet.indexOf(".mp-dock "); case i => i }
+        assert(asideAt >= 0 && dockAsideAt >= 0 && dockAt >= 0)
         assert(!tablet.substring(asideAt, tablet.indexOf("}", asideAt)).contains("display: none"))
         assert(!tablet.substring(asideAt, tablet.indexOf("}", asideAt)).contains("display:none"))
-        assert(tablet.substring(cfgAt, tablet.indexOf("}", cfgAt)).replace(" ", "").contains("display:none"))
+        assert(tablet.substring(dockAsideAt, tablet.indexOf("}", dockAsideAt)).replace(" ", "").contains("display:none"))
+        assert(tablet.substring(dockAt, tablet.indexOf("}", dockAt)).replace(" ", "").contains("position:sticky"))
+
+        // Basket drawer pins header & footer around a scrollable body
+        val drawerAt = css.indexOf(".mp-drawer{") match { case -1 => css.indexOf(".mp-drawer "); case i => i }
+        val bodyAt   = css.indexOf(".mp-drawer-body")
+        val footerAt = css.indexOf(".mp-drawer-footer")
+        assert(drawerAt >= 0 && bodyAt >= 0 && footerAt >= 0)
+        assert(css.substring(drawerAt, css.indexOf("}", drawerAt)).replace(" ", "").contains("overflow:hidden"))
+        assert(css.substring(bodyAt, css.indexOf("}", bodyAt)).replace(" ", "").contains("overflow-y:auto"))
+        assert(css.substring(footerAt, css.indexOf("}", footerAt)).replace(" ", "").contains("flex-shrink:0"))
+      }
+
+      "CartDrawer pins checkout CTA in a dedicated footer and CheckoutView renders a sticky mobile dock with expandable summary" in {
+        withClient { client =>
+          for
+            appI18n  <- Translations.init(Language.En)
+            state    <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n))
+            catalog  <- state.catalogRef.get
+            cat       = catalog.categories.values.find(c => c.enabled && c.presets.nonEmpty).get
+            preset    = cat.presets.head
+            _        <- I18n.let(appI18n.handle)(state.addPresetToCart(cat.id, preset.id))
+            drawerUi <- I18n.let(appI18n.handle)(CartDrawer.render(state))
+            cartHtml <- renderHtml(drawerUi, appI18n)
+            _        <- appI18n.setLanguage(Language.Cs)
+            cartCs   <- renderHtml(drawerUi, appI18n)
+            _        <- appI18n.setLanguage(Language.En)
+            _        <- I18n.let(appI18n.handle)(state.startCartCheckout)
+            sess     <- state.checkoutSession.get.map(_.get)
+            coHtml   <- renderHtml(CheckoutView.render(state, sess), appI18n)
+            _        <- sess.toggleDock
+            coOpen   <- renderHtml(CheckoutView.render(state, sess), appI18n)
+            _        <- I18n.let(appI18n.handle)(sess.submitOrder(state))
+            coErr    <- renderHtml(CheckoutView.render(state, sess), appI18n)
+            _        <- appI18n.setLanguage(Language.Cs)
+            coCs     <- renderHtml(CheckoutView.render(state, sess), appI18n)
+          yield {
+            // Cart drawer structure: pinned header, scrollable body, pinned footer with Checkout CTA
+            assert(cartHtml.contains("mp-drawer-grabber"))
+            assert(cartHtml.contains("mp-drawer-header"))
+            assert(cartHtml.contains("mp-drawer-body"))
+            assert(cartHtml.contains("mp-drawer-footer"))
+            assert(cartHtml.contains("Proceed to Checkout"))
+            assert(cartHtml.indexOf("mp-drawer-body") < cartHtml.indexOf("mp-drawer-footer"))
+            assert(cartHtml.indexOf("mp-drawer-footer") < cartHtml.indexOf("Proceed to Checkout"))
+            assert(!cartHtml.contains("‹") && !cartHtml.contains("›"))
+            assert(cartCs.contains("Přejít k pokladně"))
+            assert(!cartCs.contains("‹") && !cartCs.contains("›"))
+
+            // Checkout view: desktop aside uses mp-dock-aside, mobile dock renders Place Order & expands on toggle
+            assert(coHtml.contains("mp-split-aside mp-dock-aside"))
+            assert(coHtml.contains("mp-dock-bar"))
+            assert(coHtml.contains("mp-dock-cta"))
+            assert(coHtml.contains("Place Order"))
+            assert(!coHtml.contains("mp-dock-sheet"))
+            assert(coOpen.contains("mp-dock-sheet"))
+            assert(coOpen.contains("mp-dock-backdrop"))
+            // Validation error collapses the dock and echoes the alert right above the dock bar
+            assert(coErr.contains("mp-dock-error"))
+            assert(!coErr.contains("mp-dock-sheet"))
+            assert(!coHtml.contains("‹") && !coHtml.contains("›"))
+            assert(coCs.contains("Odeslat objednávku"))
+            assert(!coCs.contains("‹") && !coCs.contains("›"))
+          }
+        }
       }
 
       "AppRoute hash routing round-trips all primary routes" in {
@@ -256,6 +321,33 @@ class StorefrontUiSpec extends Test[Any]:
             assert(fresh.isEmpty)
             assert(signedIn.exists(c => c.lines.size == 1 && c.customerId == auth.session.customer.map(_.id)))
             assert(out.isEmpty && outTok != auth.session.token)
+          }
+        }
+      }
+
+      "Refreshing directly on My Account loads order history and artworks for a resumed signed-in session" in {
+        withClient { client =>
+          for
+            appI18n  <- Translations.init(Language.En)
+            guest    <- client.startSession
+            auth     <- client.loginWithPassword(guest.token, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+            reloaded <- I18n.let(appI18n.handle)(
+                          StorefrontState.init(
+                            client,
+                            appI18n,
+                            initialRoute = AppRoute.Account,
+                            savedSession = Some(auth.session.token),
+                          )
+                        )
+            orders   <- reloaded.orders.get
+            artworks <- reloaded.orderArtworks.get
+            ui       <- I18n.let(appI18n.handle)(StorefrontApp.render(reloaded))
+            html     <- renderHtml(ui, appI18n)
+          yield {
+            assert(orders.nonEmpty)
+            assert(artworks.keySet == orders.map(_.id).toSet)
+            assert(orders.forall(o => html.contains(o.orderNumber.value)))
+            assert(!html.contains("‹") && !html.contains("›"))
           }
         }
       }
@@ -795,6 +887,54 @@ class StorefrontUiSpec extends Test[Any]:
             assert(good.isDefined)
             assert(cleared.isEmpty)
           }
+        }
+      }
+
+      "Artwork preview renders uploaded blob-storage URLs (root-relative and HTTP) instead of the fallback proof SVG" in {
+        import mpbuilder.artwork.*
+        import mpbuilder.ui.components.ArtworkComponents
+        import java.time.Instant
+
+        def viewWith(fileName: String, mime: String, url: String): ArtworkSubmissionView =
+          val rev = ArtworkRevision(
+            revisionNumber = 1,
+            file = AssetFileMetadata(
+              fileName = NonEmptyString.unsafe(fileName),
+              mimeType = NonEmptyString.unsafe(mime),
+              sizeBytes = 1024L,
+              storageKey = NonEmptyString.unsafe(s"artwork/art-1/r1-$fileName"),
+              downloadUrl = Some(NonEmptyString.unsafe(url)),
+              previewUrl = Some(NonEmptyString.unsafe(url)),
+            ),
+            extractedSpecs = ExtractedFileSpecs(300, Dimension2D.A5, NonNegativeMm.unsafe(3), ColorSpace.CMYK, 1, fontsEmbedded = true),
+            preflight = None,
+            uploadedAt = Instant.EPOCH,
+          )
+          ArtworkSubmissionView(
+            id = ArtworkId.unsafe("art-1"),
+            owner = ArtworkOwner.Draft(Shopper.Guest(GuestId.unsafe("g-1"))),
+            componentKey = ComponentKey.Main,
+            versionIndex = 1,
+            status = ArtworkStatus.Uploaded,
+            latestRevision = rev,
+            revisionCount = 1,
+            revisions = List(rev),
+            createdAt = Instant.EPOCH,
+          )
+
+        for
+          i18n    <- Translations.init(Language.En)
+          handle  <- ArtworkComponents.PreviewModal.Handle.make
+          modalUi  = handle.render(i18n.language, _ => Kyo.unit)
+          _       <- handle.open(viewWith("photo.png", "image/png", "/api/v1/blobs/artwork/art-1/r1-photo.png"))
+          imgHtml <- renderHtml(modalUi, i18n)
+          _       <- handle.open(viewWith("flyer.pdf", "application/pdf", "/api/v1/blobs/artwork/art-1/r1-flyer.pdf"))
+          pdfHtml <- renderHtml(modalUi, i18n)
+        yield {
+          assert(ArtworkComponents.imageSrcFor("/api/v1/blobs/artwork/art-1/r1-photo.png", "image/png").contains(UI.ImgSrc.Path("/api/v1/blobs/artwork/art-1/r1-photo.png")))
+          assert(ArtworkComponents.imageSrcFor("//evil.example/a.png", "image/png").isEmpty)
+          assert(imgHtml.contains("/api/v1/blobs/artwork/art-1/r1-photo.png") && !imgHtml.contains("data:image/svg+xml"))
+          assert(pdfHtml.contains("<iframe") && pdfHtml.contains("/api/v1/blobs/artwork/art-1/r1-flyer.pdf") && !pdfHtml.contains("data:image/svg+xml"))
         }
       }
 
