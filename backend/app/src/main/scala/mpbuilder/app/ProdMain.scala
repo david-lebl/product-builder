@@ -4,8 +4,9 @@ import kyo.*
 
 /** Production entrypoint (`./mill backend.app.assembly` → `mpbuilder.app.ProdMain`).
   *
-  * Always runs on PostgreSQL + `LocalFileBlobStorage` + cached `AresCompanyRegistry`, bootstrapping
-  * catalog and pricing when empty (never demo users, staff, customers, orders, or artwork).
+  * Always runs on PostgreSQL + configured blob storage (`LocalFileBlobStorage` default, or `GcsBlobStorage`) +
+  * cached `AresCompanyRegistry`, bootstrapping catalog and pricing when empty (never demo users, staff, customers,
+  * orders, or artwork).
   */
 object ProdMain extends KyoApp:
 

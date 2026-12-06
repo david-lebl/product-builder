@@ -5,18 +5,36 @@ import mpbuilder.app.http.HttpConfig
 import mpbuilder.notifications.{NotificationChannel, NotificationSender}
 import mpbuilder.notifications.email.{EmailEnvelopeConfig, EmailNotificationSender}
 import mpbuilder.notifications.templates.BrandingSettings
+import mpbuilder.platform.blob.{GcsBlobConfig, GcsBlobStorage, LocalFileBlobStorage}
 import mpbuilder.platform.config.EnvReader
 import mpbuilder.platform.db.DbConfig
 import mpbuilder.platform.mail.{FilteredMailClient, MailClient, Mailbox, SmtpConfig, SmtpSecurity}
-import mpbuilder.shared.EmailAddress
+import mpbuilder.shared.{BlobError, BlobStorage, EmailAddress}
 
 import java.nio.file.{InvalidPathException, Path, Paths}
 
-/** Where uploaded artwork bytes are stored (`LocalFileBlobStorage`) and the URL prefix they are served under. */
+/** Backing store for uploaded artwork bytes. */
+enum BlobStorageMode:
+  /** Local filesystem directory (`LocalFileBlobStorage`, default). */
+  case File(dir: Path = Paths.get("./data/blobs"))
+
+  /** Google Cloud Storage bucket (`GcsBlobStorage`). */
+  case Gcs(config: GcsBlobConfig)
+
+/** Where uploaded artwork bytes are stored and the URL prefix they are served under. */
 final case class BlobConfig(
-    dir: Path = Paths.get("./data/blobs"),
-    publicBaseUrl: String = "/api/v1/blobs"
-)
+    mode: BlobStorageMode = BlobStorageMode.File(),
+    publicBaseUrl: String = BlobConfig.DefaultPublicBaseUrl
+):
+  def makeStorage(maxBytes: Long)(using Frame): BlobStorage < (Sync & Scope & Abort[BlobError]) =
+    mode match
+      case BlobStorageMode.File(dir) =>
+        new LocalFileBlobStorage(dir, Some(publicBaseUrl), maxBytes)
+      case BlobStorageMode.Gcs(gcs) =>
+        GcsBlobStorage.make(gcs, Some(publicBaseUrl), maxBytes)
+
+object BlobConfig:
+  val DefaultPublicBaseUrl: String = "/api/v1/blobs"
 
 /** Outbound customer e-mail: a delivery `mode` (each entrypoint defines which modes it supports), the envelope, and an
   * optional recipient allow-list (staging: only deliver to `@company.cz` / named testers).
@@ -84,13 +102,39 @@ object ConfigReaders:
       )
     )
 
-  /** `BLOB_DIR`, `BLOB_PUBLIC_BASE_URL`. */
+  /** `GCS_BUCKET` (required), `GCS_PROJECT_ID`, `GCS_KEY_PREFIX`, `GCS_CREDENTIALS_FILE`, `GCS_CREDENTIALS_JSON`,
+    * `GCS_ENDPOINT`.
+    */
+  def gcs(using Frame): EnvReader[GcsBlobConfig] =
+    EnvReader
+      .product[GcsBlobConfig](
+        (
+          EnvReader.required[String]("GCS_BUCKET", "required when BLOB_STORAGE=gcs"),
+          EnvReader.optional[String]("GCS_PROJECT_ID"),
+          EnvReader.optional[String]("GCS_KEY_PREFIX"),
+          EnvReader.optional[Path]("GCS_CREDENTIALS_FILE"),
+          EnvReader.optional[String]("GCS_CREDENTIALS_JSON"),
+          EnvReader.optional[String]("GCS_ENDPOINT")
+        )
+      )
+      .ensure(
+        c => !(c.credentialsFile.isDefined && c.credentialsJson.isDefined),
+        _ => "Set at most one of GCS_CREDENTIALS_FILE or GCS_CREDENTIALS_JSON"
+      )
+
+  /** `BLOB_STORAGE` (`file` default | `gcs`), `BLOB_DIR` (when `file`), `GCS_*` (when `gcs`), `BLOB_PUBLIC_BASE_URL`. */
   def blobs(using Frame): EnvReader[BlobConfig] =
-    val defaults = BlobConfig()
+    val defaultDir = BlobStorageMode.File().dir
+    val mode       = EnvReader
+      .oneOf("BLOB_STORAGE", "file")(
+        "file" -> EnvReader.withDefault("BLOB_DIR", defaultDir).map(BlobStorageMode.File(_)),
+        "gcs"  -> gcs.map(BlobStorageMode.Gcs(_))
+      )
+      .flatMap(identity)
     EnvReader.product[BlobConfig](
       (
-        EnvReader.withDefault("BLOB_DIR", defaults.dir),
-        EnvReader.withDefault("BLOB_PUBLIC_BASE_URL", defaults.publicBaseUrl)
+        mode,
+        EnvReader.withDefault("BLOB_PUBLIC_BASE_URL", BlobConfig.DefaultPublicBaseUrl)
       )
     )
 

@@ -60,6 +60,11 @@ val smtpDeps = Seq(
   mvn"org.eclipse.angus:angus-mail:2.0.5",
 )
 
+// JVM-only Google Cloud Storage client for the GCS blob storage adapter.
+val gcsDeps = Seq(
+  mvn"com.google.cloud:google-cloud-storage:2.79.0",
+)
+
 // Throwaway PostgreSQL containers for persistence tests (kyo-pod drives Docker/Podman directly).
 val dbTestDeps = Seq(
   mvn"io.getkyo::kyo-pod::${kyoVersion}",

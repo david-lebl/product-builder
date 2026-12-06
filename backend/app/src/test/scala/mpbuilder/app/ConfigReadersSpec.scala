@@ -2,8 +2,11 @@ package mpbuilder.app
 
 import kyo.*
 import kyo.test.Test
+import mpbuilder.platform.blob.GcsBlobConfig
 import mpbuilder.platform.db.DbConfig
 import mpbuilder.platform.mail.{SmtpConfig, SmtpSecurity}
+
+import java.nio.file.Paths
 
 class ConfigReadersSpec extends Test[Any]:
 
@@ -79,5 +82,63 @@ class ConfigReadersSpec extends Test[Any]:
       val cfg = DbConfig("postgresql://admin:topsecret@db:5432/app", "admin", "topsecret")
       assert(!cfg.toString.contains("topsecret"))
       assert(cfg.toString.contains("postgresql://admin:***@db:5432/app"))
+    }
+  }
+
+  "ConfigReaders.blobs" - {
+    "defaults to local filesystem storage" in {
+      Abort.run[String](ConfigReaders.blobs.parse(Map.empty)).map { res =>
+        assert(res.value.contains(BlobConfig(BlobStorageMode.File(Paths.get("./data/blobs")), "/api/v1/blobs")))
+      }
+    }
+
+    "parses GCS configuration and redacts inline credentials JSON" in {
+      val env = Map(
+        "BLOB_STORAGE"         -> "gcs",
+        "BLOB_PUBLIC_BASE_URL" -> "https://cdn.example.com/blobs",
+        "GCS_BUCKET"           -> "printcraft-prod-blobs",
+        "GCS_PROJECT_ID"       -> "printcraft-gcp",
+        "GCS_KEY_PREFIX"       -> "artwork",
+        "GCS_CREDENTIALS_JSON" -> """{"private_key":"gcs-super-secret"}""",
+        "GCS_ENDPOINT"         -> "http://localhost:4443"
+      )
+      Abort.run[String](ConfigReaders.blobs.parse(env)).map { res =>
+        val cfg = res.value.get
+        assert(cfg.publicBaseUrl == "https://cdn.example.com/blobs")
+        assert(
+          cfg.mode == BlobStorageMode.Gcs(
+            GcsBlobConfig(
+              bucket = "printcraft-prod-blobs",
+              projectId = Some("printcraft-gcp"),
+              keyPrefix = Some("artwork"),
+              credentialsFile = None,
+              credentialsJson = Some("""{"private_key":"gcs-super-secret"}"""),
+              endpoint = Some("http://localhost:4443")
+            )
+          )
+        )
+        assert(!cfg.toString.contains("gcs-super-secret"))
+        assert(cfg.toString.contains("credentialsJson=***"))
+      }
+    }
+
+    "requires GCS_BUCKET when BLOB_STORAGE=gcs and rejects unknown modes or conflicting credentials" in {
+      for
+        missingBucket <- Abort.run[String](ConfigReaders.blobs.parse(Map("BLOB_STORAGE" -> "gcs")))
+        unknownMode   <- Abort.run[String](ConfigReaders.blobs.parse(Map("BLOB_STORAGE" -> "s3")))
+        bothCreds     <- Abort.run[String](
+          ConfigReaders.blobs.parse(
+            Map(
+              "BLOB_STORAGE"         -> "gcs",
+              "GCS_BUCKET"           -> "b",
+              "GCS_CREDENTIALS_FILE" -> "/tmp/sa.json",
+              "GCS_CREDENTIALS_JSON" -> "{}"
+            )
+          )
+        )
+      yield
+        assert(missingBucket.failure.exists(_.contains("GCS_BUCKET")))
+        assert(unknownMode.failure.exists(_.contains("BLOB_STORAGE")))
+        assert(bothCreds.failure.exists(_.contains("GCS_CREDENTIALS_FILE")))
     }
   }

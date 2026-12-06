@@ -58,7 +58,7 @@ object MemoryConfig:
     EnvReader.product[MemoryConfig](
       (
         ConfigReaders.http,
-        ConfigReaders.blobs.map(_.publicBaseUrl),
+        EnvReader.withDefault("BLOB_PUBLIC_BASE_URL", BlobConfig.DefaultPublicBaseUrl),
         DevConfigReaders.companyRegistry,
         DevConfigReaders.mail,
         ConfigReaders.branding
