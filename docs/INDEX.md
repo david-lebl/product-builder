@@ -21,6 +21,7 @@ Core feature specifications — stable documents describing *what* the system do
 | [cart-line-editing.md](cart-line-editing.md) | Editing cart lines in place, copying a line as an alternative (artwork copied), adding missing artwork from the cart/checkout — rules, BFF operations and UX |
 | [company-registry-autofill.md](company-registry-autofill.md) | Czech IČO / DIČ validation and ARES company autofill — rules, `CompanyRegistry` port, endpoints, per-runtime wiring, form UX and the backend-vs-frontend decision |
 | [backoffice-customer-management.md](backoffice-customer-management.md) | Backoffice customer list, registration form, and customer detail (header actions, KPI tiles, Profile / Pricing & Terms / Orders / Artworks / Activity tabs) |
+| [ui-loading-indicators.md](ui-loading-indicators.md) | Global network progress bar (in-flight request counter, 150 ms delay, a11y, reduced motion) and skeleton placeholders for quotes / price matrices; per-preset rendering on product detail |
 
 ## 🔬 Analysis & Research
 
@@ -98,6 +99,7 @@ Session-by-session work logs documenting what was done, decisions made, and issu
 | [changelog/2026-12-06-storefront-nonblocking-navigation.md](changelog/2026-12-06-storefront-nonblocking-navigation.md) | Bugfix — storefront event handlers no longer await network I/O (Kyo UI single event drain); loads observe state via `Loaders` (`Signal.observe` + scoped `Fiber.init`), concurrent per-preset quotes & matrices |
 | [changelog/2026-12-06-backend-price-matrix-performance.md](changelog/2026-12-06-backend-price-matrix-performance.md) | Refactoring — in-memory caching of catalog/pricing configuration documents (invalidated on write), parallel price-matrix rows; matrix 96 → 1 DB round trip |
 | [changelog/2026-12-06-fast-first-paint.md](changelog/2026-12-06-fast-first-paint.md) | Feature — static EN/CS boot splash in every SPA, non-blocking web font, concurrent boot round-trips, staff data deferred until #/admin |
+| [changelog/2026-12-06-ui-loading-indicators.md](changelog/2026-12-06-ui-loading-indicators.md) | Feature — global network progress bar (in-flight counter in the HTTP client) and skeleton placeholders for quotes / price matrices; per-preset rendering on product detail |
 | [changelog/2026-12-02-cart-line-edit-ui.md](changelog/2026-12-02-cart-line-edit-ui.md) | Feature — cart drawer Edit / Copy as alternative / Add artwork, configurator edit & copy modes, add missing artwork from checkout |
 | [changelog/2026-12-02-cart-line-edit-backend.md](changelog/2026-12-02-cart-line-edit-backend.md) | Feature — cart lines re-open as their exact configuration, update in place, copy as an alternative with copied artwork; structured `InkSnapshot` |
 | [changelog/2026-12-02-ares-company-autofill-ui.md](changelog/2026-12-02-ares-company-autofill-ui.md) | Feature — IČO-first company forms with ARES autofill (checkout *Buying as* switch, backoffice create/profile), browser ARES in the static demo |

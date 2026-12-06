@@ -9,7 +9,7 @@ import mpbuilder.sample.{SampleShowcaseRuntime, ShowcaseRuntime}
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
 import mpbuilder.ui.calculator.{CalculatorConfig, CalculatorView}
-import mpbuilder.ui.components.CompanyLookup
+import mpbuilder.ui.components.{CompanyLookup, LoadingIndicators, NetworkActivity, PriceMatrixView}
 import mpbuilder.ui.configurator.*
 import mpbuilder.ui.i18n.{AppI18n, Translations}
 import mpbuilder.ui.storefront.*
@@ -1239,6 +1239,132 @@ class StorefrontUiSpec extends Test[Any]:
             assert(storeCur == Currency.CZK)
             assert(!eurHtml.contains("‹") && !eurHtml.contains("›"))
           }
+        }
+      }
+
+      "NetworkActivity counts in-flight work and releases it on success, failure, panic and interruption" in {
+        for
+          activity <- NetworkActivity.init
+          started  <- Latch.init(1)
+          okResult <- activity.track(activity.inFlight.current)
+          failed   <- Abort.run[String](activity.track(Abort.fail("boom"): Int < Abort[String]))
+          panicked <- Abort.run[String](activity.track(Abort.panic(new RuntimeException("io")): Int < Abort[String]))
+          afterErr <- activity.inFlight.current
+          fiber    <- Fiber.initUnscoped(activity.track(started.release.andThen(Async.never)))
+          _        <- started.await
+          during   <- activity.inFlight.current
+          _        <- fiber.interrupt
+          _        <- fiber.getResult
+          afterInt <- activity.inFlight.current
+        yield
+          assert(okResult == 1)
+          assert(failed.isFailure && panicked.isPanic)
+          assert(afterErr == 0)
+          assert(during == 1)
+          assert(afterInt == 0)
+      }
+
+      "Network progress bar renders only while requests are in flight, accessibly and in the storefront shell" in {
+        withClient { client =>
+          for
+            appI18n  <- Translations.init(Language.En)
+            state    <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n))
+            counter  <- Signal.initRef(0)
+            ui       <- I18n.let(appI18n.handle)(StorefrontApp.render(state, networkActivity = Some(counter)))
+            idle     <- renderHtml(ui, appI18n)
+            _        <- counter.set(2)
+            busyEn   <- renderHtml(ui, appI18n)
+            _        <- appI18n.setLanguage(Language.Cs)
+            busyCs   <- renderHtml(ui, appI18n)
+            noBarUi  <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
+            noBar    <- renderHtml(noBarUi, appI18n)
+          yield
+            val css = AppTheme.documentCss
+            assert(!idle.contains("mp-net-bar"))
+            assert(busyEn.contains("mp-net-bar") && busyEn.contains("role=\"progressbar\""))
+            assert(busyEn.contains("aria-busy=\"true\"") && busyEn.contains("Loading…"))
+            assert(busyCs.contains("Načítání…") && !busyCs.contains("‹"))
+            assert(!noBar.contains("mp-net-bar"))
+            // Delayed fade-in (no flicker on fast calls) + reduced-motion fallbacks
+            val sheet = AppTheme.storefrontStylesheet.render.replace(" ", "")
+            assert(sheet.contains("animation-delay:150ms"))
+            assert(css.contains("@keyframes mp-net-sweep") && css.contains("@keyframes mp-skel-shimmer"))
+            assert(css.contains("prefers-reduced-motion: reduce){.mp-skel{animation:none"))
+        }
+      }
+
+      "Loading price matrix renders a grid-shaped skeleton with a polite live label" in {
+        for
+          appI18n <- Translations.init(Language.En)
+          status  <- Signal.initRef("")
+          ui = PriceMatrixView.render(
+                 mpbuilder.ui.components.PriceMatrixStatus.Loading,
+                 Quantity.unsafe(100),
+                 ManufacturingSpeed.Standard,
+                 appI18n,
+                 Language.En,
+                 status,
+                 (_, _) => Kyo.unit,
+               )
+          html <- renderHtml(ui, appI18n)
+        yield
+          assert(html.contains("mp-skel-matrix"))
+          assert(html.contains("aria-live=\"polite\""))
+          assert(html.contains("Calculating volume tiers"))
+          assert("mp-skel-cell".r.findAllMatchIn(html).size == LoadingIndicators.DefaultMatrixRows * ManufacturingSpeed.values.length)
+          assert(!html.contains("mp-matrix-cell-btn"))
+      }
+
+      "ProductDetailView shows skeletons per preset while quotes load and fills each preset independently" in {
+        withClient { client =>
+          for
+            appI18n  <- Translations.init(Language.En)
+            state    <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n))
+            catalog  <- state.catalogRef.get
+            cat       = catalog.categories.values.find(c => c.enabled && c.presets.size > 1).get
+            _        <- I18n.let(appI18n.handle)(state.openProductDetail(cat.id))
+            _        <- state.settled
+            ready    <- state.presetQuotes.get
+            ui       <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
+            ids       = ready.keys.toList
+            _        <- state.presetQuotes.set(ids.map(_ -> QuoteStatus.Loading).toMap)
+            _        <- state.presetMatrices.set(ids.map(_ -> mpbuilder.ui.components.PriceMatrixStatus.Loading).toMap)
+            loading  <- renderHtml(ui, appI18n)
+            first     = cat.presets.head.id
+            _        <- state.presetQuotes.updateAndGet(_.updated(first, ready(first))).unit
+            partial  <- renderHtml(ui, appI18n)
+            // Switching language re-prices the page (prices are localized); hold it on loading again for the CS check
+            _        <- appI18n.setLanguage(Language.Cs)
+            _        <- state.settled
+            _        <- state.presetQuotes.set(ids.map(_ -> QuoteStatus.Loading).toMap)
+            loadCs   <- renderHtml(ui, appI18n)
+          yield
+            assert(ids.size > 1)
+            assert(loading.contains("mp-skel-price"))
+            assert(loading.contains("mp-skel-matrix"))
+            assert(loading.contains("Loading prices…"))
+            assert(!loading.contains("Calculating..."))
+            assert(!loading.contains("mp-pd-price "))
+            // First preset's quote arrived: its price renders while the others keep their skeletons
+            assert(partial.contains("mp-pd-price mp-num"))
+            assert(partial.contains("mp-skel-inline"))
+            assert(loadCs.contains("Načítám ceny…") && !loadCs.contains("‹") && !loadCs.contains("›"))
+        }
+      }
+
+      "Configurator quote panel renders a price skeleton while the quote is calculating" in {
+        withClient { client =>
+          for
+            appI18n <- Translations.init(Language.En)
+            state   <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder()))
+            ui      <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
+            _       <- state.settled
+            _       <- state.configurator.quoteStatus.set(QuoteStatus.Loading)
+            html    <- renderHtml(ui, appI18n)
+          yield
+            assert(html.contains("mp-skel-price"))
+            assert(html.contains("mp-skel-btn"))
+            assert(html.contains("Calculating quote"))
         }
       }
 
