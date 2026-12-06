@@ -11,7 +11,7 @@ import mpbuilder.storefront.*
 import mpbuilder.ui.components.{ArtworkComponents, BrowserPickedFile, PriceMatrixStatus, ProductionNoteEditor, ToastState}
 import mpbuilder.ui.configurator.*
 import mpbuilder.ui.i18n.AppI18n
-import mpbuilder.ui.task.BackgroundTasks
+import mpbuilder.ui.task.Loaders
 
 enum AppRoute:
   case Catalog
@@ -40,15 +40,6 @@ object AppRoute:
       case List("builder", catId, presetId) => Some(Builder(Some(CategoryId.unsafe(catId)), Some(PresetId.unsafe(presetId))))
       case List("account")                  => Some(Account)
       case _                                => None
-
-/** Background load slots of the storefront (each one latest-wins, see [[BackgroundTasks]]). */
-enum StorefrontTask derives CanEqual:
-  /** The data of the route shown: product-detail preset quotes & matrices, checkout prefill. */
-  case RouteData
-  case Catalog
-  case Orders
-  /** Re-pricing of one product-detail preset after its quantity / speed changed. */
-  case PresetQuote(presetId: PresetId)
 
 /** Reactive storefront coordinator holding navigation, currency, auth, cart, configurator & account state. */
 final class StorefrontState(
@@ -88,13 +79,18 @@ final class StorefrontState(
     /** Persists the session token (browser glue: `localStorage`) so a reload resumes the same session. */
     val onSessionPersist: SessionToken => Unit < Sync,
     val theme: mpbuilder.ui.theme.ThemeController,
-    /** Network loads forked out of event handlers (Kyo UI runs handlers one at a time on a single drain fiber). */
-    private val tasks: BackgroundTasks[StorefrontTask],
+    /** Bumped to reload the catalog & listings (e.g. after a backoffice edit). */
+    private val catalogReload: SignalRef[Int],
+    /** Bumped whenever a reloaded catalog is published, so the route's data re-prices against it. */
+    private val catalogRevision: SignalRef[Int],
+    /** Bumped to reload the signed-in customer's orders; `0` = not requested yet. */
+    private val ordersReload: SignalRef[Int],
+    /** Loads derived from this state (shared with the configurator); handlers never await the network. */
+    val loaders: Loaders,
 ):
 
-  /** Waits until every background load (route data, catalog, orders, configurator quotes) has settled. */
-  def settled: Unit < Async =
-    tasks.settled.andThen(configurator.settled).andThen(tasks.settled)
+  /** Waits until every load (route data, catalog, orders, configurator quotes) has caught up with the state. */
+  def settled: Unit < Async = loaders.settled
 
   /** The signed-in customer's session; `None` while browsing as a guest. */
   def authSession: Signal[Option[ShopperSession]] = session.map(s => Option.when(s.isSignedIn)(s))
@@ -118,33 +114,24 @@ final class StorefrontState(
       _ <- next match
              case AppRoute.Checkout(source) =>
                CheckoutSession.init(this, source).flatMap(s => checkoutSession.set(Some(s)))
+             // A product page opens on every preset's default quantity & speed, with no prices of the previous one.
+             case AppRoute.ProductDetail(_) =>
+               presetQuantities.set(Map.empty).andThen(presetSpeeds.set(Map.empty))
+                 .andThen(presetQuotes.set(Map.empty)).andThen(presetMatrices.set(Map.empty))
              case _ => Kyo.unit
+      // The route's data follows `route` in the background (see `startLoaders`): navigating never waits for it.
       _ <- route.set(next)
       _ <- if syncHash then onRouteChange(next) else Kyo.unit
       _ <- next match
-             case AppRoute.ProductDetail(_) => presetQuantities.set(Map.empty).andThen(presetSpeeds.set(Map.empty))
              // Entering the builder starts a fresh product; re-entering the route already shown (the hash echo of
              // a navigation, or a cart line just loaded into it) keeps the draft.
              case AppRoute.Builder(Some(catId), presetOpt) if prev != next =>
                configurator.clearDraftArtworks.andThen(
                  presetOpt.fold(configurator.selectCategory(catId))(configurator.applyPreset(catId, _))
                )
-             case _ => Kyo.unit
-      // Route data loads in the background: navigating never waits for the network, and a newer navigation
-      // supersedes the previous route's load.
-      _ <- loadRouteData(next)
+             case AppRoute.Account => refreshOrders
+             case _                => Kyo.unit
     yield ()
-
-  /** Starts (in the background) loading what `r` shows, superseding the previous route's load. */
-  private def loadRouteData(r: AppRoute): Unit < Sync =
-    r match
-      case AppRoute.ProductDetail(catId) => refreshPresetQuotes(catId)
-      case AppRoute.Account              => tasks.cancel(StorefrontTask.RouteData).andThen(refreshOrders)
-      case _                             => tasks.cancel(StorefrontTask.RouteData)
-
-  /** Reloads the current route's data after a change it depends on (language, currency, session, catalog). */
-  private def reloadRouteData: Unit < Sync =
-    route.get.map(loadRouteData)
 
   def openCatalog: Unit < Async = navigate(AppRoute.Catalog)
 
@@ -163,8 +150,6 @@ final class StorefrontState(
     for
       _ <- i18n.setLanguage(lang)
       _ <- onLanguagePersist(lang)
-      _ <- configurator.recompute
-      _ <- reloadRouteData
     yield ()
 
   def setCurrency(cur: Currency): Unit < Async =
@@ -175,75 +160,98 @@ final class StorefrontState(
              for
                // The cart keeps its currency (carts are single-currency); new lines in another one are rejected
                _ <- currency.set(cur)
-               _ <- configurator.recompute
-               _ <- reloadRouteData
              yield ()
     yield ()
 
   // ── Live Catalog & Preset Quotes (Product Detail View) ─────────────────────
 
-  /** Reloads the catalog & listings in the background, then the current route's data. */
+  /** Reloads the catalog & listings in the background; the current route's data then re-prices. */
   def refreshCatalog: Unit < Sync =
-    tasks.start(StorefrontTask.Catalog) { run =>
-      for
-        cat  <- client.getCatalog
-        list <- client.listShowcaseListings
-        _ <- run.publish {
-               for
-                 _ <- catalogRef.set(cat)
-                 _ <- listingsRef.set(list.sortBy(_.sortOrder))
-                 _ <- configurator.updateCatalog(cat)
-                 _ <- reloadRouteData
-               yield ()
-             }
-      yield ()
-    }
+    catalogReload.updateAndGet(_ + 1).unit
 
-  /** Marks the product's presets as loading and prices them in the background (superseding a previous load). */
-  def refreshPresetQuotes(categoryId: CategoryId): Unit < Sync =
+  /** Starts the loads that follow this state for as long as the enclosing `Scope` lives (the page, a test):
+    *   - the catalog, whenever a reload is asked for;
+    *   - the shown route's data, re-loaded when the route, currency, session, language or catalog changes — a change
+    *     closes the previous value's `Scope`, interrupting everything it still had in flight;
+    *   - the signed-in customer's orders, on each `refreshOrders` and session change.
+    */
+  private def startLoaders(using Frame): Unit < (Sync & Scope) =
+    val routeKey =
+      route
+        .combineLatest(currency)
+        .combineLatest(session.map(_.token))
+        .combineLatest(i18n.language)
+        .combineLatest(catalogRevision)
+        .map { case ((((r, cur), tok), lang), rev) => StorefrontState.RouteDataKey(r, cur, tok, lang, rev) }
+    val ordersKey = authSession.map(_.map(_.token)).combineLatest(ordersReload)
+    for
+      _ <- loaders.latest(catalogReload)(rev => if rev == 0 then Kyo.unit else loadCatalog)
+      _ <- loaders.observe(routeKey)(showRouteData)
+      _ <- loaders.latest(ordersKey)(loadOrders)
+    yield ()
+
+  private def loadCatalog: Unit < Async =
+    for
+      cat  <- client.getCatalog
+      list <- client.listShowcaseListings
+      _    <- catalogRef.set(cat)
+      _    <- listingsRef.set(list.sortBy(_.sortOrder))
+      _    <- configurator.updateCatalog(cat)
+      _    <- catalogRevision.updateAndGet(_ + 1).unit
+    yield ()
+
+  private def showRouteData(key: StorefrontState.RouteDataKey)(using Frame): Unit < (Async & Scope) =
+    key.route match
+      case AppRoute.ProductDetail(catId) => showProductDetail(catId, key)
+      case _                             => Kyo.unit
+
+  /** Prices the product's presets — each one again whenever its quick-start quantity / speed changes — and, once
+    * every preset has a first quote, their (heavier, below-the-fold) price matrices. All of it lives in the route
+    * value's `Scope`, so leaving the page or changing the currency stops it.
+    */
+  private def showProductDetail(categoryId: CategoryId, key: StorefrontState.RouteDataKey)(using Frame): Unit < (Async & Scope) =
     catalogRef.get.map { catalog =>
       catalog.categories.get(categoryId).filter(_.enabled) match
         case None =>
-          tasks.cancel(StorefrontTask.RouteData).andThen(presetQuotes.set(Map.empty)).andThen(presetMatrices.set(Map.empty))
+          presetQuotes.set(Map.empty).andThen(presetMatrices.set(Map.empty))
         case Some(cat) =>
           val available = cat.presets.filter(ConfiguratorController.isPresetAvailable(_, catalog))
           for
-            _ <- presetQuotes.set(available.map(p => p.id -> QuoteStatus.Loading).toMap)
-            _ <- presetMatrices.set(available.map(p => p.id -> PriceMatrixStatus.Loading).toMap)
-            _ <- tasks.start(StorefrontTask.RouteData)(loadPresetQuotes(cat, available, _))
+            _       <- presetQuotes.set(available.map(p => p.id -> QuoteStatus.Loading).toMap)
+            _       <- presetMatrices.set(available.map(p => p.id -> PriceMatrixStatus.Loading).toMap)
+            meter   <- Meter.initSemaphore(StorefrontState.PresetLoadConcurrency)
+            quoted  <- Latch.init(available.size)
+            _ <- Kyo.foreachDiscard(available) { preset =>
+                   AtomicBoolean.init(false).map { counted =>
+                     loaders.latest(presetSelection(preset.id)) { (qty, speed) =>
+                       for
+                         _   <- presetQuotes.updateAndGet(_.updated(preset.id, QuoteStatus.Loading)).unit
+                         res <- Abort.run[Closed](meter.run(quotePreset(cat.id, preset, qty, speed, key)))
+                         _ <- res match
+                                case Result.Success(status) =>
+                                  for
+                                    _     <- presetQuotes.updateAndGet(_.updated(preset.id, status)).unit
+                                    first <- counted.getAndSet(true)
+                                    _     <- if first then Kyo.unit else quoted.release
+                                  yield ()
+                                case _ => Kyo.unit // the route's scope is closing: this load is being torn down
+                       yield ()
+                     }
+                   }
+                 }
+            _ <- loaders.fork(
+                   quoted.await.andThen(Async.foreachDiscard(available, StorefrontState.PresetLoadConcurrency) { preset =>
+                     quotePresetMatrix(cat, preset, key).map(status => presetMatrices.updateAndGet(_.updated(preset.id, status)).unit)
+                   })
+                 )
           yield ()
     }
 
-  /** Prices the presets concurrently, publishing each quote as it arrives; the (heavier, below-the-fold) price
-    * matrices follow once every quote is in.
-    */
-  private def loadPresetQuotes(cat: ProductCategory, presets: List[CategoryPreset], run: BackgroundTasks.Run): Unit < Async =
-    for
-      qtys   <- presetQuantities.get
-      speeds <- presetSpeeds.get
-      _ <- Async.foreachDiscard(presets, StorefrontState.PresetLoadConcurrency) { preset =>
-             val qty   = qtys.get(preset.id)
-             val speed = speeds.getOrElse(preset.id, ManufacturingSpeed.Standard)
-             quotePreset(cat.id, preset, qty, speed).map(status => run.publish(publishPresetQuote(preset.id, qty, speed, status)))
-           }
-      _ <- Async.foreachDiscard(presets, StorefrontState.PresetLoadConcurrency) { preset =>
-             quotePresetMatrix(cat, preset).map(status => run.publish(presetMatrices.updateAndGet(_.updated(preset.id, status)).unit))
-           }
-    yield ()
-
-  /** Stores a preset quote unless the shopper has since picked another quantity / speed for it (out-of-order guard). */
-  private def publishPresetQuote(
-      presetId: PresetId,
-      qty: Option[Quantity],
-      speed: ManufacturingSpeed,
-      status: QuoteStatus,
-  ): Unit < Sync =
-    for
-      latestQ <- presetQuantities.get
-      latestS <- presetSpeeds.get
-      current = latestQ.get(presetId) == qty && latestS.getOrElse(presetId, ManufacturingSpeed.Standard) == speed
-      _ <- if current then presetQuotes.updateAndGet(_.updated(presetId, status)).unit else Kyo.unit
-    yield ()
+  /** A preset's quick-start (quantity, speed): absent quantity = the preset's default, absent speed = Standard. */
+  private def presetSelection(presetId: PresetId): Signal[(Option[Quantity], ManufacturingSpeed)] =
+    presetQuantities
+      .combineLatest(presetSpeeds)
+      .map((qtys, speeds) => (qtys.get(presetId), speeds.getOrElse(presetId, ManufacturingSpeed.Standard)))
 
   /** Sets the quick-start quantity of one preset and re-prices only that preset. */
   def setPresetQuantity(categoryId: CategoryId, presetId: PresetId, qty: Quantity): Unit < Async =
@@ -258,28 +266,21 @@ final class StorefrontState(
       qty: Quantity,
       speed: ManufacturingSpeed,
   ): Unit < Async =
+    // Only the selection changes here: that preset's loader re-prices it (superseding a quote still in flight).
     findAvailablePreset(categoryId, presetId).flatMap {
       case None => Kyo.unit
-      case Some((_, preset)) =>
+      case Some(_) =>
         for
           _ <- presetQuantities.updateAndGet(_.updated(presetId, qty)).unit
           _ <- presetSpeeds.updateAndGet(_.updated(presetId, speed)).unit
-          _ <- presetQuotes.updateAndGet(_.updated(presetId, QuoteStatus.Loading)).unit
-          _ <- tasks.start(StorefrontTask.PresetQuote(presetId)) { run =>
-                 quotePreset(categoryId, preset, Some(qty), speed)
-                   .map(status => run.publish(publishPresetQuote(presetId, Some(qty), speed, status)))
-               }
         yield ()
     }
 
-  private def quotePresetMatrix(cat: ProductCategory, preset: CategoryPreset): PriceMatrixStatus < Async =
+  private def quotePresetMatrix(cat: ProductCategory, preset: CategoryPreset, key: StorefrontState.RouteDataKey): PriceMatrixStatus < Async =
     for
-      cur <- currency.get
-      tok <- sessionToken.map(Some(_))
-      d    = ConfiguratorController.draftFromPreset(cat, preset)
-      cmd <- configurator.buildConfigureCmd(d)
+      cmd <- configurator.buildConfigureCmd(ConfiguratorController.draftFromPreset(cat, preset))
       tiers = PriceMatrixTiers.forAnchor(preset.defaultSpecs.quantity.value)
-      res <- Abort.run[StorefrontError](client.quotePriceMatrix(cmd, tiers, cur, tok, promoCode = None))
+      res <- Abort.run[StorefrontError](client.quotePriceMatrix(cmd, tiers, key.currency, Some(key.sessionToken), promoCode = None))
     yield ConfiguratorController.matrixStatusOf(res, "preset-matrix")
 
   private def quotePreset(
@@ -287,21 +288,19 @@ final class StorefrontState(
       preset: CategoryPreset,
       qty: Option[Quantity],
       speed: ManufacturingSpeed,
+      key: StorefrontState.RouteDataKey,
   ): QuoteStatus < Async =
     for
-      cur  <- currency.get
-      tok  <- sessionToken.map(Some(_))
-      lang <- i18n.currentLanguage
       status <- Abort
                   .run[StorefrontError](
                     client.pricePreset(
                       categoryId = categoryId,
                       presetId = preset.id,
-                      currency = cur,
+                      currency = key.currency,
                       speed = speed,
                       specsOverride = qty.filter(_ != preset.defaultSpecs.quantity).map(q => preset.defaultSpecs.copy(quantity = q)),
-                      sessionToken = tok,
-                      lang = lang,
+                      sessionToken = Some(key.sessionToken),
+                      lang = key.language,
                     )
                   )
     yield ConfiguratorController.quoteStatusOf(status, "preset-quote")
@@ -333,11 +332,8 @@ final class StorefrontState(
       _ <- adoptSession(result.session)
       _ <- refreshCart // a guest cart merges into the customer's on sign-in
       _ <- authModalOpen.set(false)
-      _ <- configurator.recompute
-      r <- route.get
-      _ <- r match
-             case AppRoute.Checkout(_) => refreshCheckout(_.applyAccountPrefill(this))
-             case other                => loadRouteData(other)
+      // The configurator, the route's data and the orders follow the new session by themselves.
+      _ <- refreshCheckout(_.applyAccountPrefill(this))
       name = result.session.displayName
       msg <- result.droppedCartLines match
                case Nil     => i18n.now("auth-welcome-toast", Dict("name" -> name))
@@ -354,46 +350,44 @@ final class StorefrontState(
       _ <- orders.set(Nil)
       _ <- orderArtworks.set(Map.empty)
       _ <- paymentModal.set(None)
-      _ <- configurator.recompute
-      r <- route.get
-      _ <- r match
-             case AppRoute.Checkout(_) => refreshCheckout(_.refreshPreview(this))
-             case other                => loadRouteData(other)
+      _ <- refreshCheckout(_.refreshPreview(this))
       msg <- i18n.now("auth-signed-out-toast")
       _   <- showToast(msg)
     yield ()
 
-  /** Refreshes the open checkout (after the session changed) in the background. */
+  /** Refreshes the open checkout (after the session changed) without awaiting it. A late result only touches that
+    * checkout session, which a new checkout replaces.
+    */
   private def refreshCheckout(f: CheckoutSession => Unit < Async): Unit < Sync =
-    checkoutSession.get.map {
-      case None       => tasks.cancel(StorefrontTask.RouteData)
-      case Some(open) => tasks.start(StorefrontTask.RouteData)(run => run.isCurrent.map(ok => if ok then f(open) else Kyo.unit))
+    route.get.map {
+      case AppRoute.Checkout(_) => checkoutSession.get.map(_.fold(Kyo.unit)(open => loaders.spawn(f(open))))
+      case _                    => Kyo.unit
     }
 
   /** Reloads the signed-in customer's orders (and their artworks) in the background. */
   def refreshOrders: Unit < Sync =
-    tasks.start(StorefrontTask.Orders)(loadOrders)
+    ordersReload.updateAndGet(_ + 1).unit
 
-  private def loadOrders(run: BackgroundTasks.Run): Unit < Async =
-    authSession.current.map {
-      case None => run.publish(orders.set(Nil).andThen(orderArtworks.set(Map.empty)))
-      case Some(sess) =>
-        Abort.run[StorefrontError](client.listMyOrders(sess.token)).map {
+  private def loadOrders(key: (Option[SessionToken], Int)): Unit < Async =
+    key match
+      case (None, _) => orders.set(Nil).andThen(orderArtworks.set(Map.empty))
+      case (_, 0)    => Kyo.unit // not asked for yet
+      case (Some(token), _) =>
+        Abort.run[StorefrontError](client.listMyOrders(token)).map {
           case Result.Success(list) =>
             for
-              _ <- run.publish(orders.set(list))
+              _ <- orders.set(list)
               artPairs <- Async.foreach(list, StorefrontState.PresetLoadConcurrency) { ord =>
-                            Abort.run[StorefrontError](client.listOrderArtworks(sess.token, ord.id)).map {
+                            Abort.run[StorefrontError](client.listOrderArtworks(token, ord.id)).map {
                               case Result.Success(arts) => ord.id -> arts
                               case _                    => ord.id -> Nil
                             }
                           }
-              _ <- run.publish(orderArtworks.set(artPairs.toMap))
+              _ <- orderArtworks.set(artPairs.toMap)
             yield ()
           case _ =>
-            run.publish(orders.set(Nil).andThen(orderArtworks.set(Map.empty)))
+            orders.set(Nil).andThen(orderArtworks.set(Map.empty))
         }
-    }
 
   def updateMyAddresses(
       billingAddress: Address,
@@ -738,6 +732,15 @@ object StorefrontState:
   /** How many product-detail quote / matrix (and order-artwork) requests run at once. */
   val PresetLoadConcurrency: Int = 4
 
+  /** Everything the shown route's data depends on; a change reloads it. */
+  final case class RouteDataKey(
+      route: AppRoute,
+      currency: Currency,
+      sessionToken: SessionToken,
+      language: Language,
+      catalogRevision: Int,
+  )
+
   def init(
       client: StorefrontFacade,
       i18n: AppI18n,
@@ -750,7 +753,7 @@ object StorefrontState:
       savedSession: Option[SessionToken] = None,
       onSessionPersist: SessionToken => Unit < Sync = _ => Kyo.unit,
       demoOtpCode: OtpChallengeId => Option[OtpCode] < Async = _ => None,
-  ): StorefrontState < Async =
+  )(using Frame): StorefrontState < (Async & Scope) =
     for
       themeCtl    <- theme.fold(mpbuilder.ui.theme.ThemeController.init())(t => Sync.defer(t))
       catalog     <- client.getCatalog
@@ -779,7 +782,10 @@ object StorefrontState:
       cartErrRef  <- Signal.initRef[Option[String]](None)
       checkoutRef <- Signal.initRef[Option[CheckoutSession]](None)
       noteEdH     <- ProductionNoteEditor.Handle.make
-      tasks       <- BackgroundTasks.init[StorefrontTask]
+      loaders     <- Loaders.init
+      catReload   <- Signal.initRef(0)
+      catRev      <- Signal.initRef(0)
+      ordReload   <- Signal.initRef(if initialRoute == AppRoute.Account then 1 else 0)
       initCatOpt   = initialRoute match
                        case AppRoute.Builder(c, _) => c
                        case AppRoute.ProductDetail(c) => Some(c)
@@ -795,6 +801,7 @@ object StorefrontState:
                        sessionToken = sessionRef.map(s => Some(s.token)),
                        initialCategoryId = initCatOpt,
                        initialPresetId = initPreset,
+                       loaders = Present(loaders),
                      )
       state        = new StorefrontState(
                        client,
@@ -826,12 +833,16 @@ object StorefrontState:
                        onLanguagePersist,
                        onSessionPersist,
                        themeCtl,
-                       tasks,
+                       catReload,
+                       catRev,
+                       ordReload,
+                       loaders,
                      )
-      // Route data loads in the background: the UI mounts (and shows loading states) without waiting for it.
       _ <- initialRoute match
              case AppRoute.Checkout(source) => CheckoutSession.init(state, source).flatMap(s => checkoutRef.set(Some(s)))
-             case other                     => state.loadRouteData(other)
+             case _                         => Kyo.unit
+      // Route data, orders & quotes load in the background: the UI mounts (showing loading states) without them.
+      _ <- state.startLoaders
     yield state
 
   private def resumeOrStartSession(client: StorefrontFacade, saved: Option[SessionToken]): ShopperSession < Async =

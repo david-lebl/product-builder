@@ -139,12 +139,16 @@ demo feels fine and JVM UI tests pass.
 that awaits network I/O blocks every later event until it returns. `navigate` used to await all preset quotes and
 then all price matrices one by one.
 
-**Solution:** Event handlers only update state; network loads are forked with `mpbuilder.ui.task.BackgroundTasks`
-(`tasks.start(key)(run => …)`), which interrupts the key's previous run and drops superseded results
-(`run.publish(...)`). Show `Loading` statuses synchronously and publish each result as it arrives. Tests await the
-loads with `state.settled` / `configurator.settled` instead of sleeping.
+**Solution:** Event handlers only set signals (route, currency, preset selection, draft, …); loads are derived from
+them with `mpbuilder.ui.task.Loaders`, a thin layer over Kyo's structured concurrency: `latest(key)(load)` /
+`observe(key)(setup)` run `Signal.observe` on a scoped `Fiber.init`, so every key value gets its own `Scope`, which
+Kyo closes — interrupting that value's loads and waiting for them — before the next value starts. Superseded loads
+therefore never publish, and everything stops with the `Scope` that started it (`StorefrontState.init` and
+`ConfiguratorController.init` require one: `KyoApp`'s run, the calculator widget's `Scope.run`, a kyo-test leaf).
+Publish each result as it arrives. Tests await the loads with `state.settled` / `configurator.settled` instead of
+sleeping.
 
-**Files:** `modules/ui-core/src/main/scala/mpbuilder/ui/task/BackgroundTasks.scala`,
+**Files:** `modules/ui-core/src/main/scala/mpbuilder/ui/task/Loaders.scala`,
 `modules/ui-core/src/main/scala/mpbuilder/ui/storefront/AppState.scala`,
 `modules/ui-core/src/main/scala/mpbuilder/ui/configurator/ConfiguratorState.scala`
 

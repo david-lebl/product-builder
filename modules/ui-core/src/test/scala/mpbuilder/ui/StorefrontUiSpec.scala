@@ -19,10 +19,14 @@ import kyo.test.*
 class StorefrontUiSpec extends Test[Any]:
 
   /** Boots a fresh isolated in-memory SampleShowcaseRuntime for a single test and hands over its storefront. */
-  private def withRuntime[A](f: ShowcaseRuntime => A < (Abort[Any] & Async)): A < (Abort[Any] & Async) =
+  private def withRuntime[A](f: ShowcaseRuntime => A < (Abort[Any] & Async & Scope)): A < (Abort[Any] & Async & Scope) =
     SampleShowcaseRuntime.make().map(f)
 
-  private def withClient[A](f: StorefrontFacade => A < (Abort[Any] & Async)): A < (Abort[Any] & Async) =
+  /** Polls `ref` until it holds a non-empty map (for state a background load is still filling in). */
+  private def awaitNonEmpty[K, V](ref: SignalRef[Map[K, V]]): Map[K, V] < Async =
+    ref.get.map(m => if m.nonEmpty then m else Async.sleep(1.millis).andThen(awaitNonEmpty(ref)))
+
+  private def withClient[A](f: StorefrontFacade => A < (Abort[Any] & Async & Scope)): A < (Abort[Any] & Async & Scope) =
     withRuntime(rt => f(rt.storefront))
 
   private def renderHtml(ui: UI, i18n: AppI18n): String < Async =
@@ -236,9 +240,10 @@ class StorefrontUiSpec extends Test[Any]:
             fastId    = withPresets(1)
             fastIds   = catalog.categories(fastId).presets.filter(ConfiguratorController.isPresetAvailable(_, catalog)).map(_.id).toSet
             state    <- I18n.let(appI18n.handle)(StorefrontState.init(GatedStorefrontFacade(base, slowId, gate), appI18n))
-            // The slow product's quotes are held by the gate: navigating there must still return at once …
+            // The slow product's quotes are held by the gate: navigating there must still return at once, and its
+            // presets show as loading …
             _        <- Async.timeout(2.seconds)(I18n.let(appI18n.handle)(state.openProductDetail(slowId)))
-            slowView <- state.presetQuotes.get
+            slowView <- Async.timeout(2.seconds)(awaitNonEmpty(state.presetQuotes))
             // … and so must the next navigation, which supersedes the slow page's load.
             _        <- Async.timeout(2.seconds)(I18n.let(appI18n.handle)(state.openProductDetail(fastId)))
             _        <- Async.timeout(10.seconds)(state.settled)
@@ -417,6 +422,7 @@ class StorefrontUiSpec extends Test[Any]:
             ui      <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
             confHtml <- renderHtml(ui, appI18n)
             _       <- I18n.let(appI18n.handle)(state.openAccount)
+            _       <- state.settled
             orders  <- state.orders.get
             acctHtml <- renderHtml(ui, appI18n)
           yield
@@ -1113,8 +1119,10 @@ class StorefrontUiSpec extends Test[Any]:
             auth    <- state.sessionToken.map(client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234")))
             _       <- I18n.let(i18n.handle)(state.completeAuth(auth))
             _       <- I18n.let(i18n.handle)(state.openAccount)
+            _       <- state.settled
             acctEn  <- renderHtml(appUi, i18n)
             _       <- I18n.let(i18n.handle)(state.setLanguage(Language.Cs))
+            _       <- state.settled
             acctCs  <- renderHtml(appUi, i18n)
             // 6. Verify artwork CSS rules emitted
             css      = AppTheme.storefrontStylesheet.render
