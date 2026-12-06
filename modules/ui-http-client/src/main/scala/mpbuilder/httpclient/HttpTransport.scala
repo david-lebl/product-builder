@@ -7,6 +7,7 @@ import mpbuilder.artwork.{ArtworkRevision, ArtworkSubmissionView, AssetFileMetad
 import mpbuilder.identity.SessionToken
 import mpbuilder.json.JsonSupport
 import mpbuilder.shared.NonEmptyString
+import mpbuilder.ui.components.NetworkActivity
 
 /** A raw HTTP exchange. Platform-specific: kyo-http's client on the JVM, `window.fetch` in the browser.
   * Transport failures (connection refused, …) are panics — the UI renders them as unexpected errors.
@@ -19,6 +20,14 @@ object HttpTransport:
 
   /** The platform's default transport (see `scala-jvm` / `scala-js`). */
   def default: HttpTransport = PlatformHttpTransport
+
+  /** Counts every exchange of `underlying` in `activity` (released on success, failure and interruption alike). */
+  def tracked(underlying: HttpTransport, activity: NetworkActivity): HttpTransport =
+    new HttpTransport:
+      def send(method: String, url: String, headers: Seq[(String, String)], body: Option[String])(using
+          Frame
+      ): Response < Async =
+        activity.track(underlying.send(method, url, headers, body))
 
 /** Calls one BFF of the `/api/v1` JSON API: JSON bodies via kyo-schema, `Authorization: Bearer` sessions and
   * the typed error envelope (`{"message": …, "error": E}`) decoded back into the facade error `E`.

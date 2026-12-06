@@ -6,7 +6,7 @@ import kyo.Style.*
 import mpbuilder.catalog.{PresetId, ProductCategory}
 import mpbuilder.shared.*
 import mpbuilder.ui.components.CommonComponents.*
-import mpbuilder.ui.components.{Controls, Icons}
+import mpbuilder.ui.components.{Controls, Icons, LoadingIndicators}
 import mpbuilder.ui.components.Icons.Icon
 import mpbuilder.ui.configurator.{ConfiguratorHost, ConfiguratorView, DesignOnlineRequest}
 import mpbuilder.ui.theme.AppTheme.*
@@ -20,6 +20,7 @@ object StorefrontApp:
       onOpenAdmin: Option[() => Unit < Async] = None,
       onDesignOnline: Option[DesignOnlineRequest => Unit < Async] = None,
       designStudioHref: Option[String] = None,
+      networkActivity: Option[Signal[Int]] = None,
   ): UI < Async =
     for
       catalogUI    <- CatalogView.render(state, designStudioHref)
@@ -66,6 +67,7 @@ object StorefrontApp:
         }
 
       div.cssClass("mp-app")(
+        networkActivity.map(LoadingIndicators.networkBar(_, state.i18n.t("net-loading"))).getOrElse(UI.empty),
         renderHeader(state, onOpenAdmin, designStudioHref),
         // Main Content
         main.cssClass("mp-container mp-main")(

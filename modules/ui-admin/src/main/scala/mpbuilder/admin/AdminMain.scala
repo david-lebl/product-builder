@@ -97,7 +97,11 @@ object AdminMain extends KyoApp:
                           }
                         dom.window.addEventListener("hashchange", listener)
                       }
-                 ui <- BackofficeApp.render(state, onBackToStorefront = None)
+                 ui <- BackofficeApp.render(
+                         state,
+                         onBackToStorefront = None,
+                         networkActivity = apiBaseUrl.map(_ => mpbuilder.httpclient.HttpClients.activity.inFlight),
+                       )
                  _  <- UI.runMount(ui, "#app-root")
                  _  <- Async.never
                yield ()

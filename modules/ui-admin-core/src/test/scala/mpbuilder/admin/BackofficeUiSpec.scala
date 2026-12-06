@@ -86,6 +86,28 @@ class BackofficeUiSpec extends Test[Any]:
         }
       }
 
+      "Backoffice shell shows the network progress bar only while requests are in flight (EN/CS)" in {
+        withSharedClients { (_, boClient) =>
+          for
+            i18n    <- AdminTranslations.init(Language.En)
+            state   <- BackofficeState.init(boClient, i18n)
+            counter <- Signal.initRef(0)
+            ui      <- I18n.let(i18n.handle)(BackofficeApp.render(state, networkActivity = Some(counter)))
+            idle    <- renderHtml(ui, i18n)
+            _       <- counter.set(1)
+            busyEn  <- renderHtml(ui, i18n)
+            _       <- i18n.setLanguage(Language.Cs)
+            busyCs  <- renderHtml(ui, i18n)
+            _       <- counter.set(0)
+            done    <- renderHtml(ui, i18n)
+          yield
+            assert(!idle.contains("mp-net-bar"))
+            assert(busyEn.contains("mp-net-bar") && busyEn.contains("role=\"progressbar\"") && busyEn.contains("Loading…"))
+            assert(busyCs.contains("Načítání…") && !busyCs.contains("‹") && !busyCs.contains("›"))
+            assert(!done.contains("mp-net-bar"))
+        }
+      }
+
       "Staff login gate, RBAC read-only Prepress view, and full Admin EN/CS views render cleanly" in {
         withSharedClients { (_, boClient) =>
           for

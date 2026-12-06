@@ -266,8 +266,9 @@ object Main extends KyoApp:
                             }
                       dom.window.addEventListener("hashchange", listener)
                     }
-               sfUi <- StorefrontApp.render(sfState, onOpenAdmin = Some(openAdmin), onDesignOnline = Some(openDesignStudio(sfState, appI18n)), designStudioHref = Some("editor/index.html"))
-               boUi <- BackofficeApp.render(boState, onBackToStorefront = Some(backToStorefront))
+               netActivity = apiBaseUrl.map(_ => mpbuilder.httpclient.HttpClients.activity.inFlight)
+               sfUi <- StorefrontApp.render(sfState, onOpenAdmin = Some(openAdmin), onDesignOnline = Some(openDesignStudio(sfState, appI18n)), designStudioHref = Some("editor/index.html"), networkActivity = netActivity)
+               boUi <- BackofficeApp.render(boState, onBackToStorefront = Some(backToStorefront), networkActivity = netActivity)
                rootUi = modeRef.render {
                           case AppMode.Storefront => sfUi
                           case AppMode.Admin      => boUi

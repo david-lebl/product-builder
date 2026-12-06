@@ -570,3 +570,16 @@ state into the configurator *after* `navigate`, and don't rely on re-navigating 
 
 **Files:** `modules/ui-core/src/main/scala/mpbuilder/ui/storefront/AppState.scala`, `modules/ui/src/main/scala/mpbuilder/ui/Main.scala`
 
+
+---
+
+### Kyo UI: `Found: Seq[kyo.UI] @Repeated, Required: Seq[HtmlChildVal]` / `does not conform to upper bound HtmlContent`
+
+**Symptom:** Compile errors when passing `children: UI*` into an element, or in a `signal.render { … }` whose
+branches return different element types (e.g. `button` vs `UI.empty`).
+
+**Cause:** Element apply takes `HtmlChildVal`s, not `UI` varargs, and `render` infers the least upper bound of the branches, which isn't an `HtmlContent`.
+
+**Solution:** Wrap varargs as `UI.fragment(children*)`, and ascribe the branches as `: UI`.
+
+**Files:** `modules/ui-core/src/main/scala/mpbuilder/ui/components/LoadingIndicators.scala`, `modules/ui-core/src/main/scala/mpbuilder/ui/storefront/ProductDetailView.scala`
