@@ -753,16 +753,16 @@ object StorefrontState:
   ): StorefrontState < Async =
     for
       themeCtl    <- theme.fold(mpbuilder.ui.theme.ThemeController.init())(t => Sync.defer(t))
-      catalog     <- client.getCatalog
-      listings    <- client.listShowcaseListings
+      // Independent boot round-trips run concurrently (catalog ∥ listings ∥ session → cart), so the first paint
+      // waits for the slowest one rather than their sum.
+      boot        <- Async.zip(client.getCatalog, client.listShowcaseListings, resumeSessionWithCart(client, savedSession))
+      (catalog, listings, (resumed, savedCart)) = boot
       catalogRef  <- Signal.initRef(catalog)
       listingsRef <- Signal.initRef(listings.sortBy(_.sortOrder))
       routeRef    <- Signal.initRef[AppRoute](initialRoute)
       curRef      <- Signal.initRef[Currency](initialCurrency)
-      resumed     <- resumeOrStartSession(client, savedSession)
       _           <- onSessionPersist(resumed.token)
       sessionRef  <- Signal.initRef(resumed)
-      savedCart   <- Abort.run[StorefrontError](client.getCart(resumed.token)).map(_.toMaybe.toOption.flatten)
       cartRef     <- Signal.initRef[Option[CartView]](savedCart)
       drawerRef   <- Signal.initRef(false)
       authModal   <- Signal.initRef(false)
@@ -833,6 +833,21 @@ object StorefrontState:
              case AppRoute.Checkout(source) => CheckoutSession.init(state, source).flatMap(s => checkoutRef.set(Some(s)))
              case other                     => state.loadRouteData(other)
     yield state
+
+  /** Resumes (or starts) the shopper session and loads its cart. A freshly started session has an empty cart, so
+    * the cart round-trip only happens when a saved session was actually resumed.
+    */
+  private def resumeSessionWithCart(
+      client: StorefrontFacade,
+      saved: Option[SessionToken],
+  ): (ShopperSession, Option[CartView]) < Async =
+    resumeOrStartSession(client, saved).map { session =>
+      val withCart: (ShopperSession, Option[CartView]) < Async =
+        if saved.contains(session.token) then
+          Abort.run[StorefrontError](client.getCart(session.token)).map(r => (session, r.toMaybe.toOption.flatten))
+        else (session, None)
+      withCart
+    }
 
   private def resumeOrStartSession(client: StorefrontFacade, saved: Option[SessionToken]): ShopperSession < Async =
     saved match

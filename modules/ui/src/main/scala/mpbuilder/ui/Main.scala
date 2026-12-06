@@ -169,54 +169,67 @@ object Main extends KyoApp:
     val initialMode       = if initialAdminRoute.isDefined then AppMode.Admin else AppMode.Storefront
     val initialSfRoute    = AppRoute.fromHash(initialHash).getOrElse(AppRoute.Catalog)
 
-    for
-      clients <- bootSharedClients
-      (sfClient, boClient, demoOtp) = clients
-      appI18n <- AdminTranslations.init(initialLang)
-      _       <- UI.runStylesheet(AdminTheme.adminStylesheet)
-      _       <- Sync.defer(installDocumentCss())
-      _       <- Sync.defer(disableScrollRestoration())
-      themeCtl <- ThemeController.init(detectThemeMode, applyTheme)
-      _       <- Sync.defer(installMasterDetailSplitter())
-      _       <- Sync.defer(installArtworkFileBridge(appI18n))
-      modeRef <- Signal.initRef[AppMode](initialMode)
-      _ <- I18n.let(appI18n.handle) {
+    guardBoot {
+      for
+        clients <- bootSharedClients
+        (sfClient, boClient, demoOtp) = clients
+        appI18n <- AdminTranslations.init(initialLang)
+        _       <- UI.runStylesheet(AdminTheme.adminStylesheet)
+        _       <- Sync.defer(installDocumentCss())
+        _       <- Sync.defer(disableScrollRestoration())
+        themeCtl <- ThemeController.init(detectThemeMode, applyTheme)
+        _       <- Sync.defer(installMasterDetailSplitter())
+        _       <- Sync.defer(installArtworkFileBridge(appI18n))
+        modeRef <- Signal.initRef[AppMode](initialMode)
+        // Backoffice → storefront catalog refresh; set once both states exist (they boot concurrently).
+        sfHolder <- AtomicRef.init[Option[StorefrontState]](None)
+        _ <- I18n.let(appI18n.handle) {
              for
-               sfState <- StorefrontState.init(
-                            client = sfClient,
-                            i18n = appI18n,
-                            initialCurrency = Currency.CZK,
-                            initialRoute = initialSfRoute,
-                            onRouteChange = r =>
-                              Sync.defer {
-                                val target = AppRoute.toHash(r)
-                                if dom.window.location.hash != target then
-                                  dom.window.location.hash = target
-                                scrollToTop()
-                              },
-                            onLanguagePersist = persistLanguage,
-                            savedSession = savedSession,
-                            onSessionPersist = persistSession,
-                            theme = Some(themeCtl),
-                            demoOtpCode = demoOtp,
+               states <- Async.zip(
+                            StorefrontState.init(
+                              client = sfClient,
+                              i18n = appI18n,
+                              initialCurrency = Currency.CZK,
+                              initialRoute = initialSfRoute,
+                              onRouteChange = r =>
+                                Sync.defer {
+                                  val target = AppRoute.toHash(r)
+                                  if dom.window.location.hash != target then
+                                    dom.window.location.hash = target
+                                  scrollToTop()
+                                },
+                              onLanguagePersist = persistLanguage,
+                              savedSession = savedSession,
+                              onSessionPersist = persistSession,
+                              theme = Some(themeCtl),
+                              demoOtpCode = demoOtp,
+                            ),
+                            BackofficeState.init(
+                              client = boClient,
+                              i18n = appI18n,
+                              initialRoute = initialAdminRoute.getOrElse(AdminRoute.Dashboard),
+                              onRouteChange = r =>
+                                Sync.defer {
+                                  val target = AdminRoute.toHash(r, prefix = "#/admin")
+                                  if dom.window.location.hash != target then
+                                    dom.window.location.hash = target
+                                  scrollToTop()
+                                },
+                              onLanguagePersist = persistLanguage,
+                              onDataMutated = () =>
+                                sfHolder.get.map {
+                                  case Some(sf) => sf.refreshCatalog
+                                  case None     => Kyo.unit
+                                },
+                              theme = Some(themeCtl),
+                              savedSession = savedAdminSession,
+                              onSessionPersist = persistAdminSession,
+                              // Staff data loads on the first switch into #/admin, never ahead of the storefront.
+                              loadRouteData = initialMode == AppMode.Admin,
+                            ),
                           )
-               boState <- BackofficeState.init(
-                            client = boClient,
-                            i18n = appI18n,
-                            initialRoute = initialAdminRoute.getOrElse(AdminRoute.Dashboard),
-                            onRouteChange = r =>
-                              Sync.defer {
-                                val target = AdminRoute.toHash(r, prefix = "#/admin")
-                                if dom.window.location.hash != target then
-                                  dom.window.location.hash = target
-                                scrollToTop()
-                              },
-                            onLanguagePersist = persistLanguage,
-                            onDataMutated = () => sfState.refreshCatalog,
-                            theme = Some(themeCtl),
-                            savedSession = savedAdminSession,
-                            onSessionPersist = persistAdminSession,
-                          )
+               (sfState, boState) = states
+               _ <- sfHolder.set(Some(sfState))
                openAdmin: (() => Unit < Async) = () =>
                  for
                    _ <- modeRef.set(AppMode.Admin)
@@ -263,5 +276,6 @@ object Main extends KyoApp:
                _ <- Async.never
              yield ()
            }
-    yield ()
+      yield ()
+    }
   }

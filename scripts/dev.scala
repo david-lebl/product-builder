@@ -433,6 +433,14 @@ object DevRunner:
       )
     else html.replaceFirst("</body>", java.util.regex.Matcher.quoteReplacement(s"  $script\n</body>"))
 
+  /** Warm the TCP/TLS connection to a cross-origin API while main.js downloads (no-op for a same-origin path). */
+  private def injectApiPreconnect(html: String, apiBaseUrl: String): String =
+    val origin = "^(https?://[^/]+)".r.findFirstMatchIn(apiBaseUrl).map(_.group(1))
+    origin.fold(html) { o =>
+      val link = s"""<link rel="preconnect" href="$o" crossorigin />"""
+      html.replaceFirst("</head>", java.util.regex.Matcher.quoteReplacement(s"  $link\n</head>"))
+    }
+
   private def startWatchBg(root: os.Path, cfg: Config): Unit =
     val linkTargets = cfg.app.apps.map(a => s"${a.module}.${cfg.linkMode.task}")
     val millArgs    = Seq("-w") ++ millJoinedTargets(linkTargets)
@@ -654,7 +662,7 @@ object DevRunner:
                   apiBaseUrl match
                     case Some(url) if effectiveRel == "index.html" =>
                       val rawHtml  = Files.readString(file, StandardCharsets.UTF_8)
-                      val injected = injectApiBaseUrl(rawHtml, url)
+                      val injected = injectApiPreconnect(injectApiBaseUrl(rawHtml, url), url)
                       sendBytes(exchange, 200, ct, injected.getBytes(StandardCharsets.UTF_8), isHead)
                     case _ =>
                       sendFile(exchange, file, ct, isHead)
