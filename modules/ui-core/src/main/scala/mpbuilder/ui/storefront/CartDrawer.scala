@@ -26,13 +26,9 @@ object CartDrawer:
       UI.when(state.cartDrawerOpen)(
         div.cssClass("mp-backdrop mp-cart-backdrop").onClickSelf(state.cartDrawerOpen.set(false))(
           div.cssClass("mp-drawer").role("dialog").aria("modal", "true")(
-            // Drawer Header
-            div.style(
-              rowBetween
-                .padding(18.px, 20.px)
-                .borderBottom(1.px, Palette.border)
-                .bg(surface),
-            )(
+            div.cssClass("mp-drawer-grabber").aria("hidden", "true"),
+            // Pinned Drawer Header
+            div.cssClass("mp-drawer-header")(
               div.style(rowSm)(
                 span.style(Style.row.color(brand))(Icons(Icons.Icon.Cart, 20)),
                 h2(state.i18n.t("cart-title")).style(sectionTitle.margin(0.px)),
@@ -43,13 +39,13 @@ object CartDrawer:
                 .onClick(state.cartDrawerOpen.set(false))(Icons(Icons.Icon.Close, 17)),
             ),
 
-            // Drawer Body
-            div.style(Style.column.gap(16.px).padding(18.px, 20.px).flexGrow(1.0))(
-              contentSignal.render { case ((cartOpt, errOpt), lang) =>
-                cartOpt match
-                  case Some(cart) if cart.lines.nonEmpty =>
-                    renderNonEmptyCart(state, cart, errOpt, promoInput, lang)
-                  case _ =>
+            // Scrollable Body + Pinned Footer
+            contentSignal.render { case ((cartOpt, errOpt), lang) =>
+              cartOpt match
+                case Some(cart) if cart.lines.nonEmpty =>
+                  renderNonEmptyCart(state, cart, errOpt, promoInput, lang)
+                case _ =>
+                  div.cssClass("mp-drawer-body")(
                     div.style(Style.column.align(Alignment.center).textAlign(TextAlign.center).gap(10.px).padding(40.px, 12.px))(
                       h3(state.i18n.t("cart-empty-title")).style(Style.margin(0.px).fontSize(17.px).color(ink)),
                       p(state.i18n.t("cart-empty-desc")).style(mutedText.margin(0.px)),
@@ -58,9 +54,9 @@ object CartDrawer:
                         .onClick(state.cartDrawerOpen.set(false).andThen(state.openCatalog))(
                           state.i18n.t("cart-browse-cta"),
                         ),
-                    )
-              },
-            ),
+                    ),
+                  )
+            },
           ),
         ),
       )
@@ -74,10 +70,11 @@ object CartDrawer:
   ): UI =
     val cur = cart.currency
 
-    div.style(Style.column.gap(16.px))(
-      // Cart Lines
-      div.style(Style.column.gap(10.px))(
-        cart.lines.map { line =>
+    UI.fragment(
+      div.cssClass("mp-drawer-body")(
+        // Cart Lines
+        div.style(Style.column.gap(10.px))(
+          cart.lines.map { line =>
           val firstComp = line.product.components.head
           div.style(Style.column.gap(8.px).padding(14.px).rounded(12.px).border(1.px, Palette.border).bg(surfaceAlt))(
             div.style(rowBetween)(
@@ -174,36 +171,43 @@ object CartDrawer:
           .getOrElse(UI.empty),
       ),
 
-      // Totals Summary
-      div.style(Style.column.gap(6.px).padding(14.px).rounded(12.px).bg(surfaceAlt).border(1.px, Palette.border))(
-        div.style(rowBetween.fontSize(13.px))(
-          span(state.i18n.t("cart-subtotal-net")).style(Style.color(inkSecondary)),
-          span(formatMoney(cart.linesNetTotal, cur, lang)).style(Style.fontWeight(FontWeight.w600)),
-        ),
-        if cart.promoDiscountNet.value > BigDecimal(0) then
+        // Totals Breakdown (itemized details in scrollable body)
+        div.cssClass("mp-num").style(Style.column.gap(6.px).padding(14.px).rounded(12.px).bg(surfaceAlt).border(1.px, Palette.border))(
           div.style(rowBetween.fontSize(13.px))(
-            span(state.i18n.t("cart-promo-discount")).style(Style.color(emeraldInk)),
-            span(s"−${formatMoney(cart.promoDiscountNet, cur, lang)}").style(Style.fontWeight(FontWeight.w700).color(emeraldInk)),
-          )
-        else UI.empty,
-        div.style(rowBetween.fontSize(13.px))(
-          span(state.i18n.t("cart-tax")).style(Style.color(inkSecondary)),
-          span(formatMoney(cart.taxTotal, cur, lang)),
+            span(state.i18n.t("cart-subtotal-net")).style(Style.color(inkSecondary)),
+            span(formatMoney(cart.linesNetTotal, cur, lang)).style(Style.fontWeight(FontWeight.w600)),
+          ),
+          if cart.promoDiscountNet.value > BigDecimal(0) then
+            div.style(rowBetween.fontSize(13.px))(
+              span(state.i18n.t("cart-promo-discount")).style(Style.color(emeraldInk)),
+              span(s"−${formatMoney(cart.promoDiscountNet, cur, lang)}").style(Style.fontWeight(FontWeight.w700).color(emeraldInk)),
+            )
+          else UI.empty,
+          div.style(rowBetween.fontSize(13.px))(
+            span(state.i18n.t("cart-tax")).style(Style.color(inkSecondary)),
+            span(formatMoney(cart.taxTotal, cur, lang)),
+          ),
         ),
-        div.style(rowBetween.padding(8.px, 0.px, 0.px, 0.px).borderTop(1.px, Palette.border))(
-          span(state.i18n.t("cart-total-gross")).style(Style.fontWeight(FontWeight.w700).fontSize(15.px)),
-          span(formatMoney(cart.grossTotal, cur, lang)).style(Style.fontWeight(FontWeight.w800).fontSize(20.px).color(ink)),
-        ),
-      ),
 
-      // CTAs
-      div.style(Style.column.gap(8.px))(
-        button
-          .cssClass("mp-btn mp-btn-primary mp-btn-lg")
-          .onClick(state.startCartCheckout)(state.i18n.t("cart-checkout-cta")),
+        // Clear Cart (kept at bottom of scrollable body, away from the pinned Checkout CTA)
         button
           .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
           .style(Style.width(100.pct).color(roseInk))
           .onClick(state.clearCart)(state.i18n.t("cart-clear")),
+      ),
+
+      // Pinned Footer: Live Gross Total + Proceed to Checkout CTA
+      div.cssClass("mp-drawer-footer")(
+        div.cssClass("mp-num").style(rowBetween)(
+          div.style(Style.column.gap(1.px))(
+            span(state.i18n.t("cart-total-gross")).style(Style.fontWeight(FontWeight.w700).fontSize(14.px).color(ink)),
+            span(state.i18n.t("cart-excl-vat-summary", Dict("amount" -> formatMoney(cart.netTotal, cur, lang))))
+              .style(smallText),
+          ),
+          span(formatMoney(cart.grossTotal, cur, lang)).style(Style.fontWeight(FontWeight.w800).fontSize(20.px).color(ink)),
+        ),
+        button
+          .cssClass("mp-btn mp-btn-primary mp-btn-lg mp-drawer-cta")
+          .onClick(state.startCartCheckout)(state.i18n.t("cart-checkout-cta")),
       ),
     )

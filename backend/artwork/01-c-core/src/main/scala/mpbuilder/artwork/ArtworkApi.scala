@@ -29,7 +29,11 @@ final case class AssetFileMetadata(
 ):
   /** Shareable/copyable URL representing future cloud blob / S3 presigned link or active in-memory URL. */
   def shareableUrl: String =
-    downloadUrl.map(_.value).filter(u => u.startsWith("http://") || u.startsWith("https://") || u.startsWith("blob:"))
+    downloadUrl
+      .map(_.value)
+      .filter(u =>
+        u.startsWith("http://") || u.startsWith("https://") || u.startsWith("blob:") || (u.startsWith("/") && !u.startsWith("//"))
+      )
       .getOrElse(s"https://assets.printcraft.demo/${storageKey.value}")
 
 final case class ExtractedFileSpecs(

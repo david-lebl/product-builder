@@ -46,6 +46,7 @@ object EditorView:
             .value(s.name)
             .onChange(v => ctrl.rename(v))
       },
+      saveIndicator(ctrl),
       ctrl.doc.combineLatest(ctrl.language).render { case (d, lang) =>
         span(s"${DesignPresets.kindLabel(d.product.kind)(lang)} · ${fmt(d.format.trimWidthMm)} × ${fmt(d.format.trimHeightMm)} mm").cssClass("ve-format-chip ve-hide-md")
       },
@@ -66,7 +67,6 @@ object EditorView:
       ctrl.showGuides.render { g =>
         iconToggle(Icon.Ruler, "Guides", g, ctrl.showGuides.set(!g))
       },
-      saveIndicator(ctrl),
       button
         .cssClass("mp-btn mp-btn-primary ve-done")
         .onClick(ctrl.openReview)(

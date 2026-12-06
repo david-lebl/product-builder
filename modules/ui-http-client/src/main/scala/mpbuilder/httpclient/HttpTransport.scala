@@ -3,8 +3,10 @@ package mpbuilder.httpclient
 import kyo.*
 import mpbuilder.api.ApiError
 import mpbuilder.api.ApiKernelCodecs.given
+import mpbuilder.artwork.{ArtworkRevision, ArtworkSubmissionView, AssetFileMetadata}
 import mpbuilder.identity.SessionToken
 import mpbuilder.json.JsonSupport
+import mpbuilder.shared.NonEmptyString
 
 /** A raw HTTP exchange. Platform-specific: kyo-http's client on the JVM, `window.fetch` in the browser.
   * Transport failures (connection refused, …) are panics — the UI renders them as unexpected errors.
@@ -58,3 +60,24 @@ final class ApiCaller[E](transport: HttpTransport, baseUrl: String)(using errorS
       Frame
   ): Unit < (Async & Abort[E]) =
     exchange(method, path, token, body).unit
+
+  /** Resolves root-relative blob URLs (`/api/v1/blobs/...`) against `baseUrl` so cross-origin SPAs load them from the API origin. */
+  def resolveUrl(url: NonEmptyString): NonEmptyString =
+    val raw = url.value
+    if root.nonEmpty && raw.startsWith("/") && !raw.startsWith("//") then NonEmptyString.unsafe(root + raw)
+    else url
+
+  private def resolveFile(file: AssetFileMetadata): AssetFileMetadata =
+    file.copy(
+      downloadUrl = file.downloadUrl.map(resolveUrl),
+      previewUrl = file.previewUrl.map(resolveUrl),
+    )
+
+  private def resolveRevision(rev: ArtworkRevision): ArtworkRevision =
+    rev.copy(file = resolveFile(rev.file))
+
+  def resolveArtwork(view: ArtworkSubmissionView): ArtworkSubmissionView =
+    view.copy(
+      latestRevision = resolveRevision(view.latestRevision),
+      revisions = view.revisions.map(resolveRevision),
+    )

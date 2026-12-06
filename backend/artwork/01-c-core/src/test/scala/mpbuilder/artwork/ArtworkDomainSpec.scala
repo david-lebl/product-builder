@@ -172,6 +172,10 @@ class ArtworkDomainSpec extends Test[Any]:
         assert(stolen == Left(ArtworkError.NotADraft(draftId1, lineOwner)))
         assert(u1.latestRevision.file.shareableUrl == "blob:https://shop.example/flyer-v1")
         assert(u2.latestRevision.file.shareableUrl == "https://assets.printcraft.demo/artwork/art-draft-2/r1-flyer-v1.pdf")
+        assert(
+          u2.latestRevision.file.copy(downloadUrl = Some(NonEmptyString.unsafe("/api/v1/blobs/artwork/art-draft-2/r1-flyer-v1.pdf"))).shareableUrl ==
+            "/api/v1/blobs/artwork/art-draft-2/r1-flyer-v1.pdf"
+        )
         assert(afterDel == Left(ArtworkError.NotFound(draftId2)))
         assert(reassigned.owner == lineOwner)
         assert(delBlocked == Left(ArtworkError.CannotDeleteNonDraft(draftId1, lineOwner)))
