@@ -128,6 +128,28 @@ signal1.combineWith(signal2).map { case (a, b) => ... }
 
 ---
 
+### Every click freezes for seconds after opening a product page (real backend only)
+
+**Symptom:** Against the HTTP backend (`HttpStorefrontFacade`), opening a product detail page makes the whole UI
+unresponsive: further clicks (navigation, menu, cart) only take effect seconds later, all at once. The in-memory
+demo feels fine and JVM UI tests pass.
+
+**Cause:** Kyo UI's DOM backend (kyo-ui 1.0.0-RC7, `kyo/internal/DomBackend.scala`) runs **every** event handler
+(`onClick`, `onInput`, …) on ONE single-consumer drain fiber, sequentially, to preserve event ordering. A handler
+that awaits network I/O blocks every later event until it returns. `navigate` used to await all preset quotes and
+then all price matrices one by one.
+
+**Solution:** Event handlers only update state; network loads are forked with `mpbuilder.ui.task.BackgroundTasks`
+(`tasks.start(key)(run => …)`), which interrupts the key's previous run and drops superseded results
+(`run.publish(...)`). Show `Loading` statuses synchronously and publish each result as it arrives. Tests await the
+loads with `state.settled` / `configurator.settled` instead of sleeping.
+
+**Files:** `modules/ui-core/src/main/scala/mpbuilder/ui/task/BackgroundTasks.scala`,
+`modules/ui-core/src/main/scala/mpbuilder/ui/storefront/AppState.scala`,
+`modules/ui-core/src/main/scala/mpbuilder/ui/configurator/ConfiguratorState.scala`
+
+---
+
 ## Agent Session Issues
 
 ### Agent cannot push to repository
