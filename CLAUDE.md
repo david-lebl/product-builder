@@ -46,28 +46,32 @@ This project uses **Mill** (`build.mill`).
 ./mill mill.scalalib.scalafmt/checkFormatAll
 ./mill mill.scalalib.scalafmt/reformatAll
 
-# Assemble the GitHub Pages site locally (4 fullLinkJS bundles → out/site/)
-./scripts/dev.scala site
+# Assemble static site locally (4 fullLinkJS bundles → out/site/)
+./scripts/dev.scala site                # static in-memory demo (GitHub Pages: ui-demo, ui-admin-demo, ui-calculator-demo, ui-editor)
+./scripts/dev.scala site --mode=api     # production HTTP-only (Docker web image: ui, ui-admin, ui-calculator, ui-editor)
 
 # Run local dev server (zero-copy serving from modules/*/src/main/resources & out/; supports --watch)
-./scripts/dev.scala frontend --watch
-./scripts/dev.scala frontend-api --watch
+./scripts/dev.scala frontend --watch      # in-memory demo bundles (ui-demo, ui-admin-demo, ui-calculator-demo, ui-editor)
+./scripts/dev.scala frontend-api --watch  # HTTP-only bundles (ui, ui-admin, ui-calculator, ui-editor) + backend API
 
 # Run the API server (kyo-http; Swagger UI at http://localhost:8080/docs, OpenAPI at /openapi.json)
 ./mill backend.app-dev.run                                                     # zero-DB in-memory (MemoryMain)
 docker compose up -d postgres && ./mill backend.app-dev.runMain mpbuilder.app.dev.DevPostgresMain  # local Postgres + demo seeds
 DATABASE_URL=postgresql://localhost:5432/printcraft ./mill backend.app.run     # production binary (ProdMain, catalog/pricing bootstrap only)
 
-# Build Scala.js bundles
-./mill ui.fastLinkJS             # Dev Storefront SPA → out/ui/fastLinkJS.dest/main.js
-./mill ui.fullLinkJS             # Prod Storefront SPA → out/ui/fullLinkJS.dest/main.js
-./mill ui-admin.fastLinkJS       # Dev Standalone Backoffice SPA → out/ui-admin/fastLinkJS.dest/main.js
-./mill ui-admin.fullLinkJS       # Prod Standalone Backoffice SPA → out/ui-admin/fullLinkJS.dest/main.js
-./mill ui-calculator.fastLinkJS  # Dev Calculator Widget → out/ui-calculator/fastLinkJS.dest/main.js
-./mill ui-calculator.fullLinkJS  # Prod Calculator Widget → out/ui-calculator/fullLinkJS.dest/main.js
-./mill ui-editor.fastLinkJS      # Dev Design Studio (visual editor) page → out/ui-editor/fastLinkJS.dest/main.js
-./mill ui-editor.fullLinkJS      # Prod Design Studio → out/ui-editor/fullLinkJS.dest/main.js (deployed to out/site/editor/)
-./mill ui-editor-core.jvm.test   # Editor controller/view tests
+# Build Scala.js bundles (HTTP production vs. static in-memory demo)
+./mill ui.fastLinkJS                    # Dev HTTP Storefront SPA → out/ui/fastLinkJS.dest/main.js
+./mill ui.fullLinkJS                    # Prod HTTP Storefront SPA → out/ui/fullLinkJS.dest/main.js
+./mill ui-demo.fullLinkJS               # Static Demo Storefront SPA → out/ui-demo/fullLinkJS.dest/main.js
+./mill ui-admin.fastLinkJS              # Dev HTTP Standalone Backoffice SPA → out/ui-admin/fastLinkJS.dest/main.js
+./mill ui-admin.fullLinkJS              # Prod HTTP Standalone Backoffice SPA → out/ui-admin/fullLinkJS.dest/main.js
+./mill ui-admin-demo.fullLinkJS         # Static Demo Backoffice SPA → out/ui-admin-demo/fullLinkJS.dest/main.js
+./mill ui-calculator.fastLinkJS         # Dev HTTP Calculator Widget → out/ui-calculator/fastLinkJS.dest/main.js
+./mill ui-calculator.fullLinkJS         # Prod HTTP Calculator Widget → out/ui-calculator/fullLinkJS.dest/main.js
+./mill ui-calculator-demo.fullLinkJS    # Static Demo Calculator Widget → out/ui-calculator-demo/fullLinkJS.dest/main.js
+./mill ui-editor.fastLinkJS             # Dev Design Studio (visual editor) page → out/ui-editor/fastLinkJS.dest/main.js
+./mill ui-editor.fullLinkJS             # Prod Design Studio → out/ui-editor/fullLinkJS.dest/main.js (deployed to out/site/editor/)
+./mill ui-editor-core.jvm.test          # Editor controller/view tests
 ./mill 'backend.design.01-c-core.jvm.test'
 ```
 
@@ -116,12 +120,12 @@ All backend modules cross-compile to both `.jvm` and `.js` so the static fronten
   - `mpbuilder.admin.views` — Staff Login, Operations Dashboard, Order Intake Queue, Order Detail (manual stage controls, artwork review, staff notes, audit timeline), Catalog Manager, Pricing & Live Margin Simulator, Customer Manager & B2B Approvals, and Staff Directory & Store Delivery/Bank Settings.
   - JVM UI test suite in `modules/ui-admin-core/src/test/scala/mpbuilder/admin/BackofficeUiSpec.scala` covering RBAC, EN/CS i18n, and unified Storefront → Backoffice E2E order flow.
 - **`modules/ui-browser`** (`ui-browser`, JS only) — `BrowserGlue`: DOM / `localStorage` glue shared by the SPAs (language & theme detection, master-detail splitter, artwork file bridge, scroll handling).
-- **`modules/ui`** (`ui`) — Storefront Scala.js SPA (`mpbuilder.ui.Main`, `#/catalog`, `#/builder`, `#/checkout`, `#/account`). Zero dependency on Backoffice (`ui-admin-core`, `backend.backoffice`); links to standalone Backoffice at `admin/index.html`.
-- **`modules/ui-admin`** (`ui-admin`) — Standalone deployable Scala.js Backoffice SPA (`mpbuilder.admin.AdminMain`, deployed to `out/site/admin/`).
-- **`modules/ui-http-client`** (`ui-http-client.{jvm,js}`, `ui-http-client.storefront.{jvm,js}`, `ui-http-client.backoffice.{jvm,js}`) — Shared HTTP transport (`HttpTransport`, `ApiCaller`; kyo-http client on JVM `src/main/scala-jvm`, `window.fetch` in browser `src/main/scala-js`) plus decoupled `HttpStorefrontFacade` (`StorefrontHttpClients`) and `HttpBackofficeFacade` (`BackofficeHttpClients`) submodules so storefront bundles have zero dependency on `ui-admin-core` or `backend.backoffice`. SPAs switch to HTTP when `window.__API_BASE_URL__` is set (calculator: `apiBaseUrl` mount option).
+- **`modules/ui`** (`ui`, `ui-demo`) — Storefront Scala.js SPA (`#/catalog`, `#/builder`, `#/checkout`, `#/account`), sharing `StorefrontBoot` and `resources/`. `ui` (`scala-http/…/Main.scala`) is the HTTP-only production bundle (zero `backend.sample` / `ares`); `ui-demo` (`scala-demo/…/Main.scala`) is the static in-memory demo bundle (zero `ui-http-client`). Zero dependency on Backoffice (`ui-admin-core`, `backend.backoffice`); links to standalone Backoffice at `admin/index.html`.
+- **`modules/ui-admin`** (`ui-admin`, `ui-admin-demo`) — Standalone deployable Scala.js Backoffice SPA (`out/site/admin/`), sharing `AdminBoot` and `resources/`. `ui-admin` is HTTP-only (zero `backend.sample` / `ares`); `ui-admin-demo` is the static in-memory demo (zero `ui-http-client`).
+- **`modules/ui-http-client`** (`ui-http-client.{jvm,js}`, `ui-http-client.storefront.{jvm,js}`, `ui-http-client.backoffice.{jvm,js}`) — Shared HTTP transport (`HttpTransport`, `ApiCaller`; kyo-http client on JVM `src/main/scala-jvm`, `window.fetch` in browser `src/main/scala-js`) plus decoupled `HttpStorefrontFacade` (`StorefrontHttpClients`) and `HttpBackofficeFacade` (`BackofficeHttpClients`) submodules so storefront bundles have zero dependency on `ui-admin-core` or `backend.backoffice`. HTTP production bundles read `window.__API_BASE_URL__` (calculator: `apiBaseUrl` mount option), defaulting to `"/"`.
 - **`modules/ui-editor-core`** (`ui-editor-core.jvm`, `ui-editor-core.js`) — Kyo UI Design Studio (`EditorController`, views, `EditorTranslations`, `EditorTheme.css`). Shared sources are DOM-free; `src/main/scala-js` holds the browser glue (`BrowserEditor` pointer/keyboard/drop bridge, `IndexedDbStores`).
 - **`modules/ui-editor`** (`ui-editor`) — Design Studio page (`mpbuilder.editor.EditorMain`, `out/site/editor/`), standalone or embedded by the storefront in an iframe via `EmbedProtocol` (query params in, `postMessage` out). Never linked into the storefront/calculator/backoffice bundles (Kyo UI node ids collide across runtimes; ES-module splitting disables Closure — see `docs/analysis/visual-editor-architecture.md`).
-- **`modules/ui-calculator`** (`ui-calculator`) — Standalone embeddable Scala.js widget (`mpbuilder.calculator.CalculatorWidget`) exporting global `MPCalculator.mount(selector, config)` without a main initializer.
+- **`modules/ui-calculator`** (`ui-calculator`, `ui-calculator-demo`) — Standalone embeddable Scala.js widget (`mpbuilder.calculator.CalculatorWidget`) exporting global `MPCalculator.mount(selector, config)` without a main initializer, sharing `CalculatorBoot` and `resources/`. `ui-calculator` is HTTP-only; `ui-calculator-demo` is static in-memory.
 
 ## Domain & UI Conventions
 
@@ -154,15 +158,15 @@ All backend modules cross-compile to both `.jvm` and `.js` so the static fronten
 | Backoffice Views | `modules/ui-admin-core/src/main/scala/mpbuilder/admin/views/` |
 | Calculator View | `modules/ui-core/src/main/scala/mpbuilder/ui/calculator/CalculatorView.scala` |
 | JVM UI Tests | `modules/ui-core/src/test/scala/mpbuilder/ui/StorefrontUiSpec.scala`, `modules/ui-admin-core/src/test/scala/mpbuilder/admin/BackofficeUiSpec.scala` |
-| Storefront SPA entrypoint | `modules/ui/src/main/scala/mpbuilder/ui/Main.scala` |
-| Standalone Admin SPA | `modules/ui-admin/src/main/scala/mpbuilder/admin/AdminMain.scala` |
+| Storefront SPA entrypoints | `modules/ui/src/main/{scala/mpbuilder/ui/StorefrontBoot.scala,scala-http/mpbuilder/ui/Main.scala,scala-demo/mpbuilder/ui/Main.scala}` |
+| Standalone Admin SPA | `modules/ui-admin/src/main/{scala/mpbuilder/admin/AdminBoot.scala,scala-http/mpbuilder/admin/AdminMain.scala,scala-demo/mpbuilder/admin/AdminMain.scala}` |
 | JSON codecs | `backend/json/src/main/scala/mpbuilder/json/` |
 | DB platform & migrations | `backend/platform/src/main/scala/mpbuilder/platform/`, `backend/*/02-o-db/src/main/resources/db/migration/` |
 | HTTP API DTOs / routes / server | `backend/{storefront,backoffice}/01-i-http-api/`, `backend/{storefront,backoffice}/02-i-http/`, `backend/api-kernel/`, `backend/app/…/mpbuilder/app/http/` |
 | HTTP clients | `modules/ui-http-client/src/main/scala/mpbuilder/httpclient/` |
 | Customer notifications | `backend/notifications/`, `backend/platform/src/main/scala/mpbuilder/platform/mail/`, `docs/analysis/customer-notifications.md` |
 | Design Studio (editor) | `backend/design/01-c-core/`, `modules/ui-editor-core/`, `modules/ui-editor/`, `docs/analysis/visual-editor-architecture.md` |
-| Calculator JS export | `modules/ui-calculator/src/main/scala/mpbuilder/calculator/CalculatorWidget.scala` |
+| Calculator JS export | `modules/ui-calculator/src/main/{scala/mpbuilder/calculator/CalculatorBoot.scala,scala-http/mpbuilder/calculator/CalculatorWidget.scala,scala-demo/mpbuilder/calculator/CalculatorWidget.scala}` |
 
 ## Documentation Knowledge Base
 

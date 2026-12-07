@@ -1,7 +1,7 @@
 # PrintCraft Studio — Static Frontend + Reverse Proxy Image (Caddy 2)
 #
 # Prerequisites (built on host or CI runner before `docker build`):
-#   ./scripts/dev.scala site out/site
+#   ./scripts/dev.scala site --mode=api out/site
 #
 # Build:
 #   docker build -f deploy/Dockerfile.web -t printcraft-web .

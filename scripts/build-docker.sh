@@ -37,7 +37,7 @@ echo "[docker] 1/3 Building backend assembly JAR..."
 
 echo "[docker] 2/3 Building frontend bundles (mode=$LINK_MODE)..."
 if [[ "$LINK_MODE" == "full" ]]; then
-  ./scripts/dev.scala site out/site
+  ./scripts/dev.scala site --mode=api out/site
 else
   ./mill '{ui,ui-admin,ui-calculator,ui-editor}.fastLinkJS'
   rm -rf out/site

@@ -61,7 +61,7 @@ jobs:
         run: ./mill __.test
 
       - name: Link Scala.js bundles
-        run: ./mill '{ui,ui-admin,ui-calculator,ui-editor}.fastLinkJS'
+        run: ./mill '{ui,ui-demo,ui-admin,ui-admin-demo,ui-calculator,ui-calculator-demo,ui-editor}.fastLinkJS'
 
       - name: Upload test reports
         if: failure()
