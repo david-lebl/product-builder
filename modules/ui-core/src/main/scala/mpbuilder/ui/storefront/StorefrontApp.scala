@@ -17,7 +17,7 @@ object StorefrontApp:
 
   def render(
       state: StorefrontState,
-      onOpenAdmin: Option[() => Unit < Async] = None,
+      adminHref: Option[String] = None,
       onDesignOnline: Option[DesignOnlineRequest => Unit < Async] = None,
       designStudioHref: Option[String] = None,
       networkActivity: Option[Signal[Int]] = None,
@@ -68,7 +68,7 @@ object StorefrontApp:
 
       div.cssClass("mp-app")(
         networkActivity.map(LoadingIndicators.networkBar(_, state.i18n.t("net-loading"))).getOrElse(UI.empty),
-        renderHeader(state, onOpenAdmin, designStudioHref),
+        renderHeader(state, adminHref, designStudioHref),
         // Main Content
         main.cssClass("mp-container mp-main")(
           state.route.combineLatest(state.checkoutSession).render { case (currentRoute, checkoutOpt) =>
@@ -99,11 +99,10 @@ object StorefrontApp:
             ),
             div.style(Style.row.flexWrap(FlexWrap.wrap).align(Alignment.center).gap(12.px))(
               span(state.i18n.t("footer-static-note")).style(smallText),
-              onOpenAdmin match
-                case Some(openAdmin) =>
-                  button
-                    .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                    .onClick(openAdmin())(Icons(Icon.Shield, 14), span(state.i18n.t("nav-admin")))
+              adminHref match
+                case Some(href) =>
+                  a.cssClass("mp-btn mp-btn-secondary mp-btn-sm")
+                    .href(UI.Href.Path(href))(Icons(Icon.Shield, 14), span(state.i18n.t("nav-admin")))
                 case None => UI.empty,
             ),
           ),
@@ -120,7 +119,7 @@ object StorefrontApp:
 
   private def renderHeader(
       state: StorefrontState,
-      onOpenAdmin: Option[() => Unit < Async],
+      adminHref: Option[String],
       designStudioHref: Option[String],
   ): UI =
     val headerSignal =
@@ -169,9 +168,11 @@ object StorefrontApp:
                     .href(UI.Href.Path(href))(Icons(Icon.Pencil, 16), span(state.i18n.t("nav-design-studio")).cssClass("mp-nav-label"))
                 case None => UI.empty,
               if sessOpt.isDefined then navBtn(Icon.User, "nav-account", isAccount, state.openAccount) else UI.empty,
-              onOpenAdmin match
-                case Some(openAdmin) => navBtn(Icon.Shield, "nav-admin", false, openAdmin())
-                case None            => UI.empty,
+              adminHref match
+                case Some(href) =>
+                  a.cssClass("mp-btn mp-btn-ghost mp-btn-sm")
+                    .href(UI.Href.Path(href))(Icons(Icon.Shield, 16), span(state.i18n.t("nav-admin")).cssClass("mp-nav-label"))
+                case None => UI.empty,
             ),
 
             div.cssClass("mp-desktop-nav").style(Style.gap(8.px))(
@@ -225,12 +226,12 @@ object StorefrontApp:
           )
         },
       ),
-      renderMobileMenu(state, onOpenAdmin, designStudioHref),
+      renderMobileMenu(state, adminHref, designStudioHref),
     )
 
   private def renderMobileMenu(
       state: StorefrontState,
-      onOpenAdmin: Option[() => Unit < Async],
+      adminHref: Option[String],
       designStudioHref: Option[String],
   ): UI =
     def item(icon: Icon, labelNode: UI, action: => Unit < Async): UI =
@@ -269,9 +270,12 @@ object StorefrontApp:
                   .href(UI.Href.Path(href))(Icons(Icon.Pencil, 18), span(state.i18n.t("nav-design-studio")))
               case None => UI.empty,
             if sessOpt.isDefined then item(Icon.User, span(state.i18n.t("nav-account")), state.openAccount) else UI.empty,
-            onOpenAdmin match
-              case Some(openAdmin) => item(Icon.Shield, span(state.i18n.t("nav-admin")), openAdmin())
-              case None            => UI.empty,
+            adminHref match
+              case Some(href) =>
+                a.cssClass("mp-btn mp-btn-ghost")
+                  .style(Style.justify(Justification.start).width(100.pct).padding(11.px, 12.px).fontSize(15.px))
+                  .href(UI.Href.Path(href))(Icons(Icon.Shield, 18), span(state.i18n.t("nav-admin")))
+              case None => UI.empty,
           ),
           div.style(Style.row.gap(8.px).align(Alignment.center).padding(10.px, 0.px, 0.px, 0.px).borderTop(1.px, Palette.border))(
             Controls.languageSwitch(state.i18n, l => state.setLanguage(l)),

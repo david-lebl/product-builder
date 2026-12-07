@@ -99,7 +99,7 @@ object AdminMain extends KyoApp:
                       }
                  ui <- BackofficeApp.render(
                          state,
-                         onBackToStorefront = None,
+                         storefrontHref = Some("../index.html"),
                          networkActivity = apiBaseUrl.map(_ => mpbuilder.httpclient.BackofficeHttpClients.activity.inFlight),
                        )
                  _  <- UI.runMount(ui, "#app-root")

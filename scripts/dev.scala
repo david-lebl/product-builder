@@ -54,11 +54,7 @@ object AppSpec:
     id = "ui",
     module = "ui",
     subPath = "",
-    urls = port =>
-      Seq(
-        "Storefront"           -> s"http://localhost:$port/",
-        "Backoffice (unified)" -> s"http://localhost:$port/#/admin",
-      ),
+    urls = port => Seq("Storefront" -> s"http://localhost:$port/"),
   )
   val admin = AppSpec(
     id = "admin",

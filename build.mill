@@ -280,15 +280,13 @@ object `ui-editor-core` extends Module {
   }
 }
 
-/** UI — Static Scala.js Unified Demo SPA (Storefront + #/admin Backoffice). */
+/** UI — Static Scala.js Storefront SPA (standalone Backoffice lives in `ui-admin`). */
 object ui extends UiJsModule {
   def baseDir = rootDir / "modules" / "ui"
   def scalaJSUseMainModuleInitializer = true
   def moduleDeps = Seq(
     `ui-core`.js,
-    `ui-admin-core`.js,
     `ui-http-client`.storefront.js,
-    `ui-http-client`.backoffice.js,
     `ui-browser`,
     build.backend.sample.js,
     build.backend.customers.`02-o-ares`.js,

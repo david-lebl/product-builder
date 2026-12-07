@@ -59,8 +59,8 @@ docker compose up -d postgres && ./mill backend.app-dev.runMain mpbuilder.app.de
 DATABASE_URL=postgresql://localhost:5432/printcraft ./mill backend.app.run     # production binary (ProdMain, catalog/pricing bootstrap only)
 
 # Build Scala.js bundles
-./mill ui.fastLinkJS             # Dev Unified Storefront + #/admin SPA → out/ui/fastLinkJS.dest/main.js
-./mill ui.fullLinkJS             # Prod Unified Storefront + #/admin SPA → out/ui/fullLinkJS.dest/main.js
+./mill ui.fastLinkJS             # Dev Storefront SPA → out/ui/fastLinkJS.dest/main.js
+./mill ui.fullLinkJS             # Prod Storefront SPA → out/ui/fullLinkJS.dest/main.js
 ./mill ui-admin.fastLinkJS       # Dev Standalone Backoffice SPA → out/ui-admin/fastLinkJS.dest/main.js
 ./mill ui-admin.fullLinkJS       # Prod Standalone Backoffice SPA → out/ui-admin/fullLinkJS.dest/main.js
 ./mill ui-calculator.fastLinkJS  # Dev Calculator Widget → out/ui-calculator/fastLinkJS.dest/main.js
@@ -116,9 +116,9 @@ All backend modules cross-compile to both `.jvm` and `.js` so the static fronten
   - `mpbuilder.admin.views` — Staff Login, Operations Dashboard, Order Intake Queue, Order Detail (manual stage controls, artwork review, staff notes, audit timeline), Catalog Manager, Pricing & Live Margin Simulator, Customer Manager & B2B Approvals, and Staff Directory & Store Delivery/Bank Settings.
   - JVM UI test suite in `modules/ui-admin-core/src/test/scala/mpbuilder/admin/BackofficeUiSpec.scala` covering RBAC, EN/CS i18n, and unified Storefront → Backoffice E2E order flow.
 - **`modules/ui-browser`** (`ui-browser`, JS only) — `BrowserGlue`: DOM / `localStorage` glue shared by the SPAs (language & theme detection, master-detail splitter, artwork file bridge, scroll handling).
-- **`modules/ui`** (`ui`) — Unified Static Scala.js Demo SPA (`mpbuilder.ui.Main`) hosting BOTH Storefront (`#/catalog`, `#/builder`, ...) and Staff Backoffice (`#/admin/...`) over ONE shared in-memory `SampleShowcaseRuntime` so Storefront orders land immediately in Staff Order Intake.
+- **`modules/ui`** (`ui`) — Storefront Scala.js SPA (`mpbuilder.ui.Main`, `#/catalog`, `#/builder`, `#/checkout`, `#/account`). Zero dependency on Backoffice (`ui-admin-core`, `backend.backoffice`); links to standalone Backoffice at `admin/index.html`.
 - **`modules/ui-admin`** (`ui-admin`) — Standalone deployable Scala.js Backoffice SPA (`mpbuilder.admin.AdminMain`, deployed to `out/site/admin/`).
-- **`modules/ui-http-client`** (`ui-http-client.jvm`, `ui-http-client.js`) — `HttpStorefrontFacade` / `HttpBackofficeFacade` implementing the facade traits over `/api/v1` (`ApiCaller`); transport = kyo-http client on the JVM (`src/main/scala-jvm`), `window.fetch` in the browser (`src/main/scala-js`; kyo-http's JS client is Node-only); `HttpClients.storefront/backoffice(baseUrl)`. SPAs switch to it when `window.__API_BASE_URL__` is set (calculator: `apiBaseUrl` mount option).
+- **`modules/ui-http-client`** (`ui-http-client.{jvm,js}`, `ui-http-client.storefront.{jvm,js}`, `ui-http-client.backoffice.{jvm,js}`) — Shared HTTP transport (`HttpTransport`, `ApiCaller`; kyo-http client on JVM `src/main/scala-jvm`, `window.fetch` in browser `src/main/scala-js`) plus decoupled `HttpStorefrontFacade` (`StorefrontHttpClients`) and `HttpBackofficeFacade` (`BackofficeHttpClients`) submodules so storefront bundles have zero dependency on `ui-admin-core` or `backend.backoffice`. SPAs switch to HTTP when `window.__API_BASE_URL__` is set (calculator: `apiBaseUrl` mount option).
 - **`modules/ui-editor-core`** (`ui-editor-core.jvm`, `ui-editor-core.js`) — Kyo UI Design Studio (`EditorController`, views, `EditorTranslations`, `EditorTheme.css`). Shared sources are DOM-free; `src/main/scala-js` holds the browser glue (`BrowserEditor` pointer/keyboard/drop bridge, `IndexedDbStores`).
 - **`modules/ui-editor`** (`ui-editor`) — Design Studio page (`mpbuilder.editor.EditorMain`, `out/site/editor/`), standalone or embedded by the storefront in an iframe via `EmbedProtocol` (query params in, `postMessage` out). Never linked into the storefront/calculator/backoffice bundles (Kyo UI node ids collide across runtimes; ES-module splitting disables Closure — see `docs/analysis/visual-editor-architecture.md`).
 - **`modules/ui-calculator`** (`ui-calculator`) — Standalone embeddable Scala.js widget (`mpbuilder.calculator.CalculatorWidget`) exporting global `MPCalculator.mount(selector, config)` without a main initializer.
@@ -154,7 +154,7 @@ All backend modules cross-compile to both `.jvm` and `.js` so the static fronten
 | Backoffice Views | `modules/ui-admin-core/src/main/scala/mpbuilder/admin/views/` |
 | Calculator View | `modules/ui-core/src/main/scala/mpbuilder/ui/calculator/CalculatorView.scala` |
 | JVM UI Tests | `modules/ui-core/src/test/scala/mpbuilder/ui/StorefrontUiSpec.scala`, `modules/ui-admin-core/src/test/scala/mpbuilder/admin/BackofficeUiSpec.scala` |
-| Unified SPA entrypoint | `modules/ui/src/main/scala/mpbuilder/ui/Main.scala` |
+| Storefront SPA entrypoint | `modules/ui/src/main/scala/mpbuilder/ui/Main.scala` |
 | Standalone Admin SPA | `modules/ui-admin/src/main/scala/mpbuilder/admin/AdminMain.scala` |
 | JSON codecs | `backend/json/src/main/scala/mpbuilder/json/` |
 | DB platform & migrations | `backend/platform/src/main/scala/mpbuilder/platform/`, `backend/*/02-o-db/src/main/resources/db/migration/` |
