@@ -8,6 +8,7 @@ val scala3Version = "3.9.0"
 val scalaJsVersion = "1.22.0"
 val kyoVersion = "1.0.0-RC7"
 val javaTimeJsVer = "2.7.0"
+val localesJsVer = "1.5.4"
 
 val commonScalacOptions = Seq(
   "-encoding", "utf-8",
@@ -96,7 +97,31 @@ trait BackendJvmModule extends ScalaModule {
   }
 }
 
-trait BackendJsModule extends ScalaJSModule {
+/** Shared Scala.js dependency hygiene: exclude the full CLDR locales/currencies DB (~8.8 MB) and
+  * IANA TZDB (~0.6 MB) pulled transitively by Kyo's Scala.js POMs, and provide the minimal en_US
+  * locale DB so `Locale.ROOT` / `en_US` resolves at runtime.
+  */
+trait SharedJsModule extends ScalaJSModule {
+  private val jsExcludedModules = coursier.core.MinimizedExclusions(
+    Set(
+      (coursier.Organization("io.github.cquiroz"), coursier.ModuleName("locales-full-currencies-db_sjs1_3")),
+      (coursier.Organization("io.github.cquiroz"), coursier.ModuleName("scala-java-time-tzdb_sjs1_3")),
+    )
+  )
+
+  override def mapDependencies = Task.Anon { (d: coursier.Dependency) =>
+    val mapped = super.mapDependencies()(d)
+    mapped.withMinimizedExclusions(mapped.minimizedExclusions.join(jsExcludedModules))
+  }
+
+  override def mandatoryMvnDeps = Task {
+    super.mandatoryMvnDeps() ++ Seq(
+      mvn"io.github.cquiroz::locales-minimal-en_us-db::${localesJsVer}",
+    )
+  }
+}
+
+trait BackendJsModule extends SharedJsModule {
   def baseDir: os.Path = moduleDir
   def scalaVersion = scala3Version
   def scalaJSVersion = build.scalaJsVersion
@@ -154,7 +179,7 @@ trait UiJvmModule extends ScalaModule {
   }
 }
 
-trait UiJsModule extends ScalaJSModule {
+trait UiJsModule extends SharedJsModule {
   def baseDir: os.Path
   def scalaVersion = scala3Version
   def scalaJSVersion = build.scalaJsVersion
