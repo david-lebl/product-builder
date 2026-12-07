@@ -280,14 +280,13 @@ object `ui-editor-core` extends Module {
   }
 }
 
-/** UI — Static Scala.js Unified Demo SPA (Storefront + #/admin Backoffice). */
+/** UI — Static Scala.js Storefront SPA (standalone Backoffice lives in `ui-admin`). */
 object ui extends UiJsModule {
   def baseDir = rootDir / "modules" / "ui"
   def scalaJSUseMainModuleInitializer = true
   def moduleDeps = Seq(
     `ui-core`.js,
-    `ui-admin-core`.js,
-    `ui-http-client`.js,
+    `ui-http-client`.storefront.js,
     `ui-browser`,
     build.backend.sample.js,
     build.backend.customers.`02-o-ares`.js,
@@ -306,7 +305,7 @@ object `ui-admin` extends UiJsModule {
   def scalaJSUseMainModuleInitializer = true
   def moduleDeps = Seq(
     `ui-admin-core`.js,
-    `ui-http-client`.js,
+    `ui-http-client`.backoffice.js,
     `ui-browser`,
     build.backend.sample.js,
     build.backend.customers.`02-o-ares`.js,
@@ -324,35 +323,78 @@ object `ui-editor` extends UiJsModule {
 object `ui-calculator` extends UiJsModule {
   def baseDir = rootDir / "modules" / "ui-calculator"
   def scalaJSUseMainModuleInitializer = false
-  def moduleDeps = Seq(`ui-core`.js, `ui-http-client`.js, build.backend.sample.js)
+  def moduleDeps = Seq(`ui-core`.js, `ui-http-client`.storefront.js, build.backend.sample.js)
 }
 
-/** UI HTTP Client — Cross-compiled HTTP adapters implementing `StorefrontFacade` / `BackofficeFacade`. */
+/** UI HTTP Client — Cross-compiled shared HTTP transport (`ui-http-client.{jvm,js}`) plus separate
+  * storefront (`ui-http-client.storefront.{jvm,js}`) and backoffice (`ui-http-client.backoffice.{jvm,js}`)
+  * facade adapters so storefront bundles have zero dependency on `ui-admin-core` or `backend.backoffice`.
+  */
 object `ui-http-client` extends Module {
   private val dir = rootDir / "modules" / "ui-http-client"
 
-  /** JVM transport: kyo-http client (used by the E2E tests against the live server). */
+  /** Shared JVM transport: kyo-http client (used by the E2E tests against the live server). */
   object jvm extends UiJvmModule {
     def baseDir = dir
     def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-jvm")
     def moduleDeps = Seq(
-      build.backend.storefront.`01-i-http-api`.jvm,
-      build.backend.backoffice.`01-i-http-api`.jvm,
+      build.backend.`api-kernel`.jvm,
       `ui-core`.jvm,
-      `ui-admin-core`.jvm,
     )
     def mvnDeps = kyoUiDeps ++ httpDeps
   }
 
-  /** Browser transport: `window.fetch`. */
+  /** Shared browser transport: `window.fetch`. */
   object js extends UiJsModule {
     def baseDir = dir
     def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-js")
     def moduleDeps = Seq(
-      build.backend.storefront.`01-i-http-api`.js,
-      build.backend.backoffice.`01-i-http-api`.js,
+      build.backend.`api-kernel`.js,
       `ui-core`.js,
-      `ui-admin-core`.js,
     )
+  }
+
+  /** Storefront HTTP facade (`HttpStorefrontFacade`, `StorefrontHttpClients`). */
+  object storefront extends Module {
+    private val sfDir = dir / "storefront"
+
+    object jvm extends UiJvmModule {
+      def baseDir = sfDir
+      def moduleDeps = Seq(
+        `ui-http-client`.jvm,
+        build.backend.storefront.`01-i-http-api`.jvm,
+      )
+    }
+
+    object js extends UiJsModule {
+      def baseDir = sfDir
+      def moduleDeps = Seq(
+        `ui-http-client`.js,
+        build.backend.storefront.`01-i-http-api`.js,
+      )
+    }
+  }
+
+  /** Backoffice HTTP facade (`HttpBackofficeFacade`, `BackofficeHttpClients`). */
+  object backoffice extends Module {
+    private val boDir = dir / "backoffice"
+
+    object jvm extends UiJvmModule {
+      def baseDir = boDir
+      def moduleDeps = Seq(
+        `ui-http-client`.jvm,
+        build.backend.backoffice.`01-i-http-api`.jvm,
+        `ui-admin-core`.jvm,
+      )
+    }
+
+    object js extends UiJsModule {
+      def baseDir = boDir
+      def moduleDeps = Seq(
+        `ui-http-client`.js,
+        build.backend.backoffice.`01-i-http-api`.js,
+        `ui-admin-core`.js,
+      )
+    }
   }
 }

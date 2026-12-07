@@ -30,7 +30,7 @@ object AdminLoginView:
 
   def render(
       state: BackofficeState,
-      onBackToStorefront: Option[() => Unit < Async] = None,
+      storefrontHref: Option[String] = None,
   ): UI < Sync =
     for
       emailRef    <- Signal.initRef("admin@printshop.cz")
@@ -51,9 +51,9 @@ object AdminLoginView:
       div.cssClass("mp-admin-login-shell")(
         // Top utility bar (Storefront link + EN/CS)
         div.style(Style.row.width(500.px).maxWidth(100.pct).justify(Justification.spaceBetween).align(Alignment.center).margin(0.px, 0.px, 14.px, 0.px))(
-          onBackToStorefront match
-            case Some(goBack) =>
-              button.cssClass("mp-btn mp-btn-secondary mp-btn-sm").onClick(goBack())(Icons(Icon.ArrowLeft, 15), span(state.i18n.t("adm-back-to-storefront")))
+          storefrontHref match
+            case Some(href) =>
+              a.cssClass("mp-btn mp-btn-secondary mp-btn-sm").href(UI.Href.Path(href))(Icons(Icon.ArrowLeft, 15), span(state.i18n.t("adm-back-to-storefront")))
             case None => div(),
           div.style(rowSm)(
             Controls.languageSwitch(state.i18n, l => state.setLanguage(l)),

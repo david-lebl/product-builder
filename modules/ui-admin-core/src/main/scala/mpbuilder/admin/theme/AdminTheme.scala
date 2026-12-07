@@ -307,6 +307,7 @@ object AdminTheme:
           .border(1.px, sidebarBorder)
           .fontSize(13.px)
           .fontWeight(FontWeight.w600)
+          .textDecoration(TextDecoration.none)
           .cursor(Cursor.pointer)
           .transition(TransitionProperty.all, 140, Easing.easeOut)
           .hover(Style.bg(Color.rgba(148, 163, 184, 0.18)).color(Color.white)),

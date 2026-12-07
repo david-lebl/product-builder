@@ -21,6 +21,14 @@ object HttpTransport:
   /** The platform's default transport (see `scala-jvm` / `scala-js`). */
   def default: HttpTransport = PlatformHttpTransport
 
+  /** Page-wide in-flight request counter shared by every client built with [[trackedDefault]]. */
+  val activity: NetworkActivity =
+    import AllowUnsafe.embrace.danger
+    NetworkActivity.unsafeInit()
+
+  /** The platform transport, counted in [[activity]]. */
+  def trackedDefault: HttpTransport = tracked(default, activity)
+
   /** Counts every exchange of `underlying` in `activity` (released on success, failure and interruption alike). */
   def tracked(underlying: HttpTransport, activity: NetworkActivity): HttpTransport =
     new HttpTransport:

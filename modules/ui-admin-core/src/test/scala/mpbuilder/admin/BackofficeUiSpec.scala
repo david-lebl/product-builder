@@ -449,7 +449,7 @@ class BackofficeUiSpec extends Test[Any]:
           for
             i18n   <- AdminTranslations.init(Language.En)
             bo     <- BackofficeState.init(boClient, i18n, AdminRoute.Dashboard)
-            boUi   <- I18n.let(i18n.handle)(BackofficeApp.render(bo, onBackToStorefront = None))
+            boUi   <- I18n.let(i18n.handle)(BackofficeApp.render(bo))
             _      <- I18n.let(i18n.handle)(bo.login("admin@printshop.cz", "staff1234"))
 
             // 1. Open seeded order ord-seed-0902 in OrderDetail -> verify thumbnail, preview, download, copy-link, rerun preflight, staff upload dropzone
@@ -511,7 +511,7 @@ class BackofficeUiSpec extends Test[Any]:
             i18n    <- AdminTranslations.init(Language.En)
             sfState <- I18n.let(i18n.handle)(StorefrontState.init(sfClient, i18n))
             boState <- BackofficeState.init(boClient, i18n, AdminRoute.Catalog, onDataMutated = () => sfState.refreshCatalog.andThen(sfState.settled))
-            boUi    <- I18n.let(i18n.handle)(BackofficeApp.render(boState, onBackToStorefront = None))
+            boUi    <- I18n.let(i18n.handle)(BackofficeApp.render(boState))
             _       <- I18n.let(i18n.handle)(boState.login("manager@printshop.cz", "staff1234"))
             _       <- I18n.let(i18n.handle)(boState.navigate(AdminRoute.Catalog))
             cat0    <- boState.catalog.get.flatMap(opt => Abort.get(opt.toRight("Expected catalog")))

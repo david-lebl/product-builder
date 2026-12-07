@@ -35,7 +35,7 @@
 	}
 
 	# Static Scala.js bundles:
-	#   /            -> Unified Storefront (+ #/admin demo switcher)
+	#   /            -> Storefront
 	#   /admin/      -> Standalone Staff Backoffice
 	#   /calculator/ -> Embeddable Price Calculator
 	#   /editor/     -> Design Studio (opened by Storefront in an iframe)

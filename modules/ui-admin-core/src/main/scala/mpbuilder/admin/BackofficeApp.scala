@@ -18,11 +18,11 @@ object BackofficeApp:
 
   def render(
       state: BackofficeState,
-      onBackToStorefront: Option[() => Unit < Async] = None,
+      storefrontHref: Option[String] = None,
       networkActivity: Option[Signal[Int]] = None,
   ): UI < Sync =
     for
-      loginUI        <- AdminLoginView.render(state, onBackToStorefront)
+      loginUI        <- AdminLoginView.render(state, storefrontHref)
       orderIntakeUI  <- OrderIntakeView.render(state)
       orderDetailUI  <- OrderDetailView.render(state)
       catalogMgrUI   <- CatalogManagerView.render(state)
@@ -36,14 +36,14 @@ object BackofficeApp:
           case Some(staffAuth) =>
             div.cssClass("mp-admin-shell")(
               // Desktop Left Sidebar
-              renderSidebar(state, staffAuth, onBackToStorefront),
+              renderSidebar(state, staffAuth, storefrontHref),
 
               // Fluid Workspace
               div.cssClass("mp-admin-workspace")(
                 // Sticky wrapper so the mobile nav opens under the topbar at the current scroll position
                 div.cssClass("mp-admin-topbar-wrap")(
-                  renderTopbar(state, staffAuth, onBackToStorefront),
-                  renderMobileNav(state, onBackToStorefront),
+                  renderTopbar(state, staffAuth, storefrontHref),
+                  renderMobileNav(state, storefrontHref),
                 ),
                 main.cssClass("mp-admin-content")(
                   // Dismissible error banner
@@ -111,7 +111,7 @@ object BackofficeApp:
   private def renderSidebar(
       state: BackofficeState,
       staffAuth: mpbuilder.backoffice.StaffAuthResult,
-      onBackToStorefront: Option[() => Unit < Async],
+      storefrontHref: Option[String],
   ): UI =
     val navSignal = state.route.combineLatest(state.dashboard)
 
@@ -171,9 +171,9 @@ object BackofficeApp:
           }*
         ),
         div.style(Style.row.gap(6.px))(
-          onBackToStorefront match
-            case Some(goBack) =>
-              button.cssClass("mp-admin-side-btn").onClick(goBack())(Icons(Icon.Store, 15), span(state.i18n.t("adm-back-to-storefront")))
+          storefrontHref match
+            case Some(href) =>
+              a.cssClass("mp-admin-side-btn").href(UI.Href.Path(href))(Icons(Icon.Store, 15), span(state.i18n.t("adm-back-to-storefront")))
             case None => UI.empty,
           button
             .cssClass("mp-admin-side-btn")
@@ -187,7 +187,7 @@ object BackofficeApp:
   private def renderTopbar(
       state: BackofficeState,
       staffAuth: mpbuilder.backoffice.StaffAuthResult,
-      onBackToStorefront: Option[() => Unit < Async],
+      storefrontHref: Option[String],
   ): UI =
     header.cssClass("mp-admin-topbar")(
       div.style(rowSm.minWidth(0.px))(
@@ -208,11 +208,10 @@ object BackofficeApp:
         },
       ),
       div.style(rowSm)(
-        onBackToStorefront match
-          case Some(goBack) =>
-            button
-              .cssClass("mp-btn mp-btn-ghost mp-btn-sm mp-hide-sm")
-              .onClick(goBack())(Icons(Icon.Store, 15), span(state.i18n.t("adm-back-to-storefront")))
+        storefrontHref match
+          case Some(href) =>
+            a.cssClass("mp-btn mp-btn-ghost mp-btn-sm mp-hide-sm")
+              .href(UI.Href.Path(href))(Icons(Icon.Store, 15), span(state.i18n.t("adm-back-to-storefront")))
           case None => UI.empty,
         div.cssClass("mp-hide-sm")(Controls.languageSwitch(state.i18n, l => state.setLanguage(l))),
         Controls.themeToggle(state.theme, state.i18n),
@@ -233,7 +232,7 @@ object BackofficeApp:
 
   private def renderMobileNav(
       state: BackofficeState,
-      onBackToStorefront: Option[() => Unit < Async],
+      storefrontHref: Option[String],
   ): UI =
     UI.when(state.mobileNavOpen)(
       state.route.render { activeRoute =>
@@ -249,12 +248,11 @@ object BackofficeApp:
           ),
           div.style(Style.row.gap(8.px).align(Alignment.center).padding(10.px, 0.px, 2.px, 0.px).borderTop(1.px, Palette.border))(
             Controls.languageSwitch(state.i18n, l => state.setLanguage(l)),
-            onBackToStorefront match
-              case Some(goBack) =>
-                button
-                  .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
+            storefrontHref match
+              case Some(href) =>
+                a.cssClass("mp-btn mp-btn-secondary mp-btn-sm")
                   .style(Style.flexGrow(1.0))
-                  .onClick(state.mobileNavOpen.set(false).andThen(goBack()))(Icons(Icon.Store, 15), span(state.i18n.t("adm-back-to-storefront")))
+                  .href(UI.Href.Path(href))(Icons(Icon.Store, 15), span(state.i18n.t("adm-back-to-storefront")))
               case None => UI.empty,
           ),
         )

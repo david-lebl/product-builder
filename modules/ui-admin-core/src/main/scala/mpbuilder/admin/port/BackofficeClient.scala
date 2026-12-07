@@ -14,7 +14,7 @@ import mpbuilder.shared.*
   *
   * Completely decoupled from the transport layer:
   *   - Static / backend-less demo wires `BackofficeClient.fromFacade(...)` backed by `SampleShowcaseRuntime`
-  *   - HTTP (`HttpClients.backoffice`) / GraphQL / Kyo UI server-push integrations simply provide another `BackofficeClient`
+  *   - HTTP (`BackofficeHttpClients.backoffice`) / GraphQL / Kyo UI server-push integrations simply provide another `BackofficeClient`
   */
 trait BackofficeClient:
 
