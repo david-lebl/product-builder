@@ -29,7 +29,7 @@ object AdminMain extends KyoApp:
 
   private def bootBackofficeClient: BackofficeClient < Async =
     apiBaseUrl match
-      case Some(base) => Sync.defer(mpbuilder.httpclient.HttpClients.backoffice(base))
+      case Some(base) => Sync.defer(mpbuilder.httpclient.BackofficeHttpClients.backoffice(base))
       case None       => bootInMemoryBackofficeClient
 
   /** Company autofill in the static demo: demo companies first, then the real ARES straight from the browser
@@ -100,7 +100,7 @@ object AdminMain extends KyoApp:
                  ui <- BackofficeApp.render(
                          state,
                          onBackToStorefront = None,
-                         networkActivity = apiBaseUrl.map(_ => mpbuilder.httpclient.HttpClients.activity.inFlight),
+                         networkActivity = apiBaseUrl.map(_ => mpbuilder.httpclient.BackofficeHttpClients.activity.inFlight),
                        )
                  _  <- UI.runMount(ui, "#app-root")
                  _  <- Async.never

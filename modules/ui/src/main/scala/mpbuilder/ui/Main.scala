@@ -49,7 +49,7 @@ object Main extends KyoApp:
     apiBaseUrl match
       case Some(base) =>
         val noDemoOtp: OtpChallengeId => Option[OtpCode] < Async = _ => None
-        Sync.defer((mpbuilder.httpclient.HttpClients.storefront(base), mpbuilder.httpclient.HttpClients.backoffice(base), noDemoOtp))
+        Sync.defer((mpbuilder.httpclient.StorefrontHttpClients.storefront(base), mpbuilder.httpclient.BackofficeHttpClients.backoffice(base), noDemoOtp))
       case None => bootInMemoryClients
 
   /** Company autofill in the static demo: demo companies first, then the real ARES straight from the browser
@@ -266,7 +266,7 @@ object Main extends KyoApp:
                             }
                       dom.window.addEventListener("hashchange", listener)
                     }
-               netActivity = apiBaseUrl.map(_ => mpbuilder.httpclient.HttpClients.activity.inFlight)
+               netActivity = apiBaseUrl.map(_ => mpbuilder.httpclient.HttpTransport.activity.inFlight)
                sfUi <- StorefrontApp.render(sfState, onOpenAdmin = Some(openAdmin), onDesignOnline = Some(openDesignStudio(sfState, appI18n)), designStudioHref = Some("editor/index.html"), networkActivity = netActivity)
                boUi <- BackofficeApp.render(boState, onBackToStorefront = Some(backToStorefront), networkActivity = netActivity)
                rootUi = modeRef.render {

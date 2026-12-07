@@ -73,7 +73,7 @@ object CalculatorWidget:
 
   private def bootClient(raw: js.UndefOr[js.Dynamic]): StorefrontFacade < Async =
     apiBaseUrl(raw) match
-      case Some(base) => Sync.defer(mpbuilder.httpclient.HttpClients.storefront(base))
+      case Some(base) => Sync.defer(mpbuilder.httpclient.StorefrontHttpClients.storefront(base))
       case None       => bootSampleClient
 
   private def bootSampleClient: StorefrontFacade < Async =
