@@ -9,14 +9,22 @@ import mpbuilder.ui.theme.{AppTheme, ThemeMode}
 import org.scalajs.dom
 import scala.scalajs.js
 
-/** Browser glue shared by the Scala.js SPAs (storefront + backoffice, standalone backoffice): language and theme
-  * detection, the master-detail splitter, the artwork file bridge (drag & drop, picker, download, clipboard) and
-  * scroll handling. `ui-core` stays DOM-free; this module is where its callbacks meet the browser.
+/** Browser glue shared by the Scala.js SPAs (storefront, standalone backoffice): language and theme
+  * detection, runtime API base URL lookup, the master-detail splitter, the artwork file bridge (drag & drop,
+  * picker, download, clipboard) and scroll handling. `ui-core` stays DOM-free; this module is where its
+  * callbacks meet the browser.
   */
 object BrowserGlue:
 
   val LangStorageKey         = "mpbuilder.lang"
   val AdminSessionStorageKey = "mpbuilder.admin.session"
+
+  /** Reads `window.__API_BASE_URL__` injected by the host page / Caddy `/env-config.js`. */
+  def apiBaseUrl: Option[String] =
+    try
+      val v = dom.window.asInstanceOf[js.Dynamic].selectDynamic("__API_BASE_URL__")
+      if js.isUndefined(v) || v == null then None else Option(v.toString.trim).filter(_.nonEmpty)
+    catch case _: Throwable => None
 
   def savedAdminSession: Option[SessionToken] =
     try Option(dom.window.localStorage.getItem(AdminSessionStorageKey)).flatMap(SessionToken(_).toOption)

@@ -280,13 +280,29 @@ object `ui-editor-core` extends Module {
   }
 }
 
-/** UI — Static Scala.js Storefront SPA (standalone Backoffice lives in `ui-admin`). */
+/** UI — Production HTTP Storefront SPA (standalone Backoffice lives in `ui-admin`).
+  * Zero dependency on `backend.sample` or `backend.customers.02-o-ares`.
+  */
 object ui extends UiJsModule {
   def baseDir = rootDir / "modules" / "ui"
+  def sources = Task.Sources(baseDir / "src" / "main" / "scala", baseDir / "src" / "main" / "scala-http")
   def scalaJSUseMainModuleInitializer = true
   def moduleDeps = Seq(
     `ui-core`.js,
     `ui-http-client`.storefront.js,
+    `ui-browser`,
+  )
+}
+
+/** UI Demo — Static in-memory demo Storefront SPA (GitHub Pages / `dev.scala frontend`).
+  * Shares `resources/` and `StorefrontBoot` with `ui`, with zero dependency on `ui-http-client`.
+  */
+object `ui-demo` extends UiJsModule {
+  def baseDir = rootDir / "modules" / "ui"
+  def sources = Task.Sources(baseDir / "src" / "main" / "scala", baseDir / "src" / "main" / "scala-demo")
+  def scalaJSUseMainModuleInitializer = true
+  def moduleDeps = Seq(
+    `ui-core`.js,
     `ui-browser`,
     build.backend.sample.js,
     build.backend.customers.`02-o-ares`.js,
@@ -299,13 +315,29 @@ object `ui-browser` extends UiJsModule {
   def moduleDeps = Seq(`ui-core`.js)
 }
 
-/** UI Admin — Standalone Scala.js Backoffice SPA powered by Kyo UI + backend.sample. */
+/** UI Admin — Production HTTP Standalone Backoffice SPA.
+  * Zero dependency on `backend.sample` or `backend.customers.02-o-ares`.
+  */
 object `ui-admin` extends UiJsModule {
   def baseDir = rootDir / "modules" / "ui-admin"
+  def sources = Task.Sources(baseDir / "src" / "main" / "scala", baseDir / "src" / "main" / "scala-http")
   def scalaJSUseMainModuleInitializer = true
   def moduleDeps = Seq(
     `ui-admin-core`.js,
     `ui-http-client`.backoffice.js,
+    `ui-browser`,
+  )
+}
+
+/** UI Admin Demo — Static in-memory demo Standalone Backoffice SPA (GitHub Pages / `dev.scala frontend`).
+  * Shares `resources/` and `AdminBoot` with `ui-admin`, with zero dependency on `ui-http-client`.
+  */
+object `ui-admin-demo` extends UiJsModule {
+  def baseDir = rootDir / "modules" / "ui-admin"
+  def sources = Task.Sources(baseDir / "src" / "main" / "scala", baseDir / "src" / "main" / "scala-demo")
+  def scalaJSUseMainModuleInitializer = true
+  def moduleDeps = Seq(
+    `ui-admin-core`.js,
     `ui-browser`,
     build.backend.sample.js,
     build.backend.customers.`02-o-ares`.js,
@@ -319,11 +351,24 @@ object `ui-editor` extends UiJsModule {
   def moduleDeps = Seq(`ui-editor-core`.js)
 }
 
-/** UI Calculator — Standalone Embeddable Price Calculator (Kyo UI, Scala.js lib). */
+/** UI Calculator — Production HTTP Standalone Embeddable Price Calculator (Kyo UI, Scala.js lib).
+  * Zero dependency on `backend.sample`.
+  */
 object `ui-calculator` extends UiJsModule {
   def baseDir = rootDir / "modules" / "ui-calculator"
+  def sources = Task.Sources(baseDir / "src" / "main" / "scala", baseDir / "src" / "main" / "scala-http")
   def scalaJSUseMainModuleInitializer = false
-  def moduleDeps = Seq(`ui-core`.js, `ui-http-client`.storefront.js, build.backend.sample.js)
+  def moduleDeps = Seq(`ui-core`.js, `ui-http-client`.storefront.js)
+}
+
+/** UI Calculator Demo — Static in-memory demo Embeddable Price Calculator (GitHub Pages / `dev.scala frontend`).
+  * Shares `resources/` and `CalculatorBoot` with `ui-calculator`, with zero dependency on `ui-http-client`.
+  */
+object `ui-calculator-demo` extends UiJsModule {
+  def baseDir = rootDir / "modules" / "ui-calculator"
+  def sources = Task.Sources(baseDir / "src" / "main" / "scala", baseDir / "src" / "main" / "scala-demo")
+  def scalaJSUseMainModuleInitializer = false
+  def moduleDeps = Seq(`ui-core`.js, build.backend.sample.js)
 }
 
 /** UI HTTP Client — Cross-compiled shared HTTP transport (`ui-http-client.{jvm,js}`) plus separate
