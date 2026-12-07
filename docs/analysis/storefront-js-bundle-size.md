@@ -82,4 +82,5 @@ Once the 3 primary PRs land, the remaining largest levers are:
 | **Baseline** (`develop` @ `a6e97141`) | 22.72 MB | 3.56 MB | 2.11 MB | — |
 | **PR 1** — Exclude CLDR locales DB & TZDB | 11.83 MB | 1.91 MB | 1.32 MB | -47.9% / -46.3% / -37.4% |
 | **PR 2** — Split Backoffice out of `modules/ui` | 8.50 MB | 1.45 MB | 1.03 MB | -62.6% / -59.3% / -51.2% |
-| **PR 3** — Split prod HTTP vs. static demo entrypoints | *TBD* | *TBD* | *TBD* | *TBD* |
+| **PR 3 (HTTP prod, `ui`)** — Split prod HTTP vs. static demo entrypoints | **7.46 MB** | **1.24 MB** | **0.87 MB** | **-67.2% / -65.1% / -58.7%** |
+| **PR 3 (Static demo, `ui-demo`)** — Split prod HTTP vs. static demo entrypoints | **5.42 MB** | **1.11 MB** | **0.85 MB** | **-76.1% / -68.7% / -59.6%** |

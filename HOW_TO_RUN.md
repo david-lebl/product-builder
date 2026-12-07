@@ -27,7 +27,7 @@ chmod +x scripts/dev.scala
 | `./scripts/dev.scala db up` | No | No | Yes | Start PostgreSQL container only (e.g. for running tests or IDE) |
 | `./scripts/dev.scala db down` | No | No | Stopped | Stop PostgreSQL container (preserves volume) |
 | `./scripts/dev.scala db reset` | No | No | Fresh | Wipe PostgreSQL volume and start a clean database |
-| `./scripts/dev.scala site [dir]` | Yes (prod) | No | No | Build all 4 `fullLinkJS` bundles & assemble static site (default: `out/site`) |
+| `./scripts/dev.scala site [dir]` | Yes (prod) | No | No | Build all 4 `fullLinkJS` bundles & assemble static site (default: `--mode=demo`, `out/site`; pass `--mode=api` for HTTP-only Docker web image) |
 | `./scripts/dev.scala build` | Optional | Optional | No | Build frontend bundles and compile backend without starting servers |
 | `./scripts/dev.scala test` | — | — | — | Run `./mill __.test` or a specific Mill test target |
 | `./scripts/dev.scala format [--check]` | — | — | — | Run scalafmt (`reformatAll` / `checkFormatAll`) |
@@ -36,7 +36,7 @@ chmod +x scripts/dev.scala
 
 ### 1. Frontend Alone (Static In-Memory Mode)
 
-Builds all four Scala.js apps (`ui`, `ui-admin`, `ui-calculator`, `ui-editor`) with `fastLinkJS` and serves them directly (zero-copy) from `modules/<module>/src/main/resources/` and `out/<module>/fastLinkJS.dest/` on port `3000`:
+Builds all four static demo Scala.js apps (`ui-demo`, `ui-admin-demo`, `ui-calculator-demo`, `ui-editor`) with `fastLinkJS` and serves them directly (zero-copy) from `modules/<app>/src/main/resources/` and `out/<module>/fastLinkJS.dest/` on port `3000`:
 
 ```bash
 ./scripts/dev.scala frontend
@@ -44,7 +44,6 @@ Builds all four Scala.js apps (`ui`, `ui-admin`, `ui-calculator`, `ui-editor`) w
 
 Open:
 - Storefront: `http://localhost:3000/`
-- Unified Staff Backoffice: `http://localhost:3000/#/admin`
 - Standalone Staff Backoffice: `http://localhost:3000/admin/`
 - Embeddable Price Calculator: `http://localhost:3000/calculator/`
 - Design Studio (visual editor; the storefront's "Design online" opens it in an iframe): `http://localhost:3000/editor/`
@@ -99,6 +98,7 @@ Press `Ctrl+C` to stop the frontend and backend servers (PostgreSQL keeps runnin
 | Flag | Environment Variable | Default | Description |
 |---|---|---|---|
 | `--app=<target>` | `APP` | `all` | Frontend target(s): `all`, `ui` (includes the editor it embeds), `admin`, `calculator`, `editor` |
+| `--mode=<demo\|api>` | — | `demo` | Bundle flavor for `site` / `build`: `demo` (static in-memory, default) or `api` (HTTP-only; shorthand: `--api`) |
 | `--port=<port>` | `FRONTEND_PORT` | `3000` | Port for the static frontend HTTP server |
 | `--api-port=<port>` | `API_PORT` | `8080` | Port for the backend API server |
 | `--prod`, `--full` | `LINK_MODE=full` | `fast` | Use Scala.js `fullLinkJS` instead of `fastLinkJS` |

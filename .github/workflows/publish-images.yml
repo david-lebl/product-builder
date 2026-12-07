@@ -65,8 +65,8 @@ jobs:
       - name: Assemble backend fat JAR
         run: ./mill backend.app.assembly
 
-      - name: Build production Scala.js site
-        run: ./scripts/dev.scala site out/site
+      - name: Build production Scala.js site (HTTP-only bundles)
+        run: ./scripts/dev.scala site --mode=api out/site
 
       - name: Compute image names and tags
         id: meta

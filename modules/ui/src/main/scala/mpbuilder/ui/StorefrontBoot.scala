@@ -2,12 +2,7 @@ package mpbuilder.ui
 
 import kyo.*
 import kyo.UI.*
-import mpbuilder.customers.CompanyRegistry
-import mpbuilder.customers.ares.AresCompanyRegistry
-import mpbuilder.customers.sample.SampleCompanyRegistry
-import mpbuilder.httpclient.StorefrontHttpClients
 import mpbuilder.identity.{OtpChallengeId, OtpCode, SessionToken}
-import mpbuilder.sample.SampleShowcaseRuntime
 import mpbuilder.shared.{Currency, DesignId, Language}
 import mpbuilder.storefront.StorefrontFacade
 import mpbuilder.ui.browser.BrowserGlue.*
@@ -17,44 +12,16 @@ import mpbuilder.ui.theme.{AppTheme, ThemeController}
 import org.scalajs.dom
 import scala.scalajs.js
 
-/** Static client-side Storefront SPA (`#/catalog`, `#/builder`, `#/checkout`, `#/account`).
-  *
-  * Talks to the backend HTTP API when `window.__API_BASE_URL__` is set; otherwise runs against the
-  * in-memory `SampleShowcaseRuntime`. Staff Backoffice lives in its own standalone bundle (`ui-admin`,
-  * linked at `admin/index.html`).
+/** Shared Storefront SPA boot logic used by both the HTTP production entrypoint (`ui`) and the static
+  * in-memory demo entrypoint (`ui-demo`). Carries zero dependency on either `ui-http-client` or `backend.sample`.
   */
-object Main extends KyoApp:
+private[ui] object StorefrontBoot:
 
   /** Storefront session token (guest or signed-in), so a reload resumes the same cart, drafts and sign-in. */
   private val SessionStorageKey = "mpbuilder.session"
 
-  /** Mode B (network API) when the host page sets `window.__API_BASE_URL__`; otherwise Mode A (static in-memory). */
-  private def apiBaseUrl: Option[String] =
-    try
-      val v = dom.window.asInstanceOf[js.Dynamic].selectDynamic("__API_BASE_URL__")
-      if js.isUndefined(v) || v == null then None else Option(v.toString.trim).filter(_.nonEmpty)
-    catch case _: Throwable => None
-
   /** The storefront facade and (static demo only) the OTP inbox lookup. */
-  private type ClientBundle = (StorefrontFacade, OtpChallengeId => Option[OtpCode] < Async)
-
-  private def bootStorefrontClient: ClientBundle < Async =
-    apiBaseUrl match
-      case Some(base) =>
-        val noDemoOtp: OtpChallengeId => Option[OtpCode] < Async = _ => None
-        Sync.defer((StorefrontHttpClients.storefront(base), noDemoOtp))
-      case None => bootInMemoryClient
-
-  /** Company autofill in the static demo: demo companies first, then the real ARES straight from the browser
-    * (ARES answers with `Access-Control-Allow-Origin: *`), cached for the page's lifetime.
-    */
-  private def demoCompanyRegistry: CompanyRegistry < Sync =
-    CompanyRegistry.cached(CompanyRegistry.orElse(SampleCompanyRegistry.registry, AresCompanyRegistry()))
-
-  private def bootInMemoryClient: ClientBundle < Async =
-    demoCompanyRegistry
-      .map(registry => SampleShowcaseRuntime.make(companyRegistry = registry))
-      .map(rt => (rt.storefront, rt.otpInbox.codeFor))
+  type ClientBundle = (StorefrontFacade, OtpChallengeId => Option[OtpCode] < Async)
 
   private def savedSession: Option[SessionToken] =
     try Option(dom.window.localStorage.getItem(SessionStorageKey)).flatMap(SessionToken(_).toOption)
@@ -75,7 +42,7 @@ object Main extends KyoApp:
   private def installDocumentCss(): Unit =
     val styleEl = dom.document.createElement("style")
     styleEl.textContent = AppTheme.documentCss
-    dom.document.head.appendChild(styleEl)
+    val _ = dom.document.head.appendChild(styleEl)
 
   /** "Design online": opens the Design Studio page (`editor/`, a separate Scala.js bundle) in a full-screen
     * iframe and attaches the confirmed design as the component's artwork. The storefront bundle only carries
@@ -96,15 +63,15 @@ object Main extends KyoApp:
                else if req.finishIds.exists(f => f.value.toLowerCase.contains("die") || f.value.toLowerCase.contains("contour")) then Some("die-cut")
                else None
              val params = List(
-               "embed"      -> "1",
-               "v"          -> "1",
-               "lang"       -> lang.code,
-               "theme"      -> theme,
-               "category"   -> req.categoryId.value,
-               "component"  -> req.componentKey.value,
-               "title"      -> s"${req.categoryName} · ${req.componentLabel}",
-               "w"          -> req.trimSize.width.value.toString,
-               "h"          -> req.trimSize.height.value.toString,
+               "embed"     -> "1",
+               "v"         -> "1",
+               "lang"      -> lang.code,
+               "theme"     -> theme,
+               "category"  -> req.categoryId.value,
+               "component" -> req.componentKey.value,
+               "title"     -> s"${req.categoryName} · ${req.componentLabel}",
+               "w"         -> req.trimSize.width.value.toString,
+               "h"         -> req.trimSize.height.value.toString,
              ) ++ req.pageCount.map(p => "pages" -> p.toString) ++
                req.designId.map(d => "design" -> d.value) ++
                cutParam.map(c => "cut" -> c) ++
@@ -130,7 +97,7 @@ object Main extends KyoApp:
                  kind match
                    case "mpbuilder.editor.close" => closeFrame()
                    case "mpbuilder.editor.complete" =>
-                     val d = data.selectDynamic("design")
+                     val d      = data.selectDynamic("design")
                      val minDpi = d.selectDynamic("minimumDpi")
                      val art = mpbuilder.ui.configurator.DesignArtwork(
                        designId = DesignId.unsafe(String.valueOf(d.selectDynamic("id"))),
@@ -155,13 +122,16 @@ object Main extends KyoApp:
            }
     yield ()
 
-  run {
+  def runStorefront(
+      bootClient: ClientBundle < Async,
+      networkActivity: Option[Signal[Int]] = None,
+  ): Unit < (Async & Scope) =
     val initialLang    = detectInitialLanguage
     val initialSfRoute = AppRoute.fromHash(dom.window.location.hash).getOrElse(AppRoute.Catalog)
 
     guardBoot {
       for
-        clients <- bootStorefrontClient
+        clients <- bootClient
         (sfClient, demoOtp) = clients
         appI18n  <- Translations.init(initialLang)
         _        <- UI.runStylesheet(AppTheme.storefrontStylesheet)
@@ -203,13 +173,12 @@ object Main extends KyoApp:
                           }
                         dom.window.addEventListener("hashchange", listener)
                       }
-                 netActivity = apiBaseUrl.map(_ => StorefrontHttpClients.activity.inFlight)
                  sfUi <- StorefrontApp.render(
                            sfState,
                            adminHref = Some("admin/index.html"),
                            onDesignOnline = Some(openDesignStudio(sfState, appI18n)),
                            designStudioHref = Some("editor/index.html"),
-                           networkActivity = netActivity,
+                           networkActivity = networkActivity,
                          )
                  _ <- UI.runMount(sfUi, "#app-root")
                  _ <- Async.never
@@ -217,4 +186,3 @@ object Main extends KyoApp:
              }
       yield ()
     }
-  }

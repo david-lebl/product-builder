@@ -24,6 +24,16 @@ enum LinkMode(val task: String):
   case Fast extends LinkMode("fastLinkJS")
   case Full extends LinkMode("fullLinkJS")
 
+enum SiteMode(val flag: String):
+  case Demo extends SiteMode("demo")
+  case Api  extends SiteMode("api")
+
+object SiteMode:
+  def parse(raw: String): Either[String, SiteMode] = raw.toLowerCase match
+    case "demo" => Right(Demo)
+    case "api"  => Right(Api)
+    case other  => Left(s"Unknown --mode '$other'. Expected: demo | api")
+
 enum Storage(val flag: String):
   case Memory   extends Storage("memory")
   case Postgres extends Storage("postgres")
@@ -34,11 +44,12 @@ enum DbAction:
 final case class AppSpec(
     id: String,
     module: String,
+    resourcesModule: String,
     subPath: String,
     urls: Int => Seq[(String, String)],
 ):
   def resourcesDir(root: os.Path): os.Path =
-    root / "modules" / module / "src" / "main" / "resources"
+    root / "modules" / resourcesModule / "src" / "main" / "resources"
 
   def linkedDir(root: os.Path, mode: LinkMode): os.Path =
     root / "out" / module / s"${mode.task}.dest"
@@ -50,37 +61,50 @@ final case class AppSpec(
     if subPath.isEmpty then siteDir else siteDir / subPath
 
 object AppSpec:
-  val ui = AppSpec(
+  def ui(mode: SiteMode) = AppSpec(
     id = "ui",
-    module = "ui",
+    module = mode match
+      case SiteMode.Api  => "ui"
+      case SiteMode.Demo => "ui-demo",
+    resourcesModule = "ui",
     subPath = "",
     urls = port => Seq("Storefront" -> s"http://localhost:$port/"),
   )
-  val admin = AppSpec(
+  def admin(mode: SiteMode) = AppSpec(
     id = "admin",
-    module = "ui-admin",
+    module = mode match
+      case SiteMode.Api  => "ui-admin"
+      case SiteMode.Demo => "ui-admin-demo",
+    resourcesModule = "ui-admin",
     subPath = "admin",
     urls = port => Seq("Backoffice (standalone)" -> s"http://localhost:$port/admin/"),
   )
-  val calculator = AppSpec(
+  def calculator(mode: SiteMode) = AppSpec(
     id = "calculator",
-    module = "ui-calculator",
+    module = mode match
+      case SiteMode.Api  => "ui-calculator"
+      case SiteMode.Demo => "ui-calculator-demo",
+    resourcesModule = "ui-calculator",
     subPath = "calculator",
     urls = port => Seq("Price Calculator" -> s"http://localhost:$port/calculator/"),
   )
   val editor = AppSpec(
     id = "editor",
     module = "ui-editor",
+    resourcesModule = "ui-editor",
     subPath = "editor",
     urls = port => Seq("Design Studio" -> s"http://localhost:$port/editor/"),
   )
 
-enum AppTarget(val apps: Seq[AppSpec]):
-  case All        extends AppTarget(Seq(AppSpec.ui, AppSpec.admin, AppSpec.calculator, AppSpec.editor))
-  case Ui         extends AppTarget(Seq(AppSpec.ui, AppSpec.editor)) // storefront embeds Design Studio in an iframe
-  case Admin      extends AppTarget(Seq(AppSpec.admin))
-  case Calculator extends AppTarget(Seq(AppSpec.calculator))
-  case Editor     extends AppTarget(Seq(AppSpec.editor))
+enum AppTarget:
+  case All, Ui, Admin, Calculator, Editor
+
+  def apps(mode: SiteMode): Seq[AppSpec] = this match
+    case All        => Seq(AppSpec.ui(mode), AppSpec.admin(mode), AppSpec.calculator(mode), AppSpec.editor)
+    case Ui         => Seq(AppSpec.ui(mode), AppSpec.editor) // storefront embeds Design Studio in an iframe
+    case Admin      => Seq(AppSpec.admin(mode))
+    case Calculator => Seq(AppSpec.calculator(mode))
+    case Editor     => Seq(AppSpec.editor)
 
 object AppTarget:
   def parse(raw: String): Either[String, AppTarget] = raw match
@@ -93,6 +117,7 @@ object AppTarget:
 
 final case class Config(
     app: AppTarget = AppTarget.All,
+    siteMode: SiteMode = SiteMode.Demo,
     frontendPort: Int = 3000,
     apiPort: Int = 8080,
     linkMode: LinkMode = LinkMode.Fast,
@@ -134,7 +159,7 @@ object DevRunner:
       |  backend                Run backend API server only (in-memory storage, no DB)
       |  backend-db             Start PostgreSQL + run backend API server
       |  db <up|down|reset>     Manage PostgreSQL container via Docker Compose
-      |  site [dir]             Build all 4 production bundles & assemble static site (default: out/site)
+      |  site [options] [dir]   Build all 4 production bundles & assemble static site (default: --mode=demo, out/site)
       |  build [mill-args...]   Compile/link targets without starting servers
       |  test [mill-args...]    Run Mill tests (defaults to __.test)
       |  format [--check]       Format Scala sources with scalafmt (or check formatting)
@@ -143,6 +168,8 @@ object DevRunner:
       |Options:
       |  --app <target>         Frontend(s) to build/serve: all | ui | admin | calculator | editor
       |                         (default: all; 'ui' also builds 'editor' for the embedded studio)
+      |  --mode <demo|api>      Bundle flavor for 'site' / 'build': demo (in-memory, default) or api (HTTP-only)
+      |  --api                  Shorthand for --mode=api
       |  --port <port>          Frontend HTTP server port (default: 3000, env: FRONTEND_PORT)
       |  --api-port <port>      Backend API server port (default: 8080, env: API_PORT)
       |  --prod, --full         Use Scala.js fullLinkJS instead of fastLinkJS (env: LINK_MODE=full)
@@ -164,6 +191,7 @@ object DevRunner:
       |  ./scripts/dev.scala backend-db --no-seed
       |  ./scripts/dev.scala db reset
       |  ./scripts/dev.scala site
+      |  ./scripts/dev.scala site --mode=api out/site
       |  ./scripts/dev.scala test backend.sample.jvm.test
       |  ./scripts/dev.scala format --check
       |""".stripMargin
@@ -221,10 +249,7 @@ object DevRunner:
           case "reset" :: tail => (Command.Db(DbAction.Reset), tail)
           case other :: _      => fail(s"Unknown db action '$other'. Expected: up | down | reset")
           case Nil             => fail("Missing db action. Expected: db up | db down | db reset")
-      case "site" =>
-        afterCmd match
-          case dir :: tail if !dir.startsWith("-") => (Command.Site(dir), tail)
-          case tail                                => (Command.Site("out/site"), tail)
+      case "site"   => (Command.Site("out/site"), afterCmd)
       case "build"  => (Command.Build(Nil), afterCmd)
       case "test"   => (Command.Test(Nil), afterCmd)
       case "format" => (Command.Format, afterCmd)
@@ -233,6 +258,10 @@ object DevRunner:
     val allowPassthrough = baseCmd match
       case Command.Build(_) | Command.Test(_) => true
       case _                                  => false
+
+    val allowSiteDir = baseCmd match
+      case Command.Site(_) => true
+      case _               => false
 
     @tailrec
     def loop(args: List[String], cfg: Config, extra: Vector[String]): (Config, Vector[String]) = args match
@@ -252,33 +281,42 @@ object DevRunner:
             val target = AppTarget.parse(v).fold(fail, identity)
             loop(more, cfg.copy(app = target), extra)
           case None =>
-            valueFlag("--port") match
-              case Some((v, more)) => loop(more, cfg.copy(frontendPort = parsePort("--port", v)), extra)
+            valueFlag("--mode") match
+              case Some((v, more)) =>
+                val mode = SiteMode.parse(v).fold(fail, identity)
+                loop(more, cfg.copy(siteMode = mode), extra)
               case None =>
-                valueFlag("--api-port") match
-                  case Some((v, more)) => loop(more, cfg.copy(apiPort = parsePort("--api-port", v)), extra)
+                valueFlag("--port") match
+                  case Some((v, more)) => loop(more, cfg.copy(frontendPort = parsePort("--port", v)), extra)
                   case None =>
-                    valueFlag("--db-url") match
-                      case Some((v, more)) => loop(more, cfg.copy(dbUrl = v), extra)
+                    valueFlag("--api-port") match
+                      case Some((v, more)) => loop(more, cfg.copy(apiPort = parsePort("--api-port", v)), extra)
                       case None =>
-                        head match
-                          case "--prod" | "--full" => loop(tail, cfg.copy(linkMode = LinkMode.Full), extra)
-                          case "--build-only"      => loop(tail, cfg.copy(buildOnly = true), extra)
-                          case "--watch"           => loop(tail, cfg.copy(watch = true), extra)
-                          case "--no-seed"         => loop(tail, cfg.copy(noSeed = true), extra)
-                          case "--mailpit"         => loop(tail, cfg.copy(mailpit = true), extra)
-                          case "--check" if baseCmd == Command.Format =>
-                            loop(tail, cfg.copy(checkOnly = true), extra)
-                          case other if allowPassthrough =>
-                            loop(tail, cfg, extra :+ other)
-                          case other =>
-                            fail(s"Unknown option '$other'. Run './scripts/dev.scala --help' for usage.")
+                        valueFlag("--db-url") match
+                          case Some((v, more)) => loop(more, cfg.copy(dbUrl = v), extra)
+                          case None =>
+                            head match
+                              case "--api"             => loop(tail, cfg.copy(siteMode = SiteMode.Api), extra)
+                              case "--prod" | "--full" => loop(tail, cfg.copy(linkMode = LinkMode.Full), extra)
+                              case "--build-only"      => loop(tail, cfg.copy(buildOnly = true), extra)
+                              case "--watch"           => loop(tail, cfg.copy(watch = true), extra)
+                              case "--no-seed"         => loop(tail, cfg.copy(noSeed = true), extra)
+                              case "--mailpit"         => loop(tail, cfg.copy(mailpit = true), extra)
+                              case "--check" if baseCmd == Command.Format =>
+                                loop(tail, cfg.copy(checkOnly = true), extra)
+                              case other if allowPassthrough =>
+                                loop(tail, cfg, extra :+ other)
+                              case other if allowSiteDir && !other.startsWith("-") && extra.isEmpty =>
+                                loop(tail, cfg, extra :+ other)
+                              case other =>
+                                fail(s"Unknown option '$other'. Run './scripts/dev.scala --help' for usage.")
 
     val (cfg, extra) = loop(restArgs, envDefaultConfig(), Vector.empty)
     val finalCmd = baseCmd match
-      case Command.Build(_) => Command.Build(extra)
-      case Command.Test(_)  => Command.Test(extra)
-      case other            => other
+      case Command.Site(defaultDir) => Command.Site(extra.headOption.getOrElse(defaultDir))
+      case Command.Build(_)         => Command.Build(extra)
+      case Command.Test(_)          => Command.Test(extra)
+      case other                    => other
     (finalCmd, cfg)
 
   private def installShutdownHook(): Unit =
@@ -377,7 +415,7 @@ object DevRunner:
       cfg: Config,
       alsoPrepareBackend: Boolean,
   ): Unit =
-    val apps = cfg.app.apps
+    val apps = cfg.app.apps(cfg.siteMode)
 
     if cfg.linkMode == LinkMode.Full && apps.size > 1 then
       // Production fullLinkJS (optimizer + Closure) can OOM if all bundles link in one daemon.
@@ -406,7 +444,7 @@ object DevRunner:
     os.remove.all(siteDir)
     os.makeDir.all(siteDir)
 
-    cfg.app.apps.foreach { app =>
+    cfg.app.apps(cfg.siteMode).foreach { app =>
       val outDir = app.outputDir(siteDir)
       os.makeDir.all(outDir)
 
@@ -437,7 +475,7 @@ object DevRunner:
     }
 
   private def startWatchBg(root: os.Path, cfg: Config): Unit =
-    val linkTargets = cfg.app.apps.map(a => s"${a.module}.${cfg.linkMode.task}")
+    val linkTargets = cfg.app.apps(cfg.siteMode).map(a => s"${a.module}.${cfg.linkMode.task}")
     val millArgs    = Seq("-w") ++ millJoinedTargets(linkTargets)
     log(s"Starting Mill watcher: ./mill ${millArgs.mkString(" ")}")
     val proc = os.proc(Seq((root / "mill").toString) ++ millArgs).spawn(
@@ -529,7 +567,7 @@ object DevRunner:
     else fail(s"Backend did not become healthy within ${maxRetries}s.")
 
   private def printUrls(cfg: Config, withApi: Boolean): Unit =
-    val entries = cfg.app.apps.flatMap(_.urls(cfg.frontendPort)) ++
+    val entries = cfg.app.apps(cfg.siteMode).flatMap(_.urls(cfg.frontendPort)) ++
       (if withApi then
          Seq(
            "API Swagger UI" -> s"http://localhost:${cfg.apiPort}/docs",
@@ -607,7 +645,7 @@ object DevRunner:
 
   private def createDevHandler(root: os.Path, cfg: Config, apiBaseUrl: Option[String]): HttpHandler =
     // Check longer / non-empty subPath prefixes before root ("") so `ui` never shadows `/admin/`, etc.
-    val orderedApps = cfg.app.apps.sortBy(a => (-a.subPath.length, a.subPath))
+    val orderedApps = cfg.app.apps(cfg.siteMode).sortBy(a => (-a.subPath.length, a.subPath))
 
     (exchange: HttpExchange) =>
       try
@@ -697,28 +735,31 @@ object DevRunner:
         case Command.Help => ()
 
         case Command.Frontend =>
-          linkFrontend(root, cfg, alsoPrepareBackend = false)
-          if cfg.buildOnly then log("Build-only mode complete.")
-          else serveFrontendFg(root, cfg, apiBaseUrl = None)
+          val demoCfg = cfg.copy(siteMode = SiteMode.Demo)
+          linkFrontend(root, demoCfg, alsoPrepareBackend = false)
+          if demoCfg.buildOnly then log("Build-only mode complete.")
+          else serveFrontendFg(root, demoCfg, apiBaseUrl = None)
 
         case Command.FrontendApi =>
-          val apiUrl = s"http://localhost:${cfg.apiPort}"
-          linkFrontend(root, cfg, alsoPrepareBackend = true)
-          if cfg.buildOnly then log("Build-only mode complete.")
+          val apiCfg = cfg.copy(siteMode = SiteMode.Api)
+          val apiUrl = s"http://localhost:${apiCfg.apiPort}"
+          linkFrontend(root, apiCfg, alsoPrepareBackend = true)
+          if apiCfg.buildOnly then log("Build-only mode complete.")
           else
-            if cfg.mailpit then ensureMailpit(root)
-            startBackendBg(root, Storage.Memory, cfg)
-            serveFrontendFg(root, cfg, apiBaseUrl = Some(apiUrl))
+            if apiCfg.mailpit then ensureMailpit(root)
+            startBackendBg(root, Storage.Memory, apiCfg)
+            serveFrontendFg(root, apiCfg, apiBaseUrl = Some(apiUrl))
 
         case Command.Fullstack =>
-          val apiUrl = s"http://localhost:${cfg.apiPort}"
-          linkFrontend(root, cfg, alsoPrepareBackend = true)
-          if cfg.buildOnly then log("Build-only mode complete.")
+          val apiCfg = cfg.copy(siteMode = SiteMode.Api)
+          val apiUrl = s"http://localhost:${apiCfg.apiPort}"
+          linkFrontend(root, apiCfg, alsoPrepareBackend = true)
+          if apiCfg.buildOnly then log("Build-only mode complete.")
           else
             ensurePostgres(root)
-            if cfg.mailpit then ensureMailpit(root)
-            startBackendBg(root, Storage.Postgres, cfg)
-            serveFrontendFg(root, cfg, apiBaseUrl = Some(apiUrl))
+            if apiCfg.mailpit then ensureMailpit(root)
+            startBackendBg(root, Storage.Postgres, apiCfg)
+            serveFrontendFg(root, apiCfg, apiBaseUrl = Some(apiUrl))
 
         case Command.Backend =>
           log("Preparing backend classpath...")
@@ -752,7 +793,7 @@ object DevRunner:
           val siteCfg = cfg.copy(app = AppTarget.All, linkMode = LinkMode.Full)
           linkFrontend(root, siteCfg, alsoPrepareBackend = false)
           assembleSite(root, siteCfg, siteDir)
-          log(s"Site assembled in $siteDir")
+          log(s"Site (mode=${siteCfg.siteMode.flag}) assembled in $siteDir")
 
         case Command.Build(targets) =>
           if targets.nonEmpty then runMill(root, targets)
