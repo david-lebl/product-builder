@@ -27,8 +27,14 @@ object DashboardView:
 
       dashOpt match
         case None =>
-          div.cssClass("mp-card")(
-            span(if lang == Language.Cs then "Načítání přehledu..." else "Loading dashboard...").style(mutedText),
+          div.style(stackLg.width(100.pct))(
+            div.style(rowBetween.flexWrap(FlexWrap.wrap))(
+              div.style(stackXs)(
+                h1(state.i18n.t("adm-dash-title")).cssClass("mp-page-title"),
+                p(state.i18n.t("adm-dash-subtitle")).style(mutedText.margin(0.px)),
+              ),
+            ),
+            AdminSkeletons.dashboard(state.i18n.t("adm-loading-dashboard")),
           )
 
         case Some(d) =>

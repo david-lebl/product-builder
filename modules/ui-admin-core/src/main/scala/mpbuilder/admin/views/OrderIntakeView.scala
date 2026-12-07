@@ -59,11 +59,20 @@ object OrderIntakeView:
                           )
       embeddedDetailUI <- OrderDetailView.render(state, embedded = true)
     yield
-      val combined = state.orders.combineLatest(state.i18n.language)
+      val combined = state.orders.combineLatest(state.ordersLoaded).combineLatest(state.i18n.language)
 
-      combined.render { case (allOrders, lang) =>
+      combined.render { case ((allOrders, loaded), lang) =>
         val isCs = lang == Language.Cs
 
+        if !loaded && allOrders.isEmpty then
+          div.style(stackMd.width(100.pct))(
+            div.style(stackXs)(
+              h1(state.i18n.t("adm-orders-title")).cssClass("mp-page-title"),
+              p(state.i18n.t("adm-orders-subtitle")).style(mutedText.margin(0.px)),
+            ),
+            AdminSkeletons.tableCard(state.i18n.t("adm-loading-orders"), rows = 6, cols = 6),
+          )
+        else {
         val columns: List[DataTable.Column[OrderView]] = List(
           DataTable.Column[OrderView](
             id = "number",
@@ -192,7 +201,7 @@ object OrderIntakeView:
               ord.customer.companyName.exists(_.value.toLowerCase.contains(q)) ||
               ord.lines.exists(_.productionNote.exists(_.toLowerCase.contains(q))),
           filterGroups = filterGroups,
-          onRowSelect = Some(ord => state.selectedOrder.set(Some(ord)).andThen(state.refreshOrderDetail(ord.id))),
+          onRowSelect = Some(ord => state.inspectOrder(ord)),
           renderDetail = Some(_ => embeddedDetailUI),
           detailTitle = Some(ord => s"${if isCs then "Objednávka" else "Order"} · ${ord.orderNumber.value}"),
           onOpenFullScreen = Some(ord => state.navigate(AdminRoute.OrderDetail(ord.id))),
@@ -200,4 +209,5 @@ object OrderIntakeView:
           emptyMessage = if isCs then "Aktuálním filtrům neodpovídají žádné objednávky." else "No orders match the current filters.",
           lang = lang,
         )
+        }
       }

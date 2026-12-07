@@ -47,17 +47,18 @@ object StaffSettingsView:
       val combined =
         tabRef
           .combineLatest(state.staffMembers)
+          .combineLatest(state.staffLoaded)
           .combineLatest(state.deliverySettings)
           .combineLatest(state.auth)
           .combineLatest(state.i18n.language)
 
-      combined.render { case ((((activeTab, staffList), delivOpt), authOpt), lang) =>
+      combined.render { case (((((activeTab, staffList), staffLoaded), delivOpt), authOpt), lang) =>
         val isCs      = lang == Language.Cs
         val canManage = state.canManage(authOpt)
         val isAdmin   = state.isAdmin(authOpt)
 
         val tabs = List(
-          TabBar.TabItem(Tab.Staff, if isCs then "Zaměstnanci" else "Staff Directory", Some(staffList.size)),
+          TabBar.TabItem(Tab.Staff, if isCs then "Zaměstnanci" else "Staff Directory", if staffLoaded then Some(staffList.size) else None),
           TabBar.TabItem(Tab.Delivery, if isCs then "Odběr a dopravci" else "Pickup & Couriers", delivOpt.map(_.pickupLocations.size)),
           TabBar.TabItem(Tab.Bank, if isCs then "Bankovní QR účty" else "Bank QR Accounts", delivOpt.map(_.bankAccounts.size)),
         )
@@ -127,10 +128,13 @@ object StaffSettingsView:
                     ),
                   ),
 
-                div.cssClass("mp-card")(
-                  if staffList.isEmpty then
-                    span(if lang == Language.Cs then "Seznam zaměstnanců je dostupný pro role Manager a Admin." else "Staff directory is visible to Manager and Admin roles.").style(mutedText)
-                  else
+                if canManage && !staffLoaded && staffList.isEmpty then
+                  AdminSkeletons.cardList(state.i18n.t("adm-loading-settings"), count = 3)
+                else
+                  div.cssClass("mp-card")(
+                    if staffList.isEmpty then
+                      span(if lang == Language.Cs then "Seznam zaměstnanců je dostupný pro role Manager a Admin." else "Staff directory is visible to Manager and Admin roles.").style(mutedText)
+                    else
                     div.style(stackSm)(
                       staffList.sortBy(_.employeeId.value).map { emp =>
                         div.style(rowBetween.flexWrap(FlexWrap.wrap).padding(12.px).rounded(10.px).bg(surfaceAlt).border(1.px, Palette.border))(
@@ -172,7 +176,7 @@ object StaffSettingsView:
 
             case Tab.Delivery =>
               delivOpt match
-                case None => div.cssClass("mp-card")(span("Loading settings...").style(mutedText))
+                case None => AdminSkeletons.cardList(state.i18n.t("adm-loading-settings"), count = 3)
                 case Some(ds) =>
                   div.style(stackMd)(
                     // Pickup Locations
@@ -311,7 +315,7 @@ object StaffSettingsView:
 
             case Tab.Bank =>
               delivOpt match
-                case None => div.cssClass("mp-card")(span("Loading bank accounts...").style(mutedText))
+                case None => AdminSkeletons.cardList(state.i18n.t("adm-loading-settings"), count = 2)
                 case Some(ds) =>
                   div.style(stackMd)(
                     if canManage then

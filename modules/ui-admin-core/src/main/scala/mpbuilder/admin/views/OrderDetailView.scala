@@ -49,6 +49,7 @@ object OrderDetailView:
       val combined =
         state.selectedOrder
           .combineLatest(state.selectedOrderArtwork)
+          .combineLatest(state.selectedOrderArtworkLoading)
           .combineLatest(expandedBreakdownRef)
           .combineLatest(expandedRevisionsRef)
           .combineLatest(uploadFixTargetRef)
@@ -58,20 +59,20 @@ object OrderDetailView:
           .combineLatest(state.i18n.language)
 
       UI.fragment(
-        combined.render { case ((((((((orderOpt, artworks), expandedBreakdowns), expandedRevs), uploadFixTarget), lineEditOpt), activeDetailTab), authOpt), lang) =>
+        combined.render { case (((((((((orderOpt, artworks), artworkLoading), expandedBreakdowns), expandedRevs), uploadFixTarget), lineEditOpt), activeDetailTab), authOpt), lang) =>
           val isCs      = lang == Language.Cs
           val canIntake = state.canIntake(authOpt)
           val canManage = state.canManage(authOpt)
 
           orderOpt match
             case None =>
-              div.cssClass("mp-card")(
-                div.style(rowBetween)(
-                  span(if isCs then "Načítání objednávky..." else "Loading order...").style(mutedText),
-                  if !embedded then
-                    button.cssClass("mp-btn mp-btn-secondary mp-btn-sm").onClick(state.navigate(AdminRoute.Orders))(Icons(Icon.ArrowLeft, 15), span(state.i18n.t("adm-od-back")))
-                  else UI.empty,
-                ),
+              div.style(stackMd.width(100.pct))(
+                if !embedded then
+                  div.style(rowSm)(
+                    button.cssClass("mp-btn mp-btn-secondary mp-btn-sm").onClick(state.navigate(AdminRoute.Orders))(Icons(Icon.ArrowLeft, 15), span(state.i18n.t("adm-od-back"))),
+                  )
+                else UI.empty,
+                AdminSkeletons.orderDetail(state.i18n.t("adm-loading-order"), embedded = embedded),
               )
 
             case Some(ord) =>
@@ -517,7 +518,9 @@ object OrderDetailView:
                       else UI.empty,
                     ),
                   ),
-                  if artworks.isEmpty then
+                  if artworks.isEmpty && artworkLoading then
+                    AdminSkeletons.artworkList(state.i18n.t("adm-loading-artwork"))
+                  else if artworks.isEmpty then
                     p(state.i18n.t("adm-od-artwork-empty")).style(mutedText.margin(0.px))
                   else
                     div.style(stackSm)(

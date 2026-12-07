@@ -117,7 +117,7 @@ object CatalogManagerView:
           // Tab Content
           (catOpt, activeTab) match
             case (None, _) =>
-              div.cssClass("mp-card")(span(if isCs then "Načítání katalogu..." else "Loading catalog...").style(mutedText))
+              AdminSkeletons.tableCard(state.i18n.t("adm-loading-catalog"), rows = 6, cols = 5)
 
             case (Some(cat), Tab.Categories) =>
               renderCategoriesTable(state, cat, catTable, canManage, lang)

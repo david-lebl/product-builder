@@ -145,7 +145,9 @@ trait BackofficeClient:
 object BackofficeClient:
 
   /** Exposes a (Kyo) `BackofficeFacade` — in-memory or HTTP-backed — as the UI's `BackofficeClient` port. */
-  def fromFacade(facade: BackofficeFacade): BackofficeClient = new BackofficeClient:
+  def fromFacade(facade: BackofficeFacade): BackofficeClient = new FromFacade(facade)
+
+  open class FromFacade(protected val facade: BackofficeFacade) extends BackofficeClient:
 
 
 

@@ -66,20 +66,31 @@ object CustomerManagerView:
 
       val combined =
         state.customers
+          .combineLatest(state.customersLoaded)
           .combineLatest(state.agreements)
           .combineLatest(state.orders)
           .combineLatest(state.selectedCustomer)
+          .combineLatest(state.selectedCustomerLoading)
           .combineLatest(editingRef)
           .combineLatest(detailTabRef)
           .combineLatest(state.auth)
           .combineLatest(state.i18n.language)
 
       UI.fragment(
-        combined.render { case (((((((allCustomers, allAgreements), allOrders), selectedDetailOpt), editingOpt), activeTab), authOpt), lang) =>
+        combined.render { case (((((((((allCustomers, customersLoaded), allAgreements), allOrders), selectedDetailOpt), detailLoading), editingOpt), activeTab), authOpt), lang) =>
           val isCs      = lang == Language.Cs
           def t(k: String): UI = span(state.i18n.t(k))
           val canManage = state.canManage(authOpt)
 
+          if !customersLoaded && allCustomers.isEmpty then
+            div.style(stackMd.width(100.pct))(
+              div.style(stackXs)(
+                h1(t("adm-cust-title")).cssClass("mp-page-title"),
+                p(t("adm-cust-subtitle")).style(mutedText.margin(0.px)),
+              ),
+              AdminSkeletons.tableCard(state.i18n.t("adm-loading-customers"), rows = 6, cols = 5),
+            )
+          else {
           val columns: List[DataTable.Column[CustomerView]] = List(
             DataTable.Column[CustomerView](
               id = "name",
@@ -373,7 +384,8 @@ object CustomerManagerView:
                 case DetailTab.Orders =>
                   renderOrders(state, customerOrders, stats, lang)
                 case DetailTab.Artworks =>
-                  renderArtworks(state, customerArtworks, lang)
+                  val artworksLoading = detailLoading && selectedDetailOpt.forall(_.customer.id != c.id)
+                  renderArtworks(state, customerArtworks, artworksLoading, lang)
                 case DetailTab.Activity =>
                   renderActivity(state, c, noteRef, canManage, lang),
             )
@@ -422,6 +434,7 @@ object CustomerManagerView:
             emptyMessage = if isCs then "Aktuálním filtrům neodpovídají žádní zákazníci." else "No customers match the current filters.",
             lang = lang,
           )
+          }
         },
         dialog.render,
       )
@@ -464,9 +477,10 @@ object CustomerManagerView:
 
   // ── Artworks tab ───────────────────────────────────────────────────────────
 
-  private def renderArtworks(state: BackofficeState, artworks: List[CustomerArtworkEntry], lang: Language): UI =
+  private def renderArtworks(state: BackofficeState, artworks: List[CustomerArtworkEntry], loading: Boolean, lang: Language): UI =
     val isCs = lang == Language.Cs
-    if artworks.isEmpty then p(state.i18n.t("adm-cust-artworks-empty")).style(mutedText.margin(0.px))
+    if artworks.isEmpty && loading then AdminSkeletons.artworkList(state.i18n.t("adm-loading-artwork"))
+    else if artworks.isEmpty then p(state.i18n.t("adm-cust-artworks-empty")).style(mutedText.margin(0.px))
     else
       div.style(stackSm)(
         artworks.map { entry =>

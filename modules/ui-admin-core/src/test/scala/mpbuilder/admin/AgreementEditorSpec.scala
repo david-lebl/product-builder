@@ -97,6 +97,7 @@ class AgreementEditorSpec extends Test[Any]:
           i18n    <- AdminTranslations.init(Language.En)
           bo      <- BackofficeState.init(client, i18n, AdminRoute.Pricing)
           _       <- I18n.let(i18n.handle)(bo.login("admin@printshop.cz", "staff1234"))
+          _       <- bo.settled
           catalog <- bo.catalog.get
           custs   <- bo.customers.get
           agrs    <- bo.agreements.get

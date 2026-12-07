@@ -56,6 +56,8 @@ object PricingManagerView:
       simTierRef       <- Signal.initRef("None")
       simPromoRef      <- Signal.initRef("")
       simResultRef     <- Signal.initRef[Option[MarginSimulationResult]](None)
+      simLoadingRef    <- Signal.initRef(false)
+      simGenRef        <- AtomicInt.init(0)
       // Promo form refs
       promoCodeRef     <- Signal.initRef("")
       promoKindRef     <- Signal.initRef("percent")
@@ -78,21 +80,22 @@ object PricingManagerView:
           .combineLatest(state.promoCodes)
           .combineLatest(state.costSheets)
           .combineLatest(state.customers)
+          .combineLatest(state.pricingLoaded)
           .combineLatest(state.auth)
           .combineLatest(state.i18n.language)
 
       UI.fragment(
-        combined.render { case (((((((((activeTab, focusCustOpt), catOpt), pls), agrs), promos), costs), custs), authOpt), lang) =>
+        combined.render { case ((((((((((activeTab, focusCustOpt), catOpt), pls), agrs), promos), costs), custs), pricingLoaded), authOpt), lang) =>
           val isCs      = lang == Language.Cs
           val canManage = state.canManage(authOpt)
           val totalPlEntries = pls.map(_.entries.size).sum
 
           val tabs = List(
             TabBar.TabItem("simulator", if isCs then "Simulátor marže" else "Margin Simulator", None),
-            TabBar.TabItem("promos", if isCs then "Slevové kódy" else "Promo Codes", Some(promos.size)),
-            TabBar.TabItem("agreements", if isCs then "B2B smlouvy" else "B2B Agreements", Some(agrs.size)),
-            TabBar.TabItem("pricelists", if isCs then "Ceníky" else "Pricelists", Some(totalPlEntries)),
-            TabBar.TabItem("costs", if isCs then "Nákladové listy" else "Cost Sheets", Some(costs.size)),
+            TabBar.TabItem("promos", if isCs then "Slevové kódy" else "Promo Codes", if pricingLoaded then Some(promos.size) else None),
+            TabBar.TabItem("agreements", if isCs then "B2B smlouvy" else "B2B Agreements", if pricingLoaded then Some(agrs.size) else None),
+            TabBar.TabItem("pricelists", if isCs then "Ceníky" else "Pricelists", if pricingLoaded then Some(totalPlEntries) else None),
+            TabBar.TabItem("costs", if isCs then "Nákladové listy" else "Cost Sheets", if pricingLoaded then Some(costs.size) else None),
           )
 
           div.style(stackMd.width(100.pct))(
@@ -118,33 +121,38 @@ object PricingManagerView:
 
             activeTab match
               case "promos" =>
-                renderPromos(state, promos, promoTableState, dialog, actionMenu, canManage, promoCodeRef, promoKindRef, promoValRef, promoMaxRef, promoExpiresRef, lang)
+                if !pricingLoaded then AdminSkeletons.tableCard(state.i18n.t("adm-loading-pricing"), rows = 5, cols = 5)
+                else renderPromos(state, promos, promoTableState, dialog, actionMenu, canManage, promoCodeRef, promoKindRef, promoValRef, promoMaxRef, promoExpiresRef, lang)
 
               case "agreements" =>
-                renderAgreements(
-                  state,
-                  agrs,
-                  custs,
-                  catOpt,
-                  focusCustOpt,
-                  agrTableState,
-                  dialog,
-                  actionMenu,
-                  canManage,
-                  agrCreate,
-                  agrEdit,
-                  agrEditKeyRef,
-                  lang,
-                )
+                if !pricingLoaded then AdminSkeletons.tableCard(state.i18n.t("adm-loading-pricing"), rows = 5, cols = 5)
+                else
+                  renderAgreements(
+                    state,
+                    agrs,
+                    custs,
+                    catOpt,
+                    focusCustOpt,
+                    agrTableState,
+                    dialog,
+                    actionMenu,
+                    canManage,
+                    agrCreate,
+                    agrEdit,
+                    agrEditKeyRef,
+                    lang,
+                  )
 
               case "pricelists" =>
-                renderPricelists(state, pls, plTableState, canManage, lang)
+                if !pricingLoaded then AdminSkeletons.tableCard(state.i18n.t("adm-loading-pricing"), rows = 6, cols = 5)
+                else renderPricelists(state, pls, plTableState, canManage, lang)
 
               case "costs" =>
-                renderCostSheets(state, costs, canManage, overheadRef)
+                if !pricingLoaded then AdminSkeletons.cardList(state.i18n.t("adm-loading-pricing"), count = 3)
+                else renderCostSheets(state, costs, canManage, overheadRef)
 
               case _ =>
-                renderSimulator(state, catOpt, simCatRef, simPresetRef, simQtyRef, simCurRef, simSpeedRef, simTierRef, simPromoRef, simResultRef, lang)
+                renderSimulator(state, catOpt, simCatRef, simPresetRef, simQtyRef, simCurRef, simSpeedRef, simTierRef, simPromoRef, simResultRef, simLoadingRef, simGenRef, lang)
           )
         },
         dialog.render,
@@ -164,10 +172,12 @@ object PricingManagerView:
       simTierRef: SignalRef[String],
       simPromoRef: SignalRef[String],
       simResultRef: SignalRef[Option[MarginSimulationResult]],
+      simLoadingRef: SignalRef[Boolean],
+      simGenRef: AtomicInt,
       lang: Language,
   ): UI =
     catOpt match
-      case None => div.cssClass("mp-card")(span("Loading catalog...").style(mutedText))
+      case None => AdminSkeletons.formCard(state.i18n.t("adm-loading-catalog"), fields = 4)
       case Some(cat) =>
         val catsWithPresets = cat.categories.values.toList.filter(_.presets.nonEmpty).sortBy(_.id.value)
 
@@ -176,9 +186,9 @@ object PricingManagerView:
           val p = c.flatMap(cc => cc.presets.find(_.id.value == presetRaw).orElse(cc.presets.headOption))
           (c, p)
 
-        // Reads every input at run time (not values captured by the last render), so the simulation
-        // always reflects what is currently entered.
-        val runSim: Unit < Async =
+        // Reads every input at run time and runs in the background so dropdowns never block the event drain;
+        // a generation counter drops stale responses if the user changes inputs while a call is in flight.
+        val runSim: Unit < Sync =
           for
             catRaw    <- simCatRef.get
             presetRaw <- simPresetRef.get
@@ -198,13 +208,28 @@ object PricingManagerView:
                        customerTier = CustomerTier.values.find(_.toString == tierStr),
                        promoCode = if promo.nonEmpty then Some(promo) else None,
                      )
-                     state.simulateMargin(cmd).map(simResultRef.set)
-                   case _ => Kyo.unit: Unit < Async
+                     for
+                       gen <- simGenRef.incrementAndGet
+                       _   <- simLoadingRef.set(true)
+                       _   <- state.loaders.spawn {
+                                state.simulateMargin(cmd).flatMap { res =>
+                                  simGenRef.get.flatMap { latest =>
+                                    if latest == gen then simResultRef.set(res).andThen(simLoadingRef.set(false))
+                                    else Kyo.unit
+                                  }
+                                }
+                              }
+                     yield ()
+                   case _ => Kyo.unit: Unit < Sync
           yield ()
 
-        // Selection changes re-run the simulation immediately once a result is shown.
-        def rerunIfShown: Unit < Async =
-          simResultRef.get.map(r => if r.isDefined then runSim else Kyo.unit: Unit < Async)
+        // Selection changes re-run the simulation immediately once a result is shown (or already loading).
+        def rerunIfShown: Unit < Sync =
+          for
+            r       <- simResultRef.get
+            loading <- simLoadingRef.get
+            _       <- if r.isDefined || loading then runSim else Kyo.unit: Unit < Sync
+          yield ()
 
         val simSignal =
           simCatRef
@@ -213,8 +238,9 @@ object PricingManagerView:
             .combineLatest(simSpeedRef)
             .combineLatest(simTierRef)
             .combineLatest(simResultRef)
+            .combineLatest(simLoadingRef)
 
-        simSignal.render { case (((((selCatRaw, selPresetRaw), cur), speed), tierStr), resOpt) =>
+        simSignal.render { case ((((((selCatRaw, selPresetRaw), cur), speed), tierStr), resOpt), isLoading) =>
           val (activeCat, activePre) = resolve(selCatRaw, selPresetRaw)
           val presets                = activeCat.map(_.presets).getOrElse(Nil)
           val activeCatId            = activeCat.map(_.id.value).getOrElse("")
@@ -302,6 +328,8 @@ object PricingManagerView:
               ),
             ),
 
+            if isLoading && resOpt.isEmpty then AdminSkeletons.kpiStrip(state.i18n.t("adm-loading-pricing"), count = 5)
+            else
             resOpt match
               case None => UI.empty
               case Some(res) =>

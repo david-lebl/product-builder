@@ -31,6 +31,10 @@ like the content they replace, so the layout doesn't jump when the data arrives:
 | Product detail preset picker / comparison cards | preset `QuoteStatus.Loading` | inline price block (`inlinePrice`) |
 | Price matrix (product detail, configurator modal) | `PriceMatrixStatus.Loading` | the real matrix grid with skeleton cells: 5 rows × one column per known speed tier (`matrix`) |
 | Configurator quote sidebar / mobile dock / dock sheet | `QuoteStatus.Loading` | price block (+ CTA footprints in the sidebar) |
+| Backoffice Dashboard | `dashboard == None` | 6 + 3 KPI card grids + two-column list skeletons (`AdminSkeletons.dashboard`) |
+| Backoffice Order Intake / Catalog / Pricing / Customers | initial route load (`!ordersLoaded`, `catalog == None`, `!pricingLoaded`, `!customersLoaded`) | DataTable-shaped toolbar + header + row skeletons (`AdminSkeletons.tableCard`) |
+| Backoffice Order Detail & Artwork / Customer Artworks | `selectedOrder == None`, `selectedOrderArtworkLoading`, `selectedCustomerLoading` | order detail workspace (`AdminSkeletons.orderDetail`) and artwork row skeletons (`AdminSkeletons.artworkList`) |
+| Backoffice Margin Simulator & Staff/Store Settings | `catalog == None`, simulator calculating, `!staffLoaded`, `deliverySettings == None` | form card, KPI strip, and stacked list skeletons (`AdminSkeletons.formCard`, `kpiStrip`, `cardList`) |
 
 - Each skeleton is a polite live region (`role="status"`, `aria-live="polite"`, `aria-busy="true"`) with a
   visually hidden label ("Loading prices…", "Calculating volume tiers…", "Calculating quote..."). The shapes
