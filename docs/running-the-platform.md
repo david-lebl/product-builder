@@ -50,8 +50,10 @@ docker compose up -d postgres
 
 ## 3. Frontend talking to the server
 
-The SPAs only switch to HTTP mode when the page defines `window.__API_BASE_URL__`.
-Without it they keep running fully in the browser on the bundled sample runtime, exactly as before.
+The production HTTP bundles (`ui`, `ui-admin`, `ui-calculator`) always talk to the HTTP API using
+`window.__API_BASE_URL__` (defaulting to `"/"` for same-origin reverse proxies). The static demo
+bundles (`ui-demo`, `ui-admin-demo`, `ui-calculator-demo`) run fully in the browser on the bundled
+in-memory sample runtime.
 
 With the server from step 1 or 2 running, in a second terminal:
 
@@ -59,21 +61,20 @@ With the server from step 1 or 2 running, in a second terminal:
 ./mill ui.fastLinkJS
 mkdir -p _dev_api
 cp out/ui/fastLinkJS.dest/main.js _dev_api/
-sed 's|<script src="main.js"></script>|<script>window.__API_BASE_URL__ = "http://localhost:8080";</script>\n  <script src="main.js"></script>|' \
+sed 's|<script[^>]*src="main\.js"[^>]*></script>|<script>window.__API_BASE_URL__ = "http://localhost:8080";</script>\n  &|' \
   modules/ui/src/main/resources/index.html > _dev_api/index.html
 cd _dev_api && python3 -m http.server 3000
 ```
 
-Open `http://localhost:3000` for the storefront, or `http://localhost:3000/#/admin` for the backoffice.
+Open `http://localhost:3000` for the storefront.
 Use a port other than 8080, because the API is on 8080. CORS allows any origin by default.
 
 - **Standalone backoffice SPA:** same recipe with `./mill ui-admin.fastLinkJS`,
-  `out/ui-admin/fastLinkJS.dest/main.js` and `modules/ui-admin/src/main/resources/index.html`.
+  `out/ui-admin/fastLinkJS.dest/main.js` and `modules/ui-admin/src/main/resources/index.html` (or use `./scripts/dev.scala frontend-api` to serve all apps together at `/`, `/admin/`, `/calculator/`, `/editor/`).
 - **First paint:** every SPA `index.html` carries a static, theme-aware EN/CS boot splash inside `#app-root`
   (Kyo UI's mount replaces it). If boot fails, `BrowserGlue.guardBoot` calls `window.__mpBootFailed()` and the
   splash shows a "could not be loaded — Reload" message; after 15 s it shows a slow-connection hint. Boot
-  round-trips run concurrently (catalog ∥ listings ∥ session → cart; storefront ∥ backoffice state), and the
-  unified SPA defers staff data until the first switch into `#/admin`. `./scripts/dev.scala frontend-api`
+  round-trips run concurrently (catalog ∥ listings ∥ session → cart). `./scripts/dev.scala frontend-api`
   also injects `<link rel="preconnect">` to a cross-origin API.
 - **Calculator widget:** pass the API URL as a mount option, or set `window.__API_BASE_URL__` on the page:
 

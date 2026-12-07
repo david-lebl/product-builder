@@ -1,6 +1,6 @@
 # Backoffice — Customer Management
 
-> What staff can do with customer accounts in the Backoffice (`#/admin/customers`). Read-only for `Operator` / `Prepress`;
+> What staff can do with customer accounts in the Backoffice (`/admin/#/customers`). Read-only for `Operator` / `Prepress`;
 > all mutations need `Manager` or `Admin`.
 
 ## Customer list

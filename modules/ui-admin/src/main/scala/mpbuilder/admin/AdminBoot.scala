@@ -25,7 +25,7 @@ private[admin] object AdminBoot:
       networkActivity: Option[Signal[Int]] = None,
   ): Unit < (Async & Scope) =
     val initialLang  = detectInitialLanguage
-    val initialRoute = AdminRoute.fromHash(dom.window.location.hash, requireAdminPrefix = false).getOrElse(AdminRoute.Dashboard)
+    val initialRoute = AdminRoute.fromHash(dom.window.location.hash).getOrElse(AdminRoute.Dashboard)
 
     guardBoot {
       for
@@ -45,7 +45,7 @@ private[admin] object AdminBoot:
                             initialRoute = initialRoute,
                             onRouteChange = r =>
                               Sync.defer {
-                                val target = AdminRoute.toHash(r, prefix = "#")
+                                val target = AdminRoute.toHash(r)
                                 if dom.window.location.hash != target then
                                   dom.window.location.hash = target
                                 scrollToTop()
@@ -63,7 +63,7 @@ private[admin] object AdminBoot:
                         import kyo.AllowUnsafe.embrace.danger
                         val listener: js.Function1[dom.HashChangeEvent, Unit] = _ =>
                           scrollToTop()
-                          AdminRoute.fromHash(dom.window.location.hash, requireAdminPrefix = false).foreach { nextRoute =>
+                          AdminRoute.fromHash(dom.window.location.hash).foreach { nextRoute =>
                             val eff = I18n.let(appI18n.handle)(state.navigate(nextRoute, syncHash = false))
                             val _   = Sync.Unsafe.evalOrThrow(Fiber.initUnscoped(eff))
                           }

@@ -263,6 +263,10 @@ object DevRunner:
       case Command.Site(_) => true
       case _               => false
 
+    val allowSiteMode = baseCmd match
+      case Command.Site(_) | Command.Build(_) => true
+      case _                                  => false
+
     @tailrec
     def loop(args: List[String], cfg: Config, extra: Vector[String]): (Config, Vector[String]) = args match
       case Nil => (cfg, extra)
@@ -283,6 +287,8 @@ object DevRunner:
           case None =>
             valueFlag("--mode") match
               case Some((v, more)) =>
+                if !allowSiteMode then
+                  fail("Option --mode is only supported for 'site' and 'build' commands.")
                 val mode = SiteMode.parse(v).fold(fail, identity)
                 loop(more, cfg.copy(siteMode = mode), extra)
               case None =>
@@ -296,7 +302,10 @@ object DevRunner:
                           case Some((v, more)) => loop(more, cfg.copy(dbUrl = v), extra)
                           case None =>
                             head match
-                              case "--api"             => loop(tail, cfg.copy(siteMode = SiteMode.Api), extra)
+                              case "--api" =>
+                                if !allowSiteMode then
+                                  fail("Option --api is only supported for 'site' and 'build' commands.")
+                                loop(tail, cfg.copy(siteMode = SiteMode.Api), extra)
                               case "--prod" | "--full" => loop(tail, cfg.copy(linkMode = LinkMode.Full), extra)
                               case "--build-only"      => loop(tail, cfg.copy(buildOnly = true), extra)
                               case "--watch"           => loop(tail, cfg.copy(watch = true), extra)

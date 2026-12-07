@@ -23,41 +23,33 @@ enum AdminRoute:
   case StaffAndSettings
 
 object AdminRoute:
-  def toHash(route: AdminRoute, prefix: String = "#/admin"): String =
-    val base = prefix.stripSuffix("/")
+  def toHash(route: AdminRoute): String =
     route match
-      case Dashboard             => s"$base/dashboard"
-      case Orders                => s"$base/orders"
-      case OrderDetail(orderId)  => s"$base/orders/${orderId.value}"
-      case Catalog               => s"$base/catalog"
-      case Pricing               => s"$base/pricing"
-      case Customers             => s"$base/customers"
-      case StaffAndSettings      => s"$base/settings"
+      case Dashboard             => "#/dashboard"
+      case Orders                => "#/orders"
+      case OrderDetail(orderId)  => s"#/orders/${orderId.value}"
+      case Catalog               => "#/catalog"
+      case Pricing               => "#/pricing"
+      case Customers             => "#/customers"
+      case StaffAndSettings      => "#/settings"
 
-  /** Parses both prefixed (`#/admin/orders/ord-1`) and standalone (`#/orders/ord-1`) hashes. */
-  def fromHash(hash: String, requireAdminPrefix: Boolean = false): Option[AdminRoute] =
+  /** Parses standalone Backoffice hashes (`#/orders/ord-1`), also accepting legacy `#/admin/...` links. */
+  def fromHash(hash: String): Option[AdminRoute] =
     val clean    = hash.stripPrefix("#").stripPrefix("/")
     val segments = clean.split("/").toList.filter(_.nonEmpty)
-    val rest: Option[List[String]] =
-      if requireAdminPrefix then
-        segments match
-          case "admin" :: tail => Some(tail)
-          case _               => None
-      else
-        segments match
-          case "admin" :: tail => Some(tail)
-          case other           => Some(other)
+    val rest = segments match
+      case "admin" :: tail => tail
+      case other           => other
 
-    rest.flatMap {
-      case Nil | List("dashboard")     => Some(Dashboard)
-      case List("orders")              => Some(Orders)
-      case List("orders", orderId)     => Some(OrderDetail(OrderId.unsafe(orderId)))
-      case List("catalog")             => Some(Catalog)
-      case List("pricing")             => Some(Pricing)
-      case List("customers")           => Some(Customers)
-      case List("settings")            => Some(StaffAndSettings)
-      case _                           => None
-    }
+    rest match
+      case Nil | List("dashboard") => Some(Dashboard)
+      case List("orders")          => Some(Orders)
+      case List("orders", orderId) => Some(OrderDetail(OrderId.unsafe(orderId)))
+      case List("catalog")         => Some(Catalog)
+      case List("pricing")         => Some(Pricing)
+      case List("customers")       => Some(Customers)
+      case List("settings")        => Some(StaffAndSettings)
+      case _                       => None
 
 /** Reactive Backoffice coordinator holding staff auth, routing, order intake, catalog, pricing, customers, staff & store settings. */
 final class BackofficeState(
@@ -92,7 +84,6 @@ final class BackofficeState(
     val busy: SignalRef[Boolean],
     val onRouteChange: AdminRoute => Unit < Sync,
     val onLanguagePersist: Language => Unit < Sync,
-    val onDataMutated: () => Unit < Async,
     /** Persists or clears the staff session token (browser glue: `localStorage`) so a reload stays signed in. */
     val onSessionPersist: Option[SessionToken] => Unit < Sync,
     val theme: mpbuilder.ui.theme.ThemeController,
@@ -329,7 +320,6 @@ final class BackofficeState(
           _   <- selectedOrder.set(Some(updated))
           _   <- refreshOrders
           _   <- refreshDashboard
-          _   <- onDataMutated()
           msg <- i18n.now("adm-toast-order-updated")
           _   <- showToast(msg)
         yield ()
@@ -495,7 +485,6 @@ final class BackofficeState(
       case Some(updated) =>
         for
           _   <- catalog.set(Some(updated))
-          _   <- onDataMutated()
           msg <- i18n.now(if deleted then "adm-toast-deleted" else "adm-toast-saved")
           _   <- showToast(msg)
         yield ()
@@ -537,7 +526,6 @@ final class BackofficeState(
              case Some(rs) =>
                for
                  _   <- ruleset.set(Some(rs))
-                 _   <- onDataMutated()
                  msg <- i18n.now("adm-toast-saved")
                  _   <- showToast(msg)
                yield ()
@@ -551,7 +539,6 @@ final class BackofficeState(
              case Some(rs) =>
                for
                  _   <- ruleset.set(Some(rs))
-                 _   <- onDataMutated()
                  msg <- i18n.now("adm-toast-deleted")
                  _   <- showToast(msg)
                yield ()
@@ -570,7 +557,6 @@ final class BackofficeState(
              case Some(_) =>
                for
                  _   <- refreshPricing
-                 _   <- onDataMutated()
                  msg <- i18n.now("adm-toast-saved")
                  _   <- showToast(msg)
                yield ()
@@ -584,7 +570,6 @@ final class BackofficeState(
              case Some(_) =>
                for
                  _   <- refreshPricing
-                 _   <- onDataMutated()
                  msg <- i18n.now("adm-toast-saved")
                  _   <- showToast(msg)
                yield ()
@@ -598,7 +583,6 @@ final class BackofficeState(
              case Some(_) =>
                for
                  _   <- refreshPricing
-                 _   <- onDataMutated()
                  msg <- i18n.now("adm-toast-deleted")
                  _   <- showToast(msg)
                yield ()
@@ -612,7 +596,6 @@ final class BackofficeState(
              case Some(_) =>
                for
                  _   <- refreshPricing
-                 _   <- onDataMutated()
                  msg <- i18n.now("adm-toast-saved")
                  _   <- showToast(msg)
                yield ()
@@ -633,7 +616,6 @@ final class BackofficeState(
                            case Some((t, c)) => withToken(tok => client.deleteAgreement(tok, t, c)).unit
                            case None         => Kyo.unit
                   _   <- refreshPricing
-                  _   <- onDataMutated()
                   msg <- i18n.now("adm-toast-saved")
                   _   <- showToast(msg)
                 yield true
@@ -647,7 +629,6 @@ final class BackofficeState(
              case Some(_) =>
                for
                  _   <- refreshPricing
-                 _   <- onDataMutated()
                  msg <- i18n.now("adm-toast-deleted")
                  _   <- showToast(msg)
                yield ()
@@ -661,7 +642,6 @@ final class BackofficeState(
              case Some(_) =>
                for
                  _   <- refreshPricing
-                 _   <- onDataMutated()
                  msg <- i18n.now("adm-toast-saved")
                  _   <- showToast(msg)
                yield ()
@@ -688,7 +668,6 @@ final class BackofficeState(
       _   <- refreshCustomers
       _   <- selectCustomer(id)
       _   <- refreshDashboard
-      _   <- onDataMutated()
       msg <- i18n.now("adm-toast-saved")
       _   <- showToast(msg)
     yield ()
@@ -795,7 +774,6 @@ final class BackofficeState(
              case Some(_) =>
                for
                  _   <- refreshStaffAndSettings
-                 _   <- onDataMutated()
                  msg <- i18n.now("adm-toast-saved")
                  _   <- showToast(msg)
                yield ()
@@ -809,7 +787,6 @@ final class BackofficeState(
              case Some(_) =>
                for
                  _   <- refreshStaffAndSettings
-                 _   <- onDataMutated()
                  msg <- i18n.now("adm-toast-deleted")
                  _   <- showToast(msg)
                yield ()
@@ -823,7 +800,6 @@ final class BackofficeState(
              case Some(_) =>
                for
                  _   <- refreshStaffAndSettings
-                 _   <- onDataMutated()
                  msg <- i18n.now("adm-toast-saved")
                  _   <- showToast(msg)
                yield ()
@@ -837,7 +813,6 @@ final class BackofficeState(
              case Some(_) =>
                for
                  _   <- refreshStaffAndSettings
-                 _   <- onDataMutated()
                  msg <- i18n.now("adm-toast-deleted")
                  _   <- showToast(msg)
                yield ()
@@ -851,7 +826,6 @@ final class BackofficeState(
              case Some(_) =>
                for
                  _   <- refreshStaffAndSettings
-                 _   <- onDataMutated()
                  msg <- i18n.now("adm-toast-saved")
                  _   <- showToast(msg)
                yield ()
@@ -866,16 +840,10 @@ object BackofficeState:
       initialRoute: AdminRoute = AdminRoute.Dashboard,
       onRouteChange: AdminRoute => Unit < Sync = _ => Kyo.unit,
       onLanguagePersist: Language => Unit < Sync = _ => Kyo.unit,
-      onDataMutated: () => Unit < Async = () => Kyo.unit,
       theme: Option[mpbuilder.ui.theme.ThemeController] = None,
       /** Token saved by a previous visit; resumed when still valid, otherwise cleared and the login gate is shown. */
       savedSession: Option[SessionToken] = None,
       onSessionPersist: Option[SessionToken] => Unit < Sync = _ => Kyo.unit,
-      /** Load the initial route's data for a resumed session now. The unified SPA passes `false` when it boots
-        * into the storefront: staff data then loads on the first `navigate` into `#/admin` instead of delaying
-        * the storefront's first paint.
-        */
-      loadRouteData: Boolean = true,
   ): BackofficeState < Async =
     for
       themeCtl    <- theme.fold(mpbuilder.ui.theme.ThemeController.init())(t => Sync.defer(t))
@@ -943,13 +911,12 @@ object BackofficeState:
                        busyRef,
                        onRouteChange,
                        onLanguagePersist,
-                       onDataMutated,
                        onSessionPersist,
                        themeCtl,
                      )
       _ <- resumedAuth match
-             case Some(_) if loadRouteData => state.refreshCurrentRoute
-             case _                        => Kyo.unit
+             case Some(_) => state.refreshCurrentRoute
+             case None    => Kyo.unit
     yield state
 
   private def resumeSession(client: BackofficeClient, saved: Option[SessionToken]): Option[StaffAuthResult] < Async =
