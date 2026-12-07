@@ -11,14 +11,15 @@ enough that people need to see something happening.
 - Accessibility: `role="progressbar"`, `aria-busy="true"`, and a translated `aria-label` (`net-loading`:
   "Loading…" / "Načítání…").
 - `prefers-reduced-motion`: the sweep animation stops and the bar shows as a static, semi-transparent strip.
-- It appears only in HTTP mode (`window.__API_BASE_URL__` set). The in-memory demo makes no network calls, so it never shows the bar.
+- It appears only in the HTTP production bundles (`ui`, `ui-admin`). The static in-memory demo bundles (`ui-demo`, `ui-admin-demo`) make no network calls, so they never show the bar.
 
 **Wiring.** `NetworkActivity` (`modules/ui-core/.../components/NetworkActivity.scala`) is a DOM-free
 `Signal[Int]` counter. `HttpTransport.tracked(transport, activity)` wraps every exchange in `activity.track`. The
 counter goes down in a `Sync.ensure` finalizer, so failed, aborted and interrupted requests are released too.
-`HttpClients.activity` is the page-wide tracker used by every client built with the default transport. The hosts
-(`Main.scala`, `AdminMain.scala`) pass `HttpClients.activity.inFlight` to `StorefrontApp.render` /
-`BackofficeApp.render` as `networkActivity`. When nothing is passed, no bar is rendered.
+`HttpTransport.activity` (re-exported on `StorefrontHttpClients.activity` and `BackofficeHttpClients.activity`)
+is the page-wide tracker used by every client built with `HttpTransport.trackedDefault`. The HTTP entrypoints
+(`scala-http/.../Main.scala`, `scala-http/.../AdminMain.scala`) pass `*.activity.inFlight` to
+`StorefrontApp.render` / `BackofficeApp.render` as `networkActivity`. When nothing is passed, no bar is rendered.
 
 ## Skeleton placeholders
 

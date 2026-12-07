@@ -11,13 +11,12 @@ in a role-based backoffice.
 
 | App | URL |
 |---|---|
-| Storefront + Staff Backoffice (`#/admin`) | [david-lebl.github.io/product-builder](https://david-lebl.github.io/product-builder/) |
-| Standalone Backoffice | [david-lebl.github.io/product-builder/admin/](https://david-lebl.github.io/product-builder/admin/) |
+| Storefront | [david-lebl.github.io/product-builder](https://david-lebl.github.io/product-builder/) |
+| Staff Backoffice | [david-lebl.github.io/product-builder/admin/](https://david-lebl.github.io/product-builder/admin/) |
 | Embeddable price calculator | [david-lebl.github.io/product-builder/calculator/](https://david-lebl.github.io/product-builder/calculator/) |
 | Design Studio (visual editor) | [david-lebl.github.io/product-builder/editor/](https://david-lebl.github.io/product-builder/editor/) |
 
-Orders placed in the storefront land immediately in Staff Order Intake: both run on one shared
-in-memory runtime. Demo staff login: `admin@printshop.cz` / `staff1234`; demo customer:
+Demo staff login: `admin@printshop.cz` / `staff1234`; demo customer:
 `jan@printshoppro.cz` / `demo1234`.
 
 | Storefront Catalog | Product Configurator |
@@ -96,19 +95,19 @@ backend/
 modules/
 ├── ui-core/                     Storefront, configurator & calculator views (Kyo UI, JVM + JS)
 ├── ui-admin-core/               Backoffice views (Kyo UI, JVM + JS)
-├── ui-http-client/              HTTP implementations of the facades (JVM + JS)
-├── ui/                          Unified SPA: storefront + #/admin
-├── ui-admin/                    Standalone backoffice SPA
+├── ui-http-client/              HTTP implementations of the facades (shared transport + storefront/ & backoffice/, JVM + JS)
+├── ui/                          Storefront SPA (`ui` HTTP prod / `ui-demo` static demo)
+├── ui-admin/                    Standalone backoffice SPA (`ui-admin` HTTP prod / `ui-admin-demo` static demo)
 ├── ui-editor-core/              Design Studio controller & views (Kyo UI, JVM + JS)
 ├── ui-editor/                   Design Studio page (standalone or iframe-embedded by the storefront)
-└── ui-calculator/               Embeddable calculator widget
+└── ui-calculator/               Embeddable calculator widget (`ui-calculator` HTTP prod / `ui-calculator-demo` static demo)
 ```
 
-The UI talks to transport-agnostic ports (`StorefrontClient`, `BackofficeClient`) and boots in one of
-two modes **with no view changes**:
+The UI talks to transport-agnostic ports (`StorefrontFacade`, `BackofficeClient`) and ships as separate
+production HTTP and static demo bundles **with no view changes**:
 
-- **Static mode** (default, GitHub Pages): the backend runs inside the browser on the in-memory sample runtime.
-- **Network mode**: when the page sets `window.__API_BASE_URL__`, the same ports call the HTTP API backed by PostgreSQL (or in-memory) storage.
+- **Static demo bundles** (`ui-demo`, `ui-admin-demo`, `ui-calculator-demo`; GitHub Pages): the backend runs inside the browser on the in-memory sample runtime with zero HTTP client/codec overhead.
+- **Production HTTP bundles** (`ui`, `ui-admin`, `ui-calculator`; Docker web image): call the HTTP API (`window.__API_BASE_URL__`, defaulting to `"/"`) backed by PostgreSQL (or in-memory) storage with zero in-memory sample runtime bundled.
 
 Key principles: **rules and pricing as data** (inspectable ADTs interpreted by engines), **error
 accumulation** with `Validation`, **bounded-context isolation** enforced by the build, and **one
@@ -125,7 +124,7 @@ so any installed `java` works), `scala-cli` (for [`scripts/dev.scala`](scripts/d
 ### Static demo (no backend)
 
 ```bash
-./scripts/dev.scala frontend                # http://localhost:3000/ (storefront), /#/admin (backoffice), /admin/, /calculator/, /editor/
+./scripts/dev.scala frontend                # http://localhost:3000/ (storefront), /admin/ (backoffice), /calculator/, /editor/
 ```
 
 ### API server

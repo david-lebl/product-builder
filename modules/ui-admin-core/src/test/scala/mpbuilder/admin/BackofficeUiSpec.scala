@@ -50,7 +50,7 @@ class BackofficeUiSpec extends Test[Any]:
         assert(css.contains("max-width:2400px"))
       }
 
-      "AdminRoute hash routing round-trips both unified (#/admin/...) and standalone (#/...) prefixes" in {
+      "AdminRoute hash routing round-trips standalone (#/...) hashes and accepts legacy #/admin/... prefixes" in {
         val ordId = OrderId.unsafe("ord-seed-0901")
         val routes = List(
           AdminRoute.Dashboard,
@@ -61,10 +61,10 @@ class BackofficeUiSpec extends Test[Any]:
           AdminRoute.Customers,
           AdminRoute.StaffAndSettings,
         )
-        assert(routes.forall(r => AdminRoute.fromHash(AdminRoute.toHash(r, "#/admin"), requireAdminPrefix = true).contains(r)))
-        assert(routes.forall(r => AdminRoute.fromHash(AdminRoute.toHash(r, "#"), requireAdminPrefix = false).contains(r)))
-        assert(AdminRoute.fromHash("#/catalog", requireAdminPrefix = true).isEmpty)
-        assert(AdminRoute.fromHash("#/admin", requireAdminPrefix = true).contains(AdminRoute.Dashboard))
+        assert(routes.forall(r => AdminRoute.fromHash(AdminRoute.toHash(r)).contains(r)))
+        assert(routes.forall(r => AdminRoute.fromHash(AdminRoute.toHash(r).replaceFirst("^#/", "#/admin/")).contains(r)))
+        assert(AdminRoute.fromHash("#/admin").contains(AdminRoute.Dashboard))
+        assert(AdminRoute.fromHash("#/unknown").isEmpty)
       }
 
       "AdminTranslations renders EN & CS cleanly with zero missing-key markers" in {
@@ -510,7 +510,7 @@ class BackofficeUiSpec extends Test[Any]:
           for
             i18n    <- AdminTranslations.init(Language.En)
             sfState <- I18n.let(i18n.handle)(StorefrontState.init(sfClient, i18n))
-            boState <- BackofficeState.init(boClient, i18n, AdminRoute.Catalog, onDataMutated = () => sfState.refreshCatalog.andThen(sfState.settled))
+            boState <- BackofficeState.init(boClient, i18n, AdminRoute.Catalog)
             boUi    <- I18n.let(i18n.handle)(BackofficeApp.render(boState))
             _       <- I18n.let(i18n.handle)(boState.login("manager@printshop.cz", "staff1234"))
             _       <- I18n.let(i18n.handle)(boState.navigate(AdminRoute.Catalog))
@@ -521,11 +521,13 @@ class BackofficeUiSpec extends Test[Any]:
             // 1. Disable a showcase listing -> disappears from storefront listings while category stays enabled
             scTarget = cat0.showcases.values.head
             _       <- I18n.let(i18n.handle)(boState.upsertShowcaseListing(scTarget.copy(enabled = false)))
+            _       <- I18n.let(i18n.handle)(sfState.refreshCatalog.andThen(sfState.settled))
             list1   <- sfState.listingsRef.get
 
             // 2. Disable another product category -> its showcase also disappears from storefront listings
             catTarget = cat0.categories.values.find(_.id != scTarget.categoryId).get
             _       <- I18n.let(i18n.handle)(boState.upsertCategory(catTarget.copy(enabled = false)))
+            _       <- I18n.let(i18n.handle)(sfState.refreshCatalog.andThen(sfState.settled))
             list2   <- sfState.listingsRef.get
 
             // 3. Disable a material, finish, printing method, and rule
@@ -547,6 +549,7 @@ class BackofficeUiSpec extends Test[Any]:
             // 4. Re-enable showcase & category -> restored on storefront
             _       <- I18n.let(i18n.handle)(boState.upsertShowcaseListing(scTarget.copy(enabled = true)))
             _       <- I18n.let(i18n.handle)(boState.upsertCategory(catTarget.copy(enabled = true)))
+            _       <- I18n.let(i18n.handle)(sfState.refreshCatalog.andThen(sfState.settled))
             list3   <- sfState.listingsRef.get
           yield {
             assert(list0.size == 15)
@@ -596,20 +599,6 @@ class BackofficeUiSpec extends Test[Any]:
             resumedA  <- reloaded.auth.get
             resumedO  <- reloaded.orders.get
 
-            // 2b. The unified SPA booting into the storefront resumes auth but defers staff data to the first navigate
-            deferred  <- BackofficeState.init(
-                           boClient,
-                           i18n,
-                           initialRoute = AdminRoute.Orders,
-                           savedSession = savedTok,
-                           onSessionPersist = persist,
-                           loadRouteData = false,
-                         )
-            deferredA <- deferred.auth.get
-            deferredO <- deferred.orders.get
-            _         <- I18n.let(i18n.handle)(deferred.navigate(AdminRoute.Orders, syncHash = false))
-            loadedO   <- deferred.orders.get
-
             // 3. Logout revokes the session and clears persisted token
             _         <- I18n.let(i18n.handle)(reloaded.logout)
             afterOut  <- storedRef.get
@@ -637,7 +626,6 @@ class BackofficeUiSpec extends Test[Any]:
             assert(savedTok.isDefined)
             assert(resumedA.map(_.employee.email.value).contains("admin@printshop.cz"))
             assert(resumedO.nonEmpty)
-            assert(deferredA.isDefined && deferredO.isEmpty && loadedO.nonEmpty)
             assert(afterOut.isEmpty)
             assert(staleAuth.isEmpty)
             assert(cleared.isEmpty)
