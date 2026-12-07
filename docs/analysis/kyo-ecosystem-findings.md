@@ -39,6 +39,9 @@ Kyo sources.
 | 19 | core | **DX** | `Clock.TimeControl.set` sleeps 100 ms of wall-clock time per call by default | Low |
 | 20 | kyo-kernel | **Bug?** | JMH (`jmh-core`, generators → `asm`, `commons-math3`, `jopt-simple`) is a compile-scope dependency, so it ships in every Kyo app | Low |
 | 21 | kyo-ui | **Bug + Gap** | `maxHeight(Length.Auto)` emits invalid `max-height: auto` (no way to lift a max size); no inset `shadow`; no `dvh` / value fallbacks | Low |
+| 22 | all `*_sjs1_3` | **Bug** | Every Scala.js POM declares `locales-full-currencies-db` + `scala-java-time-tzdb` in compile scope (~9.4 MB raw / ~1.4 MB gzip undroppable bloat) | High |
+| 23 | kyo-kernel | **Gap** | No way to strip or compact `Frame` source-snippet string literals in production Scala.js builds (975 KB raw / 129 KB gzip) | Medium |
+| 24 | kyo-schema | **DX / Perf** | `kyo-schema` + derived JSON codecs are the largest remaining Scala.js bundle contributor (4.11 MB raw / 483 KB gzip) | Medium |
 
 What worked very well is listed at the end — worth saying upstream too.
 
@@ -288,6 +291,52 @@ itself (`BackofficeUiSpec`).
 `maxWidth` / `maxHeight`, add an `inset` parameter to `shadow`, add `dvh` / `svh` / `rem` units, and offer a
 `Style.raw(prop, value)` escape hatch that is appended (not merged), which would also cover fallbacks.
 
+## 22. All `kyo-*_sjs1_3` POMs pull full CLDR locales DB and IANA TZDB into compile scope — **Bug** (verified in POMs)
+
+Every published `kyo-*_sjs1_3:1.0.0-RC7` artifact — including `kyo-data`, `kyo-kernel`, `kyo-scheduler`,
+`kyo-stats-registry`, `kyo-ui` and `kyo-schema` — unconditionally declares all four of these in compile scope:
+
+- `io.github.cquiroz:scala-java-time_sjs1_3:2.7.0`
+- `io.github.cquiroz:scala-java-time-tzdb_sjs1_3:2.7.0`
+- `io.github.cquiroz:scala-java-locales_sjs1_3:1.5.4`
+- `io.github.cquiroz:locales-full-currencies-db_sjs1_3:1.5.4`
+
+Because `java.util.Locale` initialization registers the CLDR provider and `java.time` zone lookups reference the
+TZDB provider, Scala.js **cannot** dead-code-eliminate either database. Every Kyo Scala.js application silently
+ships **~9.4 MB raw / ~1.4 MB gzip** of locale and timezone tables (`locales-full-currencies-db` alone was 8.77 MB
+raw / 1.29 MB gzip — 38.6% of our baseline storefront bundle; `scala-java-time-tzdb` was 0.64 MB raw / 104 KB
+gzip). Excluding both and substituting `locales-minimal-en_us-db` cut our `fullLinkJS` bundle nearly in half
+(`22.72 MB → 11.83 MB` raw, `3.56 MB → 1.91 MB` gzip). See
+[storefront-js-bundle-size.md](storefront-js-bundle-size.md).
+
+**Workaround:** globally exclude `locales-full-currencies-db_sjs1_3` and `scala-java-time-tzdb_sjs1_3` in
+`SharedJsModule.mapDependencies` (`build.mill`) and add `io.github.cquiroz::locales-minimal-en_us-db::1.5.4`.
+**Suggestion:** move `locales-full-currencies-db` and `scala-java-time-tzdb` to `Test` scope in Kyo's shared
+`jsSettings`, and scope `scala-java-time` / `scala-java-locales` only to modules that actually need them. Both
+upstream libraries explicitly recommend letting downstream apps choose the minimal or custom DB they need.
+
+## 23. kyo-kernel: no way to strip or compact `Frame` source snippets for Scala.js — **Gap** (verified)
+
+Kyo's `Frame` macros embed compile-time source file paths and code snippets at every effect call site. In our
+`fullLinkJS` storefront bundle, **5,302 `Frame` string literals** accounted for **975 KB raw / 129 KB gzip** —
+over 10% of the bundle once CLDR/TZDB are excluded. In browser SPAs, JS source maps already provide file/line
+stack traces, so shipping full Scala source snippets in minified JS is pure payload overhead.
+
+**Suggestion:** add a compile-time switch (e.g. `-Xmacro-settings:kyo.frame=minimal|off` or a compiler flag) that
+either omits source snippets (keeping only `file:line`) or emits a singleton empty `Frame` for production JS
+builds.
+
+## 24. kyo-schema: Scala.js bundle footprint of derived JSON codecs — **DX / Perf** (measured)
+
+Attribution of `fullLinkJS` via `main.js.map` shows `kyo-schema` + derived JSON codecs at **4.11 MB raw / 483 KB
+gzip** (`kyo-schema` runtime 740 KB; `CatalogCodecs` 972 KB; `PricingCodecs` 878 KB; `OrderingCodecs` 409 KB;
+etc.), making it the largest remaining contributor after removing CLDR/TZDB. Much of this reflects a large domain
+model, so it needs a small isolated reproducer before filing an upstream issue.
+
+**Suggestion:** verify with a minimal reproducer how much of the generated JS is `Schema` metadata/AST nodes
+(docs, annotations, validation trees) retained even when only JSON encoding/decoding is used vs. macro-inlined
+boilerplate per case class, and consider a leaner JSON-only derivation path if metadata retention is significant.
+
 ---
 
 ## What worked well (worth telling upstream)
@@ -312,6 +361,6 @@ itself (`BackofficeUiSpec`).
 - [ ] Propose `AtomicRef.update` / `modify` (#10) and documenting `-Wvalue-discard` (#2).
 - [ ] Contribute a "Coming from ZIO" page (#12, #16, #18).
 - [ ] File a kyo-ui issue for `max-height: auto` + missing `Length.None` / inset shadow / `dvh` (#21).
-- [ ] Measure the Scala.js footprint of derived kyo-schema codecs before reporting anything: after the rewrite the
-      production SPA grew +6.4% gzipped (3.05 → 3.25 MB) while the storefront-only calculator shrank −1.2%, which
-      points at codec size but is not yet attributed.
+- [ ] File a PR/issue to move `locales-full-currencies-db` and `scala-java-time-tzdb` out of compile scope in `kyo-*_sjs1_3` POMs (#22).
+- [ ] Open an RFC/issue for stripping or compacting `Frame` source snippets in production Scala.js builds (#23).
+- [ ] Build a minimal Scala.js reproducer for `kyo-schema-json` derived codec size (#24 — now attributed at 4.11 MB raw / 483 KB gzip in [storefront-js-bundle-size.md](storefront-js-bundle-size.md)) to isolate metadata retention vs. macro expansion before filing.
