@@ -1,5 +1,40 @@
--- Artwork bounded context: artwork submissions with immutable revision history & preflight reports.
--- Binary print files live in BlobStorage (local FS / S3); rows only hold metadata + storage keys.
+-- Artwork bounded context: staged uploads, artwork submissions with immutable revision history & preflight reports.
+-- Binary print files live in BlobStorage (local FS / GCS); rows only hold blob keys + verified metadata, never URLs.
+
+-- Files announced by their owner and waiting to be claimed by a submission. Bytes sent through the API arrive as
+-- parts (staging/<id>.part<n>) and are assembled into staging/<id>; direct uploads land there straight away and are
+-- moved to staging/<id>.claimed (out of the client's reach) to be verified when claimed. Rows are inserted once and
+-- then only change state by compare-and-set (UPDATE … WHERE state/next_part/verified_* = expected).
+CREATE TABLE artwork.staged_uploads (
+    id               TEXT        PRIMARY KEY CHECK (id ~ '^upl_[0-9a-f]{32}$'),
+    owner_kind       TEXT        NOT NULL CHECK (owner_kind IN ('Guest', 'Customer', 'Staff')),
+    owner_ref        TEXT        NOT NULL,
+    purpose          TEXT        NOT NULL CHECK (purpose IN ('Original', 'Preview')),
+    file_name        TEXT        NOT NULL,
+    declared_size    BIGINT      NOT NULL CHECK (declared_size > 0),
+    -- How the bytes travel: through the API in parts of part_size bytes, or straight to the store
+    transfer         TEXT        NOT NULL CHECK (transfer IN ('ThroughApi', 'Direct')),
+    -- Part size agreed when the upload began (a later policy change never re-splits an upload in flight)
+    part_size        BIGINT      CHECK (part_size > 0),
+    state            TEXT        NOT NULL CHECK (state IN ('Receiving', 'Received', 'Claiming')),
+    -- While receiving: how many parts (0 until next_part) are stored
+    next_part        INT         CHECK (next_part >= 0),
+    -- What verification established about the whole file (received or being claimed)
+    verified_format  TEXT,
+    verified_size    BIGINT      CHECK (verified_size > 0),
+    verified_sha256  TEXT        CHECK (verified_sha256 ~ '^[0-9a-f]{64}$'),
+    created_at       TIMESTAMPTZ NOT NULL,
+    expires_at       TIMESTAMPTZ NOT NULL,
+    CONSTRAINT staged_uploads_transfer_ck CHECK ((transfer = 'ThroughApi') = (part_size IS NOT NULL)),
+    CONSTRAINT staged_uploads_state_ck CHECK (
+        (state = 'Receiving') = (next_part IS NOT NULL)
+        AND (state IN ('Received', 'Claiming')) = (verified_format IS NOT NULL)
+        AND (verified_format IS NULL) = (verified_size IS NULL)
+        AND (verified_size IS NULL) = (verified_sha256 IS NULL)
+    )
+);
+CREATE INDEX staged_uploads_owner_idx ON artwork.staged_uploads (owner_kind, owner_ref);
+CREATE INDEX staged_uploads_expires_idx ON artwork.staged_uploads (expires_at);
 
 CREATE TABLE artwork.submissions (
     id                TEXT        PRIMARY KEY,
@@ -30,12 +65,16 @@ CREATE TABLE artwork.revisions (
     artwork_id                    TEXT        NOT NULL REFERENCES artwork.submissions (id) ON DELETE CASCADE,
     revision_number               INT         NOT NULL CHECK (revision_number >= 1),
     file_name                     TEXT        NOT NULL,
-    mime_type                     TEXT        NOT NULL,
-    size_bytes                    BIGINT      NOT NULL CHECK (size_bytes > 0),
-    storage_key                   TEXT        NOT NULL,
-    checksum_sha256               TEXT,
-    download_url                  TEXT,
-    preview_url                   TEXT,
+    -- The print original (format detected from its content)
+    original_key                  TEXT        NOT NULL,
+    original_format               TEXT        NOT NULL,
+    original_size                 BIGINT      NOT NULL CHECK (original_size > 0),
+    original_sha256               TEXT        NOT NULL CHECK (original_sha256 ~ '^[0-9a-f]{64}$'),
+    -- Optional separate preview image: all four columns or none
+    preview_key                   TEXT,
+    preview_format                TEXT,
+    preview_size                  BIGINT      CHECK (preview_size > 0),
+    preview_sha256                TEXT        CHECK (preview_sha256 ~ '^[0-9a-f]{64}$'),
     -- Specs extracted from the file
     resolution_dpi                INT         NOT NULL,
     trim_width_mm                 NUMERIC     NOT NULL,
@@ -48,7 +87,12 @@ CREATE TABLE artwork.revisions (
     -- NULL when the revision has no preflight report; its checks live in preflight_checks
     preflight_evaluated_at        TIMESTAMPTZ,
     uploaded_at                   TIMESTAMPTZ NOT NULL,
-    PRIMARY KEY (artwork_id, revision_number)
+    PRIMARY KEY (artwork_id, revision_number),
+    CONSTRAINT revisions_preview_ck CHECK (
+        (preview_key IS NULL) = (preview_format IS NULL)
+        AND (preview_format IS NULL) = (preview_size IS NULL)
+        AND (preview_size IS NULL) = (preview_sha256 IS NULL)
+    )
 );
 
 CREATE TABLE artwork.preflight_checks (
