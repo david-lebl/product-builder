@@ -1,7 +1,26 @@
 package mpbuilder.shared
 
+/** A lowercase hex SHA-256 digest (64 characters). */
+opaque type Sha256Digest = String
+object Sha256Digest:
+  private val Pattern = "^[0-9a-f]{64}$".r
+
+  def apply(raw: String): Validation[String, Sha256Digest] =
+    val normalized = raw.trim.toLowerCase
+    if Pattern.matches(normalized) then Validation.succeed(normalized)
+    else Validation.fail(s"Invalid SHA-256 digest: '$raw'")
+
+  def unsafe(raw: String): Sha256Digest = raw
+
+  extension (d: Sha256Digest) def value: String = d
+
+  given CanEqual[Sha256Digest, Sha256Digest] = CanEqual.derived
+
 /** Pure, cross-platform (JVM + Scala.js) SHA-256 (FIPS 180-4).
-  * Scala.js has no `java.security.MessageDigest`, so checksums of uploaded blobs use this.
+  *
+  * Scala.js has no `java.security.MessageDigest`, so blob checksums use this. [[Sha256.State]] is an immutable,
+  * incremental hasher: streamed uploads fold their chunks into it (`state.update(bytes)`) without ever holding the
+  * whole file.
   */
 object Sha256:
 
@@ -16,66 +35,93 @@ object Sha256:
     0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
   )
 
-  def digest(input: Array[Byte]): Array[Byte] =
-    val bitLen    = input.length.toLong * 8L
-    val padLen    = ((input.length + 9 + 63) / 64) * 64
-    val padded    = new Array[Byte](padLen)
-    System.arraycopy(input, 0, padded, 0, input.length)
-    padded(input.length) = 0x80.toByte
-    var i = 0
-    while i < 8 do
-      padded(padLen - 1 - i) = ((bitLen >>> (8 * i)) & 0xff).toByte
-      i += 1
+  private val InitialHash: IArray[Int] =
+    IArray(0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19)
 
-    var h0 = 0x6a09e667; var h1 = 0xbb67ae85; var h2 = 0x3c6ef372; var h3 = 0xa54ff53a
-    var h4 = 0x510e527f; var h5 = 0x9b05688c; var h6 = 0x1f83d9ab; var h7 = 0x5be0cd19
+  /** Immutable incremental SHA-256 state: the chaining value, the bytes of an incomplete block and the total length.
+    * `update` never mutates the receiver (it works on private copies), so a `State` can be shared and folded freely.
+    */
+  final class State private[Sha256] (private[Sha256] val hash: IArray[Int], pending: IArray[Byte], val length: Long):
 
-    val w      = new Array[Int](64)
-    var offset = 0
-    while offset < padLen do
-      var j = 0
-      while j < 16 do
-        val b = offset + j * 4
-        w(j) = ((padded(b) & 0xff) << 24) | ((padded(b + 1) & 0xff) << 16) | ((padded(b + 2) & 0xff) << 8) | (padded(b + 3) & 0xff)
-        j += 1
-      while j < 64 do
-        val s0 = Integer.rotateRight(w(j - 15), 7) ^ Integer.rotateRight(w(j - 15), 18) ^ (w(j - 15) >>> 3)
-        val s1 = Integer.rotateRight(w(j - 2), 17) ^ Integer.rotateRight(w(j - 2), 19) ^ (w(j - 2) >>> 10)
-        w(j) = w(j - 16) + s0 + w(j - 7) + s1
-        j += 1
+    def update(bytes: Array[Byte]): State = update(bytes, 0, bytes.length)
 
-      var a = h0; var b = h1; var c = h2; var d = h3
-      var e = h4; var f = h5; var g = h6; var h = h7
-      var t = 0
-      while t < 64 do
-        val s1    = Integer.rotateRight(e, 6) ^ Integer.rotateRight(e, 11) ^ Integer.rotateRight(e, 25)
-        val ch    = (e & f) ^ (~e & g)
-        val temp1 = h + s1 + ch + K(t) + w(t)
-        val s0    = Integer.rotateRight(a, 2) ^ Integer.rotateRight(a, 13) ^ Integer.rotateRight(a, 22)
-        val maj   = (a & b) ^ (a & c) ^ (b & c)
-        val temp2 = s0 + maj
-        h = g; g = f; f = e; e = d + temp1
-        d = c; c = b; b = a; a = temp1 + temp2
-        t += 1
+    def update(bytes: Array[Byte], offset: Int, len: Int): State =
+      if len <= 0 then this
+      else
+        val h     = java.util.Arrays.copyOf(hash.asInstanceOf[Array[Int]], 8)
+        val block = new Array[Byte](64)
+        val w     = new Array[Int](64)
+        var fill  = pending.length
+        var i     = 0
+        while i < fill do
+          block(i) = pending(i)
+          i += 1
+        var pos = offset
+        val end = offset + len
+        while pos < end do
+          val n = math.min(64 - fill, end - pos)
+          System.arraycopy(bytes, pos, block, fill, n)
+          fill += n
+          pos += n
+          if fill == 64 then
+            compress(h, block, w)
+            fill = 0
+        State(IArray.unsafeFromArray(h), IArray.unsafeFromArray(java.util.Arrays.copyOf(block, fill)), length + len)
 
-      h0 += a; h1 += b; h2 += c; h3 += d
-      h4 += e; h5 += f; h6 += g; h7 += h
-      offset += 64
+    /** The digest of every byte folded in so far (the state itself stays usable). */
+    def digest: Sha256Digest =
+      val bitLen  = length * 8L
+      val padLen  = (if pending.length < 56 then 56 else 120) - pending.length
+      val padding = new Array[Byte](padLen + 8)
+      padding(0) = 0x80.toByte
+      var i = 0
+      while i < 8 do
+        padding(padLen + 7 - i) = ((bitLen >>> (8 * i)) & 0xff).toByte
+        i += 1
+      val finalState = update(padding)
+      val chars      = "0123456789abcdef"
+      val sb         = new StringBuilder(64)
+      finalState.hash.foreach { word =>
+        var shift = 28
+        while shift >= 0 do
+          sb.append(chars.charAt((word >>> shift) & 0x0f))
+          shift -= 4
+      }
+      Sha256Digest.unsafe(sb.toString)
 
-    val out = new Array[Byte](32)
-    val hs  = Array(h0, h1, h2, h3, h4, h5, h6, h7)
-    var k   = 0
-    while k < 8 do
-      out(k * 4) = ((hs(k) >>> 24) & 0xff).toByte
-      out(k * 4 + 1) = ((hs(k) >>> 16) & 0xff).toByte
-      out(k * 4 + 2) = ((hs(k) >>> 8) & 0xff).toByte
-      out(k * 4 + 3) = (hs(k) & 0xff).toByte
-      k += 1
-    out
+  val empty: State = State(InitialHash, IArray.empty[Byte], 0L)
 
-  def hex(input: Array[Byte]): String =
-    val bytes = digest(input)
-    val chars = "0123456789abcdef"
-    val sb    = new StringBuilder(64)
-    bytes.foreach(b => sb.append(chars.charAt((b >>> 4) & 0x0f)).append(chars.charAt(b & 0x0f)))
-    sb.toString
+  def digest(input: Array[Byte]): Sha256Digest = empty.update(input).digest
+
+  /** Hex digest of `input` (kept as plain `String` for non-blob callers such as migration checksums). */
+  def hex(input: Array[Byte]): String = digest(input).value
+
+  /** One SHA-256 compression round over `block` (64 bytes) into `h` (mutated; callers own both arrays). */
+  private def compress(h: Array[Int], block: Array[Byte], w: Array[Int]): Unit =
+    var j = 0
+    while j < 16 do
+      val b = j * 4
+      w(j) = ((block(b) & 0xff) << 24) | ((block(b + 1) & 0xff) << 16) | ((block(b + 2) & 0xff) << 8) | (block(b + 3) & 0xff)
+      j += 1
+    while j < 64 do
+      val s0 = Integer.rotateRight(w(j - 15), 7) ^ Integer.rotateRight(w(j - 15), 18) ^ (w(j - 15) >>> 3)
+      val s1 = Integer.rotateRight(w(j - 2), 17) ^ Integer.rotateRight(w(j - 2), 19) ^ (w(j - 2) >>> 10)
+      w(j) = w(j - 16) + s0 + w(j - 7) + s1
+      j += 1
+
+    var a = h(0); var b = h(1); var c = h(2); var d = h(3)
+    var e = h(4); var f = h(5); var g = h(6); var hh = h(7)
+    var t = 0
+    while t < 64 do
+      val s1    = Integer.rotateRight(e, 6) ^ Integer.rotateRight(e, 11) ^ Integer.rotateRight(e, 25)
+      val ch    = (e & f) ^ (~e & g)
+      val temp1 = hh + s1 + ch + K(t) + w(t)
+      val s0    = Integer.rotateRight(a, 2) ^ Integer.rotateRight(a, 13) ^ Integer.rotateRight(a, 22)
+      val maj   = (a & b) ^ (a & c) ^ (b & c)
+      val temp2 = s0 + maj
+      hh = g; g = f; f = e; e = d + temp1
+      d = c; c = b; b = a; a = temp1 + temp2
+      t += 1
+
+    h(0) += a; h(1) += b; h(2) += c; h(3) += d
+    h(4) += e; h(5) += f; h(6) += g; h(7) += hh

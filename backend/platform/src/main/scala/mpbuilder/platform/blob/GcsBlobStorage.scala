@@ -3,14 +3,14 @@ package blob
 
 import com.google.auth.oauth2.GoogleCredentials
 import com.google.cloud.NoCredentials
-import com.google.cloud.storage.{BlobId, BlobInfo, Storage, StorageException, StorageOptions}
+import com.google.cloud.storage.{Blob, BlobId, Storage, StorageException, StorageOptions}
+import com.google.cloud.storage.BlobInfo as GcsBlobInfo
 import kyo.*
 import mpbuilder.shared.*
 
 import java.io.ByteArrayInputStream
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Path}
-import scala.jdk.CollectionConverters.*
 
 /** Configuration for [[GcsBlobStorage]].
   *
@@ -36,92 +36,104 @@ final case class GcsBlobConfig(
       s"credentialsJson=${credentialsJson.fold("-")(_ => "***")}, " +
       s"endpoint=${endpoint.getOrElse("-")})"
 
-/** Google Cloud Storage `BlobStorage` adapter.
+/** Google Cloud Storage [[BlobStorage]] adapter. Objects live under `keyPrefix` (if any) inside `bucket`; the
+  * content type is the object's `Content-Type`.
   *
-  * Keys are validated by [[BlobStorage.validateKey]] and optionally stored under `keyPrefix` inside `bucket`.
-  * The logical (unprefixed) key is preserved in [[StoredBlob.key]] and `publicUrl`.
-  * SHA-256 checksums are persisted as custom object metadata (`sha256`) alongside the GCS object's `Content-Type`.
+  *   - `put` streams into a resumable upload session (`storage.writer`) and commits it with `close()` only once the
+  *     body completed. When the body fails or the fiber is interrupted the session is abandoned unclosed, so the
+  *     object never appears (GCS expires the incomplete session).
+  *   - `open` pins the generation it stat-ed and streams it through a `ReadChannel` the stream itself opens and closes.
+  *   - `copy` / `move` are server-side rewrites (`move` = rewrite with the new `Content-Type`, then delete the source).
   */
 final class GcsBlobStorage(
     storage: Storage,
     bucket: String,
     keyPrefix: Option[String] = None,
-    publicBaseUrl: Option[String] = None,
-    maxBytes: Long = BlobStorage.DefaultMaxBytes,
 ) extends BlobStorage:
+  import ByteChannels.blocking
 
   private val normalizedPrefix: Option[String] =
     keyPrefix.map(_.trim.stripPrefix("/").stripSuffix("/")).filter(_.nonEmpty)
 
-  private def objectName(key: String): String =
-    normalizedPrefix.fold(key)(p => s"$p/$key")
+  private def blobId(key: BlobKey): BlobId =
+    BlobId.of(bucket, normalizedPrefix.fold(key.value)(p => s"$p/${key.value}"))
 
-  private def publicUrlFor(key: String): Option[String] =
-    publicBaseUrl.map(base => s"${base.stripSuffix("/")}/$key")
-
-  /** Runs blocking GCS SDK I/O, mapping exceptions to [[BlobError.StorageFailure]]. */
   private def io[A](thunk: => A)(using Frame): A < (Sync & Abort[BlobError]) =
-    Sync.defer(Abort.catching[Exception](thunk)).mapAbort(GcsBlobStorage.toBlobError)
+    blocking(GcsBlobStorage.toBlobError)(thunk)
 
-  override def put(key: String, bytes: Chunk[Byte], mimeType: String)(using Frame): StoredBlob < (Async & Abort[BlobError]) =
+  private def gcsInfo(key: BlobKey, contentType: MediaType): GcsBlobInfo =
+    GcsBlobInfo.newBuilder(blobId(key)).setContentType(contentType.value).build()
+
+  /** The live object, `None` when missing. */
+  private def lookup(key: BlobKey)(using Frame): Option[Blob] < (Sync & Abort[BlobError]) =
+    io(Option(storage.get(blobId(key))).filter(_.exists()))
+
+  private def toInfo(key: BlobKey, blob: Blob): BlobInfo =
+    val contentType = Option(blob.getContentType).flatMap(MediaType(_).toOption).getOrElse(MediaType.OctetStream)
+    BlobInfo(key, contentType, ByteSize.fromBytes(Option(blob.getSize).fold(0L)(_.longValue)))
+
+  override def put(key: BlobKey, contentType: MediaType, body: ByteStream)(using Frame): BlobInfo < (Async & Abort[BlobError]) =
     for
-      k    <- BlobStorage.validateKey(key).orAbort
-      _    <- Effects.failWhen(bytes.size.toLong > maxBytes)(BlobError.TooLarge(bytes.size.toLong, maxBytes))
-      meta  = BlobStorage.describe(k, bytes, mimeType, publicUrlFor(k))
-      _    <- io {
-                  val blobId = BlobId.of(bucket, objectName(k))
-                  val blobInfo = BlobInfo
-                    .newBuilder(blobId)
-                    .setContentType(meta.mimeType)
-                    .setMetadata(Map(GcsBlobStorage.Sha256MetadataKey -> meta.checksumSha256).asJava)
-                    .build()
-                  storage.create(blobInfo, bytes.toArray)
-                  ()
+      writer <- io {
+                  val w = storage.writer(gcsInfo(key, contentType))
+                  w.setChunkSize(GcsBlobStorage.UploadChunkSize)
+                  w
                 }
-    yield meta
+      // Deliberately no finaliser: closing the writer is what commits the object.
+      size   <- ByteChannels.drainInto(body, writer, GcsBlobStorage.toBlobError)
+      _      <- io(writer.close())
+    yield BlobInfo(key, contentType, ByteSize.fromBytes(size))
 
-  override def get(key: String)(using Frame): Option[BlobContent] < (Async & Abort[BlobError]) =
-    BlobStorage.validateKey(key).orAbort.map { k =>
-      io {
-        try
-          val blob = storage.get(BlobId.of(bucket, objectName(k)))
-          if blob == null || !blob.exists() then None
-          else
-            val arr   = blob.getContent()
-            val bytes = Chunk.from(arr)
-            val mime  = Option(blob.getContentType).filter(_.nonEmpty).getOrElse("application/octet-stream")
-            val sha = Option(blob.getMetadata)
-              .flatMap(m => Option(m.get(GcsBlobStorage.Sha256MetadataKey)))
-              .filter(_.nonEmpty)
-              .getOrElse(Sha256.hex(arr))
-            Some(BlobContent(StoredBlob(k, mime, bytes.size.toLong, sha, publicUrlFor(k)), bytes))
-        catch
-          case e: StorageException if e.getCode == 404 => None
-      }
-    }
+  override def stat(key: BlobKey)(using Frame): Option[BlobInfo] < (Async & Abort[BlobError]) =
+    lookup(key).map(_.map(toInfo(key, _)))
 
-  override def delete(key: String)(using Frame): Unit < (Async & Abort[BlobError]) =
-    BlobStorage.validateKey(key).orAbort.map { k =>
-      io {
-        storage.delete(BlobId.of(bucket, objectName(k)))
-        ()
-      }
-    }
+  override def open(key: BlobKey)(using Frame): Option[BlobContent] < (Async & Abort[BlobError]) =
+    lookup(key).map(_.map { blob =>
+      val pinned = BlobId.of(blob.getBucket, blob.getName, blob.getGeneration)
+      BlobContent(
+        toInfo(key, blob),
+        ByteChannels.readStream(
+          io {
+            val r = storage.reader(pinned)
+            r.setChunkSize(ByteChannels.ReadChunkSize)
+            r
+          },
+          GcsBlobStorage.toBlobError,
+        ),
+      )
+    })
+
+  override def copy(from: BlobKey, to: BlobKey)(using Frame): BlobInfo < (Async & Abort[BlobError]) =
+    rewrite(from, Storage.CopyRequest.of(blobId(from), blobId(to))).map(toInfo(to, _))
+
+  override def move(from: BlobKey, to: BlobKey, contentType: MediaType)(using Frame): BlobInfo < (Async & Abort[BlobError]) =
+    val request = Storage.CopyRequest.newBuilder().setSource(blobId(from)).setTarget(gcsInfo(to, contentType)).build()
+    for
+      moved <- rewrite(from, request)
+      _     <- (if from == to then () else delete(from)): Unit < (Async & Abort[BlobError])
+    yield toInfo(to, moved)
+
+  override def delete(key: BlobKey)(using Frame): Unit < (Async & Abort[BlobError]) =
+    io(storage.delete(blobId(key))).unit
+
+  /** Server-side rewrite (run to completion); `NotFound(from)` when the source is missing. */
+  private def rewrite(from: BlobKey, request: Storage.CopyRequest)(using Frame): Blob < (Async & Abort[BlobError]) =
+    io {
+      try Some(storage.copy(request).getResult)
+      catch case e: StorageException if e.getCode == 404 => None
+    }.someOrFail(BlobError.NotFound(from))
 
 object GcsBlobStorage:
 
-  val Sha256MetadataKey: String = "sha256"
+  /** Resumable upload chunk: bytes buffered in memory before each upload request. */
+  val UploadChunkSize: Int = 8 * 1024 * 1024
 
   /** Initializes a GCS [[Storage]] client from `config` and registers cleanup with the enclosing [[Scope]]. */
-  def make(
-      config: GcsBlobConfig,
-      publicBaseUrl: Option[String] = None,
-      maxBytes: Long = BlobStorage.DefaultMaxBytes,
-  )(using Frame): GcsBlobStorage < (Sync & Scope & Abort[BlobError]) =
+  def make(config: GcsBlobConfig)(using Frame): GcsBlobStorage < (Sync & Scope & Abort[BlobError]) =
     for
       storage <- Sync.defer(Abort.catching[Exception](buildStorage(config))).mapAbort(toBlobError)
       _       <- Scope.ensure(Sync.defer(Abort.catching[Exception](storage.close())).unit.ignore)
-    yield new GcsBlobStorage(storage, config.bucket, config.keyPrefix, publicBaseUrl, maxBytes)
+    yield new GcsBlobStorage(storage, config.bucket, config.keyPrefix)
 
   private def buildStorage(config: GcsBlobConfig): Storage =
     val builder = StorageOptions.newBuilder()
