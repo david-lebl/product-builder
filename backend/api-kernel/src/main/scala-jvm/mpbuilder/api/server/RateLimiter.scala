@@ -20,9 +20,11 @@ final case class RateLimit(
 
 /** The server's budgets (plain Scala: edit and redeploy). */
 object RateLimit:
-  /** Artwork uploads (each stores up to the largest file limit). */
+  /** Artwork uploads: announcements and parts alike (one part stores up to `ArtworkStoragePolicy.uploadPartSize`,
+    * 8 MiB by default — so a client may send ~1.5 GiB per window, the server ~47 GiB).
+    */
   val uploads: RateLimit =
-    RateLimit(perClientMaxRequests = 20, globalMaxRequests = 600, windowSeconds = 600, trustProxyHeaders = false)
+    RateLimit(perClientMaxRequests = 200, globalMaxRequests = 6000, windowSeconds = 600, trustProxyHeaders = false)
 
   /** Guest sessions (`POST /storefront/session`): every one is a database row until it expires. */
   val guestSessions: RateLimit =
@@ -36,7 +38,7 @@ final class FixedWindowCounter(maxRequests: Int, windowMillis: Long):
 
   /** Counts a request for `key` at `nowMillis`; `false` = budget exhausted for the current window. */
   def tryAcquire(key: String, nowMillis: Long): Boolean =
-    if windows.size > 50_000 then windows.values.removeIf(w => nowMillis - w.start >= windowMillis)
+    if windows.size > 50_000 then { val _ = windows.values.removeIf(w => nowMillis - w.start >= windowMillis) }
     val counted = windows.compute(
       key,
       (_, existing) =>

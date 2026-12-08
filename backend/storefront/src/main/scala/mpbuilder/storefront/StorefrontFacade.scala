@@ -185,7 +185,27 @@ trait StorefrontFacade:
       orderId: OrderId,
   ): PaymentInstructions < (Async & Abort[StorefrontError])
 
-  /** Uploads draft artwork owned by the session's shopper; signed-in B2B customers get the B2B storage limits. */
+  /** Stages an upload of exactly `size` bytes owned by the session's shopper and says where to send them; the size
+    * is checked against the shopper's limit (B2B limits for signed-in active B2B customers) before any byte is sent.
+    */
+  def beginUpload(
+      sessionToken: SessionToken,
+      purpose: UploadPurpose,
+      fileName: NonEmptyString,
+      size: ByteSize,
+  ): UploadTicket < (Async & Abort[StorefrontError])
+
+  /** Receives `part` of one of the session shopper's staged uploads (see `ArtworkService.receiveUpload`: parts in
+    * order, each of its exact size; the last one assembles and verifies the whole file).
+    */
+  def receiveUpload(
+      sessionToken: SessionToken,
+      uploadId: UploadId,
+      part: PartNumber,
+      body: ByteStream,
+  ): UploadProgress < (Async & Abort[StorefrontError])
+
+  /** Claims `payload.file`'s staged uploads as a draft artwork of the session's shopper. */
   def uploadDraftArtwork(
       sessionToken: SessionToken,
       componentKey: ComponentKey,
@@ -220,21 +240,12 @@ trait StorefrontFacade:
       note: Option[String],
   ): OrderView < (Async & Abort[StorefrontError])
 
-  def reuploadOrderArtworkPayload(
-      sessionToken: SessionToken,
-      orderId: OrderId,
-      artworkId: ArtworkId,
-      payload: ArtworkUploadPayload,
-  ): ArtworkSubmissionView < (Async & Abort[StorefrontError])
-
+  /** Claims `payload.file`'s staged uploads as a new revision of one of the customer's order artworks. */
   def reuploadOrderArtwork(
       sessionToken: SessionToken,
       orderId: OrderId,
       artworkId: ArtworkId,
-      fileName: NonEmptyString,
-      resolutionDpi: Int = 300,
-      bleedMm: Int = 3,
-      colorSpace: ColorSpace = ColorSpace.CMYK,
+      payload: ArtworkUploadPayload,
   ): ArtworkSubmissionView < (Async & Abort[StorefrontError])
 
 final class StorefrontFacadeLive(
@@ -813,6 +824,29 @@ final class StorefrontFacadeLive(
                   )
     yield instr
 
+  override def beginUpload(
+      sessionToken: SessionToken,
+      purpose: UploadPurpose,
+      fileName: NonEmptyString,
+      size: ByteSize,
+  ): UploadTicket < (Async & Abort[StorefrontError]) =
+    for
+      ctx    <- resolve(sessionToken)
+      ticket <- artworkService
+                  .beginUpload(BeginUploadCmd(UploadOwner.Shopper(ctx.shopper), purpose, fileName, size, uploaderOf(ctx.customer)))
+                  .mapAbort(StorefrontError.ArtworkFailure.apply)
+    yield ticket
+
+  override def receiveUpload(
+      sessionToken: SessionToken,
+      uploadId: UploadId,
+      part: PartNumber,
+      body: ByteStream,
+  ): UploadProgress < (Async & Abort[StorefrontError]) =
+    resolveShopper(sessionToken).map { shopper =>
+      artworkService.receiveUpload(uploadId, UploadOwner.Shopper(shopper), part, body).mapAbort(StorefrontError.ArtworkFailure.apply)
+    }
+
   override def uploadDraftArtwork(
       sessionToken: SessionToken,
       componentKey: ComponentKey,
@@ -836,6 +870,7 @@ final class StorefrontFacadeLive(
                      extractedSpecs = payload.extractedSpecs(trimSize, pageCnt),
                      requirement = Some(req),
                      uploader = uploaderOf(ctx.customer),
+                     uploadedBy = UploadOwner.Shopper(ctx.shopper),
                    )
                  )
                  .mapAbort(StorefrontError.ArtworkFailure.apply)
@@ -879,7 +914,7 @@ final class StorefrontFacadeLive(
       existingOpt   = existingList.find(_.componentKey == componentKey)
       res <- existingOpt match
                case Some(existing) =>
-                 reuploadOrderArtworkPayload(sessionToken, orderId, existing.id, payload)
+                 reuploadOrderArtwork(sessionToken, orderId, existing.id, payload)
                case None =>
                  val comp     = line.product.component(componentKey)
                  val expPages = line.product.expectedArtworkPages(componentKey)
@@ -898,6 +933,7 @@ final class StorefrontFacadeLive(
                                   extractedSpecs = payload.extractedSpecs(trimSize, pageCnt),
                                   requirement = Some(req),
                                   uploader = uploaderOf(Some(customer)),
+                                  uploadedBy = customerUploads(customer),
                                 )
                               )
                               .mapAbort(StorefrontError.ArtworkFailure.apply)
@@ -918,7 +954,7 @@ final class StorefrontFacadeLive(
       updated  <- orderService.updateLineProductionNote(orderId, lineId, note, actor).mapAbort(StorefrontError.OrderFailure.apply)
     yield updated
 
-  override def reuploadOrderArtworkPayload(
+  override def reuploadOrderArtwork(
       sessionToken: SessionToken,
       orderId: OrderId,
       artworkId: ArtworkId,
@@ -952,32 +988,11 @@ final class StorefrontFacadeLive(
                         extractedSpecs = payload.extractedSpecs(trimSize, pageCnt),
                         requirement = Some(req),
                         uploader = uploaderOf(Some(customer)),
+                        uploadedBy = customerUploads(customer),
                       )
                     )
                     .mapAbort(StorefrontError.ArtworkFailure.apply)
     yield updated
-
-  override def reuploadOrderArtwork(
-      sessionToken: SessionToken,
-      orderId: OrderId,
-      artworkId: ArtworkId,
-      fileName: NonEmptyString,
-      resolutionDpi: Int,
-      bleedMm: Int,
-      colorSpace: ColorSpace,
-  ): ArtworkSubmissionView < (Async & Abort[StorefrontError]) =
-    reuploadOrderArtworkPayload(
-      sessionToken = sessionToken,
-      orderId = orderId,
-      artworkId = artworkId,
-      payload = ArtworkUploadPayload(
-        fileName = fileName,
-        resolutionDpi = resolutionDpi,
-        bleedMm = bleedMm,
-        colorSpace = colorSpace,
-        sizeBytes = 6_400_000L,
-      ),
-    )
 
   // ── Private Helpers ────────────────────────────────────────────────────────
 
@@ -1216,6 +1231,10 @@ final class StorefrontFacadeLive(
 
   private def uploaderOf(customer: Option[CustomerView]): Uploader =
     if customer.exists(_.isActiveB2b) then Uploader.B2b else Uploader.Standard
+
+  /** The owner of a signed-in customer's staged uploads. */
+  private def customerUploads(customer: CustomerView): UploadOwner =
+    UploadOwner.Shopper(Shopper.Customer(customer.id))
 
   private def cartLine(shopper: Shopper, lineId: OrderLineId): CartLine < (Async & Abort[StorefrontError]) =
     cartService.getCart(shopper).map(_.flatMap(_.lines.find(_.lineId == lineId)))

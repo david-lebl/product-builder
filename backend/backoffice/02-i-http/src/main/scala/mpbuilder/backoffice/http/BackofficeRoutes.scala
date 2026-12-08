@@ -7,7 +7,8 @@ import api.BackofficeApiCodecs.given
 import kyo.*
 import mpbuilder.api.ApiConventions
 import mpbuilder.api.server.ApiServer.*
-import mpbuilder.artwork.ArtworkSubmissionView
+import mpbuilder.api.{BeginUploadRequest, UploadInstruction, UploadReceipt}
+import mpbuilder.artwork.{ArtworkSubmissionView, PartNumber, UploadId}
 import mpbuilder.catalog.*
 import mpbuilder.customers.*
 import mpbuilder.identity.*
@@ -19,7 +20,13 @@ import mpbuilder.shared.*
   * Every route except login requires `Authorization: Bearer <staff SessionToken>`; role checks
   * (Operator / Prepress / Manager / Admin) are enforced by the facade.
   */
-final class BackofficeRoutes private[backoffice] (f: BackofficeFacade):
+final class BackofficeRoutes private[backoffice] (
+    f: BackofficeFacade,
+    /** Applied to the upload routes — announcing a file and receiving its parts (rate limiting). */
+    uploadFilter: HttpFilter.Passthrough[Nothing],
+    /** Size of upload parts (`ArtworkStoragePolicy.uploadPartSize`): the most of a refused part's body read to drop. */
+    uploadPartSize: ByteSize,
+):
   import BackofficeRoutes.{given, *}
 
   private def run[A](v: => A < (Async & Abort[BackofficeError]))(using Frame): A < (Async & Abort[Failure]) =
@@ -38,7 +45,7 @@ final class BackofficeRoutes private[backoffice] (f: BackofficeFacade):
       case None        => Abort.fail(Failure(BackofficeError.Unauthenticated()))
 
   val handlers: Seq[HttpHandler[?, ?, ?]] =
-    authRoutes ++ dashboardRoutes ++ ordersRoutes ++ artworkRoutes ++ catalogRoutes ++ pricingRoutes ++ customersRoutes ++ staffRoutes ++ settingsRoutes
+    authRoutes ++ dashboardRoutes ++ ordersRoutes ++ uploadRoutes ++ artworkRoutes ++ catalogRoutes ++ pricingRoutes ++ customersRoutes ++ staffRoutes ++ settingsRoutes
 
   private def authRoutes: Seq[HttpHandler[?, ?, ?]] = Seq(
     HttpRoute.postRaw(base / "auth" / "login")
@@ -124,6 +131,31 @@ final class BackofficeRoutes private[backoffice] (f: BackofficeFacade):
       .handler(req => authed(req.fields.authorization)(t => ok(f.addOrderInternalNote(t, req.fields.orderId, req.fields.body.text)))),
   )
 
+  private def uploadRoutes: Seq[HttpHandler[?, ?, ?]] = Seq(
+    HttpRoute.postRaw(base / "uploads")
+      .authorization.request(_.bodyJson[BeginUploadRequest])
+      .filter(uploadFilter)
+      .response(_.bodyJson[UploadInstruction].status(HttpStatus.Created)).apiErrors
+      .doc(Tags.Artwork, "Announce a file (exact size, checked against the staff limit) and get where to send its bytes")
+      .handler { req =>
+        val r = req.fields.body
+        authed(req.fields.authorization) { t =>
+          run(f.beginUpload(t, r.purpose, r.fileName, r.sizeBytes))
+            .map(ticket => HttpResponse.created(UploadInstruction.of(ticket, BackofficeApi.uploadParts)))
+        }
+      },
+    HttpRoute.putRaw(base / "uploads" / Capture[UploadId]("uploadId") / "parts" / Capture[PartNumber]("part"))
+      .authorization.request(_.bodyStream)
+      .filter(uploadFilter)
+      .response(_.bodyJson[UploadReceipt]).apiErrors
+      .doc(Tags.Artwork, "Send one part (raw application/octet-stream bytes) of a staged upload; the last part completes and verifies it")
+      .handler(req =>
+        consumingBody(req.fields.body, uploadPartSize) { body =>
+          authed(req.fields.authorization)(t => ok(f.receiveUpload(t, req.fields.uploadId, req.fields.part, body).map(UploadReceipt.of)))
+        }
+      ),
+  )
+
   private def artworkRoutes: Seq[HttpHandler[?, ?, ?]] = Seq(
     HttpRoute.getRaw(base / "orders" / Capture[OrderId]("orderId") / "artwork")
       .authorization
@@ -148,12 +180,12 @@ final class BackofficeRoutes private[backoffice] (f: BackofficeFacade):
     HttpRoute.postRaw(base / "orders" / Capture[OrderId]("orderId") / "artwork" / Capture[ArtworkId]("artworkId") / "revisions")
       .authorization.request(_.bodyJson[StaffArtworkUploadPayload])
       .response(_.bodyJson[ArtworkSubmissionView]).apiErrors
-      .doc(Tags.Artwork, "Upload a corrected revision on behalf of the customer")
+      .doc(Tags.Artwork, "Claim staged uploads as a corrected revision on behalf of the customer")
       .handler(req => authed(req.fields.authorization)(t => ok(f.uploadStaffArtworkRevision(t, req.fields.orderId, req.fields.artworkId, req.fields.body)))),
     HttpRoute.postRaw(base / "orders" / Capture[OrderId]("orderId") / "artwork")
       .authorization.request(_.bodyJson[StaffOrderLineArtworkRequest])
       .response(_.bodyJson[ArtworkSubmissionView]).apiErrors
-      .doc(Tags.Artwork, "Upload artwork for an order line")
+      .doc(Tags.Artwork, "Claim staged uploads as an order line's artwork (or its new revision)")
       .handler(req => authed(req.fields.authorization)(t => ok(f.uploadStaffOrderLineArtwork(t, req.fields.orderId, req.fields.body.lineIndex, req.fields.body.componentKey, req.fields.body.payload)))),
     HttpRoute.postRaw(base / "orders" / Capture[OrderId]("orderId") / "artwork" / Capture[ArtworkId]("artworkId") / "preflight")
       .authorization
@@ -422,6 +454,8 @@ object BackofficeRoutes:
 
   private given HttpCodec[OrderId]          = opaqueCodec(OrderId(_), _.value)
   private given HttpCodec[ArtworkId]        = opaqueCodec(ArtworkId(_), _.value)
+  private given HttpCodec[UploadId]         = opaqueCodec(UploadId(_), _.value)
+  private given HttpCodec[PartNumber]       = opaqueCodec(PartNumber.parse, _.value.toString)
   private given HttpCodec[CategoryId]       = opaqueCodec(CategoryId(_), _.value)
   private given HttpCodec[MaterialId]       = opaqueCodec(MaterialId(_), _.value)
   private given HttpCodec[FinishId]         = opaqueCodec(FinishId(_), _.value)
@@ -440,6 +474,12 @@ object BackofficeRoutes:
   final case class Forbidden(message: String, error: BackofficeError)    extends Failure derives Schema
   final case class NotFound(message: String, error: BackofficeError)     extends Failure derives Schema
   final case class Conflict(message: String, error: BackofficeError)     extends Failure derives Schema
+  final case class Gone(message: String, error: BackofficeError)         extends Failure derives Schema
+  final case class PayloadTooLarge(message: String, error: BackofficeError)      extends Failure derives Schema
+  final case class UnsupportedMediaType(message: String, error: BackofficeError) extends Failure derives Schema
+  final case class UnprocessableEntity(message: String, error: BackofficeError)  extends Failure derives Schema
+  final case class TooManyRequests(message: String, error: BackofficeError)      extends Failure derives Schema
+  final case class ServiceUnavailable(message: String, error: BackofficeError)   extends Failure derives Schema
 
   object Failure:
     def apply(e: BackofficeError): Failure =
@@ -448,6 +488,12 @@ object BackofficeRoutes:
         case 403 => Forbidden(e.message, e)
         case 404 => NotFound(e.message, e)
         case 409 => Conflict(e.message, e)
+        case 410 => Gone(e.message, e)
+        case 413 => PayloadTooLarge(e.message, e)
+        case 415 => UnsupportedMediaType(e.message, e)
+        case 422 => UnprocessableEntity(e.message, e)
+        case 429 => TooManyRequests(e.message, e)
+        case 503 => ServiceUnavailable(e.message, e)
         case _   => BadRequest(e.message, e)
 
   extension [In, Out, E](route: HttpRoute[In, Out, E])
@@ -458,6 +504,13 @@ object BackofficeRoutes:
         .error[Forbidden](HttpStatus.Forbidden)
         .error[NotFound](HttpStatus.NotFound)
         .error[Conflict](HttpStatus.Conflict)
+        .error[Gone](HttpStatus.Gone)
+        .error[PayloadTooLarge](HttpStatus.PayloadTooLarge)
+        .error[UnsupportedMediaType](HttpStatus.UnsupportedMediaType)
+        .error[UnprocessableEntity](HttpStatus.UnprocessableEntity)
+        .error[TooManyRequests](HttpStatus.TooManyRequests)
+        .error[ServiceUnavailable](HttpStatus.ServiceUnavailable)
 
   /** Public constructor for composition roots: routes over any `BackofficeFacade`. */
-  def apply(facade: BackofficeFacade): BackofficeRoutes = new BackofficeRoutes(facade)
+  def apply(facade: BackofficeFacade, uploadFilter: HttpFilter.Passthrough[Nothing], uploadPartSize: ByteSize): BackofficeRoutes =
+    new BackofficeRoutes(facade, uploadFilter, uploadPartSize)

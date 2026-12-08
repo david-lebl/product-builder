@@ -86,16 +86,23 @@ class SampleEndToEndShowcaseSpec extends Test[Any]:
         artSvc <- Env.get[ArtworkService]
         reqOpt  = DomainBridges.toPreflightRequirement(rollupCQ.configuration.product, ComponentKey.Main)
         artId   = ArtworkId.unsafe("art-rollup-main-1")
+        guest   = Shopper.Guest(GuestId.unsafe("guest-1"))
+        ticket <- artSvc.beginUpload(
+                    BeginUploadCmd(
+                      UploadOwner.Shopper(guest),
+                      UploadPurpose.Original,
+                      NonEmptyString.unsafe("rollup-banner-100x200.pdf"),
+                      UploadFixtures.sizeOf(UploadFixtures.pdf),
+                      Uploader.B2b,
+                    )
+                  )
+        _      <- UploadFixtures.sendParts(ticket, UploadFixtures.pdf)(artSvc.receiveUpload(ticket.id, UploadOwner.Shopper(guest), _, _))
         artSub <- artSvc.upload(
                     UploadArtworkCmd(
                       artworkId = artId,
-                      owner = ArtworkOwner.Draft(Shopper.Guest(GuestId.unsafe("guest-1"))),
+                      owner = ArtworkOwner.Draft(guest),
                       componentKey = ComponentKey.Main,
-                      file = FileUpload(
-                        NonEmptyString.unsafe("rollup-banner-100x200.pdf"),
-                        NonEmptyString.unsafe("application/pdf"),
-                        12_500_000L,
-                      ),
+                      file = FileUpload(ticket.id),
                       extractedSpecs = ExtractedFileSpecs(
                         resolutionDpi = 180, // >= 150 DPI for large format!
                         trimSize = Dimension2D.unsafeMm(1000, 2000),
@@ -106,6 +113,7 @@ class SampleEndToEndShowcaseSpec extends Test[Any]:
                       ),
                       requirement = reqOpt,
                       uploader = Uploader.B2b,
+                      uploadedBy = UploadOwner.Shopper(guest),
                     )
                   )
         artApproved <- artSvc.approve(artId, SampleManufacturing.empPrepressId)

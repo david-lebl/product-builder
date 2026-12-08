@@ -44,18 +44,14 @@ final case class ExchangeRateQuote(
     rate: BigDecimal,
 )
 
-// ── Artwork Upload Payload (In-Memory / URL-Backed) ──────────────────────────
+// ── Artwork Upload Payload ───────────────────────────────────────────────────
 
-/** Transport-neutral file payload for customer artwork upload (draft or order line).
-  * Carries URL references (`downloadUrl`, `previewUrl`) rather than binary blobs so the
-  * same contract works both in-memory (browser object/data URLs) and with future AWS S3 presigned URLs.
+/** Customer artwork submission (draft or order line): the staged uploads to claim (`file`, see
+  * `StorefrontFacade.beginUpload`) plus the print specifications the client measured. The file's name, format and
+  * size come from the verified upload, never from this payload.
   */
 final case class ArtworkUploadPayload(
-    fileName: NonEmptyString,
-    mimeType: NonEmptyString = NonEmptyString.unsafe("application/pdf"),
-    sizeBytes: Long = 2_400_000L,
-    downloadUrl: Option[NonEmptyString] = None,
-    previewUrl: Option[NonEmptyString] = None,
+    file: FileUpload,
     resolutionDpi: Int = 300,
     bleedMm: Int = 3,
     colorSpace: ColorSpace = ColorSpace.CMYK,
@@ -64,8 +60,6 @@ final case class ArtworkUploadPayload(
     hasUnflattenedTransparency: Boolean = false,
     trimSizeOverride: Option[Dimension2D] = None,
 ):
-  def file: FileUpload = FileUpload(fileName, mimeType, sizeBytes, downloadUrl, previewUrl)
-
   def extractedSpecs(trimSize: Dimension2D, pageCount: Int): ExtractedFileSpecs =
     ExtractedFileSpecs(
       resolutionDpi = resolutionDpi,

@@ -420,15 +420,8 @@ class BackofficeFacadeSpec extends Test[Any]:
         // 3. List order artworks and re-upload corrected revision for ChangesRequested artwork
         arts0   <- sf.listOrderArtworks(tok, ord2.id)
         art0     = arts0.head
-        art1    <- sf.reuploadOrderArtwork(
-                     sessionToken = tok,
-                     orderId = ord2.id,
-                     artworkId = art0.id,
-                     fileName = NonEmptyString.unsafe("printshoppro-a5-flyers-cmyk-v2.pdf"),
-                     resolutionDpi = 300,
-                     bleedMm = 3,
-                     colorSpace = ColorSpace.CMYK,
-                   )
+        upload  <- UploadFixtures.pdfPayload(sf, tok, "printshoppro-a5-flyers-cmyk-v2.pdf", pageCount = None)
+        art1    <- sf.reuploadOrderArtwork(tok, ord2.id, art0.id, upload)
       yield {
         assert(updated.billingAddress.street.value == "Na Příkopě 22")
         assert(updated.shippingAddresses.size == 2)
@@ -455,16 +448,14 @@ class BackofficeFacadeSpec extends Test[Any]:
         art0      = arts0.head
 
         // 2. Staff uploads a prepress-fixed revision onto existing artwork -> increments revision & passes preflight
+        fixedPdf <- UploadFixtures.stageStaff(bo, tok, fileName = "prepress-fixed-v3.pdf")
+        fixedSvg <- UploadFixtures.stageStaff(bo, tok, UploadFixtures.svgPreview, UploadPurpose.Preview, "preview.svg")
         fixedRev <- bo.uploadStaffArtworkRevision(
                       token = tok,
                       orderId = ord2Id,
                       artworkId = art0.id,
                       payload = StaffArtworkUploadPayload(
-                        fileName = NonEmptyString.unsafe("prepress-fixed-v3.pdf"),
-                        mimeType = NonEmptyString.unsafe("application/pdf"),
-                        sizeBytes = 3_200_000L,
-                        downloadUrl = Some(NonEmptyString.unsafe(DataUrl.encode("application/pdf", Chunk.from("%PDF-1.7\n%%EOF".getBytes("UTF-8"))))),
-                        previewUrl = Some(NonEmptyString.unsafe("data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=")),
+                        file = FileUpload(fixedPdf, Some(fixedSvg)),
                         resolutionDpi = 300,
                         bleedMm = 3,
                         colorSpace = ColorSpace.CMYK,
@@ -477,28 +468,32 @@ class BackofficeFacadeSpec extends Test[Any]:
         rerun    <- bo.rerunArtworkPreflight(tok, ord2Id, art0.id)
 
         // 4. Staff uploads a new artwork directly onto an order line component
+        coverPdf <- UploadFixtures.stageStaff(bo, tok, fileName = "cover-spot-uv.pdf")
         added    <- bo.uploadStaffOrderLineArtwork(
                       token = tok,
                       orderId = ord2Id,
                       lineIndex = 0,
                       componentKey = ComponentKey.Cover,
-                      payload = StaffArtworkUploadPayload(
-                        fileName = NonEmptyString.unsafe("cover-spot-uv.pdf"),
-                        mimeType = NonEmptyString.unsafe("application/pdf"),
-                        sizeBytes = 1_500_000L,
-                        downloadUrl = Some(NonEmptyString.unsafe(DataUrl.encode("application/pdf", Chunk.from("%PDF-1.7\n%%EOF".getBytes("UTF-8"))))),
-                        resolutionDpi = 300,
-                        bleedMm = 3,
-                        colorSpace = ColorSpace.CMYK,
-                        pageCount = Some(2),
-                      ),
+                      payload = StaffArtworkUploadPayload(FileUpload(coverPdf), pageCount = Some(2)),
                     )
 
-        // 5. Customer detail artworks list now includes the newly uploaded cover artwork
+        // 5. A staff member's uploads are their own: another staff member cannot claim them
+        other    <- bo.loginStaff(SampleIdentity.prepressEmployeePrincipal.email, staffPass)
+        foreign  <- UploadFixtures.stageStaff(bo, other.session.token)
+        stolen   <- bo.uploadStaffArtworkRevision(tok, ord2Id, art0.id, StaffArtworkUploadPayload(FileUpload(foreign))).either
+
+        // 6. The seeded demo files are real bytes in the blob store
+        blobs    <- Env.get[BlobStorage]
+        seeded   <- Kyo.foreach(custDet.artworks.flatMap(_.artwork.latestRevision.file.storedFiles))(f => blobs.stat(f.key).map(f -> _))
+
+        // 7. Customer detail artworks list now includes the newly uploaded cover artwork
         custDet2 <- bo.getCustomerDetail(tok, SampleCustomers.printShopProId)
       yield {
         assert(custDet.artworks.nonEmpty)
-        assert(custDet.artworks.forall(e => e.orderNumber.value.nonEmpty && e.artwork.latestRevision.file.shareableUrl.startsWith("https://")))
+        assert(custDet.artworks.forall(_.orderNumber.value.nonEmpty))
+        assert(seeded.nonEmpty && seeded.forall((f, info) => info.exists(i => i.size == f.size && i.contentType == f.format.mediaType)))
+        assert(fixedRev.latestRevision.file.fileName.value == "prepress-fixed-v3.pdf")
+        assert(stolen == Left(BackofficeError.ArtworkFailure(ArtworkError.UploadNotFound(foreign))))
         assert(custDet.artworks.forall(e => e.artwork.createdAt != java.time.Instant.EPOCH))
         assert(fixedRev.revisionCount == art0.revisionCount + 1)
         assert(fixedRev.allRevisions.size == fixedRev.revisionCount)

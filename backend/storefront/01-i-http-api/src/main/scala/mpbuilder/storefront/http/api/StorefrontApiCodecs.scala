@@ -47,4 +47,3 @@ object StorefrontApiCodecs:
   given Schema[UpdateAddressesRequest]       = Schema.derived
   given Schema[DraftArtworkRequest]          = Schema.derived
   given Schema[OrderLineArtworkRequest]      = Schema.derived
-  given Schema[ReuploadArtworkRequest]       = Schema.derived
