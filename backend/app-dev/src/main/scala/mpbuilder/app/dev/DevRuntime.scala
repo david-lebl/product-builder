@@ -6,6 +6,7 @@ import mpbuilder.artwork.ArtworkStoragePolicy
 import mpbuilder.customers.CompanyRegistry
 import mpbuilder.customers.ares.AresCompanyRegistry
 import mpbuilder.customers.sample.SampleCompanyRegistry
+import mpbuilder.design.pdf.ProductionPdfRenderer
 import mpbuilder.notifications.NotificationSender
 import mpbuilder.notifications.templates.EmailNotificationRenderer
 import mpbuilder.platform.db.DbError
@@ -38,7 +39,8 @@ object DevRuntime:
           storagePolicy = policy,
           companyRegistry = registry,
           notificationRenderer = new EmailNotificationRenderer(cfg.branding),
-          notificationSender = notificationSender(cfg.mail)
+          notificationSender = notificationSender(cfg.mail),
+          pdfRenderer = blobs => new ProductionPdfRenderer(blobs, cfg.pdf)
         )
       }
       .map { rt =>
@@ -62,7 +64,8 @@ object DevRuntime:
         blobs = cfg.blobs,
         companyRegistry = registry,
         notificationRenderer = new EmailNotificationRenderer(cfg.branding),
-        notificationSender = notificationSender(cfg.mail)
+        notificationSender = notificationSender(cfg.mail),
+        pdfConfig = cfg.pdf
       )
       _ <-
         if cfg.seedDemoData then DemoSeeder.seedIfEmpty(svc.db, svc.identity, svc.blobs)

@@ -5,6 +5,7 @@ import kyo.test.Test
 import mpbuilder.platform.blob.GcsBlobConfig
 import mpbuilder.platform.db.DbConfig
 import mpbuilder.platform.mail.{SmtpConfig, SmtpSecurity}
+import mpbuilder.platform.pdf.{PdfEngineMode, PdfRendererConfig}
 
 import java.nio.file.Paths
 
@@ -138,5 +139,46 @@ class ConfigReadersSpec extends Test[Any]:
         assert(missingBucket.failure.exists(_.contains("GCS_BUCKET")))
         assert(unknownMode.failure.exists(_.contains("BLOB_STORAGE")))
         assert(bothCreds.failure.exists(_.contains("GCS_CREDENTIALS_FILE")))
+    }
+  }
+
+  "ConfigReaders.pdf" - {
+    "defaults to Auto mode and parses explicit Chromium/Ghostscript/ICC/Fonts settings" in {
+      for
+        defaultCfg <- Abort.run[String](ConfigReaders.pdf.parse(Map.empty))
+        customCfg  <- Abort.run[String](
+          ConfigReaders.pdf.parse(
+            Map(
+              "PDF_RENDERER"            -> "chromium",
+              "CHROME_BIN"              -> "/usr/bin/chromium",
+              "GS_BIN"                  -> "/usr/bin/gs",
+              "PDF_ICC_DIR"             -> "/etc/icc",
+              "PDF_FONTS_DIR"           -> "/etc/fonts/printcraft",
+              "PDF_REQUIRE_GHOSTSCRIPT" -> "true",
+              "PDF_ALLOW_REMOTE_FONTS"  -> "true",
+              "PDF_TIMEOUT_SECONDS"     -> "120"
+            )
+          )
+        )
+        invalid <- Abort.run[String](
+          ConfigReaders.pdf.parse(Map("PDF_RENDERER" -> "unknown", "PDF_TIMEOUT_SECONDS" -> "0"))
+        )
+      yield
+        assert(defaultCfg.value.contains(PdfRendererConfig()))
+        assert(
+          customCfg.value.contains(
+            PdfRendererConfig(
+              mode = PdfEngineMode.Chromium,
+              chromeBin = Some(Paths.get("/usr/bin/chromium")),
+              gsBin = Some(Paths.get("/usr/bin/gs")),
+              iccDir = Some(Paths.get("/etc/icc")),
+              fontsDir = Some(Paths.get("/etc/fonts/printcraft")),
+              requireGhostscript = true,
+              allowRemoteFonts = true,
+              timeoutSeconds = 120
+            )
+          )
+        )
+        assert(invalid.failure.exists(m => m.contains("PDF_RENDERER") && m.contains("PDF_TIMEOUT_SECONDS")))
     }
   }

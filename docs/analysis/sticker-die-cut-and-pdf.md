@@ -1,7 +1,7 @@
 # Design Studio — Die-Cut Stickers, Materials, 3D Preview & Print-PDF Pipeline
 
-> Status: **Phases 1–3 implemented** (core die-cut model, auto-contour tracer, Cut UI, server persistence on `Shopper` with PostgreSQL `design` schema, non-blocking background used-photo upload with SHA-256 dedup, immutable checkout snapshots, multi-RIP `ProductionProfiles` & `DesignProductionService` with `StubPdfRenderer`, customer low-res PNG preview isolation, and Backoffice multi-RIP PDF generation/download UI).
-> Next phases: Part 2 real JVM `PdfRenderer` adapter (`backend/design/02-o-pdf`: Chromium → Ghostscript PDF/X-4 CMYK → PDFBox spot-color cut/white layers & split packaging), plus optional Material & 3D preview.
+> Status: **Phases 1–4 implemented** (core die-cut model, auto-contour tracer, Cut UI, server persistence on `Shopper` with PostgreSQL `design` schema, non-blocking background used-photo upload with SHA-256 dedup, immutable checkout snapshots, multi-RIP `ProductionProfiles` & `DesignProductionService`, customer low-res PNG preview isolation, Backoffice multi-RIP PDF UI, and real JVM 3-stage PDF generator in `backend/design/02-o-pdf`: Headless Chromium / Pure-JVM PDFBox → Ghostscript CMYK/ICC → Apache PDFBox `/Separation` spot cut/white layers, OCGs, overprint, boxes, marks & split packaging).
+> Optional follow-ups: bundled OFL font TTFs & ECI ICC profiles in container image, Material & 3D preview, veraPDF CI check.
 
 This document analyses how to add **die-cut and kiss-cut sticker authoring** to Design Studio—supporting both parametric standard shapes and automatic contour generation from transparent images (without AI)—along with **material visualization (holographic, clear, metallic, glitter)**, **3D preview**, the **frontend vs. backend responsibility split**, and a concrete **print-ready PDF/X-4 pipeline** with spot-color cut lines and white ink underprint.
 

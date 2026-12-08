@@ -11,6 +11,7 @@ import mpbuilder.customers.ares.AresCompanyRegistry
 import mpbuilder.customers.db.CustomersDb
 import mpbuilder.design.{DesignProductionService, DesignService}
 import mpbuilder.design.db.DesignDb
+import mpbuilder.design.pdf.ProductionPdfRenderer
 import mpbuilder.identity.IdentityService
 import mpbuilder.identity.db.IdentityDb
 import mpbuilder.identity.wiring.IdentityWiring
@@ -22,6 +23,7 @@ import mpbuilder.notifications.templates.{BrandingSettings, EmailNotificationRen
 import mpbuilder.ordering.db.OrderingDb
 import mpbuilder.platform.db.*
 import mpbuilder.platform.mail.SmtpClient
+import mpbuilder.platform.pdf.PdfRendererConfig
 import mpbuilder.pricing.adapters.ManufacturingCapacityBridge
 import mpbuilder.pricing.db.PricingDb
 import mpbuilder.pricing.sample.{SampleAgreements, SampleCostSheets, SamplePricelist, SamplePromoCodes}
@@ -77,7 +79,8 @@ object PostgresRuntime:
       storagePolicy: ArtworkStoragePolicy,
       companyRegistry: CompanyRegistry,
       notificationRenderer: NotificationRenderer = new EmailNotificationRenderer(BrandingSettings()),
-      notificationSender: NotificationSender = NotificationSender.logging
+      notificationSender: NotificationSender = NotificationSender.logging,
+      pdfConfig: PdfRendererConfig = PdfRendererConfig()
   )(using Frame): PostgresServices < Sync =
     for
       bus           <- EventBus.init
@@ -98,7 +101,7 @@ object PostgresRuntime:
       val customers = CustomersDb.service(db, bus)
       // Bytes travel through the API (no store-issued presigned uploads yet).
       val artwork  = ArtworkDb.service(db, bus, blobs, storagePolicy, directUploads = None)
-      val design   = DesignDb.services(db, blobs, Some(bus))
+      val design   = DesignDb.services(db, blobs, Some(bus), renderer = new ProductionPdfRenderer(blobs, pdfConfig))
       val identity = IdentityWiring.postgres(db, customers, bus, notificationRenderer, notificationSender)
       val ids      = new PostgresIdSequence(db)
       PostgresServices(
@@ -163,7 +166,8 @@ object PostgresRuntime:
       companyRegistry: CompanyRegistry,
       notificationRenderer: NotificationRenderer,
       notificationSender: NotificationSender,
-      artworkPolicy: ArtworkStoragePolicy = ArtworkStoragePolicy.default
+      artworkPolicy: ArtworkStoragePolicy = ArtworkStoragePolicy.default,
+      pdfConfig: PdfRendererConfig = PdfRendererConfig()
   )(using Frame): PostgresServices < (Async & Scope & Abort[DbError | BlobError]) =
     for
       db          <- Database.init(dbConfig, migrationSets)
@@ -174,7 +178,8 @@ object PostgresRuntime:
         artworkPolicy,
         companyRegistry,
         notificationRenderer,
-        notificationSender
+        notificationSender,
+        pdfConfig
       )
     yield svc
 
@@ -190,7 +195,8 @@ object PostgresRuntime:
         notificationSender = cfg.mail.notificationSender {
           case ProdMailMode.Log        => None
           case ProdMailMode.Smtp(smtp) => Some(new SmtpClient(smtp))
-        }
+        },
+        pdfConfig = cfg.pdf
       ).mapAbort {
         case e: DbError   => e.message
         case e: BlobError => e.message
