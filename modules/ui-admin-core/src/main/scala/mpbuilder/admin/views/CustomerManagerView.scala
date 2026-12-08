@@ -464,6 +464,7 @@ object CustomerManagerView:
               )
 
             DataTable.render[CustomerView, CustomerId](
+              tableId = "customers",
               title = Some(t("adm-cust-title")),
               subtitle = Some(t("adm-cust-subtitle")),
               rows = allCustomers,

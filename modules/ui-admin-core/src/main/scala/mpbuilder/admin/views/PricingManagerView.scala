@@ -503,6 +503,7 @@ object PricingManagerView:
     )
 
     DataTable.render[PromoCode, DiscountCodeId](
+      tableId = "pricing.promoCodes",
       title = Some(span(if isCs then "Slevové kódy" else "Promo Codes")),
       rows = promos,
       rowKey = _.id,
@@ -848,6 +849,7 @@ object PricingManagerView:
 
       // Agreements Universal DataTable (side-split detail & create-in-detail)
       DataTable.render[CustomerPriceAgreement, String](
+        tableId = "pricing.agreements",
         title = Some(span(if isCs then "B2B cenové smlouvy" else "B2B Price Agreements")),
         rows = visibleAgreements,
         rowKey = agreementKey,
@@ -1091,6 +1093,7 @@ object PricingManagerView:
 
       // Full Pricelist Rate Entries DataTable
       DataTable.render[PricelistEntryRow, String](
+        tableId = "pricing.pricelistEntries",
         title = Some(span(if isCs then "Položky ceníků" else "Pricelist Rate Entries")),
         rows = allRows,
         rowKey = _.rowId,

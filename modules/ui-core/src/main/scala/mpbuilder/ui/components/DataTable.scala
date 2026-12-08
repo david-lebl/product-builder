@@ -15,7 +15,9 @@ import mpbuilder.ui.theme.AppTheme.Palette.*
   *     the left (`min-width: 0`) so descriptions wrap instead of pushing Search onto a new line;
   *     Search, extra controls, and Add button cleanly aligned on the right.
   *   - Single unified Master-Detail surface container (not two separate cards) with a draggable
-  *     and keyboard-accessible vertical resizable splitter (`mp-dt-splitter`) between Master & Detail.
+  *     and keyboard-accessible vertical resizable splitter (`mp-dt-splitter`) between Master & Detail; the chosen
+  *     ratio is kept per table (`tableId`) in the persisted [[SplitRatio]], so it survives row changes, views and
+  *     reloads.
   *   - Multi-select filters with NO counts:
   *       - `<= multiSelectThreshold` (default 5) options: checkbox toggles
   *       - `> multiSelectThreshold` options: searchable multi-select tag textfield + dropdown checklist
@@ -71,8 +73,7 @@ object DataTable:
       page: Int = 0,
       pageSize: Int = 10,
       selectedKey: Option[K] = None,
-      isCreating: Boolean = false,
-      splitPct: Int = 52
+      isCreating: Boolean = false
   )
 
   def makeState[K](
@@ -81,7 +82,12 @@ object DataTable:
   ): SignalRef[State[K]] < Sync =
     Signal.initRef(State[K](sort = defaultSort, pageSize = pageSize))
 
+  /** @param tableId
+    *   stable, page-unique id of this table (e.g. `orders.intake`), under which per-table UI preferences such as the
+    *   master/detail split ratio ([[SplitRatio]]) are remembered
+    */
   def render[T, K](
+      tableId: String,
       rows: List[T],
       rowKey: T => K,
       columns: List[Column[T]],
@@ -495,23 +501,27 @@ object DataTable:
       // Draggable & Keyboard-Accessible Resizable Splitter between Master and Detail
       val splitter: UI =
         if showDetailPane then
-          div
-            .cssClass("mp-dt-splitter")
-            .role("separator")
-            .tabIndex(0)
-            .aria("orientation", "vertical")
-            .aria("valuenow", st.splitPct.toString)
-            .aria("label", if isCs then "Změnit šířku panelů" else "Resize master and detail panes")
-            .data("mp-dt-splitter", "true")
-            .onKeyDown { ev =>
-              ev.key match
-                case UI.Keyboard.ArrowLeft  => state.updateAndGet(c => c.copy(splitPct = (c.splitPct - 5).max(28))).unit
-                case UI.Keyboard.ArrowRight => state.updateAndGet(c => c.copy(splitPct = (c.splitPct + 5).min(72))).unit
-                case UI.Keyboard.Home | UI.Keyboard.Enter => state.updateAndGet(_.copy(splitPct = 50)).unit
-                case _                                    => Kyo.unit
-            }(
-              div.cssClass("mp-dt-splitter-grip")()
-            )
+          SplitRatio.current(tableId).render { pct =>
+            div
+              .cssClass("mp-dt-splitter")
+              .role("separator")
+              .tabIndex(0)
+              .aria("orientation", "vertical")
+              .aria("valuemin", SplitRatio.MinPct.toString)
+              .aria("valuemax", SplitRatio.MaxPct.toString)
+              .aria("valuenow", pct.toString)
+              .aria("label", if isCs then "Změnit šířku panelů" else "Resize master and detail panes")
+              .data("mp-dt-splitter", tableId)
+              .onKeyDown { ev =>
+                ev.key match
+                  case UI.Keyboard.ArrowLeft                => SplitRatio.adjust(tableId, -SplitRatio.StepPct)
+                  case UI.Keyboard.ArrowRight               => SplitRatio.adjust(tableId, SplitRatio.StepPct)
+                  case UI.Keyboard.Home | UI.Keyboard.Enter => SplitRatio.reset(tableId)
+                  case _                                    => Kyo.unit
+              }(
+                div.cssClass("mp-dt-splitter-grip")()
+              )
+          }
         else UI.empty
 
       // Integrated Right Detail / Create Pane (scrollable single-column body on desktop; full-screen on mobile)
@@ -573,19 +583,17 @@ object DataTable:
                 )
             case _ => UI.empty
 
-      val safeSplit = st.splitPct.max(28).min(72)
-
       div.cssClass("mp-dt-root")(
         topToolbar,
         div
           .cssClass("mp-dt-split")
           .data("mp-dt-split-root", "true")(
-            div
-              .cssClass(if showDetailPane then "mp-dt-list-pane mp-dt-list-pane-split" else "mp-dt-list-pane")
-              .style(if showDetailPane then Style.flexBasis(safeSplit.pct) else Style.empty)
-              .data("mp-dt-master", "true")(
-                masterPaneContent
-              ),
+            if showDetailPane then
+              div
+                .cssClass("mp-dt-list-pane mp-dt-list-pane-split")
+                .data("mp-dt-master", "true")(masterPaneContent)
+                .style(SplitRatio.current(tableId).map(pct => Style.flexBasis(pct.pct)))
+            else div.cssClass("mp-dt-list-pane").data("mp-dt-master", "true")(masterPaneContent),
             splitter,
             sidePane
           )

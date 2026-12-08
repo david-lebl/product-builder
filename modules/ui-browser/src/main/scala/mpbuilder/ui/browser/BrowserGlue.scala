@@ -3,7 +3,7 @@ package mpbuilder.ui.browser
 import kyo.*
 import mpbuilder.identity.SessionToken
 import mpbuilder.shared.Language
-import mpbuilder.ui.components.FileDropRegistry
+import mpbuilder.ui.components.{FileDropRegistry, SplitRatio}
 import mpbuilder.ui.files.{BrowserPickedFile, PixelSize, UploadSource}
 import mpbuilder.ui.i18n.AppI18n
 import mpbuilder.ui.theme.{AppTheme, ThemeMode}
@@ -16,8 +16,9 @@ import scala.scalajs.js
   */
 object BrowserGlue:
 
-  val LangStorageKey         = "mpbuilder.lang"
-  val AdminSessionStorageKey = "mpbuilder.admin.session"
+  val LangStorageKey          = "mpbuilder.lang"
+  val AdminSessionStorageKey  = "mpbuilder.admin.session"
+  val SplitRatioStoragePrefix = "mpbuilder.dataTable.splitPct."
 
   def savedAdminSession: Option[SessionToken] =
     try Option(dom.window.localStorage.getItem(AdminSessionStorageKey)).flatMap(SessionToken(_).toOption)
@@ -54,20 +55,62 @@ object BrowserGlue:
       catch case _: Throwable => ()
     }
 
+  /** Drag / double-click handling for every `DataTable` `[data-mp-dt-splitter]` divider inside a
+    * `[data-mp-dt-split-root]` container. While dragging, the master pane's `flex-basis` is moved directly in the DOM;
+    * on release the ratio is committed to [[SplitRatio]] under the table's `tableId` (the splitter's
+    * `data-mp-dt-splitter` value) and persisted as `<SplitRatioStoragePrefix><tableId>`, so each table reopens with
+    * the split the user last chose for it.
+    */
   def installMasterDetailSplitter(): Unit =
+    import kyo.AllowUnsafe.embrace.danger
+    def run(eff: Unit < Sync): Unit = Sync.Unsafe.evalOrThrow(eff)
+
     val styleEl = dom.document.createElement("style")
     styleEl.textContent = "[data-mp-dt-splitter]{cursor:col-resize;user-select:none;touch-action:none;}"
     dom.document.head.appendChild(styleEl)
 
+    val saved =
+      try
+        val store = dom.window.localStorage
+        (0 until store.length).iterator
+          .flatMap(i => Option(store.key(i)))
+          .filter(_.startsWith(SplitRatioStoragePrefix))
+          .flatMap(k =>
+            Option(store.getItem(k)).flatMap(_.toIntOption).map(k.stripPrefix(SplitRatioStoragePrefix) -> _)
+          )
+          .toMap
+      catch case _: Throwable => Map.empty[String, Int]
+    if saved.nonEmpty then run(SplitRatio.restore(saved))
+    SplitRatio.persistWith { (key, pct) =>
+      try dom.window.localStorage.setItem(SplitRatioStoragePrefix + key, pct.toString)
+      catch case _: Throwable => ()
+    }
+
     var activeRoot: dom.HTMLElement   = null
     var activeMaster: dom.HTMLElement = null
+    var activeKey: String             = null
+    var draggedPct: Option[Double]    = None
+
+    /** The split root, master pane and `tableId` of the splitter under `target`. */
+    def splitOf(target: dom.EventTarget): Option[(dom.HTMLElement, dom.HTMLElement, String)] =
+      target match
+        case el: dom.Element =>
+          Option(el.closest("[data-mp-dt-splitter]")).flatMap { splitter =>
+            val key = splitter.getAttribute("data-mp-dt-splitter")
+            Option(splitter.closest("[data-mp-dt-split-root]")).flatMap(root =>
+              Option(root.querySelector("[data-mp-dt-master]"))
+                .map(m => (root.asInstanceOf[dom.HTMLElement], m.asInstanceOf[dom.HTMLElement], key))
+            )
+          }
+        case _ => None
 
     val onPointerMove: js.Function1[dom.PointerEvent, Unit] = ev =>
       if activeRoot != null && activeMaster != null then
         val rect = activeRoot.getBoundingClientRect()
         if rect.width > 0 then
           val rawPct  = ((ev.clientX - rect.left) / rect.width) * 100.0
-          val clamped = math.max(28.0, math.min(72.0, rawPct))
+          val clamped = math.max(SplitRatio.MinPct.toDouble, math.min(SplitRatio.MaxPct.toDouble, rawPct))
+          draggedPct = Some(clamped)
           activeMaster.style.setProperty("flex-basis", f"$clamped%.2f%%")
 
     val onPointerUp: js.Function1[dom.PointerEvent, Unit] = _ =>
@@ -76,33 +119,24 @@ object BrowserGlue:
         activeMaster = null
         dom.document.body.style.cursor = ""
         dom.document.body.style.asInstanceOf[js.Dynamic].userSelect = ""
+        val key = activeKey
+        activeKey = null
+        draggedPct.foreach(pct => run(SplitRatio.set(key, math.round(pct).toInt)))
+        draggedPct = None
 
     val onPointerDown: js.Function1[dom.PointerEvent, Unit] = ev =>
-      ev.target match
-        case el: dom.Element =>
-          val splitter = el.closest("[data-mp-dt-splitter]")
-          if splitter != null then
-            val root = splitter.closest("[data-mp-dt-split-root]")
-            if root != null then
-              val master = root.querySelector("[data-mp-dt-master]")
-              if master != null then
-                ev.preventDefault()
-                activeRoot = root.asInstanceOf[dom.HTMLElement]
-                activeMaster = master.asInstanceOf[dom.HTMLElement]
-                dom.document.body.style.cursor = "col-resize"
-                dom.document.body.style.asInstanceOf[js.Dynamic].userSelect = "none"
-        case _ => ()
+      splitOf(ev.target).foreach { (root, master, key) =>
+        ev.preventDefault()
+        activeRoot = root
+        activeMaster = master
+        activeKey = key
+        draggedPct = None
+        dom.document.body.style.cursor = "col-resize"
+        dom.document.body.style.asInstanceOf[js.Dynamic].userSelect = "none"
+      }
 
     val onDblClick: js.Function1[dom.MouseEvent, Unit] = ev =>
-      ev.target match
-        case el: dom.Element =>
-          val splitter = el.closest("[data-mp-dt-splitter]")
-          if splitter != null then
-            val root = splitter.closest("[data-mp-dt-split-root]")
-            if root != null then
-              val master = root.querySelector("[data-mp-dt-master]")
-              if master != null then master.asInstanceOf[dom.HTMLElement].style.setProperty("flex-basis", "50%")
-        case _ => ()
+      splitOf(ev.target).foreach((_, _, key) => run(SplitRatio.reset(key)))
 
     dom.document.addEventListener("pointerdown", onPointerDown)
     dom.window.addEventListener("pointermove", onPointerMove)
