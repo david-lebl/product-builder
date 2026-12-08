@@ -20,7 +20,7 @@ class DevConfigSpec extends Test[Any]:
         assert(cfg.companyRegistry == CompanyRegistryMode.Ares)
         assert(cfg.mail.mode == DevMailMode.Log)
         assert(cfg.mail.allowSuffixes.isEmpty)
-        assert(cfg.branding.storefrontUrl.isEmpty)
+        assert(cfg.branding.orderUrl(OrderPage.Guest("k")).contains("http://localhost:3000/#/order/k"))
         assert(cfg == MemoryConfig())
       }
     }

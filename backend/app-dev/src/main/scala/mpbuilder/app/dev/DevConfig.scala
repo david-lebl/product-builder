@@ -31,6 +31,13 @@ enum DevMailMode:
   case Smtp(config: SmtpConfig)
 
 private[dev] object DevConfigReaders:
+  /** The local storefront (`./scripts/dev.scala frontend-api`, port 3000), so dev e-mails — even ones only logged to the
+    * console — carry working order links (`#/account`, guest `#/order/<key>`). `STOREFRONT_URL` overrides it.
+    */
+  val DefaultStorefrontUrl = "http://localhost:3000/"
+
+  def branding(using Frame): EnvReader[BrandingSettings] = ConfigReaders.branding(Some(DefaultStorefrontUrl))
+
   def companyRegistry(using Frame): EnvReader[CompanyRegistryMode] =
     EnvReader.oneOf("COMPANY_REGISTRY", "ares")(
       "ares"   -> CompanyRegistryMode.Ares,
@@ -49,7 +56,7 @@ final case class MemoryConfig(
     http: HttpConfig = HttpConfig(),
     companyRegistry: CompanyRegistryMode = CompanyRegistryMode.Ares,
     mail: MailConfig[DevMailMode] = MailConfig(DevMailMode.Log),
-    branding: BrandingSettings = BrandingSettings()
+    branding: BrandingSettings = BrandingSettings(storefrontUrl = Some(DevConfigReaders.DefaultStorefrontUrl))
 )
 
 object MemoryConfig:
@@ -59,7 +66,7 @@ object MemoryConfig:
         ConfigReaders.http,
         DevConfigReaders.companyRegistry,
         DevConfigReaders.mail,
-        ConfigReaders.branding
+        DevConfigReaders.branding
       )
     )
 
@@ -75,7 +82,7 @@ final case class DevPostgresConfig(
     seedDemoData: Boolean = true,
     companyRegistry: CompanyRegistryMode = CompanyRegistryMode.Ares,
     mail: MailConfig[DevMailMode] = MailConfig(DevMailMode.Log),
-    branding: BrandingSettings = BrandingSettings()
+    branding: BrandingSettings = BrandingSettings(storefrontUrl = Some(DevConfigReaders.DefaultStorefrontUrl))
 )
 
 object DevPostgresConfig:
@@ -90,7 +97,7 @@ object DevPostgresConfig:
         EnvReader.withDefault("SEED_DEMO_DATA", true),
         DevConfigReaders.companyRegistry,
         DevConfigReaders.mail,
-        ConfigReaders.branding
+        DevConfigReaders.branding
       )
     )
 

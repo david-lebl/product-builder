@@ -99,7 +99,7 @@ variable is reported together at startup.
 | File-drop mail folder | `MAIL_DIR` | `./data/mail` | dev |
 | Sender & reply-to | `MAIL_FROM`, `MAIL_FROM_NAME`, `MAIL_REPLY_TO` | `orders@printcraft.demo` | all |
 | Recipient allow-list (staging) | `MAIL_ALLOW_SUFFIXES` (comma-separated, e.g. `@company.cz,tester@gmail.com`) | none (deliver to all) | all |
-| Storefront URL (order links in e-mails: `#/account`, guest `#/order/<key>`) | `STOREFRONT_URL` | none | all |
+| Storefront URL (order links in e-mails: `#/account`, guest `#/order/<key>`) | `STOREFRONT_URL` | prod: none (no links); dev: `http://localhost:3000/` (`scripts/dev.scala` passes its `--port`) | all |
 | SMTP server (when `MAIL=smtp`) | `SMTP_HOST` (required), `SMTP_PORT`, `SMTP_SECURITY` (`starttls`/`tls`/`plain`), `SMTP_USER`, `SMTP_PASSWORD` | port by security: 587 / 465 / 25 | all |
 
 ### Local e-mail inbox (Mailpit or file drop)

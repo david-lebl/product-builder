@@ -23,6 +23,9 @@ files and edit production notes under the same rules as account customers. Spec:
 - **notifications** (breaking): `OrderRef(number, page: OrderPage)` replaces `hasAccount`; `BrandingSettings.accountUrl`
   → `storefrontUrl` + `orderUrl(page)`; guest mails link to their order page, *keep this e-mail* note, artwork-change
   mail links to the upload page. The static demo passes its own URL so console e-mails carry working links.
+- **config**: `ConfigReaders.branding(defaultUrl)`; the dev entrypoints (`MemoryMain`, `DevPostgresMain`) default
+  `STOREFRONT_URL` to `http://localhost:3000/` and `scripts/dev.scala` passes its `--port`, so dev e-mails (also the
+  ones only logged to the server console) carry the order link. Production still has no default (no links).
 - **UI**: `AppRoute.OrderLink`, `OrderLinkView`, shared `OrderCard` (extracted from `AccountView`), `LinkedOrder`
   state loaded by a `Loaders.latest` key, order upload slots carry `OrderAccess`, checkout confirmation links guests
   to their order page; EN/CS translations.
@@ -41,7 +44,8 @@ files and edit production notes under the same rules as account customers. Spec:
 
 ## Issues Encountered
 
-- None notable.
+- Dev e-mails logged to the server console had no order link because `STOREFRONT_URL` was unset in dev;
+  fixed by the dev default above.
 
 ## Follow-up Items
 

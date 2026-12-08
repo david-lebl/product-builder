@@ -170,6 +170,8 @@ object ConfigReaders:
       )
     )
 
-  /** `STOREFRONT_URL` → the order links in customer e-mails (*My account*, or a guest order's own page). */
-  def branding(using Frame): EnvReader[BrandingSettings] =
-    EnvReader.optional[String]("STOREFRONT_URL").map(url => BrandingSettings(storefrontUrl = url))
+  /** `STOREFRONT_URL` → the order links in customer e-mails (*My account*, or a guest order's own page); without it
+    * (and without a `defaultUrl`) e-mails carry no links.
+    */
+  def branding(defaultUrl: Option[String] = None)(using Frame): EnvReader[BrandingSettings] =
+    EnvReader.optional[String]("STOREFRONT_URL").map(url => BrandingSettings(storefrontUrl = url.orElse(defaultUrl)))
