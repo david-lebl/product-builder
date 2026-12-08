@@ -59,9 +59,6 @@ object AdminMain extends KyoApp:
       client = BackofficeClient.fromFacade(rt.backoffice)
     yield Clients(client, BackofficeUploads.inProcess(client, PickedFileRegistry.slicer), blobs)
 
-  /** Installs delegated pointer-drag resizing (plus double-click 50/50 reset) on any
-    * Vaadin-style `[data-mp-dt-splitter]` divider inside a `[data-mp-dt-split-root]` container.
-    */
   private def installDocumentCss(): Unit =
     val styleEl = dom.document.createElement("style")
     styleEl.textContent = AppTheme.documentCss + AdminTheme.documentCss

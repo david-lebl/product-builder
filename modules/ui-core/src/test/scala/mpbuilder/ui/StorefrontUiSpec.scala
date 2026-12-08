@@ -9,7 +9,7 @@ import mpbuilder.sample.{SampleShowcaseRuntime, ShowcaseRuntime}
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
 import mpbuilder.ui.calculator.{CalculatorConfig, CalculatorView}
-import mpbuilder.ui.components.{CompanyLookup, LoadingIndicators, NetworkActivity, PriceMatrixView}
+import mpbuilder.ui.components.{CompanyLookup, LoadingIndicators, NetworkActivity, PriceMatrixView, SplitRatio}
 import mpbuilder.ui.configurator.*
 import mpbuilder.ui.i18n.{AppI18n, Translations}
 import mpbuilder.ui.storefront.*
@@ -952,6 +952,7 @@ class StorefrontUiSpec extends Test[Any]:
           menu    <- ActionMenu.Handle.make
           fullRef <- Signal.initRef[Option[String]](None)
           ui = DataTable.render[Row, String](
+            splitKey = "test.demo",
             title = Some(span("Demo Items")),
             subtitle = Some(span("A long wrapping description that should stay next to controls")),
             rows = sampleRows,
@@ -980,6 +981,16 @@ class StorefrontUiSpec extends Test[Any]:
           // 2. Select row r2 -> unified Master-Detail split with draggable splitter, scrollable detail body & Full View button
           _       <- dtState.updateAndGet(_.copy(selectedKey = Some("r2")))
           htmlSel <- renderHtml(ui, i18n)
+          // 2b. The table's split ratio is clamped, survives selecting another row, ignores other tables' ratios,
+          //     and reset restores the default
+          _        <- SplitRatio.set("test.demo", 63)
+          _        <- SplitRatio.set("test.other", 30)
+          _        <- dtState.updateAndGet(_.copy(selectedKey = Some("r1")))
+          htmlR63  <- renderHtml(ui, i18n)
+          _        <- SplitRatio.adjust("test.demo", 50)
+          htmlRMax <- renderHtml(ui, i18n)
+          _        <- SplitRatio.reset("test.demo")
+          htmlRDef <- renderHtml(ui, i18n)
           // 3. Create mode -> create form renders in detail pane
           _       <- dtState.updateAndGet(_.copy(selectedKey = None, isCreating = true))
           htmlNew <- renderHtml(ui, i18n)
@@ -1008,7 +1019,13 @@ class StorefrontUiSpec extends Test[Any]:
           assert(!htmlInit.contains("mp-dt-list-pane-split"))
           assert(htmlSel.contains("mp-dt-list-pane-split"))
           assert(htmlSel.contains("mp-dt-splitter"))
-          assert(htmlSel.contains("data-mp-dt-splitter"))
+          assert(htmlSel.contains("data-mp-dt-splitter=\"test.demo\""))
+          assert(htmlR63.contains("flex-basis: 63%") || htmlR63.contains("flex-basis:63%"), htmlR63)
+          assert(htmlR63.contains("aria-valuenow=\"63\""))
+          assert(htmlR63.contains("DETAIL:Alpha"))
+          assert(!htmlR63.contains("flex-basis: 30%") && !htmlR63.contains("flex-basis:30%"))
+          assert(htmlRMax.contains(s"aria-valuenow=\"${SplitRatio.MaxPct}\""))
+          assert(htmlRDef.contains(s"aria-valuenow=\"${SplitRatio.DefaultPct}\""))
           assert(htmlSel.contains("mp-dt-detail-pane"))
           assert(htmlSel.contains("mp-dt-detail-body"))
           assert(htmlSel.contains("Full View"))
