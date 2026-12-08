@@ -16,7 +16,9 @@ enough that people need to see something happening.
 **Wiring.** `NetworkActivity` (`modules/ui-core/.../components/NetworkActivity.scala`) is a DOM-free
 `Signal[Int]` counter. `HttpTransport.tracked(transport, activity)` wraps every exchange in `activity.track`. The
 counter goes down in a `Sync.ensure` finalizer, so failed, aborted and interrupted requests are released too.
-`HttpClients.activity` is the page-wide tracker used by every client built with the default transport. The hosts
+`HttpClients.activity` is the page-wide tracker used by every client built with the default transport. File
+uploads (`HttpClients.storefrontUploads` / `backofficeUploads`) are deliberately not counted: they show their own
+byte-level progress in the drop zone. The hosts
 (`Main.scala`, `AdminMain.scala`) pass `HttpClients.activity.inFlight` to `StorefrontApp.render` /
 `BackofficeApp.render` as `networkActivity`. When nothing is passed, no bar is rendered.
 

@@ -1,6 +1,8 @@
 # Streaming Artwork Uploads (binary transport, progress, streaming blob storage)
 
-**Status:** Analysis (2026-12-06). Nothing implemented yet. Branch: `feat/streaming-artwork-upload`.
+**Status:** Option B implemented (2026-12-07) as staged uploads in parts (see
+[backend-persistence-and-http-api.md §6](../backend-persistence-and-http-api.md) for the protocol and the upload
+client). The code sketches below are the original analysis, not the implementation.
 **Related:** [artwork-storage-limits.md](artwork-storage-limits.md) (policy, quotas, signed URLs — phase 1),
 [backend-persistence-and-http-api.md](../backend-persistence-and-http-api.md).
 
@@ -47,7 +49,7 @@ with constant memory, validating format, size and checksum on the fly.
 
 | Feature | Verdict |
 |---|---|
-| `.request(_.bodyStream)` → `Stream[Span[Byte], Async]` | ✅ Use it. Documented: *"Streaming request bodies are not subject to [`maxContentLength`]"* — so we must enforce the size cap ourselves |
+| `.request(_.bodyStream)` → `Stream[Span[Byte], Async]` | ✅ Use it. Documented: *"Streaming request bodies are not subject to [`maxContentLength`]"* — so we must enforce the size cap ourselves. **Correction (verified in `UnsafeServerDispatch` while implementing):** only `Transfer-Encoding: chunked` bodies stream; a `Content-Length` body (what browsers send) is buffered whole even on `bodyStream` routes and refused before routing when over `maxContentLength` — so the limit stays at the largest upload (`ApiHttpServer.maxRequestBytes`) |
 | `.request(_.bodyMultipart)` / `bodyMultipartStream` | ❌ **Not binary-safe.** `RouteUtil.parseMultipartStream`/`splitLines` decode bytes to a `String`, split on the boundary, `.trim` each section and re-encode as UTF-8 — any non-UTF-8 byte (every PDF/PNG/JPEG) is corrupted, and each part is buffered whole. Avoid `multipart/form-data` entirely |
 | `.response(_.bodyStream)` | ✅ Use for downloads |
 | OpenAPI | `bodyStream` routes appear as `application/octet-stream` |
@@ -261,3 +263,29 @@ Identity). Client code is unchanged because it already PUTs to whatever `uploadU
 - Max SVG size to buffer for the safety scan (proposal: 5 MiB).
 - Staging TTL (proposal: 24 h) and whether unclaimed uploads count towards the per-shopper quota of
   artwork-storage-limits.md phase 1.
+
+---
+
+## 7. Implementation notes (review hardening)
+
+What the implemented protocol adds on top of the plan above:
+
+- **Compare-and-set state.** `StagedUploadRepository` has no blind upsert: `insert` once, then
+  `transition(id, from, to)` (`UPDATE … WHERE` the whole state equals `from`, never touching owner, purpose, size or
+  transfer). A request that loses a race fails with a `409` conflict unless the winner already reached the same
+  state (a retried part); a purged or claimed upload is never resurrected, and bytes a late part wrote are deleted.
+- **States** `Receiving(next)` → `Received(content)` → `Claiming(content)` → (record deleted). A claim reserves its
+  uploads first, then moves the bytes and records the artwork; on failure the bytes are moved back and the uploads
+  released, so the claim can be retried. Purge deletes every key an upload may own (`staging/<id>`,
+  `staging/<id>.claimed`, all parts) whatever its state.
+- **Lost answers.** The last part sent again after completion answers the same `complete` receipt; the HTTP
+  client's single network retry therefore always converges.
+- **One-part uploads** are verified in full while their part streams in and promoted by `move` (no re-read).
+- **Direct uploads** record `UploadTransfer.Direct`: API parts are refused, and the claim moves `staging/<id>` to
+  the client-unreachable `staging/<id>.claimed` before verifying and promoting it, so bytes cannot be swapped
+  between verification and promotion. Presigned URLs must be create-only (GCS `x-goog-if-generation-match: 0`).
+- **Abuse:** at most `maxOpenUploads` (20) unexpired uploads per owner (`429 TooManyOpenUploads`); keys whose
+  segments start with `.` are invalid (adapter temp files); `staging/` is matched case-insensitively for serving.
+- **Backstop:** GCS bucket lifecycle rule deleting `staging/` objects older than 2 days.
+- **UI:** one running upload per drop zone (`FileUploads[K, T]`, `Loaders.latestEach`), so multi-component
+  products upload in parallel; every server refusal maps to a translated `UploadIssue` case.
