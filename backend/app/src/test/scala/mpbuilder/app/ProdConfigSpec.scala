@@ -19,7 +19,7 @@ class ProdConfigSpec extends Test[Any]:
         assert(cfg.http.corsOrigin == "*")
         assert(cfg.db.url == "postgresql://postgres:5432/printcraft")
         assert(cfg.db.maxPoolSize == 10)
-        assert(cfg.blobs == BlobConfig(BlobStorageMode.File(Paths.get("./data/blobs")), "/api/v1/blobs"))
+        assert(cfg.blobs == BlobConfig(BlobStorageMode.File(Paths.get("./data/blobs"))))
         assert(cfg.mail.mode == ProdMailMode.Log)
         assert(cfg.mail.allowSuffixes.isEmpty)
         assert(cfg.branding.accountUrl.isEmpty)
@@ -35,7 +35,6 @@ class ProdConfigSpec extends Test[Any]:
         "DATABASE_PASSWORD"    -> "db-super-secret",
         "DATABASE_POOL_SIZE"   -> "16",
         "BLOB_DIR"             -> "/data/blobs",
-        "BLOB_PUBLIC_BASE_URL" -> "/api/v1/blobs",
         "CORS_ORIGINS"         -> "https://shop.example.com",
         "MAIL"                 -> "smtp",
         "SMTP_HOST"            -> "smtp.resend.com",

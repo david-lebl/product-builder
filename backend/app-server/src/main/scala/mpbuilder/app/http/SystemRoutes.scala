@@ -2,7 +2,8 @@ package mpbuilder.app.http
 
 import kyo.*
 import mpbuilder.api.ApiKernelCodecs.given
-import mpbuilder.api.HealthStatus
+import mpbuilder.api.{ApiConventions, HealthStatus}
+import mpbuilder.artwork.StagingArea
 import mpbuilder.shared.*
 
 /** Health/readiness probes, artwork blob downloads and the Swagger UI page. */
@@ -25,24 +26,20 @@ final class SystemRoutes(
           case _                 => HttpResponse.halt(HttpResponse.serviceUnavailable)
         }
       },
-    // `GET /api/v1/blobs/<storage key…>` streams a stored artwork file / preview.
-    HttpRoute.getRaw("api" / "v1" / "blobs" / HttpPath.Rest("key")).response(_.bodyBinary)
+    // `GET /api/v1/blobs/<storage key…>` (`BlobPaths.download`) streams a stored file straight from the store —
+    // never staged upload bytes, which are unverified until claimed.
+    HttpRoute.getRaw("api" / ApiConventions.apiVersion / "blobs" / HttpPath.Rest("key")).response(_.bodyStream)
       .metadata(_.tag("System").summary("Download a stored artwork file"))
       .handler { req =>
-        Abort.run[BlobError](blobs.get(req.fields.key)).map {
-          case Result.Success(Some(c)) =>
-            val (contentType, disposition) = SystemRoutes.servingHeaders(c)
-            val base = HttpResponse.ok(Span.from(c.bytes.toArray))
-              .setHeader("Content-Type", contentType)
-              .setHeader("Content-Disposition", disposition)
-              .setHeader("X-Content-Type-Options", "nosniff")
-              .setHeader("Cross-Origin-Resource-Policy", "cross-origin")
-              .cacheControl("private, max-age=3600")
-            // A sandbox CSP breaks the browsers' built-in PDF viewers; every other type gets it.
-            if contentType == FileFormat.Pdf.mimeType then base
-            else base.setHeader("Content-Security-Policy", SystemRoutes.BlobCsp)
-          case _ => HttpResponse.halt(HttpResponse.notFound)
-        }
+        BlobKey(req.fields.key).filterOrElse(!StagingArea.contains(_), ()) match
+          case Left(_)    => HttpResponse.halt(HttpResponse.notFound)
+          case Right(key) =>
+            Abort.run[BlobError](blobs.open(key)).map {
+              case Result.Success(Some(content)) => SystemRoutes.serve(content)
+              case Result.Success(None)          => HttpResponse.halt(HttpResponse.notFound)
+              case other =>
+                Log.warn(s"Blob download of '${key.value}' failed: $other").andThen(HttpResponse.halt(HttpResponse.serviceUnavailable))
+            }
       },
     HttpRoute.getRaw("docs").response(_.bodyText).metadata(_.tag("System").summary("Swagger UI"))
       .handler(_ => HttpResponse.ok(SystemRoutes.swaggerUi).setHeader("Content-Type", "text/html; charset=utf-8")),
@@ -53,19 +50,37 @@ object SystemRoutes:
   /** No scripts, plugins or network access for anything opened straight from the blob endpoint. */
   val BlobCsp: String = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox"
 
-  /** `Content-Type` and `Content-Disposition` for a stored blob.
+  /** The streaming response for a stored object: its stored type (verified when it was ingested), inline only for
+    * [[FileFormat.inlineSafe]] types and as an attachment otherwise (SVG included), never sniffable, sandboxed.
     *
-    * The type is re-detected from the bytes (never the stored/client-declared MIME), so even files stored before
-    * upload validation existed cannot be served as HTML. Only [[FileFormat.inlineSafe]] types (raster images, PDF)
-    * are served inline; everything else, SVG included, downloads as an attachment.
+    * kyo-http frames streamed bodies with `Transfer-Encoding: chunked`, which rules out a `Content-Length` header.
     */
-  def servingHeaders(c: BlobContent): (String, String) =
-    val format   = FileFormat.sniff(c.bytes)
-    val fileName = c.meta.key.split('/').lastOption.getOrElse("file").replaceAll("[^A-Za-z0-9._-]", "_")
-    val inline   = format.exists(_.inlineSafe)
-    (
-      format.map(_.mimeType).getOrElse("application/octet-stream"),
-      s"""${if inline then "inline" else "attachment"}; filename="$fileName"""",
+  def serve(content: BlobContent)(using Frame): HttpResponse["body" ~ Stream[Span[Byte], Async]] =
+    val (contentType, disposition) = servingHeaders(content.info)
+    val base = HttpResponse.ok
+      .addField("body", bodyOf(content))
+      .setHeader("Content-Type", contentType)
+      .setHeader("Content-Disposition", disposition)
+      .setHeader("X-Content-Type-Options", "nosniff")
+      .setHeader("Cross-Origin-Resource-Policy", "cross-origin")
+      .cacheControl("private, max-age=3600")
+    // A sandbox CSP breaks the browsers' built-in PDF viewers; every other type gets it.
+    if contentType == FileFormat.Pdf.mimeType then base else base.setHeader("Content-Security-Policy", BlobCsp)
+
+  /** `Content-Type` and `Content-Disposition` for a stored object; the file name is the key's last segment. */
+  def servingHeaders(info: BlobInfo): (String, String) =
+    val inline   = FileFormat.fromMediaType(info.contentType).exists(_.inlineSafe)
+    val fileName = info.key.fileName.replaceAll("[^A-Za-z0-9._-]", "_")
+    (info.contentType.value, s"""${if inline then "inline" else "attachment"}; filename="$fileName"""")
+
+  /** The object's bytes; a store failure mid-transfer can no longer change the status, so it ends the response
+    * (logged by the server) and the client sees a truncated body.
+    */
+  private def bodyOf(content: BlobContent)(using Frame): Stream[Span[Byte], Async] =
+    Stream(
+      Abort.recoverOrThrow[Unit, BlobError, Nothing, Emit[Chunk[Span[Byte]]] & Async](e =>
+        throw new java.io.IOException(s"Reading '${content.info.key.value}' failed: ${e.message}")
+      )(content.body.emit)
     )
 
   /** Swagger UI (from a CDN) rendering the OpenAPI document kyo-http generates from the routes. */

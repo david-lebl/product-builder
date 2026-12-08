@@ -47,7 +47,6 @@ services:
       DATABASE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       DATABASE_POOL_SIZE: ${DATABASE_POOL_SIZE:-10}
       BLOB_DIR: /data/blobs
-      BLOB_PUBLIC_BASE_URL: /api/v1/blobs
       CORS_ORIGINS: ${CORS_ORIGINS:-*}
       MAIL: ${MAIL:-log}
       MAIL_FROM: ${MAIL_FROM:-orders@printcraft.demo}

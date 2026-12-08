@@ -39,10 +39,25 @@ object ApiHttpServer:
       storageLabel: String,
       readiness: => Unit < (Async & Abort[String]),
       throttles: Throttles = Throttles.off,
+      policy: ArtworkStoragePolicy = ArtworkStoragePolicy.default,
   ): Seq[HttpHandler[?, ?, ?]] =
-    StorefrontRoutes(storefront, throttles.uploads, throttles.guestSessions).handlers ++
-      BackofficeRoutes(backoffice).handlers ++
+    StorefrontRoutes(storefront, throttles.uploads, throttles.guestSessions, policy.uploadPartSize).handlers ++
+      BackofficeRoutes(backoffice, throttles.uploads, policy.uploadPartSize).handlers ++
       new SystemRoutes(blobs, storageLabel, ApiVersion, readiness).handlers
+
+  /** Headroom above one upload part for every other body (JSON requests are a few KiB). */
+  val RequestHeadroom: ByteSize = 1.mib
+
+  /** Largest request body the server accepts: one upload part plus [[RequestHeadroom]].
+    *
+    * kyo-http 1.0.0-RC7 buffers every `Content-Length` request body — `bodyStream` routes included — and refuses one
+    * over `maxContentLength` before routing; only `Transfer-Encoding: chunked` bodies really stream. Browsers send
+    * file bytes with a `Content-Length`, which is why files travel through the API in parts of
+    * `policy.uploadPartSize` ([[mpbuilder.artwork.UploadParts]]): the limit, and so the memory one request can pin,
+    * stays at one part whatever the file size.
+    */
+  def maxRequestBytes(policy: ArtworkStoragePolicy): Int =
+    (policy.uploadPartSize + RequestHeadroom).toBytes.min(Int.MaxValue.toLong).toInt
 
   /** CORS covers browser preflights (`OPTIONS` before JSON POSTs and `Authorization`-bearing requests) for every
     * route. Credentials are not used (bearer tokens travel in headers), which keeps `*` valid.
@@ -51,8 +66,7 @@ object ApiHttpServer:
     HttpServerConfig.default
       .host(cfg.host)
       .port(cfg.port)
-      // Uploads travel base64-encoded inside JSON: the body limit follows the largest upload the policy allows.
-      .maxContentLength(policy.maxUploadRequestBytes.toInt)
+      .maxContentLength(maxRequestBytes(policy))
       .cors(HttpServerConfig.Cors(allowOrigin = cfg.corsOrigin, allowHeaders = Seq("Content-Type", "Authorization")))
       .openApi("/openapi.json", ApiTitle, ApiVersion, Some("Storefront (`/api/v1/storefront`) and Staff Backoffice (`/api/v1/admin`) BFF APIs."))
 

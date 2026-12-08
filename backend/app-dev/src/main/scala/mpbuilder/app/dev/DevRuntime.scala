@@ -34,8 +34,7 @@ object DevRuntime:
     companyRegistry(cfg.companyRegistry)
       .map { registry =>
         SampleShowcaseRuntime.make(
-          blobStorage =
-            BlobStorage.inMemory(publicBaseUrl = Some(cfg.blobPublicBaseUrl), maxBytes = policy.maxFileBytes),
+          blobStorage = BlobStorage.inMemory,
           storagePolicy = policy,
           companyRegistry = registry,
           notificationRenderer = new EmailNotificationRenderer(cfg.branding),
@@ -43,7 +42,15 @@ object DevRuntime:
         )
       }
       .map { rt =>
-        AppRuntime(rt.storefront, rt.backoffice, rt.identity, rt.notifications, rt.blobs, "memory", () => ())
+        AppRuntime(
+          storefront = rt.storefront,
+          backoffice = rt.backoffice,
+          notifications = rt.notifications,
+          blobs = rt.blobs,
+          housekeeping = Housekeeping.standard(rt.identity, rt.artwork),
+          storageLabel = "memory",
+          readiness = () => (),
+        )
       }
 
   /** Local PostgreSQL runtime, seeded with the full demo data set (or only catalog & pricing). */
@@ -58,6 +65,6 @@ object DevRuntime:
         notificationSender = notificationSender(cfg.mail)
       )
       _ <-
-        if cfg.seedDemoData then DemoSeeder.seedIfEmpty(svc.db, svc.identity)
+        if cfg.seedDemoData then DemoSeeder.seedIfEmpty(svc.db, svc.identity, svc.blobs)
         else PostgresRuntime.seedCatalogAndPricingIfEmpty(svc.db).unit
     yield svc.toAppRuntime

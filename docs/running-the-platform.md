@@ -91,7 +91,7 @@ variable is reported together at startup.
 | Bind address / port | `HOST`, `PORT` | `0.0.0.0`, `8080` | all |
 | Allowed CORS origin (`*` or exactly one origin) | `CORS_ORIGINS` | `*` | all |
 | Database | `DATABASE_URL` (`postgresql://host:port/db`), `DATABASE_USER`, `DATABASE_PASSWORD`, `DATABASE_POOL_SIZE` | prod: URL **required**; dev: `postgresql://localhost:5432/printcraft`; user and password `printcraft`, pool 10 | prod, dev-postgres |
-| Blob storage backend | `BLOB_STORAGE` (`file`/`gcs`), `BLOB_DIR` (when `file`), `BLOB_PUBLIC_BASE_URL` | `file`, `./data/blobs`, `/api/v1/blobs` | prod, dev-postgres (memory: prefix only) |
+| Blob storage backend | `BLOB_STORAGE` (`file`/`gcs`), `BLOB_DIR` (when `file`) | `file`, `./data/blobs` | prod, dev-postgres (memory: in-process) |
 | Google Cloud Storage (when `BLOB_STORAGE=gcs`) | `GCS_BUCKET` (required), `GCS_PROJECT_ID`, `GCS_KEY_PREFIX`, `GCS_CREDENTIALS_FILE`, `GCS_CREDENTIALS_JSON`, `GCS_ENDPOINT` | ADC auth, no prefix | prod, dev-postgres |
 | Demo-data seeding | `SEED_DEMO_DATA` (`true`/`false`) | `true` | dev-postgres |
 | Company registry (IČO autofill) | `COMPANY_REGISTRY` (`ares`/`sample`) | `ares` | dev (prod is always ARES) |

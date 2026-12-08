@@ -9,9 +9,11 @@ import mpbuilder.artwork.ArtworkStoragePolicy
 class UploadLimitsSpec extends Test[Any]:
 
   "Upload limits" - {
-    "the HTTP body limit derives from the policy's largest upload" in {
+    "the HTTP body limit is one upload part plus headroom, far below the largest file (kyo-http buffers Content-Length bodies)" in {
       val policy = ArtworkStoragePolicy.default
-      assert(ApiHttpServer.serverConfig(HttpConfig(), policy).maxContentLength.toLong == policy.maxUploadRequestBytes)
+      val limit  = ApiHttpServer.serverConfig(HttpConfig(), policy).maxContentLength.toLong
+      assert(limit == (policy.uploadPartSize + ApiHttpServer.RequestHeadroom).toBytes)
+      assert(limit < policy.b2b.maxFileBytes.toBytes / 5)
     }
 
     "per-client and global budgets reset with the window; proxy headers are ignored unless trusted" in {

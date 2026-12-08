@@ -47,7 +47,6 @@ private[dev] object DevConfigReaders:
 /** Zero-DB in-memory local API development (`MemoryMain`); runs with no environment variables at all. */
 final case class MemoryConfig(
     http: HttpConfig = HttpConfig(),
-    blobPublicBaseUrl: String = BlobConfig().publicBaseUrl,
     companyRegistry: CompanyRegistryMode = CompanyRegistryMode.Ares,
     mail: MailConfig[DevMailMode] = MailConfig(DevMailMode.Log),
     branding: BrandingSettings = BrandingSettings()
@@ -58,7 +57,6 @@ object MemoryConfig:
     EnvReader.product[MemoryConfig](
       (
         ConfigReaders.http,
-        EnvReader.withDefault("BLOB_PUBLIC_BASE_URL", BlobConfig.DefaultPublicBaseUrl),
         DevConfigReaders.companyRegistry,
         DevConfigReaders.mail,
         ConfigReaders.branding

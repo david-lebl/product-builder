@@ -1,7 +1,7 @@
 package mpbuilder.app
 package dev
 
-import mpbuilder.artwork.ArtworkStoragePolicy
+import mpbuilder.artwork.{ArtworkStoragePolicy, FileUpload, UploadPurpose}
 import mpbuilder.backoffice.*
 import mpbuilder.catalog.*
 import mpbuilder.catalog.sample.SampleCatalog
@@ -16,6 +16,7 @@ import mpbuilder.platform.blob.LocalFileBlobStorage
 import mpbuilder.platform.db.{Database, DbConfig}
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
+import mpbuilder.ui.files.{BrowserPickedFile, FileSlicer, UploadTransport}
 import kyo.*
 import kyo.test.*
 
@@ -28,12 +29,12 @@ class PostgresRuntimeSpec extends Test[Any]:
 
   private val adminEmail = SampleIdentity.adminEmployeePrincipal.email
   private val staffPass  = SampleIdentity.demoEmployeePassword
-  private val pdf        = Chunk.from("%PDF-1.7\n%%EOF".getBytes("UTF-8"))
+  private val pdf        = "%PDF-1.7\n%%EOF".getBytes("UTF-8")
 
   final case class FirstRun(
       orderId: OrderId,
       history: List[OrderStatusEvent],
-      artworkKey: String,
+      artworkKey: BlobKey,
       seededOrders: Int,
       guestSession: SessionToken,
   )
@@ -43,7 +44,7 @@ class PostgresRuntimeSpec extends Test[Any]:
     Database.init(cfg, PostgresRuntime.migrationSets).map(db =>
       PostgresRuntime.services(
         db,
-        new LocalFileBlobStorage(blobDir, Some("/api/v1/blobs")),
+        new LocalFileBlobStorage(blobDir),
         ArtworkStoragePolicy.default,
         SampleCompanyRegistry.registry,
       )
@@ -53,7 +54,7 @@ class PostgresRuntimeSpec extends Test[Any]:
     val sf = rt.storefront
     val bo = rt.backoffice
     for
-      _       <- DemoSeeder.seedIfEmpty(rt.db, rt.identity)
+      _       <- DemoSeeder.seedIfEmpty(rt.db, rt.identity, rt.blobs)
       admin   <- bo.loginStaff(adminEmail, staffPass)
       seeded  <- bo.listOrders(admin.session.token, OrderFilter())
       cat     <- sf.getCatalog
@@ -61,16 +62,9 @@ class PostgresRuntimeSpec extends Test[Any]:
       cmd      = StorefrontTranslators.presetToConfigureCmd(ConfigurationId.unsafe("cfg-pg"), bcCat.id, bcCat.presets.head)
       quote   <- sf.configureAndQuote(cmd, Currency.CZK, ManufacturingSpeed.Standard, None, None, Language.En)
       guest   <- sf.startSession
-      draft   <- sf.uploadDraftArtwork(
-                   guest.token,
-                   cmd.components.head.key,
-                   Dimension2D.unsafeMm(90, 50),
-                   Some(2),
-                   ArtworkUploadPayload(
-                     fileName = NonEmptyString.unsafe("front.pdf"),
-                     downloadUrl = Some(NonEmptyString.unsafe(DataUrl.encode("application/pdf", pdf))),
-                   ),
-                 )
+      upload  <- UploadTransport.ofStorefront(sf, FileSlicer.inMemory)
+                   .upload(guest.token, UploadPurpose.Original, BrowserPickedFile.inMemory("front.pdf", pdf), _ => Kyo.unit)
+      draft   <- sf.uploadDraftArtwork(guest.token, cmd.components.head.key, Dimension2D.unsafeMm(90, 50), Some(2), ArtworkUploadPayload(FileUpload(upload)))
       item     = QuickOrderItem(cmd, Currency.CZK)
       confirm <- sf.submitCheckout(
                    guest.token,
@@ -95,7 +89,7 @@ class PostgresRuntimeSpec extends Test[Any]:
       _       <- bo.acceptOrder(admin.session.token, orderId, None)
       _       <- bo.advanceOrderStage(admin.session.token, orderId, OrderStatus.InProduction, None)
       noted   <- bo.addOrderInternalNote(admin.session.token, orderId, NonEmptyString.unsafe("persist me"))
-    yield FirstRun(orderId, noted.statusHistory, draft.latestRevision.file.storageKey.value, seeded.size, guest.token)
+    yield FirstRun(orderId, noted.statusHistory, draft.latestRevision.file.original.key, seeded.size, guest.token)
 
   "Phase 3 — facades on PostgreSQL" - {
     "seeded database serves the facades and all state survives a full runtime rebuild".timeout(5.minutes) in {
@@ -106,7 +100,7 @@ class PostgresRuntimeSpec extends Test[Any]:
         second  <- Scope.run {
                      runtime(cfg, blobDir).map { rt =>
                        for
-                         _     <- DemoSeeder.seedIfEmpty(rt.db, rt.identity) // must be a no-op now
+                         _     <- DemoSeeder.seedIfEmpty(rt.db, rt.identity, rt.blobs) // must be a no-op now
                          admin <- rt.backoffice.loginStaff(adminEmail, staffPass)
                          order <- rt.backoffice.getOrder(admin.session.token, first.orderId)
                          all   <- rt.backoffice.listOrders(admin.session.token, OrderFilter())
@@ -117,7 +111,7 @@ class PostgresRuntimeSpec extends Test[Any]:
                      }
                    }
         (order, total, guest, due, mails) = second
-        stored  <- Sync.defer(Files.readAllBytes(blobDir.resolve(first.artworkKey)))
+        stored  <- Sync.defer(Files.readAllBytes(blobDir.resolve(first.artworkKey.value)))
       yield
         assert(first.seededOrders == 4)
         assert(order.status == OrderStatus.InProduction)
@@ -125,7 +119,7 @@ class PostgresRuntimeSpec extends Test[Any]:
         assert(order.internalNotes.exists(_.text.value == "persist me"))
         assert(total == 5)
         assert(guest.session.subject.isInstanceOf[SessionSubject.Guest]) // guest sessions survive restarts
-        assert(Chunk.from(stored) == pdf)
+        assert(stored.sameElements(pdf))
         // restart-safe IDs come from platform.id_sequence (starts at 10000)
         assert(first.orderId.value.stripPrefix("ord-").toLongOption.exists(_ >= 10000L))
         // Customer notifications queued before restart survive in PostgreSQL and dispatch after rebuild.
