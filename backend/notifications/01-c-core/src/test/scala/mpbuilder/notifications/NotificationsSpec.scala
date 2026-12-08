@@ -14,7 +14,7 @@ class NotificationsSpec extends Test[Any]:
   private val bobSms  = Recipient("Bob", Language.Cs, RecipientAddress.Sms(NonEmptyString.unsafe("+420777123456")))
   private val carolWa =
     Recipient("Carol", Language.En, RecipientAddress.WhatsApp(NonEmptyString.unsafe("+420777999888")))
-  private val sampleRef = OrderRef("ORD-2026-0042", hasAccount = true)
+  private val sampleRef = OrderRef("ORD-2026-0042", OrderPage.Account)
   private val t0        = Instant.parse("2026-12-01T10:00:00Z")
 
   private val stubRenderer: NotificationRenderer = (content, recipient) =>

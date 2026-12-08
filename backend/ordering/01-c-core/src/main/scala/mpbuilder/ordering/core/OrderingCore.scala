@@ -148,7 +148,8 @@ private[ordering] final case class Order(
     appliedPromo: Option[AppliedPromoSnapshot] = None,
     statusHistory: List[OrderStatusEvent] = Nil,
     internalNotes: List[OrderInternalNote] = Nil,
-    previousStatusBeforeHold: Option[OrderStatus] = None
+    previousStatusBeforeHold: Option[OrderStatus] = None,
+    accessKey: Option[OrderAccessKey] = None
 ):
   def confirmPayment(
       reference: Option[String],
@@ -412,11 +413,14 @@ private[ordering] final case class Order(
       placedAt = placedAt,
       appliedPromo = appliedPromo,
       statusHistory = statusHistory,
-      internalNotes = internalNotes
+      internalNotes = internalNotes,
+      accessKey = accessKey
     )
 
 private[ordering] object Order:
-  def place(cmd: PlaceOrderCmd, now: Instant): Either[OrderError, Order] =
+
+  /** `accessKey` becomes the order's link secret when it is a guest order (customers' orders have none). */
+  def place(cmd: PlaceOrderCmd, now: Instant, accessKey: OrderAccessKey): Either[OrderError, Order] =
     val baseCurrency = cmd.lines.head.price.currency
     val mismatched   = cmd.lines.toList.find(_.price.currency != baseCurrency)
 
@@ -474,7 +478,8 @@ private[ordering] object Order:
           placedAt = now,
           appliedPromo = cmd.appliedPromo,
           statusHistory = List(initialEvent),
-          internalNotes = Nil
+          internalNotes = Nil,
+          accessKey = Option.when(cmd.customer.customerId.isEmpty)(accessKey)
         )
       )
 
@@ -487,6 +492,7 @@ private[ordering] trait CartRepository:
 
 private[ordering] trait OrderRepository:
   def findById(id: OrderId): Option[Order] < Async
+  def findByAccessKey(key: OrderAccessKey): Option[Order] < Async
 
   /** Orders matching `filter` (semantics: [[OrderSearch.matches]]), newest first. */
   def search(filter: OrderFilter): List[Order] < Async
@@ -787,7 +793,8 @@ private[ordering] final class OrderServiceLive(
   override def placeOrder(cmd: PlaceOrderCmd): OrderView < (Async & Abort[OrderError]) =
     for
       now   <- Effects.now
-      order <- (Order.place(cmd, now)).orAbort
+      key   <- OrderAccessKey.generate
+      order <- (Order.place(cmd, now, key)).orAbort
       _     <- repo.save(order)
       _     <- eventBus.publish(
         OrderPlaced(
@@ -824,6 +831,9 @@ private[ordering] final class OrderServiceLive(
 
   override def getOrder(orderId: OrderId): OrderView < (Async & Abort[OrderError.OrderNotFound]) =
     repo.findById(orderId).someOrFail(new OrderError.OrderNotFound(orderId)).map(_.toView)
+
+  override def getOrderByAccessKey(key: OrderAccessKey): OrderView < (Async & Abort[OrderError]) =
+    repo.findByAccessKey(key).someOrFail(OrderError.OrderLinkNotFound).map(_.toView)
 
   override def listOrdersByCustomer(customerId: CustomerId): List[OrderView] < Async =
     listOrders(OrderFilter(customerId = Some(customerId)))

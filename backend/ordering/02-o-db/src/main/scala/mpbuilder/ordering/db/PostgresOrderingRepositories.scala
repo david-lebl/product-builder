@@ -19,6 +19,7 @@ private[ordering] object OrderingRows:
 
   given SqlSchema.Column[OrderLineId]      = SqlColumns.text("OrderLineId")(OrderLineId(_))(_.value)
   given SqlSchema.Column[OrderNumber]      = SqlColumns.text("OrderNumber")(OrderNumber(_))(_.value)
+  given SqlSchema.Column[OrderAccessKey]   = SqlColumns.text("OrderAccessKey")(OrderAccessKey(_))(_.value)
   given SqlSchema.Column[DeliveryOptionId] = SqlColumns.text("DeliveryOptionId")(DeliveryOptionId(_))(_.value)
   given SqlSchema.Column[PaymentMethod]    = SqlColumns.enumName("PaymentMethod", PaymentMethod.values)
   given SqlSchema.Column[PaymentStatus]    = SqlColumns.enumName("PaymentStatus", PaymentStatus.values)
@@ -240,7 +241,8 @@ private[ordering] object OrderingRows:
       promoCodeId: Option[DiscountCodeId],
       promoCode: Option[NonEmptyString],
       promoDiscountSnapshot: Option[Money],
-      promoFreeDelivery: Option[Boolean]
+      promoFreeDelivery: Option[Boolean],
+      accessKey: Option[OrderAccessKey]
   ):
     def delivery: DeliverySelection = deliveryKind match
       case "Courier" =>
@@ -416,7 +418,7 @@ private[ordering] final class PostgresOrderRepository(db: Database) extends Orde
                  shipping_fee_net, shipping_tax_rate,
                  payment_method, payment_status, payment_reference, payment_confirmed_at,
                  currency, lines_net_total, shipping_net, promo_discount_net, tax_total, grand_total_gross,
-                 promo_code_id, promo_code, promo_discount_snapshot, promo_free_delivery
+                 promo_code_id, promo_code, promo_discount_snapshot, promo_free_delivery, access_key
           FROM ordering.orders"""
 
   private def load(where: Sql.Fragment[Any])(using Frame): List[Order] < Async =
@@ -485,13 +487,17 @@ private[ordering] final class PostgresOrderRepository(db: Database) extends Orde
             appliedPromo = promoOf(r.promoCodeId, r.promoCode, r.promoDiscountSnapshot, r.promoFreeDelivery),
             statusHistory = eventsBy.getOrElse(r.id, Nil),
             internalNotes = notesBy.getOrElse(r.id, Nil),
-            previousStatusBeforeHold = r.previousStatus.map(statusOf(_, r.previousStatusReason))
+            previousStatusBeforeHold = r.previousStatus.map(statusOf(_, r.previousStatusReason)),
+            accessKey = r.accessKey
           )
         }
     }
 
   override def findById(id: OrderId): Option[Order] < Async =
     load(sql" WHERE id = $id").map(_.headOption)
+
+  override def findByAccessKey(key: OrderAccessKey): Option[Order] < Async =
+    load(sql" WHERE access_key = $key").map(_.headOption)
 
   override def search(filter: OrderFilter): List[Order] < Async =
     val statuses   = Chunk.from(filter.statuses.toList.map(_.toString).sorted)
@@ -532,7 +538,7 @@ private[ordering] final class PostgresOrderRepository(db: Database) extends Orde
                       shipping_fee_net, shipping_tax_rate,
                       payment_method, payment_status, payment_reference, payment_confirmed_at,
                       currency, lines_net_total, shipping_net, promo_discount_net, tax_total, grand_total_gross,
-                      promo_code_id, promo_code, promo_discount_snapshot, promo_free_delivery)
+                      promo_code_id, promo_code, promo_discount_snapshot, promo_free_delivery, access_key)
                    VALUES (${order.id}, ${order.orderNumber}, $status, $reason, ${previous.map(_._1)},
                            ${previous.flatMap(_._2)}, ${order.placedAt},
                            ${order.customerNote}, ${c.customerId}, ${c.segment}, ${c.fullName}, ${c.email}, ${c.phone},
@@ -549,7 +555,7 @@ private[ordering] final class PostgresOrderRepository(db: Database) extends Orde
                            ${t.grandTotalGross},
                            ${promo.map(_.codeId)}, ${promo.map(_.code)}, ${promo.map(_.discountNet)}, ${promo.map(
             _.freeDelivery
-          )})
+          )}, ${order.accessKey})
                    ON CONFLICT (id) DO UPDATE SET
                      order_number = EXCLUDED.order_number, status = EXCLUDED.status,
                      status_reason = EXCLUDED.status_reason, previous_status = EXCLUDED.previous_status,
@@ -573,7 +579,7 @@ private[ordering] final class PostgresOrderRepository(db: Database) extends Orde
                      tax_total = EXCLUDED.tax_total, grand_total_gross = EXCLUDED.grand_total_gross,
                      promo_code_id = EXCLUDED.promo_code_id, promo_code = EXCLUDED.promo_code,
                      promo_discount_snapshot = EXCLUDED.promo_discount_snapshot,
-                     promo_free_delivery = EXCLUDED.promo_free_delivery,
+                     promo_free_delivery = EXCLUDED.promo_free_delivery, access_key = EXCLUDED.access_key,
                      updated_at = now()""".execute
         // Lines are editable by staff until production: replace them wholesale.
         _ <- replaceLines(

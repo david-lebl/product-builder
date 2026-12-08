@@ -27,6 +27,10 @@ Deliberately **silent**: `InProduction` (the *accepted* mail already says produc
 (after pickup/delivery it is noise), artwork approval (an order-level *accepted* follows), staff-only edits
 (internal notes, spec notes, line edits) and draft artwork (no order yet).
 
+Links: with `STOREFRONT_URL` set, every mail links to where the customer follows the order — *My account* for
+account orders, the order's own private page (`#/order/<key>`) for guest orders (`OrderRef.page`); a guest's
+*new artwork needed* mail links straight to that page to upload. See [guest-order-link.md](../guest-order-link.md).
+
 Not covered yet, natural next steps on the same component: the passwordless sign-in code (`OtpDeliveryPort`
 currently logs it), B2B account approval (`CustomerApproved`), a *new order* alert to the shop's inbox, and
 per-customer opt-out of non-transactional messages.

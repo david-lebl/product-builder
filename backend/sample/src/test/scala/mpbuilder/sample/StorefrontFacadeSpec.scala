@@ -380,13 +380,13 @@ class StorefrontFacadeSpec extends Test[Any]:
           )
         )
         orderId = confirm.order.id
-        arts1 <- sf.listOrderArtworks(tok, orderId)
+        arts1 <- sf.listOrderArtworks(tok, OrderAccess.Mine(orderId))
 
         // 4. Before acceptance (order is Confirmed), customer uploads missing artwork to line 1 -> succeeds
         line1Up  <- UploadFixtures.pdfPayload(sf, tok, "line2-artwork.pdf", pageCount = Some(1))
         line1Art <- sf.uploadOrderLineArtwork(
           sessionToken = tok,
-          orderId = orderId,
+          access = OrderAccess.Mine(orderId),
           lineIndex = 1,
           componentKey = ComponentKey.Main,
           payload = line1Up
@@ -395,12 +395,12 @@ class StorefrontFacadeSpec extends Test[Any]:
         // 5. Staff accepts the order -> subsequent customer new-upload is blocked with OrderAlreadyAcceptedForArtwork
         _       <- bo.acceptOrder(empTok, orderId, Some(NonEmptyString.unsafe("Accepted for prepress")))
         lateUp  <- UploadFixtures.pdfPayload(sf, tok, "late-upload.pdf")
-        blocked <- sf.uploadOrderLineArtwork(tok, orderId, 1, ComponentKey.Main, lateUp).either
+        blocked <- sf.uploadOrderLineArtwork(tok, OrderAccess.Mine(orderId), 1, ComponentKey.Main, lateUp).either
 
         // 6. Staff requests changes on line1Art -> customer reuploadOrderArtwork succeeds even after acceptance!
         _        <- bo.requestArtworkChanges(empTok, line1Art.id, NonEmptyString.unsafe("Please outline fonts"))
         fixedUp  <- UploadFixtures.pdfPayload(sf, tok, "line2-artwork-v2.pdf", pageCount = Some(1))
-        fixedArt <- sf.reuploadOrderArtwork(tok, orderId, line1Art.id, fixedUp)
+        fixedArt <- sf.reuploadOrderArtwork(tok, OrderAccess.Mine(orderId), line1Art.id, fixedUp)
       yield {
         assert(draftArt.owner == ArtworkOwner.Draft(Shopper.Customer(customer.id)))
         assert(draftArt.latestRevision.file.fileName.value == "flyers-draft-press.pdf")
@@ -414,6 +414,85 @@ class StorefrontFacadeSpec extends Test[Any]:
         assert(blocked == Left(StorefrontError.OrderAlreadyAcceptedForArtwork(orderId, OrderStatus.Accepted)))
         assert(fixedArt.revisionCount == 2)
         assert(fixedArt.latestRevision.file.fileName.value == "line2-artwork-v2.pdf")
+      }
+    }.provideRuntime(seedSampleOrders = false).atTime(validNow)
+
+    "a guest order opens by its e-mailed link from any session: view, pay, upload and revise artwork, nothing else" in {
+      import mpbuilder.artwork.*
+      import mpbuilder.backoffice.*
+
+      def placeGuestOrder(sf: StorefrontFacade, tok: SessionToken, email: String) =
+        sf.submitCheckout(
+          tok,
+          SubmitCheckoutCmd(
+            source = CheckoutSource.QuickSingleLine(QuickOrderItem(flyersCmd(500), Currency.CZK)),
+            customer = guestCustomer.copy(email = EmailAddress.unsafe(email)),
+            billingAddress = pragueAddress,
+            deliveryChoice = DeliveryOptionChoice.ShopPickup(SampleDeliveryCatalog.shopPragueId),
+            paymentMethod = PaymentMethod.BankTransferQR
+          )
+        )
+
+      for
+        sf     <- Env.get[StorefrontFacade]
+        bo     <- Env.get[BackofficeFacade]
+        empTok <- bo
+          .loginStaff(SampleIdentity.adminEmployeePrincipal.email, SampleIdentity.demoEmployeePassword)
+          .map(_.session.token)
+        checkoutTok <- guestToken
+        confirm     <- placeGuestOrder(sf, checkoutTok, "anna@example.com")
+        other       <- placeGuestOrder(sf, checkoutTok, "someone.else@example.com")
+        key  = confirm.order.accessKey.get
+        link = OrderAccess.Link(key)
+        // The e-mail is opened later, in a new browser: a fresh guest session holding only the link.
+        tok     <- guestToken
+        opened  <- sf.getOrder(tok, link)
+        instr   <- sf.getOrderPaymentInstructions(tok, link)
+        payload <- UploadFixtures.pdfPayload(sf, tok, "guest-flyer.pdf")
+        art     <- sf.uploadOrderLineArtwork(tok, link, 0, ComponentKey.Main, payload)
+        noted   <- sf.updateOrderLineProductionNote(tok, link, opened.lines.head.lineId, Some("Matte look please"))
+        arts    <- sf.listOrderArtworks(tok, link)
+        // Neither a wrong key, nor the id route without an account, nor this link on another order's artwork.
+        unknown  <- sf.getOrder(tok, OrderAccess.Link(OrderAccessKey.unsafe("not-the-right-order-key"))).either
+        byId     <- sf.getOrder(tok, OrderAccess.Mine(confirm.order.id)).either
+        otherUp  <- UploadFixtures.pdfPayload(sf, tok, "other.pdf")
+        otherArt <- sf.uploadOrderLineArtwork(
+          tok,
+          OrderAccess.Link(other.order.accessKey.get),
+          0,
+          ComponentKey.Main,
+          otherUp
+        )
+        crossUp <- UploadFixtures.pdfPayload(sf, tok, "cross.pdf")
+        cross   <- sf.reuploadOrderArtwork(tok, link, otherArt.id, crossUp).either
+        // Prepress asks for a new file after acceptance: the guest revises it through the link.
+        _       <- bo.acceptOrder(empTok, confirm.order.id, None)
+        lateUp  <- UploadFixtures.pdfPayload(sf, tok, "late.pdf")
+        late    <- sf.uploadOrderLineArtwork(tok, link, 0, ComponentKey.Main, lateUp).either
+        _       <- bo.requestArtworkChanges(empTok, art.id, NonEmptyString.unsafe("Please add 3 mm bleed"))
+        fixedUp <- UploadFixtures.pdfPayload(sf, tok, "guest-flyer-v2.pdf")
+        fixed   <- sf.reuploadOrderArtwork(tok, link, art.id, fixedUp)
+        // A customer signing in with the same e-mail address does not get the guest order into their history.
+        signedIn <- signIn(EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
+        history  <- sf.listMyOrders(signedIn.session.token)
+        viaLink  <- sf.getOrder(signedIn.session.token, link)
+      yield {
+        assert(opened.id == confirm.order.id && opened.accessKey.contains(key))
+        assert(other.order.accessKey.exists(_ != key))
+        assert(instr match
+          case PaymentInstructions.BankTransferQR(_, _, _, _, amount, _, _) => amount == opened.totals.grandTotalGross
+          case _                                                            => false)
+        assert(art.owner == ArtworkOwner.OrderLineRef(opened.id, 0))
+        assert(noted.lines.head.productionNote.contains("Matte look please"))
+        assert(noted.statusHistory.last.actor == OrderActor.Customer(None, guestCustomer.fullName))
+        assert(arts.map(_.id) == List(art.id))
+        assert(unknown == Left(StorefrontError.OrderFailure(OrderError.OrderLinkNotFound)))
+        assert(byId == Left(StorefrontError.NotACustomerSession))
+        assert(cross == Left(StorefrontError.OrderNotOwned(opened.id)))
+        assert(late == Left(StorefrontError.OrderAlreadyAcceptedForArtwork(opened.id, OrderStatus.Accepted)))
+        assert(fixed.revisionCount == 2 && fixed.latestRevision.file.fileName.value == "guest-flyer-v2.pdf")
+        assert(!history.exists(_.id == opened.id))
+        assert(viaLink.id == opened.id)
       }
     }.provideRuntime(seedSampleOrders = false).atTime(validNow)
 
@@ -468,15 +547,15 @@ class StorefrontFacadeSpec extends Test[Any]:
         )
         orderId   = confirm.order.id
         orderLine = confirm.order.lines.head.lineId
-        updated <- sf.updateMyOrderLineProductionNote(
+        updated <- sf.updateOrderLineProductionNote(
           tok,
-          orderId,
+          OrderAccess.Mine(orderId),
           orderLine,
           Some("Match Pantone 286 C, cut tight to trim")
         )
         staffSees <- bo.getOrder(empTok, orderId)
         _         <- bo.acceptOrder(empTok, orderId, None)
-        locked    <- sf.updateMyOrderLineProductionNote(tok, orderId, orderLine, Some("Too late")).either
+        locked <- sf.updateOrderLineProductionNote(tok, OrderAccess.Mine(orderId), orderLine, Some("Too late")).either
       yield {
         assert(added.lines.head.productionNote.contains("Logo side is the front"))
         assert(blanked.lines.head.productionNote.isEmpty)
@@ -1010,12 +1089,12 @@ class StorefrontFacadeSpec extends Test[Any]:
         )
         orderId  = confirm.order.id
         revision = UploadFixtures.pdfPayload(sf, tok, "rev.pdf")
-        first <- revision.map(sf.uploadOrderLineArtwork(tok, orderId, 0, ComponentKey.Main, _))
+        first <- revision.map(sf.uploadOrderLineArtwork(tok, OrderAccess.Mine(orderId), 0, ComponentKey.Main, _))
         _     <- Kyo.foreachDiscard((2 to limit).toList)(_ =>
-          revision.map(sf.reuploadOrderArtwork(tok, orderId, first.id, _)).unit
+          revision.map(sf.reuploadOrderArtwork(tok, OrderAccess.Mine(orderId), first.id, _)).unit
         )
         refused <- revision
-        capped  <- sf.reuploadOrderArtwork(tok, orderId, first.id, refused).either
+        capped  <- sf.reuploadOrderArtwork(tok, OrderAccess.Mine(orderId), first.id, refused).either
         latest  <- Env.get[ArtworkService].map(_.getById(first.id))
         // the refused upload was not consumed: it can still be claimed elsewhere
         reused <- sf.uploadDraftArtwork(tok, ComponentKey.Main, Dimension2D.A5, Some(2), refused)

@@ -22,6 +22,28 @@ object OrderNumber:
   def unsafe(raw: String): OrderNumber         = raw
   extension (n: OrderNumber) def value: String = n
 
+/** The secret behind a guest order's link (e-mailed with the order): whoever holds it can follow that one order and
+  * supply its artwork — a bearer credential, like a password reset link. Only guest orders have one; customers with
+  * an account follow their orders by signing in. Random and URL-safe (`[A-Za-z0-9_-]`, 16–128 characters).
+  */
+opaque type OrderAccessKey = String
+object OrderAccessKey:
+  private val Format = "[A-Za-z0-9_-]{16,128}".r
+
+  def apply(raw: String): Validation[String, OrderAccessKey] =
+    val t = raw.trim
+    if Format.matches(t) then Validation.succeed(t)
+    else Validation.fail("OrderAccessKey must be 16-128 URL-safe characters")
+  def unsafe(raw: String): OrderAccessKey = raw
+
+  /** A fresh key: two random UUIDs, 244 random bits (`SecureRandom` on the JVM; the browser demo keeps its orders
+    * in memory only).
+    */
+  def generate: OrderAccessKey < Sync =
+    Sync.defer(List.fill(2)(java.util.UUID.randomUUID().toString.replace("-", "")).mkString)
+
+  extension (k: OrderAccessKey) def value: String = k
+
 opaque type DeliveryOptionId = String
 object DeliveryOptionId:
   def apply(raw: String): Validation[String, DeliveryOptionId] =
@@ -511,7 +533,9 @@ final case class OrderView(
     placedAt: Instant,
     appliedPromo: Option[AppliedPromoSnapshot] = None,
     statusHistory: List[OrderStatusEvent] = Nil,
-    internalNotes: List[OrderInternalNote] = Nil
+    internalNotes: List[OrderInternalNote] = Nil,
+    /** The secret of a guest order's link; `None` for customers' orders (see [[OrderAccessKey]]). */
+    accessKey: Option[OrderAccessKey] = None
 ):
   def priority: OrderPriority     = OrderPriority.forLines(lines)
   def calculatedDeadline: Instant = OrderPriority.orderDeadline(placedAt, lines)
@@ -545,6 +569,7 @@ final case class EditOrderLineCmd(
 enum OrderError(val message: String):
   case CartLineNotFound(lineId: OrderLineId) extends OrderError(s"Line '${lineId.value}' is not in the cart")
   case OrderNotFound(orderId: OrderId)       extends OrderError(s"Order '${orderId.value}' not found")
+  case OrderLinkNotFound                     extends OrderError("This order link is not valid")
   case OrderLineNotFound(orderId: OrderId, lineId: OrderLineId)
       extends OrderError(s"Line '${lineId.value}' not found in order '${orderId.value}'")
   case OrderNotEditable(orderId: OrderId, status: OrderStatus)
@@ -685,6 +710,9 @@ trait OrderService:
   def complete(orderId: OrderId): OrderView < (Async & Abort[OrderError])
   def cancel(orderId: OrderId, reason: NonEmptyString): OrderView < (Async & Abort[OrderError])
   def getOrder(orderId: OrderId): OrderView < (Async & Abort[OrderError.OrderNotFound])
+
+  /** The guest order opened by `key` (its e-mailed link). */
+  def getOrderByAccessKey(key: OrderAccessKey): OrderView < (Async & Abort[OrderError])
   def listOrdersByCustomer(customerId: CustomerId): List[OrderView] < Async
 
   // ── Staff Order Intake & Manual Stage Management ───────────────────────────

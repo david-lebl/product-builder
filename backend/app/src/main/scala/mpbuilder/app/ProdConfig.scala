@@ -40,7 +40,7 @@ object ProdConfig:
           "log"  -> EnvReader.succeed(ProdMailMode.Log),
           "smtp" -> ConfigReaders.smtp.map(ProdMailMode.Smtp(_))
         ),
-        ConfigReaders.branding
+        ConfigReaders.branding()
       )
     )
 

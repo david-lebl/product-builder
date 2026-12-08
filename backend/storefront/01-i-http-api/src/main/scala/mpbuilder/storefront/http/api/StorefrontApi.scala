@@ -18,6 +18,11 @@ object StorefrontApi:
   /** Where part `part` of a staged upload is `PUT` when it travels through the API. */
   def uploadPart(id: UploadId, part: PartNumber): String = uploadParts(id) + part.value
 
+  /** Header carrying a guest order link's secret on the `/order-link` routes. A header rather than a path segment,
+    * so the secret stays out of URLs (access logs, proxies).
+    */
+  val OrderKeyHeader: String = "X-Order-Key"
+
   object Tags:
     val Catalog  = "Storefront · Catalog & Product Builder"
     val Auth     = "Storefront · Session & Authentication"
@@ -25,4 +30,5 @@ object StorefrontApi:
     val Registry = "Storefront · Company Registry"
     val Checkout = "Storefront · Checkout"
     val Me       = "Storefront · My Account"
+    val Link     = "Storefront · Guest Order Link"
     val Artwork  = "Storefront · Artwork"

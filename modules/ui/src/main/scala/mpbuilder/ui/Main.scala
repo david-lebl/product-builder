@@ -13,6 +13,7 @@ import mpbuilder.customers.CompanyRegistry
 import mpbuilder.customers.ares.AresCompanyRegistry
 import mpbuilder.customers.sample.SampleCompanyRegistry
 import mpbuilder.identity.{OtpChallengeId, OtpCode, SessionToken}
+import mpbuilder.notifications.templates.{BrandingSettings, EmailNotificationRenderer}
 import mpbuilder.sample.SampleShowcaseRuntime
 import mpbuilder.shared.{Currency, DesignId, Language}
 import mpbuilder.storefront.StorefrontFacade
@@ -84,7 +85,14 @@ object Main extends KyoApp:
     for
       registry <- demoCompanyRegistry
       blobs    <- BrowserBlobStore.init
-      rt       <- SampleShowcaseRuntime.make(companyRegistry = registry, blobStorage = blobs)
+      rt       <- SampleShowcaseRuntime.make(
+        companyRegistry = registry,
+        blobStorage = blobs,
+        // The demo's e-mails (logged to the console) link back to this page: guest orders to `#/order/<key>`.
+        notificationRenderer = new EmailNotificationRenderer(
+          BrandingSettings(storefrontUrl = Some(dom.window.location.href.takeWhile(_ != '#')))
+        )
+      )
       backoffice = BackofficeClient.fromFacade(rt.backoffice)
     yield Clients(
       rt.storefront,

@@ -61,14 +61,18 @@ final class ApiCaller[E](transport: HttpTransport, baseUrl: String)(using errorS
   def errorOf(resp: HttpTransport.Response): Option[E] =
     JsonSupport.fromJson[ApiError[E]](resp.body).toOption.map(_.error)
 
-  private def exchange(method: String, path: String, token: Option[SessionToken], body: Option[RequestBody])(using
-      Frame
-  ): HttpTransport.Response < (Async & Abort[E]) =
+  private def exchange(
+      method: String,
+      path: String,
+      token: Option[SessionToken],
+      body: Option[RequestBody],
+      extraHeaders: Seq[(String, String)]
+  )(using Frame): HttpTransport.Response < (Async & Abort[E]) =
     val contentType = body.map {
       case RequestBody.Text(_)  => "Content-Type" -> "application/json"
       case RequestBody.Bytes(_) => "Content-Type" -> "application/octet-stream"
     }
-    val headers = Seq("Accept" -> "application/json") ++ contentType ++ token.map(bearer)
+    val headers = Seq("Accept" -> "application/json") ++ contentType ++ token.map(bearer) ++ extraHeaders
     transport.send(method, root + path, headers, body).map { resp =>
       if resp.isSuccess then resp
       else
@@ -79,11 +83,14 @@ final class ApiCaller[E](transport: HttpTransport, baseUrl: String)(using errorS
     }
 
   /** A call answering with a JSON body of type `A`. */
-  def call[A](method: String, path: String, token: Option[SessionToken] = None, body: Option[RequestBody] = None)(using
-      Schema[A],
-      Frame
-  ): A < (Async & Abort[E]) =
-    exchange(method, path, token, body).map { resp =>
+  def call[A](
+      method: String,
+      path: String,
+      token: Option[SessionToken] = None,
+      body: Option[RequestBody] = None,
+      headers: Seq[(String, String)] = Nil
+  )(using Schema[A], Frame): A < (Async & Abort[E]) =
+    exchange(method, path, token, body, headers).map { resp =>
       JsonSupport.fromJson[A](resp.body) match
         case Right(a)  => a
         case Left(err) => Abort.panic(new RuntimeException(s"$method $path: undecodable response ($err)"))
@@ -93,4 +100,4 @@ final class ApiCaller[E](transport: HttpTransport, baseUrl: String)(using errorS
   def callUnit(method: String, path: String, token: Option[SessionToken] = None, body: Option[RequestBody] = None)(using
       Frame
   ): Unit < (Async & Abort[E]) =
-    exchange(method, path, token, body).unit
+    exchange(method, path, token, body, Nil).unit

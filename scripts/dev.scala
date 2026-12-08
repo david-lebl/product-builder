@@ -479,7 +479,12 @@ object DevRunner:
         Map("MAIL" -> "smtp", "SMTP_HOST" -> "localhost", "SMTP_PORT" -> "1025", "SMTP_SECURITY" -> "plain")
       else Map.empty[String, String]
 
-    val env = Map("PORT" -> cfg.apiPort.toString) ++ storageEnv ++ mailpitEnv
+    // Order links in customer e-mails point at the storefront this script serves (unless STOREFRONT_URL is set).
+    val storefrontEnv =
+      if sys.env.contains("STOREFRONT_URL") then Map.empty[String, String]
+      else Map("STOREFRONT_URL" -> s"http://localhost:${cfg.frontendPort}/")
+
+    val env = Map("PORT" -> cfg.apiPort.toString) ++ storageEnv ++ mailpitEnv ++ storefrontEnv
     val cmd = Seq(javaBin) ++ forkArgs ++ Seq("-cp", classpath, mainClass)
     (cmd, env)
 

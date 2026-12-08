@@ -57,8 +57,15 @@ final case class Recipient(name: String, language: Language, address: RecipientA
 
 // ── What happened (channel-agnostic domain facts) ────────────────────────────
 
-/** Order as referenced from a notification. `hasAccount` = the customer can follow it under *My account*. */
-final case class OrderRef(number: String, hasAccount: Boolean)
+/** Where the customer follows an order: under *My account* once signed in, or — a guest order — on the order's own
+  * page, opened by the secret key of its link.
+  */
+enum OrderPage:
+  case Account
+  case Guest(accessKey: String)
+
+/** Order as referenced from a notification. */
+final case class OrderRef(number: String, page: OrderPage)
 
 /** One ordered product: what it is and how many (prices are left to the order total, which includes shipping and
   * discounts).

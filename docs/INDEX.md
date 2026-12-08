@@ -22,6 +22,7 @@ Core feature specifications — stable documents describing *what* the system do
 | [company-registry-autofill.md](company-registry-autofill.md) | Czech IČO / DIČ validation and ARES company autofill — rules, `CompanyRegistry` port, endpoints, per-runtime wiring, form UX and the backend-vs-frontend decision |
 | [backoffice-customer-management.md](backoffice-customer-management.md) | Backoffice customer list, registration form, and customer detail (header actions, KPI tiles, Profile / Pricing & Terms / Orders / Artworks / Activity tabs) |
 | [ui-loading-indicators.md](ui-loading-indicators.md) | Global network progress bar (in-flight request counter, 150 ms delay, a11y, reduced motion) and skeleton placeholders for quotes / price matrices; per-preset rendering on product detail |
+| [guest-order-link.md](guest-order-link.md) | Guest order link — private per-order `#/order/<key>` page from order e-mails (view, pay, upload / revise artwork), why not grouping by e-mail, `OrderAccess` API and `X-Order-Key` routes |
 
 ## 🔬 Analysis & Research
 
@@ -97,6 +98,7 @@ Session-by-session work logs documenting what was done, decisions made, and issu
 
 | Document | Description |
 |----------|-------------|
+| [changelog/2026-12-08-guest-order-link.md](changelog/2026-12-08-guest-order-link.md) | Feature — guest orders followed through a private per-order link: `OrderAccessKey`, `OrderAccess` facade API, `/order-link` routes, e-mail links, `#/order/<key>` page |
 | [changelog/2026-12-06-env-config-split-mains.md](changelog/2026-12-06-env-config-split-mains.md) | Refactoring — separate prod (`backend.app`, no `sample`) and dev (`backend.app-dev`) entrypoints, env-only typed config via `EnvReader` + `ConfigReaders` |
 | [changelog/2026-12-06-storefront-nonblocking-navigation.md](changelog/2026-12-06-storefront-nonblocking-navigation.md) | Bugfix — storefront event handlers no longer await network I/O (Kyo UI single event drain); loads observe state via `Loaders` (`Signal.observe` + scoped `Fiber.init`), concurrent per-preset quotes & matrices |
 | [changelog/2026-12-06-backend-price-matrix-performance.md](changelog/2026-12-06-backend-price-matrix-performance.md) | Refactoring — in-memory caching of catalog/pricing configuration documents (invalidated on write), parallel price-matrix rows; matrix 96 → 1 DB round trip |

@@ -46,9 +46,21 @@ final class StorefrontRoutes private[storefront] (
   ) =
     required(header).map(tok => ok(f(tok)))
 
+  /** A guest order link's access from its `X-Order-Key` header; a missing or malformed key is an unknown link. */
+  private def linkAccess(header: Maybe[String])(using Frame): OrderAccess < Abort[Failure] =
+    header.toOption.flatMap(OrderAccessKey(_).toOption) match
+      case Some(key) => OrderAccess.Link(key)
+      case None      => Abort.fail(Failure(StorefrontError.OrderFailure(OrderError.OrderLinkNotFound)))
+
+  /** [[authed]] on the guest order a link opens. */
+  private def linked[A: Schema](authorization: Maybe[String], orderKey: Maybe[String])(
+      f: (SessionToken, OrderAccess) => A < (Async & Abort[StorefrontError])
+  )(using Frame) =
+    linkAccess(orderKey).map(access => authed(authorization)(f(_, access)))
+
   val handlers: Seq[HttpHandler[?, ?, ?]] =
-    catalogRoutes ++ sessionRoutes ++ registryRoutes ++ cartRoutes ++ checkoutRoutes ++ accountRoutes ++ uploadRoutes ++
-      draftArtworkRoutes
+    catalogRoutes ++ sessionRoutes ++ registryRoutes ++ cartRoutes ++ checkoutRoutes ++ accountRoutes ++
+      orderLinkRoutes ++ uploadRoutes ++ draftArtworkRoutes
 
   private def catalogRoutes: Seq[HttpHandler[?, ?, ?]] = Seq(
     // ── Catalog & Product Builder
@@ -363,19 +375,28 @@ final class StorefrontRoutes private[storefront] (
         )
       },
     HttpRoute
+      .getRaw(base / "me" / "orders" / Capture[OrderId]("orderId"))
+      .authorization
+      .response(_.bodyJson[OrderView])
+      .apiErrors
+      .doc(Tags.Me, "One of my orders")
+      .handler(req => authed(req.fields.authorization)(facade.getOrder(_, mine(req.fields.orderId)))),
+    HttpRoute
       .getRaw(base / "me" / "orders" / Capture[OrderId]("orderId") / "payment-instructions")
       .authorization
       .response(_.bodyJson[PaymentInstructions])
       .apiErrors
       .doc(Tags.Me, "Bank transfer / QR payment instructions")
-      .handler(req => authed(req.fields.authorization)(facade.getOrderPaymentInstructions(_, req.fields.orderId))),
+      .handler(req =>
+        authed(req.fields.authorization)(facade.getOrderPaymentInstructions(_, mine(req.fields.orderId)))
+      ),
     HttpRoute
       .getRaw(base / "me" / "orders" / Capture[OrderId]("orderId") / "artwork")
       .authorization
       .response(_.bodyJson[List[ArtworkSubmissionView]])
       .apiErrors
       .doc(Tags.Me, "Artwork attached to my order")
-      .handler(req => authed(req.fields.authorization)(facade.listOrderArtworks(_, req.fields.orderId))),
+      .handler(req => authed(req.fields.authorization)(facade.listOrderArtworks(_, mine(req.fields.orderId)))),
     HttpRoute
       .postRaw(base / "me" / "orders" / Capture[OrderId]("orderId") / "artwork")
       .authorization
@@ -386,7 +407,7 @@ final class StorefrontRoutes private[storefront] (
       .handler { req =>
         val r = req.fields.body
         authed(req.fields.authorization)(tok =>
-          facade.uploadOrderLineArtwork(tok, req.fields.orderId, r.lineIndex, r.componentKey, r.payload)
+          facade.uploadOrderLineArtwork(tok, mine(req.fields.orderId), r.lineIndex, r.componentKey, r.payload)
         )
       },
     HttpRoute
@@ -402,7 +423,7 @@ final class StorefrontRoutes private[storefront] (
       .doc(Tags.Me, "Set or clear an order line's production instructions (until the order is accepted)")
       .handler { req =>
         authed(req.fields.authorization)(tok =>
-          facade.updateMyOrderLineProductionNote(tok, req.fields.orderId, req.fields.lineId, req.fields.body.note)
+          facade.updateOrderLineProductionNote(tok, mine(req.fields.orderId), req.fields.lineId, req.fields.body.note)
         )
       },
     HttpRoute
@@ -416,7 +437,78 @@ final class StorefrontRoutes private[storefront] (
       .doc(Tags.Me, "Claim staged uploads as a new revision of an order artwork")
       .handler { req =>
         authed(req.fields.authorization)(tok =>
-          facade.reuploadOrderArtwork(tok, req.fields.orderId, req.fields.artworkId, req.fields.body)
+          facade.reuploadOrderArtwork(tok, mine(req.fields.orderId), req.fields.artworkId, req.fields.body)
+        )
+      }
+  )
+
+  private def mine(orderId: OrderId): OrderAccess = OrderAccess.Mine(orderId)
+
+  /** A guest order, opened by the secret of the link e-mailed with it (`X-Order-Key`), from any storefront session. */
+  private def orderLinkRoutes: Seq[HttpHandler[?, ?, ?]] = Seq(
+    // ── Guest order link
+    HttpRoute
+      .getRaw(base / "order-link")
+      .authorization
+      .orderKey
+      .response(_.bodyJson[OrderView])
+      .apiErrors
+      .doc(Tags.Link, "The guest order the link opens")
+      .handler(req => linked(req.fields.authorization, req.fields.orderKey)(facade.getOrder)),
+    HttpRoute
+      .getRaw(base / "order-link" / "payment-instructions")
+      .authorization
+      .orderKey
+      .response(_.bodyJson[PaymentInstructions])
+      .apiErrors
+      .doc(Tags.Link, "Bank transfer / QR payment instructions of the linked order")
+      .handler(req => linked(req.fields.authorization, req.fields.orderKey)(facade.getOrderPaymentInstructions)),
+    HttpRoute
+      .getRaw(base / "order-link" / "artwork")
+      .authorization
+      .orderKey
+      .response(_.bodyJson[List[ArtworkSubmissionView]])
+      .apiErrors
+      .doc(Tags.Link, "Artwork attached to the linked order")
+      .handler(req => linked(req.fields.authorization, req.fields.orderKey)(facade.listOrderArtworks)),
+    HttpRoute
+      .postRaw(base / "order-link" / "artwork")
+      .authorization
+      .orderKey
+      .request(_.bodyJson[OrderLineArtworkRequest])
+      .response(_.bodyJson[ArtworkSubmissionView])
+      .apiErrors
+      .doc(Tags.Link, "Claim staged uploads as a linked order line's artwork (or its new revision)")
+      .handler { req =>
+        val r = req.fields.body
+        linked(req.fields.authorization, req.fields.orderKey)(
+          facade.uploadOrderLineArtwork(_, _, r.lineIndex, r.componentKey, r.payload)
+        )
+      },
+    HttpRoute
+      .putRaw(base / "order-link" / "lines" / Capture[OrderLineId]("lineId") / "production-note")
+      .authorization
+      .orderKey
+      .request(_.bodyJson[ProductionNoteRequest])
+      .response(_.bodyJson[OrderView])
+      .apiErrors
+      .doc(Tags.Link, "Set or clear a linked order line's production instructions (until the order is accepted)")
+      .handler { req =>
+        linked(req.fields.authorization, req.fields.orderKey)(
+          facade.updateOrderLineProductionNote(_, _, req.fields.lineId, req.fields.body.note)
+        )
+      },
+    HttpRoute
+      .postRaw(base / "order-link" / "artwork" / Capture[ArtworkId]("artworkId") / "revisions")
+      .authorization
+      .orderKey
+      .request(_.bodyJson[ArtworkUploadPayload])
+      .response(_.bodyJson[ArtworkSubmissionView])
+      .apiErrors
+      .doc(Tags.Link, "Claim staged uploads as a new revision of a linked order's artwork")
+      .handler { req =>
+        linked(req.fields.authorization, req.fields.orderKey)(
+          facade.reuploadOrderArtwork(_, _, req.fields.artworkId, req.fields.body)
         )
       }
   )
@@ -521,6 +613,10 @@ object StorefrontRoutes:
         case _   => BadRequest(e.message, e)
 
   extension [In, Out, E](route: HttpRoute[In, Out, E])
+    /** Declares the optional `X-Order-Key` header (a guest order link's secret) as request field `orderKey`. */
+    private transparent inline def orderKey =
+      route.request(_.headerOpt[String]("orderKey", StorefrontApi.OrderKeyHeader))
+
     private inline def apiErrors: HttpRoute[In, Out, E | Failure] =
       route
         .error[BadRequest](HttpStatus.BadRequest)

@@ -258,7 +258,30 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
 
   // ── Self-service & artwork ─────────────────────────────────────────────────
 
-  private def myOrder(orderId: OrderId, rest: String*): String = path(("me" +: "orders" +: seg(orderId.value) +: rest)*)
+  /** Calls `rest` under the order `access` names: `/me/orders/{id}/…`, or `/order-link/…` with the link's secret in
+    * the `X-Order-Key` header (never in the URL).
+    */
+  private def onOrder[A: Schema](
+      method: String,
+      sessionToken: SessionToken,
+      access: OrderAccess,
+      rest: Seq[String],
+      body: Option[RequestBody] = None
+  )(using Frame): A < (Async & Abort[StorefrontError]) =
+    access match
+      case OrderAccess.Mine(orderId) =>
+        http.call[A](method, path(("me" +: "orders" +: seg(orderId.value) +: rest)*), Some(sessionToken), body)
+      case OrderAccess.Link(key) =>
+        http.call[A](
+          method,
+          path(("order-link" +: rest)*),
+          Some(sessionToken),
+          body,
+          Seq(StorefrontApi.OrderKeyHeader -> key.value)
+        )
+
+  override def getOrder(sessionToken: SessionToken, access: OrderAccess): OrderView < (Async & Abort[StorefrontError]) =
+    onOrder[OrderView]("GET", sessionToken, access, Nil)
 
   override def updateMyAddresses(
       sessionToken: SessionToken,
@@ -275,9 +298,9 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
 
   override def getOrderPaymentInstructions(
       sessionToken: SessionToken,
-      orderId: OrderId
+      access: OrderAccess
   ): PaymentInstructions < (Async & Abort[StorefrontError]) =
-    http.call[PaymentInstructions]("GET", myOrder(orderId, "payment-instructions"), Some(sessionToken))
+    onOrder[PaymentInstructions]("GET", sessionToken, access, Seq("payment-instructions"))
 
   override def uploadDraftArtwork(
       sessionToken: SessionToken,
@@ -301,47 +324,50 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
 
   override def listOrderArtworks(
       sessionToken: SessionToken,
-      orderId: OrderId
+      access: OrderAccess
   ): List[ArtworkSubmissionView] < (Async & Abort[StorefrontError]) =
-    http.call[List[ArtworkSubmissionView]]("GET", myOrder(orderId, "artwork"), Some(sessionToken))
+    onOrder[List[ArtworkSubmissionView]]("GET", sessionToken, access, Seq("artwork"))
 
   override def uploadOrderLineArtwork(
       sessionToken: SessionToken,
-      orderId: OrderId,
+      access: OrderAccess,
       lineIndex: Int,
       componentKey: ComponentKey,
       payload: ArtworkUploadPayload
   ): ArtworkSubmissionView < (Async & Abort[StorefrontError]) =
-    http.call[ArtworkSubmissionView](
+    onOrder[ArtworkSubmissionView](
       "POST",
-      myOrder(orderId, "artwork"),
-      Some(sessionToken),
+      sessionToken,
+      access,
+      Seq("artwork"),
       json(OrderLineArtworkRequest(lineIndex, componentKey, payload))
     )
 
-  override def updateMyOrderLineProductionNote(
+  override def updateOrderLineProductionNote(
       sessionToken: SessionToken,
-      orderId: OrderId,
+      access: OrderAccess,
       lineId: OrderLineId,
       note: Option[String]
   ): OrderView < (Async & Abort[StorefrontError]) =
-    http.call[OrderView](
+    onOrder[OrderView](
       "PUT",
-      myOrder(orderId, "lines", seg(lineId.value), "production-note"),
-      Some(sessionToken),
+      sessionToken,
+      access,
+      Seq("lines", seg(lineId.value), "production-note"),
       json(ProductionNoteRequest(note))
     )
 
   override def reuploadOrderArtwork(
       sessionToken: SessionToken,
-      orderId: OrderId,
+      access: OrderAccess,
       artworkId: ArtworkId,
       payload: ArtworkUploadPayload
   ): ArtworkSubmissionView < (Async & Abort[StorefrontError]) =
-    http.call[ArtworkSubmissionView](
+    onOrder[ArtworkSubmissionView](
       "POST",
-      myOrder(orderId, "artwork", seg(artworkId.value), "revisions"),
-      Some(sessionToken),
+      sessionToken,
+      access,
+      Seq("artwork", seg(artworkId.value), "revisions"),
       json(payload)
     )
 

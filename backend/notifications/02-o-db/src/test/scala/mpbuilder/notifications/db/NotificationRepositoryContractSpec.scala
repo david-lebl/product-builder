@@ -42,7 +42,7 @@ class NotificationRepositoryContractSpec extends Test[Any]:
         NotificationId.unsafe(id),
         Recipient("Jana Nováková", lang, RecipientAddress.Email(EmailAddress.unsafe("jana@example.cz"))),
         order,
-        NotificationContent.OrderOnHold(OrderRef("ORD-1", hasAccount = true), "Barva <Pantone>")
+        NotificationContent.OrderOnHold(OrderRef("ORD-1", OrderPage.Account), "Barva <Pantone>")
       ),
       RenderedMessage
         .Email("Objednávka ORD-1 pozastavena", "Důvod: Barva <Pantone>", "<p>Důvod: Barva &lt;Pantone&gt;</p>"),
@@ -55,7 +55,7 @@ class NotificationRepositoryContractSpec extends Test[Any]:
         NotificationId.unsafe(id),
         Recipient("John Doe", lang, RecipientAddress.Sms(NonEmptyString.unsafe("+420777123456"))),
         order,
-        NotificationContent.ReadyForPickup(OrderRef("ORD-2", hasAccount = false), None)
+        NotificationContent.ReadyForPickup(OrderRef("ORD-2", OrderPage.Guest("guest-order-link-key-2")), None)
       ),
       RenderedMessage.Sms("Order ORD-2 is ready for pickup."),
       at
@@ -72,7 +72,7 @@ class NotificationRepositoryContractSpec extends Test[Any]:
         NotificationId.unsafe(id),
         Recipient("Petr Svoboda", lang, RecipientAddress.WhatsApp(NonEmptyString.unsafe("+420601999888"))),
         order,
-        NotificationContent.OrderDispatched(OrderRef("ORD-3", hasAccount = true), Some("PPL"))
+        NotificationContent.OrderDispatched(OrderRef("ORD-3", OrderPage.Account), Some("PPL"))
       ),
       RenderedMessage.WhatsApp("order_dispatched", lang.code, List("ORD-3", "PPL")),
       at

@@ -144,6 +144,9 @@ final class InMemoryOrderRepository(
   override def findById(id: OrderId): Option[Order] < Async =
     ref.get.map(_.get(id))
 
+  override def findByAccessKey(key: OrderAccessKey): Option[Order] < Async =
+    ref.get.map(_.values.find(_.accessKey.contains(key)))
+
   override def search(filter: OrderFilter): List[Order] < Async =
     ref.get.map(all => OrderSearch(filter, all.values))
 
@@ -195,10 +198,16 @@ object SampleSeedOrders:
   import java.time.Instant
 
   private val baseInstant = Instant.parse("2026-06-15T08:30:00Z")
-  private val adminId     = EmployeeId.unsafe("emp-1")
-  private val adminName   = Some(NonEmptyString.unsafe("Admin Operator"))
-  private val managerId   = EmployeeId.unsafe("emp-3")
-  private val managerName = Some(NonEmptyString.unsafe("Operations Manager"))
+
+  /** The seeded guest order's link secret, fixed so the demo can open it (`#/order/<key>`). */
+  val guestAccessKey: OrderAccessKey = OrderAccessKey.unsafe("demo-guest-order-0901")
+
+  /** Unused: customers' orders get no link. */
+  private val customerAccessKey: OrderAccessKey = OrderAccessKey.unsafe("unused-customer-order-key")
+  private val adminId                           = EmployeeId.unsafe("emp-1")
+  private val adminName                         = Some(NonEmptyString.unsafe("Admin Operator"))
+  private val managerId                         = EmployeeId.unsafe("emp-3")
+  private val managerName                       = Some(NonEmptyString.unsafe("Operations Manager"))
 
   private def mkLine(
       lineId: String,
@@ -334,7 +343,8 @@ object SampleSeedOrders:
           lines = NonEmptyChunk.single(ord1Line),
           customerNote = Some("Please double-check bleed on the logo edge.")
         ),
-        baseInstant
+        baseInstant,
+        guestAccessKey
       )
       .toOption
       .get
@@ -395,7 +405,8 @@ object SampleSeedOrders:
           lines = NonEmptyChunk.single(ord2Line),
           customerNote = Some("Rush event on Friday morning.")
         ),
-        baseInstant.plusSeconds(1800)
+        baseInstant.plusSeconds(1800),
+        customerAccessKey
       )
       .toOption
       .get
@@ -443,7 +454,8 @@ object SampleSeedOrders:
           invoiceApproved = true,
           lines = NonEmptyChunk.single(ord3Line)
         ),
-        baseInstant.plusSeconds(3600)
+        baseInstant.plusSeconds(3600),
+        customerAccessKey
       )
       .flatMap(
         _.accept(
@@ -518,7 +530,8 @@ object SampleSeedOrders:
           invoiceApproved = false,
           lines = NonEmptyChunk.single(ord4Line)
         ),
-        baseInstant.minusSeconds(7200)
+        baseInstant.minusSeconds(7200),
+        customerAccessKey
       )
       .flatMap(
         _.confirmPayment(Some("BANK-TX-88412"), baseInstant.minusSeconds(5400), OrderActor.Employee(adminId, adminName))

@@ -428,6 +428,8 @@ object Translations:
       |confirm-card-title = Online Card Payment
       |confirm-items-title = Ordered Items
       |confirm-btn-orders = View My Orders
+      |confirm-btn-order-link = View Order
+      |confirm-order-link-note = We have e-mailed you a private link to this order: use it to follow the order and upload print files, no account needed.
       |confirm-btn-new = Configure Another Product
       |
       |# Authentication Modal
@@ -489,6 +491,21 @@ object Translations:
       |account-artwork-locked = Artwork uploads locked — order has already been accepted
       |account-artwork-no-files = No artwork attached to this item yet.
       |account-close = Close
+      |
+      |# Guest order link
+      |order-link-title = Order { $number }
+      |order-link-loading = Loading your order…
+      |order-link-private-title = Private order link
+      |order-link-private-text = You opened this order from the link in your order e-mail. Here you can follow its progress, pay and upload print files. Anyone with the link can see the order — please do not share it.
+      |order-link-invalid-title = This order link is not valid
+      |order-link-invalid-text = Please open the order from the link in your latest order e-mail. If it still does not work, reply to that e-mail and we will help.
+      |order-link-back = Continue shopping
+      |order-link-failed = The order could not be loaded
+      |order-link-details = Order details
+      |order-link-contact = Contact
+      |order-link-billing = Billing address
+      |order-link-delivery = Delivery
+      |order-link-pickup = Pickup at our shop
       |
       |# Standalone Calculator
       |calc-title = Instant Print Price Calculator
@@ -889,6 +906,8 @@ object Translations:
       |confirm-card-title = Online platba kartou
       |confirm-items-title = Objednané položky
       |confirm-btn-orders = Zobrazit moje objednávky
+      |confirm-btn-order-link = Zobrazit objednávku
+      |confirm-order-link-note = Poslali jsme vám e-mailem soukromý odkaz na tuto objednávku: můžete jím sledovat objednávku a nahrávat tisková data, bez účtu.
       |confirm-btn-new = Konfigurovat další produkt
       |
       |# Přihlášení
@@ -950,6 +969,21 @@ object Translations:
       |account-artwork-locked = Nahrávání tiskových dat uzamčeno — objednávka již byla přijata
       |account-artwork-no-files = K této položce zatím nejsou přiložena žádná tisková data.
       |account-close = Zavřít
+      |
+      |# Guest order link
+      |order-link-title = Objednávka { $number }
+      |order-link-loading = Načítáme vaši objednávku…
+      |order-link-private-title = Soukromý odkaz na objednávku
+      |order-link-private-text = Objednávku jste otevřeli odkazem z e-mailu k objednávce. Můžete zde sledovat její průběh, zaplatit a nahrát tisková data. Objednávku uvidí každý, kdo má odkaz — nikomu jej proto nepřeposílejte.
+      |order-link-invalid-title = Tento odkaz na objednávku není platný
+      |order-link-invalid-text = Otevřete prosím objednávku odkazem z posledního e-mailu k objednávce. Pokud to stále nefunguje, odpovězte na tento e-mail a pomůžeme vám.
+      |order-link-back = Pokračovat v nákupu
+      |order-link-failed = Objednávku se nepodařilo načíst
+      |order-link-details = Údaje objednávky
+      |order-link-contact = Kontakt
+      |order-link-billing = Fakturační adresa
+      |order-link-delivery = Doručení
+      |order-link-pickup = Osobní odběr na provozovně
       |
       |# Samostatná kalkulačka
       |calc-title = Online kalkulačka tisku
