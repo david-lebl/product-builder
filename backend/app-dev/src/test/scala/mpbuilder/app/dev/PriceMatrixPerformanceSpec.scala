@@ -39,11 +39,11 @@ class PriceMatrixPerformanceSpec extends Test[Any]:
       db  <- PostgresTestSupport.database(PostgresRuntime.migrationSets)
       svc <- PostgresRuntime.services(
                db,
-               new LocalFileBlobStorage(Files.createTempDirectory("matrix-perf"), Some("/api/v1/blobs")),
+               new LocalFileBlobStorage(Files.createTempDirectory("matrix-perf")),
                ArtworkStoragePolicy.default,
                SampleCompanyRegistry.registry,
              )
-      _   <- DemoSeeder.seedIfEmpty(db, svc.identity)
+      _   <- DemoSeeder.seedIfEmpty(db, svc.identity, svc.blobs)
     yield svc
 
   private def flyersCmd(cat: ProductCatalog): (ProductCategory, ConfigureProductCmd) =

@@ -266,7 +266,10 @@ object `package` extends Module {
       backend.notifications.`01-c-core`.jvm,
     )
     def mvnDeps = backendCoreDeps ++ httpDeps
-    object test extends CoreTests
+    /** Route-level tests run the real handlers over the in-memory showcase runtime. */
+    object test extends CoreTests {
+      def moduleDeps = super.moduleDeps ++ Seq(sample.jvm)
+    }
   }
 
   /** Production composition root (JVM): always PostgreSQL + ARES + local blobs + catalog/pricing bootstrap.

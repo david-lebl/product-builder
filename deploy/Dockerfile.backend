@@ -26,7 +26,6 @@ USER app
 ENV HOST=0.0.0.0 \
     PORT=8080 \
     BLOB_DIR=/data/blobs \
-    BLOB_PUBLIC_BASE_URL=/api/v1/blobs \
     CORS_ORIGINS=* \
     JAVA_OPTS="-XX:MaxRAMPercentage=75.0 --enable-native-access=ALL-UNNAMED"
 

@@ -16,7 +16,6 @@ class DevConfigSpec extends Test[Any]:
         assert(cfg.http.host == "0.0.0.0")
         assert(cfg.http.port == 8080)
         assert(cfg.http.corsOrigin == "*")
-        assert(cfg.blobPublicBaseUrl == "/api/v1/blobs")
         assert(cfg.companyRegistry == CompanyRegistryMode.Ares)
         assert(cfg.mail.mode == DevMailMode.Log)
         assert(cfg.mail.allowSuffixes.isEmpty)

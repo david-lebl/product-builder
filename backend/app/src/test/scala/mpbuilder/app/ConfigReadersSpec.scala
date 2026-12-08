@@ -88,14 +88,13 @@ class ConfigReadersSpec extends Test[Any]:
   "ConfigReaders.blobs" - {
     "defaults to local filesystem storage" in {
       Abort.run[String](ConfigReaders.blobs.parse(Map.empty)).map { res =>
-        assert(res.value.contains(BlobConfig(BlobStorageMode.File(Paths.get("./data/blobs")), "/api/v1/blobs")))
+        assert(res.value.contains(BlobConfig(BlobStorageMode.File(Paths.get("./data/blobs")))))
       }
     }
 
     "parses GCS configuration and redacts inline credentials JSON" in {
       val env = Map(
         "BLOB_STORAGE"         -> "gcs",
-        "BLOB_PUBLIC_BASE_URL" -> "https://cdn.example.com/blobs",
         "GCS_BUCKET"           -> "printcraft-prod-blobs",
         "GCS_PROJECT_ID"       -> "printcraft-gcp",
         "GCS_KEY_PREFIX"       -> "artwork",
@@ -104,7 +103,6 @@ class ConfigReadersSpec extends Test[Any]:
       )
       Abort.run[String](ConfigReaders.blobs.parse(env)).map { res =>
         val cfg = res.value.get
-        assert(cfg.publicBaseUrl == "https://cdn.example.com/blobs")
         assert(
           cfg.mode == BlobStorageMode.Gcs(
             GcsBlobConfig(

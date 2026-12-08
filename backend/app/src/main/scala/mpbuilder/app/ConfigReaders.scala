@@ -21,20 +21,12 @@ enum BlobStorageMode:
   /** Google Cloud Storage bucket (`GcsBlobStorage`). */
   case Gcs(config: GcsBlobConfig)
 
-/** Where uploaded artwork bytes are stored and the URL prefix they are served under. */
-final case class BlobConfig(
-    mode: BlobStorageMode = BlobStorageMode.File(),
-    publicBaseUrl: String = BlobConfig.DefaultPublicBaseUrl
-):
-  def makeStorage(maxBytes: Long)(using Frame): BlobStorage < (Sync & Scope & Abort[BlobError]) =
+/** Where uploaded artwork bytes are stored (download URLs are derived from keys by the HTTP layer). */
+final case class BlobConfig(mode: BlobStorageMode = BlobStorageMode.File()):
+  def makeStorage(using Frame): BlobStorage < (Sync & Scope & Abort[BlobError]) =
     mode match
-      case BlobStorageMode.File(dir) =>
-        new LocalFileBlobStorage(dir, Some(publicBaseUrl), maxBytes)
-      case BlobStorageMode.Gcs(gcs) =>
-        GcsBlobStorage.make(gcs, Some(publicBaseUrl), maxBytes)
-
-object BlobConfig:
-  val DefaultPublicBaseUrl: String = "/api/v1/blobs"
+      case BlobStorageMode.File(dir) => new LocalFileBlobStorage(dir)
+      case BlobStorageMode.Gcs(gcs)  => GcsBlobStorage.make(gcs)
 
 /** Outbound customer e-mail: a delivery `mode` (each entrypoint defines which modes it supports), the envelope, and an
   * optional recipient allow-list (staging: only deliver to `@company.cz` / named testers).
@@ -122,21 +114,16 @@ object ConfigReaders:
         _ => "Set at most one of GCS_CREDENTIALS_FILE or GCS_CREDENTIALS_JSON"
       )
 
-  /** `BLOB_STORAGE` (`file` default | `gcs`), `BLOB_DIR` (when `file`), `GCS_*` (when `gcs`), `BLOB_PUBLIC_BASE_URL`. */
+  /** `BLOB_STORAGE` (`file` default | `gcs`), `BLOB_DIR` (when `file`), `GCS_*` (when `gcs`). */
   def blobs(using Frame): EnvReader[BlobConfig] =
     val defaultDir = BlobStorageMode.File().dir
-    val mode       = EnvReader
+    EnvReader
       .oneOf("BLOB_STORAGE", "file")(
         "file" -> EnvReader.withDefault("BLOB_DIR", defaultDir).map(BlobStorageMode.File(_)),
         "gcs"  -> gcs.map(BlobStorageMode.Gcs(_))
       )
       .flatMap(identity)
-    EnvReader.product[BlobConfig](
-      (
-        mode,
-        EnvReader.withDefault("BLOB_PUBLIC_BASE_URL", BlobConfig.DefaultPublicBaseUrl)
-      )
-    )
+      .map(BlobConfig(_))
 
   /** `SMTP_HOST` (required), `SMTP_SECURITY` (`starttls` | `tls` / `smtps` | `plain`), `SMTP_PORT` (defaults per security),
     * `SMTP_USER`, `SMTP_PASSWORD`.

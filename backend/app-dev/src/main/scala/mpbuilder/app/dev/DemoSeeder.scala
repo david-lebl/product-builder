@@ -30,12 +30,13 @@ object DemoSeeder:
       svc.registerPasswordCredential(cmd).either.map(r => if r.isRight then n + 1 else n)
     )
 
-  def seedIfEmpty(db: Database, identity: IdentityService)(using Frame): Unit < Async =
+  /** Seeds an empty database; the demo artworks' files go into `blobs`. */
+  def seedIfEmpty(db: Database, identity: IdentityService, blobs: BlobStorage)(using Frame): Unit < (Async & Abort[BlobError]) =
     for
       (catalog, pricing) <- PostgresRuntime.seedCatalogAndPricingIfEmpty(db)
       customers          <- CustomerDevSeeder.seedIfEmpty(db)
       ordering           <- OrderingDevSeeder.seedIfEmpty(db)
-      artwork            <- ArtworkDevSeeder.seedIfEmpty(db)
+      artwork            <- ArtworkDevSeeder.seedIfEmpty(db, blobs)
       logins             <- seedDemoCredentials(identity)
       _                  <- Log.info(
         s"Dev DB seeder: catalog=$catalog pricing=$pricing customers=$customers ordering=$ordering " +

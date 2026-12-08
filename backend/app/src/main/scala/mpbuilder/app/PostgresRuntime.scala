@@ -1,7 +1,7 @@
 package mpbuilder.app
 
 import kyo.*
-import mpbuilder.artwork.ArtworkStoragePolicy
+import mpbuilder.artwork.{ArtworkService, ArtworkStoragePolicy}
 import mpbuilder.artwork.db.ArtworkDb
 import mpbuilder.backoffice.BackofficeFacade
 import mpbuilder.catalog.db.CatalogDb
@@ -46,6 +46,7 @@ object PostgresRuntime:
       eventBus: EventBus,
       blobs: BlobStorage,
       identity: IdentityService,
+      artwork: ArtworkService,
       notifications: NotificationService,
       storefront: StorefrontFacade,
       backoffice: BackofficeFacade,
@@ -54,9 +55,9 @@ object PostgresRuntime:
       AppRuntime(
         storefront = storefront,
         backoffice = backoffice,
-        identity = identity,
         notifications = notifications,
         blobs = blobs,
+        housekeeping = Housekeeping.standard(identity, artwork),
         storageLabel = "postgres",
         readiness = () =>
           Abort.run[Throwable](Abort.catching[Throwable](db.run(sql"SELECT 1".as[Int].run))).map {
@@ -90,7 +91,8 @@ object PostgresRuntime:
                        )
     yield
       val customers = CustomersDb.service(db, bus)
-      val artwork   = ArtworkDb.service(db, bus, blobs, storagePolicy)
+      // Bytes travel through the API (no store-issued presigned uploads yet).
+      val artwork   = ArtworkDb.service(db, bus, blobs, storagePolicy, directUploads = None)
       val identity  = IdentityWiring.postgres(db, customers, bus, notificationRenderer, notificationSender)
       val ids       = new PostgresIdSequence(db)
       PostgresServices(
@@ -98,6 +100,7 @@ object PostgresRuntime:
         bus,
         blobs,
         identity,
+        artwork,
         notifications,
         StorefrontFacade.make(
           catalog, pricing, customers, identity, artwork, ordering.carts, ordering.checkoutOptions, ordering.orders,
@@ -135,7 +138,7 @@ object PostgresRuntime:
   )(using Frame): PostgresServices < (Async & Scope & Abort[DbError | BlobError]) =
     for
       db          <- Database.init(dbConfig, migrationSets)
-      blobStorage <- blobs.makeStorage(artworkPolicy.maxFileBytes)
+      blobStorage <- blobs.makeStorage
       svc         <- services(
                        db,
                        blobStorage,
