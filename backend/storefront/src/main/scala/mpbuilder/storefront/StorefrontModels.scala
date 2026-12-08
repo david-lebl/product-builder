@@ -3,6 +3,7 @@ package mpbuilder.storefront
 import mpbuilder.artwork.*
 import mpbuilder.catalog.*
 import mpbuilder.customers.*
+import mpbuilder.design.DesignError
 import mpbuilder.identity.*
 import mpbuilder.manufacturing.ManufacturingError
 import mpbuilder.ordering.*
@@ -17,6 +18,7 @@ enum StorefrontError(val message: String):
   case CustomerFailure(error: CustomerError)           extends StorefrontError(error.message)
   case IdentityFailure(error: IdentityError)           extends StorefrontError(error.message)
   case ArtworkFailure(error: ArtworkError)             extends StorefrontError(error.message)
+  case DesignFailure(error: DesignError)               extends StorefrontError(error.message)
   case OrderFailure(error: OrderError)                 extends StorefrontError(error.message)
   case ManufacturingFailure(error: ManufacturingError) extends StorefrontError(error.message)
   case PresetNotFound(categoryId: CategoryId, presetId: PresetId)
@@ -59,7 +61,9 @@ final case class ArtworkUploadPayload(
     pageCount: Option[Int] = None,
     fontsEmbedded: Boolean = true,
     hasUnflattenedTransparency: Boolean = false,
-    trimSizeOverride: Option[Dimension2D] = None
+    trimSizeOverride: Option[Dimension2D] = None,
+    /** When attached from Design Studio, links this draft/order artwork to the source design. */
+    designId: Option[DesignId] = None
 ):
   def extractedSpecs(trimSize: Dimension2D, pageCount: Int): ExtractedFileSpecs =
     ExtractedFileSpecs(

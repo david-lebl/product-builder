@@ -3,6 +3,7 @@ package mpbuilder.storefront
 import mpbuilder.artwork.*
 import mpbuilder.catalog.*
 import mpbuilder.customers.*
+import mpbuilder.design.*
 import mpbuilder.identity.*
 import mpbuilder.manufacturing.ManufacturingService
 import mpbuilder.ordering.*
@@ -272,6 +273,61 @@ trait StorefrontFacade:
       payload: ArtworkUploadPayload
   ): ArtworkSubmissionView < (Async & Abort[StorefrontError])
 
+  // ── Design Studio (session-owned persistence & private asset sync; no manufacturing PDF access) ──
+
+  def listMyDesigns(sessionToken: SessionToken): List[DesignSummary] < (Async & Abort[StorefrontError])
+
+  def getDesign(sessionToken: SessionToken, id: DesignId): DesignProject < (Async & Abort[StorefrontError])
+
+  def createDesign(
+      sessionToken: SessionToken,
+      id: DesignId,
+      name: String,
+      document: DesignDocument
+  ): DesignProject < (Async & Abort[StorefrontError])
+
+  def saveDesign(
+      sessionToken: SessionToken,
+      id: DesignId,
+      expectedRevision: Long,
+      name: String,
+      document: DesignDocument
+  ): DesignProject < (Async & Abort[StorefrontError])
+
+  def renameDesign(
+      sessionToken: SessionToken,
+      id: DesignId,
+      name: String
+  ): DesignProject < (Async & Abort[StorefrontError])
+
+  def duplicateDesign(
+      sessionToken: SessionToken,
+      id: DesignId,
+      name: String
+  ): DesignProject < (Async & Abort[StorefrontError])
+
+  def deleteDesign(sessionToken: SessionToken, id: DesignId): Unit < (Async & Abort[StorefrontError])
+
+  /** Returns which SHA-256 digests are already uploaded for this shopper (content-addressed dedup). */
+  def checkDesignAssets(
+      sessionToken: SessionToken,
+      sha256s: List[Sha256Digest]
+  ): Map[Sha256Digest, DesignAssetRecord] < (Async & Abort[StorefrontError])
+
+  /** Claims a staged [[UploadPurpose.DesignAsset]] upload into `designs/assets/<sha256>` and records its metadata. */
+  def registerDesignAsset(
+      sessionToken: SessionToken,
+      uploadId: UploadId,
+      pixelWidth: Int,
+      pixelHeight: Int
+  ): DesignAssetRecord < (Async & Abort[StorefrontError])
+
+  /** Opens an owned Design Studio photo original for cross-device editing (never exposed via public `/api/v1/blobs/`). */
+  def openDesignAsset(
+      sessionToken: SessionToken,
+      assetId: AssetId
+  ): (DesignAssetRecord, BlobContent) < (Async & Abort[StorefrontError])
+
 final class StorefrontFacadeLive(
     catalogService: CatalogService,
     pricingService: PricingService,
@@ -282,6 +338,8 @@ final class StorefrontFacadeLive(
     checkoutOptionsService: CheckoutOptionsService,
     orderService: OrderService,
     manufacturingService: ManufacturingService,
+    designService: DesignService,
+    productionService: DesignProductionService,
     idSequence: IdSequence,
     companyRegistry: CompanyRegistry,
     currencyConversion: CurrencyConversionService = CurrencyConversionService.make()
@@ -550,7 +608,9 @@ final class StorefrontFacadeLive(
       customer <- loadCustomer(session)
       dropped  <- before.flatMap(_.shopper) match
         case Some(from: Shopper.Guest) =>
-          artworkService.transferDrafts(from, to).andThen(cartService.transferCart(from, to))
+          artworkService.transferDrafts(from, to) *>
+            designService.transferDesigns(from, to) *>
+            cartService.transferCart(from, to)
         case _ => Kyo.lift(Nil)
       _ <- identityService.logout(previous)
     yield SignedIn(ShopperSession(session, customer), dropped)
@@ -780,11 +840,36 @@ final class StorefrontFacadeLive(
           chosenPay.unavailableReason.getOrElse("Not available")
         )
       )
-      // Fail before placing the order: every attached artwork must still be an unclaimed draft of the caller.
+      // Fail before placing the order: every attached artwork must still be an unclaimed draft of the caller,
+      // and any Design Studio artwork must have its source design on the server with all used photos uploaded.
       _ <- cmd.source match
         case CheckoutSource.QuickSingleLine(item) => verifyDraftOwnership(ctx.shopper, item.artworkIds)
         // Cart lines were ownership-checked when added; they must not have been claimed since.
         case CheckoutSource.FromCart => verifyDrafts(lines.flatMap(_.artworkIds.values))(_.owner.isDraft)
+      attachedArtworks <- Kyo
+        .foreach(nonEmptyLines.toList.zipWithIndex) { case (line, lineIdx) =>
+          Kyo.foreach(line.artworkIds.toList) { case (compKey, artId) =>
+            artworkService
+              .getById(artId)
+              .mapAbort(StorefrontError.ArtworkFailure.apply)
+              .map(art => (line, lineIdx, compKey, art))
+          }
+        }
+        .map(_.flatten)
+      _ <- Kyo.foreachDiscard(attachedArtworks) { case (_, _, _, art) =>
+        art.source match
+          case ArtworkSource.DesignStudio(designId, _) =>
+            designService
+              .get(designId, ctx.shopper)
+              .mapAbort(StorefrontError.DesignFailure.apply)
+              .map { proj =>
+                val pending = DesignOps.pruneAssets(proj.document).pendingUploads
+                Effects.failWhen(pending.nonEmpty)(
+                  StorefrontError.DesignFailure(DesignError.PendingAssetUploads(designId, pending.map(_.id).toList))
+                )
+              }
+          case ArtworkSource.CustomerUpload => Kyo.unit
+      }
       orderId     <- nextOrderId
       orderNumber <- nextOrderNumber
       orderCustomer = customerOpt.fold(checkoutCustomer)(c =>
@@ -807,12 +892,54 @@ final class StorefrontFacadeLive(
         )
         .mapAbort(StorefrontError.OrderFailure.apply)
       // Transfer any draft artworks attached during configuration to their permanent OrderLineRef owners
-      _ <- Kyo.foreachDiscard(nonEmptyLines.toList.zipWithIndex) { case (line, lineIdx) =>
-        Kyo.foreachDiscard(line.artworkIds.values.toList) { artId =>
-          artworkService
-            .reassignOwner(artId, ArtworkOwner.OrderLineRef(order.id, lineIdx))
+      // and freeze immutable DesignSnapshots + auto-generate default manufacturing PDFs for Design Studio items.
+      _ <- Kyo.foreachDiscard(attachedArtworks) { case (line, lineIdx, compKey, art) =>
+        for
+          _ <- artworkService
+            .reassignOwner(art.id, ArtworkOwner.OrderLineRef(order.id, lineIdx))
             .mapAbort(StorefrontError.ArtworkFailure.apply)
-        }
+          _ <- art.source match
+            case ArtworkSource.DesignStudio(designId, _) =>
+              for
+                snapId <- nextDesignSnapshotId
+                snap   <- designService
+                  .createSnapshot(
+                    CreateSnapshotCmd(snapId, designId, ctx.shopper, order.id, lineIdx, compKey, art.id)
+                  )
+                  .mapAbort(StorefrontError.DesignFailure.apply)
+                _ <- artworkService
+                  .attachDesignSnapshot(art.id, snap.id)
+                  .mapAbort(StorefrontError.ArtworkFailure.apply)
+                outId <- nextProductionOutputId
+                profile  = ProductionProfiles.recommendFor(snap.document)
+                hasWhite = line.product
+                  .component(compKey)
+                  .ink
+                  .exists(i =>
+                    i.front.specialInks.contains(SideInkSnapshot.SpecialInk.White) ||
+                      i.back.specialInks.contains(SideInkSnapshot.SpecialInk.White)
+                  )
+                // Auto-trigger default manufacturing PDF; never fail checkout if the renderer aborts.
+                _ <- Abort
+                  .run[DesignError](
+                    productionService.generate(
+                      GenerateProductionPdfCmd(
+                        outputId = outId,
+                        snapshotId = snap.id,
+                        profileId = profile.id,
+                        requestedBy = None,
+                        includeWhiteUnderprint = hasWhite
+                      )
+                    )
+                  )
+                  .map {
+                    case Result.Success(_) => Kyo.unit
+                    case other             =>
+                      Log.warn(s"Auto-generating manufacturing PDF for snapshot '${snap.id.value}' failed: $other")
+                  }
+              yield ()
+            case ArtworkSource.CustomerUpload => Kyo.unit
+        yield ()
       }
       _ <- Kyo.foreachDiscard(effectivePromoOpt)(p =>
         pricingService.redeemPromoCode(p.codeId).mapAbort(StorefrontError.PricingFailure.apply)
@@ -922,7 +1049,14 @@ final class StorefrontFacadeLive(
     val pageCnt  = payload.pageCount.orElse(expectedPageCount).getOrElse(1)
     val req      = buildPreflightRequirement(expectedTrimSize, expectedPageCount, orderedBleed = None)
     for
-      ctx   <- resolve(sessionToken)
+      ctx    <- resolve(sessionToken)
+      source <- payload.designId match
+        case Some(designId) =>
+          designService
+            .get(designId, ctx.shopper)
+            .mapAbort(StorefrontError.DesignFailure.apply)
+            .as(ArtworkSource.DesignStudio(designId, None))
+        case None => Kyo.lift(ArtworkSource.CustomerUpload)
       artId <- nextArtworkId
       view  <- artworkService
         .upload(
@@ -934,7 +1068,8 @@ final class StorefrontFacadeLive(
             extractedSpecs = payload.extractedSpecs(trimSize, pageCnt),
             requirement = Some(req),
             uploader = uploaderOf(ctx.customer),
-            uploadedBy = UploadOwner.Shopper(ctx.shopper)
+            uploadedBy = UploadOwner.Shopper(ctx.shopper),
+            source = source
           )
         )
         .mapAbort(StorefrontError.ArtworkFailure.apply)
@@ -1429,6 +1564,111 @@ final class StorefrontFacadeLive(
       verifyDrafts(List(artId))(v => v.componentKey == componentKey && v.owner == ArtworkOwner.Draft(shopper))
     }
 
+  // ── Design Studio ──────────────────────────────────────────────────────────
+
+  override def listMyDesigns(sessionToken: SessionToken): List[DesignSummary] < (Async & Abort[StorefrontError]) =
+    resolveShopper(sessionToken).map(designService.listByOwner)
+
+  override def getDesign(sessionToken: SessionToken, id: DesignId): DesignProject < (Async & Abort[StorefrontError]) =
+    resolveShopper(sessionToken).map(s => designService.get(id, s).mapAbort(StorefrontError.DesignFailure.apply))
+
+  override def createDesign(
+      sessionToken: SessionToken,
+      id: DesignId,
+      name: String,
+      document: DesignDocument
+  ): DesignProject < (Async & Abort[StorefrontError]) =
+    resolveShopper(sessionToken).map(s =>
+      designService.create(CreateDesignCmd(id, s, name, document)).mapAbort(StorefrontError.DesignFailure.apply)
+    )
+
+  override def saveDesign(
+      sessionToken: SessionToken,
+      id: DesignId,
+      expectedRevision: Long,
+      name: String,
+      document: DesignDocument
+  ): DesignProject < (Async & Abort[StorefrontError]) =
+    resolveShopper(sessionToken).map(s =>
+      designService
+        .save(SaveDesignCmd(id, s, expectedRevision, name, document))
+        .mapAbort(StorefrontError.DesignFailure.apply)
+    )
+
+  override def renameDesign(
+      sessionToken: SessionToken,
+      id: DesignId,
+      name: String
+  ): DesignProject < (Async & Abort[StorefrontError]) =
+    resolveShopper(sessionToken).map(s =>
+      designService.rename(id, s, name).mapAbort(StorefrontError.DesignFailure.apply)
+    )
+
+  override def duplicateDesign(
+      sessionToken: SessionToken,
+      id: DesignId,
+      name: String
+  ): DesignProject < (Async & Abort[StorefrontError]) =
+    for
+      shopper <- resolveShopper(sessionToken)
+      newId   <- nextDesignId
+      copy    <- designService.duplicate(id, newId, shopper, name).mapAbort(StorefrontError.DesignFailure.apply)
+    yield copy
+
+  override def deleteDesign(sessionToken: SessionToken, id: DesignId): Unit < (Async & Abort[StorefrontError]) =
+    resolveShopper(sessionToken).map(s => designService.delete(id, s).mapAbort(StorefrontError.DesignFailure.apply))
+
+  override def checkDesignAssets(
+      sessionToken: SessionToken,
+      sha256s: List[Sha256Digest]
+  ): Map[Sha256Digest, DesignAssetRecord] < (Async & Abort[StorefrontError]) =
+    resolveShopper(sessionToken).map(designService.checkAssets(_, sha256s))
+
+  override def registerDesignAsset(
+      sessionToken: SessionToken,
+      uploadId: UploadId,
+      pixelWidth: Int,
+      pixelHeight: Int
+  ): DesignAssetRecord < (Async & Abort[StorefrontError]) =
+    for
+      shopper <- resolveShopper(sessionToken)
+      claimed <- artworkService
+        .claimDesignAssetUpload(uploadId, UploadOwner.Shopper(shopper), DesignAssetArea.assetKey)
+        .mapAbort(StorefrontError.ArtworkFailure.apply)
+      (fileName, stored) = claimed
+      record <- designService
+        .registerAsset(
+          RegisterDesignAssetCmd(
+            owner = shopper,
+            fileName = fileName,
+            storageKey = stored.key,
+            format = stored.format,
+            size = stored.size,
+            sha256 = stored.sha256,
+            pixelWidth = pixelWidth,
+            pixelHeight = pixelHeight
+          )
+        )
+        .mapAbort(StorefrontError.DesignFailure.apply)
+    yield record
+
+  override def openDesignAsset(
+      sessionToken: SessionToken,
+      assetId: AssetId
+  ): (DesignAssetRecord, BlobContent) < (Async & Abort[StorefrontError]) =
+    resolveShopper(sessionToken).map(s =>
+      designService.openAsset(assetId, s).mapAbort(StorefrontError.DesignFailure.apply)
+    )
+
+  private def nextDesignId: DesignId < Async =
+    idSequence.next.map(n => DesignId.unsafe(s"dsg-$n"))
+
+  private def nextDesignSnapshotId: DesignSnapshotId < Async =
+    idSequence.next.map(n => DesignSnapshotId.unsafe(s"dsnap-$n"))
+
+  private def nextProductionOutputId: ProductionOutputId < Async =
+    idSequence.next.map(n => ProductionOutputId.unsafe(s"pout-$n"))
+
 object StorefrontFacade:
   def make(
       catalog: CatalogService,
@@ -1440,6 +1680,8 @@ object StorefrontFacade:
       checkoutOptions: CheckoutOptionsService,
       orders: OrderService,
       manufacturing: ManufacturingService,
+      designs: DesignService,
+      production: DesignProductionService,
       idSequence: IdSequence,
       companyRegistry: CompanyRegistry,
       currencyConversion: CurrencyConversionService = CurrencyConversionService.make()
@@ -1454,6 +1696,8 @@ object StorefrontFacade:
       checkoutOptions,
       orders,
       manufacturing,
+      designs,
+      production,
       idSequence,
       companyRegistry,
       currencyConversion

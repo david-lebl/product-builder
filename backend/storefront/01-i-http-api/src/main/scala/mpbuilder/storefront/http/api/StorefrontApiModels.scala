@@ -1,7 +1,9 @@
 package mpbuilder.storefront
 package http.api
 
+import mpbuilder.artwork.UploadId
 import mpbuilder.catalog.*
+import mpbuilder.design.*
 import mpbuilder.identity.*
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
@@ -108,4 +110,32 @@ final case class OrderLineArtworkRequest(
     lineIndex: Int,
     componentKey: ComponentKey,
     payload: ArtworkUploadPayload
+)
+
+// ── Design Studio request / response bodies ──────────────────────────────────
+
+final case class CreateDesignRequest(
+    id: DesignId,
+    name: String,
+    document: DesignDocument
+)
+
+final case class SaveDesignRequest(
+    expectedRevision: Long,
+    name: String,
+    document: DesignDocument
+)
+
+final case class RenameDesignRequest(name: String)
+
+final case class DuplicateDesignRequest(name: String)
+
+final case class CheckDesignAssetsRequest(sha256s: List[Sha256Digest])
+
+final case class CheckDesignAssetsResponse(assets: List[DesignAssetRecord])
+
+final case class RegisterDesignAssetRequest(
+    uploadId: UploadId,
+    pixelWidth: Int,
+    pixelHeight: Int
 )

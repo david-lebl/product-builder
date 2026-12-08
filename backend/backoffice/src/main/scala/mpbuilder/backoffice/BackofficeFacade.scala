@@ -3,6 +3,7 @@ package mpbuilder.backoffice
 import mpbuilder.artwork.*
 import mpbuilder.catalog.*
 import mpbuilder.customers.*
+import mpbuilder.design.*
 import mpbuilder.identity.*
 import mpbuilder.ordering.*
 import mpbuilder.pricing.*
@@ -136,6 +137,28 @@ trait BackofficeFacade:
       orderId: OrderId,
       artworkId: ArtworkId
   ): ArtworkSubmissionView < (Async & Abort[BackofficeError])
+
+  // ── 4b. Manufacturing PDFs (Design Studio → Multi-RIP, Backoffice-Only) ────
+  def listProductionProfiles(token: SessionToken): List[ProductionProfile] < (Async & Abort[BackofficeError])
+  def listOrderDesignSnapshots(
+      token: SessionToken,
+      orderId: OrderId
+  ): List[DesignSnapshot] < (Async & Abort[BackofficeError])
+  def listOrderProductionOutputs(
+      token: SessionToken,
+      orderId: OrderId
+  ): List[ProductionOutput] < (Async & Abort[BackofficeError])
+  def generateProductionPdf(
+      token: SessionToken,
+      orderId: OrderId,
+      snapshotId: DesignSnapshotId,
+      profileId: ProductionProfileId
+  ): ProductionOutput < (Async & Abort[BackofficeError])
+  def downloadProductionFile(
+      token: SessionToken,
+      outputId: ProductionOutputId,
+      role: ProductionFileRole
+  ): (ProductionFile, BlobContent) < (Async & Abort[BackofficeError])
 
   // ── 5. Catalog Management ──────────────────────────────────────────────────
   def getCatalog(token: SessionToken): ProductCatalog < (Async & Abort[BackofficeError])
@@ -286,9 +309,24 @@ object BackofficeFacade:
       orders: OrderService,
       checkoutOptions: CheckoutOptionsService,
       artwork: ArtworkService,
+      designs: DesignService,
+      production: DesignProductionService,
+      idSequence: IdSequence,
       companyRegistry: CompanyRegistry
   ): BackofficeFacade =
-    new BackofficeFacadeLive(catalog, pricing, customers, identity, orders, checkoutOptions, artwork, companyRegistry)
+    new BackofficeFacadeLive(
+      catalog,
+      pricing,
+      customers,
+      identity,
+      orders,
+      checkoutOptions,
+      artwork,
+      designs,
+      production,
+      idSequence,
+      companyRegistry
+    )
 
 final class BackofficeFacadeLive(
     catalogService: CatalogService,
@@ -298,6 +336,9 @@ final class BackofficeFacadeLive(
     orderService: OrderService,
     checkoutOptionsService: CheckoutOptionsService,
     artworkService: ArtworkService,
+    designService: DesignService,
+    productionService: DesignProductionService,
+    idSequence: IdSequence,
     companyRegistry: CompanyRegistry
 ) extends BackofficeFacade:
 
@@ -1077,6 +1118,75 @@ final class BackofficeFacadeLive(
     authorize(token, ManagerAdminRoles) *>
       checkoutOptionsService.upsertBankAccount(currency, account) *>
       checkoutOptionsService.listBankAccounts
+
+  // ── 4b. Manufacturing PDFs (Backoffice-Only) ───────────────────────────────
+
+  override def listProductionProfiles(
+      token: SessionToken
+  ): List[ProductionProfile] < (Async & Abort[BackofficeError]) =
+    authorize(token, AnyStaffRoles).as(productionService.listProfiles)
+
+  override def listOrderDesignSnapshots(
+      token: SessionToken,
+      orderId: OrderId
+  ): List[DesignSnapshot] < (Async & Abort[BackofficeError]) =
+    authorize(token, AnyStaffRoles) *>
+      orderService.getOrder(orderId).mapAbort(BackofficeError.OrderFailure.apply) *>
+      designService.listSnapshotsByOrder(orderId)
+
+  override def listOrderProductionOutputs(
+      token: SessionToken,
+      orderId: OrderId
+  ): List[ProductionOutput] < (Async & Abort[BackofficeError]) =
+    authorize(token, AnyStaffRoles) *>
+      orderService.getOrder(orderId).mapAbort(BackofficeError.OrderFailure.apply) *>
+      productionService.listByOrder(orderId)
+
+  override def generateProductionPdf(
+      token: SessionToken,
+      orderId: OrderId,
+      snapshotId: DesignSnapshotId,
+      profileId: ProductionProfileId
+  ): ProductionOutput < (Async & Abort[BackofficeError]) =
+    for
+      emp   <- authorize(token, AnyStaffRoles)
+      order <- orderService.getOrder(orderId).mapAbort(BackofficeError.OrderFailure.apply)
+      snap  <- designService.getSnapshot(snapshotId).mapAbort(BackofficeError.DesignFailure.apply)
+      _     <- Effects.failUnless(snap.orderId == order.id)(
+        BackofficeError.DesignFailure(DesignError.SnapshotNotFound(snapshotId))
+      )
+      outId <- idSequence.next.map(n => ProductionOutputId.unsafe(s"pout-$n"))
+      hasWhite = order.lines
+        .lift(snap.lineIndex)
+        .exists(
+          _.product
+            .component(snap.componentKey)
+            .ink
+            .exists(i =>
+              i.front.specialInks.contains(SideInkSnapshot.SpecialInk.White) ||
+                i.back.specialInks.contains(SideInkSnapshot.SpecialInk.White)
+            )
+        )
+      output <- productionService
+        .generate(
+          GenerateProductionPdfCmd(
+            outputId = outId,
+            snapshotId = snap.id,
+            profileId = profileId,
+            requestedBy = Some(emp.employeeId),
+            includeWhiteUnderprint = hasWhite
+          )
+        )
+        .mapAbort(BackofficeError.DesignFailure.apply)
+    yield output
+
+  override def downloadProductionFile(
+      token: SessionToken,
+      outputId: ProductionOutputId,
+      role: ProductionFileRole
+  ): (ProductionFile, BlobContent) < (Async & Abort[BackofficeError]) =
+    authorize(token, AnyStaffRoles) *>
+      productionService.openFile(outputId, role).mapAbort(BackofficeError.DesignFailure.apply)
 
   // ── Internal pure translator for Margin Simulation ─────────────────────────
 

@@ -20,10 +20,28 @@ trait HttpTransport:
       Frame
   ): HttpTransport.Response < Async
 
+  def getBytes(url: String, headers: Seq[(String, String)])(using Frame): HttpTransport.BinaryResponse < Async
+
 object HttpTransport:
   /** A response of any status (non-2xx responses are returned, not raised), its body read as UTF-8 text. */
   final case class Response(status: Int, body: String):
     def isSuccess: Boolean = status >= 200 && status < 300
+
+  /** A response of any status whose body is raw bytes (authenticated file downloads). */
+  final case class BinaryResponse(
+      status: Int,
+      contentType: Option[String],
+      contentDisposition: Option[String],
+      bytes: Array[Byte]
+  ):
+    def isSuccess: Boolean          = status >= 200 && status < 300
+    def bodyUtf8: String            = new String(bytes, java.nio.charset.StandardCharsets.UTF_8)
+    def fileNameOpt: Option[String] =
+      contentDisposition.flatMap { cd =>
+        val idx = cd.indexOf("filename=")
+        if idx < 0 then None
+        else Some(cd.substring(idx + 9).trim.stripPrefix("\"").takeWhile(c => c != '"' && c != ';')).filter(_.nonEmpty)
+      }
 
   /** The platform's default transport (see `scala-jvm` / `scala-js`). */
   def default: HttpTransport = PlatformHttpTransport
@@ -35,6 +53,9 @@ object HttpTransport:
           Frame
       ): Response < Async =
         activity.track(underlying.send(method, url, headers, body))
+
+      def getBytes(url: String, headers: Seq[(String, String)])(using Frame): BinaryResponse < Async =
+        activity.track(underlying.getBytes(url, headers))
 
 /** Calls one BFF of the `/api/v1` JSON API: JSON bodies via kyo-schema, `Authorization: Bearer` sessions and
   * the typed error envelope (`{"message": …, "error": E}`) decoded back into the facade error `E`.
@@ -101,3 +122,17 @@ final class ApiCaller[E](transport: HttpTransport, baseUrl: String)(using errorS
       Frame
   ): Unit < (Async & Abort[E]) =
     exchange(method, path, token, body, Nil).unit
+
+  /** An authenticated `GET` answering with raw binary bytes (or a typed error envelope on non-2xx). */
+  def callBytes(path: String, token: Option[SessionToken] = None)(using
+      Frame
+  ): HttpTransport.BinaryResponse < (Async & Abort[E]) =
+    val headers = token.map(bearer).toSeq
+    transport.getBytes(root + path, headers).map { resp =>
+      if resp.isSuccess then resp
+      else
+        errorOf(HttpTransport.Response(resp.status, resp.bodyUtf8)) match
+          case Some(error) => Abort.fail(error)
+          case None        =>
+            Abort.panic(new RuntimeException(s"GET $path failed with HTTP ${resp.status}: ${resp.bodyUtf8.take(500)}"))
+    }

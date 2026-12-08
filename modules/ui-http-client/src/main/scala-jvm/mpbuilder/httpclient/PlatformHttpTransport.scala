@@ -13,6 +13,18 @@ object PlatformHttpTransport extends HttpTransport:
       case None                           => textExchange(method, url, headers, "")
     response.orPanic
 
+  override def getBytes(url: String, headers: Seq[(String, String)])(using
+      Frame
+  ): HttpTransport.BinaryResponse < Async =
+    HttpClient
+      .getBinaryResponse(url, headers, failOnError = false)
+      .map { r =>
+        val ct = r.headers.get("Content-Type").toOption
+        val cd = r.headers.get("Content-Disposition").toOption
+        HttpTransport.BinaryResponse(r.status.code, ct, cd, r.fields.body.toArray)
+      }
+      .orPanic
+
   private def textExchange(method: String, url: String, headers: Seq[(String, String)], payload: String)(using
       Frame
   ): HttpTransport.Response < (Async & Abort[HttpException]) =

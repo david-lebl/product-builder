@@ -4,6 +4,7 @@ import kyo.*
 import mpbuilder.api.ApiKernelCodecs.given
 import mpbuilder.api.{ApiConventions, HealthStatus}
 import mpbuilder.artwork.StagingArea
+import mpbuilder.design.{DesignAssetArea, ProductionArea}
 import mpbuilder.shared.*
 
 /** Health/readiness probes, artwork blob downloads and the Swagger UI page. */
@@ -32,13 +33,17 @@ final class SystemRoutes(
         }
       },
     // `GET /api/v1/blobs/<storage key…>` (`BlobPaths.download`) streams a stored file straight from the store —
-    // never staged upload bytes, which are unverified until claimed.
+    // never staged uploads (`staging/`), private Design Studio photo originals (`designs/`), or backoffice-only
+    // manufacturing PDFs (`production/`), which require authenticated BFF download endpoints.
     HttpRoute
       .getRaw("api" / ApiConventions.apiVersion / "blobs" / HttpPath.Rest("key"))
       .response(_.bodyStream)
       .metadata(_.tag("System").summary("Download a stored artwork file"))
       .handler { req =>
-        BlobKey(req.fields.key).filterOrElse(!StagingArea.contains(_), ()) match
+        BlobKey(req.fields.key).filterOrElse(
+          k => !StagingArea.contains(k) && !DesignAssetArea.contains(k) && !ProductionArea.contains(k),
+          ()
+        ) match
           case Left(_)    => HttpResponse.halt(HttpResponse.notFound)
           case Right(key) =>
             Abort.run[BlobError](blobs.open(key)).map {

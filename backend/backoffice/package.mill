@@ -17,6 +17,7 @@ object `package` extends Module {
       backend.identity.`01-c-core`.jvm,
       backend.ordering.`01-c-core`.jvm,
       backend.artwork.`01-c-core`.jvm,
+      backend.design.`01-c-core`.jvm,
     )
     object test extends CoreTests
   }
@@ -31,6 +32,7 @@ object `package` extends Module {
       backend.identity.`01-c-core`.js,
       backend.ordering.`01-c-core`.js,
       backend.artwork.`01-c-core`.js,
+      backend.design.`01-c-core`.js,
     )
   }
 

@@ -36,6 +36,7 @@ object ApiConventions:
         then 401
         else if Set(
             "Forbidden",
+            "AccessDenied",
             "NotOwned",
             "NotACustomerSession",
             "NotAShopperSession",
@@ -55,6 +56,8 @@ object ApiConventions:
             "Conflict",
             "Exists",
             "Locked",
+            "NotEditable",
+            "PendingAssetUploads",
             "UploadNotReceived",
             "PurposeMismatch",
             "UnexpectedPart",

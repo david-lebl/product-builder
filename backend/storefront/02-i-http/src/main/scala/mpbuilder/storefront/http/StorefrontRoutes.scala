@@ -7,6 +7,7 @@ import api.StorefrontApiCodecs.given
 import mpbuilder.api.{BeginUploadRequest, UploadInstruction, UploadReceipt}
 import mpbuilder.artwork.{ArtworkSubmissionView, PartNumber, UploadId}
 import mpbuilder.customers.{CustomerView, RegisteredCompany}
+import mpbuilder.design.*
 import kyo.*
 import mpbuilder.api.server.ApiServer.*
 import mpbuilder.catalog.*
@@ -60,7 +61,7 @@ final class StorefrontRoutes private[storefront] (
 
   val handlers: Seq[HttpHandler[?, ?, ?]] =
     catalogRoutes ++ sessionRoutes ++ registryRoutes ++ cartRoutes ++ checkoutRoutes ++ accountRoutes ++
-      orderLinkRoutes ++ uploadRoutes ++ draftArtworkRoutes
+      orderLinkRoutes ++ uploadRoutes ++ draftArtworkRoutes ++ designRoutes
 
   private def catalogRoutes: Seq[HttpHandler[?, ?, ?]] = Seq(
     // ── Catalog & Product Builder
@@ -580,6 +581,132 @@ final class StorefrontRoutes private[storefront] (
       )
   )
 
+  private def designRoutes: Seq[HttpHandler[?, ?, ?]] = Seq(
+    HttpRoute
+      .getRaw(base / "designs")
+      .authorization
+      .response(_.bodyJson[List[DesignSummary]])
+      .apiErrors
+      .doc(Tags.Designs, "List the session shopper's saved designs")
+      .handler(req => authed(req.fields.authorization)(facade.listMyDesigns)),
+    HttpRoute
+      .postRaw(base / "designs")
+      .authorization
+      .request(_.bodyJson[CreateDesignRequest])
+      .response(_.bodyJson[DesignProject])
+      .apiErrors
+      .doc(Tags.Designs, "Create a new Design Studio project")
+      .handler { req =>
+        val r = req.fields.body
+        authed(req.fields.authorization)(facade.createDesign(_, r.id, r.name, r.document))
+      },
+    HttpRoute
+      .postRaw(base / "designs" / "assets" / "check")
+      .authorization
+      .request(_.bodyJson[CheckDesignAssetsRequest])
+      .response(_.bodyJson[CheckDesignAssetsResponse])
+      .apiErrors
+      .doc(Tags.Designs, "Check which SHA-256 photo digests are already uploaded for this shopper")
+      .handler(req =>
+        authed(req.fields.authorization)(tok =>
+          facade.checkDesignAssets(tok, req.fields.body.sha256s).map(m => CheckDesignAssetsResponse(m.values.toList))
+        )
+      ),
+    HttpRoute
+      .postRaw(base / "designs" / "assets")
+      .authorization
+      .request(_.bodyJson[RegisterDesignAssetRequest])
+      .response(_.bodyJson[DesignAssetRecord])
+      .apiErrors
+      .doc(Tags.Designs, "Claim a staged DesignAsset upload into private content-addressed storage")
+      .handler { req =>
+        val r = req.fields.body
+        authed(req.fields.authorization)(facade.registerDesignAsset(_, r.uploadId, r.pixelWidth, r.pixelHeight))
+      },
+    HttpRoute
+      .getRaw(base / "designs" / "assets" / Capture[AssetId]("assetId"))
+      .authorization
+      .response(_.bodyStream)
+      .apiErrors
+      .doc(Tags.Designs, "Download an owned Design Studio photo original (authenticated)")
+      .handler { req =>
+        required(req.fields.authorization).map { tok =>
+          run(facade.openDesignAsset(tok, req.fields.assetId)).map { case (record, content) =>
+            val fileName = record.fileName.value.replaceAll("[^A-Za-z0-9._-]", "_")
+            val inline   = record.format.inlineSafe
+            val body     = Stream(
+              Abort.recoverOrThrow[Unit, BlobError, Nothing, Emit[Chunk[Span[Byte]]] & Async](e =>
+                throw new java.io.IOException(s"Reading design asset '${record.id.value}' failed: ${e.message}")
+              )(content.body.emit)
+            )
+            HttpResponse.ok
+              .addField("body", body)
+              .setHeader("Content-Type", content.info.contentType.value)
+              .setHeader(
+                "Content-Disposition",
+                s"""${if inline then "inline" else "attachment"}; filename="$fileName""""
+              )
+              .setHeader("X-Content-Type-Options", "nosniff")
+              .setHeader(
+                "Content-Security-Policy",
+                "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox"
+              )
+              .cacheControl("private, max-age=3600")
+          }
+        }
+      },
+    HttpRoute
+      .getRaw(base / "designs" / Capture[DesignId]("designId"))
+      .authorization
+      .response(_.bodyJson[DesignProject])
+      .apiErrors
+      .doc(Tags.Designs, "Get one owned design project")
+      .handler(req => authed(req.fields.authorization)(facade.getDesign(_, req.fields.designId))),
+    HttpRoute
+      .putRaw(base / "designs" / Capture[DesignId]("designId"))
+      .authorization
+      .request(_.bodyJson[SaveDesignRequest])
+      .response(_.bodyJson[DesignProject])
+      .apiErrors
+      .doc(Tags.Designs, "Save a design project with optimistic concurrency (409 on revision conflict)")
+      .handler { req =>
+        val r = req.fields.body
+        authed(req.fields.authorization)(
+          facade.saveDesign(_, req.fields.designId, r.expectedRevision, r.name, r.document)
+        )
+      },
+    HttpRoute
+      .patchRaw(base / "designs" / Capture[DesignId]("designId") / "name")
+      .authorization
+      .request(_.bodyJson[RenameDesignRequest])
+      .response(_.bodyJson[DesignProject])
+      .apiErrors
+      .doc(Tags.Designs, "Rename an owned design project")
+      .handler(req =>
+        authed(req.fields.authorization)(facade.renameDesign(_, req.fields.designId, req.fields.body.name))
+      ),
+    HttpRoute
+      .postRaw(base / "designs" / Capture[DesignId]("designId") / "duplicate")
+      .authorization
+      .request(_.bodyJson[DuplicateDesignRequest])
+      .response(_.bodyJson[DesignProject])
+      .apiErrors
+      .doc(Tags.Designs, "Duplicate an owned design project into a fresh draft")
+      .handler(req =>
+        authed(req.fields.authorization)(facade.duplicateDesign(_, req.fields.designId, req.fields.body.name))
+      ),
+    HttpRoute
+      .deleteRaw(base / "designs" / Capture[DesignId]("designId"))
+      .authorization
+      .response(_.status(HttpStatus.NoContent))
+      .apiErrors
+      .doc(Tags.Designs, "Delete (or archive if submitted) an owned design project")
+      .handler(req =>
+        required(req.fields.authorization)
+          .map(tok => run(facade.deleteDesign(tok, req.fields.designId)).andThen(HttpResponse.noContent))
+      )
+  )
+
 object StorefrontRoutes:
   private[http] val base: HttpPath[Any] = api / "storefront"
 
@@ -634,6 +761,8 @@ object StorefrontRoutes:
   private given HttpCodec[OrderId]     = opaqueCodec(OrderId(_), _.value)
   private given HttpCodec[OrderLineId] = opaqueCodec(OrderLineId(_), _.value)
   private given HttpCodec[ArtworkId]   = opaqueCodec(ArtworkId(_), _.value)
+  private given HttpCodec[DesignId]    = opaqueCodec(DesignId(_), _.value)
+  private given HttpCodec[AssetId]     = opaqueCodec(AssetId(_), _.value)
   private given HttpCodec[UploadId]    = opaqueCodec(UploadId(_), _.value)
   private given HttpCodec[PartNumber]  = opaqueCodec(PartNumber.parse, _.value.toString)
   private given HttpCodec[Currency]    = enumCodec(Currency.values)

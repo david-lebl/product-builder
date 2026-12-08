@@ -6,6 +6,7 @@ import kyo.*
 import mpbuilder.artwork.*
 import mpbuilder.catalog.*
 import mpbuilder.customers.*
+import mpbuilder.design.*
 import mpbuilder.identity.*
 import mpbuilder.ordering.*
 import mpbuilder.pricing.*
@@ -36,3 +37,4 @@ object BackofficeApiCodecs:
   given Schema[TierRequest]                  = Schema.derived
   given Schema[RolesRequest]                 = Schema.derived
   given Schema[PasswordResetRequest]         = Schema.derived
+  given Schema[GenerateProductionPdfRequest] = Schema.derived

@@ -9,6 +9,8 @@ import mpbuilder.catalog.sample.{SampleCatalog, SampleRules}
 import mpbuilder.customers.CompanyRegistry
 import mpbuilder.customers.ares.AresCompanyRegistry
 import mpbuilder.customers.db.CustomersDb
+import mpbuilder.design.{DesignProductionService, DesignService}
+import mpbuilder.design.db.DesignDb
 import mpbuilder.identity.IdentityService
 import mpbuilder.identity.db.IdentityDb
 import mpbuilder.identity.wiring.IdentityWiring
@@ -37,6 +39,7 @@ object PostgresRuntime:
     PricingDb.migrations,
     OrderingDb.migrations,
     ArtworkDb.migrations,
+    DesignDb.migrations,
     NotificationsDb.migrations
   )
 
@@ -47,6 +50,8 @@ object PostgresRuntime:
       blobs: BlobStorage,
       identity: IdentityService,
       artwork: ArtworkService,
+      designs: DesignService,
+      production: DesignProductionService,
       notifications: NotificationService,
       storefront: StorefrontFacade,
       backoffice: BackofficeFacade
@@ -93,6 +98,7 @@ object PostgresRuntime:
       val customers = CustomersDb.service(db, bus)
       // Bytes travel through the API (no store-issued presigned uploads yet).
       val artwork  = ArtworkDb.service(db, bus, blobs, storagePolicy, directUploads = None)
+      val design   = DesignDb.services(db, blobs, Some(bus))
       val identity = IdentityWiring.postgres(db, customers, bus, notificationRenderer, notificationSender)
       val ids      = new PostgresIdSequence(db)
       PostgresServices(
@@ -101,6 +107,8 @@ object PostgresRuntime:
         blobs,
         identity,
         artwork,
+        design.designs,
+        design.production,
         notifications,
         StorefrontFacade.make(
           catalog,
@@ -112,6 +120,8 @@ object PostgresRuntime:
           ordering.checkoutOptions,
           ordering.orders,
           manufacturing,
+          design.designs,
+          design.production,
           ids,
           companyRegistry
         ),
@@ -123,6 +133,9 @@ object PostgresRuntime:
           ordering.orders,
           ordering.checkoutOptions,
           artwork,
+          design.designs,
+          design.production,
+          ids,
           companyRegistry
         )
       )

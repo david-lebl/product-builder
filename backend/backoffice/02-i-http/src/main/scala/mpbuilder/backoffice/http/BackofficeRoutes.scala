@@ -11,6 +11,7 @@ import mpbuilder.api.{BeginUploadRequest, UploadInstruction, UploadReceipt}
 import mpbuilder.artwork.{ArtworkSubmissionView, PartNumber, UploadId}
 import mpbuilder.catalog.*
 import mpbuilder.customers.*
+import mpbuilder.design.*
 import mpbuilder.identity.*
 import mpbuilder.ordering.*
 import mpbuilder.pricing.*
@@ -47,7 +48,8 @@ final class BackofficeRoutes private[backoffice] (
       case None        => Abort.fail(Failure(BackofficeError.Unauthenticated()))
 
   val handlers: Seq[HttpHandler[?, ?, ?]] =
-    authRoutes ++ dashboardRoutes ++ ordersRoutes ++ uploadRoutes ++ artworkRoutes ++ catalogRoutes ++ pricingRoutes ++ customersRoutes ++ staffRoutes ++ settingsRoutes
+    authRoutes ++ dashboardRoutes ++ ordersRoutes ++ uploadRoutes ++ artworkRoutes ++ productionRoutes ++
+      catalogRoutes ++ pricingRoutes ++ customersRoutes ++ staffRoutes ++ settingsRoutes
 
   private def authRoutes: Seq[HttpHandler[?, ?, ?]] = Seq(
     HttpRoute
@@ -735,23 +737,93 @@ final class BackofficeRoutes private[backoffice] (
       )
   )
 
+  private def productionRoutes: Seq[HttpHandler[?, ?, ?]] = Seq(
+    HttpRoute
+      .getRaw(base / "production-profiles")
+      .authorization
+      .response(_.bodyJson[List[ProductionProfile]])
+      .apiErrors
+      .doc(Tags.Production, "List available multi-RIP manufacturing output profiles")
+      .handler(req => authed(req.fields.authorization)(t => ok(f.listProductionProfiles(t)))),
+    HttpRoute
+      .getRaw(base / "orders" / Capture[OrderId]("orderId") / "design-snapshots")
+      .authorization
+      .response(_.bodyJson[List[DesignSnapshot]])
+      .apiErrors
+      .doc(Tags.Production, "List frozen Design Studio snapshots attached to an order")
+      .handler(req => authed(req.fields.authorization)(t => ok(f.listOrderDesignSnapshots(t, req.fields.orderId)))),
+    HttpRoute
+      .getRaw(base / "orders" / Capture[OrderId]("orderId") / "production-outputs")
+      .authorization
+      .response(_.bodyJson[List[ProductionOutput]])
+      .apiErrors
+      .doc(Tags.Production, "List generated manufacturing PDF outputs for an order")
+      .handler(req => authed(req.fields.authorization)(t => ok(f.listOrderProductionOutputs(t, req.fields.orderId)))),
+    HttpRoute
+      .postRaw(base / "orders" / Capture[OrderId]("orderId") / "production-outputs")
+      .authorization
+      .request(_.bodyJson[GenerateProductionPdfRequest])
+      .response(_.bodyJson[ProductionOutput])
+      .apiErrors
+      .doc(
+        Tags.Production,
+        "Generate manufacturing PDF(s) for a frozen order design snapshot using a target RIP profile"
+      )
+      .handler { req =>
+        val r = req.fields.body
+        authed(req.fields.authorization)(t =>
+          ok(f.generateProductionPdf(t, req.fields.orderId, r.snapshotId, r.profileId))
+        )
+      },
+    HttpRoute
+      .getRaw(
+        base / "production-outputs" / Capture[ProductionOutputId]("outputId") / "files" / Capture[ProductionFileRole](
+          "role"
+        )
+      )
+      .authorization
+      .response(_.bodyStream)
+      .apiErrors
+      .doc(Tags.Production, "Download a generated manufacturing PDF file (staff-only, authenticated)")
+      .handler { req =>
+        authed(req.fields.authorization) { t =>
+          run(f.downloadProductionFile(t, req.fields.outputId, req.fields.role)).map { case (file, content) =>
+            val fileName = file.fileName.value.replaceAll("[^A-Za-z0-9._-]", "_")
+            val body     = Stream(
+              Abort.recoverOrThrow[Unit, BlobError, Nothing, Emit[Chunk[Span[Byte]]] & Async](e =>
+                throw new java.io.IOException(s"Reading production file '${file.blobKey.value}' failed: ${e.message}")
+              )(content.body.emit)
+            )
+            HttpResponse.ok
+              .addField("body", body)
+              .setHeader("Content-Type", content.info.contentType.value)
+              .setHeader("Content-Disposition", s"""attachment; filename="$fileName"""")
+              .setHeader("X-Content-Type-Options", "nosniff")
+              .cacheControl("private, no-store")
+          }
+        }
+      }
+  )
+
 object BackofficeRoutes:
   private[http] val base: HttpPath[Any] = api / "admin"
 
-  private given HttpCodec[OrderId]          = opaqueCodec(OrderId(_), _.value)
-  private given HttpCodec[ArtworkId]        = opaqueCodec(ArtworkId(_), _.value)
-  private given HttpCodec[UploadId]         = opaqueCodec(UploadId(_), _.value)
-  private given HttpCodec[PartNumber]       = opaqueCodec(PartNumber.parse, _.value.toString)
-  private given HttpCodec[CategoryId]       = opaqueCodec(CategoryId(_), _.value)
-  private given HttpCodec[MaterialId]       = opaqueCodec(MaterialId(_), _.value)
-  private given HttpCodec[FinishId]         = opaqueCodec(FinishId(_), _.value)
-  private given HttpCodec[PrintingMethodId] = opaqueCodec(PrintingMethodId(_), _.value)
-  private given HttpCodec[RuleId]           = opaqueCodec(RuleId(_), _.value)
-  private given HttpCodec[DiscountCodeId]   = opaqueCodec(DiscountCodeId(_), _.value)
-  private given HttpCodec[CustomerId]       = opaqueCodec(CustomerId(_), _.value)
-  private given HttpCodec[EmployeeId]       = opaqueCodec(EmployeeId(_), _.value)
-  private given HttpCodec[DeliveryOptionId] = opaqueCodec(DeliveryOptionId(_), _.value)
-  private given HttpCodec[Currency]         = enumCodec(Currency.values)
+  private given HttpCodec[OrderId]            = opaqueCodec(OrderId(_), _.value)
+  private given HttpCodec[ArtworkId]          = opaqueCodec(ArtworkId(_), _.value)
+  private given HttpCodec[UploadId]           = opaqueCodec(UploadId(_), _.value)
+  private given HttpCodec[PartNumber]         = opaqueCodec(PartNumber.parse, _.value.toString)
+  private given HttpCodec[CategoryId]         = opaqueCodec(CategoryId(_), _.value)
+  private given HttpCodec[MaterialId]         = opaqueCodec(MaterialId(_), _.value)
+  private given HttpCodec[FinishId]           = opaqueCodec(FinishId(_), _.value)
+  private given HttpCodec[PrintingMethodId]   = opaqueCodec(PrintingMethodId(_), _.value)
+  private given HttpCodec[RuleId]             = opaqueCodec(RuleId(_), _.value)
+  private given HttpCodec[DiscountCodeId]     = opaqueCodec(DiscountCodeId(_), _.value)
+  private given HttpCodec[CustomerId]         = opaqueCodec(CustomerId(_), _.value)
+  private given HttpCodec[EmployeeId]         = opaqueCodec(EmployeeId(_), _.value)
+  private given HttpCodec[DeliveryOptionId]   = opaqueCodec(DeliveryOptionId(_), _.value)
+  private given HttpCodec[ProductionOutputId] = opaqueCodec(ProductionOutputId(_), _.value)
+  private given HttpCodec[ProductionFileRole] = enumCodec(ProductionFileRole.values)
+  private given HttpCodec[Currency]           = enumCodec(Currency.values)
 
   /** Error envelopes — one concrete type per HTTP status (kyo-http maps error types to statuses). */
   sealed trait Failure

@@ -6,6 +6,7 @@ import mpbuilder.api.ApiKernelCodecs.given
 import mpbuilder.artwork.{ArtworkSubmissionView, PartNumber, UploadId, UploadProgress, UploadPurpose, UploadTicket}
 import mpbuilder.catalog.*
 import mpbuilder.customers.{CustomerView, RegisteredCompany}
+import mpbuilder.design.*
 import mpbuilder.identity.*
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
@@ -404,4 +405,110 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
           Some(RequestBody.Bytes(bytes))
         )
         .map(_.progress)
+    }
+
+  // ── Design Studio ──────────────────────────────────────────────────────────
+
+  override def listMyDesigns(sessionToken: SessionToken): List[DesignSummary] < (Async & Abort[StorefrontError]) =
+    http.call[List[DesignSummary]]("GET", path("designs"), Some(sessionToken))
+
+  override def getDesign(sessionToken: SessionToken, id: DesignId): DesignProject < (Async & Abort[StorefrontError]) =
+    http.call[DesignProject]("GET", path("designs", seg(id.value)), Some(sessionToken))
+
+  override def createDesign(
+      sessionToken: SessionToken,
+      id: DesignId,
+      name: String,
+      document: DesignDocument
+  ): DesignProject < (Async & Abort[StorefrontError]) =
+    http.call[DesignProject](
+      "POST",
+      path("designs"),
+      Some(sessionToken),
+      json(CreateDesignRequest(id, name, document))
+    )
+
+  override def saveDesign(
+      sessionToken: SessionToken,
+      id: DesignId,
+      expectedRevision: Long,
+      name: String,
+      document: DesignDocument
+  ): DesignProject < (Async & Abort[StorefrontError]) =
+    http.call[DesignProject](
+      "PUT",
+      path("designs", seg(id.value)),
+      Some(sessionToken),
+      json(SaveDesignRequest(expectedRevision, name, document))
+    )
+
+  override def renameDesign(
+      sessionToken: SessionToken,
+      id: DesignId,
+      name: String
+  ): DesignProject < (Async & Abort[StorefrontError]) =
+    http.call[DesignProject](
+      "PATCH",
+      path("designs", seg(id.value), "name"),
+      Some(sessionToken),
+      json(RenameDesignRequest(name))
+    )
+
+  override def duplicateDesign(
+      sessionToken: SessionToken,
+      id: DesignId,
+      name: String
+  ): DesignProject < (Async & Abort[StorefrontError]) =
+    http.call[DesignProject](
+      "POST",
+      path("designs", seg(id.value), "duplicate"),
+      Some(sessionToken),
+      json(DuplicateDesignRequest(name))
+    )
+
+  override def deleteDesign(sessionToken: SessionToken, id: DesignId): Unit < (Async & Abort[StorefrontError]) =
+    http.callUnit("DELETE", path("designs", seg(id.value)), Some(sessionToken))
+
+  override def checkDesignAssets(
+      sessionToken: SessionToken,
+      sha256s: List[Sha256Digest]
+  ): Map[Sha256Digest, DesignAssetRecord] < (Async & Abort[StorefrontError]) =
+    if sha256s.isEmpty then Map.empty
+    else
+      http
+        .call[CheckDesignAssetsResponse](
+          "POST",
+          path("designs", "assets", "check"),
+          Some(sessionToken),
+          json(CheckDesignAssetsRequest(sha256s))
+        )
+        .map(_.assets.map(a => a.sha256 -> a).toMap)
+
+  override def registerDesignAsset(
+      sessionToken: SessionToken,
+      uploadId: UploadId,
+      pixelWidth: Int,
+      pixelHeight: Int
+  ): DesignAssetRecord < (Async & Abort[StorefrontError]) =
+    http.call[DesignAssetRecord](
+      "POST",
+      path("designs", "assets"),
+      Some(sessionToken),
+      json(RegisterDesignAssetRequest(uploadId, pixelWidth, pixelHeight))
+    )
+
+  override def openDesignAsset(
+      sessionToken: SessionToken,
+      assetId: AssetId
+  ): (DesignAssetRecord, BlobContent) < (Async & Abort[StorefrontError]) =
+    http.callBytes(StorefrontApi.designAssetDownload(assetId), Some(sessionToken)).map { resp =>
+      val ct     = resp.contentType.flatMap(MediaType(_).toOption).getOrElse(MediaType.OctetStream)
+      val fmt    = FileFormat.fromMediaType(ct).getOrElse(FileFormat.Png)
+      val sha    = Sha256.digest(resp.bytes)
+      val key    = DesignAssetArea.assetKey(sha).getOrElse(BlobKey.unsafe(s"designs/assets/${assetId.value}"))
+      val name   = NonEmptyString.unsafe(resp.fileNameOpt.getOrElse(s"${assetId.value}.${fmt.id}"))
+      val size   = ByteSize.fromBytes(resp.bytes.length.toLong)
+      val record = DesignAssetRecord(assetId, sha, key, name, fmt, 1, 1, size, java.time.Instant.EPOCH)
+      val blob   = BlobContent(BlobInfo(key, ct, size), BlobStorage.streamOf(resp.bytes))
+      (record, blob)
     }
