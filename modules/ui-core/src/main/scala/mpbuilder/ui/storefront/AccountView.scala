@@ -431,12 +431,15 @@ object AccountView:
                         case ArtworkStatus.Rejected(r)         => Some(r.value)
                         case _                                 => None
                       val ctxTitle = Some(s"${order.orderNumber.value} · ${ln.product.categoryName(lang)}")
+                      val replaceZone =
+                        state.orderUploads.zone(OrderArtworkSlot.Revision(order.id, art.id, expectedTrim, expectedPages))
 
                       div.style(stackSm.padding(10.px).rounded(10.px).bg(surfaceAlt).border(1.px, Palette.border))(
                         div.style(rowBetween.flexWrap(FlexWrap.wrap))(
                           div.style(Style.row.align(Alignment.center).gap(10.px).minWidth(0.px).flexGrow(1.0))(
                             mpbuilder.ui.components.ArtworkComponents.renderThumbnail(
                               rev,
+                              state.blobLinks,
                               sizePx = 48,
                               onClick = Some(() => state.artworkPreview.open(art, contextTitle = ctxTitle)),
                             ),
@@ -447,7 +450,7 @@ object AccountView:
                                 artworkStatusBadge(art.status, lang),
                               ),
                               div.style(rowXs.flexWrap(FlexWrap.wrap))(
-                                span(mpbuilder.ui.components.ArtworkComponents.formatFileSize(rev.file.sizeBytes)).style(smallText),
+                                span(mpbuilder.ui.components.ArtworkComponents.formatFileSize(rev.file.original.size)).style(smallText),
                                 badge(s"${rev.extractedSpecs.resolutionDpi} DPI", BadgeTone.Neutral),
                                 badge(rev.extractedSpecs.colorSpace.toString, BadgeTone.Brand),
                                 span(formatInstant(rev.uploadedAt)).style(smallText),
@@ -460,22 +463,20 @@ object AccountView:
                               .onClick(state.artworkPreview.open(art, contextTitle = ctxTitle))(
                                 state.i18n.t("cfg-artwork-preview"),
                               ),
-                            mpbuilder.ui.components.ArtworkComponents.downloadButton(rev, lang),
+                            mpbuilder.ui.components.ArtworkComponents.downloadButton(rev, state.blobLinks, lang),
                             mpbuilder.ui.components.ArtworkComponents.copyLinkButton(
                               rev,
+                              state.blobLinks,
                               lang,
-                              onCopied = () => state.notifyLinkCopied(rev.file.shareableUrl),
+                              onCopied = state.notifyLinkCopied,
                             ),
+                            // Demo shortcut: re-upload a corrected press-ready sample file as the next revision.
                             if needsReupload then
                               button
                                 .cssClass("mp-btn mp-btn-primary mp-btn-sm")
                                 .onClick(
-                                  state.reuploadOrderArtwork(
-                                    order.id,
-                                    art.id,
-                                    NonEmptyString.unsafe(
-                                      s"${rev.file.fileName.value.stripSuffix(".pdf")}-v${art.revisionCount + 1}-cmyk.pdf"
-                                    ),
+                                  replaceZone.pick(
+                                    mpbuilder.ui.components.ArtworkComponents.demoPrintReadyFile(comp.key, expectedTrim)
                                   )
                                 )(state.i18n.t("account-artwork-reupload"))
                             else UI.empty,
@@ -493,8 +494,7 @@ object AccountView:
                             expectedTrim = expectedTrim,
                             componentKey = comp.key,
                             lang = lang,
-                            onFilePicked = file =>
-                              state.reuploadOrderArtworkFile(order.id, art.id, expectedTrim, expectedPages, file),
+                            upload = replaceZone,
                             titleOpt = Some(
                               if isCs then s"Nahradit tisková data (${comp.key.value}) — přetáhněte soubor"
                               else s"Replace artwork (${comp.key.value}) — drag & drop or browse"
@@ -512,8 +512,9 @@ object AccountView:
                           expectedTrim = expectedTrim,
                           componentKey = comp.key,
                           lang = lang,
-                          onFilePicked = file =>
-                            state.uploadOrderLineArtwork(order.id, lineIdx, comp.key, expectedTrim, expectedPages, file),
+                          upload = state.orderUploads.zone(
+                            OrderArtworkSlot.Line(order.id, lineIdx, comp.key, expectedTrim, expectedPages)
+                          ),
                           titleOpt = Some(
                             if isCs then s"Nahrát tisková data pro ${comp.key.value} — přetáhněte nebo klikněte"
                             else s"Upload print artwork for ${comp.key.value} — drag & drop or browse"

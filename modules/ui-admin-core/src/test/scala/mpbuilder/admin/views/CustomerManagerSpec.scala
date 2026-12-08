@@ -2,6 +2,7 @@ package mpbuilder.admin.views
 
 import kyo.*
 import kyo.test.*
+import mpbuilder.admin.TestFiles
 import mpbuilder.admin.i18n.AdminTranslations
 import mpbuilder.admin.port.BackofficeClient
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
@@ -16,11 +17,12 @@ import mpbuilder.ui.i18n.AppI18n
 
 class CustomerManagerSpec extends Test[Any]:
 
-  private def withState[A](f: (BackofficeState, AppI18n) => A < (Abort[Any] & Async)): A < (Abort[Any] & Async) =
+  private def withState[A](f: (BackofficeState, AppI18n) => A < (Abort[Any] & Async & Scope)): A < (Abort[Any] & Async & Scope) =
     for
       rt    <- SampleShowcaseRuntime.make()
       i18n  <- AdminTranslations.init(Language.En)
-      state <- BackofficeState.init(BackofficeClient.fromFacade(rt.backoffice), i18n)
+      client = BackofficeClient.fromFacade(rt.backoffice)
+      state <- BackofficeState.init(client, i18n)(TestFiles.staff(client), TestFiles.links)
       _     <- I18n.let(i18n.handle)(state.login("admin@printshop.cz", "staff1234"))
       _     <- I18n.let(i18n.handle)(state.navigate(AdminRoute.Customers))
       res   <- f(state, i18n)

@@ -7,7 +7,8 @@ import mpbuilder.identity.{IdentityError, SessionToken}
 import mpbuilder.ordering.OrderLineId
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
-import mpbuilder.ui.components.{ArtworkComponents, BrowserPickedFile, PriceMatrixStatus}
+import mpbuilder.ui.components.{ArtworkComponents, PriceMatrixStatus}
+import mpbuilder.ui.files.{BrowserPickedFile, UploadIssue}
 import mpbuilder.ui.components.SignalOps.*
 import mpbuilder.ui.i18n.AppI18n
 import mpbuilder.ui.task.Loaders
@@ -46,39 +47,44 @@ final case class DesignOnlineRequest(
     finishIds: List[FinishId] = Nil,
 )
 
-/** A design confirmed in the Visual Editor, attached to the line as its artwork (proof until the PDF pipeline exists). */
+/** A design confirmed in the Visual Editor, attached to the line as its artwork (an SVG proof until the PDF pipeline
+  * exists). `proofSvg` holds the proof's bytes, decoded once from the editor's message ([[DesignArtwork.decodeProof]]).
+  */
 final case class DesignArtwork(
     designId: DesignId,
     name: String,
-    proofDataUrl: String,
+    proofSvg: Span[Byte],
     minimumDpi: Option[Int],
     bleedMm: Double,
     pageCount: Int,
     trimSize: Dimension2D,
-)
+) derives CanEqual:
+  /** The proof as a file to upload. */
+  def proofFile: BrowserPickedFile =
+    val safeName = name.trim.filter(c => c.isLetterOrDigit || c == ' ' || c == '_' || c == '.' || c == '-').take(60)
+    BrowserPickedFile.inMemory(
+      s"${if safeName.isEmpty then "design" else safeName}.design.svg",
+      proofSvg.toArray,
+      Some(FileFormat.Svg.mimeType),
+    )
+
+object DesignArtwork:
+  /** The bytes of a base64 `data:` URL (the editor sends its proof as one); `None` when it is not one. */
+  def decodeProof(dataUrl: String): Option[Span[Byte]] =
+    val marker = ";base64,"
+    dataUrl.indexOf(marker) match
+      case -1 => None
+      case at if dataUrl.startsWith("data:") =>
+        scala.util.Try(java.util.Base64.getDecoder.decode(dataUrl.substring(at + marker.length))).toOption.map(Span.from(_))
+      case _ => None
+
+/** The configurator drop zone an upload belongs to: a component's artwork, picked as a file or designed online. */
+final case class DraftArtworkSlot(key: ComponentKey, design: Option[DesignArtwork]) derives CanEqual
 
 enum QuoteStatus:
   case Loading
   case Ready(result: ProductBuilderQuoteResult)
   case Failed(error: StorefrontError)
-
-/** Why the last artwork upload for a component was rejected (rendered via i18n). */
-enum ArtworkUploadIssue derives CanEqual:
-  case UnsupportedFormat(allowed: List[String])
-  case TooLarge(maxMb: Long)
-  case Unsafe
-  case Failed
-
-object ArtworkUploadIssue:
-  def from(error: Option[StorefrontError]): ArtworkUploadIssue =
-    error match
-      case Some(StorefrontError.ArtworkFailure(ArtworkError.FileRejected(rejected))) =>
-        rejected match
-          case BlobError.UnsupportedFormat(_, allowed) => UnsupportedFormat(allowed)
-          case BlobError.TooLarge(_, max)              => TooLarge((max + 1024 * 1024 - 1) / (1024 * 1024))
-          case BlobError.UnsafeContent(_)              => Unsafe
-          case _                                       => Failed
-      case _ => Failed
 
 /** Where the shopper goes once an edited cart line is saved. */
 enum CartLineReturn derives CanEqual:
@@ -124,8 +130,6 @@ final class ConfiguratorController(
     val cartFeedback: SignalRef[CartFeedback],
     /** Customer's optional production instructions for the line being configured (sent with add-to-cart). */
     val productionNote: SignalRef[String],
-    /** Last rejected upload per component (cleared by the next successful upload or removal). */
-    val artworkUploadIssues: SignalRef[Map[ComponentKey, ArtworkUploadIssue]],
     /** The cart line being edited or copied (`None` while configuring a new product). */
     val lineMode: SignalRef[Option[CartLineMode]],
     /** Bumped on every catalog update, so the live quote re-prices against the new catalog. */
@@ -155,7 +159,6 @@ final class ConfiguratorController(
              )
            )
       _ <- productionNote.set(cfg.productionNote.getOrElse(""))
-      _ <- artworkUploadIssues.set(Map.empty)
       _ <- cartFeedback.set(CartFeedback.Idle)
       _ <- lineMode.set(Some(mode))
     yield ()
@@ -360,62 +363,36 @@ final class ConfiguratorController(
       _ <- draft.updateAndGet(d => d.copy(activePresetId = None, specs = d.specs.copy(quantity = qty), speed = speed))
     yield ()
 
-  def uploadDraftArtwork(
-      key: ComponentKey,
-      file: BrowserPickedFile,
-  ): Option[ArtworkSubmissionView] < Async =
-    draft.get.flatMap { d =>
-      val payload = ArtworkComponents.toUploadPayload(file, d.specs.dimensions.finishedBoundingBox, d.specs.binding.map(_.totalPages))
-      replaceDraftArtwork(key, payload)(cur => cur.copy(designs = cur.designs - key))
-    }
-
-  /** Attaches a Visual Editor design as the component's draft artwork (replacing any previous file). */
-  def attachDesignArtwork(key: ComponentKey, design: DesignArtwork): Option[ArtworkSubmissionView] < Async =
-    draft.get.flatMap { d =>
-      val expectedPages = d.specs.binding.map(_.totalPages)
-      val safeName      = design.name.trim.filter(c => c.isLetterOrDigit || c == ' ' || c == '_' || c == '.' || c == '-').take(60)
-      val payload = ArtworkUploadPayload(
-        fileName = NonEmptyString.unsafe(s"${if safeName.isEmpty then "design" else safeName}.design.svg"),
-        mimeType = NonEmptyString.unsafe("image/svg+xml"),
-        sizeBytes = design.proofDataUrl.length.toLong.max(1L),
-        downloadUrl = NonEmptyString(design.proofDataUrl).toOption,
-        previewUrl = NonEmptyString(design.proofDataUrl).toOption,
-        resolutionDpi = design.minimumDpi.getOrElse(300).max(72).min(1200),
-        bleedMm = math.round(design.bleedMm).toInt,
-        // Browser designs are sRGB; the server PDF pipeline converts to the press CMYK profile.
-        colorSpace = ColorSpace.RGB,
-        pageCount = expectedPages.map(_ => design.pageCount),
-        fontsEmbedded = true,
-        trimSizeOverride = Some(design.trimSize),
-      )
-      replaceDraftArtwork(key, payload)(cur => cur.copy(designs = cur.designs.updated(key, design.designId)))
-    }
-
-  /** Uploads `payload` as the component's draft artwork (owned by the session's shopper), discarding the previous
-    * draft. Records the rejection reason on failure. Needs a session: the embeddable calculator has none and
-    * never offers uploads.
+  /** Claims finished upload `upload` (of `file`) as the slot's draft artwork, replacing the component's previous
+    * draft. Needs a session: the embeddable calculator has none and never offers uploads.
     */
-  private def replaceDraftArtwork(key: ComponentKey, payload: ArtworkUploadPayload)(
-      updateDesigns: DraftConfig => DraftConfig
-  ): Option[ArtworkSubmissionView] < Async =
+  def claimDraftArtwork(slot: DraftArtworkSlot, file: BrowserPickedFile, upload: UploadId): Unit < (Async & Abort[UploadIssue]) =
     for
       d   <- draft.get
       tok <- sessionToken.current
-      res <- Abort.run[StorefrontError] {
-               for
-                 t    <- tok.orFail(StorefrontError.IdentityFailure(IdentityError.SessionNotFound))
-                 _    <- Kyo.foreachDiscard(d.artworks.get(key).toList)(prev => Abort.run[StorefrontError](client.deleteDraftArtwork(t, prev.id)).unit)
-                 view <- client.uploadDraftArtwork(t, key, d.specs.dimensions.finishedBoundingBox, d.specs.binding.map(_.totalPages), payload)
-               yield view
-             }
-      out <- res match
-               case Result.Success(view) =>
-                 artworkUploadIssues.updateAndGet(_ - key)
-                   .andThen(draft.updateAndGet(cur => updateDesigns(cur.copy(artworks = cur.artworks.updated(key, view)))))
-                   .map(_ => Some(view))
-               case other =>
-                 artworkUploadIssues.updateAndGet(_.updated(key, ArtworkUploadIssue.from(other.failure.toOption))).map(_ => None)
-    yield out
+      t   <- tok.orFail(UploadIssue.SignInRequired)
+      trim  = d.specs.dimensions.finishedBoundingBox
+      pages = d.specs.binding.map(_.totalPages)
+      payload = slot.design match
+                  case None => ArtworkComponents.toUploadPayload(file, upload, trim, pages)
+                  case Some(design) =>
+                    ArtworkUploadPayload(
+                      file = FileUpload(upload, None),
+                      resolutionDpi = design.minimumDpi.getOrElse(300).max(72).min(1200),
+                      bleedMm = math.round(design.bleedMm).toInt,
+                      // Browser designs are sRGB; the server PDF pipeline converts to the press CMYK profile.
+                      colorSpace = ColorSpace.RGB,
+                      pageCount = pages.map(_ => design.pageCount),
+                      fontsEmbedded = true,
+                      trimSizeOverride = Some(design.trimSize),
+                    )
+      _    <- Kyo.foreachDiscard(d.artworks.get(slot.key).toList)(prev => Abort.run[StorefrontError](client.deleteDraftArtwork(t, prev.id)).unit)
+      view <- client.uploadDraftArtwork(t, slot.key, trim, pages, payload).mapAbort(UploadIssue.fromStorefront)
+      _    <- draft.updateAndGet { cur =>
+                val designs = slot.design.fold(cur.designs - slot.key)(dz => cur.designs.updated(slot.key, dz.designId))
+                cur.copy(artworks = cur.artworks.updated(slot.key, view), designs = designs)
+              }.unit
+    yield ()
 
   def removeDraftArtwork(key: ComponentKey): Unit < Async =
     for
@@ -425,7 +402,6 @@ final class ConfiguratorController(
                Abort.run[StorefrontError](client.deleteDraftArtwork(t, existing.id)).unit
              }
       _ <- draft.updateAndGet(cur => cur.copy(artworks = cur.artworks - key, designs = cur.designs - key)).unit
-      _ <- artworkUploadIssues.updateAndGet(_ - key).unit
     yield ()
 
   /** Hands the draft's artworks and note off (to a cart line or a quick order) and ends any cart-line mode. */
@@ -696,7 +672,6 @@ object ConfiguratorController:
       dockRef    <- Signal.initRef(false)
       feedbackRef <- Signal.initRef[CartFeedback](CartFeedback.Idle)
       noteRef     <- Signal.initRef("")
-      issuesRef   <- Signal.initRef(Map.empty[ComponentKey, ArtworkUploadIssue])
       lineModeRef <- Signal.initRef[Option[CartLineMode]](None)
       catRevRef   <- Signal.initRef(0)
       lds         <- loaders.fold(Loaders.init)(l => Kyo.lift(l))
@@ -719,7 +694,6 @@ object ConfiguratorController:
                       dockRef,
                       feedbackRef,
                       noteRef,
-                      issuesRef,
                       lineModeRef,
                       catRevRef,
                       lds,

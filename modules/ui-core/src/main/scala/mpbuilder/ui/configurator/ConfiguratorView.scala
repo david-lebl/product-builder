@@ -7,7 +7,8 @@ import mpbuilder.artwork.*
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
-import mpbuilder.ui.components.{ArtworkComponents, BrowserPickedFile, ComboBox, CommonComponents, Controls, LoadingIndicators, PriceMatrixView}
+import mpbuilder.ui.files.{BlobLinks, UploadZone}
+import mpbuilder.ui.components.{ArtworkComponents, ComboBox, CommonComponents, Controls, LoadingIndicators, PriceMatrixView}
 import mpbuilder.ui.components.Icons
 import mpbuilder.ui.components.CommonComponents.*
 import mpbuilder.ui.theme.AppTheme.*
@@ -18,9 +19,12 @@ enum ConfiguratorHost:
       /** Adds the configured product to the cart; returns whether it succeeded (drives the "Added ✓" feedback). */
       onAddToCart: (DraftConfig, ProductBuilderQuoteResult) => Boolean < Async,
       onQuickOrder: (DraftConfig, ProductBuilderQuoteResult) => Unit < Async,
+      /** The drop zone of a component's draft artwork (uploads run in the host's background). */
+      artworkUpload: ComponentKey => UploadZone,
+      /** Download links of uploaded artwork files. */
+      blobLinks: BlobLinks,
       onPreviewArtwork: (ArtworkSubmissionView, Option[String]) => Unit < Sync = (_, _) => Kyo.unit,
       onLinkCopied: String => Unit < Async = _ => Kyo.unit,
-      onArtworkUploaded: () => Unit < Async = () => Kyo.unit,
       onArtworkRemoved: () => Unit < Async = () => Kyo.unit,
       /** Opens the Visual Editor (only hosts that bundle it provide this). */
       onDesignOnline: Option[DesignOnlineRequest => Unit < Async] = None,
@@ -979,11 +983,7 @@ object ConfiguratorView:
           printableComps.map { comp =>
             val compLabel = cat.templateFor(comp.key).map(_.label(lang)).getOrElse(comp.key.value)
             val zoneId    = s"cfg-art-${d.categoryId.value}-${comp.key.value}"
-            val onPick: BrowserPickedFile => Unit < Async = file =>
-              ctrl.uploadDraftArtwork(comp.key, file).flatMap {
-                case Some(_) => sf.onArtworkUploaded()
-                case None    => Kyo.unit
-              }
+            val upload    = sf.artworkUpload(comp.key)
 
             div.style(stackSm.padding(12.px).rounded(12.px).bg(surfaceAlt).border(1.px, Palette.border))(
               if printableComps.size > 1 then
@@ -1016,6 +1016,7 @@ object ConfiguratorView:
                       div.style(Style.row.align(Alignment.center).gap(12.px).minWidth(0.px).flexGrow(1.0))(
                         ArtworkComponents.renderThumbnail(
                           rev,
+                          sf.blobLinks,
                           sizePx = 56,
                           onClick = Some(() => sf.onPreviewArtwork(art, Some(s"${cat.name(lang)} · $compLabel"))),
                         ),
@@ -1025,7 +1026,7 @@ object ConfiguratorView:
                             artworkStatusBadge(art.status, lang),
                           ),
                           div.style(rowXs.flexWrap(FlexWrap.wrap))(
-                            span(ArtworkComponents.formatFileSize(rev.file.sizeBytes)).style(smallText),
+                            span(ArtworkComponents.formatFileSize(rev.file.original.size)).style(smallText),
                             badge(s"${rev.extractedSpecs.resolutionDpi} DPI", BadgeTone.Neutral),
                             badge(rev.extractedSpecs.colorSpace.toString, BadgeTone.Brand),
                             badge(s"${rev.extractedSpecs.bleed.value} mm ${if isCs then "spad." else "bleed"}", BadgeTone.Neutral),
@@ -1038,8 +1039,8 @@ object ConfiguratorView:
                           .onClick(sf.onPreviewArtwork(art, Some(s"${cat.name(lang)} · $compLabel")))(
                             ctrl.i18n.t("cfg-artwork-preview"),
                           ),
-                        ArtworkComponents.downloadButton(rev, lang),
-                        ArtworkComponents.copyLinkButton(rev, lang, onCopied = () => sf.onLinkCopied(rev.file.shareableUrl)),
+                        ArtworkComponents.downloadButton(rev, sf.blobLinks, lang),
+                        ArtworkComponents.copyLinkButton(rev, sf.blobLinks, lang, onCopied = sf.onLinkCopied),
                         button
                           .cssClass("mp-btn mp-btn-danger mp-btn-sm")
                           .onClick(ctrl.removeDraftArtwork(comp.key).andThen(sf.onArtworkRemoved()))(
@@ -1067,7 +1068,7 @@ object ConfiguratorView:
                       expectedTrim = expectedTrim,
                       componentKey = comp.key,
                       lang = lang,
-                      onFilePicked = onPick,
+                      upload = upload,
                       titleOpt = Some(if isCs then "Přetáhněte jiný soubor pro nahrazení" else "Drop another file to replace"),
                       compact = true,
                       showDemoQuickAttach = true,
@@ -1080,41 +1081,15 @@ object ConfiguratorView:
                     expectedTrim = expectedTrim,
                     componentKey = comp.key,
                     lang = lang,
-                    onFilePicked = onPick,
+                    upload = upload,
                     compact = false,
                     showDemoQuickAttach = true,
                   ),
-              artworkUploadIssue(ctrl, comp.key),
             )
           }*
         ),
         productionNoteField(ctrl),
       )
-
-  /** Explains why the last upload for `key` was rejected (format, size, unsafe content, throttling/other). */
-  private def artworkUploadIssue(ctrl: ConfiguratorController, key: ComponentKey): UI =
-    ctrl.artworkUploadIssues.render { issues =>
-      issues.get(key) match
-        case None => UI.empty
-        case Some(issue) =>
-          val message = issue match
-            case ArtworkUploadIssue.UnsupportedFormat(allowed) =>
-              ctrl.i18n.t("cfg-artwork-error-format", Dict("allowed" -> allowed.map(_.toUpperCase).mkString(", ")))
-            case ArtworkUploadIssue.TooLarge(maxMb) => ctrl.i18n.t("cfg-artwork-error-size", Dict("max" -> maxMb.toString))
-            case ArtworkUploadIssue.Unsafe          => ctrl.i18n.t("cfg-artwork-error-unsafe")
-            case ArtworkUploadIssue.Failed          => ctrl.i18n.t("cfg-artwork-error-generic")
-          message.render { text =>
-            div.cssClass("mp-artwork-upload-error").style(
-              Style
-                .padding(6.px, 10.px)
-                .rounded(8.px)
-                .bg(roseSoft)
-                .color(roseInk)
-                .border(1.px, roseBorder)
-                .fontSize(12.px),
-            )(s"⚠ $text")
-          }
-    }
 
   /** Optional free-text production instructions for this line (kept in its own ref so typing never re-renders the form). */
   private def productionNoteField(ctrl: ConfiguratorController): UI =

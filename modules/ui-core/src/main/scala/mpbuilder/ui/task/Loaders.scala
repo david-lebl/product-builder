@@ -34,6 +34,38 @@ final class Loaders private (active: AtomicRef[Set[Loaders.Entry]]):
   def latest[A](key: Signal[A])(load: A => Unit < Async)(using CanEqual[A, A], Frame): Unit < (Sync & Scope) =
     observe(key)(a => fork(load(a)))
 
+  /** [[latest]] for every entry of a map, independently: forks `load(k, a)` for each entry, and when one entry's value
+    * changes or the entry disappears interrupts only that entry's load (and waits for it to stop) before forking
+    * the new one — the other entries' loads keep running. Every load is interrupted when the calling `Scope` closes.
+    */
+  def latestEach[K, A](entries: Signal[Map[K, A]])(load: (K, A) => Unit < Async)(using CanEqual[A, A], Frame): Unit < (Sync & Scope) =
+    for
+      running <- AtomicRef.init(Map.empty[K, Loaders.Running[A]])
+      _       <- Scope.ensure(running.getAndSet(Map.empty).map(all => Kyo.foreachDiscard(all.values.toList)(_.stop)))
+      _       <- observe(entries) { current =>
+                   running.get.map { before =>
+                     val stale   = before.filter((k, r) => !current.get(k).contains(r.value))
+                     val started = current.filter((k, a) => !before.get(k).exists(_.value == a))
+                     for
+                       _     <- Kyo.foreachDiscard(stale.values.toList)(_.stop)
+                       fresh <- Kyo.foreach(started.toList)((k, a) => start(a)(load(k, a)).map(k -> _))
+                       _     <- running.update(m => (m -- stale.keys) ++ fresh)
+                     yield ()
+                   }
+                 }
+    yield ()
+
+  /** Forks `load` (for `value`) outside any `Scope`, tracked by [[settled]], with how to interrupt it and wait until it
+    * stopped.
+    */
+  private def start[A](value: A)(load: => Unit < Async)(using Frame): Loaders.Running[A] < Sync =
+    for
+      done  <- Latch.init(1)
+      entry  = new Entry(() => done.await.andThen(true))
+      _     <- active.update(_ + entry)
+      fiber <- Fiber.initUnscoped(Sync.ensure(active.update(_ - entry).andThen(done.release))(logged(load)))
+    yield Loaders.Running(value, fiber.interrupt.andThen(done.await))
+
   /** Forks `load` in the current `Scope` (interrupted when it closes). Loads turn their own errors into failed
     * statuses; anything that still escapes is logged, never lost silently.
     */
@@ -75,6 +107,9 @@ final class Loaders private (active: AtomicRef[Set[Loaders.Entry]]):
     active.update(_ + entry).andThen(Scope.ensure(active.update(_ - entry)))
 
 object Loaders:
+
+  /** A load of [[latestEach]]: the value it runs for and how to stop it. */
+  private final case class Running[A](value: A, stop: Unit < Async)
 
   /** An observer or load `settled` checks: `ready` waits for a load, or tells whether an observer is up to date. */
   private final class Entry(val ready: () => Boolean < Async)

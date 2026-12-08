@@ -1,7 +1,9 @@
 package mpbuilder.httpclient
 
 import kyo.*
-import mpbuilder.artwork.{ArtworkSubmissionView, ColorSpace}
+import mpbuilder.api.{BeginUploadRequest, UploadInstruction, UploadReceipt}
+import mpbuilder.api.ApiKernelCodecs.given
+import mpbuilder.artwork.{ArtworkSubmissionView, PartNumber, UploadId, UploadProgress, UploadPurpose, UploadTicket}
 import mpbuilder.catalog.*
 import mpbuilder.customers.{CustomerView, RegisteredCompany}
 import mpbuilder.identity.*
@@ -146,7 +148,6 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
 
   override def getCartLineConfiguration(sessionToken: SessionToken, lineId: OrderLineId): CartLineConfiguration < (Async & Abort[StorefrontError]) =
     http.call[CartLineConfiguration]("GET", cart("lines", seg(lineId.value), "configuration"), Some(sessionToken))
-      .map(cfg => cfg.copy(artworks = cfg.artworks.view.mapValues(http.resolveArtwork).toMap))
 
   override def updateCartLineConfiguration(
       sessionToken: SessionToken,
@@ -230,13 +231,13 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
     http.call[ArtworkSubmissionView](
       "POST", path("artwork", "drafts"), Some(sessionToken),
       json(DraftArtworkRequest(componentKey, expectedTrimSize, expectedPageCount, payload)),
-    ).map(http.resolveArtwork)
+    )
 
   override def deleteDraftArtwork(sessionToken: SessionToken, artworkId: ArtworkId): Unit < (Async & Abort[StorefrontError]) =
     http.callUnit("DELETE", path("artwork", "drafts", seg(artworkId.value)), Some(sessionToken))
 
   override def listOrderArtworks(sessionToken: SessionToken, orderId: OrderId): List[ArtworkSubmissionView] < (Async & Abort[StorefrontError]) =
-    http.call[List[ArtworkSubmissionView]]("GET", myOrder(orderId, "artwork"), Some(sessionToken)).map(_.map(http.resolveArtwork))
+    http.call[List[ArtworkSubmissionView]]("GET", myOrder(orderId, "artwork"), Some(sessionToken))
 
   override def uploadOrderLineArtwork(
       sessionToken: SessionToken,
@@ -247,7 +248,7 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
   ): ArtworkSubmissionView < (Async & Abort[StorefrontError]) =
     http.call[ArtworkSubmissionView](
       "POST", myOrder(orderId, "artwork"), Some(sessionToken), json(OrderLineArtworkRequest(lineIndex, componentKey, payload)),
-    ).map(http.resolveArtwork)
+    )
 
   override def updateMyOrderLineProductionNote(
       sessionToken: SessionToken,
@@ -259,25 +260,33 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
       "PUT", myOrder(orderId, "lines", seg(lineId.value), "production-note"), Some(sessionToken), json(ProductionNoteRequest(note)),
     )
 
-  override def reuploadOrderArtworkPayload(
+  override def reuploadOrderArtwork(
       sessionToken: SessionToken,
       orderId: OrderId,
       artworkId: ArtworkId,
       payload: ArtworkUploadPayload,
   ): ArtworkSubmissionView < (Async & Abort[StorefrontError]) =
     http.call[ArtworkSubmissionView]("POST", myOrder(orderId, "artwork", seg(artworkId.value), "revisions"), Some(sessionToken), json(payload))
-      .map(http.resolveArtwork)
 
-  override def reuploadOrderArtwork(
+  // ── Staged uploads ─────────────────────────────────────────────────────────
+
+  override def beginUpload(
       sessionToken: SessionToken,
-      orderId: OrderId,
-      artworkId: ArtworkId,
+      purpose: UploadPurpose,
       fileName: NonEmptyString,
-      resolutionDpi: Int,
-      bleedMm: Int,
-      colorSpace: ColorSpace,
-  ): ArtworkSubmissionView < (Async & Abort[StorefrontError]) =
-    http.call[ArtworkSubmissionView](
-      "POST", myOrder(orderId, "artwork", seg(artworkId.value), "reupload"), Some(sessionToken),
-      json(ReuploadArtworkRequest(fileName, resolutionDpi, bleedMm, colorSpace)),
-    ).map(http.resolveArtwork)
+      size: ByteSize,
+  ): UploadTicket < (Async & Abort[StorefrontError]) =
+    http.call[UploadInstruction]("POST", path("uploads"), Some(sessionToken), json(BeginUploadRequest(purpose, fileName, size)))
+      .map(StagedUploadCalls.ticketOf(_, size))
+
+  /** Collects the part (one part's bytes at most) and `PUT`s it as a binary body. */
+  override def receiveUpload(
+      sessionToken: SessionToken,
+      uploadId: UploadId,
+      part: PartNumber,
+      body: ByteStream,
+  ): UploadProgress < (Async & Abort[StorefrontError]) =
+    StagedUploadCalls.collectPart(body).mapAbort(StorefrontError.ArtworkFailure(_)).map { bytes =>
+      http.call[UploadReceipt]("PUT", StorefrontApi.uploadPart(uploadId, part), Some(sessionToken), Some(RequestBody.Bytes(bytes)))
+        .map(_.progress)
+    }

@@ -3,7 +3,8 @@ package mpbuilder.admin
 import kyo.*
 import mpbuilder.admin.i18n.AdminTranslations
 import mpbuilder.admin.port.BackofficeClient
-import mpbuilder.admin.state.{AdminRoute, BackofficeState}
+import mpbuilder.admin.state.{AdminRoute, BackofficeState, StaffArtworkSlot}
+import mpbuilder.ui.files.{BrowserPickedFile, UploadIssue, UploadState}
 import mpbuilder.admin.theme.AdminTheme
 import mpbuilder.backoffice.{BackofficeFacade, MarginSimulationCmd}
 import mpbuilder.customers.*
@@ -90,7 +91,7 @@ class BackofficeUiSpec extends Test[Any]:
         withSharedClients { (_, boClient) =>
           for
             i18n    <- AdminTranslations.init(Language.En)
-            state   <- BackofficeState.init(boClient, i18n)
+            state   <- BackofficeState.init(boClient, i18n)(TestFiles.staff(boClient), TestFiles.links)
             counter <- Signal.initRef(0)
             ui      <- I18n.let(i18n.handle)(BackofficeApp.render(state, networkActivity = Some(counter)))
             idle    <- renderHtml(ui, i18n)
@@ -112,7 +113,7 @@ class BackofficeUiSpec extends Test[Any]:
         withSharedClients { (_, boClient) =>
           for
             i18n       <- AdminTranslations.init(Language.En)
-            state      <- BackofficeState.init(boClient, i18n)
+            state      <- BackofficeState.init(boClient, i18n)(TestFiles.staff(boClient), TestFiles.links)
             ui         <- I18n.let(i18n.handle)(BackofficeApp.render(state))
             loginHtml  <- renderHtml(ui, i18n)
             // Log in as Prepress (read-only intake/management)
@@ -157,9 +158,16 @@ class BackofficeUiSpec extends Test[Any]:
           for
             i18n    <- AdminTranslations.init(Language.En)
             // 1. Customer logs in & places order in Storefront
-            sfState <- I18n.let(i18n.handle)(StorefrontState.init(sfClient, i18n, initialRoute = AppRoute.Builder()))
+            sfState <- I18n.let(i18n.handle)(StorefrontState.init(sfClient, i18n, initialRoute = AppRoute.Builder())(TestFiles.storefront(sfClient), TestFiles.links))
             cAuth   <- sfState.sessionToken.map(sfClient.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234")))
             _       <- I18n.let(i18n.handle)(sfState.completeAuth(cAuth))
+            draft0  <- sfState.configurator.draft.get
+            artKey   = draft0.components.head.key
+            _       <- sfState.draftArtworkZone(artKey).pick(
+                         mpbuilder.ui.components.ArtworkComponents.demoPrintReadyFile(artKey, draft0.specs.dimensions.finishedBoundingBox)
+                       )
+            _       <- sfState.settled
+            upState <- sfState.draftArtworkZone(artKey).state.current
             draft   <- sfState.configurator.draft.get
             _       <- sfState.configurator.productionNote.set("Logo side is the front")
             _       <- I18n.let(i18n.handle)(sfState.addDraftToCart(draft))
@@ -173,11 +181,12 @@ class BackofficeUiSpec extends Test[Any]:
             newOrdId = conf.order.id
 
             // 2. Staff opens Backoffice on the SAME runtime, sees new order, accepts -> holds -> resumes -> completes
-            boState <- BackofficeState.init(boClient, i18n)
+            boState <- BackofficeState.init(boClient, i18n)(TestFiles.staff(boClient), TestFiles.links)
             _       <- I18n.let(i18n.handle)(boState.login("manager@printshop.cz", "staff1234"))
             _       <- I18n.let(i18n.handle)(boState.navigate(AdminRoute.Orders))
             queue   <- boState.orders.get
             _       <- I18n.let(i18n.handle)(boState.navigate(AdminRoute.OrderDetail(newOrdId)))
+            staffArt <- boState.selectedOrderArtwork.get
             _       <- I18n.let(i18n.handle)(boState.acceptOrder(newOrdId, "Specs verified"))
             _       <- I18n.let(i18n.handle)(boState.putOrderOnHold(newOrdId, "Waiting for Pantone match"))
             _       <- I18n.let(i18n.handle)(boState.resumeOrderFromHold(newOrdId, "Pantone confirmed"))
@@ -195,6 +204,9 @@ class BackofficeUiSpec extends Test[Any]:
             _         <- sfState.settled
             sfOrders  <- sfState.orders.get
           yield {
+            assert(upState == UploadState.Done)
+            assert(draft.artworks.contains(artKey))
+            assert(staffArt.exists(a => a.componentKey == artKey && a.latestRevision.file.original.format == FileFormat.Pdf))
             assert(conf.order.lines.head.productionNote.contains("Logo side is the front"))
             assert(noteCleared.isEmpty)
             assert(queue.exists(_.id == newOrdId))
@@ -214,7 +226,7 @@ class BackofficeUiSpec extends Test[Any]:
         withSharedClients { (_, boClient) =>
           for
             i18n    <- AdminTranslations.init(Language.En)
-            boState <- BackofficeState.init(boClient, i18n)
+            boState <- BackofficeState.init(boClient, i18n)(TestFiles.staff(boClient), TestFiles.links)
             _       <- I18n.let(i18n.handle)(boState.login("admin@printshop.cz", "staff1234"))
             boUi    <- I18n.let(i18n.handle)(BackofficeApp.render(boState))
 
@@ -273,7 +285,7 @@ class BackofficeUiSpec extends Test[Any]:
         withSharedClients { (_, boClient) =>
           for
             i18n    <- AdminTranslations.init(Language.En)
-            boState <- BackofficeState.init(boClient, i18n)
+            boState <- BackofficeState.init(boClient, i18n)(TestFiles.staff(boClient), TestFiles.links)
             _       <- I18n.let(i18n.handle)(boState.login("admin@printshop.cz", "staff1234"))
             _       <- I18n.let(i18n.handle)(boState.navigate(AdminRoute.Pricing))
             catOpt  <- boState.catalog.get
@@ -313,7 +325,7 @@ class BackofficeUiSpec extends Test[Any]:
         withSharedClients { (_, boClient) =>
           for
             i18n    <- AdminTranslations.init(Language.En)
-            boState <- BackofficeState.init(boClient, i18n)
+            boState <- BackofficeState.init(boClient, i18n)(TestFiles.staff(boClient), TestFiles.links)
             _       <- I18n.let(i18n.handle)(boState.login("admin@printshop.cz", "staff1234"))
             boUi    <- I18n.let(i18n.handle)(BackofficeApp.render(boState))
 
@@ -448,7 +460,7 @@ class BackofficeUiSpec extends Test[Any]:
         withSharedClients { (_, boClient) =>
           for
             i18n   <- AdminTranslations.init(Language.En)
-            bo     <- BackofficeState.init(boClient, i18n, AdminRoute.Dashboard)
+            bo     <- BackofficeState.init(boClient, i18n, AdminRoute.Dashboard)(TestFiles.staff(boClient), TestFiles.links)
             boUi   <- I18n.let(i18n.handle)(BackofficeApp.render(bo, onBackToStorefront = None))
             _      <- I18n.let(i18n.handle)(bo.login("admin@printshop.cz", "staff1234"))
 
@@ -461,7 +473,15 @@ class BackofficeUiSpec extends Test[Any]:
 
             // 2. Staff uploads a prepress-fixed revision and opens the artwork preview lightbox modal
             fixFile = ArtworkComponents.demoPrintReadyFile(art0.componentKey, art0.latestRevision.extractedSpecs.trimSize)
-            _      <- I18n.let(i18n.handle)(bo.uploadStaffArtworkRevision(ord2Id, art0.id, art0.latestRevision.extractedSpecs.trimSize, fixFile))
+            fixSlot = StaffArtworkSlot.Revision(ord2Id, art0.id, art0.latestRevision.extractedSpecs.trimSize)
+            _      <- bo.staffUploads.zone(fixSlot).pick(fixFile)
+            // Meanwhile, in another drop zone (picked before the first finished: the zones upload in parallel), a
+            // rejected file (HTML bytes) fails with its reason.
+            badSlot = StaffArtworkSlot.Line(ord2Id, 0, art0.componentKey, art0.latestRevision.extractedSpecs.trimSize)
+            _      <- bo.staffUploads.zone(badSlot).pick(BrowserPickedFile.inMemory("fix.pdf", "<html><script>x</script></html>".getBytes("UTF-8")))
+            _      <- bo.settled
+            fixed  <- bo.staffUploads.stateOf(fixSlot).current
+            badSt  <- bo.staffUploads.stateOf(badSlot).current
             arts1  <- bo.selectedOrderArtwork.get
             updated = arts1.find(_.id == art0.id).get
             _      <- bo.artworkPreview.open(updated, contextTitle = Some("Order #0902 · Main"))
@@ -490,7 +510,9 @@ class BackofficeUiSpec extends Test[Any]:
             assert(odEn0.contains("Revision History ("))
             assert(odEn0.contains("Re-run Preflight"))
             assert(odEn0.contains("Preview"))
+            assert(fixed == UploadState.Done)
             assert(updated.revisionCount == art0.revisionCount + 1)
+            assert(badSt.isInstanceOf[UploadState.Failed] && badSt.asInstanceOf[UploadState.Failed].issue.isInstanceOf[UploadIssue.UnsupportedFormat])
             assert(rerun.revisionCount == updated.revisionCount)
             assert(rerun.latestRevision.preflight.isDefined)
             assert(prevHtml.contains("mp-art-preview-modal"))
@@ -509,8 +531,8 @@ class BackofficeUiSpec extends Test[Any]:
         withSharedClients { (sfClient, boClient) =>
           for
             i18n    <- AdminTranslations.init(Language.En)
-            sfState <- I18n.let(i18n.handle)(StorefrontState.init(sfClient, i18n))
-            boState <- BackofficeState.init(boClient, i18n, AdminRoute.Catalog, onDataMutated = () => sfState.refreshCatalog.andThen(sfState.settled))
+            sfState <- I18n.let(i18n.handle)(StorefrontState.init(sfClient, i18n)(TestFiles.storefront(sfClient), TestFiles.links))
+            boState <- BackofficeState.init(boClient, i18n, AdminRoute.Catalog, onDataMutated = () => sfState.refreshCatalog.andThen(sfState.settled))(TestFiles.staff(boClient), TestFiles.links)
             boUi    <- I18n.let(i18n.handle)(BackofficeApp.render(boState, onBackToStorefront = None))
             _       <- I18n.let(i18n.handle)(boState.login("manager@printshop.cz", "staff1234"))
             _       <- I18n.let(i18n.handle)(boState.navigate(AdminRoute.Catalog))
@@ -581,7 +603,7 @@ class BackofficeUiSpec extends Test[Any]:
             persist    = (tok: Option[SessionToken]) => storedRef.set(tok)
 
             // 1. Login persists the staff session token
-            first     <- BackofficeState.init(boClient, i18n, onSessionPersist = persist)
+            first     <- BackofficeState.init(boClient, i18n, onSessionPersist = persist)(TestFiles.staff(boClient), TestFiles.links)
             loginRes  <- I18n.let(i18n.handle)(first.login("admin@printshop.cz", "staff1234"))
             savedTok  <- storedRef.get
 
@@ -592,7 +614,7 @@ class BackofficeUiSpec extends Test[Any]:
                            initialRoute = AdminRoute.Orders,
                            savedSession = savedTok,
                            onSessionPersist = persist,
-                         )
+                         )(TestFiles.staff(boClient), TestFiles.links)
             resumedA  <- reloaded.auth.get
             resumedO  <- reloaded.orders.get
 
@@ -604,7 +626,7 @@ class BackofficeUiSpec extends Test[Any]:
                            savedSession = savedTok,
                            onSessionPersist = persist,
                            loadRouteData = false,
-                         )
+                         )(TestFiles.staff(boClient), TestFiles.links)
             deferredA <- deferred.auth.get
             deferredO <- deferred.orders.get
             _         <- I18n.let(i18n.handle)(deferred.navigate(AdminRoute.Orders, syncHash = false))
@@ -621,7 +643,7 @@ class BackofficeUiSpec extends Test[Any]:
                            i18n,
                            savedSession = savedTok,
                            onSessionPersist = persist,
-                         )
+                         )(TestFiles.staff(boClient), TestFiles.links)
             staleAuth <- stale.auth.get
             cleared   <- storedRef.get
 

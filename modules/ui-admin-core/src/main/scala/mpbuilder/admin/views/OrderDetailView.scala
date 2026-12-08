@@ -3,7 +3,7 @@ package mpbuilder.admin.views
 import kyo.*
 import kyo.UI.*
 import kyo.Style.*
-import mpbuilder.admin.state.{AdminRoute, BackofficeState}
+import mpbuilder.admin.state.{AdminRoute, BackofficeState, StaffArtworkSlot}
 import mpbuilder.artwork.{ArtworkOwner, ArtworkStatus, CheckOutcome}
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
@@ -540,6 +540,7 @@ object OrderDetailView:
                             div.style(Style.row.align(Alignment.center).gap(12.px).minWidth(0.px).flexGrow(1.0))(
                               ArtworkComponents.renderThumbnail(
                                 rev,
+                                state.blobLinks,
                                 sizePx = 56,
                                 onClick = Some(() => state.artworkPreview.open(art, contextTitle = ctxTitle)),
                               ),
@@ -549,7 +550,7 @@ object OrderDetailView:
                                     .style(Style.fontWeight(FontWeight.w700).fontSize(14.px).color(ink)),
                                   artworkStatusBadge(art.status, lang),
                                 ),
-                                span(s"$lineContext · ${art.componentKey.value} · ${ArtworkComponents.formatFileSize(rev.file.sizeBytes)} · ${formatInstant(rev.uploadedAt)}")
+                                span(s"$lineContext · ${art.componentKey.value} · ${ArtworkComponents.formatFileSize(rev.file.original.size)} · ${formatInstant(rev.uploadedAt)}")
                                   .style(smallText),
                                 div.style(rowXs.flexWrap(FlexWrap.wrap))(
                                   badge(s"${rev.extractedSpecs.resolutionDpi} DPI", BadgeTone.Neutral),
@@ -566,8 +567,8 @@ object OrderDetailView:
                                 .onClick(state.artworkPreview.open(art, contextTitle = ctxTitle))(
                                   state.i18n.t("adm-od-artwork-preview"),
                                 ),
-                              ArtworkComponents.downloadButton(rev, lang),
-                              ArtworkComponents.copyLinkButton(rev, lang, onCopied = () => state.notifyLinkCopied(rev.file.shareableUrl)),
+                              ArtworkComponents.downloadButton(rev, state.blobLinks, lang),
+                              ArtworkComponents.copyLinkButton(rev, state.blobLinks, lang, onCopied = state.notifyLinkCopied),
                             ),
                           ),
 
@@ -698,8 +699,7 @@ object OrderDetailView:
                                 expectedTrim = rev.extractedSpecs.trimSize,
                                 componentKey = art.componentKey,
                                 lang = lang,
-                                onFilePicked = file =>
-                                  state.uploadStaffArtworkRevision(ord.id, art.id, rev.extractedSpecs.trimSize, file).andThen(uploadFixTargetRef.set(None)),
+                                upload = state.staffUploads.zone(StaffArtworkSlot.Revision(ord.id, art.id, rev.extractedSpecs.trimSize)),
                                 titleOpt = Some(
                                   if isCs then "Přetáhněte opravený tiskový soubor (nová revize)"
                                   else "Drop prepress-fixed artwork file (uploads as new revision)"
@@ -718,7 +718,7 @@ object OrderDetailView:
                                   div.style(rowXs.flexWrap(FlexWrap.wrap))(
                                     badge(s"v${r.revisionNumber}", if r.revisionNumber == rev.revisionNumber then BadgeTone.Brand else BadgeTone.Neutral),
                                     span(r.file.fileName.value).style(Style.fontSize(12.px).fontWeight(FontWeight.w600).color(ink)),
-                                    span(s"${ArtworkComponents.formatFileSize(r.file.sizeBytes)} · ${formatInstant(r.uploadedAt)}").style(smallText),
+                                    span(s"${ArtworkComponents.formatFileSize(r.file.original.size)} · ${formatInstant(r.uploadedAt)}").style(smallText),
                                   ),
                                   div.style(rowXs)(
                                     button
@@ -726,7 +726,7 @@ object OrderDetailView:
                                       .onClick(state.artworkPreview.open(art, revisionNumber = Some(r.revisionNumber), contextTitle = ctxTitle))(
                                         state.i18n.t("adm-od-artwork-preview"),
                                       ),
-                                    ArtworkComponents.downloadButton(r, lang),
+                                    ArtworkComponents.downloadButton(r, state.blobLinks, lang),
                                   ),
                                 )
                               }*
@@ -750,8 +750,7 @@ object OrderDetailView:
                             expectedTrim = comp.finishedSize,
                             componentKey = comp.key,
                             lang = lang,
-                            onFilePicked = file =>
-                              state.uploadStaffOrderLineArtwork(ord.id, lineIdx, comp.key, comp.finishedSize, file),
+                            upload = state.staffUploads.zone(StaffArtworkSlot.Line(ord.id, lineIdx, comp.key, comp.finishedSize)),
                             titleOpt = Some(
                               if isCs then s"Nahrát data pro #${lineIdx + 1} ${ln.product.categoryName(lang)} (${comp.key.value})"
                               else s"Upload artwork for #${lineIdx + 1} ${ln.product.categoryName(lang)} (${comp.key.value})"

@@ -1,7 +1,7 @@
 package mpbuilder.admin.state
 
 import kyo.*
-import mpbuilder.admin.port.BackofficeClient
+import mpbuilder.admin.port.{BackofficeClient, BackofficeUploads}
 import mpbuilder.artwork.*
 import mpbuilder.backoffice.*
 import mpbuilder.catalog.*
@@ -10,8 +10,10 @@ import mpbuilder.identity.*
 import mpbuilder.ordering.*
 import mpbuilder.pricing.*
 import mpbuilder.shared.*
-import mpbuilder.ui.components.{ArtworkComponents, BrowserPickedFile, ToastState}
+import mpbuilder.ui.components.{ArtworkComponents, ToastState}
+import mpbuilder.ui.files.*
 import mpbuilder.ui.i18n.AppI18n
+import mpbuilder.ui.task.Loaders
 
 enum AdminRoute:
   case Dashboard
@@ -59,6 +61,13 @@ object AdminRoute:
       case _                           => None
     }
 
+/** An order-detail drop zone: a prepress fix (new revision) of an order artwork, or the missing artwork of an order
+  * line's component. Carries what claiming the upload needs.
+  */
+enum StaffArtworkSlot derives CanEqual:
+  case Revision(orderId: OrderId, artworkId: ArtworkId, expectedTrim: Dimension2D)
+  case Line(orderId: OrderId, lineIndex: Int, componentKey: ComponentKey, expectedTrim: Dimension2D)
+
 /** Reactive Backoffice coordinator holding staff auth, routing, order intake, catalog, pricing, customers, staff & store settings. */
 final class BackofficeState(
     val client: BackofficeClient,
@@ -96,7 +105,16 @@ final class BackofficeState(
     /** Persists or clears the staff session token (browser glue: `localStorage`) so a reload stays signed in. */
     val onSessionPersist: Option[SessionToken] => Unit < Sync,
     val theme: mpbuilder.ui.theme.ThemeController,
+    /** Background loads (staff uploads); handlers never await them. */
+    val loaders: Loaders,
+    /** Download links of stored artwork files. */
+    val blobLinks: BlobLinks,
+    /** The order detail's staff artwork uploads (one slot at a time). */
+    val staffUploads: FileUploads[StaffArtworkSlot, StaffArtworkSlot],
 ):
+
+  /** Waits until background loads (uploads) have finished (tests). */
+  def settled: Unit < Async = loaders.settled
 
   // ── Role Helpers ───────────────────────────────────────────────────────────
 
@@ -206,6 +224,9 @@ final class BackofficeState(
 
   def navigate(next: AdminRoute, syncHash: Boolean = true): Unit < Async =
     for
+      prev <- route.get
+      // Leaving a page interrupts its running upload (nothing is claimed).
+      _ <- if prev != next then staffUploads.cancelAll else Kyo.unit
       _ <- mobileNavOpen.set(false)
       _ <- errorBanner.set(None)
       _ <- route.set(next)
@@ -417,58 +438,31 @@ final class BackofficeState(
                  case None => Kyo.unit
         yield ()
 
-  private def toStaffPayload(file: BrowserPickedFile, expectedTrim: Dimension2D): StaffArtworkUploadPayload =
-    val sf = ArtworkComponents.toUploadPayload(file, expectedTrim, None)
-    StaffArtworkUploadPayload(
-      fileName = sf.fileName,
-      mimeType = sf.mimeType,
-      sizeBytes = sf.sizeBytes,
-      downloadUrl = sf.downloadUrl,
-      previewUrl = sf.previewUrl,
-      resolutionDpi = sf.resolutionDpi,
-      bleedMm = sf.bleedMm,
-      colorSpace = sf.colorSpace,
-      pageCount = sf.pageCount,
-      fontsEmbedded = sf.fontsEmbedded,
-    )
+  private def staffToken: SessionToken < (Async & Abort[UploadIssue]) =
+    auth.get.map(_.map(_.session.token)).someOrFail(UploadIssue.SignInRequired)
 
-  def uploadStaffArtworkRevision(
-      orderId: OrderId,
-      artworkId: ArtworkId,
-      expectedTrim: Dimension2D,
-      file: BrowserPickedFile,
-  ): Unit < Async =
-    val payload = toStaffPayload(file, expectedTrim)
+  /** Claims a finished staff upload for its slot, then refreshes the order. */
+  private def claimStaffUpload(job: UploadJob[StaffArtworkSlot], upload: UploadId): Unit < (Async & Abort[UploadIssue]) =
+    def payload(trim: Dimension2D): StaffArtworkUploadPayload =
+      val inferred = ArtworkComponents.toUploadPayload(job.file, upload, trim, None)
+      StaffArtworkUploadPayload(
+        file = inferred.file,
+        resolutionDpi = inferred.resolutionDpi,
+        bleedMm = inferred.bleedMm,
+        colorSpace = inferred.colorSpace,
+        pageCount = inferred.pageCount,
+        fontsEmbedded = inferred.fontsEmbedded,
+      )
     for
-      res <- withToken(tok => client.uploadStaffArtworkRevision(tok, orderId, artworkId, payload))
-      _ <- res match
-             case Some(_) =>
-               for
-                 _   <- refreshOrderDetail(orderId)
-                 msg <- i18n.now("adm-od-artwork-uploaded-toast")
-                 _   <- showToast(msg)
-               yield ()
-             case None => Kyo.unit
-    yield ()
-
-  def uploadStaffOrderLineArtwork(
-      orderId: OrderId,
-      lineIndex: Int,
-      componentKey: ComponentKey,
-      expectedTrim: Dimension2D,
-      file: BrowserPickedFile,
-  ): Unit < Async =
-    val payload = toStaffPayload(file, expectedTrim)
-    for
-      res <- withToken(tok => client.uploadStaffOrderLineArtwork(tok, orderId, lineIndex, componentKey, payload))
-      _ <- res match
-             case Some(_) =>
-               for
-                 _   <- refreshOrderDetail(orderId)
-                 msg <- i18n.now("adm-od-artwork-uploaded-toast")
-                 _   <- showToast(msg)
-               yield ()
-             case None => Kyo.unit
+      token   <- staffToken
+      orderId <- job.target match
+                   case StaffArtworkSlot.Revision(orderId, artworkId, trim) =>
+                     client.uploadStaffArtworkRevision(token, orderId, artworkId, payload(trim)).mapAbort(BackofficeUploads.issueOf).as(orderId)
+                   case StaffArtworkSlot.Line(orderId, lineIndex, key, trim) =>
+                     client.uploadStaffOrderLineArtwork(token, orderId, lineIndex, key, payload(trim)).mapAbort(BackofficeUploads.issueOf).as(orderId)
+      _       <- refreshOrderDetail(orderId)
+      msg     <- i18n.now("adm-od-artwork-uploaded-toast")
+      _       <- showToast(msg)
     yield ()
 
   def rerunArtworkPreflight(orderId: OrderId, artworkId: ArtworkId): Unit < Async =
@@ -876,7 +870,11 @@ object BackofficeState:
         * the storefront's first paint.
         */
       loadRouteData: Boolean = true,
-  ): BackofficeState < Async =
+  )(
+      /** Sends picked files to the backoffice (in-process for the static demo, HTTP against the API server). */
+      uploads: UploadTransport,
+      blobLinks: BlobLinks,
+  )(using Frame): BackofficeState < (Async & Scope) =
     for
       themeCtl    <- theme.fold(mpbuilder.ui.theme.ThemeController.init())(t => Sync.defer(t))
       routeRef    <- Signal.initRef[AdminRoute](initialRoute)
@@ -892,7 +890,9 @@ object BackofficeState:
       ordSearch   <- Signal.initRef("")
       selOrdRef   <- Signal.initRef[Option[OrderView]](None)
       selArtRef   <- Signal.initRef[List[ArtworkSubmissionView]](Nil)
-      artPrevH    <- ArtworkComponents.PreviewModal.Handle.make
+      artPrevH    <- ArtworkComponents.PreviewModal.Handle.make(blobLinks)
+      loaders     <- Loaders.init
+      staffUps    <- FileUploads.init[StaffArtworkSlot, StaffArtworkSlot](identity)
       catRef      <- Signal.initRef[Option[ProductCatalog]](None)
       rulesRef    <- Signal.initRef[Option[CompatibilityRuleset]](None)
       plRef       <- Signal.initRef[List[Pricelist]](Nil)
@@ -946,7 +946,11 @@ object BackofficeState:
                        onDataMutated,
                        onSessionPersist,
                        themeCtl,
+                       loaders,
+                       blobLinks,
+                       staffUps,
                      )
+      _ <- staffUps.run(loaders, uploads)(state.staffToken)((job, id) => I18n.let(i18n.handle)(state.claimStaffUpload(job, id)))
       _ <- resumedAuth match
              case Some(_) if loadRouteData => state.refreshCurrentRoute
              case _                        => Kyo.unit

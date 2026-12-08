@@ -3,7 +3,7 @@ package mpbuilder.admin
 import mpbuilder.ui.theme.{AppTheme, ThemeController}
 import kyo.*
 import mpbuilder.admin.i18n.AdminTranslations
-import mpbuilder.admin.port.BackofficeClient
+import mpbuilder.admin.port.{BackofficeClient, BackofficeUploads}
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
 import mpbuilder.admin.theme.AdminTheme
 import mpbuilder.backoffice.BackofficeFacade
@@ -12,7 +12,9 @@ import mpbuilder.customers.ares.AresCompanyRegistry
 import mpbuilder.customers.sample.SampleCompanyRegistry
 import mpbuilder.sample.SampleShowcaseRuntime
 import mpbuilder.shared.Language
+import mpbuilder.ui.browser.{BrowserBlobStore, PickedFileRegistry}
 import mpbuilder.ui.browser.BrowserGlue.*
+import mpbuilder.ui.files.{BlobLinks, UploadTransport}
 import org.scalajs.dom
 import scala.scalajs.js
 
@@ -27,10 +29,21 @@ object AdminMain extends KyoApp:
       if scala.scalajs.js.isUndefined(v) || v == null then None else Option(v.toString.trim).filter(_.nonEmpty)
     catch case _: Throwable => None
 
-  private def bootBackofficeClient: BackofficeClient < Async =
+  /** The backoffice client, how it sends staff uploads, and the blob download links. */
+  private final case class Clients(backoffice: BackofficeClient, uploads: UploadTransport, blobLinks: BlobLinks)
+
+  private def bootClients: Clients < Async =
     apiBaseUrl match
-      case Some(base) => Sync.defer(mpbuilder.httpclient.HttpClients.backoffice(base))
-      case None       => bootInMemoryBackofficeClient
+      case Some(base) =>
+        import mpbuilder.httpclient.HttpClients
+        Sync.defer(
+          Clients(
+            HttpClients.backoffice(base),
+            HttpClients.backofficeUploads(base, PickedFileRegistry.slicer),
+            HttpClients.blobLinks(base),
+          )
+        )
+      case None => bootInMemoryClients
 
   /** Company autofill in the static demo: demo companies first, then the real ARES straight from the browser
     * (ARES answers with `Access-Control-Allow-Origin: *`), cached for the page's lifetime.
@@ -38,10 +51,14 @@ object AdminMain extends KyoApp:
   private def demoCompanyRegistry: CompanyRegistry < Sync =
     CompanyRegistry.cached(CompanyRegistry.orElse(SampleCompanyRegistry.registry, AresCompanyRegistry()))
 
-  private def bootInMemoryBackofficeClient: BackofficeClient < Async =
-    demoCompanyRegistry
-      .map(registry => SampleShowcaseRuntime.make(companyRegistry = registry))
-      .map(rt => BackofficeClient.fromFacade(rt.backoffice))
+  /** The static demo: an in-memory runtime whose files live in the page as JS `Blob`s (linked by object URLs). */
+  private def bootInMemoryClients: Clients < Async =
+    for
+      registry <- demoCompanyRegistry
+      blobs    <- BrowserBlobStore.init
+      rt       <- SampleShowcaseRuntime.make(companyRegistry = registry, blobStorage = blobs)
+      client    = BackofficeClient.fromFacade(rt.backoffice)
+    yield Clients(client, BackofficeUploads.inProcess(client, PickedFileRegistry.slicer), blobs)
 
   /** Installs delegated pointer-drag resizing (plus double-click 50/50 reset) on any
     * Vaadin-style `[data-mp-dt-splitter]` divider inside a `[data-mp-dt-split-root]` container.
@@ -49,7 +66,7 @@ object AdminMain extends KyoApp:
   private def installDocumentCss(): Unit =
     val styleEl = dom.document.createElement("style")
     styleEl.textContent = AppTheme.documentCss + AdminTheme.documentCss
-    dom.document.head.appendChild(styleEl)
+    val _ = dom.document.head.appendChild(styleEl)
 
   run {
     val initialLang  = detectInitialLanguage
@@ -57,7 +74,7 @@ object AdminMain extends KyoApp:
 
     guardBoot {
       for
-        client  <- bootBackofficeClient
+        clients <- bootClients
         appI18n <- AdminTranslations.init(initialLang)
         _       <- UI.runStylesheet(AdminTheme.adminStylesheet)
         _       <- Sync.defer(installDocumentCss())
@@ -68,7 +85,7 @@ object AdminMain extends KyoApp:
         _ <- I18n.let(appI18n.handle) {
                for
                  state <- BackofficeState.init(
-                            client = client,
+                            client = clients.backoffice,
                             i18n = appI18n,
                             initialRoute = initialRoute,
                             onRouteChange = r =>
@@ -86,7 +103,7 @@ object AdminMain extends KyoApp:
                             theme = Some(themeCtl),
                             savedSession = savedAdminSession,
                             onSessionPersist = persistAdminSession,
-                          )
+                          )(clients.uploads, clients.blobLinks)
                  _ <- Sync.defer {
                         import kyo.AllowUnsafe.embrace.danger
                         val listener: js.Function1[dom.HashChangeEvent, Unit] = _ =>

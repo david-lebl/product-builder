@@ -3,7 +3,8 @@ package mpbuilder.ui.browser
 import kyo.*
 import mpbuilder.identity.SessionToken
 import mpbuilder.shared.Language
-import mpbuilder.ui.components.{BrowserPickedFile, FileDropRegistry}
+import mpbuilder.ui.components.FileDropRegistry
+import mpbuilder.ui.files.{BrowserPickedFile, PixelSize, UploadSource}
 import mpbuilder.ui.i18n.AppI18n
 import mpbuilder.ui.theme.{AppTheme, ThemeMode}
 import org.scalajs.dom
@@ -126,40 +127,29 @@ object BrowserGlue:
       val eff = I18n.let(appI18n.handle)(FileDropRegistry.dispatch(zoneId, picked))
       val _   = Sync.Unsafe.evalOrThrow(Fiber.initUnscoped(eff))
 
-    /** Reads the picked file as a `data:` URL so its real bytes reach the server (which validates the format and
-      * size and stores it once; the same URL doubles as the preview). Images are probed for pixel dimensions.
+    /** Registers the picked file (its bytes are read part by part only while uploading, see
+      * [[PickedFileRegistry.slicer]]), gives it a `blob:` preview URL, probes images for their pixel size and hands
+      * the description to the zone's handler.
       */
     def processFile(zoneId: String, file: dom.File): Unit =
-      val mime    = inferMime(file)
-      val blobUrl = dom.URL.createObjectURL(file)
-      val size    = file.size.toLong.max(1L)
-      val reader  = new dom.FileReader()
-      reader.onload = _ =>
-        val dataUrl = Option(reader.result).map(_.toString).filter(_.nonEmpty).getOrElse(blobUrl)
-        if mime.startsWith("image/") then
-          val probe = new dom.Image()
-          probe.onload = _ =>
-            dispatchPicked(
-              zoneId,
-              BrowserPickedFile(
-                fileName = file.name,
-                mimeType = mime,
-                sizeBytes = size,
-                downloadUrl = dataUrl,
-                previewUrl = Some(dataUrl),
-                pixelWidth = Option.when(probe.naturalWidth > 0)(probe.naturalWidth),
-                pixelHeight = Option.when(probe.naturalHeight > 0)(probe.naturalHeight),
-              ),
-            )
-          probe.addEventListener(
-            "error",
-            (_: dom.Event) => dispatchPicked(zoneId, BrowserPickedFile(file.name, mime, size, dataUrl, Some(dataUrl))),
-          )
-          probe.src = dataUrl
-        else dispatchPicked(zoneId, BrowserPickedFile(file.name, mime, size, dataUrl, Some(dataUrl)))
-      reader.onerror = _ =>
-        dispatchPicked(zoneId, BrowserPickedFile(file.name, mime, size, blobUrl, Some(blobUrl)))
-      reader.readAsDataURL(file)
+      val mime                 = inferMime(file)
+      val (handle, previewUrl) = PickedFileRegistry.register(zoneId, file)
+      def picked(pixels: Option[PixelSize]) = BrowserPickedFile(
+        fileName = file.name,
+        size = ByteSize.fromBytes(file.size.toLong),
+        mediaTypeHint = Some(mime),
+        pixels = pixels,
+        localPreviewUrl = Some(previewUrl),
+        source = UploadSource.Picked(handle),
+      )
+      if mime.startsWith("image/") then
+        val probe = new dom.Image()
+        probe.onload = _ =>
+          val size = Option.when(probe.naturalWidth > 0 && probe.naturalHeight > 0)(PixelSize(probe.naturalWidth, probe.naturalHeight))
+          dispatchPicked(zoneId, picked(size))
+        probe.addEventListener("error", (_: dom.Event) => dispatchPicked(zoneId, picked(None)))
+        probe.src = previewUrl
+      else dispatchPicked(zoneId, picked(None))
 
     def activeDropZone(target: dom.EventTarget): Option[(dom.Element, String)] =
       target match
@@ -205,7 +195,7 @@ object BrowserGlue:
               a.style.display = "none"
               dom.document.body.appendChild(a)
               a.click()
-              dom.document.body.removeChild(a)
+              val _ = dom.document.body.removeChild(a)
 
           // 2. Copy shareable artwork URL to clipboard
           val copyBtn = el.closest("[data-mp-copy-url]")
@@ -222,7 +212,7 @@ object BrowserGlue:
                   dom.document.body.appendChild(ta)
                   ta.select()
                   dom.document.execCommand("copy")
-                  dom.document.body.removeChild(ta)
+                  val _ = dom.document.body.removeChild(ta)
               catch case _: Throwable => ()
 
           // 3. Open native file picker when clicking a dropzone
