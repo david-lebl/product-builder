@@ -717,4 +717,197 @@ class BackofficeUiSpec extends Test[Any]:
         }
       }
     }
+
+    "Design Studio orders surface auto-generated manufacturing PDFs and multi-RIP generation/download in EN & CS" in {
+      withSharedClients { (sfClient, boClient) =>
+        import mpbuilder.artwork.{ColorSpace, FileUpload, PartNumber, UploadPurpose}
+        import mpbuilder.catalog.{ComponentSelection, ConfigurationId, ConfigureProductCmd}
+        import mpbuilder.design.*
+        import mpbuilder.storefront.{ArtworkUploadPayload, CheckoutSource, QuickOrderItem, SubmitCheckoutCmd}
+        val stickerDoc = DesignTemplates.blank(TemplateContext(Language.En, 2027), DesignProductKind.Sticker)
+        val designId   = DesignId.unsafe("design-ui-stk")
+        val pngBytes   = Array[Byte](
+          0x89.toByte,
+          0x50,
+          0x4e,
+          0x47,
+          0x0d,
+          0x0a,
+          0x1a,
+          0x0a,
+          0x00,
+          0x00,
+          0x00,
+          0x0d,
+          0x49,
+          0x48,
+          0x44,
+          0x52,
+          0x00,
+          0x00,
+          0x00,
+          0x01,
+          0x00,
+          0x00,
+          0x00,
+          0x01,
+          0x08,
+          0x02,
+          0x00,
+          0x00,
+          0x00,
+          0x90.toByte,
+          0x77,
+          0x53,
+          0xde.toByte,
+          0x00,
+          0x00,
+          0x00,
+          0x0c,
+          0x49,
+          0x44,
+          0x41,
+          0x54,
+          0x08,
+          0xd7.toByte,
+          0x63,
+          0xf8.toByte,
+          0xcf.toByte,
+          0xc0.toByte,
+          0x00,
+          0x00,
+          0x03,
+          0x01,
+          0x01,
+          0x00,
+          0x18,
+          0xdd.toByte,
+          0x8d.toByte,
+          0xb0.toByte,
+          0x00,
+          0x00,
+          0x00,
+          0x00,
+          0x49,
+          0x45,
+          0x4e,
+          0x44,
+          0xae.toByte,
+          0x42,
+          0x60,
+          0x82.toByte
+        )
+
+        for
+          guest  <- sfClient.startSession
+          _      <- sfClient.createDesign(guest.token, designId, "Studio Sticker", stickerDoc).orPanic
+          ticket <- sfClient
+            .beginUpload(
+              guest.token,
+              UploadPurpose.Original,
+              NonEmptyString.unsafe("preview.png"),
+              ByteSize.fromBytes(pngBytes.length.toLong)
+            )
+            .orPanic
+          _ <- sfClient
+            .receiveUpload(guest.token, ticket.id, PartNumber.First, BlobStorage.streamOf(pngBytes))
+            .orPanic
+          draftArt <- sfClient
+            .uploadDraftArtwork(
+              guest.token,
+              ComponentKey.Main,
+              Dimension2D(PositiveMm.unsafe(80), PositiveMm.unsafe(80)),
+              None,
+              ArtworkUploadPayload(
+                file = FileUpload(ticket.id, None),
+                resolutionDpi = 300,
+                bleedMm = 2,
+                colorSpace = ColorSpace.RGB,
+                pageCount = Some(1),
+                designId = Some(designId)
+              )
+            )
+            .orPanic
+          cat <- sfClient.getCatalog
+          stkCat = cat.categories.values.find(_.id.value == "cat-stickers").get
+          preset = stkCat.presets.head
+          item   = QuickOrderItem(
+            cmd = ConfigureProductCmd(
+              configurationId = ConfigurationId.unsafe("cfg-ui-stk"),
+              categoryId = stkCat.id,
+              components = preset.components.map { cp =>
+                ComponentSelection(cp.key, cp.materialId, cp.printingMethodId, cp.inkConfiguration, cp.finishes)
+              },
+              specs = preset.defaultSpecs
+            ),
+            currency = Currency.CZK,
+            speed = ManufacturingSpeed.Standard,
+            copies = Quantity.one,
+            artworkIds = Map(ComponentKey.Main -> draftArt.id),
+            productionNote = None
+          )
+          opts <- sfClient.getCheckoutOptions(guest.token, CheckoutSource.QuickSingleLine(item), Currency.CZK).orPanic
+          pickup = opts.deliveryOptions.find(_.isPickup).get.id
+          conf <- sfClient
+            .submitCheckout(
+              guest.token,
+              SubmitCheckoutCmd(
+                source = CheckoutSource.QuickSingleLine(item),
+                customer = OrderCustomerSnapshot(
+                  customerId = None,
+                  segment = CustomerSegment.Individual,
+                  fullName = NonEmptyString.unsafe("Guest Designer"),
+                  email = EmailAddress.unsafe("guest@example.com")
+                ),
+                billingAddress = Address(
+                  NonEmptyString.unsafe("Main 1"),
+                  NonEmptyString.unsafe("Prague"),
+                  NonEmptyString.unsafe("11000"),
+                  NonEmptyString.unsafe("CZ")
+                ),
+                deliveryChoice = DeliveryOptionChoice.ShopPickup(pickup),
+                paymentMethod = PaymentMethod.BankTransferQR
+              )
+            )
+            .orPanic
+
+          // Open in Backoffice UI, verify auto-generated RasterLink PDF, generate GoSign Split, and download!
+          dlRef <- AtomicRef.init(List.empty[(String, String, Int)])
+          i18n  <- AdminTranslations.init(Language.En)
+          state <- BackofficeState.init(
+            boClient,
+            i18n,
+            onDownloadBytes = (name, ct, bytes) => dlRef.update((name, ct, bytes.length) :: _)
+          )(TestFiles.staff(boClient), TestFiles.links)
+          _      <- I18n.let(i18n.handle)(state.login("admin@printshop.cz", "staff1234"))
+          _      <- I18n.let(i18n.handle)(state.navigate(AdminRoute.OrderDetail(conf.order.id), syncHash = false))
+          snaps  <- state.selectedOrderSnapshots.get
+          outs1  <- state.selectedOrderProductionOutputs.get
+          enUi   <- mpbuilder.admin.views.OrderDetailView.render(state)
+          enHtml <- renderHtml(enUi, i18n)
+          _      <- I18n.let(i18n.handle)(
+            state.generateProductionPdf(conf.order.id, snaps.head.id, ProductionProfiles.SummaGoSignSplit.id)
+          )
+          outs2 <- state.selectedOrderProductionOutputs.get
+          gsOut = outs2.find(_.profileId == ProductionProfiles.SummaGoSignSplit.id).get
+          _      <- I18n.let(i18n.handle)(state.downloadProductionPdf(gsOut.id, ProductionFileRole.Cut))
+          dls    <- dlRef.get
+          _      <- state.setLanguage(Language.Cs)
+          csUi   <- mpbuilder.admin.views.OrderDetailView.render(state)
+          csHtml <- renderHtml(csUi, i18n)
+        yield {
+          assert(snaps.size == 1 && outs1.size == 1 && outs1.head.ripProvider == RipProvider.RasterLink)
+          assert(
+            enHtml.contains("Manufacturing PDF (RIP)") && enHtml.contains("Mimaki RasterLink") && !enHtml.contains("‹")
+          )
+          assert(outs2.size == 2 && gsOut.files.map(_.role) == List(ProductionFileRole.Print, ProductionFileRole.Cut))
+          assert(
+            dls.size == 1 && dls.head._1.endsWith("-cut.pdf") && dls.head._2 == "application/pdf" && dls.head._3 > 100
+          )
+          assert(
+            csHtml.contains("Výrobní PDF (RIP)") && csHtml.contains("Stáhnout ořezové PDF") && !csHtml.contains("‹")
+          )
+        }
+      }
+    }
   }

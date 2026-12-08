@@ -5,6 +5,7 @@ import mpbuilder.artwork.*
 import mpbuilder.backoffice.*
 import mpbuilder.catalog.*
 import mpbuilder.customers.*
+import mpbuilder.design.*
 import mpbuilder.identity.*
 import mpbuilder.ordering.*
 import mpbuilder.pricing.*
@@ -269,6 +270,28 @@ trait BackofficeClient:
       account: BankAccountConfig
   ): Map[Currency, BankAccountConfig] < (Abort[BackofficeError] & Async)
 
+  // ── 4b. Manufacturing PDFs (Backoffice-Only) ───────────────────────────────
+  def listProductionProfiles(token: SessionToken): List[ProductionProfile] < (Abort[BackofficeError] & Async)
+  def listOrderDesignSnapshots(
+      token: SessionToken,
+      orderId: OrderId
+  ): List[DesignSnapshot] < (Abort[BackofficeError] & Async)
+  def listOrderProductionOutputs(
+      token: SessionToken,
+      orderId: OrderId
+  ): List[ProductionOutput] < (Abort[BackofficeError] & Async)
+  def generateProductionPdf(
+      token: SessionToken,
+      orderId: OrderId,
+      snapshotId: DesignSnapshotId,
+      profileId: ProductionProfileId
+  ): ProductionOutput < (Abort[BackofficeError] & Async)
+  def downloadProductionFile(
+      token: SessionToken,
+      outputId: ProductionOutputId,
+      role: ProductionFileRole
+  ): (ProductionFile, BlobContent) < (Abort[BackofficeError] & Async)
+
 object BackofficeClient:
 
   /** Exposes a (Kyo) `BackofficeFacade` — in-memory or HTTP-backed — as the UI's `BackofficeClient` port. */
@@ -510,3 +533,27 @@ object BackofficeClient:
 
     override def upsertBankAccount(token: SessionToken, currency: Currency, account: BankAccountConfig) =
       facade.upsertBankAccount(token, currency, account)
+
+    override def listProductionProfiles(token: SessionToken) =
+      facade.listProductionProfiles(token)
+
+    override def listOrderDesignSnapshots(token: SessionToken, orderId: OrderId) =
+      facade.listOrderDesignSnapshots(token, orderId)
+
+    override def listOrderProductionOutputs(token: SessionToken, orderId: OrderId) =
+      facade.listOrderProductionOutputs(token, orderId)
+
+    override def generateProductionPdf(
+        token: SessionToken,
+        orderId: OrderId,
+        snapshotId: DesignSnapshotId,
+        profileId: ProductionProfileId
+    ) =
+      facade.generateProductionPdf(token, orderId, snapshotId, profileId)
+
+    override def downloadProductionFile(
+        token: SessionToken,
+        outputId: ProductionOutputId,
+        role: ProductionFileRole
+    ) =
+      facade.downloadProductionFile(token, outputId, role)

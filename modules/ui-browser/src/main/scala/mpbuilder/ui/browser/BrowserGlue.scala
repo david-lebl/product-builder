@@ -269,6 +269,27 @@ object BrowserGlue:
     dom.document.addEventListener("drop", onDrop)
     dom.document.addEventListener("click", onClick)
 
+  /** Triggers a browser file download from raw bytes already fetched over an authenticated endpoint
+    * (e.g., staff-only manufacturing PDFs that are never served via public blob URLs).
+    */
+  def triggerBinaryDownload(fileName: String, contentType: String, bytes: Array[Byte]): Unit < Sync =
+    Sync.defer {
+      import scala.scalajs.js.typedarray.byteArray2Int8Array
+      val typed = byteArray2Int8Array(bytes)
+      val opts  = js.Dynamic.literal(`type` = contentType).asInstanceOf[dom.BlobPropertyBag]
+      val blob  = new dom.Blob(js.Array(typed.buffer), opts)
+      val url   = dom.URL.createObjectURL(blob)
+      val a     = dom.document.createElement("a").asInstanceOf[dom.HTMLAnchorElement]
+      a.href = url
+      a.setAttribute("download", fileName)
+      a.style.display = "none"
+      dom.document.body.appendChild(a)
+      a.click()
+      val _ = dom.document.body.removeChild(a)
+      val _ = dom.window.setTimeout(() => dom.URL.revokeObjectURL(url), 1000)
+      ()
+    }
+
   /** Every route change opens the new page at the top (SPA navigation would otherwise keep the old scroll offset). */
   def scrollToTop(): Unit =
     dom.window.scrollTo(0, 0)

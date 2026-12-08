@@ -4,7 +4,8 @@ import kyo.*
 import kyo.UI.*
 import kyo.Style.*
 import mpbuilder.admin.state.{AdminRoute, BackofficeState, StaffArtworkSlot}
-import mpbuilder.artwork.{ArtworkOwner, ArtworkStatus, CheckOutcome}
+import mpbuilder.artwork.{ArtworkOwner, ArtworkSource, ArtworkStatus, CheckOutcome}
+import mpbuilder.design.*
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
 import mpbuilder.ui.components.Icons
@@ -45,6 +46,7 @@ object OrderDetailView:
       uploadFixTargetRef   <- Signal.initRef[Option[ArtworkId]](None)
       lineEditRef          <- Signal.initRef[Option[LineEditDraft]](None)
       internalNoteRef      <- Signal.initRef("")
+      profileChoiceRef     <- Signal.initRef[Map[DesignSnapshotId, ProductionProfileId]](Map.empty)
     yield
       val combined =
         state.selectedOrder
@@ -744,7 +746,11 @@ object OrderDetailView:
                                   div.style(rowXs.flexWrap(FlexWrap.wrap))(
                                     span(s"${rev.file.fileName.value} (v${rev.revisionNumber})")
                                       .style(Style.fontWeight(FontWeight.w700).fontSize(14.px).color(ink)),
-                                    artworkStatusBadge(art.status, lang)
+                                    artworkStatusBadge(art.status, lang),
+                                    art.source match
+                                      case _: ArtworkSource.DesignStudio =>
+                                        reactiveBadge(state.i18n.t("adm-od-design-badge"), BadgeTone.Brand)
+                                      case ArtworkSource.CustomerUpload => UI.empty
                                   ),
                                   span(
                                     s"$lineContext · ${art.componentKey.value} · ${ArtworkComponents.formatFileSize(rev.file.original.size)} · ${formatInstant(rev.uploadedAt)}"
@@ -810,6 +816,20 @@ object OrderDetailView:
                                   List(reason.value)
                                 )
                               case _ => UI.empty
+                            },
+
+                            // Backoffice-only Manufacturing PDF (Multi-RIP) panel for Design Studio artworks
+                            art.source match {
+                              case ArtworkSource.DesignStudio(_, snapIdOpt) =>
+                                renderManufacturingPdfPanel(
+                                  state = state,
+                                  orderId = ord.id,
+                                  artworkId = art.id,
+                                  snapshotIdOpt = snapIdOpt,
+                                  profileChoiceRef = profileChoiceRef,
+                                  lang = lang
+                                )
+                              case ArtworkSource.CustomerUpload => UI.empty
                             },
 
                             // Staff review & prepress utility actions
@@ -1355,3 +1375,128 @@ object OrderDetailView:
       span(labelNode).style(Style.color(inkSecondary)),
       span(amountText).style(Style.fontWeight(FontWeight.w700).color(valueColor))
     )
+
+  /** Backoffice-only Manufacturing PDF controls for Design Studio artworks:
+    * pick any target RIP/press profile (RasterLink, GoSign Combined/Split, VersaWorks, Onyx/Caldera, Press PDF/X-4),
+    * trigger generation, and download staff-authenticated output PDF(s).
+    */
+  private def renderManufacturingPdfPanel(
+      state: BackofficeState,
+      orderId: OrderId,
+      artworkId: ArtworkId,
+      snapshotIdOpt: Option[DesignSnapshotId],
+      profileChoiceRef: SignalRef[Map[DesignSnapshotId, ProductionProfileId]],
+      lang: Language
+  ): UI =
+    state.productionProfiles
+      .combineLatest(state.selectedOrderSnapshots)
+      .combineLatest(state.selectedOrderProductionOutputs)
+      .combineLatest(state.generatingProductionFor)
+      .combineLatest(profileChoiceRef)
+      .render { case ((((profiles, snapshots), outputs), generatingOpt), choices) =>
+        val snapOpt = snapshotIdOpt
+          .flatMap(sid => snapshots.find(_.id == sid))
+          .orElse(snapshots.find(_.artworkId == artworkId))
+        val availableProfiles = if profiles.nonEmpty then profiles else ProductionProfiles.all
+
+        snapOpt match
+          case None       => UI.empty
+          case Some(snap) =>
+            val recommended  = ProductionProfiles.recommendFor(snap.document)
+            val chosenId     = choices.getOrElse(snap.id, recommended.id)
+            val snapOutputs  = outputs.filter(_.snapshotId == snap.id)
+            val isGenerating = generatingOpt.contains(snap.id)
+
+            div.style(
+              Style.column
+                .gap(8.px)
+                .padding(10.px)
+                .rounded(10.px)
+                .bg(surface)
+                .border(1.px, Palette.border)
+            )(
+              div.style(rowBetween.flexWrap(FlexWrap.wrap))(
+                div.style(rowXs)(
+                  Icons(Icon.FileText, 14),
+                  span(state.i18n.t("adm-od-pdf-title"))
+                    .style(Style.fontWeight(FontWeight.w700).fontSize(13.px).color(ink)),
+                  badge(s"${snap.name} · r${snap.sourceRevision}", BadgeTone.Neutral)
+                )
+              ),
+              div.style(Style.row.align(Alignment.center).gap(8.px).flexWrap(FlexWrap.wrap))(
+                select
+                  .cssClass("mp-select")
+                  .aria(
+                    "label",
+                    if lang == Language.Cs then "Cílový RIP / formát tisku" else "Target RIP / Press Format"
+                  )
+                  .value(chosenId.value)
+                  .onChange(raw =>
+                    ProductionProfileId(raw).toOption match
+                      case Some(pid) => profileChoiceRef.getAndUpdate(_.updated(snap.id, pid)).unit
+                      case None      => Kyo.unit
+                  )(
+                    availableProfiles.map { p =>
+                      option.value(p.id.value).selected(p.id == chosenId)(p.name)
+                    }*
+                  ),
+                button
+                  .cssClass("mp-btn mp-btn-primary mp-btn-sm")
+                  .disabled(isGenerating)
+                  .onClick(state.generateProductionPdf(orderId, snap.id, chosenId))(
+                    state.i18n.t(if isGenerating then "adm-od-pdf-generating" else "adm-od-pdf-generate")
+                  )
+              ),
+              if snapOutputs.isEmpty then p(state.i18n.t("adm-od-pdf-empty")).style(smallText.margin(0.px))
+              else
+                div.style(stackXs)(
+                  snapOutputs.map { out =>
+                    val (stKey, stTone) = out.status match
+                      case ProductionOutputStatus.Ready      => ("adm-od-pdf-status-ready", BadgeTone.Emerald)
+                      case ProductionOutputStatus.Generating => ("adm-od-pdf-status-generating", BadgeTone.Amber)
+                      case ProductionOutputStatus.Queued     => ("adm-od-pdf-status-queued", BadgeTone.Neutral)
+                      case ProductionOutputStatus.Failed(_)  => ("adm-od-pdf-status-failed", BadgeTone.Rose)
+
+                    div.style(
+                      Style.column
+                        .gap(6.px)
+                        .padding(8.px)
+                        .rounded(8.px)
+                        .bg(surfaceAlt)
+                        .border(1.px, Palette.border)
+                    )(
+                      div.style(rowBetween.flexWrap(FlexWrap.wrap))(
+                        div.style(rowXs.flexWrap(FlexWrap.wrap))(
+                          span(out.profileName).style(Style.fontWeight(FontWeight.w600).fontSize(12.px).color(ink)),
+                          badge(out.ripProvider.toString, BadgeTone.Brand),
+                          reactiveBadge(state.i18n.t(stKey), stTone),
+                          span(formatInstant(out.createdAt)).style(smallText)
+                        ),
+                        if out.files.nonEmpty then
+                          div.style(rowXs.flexWrap(FlexWrap.wrap))(
+                            out.files.map { f =>
+                              val dlKey = f.role match
+                                case ProductionFileRole.Combined => "adm-od-pdf-download-combined"
+                                case ProductionFileRole.Print    =>
+                                  if out.files.size == 1 then "adm-od-pdf-download-combined"
+                                  else "adm-od-pdf-download-print"
+                                case ProductionFileRole.Cut => "adm-od-pdf-download-cut"
+                              button
+                                .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
+                                .onClick(state.downloadProductionPdf(out.id, f.role))(
+                                  Icons(Icon.Download, 13),
+                                  span(state.i18n.t(dlKey))
+                                )
+                            }*
+                          )
+                        else UI.empty
+                      ),
+                      out.status match
+                        case ProductionOutputStatus.Failed(reason) =>
+                          span(reason).style(Style.fontSize(12.px).color(Palette.roseInk))
+                        case _ => UI.empty
+                    )
+                  }*
+                )
+            )
+      }
