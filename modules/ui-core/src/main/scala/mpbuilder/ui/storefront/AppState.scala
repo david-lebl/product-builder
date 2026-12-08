@@ -8,7 +8,8 @@ import mpbuilder.identity.*
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
-import mpbuilder.ui.components.{ArtworkComponents, BrowserPickedFile, PriceMatrixStatus, ProductionNoteEditor, ToastState}
+import mpbuilder.ui.components.{ArtworkComponents, PriceMatrixStatus, ProductionNoteEditor, ToastState}
+import mpbuilder.ui.files.*
 import mpbuilder.ui.components.SignalOps.*
 import mpbuilder.ui.configurator.*
 import mpbuilder.ui.i18n.AppI18n
@@ -41,6 +42,13 @@ object AppRoute:
       case List("builder", catId, presetId) => Some(Builder(Some(CategoryId.unsafe(catId)), Some(PresetId.unsafe(presetId))))
       case List("account")                  => Some(Account)
       case _                                => None
+
+/** An order-history drop zone: a new revision of an existing order artwork, or the first artwork of an order
+  * line's component. Carries what claiming the upload needs.
+  */
+enum OrderArtworkSlot derives CanEqual:
+  case Revision(orderId: OrderId, artworkId: ArtworkId, expectedTrim: Dimension2D, expectedPages: Option[Int])
+  case Line(orderId: OrderId, lineIndex: Int, componentKey: ComponentKey, expectedTrim: Dimension2D, expectedPages: Option[Int])
 
 /** Reactive storefront coordinator holding navigation, currency, auth, cart, configurator & account state. */
 final class StorefrontState(
@@ -88,6 +96,14 @@ final class StorefrontState(
     private val ordersReload: SignalRef[Int],
     /** Loads derived from this state (shared with the configurator); handlers never await the network. */
     val loaders: Loaders,
+    /** Sends picked files to the storefront as staged uploads. */
+    uploadTransport: UploadTransport,
+    /** Download links of stored artwork files. */
+    val blobLinks: BlobLinks,
+    /** The configurator's artwork uploads (one component at a time). */
+    val draftUploads: FileUploads[ComponentKey, DraftArtworkSlot],
+    /** The order history's artwork uploads (one slot at a time). */
+    val orderUploads: FileUploads[OrderArtworkSlot, OrderArtworkSlot],
 ):
 
   /** Waits until every load (route data, catalog, orders, configurator quotes) has caught up with the state. */
@@ -112,6 +128,8 @@ final class StorefrontState(
     for
       prev <- route.get
       _ <- mobileMenuOpen.set(false)
+      // Leaving a page interrupts its running upload (nothing is claimed).
+      _ <- if prev != next then draftUploads.cancelAll.andThen(orderUploads.cancelAll) else Kyo.unit
       _ <- next match
              case AppRoute.Checkout(source) =>
                CheckoutSession.init(this, source).flatMap(s => checkoutSession.set(Some(s)))
@@ -191,6 +209,40 @@ final class StorefrontState(
       _ <- loaders.latest(catalogReload)(rev => if rev == 0 then Kyo.unit else loadCatalog)
       _ <- loaders.observe(routeKey)(showRouteData)
       _ <- loaders.latest(ordersKey)(loadOrders)
+      // Claims run in the background: they carry the translations themselves (for their toasts).
+      _ <- draftUploads.run(loaders, uploadTransport)(sessionToken)((job, id) => I18n.let(i18n.handle)(claimDraftUpload(job, id)))
+      _ <- orderUploads.run(loaders, uploadTransport)(signedInToken)((job, id) => I18n.let(i18n.handle)(claimOrderUpload(job, id)))
+    yield ()
+
+  /** The configurator drop zone of component `key`. */
+  def draftArtworkZone(key: ComponentKey): UploadZone =
+    draftUploads.zone(DraftArtworkSlot(key, None))
+
+  /** Uploads a Visual Editor design's proof as component `key`'s artwork (in the background, like a dropped file). */
+  def attachDesignArtwork(key: ComponentKey, design: DesignArtwork): Unit < Sync =
+    draftUploads.pick(DraftArtworkSlot(key, Some(design)), design.proofFile)
+
+  private def claimDraftUpload(job: UploadJob[DraftArtworkSlot], upload: mpbuilder.artwork.UploadId): Unit < (Async & Abort[UploadIssue]) =
+    configurator.claimDraftArtwork(job.target, job.file, upload).andThen(
+      i18n.now(if job.target.design.isDefined then "cfg-design-attached-toast" else "cfg-artwork-uploaded-toast").flatMap(showToast)
+    )
+
+  private def signedInToken: SessionToken < (Async & Abort[UploadIssue]) =
+    authSession.current.map(_.map(_.token)).someOrFail(UploadIssue.SignInRequired)
+
+  private def claimOrderUpload(job: UploadJob[OrderArtworkSlot], upload: mpbuilder.artwork.UploadId): Unit < (Async & Abort[UploadIssue]) =
+    for
+      token <- signedInToken
+      toast <- job.target match
+                 case OrderArtworkSlot.Revision(orderId, artworkId, trim, pages) =>
+                   val payload = ArtworkComponents.toUploadPayload(job.file, upload, trim, pages)
+                   client.reuploadOrderArtwork(token, orderId, artworkId, payload).mapAbort(UploadIssue.fromStorefront).as("account-artwork-reuploaded")
+                 case OrderArtworkSlot.Line(orderId, lineIndex, key, trim, pages) =>
+                   val payload = ArtworkComponents.toUploadPayload(job.file, upload, trim, pages)
+                   client.uploadOrderLineArtwork(token, orderId, lineIndex, key, payload).mapAbort(UploadIssue.fromStorefront).as("account-artwork-uploaded")
+      _     <- refreshOrders
+      msg   <- i18n.now(toast)
+      _     <- showToast(msg)
     yield ()
 
   private def loadCatalog: Unit < Async =
@@ -434,99 +486,6 @@ final class StorefrontState(
   def closePaymentInstructions: Unit < Sync =
     paymentModal.set(None)
 
-  def reuploadOrderArtwork(
-      orderId: OrderId,
-      artworkId: ArtworkId,
-      fileName: NonEmptyString,
-  ): Unit < Async =
-    for
-      sessOpt <- authSession.current
-      _ <- sessOpt match
-             case None => Kyo.unit
-             case Some(sess) =>
-               Abort
-                 .run[StorefrontError](
-                   client.reuploadOrderArtwork(
-                     sessionToken = sess.token,
-                     orderId = orderId,
-                     artworkId = artworkId,
-                     fileName = fileName,
-                     resolutionDpi = 300,
-                     bleedMm = 3,
-                     colorSpace = mpbuilder.artwork.ColorSpace.CMYK,
-                   )
-                 )
-                 .flatMap {
-                   case Result.Success(_) =>
-                     for
-                       _   <- refreshOrders
-                       msg <- i18n.now("account-artwork-reuploaded")
-                       _   <- showToast(msg)
-                     yield ()
-                   case Result.Failure(err) => showToast(err.message)
-                   case Result.Panic(ex)    => showToast(Option(ex.getMessage).getOrElse("Error"))
-                 }
-    yield ()
-
-  def uploadOrderLineArtwork(
-      orderId: OrderId,
-      lineIndex: Int,
-      componentKey: ComponentKey,
-      expectedTrim: Dimension2D,
-      expectedPages: Option[Int],
-      file: BrowserPickedFile,
-  ): Unit < Async =
-    for
-      sessOpt <- authSession.current
-      _ <- sessOpt match
-             case None => Kyo.unit
-             case Some(sess) =>
-               val payload = ArtworkComponents.toUploadPayload(file, expectedTrim, expectedPages)
-               Abort
-                 .run[StorefrontError](
-                   client.uploadOrderLineArtwork(sess.token, orderId, lineIndex, componentKey, payload)
-                 )
-                 .flatMap {
-                   case Result.Success(_) =>
-                     for
-                       _   <- refreshOrders
-                       msg <- i18n.now("account-artwork-uploaded")
-                       _   <- showToast(msg)
-                     yield ()
-                   case Result.Failure(err) => showToast(err.message)
-                   case Result.Panic(ex)    => showToast(Option(ex.getMessage).getOrElse("Error"))
-                 }
-    yield ()
-
-  def reuploadOrderArtworkFile(
-      orderId: OrderId,
-      artworkId: ArtworkId,
-      expectedTrim: Dimension2D,
-      expectedPages: Option[Int],
-      file: BrowserPickedFile,
-  ): Unit < Async =
-    for
-      sessOpt <- authSession.current
-      _ <- sessOpt match
-             case None => Kyo.unit
-             case Some(sess) =>
-               val payload = ArtworkComponents.toUploadPayload(file, expectedTrim, expectedPages)
-               Abort
-                 .run[StorefrontError](
-                   client.reuploadOrderArtworkPayload(sess.token, orderId, artworkId, payload)
-                 )
-                 .flatMap {
-                   case Result.Success(_) =>
-                     for
-                       _   <- refreshOrders
-                       msg <- i18n.now("account-artwork-reuploaded")
-                       _   <- showToast(msg)
-                     yield ()
-                   case Result.Failure(err) => showToast(err.message)
-                   case Result.Panic(ex)    => showToast(Option(ex.getMessage).getOrElse("Error"))
-                 }
-    yield ()
-
   def notifyLinkCopied(url: String): Unit < Async =
     i18n.now("cfg-artwork-link-copied").flatMap(showToast)
 
@@ -756,6 +715,10 @@ object StorefrontState:
       savedSession: Option[SessionToken] = None,
       onSessionPersist: SessionToken => Unit < Sync = _ => Kyo.unit,
       demoOtpCode: OtpChallengeId => Option[OtpCode] < Async = _ => None,
+  )(
+      /** Sends picked files to `client` (in-process for the static demo, HTTP against the API server). */
+      uploads: UploadTransport,
+      blobLinks: BlobLinks,
   )(using Frame): StorefrontState < (Async & Scope) =
     for
       themeCtl    <- theme.fold(mpbuilder.ui.theme.ThemeController.init())(t => Sync.defer(t))
@@ -781,7 +744,9 @@ object StorefrontState:
       ordersRef   <- Signal.initRef(List.empty[OrderView])
       artRef      <- Signal.initRef(Map.empty[OrderId, List[mpbuilder.artwork.ArtworkSubmissionView]])
       payModalRef <- Signal.initRef[Option[(OrderView, PaymentInstructions)]](None)
-      artPrevH    <- ArtworkComponents.PreviewModal.Handle.make
+      artPrevH    <- ArtworkComponents.PreviewModal.Handle.make(blobLinks)
+      draftUps    <- FileUploads.init[ComponentKey, DraftArtworkSlot](_.key)
+      orderUps    <- FileUploads.init[OrderArtworkSlot, OrderArtworkSlot](identity)
       cartErrRef  <- Signal.initRef[Option[String]](None)
       checkoutRef <- Signal.initRef[Option[CheckoutSession]](None)
       noteEdH     <- ProductionNoteEditor.Handle.make
@@ -840,6 +805,10 @@ object StorefrontState:
                        catRev,
                        ordReload,
                        loaders,
+                       uploads,
+                       blobLinks,
+                       draftUps,
+                       orderUps,
                      )
       _ <- initialRoute match
              case AppRoute.Checkout(source) => CheckoutSession.init(state, source).flatMap(s => checkoutRef.set(Some(s)))

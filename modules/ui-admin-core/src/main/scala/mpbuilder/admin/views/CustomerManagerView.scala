@@ -476,7 +476,7 @@ object CustomerManagerView:
           div.cssClass("mp-cust-card")(
             div.style(rowBetween.flexWrap(FlexWrap.wrap))(
               div.style(Style.row.align(Alignment.center).gap(12.px).minWidth(0.px).flexGrow(1.0))(
-                ArtworkComponents.renderThumbnail(rev, sizePx = 52, onClick = Some(() => state.artworkPreview.open(art, contextTitle = ctxTitle))),
+                ArtworkComponents.renderThumbnail(rev, state.blobLinks, sizePx = 52, onClick = Some(() => state.artworkPreview.open(art, contextTitle = ctxTitle))),
                 div.style(stackXs.minWidth(0.px))(
                   div.style(rowXs.flexWrap(FlexWrap.wrap))(
                     span(rev.file.fileName.value).style(Style.fontSize(13.px).fontWeight(FontWeight.w700).color(ink)),
@@ -492,7 +492,7 @@ object CustomerManagerView:
                       .style(smallText.fontWeight(FontWeight.w600).color(inkSecondary)),
                   ),
                   span(
-                    s"${ArtworkComponents.formatFileSize(rev.file.sizeBytes)} · ${rev.extractedSpecs.resolutionDpi} DPI · ${rev.extractedSpecs.colorSpace} · ${if isCs then "Vytvořeno" else "Created"}: ${formatInstant(art.createdAt)}"
+                    s"${ArtworkComponents.formatFileSize(rev.file.original.size)} · ${rev.extractedSpecs.resolutionDpi} DPI · ${rev.extractedSpecs.colorSpace} · ${if isCs then "Vytvořeno" else "Created"}: ${formatInstant(art.createdAt)}"
                   ).style(smallText),
                 ),
               ),
@@ -500,8 +500,8 @@ object CustomerManagerView:
                 button
                   .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
                   .onClick(state.artworkPreview.open(art, contextTitle = ctxTitle))(state.i18n.t("adm-od-artwork-preview")),
-                ArtworkComponents.downloadButton(rev, lang),
-                ArtworkComponents.copyLinkButton(rev, lang, onCopied = () => state.notifyLinkCopied(rev.file.shareableUrl)),
+                ArtworkComponents.downloadButton(rev, state.blobLinks, lang),
+                ArtworkComponents.copyLinkButton(rev, state.blobLinks, lang, onCopied = state.notifyLinkCopied),
               ),
             ),
           )

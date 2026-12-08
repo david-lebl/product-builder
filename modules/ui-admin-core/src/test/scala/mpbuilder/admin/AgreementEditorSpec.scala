@@ -95,7 +95,7 @@ class AgreementEditorSpec extends Test[Any]:
         val client = BackofficeClient.fromFacade(rt.backoffice)
         for
           i18n    <- AdminTranslations.init(Language.En)
-          bo      <- BackofficeState.init(client, i18n, AdminRoute.Pricing)
+          bo      <- BackofficeState.init(client, i18n, AdminRoute.Pricing)(TestFiles.staff(client), TestFiles.links)
           _       <- I18n.let(i18n.handle)(bo.login("admin@printshop.cz", "staff1234"))
           catalog <- bo.catalog.get
           custs   <- bo.customers.get

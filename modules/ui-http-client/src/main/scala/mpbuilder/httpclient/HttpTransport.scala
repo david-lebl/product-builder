@@ -3,20 +3,27 @@ package mpbuilder.httpclient
 import kyo.*
 import mpbuilder.api.ApiError
 import mpbuilder.api.ApiKernelCodecs.given
-import mpbuilder.artwork.{ArtworkRevision, ArtworkSubmissionView, AssetFileMetadata}
 import mpbuilder.identity.SessionToken
 import mpbuilder.json.JsonSupport
-import mpbuilder.shared.NonEmptyString
 import mpbuilder.ui.components.NetworkActivity
+
+/** A request body: text (JSON) or raw binary octets (upload parts). */
+enum RequestBody derives CanEqual:
+  case Text(text: String)
+  case Bytes(bytes: Span[Byte])
 
 /** A raw HTTP exchange. Platform-specific: kyo-http's client on the JVM, `window.fetch` in the browser.
   * Transport failures (connection refused, …) are panics — the UI renders them as unexpected errors.
   */
 trait HttpTransport:
-  def send(method: String, url: String, headers: Seq[(String, String)], body: Option[String])(using Frame): HttpTransport.Response < Async
+  def send(method: String, url: String, headers: Seq[(String, String)], body: Option[RequestBody])(using
+      Frame
+  ): HttpTransport.Response < Async
 
 object HttpTransport:
-  final case class Response(status: Int, body: String)
+  /** A response of any status (non-2xx responses are returned, not raised), its body read as UTF-8 text. */
+  final case class Response(status: Int, body: String):
+    def isSuccess: Boolean = status >= 200 && status < 300
 
   /** The platform's default transport (see `scala-jvm` / `scala-js`). */
   def default: HttpTransport = PlatformHttpTransport
@@ -24,7 +31,7 @@ object HttpTransport:
   /** Counts every exchange of `underlying` in `activity` (released on success, failure and interruption alike). */
   def tracked(underlying: HttpTransport, activity: NetworkActivity): HttpTransport =
     new HttpTransport:
-      def send(method: String, url: String, headers: Seq[(String, String)], body: Option[String])(using
+      def send(method: String, url: String, headers: Seq[(String, String)], body: Option[RequestBody])(using
           Frame
       ): Response < Async =
         activity.track(underlying.send(method, url, headers, body))
@@ -34,27 +41,44 @@ object HttpTransport:
   */
 final class ApiCaller[E](transport: HttpTransport, baseUrl: String)(using errorSchema: Schema[E]):
 
-  private val root = baseUrl.stripSuffix("/")
+  /** The API origin (and path prefix) every root-relative URL is resolved against; empty = the page's origin. */
+  val root: String = baseUrl.stripSuffix("/")
 
-  def json[B](body: B)(using Schema[B], Frame): Option[String] = Some(JsonSupport.toJson(body))
+  def json[B](body: B)(using Schema[B], Frame): Option[RequestBody] = Some(RequestBody.Text(JsonSupport.toJson(body)))
 
-  private def exchange(method: String, path: String, token: Option[SessionToken], body: Option[String])(using
+  /** `url` resolved against the API: root-relative URLs (`/api/v1/...`) get the API origin, others are kept. */
+  def resolve(url: String): String =
+    if url.startsWith("/") && !url.startsWith("//") then root + url else url
+
+  /** Whether `url` (already [[resolve]]d) points at this API — the only host a session token is ever sent to. */
+  def isApiUrl(url: String): Boolean =
+    if root.isEmpty then url.startsWith("/") && !url.startsWith("//") else url == root || url.startsWith(root + "/")
+
+  /** The `Authorization` header carrying `token`. */
+  def bearer(token: SessionToken): (String, String) = "Authorization" -> s"Bearer ${token.value}"
+
+  /** The facade error of a non-2xx response carrying the API's error envelope; `None` for anything else. */
+  def errorOf(resp: HttpTransport.Response): Option[E] =
+    JsonSupport.fromJson[ApiError[E]](resp.body).toOption.map(_.error)
+
+  private def exchange(method: String, path: String, token: Option[SessionToken], body: Option[RequestBody])(using
       Frame
   ): HttpTransport.Response < (Async & Abort[E]) =
-    val headers =
-      Seq("Accept" -> "application/json") ++
-        body.map(_ => "Content-Type" -> "application/json") ++
-        token.map(t => "Authorization" -> s"Bearer ${t.value}")
+    val contentType = body.map {
+      case RequestBody.Text(_)  => "Content-Type" -> "application/json"
+      case RequestBody.Bytes(_) => "Content-Type" -> "application/octet-stream"
+    }
+    val headers = Seq("Accept" -> "application/json") ++ contentType ++ token.map(bearer)
     transport.send(method, root + path, headers, body).map { resp =>
-      if resp.status >= 200 && resp.status < 300 then resp
+      if resp.isSuccess then resp
       else
-        JsonSupport.fromJson[ApiError[E]](resp.body) match
-          case Right(envelope) => Abort.fail(envelope.error)
-          case Left(_)         => Abort.panic(new RuntimeException(s"$method $path failed with HTTP ${resp.status}: ${resp.body.take(500)}"))
+        errorOf(resp) match
+          case Some(error) => Abort.fail(error)
+          case None        => Abort.panic(new RuntimeException(s"$method $path failed with HTTP ${resp.status}: ${resp.body.take(500)}"))
     }
 
   /** A call answering with a JSON body of type `A`. */
-  def call[A](method: String, path: String, token: Option[SessionToken] = None, body: Option[String] = None)(using
+  def call[A](method: String, path: String, token: Option[SessionToken] = None, body: Option[RequestBody] = None)(using
       Schema[A],
       Frame,
   ): A < (Async & Abort[E]) =
@@ -65,28 +89,7 @@ final class ApiCaller[E](transport: HttpTransport, baseUrl: String)(using errorS
     }
 
   /** A call answering `204 No Content`. */
-  def callUnit(method: String, path: String, token: Option[SessionToken] = None, body: Option[String] = None)(using
+  def callUnit(method: String, path: String, token: Option[SessionToken] = None, body: Option[RequestBody] = None)(using
       Frame
   ): Unit < (Async & Abort[E]) =
     exchange(method, path, token, body).unit
-
-  /** Resolves root-relative blob URLs (`/api/v1/blobs/...`) against `baseUrl` so cross-origin SPAs load them from the API origin. */
-  def resolveUrl(url: NonEmptyString): NonEmptyString =
-    val raw = url.value
-    if root.nonEmpty && raw.startsWith("/") && !raw.startsWith("//") then NonEmptyString.unsafe(root + raw)
-    else url
-
-  private def resolveFile(file: AssetFileMetadata): AssetFileMetadata =
-    file.copy(
-      downloadUrl = file.downloadUrl.map(resolveUrl),
-      previewUrl = file.previewUrl.map(resolveUrl),
-    )
-
-  private def resolveRevision(rev: ArtworkRevision): ArtworkRevision =
-    rev.copy(file = resolveFile(rev.file))
-
-  def resolveArtwork(view: ArtworkSubmissionView): ArtworkSubmissionView =
-    view.copy(
-      latestRevision = resolveRevision(view.latestRevision),
-      revisions = view.revisions.map(resolveRevision),
-    )

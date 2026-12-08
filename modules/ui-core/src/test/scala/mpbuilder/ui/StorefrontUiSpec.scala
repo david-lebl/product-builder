@@ -26,6 +26,23 @@ class StorefrontUiSpec extends Test[Any]:
   private def awaitNonEmpty[K, V](ref: SignalRef[Map[K, V]]): Map[K, V] < Async =
     ref.get.map(m => if m.nonEmpty then m else Async.sleep(1.millis).andThen(awaitNonEmpty(ref)))
 
+  /** Picks `file` for the configurator's main component and waits for the background upload & claim. */
+  private def uploadDraft(state: StorefrontState, file: mpbuilder.ui.files.BrowserPickedFile): Option[mpbuilder.artwork.ArtworkSubmissionView] < Async =
+    state.draftArtworkZone(ComponentKey.Main).pick(file)
+      .andThen(state.settled)
+      .andThen(mainUploadState(state))
+      .map {
+        case mpbuilder.ui.files.UploadState.Done => state.configurator.draft.get.map(_.artworks.get(ComponentKey.Main))
+        case _                                   => Kyo.lift(Option.empty[mpbuilder.artwork.ArtworkSubmissionView])
+      }
+
+  private def mainUploadState(state: StorefrontState): mpbuilder.ui.files.UploadState < Sync =
+    state.draftArtworkZone(ComponentKey.Main).state.current
+
+  /** Polls the main component's upload state until `p` holds (a background upload is still running). */
+  private def awaitState(state: StorefrontState)(p: mpbuilder.ui.files.UploadState => Boolean): mpbuilder.ui.files.UploadState < Async =
+    mainUploadState(state).map(s => if p(s) then Kyo.lift(s) else Async.sleep(1.millis).andThen(awaitState(state)(p)))
+
   private def withClient[A](f: StorefrontFacade => A < (Abort[Any] & Async & Scope)): A < (Abort[Any] & Async & Scope) =
     withRuntime(rt => f(rt.storefront))
 
@@ -74,7 +91,7 @@ class StorefrontUiSpec extends Test[Any]:
         withClient { client =>
           for
             appI18n  <- Translations.init(Language.En)
-            state    <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n))
+            state    <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n)(TestFiles.storefront(client), TestFiles.links))
             catalog  <- state.catalogRef.get
             cat       = catalog.categories.values.find(c => c.enabled && c.presets.nonEmpty).get
             preset    = cat.presets.head
@@ -165,7 +182,7 @@ class StorefrontUiSpec extends Test[Any]:
         withClient { client =>
           for
             appI18n <- Translations.init(Language.En)
-            state   <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n))
+            state   <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n)(TestFiles.storefront(client), TestFiles.links))
             ui      <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
             enHtml  <- renderHtml(ui, appI18n)
             _       <- I18n.let(appI18n.handle)(state.setLanguage(Language.Cs))
@@ -192,7 +209,7 @@ class StorefrontUiSpec extends Test[Any]:
         withClient { client =>
           for
             appI18n <- Translations.init(Language.En)
-            state    <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n))
+            state    <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n)(TestFiles.storefront(client), TestFiles.links))
             listings <- state.listingsRef.get
             catalog  <- state.catalogRef.get
             catId     = listings.head.categoryId
@@ -239,7 +256,7 @@ class StorefrontUiSpec extends Test[Any]:
             slowId    = withPresets(0)
             fastId    = withPresets(1)
             fastIds   = catalog.categories(fastId).presets.filter(ConfiguratorController.isPresetAvailable(_, catalog)).map(_.id).toSet
-            state    <- I18n.let(appI18n.handle)(StorefrontState.init(GatedStorefrontFacade(base, slowId, gate), appI18n))
+            state    <- I18n.let(appI18n.handle)(StorefrontState.init(GatedStorefrontFacade(base, slowId, gate), appI18n)(TestFiles.storefront(base), TestFiles.links))
             // The slow product's quotes are held by the gate: navigating there must still return at once, and its
             // presets show as loading …
             _        <- Async.timeout(2.seconds)(I18n.let(appI18n.handle)(state.openProductDetail(slowId)))
@@ -269,7 +286,7 @@ class StorefrontUiSpec extends Test[Any]:
         withClient { client =>
           for
             appI18n <- Translations.init(Language.En)
-            state   <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n))
+            state   <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n)(TestFiles.storefront(client), TestFiles.links))
             listings <- state.listingsRef.get
             catalog <- state.catalogRef.get
             catId    = listings.head.categoryId
@@ -313,7 +330,7 @@ class StorefrontUiSpec extends Test[Any]:
         withClient { client =>
           for
             appI18n    <- Translations.init(Language.En)
-            state      <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder()))
+            state      <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder())(TestFiles.storefront(client), TestFiles.links))
             _ <- state.settled
             guestQuote <- state.configurator.quoteStatus.get
             auth       <- state.sessionToken.map(client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234")))
@@ -360,13 +377,13 @@ class StorefrontUiSpec extends Test[Any]:
         withClient { client =>
           for
             appI18n  <- Translations.init(Language.En)
-            first    <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder()))
+            first    <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder())(TestFiles.storefront(client), TestFiles.links))
             draft    <- first.configurator.draft.get
             added    <- I18n.let(appI18n.handle)(first.addDraftToCart(draft))
             token    <- first.sessionToken
-            reloaded <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, savedSession = Some(token)))
+            reloaded <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, savedSession = Some(token))(TestFiles.storefront(client), TestFiles.links))
             resumed  <- reloaded.cart.get
-            stale    <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, savedSession = Some(SessionToken.unsafe("expired"))))
+            stale    <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, savedSession = Some(SessionToken.unsafe("expired")))(TestFiles.storefront(client), TestFiles.links))
             fresh    <- stale.cart.get
             auth     <- reloaded.sessionToken.map(client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234")))
             _        <- I18n.let(appI18n.handle)(reloaded.completeAuth(auth))
@@ -396,7 +413,7 @@ class StorefrontUiSpec extends Test[Any]:
                             appI18n,
                             initialRoute = AppRoute.Account,
                             savedSession = Some(auth.session.token),
-                          )
+                          )(TestFiles.storefront(client), TestFiles.links)
                         )
             _ <- reloaded.settled
             orders   <- reloaded.orders.get
@@ -416,7 +433,7 @@ class StorefrontUiSpec extends Test[Any]:
         withClient { client =>
           for
             appI18n <- Translations.init(Language.En)
-            state   <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder()))
+            state   <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder())(TestFiles.storefront(client), TestFiles.links))
             auth    <- state.sessionToken.map(client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234")))
             _       <- I18n.let(appI18n.handle)(state.completeAuth(auth))
             draft   <- state.configurator.draft.get
@@ -462,7 +479,7 @@ class StorefrontUiSpec extends Test[Any]:
         withClient { client =>
           for
             appI18n   <- Translations.init(Language.En)
-            state     <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder()))
+            state     <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder())(TestFiles.storefront(client), TestFiles.links))
             draft     <- state.configurator.draft.get
             _         <- I18n.let(appI18n.handle)(state.addDraftToCart(draft))
             _         <- I18n.let(appI18n.handle)(state.startCartCheckout)
@@ -505,7 +522,7 @@ class StorefrontUiSpec extends Test[Any]:
         withClient { client =>
           for
             appI18n  <- Translations.init(Language.En)
-            state    <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder()))
+            state    <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder())(TestFiles.storefront(client), TestFiles.links))
             draft    <- state.configurator.draft.get
             _        <- I18n.let(appI18n.handle)(state.addDraftToCart(draft))
             _        <- I18n.let(appI18n.handle)(state.startCartCheckout)
@@ -557,7 +574,7 @@ class StorefrontUiSpec extends Test[Any]:
         withClient { client =>
           for
             appI18n  <- Translations.init(Language.En)
-            state    <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder()))
+            state    <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder())(TestFiles.storefront(client), TestFiles.links))
             draft    <- state.configurator.draft.get
             _        <- I18n.let(appI18n.handle)(state.addDraftToCart(draft))
             _        <- I18n.let(appI18n.handle)(state.startCartCheckout)
@@ -595,7 +612,7 @@ class StorefrontUiSpec extends Test[Any]:
         withClient { client =>
           for
             appI18n   <- Translations.init(Language.En)
-            state     <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder()))
+            state     <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder())(TestFiles.storefront(client), TestFiles.links))
             auth      <- state.sessionToken.map(client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234")))
             _         <- I18n.let(appI18n.handle)(state.completeAuth(auth))
             draft     <- state.configurator.draft.get
@@ -754,7 +771,7 @@ class StorefrontUiSpec extends Test[Any]:
         withClient { client =>
           for
             appI18n <- Translations.init(Language.En)
-            state   <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n))
+            state   <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n)(TestFiles.storefront(client), TestFiles.links))
             auth    <- state.sessionToken.map(client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234")))
             _       <- I18n.let(appI18n.handle)(state.completeAuth(auth))
             _       <- I18n.let(appI18n.handle)(state.openAccount)
@@ -919,57 +936,230 @@ class StorefrontUiSpec extends Test[Any]:
       }
 
       "Rejected artwork uploads explain why in the configurator (EN & CS) and clear after a good upload" in {
-        import mpbuilder.ui.components.{ArtworkComponents, BrowserPickedFile}
-        import mpbuilder.ui.configurator.ArtworkUploadIssue
+        import mpbuilder.ui.components.ArtworkComponents
+        import mpbuilder.ui.files.*
 
         withClient { client =>
-          val htmlFile = BrowserPickedFile(
-            fileName = "page.pdf",
-            mimeType = "application/pdf",
-            sizeBytes = 40,
-            downloadUrl = DataUrl.encode("application/pdf", kyo.Chunk.from("<html><script>alert(1)</script></html>".getBytes("UTF-8"))),
-          )
+          val htmlFile = BrowserPickedFile.inMemory("page.pdf", "<html><script>alert(1)</script></html>".getBytes("UTF-8"), Some("application/pdf"))
           for
             i18n    <- Translations.init(Language.En)
-            state   <- StorefrontState.init(client, i18n, Currency.CZK, AppRoute.Builder(Some(CategoryId.unsafe("flyers")), None))
+            state   <- StorefrontState.init(client, i18n, Currency.CZK, AppRoute.Builder(Some(CategoryId.unsafe("flyers")), None))(TestFiles.storefront(client), TestFiles.links)
             appUi   <- I18n.let(i18n.handle)(StorefrontApp.render(state))
-            bad     <- I18n.let(i18n.handle)(state.configurator.uploadDraftArtwork(ComponentKey.Main, htmlFile))
-            issues  <- state.configurator.artworkUploadIssues.get
+            bad     <- uploadDraft(state, htmlFile)
+            failed  <- mainUploadState(state)
             enHtml  <- renderHtml(appUi, i18n)
             _       <- I18n.let(i18n.handle)(state.setLanguage(Language.Cs))
             csHtml  <- renderHtml(appUi, i18n)
-            good    <- I18n.let(i18n.handle)(
-                         state.configurator.uploadDraftArtwork(ComponentKey.Main, ArtworkComponents.demoPrintReadyFile(ComponentKey.Main, Dimension2D.A5))
-                       )
-            cleared <- state.configurator.artworkUploadIssues.get
+            good    <- uploadDraft(state, ArtworkComponents.demoPrintReadyFile(ComponentKey.Main, Dimension2D.A5))
+            done    <- mainUploadState(state)
+            doneCs  <- renderHtml(appUi, i18n)
           yield {
             assert(bad.isEmpty)
-            assert(issues.get(ComponentKey.Main).exists(_.isInstanceOf[ArtworkUploadIssue.UnsupportedFormat]))
+            failed match
+              case UploadState.Failed(UploadIssue.UnsupportedFormat(allowed)) => assert(allowed.contains(FileFormat.Pdf))
+              case other                                                      => fail(s"expected an unsupported-format failure, got $other")
             assert(enHtml.contains("mp-artwork-upload-error") && enHtml.contains("This file type is not accepted") && enHtml.contains("PDF"))
             assert(csHtml.contains("Tento typ souboru nepřijímáme"))
             assert(!enHtml.contains("‹") && !csHtml.contains("‹"))
             assert(good.isDefined)
-            assert(cleared.isEmpty)
+            assert(done == UploadState.Done)
+            assert(!doneCs.contains("mp-artwork-upload-error"))
           }
         }
       }
 
-      "Artwork preview renders uploaded blob-storage URLs (root-relative and HTTP) instead of the fallback proof SVG" in {
+      "Artwork uploads run in the background: progress goes Uploading → Verifying → Done, and cancel claims nothing" in {
+        import mpbuilder.artwork.{ArtworkStoragePolicy, UploadId, UploadPurpose}
+        import mpbuilder.identity.SessionToken
+        import mpbuilder.ui.components.ArtworkComponents
+        import mpbuilder.ui.files.*
+
+        // Small parts (the policy's minimum: one sniff window), so a 10 KB file is sent as three parts.
+        val policy = ArtworkStoragePolicy.default.copy(uploadPartSize = ByteSize.fromBytes(4096L))
+        val svg    = ArtworkComponents.demoDraftRgbFile(ComponentKey.Main, Dimension2D.A5)
+        val big    = BrowserPickedFile.inMemory("big-web-draft.svg", (new String(svg.source match
+                       case UploadSource.InMemory(b) => b.toArray
+                       case _                        => Array.emptyByteArray, "UTF-8").replace("</svg>", "<!--" + ("x" * 6000) + "--></svg>")).getBytes("UTF-8"), Some("image/svg+xml"))
+        SampleShowcaseRuntime.make(storagePolicy = policy).map { rt =>
+          for
+            i18n     <- Translations.init(Language.En)
+            seen     <- AtomicRef.init(Chunk.empty[UploadState])
+            gate     <- Latch.init(1)
+            gated    <- AtomicRef.init(false)
+            // When `gated`, reading any part after the first waits for the (never released) gate: the upload hangs
+            // mid-way, as on a slow network.
+            slicer    = new FileSlicer:
+                          def slice(source: UploadSource, offset: Long, length: Int)(using Frame): Span[Byte] < (Async & Abort[UploadIssue]) =
+                            gated.get.map(g => if g && offset > 0 then gate.await else Kyo.unit)
+                              .andThen(FileSlicer.inMemory.slice(source, offset, length))
+            inner     = UploadTransport.ofStorefront(rt.storefront, slicer)
+            // Records the zone's state after every part.
+            stateRef <- AtomicRef.init(Option.empty[StorefrontState])
+            record    = stateRef.get.map {
+                          case Some(st) => mainUploadState(st).map(s => seen.updateAndGet(_.append(s)).unit)
+                          case None     => Kyo.unit
+                        }
+            recording = new UploadTransport:
+                          def upload(token: SessionToken, purpose: UploadPurpose, file: BrowserPickedFile, onProgress: TransferProgress => Unit < Sync)(using
+                              Frame
+                          ): UploadId < (Async & Abort[UploadIssue]) =
+                            inner.upload(token, purpose, file, p => onProgress(p).andThen(record))
+            state    <- StorefrontState.init(rt.storefront, i18n, Currency.CZK, AppRoute.Builder(Some(CategoryId.unsafe("flyers")), None))(recording, TestFiles.links)
+            _        <- stateRef.set(Some(state))
+            // 1. A full upload: progress per part, then verifying, then done (the artwork is attached).
+            art      <- uploadDraft(state, big)
+            states   <- seen.get
+            // 2. Cancel: the upload is held before it completes; cancelling interrupts it and nothing is claimed.
+            _        <- I18n.let(i18n.handle)(state.configurator.removeDraftArtwork(ComponentKey.Main))
+            _        <- gated.set(true)
+            _        <- state.draftArtworkZone(ComponentKey.Main).pick(big)
+            held     <- awaitState(state) {
+                          case UploadState.Uploading(p) => p.sent.toBytes > 0
+                          case _                        => false
+                        }
+            _        <- state.draftArtworkZone(ComponentKey.Main).cancel
+            _        <- state.settled
+            idle     <- mainUploadState(state)
+            drafts   <- state.configurator.draft.get.map(_.artworks)
+          yield {
+            assert(art.isDefined)
+            val uploading = states.collect { case UploadState.Uploading(p) => p }
+            assert(uploading.nonEmpty && uploading.map(_.sent.toBytes) == uploading.map(_.sent.toBytes).sorted)
+            assert(states.last == UploadState.Verifying)
+            held match
+              case UploadState.Uploading(p) => assert(p.sent.toBytes == 4096L && !p.isComplete)
+              case other                    => fail(s"expected a held upload, got $other")
+            assert(idle == UploadState.Idle)
+            assert(drafts.isEmpty)
+          }
+        }
+      }
+
+      "Each component's drop zone uploads on its own: a second zone never cancels the first; the same zone replaces" in {
+        import mpbuilder.artwork.ArtworkStoragePolicy
+        import mpbuilder.ui.components.ArtworkComponents
+        import mpbuilder.ui.files.*
+
+        val policy = ArtworkStoragePolicy.default.copy(uploadPartSize = ByteSize.fromBytes(4096L))
+        def padded(key: ComponentKey, name: String): BrowserPickedFile =
+          val pdf = ArtworkComponents.demoPrintReadyFile(key, Dimension2D.A5)
+          val bytes = pdf.source match
+            case UploadSource.InMemory(b) => b.toArray
+            case _                        => Array.emptyByteArray
+          // Over one part, so the upload can be held after its first part.
+          BrowserPickedFile.inMemory(name, bytes ++ Array.fill[Byte](6000)(' '.toByte), Some("application/pdf"))
+        val cover  = padded(ComponentKey.Cover, "cover.pdf")
+        val cover2 = padded(ComponentKey.Cover, "cover-v2.pdf")
+        val body   = padded(ComponentKey.Body, "body.pdf")
+        SampleShowcaseRuntime.make(storagePolicy = policy).map { rt =>
+          for
+            i18n   <- Translations.init(Language.En)
+            gate   <- Latch.init(1)
+            // Every part after the first of the first cover file waits for `gate`: that upload hangs mid-way.
+            slicer  = new FileSlicer:
+                        def slice(source: UploadSource, offset: Long, length: Int)(using Frame): Span[Byte] < (Async & Abort[UploadIssue]) =
+                          (if source == cover.source && offset > 0 then gate.await else Kyo.unit)
+                            .andThen(FileSlicer.inMemory.slice(source, offset, length))
+            state  <- StorefrontState.init(rt.storefront, i18n, Currency.CZK, AppRoute.Builder(Some(CategoryId.unsafe("flyers")), None))(
+                        UploadTransport.ofStorefront(rt.storefront, slicer), TestFiles.links,
+                      )
+            coverZ  = state.draftArtworkZone(ComponentKey.Cover)
+            bodyZ   = state.draftArtworkZone(ComponentKey.Body)
+            _      <- coverZ.pick(cover)
+            held   <- Loop(()) { _ =>
+                        coverZ.state.current.map {
+                          case u @ UploadState.Uploading(p) if p.sent.toBytes > 0 => Loop.done(u)
+                          case _                                                  => Async.sleep(1.millis).andThen(Loop.continue(()))
+                        }
+                      }
+            // A drop in another zone runs alongside, to completion…
+            _      <- bodyZ.pick(body)
+            bodyOk <- Loop(()) { _ =>
+                        bodyZ.state.current.map {
+                          case UploadState.Done => Loop.done(UploadState.Done)
+                          case _                => Async.sleep(1.millis).andThen(Loop.continue(()))
+                        }
+                      }
+            still  <- coverZ.state.current
+            // …while picking again in the same zone replaces the held upload.
+            _      <- coverZ.pick(cover2)
+            _      <- state.settled
+            coverS <- coverZ.state.current
+            coverF <- coverZ.file.current
+            drafts <- state.configurator.draft.get.map(_.artworks)
+            _      <- gate.release
+          yield {
+            assert(held.isInstanceOf[UploadState.Uploading])
+            assert(bodyOk == UploadState.Done)
+            assert(still.isInstanceOf[UploadState.Uploading])
+            assert(coverS == UploadState.Done && coverF.map(_.fileName).contains("cover-v2.pdf"))
+            assert(drafts.get(ComponentKey.Body).exists(_.latestRevision.file.fileName.value == "body.pdf"))
+            assert(drafts.get(ComponentKey.Cover).exists(_.latestRevision.file.fileName.value == "cover-v2.pdf"))
+          }
+        }
+      }
+
+      "My Account re-uploads order artwork in the background and refreshes the order's revisions" in {
+        import mpbuilder.ui.components.ArtworkComponents
+        import mpbuilder.ui.files.UploadState
+
+        withClient { client =>
+          for
+            i18n    <- Translations.init(Language.En)
+            state   <- I18n.let(i18n.handle)(StorefrontState.init(client, i18n)(TestFiles.storefront(client), TestFiles.links))
+            auth    <- state.sessionToken.map(client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234")))
+            _       <- I18n.let(i18n.handle)(state.completeAuth(auth))
+            _       <- I18n.let(i18n.handle)(state.openAccount)
+            _       <- state.settled
+            orders  <- state.orders.get
+            arts0   <- state.orderArtworks.get
+            target   = orders.filter(_.status.allowsCustomerArtworkUpload).flatMap(o => arts0.getOrElse(o.id, Nil).map(o -> _)).headOption
+            (order, art) = target.getOrElse(throw new AssertionError("a seeded editable order with artwork"))
+            slot     = OrderArtworkSlot.Revision(order.id, art.id, art.latestRevision.extractedSpecs.trimSize, None)
+            _       <- state.orderUploads.zone(slot).pick(ArtworkComponents.demoPrintReadyFile(art.componentKey, art.latestRevision.extractedSpecs.trimSize))
+            _       <- state.settled
+            status  <- state.orderUploads.stateOf(slot).current
+            arts1   <- state.orderArtworks.get
+          yield {
+            assert(status == UploadState.Done)
+            assert(arts1.getOrElse(order.id, Nil).find(_.id == art.id).exists(_.revisionCount == art.revisionCount + 1))
+          }
+        }
+      }
+
+      "A Design Studio proof is decoded once and uploaded through the same pipe as a dropped file" in {
+        withClient { client =>
+          val svg     = """<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>"""
+          val dataUrl = "data:image/svg+xml;base64," + java.util.Base64.getEncoder.encodeToString(svg.getBytes("UTF-8"))
+          for
+            i18n   <- Translations.init(Language.En)
+            state  <- I18n.let(i18n.handle)(StorefrontState.init(client, i18n, Currency.CZK, AppRoute.Builder(Some(CategoryId.unsafe("flyers")), None))(TestFiles.storefront(client), TestFiles.links))
+            proof   = DesignArtwork.decodeProof(dataUrl)
+            design  = DesignArtwork(DesignId.unsafe("dsg-1"), "My <flyer>", proof.get, Some(300), 3.0, 1, Dimension2D.A5)
+            _      <- state.attachDesignArtwork(ComponentKey.Main, design)
+            _      <- state.settled
+            draft  <- state.configurator.draft.get
+          yield {
+            assert(DesignArtwork.decodeProof("not a data url").isEmpty)
+            assert(proof.exists(p => new String(p.toArray, "UTF-8") == svg))
+            assert(draft.designs.get(ComponentKey.Main).contains(DesignId.unsafe("dsg-1")))
+            assert(draft.artworks.get(ComponentKey.Main).exists(_.latestRevision.file.original.format == FileFormat.Svg))
+            assert(draft.artworks.get(ComponentKey.Main).exists(_.latestRevision.file.fileName.value == "My flyer.design.svg"))
+          }
+        }
+      }
+
+      "Artwork preview shows linked blob images, opens linked PDFs in a frame, and falls back to the proof SVG" in {
         import mpbuilder.artwork.*
         import mpbuilder.ui.components.ArtworkComponents
+        import mpbuilder.ui.files.BlobLinks
         import java.time.Instant
 
-        def viewWith(fileName: String, mime: String, url: String): ArtworkSubmissionView =
+        def viewWith(fileName: String, format: FileFormat): ArtworkSubmissionView =
+          val stored = StoredFile(BlobKey.unsafe(s"artwork/art-1/r1-$fileName"), format, ByteSize.fromBytes(1024L), Sha256Digest.unsafe("0" * 64))
           val rev = ArtworkRevision(
             revisionNumber = 1,
-            file = AssetFileMetadata(
-              fileName = NonEmptyString.unsafe(fileName),
-              mimeType = NonEmptyString.unsafe(mime),
-              sizeBytes = 1024L,
-              storageKey = NonEmptyString.unsafe(s"artwork/art-1/r1-$fileName"),
-              downloadUrl = Some(NonEmptyString.unsafe(url)),
-              previewUrl = Some(NonEmptyString.unsafe(url)),
-            ),
+            file = AssetFileMetadata(fileName = NonEmptyString.unsafe(fileName), original = stored),
             extractedSpecs = ExtractedFileSpecs(300, Dimension2D.A5, NonNegativeMm.unsafe(3), ColorSpace.CMYK, 1, fontsEmbedded = true),
             preflight = None,
             uploadedAt = Instant.EPOCH,
@@ -985,20 +1175,30 @@ class StorefrontUiSpec extends Test[Any]:
             revisions = List(rev),
             createdAt = Instant.EPOCH,
           )
+        val apiLinks: BlobLinks = key => Some(s"/api/v1/blobs/${key.value}")
+        val noLinks: BlobLinks  = _ => None
 
         for
-          i18n    <- Translations.init(Language.En)
-          handle  <- ArtworkComponents.PreviewModal.Handle.make
-          modalUi  = handle.render(i18n.language, _ => Kyo.unit)
-          _       <- handle.open(viewWith("photo.png", "image/png", "/api/v1/blobs/artwork/art-1/r1-photo.png"))
-          imgHtml <- renderHtml(modalUi, i18n)
-          _       <- handle.open(viewWith("flyer.pdf", "application/pdf", "/api/v1/blobs/artwork/art-1/r1-flyer.pdf"))
-          pdfHtml <- renderHtml(modalUi, i18n)
+          i18n     <- Translations.init(Language.En)
+          linked   <- ArtworkComponents.PreviewModal.Handle.make(apiLinks)
+          unlinked <- ArtworkComponents.PreviewModal.Handle.make(noLinks)
+          _        <- linked.open(viewWith("photo.png", FileFormat.Png))
+          imgHtml  <- renderHtml(linked.render(i18n.language, _ => Kyo.unit), i18n)
+          _        <- linked.open(viewWith("flyer.pdf", FileFormat.Pdf))
+          pdfHtml  <- renderHtml(linked.render(i18n.language, _ => Kyo.unit), i18n)
+          _        <- linked.open(viewWith("scan.tif", FileFormat.Tiff))
+          tifHtml  <- renderHtml(linked.render(i18n.language, _ => Kyo.unit), i18n)
+          _        <- unlinked.open(viewWith("photo.png", FileFormat.Png))
+          noneHtml <- renderHtml(unlinked.render(i18n.language, _ => Kyo.unit), i18n)
         yield {
-          assert(ArtworkComponents.imageSrcFor("/api/v1/blobs/artwork/art-1/r1-photo.png", "image/png").contains(UI.ImgSrc.Path("/api/v1/blobs/artwork/art-1/r1-photo.png")))
-          assert(ArtworkComponents.imageSrcFor("//evil.example/a.png", "image/png").isEmpty)
+          assert(ArtworkComponents.imageSrcFor("/api/v1/blobs/artwork/art-1/r1-photo.png").contains(UI.ImgSrc.Path("/api/v1/blobs/artwork/art-1/r1-photo.png")))
+          assert(ArtworkComponents.imageSrcFor("//evil.example/a.png").isEmpty)
           assert(imgHtml.contains("/api/v1/blobs/artwork/art-1/r1-photo.png") && !imgHtml.contains("data:image/svg+xml"))
           assert(pdfHtml.contains("<iframe") && pdfHtml.contains("/api/v1/blobs/artwork/art-1/r1-flyer.pdf") && !pdfHtml.contains("data:image/svg+xml"))
+          // TIFF cannot be shown by browsers: proof placeholder, but still downloadable.
+          assert(tifHtml.contains("data:image/svg+xml") && tifHtml.contains("data-mp-download-url"))
+          // Without links: placeholder, no download / copy actions.
+          assert(noneHtml.contains("data:image/svg+xml") && !noneHtml.contains("data-mp-download-url") && !noneHtml.contains("data-mp-copy-url"))
         }
       }
 
@@ -1009,7 +1209,7 @@ class StorefrontUiSpec extends Test[Any]:
           val flyers = mpbuilder.catalog.sample.SampleCatalog.flyersId
           for
             i18n     <- Translations.init(Language.En)
-            state    <- StorefrontState.init(client, i18n, Currency.CZK, AppRoute.Builder(Some(flyers), None))
+            state    <- StorefrontState.init(client, i18n, Currency.CZK, AppRoute.Builder(Some(flyers), None))(TestFiles.storefront(client), TestFiles.links)
             appUi    <- I18n.let(i18n.handle)(StorefrontApp.render(state))
             draft0   <- state.configurator.draft.get
             _        <- I18n.let(i18n.handle)(state.addDraftToCart(draft0))
@@ -1027,9 +1227,7 @@ class StorefrontUiSpec extends Test[Any]:
             _        <- I18n.let(i18n.handle)(state.setLanguage(Language.Cs))
             editCs   <- renderHtml(appUi, i18n)
             _        <- I18n.let(i18n.handle)(state.setLanguage(Language.En))
-            art      <- I18n.let(i18n.handle)(
-                          state.configurator.uploadDraftArtwork(ComponentKey.Main, ArtworkComponents.demoPrintReadyFile(ComponentKey.Main, Dimension2D.A5))
-                        )
+            art      <- uploadDraft(state, ArtworkComponents.demoPrintReadyFile(ComponentKey.Main, Dimension2D.A5))
             _        <- state.configurator.updateSpecs(_.copy(quantity = Quantity.unsafe(1000)))
             draft1   <- state.configurator.draft.get
             _        <- I18n.let(i18n.handle)(state.addDraftToCart(draft1))
@@ -1055,9 +1253,7 @@ class StorefrontUiSpec extends Test[Any]:
             _        <- checkout.get.fullNameRef.set("Anna Nová")
             chkHtml  <- renderHtml(appUi, i18n)
             _        <- I18n.let(i18n.handle)(state.editCartLine(bare.lineId, CartLineReturn.Checkout))
-            _        <- I18n.let(i18n.handle)(
-                          state.configurator.uploadDraftArtwork(ComponentKey.Main, ArtworkComponents.demoPrintReadyFile(ComponentKey.Main, Dimension2D.A5))
-                        )
+            _        <- uploadDraft(state, ArtworkComponents.demoPrintReadyFile(ComponentKey.Main, Dimension2D.A5))
             draft4   <- state.configurator.draft.get
             _        <- I18n.let(i18n.handle)(state.addDraftToCart(draft4))
             backTo   <- state.route.get
@@ -1103,18 +1299,18 @@ class StorefrontUiSpec extends Test[Any]:
       }
 
       "Artwork management UI: configurator drag&drop upload, preview modal, cart/checkout badges, and AccountView upload/lock (EN & CS)" in {
-        import mpbuilder.ui.components.{ArtworkComponents, BrowserPickedFile}
+        import mpbuilder.ui.components.ArtworkComponents
 
         withClient { client =>
           for
             i18n   <- Translations.init(Language.En)
-            state  <- StorefrontState.init(client, i18n, Currency.CZK, AppRoute.Builder(Some(CategoryId.unsafe("flyers")), None))
+            state  <- StorefrontState.init(client, i18n, Currency.CZK, AppRoute.Builder(Some(CategoryId.unsafe("flyers")), None))(TestFiles.storefront(client), TestFiles.links)
             appUi  <- I18n.let(i18n.handle)(StorefrontApp.render(state))
             // 1. Configurator renders dropzone for artwork upload
             cfgHtml0 <- renderHtml(appUi, i18n)
             // 2. Upload press-ready draft artwork in configurator
             demoFile = ArtworkComponents.demoPrintReadyFile(ComponentKey.Main, Dimension2D.A5)
-            artOpt  <- I18n.let(i18n.handle)(state.configurator.uploadDraftArtwork(ComponentKey.Main, demoFile))
+            artOpt  <- uploadDraft(state, demoFile)
             artView  = artOpt.get
             cfgHtml1 <- renderHtml(appUi, i18n)
             // 3. Open lightbox artwork preview modal
@@ -1164,7 +1360,7 @@ class StorefrontUiSpec extends Test[Any]:
         withClient { client =>
           for
             i18n    <- Translations.init(Language.En)
-            state   <- I18n.let(i18n.handle)(StorefrontState.init(client, i18n, Currency.CZK, AppRoute.Builder(Some(CategoryId.unsafe("cat-flyers")), None)))
+            state   <- I18n.let(i18n.handle)(StorefrontState.init(client, i18n, Currency.CZK, AppRoute.Builder(Some(CategoryId.unsafe("cat-flyers")), None))(TestFiles.storefront(client), TestFiles.links))
             appUi   <- I18n.let(i18n.handle)(StorefrontApp.render(state))
             // 1. Standard preset values (A5, 250 or 100 pcs): preset pills active, no Custom pill yet
             _       <- I18n.let(i18n.handle)(state.configurator.updateSpecs(_.copy(
@@ -1211,7 +1407,7 @@ class StorefrontUiSpec extends Test[Any]:
         withClient { client =>
           for
             appI18n   <- Translations.init(Language.En)
-            state     <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder()))
+            state     <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder())(TestFiles.storefront(client), TestFiles.links))
             _ <- state.settled
             appUi     <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
             czkHtml   <- renderHtml(appUi, appI18n)
@@ -1268,7 +1464,7 @@ class StorefrontUiSpec extends Test[Any]:
         withClient { client =>
           for
             appI18n  <- Translations.init(Language.En)
-            state    <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n))
+            state    <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n)(TestFiles.storefront(client), TestFiles.links))
             counter  <- Signal.initRef(0)
             ui       <- I18n.let(appI18n.handle)(StorefrontApp.render(state, networkActivity = Some(counter)))
             idle     <- renderHtml(ui, appI18n)
@@ -1319,7 +1515,7 @@ class StorefrontUiSpec extends Test[Any]:
         withClient { client =>
           for
             appI18n  <- Translations.init(Language.En)
-            state    <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n))
+            state    <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n)(TestFiles.storefront(client), TestFiles.links))
             catalog  <- state.catalogRef.get
             cat       = catalog.categories.values.find(c => c.enabled && c.presets.size > 1).get
             _        <- I18n.let(appI18n.handle)(state.openProductDetail(cat.id))
@@ -1356,7 +1552,7 @@ class StorefrontUiSpec extends Test[Any]:
         withClient { client =>
           for
             appI18n <- Translations.init(Language.En)
-            state   <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder()))
+            state   <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder())(TestFiles.storefront(client), TestFiles.links))
             ui      <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
             _       <- state.settled
             _       <- state.configurator.quoteStatus.set(QuoteStatus.Loading)
@@ -1372,7 +1568,7 @@ class StorefrontUiSpec extends Test[Any]:
         withClient { client =>
           for
             appI18n  <- Translations.init(Language.En)
-            state    <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder()))
+            state    <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n, initialRoute = AppRoute.Builder())(TestFiles.storefront(client), TestFiles.links))
             ui       <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
             // Hidden by default in configurator; trigger button is visible
             closedEn <- renderHtml(ui, appI18n)
@@ -1443,7 +1639,7 @@ class StorefrontUiSpec extends Test[Any]:
             matrices <- AtomicInt.init(0)
             client    = new CountingStorefrontFacade(rawClient, priced, matrices)
             appI18n  <- Translations.init(Language.En)
-            state    <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n))
+            state    <- I18n.let(appI18n.handle)(StorefrontState.init(client, appI18n)(TestFiles.storefront(client), TestFiles.links))
             catalog  <- state.catalogRef.get
             cat       = catalog.categories.values.find(c => c.enabled && c.presets.size > 1).get
             first     = cat.presets.head

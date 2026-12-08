@@ -5,7 +5,7 @@ import kyo.*
 import kyo.UI.*
 import mpbuilder.admin.BackofficeApp
 import mpbuilder.admin.i18n.AdminTranslations
-import mpbuilder.admin.port.BackofficeClient
+import mpbuilder.admin.port.{BackofficeClient, BackofficeUploads}
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
 import mpbuilder.admin.theme.AdminTheme
 import mpbuilder.backoffice.BackofficeFacade
@@ -16,7 +16,10 @@ import mpbuilder.identity.{OtpChallengeId, OtpCode, SessionToken}
 import mpbuilder.sample.SampleShowcaseRuntime
 import mpbuilder.shared.{Currency, DesignId, Language}
 import mpbuilder.storefront.StorefrontFacade
+import mpbuilder.ui.configurator.DesignArtwork
+import mpbuilder.ui.files.{BlobLinks, UploadTransport}
 import mpbuilder.ui.storefront.{AppRoute, StorefrontApp, StorefrontState}
+import mpbuilder.ui.browser.{BrowserBlobStore, PickedFileRegistry}
 import mpbuilder.ui.browser.BrowserGlue.*
 import org.scalajs.dom
 import scala.scalajs.js
@@ -42,14 +45,32 @@ object Main extends KyoApp:
       if scala.scalajs.js.isUndefined(v) || v == null then None else Option(v.toString.trim).filter(_.nonEmpty)
     catch case _: Throwable => None
 
-  /** The storefront, the backoffice, and (static demo only) the OTP inbox lookup. */
-  private type Clients = (StorefrontFacade, BackofficeClient, OtpChallengeId => Option[OtpCode] < Async)
+  /** The storefront and backoffice clients, how each sends uploads, the blob download links, and (static demo only)
+    * the OTP inbox lookup.
+    */
+  private final case class Clients(
+      storefront: StorefrontFacade,
+      backoffice: BackofficeClient,
+      storefrontUploads: UploadTransport,
+      backofficeUploads: UploadTransport,
+      blobLinks: BlobLinks,
+      demoOtp: OtpChallengeId => Option[OtpCode] < Async,
+  )
 
   private def bootSharedClients: Clients < Async =
     apiBaseUrl match
       case Some(base) =>
-        val noDemoOtp: OtpChallengeId => Option[OtpCode] < Async = _ => None
-        Sync.defer((mpbuilder.httpclient.HttpClients.storefront(base), mpbuilder.httpclient.HttpClients.backoffice(base), noDemoOtp))
+        import mpbuilder.httpclient.HttpClients
+        Sync.defer(
+          Clients(
+            HttpClients.storefront(base),
+            HttpClients.backoffice(base),
+            HttpClients.storefrontUploads(base, PickedFileRegistry.slicer),
+            HttpClients.backofficeUploads(base, PickedFileRegistry.slicer),
+            HttpClients.blobLinks(base),
+            _ => None,
+          )
+        )
       case None => bootInMemoryClients
 
   /** Company autofill in the static demo: demo companies first, then the real ARES straight from the browser
@@ -58,10 +79,21 @@ object Main extends KyoApp:
   private def demoCompanyRegistry: CompanyRegistry < Sync =
     CompanyRegistry.cached(CompanyRegistry.orElse(SampleCompanyRegistry.registry, AresCompanyRegistry()))
 
+  /** The static demo: one in-memory runtime whose files live in the page as JS `Blob`s (linked by object URLs). */
   private def bootInMemoryClients: Clients < Async =
-    demoCompanyRegistry
-      .map(registry => SampleShowcaseRuntime.make(companyRegistry = registry))
-      .map(rt => (rt.storefront, BackofficeClient.fromFacade(rt.backoffice), rt.otpInbox.codeFor))
+    for
+      registry <- demoCompanyRegistry
+      blobs    <- BrowserBlobStore.init
+      rt       <- SampleShowcaseRuntime.make(companyRegistry = registry, blobStorage = blobs)
+      backoffice = BackofficeClient.fromFacade(rt.backoffice)
+    yield Clients(
+      rt.storefront,
+      backoffice,
+      UploadTransport.ofStorefront(rt.storefront, PickedFileRegistry.slicer),
+      BackofficeUploads.inProcess(backoffice, PickedFileRegistry.slicer),
+      blobs,
+      rt.otpInbox.codeFor,
+    )
 
   private def savedSession: Option[SessionToken] =
     try Option(dom.window.localStorage.getItem(SessionStorageKey)).flatMap(SessionToken(_).toOption)
@@ -82,7 +114,7 @@ object Main extends KyoApp:
   private def installDocumentCss(): Unit =
     val styleEl = dom.document.createElement("style")
     styleEl.textContent = AppTheme.documentCss + AdminTheme.documentCss
-    dom.document.head.appendChild(styleEl)
+    val _ = dom.document.head.appendChild(styleEl)
 
   /** "Design online": opens the Design Studio page (`editor/`, a separate Scala.js bundle) in a full-screen
     * iframe and attaches the confirmed design as the component's artwork. The storefront bundle only carries
@@ -139,22 +171,24 @@ object Main extends KyoApp:
                    case "mpbuilder.editor.complete" =>
                      val d = data.selectDynamic("design")
                      val minDpi = d.selectDynamic("minimumDpi")
-                     val art = mpbuilder.ui.configurator.DesignArtwork(
-                       designId = DesignId.unsafe(String.valueOf(d.selectDynamic("id"))),
-                       name = String.valueOf(d.selectDynamic("name")),
-                       proofDataUrl = String.valueOf(d.selectDynamic("proofDataUrl")),
-                       minimumDpi = if scala.scalajs.js.isUndefined(minDpi) || minDpi == null then None else Some(minDpi.asInstanceOf[Double].toInt),
-                       bleedMm = d.selectDynamic("bleedMm").asInstanceOf[Double],
-                       pageCount = d.selectDynamic("pageCount").asInstanceOf[Double].toInt,
-                       trimSize = req.trimSize,
-                     )
+                     // The proof arrives as a base64 `data:` URL: decoded to bytes once, here, then uploaded like a
+                     // dropped file (progress and errors show in the component's drop zone).
+                     val art = DesignArtwork.decodeProof(String.valueOf(d.selectDynamic("proofDataUrl"))).map { proof =>
+                       DesignArtwork(
+                         designId = DesignId.unsafe(String.valueOf(d.selectDynamic("id"))),
+                         name = String.valueOf(d.selectDynamic("name")),
+                         proofSvg = proof,
+                         minimumDpi = if scala.scalajs.js.isUndefined(minDpi) || minDpi == null then None else Some(minDpi.asInstanceOf[Double].toInt),
+                         bleedMm = d.selectDynamic("bleedMm").asInstanceOf[Double],
+                         pageCount = d.selectDynamic("pageCount").asInstanceOf[Double].toInt,
+                         trimSize = req.trimSize,
+                       )
+                     }
                      closeFrame()
                      val eff = I18n.let(appI18n.handle) {
-                       for
-                         res <- sfState.configurator.attachDesignArtwork(req.componentKey, art)
-                         msg <- appI18n.now(if res.isDefined then "cfg-design-attached-toast" else "cfg-design-attach-failed")
-                         _   <- sfState.showToast(msg)
-                       yield ()
+                       art match
+                         case Some(design) => sfState.attachDesignArtwork(req.componentKey, design)
+                         case None         => appI18n.now("cfg-design-attach-failed").flatMap(sfState.showToast)
                      }
                      val _ = Sync.Unsafe.evalOrThrow(Fiber.initUnscoped(eff))
                    case _ => ()
@@ -172,7 +206,6 @@ object Main extends KyoApp:
     guardBoot {
       for
         clients <- bootSharedClients
-        (sfClient, boClient, demoOtp) = clients
         appI18n <- AdminTranslations.init(initialLang)
         _       <- UI.runStylesheet(AdminTheme.adminStylesheet)
         _       <- Sync.defer(installDocumentCss())
@@ -187,7 +220,7 @@ object Main extends KyoApp:
              for
                states <- Async.zip(
                             StorefrontState.init(
-                              client = sfClient,
+                              client = clients.storefront,
                               i18n = appI18n,
                               initialCurrency = Currency.CZK,
                               initialRoute = initialSfRoute,
@@ -202,10 +235,10 @@ object Main extends KyoApp:
                               savedSession = savedSession,
                               onSessionPersist = persistSession,
                               theme = Some(themeCtl),
-                              demoOtpCode = demoOtp,
-                            ),
+                              demoOtpCode = clients.demoOtp,
+                            )(clients.storefrontUploads, clients.blobLinks),
                             BackofficeState.init(
-                              client = boClient,
+                              client = clients.backoffice,
                               i18n = appI18n,
                               initialRoute = initialAdminRoute.getOrElse(AdminRoute.Dashboard),
                               onRouteChange = r =>
@@ -226,7 +259,7 @@ object Main extends KyoApp:
                               onSessionPersist = persistAdminSession,
                               // Staff data loads on the first switch into #/admin, never ahead of the storefront.
                               loadRouteData = initialMode == AppMode.Admin,
-                            ),
+                            )(clients.backofficeUploads, clients.blobLinks),
                           )
                (sfState, boState) = states
                _ <- sfHolder.set(Some(sfState))

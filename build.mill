@@ -331,7 +331,7 @@ object `ui-calculator` extends UiJsModule {
 object `ui-http-client` extends Module {
   private val dir = rootDir / "modules" / "ui-http-client"
 
-  /** JVM transport: kyo-http client (used by the E2E tests against the live server). */
+  /** JVM transport: kyo-http client (used by the E2E tests against the live server); unit tests of the upload transport. */
   object jvm extends UiJvmModule {
     def baseDir = dir
     def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-jvm")
@@ -342,9 +342,10 @@ object `ui-http-client` extends Module {
       `ui-admin-core`.jvm,
     )
     def mvnDeps = kyoUiDeps ++ httpDeps
+    object test extends UiTests
   }
 
-  /** Browser transport: `window.fetch`. */
+  /** Browser transport: `window.fetch` (JSON) and `XMLHttpRequest` (binary uploads with progress). */
   object js extends UiJsModule {
     def baseDir = dir
     def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-js")

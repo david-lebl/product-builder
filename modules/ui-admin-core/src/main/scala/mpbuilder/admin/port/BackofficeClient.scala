@@ -66,6 +66,20 @@ trait BackofficeClient:
       artworkId: ArtworkId,
       reason: NonEmptyString,
   ): ArtworkSubmissionView < (Abort[BackofficeError] & Async)
+  /** Stages a staff upload of exactly `size` bytes (see `BackofficeFacade.beginUpload`). */
+  def beginUpload(
+      token: SessionToken,
+      purpose: UploadPurpose,
+      fileName: NonEmptyString,
+      size: ByteSize,
+  ): UploadTicket < (Abort[BackofficeError] & Async)
+  /** Receives one part of a staged staff upload (see `BackofficeFacade.receiveUpload`). */
+  def receiveUpload(
+      token: SessionToken,
+      uploadId: UploadId,
+      part: PartNumber,
+      body: ByteStream,
+  ): UploadProgress < (Abort[BackofficeError] & Async)
   def uploadStaffArtworkRevision(
       token: SessionToken,
       orderId: OrderId,
@@ -205,6 +219,12 @@ object BackofficeClient:
 
     override def rejectArtwork(token: SessionToken, artworkId: ArtworkId, reason: NonEmptyString) =
       facade.rejectArtwork(token, artworkId, reason)
+
+    override def beginUpload(token: SessionToken, purpose: UploadPurpose, fileName: NonEmptyString, size: ByteSize) =
+      facade.beginUpload(token, purpose, fileName, size)
+
+    override def receiveUpload(token: SessionToken, uploadId: UploadId, part: PartNumber, body: ByteStream) =
+      facade.receiveUpload(token, uploadId, part, body)
 
     override def uploadStaffArtworkRevision(
         token: SessionToken,
