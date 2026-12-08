@@ -1,77 +1,119 @@
 package mpbuilder.platform
 package blob
 
-import mpbuilder.shared.*
 import kyo.*
+import mpbuilder.shared.*
 
-import java.nio.charset.StandardCharsets
-import java.nio.file.{Files, Path, StandardCopyOption}
+import java.nio.channels.FileChannel
+import java.nio.charset.StandardCharsets.UTF_8
+import java.nio.file.{Files, Path, StandardCopyOption, StandardOpenOption}
 
-/** JVM local-filesystem `BlobStorage` adapter for dev/staging (S3 / Cloudflare R2 later).
+/** JVM local-filesystem [[BlobStorage]] adapter (default for dev & single-node deployments).
   *
-  * Layout: `<root>/<key>` holds the bytes, `<root>/<key>.meta` a tiny `mime\nsha256` sidecar.
-  * Keys are validated by [[BlobStorage.validateKey]] and resolved strictly inside `root`.
+  * Layout: `<root>/<key>` holds the bytes, `<root>/<key>.meta` the content type (sizes come from the file). Keys are
+  * resolved strictly inside `root`.
+  *
+  * Writes stream into a `.upload-*.tmp` file next to the target (no [[BlobKey]] segment may start with `.`, so a temp
+  * file can never be addressed — not read, served, moved nor overwritten through a key) and are committed with an atomic rename; the temp file is removed by a finaliser whatever ends the
+  * write — completion, the body's own `Abort`, a panic or fiber interruption.
   */
-final class LocalFileBlobStorage(
-    root: Path,
-    publicBaseUrl: Option[String],
-    maxBytes: Long = BlobStorage.DefaultMaxBytes,
-) extends BlobStorage:
+final class LocalFileBlobStorage(root: Path) extends BlobStorage:
+  import ByteChannels.{blocking, quietly}
 
   private val normalizedRoot = root.toAbsolutePath.normalize()
 
-  private def resolve(key: String)(using Frame): Path < Abort[BlobError] =
-    BlobStorage.validateKey(key).orAbort.map { k =>
-      val p = normalizedRoot.resolve(k).normalize()
-      if p.startsWith(normalizedRoot) then p else Abort.fail(BlobError.InvalidKey(key))
-    }
-
-  /** Runs blocking file I/O, mapping I/O failures to [[BlobError.StorageFailure]]. */
   private def io[A](thunk: => A)(using Frame): A < (Sync & Abort[BlobError]) =
-    Sync.defer(Abort.catching[Exception](thunk)).mapAbort(e => BlobError.StorageFailure(e.getMessage))
+    blocking(LocalFileBlobStorage.toBlobError)(thunk)
+
+  private def resolve(key: BlobKey)(using Frame): Path < Abort[BlobError] =
+    val p = normalizedRoot.resolve(key.value).normalize()
+    if p.startsWith(normalizedRoot) && p != normalizedRoot then p else Abort.fail(BlobError.InvalidKey(key.value))
 
   private def metaPath(p: Path): Path = p.resolveSibling(p.getFileName.toString + ".meta")
 
-  private def publicUrlFor(key: String): Option[String] =
-    publicBaseUrl.map(base => s"${base.stripSuffix("/")}/$key")
-
-  override def put(key: String, bytes: Chunk[Byte], mimeType: String)(using Frame): StoredBlob < (Async & Abort[BlobError]) =
-    for
-      path <- resolve(key)
-      _    <- Effects.failWhen(bytes.size.toLong > maxBytes)(BlobError.TooLarge(bytes.size.toLong, maxBytes))
-      meta  = BlobStorage.describe(key, bytes, mimeType, publicUrlFor(key))
-      _    <- io {
-                  Files.createDirectories(path.getParent)
-                  val tmp = Files.createTempFile(path.getParent, ".upload-", ".tmp")
-                  Files.write(tmp, bytes.toArray)
-                  Files.move(tmp, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-                  Files.writeString(metaPath(path), s"${meta.mimeType}\n${meta.checksumSha256}", StandardCharsets.UTF_8)
-                }
-    yield meta
-
-  override def get(key: String)(using Frame): Option[BlobContent] < (Async & Abort[BlobError]) =
-    resolve(key).map { path =>
-      io {
-          if !Files.isRegularFile(path) then None
-          else
-            val bytes = Chunk.from(Files.readAllBytes(path))
-            val mp    = metaPath(path)
-            val (mime, sha) =
-              if Files.isRegularFile(mp) then
-                Files.readString(mp, StandardCharsets.UTF_8).split('\n').toList match
-                  case m :: s :: _ => (m, s)
-                  case m :: Nil    => (m, Sha256.hex(bytes.toArray))
-                  case Nil         => ("application/octet-stream", Sha256.hex(bytes.toArray))
-              else ("application/octet-stream", Sha256.hex(bytes.toArray))
-            Some(BlobContent(StoredBlob(key, mime, bytes.size.toLong, sha, publicUrlFor(key)), bytes))
-      }
+  /** Runs `write(tmp)` against a fresh temp file beside `target`, then atomically renames it into place. The temp
+    * file is deleted on every exit path (a no-op once it has been renamed). Callers write the `.meta` sidecar inside
+    * `write`, so the type is in place before the bytes become visible and nothing is written for a failed body.
+    */
+  private def staged[A](target: Path)(write: Path => A < (Async & Abort[BlobError]))(using Frame): A < (Async & Abort[BlobError]) =
+    Sync.acquireReleaseWith(io {
+      Files.createDirectories(target.getParent)
+      Files.createTempFile(target.getParent, ".upload-", ".tmp")
+    })(tmp => quietly(Files.deleteIfExists(tmp))) { tmp =>
+      write(tmp).map(a => io(Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)).as(a))
     }
 
-  override def delete(key: String)(using Frame): Unit < (Async & Abort[BlobError]) =
+  private def writeMeta(path: Path, contentType: MediaType)(using Frame): Unit < (Async & Abort[BlobError]) =
+    staged(metaPath(path))(tmp => io(Files.writeString(tmp, contentType.value, UTF_8)).unit)
+
+  /** Stats an existing file (`None` when absent). */
+  private def statPath(key: BlobKey, path: Path)(using Frame): Option[BlobInfo] < (Sync & Abort[BlobError]) =
+    io {
+      if !Files.isRegularFile(path) then None
+      else
+        val mp  = metaPath(path)
+        val raw = if Files.isRegularFile(mp) then Some(Files.readString(mp, UTF_8)) else None
+        Some((raw, Files.size(path)))
+    }.map {
+      case None => None
+      case Some((raw, size)) =>
+        raw.fold[Either[String, MediaType]](Right(MediaType.OctetStream))(MediaType(_)) match
+          case Right(mt)    => Some(BlobInfo(key, mt, ByteSize.fromBytes(size)))
+          case Left(reason) => Abort.fail(BlobError.StorageFailure(s"Corrupt metadata for '${key.value}': $reason"))
+    }
+
+  private def existing(key: BlobKey)(using Frame): (Path, BlobInfo) < (Sync & Abort[BlobError]) =
+    resolve(key).map(path => statPath(key, path).someOrFail(BlobError.NotFound(key)).map(info => (path, info)))
+
+  override def put(key: BlobKey, contentType: MediaType, body: ByteStream)(using Frame): BlobInfo < (Async & Abort[BlobError]) =
+    for
+      path <- resolve(key)
+      size <- staged(path) { tmp =>
+                Sync
+                  .acquireReleaseWith(io(FileChannel.open(tmp, StandardOpenOption.WRITE)))(ch => quietly(ch.close())) { ch =>
+                    ByteChannels.drainInto(body, ch, LocalFileBlobStorage.toBlobError)
+                  }
+                  .map(n => writeMeta(path, contentType).as(n))
+              }
+    yield BlobInfo(key, contentType, ByteSize.fromBytes(size))
+
+  override def stat(key: BlobKey)(using Frame): Option[BlobInfo] < (Async & Abort[BlobError]) =
+    resolve(key).map(statPath(key, _))
+
+  override def open(key: BlobKey)(using Frame): Option[BlobContent] < (Async & Abort[BlobError]) =
+    resolve(key).map { path =>
+      statPath(key, path).map(_.map { info =>
+        BlobContent(info, ByteChannels.readStream(io(FileChannel.open(path, StandardOpenOption.READ)), LocalFileBlobStorage.toBlobError))
+      })
+    }
+
+  override def copy(from: BlobKey, to: BlobKey)(using Frame): BlobInfo < (Async & Abort[BlobError]) =
+    for
+      (src, info) <- existing(from)
+      dst         <- resolve(to)
+      _           <- staged(dst)(tmp => io(Files.copy(src, tmp, StandardCopyOption.REPLACE_EXISTING)).andThen(writeMeta(dst, info.contentType)))
+    yield info.copy(key = to)
+
+  override def move(from: BlobKey, to: BlobKey, contentType: MediaType)(using Frame): BlobInfo < (Async & Abort[BlobError]) =
+    for
+      (src, info) <- existing(from)
+      dst         <- resolve(to)
+      _           <- writeMeta(dst, contentType)
+      _           <- io {
+                       if src != dst then
+                         Files.move(src, dst, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+                         val _ = Files.deleteIfExists(metaPath(src))
+                     }
+    yield BlobInfo(to, contentType, info.size)
+
+  override def delete(key: BlobKey)(using Frame): Unit < (Async & Abort[BlobError]) =
     resolve(key).map { path =>
       io {
         Files.deleteIfExists(path)
         Files.deleteIfExists(metaPath(path))
-        ()
-      }
+      }.unit
     }
+
+object LocalFileBlobStorage:
+  private def toBlobError(e: Exception): BlobError =
+    BlobError.StorageFailure(Option(e.getMessage).map(_.trim).filter(_.nonEmpty).getOrElse(e.getClass.getSimpleName))

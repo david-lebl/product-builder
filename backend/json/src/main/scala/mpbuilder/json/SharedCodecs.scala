@@ -61,6 +61,28 @@ object SharedCodecs:
   given Schema[Address]     = Schema.derived
   given Schema[Dimension2D] = Schema.derived
 
+  // ── Blobs & verified files ─────────────────────────────────────────────────
+  given Schema[BlobKey] =
+    stringOpaque("BlobKey")(raw => Validation.fromEither(BlobKey(raw).left.map(_.message)))(_.value)
+  given Schema[MediaType]    = stringOpaque("MediaType")(raw => Validation.fromEither(MediaType(raw)))(_.value)
+  given Schema[Sha256Digest] = stringOpaque("Sha256Digest")(Sha256Digest(_))(_.value)
+  /** A byte count. */
+  given Schema[ByteSize] =
+    validated("ByteSize", Schema.longSchema)(n =>
+      if n >= 0 then Validation.succeed(ByteSize.fromBytes(n)) else Validation.fail(s"Negative byte size: $n")
+    )(_.toBytes)
+  /** By its stable id (`pdf`, `png`, ...). */
+  given Schema[FileFormat] =
+    stringOpaque("FileFormat")(raw => Validation.fromOptionWith(s"Unknown file format '$raw'")(FileFormat.fromId(raw)))(_.id)
+  /** By its HTTP verb (`PUT`, `POST`). */
+  given Schema[TransferMethod] =
+    stringOpaque("TransferMethod")(raw =>
+      Validation.fromOptionWith(s"Unknown transfer method '$raw'")(TransferMethod.values.find(_.verb == raw))
+    )(_.verb)
+  given Schema[PresignedRequest] = Schema.derived
+  given Schema[ContentRejection] = Schema.derived
+  given Schema[VerifiedContent]  = Schema.derived
+
   // ── Maps keyed by identifiers / enums (JSON objects rather than key-value arrays) ──
   given categoryIdMap[V: Schema]: Schema[Map[CategoryId, V]] = keyedMap("CategoryId")(CategoryId(_))(_.value)
   given materialIdMap[V: Schema]: Schema[Map[MaterialId, V]] = keyedMap("MaterialId")(MaterialId(_))(_.value)
