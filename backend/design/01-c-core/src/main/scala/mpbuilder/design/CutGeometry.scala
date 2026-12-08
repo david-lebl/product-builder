@@ -392,6 +392,85 @@ object CutGeometry:
         inside && polys.map(poly => distanceToPolygon(poly, p)).min >= required
       }
 
+  /** Inwardly offsets every contour in `path` by `insetMm` (used for White / special-ink underprint choke).
+    * Preserves holes (inner contours are expanded outward slightly? No — for even-odd fill, inner holes expand
+    * away from the printed area by offsetting each contour along its own inward normal relative to its signed area;
+    * outer loops shrink, and degenerate contours smaller than `2 * insetMm` are dropped).
+    */
+  def insetPath(path: VectorPath, insetMm: Double): VectorPath =
+    if insetMm <= 1e-4 then path
+    else VectorPath(path.contours.flatMap(c => insetContour(c, insetMm)))
+
+  /** Offsets a single closed contour inward by `insetMm` using miter-clamped edge normals. */
+  def insetContour(contour: VectorContour, insetMm: Double): Option[VectorContour] =
+    if insetMm <= 1e-4 then Some(contour)
+    else
+      val raw = sampleContour(contour, samplesPerCubic = 16)
+      // Deduplicate consecutive near-identical vertices so edge normals are well-defined.
+      val verts = raw.foldLeft(Vector.empty[Point]) { (acc, p) =>
+        if acc.lastOption.exists(prev => dist(prev, p) < 1e-4) then acc else acc :+ p
+      }
+      val cleaned =
+        if verts.size >= 2 && dist(verts.head, verts.last) < 1e-4 then verts.dropRight(1) else verts
+      val n = cleaned.size
+      if n < 3 then None
+      else
+        val area2 = signedArea2(cleaned)
+        if math.abs(area2) < 1e-4 then None
+        else
+          // In Y-down mm coords: area2 > 0 is clockwise -> inward normal of (dx, dy) is (-dy, dx)/len.
+          val sign        = if area2 > 0.0 then 1.0 else -1.0
+          val edgeNormals = (0 until n).toVector.map { i =>
+            val a  = cleaned(i)
+            val b  = cleaned((i + 1) % n)
+            val dx = b.x - a.x
+            val dy = b.y - a.y
+            val l  = math.hypot(dx, dy)
+            if l <= 1e-6 then (0.0, 0.0) else (sign * (-dy / l), sign * (dx / l))
+          }
+          val maxMiter = insetMm * 2.5
+          val shifted  = (0 until n).toVector.map { i =>
+            val (n1x, n1y) = edgeNormals((i + n - 1) % n)
+            val (n2x, n2y) = edgeNormals(i)
+            val bx         = n1x + n2x
+            val by         = n1y + n2y
+            val bLen       = math.hypot(bx, by)
+            val (ox, oy)   =
+              if bLen <= 1e-6 then (n2x * insetMm, n2y * insetMm)
+              else
+                val ux  = bx / bLen
+                val uy  = by / bLen
+                val cos = math.max(0.25, n1x * ux + n1y * uy)
+                val d   = math.min(maxMiter, insetMm / cos)
+                (ux * d, uy * d)
+            pt(cleaned(i).x + ox, cleaned(i).y + oy)
+          }
+          val newArea2 = signedArea2(shifted)
+          // Drop if the inset collapsed, inverted, or flipped edge directions past the center.
+          val reversedEdges = (0 until n).count { i =>
+            val next = (i + 1) % n
+            val odx  = cleaned(next).x - cleaned(i).x
+            val ody  = cleaned(next).y - cleaned(i).y
+            val sdx  = shifted(next).x - shifted(i).x
+            val sdy  = shifted(next).y - shifted(i).y
+            odx * sdx + ody * sdy <= 0.0
+          }
+          if newArea2 * area2 <= 0.0 || math.abs(newArea2) >= math.abs(area2) || math.abs(newArea2) < 1e-2 ||
+            reversedEdges > n / 2
+          then None
+          else Some(polygonContour(shifted))
+
+  private def signedArea2(verts: Vector[Point]): Double =
+    val n = verts.size
+    var s = 0.0
+    var i = 0
+    while i < n do
+      val a = verts(i)
+      val b = verts((i + 1) % n)
+      s += a.x * b.y - b.x * a.y
+      i += 1
+    s
+
   private def segmentEnd(s: PathSegment): Point = s match
     case PathSegment.LineTo(to)        => to
     case PathSegment.CubicTo(_, _, to) => to

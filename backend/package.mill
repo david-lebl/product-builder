@@ -93,6 +93,11 @@ object `package` extends Module {
   object design extends Module {
     object `01-c-core` extends DomainCoreModule
     object `02-o-db` extends ContextDbModule(design.`01-c-core`.jvm)
+    /** JVM-only manufacturing PDF renderer adapter behind `PdfRenderer` (Chromium → Ghostscript → PDFBox). */
+    object `02-o-pdf` extends BackendJvmModule {
+      def moduleDeps = Seq(design.`01-c-core`.jvm, platform)
+      object test extends CoreTests
+    }
   }
 
   /** Catalog & pricing bootstrap seed data ONLY (shared by production `backend.app` and `backend.sample`). */
@@ -232,10 +237,10 @@ object `package` extends Module {
     }
   }
 
-  /** Bottom infrastructure (JVM): kyo-sql PostgreSQL pool, schema migrations, blob storage (local & GCS), SMTP mail client. */
+  /** Bottom infrastructure (JVM): kyo-sql PostgreSQL pool, schema migrations, blob storage (local & GCS), SMTP mail client, PDF engine. */
   object platform extends BackendJvmModule {
     def moduleDeps = Seq(shared.jvm)
-    def mvnDeps = backendCoreDeps ++ dbDeps ++ smtpDeps ++ gcsDeps
+    def mvnDeps = backendCoreDeps ++ dbDeps ++ smtpDeps ++ gcsDeps ++ pdfDeps
     object test extends CoreTests {
       def mvnDeps = backendTestDeps ++ dbTestDeps
     }
@@ -292,6 +297,7 @@ object `package` extends Module {
       ordering.`02-o-db`,
       artwork.`02-o-db`,
       design.`02-o-db`,
+      design.`02-o-pdf`,
       backend.notifications.`02-o-db`,
       backend.notifications.`02-o-email`,
       backend.notifications.`02-o-templates`.jvm,

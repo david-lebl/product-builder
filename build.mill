@@ -66,6 +66,11 @@ val gcsDeps = Seq(
   mvn"com.google.cloud:google-cloud-storage:2.79.0",
 )
 
+// JVM-only Apache PDFBox 3.x for manufacturing PDF generation (spot /Separation layers, OCGs, boxes, PDF/X-4).
+val pdfDeps = Seq(
+  mvn"org.apache.pdfbox:pdfbox:3.0.4",
+)
+
 // Throwaway PostgreSQL containers for persistence tests (kyo-pod drives Docker/Podman directly).
 val dbTestDeps = Seq(
   mvn"io.getkyo::kyo-pod::${kyoVersion}",
