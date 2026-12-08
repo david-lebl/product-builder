@@ -37,7 +37,7 @@ class DesignCodecsSpec extends Test[Any]:
       val project = DesignProject(
         DesignId.unsafe("design-1"),
         "Poster",
-        DesignOwner.Customer(CustomerId.unsafe("c-1")),
+        Shopper.Customer(CustomerId.unsafe("c-1")),
         doc,
         7L,
         DesignStatus.Submitted(ArtworkId.unsafe("art-1"), now),
@@ -45,6 +45,41 @@ class DesignCodecsSpec extends Test[Any]:
         now
       )
       assert(DesignCodecs.decodeProject(DesignCodecs.encodeProject(project)) == Right(project))
+    }
+
+    "production profiles and outputs round-trip losslessly" in {
+      ProductionProfiles.all.foreach { profile =>
+        val json = Json.encode(profile)
+        assert(Json.decode[ProductionProfile](json).toEither == Right(profile), profile.id.value)
+      }
+      val now = java.time.Instant.parse("2026-12-08T12:00:00Z")
+      val out = ProductionOutput(
+        id = ProductionOutputId.unsafe("out-1"),
+        snapshotId = DesignSnapshotId.unsafe("snap-1"),
+        orderId = OrderId.unsafe("ord-1"),
+        lineIndex = 0,
+        componentKey = ComponentKey.Main,
+        artworkId = ArtworkId.unsafe("art-1"),
+        profileId = ProductionProfiles.SummaGoSignSplit.id,
+        profileName = ProductionProfiles.SummaGoSignSplit.name,
+        ripProvider = RipProvider.GoSign,
+        packaging = OutputPackaging.SeparatePrintAndCut,
+        status = ProductionOutputStatus.Ready,
+        files = List(
+          ProductionFile(
+            ProductionFileRole.Print,
+            NonEmptyString.unsafe("sticker-print.pdf"),
+            BlobKey.unsafe("production/ord-1/out-1/print.pdf"),
+            FileFormat.Pdf,
+            ByteSize.fromBytes(1024),
+            Sha256.digest("pdf".getBytes("UTF-8"))
+          )
+        ),
+        requestedBy = Some(EmployeeId.unsafe("emp-1")),
+        createdAt = now,
+        completedAt = Some(now)
+      )
+      assert(Json.decode[ProductionOutput](Json.encode(out)).toEither == Right(out))
     }
 
     "missing defaulted fields decode (forward-compatible documents)" in {

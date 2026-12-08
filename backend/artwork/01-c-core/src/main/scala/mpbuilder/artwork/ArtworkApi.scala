@@ -85,6 +85,16 @@ enum ArtworkStatus:
   case OperatorApproved(approvedBy: EmployeeId, approvedAt: Instant)
   case Rejected(reason: NonEmptyString)
 
+/** Where this artwork originated.
+  *
+  *   - `CustomerUpload`: customer uploaded their own print file directly.
+  *   - `DesignStudio`: created in Design Studio; the artwork's file is only a low-res customer proof/preview,
+  *     while backoffice generates manufacturing PDF(s) from the frozen `snapshotId` via `DesignProductionService`.
+  */
+enum ArtworkSource derives CanEqual:
+  case CustomerUpload
+  case DesignStudio(designId: DesignId, snapshotId: Option[DesignSnapshotId] = None)
+
 final case class ArtworkRevision(
     revisionNumber: Int,
     file: AssetFileMetadata,
@@ -102,7 +112,8 @@ final case class ArtworkSubmissionView(
     latestRevision: ArtworkRevision,
     revisionCount: Int,
     revisions: List[ArtworkRevision] = Nil,
-    createdAt: Instant = Instant.EPOCH
+    createdAt: Instant = Instant.EPOCH,
+    source: ArtworkSource = ArtworkSource.CustomerUpload
 ):
   def allRevisions: List[ArtworkRevision] =
     if revisions.nonEmpty then revisions else List(latestRevision)
@@ -155,6 +166,9 @@ enum UploadPurpose derives CanEqual:
 
   /** A lightweight image shown instead of the original in lists and thumbnails. */
   case Preview
+
+  /** A high-resolution customer photo uploaded from Design Studio (claimed into `designs/assets/<sha256>`). */
+  case DesignAsset
 
 /** Announces an upload: what it is, who sends it and exactly how many bytes will follow. */
 final case class BeginUploadCmd(
@@ -256,7 +270,8 @@ final case class UploadArtworkCmd(
     uploader: Uploader,
     /** Who claims the staged uploads; must be their owner. */
     uploadedBy: UploadOwner,
-    versionIndex: Int = 1
+    versionIndex: Int = 1,
+    source: ArtworkSource = ArtworkSource.CustomerUpload
 )
 
 final case class UploadRevisionCmd(
@@ -358,8 +373,8 @@ final case class ArtworkStoragePolicy(
 
   /** Largest file `uploader` may upload for `purpose` (staff get the largest original limit). */
   def maxFileBytes(purpose: UploadPurpose, uploader: Uploader): ByteSize = purpose match
-    case UploadPurpose.Preview  => maxPreviewBytes
-    case UploadPurpose.Original =>
+    case UploadPurpose.Preview                              => maxPreviewBytes
+    case UploadPurpose.Original | UploadPurpose.DesignAsset =>
       uploader match
         case Uploader.Standard => standard.maxFileBytes
         case Uploader.B2b      => b2b.maxFileBytes
@@ -376,8 +391,9 @@ final case class ArtworkStoragePolicy(
     */
   def contentRules(purpose: UploadPurpose, declared: ByteSize): ContentRules =
     val formats = purpose match
-      case UploadPurpose.Original => allowedFormats
-      case UploadPurpose.Preview  => previewFormats
+      case UploadPurpose.Original    => allowedFormats
+      case UploadPurpose.Preview     => previewFormats
+      case UploadPurpose.DesignAsset => previewFormats
     ContentRules(formats.toSet, maxSize = declared, declaredSize = Some(declared), maxSvgSize = maxSvgBytes)
 
 object ArtworkStoragePolicy:
@@ -501,5 +517,21 @@ trait ArtworkService:
     * drafts moved.
     */
   def transferDrafts(from: Shopper, to: Shopper): Int < Async
+
+  /** Claims a staged [[UploadPurpose.DesignAsset]] upload owned by `owner`, moving (or deduplicating) its verified
+    * bytes into `destinationKey(sha256)`. Returns the original file name and verified [[StoredFile]].
+    */
+  def claimDesignAssetUpload(
+      uploadId: UploadId,
+      owner: UploadOwner,
+      destinationKey: Sha256Digest => Either[BlobError.InvalidKey, BlobKey]
+  ): (NonEmptyString, StoredFile) < (Async & Abort[ArtworkError])
+
+  /** Attaches a frozen Design Studio snapshot id to an artwork submission (called at checkout). */
+  def attachDesignSnapshot(
+      artworkId: ArtworkId,
+      snapshotId: DesignSnapshotId
+  ): ArtworkSubmissionView < (Async & Abort[ArtworkError])
+
   def getById(artworkId: ArtworkId): ArtworkSubmissionView < (Async & Abort[ArtworkError.NotFound])
   def listByOwner(owner: ArtworkOwner): List[ArtworkSubmissionView] < Async

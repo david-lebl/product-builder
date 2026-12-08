@@ -30,7 +30,7 @@ private enum GestureKind:
 final case class EditingSession(
     id: DesignId,
     name: String,
-    owner: DesignOwner,
+    owner: Shopper,
     createdAt: java.time.Instant,
     revision: Long,
     syncedRevision: Option[Long]

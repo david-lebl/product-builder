@@ -88,10 +88,11 @@ object `package` extends Module {
   }
 
   /** Bounded Context 8: Customer Design Projects — Visual Editor document model, templates, preflight,
-    * SVG renderer and the design persistence/sync service.
+    * SVG renderer, design persistence/sync, and multi-RIP manufacturing PDF orchestration.
     */
   object design extends Module {
     object `01-c-core` extends DomainCoreModule
+    object `02-o-db` extends ContextDbModule(design.`01-c-core`.jvm)
   }
 
   /** Catalog & pricing bootstrap seed data ONLY (shared by production `backend.app` and `backend.sample`). */
@@ -290,6 +291,7 @@ object `package` extends Module {
       identity.`02-o-db`,
       ordering.`02-o-db`,
       artwork.`02-o-db`,
+      design.`02-o-db`,
       backend.notifications.`02-o-db`,
       backend.notifications.`02-o-email`,
       backend.notifications.`02-o-templates`.jvm,

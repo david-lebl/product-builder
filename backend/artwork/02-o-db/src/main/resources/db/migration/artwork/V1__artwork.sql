@@ -9,7 +9,7 @@ CREATE TABLE artwork.staged_uploads (
     id               TEXT        PRIMARY KEY CHECK (id ~ '^upl_[0-9a-f]{32}$'),
     owner_kind       TEXT        NOT NULL CHECK (owner_kind IN ('Guest', 'Customer', 'Staff')),
     owner_ref        TEXT        NOT NULL,
-    purpose          TEXT        NOT NULL CHECK (purpose IN ('Original', 'Preview')),
+    purpose          TEXT        NOT NULL CHECK (purpose IN ('Original', 'Preview', 'DesignAsset')),
     file_name        TEXT        NOT NULL,
     declared_size    BIGINT      NOT NULL CHECK (declared_size > 0),
     -- How the bytes travel: through the API in parts of part_size bytes, or straight to the store
@@ -49,8 +49,15 @@ CREATE TABLE artwork.submissions (
     status_note       TEXT,
     approved_by       TEXT,
     approved_at       TIMESTAMPTZ,
+    source_kind       TEXT        NOT NULL DEFAULT 'CustomerUpload' CHECK (source_kind IN ('CustomerUpload', 'DesignStudio')),
+    design_id         TEXT,
+    design_snapshot_id TEXT,
     updated_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
     CONSTRAINT submissions_owner_ck CHECK ((owner_kind = 'OrderLineRef') = (owner_line_index IS NOT NULL)),
+    CONSTRAINT submissions_source_ck CHECK (
+        (source_kind = 'DesignStudio') = (design_id IS NOT NULL)
+        AND (design_snapshot_id IS NULL OR source_kind = 'DesignStudio')
+    ),
     CONSTRAINT submissions_status_ck CHECK (
         (status IN ('ChangesRequested', 'Rejected')) = (status_note IS NOT NULL)
         AND (status = 'OperatorApproved') = (approved_by IS NOT NULL)

@@ -25,6 +25,7 @@ object ArtworkCodecs:
   given Schema[PreflightRequirement]  = Schema.derived
   given Schema[PreflightReport]       = Schema.derived
   given Schema[ArtworkStatus]         = Schema.derived
+  given Schema[ArtworkSource]         = Schema.derived
   given Schema[ArtworkRevision]       = Schema.derived
   given Schema[ArtworkSubmissionView] = Schema.derived
   given Schema[ArtworkError]          = Schema.derived

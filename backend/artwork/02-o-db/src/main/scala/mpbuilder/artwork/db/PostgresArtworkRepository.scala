@@ -40,8 +40,14 @@ private[artwork] object ArtworkRows:
       status: String,
       statusNote: Option[NonEmptyString],
       approvedBy: Option[EmployeeId],
-      approvedAt: Option[Instant]
+      approvedAt: Option[Instant],
+      sourceKind: String,
+      designId: Option[DesignId],
+      designSnapshotId: Option[DesignSnapshotId]
   ):
+    def sourceValue: ArtworkSource = sourceKind match
+      case "DesignStudio" => ArtworkSource.DesignStudio(designId.get, designSnapshotId)
+      case _              => ArtworkSource.CustomerUpload
     def ownerValue: ArtworkOwner = (ownerKind, ownerLineIndex) match
       case ("OrderLineRef", Some(line)) =>
         ArtworkOwner.OrderLineRef(SqlColumns.decoded("OrderId", OrderId(ownerRef)), line)
@@ -172,6 +178,10 @@ private[artwork] object ArtworkRows:
     case ArtworkStatus.OperatorApproved(by, at) => ("OperatorApproved", None, Some(by), Some(at))
     case other                                  => (other.toString, None, None, None)
 
+  def sourceColumns(s: ArtworkSource): (String, Option[DesignId], Option[DesignSnapshotId]) = s match
+    case ArtworkSource.CustomerUpload                 => ("CustomerUpload", None, None)
+    case ArtworkSource.DesignStudio(designId, snapId) => ("DesignStudio", Some(designId), snapId)
+
   def outcomeColumns(o: CheckOutcome): (String, Option[String]) = o match
     case CheckOutcome.Passed     => ("Passed", None)
     case CheckOutcome.Warning(d) => ("Warning", Some(d))
@@ -183,7 +193,7 @@ private[artwork] final class PostgresArtworkRepository(db: Database) extends Art
 
   private def select(using Frame) =
     sql"""SELECT id, owner_kind, owner_ref, owner_line_index, component_key, version_index, status, status_note,
-                 approved_by, approved_at
+                 approved_by, approved_at, source_kind, design_id, design_snapshot_id
           FROM artwork.submissions"""
 
   private def load(where: Sql.Fragment[Any])(using Frame): List[ArtworkSubmission] < Async =
@@ -225,7 +235,15 @@ private[artwork] final class PostgresArtworkRepository(db: Database) extends Art
           val revisions = NonEmptyChunk
             .fromIterableOption(revsBy.getOrElse(s.id, Nil))
             .getOrElse(throw new IllegalStateException(s"Artwork '${s.id.value}' has no revisions"))
-          ArtworkSubmission(s.id, s.ownerValue, s.componentKey, s.versionIndex, s.statusValue, revisions)
+          ArtworkSubmission(
+            s.id,
+            s.ownerValue,
+            s.componentKey,
+            s.versionIndex,
+            s.statusValue,
+            revisions,
+            s.sourceValue
+          )
         }
     }
 
@@ -241,20 +259,24 @@ private[artwork] final class PostgresArtworkRepository(db: Database) extends Art
     )
 
   override def save(s: ArtworkSubmission): Unit < Async =
-    val (kind, ref, line)      = ownerColumns(s.owner)
-    val (status, note, by, at) = statusColumns(s.status)
+    val (kind, ref, line)           = ownerColumns(s.owner)
+    val (status, note, by, at)      = statusColumns(s.status)
+    val (srcKind, designId, snapId) = sourceColumns(s.source)
     db.tx {
       for
         _ <- sql"""INSERT INTO artwork.submissions
                      (id, owner_kind, owner_ref, owner_line_index, component_key, version_index, status, status_note,
-                      approved_by, approved_at)
-                   VALUES (${s.id}, $kind, $ref, $line, ${s.componentKey}, ${s.versionIndex}, $status, $note, $by, $at)
+                      approved_by, approved_at, source_kind, design_id, design_snapshot_id)
+                   VALUES (${s.id}, $kind, $ref, $line, ${s.componentKey}, ${s.versionIndex}, $status, $note, $by, $at,
+                           $srcKind, $designId, $snapId)
                    ON CONFLICT (id) DO UPDATE SET
                      owner_kind = EXCLUDED.owner_kind, owner_ref = EXCLUDED.owner_ref,
                      owner_line_index = EXCLUDED.owner_line_index, component_key = EXCLUDED.component_key,
                      version_index = EXCLUDED.version_index, status = EXCLUDED.status,
                      status_note = EXCLUDED.status_note, approved_by = EXCLUDED.approved_by,
-                     approved_at = EXCLUDED.approved_at, updated_at = now()""".execute
+                     approved_at = EXCLUDED.approved_at, source_kind = EXCLUDED.source_kind,
+                     design_id = EXCLUDED.design_id, design_snapshot_id = EXCLUDED.design_snapshot_id,
+                     updated_at = now()""".execute
         // Revisions are immutable apart from a (re-)evaluated preflight report.
         _ <- Kyo.foreachDiscard(s.revisions.toList) { r =>
           val o  = r.file.original
