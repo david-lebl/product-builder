@@ -27,7 +27,7 @@ class CustomerNotificationsSpec extends Test[Any]:
       SampleShowcaseRuntime
         .make(
           notificationRenderer = new EmailNotificationRenderer(
-            BrandingSettings(accountUrl = Some("https://shop.test/#/account"))
+            BrandingSettings(storefrontUrl = Some("https://shop.test"))
           ),
           notificationSender = new RecordingSender(sent)
         )
@@ -104,7 +104,10 @@ class CustomerNotificationsSpec extends Test[Any]:
         val received = emailOf(mails.head)
         assert(received.subject == s"We received your order $number | PrintCraft Studio")
         assert(received.text.contains("Variable symbol") && received.text.contains("Account (IBAN)"))
-        assert(!received.text.contains("https://shop.test"), "guests have no account to link to")
+        val link = s"https://shop.test/#/order/${confirm.order.accessKey.get.value}"
+        // Guests have no account: every mail links to the order's own page instead.
+        assert(mails.forall(m => emailOf(m).text.contains(link) && !emailOf(m).text.contains("#/account")))
+        assert(received.text.contains("Keep this e-mail"))
         assert(emailOf(mails(3)).text.contains("Which paper finish do you prefer?"))
         assert(emailOf(mails.last).subject.contains("ready for pickup"))
     }
@@ -148,7 +151,10 @@ class CustomerNotificationsSpec extends Test[Any]:
           changes.recipient.address.raw == "lukas.dvorak@email.cz" &&
             emailOf(changes).text.contains("Please add 3 mm bleed.")
         )
-        assert(emailOf(changes).text.contains("odpovědí na tento e-mail"), "guests send the corrected file by e-mail")
+        assert(
+          emailOf(changes).text.contains("Nahrát upravený soubor: https://shop.test/#/order/demo-guest-order-0901"),
+          "guests upload the corrected file on their order's page"
+        )
         assert(emailOf(rejected).text.contains("This is a different product."))
     }
 

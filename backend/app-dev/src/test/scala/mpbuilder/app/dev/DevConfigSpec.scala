@@ -1,6 +1,7 @@
 package mpbuilder.app
 package dev
 
+import mpbuilder.notifications.OrderPage
 import kyo.*
 import kyo.test.Test
 import mpbuilder.platform.mail.SmtpSecurity
@@ -19,7 +20,7 @@ class DevConfigSpec extends Test[Any]:
         assert(cfg.companyRegistry == CompanyRegistryMode.Ares)
         assert(cfg.mail.mode == DevMailMode.Log)
         assert(cfg.mail.allowSuffixes.isEmpty)
-        assert(cfg.branding.accountUrl.isEmpty)
+        assert(cfg.branding.storefrontUrl.isEmpty)
         assert(cfg == MemoryConfig())
       }
     }
@@ -51,7 +52,7 @@ class DevConfigSpec extends Test[Any]:
 
         val s = smtpRes.value.get
         assert(s.mail.allowSuffixes == List("@local.test", "dev@example.com"))
-        assert(s.branding.accountUrl.contains("http://localhost:3000/#/account"))
+        assert(s.branding.orderUrl(OrderPage.Account).contains("http://localhost:3000/#/account"))
         assert(
           s.mail.mode == DevMailMode.Smtp(
             mpbuilder.platform.mail.SmtpConfig("localhost", 1025, SmtpSecurity.Plain, password = Some("dev-secret"))

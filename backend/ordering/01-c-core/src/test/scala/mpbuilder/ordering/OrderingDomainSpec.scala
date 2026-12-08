@@ -90,7 +90,9 @@ class OrderingDomainSpec extends Test[Any]:
     val orderRepo: OrderRepository < Sync =
       AtomicRef.init(Map.empty[OrderId, Order]).map { ref =>
         new OrderRepository:
-          override def findById(id: OrderId): Option[Order] < Async     = ref.get.map(_.get(id))
+          override def findById(id: OrderId): Option[Order] < Async                = ref.get.map(_.get(id))
+          override def findByAccessKey(key: OrderAccessKey): Option[Order] < Async =
+            ref.get.map(_.values.find(_.accessKey.contains(key)))
           override def search(filter: OrderFilter): List[Order] < Async =
             ref.get.map(all => OrderSearch(filter, all.values))
           override def save(order: Order): Unit < Async = ref.update(_ + (order.id -> order))
@@ -331,8 +333,9 @@ class OrderingDomainSpec extends Test[Any]:
       )
       val approvedCmd = unapprovedCmd.copy(orderId = OrderId.unsafe("ord-app"), invoiceApproved = true)
 
-      val rejected = Order.place(unapprovedCmd, now)
-      val accepted = Order.place(approvedCmd, now)
+      val key      = OrderAccessKey.unsafe("test-access-key-0001")
+      val rejected = Order.place(unapprovedCmd, now, key)
+      val accepted = Order.place(approvedCmd, now, key)
 
       // Lines net=1000 (tax 210), Shipping net=100 (tax 21) -> total tax=231, grand gross=1331
       assert(rejected == Left(OrderError.InvoiceNotAllowed(customerSnap.email)))
@@ -402,6 +405,40 @@ class OrderingDomainSpec extends Test[Any]:
           )
         }
       }
+    }
+
+    "guest orders get a link key that opens them; customers' orders get none" in {
+      val line     = sampleLine("l1", Currency.CZK, Money(500))
+      val guestCmd = PlaceOrderCmd(
+        orderId = OrderId.unsafe("ord-guest"),
+        orderNumber = OrderNumber.unsafe("ORD-2026-0010"),
+        customer = customerSnap.copy(customerId = None, segment = CustomerSegment.Individual, companyName = None),
+        billingAddress = address,
+        delivery = DeliverySelection.ShopPickup(NonEmptyString.unsafe("prague-hq")),
+        paymentMethod = PaymentMethod.BankTransferQR,
+        invoiceApproved = false,
+        lines = NonEmptyChunk.single(line)
+      )
+      val customerCmd =
+        guestCmd
+          .copy(orderId = OrderId.unsafe("ord-cust"), orderNumber = OrderNumber.unsafe("ORD-2026-0011"))
+          .copy(customer = customerSnap)
+      for
+        env      <- services
+        guest    <- env.orders.placeOrder(guestCmd)
+        customer <- env.orders.placeOrder(customerCmd)
+        key = guest.accessKey.get
+        opened  <- env.orders.getOrderByAccessKey(key)
+        unknown <- env.orders.getOrderByAccessKey(OrderAccessKey.unsafe("no-such-order-link-key")).either
+        other   <- env.orders.placeOrder(guestCmd.copy(orderId = OrderId.unsafe("ord-guest-2")))
+      yield
+        assert(opened.id == guest.id)
+        assert(customer.accessKey.isEmpty)
+        assert(unknown == Left(OrderError.OrderLinkNotFound))
+        // Keys are random and URL-safe: every guest order has its own.
+        assert(other.accessKey.exists(_ != key))
+        assert(OrderAccessKey(key.value).isSuccess)
+        assert(OrderAccessKey("too-short").isFailure && OrderAccessKey("has spaces in it okay?").isFailure)
     }
 
     "CheckoutOptionsService computes courier fees, honors FREESHIP / threshold / weight caps, and builds SPD QR payload" in {

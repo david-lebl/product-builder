@@ -8,6 +8,7 @@ import mpbuilder.artwork.ArtworkStoragePolicy
 import mpbuilder.shared.BlobStorage
 import mpbuilder.storefront.StorefrontFacade
 import mpbuilder.storefront.http.StorefrontRoutes
+import mpbuilder.storefront.http.api.StorefrontApi
 
 final case class HttpConfig(
     host: String = "0.0.0.0",
@@ -59,7 +60,7 @@ object ApiHttpServer:
   def maxRequestBytes(policy: ArtworkStoragePolicy): Int =
     (policy.uploadPartSize + RequestHeadroom).toBytes.min(Int.MaxValue.toLong).toInt
 
-  /** CORS covers browser preflights (`OPTIONS` before JSON POSTs and `Authorization`-bearing requests) for every
+  /** CORS covers browser preflights (`OPTIONS` before JSON POSTs, `Authorization`- and `X-Order-Key`-bearing requests) for every
     * route. Credentials are not used (bearer tokens travel in headers), which keeps `*` valid.
     */
   def serverConfig(cfg: HttpConfig, policy: ArtworkStoragePolicy): HttpServerConfig =
@@ -67,7 +68,12 @@ object ApiHttpServer:
       .host(cfg.host)
       .port(cfg.port)
       .maxContentLength(maxRequestBytes(policy))
-      .cors(HttpServerConfig.Cors(allowOrigin = cfg.corsOrigin, allowHeaders = Seq("Content-Type", "Authorization")))
+      .cors(
+        HttpServerConfig.Cors(
+          allowOrigin = cfg.corsOrigin,
+          allowHeaders = Seq("Content-Type", "Authorization", StorefrontApi.OrderKeyHeader)
+        )
+      )
       .openApi(
         "/openapi.json",
         ApiTitle,

@@ -187,7 +187,7 @@ trait StorefrontFacade:
 
   def listMyOrders(sessionToken: SessionToken): List[OrderView] < (Async & Abort[StorefrontError])
 
-  // ── Customer Self-Service (Addresses, Payment Re-view, Artwork Upload/Re-upload) ──
+  // ── Customer Self-Service (Addresses) ──────────────────────────────────────
 
   def updateMyAddresses(
       sessionToken: SessionToken,
@@ -196,9 +196,14 @@ trait StorefrontFacade:
       defaultShippingIndex: Option[Int]
   ): CustomerView < (Async & Abort[StorefrontError])
 
+  // ── Order Self-Service (own orders when signed in; guest orders by their e-mailed link) ──
+
+  /** One order the caller can open (see [[OrderAccess]]); an unknown link fails with `OrderLinkNotFound`. */
+  def getOrder(sessionToken: SessionToken, access: OrderAccess): OrderView < (Async & Abort[StorefrontError])
+
   def getOrderPaymentInstructions(
       sessionToken: SessionToken,
-      orderId: OrderId
+      access: OrderAccess
   ): PaymentInstructions < (Async & Abort[StorefrontError])
 
   /** Stages an upload of exactly `size` bytes owned by the session's shopper and says where to send them; the size
@@ -237,29 +242,32 @@ trait StorefrontFacade:
 
   def listOrderArtworks(
       sessionToken: SessionToken,
-      orderId: OrderId
+      access: OrderAccess
   ): List[ArtworkSubmissionView] < (Async & Abort[StorefrontError])
 
+  /** Claims `payload.file`'s staged uploads (the session's own) as an order line's artwork — a new revision when the
+    * component already has one. Until the order is accepted, or later when prepress asked for a corrected file.
+    */
   def uploadOrderLineArtwork(
       sessionToken: SessionToken,
-      orderId: OrderId,
+      access: OrderAccess,
       lineIndex: Int,
       componentKey: ComponentKey,
       payload: ArtworkUploadPayload
   ): ArtworkSubmissionView < (Async & Abort[StorefrontError])
 
-  /** Customer edits the production instructions of one of their order lines (until the order is accepted). */
-  def updateMyOrderLineProductionNote(
+  /** Sets or clears the production instructions of one of the order's lines (until the order is accepted). */
+  def updateOrderLineProductionNote(
       sessionToken: SessionToken,
-      orderId: OrderId,
+      access: OrderAccess,
       lineId: OrderLineId,
       note: Option[String]
   ): OrderView < (Async & Abort[StorefrontError])
 
-  /** Claims `payload.file`'s staged uploads as a new revision of one of the customer's order artworks. */
+  /** Claims `payload.file`'s staged uploads (the session's own) as a new revision of one of the order's artworks. */
   def reuploadOrderArtwork(
       sessionToken: SessionToken,
-      orderId: OrderId,
+      access: OrderAccess,
       artworkId: ArtworkId,
       payload: ArtworkUploadPayload
   ): ArtworkSubmissionView < (Async & Abort[StorefrontError])
@@ -853,14 +861,20 @@ final class StorefrontFacadeLive(
         .mapAbort(StorefrontError.CustomerFailure.apply)
     yield updated
 
+  override def getOrder(
+      sessionToken: SessionToken,
+      access: OrderAccess
+  ): OrderView < (Async & Abort[StorefrontError]) =
+    openOrder(sessionToken, access).map(_.order)
+
   override def getOrderPaymentInstructions(
       sessionToken: SessionToken,
-      orderId: OrderId
+      access: OrderAccess
   ): PaymentInstructions < (Async & Abort[StorefrontError]) =
     for
-      customer <- requireCustomer(sessionToken)
-      order    <- loadOwnedOrder(customer.id, orderId)
-      (_, dueOpt) = invoiceEligibility(Some(customer))
+      opened <- openOrder(sessionToken, access)
+      order       = opened.order
+      (_, dueOpt) = invoiceEligibility(opened.owner)
       instr <- checkoutOptionsService.generatePaymentInstructions(
         orderNumber = order.orderNumber,
         method = order.payment.method,
@@ -942,27 +956,28 @@ final class StorefrontFacadeLive(
 
   override def listOrderArtworks(
       sessionToken: SessionToken,
-      orderId: OrderId
+      access: OrderAccess
   ): List[ArtworkSubmissionView] < (Async & Abort[StorefrontError]) =
     for
-      customer <- requireCustomer(sessionToken)
-      order    <- loadOwnedOrder(customer.id, orderId)
-      byIdx    <- Effects.traverse(order.lines.toList.zipWithIndex) { case (_, idx) =>
+      opened <- openOrder(sessionToken, access)
+      orderId = opened.order.id
+      byIdx <- Effects.traverse(opened.order.lines.toList.indices.toList) { idx =>
         artworkService.listByOwner(ArtworkOwner.OrderLineRef(orderId, idx))
       }
     yield byIdx.flatten
 
   override def uploadOrderLineArtwork(
       sessionToken: SessionToken,
-      orderId: OrderId,
+      access: OrderAccess,
       lineIndex: Int,
       componentKey: ComponentKey,
       payload: ArtworkUploadPayload
   ): ArtworkSubmissionView < (Async & Abort[StorefrontError]) =
     for
-      customer <- requireCustomer(sessionToken)
-      order    <- loadOwnedOrder(customer.id, orderId)
-      _        <- Effects.failUnless(order.status.allowsCustomerArtworkUpload)(
+      opened <- openOrder(sessionToken, access)
+      order   = opened.order
+      orderId = order.id
+      _ <- Effects.failUnless(order.status.allowsCustomerArtworkUpload)(
         StorefrontError.OrderAlreadyAcceptedForArtwork(orderId, order.status)
       )
       line <- order.lines
@@ -974,7 +989,7 @@ final class StorefrontFacadeLive(
       existingOpt = existingList.find(_.componentKey == componentKey)
       res <- existingOpt match
         case Some(existing) =>
-          reuploadOrderArtwork(sessionToken, orderId, existing.id, payload)
+          reviseOrderArtwork(opened, existing.id, payload)
         case None =>
           val comp     = line.product.component(componentKey)
           val expPages = line.product.expectedArtworkPages(componentKey)
@@ -992,8 +1007,8 @@ final class StorefrontFacadeLive(
                   file = payload.file,
                   extractedSpecs = payload.extractedSpecs(trimSize, pageCnt),
                   requirement = Some(req),
-                  uploader = uploaderOf(Some(customer)),
-                  uploadedBy = customerUploads(customer)
+                  uploader = opened.uploader,
+                  uploadedBy = opened.uploadedBy
                 )
               )
               .mapAbort(StorefrontError.ArtworkFailure.apply)
@@ -1003,39 +1018,46 @@ final class StorefrontFacadeLive(
           yield view
     yield res
 
-  override def updateMyOrderLineProductionNote(
+  override def updateOrderLineProductionNote(
       sessionToken: SessionToken,
-      orderId: OrderId,
+      access: OrderAccess,
       lineId: OrderLineId,
       note: Option[String]
   ): OrderView < (Async & Abort[StorefrontError]) =
     for
-      customer <- requireCustomer(sessionToken)
-      order    <- loadOwnedOrder(customer.id, orderId)
-      actor = OrderActor.Customer(Some(customer.id), order.customer.fullName)
+      opened <- openOrder(sessionToken, access)
+      order = opened.order
+      actor = OrderActor.Customer(order.customer.customerId, order.customer.fullName)
       updated <- orderService
-        .updateLineProductionNote(orderId, lineId, note, actor)
+        .updateLineProductionNote(order.id, lineId, note, actor)
         .mapAbort(StorefrontError.OrderFailure.apply)
     yield updated
 
   override def reuploadOrderArtwork(
       sessionToken: SessionToken,
-      orderId: OrderId,
+      access: OrderAccess,
       artworkId: ArtworkId,
       payload: ArtworkUploadPayload
   ): ArtworkSubmissionView < (Async & Abort[StorefrontError]) =
+    openOrder(sessionToken, access).map(reviseOrderArtwork(_, artworkId, payload))
+
+  /** A new revision of one of `opened`'s artworks: before acceptance, or later when prepress asked for a new file. */
+  private def reviseOrderArtwork(
+      opened: OpenedOrder,
+      artworkId: ArtworkId,
+      payload: ArtworkUploadPayload
+  ): ArtworkSubmissionView < (Async & Abort[StorefrontError]) =
+    val order = opened.order
     for
-      customer <- requireCustomer(sessionToken)
-      order    <- loadOwnedOrder(customer.id, orderId)
       existing <- artworkService.getById(artworkId).mapAbort(StorefrontError.ArtworkFailure.apply)
       _        <- existing.owner match
-        case ArtworkOwner.OrderLineRef(oid, _) if oid == orderId => Kyo.unit
-        case _                                                   => Abort.fail(StorefrontError.OrderNotOwned(orderId))
+        case ArtworkOwner.OrderLineRef(oid, _) if oid == order.id => Kyo.unit
+        case _                                                    => Abort.fail(StorefrontError.OrderNotOwned(order.id))
       needsRevision = existing.status match
         case ArtworkStatus.ChangesRequested(_) | ArtworkStatus.PreflightFailed => true
         case _                                                                 => false
       canUpload = order.status.allowsCustomerArtworkUpload || (!order.status.isTerminal && needsRevision)
-      _ <- Effects.failUnless(canUpload)(StorefrontError.OrderAlreadyAcceptedForArtwork(orderId, order.status))
+      _ <- Effects.failUnless(canUpload)(StorefrontError.OrderAlreadyAcceptedForArtwork(order.id, order.status))
       lineOpt = existing.owner match
         case ArtworkOwner.OrderLineRef(_, idx) => order.lines.lift(idx)
         case _                                 => None
@@ -1055,8 +1077,8 @@ final class StorefrontFacadeLive(
             file = payload.file,
             extractedSpecs = payload.extractedSpecs(trimSize, pageCnt),
             requirement = Some(req),
-            uploader = uploaderOf(Some(customer)),
-            uploadedBy = customerUploads(customer)
+            uploader = opened.uploader,
+            uploadedBy = opened.uploadedBy
           )
         )
         .mapAbort(StorefrontError.ArtworkFailure.apply)
@@ -1086,6 +1108,29 @@ final class StorefrontFacadeLive(
     normalized match
       case Right(s)     => s
       case Left(reason) => Abort.fail(StorefrontError.CustomerFailure(CustomerError.InvalidCompanyIdentifier(reason)))
+
+  /** An order the caller opened, with who acts on it: uploads are the session shopper's, made with their limits. */
+  private final case class OpenedOrder(ctx: ShopperContext, order: OrderView):
+    /** The signed-in customer when the order is theirs; `None` for a guest order (even when opened signed in). */
+    def owner: Option[CustomerView] = ctx.customer.filter(c => order.customer.customerId.contains(c.id))
+    def uploader: Uploader          = uploaderOf(ctx.customer)
+    def uploadedBy: UploadOwner     = UploadOwner.Shopper(ctx.shopper)
+
+  /** Opens the order `access` names: one of the signed-in customer's own orders, or the guest order of a link (any
+    * storefront session may follow a link; holding it is the authorisation).
+    */
+  private def openOrder(
+      sessionToken: SessionToken,
+      access: OrderAccess
+  ): OpenedOrder < (Async & Abort[StorefrontError]) =
+    resolve(sessionToken).map { ctx =>
+      val order: OrderView < (Async & Abort[StorefrontError]) = access match
+        case OrderAccess.Mine(orderId) =>
+          ctx.customer.orFail(StorefrontError.NotACustomerSession).map(c => loadOwnedOrder(c.id, orderId))
+        case OrderAccess.Link(key) =>
+          orderService.getOrderByAccessKey(key).mapAbort(StorefrontError.OrderFailure.apply)
+      order.map(OpenedOrder(ctx, _))
+    }
 
   private def loadOwnedOrder(customerId: CustomerId, orderId: OrderId): OrderView < (Async & Abort[StorefrontError]) =
     for
@@ -1321,10 +1366,6 @@ final class StorefrontFacadeLive(
 
   private def uploaderOf(customer: Option[CustomerView]): Uploader =
     if customer.exists(_.isActiveB2b) then Uploader.B2b else Uploader.Standard
-
-  /** The owner of a signed-in customer's staged uploads. */
-  private def customerUploads(customer: CustomerView): UploadOwner =
-    UploadOwner.Shopper(Shopper.Customer(customer.id))
 
   private def cartLine(shopper: Shopper, lineId: OrderLineId): CartLine < (Async & Abort[StorefrontError]) =
     cartService

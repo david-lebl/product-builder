@@ -26,6 +26,7 @@ object StorefrontApp:
       catalogUI    <- CatalogView.render(state, designStudioHref)
       detailPreset <- Signal.initRef[Option[PresetId]](None)
       accountUI    <- AccountView.render(state)
+      orderLinkUI = OrderLinkView.render(state)
       cartDrawerUI <- CartDrawer.render(state)
       authModalUI  <- AuthModal.render(state)
     yield
@@ -82,7 +83,8 @@ object StorefrontApp:
                 checkoutOpt match
                   case Some(sess) => CheckoutView.render(state, sess)
                   case None       => catalogUI
-              case AppRoute.Account => accountUI
+              case AppRoute.Account      => accountUI
+              case AppRoute.OrderLink(_) => orderLinkUI
           }
         ),
         // Footer

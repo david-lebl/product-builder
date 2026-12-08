@@ -234,6 +234,20 @@ class OrderingRepositoryContractSpec extends Test[Any]:
         }
       }
 
+      "guest orders are found by their link key, and only by it" in {
+        val guest = orders.find(_.accessKey.isDefined).get
+        for
+          repo    <- fresh.map(_.orders)
+          _       <- Kyo.foreachDiscard(orders)(repo.save)
+          found   <- repo.findByAccessKey(guest.accessKey.get)
+          unknown <- repo.findByAccessKey(OrderAccessKey.unsafe("no-such-order-link-key"))
+        yield {
+          assert(found.contains(guest))
+          assert(unknown.isEmpty)
+          assert(orders.filter(_.customer.customerId.isDefined).forall(_.accessKey.isEmpty))
+        }
+      }
+
       "delivery settings: pickup locations, couriers per currency, bank accounts" in {
         val loc = SampleDeliveryCatalog.pickupLocations.head
         for

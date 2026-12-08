@@ -8,14 +8,14 @@ import kyo.test.*
 class EmailNotificationRendererSpec extends Test[Any]:
 
   private val branding =
-    BrandingSettings(shopName = "PrintCraft Studio", accountUrl = Some("https://shop.test/#/account"))
+    BrandingSettings(shopName = "PrintCraft Studio", storefrontUrl = Some("https://shop.test"))
   private val renderer = new EmailNotificationRenderer(branding)
 
   private def emailRecipient(lang: Language, name: String = "Alice Novak"): Recipient =
     Recipient(name, lang, RecipientAddress.Email(EmailAddress.unsafe("alice@example.com")))
 
-  private val accountOrder = OrderRef("ORD-2026-0042", hasAccount = true)
-  private val guestOrder   = OrderRef("ORD-2026-0043", hasAccount = false)
+  private val accountOrder = OrderRef("ORD-2026-0042", OrderPage.Account)
+  private val guestOrder   = OrderRef("ORD-2026-0043", OrderPage.Guest("guest-order-link-key-43"))
 
   private val samplePickup = PickupPlace("Prague Flagship", "Spálená 12, Praha", Some("Mon–Fri 9–18"))
 
@@ -84,7 +84,7 @@ class EmailNotificationRendererSpec extends Test[Any]:
       val malicious = """<script>alert("xss" & 'boom')</script>"""
       val recipient = emailRecipient(Language.En, name = """Bob <b>"Admin"</b> & Co""")
       val content   = NotificationContent.OrderOnHold(accountOrder, malicious)
-      val custom    = BrandingSettings(shopName = "Print & <Craft>", accountUrl = Some("https://shop.test/?a=1&b=2"))
+      val custom    = BrandingSettings(shopName = "Print & <Craft>", storefrontUrl = Some("https://shop.test/?a=1&b=2"))
       val mail      = EmailTemplates.render(content, recipient, custom)
 
       assert(!mail.html.contains("<script>"), "raw <script> must not appear in HTML")
@@ -94,21 +94,49 @@ class EmailNotificationRendererSpec extends Test[Any]:
       assert(mail.html.contains("https://shop.test/?a=1&amp;b=2"))
     }
 
-    "shows the accountUrl button only when order.hasAccount is true and branding.accountUrl is defined" in {
-      val url       = "https://shop.test/#/account"
-      val withUrl   = BrandingSettings(accountUrl = Some(url))
-      val noUrl     = BrandingSettings(accountUrl = None)
+    "links account orders to My account and guest orders to their own page, only with a storefront URL" in {
+      val withUrl   = BrandingSettings(storefrontUrl = Some("https://shop.test/"))
+      val noUrl     = BrandingSettings(storefrontUrl = None)
       val recipient = emailRecipient(Language.En)
+      val account   = "https://shop.test/#/account"
+      val guest     = "https://shop.test/#/order/guest-order-link-key-43"
 
       val m1 = EmailTemplates.render(NotificationContent.OrderAccepted(accountOrder), recipient, withUrl)
       val m2 = EmailTemplates.render(NotificationContent.OrderAccepted(guestOrder), recipient, withUrl)
       val m3 = EmailTemplates.render(NotificationContent.OrderAccepted(accountOrder), recipient, noUrl)
       val m4 = EmailTemplates.render(NotificationContent.OrderAccepted(guestOrder), recipient, noUrl)
 
-      assert(m1.text.contains(url) && m1.html.contains(url))
-      assert(!m2.text.contains(url) && !m2.html.contains(url))
-      assert(!m3.text.contains(url) && !m3.html.contains(url))
-      assert(!m4.text.contains(url) && !m4.html.contains(url))
+      assert(m1.text.contains(account) && m1.html.contains(account) && !m1.text.contains("#/order/"))
+      assert(m2.text.contains(guest) && m2.html.contains(guest) && !m2.text.contains(account))
+      assert(!m3.text.contains("https://") && !m3.html.contains("shop.test"))
+      assert(!m4.text.contains("https://") && !m4.html.contains("shop.test"))
+    }
+
+    "a guest's order mail says to keep its private link; their artwork request links to the upload page" in {
+      val withUrl  = BrandingSettings(storefrontUrl = Some("https://shop.test"))
+      val noUrl    = BrandingSettings(storefrontUrl = None)
+      val received = (order: OrderRef) =>
+        NotificationContent.OrderReceived(
+          order,
+          List(OrderLineSummary("Flyers", 100, 1)),
+          Money(BigDecimal("100")),
+          Currency.CZK,
+          DeliveryInfo.Pickup(samplePickup),
+          PaymentInfo.Card
+        )
+      val changes = NotificationContent.ArtworkChangesRequested(guestOrder, "Flyers", "Missing bleed")
+
+      val guestMail   = EmailTemplates.render(received(guestOrder), emailRecipient(Language.En), withUrl)
+      val accountMail = EmailTemplates.render(received(accountOrder), emailRecipient(Language.En), withUrl)
+      val guestCs     = EmailTemplates.render(received(guestOrder), emailRecipient(Language.Cs), withUrl)
+      val linked      = EmailTemplates.render(changes, emailRecipient(Language.En), withUrl)
+      val unlinked    = EmailTemplates.render(changes, emailRecipient(Language.En), noUrl)
+
+      assert(guestMail.text.contains("Keep this e-mail") && !accountMail.text.contains("Keep this e-mail"))
+      assert(guestCs.text.contains("uschovejte"))
+      assert(linked.text.contains("Upload a corrected file: https://shop.test/#/order/guest-order-link-key-43"))
+      assert(!linked.text.contains("replying to this e-mail"))
+      assert(unlinked.text.contains("replying to this e-mail"))
     }
 
     "fails with UnsupportedChannel for non-email recipients" in {

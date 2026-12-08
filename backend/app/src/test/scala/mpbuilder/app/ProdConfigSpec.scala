@@ -1,5 +1,6 @@
 package mpbuilder.app
 
+import mpbuilder.notifications.OrderPage
 import kyo.*
 import kyo.test.Test
 import mpbuilder.platform.mail.SmtpSecurity
@@ -22,7 +23,7 @@ class ProdConfigSpec extends Test[Any]:
         assert(cfg.blobs == BlobConfig(BlobStorageMode.File(Paths.get("./data/blobs"))))
         assert(cfg.mail.mode == ProdMailMode.Log)
         assert(cfg.mail.allowSuffixes.isEmpty)
-        assert(cfg.branding.accountUrl.isEmpty)
+        assert(cfg.branding.storefrontUrl.isEmpty)
       }
     }
 
@@ -57,7 +58,7 @@ class ProdConfigSpec extends Test[Any]:
         assert(cfg.mail.envelope.from.email.value == "orders@staging.example.com")
         assert(cfg.mail.envelope.from.name.contains("PrintCraft Staging"))
         assert(cfg.mail.envelope.replyTo.isEmpty)
-        assert(cfg.branding.accountUrl.isEmpty)
+        assert(cfg.branding.storefrontUrl.isEmpty)
         cfg.mail.mode match
           case ProdMailMode.Smtp(smtp) =>
             assert(smtp.host == "smtp.resend.com")
@@ -75,10 +76,10 @@ class ProdConfigSpec extends Test[Any]:
       }
     }
 
-    "populates branding accountUrl from STOREFRONT_URL" in {
+    "populates branding storefrontUrl from STOREFRONT_URL" in {
       val env = baseEnv + ("STOREFRONT_URL" -> "https://staging.example.com/")
       Abort.run[String](ProdConfig.fromEnv(env)).map { res =>
-        assert(res.value.get.branding.accountUrl.contains("https://staging.example.com/#/account"))
+        assert(res.value.get.branding.orderUrl(OrderPage.Account).contains("https://staging.example.com/#/account"))
       }
     }
 

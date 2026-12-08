@@ -170,8 +170,6 @@ object ConfigReaders:
       )
     )
 
-  /** `STOREFRONT_URL` → the account link in customer e-mails. */
+  /** `STOREFRONT_URL` → the order links in customer e-mails (*My account*, or a guest order's own page). */
   def branding(using Frame): EnvReader[BrandingSettings] =
-    EnvReader.optional[String]("STOREFRONT_URL").map { url =>
-      BrandingSettings(accountUrl = url.map(u => s"${u.stripSuffix("/")}/#/account"))
-    }
+    EnvReader.optional[String]("STOREFRONT_URL").map(url => BrandingSettings(storefrontUrl = url))

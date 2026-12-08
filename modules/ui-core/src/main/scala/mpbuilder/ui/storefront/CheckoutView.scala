@@ -962,8 +962,17 @@ object CheckoutView:
           Style.row.flexWrap(FlexWrap.wrap).gap(10.px).padding(12.px, 0.px, 0.px, 0.px).borderTop(1.px, Palette.border)
         )(
           button.cssClass("mp-btn mp-btn-primary").onClick(state.openBuilder())(state.i18n.t("confirm-btn-new")),
-          button.cssClass("mp-btn mp-btn-secondary").onClick(state.openAccount)(state.i18n.t("confirm-btn-orders"))
-        )
+          // A guest follows the order through its own page (the link e-mailed with it), customers in their account.
+          conf.order.accessKey match
+            case Some(key) =>
+              button
+                .cssClass("mp-btn mp-btn-secondary")
+                .onClick(state.navigate(AppRoute.OrderLink(key)))(state.i18n.t("confirm-btn-order-link"))
+            case None =>
+              button.cssClass("mp-btn mp-btn-secondary").onClick(state.openAccount)(state.i18n.t("confirm-btn-orders"))
+        ),
+        if conf.order.accessKey.isDefined then p(state.i18n.t("confirm-order-link-note")).style(mutedText.margin(0.px))
+        else UI.empty
       )
     )
 

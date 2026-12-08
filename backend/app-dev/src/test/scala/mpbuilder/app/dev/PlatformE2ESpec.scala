@@ -361,6 +361,71 @@ class PlatformE2ESpec extends Test[Any]:
         assert(boPre._2.contains("*"))
     }
 
+    "a guest order opens over HTTP by its link secret in the X-Order-Key header".timeout(2.minutes) in {
+      def nes(v: String)                                                  = NonEmptyString.unsafe(v)
+      def rawStatus(c: Clients, token: SessionToken, key: Option[String]) = Sync.defer {
+        val base = JHttpRequest
+          .newBuilder(URI.create(c.baseUrl + StorefrontApi.path("order-link")))
+          .header("Authorization", s"Bearer ${token.value}")
+        val req = key.fold(base)(k => base.header(StorefrontApi.OrderKeyHeader, k)).GET().build()
+        JHttpClient.newHttpClient().send(req, JHttpResponse.BodyHandlers.discarding()).statusCode()
+      }
+      def preflight(c: Clients) = Sync.defer {
+        val req = JHttpRequest
+          .newBuilder(URI.create(c.baseUrl + StorefrontApi.path("order-link")))
+          .method("OPTIONS", JHttpRequest.BodyPublishers.noBody())
+          .header("Origin", "http://localhost:3000")
+          .header("Access-Control-Request-Method", "GET")
+          .header("Access-Control-Request-Headers", "authorization,x-order-key")
+          .build()
+        val res = JHttpClient.newHttpClient().send(req, JHttpResponse.BodyHandlers.discarding())
+        (res.statusCode(), Option(res.headers().firstValue("Access-Control-Allow-Headers").orElse(null)))
+      }
+      for
+        rt    <- DevRuntime.memory(memoryCfg)
+        c     <- serve(rt)
+        cat   <- c.sf.getCatalog
+        guest <- c.sf.startSession.map(_.token)
+        bc   = cat.categories(SampleCatalog.businessCardsId)
+        item = QuickOrderItem(
+          StorefrontTranslators.presetToConfigureCmd(ConfigurationId.unsafe("cfg-link"), bc.id, bc.presets.head),
+          Currency.CZK
+        )
+        confirm <- c.sf.submitCheckout(
+          guest,
+          SubmitCheckoutCmd(
+            source = CheckoutSource.QuickSingleLine(item),
+            customer = OrderCustomerSnapshot(
+              customerId = None,
+              segment = CustomerSegment.Individual,
+              fullName = nes("Eva Link"),
+              email = EmailAddress.unsafe("eva@example.com")
+            ),
+            billingAddress = Address(nes("Spálená 12"), nes("Praha"), nes("11000"), nes("CZ")),
+            deliveryChoice = DeliveryOptionChoice.ShopPickup(SampleDeliveryCatalog.shopPragueId),
+            paymentMethod = PaymentMethod.BankTransferQR
+          )
+        )
+        key = confirm.order.accessKey.get
+        // Opened later from the e-mail, in another browser: a new guest session.
+        other   <- c.sf.startSession.map(_.token)
+        opened  <- c.sf.getOrder(other, OrderAccess.Link(key))
+        instr   <- c.sf.getOrderPaymentInstructions(other, OrderAccess.Link(key))
+        arts    <- c.sf.listOrderArtworks(other, OrderAccess.Link(key))
+        unknown <- c.sf.getOrder(other, OrderAccess.Link(OrderAccessKey.unsafe("not-the-right-order-key"))).either
+        noKey   <- rawStatus(c, other, None)
+        badKey  <- rawStatus(c, other, Some("short"))
+        okKey   <- rawStatus(c, other, Some(key.value))
+        pre     <- preflight(c)
+      yield
+        assert(opened.id == confirm.order.id)
+        assert(instr.isInstanceOf[PaymentInstructions.BankTransferQR])
+        assert(arts.isEmpty)
+        assert(unknown == Left(StorefrontError.OrderFailure(OrderError.OrderLinkNotFound)))
+        assert(noKey == 404 && badKey == 404 && okKey == 200)
+        assert(pre._1 / 100 == 2 && pre._2.exists(_.toLowerCase.contains("x-order-key")))
+    }
+
     "company registry lookups round-trip over HTTP with typed errors (offline registry)".timeout(2.minutes) in {
       def status(c: Clients, path: String, token: SessionToken) = Sync.defer {
         val req = JHttpRequest

@@ -159,11 +159,13 @@ class StorefrontUiSpec extends Test[Any]:
         AppRoute.Builder(None, None),
         AppRoute.Builder(Some(catId), None),
         AppRoute.Builder(Some(catId), Some(presetId)),
-        AppRoute.Account
+        AppRoute.Account,
+        AppRoute.OrderLink(OrderAccessKey.unsafe("demo-guest-order-0901"))
       )
       assert(routes.forall(r => AppRoute.fromHash(AppRoute.toHash(r)).contains(r)))
       assert(AppRoute.fromHash("").contains(AppRoute.Catalog))
       assert(AppRoute.fromHash("#/").contains(AppRoute.Catalog))
+      assert(AppRoute.fromHash("#/order/short").isEmpty, "a malformed order key is no route")
     }
 
     "i18n bundles render EN and CS cleanly without missing-key markers and switch reactively" in {
@@ -894,7 +896,7 @@ class StorefrontUiSpec extends Test[Any]:
           // Open payment modal for first order (if any) and test artwork reupload if seeded
           orders <- state.orders.get
           _      <- orders.headOption match
-            case Some(o) => I18n.let(appI18n.handle)(state.openPaymentInstructions(o))
+            case Some(o) => I18n.let(appI18n.handle)(state.openPaymentInstructions(o, OrderAccess.Mine(o.id)))
             case None    => Kyo.unit
           artMap <- state.orderArtworks.get
           ui     <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
@@ -1258,7 +1260,13 @@ class StorefrontUiSpec extends Test[Any]:
             .flatMap(o => arts0.getOrElse(o.id, Nil).map(o -> _))
             .headOption
           (order, art) = target.getOrElse(throw new AssertionError("a seeded editable order with artwork"))
-          slot         = OrderArtworkSlot.Revision(order.id, art.id, art.latestRevision.extractedSpecs.trimSize, None)
+          slot         =
+            OrderArtworkSlot.Revision(
+              OrderAccess.Mine(order.id),
+              art.id,
+              art.latestRevision.extractedSpecs.trimSize,
+              None
+            )
           _ <- state.orderUploads
             .zone(slot)
             .pick(ArtworkComponents.demoPrintReadyFile(art.componentKey, art.latestRevision.extractedSpecs.trimSize))
@@ -1268,6 +1276,65 @@ class StorefrontUiSpec extends Test[Any]:
         yield {
           assert(status == UploadState.Done)
           assert(arts1.getOrElse(order.id, Nil).find(_.id == art.id).exists(_.revisionCount == art.revisionCount + 1))
+        }
+      }
+    }
+
+    "A guest opens their order from the e-mailed link without signing in and re-uploads its artwork there" in {
+      import mpbuilder.ui.components.ArtworkComponents
+      import mpbuilder.ui.files.UploadState
+
+      withClient { client =>
+        val key = OrderAccessKey.unsafe("demo-guest-order-0901")
+        for
+          i18n  <- Translations.init(Language.En)
+          state <- I18n.let(i18n.handle)(
+            StorefrontState.init(client, i18n, initialRoute = AppRoute.OrderLink(key))(
+              TestFiles.storefront(client),
+              TestFiles.links
+            )
+          )
+          _      <- state.settled
+          loaded <- state.linkedOrder.get
+          (order, art) = loaded match
+            case LinkedOrder.Loaded(_, o, arts) => (o, arts.head)
+            case other                          => throw new AssertionError(s"linked order not loaded: $other")
+          ui     <- I18n.let(i18n.handle)(StorefrontApp.render(state))
+          enHtml <- renderHtml(ui, i18n)
+          _      <- I18n.let(i18n.handle)(state.setLanguage(Language.Cs))
+          csHtml <- renderHtml(ui, i18n)
+          slot = OrderArtworkSlot.Revision(
+            OrderAccess.Link(key),
+            art.id,
+            art.latestRevision.extractedSpecs.trimSize,
+            None
+          )
+          _ <- state.orderUploads
+            .zone(slot)
+            .pick(ArtworkComponents.demoPrintReadyFile(art.componentKey, art.latestRevision.extractedSpecs.trimSize))
+          _      <- state.settled
+          status <- state.orderUploads.stateOf(slot).current
+          after  <- state.linkedOrder.get
+          // A wrong key shows the invalid-link page, not someone's order.
+          _ <- I18n.let(i18n.handle)(state.navigate(AppRoute.OrderLink(OrderAccessKey.unsafe("not-a-real-order-key"))))
+          _ <- state.settled
+          invalid  <- state.linkedOrder.get
+          badHtml  <- renderHtml(ui, i18n)
+          signedIn <- state.authSession.current
+        yield {
+          assert(signedIn.isEmpty, "the link works for a guest session")
+          assert(order.orderNumber.value == "ORD-2026-0901")
+          assert(enHtml.contains("Order ORD-2026-0901") && enHtml.contains("Private order link"))
+          assert(enHtml.contains(order.customer.email.value))
+          assert(csHtml.contains("Objednávka ORD-2026-0901") && csHtml.contains("Soukromý odkaz na objednávku"))
+          assert(!enHtml.contains("‹") && !csHtml.contains("‹") && !csHtml.contains("›"))
+          assert(status == UploadState.Done)
+          assert(after match
+            case LinkedOrder.Loaded(_, _, arts) =>
+              arts.find(_.id == art.id).exists(_.revisionCount == art.revisionCount + 1)
+            case _ => false)
+          assert(invalid == LinkedOrder.NotFound)
+          assert(badHtml.contains("Tento odkaz na objednávku není platný") && !badHtml.contains("ORD-2026-0901"))
         }
       }
     }

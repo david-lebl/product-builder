@@ -448,17 +448,17 @@ class BackofficeFacadeSpec extends Test[Any]:
         // 2. View payment instructions for unpaid order ord-seed-0902
         orders <- sf.listMyOrders(tok)
         ord2 = orders.find(_.id == OrderId.unsafe("ord-seed-0902")).get
-        instr <- sf.getOrderPaymentInstructions(tok, ord2.id)
+        instr <- sf.getOrderPaymentInstructions(tok, OrderAccess.Mine(ord2.id))
         instrOk = instr match
           case PaymentInstructions.InvoiceScheduled(due, ref)            => due > 0 && ref.value.nonEmpty
           case PaymentInstructions.BankTransferQR(_, _, _, _, amt, _, _) => amt == ord2.totals.grandTotalGross
           case PaymentInstructions.CardPending(_, msg)                   => msg.nonEmpty
 
         // 3. List order artworks and re-upload corrected revision for ChangesRequested artwork
-        arts0 <- sf.listOrderArtworks(tok, ord2.id)
+        arts0 <- sf.listOrderArtworks(tok, OrderAccess.Mine(ord2.id))
         art0 = arts0.head
         upload <- UploadFixtures.pdfPayload(sf, tok, "printshoppro-a5-flyers-cmyk-v2.pdf", pageCount = None)
-        art1   <- sf.reuploadOrderArtwork(tok, ord2.id, art0.id, upload)
+        art1   <- sf.reuploadOrderArtwork(tok, OrderAccess.Mine(ord2.id), art0.id, upload)
       yield {
         assert(updated.billingAddress.street.value == "Na Příkopě 22")
         assert(updated.shippingAddresses.size == 2)

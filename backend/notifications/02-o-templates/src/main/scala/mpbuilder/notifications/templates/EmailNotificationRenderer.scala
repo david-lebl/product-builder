@@ -4,11 +4,20 @@ import mpbuilder.notifications.*
 import mpbuilder.shared.*
 import kyo.*
 
-/** Store branding and customer portal link used when rendering e-mail templates. */
+/** Store branding used when rendering e-mail templates. `storefrontUrl` (the storefront's public base URL) turns
+  * on the links to the customer's order; without it mails carry no links.
+  */
 final case class BrandingSettings(
     shopName: String = "PrintCraft Studio",
-    accountUrl: Option[String] = None
-)
+    storefrontUrl: Option[String] = None
+):
+  /** The storefront page following the order: *My account*, or a guest order's own page (`#/order/<key>`). */
+  def orderUrl(page: OrderPage): Option[String] =
+    storefrontUrl.map(_.stripSuffix("/")).map { base =>
+      page match
+        case OrderPage.Account    => s"$base/#/account"
+        case OrderPage.Guest(key) => s"$base/#/order/$key"
+    }
 
 /** [[NotificationRenderer]] adapter for [[NotificationChannel.Email]] in English and Czech. */
 final class EmailNotificationRenderer(branding: BrandingSettings = BrandingSettings()) extends NotificationRenderer:
@@ -65,7 +74,11 @@ object EmailTemplates:
     val L                                  = labels(lang)
     def money(m: Money, c: Currency)       = MoneyFormat(m, c, lang)
     def link(order: OrderRef): List[Block] =
-      branding.accountUrl.filter(_ => order.hasAccount).map(url => Block.Button(L.viewOrder, url)).toList
+      branding.orderUrl(order.page).map(url => Block.Button(L.viewOrder, url)).toList
+    // A guest's link is the only way back to the order: say so, and that it opens the order for anyone holding it.
+    def keepLink(order: OrderRef): List[Block] = order.page match
+      case _: OrderPage.Guest if branding.storefrontUrl.isDefined => List(Block.Para(L.keepLink))
+      case _                                                      => Nil
     def isCs = lang == Language.Cs
 
     content match
@@ -125,7 +138,7 @@ object EmailTemplates:
             ),
             Block.Table(rows, total = Some(L.totalInclVat -> money(total, currency))),
             deliveryBlock
-          ) ++ paymentBlocks ++ link(order)
+          ) ++ paymentBlocks ++ keepLink(order) ++ link(order)
         )
 
       case NotificationContent.PaymentReceived(order, amount, currency) =>
@@ -244,14 +257,16 @@ object EmailTemplates:
                 s"While checking the print file for “$item” in order ${order.number} we found a problem. Please upload a corrected file."
             ),
             Block.Callout(L.prepressNotes, notes)
-          ) ++ (if order.hasAccount then link(order)
-                else
-                  List(
-                    Block.Para(
-                      if isCs then "Upravený soubor nám můžete poslat odpovědí na tento e-mail."
-                      else "You can send the corrected file by replying to this e-mail."
-                    )
-                  ))
+          ) ++ branding
+            .orderUrl(order.page)
+            .fold(
+              List(
+                Block.Para(
+                  if isCs then "Upravený soubor nám můžete poslat odpovědí na tento e-mail."
+                  else "You can send the corrected file by replying to this e-mail."
+                )
+              )
+            )(url => List(Block.Button(L.uploadArtwork, url)))
         )
 
       case NotificationContent.ArtworkRejected(order, item, reason) =>
@@ -301,6 +316,8 @@ object EmailTemplates:
 
   private final case class Labels(
       viewOrder: String,
+      uploadArtwork: String,
+      keepLink: String,
       totalInclVat: String,
       pcs: String,
       reason: String,
@@ -318,6 +335,9 @@ object EmailTemplates:
     case Language.En =>
       Labels(
         viewOrder = "View your order",
+        uploadArtwork = "Upload a corrected file",
+        keepLink =
+          "Keep this e-mail: the button below opens your order, where you can follow its progress and upload print files. Anyone with the link can see the order, so do not share it.",
         totalInclVat = "Total incl. VAT & delivery",
         pcs = "pcs",
         reason = "Reason",
@@ -333,6 +353,9 @@ object EmailTemplates:
     case Language.Cs =>
       Labels(
         viewOrder = "Zobrazit objednávku",
+        uploadArtwork = "Nahrát upravený soubor",
+        keepLink =
+          "Tento e-mail si uschovejte: tlačítko níže otevře vaši objednávku, kde můžete sledovat její průběh a nahrávat tisková data. Objednávku uvidí každý, kdo má odkaz, proto jej nikomu nepřeposílejte.",
         totalInclVat = "Celkem vč. DPH a dopravy",
         pcs = "ks",
         reason = "Důvod",

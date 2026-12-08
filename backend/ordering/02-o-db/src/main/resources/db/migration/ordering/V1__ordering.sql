@@ -121,7 +121,10 @@ CREATE TABLE ordering.orders (
     promo_code                  TEXT,
     promo_discount_snapshot     NUMERIC,
     promo_free_delivery         BOOLEAN,
+    -- Secret of a guest order's e-mailed link (customers' orders have none)
+    access_key                  TEXT,
     updated_at                  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT orders_access_key_ck CHECK ((customer_id IS NULL) = (access_key IS NOT NULL)),
     CONSTRAINT orders_status_reason_ck CHECK ((status IN ('OnHold', 'Cancelled')) = (status_reason IS NOT NULL)),
     CONSTRAINT orders_delivery_ck CHECK (
         CASE delivery_kind
@@ -139,6 +142,7 @@ CREATE TABLE ordering.orders (
     )
 );
 CREATE UNIQUE INDEX orders_number_uidx ON ordering.orders (order_number);
+CREATE UNIQUE INDEX orders_access_key_uidx ON ordering.orders (access_key);
 CREATE INDEX orders_customer_idx ON ordering.orders (customer_id);
 CREATE INDEX orders_status_idx ON ordering.orders (status);
 CREATE INDEX orders_placed_at_idx ON ordering.orders (placed_at DESC);

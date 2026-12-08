@@ -108,7 +108,7 @@ final class CustomerNotificationHandler(
   // ── Content ────────────────────────────────────────────────────────────────
 
   private def ref(order: OrderView): OrderRef =
-    OrderRef(order.orderNumber.value, hasAccount = order.customer.customerId.isDefined)
+    OrderRef(order.orderNumber.value, order.accessKey.fold(OrderPage.Account)(k => OrderPage.Guest(k.value)))
 
   private def lang(order: OrderView): Language = order.customer.language
 

@@ -22,6 +22,9 @@ enum AppRoute:
   case Checkout(source: CheckoutSource)
   case Account
 
+  /** A guest order, opened by the secret link from its e-mails (`#/order/<key>`). */
+  case OrderLink(key: OrderAccessKey)
+
 object AppRoute:
   def toHash(route: AppRoute): String = route match
     case Catalog                   => "#/catalog"
@@ -31,6 +34,7 @@ object AppRoute:
     case Builder(None, _)          => "#/builder"
     case Checkout(_)               => "#/checkout"
     case Account                   => "#/account"
+    case OrderLink(key)            => s"#/order/${key.value}"
 
   def fromHash(hash: String): Option[AppRoute] =
     val clean = hash.stripPrefix("#").stripPrefix("/")
@@ -41,21 +45,31 @@ object AppRoute:
       case List("builder", catId)           => Some(Builder(Some(CategoryId.unsafe(catId)), None))
       case List("builder", catId, presetId) =>
         Some(Builder(Some(CategoryId.unsafe(catId)), Some(PresetId.unsafe(presetId))))
-      case List("account") => Some(Account)
-      case _               => None
+      case List("account")    => Some(Account)
+      case List("order", key) => OrderAccessKey(key).toOption.map(OrderLink(_))
+      case _                  => None
 
-/** An order-history drop zone: a new revision of an existing order artwork, or the first artwork of an order
-  * line's component. Carries what claiming the upload needs.
+/** An order drop zone (order history or a guest order link): a new revision of an existing order artwork, or the
+  * first artwork of an order line's component. Carries what claiming the upload needs.
   */
 enum OrderArtworkSlot derives CanEqual:
-  case Revision(orderId: OrderId, artworkId: ArtworkId, expectedTrim: Dimension2D, expectedPages: Option[Int])
+  case Revision(order: OrderAccess, artworkId: ArtworkId, expectedTrim: Dimension2D, expectedPages: Option[Int])
   case Line(
-      orderId: OrderId,
+      order: OrderAccess,
       lineIndex: Int,
       componentKey: ComponentKey,
       expectedTrim: Dimension2D,
       expectedPages: Option[Int]
   )
+
+/** The guest order shown on an [[AppRoute.OrderLink]] page. */
+enum LinkedOrder:
+  case Loading
+  case Loaded(key: OrderAccessKey, order: OrderView, artworks: List[ArtworkSubmissionView])
+
+  /** The link's key opens no order. */
+  case NotFound
+  case Failed(message: String)
 
 /** Reactive storefront coordinator holding navigation, currency, auth, cart, configurator & account state. */
 final class StorefrontState(
@@ -84,6 +98,8 @@ final class StorefrontState(
     val presetMatrices: SignalRef[Map[PresetId, PriceMatrixStatus]],
     val orders: SignalRef[List[OrderView]],
     val orderArtworks: SignalRef[Map[OrderId, List[mpbuilder.artwork.ArtworkSubmissionView]]],
+    /** The guest order of the shown order link page. */
+    val linkedOrder: SignalRef[LinkedOrder],
     val paymentModal: SignalRef[Option[(OrderView, PaymentInstructions)]],
     val artworkPreview: ArtworkComponents.PreviewModal.Handle,
     val cartError: SignalRef[Option[String]],
@@ -99,7 +115,7 @@ final class StorefrontState(
     private val catalogReload: SignalRef[Int],
     /** Bumped whenever a reloaded catalog is published, so the route's data re-prices against it. */
     private val catalogRevision: SignalRef[Int],
-    /** Bumped to reload the signed-in customer's orders; `0` = not requested yet. */
+    /** Bumped to reload the signed-in customer's orders (`0` = not requested yet) and the linked guest order. */
     private val ordersReload: SignalRef[Int],
     /** Loads derived from this state (shared with the configurator); handlers never await the network. */
     val loaders: Loaders,
@@ -216,15 +232,23 @@ final class StorefrontState(
         .combineLatest(catalogRevision)
         .map { case ((((r, cur), tok), lang), rev) => StorefrontState.RouteDataKey(r, cur, tok, lang, rev) }
     val ordersKey = authSession.map(_.map(_.token)).combineLatest(ordersReload)
+    val linkKey   = route
+      .map {
+        case AppRoute.OrderLink(key) => Some(key)
+        case _                       => None
+      }
+      .combineLatest(session.map(_.token))
+      .combineLatest(ordersReload)
     for
       _ <- loaders.latest(catalogReload)(rev => if rev == 0 then Kyo.unit else loadCatalog)
       _ <- loaders.observe(routeKey)(showRouteData)
       _ <- loaders.latest(ordersKey)(loadOrders)
+      _ <- loaders.latest(linkKey) { case ((key, token), _) => loadLinkedOrder(key, token) }
       // Claims run in the background: they carry the translations themselves (for their toasts).
       _ <- draftUploads.run(loaders, uploadTransport)(sessionToken)((job, id) =>
         I18n.let(i18n.handle)(claimDraftUpload(job, id))
       )
-      _ <- orderUploads.run(loaders, uploadTransport)(signedInToken)((job, id) =>
+      _ <- orderUploads.run(loaders, uploadTransport)(sessionToken)((job, id) =>
         I18n.let(i18n.handle)(claimOrderUpload(job, id))
       )
     yield ()
@@ -249,26 +273,24 @@ final class StorefrontState(
           .flatMap(showToast)
       )
 
-  private def signedInToken: SessionToken < (Async & Abort[UploadIssue]) =
-    authSession.current.map(_.map(_.token)).someOrFail(UploadIssue.SignInRequired)
-
+  /** Claims an order upload — for a guest order link from any session, for an own order once signed in. */
   private def claimOrderUpload(
       job: UploadJob[OrderArtworkSlot],
       upload: mpbuilder.artwork.UploadId
   ): Unit < (Async & Abort[UploadIssue]) =
     for
-      token <- signedInToken
+      token <- sessionToken
       toast <- job.target match
-        case OrderArtworkSlot.Revision(orderId, artworkId, trim, pages) =>
+        case OrderArtworkSlot.Revision(order, artworkId, trim, pages) =>
           val payload = ArtworkComponents.toUploadPayload(job.file, upload, trim, pages)
           client
-            .reuploadOrderArtwork(token, orderId, artworkId, payload)
+            .reuploadOrderArtwork(token, order, artworkId, payload)
             .mapAbort(UploadIssue.fromStorefront)
             .as("account-artwork-reuploaded")
-        case OrderArtworkSlot.Line(orderId, lineIndex, key, trim, pages) =>
+        case OrderArtworkSlot.Line(order, lineIndex, key, trim, pages) =>
           val payload = ArtworkComponents.toUploadPayload(job.file, upload, trim, pages)
           client
-            .uploadOrderLineArtwork(token, orderId, lineIndex, key, payload)
+            .uploadOrderLineArtwork(token, order, lineIndex, key, payload)
             .mapAbort(UploadIssue.fromStorefront)
             .as("account-artwork-uploaded")
       _   <- refreshOrders
@@ -479,7 +501,7 @@ final class StorefrontState(
             for
               _        <- orders.set(list)
               artPairs <- Async.foreach(list, StorefrontState.PresetLoadConcurrency) { ord =>
-                Abort.run[StorefrontError](client.listOrderArtworks(token, ord.id)).map {
+                Abort.run[StorefrontError](client.listOrderArtworks(token, OrderAccess.Mine(ord.id))).map {
                   case Result.Success(arts) => ord.id -> arts
                   case _                    => ord.id -> Nil
                 }
@@ -489,6 +511,33 @@ final class StorefrontState(
           case _ =>
             orders.set(Nil).andThen(orderArtworks.set(Map.empty))
         }
+
+  /** Loads the guest order a link opens (with its artworks). A reload keeps the shown order until it is replaced. */
+  private def loadLinkedOrder(key: Option[OrderAccessKey], token: SessionToken): Unit < Async =
+    key match
+      case None    => linkedOrder.set(LinkedOrder.Loading)
+      case Some(k) =>
+        val access = OrderAccess.Link(k)
+        val loaded = client.getOrder(token, access).map { order =>
+          client.listOrderArtworks(token, access).map(LinkedOrder.Loaded(k, order, _))
+        }
+        Abort.run[StorefrontError](loaded).map {
+          case Result.Success(view)                                                       => linkedOrder.set(view)
+          case Result.Failure(StorefrontError.OrderFailure(OrderError.OrderLinkNotFound)) =>
+            linkedOrder.set(LinkedOrder.NotFound)
+          case Result.Failure(err) => linkedOrder.set(LinkedOrder.Failed(err.message))
+          case Result.Panic(ex)    => linkedOrder.set(LinkedOrder.Failed(Option(ex.getMessage).getOrElse("Error")))
+        }
+
+  /** Replaces `updated` wherever it is shown (order history, the linked guest order). */
+  private def showUpdatedOrder(updated: OrderView): Unit < Sync =
+    orders
+      .updateAndGet(_.map(o => if o.id == updated.id then updated else o))
+      .andThen(linkedOrder.updateAndGet {
+        case LinkedOrder.Loaded(k, o, arts) if o.id == updated.id => LinkedOrder.Loaded(k, updated, arts)
+        case other                                                => other
+      })
+      .unit
 
   def updateMyAddresses(
       billingAddress: Address,
@@ -516,18 +565,14 @@ final class StorefrontState(
             }
     yield ()
 
-  def openPaymentInstructions(order: OrderView): Unit < Async =
-    for
-      sessOpt <- authSession.current
-      _       <- sessOpt match
-        case None       => Kyo.unit
-        case Some(sess) =>
-          Abort.run[StorefrontError](client.getOrderPaymentInstructions(sess.token, order.id)).flatMap {
-            case Result.Success(instr) => paymentModal.set(Some((order, instr)))
-            case Result.Failure(err)   => showToast(err.message)
-            case Result.Panic(ex)      => showToast(Option(ex.getMessage).getOrElse("Error"))
-          }
-    yield ()
+  def openPaymentInstructions(order: OrderView, access: OrderAccess): Unit < Async =
+    sessionToken.map { token =>
+      Abort.run[StorefrontError](client.getOrderPaymentInstructions(token, access)).flatMap {
+        case Result.Success(instr) => paymentModal.set(Some((order, instr)))
+        case Result.Failure(err)   => showToast(err.message)
+        case Result.Panic(ex)      => showToast(Option(ex.getMessage).getOrElse("Error"))
+      }
+    }
 
   def closePaymentInstructions: Unit < Sync =
     paymentModal.set(None)
@@ -689,20 +734,18 @@ final class StorefrontState(
     else cartOp(client.updateCartLineCopies(_, lineId, Quantity.unsafe(copies)).map(Some(_))).unit
 
   /** Saves an order line's production instructions (allowed until the order is accepted). */
-  def updateOrderLineProductionNote(orderId: OrderId, lineId: OrderLineId, note: Option[String]): Boolean < Async =
-    authSession.current.flatMap {
-      case None       => false
-      case Some(sess) =>
-        Abort.run[StorefrontError](client.updateMyOrderLineProductionNote(sess.token, orderId, lineId, note)).flatMap {
-          case Result.Success(updated) =>
-            for
-              _   <- orders.updateAndGet(_.map(o => if o.id == updated.id then updated else o)).unit
-              msg <- i18n.now("note-production-saved")
-              _   <- showToast(msg)
-            yield true
-          case Result.Failure(err) => showToast(err.message).andThen(false)
-          case Result.Panic(ex)    => showToast(Option(ex.getMessage).getOrElse("Error")).andThen(false)
-        }
+  def updateOrderLineProductionNote(access: OrderAccess, lineId: OrderLineId, note: Option[String]): Boolean < Async =
+    sessionToken.map { token =>
+      Abort.run[StorefrontError](client.updateOrderLineProductionNote(token, access, lineId, note)).flatMap {
+        case Result.Success(updated) =>
+          for
+            _   <- showUpdatedOrder(updated)
+            msg <- i18n.now("note-production-saved")
+            _   <- showToast(msg)
+          yield true
+        case Result.Failure(err) => showToast(err.message).andThen(false)
+        case Result.Panic(ex)    => showToast(Option(ex.getMessage).getOrElse("Error")).andThen(false)
+      }
     }
 
   def removeCartLine(lineId: OrderLineId): Unit < Async =
@@ -793,6 +836,7 @@ object StorefrontState:
       presetMatRef <- Signal.initRef(Map.empty[PresetId, PriceMatrixStatus])
       ordersRef    <- Signal.initRef(List.empty[OrderView])
       artRef       <- Signal.initRef(Map.empty[OrderId, List[mpbuilder.artwork.ArtworkSubmissionView]])
+      linkedRef    <- Signal.initRef[LinkedOrder](LinkedOrder.Loading)
       payModalRef  <- Signal.initRef[Option[(OrderView, PaymentInstructions)]](None)
       artPrevH     <- ArtworkComponents.PreviewModal.Handle.make(blobLinks)
       draftUps     <- FileUploads.init[ComponentKey, DraftArtworkSlot](_.key)
@@ -842,6 +886,7 @@ object StorefrontState:
         presetMatRef,
         ordersRef,
         artRef,
+        linkedRef,
         payModalRef,
         artPrevH,
         cartErrRef,

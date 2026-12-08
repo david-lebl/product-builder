@@ -246,6 +246,15 @@ final case class SubmitCheckoutCmd(
     customerNote: Option[String] = None
 )
 
+/** How a storefront caller reaches one placed order: as the signed-in customer who placed it, or — a guest order —
+  * through the secret key of the link e-mailed with it. The link is the credential: any storefront session holding it
+  * may follow the order and supply its artwork, without signing in. Guest orders are never attached to an account
+  * by e-mail address (an unverified address must not unlock order history).
+  */
+enum OrderAccess derives CanEqual:
+  case Mine(orderId: OrderId)
+  case Link(key: OrderAccessKey)
+
 final case class CheckoutConfirmation(
     order: OrderView,
     paymentInstructions: PaymentInstructions
