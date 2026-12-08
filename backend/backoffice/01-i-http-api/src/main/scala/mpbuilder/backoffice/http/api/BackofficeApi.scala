@@ -2,6 +2,7 @@ package mpbuilder.backoffice
 package http.api
 
 import mpbuilder.api.ApiConventions
+import mpbuilder.artwork.{PartNumber, UploadId}
 
 /** URL layout of the role-based Staff Backoffice BFF (`/api/v1/admin`), shared by the kyo-http routes
   * (`02-i-http`) and the HTTP clients (`modules/ui-http-client`). Every endpoint except login requires
@@ -11,6 +12,12 @@ object BackofficeApi:
   val Base: String                    = s"/api/${ApiConventions.apiVersion}/admin"
   def seg(raw: String): String        = ApiConventions.segment(raw)
   def path(segments: String*): String = (Base +: segments).mkString("/")
+
+  /** Prefix of the part URLs of a staged upload sent through the API: `PUT {uploadParts(id)}{n}`. */
+  def uploadParts(id: UploadId): String = path("uploads", seg(id.value), "parts") + "/"
+
+  /** Where part `part` of a staged upload is `PUT` when it travels through the API. */
+  def uploadPart(id: UploadId, part: PartNumber): String = uploadParts(id) + part.value
 
   object Tags:
     val Auth      = "Backoffice · Auth"

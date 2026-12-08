@@ -4,7 +4,8 @@ package http
 import api.*
 import api.StorefrontApi.Tags
 import api.StorefrontApiCodecs.given
-import mpbuilder.artwork.ArtworkSubmissionView
+import mpbuilder.api.{BeginUploadRequest, UploadInstruction, UploadReceipt}
+import mpbuilder.artwork.{ArtworkSubmissionView, PartNumber, UploadId}
 import mpbuilder.customers.{CustomerView, RegisteredCompany}
 import kyo.*
 import mpbuilder.api.server.ApiServer.*
@@ -16,10 +17,12 @@ import mpbuilder.shared.*
 /** Inbound HTTP adapter: kyo-http routes for `/api/v1/storefront`, bound to `StorefrontFacade`. */
 final class StorefrontRoutes private[storefront] (
     facade: StorefrontFacade,
-    /** Applied to every route that accepts file bytes (rate limiting). */
+    /** Applied to the upload routes — announcing a file and receiving its parts (rate limiting). */
     uploadFilter: HttpFilter.Passthrough[Nothing],
     /** Applied to guest-session creation (rate limiting). */
     sessionFilter: HttpFilter.Passthrough[Nothing],
+    /** Size of upload parts (`ArtworkStoragePolicy.uploadPartSize`): the most of a refused part's body read to drop. */
+    uploadPartSize: ByteSize,
 ):
   import StorefrontRoutes.{given, *}
 
@@ -41,7 +44,11 @@ final class StorefrontRoutes private[storefront] (
   private def authed[A: Schema](header: Maybe[String])(f: SessionToken => A < (Async & Abort[StorefrontError]))(using Frame) =
     required(header).map(tok => ok(f(tok)))
 
-  val handlers: Seq[HttpHandler[?, ?, ?]] = Seq(
+  val handlers: Seq[HttpHandler[?, ?, ?]] =
+    catalogRoutes ++ sessionRoutes ++ registryRoutes ++ cartRoutes ++ checkoutRoutes ++ accountRoutes ++ uploadRoutes ++
+      draftArtworkRoutes
+
+  private def catalogRoutes: Seq[HttpHandler[?, ?, ?]] = Seq(
     // ── Catalog & Product Builder
     HttpRoute.getRaw(base / "catalog").response(_.bodyJson[ProductCatalog]).apiErrors
       .doc(Tags.Catalog, "Active product catalog")
@@ -88,6 +95,9 @@ final class StorefrontRoutes private[storefront] (
         val r = req.fields.body
         ok(facade.quotePriceMatrix(r.cmd, r.quantities, r.currency, bearerToken(req.fields.authorization), r.promoCode))
       },
+  )
+
+  private def sessionRoutes: Seq[HttpHandler[?, ?, ?]] = Seq(
     // ── Session & authentication (every storefront client holds one session: guest until sign-in)
     HttpRoute.postRaw(base / "session")
       .filter(sessionFilter)
@@ -120,11 +130,17 @@ final class StorefrontRoutes private[storefront] (
       .response(_.bodyJson[ShopperSession]).apiErrors
       .doc(Tags.Auth, "Revoke the session; returns a fresh guest session")
       .handler(req => authed(req.fields.authorization)(facade.logout)),
+  )
+
+  private def registryRoutes: Seq[HttpHandler[?, ?, ?]] = Seq(
     // ── Company registry (ARES autofill)
     HttpRoute.getRaw(base / "company-registry" / Capture[String]("query")).authorization
       .response(_.bodyJson[RegisteredCompany]).apiErrors
       .doc(Tags.Registry, "Look a company up in ARES by IČO or legal-entity DIČ, to pre-fill company details")
       .handler(req => authed(req.fields.authorization)(facade.lookupCompany(_, req.fields.query))),
+  )
+
+  private def cartRoutes: Seq[HttpHandler[?, ?, ?]] = Seq(
     // ── Cart (the session shopper's; created by the first add)
     HttpRoute.getRaw(base / "cart").authorization
       .response(_.bodyJson[CartResponse]).apiErrors
@@ -178,6 +194,9 @@ final class StorefrontRoutes private[storefront] (
       .response(_.bodyJson[CartResponse]).apiErrors
       .doc(Tags.Cart, "Remove the applied promo code")
       .handler(req => authed(req.fields.authorization)(facade.removeCartPromo(_).map(CartResponse(_)))),
+  )
+
+  private def checkoutRoutes: Seq[HttpHandler[?, ?, ?]] = Seq(
     // ── Checkout
     HttpRoute.postRaw(base / "checkout" / "options")
       .authorization.request(_.bodyJson[CheckoutOptionsRequest])
@@ -199,6 +218,9 @@ final class StorefrontRoutes private[storefront] (
       .response(_.bodyJson[CheckoutConfirmation]).apiErrors
       .doc(Tags.Checkout, "Place the order")
       .handler(req => authed(req.fields.authorization)(facade.submitCheckout(_, req.fields.body))),
+  )
+
+  private def accountRoutes: Seq[HttpHandler[?, ?, ?]] = Seq(
     // ── My account
     HttpRoute.getRaw(base / "me" / "orders").authorization
       .response(_.bodyJson[List[OrderView]]).apiErrors
@@ -226,9 +248,8 @@ final class StorefrontRoutes private[storefront] (
       .handler(req => authed(req.fields.authorization)(facade.listOrderArtworks(_, req.fields.orderId))),
     HttpRoute.postRaw(base / "me" / "orders" / Capture[OrderId]("orderId") / "artwork")
       .authorization.request(_.bodyJson[OrderLineArtworkRequest])
-      .filter(uploadFilter)
       .response(_.bodyJson[ArtworkSubmissionView]).apiErrors
-      .doc(Tags.Me, "Upload artwork for an order line (or a new revision)")
+      .doc(Tags.Me, "Claim staged uploads as an order line's artwork (or its new revision)")
       .handler { req =>
         val r = req.fields.body
         authed(req.fields.authorization)(tok =>
@@ -246,30 +267,47 @@ final class StorefrontRoutes private[storefront] (
       },
     HttpRoute.postRaw(base / "me" / "orders" / Capture[OrderId]("orderId") / "artwork" / Capture[ArtworkId]("artworkId") / "revisions")
       .authorization.request(_.bodyJson[ArtworkUploadPayload])
-      .filter(uploadFilter)
       .response(_.bodyJson[ArtworkSubmissionView]).apiErrors
-      .doc(Tags.Me, "Upload a new artwork revision")
+      .doc(Tags.Me, "Claim staged uploads as a new revision of an order artwork")
       .handler { req =>
         authed(req.fields.authorization)(tok =>
-          facade.reuploadOrderArtworkPayload(tok, req.fields.orderId, req.fields.artworkId, req.fields.body)
+          facade.reuploadOrderArtwork(tok, req.fields.orderId, req.fields.artworkId, req.fields.body)
         )
       },
-    HttpRoute.postRaw(base / "me" / "orders" / Capture[OrderId]("orderId") / "artwork" / Capture[ArtworkId]("artworkId") / "reupload")
-      .authorization.request(_.bodyJson[ReuploadArtworkRequest])
-      .response(_.bodyJson[ArtworkSubmissionView]).apiErrors
-      .doc(Tags.Me, "Re-upload artwork (metadata only)")
+  )
+
+  private def uploadRoutes: Seq[HttpHandler[?, ?, ?]] = Seq(
+    // ── File uploads (staged; claimed by the artwork routes)
+    HttpRoute.postRaw(base / "uploads")
+      .authorization.request(_.bodyJson[BeginUploadRequest])
+      .filter(uploadFilter)
+      .response(_.bodyJson[UploadInstruction].status(HttpStatus.Created)).apiErrors
+      .doc(Tags.Artwork, "Announce a file (exact size, checked against the caller's limit) and get where to send its bytes")
       .handler { req =>
         val r = req.fields.body
-        authed(req.fields.authorization)(tok =>
-          facade.reuploadOrderArtwork(tok, req.fields.orderId, req.fields.artworkId, r.fileName, r.resolutionDpi, r.bleedMm, r.colorSpace)
-        )
+        required(req.fields.authorization).map { tok =>
+          run(facade.beginUpload(tok, r.purpose, r.fileName, r.sizeBytes))
+            .map(ticket => HttpResponse.created(UploadInstruction.of(ticket, StorefrontApi.uploadParts)))
+        }
       },
+    HttpRoute.putRaw(base / "uploads" / Capture[UploadId]("uploadId") / "parts" / Capture[PartNumber]("part"))
+      .authorization.request(_.bodyStream)
+      .filter(uploadFilter)
+      .response(_.bodyJson[UploadReceipt]).apiErrors
+      .doc(Tags.Artwork, "Send one part (raw application/octet-stream bytes) of a staged upload; the last part completes and verifies it")
+      .handler { req =>
+        consumingBody(req.fields.body, uploadPartSize) { body =>
+          authed(req.fields.authorization)(facade.receiveUpload(_, req.fields.uploadId, req.fields.part, body).map(UploadReceipt.of))
+        }
+      },
+  )
+
+  private def draftArtworkRoutes: Seq[HttpHandler[?, ?, ?]] = Seq(
     // ── Draft artwork (product builder, before checkout), owned by the session's shopper
     HttpRoute.postRaw(base / "artwork" / "drafts")
       .authorization.request(_.bodyJson[DraftArtworkRequest])
-      .filter(uploadFilter)
       .response(_.bodyJson[ArtworkSubmissionView]).apiErrors
-      .doc(Tags.Artwork, "Upload draft artwork with automated preflight (B2B storage limits when signed in as B2B)")
+      .doc(Tags.Artwork, "Claim staged uploads as a draft artwork, with automated preflight")
       .handler { req =>
         val r = req.fields.body
         authed(req.fields.authorization)(facade.uploadDraftArtwork(_, r.componentKey, r.expectedTrimSize, r.expectedPageCount, r.payload))
@@ -293,6 +331,12 @@ object StorefrontRoutes:
   final case class Forbidden(message: String, error: StorefrontError)    extends Failure derives Schema
   final case class NotFound(message: String, error: StorefrontError)     extends Failure derives Schema
   final case class Conflict(message: String, error: StorefrontError)     extends Failure derives Schema
+  final case class Gone(message: String, error: StorefrontError)         extends Failure derives Schema
+  final case class PayloadTooLarge(message: String, error: StorefrontError)      extends Failure derives Schema
+  final case class UnsupportedMediaType(message: String, error: StorefrontError) extends Failure derives Schema
+  final case class UnprocessableEntity(message: String, error: StorefrontError)  extends Failure derives Schema
+  final case class TooManyRequests(message: String, error: StorefrontError)      extends Failure derives Schema
+  final case class ServiceUnavailable(message: String, error: StorefrontError)   extends Failure derives Schema
 
   object Failure:
     def apply(e: StorefrontError): Failure =
@@ -301,6 +345,12 @@ object StorefrontRoutes:
         case 403 => Forbidden(e.message, e)
         case 404 => NotFound(e.message, e)
         case 409 => Conflict(e.message, e)
+        case 410 => Gone(e.message, e)
+        case 413 => PayloadTooLarge(e.message, e)
+        case 415 => UnsupportedMediaType(e.message, e)
+        case 422 => UnprocessableEntity(e.message, e)
+        case 429 => TooManyRequests(e.message, e)
+        case 503 => ServiceUnavailable(e.message, e)
         case _   => BadRequest(e.message, e)
 
   extension [In, Out, E](route: HttpRoute[In, Out, E])
@@ -311,10 +361,18 @@ object StorefrontRoutes:
         .error[Forbidden](HttpStatus.Forbidden)
         .error[NotFound](HttpStatus.NotFound)
         .error[Conflict](HttpStatus.Conflict)
+        .error[Gone](HttpStatus.Gone)
+        .error[PayloadTooLarge](HttpStatus.PayloadTooLarge)
+        .error[UnsupportedMediaType](HttpStatus.UnsupportedMediaType)
+        .error[UnprocessableEntity](HttpStatus.UnprocessableEntity)
+        .error[TooManyRequests](HttpStatus.TooManyRequests)
+        .error[ServiceUnavailable](HttpStatus.ServiceUnavailable)
 
   private given HttpCodec[OrderId]     = opaqueCodec(OrderId(_), _.value)
   private given HttpCodec[OrderLineId] = opaqueCodec(OrderLineId(_), _.value)
   private given HttpCodec[ArtworkId]   = opaqueCodec(ArtworkId(_), _.value)
+  private given HttpCodec[UploadId]    = opaqueCodec(UploadId(_), _.value)
+  private given HttpCodec[PartNumber]  = opaqueCodec(PartNumber.parse, _.value.toString)
   private given HttpCodec[Currency]    = enumCodec(Currency.values)
 
   /** Public constructor for composition roots: routes over any `StorefrontFacade`. */
@@ -322,5 +380,6 @@ object StorefrontRoutes:
       facade: StorefrontFacade,
       uploadFilter: HttpFilter.Passthrough[Nothing],
       sessionFilter: HttpFilter.Passthrough[Nothing],
+      uploadPartSize: ByteSize,
   ): StorefrontRoutes =
-    new StorefrontRoutes(facade, uploadFilter, sessionFilter)
+    new StorefrontRoutes(facade, uploadFilter, sessionFilter, uploadPartSize)

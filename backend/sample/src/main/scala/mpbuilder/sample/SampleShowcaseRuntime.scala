@@ -61,7 +61,7 @@ object SampleShowcaseRuntime:
       useSheetCzk: Boolean = true,
       busyPeriods: List[BusyPeriodMultiplier] = Nil,
       seedSampleOrders: Boolean = true,
-      blobStorage: => BlobStorage < Sync = BlobStorage.inMemory(),
+      blobStorage: => BlobStorage < Sync = BlobStorage.inMemory,
       storagePolicy: ArtworkStoragePolicy = ArtworkStoragePolicy.default,
       /** Company registry behind the IČO autofill: offline fixtures by default; the browser demo passes ARES. */
       companyRegistry: CompanyRegistry = SampleCompanyRegistry.registry,
@@ -81,7 +81,8 @@ object SampleShowcaseRuntime:
                              bus,
                              otpDelegate = Some(new NotificationOtpDelivery(notificationRenderer, notificationSender)),
                            )
-      artwork          <- ArtworkSampleWiring.service(bus, blobs, storagePolicy, seedSampleArtworks = seedSampleOrders)
+      // The demo artworks' files go into the configured store; a store failing at start-up is a defect.
+      artwork          <- ArtworkSampleWiring.service(bus, blobs, storagePolicy, seedSampleArtworks = seedSampleOrders).orPanic
       ordering         <- OrderingSampleWiring.services(bus, seedSampleOrders = seedSampleOrders)
       manufacturing    <- ManufacturingSampleWiring.service(bus)
       notifications    <- NotificationsSampleWiring.service(

@@ -1,7 +1,6 @@
 package mpbuilder.storefront
 package http.api
 
-import mpbuilder.artwork.ColorSpace
 import mpbuilder.catalog.*
 import mpbuilder.identity.*
 import mpbuilder.ordering.*
@@ -110,11 +109,3 @@ final case class OrderLineArtworkRequest(
     componentKey: ComponentKey,
     payload: ArtworkUploadPayload,
 )
-
-final case class ReuploadArtworkRequest(
-    fileName: NonEmptyString,
-    resolutionDpi: Int = 300,
-    bleedMm: Int = 3,
-    colorSpace: ColorSpace = ColorSpace.CMYK,
-)
-

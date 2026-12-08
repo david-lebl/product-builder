@@ -27,9 +27,6 @@ import java.time.Instant
   */
 class StorefrontFacadeSpec extends Test[Any]:
 
-  private val tinyPdfUrl: NonEmptyString =
-    NonEmptyString.unsafe(DataUrl.encode("application/pdf", Chunk.from("%PDF-1.7\n%%EOF".getBytes("UTF-8"))))
-
   private val validNow = Instant.parse("2025-06-15T12:00:00Z")
 
   private val pragueAddress = Address(
@@ -307,18 +304,16 @@ class StorefrontFacadeSpec extends Test[Any]:
         empAuth  <- bo.loginStaff(SampleIdentity.adminEmployeePrincipal.email, SampleIdentity.demoEmployeePassword)
         empTok    = empAuth.session.token
 
-        // 1. Upload draft artwork during product configuration (owned by the signed-in customer)
+        // 1. Upload draft artwork during product configuration (owned by the signed-in customer): begin, stream, claim
+        original <- UploadFixtures.stage(sf, tok, fileName = "flyers-draft-press.pdf")
+        preview  <- UploadFixtures.stage(sf, tok, UploadFixtures.svgPreview, UploadPurpose.Preview, "preview.svg")
         draftArt <- sf.uploadDraftArtwork(
                       sessionToken = tok,
                       componentKey = ComponentKey.Main,
                       expectedTrimSize = Dimension2D.A5,
                       expectedPageCount = Some(2),
                       payload = ArtworkUploadPayload(
-                        fileName = NonEmptyString.unsafe("flyers-draft-press.pdf"),
-                        mimeType = NonEmptyString.unsafe("application/pdf"),
-                        sizeBytes = 1_850_000L,
-                        downloadUrl = Some(tinyPdfUrl),
-                        previewUrl = Some(NonEmptyString.unsafe("data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=")),
+                        file = FileUpload(original, Some(preview)),
                         resolutionDpi = 300,
                         bleedMm = 3,
                         colorSpace = ColorSpace.CMYK,
@@ -367,57 +362,29 @@ class StorefrontFacadeSpec extends Test[Any]:
         arts1    <- sf.listOrderArtworks(tok, orderId)
 
         // 4. Before acceptance (order is Confirmed), customer uploads missing artwork to line 1 -> succeeds
+        line1Up  <- UploadFixtures.pdfPayload(sf, tok, "line2-artwork.pdf", pageCount = Some(1))
         line1Art <- sf.uploadOrderLineArtwork(
                       sessionToken = tok,
                       orderId = orderId,
                       lineIndex = 1,
                       componentKey = ComponentKey.Main,
-                      payload = ArtworkUploadPayload(
-                        fileName = NonEmptyString.unsafe("line2-artwork.pdf"),
-                        mimeType = NonEmptyString.unsafe("application/pdf"),
-                        sizeBytes = 900_000L,
-                        resolutionDpi = 300,
-                        bleedMm = 3,
-                        colorSpace = ColorSpace.CMYK,
-                        pageCount = Some(1),
-                      ),
+                      payload = line1Up,
                     )
 
         // 5. Staff accepts the order -> subsequent customer new-upload is blocked with OrderAlreadyAcceptedForArtwork
         _        <- bo.acceptOrder(empTok, orderId, Some(NonEmptyString.unsafe("Accepted for prepress")))
-        blocked  <- sf
-                      .uploadOrderLineArtwork(
-                        sessionToken = tok,
-                        orderId = orderId,
-                        lineIndex = 1,
-                        componentKey = ComponentKey.Main,
-                        payload = ArtworkUploadPayload(
-                          fileName = NonEmptyString.unsafe("late-upload.pdf"),
-                          mimeType = NonEmptyString.unsafe("application/pdf"),
-                          sizeBytes = 500_000L,
-                        ),
-                      )
-                      .either
+        lateUp   <- UploadFixtures.pdfPayload(sf, tok, "late-upload.pdf")
+        blocked  <- sf.uploadOrderLineArtwork(tok, orderId, 1, ComponentKey.Main, lateUp).either
 
-        // 6. Staff requests changes on line1Art -> customer reuploadOrderArtworkPayload succeeds even after acceptance!
+        // 6. Staff requests changes on line1Art -> customer reuploadOrderArtwork succeeds even after acceptance!
         _        <- bo.requestArtworkChanges(empTok, line1Art.id, NonEmptyString.unsafe("Please outline fonts"))
-        fixedArt <- sf.reuploadOrderArtworkPayload(
-                      sessionToken = tok,
-                      orderId = orderId,
-                      artworkId = line1Art.id,
-                      payload = ArtworkUploadPayload(
-                        fileName = NonEmptyString.unsafe("line2-artwork-v2.pdf"),
-                        mimeType = NonEmptyString.unsafe("application/pdf"),
-                        sizeBytes = 1_100_000L,
-                        downloadUrl = Some(tinyPdfUrl),
-                        resolutionDpi = 300,
-                        bleedMm = 3,
-                        colorSpace = ColorSpace.CMYK,
-                        pageCount = Some(1),
-                      ),
-                    )
+        fixedUp  <- UploadFixtures.pdfPayload(sf, tok, "line2-artwork-v2.pdf", pageCount = Some(1))
+        fixedArt <- sf.reuploadOrderArtwork(tok, orderId, line1Art.id, fixedUp)
       yield {
         assert(draftArt.owner == ArtworkOwner.Draft(Shopper.Customer(customer.id)))
+        assert(draftArt.latestRevision.file.fileName.value == "flyers-draft-press.pdf")
+        assert(draftArt.latestRevision.file.original.format == FileFormat.Pdf)
+        assert(draftArt.latestRevision.file.preview.map(_.format).contains(FileFormat.Svg))
         assert(arts1.size == 1)
         assert(arts1.head.id == draftArt.id)
         assert(arts1.head.owner == ArtworkOwner.OrderLineRef(orderId, 0))
@@ -617,13 +584,11 @@ class StorefrontFacadeSpec extends Test[Any]:
       }
     }.provideRuntime(seedSampleOrders = false).atTime(validNow)
 
-    "draft artwork belongs to the session's shopper: other sessions cannot delete, attach or check it out; bad files are rejected" in {
+    "draft artwork belongs to the session's shopper: other sessions cannot delete, attach or check it out" in {
       import mpbuilder.artwork.*
 
-      val payload = ArtworkUploadPayload(fileName = NonEmptyString.unsafe("flyer.pdf"), downloadUrl = Some(tinyPdfUrl), pageCount = Some(2))
-      def upload(tok: SessionToken, p: ArtworkUploadPayload = payload) =
-        Env.get[StorefrontFacade].map(_.uploadDraftArtwork(tok, ComponentKey.Main, Dimension2D.A5, Some(2), p))
-      def dataUrl(mime: String, text: String) = Some(NonEmptyString.unsafe(DataUrl.encode(mime, Chunk.from(text.getBytes("UTF-8")))))
+      def upload(tok: SessionToken) =
+        Env.get[StorefrontFacade].map(sf => UploadFixtures.pdfPayload(sf, tok).map(sf.uploadDraftArtwork(tok, ComponentKey.Main, Dimension2D.A5, Some(2), _)))
       def withArt(id: ArtworkId) = Map(ComponentKey.Main -> id)
 
       for
@@ -631,13 +596,8 @@ class StorefrontFacadeSpec extends Test[Any]:
         owner      <- sf.startSession
         thief      <- guestToken
         art        <- upload(owner.token)
+        second     <- upload(owner.token)
         noSession  <- upload(SessionToken.unsafe("forged-token")).either
-        html       <- upload(owner.token, payload.copy(downloadUrl = dataUrl("application/pdf", "<html><script>alert(1)</script></html>"))).either
-        external   <- upload(owner.token, payload.copy(downloadUrl = Some(NonEmptyString.unsafe("https://evil.example/x.pdf")))).either
-        bigPreview <- upload(owner.token, payload.copy(previewUrl = dataUrl("image/svg+xml", "<svg>" + "x" * (3 * 1024 * 1024) + "</svg>"))).either
-        // the stored MIME type is the detected one, not the client's claim
-        lying      <- upload(owner.token, payload.copy(mimeType = NonEmptyString.unsafe("text/html")))
-
         foreignDel <- sf.deleteDraftArtwork(thief, art.id).either
         foreignAdd <- sf.addConfiguredProductToCart(thief, flyersCmd(500), Currency.CZK, artworkIds = withArt(art.id)).either
         unknownId  <- sf.addConfiguredProductToCart(owner.token, flyersCmd(500), Currency.CZK, artworkIds = withArt(ArtworkId.unsafe("art-999999"))).either
@@ -656,22 +616,12 @@ class StorefrontFacadeSpec extends Test[Any]:
                         .either
         stillDraft <- Env.get[ArtworkService].map(_.getById(art.id))
         ownAdd     <- sf.addConfiguredProductToCart(owner.token, flyersCmd(500), Currency.CZK, artworkIds = withArt(art.id))
-        ownDel     <- sf.deleteDraftArtwork(owner.token, lying.id).either
+        ownDel     <- sf.deleteDraftArtwork(owner.token, second.id).either
       yield {
         val ownerShopper = owner.session.subject match
           case SessionSubject.Guest(id) => Shopper.Guest(id)
           case other                    => fail(s"expected a guest session, got $other")
         assert(noSession == Left(StorefrontError.IdentityFailure(IdentityError.SessionNotFound)))
-        assert(html.left.exists {
-          case StorefrontError.ArtworkFailure(ArtworkError.FileRejected(BlobError.UnsupportedFormat(None, _))) => true
-          case _                                                                => false
-        })
-        assert(external == Left(StorefrontError.ArtworkFailure(ArtworkError.FileRejected(BlobError.UrlNotAllowed("https")))))
-        assert(bigPreview.left.exists {
-          case StorefrontError.ArtworkFailure(ArtworkError.FileRejected(BlobError.TooLarge(_, max))) => max == ArtworkStoragePolicy.default.maxPreviewBytes
-          case _                                                       => false
-        })
-        assert(lying.latestRevision.file.mimeType.value == "application/pdf")
         assert(foreignDel == Left(StorefrontError.DraftArtworkNotOwned(art.id)))
         assert(foreignAdd == Left(StorefrontError.DraftArtworkNotOwned(art.id)))
         assert(unknownId == Left(StorefrontError.DraftArtworkNotOwned(ArtworkId.unsafe("art-999999"))))
@@ -682,16 +632,87 @@ class StorefrontFacadeSpec extends Test[Any]:
       }
     }.provideRuntime(seedSampleOrders = false).atTime(validNow)
 
+    "staged uploads: bytes stream into storage verified, are claimed once by their owner only, and bad files are refused" in {
+      import mpbuilder.artwork.*
+
+      def failure[A](r: Either[StorefrontError, A]): Option[ArtworkError] = r.left.toOption.collect {
+        case StorefrontError.ArtworkFailure(e) => e
+      }
+      def claim(sf: StorefrontFacade, tok: SessionToken, file: FileUpload) =
+        sf.uploadDraftArtwork(tok, ComponentKey.Main, Dimension2D.A5, Some(2), ArtworkUploadPayload(file, pageCount = Some(2)))
+      val policy = ArtworkStoragePolicy.default
+      val name   = NonEmptyString.unsafe("flyer.pdf")
+
+      for
+        sf         <- Env.get[StorefrontFacade]
+        blobs      <- Env.get[BlobStorage]
+        owner      <- sf.startSession
+        thief      <- guestToken
+        b2b        <- signIn(EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
+        ticket     <- sf.beginUpload(owner.token, UploadPurpose.Original, name, UploadFixtures.sizeOf(UploadFixtures.pdf))
+        // someone else's upload looks missing, both when sending its bytes and when claiming it
+        foreignPut <- sf.receiveUpload(thief, ticket.id, PartNumber.First, BlobStorage.streamOf(UploadFixtures.pdf)).either
+        unsent     <- claim(sf, owner.token, FileUpload(ticket.id)).either
+        received   <- UploadFixtures.sendParts(ticket, UploadFixtures.pdf)(sf.receiveUpload(owner.token, ticket.id, _, _))
+        resent     <- sf.receiveUpload(owner.token, ticket.id, PartNumber.First, BlobStorage.streamOf(UploadFixtures.pdf)).either
+        foreignUse <- claim(sf, thief, FileUpload(ticket.id)).either
+        art        <- claim(sf, owner.token, FileUpload(ticket.id))
+        twice      <- claim(sf, owner.token, FileUpload(ticket.id)).either
+        stored     <- blobs.open(art.latestRevision.file.original.key).map(_.map(c => BlobStorage.collect(c.body))).map {
+                        case Some(bytes) => bytes.map(Some(_))
+                        case None        => Kyo.lift(None)
+                      }
+        // refused bytes: wrong format, fewer bytes than announced; refused announcements: over the tier / preview limit
+        htmlUp     <- sf.beginUpload(owner.token, UploadPurpose.Original, name, UploadFixtures.sizeOf(UploadFixtures.html))
+        htmlPut    <- sf.receiveUpload(owner.token, htmlUp.id, PartNumber.First, BlobStorage.streamOf(UploadFixtures.html)).either
+        shortUp    <- sf.beginUpload(owner.token, UploadPurpose.Original, name, ByteSize.fromBytes(UploadFixtures.pdf.length + 10L))
+        shortPut   <- sf.receiveUpload(owner.token, shortUp.id, PartNumber.First, BlobStorage.streamOf(UploadFixtures.pdf)).either
+        retried    <- sf.receiveUpload(owner.token, htmlUp.id, PartNumber.First, BlobStorage.streamOf(UploadFixtures.html)).either
+        overGuest  <- sf.beginUpload(owner.token, UploadPurpose.Original, name, policy.standard.maxFileBytes + 1.bytes).either
+        overB2b    <- sf.beginUpload(b2b.session.token, UploadPurpose.Original, name, policy.standard.maxFileBytes + 1.bytes)
+        bigPreview <- sf.beginUpload(owner.token, UploadPurpose.Preview, name, policy.maxPreviewBytes + 1.bytes).either
+        // an original announced as a preview cannot be claimed as the original
+        asPreview  <- UploadFixtures.stage(sf, owner.token, UploadFixtures.svgPreview, UploadPurpose.Preview, "p.svg")
+        mismatch   <- claim(sf, owner.token, FileUpload(asPreview)).either
+      yield {
+        assert(ticket.target == UploadTarget.ThroughApi(policy.uploadPartSize) && ticket.size == UploadFixtures.sizeOf(UploadFixtures.pdf))
+        assert(failure(foreignPut).contains(ArtworkError.UploadNotFound(ticket.id)))
+        assert(failure(unsent).contains(ArtworkError.UploadNotReceived(ticket.id)))
+        assert(received.content.format == FileFormat.Pdf)
+        assert(received.content.sha256 == Sha256.digest(UploadFixtures.pdf))
+        // the (only, so last) part sent again after completion: the same answer, as if its response had been lost
+        assert(resent == Right(UploadProgress.Complete(received)))
+        assert(failure(foreignUse).contains(ArtworkError.UploadNotFound(ticket.id)))
+        assert(art.latestRevision.file.fileName == name)
+        assert(art.latestRevision.file.original == StoredFile(art.latestRevision.file.original.key, FileFormat.Pdf, received.content.size, received.content.sha256))
+        assert(failure(twice).contains(ArtworkError.UploadNotFound(ticket.id)))
+        assert(stored.exists(_.sameElements(UploadFixtures.pdf)))
+        assert(failure(htmlPut).exists {
+          case ArtworkError.FileRejected(ContentRejection.UnsupportedFormat(None, _)) => true
+          case _                                                                      => false
+        })
+        assert(failure(retried).exists(_.isInstanceOf[ArtworkError.FileRejected])) // a refused upload may be retried
+        assert(failure(shortPut).exists {
+          case ArtworkError.FileRejected(ContentRejection.SizeMismatch(_, got)) => got == UploadFixtures.sizeOf(UploadFixtures.pdf)
+          case _                                                                => false
+        })
+        assert(failure(overGuest).contains(ArtworkError.FileTooLarge(policy.standard.maxFileBytes + 1.bytes, policy.standard.maxFileBytes)))
+        assert(b2b.customer.exists(_.isActiveB2b) && overB2b.size == policy.standard.maxFileBytes + 1.bytes)
+        assert(failure(bigPreview).contains(ArtworkError.FileTooLarge(policy.maxPreviewBytes + 1.bytes, policy.maxPreviewBytes)))
+        assert(failure(mismatch).contains(ArtworkError.UploadPurposeMismatch(asPreview, UploadPurpose.Original)))
+      }
+    }.provideRuntime(seedSampleOrders = false).atTime(validNow)
+
     "a cart line re-opens as its exact configuration and is edited in place; replaced artwork is deleted" in {
       import mpbuilder.artwork.*
 
-      val payload = ArtworkUploadPayload(fileName = NonEmptyString.unsafe("flyer.pdf"), downloadUrl = Some(tinyPdfUrl), pageCount = Some(2))
       for
         sf       <- Env.get[StorefrontFacade]
         arts     <- Env.get[ArtworkService]
         catalog  <- Env.get[CatalogService]
         session  <- sf.startSession
         tok       = session.token
+        payload  <- UploadFixtures.pdfPayload(sf, tok)
         first    <- sf.uploadDraftArtwork(tok, ComponentKey.Main, Dimension2D.A5, Some(2), payload)
         other    <- sf.addConfiguredProductToCart(tok, flyersCmd(250), Currency.CZK)
         added    <- sf.addConfiguredProductToCart(
@@ -704,7 +725,8 @@ class StorefrontFacadeSpec extends Test[Any]:
         // the configurator re-opening the line lets go of its artwork without deleting it
         _        <- sf.deleteDraftArtwork(tok, first.id)
         kept     <- arts.getById(first.id).either
-        second   <- sf.uploadDraftArtwork(tok, ComponentKey.Main, Dimension2D.A5, Some(2), payload)
+        payload2 <- UploadFixtures.pdfPayload(sf, tok)
+        second   <- sf.uploadDraftArtwork(tok, ComponentKey.Main, Dimension2D.A5, Some(2), payload2)
         edited   <- sf.updateCartLineConfiguration(
                       tok, line.lineId, flyersCmd(1000), Currency.CZK, ManufacturingSpeed.Standard,
                       Map(ComponentKey.Main -> second.id), Some("new note"),
@@ -737,12 +759,12 @@ class StorefrontFacadeSpec extends Test[Any]:
     "a line copied as an alternative gets its own copy of the artwork, so both lines can be checked out" in {
       import mpbuilder.artwork.*
 
-      val payload = ArtworkUploadPayload(fileName = NonEmptyString.unsafe("flyer.pdf"), downloadUrl = Some(tinyPdfUrl), pageCount = Some(2))
       for
         sf       <- Env.get[StorefrontFacade]
         arts     <- Env.get[ArtworkService]
         session  <- sf.startSession
         tok       = session.token
+        payload  <- UploadFixtures.pdfPayload(sf, tok)
         art      <- sf.uploadDraftArtwork(tok, ComponentKey.Main, Dimension2D.A5, Some(2), payload)
         original <- sf.addConfiguredProductToCart(tok, flyersCmd(500), Currency.CZK, artworkIds = Map(ComponentKey.Main -> art.id))
         config   <- sf.getCartLineConfiguration(tok, original.lines.head.lineId)
@@ -774,20 +796,22 @@ class StorefrontFacadeSpec extends Test[Any]:
       }
     }.provideRuntime(seedSampleOrders = false).atTime(validNow)
 
-    "signing in carries the guest's cart and drafts over to the customer; a failed sign-in keeps the guest session; sign-out starts a new guest" in {
+    "signing in carries the guest's cart, drafts and unclaimed uploads over to the customer; a failed sign-in keeps the guest session; sign-out starts a new guest" in {
       import mpbuilder.artwork.*
 
-      val payload = ArtworkUploadPayload(fileName = NonEmptyString.unsafe("flyer.pdf"), downloadUrl = Some(tinyPdfUrl), pageCount = Some(2))
       for
         sf        <- Env.get[StorefrontFacade]
         guest     <- sf.startSession
+        payload   <- UploadFixtures.pdfPayload(sf, guest.token)
         art       <- sf.uploadDraftArtwork(guest.token, ComponentKey.Main, Dimension2D.A5, Some(2), payload)
         guestCart <- sf.addConfiguredProductToCart(guest.token, flyersCmd(250), Currency.CZK)
+        pending   <- UploadFixtures.stage(sf, guest.token)
         badLogin  <- sf.loginWithPassword(guest.token, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("wrong")).either
         stillMine <- sf.currentSession(guest.token)
         signedIn  <- sf.loginWithPassword(guest.token, EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
         auth       = signedIn.session
         moved     <- Env.get[ArtworkService].map(_.getById(art.id))
+        claimed   <- sf.uploadDraftArtwork(auth.token, ComponentKey.Main, Dimension2D.A5, Some(2), ArtworkUploadPayload(FileUpload(pending), pageCount = Some(2)))
         added     <- sf.addConfiguredProductToCart(auth.token, flyersCmd(500), Currency.CZK, artworkIds = Map(ComponentKey.Main -> art.id))
         oldToken  <- sf.uploadDraftArtwork(guest.token, ComponentKey.Main, Dimension2D.A5, Some(2), payload).either
         signedOut <- sf.logout(auth.token)
@@ -799,6 +823,7 @@ class StorefrontFacadeSpec extends Test[Any]:
         assert(stillMine.session.token == guest.token)
         assert(auth.token != guest.token && auth.isSignedIn)
         assert(moved.owner == ArtworkOwner.Draft(Shopper.Customer(customerId)))
+        assert(claimed.owner == ArtworkOwner.Draft(Shopper.Customer(customerId)))
         assert(added.owner == Shopper.Customer(customerId))
         assert(added.lines.map(_.lineId) == guestCart.lines.map(_.lineId) :+ added.lines.last.lineId)
         assert(added.lines.last.artworkIds.get(ComponentKey.Main).contains(art.id))
@@ -810,7 +835,7 @@ class StorefrontFacadeSpec extends Test[Any]:
       }
     }.provideRuntime(seedSampleOrders = false).atTime(validNow)
 
-    "order-line revisions are capped per customer tier and a capped upload stores nothing" in {
+    "order-line revisions are capped per customer tier and a capped upload is left staged, unclaimed" in {
       import mpbuilder.artwork.*
       for
         sf     <- Env.get[StorefrontFacade]
@@ -829,16 +854,19 @@ class StorefrontFacadeSpec extends Test[Any]:
                      )
                    )
         orderId  = confirm.order.id
-        payload  = ArtworkUploadPayload(fileName = NonEmptyString.unsafe("rev.pdf"), downloadUrl = Some(tinyPdfUrl), pageCount = Some(2))
-        first   <- sf.uploadOrderLineArtwork(tok, orderId, 0, ComponentKey.Main, payload)
-        _       <- Kyo.foreachDiscard((2 to limit).toList)(_ => sf.reuploadOrderArtworkPayload(tok, orderId, first.id, payload).unit)
-        capped  <- sf.reuploadOrderArtworkPayload(tok, orderId, first.id, payload).either
-        blobs   <- Env.get[BlobStorage]
-        orphan  <- blobs.get(s"artwork/${first.id.value}/r${limit + 1}-rev.pdf")
+        revision = UploadFixtures.pdfPayload(sf, tok, "rev.pdf")
+        first   <- revision.map(sf.uploadOrderLineArtwork(tok, orderId, 0, ComponentKey.Main, _))
+        _       <- Kyo.foreachDiscard((2 to limit).toList)(_ => revision.map(sf.reuploadOrderArtwork(tok, orderId, first.id, _)).unit)
+        refused <- revision
+        capped  <- sf.reuploadOrderArtwork(tok, orderId, first.id, refused).either
+        latest  <- Env.get[ArtworkService].map(_.getById(first.id))
+        // the refused upload was not consumed: it can still be claimed elsewhere
+        reused  <- sf.uploadDraftArtwork(tok, ComponentKey.Main, Dimension2D.A5, Some(2), refused)
       yield {
         assert(isB2b)
         assert(capped == Left(StorefrontError.ArtworkFailure(ArtworkError.TooManyRevisions(first.id, limit))))
-        assert(orphan.isEmpty)
+        assert(latest.revisionCount == limit)
+        assert(reused.latestRevision.file.fileName.value == "rev.pdf")
       }
     }.provideRuntime(seedSampleOrders = false).atTime(validNow)
 

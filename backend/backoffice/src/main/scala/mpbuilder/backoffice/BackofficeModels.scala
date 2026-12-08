@@ -64,20 +64,17 @@ final case class CustomerArtworkEntry(
     productName: LocalizedString,
 )
 
+/** Staff artwork submission: the staged uploads to claim (`file`, see `BackofficeFacade.beginUpload`) plus the print
+  * specifications. Name, format and size come from the verified upload.
+  */
 final case class StaffArtworkUploadPayload(
-    fileName: NonEmptyString,
-    mimeType: NonEmptyString = NonEmptyString.unsafe("application/pdf"),
-    sizeBytes: Long = 2_400_000L,
-    downloadUrl: Option[NonEmptyString] = None,
-    previewUrl: Option[NonEmptyString] = None,
+    file: FileUpload,
     resolutionDpi: Int = 300,
     bleedMm: Int = 3,
     colorSpace: ColorSpace = ColorSpace.CMYK,
     pageCount: Option[Int] = None,
     fontsEmbedded: Boolean = true,
 ):
-  def file: FileUpload = FileUpload(fileName, mimeType, sizeBytes, downloadUrl, previewUrl)
-
   def extractedSpecs(trimSize: Dimension2D, pageCount: Int): ExtractedFileSpecs =
     ExtractedFileSpecs(
       resolutionDpi = resolutionDpi,

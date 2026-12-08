@@ -68,12 +68,23 @@ trait BackofficeFacade:
       artworkId: ArtworkId,
       reason: NonEmptyString,
   ): ArtworkSubmissionView < (Async & Abort[BackofficeError])
+  /** Stages an upload owned by the calling staff member (staff file limits) and says where to send its bytes. */
+  def beginUpload(
+      token: SessionToken,
+      purpose: UploadPurpose,
+      fileName: NonEmptyString,
+      size: ByteSize,
+  ): UploadTicket < (Async & Abort[BackofficeError])
+  /** Receives `part` of one of the calling staff member's staged uploads (see `ArtworkService.receiveUpload`). */
+  def receiveUpload(token: SessionToken, uploadId: UploadId, part: PartNumber, body: ByteStream): UploadProgress < (Async & Abort[BackofficeError])
+  /** Claims `payload.file`'s staged uploads (the caller's) as a corrected revision. */
   def uploadStaffArtworkRevision(
       token: SessionToken,
       orderId: OrderId,
       artworkId: ArtworkId,
       payload: StaffArtworkUploadPayload,
   ): ArtworkSubmissionView < (Async & Abort[BackofficeError])
+  /** Claims `payload.file`'s staged uploads (the caller's) for an order line (a new revision when it has artwork). */
   def uploadStaffOrderLineArtwork(
       token: SessionToken,
       orderId: OrderId,
@@ -413,6 +424,29 @@ final class BackofficeFacadeLive(
                .mapAbort(BackofficeError.ArtworkFailure.apply)
     yield res
 
+  override def beginUpload(
+      token: SessionToken,
+      purpose: UploadPurpose,
+      fileName: NonEmptyString,
+      size: ByteSize,
+  ): UploadTicket < (Async & Abort[BackofficeError]) =
+    for
+      emp    <- authorize(token, AnyStaffRoles)
+      ticket <- artworkService
+                  .beginUpload(BeginUploadCmd(UploadOwner.Staff(emp.employeeId), purpose, fileName, size, Uploader.Staff))
+                  .mapAbort(BackofficeError.ArtworkFailure.apply)
+    yield ticket
+
+  override def receiveUpload(
+      token: SessionToken,
+      uploadId: UploadId,
+      part: PartNumber,
+      body: ByteStream,
+  ): UploadProgress < (Async & Abort[BackofficeError]) =
+    authorize(token, AnyStaffRoles).map { emp =>
+      artworkService.receiveUpload(uploadId, UploadOwner.Staff(emp.employeeId), part, body).mapAbort(BackofficeError.ArtworkFailure.apply)
+    }
+
   override def uploadStaffArtworkRevision(
       token: SessionToken,
       orderId: OrderId,
@@ -420,7 +454,7 @@ final class BackofficeFacadeLive(
       payload: StaffArtworkUploadPayload,
   ): ArtworkSubmissionView < (Async & Abort[BackofficeError]) =
     for
-      _        <- authorize(token, AnyStaffRoles)
+      emp      <- authorize(token, AnyStaffRoles)
       order    <- orderService.getOrder(orderId).mapAbort(BackofficeError.OrderFailure.apply)
       existing <- artworkService.getById(artworkId).mapAbort(BackofficeError.ArtworkFailure.apply)
       lineOpt   = existing.owner match
@@ -432,7 +466,14 @@ final class BackofficeFacadeLive(
       req       = preflightRequirementFor(trimSize, pageCnt, lineOpt.map(_.product.bleed))
       updated  <- artworkService
                     .uploadRevision(
-                      UploadRevisionCmd(artworkId, payload.file, payload.extractedSpecs(trimSize, pageCnt), Some(req), Uploader.Staff)
+                      UploadRevisionCmd(
+                        artworkId,
+                        payload.file,
+                        payload.extractedSpecs(trimSize, pageCnt),
+                        Some(req),
+                        Uploader.Staff,
+                        UploadOwner.Staff(emp.employeeId),
+                      )
                     )
                     .mapAbort(BackofficeError.ArtworkFailure.apply)
     yield updated
@@ -445,7 +486,7 @@ final class BackofficeFacadeLive(
       payload: StaffArtworkUploadPayload,
   ): ArtworkSubmissionView < (Async & Abort[BackofficeError]) =
     for
-      _     <- authorize(token, AnyStaffRoles)
+      emp   <- authorize(token, AnyStaffRoles)
       order <- orderService.getOrder(orderId).mapAbort(BackofficeError.OrderFailure.apply)
       line  <- order.lines.lift(lineIndex).orFail(BackofficeError.OrderFailure(OrderError.OrderLineNotFound(orderId, OrderLineId.unsafe(s"index-$lineIndex"))))
       existingList <- artworkService.listByOwner(ArtworkOwner.OrderLineRef(orderId, lineIndex))
@@ -472,6 +513,7 @@ final class BackofficeFacadeLive(
                                   extractedSpecs = payload.extractedSpecs(trimSize, pageCnt),
                                   requirement = Some(req),
                                   uploader = Uploader.Staff,
+                                  uploadedBy = UploadOwner.Staff(emp.employeeId),
                                 )
                               )
                               .mapAbort(BackofficeError.ArtworkFailure.apply)
