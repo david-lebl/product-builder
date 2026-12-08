@@ -57,8 +57,8 @@ object BrowserGlue:
 
   /** Drag / double-click handling for every `DataTable` `[data-mp-dt-splitter]` divider inside a
     * `[data-mp-dt-split-root]` container. While dragging, the master pane's `flex-basis` is moved directly in the DOM;
-    * on release the ratio is committed to [[SplitRatio]] under the table's `splitKey` (the splitter's
-    * `data-mp-dt-splitter` value) and persisted as `<SplitRatioStoragePrefix><splitKey>`, so each table reopens with
+    * on release the ratio is committed to [[SplitRatio]] under the table's `tableId` (the splitter's
+    * `data-mp-dt-splitter` value) and persisted as `<SplitRatioStoragePrefix><tableId>`, so each table reopens with
     * the split the user last chose for it.
     */
   def installMasterDetailSplitter(): Unit =
@@ -91,7 +91,7 @@ object BrowserGlue:
     var activeKey: String             = null
     var draggedPct: Option[Double]    = None
 
-    /** The split root, master pane and table `splitKey` of the splitter under `target`. */
+    /** The split root, master pane and `tableId` of the splitter under `target`. */
     def splitOf(target: dom.EventTarget): Option[(dom.HTMLElement, dom.HTMLElement, String)] =
       target match
         case el: dom.Element =>

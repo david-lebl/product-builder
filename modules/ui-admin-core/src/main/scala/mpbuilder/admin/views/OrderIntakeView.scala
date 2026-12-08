@@ -201,7 +201,7 @@ object OrderIntakeView:
         )
 
         DataTable.render[OrderView, OrderId](
-          splitKey = "orders.intake",
+          tableId = "orders.intake",
           title = Some(span(state.i18n.t("adm-orders-title"))),
           subtitle = Some(span(state.i18n.t("adm-orders-subtitle"))),
           rows = allOrders,

@@ -3,7 +3,7 @@ package mpbuilder.ui.components
 import kyo.*
 import mpbuilder.ui.components.SignalOps.*
 
-/** The master/detail split ratio of each [[DataTable]], keyed by its `splitKey`: the width of the master (table) pane
+/** The master/detail split ratio of each [[DataTable]], keyed by its `tableId`: the width of the master (table) pane
   * in percent of the split surface, clamped to [[MinPct]]–[[MaxPct]].
   *
   * Page-lifetime state, so a ratio the user picks for one table (drag, keyboard or double-click reset) sticks when

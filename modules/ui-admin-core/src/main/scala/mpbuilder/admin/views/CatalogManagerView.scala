@@ -222,7 +222,7 @@ object CatalogManagerView:
     )
 
     DataTable.render[ProductCategory, CategoryId](
-      splitKey = "catalog.categories",
+      tableId = "catalog.categories",
       title = Some(span(if isCs then "Kategorie produktů" else "Product Categories")),
       rows = rows,
       rowKey = _.id,
@@ -360,7 +360,7 @@ object CatalogManagerView:
     )
 
     DataTable.render[Material, MaterialId](
-      splitKey = "catalog.materials",
+      tableId = "catalog.materials",
       title = Some(span(if isCs then "Materiály a substráty" else "Materials & Substrates")),
       rows = rows,
       rowKey = _.id,
@@ -479,7 +479,7 @@ object CatalogManagerView:
     )
 
     DataTable.render[Finish, FinishId](
-      splitKey = "catalog.finishes",
+      tableId = "catalog.finishes",
       title = Some(span(if isCs then "Zušlechtění" else "Finishes")),
       rows = rows,
       rowKey = _.id,
@@ -588,7 +588,7 @@ object CatalogManagerView:
     )
 
     DataTable.render[PrintingMethod, PrintingMethodId](
-      splitKey = "catalog.printingMethods",
+      tableId = "catalog.printingMethods",
       title = Some(span(if isCs then "Tiskové metody" else "Print Methods")),
       rows = rows,
       rowKey = _.id,
@@ -680,7 +680,7 @@ object CatalogManagerView:
     )
 
     DataTable.render[CompatibilityRule, RuleId](
-      splitKey = "catalog.rules",
+      tableId = "catalog.rules",
       title = Some(span(if isCs then "Pravidla kompatibility" else "Compatibility Rules")),
       rows = rules,
       rowKey = _.id,
@@ -804,7 +804,7 @@ object CatalogManagerView:
     )
 
     DataTable.render[ShowcaseListing, CategoryId](
-      splitKey = "catalog.showcase",
+      tableId = "catalog.showcase",
       title = Some(span(if isCs then "Výloha e-shopu" else "Storefront Showcase")),
       rows = rows,
       rowKey = _.categoryId,

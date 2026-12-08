@@ -952,7 +952,7 @@ class StorefrontUiSpec extends Test[Any]:
           menu    <- ActionMenu.Handle.make
           fullRef <- Signal.initRef[Option[String]](None)
           ui = DataTable.render[Row, String](
-            splitKey = "test.demo",
+            tableId = "test.demo",
             title = Some(span("Demo Items")),
             subtitle = Some(span("A long wrapping description that should stay next to controls")),
             rows = sampleRows,
