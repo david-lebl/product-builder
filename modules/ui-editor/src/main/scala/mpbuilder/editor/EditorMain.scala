@@ -1,23 +1,51 @@
 package mpbuilder.editor
 
 import kyo.*
-import mpbuilder.design.DesignProductKind
-import mpbuilder.design.ProductBinding
+import mpbuilder.artwork.{PartNumber, UploadParts, UploadPurpose, UploadTarget}
+import mpbuilder.design.*
 import mpbuilder.editor.browser.{BrowserEditor, IndexedDbStores}
 import mpbuilder.editor.i18n.EditorTranslations
-import mpbuilder.shared.{DesignId, Language}
+import mpbuilder.httpclient.HttpClients
+import mpbuilder.identity.SessionToken
+import mpbuilder.shared.*
+import mpbuilder.storefront.{ShopperSession, StorefrontError, StorefrontFacade}
 import mpbuilder.ui.theme.AppTheme
 import org.scalajs.dom
+import scala.concurrent.ExecutionContext.Implicits.global
 import scala.scalajs.js
+import scala.scalajs.js.typedarray.{ArrayBuffer, Int8Array, byteArray2Int8Array}
 
-/** Standalone Design Studio page (`_site/editor/`): "My designs" + the editor, everything stored on this device.
+/** Standalone Design Studio page (`_site/editor/`): "My designs" + the editor.
   *
-  * Deep links: `#/design/<designId>` opens a stored design, `#/new/<kind>` (e.g. `#/new/wallcalendar`) opens the
-  * template gallery of one product kind.
+  * When connected to the backend API (`window.__API_BASE_URL__` or `?api=…`), designs sync automatically under the
+  * shared storefront shopper session (`localStorage["mpbuilder.session"]`), used photos upload in the background to
+  * private content-addressed storage, and cross-device designs load photos via authenticated asset fetch.
+  * Otherwise (static GitHub Pages demo), everything persists locally in browser IndexedDB.
   */
 object EditorMain extends KyoApp:
 
   import kyo.AllowUnsafe.embrace.danger
+
+  private val SessionStorageKey = "mpbuilder.session"
+
+  private def configuredApiBaseUrl(embedParam: Option[String]): Option[String] =
+    embedParam.orElse {
+      try
+        val v = dom.window.asInstanceOf[js.Dynamic].selectDynamic("__API_BASE_URL__")
+        if js.isUndefined(v) || v == null then None
+        else Some(String.valueOf(v).trim).filter(_.nonEmpty)
+      catch case _: Throwable => None
+    }
+
+  private def savedSessionToken: Option[SessionToken] =
+    try Option(dom.window.localStorage.getItem(SessionStorageKey)).flatMap(SessionToken(_).toOption)
+    catch case _: Throwable => None
+
+  private def persistSessionToken(token: SessionToken): Unit < Sync =
+    Sync.defer {
+      try dom.window.localStorage.setItem(SessionStorageKey, token.value)
+      catch case _: Throwable => ()
+    }
 
   private def detectLanguage: Language =
     val saved = try Option(dom.window.localStorage.getItem("mpbuilder.lang"))
@@ -63,25 +91,149 @@ object EditorMain extends KyoApp:
       catch case _: Throwable => ()
     }
 
+  private final case class BackendSyncBundle(
+      shopper: Shopper,
+      sync: DesignSync,
+      uploader: AssetUploader,
+      assets: AssetResolver
+  )
+
+  private def bootBackend(baseUrl: String): Option[BackendSyncBundle] < Async =
+    val client                                 = HttpClients.storefront(baseUrl)
+    val resolveSession: ShopperSession < Async =
+      savedSessionToken match
+        case Some(tok) =>
+          Abort.run[StorefrontError](client.currentSession(tok)).map {
+            case Result.Success(s) => s
+            case _                 => client.startSession.map(s => persistSessionToken(s.token).as(s))
+          }
+        case None =>
+          client.startSession.map(s => persistSessionToken(s.token).as(s))
+
+    Abort.run[Throwable](Abort.catching[Throwable](resolveSession)).map {
+      case Result.Success(shopperSess) =>
+        val tok     = shopperSess.token
+        val shopper = shopperSess.session.shopper.getOrElse(Shopper.Guest(GuestId.unsafe(BrowserEditor.deviceId)))
+        val sync    = makeDesignSync(client, tok)
+        val up      = makeAssetUploader(client, tok)
+        val res     = IndexedDbStores.assetResolverWithRemote(fetchRemoteAsset(client, tok))
+        Some(BackendSyncBundle(shopper, sync, up, res))
+      case _ => None
+    }
+
+  private def mapStorefrontDesignError(e: StorefrontError): DesignError = e match
+    case StorefrontError.DesignFailure(de) => de
+    case other                             => DesignError.StorageUnavailable(other.message)
+
+  private def makeDesignSync(client: StorefrontFacade, token: SessionToken): DesignSync = new DesignSync:
+    override def push(design: LocalDesign): Either[DesignProject, DesignProject] < (Async & Abort[DesignError]) =
+      val p = design.project
+      design.syncedRevision match
+        case None =>
+          Abort.run[StorefrontError](client.createDesign(token, p.id, p.name, p.document)).map {
+            case Result.Success(created)                                                     => Right(created)
+            case Result.Failure(StorefrontError.DesignFailure(_: DesignError.AlreadyExists)) =>
+              client.getDesign(token, p.id).mapAbort(mapStorefrontDesignError).map(Left(_))
+            case Result.Failure(other) => Abort.fail(mapStorefrontDesignError(other))
+            case p: Result.Panic       => Abort.get(p)
+          }
+        case Some(expectedRev) =>
+          Abort.run[StorefrontError](client.saveDesign(token, p.id, expectedRev, p.name, p.document)).map {
+            case Result.Success(saved)                                                          => Right(saved)
+            case Result.Failure(StorefrontError.DesignFailure(_: DesignError.RevisionConflict)) =>
+              client.getDesign(token, p.id).mapAbort(mapStorefrontDesignError).map(Left(_))
+            case Result.Failure(StorefrontError.DesignFailure(_: DesignError.NotFound)) =>
+              client.createDesign(token, p.id, p.name, p.document).mapAbort(mapStorefrontDesignError).map(Right(_))
+            case Result.Failure(other) => Abort.fail(mapStorefrontDesignError(other))
+            case p: Result.Panic       => Abort.get(p)
+          }
+
+    override def list: List[DesignSummary] < (Async & Abort[DesignError]) =
+      client.listMyDesigns(token).mapAbort(mapStorefrontDesignError)
+
+    override def pull(id: DesignId): DesignProject < (Async & Abort[DesignError]) =
+      client.getDesign(token, id).mapAbort(mapStorefrontDesignError)
+
+    override def delete(id: DesignId): Unit < (Async & Abort[DesignError]) =
+      client.deleteDesign(token, id).mapAbort(mapStorefrontDesignError)
+
+  private def makeAssetUploader(client: StorefrontFacade, token: SessionToken): AssetUploader = new AssetUploader:
+    override def check(sha256s: List[Sha256Digest]): Map[Sha256Digest, DesignAssetRecord] < (Async & Abort[String]) =
+      client.checkDesignAssets(token, sha256s).mapAbort(_.message)
+
+    override def upload(asset: ImageAsset): DesignAssetRecord < (Async & Abort[String]) =
+      for
+        blobOpt <- IndexedDbStores.getAssetBlob(asset.id)
+        blob    <- blobOpt.orFail[String](s"Local bytes for '${asset.fileName}' not found")
+        bytes   <- readBlobBytes(blob)
+        size = ByteSize.fromBytes(bytes.length.toLong)
+        name = NonEmptyString(asset.fileName).toOption.getOrElse(NonEmptyString.unsafe("photo.png"))
+        ticket <- client.beginUpload(token, UploadPurpose.DesignAsset, name, size).mapAbort(_.message)
+        _      <- ticket.target match
+          case UploadTarget.ThroughApi(partSize) =>
+            val parts = UploadParts(size, partSize)
+            Kyo.foreachDiscard(parts.all) { part =>
+              val off   = parts.offsetOf(part).toInt
+              val len   = parts.sizeOf(part).map(_.toBytes.toInt).getOrElse(0)
+              val slice = java.util.Arrays.copyOfRange(bytes, off, off + len)
+              client.receiveUpload(token, ticket.id, part, BlobStorage.streamOf(slice)).mapAbort(_.message).unit
+            }
+          case UploadTarget.Direct(_) =>
+            Abort.fail("Direct presigned asset upload not yet enabled in editor")
+        record <- client.registerDesignAsset(token, ticket.id, asset.pixelWidth, asset.pixelHeight).mapAbort(_.message)
+      yield record
+
+  private def readBlobBytes(blob: dom.Blob): Array[Byte] < Async =
+    Async.fromFuture {
+      blob
+        .asInstanceOf[js.Dynamic]
+        .arrayBuffer()
+        .asInstanceOf[js.Promise[ArrayBuffer]]
+        .toFuture
+        .map(buf => new Int8Array(buf).toArray)
+    }
+
+  private def fetchRemoteAsset(client: StorefrontFacade, token: SessionToken)(
+      asset: ImageAsset
+  ): Option[dom.Blob] < Async =
+    Abort.run[StorefrontError](client.openDesignAsset(token, asset.id)).map {
+      case Result.Success((rec, content)) =>
+        Abort.run[BlobError](BlobStorage.collect(content.body)).map {
+          case Result.Success(bytes) =>
+            val typed = byteArray2Int8Array(bytes)
+            val opts  = js.Dynamic.literal(`type` = rec.format.mimeType).asInstanceOf[dom.BlobPropertyBag]
+            Some(new dom.Blob(js.Array(typed.buffer), opts))
+          case _ => None
+        }
+      case _ => None
+    }
+
   run {
     guardBoot {
       val embed = EmbedProtocol.parse(launchFromHash)
       val lang  = embed.language.getOrElse(detectLanguage)
       for
-        _    <- Sync.defer(installPage(embed.theme))
-        _    <- UI.runStylesheet(AppTheme.storefrontStylesheet)
-        i18n <- EditorTranslations.init(lang)
+        _       <- Sync.defer(installPage(embed.theme))
+        _       <- UI.runStylesheet(AppTheme.storefrontStylesheet)
+        i18n    <- EditorTranslations.init(lang)
+        backend <- configuredApiBaseUrl(embed.apiBaseUrl) match
+          case Some(url) => bootBackend(url)
+          case None      => Kyo.lift(None)
         store = if IndexedDbStores.available then IndexedDbStores.designStore else null
         mem <- InMemoryDesignStore.make
         host = EditorHost(
           deviceId = BrowserEditor.deviceId,
           store = Option(store).getOrElse(mem),
-          assets = IndexedDbStores.assetResolver,
+          assets = backend.map(_.assets).getOrElse(IndexedDbStores.assetResolver),
           contourExtractor = BrowserEditor.contourExtractor,
+          previewRasterizer = BrowserEditor.previewRasterizer,
+          sync = backend.map(_.sync),
+          assetUploader = backend.map(_.uploader),
           onClose = Option.when(embed.embedded)(() => Sync.defer(EmbedProtocol.postClose())),
           onComplete = Option.when(embed.embedded)((r: EditorResult) => Sync.defer(EmbedProtocol.postComplete(r))),
           completeLabelKey = "ve-complete-cart",
-          customerId = embed.customerId
+          customerId = embed.customerId,
+          shopper = backend.map(_.shopper)
         )
         _ <- I18n.let(i18n.handle) {
           for

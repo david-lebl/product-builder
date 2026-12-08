@@ -240,6 +240,195 @@ object BrowserEditor:
       if input.files != null then importFiles((0 until input.files.length).map(input.files(_)), None)
     input.click()
 
+  /** Browser [[PreviewRasterizer]] producing a low-resolution, trim-only PNG sample (max 960 px, no watermark,
+    * no vector cut lines) for customer previews and order proofs.
+    */
+  val previewRasterizer: PreviewRasterizer = new PreviewRasterizer:
+    def rasterizePreview(
+        doc: DesignDocument,
+        page: DesignPage,
+        assetUrls: Map[AssetId, String],
+        maxDimensionPx: Int
+    ): Option[String] < Async =
+      Async.fromFuture(renderPreviewPng(doc, page, assetUrls, maxDimensionPx))
+
+  private def renderPreviewPng(
+      doc: DesignDocument,
+      page: DesignPage,
+      assetUrls: Map[AssetId, String],
+      maxDimensionPx: Int
+  ): scala.concurrent.Future[Option[String]] =
+    val trim = doc.format.trimBox
+    if trim.width <= 0 || trim.height <= 0 then scala.concurrent.Future.successful(None)
+    else
+      val scale  = maxDimensionPx.toDouble / math.max(trim.width, trim.height)
+      val cw     = math.max(32, math.round(trim.width * scale).toInt)
+      val ch     = math.max(32, math.round(trim.height * scale).toInt)
+      val pxPerX = cw.toDouble / trim.width
+      val pxPerY = ch.toDouble / trim.height
+
+      val neededImages: List[(AssetId, String)] = page.elements
+        .collect { case DesignElement(_, _, ElementContent.Image(Some(aid), _, _, _, _), _, _, _) => aid }
+        .distinct
+        .flatMap(aid => assetUrls.get(aid).map(aid -> _))
+        .toList
+
+      val loadedFuts = neededImages.map { case (aid, url) => loadImage(url).toFuture.map(aid -> _) }
+      scala.concurrent.Future
+        .sequence(loadedFuts)
+        .map { loadedList =>
+          val loaded = loadedList.toMap
+          val canvas = dom.document.createElement("canvas").asInstanceOf[dom.HTMLCanvasElement]
+          canvas.width = cw
+          canvas.height = ch
+          val ctx = canvas.getContext("2d").asInstanceOf[dom.CanvasRenderingContext2D]
+          ctx.clearRect(0, 0, cw, ch)
+          ctx.save()
+          ctx.scale(pxPerX, pxPerY)
+          // Fill page background
+          page.background match
+            case Fill.Solid(c) =>
+              ctx.fillStyle = c.hex
+              ctx.fillRect(0, 0, trim.width, trim.height)
+            case Fill.Gradient(from, to, angleDeg) =>
+              val rad = math.toRadians(angleDeg)
+              val cx  = trim.width / 2
+              val cy  = trim.height / 2
+              val r   = math.hypot(trim.width, trim.height) / 2
+              val g   = ctx.createLinearGradient(
+                cx - math.cos(rad) * r,
+                cy - math.sin(rad) * r,
+                cx + math.cos(rad) * r,
+                cy + math.sin(rad) * r
+              )
+              g.addColorStop(0.0, from.hex)
+              g.addColorStop(1.0, to.hex)
+              ctx.fillStyle = g
+              ctx.fillRect(0, 0, trim.width, trim.height)
+            case Fill.NoFill => ()
+          page.elements.foreach(el => drawElementForPreview(ctx, doc, el, loaded))
+          ctx.restore()
+          Some(canvas.toDataURL("image/png"))
+        }
+        .recover { case err =>
+          dom.console.warn(s"Preview PNG rasterization failed: $err")
+          None
+        }
+
+  private def drawElementForPreview(
+      ctx: dom.CanvasRenderingContext2D,
+      doc: DesignDocument,
+      el: DesignElement,
+      images: Map[AssetId, dom.HTMLImageElement]
+  ): Unit =
+    if el.opacity <= 0.01 then return
+    val fr = el.frame
+    ctx.save()
+    ctx.globalAlpha = math.max(0.0, math.min(1.0, el.opacity))
+    if fr.rotation != 0.0 then
+      ctx.translate(fr.centerX, fr.centerY)
+      ctx.rotate(math.toRadians(fr.rotation))
+      ctx.translate(-fr.centerX, -fr.centerY)
+    el.content match
+      case ElementContent.Image(Some(aid), crop, radius, stroke, _) =>
+        for
+          asset <- doc.asset(aid)
+          img   <- images.get(aid)
+        do
+          ctx.save()
+          clipRoundedRect(ctx, fr.x, fr.y, fr.width, fr.height, radius)
+          val p = DesignGeometry.imagePlacement(fr, crop, asset.pixelWidth, asset.pixelHeight)
+          ctx.drawImage(img, fr.x + p.x, fr.y + p.y, p.width, p.height)
+          ctx.restore()
+          stroke.foreach { s =>
+            ctx.beginPath()
+            traceRoundedRect(ctx, fr.x, fr.y, fr.width, fr.height, radius)
+            ctx.strokeStyle = s.color.hex
+            ctx.lineWidth = s.widthMm
+            ctx.stroke()
+          }
+      case ElementContent.Shape(kind, fill, stroke, radius) =>
+        val hasFill = fill != Fill.NoFill
+        fill match
+          case Fill.Solid(c)                     => ctx.fillStyle = c.hex
+          case Fill.Gradient(from, to, angleDeg) =>
+            val rad = math.toRadians(angleDeg)
+            val r   = math.hypot(fr.width, fr.height) / 2
+            val g   = ctx.createLinearGradient(
+              fr.centerX - math.cos(rad) * r,
+              fr.centerY - math.sin(rad) * r,
+              fr.centerX + math.cos(rad) * r,
+              fr.centerY + math.sin(rad) * r
+            )
+            g.addColorStop(0.0, from.hex)
+            g.addColorStop(1.0, to.hex)
+            ctx.fillStyle = g
+          case Fill.NoFill => ()
+        kind match
+          case ShapeKind.Rectangle =>
+            ctx.beginPath()
+            traceRoundedRect(ctx, fr.x, fr.y, fr.width, fr.height, radius)
+            if hasFill then ctx.fill()
+            stroke.foreach { s => ctx.strokeStyle = s.color.hex; ctx.lineWidth = s.widthMm; ctx.stroke() }
+          case ShapeKind.Ellipse =>
+            ctx.beginPath()
+            ctx.asInstanceOf[js.Dynamic].ellipse(fr.centerX, fr.centerY, fr.width / 2, fr.height / 2, 0, 0, math.Pi * 2)
+            if hasFill then ctx.fill()
+            stroke.foreach { s => ctx.strokeStyle = s.color.hex; ctx.lineWidth = s.widthMm; ctx.stroke() }
+          case ShapeKind.Triangle =>
+            ctx.beginPath()
+            ctx.moveTo(fr.centerX, fr.y)
+            ctx.lineTo(fr.x + fr.width, fr.y + fr.height)
+            ctx.lineTo(fr.x, fr.y + fr.height)
+            ctx.closePath()
+            if hasFill then ctx.fill()
+            stroke.foreach { s => ctx.strokeStyle = s.color.hex; ctx.lineWidth = s.widthMm; ctx.stroke() }
+          case ShapeKind.Line =>
+            ctx.beginPath()
+            ctx.moveTo(fr.x, fr.centerY)
+            ctx.lineTo(fr.x + fr.width, fr.centerY)
+            ctx.strokeStyle = stroke.map(_.color.hex).getOrElse("#000000")
+            ctx.lineWidth = stroke.map(_.widthMm).getOrElse(math.max(0.4, fr.height))
+            ctx.stroke()
+      case ElementContent.Clipart(art, color) =>
+        ctx.save()
+        ctx.translate(fr.x, fr.y)
+        ctx.scale(fr.width / 100.0, fr.height / 100.0)
+        ctx.fillStyle = color.hex
+        val path2d = js.Dynamic.newInstance(js.Dynamic.global.Path2D)(Clipart.path(art))
+        if Clipart.evenOdd(art) then ctx.asInstanceOf[js.Dynamic].fill(path2d, "evenodd")
+        else ctx.asInstanceOf[js.Dynamic].fill(path2d)
+        ctx.restore()
+      case ElementContent.Text(text, style) if text.trim.nonEmpty =>
+        val face   = FontCatalog.get(style.fontKey)
+        val sizeMm = Units.ptToMm(style.sizePt)
+        val weight = face.nearestWeight(style.weight)
+        val italic = if style.italic && face.hasItalic then "italic " else ""
+        ctx.fillStyle = style.color.hex
+        ctx.font = s"$italic$weight ${sizeMm}px ${face.cssFamily}"
+        ctx.textBaseline = "middle"
+        val lines = (if style.uppercase then text.toUpperCase else text).split('\n').toVector
+        val lh    = sizeMm * style.lineHeight
+        val total = lines.size * lh
+        val y0    = style.verticalAlign match
+          case TextVAlign.Top    => fr.y + lh * 0.5
+          case TextVAlign.Middle => fr.centerY - total * 0.5 + lh * 0.5
+          case TextVAlign.Bottom => fr.y + fr.height - total + lh * 0.5
+        val (tx, alignStr) = style.align match
+          case TextHAlign.Center => (fr.centerX, "center")
+          case TextHAlign.Right  => (fr.x + fr.width, "right")
+          case _                 => (fr.x, "left")
+        ctx.textAlign = alignStr
+        lines.zipWithIndex.foreach { case (line, idx) =>
+          ctx.fillText(line, tx, y0 + idx * lh, fr.width)
+        }
+      case ElementContent.Calendar(spec) =>
+        ctx.fillStyle = spec.headerColor.hex
+        ctx.font = s"600 ${math.max(2.4, fr.height * 0.08)}px sans-serif"
+        ctx.fillText(s"${spec.month}/${spec.year}", fr.x + 2, fr.y + math.max(4.0, fr.height * 0.1))
+      case _ => ()
+    ctx.restore()
+
   // ── Canvas2D alpha mask extraction for AutoContour ───────────────────────
 
   private val MaxMaskDimPx: Int = 512
@@ -610,6 +799,24 @@ object BrowserEditor:
         (ev: dom.MouseEvent) =>
           if controller.isDefined then
             if closest(ev.target, "[data-ve-upload]").isDefined then pickFiles()
+            if closest(ev.target, "[data-ve-download-preview]").isDefined then
+              controller.foreach { ctrl =>
+                val d    = evalSync(ctrl.doc.get)
+                val urls = evalSync(ctrl.assetUrls.get)
+                val name = evalSync(ctrl.session.get).map(_.name).getOrElse("design")
+                val safe = name.trim.replaceAll("[^A-Za-z0-9._-]+", "-").stripPrefix("-").stripSuffix("-").take(48)
+                val file = s"${if safe.isEmpty then "design" else safe}-preview.png"
+                renderPreviewPng(d, d.pages.head, urls, maxDimensionPx = 960).foreach {
+                  case Some(dataUrl) =>
+                    val a = dom.document.createElement("a").asInstanceOf[dom.HTMLAnchorElement]
+                    a.href = dataUrl
+                    a.setAttribute("download", file)
+                    dom.document.body.appendChild(a)
+                    a.click()
+                    dom.document.body.removeChild(a)
+                  case None => ()
+                }
+              }
             closest(ev.target, "[data-ve-download]").foreach { btn =>
               val a = dom.document.createElement("a").asInstanceOf[dom.HTMLAnchorElement]
               a.href = btn.getAttribute("data-ve-download")

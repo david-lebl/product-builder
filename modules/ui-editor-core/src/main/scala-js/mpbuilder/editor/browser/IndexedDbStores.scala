@@ -130,7 +130,18 @@ object IndexedDbStores:
   def objectUrl(id: AssetId, blob: dom.Blob): String =
     urlCache.getOrElseUpdate(id.value, dom.URL.createObjectURL(blob))
 
-  val assetResolver: AssetResolver = new AssetResolver:
+  def getAssetBlob(id: AssetId): Option[dom.Blob] < Async =
+    if !available then Kyo.lift(None)
+    else
+      await(request[js.Dynamic](AssetStore, "readonly")(_.get(id.value))).map { row =>
+        if row == null || js.isUndefined(row) then None
+        else Some(row.blob.asInstanceOf[dom.Blob])
+      }
+
+  val assetResolver: AssetResolver = assetResolverWithRemote(_ => Kyo.lift(None))
+
+  /** Resolves assets from local IndexedDB first, falling back to an authenticated server fetch for cross-device sync. */
+  def assetResolverWithRemote(fetchRemote: ImageAsset => Option[dom.Blob] < Async): AssetResolver = new AssetResolver:
     def resolve(asset: ImageAsset): Option[String] < Async =
       asset.storage match
         case AssetStorage.Builtin(url) => Some(url)
@@ -138,7 +149,17 @@ object IndexedDbStores:
           urlCache.get(asset.id.value) match
             case Some(url) => Some(url)
             case None      =>
-              await(request[js.Dynamic](AssetStore, "readonly")(_.get(asset.id.value))).map { row =>
-                if row == null || js.isUndefined(row) then None
-                else Some(objectUrl(asset.id, row.blob.asInstanceOf[dom.Blob]))
+              getAssetBlob(asset.id).map {
+                case Some(blob) => Some(objectUrl(asset.id, blob))
+                case None       =>
+                  asset.storage match
+                    case AssetStorage.Uploaded(_) =>
+                      fetchRemote(asset).map {
+                        case None       => None
+                        case Some(blob) =>
+                          val cache =
+                            if available then await(putAsset(asset, blob)).unit else Kyo.unit
+                          cache.as(Some(objectUrl(asset.id, blob)))
+                      }
+                    case _ => None
               }
