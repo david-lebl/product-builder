@@ -15,11 +15,12 @@ final case class FontFace(
     category: FontCategory,
     weights: List[Int],
     hasItalic: Boolean,
-    fallback: String,
+    fallback: String
 ):
   /** CSS `font-family` value (quoted family + generic fallback). */
-  def cssFamily: String = s"'$family', $fallback"
+  def cssFamily: String               = s"'$family', $fallback"
   def supportsWeight(w: Int): Boolean = weights.contains(w)
+
   /** Closest available weight (renderers never synthesize bold). */
   def nearestWeight(w: Int): Int = weights.minBy(x => math.abs(x - w))
 
@@ -27,17 +28,52 @@ object FontCatalog:
   val DefaultKey: String = "inter"
 
   val all: List[FontFace] = List(
-    FontFace("inter", "Inter", FontCategory.Sans, List(400, 500, 600, 700, 800), hasItalic = true, "system-ui, sans-serif"),
-    FontFace("montserrat", "Montserrat", FontCategory.Sans, List(400, 500, 600, 700, 800), hasItalic = true, "sans-serif"),
+    FontFace(
+      "inter",
+      "Inter",
+      FontCategory.Sans,
+      List(400, 500, 600, 700, 800),
+      hasItalic = true,
+      "system-ui, sans-serif"
+    ),
+    FontFace(
+      "montserrat",
+      "Montserrat",
+      FontCategory.Sans,
+      List(400, 500, 600, 700, 800),
+      hasItalic = true,
+      "sans-serif"
+    ),
     FontFace("roboto-condensed", "Roboto Condensed", FontCategory.Sans, List(400, 700), hasItalic = true, "sans-serif"),
-    FontFace("playfair", "Playfair Display", FontCategory.Serif, List(400, 600, 700, 800), hasItalic = true, "Georgia, serif"),
+    FontFace(
+      "playfair",
+      "Playfair Display",
+      FontCategory.Serif,
+      List(400, 600, 700, 800),
+      hasItalic = true,
+      "Georgia, serif"
+    ),
     FontFace("lora", "Lora", FontCategory.Serif, List(400, 500, 600, 700), hasItalic = true, "Georgia, serif"),
     FontFace("merriweather", "Merriweather", FontCategory.Serif, List(400, 700), hasItalic = true, "Georgia, serif"),
-    FontFace("oswald", "Oswald", FontCategory.Display, List(400, 500, 600, 700), hasItalic = false, "Impact, sans-serif"),
+    FontFace(
+      "oswald",
+      "Oswald",
+      FontCategory.Display,
+      List(400, 500, 600, 700),
+      hasItalic = false,
+      "Impact, sans-serif"
+    ),
     FontFace("bebas", "Bebas Neue", FontCategory.Display, List(400), hasItalic = false, "Impact, sans-serif"),
     FontFace("dancing", "Dancing Script", FontCategory.Script, List(400, 500, 600, 700), hasItalic = false, "cursive"),
     FontFace("caveat", "Caveat", FontCategory.Script, List(400, 500, 600, 700), hasItalic = false, "cursive"),
-    FontFace("jetbrains-mono", "JetBrains Mono", FontCategory.Mono, List(400, 700), hasItalic = true, "ui-monospace, monospace"),
+    FontFace(
+      "jetbrains-mono",
+      "JetBrains Mono",
+      FontCategory.Mono,
+      List(400, 700),
+      hasItalic = true,
+      "ui-monospace, monospace"
+    )
   )
 
   private val byKey: Map[String, FontFace] = all.map(f => f.key -> f).toMap

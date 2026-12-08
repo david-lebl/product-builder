@@ -18,7 +18,7 @@ trait BinaryUpload:
       url: String,
       headers: Seq[(String, String)],
       body: Span[Byte],
-      onProgress: Long => Unit < Sync,
+      onProgress: Long => Unit < Sync
   )(using Frame): HttpTransport.Response < (Async & Abort[BinaryUpload.NetworkFailure])
 
 object BinaryUpload:

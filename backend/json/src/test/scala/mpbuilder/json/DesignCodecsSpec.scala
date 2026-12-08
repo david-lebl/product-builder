@@ -19,11 +19,21 @@ class DesignCodecsSpec extends Test[Any]:
     }
 
     "projects with owners, statuses and assets round-trip" in {
-      val asset = ImageAsset(AssetId.unsafe("sha-abc"), "photo.jpg", "image/jpeg", 4000, 3000, 2_000_000L, Some("abc"), AssetStorage.Uploaded("designs/sha-abc"))
-      val base  = DesignTemplates.instantiate(DesignTemplates.find("poster-photo").get, TemplateContext(Language.En, 2027))
-      val slot  = DesignOps.firstEmptySlot(base.pages.head).get
-      val doc   = DesignOps.placeImage(DesignOps.addAsset(base, asset), base.pages.head.id, slot, asset.id)
-      val now   = java.time.Instant.parse("2026-11-24T10:00:00Z")
+      val asset = ImageAsset(
+        AssetId.unsafe("sha-abc"),
+        "photo.jpg",
+        "image/jpeg",
+        4000,
+        3000,
+        2_000_000L,
+        Some("abc"),
+        AssetStorage.Uploaded("designs/sha-abc")
+      )
+      val base =
+        DesignTemplates.instantiate(DesignTemplates.find("poster-photo").get, TemplateContext(Language.En, 2027))
+      val slot    = DesignOps.firstEmptySlot(base.pages.head).get
+      val doc     = DesignOps.placeImage(DesignOps.addAsset(base, asset), base.pages.head.id, slot, asset.id)
+      val now     = java.time.Instant.parse("2026-11-24T10:00:00Z")
       val project = DesignProject(
         DesignId.unsafe("design-1"),
         "Poster",
@@ -32,7 +42,7 @@ class DesignCodecsSpec extends Test[Any]:
         7L,
         DesignStatus.Submitted(ArtworkId.unsafe("art-1"), now),
         now,
-        now,
+        now
       )
       assert(DesignCodecs.decodeProject(DesignCodecs.encodeProject(project)) == Right(project))
     }
@@ -64,11 +74,11 @@ class DesignCodecsSpec extends Test[Any]:
         smoothingMm = 0.25,
         bridgeGapsMm = 2.0,
         includeHoles = false,
-        cachedPath = path,
+        cachedPath = path
       )
       val doc = DesignOps.setCutSpec(
         base,
-        Some(CutSpec(CutKind.KissCut, auto, BorderFill.Solid(DesignColor.White), backingPaddingMm = 5.0)),
+        Some(CutSpec(CutKind.KissCut, auto, BorderFill.Solid(DesignColor.White), backingPaddingMm = 5.0))
       )
       val json = DesignCodecs.encodeDocument(doc)
       assert(DesignCodecs.decodeDocument(json) == Right(doc))

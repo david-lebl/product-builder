@@ -15,9 +15,9 @@ object DevPostgresMain extends KyoApp:
       cfg <- DevPostgresConfig.load
       _   <- Log.info(s"Starting dev PostgreSQL server: $cfg")
       rt  <- DevRuntime.postgres(cfg).mapAbort {
-               case e: DbError   => e.message
-               case e: BlobError => e.message
-             }
-      _   <- AppServer.run(rt, cfg.http)
+        case e: DbError   => e.message
+        case e: BlobError => e.message
+      }
+      _ <- AppServer.run(rt, cfg.http)
     yield ()
   }

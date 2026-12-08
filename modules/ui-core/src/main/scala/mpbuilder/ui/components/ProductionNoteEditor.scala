@@ -23,9 +23,9 @@ object ProductionNoteEditor:
       .style(stackXs.padding(8.px, 10.px).rounded(8.px).bg(surface).border(1.px, Palette.border))(
         div.style(rowBetween)(
           span(i18n.t("note-production-label")).style(smallText.fontWeight(FontWeight.w700)),
-          action,
+          action
         ),
-        span(note).style(Style.fontSize(13.px).color(inkSecondary).whiteSpace(WhiteSpace.preWrap)),
+        span(note).style(Style.fontSize(13.px).color(inkSecondary).whiteSpace(WhiteSpace.preWrap))
       )
 
   final class Handle(val editingKey: SignalRef[Option[String]], val text: SignalRef[String]):
@@ -41,7 +41,7 @@ object ProductionNoteEditor:
         current: Option[String],
         editable: Boolean,
         i18n: AppI18n,
-        onSave: Option[String] => Boolean < Async,
+        onSave: Option[String] => Boolean < Async
     ): UI =
       editingKey.render { editing =>
         if editable && editing.contains(key) then editor(i18n, onSave)
@@ -49,24 +49,26 @@ object ProductionNoteEditor:
       }
 
     private def editor(i18n: AppI18n, onSave: Option[String] => Boolean < Async): UI =
-      div.cssClass("mp-production-note-editor").style(stackXs.width(100.pct))(
-        label.style(labelStyle)(i18n.t("note-production-label")),
-        i18n.t("cfg-production-note-placeholder").render { ph =>
-          textarea.cssClass("mp-input").style(Style.minHeight(64.px)).placeholder(ph).value(text)
-        },
-        div.style(rowSm.flexWrap(FlexWrap.wrap))(
-          button
-            .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-            .onClick {
-              for
-                raw <- text.get
-                ok  <- onSave(Option(raw.trim).filter(_.nonEmpty))
-                _   <- if ok then cancel else Kyo.unit
-              yield ()
-            }(i18n.t("note-production-save")),
-          button.cssClass("mp-btn mp-btn-ghost mp-btn-sm").onClick(cancel)(i18n.t("note-production-cancel")),
-        ),
-      )
+      div
+        .cssClass("mp-production-note-editor")
+        .style(stackXs.width(100.pct))(
+          label.style(labelStyle)(i18n.t("note-production-label")),
+          i18n.t("cfg-production-note-placeholder").render { ph =>
+            textarea.cssClass("mp-input").style(Style.minHeight(64.px)).placeholder(ph).value(text)
+          },
+          div.style(rowSm.flexWrap(FlexWrap.wrap))(
+            button
+              .cssClass("mp-btn mp-btn-primary mp-btn-sm")
+              .onClick {
+                for
+                  raw <- text.get
+                  ok  <- onSave(Option(raw.trim).filter(_.nonEmpty))
+                  _   <- if ok then cancel else Kyo.unit
+                yield ()
+              }(i18n.t("note-production-save")),
+            button.cssClass("mp-btn mp-btn-ghost mp-btn-sm").onClick(cancel)(i18n.t("note-production-cancel"))
+          )
+        )
 
     private def display(key: String, current: Option[String], editable: Boolean, i18n: AppI18n): UI =
       current match
@@ -79,7 +81,7 @@ object ProductionNoteEditor:
                 .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
                 .style(Style.padding(2.px, 8.px))
                 .onClick(start(key, current))(i18n.t("note-production-edit"))
-            else UI.empty,
+            else UI.empty
           )
         case None if editable =>
           button

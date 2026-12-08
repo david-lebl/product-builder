@@ -10,19 +10,19 @@ class ConfirmDialogSpec extends Test[Any]:
       for
         dialog    <- ConfirmDialog.Handle.make
         confirmed <- AtomicRef.init[Option[Option[String]]](None)
-        _ <- dialog.open(
-               ConfirmDialog.Config(
-                 title = "Cancel Order",
-                 message = "Provide a reason for cancelling.",
-                 confirmLabel = "Confirm",
-                 cancelLabel = "Cancel",
-                 reasonLabel = Some("Reason"),
-                 reasonPlaceholder = Some("Explain why..."),
-                 reasonRequired = true,
-                 reasonErrorText = "Reason is required",
-                 onConfirm = r => confirmed.set(Some(r)),
-               )
-             )
+        _         <- dialog.open(
+          ConfirmDialog.Config(
+            title = "Cancel Order",
+            message = "Provide a reason for cancelling.",
+            confirmLabel = "Confirm",
+            cancelLabel = "Cancel",
+            reasonLabel = Some("Reason"),
+            reasonPlaceholder = Some("Explain why..."),
+            reasonRequired = true,
+            reasonErrorText = "Reason is required",
+            onConfirm = r => confirmed.set(Some(r))
+          )
+        )
         initialHtml <- UI.runRender(dialog.render).take(1).run.map(_.headMaybe.getOrElse(""))
         _           <- dialog.reason.set("Customer requested cancellation")
         afterType   <- UI.runRender(dialog.render).take(1).run.map(_.headMaybe.getOrElse(""))

@@ -17,7 +17,7 @@ object EditorWidgets:
   def panelSection(title: Signal[String], children: UI*): UI =
     div.cssClass("ve-section")(
       h4(title).cssClass("ve-section-title"),
-      UI.fragment(children*),
+      UI.fragment(children*)
     )
 
   def field(label: Signal[String], control: UI): UI =
@@ -27,16 +27,24 @@ object EditorWidgets:
     UI.label.cssClass("ve-field")(span(label).cssClass("ve-field-label"), control)
 
   /** Numeric input that commits on change (blur / Enter). */
-  def number(value: Double, onCommit: Double => Unit < Async, step: Double = 0.5, min: Double = -10000, max: Double = 10000, decimals: Int = 1): UI =
+  def number(
+      value: Double,
+      onCommit: Double => Unit < Async,
+      step: Double = 0.5,
+      min: Double = -10000,
+      max: Double = 10000,
+      decimals: Int = 1
+  ): UI =
     numberInput
       .cssClass("mp-input ve-num")
       .value(fmt(value, decimals))
       .step(step)
       .min(min)
       .max(max)
-      .onChange(raw => raw.replace(',', '.').toDoubleOption.filter(v => v >= min && v <= max) match
-        case Some(v) => onCommit(v)
-        case None    => Kyo.unit
+      .onChange(raw =>
+        raw.replace(',', '.').toDoubleOption.filter(v => v >= min && v <= max) match
+          case Some(v) => onCommit(v)
+          case None    => Kyo.unit
       )
 
   def slider(value: Double, min: Double, max: Double, step: Double, onInput: Double => Unit < Async): UI =
@@ -52,7 +60,8 @@ object EditorWidgets:
 
   def textToggle(text: String, label: String, active: Boolean, onClick: => Unit < Async, extraClass: String = ""): UI =
     button
-      .cssClass((if active then "ve-tool ve-tool-active" else "ve-tool") + (if extraClass.nonEmpty then s" $extraClass" else ""))
+      .cssClass((if active then "ve-tool ve-tool-active" else "ve-tool") + (if extraClass.nonEmpty then s" $extraClass"
+                                                                            else ""))
       .aria("label", label)
       .aria("pressed", active.toString)
       .data("tooltip", label)
@@ -67,9 +76,24 @@ object EditorWidgets:
       .onClick(onClick)(Icons(icon, 16))
 
   val Swatches: List[String] = List(
-    "#ffffff", "#f5efe6", "#e5e7eb", "#9ca3af", "#1f2937", "#000000",
-    "#dc2626", "#f97316", "#eab308", "#16a34a", "#0d9488", "#0284c7",
-    "#4f46e5", "#7c3aed", "#db2777", "#1e1b4b", "#166534", "#7f1d1d",
+    "#ffffff",
+    "#f5efe6",
+    "#e5e7eb",
+    "#9ca3af",
+    "#1f2937",
+    "#000000",
+    "#dc2626",
+    "#f97316",
+    "#eab308",
+    "#16a34a",
+    "#0d9488",
+    "#0284c7",
+    "#4f46e5",
+    "#7c3aed",
+    "#db2777",
+    "#1e1b4b",
+    "#166534",
+    "#7f1d1d"
   )
 
   /** Colour picker: swatch grid + native colour input. */
@@ -88,7 +112,7 @@ object EditorWidgets:
       colorInput
         .cssClass("ve-color-input")
         .value(current.map(_.hex).getOrElse("#000000"))
-        .onChange(raw => DesignColor.parse(raw).toOption.fold(Kyo.unit: Unit < Async)(onPick)),
+        .onChange(raw => DesignColor.parse(raw).toOption.fold(Kyo.unit: Unit < Async)(onPick))
     )
 
   def selectBox[A](options: Seq[(A, String)], current: A, onSelect: A => Unit < Async)(using CanEqual[A, A]): UI =

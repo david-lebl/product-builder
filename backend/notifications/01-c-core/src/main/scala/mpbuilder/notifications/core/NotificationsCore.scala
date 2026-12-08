@@ -10,10 +10,13 @@ import java.time.{Duration as JDuration, Instant}
 private[notifications] trait NotificationRepository:
   /** Stores `n` unless a notification with its id exists; `true` when stored. */
   def insertIfAbsent(n: Notification): Boolean < Async
+
   /** Replaces the stored notification with the same id. */
   def update(n: Notification): Unit < Async
+
   /** `Pending` notifications whose next attempt is at or before `now`, oldest first. */
   def due(now: Instant, limit: Int): List[Notification] < Async
+
   /** Newest first. */
   def search(filter: NotificationFilter): List[Notification] < Async
 
@@ -34,8 +37,8 @@ object RetryPolicy:
       JDuration.ofMinutes(5),
       JDuration.ofMinutes(15),
       JDuration.ofHours(1),
-      JDuration.ofHours(4),
-    ),
+      JDuration.ofHours(4)
+    )
   )
 
 // ── Pure delivery state transitions ──────────────────────────────────────────
@@ -55,7 +58,7 @@ private[notifications] object Delivery:
       lastError = None,
       createdAt = now,
       nextAttemptAt = Some(now),
-      sentAt = None,
+      sentAt = None
     )
 
   def sent(n: Notification, now: Instant): Notification =
@@ -64,7 +67,7 @@ private[notifications] object Delivery:
       attempts = n.attempts + 1,
       lastError = None,
       nextAttemptAt = None,
-      sentAt = Some(now),
+      sentAt = Some(now)
     )
 
   def failed(n: Notification, error: DeliveryError, policy: RetryPolicy, now: Instant): Notification =
@@ -75,7 +78,7 @@ private[notifications] object Delivery:
       n.copy(
         attempts = attempts,
         lastError = Some(error.message),
-        nextAttemptAt = Some(now.plus(policy.delayAfter(attempts))),
+        nextAttemptAt = Some(now.plus(policy.delayAfter(attempts)))
       )
 
   def outbound(n: Notification): OutboundNotification =
@@ -88,17 +91,17 @@ private[notifications] final class NotificationServiceLive(
     renderer: NotificationRenderer,
     sender: NotificationSender,
     policy: RetryPolicy,
-    batchSize: Int,
+    batchSize: Int
 ) extends NotificationService:
 
   override def enqueue(cmd: NotifyCmd): Boolean < (Async & Abort[NotificationError]) =
     for
       rendered <- renderer.render(cmd.content, cmd.recipient)
       _        <- Effects.failWhen(rendered.channel != cmd.recipient.channel)(
-                    NotificationError.ChannelMismatch(cmd.recipient.channel, rendered.channel)
-                  )
-      now      <- Effects.now
-      stored   <- repo.insertIfAbsent(Delivery.create(cmd, rendered, now))
+        NotificationError.ChannelMismatch(cmd.recipient.channel, rendered.channel)
+      )
+      now    <- Effects.now
+      stored <- repo.insertIfAbsent(Delivery.create(cmd, rendered, now))
     yield stored
 
   override def dispatchDue: DispatchReport < Async =
@@ -115,7 +118,7 @@ private[notifications] final class NotificationServiceLive(
       next = result match
         case Result.Success(_)     => Delivery.sent(n, now)
         case Result.Failure(error) => Delivery.failed(n, error, policy, now)
-        case Result.Panic(ex) =>
+        case Result.Panic(ex)      =>
           Delivery.failed(n, DeliveryError(s"${ex.getClass.getSimpleName}: ${ex.getMessage}"), policy, now)
       _ <- logFailure(next)
       _ <- repo.update(next)
@@ -123,9 +126,10 @@ private[notifications] final class NotificationServiceLive(
 
   private def logFailure(n: Notification): Unit < Sync =
     n.lastError match
-      case None => Kyo.unit
+      case None      => Kyo.unit
       case Some(err) =>
-        val label = s"Notification ${n.id.value} (${n.channel} to ${n.recipient.address.raw}, attempt ${n.attempts}/${policy.maxAttempts})"
+        val label =
+          s"Notification ${n.id.value} (${n.channel} to ${n.recipient.address.raw}, attempt ${n.attempts}/${policy.maxAttempts})"
         n.nextAttemptAt match
           case Some(at) => Log.warn(s"$label failed, retrying at $at: $err")
           case None     => Log.error(s"$label failed permanently: $err")
@@ -167,7 +171,7 @@ private[notifications] object NotificationsCoreLayers:
       renderer: NotificationRenderer,
       sender: NotificationSender,
       policy: RetryPolicy = RetryPolicy.default,
-      batchSize: Int = 50,
+      batchSize: Int = 50
   ): NotificationService =
     NotificationServiceLive(repo, renderer, sender, policy, batchSize)
 
@@ -177,10 +181,13 @@ private[notifications] object NotificationsCoreLayers:
 object NotificationDispatcher:
   def loop(service: NotificationService, interval: Duration)(using Frame): Nothing < Async =
     Loop.forever {
-      Abort.run[Throwable](service.dispatchDue).map {
-        case Result.Success(r) if r.retrying + r.failed > 0 =>
-          Log.warn(s"Customer notifications: sent=${r.sent} retrying=${r.retrying} failed=${r.failed}")
-        case Result.Success(_) => ()
-        case other             => Log.error(s"Customer notification dispatch failed: $other")
-      }.andThen(Async.sleep(interval))
+      Abort
+        .run[Throwable](service.dispatchDue)
+        .map {
+          case Result.Success(r) if r.retrying + r.failed > 0 =>
+            Log.warn(s"Customer notifications: sent=${r.sent} retrying=${r.retrying} failed=${r.failed}")
+          case Result.Success(_) => ()
+          case other             => Log.error(s"Customer notification dispatch failed: $other")
+        }
+        .andThen(Async.sleep(interval))
     }

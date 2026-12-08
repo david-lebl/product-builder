@@ -13,34 +13,48 @@ enum UploadIssue derives CanEqual:
   case Empty
   case UnsupportedFormat(allowed: Set[FileFormat])
   case TooLarge(max: ByteSize)
+
   /** The file contains active content (e.g. script in an SVG). */
   case Unsafe
+
   /** The staged upload expired before it was claimed. */
   case Expired
+
   /** The browser could not read the picked file (moved, deleted, permission revoked). */
   case Unreadable
+
   /** The server asked for a transfer this client cannot perform (e.g. a direct-to-store URL in-process). */
   case TransferUnsupported
+
   /** The staged upload no longer exists (purged, already attached elsewhere, or not this user's). */
   case UploadGone
+
   /** The transfer got out of step with the server (a part out of order, sent twice, or of the wrong size, or the
     * file was not fully received); picking the file again starts over.
     */
   case Interrupted
+
   /** The upload was announced for another use (e.g. a print file attached as a preview). */
   case WrongPurpose
+
   /** The user has too many uploads in progress. */
   case TooManyUploads(max: Int)
+
   /** The artwork already holds the maximum number of revisions. */
   case TooManyRevisions(max: Int)
+
   /** The artwork or order no longer accepts files (approved, in production, no longer a draft). */
   case Locked
+
   /** No (suitable) session: the user must sign in again (or with another kind of account). */
   case SignInRequired
+
   /** The signed-in user may not attach files here. */
   case NotAllowed
+
   /** The server refused to attach the file for another business reason. */
   case Refused
+
   /** Anything else (storage outage, network, throttling); retrying later may help. */
   case Failed
 
@@ -55,28 +69,31 @@ object UploadIssue:
         case ContentRejection.UnsupportedFormat(_, allowed) => UnsupportedFormat(allowed)
         case ContentRejection.UnsafeContent(_)              => Unsafe
         case ContentRejection.SizeMismatch(_, _)            => Interrupted
-    case ArtworkError.FileTooLarge(_, max)                  => TooLarge(max)
-    case ArtworkError.UploadExpired(_)                      => Expired
-    case ArtworkError.UploadNotFound(_)                     => UploadGone
-    case ArtworkError.UploadNotReceived(_) | ArtworkError.UploadAlreadyReceived(_) | ArtworkError.UnexpectedPart(_, _, _) =>
+    case ArtworkError.FileTooLarge(_, max) => TooLarge(max)
+    case ArtworkError.UploadExpired(_)     => Expired
+    case ArtworkError.UploadNotFound(_)    => UploadGone
+    case ArtworkError.UploadNotReceived(_) | ArtworkError.UploadAlreadyReceived(_) |
+        ArtworkError.UnexpectedPart(_, _, _) =>
       Interrupted
-    case ArtworkError.UploadTransferMismatch(_)             => TransferUnsupported
-    case ArtworkError.UploadPurposeMismatch(_, _)           => WrongPurpose
-    case ArtworkError.TooManyOpenUploads(max)               => TooManyUploads(max)
-    case ArtworkError.TooManyRevisions(_, max)              => TooManyRevisions(max)
+    case ArtworkError.UploadTransferMismatch(_)   => TransferUnsupported
+    case ArtworkError.UploadPurposeMismatch(_, _) => WrongPurpose
+    case ArtworkError.TooManyOpenUploads(max)     => TooManyUploads(max)
+    case ArtworkError.TooManyRevisions(_, max)    => TooManyRevisions(max)
     case ArtworkError.AlreadyFinalized(_, _) | ArtworkError.NotADraft(_, _) | ArtworkError.CannotDeleteNonDraft(_, _) =>
       Locked
-    case ArtworkError.NotFound(_) | ArtworkError.InvalidVersionIndex(_) | ArtworkError.CannotApproveFailedPreflight(_) =>
+    case ArtworkError.NotFound(_) | ArtworkError.InvalidVersionIndex(_) |
+        ArtworkError.CannotApproveFailedPreflight(_) =>
       Refused
-    case ArtworkError.StorageUnavailable(_)                 => Failed
+    case ArtworkError.StorageUnavailable(_) => Failed
 
   def fromStorefront(error: StorefrontError): UploadIssue = error match
-    case StorefrontError.ArtworkFailure(artwork)                                     => fromArtwork(artwork)
+    case StorefrontError.ArtworkFailure(artwork) => fromArtwork(artwork)
     case StorefrontError.IdentityFailure(_) | StorefrontError.NotACustomerSession |
-        StorefrontError.NotAShopperSession                                           => SignInRequired
+        StorefrontError.NotAShopperSession =>
+      SignInRequired
     case StorefrontError.OrderNotOwned(_) | StorefrontError.DraftArtworkNotOwned(_) => NotAllowed
-    case StorefrontError.OrderAlreadyAcceptedForArtwork(_, _)                        => Locked
-    case _                                                                           => Refused
+    case StorefrontError.OrderAlreadyAcceptedForArtwork(_, _)                       => Locked
+    case _                                                                          => Refused
 
 /** How many of an upload's `total` bytes have been sent. */
 final case class TransferProgress(sent: ByteSize, total: ByteSize) derives CanEqual:
@@ -102,7 +119,7 @@ trait UploadTransport:
       token: SessionToken,
       purpose: UploadPurpose,
       file: BrowserPickedFile,
-      onProgress: TransferProgress => Unit < Sync,
+      onProgress: TransferProgress => Unit < Sync
   )(using Frame): UploadId < (Async & Abort[UploadIssue])
 
 object UploadTransport:
@@ -123,7 +140,7 @@ object UploadTransport:
           token: SessionToken,
           purpose: UploadPurpose,
           file: BrowserPickedFile,
-          onProgress: TransferProgress => Unit < Sync,
+          onProgress: TransferProgress => Unit < Sync
       )(using Frame): UploadId < (Async & Abort[UploadIssue]) =
         begin(token, purpose, file.uploadName, file.size).map { ticket =>
           ticket.target match
@@ -137,11 +154,11 @@ object UploadTransport:
           id: UploadId,
           parts: UploadParts,
           source: UploadSource,
-          onProgress: TransferProgress => Unit < Sync,
+          onProgress: TransferProgress => Unit < Sync
       )(using Frame): UploadId < (Async & Abort[UploadIssue]) =
         def send(part: PartNumber): UploadId < (Async & Abort[UploadIssue]) =
           parts.sizeOf(part) match
-            case None => Abort.fail(UploadIssue.Empty)
+            case None       => Abort.fail(UploadIssue.Empty)
             case Some(size) =>
               val offset = parts.offsetOf(part)
               for
@@ -149,15 +166,16 @@ object UploadTransport:
                 progress <- receive(token, id, part, Stream.init(Seq(bytes)))
                 _        <- onProgress(TransferProgress(ByteSize.fromBytes(offset + size.toBytes), parts.total))
                 done     <- progress match
-                              case UploadProgress.PartStored(_, next) => send(next)
-                              case UploadProgress.Complete(received)  => Kyo.lift(received.id)
+                  case UploadProgress.PartStored(_, next) => send(next)
+                  case UploadProgress.Complete(received)  => Kyo.lift(received.id)
               yield done
         onProgress(TransferProgress(ByteSize.fromBytes(0L), parts.total)).andThen(send(PartNumber.First))
 
   /** The in-process transport of the storefront facade (shopper-owned uploads). */
   def ofStorefront(facade: StorefrontFacade, slicer: FileSlicer): UploadTransport =
     inProcess(
-      (token, purpose, name, size) => facade.beginUpload(token, purpose, name, size).mapAbort(UploadIssue.fromStorefront),
+      (token, purpose, name, size) =>
+        facade.beginUpload(token, purpose, name, size).mapAbort(UploadIssue.fromStorefront),
       (token, id, part, body) => facade.receiveUpload(token, id, part, body).mapAbort(UploadIssue.fromStorefront),
-      slicer,
+      slicer
     )

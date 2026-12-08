@@ -60,12 +60,10 @@ final class CachedValue[A] private (
       case Result.Error(e)   => clearSlot(promise).andThen(promise.completeDiscard(Result.panic(e)))
 
   private def clearSlot(promise: Promise[A, Any])(using Frame): Unit < Sync =
-    slot
-      .updateAndGet {
-        case Present(curr) if curr.asInstanceOf[AnyRef] eq promise.asInstanceOf[AnyRef] => Absent
-        case other                                                                      => other
-      }
-      .unit
+    slot.updateAndGet {
+      case Present(curr) if curr.asInstanceOf[AnyRef] eq promise.asInstanceOf[AnyRef] => Absent
+      case other                                                                      => other
+    }.unit
 
   /** Drops the cached value (call after every write of the underlying data). */
   def invalidate(using Frame): Unit < Sync =

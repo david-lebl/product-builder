@@ -17,14 +17,14 @@ object AdminTheme:
     private def hexColor(raw: String, fallback: Color = Color.slate): Color =
       Color.hex(raw).getOrElse(fallback)
 
-    val sidebarBg: Color          = hexColor("#0E1424")
-    val sidebarHover: Color       = Color.rgba(148, 163, 184, 0.10)
-    val sidebarActive: Color      = Color.rgba(129, 140, 248, 0.18)
-    val sidebarBorder: Color      = Color.rgba(148, 163, 184, 0.12)
-    val sidebarText: Color        = hexColor("#B6C0CF")
-    val sidebarTextActive: Color  = Color.white
-    val sidebarMuted: Color       = hexColor("#7D8AA0")
-    val sidebarAccent: Color      = hexColor("#A5B4FC")
+    val sidebarBg: Color         = hexColor("#0E1424")
+    val sidebarHover: Color      = Color.rgba(148, 163, 184, 0.10)
+    val sidebarActive: Color     = Color.rgba(129, 140, 248, 0.18)
+    val sidebarBorder: Color     = Color.rgba(148, 163, 184, 0.12)
+    val sidebarText: Color       = hexColor("#B6C0CF")
+    val sidebarTextActive: Color = Color.white
+    val sidebarMuted: Color      = hexColor("#7D8AA0")
+    val sidebarAccent: Color     = hexColor("#A5B4FC")
 
   import AdminPalette.*
 
@@ -39,7 +39,7 @@ object AdminTheme:
           .color(ink)
           .fontFamily(AppTheme.fontStack)
           .fontSize(14.px)
-          .lineHeight(1.5),
+          .lineHeight(1.5)
       )
       .rule(
         "mp-admin-sidebar",
@@ -54,7 +54,7 @@ object AdminTheme:
           .color(sidebarText)
           .padding(18.px, 12.px)
           .gap(18.px)
-          .borderRight(1.px, sidebarBorder),
+          .borderRight(1.px, sidebarBorder)
       )
       .rule(
         "mp-admin-nav-btn",
@@ -72,7 +72,7 @@ object AdminTheme:
           .border(1.px, Color.transparent)
           .textAlign(TextAlign.left)
           .transition(TransitionProperty.all, 140, Easing.easeOut)
-          .hover(Style.bg(sidebarHover).color(Color.white)),
+          .hover(Style.bg(sidebarHover).color(Color.white))
       )
       .rule(
         "mp-admin-nav-btn-active",
@@ -89,7 +89,7 @@ object AdminTheme:
           .cursor(Cursor.pointer)
           .border(1.px, Color.rgba(129, 140, 248, 0.35))
           .textAlign(TextAlign.left)
-          .shadow(0.px, 0.px, 0.px, 0.px, Color.transparent),
+          .shadow(0.px, 0.px, 0.px, 0.px, Color.transparent)
       )
       .rule(
         "mp-admin-workspace",
@@ -97,7 +97,7 @@ object AdminTheme:
           .flexGrow(1.0)
           .minWidth(0.px)
           .minHeight(100.vh)
-          .bg(canvas),
+          .bg(canvas)
       )
       .rule(
         "mp-admin-topbar-wrap",
@@ -105,7 +105,7 @@ object AdminTheme:
           .position(Position.sticky)
           .top(0.px)
           .zIndex(35)
-          .width(100.pct),
+          .width(100.pct)
       )
       .rule(
         "mp-admin-topbar",
@@ -117,7 +117,7 @@ object AdminTheme:
           .padding(10.px, 24.px)
           .align(Alignment.center)
           .justify(Justification.spaceBetween)
-          .gap(12.px),
+          .gap(12.px)
       )
       .rule(
         "mp-admin-content",
@@ -127,7 +127,7 @@ object AdminTheme:
           .padding(28.px)
           .gap(22.px)
           .flexGrow(1.0)
-          .animation("mp-fade-in", 180, Easing.easeOut),
+          .animation("mp-fade-in", 180, Easing.easeOut)
       )
       .rule(
         "mp-admin-mobile-nav",
@@ -139,7 +139,7 @@ object AdminTheme:
           .gap(2.px)
           .maxHeight(80.vh)
           .overflowY(Overflow.auto)
-          .animation("mp-drop-in", 160, Easing.easeOut),
+          .animation("mp-drop-in", 160, Easing.easeOut)
       )
       // KPI Grid
       .rule(
@@ -147,7 +147,7 @@ object AdminTheme:
         Style.row
           .flexWrap(FlexWrap.wrap)
           .gap(14.px)
-          .width(100.pct),
+          .width(100.pct)
       )
       .rule(
         "mp-kpi-card",
@@ -165,20 +165,23 @@ object AdminTheme:
           .cursor(Cursor.pointer)
           .shadow(0.px, 1.px, 2.px, 0.px, shadowSubtle)
           .transition(TransitionProperty.all, 160, Easing.easeOut)
-          .hover(Style.borderColor(brandBorder).translate(0.px, (-2).px).shadow(0.px, 12.px, 24.px, (-10).px, shadowMedium)),
+          .hover(
+            Style.borderColor(brandBorder).translate(0.px, (-2).px).shadow(0.px, 12.px, 24.px, (-10).px, shadowMedium)
+          )
       )
       // Responsive Table Wrapper
       .rule(
         "mp-table-wrap",
-        Style.width(100.pct)
+        Style
+          .width(100.pct)
           .overflowX(Overflow.auto)
           .bg(surface)
           .border(1.px, AppTheme.Palette.border)
-          .rounded(16.px),
+          .rounded(16.px)
       )
       .rule(
         "mp-table",
-        Style.width(100.pct).fontSize(13.px),
+        Style.width(100.pct).fontSize(13.px)
       )
       // Two-pane master-detail (Customers / Order Detail)
       .rule(
@@ -186,7 +189,7 @@ object AdminTheme:
         Style.row
           .width(100.pct)
           .gap(20.px)
-          .align(Alignment.start),
+          .align(Alignment.start)
       )
       .rule(
         "mp-admin-split-left",
@@ -194,7 +197,7 @@ object AdminTheme:
           .flexGrow(1.0)
           .flexBasis(360.px)
           .minWidth(0.px)
-          .gap(12.px),
+          .gap(12.px)
       )
       .rule(
         "mp-admin-split-right",
@@ -202,7 +205,7 @@ object AdminTheme:
           .flexGrow(1.3)
           .flexBasis(420.px)
           .minWidth(0.px)
-          .gap(16.px),
+          .gap(16.px)
       )
       // Login shell
       .rule(
@@ -215,7 +218,7 @@ object AdminTheme:
           .fontFamily(AppTheme.fontStack)
           .align(Alignment.center)
           .justify(Justification.center)
-          .padding(32.px, 24.px),
+          .padding(32.px, 24.px)
       )
       .rule(
         "mp-admin-login-card",
@@ -228,7 +231,7 @@ object AdminTheme:
           .padding(32.px)
           .gap(18.px)
           .animation("mp-rise-in", 260, Easing.easeOut)
-          .shadow(0.px, 24.px, 60.px, (-16).px, shadowStrong),
+          .shadow(0.px, 24.px, 60.px, (-16).px, shadowStrong)
       )
       // Timeline
       .rule(
@@ -236,7 +239,7 @@ object AdminTheme:
         Style.column
           .gap(12.px)
           .padding(4.px, 0.px, 4.px, 14.px)
-          .borderLeft(2.px, brandBorder),
+          .borderLeft(2.px, brandBorder)
       )
       // KPI anatomy
       .rule(
@@ -247,26 +250,28 @@ object AdminTheme:
           .width(34.px)
           .height(34.px)
           .rounded(10.px)
-          .flexShrink(0.0),
+          .flexShrink(0.0)
       )
       .rule(
         "mp-kpi-value",
-        Style.fontSize(28.px)
+        Style
+          .fontSize(28.px)
           .fontWeight(FontWeight.w800)
           .letterSpacing((-0.6).px)
           .lineHeight(1.05)
-          .color(ink),
+          .color(ink)
       )
       // Sidebar sections & profile
       .rule(
         "mp-admin-nav-label",
-        Style.padding(0.px, 12.px)
+        Style
+          .padding(0.px, 12.px)
           .margin(6.px, 0.px, 2.px, 0.px)
           .fontSize(11.px)
           .fontWeight(FontWeight.w700)
           .letterSpacing(0.8.px)
           .textTransform(TextTransform.uppercase)
-          .color(sidebarMuted),
+          .color(sidebarMuted)
       )
       .rule(
         "mp-admin-nav-count",
@@ -282,7 +287,7 @@ object AdminTheme:
           .color(Color.white)
           .fontSize(11.px)
           .fontWeight(FontWeight.w800)
-          .lineHeight(1.0),
+          .lineHeight(1.0)
       )
       .rule(
         "mp-admin-profile",
@@ -291,7 +296,7 @@ object AdminTheme:
           .padding(12.px)
           .rounded(14.px)
           .bg(Color.rgba(148, 163, 184, 0.07))
-          .border(1.px, sidebarBorder),
+          .border(1.px, sidebarBorder)
       )
       .rule(
         "mp-admin-side-btn",
@@ -309,7 +314,7 @@ object AdminTheme:
           .fontWeight(FontWeight.w600)
           .cursor(Cursor.pointer)
           .transition(TransitionProperty.all, 140, Easing.easeOut)
-          .hover(Style.bg(Color.rgba(148, 163, 184, 0.18)).color(Color.white)),
+          .hover(Style.bg(Color.rgba(148, 163, 184, 0.18)).color(Color.white))
       )
       // Dashboard order rows
       .rule(
@@ -324,7 +329,7 @@ object AdminTheme:
           .bg(surface)
           .border(1.px, AppTheme.Palette.border)
           .transition(TransitionProperty.all, 140, Easing.easeOut)
-          .hover(Style.borderColor(brandBorder).bg(surfaceAlt)),
+          .hover(Style.borderColor(brandBorder).bg(surfaceAlt))
       )
       .rule(Selector.cls("mp-admin-nav-btn").pseudo("focus-visible"), AppTheme.focusVisibleRing)
       .rule(Selector.cls("mp-admin-nav-btn-active").pseudo("focus-visible"), AppTheme.focusVisibleRing)
@@ -347,28 +352,60 @@ object AdminTheme:
           .textAlign(TextAlign.left)
           .cursor(Cursor.pointer)
           .transition(TransitionProperty.all, 140, Easing.easeOut)
-          .hover(Style.borderColor(brandBorder).bg(surfaceAlt)),
+          .hover(Style.borderColor(brandBorder).bg(surfaceAlt))
       )
       .rule(Selector.cls("mp-cust-stat").pseudo("focus-visible"), AppTheme.focusVisibleRing)
-      .rule("mp-cust-stat-label", Style.fontSize(11.px).fontWeight(FontWeight.w700).color(inkMuted).textTransform(TextTransform.uppercase).letterSpacing(0.4.px))
+      .rule(
+        "mp-cust-stat-label",
+        Style
+          .fontSize(11.px)
+          .fontWeight(FontWeight.w700)
+          .color(inkMuted)
+          .textTransform(TextTransform.uppercase)
+          .letterSpacing(0.4.px)
+      )
       .rule("mp-cust-stat-value", Style.fontSize(16.px).fontWeight(FontWeight.w800).color(ink).lineHeight(1.25))
       .rule("mp-cust-stat-sub", Style.fontSize(11.px).color(inkMuted).lineHeight(1.3))
       .rule(
         "mp-cust-banner",
-        Style.row.align(Alignment.start).gap(10.px).width(100.pct).padding(10.px, 12.px).rounded(12.px).fontSize(13.px).lineHeight(1.4),
+        Style.row
+          .align(Alignment.start)
+          .gap(10.px)
+          .width(100.pct)
+          .padding(10.px, 12.px)
+          .rounded(12.px)
+          .fontSize(13.px)
+          .lineHeight(1.4)
       )
       .rule("mp-cust-banner-amber", Style.bg(amberSoft).border(1.px, amberBorder).color(amberInk))
       .rule("mp-cust-banner-rose", Style.bg(roseSoft).border(1.px, roseBorder).color(roseInk))
       .rule("mp-cust-banner-neutral", Style.bg(surfaceAlt).border(1.px, AppTheme.Palette.border).color(inkSecondary))
       .rule(
         "mp-cust-card",
-        Style.column.gap(12.px).width(100.pct).padding(14.px, 16.px).rounded(14.px).bg(surface).border(1.px, AppTheme.Palette.border),
+        Style.column
+          .gap(12.px)
+          .width(100.pct)
+          .padding(14.px, 16.px)
+          .rounded(14.px)
+          .bg(surface)
+          .border(1.px, AppTheme.Palette.border)
       )
       .rule("mp-cust-card-editing", Style.borderColor(brandBorder).shadow(0.px, 0.px, 0.px, 3.px, brandSoft))
-      .rule("mp-cust-card-head", Style.row.justify(Justification.spaceBetween).align(Alignment.center).gap(10.px).flexWrap(FlexWrap.wrap))
+      .rule(
+        "mp-cust-card-head",
+        Style.row.justify(Justification.spaceBetween).align(Alignment.center).gap(10.px).flexWrap(FlexWrap.wrap)
+      )
       .rule(
         "mp-cust-card-icon",
-        Style.row.align(Alignment.center).justify(Justification.center).width(28.px).height(28.px).rounded(8.px).bg(brandSoft).color(brand).flexShrink(0.0),
+        Style.row
+          .align(Alignment.center)
+          .justify(Justification.center)
+          .width(28.px)
+          .height(28.px)
+          .rounded(8.px)
+          .bg(brandSoft)
+          .color(brand)
+          .flexShrink(0.0)
       )
       .rule("mp-cust-card-btn", Style.padding(4.px, 9.px).fontSize(12.px).gap(5.px).whiteSpace(WhiteSpace.noWrap))
       .rule("mp-cust-danger", Style.color(rose))
@@ -377,35 +414,104 @@ object AdminTheme:
       .rule("mp-cust-kv-item", Style.column.gap(2.px).minWidth(120.px))
       .rule(
         "mp-cust-contact",
-        Style.row.align(Alignment.center).gap(10.px).flexWrap(FlexWrap.wrap).padding(10.px, 12.px).rounded(10.px).bg(surfaceAlt).border(1.px, AppTheme.Palette.border),
+        Style.row
+          .align(Alignment.center)
+          .gap(10.px)
+          .flexWrap(FlexWrap.wrap)
+          .padding(10.px, 12.px)
+          .rounded(10.px)
+          .bg(surfaceAlt)
+          .border(1.px, AppTheme.Palette.border)
       )
       .rule("mp-cust-contact-primary", Style.bg(brandSoft).borderColor(brandBorder))
-      .rule("mp-cust-subform", Style.column.gap(10.px).padding(12.px).rounded(10.px).bg(surfaceAlt).border(1.px, AppTheme.Palette.border))
+      .rule(
+        "mp-cust-subform",
+        Style.column.gap(10.px).padding(12.px).rounded(10.px).bg(surfaceAlt).border(1.px, AppTheme.Palette.border)
+      )
       .rule("mp-cust-address", Style.column.gap(2.px))
       .rule(
         "mp-cust-address-row",
-        Style.row.align(Alignment.center).gap(8.px).flexWrap(FlexWrap.wrap).padding(6.px, 0.px).borderBottom(1.px, AppTheme.Palette.border),
+        Style.row
+          .align(Alignment.center)
+          .gap(8.px)
+          .flexWrap(FlexWrap.wrap)
+          .padding(6.px, 0.px)
+          .borderBottom(1.px, AppTheme.Palette.border)
       )
       .rule(
         "mp-cust-inline-note",
-        Style.row.flexWrap(FlexWrap.wrap).align(Alignment.center).gap(6.px).padding(8.px, 10.px).rounded(10.px).bg(surfaceAlt).fontSize(12.px).color(inkSecondary),
+        Style.row
+          .flexWrap(FlexWrap.wrap)
+          .align(Alignment.center)
+          .gap(6.px)
+          .padding(8.px, 10.px)
+          .rounded(10.px)
+          .bg(surfaceAlt)
+          .fontSize(12.px)
+          .color(inkSecondary)
       )
       .rule(
         "mp-cust-confirm-row",
-        Style.row.flexWrap(FlexWrap.wrap).align(Alignment.center).gap(10.px).padding(10.px, 12.px).rounded(10.px).bg(amberSoft).border(1.px, amberBorder),
+        Style.row
+          .flexWrap(FlexWrap.wrap)
+          .align(Alignment.center)
+          .gap(10.px)
+          .padding(10.px, 12.px)
+          .rounded(10.px)
+          .bg(amberSoft)
+          .border(1.px, amberBorder)
       )
-      .rule("mp-cust-agreement", Style.row.flexWrap(FlexWrap.wrap).align(Alignment.center).gap(8.px).padding(8.px, 10.px).rounded(10.px).bg(surfaceAlt))
-      .rule("mp-cust-meter", Style.width(100.pct).height(8.px).rounded(999.px).bg(surfaceAlt).border(1.px, AppTheme.Palette.border).overflow(Overflow.hidden))
+      .rule(
+        "mp-cust-agreement",
+        Style.row
+          .flexWrap(FlexWrap.wrap)
+          .align(Alignment.center)
+          .gap(8.px)
+          .padding(8.px, 10.px)
+          .rounded(10.px)
+          .bg(surfaceAlt)
+      )
+      .rule(
+        "mp-cust-meter",
+        Style
+          .width(100.pct)
+          .height(8.px)
+          .rounded(999.px)
+          .bg(surfaceAlt)
+          .border(1.px, AppTheme.Palette.border)
+          .overflow(Overflow.hidden)
+      )
       .rule("mp-cust-meter-fill", Style.height(100.pct).rounded(999.px))
       .rule("mp-cust-meter-ok", Style.bg(emerald))
       .rule("mp-cust-meter-warn", Style.bg(amber))
       .rule("mp-cust-meter-over", Style.bg(rose))
-      .rule("mp-cust-form-group", Style.column.gap(10.px).padding(12.px, 0.px, 0.px, 0.px).borderTop(1.px, AppTheme.Palette.border))
-      .rule("mp-cust-form-legend", Style.fontSize(12.px).fontWeight(FontWeight.w800).color(inkSecondary).textTransform(TextTransform.uppercase).letterSpacing(0.4.px))
-      .rule("mp-cust-form-actions", Style.row.flexWrap(FlexWrap.wrap).align(Alignment.center).gap(8.px).padding(4.px, 0.px, 0.px, 0.px))
+      .rule(
+        "mp-cust-form-group",
+        Style.column.gap(10.px).padding(12.px, 0.px, 0.px, 0.px).borderTop(1.px, AppTheme.Palette.border)
+      )
+      .rule(
+        "mp-cust-form-legend",
+        Style
+          .fontSize(12.px)
+          .fontWeight(FontWeight.w800)
+          .color(inkSecondary)
+          .textTransform(TextTransform.uppercase)
+          .letterSpacing(0.4.px)
+      )
+      .rule(
+        "mp-cust-form-actions",
+        Style.row.flexWrap(FlexWrap.wrap).align(Alignment.center).gap(8.px).padding(4.px, 0.px, 0.px, 0.px)
+      )
       .rule(
         "mp-cust-error-box",
-        Style.column.gap(6.px).padding(10.px, 12.px).rounded(10.px).bg(roseSoft).border(1.px, roseBorder).color(roseInk).fontSize(12.px),
+        Style.column
+          .gap(6.px)
+          .padding(10.px, 12.px)
+          .rounded(10.px)
+          .bg(roseSoft)
+          .border(1.px, roseBorder)
+          .color(roseInk)
+          .fontSize(12.px)
       )
       .rule("mp-field-required", Style.color(rose))
       .rule("mp-field-error", Style.fontSize(12.px).fontWeight(FontWeight.w600).color(rose))
@@ -424,10 +530,13 @@ object AdminTheme:
           .textAlign(TextAlign.left)
           .cursor(Cursor.pointer)
           .transition(TransitionProperty.all, 140, Easing.easeOut)
-          .hover(Style.borderColor(brandBorder).bg(surface)),
+          .hover(Style.borderColor(brandBorder).bg(surface))
       )
       .rule(Selector.cls("mp-cust-order-row").pseudo("focus-visible"), AppTheme.focusVisibleRing)
-      .rule("mp-cust-note", Style.column.gap(2.px).padding(8.px, 10.px).rounded(8.px).bg(surfaceAlt).border(1.px, AppTheme.Palette.border))
+      .rule(
+        "mp-cust-note",
+        Style.column.gap(2.px).padding(8.px, 10.px).rounded(8.px).bg(surfaceAlt).border(1.px, AppTheme.Palette.border)
+      )
       // Tablet breakpoint (<= 960px)
       .media(Stylesheet.MediaQuery.maxWidth(960.px))(
         Stylesheet
@@ -436,7 +545,7 @@ object AdminTheme:
           .rule("mp-admin-split-left", Style.width(100.pct).flexBasis(Length.Auto))
           .rule("mp-admin-split-right", Style.width(100.pct).flexBasis(Length.Auto))
           .rule("mp-admin-topbar", Style.padding(10.px, 16.px))
-          .rule("mp-admin-content", Style.padding(16.px)),
+          .rule("mp-admin-content", Style.padding(16.px))
       )
       // Mobile breakpoint (<= 640px)
       .media(Stylesheet.MediaQuery.maxWidth(640.px))(
@@ -444,7 +553,7 @@ object AdminTheme:
           .rule("mp-kpi-card", Style.flexBasis(140.px).padding(12.px, 14.px))
           .rule("mp-admin-login-card", Style.padding(20.px).rounded(14.px))
           .rule("mp-admin-content", Style.padding(14.px, 12.px))
-          .rule("mp-kpi-value", Style.fontSize(22.px)),
+          .rule("mp-kpi-value", Style.fontSize(22.px))
       )
 
   val adminStylesheet: Stylesheet =

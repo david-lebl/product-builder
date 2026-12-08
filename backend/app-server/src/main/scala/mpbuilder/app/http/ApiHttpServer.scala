@@ -13,7 +13,7 @@ final case class HttpConfig(
     host: String = "0.0.0.0",
     port: Int = 8080,
     /** Allowed browser origin for CORS: `*` (any) or exactly one origin. The static SPA usually runs on another origin. */
-    corsOrigin: String = "*",
+    corsOrigin: String = "*"
 )
 
 /** Rate-limit filters of the throttled route groups. */
@@ -39,7 +39,7 @@ object ApiHttpServer:
       storageLabel: String,
       readiness: => Unit < (Async & Abort[String]),
       throttles: Throttles = Throttles.off,
-      policy: ArtworkStoragePolicy = ArtworkStoragePolicy.default,
+      policy: ArtworkStoragePolicy = ArtworkStoragePolicy.default
   ): Seq[HttpHandler[?, ?, ?]] =
     StorefrontRoutes(storefront, throttles.uploads, throttles.guestSessions, policy.uploadPartSize).handlers ++
       BackofficeRoutes(backoffice, throttles.uploads, policy.uploadPartSize).handlers ++
@@ -68,12 +68,19 @@ object ApiHttpServer:
       .port(cfg.port)
       .maxContentLength(maxRequestBytes(policy))
       .cors(HttpServerConfig.Cors(allowOrigin = cfg.corsOrigin, allowHeaders = Seq("Content-Type", "Authorization")))
-      .openApi("/openapi.json", ApiTitle, ApiVersion, Some("Storefront (`/api/v1/storefront`) and Staff Backoffice (`/api/v1/admin`) BFF APIs."))
+      .openApi(
+        "/openapi.json",
+        ApiTitle,
+        ApiVersion,
+        Some("Storefront (`/api/v1/storefront`) and Staff Backoffice (`/api/v1/admin`) BFF APIs.")
+      )
 
   /** Binds the server to the enclosing `Scope` (closed when the scope ends). */
   def start(handlers: Seq[HttpHandler[?, ?, ?]], cfg: HttpConfig, policy: ArtworkStoragePolicy)(using
       Frame
   ): HttpServer < (Async & Scope & Abort[HttpBindException]) =
     HttpServer.init(serverConfig(cfg, policy))(handlers*).map { server =>
-      Log.info(s"$ApiTitle listening on http://${cfg.host}:${server.port} (OpenAPI: /openapi.json, Swagger UI: /docs)").andThen(server)
+      Log
+        .info(s"$ApiTitle listening on http://${cfg.host}:${server.port} (OpenAPI: /openapi.json, Swagger UI: /docs)")
+        .andThen(server)
     }

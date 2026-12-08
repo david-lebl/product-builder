@@ -32,7 +32,7 @@ extension [A](ref: AtomicRef[A])
       @scala.annotation.tailrec
       def loop(): B =
         import AllowUnsafe.embrace.danger
-        val current      = ref.unsafe.get()
+        val current     = ref.unsafe.get()
         val (out, next) = f(current)
         if ref.unsafe.compareAndSet(current, next) then out else loop()
       loop()
@@ -82,7 +82,9 @@ object Effects:
       case None    => None
 
   /** Sequentially traverses any collection, preserving its type and order. */
-  def traverse[CC[+X] <: Iterable[X] & scala.collection.IterableOps[X, CC, CC[X]], A, B, S](source: CC[A])(f: A => B < S)(using
+  def traverse[CC[+X] <: Iterable[X] & scala.collection.IterableOps[X, CC, CC[X]], A, B, S](
+      source: CC[A]
+  )(f: A => B < S)(using
       Frame
   ): CC[B] < S =
     Kyo.foreach(source)(f)
@@ -98,4 +100,3 @@ object Effects:
   /** Current wall-clock time as a `java.time.Instant` (domain models use `java.time`). */
   def now(using Frame): java.time.Instant < Sync =
     Clock.now.map(_.toJava)
-

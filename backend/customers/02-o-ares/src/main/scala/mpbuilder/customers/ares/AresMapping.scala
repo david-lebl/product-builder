@@ -10,7 +10,7 @@ private[ares] final case class AresSubject(
     obchodniJmeno: String,
     dic: Option[String] = None,
     sidlo: Option[AresSeat] = None,
-    datumZaniku: Option[String] = None,
+    datumZaniku: Option[String] = None
 ) derives Schema
 
 /** An ARES `AdresaEkonomickehoSubjektu` (registered seat). */
@@ -23,7 +23,7 @@ private[ares] final case class AresSeat(
     cisloDomovni: Option[Int] = None,
     cisloOrientacni: Option[Int] = None,
     cisloOrientacniPismeno: Option[String] = None,
-    psc: Option[Int] = None,
+    psc: Option[Int] = None
 ) derives Schema
 
 /** Maps ARES JSON onto [[RegisteredCompany]]. */
@@ -41,13 +41,13 @@ object AresMapping:
       legalName = name,
       vatId = s.dic.flatMap(d => NonEmptyString(d).toOption),
       address = s.sidlo.flatMap(toAddress),
-      active = s.datumZaniku.forall(_.trim.isEmpty),
+      active = s.datumZaniku.forall(_.trim.isEmpty)
     )
 
   /** Street = street (or village part) + `č.p./č.o.`; Prague districts keep their number (`Praha 4`). */
   private[ares] def toAddress(seat: AresSeat): Option[Address] =
     def text(o: Option[String]) = o.map(_.trim).filter(_.nonEmpty)
-    val number = seat.cisloDomovni.map { cp =>
+    val number                  = seat.cisloDomovni.map { cp =>
       seat.cisloOrientacni.fold(cp.toString)(co => s"$cp/$co${text(seat.cisloOrientacniPismeno).getOrElse("")}")
     }
     val city = text(seat.nazevObce).map { obec =>
@@ -59,5 +59,5 @@ object AresMapping:
       street <- NonEmptyString((base :: number.toList).mkString(" ")).toOption
       c      <- city.flatMap(NonEmptyString(_).toOption)
       psc    <- seat.psc.filter(p => p > 0 && p <= 99999)
-      postal  = NonEmptyString.unsafe(f"$psc%05d")
+      postal = NonEmptyString.unsafe(f"$psc%05d")
     yield Address(street, c, postal, NonEmptyString.unsafe(text(seat.kodStatu).getOrElse("CZ").toUpperCase))

@@ -10,7 +10,8 @@ object BackofficeUploads:
   /** The upload issue behind a backoffice error. */
   def issueOf(error: BackofficeError): UploadIssue = error match
     case BackofficeError.ArtworkFailure(artwork) => UploadIssue.fromArtwork(artwork)
-    case BackofficeError.Unauthenticated(_) | BackofficeError.IdentityFailure(_) | BackofficeError.NotAnEmployeeSession =>
+    case BackofficeError.Unauthenticated(_) | BackofficeError.IdentityFailure(_) |
+        BackofficeError.NotAnEmployeeSession =>
       UploadIssue.SignInRequired
     case BackofficeError.Forbidden(_, _) => UploadIssue.NotAllowed
     case _                               => UploadIssue.Refused
@@ -22,5 +23,5 @@ object BackofficeUploads:
     UploadTransport.inProcess(
       (token, purpose, name, size) => client.beginUpload(token, purpose, name, size).mapAbort(issueOf),
       (token, id, part, body) => client.receiveUpload(token, id, part, body).mapAbort(issueOf),
-      slicer,
+      slicer
     )

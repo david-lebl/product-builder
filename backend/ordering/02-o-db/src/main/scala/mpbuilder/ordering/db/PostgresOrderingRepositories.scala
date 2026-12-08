@@ -67,12 +67,17 @@ private[ordering] object OrderingRows:
       unitNet: Money,
       taxRate: TaxRate,
       unitTax: Money,
-      unitGross: Money,
+      unitGross: Money
   ):
     def price: LinePriceSnapshot =
       LinePriceSnapshot(quoteId, pricelistId, pricelistVersion, priceCurrency, unitNet, taxRate, unitTax, unitGross)
 
-  final case class ArtworkLinkRow(parentId: String, lineId: OrderLineId, componentKey: ComponentKey, artworkId: ArtworkId)
+  final case class ArtworkLinkRow(
+      parentId: String,
+      lineId: OrderLineId,
+      componentKey: ComponentKey,
+      artworkId: ArtworkId
+  )
 
   /** Selects the lines (and their artwork links) of the given parents, in line order. */
   def loadLines(table: String, parentCol: String, specNote: Boolean, parentIds: Chunk[String])(using
@@ -81,40 +86,53 @@ private[ordering] object OrderingRows:
     val specCol = if specNote then "spec_note" else "NULL::text AS spec_note"
     for
       lines <- (Sql.Fragment.lit[Any](
-                 s"""SELECT $parentCol AS parent_id, line_id, product, run_quantity, version_count, speed, copies,
+        s"""SELECT $parentCol AS parent_id, line_id, product, run_quantity, version_count, speed, copies,
                             weight_grams, $specCol, production_note, quote_id, pricelist_id, pricelist_version,
                             price_currency, unit_net, tax_rate, unit_tax, unit_gross
                      FROM ordering.$table WHERE $parentCol = ANY("""
-               ) ++ sql"$parentIds" ++ Sql.Fragment.lit(s") ORDER BY $parentCol, position")).as[LineRow].run
+      ) ++ sql"$parentIds" ++ Sql.Fragment.lit(s") ORDER BY $parentCol, position")).as[LineRow].run
       links <- (Sql.Fragment.lit[Any](
-                 s"""SELECT $parentCol AS parent_id, line_id, component_key, artwork_id
+        s"""SELECT $parentCol AS parent_id, line_id, component_key, artwork_id
                      FROM ordering.${table.stripSuffix("s")}_artworks WHERE $parentCol = ANY("""
-               ) ++ sql"$parentIds" ++ Sql.Fragment.lit(")")).as[ArtworkLinkRow].run
-    yield (lines.toList, links.toList.groupMap(l => (l.parentId, l.lineId))(l => l.componentKey -> l.artworkId).view.mapValues(_.toMap).toMap)
+      ) ++ sql"$parentIds" ++ Sql.Fragment.lit(")")).as[ArtworkLinkRow].run
+    yield (
+      lines.toList,
+      links.toList
+        .groupMap(l => (l.parentId, l.lineId))(l => l.componentKey -> l.artworkId)
+        .view
+        .mapValues(_.toMap)
+        .toMap
+    )
 
   /** Replaces all lines (and artwork links) of one parent. */
-  def replaceLines(table: String, parentCol: String, parentId: String, lines: List[LineRow], artworks: List[ArtworkLinkRow])(using
+  def replaceLines(
+      table: String,
+      parentCol: String,
+      parentId: String,
+      lines: List[LineRow],
+      artworks: List[ArtworkLinkRow]
+  )(using
       Frame
   ): Unit < (DB & Abort[SqlException]) =
     for
       _ <- (Sql.Fragment.lit[Any](s"DELETE FROM ordering.$table WHERE $parentCol = ") ++ sql"$parentId").execute
       _ <- Kyo.foreachDiscard(lines.zipWithIndex) { (l, position) =>
-             (Sql.Fragment.lit[Any](
-               s"""INSERT INTO ordering.$table
+        (Sql.Fragment.lit[Any](
+          s"""INSERT INTO ordering.$table
                      ($parentCol, line_id, position, product, run_quantity, version_count, speed, copies, weight_grams,
                       ${if table == "order_lines" then "spec_note, " else ""}production_note, quote_id, pricelist_id,
                       pricelist_version, price_currency, unit_net, tax_rate, unit_tax, unit_gross) """
-             ) ++ sql"""VALUES (${l.parentId}, ${l.lineId}, $position, ${l.product}, ${l.runQuantity}, ${l.versionCount},
+        ) ++ sql"""VALUES (${l.parentId}, ${l.lineId}, $position, ${l.product}, ${l.runQuantity}, ${l.versionCount},
                                 ${l.speed}, ${l.copies}, ${l.weightGrams}, """
-               ++ (if table == "order_lines" then sql"${l.specNote}, " else Sql.Fragment.empty[Any])
-               ++ sql"""${l.productionNote}, ${l.quoteId}, ${l.pricelistId}, ${l.pricelistVersion}, ${l.priceCurrency},
+          ++ (if table == "order_lines" then sql"${l.specNote}, " else Sql.Fragment.empty[Any])
+          ++ sql"""${l.productionNote}, ${l.quoteId}, ${l.pricelistId}, ${l.pricelistVersion}, ${l.priceCurrency},
                        ${l.unitNet}, ${l.taxRate}, ${l.unitTax}, ${l.unitGross})""").execute
-           }
+      }
       _ <- Kyo.foreachDiscard(artworks) { a =>
-             (Sql.Fragment.lit[Any](
-               s"INSERT INTO ordering.${table.stripSuffix("s")}_artworks ($parentCol, line_id, component_key, artwork_id) "
-             ) ++ sql"VALUES (${a.parentId}, ${a.lineId}, ${a.componentKey}, ${a.artworkId})").execute
-           }
+        (Sql.Fragment.lit[Any](
+          s"INSERT INTO ordering.${table.stripSuffix("s")}_artworks ($parentCol, line_id, component_key, artwork_id) "
+        ) ++ sql"VALUES (${a.parentId}, ${a.lineId}, ${a.componentKey}, ${a.artworkId})").execute
+      }
     yield ()
 
   def lineRow(
@@ -128,11 +146,27 @@ private[ordering] object OrderingRows:
       weightGrams: Option[BigDecimal],
       specNote: Option[String],
       productionNote: Option[String],
-      p: LinePriceSnapshot,
+      p: LinePriceSnapshot
   ): LineRow =
     LineRow(
-      parentId, lineId, product, runQuantity, versionCount, speed, copies, weightGrams, specNote, productionNote,
-      p.quoteId, p.pricelistId, p.pricelistVersion, p.currency, p.netAmount, p.taxRate, p.taxAmount, p.grossAmount,
+      parentId,
+      lineId,
+      product,
+      runQuantity,
+      versionCount,
+      speed,
+      copies,
+      weightGrams,
+      specNote,
+      productionNote,
+      p.quoteId,
+      p.pricelistId,
+      p.pricelistVersion,
+      p.currency,
+      p.netAmount,
+      p.taxRate,
+      p.taxAmount,
+      p.grossAmount
     )
 
   def artworkRows(parentId: String, lineId: OrderLineId, artworks: Map[ComponentKey, ArtworkId]): List[ArtworkLinkRow] =
@@ -146,13 +180,18 @@ private[ordering] object OrderingRows:
       promoCodeId: Option[DiscountCodeId],
       promoCode: Option[NonEmptyString],
       promoDiscountNet: Option[Money],
-      promoFreeDelivery: Option[Boolean],
+      promoFreeDelivery: Option[Boolean]
   )
 
   /** The `cart_key` the line tables reference (generated from the owner columns). */
   def cartKey(owner: Shopper): String = s"${owner.kind}:${owner.ref}"
 
-  def promoOf(id: Option[DiscountCodeId], code: Option[NonEmptyString], discount: Option[Money], free: Option[Boolean]) =
+  def promoOf(
+      id: Option[DiscountCodeId],
+      code: Option[NonEmptyString],
+      discount: Option[Money],
+      free: Option[Boolean]
+  ) =
     for i <- id; c <- code; d <- discount yield AppliedPromoSnapshot(i, c, d, free.getOrElse(false))
 
   // ── Orders ───────────────────────────────────────────────────────────────────
@@ -201,7 +240,7 @@ private[ordering] object OrderingRows:
       promoCodeId: Option[DiscountCodeId],
       promoCode: Option[NonEmptyString],
       promoDiscountSnapshot: Option[Money],
-      promoFreeDelivery: Option[Boolean],
+      promoFreeDelivery: Option[Boolean]
   ):
     def delivery: DeliverySelection = deliveryKind match
       case "Courier" =>
@@ -209,7 +248,7 @@ private[ordering] object OrderingRows:
           courierServiceId.get,
           Address(shippingStreet.get, shippingCity.get, shippingPostalCode.get, shippingCountryCode.get),
           shippingFeeNet.get,
-          shippingTaxRate.get,
+          shippingTaxRate.get
         )
       case _ => DeliverySelection.ShopPickup(pickupLocationId.get)
 
@@ -223,7 +262,7 @@ private[ordering] object OrderingRows:
       actorRef: Option[String],
       actorName: Option[NonEmptyString],
       note: Option[String],
-      occurredAt: Instant,
+      occurredAt: Instant
   ):
     def toEvent: OrderStatusEvent =
       val actor = actorKind match
@@ -243,7 +282,7 @@ private[ordering] object OrderingRows:
       authorId: EmployeeId,
       authorName: Option[NonEmptyString],
       text: NonEmptyString,
-      createdAt: Instant,
+      createdAt: Instant
   ):
     def toNote: OrderInternalNote = OrderInternalNote(authorId, authorName, text, createdAt)
 
@@ -254,7 +293,7 @@ private[ordering] object OrderingRows:
       name: LocalizedString,
       address: LocalizedString,
       openingHours: Option[LocalizedString],
-      isActive: Boolean,
+      isActive: Boolean
   ):
     def toDomain: ShopPickupLocation = ShopPickupLocation(id, name, address, openingHours, isActive)
 
@@ -267,12 +306,27 @@ private[ordering] object OrderingRows:
       taxRate: TaxRate,
       freeShippingThresholdNet: Option[Money],
       maxWeightGrams: Option[BigDecimal],
-      isActive: Boolean,
+      isActive: Boolean
   ):
     def toDomain: CourierServiceOption =
-      CourierServiceOption(id, name, estimatedDelivery, feeNet, currency, taxRate, freeShippingThresholdNet, maxWeightGrams, isActive)
+      CourierServiceOption(
+        id,
+        name,
+        estimatedDelivery,
+        feeNet,
+        currency,
+        taxRate,
+        freeShippingThresholdNet,
+        maxWeightGrams,
+        isActive
+      )
 
-  final case class BankAccountRow(currency: Currency, iban: NonEmptyString, bic: Option[NonEmptyString], accountHolder: NonEmptyString):
+  final case class BankAccountRow(
+      currency: Currency,
+      iban: NonEmptyString,
+      bic: Option[NonEmptyString],
+      accountHolder: NonEmptyString
+  ):
     def toDomain: BankAccountConfig = BankAccountConfig(iban, bic, accountHolder)
 
 import OrderingRows.{given, *}
@@ -283,14 +337,22 @@ private[ordering] final class PostgresCartRepository(db: Database) extends CartR
     val key = cartKey(owner)
     db.run {
       for
-        rows              <- sql"""SELECT owner_kind, owner_ref, promo_code_id, promo_code, promo_discount_net, promo_free_delivery
+        rows <- sql"""SELECT owner_kind, owner_ref, promo_code_id, promo_code, promo_discount_net, promo_free_delivery
                                    FROM ordering.carts WHERE cart_key = $key""".as[CartRow].run
         (lines, artworks) <- loadLines("cart_lines", "cart_key", specNote = false, Chunk(key))
       yield
         val cartLines = lines.map { l =>
           CartLine(
-            l.lineId, l.product, l.runQuantity, l.versionCount, l.speed, l.price,
-            artworks.getOrElse((l.parentId, l.lineId), Map.empty), l.copies, l.weightGrams, l.productionNote,
+            l.lineId,
+            l.product,
+            l.runQuantity,
+            l.versionCount,
+            l.speed,
+            l.price,
+            artworks.getOrElse((l.parentId, l.lineId), Map.empty),
+            l.copies,
+            l.weightGrams,
+            l.productionNote
           )
         }
         for
@@ -313,15 +375,26 @@ private[ordering] final class PostgresCartRepository(db: Database) extends CartR
                      promo_discount_net = EXCLUDED.promo_discount_net, promo_free_delivery = EXCLUDED.promo_free_delivery,
                      updated_at = now()""".execute
         _ <- replaceLines(
-               "cart_lines",
-               "cart_key",
-               key,
-               cart.lines.toList.map(l =>
-                 lineRow(key, l.lineId, l.product, l.runQuantity, l.versionCount, l.speed, l.copies, l.weightGrams, None,
-                   l.productionNote, l.price)
-               ),
-               cart.lines.toList.flatMap(l => artworkRows(key, l.lineId, l.artworkIds)),
-             )
+          "cart_lines",
+          "cart_key",
+          key,
+          cart.lines.toList.map(l =>
+            lineRow(
+              key,
+              l.lineId,
+              l.product,
+              l.runQuantity,
+              l.versionCount,
+              l.speed,
+              l.copies,
+              l.weightGrams,
+              None,
+              l.productionNote,
+              l.price
+            )
+          ),
+          cart.lines.toList.flatMap(l => artworkRows(key, l.lineId, l.artworkIds))
+        )
       yield ()
     }
 
@@ -349,21 +422,30 @@ private[ordering] final class PostgresOrderRepository(db: Database) extends Orde
   private def load(where: Sql.Fragment[Any])(using Frame): List[Order] < Async =
     db.run {
       for
-        rows              <- (selectOrders ++ where).as[OrderRow].run
-        ids                = Chunk.from(rows.map(_.id.value))
+        rows <- (selectOrders ++ where).as[OrderRow].run
+        ids = Chunk.from(rows.map(_.id.value))
         (lines, artworks) <- loadLines("order_lines", "order_id", specNote = true, ids)
         events            <- sql"""SELECT order_id, from_status, from_reason, to_status, to_reason, actor_kind, actor_ref,
                                           actor_name, note, occurred_at
                                    FROM ordering.order_status_events WHERE order_id = ANY($ids)
                                    ORDER BY order_id, seq""".as[StatusEventRow].run
-        notes             <- sql"""SELECT order_id, author_id, author_name, text, created_at
+        notes <- sql"""SELECT order_id, author_id, author_name, text, created_at
                                    FROM ordering.order_internal_notes WHERE order_id = ANY($ids)
                                    ORDER BY order_id, position""".as[InternalNoteRow].run
       yield
-        val linesBy  = lines.groupMap(_.parentId) { l =>
+        val linesBy = lines.groupMap(_.parentId) { l =>
           OrderLine(
-            l.lineId, l.product, l.runQuantity, l.versionCount, l.speed, l.price,
-            artworks.getOrElse((l.parentId, l.lineId), Map.empty), l.copies, l.weightGrams, l.specNote, l.productionNote,
+            l.lineId,
+            l.product,
+            l.runQuantity,
+            l.versionCount,
+            l.speed,
+            l.price,
+            artworks.getOrElse((l.parentId, l.lineId), Map.empty),
+            l.copies,
+            l.weightGrams,
+            l.specNote,
+            l.productionNote
           )
         }
         val eventsBy = events.toList.groupMap(_.orderId)(_.toEvent)
@@ -373,8 +455,15 @@ private[ordering] final class PostgresOrderRepository(db: Database) extends Orde
             id = r.id,
             orderNumber = r.orderNumber,
             customer = OrderCustomerSnapshot(
-              r.customerId, r.customerSegment, r.customerName, r.customerEmail, r.customerPhone, r.companyName,
-              r.companyRegNo, r.companyVatId, r.customerLanguage,
+              r.customerId,
+              r.customerSegment,
+              r.customerName,
+              r.customerEmail,
+              r.customerPhone,
+              r.companyName,
+              r.companyRegNo,
+              r.companyVatId,
+              r.customerLanguage
             ),
             billingAddress = Address(r.billingStreet, r.billingCity, r.billingPostalCode, r.billingCountryCode),
             delivery = r.delivery,
@@ -383,13 +472,20 @@ private[ordering] final class PostgresOrderRepository(db: Database) extends Orde
             lines = NonEmptyChunk
               .fromIterableOption(linesBy.getOrElse(r.id.value, Nil))
               .getOrElse(throw new IllegalStateException(s"Order '${r.id.value}' has no lines")),
-            totals = OrderTotals(r.linesNetTotal, r.shippingNet, r.taxTotal, r.grandTotalGross, r.currency, r.promoDiscountNet),
+            totals = OrderTotals(
+              r.linesNetTotal,
+              r.shippingNet,
+              r.taxTotal,
+              r.grandTotalGross,
+              r.currency,
+              r.promoDiscountNet
+            ),
             customerNote = r.customerNote,
             placedAt = r.placedAt,
             appliedPromo = promoOf(r.promoCodeId, r.promoCode, r.promoDiscountSnapshot, r.promoFreeDelivery),
             statusHistory = eventsBy.getOrElse(r.id, Nil),
             internalNotes = notesBy.getOrElse(r.id, Nil),
-            previousStatusBeforeHold = r.previousStatus.map(statusOf(_, r.previousStatusReason)),
+            previousStatusBeforeHold = r.previousStatus.map(statusOf(_, r.previousStatusReason))
           )
         }
     }
@@ -398,30 +494,32 @@ private[ordering] final class PostgresOrderRepository(db: Database) extends Orde
     load(sql" WHERE id = $id").map(_.headOption)
 
   override def search(filter: OrderFilter): List[Order] < Async =
-    val statuses = Chunk.from(filter.statuses.toList.map(_.toString).sorted)
+    val statuses   = Chunk.from(filter.statuses.toList.map(_.toString).sorted)
     val conditions = List(
       Option.when(filter.statuses.nonEmpty)(sql"status = ANY($statuses)"),
       filter.paymentStatus.map(ps => sql"payment_status = $ps"),
       filter.customerId.map(cid => sql"customer_id = $cid"),
       OrderSearch
         .needle(filter)
-        .map(SqlWhere.containsAny(_, "order_number", "customer_name", "customer_email", "company_name", "company_reg_no")),
+        .map(
+          SqlWhere.containsAny(_, "order_number", "customer_name", "customer_email", "company_name", "company_reg_no")
+        )
     ).flatten
     load(SqlWhere(conditions) ++ sql""" ORDER BY placed_at DESC, id COLLATE "C" DESC""")
 
   override def save(order: Order): Unit < Async =
-    val c                    = order.customer
-    val b                    = order.billingAddress
-    val t                    = order.totals
-    val promo                = order.appliedPromo
-    val (status, reason)     = statusColumns(order.status)
-    val previous             = order.previousStatusBeforeHold.map(statusColumns)
-    val (pickupId, courier)  = order.delivery match
-      case DeliverySelection.ShopPickup(loc)                => (Some(loc), None)
+    val c                   = order.customer
+    val b                   = order.billingAddress
+    val t                   = order.totals
+    val promo               = order.appliedPromo
+    val (status, reason)    = statusColumns(order.status)
+    val previous            = order.previousStatusBeforeHold.map(statusColumns)
+    val (pickupId, courier) = order.delivery match
+      case DeliverySelection.ShopPickup(loc)                  => (Some(loc), None)
       case DeliverySelection.Courier(service, addr, fee, tax) => (None, Some((service, addr, fee, tax)))
-    val deliveryKind         = if courier.isDefined then "Courier" else "ShopPickup"
-    val ship                 = courier.map(_._2)
-    val oid                  = order.id.value
+    val deliveryKind = if courier.isDefined then "Courier" else "ShopPickup"
+    val ship         = courier.map(_._2)
+    val oid          = order.id.value
     db.tx {
       for
         _ <- sql"""INSERT INTO ordering.orders
@@ -441,13 +539,17 @@ private[ordering] final class PostgresOrderRepository(db: Database) extends Orde
                            ${c.companyName}, ${c.companyRegNo}, ${c.vatId}, ${c.language},
                            ${b.street}, ${b.city}, ${b.postalCode}, ${b.countryCode},
                            $deliveryKind, $pickupId, ${courier.map(_._1)},
-                           ${ship.map(_.street)}, ${ship.map(_.city)}, ${ship.map(_.postalCode)}, ${ship.map(_.countryCode)},
+                           ${ship.map(_.street)}, ${ship.map(_.city)}, ${ship.map(_.postalCode)}, ${ship.map(
+            _.countryCode
+          )},
                            ${courier.map(_._3)}, ${courier.map(_._4)},
                            ${order.payment.method}, ${order.payment.status}, ${order.payment.externalReference},
                            ${order.payment.confirmedAt},
                            ${t.currency}, ${t.linesNetTotal}, ${t.shippingNet}, ${t.promoDiscountNet}, ${t.taxTotal},
                            ${t.grandTotalGross},
-                           ${promo.map(_.codeId)}, ${promo.map(_.code)}, ${promo.map(_.discountNet)}, ${promo.map(_.freeDelivery)})
+                           ${promo.map(_.codeId)}, ${promo.map(_.code)}, ${promo.map(_.discountNet)}, ${promo.map(
+            _.freeDelivery
+          )})
                    ON CONFLICT (id) DO UPDATE SET
                      order_number = EXCLUDED.order_number, status = EXCLUDED.status,
                      status_reason = EXCLUDED.status_reason, previous_status = EXCLUDED.previous_status,
@@ -475,33 +577,46 @@ private[ordering] final class PostgresOrderRepository(db: Database) extends Orde
                      updated_at = now()""".execute
         // Lines are editable by staff until production: replace them wholesale.
         _ <- replaceLines(
-               "order_lines",
-               "order_id",
-               oid,
-               order.lines.toList.map(l =>
-                 lineRow(oid, l.lineId, l.product, l.runQuantity, l.versionCount, l.speed, l.copies, l.weightGrams,
-                   l.specNote, l.productionNote, l.price)
-               ),
-               order.lines.toList.flatMap(l => artworkRows(oid, l.lineId, l.artworkIds)),
-             )
+          "order_lines",
+          "order_id",
+          oid,
+          order.lines.toList.map(l =>
+            lineRow(
+              oid,
+              l.lineId,
+              l.product,
+              l.runQuantity,
+              l.versionCount,
+              l.speed,
+              l.copies,
+              l.weightGrams,
+              l.specNote,
+              l.productionNote,
+              l.price
+            )
+          ),
+          order.lines.toList.flatMap(l => artworkRows(oid, l.lineId, l.artworkIds))
+        )
         _ <- sql"DELETE FROM ordering.order_internal_notes WHERE order_id = ${order.id}".execute
         _ <- Kyo.foreachDiscard(order.internalNotes.zipWithIndex) { (n, i) =>
-               sql"""INSERT INTO ordering.order_internal_notes (order_id, position, author_id, author_name, text, created_at)
+          sql"""INSERT INTO ordering.order_internal_notes (order_id, position, author_id, author_name, text, created_at)
                      VALUES (${order.id}, $i, ${n.authorId}, ${n.authorName}, ${n.text}, ${n.createdAt})""".execute
-             }
+        }
         // Append only the status events not yet persisted (history is immutable).
         persisted <- sql"SELECT count(*) FROM ordering.order_status_events WHERE order_id = ${order.id}".as[Long].run
-        _ <- Kyo.foreachDiscard(order.statusHistory.zipWithIndex.drop(persisted.head.toInt)) { (ev, seq) =>
-               val from             = ev.from.map(statusColumns)
-               val (to, toReason)   = statusColumns(ev.to)
-               val (kind, ref, name) = actorColumns(ev.actor)
-               sql"""INSERT INTO ordering.order_status_events
+        _         <- Kyo.foreachDiscard(order.statusHistory.zipWithIndex.drop(persisted.head.toInt)) { (ev, seq) =>
+          val from              = ev.from.map(statusColumns)
+          val (to, toReason)    = statusColumns(ev.to)
+          val (kind, ref, name) = actorColumns(ev.actor)
+          sql"""INSERT INTO ordering.order_status_events
                        (order_id, seq, from_status, from_reason, to_status, to_reason, actor_kind, actor_ref, actor_name,
                         note, occurred_at)
-                     VALUES (${order.id}, $seq, ${from.map(_._1)}, ${from.flatMap(_._2)}, $to, $toReason, $kind, $ref, $name,
+                     VALUES (${order.id}, $seq, ${from.map(_._1)}, ${from.flatMap(
+              _._2
+            )}, $to, $toReason, $kind, $ref, $name,
                              ${ev.note}, ${ev.occurredAt})
                      ON CONFLICT (order_id, seq) DO NOTHING""".execute
-             }
+        }
       yield ()
     }
 
@@ -515,7 +630,9 @@ private[ordering] final class PostgresDeliveryCatalogRepository(db: Database) ex
   override def pickupLocations: List[ShopPickupLocation] < Async =
     db.run(
       sql"SELECT id, name, address, opening_hours, is_active FROM ordering.pickup_locations ORDER BY position"
-        .as[PickupRow].run.map(_.toList.map(_.toDomain))
+        .as[PickupRow]
+        .run
+        .map(_.toList.map(_.toDomain))
     )
 
   override def savePickupLocation(loc: ShopPickupLocation): Unit < Async =
@@ -531,7 +648,12 @@ private[ordering] final class PostgresDeliveryCatalogRepository(db: Database) ex
     db.tx(sql"DELETE FROM ordering.pickup_locations WHERE id = $id".execute).unit
 
   override def courierOptions(currency: Currency): List[CourierServiceOption] < Async =
-    db.run((selectCouriers ++ sql" WHERE currency = $currency ORDER BY position").as[CourierRow].run.map(_.toList.map(_.toDomain)))
+    db.run(
+      (selectCouriers ++ sql" WHERE currency = $currency ORDER BY position")
+        .as[CourierRow]
+        .run
+        .map(_.toList.map(_.toDomain))
+    )
 
   override def allCourierOptions: List[CourierServiceOption] < Async =
     db.run((selectCouriers ++ sql" ORDER BY currency, position").as[CourierRow].run.map(_.toList.map(_.toDomain)))
@@ -575,7 +697,7 @@ private[ordering] final class PostgresDeliveryCatalogRepository(db: Database) ex
 private[ordering] final case class OrderingRepositories(
     carts: PostgresCartRepository,
     orders: PostgresOrderRepository,
-    delivery: PostgresDeliveryCatalogRepository,
+    delivery: PostgresDeliveryCatalogRepository
 )
 
 /** `CartService`, `CheckoutOptionsService` and `OrderService` backed by PostgreSQL. */
@@ -585,14 +707,18 @@ object OrderingDb:
   val migrations: MigrationSet = MigrationSet("ordering", "V1__ordering.sql")
 
   private[ordering] def repositories(db: Database): OrderingRepositories =
-    OrderingRepositories(new PostgresCartRepository(db), new PostgresOrderRepository(db), new PostgresDeliveryCatalogRepository(db))
+    OrderingRepositories(
+      new PostgresCartRepository(db),
+      new PostgresOrderRepository(db),
+      new PostgresDeliveryCatalogRepository(db)
+    )
 
   def services(db: Database, eventBus: EventBus): OrderingServices =
     val r = repositories(db)
     OrderingServices(
       OrderingCoreLayers.cartService(r.carts),
       OrderingCoreLayers.checkoutOptionsService(r.delivery),
-      OrderingCoreLayers.orderService(r.orders, eventBus),
+      OrderingCoreLayers.orderService(r.orders, eventBus)
     )
 
   /** Seeds delivery settings and demo orders on an empty database. */
@@ -601,7 +727,7 @@ object OrderingDb:
       pickups: List[ShopPickupLocation],
       couriers: List[CourierServiceOption],
       bankAccounts: Map[Currency, BankAccountConfig],
-      orders: List[Order],
+      orders: List[Order]
   ): Boolean < Async =
     val r = repositories(db)
     r.delivery.pickupLocations.map { existing =>

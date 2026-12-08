@@ -11,6 +11,10 @@ private[ares] object PlatformAresHttp extends AresHttp:
     val init = js.Dynamic.literal(method = "GET", headers = js.Dictionary("Accept" -> "application/json"))
     Async.fromFuture {
       js.Dynamic.global.fetch(url, init).asInstanceOf[js.Promise[js.Dynamic]].toFuture.flatMap { res =>
-        res.text().asInstanceOf[js.Promise[String]].toFuture.map(text => AresHttp.Response(res.status.asInstanceOf[Int], text))
+        res
+          .text()
+          .asInstanceOf[js.Promise[String]]
+          .toFuture
+          .map(text => AresHttp.Response(res.status.asInstanceOf[Int], text))
       }
     }

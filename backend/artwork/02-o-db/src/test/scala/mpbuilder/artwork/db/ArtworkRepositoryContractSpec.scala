@@ -36,10 +36,14 @@ class ArtworkRepositoryContractSpec extends Test[Any]:
       "status changes, new revisions and re-evaluated preflight round-trip" in {
         val base = seeds.head
         val t0   = java.time.Instant.parse("2026-04-01T08:00:00Z")
-        val req  = PreflightRequirement(expectedTrimSize = base.latest.extractedSpecs.trimSize, requiredBleed = NonNegativeMm.unsafe(3))
+        val req  = PreflightRequirement(
+          expectedTrimSize = base.latest.extractedSpecs.trimSize,
+          requiredBleed = NonNegativeMm.unsafe(3)
+        )
         def ok[A](e: Either[ArtworkError, A]): A = e.fold(err => throw new RuntimeException(err.message), identity)
-        val changes  = ok(base.requestChanges(NonEmptyString.unsafe("Bleed missing")))
-        val revised  = ok(changes.addRevision(base.latest.file, base.latest.extractedSpecs, None, t0, cap = None)).withPreflight(req, t0.plusSeconds(5))
+        val changes                              = ok(base.requestChanges(NonEmptyString.unsafe("Bleed missing")))
+        val revised = ok(changes.addRevision(base.latest.file, base.latest.extractedSpecs, None, t0, cap = None))
+          .withPreflight(req, t0.plusSeconds(5))
         val approved = ok(revised.approve(EmployeeId.unsafe("emp-3"), overrideFailures = true, t0.plusSeconds(10)))
         val rejected = ok(base.copy(id = ArtworkId.unsafe("art-rej")).reject(NonEmptyString.unsafe("Wrong product")))
         for
@@ -64,8 +68,14 @@ class ArtworkRepositoryContractSpec extends Test[Any]:
         val customer = ArtworkOwner.Draft(Shopper.Customer(CustomerId.unsafe("guest-42")))
         val draft    = seeds.head.copy(id = ArtworkId.unsafe("art-draft-x"), owner = guest)
         val custDft  = seeds.head.copy(id = ArtworkId.unsafe("art-draft-c"), owner = customer)
-        val line0    = seeds.head.copy(id = ArtworkId.unsafe("art-l0"), owner = ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-x"), 0))
-        val line1    = seeds.head.copy(id = ArtworkId.unsafe("art-l1"), owner = ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-x"), 1))
+        val line0    = seeds.head.copy(
+          id = ArtworkId.unsafe("art-l0"),
+          owner = ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-x"), 0)
+        )
+        val line1 = seeds.head.copy(
+          id = ArtworkId.unsafe("art-l1"),
+          owner = ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-x"), 1)
+        )
         for
           repo  <- fresh
           _     <- Kyo.foreachDiscard(List(draft, custDft, line0, line1))(repo.save)
@@ -85,7 +95,12 @@ class ArtworkRepositoryContractSpec extends Test[Any]:
   private def uploadsContract(label: String, fresh: => FreshUploads): Unit =
     label - {
       val t0 = java.time.Instant.parse("2026-04-01T08:00:00Z")
-      def staged(n: Int, owner: UploadOwner, expiresAt: java.time.Instant, transfer: UploadTransfer = UploadTransfer.ThroughApi(512.bytes)) =
+      def staged(
+          n: Int,
+          owner: UploadOwner,
+          expiresAt: java.time.Instant,
+          transfer: UploadTransfer = UploadTransfer.ThroughApi(512.bytes)
+      ) =
         StagedUpload(
           id = UploadId.unsafe(f"upl_$n%032x"),
           owner = owner,
@@ -95,13 +110,13 @@ class ArtworkRepositoryContractSpec extends Test[Any]:
           transfer = transfer,
           state = StagedUploadState.Receiving(PartNumber.First),
           createdAt = t0,
-          expiresAt = expiresAt,
+          expiresAt = expiresAt
         )
       val guest    = staged(1, UploadOwner.Shopper(Shopper.Guest(GuestId.unsafe("guest-1"))), t0.plusSeconds(60))
       val customer = staged(2, UploadOwner.Shopper(Shopper.Customer(CustomerId.unsafe("cust-1"))), t0.plusSeconds(120))
-      val staff    = staged(3, UploadOwner.Staff(EmployeeId.unsafe("emp-1")), t0.plusSeconds(180), UploadTransfer.Direct)
-      val content  = VerifiedContent(FileFormat.Pdf, ByteSize.fromBytes(1002L), Sha256.digest("x".getBytes("UTF-8")))
-      val other    = VerifiedContent(FileFormat.Png, ByteSize.fromBytes(1002L), Sha256.digest("y".getBytes("UTF-8")))
+      val staff   = staged(3, UploadOwner.Staff(EmployeeId.unsafe("emp-1")), t0.plusSeconds(180), UploadTransfer.Direct)
+      val content = VerifiedContent(FileFormat.Pdf, ByteSize.fromBytes(1002L), Sha256.digest("x".getBytes("UTF-8")))
+      val other   = VerifiedContent(FileFormat.Png, ByteSize.fromBytes(1002L), Sha256.digest("y".getBytes("UTF-8")))
       def receiving(n: Int) = StagedUploadState.Receiving(PartNumber(n).toOption.get)
 
       "staged uploads round-trip in every state and transfer mode, for every owner kind" in {
@@ -116,7 +131,13 @@ class ArtworkRepositoryContractSpec extends Test[Any]:
           none  <- repo.find(UploadId.unsafe("upl_" + "f" * 32))
         yield
           assert(back0 == List(Some(guest), Some(customer), Some(staff)))
-          assert(back1 == List(Some(receiving(2)), Some(StagedUploadState.Received(content)), Some(StagedUploadState.Claiming(content))))
+          assert(
+            back1 == List(
+              Some(receiving(2)),
+              Some(StagedUploadState.Received(content)),
+              Some(StagedUploadState.Claiming(content))
+            )
+          )
           assert(none.isEmpty)
       }
 
@@ -129,11 +150,19 @@ class ArtworkRepositoryContractSpec extends Test[Any]:
           same     <- repo.transition(guest.id, receiving(1), receiving(1))
           received <- repo.transition(guest.id, receiving(1), StagedUploadState.Received(content))
           wrongC   <- repo.transition(guest.id, StagedUploadState.Received(other), StagedUploadState.Claiming(other))
-          claiming <- repo.transition(guest.id, StagedUploadState.Received(content), StagedUploadState.Claiming(content))
-          twice    <- repo.transition(guest.id, StagedUploadState.Received(content), StagedUploadState.Claiming(content))
-          released <- repo.transition(guest.id, StagedUploadState.Claiming(content), StagedUploadState.Received(content))
-          restart  <- repo.transition(guest.id, StagedUploadState.Received(content), receiving(0))
-          back     <- repo.find(guest.id)
+          claiming <- repo.transition(
+            guest.id,
+            StagedUploadState.Received(content),
+            StagedUploadState.Claiming(content)
+          )
+          twice <- repo.transition(guest.id, StagedUploadState.Received(content), StagedUploadState.Claiming(content))
+          released <- repo.transition(
+            guest.id,
+            StagedUploadState.Claiming(content),
+            StagedUploadState.Received(content)
+          )
+          restart <- repo.transition(guest.id, StagedUploadState.Received(content), receiving(0))
+          back    <- repo.find(guest.id)
         yield
           assert(advanced && !stale && same && received && !wrongC && claiming && !twice && released && restart)
           assert(back.contains(guest))

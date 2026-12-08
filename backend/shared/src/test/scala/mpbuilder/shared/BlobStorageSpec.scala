@@ -20,12 +20,14 @@ class BlobStorageSpec extends Test[Any]:
     "pure SHA-256 matches FIPS 180-4 test vectors" in {
       assert(Sha256.hex(Array.emptyByteArray) == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
       assert(Sha256.hex(utf8("abc")) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
-      assert(Sha256.hex(utf8("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")) ==
-        "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1")
+      assert(
+        Sha256.hex(utf8("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")) ==
+          "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+      )
     }
 
     "incremental SHA-256 equals the one-shot digest for every split" in {
-      val data = Array.tabulate(1000)(i => (i * 31 + 7).toByte)
+      val data   = Array.tabulate(1000)(i => (i * 31 + 7).toByte)
       val splits = List(1, 3, 55, 56, 63, 64, 65, 127, 999)
       splits.foreach { at =>
         val incremental = Sha256.empty.update(data.take(at)).update(data.drop(at)).digest
@@ -79,9 +81,12 @@ class BlobStorageSpec extends Test[Any]:
     "ingest verifies format, size and checksum while streaming into the sink" in {
       for
         store  <- BlobStorage.inMemory
-        result <- ContentIngest.verify(chunked(pdf, 7, perChunk = 3), pdfOnly.copy(declaredSize = Some(ByteSize.fromBytes(pdf.length.toLong)))) {
-                    body => store.put(key("u/a"), MediaType.OctetStream, body)
-                  }
+        result <- ContentIngest.verify(
+          chunked(pdf, 7, perChunk = 3),
+          pdfOnly.copy(declaredSize = Some(ByteSize.fromBytes(pdf.length.toLong)))
+        ) { body =>
+          store.put(key("u/a"), MediaType.OctetStream, body)
+        }
         (info, content) = result
       yield
         assert(content == VerifiedContent(FileFormat.Pdf, ByteSize.fromBytes(pdf.length.toLong), Sha256.digest(pdf)))
@@ -99,14 +104,16 @@ class BlobStorageSpec extends Test[Any]:
     }
 
     "rejections abort the stream mid-transfer and an atomic sink stores nothing" in {
-      val html     = utf8("<html><script>x</script></html>" + " " * 5000)
-      val evilSvg  = utf8("""<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>""")
-      val safeSvg  = utf8("""<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>""")
+      val html    = utf8("<html><script>x</script></html>" + " " * 5000)
+      val evilSvg = utf8("""<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>""")
+      val safeSvg = utf8("""<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>""")
       def attempt(bytes: Array[Byte], rules: ContentRules, k: String) =
         for
           store <- BlobStorage.inMemory
-          res   <- ContentIngest.verify(chunked(bytes, 512), rules)(body => store.put(key(k), MediaType.OctetStream, body)).either
-          left  <- store.stat(key(k))
+          res   <- ContentIngest
+            .verify(chunked(bytes, 512), rules)(body => store.put(key(k), MediaType.OctetStream, body))
+            .either
+          left <- store.stat(key(k))
         yield (res.map(_._2), left)
       for
         wrong    <- attempt(html, pdfOnly, "u/html")
@@ -119,14 +126,24 @@ class BlobStorageSpec extends Test[Any]:
         okSvg    <- attempt(safeSvg, pdfOnly, "u/ok")
         declared <- ContentIngest.inspect(chunked(pdf, 512), pdfOnly.copy(declaredSize = Some(1.mib))).either
       yield
-        assert(wrong == (Left(BlobError.Rejected(ContentRejection.UnsupportedFormat(None, pdfOnly.allowedFormats))), None))
+        assert(
+          wrong == (Left(BlobError.Rejected(ContentRejection.UnsupportedFormat(None, pdfOnly.allowedFormats))), None)
+        )
         assert(tooBig == (Left(BlobError.Rejected(ContentRejection.TooLarge(2.kib))), None))
         assert(mismatch == (Left(BlobError.Rejected(ContentRejection.SizeMismatch(100.bytes, 512.bytes))), None))
         // Over the declared size that is also the limit: a mismatch, not "too large".
         assert(atLimit == (Left(BlobError.Rejected(ContentRejection.SizeMismatch(1000.bytes, 1024.bytes))), None))
-        assert(short._1 == Left(BlobError.Rejected(ContentRejection.SizeMismatch(ByteSize.fromBytes(pdf.length + 1L), ByteSize.fromBytes(pdf.length.toLong)))))
+        assert(
+          short._1 == Left(
+            BlobError.Rejected(
+              ContentRejection.SizeMismatch(ByteSize.fromBytes(pdf.length + 1L), ByteSize.fromBytes(pdf.length.toLong))
+            )
+          )
+        )
         assert(short._2.isEmpty)
-        assert(svg._1.left.exists { case BlobError.Rejected(_: ContentRejection.UnsafeContent) => true; case _ => false })
+        assert(svg._1.left.exists {
+          case BlobError.Rejected(_: ContentRejection.UnsafeContent) => true; case _ => false
+        })
         assert(svg._2.isEmpty)
         assert(svgBig == (Left(BlobError.Rejected(ContentRejection.TooLarge(10.bytes))), None))
         assert(okSvg._1.map(_.format) == Right(FileFormat.Svg))
@@ -135,12 +152,18 @@ class BlobStorageSpec extends Test[Any]:
     }
 
     "exactly holds a stream to its size without looking at its content; an atomic sink stores nothing else" in {
-      val bytes = Array.fill[Byte](3000)(7)
+      val bytes                         = Array.fill[Byte](3000)(7)
       def attempt(size: Int, k: String) =
         for
           store <- BlobStorage.inMemory
-          res   <- store.put(key(k), MediaType.OctetStream, ContentIngest.exactly(chunked(bytes, 512), ByteSize.fromBytes(size.toLong))).either
-          left  <- store.stat(key(k))
+          res   <- store
+            .put(
+              key(k),
+              MediaType.OctetStream,
+              ContentIngest.exactly(chunked(bytes, 512), ByteSize.fromBytes(size.toLong))
+            )
+            .either
+          left <- store.stat(key(k))
         yield (res.map(_.size), left.map(_.size))
       for
         exact <- attempt(3000, "p/exact")

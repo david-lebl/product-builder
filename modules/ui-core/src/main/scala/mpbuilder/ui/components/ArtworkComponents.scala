@@ -67,7 +67,7 @@ object ArtworkComponents:
       trimSize: Dimension2D,
       dpi: Int,
       colorSpace: ColorSpace,
-      bleedMm: Int,
+      bleedMm: Int
   ): String =
     val wMm      = trimSize.width.value.setScale(0, BigDecimal.RoundingMode.HALF_UP)
     val hMm      = trimSize.height.value.setScale(0, BigDecimal.RoundingMode.HALF_UP)
@@ -109,7 +109,7 @@ object ArtworkComponents:
       trimSize = rev.extractedSpecs.trimSize,
       dpi = rev.extractedSpecs.resolutionDpi,
       colorSpace = rev.extractedSpecs.colorSpace,
-      bleedMm = rev.extractedSpecs.bleed.value.toInt,
+      bleedMm = rev.extractedSpecs.bleed.value.toInt
     )
     UI.ImgSrc.Data(FileFormat.Svg.mimeType, Base64.getEncoder.encodeToString(utf8(svg)))
 
@@ -120,9 +120,9 @@ object ArtworkComponents:
       file: BrowserPickedFile,
       upload: UploadId,
       expectedTrim: Dimension2D,
-      expectedPages: Option[Int] = None,
+      expectedPages: Option[Int] = None
   ): ArtworkUploadPayload =
-    val lowerName = file.fileName.toLowerCase
+    val lowerName        = file.fileName.toLowerCase
     val inferredDpi: Int = file.pixels match
       case Some(PixelSize(pw, ph)) if pw > 0 && ph > 0 =>
         val wInches = (expectedTrim.width.value.toDouble / 25.4).max(0.5)
@@ -131,7 +131,7 @@ object ArtworkComponents:
         val d2      = math.min(ph / wInches, pw / hInches)
         math.max(72, math.min(600, math.max(d1, d2).round.toInt))
       case _ if lowerName.contains("lowres") || lowerName.contains("draft") || lowerName.contains("web") => 150
-      case _                                                                                              => 300
+      case _                                                                                             => 300
     val inferredColorSpace: ColorSpace =
       if lowerName.contains("cmyk") || lowerName.contains("print") || lowerName.contains("press") then ColorSpace.CMYK
       else if file.isImage || lowerName.contains("rgb") || lowerName.contains("web") then ColorSpace.RGB
@@ -143,7 +143,7 @@ object ArtworkComponents:
       colorSpace = inferredColorSpace,
       pageCount = expectedPages,
       fontsEmbedded = true,
-      hasUnflattenedTransparency = lowerName.contains("draft"),
+      hasUnflattenedTransparency = lowerName.contains("draft")
     )
 
   /** A press-ready sample PDF for one-click demo testing. */
@@ -151,7 +151,7 @@ object ArtworkComponents:
     val name = s"${componentKey.value.toLowerCase}-press-ready-cmyk.pdf"
     val wPt  = (trimSize.width.value * 72 / BigDecimal("25.4")).setScale(0, BigDecimal.RoundingMode.HALF_UP)
     val hPt  = (trimSize.height.value * 72 / BigDecimal("25.4")).setScale(0, BigDecimal.RoundingMode.HALF_UP)
-    val pdf =
+    val pdf  =
       s"""%PDF-1.4
          |1 0 obj <</Type /Catalog /Pages 2 0 R>> endobj
          |2 0 obj <</Type /Pages /Kids [3 0 R] /Count 1>> endobj
@@ -164,14 +164,14 @@ object ArtworkComponents:
   /** A low-DPI RGB draft (an SVG proof) to demonstrate preflight warnings / failures. */
   def demoDraftRgbFile(componentKey: ComponentKey, trimSize: Dimension2D): BrowserPickedFile =
     val name = s"${componentKey.value.toLowerCase}-web-draft-rgb.svg"
-    val svg = generateProofSvg(
+    val svg  = generateProofSvg(
       fileName = name,
       subtitle = "Web Draft RGB · 150 DPI · 0mm bleed (Preflight Check)",
       accentHex = "#D97706",
       trimSize = trimSize,
       dpi = 150,
       colorSpace = ColorSpace.RGB,
-      bleedMm = 0,
+      bleedMm = 0
     )
     BrowserPickedFile.inMemory(name, utf8(svg), Some(FileFormat.Svg.mimeType))
 
@@ -204,7 +204,7 @@ object ArtworkComponents:
       rev: ArtworkRevision,
       links: BlobLinks,
       sizePx: Int = 56,
-      onClick: Option[() => Unit < Async] = None,
+      onClick: Option[() => Unit < Async] = None
   ): UI =
     val thumbStyle =
       val base = Style
@@ -221,7 +221,8 @@ object ArtworkComponents:
     val box = div
       .cssClass("mp-art-thumb")
       .style(thumbStyle)(
-        img(previewImage(rev, links), rev.file.fileName.value).style(Style.width(100.pct).height(100.pct).display(Display.block))
+        img(previewImage(rev, links), rev.file.fileName.value)
+          .style(Style.width(100.pct).height(100.pct).display(Display.block))
       )
 
     onClick match
@@ -233,17 +234,17 @@ object ArtworkComponents:
       rev: ArtworkRevision,
       links: BlobLinks,
       lang: Language,
-      compact: Boolean = true,
+      compact: Boolean = true
   ): UI =
     links.url(rev.file.original.key) match
-      case None => UI.empty
+      case None      => UI.empty
       case Some(url) =>
         button
           .cssClass(if compact then "mp-btn mp-btn-secondary mp-btn-sm" else "mp-btn mp-btn-secondary")
           .data("mp-download-url", url)
           .data("mp-download-name", rev.file.fileName.value)(
             Icons(Icons.Icon.Download, 15),
-            span(if lang == Language.Cs then "Stáhnout" else "Download"),
+            span(if lang == Language.Cs then "Stáhnout" else "Download")
           )
 
   /** Copy-link button (the browser listener writes the URL to the clipboard); hidden without a link. */
@@ -252,36 +253,39 @@ object ArtworkComponents:
       links: BlobLinks,
       lang: Language,
       onCopied: String => Unit < Async,
-      compact: Boolean = true,
+      compact: Boolean = true
   ): UI =
     links.url(rev.file.original.key) match
-      case None => UI.empty
+      case None      => UI.empty
       case Some(url) =>
         button
           .cssClass(if compact then "mp-btn mp-btn-ghost mp-btn-sm" else "mp-btn mp-btn-ghost")
           .data("mp-copy-url", url)
-          .onClick(onCopied(url))(Icons(Icons.Icon.Link, 15), span(if lang == Language.Cs then "Kopírovat odkaz" else "Copy Link"))
+          .onClick(onCopied(url))(
+            Icons(Icons.Icon.Link, 15),
+            span(if lang == Language.Cs then "Kopírovat odkaz" else "Copy Link")
+          )
 
   /** Why an upload failed, translated. */
   def issueMessage(issue: UploadIssue): Signal[String] = issue match
-    case UploadIssue.Empty => I18n.t("upload-error-empty")
+    case UploadIssue.Empty                      => I18n.t("upload-error-empty")
     case UploadIssue.UnsupportedFormat(allowed) =>
       I18n.t("upload-error-format", Dict("allowed" -> allowed.toList.map(_.id.toUpperCase).sorted.mkString(", ")))
-    case UploadIssue.TooLarge(max)       => I18n.t("upload-error-size", Dict("max" -> formatFileSize(max)))
-    case UploadIssue.Unsafe              => I18n.t("upload-error-unsafe")
-    case UploadIssue.Expired             => I18n.t("upload-error-expired")
-    case UploadIssue.Unreadable          => I18n.t("upload-error-unreadable")
-    case UploadIssue.TransferUnsupported => I18n.t("upload-error-transfer")
-    case UploadIssue.UploadGone          => I18n.t("upload-error-gone")
-    case UploadIssue.Interrupted         => I18n.t("upload-error-interrupted")
-    case UploadIssue.WrongPurpose        => I18n.t("upload-error-purpose")
-    case UploadIssue.TooManyUploads(max) => I18n.t("upload-error-too-many", Dict("max" -> max))
+    case UploadIssue.TooLarge(max)         => I18n.t("upload-error-size", Dict("max" -> formatFileSize(max)))
+    case UploadIssue.Unsafe                => I18n.t("upload-error-unsafe")
+    case UploadIssue.Expired               => I18n.t("upload-error-expired")
+    case UploadIssue.Unreadable            => I18n.t("upload-error-unreadable")
+    case UploadIssue.TransferUnsupported   => I18n.t("upload-error-transfer")
+    case UploadIssue.UploadGone            => I18n.t("upload-error-gone")
+    case UploadIssue.Interrupted           => I18n.t("upload-error-interrupted")
+    case UploadIssue.WrongPurpose          => I18n.t("upload-error-purpose")
+    case UploadIssue.TooManyUploads(max)   => I18n.t("upload-error-too-many", Dict("max" -> max))
     case UploadIssue.TooManyRevisions(max) => I18n.t("upload-error-revisions", Dict("max" -> max))
-    case UploadIssue.Locked              => I18n.t("upload-error-locked")
-    case UploadIssue.SignInRequired      => I18n.t("upload-error-sign-in")
-    case UploadIssue.NotAllowed          => I18n.t("upload-error-not-allowed")
-    case UploadIssue.Refused             => I18n.t("upload-error-refused")
-    case UploadIssue.Failed              => I18n.t("upload-error-generic")
+    case UploadIssue.Locked                => I18n.t("upload-error-locked")
+    case UploadIssue.SignInRequired        => I18n.t("upload-error-sign-in")
+    case UploadIssue.NotAllowed            => I18n.t("upload-error-not-allowed")
+    case UploadIssue.Refused               => I18n.t("upload-error-refused")
+    case UploadIssue.Failed                => I18n.t("upload-error-generic")
 
   /** Progress of a zone's upload: a determinate bar (`42 % · 21.0 MB / 50.0 MB`) with Cancel while bytes are sent,
     * an indeterminate "Checking file…" while the server verifies and attaches it, the reason when it failed.
@@ -293,68 +297,95 @@ object ArtworkComponents:
           case Some(src) =>
             img(src, file.fold("")(_.fileName)).cssClass("mp-upload-preview")
           case None => UI.empty
-      val fileName: UI = span(file.fold("")(_.fileName)).style(Style.fontSize(12.px).fontWeight(FontWeight.w700).color(ink))
+      val fileName: UI =
+        span(file.fold("")(_.fileName)).style(Style.fontSize(12.px).fontWeight(FontWeight.w700).color(ink))
       state match
         case UploadState.Idle | UploadState.Done => UI.empty
-        case UploadState.Uploading(progress) =>
-          div.cssClass("mp-upload-status").role("status").aria("live", "polite")(
-            div.style(Style.row.align(Alignment.center).gap(10.px))(
-              localPreview,
-              div.style(Style.column.gap(4.px).flexGrow(1.0).minWidth(0.px))(
-                div.style(Style.row.align(Alignment.center).justify(Justification.spaceBetween).gap(8.px).flexWrap(FlexWrap.wrap))(
-                  fileName,
-                  span(
-                    I18n.t(
-                      "upload-progress",
-                      Dict(
-                        "percent" -> progress.percent.toString,
-                        "sent"    -> formatFileSize(progress.sent),
-                        "total"   -> formatFileSize(progress.total),
-                      ),
-                    )
-                  ).style(smallText),
-                ),
-                div
-                  .cssClass("mp-upload-track")
-                  .role("progressbar")
-                  .aria("valuemin" -> "0", "valuemax" -> "100", "valuenow" -> progress.percent.toString)(
-                    div.cssClass("mp-upload-fill").style(Style.width(progress.percent.pct))
+        case UploadState.Uploading(progress)     =>
+          div
+            .cssClass("mp-upload-status")
+            .role("status")
+            .aria("live", "polite")(
+              div.style(Style.row.align(Alignment.center).gap(10.px))(
+                localPreview,
+                div.style(Style.column.gap(4.px).flexGrow(1.0).minWidth(0.px))(
+                  div.style(
+                    Style.row
+                      .align(Alignment.center)
+                      .justify(Justification.spaceBetween)
+                      .gap(8.px)
+                      .flexWrap(FlexWrap.wrap)
+                  )(
+                    fileName,
+                    span(
+                      I18n.t(
+                        "upload-progress",
+                        Dict(
+                          "percent" -> progress.percent.toString,
+                          "sent"    -> formatFileSize(progress.sent),
+                          "total"   -> formatFileSize(progress.total)
+                        )
+                      )
+                    ).style(smallText)
                   ),
-              ),
-              button.cssClass("mp-btn mp-btn-ghost mp-btn-sm mp-upload-cancel").onClick(zone.cancel)(I18n.t("upload-cancel")),
+                  div
+                    .cssClass("mp-upload-track")
+                    .role("progressbar")
+                    .aria("valuemin" -> "0", "valuemax" -> "100", "valuenow" -> progress.percent.toString)(
+                      div.cssClass("mp-upload-fill").style(Style.width(progress.percent.pct))
+                    )
+                ),
+                button
+                  .cssClass("mp-btn mp-btn-ghost mp-btn-sm mp-upload-cancel")
+                  .onClick(zone.cancel)(I18n.t("upload-cancel"))
+              )
             )
-          )
         case UploadState.Verifying =>
-          div.cssClass("mp-upload-status").role("status").aria("live", "polite")(
-            div.style(Style.row.align(Alignment.center).gap(10.px))(
-              localPreview,
-              div.style(Style.column.gap(4.px).flexGrow(1.0).minWidth(0.px))(
-                div.style(Style.row.align(Alignment.center).justify(Justification.spaceBetween).gap(8.px).flexWrap(FlexWrap.wrap))(
-                  fileName,
-                  span(I18n.t("upload-verifying")).style(smallText),
-                ),
-                div.cssClass("mp-upload-track").role("progressbar").aria("busy", "true")(
-                  div.cssClass("mp-upload-fill mp-upload-fill-indeterminate")
-                ),
-              ),
+          div
+            .cssClass("mp-upload-status")
+            .role("status")
+            .aria("live", "polite")(
+              div.style(Style.row.align(Alignment.center).gap(10.px))(
+                localPreview,
+                div.style(Style.column.gap(4.px).flexGrow(1.0).minWidth(0.px))(
+                  div.style(
+                    Style.row
+                      .align(Alignment.center)
+                      .justify(Justification.spaceBetween)
+                      .gap(8.px)
+                      .flexWrap(FlexWrap.wrap)
+                  )(
+                    fileName,
+                    span(I18n.t("upload-verifying")).style(smallText)
+                  ),
+                  div
+                    .cssClass("mp-upload-track")
+                    .role("progressbar")
+                    .aria("busy", "true")(
+                      div.cssClass("mp-upload-fill mp-upload-fill-indeterminate")
+                    )
+                )
+              )
             )
-          )
         case UploadState.Failed(issue) =>
-          div.cssClass("mp-artwork-upload-error").role("alert").style(
-            Style.row
-              .align(Alignment.center)
-              .justify(Justification.spaceBetween)
-              .gap(8.px)
-              .padding(6.px, 10.px)
-              .rounded(8.px)
-              .bg(roseSoft)
-              .color(roseInk)
-              .border(1.px, roseBorder)
-              .fontSize(12.px),
-          )(
-            span(issueMessage(issue)),
-            button.cssClass("mp-btn mp-btn-ghost mp-btn-sm").onClick(zone.cancel)(I18n.t("upload-dismiss")),
-          )
+          div
+            .cssClass("mp-artwork-upload-error")
+            .role("alert")
+            .style(
+              Style.row
+                .align(Alignment.center)
+                .justify(Justification.spaceBetween)
+                .gap(8.px)
+                .padding(6.px, 10.px)
+                .rounded(8.px)
+                .bg(roseSoft)
+                .color(roseInk)
+                .border(1.px, roseBorder)
+                .fontSize(12.px)
+            )(
+              span(issueMessage(issue)),
+              button.cssClass("mp-btn mp-btn-ghost mp-btn-sm").onClick(zone.cancel)(I18n.t("upload-dismiss"))
+            )
     }
 
   /** Interactive Drag & Drop + Click-to-Browse upload zone with its upload's progress (and optional demo files). */
@@ -367,7 +398,7 @@ object ArtworkComponents:
       titleOpt: Option[String] = None,
       compact: Boolean = false,
       showDemoQuickAttach: Boolean = true,
-      disabled: Boolean = false,
+      disabled: Boolean = false
   ): UI =
     val isCs = lang == Language.Cs
     if !disabled then FileDropRegistry.register(zoneId, file => upload.pick(file))
@@ -398,13 +429,14 @@ object ArtworkComponents:
                 .bg(brandSoft)
                 .color(brand)
                 .fontWeight(FontWeight.w800)
-                .fontSize(if compact then 14.px else 16.px),
+                .fontSize(if compact then 14.px else 16.px)
             ),
             div.style(Style.column.gap(2.px).textAlign(TextAlign.left))(
-              span(title).style(Style.fontSize(if compact then 12.px else 13.px).fontWeight(FontWeight.w700).color(ink)),
-              span(hint).style(Style.fontSize(11.px).color(inkMuted)),
-            ),
-          ),
+              span(title)
+                .style(Style.fontSize(if compact then 12.px else 13.px).fontWeight(FontWeight.w700).color(ink)),
+              span(hint).style(Style.fontSize(11.px).color(inkMuted))
+            )
+          )
         ),
       uploadStatus(upload),
       if showDemoQuickAttach && !disabled then
@@ -414,16 +446,16 @@ object ArtworkComponents:
             .cssClass("mp-pill")
             .style(Style.padding(3.px, 9.px).fontSize(11.px))
             .onClick(upload.pick(demoPrintReadyFile(componentKey, expectedTrim)))(
-              if isCs then "✓ Tiskové PDF (CMYK 300 DPI)" else "✓ Press-Ready PDF (CMYK 300 DPI)",
+              if isCs then "✓ Tiskové PDF (CMYK 300 DPI)" else "✓ Press-Ready PDF (CMYK 300 DPI)"
             ),
           button
             .cssClass("mp-pill")
             .style(Style.padding(3.px, 9.px).fontSize(11.px))
             .onClick(upload.pick(demoDraftRgbFile(componentKey, expectedTrim)))(
-              if isCs then "⚠ Náhled RGB (150 DPI)" else "⚠ RGB Draft (150 DPI)",
-            ),
+              if isCs then "⚠ Náhled RGB (150 DPI)" else "⚠ RGB Draft (150 DPI)"
+            )
         )
-      else UI.empty,
+      else UI.empty
     )
 
   // ── Lightbox Artwork Preview Modal ─────────────────────────────────────────
@@ -433,7 +465,7 @@ object ArtworkComponents:
     final case class ModalState(
         artwork: ArtworkSubmissionView,
         selectedRevisionNumber: Int,
-        contextTitle: Option[String] = None,
+        contextTitle: Option[String] = None
     )
 
     /** The preview modal's state; `links` resolves the shown files' URLs. */
@@ -442,9 +474,11 @@ object ArtworkComponents:
       def open(
           artwork: ArtworkSubmissionView,
           revisionNumber: Option[Int] = None,
-          contextTitle: Option[String] = None,
+          contextTitle: Option[String] = None
       ): Unit < Sync =
-        stateRef.set(Some(ModalState(artwork, revisionNumber.getOrElse(artwork.latestRevision.revisionNumber), contextTitle)))
+        stateRef.set(
+          Some(ModalState(artwork, revisionNumber.getOrElse(artwork.latestRevision.revisionNumber), contextTitle))
+        )
 
       def selectRevision(revNum: Int): Unit < Sync =
         stateRef.updateAndGet(_.map(_.copy(selectedRevisionNumber = revNum))).unit
@@ -454,109 +488,130 @@ object ArtworkComponents:
 
       def render(
           langSignal: Signal[Language],
-          onCopiedLink: String => Unit < Async,
+          onCopiedLink: String => Unit < Async
       ): UI =
         stateRef.combineLatest(langSignal).render {
-          case (None, _) => UI.empty
+          case (None, _)        => UI.empty
           case (Some(st), lang) =>
             val isCs = lang == Language.Cs
             val art  = st.artwork
             val revs = art.allRevisions
             val rev  = revs.find(_.revisionNumber == st.selectedRevisionNumber).getOrElse(art.latestRevision)
 
-            val originalUrl = links.url(rev.file.original.key)
+            val originalUrl       = links.url(rev.file.original.key)
             val previewVisual: UI = (rev.file.original.format, originalUrl) match
               // A PDF without a separate preview opens in the browser's PDF viewer.
               case (FileFormat.Pdf, Some(url)) if rev.file.preview.isEmpty && isRenderableUrl(url) =>
-                iframe(url).style(Style.width(100.pct).height(440.px).rounded(8.px).border(1.px, Palette.border).bg(Color.white))
+                iframe(url).style(
+                  Style.width(100.pct).height(440.px).rounded(8.px).border(1.px, Palette.border).bg(Color.white)
+                )
               case _ =>
                 img(previewImage(rev, links), rev.file.fileName.value).style(
                   Style.maxWidth(100.pct).maxHeight(440.px).rounded(8.px).border(1.px, Palette.border).bg(Color.white)
                 )
 
-            div.cssClass("mp-backdrop").onClickSelf(close)(
-              div.cssClass("mp-modal mp-art-preview-modal")(
-                // Header
-                div.style(rowBetween.flexWrap(FlexWrap.wrap))(
-                  div.style(stackXs.minWidth(0.px))(
-                    div.style(rowSm.flexWrap(FlexWrap.wrap))(
-                      h2(rev.file.fileName.value).style(Style.margin(0.px).fontSize(17.px).fontWeight(FontWeight.w800).color(ink)),
-                      artworkStatusBadge(art.status, lang),
-                      badge(s"rev ${rev.revisionNumber}/${art.revisionCount}", BadgeTone.Neutral),
+            div
+              .cssClass("mp-backdrop")
+              .onClickSelf(close)(
+                div.cssClass("mp-modal mp-art-preview-modal")(
+                  // Header
+                  div.style(rowBetween.flexWrap(FlexWrap.wrap))(
+                    div.style(stackXs.minWidth(0.px))(
+                      div.style(rowSm.flexWrap(FlexWrap.wrap))(
+                        h2(rev.file.fileName.value)
+                          .style(Style.margin(0.px).fontSize(17.px).fontWeight(FontWeight.w800).color(ink)),
+                        artworkStatusBadge(art.status, lang),
+                        badge(s"rev ${rev.revisionNumber}/${art.revisionCount}", BadgeTone.Neutral)
+                      ),
+                      span(
+                        st.contextTitle.map(_ + " · ").getOrElse("") +
+                          s"${art.componentKey.value} · ${formatFileSize(rev.file.original.size)} · ${formatInstant(rev.uploadedAt)}"
+                      ).style(smallText)
                     ),
-                    span(
-                      st.contextTitle.map(_ + " · ").getOrElse("") +
-                        s"${art.componentKey.value} · ${formatFileSize(rev.file.original.size)} · ${formatInstant(rev.uploadedAt)}",
-                    ).style(smallText),
+                    button
+                      .cssClass("mp-icon-btn mp-icon-btn-sm")
+                      .aria("label", "Close")
+                      .onClick(close)(Icons(Icons.Icon.Close, 16))
                   ),
-                  button.cssClass("mp-icon-btn mp-icon-btn-sm").aria("label", "Close").onClick(close)(Icons(Icons.Icon.Close, 16)),
-                ),
 
-                // Revision selector bar (when multiple revisions exist)
-                if revs.size > 1 then
-                  div.style(rowWrap)(
-                    span(if isCs then "Revize:" else "Revisions:").style(smallText.fontWeight(FontWeight.w700)),
-                    UI.fragment(
-                      revs.reverse.map { r =>
-                        val active = r.revisionNumber == rev.revisionNumber
-                        button
-                          .cssClass(if active then "mp-pill-active" else "mp-pill")
-                          .style(Style.padding(3.px, 10.px).fontSize(12.px))
-                          .onClick(selectRevision(r.revisionNumber))(
-                            s"v${r.revisionNumber} · ${r.file.fileName.value}",
-                          )
-                      }*
-                    ),
-                  )
-                else UI.empty,
-
-                // Main Visual Preview Frame
-                div.cssClass("mp-art-preview-frame")(previewVisual),
-
-                // Technical Specifications & Preflight Strip
-                div.style(Style.column.gap(8.px).padding(12.px).rounded(10.px).bg(surfaceAlt).border(1.px, Palette.border))(
-                  div.style(rowWrap)(
-                    badge(s"${rev.extractedSpecs.resolutionDpi} DPI", BadgeTone.Neutral),
-                    badge(formatDimension(rev.extractedSpecs.trimSize), BadgeTone.Neutral),
-                    badge(s"${if isCs then "Spadávka" else "Bleed"} ${rev.extractedSpecs.bleed.value} mm", BadgeTone.Neutral),
-                    badge(rev.extractedSpecs.colorSpace.toString, BadgeTone.Brand),
-                    badge(s"${rev.extractedSpecs.pageCount} ${if isCs then "str." else "p."}", BadgeTone.Neutral),
-                    badge(rev.file.original.format.id.toUpperCase, BadgeTone.Neutral),
-                  ),
-                  rev.preflight match
-                    case Some(rep) =>
-                      div.style(stackXs)(
-                        rep.checks.map { ch =>
-                          val (tone, detail) = ch.outcome match
-                            case CheckOutcome.Passed       => (BadgeTone.Emerald, "OK")
-                            case CheckOutcome.Warning(msg) => (BadgeTone.Amber, msg)
-                            case CheckOutcome.Failed(msg)  => (BadgeTone.Rose, msg)
-                          div.style(rowSm.flexWrap(FlexWrap.wrap))(
-                            badge(ch.kind.toString, tone),
-                            span(detail).style(Style.fontSize(12.px).color(inkSecondary)),
-                          )
+                  // Revision selector bar (when multiple revisions exist)
+                  if revs.size > 1 then
+                    div.style(rowWrap)(
+                      span(if isCs then "Revize:" else "Revisions:").style(smallText.fontWeight(FontWeight.w700)),
+                      UI.fragment(
+                        revs.reverse.map { r =>
+                          val active = r.revisionNumber == rev.revisionNumber
+                          button
+                            .cssClass(if active then "mp-pill-active" else "mp-pill")
+                            .style(Style.padding(3.px, 10.px).fontSize(12.px))
+                            .onClick(selectRevision(r.revisionNumber))(
+                              s"v${r.revisionNumber} · ${r.file.fileName.value}"
+                            )
                         }*
                       )
-                    case None => UI.empty,
-                  originalUrl match
-                    case Some(url) =>
-                      div.style(Style.row.align(Alignment.center).gap(8.px).flexWrap(FlexWrap.wrap).padding(6.px, 0.px, 0.px, 0.px).borderTop(1.px, Palette.border))(
-                        span(if isCs then "URL souboru:" else "Asset URL:").style(smallText.fontWeight(FontWeight.w700)),
-                        code(url).style(Style.fontSize(11.px).color(inkSecondary).fontFamily(FontFamily.Monospace)),
-                      )
-                    case None => UI.empty,
-                ),
+                    )
+                  else UI.empty,
 
-                // Footer Actions
-                div.style(rowBetween.flexWrap(FlexWrap.wrap))(
-                  div.style(rowSm.flexWrap(FlexWrap.wrap))(
-                    downloadButton(rev, links, lang, compact = false),
-                    copyLinkButton(rev, links, lang, onCopied = onCopiedLink, compact = false),
+                  // Main Visual Preview Frame
+                  div.cssClass("mp-art-preview-frame")(previewVisual),
+
+                  // Technical Specifications & Preflight Strip
+                  div.style(
+                    Style.column.gap(8.px).padding(12.px).rounded(10.px).bg(surfaceAlt).border(1.px, Palette.border)
+                  )(
+                    div.style(rowWrap)(
+                      badge(s"${rev.extractedSpecs.resolutionDpi} DPI", BadgeTone.Neutral),
+                      badge(formatDimension(rev.extractedSpecs.trimSize), BadgeTone.Neutral),
+                      badge(
+                        s"${if isCs then "Spadávka" else "Bleed"} ${rev.extractedSpecs.bleed.value} mm",
+                        BadgeTone.Neutral
+                      ),
+                      badge(rev.extractedSpecs.colorSpace.toString, BadgeTone.Brand),
+                      badge(s"${rev.extractedSpecs.pageCount} ${if isCs then "str." else "p."}", BadgeTone.Neutral),
+                      badge(rev.file.original.format.id.toUpperCase, BadgeTone.Neutral)
+                    ),
+                    rev.preflight match
+                      case Some(rep) =>
+                        div.style(stackXs)(
+                          rep.checks.map { ch =>
+                            val (tone, detail) = ch.outcome match
+                              case CheckOutcome.Passed       => (BadgeTone.Emerald, "OK")
+                              case CheckOutcome.Warning(msg) => (BadgeTone.Amber, msg)
+                              case CheckOutcome.Failed(msg)  => (BadgeTone.Rose, msg)
+                            div.style(rowSm.flexWrap(FlexWrap.wrap))(
+                              badge(ch.kind.toString, tone),
+                              span(detail).style(Style.fontSize(12.px).color(inkSecondary))
+                            )
+                          }*
+                        )
+                      case None => UI.empty,
+                    originalUrl match
+                      case Some(url) =>
+                        div.style(
+                          Style.row
+                            .align(Alignment.center)
+                            .gap(8.px)
+                            .flexWrap(FlexWrap.wrap)
+                            .padding(6.px, 0.px, 0.px, 0.px)
+                            .borderTop(1.px, Palette.border)
+                        )(
+                          span(if isCs then "URL souboru:" else "Asset URL:")
+                            .style(smallText.fontWeight(FontWeight.w700)),
+                          code(url).style(Style.fontSize(11.px).color(inkSecondary).fontFamily(FontFamily.Monospace))
+                        )
+                      case None => UI.empty
                   ),
-                  button.cssClass("mp-btn mp-btn-secondary").onClick(close)(if isCs then "Zavřít" else "Close"),
-                ),
-              ),
-            )
+
+                  // Footer Actions
+                  div.style(rowBetween.flexWrap(FlexWrap.wrap))(
+                    div.style(rowSm.flexWrap(FlexWrap.wrap))(
+                      downloadButton(rev, links, lang, compact = false),
+                      copyLinkButton(rev, links, lang, onCopied = onCopiedLink, compact = false)
+                    ),
+                    button.cssClass("mp-btn mp-btn-secondary").onClick(close)(if isCs then "Zavřít" else "Close")
+                  )
+                )
+              )
         }
 
     object Handle:

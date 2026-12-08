@@ -14,12 +14,15 @@ class IdentityRepositoryContractSpec extends Test[Any]:
 
   private type Fresh = IdentityRepositories < (Async & Scope & Abort[Throwable])
 
-  private val now = Instant.parse("2026-01-10T10:00:00Z")
+  private val now      = Instant.parse("2026-01-10T10:00:00Z")
   private val employee = Principal.Employee(
-    EmployeeId.unsafe("emp-9"), NonEmptyString.unsafe("Contract Tester"), EmailAddress.unsafe("tester@printshop.cz"),
-    Set(EmployeeRole.Admin, EmployeeRole.Prepress),
+    EmployeeId.unsafe("emp-9"),
+    NonEmptyString.unsafe("Contract Tester"),
+    EmailAddress.unsafe("tester@printshop.cz"),
+    Set(EmployeeRole.Admin, EmployeeRole.Prepress)
   )
-  private val customer = Principal.Customer(CustomerId.unsafe("cust-1"), NonEmptyString.unsafe("Jan"), EmailAddress.unsafe("jan@example.cz"))
+  private val customer =
+    Principal.Customer(CustomerId.unsafe("cust-1"), NonEmptyString.unsafe("Jan"), EmailAddress.unsafe("jan@example.cz"))
 
   private def inMemory: Fresh =
     for
@@ -29,8 +32,8 @@ class IdentityRepositoryContractSpec extends Test[Any]:
     yield IdentityRepositories(
       new CredentialRepository:
         def findByEmail(e: EmailAddress): Option[PasswordCredential] < Async = c.get.map(_.get(e))
-        override def listAll: List[PasswordCredential] < Async               = c.get.map(_.values.toList.sortBy(_.email.value))
-        def save(x: PasswordCredential): Unit < Async                        = c.update(_ + (x.email -> x))
+        override def listAll: List[PasswordCredential] < Async = c.get.map(_.values.toList.sortBy(_.email.value))
+        def save(x: PasswordCredential): Unit < Async          = c.update(_ + (x.email -> x))
       ,
       new OtpRepository:
         def findById(id: OtpChallengeId): Option[OtpChallenge] < Async = o.get.map(_.get(id))
@@ -39,7 +42,7 @@ class IdentityRepositoryContractSpec extends Test[Any]:
       new SessionRepository:
         def findByToken(t: SessionToken): Option[StoredSession] < Async = s.get.map(_.get(t))
         def save(x: StoredSession): Unit < Async                        = s.update(_ + (x.token -> x))
-        def revoke(t: SessionToken): Unit < Async                       = s.update(_.updatedWith(t)(_.map(_.copy(revoked = true))))
+        def revoke(t: SessionToken): Unit < Async  = s.update(_.updatedWith(t)(_.map(_.copy(revoked = true))))
         def deleteEnded(now: Instant): Int < Async =
           s.modify { all =>
             val (ended, kept) = all.partition((_, x) => x.revoked || x.expiresAt.isBefore(now))
@@ -53,8 +56,8 @@ class IdentityRepositoryContractSpec extends Test[Any]:
     label - {
       "credentials: save, find by email, update in place, list" in {
         for
-          repo  <- fresh.map(_.credentials)
-          cred   = PasswordCredential(employee.email, "hash", "salt", employee)
+          repo <- fresh.map(_.credentials)
+          cred = PasswordCredential(employee.email, "hash", "salt", employee)
           _     <- repo.save(cred)
           _     <- repo.save(PasswordCredential(customer.email, "h2", "s2", customer))
           found <- repo.findByEmail(employee.email)
@@ -72,7 +75,15 @@ class IdentityRepositoryContractSpec extends Test[Any]:
       "otp challenges: save, find, update attempts" in {
         for
           repo <- fresh.map(_.otps)
-          ch    = OtpChallenge(OtpChallengeId.unsafe("otp-1"), customer, "codehash", "salt", "ja***@example.cz", now, now.plusSeconds(300))
+          ch = OtpChallenge(
+            OtpChallengeId.unsafe("otp-1"),
+            customer,
+            "codehash",
+            "salt",
+            "ja***@example.cz",
+            now,
+            now.plusSeconds(300)
+          )
           _    <- repo.save(ch)
           _    <- repo.save(ch.copy(attempts = 2))
           back <- repo.findById(ch.id)
@@ -81,16 +92,26 @@ class IdentityRepositoryContractSpec extends Test[Any]:
 
       "sessions: save, find, revoke (authenticated and guest subjects)" in {
         for
-          repo  <- fresh.map(_.sessions)
-          sess   = StoredSession(SessionToken.unsafe("tok-1"), SessionSubject.Authenticated(employee, AuthMethod.Password), now, now.plusSeconds(3600))
-          guest  = StoredSession(SessionToken.unsafe("tok-2"), SessionSubject.Guest(GuestId.unsafe("guest-1")), now, now.plusSeconds(3600))
-          _     <- repo.save(sess)
-          _     <- repo.save(guest)
-          a     <- repo.findByToken(sess.token)
-          g     <- repo.findByToken(guest.token)
-          _     <- repo.revoke(sess.token)
-          b     <- repo.findByToken(sess.token)
-          _     <- repo.revoke(SessionToken.unsafe("missing"))
+          repo <- fresh.map(_.sessions)
+          sess = StoredSession(
+            SessionToken.unsafe("tok-1"),
+            SessionSubject.Authenticated(employee, AuthMethod.Password),
+            now,
+            now.plusSeconds(3600)
+          )
+          guest = StoredSession(
+            SessionToken.unsafe("tok-2"),
+            SessionSubject.Guest(GuestId.unsafe("guest-1")),
+            now,
+            now.plusSeconds(3600)
+          )
+          _ <- repo.save(sess)
+          _ <- repo.save(guest)
+          a <- repo.findByToken(sess.token)
+          g <- repo.findByToken(guest.token)
+          _ <- repo.revoke(sess.token)
+          b <- repo.findByToken(sess.token)
+          _ <- repo.revoke(SessionToken.unsafe("missing"))
         yield
           assert(a.contains(sess))
           assert(g.contains(guest))
@@ -99,7 +120,12 @@ class IdentityRepositoryContractSpec extends Test[Any]:
 
       "sessions: deleteEnded removes revoked and expired sessions only" in {
         def guest(tok: String, expires: Instant) =
-          StoredSession(SessionToken.unsafe(tok), SessionSubject.Guest(GuestId.unsafe(tok)), now.minusSeconds(7200), expires)
+          StoredSession(
+            SessionToken.unsafe(tok),
+            SessionSubject.Guest(GuestId.unsafe(tok)),
+            now.minusSeconds(7200),
+            expires
+          )
         for
           repo    <- fresh.map(_.sessions)
           _       <- repo.save(guest("live", now.plusSeconds(3600)))

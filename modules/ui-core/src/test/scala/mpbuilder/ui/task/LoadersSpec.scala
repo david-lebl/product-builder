@@ -29,15 +29,15 @@ class LoadersSpec extends Test[Any]:
         gate    <- Latch.init(1)
         started <- Latch.init(1)
         out     <- AtomicRef.init(List.empty[String])
-        _ <- loaders.latest(key) { k =>
-               if k == "stale" then started.release.andThen(gate.await).andThen(out.updateAndGet(k :: _).unit)
-               else out.updateAndGet(k :: _).unit
-             }
-        _     <- started.await
-        _     <- key.set("fresh")
-        _     <- loaders.settled
-        _     <- gate.release // the superseded load would publish now, had it not been interrupted
-        _     <- Async.sleep(20.millis)
+        _       <- loaders.latest(key) { k =>
+          if k == "stale" then started.release.andThen(gate.await).andThen(out.updateAndGet(k :: _).unit)
+          else out.updateAndGet(k :: _).unit
+        }
+        _      <- started.await
+        _      <- key.set("fresh")
+        _      <- loaders.settled
+        _      <- gate.release // the superseded load would publish now, had it not been interrupted
+        _      <- Async.sleep(20.millis)
         result <- out.get
       yield assert(result == List("fresh"))
     }
@@ -48,10 +48,11 @@ class LoadersSpec extends Test[Any]:
         key     <- Signal.initRef(1)
         started <- Latch.init(1)
         out     <- AtomicRef.init(0)
-        _ <- Scope.run {
-               loaders.latest(key)(_ => started.release.andThen(Async.sleep(50.millis)).andThen(out.set(1)))
-                 .andThen(started.await)
-             }
+        _       <- Scope.run {
+          loaders
+            .latest(key)(_ => started.release.andThen(Async.sleep(50.millis)).andThen(out.set(1)))
+            .andThen(started.await)
+        }
         _      <- Async.sleep(100.millis)
         result <- out.get
         _      <- loaders.settled // nothing is left registered
@@ -64,9 +65,9 @@ class LoadersSpec extends Test[Any]:
         outer   <- Signal.initRef("a")
         inner   <- Signal.initRef(0)
         seen    <- AtomicRef.init(List.empty[String])
-        _ <- loaders.observe(outer) { o =>
-               loaders.latest(inner)(i => seen.updateAndGet(s"$o$i" :: _).unit)
-             }
+        _       <- loaders.observe(outer) { o =>
+          loaders.latest(inner)(i => seen.updateAndGet(s"$o$i" :: _).unit)
+        }
         _      <- loaders.settled
         _      <- outer.set("b")
         _      <- loaders.settled
@@ -83,9 +84,9 @@ class LoadersSpec extends Test[Any]:
         loaders <- Loaders.init
         key     <- Signal.initRef(0)
         out     <- AtomicRef.init(0)
-        _ <- loaders.latest(key) { k =>
-               if k == 0 then Sync.defer(throw new RuntimeException("boom")) else out.set(k)
-             }
+        _       <- loaders.latest(key) { k =>
+          if k == 0 then Sync.defer(throw new RuntimeException("boom")) else out.set(k)
+        }
         _      <- loaders.settled
         _      <- key.set(1)
         _      <- loaders.settled

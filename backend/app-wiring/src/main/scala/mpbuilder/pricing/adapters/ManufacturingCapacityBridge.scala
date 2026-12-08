@@ -9,10 +9,10 @@ object ManufacturingCapacityBridge:
   def toDynamicPricingContext(
       snapshot: CapacitySnapshot,
       busyPeriods: List[BusyPeriodMultiplier] = Nil,
-      expressMultiplierCap: BigDecimal = BigDecimal(2),
+      expressMultiplierCap: BigDecimal = BigDecimal(2)
   ): DynamicPricingContext =
     DynamicPricingContext(
       globalUtilisation = snapshot.globalUtilisation,
       busyPeriods = busyPeriods,
-      expressMultiplierCap = expressMultiplierCap,
+      expressMultiplierCap = expressMultiplierCap
     )

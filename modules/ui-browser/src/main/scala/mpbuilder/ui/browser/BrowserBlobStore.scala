@@ -20,7 +20,9 @@ final class BrowserBlobStore private () extends BlobStorage with BlobLinks:
 
   override def url(key: BlobKey): Option[String] = entries.get(key).map(_.url)
 
-  override def put(key: BlobKey, contentType: MediaType, body: ByteStream)(using Frame): BlobInfo < (Async & Abort[BlobError]) =
+  override def put(key: BlobKey, contentType: MediaType, body: ByteStream)(using
+      Frame
+  ): BlobInfo < (Async & Abort[BlobError]) =
     body.run.map { spans =>
       Sync.defer {
         val parts = js.Array(spans.toSeq.map(span => span.toArrayUnsafe.toTypedArray.asInstanceOf[dom.BlobPart])*)
@@ -40,7 +42,9 @@ final class BrowserBlobStore private () extends BlobStorage with BlobLinks:
   override def copy(from: BlobKey, to: BlobKey)(using Frame): BlobInfo < (Async & Abort[BlobError]) =
     transfer(from, to, keepSource = true, contentType = None)
 
-  override def move(from: BlobKey, to: BlobKey, contentType: MediaType)(using Frame): BlobInfo < (Async & Abort[BlobError]) =
+  override def move(from: BlobKey, to: BlobKey, contentType: MediaType)(using
+      Frame
+  ): BlobInfo < (Async & Abort[BlobError]) =
     transfer(from, to, keepSource = false, contentType = Some(contentType))
 
   override def delete(key: BlobKey)(using Frame): Unit < (Async & Abort[BlobError]) =
@@ -61,7 +65,9 @@ final class BrowserBlobStore private () extends BlobStorage with BlobLinks:
     }
 
   private def store(info: BlobInfo, blob: dom.Blob): Unit =
-    entries.put(info.key, Entry(info, blob, dom.URL.createObjectURL(blob))).foreach(old => dom.URL.revokeObjectURL(old.url))
+    entries
+      .put(info.key, Entry(info, blob, dom.URL.createObjectURL(blob)))
+      .foreach(old => dom.URL.revokeObjectURL(old.url))
 
   private def blobOptions(contentType: MediaType): dom.BlobPropertyBag =
     js.Dynamic.literal(`type` = contentType.value).asInstanceOf[dom.BlobPropertyBag]

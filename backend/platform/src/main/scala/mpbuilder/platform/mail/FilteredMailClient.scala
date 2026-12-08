@@ -10,7 +10,7 @@ import kyo.*
   */
 final class FilteredMailClient(
     delegate: MailClient,
-    allowedSuffixes: List[String],
+    allowedSuffixes: List[String]
 ) extends MailClient:
 
   private val suffixes: List[String] = FilteredMailClient.normalize(allowedSuffixes)

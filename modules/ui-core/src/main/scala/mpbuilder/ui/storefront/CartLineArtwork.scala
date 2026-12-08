@@ -21,7 +21,7 @@ object CartLineArtwork:
       if line.artworkIds.nonEmpty then
         reactiveBadge(
           state.i18n.t("cfg-artwork-attached-badge", Dict("count" -> line.artworkIds.size.toString)),
-          BadgeTone.Emerald,
+          BadgeTone.Emerald
         )
       else UI.empty
     val gap =
@@ -32,6 +32,7 @@ object CartLineArtwork:
             button
               .cssClass("mp-btn mp-btn-secondary mp-btn-sm mp-cart-add-artwork")
               .onClick(open)(Icons(Icons.Icon.Upload, 14), span(state.i18n.t("cart-add-artwork")))
-          case None if line.artworkIds.isEmpty => reactiveBadge(state.i18n.t("cfg-artwork-none-badge"), BadgeTone.Neutral)
-          case None                            => reactiveBadge(state.i18n.t("cart-artwork-missing"), BadgeTone.Amber)
+          case None if line.artworkIds.isEmpty =>
+            reactiveBadge(state.i18n.t("cfg-artwork-none-badge"), BadgeTone.Neutral)
+          case None => reactiveBadge(state.i18n.t("cart-artwork-missing"), BadgeTone.Amber)
     UI.fragment(attached, gap)

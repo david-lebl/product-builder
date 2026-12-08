@@ -39,7 +39,7 @@ object ShowcaseTestEnv:
 
   def catalogAndPricing(
       useSheetCzk: Boolean = true,
-      capacityContext: DynamicPricingContext = DynamicPricingContext.default,
+      capacityContext: DynamicPricingContext = DynamicPricingContext.default
   ): TypeMap[CatalogService & PricingService] < Sync =
     for
       bus     <- EventBus.init
@@ -56,9 +56,11 @@ object ShowcaseTestEnv:
     /** Runs the spec body against a fresh in-memory [[SampleShowcaseRuntime]]. */
     def provideRuntime(
         useSheetCzk: Boolean = true,
-        seedSampleOrders: Boolean = true,
+        seedSampleOrders: Boolean = true
     )(using Frame): A < (S & Async) =
-      SampleShowcaseRuntime.make(useSheetCzk = useSheetCzk, seedSampleOrders = seedSampleOrders).map(rt => Env.runAll(services(rt))(v))
+      SampleShowcaseRuntime
+        .make(useSheetCzk = useSheetCzk, seedSampleOrders = seedSampleOrders)
+        .map(rt => Env.runAll(services(rt))(v))
 
   extension [A, S](v: A < (Env[CatalogService & PricingService] & S))
     def provideCatalogAndPricing(env: TypeMap[CatalogService & PricingService] < Sync)(using Frame): A < (S & Sync) =

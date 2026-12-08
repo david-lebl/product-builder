@@ -5,22 +5,25 @@ import mpbuilder.shared.{NonEmptyChunk, Validation}
 /** Structural invariants of a [[DesignDocument]], enforced when a design is persisted (locally or on the server). */
 object DesignValidation:
 
-  val MaxPages: Int            = 200
-  val MaxElementsPerPage: Int  = 300
-  val MaxTextLength: Int       = 5000
-  val MaxAssets: Int           = 1000
-  val MaxTrimMm: Double        = 3000.0
-  val MaxCutContours: Int      = 200
-  val MaxCutSegments: Int      = 5000
+  val MaxPages: Int           = 200
+  val MaxElementsPerPage: Int = 300
+  val MaxTextLength: Int      = 5000
+  val MaxAssets: Int          = 1000
+  val MaxTrimMm: Double       = 3000.0
+  val MaxCutContours: Int     = 200
+  val MaxCutSegments: Int     = 5000
 
-  private def finite(v: Double): Boolean = !v.isNaN && !v.isInfinite
+  private def finite(v: Double): Boolean     = !v.isNaN && !v.isInfinite
   private def finitePoint(p: Point): Boolean = finite(p.x) && finite(p.y)
 
   def validate(doc: DesignDocument): Validation[String, DesignDocument] =
-    val errors = List.newBuilder[String]
+    val errors                                     = List.newBuilder[String]
     def check(cond: Boolean, msg: => String): Unit = if !cond then errors += msg
 
-    check(doc.formatVersion >= 1 && doc.formatVersion <= DesignDocument.CurrentFormatVersion, s"Unsupported format version ${doc.formatVersion}")
+    check(
+      doc.formatVersion >= 1 && doc.formatVersion <= DesignDocument.CurrentFormatVersion,
+      s"Unsupported format version ${doc.formatVersion}"
+    )
 
     val f = doc.format
     check(finite(f.trimWidthMm) && f.trimWidthMm > 0 && f.trimWidthMm <= MaxTrimMm, "Trim width out of range")
@@ -28,7 +31,10 @@ object DesignValidation:
     check(f.bleedMm >= 0 && f.bleedMm <= 25, "Bleed out of range")
     check(f.safeMarginMm >= 0 && f.safeMarginMm <= 50, "Safe margin out of range")
     f.cut.foreach { spec =>
-      check(finite(spec.backingPaddingMm) && spec.backingPaddingMm >= 0 && spec.backingPaddingMm <= 50, "Cut backing padding out of range")
+      check(
+        finite(spec.backingPaddingMm) && spec.backingPaddingMm >= 0 && spec.backingPaddingMm <= 50,
+        "Cut backing padding out of range"
+      )
       spec.shape match
         case CutShape.Rectangle(r) =>
           check(finite(r) && r >= 0, "Cut corner radius must be non-negative")
@@ -57,7 +63,10 @@ object DesignValidation:
     }
 
     val policy = doc.pagePolicy
-    check(policy.minPages >= 1 && policy.maxPages >= policy.minPages && policy.maxPages <= MaxPages && policy.step >= 1, "Invalid page policy")
+    check(
+      policy.minPages >= 1 && policy.maxPages >= policy.minPages && policy.maxPages <= MaxPages && policy.step >= 1,
+      "Invalid page policy"
+    )
     check(doc.pages.nonEmpty, "A design needs at least one page")
     check(doc.pages.size <= MaxPages, s"At most $MaxPages pages")
     check(doc.pages.map(_.id).distinct.size == doc.pages.size, "Duplicate page ids")
@@ -69,7 +78,10 @@ object DesignValidation:
     val assetIds = doc.assets.map(_.id).toSet
 
     doc.pages.foreach { page =>
-      check(page.elements.size <= MaxElementsPerPage, s"Page ${page.id.value} has more than $MaxElementsPerPage elements")
+      check(
+        page.elements.size <= MaxElementsPerPage,
+        s"Page ${page.id.value} has more than $MaxElementsPerPage elements"
+      )
       page.elements.foreach { el =>
         val fr = el.frame
         val ok = List(fr.x, fr.y, fr.width, fr.height, fr.rotation).forall(finite)
@@ -81,10 +93,15 @@ object DesignValidation:
             check(style.sizePt > 0 && style.sizePt <= 1000, s"Element ${el.id.value} font size out of range")
             check(FontCatalog.contains(style.fontKey), s"Element ${el.id.value} uses unknown font '${style.fontKey}'")
           case ElementContent.Image(asset, crop, _, _, _) =>
-            asset.foreach(a => check(assetIds.contains(a), s"Element ${el.id.value} references missing image ${a.value}"))
+            asset.foreach(a =>
+              check(assetIds.contains(a), s"Element ${el.id.value} references missing image ${a.value}")
+            )
             check(crop.zoom >= 0.1 && crop.zoom <= 10, s"Element ${el.id.value} zoom out of range")
           case ElementContent.Calendar(spec) =>
-            check(spec.month >= 1 && spec.month <= 12 && spec.year >= 1900 && spec.year <= 2200, s"Element ${el.id.value} has an invalid calendar month")
+            check(
+              spec.month >= 1 && spec.month <= 12 && spec.year >= 1900 && spec.year <= 2200,
+              s"Element ${el.id.value} has an invalid calendar month"
+            )
             check(FontCatalog.contains(spec.fontKey), s"Element ${el.id.value} uses unknown font '${spec.fontKey}'")
           case _ => ()
       }

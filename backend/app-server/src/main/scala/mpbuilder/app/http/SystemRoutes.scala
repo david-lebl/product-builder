@@ -11,14 +11,19 @@ final class SystemRoutes(
     blobs: BlobStorage,
     storageLabel: String,
     version: String,
-    readiness: => Unit < (Async & Abort[String]),
+    readiness: => Unit < (Async & Abort[String])
 ):
   private def status(s: String) = HealthStatus(s, storageLabel, version)
 
   val handlers: Seq[HttpHandler[?, ?, ?]] = Seq(
-    HttpRoute.getRaw("healthz").response(_.bodyJson[HealthStatus]).metadata(_.tag("System").summary("Liveness probe"))
+    HttpRoute
+      .getRaw("healthz")
+      .response(_.bodyJson[HealthStatus])
+      .metadata(_.tag("System").summary("Liveness probe"))
       .handler(_ => HttpResponse.ok(status("ok"))),
-    HttpRoute.getRaw("readyz").response(_.bodyJson[HealthStatus])
+    HttpRoute
+      .getRaw("readyz")
+      .response(_.bodyJson[HealthStatus])
       .metadata(_.tag("System").summary("Readiness probe (database reachable)"))
       .handler { _ =>
         Abort.run[String](readiness).map {
@@ -28,7 +33,9 @@ final class SystemRoutes(
       },
     // `GET /api/v1/blobs/<storage key…>` (`BlobPaths.download`) streams a stored file straight from the store —
     // never staged upload bytes, which are unverified until claimed.
-    HttpRoute.getRaw("api" / ApiConventions.apiVersion / "blobs" / HttpPath.Rest("key")).response(_.bodyStream)
+    HttpRoute
+      .getRaw("api" / ApiConventions.apiVersion / "blobs" / HttpPath.Rest("key"))
+      .response(_.bodyStream)
       .metadata(_.tag("System").summary("Download a stored artwork file"))
       .handler { req =>
         BlobKey(req.fields.key).filterOrElse(!StagingArea.contains(_), ()) match
@@ -37,12 +44,17 @@ final class SystemRoutes(
             Abort.run[BlobError](blobs.open(key)).map {
               case Result.Success(Some(content)) => SystemRoutes.serve(content)
               case Result.Success(None)          => HttpResponse.halt(HttpResponse.notFound)
-              case other =>
-                Log.warn(s"Blob download of '${key.value}' failed: $other").andThen(HttpResponse.halt(HttpResponse.serviceUnavailable))
+              case other                         =>
+                Log
+                  .warn(s"Blob download of '${key.value}' failed: $other")
+                  .andThen(HttpResponse.halt(HttpResponse.serviceUnavailable))
             }
       },
-    HttpRoute.getRaw("docs").response(_.bodyText).metadata(_.tag("System").summary("Swagger UI"))
-      .handler(_ => HttpResponse.ok(SystemRoutes.swaggerUi).setHeader("Content-Type", "text/html; charset=utf-8")),
+    HttpRoute
+      .getRaw("docs")
+      .response(_.bodyText)
+      .metadata(_.tag("System").summary("Swagger UI"))
+      .handler(_ => HttpResponse.ok(SystemRoutes.swaggerUi).setHeader("Content-Type", "text/html; charset=utf-8"))
   )
 
 object SystemRoutes:
@@ -57,7 +69,7 @@ object SystemRoutes:
     */
   def serve(content: BlobContent)(using Frame): HttpResponse["body" ~ Stream[Span[Byte], Async]] =
     val (contentType, disposition) = servingHeaders(content.info)
-    val base = HttpResponse.ok
+    val base                       = HttpResponse.ok
       .addField("body", bodyOf(content))
       .setHeader("Content-Type", contentType)
       .setHeader("Content-Disposition", disposition)

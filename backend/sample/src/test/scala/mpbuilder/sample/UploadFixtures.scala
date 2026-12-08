@@ -13,8 +13,9 @@ import java.nio.charset.StandardCharsets
 object UploadFixtures:
 
   val pdf: Array[Byte]        = ("%PDF-1.7\n" + "x" * 2000 + "\n%%EOF").getBytes(StandardCharsets.US_ASCII)
-  val svgPreview: Array[Byte] = """<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>""".getBytes(StandardCharsets.UTF_8)
-  val html: Array[Byte]       = "<html><script>alert(1)</script></html>".getBytes(StandardCharsets.UTF_8)
+  val svgPreview: Array[Byte] =
+    """<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>""".getBytes(StandardCharsets.UTF_8)
+  val html: Array[Byte] = "<html><script>alert(1)</script></html>".getBytes(StandardCharsets.UTF_8)
 
   def sizeOf(bytes: Array[Byte]): ByteSize = ByteSize.fromBytes(bytes.length.toLong)
 
@@ -27,10 +28,12 @@ object UploadFixtures:
     ticket.target match
       case UploadTarget.ThroughApi(partSize) =>
         val parts = UploadParts(ticket.size, partSize)
-        Kyo.foreach(parts.all) { part =>
-          val offset = parts.offsetOf(part).toInt
-          send(part, BlobStorage.streamOf(bytes.slice(offset, offset + partSize.toBytes.toInt)))
-        }.map(progress => completed(progress.last))
+        Kyo
+          .foreach(parts.all) { part =>
+            val offset = parts.offsetOf(part).toInt
+            send(part, BlobStorage.streamOf(bytes.slice(offset, offset + partSize.toBytes.toInt)))
+          }
+          .map(progress => completed(progress.last))
       case UploadTarget.Direct(_) => throw new IllegalStateException("not a through-API upload")
 
   /** The upload a final part completed. */
@@ -44,7 +47,7 @@ object UploadFixtures:
       token: SessionToken,
       bytes: Array[Byte] = pdf,
       purpose: UploadPurpose = UploadPurpose.Original,
-      fileName: String = "flyer.pdf",
+      fileName: String = "flyer.pdf"
   )(using Frame): UploadId < (Async & Abort[StorefrontError]) =
     sf.beginUpload(token, purpose, NonEmptyString.unsafe(fileName), sizeOf(bytes))
       .map(ticket => sendParts(ticket, bytes)(sf.receiveUpload(token, ticket.id, _, _)).map(_.id))
@@ -54,7 +57,7 @@ object UploadFixtures:
       sf: StorefrontFacade,
       token: SessionToken,
       fileName: String = "flyer.pdf",
-      pageCount: Option[Int] = Some(2),
+      pageCount: Option[Int] = Some(2)
   )(using Frame): ArtworkUploadPayload < (Async & Abort[StorefrontError]) =
     stage(sf, token, fileName = fileName).map(id => ArtworkUploadPayload(FileUpload(id), pageCount = pageCount))
 
@@ -64,7 +67,7 @@ object UploadFixtures:
       token: SessionToken,
       bytes: Array[Byte] = pdf,
       purpose: UploadPurpose = UploadPurpose.Original,
-      fileName: String = "prepress.pdf",
+      fileName: String = "prepress.pdf"
   )(using Frame): UploadId < (Async & Abort[BackofficeError]) =
     bo.beginUpload(token, purpose, NonEmptyString.unsafe(fileName), sizeOf(bytes))
       .map(ticket => sendParts(ticket, bytes)(bo.receiveUpload(token, ticket.id, _, _)).map(_.id))

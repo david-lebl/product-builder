@@ -11,6 +11,7 @@ private[artwork] enum UploadTransfer derives CanEqual:
     * re-splits an upload in flight).
     */
   case ThroughApi(partSize: ByteSize)
+
   /** Straight to the store with a presigned request ([[DirectUploads]]); verified when claimed. */
   case Direct
 
@@ -34,8 +35,10 @@ private[artwork] enum StagedUploadState derives CanEqual:
     * is claimed: its bytes go to the store without the API noticing.)
     */
   case Receiving(next: PartNumber)
+
   /** The whole file is held (at [[StagedUpload.receivedKey]]) and was verified. */
   case Received(content: VerifiedContent)
+
   /** A claim reserved the upload and is moving its verified bytes to the artwork's key. Never claimable by another
     * request; purged like any other upload if the claim never finishes.
     */
@@ -45,6 +48,7 @@ private[artwork] enum StagedUploadState derives CanEqual:
 private[artwork] enum PartIntake derives CanEqual:
   /** Store the part, which must have exactly `size` bytes; the upload is at `Receiving(next)`. */
   case Store(parts: UploadParts, size: ByteSize, next: PartNumber)
+
   /** The last part sent again after the upload completed (its answer was lost): nothing to store, answer as before. */
   case Replay(content: VerifiedContent)
 
@@ -62,7 +66,7 @@ private[artwork] final case class StagedUpload(
     transfer: UploadTransfer,
     state: StagedUploadState,
     createdAt: Instant,
-    expiresAt: Instant,
+    expiresAt: Instant
 ):
   def isExpired(now: Instant): Boolean = !now.isBefore(expiresAt)
 
@@ -78,14 +82,15 @@ private[artwork] final case class StagedUpload(
       _      <- checkLive(now)
       parts  <- parts.toRight(ArtworkError.UploadTransferMismatch(id))
       intake <- state match
-                  case StagedUploadState.Receiving(next) =>
-                    parts.sizeOf(part)
-                      .filter(_ => part == next || part.next == next)
-                      .map(PartIntake.Store(parts, _, next))
-                      .toRight(ArtworkError.UnexpectedPart(id, part, next))
-                  case StagedUploadState.Received(content) if parts.isLast(part) => Right(PartIntake.Replay(content))
-                  case StagedUploadState.Received(_) | StagedUploadState.Claiming(_) =>
-                    Left(ArtworkError.UploadAlreadyReceived(id))
+        case StagedUploadState.Receiving(next) =>
+          parts
+            .sizeOf(part)
+            .filter(_ => part == next || part.next == next)
+            .map(PartIntake.Store(parts, _, next))
+            .toRight(ArtworkError.UnexpectedPart(id, part, next))
+        case StagedUploadState.Received(content) if parts.isLast(part)     => Right(PartIntake.Replay(content))
+        case StagedUploadState.Received(_) | StagedUploadState.Claiming(_) =>
+          Left(ArtworkError.UploadAlreadyReceived(id))
     yield intake
 
   /** Why `part` lost the race for this (re-read) upload: someone else moved its state on. */
@@ -109,9 +114,23 @@ private[artwork] final case class StagedUpload(
     Either.cond(!isExpired(now), (), ArtworkError.UploadExpired(id))
 
 private[artwork] object StagedUpload:
-  def begin(id: UploadId, cmd: BeginUploadCmd, transfer: UploadTransfer, now: Instant, expiresAt: Instant): StagedUpload =
+  def begin(
+      id: UploadId,
+      cmd: BeginUploadCmd,
+      transfer: UploadTransfer,
+      now: Instant,
+      expiresAt: Instant
+  ): StagedUpload =
     StagedUpload(
-      id, cmd.owner, cmd.purpose, cmd.fileName, cmd.size, transfer, StagedUploadState.Receiving(PartNumber.First), now, expiresAt,
+      id,
+      cmd.owner,
+      cmd.purpose,
+      cmd.fileName,
+      cmd.size,
+      transfer,
+      StagedUploadState.Receiving(PartNumber.First),
+      now,
+      expiresAt
     )
 
   /** Where the whole file of upload `id` is kept: `staging/<uploadId>` — assembled there from the parts of a
@@ -150,16 +169,21 @@ private[artwork] trait StagedUploadRepository:
   /** Records a new upload (its id is fresh and random, so it never replaces another). */
   def insert(upload: StagedUpload): Unit < Async
   def find(id: UploadId): Option[StagedUpload] < Async
+
   /** Atomically replaces upload `id`'s state with `to` if it is still exactly `from`. `false` (and nothing changed)
     * when the upload is gone or in another state — a deleted record is never resurrected.
     */
   def transition(id: UploadId, from: StagedUploadState, to: StagedUploadState): Boolean < Async
+
   /** Atomically deletes the record; `false` when it was already gone. */
   def remove(id: UploadId): Boolean < Async
+
   /** Uploads whose expiry is at or before `now`. */
   def expired(now: Instant): List[StagedUpload] < Async
+
   /** How many uploads of `owner` are still open, i.e. not expired at `now`. */
   def countOpen(owner: UploadOwner, now: Instant): Int < Async
+
   /** Gives every upload of `from` to `to`. Returns how many changed owner. */
   def transferOwner(from: UploadOwner, to: UploadOwner): Int < Async
 

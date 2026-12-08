@@ -15,10 +15,11 @@ class DesignCoreSpec extends Test[Any]:
   private def inMemoryRepo: DesignRepository < Sync =
     AtomicRef.init(Map.empty[DesignId, DesignProject]).map { ref =>
       new DesignRepository:
-        def findById(id: DesignId): Option[DesignProject] < Async           = ref.get.map(_.get(id))
-        def findByOwner(owner: DesignOwner): List[DesignProject] < Async    = ref.get.map(_.values.filter(_.owner == owner).toList)
-        def save(project: DesignProject): Unit < Async                      = ref.update(_ + (project.id -> project))
-        def delete(id: DesignId): Unit < Async                              = ref.update(_ - id)
+        def findById(id: DesignId): Option[DesignProject] < Async        = ref.get.map(_.get(id))
+        def findByOwner(owner: DesignOwner): List[DesignProject] < Async =
+          ref.get.map(_.values.filter(_.owner == owner).toList)
+        def save(project: DesignProject): Unit < Async = ref.update(_ + (project.id -> project))
+        def delete(id: DesignId): Unit < Async         = ref.update(_ - id)
     }
 
   "Design model & geometry" - {
@@ -60,11 +61,11 @@ class DesignCoreSpec extends Test[Any]:
     }
 
     "resizing a rotated frame keeps the opposite corner fixed in page space" in {
-      val start    = Placement(50, 50, 40, 20, rotation = 30)
-      val anchor   = start.corners.head // NW corner stays put when dragging SE
-      val pointer  = DesignGeometry.rotateAround(Point(start.x + 60, start.y + 35), start.center, 30)
-      val res      = DesignGeometry.resize(start, Handle.SE, pointer, keepAspect = false, fromCenter = false)
-      val newNw    = res.corners.head
+      val start   = Placement(50, 50, 40, 20, rotation = 30)
+      val anchor  = start.corners.head // NW corner stays put when dragging SE
+      val pointer = DesignGeometry.rotateAround(Point(start.x + 60, start.y + 35), start.center, 30)
+      val res     = DesignGeometry.resize(start, Handle.SE, pointer, keepAspect = false, fromCenter = false)
+      val newNw   = res.corners.head
       assert(close(newNw.x, anchor.x, 0.05) && close(newNw.y, anchor.y, 0.05))
       assert(close(res.width, 60, 0.05) && close(res.height, 35, 0.05))
     }
@@ -136,19 +137,30 @@ class DesignCoreSpec extends Test[Any]:
     }
 
     "wall calendar has a cover and 12 consecutive months" in {
-      val doc = DesignTemplates.instantiate(DesignTemplates.find("wall-calendar-photo").get, ctxCs.copy(startMonth = 11))
+      val doc =
+        DesignTemplates.instantiate(DesignTemplates.find("wall-calendar-photo").get, ctxCs.copy(startMonth = 11))
       assert(doc.pages.size == 13)
-      val months = doc.allElements.collect { case DesignElement(_, _, ElementContent.Calendar(s), _, _, _) => (s.year, s.month) }
+      val months = doc.allElements.collect { case DesignElement(_, _, ElementContent.Calendar(s), _, _, _) =>
+        (s.year, s.month)
+      }
       assert(months.head == (2027, 11))
       assert(months(2) == (2028, 1))
-      assert(doc.allElements.collect { case DesignElement(_, _, ElementContent.Calendar(s), _, _, _) => s.holidays }.forall(_ == HolidaySet.Czech))
+      assert(
+        doc.allElements
+          .collect { case DesignElement(_, _, ElementContent.Calendar(s), _, _, _) => s.holidays }
+          .forall(_ == HolidaySet.Czech)
+      )
     }
 
     "templates adapt to the configured format and single-sided page count" in {
       val fmt = DesignFormat(90, 50, bleedMm = 2, safeMarginMm = 3)
       val doc = DesignTemplates.instantiate(
         DesignTemplates.find("bc-classic").get,
-        ctxEn.copy(format = Some(fmt), pageCount = Some(1), product = Some(ProductBinding(DesignProductKind.BusinessCard, Some(CategoryId.unsafe("cat-business-cards"))))),
+        ctxEn.copy(
+          format = Some(fmt),
+          pageCount = Some(1),
+          product = Some(ProductBinding(DesignProductKind.BusinessCard, Some(CategoryId.unsafe("cat-business-cards"))))
+        )
       )
       assert(doc.format == fmt)
       assert(doc.pages.size == 1 && doc.pagePolicy.isFixed)
@@ -178,7 +190,7 @@ class DesignCoreSpec extends Test[Any]:
       AlphaMask(w, h, bytes, bounds)
 
     "parametric cut shapes produce closed contours fitting the trim box" in {
-      val box = Rect(0, 0, 80, 60)
+      val box    = Rect(0, 0, 80, 60)
       val shapes = List(
         CutShape.Rectangle(0),
         CutShape.Rectangle(8),
@@ -189,7 +201,7 @@ class DesignCoreSpec extends Test[Any]:
         CutShape.Star(5, 0.5),
         CutShape.Heart,
         CutShape.Arch,
-        CutShape.ScallopedBadge(12),
+        CutShape.ScallopedBadge(12)
       )
       shapes.foreach { s =>
         val path = CutGeometry.shapePath(s, box)
@@ -211,8 +223,8 @@ class DesignCoreSpec extends Test[Any]:
       // 100x100 px covering 100x100 mm (1 px/mm): centered 40x40 mm opaque square at [30..70, 30..70]
       val mask  = makeMask(100, 100, Rect(0, 0, 100, 100))((x, y) => x >= 30 && x < 70 && y >= 30 && y < 70)
       val field = ContourTracer.buildDistanceField(mask, maxExpandMm = 10.0)
-      val r1    = ContourTracer.traceFromField(field, TraceOptions(offsetMm = 1.0, bridgeGapsMm = 0.0, smoothingMm = 0.25))
-      val r2    = ContourTracer.traceFromField(field, TraceOptions(offsetMm = 5.0, bridgeGapsMm = 0.0, smoothingMm = 0.25))
+      val r1 = ContourTracer.traceFromField(field, TraceOptions(offsetMm = 1.0, bridgeGapsMm = 0.0, smoothingMm = 0.25))
+      val r2 = ContourTracer.traceFromField(field, TraceOptions(offsetMm = 5.0, bridgeGapsMm = 0.0, smoothingMm = 0.25))
 
       assert(r1.hasTransparency && r1.islandCount == 1 && r1.holeCount == 0)
       assert(r2.islandCount == 1)
@@ -259,7 +271,7 @@ class DesignCoreSpec extends Test[Any]:
       val baseDoc = DesignTemplates.blank(ctxEn, DesignProductKind.Sticker)
 
       // 1. Empty AutoContour → Error
-      val emptyCut = DesignOps.setCutShape(baseDoc, CutShape.AutoContour())
+      val emptyCut    = DesignOps.setCutShape(baseDoc, CutShape.AutoContour())
       val emptyIssues = DesignPreflight.check(emptyCut)
       assert(emptyIssues.exists(i => i.severity == IssueSeverity.Error && i.kind == IssueKind.EmptyCutPath))
 
@@ -267,7 +279,7 @@ class DesignCoreSpec extends Test[Any]:
       val twoLoops = VectorPath(
         Vector(
           CutGeometry.roundedRect(Rect(5, 25, 25, 25), 2),
-          CutGeometry.roundedRect(Rect(50, 25, 25, 25), 2),
+          CutGeometry.roundedRect(Rect(50, 25, 25, 25), 2)
         )
       )
       val thruIslands = DesignOps.updateAutoContourPath(emptyCut, twoLoops)
@@ -281,9 +293,21 @@ class DesignCoreSpec extends Test[Any]:
 
       // 4. Shaped safe area: text in corner of an 80x80 circular sticker is inside rectangular safeBox [3..77]
       //    but outside the circle!
-      val cornerText = DesignElement(ElementId.unsafe("corner-txt"), Placement(5, 5, 12, 8), ElementContent.Text("Hi", TextStyle(sizePt = 10)))
-      val centerText = DesignElement(ElementId.unsafe("center-txt"), Placement(25, 35, 30, 10), ElementContent.Text("Ok", TextStyle(sizePt = 10)))
-      val withTexts  = DesignOps.addElement(DesignOps.addElement(baseDoc, baseDoc.pages.head.id, cornerText), baseDoc.pages.head.id, centerText)
+      val cornerText = DesignElement(
+        ElementId.unsafe("corner-txt"),
+        Placement(5, 5, 12, 8),
+        ElementContent.Text("Hi", TextStyle(sizePt = 10))
+      )
+      val centerText = DesignElement(
+        ElementId.unsafe("center-txt"),
+        Placement(25, 35, 30, 10),
+        ElementContent.Text("Ok", TextStyle(sizePt = 10))
+      )
+      val withTexts = DesignOps.addElement(
+        DesignOps.addElement(baseDoc, baseDoc.pages.head.id, cornerText),
+        baseDoc.pages.head.id,
+        centerText
+      )
       val safeIssues = DesignPreflight.check(withTexts).filter(_.kind == IssueKind.OutsideSafeArea)
       assert(safeIssues.map(_.elementId).contains(Some(cornerText.id)))
       assert(!safeIssues.map(_.elementId).contains(Some(centerText.id)))
@@ -292,7 +316,8 @@ class DesignCoreSpec extends Test[Any]:
     "SVG renderer clips preview to cut contour, shows kiss-cut backing and toggles cut-line layer" in {
       val doc  = DesignTemplates.instantiate(DesignTemplates.find("sticker-rounded-label").get, ctxEn)
       val page = doc.pages.head
-      val prev = DesignSvg.renderPage(doc, page, RenderOptions(_ => None, RenderMode.Preview, idPrefix = "s", clipToTrim = true))
+      val prev =
+        DesignSvg.renderPage(doc, page, RenderOptions(_ => None, RenderMode.Preview, idPrefix = "s", clipToTrim = true))
       assert(prev.contains("""clip-rule="evenodd""""))
       assert(prev.contains("stroke-dasharray")) // kiss-cut preview outline
       assert(!prev.contains("""data-ve-layer="cut""""))
@@ -300,7 +325,11 @@ class DesignCoreSpec extends Test[Any]:
       val printClean = DesignSvg.renderPage(doc, page, RenderOptions(_ => None, RenderMode.Print, idPrefix = "p"))
       assert(!printClean.contains("""data-ve-layer="cut""""))
 
-      val withCut = DesignSvg.renderPage(doc, page, RenderOptions(_ => None, RenderMode.Editor, idPrefix = "e", includeCutLines = true))
+      val withCut = DesignSvg.renderPage(
+        doc,
+        page,
+        RenderOptions(_ => None, RenderMode.Editor, idPrefix = "e", includeCutLines = true)
+      )
       assert(withCut.contains("""data-ve-layer="cut""""))
       assert(withCut.contains("""data-ve-cut="kiss-cut""""))
       assert(withCut.contains("""data-ve-cut="backing""""))
@@ -312,16 +341,18 @@ class DesignCoreSpec extends Test[Any]:
       assert(DesignValidation.validate(DesignOps.setCutShape(base, CutShape.Star(5, 1.5))).isFailure)
       assert(DesignValidation.validate(DesignOps.setCutShape(base, CutShape.Rectangle(-2))).isFailure)
       val nanPath = VectorPath(Vector(VectorContour(Point(Double.NaN, 0), Vector(PathSegment.LineTo(Point(10, 10))))))
-      assert(DesignValidation.validate(DesignOps.setCutShape(base, CutShape.AutoContour(cachedPath = nanPath))).isFailure)
+      assert(
+        DesignValidation.validate(DesignOps.setCutShape(base, CutShape.AutoContour(cachedPath = nanPath))).isFailure
+      )
     }
   }
 
   "Operations" - {
-    val base   = DesignTemplates.instantiate(DesignTemplates.find("photobook-classic").get, ctxEn)
-    val page1  = base.pages.head
+    val base  = DesignTemplates.instantiate(DesignTemplates.find("photobook-classic").get, ctxEn)
+    val page1 = base.pages.head
 
     "duplicate, move, reorder and delete keep ids unique" in {
-      val ids          = page1.elements.take(2).map(_.id).toSet
+      val ids           = page1.elements.take(2).map(_.id).toSet
       val (dup, newIds) = DesignOps.duplicateElements(base, page1.id, ids)
       assert(newIds.size == 2)
       assert(DesignValidation.validate(dup).isSuccess)
@@ -353,14 +384,17 @@ class DesignCoreSpec extends Test[Any]:
       val slot   = DesignOps.firstEmptySlot(inner).get
       val placed = DesignOps.placeImage(DesignOps.addAsset(base, asset), inner.id, slot, asset.id)
       val grid   = PageLayouts.apply(placed, inner.id, PageLayout.Grid4, Language.En)
-      val images = grid.page(inner.id).get.elements.collect { case DesignElement(_, _, i: ElementContent.Image, _, _, _) => i }
+      val images =
+        grid.page(inner.id).get.elements.collect { case DesignElement(_, _, i: ElementContent.Image, _, _, _) => i }
       assert(images.size == 4)
       assert(images.head.asset.contains(asset.id))
       assert(DesignValidation.validate(grid).isSuccess)
 
       val cal = DesignTemplates.instantiate(DesignTemplates.find("desk-calendar").get, ctxEn)
       val re  = DesignOps.setCalendarStart(cal, 2028, 7)
-      val ms  = re.allElements.collect { case DesignElement(_, _, ElementContent.Calendar(s), _, _, _) => (s.year, s.month) }
+      val ms  = re.allElements.collect { case DesignElement(_, _, ElementContent.Calendar(s), _, _, _) =>
+        (s.year, s.month)
+      }
       assert(ms.head == (2028, 7) && ms.last == (2029, 6))
     }
   }
@@ -375,12 +409,21 @@ class DesignCoreSpec extends Test[Any]:
         elements = Vector(
           DesignElement(ElementId.unsafe("e1"), Placement(10, 10, 50, 40), ElementContent.Image(None)),
           DesignElement(ElementId.unsafe("e2"), Placement(10, 60, 120, 90), ElementContent.Image(Some(low.id))),
-          DesignElement(ElementId.unsafe("e3"), Placement(1, 160, 100, 20), ElementContent.Text("Hello", TextStyle(sizePt = 5))),
-          DesignElement(ElementId.unsafe("e4"), Placement(0, 190, 148, 20), ElementContent.Shape(ShapeKind.Rectangle, Fill.Solid(DesignColor.Black))),
-        ),
+          DesignElement(
+            ElementId.unsafe("e3"),
+            Placement(1, 160, 100, 20),
+            ElementContent.Text("Hello", TextStyle(sizePt = 5))
+          ),
+          DesignElement(
+            ElementId.unsafe("e4"),
+            Placement(0, 190, 148, 20),
+            ElementContent.Shape(ShapeKind.Rectangle, Fill.Solid(DesignColor.Black))
+          )
+        )
       )
-      val doc    = DesignDocument(1, ProductBinding(DesignProductKind.Flyer), f, PagePolicy(1, 1), Vector(page), Vector(low))
-      val kinds  = DesignPreflight.check(doc).map(i => (i.elementId.map(_.value), i.kind))
+      val doc =
+        DesignDocument(1, ProductBinding(DesignProductKind.Flyer), f, PagePolicy(1, 1), Vector(page), Vector(low))
+      val kinds = DesignPreflight.check(doc).map(i => (i.elementId.map(_.value), i.kind))
       assert(kinds.contains((Some("e1"), IssueKind.EmptyPhotoSlot)))
       assert(kinds.exists { case (Some("e2"), IssueKind.VeryLowResolution(_)) => true; case _ => false })
       assert(kinds.contains((Some("e3"), IssueKind.OutsideSafeArea)))
@@ -391,19 +434,46 @@ class DesignCoreSpec extends Test[Any]:
 
     "SVG renderer emits trim-relative geometry, escapes text and resolves assets" in {
       val asset = ImageAsset(AssetId.unsafe("ph"), "p.jpg", "image/jpeg", 1200, 800, 1000)
-      val page = DesignPage(
+      val page  = DesignPage(
         PageId.unsafe("p"),
         PageRole.Single,
         Fill.Gradient(DesignColor.White, DesignColor.Black, 90),
         Vector(
-          DesignElement(ElementId.unsafe("t"), Placement(10, 10, 50, 10, rotation = 15), ElementContent.Text("Tom & <Jerry>", TextStyle(fontKey = "playfair"))),
-          DesignElement(ElementId.unsafe("i"), Placement(0, 20, 60, 40), ElementContent.Image(Some(asset.id), filter = ImageFilter.Grayscale)),
-          DesignElement(ElementId.unsafe("c"), Placement(0, 70, 80, 60), ElementContent.Calendar(CalendarSpec(2027, 5, Language.Cs, holidays = HolidaySet.Czech))),
-          DesignElement(ElementId.unsafe("s"), Placement(5, 5, 10, 10), ElementContent.Clipart(ClipartKind.Heart, DesignColor.unsafe("#ff0000"))),
-        ),
+          DesignElement(
+            ElementId.unsafe("t"),
+            Placement(10, 10, 50, 10, rotation = 15),
+            ElementContent.Text("Tom & <Jerry>", TextStyle(fontKey = "playfair"))
+          ),
+          DesignElement(
+            ElementId.unsafe("i"),
+            Placement(0, 20, 60, 40),
+            ElementContent.Image(Some(asset.id), filter = ImageFilter.Grayscale)
+          ),
+          DesignElement(
+            ElementId.unsafe("c"),
+            Placement(0, 70, 80, 60),
+            ElementContent.Calendar(CalendarSpec(2027, 5, Language.Cs, holidays = HolidaySet.Czech))
+          ),
+          DesignElement(
+            ElementId.unsafe("s"),
+            Placement(5, 5, 10, 10),
+            ElementContent.Clipart(ClipartKind.Heart, DesignColor.unsafe("#ff0000"))
+          )
+        )
       )
-      val doc = DesignDocument(1, ProductBinding(DesignProductKind.Poster), DesignFormat(100, 150), PagePolicy(1, 1), Vector(page), Vector(asset))
-      val svg = DesignSvg.renderPage(doc, page, RenderOptions(id => Option.when(id == asset.id)("blob:photo-1"), RenderMode.Editor, idPrefix = "x"))
+      val doc = DesignDocument(
+        1,
+        ProductBinding(DesignProductKind.Poster),
+        DesignFormat(100, 150),
+        PagePolicy(1, 1),
+        Vector(page),
+        Vector(asset)
+      )
+      val svg = DesignSvg.renderPage(
+        doc,
+        page,
+        RenderOptions(id => Option.when(id == asset.id)("blob:photo-1"), RenderMode.Editor, idPrefix = "x")
+      )
       assert(svg.startsWith("<svg"))
       assert(svg.contains("""viewBox="-30 -30 1060 1560""""))
       assert(svg.contains("Tom &amp; &lt;Jerry&gt;"))
@@ -427,14 +497,14 @@ class DesignCoreSpec extends Test[Any]:
     "saves with optimistic revisions, rejects stale writes and foreign owners" in {
       val id = DesignId.unsafe("d-1")
       for
-        repo     <- inMemoryRepo
-        svc       = DesignServiceLive.make(repo)
-        created  <- svc.create(CreateDesignCmd(id, device, "My card", doc))
-        saved    <- svc.save(SaveDesignCmd(id, device, 1, "My card v2", doc))
-        stale    <- svc.save(SaveDesignCmd(id, device, 1, "Stale", doc)).either
-        foreign  <- svc.get(id, customer).either
-        dup      <- svc.create(CreateDesignCmd(id, device, "x", doc)).either
-        badName  <- svc.save(SaveDesignCmd(id, device, 2, "  ", doc)).either
+        repo <- inMemoryRepo
+        svc = DesignServiceLive.make(repo)
+        created <- svc.create(CreateDesignCmd(id, device, "My card", doc))
+        saved   <- svc.save(SaveDesignCmd(id, device, 1, "My card v2", doc))
+        stale   <- svc.save(SaveDesignCmd(id, device, 1, "Stale", doc)).either
+        foreign <- svc.get(id, customer).either
+        dup     <- svc.create(CreateDesignCmd(id, device, "x", doc)).either
+        badName <- svc.save(SaveDesignCmd(id, device, 2, "  ", doc)).either
       yield
         assert(created.revision == 1 && saved.revision == 2 && saved.name == "My card v2")
         assert(stale == Left(DesignError.RevisionConflict(id, 1, 2)))
@@ -456,8 +526,8 @@ class DesignCoreSpec extends Test[Any]:
     "device designs are claimed by the customer, submitted designs are frozen and archived on delete" in {
       val id = DesignId.unsafe("d-2")
       for
-        repo      <- inMemoryRepo
-        svc        = DesignServiceLive.make(repo)
+        repo <- inMemoryRepo
+        svc = DesignServiceLive.make(repo)
         _         <- svc.create(CreateDesignCmd(id, device, "Calendar", doc))
         moved     <- svc.claimDeviceDesigns(NonEmptyString.unsafe("device-1"), CustomerId.unsafe("cust-1"))
         mine      <- svc.listByOwner(customer)

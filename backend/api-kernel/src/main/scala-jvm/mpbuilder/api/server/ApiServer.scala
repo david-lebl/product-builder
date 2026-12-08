@@ -20,12 +20,15 @@ object ApiServer:
   inline def opaqueCodec[A](inline decode: String => Validation[String, A], inline encode: A => String): HttpCodec[A] =
     HttpCodec[A](
       encode,
-      raw => decode(raw).fold(errs => throw new IllegalArgumentException(errs.mkString("; ")), identity),
+      raw => decode(raw).fold(errs => throw new IllegalArgumentException(errs.mkString("; ")), identity)
     )
 
   /** Path codec for singleton-case enums (by case name). */
   def enumCodec[E <: scala.reflect.Enum](values: Array[E]): HttpCodec[E] =
-    HttpCodec[E](_.toString, raw => values.find(_.toString == raw).getOrElse(throw new IllegalArgumentException(s"unknown value '$raw'")))
+    HttpCodec[E](
+      _.toString,
+      raw => values.find(_.toString == raw).getOrElse(throw new IllegalArgumentException(s"unknown value '$raw'"))
+    )
 
   /** `Authorization: Bearer <token>` → session token (absent or malformed → `None`). */
   def bearerToken(header: Maybe[String]): Option[SessionToken] =

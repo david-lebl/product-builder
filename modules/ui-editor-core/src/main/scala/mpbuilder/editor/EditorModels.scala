@@ -16,7 +16,7 @@ final case class EditorLaunch(
     pageCount: Option[Int] = None,
     designId: Option[DesignId] = None,
     title: Option[String] = None,
-    year: Option[Int] = None,
+    year: Option[Int] = None
 ) derives CanEqual:
   def kind: Option[DesignProductKind] = product.map(_.kind)
 
@@ -26,7 +26,7 @@ final case class EditorResult(
     proofSvg: String,
     proofDataUrl: String,
     issues: List[DesignIssue],
-    minimumDpi: Option[Int],
+    minimumDpi: Option[Int]
 )
 
 /** A design as stored on this device, with its server sync bookkeeping. */
@@ -35,7 +35,7 @@ final case class LocalDesign(
     /** Server revision this local copy was last synced with (`None` = never uploaded). */
     syncedRevision: Option[Long] = None,
     /** Local edits not yet pushed to the server. */
-    pendingPush: Boolean = true,
+    pendingPush: Boolean = true
 )
 
 // ── Outbound ports (implemented per platform) ───────────────────────────────
@@ -60,7 +60,7 @@ trait ContourExtractor:
       page: DesignPage,
       source: ContourSource,
       assetUrls: Map[AssetId, String],
-      removeSolidBg: Boolean,
+      removeSolidBg: Boolean
   ): Option[AlphaMask] < Async
 
 object ContourExtractor:
@@ -70,7 +70,7 @@ object ContourExtractor:
         page: DesignPage,
         source: ContourSource,
         assetUrls: Map[AssetId, String],
-        removeSolidBg: Boolean,
+        removeSolidBg: Boolean
     ): Option[AlphaMask] < Async = None
 
 /** Optional server sync for signed-in customers (see docs/analysis/visual-editor-architecture.md §Sync). */
@@ -84,10 +84,10 @@ object InMemoryDesignStore:
   def make: DesignStore < Sync =
     AtomicRef.init(Map.empty[DesignId, LocalDesign]).map { ref =>
       new DesignStore:
-        def list: List[LocalDesign] < Async             = ref.get.map(_.values.toList.sortBy(_.project.updatedAt).reverse)
+        def list: List[LocalDesign] < Async = ref.get.map(_.values.toList.sortBy(_.project.updatedAt).reverse)
         def load(id: DesignId): Option[LocalDesign] < Async = ref.get.map(_.get(id))
-        def save(design: LocalDesign): Unit < Async     = ref.updateAndGet(_ + (design.project.id -> design)).unit
-        def delete(id: DesignId): Unit < Async          = ref.updateAndGet(_ - id).unit
+        def save(design: LocalDesign): Unit < Async         = ref.updateAndGet(_ + (design.project.id -> design)).unit
+        def delete(id: DesignId): Unit < Async              = ref.updateAndGet(_ - id).unit
     }
 
 object AssetResolver:
@@ -109,7 +109,7 @@ final case class EditorHost(
     /** i18n key of the confirm button ("Use this design", "Add to order" …). */
     completeLabelKey: String = "ve-complete-default",
     /** Signed-in customer (designs are then owned by the account and synced). */
-    customerId: Option[CustomerId] = None,
+    customerId: Option[CustomerId] = None
 ):
   def owner: DesignOwner = customerId match
     case Some(c) => DesignOwner.Customer(c)
@@ -152,7 +152,8 @@ enum CanvasTarget derives CanEqual:
 
 /** Keyboard / menu commands. */
 enum EditorCommand derives CanEqual:
-  case Undo, Redo, Delete, Duplicate, Copy, Paste, Deselect, SelectAll, NextPage, PrevPage, ZoomIn, ZoomOut, ZoomFit, Save
+  case Undo, Redo, Delete, Duplicate, Copy, Paste, Deselect, SelectAll, NextPage, PrevPage, ZoomIn, ZoomOut, ZoomFit,
+    Save
   case Nudge(dx: Double, dy: Double)
 
 object EditorShortcuts:

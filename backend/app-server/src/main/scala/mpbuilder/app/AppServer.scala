@@ -15,23 +15,23 @@ object AppServer:
       http: HttpConfig,
       artworkPolicy: ArtworkStoragePolicy = ArtworkStoragePolicy.default,
       uploadRateLimit: RateLimit = RateLimit.uploads,
-      sessionRateLimit: RateLimit = RateLimit.guestSessions,
+      sessionRateLimit: RateLimit = RateLimit.guestSessions
   )(using Frame): Unit < (Async & Scope & Abort[HttpBindException]) =
     for
       _      <- Kyo.foreachDiscard(rt.housekeeping)(job => Fiber.init(Housekeeping.loop(job)))
       _      <- Fiber.init(NotificationDispatcher.loop(rt.notifications, 2.seconds))
       server <- ApiHttpServer.start(
-                  ApiHttpServer.handlers(
-                    rt.storefront,
-                    rt.backoffice,
-                    rt.blobs,
-                    rt.storageLabel,
-                    rt.readiness(),
-                    Throttles(uploadRateLimit, sessionRateLimit),
-                    artworkPolicy,
-                  ),
-                  http,
-                  artworkPolicy,
-                )
-      _      <- server.await
+        ApiHttpServer.handlers(
+          rt.storefront,
+          rt.backoffice,
+          rt.blobs,
+          rt.storageLabel,
+          rt.readiness(),
+          Throttles(uploadRateLimit, sessionRateLimit),
+          artworkPolicy
+        ),
+        http,
+        artworkPolicy
+      )
+      _ <- server.await
     yield ()

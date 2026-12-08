@@ -8,8 +8,8 @@ import mpbuilder.artwork.{PartNumber, UploadId}
   * routes (`02-i-http`) and the HTTP clients (`modules/ui-http-client`).
   */
 object StorefrontApi:
-  val Base: String                   = s"/api/${ApiConventions.apiVersion}/storefront"
-  def seg(raw: String): String       = ApiConventions.segment(raw)
+  val Base: String                    = s"/api/${ApiConventions.apiVersion}/storefront"
+  def seg(raw: String): String        = ApiConventions.segment(raw)
   def path(segments: String*): String = (Base +: segments).mkString("/")
 
   /** Prefix of the part URLs of a staged upload sent through the API: `PUT {uploadParts(id)}{n}`. */

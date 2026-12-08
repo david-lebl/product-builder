@@ -15,14 +15,14 @@ import mpbuilder.shared.*
 object BackofficeApiCodecs:
   export mpbuilder.api.ApiKernelCodecs.given
 
-  given Schema[BackofficeError]            = Schema.derived
-  given Schema[StaffArtworkUploadPayload]  = Schema.derived
-  given Schema[StaffAuthResult]            = Schema.derived
-  given Schema[BackofficeDashboardSummary] = Schema.derived
-  given Schema[CustomerDetailView]         = Schema.derived
-  given Schema[MarginSimulationCmd]        = Schema.derived
-  given Schema[MarginSimulationResult]     = Schema.derived
-  given Schema[StoreDeliverySettingsView]  = Schema.derived
+  given Schema[BackofficeError]              = Schema.derived
+  given Schema[StaffArtworkUploadPayload]    = Schema.derived
+  given Schema[StaffAuthResult]              = Schema.derived
+  given Schema[BackofficeDashboardSummary]   = Schema.derived
+  given Schema[CustomerDetailView]           = Schema.derived
+  given Schema[MarginSimulationCmd]          = Schema.derived
+  given Schema[MarginSimulationResult]       = Schema.derived
+  given Schema[StoreDeliverySettingsView]    = Schema.derived
   given Schema[StaffLoginRequest]            = Schema.derived
   given Schema[NoteRequest]                  = Schema.derived
   given Schema[ReasonRequest]                = Schema.derived

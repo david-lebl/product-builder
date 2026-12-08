@@ -40,7 +40,10 @@ object BrowserGlue:
     if raw.startsWith("cs") then Language.Cs else Language.En
 
   def detectThemeMode: ThemeMode =
-    try Option(dom.window.localStorage.getItem(AppTheme.ThemeStorageKey)).map(ThemeMode.fromCode).getOrElse(ThemeMode.System)
+    try
+      Option(dom.window.localStorage.getItem(AppTheme.ThemeStorageKey))
+        .map(ThemeMode.fromCode)
+        .getOrElse(ThemeMode.System)
     catch case _: Throwable => ThemeMode.System
 
   /** Applies the theme to `<html data-theme>` (matching `AppTheme.themeStylesheet`) and persists the choice. */
@@ -63,7 +66,7 @@ object BrowserGlue:
       if activeRoot != null && activeMaster != null then
         val rect = activeRoot.getBoundingClientRect()
         if rect.width > 0 then
-          val rawPct = ((ev.clientX - rect.left) / rect.width) * 100.0
+          val rawPct  = ((ev.clientX - rect.left) / rect.width) * 100.0
           val clamped = math.max(28.0, math.min(72.0, rawPct))
           activeMaster.style.setProperty("flex-basis", f"$clamped%.2f%%")
 
@@ -98,8 +101,7 @@ object BrowserGlue:
             val root = splitter.closest("[data-mp-dt-split-root]")
             if root != null then
               val master = root.querySelector("[data-mp-dt-master]")
-              if master != null then
-                master.asInstanceOf[dom.HTMLElement].style.setProperty("flex-basis", "50%")
+              if master != null then master.asInstanceOf[dom.HTMLElement].style.setProperty("flex-basis", "50%")
         case _ => ()
 
     dom.document.addEventListener("pointerdown", onPointerDown)
@@ -132,20 +134,22 @@ object BrowserGlue:
       * the description to the zone's handler.
       */
     def processFile(zoneId: String, file: dom.File): Unit =
-      val mime                 = inferMime(file)
-      val (handle, previewUrl) = PickedFileRegistry.register(zoneId, file)
+      val mime                              = inferMime(file)
+      val (handle, previewUrl)              = PickedFileRegistry.register(zoneId, file)
       def picked(pixels: Option[PixelSize]) = BrowserPickedFile(
         fileName = file.name,
         size = ByteSize.fromBytes(file.size.toLong),
         mediaTypeHint = Some(mime),
         pixels = pixels,
         localPreviewUrl = Some(previewUrl),
-        source = UploadSource.Picked(handle),
+        source = UploadSource.Picked(handle)
       )
       if mime.startsWith("image/") then
         val probe = new dom.Image()
         probe.onload = _ =>
-          val size = Option.when(probe.naturalWidth > 0 && probe.naturalHeight > 0)(PixelSize(probe.naturalWidth, probe.naturalHeight))
+          val size = Option.when(probe.naturalWidth > 0 && probe.naturalHeight > 0)(
+            PixelSize(probe.naturalWidth, probe.naturalHeight)
+          )
           dispatchPicked(zoneId, picked(size))
         probe.addEventListener("error", (_: dom.Event) => dispatchPicked(zoneId, picked(None)))
         probe.src = previewUrl
@@ -176,8 +180,7 @@ object BrowserGlue:
         ev.preventDefault()
         zone.classList.remove("mp-dropzone-active")
         val files = ev.dataTransfer.files
-        if files != null && files.length > 0 then
-          processFile(zoneId, files(0))
+        if files != null && files.length > 0 then processFile(zoneId, files(0))
       }
 
     val onClick: js.Function1[dom.MouseEvent, Unit] = ev =>
@@ -220,9 +223,8 @@ object BrowserGlue:
             val input = dom.document.createElement("input").asInstanceOf[dom.HTMLInputElement]
             input.`type` = "file"
             input.accept = ".pdf,.png,.jpg,.jpeg,.svg,.tif,.tiff,.ai,.eps"
-            input.onchange = _ =>
-              if input.files != null && input.files.length > 0 then
-                processFile(zoneId, input.files(0))
+            input.onchange =
+              _ => if input.files != null && input.files.length > 0 then processFile(zoneId, input.files(0))
             input.click()
           }
         case _ => ()

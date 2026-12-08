@@ -11,7 +11,7 @@ object WorkflowId:
   def apply(raw: String): Validation[String, WorkflowId] =
     if raw.trim.nonEmpty then Validation.succeed(raw.trim)
     else Validation.fail("WorkflowId must not be empty")
-  def unsafe(raw: String): WorkflowId = raw
+  def unsafe(raw: String): WorkflowId          = raw
   extension (id: WorkflowId) def value: String = id
 
 opaque type StepId = String
@@ -19,7 +19,7 @@ object StepId:
   def apply(raw: String): Validation[String, StepId] =
     if raw.trim.nonEmpty then Validation.succeed(raw.trim)
     else Validation.fail("StepId must not be empty")
-  def unsafe(raw: String): StepId = raw
+  def unsafe(raw: String): StepId          = raw
   extension (id: StepId) def value: String = id
 
 // ── Production Stations & Shop-Floor Resources ───────────────────────────────
@@ -51,7 +51,7 @@ final case class Employee(
     id: EmployeeId,
     name: NonEmptyString,
     stationCapabilities: Set[StationType],
-    isActive: Boolean,
+    isActive: Boolean
 )
 
 final case class Machine(
@@ -59,7 +59,7 @@ final case class Machine(
     name: NonEmptyString,
     stationType: StationType,
     status: MachineStatus,
-    notes: String = "",
+    notes: String = ""
 )
 
 // ── Production Spec (Anti-Corruption Input owned by `manufacturing`) ─────────
@@ -82,14 +82,14 @@ final case class ComponentPrintJob(
     stationKind: PrintStationKind,
     inkNotation: String,
     sheetsToPrint: Int,
-    requiresGuillotineCut: Boolean,
+    requiresGuillotineCut: Boolean
 )
 
 final case class ProductionComponentSpec(
     key: ComponentKey,
     materialName: String,
     printJob: Option[ComponentPrintJob],
-    finishingOperations: List[FinishingOperation] = List.empty,
+    finishingOperations: List[FinishingOperation] = List.empty
 )
 
 final case class ProductionSpec(
@@ -103,7 +103,7 @@ final case class ProductionSpec(
     hasFolding: Boolean = false,
     bindingLabel: Option[String] = None,
     /** Customer's optional production instructions for this line, surfaced on the prepress step. */
-    customerInstructions: Option[String] = None,
+    customerInstructions: Option[String] = None
 )
 
 // ── Workflow DAG & Fulfilment Models ─────────────────────────────────────────
@@ -136,7 +136,7 @@ final case class WorkflowStep(
     startedAt: Option[Instant] = None,
     completedAt: Option[Instant] = None,
     notes: String = "",
-    isRework: Boolean = false,
+    isRework: Boolean = false
 )
 
 final case class Workflow(
@@ -147,7 +147,7 @@ final case class Workflow(
     status: WorkflowStatus,
     priority: Priority,
     deadline: Option[Instant],
-    createdAt: Instant,
+    createdAt: Instant
 ):
   def readySteps: List[WorkflowStep] = steps.toList.filter(_.status == StepStatus.Ready)
 
@@ -162,7 +162,7 @@ enum PackagingType:
 final case class DispatchRecord(
     trackingNumber: NonEmptyString,
     dispatchedAt: Instant,
-    dispatchedBy: EmployeeId,
+    dispatchedBy: EmployeeId
 )
 
 final case class FulfilmentChecklist(
@@ -170,7 +170,7 @@ final case class FulfilmentChecklist(
     totalLineCount: Int,
     qualitySignedBy: Option[EmployeeId] = None,
     packagingType: Option[PackagingType] = None,
-    dispatch: Option[DispatchRecord] = None,
+    dispatch: Option[DispatchRecord] = None
 ):
   def isReadyToDispatch: Boolean =
     collectedLineIndices.size == totalLineCount && qualitySignedBy.isDefined && packagingType.isDefined
@@ -184,7 +184,7 @@ final case class ProductionJobView(
     workflows: NonEmptyChunk[Workflow],
     fulfilment: FulfilmentChecklist,
     deadline: Option[Instant],
-    createdAt: Instant,
+    createdAt: Instant
 )
 
 // ── Capacity, Scheduling & Unified Speed Availability Policy ─────────────────
@@ -192,7 +192,7 @@ final case class ProductionJobView(
 final case class WorkingHours(
     workingDays: Set[DayOfWeek],
     openTime: LocalTime,
-    closeTime: LocalTime,
+    closeTime: LocalTime
 )
 
 final case class StationUtilisation(
@@ -200,14 +200,14 @@ final case class StationUtilisation(
     activeSteps: Int,
     queuedSteps: Int,
     onlineMachines: Int,
-    utilisationRatio: BigDecimal,
+    utilisationRatio: BigDecimal
 )
 
 /** Snapshot exported by `manufacturing` and consumed by `pricing` via `pricing/02-o-acl-manufacturing`. */
 final case class CapacitySnapshot(
     globalUtilisation: BigDecimal,
     byStation: Map[StationType, StationUtilisation],
-    capturedAt: Instant,
+    capturedAt: Instant
 )
 
 /** Unified speed availability policy (replaces legacy fragmented `TierRestriction` + `CategoryTierConfig`). */
@@ -219,18 +219,15 @@ final case class SpeedAvailabilityPolicy(
     maxComponents: Option[Int] = None,
     blockedFinishOps: Set[FinishingOperation] = Set.empty,
     blockedMaterialIds: Set[MaterialId] = Set.empty,
-    additionalLeadTimeDays: Int = 0,
+    additionalLeadTimeDays: Int = 0
 )
 
 // ── Errors & Events ──────────────────────────────────────────────────────────
 
 enum ManufacturingError(val message: String):
-  case JobNotFound(jobId: JobId)
-      extends ManufacturingError(s"Production job '${jobId.value}' not found")
-  case WorkflowNotFound(workflowId: WorkflowId)
-      extends ManufacturingError(s"Workflow '${workflowId.value}' not found")
-  case StepNotFound(stepId: StepId)
-      extends ManufacturingError(s"Step '${stepId.value}' not found")
+  case JobNotFound(jobId: JobId)                extends ManufacturingError(s"Production job '${jobId.value}' not found")
+  case WorkflowNotFound(workflowId: WorkflowId) extends ManufacturingError(s"Workflow '${workflowId.value}' not found")
+  case StepNotFound(stepId: StepId)             extends ManufacturingError(s"Step '${stepId.value}' not found")
   case StepNotReady(stepId: StepId, actualStatus: StepStatus)
       extends ManufacturingError(s"Step '${stepId.value}' is in status $actualStatus, expected Ready")
   case StepNotInProgress(stepId: StepId, actualStatus: StepStatus)
@@ -252,7 +249,7 @@ final case class ProductionJobCreated(
     jobId: JobId,
     orderId: OrderId,
     workflowCount: Int,
-    occurredAt: Instant,
+    occurredAt: Instant
 ) extends DomainEvent
 
 final case class WorkflowStepCompleted(
@@ -260,29 +257,49 @@ final case class WorkflowStepCompleted(
     workflowId: WorkflowId,
     stepId: StepId,
     stationType: StationType,
-    occurredAt: Instant,
+    occurredAt: Instant
 ) extends DomainEvent
 
 final case class ProductionJobCompleted(
     jobId: JobId,
     orderId: OrderId,
-    occurredAt: Instant,
+    occurredAt: Instant
 ) extends DomainEvent
 
 final case class OrderDispatched(
     jobId: JobId,
     orderId: OrderId,
     trackingNumber: NonEmptyString,
-    occurredAt: Instant,
+    occurredAt: Instant
 ) extends DomainEvent
 
 // ── Public Inbound Port (Module API) ─────────────────────────────────────────
 
 trait ManufacturingService:
-  def createJob(jobId: JobId, specs: NonEmptyChunk[ProductionSpec], deadline: Option[Instant] = None): ProductionJobView < (Async & Abort[ManufacturingError])
-  def claimStep(jobId: JobId, workflowId: WorkflowId, stepId: StepId, employeeId: EmployeeId, machineId: Option[MachineId]): ProductionJobView < (Async & Abort[ManufacturingError])
-  def completeStep(jobId: JobId, workflowId: WorkflowId, stepId: StepId, notes: String = ""): ProductionJobView < (Async & Abort[ManufacturingError])
-  def failStepAndScheduleRework(jobId: JobId, workflowId: WorkflowId, stepId: StepId, reason: NonEmptyString): ProductionJobView < (Async & Abort[ManufacturingError])
+  def createJob(
+      jobId: JobId,
+      specs: NonEmptyChunk[ProductionSpec],
+      deadline: Option[Instant] = None
+  ): ProductionJobView < (Async & Abort[ManufacturingError])
+  def claimStep(
+      jobId: JobId,
+      workflowId: WorkflowId,
+      stepId: StepId,
+      employeeId: EmployeeId,
+      machineId: Option[MachineId]
+  ): ProductionJobView < (Async & Abort[ManufacturingError])
+  def completeStep(
+      jobId: JobId,
+      workflowId: WorkflowId,
+      stepId: StepId,
+      notes: String = ""
+  ): ProductionJobView < (Async & Abort[ManufacturingError])
+  def failStepAndScheduleRework(
+      jobId: JobId,
+      workflowId: WorkflowId,
+      stepId: StepId,
+      reason: NonEmptyString
+  ): ProductionJobView < (Async & Abort[ManufacturingError])
   def currentCapacity: CapacitySnapshot < Async
   def checkSpeedAvailability(
       categoryId: CategoryId,
@@ -290,5 +307,5 @@ trait ManufacturingService:
       quantity: Quantity,
       componentCount: Int,
       materialIds: Set[MaterialId],
-      finishingOps: Set[FinishingOperation],
+      finishingOps: Set[FinishingOperation]
   ): Unit < (Async & Abort[ManufacturingError.SpeedTierUnavailable])

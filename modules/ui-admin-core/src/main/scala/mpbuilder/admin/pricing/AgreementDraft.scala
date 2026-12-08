@@ -21,13 +21,14 @@ final case class AgreementDraft(
     materialDiscounts: Vector[AgreementDraft.DiscountRow] = Vector.empty,
     finishDiscounts: Vector[AgreementDraft.DiscountRow] = Vector.empty,
     fixedMaterialRates: Vector[AgreementDraft.FixedRateRow] = Vector.empty,
-    customVolumeCurves: Option[List[VolumeCurve]] = None,
+    customVolumeCurves: Option[List[VolumeCurve]] = None
 ):
   import AgreementDraft.*
 
   def target: Option[AgreementTarget] = targetKind match
     case TargetKind.Tier     => Some(AgreementTarget.TierDefault(tier))
-    case TargetKind.Customer => Option(customerId.trim).filter(_.nonEmpty).map(id => AgreementTarget.SpecificCustomer(CustomerId.unsafe(id)))
+    case TargetKind.Customer =>
+      Option(customerId.trim).filter(_.nonEmpty).map(id => AgreementTarget.SpecificCustomer(CustomerId.unsafe(id)))
 
   def section(s: Section): Vector[DiscountRow] = s match
     case Section.Category => categoryDiscounts
@@ -48,16 +49,19 @@ final case class AgreementDraft(
 
     def percent(raw: String, en: String, cs: String): Option[Percentage] =
       parseDecimal(raw) match
-        case None => issues += Issue(s"$en: '$raw' is not a number.", s"$cs: '$raw' není číslo."); None
+        case None    => issues += Issue(s"$en: '$raw' is not a number.", s"$cs: '$raw' není číslo."); None
         case Some(v) =>
           Percentage(v).toEither match
             case Right(p) => Some(p)
-            case Left(_)  => issues += Issue(s"$en: discount must be between 0 and 100 %.", s"$cs: sleva musí být mezi 0 a 100 %."); None
+            case Left(_)  =>
+              issues += Issue(s"$en: discount must be between 0 and 100 %.", s"$cs: sleva musí být mezi 0 a 100 %.");
+              None
 
     def money(raw: String, en: String, cs: String): Option[Money] =
       parseDecimal(raw) match
-        case None => issues += Issue(s"$en: '$raw' is not a number.", s"$cs: '$raw' není číslo."); None
-        case Some(v) if v < 0 => issues += Issue(s"$en: amount must not be negative.", s"$cs: částka nesmí být záporná."); None
+        case None             => issues += Issue(s"$en: '$raw' is not a number.", s"$cs: '$raw' není číslo."); None
+        case Some(v) if v < 0 =>
+          issues += Issue(s"$en: amount must not be negative.", s"$cs: částka nesmí být záporná."); None
         case Some(v) => Some(Money(v))
 
     val global =
@@ -69,36 +73,65 @@ final case class AgreementDraft(
       else money(minimumOrder, "Minimum order", "Minimální objednávka").filter(_.value > 0)
 
     def discounts[K](s: Section, mkKey: String => K): Map[K, Percentage] =
-      val rows = section(s)
+      val rows     = section(s)
       val (en, cs) = s.labels
       rows.zipWithIndex.foreach { case (r, i) =>
-        if r.key.trim.isEmpty then issues += Issue(s"$en row ${i + 1}: select an item.", s"$cs řádek ${i + 1}: vyberte položku.")
+        if r.key.trim.isEmpty then
+          issues += Issue(s"$en row ${i + 1}: select an item.", s"$cs řádek ${i + 1}: vyberte položku.")
       }
-      rows.map(_.key.trim).filter(_.nonEmpty).groupBy(identity).collect { case (k, vs) if vs.size > 1 => k }.toList.sorted.foreach { k =>
-        issues += Issue(s"$en: '$k' is listed more than once.", s"$cs: '$k' je uvedeno vícekrát.")
-      }
-      rows.filter(_.key.trim.nonEmpty).flatMap { r =>
-        percent(r.percent, s"$en '${r.key.trim}'", s"$cs '${r.key.trim}'").map(p => mkKey(r.key.trim) -> p)
-      }.toMap
+      rows
+        .map(_.key.trim)
+        .filter(_.nonEmpty)
+        .groupBy(identity)
+        .collect { case (k, vs) if vs.size > 1 => k }
+        .toList
+        .sorted
+        .foreach { k =>
+          issues += Issue(s"$en: '$k' is listed more than once.", s"$cs: '$k' je uvedeno vícekrát.")
+        }
+      rows
+        .filter(_.key.trim.nonEmpty)
+        .flatMap { r =>
+          percent(r.percent, s"$en '${r.key.trim}'", s"$cs '${r.key.trim}'").map(p => mkKey(r.key.trim) -> p)
+        }
+        .toMap
 
     val catD = discounts(Section.Category, CategoryId.unsafe)
     val matD = discounts(Section.Material, MaterialId.unsafe)
     val finD = discounts(Section.Finish, FinishId.unsafe)
 
     fixedMaterialRates.zipWithIndex.foreach { case (r, i) =>
-      if r.materialId.trim.isEmpty then issues += Issue(s"Fixed rate row ${i + 1}: select a material.", s"Fixní sazba řádek ${i + 1}: vyberte materiál.")
+      if r.materialId.trim.isEmpty then
+        issues += Issue(
+          s"Fixed rate row ${i + 1}: select a material.",
+          s"Fixní sazba řádek ${i + 1}: vyberte materiál."
+        )
     }
-    fixedMaterialRates.map(_.materialId.trim).filter(_.nonEmpty).groupBy(identity).collect { case (k, vs) if vs.size > 1 => k }.toList.sorted.foreach { k =>
-      issues += Issue(s"Fixed rates: material '$k' is listed more than once.", s"Fixní sazby: materiál '$k' je uveden vícekrát.")
-    }
+    fixedMaterialRates
+      .map(_.materialId.trim)
+      .filter(_.nonEmpty)
+      .groupBy(identity)
+      .collect { case (k, vs) if vs.size > 1 => k }
+      .toList
+      .sorted
+      .foreach { k =>
+        issues += Issue(
+          s"Fixed rates: material '$k' is listed more than once.",
+          s"Fixní sazby: materiál '$k' je uveden vícekrát."
+        )
+      }
     val fixed: Map[MaterialId, RateModel] =
-      fixedMaterialRates.filter(_.materialId.trim.nonEmpty).flatMap { r =>
-        val mid = r.materialId.trim
-        r.kind match
-          case RateKind.Advanced => r.advanced.map(MaterialId.unsafe(mid) -> _)
-          case k =>
-            money(r.amount, s"Fixed rate '$mid'", s"Fixní sazba '$mid'").map(m => MaterialId.unsafe(mid) -> k.build(m))
-      }.toMap
+      fixedMaterialRates
+        .filter(_.materialId.trim.nonEmpty)
+        .flatMap { r =>
+          val mid = r.materialId.trim
+          r.kind match
+            case RateKind.Advanced => r.advanced.map(MaterialId.unsafe(mid) -> _)
+            case k                 =>
+              money(r.amount, s"Fixed rate '$mid'", s"Fixní sazba '$mid'")
+                .map(m => MaterialId.unsafe(mid) -> k.build(m))
+        }
+        .toMap
 
     val all = issues.result()
     if all.nonEmpty then Left(all)
@@ -113,7 +146,7 @@ final case class AgreementDraft(
           fixedMaterialRates = fixed,
           finishDiscounts = finD,
           customVolumeCurves = customVolumeCurves,
-          minimumOrderOverride = minOrder,
+          minimumOrderOverride = minOrder
         )
       )
 
@@ -161,20 +194,20 @@ object AgreementDraft:
       materialId: String = "",
       kind: RateKind = RateKind.PerSheet,
       amount: String = "",
-      advanced: Option[RateModel] = None,
+      advanced: Option[RateModel] = None
   )
 
   object FixedRateRow:
     def from(materialId: MaterialId, rm: RateModel): FixedRateRow =
       val id = materialId.value
       rm match
-        case RateModel.PerUnit(r)               => FixedRateRow(id, RateKind.PerUnit, plain(r.value))
-        case RateModel.PerSheet(r)              => FixedRateRow(id, RateKind.PerSheet, plain(r.value))
-        case RateModel.PerSqMeter(r, None)      => FixedRateRow(id, RateKind.PerSqMeter, plain(r.value))
-        case RateModel.PerLinearMeter(r)        => FixedRateRow(id, RateKind.PerLinearMeter, plain(r.value))
-        case RateModel.PerPerimeterMeter(r)     => FixedRateRow(id, RateKind.PerPerimeterMeter, plain(r.value))
-        case RateModel.FlatFee(r)               => FixedRateRow(id, RateKind.FlatFee, plain(r.value))
-        case other                              => FixedRateRow(id, RateKind.Advanced, "", Some(other))
+        case RateModel.PerUnit(r)           => FixedRateRow(id, RateKind.PerUnit, plain(r.value))
+        case RateModel.PerSheet(r)          => FixedRateRow(id, RateKind.PerSheet, plain(r.value))
+        case RateModel.PerSqMeter(r, None)  => FixedRateRow(id, RateKind.PerSqMeter, plain(r.value))
+        case RateModel.PerLinearMeter(r)    => FixedRateRow(id, RateKind.PerLinearMeter, plain(r.value))
+        case RateModel.PerPerimeterMeter(r) => FixedRateRow(id, RateKind.PerPerimeterMeter, plain(r.value))
+        case RateModel.FlatFee(r)           => FixedRateRow(id, RateKind.FlatFee, plain(r.value))
+        case other                          => FixedRateRow(id, RateKind.Advanced, "", Some(other))
 
   /** A validation problem, carried in both UI languages. */
   final case class Issue(en: String, cs: String):
@@ -183,18 +216,22 @@ object AgreementDraft:
   def empty(target: AgreementTarget, currency: Currency): AgreementDraft =
     target match
       case AgreementTarget.TierDefault(t)        => AgreementDraft(TargetKind.Tier, tier = t, currency = currency)
-      case AgreementTarget.SpecificCustomer(cid) => AgreementDraft(TargetKind.Customer, customerId = cid.value, currency = currency)
+      case AgreementTarget.SpecificCustomer(cid) =>
+        AgreementDraft(TargetKind.Customer, customerId = cid.value, currency = currency)
 
   def from(a: CustomerPriceAgreement): AgreementDraft =
     val base = empty(a.target, a.currency)
     base.copy(
       globalDiscount = a.globalDiscount.map(p => plain(p.value)).getOrElse(""),
       minimumOrder = a.minimumOrderOverride.map(m => plain(m.value)).getOrElse(""),
-      categoryDiscounts = a.categoryDiscounts.toVector.sortBy(_._1.value).map((k, p) => DiscountRow(k.value, plain(p.value))),
-      materialDiscounts = a.materialDiscounts.toVector.sortBy(_._1.value).map((k, p) => DiscountRow(k.value, plain(p.value))),
-      finishDiscounts = a.finishDiscounts.toVector.sortBy(_._1.value).map((k, p) => DiscountRow(k.value, plain(p.value))),
+      categoryDiscounts =
+        a.categoryDiscounts.toVector.sortBy(_._1.value).map((k, p) => DiscountRow(k.value, plain(p.value))),
+      materialDiscounts =
+        a.materialDiscounts.toVector.sortBy(_._1.value).map((k, p) => DiscountRow(k.value, plain(p.value))),
+      finishDiscounts =
+        a.finishDiscounts.toVector.sortBy(_._1.value).map((k, p) => DiscountRow(k.value, plain(p.value))),
       fixedMaterialRates = a.fixedMaterialRates.toVector.sortBy(_._1.value).map((k, rm) => FixedRateRow.from(k, rm)),
-      customVolumeCurves = a.customVolumeCurves,
+      customVolumeCurves = a.customVolumeCurves
     )
 
   /** Accepts both `.` and `,` as the decimal separator. */

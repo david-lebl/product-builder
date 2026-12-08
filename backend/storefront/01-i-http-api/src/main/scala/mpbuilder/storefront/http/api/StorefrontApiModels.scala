@@ -13,14 +13,14 @@ final case class CompatibleFinishesRequest(
     componentKey: ComponentKey,
     materialId: MaterialId,
     printingMethodId: Option[PrintingMethodId] = None,
-    alreadySelectedFinishIds: Set[FinishId] = Set.empty,
+    alreadySelectedFinishIds: Set[FinishId] = Set.empty
 )
 
 final case class FinishLimitsRequest(
     categoryId: CategoryId,
     componentKey: ComponentKey,
     materialId: MaterialId,
-    printingMethodId: Option[PrintingMethodId] = None,
+    printingMethodId: Option[PrintingMethodId] = None
 )
 
 final case class ConfigureAndQuoteRequest(
@@ -28,7 +28,7 @@ final case class ConfigureAndQuoteRequest(
     currency: Currency,
     speed: ManufacturingSpeed = ManufacturingSpeed.Standard,
     promoCode: Option[String] = None,
-    lang: Language = Language.En,
+    lang: Language = Language.En
 )
 
 final case class PricePresetRequest(
@@ -37,14 +37,14 @@ final case class PricePresetRequest(
     currency: Currency,
     speed: ManufacturingSpeed = ManufacturingSpeed.Standard,
     specsOverride: Option[ProductSpecs] = None,
-    lang: Language = Language.En,
+    lang: Language = Language.En
 )
 
 final case class PriceMatrixRequest(
     cmd: ConfigureProductCmd,
     quantities: List[Quantity],
     currency: Currency,
-    promoCode: Option[String] = None,
+    promoCode: Option[String] = None
 )
 
 final case class PasswordLoginRequest(email: EmailAddress, password: NonEmptyString)
@@ -57,7 +57,7 @@ final case class AddToCartRequest(
     speed: ManufacturingSpeed = ManufacturingSpeed.Standard,
     copies: Quantity = Quantity.one,
     artworkIds: Map[ComponentKey, ArtworkId] = Map.empty,
-    productionNote: Option[String] = None,
+    productionNote: Option[String] = None
 )
 
 /** Re-configures a cart line in place (its copies stay). */
@@ -66,7 +66,7 @@ final case class UpdateCartLineRequest(
     currency: Currency,
     speed: ManufacturingSpeed = ManufacturingSpeed.Standard,
     artworkIds: Map[ComponentKey, ArtworkId] = Map.empty,
-    productionNote: Option[String] = None,
+    productionNote: Option[String] = None
 )
 
 final case class UpdateCopiesRequest(copies: Quantity)
@@ -81,31 +81,31 @@ final case class CartResponse(cart: Option[CartView])
 final case class CheckoutOptionsRequest(
     source: CheckoutSource,
     currency: Currency,
-    promoCode: Option[String] = None,
+    promoCode: Option[String] = None
 )
 
 final case class CheckoutPreviewRequest(
     source: CheckoutSource,
     currency: Currency,
     deliveryChoice: Option[DeliveryOptionChoice],
-    promoCode: Option[String] = None,
+    promoCode: Option[String] = None
 )
 
 final case class UpdateAddressesRequest(
     billingAddress: Address,
     shippingAddresses: List[Address],
-    defaultShippingIndex: Option[Int],
+    defaultShippingIndex: Option[Int]
 )
 
 final case class DraftArtworkRequest(
     componentKey: ComponentKey,
     expectedTrimSize: Dimension2D,
     expectedPageCount: Option[Int] = None,
-    payload: ArtworkUploadPayload,
+    payload: ArtworkUploadPayload
 )
 
 final case class OrderLineArtworkRequest(
     lineIndex: Int,
     componentKey: ComponentKey,
-    payload: ArtworkUploadPayload,
+    payload: ArtworkUploadPayload
 )

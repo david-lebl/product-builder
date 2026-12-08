@@ -42,7 +42,7 @@ object SampleCustomers:
       createdAtMs: Long,
       additionalContacts: List[ContactPerson] = Nil,
       shippingAddresses: List[Address] = Nil,
-      defaultShippingIndex: Option[Int] = None,
+      defaultShippingIndex: Option[Int] = None
   ): Customer =
     val created = Instant.ofEpochMilli(createdAtMs)
     Customer(
@@ -55,7 +55,7 @@ object SampleCustomers:
           legalName = NonEmptyString.unsafe(companyName),
           registrationNumber = NonEmptyString.unsafe(regNo),
           vatId = vatId.map(NonEmptyString.unsafe),
-          contactPerson = NonEmptyString.unsafe(s"$firstName $lastName"),
+          contactPerson = NonEmptyString.unsafe(s"$firstName $lastName")
         )
       ),
       contact = ContactPerson(
@@ -63,13 +63,13 @@ object SampleCustomers:
         lastName = NonEmptyString.unsafe(lastName),
         email = EmailAddress.unsafe(email),
         phone = Some(NonEmptyString.unsafe(phone)),
-        roleTitle = Some(NonEmptyString.unsafe("Primary Contact")),
+        roleTitle = Some(NonEmptyString.unsafe("Primary Contact"))
       ),
       billingAddress = Address(
         street = NonEmptyString.unsafe(street),
         city = NonEmptyString.unsafe(city),
         postalCode = NonEmptyString.unsafe(postal),
-        countryCode = NonEmptyString.unsafe("CZ"),
+        countryCode = NonEmptyString.unsafe("CZ")
       ),
       shippingAddresses = shippingAddresses,
       paymentTerms = paymentTerms,
@@ -83,9 +83,9 @@ object SampleCustomers:
           action = "Registered",
           summary = s"Account created ($tier, $status)",
           actor = CustomerActor.System,
-          occurredAt = created,
+          occurredAt = created
         )
-      ),
+      )
     )
 
   private[customers] val printShopPro: Customer = mkCustomer(
@@ -103,7 +103,13 @@ object SampleCustomers:
     city = "Praha",
     postal = "12000",
     paymentTerms = PaymentTerms.NetInvoice(dueDays = 14, creditLimit = Price(Money("100000"), Currency.CZK)),
-    notes = List(AccountNote(NonEmptyString.unsafe("VIP customer, priority handling"), Instant.ofEpochMilli(1700000000000L), Some(EmployeeId.unsafe("emp-1")))),
+    notes = List(
+      AccountNote(
+        NonEmptyString.unsafe("VIP customer, priority handling"),
+        Instant.ofEpochMilli(1700000000000L),
+        Some(EmployeeId.unsafe("emp-1"))
+      )
+    ),
     tags = Set("vip", "agency"),
     createdAtMs = 1690000000000L,
     additionalContacts = List(
@@ -112,31 +118,31 @@ object SampleCustomers:
         lastName = NonEmptyString.unsafe("Procházková"),
         email = EmailAddress.unsafe("lucie.billing@printshoppro.cz"),
         phone = Some(NonEmptyString.unsafe("+420 123 456 790")),
-        roleTitle = Some(NonEmptyString.unsafe("Billing & Invoicing")),
+        roleTitle = Some(NonEmptyString.unsafe("Billing & Invoicing"))
       ),
       ContactPerson(
         firstName = NonEmptyString.unsafe("Tomáš"),
         lastName = NonEmptyString.unsafe("Beneš"),
         email = EmailAddress.unsafe("tomas.production@printshoppro.cz"),
         phone = Some(NonEmptyString.unsafe("+420 123 456 791")),
-        roleTitle = Some(NonEmptyString.unsafe("Production Buyer")),
-      ),
+        roleTitle = Some(NonEmptyString.unsafe("Production Buyer"))
+      )
     ),
     shippingAddresses = List(
       Address(
         street = NonEmptyString.unsafe("Vinohradská 10"),
         city = NonEmptyString.unsafe("Praha"),
         postalCode = NonEmptyString.unsafe("12000"),
-        countryCode = NonEmptyString.unsafe("CZ"),
+        countryCode = NonEmptyString.unsafe("CZ")
       ),
       Address(
         street = NonEmptyString.unsafe("Průmyslová 45, Sklad B"),
         city = NonEmptyString.unsafe("Praha 10"),
         postalCode = NonEmptyString.unsafe("10200"),
-        countryCode = NonEmptyString.unsafe("CZ"),
-      ),
+        countryCode = NonEmptyString.unsafe("CZ")
+      )
     ),
-    defaultShippingIndex = Some(1),
+    defaultShippingIndex = Some(1)
   )
 
   private[customers] val graphicDesignCo: Customer = mkCustomer(
@@ -154,7 +160,7 @@ object SampleCustomers:
     city = "Praha",
     postal = "11000",
     tags = Set("design"),
-    createdAtMs = 1692000000000L,
+    createdAtMs = 1692000000000L
   )
 
   private[customers] val megaCorp: Customer = mkCustomer(
@@ -173,8 +179,16 @@ object SampleCustomers:
     postal = "11000",
     paymentTerms = PaymentTerms.NetInvoice(dueDays = 30, creditLimit = Price(Money("500000"), Currency.CZK)),
     notes = List(
-      AccountNote(NonEmptyString.unsafe("Largest corporate account"), Instant.ofEpochMilli(1691000000000L), Some(EmployeeId.unsafe("emp-1"))),
-      AccountNote(NonEmptyString.unsafe("Renewed annual contract"), Instant.ofEpochMilli(1698000000000L), Some(EmployeeId.unsafe("emp-2"))),
+      AccountNote(
+        NonEmptyString.unsafe("Largest corporate account"),
+        Instant.ofEpochMilli(1691000000000L),
+        Some(EmployeeId.unsafe("emp-1"))
+      ),
+      AccountNote(
+        NonEmptyString.unsafe("Renewed annual contract"),
+        Instant.ofEpochMilli(1698000000000L),
+        Some(EmployeeId.unsafe("emp-2"))
+      )
     ),
     tags = Set("enterprise", "vip"),
     createdAtMs = 1685000000000L,
@@ -184,7 +198,7 @@ object SampleCustomers:
         lastName = NonEmptyString.unsafe("Horáková"),
         email = EmailAddress.unsafe("klara.marketing@megacorp.cz"),
         phone = Some(NonEmptyString.unsafe("+420 111 222 340")),
-        roleTitle = Some(NonEmptyString.unsafe("Head of Marketing")),
+        roleTitle = Some(NonEmptyString.unsafe("Head of Marketing"))
       )
     ),
     shippingAddresses = List(
@@ -192,10 +206,10 @@ object SampleCustomers:
         street = NonEmptyString.unsafe("Wenceslas Square 1, Reception"),
         city = NonEmptyString.unsafe("Praha"),
         postalCode = NonEmptyString.unsafe("11000"),
-        countryCode = NonEmptyString.unsafe("CZ"),
+        countryCode = NonEmptyString.unsafe("CZ")
       )
     ),
-    defaultShippingIndex = Some(0),
+    defaultShippingIndex = Some(0)
   )
 
   private[customers] val localPrint: Customer = mkCustomer(
@@ -212,7 +226,7 @@ object SampleCustomers:
     street = "Masarykova 22",
     city = "Brno",
     postal = "60200",
-    createdAtMs = 1695000000000L,
+    createdAtMs = 1695000000000L
   )
 
   private[customers] val eventAgency: Customer = mkCustomer(
@@ -230,7 +244,7 @@ object SampleCustomers:
     city = "Praha",
     postal = "11000",
     tags = Set("events", "seasonal"),
-    createdAtMs = 1693000000000L,
+    createdAtMs = 1693000000000L
   )
 
   private[customers] val adStudio: Customer = mkCustomer(
@@ -248,7 +262,7 @@ object SampleCustomers:
     city = "Praha",
     postal = "11000",
     tags = Set("advertising"),
-    createdAtMs = 1694000000000L,
+    createdAtMs = 1694000000000L
   )
 
   private[customers] val startupHub: Customer = mkCustomer(
@@ -266,7 +280,7 @@ object SampleCustomers:
     city = "Praha",
     postal = "16000",
     tags = Set("startup"),
-    createdAtMs = 1696000000000L,
+    createdAtMs = 1696000000000L
   )
 
   private[customers] val packagingLtd: Customer = mkCustomer(
@@ -284,7 +298,7 @@ object SampleCustomers:
     city = "Ostrava",
     postal = "70200",
     tags = Set("packaging"),
-    createdAtMs = 1688000000000L,
+    createdAtMs = 1688000000000L
   )
 
   private[customers] val suspendedCo: Customer = mkCustomer(
@@ -301,8 +315,14 @@ object SampleCustomers:
     street = "Hlavní 1",
     city = "Plzeň",
     postal = "30100",
-    notes = List(AccountNote(NonEmptyString.unsafe("Suspended due to unpaid invoices"), Instant.ofEpochMilli(1698000000000L), Some(EmployeeId.unsafe("emp-1")))),
-    createdAtMs = 1691000000000L,
+    notes = List(
+      AccountNote(
+        NonEmptyString.unsafe("Suspended due to unpaid invoices"),
+        Instant.ofEpochMilli(1698000000000L),
+        Some(EmployeeId.unsafe("emp-1"))
+      )
+    ),
+    createdAtMs = 1691000000000L
   )
 
   private[customers] val pendingCo: Customer = mkCustomer(
@@ -319,18 +339,26 @@ object SampleCustomers:
     street = "Nová 42",
     city = "Liberec",
     postal = "46001",
-    createdAtMs = 1700000000000L,
+    createdAtMs = 1700000000000L
   )
 
   private[customers] val all: List[Customer] = List(
-    printShopPro, graphicDesignCo, megaCorp, localPrint, eventAgency,
-    adStudio, startupHub, packagingLtd, suspendedCo, pendingCo,
+    printShopPro,
+    graphicDesignCo,
+    megaCorp,
+    localPrint,
+    eventAgency,
+    adStudio,
+    startupHub,
+    packagingLtd,
+    suspendedCo,
+    pendingCo
   )
 
   val allViews: List[CustomerView] = all.map(_.toView)
 
 final class InMemoryCustomerRepository(
-    ref: AtomicRef[Map[CustomerId, Customer]],
+    ref: AtomicRef[Map[CustomerId, Customer]]
 ) extends CustomerRepository:
 
   override def findById(id: CustomerId): Option[Customer] < Async =
@@ -345,7 +373,9 @@ final class InMemoryCustomerRepository(
 
   override def findByVatId(vatId: NonEmptyString): Option[Customer] < Async =
     val normalized = vatId.value.trim.replaceAll("\\s+", "").toUpperCase
-    ref.get.map(_.values.find(_.company.flatMap(_.vatId).exists(_.value.trim.replaceAll("\\s+", "").toUpperCase == normalized)))
+    ref.get.map(
+      _.values.find(_.company.flatMap(_.vatId).exists(_.value.trim.replaceAll("\\s+", "").toUpperCase == normalized))
+    )
 
   override def save(customer: Customer): Unit < Async =
     ref.update(_ + (customer.id -> customer))
@@ -356,12 +386,12 @@ final class InMemoryCustomerRepository(
 object CustomerSampleWiring:
 
   def repository(
-      initial: List[Customer] = SampleCustomers.all,
+      initial: List[Customer] = SampleCustomers.all
   ): InMemoryCustomerRepository < Sync =
     AtomicRef.init(initial.map(c => c.id -> c).toMap).map(new InMemoryCustomerRepository(_))
 
   def service(
       eventBus: EventBus,
-      initial: List[Customer] = SampleCustomers.all,
+      initial: List[Customer] = SampleCustomers.all
   ): CustomerService < Sync =
     repository(initial).map(CustomerServiceLive.make(_, eventBus))

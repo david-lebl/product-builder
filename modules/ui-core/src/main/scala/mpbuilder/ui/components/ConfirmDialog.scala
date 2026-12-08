@@ -22,14 +22,14 @@ object ConfirmDialog:
       reasonPlaceholder: Option[String] = None,
       reasonRequired: Boolean = false,
       reasonErrorText: String = "Please provide a reason",
-      onConfirm: Option[String] => Unit < Async,
+      onConfirm: Option[String] => Unit < Async
   )
 
   /** Stateful dialog handle that can be opened from any action bar button. */
   final class Handle(
       val config: SignalRef[Option[Config]],
       val reason: SignalRef[String],
-      val error: SignalRef[Option[String]],
+      val error: SignalRef[Option[String]]
   ):
     def open(cfg: Config): Unit < Async =
       for
@@ -47,7 +47,7 @@ object ConfirmDialog:
 
     def render: UI =
       config.render {
-        case None => UI.empty: UI
+        case None      => UI.empty: UI
         case Some(cfg) =>
           val confirmClass = cfg.tone match
             case DialogTone.Danger  => "mp-btn mp-btn-danger"
@@ -63,7 +63,10 @@ object ConfirmDialog:
             div.cssClass("mp-modal")(
               div.style(rowBetween)(
                 h3(cfg.title).style(Style.margin(0.px).fontSize(18.px).fontWeight(FontWeight.w800).color(ink)),
-                button.cssClass("mp-icon-btn mp-icon-btn-sm").aria("label", "Close").onClick(close)(Icons(Icons.Icon.Close, 16)),
+                button
+                  .cssClass("mp-icon-btn mp-icon-btn-sm")
+                  .aria("label", "Close")
+                  .onClick(close)(Icons(Icons.Icon.Close, 16))
               ),
               p(cfg.message).style(Style.margin(0.px).fontSize(14.px).color(inkSecondary).lineHeight(1.5)),
               cfg.reasonLabel match
@@ -76,15 +79,17 @@ object ConfirmDialog:
                       .value(reason)
                       .placeholder(cfg.reasonPlaceholder.getOrElse(""))
                       .onInput(v =>
-                        reason.set(v).andThen(
-                          error.get.flatMap(e => if e.isDefined then error.set(None) else Kyo.unit)
-                        )
+                        reason
+                          .set(v)
+                          .andThen(
+                            error.get.flatMap(e => if e.isDefined then error.set(None) else Kyo.unit)
+                          )
                       ),
                     error.render {
                       case Some(e) =>
                         span(e).style(Style.fontSize(12.px).fontWeight(FontWeight.w600).color(roseInk))
                       case None => UI.empty: UI
-                    },
+                    }
                   )
                 case None => UI.empty,
               div.style(Style.row.justify(Justification.end).gap(10.px).padding(8.px, 0.px, 0.px, 0.px))(
@@ -106,9 +111,9 @@ object ConfirmDialog:
                             _ <- cfg.onConfirm(arg)
                           yield ()
                     yield ()
-                  }(cfg.confirmLabel),
-              ),
-            ),
+                  }(cfg.confirmLabel)
+              )
+            )
           )
       }
 

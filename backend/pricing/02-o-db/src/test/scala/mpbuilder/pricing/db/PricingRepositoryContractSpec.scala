@@ -14,7 +14,7 @@ class PricingRepositoryContractSpec extends Test[Any]:
       pricelists: PricelistRepository,
       agreements: CustomerAgreementRepository,
       promoCodes: PromoCodeRepository,
-      costSheets: CostSheetRepository,
+      costSheets: CostSheetRepository
   )
 
   private type Fresh = Repos < (Async & Scope & Abort[Throwable])
@@ -46,7 +46,7 @@ class PricingRepositoryContractSpec extends Test[Any]:
     label - {
       "pricelists: one active per currency, missing currency fails" in {
         for
-          repo <- fresh.map(_.pricelists)
+          repo    <- fresh.map(_.pricelists)
           missing <- repo.findActive(Currency.USD).either
           _       <- repo.save(SamplePricelist.pricelistCzk)
           _       <- repo.save(SamplePricelist.pricelistCzkSheet)
@@ -63,19 +63,25 @@ class PricingRepositoryContractSpec extends Test[Any]:
       "agreements: upsert by (target, currency), lookup by customer & tier, delete" in {
         for
           repo <- fresh.map(_.agreements)
-          _     <- Kyo.foreachDiscard(SampleAgreements.all)(repo.save)
-          all   <- repo.listAll
-          first  = SampleAgreements.all.head
-          _     <- repo.save(first.copy(globalDiscount = Some(Percentage.unsafe(BigDecimal(42)))))
-          again <- repo.listAll
-          byCust <- Kyo.foreach(SampleAgreements.all.flatMap(a => a.target match
-                      case AgreementTarget.SpecificCustomer(c) => List((c, a.currency))
-                      case _                                   => Nil
-                    ))((c, cur) => repo.findForCustomer(c, cur))
-          byTier <- Kyo.foreach(SampleAgreements.all.flatMap(a => a.target match
-                      case AgreementTarget.TierDefault(t) => List((t, a.currency))
-                      case _                              => Nil
-                    ))((t, cur) => repo.findForTier(t, cur))
+          _    <- Kyo.foreachDiscard(SampleAgreements.all)(repo.save)
+          all  <- repo.listAll
+          first = SampleAgreements.all.head
+          _      <- repo.save(first.copy(globalDiscount = Some(Percentage.unsafe(BigDecimal(42)))))
+          again  <- repo.listAll
+          byCust <- Kyo.foreach(
+            SampleAgreements.all.flatMap(a =>
+              a.target match
+                case AgreementTarget.SpecificCustomer(c) => List((c, a.currency))
+                case _                                   => Nil
+            )
+          )((c, cur) => repo.findForCustomer(c, cur))
+          byTier <- Kyo.foreach(
+            SampleAgreements.all.flatMap(a =>
+              a.target match
+                case AgreementTarget.TierDefault(t) => List((t, a.currency))
+                case _                              => Nil
+            )
+          )((t, cur) => repo.findForTier(t, cur))
           _     <- repo.delete(first.target, first.currency)
           after <- repo.listAll
         yield {
@@ -89,7 +95,7 @@ class PricingRepositoryContractSpec extends Test[Any]:
       }
 
       "promo codes: every benefit kind and constraint round-trips" in {
-        val t0 = java.time.Instant.parse("2026-05-01T00:00:00Z")
+        val t0         = java.time.Instant.parse("2026-05-01T00:00:00Z")
         val restricted = PromoCode(
           DiscountCodeId.unsafe("promo-full"),
           NonEmptyString.unsafe("B2B-ONLY"),
@@ -102,10 +108,10 @@ class PricingRepositoryContractSpec extends Test[Any]:
             minimumOrderNet = Some(Money("1000")),
             allowedCategories = Set(CategoryId.unsafe("cat-flyers"), CategoryId.unsafe("cat-cards")),
             allowedSegments = Set(CustomerSegment.Business, CustomerSegment.Agency),
-            allowedCustomerIds = Set(CustomerId.unsafe("cust-1")),
+            allowedCustomerIds = Set(CustomerId.unsafe("cust-1"))
           ),
           isActive = false,
-          createdAt = t0,
+          createdAt = t0
         )
         val promos = restricted :: SamplePromoCodes.all
         for
@@ -118,12 +124,12 @@ class PricingRepositoryContractSpec extends Test[Any]:
       "promo codes: case-insensitive lookup, atomic usage increment, replace by id, delete" in {
         val promo = SamplePromoCodes.all.head
         for
-          repo <- fresh.map(_.promoCodes)
-          _     <- Kyo.foreachDiscard(SamplePromoCodes.all)(repo.save)
+          repo   <- fresh.map(_.promoCodes)
+          _      <- Kyo.foreachDiscard(SamplePromoCodes.all)(repo.save)
           byCode <- repo.findByCode("  " + promo.code.value.toLowerCase + " ")
-          _     <- repo.incrementUsage(promo.id)
-          _     <- repo.incrementUsage(promo.id)
-          used  <- repo.findById(promo.id)
+          _      <- repo.incrementUsage(promo.id)
+          _      <- repo.incrementUsage(promo.id)
+          used   <- repo.findById(promo.id)
           renamed = promo.copy(code = NonEmptyString.unsafe("RENAMED-CODE"))
           _     <- repo.save(renamed)
           old   <- repo.findByCode(promo.code.value)
@@ -163,8 +169,8 @@ class PricingRepositoryContractSpec extends Test[Any]:
 
     "cached pricing documents are read once and re-read only after a write" in {
       for
-        db     <- PostgresTestSupport.database(List(PricingDb.migrations))
-        r       = PricingDb.repositories(db)
+        db <- PostgresTestSupport.database(List(PricingDb.migrations))
+        r = PricingDb.repositories(db)
         _      <- r.pricelists.save(SamplePricelist.pricelistCzk)
         cached <- CachedPricingRepositories.pricelists(r.pricelists)
         first  <- cached.findActive(Currency.CZK)

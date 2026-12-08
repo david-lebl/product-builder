@@ -30,8 +30,8 @@ class BlobStorageSpec extends Test[Any] with BlobStorageContract:
     "LocalFileBlobStorage" - {
       "reads back in 64 KiB spans and keeps the content type in a sidecar" in {
         for
-          root   <- tempRoot
-          store   = new LocalFileBlobStorage(root)
+          root <- tempRoot
+          store = new LocalFileBlobStorage(root)
           _      <- store.put(key("a/b.pdf"), MediaType.Pdf, chunked(pdfBytes(150_000), 1_000))
           opened <- store.open(key("a/b.pdf")).someOrFail(new AssertionError("missing"))
           spans  <- opened.body.run
@@ -43,9 +43,11 @@ class BlobStorageSpec extends Test[Any] with BlobStorageContract:
 
       "rejects keys escaping the root" in {
         for
-          root  <- tempRoot
-          store  = new LocalFileBlobStorage(root.resolve("store"))
-          put   <- Abort.run[BlobError](store.put(key("../escape"), MediaType.OctetStream, BlobStorage.streamOf(Array[Byte](1))))
+          root <- tempRoot
+          store = new LocalFileBlobStorage(root.resolve("store"))
+          put <- Abort.run[BlobError](
+            store.put(key("../escape"), MediaType.OctetStream, BlobStorage.streamOf(Array[Byte](1)))
+          )
           stat  <- Abort.run[BlobError](store.stat(key("a/../../b")))
           copy  <- Abort.run[BlobError](store.copy(key("../x"), key("y")))
           files <- filesUnder(root)

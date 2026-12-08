@@ -24,7 +24,7 @@ object SampleRules:
       whenComp: ComponentPredicate,
       mustHoldComp: ComponentPredicate,
       reason: LocalizedString,
-      severity: RuleSeverity = RuleSeverity.Error,
+      severity: RuleSeverity = RuleSeverity.Error
   ): CompatibilityRule =
     CompatibilityRule(
       id = RuleId.unsafe(id),
@@ -32,7 +32,7 @@ object SampleRules:
       severity = severity,
       when = ExistsComponent(whenComp),
       mustHold = ForAllComponents(!whenComp || mustHoldComp),
-      reason = reason,
+      reason = reason
     )
 
   private def specRule(
@@ -41,7 +41,7 @@ object SampleRules:
       when: ConfigPredicate,
       mustHold: ConfigPredicate,
       reason: LocalizedString,
-      severity: RuleSeverity = RuleSeverity.Error,
+      severity: RuleSeverity = RuleSeverity.Error
   ): CompatibilityRule =
     CompatibilityRule(
       id = RuleId.unsafe(id),
@@ -49,7 +49,7 @@ object SampleRules:
       severity = severity,
       when = when,
       mustHold = mustHold,
-      reason = reason,
+      reason = reason
     )
 
   private val largeFormatMethods: ComponentPredicate =
@@ -58,7 +58,6 @@ object SampleRules:
       HasPrintingProcess(PrintingProcessType.LatexInkjet)
 
   val rules: List[CompatibilityRule] = List(
-
     // ── 1. Global Material ↔ Finish Compatibility ────────────────────────────
 
     perComponent(
@@ -68,8 +67,8 @@ object SampleRules:
       mustHoldComp = !HasFinish(uvCoatingId),
       reason = LocalizedString(
         "UV coating cannot be applied to textured substrates",
-        "UV lak nelze aplikovat na strukturované materiály",
-      ),
+        "UV lak nelze aplikovat na strukturované materiály"
+      )
     ),
 
     perComponent(
@@ -79,8 +78,8 @@ object SampleRules:
       mustHoldComp = !HasFinish(embossingId) && !HasFinish(debossingId),
       reason = LocalizedString(
         "Vinyl substrates cannot be embossed or debossed",
-        "Vinylové materiály nelze opatřit slepotiskem ani hloubkovou ražbou",
-      ),
+        "Vinylové materiály nelze opatřit slepotiskem ani hloubkovou ražbou"
+      )
     ),
 
     perComponent(
@@ -90,8 +89,8 @@ object SampleRules:
       mustHoldComp = MinGrammage(200),
       reason = LocalizedString(
         "Paper lamination requires at least 200gsm paper weight",
-        "Laminace papíru vyžaduje gramáž minimálně 200 g/m²",
-      ),
+        "Laminace papíru vyžaduje gramáž minimálně 200 g/m²"
+      )
     ),
 
     perComponent(
@@ -101,8 +100,8 @@ object SampleRules:
       mustHoldComp = MinGrammage(250),
       reason = LocalizedString(
         "Soft-touch lamination requires at least 250gsm paper weight",
-        "Soft-touch laminace vyžaduje gramáž minimálně 250 g/m²",
-      ),
+        "Soft-touch laminace vyžaduje gramáž minimálně 250 g/m²"
+      )
     ),
 
     perComponent(
@@ -112,8 +111,8 @@ object SampleRules:
       mustHoldComp = MinGrammage(250),
       reason = LocalizedString(
         "Embossing and debossing require at least 250gsm stock",
-        "Slepotisk a hloubková ražba vyžadují karton minimálně 250 g/m²",
-      ),
+        "Slepotisk a hloubková ražba vyžadují karton minimálně 250 g/m²"
+      )
     ),
 
     perComponent(
@@ -123,8 +122,8 @@ object SampleRules:
       mustHoldComp = HasMaterialProperty(MaterialProperty.SmoothSurface),
       reason = LocalizedString(
         "Hot foil stamping requires a smooth-surface substrate",
-        "Ražba fólií vyžaduje hladký povrch materiálu",
-      ),
+        "Ražba fólií vyžaduje hladký povrch materiálu"
+      )
     ),
 
     perComponent(
@@ -134,8 +133,8 @@ object SampleRules:
       mustHoldComp = HasMaterialProperty(MaterialProperty.SmoothSurface) || MaterialIs(cottonId),
       reason = LocalizedString(
         "Embossing requires a smooth-surface or cotton substrate",
-        "Slepotisk vyžaduje hladký nebo bavlněný papír",
-      ),
+        "Slepotisk vyžaduje hladký nebo bavlněný papír"
+      )
     ),
 
     // ── 2. Global Finish ↔ Finish & Finish ↔ Method Rules ────────────────────
@@ -147,8 +146,8 @@ object SampleRules:
       mustHoldComp = !HasFinish(glossLaminationId),
       reason = LocalizedString(
         "Matte lamination and gloss lamination are mutually exclusive",
-        "Matná a lesklá laminace se vzájemně vylučují",
-      ),
+        "Matná a lesklá laminace se vzájemně vylučují"
+      )
     ),
 
     perComponent(
@@ -158,8 +157,8 @@ object SampleRules:
       mustHoldComp = !HasFinish(matteLaminationId) && !HasFinish(glossLaminationId),
       reason = LocalizedString(
         "Soft-touch lamination cannot be combined with matte or gloss lamination",
-        "Soft-touch laminaci nelze kombinovat s matnou nebo lesklou laminací",
-      ),
+        "Soft-touch laminaci nelze kombinovat s matnou nebo lesklou laminací"
+      )
     ),
 
     perComponent(
@@ -169,8 +168,8 @@ object SampleRules:
       mustHoldComp = HasFinishType(FinishType.Lamination) || HasFinish(softTouchCoatingId),
       reason = LocalizedString(
         "Spot varnish requires lamination or soft-touch base coating",
-        "Parciální lak vyžaduje podkladovou laminaci nebo soft-touch povrch",
-      ),
+        "Parciální lak vyžaduje podkladovou laminaci nebo soft-touch povrch"
+      )
     ),
 
     perComponent(
@@ -180,8 +179,8 @@ object SampleRules:
       mustHoldComp = HasPrintingProcess(PrintingProcessType.Offset),
       reason = LocalizedString(
         "Aqueous dispersion coating is only available with offset printing",
-        "Disperzní lak je dostupný pouze pro ofsetový tisk",
-      ),
+        "Disperzní lak je dostupný pouze pro ofsetový tisk"
+      )
     ),
 
     perComponent(
@@ -191,8 +190,8 @@ object SampleRules:
       mustHoldComp = HasFinish(grommetsId),
       reason = LocalizedString(
         "Elastic bungee rope requires metal grommets",
-        "Gumolano vyžaduje kovová oka",
-      ),
+        "Gumolano vyžaduje kovová oka"
+      )
     ),
 
     perComponent(
@@ -202,8 +201,8 @@ object SampleRules:
       mustHoldComp = !HasFinish(dieCutId),
       reason = LocalizedString(
         "Kiss-cut and full die-cut are mutually exclusive",
-        "Násek (Kiss-Cut) a plný výsek se vzájemně vylučují",
-      ),
+        "Násek (Kiss-Cut) a plný výsek se vzájemně vylučují"
+      )
     ),
 
     perComponent(
@@ -213,25 +212,24 @@ object SampleRules:
       mustHoldComp = IsSingleSided,
       reason = LocalizedString(
         "Large-format inkjet printing supports single-sided printing only",
-        "Velkoformátový inkoustový tisk podporuje pouze jednostranný tisk",
-      ),
+        "Velkoformátový inkoustový tisk podporuje pouze jednostranný tisk"
+      )
     ),
 
     perComponent(
       id = "rule-white-ink-requires-transparent-or-dark",
       scope = RuleScope.Global,
       whenComp = HasSpecialInk(SpecialInk.White),
-      mustHoldComp =
-        HasMaterialProperty(MaterialProperty.Transparent) ||
-          MaterialFamilyIs(MaterialFamily.Fabric) ||
-          MaterialFamilyIs(MaterialFamily.Metal) ||
-          MaterialFamilyIs(MaterialFamily.Vinyl) ||
-          MaterialIs(kraftId),
+      mustHoldComp = HasMaterialProperty(MaterialProperty.Transparent) ||
+        MaterialFamilyIs(MaterialFamily.Fabric) ||
+        MaterialFamilyIs(MaterialFamily.Metal) ||
+        MaterialFamilyIs(MaterialFamily.Vinyl) ||
+        MaterialIs(kraftId),
       reason = LocalizedString(
         "White ink underbase is intended for transparent, metallic, vinyl, fabric, or kraft substrates",
-        "Bílý podtisk je určen pro čiré, kovové, vinylové, textilní nebo kraftové materiály",
+        "Bílý podtisk je určen pro čiré, kovové, vinylové, textilní nebo kraftové materiály"
       ),
-      severity = RuleSeverity.Warning,
+      severity = RuleSeverity.Warning
     ),
 
     // ── 3. Business Cards Rules ──────────────────────────────────────────────
@@ -244,8 +242,8 @@ object SampleRules:
         DimensionCheck(DimensionPredicate.MaxSize(PositiveMm.unsafe(100), PositiveMm.unsafe(100))),
       reason = LocalizedString(
         "Business card dimensions must be between 50×40mm and 100×100mm",
-        "Rozměry vizitek musí být mezi 50×40 mm a 100×100 mm",
-      ),
+        "Rozměry vizitek musí být mezi 50×40 mm a 100×100 mm"
+      )
     ),
 
     specRule(
@@ -256,8 +254,8 @@ object SampleRules:
         QuantityCheck(QuantityPredicate.MaxQuantity(50000)),
       reason = LocalizedString(
         "Business card quantity must be between 50 and 50,000 pieces",
-        "Množství vizitek musí být mezi 50 a 50 000 kusy",
-      ),
+        "Množství vizitek musí být mezi 50 a 50 000 kusy"
+      )
     ),
 
     // ── 4. Flyers Rules ──────────────────────────────────────────────────────
@@ -270,8 +268,8 @@ object SampleRules:
         DimensionCheck(DimensionPredicate.MaxSize(PositiveMm.unsafe(320), PositiveMm.unsafe(450))),
       reason = LocalizedString(
         "Flyer dimensions must be between 70×70mm and 320×450mm",
-        "Rozměry letáků musí být mezi 70×70 mm a 320×450 mm",
-      ),
+        "Rozměry letáků musí být mezi 70×70 mm a 320×450 mm"
+      )
     ),
 
     perComponent(
@@ -281,8 +279,8 @@ object SampleRules:
       mustHoldComp = FinishParamMax(FinishType.Scoring, BigDecimal(4)),
       reason = LocalizedString(
         "Flyers support at most 4 scoring creases",
-        "Letáky podporují maximálně 4 rylovací linky",
-      ),
+        "Letáky podporují maximálně 4 rylovací linky"
+      )
     ),
 
     // ── 5. Brochures Rules ───────────────────────────────────────────────────
@@ -295,8 +293,8 @@ object SampleRules:
         DimensionCheck(DimensionPredicate.MaxSize(PositiveMm.unsafe(210), PositiveMm.unsafe(297))),
       reason = LocalizedString(
         "Brochure finished folded size must be between 70×100mm and 210×297mm",
-        "Finální složený rozměr brožury musí být mezi 70×100 mm a 210×297 mm",
-      ),
+        "Finální složený rozměr brožury musí být mezi 70×100 mm a 210×297 mm"
+      )
     ),
 
     specRule(
@@ -304,12 +302,14 @@ object SampleRules:
       scope = RuleScope.Category(brochuresId),
       when = Always,
       mustHold = FoldCheck(
-        FoldPredicate.AllowedFolds(Set(FoldType.Half, FoldType.Tri, FoldType.Gate, FoldType.Accordion, FoldType.ZFold, FoldType.RollFold))
+        FoldPredicate.AllowedFolds(
+          Set(FoldType.Half, FoldType.Tri, FoldType.Gate, FoldType.Accordion, FoldType.ZFold, FoldType.RollFold)
+        )
       ),
       reason = LocalizedString(
         "Brochures support Half, Tri, Gate, Accordion, Z-Fold, or Roll-Fold",
-        "Brožury podporují lomy: půlený, trojitý, okénkový, harmonika, Z-lom nebo zavinovací",
-      ),
+        "Brožury podporují lomy: půlený, trojitý, okénkový, harmonika, Z-lom nebo zavinovací"
+      )
     ),
 
     perComponent(
@@ -319,8 +319,8 @@ object SampleRules:
       mustHoldComp = FinishParamMax(FinishType.Scoring, BigDecimal(4)),
       reason = LocalizedString(
         "Brochures support at most 4 scoring creases",
-        "Brožury podporují maximálně 4 rylovací linky",
-      ),
+        "Brožury podporují maximálně 4 rylovací linky"
+      )
     ),
 
     perComponent(
@@ -330,9 +330,9 @@ object SampleRules:
       mustHoldComp = HasFinish(scoringId),
       reason = LocalizedString(
         "Folded paper 170gsm or heavier is recommended to include scoring to prevent cracking",
-        "U skládaného papíru od 170 g/m² doporučujeme bigování proti praskání barvy v lomu",
+        "U skládaného papíru od 170 g/m² doporučujeme bigování proti praskání barvy v lomu"
       ),
-      severity = RuleSeverity.Warning,
+      severity = RuleSeverity.Warning
     ),
 
     // ── 6. Banners Rules ─────────────────────────────────────────────────────
@@ -345,8 +345,8 @@ object SampleRules:
         DimensionCheck(DimensionPredicate.MaxSize(PositiveMm.unsafe(5000), PositiveMm.unsafe(1500))),
       reason = LocalizedString(
         "Banner dimensions must be between 300×300mm and 5000×1500mm",
-        "Rozměry banneru musí být mezi 300×300 mm a 5000×1500 mm",
-      ),
+        "Rozměry banneru musí být mezi 300×300 mm a 5000×1500 mm"
+      )
     ),
 
     // ── 7. Booklets Rules (Component-Scoped Body Grammage!) ──────────────────
@@ -357,13 +357,18 @@ object SampleRules:
       when = Always,
       mustHold = BindingCheck(
         BindingPredicate.AllowedMethods(
-          Set(BindingMethod.SaddleStitch, BindingMethod.PerfectBinding, BindingMethod.SpiralBinding, BindingMethod.WireOBinding)
+          Set(
+            BindingMethod.SaddleStitch,
+            BindingMethod.PerfectBinding,
+            BindingMethod.SpiralBinding,
+            BindingMethod.WireOBinding
+          )
         )
       ),
       reason = LocalizedString(
         "Booklets support Saddle Stitch, Perfect Binding, Spiral, or Wire-O binding",
-        "Katalogy podporují vazbu V1 (šitá), V2 (lepená), spirálovou nebo Wire-O",
-      ),
+        "Katalogy podporují vazbu V1 (šitá), V2 (lepená), spirálovou nebo Wire-O"
+      )
     ),
 
     specRule(
@@ -375,8 +380,8 @@ object SampleRules:
         BindingCheck(BindingPredicate.PagesDivisibleBy(4)),
       reason = LocalizedString(
         "Saddle-stitched booklets must have 8–96 pages divisible by 4",
-        "Šité katalogy V1 musí mít 8–96 stran dělitelných 4",
-      ),
+        "Šité katalogy V1 musí mít 8–96 stran dělitelných 4"
+      )
     ),
 
     specRule(
@@ -387,8 +392,8 @@ object SampleRules:
       mustHold = BindingCheck(BindingPredicate.MaxPages(64)),
       reason = LocalizedString(
         "Saddle-stitched booklets with ≥170gsm interior pages are limited to 64 pages",
-        "Šité katalogy V1 s vnitřními listy ≥170 g/m² mohou mít maximálně 64 stran",
-      ),
+        "Šité katalogy V1 s vnitřními listy ≥170 g/m² mohou mít maximálně 64 stran"
+      )
     ),
 
     specRule(
@@ -399,8 +404,8 @@ object SampleRules:
         BindingCheck(BindingPredicate.PagesDivisibleBy(2)),
       reason = LocalizedString(
         "Perfect-bound catalogs require at least 32 pages (divisible by 2)",
-        "Lepená vazba V2 vyžaduje alespoň 32 stran (sudý počet)",
-      ),
+        "Lepená vazba V2 vyžaduje alespoň 32 stran (sudý počet)"
+      )
     ),
 
     // ── 8. Calendars Rules ───────────────────────────────────────────────────
@@ -409,13 +414,14 @@ object SampleRules:
       id = "rule-calendars-binding",
       scope = RuleScope.Category(calendarsId),
       when = Always,
-      mustHold = BindingCheck(BindingPredicate.AllowedMethods(Set(BindingMethod.SpiralBinding, BindingMethod.WireOBinding))) &&
-        BindingCheck(BindingPredicate.MinPages(12)) &&
-        BindingCheck(BindingPredicate.MaxPages(56)),
+      mustHold =
+        BindingCheck(BindingPredicate.AllowedMethods(Set(BindingMethod.SpiralBinding, BindingMethod.WireOBinding))) &&
+          BindingCheck(BindingPredicate.MinPages(12)) &&
+          BindingCheck(BindingPredicate.MaxPages(56)),
       reason = LocalizedString(
         "Calendars require Spiral or Wire-O binding with 12–56 pages",
-        "Kalendáře vyžadují spirálovou nebo Wire-O vazbu a 12–56 stran",
-      ),
+        "Kalendáře vyžadují spirálovou nebo Wire-O vazbu a 12–56 stran"
+      )
     ),
 
     // ── 9. Stickers Rules (Vinyl ↔ Large-Format Coupling) ────────────────────
@@ -428,8 +434,8 @@ object SampleRules:
         DimensionCheck(DimensionPredicate.MaxSize(PositiveMm.unsafe(1500), PositiveMm.unsafe(1500))),
       reason = LocalizedString(
         "Sticker dimensions must be between 20×20mm and 1500×1500mm",
-        "Rozměry samolepek musí být mezi 20×20 mm a 1500×1500 mm",
-      ),
+        "Rozměry samolepek musí být mezi 20×20 mm a 1500×1500 mm"
+      )
     ),
 
     perComponent(
@@ -439,8 +445,8 @@ object SampleRules:
       mustHoldComp = largeFormatMethods,
       reason = LocalizedString(
         "Vinyl and clear vinyl stickers require large-format inkjet printing",
-        "Vinylové a čiré samolepky vyžadují velkoformátový inkoustový tisk",
-      ),
+        "Vinylové a čiré samolepky vyžadují velkoformátový inkoustový tisk"
+      )
     ),
 
     perComponent(
@@ -450,8 +456,8 @@ object SampleRules:
       mustHoldComp = HasPrintingMethod(digitalId),
       reason = LocalizedString(
         "Paper adhesive stock stickers use sheet-fed digital printing",
-        "Papírové samolepky se tisknou digitálním archovým tiskem",
-      ),
+        "Papírové samolepky se tisknou digitálním archovým tiskem"
+      )
     ),
 
     // ── 10. Roll-Ups Rules ───────────────────────────────────────────────────
@@ -466,14 +472,14 @@ object SampleRules:
             Dimension2D.unsafeMm(850, 2000),
             Dimension2D.unsafeMm(1000, 2000),
             Dimension2D.unsafeMm(1200, 2000),
-            Dimension2D.unsafeMm(1200, 2400),
+            Dimension2D.unsafeMm(1200, 2400)
           )
         )
       ),
       reason = LocalizedString(
         "Roll-Up banners are available in standard sizes: 85×200, 100×200, 120×200, or 120×240 cm",
-        "Roll-Up bannery jsou dostupné ve standardních rozměrech: 85×200, 100×200, 120×200 nebo 120×240 cm",
-      ),
+        "Roll-Up bannery jsou dostupné ve standardních rozměrech: 85×200, 100×200, 120×200 nebo 120×240 cm"
+      )
     ),
 
     // ── 11. Promotional Categories Rules ─────────────────────────────────────
@@ -485,8 +491,8 @@ object SampleRules:
       mustHoldComp = MaterialIs(polyesterTshirtId) || MaterialIs(cottonPolyBlendId),
       reason = LocalizedString(
         "Sublimation printing on apparel requires polyester or cotton-poly blend fabric",
-        "Sublimační potisk textilu vyžaduje polyesterový nebo směsový materiál",
-      ),
+        "Sublimační potisk textilu vyžaduje polyesterový nebo směsový materiál"
+      )
     ),
 
     specRule(
@@ -496,8 +502,8 @@ object SampleRules:
       mustHold = QuantityCheck(QuantityPredicate.MinQuantity(20)),
       reason = LocalizedString(
         "Screen printing on T-shirts requires a minimum order of 20 pieces",
-        "Sítotisk na trička vyžaduje minimálně 20 kusů",
-      ),
+        "Sítotisk na trička vyžaduje minimálně 20 kusů"
+      )
     ),
 
     perComponent(
@@ -507,8 +513,8 @@ object SampleRules:
       mustHoldComp = MaterialIs(recycledPetBagId) || MaterialIs(nonWovenPpBagId),
       reason = LocalizedString(
         "Sublimation on tote bags requires synthetic rPET or polypropylene material",
-        "Sublimace na tašky vyžaduje syntetický rPET nebo polypropylenový materiál",
-      ),
+        "Sublimace na tašky vyžaduje syntetický rPET nebo polypropylenový materiál"
+      )
     ),
 
     specRule(
@@ -522,14 +528,14 @@ object SampleRules:
             Dimension2D.unsafeMm(37, 37),
             Dimension2D.unsafeMm(44, 44),
             Dimension2D.unsafeMm(58, 58),
-            Dimension2D.unsafeMm(75, 75),
+            Dimension2D.unsafeMm(75, 75)
           )
         )
       ),
       reason = LocalizedString(
         "Pin badges are available in standard diameters: 25, 37, 44, 58, or 75 mm",
-        "Placky jsou dostupné v průměrech: 25, 37, 44, 58 nebo 75 mm",
-      ),
+        "Placky jsou dostupné v průměrech: 25, 37, 44, 58 nebo 75 mm"
+      )
     ),
 
     perComponent(
@@ -539,8 +545,8 @@ object SampleRules:
       mustHoldComp = FinishCategoryCountAtMost(FinishCategory.Assembly, 1),
       reason = LocalizedString(
         "A pin badge can have at most one back attachment mechanism (safety pin, magnet, or bottle opener)",
-        "Placka může mít pouze jeden typ zadního uchycení (špendlík, magnet nebo otvírák)",
-      ),
+        "Placka může mít pouze jeden typ zadního uchycení (špendlík, magnet nebo otvírák)"
+      )
     ),
 
     perComponent(
@@ -550,8 +556,8 @@ object SampleRules:
       mustHoldComp = SurfaceCoatingIs(SurfaceCoating.Glazed),
       reason = LocalizedString(
         "Sublimation on mugs requires a polymer-glazed ceramic or enamel surface",
-        "Sublimace na hrnky vyžaduje glazovaný keramický nebo smaltovaný povrch",
-      ),
+        "Sublimace na hrnky vyžaduje glazovaný keramický nebo smaltovaný povrch"
+      )
     ),
 
     specRule(
@@ -561,12 +567,12 @@ object SampleRules:
       mustHold = QuantityCheck(QuantityPredicate.MinQuantity(6)),
       reason = LocalizedString(
         "Custom mugs require a minimum order of 6 pieces",
-        "Hrnky s potiskem mají minimální odběr 6 kusů",
-      ),
-    ),
+        "Hrnky s potiskem mají minimální odběr 6 kusů"
+      )
+    )
   )
 
   val ruleset: CompatibilityRuleset = CompatibilityRuleset(
     version = Version.unsafe("2026.1"),
-    rules = rules,
+    rules = rules
   )

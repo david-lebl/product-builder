@@ -66,14 +66,19 @@ object SharedCodecs:
     stringOpaque("BlobKey")(raw => Validation.fromEither(BlobKey(raw).left.map(_.message)))(_.value)
   given Schema[MediaType]    = stringOpaque("MediaType")(raw => Validation.fromEither(MediaType(raw)))(_.value)
   given Schema[Sha256Digest] = stringOpaque("Sha256Digest")(Sha256Digest(_))(_.value)
+
   /** A byte count. */
   given Schema[ByteSize] =
     validated("ByteSize", Schema.longSchema)(n =>
       if n >= 0 then Validation.succeed(ByteSize.fromBytes(n)) else Validation.fail(s"Negative byte size: $n")
     )(_.toBytes)
+
   /** By its stable id (`pdf`, `png`, ...). */
   given Schema[FileFormat] =
-    stringOpaque("FileFormat")(raw => Validation.fromOptionWith(s"Unknown file format '$raw'")(FileFormat.fromId(raw)))(_.id)
+    stringOpaque("FileFormat")(raw => Validation.fromOptionWith(s"Unknown file format '$raw'")(FileFormat.fromId(raw)))(
+      _.id
+    )
+
   /** By its HTTP verb (`PUT`, `POST`). */
   given Schema[TransferMethod] =
     stringOpaque("TransferMethod")(raw =>
@@ -91,8 +96,10 @@ object SharedCodecs:
     keyedMap("PrintingMethodId")(PrintingMethodId(_))(_.value)
   given componentKeyMap[V: Schema]: Schema[Map[ComponentKey, V]] = keyedMap("ComponentKey")(ComponentKey(_))(_.value)
   given customerIdMap[V: Schema]: Schema[Map[CustomerId, V]]     = keyedMap("CustomerId")(CustomerId(_))(_.value)
-  given languageMap[V: Schema]: Schema[Map[Language, V]]         = keyedMap("Language")(enumKey("Language", Language.values))(_.toString)
-  given currencyMap[V: Schema]: Schema[Map[Currency, V]]         = keyedMap("Currency")(enumKey("Currency", Currency.values))(_.toString)
+  given languageMap[V: Schema]: Schema[Map[Language, V]]         =
+    keyedMap("Language")(enumKey("Language", Language.values))(_.toString)
+  given currencyMap[V: Schema]: Schema[Map[Currency, V]] =
+    keyedMap("Currency")(enumKey("Currency", Currency.values))(_.toString)
   given speedMap[V: Schema]: Schema[Map[ManufacturingSpeed, V]] =
     keyedMap("ManufacturingSpeed")(enumKey("ManufacturingSpeed", ManufacturingSpeed.values))(_.toString)
   given tierMap[V: Schema]: Schema[Map[CustomerTier, V]] =

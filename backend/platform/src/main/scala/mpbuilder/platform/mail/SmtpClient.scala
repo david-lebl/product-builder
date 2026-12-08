@@ -12,8 +12,10 @@ import java.util.Properties
 enum SmtpSecurity:
   /** Plain connection upgraded with STARTTLS (required) — port 587, the usual submission setup. */
   case StartTls
+
   /** TLS from the first byte ("SMTPS") — port 465. */
   case Tls
+
   /** No encryption — only for a local catcher such as Mailpit (port 1025). */
   case Plain
 
@@ -30,7 +32,7 @@ final case class SmtpConfig(
     username: Option[String] = None,
     password: Option[String] = None,
     /** Connect / read / write timeout. */
-    timeout: Duration = 20.seconds,
+    timeout: Duration = 20.seconds
 ):
   override def toString: String =
     s"SmtpConfig($host:$port, $security, user=${username.getOrElse("-")}, password=${password.fold("-")(_ => "***")})"
@@ -98,8 +100,12 @@ private[mail] object SmtpClient:
       case e: SMTPSendFailedException    => (e.getReturnCode, e)
     }
     val auth = all.exists(_.isInstanceOf[AuthenticationFailedException])
-    val what = Option(reply.fold(ex)(_._2).getMessage).map(_.trim).filter(_.nonEmpty).getOrElse(ex.getClass.getSimpleName)
-    MailError(if auth then s"SMTP authentication failed: $what" else s"SMTP: $what", reply.exists((code, _) => is5xx(code)))
+    val what =
+      Option(reply.fold(ex)(_._2).getMessage).map(_.trim).filter(_.nonEmpty).getOrElse(ex.getClass.getSimpleName)
+    MailError(
+      if auth then s"SMTP authentication failed: $what" else s"SMTP: $what",
+      reply.exists((code, _) => is5xx(code))
+    )
 
   private def is5xx(code: Int): Boolean = code >= 500 && code < 600
 

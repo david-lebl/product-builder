@@ -20,7 +20,7 @@ object DomainBridges:
       configId: ConfigurationId,
       categoryId: CategoryId,
       preset: CategoryPreset,
-      specsOverride: Option[ProductSpecs] = None,
+      specsOverride: Option[ProductSpecs] = None
   ): ConfigureProductCmd =
     ConfigureProductCmd(
       configurationId = configId,
@@ -31,16 +31,16 @@ object DomainBridges:
           materialId = cp.materialId,
           printingMethodId = cp.printingMethodId,
           inkConfiguration = cp.inkConfiguration,
-          finishes = cp.finishes,
+          finishes = cp.finishes
         )
       },
-      specs = specsOverride.getOrElse(preset.defaultSpecs),
+      specs = specsOverride.getOrElse(preset.defaultSpecs)
     )
 
   /** Translates a validated `ConfiguredProduct` from `catalog` into a `PricingSubject` for `pricing`. */
   def toPricingSubject(
       product: ConfiguredProduct,
-      speed: ManufacturingSpeed = ManufacturingSpeed.Standard,
+      speed: ManufacturingSpeed = ManufacturingSpeed.Standard
   ): PricingSubject =
     val pricingComponents = product.components.map { comp =>
       val (stockFormatId, sheetsUsed, cutsPerSheet) = comp.geometry.imposition match
@@ -53,19 +53,19 @@ object DomainBridges:
 
       val pricingFinishes = comp.finishes.map { sf =>
         val (discreteParam, linearMeters) = sf.params match
-          case Some(FinishParams.Scoring(cnt))      => (Some(cnt), None)
-          case Some(FinishParams.Grommets(sp))      => (Some(sp), None)
-          case Some(FinishParams.Perforation(p))    => (Some(p), None)
+          case Some(FinishParams.Scoring(cnt))       => (Some(cnt), None)
+          case Some(FinishParams.Grommets(sp))       => (Some(sp), None)
+          case Some(FinishParams.Perforation(p))     => (Some(p), None)
           case Some(FinishParams.RoundCorners(c, _)) => (Some(c), None)
-          case Some(FinishParams.LinearLength(m))   => (None, Some(m))
-          case _                                    => (None, None)
+          case Some(FinishParams.LinearLength(m))    => (None, Some(m))
+          case _                                     => (None, None)
 
         PricingFinish(
           finishId = sf.id,
           finishTypeKey = sf.finishType.toString,
           sideMultiplier = sf.sideMultiplier,
           discreteParam = discreteParam,
-          linearMeters = linearMeters,
+          linearMeters = linearMeters
         )
       }
 
@@ -82,7 +82,7 @@ object DomainBridges:
         guillotineCutsPerSheet = cutsPerSheet,
         areaPerUnitSqM = comp.geometry.areaPerUnitSqM,
         perimeterPerUnitM = comp.geometry.perimeterPerUnitM,
-        finishes = pricingFinishes,
+        finishes = pricingFinishes
       )
     }
 
@@ -93,13 +93,13 @@ object DomainBridges:
       components = pricingComponents,
       foldKey = product.specs.dimensions.foldTypeOpt.map(_.toString),
       bindingKey = product.specs.binding.map(_.method.toString),
-      speed = speed,
+      speed = speed
     )
 
   /** Freezes a `ConfiguredProduct` into an immutable `ProductSnapshot` for `ordering`. */
   def toProductSnapshot(
       product: ConfiguredProduct,
-      summaryNotes: Option[String] = None,
+      summaryNotes: Option[String] = None
   ): ProductSnapshot =
     mpbuilder.storefront.StorefrontTranslators.toProductSnapshot(product, summaryNotes)
 
@@ -113,18 +113,18 @@ object DomainBridges:
       netAmount = quote.netTotal,
       taxRate = quote.tax.rate,
       taxAmount = quote.tax.taxAmount,
-      grossAmount = quote.grossTotal,
+      grossAmount = quote.grossTotal
     )
 
   /** Derives an automated `PreflightRequirement` for a printable component of a `ConfiguredProduct`. */
   def toPreflightRequirement(
       product: ConfiguredProduct,
-      componentKey: ComponentKey,
+      componentKey: ComponentKey
   ): Option[PreflightRequirement] =
     product.components.find(_.key == componentKey).flatMap { comp =>
       comp.print.map { ps =>
         val isLargeFormat = ps.printingMethod.processType.isLargeFormatInkjet
-        val bleed = product.specs.bleed.getOrElse(mpbuilder.storefront.StorefrontTranslators.defaultBleed(product))
+        val bleed  = product.specs.bleed.getOrElse(mpbuilder.storefront.StorefrontTranslators.defaultBleed(product))
         val minDpi = if isLargeFormat then 150 else 300
         val expectedPages = product.specs.binding match
           case Some(b) if componentKey == ComponentKey.Body =>
@@ -145,7 +145,7 @@ object DomainBridges:
           requiredBleed = bleed,
           minResolutionDpi = minDpi,
           expectedPageCount = expectedPages,
-          allowedColorSpaces = allowedColors,
+          allowedColorSpaces = allowedColors
         )
       }
     }
@@ -157,21 +157,21 @@ object DomainBridges:
       product: ConfiguredProduct,
       speed: ManufacturingSpeed,
       lang: Language = Language.En,
-      customerInstructions: Option[String] = None,
+      customerInstructions: Option[String] = None
   ): ProductionSpec =
     val prodComponents = product.components.map { comp =>
       val printJobOpt = comp.print.map { ps =>
         val stationKind = ps.printingMethod.processType match
-          case PrintingProcessType.Digital           => PrintStationKind.Digital
-          case PrintingProcessType.Offset            => PrintStationKind.Offset
-          case PrintingProcessType.Letterpress       => PrintStationKind.Letterpress
-          case PrintingProcessType.ScreenPrint       => PrintStationKind.ScreenPrint
-          case PrintingProcessType.DTG               => PrintStationKind.DTG
-          case PrintingProcessType.Sublimation       => PrintStationKind.Sublimation
-          case PrintingProcessType.HeatTransfer      => PrintStationKind.DTG
-          case PrintingProcessType.UVCurableInkjet |
-              PrintingProcessType.LatexInkjet |
-              PrintingProcessType.SolventInkjet      => PrintStationKind.LargeFormatInkjet
+          case PrintingProcessType.Digital      => PrintStationKind.Digital
+          case PrintingProcessType.Offset       => PrintStationKind.Offset
+          case PrintingProcessType.Letterpress  => PrintStationKind.Letterpress
+          case PrintingProcessType.ScreenPrint  => PrintStationKind.ScreenPrint
+          case PrintingProcessType.DTG          => PrintStationKind.DTG
+          case PrintingProcessType.Sublimation  => PrintStationKind.Sublimation
+          case PrintingProcessType.HeatTransfer => PrintStationKind.DTG
+          case PrintingProcessType.UVCurableInkjet | PrintingProcessType.LatexInkjet |
+              PrintingProcessType.SolventInkjet =>
+            PrintStationKind.LargeFormatInkjet
 
         val (sheetsToPrint, needsCut) = comp.geometry.imposition match
           case ImpositionResult.SheetImposition(_, _, pps, sheets, _, _) => (sheets, pps > 1)
@@ -182,7 +182,7 @@ object DomainBridges:
           stationKind = stationKind,
           inkNotation = ps.ink.notation,
           sheetsToPrint = sheetsToPrint,
-          requiresGuillotineCut = needsCut,
+          requiresGuillotineCut = needsCut
         )
       }
 
@@ -192,7 +192,7 @@ object DomainBridges:
         key = comp.key,
         materialName = comp.material.name(lang),
         printJob = printJobOpt,
-        finishingOperations = finOps,
+        finishingOperations = finOps
       )
     }
 
@@ -206,7 +206,7 @@ object DomainBridges:
       components = prodComponents,
       hasFolding = product.specs.dimensions.foldTypeOpt.isDefined,
       bindingLabel = product.specs.binding.map(b => s"${b.method} (${b.totalPages}pp)"),
-      customerInstructions = customerInstructions.map(_.trim).filter(_.nonEmpty),
+      customerInstructions = customerInstructions.map(_.trim).filter(_.nonEmpty)
     )
 
   /** Maps a catalog `FinishType` into a manufacturing `FinishingOperation`. */
@@ -235,6 +235,7 @@ object DomainBridges:
   def toDynamicPricingContext(
       snapshot: CapacitySnapshot,
       busyPeriods: List[BusyPeriodMultiplier] = Nil,
-      expressMultiplierCap: BigDecimal = BigDecimal(2),
+      expressMultiplierCap: BigDecimal = BigDecimal(2)
   ): DynamicPricingContext =
-    mpbuilder.pricing.adapters.ManufacturingCapacityBridge.toDynamicPricingContext(snapshot, busyPeriods, expressMultiplierCap)
+    mpbuilder.pricing.adapters.ManufacturingCapacityBridge
+      .toDynamicPricingContext(snapshot, busyPeriods, expressMultiplierCap)

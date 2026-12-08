@@ -49,7 +49,10 @@ private[blob] object ByteChannels:
     var eof = false
     while buf.hasRemaining && !eof do eof = ch.read(buf) < 0
     if buf.position() == 0 then None
-    else Some(Span.fromUnsafe(if buf.hasRemaining then java.util.Arrays.copyOf(buf.array(), buf.position()) else buf.array()))
+    else
+      Some(
+        Span.fromUnsafe(if buf.hasRemaining then java.util.Arrays.copyOf(buf.array(), buf.position()) else buf.array())
+      )
 
   private def writeFully(ch: WritableByteChannel, span: Span[Byte]): Int =
     val buf = ByteBuffer.wrap(span.toArrayUnsafe) // read-only use

@@ -13,11 +13,11 @@ private[catalog] object RuleEngine:
 
   final case class EvaluationOutcome(
       errors: List[CatalogError.RuleViolation],
-      warnings: List[ConfigurationWarning],
+      warnings: List[ConfigurationWarning]
   ):
     def toValidation: Validation[CatalogError, List[ConfigurationWarning]] =
       errors match
-        case Nil => Validation.succeed(warnings)
+        case Nil          => Validation.succeed(warnings)
         case head :: tail =>
           tail.foldLeft(Validation.fail(head): Validation[CatalogError, List[ConfigurationWarning]]) { (acc, err) =>
             acc.zipRight(Validation.fail(err))
@@ -27,27 +27,27 @@ private[catalog] object RuleEngine:
       ruleset: CompatibilityRuleset,
       categoryId: CategoryId,
       components: List[ConfiguredComponent],
-      specs: ProductSpecs,
+      specs: ProductSpecs
   ): EvaluationOutcome =
     val applicable = ruleset.rules.filter { rule =>
       rule.enabled && (rule.scope match
         case RuleScope.Global          => true
-        case RuleScope.Category(catId) => catId == categoryId
-      )
+        case RuleScope.Category(catId) => catId == categoryId)
     }
 
-    val (errs, warns) = applicable.foldLeft((List.empty[CatalogError.RuleViolation], List.empty[ConfigurationWarning])) {
-      case ((eAcc, wAcc), rule) =>
-        val triggered = evalConfig(rule.when, components, Some(specs))
-        if !triggered then (eAcc, wAcc)
-        else
-          val satisfied = evalConfig(rule.mustHold, components, Some(specs))
-          if satisfied then (eAcc, wAcc)
+    val (errs, warns) =
+      applicable.foldLeft((List.empty[CatalogError.RuleViolation], List.empty[ConfigurationWarning])) {
+        case ((eAcc, wAcc), rule) =>
+          val triggered = evalConfig(rule.when, components, Some(specs))
+          if !triggered then (eAcc, wAcc)
           else
-            rule.severity match
-              case RuleSeverity.Error   => (eAcc :+ CatalogError.RuleViolation(rule.id, rule.reason), wAcc)
-              case RuleSeverity.Warning => (eAcc, wAcc :+ ConfigurationWarning(rule.id, rule.reason))
-    }
+            val satisfied = evalConfig(rule.mustHold, components, Some(specs))
+            if satisfied then (eAcc, wAcc)
+            else
+              rule.severity match
+                case RuleSeverity.Error   => (eAcc :+ CatalogError.RuleViolation(rule.id, rule.reason), wAcc)
+                case RuleSeverity.Warning => (eAcc, wAcc :+ ConfigurationWarning(rule.id, rule.reason))
+      }
     EvaluationOutcome(errs, warns)
 
   /** Evaluates whether adding `candidate` finish to a partial component selection violates
@@ -63,7 +63,7 @@ private[catalog] object RuleEngine:
       material: Material,
       printingMethod: Option[PrintingMethod],
       existingFinishes: List[SelectedFinish],
-      candidate: Finish,
+      candidate: Finish
   ): Boolean =
     val dummyGeometry = ComponentGeometry(
       finishedSize = Dimension2D.A4,
@@ -72,23 +72,23 @@ private[catalog] object RuleEngine:
       totalFlatUnits = 1,
       areaPerUnitSqM = Dimension2D.A4.areaSqM,
       perimeterPerUnitM = Dimension2D.A4.perimeterMeters,
-      imposition = ImpositionResult.DiscreteUnit(1),
+      imposition = ImpositionResult.DiscreteUnit(1)
     )
-    val syntheticPrint = printingMethod.map(pm => PrintSpec(pm, InkConfiguration.cmyk4_0))
+    val syntheticPrint    = printingMethod.map(pm => PrintSpec(pm, InkConfiguration.cmyk4_0))
     val candidateSelected = SelectedFinish(
       finish = candidate,
       appliedSide = candidate.sidePolicy match
         case FinishSidePolicy.Fixed(s)            => Some(s)
         case FinishSidePolicy.Selectable(_, dflt) => Some(dflt)
         case FinishSidePolicy.NotApplicable       => None,
-      params = None,
+      params = None
     )
     val syntheticComp = ConfiguredComponent(
       key = componentKey,
       material = material,
       print = syntheticPrint,
       finishes = existingFinishes :+ candidateSelected,
-      geometry = dummyGeometry,
+      geometry = dummyGeometry
     )
 
     val applicableErrorRules = ruleset.rules.filter { rule =>
@@ -112,7 +112,7 @@ private[catalog] object RuleEngine:
       categoryId: CategoryId,
       componentKey: ComponentKey,
       material: Material,
-      printingMethod: Option[PrintingMethod],
+      printingMethod: Option[PrintingMethod]
   ): Map[FinishType, BigDecimal] =
     val dummyGeometry = ComponentGeometry(
       finishedSize = Dimension2D.A4,
@@ -121,15 +121,15 @@ private[catalog] object RuleEngine:
       totalFlatUnits = 1,
       areaPerUnitSqM = Dimension2D.A4.areaSqM,
       perimeterPerUnitM = Dimension2D.A4.perimeterMeters,
-      imposition = ImpositionResult.DiscreteUnit(1),
+      imposition = ImpositionResult.DiscreteUnit(1)
     )
     val syntheticPrint = printingMethod.map(pm => PrintSpec(pm, InkConfiguration.cmyk4_0))
-    val syntheticComp = ConfiguredComponent(
+    val syntheticComp  = ConfiguredComponent(
       key = componentKey,
       material = material,
       print = syntheticPrint,
       finishes = Nil,
-      geometry = dummyGeometry,
+      geometry = dummyGeometry
     )
 
     val applicableErrorRules = ruleset.rules.filter { rule =>
@@ -156,20 +156,20 @@ private[catalog] object RuleEngine:
 
   private def extractFinishParamCaps(
       pred: ConfigPredicate,
-      comp: ConfiguredComponent,
+      comp: ConfiguredComponent
   ): List[(FinishType, BigDecimal)] =
     pred match
       case ConfigPredicate.ForAllComponents(cp) => extractFinishParamCapsComp(cp, comp)
       case ConfigPredicate.ExistsComponent(cp)  => extractFinishParamCapsComp(cp, comp)
       case ConfigPredicate.ForComponent(k, cp)  =>
         if k == comp.key then extractFinishParamCapsComp(cp, comp) else Nil
-      case ConfigPredicate.And(l, r)            =>
+      case ConfigPredicate.And(l, r) =>
         extractFinishParamCaps(l, comp) ++ extractFinishParamCaps(r, comp)
-      case _                                    => Nil
+      case _ => Nil
 
   private def extractFinishParamCapsComp(
       cp: ComponentPredicate,
-      comp: ConfiguredComponent,
+      comp: ConfiguredComponent
   ): List[(FinishType, BigDecimal)] =
     cp match
       case ComponentPredicate.FinishParamMax(ft, maxVal) => List(ft -> maxVal)
@@ -179,7 +179,7 @@ private[catalog] object RuleEngine:
         if evalComponent(stripFinishPresenceComp(guard), comp) then extractFinishParamCapsComp(rhs, comp) else Nil
       case ComponentPredicate.Or(lhs, ComponentPredicate.Not(guard)) =>
         if evalComponent(stripFinishPresenceComp(guard), comp) then extractFinishParamCapsComp(lhs, comp) else Nil
-      case _                                             => Nil
+      case _ => Nil
 
   private def stripFinishPresence(pred: ConfigPredicate): ConfigPredicate =
     pred match
@@ -192,16 +192,17 @@ private[catalog] object RuleEngine:
   private def stripFinishPresenceComp(cp: ComponentPredicate): ComponentPredicate =
     cp match
       case _: ComponentPredicate.HasFinish | _: ComponentPredicate.HasFinishType => ComponentPredicate.AnyComponent
-      case ComponentPredicate.And(l, r) => ComponentPredicate.And(stripFinishPresenceComp(l), stripFinishPresenceComp(r))
-      case other                        => other
+      case ComponentPredicate.And(l, r)                                          =>
+        ComponentPredicate.And(stripFinishPresenceComp(l), stripFinishPresenceComp(r))
+      case other => other
 
   private def evalConfig(
       pred: ConfigPredicate,
       components: List[ConfiguredComponent],
-      specsOpt: Option[ProductSpecs],
+      specsOpt: Option[ProductSpecs]
   ): Boolean =
     pred match
-      case ConfigPredicate.Always => true
+      case ConfigPredicate.Always               => true
       case ConfigPredicate.ForAllComponents(cp) =>
         components.forall(evalComponent(cp, _))
       case ConfigPredicate.ExistsComponent(cp) =>
@@ -225,16 +226,16 @@ private[catalog] object RuleEngine:
 
   private def evalComponent(pred: ComponentPredicate, comp: ConfiguredComponent): Boolean =
     pred match
-      case ComponentPredicate.AnyComponent => true
-      case ComponentPredicate.KeyIs(k)     => comp.key == k
-      case ComponentPredicate.MaterialIs(id) => comp.material.id == id
-      case ComponentPredicate.MaterialFamilyIs(f) => comp.material.family == f
-      case ComponentPredicate.SurfaceCoatingIs(c) => comp.material.surfaceCoating == c
-      case ComponentPredicate.HasMaterialProperty(p) => comp.material.properties.contains(p)
-      case ComponentPredicate.MinGrammage(min) => comp.material.weight.grammageGsm.exists(_ >= min)
-      case ComponentPredicate.MaxGrammage(max) => comp.material.weight.grammageGsm.exists(_ <= max)
-      case ComponentPredicate.HasFinish(id) => comp.finishes.exists(_.id == id)
-      case ComponentPredicate.HasFinishType(ft) => comp.finishes.exists(_.finishType == ft)
+      case ComponentPredicate.AnyComponent                        => true
+      case ComponentPredicate.KeyIs(k)                            => comp.key == k
+      case ComponentPredicate.MaterialIs(id)                      => comp.material.id == id
+      case ComponentPredicate.MaterialFamilyIs(f)                 => comp.material.family == f
+      case ComponentPredicate.SurfaceCoatingIs(c)                 => comp.material.surfaceCoating == c
+      case ComponentPredicate.HasMaterialProperty(p)              => comp.material.properties.contains(p)
+      case ComponentPredicate.MinGrammage(min)                    => comp.material.weight.grammageGsm.exists(_ >= min)
+      case ComponentPredicate.MaxGrammage(max)                    => comp.material.weight.grammageGsm.exists(_ <= max)
+      case ComponentPredicate.HasFinish(id)                       => comp.finishes.exists(_.id == id)
+      case ComponentPredicate.HasFinishType(ft)                   => comp.finishes.exists(_.finishType == ft)
       case ComponentPredicate.FinishCategoryCountAtMost(cat, max) =>
         comp.finishes.count(_.finishType.category == cat) <= max
       case ComponentPredicate.FinishParamMax(ft, maxVal) =>
@@ -269,9 +270,9 @@ private[catalog] object RuleEngine:
   private def evalDimension(pred: DimensionPredicate, dims: ProductDimensions): Boolean =
     val box = dims.finishedBoundingBox
     pred match
-      case DimensionPredicate.MinSize(minW, minH) => box.width >= minW && box.height >= minH
-      case DimensionPredicate.MaxSize(maxW, maxH) => box.width <= maxW && box.height <= maxH
-      case DimensionPredicate.IsSquare            => box.isSquare
+      case DimensionPredicate.MinSize(minW, minH)        => box.width >= minW && box.height >= minH
+      case DimensionPredicate.MaxSize(maxW, maxH)        => box.width <= maxW && box.height <= maxH
+      case DimensionPredicate.IsSquare                   => box.isSquare
       case DimensionPredicate.AllowedExactSizes(allowed) =>
         allowed.contains(box) || allowed.contains(box.rotated)
 
@@ -299,8 +300,8 @@ private[catalog] object RuleEngine:
       case FoldPredicate.FoldIs(ft)            => foldOpt.contains(ft)
 
   private def mentionsSpec(p: ConfigPredicate): Boolean = p match
-    case _: ConfigPredicate.DimensionCheck | _: ConfigPredicate.QuantityCheck |
-        _: ConfigPredicate.BindingCheck | _: ConfigPredicate.FoldCheck =>
+    case _: ConfigPredicate.DimensionCheck | _: ConfigPredicate.QuantityCheck | _: ConfigPredicate.BindingCheck |
+        _: ConfigPredicate.FoldCheck =>
       true
     case ConfigPredicate.And(l, r) => mentionsSpec(l) || mentionsSpec(r)
     case ConfigPredicate.Or(l, r)  => mentionsSpec(l) || mentionsSpec(r)

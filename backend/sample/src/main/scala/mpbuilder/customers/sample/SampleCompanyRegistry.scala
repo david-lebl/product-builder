@@ -10,15 +10,28 @@ import mpbuilder.shared.*
   */
 object SampleCompanyRegistry:
 
-  private def company(ico: String, name: String, vat: Boolean, street: String, city: String, postal: String, active: Boolean = true) =
+  private def company(
+      ico: String,
+      name: String,
+      vat: Boolean,
+      street: String,
+      city: String,
+      postal: String,
+      active: Boolean = true
+  ) =
     RegisteredCompany(
       registrationNumber = NonEmptyString.unsafe(ico),
       legalName = NonEmptyString.unsafe(name),
       vatId = Option.when(vat)(NonEmptyString.unsafe(s"CZ$ico")),
       address = Some(
-        Address(NonEmptyString.unsafe(street), NonEmptyString.unsafe(city), NonEmptyString.unsafe(postal), NonEmptyString.unsafe("CZ"))
+        Address(
+          NonEmptyString.unsafe(street),
+          NonEmptyString.unsafe(city),
+          NonEmptyString.unsafe(postal),
+          NonEmptyString.unsafe("CZ")
+        )
       ),
-      active = active,
+      active = active
     )
 
   /** Companies that are in the registry but not (yet) customers of the shop. */
@@ -26,7 +39,7 @@ object SampleCompanyRegistry:
     company("28991125", "Atelier Nova s.r.o.", vat = true, "Korunní 2569/108", "Praha 10", "10100"),
     company("12345628", "Tiskárna U Mostu s.r.o.", vat = true, "Mostecká 21", "Brno", "60200"),
     company("12345610", "Kavárna Pod Lípou", vat = false, "Lipová 3", "Olomouc", "77900"),
-    company("11009918", "Zaniklá Reklama s.r.o.", vat = true, "Krátká 1", "Plzeň", "30100", active = false),
+    company("11009918", "Zaniklá Reklama s.r.o.", vat = true, "Krátká 1", "Plzeň", "30100", active = false)
   )
 
   val companies: List[RegisteredCompany] =

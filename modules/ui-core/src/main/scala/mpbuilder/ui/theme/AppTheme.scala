@@ -33,39 +33,39 @@ object AppTheme:
       t.color
 
     // Surfaces
-    val canvas: Color         = token("canvas", "#F6F7FB", "#0B0F19")
-    val surface: Color        = token("surface", "#FFFFFF", "#111827")
-    val surfaceAlt: Color     = token("surface-alt", "#F3F5F9", "#161F31")
-    val surfaceHover: Color   = token("surface-hover", "#ECEFF5", "#1E293B")
-    val border: Color         = token("border", "#E3E7EE", "#232E42")
-    val borderStrong: Color   = token("border-strong", "#CBD2DD", "#334155")
+    val canvas: Color       = token("canvas", "#F6F7FB", "#0B0F19")
+    val surface: Color      = token("surface", "#FFFFFF", "#111827")
+    val surfaceAlt: Color   = token("surface-alt", "#F3F5F9", "#161F31")
+    val surfaceHover: Color = token("surface-hover", "#ECEFF5", "#1E293B")
+    val border: Color       = token("border", "#E3E7EE", "#232E42")
+    val borderStrong: Color = token("border-strong", "#CBD2DD", "#334155")
     // Text
-    val ink: Color            = token("ink", "#0F172A", "#E6EAF1")
-    val inkSecondary: Color   = token("ink-secondary", "#475569", "#B3BECD")
-    val inkMuted: Color       = token("ink-muted", "#64748B", "#8592A6")
+    val ink: Color          = token("ink", "#0F172A", "#E6EAF1")
+    val inkSecondary: Color = token("ink-secondary", "#475569", "#B3BECD")
+    val inkMuted: Color     = token("ink-muted", "#64748B", "#8592A6")
     // Brand (indigo)
-    val brand: Color          = token("brand", "#4F46E5", "#6366F1")
-    val brandHover: Color     = token("brand-hover", "#4338CA", "#7C83F7")
-    val brandSoft: Color      = token("brand-soft", "#EEF2FF", "rgba(99, 102, 241, 0.16)")
-    val brandBorder: Color    = token("brand-border", "#C7D2FE", "rgba(129, 140, 248, 0.40)")
-    val brandDark: Color      = token("brand-ink", "#3730A3", "#C7D2FE")
+    val brand: Color       = token("brand", "#4F46E5", "#6366F1")
+    val brandHover: Color  = token("brand-hover", "#4338CA", "#7C83F7")
+    val brandSoft: Color   = token("brand-soft", "#EEF2FF", "rgba(99, 102, 241, 0.16)")
+    val brandBorder: Color = token("brand-border", "#C7D2FE", "rgba(129, 140, 248, 0.40)")
+    val brandDark: Color   = token("brand-ink", "#3730A3", "#C7D2FE")
     // Semantic
-    val emerald: Color        = token("emerald", "#059669", "#10B981")
-    val emeraldSoft: Color    = token("emerald-soft", "#ECFDF5", "rgba(16, 185, 129, 0.14)")
-    val emeraldBorder: Color  = token("emerald-border", "#A7F3D0", "rgba(16, 185, 129, 0.36)")
-    val emeraldInk: Color     = token("emerald-ink", "#065F46", "#6EE7B7")
-    val amber: Color          = token("amber", "#D97706", "#F59E0B")
-    val amberSoft: Color      = token("amber-soft", "#FFFBEB", "rgba(245, 158, 11, 0.14)")
-    val amberBorder: Color    = token("amber-border", "#FDE68A", "rgba(245, 158, 11, 0.36)")
-    val amberInk: Color       = token("amber-ink", "#92400E", "#FCD34D")
-    val rose: Color           = token("rose", "#DC2626", "#EF4444")
-    val roseSoft: Color       = token("rose-soft", "#FEF2F2", "rgba(239, 68, 68, 0.14)")
-    val roseBorder: Color     = token("rose-border", "#FECACA", "rgba(239, 68, 68, 0.38)")
-    val roseInk: Color        = token("rose-ink", "#991B1B", "#FCA5A5")
-    val violet: Color         = token("violet", "#7C3AED", "#A78BFA")
-    val violetSoft: Color     = token("violet-soft", "#F5F3FF", "rgba(139, 92, 246, 0.16)")
-    val sky: Color            = token("sky", "#0284C7", "#38BDF8")
-    val skySoft: Color        = token("sky-soft", "#F0F9FF", "rgba(14, 165, 233, 0.14)")
+    val emerald: Color       = token("emerald", "#059669", "#10B981")
+    val emeraldSoft: Color   = token("emerald-soft", "#ECFDF5", "rgba(16, 185, 129, 0.14)")
+    val emeraldBorder: Color = token("emerald-border", "#A7F3D0", "rgba(16, 185, 129, 0.36)")
+    val emeraldInk: Color    = token("emerald-ink", "#065F46", "#6EE7B7")
+    val amber: Color         = token("amber", "#D97706", "#F59E0B")
+    val amberSoft: Color     = token("amber-soft", "#FFFBEB", "rgba(245, 158, 11, 0.14)")
+    val amberBorder: Color   = token("amber-border", "#FDE68A", "rgba(245, 158, 11, 0.36)")
+    val amberInk: Color      = token("amber-ink", "#92400E", "#FCD34D")
+    val rose: Color          = token("rose", "#DC2626", "#EF4444")
+    val roseSoft: Color      = token("rose-soft", "#FEF2F2", "rgba(239, 68, 68, 0.14)")
+    val roseBorder: Color    = token("rose-border", "#FECACA", "rgba(239, 68, 68, 0.38)")
+    val roseInk: Color       = token("rose-ink", "#991B1B", "#FCA5A5")
+    val violet: Color        = token("violet", "#7C3AED", "#A78BFA")
+    val violetSoft: Color    = token("violet-soft", "#F5F3FF", "rgba(139, 92, 246, 0.16)")
+    val sky: Color           = token("sky", "#0284C7", "#38BDF8")
+    val skySoft: Color       = token("sky-soft", "#F0F9FF", "rgba(14, 165, 233, 0.14)")
     // Customer tiers
     val silverBg: Color       = token("silver-bg", "#E0F2FE", "rgba(14, 165, 233, 0.16)")
     val silverBorder: Color   = token("silver-border", "#7DD3FC", "rgba(56, 189, 248, 0.42)")
@@ -77,15 +77,15 @@ object AppTheme:
     val platinumBorder: Color = token("platinum-border", "#C4B5FD", "rgba(192, 132, 252, 0.42)")
     val platinumInk: Color    = token("platinum-ink", "#6D28D9", "#D8B4FE")
     // Overlays, glass & elevation
-    val backdrop: Color       = token("backdrop", "rgba(15, 23, 42, 0.42)", "rgba(2, 6, 23, 0.66)")
-    val glassHeader: Color    = token("glass", "rgba(255, 255, 255, 0.82)", "rgba(11, 15, 25, 0.78)")
-    val shadowSubtle: Color   = token("shadow-sm", "rgba(15, 23, 42, 0.06)", "rgba(0, 0, 0, 0.30)")
-    val shadowMedium: Color   = token("shadow-md", "rgba(15, 23, 42, 0.10)", "rgba(0, 0, 0, 0.42)")
-    val shadowStrong: Color   = token("shadow-lg", "rgba(15, 23, 42, 0.18)", "rgba(0, 0, 0, 0.60)")
-    val focusRing: Color      = token("focus-ring", "rgba(79, 70, 229, 0.28)", "rgba(129, 140, 248, 0.45)")
+    val backdrop: Color     = token("backdrop", "rgba(15, 23, 42, 0.42)", "rgba(2, 6, 23, 0.66)")
+    val glassHeader: Color  = token("glass", "rgba(255, 255, 255, 0.82)", "rgba(11, 15, 25, 0.78)")
+    val shadowSubtle: Color = token("shadow-sm", "rgba(15, 23, 42, 0.06)", "rgba(0, 0, 0, 0.30)")
+    val shadowMedium: Color = token("shadow-md", "rgba(15, 23, 42, 0.10)", "rgba(0, 0, 0, 0.42)")
+    val shadowStrong: Color = token("shadow-lg", "rgba(15, 23, 42, 0.18)", "rgba(0, 0, 0, 0.60)")
+    val focusRing: Color    = token("focus-ring", "rgba(79, 70, 229, 0.28)", "rgba(129, 140, 248, 0.45)")
     // Inverse surfaces (toasts, tooltips) stay dark-on-light in both themes
-    val inverseBg: Color      = token("inverse-bg", "#0F172A", "#1E293B")
-    val inverseInk: Color     = token("inverse-ink", "#F8FAFC", "#F8FAFC")
+    val inverseBg: Color  = token("inverse-bg", "#0F172A", "#1E293B")
+    val inverseInk: Color = token("inverse-ink", "#F8FAFC", "#F8FAFC")
 
     /** All themable tokens, in declaration order. */
     lazy val tokens: List[Token] = registry.toList
@@ -101,14 +101,14 @@ object AppTheme:
 
   // ── Shared Inline Style Helpers ────────────────────────────────────────────
 
-  val stackXs: Style   = Style.column.gap(4.px)
-  val stackSm: Style   = Style.column.gap(8.px)
-  val stackMd: Style   = Style.column.gap(16.px)
-  val stackLg: Style   = Style.column.gap(24.px)
-  val rowXs: Style     = Style.row.gap(6.px).align(Alignment.center)
-  val rowSm: Style     = Style.row.gap(8.px).align(Alignment.center)
-  val rowMd: Style     = Style.row.gap(12.px).align(Alignment.center)
-  val rowWrap: Style   = Style.row.gap(8.px).flexWrap(FlexWrap.wrap).align(Alignment.center)
+  val stackXs: Style    = Style.column.gap(4.px)
+  val stackSm: Style    = Style.column.gap(8.px)
+  val stackMd: Style    = Style.column.gap(16.px)
+  val stackLg: Style    = Style.column.gap(24.px)
+  val rowXs: Style      = Style.row.gap(6.px).align(Alignment.center)
+  val rowSm: Style      = Style.row.gap(8.px).align(Alignment.center)
+  val rowMd: Style      = Style.row.gap(12.px).align(Alignment.center)
+  val rowWrap: Style    = Style.row.gap(8.px).flexWrap(FlexWrap.wrap).align(Alignment.center)
   val rowBetween: Style = Style.row.justify(Justification.spaceBetween).align(Alignment.center).gap(12.px)
 
   val labelStyle: Style =
@@ -129,7 +129,8 @@ object AppTheme:
 
   /** Hides content visually while keeping it in the accessibility tree (screen-reader label). */
   val visuallyHidden: Style =
-    Style.position(Position.absolute)
+    Style
+      .position(Position.absolute)
       .width(1.px)
       .height(1.px)
       .padding(0.px)
@@ -148,7 +149,9 @@ object AppTheme:
 
   /** Inter (loaded by the host page) with a native system-UI fallback, so embeds without the web font still look crisp. */
   val fontStack: FontFamily =
-    FontFamily.Custom("\"Inter\", \"InterVariable\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif")
+    FontFamily.Custom(
+      "\"Inter\", \"InterVariable\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+    )
 
   val monoStack: FontFamily =
     FontFamily.Custom("ui-monospace, \"SF Mono\", SFMono-Regular, Menlo, Consolas, monospace")
@@ -162,33 +165,37 @@ object AppTheme:
       .vars(Palette.tokens.map(t => t.cssVar -> t.light)*)
       .scopedVars(Selector.data("theme", "dark"), darkPairs*)
       .media(Stylesheet.MediaQuery.prefersDark)(
-        Stylesheet.scopedVars(Selector.data("theme", "system"), darkPairs*),
+        Stylesheet.scopedVars(Selector.data("theme", "system"), darkPairs*)
       )
 
   // ── Motion ─────────────────────────────────────────────────────────────────
 
   val motionStylesheet: Stylesheet =
     Stylesheet
-      .keyframes("mp-fade-in", Stylesheet.Keyframe.from -> Style.opacity(0.0), Stylesheet.Keyframe.to -> Style.opacity(1.0))
+      .keyframes(
+        "mp-fade-in",
+        Stylesheet.Keyframe.from -> Style.opacity(0.0),
+        Stylesheet.Keyframe.to   -> Style.opacity(1.0)
+      )
       .keyframes(
         "mp-rise-in",
         Stylesheet.Keyframe.from -> Style.opacity(0.0).translate(0.px, 10.px),
-        Stylesheet.Keyframe.to   -> Style.opacity(1.0).translate(0.px, 0.px),
+        Stylesheet.Keyframe.to   -> Style.opacity(1.0).translate(0.px, 0.px)
       )
       .keyframes(
         "mp-slide-in-right",
         Stylesheet.Keyframe.from -> Style.opacity(0.6).translate(32.px, 0.px),
-        Stylesheet.Keyframe.to   -> Style.opacity(1.0).translate(0.px, 0.px),
+        Stylesheet.Keyframe.to   -> Style.opacity(1.0).translate(0.px, 0.px)
       )
       .keyframes(
         "mp-slide-up",
         Stylesheet.Keyframe.from -> Style.opacity(0.4).translate(0.px, 48.px),
-        Stylesheet.Keyframe.to   -> Style.opacity(1.0).translate(0.px, 0.px),
+        Stylesheet.Keyframe.to   -> Style.opacity(1.0).translate(0.px, 0.px)
       )
       .keyframes(
         "mp-drop-in",
         Stylesheet.Keyframe.from -> Style.opacity(0.0).translate(0.px, (-6).px),
-        Stylesheet.Keyframe.to   -> Style.opacity(1.0).translate(0.px, 0.px),
+        Stylesheet.Keyframe.to   -> Style.opacity(1.0).translate(0.px, 0.px)
       )
 
   // ── Loading: skeleton placeholders & network progress bar ────────────────
@@ -206,18 +213,46 @@ object AppTheme:
       .rule("mp-skel-cell", Style.column.gap(6.px).align(Alignment.center).width(100.pct).padding(10.px, 6.px))
       .rule(
         "mp-net-bar",
-        Style.position(Position.fixed).top(0.px).left(0.px).right(0.px).height(3.px).zIndex(1000).overflow(Overflow.hidden)
+        Style
+          .position(Position.fixed)
+          .top(0.px)
+          .left(0.px)
+          .right(0.px)
+          .height(3.px)
+          .zIndex(1000)
+          .overflow(Overflow.hidden)
           .bg(brandSoft)
           .animation("mp-fade-in", 200, Easing.easeOut)
-          .animationDelay(150),
+          .animationDelay(150)
       )
       .rule("mp-net-bar-fill", Style.height(100.pct).width(40.pct).bg(brand).rounded(0.px, 3.px, 3.px, 0.px))
       // File upload progress (drop zones): determinate fill width set inline; the indeterminate sweep is in documentCss.
-      .rule("mp-upload-status", Style.column.gap(6.px).width(100.pct).padding(8.px, 10.px).rounded(10.px).bg(surface).border(1.px, Palette.border))
-      .rule("mp-upload-track", Style.width(100.pct).height(6.px).rounded(999.px).bg(brandSoft).overflow(Overflow.hidden).position(Position.relative))
+      .rule(
+        "mp-upload-status",
+        Style.column
+          .gap(6.px)
+          .width(100.pct)
+          .padding(8.px, 10.px)
+          .rounded(10.px)
+          .bg(surface)
+          .border(1.px, Palette.border)
+      )
+      .rule(
+        "mp-upload-track",
+        Style
+          .width(100.pct)
+          .height(6.px)
+          .rounded(999.px)
+          .bg(brandSoft)
+          .overflow(Overflow.hidden)
+          .position(Position.relative)
+      )
       .rule("mp-upload-fill", Style.height(100.pct).bg(brand).rounded(999.px))
       .rule("mp-upload-fill-indeterminate", Style.width(40.pct))
-      .rule("mp-upload-preview", Style.width(40.px).height(40.px).minWidth(40.px).rounded(6.px).border(1.px, Palette.border).flexShrink(0.0))
+      .rule(
+        "mp-upload-preview",
+        Style.width(40.px).height(40.px).minWidth(40.px).rounded(6.px).border(1.px, Palette.border).flexShrink(0.0)
+      )
 
   val coreStylesheet: Stylesheet =
     themeStylesheet ++ motionStylesheet ++ loadingStylesheet ++ Stylesheet
@@ -230,7 +265,7 @@ object AppTheme:
           .color(ink)
           .fontFamily(fontStack)
           .fontSize(15.px)
-          .lineHeight(1.55),
+          .lineHeight(1.55)
       )
       .rule(
         "mp-calc-root",
@@ -243,7 +278,7 @@ object AppTheme:
           .rounded(16.px)
           .border(1.px, border)
           .padding(20.px)
-          .gap(20.px),
+          .gap(20.px)
       )
       .rule(
         "mp-container",
@@ -251,21 +286,22 @@ object AppTheme:
           .width(100.pct)
           .maxWidth(1240.px)
           .margin(0.px, Length.Auto)
-          .padding(0.px, 24.px),
+          .padding(0.px, 24.px)
       )
       .rule(
         "mp-main",
-        Style.padding(28.px, 24.px, 56.px, 24.px).flexGrow(1.0),
+        Style.padding(28.px, 24.px, 56.px, 24.px).flexGrow(1.0)
       )
       // Sticky Header
       .rule(
         "mp-header",
-        Style.position(Position.sticky)
+        Style
+          .position(Position.sticky)
           .top(0.px)
           .zIndex(40)
           .width(100.pct)
           .bg(glassHeader)
-          .borderBottom(1.px, border),
+          .borderBottom(1.px, border)
       )
       .rule(
         "mp-header-inner",
@@ -277,15 +313,15 @@ object AppTheme:
           .minHeight(64.px)
           .align(Alignment.center)
           .justify(Justification.spaceBetween)
-          .gap(16.px),
+          .gap(16.px)
       )
       .rule(
         "mp-desktop-nav",
-        Style.row.gap(4.px).align(Alignment.center),
+        Style.row.gap(4.px).align(Alignment.center)
       )
       .rule(
         "mp-mobile-only",
-        Style.displayNone,
+        Style.displayNone
       )
       .rule(
         "mp-mobile-menu",
@@ -296,7 +332,7 @@ object AppTheme:
           .padding(12.px, 20.px)
           .gap(8.px)
           .maxHeight(80.vh)
-          .overflowY(Overflow.auto),
+          .overflowY(Overflow.auto)
       )
       // Hero Banner
       .rule(
@@ -305,15 +341,20 @@ object AppTheme:
           .width(100.pct)
           .padding(44.px, 40.px)
           .rounded(24.px)
-          .bgGradient(GradientDirection.toBottomRight, (brandDeep, 0.pct), (brandStatic, 55.pct), (violetStatic, 100.pct))
+          .bgGradient(
+            GradientDirection.toBottomRight,
+            (brandDeep, 0.pct),
+            (brandStatic, 55.pct),
+            (violetStatic, 100.pct)
+          )
           .color(Color.white)
           .gap(16.px)
           .overflow(Overflow.hidden)
-          .shadow(0.px, 18.px, 40.px, (-12).px, Color.rgba(79, 70, 229, 0.45)),
+          .shadow(0.px, 18.px, 40.px, (-12).px, Color.rgba(79, 70, 229, 0.45))
       )
       .rule(
         "mp-hero-title",
-        Style.fontSize(36.px).fontWeight(FontWeight.w800).lineHeight(1.15).letterSpacing((-0.6).px).color(Color.white),
+        Style.fontSize(36.px).fontWeight(FontWeight.w800).lineHeight(1.15).letterSpacing((-0.6).px).color(Color.white)
       )
       // Cards & Grids (responsive flex grids)
       .rule(
@@ -324,7 +365,7 @@ object AppTheme:
           .rounded(16.px)
           .padding(20.px)
           .gap(14.px)
-          .shadow(0.px, 1.px, 2.px, 0.px, shadowSubtle),
+          .shadow(0.px, 1.px, 2.px, 0.px, shadowSubtle)
       )
       .rule(
         "mp-card-product",
@@ -342,21 +383,23 @@ object AppTheme:
           .shadow(0.px, 1.px, 2.px, 0.px, shadowSubtle)
           .cursor(Cursor.pointer)
           .transition(TransitionProperty.all, 180, Easing.easeOut)
-          .hover(Style.borderColor(brandBorder).translate(0.px, (-3).px).shadow(0.px, 14.px, 30.px, (-8).px, shadowMedium)),
+          .hover(
+            Style.borderColor(brandBorder).translate(0.px, (-3).px).shadow(0.px, 14.px, 30.px, (-8).px, shadowMedium)
+          )
       )
       .rule(
         "mp-card-grid",
         Style.row
           .flexWrap(FlexWrap.wrap)
           .gap(18.px)
-          .align(Alignment.stretch),
+          .align(Alignment.stretch)
       )
       .rule(
         "mp-option-grid",
         Style.row
           .flexWrap(FlexWrap.wrap)
           .gap(10.px)
-          .align(Alignment.stretch),
+          .align(Alignment.stretch)
       )
       .rule(
         "mp-option-card",
@@ -373,7 +416,7 @@ object AppTheme:
           .textAlign(TextAlign.left)
           .color(ink)
           .transition(TransitionProperty.all, 140, Easing.easeOut)
-          .hover(Style.borderColor(brandBorder).bg(surfaceAlt)),
+          .hover(Style.borderColor(brandBorder).bg(surfaceAlt))
       )
       .rule(
         "mp-option-card-active",
@@ -389,7 +432,7 @@ object AppTheme:
           .cursor(Cursor.pointer)
           .textAlign(TextAlign.left)
           .color(ink)
-          .shadow(0.px, 0.px, 0.px, 3.px, focusRing),
+          .shadow(0.px, 0.px, 0.px, 3.px, focusRing)
       )
       // Rich searchable Combo Box (material picker)
       .rule("mp-combo", Style.position(Position.relative).width(100.pct))
@@ -407,36 +450,39 @@ object AppTheme:
           .cursor(Cursor.pointer)
           .textAlign(TextAlign.left)
           .transition(TransitionProperty.all, 120, Easing.easeOut)
-          .hover(Style.borderColor(brandBorder).bg(surfaceAlt)),
+          .hover(Style.borderColor(brandBorder).bg(surfaceAlt))
       )
       .rule(
         "mp-combo-open",
-        Style.position(Position.relative)
+        Style
+          .position(Position.relative)
           .zIndex(60)
           .column
           .width(100.pct)
           .rounded(12.px)
           .border(1.px, brand)
           .bg(surface)
-          .shadow(0.px, 0.px, 0.px, 3.px, focusRing),
+          .shadow(0.px, 0.px, 0.px, 3.px, focusRing)
       )
       .rule(
         "mp-combo-search",
-        Style.row.align(Alignment.center).gap(8.px).padding(4.px, 6.px, 4.px, 12.px),
+        Style.row.align(Alignment.center).gap(8.px).padding(4.px, 6.px, 4.px, 12.px)
       )
       .rule(
         "mp-combo-input",
-        Style.flexGrow(1.0)
+        Style
+          .flexGrow(1.0)
           .minWidth(0.px)
           .padding(8.px, 0.px)
           .border(0.px, BorderStyle.none, Color.transparent)
           .bg(Color.transparent)
           .color(ink)
-          .fontSize(14.px),
+          .fontSize(14.px)
       )
       .rule(
         "mp-combo-panel",
-        Style.position(Position.absolute)
+        Style
+          .position(Position.absolute)
           .top(100.pct)
           .left(0.px)
           .right(0.px)
@@ -448,17 +494,18 @@ object AppTheme:
           .rounded(12.px)
           .overflow(Overflow.hidden)
           .animation("mp-drop-in", 140, Easing.easeOut)
-          .shadow(0.px, 18.px, 40.px, (-8).px, shadowStrong),
+          .shadow(0.px, 18.px, 40.px, (-8).px, shadowStrong)
       )
       .rule("mp-combo-scroll", Style.column.maxHeight(360.px).overflowY(Overflow.auto).padding(4.px))
       .rule(
         "mp-combo-group",
-        Style.padding(10.px, 10.px, 4.px, 10.px)
+        Style
+          .padding(10.px, 10.px, 4.px, 10.px)
           .fontSize(11.px)
           .fontWeight(FontWeight.w800)
           .letterSpacing(0.5.px)
           .textTransform(TextTransform.uppercase)
-          .color(inkMuted),
+          .color(inkMuted)
       )
       .rule(
         "mp-combo-option",
@@ -473,7 +520,7 @@ object AppTheme:
           .color(ink)
           .cursor(Cursor.pointer)
           .textAlign(TextAlign.left)
-          .hover(Style.bg(surfaceAlt)),
+          .hover(Style.bg(surfaceAlt))
       )
       .rule("mp-combo-option-active", Style.bg(surfaceHover).hover(Style.bg(surfaceHover)))
       .rule(Selector.cls("mp-combo-option-selected").descendant(Selector.cls("mp-combo-label")), Style.color(brandDark))
@@ -484,21 +531,22 @@ object AppTheme:
       .rule("mp-combo-trailing", Style.row.flexShrink(0.0))
       .rule(
         "mp-combo-weight",
-        Style.padding(3.px, 8.px)
+        Style
+          .padding(3.px, 8.px)
           .rounded(999.px)
           .bg(surfaceAlt)
           .border(1.px, border)
           .fontSize(12.px)
           .fontWeight(FontWeight.w700)
           .color(inkSecondary)
-          .whiteSpace(WhiteSpace.noWrap),
+          .whiteSpace(WhiteSpace.noWrap)
       )
       .rule("mp-combo-check", Style.row.width(16.px).flexShrink(0.0).color(brand))
       .rule("mp-combo-chevron", Style.row.flexShrink(0.0).color(inkMuted))
       .rule("mp-combo-mark", Style.bg(amberSoft).color(amberInk).rounded(3.px))
       .rule(
         "mp-combo-empty",
-        Style.column.align(Alignment.center).gap(10.px).padding(22.px, 16.px).color(inkMuted).fontSize(13.px),
+        Style.column.align(Alignment.center).gap(10.px).padding(22.px, 16.px).color(inkMuted).fontSize(13.px)
       )
       .rule(
         "mp-combo-footer",
@@ -509,20 +557,76 @@ object AppTheme:
           .borderTop(1.px, border)
           .bg(surfaceAlt)
           .fontSize(11.px)
-          .color(inkMuted),
+          .color(inkMuted)
       )
       .rule(
         "mp-combo-swatch",
-        Style.width(30.px).height(30.px).rounded(8.px).border(1.px, borderStrong).flexShrink(0.0),
+        Style.width(30.px).height(30.px).rounded(8.px).border(1.px, borderStrong).flexShrink(0.0)
       )
-      .rule("mp-swatch-uncoated", Style.bgGradient(GradientDirection.toBottomRight, (Color.hex("#FAFAF7").getOrElse(Color.white), 0.pct), (Color.hex("#E7E5DE").getOrElse(Color.white), 100.pct)))
-      .rule("mp-swatch-coatedgloss", Style.bgGradient(GradientDirection.toBottomRight, (Color.hex("#FFFFFF").getOrElse(Color.white), 0.pct), (Color.hex("#C7D2FE").getOrElse(Color.white), 100.pct)))
-      .rule("mp-swatch-coatedsilk", Style.bgGradient(GradientDirection.toBottomRight, (Color.hex("#F8FAFC").getOrElse(Color.white), 0.pct), (Color.hex("#DDE3EC").getOrElse(Color.white), 100.pct)))
-      .rule("mp-swatch-coatedmatte", Style.bgGradient(GradientDirection.toBottomRight, (Color.hex("#F1F2F4").getOrElse(Color.white), 0.pct), (Color.hex("#D4D7DD").getOrElse(Color.white), 100.pct)))
-      .rule("mp-swatch-naturaltextured", Style.bgGradient(GradientDirection.toBottomRight, (Color.hex("#E9D8B8").getOrElse(Color.white), 0.pct), (Color.hex("#B9946A").getOrElse(Color.white), 100.pct)))
-      .rule("mp-swatch-transparentfilm", Style.bgGradient(GradientDirection.toBottomRight, (Color.hex("#E0F2FE").getOrElse(Color.white), 0.pct), (Color.hex("#F8FAFC").getOrElse(Color.white), 100.pct)))
-      .rule("mp-swatch-metallic", Style.bgGradient(GradientDirection.toBottomRight, (Color.hex("#E5E7EB").getOrElse(Color.white), 0.pct), (Color.hex("#9CA3AF").getOrElse(Color.white), 100.pct)))
-      .rule("mp-swatch-glazed", Style.bgGradient(GradientDirection.toBottomRight, (Color.hex("#FFFFFF").getOrElse(Color.white), 0.pct), (Color.hex("#BFDBFE").getOrElse(Color.white), 100.pct)))
+      .rule(
+        "mp-swatch-uncoated",
+        Style.bgGradient(
+          GradientDirection.toBottomRight,
+          (Color.hex("#FAFAF7").getOrElse(Color.white), 0.pct),
+          (Color.hex("#E7E5DE").getOrElse(Color.white), 100.pct)
+        )
+      )
+      .rule(
+        "mp-swatch-coatedgloss",
+        Style.bgGradient(
+          GradientDirection.toBottomRight,
+          (Color.hex("#FFFFFF").getOrElse(Color.white), 0.pct),
+          (Color.hex("#C7D2FE").getOrElse(Color.white), 100.pct)
+        )
+      )
+      .rule(
+        "mp-swatch-coatedsilk",
+        Style.bgGradient(
+          GradientDirection.toBottomRight,
+          (Color.hex("#F8FAFC").getOrElse(Color.white), 0.pct),
+          (Color.hex("#DDE3EC").getOrElse(Color.white), 100.pct)
+        )
+      )
+      .rule(
+        "mp-swatch-coatedmatte",
+        Style.bgGradient(
+          GradientDirection.toBottomRight,
+          (Color.hex("#F1F2F4").getOrElse(Color.white), 0.pct),
+          (Color.hex("#D4D7DD").getOrElse(Color.white), 100.pct)
+        )
+      )
+      .rule(
+        "mp-swatch-naturaltextured",
+        Style.bgGradient(
+          GradientDirection.toBottomRight,
+          (Color.hex("#E9D8B8").getOrElse(Color.white), 0.pct),
+          (Color.hex("#B9946A").getOrElse(Color.white), 100.pct)
+        )
+      )
+      .rule(
+        "mp-swatch-transparentfilm",
+        Style.bgGradient(
+          GradientDirection.toBottomRight,
+          (Color.hex("#E0F2FE").getOrElse(Color.white), 0.pct),
+          (Color.hex("#F8FAFC").getOrElse(Color.white), 100.pct)
+        )
+      )
+      .rule(
+        "mp-swatch-metallic",
+        Style.bgGradient(
+          GradientDirection.toBottomRight,
+          (Color.hex("#E5E7EB").getOrElse(Color.white), 0.pct),
+          (Color.hex("#9CA3AF").getOrElse(Color.white), 100.pct)
+        )
+      )
+      .rule(
+        "mp-swatch-glazed",
+        Style.bgGradient(
+          GradientDirection.toBottomRight,
+          (Color.hex("#FFFFFF").getOrElse(Color.white), 0.pct),
+          (Color.hex("#BFDBFE").getOrElse(Color.white), 100.pct)
+        )
+      )
       .rule("mp-weight-variants", Style.row.flexWrap(FlexWrap.wrap).align(Alignment.center).gap(8.px))
       // 2-Column Responsive Split (Configurator & Checkout)
       .rule(
@@ -530,7 +634,7 @@ object AppTheme:
         Style.row
           .width(100.pct)
           .gap(24.px)
-          .align(Alignment.start),
+          .align(Alignment.start)
       )
       .rule(
         "mp-split-main",
@@ -538,7 +642,7 @@ object AppTheme:
           .flexGrow(1.0)
           .flexShrink(1.0)
           .minWidth(0.px)
-          .gap(20.px),
+          .gap(20.px)
       )
       .rule(
         "mp-split-aside",
@@ -547,7 +651,7 @@ object AppTheme:
           .flexShrink(0.0)
           .position(Position.sticky)
           .top(82.px)
-          .gap(16.px),
+          .gap(16.px)
       )
       // Buttons
       .rule(
@@ -566,58 +670,63 @@ object AppTheme:
           .textDecoration(TextDecoration.none)
           .border(1.px, Color.transparent)
           .transition(TransitionProperty.all, 140, Easing.easeOut)
-          .active(Style.translate(0.px, 1.px)),
+          .active(Style.translate(0.px, 1.px))
       )
       .rule(
         "mp-btn-primary",
-        Style.bg(brand)
+        Style
+          .bg(brand)
           .color(onBrand)
           .shadow(0.px, 1.px, 2.px, 0.px, shadowMedium)
           .hover(Style.bg(brandHover).shadow(0.px, 6.px, 16.px, (-6).px, Color.rgba(79, 70, 229, 0.55)))
-          .disabled(Style.opacity(0.5).cursor(Cursor.notAllowed)),
+          .disabled(Style.opacity(0.5).cursor(Cursor.notAllowed))
       )
       .rule(
         "mp-btn-secondary",
-        Style.bg(surface)
+        Style
+          .bg(surface)
           .color(ink)
           .border(1.px, borderStrong)
           .shadow(0.px, 1.px, 2.px, 0.px, shadowSubtle)
           .hover(Style.bg(surfaceAlt).borderColor(brandBorder))
-          .disabled(Style.opacity(0.5).cursor(Cursor.notAllowed)),
+          .disabled(Style.opacity(0.5).cursor(Cursor.notAllowed))
       )
       .rule(
         "mp-btn-ghost",
-        Style.bg(Color.transparent)
+        Style
+          .bg(Color.transparent)
           .color(inkSecondary)
           .hover(Style.bg(surfaceHover).color(ink))
-          .disabled(Style.opacity(0.5).cursor(Cursor.notAllowed)),
+          .disabled(Style.opacity(0.5).cursor(Cursor.notAllowed))
       )
       .rule(
         "mp-btn-nav-active",
-        Style.bg(brandSoft).color(brandDark).hover(Style.bg(brandSoft).color(brandDark)),
+        Style.bg(brandSoft).color(brandDark).hover(Style.bg(brandSoft).color(brandDark))
       )
       .rule(
         "mp-btn-danger",
-        Style.bg(roseSoft)
+        Style
+          .bg(roseSoft)
           .color(roseInk)
           .border(1.px, roseBorder)
           .hover(Style.bg(rose).color(Color.white).borderColor(rose))
-          .disabled(Style.opacity(0.5).cursor(Cursor.notAllowed)),
+          .disabled(Style.opacity(0.5).cursor(Cursor.notAllowed))
       )
       .rule(
         "mp-btn-sm",
-        Style.padding(6.px, 12.px).fontSize(13.px).rounded(8.px),
+        Style.padding(6.px, 12.px).fontSize(13.px).rounded(8.px)
       )
       .rule(
         "mp-btn-success",
-        Style.bg(emerald)
+        Style
+          .bg(emerald)
           .color(onBrand)
           .shadow(0.px, 6.px, 16.px, (-6).px, Color.rgba(5, 150, 105, 0.55))
-          .animation("mp-fade-in", 160, Easing.easeOut),
+          .animation("mp-fade-in", 160, Easing.easeOut)
       )
       .rule(
         "mp-btn-lg",
-        Style.padding(12.px, 20.px).fontSize(15.px).rounded(12.px).width(100.pct),
+        Style.padding(12.px, 20.px).fontSize(15.px).rounded(12.px).width(100.pct)
       )
       // Pills / Chips
       .rule(
@@ -634,7 +743,7 @@ object AppTheme:
           .border(1.px, border)
           .cursor(Cursor.pointer)
           .transition(TransitionProperty.all, 140, Easing.easeOut)
-          .hover(Style.borderColor(brandBorder).color(brand).bg(brandSoft)),
+          .hover(Style.borderColor(brandBorder).color(brand).bg(brandSoft))
       )
       .rule(
         "mp-pill-active",
@@ -648,12 +757,13 @@ object AppTheme:
           .bg(brand)
           .color(Color.white)
           .border(1.px, brand)
-          .cursor(Cursor.pointer),
+          .cursor(Cursor.pointer)
       )
       // Form Inputs
       .rule(
         "mp-input",
-        Style.width(100.pct)
+        Style
+          .width(100.pct)
           .padding(10.px, 12.px)
           .rounded(10.px)
           .border(1.px, borderStrong)
@@ -663,15 +773,15 @@ object AppTheme:
           .lineHeight(1.4)
           .transition(TransitionProperty.all, 120, Easing.easeOut)
           .hover(Style.borderColor(inkMuted))
-          .focus(Style.borderColor(brand).shadow(0.px, 0.px, 0.px, 3.px, focusRing)),
+          .focus(Style.borderColor(brand).shadow(0.px, 0.px, 0.px, 3.px, focusRing))
       )
       .rule(
         "mp-field-row",
-        Style.row.flexWrap(FlexWrap.wrap).gap(12.px).width(100.pct),
+        Style.row.flexWrap(FlexWrap.wrap).gap(12.px).width(100.pct)
       )
       .rule(
         "mp-field",
-        Style.column.gap(6.px).flexGrow(1.0).minWidth(0.px),
+        Style.column.gap(6.px).flexGrow(1.0).minWidth(0.px)
       )
       // IČO field with its "Load from ARES" button (CompanyLookup)
       .rule("mp-lookup-row", Style.row.align(Alignment.center).gap(8.px).width(100.pct))
@@ -686,7 +796,7 @@ object AppTheme:
           .align(Alignment.center)
           .gap(10.px)
           .padding(8.px, 8.px, 8.px, 6.px)
-          .bg(surface),
+          .bg(surface)
       )
       .rule(
         "mp-dock-error",
@@ -699,7 +809,7 @@ object AppTheme:
           .borderBottom(1.px, roseBorder)
           .fontSize(12.px)
           .fontWeight(FontWeight.w600)
-          .lineHeight(1.35),
+          .lineHeight(1.35)
       )
       .rule(
         "mp-dock-toggle",
@@ -716,7 +826,7 @@ object AppTheme:
           .color(ink)
           .textAlign(TextAlign.left)
           .cursor(Cursor.pointer)
-          .hover(Style.bg(surfaceHover)),
+          .hover(Style.bg(surfaceHover))
       )
       .rule(
         "mp-dock-chevron",
@@ -728,14 +838,20 @@ object AppTheme:
           .flexShrink(0.0)
           .rounded(999.px)
           .bg(surfaceAlt)
-          .color(inkSecondary),
+          .color(inkSecondary)
       )
-      .rule("mp-dock-label", Style.fontSize(11.px).fontWeight(FontWeight.w600).color(inkMuted).letterSpacing(0.3.px).lineHeight(1.2))
-      .rule("mp-dock-price", Style.fontSize(20.px).fontWeight(FontWeight.w800).color(ink).lineHeight(1.2).letterSpacing((-0.3).px))
+      .rule(
+        "mp-dock-label",
+        Style.fontSize(11.px).fontWeight(FontWeight.w600).color(inkMuted).letterSpacing(0.3.px).lineHeight(1.2)
+      )
+      .rule(
+        "mp-dock-price",
+        Style.fontSize(20.px).fontWeight(FontWeight.w800).color(ink).lineHeight(1.2).letterSpacing((-0.3).px)
+      )
       .rule("mp-dock-sub", Style.fontSize(12.px).fontWeight(FontWeight.w600).color(brand).lineHeight(1.2))
       .rule(
         "mp-dock-cta",
-        Style.flexShrink(0.0).minHeight(48.px).padding(10.px, 18.px).rounded(12.px).fontSize(15.px),
+        Style.flexShrink(0.0).minHeight(48.px).padding(10.px, 18.px).rounded(12.px).fontSize(15.px)
       )
       .rule(
         "mp-dock-sheet",
@@ -746,11 +862,17 @@ object AppTheme:
           .overflowY(Overflow.auto)
           .bg(surface)
           .borderBottom(1.px, border)
-          .animation("mp-rise-in", 200, Easing.easeOut),
+          .animation("mp-rise-in", 200, Easing.easeOut)
       )
       .rule(
         "mp-dock-grabber",
-        Style.width(40.px).height(4.px).rounded(999.px).bg(borderStrong).margin(4.px, Length.Auto, 0.px, Length.Auto).flexShrink(0.0),
+        Style
+          .width(40.px)
+          .height(4.px)
+          .rounded(999.px)
+          .bg(borderStrong)
+          .margin(4.px, Length.Auto, 0.px, Length.Auto)
+          .flexShrink(0.0)
       )
       // Configurator: re-opened cart line banner (edit / copy as alternative)
       .rule(
@@ -762,7 +884,7 @@ object AppTheme:
           .rounded(12.px)
           .bg(brandSoft)
           .color(brandDark)
-          .border(1.px, brandBorder),
+          .border(1.px, brandBorder)
       )
       .rule(
         "mp-cfg-line-banner-icon",
@@ -774,14 +896,15 @@ object AppTheme:
           .flexShrink(0.0)
           .rounded(999.px)
           .bg(surface)
-          .color(brand),
+          .color(brand)
       )
       // Cart line actions (edit / copy as alternative / remove)
       .rule("mp-cart-line-actions", Style.row.flexWrap(FlexWrap.wrap).align(Alignment.center).gap(4.px))
       // Drawer & Modal Overlays
       .rule(
         "mp-backdrop",
-        Style.position(Position.fixed)
+        Style
+          .position(Position.fixed)
           .top(0.px)
           .left(0.px)
           .right(0.px)
@@ -790,7 +913,7 @@ object AppTheme:
           .bg(backdrop)
           .animation("mp-fade-in", 160, Easing.easeOut)
           .row
-          .justify(Justification.end),
+          .justify(Justification.end)
       )
       .rule(
         "mp-drawer",
@@ -802,7 +925,7 @@ object AppTheme:
           .borderLeft(1.px, border)
           .shadow((-12).px, 0.px, 40.px, 0.px, shadowStrong)
           .animation("mp-slide-in-right", 220, Easing.easeOut)
-          .overflow(Overflow.hidden),
+          .overflow(Overflow.hidden)
       )
       .rule("mp-drawer-grabber", Style.displayNone)
       .rule(
@@ -811,7 +934,7 @@ object AppTheme:
           .padding(18.px, 20.px)
           .borderBottom(1.px, border)
           .bg(surface)
-          .flexShrink(0.0),
+          .flexShrink(0.0)
       )
       .rule(
         "mp-drawer-body",
@@ -820,7 +943,7 @@ object AppTheme:
           .padding(18.px, 20.px)
           .flexGrow(1.0)
           .minHeight(0.px)
-          .overflowY(Overflow.auto),
+          .overflowY(Overflow.auto)
       )
       .rule(
         "mp-drawer-footer",
@@ -830,12 +953,13 @@ object AppTheme:
           .borderTop(1.px, border)
           .bg(surface)
           .flexShrink(0.0)
-          .shadow(0.px, (-8).px, 24.px, (-12).px, shadowMedium),
+          .shadow(0.px, (-8).px, 24.px, (-12).px, shadowMedium)
       )
       .rule("mp-drawer-cta", Style.minHeight(48.px))
       .rule(
         "mp-modal-backdrop",
-        Style.position(Position.fixed)
+        Style
+          .position(Position.fixed)
           .top(0.px)
           .left(0.px)
           .right(0.px)
@@ -846,7 +970,7 @@ object AppTheme:
           .row
           .align(Alignment.center)
           .justify(Justification.center)
-          .padding(16.px),
+          .padding(16.px)
       )
       .rule(
         "mp-modal",
@@ -862,12 +986,13 @@ object AppTheme:
           .gap(16.px)
           .overflowY(Overflow.auto)
           .animation("mp-rise-in", 200, Easing.easeOut)
-          .shadow(0.px, 24.px, 56.px, (-12).px, shadowStrong),
+          .shadow(0.px, 24.px, 56.px, (-12).px, shadowStrong)
       )
       // Toast
       .rule(
         "mp-toast",
-        Style.position(Position.fixed)
+        Style
+          .position(Position.fixed)
           .bottom(20.px)
           .right(20.px)
           .zIndex(100)
@@ -879,7 +1004,7 @@ object AppTheme:
           .fontSize(14.px)
           .fontWeight(FontWeight.w600)
           .animation("mp-rise-in", 220, Easing.easeOut)
-          .shadow(0.px, 12.px, 32.px, (-6).px, shadowStrong),
+          .shadow(0.px, 12.px, 32.px, (-6).px, shadowStrong)
       )
       // Refined Balanced Tab Bar (full-width bottom divider line clearly scoping content below)
       .rule(
@@ -889,12 +1014,13 @@ object AppTheme:
           .align(Alignment.end)
           .gap(4.px)
           .width(100.pct)
-          .borderBottom(1.px, borderStrong),
+          .borderBottom(1.px, borderStrong)
       )
       .rule(
         "mp-tabs-sm",
-        Style.gap(2.px)
-          .borderBottom(1.px, border),
+        Style
+          .gap(2.px)
+          .borderBottom(1.px, border)
       )
       .rule(
         "mp-tab",
@@ -912,21 +1038,23 @@ object AppTheme:
           .margin(0.px, 0.px, (-1).px, 0.px)
           .cursor(Cursor.pointer)
           .transition(TransitionProperty.all, 140, Easing.easeOut)
-          .hover(Style.bg(surfaceHover).color(ink)),
+          .hover(Style.bg(surfaceHover).color(ink))
       )
       .rule(
         "mp-tab-sm",
-        Style.padding(7.px, 12.px)
+        Style
+          .padding(7.px, 12.px)
           .fontSize(12.px)
-          .gap(5.px),
+          .gap(5.px)
       )
       .rule(
         "mp-tab-active",
-        Style.bg(brandSoft)
+        Style
+          .bg(brandSoft)
           .color(brandDark)
           .fontWeight(FontWeight.w700)
           .borderBottom(2.px, brand)
-          .hover(Style.bg(brandSoft).color(brandDark)),
+          .hover(Style.bg(brandSoft).color(brandDark))
       )
       // Corner Action Bar & ActionMenu Dropdown
       .rule(
@@ -936,26 +1064,29 @@ object AppTheme:
           .align(Alignment.center)
           .justify(Justification.end)
           .gap(8.px)
-          .flexShrink(0.0),
+          .flexShrink(0.0)
       )
       .rule(
         "mp-action-menu-wrap",
-        Style.position(Position.relative)
-          .flexShrink(0.0),
+        Style
+          .position(Position.relative)
+          .flexShrink(0.0)
       )
       .rule(
         "mp-action-menu-backdrop",
-        Style.position(Position.fixed)
+        Style
+          .position(Position.fixed)
           .top(0.px)
           .left(0.px)
           .right(0.px)
           .bottom(0.px)
           .zIndex(55)
-          .bg(Color.transparent),
+          .bg(Color.transparent)
       )
       .rule(
         "mp-action-menu-panel",
-        Style.position(Position.absolute)
+        Style
+          .position(Position.absolute)
           .top(100.pct)
           .right(0.px)
           .zIndex(60)
@@ -968,7 +1099,7 @@ object AppTheme:
           .animation("mp-drop-in", 140, Easing.easeOut)
           .shadow(0.px, 14.px, 34.px, (-6).px, shadowMedium)
           .column
-          .gap(2.px),
+          .gap(2.px)
       )
       .rule(
         "mp-action-menu-item",
@@ -987,26 +1118,27 @@ object AppTheme:
           .textAlign(TextAlign.left)
           .whiteSpace(WhiteSpace.noWrap)
           .transition(TransitionProperty.all, 110, Easing.easeOut)
-          .hover(Style.bg(surfaceAlt)),
+          .hover(Style.bg(surfaceAlt))
       )
       .rule(
         "mp-action-menu-item-primary",
-        Style.color(brandDark).hover(Style.bg(brandSoft)),
+        Style.color(brandDark).hover(Style.bg(brandSoft))
       )
       .rule(
         "mp-action-menu-item-amber",
-        Style.color(amberInk).hover(Style.bg(amberSoft)),
+        Style.color(amberInk).hover(Style.bg(amberSoft))
       )
       .rule(
         "mp-action-menu-item-danger",
-        Style.color(roseInk).hover(Style.bg(roseSoft)),
+        Style.color(roseInk).hover(Style.bg(roseSoft))
       )
       .rule(
         "mp-action-menu-divider",
-        Style.width(100.pct)
+        Style
+          .width(100.pct)
           .height(1.px)
           .bg(border)
-          .margin(3.px, 0.px),
+          .margin(3.px, 0.px)
       )
       // Detail Header Helpers (Headline + Actions on 1 line; Tags cleanly below)
       .rule(
@@ -1015,7 +1147,7 @@ object AppTheme:
           .gap(8.px)
           .width(100.pct)
           .padding(0.px, 0.px, 12.px, 0.px)
-          .borderBottom(1.px, border),
+          .borderBottom(1.px, border)
       )
       .rule(
         "mp-detail-head-row",
@@ -1023,7 +1155,7 @@ object AppTheme:
           .align(Alignment.center)
           .justify(Justification.spaceBetween)
           .gap(12.px)
-          .width(100.pct),
+          .width(100.pct)
       )
       .rule(
         "mp-detail-tags-row",
@@ -1031,14 +1163,14 @@ object AppTheme:
           .flexWrap(FlexWrap.wrap)
           .align(Alignment.center)
           .gap(6.px)
-          .width(100.pct),
+          .width(100.pct)
       )
       // Universal DataTable — Vaadin-Style Master-Detail Layout with External Header & Resizable Splitter
       .rule(
         "mp-dt-root",
         Style.column
           .width(100.pct)
-          .gap(12.px),
+          .gap(12.px)
       )
       .rule(
         "mp-dt-header-top",
@@ -1046,7 +1178,7 @@ object AppTheme:
           .align(Alignment.center)
           .justify(Justification.spaceBetween)
           .gap(14.px)
-          .width(100.pct),
+          .width(100.pct)
       )
       .rule(
         "mp-dt-title-block",
@@ -1055,7 +1187,7 @@ object AppTheme:
           .flexGrow(1.0)
           .flexShrink(1.0)
           .flexBasis(0.px)
-          .minWidth(0.px),
+          .minWidth(0.px)
       )
       .rule(
         "mp-dt-controls",
@@ -1063,7 +1195,7 @@ object AppTheme:
           .align(Alignment.center)
           .justify(Justification.end)
           .gap(8.px)
-          .flexShrink(0.0),
+          .flexShrink(0.0)
       )
       .rule(
         "mp-dt-split",
@@ -1074,7 +1206,7 @@ object AppTheme:
           .rounded(14.px)
           .shadow(0.px, 1.px, 4.px, 0.px, shadowSubtle)
           .align(Alignment.stretch)
-          .minHeight(440.px),
+          .minHeight(440.px)
       )
       .rule(
         "mp-dt-list-pane",
@@ -1083,12 +1215,13 @@ object AppTheme:
           .flexShrink(1.0)
           .flexBasis(0.px)
           .minWidth(0.px)
-          .width(100.pct),
+          .width(100.pct)
       )
       .rule(
         "mp-dt-list-pane-split",
-        Style.flexGrow(0.0)
-          .flexShrink(0.0),
+        Style
+          .flexGrow(0.0)
+          .flexShrink(0.0)
       )
       .rule(
         "mp-dt-splitter",
@@ -1102,14 +1235,15 @@ object AppTheme:
           .borderRight(1.px, border)
           .cursor(Cursor.grab)
           .transition(TransitionProperty.all, 120, Easing.easeOut)
-          .hover(Style.bg(brandSoft).borderColor(brandBorder)),
+          .hover(Style.bg(brandSoft).borderColor(brandBorder))
       )
       .rule(
         "mp-dt-splitter-grip",
-        Style.width(3.px)
+        Style
+          .width(3.px)
           .height(34.px)
           .rounded(999.px)
-          .bg(borderStrong),
+          .bg(borderStrong)
       )
       .rule(
         "mp-dt-detail-pane",
@@ -1119,7 +1253,7 @@ object AppTheme:
           .flexBasis(0.px)
           .minWidth(0.px)
           .bg(surface)
-          .maxHeight(78.vh),
+          .maxHeight(78.vh)
       )
       .rule(
         "mp-dt-detail-header",
@@ -1130,7 +1264,7 @@ object AppTheme:
           .padding(9.px, 16.px)
           .bg(surfaceAlt)
           .borderBottom(1.px, border)
-          .flexShrink(0.0),
+          .flexShrink(0.0)
       )
       .rule(
         "mp-dt-detail-body",
@@ -1139,11 +1273,11 @@ object AppTheme:
           .minHeight(0.px)
           .overflowY(Overflow.auto)
           .padding(18.px, 20.px)
-          .gap(14.px),
+          .gap(14.px)
       )
       .rule(
         "mp-dt-mobile-back",
-        Style.displayNone,
+        Style.displayNone
       )
       .rule(
         "mp-dt-header-filters",
@@ -1154,23 +1288,24 @@ object AppTheme:
           .padding(10.px, 14.px)
           .bg(surfaceAlt)
           .borderBottom(1.px, border)
-          .width(100.pct),
+          .width(100.pct)
       )
       .rule(
         "mp-dt-filter-group",
         Style.row
           .flexWrap(FlexWrap.wrap)
           .align(Alignment.center)
-          .gap(6.px),
+          .gap(6.px)
       )
       .rule(
         "mp-dt-filter-label",
-        Style.fontSize(11.px)
+        Style
+          .fontSize(11.px)
           .fontWeight(FontWeight.w800)
           .color(inkMuted)
           .textTransform(TextTransform.uppercase)
           .letterSpacing(0.4.px)
-          .margin(0.px, 2.px, 0.px, 0.px),
+          .margin(0.px, 2.px, 0.px, 0.px)
       )
       .rule(
         "mp-dt-check",
@@ -1186,15 +1321,16 @@ object AppTheme:
           .fontWeight(FontWeight.w600)
           .cursor(Cursor.pointer)
           .transition(TransitionProperty.all, 120, Easing.easeOut)
-          .hover(Style.borderColor(brandBorder).color(ink)),
+          .hover(Style.borderColor(brandBorder).color(ink))
       )
       .rule(
         "mp-dt-check-active",
-        Style.bg(brandSoft)
+        Style
+          .bg(brandSoft)
           .borderColor(brand)
           .color(brandDark)
           .fontWeight(FontWeight.w700)
-          .hover(Style.bg(brandSoft).borderColor(brand)),
+          .hover(Style.bg(brandSoft).borderColor(brand))
       )
       .rule(
         "mp-dt-check-box",
@@ -1209,18 +1345,19 @@ object AppTheme:
           .fontSize(10.px)
           .fontWeight(FontWeight.w800)
           .lineHeight(1.0)
-          .flexShrink(0.0),
+          .flexShrink(0.0)
       )
       .rule(
         "mp-dt-check-box-checked",
-        Style.bg(brand).borderColor(brand).color(Color.white),
+        Style.bg(brand).borderColor(brand).color(Color.white)
       )
       .rule(
         "mp-dt-ms-wrap",
-        Style.position(Position.relative)
+        Style
+          .position(Position.relative)
           .minWidth(210.px)
           .maxWidth(340.px)
-          .flexGrow(1.0),
+          .flexGrow(1.0)
       )
       .rule(
         "mp-dt-ms-box",
@@ -1232,7 +1369,7 @@ object AppTheme:
           .rounded(8.px)
           .bg(surface)
           .border(1.px, borderStrong)
-          .minHeight(34.px),
+          .minHeight(34.px)
       )
       .rule(
         "mp-dt-ms-tag",
@@ -1245,21 +1382,23 @@ object AppTheme:
           .color(brandDark)
           .border(1.px, brandBorder)
           .fontSize(11.px)
-          .fontWeight(FontWeight.w700),
+          .fontWeight(FontWeight.w700)
       )
       .rule(
         "mp-dt-ms-input",
-        Style.border(0.px, BorderStyle.none, Color.transparent)
+        Style
+          .border(0.px, BorderStyle.none, Color.transparent)
           .bg(Color.transparent)
           .color(ink)
           .fontSize(12.px)
           .flexGrow(1.0)
           .minWidth(85.px)
-          .padding(3.px, 4.px),
+          .padding(3.px, 4.px)
       )
       .rule(
         "mp-dt-ms-menu",
-        Style.position(Position.absolute)
+        Style
+          .position(Position.absolute)
           .top(100.pct)
           .left(0.px)
           .right(0.px)
@@ -1273,7 +1412,7 @@ object AppTheme:
           .column
           .gap(2.px)
           .maxHeight(240.px)
-          .overflowY(Overflow.auto),
+          .overflowY(Overflow.auto)
       )
       .rule(
         "mp-dt-ms-option",
@@ -1290,35 +1429,39 @@ object AppTheme:
           .fontWeight(FontWeight.w600)
           .cursor(Cursor.pointer)
           .textAlign(TextAlign.left)
-          .hover(Style.bg(surfaceAlt)),
+          .hover(Style.bg(surfaceAlt))
       )
       .rule(
         "mp-dt-table-scroll",
-        Style.width(100.pct)
-          .overflowX(Overflow.auto),
+        Style
+          .width(100.pct)
+          .overflowX(Overflow.auto)
       )
       .rule(
         "mp-dt-table",
-        Style.width(100.pct)
+        Style
+          .width(100.pct)
           .borderCollapse(BorderCollapse.collapse)
-          .fontSize(13.px),
+          .fontSize(13.px)
       )
       .rule(
         "mp-dt-th",
-        Style.padding(10.px, 12.px)
+        Style
+          .padding(10.px, 12.px)
           .bg(surfaceAlt)
           .color(inkSecondary)
           .fontSize(11.px)
           .fontWeight(FontWeight.w700)
           .textTransform(TextTransform.uppercase)
           .letterSpacing(0.3.px)
-          .borderBottom(1.px, border),
+          .borderBottom(1.px, border)
       )
       .rule(
         "mp-dt-td",
-        Style.padding(11.px, 12.px)
+        Style
+          .padding(11.px, 12.px)
           .borderBottom(1.px, border)
-          .color(ink),
+          .color(ink)
       )
       .rule(
         "mp-dt-th-btn",
@@ -1335,17 +1478,18 @@ object AppTheme:
           .textTransform(TextTransform.uppercase)
           .letterSpacing(0.3.px)
           .cursor(Cursor.pointer)
-          .hover(Style.color(brand)),
+          .hover(Style.color(brand))
       )
       .rule(
         "mp-dt-row",
-        Style.cursor(Cursor.pointer)
+        Style
+          .cursor(Cursor.pointer)
           .transition(TransitionProperty.all, 120, Easing.easeOut)
-          .hover(Style.bg(surfaceAlt)),
+          .hover(Style.bg(surfaceAlt))
       )
       .rule(
         "mp-dt-row-selected",
-        Style.bg(brandSoft).hover(Style.bg(brandSoft)),
+        Style.bg(brandSoft).hover(Style.bg(brandSoft))
       )
       .rule(
         "mp-dt-pager",
@@ -1355,7 +1499,7 @@ object AppTheme:
           .align(Alignment.center)
           .gap(10.px)
           .padding(10.px, 16.px)
-          .borderTop(1.px, border),
+          .borderTop(1.px, border)
       )
       // Order Progress Stepper
       .rule(
@@ -1365,7 +1509,7 @@ object AppTheme:
           .justify(Justification.spaceBetween)
           .width(100.pct)
           .gap(4.px)
-          .padding(10.px, 4.px, 6.px, 4.px),
+          .padding(10.px, 4.px, 6.px, 4.px)
       )
       .rule(
         "mp-stepper-step",
@@ -1374,7 +1518,7 @@ object AppTheme:
           .gap(6.px)
           .flexGrow(1.0)
           .flexBasis(0.px)
-          .textAlign(TextAlign.center),
+          .textAlign(TextAlign.center)
       )
       // Artwork Drag & Drop Upload Zones, Thumbnails & Lightbox Preview
       .rule(
@@ -1389,28 +1533,32 @@ object AppTheme:
           .border(2.px, BorderStyle.dashed, borderStrong)
           .cursor(Cursor.pointer)
           .transition(TransitionProperty.all, 140, Easing.easeOut)
-          .hover(Style.borderColor(brand).bg(brandSoft)),
+          .hover(Style.borderColor(brand).bg(brandSoft))
       )
       .rule(
         "mp-dropzone-compact",
-        Style.padding(11.px, 12.px)
-          .rounded(10.px),
+        Style
+          .padding(11.px, 12.px)
+          .rounded(10.px)
       )
       .rule(
         "mp-dropzone-active",
-        Style.borderColor(brand)
+        Style
+          .borderColor(brand)
           .bg(brandSoft)
-          .shadow(0.px, 0.px, 0.px, 3.px, brandBorder),
+          .shadow(0.px, 0.px, 0.px, 3.px, brandBorder)
       )
       .rule(
         "mp-art-thumb",
-        Style.transition(TransitionProperty.all, 140, Easing.easeOut)
-          .hover(Style.borderColor(brand).shadow(0.px, 2.px, 8.px, 0.px, shadowSubtle)),
+        Style
+          .transition(TransitionProperty.all, 140, Easing.easeOut)
+          .hover(Style.borderColor(brand).shadow(0.px, 2.px, 8.px, 0.px, shadowSubtle))
       )
       .rule(
         "mp-art-preview-modal",
-        Style.maxWidth(780.px)
-          .width(100.pct),
+        Style
+          .maxWidth(780.px)
+          .width(100.pct)
       )
       .rule(
         "mp-art-preview-frame",
@@ -1422,16 +1570,17 @@ object AppTheme:
           .padding(16.px)
           .rounded(12.px)
           .bg(canvas)
-          .border(1.px, border),
+          .border(1.px, border)
       )
       // ── Icons ──────────────────────────────────────────────────────────────
       .rule(
         "mp-icon",
-        Style.display(Display.inlineFlex)
+        Style
+          .display(Display.inlineFlex)
           .align(Alignment.center)
           .justify(Justification.center)
           .flexShrink(0.0)
-          .lineHeight(1.0),
+          .lineHeight(1.0)
       )
       // ── Segmented Control (single-select multi-button) ─────────────────────
       .rule(
@@ -1443,7 +1592,7 @@ object AppTheme:
           .rounded(11.px)
           .bg(surfaceAlt)
           .border(1.px, border)
-          .flexShrink(0.0),
+          .flexShrink(0.0)
       )
       .rule(
         "mp-seg-btn",
@@ -1463,41 +1612,42 @@ object AppTheme:
           .whiteSpace(WhiteSpace.noWrap)
           .cursor(Cursor.pointer)
           .transition(TransitionProperty.all, 140, Easing.easeOut)
-          .hover(Style.color(ink)),
+          .hover(Style.color(ink))
       )
       .rule(
         "mp-seg-btn-active",
-        Style.bg(surface)
+        Style
+          .bg(surface)
           .color(ink)
           .shadow(0.px, 1.px, 3.px, 0.px, shadowMedium)
-          .hover(Style.color(ink)),
+          .hover(Style.color(ink))
       )
       .rule(
         "mp-seg-full",
-        Style.width(100.pct),
+        Style.width(100.pct)
       )
       .rule(
         Selector.cls("mp-seg-full").child(Selector.cls("mp-seg-btn")),
-        Style.flexGrow(1.0).flexBasis(0.px),
+        Style.flexGrow(1.0).flexBasis(0.px)
       )
       // ── Joined Button Group ────────────────────────────────────────────────
       .rule(
         "mp-btn-group",
         Style.row
           .align(Alignment.stretch)
-          .flexShrink(0.0),
+          .flexShrink(0.0)
       )
       .rule(
         Selector.cls("mp-btn-group").child(Selector.cls("mp-btn")),
-        Style.rounded(0.px).margin(0.px, 0.px, 0.px, (-1).px),
+        Style.rounded(0.px).margin(0.px, 0.px, 0.px, (-1).px)
       )
       .rule(
         Selector.cls("mp-btn-group").child(Selector.cls("mp-btn")).pseudo("first-child"),
-        Style.rounded(10.px, 0.px, 0.px, 10.px).margin(0.px),
+        Style.rounded(10.px, 0.px, 0.px, 10.px).margin(0.px)
       )
       .rule(
         Selector.cls("mp-btn-group").child(Selector.cls("mp-btn")).pseudo("last-child"),
-        Style.rounded(0.px, 10.px, 10.px, 0.px),
+        Style.rounded(0.px, 10.px, 10.px, 0.px)
       )
       // ── Icon Buttons with Count Badge ──────────────────────────────────────
       .rule(
@@ -1517,15 +1667,15 @@ object AppTheme:
           .cursor(Cursor.pointer)
           .transition(TransitionProperty.all, 140, Easing.easeOut)
           .hover(Style.bg(surfaceHover).color(ink))
-          .active(Style.translate(0.px, 1.px)),
+          .active(Style.translate(0.px, 1.px))
       )
       .rule(
         "mp-icon-btn-outline",
-        Style.bg(surface).border(1.px, border).hover(Style.bg(surfaceAlt).borderColor(borderStrong).color(ink)),
+        Style.bg(surface).border(1.px, border).hover(Style.bg(surfaceAlt).borderColor(borderStrong).color(ink))
       )
       .rule(
         "mp-icon-btn-sm",
-        Style.width(30.px).height(30.px).rounded(8.px),
+        Style.width(30.px).height(30.px).rounded(8.px)
       )
       .rule(
         "mp-count-badge",
@@ -1545,7 +1695,7 @@ object AppTheme:
           .fontSize(10.px)
           .fontWeight(FontWeight.w800)
           .lineHeight(1.0)
-          .animation("mp-rise-in", 180, Easing.easeOut),
+          .animation("mp-rise-in", 180, Easing.easeOut)
       )
       .rule(
         "mp-count-pill",
@@ -1560,7 +1710,7 @@ object AppTheme:
           .color(Color.white)
           .fontSize(11.px)
           .fontWeight(FontWeight.w800)
-          .lineHeight(1.0),
+          .lineHeight(1.0)
       )
       // ── Avatar ─────────────────────────────────────────────────────────────
       .rule(
@@ -1577,15 +1727,15 @@ object AppTheme:
           .fontSize(12.px)
           .fontWeight(FontWeight.w800)
           .letterSpacing(0.3.px)
-          .lineHeight(1.0),
+          .lineHeight(1.0)
       )
       .rule(
         "mp-avatar-sm",
-        Style.width(24.px).height(24.px).fontSize(10.px),
+        Style.width(24.px).height(24.px).fontSize(10.px)
       )
       .rule(
         "mp-avatar-lg",
-        Style.width(40.px).height(40.px).fontSize(14.px),
+        Style.width(40.px).height(40.px).fontSize(14.px)
       )
       // ── Brand Mark ─────────────────────────────────────────────────────────
       .rule(
@@ -1599,30 +1749,32 @@ object AppTheme:
           .rounded(10.px)
           .bgGradient(GradientDirection.toBottomRight, (brandStatic, 0.pct), (violetStatic, 100.pct))
           .color(Color.white)
-          .shadow(0.px, 4.px, 12.px, (-2).px, Color.rgba(79, 70, 229, 0.45)),
+          .shadow(0.px, 4.px, 12.px, (-2).px, Color.rgba(79, 70, 229, 0.45))
       )
       // ── Search Field with Leading Icon ─────────────────────────────────────
       .rule(
         "mp-search",
-        Style.position(Position.relative)
+        Style
+          .position(Position.relative)
           .row
           .align(Alignment.center)
           .width(100.pct)
-          .minWidth(0.px),
+          .minWidth(0.px)
       )
       .rule(
         "mp-search-icon",
-        Style.position(Position.absolute)
+        Style
+          .position(Position.absolute)
           .left(12.px)
           .top(0.px)
           .bottom(0.px)
           .row
           .align(Alignment.center)
-          .color(inkMuted),
+          .color(inkMuted)
       )
       .rule(
         "mp-search-input",
-        Style.padding(10.px, 12.px, 10.px, 38.px),
+        Style.padding(10.px, 12.px, 10.px, 38.px)
       )
       // ── Product Card Anatomy ───────────────────────────────────────────────
       .rule(
@@ -1635,13 +1787,14 @@ object AppTheme:
           .height(104.px)
           .padding(18.px, 20.px)
           .overflow(Overflow.hidden)
-          .borderBottom(1.px, border),
+          .borderBottom(1.px, border)
       )
       .rule(
         "mp-product-visual-img",
-        Style.height(176.px)
+        Style
+          .height(176.px)
           .padding(0.px)
-          .bg(surfaceAlt),
+          .bg(surfaceAlt)
       )
       .rule(
         "mp-product-glyph",
@@ -1653,18 +1806,19 @@ object AppTheme:
           .rounded(16.px)
           .bg(surface)
           .border(1.px, border)
-          .shadow(0.px, 6.px, 16.px, (-6).px, shadowMedium),
+          .shadow(0.px, 6.px, 16.px, (-6).px, shadowMedium)
       )
       .rule(
         "mp-product-body",
         Style.column
           .gap(10.px)
           .padding(16.px, 20.px, 20.px, 20.px)
-          .flexGrow(1.0),
+          .flexGrow(1.0)
       )
       .rule(
         "mp-chip",
-        Style.display(Display.inlineFlex)
+        Style
+          .display(Display.inlineFlex)
           .align(Alignment.center)
           .gap(5.px)
           .padding(3.px, 9.px)
@@ -1675,12 +1829,12 @@ object AppTheme:
           .fontSize(12.px)
           .fontWeight(FontWeight.w600)
           .lineHeight(1.2)
-          .whiteSpace(WhiteSpace.noWrap),
+          .whiteSpace(WhiteSpace.noWrap)
       )
       // ── Product Detail (e-shop layout) ─────────────────────────────────────
       .rule(
         "mp-pd-breadcrumb",
-        Style.row.flexWrap(FlexWrap.wrap).align(Alignment.center).gap(8.px).fontSize(13.px),
+        Style.row.flexWrap(FlexWrap.wrap).align(Alignment.center).gap(8.px).fontSize(13.px)
       )
       .rule(
         "mp-pd-crumb",
@@ -1695,11 +1849,11 @@ object AppTheme:
           .fontSize(13.px)
           .fontWeight(FontWeight.w600)
           .cursor(Cursor.pointer)
-          .hover(Style.bg(surfaceHover).color(ink)),
+          .hover(Style.bg(surfaceHover).color(ink))
       )
       .rule(
         "mp-pd-top",
-        Style.row.align(Alignment.start).gap(36.px).width(100.pct),
+        Style.row.align(Alignment.start).gap(36.px).width(100.pct)
       )
       .rule(
         "mp-pd-gallery",
@@ -1710,7 +1864,7 @@ object AppTheme:
           .flexBasis(0.px)
           .minWidth(0.px)
           .position(Position.sticky)
-          .top(82.px),
+          .top(82.px)
       )
       .rule(
         "mp-pd-media",
@@ -1724,7 +1878,7 @@ object AppTheme:
           .overflow(Overflow.hidden)
           .bg(surfaceAlt)
           .border(1.px, border)
-          .shadow(0.px, 18.px, 40.px, (-24).px, shadowMedium),
+          .shadow(0.px, 18.px, 40.px, (-24).px, shadowMedium)
       )
       .rule(
         "mp-pd-buy",
@@ -1734,11 +1888,17 @@ object AppTheme:
           .flexShrink(1.0)
           .flexBasis(0.px)
           .minWidth(0.px)
-          .maxWidth(560.px),
+          .maxWidth(560.px)
       )
       .rule(
         "mp-pd-title",
-        Style.margin(0.px).fontSize(34.px).fontWeight(FontWeight.w800).letterSpacing((-0.6).px).lineHeight(1.15).color(ink),
+        Style
+          .margin(0.px)
+          .fontSize(34.px)
+          .fontWeight(FontWeight.w800)
+          .letterSpacing((-0.6).px)
+          .lineHeight(1.15)
+          .color(ink)
       )
       .rule("mp-pd-preset-list", Style.column.gap(8.px))
       .rule(
@@ -1755,11 +1915,15 @@ object AppTheme:
           .textAlign(TextAlign.left)
           .cursor(Cursor.pointer)
           .transition(TransitionProperty.all, 140, Easing.easeOut)
-          .hover(Style.borderColor(brandBorder).bg(surfaceAlt)),
+          .hover(Style.borderColor(brandBorder).bg(surfaceAlt))
       )
       .rule(
         "mp-pd-preset-active",
-        Style.bg(brandSoft).borderColor(brand).shadow(0.px, 0.px, 0.px, 3.px, focusRing).hover(Style.bg(brandSoft).borderColor(brand)),
+        Style
+          .bg(brandSoft)
+          .borderColor(brand)
+          .shadow(0.px, 0.px, 0.px, 3.px, focusRing)
+          .hover(Style.bg(brandSoft).borderColor(brand))
       )
       .rule(
         "mp-pd-radio",
@@ -1771,7 +1935,7 @@ object AppTheme:
           .flexShrink(0.0)
           .rounded(999.px)
           .border(2.px, borderStrong)
-          .bg(surface),
+          .bg(surface)
       )
       .rule(Selector.cls("mp-pd-preset-active").descendant(Selector.cls("mp-pd-radio")), Style.borderColor(brand))
       .rule("mp-pd-radio-dot", Style.width(8.px).height(8.px).rounded(999.px).bg(brand))
@@ -1783,11 +1947,11 @@ object AppTheme:
           .rounded(16.px)
           .bg(surface)
           .border(1.px, border)
-          .shadow(0.px, 1.px, 2.px, 0.px, shadowSubtle),
+          .shadow(0.px, 1.px, 2.px, 0.px, shadowSubtle)
       )
       .rule(
         "mp-pd-price",
-        Style.fontSize(26.px).fontWeight(FontWeight.w800).letterSpacing((-0.6).px).lineHeight(1.1).color(ink),
+        Style.fontSize(26.px).fontWeight(FontWeight.w800).letterSpacing((-0.6).px).lineHeight(1.1).color(ink)
       )
       .rule("mp-pd-paths", Style.column.gap(10.px))
       .rule(
@@ -1804,19 +1968,26 @@ object AppTheme:
           .textDecoration(TextDecoration.none)
           .cursor(Cursor.pointer)
           .transition(TransitionProperty.all, 160, Easing.easeOut)
-          .active(Style.translate(0.px, 1.px)),
+          .active(Style.translate(0.px, 1.px))
       )
       .rule(
         "mp-pd-path-primary",
-        Style.bg(brand)
+        Style
+          .bg(brand)
           .shadow(0.px, 10.px, 24.px, (-10).px, Color.rgba(79, 70, 229, 0.55))
-          .hover(Style.bg(brandHover).shadow(0.px, 14.px, 30.px, (-10).px, Color.rgba(79, 70, 229, 0.7)).translate(0.px, (-1).px)),
+          .hover(
+            Style
+              .bg(brandHover)
+              .shadow(0.px, 14.px, 30.px, (-10).px, Color.rgba(79, 70, 229, 0.7))
+              .translate(0.px, (-1).px)
+          )
       )
       .rule(
         "mp-pd-path-studio",
-        Style.bgGradient(GradientDirection.toRight, (brandDeep, 0.pct), (violetStatic, 100.pct))
+        Style
+          .bgGradient(GradientDirection.toRight, (brandDeep, 0.pct), (violetStatic, 100.pct))
           .shadow(0.px, 10.px, 24.px, (-10).px, Color.rgba(124, 58, 237, 0.55))
-          .hover(Style.shadow(0.px, 14.px, 30.px, (-10).px, Color.rgba(124, 58, 237, 0.75)).translate(0.px, (-1).px)),
+          .hover(Style.shadow(0.px, 14.px, 30.px, (-10).px, Color.rgba(124, 58, 237, 0.75)).translate(0.px, (-1).px))
       )
       .rule(
         "mp-pd-path-icon",
@@ -1827,18 +1998,19 @@ object AppTheme:
           .height(44.px)
           .flexShrink(0.0)
           .rounded(12.px)
-          .bg(Color.rgba(255, 255, 255, 0.18)),
+          .bg(Color.rgba(255, 255, 255, 0.18))
       )
       .rule("mp-pd-path-copy", Style.column.gap(3.px).flexGrow(1.0).minWidth(0.px))
       .rule("mp-pd-path-title", Style.fontSize(16.px).fontWeight(FontWeight.w700).lineHeight(1.25))
       .rule(
         "mp-pd-path-desc",
-        Style.fontSize(13.px).fontWeight(FontWeight.w400).lineHeight(1.45).color(Color.rgba(255, 255, 255, 0.86)),
+        Style.fontSize(13.px).fontWeight(FontWeight.w400).lineHeight(1.45).color(Color.rgba(255, 255, 255, 0.86))
       )
       .rule("mp-pd-path-arrow", Style.row.align(Alignment.center).flexShrink(0.0).opacity(0.85))
       .rule(
         "mp-pd-link",
-        Style.bg(Color.transparent)
+        Style
+          .bg(Color.transparent)
           .border(0.px, BorderStyle.none, Color.transparent)
           .padding(0.px)
           .fontSize(13.px)
@@ -1846,7 +2018,7 @@ object AppTheme:
           .color(brand)
           .cursor(Cursor.pointer)
           .textDecoration(TextDecoration.underline)
-          .hover(Style.color(brandHover)),
+          .hover(Style.color(brandHover))
       )
       .rule("mp-pd-qty", Style.column.gap(8.px).padding(0.px, 0.px, 12.px, 0.px).borderBottom(1.px, border))
       .rule("mp-pd-qty-row", Style.row.flexWrap(FlexWrap.wrap).align(Alignment.center).gap(6.px))
@@ -1858,7 +2030,7 @@ object AppTheme:
           .padding(18.px)
           .rounded(18.px)
           .bg(surfaceAlt)
-          .border(1.px, border),
+          .border(1.px, border)
       )
       .rule(
         "mp-pd-trust",
@@ -1868,7 +2040,7 @@ object AppTheme:
           .rounded(16.px)
           .overflow(Overflow.hidden)
           .bg(border)
-          .border(1.px, border),
+          .border(1.px, border)
       )
       .rule(
         "mp-pd-trust-item",
@@ -1878,7 +2050,7 @@ object AppTheme:
           .padding(16.px, 18.px)
           .bg(surface)
           .flexGrow(1.0)
-          .flexBasis(220.px),
+          .flexBasis(220.px)
       )
       .rule(
         "mp-pd-trust-icon",
@@ -1890,12 +2062,12 @@ object AppTheme:
           .flexShrink(0.0)
           .rounded(12.px)
           .bg(brandSoft)
-          .color(brand),
+          .color(brand)
       )
       .rule("mp-pd-details", Style.row.align(Alignment.start).gap(24.px).width(100.pct))
       .rule(
         "mp-pd-details-main",
-        Style.column.gap(24.px).flexGrow(1.0).flexShrink(1.0).flexBasis(0.px).minWidth(0.px),
+        Style.column.gap(24.px).flexGrow(1.0).flexShrink(1.0).flexBasis(0.px).minWidth(0.px)
       )
       .rule("mp-pd-details-aside", Style.column.gap(24.px).width(360.px).flexShrink(0.0))
       .rule("mp-pd-compare", Style.row.flexWrap(FlexWrap.wrap).gap(14.px).align(Alignment.stretch))
@@ -1912,12 +2084,17 @@ object AppTheme:
           .flexBasis(240.px)
           .minWidth(0.px)
           .transition(TransitionProperty.all, 140, Easing.easeOut)
-          .hover(Style.borderColor(brandBorder)),
+          .hover(Style.borderColor(brandBorder))
       )
       .rule("mp-pd-compare-card-active", Style.borderColor(brand).shadow(0.px, 0.px, 0.px, 3.px, focusRing))
       .rule(
         "mp-pd-spec-row",
-        Style.row.justify(Justification.spaceBetween).align(Alignment.start).gap(16.px).padding(10.px, 0.px).borderBottom(1.px, border),
+        Style.row
+          .justify(Justification.spaceBetween)
+          .align(Alignment.start)
+          .gap(16.px)
+          .padding(10.px, 0.px)
+          .borderBottom(1.px, border)
       )
       .rule(
         "mp-pd-step-num",
@@ -1931,7 +2108,7 @@ object AppTheme:
           .bg(brandSoft)
           .color(brand)
           .fontSize(12.px)
-          .fontWeight(FontWeight.w800),
+          .fontWeight(FontWeight.w800)
       )
       // ── Design Studio promo band ───────────────────────────────────────────
       .rule(
@@ -1944,8 +2121,13 @@ object AppTheme:
           .rounded(24.px)
           .overflow(Overflow.hidden)
           .color(Color.white)
-          .bgGradient(GradientDirection.toBottomRight, (violetStatic, 0.pct), (brandStatic, 60.pct), (brandDeep, 100.pct))
-          .shadow(0.px, 18.px, 40.px, (-14).px, Color.rgba(124, 58, 237, 0.45)),
+          .bgGradient(
+            GradientDirection.toBottomRight,
+            (violetStatic, 0.pct),
+            (brandStatic, 60.pct),
+            (brandDeep, 100.pct)
+          )
+          .shadow(0.px, 18.px, 40.px, (-14).px, Color.rgba(124, 58, 237, 0.45))
       )
       .rule("mp-studio-copy", Style.column.gap(14.px).flexGrow(1.0).flexShrink(1.0).flexBasis(0.px).minWidth(0.px))
       .rule(
@@ -1960,11 +2142,17 @@ object AppTheme:
           .border(1.px, Color.rgba(255, 255, 255, 0.24))
           .fontSize(12.px)
           .fontWeight(FontWeight.w700)
-          .letterSpacing(0.4.px),
+          .letterSpacing(0.4.px)
       )
       .rule(
         "mp-studio-title",
-        Style.margin(0.px).fontSize(28.px).fontWeight(FontWeight.w800).letterSpacing((-0.5).px).lineHeight(1.2).color(Color.white),
+        Style
+          .margin(0.px)
+          .fontSize(28.px)
+          .fontWeight(FontWeight.w800)
+          .letterSpacing((-0.5).px)
+          .lineHeight(1.2)
+          .color(Color.white)
       )
       .rule(
         "mp-studio-feat-icon",
@@ -1975,17 +2163,18 @@ object AppTheme:
           .height(26.px)
           .flexShrink(0.0)
           .rounded(8.px)
-          .bg(Color.rgba(255, 255, 255, 0.16)),
+          .bg(Color.rgba(255, 255, 255, 0.16))
       )
       .rule(
         "mp-studio-cta",
-        Style.bg(Color.white)
+        Style
+          .bg(Color.white)
           .color(brandDeep)
           .padding(12.px, 20.px)
           .rounded(12.px)
           .fontWeight(FontWeight.w700)
           .shadow(0.px, 8.px, 20.px, (-6).px, Color.rgba(15, 23, 42, 0.35))
-          .hover(Style.bg(Color.hex("#EEF2FF").getOrElse(Color.white))),
+          .hover(Style.bg(Color.hex("#EEF2FF").getOrElse(Color.white)))
       )
       .rule("mp-studio-visual", Style.row.justify(Justification.center).flexShrink(0.0).width(380.px))
       .rule(
@@ -1996,18 +2185,29 @@ object AppTheme:
           .overflow(Overflow.hidden)
           .bg(Color.rgba(255, 255, 255, 0.10))
           .border(1.px, Color.rgba(255, 255, 255, 0.28))
-          .shadow(0.px, 24.px, 48.px, (-16).px, Color.rgba(15, 23, 42, 0.55)),
+          .shadow(0.px, 24.px, 48.px, (-16).px, Color.rgba(15, 23, 42, 0.55))
       )
       .rule(
         "mp-studio-window-bar",
-        Style.row.gap(6.px).padding(10.px, 12.px).bg(Color.rgba(255, 255, 255, 0.12)).borderBottom(1.px, Color.rgba(255, 255, 255, 0.18)),
+        Style.row
+          .gap(6.px)
+          .padding(10.px, 12.px)
+          .bg(Color.rgba(255, 255, 255, 0.12))
+          .borderBottom(1.px, Color.rgba(255, 255, 255, 0.18))
       )
       .rule("mp-studio-window-body", Style.row.align(Alignment.stretch).height(210.px))
       .rule(
         "mp-studio-tools",
-        Style.column.gap(10.px).padding(12.px, 10.px).borderRight(1.px, Color.rgba(255, 255, 255, 0.18)).color(Color.rgba(255, 255, 255, 0.9)),
+        Style.column
+          .gap(10.px)
+          .padding(12.px, 10.px)
+          .borderRight(1.px, Color.rgba(255, 255, 255, 0.18))
+          .color(Color.rgba(255, 255, 255, 0.9))
       )
-      .rule("mp-studio-canvas", Style.row.align(Alignment.center).justify(Justification.center).flexGrow(1.0).padding(18.px))
+      .rule(
+        "mp-studio-canvas",
+        Style.row.align(Alignment.center).justify(Justification.center).flexGrow(1.0).padding(18.px)
+      )
       .rule(
         "mp-studio-card",
         Style.row
@@ -2018,34 +2218,41 @@ object AppTheme:
           .padding(14.px)
           .rounded(8.px)
           .bg(Color.white)
-          .shadow(0.px, 14.px, 28.px, (-10).px, Color.rgba(15, 23, 42, 0.5)),
+          .shadow(0.px, 14.px, 28.px, (-10).px, Color.rgba(15, 23, 42, 0.5))
       )
       .rule(
         "mp-studio-card-photo",
-        Style.width(80.px)
+        Style
+          .width(80.px)
           .height(100.px)
           .flexShrink(0.0)
           .rounded(6.px)
-          .bgGradient(GradientDirection.toBottomRight, (Color.hex("#F472B6").getOrElse(Color.white), 0.pct), (Color.hex("#6366F1").getOrElse(Color.white), 100.pct)),
+          .bgGradient(
+            GradientDirection.toBottomRight,
+            (Color.hex("#F472B6").getOrElse(Color.white), 0.pct),
+            (Color.hex("#6366F1").getOrElse(Color.white), 100.pct)
+          )
       )
       .rule("mp-studio-card-lines", Style.column.gap(8.px).flexGrow(1.0))
       // ── Section Header & Empty State ───────────────────────────────────────
       .rule(
         "mp-eyebrow",
-        Style.fontSize(11.px)
+        Style
+          .fontSize(11.px)
           .fontWeight(FontWeight.w800)
           .letterSpacing(0.8.px)
           .textTransform(TextTransform.uppercase)
-          .color(brand),
+          .color(brand)
       )
       .rule(
         "mp-page-title",
-        Style.margin(0.px)
+        Style
+          .margin(0.px)
           .fontSize(28.px)
           .fontWeight(FontWeight.w800)
           .letterSpacing((-0.5).px)
           .lineHeight(1.2)
-          .color(ink),
+          .color(ink)
       )
       .rule(
         "mp-empty",
@@ -2057,7 +2264,7 @@ object AppTheme:
           .padding(48.px, 24.px)
           .rounded(18.px)
           .bg(surface)
-          .border(1.px, BorderStyle.dashed, borderStrong),
+          .border(1.px, BorderStyle.dashed, borderStrong)
       )
       .rule(
         "mp-empty-icon",
@@ -2068,12 +2275,13 @@ object AppTheme:
           .height(52.px)
           .rounded(16.px)
           .bg(brandSoft)
-          .color(brand),
+          .color(brand)
       )
       // ── Theme Toggle Menu ──────────────────────────────────────────────────
       .rule(
         "mp-theme-menu",
-        Style.position(Position.absolute)
+        Style
+          .position(Position.absolute)
           .top(100.pct)
           .right(0.px)
           .zIndex(60)
@@ -2086,7 +2294,7 @@ object AppTheme:
           .animation("mp-drop-in", 140, Easing.easeOut)
           .shadow(0.px, 14.px, 34.px, (-6).px, shadowMedium)
           .column
-          .gap(2.px),
+          .gap(2.px)
       )
       // ── Responsive Visibility Helpers ──────────────────────────────────────
       .rule("mp-show-sm", Style.displayNone)
@@ -2104,15 +2312,15 @@ object AppTheme:
       // Quantity & Speed Price Matrix (Tier Table)
       .rule(
         "mp-matrix-modal",
-        Style.width(680.px),
+        Style.width(680.px)
       )
       .rule(
         "mp-matrix-scroll",
-        Style.width(100.pct).overflowX(Overflow.auto),
+        Style.width(100.pct).overflowX(Overflow.auto)
       )
       .rule(
         "mp-matrix-grid",
-        Style.column.width(100.pct).minWidth(480.px).gap(6.px),
+        Style.column.width(100.pct).minWidth(480.px).gap(6.px)
       )
       .rule(
         "mp-matrix-header",
@@ -2120,7 +2328,7 @@ object AppTheme:
           .align(Alignment.center)
           .gap(8.px)
           .padding(0.px, 4.px, 6.px, 4.px)
-          .borderBottom(1.px, border),
+          .borderBottom(1.px, border)
       )
       .rule(
         "mp-matrix-row",
@@ -2129,11 +2337,11 @@ object AppTheme:
           .gap(8.px)
           .padding(4.px)
           .rounded(12.px)
-          .transition(TransitionProperty.backgroundColor, 140, Easing.easeOut),
+          .transition(TransitionProperty.backgroundColor, 140, Easing.easeOut)
       )
       .rule(
         "mp-matrix-row-active",
-        Style.bg(surfaceAlt),
+        Style.bg(surfaceAlt)
       )
       .rule(
         "mp-matrix-qty-col",
@@ -2143,7 +2351,7 @@ object AppTheme:
           .gap(3.px)
           .width(136.px)
           .flexShrink(0.0)
-          .padding(6.px, 8.px),
+          .padding(6.px, 8.px)
       )
       .rule(
         "mp-matrix-speed-col",
@@ -2152,7 +2360,7 @@ object AppTheme:
           .justify(Justification.center)
           .flexGrow(1.0)
           .flexBasis(110.px)
-          .minWidth(100.px),
+          .minWidth(100.px)
       )
       .rule(
         "mp-matrix-cell-btn",
@@ -2169,44 +2377,46 @@ object AppTheme:
           .cursor(Cursor.pointer)
           .textAlign(TextAlign.center)
           .transition(TransitionProperty.all, 140, Easing.easeOut)
-          .hover(Style.borderColor(brandBorder).bg(surfaceAlt)),
+          .hover(Style.borderColor(brandBorder).bg(surfaceAlt))
       )
       .rule(
         "mp-matrix-cell-active",
-        Style.bg(brandSoft)
+        Style
+          .bg(brandSoft)
           .border(1.px, brand)
           .shadow(0.px, 0.px, 0.px, 2.px, focusRing)
-          .hover(Style.bg(brandSoft).borderColor(brand)),
+          .hover(Style.bg(brandSoft).borderColor(brand))
       )
       .rule(
         "mp-matrix-cell-disabled",
-        Style.bg(surfaceAlt)
+        Style
+          .bg(surfaceAlt)
           .border(1.px, border)
           .color(inkMuted)
           .opacity(0.6)
           .cursor(Cursor.notAllowed)
-          .hover(Style.borderColor(border).bg(surfaceAlt)),
+          .hover(Style.borderColor(border).bg(surfaceAlt))
       )
       .rule(
         "mp-matrix-unit",
-        Style.fontSize(13.px).fontWeight(FontWeight.w700).color(ink).lineHeight(1.2),
+        Style.fontSize(13.px).fontWeight(FontWeight.w700).color(ink).lineHeight(1.2)
       )
       .rule(
         "mp-matrix-unit-active",
-        Style.color(brandDark),
+        Style.color(brandDark)
       )
       .rule(
         "mp-matrix-total",
-        Style.fontSize(11.px).color(inkMuted).lineHeight(1.25),
+        Style.fontSize(11.px).color(inkMuted).lineHeight(1.25)
       )
       // Field rows: fields share a row and wrap at 180px
       .rule(
         Selector.cls("mp-field-row").child(Selector.cls("mp-field")),
-        Style.flexGrow(1.0).flexBasis(180.px),
+        Style.flexGrow(1.0).flexBasis(180.px)
       )
       // Compact desktop (<= 1200px): header nav collapses to icon-only buttons
       .media(Stylesheet.MediaQuery.maxWidth(1200.px))(
-        Stylesheet.rule("mp-nav-label", visuallyHidden),
+        Stylesheet.rule("mp-nav-label", visuallyHidden)
       )
       // Tablet breakpoint (<= 960px)
       .media(Stylesheet.MediaQuery.maxWidth(960.px))(
@@ -2218,7 +2428,9 @@ object AppTheme:
           .rule("mp-dock-aside", Style.displayNone)
           .rule(
             "mp-dock",
-            Style.display(Display.flex).column
+            Style
+              .display(Display.flex)
+              .column
               .position(Position.sticky)
               .bottom(12.px)
               .zIndex(46)
@@ -2227,12 +2439,13 @@ object AppTheme:
               .border(1.px, border)
               .rounded(18.px)
               .overflow(Overflow.hidden)
-              .shadow(0.px, 18.px, 48.px, (-12).px, shadowStrong),
+              .shadow(0.px, 18.px, 48.px, (-12).px, shadowStrong)
           )
           .rule("mp-dock-open", Style.borderColor(brandBorder))
           .rule(
             "mp-dock-backdrop",
-            Style.display(Display.block)
+            Style
+              .display(Display.block)
               .position(Position.fixed)
               .top(0.px)
               .left(0.px)
@@ -2240,7 +2453,7 @@ object AppTheme:
               .bottom(0.px)
               .zIndex(45)
               .bg(backdrop)
-              .animation("mp-fade-in", 160, Easing.easeOut),
+              .animation("mp-fade-in", 160, Easing.easeOut)
           )
           .rule("mp-desktop-nav", Style.displayNone)
           .rule("mp-hide-md", Style.displayNone)
@@ -2259,7 +2472,7 @@ object AppTheme:
           .rule("mp-dt-list-pane-split", Style.displayNone)
           .rule("mp-dt-splitter", Style.displayNone)
           .rule("mp-dt-detail-pane", Style.width(100.pct).flexBasis(Length.Auto).maxHeight(Length.Auto))
-          .rule("mp-dt-mobile-back", Style.display(Display.flex).row.align(Alignment.center).gap(6.px)),
+          .rule("mp-dt-mobile-back", Style.display(Display.flex).row.align(Alignment.center).gap(6.px))
       )
       // Mobile breakpoint (<= 640px)
       .media(Stylesheet.MediaQuery.maxWidth(640.px))(
@@ -2276,24 +2489,26 @@ object AppTheme:
           .rule("mp-cart-backdrop", Style.column.justify(Justification.end))
           .rule(
             "mp-drawer",
-            Style.width(100.pct)
+            Style
+              .width(100.pct)
               .height(Length.Auto)
               .maxHeight(92.pct)
               .borderLeft(1.px, Color.transparent)
               .borderTop(1.px, border)
               .rounded(20.px, 20.px, 0.px, 0.px)
               .shadow(0.px, (-12).px, 40.px, 0.px, shadowStrong)
-              .animation("mp-slide-up", 240, Easing.easeOut),
+              .animation("mp-slide-up", 240, Easing.easeOut)
           )
           .rule(
             "mp-drawer-grabber",
-            Style.display(Display.block)
+            Style
+              .display(Display.block)
               .width(40.px)
               .height(4.px)
               .rounded(999.px)
               .bg(borderStrong)
               .margin(10.px, Length.Auto, 2.px, Length.Auto)
-              .flexShrink(0.0),
+              .flexShrink(0.0)
           )
           .rule("mp-drawer-header", Style.padding(10.px, 16.px, 12.px, 16.px))
           .rule("mp-drawer-body", Style.padding(14.px, 16.px))
@@ -2319,13 +2534,13 @@ object AppTheme:
           .rule("mp-calc-root", Style.padding(12.px).rounded(12.px))
           .rule("mp-modal", Style.padding(18.px).rounded(14.px))
           .rule("mp-dt-header-top", Style.column.align(Alignment.stretch).gap(10.px))
-          .rule("mp-dt-controls", Style.flexWrap(FlexWrap.wrap).justify(Justification.start).width(100.pct)),
+          .rule("mp-dt-controls", Style.flexWrap(FlexWrap.wrap).justify(Justification.start).width(100.pct))
       )
 
   val storefrontStylesheet: Stylesheet =
     Stylesheet.rule(
       Selector.tag("body"),
-      Style.margin(0.px).padding(0.px).bg(canvas).color(ink).fontFamily(fontStack),
+      Style.margin(0.px).padding(0.px).bg(canvas).color(ink).fontFamily(fontStack)
     ) ++ coreStylesheet
 
   val calculatorStylesheet: Stylesheet = coreStylesheet

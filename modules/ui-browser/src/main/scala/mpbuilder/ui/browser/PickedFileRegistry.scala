@@ -33,7 +33,7 @@ object PickedFileRegistry:
   /** Reads picked files range by range with `File.slice(…).arrayBuffer()` — never the whole file at once. */
   val slicer: FileSlicer = FileSlicer { (handle, offset, length) =>
     lookup(handle) match
-      case None => Abort.fail(UploadIssue.Unreadable)
+      case None       => Abort.fail(UploadIssue.Unreadable)
       case Some(file) =>
         Async
           .fromFuture {

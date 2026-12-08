@@ -10,6 +10,7 @@ import mpbuilder.ui.task.Loaders
 enum UploadState derives CanEqual:
   case Idle
   case Uploading(progress: TransferProgress)
+
   /** Every byte is out; the server verifies the file and it is being attached. */
   case Verifying
   case Done
@@ -27,7 +28,7 @@ final case class UploadZone(
     state: Signal[UploadState],
     file: Signal[Option[BrowserPickedFile]],
     pick: BrowserPickedFile => Unit < Sync,
-    cancel: Unit < Sync,
+    cancel: Unit < Sync
 )
 
 /** The file uploads of one page, one per drop zone: zones (`K`, e.g. the components of a multi-component product)
@@ -42,7 +43,7 @@ final class FileUploads[K, T] private (
     zoneOf: T => K,
     seqs: AtomicLong,
     requested: SignalRef[Map[K, UploadJob[T]]],
-    states: SignalRef[Map[K, (UploadJob[T], UploadState)]],
+    states: SignalRef[Map[K, (UploadJob[T], UploadState)]]
 ):
 
   /** Starts uploading `file` for `target`, replacing (interrupting) any running upload of the same zone. */
@@ -85,11 +86,13 @@ final class FileUploads[K, T] private (
       transport: UploadTransport,
       purpose: UploadPurpose,
       token: => SessionToken < (Async & Abort[UploadIssue]),
-      claim: (UploadJob[T], UploadId) => Unit < (Async & Abort[UploadIssue]),
+      claim: (UploadJob[T], UploadId) => Unit < (Async & Abort[UploadIssue])
   )(using Frame): Unit < Async =
     // Only while this job is still the zone's (a cancelled or replaced job is being interrupted).
     def show(s: UploadState): Unit < Sync =
-      requested.get.map(jobs => Effects.when(jobs.get(zone).contains(job))(states.updateAndGet(_.updated(zone, job -> s))))
+      requested.get.map(jobs =>
+        Effects.when(jobs.get(zone).contains(job))(states.updateAndGet(_.updated(zone, job -> s)))
+      )
     val report: TransferProgress => Unit < Sync =
       p => show(if p.isComplete then UploadState.Verifying else UploadState.Uploading(p))
     Abort
@@ -105,7 +108,7 @@ final class FileUploads[K, T] private (
       .map {
         case Result.Success(_)     => show(UploadState.Done)
         case Result.Failure(issue) => show(UploadState.Failed(issue))
-        case Result.Panic(e)       => Log.error(s"Upload failed: $e").andThen(show(UploadState.Failed(UploadIssue.Failed)))
+        case Result.Panic(e) => Log.error(s"Upload failed: $e").andThen(show(UploadState.Failed(UploadIssue.Failed)))
       }
 
 object FileUploads:

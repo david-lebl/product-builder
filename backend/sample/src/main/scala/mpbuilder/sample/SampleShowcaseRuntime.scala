@@ -40,7 +40,7 @@ final case class ShowcaseRuntime(
     blobs: BlobStorage,
     idSequence: IdSequence,
     storefront: StorefrontFacade,
-    backoffice: BackofficeFacade,
+    backoffice: BackofficeFacade
 )
 
 /** Unified backend-less in-memory runtime wiring all 7 bounded-context services,
@@ -68,42 +68,75 @@ object SampleShowcaseRuntime:
       /** Renders typed notification content into channel payloads (EN/CS e-mails by default). */
       notificationRenderer: NotificationRenderer = new EmailNotificationRenderer(BrandingSettings()),
       /** Where customer notifications go: logged by default (console in the browser demo). Sent inline, right away. */
-      notificationSender: NotificationSender = NotificationSender.logging,
+      notificationSender: NotificationSender = NotificationSender.logging
   ): ShowcaseRuntime < Async =
     for
-      bus              <- EventBus.init
-      blobs            <- blobStorage
-      ids              <- IdSequence.inMemory()
-      catalog          <- CatalogSampleWiring.service()
-      customers        <- CustomerSampleWiring.service(bus)
+      bus               <- EventBus.init
+      blobs             <- blobStorage
+      ids               <- IdSequence.inMemory()
+      catalog           <- CatalogSampleWiring.service()
+      customers         <- CustomerSampleWiring.service(bus)
       (identity, inbox) <- IdentitySampleWiring.service(
-                             customers,
-                             bus,
-                             otpDelegate = Some(new NotificationOtpDelivery(notificationRenderer, notificationSender)),
-                           )
+        customers,
+        bus,
+        otpDelegate = Some(new NotificationOtpDelivery(notificationRenderer, notificationSender))
+      )
       // The demo artworks' files go into the configured store; a store failing at start-up is a defect.
-      artwork          <- ArtworkSampleWiring.service(bus, blobs, storagePolicy, seedSampleArtworks = seedSampleOrders).orPanic
-      ordering         <- OrderingSampleWiring.services(bus, seedSampleOrders = seedSampleOrders)
-      manufacturing    <- ManufacturingSampleWiring.service(bus)
-      notifications    <- NotificationsSampleWiring.service(
-                            bus, ordering.orders, ordering.checkoutOptions, notificationRenderer, notificationSender,
-                          )
-      pricing          <- PricingSampleWiring.serviceWithLiveCapacity(
-                            bus,
-                            manufacturing.currentCapacity.map(DomainBridges.toDynamicPricingContext(_, busyPeriods)),
-                            useSheetCzk = useSheetCzk,
-                          )
-      storefront        = StorefrontFacade.make(
-                            catalog, pricing, customers, identity, artwork, ordering.carts, ordering.checkoutOptions,
-                            ordering.orders, manufacturing, ids, companyRegistry,
-                          )
-      backoffice        = BackofficeFacade.make(
-                            catalog, pricing, customers, identity, ordering.orders, ordering.checkoutOptions, artwork,
-                            companyRegistry,
-                          )
+      artwork  <- ArtworkSampleWiring.service(bus, blobs, storagePolicy, seedSampleArtworks = seedSampleOrders).orPanic
+      ordering <- OrderingSampleWiring.services(bus, seedSampleOrders = seedSampleOrders)
+      manufacturing <- ManufacturingSampleWiring.service(bus)
+      notifications <- NotificationsSampleWiring.service(
+        bus,
+        ordering.orders,
+        ordering.checkoutOptions,
+        notificationRenderer,
+        notificationSender
+      )
+      pricing <- PricingSampleWiring.serviceWithLiveCapacity(
+        bus,
+        manufacturing.currentCapacity.map(DomainBridges.toDynamicPricingContext(_, busyPeriods)),
+        useSheetCzk = useSheetCzk
+      )
+      storefront = StorefrontFacade.make(
+        catalog,
+        pricing,
+        customers,
+        identity,
+        artwork,
+        ordering.carts,
+        ordering.checkoutOptions,
+        ordering.orders,
+        manufacturing,
+        ids,
+        companyRegistry
+      )
+      backoffice = BackofficeFacade.make(
+        catalog,
+        pricing,
+        customers,
+        identity,
+        ordering.orders,
+        ordering.checkoutOptions,
+        artwork,
+        companyRegistry
+      )
     yield ShowcaseRuntime(
-      bus, catalog, pricing, customers, identity, inbox, artwork, ordering.carts, ordering.checkoutOptions, ordering.orders,
-      manufacturing, notifications, blobs, ids, storefront, backoffice,
+      bus,
+      catalog,
+      pricing,
+      customers,
+      identity,
+      inbox,
+      artwork,
+      ordering.carts,
+      ordering.checkoutOptions,
+      ordering.orders,
+      manufacturing,
+      notifications,
+      blobs,
+      ids,
+      storefront,
+      backoffice
     )
 
 /** Error union returned by high-level showcase orchestration operations. */
@@ -115,7 +148,7 @@ enum ShowcaseError(val message: String):
 
 final case class ConfiguredAndQuoted(
     configuration: ConfigurationResult,
-    quote: PriceQuote,
+    quote: PriceQuote
 )
 
 /** High-level showcase facade combining `CatalogService` + `PricingService` via `DomainBridges`. */
@@ -132,25 +165,26 @@ object ShowcaseFacade:
       customerId: Option[CustomerId] = None,
       customerTier: Option[CustomerTier] = None,
       customerSegment: Option[CustomerSegment] = None,
-      promoCode: Option[String] = None,
+      promoCode: Option[String] = None
   ): ConfiguredAndQuoted < (Async & Abort[ShowcaseError] & Env[CatalogService & PricingService]) =
     for
       cfgRes <- Env.use[CatalogService](_.configure(cmd)).mapAbort(ShowcaseError.CatalogFailure.apply)
       subject = DomainBridges.toPricingSubject(cfgRes.product, speed)
-      quote  <- Env.use[PricingService](
-                    _.quote(
-                      PriceQuoteCmd(
-                        quoteId = quoteId,
-                        subject = subject,
-                        currency = currency,
-                        customerId = customerId,
-                        customerTier = customerTier,
-                        customerSegment = customerSegment,
-                        promoCode = promoCode,
-                      )
-                    )
-                  )
-                  .mapAbort(ShowcaseError.PricingFailure.apply)
+      quote <- Env
+        .use[PricingService](
+          _.quote(
+            PriceQuoteCmd(
+              quoteId = quoteId,
+              subject = subject,
+              currency = currency,
+              customerId = customerId,
+              customerTier = customerTier,
+              customerSegment = customerSegment,
+              promoCode = promoCode
+            )
+          )
+        )
+        .mapAbort(ShowcaseError.PricingFailure.apply)
     yield ConfiguredAndQuoted(cfgRes, quote)
 
   def pricePreset(
@@ -162,25 +196,25 @@ object ShowcaseFacade:
       customerId: Option[CustomerId] = None,
       customerTier: Option[CustomerTier] = None,
       customerSegment: Option[CustomerSegment] = None,
-      promoCode: Option[String] = None,
+      promoCode: Option[String] = None
   ): ConfiguredAndQuoted < (Async & Abort[ShowcaseError] & Env[CatalogService & PricingService]) =
     for
       cat    <- Env.use[CatalogService](_.getCategory(categoryId)).mapAbort(ShowcaseError.CatalogFailure.apply)
       preset <- (cat.presets.find(_.id == presetId)).orFail(ShowcaseError.PresetNotFound(categoryId, presetId))
-      cmd     = DomainBridges.presetToConfigureCmd(
-                  configId = ConfigurationId.unsafe(s"cfg-${presetId.value}"),
-                  categoryId = categoryId,
-                  preset = preset,
-                  specsOverride = specsOverride,
-                )
-      res    <- configureAndQuote(
-                  cmd = cmd,
-                  quoteId = QuoteId.unsafe(s"q-${presetId.value}"),
-                  currency = currency,
-                  speed = speed,
-                  customerId = customerId,
-                  customerTier = customerTier,
-                  customerSegment = customerSegment,
-                  promoCode = promoCode,
-                )
+      cmd = DomainBridges.presetToConfigureCmd(
+        configId = ConfigurationId.unsafe(s"cfg-${presetId.value}"),
+        categoryId = categoryId,
+        preset = preset,
+        specsOverride = specsOverride
+      )
+      res <- configureAndQuote(
+        cmd = cmd,
+        quoteId = QuoteId.unsafe(s"q-${presetId.value}"),
+        currency = currency,
+        speed = speed,
+        customerId = customerId,
+        customerTier = customerTier,
+        customerSegment = customerSegment,
+        promoCode = promoCode
+      )
     yield res

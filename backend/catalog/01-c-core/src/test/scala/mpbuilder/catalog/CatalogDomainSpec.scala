@@ -13,13 +13,13 @@ class CatalogDomainSpec extends Test[Any]:
     formatId = StockFormatId.unsafe("sra3"),
     sheetSize = Dimension2D.SRA3,
     defaultBleed = NonNegativeMm.unsafe(3),
-    defaultGutter = NonNegativeMm.unsafe(2),
+    defaultGutter = NonNegativeMm.unsafe(2)
   )
 
   private val vinylRollStock = MediaFormat.RollStock(
     formatId = StockFormatId.unsafe("roll-1370"),
     rollWidth = PositiveMm.unsafe(1370),
-    printableWidth = PositiveMm.unsafe(1350),
+    printableWidth = PositiveMm.unsafe(1350)
   )
 
   private val art300 = Material(
@@ -28,7 +28,7 @@ class CatalogDomainSpec extends Test[Any]:
     family = MaterialFamily.Paper,
     surfaceCoating = SurfaceCoating.CoatedSilk,
     weight = MaterialWeight.Grammage(PaperWeight.unsafe(300)),
-    stockFormats = NonEmptyChunk(sra3Stock),
+    stockFormats = NonEmptyChunk(sra3Stock)
   )
 
   private val art115 = Material(
@@ -37,7 +37,7 @@ class CatalogDomainSpec extends Test[Any]:
     family = MaterialFamily.Paper,
     surfaceCoating = SurfaceCoating.CoatedSilk,
     weight = MaterialWeight.Grammage(PaperWeight.unsafe(115)),
-    stockFormats = NonEmptyChunk(sra3Stock),
+    stockFormats = NonEmptyChunk(sra3Stock)
   )
 
   private val clearVinyl = Material(
@@ -47,7 +47,7 @@ class CatalogDomainSpec extends Test[Any]:
     surfaceCoating = SurfaceCoating.TransparentFilm,
     weight = MaterialWeight.Grammage(PaperWeight.unsafe(140)),
     stockFormats = NonEmptyChunk(vinylRollStock),
-    properties = Set(MaterialProperty.Transparent, MaterialProperty.SelfAdhesive),
+    properties = Set(MaterialProperty.Transparent, MaterialProperty.SelfAdhesive)
   )
 
   private val rollupFilm = Material(
@@ -56,7 +56,7 @@ class CatalogDomainSpec extends Test[Any]:
     family = MaterialFamily.Synthetic,
     surfaceCoating = SurfaceCoating.CoatedMatte,
     weight = MaterialWeight.Grammage(PaperWeight.unsafe(220)),
-    stockFormats = NonEmptyChunk(vinylRollStock),
+    stockFormats = NonEmptyChunk(vinylRollStock)
   )
 
   private val aluStand = Material(
@@ -65,7 +65,7 @@ class CatalogDomainSpec extends Test[Any]:
     family = MaterialFamily.Hardware,
     surfaceCoating = SurfaceCoating.Metallic,
     weight = MaterialWeight.UnitWeight(Grams.unsafe(BigDecimal(2000))),
-    stockFormats = NonEmptyChunk(MediaFormat.DiscreteBlank()),
+    stockFormats = NonEmptyChunk(MediaFormat.DiscreteBlank())
   )
 
   private val digitalMethod = PrintingMethod(
@@ -74,7 +74,7 @@ class CatalogDomainSpec extends Test[Any]:
     processType = PrintingProcessType.Digital,
     maxColorsPerSide = Some(4),
     supportsDoubleSided = true,
-    supportedSpecialInks = Set.empty,
+    supportedSpecialInks = Set.empty
   )
 
   private val uvInkjetMethod = PrintingMethod(
@@ -83,21 +83,21 @@ class CatalogDomainSpec extends Test[Any]:
     processType = PrintingProcessType.UVCurableInkjet,
     maxColorsPerSide = Some(5),
     supportsDoubleSided = false,
-    supportedSpecialInks = Set(SpecialInk.White, SpecialInk.ClearSpotVarnish),
+    supportedSpecialInks = Set(SpecialInk.White, SpecialInk.ClearSpotVarnish)
   )
 
   private val matteLam = Finish(
     id = FinishId.unsafe("matte-lam"),
     name = LocalizedString("Matte Lamination"),
     finishType = FinishType.Lamination,
-    sidePolicy = FinishSidePolicy.Selectable(Set(FinishSide.Front, FinishSide.Both), FinishSide.Front),
+    sidePolicy = FinishSidePolicy.Selectable(Set(FinishSide.Front, FinishSide.Both), FinishSide.Front)
   )
 
   private val glossLam = Finish(
     id = FinishId.unsafe("gloss-lam"),
     name = LocalizedString("Gloss Lamination"),
     finishType = FinishType.Lamination,
-    sidePolicy = FinishSidePolicy.Selectable(Set(FinishSide.Front, FinishSide.Both), FinishSide.Front),
+    sidePolicy = FinishSidePolicy.Selectable(Set(FinishSide.Front, FinishSide.Both), FinishSide.Front)
   )
 
   private val scoring = Finish(
@@ -105,7 +105,7 @@ class CatalogDomainSpec extends Test[Any]:
     name = LocalizedString("Scoring / Creasing"),
     finishType = FinishType.Scoring,
     sidePolicy = FinishSidePolicy.NotApplicable,
-    paramSchema = FinishParamSchema.CreaseCountSchema(minCreases = 1, maxCreases = 6),
+    paramSchema = FinishParamSchema.CreaseCountSchema(minCreases = 1, maxCreases = 6)
   )
 
   private val roundCorners = Finish(
@@ -113,7 +113,7 @@ class CatalogDomainSpec extends Test[Any]:
     name = LocalizedString("Round Corners"),
     finishType = FinishType.RoundCorners,
     sidePolicy = FinishSidePolicy.NotApplicable,
-    paramSchema = FinishParamSchema.RoundCornersSchema(Set(2, 4), minRadiusMm = 3, maxRadiusMm = 10),
+    paramSchema = FinishParamSchema.RoundCornersSchema(Set(2, 4), minRadiusMm = 3, maxRadiusMm = 10)
   )
 
   private val bookletCatId  = CategoryId.unsafe("booklets")
@@ -132,17 +132,17 @@ class CatalogDomainSpec extends Test[Any]:
             key = ComponentKey.Cover,
             label = LocalizedString("Cover"),
             allowedMaterialIds = Set(art300.id, art115.id),
-            allowedFinishIds = Set(matteLam.id, glossLam.id),
+            allowedFinishIds = Set(matteLam.id, glossLam.id)
           ),
           ComponentTemplate(
             key = ComponentKey.Body,
             label = LocalizedString("Body"),
             allowedMaterialIds = Set(art115.id, art300.id),
-            allowedFinishIds = Set.empty,
-          ),
+            allowedFinishIds = Set.empty
+          )
         ),
         specRequirements = SpecRequirements(requiresBinding = true),
-        allowedPrintingMethodIds = Set(digitalMethod.id),
+        allowedPrintingMethodIds = Set(digitalMethod.id)
       ),
       brochureCatId -> ProductCategory(
         id = brochureCatId,
@@ -152,11 +152,11 @@ class CatalogDomainSpec extends Test[Any]:
             key = ComponentKey.Main,
             label = LocalizedString("Sheet"),
             allowedMaterialIds = Set(art300.id, art115.id),
-            allowedFinishIds = Set(matteLam.id, glossLam.id, scoring.id, roundCorners.id),
-          ),
+            allowedFinishIds = Set(matteLam.id, glossLam.id, scoring.id, roundCorners.id)
+          )
         ),
         specRequirements = SpecRequirements(requiresFoldedDimensions = true),
-        allowedPrintingMethodIds = Set(digitalMethod.id),
+        allowedPrintingMethodIds = Set(digitalMethod.id)
       ),
       stickerCatId -> ProductCategory(
         id = stickerCatId,
@@ -166,10 +166,10 @@ class CatalogDomainSpec extends Test[Any]:
             key = ComponentKey.Main,
             label = LocalizedString("Sticker Film"),
             allowedMaterialIds = Set(clearVinyl.id),
-            allowedFinishIds = Set(matteLam.id),
-          ),
+            allowedFinishIds = Set(matteLam.id)
+          )
         ),
-        allowedPrintingMethodIds = Set(digitalMethod.id, uvInkjetMethod.id),
+        allowedPrintingMethodIds = Set(digitalMethod.id, uvInkjetMethod.id)
       ),
       rollupCatId -> ProductCategory(
         id = rollupCatId,
@@ -182,7 +182,7 @@ class CatalogDomainSpec extends Test[Any]:
             printable = true,
             allowedMaterialIds = Set(rollupFilm.id),
             allowedFinishIds = Set(matteLam.id),
-            allowedPrintingMethodIds = Some(Set(uvInkjetMethod.id)),
+            allowedPrintingMethodIds = Some(Set(uvInkjetMethod.id))
           ),
           ComponentTemplate(
             key = ComponentKey.Stand,
@@ -190,29 +190,29 @@ class CatalogDomainSpec extends Test[Any]:
             required = true,
             printable = false,
             allowedMaterialIds = Set(aluStand.id),
-            allowedFinishIds = Set.empty,
-          ),
+            allowedFinishIds = Set.empty
+          )
         ),
-        allowedPrintingMethodIds = Set(uvInkjetMethod.id),
-      ),
+        allowedPrintingMethodIds = Set(uvInkjetMethod.id)
+      )
     ),
     materials = Map(
       art300.id     -> art300,
       art115.id     -> art115,
       clearVinyl.id -> clearVinyl,
       rollupFilm.id -> rollupFilm,
-      aluStand.id   -> aluStand,
+      aluStand.id   -> aluStand
     ),
     finishes = Map(
       matteLam.id     -> matteLam,
       glossLam.id     -> glossLam,
       scoring.id      -> scoring,
-      roundCorners.id -> roundCorners,
+      roundCorners.id -> roundCorners
     ),
     printingMethods = Map(
       digitalMethod.id  -> digitalMethod,
-      uvInkjetMethod.id -> uvInkjetMethod,
-    ),
+      uvInkjetMethod.id -> uvInkjetMethod
+    )
   )
 
   private val ruleset = CompatibilityRuleset(
@@ -225,7 +225,7 @@ class CatalogDomainSpec extends Test[Any]:
         severity = RuleSeverity.Error,
         when = ConfigPredicate.BindingCheck(BindingPredicate.MethodIn(Set(BindingMethod.SaddleStitch))),
         mustHold = ConfigPredicate.ForComponent(ComponentKey.Body, ComponentPredicate.MaxGrammage(170)),
-        reason = LocalizedString("Saddle-stitched booklet body paper must be at most 170 gsm"),
+        reason = LocalizedString("Saddle-stitched booklet body paper must be at most 170 gsm")
       ),
       // Saddle stitch page count divisible by 4 and max 64pp
       CompatibilityRule(
@@ -235,7 +235,7 @@ class CatalogDomainSpec extends Test[Any]:
         when = ConfigPredicate.BindingCheck(BindingPredicate.MethodIn(Set(BindingMethod.SaddleStitch))),
         mustHold = ConfigPredicate.BindingCheck(BindingPredicate.PagesDivisibleBy(4)) &&
           ConfigPredicate.BindingCheck(BindingPredicate.MaxPages(64)),
-        reason = LocalizedString("Saddle stitch requires page count divisible by 4, up to 64 pages"),
+        reason = LocalizedString("Saddle stitch requires page count divisible by 4, up to 64 pages")
       ),
       // Advisory warning (non-blocking!): folding paper >= 170g without scoring
       CompatibilityRule(
@@ -243,8 +243,9 @@ class CatalogDomainSpec extends Test[Any]:
         scope = RuleScope.Category(brochureCatId),
         severity = RuleSeverity.Warning,
         when = ConfigPredicate.ForComponent(ComponentKey.Main, ComponentPredicate.MinGrammage(170)),
-        mustHold = ConfigPredicate.ForComponent(ComponentKey.Main, ComponentPredicate.HasFinishType(FinishType.Scoring)),
-        reason = LocalizedString("Heavy paper (>=170g) should be scored before folding to prevent cracking"),
+        mustHold =
+          ConfigPredicate.ForComponent(ComponentKey.Main, ComponentPredicate.HasFinishType(FinishType.Scoring)),
+        reason = LocalizedString("Heavy paper (>=170g) should be scored before folding to prevent cracking")
       ),
       // Mutual exclusion: at most 1 Surface finish (e.g. Matte Lam OR Gloss Lam, not both)
       CompatibilityRule(
@@ -255,9 +256,9 @@ class CatalogDomainSpec extends Test[Any]:
         mustHold = ConfigPredicate.ForAllComponents(
           ComponentPredicate.FinishCategoryCountAtMost(FinishCategory.Surface, 1)
         ),
-        reason = LocalizedString("At most one surface finish (lamination/varnish) can be applied per component"),
-      ),
-    ),
+        reason = LocalizedString("At most one surface finish (lamination/varnish) can be applied per component")
+      )
+    )
   )
 
   private val testRepo: CatalogRepository =
@@ -284,13 +285,13 @@ class CatalogDomainSpec extends Test[Any]:
               key = ComponentKey.Main,
               materialId = clearVinyl.id,
               printingMethodId = Some(uvInkjetMethod.id),
-              inkConfiguration = Some(InkConfiguration.cmyk4W_0),
+              inkConfiguration = Some(InkConfiguration.cmyk4W_0)
             )
           ),
           specs = ProductSpecs(
             dimensions = ProductDimensions.Flat2D(Dimension2D.unsafeMm(100, 100)),
-            quantity = Quantity.unsafe(50),
-          ),
+            quantity = Quantity.unsafe(50)
+          )
         )
         val digitalWhiteCmd = uvCmd.copy(
           configurationId = ConfigurationId.unsafe("cfg-dig-white"),
@@ -299,9 +300,9 @@ class CatalogDomainSpec extends Test[Any]:
               key = ComponentKey.Main,
               materialId = clearVinyl.id,
               printingMethodId = Some(digitalMethod.id),
-              inkConfiguration = Some(InkConfiguration.cmyk4W_0),
+              inkConfiguration = Some(InkConfiguration.cmyk4W_0)
             )
-          ),
+          )
         )
         val uvDuplexCmd = uvCmd.copy(
           configurationId = ConfigurationId.unsafe("cfg-uv-duplex"),
@@ -310,9 +311,9 @@ class CatalogDomainSpec extends Test[Any]:
               key = ComponentKey.Main,
               materialId = clearVinyl.id,
               printingMethodId = Some(uvInkjetMethod.id),
-              inkConfiguration = Some(InkConfiguration.cmyk4_4),
+              inkConfiguration = Some(InkConfiguration.cmyk4_4)
             )
-          ),
+          )
         )
         val okRes     = ConfigurationEngine.configure(uvCmd, catalog, ruleset)
         val badWhite  = ConfigurationEngine.configure(digitalWhiteCmd, catalog, ruleset)
@@ -333,20 +334,20 @@ class CatalogDomainSpec extends Test[Any]:
             materialId = art300.id,
             printingMethodId = Some(digitalMethod.id),
             inkConfiguration = Some(InkConfiguration.cmyk4_4),
-            finishes = List(FinishSelection(matteLam.id, requestedSide = Some(FinishSide.Front))),
+            finishes = List(FinishSelection(matteLam.id, requestedSide = Some(FinishSide.Front)))
           ),
           ComponentSelection(
             key = ComponentKey.Body,
             materialId = art115.id,
             printingMethodId = Some(digitalMethod.id),
-            inkConfiguration = Some(InkConfiguration.cmyk4_4),
-          ),
+            inkConfiguration = Some(InkConfiguration.cmyk4_4)
+          )
         ),
         specs = ProductSpecs(
           dimensions = ProductDimensions.Flat2D(Dimension2D.A5),
           quantity = Quantity.unsafe(100),
-          binding = Some(BindingSpec(BindingMethod.SaddleStitch, totalPages = 64, selfCover = false)),
-        ),
+          binding = Some(BindingSpec(BindingMethod.SaddleStitch, totalPages = 64, selfCover = false))
+        )
       )
       for res <- service.configure(cmd)
       yield
@@ -371,13 +372,13 @@ class CatalogDomainSpec extends Test[Any]:
             key = ComponentKey.Main,
             materialId = art300.id,
             printingMethodId = Some(digitalMethod.id),
-            inkConfiguration = Some(InkConfiguration.cmyk4_4),
+            inkConfiguration = Some(InkConfiguration.cmyk4_4)
           )
         ),
         specs = ProductSpecs(
           dimensions = ProductDimensions.Folded2D(Dimension2D.DL, FoldType.Tri),
-          quantity = Quantity.unsafe(200),
-        ),
+          quantity = Quantity.unsafe(200)
+        )
       )
       val scoredCmd = unscoredCmd.copy(
         configurationId = ConfigurationId.unsafe("cfg-trifold-ok"),
@@ -387,9 +388,9 @@ class CatalogDomainSpec extends Test[Any]:
             materialId = art300.id,
             printingMethodId = Some(digitalMethod.id),
             inkConfiguration = Some(InkConfiguration.cmyk4_4),
-            finishes = List(FinishSelection(scoring.id, params = Some(FinishParams.Scoring(2)))),
+            finishes = List(FinishSelection(scoring.id, params = Some(FinishParams.Scoring(2))))
           )
-        ),
+        )
       )
       for
         unscoredRes <- service.configure(unscoredCmd)
@@ -413,19 +414,19 @@ class CatalogDomainSpec extends Test[Any]:
             key = ComponentKey.Main,
             materialId = rollupFilm.id,
             printingMethodId = Some(uvInkjetMethod.id),
-            inkConfiguration = Some(InkConfiguration.cmyk4_0),
+            inkConfiguration = Some(InkConfiguration.cmyk4_0)
           ),
           ComponentSelection(
             key = ComponentKey.Stand,
             materialId = aluStand.id,
             printingMethodId = None,
-            inkConfiguration = None,
-          ),
+            inkConfiguration = None
+          )
         ),
         specs = ProductSpecs(
           dimensions = ProductDimensions.Flat2D(Dimension2D.unsafeMm(850, 2000)),
-          quantity = Quantity.unsafe(2),
-        ),
+          quantity = Quantity.unsafe(2)
+        )
       )
       val invalidPrintOnStand = validCmd.copy(
         components = NonEmptyChunk(
@@ -434,8 +435,8 @@ class CatalogDomainSpec extends Test[Any]:
             key = ComponentKey.Stand,
             materialId = aluStand.id,
             printingMethodId = Some(uvInkjetMethod.id),
-            inkConfiguration = Some(InkConfiguration.cmyk4_0),
-          ),
+            inkConfiguration = Some(InkConfiguration.cmyk4_0)
+          )
         )
       )
       for
@@ -458,34 +459,36 @@ class CatalogDomainSpec extends Test[Any]:
       for
         withNone  <- service.compatibleFinishes(brochureCatId, ComponentKey.Main, art300.id, Some(digitalMethod.id))
         withMatte <- service.compatibleFinishes(
-                       brochureCatId,
-                       ComponentKey.Main,
-                       art300.id,
-                       Some(digitalMethod.id),
-                       alreadySelectedFinishIds = Set(matteLam.id),
-                     )
-        bothLamRes <- service.configure(
-                        ConfigureProductCmd(
-                          configurationId = ConfigurationId.unsafe("cfg-double-lam"),
-                          categoryId = brochureCatId,
-                          components = NonEmptyChunk(
-                            ComponentSelection(
-                              key = ComponentKey.Main,
-                              materialId = art300.id,
-                              printingMethodId = Some(digitalMethod.id),
-                              inkConfiguration = Some(InkConfiguration.cmyk4_4),
-                              finishes = List(
-                                FinishSelection(matteLam.id),
-                                FinishSelection(glossLam.id),
-                              ),
-                            )
-                          ),
-                          specs = ProductSpecs(
-                            dimensions = ProductDimensions.Folded2D(Dimension2D.DL, FoldType.Tri),
-                            quantity = Quantity.unsafe(100),
-                          ),
-                        )
-                      ).either
+          brochureCatId,
+          ComponentKey.Main,
+          art300.id,
+          Some(digitalMethod.id),
+          alreadySelectedFinishIds = Set(matteLam.id)
+        )
+        bothLamRes <- service
+          .configure(
+            ConfigureProductCmd(
+              configurationId = ConfigurationId.unsafe("cfg-double-lam"),
+              categoryId = brochureCatId,
+              components = NonEmptyChunk(
+                ComponentSelection(
+                  key = ComponentKey.Main,
+                  materialId = art300.id,
+                  printingMethodId = Some(digitalMethod.id),
+                  inkConfiguration = Some(InkConfiguration.cmyk4_4),
+                  finishes = List(
+                    FinishSelection(matteLam.id),
+                    FinishSelection(glossLam.id)
+                  )
+                )
+              ),
+              specs = ProductSpecs(
+                dimensions = ProductDimensions.Folded2D(Dimension2D.DL, FoldType.Tri),
+                quantity = Quantity.unsafe(100)
+              )
+            )
+          )
+          .either
       yield {
         assert(withNone.map(_.id).toSet.contains(glossLam.id))
         assert(!withMatte.map(_.id).toSet.contains(glossLam.id))
@@ -507,19 +510,19 @@ class CatalogDomainSpec extends Test[Any]:
             finishes = List(
               // Invalid side (Back not allowed on matteLam) AND invalid corner count (3 not in {2,4}) + radius out of bounds
               FinishSelection(matteLam.id, requestedSide = Some(FinishSide.Back)),
-              FinishSelection(roundCorners.id, params = Some(FinishParams.RoundCorners(cornerCount = 3, radiusMm = 20))),
-            ),
+              FinishSelection(roundCorners.id, params = Some(FinishParams.RoundCorners(cornerCount = 3, radiusMm = 20)))
+            )
           )
         ),
         specs = ProductSpecs(
           dimensions = ProductDimensions.Folded2D(Dimension2D.DL, FoldType.Tri),
-          quantity = Quantity.unsafe(100),
-        ),
+          quantity = Quantity.unsafe(100)
+        )
       )
       for res <- service.configure(badCmd).either
       yield assert(res match
-          case Left(CatalogError.ConfigurationValidationFailed(errs)) => errs.size >= 3
-          case _                                                      => false)
+        case Left(CatalogError.ConfigurationValidationFailed(errs)) => errs.size >= 3
+        case _                                                      => false)
     }
 
     "enforces enabled/disabled availability on categories, materials, finishes, printing methods, and rules" in {
@@ -532,13 +535,13 @@ class CatalogDomainSpec extends Test[Any]:
             materialId = art300.id,
             printingMethodId = Some(digitalMethod.id),
             inkConfiguration = Some(InkConfiguration.cmyk4_0),
-            finishes = List(FinishSelection(matteLam.id)),
+            finishes = List(FinishSelection(matteLam.id))
           )
         ),
         specs = ProductSpecs(
           dimensions = ProductDimensions.Folded2D(Dimension2D.DL, FoldType.Tri),
-          quantity = Quantity.unsafe(100),
-        ),
+          quantity = Quantity.unsafe(100)
+        )
       )
 
       val disabledCatCatalog = catalog.copy(
@@ -562,25 +565,29 @@ class CatalogDomainSpec extends Test[Any]:
             materialId = art300.id,
             printingMethodId = Some(digitalMethod.id),
             inkConfiguration = Some(InkConfiguration.cmyk4_0),
-            finishes = List(FinishSelection(matteLam.id), FinishSelection(glossLam.id)),
+            finishes = List(FinishSelection(matteLam.id), FinishSelection(glossLam.id))
           )
         )
       )
 
       val finDisabledSvc = CatalogServiceLive.make(new CatalogRepository:
-        override def loadCatalog: ProductCatalog < Async                    = disabledFinCatalog
-        override def loadRuleset: CompatibilityRuleset < Async              = ruleset
-        override def saveCatalog(c: ProductCatalog): Unit < Async           = Kyo.unit
-        override def saveRuleset(rs: CompatibilityRuleset): Unit < Async    = Kyo.unit
-      )
+        override def loadCatalog: ProductCatalog < Async                 = disabledFinCatalog
+        override def loadRuleset: CompatibilityRuleset < Async           = ruleset
+        override def saveCatalog(c: ProductCatalog): Unit < Async        = Kyo.unit
+        override def saveRuleset(rs: CompatibilityRuleset): Unit < Async = Kyo.unit)
 
-      val catErr = ConfigurationEngine.configure(baseCmd, disabledCatCatalog, ruleset).toEither
-      val matErr = ConfigurationEngine.configure(baseCmd, disabledMatCatalog, ruleset).toEither
-      val finErr = ConfigurationEngine.configure(baseCmd, disabledFinCatalog, ruleset).toEither
-      val pmErr  = ConfigurationEngine.configure(baseCmd, disabledPmCatalog, ruleset).toEither
+      val catErr     = ConfigurationEngine.configure(baseCmd, disabledCatCatalog, ruleset).toEither
+      val matErr     = ConfigurationEngine.configure(baseCmd, disabledMatCatalog, ruleset).toEither
+      val finErr     = ConfigurationEngine.configure(baseCmd, disabledFinCatalog, ruleset).toEither
+      val pmErr      = ConfigurationEngine.configure(baseCmd, disabledPmCatalog, ruleset).toEither
       val ruleOffRes = ConfigurationEngine.configure(bothLamCmd, catalog, disabledRuleset).toEither
 
-      for compatFins <- finDisabledSvc.compatibleFinishes(brochureCatId, ComponentKey.Main, art300.id, Some(digitalMethod.id))
+      for compatFins <- finDisabledSvc.compatibleFinishes(
+          brochureCatId,
+          ComponentKey.Main,
+          art300.id,
+          Some(digitalMethod.id)
+        )
       yield {
         assert(catErr == Left(NonEmptyChunk.single(CatalogError.CategoryDisabled(brochureCatId))))
         assert(matErr == Left(NonEmptyChunk.single(CatalogError.MaterialDisabled(art300.id))))

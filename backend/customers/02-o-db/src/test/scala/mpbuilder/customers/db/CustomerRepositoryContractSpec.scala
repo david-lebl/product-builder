@@ -30,9 +30,13 @@ class CustomerRepositoryContractSpec extends Test[Any]:
       }
 
       "search agrees with the reference CustomerFilter semantics" in {
-        val b2b       = SampleCustomers.all.find(_.company.exists(_.vatId.isDefined)).get
-        val co        = b2b.company.get
-        val extra     = ContactPerson(NonEmptyString.unsafe("Zdeňka"), NonEmptyString.unsafe("Šťastná"), EmailAddress.unsafe("zdenka@tiskarna.cz"))
+        val b2b   = SampleCustomers.all.find(_.company.exists(_.vatId.isDefined)).get
+        val co    = b2b.company.get
+        val extra = ContactPerson(
+          NonEmptyString.unsafe("Zdeňka"),
+          NonEmptyString.unsafe("Šťastná"),
+          EmailAddress.unsafe("zdenka@tiskarna.cz")
+        )
         val tagged    = b2b.copy(tags = Set("Velkoodběratel", "vip"), additionalContacts = List(extra))
         val customers = SampleCustomers.all.map(c => if c.id == b2b.id then tagged else c)
         val filters   = List(
@@ -51,7 +55,12 @@ class CustomerRepositoryContractSpec extends Test[Any]:
           CustomerFilter(query = co.vatId.map(_.value.toLowerCase)),
           CustomerFilter(query = Some("odběr")),
           CustomerFilter(query = Some("%")),
-          CustomerFilter(segment = Some(b2b.segment), tier = Some(b2b.tier), status = Some(b2b.status), query = Some("vip")),
+          CustomerFilter(
+            segment = Some(b2b.segment),
+            tier = Some(b2b.tier),
+            status = Some(b2b.status),
+            query = Some("vip")
+          )
         )
         for
           repo    <- fresh
@@ -70,9 +79,11 @@ class CustomerRepositoryContractSpec extends Test[Any]:
           repo  <- fresh
           _     <- Kyo.foreachDiscard(SampleCustomers.all)(repo.save)
           email <- repo.findByEmail(b2b.contact.email)
-          regNo <- repo.findByRegistrationNumber(NonEmptyString.unsafe(" " + co.registrationNumber.value.flatMap(ch => s"$ch ")))
-          vat   <- repo.findByVatId(NonEmptyString.unsafe(co.vatId.get.value.toLowerCase))
-          none  <- repo.findByEmail(EmailAddress.unsafe("missing@nowhere.cz"))
+          regNo <- repo.findByRegistrationNumber(
+            NonEmptyString.unsafe(" " + co.registrationNumber.value.flatMap(ch => s"$ch "))
+          )
+          vat  <- repo.findByVatId(NonEmptyString.unsafe(co.vatId.get.value.toLowerCase))
+          none <- repo.findByEmail(EmailAddress.unsafe("missing@nowhere.cz"))
         yield
           assert(email.map(_.id).contains(b2b.id))
           assert(regNo.map(_.id).contains(b2b.id))

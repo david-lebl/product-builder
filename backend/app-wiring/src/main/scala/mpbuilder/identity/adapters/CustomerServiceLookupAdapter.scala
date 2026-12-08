@@ -8,7 +8,7 @@ import mpbuilder.shared.*
 
 /** ACL adapter bridging `identity`'s `CustomerAccountLookupPort` to `customers`'s `CustomerService`. */
 final class CustomerServiceLookupAdapter(
-    customerService: CustomerService,
+    customerService: CustomerService
 ) extends CustomerAccountLookupPort:
 
   override def resolveCustomer(identifier: LoginIdentifier): Option[ResolvedAccount] < Async =
@@ -18,10 +18,12 @@ final class CustomerServiceLookupAdapter(
       case LoginIdentifier.VatId(v)        => CustomerIdentifier.VatId(v)
 
     customerService.findByIdentifier(custId).either.map {
-      case Left(_) => None
+      case Left(_)     => None
       case Right(view) =>
         val display = NonEmptyString.unsafe(
-          view.company.map(_.legalName.value).getOrElse(s"${view.contact.firstName.value} ${view.contact.lastName.value}")
+          view.company
+            .map(_.legalName.value)
+            .getOrElse(s"${view.contact.firstName.value} ${view.contact.lastName.value}")
         )
         val principal = Principal.Customer(view.id, display, view.contact.email)
         val isActive  = view.status == CustomerStatus.Active

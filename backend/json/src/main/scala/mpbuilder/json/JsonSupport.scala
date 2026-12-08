@@ -23,7 +23,9 @@ object JsonSupport:
 
   // ── Opaque value schemas ───────────────────────────────────────────────────
 
-  def stringOpaque[A](typeName: String)(decode: String => Validation[String, A])(encode: A => String)(using Frame): Schema[A] =
+  def stringOpaque[A](typeName: String)(decode: String => Validation[String, A])(encode: A => String)(using
+      Frame
+  ): Schema[A] =
     validated(typeName, Schema.stringSchema)(decode)(encode)
 
   def bigDecimalOpaque[A](typeName: String)(decode: BigDecimal => Validation[String, A])(encode: A => BigDecimal)(using
@@ -38,18 +40,22 @@ object JsonSupport:
 
   /** `NonEmptyChunk[A]` as a non-empty JSON array. */
   given nonEmptyChunkSchema[A](using inner: Schema[A], frame: Frame): Schema[NonEmptyChunk[A]] =
-    Schema.listSchema[A](using inner).transform[NonEmptyChunk[A]](list =>
-      NonEmptyChunk.fromIterableOption(list).getOrElse(rejected("NonEmptyChunk", "must contain at least one element"))
-    )(_.toList)
+    Schema
+      .listSchema[A](using inner)
+      .transform[NonEmptyChunk[A]](list =>
+        NonEmptyChunk.fromIterableOption(list).getOrElse(rejected("NonEmptyChunk", "must contain at least one element"))
+      )(_.toList)
 
   /** A `Map` whose keys have a string form, encoded as a JSON object (`{"<key>": value}`). */
   def keyedMap[K, V](typeName: String)(decodeKey: String => Validation[String, K])(encodeKey: K => String)(using
       values: Schema[V],
-      frame: Frame,
+      frame: Frame
   ): Schema[Map[K, V]] =
-    Schema.stringMapSchema[V](using values).transform[Map[K, V]](raw =>
-      raw.map((k, v) => decodeKey(k).fold(errs => rejected(typeName, errs.mkString("; ")), identity) -> v)
-    )(_.map((k, v) => encodeKey(k) -> v))
+    Schema
+      .stringMapSchema[V](using values)
+      .transform[Map[K, V]](raw =>
+        raw.map((k, v) => decodeKey(k).fold(errs => rejected(typeName, errs.mkString("; ")), identity) -> v)
+      )(_.map((k, v) => encodeKey(k) -> v))
 
   /** Key decoding for singleton-case Scala 3 enums used as `Map` keys. */
   def enumKey[E <: scala.reflect.Enum](typeName: String, values: Array[E]): String => Validation[String, E] =

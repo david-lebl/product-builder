@@ -17,10 +17,12 @@ import mpbuilder.ui.i18n.AppI18n
 
 class CustomerManagerSpec extends Test[Any]:
 
-  private def withState[A](f: (BackofficeState, AppI18n) => A < (Abort[Any] & Async & Scope)): A < (Abort[Any] & Async & Scope) =
+  private def withState[A](
+      f: (BackofficeState, AppI18n) => A < (Abort[Any] & Async & Scope)
+  ): A < (Abort[Any] & Async & Scope) =
     for
-      rt    <- SampleShowcaseRuntime.make()
-      i18n  <- AdminTranslations.init(Language.En)
+      rt   <- SampleShowcaseRuntime.make()
+      i18n <- AdminTranslations.init(Language.En)
       client = BackofficeClient.fromFacade(rt.backoffice)
       state <- BackofficeState.init(client, i18n)(TestFiles.staff(client), TestFiles.links)
       _     <- I18n.let(i18n.handle)(state.login("admin@printshop.cz", "staff1234"))
@@ -38,27 +40,39 @@ class CustomerManagerSpec extends Test[Any]:
       val d = RegisterDraft(companyName = "Ateliér Nová s.r.o.")
       assert(suggestedId(d, Set.empty) == "cust-atelier-nova-s-r-o")
       assert(suggestedId(d, Set("cust-atelier-nova-s-r-o")) == "cust-atelier-nova-s-r-o-2")
-      val person = RegisterDraft(segment = CustomerSegment.Individual, contact = ContactDraft("Jana", "Černá", "", "", ""))
+      val person =
+        RegisterDraft(segment = CustomerSegment.Individual, contact = ContactDraft("Jana", "Černá", "", "", ""))
       assert(suggestedId(person, Set.empty) == "cust-jana-cerna")
     }
 
     "registration validation flags required fields, company for B2B, taken emails and IDs" in {
       val empty = validateRegister(RegisterDraft(), Set.empty, Map.empty, isCs = false)
-      assert(Set("companyName", "regNo", "contact.firstName", "contact.lastName", "contact.email", "billing.street").subsetOf(empty.keySet))
-      val individual = validateRegister(RegisterDraft(segment = CustomerSegment.Individual), Set.empty, Map.empty, isCs = false)
+      assert(
+        Set("companyName", "regNo", "contact.firstName", "contact.lastName", "contact.email", "billing.street")
+          .subsetOf(empty.keySet)
+      )
+      val individual =
+        validateRegister(RegisterDraft(segment = CustomerSegment.Individual), Set.empty, Map.empty, isCs = false)
       assert(!individual.contains("companyName"))
 
       val filled = RegisterDraft(
         companyName = "Nova",
         regNo = "28991125",
         contact = ContactDraft("Tereza", "Králová", "Tereza@Nova.cz", "", ""),
-        billing = AddressDraft("Main 1", "Praha", "110 00", "CZ"),
+        billing = AddressDraft("Main 1", "Praha", "110 00", "CZ")
       )
       assert(validateRegister(filled, Set.empty, Map.empty, isCs = false).isEmpty)
-      val clash = validateRegister(filled.copy(customId = "cust-x"), Set("cust-x"), Map("tereza@nova.cz" -> "Other Co"), isCs = false)
+      val clash = validateRegister(
+        filled.copy(customId = "cust-x"),
+        Set("cust-x"),
+        Map("tereza@nova.cz" -> "Other Co"),
+        isCs = false
+      )
       assert(clash.get("customId").exists(_.contains("already in use")))
       assert(clash.get("contact.email").exists(_.contains("Other Co")))
-      assert(validateRegister(filled.copy(customId = "Bad ID"), Set.empty, Map.empty, isCs = false).contains("customId"))
+      assert(
+        validateRegister(filled.copy(customId = "Bad ID"), Set.empty, Map.empty, isCs = false).contains("customId")
+      )
 
       val cmd = registerCmd(filled, Set.empty)
       assert(cmd.id.value == "cust-nova")
@@ -111,17 +125,22 @@ class CustomerManagerSpec extends Test[Any]:
           companyName = "Atelier Nova s.r.o.",
           regNo = "28991125",
           contact = ContactDraft("Tereza", "Králová", "tereza@ateliernova.cz", "", ""),
-          billing = AddressDraft("Vinohradská 12", "Praha", "120 00", "CZ"),
+          billing = AddressDraft("Vinohradská 12", "Praha", "120 00", "CZ")
         )
         for
           before <- state.customers.get
-          ids     = before.map(_.id.value).toSet
+          ids = before.map(_.id.value).toSet
           created <- I18n.let(i18n.handle)(state.registerCustomer(registerCmd(draft, ids)))
           after   <- state.customers.get
           dup     <- I18n.let(i18n.handle)(
-                       state.registerCustomer(registerCmd(draft.copy(contact = draft.contact.copy(email = "other@ateliernova.cz"), customId = created.get.value), ids))
-                     )
-          banner  <- state.errorBanner.get
+            state.registerCustomer(
+              registerCmd(
+                draft.copy(contact = draft.contact.copy(email = "other@ateliernova.cz"), customId = created.get.value),
+                ids
+              )
+            )
+          )
+          banner <- state.errorBanner.get
         yield
           assert(created.exists(_.value == "cust-atelier-nova-s-r-o"))
           assert(after.exists(c => created.contains(c.id) && c.status == CustomerStatus.PendingApproval))
@@ -164,16 +183,16 @@ class CustomerManagerSpec extends Test[Any]:
         for
           refs <- CustomerCreateForm.Refs.make(state.lookupCompany)
           _    <- refs.companyName.set("Ateliér Nová")
-          form  = CustomerCreateForm.render(state, refs, Language.En, _ => Kyo.unit, Kyo.unit)
-          en   <- renderHtml(form, i18n)
-          _    <- I18n.let(i18n.handle)(state.setLanguage(Language.Cs))
-          cs   <- renderHtml(CustomerCreateForm.render(state, refs, Language.Cs, _ => Kyo.unit, Kyo.unit), i18n)
-          _    <- I18n.let(i18n.handle)(state.setLanguage(Language.En))
-          _    <- refs.segment.set(CustomerSegment.Individual)
-          ind  <- renderHtml(CustomerCreateForm.render(state, refs, Language.En, _ => Kyo.unit, Kyo.unit), i18n)
-          d    <- refs.draft
-          _    <- refs.reset
-          d0   <- refs.draft
+          form = CustomerCreateForm.render(state, refs, Language.En, _ => Kyo.unit, Kyo.unit)
+          en  <- renderHtml(form, i18n)
+          _   <- I18n.let(i18n.handle)(state.setLanguage(Language.Cs))
+          cs  <- renderHtml(CustomerCreateForm.render(state, refs, Language.Cs, _ => Kyo.unit, Kyo.unit), i18n)
+          _   <- I18n.let(i18n.handle)(state.setLanguage(Language.En))
+          _   <- refs.segment.set(CustomerSegment.Individual)
+          ind <- renderHtml(CustomerCreateForm.render(state, refs, Language.En, _ => Kyo.unit, Kyo.unit), i18n)
+          d   <- refs.draft
+          _   <- refs.reset
+          d0  <- refs.draft
         yield
           assert(en.contains("cust-atelier-nova"))
           assert(en.contains("Atelier Nova s.r.o.")) // company placeholder → company block shown for Business
@@ -187,19 +206,19 @@ class CustomerManagerSpec extends Test[Any]:
     "create form: the IČO comes first and ARES autofill fills company, VAT id and billing; bad Czech ids fail validation" in {
       withState { (state, i18n) =>
         for
-          refs   <- CustomerCreateForm.Refs.make(state.lookupCompany)
-          html   <- renderHtml(CustomerCreateForm.render(state, refs, Language.En, _ => Kyo.unit, Kyo.unit), i18n)
-          _      <- refs.companyLookup.input("CZ 28991125")
-          d      <- refs.draft
-          _      <- refs.companyLookup.input("87654334")
-          miss   <- refs.companyLookup.status.get
+          refs <- CustomerCreateForm.Refs.make(state.lookupCompany)
+          html <- renderHtml(CustomerCreateForm.render(state, refs, Language.En, _ => Kyo.unit, Kyo.unit), i18n)
+          _    <- refs.companyLookup.input("CZ 28991125")
+          d    <- refs.draft
+          _    <- refs.companyLookup.input("87654334")
+          miss <- refs.companyLookup.status.get
           bad     = validateRegister(d.copy(regNo = "28991126", vatId = "DE1"), Set.empty, Map.empty, isCs = false)
           foreign = validateRegister(
-                      d.copy(regNo = "HRB 1", vatId = "DE1", billing = d.billing.copy(countryCode = "DE")),
-                      Set.empty,
-                      Map.empty,
-                      isCs = false,
-                    )
+            d.copy(regNo = "HRB 1", vatId = "DE1", billing = d.billing.copy(countryCode = "DE")),
+            Set.empty,
+            Map.empty,
+            isCs = false
+          )
         yield
           assert(html.indexOf("Load from ARES") < html.indexOf("Atelier Nova s.r.o.")) // IČO field precedes the name
           assert(d.companyName == "Atelier Nova s.r.o." && d.vatId == "CZ28991125")
@@ -213,28 +232,45 @@ class CustomerManagerSpec extends Test[Any]:
     "Pricing & Terms tab shows credit usage, tier preview and agreements; editing profile saves through the state (EN & CS)" in {
       withState { (state, i18n) =>
         for
-          custs   <- state.customers.get
-          agrs    <- state.agreements.get
-          orders  <- state.orders.get
-          c       <- Abort.get(custs.find(_.id == SampleCustomers.printShopProId).toRight("sample customer missing"))
-          stats    = CustomerUi.orderStats(orders.filter(_.customer.customerId.contains(c.id)))
-          tierRef <- Signal.initRef[Option[(CustomerId, CustomerTier)]](CustomerTier.values.find(_ != c.tier).map(c.id -> _))
+          custs  <- state.customers.get
+          agrs   <- state.agreements.get
+          orders <- state.orders.get
+          c      <- Abort.get(custs.find(_.id == SampleCustomers.printShopProId).toRight("sample customer missing"))
+          stats = CustomerUi.orderStats(orders.filter(_.customer.customerId.contains(c.id)))
+          tierRef <- Signal.initRef[Option[(CustomerId, CustomerTier)]](
+            CustomerTier.values.find(_ != c.tier).map(c.id -> _)
+          )
           termRef <- Signal.initRef[Option[TermsDraft]](Some(TermsDraft.from(c).copy(dueDays = "30")))
-          refs     = CustomerCommercialTab.Refs(tierRef, termRef)
-          en      <- renderHtml(CustomerCommercialTab.render(state, c, agrs, stats, refs, canManage = true, Language.En), i18n)
-          _       <- I18n.let(i18n.handle)(state.setLanguage(Language.Cs))
-          cs      <- renderHtml(CustomerCommercialTab.render(state, c, agrs, stats, refs, canManage = true, Language.Cs), i18n)
-          _       <- I18n.let(i18n.handle)(state.setLanguage(Language.En))
+          refs = CustomerCommercialTab.Refs(tierRef, termRef)
+          en <- renderHtml(
+            CustomerCommercialTab.render(state, c, agrs, stats, refs, canManage = true, Language.En),
+            i18n
+          )
+          _  <- I18n.let(i18n.handle)(state.setLanguage(Language.Cs))
+          cs <- renderHtml(
+            CustomerCommercialTab.render(state, c, agrs, stats, refs, canManage = true, Language.Cs),
+            i18n
+          )
+          _ <- I18n.let(i18n.handle)(state.setLanguage(Language.En))
           // Profile tab in edit mode renders the form; saving a tag through the state records an audit entry
           dialog  <- ConfirmDialog.Handle.make
           editRef <- Signal.initRef[Option[(CustomerId, Section)]](Some(c.id -> Section.Contacts))
           dRef    <- Signal.initRef[Option[ProfileDraft]](Some(ProfileDraft.from(c, Section.Contacts)))
           editEn  <- renderHtml(
-                       CustomerProfileTab.render(state, c, custs, Some(Section.Contacts), CustomerProfileTab.Refs(editRef, dRef), dialog, canManage = true, Language.En),
-                       i18n,
-                     )
-          ok      <- I18n.let(i18n.handle)(state.updateCustomerProfile(currentCmd(c).copy(tags = c.tags + "vip")))
-          after   <- state.customers.get
+            CustomerProfileTab.render(
+              state,
+              c,
+              custs,
+              Some(Section.Contacts),
+              CustomerProfileTab.Refs(editRef, dRef),
+              dialog,
+              canManage = true,
+              Language.En
+            ),
+            i18n
+          )
+          ok    <- I18n.let(i18n.handle)(state.updateCustomerProfile(currentCmd(c).copy(tags = c.tags + "vip")))
+          after <- state.customers.get
         yield
           assert(en.contains("Credit usage"))
           assert(en.contains("Apply tier change"))

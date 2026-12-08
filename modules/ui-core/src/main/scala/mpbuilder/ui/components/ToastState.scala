@@ -12,7 +12,7 @@ final class ToastState private (
     val signal: SignalRef[Option[String]],
     ticket: AtomicRef[Long],
     pendingFiber: AtomicRef[Option[Fiber[Unit, Any]]],
-    defaultTimeout: Duration,
+    defaultTimeout: Duration
 ):
   def get: Option[String] < Sync =
     signal.get

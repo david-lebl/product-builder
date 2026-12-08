@@ -28,7 +28,7 @@ object SamplePricelist:
         target: PricingTarget,
         rate: RateModel,
         scope: PricingScope = PricingScope.global,
-        phase: ChargePhase = ChargePhase.VariableDiscountable,
+        phase: ChargePhase = ChargePhase.VariableDiscountable
     ): Unit =
       seq += 1
       buf += PriceEntry(PriceEntryId.unsafe(s"$prefix-$seq"), target, scope, phase, rate)
@@ -68,7 +68,7 @@ object SamplePricelist:
         r20: Option[String] = None,
         asArea: Boolean = false,
         asSheet: Boolean = false,
-        scope: PricingScope = PricingScope.global,
+        scope: PricingScope = PricingScope.global
     ): Unit =
       def mkRate(s: String): RateModel =
         if asArea then RateModel.PerSqMeter(Money(s))
@@ -94,25 +94,25 @@ object SamplePricelist:
       queueThresholds = List(
         QueueThreshold(BigDecimal("0.50"), BigDecimal("0.10")),
         QueueThreshold(BigDecimal("0.70"), BigDecimal("0.15")),
-        QueueThreshold(BigDecimal("0.85"), BigDecimal("0.25")),
+        QueueThreshold(BigDecimal("0.85"), BigDecimal("0.25"))
       ),
-      subjectToSurge = true,
+      subjectToSurge = true
     ),
     ManufacturingSpeed.Standard -> SpeedSurchargePolicy(
       speed = ManufacturingSpeed.Standard,
       baseMultiplier = BigDecimal("1.00"),
       queueThresholds = List(
         QueueThreshold(BigDecimal("0.70"), BigDecimal("0.05")),
-        QueueThreshold(BigDecimal("0.85"), BigDecimal("0.10")),
+        QueueThreshold(BigDecimal("0.85"), BigDecimal("0.10"))
       ),
-      subjectToSurge = true,
+      subjectToSurge = true
     ),
     ManufacturingSpeed.Economy -> SpeedSurchargePolicy(
       speed = ManufacturingSpeed.Economy,
       baseMultiplier = BigDecimal("0.85"),
       queueThresholds = List.empty,
-      subjectToSurge = false,
-    ),
+      subjectToSurge = false
+    )
   )
 
   private val unitVolumeCurve: VolumeCurve = VolumeCurve(
@@ -122,8 +122,8 @@ object SamplePricelist:
       VolumeTier(BigDecimal(1), Some(BigDecimal(249)), BigDecimal("1.00")),
       VolumeTier(BigDecimal(250), Some(BigDecimal(999)), BigDecimal("0.90")),
       VolumeTier(BigDecimal(1000), Some(BigDecimal(4999)), BigDecimal("0.80")),
-      VolumeTier(BigDecimal(5000), None, BigDecimal("0.70")),
-    ),
+      VolumeTier(BigDecimal(5000), None, BigDecimal("0.70"))
+    )
   )
 
   private val sheetVolumeCurve: VolumeCurve = VolumeCurve(
@@ -133,8 +133,8 @@ object SamplePricelist:
       VolumeTier(BigDecimal(1), Some(BigDecimal(49)), BigDecimal("1.00")),
       VolumeTier(BigDecimal(50), Some(BigDecimal(249)), BigDecimal("0.90")),
       VolumeTier(BigDecimal(250), Some(BigDecimal(999)), BigDecimal("0.80")),
-      VolumeTier(BigDecimal(1000), None, BigDecimal("0.70")),
-    ),
+      VolumeTier(BigDecimal(1000), None, BigDecimal("0.70"))
+    )
   )
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -221,19 +221,25 @@ object SamplePricelist:
       PricingTarget.FinishRate(grommetsId),
       RateModel.ByDiscreteParam(
         Map(250 -> Money("3.20"), 300 -> Money("2.60"), 500 -> Money("1.75"), 1000 -> Money("1.10")),
-        scaleByArea = true,
-      ),
+        scaleByArea = true
+      )
     )
     b.add(PricingTarget.FinishRate(gumRopeId), RateModel.PerLinearMeter(Money("0.80")))
     b.add(
       PricingTarget.FinishRate(scoringId),
       RateModel.ByDiscreteParam(
         Map(
-          1 -> Money("0.03"), 2 -> Money("0.05"), 3 -> Money("0.06"), 4 -> Money("0.07"),
-          5 -> Money("0.08"), 6 -> Money("0.09"), 7 -> Money("0.10"), 8 -> Money("0.11"),
+          1 -> Money("0.03"),
+          2 -> Money("0.05"),
+          3 -> Money("0.06"),
+          4 -> Money("0.07"),
+          5 -> Money("0.08"),
+          6 -> Money("0.09"),
+          7 -> Money("0.10"),
+          8 -> Money("0.11")
         ),
-        scaleByArea = false,
-      ),
+        scaleByArea = false
+      )
     )
 
     // Finish type fallbacks
@@ -287,7 +293,16 @@ object SamplePricelist:
     b.inkRates(digitalId, "0.04", "0.02", "0.03", "0.005", "0.008", r4W0 = Some("0.04"))
     b.inkRates(letterpressId, "0.04", "0.02", "0.03", "0.005", "0.008", r20 = Some("0.02"))
     b.inkRates(uvInkjetId, "1.80", "0.90", "1.20", "0.25", "0.40", r4W0 = Some("1.35"), asArea = true)
-    b.inkRates(uvInkjetId, "1.30", "0.75", "1.00", "0.22", "0.38", r4W0 = Some("1.05"), scope = PricingScope.forCategory(cupsId))
+    b.inkRates(
+      uvInkjetId,
+      "1.30",
+      "0.75",
+      "1.00",
+      "0.22",
+      "0.38",
+      r4W0 = Some("1.05"),
+      scope = PricingScope.forCategory(cupsId)
+    )
     b.inkRates(solventInkjetId, "24.00", "13.00", "17.00", "3.50", "6.00", asArea = true)
     b.inkRates(epson8ColorId, "34.00", "18.00", "24.00", "5.00", "8.00", r4W0 = Some("22.00"), asArea = true)
     b.inkRates(screenPrintId, "0.06", "0.04", "0.05", "0.01", "0.015", r4W0 = Some("0.06"))
@@ -315,7 +330,7 @@ object SamplePricelist:
       volumeCurves = List(unitVolumeCurve),
       speedPolicies = standardSpeedPolicies,
       minimumOrderNet = Some(Money("10.00")),
-      taxPolicy = TaxPolicy(defaultRate = TaxRate.zero),
+      taxPolicy = TaxPolicy(defaultRate = TaxRate.zero)
     )
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -333,10 +348,10 @@ object SamplePricelist:
           AreaTier(SquareMeters.unsafe(BigDecimal("0")), Money("555")),
           AreaTier(SquareMeters.unsafe(BigDecimal("2")), Money("455")),
           AreaTier(SquareMeters.unsafe(BigDecimal("5")), Money("405")),
-          AreaTier(SquareMeters.unsafe(BigDecimal("10")), Money("355")),
+          AreaTier(SquareMeters.unsafe(BigDecimal("10")), Money("355"))
         ),
-        basis = AreaTierBasis.TotalJobArea,
-      ),
+        basis = AreaTierBasis.TotalJobArea
+      )
     )
 
     // Roll-Up
@@ -383,8 +398,8 @@ object SamplePricelist:
       PricingTarget.FinishRate(grommetsId),
       RateModel.ByDiscreteParam(
         Map(250 -> Money("75"), 300 -> Money("60"), 500 -> Money("40"), 1000 -> Money("25")),
-        scaleByArea = true,
-      ),
+        scaleByArea = true
+      )
     )
 
     // Gum rope: linear-meter pricing
@@ -395,11 +410,17 @@ object SamplePricelist:
       PricingTarget.FinishRate(scoringId),
       RateModel.ByDiscreteParam(
         Map(
-          1 -> Money("0.60"), 2 -> Money("1.00"), 3 -> Money("1.30"), 4 -> Money("1.50"),
-          5 -> Money("1.70"), 6 -> Money("1.90"), 7 -> Money("2.10"), 8 -> Money("2.30"),
+          1 -> Money("0.60"),
+          2 -> Money("1.00"),
+          3 -> Money("1.30"),
+          4 -> Money("1.50"),
+          5 -> Money("1.70"),
+          6 -> Money("1.90"),
+          7 -> Money("2.10"),
+          8 -> Money("2.30")
         ),
-        scaleByArea = false,
-      ),
+        scaleByArea = false
+      )
     )
 
     // Type-level finish fallbacks
@@ -556,7 +577,7 @@ object SamplePricelist:
       volumeCurves = List(unitVolumeCurve),
       speedPolicies = standardSpeedPolicies,
       minimumOrderNet = Some(Money("200")),
-      taxPolicy = TaxPolicy(defaultRate = TaxRate.czStandard),
+      taxPolicy = TaxPolicy(defaultRate = TaxRate.czStandard)
     )
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -618,11 +639,11 @@ object SamplePricelist:
       volumeCurves = List(sheetVolumeCurve, unitVolumeCurve),
       speedPolicies = standardSpeedPolicies,
       minimumOrderNet = Some(Money("200")),
-      taxPolicy = TaxPolicy(defaultRate = TaxRate.czStandard),
+      taxPolicy = TaxPolicy(defaultRate = TaxRate.czStandard)
     )
 
   def defaultPricelists(useSheetCzk: Boolean = true): Map[Currency, Pricelist] =
     Map(
       Currency.USD -> pricelistUsd,
-      Currency.CZK -> (if useSheetCzk then pricelistCzkSheet else pricelistCzk),
+      Currency.CZK -> (if useSheetCzk then pricelistCzkSheet else pricelistCzk)
     )

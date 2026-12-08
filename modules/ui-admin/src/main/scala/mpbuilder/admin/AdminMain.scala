@@ -21,7 +21,6 @@ import scala.scalajs.js
 /** Standalone client-side Staff Backoffice SPA powered by Kyo UI + modular Scala 3 backend sample runtime. */
 object AdminMain extends KyoApp:
 
-
   /** Mode B (network API) when the host page sets `window.__API_BASE_URL__`; otherwise Mode A (static in-memory). */
   private def apiBaseUrl: Option[String] =
     try
@@ -40,7 +39,7 @@ object AdminMain extends KyoApp:
           Clients(
             HttpClients.backoffice(base),
             HttpClients.backofficeUploads(base, PickedFileRegistry.slicer),
-            HttpClients.blobLinks(base),
+            HttpClients.blobLinks(base)
           )
         )
       case None => bootInMemoryClients
@@ -57,7 +56,7 @@ object AdminMain extends KyoApp:
       registry <- demoCompanyRegistry
       blobs    <- BrowserBlobStore.init
       rt       <- SampleShowcaseRuntime.make(companyRegistry = registry, blobStorage = blobs)
-      client    = BackofficeClient.fromFacade(rt.backoffice)
+      client = BackofficeClient.fromFacade(rt.backoffice)
     yield Clients(client, BackofficeUploads.inProcess(client, PickedFileRegistry.slicer), blobs)
 
   /** Installs delegated pointer-drag resizing (plus double-click 50/50 reset) on any
@@ -70,59 +69,59 @@ object AdminMain extends KyoApp:
 
   run {
     val initialLang  = detectInitialLanguage
-    val initialRoute = AdminRoute.fromHash(dom.window.location.hash, requireAdminPrefix = false).getOrElse(AdminRoute.Dashboard)
+    val initialRoute =
+      AdminRoute.fromHash(dom.window.location.hash, requireAdminPrefix = false).getOrElse(AdminRoute.Dashboard)
 
     guardBoot {
       for
-        clients <- bootClients
-        appI18n <- AdminTranslations.init(initialLang)
-        _       <- UI.runStylesheet(AdminTheme.adminStylesheet)
-        _       <- Sync.defer(installDocumentCss())
-        _       <- Sync.defer(disableScrollRestoration())
+        clients  <- bootClients
+        appI18n  <- AdminTranslations.init(initialLang)
+        _        <- UI.runStylesheet(AdminTheme.adminStylesheet)
+        _        <- Sync.defer(installDocumentCss())
+        _        <- Sync.defer(disableScrollRestoration())
         themeCtl <- ThemeController.init(detectThemeMode, applyTheme)
-        _       <- Sync.defer(installMasterDetailSplitter())
-        _       <- Sync.defer(installArtworkFileBridge(appI18n))
-        _ <- I18n.let(appI18n.handle) {
-               for
-                 state <- BackofficeState.init(
-                            client = clients.backoffice,
-                            i18n = appI18n,
-                            initialRoute = initialRoute,
-                            onRouteChange = r =>
-                              Sync.defer {
-                                val target = AdminRoute.toHash(r, prefix = "#")
-                                if dom.window.location.hash != target then
-                                  dom.window.location.hash = target
-                                scrollToTop()
-                              },
-                            onLanguagePersist = lang =>
-                              Sync.defer {
-                                try dom.window.localStorage.setItem(LangStorageKey, lang.code)
-                                catch case _: Throwable => ()
-                              },
-                            theme = Some(themeCtl),
-                            savedSession = savedAdminSession,
-                            onSessionPersist = persistAdminSession,
-                          )(clients.uploads, clients.blobLinks)
-                 _ <- Sync.defer {
-                        import kyo.AllowUnsafe.embrace.danger
-                        val listener: js.Function1[dom.HashChangeEvent, Unit] = _ =>
-                          scrollToTop()
-                          AdminRoute.fromHash(dom.window.location.hash, requireAdminPrefix = false).foreach { nextRoute =>
-                            val eff = I18n.let(appI18n.handle)(state.navigate(nextRoute, syncHash = false))
-                            val _   = Sync.Unsafe.evalOrThrow(Fiber.initUnscoped(eff))
-                          }
-                        dom.window.addEventListener("hashchange", listener)
-                      }
-                 ui <- BackofficeApp.render(
-                         state,
-                         onBackToStorefront = None,
-                         networkActivity = apiBaseUrl.map(_ => mpbuilder.httpclient.HttpClients.activity.inFlight),
-                       )
-                 _  <- UI.runMount(ui, "#app-root")
-                 _  <- Async.never
-               yield ()
-             }
+        _        <- Sync.defer(installMasterDetailSplitter())
+        _        <- Sync.defer(installArtworkFileBridge(appI18n))
+        _        <- I18n.let(appI18n.handle) {
+          for
+            state <- BackofficeState.init(
+              client = clients.backoffice,
+              i18n = appI18n,
+              initialRoute = initialRoute,
+              onRouteChange = r =>
+                Sync.defer {
+                  val target = AdminRoute.toHash(r, prefix = "#")
+                  if dom.window.location.hash != target then dom.window.location.hash = target
+                  scrollToTop()
+                },
+              onLanguagePersist = lang =>
+                Sync.defer {
+                  try dom.window.localStorage.setItem(LangStorageKey, lang.code)
+                  catch case _: Throwable => ()
+                },
+              theme = Some(themeCtl),
+              savedSession = savedAdminSession,
+              onSessionPersist = persistAdminSession
+            )(clients.uploads, clients.blobLinks)
+            _ <- Sync.defer {
+              import kyo.AllowUnsafe.embrace.danger
+              val listener: js.Function1[dom.HashChangeEvent, Unit] = _ =>
+                scrollToTop()
+                AdminRoute.fromHash(dom.window.location.hash, requireAdminPrefix = false).foreach { nextRoute =>
+                  val eff = I18n.let(appI18n.handle)(state.navigate(nextRoute, syncHash = false))
+                  val _   = Sync.Unsafe.evalOrThrow(Fiber.initUnscoped(eff))
+                }
+              dom.window.addEventListener("hashchange", listener)
+            }
+            ui <- BackofficeApp.render(
+              state,
+              onBackToStorefront = None,
+              networkActivity = apiBaseUrl.map(_ => mpbuilder.httpclient.HttpClients.activity.inFlight)
+            )
+            _ <- UI.runMount(ui, "#app-root")
+            _ <- Async.never
+          yield ()
+        }
       yield ()
     }
   }

@@ -31,7 +31,9 @@ object DemoSeeder:
     )
 
   /** Seeds an empty database; the demo artworks' files go into `blobs`. */
-  def seedIfEmpty(db: Database, identity: IdentityService, blobs: BlobStorage)(using Frame): Unit < (Async & Abort[BlobError]) =
+  def seedIfEmpty(db: Database, identity: IdentityService, blobs: BlobStorage)(using
+      Frame
+  ): Unit < (Async & Abort[BlobError]) =
     for
       (catalog, pricing) <- PostgresRuntime.seedCatalogAndPricingIfEmpty(db)
       customers          <- CustomerDevSeeder.seedIfEmpty(db)

@@ -15,11 +15,11 @@ class FilteredMailClientSpec extends Test[Any]:
       to = Mailbox(EmailAddress.unsafe(to)),
       subject = "Order confirmation",
       text = "Hello",
-      html = "<p>Hello</p>",
+      html = "<p>Hello</p>"
     )
 
   private final class RecordingMailClient extends MailClient:
-    val sent = ListBuffer.empty[MailMessage]
+    val sent                                                                   = ListBuffer.empty[MailMessage]
     override def send(message: MailMessage): Unit < (Async & Abort[MailError]) =
       Sync.defer { sent += message; () }
 

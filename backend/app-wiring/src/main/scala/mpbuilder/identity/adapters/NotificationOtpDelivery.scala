@@ -13,7 +13,7 @@ import mpbuilder.shared.*
   */
 final class NotificationOtpDelivery(
     renderer: NotificationRenderer,
-    sender: NotificationSender,
+    sender: NotificationSender
 ) extends OtpDeliveryPort:
 
   override def sendOtp(
@@ -21,7 +21,7 @@ final class NotificationOtpDelivery(
       principal: Principal,
       code: OtpCode,
       language: Language,
-      ttl: Duration,
+      ttl: Duration
   ): Unit < Async =
     val minutes   = math.max(1, (ttl.toMillis / 60000L).toInt)
     val recipient = Recipient(principal.displayName.value, language, RecipientAddress.Email(principal.email))
@@ -30,7 +30,9 @@ final class NotificationOtpDelivery(
     Abort.run[NotificationError](renderer.render(content, recipient)).map {
       case Result.Success(rendered) =>
         Abort
-          .run[DeliveryError](sender.send(OutboundNotification(notifId, NotificationKind.LoginOtp, recipient, rendered)))
+          .run[DeliveryError](
+            sender.send(OutboundNotification(notifId, NotificationKind.LoginOtp, recipient, rendered))
+          )
           .map {
             case Result.Success(_) => ()
             case other             => Log.error(s"OTP e-mail delivery failed for ${principal.email.value}: $other")

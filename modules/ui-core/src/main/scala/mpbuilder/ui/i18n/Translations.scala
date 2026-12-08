@@ -8,7 +8,7 @@ import mpbuilder.shared.Language
   */
 final case class AppI18n(
     handle: I18n,
-    language: SignalRef[Language],
+    language: SignalRef[Language]
 ):
   def setLanguage(lang: Language): Unit < Sync =
     for
@@ -46,7 +46,7 @@ object Translations:
 
   lazy val bundles: Dict[Locale, String] = Dict(
     enLocale -> enFtl,
-    csLocale -> csFtl,
+    csLocale -> csFtl
   )
 
   val enFtl: String =

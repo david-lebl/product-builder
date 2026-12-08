@@ -44,10 +44,14 @@ object HttpClients:
       baseUrl: String,
       slicer: FileSlicer,
       transport: HttpTransport = HttpTransport.default,
-      binary: BinaryUpload = BinaryUpload.default,
+      binary: BinaryUpload = BinaryUpload.default
   ): UploadTransport =
     new HttpUploadTransport[StorefrontError](
-      new ApiCaller(transport, baseUrl), StorefrontApi.path("uploads"), binary, slicer, UploadIssue.fromStorefront,
+      new ApiCaller(transport, baseUrl),
+      StorefrontApi.path("uploads"),
+      binary,
+      slicer,
+      UploadIssue.fromStorefront
     )
 
   /** Staff uploads to the backoffice BFF. Not counted in [[activity]] (uploads report their own progress). */
@@ -55,10 +59,14 @@ object HttpClients:
       baseUrl: String,
       slicer: FileSlicer,
       transport: HttpTransport = HttpTransport.default,
-      binary: BinaryUpload = BinaryUpload.default,
+      binary: BinaryUpload = BinaryUpload.default
   ): UploadTransport =
     new HttpUploadTransport[BackofficeError](
-      new ApiCaller(transport, baseUrl), BackofficeApi.path("uploads"), binary, slicer, BackofficeUploads.issueOf,
+      new ApiCaller(transport, baseUrl),
+      BackofficeApi.path("uploads"),
+      binary,
+      slicer,
+      BackofficeUploads.issueOf
     )
 
   /** Download links served by the API (`BlobPaths.download`), on the API origin. */

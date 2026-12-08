@@ -14,7 +14,7 @@ class OrderingDomainSpec extends Test[Any]:
     street = NonEmptyString.unsafe("Karlova 12"),
     city = NonEmptyString.unsafe("Praha"),
     postalCode = NonEmptyString.unsafe("11000"),
-    countryCode = NonEmptyString.unsafe("CZ"),
+    countryCode = NonEmptyString.unsafe("CZ")
   )
 
   private val customerSnap = OrderCustomerSnapshot(
@@ -22,7 +22,7 @@ class OrderingDomainSpec extends Test[Any]:
     segment = CustomerSegment.Business,
     fullName = NonEmptyString.unsafe("Petra Svobodová"),
     email = EmailAddress.unsafe("petra@agency.cz"),
-    companyName = Some(NonEmptyString.unsafe("Agency s.r.o.")),
+    companyName = Some(NonEmptyString.unsafe("Agency s.r.o."))
   )
 
   private def sampleLine(id: String, currency: Currency, net: Money): OrderLine =
@@ -42,11 +42,17 @@ class OrderingDomainSpec extends Test[Any]:
             printingMethodId = Some(PrintingMethodId.unsafe("digital")),
             ink = Some(InkSnapshot.cmyk4_4),
             finishes = List(
-              FinishSnapshot(FinishId.unsafe("matte-lam"), LocalizedString("Matte Lamination"), "Lamination", Some(FinishSnapshot.Side.Both), None)
+              FinishSnapshot(
+                FinishId.unsafe("matte-lam"),
+                LocalizedString("Matte Lamination"),
+                "Lamination",
+                Some(FinishSnapshot.Side.Both),
+                None
+              )
             ),
             flatSize = Dimension2D.unsafeMm(90, 50),
             finishedSize = Dimension2D.unsafeMm(90, 50),
-            sheetsUsed = 25,
+            sheetsUsed = 25
           )
         ),
         specs = ProductSpecSnapshot(
@@ -54,8 +60,8 @@ class OrderingDomainSpec extends Test[Any]:
           orientation = Some(ProductSpecSnapshot.Orientation.Landscape),
           bleed = NonNegativeMm.unsafe(3),
           binding = None,
-          deliveryFormat = ProductSpecSnapshot.DeliveryFormat.CutSingles,
-        ),
+          deliveryFormat = ProductSpecSnapshot.DeliveryFormat.CutSingles
+        )
       ),
       runQuantity = Quantity.unsafe(500),
       versionCount = VersionCount.unsafe(5),
@@ -68,18 +74,23 @@ class OrderingDomainSpec extends Test[Any]:
         netAmount = net,
         taxRate = TaxRate.czStandard,
         taxAmount = tax,
-        grossAmount = gross,
+        grossAmount = gross
       ),
-      artworkIds = Map(ComponentKey.Main -> ArtworkId.unsafe("art-1")),
+      artworkIds = Map(ComponentKey.Main -> ArtworkId.unsafe("art-1"))
     )
 
-  private final case class Services(orders: OrderService, carts: CartService, options: CheckoutOptionsService, bus: EventBus)
+  private final case class Services(
+      orders: OrderService,
+      carts: CartService,
+      options: CheckoutOptionsService,
+      bus: EventBus
+  )
 
   private def services: Services < Sync =
     val orderRepo: OrderRepository < Sync =
       AtomicRef.init(Map.empty[OrderId, Order]).map { ref =>
         new OrderRepository:
-          override def findById(id: OrderId): Option[Order] < Async = ref.get.map(_.get(id))
+          override def findById(id: OrderId): Option[Order] < Async     = ref.get.map(_.get(id))
           override def search(filter: OrderFilter): List[Order] < Async =
             ref.get.map(all => OrderSearch(filter, all.values))
           override def save(order: Order): Unit < Async = ref.update(_ + (order.id -> order))
@@ -98,7 +109,7 @@ class OrderingDomainSpec extends Test[Any]:
             ShopPickupLocation(
               id = DeliveryOptionId.unsafe("shop-prague"),
               name = LocalizedString("Prague HQ", "Praha HQ"),
-              address = LocalizedString("Wenceslas Sq 1", "Václavské nám. 1"),
+              address = LocalizedString("Wenceslas Sq 1", "Václavské nám. 1")
             )
           )
         )
@@ -113,13 +124,19 @@ class OrderingDomainSpec extends Test[Any]:
                 currency = Currency.CZK,
                 taxRate = TaxRate.czStandard,
                 freeShippingThresholdNet = Some(Money("5000.00")),
-                maxWeightGrams = Some(BigDecimal(20000)),
+                maxWeightGrams = Some(BigDecimal(20000))
               )
             )
           else Nil
         )
         override def bankAccount(currency: Currency): Option[BankAccountConfig] < Async = Kyo.lift(
-          Some(BankAccountConfig(NonEmptyString.unsafe("CZ6508000000192000145399"), None, NonEmptyString.unsafe("PrintShop s.r.o.")))
+          Some(
+            BankAccountConfig(
+              NonEmptyString.unsafe("CZ6508000000192000145399"),
+              None,
+              NonEmptyString.unsafe("PrintShop s.r.o.")
+            )
+          )
         )
     for
       bus    <- EventBus.init
@@ -129,25 +146,28 @@ class OrderingDomainSpec extends Test[Any]:
       OrderingCoreLayers.orderService(orders, bus),
       OrderingCoreLayers.cartService(carts),
       OrderingCoreLayers.checkoutOptionsService(deliveryRepo),
-      bus,
+      bus
     )
 
   "OrderingDomainSpec" - {
     "ProductSnapshot derives artwork page counts from the ordered binding and print sides" in {
-      val product = sampleLine("l-pages", Currency.CZK, Money(BigDecimal(100))).product
+      val product  = sampleLine("l-pages", Currency.CZK, Money(BigDecimal(100))).product
       val oneSided = product.copy(components = product.components.map(_.copy(ink = Some(InkSnapshot.cmyk4_0))))
-      val booklet = product.copy(
+      val booklet  = product.copy(
         components = NonEmptyChunk(
           product.components.head.copy(key = ComponentKey.Cover),
-          product.components.head.copy(key = ComponentKey.Body),
+          product.components.head.copy(key = ComponentKey.Body)
         ),
         specs = product.specs.copy(
           bleed = NonNegativeMm.unsafe(5),
-          binding = Some(ProductSpecSnapshot.Binding(ProductSpecSnapshot.BindingMethod.SaddleStitch, 16, selfCover = false)),
-        ),
+          binding =
+            Some(ProductSpecSnapshot.Binding(ProductSpecSnapshot.BindingMethod.SaddleStitch, 16, selfCover = false))
+        )
       )
       val selfCover = booklet.copy(
-        specs = booklet.specs.copy(binding = Some(ProductSpecSnapshot.Binding(ProductSpecSnapshot.BindingMethod.SaddleStitch, 16, selfCover = true)))
+        specs = booklet.specs.copy(binding =
+          Some(ProductSpecSnapshot.Binding(ProductSpecSnapshot.BindingMethod.SaddleStitch, 16, selfCover = true))
+        )
       )
       // Unbound product: one page per printed side
       assert(product.expectedArtworkPages(ComponentKey.Main) == 2)
@@ -159,17 +179,33 @@ class OrderingDomainSpec extends Test[Any]:
     }
 
     "Cart enforces currency consistency across lines, scales copies, and applies cart-level promo with VAT" in {
-      val czkLine = sampleLine("l1", Currency.CZK, Money(1000))
-      val eurLine = sampleLine("l2", Currency.EUR, Money(40))
-      val cartLineCzk = CartLine(czkLine.lineId, czkLine.product, czkLine.runQuantity, czkLine.versionCount, czkLine.speed, czkLine.price, weightGrams = Some(BigDecimal(500)))
-      val cartLineEur = CartLine(eurLine.lineId, eurLine.product, eurLine.runQuantity, eurLine.versionCount, eurLine.speed, eurLine.price)
+      val czkLine     = sampleLine("l1", Currency.CZK, Money(1000))
+      val eurLine     = sampleLine("l2", Currency.EUR, Money(40))
+      val cartLineCzk = CartLine(
+        czkLine.lineId,
+        czkLine.product,
+        czkLine.runQuantity,
+        czkLine.versionCount,
+        czkLine.speed,
+        czkLine.price,
+        weightGrams = Some(BigDecimal(500))
+      )
+      val cartLineEur = CartLine(
+        eurLine.lineId,
+        eurLine.product,
+        eurLine.runQuantity,
+        eurLine.versionCount,
+        eurLine.speed,
+        eurLine.price
+      )
 
       val added1  = Cart.start(Shopper.Guest(GuestId.unsafe("guest-1")), cartLineCzk)
       val added2  = added1.addLine(cartLineEur)
       val doubled = added1.updateLine(cartLineCzk.lineId)(_.copy(copies = Quantity.unsafe(2)))
       val removed = added1.removeLine(cartLineCzk.lineId)
-      val promo   = AppliedPromoSnapshot(DiscountCodeId.unsafe("save10"), NonEmptyString.unsafe("SAVE10"), Money("200.00"))
-      val withPr  = doubled.map(_.withPromo(promo).toView)
+      val promo   =
+        AppliedPromoSnapshot(DiscountCodeId.unsafe("save10"), NonEmptyString.unsafe("SAVE10"), Money("200.00"))
+      val withPr = doubled.map(_.withPromo(promo).toView)
 
       // 2 copies × 1000 net = 2000 net; -200 promo = 1800 net; 21% VAT = 378.00; gross = 2178.00; weight = 1000g
       assert(added1.currency == Currency.CZK) // a cart takes its first line's currency
@@ -185,15 +221,23 @@ class OrderingDomainSpec extends Test[Any]:
     }
 
     "an artwork backs at most one cart line" in {
-      val art      = ArtworkId.unsafe("art-1")
-      val owner    = Shopper.Guest(GuestId.unsafe("guest-art"))
+      val art                 = ArtworkId.unsafe("art-1")
+      val owner               = Shopper.Guest(GuestId.unsafe("guest-art"))
       def withArt(id: String) =
         val l = sampleLine(id, Currency.CZK, Money(100))
-        CartLine(l.lineId, l.product, l.runQuantity, l.versionCount, l.speed, l.price, artworkIds = Map(ComponentKey.Main -> art))
+        CartLine(
+          l.lineId,
+          l.product,
+          l.runQuantity,
+          l.versionCount,
+          l.speed,
+          l.price,
+          artworkIds = Map(ComponentKey.Main -> art)
+        )
       for
-        carts    <- services.map(_.carts)
-        first    <- carts.addLine(owner, withArt("a1"))
-        second   <- carts.addLine(owner, withArt("a2")).either
+        carts  <- services.map(_.carts)
+        first  <- carts.addLine(owner, withArt("a1"))
+        second <- carts.addLine(owner, withArt("a2")).either
       yield {
         assert(first.lines.size == 1)
         assert(second == Left(OrderError.ArtworkAlreadyInCart(art)))
@@ -204,8 +248,15 @@ class OrderingDomainSpec extends Test[Any]:
       val owner = Shopper.Guest(GuestId.unsafe("guest-edit"))
       def cartLine(id: String, currency: Currency = Currency.CZK, net: Money = Money(100), art: Option[String] = None) =
         val l = sampleLine(id, currency, net)
-        CartLine(l.lineId, l.product, l.runQuantity, l.versionCount, l.speed, l.price,
-          artworkIds = art.map(a => ComponentKey.Main -> ArtworkId.unsafe(a)).toMap)
+        CartLine(
+          l.lineId,
+          l.product,
+          l.runQuantity,
+          l.versionCount,
+          l.speed,
+          l.price,
+          artworkIds = art.map(a => ComponentKey.Main -> ArtworkId.unsafe(a)).toMap
+        )
       for
         carts    <- services.map(_.carts)
         _        <- carts.addLine(owner, cartLine("e1"))
@@ -234,20 +285,20 @@ class OrderingDomainSpec extends Test[Any]:
       val guestB   = Shopper.Guest(GuestId.unsafe("guest-b"))
       val customer = Shopper.Customer(CustomerId.unsafe("cust-1"))
       for
-        carts     <- services.map(_.carts)
-        none      <- carts.getCart(guestA)
-        _         <- carts.addLine(guestA, cartLine("g1", Currency.CZK))
-        _         <- carts.transferCart(guestA, customer)
-        moved     <- carts.getCart(customer)
-        goneA     <- carts.getCart(guestA)
-        _         <- carts.addLine(guestB, cartLine("g2", Currency.CZK))
-        _         <- carts.addLine(guestB, cartLine("g3", Currency.CZK))
-        noDrops   <- carts.transferCart(guestB, customer)
-        merged    <- carts.getCart(customer)
-        _         <- carts.addLine(guestA, cartLine("e1", Currency.EUR))
-        dropped   <- carts.transferCart(guestA, customer)
-        afterEur  <- carts.getCart(customer)
-        noSource  <- carts.transferCart(guestA, customer)
+        carts    <- services.map(_.carts)
+        none     <- carts.getCart(guestA)
+        _        <- carts.addLine(guestA, cartLine("g1", Currency.CZK))
+        _        <- carts.transferCart(guestA, customer)
+        moved    <- carts.getCart(customer)
+        goneA    <- carts.getCart(guestA)
+        _        <- carts.addLine(guestB, cartLine("g2", Currency.CZK))
+        _        <- carts.addLine(guestB, cartLine("g3", Currency.CZK))
+        noDrops  <- carts.transferCart(guestB, customer)
+        merged   <- carts.getCart(customer)
+        _        <- carts.addLine(guestA, cartLine("e1", Currency.EUR))
+        dropped  <- carts.transferCart(guestA, customer)
+        afterEur <- carts.getCart(customer)
+        noSource <- carts.transferCart(guestA, customer)
       yield {
         assert(none.isEmpty)
         assert(moved.exists(c => c.owner == customer && c.lines.map(_.lineId.value) == List("g1")))
@@ -261,12 +312,12 @@ class OrderingDomainSpec extends Test[Any]:
     }
 
     "Order.place rejects unapproved InvoiceOnAccount, computes shipping VAT, and auto-confirms approved InvoiceOnAccount" in {
-      val line = sampleLine("l1", Currency.CZK, Money(1000))
+      val line    = sampleLine("l1", Currency.CZK, Money(1000))
       val courier = DeliverySelection.Courier(
         serviceId = NonEmptyString.unsafe("ppl-standard"),
         shippingAddress = address,
         shippingFeeNet = Money(100),
-        shippingTaxRate = TaxRate.czStandard,
+        shippingTaxRate = TaxRate.czStandard
       )
       val unapprovedCmd = PlaceOrderCmd(
         orderId = OrderId.unsafe("ord-unapp"),
@@ -276,7 +327,7 @@ class OrderingDomainSpec extends Test[Any]:
         delivery = courier,
         paymentMethod = PaymentMethod.InvoiceOnAccount,
         invoiceApproved = false,
-        lines = NonEmptyChunk.single(line),
+        lines = NonEmptyChunk.single(line)
       )
       val approvedCmd = unapprovedCmd.copy(orderId = OrderId.unsafe("ord-app"), invoiceApproved = true)
 
@@ -292,7 +343,7 @@ class OrderingDomainSpec extends Test[Any]:
     }
 
     "OrderServiceLive enforces strict state machine transitions, emits events, and lists orders by customer" in {
-      val line = sampleLine("l1", Currency.CZK, Money(2000))
+      val line    = sampleLine("l1", Currency.CZK, Money(2000))
       val cardCmd = PlaceOrderCmd(
         orderId = OrderId.unsafe("ord-card"),
         orderNumber = OrderNumber.unsafe("ORD-2026-0002"),
@@ -301,25 +352,27 @@ class OrderingDomainSpec extends Test[Any]:
         delivery = DeliverySelection.ShopPickup(NonEmptyString.unsafe("prague-hq")),
         paymentMethod = PaymentMethod.Card,
         invoiceApproved = false,
-        lines = NonEmptyChunk.single(line),
+        lines = NonEmptyChunk.single(line)
       )
 
       locally {
         for
-          env        <- services
-          svc         = env.orders
+          env <- services
+          svc = env.orders
           queue      <- env.bus.subscribe
           placed     <- svc.placeOrder(cardCmd)
           history    <- svc.listOrdersByCustomer(customerSnap.customerId.get)
           illegal1   <- svc.markInProduction(placed.id).either // cannot start production before payment!
           confirmed  <- svc.confirmPayment(placed.id, Some("STRIPE-999"))
           inProd     <- svc.markInProduction(placed.id)
-          cantCancel <- svc.cancel(placed.id, NonEmptyString.unsafe("Changed mind")).either // cannot cancel once InProduction!
-          ready      <- svc.markReadyForDispatch(placed.id)
-          shipped    <- svc.markDispatched(placed.id)
-          done       <- svc.complete(placed.id)
-          events     <- queue.drain
-          ev1         = events(0)
+          cantCancel <- svc
+            .cancel(placed.id, NonEmptyString.unsafe("Changed mind"))
+            .either // cannot cancel once InProduction!
+          ready   <- svc.markReadyForDispatch(placed.id)
+          shipped <- svc.markDispatched(placed.id)
+          done    <- svc.complete(placed.id)
+          events  <- queue.drain
+          ev1 = events(0)
         yield {
           assert(placed.status == OrderStatus.AwaitingPayment)
           assert(history.map(_.id) == List(placed.id))
@@ -332,52 +385,85 @@ class OrderingDomainSpec extends Test[Any]:
           assert(done.status == OrderStatus.Completed)
           assert(ev1.isInstanceOf[OrderPlaced])
           // Payment confirmation: payment change, status change, then the production hand-off.
-          assert(events.collect { case e: OrderPaymentStatusChanged => (e.from, e.to) } ==
-            Chunk((PaymentStatus.Pending, PaymentStatus.Confirmed)))
+          assert(
+            events.collect { case e: OrderPaymentStatusChanged => (e.from, e.to) } ==
+              Chunk((PaymentStatus.Pending, PaymentStatus.Confirmed))
+          )
           assert(events.collect { case e: OrderConfirmed => e.orderId } == Chunk(placed.id))
           // Every transition is announced once, `System` ones included; refused ones are not.
-          assert(events.collect { case e: OrderStatusChanged => (e.from, e.to, e.actor) } == Chunk(
-            (OrderStatus.AwaitingPayment, OrderStatus.Confirmed, OrderActor.System),
-            (OrderStatus.Confirmed, OrderStatus.InProduction, OrderActor.System),
-            (OrderStatus.InProduction, OrderStatus.ReadyForDispatch, OrderActor.System),
-            (OrderStatus.ReadyForDispatch, OrderStatus.Dispatched, OrderActor.System),
-            (OrderStatus.Dispatched, OrderStatus.Completed, OrderActor.System),
-          ))
+          assert(
+            events.collect { case e: OrderStatusChanged => (e.from, e.to, e.actor) } == Chunk(
+              (OrderStatus.AwaitingPayment, OrderStatus.Confirmed, OrderActor.System),
+              (OrderStatus.Confirmed, OrderStatus.InProduction, OrderActor.System),
+              (OrderStatus.InProduction, OrderStatus.ReadyForDispatch, OrderActor.System),
+              (OrderStatus.ReadyForDispatch, OrderStatus.Dispatched, OrderActor.System),
+              (OrderStatus.Dispatched, OrderStatus.Completed, OrderActor.System)
+            )
+          )
         }
       }
     }
 
     "CheckoutOptionsService computes courier fees, honors FREESHIP / threshold / weight caps, and builds SPD QR payload" in {
       for
-        optsSvc      <- services.map(_.options)
-        stdQuotes    <- optsSvc.availableDeliveryOptions(Currency.CZK, Money("1000"), Some(BigDecimal(500)), freeDeliveryPromo = false)
-        freeByPromo  <- optsSvc.availableDeliveryOptions(Currency.CZK, Money("1000"), Some(BigDecimal(500)), freeDeliveryPromo = true)
-        freeByThresh <- optsSvc.availableDeliveryOptions(Currency.CZK, Money("6000"), Some(BigDecimal(500)), freeDeliveryPromo = false)
-        overweight   <- optsSvc.resolveDelivery(
-                          DeliveryOptionChoice.Courier(DeliveryOptionId.unsafe("courier-standard"), address),
-                          Currency.CZK,
-                          Money("1000"),
-                          Some(BigDecimal(25000)),
-                          freeDeliveryPromo = false,
-                        ).either
-        guestPay     <- optsSvc.availablePaymentOptions(invoiceApproved = false)
-        corpPay      <- optsSvc.availablePaymentOptions(invoiceApproved = true)
-        qrInstr      <- optsSvc.generatePaymentInstructions(
-                          OrderNumber.unsafe("ORD-2026-0042"),
-                          PaymentMethod.BankTransferQR,
-                          Money("1331.00"),
-                          Currency.CZK,
-                        )
+        optsSvc   <- services.map(_.options)
+        stdQuotes <- optsSvc.availableDeliveryOptions(
+          Currency.CZK,
+          Money("1000"),
+          Some(BigDecimal(500)),
+          freeDeliveryPromo = false
+        )
+        freeByPromo <- optsSvc.availableDeliveryOptions(
+          Currency.CZK,
+          Money("1000"),
+          Some(BigDecimal(500)),
+          freeDeliveryPromo = true
+        )
+        freeByThresh <- optsSvc.availableDeliveryOptions(
+          Currency.CZK,
+          Money("6000"),
+          Some(BigDecimal(500)),
+          freeDeliveryPromo = false
+        )
+        overweight <- optsSvc
+          .resolveDelivery(
+            DeliveryOptionChoice.Courier(DeliveryOptionId.unsafe("courier-standard"), address),
+            Currency.CZK,
+            Money("1000"),
+            Some(BigDecimal(25000)),
+            freeDeliveryPromo = false
+          )
+          .either
+        guestPay <- optsSvc.availablePaymentOptions(invoiceApproved = false)
+        corpPay  <- optsSvc.availablePaymentOptions(invoiceApproved = true)
+        qrInstr  <- optsSvc.generatePaymentInstructions(
+          OrderNumber.unsafe("ORD-2026-0042"),
+          PaymentMethod.BankTransferQR,
+          Money("1331.00"),
+          Currency.CZK
+        )
       yield {
-        assert(stdQuotes.find(_.id == DeliveryOptionId.unsafe("courier-standard")).map(_.feeNet) == Some(Money("100.00")))
-        assert(freeByPromo.find(_.id == DeliveryOptionId.unsafe("courier-standard")).exists(q => q.feeNet == Money.zero && q.freeShippingApplied))
-        assert(freeByThresh.find(_.id == DeliveryOptionId.unsafe("courier-standard")).exists(q => q.feeNet == Money.zero && q.freeShippingApplied))
+        assert(
+          stdQuotes.find(_.id == DeliveryOptionId.unsafe("courier-standard")).map(_.feeNet) == Some(Money("100.00"))
+        )
+        assert(
+          freeByPromo
+            .find(_.id == DeliveryOptionId.unsafe("courier-standard"))
+            .exists(q => q.feeNet == Money.zero && q.freeShippingApplied)
+        )
+        assert(
+          freeByThresh
+            .find(_.id == DeliveryOptionId.unsafe("courier-standard"))
+            .exists(q => q.feeNet == Money.zero && q.freeShippingApplied)
+        )
         assert(overweight.isLeft)
         assert(!guestPay.find(_.method == PaymentMethod.InvoiceOnAccount).get.available)
         assert(corpPay.find(_.method == PaymentMethod.InvoiceOnAccount).get.available)
         assert(qrInstr match
           case PaymentInstructions.BankTransferQR(_, _, _, vs, amt, cur, payload) =>
-            vs.value == "20260042" && amt == Money("1331.00") && cur == Currency.CZK && payload.startsWith("SPD*1.0*ACC:")
+            vs.value == "20260042" && amt == Money("1331.00") && cur == Currency.CZK && payload.startsWith(
+              "SPD*1.0*ACC:"
+            )
           case _ => false)
       }
     }
@@ -386,7 +472,7 @@ class OrderingDomainSpec extends Test[Any]:
       val line      = sampleLine("l-intake", Currency.CZK, Money(1500))
       val staffId   = EmployeeId.unsafe("emp-intake-1")
       val staffName = Some(NonEmptyString.unsafe("Operations Lead"))
-      val cmd = PlaceOrderCmd(
+      val cmd       = PlaceOrderCmd(
         orderId = OrderId.unsafe("ord-intake-1"),
         orderNumber = OrderNumber.unsafe("ORD-2026-0101"),
         customer = customerSnap,
@@ -394,24 +480,35 @@ class OrderingDomainSpec extends Test[Any]:
         delivery = DeliverySelection.ShopPickup(NonEmptyString.unsafe("prague-hq")),
         paymentMethod = PaymentMethod.BankTransferQR,
         invoiceApproved = false,
-        lines = NonEmptyChunk.single(line),
+        lines = NonEmptyChunk.single(line)
       )
 
       for
-        svc        <- services.map(_.orders)
-        placed     <- svc.placeOrder(cmd)
-        accepted   <- svc.acceptOrder(placed.id, staffId, staffName, Some("Checked artwork and stock"))
-        paid       <- svc.confirmPaymentByStaff(placed.id, staffId, staffName, Some("WIRE-771"))
-        onHold     <- svc.putOnHold(placed.id, staffId, staffName, NonEmptyString.unsafe("Waiting for bleed fix"))
-        resumed    <- svc.resumeFromHold(placed.id, staffId, staffName, Some("Corrected PDF received"))
-        noted      <- svc.addInternalNote(placed.id, staffId, staffName, NonEmptyString.unsafe("Customer picks up after 16:00"))
-        inProd     <- svc.advanceStage(placed.id, OrderStatus.InProduction, staffId, staffName, Some("Press #2"))
-        ready      <- svc.advanceStage(placed.id, OrderStatus.ReadyForDispatch, staffId, staffName, None)
-        completed  <- svc.advanceStage(placed.id, OrderStatus.Completed, staffId, staffName, Some("Handed over at reception"))
-        byStatus   <- svc.listOrders(OrderFilter(statuses = Set(OrderStatusKind.Completed)))
-        byQuery    <- svc.listOrders(OrderFilter(query = Some("0101")))
-        byPaid     <- svc.listOrders(OrderFilter(paymentStatus = Some(PaymentStatus.Confirmed)))
-        badResume  <- svc.resumeFromHold(placed.id, staffId, staffName, None).either
+        svc      <- services.map(_.orders)
+        placed   <- svc.placeOrder(cmd)
+        accepted <- svc.acceptOrder(placed.id, staffId, staffName, Some("Checked artwork and stock"))
+        paid     <- svc.confirmPaymentByStaff(placed.id, staffId, staffName, Some("WIRE-771"))
+        onHold   <- svc.putOnHold(placed.id, staffId, staffName, NonEmptyString.unsafe("Waiting for bleed fix"))
+        resumed  <- svc.resumeFromHold(placed.id, staffId, staffName, Some("Corrected PDF received"))
+        noted    <- svc.addInternalNote(
+          placed.id,
+          staffId,
+          staffName,
+          NonEmptyString.unsafe("Customer picks up after 16:00")
+        )
+        inProd    <- svc.advanceStage(placed.id, OrderStatus.InProduction, staffId, staffName, Some("Press #2"))
+        ready     <- svc.advanceStage(placed.id, OrderStatus.ReadyForDispatch, staffId, staffName, None)
+        completed <- svc.advanceStage(
+          placed.id,
+          OrderStatus.Completed,
+          staffId,
+          staffName,
+          Some("Handed over at reception")
+        )
+        byStatus  <- svc.listOrders(OrderFilter(statuses = Set(OrderStatusKind.Completed)))
+        byQuery   <- svc.listOrders(OrderFilter(query = Some("0101")))
+        byPaid    <- svc.listOrders(OrderFilter(paymentStatus = Some(PaymentStatus.Confirmed)))
+        badResume <- svc.resumeFromHold(placed.id, staffId, staffName, None).either
       yield {
         assert(placed.status == OrderStatus.AwaitingPayment)
         assert(accepted.status == OrderStatus.Accepted)

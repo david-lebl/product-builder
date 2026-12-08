@@ -43,7 +43,7 @@ object IdentityWiring:
       customers: CustomerService,
       eventBus: EventBus,
       renderer: NotificationRenderer,
-      sender: NotificationSender,
+      sender: NotificationSender
   ): IdentityService =
     val repos = IdentityDb.repositories(db)
     IdentityCoreLayers.make(
@@ -53,5 +53,5 @@ object IdentityWiring:
       new CustomerServiceLookupAdapter(customers),
       new NotificationOtpDelivery(renderer, sender),
       new SecureTokenGenerator,
-      eventBus,
+      eventBus
     )

@@ -12,8 +12,8 @@ class PlatformSpec extends Test[Any]:
         for
           db <- PostgresTestSupport.database(Nil)
           seq = new PostgresIdSequence(db)
-          a  <- seq.next
-          b  <- seq.next
+          a <- seq.next
+          b <- seq.next
         yield
           assert(a == 10000L)
           assert(b == 10001L)

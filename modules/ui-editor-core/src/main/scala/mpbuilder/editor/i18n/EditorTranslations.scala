@@ -17,7 +17,7 @@ object EditorTranslations:
 
   lazy val mergedBundles: Dict[Locale, String] = Dict(
     Translations.enLocale -> s"${Translations.enFtl}\n$editorEnFtl",
-    Translations.csLocale -> s"${Translations.csFtl}\n$editorCsFtl",
+    Translations.csLocale -> s"${Translations.csFtl}\n$editorCsFtl"
   )
 
   val editorEnFtl: String =

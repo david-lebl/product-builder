@@ -7,7 +7,8 @@ import kyo.test.*
 
 class EmailNotificationRendererSpec extends Test[Any]:
 
-  private val branding = BrandingSettings(shopName = "PrintCraft Studio", accountUrl = Some("https://shop.test/#/account"))
+  private val branding =
+    BrandingSettings(shopName = "PrintCraft Studio", accountUrl = Some("https://shop.test/#/account"))
   private val renderer = new EmailNotificationRenderer(branding)
 
   private def emailRecipient(lang: Language, name: String = "Alice Novak"): Recipient =
@@ -23,7 +24,7 @@ class EmailNotificationRendererSpec extends Test[Any]:
       order = accountOrder,
       lines = List(
         OrderLineSummary("Business Cards", 500, 1),
-        OrderLineSummary("A4 Flyers", 1000, 2),
+        OrderLineSummary("A4 Flyers", 1000, 2)
       ),
       totalGross = Money(BigDecimal("1234.50")),
       currency = Currency.CZK,
@@ -32,8 +33,8 @@ class EmailNotificationRendererSpec extends Test[Any]:
         iban = "CZ6508000000192000145399",
         bic = Some("GIBACZPX"),
         accountHolder = "PrintCraft Studio s.r.o.",
-        variableSymbol = "20260042",
-      ),
+        variableSymbol = "20260042"
+      )
     ),
     NotificationContent.PaymentReceived(accountOrder, Money(BigDecimal("1234.50")), Currency.CZK),
     NotificationContent.OrderAccepted(accountOrder),
@@ -44,22 +45,24 @@ class EmailNotificationRendererSpec extends Test[Any]:
     NotificationContent.OrderCancelled(accountOrder, "Cancelled on customer request"),
     NotificationContent.ArtworkChangesRequested(accountOrder, "Business Cards", "Low image resolution (72 DPI)"),
     NotificationContent.ArtworkRejected(accountOrder, "A4 Flyers", "Corrupted PDF file"),
-    NotificationContent.LoginOtp("482910", 5),
+    NotificationContent.LoginOtp("482910", 5)
   )
 
   "EmailNotificationRendererSpec" - {
 
     "renders non-empty subject, text and HTML for all notification kinds in EN and CS" in {
       val renderedKinds = allContents.map(_.kind).toSet
-      assert(renderedKinds == NotificationKind.values.toSet, s"Missing kinds: ${NotificationKind.values.toSet -- renderedKinds}")
+      assert(
+        renderedKinds == NotificationKind.values.toSet,
+        s"Missing kinds: ${NotificationKind.values.toSet -- renderedKinds}"
+      )
 
-      for
-        results <- Effects.traverse(List(Language.En, Language.Cs)) { lang =>
-                     val recipient = emailRecipient(lang)
-                     Effects.traverse(allContents) { content =>
-                       renderer.render(content, recipient).orPanic.map(msg => (lang, content.kind, msg))
-                     }
-                   }
+      for results <- Effects.traverse(List(Language.En, Language.Cs)) { lang =>
+          val recipient = emailRecipient(lang)
+          Effects.traverse(allContents) { content =>
+            renderer.render(content, recipient).orPanic.map(msg => (lang, content.kind, msg))
+          }
+        }
       yield
         results.flatten.foreach { (lang, kind, msg) =>
           msg match

@@ -18,6 +18,10 @@ object PlatformHttpTransport extends HttpTransport:
     val init = js.Dynamic.literal(method = method, headers = js.Dictionary(headers*), body = payload)
     Async.fromFuture {
       js.Dynamic.global.fetch(url, init).asInstanceOf[js.Promise[js.Dynamic]].toFuture.flatMap { res =>
-        res.text().asInstanceOf[js.Promise[String]].toFuture.map(text => HttpTransport.Response(res.status.asInstanceOf[Int], text))
+        res
+          .text()
+          .asInstanceOf[js.Promise[String]]
+          .toFuture
+          .map(text => HttpTransport.Response(res.status.asInstanceOf[Int], text))
       }
     }

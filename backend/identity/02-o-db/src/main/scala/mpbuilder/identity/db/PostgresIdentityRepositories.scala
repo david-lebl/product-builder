@@ -18,20 +18,31 @@ private[identity] object IdentityRows:
   given SqlSchema.Column[AuthMethod]     = SqlColumns.enumName("AuthMethod", AuthMethod.values)
 
   /** The flattened `principal_*` column group shared by every identity table. */
-  final case class PrincipalCols(kind: String, ref: String, name: NonEmptyString, email: EmailAddress, roles: Chunk[String]):
+  final case class PrincipalCols(
+      kind: String,
+      ref: String,
+      name: NonEmptyString,
+      email: EmailAddress,
+      roles: Chunk[String]
+  ):
     def toPrincipal: Principal = kind match
       case "Employee" =>
         Principal.Employee(
           SqlColumns.decoded("EmployeeId", EmployeeId(ref)),
           name,
           email,
-          roles.map(r => SqlColumns.decoded("EmployeeRole", Validation.fromOptionWith(r)(EmployeeRole.values.find(_.toString == r)))).toSet,
+          roles
+            .map(r =>
+              SqlColumns
+                .decoded("EmployeeRole", Validation.fromOptionWith(r)(EmployeeRole.values.find(_.toString == r)))
+            )
+            .toSet
         )
       case _ => Principal.Customer(SqlColumns.decoded("CustomerId", CustomerId(ref)), name, email)
 
   object PrincipalCols:
     def apply(p: Principal): PrincipalCols = p match
-      case Principal.Customer(id, name, email) => PrincipalCols("Customer", id.value, name, email, Chunk.empty)
+      case Principal.Customer(id, name, email)        => PrincipalCols("Customer", id.value, name, email, Chunk.empty)
       case Principal.Employee(id, name, email, roles) =>
         PrincipalCols("Employee", id.value, name, email, Chunk.from(roles.toList.map(_.toString).sorted))
 
@@ -44,7 +55,7 @@ private[identity] object IdentityRows:
       principalName: NonEmptyString,
       principalEmail: EmailAddress,
       principalRoles: Chunk[String],
-      isActive: Boolean,
+      isActive: Boolean
   ):
     def toDomain: PasswordCredential =
       PasswordCredential(
@@ -52,7 +63,7 @@ private[identity] object IdentityRows:
         passwordHash,
         salt,
         PrincipalCols(principalKind, principalRef, principalName, principalEmail, principalRoles).toPrincipal,
-        isActive,
+        isActive
       )
 
   final case class OtpRow(
@@ -69,7 +80,7 @@ private[identity] object IdentityRows:
       expiresAt: Instant,
       attempts: Int,
       maxAttempts: Int,
-      consumed: Boolean,
+      consumed: Boolean
   ):
     def toDomain: OtpChallenge =
       OtpChallenge(
@@ -82,7 +93,7 @@ private[identity] object IdentityRows:
         expiresAt,
         attempts,
         maxAttempts,
-        consumed,
+        consumed
       )
 
   /** `subject_kind` / `subject_ref` identify the subject; guests have no principal columns and no method. */
@@ -96,12 +107,15 @@ private[identity] object IdentityRows:
       method: Option[AuthMethod],
       issuedAt: Instant,
       expiresAt: Instant,
-      revoked: Boolean,
+      revoked: Boolean
   ):
     def toDomain: StoredSession =
       val subject = (principalName, principalEmail, method) match
         case (Some(name), Some(email), Some(m)) =>
-          SessionSubject.Authenticated(PrincipalCols(subjectKind, subjectRef, name, email, principalRoles).toPrincipal, m)
+          SessionSubject.Authenticated(
+            PrincipalCols(subjectKind, subjectRef, name, email, principalRoles).toPrincipal,
+            m
+          )
         case _ => SessionSubject.Guest(SqlColumns.decoded("GuestId", GuestId(subjectRef)))
       StoredSession(token, subject, issuedAt, expiresAt, revoked)
 
@@ -111,7 +125,18 @@ private[identity] object IdentityRows:
         SessionRow(s.token, "Guest", id.value, None, None, Chunk.empty, None, s.issuedAt, s.expiresAt, s.revoked)
       case SessionSubject.Authenticated(principal, m) =>
         val p = PrincipalCols(principal)
-        SessionRow(s.token, p.kind, p.ref, Some(p.name), Some(p.email), p.roles, Some(m), s.issuedAt, s.expiresAt, s.revoked)
+        SessionRow(
+          s.token,
+          p.kind,
+          p.ref,
+          Some(p.name),
+          Some(p.email),
+          p.roles,
+          Some(m),
+          s.issuedAt,
+          s.expiresAt,
+          s.revoked
+        )
 
 import IdentityRows.{given, *}
 
@@ -204,7 +229,7 @@ private[identity] final class PostgresSessionRepository(db: Database) extends Se
 private[identity] final case class IdentityRepositories(
     credentials: CredentialRepository,
     otps: OtpRepository,
-    sessions: SessionRepository,
+    sessions: SessionRepository
 )
 
 /** Public entry point used by the composition root (`backend/app`). */
@@ -212,4 +237,8 @@ object IdentityDb:
   val migrations: MigrationSet = MigrationSet("identity", "V1__identity.sql")
 
   private[identity] def repositories(db: Database): IdentityRepositories =
-    IdentityRepositories(new PostgresCredentialRepository(db), new PostgresOtpRepository(db), new PostgresSessionRepository(db))
+    IdentityRepositories(
+      new PostgresCredentialRepository(db),
+      new PostgresOtpRepository(db),
+      new PostgresSessionRepository(db)
+    )

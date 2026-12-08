@@ -23,8 +23,10 @@ object BlobKey:
 
   extension (k: BlobKey)
     def value: String = k
+
     /** Appends one or more path segments (validated as a whole). */
     def /(segment: String): Either[BlobError.InvalidKey, BlobKey] = BlobKey(s"$k/$segment")
+
     /** Last path segment (e.g. for `Content-Disposition`). */
     def fileName: String = k.substring(k.lastIndexOf('/') + 1)
 
@@ -72,6 +74,7 @@ final case class BlobContent(info: BlobInfo, body: ByteStream)
 enum ContentRejection derives CanEqual:
   case Empty
   case TooLarge(max: ByteSize)
+
   /** The stream ended with a different number of bytes than the client declared up front. */
   case SizeMismatch(declared: ByteSize, received: ByteSize)
   case UnsupportedFormat(detected: Option[FileFormat], allowed: Set[FileFormat])
@@ -83,7 +86,7 @@ enum ContentRejection derives CanEqual:
     case SizeMismatch(declared, got)   => s"Expected ${declared.toBytes} bytes but received ${got.toBytes}"
     case UnsupportedFormat(det, allow) =>
       s"File type ${det.fold("unknown")(_.id)} is not accepted (allowed: ${allow.toList.map(_.id).sorted.mkString(", ")})"
-    case UnsafeContent(reason)         => s"File rejected: $reason"
+    case UnsafeContent(reason) => s"File rejected: $reason"
 
 enum BlobError derives CanEqual:
   case InvalidKey(raw: String)
@@ -140,7 +143,7 @@ final case class PresignedRequest(
     method: TransferMethod,
     url: String,
     headers: Map[String, String],
-    expiresAt: Instant,
+    expiresAt: Instant
 )
 
 /** Optional store capability: direct client uploads. A store that offers it lets clients upload large files without
@@ -155,7 +158,9 @@ trait DirectUploads:
     * V4-signed URL bound to `x-goog-if-generation-match: 0`; S3: `If-None-Match: *`). Together with the move to a
     * client-unreachable key before verification, that guarantees the verified bytes are the promoted bytes.
     */
-  def presignUpload(key: BlobKey, size: ByteSize, expiresAt: Instant)(using Frame): PresignedRequest < (Async & Abort[BlobError])
+  def presignUpload(key: BlobKey, size: ByteSize, expiresAt: Instant)(using
+      Frame
+  ): PresignedRequest < (Async & Abort[BlobError])
 
 object BlobStorage:
 
@@ -179,10 +184,13 @@ object BlobStorage:
       out
     }
 
-final class InMemoryBlobStorage private[shared] (ref: AtomicRef[Map[BlobKey, InMemoryBlobStorage.Entry]]) extends BlobStorage:
+final class InMemoryBlobStorage private[shared] (ref: AtomicRef[Map[BlobKey, InMemoryBlobStorage.Entry]])
+    extends BlobStorage:
   import InMemoryBlobStorage.Entry
 
-  override def put(key: BlobKey, contentType: MediaType, body: ByteStream)(using Frame): BlobInfo < (Async & Abort[BlobError]) =
+  override def put(key: BlobKey, contentType: MediaType, body: ByteStream)(using
+      Frame
+  ): BlobInfo < (Async & Abort[BlobError]) =
     BlobStorage.collect(body).map { bytes =>
       val info = BlobInfo(key, contentType, ByteSize.fromBytes(bytes.length.toLong))
       ref.update(_.updated(key, Entry(info, bytes))).as(info)
@@ -197,7 +205,9 @@ final class InMemoryBlobStorage private[shared] (ref: AtomicRef[Map[BlobKey, InM
   override def copy(from: BlobKey, to: BlobKey)(using Frame): BlobInfo < (Async & Abort[BlobError]) =
     transfer(from, to, keepSource = true, contentType = None)
 
-  override def move(from: BlobKey, to: BlobKey, contentType: MediaType)(using Frame): BlobInfo < (Async & Abort[BlobError]) =
+  override def move(from: BlobKey, to: BlobKey, contentType: MediaType)(using
+      Frame
+  ): BlobInfo < (Async & Abort[BlobError]) =
     transfer(from, to, keepSource = false, contentType = Some(contentType))
 
   override def delete(key: BlobKey)(using Frame): Unit < (Async & Abort[BlobError]) =
@@ -226,4 +236,6 @@ trait IdSequence:
 
 object IdSequence:
   def inMemory(start: Long = 0L)(using Frame): IdSequence < Sync =
-    AtomicLong.init(start).map(counter => new IdSequence { def next(using Frame): Long < Async = counter.incrementAndGet })
+    AtomicLong
+      .init(start)
+      .map(counter => new IdSequence { def next(using Frame): Long < Async = counter.incrementAndGet })

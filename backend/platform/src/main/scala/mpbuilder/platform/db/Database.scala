@@ -15,11 +15,11 @@ final case class DbConfig(
     url: String,
     user: String,
     password: String,
-    maxPoolSize: Int = 10,
+    maxPoolSize: Int = 10
 ):
   /** The kyo-sql connection URL (`postgresql://user:password@host:port/db`). */
   def connectionUrl: String =
-    val bare = url.trim.stripPrefix("jdbc:")
+    val bare      = url.trim.stripPrefix("jdbc:")
     val schemeEnd = bare.indexOf("://")
     if schemeEnd < 0 || bare.substring(schemeEnd + 3).takeWhile(_ != '/').contains('@') then bare
     else
@@ -79,9 +79,10 @@ object Database:
   /** Opens a connection pool bound to the enclosing `Scope`, then runs every migration set. */
   def init(config: DbConfig, sets: List[MigrationSet])(using Frame): Database < (Async & Scope & Abort[DbError]) =
     for
-      client <- SqlClient.init(config.connectionUrl, SqlConfig.default.maxConnections(config.maxPoolSize))
-                  .mapAbort(e => DbError.Unexpected(e))
-      db      = new Database(client)
-      _      <- Log.info(s"Opened connection pool to ${client.address}")
-      _      <- Migrations.run(db, Migrations.platform :: sets)
+      client <- SqlClient
+        .init(config.connectionUrl, SqlConfig.default.maxConnections(config.maxPoolSize))
+        .mapAbort(e => DbError.Unexpected(e))
+      db = new Database(client)
+      _ <- Log.info(s"Opened connection pool to ${client.address}")
+      _ <- Migrations.run(db, Migrations.platform :: sets)
     yield db

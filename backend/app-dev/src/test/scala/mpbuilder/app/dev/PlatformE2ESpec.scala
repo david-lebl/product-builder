@@ -42,7 +42,7 @@ class PlatformE2ESpec extends Test[Any]:
       sfUploads: UploadTransport,
       boUploads: UploadTransport,
       links: BlobLinks,
-      baseUrl: String,
+      baseUrl: String
   ):
     def link(file: StoredFile): String = links.url(file.key).getOrElse("")
 
@@ -52,16 +52,22 @@ class PlatformE2ESpec extends Test[Any]:
 
   private def httpGetHeaders(url: String)(using Frame): (Int, Array[Byte], Map[String, String]) < Sync =
     Sync.defer {
-      val res = JHttpClient.newHttpClient().send(JHttpRequest.newBuilder(URI.create(url)).GET().build(), JHttpResponse.BodyHandlers.ofByteArray())
+      val res = JHttpClient
+        .newHttpClient()
+        .send(JHttpRequest.newBuilder(URI.create(url)).GET().build(), JHttpResponse.BodyHandlers.ofByteArray())
       val headers = Map.from(
-        scala.jdk.CollectionConverters.MapHasAsScala(res.headers().map()).asScala.map((k, v) => k.toLowerCase -> v.get(0))
+        scala.jdk.CollectionConverters
+          .MapHasAsScala(res.headers().map())
+          .asScala
+          .map((k, v) => k.toLowerCase -> v.get(0))
       )
       (res.statusCode(), res.body(), headers)
     }
 
   private def httpPostJson(url: String, json: String)(using Frame): Int < Sync =
     Sync.defer {
-      val req = JHttpRequest.newBuilder(URI.create(url))
+      val req = JHttpRequest
+        .newBuilder(URI.create(url))
         .header("Content-Type", "application/json")
         .POST(JHttpRequest.BodyPublishers.ofString(json))
         .build()
@@ -71,30 +77,33 @@ class PlatformE2ESpec extends Test[Any]:
   /** What a browser on another origin sends before a JSON POST carrying a bearer token. */
   private def corsPreflight(url: String)(using Frame): (Int, Option[String], Option[String]) < Sync =
     Sync.defer {
-      val req = JHttpRequest.newBuilder(URI.create(url))
+      val req = JHttpRequest
+        .newBuilder(URI.create(url))
         .method("OPTIONS", JHttpRequest.BodyPublishers.noBody())
         .header("Origin", "http://localhost:3000")
         .header("Access-Control-Request-Method", "POST")
         .header("Access-Control-Request-Headers", "content-type,authorization")
         .build()
-      val res = JHttpClient.newHttpClient().send(req, JHttpResponse.BodyHandlers.discarding())
+      val res             = JHttpClient.newHttpClient().send(req, JHttpResponse.BodyHandlers.discarding())
       def h(name: String) = Option(res.headers().firstValue(name).orElse(null))
       (res.statusCode(), h("Access-Control-Allow-Origin"), h("Access-Control-Allow-Headers"))
     }
 
   /** Boots the kyo-http server for a runtime on a random port (closed with the scope) and returns HTTP-backed facades. */
   def serve(rt: AppRuntime, throttles: Throttles = Throttles.off)(using Frame): Clients < (Async & Scope & Abort[Any]) =
-    val handlers = ApiHttpServer.handlers(rt.storefront, rt.backoffice, rt.blobs, rt.storageLabel, rt.readiness(), throttles)
-    ApiHttpServer.start(handlers, HttpConfig(host = "127.0.0.1", port = 0), ArtworkStoragePolicy.default).map { server =>
-      val base = s"http://127.0.0.1:${server.port}"
-      Clients(
-        new HttpStorefrontFacade(HttpTransport.default, base),
-        new HttpBackofficeFacade(HttpTransport.default, base),
-        HttpClients.storefrontUploads(base, FileSlicer.inMemory),
-        HttpClients.backofficeUploads(base, FileSlicer.inMemory),
-        HttpClients.blobLinks(base),
-        base,
-      )
+    val handlers =
+      ApiHttpServer.handlers(rt.storefront, rt.backoffice, rt.blobs, rt.storageLabel, rt.readiness(), throttles)
+    ApiHttpServer.start(handlers, HttpConfig(host = "127.0.0.1", port = 0), ArtworkStoragePolicy.default).map {
+      server =>
+        val base = s"http://127.0.0.1:${server.port}"
+        Clients(
+          new HttpStorefrontFacade(HttpTransport.default, base),
+          new HttpBackofficeFacade(HttpTransport.default, base),
+          HttpClients.storefrontUploads(base, FileSlicer.inMemory),
+          HttpClients.backofficeUploads(base, FileSlicer.inMemory),
+          HttpClients.blobLinks(base),
+          base
+        )
     }
 
   private val partSize = ArtworkStoragePolicy.default.uploadPartSize.toBytes
@@ -102,12 +111,13 @@ class PlatformE2ESpec extends Test[Any]:
   /** A PDF of three upload parts (two full ones and the rest). */
   private val bigPdf: Array[Byte] =
     ("%PDF-1.7\n" + "x" * (2 * partSize.toInt + 1000) + "\n%%EOF").getBytes(StandardCharsets.US_ASCII)
-  private val tinyPdf: Array[Byte] = "%PDF-1.7\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF".getBytes(StandardCharsets.US_ASCII)
-  private val svg: Array[Byte]     = "<svg xmlns=\"http://www.w3.org/2000/svg\"/>".getBytes(StandardCharsets.UTF_8)
-  private val html: Array[Byte]    = "<html><script>alert(1)</script>".getBytes(StandardCharsets.UTF_8)
-  private val adminEmail           = SampleIdentity.adminEmployeePrincipal.email
-  private val prepressEmail        = SampleIdentity.prepressEmployeePrincipal.email
-  private val staffPass            = SampleIdentity.demoEmployeePassword
+  private val tinyPdf: Array[Byte] =
+    "%PDF-1.7\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF".getBytes(StandardCharsets.US_ASCII)
+  private val svg: Array[Byte]  = "<svg xmlns=\"http://www.w3.org/2000/svg\"/>".getBytes(StandardCharsets.UTF_8)
+  private val html: Array[Byte] = "<html><script>alert(1)</script>".getBytes(StandardCharsets.UTF_8)
+  private val adminEmail        = SampleIdentity.adminEmployeePrincipal.email
+  private val prepressEmail     = SampleIdentity.prepressEmployeePrincipal.email
+  private val staffPass         = SampleIdentity.demoEmployeePassword
 
   final case class Placed(orderId: OrderId, artworkKey: BlobKey, history: List[OrderStatusEvent])
 
@@ -115,88 +125,148 @@ class PlatformE2ESpec extends Test[Any]:
   def storefrontToIntake(c: Clients, tag: String)(using AssertScope): Placed < (Async & Abort[Any]) =
     for
       // ── Storefront: catalog, quote, then a three-part file through the HTTP upload transport → draft → download
-      cat      <- c.sf.getCatalog
-      bcCat     = cat.categories(SampleCatalog.businessCardsId)
-      cmd       = StorefrontTranslators.presetToConfigureCmd(ConfigurationId.unsafe(s"cfg-$tag"), bcCat.id, bcCat.presets.head)
-      key       = cmd.components.head.key
+      cat <- c.sf.getCatalog
+      bcCat = cat.categories(SampleCatalog.businessCardsId)
+      cmd   = StorefrontTranslators.presetToConfigureCmd(
+        ConfigurationId.unsafe(s"cfg-$tag"),
+        bcCat.id,
+        bcCat.presets.head
+      )
+      key = cmd.components.head.key
       quote    <- c.sf.configureAndQuote(cmd, Currency.CZK, ManufacturingSpeed.Standard, None, None, Language.En)
       guest    <- c.sf.startSession
       progress <- AtomicRef.init(List.empty[TransferProgress])
-      upload   <- c.sfUploads.upload(guest.token, UploadPurpose.Original, BrowserPickedFile.inMemory("card front.pdf", bigPdf), p => progress.update(p :: _))
+      upload   <- c.sfUploads.upload(
+        guest.token,
+        UploadPurpose.Original,
+        BrowserPickedFile.inMemory("card front.pdf", bigPdf),
+        p => progress.update(p :: _)
+      )
       reported <- progress.get.map(_.reverse)
       draft    <- c.sf.uploadDraftArtwork(
-                    sessionToken = guest.token,
-                    componentKey = key,
-                    expectedTrimSize = Dimension2D.unsafeMm(90, 50),
-                    expectedPageCount = Some(2),
-                    payload = ArtworkUploadPayload(FileUpload(upload), pageCount = Some(2), trimSizeOverride = Some(Dimension2D.unsafeMm(90, 50))),
-                  )
-      original  = draft.latestRevision.file.original
-      dlUrl     = c.link(original)
-      blob     <- httpGet(dlUrl)
+        sessionToken = guest.token,
+        componentKey = key,
+        expectedTrimSize = Dimension2D.unsafeMm(90, 50),
+        expectedPageCount = Some(2),
+        payload = ArtworkUploadPayload(
+          FileUpload(upload),
+          pageCount = Some(2),
+          trimSizeOverride = Some(Dimension2D.unsafeMm(90, 50))
+        )
+      )
+      original = draft.latestRevision.file.original
+      dlUrl    = c.link(original)
+      blob <- httpGet(dlUrl)
       // ── Abuse guards over HTTP: content sniffing, ownership by session, safe serving
-      noSess   <- c.sf.uploadDraftArtwork(
-                    SessionToken.unsafe(s"forged-$tag"), key, Dimension2D.unsafeMm(90, 50), Some(2), ArtworkUploadPayload(FileUpload(upload)),
-                  ).either
-      htmlUp   <- c.sfUploads.upload(guest.token, UploadPurpose.Original, BrowserPickedFile.inMemory("page.pdf", html), _ => Kyo.unit).either
+      noSess <- c.sf
+        .uploadDraftArtwork(
+          SessionToken.unsafe(s"forged-$tag"),
+          key,
+          Dimension2D.unsafeMm(90, 50),
+          Some(2),
+          ArtworkUploadPayload(FileUpload(upload))
+        )
+        .either
+      htmlUp <- c.sfUploads
+        .upload(guest.token, UploadPurpose.Original, BrowserPickedFile.inMemory("page.pdf", html), _ => Kyo.unit)
+        .either
       // ── The facade's own staged-upload calls over HTTP (begin → binary part → claim)
-      svgTicket <- c.sf.beginUpload(guest.token, UploadPurpose.Original, NonEmptyString.unsafe("proof.svg"), ByteSize.fromBytes(svg.length.toLong))
-      svgDone  <- c.sf.receiveUpload(guest.token, svgTicket.id, PartNumber.First, BlobStorage.streamOf(svg))
-      proof    <- c.sf.uploadDraftArtwork(guest.token, key, Dimension2D.unsafeMm(90, 50), Some(2), ArtworkUploadPayload(FileUpload(svgTicket.id)))
+      svgTicket <- c.sf.beginUpload(
+        guest.token,
+        UploadPurpose.Original,
+        NonEmptyString.unsafe("proof.svg"),
+        ByteSize.fromBytes(svg.length.toLong)
+      )
+      svgDone <- c.sf.receiveUpload(guest.token, svgTicket.id, PartNumber.First, BlobStorage.streamOf(svg))
+      proof   <- c.sf.uploadDraftArtwork(
+        guest.token,
+        key,
+        Dimension2D.unsafeMm(90, 50),
+        Some(2),
+        ArtworkUploadPayload(FileUpload(svgTicket.id))
+      )
       svgBlob  <- httpGetHeaders(c.link(proof.latestRevision.file.original))
       pdfBlob  <- httpGetHeaders(dlUrl)
       stranger <- c.sf.startSession
       foreign  <- c.sf.deleteDraftArtwork(stranger.token, proof.id).either
       ownDel   <- c.sf.deleteDraftArtwork(guest.token, proof.id).either
       // ── Sign-in upgrades the guest session: its drafts now belong to the customer
-      badLogin <- c.sf.loginWithPassword(guest.token, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("wrong")).either
-      auth     <- c.sf.loginWithPassword(guest.token, EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword).map(_.session)
+      badLogin <- c.sf
+        .loginWithPassword(guest.token, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("wrong"))
+        .either
+      auth <- c.sf
+        .loginWithPassword(guest.token, EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
+        .map(_.session)
       me       <- c.sf.currentSession(auth.token)
       oldGuest <- c.sf.currentSession(guest.token).either
-      carried  <- c.sf.addConfiguredProductToCart(auth.token, cmd, Currency.CZK, artworkIds = Map(cmd.components.head.key -> draft.id))
+      carried  <- c.sf.addConfiguredProductToCart(
+        auth.token,
+        cmd,
+        Currency.CZK,
+        artworkIds = Map(cmd.components.head.key -> draft.id)
+      )
       // ── Cart line edit & copy as alternative over HTTP (configuration + artworks round-trip the wire and JSONB)
-      lineCfg  <- c.sf.getCartLineConfiguration(auth.token, carried.lines.last.lineId)
-      altCart  <- c.sf.addConfiguredProductToCart(auth.token, lineCfg.cmd, Currency.CZK, artworkIds = lineCfg.artworks.view.mapValues(_.id).toMap)
+      lineCfg <- c.sf.getCartLineConfiguration(auth.token, carried.lines.last.lineId)
+      altCart <- c.sf.addConfiguredProductToCart(
+        auth.token,
+        lineCfg.cmd,
+        Currency.CZK,
+        artworkIds = lineCfg.artworks.view.mapValues(_.id).toMap
+      )
       editCart <- c.sf.updateCartLineConfiguration(
-                    auth.token, carried.lines.last.lineId,
-                    lineCfg.cmd.copy(specs = lineCfg.cmd.specs.copy(quantity = Quantity.unsafe(lineCfg.cmd.specs.quantity.value * 2))),
-                    Currency.CZK, lineCfg.speed, lineCfg.artworks.view.mapValues(_.id).toMap, Some("edited"),
-                  )
+        auth.token,
+        carried.lines.last.lineId,
+        lineCfg.cmd
+          .copy(specs = lineCfg.cmd.specs.copy(quantity = Quantity.unsafe(lineCfg.cmd.specs.quantity.value * 2))),
+        Currency.CZK,
+        lineCfg.speed,
+        lineCfg.artworks.view.mapValues(_.id).toMap,
+        Some("edited")
+      )
       // ── Checkout as another guest
-      buyer    <- c.sf.startSession
-      item      = QuickOrderItem(cmd, Currency.CZK)
-      confirm  <- c.sf.submitCheckout(
-                    buyer.token,
-                    SubmitCheckoutCmd(
-                      source = CheckoutSource.QuickSingleLine(item),
-                      customer = OrderCustomerSnapshot(
-                        customerId = None,
-                        segment = CustomerSegment.Individual,
-                        fullName = NonEmptyString.unsafe(s"Tereza $tag"),
-                        email = EmailAddress.unsafe("tereza@example.cz"),
-                      ),
-                      billingAddress = Address(
-                        NonEmptyString.unsafe("Spálená 12"), NonEmptyString.unsafe("Praha"),
-                        NonEmptyString.unsafe("11000"), NonEmptyString.unsafe("CZ"),
-                      ),
-                      deliveryChoice = DeliveryOptionChoice.ShopPickup(SampleDeliveryCatalog.shopPragueId),
-                      paymentMethod = PaymentMethod.BankTransferQR,
-                      customerNote = Some("Call when ready"),
-                    )
-                  )
-      orderId   = confirm.order.id
+      buyer <- c.sf.startSession
+      item = QuickOrderItem(cmd, Currency.CZK)
+      confirm <- c.sf.submitCheckout(
+        buyer.token,
+        SubmitCheckoutCmd(
+          source = CheckoutSource.QuickSingleLine(item),
+          customer = OrderCustomerSnapshot(
+            customerId = None,
+            segment = CustomerSegment.Individual,
+            fullName = NonEmptyString.unsafe(s"Tereza $tag"),
+            email = EmailAddress.unsafe("tereza@example.cz")
+          ),
+          billingAddress = Address(
+            NonEmptyString.unsafe("Spálená 12"),
+            NonEmptyString.unsafe("Praha"),
+            NonEmptyString.unsafe("11000"),
+            NonEmptyString.unsafe("CZ")
+          ),
+          deliveryChoice = DeliveryOptionChoice.ShopPickup(SampleDeliveryCatalog.shopPragueId),
+          paymentMethod = PaymentMethod.BankTransferQR,
+          customerNote = Some("Call when ready")
+        )
+      )
+      orderId = confirm.order.id
       // ── Backoffice over HTTP: RBAC, intake, lifecycle, audit trail
       custAsStaff <- c.bo.getDashboardSummary(auth.session.token).either
       prepress    <- c.bo.loginStaff(prepressEmail, staffPass)
       denied      <- c.bo.acceptOrder(prepress.session.token, orderId, None).either
       admin       <- c.bo.loginStaff(adminEmail, staffPass)
-      custUp      <- c.boUploads.upload(auth.session.token, UploadPurpose.Original, BrowserPickedFile.inMemory("x.pdf", tinyPdf), _ => Kyo.unit).either
-      staffUp     <- c.boUploads.upload(admin.session.token, UploadPurpose.Original, BrowserPickedFile.inMemory("prepress.pdf", tinyPdf), _ => Kyo.unit)
-      intake      <- c.bo.listOrders(admin.session.token, OrderFilter(query = Some(s"Tereza $tag")))
-      accepted    <- c.bo.acceptOrder(admin.session.token, orderId, Some(NonEmptyString.unsafe("Artwork OK")))
-      inProd      <- c.bo.advanceOrderStage(admin.session.token, orderId, OrderStatus.InProduction, None)
-      noted       <- c.bo.addOrderInternalNote(admin.session.token, orderId, NonEmptyString.unsafe(s"note-$tag"))
-      missing     <- c.bo.getOrder(admin.session.token, OrderId.unsafe("ord-does-not-exist")).either
+      custUp      <- c.boUploads
+        .upload(auth.session.token, UploadPurpose.Original, BrowserPickedFile.inMemory("x.pdf", tinyPdf), _ => Kyo.unit)
+        .either
+      staffUp <- c.boUploads.upload(
+        admin.session.token,
+        UploadPurpose.Original,
+        BrowserPickedFile.inMemory("prepress.pdf", tinyPdf),
+        _ => Kyo.unit
+      )
+      intake   <- c.bo.listOrders(admin.session.token, OrderFilter(query = Some(s"Tereza $tag")))
+      accepted <- c.bo.acceptOrder(admin.session.token, orderId, Some(NonEmptyString.unsafe("Artwork OK")))
+      inProd   <- c.bo.advanceOrderStage(admin.session.token, orderId, OrderStatus.InProduction, None)
+      noted    <- c.bo.addOrderInternalNote(admin.session.token, orderId, NonEmptyString.unsafe(s"note-$tag"))
+      missing  <- c.bo.getOrder(admin.session.token, OrderId.unsafe("ord-does-not-exist")).either
     yield
       assert(quote.pricing.effectiveQuote.netTotal.value > BigDecimal(0))
       assert(badLogin.isLeft)
@@ -207,9 +277,13 @@ class PlatformE2ESpec extends Test[Any]:
       assert(lineCfg.artworks.values.map(_.id).toList == List(draft.id))
       assert(altCart.lines.last.product == carried.lines.last.product)
       assert(altCart.lines.last.artworkIds.values.forall(_ != draft.id)) // the alternative got its own artwork copy
-      assert(editCart.lines.find(_.lineId == carried.lines.last.lineId).exists(l =>
-        l.runQuantity.value == lineCfg.cmd.specs.quantity.value * 2 && l.productionNote.contains("edited")
-      ))
+      assert(
+        editCart.lines
+          .find(_.lineId == carried.lines.last.lineId)
+          .exists(l =>
+            l.runQuantity.value == lineCfg.cmd.specs.quantity.value * 2 && l.productionNote.contains("edited")
+          )
+      )
       // JVM progress: once per part, as each part is out
       assert(reported.map(_.sent.toBytes) == List(partSize, 2 * partSize, bigPdf.length.toLong))
       assert(reported.forall(_.total.toBytes == bigPdf.length.toLong))
@@ -224,15 +298,14 @@ class PlatformE2ESpec extends Test[Any]:
       assert(blob._2.sameElements(bigPdf))
       assert(blob._3 == "application/pdf")
       assert(htmlUp.left.exists {
-          case UploadIssue.UnsupportedFormat(allowed) => allowed.contains(FileFormat.Pdf)
-          case _                                      => false
-        })
+        case UploadIssue.UnsupportedFormat(allowed) => allowed.contains(FileFormat.Pdf)
+        case _                                      => false
+      })
       assert(svgTicket.target == UploadTarget.ThroughApi(ArtworkStoragePolicy.default.uploadPartSize))
       assert(svgDone match
         case UploadProgress.Complete(received) =>
           received.id == svgTicket.id && received.fileName.value == "proof.svg" && received.content.format == FileFormat.Svg
-        case _ => false
-      )
+        case _ => false)
       assert(svgBlob._3.get("content-type").contains("image/svg+xml")) // detected type, not the declared text/html
       assert(svgBlob._3.get("content-disposition").exists(_.startsWith("attachment")))
       assert(svgBlob._3.get("content-security-policy").exists(_.contains("sandbox")))
@@ -249,9 +322,9 @@ class PlatformE2ESpec extends Test[Any]:
       assert(inProd.status == OrderStatus.InProduction)
       assert(noted.internalNotes.exists(_.text.value == s"note-$tag"))
       assert(missing.left.exists {
-          case BackofficeError.OrderFailure(_: OrderError.OrderNotFound) => true
-          case _                                                         => false
-        })
+        case BackofficeError.OrderFailure(_: OrderError.OrderNotFound) => true
+        case _                                                         => false
+      })
       Placed(orderId, original.key, noted.statusHistory)
 
   private def tmpBlobDir = Files.createTempDirectory("e2e-blobs-")
@@ -263,7 +336,7 @@ class PlatformE2ESpec extends Test[Any]:
       db = db,
       blobs = BlobConfig(mode = BlobStorageMode.File(tmpBlobDir)),
       seedDemoData = true,
-      companyRegistry = CompanyRegistryMode.Sample,
+      companyRegistry = CompanyRegistryMode.Sample
     )
 
   "Platform E2E over HTTP" - {
@@ -290,20 +363,24 @@ class PlatformE2ESpec extends Test[Any]:
 
     "company registry lookups round-trip over HTTP with typed errors (offline registry)".timeout(2.minutes) in {
       def status(c: Clients, path: String, token: SessionToken) = Sync.defer {
-        val req = JHttpRequest.newBuilder(URI.create(c.baseUrl + path)).header("Authorization", s"Bearer ${token.value}").GET().build()
+        val req = JHttpRequest
+          .newBuilder(URI.create(c.baseUrl + path))
+          .header("Authorization", s"Bearer ${token.value}")
+          .GET()
+          .build()
         JHttpClient.newHttpClient().send(req, JHttpResponse.BodyHandlers.discarding()).statusCode()
       }
       for
-        rt      <- DevRuntime.memory(memoryCfg)
-        c       <- serve(rt)
-        guest   <- c.sf.startSession.map(_.token)
-        found   <- c.sf.lookupCompany(guest, "CZ28991125")
-        missing <- c.sf.lookupCompany(guest, "87654334").either
-        invalid <- status(c, StorefrontApi.path("company-registry", "28991126"), guest)
+        rt       <- DevRuntime.memory(memoryCfg)
+        c        <- serve(rt)
+        guest    <- c.sf.startSession.map(_.token)
+        found    <- c.sf.lookupCompany(guest, "CZ28991125")
+        missing  <- c.sf.lookupCompany(guest, "87654334").either
+        invalid  <- status(c, StorefrontApi.path("company-registry", "28991126"), guest)
         notFound <- status(c, StorefrontApi.path("company-registry", "87654334"), guest)
-        admin   <- c.bo.loginStaff(adminEmail, staffPass)
-        staff   <- c.bo.lookupCompany(admin.session.token, "28991125")
-        anon    <- c.bo.lookupCompany(guest, "28991125").either
+        admin    <- c.bo.loginStaff(adminEmail, staffPass)
+        staff    <- c.bo.lookupCompany(admin.session.token, "28991125")
+        anon     <- c.bo.lookupCompany(guest, "28991125").either
       yield
         assert(found.legalName.value == "Atelier Nova s.r.o.")
         assert(missing == Left(StorefrontError.CompanyLookupFailure(CompanyLookupError.NotFound("87654334"))))
@@ -314,12 +391,18 @@ class PlatformE2ESpec extends Test[Any]:
     }
 
     "upload routes answer 429 once the upload budget is spent".timeout(2.minutes) in {
-      val tinyLimit = RateLimit(perClientMaxRequests = 1, globalMaxRequests = 2, windowSeconds = 600, trustProxyHeaders = true)
+      val tinyLimit =
+        RateLimit(perClientMaxRequests = 1, globalMaxRequests = 2, windowSeconds = 600, trustProxyHeaders = true)
       val body = JsonSupport.toJson(
-        BeginUploadRequest(UploadPurpose.Original, NonEmptyString.unsafe("a.pdf"), ByteSize.fromBytes(tinyPdf.length.toLong))
+        BeginUploadRequest(
+          UploadPurpose.Original,
+          NonEmptyString.unsafe("a.pdf"),
+          ByteSize.fromBytes(tinyPdf.length.toLong)
+        )
       )
       def upload(c: Clients, session: SessionToken, ip: String) = Sync.defer {
-        val req = JHttpRequest.newBuilder(URI.create(c.baseUrl + StorefrontApi.path("uploads")))
+        val req = JHttpRequest
+          .newBuilder(URI.create(c.baseUrl + StorefrontApi.path("uploads")))
           .header("Content-Type", "application/json")
           .header("Authorization", s"Bearer ${session.value}")
           .header("X-Real-IP", ip)
@@ -328,14 +411,17 @@ class PlatformE2ESpec extends Test[Any]:
         JHttpClient.newHttpClient().send(req, JHttpResponse.BodyHandlers.discarding()).statusCode()
       }
       for
-        rt     <- DevRuntime.memory(memoryCfg)
-        c      <- serve(rt, Throttles(tinyLimit, RateLimit.guestSessions))
-        tok    <- c.sf.startSession.map(_.token)
-        first  <- upload(c, tok, "10.0.0.1")
-        again  <- upload(c, tok, "10.0.0.1") // per-client budget (1) spent
-        other  <- upload(c, tok, "10.0.0.2")
-        third  <- upload(c, tok, "10.0.0.3") // global budget (2) spent
-        quote  <- httpPostJson(c.baseUrl + StorefrontApi.path("builder", "quote"), "{}") // non-upload routes are not throttled
+        rt    <- DevRuntime.memory(memoryCfg)
+        c     <- serve(rt, Throttles(tinyLimit, RateLimit.guestSessions))
+        tok   <- c.sf.startSession.map(_.token)
+        first <- upload(c, tok, "10.0.0.1")
+        again <- upload(c, tok, "10.0.0.1") // per-client budget (1) spent
+        other <- upload(c, tok, "10.0.0.2")
+        third <- upload(c, tok, "10.0.0.3") // global budget (2) spent
+        quote <- httpPostJson(
+          c.baseUrl + StorefrontApi.path("builder", "quote"),
+          "{}"
+        ) // non-upload routes are not throttled
       yield
         assert(first == 201)
         assert(again == 429)
@@ -345,9 +431,11 @@ class PlatformE2ESpec extends Test[Any]:
     }
 
     "guest-session creation answers 429 once its budget is spent".timeout(2.minutes) in {
-      val tinyLimit = RateLimit(perClientMaxRequests = 2, globalMaxRequests = 100, windowSeconds = 600, trustProxyHeaders = true)
+      val tinyLimit =
+        RateLimit(perClientMaxRequests = 2, globalMaxRequests = 100, windowSeconds = 600, trustProxyHeaders = true)
       def startSession(c: Clients, ip: String) = Sync.defer {
-        val req = JHttpRequest.newBuilder(URI.create(c.baseUrl + StorefrontApi.path("session")))
+        val req = JHttpRequest
+          .newBuilder(URI.create(c.baseUrl + StorefrontApi.path("session")))
           .header("X-Real-IP", ip)
           .POST(JHttpRequest.BodyPublishers.noBody())
           .build()
@@ -368,34 +456,36 @@ class PlatformE2ESpec extends Test[Any]:
 
     "postgres mode: seeded DB serves the flow, and state survives a full server restart".timeout(5.minutes) in {
       for
-        dbCfg  <- PostgresTestSupport.freshDatabaseConfig
-        cfg     = pgCfg(dbCfg)
+        dbCfg <- PostgresTestSupport.freshDatabaseConfig
+        cfg = pgCfg(dbCfg)
         placed <- Scope.run {
-                    for
-                      rt     <- DevRuntime.postgres(cfg)
-                      c      <- serve(rt)
-                      placed <- storefrontToIntake(c, "pg")
-                    yield placed
-                  }
+          for
+            rt     <- DevRuntime.postgres(cfg)
+            c      <- serve(rt)
+            placed <- storefrontToIntake(c, "pg")
+          yield placed
+        }
         // ── second boot against the same database & blob directory
-        _      <- Scope.run {
-                    for
-                      rt    <- DevRuntime.postgres(cfg)
-                      c     <- serve(rt)
-                      admin <- c.bo.loginStaff(adminEmail, staffPass)
-                      order <- c.bo.getOrder(admin.session.token, placed.orderId)
-                      all   <- c.bo.listOrders(admin.session.token, OrderFilter())
-                      blob  <- httpGet(c.links.url(placed.artworkKey).getOrElse(""))
-                      ready <- httpGet(s"${c.baseUrl}/readyz")
-                    yield
-                      assert(order.status == OrderStatus.InProduction)
-                      assert(order.statusHistory == placed.history) // immutable audit trail restored exactly
-                      assert(placed.history.map(_.to.kind).takeRight(2) == List(OrderStatusKind.Accepted, OrderStatusKind.InProduction))
-                      assert(order.internalNotes.exists(_.text.value == "note-pg"))
-                      assert(all.size == 5) // 4 seeded demo orders + the new one (seeder did not run twice)
-                      assert(blob._1 == 200 && blob._2.sameElements(bigPdf)) // blobs survive the restart too
-                      assert(ready._1 == 200)
-                  }
+        _ <- Scope.run {
+          for
+            rt    <- DevRuntime.postgres(cfg)
+            c     <- serve(rt)
+            admin <- c.bo.loginStaff(adminEmail, staffPass)
+            order <- c.bo.getOrder(admin.session.token, placed.orderId)
+            all   <- c.bo.listOrders(admin.session.token, OrderFilter())
+            blob  <- httpGet(c.links.url(placed.artworkKey).getOrElse(""))
+            ready <- httpGet(s"${c.baseUrl}/readyz")
+          yield
+            assert(order.status == OrderStatus.InProduction)
+            assert(order.statusHistory == placed.history) // immutable audit trail restored exactly
+            assert(
+              placed.history.map(_.to.kind).takeRight(2) == List(OrderStatusKind.Accepted, OrderStatusKind.InProduction)
+            )
+            assert(order.internalNotes.exists(_.text.value == "note-pg"))
+            assert(all.size == 5) // 4 seeded demo orders + the new one (seeder did not run twice)
+            assert(blob._1 == 200 && blob._2.sameElements(bigPdf)) // blobs survive the restart too
+            assert(ready._1 == 200)
+        }
       yield ()
     }
   }

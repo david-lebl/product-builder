@@ -24,9 +24,14 @@ private[customers] final case class Customer(
     createdAt: Instant,
     additionalContacts: List[ContactPerson] = Nil,
     defaultShippingIndex: Option[Int] = None,
-    auditLog: List[CustomerAuditEntry] = Nil,
+    auditLog: List[CustomerAuditEntry] = Nil
 ):
-  private def appendAudit(action: String, summary: String, actor: CustomerActor, at: Instant): List[CustomerAuditEntry] =
+  private def appendAudit(
+      action: String,
+      summary: String,
+      actor: CustomerActor,
+      at: Instant
+  ): List[CustomerAuditEntry] =
     auditLog :+ CustomerAuditEntry(action, summary, actor, at)
 
   private def normalizeDefaultIndex(addrs: List[Address], idx: Option[Int]): Option[Int] =
@@ -39,7 +44,7 @@ private[customers] final case class Customer(
         Right(
           copy(
             status = CustomerStatus.Active,
-            auditLog = appendAudit("Approved", s"Status changed from $status to Active", actor, at),
+            auditLog = appendAudit("Approved", s"Status changed from $status to Active", actor, at)
           )
         )
       case other =>
@@ -49,7 +54,7 @@ private[customers] final case class Customer(
       reason: NonEmptyString,
       by: Option[EmployeeId],
       byName: Option[NonEmptyString],
-      at: Instant,
+      at: Instant
   ): Either[CustomerError, Customer] =
     val actor = by.map(id => CustomerActor.Employee(id, byName)).getOrElse(CustomerActor.System)
     status match
@@ -59,7 +64,7 @@ private[customers] final case class Customer(
             status = CustomerStatus.Suspended,
             paymentTerms = PaymentTerms.PrepaidOnly,
             notes = notes :+ AccountNote(reason, at, by),
-            auditLog = appendAudit("Suspended", s"Account suspended: ${reason.value}", actor, at),
+            auditLog = appendAudit("Suspended", s"Account suspended: ${reason.value}", actor, at)
           )
         )
       case other =>
@@ -69,7 +74,7 @@ private[customers] final case class Customer(
       reason: NonEmptyString,
       by: Option[EmployeeId],
       byName: Option[NonEmptyString],
-      at: Instant,
+      at: Instant
   ): Either[CustomerError, Customer] =
     val actor = by.map(id => CustomerActor.Employee(id, byName)).getOrElse(CustomerActor.System)
     status match
@@ -81,7 +86,7 @@ private[customers] final case class Customer(
             status = CustomerStatus.Deactivated,
             paymentTerms = PaymentTerms.PrepaidOnly,
             notes = notes :+ AccountNote(reason, at, by),
-            auditLog = appendAudit("Deactivated", s"Account deactivated: ${reason.value}", actor, at),
+            auditLog = appendAudit("Deactivated", s"Account deactivated: ${reason.value}", actor, at)
           )
         )
 
@@ -89,7 +94,7 @@ private[customers] final case class Customer(
     val actor = by.map(id => CustomerActor.Employee(id, byName)).getOrElse(CustomerActor.System)
     copy(
       notes = notes :+ AccountNote(text, at, by),
-      auditLog = appendAudit("NoteAdded", s"Internal note added", actor, at),
+      auditLog = appendAudit("NoteAdded", s"Internal note added", actor, at)
     )
 
   def updateProfile(cmd: UpdateCustomerProfileCmd, at: Instant): Either[CustomerError, Customer] =
@@ -97,40 +102,43 @@ private[customers] final case class Customer(
     if isB2B && cmd.company.isEmpty then Left(CustomerError.CompanyProfileRequired(segment))
     else if !isB2B && cmd.additionalContacts.exists(_.nonEmpty) then
       Left(CustomerError.MultipleContactsNotAllowed(segment))
-    else Customer.normalizeCompany(cmd.company, cmd.billingAddress).map { nextCompany =>
-      val nextContacts = cmd.additionalContacts.getOrElse(additionalContacts)
-      val nextShipping = cmd.shippingAddresses.getOrElse(shippingAddresses)
-      val nextDefIdx   = normalizeDefaultIndex(nextShipping, cmd.defaultShippingIndex.orElse(defaultShippingIndex))
-      val diffs = List(
-        Option.when(nextCompany != company)("company details"),
-        Option.when(cmd.contact != contact)("primary contact"),
-        Option.when(nextContacts != additionalContacts)(s"additional contacts (${nextContacts.size})"),
-        Option.when(cmd.billingAddress != billingAddress)("billing address"),
-        Option.when(nextShipping != shippingAddresses || nextDefIdx != defaultShippingIndex)(s"delivery addresses (${nextShipping.size})"),
-        Option.when(cmd.tags != tags)("tags"),
-      ).flatten
-      val summary = if diffs.nonEmpty then s"Updated ${diffs.mkString(", ")}" else "Profile saved (no field changes)"
-      copy(
-        company = nextCompany,
-        contact = cmd.contact,
-        billingAddress = cmd.billingAddress,
-        shippingAddresses = nextShipping,
-        defaultShippingIndex = nextDefIdx,
-        additionalContacts = nextContacts,
-        tags = cmd.tags,
-        auditLog = appendAudit("ProfileUpdated", summary, cmd.actor, at),
-      )
-    }
+    else
+      Customer.normalizeCompany(cmd.company, cmd.billingAddress).map { nextCompany =>
+        val nextContacts = cmd.additionalContacts.getOrElse(additionalContacts)
+        val nextShipping = cmd.shippingAddresses.getOrElse(shippingAddresses)
+        val nextDefIdx   = normalizeDefaultIndex(nextShipping, cmd.defaultShippingIndex.orElse(defaultShippingIndex))
+        val diffs        = List(
+          Option.when(nextCompany != company)("company details"),
+          Option.when(cmd.contact != contact)("primary contact"),
+          Option.when(nextContacts != additionalContacts)(s"additional contacts (${nextContacts.size})"),
+          Option.when(cmd.billingAddress != billingAddress)("billing address"),
+          Option.when(nextShipping != shippingAddresses || nextDefIdx != defaultShippingIndex)(
+            s"delivery addresses (${nextShipping.size})"
+          ),
+          Option.when(cmd.tags != tags)("tags")
+        ).flatten
+        val summary = if diffs.nonEmpty then s"Updated ${diffs.mkString(", ")}" else "Profile saved (no field changes)"
+        copy(
+          company = nextCompany,
+          contact = cmd.contact,
+          billingAddress = cmd.billingAddress,
+          shippingAddresses = nextShipping,
+          defaultShippingIndex = nextDefIdx,
+          additionalContacts = nextContacts,
+          tags = cmd.tags,
+          auditLog = appendAudit("ProfileUpdated", summary, cmd.actor, at)
+        )
+      }
 
   def updateAddresses(cmd: UpdateCustomerAddressesCmd, at: Instant): Customer =
     val nextDefIdx = normalizeDefaultIndex(cmd.shippingAddresses, cmd.defaultShippingIndex)
-    val summary =
+    val summary    =
       s"Billing: ${cmd.billingAddress.street.value}, ${cmd.billingAddress.city.value}; ${cmd.shippingAddresses.size} delivery address(es)"
     copy(
       billingAddress = cmd.billingAddress,
       shippingAddresses = cmd.shippingAddresses,
       defaultShippingIndex = nextDefIdx,
-      auditLog = appendAudit("AddressesUpdated", summary, cmd.actor, at),
+      auditLog = appendAudit("AddressesUpdated", summary, cmd.actor, at)
     )
 
   def withTier(newTier: CustomerTier, actor: CustomerActor, at: Instant): Customer =
@@ -138,7 +146,7 @@ private[customers] final case class Customer(
     else
       copy(
         tier = newTier,
-        auditLog = appendAudit("TierChanged", s"Tier changed from $tier to $newTier", actor, at),
+        auditLog = appendAudit("TierChanged", s"Tier changed from $tier to $newTier", actor, at)
       )
 
   def withPaymentTerms(terms: PaymentTerms, actor: CustomerActor, at: Instant): Either[CustomerError, Customer] =
@@ -147,7 +155,7 @@ private[customers] final case class Customer(
         Right(
           copy(
             paymentTerms = PaymentTerms.PrepaidOnly,
-            auditLog = appendAudit("PaymentTermsChanged", "Payment terms set to PrepaidOnly", actor, at),
+            auditLog = appendAudit("PaymentTermsChanged", "Payment terms set to PrepaidOnly", actor, at)
           )
         )
       case PaymentTerms.NetInvoice(days, limit) =>
@@ -167,8 +175,8 @@ private[customers] final case class Customer(
                 "PaymentTermsChanged",
                 s"Granted Net-$days invoice terms (limit ${limit.amount.value} ${limit.currency})",
                 actor,
-                at,
-              ),
+                at
+              )
             )
           )
 
@@ -188,24 +196,23 @@ private[customers] final case class Customer(
       notes = notes,
       additionalContacts = additionalContacts,
       defaultShippingIndex = defaultShippingIndex,
-      auditLog = auditLog,
+      auditLog = auditLog
     )
 
 private[customers] object Customer:
   def register(cmd: RegisterCustomerCmd, now: Instant): Either[CustomerError, Customer] =
     val isB2B = cmd.segment.isB2b
-    if isB2B && cmd.company.isEmpty then
-      Left(CustomerError.CompanyProfileRequired(cmd.segment))
-    else if !isB2B && cmd.additionalContacts.nonEmpty then
-      Left(CustomerError.MultipleContactsNotAllowed(cmd.segment))
-    else normalizeCompany(cmd.company, cmd.billingAddress).map { company =>
-      val initialStatus =
-        if cmd.segment == CustomerSegment.Individual then CustomerStatus.Active
-        else CustomerStatus.PendingApproval
-      val normDefIdx =
-        if cmd.shippingAddresses.isEmpty then None
-        else cmd.defaultShippingIndex.filter(i => i >= 0 && i < cmd.shippingAddresses.size).orElse(Some(0))
-      Customer(
+    if isB2B && cmd.company.isEmpty then Left(CustomerError.CompanyProfileRequired(cmd.segment))
+    else if !isB2B && cmd.additionalContacts.nonEmpty then Left(CustomerError.MultipleContactsNotAllowed(cmd.segment))
+    else
+      normalizeCompany(cmd.company, cmd.billingAddress).map { company =>
+        val initialStatus =
+          if cmd.segment == CustomerSegment.Individual then CustomerStatus.Active
+          else CustomerStatus.PendingApproval
+        val normDefIdx =
+          if cmd.shippingAddresses.isEmpty then None
+          else cmd.defaultShippingIndex.filter(i => i >= 0 && i < cmd.shippingAddresses.size).orElse(Some(0))
+        Customer(
           id = cmd.id,
           segment = cmd.segment,
           status = initialStatus,
@@ -225,14 +232,17 @@ private[customers] object Customer:
               action = "Registered",
               summary = s"Account registered (${cmd.segment}, initial status $initialStatus)",
               actor = CustomerActor.System,
-              occurredAt = now,
+              occurredAt = now
             )
-          ),
+          )
         )
-    }
+      }
 
   /** Company identifiers normalised for the billing country (Czech IČO / DIČ must be valid). */
-  def normalizeCompany(company: Option[CompanyProfile], billing: Address): Either[CustomerError, Option[CompanyProfile]] =
+  def normalizeCompany(
+      company: Option[CompanyProfile],
+      billing: Address
+  ): Either[CustomerError, Option[CompanyProfile]] =
     company match
       case None    => Right(None)
       case Some(c) => CzechBusinessIds.normalizeProfile(c, billing.countryCode.value).map(Some(_))
@@ -277,11 +287,14 @@ private[customers] object CustomerSearch:
 
   /** In-memory reference implementation of [[CustomerRepository.search]]. */
   def apply(filter: CustomerFilter, customers: Iterable[Customer]): List[Customer] =
-    customers.filter(matches(filter)).toList.sortBy(c => (c.createdAt, c.id.value))(using Ordering[(Instant, String)].reverse)
+    customers
+      .filter(matches(filter))
+      .toList
+      .sortBy(c => (c.createdAt, c.id.value))(using Ordering[(Instant, String)].reverse)
 
 private[customers] final class CustomerServiceLive(
     repo: CustomerRepository,
-    eventBus: EventBus,
+    eventBus: EventBus
 ) extends CustomerService:
 
   override def register(cmd: RegisterCustomerCmd): CustomerView < (Async & Abort[CustomerError]) =
@@ -300,18 +313,21 @@ private[customers] final class CustomerServiceLive(
     repo.findById(id).someOrFail(new CustomerError.NotFound(id)).map(_.toView)
 
   override def findByIdentifier(
-      identifier: CustomerIdentifier,
+      identifier: CustomerIdentifier
   ): CustomerView < (Async & Abort[CustomerError.NotFoundByIdentifier]) =
     val lookup = identifier match
-      case CustomerIdentifier.Email(email)       => repo.findByEmail(email)
+      case CustomerIdentifier.Email(email)        => repo.findByEmail(email)
       case CustomerIdentifier.CompanyRegNo(regNo) => repo.findByRegistrationNumber(regNo)
-      case CustomerIdentifier.VatId(vatId)       => repo.findByVatId(vatId)
+      case CustomerIdentifier.VatId(vatId)        => repo.findByVatId(vatId)
     lookup.someOrFail(new CustomerError.NotFoundByIdentifier(identifier)).map(_.toView)
 
   override def listCustomers(filter: CustomerFilter = CustomerFilter()): List[CustomerView] < Async =
     repo.search(filter).map(_.map(_.toView))
 
-  override def approve(id: CustomerId, actor: CustomerActor = CustomerActor.System): CustomerView < (Async & Abort[CustomerError]) =
+  override def approve(
+      id: CustomerId,
+      actor: CustomerActor = CustomerActor.System
+  ): CustomerView < (Async & Abort[CustomerError]) =
     for
       now      <- Effects.now
       customer <- repo.findById(id).someOrFail(CustomerError.NotFound(id))
@@ -324,7 +340,7 @@ private[customers] final class CustomerServiceLive(
       id: CustomerId,
       reason: NonEmptyString,
       by: Option[EmployeeId],
-      byName: Option[NonEmptyString] = None,
+      byName: Option[NonEmptyString] = None
   ): CustomerView < (Async & Abort[CustomerError]) =
     for
       now      <- Effects.now
@@ -337,7 +353,7 @@ private[customers] final class CustomerServiceLive(
       id: CustomerId,
       reason: NonEmptyString,
       by: Option[EmployeeId],
-      byName: Option[NonEmptyString] = None,
+      byName: Option[NonEmptyString] = None
   ): CustomerView < (Async & Abort[CustomerError]) =
     for
       now      <- Effects.now
@@ -349,21 +365,21 @@ private[customers] final class CustomerServiceLive(
   override def changeTier(
       id: CustomerId,
       newTier: CustomerTier,
-      actor: CustomerActor = CustomerActor.System,
+      actor: CustomerActor = CustomerActor.System
   ): CustomerView < (Async & Abort[CustomerError]) =
     for
       now      <- Effects.now
       customer <- repo.findById(id).someOrFail(CustomerError.NotFound(id))
-      prev      = customer.tier
-      updated   = customer.withTier(newTier, actor, now)
-      _        <- repo.save(updated)
-      _        <- eventBus.publish(CustomerTierChanged(updated.id, prev, newTier, now)).when(prev != newTier)
+      prev    = customer.tier
+      updated = customer.withTier(newTier, actor, now)
+      _ <- repo.save(updated)
+      _ <- eventBus.publish(CustomerTierChanged(updated.id, prev, newTier, now)).when(prev != newTier)
     yield updated.toView
 
   override def grantPaymentTerms(
       id: CustomerId,
       terms: PaymentTerms,
-      actor: CustomerActor = CustomerActor.System,
+      actor: CustomerActor = CustomerActor.System
   ): CustomerView < (Async & Abort[CustomerError]) =
     for
       now      <- Effects.now
@@ -377,35 +393,35 @@ private[customers] final class CustomerServiceLive(
       now      <- Effects.now
       customer <- repo.findById(cmd.id).someOrFail(CustomerError.NotFound(cmd.id))
       _        <- Effects.when(cmd.contact.email != customer.contact.email) {
-                      repo
-                        .findByEmail(cmd.contact.email)
-                        .flatMap(existing =>
-                          Effects.failWhen(existing.exists(_.id != cmd.id))(CustomerError.EmailAlreadyRegistered(cmd.contact.email))
-                        )
-                    }
-      updated  <- (customer.updateProfile(cmd, now)).orAbort
-      _        <- repo.save(updated)
+        repo
+          .findByEmail(cmd.contact.email)
+          .flatMap(existing =>
+            Effects.failWhen(existing.exists(_.id != cmd.id))(CustomerError.EmailAlreadyRegistered(cmd.contact.email))
+          )
+      }
+      updated <- (customer.updateProfile(cmd, now)).orAbort
+      _       <- repo.save(updated)
     yield updated.toView
 
   override def updateAddresses(cmd: UpdateCustomerAddressesCmd): CustomerView < (Async & Abort[CustomerError]) =
     for
       now      <- Effects.now
       customer <- repo.findById(cmd.id).someOrFail(CustomerError.NotFound(cmd.id))
-      updated   = customer.updateAddresses(cmd, now)
-      _        <- repo.save(updated)
+      updated = customer.updateAddresses(cmd, now)
+      _ <- repo.save(updated)
     yield updated.toView
 
   override def addNote(
       id: CustomerId,
       text: NonEmptyString,
       by: Option[EmployeeId],
-      byName: Option[NonEmptyString] = None,
+      byName: Option[NonEmptyString] = None
   ): CustomerView < (Async & Abort[CustomerError]) =
     for
       now      <- Effects.now
       customer <- repo.findById(id).someOrFail(CustomerError.NotFound(id))
-      updated   = customer.addNote(text, by, byName, now)
-      _        <- repo.save(updated)
+      updated = customer.addNote(text, by, byName, now)
+      _ <- repo.save(updated)
     yield updated.toView
 
 private[customers] object CustomerServiceLive:

@@ -8,13 +8,13 @@ import kyo.*
 /** Envelope defaults (sender and optional Reply-To) applied to outbound notification e-mails. */
 final case class EmailEnvelopeConfig(
     from: Mailbox = Mailbox(EmailAddress.unsafe("orders@printcraft.demo"), Some("PrintCraft Studio")),
-    replyTo: Option[EmailAddress] = None,
+    replyTo: Option[EmailAddress] = None
 )
 
 /** Thin outbound adapter translating channel-agnostic [[OutboundNotification]]s onto the platform [[MailClient]]. */
 final class EmailNotificationSender(
     client: MailClient,
-    envelope: EmailEnvelopeConfig = EmailEnvelopeConfig(),
+    envelope: EmailEnvelopeConfig = EmailEnvelopeConfig()
 ) extends NotificationSender:
 
   override def send(notification: OutboundNotification): Unit < (Async & Abort[DeliveryError]) =
@@ -27,7 +27,7 @@ final class EmailNotificationSender(
           subject = subject,
           text = text,
           html = html,
-          headers = Map("X-Notification-Id" -> notification.id.value),
+          headers = Map("X-Notification-Id" -> notification.id.value)
         )
         client.send(msg).mapAbort(e => DeliveryError(e.message, e.permanent))
 
@@ -35,6 +35,6 @@ final class EmailNotificationSender(
         Abort.fail(
           DeliveryError(
             s"EmailNotificationSender cannot deliver recipient channel ${addr.channel} with ${msg.channel} payload",
-            permanent = true,
+            permanent = true
           )
         )

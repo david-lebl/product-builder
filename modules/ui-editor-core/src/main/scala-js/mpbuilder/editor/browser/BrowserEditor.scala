@@ -33,7 +33,7 @@ object BrowserEditor:
       val style = dom.document.createElement("style")
       style.id = "ve-styles"
       style.textContent = EditorTheme.css
-      val _ = dom.document.head.appendChild(style)
+      val _    = dom.document.head.appendChild(style)
       val link = dom.document.createElement("link").asInstanceOf[dom.HTMLLinkElement]
       link.rel = "stylesheet"
       link.href = FontCatalog.googleFontsCssUrl
@@ -44,7 +44,10 @@ object BrowserEditor:
     val key = "mpbuilder.deviceId"
     try
       Option(dom.window.localStorage.getItem(key)).filter(_.nonEmpty).getOrElse {
-        val id = "dev-" + java.lang.Long.toString(java.lang.System.currentTimeMillis(), 36) + "-" + scala.util.Random.alphanumeric.take(8).mkString.toLowerCase
+        val id = "dev-" + java.lang.Long.toString(
+          java.lang.System.currentTimeMillis(),
+          36
+        ) + "-" + scala.util.Random.alphanumeric.take(8).mkString.toLowerCase
         dom.window.localStorage.setItem(key, id)
         id
       }
@@ -66,10 +69,13 @@ object BrowserEditor:
 
   /** Pointer position in page millimetres (trim origin). */
   private def toMm(page: dom.Element, clientX: Double, clientY: Double): Point =
-    val rect  = page.getBoundingClientRect()
-    val parts = page.getAttribute("data-ve-page").split(' ').map(_.toDouble)
+    val rect             = page.getBoundingClientRect()
+    val parts            = page.getAttribute("data-ve-page").split(' ').map(_.toDouble)
     val (bx, by, bw, bh) = (parts(0), parts(1), parts(2), parts(3))
-    Point(bx + (clientX - rect.left) / math.max(1.0, rect.width) * bw, by + (clientY - rect.top) / math.max(1.0, rect.height) * bh)
+    Point(
+      bx + (clientX - rect.left) / math.max(1.0, rect.width) * bw,
+      by + (clientY - rect.top) / math.max(1.0, rect.height) * bh
+    )
 
   private def isEditable(target: dom.EventTarget): Boolean =
     target match
@@ -84,9 +90,9 @@ object BrowserEditor:
   // ── Gesture state ────────────────────────────────────────────────────────
 
   private final case class Drag(pointerId: Double, saved: Map[String, Option[String]])
-  private var drag: Option[Drag]                   = None
+  private var drag: Option[Drag]                    = None
   private var pendingMove: Option[dom.PointerEvent] = None
-  private var frameRequested                       = false
+  private var frameRequested                        = false
 
   /** Photo dragged from the Photos panel towards a frame on the canvas. */
   private final case class PhotoDrag(assetId: String, startX: Double, startY: Double, var moved: Boolean)
@@ -106,7 +112,8 @@ object BrowserEditor:
     previews.foreach { p =>
       elementNode(p.id).foreach { node =>
         drag.foreach { d =>
-          if !d.saved.contains(p.id.value) then drag = Some(d.copy(saved = d.saved + (p.id.value -> Option(node.getAttribute("transform")))))
+          if !d.saved.contains(p.id.value) then
+            drag = Some(d.copy(saved = d.saved + (p.id.value -> Option(node.getAttribute("transform")))))
         }
         node.setAttribute("transform", transformFor(p))
       }
@@ -115,7 +122,7 @@ object BrowserEditor:
   /** Restores nodes the commit did not re-render (no-op gestures, locked elements). */
   private def scheduleRestore(saved: Map[String, Option[String]]): Unit =
     val nodes = saved.flatMap((id, orig) => elementNode(ElementId.unsafe(id)).map(_ -> orig))
-    val _ = dom.window.setTimeout(
+    val _     = dom.window.setTimeout(
       () =>
         nodes.foreach { (node, orig) =>
           if node.isConnected then
@@ -123,7 +130,7 @@ object BrowserEditor:
               case Some(t) => node.setAttribute("transform", t)
               case None    => node.removeAttribute("transform")
         },
-      400,
+      400
     )
 
   private def flushMove(): Unit =
@@ -163,9 +170,16 @@ object BrowserEditor:
     val subtle = dom.window.asInstanceOf[js.Dynamic].crypto.selectDynamic("subtle")
     if js.isUndefined(subtle) || subtle == null then js.Promise.resolve[Option[String]](None)
     else
-      file.asInstanceOf[js.Dynamic].arrayBuffer().asInstanceOf[js.Promise[ArrayBuffer]].`then`[Option[String]]((buf: ArrayBuffer) =>
-        subtle.digest("SHA-256", buf).asInstanceOf[js.Promise[ArrayBuffer]].`then`[Option[String]]((digest: ArrayBuffer) => Some(hex(digest)))
-      )
+      file
+        .asInstanceOf[js.Dynamic]
+        .arrayBuffer()
+        .asInstanceOf[js.Promise[ArrayBuffer]]
+        .`then`[Option[String]]((buf: ArrayBuffer) =>
+          subtle
+            .digest("SHA-256", buf)
+            .asInstanceOf[js.Promise[ArrayBuffer]]
+            .`then`[Option[String]]((digest: ArrayBuffer) => Some(hex(digest)))
+        )
 
   private def loadImage(url: String): js.Promise[dom.HTMLImageElement] =
     new js.Promise[dom.HTMLImageElement]((resolve, reject) => {
@@ -188,18 +202,26 @@ object BrowserEditor:
     controller.foreach { ctrl =>
       files.filter(isAccepted).zipWithIndex.foreach { (file, idx) =>
         val mime = mimeOf(file)
-        val fut =
+        val fut  =
           for
             digest <- sha256(file).toFuture
-            id      = AssetId.unsafe("img-" + digest.map(_.take(24)).getOrElse(s"${file.size.toLong}-${scala.util.Random.alphanumeric.take(10).mkString.toLowerCase}"))
-            url     = IndexedDbStores.objectUrl(id, file)
-            dims   <- measure(url).toFuture
-            asset   = ImageAsset(id, file.name, mime, dims._1, dims._2, file.size.toLong, digest, AssetStorage.DeviceOnly)
-            _      <- (if IndexedDbStores.available then IndexedDbStores.putAsset(asset, file).toFuture.map(_ => ()) else scala.concurrent.Future.unit)
+            id = AssetId.unsafe(
+              "img-" + digest
+                .map(_.take(24))
+                .getOrElse(s"${file.size.toLong}-${scala.util.Random.alphanumeric.take(10).mkString.toLowerCase}")
+            )
+            url = IndexedDbStores.objectUrl(id, file)
+            dims <- measure(url).toFuture
+            asset = ImageAsset(id, file.name, mime, dims._1, dims._2, file.size.toLong, digest, AssetStorage.DeviceOnly)
+            _ <-
+              (if IndexedDbStores.available then IndexedDbStores.putAsset(asset, file).toFuture.map(_ => ())
+               else scala.concurrent.Future.unit)
           yield (asset, url)
         fut.foreach { (asset, url) =>
           EditorBridge.runAsync(
-            ctrl.addPhoto(asset, url, if idx == 0 then drop else None).andThen(ctrl.retraceAutoContour(forceMask = true))
+            ctrl
+              .addPhoto(asset, url, if idx == 0 then drop else None)
+              .andThen(ctrl.retraceAutoContour(forceMask = true))
           )
         }
         fut.failed.foreach { err =>
@@ -231,7 +253,7 @@ object BrowserEditor:
         page: DesignPage,
         source: ContourSource,
         assetUrls: Map[AssetId, String],
-        removeSolidBg: Boolean,
+        removeSolidBg: Boolean
     ): Option[AlphaMask] < Async =
       Async.fromFuture(rasterizeMask(doc, page, source, assetUrls, removeSolidBg))
 
@@ -240,9 +262,9 @@ object BrowserEditor:
       page: DesignPage,
       source: ContourSource,
       assetUrls: Map[AssetId, String],
-      removeSolidBg: Boolean,
+      removeSolidBg: Boolean
   ): scala.concurrent.Future[Option[AlphaMask]] =
-    val trim = doc.format.trimBox
+    val trim    = doc.format.trimBox
     val targets = source match
       case ContourSource.WholePage    => page.elements
       case ContourSource.Element(eid) => page.element(eid).toVector
@@ -254,45 +276,52 @@ object BrowserEditor:
       val pxPerX = cw.toDouble / trim.width
       val pxPerY = ch.toDouble / trim.height
 
-      val neededImages: List[(AssetId, String)] = targets.collect {
-        case DesignElement(_, _, ElementContent.Image(Some(aid), _, _, _, _), _, _, _) => aid
-      }.distinct.flatMap(aid => assetUrls.get(aid).map(aid -> _)).toList
+      val neededImages: List[(AssetId, String)] = targets
+        .collect { case DesignElement(_, _, ElementContent.Image(Some(aid), _, _, _, _), _, _, _) =>
+          aid
+        }
+        .distinct
+        .flatMap(aid => assetUrls.get(aid).map(aid -> _))
+        .toList
 
       val loadedFuts: List[scala.concurrent.Future[(AssetId, dom.HTMLImageElement)]] =
         neededImages.map { case (aid, url) => loadImage(url).toFuture.map(aid -> _) }
 
-      scala.concurrent.Future.sequence(loadedFuts).map { loadedList =>
-        val loaded = loadedList.toMap
-        val canvas = dom.document.createElement("canvas").asInstanceOf[dom.HTMLCanvasElement]
-        canvas.width = cw
-        canvas.height = ch
-        val ctx = canvas.getContext("2d").asInstanceOf[dom.CanvasRenderingContext2D]
-        ctx.clearRect(0, 0, cw, ch)
-        ctx.save()
-        ctx.scale(pxPerX, pxPerY)
-        targets.foreach(el => drawElementForMask(ctx, doc, el, loaded))
-        ctx.restore()
+      scala.concurrent.Future
+        .sequence(loadedFuts)
+        .map { loadedList =>
+          val loaded = loadedList.toMap
+          val canvas = dom.document.createElement("canvas").asInstanceOf[dom.HTMLCanvasElement]
+          canvas.width = cw
+          canvas.height = ch
+          val ctx = canvas.getContext("2d").asInstanceOf[dom.CanvasRenderingContext2D]
+          ctx.clearRect(0, 0, cw, ch)
+          ctx.save()
+          ctx.scale(pxPerX, pxPerY)
+          targets.foreach(el => drawElementForMask(ctx, doc, el, loaded))
+          ctx.restore()
 
-        val imgData = ctx.getImageData(0, 0, cw, ch)
-        val rgba    = imgData.data
-        val alpha   = new Array[Byte](cw * ch)
-        var i       = 0
-        while i < alpha.length do
-          alpha(i) = rgba(i * 4 + 3).toByte
-          i += 1
+          val imgData = ctx.getImageData(0, 0, cw, ch)
+          val rgba    = imgData.data
+          val alpha   = new Array[Byte](cw * ch)
+          var i       = 0
+          while i < alpha.length do
+            alpha(i) = rgba(i * 4 + 3).toByte
+            i += 1
 
-        if removeSolidBg then stripSolidCornerBackground(rgba, alpha, cw, ch, tolerance = 34)
-        Some(AlphaMask(cw, ch, alpha, trim))
-      }.recover { case err =>
-        dom.console.warn(s"Contour mask extraction failed: $err")
-        None
-      }
+          if removeSolidBg then stripSolidCornerBackground(rgba, alpha, cw, ch, tolerance = 34)
+          Some(AlphaMask(cw, ch, alpha, trim))
+        }
+        .recover { case err =>
+          dom.console.warn(s"Contour mask extraction failed: $err")
+          None
+        }
 
   private def drawElementForMask(
       ctx: dom.CanvasRenderingContext2D,
       doc: DesignDocument,
       el: DesignElement,
-      images: Map[AssetId, dom.HTMLImageElement],
+      images: Map[AssetId, dom.HTMLImageElement]
   ): Unit =
     if el.opacity <= 0.01 then return
     val fr = el.frame
@@ -361,7 +390,7 @@ object BrowserEditor:
         val lines = (if style.uppercase then text.toUpperCase else text).split('\n').toVector
         val lh    = sizeMm * style.lineHeight
         val total = lines.size * lh
-        val y0 = style.verticalAlign match
+        val y0    = style.verticalAlign match
           case TextVAlign.Top    => fr.y + lh * 0.5
           case TextVAlign.Middle => fr.centerY - total * 0.5 + lh * 0.5
           case TextVAlign.Bottom => fr.y + fr.height - total + lh * 0.5
@@ -379,7 +408,14 @@ object BrowserEditor:
       case _ => ()
     ctx.restore()
 
-  private def traceRoundedRect(ctx: dom.CanvasRenderingContext2D, x: Double, y: Double, w: Double, h: Double, radius: Double): Unit =
+  private def traceRoundedRect(
+      ctx: dom.CanvasRenderingContext2D,
+      x: Double,
+      y: Double,
+      w: Double,
+      h: Double,
+      radius: Double
+  ): Unit =
     val r = math.max(0.0, math.min(radius, math.min(w, h) / 2.0))
     if r <= 1e-4 then ctx.rect(x, y, w, h)
     else
@@ -394,7 +430,14 @@ object BrowserEditor:
       ctx.quadraticCurveTo(x, y, x + r, y)
       ctx.closePath()
 
-  private def clipRoundedRect(ctx: dom.CanvasRenderingContext2D, x: Double, y: Double, w: Double, h: Double, radius: Double): Unit =
+  private def clipRoundedRect(
+      ctx: dom.CanvasRenderingContext2D,
+      x: Double,
+      y: Double,
+      w: Double,
+      h: Double,
+      radius: Double
+  ): Unit =
     ctx.beginPath()
     traceRoundedRect(ctx, x, y, w, h, radius)
     ctx.clip()
@@ -405,7 +448,7 @@ object BrowserEditor:
       alpha: Array[Byte],
       w: Int,
       h: Int,
-      tolerance: Int,
+      tolerance: Int
   ): Unit =
     val corners = Array(0, w - 1, (h - 1) * w, h * w - 1)
     val tol2    = tolerance * tolerance * 3
@@ -427,8 +470,8 @@ object BrowserEditor:
           val idx = queue(head)
           head += 1
           alpha(idx) = 0.toByte
-          val x = idx % w
-          val y = idx / w
+          val x                                          = idx % w
+          val y                                          = idx / w
           inline def tryNeighbor(nx: Int, ny: Int): Unit =
             val ni = ny * w + nx
             if !visited(ni) && (alpha(ni) & 0xff) >= 16 then
@@ -461,7 +504,7 @@ object BrowserEditor:
               case _ =>
                 if closest(ev.target, "[data-ve-canvas]").isDefined then
                   pageElement.foreach { page =>
-                    val point = toMm(page, ev.clientX, ev.clientY)
+                    val point  = toMm(page, ev.clientX, ev.clientY)
                     val target = closest(ev.target, "[data-ve-handle]") match
                       case Some(h) =>
                         val code = h.getAttribute("data-ve-handle")
@@ -516,7 +559,10 @@ object BrowserEditor:
               ctrl <- controller
               page <- pageElement
               if over != null && over.closest("[data-ve-canvas]") != null
-            do EditorBridge.runAsync(ctrl.placePhoto(AssetId.unsafe(pd.assetId), Some(toMm(page, ev.clientX, ev.clientY))))
+            do
+              EditorBridge.runAsync(
+                ctrl.placePhoto(AssetId.unsafe(pd.assetId), Some(toMm(page, ev.clientX, ev.clientY)))
+              )
         }
       dom.window.addEventListener("pointerup", finish)
       dom.window.addEventListener("pointercancel", finish)
@@ -533,14 +579,15 @@ object BrowserEditor:
 
       dom.document.addEventListener(
         "wheel",
-        ((ev: dom.WheelEvent) =>
-          if (ev.ctrlKey || ev.metaKey) && closest(ev.target, "[data-ve-canvas]").isDefined then
-            controller.foreach { ctrl =>
-              ev.preventDefault()
-              evalSync(ctrl.zoomBy(if ev.deltaY < 0 then 1.1 else 1 / 1.1))
-            }
+        (
+            (ev: dom.WheelEvent) =>
+              if (ev.ctrlKey || ev.metaKey) && closest(ev.target, "[data-ve-canvas]").isDefined then
+                controller.foreach { ctrl =>
+                  ev.preventDefault()
+                  evalSync(ctrl.zoomBy(if ev.deltaY < 0 then 1.1 else 1 / 1.1))
+                }
         ): js.Function1[dom.WheelEvent, Unit],
-        js.Dynamic.literal(passive = false).asInstanceOf[dom.EventListenerOptions],
+        js.Dynamic.literal(passive = false).asInstanceOf[dom.EventListenerOptions]
       )
 
       dom.document.addEventListener(
@@ -554,7 +601,7 @@ object BrowserEditor:
                   ta.focus()
                   ta.select()
                 },
-              80,
+              80
             )
       )
 
@@ -585,14 +632,15 @@ object BrowserEditor:
             val files = ev.dataTransfer.files
             if files != null && files.length > 0 then
               val point =
-                if closest(ev.target, "[data-ve-canvas]").isDefined then pageElement.map(p => toMm(p, ev.clientX, ev.clientY))
+                if closest(ev.target, "[data-ve-canvas]").isDefined then
+                  pageElement.map(p => toMm(p, ev.clientX, ev.clientY))
                 else None
               importFiles((0 until files.length).map(files(_)), point)
       )
 
       // Viewport size drives "zoom to fit" (the canvas element is re-created when screens switch).
       var lastSize = (0.0, 0.0)
-      val _ = dom.window.setInterval(
+      val _        = dom.window.setInterval(
         () =>
           for
             ctrl   <- controller
@@ -603,5 +651,5 @@ object BrowserEditor:
               lastSize = size
               evalSync(ctrl.setViewport(size._1, size._2))
         ,
-        300,
+        300
       )

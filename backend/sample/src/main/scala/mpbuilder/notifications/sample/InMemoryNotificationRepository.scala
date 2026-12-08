@@ -31,7 +31,7 @@ object NotificationsSampleWiring:
       orders: OrderService,
       checkout: CheckoutOptionsService,
       renderer: NotificationRenderer,
-      sender: NotificationSender,
+      sender: NotificationSender
   ): NotificationService < Sync =
     repository.map { repo =>
       val svc = NotificationsCoreLayers.make(repo, renderer, sender)

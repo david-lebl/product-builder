@@ -23,22 +23,44 @@ object ApiConventions:
     * unwrapped down to the innermost cause first.
     */
   def statusOf(error: Product): Int =
-    val name = error.productPrefix
+    val name   = error.productPrefix
     val nested = error.productIterator.collectFirst {
       case p: Product if error.productArity == 1 && isErrorType(p) => p
     }
     nested match
       case Some(inner) => statusOf(inner)
-      case None =>
-        if Set("Unauthenticated", "InvalidCredentials", "SessionExpired", "SessionNotFound", "SessionRevoked").exists(name.contains) then 401
-        else if Set("Forbidden", "NotOwned", "NotACustomerSession", "NotAShopperSession", "NotAnEmployeeSession", "AccountNotActive").exists(name.contains) then 403
+      case None        =>
+        if Set("Unauthenticated", "InvalidCredentials", "SessionExpired", "SessionNotFound", "SessionRevoked").exists(
+            name.contains
+          )
+        then 401
+        else if Set(
+            "Forbidden",
+            "NotOwned",
+            "NotACustomerSession",
+            "NotAShopperSession",
+            "NotAnEmployeeSession",
+            "AccountNotActive"
+          ).exists(name.contains)
+        then 403
         else if name == "UploadExpired" then 410
         else if name == "TooManyOpenUploads" then 429
         else if name.contains("NotFound") then 404
         else if name.contains("TooLarge") then 413
         else if name == "UnsupportedFormat" then 415
         else if name == "UnsafeContent" then 422
-        else if Set("Already", "InUse", "Conflict", "Exists", "Locked", "UploadNotReceived", "PurposeMismatch", "UnexpectedPart", "TransferMismatch").exists(name.contains) then 409
+        else if Set(
+            "Already",
+            "InUse",
+            "Conflict",
+            "Exists",
+            "Locked",
+            "UploadNotReceived",
+            "PurposeMismatch",
+            "UnexpectedPart",
+            "TransferMismatch"
+          ).exists(name.contains)
+        then 409
         else if Set("StorageUnavailable", "RegistryUnavailable").contains(name) then 503
         else 400
 

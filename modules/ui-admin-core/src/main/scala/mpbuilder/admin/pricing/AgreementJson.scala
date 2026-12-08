@@ -17,18 +17,21 @@ object AgreementJson:
   def decode(json: String): Either[String, CustomerPriceAgreement] =
     if json.trim.isEmpty then Left("JSON is empty")
     else
-      scala.util.Try(JsonSupport.fromJson[CustomerPriceAgreement](json)).toEither.left
+      scala.util
+        .Try(JsonSupport.fromJson[CustomerPriceAgreement](json))
+        .toEither
+        .left
         .map(e => String.valueOf(e.getMessage))
         .flatten
 
   /** Re-indents compact JSON (2 spaces); string contents are left untouched. */
   def pretty(compact: String): String =
-    val sb       = new StringBuilder
-    var indent   = 0
-    var inString = false
-    var escaped  = false
+    val sb              = new StringBuilder
+    var indent          = 0
+    var inString        = false
+    var escaped         = false
     def newline(): Unit = { sb.append('\n'); sb.append("  " * indent) }
-    var i = 0
+    var i               = 0
     while i < compact.length do
       val c = compact.charAt(i)
       if inString then
@@ -38,7 +41,7 @@ object AgreementJson:
         else if c == '"' then inString = false
       else
         c match
-          case '"' => inString = true; sb.append(c)
+          case '"'       => inString = true; sb.append(c)
           case '{' | '[' =>
             val close = if c == '{' then '}' else ']'
             val next  = compact.drop(i + 1).dropWhile(_.isWhitespace).headOption
@@ -47,10 +50,10 @@ object AgreementJson:
               i = compact.indexOf(close, i + 1)
             else
               sb.append(c); indent += 1; newline()
-          case '}' | ']' => indent -= 1; newline(); sb.append(c)
-          case ','       => sb.append(c); newline()
-          case ':'       => sb.append(": ")
+          case '}' | ']'           => indent -= 1; newline(); sb.append(c)
+          case ','                 => sb.append(c); newline()
+          case ':'                 => sb.append(": ")
           case w if w.isWhitespace => ()
-          case other     => sb.append(other)
+          case other               => sb.append(other)
       i += 1
     sb.result()

@@ -3,12 +3,17 @@ package inmemory
 
 import kyo.*
 import mpbuilder.catalog.sample.SampleCatalog
-import mpbuilder.manufacturing.core.{ManufacturingServiceLive, ProductionJob, ProductionJobRepository, ShopResourceRepository}
+import mpbuilder.manufacturing.core.{
+  ManufacturingServiceLive,
+  ProductionJob,
+  ProductionJobRepository,
+  ShopResourceRepository
+}
 import mpbuilder.shared.*
 
 /** Temporary in-memory repositories & wiring for `ManufacturingService` until manufacturing has its own `02-o-db`. */
 final class InMemoryProductionJobRepository(
-    ref: AtomicRef[Map[JobId, ProductionJob]],
+    ref: AtomicRef[Map[JobId, ProductionJob]]
 ) extends ProductionJobRepository:
 
   override def findById(id: JobId): Option[ProductionJob] < Async =
@@ -23,7 +28,7 @@ final class InMemoryProductionJobRepository(
 final class InMemoryShopResourceRepository(
     employeesRef: AtomicRef[Map[EmployeeId, Employee]],
     machinesRef: AtomicRef[Map[MachineId, Machine]],
-    policiesRef: AtomicRef[Map[(CategoryId, ManufacturingSpeed), SpeedAvailabilityPolicy]],
+    policiesRef: AtomicRef[Map[(CategoryId, ManufacturingSpeed), SpeedAvailabilityPolicy]]
 ) extends ShopResourceRepository:
 
   override def findEmployee(id: EmployeeId): Option[Employee] < Async =
@@ -35,7 +40,8 @@ final class InMemoryShopResourceRepository(
   override def listMachines: List[Machine] < Async =
     machinesRef.get.map(_.values.toList)
 
-  override def findSpeedPolicy(categoryId: CategoryId, speed: ManufacturingSpeed): Option[SpeedAvailabilityPolicy] < Async =
+  override def findSpeedPolicy(categoryId: CategoryId, speed: ManufacturingSpeed): Option[SpeedAvailabilityPolicy] <
+    Async =
     policiesRef.get.map(_.get((categoryId, speed)))
 
 object InMemoryManufacturing:
@@ -44,7 +50,12 @@ object InMemoryManufacturing:
 
   /** Default speed availability policies tied to the bootstrap catalog categories. */
   val defaultSpeedPolicies: List[SpeedAvailabilityPolicy] = List(
-    SpeedAvailabilityPolicy(businessCardsId, ManufacturingSpeed.Express, maxQuantity = Some(2000), blockedFinishOps = Set(FinishingOperation.EmbossingOrFoil)),
+    SpeedAvailabilityPolicy(
+      businessCardsId,
+      ManufacturingSpeed.Express,
+      maxQuantity = Some(2000),
+      blockedFinishOps = Set(FinishingOperation.EmbossingOrFoil)
+    ),
     SpeedAvailabilityPolicy(flyersId, ManufacturingSpeed.Express, maxQuantity = Some(2000)),
     SpeedAvailabilityPolicy(brochuresId, ManufacturingSpeed.Express, maxQuantity = Some(2000)),
     SpeedAvailabilityPolicy(bookletsId, ManufacturingSpeed.Express, maxQuantity = Some(2000)),
@@ -53,7 +64,7 @@ object InMemoryManufacturing:
     SpeedAvailabilityPolicy(calendarsId, ManufacturingSpeed.Express, maxQuantity = Some(2000)),
     SpeedAvailabilityPolicy(bannersId, ManufacturingSpeed.Express, maxQuantity = Some(500)),
     SpeedAvailabilityPolicy(rollUpsId, ManufacturingSpeed.Express, maxQuantity = Some(500)),
-    SpeedAvailabilityPolicy(packagingId, ManufacturingSpeed.Express, maxQuantity = Some(500)),
+    SpeedAvailabilityPolicy(packagingId, ManufacturingSpeed.Express, maxQuantity = Some(500))
   )
 
   def jobRepository: InMemoryProductionJobRepository < Sync =
@@ -62,7 +73,7 @@ object InMemoryManufacturing:
   def resourceRepository(
       employees: List[Employee] = Nil,
       machines: List[Machine] = Nil,
-      policies: List[SpeedAvailabilityPolicy] = defaultSpeedPolicies,
+      policies: List[SpeedAvailabilityPolicy] = defaultSpeedPolicies
   ): InMemoryShopResourceRepository < Sync =
     for
       eRef <- AtomicRef.init(employees.map(e => e.id -> e).toMap)
@@ -74,7 +85,7 @@ object InMemoryManufacturing:
       eventBus: EventBus,
       employees: List[Employee] = Nil,
       machines: List[Machine] = Nil,
-      policies: List[SpeedAvailabilityPolicy] = defaultSpeedPolicies,
+      policies: List[SpeedAvailabilityPolicy] = defaultSpeedPolicies
   ): ManufacturingService < Sync =
     for
       jobs      <- jobRepository

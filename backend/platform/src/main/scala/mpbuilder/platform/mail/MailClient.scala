@@ -15,7 +15,7 @@ final case class MailMessage(
     subject: String,
     text: String,
     html: String,
-    headers: Map[String, String] = Map.empty,
+    headers: Map[String, String] = Map.empty
 )
 
 /** Why a mail could not be handed off to the transport. `permanent` errors (e.g. SMTP 5xx) should not be retried. */

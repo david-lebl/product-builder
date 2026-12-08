@@ -44,8 +44,15 @@ object UploadInstruction:
 enum UploadReceipt derives CanEqual:
   /** The part was stored; send `nextPart` next. */
   case PartStored(uploadId: UploadId, nextPart: PartNumber)
+
   /** That was the last part: the announced file name and what the server verified about the whole file. */
-  case Complete(uploadId: UploadId, fileName: NonEmptyString, sizeBytes: ByteSize, sha256: Sha256Digest, format: FileFormat)
+  case Complete(
+      uploadId: UploadId,
+      fileName: NonEmptyString,
+      sizeBytes: ByteSize,
+      sha256: Sha256Digest,
+      format: FileFormat
+  )
 
   /** The facade-level progress this receipt reports (what an HTTP client hands back to its callers). */
   def progress: UploadProgress = this match

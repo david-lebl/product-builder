@@ -18,7 +18,7 @@ final case class AppRuntime(
     /** Periodic clean-ups [[AppServer.run]] runs in the background. */
     housekeeping: List[Housekeeping],
     storageLabel: String,
-    readiness: () => Unit < (Async & Abort[String]),
+    readiness: () => Unit < (Async & Abort[String])
 )
 
 /** A periodic clean-up job: run once at start-up and then every `every`; `run` returns how many items it removed.
@@ -42,8 +42,11 @@ object Housekeeping:
   /** Runs `job` forever (start-up first, then every `job.every`), logging each outcome. */
   def loop(job: Housekeeping)(using Frame): Nothing < Async =
     Loop.forever {
-      Abort.run[Throwable](Abort.catching[Throwable](job.run())).map {
-        case Result.Success(n) => Log.info(s"Housekeeping: purged $n ${job.name}")
-        case other             => Log.warn(s"Housekeeping: purging ${job.name} failed: $other")
-      }.andThen(Async.sleep(job.every))
+      Abort
+        .run[Throwable](Abort.catching[Throwable](job.run()))
+        .map {
+          case Result.Success(n) => Log.info(s"Housekeeping: purged $n ${job.name}")
+          case other             => Log.warn(s"Housekeeping: purging ${job.name} failed: $other")
+        }
+        .andThen(Async.sleep(job.every))
     }

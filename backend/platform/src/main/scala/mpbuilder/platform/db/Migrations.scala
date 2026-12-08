@@ -45,7 +45,8 @@ object Migrations:
       name match
         case ScriptName(v) =>
           Sync.defer(Option(Migrations.getClass.getClassLoader.getResourceAsStream(set.resource(name)))).map {
-            case None => Abort.fail(DbError.MigrationFailed(s"[${set.schema}] missing classpath resource ${set.resource(name)}"))
+            case None =>
+              Abort.fail(DbError.MigrationFailed(s"[${set.schema}] missing classpath resource ${set.resource(name)}"))
             case Some(in) =>
               Sync.defer {
                 try
@@ -67,35 +68,38 @@ object Migrations:
     for
       schema  <- identifier(set.schema)
       scripts <- load(set)
-      count   <- db.attempt {
-                   DB.withAdvisoryLock(lockKey(schema)) {
-                     for
-                       _       <- DB.executeRaw(s"CREATE SCHEMA IF NOT EXISTS $schema")
-                       _       <- DB.executeRaw(
-                                    s"""CREATE TABLE IF NOT EXISTS $schema.schema_migrations (
+      count   <- db
+        .attempt {
+          DB.withAdvisoryLock(lockKey(schema)) {
+            for
+              _ <- DB.executeRaw(s"CREATE SCHEMA IF NOT EXISTS $schema")
+              _ <- DB.executeRaw(
+                s"""CREATE TABLE IF NOT EXISTS $schema.schema_migrations (
                                        |  version    INTEGER     PRIMARY KEY,
                                        |  script     TEXT        NOT NULL,
                                        |  checksum   TEXT        NOT NULL,
                                        |  applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
                                        |)""".stripMargin
-                                  )
-                       applied <- (Sql.Fragment.lit[Applied](s"SELECT version, checksum FROM $schema.schema_migrations")).run
-                       pending <- verify(schema, scripts, applied.map(a => a.version -> a.checksum).toMap)
-                       _       <- Kyo.foreachDiscard(pending) { s =>
-                                    DB.transaction {
-                                      DB.executeRaw(s.sql).andThen(
-                                        (sql"INSERT INTO " ++ Sql.Fragment.lit(s"$schema.schema_migrations") ++
-                                          sql" (version, script, checksum) VALUES (${s.version}, ${s.name}, ${s.checksum})").execute
-                                      )
-                                    }
-                                  }
-                     yield pending.size
-                   }
-                 }.mapAbort {
-                   case DbError.Unexpected(e) => DbError.MigrationFailed(s"[$schema] ${e.getMessage}")
-                   case other                 => other
-                 }
-      _       <- Log.info(s"Migrations [$schema]: $count script(s) applied")
+              )
+              applied <- (Sql.Fragment.lit[Applied](s"SELECT version, checksum FROM $schema.schema_migrations")).run
+              pending <- verify(schema, scripts, applied.map(a => a.version -> a.checksum).toMap)
+              _       <- Kyo.foreachDiscard(pending) { s =>
+                DB.transaction {
+                  DB.executeRaw(s.sql)
+                    .andThen(
+                      (sql"INSERT INTO " ++ Sql.Fragment.lit(s"$schema.schema_migrations") ++
+                        sql" (version, script, checksum) VALUES (${s.version}, ${s.name}, ${s.checksum})").execute
+                    )
+                }
+              }
+            yield pending.size
+          }
+        }
+        .mapAbort {
+          case DbError.Unexpected(e) => DbError.MigrationFailed(s"[$schema] ${e.getMessage}")
+          case other                 => other
+        }
+      _ <- Log.info(s"Migrations [$schema]: $count script(s) applied")
     yield ()
 
   private def verify(schema: String, scripts: List[Script], applied: Map[Int, String])(using

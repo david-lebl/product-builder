@@ -48,12 +48,15 @@ trait BlobStorageContract:
 
       "put replaces an existing object; missing objects stat and open as None" in {
         for
-          fx    <- fresh
-          _     <- fx.store.put(key("a/b"), Pdf, chunked(pdfBytes(5_000), 1_000))
-          info  <- fx.store.put(key("a/b"), MediaType.OctetStream, BlobStorage.streamOf(Array[Byte](1, 2, 3)))
-          back  <- fx.store.open(key("a/b")).someOrFail(new AssertionError("missing")).map(c => BlobStorage.collect(c.body))
-          stat  <- fx.store.stat(key("a/missing"))
-          open  <- fx.store.open(key("a/missing"))
+          fx   <- fresh
+          _    <- fx.store.put(key("a/b"), Pdf, chunked(pdfBytes(5_000), 1_000))
+          info <- fx.store.put(key("a/b"), MediaType.OctetStream, BlobStorage.streamOf(Array[Byte](1, 2, 3)))
+          back <- fx.store
+            .open(key("a/b"))
+            .someOrFail(new AssertionError("missing"))
+            .map(c => BlobStorage.collect(c.body))
+          stat <- fx.store.stat(key("a/missing"))
+          open <- fx.store.open(key("a/missing"))
         yield
           assert(info == BlobInfo(key("a/b"), MediaType.OctetStream, ByteSize.fromBytes(3)))
           assert(back.sameElements(Array[Byte](1, 2, 3)))
@@ -63,7 +66,8 @@ trait BlobStorageContract:
 
       "a body failing mid-stream propagates its own error and leaves nothing behind" in {
         val rejection = BlobError.Rejected(ContentRejection.TooLarge(1.kib))
-        val failing   = chunked(pdfBytes(150_000), 10_000).concat(Stream[Span[Byte], Async & Abort[BlobError]](Abort.fail(rejection)))
+        val failing   =
+          chunked(pdfBytes(150_000), 10_000).concat(Stream[Span[Byte], Async & Abort[BlobError]](Abort.fail(rejection)))
         for
           fx       <- fresh
           _        <- fx.store.put(key("keep/x"), Pdf, chunked(pdfBytes(2_000), 500))
@@ -83,7 +87,9 @@ trait BlobStorageContract:
 
       "a body that panics leaves nothing behind" in {
         val boom     = new RuntimeException("boom")
-        val panicing = chunked(pdfBytes(100_000), 10_000).concat(Stream[Span[Byte], Async & Abort[BlobError]](Sync.defer(throw boom)))
+        val panicing = chunked(pdfBytes(100_000), 10_000).concat(
+          Stream[Span[Byte], Async & Abort[BlobError]](Sync.defer(throw boom))
+        )
         for
           fx    <- fresh
           res   <- Abort.run[BlobError](fx.store.put(key("p/z"), Pdf, panicing))
@@ -99,14 +105,14 @@ trait BlobStorageContract:
         for
           fx      <- fresh
           started <- Latch.init(1)
-          body     = chunked(pdfBytes(100_000), 10_000).concat(
-                       Stream[Span[Byte], Async & Abort[BlobError]](started.release.andThen(Async.sleep(1.hours)))
-                     )
-          fiber   <- Fiber.initUnscoped(fx.store.put(key("i/u"), Pdf, body))
-          _       <- started.await
-          _       <- fiber.interruptAwait
-          stat    <- fx.store.stat(key("i/u"))
-          files   <- fx.files
+          body = chunked(pdfBytes(100_000), 10_000).concat(
+            Stream[Span[Byte], Async & Abort[BlobError]](started.release.andThen(Async.sleep(1.hours)))
+          )
+          fiber <- Fiber.initUnscoped(fx.store.put(key("i/u"), Pdf, body))
+          _     <- started.await
+          _     <- fiber.interruptAwait
+          stat  <- fx.store.stat(key("i/u"))
+          files <- fx.files
         yield
           assert(stat.isEmpty)
           assert(files.isEmpty)
@@ -122,7 +128,10 @@ trait BlobStorageContract:
           gone   <- fx.store.stat(key("staging/u1"))
           copyS  <- fx.store.stat(key("copies/u1"))
           finalS <- fx.store.stat(key("final/u1.pdf"))
-          back   <- fx.store.open(key("final/u1.pdf")).someOrFail(new AssertionError("missing")).map(c => BlobStorage.collect(c.body))
+          back   <- fx.store
+            .open(key("final/u1.pdf"))
+            .someOrFail(new AssertionError("missing"))
+            .map(c => BlobStorage.collect(c.body))
         yield
           assert(copied == staged.copy(key = key("copies/u1")))
           assert(copyS.contains(copied))
@@ -157,10 +166,10 @@ trait BlobStorageContract:
           fx       <- fresh
           accepted <- ContentIngest.verify(chunked(ok, 4_096), rules)(fx.store.put(key("in/ok"), Pdf, _))
           rejected <- Abort.run[BlobError](
-                        ContentIngest.verify(chunked(pdfBytes(200_000), 4_096), rules)(fx.store.put(key("in/big"), Pdf, _))
-                      )
-          stat     <- fx.store.stat(key("in/big"))
-          files    <- fx.files
+            ContentIngest.verify(chunked(pdfBytes(200_000), 4_096), rules)(fx.store.put(key("in/big"), Pdf, _))
+          )
+          stat  <- fx.store.stat(key("in/big"))
+          files <- fx.files
         yield
           val (info, verified) = accepted
           assert(verified == VerifiedContent(FileFormat.Pdf, ByteSize.fromBytes(ok.length.toLong), Sha256.digest(ok)))

@@ -37,7 +37,7 @@ object PostgresRuntime:
     PricingDb.migrations,
     OrderingDb.migrations,
     ArtworkDb.migrations,
-    NotificationsDb.migrations,
+    NotificationsDb.migrations
   )
 
   /** Every PostgreSQL-backed service of the platform. */
@@ -49,7 +49,7 @@ object PostgresRuntime:
       artwork: ArtworkService,
       notifications: NotificationService,
       storefront: StorefrontFacade,
-      backoffice: BackofficeFacade,
+      backoffice: BackofficeFacade
   ):
     def toAppRuntime: AppRuntime =
       AppRuntime(
@@ -63,7 +63,7 @@ object PostgresRuntime:
           Abort.run[Throwable](Abort.catching[Throwable](db.run(sql"SELECT 1".as[Int].run))).map {
             case Result.Success(_) => ()
             case other             => Abort.fail(s"database unavailable: $other")
-          },
+          }
       )
 
   def services(
@@ -72,29 +72,29 @@ object PostgresRuntime:
       storagePolicy: ArtworkStoragePolicy,
       companyRegistry: CompanyRegistry,
       notificationRenderer: NotificationRenderer = new EmailNotificationRenderer(BrandingSettings()),
-      notificationSender: NotificationSender = NotificationSender.logging,
+      notificationSender: NotificationSender = NotificationSender.logging
   )(using Frame): PostgresServices < Sync =
     for
       bus           <- EventBus.init
       manufacturing <- InMemoryManufacturing.service(bus)
-      ordering       = OrderingDb.services(db, bus)
-      notifications  = NotificationsDb.service(db, notificationRenderer, notificationSender)
+      ordering      = OrderingDb.services(db, bus)
+      notifications = NotificationsDb.service(db, notificationRenderer, notificationSender)
       // Handlers only enqueue; `AppServer.run` runs the dispatcher that sends (and retries) in the background.
-      _             <- CustomerNotificationHandler
-                         .register(bus, notifications, ordering.orders, ordering.checkoutOptions, DispatchMode.Background)
-                         .orPanic
-      catalog       <- CatalogDb.service(db)
-      pricing       <- PricingDb.service(
-                         db,
-                         bus,
-                         manufacturing.currentCapacity.map(ManufacturingCapacityBridge.toDynamicPricingContext(_)),
-                       )
+      _ <- CustomerNotificationHandler
+        .register(bus, notifications, ordering.orders, ordering.checkoutOptions, DispatchMode.Background)
+        .orPanic
+      catalog <- CatalogDb.service(db)
+      pricing <- PricingDb.service(
+        db,
+        bus,
+        manufacturing.currentCapacity.map(ManufacturingCapacityBridge.toDynamicPricingContext(_))
+      )
     yield
       val customers = CustomersDb.service(db, bus)
       // Bytes travel through the API (no store-issued presigned uploads yet).
-      val artwork   = ArtworkDb.service(db, bus, blobs, storagePolicy, directUploads = None)
-      val identity  = IdentityWiring.postgres(db, customers, bus, notificationRenderer, notificationSender)
-      val ids       = new PostgresIdSequence(db)
+      val artwork  = ArtworkDb.service(db, bus, blobs, storagePolicy, directUploads = None)
+      val identity = IdentityWiring.postgres(db, customers, bus, notificationRenderer, notificationSender)
+      val ids      = new PostgresIdSequence(db)
       PostgresServices(
         db,
         bus,
@@ -103,12 +103,28 @@ object PostgresRuntime:
         artwork,
         notifications,
         StorefrontFacade.make(
-          catalog, pricing, customers, identity, artwork, ordering.carts, ordering.checkoutOptions, ordering.orders,
-          manufacturing, ids, companyRegistry,
+          catalog,
+          pricing,
+          customers,
+          identity,
+          artwork,
+          ordering.carts,
+          ordering.checkoutOptions,
+          ordering.orders,
+          manufacturing,
+          ids,
+          companyRegistry
         ),
         BackofficeFacade.make(
-          catalog, pricing, customers, identity, ordering.orders, ordering.checkoutOptions, artwork, companyRegistry,
-        ),
+          catalog,
+          pricing,
+          customers,
+          identity,
+          ordering.orders,
+          ordering.checkoutOptions,
+          artwork,
+          companyRegistry
+        )
       )
 
   /** Production bootstrap seeder: populates ONLY product catalog and pricing when empty (idempotent).
@@ -118,13 +134,13 @@ object PostgresRuntime:
     for
       catalog <- CatalogDb.seedIfEmpty(db, SampleCatalog.catalog, SampleRules.ruleset)
       pricing <- PricingDb.seedIfEmpty(
-                   db,
-                   pricelists = SamplePricelist.defaultPricelists(useSheetCzk = true).values.toList,
-                   agreements = SampleAgreements.all,
-                   promoCodes = SamplePromoCodes.all,
-                   costSheets = List(SampleCostSheets.costSheetUsd, SampleCostSheets.costSheetCzk),
-                 )
-      _       <- Log.info(s"Catalog/pricing bootstrap seeder: catalog=$catalog pricing=$pricing")
+        db,
+        pricelists = SamplePricelist.defaultPricelists(useSheetCzk = true).values.toList,
+        agreements = SampleAgreements.all,
+        promoCodes = SamplePromoCodes.all,
+        costSheets = List(SampleCostSheets.costSheetUsd, SampleCostSheets.costSheetCzk)
+      )
+      _ <- Log.info(s"Catalog/pricing bootstrap seeder: catalog=$catalog pricing=$pricing")
     yield (catalog, pricing)
 
   /** Opens the Postgres pool, runs migrations and wires all services (seeding is up to the caller). */
@@ -134,19 +150,19 @@ object PostgresRuntime:
       companyRegistry: CompanyRegistry,
       notificationRenderer: NotificationRenderer,
       notificationSender: NotificationSender,
-      artworkPolicy: ArtworkStoragePolicy = ArtworkStoragePolicy.default,
+      artworkPolicy: ArtworkStoragePolicy = ArtworkStoragePolicy.default
   )(using Frame): PostgresServices < (Async & Scope & Abort[DbError | BlobError]) =
     for
       db          <- Database.init(dbConfig, migrationSets)
       blobStorage <- blobs.makeStorage
       svc         <- services(
-                       db,
-                       blobStorage,
-                       artworkPolicy,
-                       companyRegistry,
-                       notificationRenderer,
-                       notificationSender,
-                     )
+        db,
+        blobStorage,
+        artworkPolicy,
+        companyRegistry,
+        notificationRenderer,
+        notificationSender
+      )
     yield svc
 
   /** Full production runtime from [[ProdConfig]]: Postgres + configured blobs + cached ARES + catalog/pricing bootstrap. */
@@ -154,17 +170,17 @@ object PostgresRuntime:
     for
       registry <- CompanyRegistry.cached(AresCompanyRegistry())
       svc      <- init(
-                    dbConfig = cfg.db,
-                    blobs = cfg.blobs,
-                    companyRegistry = registry,
-                    notificationRenderer = new EmailNotificationRenderer(cfg.branding),
-                    notificationSender = cfg.mail.notificationSender {
-                      case ProdMailMode.Log        => None
-                      case ProdMailMode.Smtp(smtp) => Some(new SmtpClient(smtp))
-                    },
-                  ).mapAbort {
-                    case e: DbError   => e.message
-                    case e: BlobError => e.message
-                  }
-      _        <- seedCatalogAndPricingIfEmpty(svc.db)
+        dbConfig = cfg.db,
+        blobs = cfg.blobs,
+        companyRegistry = registry,
+        notificationRenderer = new EmailNotificationRenderer(cfg.branding),
+        notificationSender = cfg.mail.notificationSender {
+          case ProdMailMode.Log        => None
+          case ProdMailMode.Smtp(smtp) => Some(new SmtpClient(smtp))
+        }
+      ).mapAbort {
+        case e: DbError   => e.message
+        case e: BlobError => e.message
+      }
+      _ <- seedCatalogAndPricingIfEmpty(svc.db)
     yield svc.toAppRuntime

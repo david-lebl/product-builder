@@ -16,35 +16,56 @@ import java.nio.file.Files
 class ProdRuntimeSpec extends Test[Any]:
 
   "PostgresRuntime.prod" - {
-    "bootstraps catalog and pricing on an empty DB without seeding demo users or staff credentials".timeout(5.minutes) in {
+    "bootstraps catalog and pricing on an empty DB without seeding demo users or staff credentials".timeout(
+      5.minutes
+    ) in {
       for
         dbCfg   <- PostgresTestSupport.freshDatabaseConfig
         blobDir <- Sync.defer(Files.createTempDirectory("prod-blobs-"))
-        cfg      = ProdConfig(
-                     http = HttpConfig(host = "127.0.0.1", port = 0),
-                     db = dbCfg,
-                     blobs = BlobConfig(mode = BlobStorageMode.File(blobDir)),
-                     mail = MailConfig(ProdMailMode.Log),
-                     branding = BrandingSettings(),
-                   )
-        _       <- Scope.run {
-                     for
-                       rt       <- PostgresRuntime.prod(cfg)
-                       cat      <- rt.storefront.getCatalog
-                       bcCat     = cat.categories(SampleCatalog.businessCardsId)
-                       cmd       = StorefrontTranslators.presetToConfigureCmd(ConfigurationId.unsafe("cfg-prod"), bcCat.id, bcCat.presets.head)
-                       quote    <- rt.storefront.configureAndQuote(cmd, Currency.CZK, ManufacturingSpeed.Standard, None, None, Language.En)
-                       // Demo staff login must NOT exist in a production database
-                       demoStaff <- rt.backoffice.loginStaff(EmailAddress.unsafe("admin@printshop.cz"), NonEmptyString.unsafe("staff1234")).either
-                       // Demo customer login must NOT exist in a production database
-                       guest     <- rt.storefront.startSession
-                       demoCust  <- rt.storefront.loginWithPassword(guest.token, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234")).either
-                     yield
-                       assert(cat.categories.nonEmpty)
-                       assert(quote.pricing.effectiveQuote.netTotal.value > BigDecimal(0))
-                       assert(demoStaff.isLeft)
-                       assert(demoCust.isLeft)
-                   }
+        cfg = ProdConfig(
+          http = HttpConfig(host = "127.0.0.1", port = 0),
+          db = dbCfg,
+          blobs = BlobConfig(mode = BlobStorageMode.File(blobDir)),
+          mail = MailConfig(ProdMailMode.Log),
+          branding = BrandingSettings()
+        )
+        _ <- Scope.run {
+          for
+            rt  <- PostgresRuntime.prod(cfg)
+            cat <- rt.storefront.getCatalog
+            bcCat = cat.categories(SampleCatalog.businessCardsId)
+            cmd   = StorefrontTranslators.presetToConfigureCmd(
+              ConfigurationId.unsafe("cfg-prod"),
+              bcCat.id,
+              bcCat.presets.head
+            )
+            quote <- rt.storefront.configureAndQuote(
+              cmd,
+              Currency.CZK,
+              ManufacturingSpeed.Standard,
+              None,
+              None,
+              Language.En
+            )
+            // Demo staff login must NOT exist in a production database
+            demoStaff <- rt.backoffice
+              .loginStaff(EmailAddress.unsafe("admin@printshop.cz"), NonEmptyString.unsafe("staff1234"))
+              .either
+            // Demo customer login must NOT exist in a production database
+            guest    <- rt.storefront.startSession
+            demoCust <- rt.storefront
+              .loginWithPassword(
+                guest.token,
+                EmailAddress.unsafe("jan@printshoppro.cz"),
+                NonEmptyString.unsafe("demo1234")
+              )
+              .either
+          yield
+            assert(cat.categories.nonEmpty)
+            assert(quote.pricing.effectiveQuote.netTotal.value > BigDecimal(0))
+            assert(demoStaff.isLeft)
+            assert(demoCust.isLeft)
+        }
       yield ()
     }
   }

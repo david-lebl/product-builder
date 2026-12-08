@@ -18,6 +18,7 @@ object PickedFileHandle:
 enum UploadSource derives CanEqual:
   /** Bytes already in memory (demo files, Design Studio proofs, tests). */
   case InMemory(bytes: Span[Byte])
+
   /** A file the user picked in the browser; its bytes are only read part by part while uploading. */
   case Picked(handle: PickedFileHandle)
 
@@ -40,7 +41,7 @@ final case class BrowserPickedFile(
     mediaTypeHint: Option[String],
     pixels: Option[PixelSize],
     localPreviewUrl: Option[String],
-    source: UploadSource,
+    source: UploadSource
 ) derives CanEqual:
   def isImage: Boolean = mediaTypeHint.exists(_.startsWith("image/"))
 
@@ -60,7 +61,7 @@ object BrowserPickedFile:
       mediaTypeHint = mediaTypeHint,
       pixels = None,
       localPreviewUrl = None,
-      source = UploadSource.InMemory(Span.from(bytes)),
+      source = UploadSource.InMemory(Span.from(bytes))
     )
 
 /** Reads byte ranges of an [[UploadSource]] — one upload part at a time, never the whole file at once. */
@@ -75,7 +76,9 @@ object FileSlicer:
       readPicked: (PickedFileHandle, Long, Int) => Span[Byte] < (Async & Abort[UploadIssue])
   ): FileSlicer =
     new FileSlicer:
-      def slice(source: UploadSource, offset: Long, length: Int)(using Frame): Span[Byte] < (Async & Abort[UploadIssue]) =
+      def slice(source: UploadSource, offset: Long, length: Int)(using
+          Frame
+      ): Span[Byte] < (Async & Abort[UploadIssue]) =
         source match
           case UploadSource.InMemory(bytes) =>
             if offset < 0 || length < 0 || offset + length > bytes.size then Abort.fail(UploadIssue.Unreadable)

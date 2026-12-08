@@ -57,12 +57,12 @@ object LineSpecFormat:
     deliveryFormatLabel(catalogFormat, lang) + unwind
 
   def dimensionsLabel(d: ProductSpecSnapshot.Dimensions, lang: Language): String = d match
-    case ProductSpecSnapshot.Dimensions.Flat2D(size)        => formatDimension(size)
-    case ProductSpecSnapshot.Dimensions.Folded2D(size, ft)  => s"${formatDimension(size)} · ${foldLabel(ft, lang)}"
-    case ProductSpecSnapshot.Dimensions.Box3D(box, blank) =>
+    case ProductSpecSnapshot.Dimensions.Flat2D(size)       => formatDimension(size)
+    case ProductSpecSnapshot.Dimensions.Folded2D(size, ft) => s"${formatDimension(size)} · ${foldLabel(ft, lang)}"
+    case ProductSpecSnapshot.Dimensions.Box3D(box, blank)  =>
       val base = s"${decimal(box.length.value)} × ${decimal(box.width.value)} × ${decimal(box.height.value)} mm"
       blank.fold(base)(b => s"$base (${if cs(lang) then "výsek" else "blank"} ${formatDimension(b)})")
-    case ProductSpecSnapshot.Dimensions.Circular(diameter) => s"⌀ ${decimal(diameter.value)} mm"
+    case ProductSpecSnapshot.Dimensions.Circular(diameter)     => s"⌀ ${decimal(diameter.value)} mm"
     case ProductSpecSnapshot.Dimensions.PrintArea(area, label) =>
       val base = s"${if cs(lang) then "Tisková plocha" else "Print area"} ${formatDimension(area)}"
       label.fold(base)(l => s"$base · $l")
@@ -75,7 +75,7 @@ object LineSpecFormat:
       specs.orientation.map(o => (if isCs then "Orientace" else "Orientation") -> orientationLabel(o, lang)),
       Some((if isCs then "Spadávka" else "Bleed") -> s"${decimal(specs.bleed.value)} mm"),
       specs.binding.map(b => (if isCs then "Vazba" else "Binding") -> bindingLabel(b, lang)),
-      Some((if isCs then "Dodání" else "Delivery") -> deliveryLabel(specs.deliveryFormat, lang)),
+      Some((if isCs then "Dodání" else "Delivery") -> deliveryLabel(specs.deliveryFormat, lang))
     ).flatten
 
   /** One-line spec summary for compact places (cart drawer, My orders). Skips the format, which is shown elsewhere. */
@@ -84,7 +84,7 @@ object LineSpecFormat:
       specs.orientation.map(orientationLabel(_, lang)),
       Some(s"${if cs(lang) then "spadávka" else "bleed"} ${decimal(specs.bleed.value)} mm"),
       specs.binding.map(bindingLabel(_, lang)),
-      Some(specs.deliveryFormat).filter(_ != ProductSpecSnapshot.DeliveryFormat.CutSingles).map(deliveryLabel(_, lang)),
+      Some(specs.deliveryFormat).filter(_ != ProductSpecSnapshot.DeliveryFormat.CutSingles).map(deliveryLabel(_, lang))
     ).flatten.mkString(" · ")
 
   def sideLabel(s: FinishSnapshot.Side, lang: Language): String =
@@ -94,7 +94,7 @@ object LineSpecFormat:
         case FinishSnapshot.Side.Back  => FinishSide.Back
         case FinishSnapshot.Side.Both  => FinishSide.Both
       ,
-      lang,
+      lang
     )
 
   def paramsLabel(p: FinishSnapshot.Params, lang: Language): String =
@@ -111,7 +111,7 @@ object LineSpecFormat:
             case FinishSnapshot.FoilColor.RoseGold    => FoilColor.RoseGold
             case FinishSnapshot.FoilColor.Holographic => FoilColor.Holographic
           ,
-          lang,
+          lang
         )
       case FinishSnapshot.Params.Grommets(s)     => if isCs then s"rozteč $s mm" else s"every $s mm"
       case FinishSnapshot.Params.Perforation(p)  => if isCs then s"rozteč $p mm" else s"pitch $p mm"

@@ -1,6 +1,5 @@
 package mpbuilder.shared
 
-
 enum Language:
   case En, Cs
 
@@ -11,8 +10,8 @@ enum Language:
 object Language:
   def fromCode(code: String): Validation[String, Language] =
     code.trim.toLowerCase match
-      case "en" => Validation.succeed(En)
-      case "cs" => Validation.succeed(Cs)
+      case "en"  => Validation.succeed(En)
+      case "cs"  => Validation.succeed(Cs)
       case other => Validation.fail(s"Unsupported language code: '$other'")
 
 opaque type LocalizedString = Map[Language, String]
@@ -87,5 +86,5 @@ final case class Address(
     street: NonEmptyString,
     city: NonEmptyString,
     postalCode: NonEmptyString,
-    countryCode: NonEmptyString,
+    countryCode: NonEmptyString
 )

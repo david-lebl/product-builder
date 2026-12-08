@@ -18,11 +18,14 @@ private[artwork] object ArtworkRows:
   given SqlSchema.Column[UploadPurpose]      = SqlColumns.enumName("UploadPurpose", UploadPurpose.values)
   given SqlSchema.Column[UploadId]           = SqlColumns.text("UploadId")(UploadId(_))(_.value)
   given SqlSchema.Column[PartNumber]         = SqlColumns.int("PartNumber")(PartNumber(_))(_.value)
-  given SqlSchema.Column[BlobKey] =
+  given SqlSchema.Column[BlobKey]            =
     SqlColumns.text("BlobKey")(raw => Validation.fromEither(BlobKey(raw).left.map(_.message)))(_.value)
   given SqlSchema.Column[FileFormat] =
-    SqlColumns.text("FileFormat")(raw => Validation.fromOptionWith(s"unknown file format '$raw'")(FileFormat.fromId(raw)))(_.id)
+    SqlColumns.text("FileFormat")(raw =>
+      Validation.fromOptionWith(s"unknown file format '$raw'")(FileFormat.fromId(raw))
+    )(_.id)
   given SqlSchema.Column[Sha256Digest] = SqlColumns.text("Sha256Digest")(Sha256Digest(_))(_.value)
+
   /** `BIGINT` byte count. */
   given SqlSchema.Column[ByteSize] =
     SqlSchema.of[ByteSize]((size, w) => SqlSchema.long.write(size.toBytes, w), r => ByteSize.fromBytes(r.long()))
@@ -37,12 +40,14 @@ private[artwork] object ArtworkRows:
       status: String,
       statusNote: Option[NonEmptyString],
       approvedBy: Option[EmployeeId],
-      approvedAt: Option[Instant],
+      approvedAt: Option[Instant]
   ):
     def ownerValue: ArtworkOwner = (ownerKind, ownerLineIndex) match
-      case ("OrderLineRef", Some(line)) => ArtworkOwner.OrderLineRef(SqlColumns.decoded("OrderId", OrderId(ownerRef)), line)
-      case ("Customer", _)              => ArtworkOwner.Draft(Shopper.Customer(SqlColumns.decoded("CustomerId", CustomerId(ownerRef))))
-      case _                            => ArtworkOwner.Draft(Shopper.Guest(SqlColumns.decoded("GuestId", GuestId(ownerRef))))
+      case ("OrderLineRef", Some(line)) =>
+        ArtworkOwner.OrderLineRef(SqlColumns.decoded("OrderId", OrderId(ownerRef)), line)
+      case ("Customer", _) =>
+        ArtworkOwner.Draft(Shopper.Customer(SqlColumns.decoded("CustomerId", CustomerId(ownerRef))))
+      case _ => ArtworkOwner.Draft(Shopper.Guest(SqlColumns.decoded("GuestId", GuestId(ownerRef))))
 
     def statusValue: ArtworkStatus = status match
       case "PreflightPassed"  => ArtworkStatus.PreflightPassed
@@ -73,7 +78,7 @@ private[artwork] object ArtworkRows:
       fontsEmbedded: Boolean,
       hasUnflattenedTransparency: Boolean,
       preflightEvaluatedAt: Option[Instant],
-      uploadedAt: Instant,
+      uploadedAt: Instant
   ):
     def fileValue: AssetFileMetadata =
       val preview =
@@ -90,7 +95,7 @@ private[artwork] object ArtworkRows:
       revisionNumber: Int,
       kind: PreflightCheckKind,
       outcome: String,
-      detail: Option[String],
+      detail: Option[String]
   ):
     def toResult: PreflightCheckResult =
       val o = (outcome, detail) match
@@ -114,7 +119,7 @@ private[artwork] object ArtworkRows:
       verifiedSize: Option[ByteSize],
       verifiedSha256: Option[Sha256Digest],
       createdAt: Instant,
-      expiresAt: Instant,
+      expiresAt: Instant
   ):
     def toDomain: StagedUpload =
       val owner = ownerKind match
@@ -144,13 +149,13 @@ private[artwork] object ArtworkRows:
       nextPart: Option[PartNumber],
       format: Option[FileFormat],
       size: Option[ByteSize],
-      sha256: Option[Sha256Digest],
+      sha256: Option[Sha256Digest]
   )
 
   def stateColumns(s: StagedUploadState): StateColumns = s match
     case StagedUploadState.Receiving(next) => StateColumns("Receiving", Some(next), None, None, None)
-    case StagedUploadState.Received(c)     => StateColumns("Received", None, Some(c.format), Some(c.size), Some(c.sha256))
-    case StagedUploadState.Claiming(c)     => StateColumns("Claiming", None, Some(c.format), Some(c.size), Some(c.sha256))
+    case StagedUploadState.Received(c) => StateColumns("Received", None, Some(c.format), Some(c.size), Some(c.sha256))
+    case StagedUploadState.Claiming(c) => StateColumns("Claiming", None, Some(c.format), Some(c.size), Some(c.sha256))
 
   /** `transfer` and `part_size`. */
   def transferColumns(t: UploadTransfer): (String, Option[ByteSize]) = t match
@@ -162,13 +167,13 @@ private[artwork] object ArtworkRows:
     case ArtworkOwner.OrderLineRef(oid, index) => ("OrderLineRef", oid.value, Some(index))
 
   def statusColumns(s: ArtworkStatus): (String, Option[NonEmptyString], Option[EmployeeId], Option[Instant]) = s match
-    case ArtworkStatus.ChangesRequested(notes)    => ("ChangesRequested", Some(notes), None, None)
-    case ArtworkStatus.Rejected(reason)           => ("Rejected", Some(reason), None, None)
-    case ArtworkStatus.OperatorApproved(by, at)   => ("OperatorApproved", None, Some(by), Some(at))
-    case other                                    => (other.toString, None, None, None)
+    case ArtworkStatus.ChangesRequested(notes)  => ("ChangesRequested", Some(notes), None, None)
+    case ArtworkStatus.Rejected(reason)         => ("Rejected", Some(reason), None, None)
+    case ArtworkStatus.OperatorApproved(by, at) => ("OperatorApproved", None, Some(by), Some(at))
+    case other                                  => (other.toString, None, None, None)
 
   def outcomeColumns(o: CheckOutcome): (String, Option[String]) = o match
-    case CheckOutcome.Passed    => ("Passed", None)
+    case CheckOutcome.Passed     => ("Passed", None)
     case CheckOutcome.Warning(d) => ("Warning", Some(d))
     case CheckOutcome.Failed(d)  => ("Failed", Some(d))
 
@@ -185,7 +190,7 @@ private[artwork] final class PostgresArtworkRepository(db: Database) extends Art
     db.run {
       for
         subs <- (select ++ where).as[SubmissionRow].run
-        ids   = Chunk.from(subs.map(_.id.value))
+        ids = Chunk.from(subs.map(_.id.value))
         revs <- sql"""SELECT artwork_id, revision_number, file_name, original_key, original_format, original_size,
                              original_sha256, preview_key, preview_format, preview_size, preview_sha256, resolution_dpi, trim_width_mm, trim_height_mm, bleed_mm,
                              color_space, page_count, fonts_embedded, has_unflattened_transparency,
@@ -197,7 +202,7 @@ private[artwork] final class PostgresArtworkRepository(db: Database) extends Art
                       ORDER BY artwork_id, revision_number, position""".as[CheckRow].run
       yield
         val checksBy = chks.toList.groupMap(c => (c.artworkId, c.revisionNumber))(_.toResult)
-        val revsBy = revs.toList.groupMap(_.artworkId) { r =>
+        val revsBy   = revs.toList.groupMap(_.artworkId) { r =>
           ArtworkRevision(
             revisionNumber = r.revisionNumber,
             file = r.fileValue,
@@ -208,12 +213,12 @@ private[artwork] final class PostgresArtworkRepository(db: Database) extends Art
               r.colorSpace,
               r.pageCount,
               r.fontsEmbedded,
-              r.hasUnflattenedTransparency,
+              r.hasUnflattenedTransparency
             ),
             preflight = r.preflightEvaluatedAt.map { at =>
               PreflightReport(checksBy.getOrElse((r.artworkId, r.revisionNumber), Nil), at)
             },
-            uploadedAt = r.uploadedAt,
+            uploadedAt = r.uploadedAt
           )
         }
         subs.toList.map { s =>
@@ -236,8 +241,8 @@ private[artwork] final class PostgresArtworkRepository(db: Database) extends Art
     )
 
   override def save(s: ArtworkSubmission): Unit < Async =
-    val (kind, ref, line)          = ownerColumns(s.owner)
-    val (status, note, by, at)     = statusColumns(s.status)
+    val (kind, ref, line)      = ownerColumns(s.owner)
+    val (status, note, by, at) = statusColumns(s.status)
     db.tx {
       for
         _ <- sql"""INSERT INTO artwork.submissions
@@ -252,10 +257,10 @@ private[artwork] final class PostgresArtworkRepository(db: Database) extends Art
                      approved_at = EXCLUDED.approved_at, updated_at = now()""".execute
         // Revisions are immutable apart from a (re-)evaluated preflight report.
         _ <- Kyo.foreachDiscard(s.revisions.toList) { r =>
-               val o  = r.file.original
-               val p  = r.file.preview
-               val sp = r.extractedSpecs
-               sql"""INSERT INTO artwork.revisions
+          val o  = r.file.original
+          val p  = r.file.preview
+          val sp = r.extractedSpecs
+          sql"""INSERT INTO artwork.revisions
                        (artwork_id, revision_number, file_name, original_key, original_format, original_size,
                         original_sha256, preview_key, preview_format, preview_size, preview_sha256, resolution_dpi,
                         trim_width_mm, trim_height_mm, bleed_mm, color_space, page_count, fonts_embedded,
@@ -268,15 +273,15 @@ private[artwork] final class PostgresArtworkRepository(db: Database) extends Art
                              ${r.uploadedAt})
                      ON CONFLICT (artwork_id, revision_number) DO UPDATE SET
                        preflight_evaluated_at = EXCLUDED.preflight_evaluated_at""".execute
-             }
+        }
         _ <- sql"DELETE FROM artwork.preflight_checks WHERE artwork_id = ${s.id}".execute
         _ <- Kyo.foreachDiscard(s.revisions.toList) { r =>
-               Kyo.foreachDiscard(r.preflight.toList.flatMap(_.checks).zipWithIndex) { (c, i) =>
-                 val (outcome, detail) = outcomeColumns(c.outcome)
-                 sql"""INSERT INTO artwork.preflight_checks (artwork_id, revision_number, position, kind, outcome, detail)
+          Kyo.foreachDiscard(r.preflight.toList.flatMap(_.checks).zipWithIndex) { (c, i) =>
+            val (outcome, detail) = outcomeColumns(c.outcome)
+            sql"""INSERT INTO artwork.preflight_checks (artwork_id, revision_number, position, kind, outcome, detail)
                        VALUES (${s.id}, ${r.revisionNumber}, $i, ${c.kind}, $outcome, $detail)""".execute
-               }
-             }
+          }
+        }
       yield ()
     }
 
@@ -298,9 +303,9 @@ private[artwork] final class PostgresStagedUploadRepository(db: Database) extend
           FROM artwork.staged_uploads"""
 
   override def insert(u: StagedUpload): Unit < Async =
-    val (ownerKind, ownerRef)  = uploadOwnerColumns(u.owner)
-    val (transfer, partSize)   = transferColumns(u.transfer)
-    val st                     = stateColumns(u.state)
+    val (ownerKind, ownerRef) = uploadOwnerColumns(u.owner)
+    val (transfer, partSize)  = transferColumns(u.transfer)
+    val st                    = stateColumns(u.state)
     db.tx {
       sql"""INSERT INTO artwork.staged_uploads
               (id, owner_kind, owner_ref, purpose, file_name, declared_size, transfer, part_size, state, next_part,
@@ -362,7 +367,7 @@ object ArtworkDb:
       eventBus: EventBus,
       blobs: BlobStorage,
       policy: ArtworkStoragePolicy,
-      directUploads: Option[DirectUploads],
+      directUploads: Option[DirectUploads]
   ): ArtworkService =
     ArtworkServiceLive.make(repository(db), stagedUploads(db), eventBus, blobs, policy, directUploads)
 

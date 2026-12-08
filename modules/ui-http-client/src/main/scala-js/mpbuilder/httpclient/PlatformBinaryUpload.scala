@@ -19,7 +19,7 @@ object PlatformBinaryUpload extends BinaryUpload:
       url: String,
       headers: Seq[(String, String)],
       body: Span[Byte],
-      onProgress: Long => Unit < Sync,
+      onProgress: Long => Unit < Sync
   )(using Frame): HttpTransport.Response < (Async & Abort[BinaryUpload.NetworkFailure]) =
     Promise.init[Result[BinaryUpload.NetworkFailure, HttpTransport.Response], Any].map { promise =>
       Sync.Unsafe
@@ -37,7 +37,10 @@ object PlatformBinaryUpload extends BinaryUpload:
               Sync.Unsafe.evalOrThrow(onProgress(e.loaded.asInstanceOf[Double].toLong))
           }: js.Function1[js.Dynamic, Unit]
           xhr.onload = { (_: js.Dynamic) =>
-            settle(Result.succeed(HttpTransport.Response(xhr.status.asInstanceOf[Int], xhr.responseText.asInstanceOf[String])))
+            settle(
+              Result
+                .succeed(HttpTransport.Response(xhr.status.asInstanceOf[Int], xhr.responseText.asInstanceOf[String]))
+            )
           }: js.Function1[js.Dynamic, Unit]
           xhr.onerror = failed("network error")
           xhr.ontimeout = failed("timed out")

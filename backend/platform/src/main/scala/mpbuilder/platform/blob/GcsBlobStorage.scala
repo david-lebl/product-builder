@@ -28,7 +28,7 @@ final case class GcsBlobConfig(
     keyPrefix: Option[String] = None,
     credentialsFile: Option[Path] = None,
     credentialsJson: Option[String] = None,
-    endpoint: Option[String] = None,
+    endpoint: Option[String] = None
 ):
   override def toString: String =
     s"GcsBlobConfig(bucket=$bucket, projectId=${projectId.getOrElse("-")}, prefix=${keyPrefix.getOrElse("-")}, " +
@@ -48,7 +48,7 @@ final case class GcsBlobConfig(
 final class GcsBlobStorage(
     storage: Storage,
     bucket: String,
-    keyPrefix: Option[String] = None,
+    keyPrefix: Option[String] = None
 ) extends BlobStorage:
   import ByteChannels.blocking
 
@@ -72,16 +72,18 @@ final class GcsBlobStorage(
     val contentType = Option(blob.getContentType).flatMap(MediaType(_).toOption).getOrElse(MediaType.OctetStream)
     BlobInfo(key, contentType, ByteSize.fromBytes(Option(blob.getSize).fold(0L)(_.longValue)))
 
-  override def put(key: BlobKey, contentType: MediaType, body: ByteStream)(using Frame): BlobInfo < (Async & Abort[BlobError]) =
+  override def put(key: BlobKey, contentType: MediaType, body: ByteStream)(using
+      Frame
+  ): BlobInfo < (Async & Abort[BlobError]) =
     for
       writer <- io {
-                  val w = storage.writer(gcsInfo(key, contentType))
-                  w.setChunkSize(GcsBlobStorage.UploadChunkSize)
-                  w
-                }
+        val w = storage.writer(gcsInfo(key, contentType))
+        w.setChunkSize(GcsBlobStorage.UploadChunkSize)
+        w
+      }
       // Deliberately no finaliser: closing the writer is what commits the object.
-      size   <- ByteChannels.drainInto(body, writer, GcsBlobStorage.toBlobError)
-      _      <- io(writer.close())
+      size <- ByteChannels.drainInto(body, writer, GcsBlobStorage.toBlobError)
+      _    <- io(writer.close())
     yield BlobInfo(key, contentType, ByteSize.fromBytes(size))
 
   override def stat(key: BlobKey)(using Frame): Option[BlobInfo] < (Async & Abort[BlobError]) =
@@ -98,15 +100,17 @@ final class GcsBlobStorage(
             r.setChunkSize(ByteChannels.ReadChunkSize)
             r
           },
-          GcsBlobStorage.toBlobError,
-        ),
+          GcsBlobStorage.toBlobError
+        )
       )
     })
 
   override def copy(from: BlobKey, to: BlobKey)(using Frame): BlobInfo < (Async & Abort[BlobError]) =
     rewrite(from, Storage.CopyRequest.of(blobId(from), blobId(to))).map(toInfo(to, _))
 
-  override def move(from: BlobKey, to: BlobKey, contentType: MediaType)(using Frame): BlobInfo < (Async & Abort[BlobError]) =
+  override def move(from: BlobKey, to: BlobKey, contentType: MediaType)(using
+      Frame
+  ): BlobInfo < (Async & Abort[BlobError]) =
     val request = Storage.CopyRequest.newBuilder().setSource(blobId(from)).setTarget(gcsInfo(to, contentType)).build()
     for
       moved <- rewrite(from, request)
@@ -139,9 +143,9 @@ object GcsBlobStorage:
     val builder = StorageOptions.newBuilder()
     config.endpoint.foreach(builder.setHost)
     config.projectId match
-      case Some(pid)                          => builder.setProjectId(pid)
-      case None if config.endpoint.isDefined  => builder.setProjectId("local-emulator")
-      case None                               => ()
+      case Some(pid)                         => builder.setProjectId(pid)
+      case None if config.endpoint.isDefined => builder.setProjectId("local-emulator")
+      case None                              => ()
     (config.credentialsFile, config.credentialsJson) match
       case (Some(_), Some(_)) =>
         throw new IllegalArgumentException("Specify at most one of credentialsFile or credentialsJson")

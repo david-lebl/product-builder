@@ -21,14 +21,15 @@ enum StorefrontError(val message: String):
   case ManufacturingFailure(error: ManufacturingError) extends StorefrontError(error.message)
   case PresetNotFound(categoryId: CategoryId, presetId: PresetId)
       extends StorefrontError(s"Preset '${presetId.value}' not found in category '${categoryId.value}'")
-  case NotACustomerSession
-      extends StorefrontError("This requires signing in with a customer account")
+  case NotACustomerSession extends StorefrontError("This requires signing in with a customer account")
   case NotAShopperSession
       extends StorefrontError("Staff sessions cannot use the storefront; continue as a guest or sign in as a customer")
   case OrderNotOwned(orderId: OrderId)
       extends StorefrontError(s"Order '${orderId.value}' does not belong to the signed-in customer")
   case OrderAlreadyAcceptedForArtwork(orderId: OrderId, status: OrderStatus)
-      extends StorefrontError(s"Artwork uploads are locked for order '${orderId.value}' because it is already in status $status")
+      extends StorefrontError(
+        s"Artwork uploads are locked for order '${orderId.value}' because it is already in status $status"
+      )
   case PaymentMethodNotAllowed(method: PaymentMethod, reason: String)
       extends StorefrontError(s"Payment method $method is not allowed: $reason")
   case UnsupportedCurrencyConversion(from: Currency, to: Currency)
@@ -41,7 +42,7 @@ enum StorefrontError(val message: String):
 final case class ExchangeRateQuote(
     from: Currency,
     to: Currency,
-    rate: BigDecimal,
+    rate: BigDecimal
 )
 
 // ── Artwork Upload Payload ───────────────────────────────────────────────────
@@ -58,7 +59,7 @@ final case class ArtworkUploadPayload(
     pageCount: Option[Int] = None,
     fontsEmbedded: Boolean = true,
     hasUnflattenedTransparency: Boolean = false,
-    trimSizeOverride: Option[Dimension2D] = None,
+    trimSizeOverride: Option[Dimension2D] = None
 ):
   def extractedSpecs(trimSize: Dimension2D, pageCount: Int): ExtractedFileSpecs =
     ExtractedFileSpecs(
@@ -68,7 +69,7 @@ final case class ArtworkUploadPayload(
       colorSpace = colorSpace,
       pageCount = pageCount,
       fontsEmbedded = fontsEmbedded,
-      hasUnflattenedTransparency = hasUnflattenedTransparency,
+      hasUnflattenedTransparency = hasUnflattenedTransparency
     )
 
 // ── Product Builder & Dual-Pricing Models ────────────────────────────────────
@@ -80,7 +81,7 @@ final case class SpeedTierOption(
     unavailableReason: Option[String],
     baseMultiplier: BigDecimal,
     effectiveMultiplier: BigDecimal,
-    surchargePercent: BigDecimal,
+    surchargePercent: BigDecimal
 )
 
 /** Effective quote + optional walk-in comparison quote so logged-in B2B customers see their savings. */
@@ -88,7 +89,7 @@ final case class DualPriceQuote(
     effectiveQuote: PriceQuote,
     walkInBaseQuote: Option[PriceQuote],
     savingsNet: Option[Money],
-    savingsPercent: Option[BigDecimal],
+    savingsPercent: Option[BigDecimal]
 )
 
 /** Localized presentation line derived from language-independent `ChargeKind` + `ProductCatalog`. */
@@ -97,14 +98,14 @@ final case class LocalizedChargeLine(
     componentKey: Option[ComponentKey],
     unitPrice: Money,
     quantity: BigDecimal,
-    total: Money,
+    total: Money
 )
 
 final case class ProductBuilderQuoteResult(
     configuration: ConfigurationResult,
     pricing: DualPriceQuote,
     speedOptions: List[SpeedTierOption],
-    localizedBreakdown: List[LocalizedChargeLine],
+    localizedBreakdown: List[LocalizedChargeLine]
 )
 
 // ── Quantity & Speed Price Matrix (Tier Table) ───────────────────────────────
@@ -117,7 +118,7 @@ final case class PriceMatrixCell(
     netTotal: Money,
     grossTotal: Money,
     unitNet: Money,
-    unitGross: Money,
+    unitGross: Money
 )
 
 /** One quantity tier row in the Price Matrix, with cells for each manufacturing speed
@@ -127,14 +128,14 @@ final case class PriceMatrixRow(
     quantity: Quantity,
     cells: List[PriceMatrixCell],
     volumeMultiplier: BigDecimal,
-    savingsVsSmallestPercent: Option[BigDecimal],
+    savingsVsSmallestPercent: Option[BigDecimal]
 )
 
 /** Quantity × ManufacturingSpeed price comparison table for a product configuration. */
 final case class PriceMatrix(
     currency: Currency,
     speeds: List[ManufacturingSpeed],
-    rows: List[PriceMatrixRow],
+    rows: List[PriceMatrixRow]
 )
 
 object PriceMatrixTiers:
@@ -149,7 +150,7 @@ object PriceMatrixTiers:
     *   - Other anchors: 5 ladder values nearest the anchor in log space, sorted ascending
     */
   def forAnchor(anchorQty: Int): List[Quantity] =
-    val clamped = anchorQty.max(1)
+    val clamped         = anchorQty.max(1)
     val ints: List[Int] =
       if clamped >= 100 && clamped <= 1000 then List(100, 250, 500, 1000, 2500)
       else if clamped <= 5 then List(1, 2, 5, 10, 25)
@@ -163,10 +164,11 @@ object PriceMatrixTiers:
 /** The caller's storefront session (guest or signed-in customer) and, when signed in, their customer account. */
 final case class ShopperSession(
     session: AuthSession,
-    customer: Option[CustomerView],
+    customer: Option[CustomerView]
 ):
   def token: SessionToken = session.token
-  def isSignedIn: Boolean  = customer.isDefined
+  def isSignedIn: Boolean = customer.isDefined
+
   /** The signed-in person's name; empty for a guest. */
   def displayName: String = session.displayName.fold("")(_.value)
 
@@ -184,7 +186,7 @@ final case class CartLineConfiguration(
     speed: ManufacturingSpeed,
     copies: Quantity,
     artworks: Map[ComponentKey, ArtworkSubmissionView],
-    productionNote: Option[String],
+    productionNote: Option[String]
 )
 
 // ── Checkout & Order History Models ──────────────────────────────────────────
@@ -199,7 +201,7 @@ final case class QuickOrderItem(
     speed: ManufacturingSpeed = ManufacturingSpeed.Standard,
     copies: Quantity = Quantity.one,
     artworkIds: Map[ComponentKey, ArtworkId] = Map.empty,
-    productionNote: Option[String] = None,
+    productionNote: Option[String] = None
 )
 
 /** Checkout either consumes the session shopper's cart (clearing it on submit) or orders a single quick item. */
@@ -212,13 +214,13 @@ final case class CheckoutPrefill(
     billingAddress: Option[Address],
     shippingAddresses: List[Address],
     invoiceApproved: Boolean,
-    invoiceDueDays: Option[Int],
+    invoiceDueDays: Option[Int]
 )
 
 final case class CheckoutOptionsView(
     prefill: CheckoutPrefill,
     deliveryOptions: List[DeliveryOptionQuote],
-    paymentOptions: List[PaymentOption],
+    paymentOptions: List[PaymentOption]
 )
 
 final case class CheckoutPreview(
@@ -231,7 +233,7 @@ final case class CheckoutPreview(
     shippingNet: Money,
     taxTotal: Money,
     grandTotalGross: Money,
-    totalWeightGrams: Option[BigDecimal],
+    totalWeightGrams: Option[BigDecimal]
 )
 
 final case class SubmitCheckoutCmd(
@@ -241,12 +243,12 @@ final case class SubmitCheckoutCmd(
     deliveryChoice: DeliveryOptionChoice,
     paymentMethod: PaymentMethod,
     promoCode: Option[String] = None,
-    customerNote: Option[String] = None,
+    customerNote: Option[String] = None
 )
 
 final case class CheckoutConfirmation(
     order: OrderView,
-    paymentInstructions: PaymentInstructions,
+    paymentInstructions: PaymentInstructions
 )
 
 // ── Pure Localized Charge Formatter (BFF Presentation Layer) ─────────────────
@@ -256,7 +258,7 @@ object ChargeFormatter:
   def formatQuote(
       quote: PriceQuote,
       catalog: ProductCatalog,
-      lang: Language,
+      lang: Language
   ): List[LocalizedChargeLine] =
     val compLines = quote.componentQuotes.toList.flatMap { cq =>
       val lines = List(cq.materialLine) ++ cq.cuttingLine.toList ++ cq.inkLine.toList ++ cq.finishLines
@@ -276,7 +278,7 @@ object ChargeFormatter:
       componentKey = line.componentKey,
       unitPrice = line.unitPrice,
       quantity = line.quantity,
-      total = line.total,
+      total = line.total
     )
 
   def labelFor(kind: ChargeKind, catalog: ProductCatalog, lang: Language): String =
@@ -304,17 +306,18 @@ object ChargeFormatter:
       case ChargeKind.VersionChangeCharge(extra) =>
         if isCs then s"Změna grafické verze (+$extra)" else s"Artwork version change (+$extra)"
       case ChargeKind.SpeedAdjustment(speed, mult) =>
-        val pct = ((mult - BigDecimal(1)) * BigDecimal(100)).setScale(0, BigDecimal.RoundingMode.HALF_UP)
+        val pct  = ((mult - BigDecimal(1)) * BigDecimal(100)).setScale(0, BigDecimal.RoundingMode.HALF_UP)
         val sign = if pct >= 0 then s"+$pct%" else s"$pct%"
         if isCs then s"Rychlost výroby ($speed, $sign)" else s"Production speed ($speed, $sign)"
       case ChargeKind.SetupFee(target) =>
         val targetLabel = target match
-          case PricingTarget.FinishRate(fid, _)       => catalog.finishes.get(fid).map(_.name(lang)).getOrElse(fid.value)
-          case PricingTarget.FinishTypeRate(ft, _)    => ft
-          case PricingTarget.PrintingMethodRate(pmId) => catalog.printingMethods.get(pmId).map(_.name(lang)).getOrElse(pmId.value)
-          case PricingTarget.FoldRate(fk)             => fk
-          case PricingTarget.BindingRate(bk)          => bk
-          case other                                  => other.toString
+          case PricingTarget.FinishRate(fid, _)    => catalog.finishes.get(fid).map(_.name(lang)).getOrElse(fid.value)
+          case PricingTarget.FinishTypeRate(ft, _) => ft
+          case PricingTarget.PrintingMethodRate(pmId) =>
+            catalog.printingMethods.get(pmId).map(_.name(lang)).getOrElse(pmId.value)
+          case PricingTarget.FoldRate(fk)    => fk
+          case PricingTarget.BindingRate(bk) => bk
+          case other                         => other.toString
         if isCs then s"Příprava výroby — $targetLabel" else s"Setup fee — $targetLabel"
       case ChargeKind.MinimumOrderAdjustment(floor, _) =>
         if isCs then s"Dorovnání minimální objednávky ($floor)" else s"Minimum order adjustment ($floor)"

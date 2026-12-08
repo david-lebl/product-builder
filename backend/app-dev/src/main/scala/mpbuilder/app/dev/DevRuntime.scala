@@ -49,7 +49,7 @@ object DevRuntime:
           blobs = rt.blobs,
           housekeeping = Housekeeping.standard(rt.identity, rt.artwork),
           storageLabel = "memory",
-          readiness = () => (),
+          readiness = () => ()
         )
       }
 

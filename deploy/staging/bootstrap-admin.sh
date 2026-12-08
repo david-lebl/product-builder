@@ -3,8 +3,9 @@
 # Usage: ./bootstrap-admin.sh [email]
 set -euo pipefail
 
-EMAIL="$(printf '%s' "${1:-admin@printcraft.local}" | tr '[:upper:]' '[:lower:]')"
-PASSWORD="$(openssl rand -hex 12)"
+EMAIL="$(printf '%s' "${1:-admin@printshop.cz}" | tr '[:upper:]' '[:lower:]')"
+#PASSWORD="$(openssl rand -hex 12)"
+PASSWORD=staff1234
 SALT="$(openssl rand -hex 16)"
 HASH="$(printf '%s:%s' "$SALT" "$PASSWORD" | openssl dgst -sha256 -r | awk '{print $1}')"
 

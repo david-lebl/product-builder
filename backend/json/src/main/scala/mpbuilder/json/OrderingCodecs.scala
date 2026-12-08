@@ -13,7 +13,6 @@ object OrderingCodecs:
   given Schema[OrderNumber]      = stringOpaque("OrderNumber")(OrderNumber(_))(_.value)
   given Schema[DeliveryOptionId] = stringOpaque("DeliveryOptionId")(DeliveryOptionId(_))(_.value)
 
-
   given Schema[ProductSnapshot]       = Schema.derived
   given Schema[LinePriceSnapshot]     = Schema.derived
   given Schema[AppliedPromoSnapshot]  = Schema.derived

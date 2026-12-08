@@ -7,14 +7,14 @@ import kyo.*
 /** Store branding and customer portal link used when rendering e-mail templates. */
 final case class BrandingSettings(
     shopName: String = "PrintCraft Studio",
-    accountUrl: Option[String] = None,
+    accountUrl: Option[String] = None
 )
 
 /** [[NotificationRenderer]] adapter for [[NotificationChannel.Email]] in English and Czech. */
 final class EmailNotificationRenderer(branding: BrandingSettings = BrandingSettings()) extends NotificationRenderer:
   override def render(
       content: NotificationContent,
-      recipient: Recipient,
+      recipient: Recipient
   ): RenderedMessage < (Async & Abort[NotificationError]) =
     if recipient.channel != NotificationChannel.Email then
       Abort.fail(NotificationError.UnsupportedChannel(recipient.channel))
@@ -31,8 +31,10 @@ object EmailTemplates:
   /** Content blocks a mail is made of. */
   enum Block:
     case Para(text: String)
+
     /** Highlighted quote of what staff wrote (hold reason, artwork notes, …). */
     case Callout(label: String, text: String)
+
     /** Label/value rows; `total` is rendered emphasised under them. */
     case Table(rows: List[(String, String)], total: Option[(String, String)] = None)
     case Button(label: String, url: String)
@@ -42,11 +44,11 @@ object EmailTemplates:
   def render(
       content: NotificationContent,
       recipient: Recipient,
-      branding: BrandingSettings = BrandingSettings(),
+      branding: BrandingSettings = BrandingSettings()
   ): RenderedMessage.Email =
-    val lang = recipient.language
-    val mail = compose(content, lang, branding)
-    val L    = labels(lang)
+    val lang     = recipient.language
+    val mail     = compose(content, lang, branding)
+    val L        = labels(lang)
     val greeting = lang match
       case Language.En => Option(recipient.name.trim).filter(_.nonEmpty).fold("Hello,")(n => s"Hello $n,")
       case Language.Cs => "Dobrý den,"
@@ -54,14 +56,14 @@ object EmailTemplates:
     RenderedMessage.Email(
       subject = s"${mail.subject} | ${branding.shopName}",
       text = renderText(greeting, mail, signOff),
-      html = renderHtml(greeting, mail, signOff, branding.shopName, lang),
+      html = renderHtml(greeting, mail, signOff, branding.shopName, lang)
     )
 
   // ── Content per kind ───────────────────────────────────────────────────────
 
   private def compose(content: NotificationContent, lang: Language, branding: BrandingSettings): Mail =
-    val L = labels(lang)
-    def money(m: Money, c: Currency) = MoneyFormat(m, c, lang)
+    val L                                  = labels(lang)
+    def money(m: Money, c: Currency)       = MoneyFormat(m, c, lang)
     def link(order: OrderRef): List[Block] =
       branding.accountUrl.filter(_ => order.hasAccount).map(url => Block.Button(L.viewOrder, url)).toList
     def isCs = lang == Language.Cs
@@ -82,19 +84,18 @@ object EmailTemplates:
           case PaymentInfo.BankTransfer(iban, bic, holder, vs) =>
             List(
               Block.Para(
-                if isCs then
-                  "Objednávku prosím uhraďte bankovním převodem. Jakmile platbu přijmeme, dáme vám vědět."
+                if isCs then "Objednávku prosím uhraďte bankovním převodem. Jakmile platbu přijmeme, dáme vám vědět."
                 else "Please pay by bank transfer. We will let you know as soon as the payment arrives."
               ),
               Block.Table(
                 List(
-                  (if isCs then "Účet (IBAN)" else "Account (IBAN)") -> iban,
+                  (if isCs then "Účet (IBAN)" else "Account (IBAN)") -> iban
                 ) ++ bic.map(b => "BIC" -> b).toList ++ List(
-                  (if isCs then "Majitel účtu" else "Account holder")   -> holder,
-                  (if isCs then "Variabilní symbol" else "Variable symbol") -> vs,
+                  (if isCs then "Majitel účtu" else "Account holder")       -> holder,
+                  (if isCs then "Variabilní symbol" else "Variable symbol") -> vs
                 ),
-                total = Some((if isCs then "Částka" else "Amount") -> money(total, currency)),
-              ),
+                total = Some((if isCs then "Částka" else "Amount") -> money(total, currency))
+              )
             )
           case PaymentInfo.Card =>
             List(
@@ -123,8 +124,8 @@ object EmailTemplates:
                 "We have received your order. Before it goes to production we check your print files — if anything needs fixing, we will get in touch."
             ),
             Block.Table(rows, total = Some(L.totalInclVat -> money(total, currency))),
-            deliveryBlock,
-          ) ++ paymentBlocks ++ link(order),
+            deliveryBlock
+          ) ++ paymentBlocks ++ link(order)
         )
 
       case NotificationContent.PaymentReceived(order, amount, currency) =>
@@ -135,11 +136,10 @@ object EmailTemplates:
           heading = if isCs then "Platba přijata" else "Payment received",
           blocks = List(
             Block.Para(
-              if isCs then
-                s"Obdrželi jsme platbu ${money(amount, currency)} za objednávku ${order.number}. Děkujeme!"
+              if isCs then s"Obdrželi jsme platbu ${money(amount, currency)} za objednávku ${order.number}. Děkujeme!"
               else s"We have received your payment of ${money(amount, currency)} for order ${order.number}. Thank you!"
             )
-          ) ++ link(order),
+          ) ++ link(order)
         )
 
       case NotificationContent.OrderAccepted(order) =>
@@ -152,7 +152,7 @@ object EmailTemplates:
               if isCs then s"Podklady k objednávce ${order.number} jsou v pořádku a objednávka míří do výroby."
               else s"The print files for order ${order.number} are fine and the order is heading into production."
             )
-          ) ++ link(order),
+          ) ++ link(order)
         )
 
       case NotificationContent.OrderOnHold(order, reason) =>
@@ -167,8 +167,8 @@ object EmailTemplates:
               else s"We had to put order ${order.number} on hold. We need your input to continue:"
             ),
             Block.Callout(L.reason, reason),
-            Block.Para(if isCs then "Stačí odpovědět na tento e-mail." else "Simply reply to this e-mail."),
-          ) ++ link(order),
+            Block.Para(if isCs then "Stačí odpovědět na tento e-mail." else "Simply reply to this e-mail.")
+          ) ++ link(order)
         )
 
       case NotificationContent.OrderResumed(order) =>
@@ -180,7 +180,7 @@ object EmailTemplates:
               if isCs then s"Objednávka ${order.number} už není pozastavená a pokračujeme v jejím zpracování."
               else s"Order ${order.number} is no longer on hold and we are processing it again."
             )
-          ) ++ link(order),
+          ) ++ link(order)
         )
 
       case NotificationContent.ReadyForPickup(order, place) =>
@@ -197,7 +197,7 @@ object EmailTemplates:
               if isCs then s"Objednávka ${order.number} je hotová a čeká na vás: $where."
               else s"Order ${order.number} is done and waiting for you: $where."
             )
-          ) ++ place.flatMap(_.openingHours).map(h => Block.Table(List(L.openingHours -> h))).toList ++ link(order),
+          ) ++ place.flatMap(_.openingHours).map(h => Block.Table(List(L.openingHours -> h))).toList ++ link(order)
         )
 
       case NotificationContent.OrderDispatched(order, service) =>
@@ -210,7 +210,7 @@ object EmailTemplates:
               if isCs then s"Objednávku ${order.number} jsme odeslali$via."
               else s"We have dispatched order ${order.number}$via."
             )
-          ) ++ link(order),
+          ) ++ link(order)
         )
 
       case NotificationContent.OrderCancelled(order, reason) =>
@@ -226,8 +226,8 @@ object EmailTemplates:
               if isCs then
                 "Pokud jste již platili, peníze vám vrátíme. Pokud jde o omyl, odpovězte prosím na tento e-mail."
               else "If you have already paid, we will refund you. If this is a mistake, please reply to this e-mail."
-            ),
-          ) ++ link(order),
+            )
+          ) ++ link(order)
         )
 
       case NotificationContent.ArtworkChangesRequested(order, item, notes) =>
@@ -243,7 +243,7 @@ object EmailTemplates:
               else
                 s"While checking the print file for “$item” in order ${order.number} we found a problem. Please upload a corrected file."
             ),
-            Block.Callout(L.prepressNotes, notes),
+            Block.Callout(L.prepressNotes, notes)
           ) ++ (if order.hasAccount then link(order)
                 else
                   List(
@@ -251,7 +251,7 @@ object EmailTemplates:
                       if isCs then "Upravený soubor nám můžete poslat odpovědí na tento e-mail."
                       else "You can send the corrected file by replying to this e-mail."
                     )
-                  )),
+                  ))
         )
 
       case NotificationContent.ArtworkRejected(order, item, reason) =>
@@ -269,8 +269,8 @@ object EmailTemplates:
             Block.Para(
               if isCs then "Odpovězte prosím na tento e-mail a domluvíme se, jak dál."
               else "Please reply to this e-mail so we can agree on how to proceed."
-            ),
-          ) ++ link(order),
+            )
+          ) ++ link(order)
         )
 
       case NotificationContent.LoginOtp(code, expiresInMinutes) =>
@@ -293,8 +293,8 @@ object EmailTemplates:
             Block.Para(
               if isCs then "Pokud jste o přihlášení nežádali, můžete tento e-mail bezpečně ignorovat."
               else "If you did not request this code, you can safely ignore this e-mail."
-            ),
-          ),
+            )
+          )
         )
 
   // ── Shared wording ─────────────────────────────────────────────────────────
@@ -311,7 +311,7 @@ object EmailTemplates:
       to: String,
       questions: String,
       thanks: String,
-      team: String => String,
+      team: String => String
   )
 
   private def labels(lang: Language): Labels = lang match
@@ -328,7 +328,7 @@ object EmailTemplates:
         to = "to",
         questions = "Questions? Just reply to this e-mail.",
         thanks = "Thank you,",
-        team = shop => s"the $shop team",
+        team = shop => s"the $shop team"
       )
     case Language.Cs =>
       Labels(
@@ -343,15 +343,15 @@ object EmailTemplates:
         to = "na adresu",
         questions = "Máte dotaz? Stačí odpovědět na tento e-mail.",
         thanks = "Děkujeme,",
-        team = shop => s"tým $shop",
+        team = shop => s"tým $shop"
       )
 
   // ── Renderers ──────────────────────────────────────────────────────────────
 
   private def renderText(greeting: String, mail: Mail, signOff: List[String]): String =
     val body = mail.blocks.map {
-      case Block.Para(t)           => t
-      case Block.Callout(label, t) => s"$label:\n" + t.linesIterator.map(l => s"> $l").mkString("\n")
+      case Block.Para(t)            => t
+      case Block.Callout(label, t)  => s"$label:\n" + t.linesIterator.map(l => s"> $l").mkString("\n")
       case Block.Table(rows, total) =>
         val all   = rows ++ total.toList
         val width = all.map(_._1.length).maxOption.getOrElse(0)
@@ -366,36 +366,56 @@ object EmailTemplates:
   private val accent = "#4f46e5"
   private val line   = "#e5e7eb"
 
-  private def renderHtml(greeting: String, mail: Mail, signOff: List[String], shopName: String, lang: Language): String =
-    val p = s"margin:0 0 16px;font-size:15px;line-height:1.55;color:$ink"
+  private def renderHtml(
+      greeting: String,
+      mail: Mail,
+      signOff: List[String],
+      shopName: String,
+      lang: Language
+  ): String =
+    val p    = s"margin:0 0 16px;font-size:15px;line-height:1.55;color:$ink"
     val body = mail.blocks.map {
-      case Block.Para(t) => s"""<p style="$p">${esc(t)}</p>"""
+      case Block.Para(t)           => s"""<p style="$p">${esc(t)}</p>"""
       case Block.Callout(label, t) =>
         s"""<div style="margin:0 0 16px;padding:12px 16px;border-left:4px solid #f59e0b;background:#fffbeb;border-radius:4px">""" +
-          s"""<div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#92400e;margin-bottom:4px">${esc(label)}</div>""" +
+          s"""<div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#92400e;margin-bottom:4px">${esc(
+              label
+            )}</div>""" +
           s"""<div style="font-size:15px;line-height:1.5;color:$ink;white-space:pre-line">${esc(t)}</div></div>"""
       case Block.Table(rows, total) =>
         val cell = s"padding:8px 0;border-bottom:1px solid $line;font-size:14px;color:$ink"
-        val trs = rows.map((k, v) =>
-          s"""<tr><td style="$cell">${esc(k)}</td><td style="$cell;text-align:right;white-space:nowrap">${esc(v)}</td></tr>"""
+        val trs  = rows.map((k, v) =>
+          s"""<tr><td style="$cell">${esc(k)}</td><td style="$cell;text-align:right;white-space:nowrap">${esc(
+              v
+            )}</td></tr>"""
         )
         val tot = total.toList.map((k, v) =>
           s"""<tr><td style="padding:10px 0;font-size:15px;font-weight:700;color:$ink">${esc(k)}</td>""" +
-            s"""<td style="padding:10px 0;font-size:15px;font-weight:700;color:$ink;text-align:right;white-space:nowrap">${esc(v)}</td></tr>"""
+            s"""<td style="padding:10px 0;font-size:15px;font-weight:700;color:$ink;text-align:right;white-space:nowrap">${esc(
+                v
+              )}</td></tr>"""
         )
         s"""<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:0 0 16px">${(trs ++ tot).mkString}</table>"""
       case Block.Button(label, url) =>
-        s"""<p style="margin:8px 0 24px"><a href="${esc(url)}" style="display:inline-block;padding:12px 20px;background:$accent;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:600;font-size:15px">${esc(label)}</a></p>"""
+        s"""<p style="margin:8px 0 24px"><a href="${esc(
+            url
+          )}" style="display:inline-block;padding:12px 20px;background:$accent;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:600;font-size:15px">${esc(
+            label
+          )}</a></p>"""
     }
     val footer = signOff.map(s =>
       s"""<p style="margin:0 0 8px;font-size:14px;line-height:1.5;color:$muted;white-space:pre-line">${esc(s)}</p>"""
     )
     s"""<!doctype html>
-       |<html lang="${lang.code}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(mail.subject)}</title></head>
+       |<html lang="${lang.code}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(
+        mail.subject
+      )}</title></head>
        |<body style="margin:0;padding:0;background:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif">
        |<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f4f6"><tr><td align="center" style="padding:24px 12px">
        |<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:8px;border:1px solid $line">
-       |<tr><td style="padding:20px 28px;border-bottom:1px solid $line;font-size:18px;font-weight:700;color:$accent">${esc(shopName)}</td></tr>
+       |<tr><td style="padding:20px 28px;border-bottom:1px solid $line;font-size:18px;font-weight:700;color:$accent">${esc(
+        shopName
+      )}</td></tr>
        |<tr><td style="padding:28px">
        |<p style="$p">${esc(greeting)}</p>
        |<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:$ink">${esc(mail.heading)}</h1>
@@ -421,12 +441,12 @@ object EmailTemplates:
 /** Money as customers read it in each language (`1 234,50 Kč` / `CZK 1,234.50`). */
 object MoneyFormat:
   def apply(money: Money, currency: Currency, lang: Language): String =
-    val rounded = money.rounded.value.setScale(2, BigDecimal.RoundingMode.HALF_UP)
-    val neg     = rounded < 0
-    val parts   = rounded.abs.toString.split('.')
+    val rounded            = money.rounded.value.setScale(2, BigDecimal.RoundingMode.HALF_UP)
+    val neg                = rounded < 0
+    val parts              = rounded.abs.toString.split('.')
     val (groupSep, decSep) = if lang == Language.Cs then ("\u00a0", ",") else (",", ".")
-    val grouped = parts(0).reverse.grouped(3).mkString(groupSep).reverse
-    val num     = s"${if neg then "−" else ""}$grouped$decSep${parts.lift(1).getOrElse("00")}"
+    val grouped            = parts(0).reverse.grouped(3).mkString(groupSep).reverse
+    val num                = s"${if neg then "−" else ""}$grouped$decSep${parts.lift(1).getOrElse("00")}"
     currency match
       case Currency.CZK => if lang == Language.Cs then s"$num\u00a0Kč" else s"CZK $num"
       case Currency.EUR => if lang == Language.Cs then s"$num\u00a0€" else s"€$num"

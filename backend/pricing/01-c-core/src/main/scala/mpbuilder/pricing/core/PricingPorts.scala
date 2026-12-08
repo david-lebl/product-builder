@@ -15,17 +15,17 @@ private[pricing] trait PricelistRepository:
 private[pricing] trait CustomerAgreementRepository:
   def findForCustomer(customerId: CustomerId, currency: Currency): Option[CustomerPriceAgreement] < Async
   def findForTier(tier: CustomerTier, currency: Currency): Option[CustomerPriceAgreement] < Async
-  def listAll: List[CustomerPriceAgreement] < Async                                = Kyo.lift(Nil)
-  def save(agreement: CustomerPriceAgreement): Unit < Async                        = Kyo.unit
-  def delete(target: AgreementTarget, currency: Currency): Unit < Async            = Kyo.unit
+  def listAll: List[CustomerPriceAgreement] < Async                     = Kyo.lift(Nil)
+  def save(agreement: CustomerPriceAgreement): Unit < Async             = Kyo.unit
+  def delete(target: AgreementTarget, currency: Currency): Unit < Async = Kyo.unit
 
 private[pricing] trait PromoCodeRepository:
   def findByCode(code: String): Option[PromoCode] < Async
   def findById(id: DiscountCodeId): Option[PromoCode] < Async =
     listAll.map(_.find(_.id == id))
-  def listAll: List[PromoCode] < Async                      = Kyo.lift(Nil)
-  def save(promo: PromoCode): Unit < Async                  = Kyo.unit
-  def delete(id: DiscountCodeId): Unit < Async              = Kyo.unit
+  def listAll: List[PromoCode] < Async         = Kyo.lift(Nil)
+  def save(promo: PromoCode): Unit < Async     = Kyo.unit
+  def delete(id: DiscountCodeId): Unit < Async = Kyo.unit
   def incrementUsage(codeId: DiscountCodeId): Unit < Async
 
 private[pricing] trait CostSheetRepository:

@@ -38,7 +38,7 @@ class CatalogRepositoryContractSpec extends Test[Any]:
         for
           repo <- fresh
           cat  <- repo.loadCatalog
-          next  = cat.copy(version = Version.unsafe("contract-2"), showcases = Map.empty)
+          next = cat.copy(version = Version.unsafe("contract-2"), showcases = Map.empty)
           _    <- repo.saveCatalog(next)
           back <- repo.loadCatalog
           rs   <- repo.loadRuleset
@@ -64,9 +64,9 @@ class CatalogRepositoryContractSpec extends Test[Any]:
         before <- Sync.defer(db.blockCount)
         _      <- Kyo.foreachDiscard(1 to 5)(_ => repo.loadCatalog)
         hits   <- Sync.defer(db.blockCount - before)
-        next    = SampleCatalog.catalog.copy(version = Version.unsafe("cached-2"))
-        _      <- repo.saveCatalog(next)
-        back   <- repo.loadCatalog
+        next = SampleCatalog.catalog.copy(version = Version.unsafe("cached-2"))
+        _    <- repo.saveCatalog(next)
+        back <- repo.loadCatalog
       yield {
         assert(hits == 0L)
         assert(back == next)
@@ -75,12 +75,14 @@ class CatalogRepositoryContractSpec extends Test[Any]:
 
     "postgres keeps an append-only version history" in {
       for
-        db    <- PostgresTestSupport.database(List(CatalogDb.migrations))
-        repo   = new PostgresCatalogRepository(db)
+        db <- PostgresTestSupport.database(List(CatalogDb.migrations))
+        repo = new PostgresCatalogRepository(db)
         first <- CatalogDb.seedIfEmpty(db, SampleCatalog.catalog, SampleRules.ruleset)
         again <- CatalogDb.seedIfEmpty(db, SampleCatalog.catalog, SampleRules.ruleset)
         _     <- repo.saveCatalog(SampleCatalog.catalog.copy(version = Version.unsafe("v-next")))
-        hist  <- db.run(sql"SELECT version FROM catalog.document_history WHERE name = 'catalog' ORDER BY id".as[String].run)
+        hist  <- db.run(
+          sql"SELECT version FROM catalog.document_history WHERE name = 'catalog' ORDER BY id".as[String].run
+        )
       yield
         assert(first)
         assert(!again)

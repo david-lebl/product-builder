@@ -17,10 +17,10 @@ class UploadLimitsSpec extends Test[Any]:
     }
 
     "per-client and global budgets reset with the window; proxy headers are ignored unless trusted" in {
-      var now = 0L
+      var now     = 0L
       val limiter = RateLimiter(
         RateLimit(perClientMaxRequests = 1, globalMaxRequests = 3, windowSeconds = 10, trustProxyHeaders = true),
-        () => now,
+        () => now
       )
       val a      = HttpHeaders.empty.add("X-Forwarded-For", "1.1.1.1, 10.0.0.1")
       val b      = HttpHeaders.empty.add("X-Real-IP", "2.2.2.2")

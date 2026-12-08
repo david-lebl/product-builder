@@ -9,7 +9,7 @@ final case class ContentRules(
     /** Exact size the client announced before sending; the stream must match it byte for byte. */
     declaredSize: Option[ByteSize] = None,
     /** SVG is checked for script as a whole document, so SVG uploads are buffered — up to this size. */
-    maxSvgSize: ByteSize = ContentRules.DefaultMaxSvgSize,
+    maxSvgSize: ByteSize = ContentRules.DefaultMaxSvgSize
 ):
   /** Bytes after which the stream is cut off. */
   def limit: ByteSize = declaredSize.fold(maxSize)(_.min(maxSize))
@@ -38,26 +38,26 @@ object ContentIngest:
       sink: ByteStream => A < (S & Async & Abort[BlobError])
   )(using Frame): (A, VerifiedContent) < (S & Async & Abort[BlobError]) =
     for
-      _        <- Effects.failWhen(rules.declaredSize.exists(_.toBytes > rules.maxSize.toBytes))(
-                    BlobError.Rejected(ContentRejection.TooLarge(rules.maxSize))
-                  )
+      _ <- Effects.failWhen(rules.declaredSize.exists(_.toBytes > rules.maxSize.toBytes))(
+        BlobError.Rejected(ContentRejection.TooLarge(rules.maxSize))
+      )
       progress <- AtomicRef.init(Scan.initial)
       verdict  <- AtomicRef.init(Option.empty[VerifiedContent])
-      checked   = body.tapChunk { (chunk: Chunk[Span[Byte]]) =>
-                    progress.get.map(s => Scan.feed(s, chunk, rules)).map {
-                      case Right(next)  => progress.set(next)
-                      case Left(reason) => Abort.fail(BlobError.Rejected(reason))
-                    }
-                  }
+      checked = body.tapChunk { (chunk: Chunk[Span[Byte]]) =>
+        progress.get.map(s => Scan.feed(s, chunk, rules)).map {
+          case Right(next)  => progress.set(next)
+          case Left(reason) => Abort.fail(BlobError.Rejected(reason))
+        }
+      }
       // Runs after the last byte but still inside the stream, i.e. before the sink can commit.
-      closing   = Stream[Span[Byte], Async & Abort[BlobError]](
-                    progress.get.map(Scan.finish(_, rules)).map {
-                      case Right(content) => verdict.set(Some(content))
-                      case Left(reason)   => Abort.fail(BlobError.Rejected(reason))
-                    }
-                  )
-      result   <- sink(checked.concat(closing))
-      content  <- verdict.get.someOrFail(BlobError.StorageFailure("the storage sink did not consume the whole upload"))
+      closing = Stream[Span[Byte], Async & Abort[BlobError]](
+        progress.get.map(Scan.finish(_, rules)).map {
+          case Right(content) => verdict.set(Some(content))
+          case Left(reason)   => Abort.fail(BlobError.Rejected(reason))
+        }
+      )
+      result  <- sink(checked.concat(closing))
+      content <- verdict.get.someOrFail(BlobError.StorageFailure("the storage sink did not consume the whole upload"))
     yield (result, content)
 
   /** Verifies `body` without storing it (e.g. an object a client uploaded straight to the store). */
@@ -77,9 +77,11 @@ object ContentIngest:
           .tapChunk { (chunk: Chunk[Span[Byte]]) =>
             received.addAndGet(chunk.foldLeft(0L)(_ + _.size)).map(n => Effects.failWhen(n > size.toBytes)(mismatch(n)))
           }
-          .concat(Stream[Span[Byte], Async & Abort[BlobError]](
-            received.get.map(n => Effects.failWhen(n != size.toBytes)(mismatch(n)))
-          ))
+          .concat(
+            Stream[Span[Byte], Async & Abort[BlobError]](
+              received.get.map(n => Effects.failWhen(n != size.toBytes)(mismatch(n)))
+            )
+          )
           .emit
       }
     )
@@ -103,25 +105,34 @@ object ContentIngest:
         rules.declaredSize.filter(d => size > d.toBytes) match
           case Some(declared) => Left(ContentRejection.SizeMismatch(declared, ByteSize.fromBytes(size)))
           case None if size > rules.maxSize.toBytes => Left(ContentRejection.TooLarge(rules.maxSize))
-          case None =>
+          case None                                 =>
             val next = s.copy(size = size, sha = s.sha.update(bytes))
             s.format match
               case Some(FileFormat.Svg) => bufferSvg(next, bytes, rules)
               case Some(_)              => Right(next)
-              case None =>
+              case None                 =>
                 val buffer = s.buffer ++ Chunk.from(bytes.clone())
                 if buffer.size < FileFormat.SniffBytes then Right(next.copy(buffer = buffer))
                 else
                   detect(buffer, rules).flatMap {
                     case FileFormat.Svg =>
-                      Either.cond(buffer.size.toLong <= rules.maxSvgSize.toBytes, (), ContentRejection.TooLarge(rules.maxSvgSize))
+                      Either
+                        .cond(
+                          buffer.size.toLong <= rules.maxSvgSize.toBytes,
+                          (),
+                          ContentRejection.TooLarge(rules.maxSvgSize)
+                        )
                         .map(_ => next.copy(buffer = buffer, format = Some(FileFormat.Svg)))
                     case other => Right(next.copy(buffer = Chunk.empty, format = Some(other)))
                   }
 
     private def bufferSvg(s: Scan, bytes: Array[Byte], rules: ContentRules): Either[ContentRejection, Scan] =
       val buffer = s.buffer ++ Chunk.from(bytes.clone())
-      Either.cond(buffer.size.toLong <= rules.maxSvgSize.toBytes, s.copy(buffer = buffer), ContentRejection.TooLarge(rules.maxSvgSize))
+      Either.cond(
+        buffer.size.toLong <= rules.maxSvgSize.toBytes,
+        s.copy(buffer = buffer),
+        ContentRejection.TooLarge(rules.maxSvgSize)
+      )
 
     def finish(s: Scan, rules: ContentRules): Either[ContentRejection, VerifiedContent] =
       val size = ByteSize.fromBytes(s.size)
@@ -129,13 +140,15 @@ object ContentIngest:
         _      <- Either.cond(s.size > 0, (), ContentRejection.Empty)
         format <- s.format.fold(detect(s.buffer, rules))(Right(_))
         _      <- rules.declaredSize.filter(_ != size).map(d => ContentRejection.SizeMismatch(d, size)).toLeft(())
-        _      <- (if format == FileFormat.Svg then
-                     Either.cond(s.buffer.size.toLong <= rules.maxSvgSize.toBytes, (), ContentRejection.TooLarge(rules.maxSvgSize))
-                       .flatMap(_ => FileFormat.checkSvgSafety(s.buffer).left.map(ContentRejection.UnsafeContent(_)))
-                   else Right(()))
+        _      <-
+          (if format == FileFormat.Svg then
+             Either
+               .cond(s.buffer.size.toLong <= rules.maxSvgSize.toBytes, (), ContentRejection.TooLarge(rules.maxSvgSize))
+               .flatMap(_ => FileFormat.checkSvgSafety(s.buffer).left.map(ContentRejection.UnsafeContent(_)))
+           else Right(()))
       yield VerifiedContent(format, size, s.sha.digest)
 
     private def detect(head: Chunk[Byte], rules: ContentRules): Either[ContentRejection, FileFormat] =
       FileFormat.sniff(head) match
         case Some(f) if rules.allowedFormats.contains(f) => Right(f)
-        case other                                        => Left(ContentRejection.UnsupportedFormat(other, rules.allowedFormats))
+        case other => Left(ContentRejection.UnsupportedFormat(other, rules.allowedFormats))

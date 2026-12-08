@@ -28,18 +28,18 @@ object AdminRoute:
   def toHash(route: AdminRoute, prefix: String = "#/admin"): String =
     val base = prefix.stripSuffix("/")
     route match
-      case Dashboard             => s"$base/dashboard"
-      case Orders                => s"$base/orders"
-      case OrderDetail(orderId)  => s"$base/orders/${orderId.value}"
-      case Catalog               => s"$base/catalog"
-      case Pricing               => s"$base/pricing"
-      case Customers             => s"$base/customers"
-      case StaffAndSettings      => s"$base/settings"
+      case Dashboard            => s"$base/dashboard"
+      case Orders               => s"$base/orders"
+      case OrderDetail(orderId) => s"$base/orders/${orderId.value}"
+      case Catalog              => s"$base/catalog"
+      case Pricing              => s"$base/pricing"
+      case Customers            => s"$base/customers"
+      case StaffAndSettings     => s"$base/settings"
 
   /** Parses both prefixed (`#/admin/orders/ord-1`) and standalone (`#/orders/ord-1`) hashes. */
   def fromHash(hash: String, requireAdminPrefix: Boolean = false): Option[AdminRoute] =
-    val clean    = hash.stripPrefix("#").stripPrefix("/")
-    val segments = clean.split("/").toList.filter(_.nonEmpty)
+    val clean                      = hash.stripPrefix("#").stripPrefix("/")
+    val segments                   = clean.split("/").toList.filter(_.nonEmpty)
     val rest: Option[List[String]] =
       if requireAdminPrefix then
         segments match
@@ -51,14 +51,14 @@ object AdminRoute:
           case other           => Some(other)
 
     rest.flatMap {
-      case Nil | List("dashboard")     => Some(Dashboard)
-      case List("orders")              => Some(Orders)
-      case List("orders", orderId)     => Some(OrderDetail(OrderId.unsafe(orderId)))
-      case List("catalog")             => Some(Catalog)
-      case List("pricing")             => Some(Pricing)
-      case List("customers")           => Some(Customers)
-      case List("settings")            => Some(StaffAndSettings)
-      case _                           => None
+      case Nil | List("dashboard") => Some(Dashboard)
+      case List("orders")          => Some(Orders)
+      case List("orders", orderId) => Some(OrderDetail(OrderId.unsafe(orderId)))
+      case List("catalog")         => Some(Catalog)
+      case List("pricing")         => Some(Pricing)
+      case List("customers")       => Some(Customers)
+      case List("settings")        => Some(StaffAndSettings)
+      case _                       => None
     }
 
 /** An order-detail drop zone: a prepress fix (new revision) of an order artwork, or the missing artwork of an order
@@ -110,7 +110,7 @@ final class BackofficeState(
     /** Download links of stored artwork files. */
     val blobLinks: BlobLinks,
     /** The order detail's staff artwork uploads (one slot at a time). */
-    val staffUploads: FileUploads[StaffArtworkSlot, StaffArtworkSlot],
+    val staffUploads: FileUploads[StaffArtworkSlot, StaffArtworkSlot]
 ):
 
   /** Waits until background loads (uploads) have finished (tests). */
@@ -136,7 +136,7 @@ final class BackofficeState(
 
   private def withToken[A](f: SessionToken => A < (Abort[BackofficeError] & Async)): Option[A] < Async =
     auth.get.flatMap {
-      case None => None
+      case None            => None
       case Some(staffAuth) =>
         Abort.run[BackofficeError](f(staffAuth.session.token)).flatMap {
           case Result.Success(v) => Some(v)
@@ -152,11 +152,11 @@ final class BackofficeState(
   /** Company registry (ARES) lookup for the customer forms; errors stay in the form (no error banner). */
   def lookupCompany(query: String): RegisteredCompany < (Async & Abort[CompanyLookupError]) =
     auth.get.flatMap {
-      case None => Abort.fail(CompanyLookupError.RegistryUnavailable("not signed in"))
+      case None            => Abort.fail(CompanyLookupError.RegistryUnavailable("not signed in"))
       case Some(staffAuth) =>
         client.lookupCompany(staffAuth.session.token, query).mapAbort {
           case BackofficeError.CompanyLookupFailure(err) => err
-          case other                                    => CompanyLookupError.RegistryUnavailable(other.message)
+          case other                                     => CompanyLookupError.RegistryUnavailable(other.message)
         }
     }
 
@@ -179,33 +179,35 @@ final class BackofficeState(
       _ <- errorBanner.set(None)
       _ <- busy.set(true)
       validated = (EmailAddress(emailRaw.trim).toEither, NonEmptyString(passwordRaw).toEither) match
-                    case (Left(e), _) => Left(e.mkString(", "))
-                    case (_, Left(e)) => Left(e.mkString(", "))
-                    case (Right(em), Right(pw)) => Right((em, pw))
+        case (Left(e), _)           => Left(e.mkString(", "))
+        case (_, Left(e))           => Left(e.mkString(", "))
+        case (Right(em), Right(pw)) => Right((em, pw))
       res <- (validated match
-               case Left(msg) => Kyo.lift(Left(msg): Either[String, StaffAuthResult]): Either[String, StaffAuthResult] < Async
-               case Right((em, pw)) =>
-                 Abort.run[BackofficeError](client.loginStaff(em, pw)).flatMap {
-                   case Result.Success(staffAuth) =>
-                     for
-                       _   <- auth.set(Some(staffAuth))
-                       _   <- onSessionPersist(Some(staffAuth.session.token))
-                       _   <- refreshCurrentRoute
-                       msg <- i18n.now("adm-toast-signed-in", Dict("name" -> staffAuth.employee.displayName.value))
-                       _   <- showToast(msg)
-                     yield Right(staffAuth): Either[String, StaffAuthResult]
-                   case Result.Failure(err) => Kyo.lift(Left(err.message): Either[String, StaffAuthResult])
-                   case Result.Panic(ex)    => Kyo.lift(Left(Option(ex.getMessage).getOrElse("Login error")): Either[String, StaffAuthResult])
-                 })
+        case Left(msg) => Kyo.lift(Left(msg): Either[String, StaffAuthResult]): Either[String, StaffAuthResult] < Async
+        case Right((em, pw)) =>
+          Abort.run[BackofficeError](client.loginStaff(em, pw)).flatMap {
+            case Result.Success(staffAuth) =>
+              for
+                _   <- auth.set(Some(staffAuth))
+                _   <- onSessionPersist(Some(staffAuth.session.token))
+                _   <- refreshCurrentRoute
+                msg <- i18n.now("adm-toast-signed-in", Dict("name" -> staffAuth.employee.displayName.value))
+                _   <- showToast(msg)
+              yield Right(staffAuth): Either[String, StaffAuthResult]
+            case Result.Failure(err) => Kyo.lift(Left(err.message): Either[String, StaffAuthResult])
+            case Result.Panic(ex)    =>
+              Kyo.lift(Left(Option(ex.getMessage).getOrElse("Login error")): Either[String, StaffAuthResult])
+          }
+      )
       _ <- busy.set(false)
     yield res
 
   def logout: Unit < Async =
     for
       curr <- auth.get
-      _ <- curr match
-             case Some(sa) => client.logoutStaff(sa.session.token)
-             case None     => Kyo.unit
+      _    <- curr match
+        case Some(sa) => client.logoutStaff(sa.session.token)
+        case None     => Kyo.unit
       _   <- auth.set(None)
       _   <- onSessionPersist(None)
       _   <- dashboard.set(None)
@@ -239,7 +241,7 @@ final class BackofficeState(
 
   def refreshRoute(r: AdminRoute): Unit < Async =
     auth.get.flatMap {
-      case None => Kyo.unit
+      case None    => Kyo.unit
       case Some(_) =>
         r match
           case AdminRoute.Dashboard            => refreshDashboard
@@ -254,17 +256,17 @@ final class BackofficeState(
   def refreshDashboard: Unit < Async =
     for
       res <- withToken(client.getDashboardSummary)
-      _ <- res match
-             case Some(d) => dashboard.set(Some(d))
-             case None    => Kyo.unit
+      _   <- res match
+        case Some(d) => dashboard.set(Some(d))
+        case None    => Kyo.unit
     yield ()
 
   def refreshOrders: Unit < Async =
     for
       res <- withToken(tok => client.listOrders(tok, OrderFilter()))
-      _ <- res match
-             case Some(list) => orders.set(list)
-             case None       => Kyo.unit
+      _   <- res match
+        case Some(list) => orders.set(list)
+        case None       => Kyo.unit
     yield ()
 
   def refreshOrderDetail(orderId: OrderId): Unit < Async =
@@ -308,9 +310,9 @@ final class BackofficeState(
       _      <- agrOpt.map(agreements.set).getOrElse(Kyo.unit)
       _      <- ordOpt.map(orders.set).getOrElse(Kyo.unit)
       sel    <- selectedCustomer.get
-      _ <- sel match
-             case Some(d) => selectCustomer(d.customer.id)
-             case None    => Kyo.unit
+      _      <- sel match
+        case Some(d) => selectCustomer(d.customer.id)
+        case None    => Kyo.unit
     yield ()
 
   def openCustomerPricing(customerId: CustomerId): Unit < Async =
@@ -329,7 +331,7 @@ final class BackofficeState(
   def refreshStaffAndSettings: Unit < Async =
     for
       curr <- auth.get
-      _ <-
+      _    <-
         if canManage(curr) then
           for
             sOpt <- withToken(client.listStaffMembers)
@@ -344,7 +346,7 @@ final class BackofficeState(
 
   private def applyOrderUpdate(resOpt: Option[OrderView]): Unit < Async =
     resOpt match
-      case None => Kyo.unit
+      case None          => Kyo.unit
       case Some(updated) =>
         for
           _   <- selectedOrder.set(Some(updated))
@@ -396,53 +398,56 @@ final class BackofficeState(
   def approveArtwork(orderId: OrderId, artworkId: ArtworkId, overrideFailures: Boolean): Unit < Async =
     for
       res <- withToken(tok => client.approveArtwork(tok, artworkId, overrideFailures))
-      _ <- res match
-             case Some(_) =>
-               for
-                 _   <- refreshOrderDetail(orderId)
-                 msg <- i18n.now("adm-toast-saved")
-                 _   <- showToast(msg)
-               yield ()
-             case None => Kyo.unit
+      _   <- res match
+        case Some(_) =>
+          for
+            _   <- refreshOrderDetail(orderId)
+            msg <- i18n.now("adm-toast-saved")
+            _   <- showToast(msg)
+          yield ()
+        case None => Kyo.unit
     yield ()
 
   def requestArtworkChanges(orderId: OrderId, artworkId: ArtworkId, notesRaw: String): Unit < Async =
     NonEmptyString(notesRaw.trim).toEither match
-      case Left(_) => errorBanner.set(Some("Please describe the required artwork changes."))
+      case Left(_)      => errorBanner.set(Some("Please describe the required artwork changes."))
       case Right(notes) =>
         for
           res <- withToken(tok => client.requestArtworkChanges(tok, artworkId, notes))
-          _ <- res match
-                 case Some(_) =>
-                   for
-                     _   <- refreshOrderDetail(orderId)
-                     msg <- i18n.now("adm-toast-saved")
-                     _   <- showToast(msg)
-                   yield ()
-                 case None => Kyo.unit
+          _   <- res match
+            case Some(_) =>
+              for
+                _   <- refreshOrderDetail(orderId)
+                msg <- i18n.now("adm-toast-saved")
+                _   <- showToast(msg)
+              yield ()
+            case None => Kyo.unit
         yield ()
 
   def rejectArtwork(orderId: OrderId, artworkId: ArtworkId, reasonRaw: String): Unit < Async =
     NonEmptyString(reasonRaw.trim).toEither match
-      case Left(_) => errorBanner.set(Some("Please provide a rejection reason."))
+      case Left(_)       => errorBanner.set(Some("Please provide a rejection reason."))
       case Right(reason) =>
         for
           res <- withToken(tok => client.rejectArtwork(tok, artworkId, reason))
-          _ <- res match
-                 case Some(_) =>
-                   for
-                     _   <- refreshOrderDetail(orderId)
-                     msg <- i18n.now("adm-toast-saved")
-                     _   <- showToast(msg)
-                   yield ()
-                 case None => Kyo.unit
+          _   <- res match
+            case Some(_) =>
+              for
+                _   <- refreshOrderDetail(orderId)
+                msg <- i18n.now("adm-toast-saved")
+                _   <- showToast(msg)
+              yield ()
+            case None => Kyo.unit
         yield ()
 
   private def staffToken: SessionToken < (Async & Abort[UploadIssue]) =
     auth.get.map(_.map(_.session.token)).someOrFail(UploadIssue.SignInRequired)
 
   /** Claims a finished staff upload for its slot, then refreshes the order. */
-  private def claimStaffUpload(job: UploadJob[StaffArtworkSlot], upload: UploadId): Unit < (Async & Abort[UploadIssue]) =
+  private def claimStaffUpload(
+      job: UploadJob[StaffArtworkSlot],
+      upload: UploadId
+  ): Unit < (Async & Abort[UploadIssue]) =
     def payload(trim: Dimension2D): StaffArtworkUploadPayload =
       val inferred = ArtworkComponents.toUploadPayload(job.file, upload, trim, None)
       StaffArtworkUploadPayload(
@@ -451,31 +456,37 @@ final class BackofficeState(
         bleedMm = inferred.bleedMm,
         colorSpace = inferred.colorSpace,
         pageCount = inferred.pageCount,
-        fontsEmbedded = inferred.fontsEmbedded,
+        fontsEmbedded = inferred.fontsEmbedded
       )
     for
       token   <- staffToken
       orderId <- job.target match
-                   case StaffArtworkSlot.Revision(orderId, artworkId, trim) =>
-                     client.uploadStaffArtworkRevision(token, orderId, artworkId, payload(trim)).mapAbort(BackofficeUploads.issueOf).as(orderId)
-                   case StaffArtworkSlot.Line(orderId, lineIndex, key, trim) =>
-                     client.uploadStaffOrderLineArtwork(token, orderId, lineIndex, key, payload(trim)).mapAbort(BackofficeUploads.issueOf).as(orderId)
-      _       <- refreshOrderDetail(orderId)
-      msg     <- i18n.now("adm-od-artwork-uploaded-toast")
-      _       <- showToast(msg)
+        case StaffArtworkSlot.Revision(orderId, artworkId, trim) =>
+          client
+            .uploadStaffArtworkRevision(token, orderId, artworkId, payload(trim))
+            .mapAbort(BackofficeUploads.issueOf)
+            .as(orderId)
+        case StaffArtworkSlot.Line(orderId, lineIndex, key, trim) =>
+          client
+            .uploadStaffOrderLineArtwork(token, orderId, lineIndex, key, payload(trim))
+            .mapAbort(BackofficeUploads.issueOf)
+            .as(orderId)
+      _   <- refreshOrderDetail(orderId)
+      msg <- i18n.now("adm-od-artwork-uploaded-toast")
+      _   <- showToast(msg)
     yield ()
 
   def rerunArtworkPreflight(orderId: OrderId, artworkId: ArtworkId): Unit < Async =
     for
       res <- withToken(tok => client.rerunArtworkPreflight(tok, orderId, artworkId))
-      _ <- res match
-             case Some(_) =>
-               for
-                 _   <- refreshOrderDetail(orderId)
-                 msg <- i18n.now("adm-od-artwork-preflight-toast")
-                 _   <- showToast(msg)
-               yield ()
-             case None => Kyo.unit
+      _   <- res match
+        case Some(_) =>
+          for
+            _   <- refreshOrderDetail(orderId)
+            msg <- i18n.now("adm-od-artwork-preflight-toast")
+            _   <- showToast(msg)
+          yield ()
+        case None => Kyo.unit
     yield ()
 
   def notifyLinkCopied(url: String): Unit < Async =
@@ -485,7 +496,7 @@ final class BackofficeState(
 
   private def applyCatalogUpdate(resOpt: Option[ProductCatalog], deleted: Boolean = false): Unit < Async =
     resOpt match
-      case None => Kyo.unit
+      case None          => Kyo.unit
       case Some(updated) =>
         for
           _   <- catalog.set(Some(updated))
@@ -527,29 +538,29 @@ final class BackofficeState(
   def upsertRule(rule: CompatibilityRule): Unit < Async =
     for
       res <- withToken(tok => client.upsertRule(tok, rule))
-      _ <- res match
-             case Some(rs) =>
-               for
-                 _   <- ruleset.set(Some(rs))
-                 _   <- onDataMutated()
-                 msg <- i18n.now("adm-toast-saved")
-                 _   <- showToast(msg)
-               yield ()
-             case None => Kyo.unit
+      _   <- res match
+        case Some(rs) =>
+          for
+            _   <- ruleset.set(Some(rs))
+            _   <- onDataMutated()
+            msg <- i18n.now("adm-toast-saved")
+            _   <- showToast(msg)
+          yield ()
+        case None => Kyo.unit
     yield ()
 
   def deleteRule(id: RuleId): Unit < Async =
     for
       res <- withToken(tok => client.deleteRule(tok, id))
-      _ <- res match
-             case Some(rs) =>
-               for
-                 _   <- ruleset.set(Some(rs))
-                 _   <- onDataMutated()
-                 msg <- i18n.now("adm-toast-deleted")
-                 _   <- showToast(msg)
-               yield ()
-             case None => Kyo.unit
+      _   <- res match
+        case Some(rs) =>
+          for
+            _   <- ruleset.set(Some(rs))
+            _   <- onDataMutated()
+            msg <- i18n.now("adm-toast-deleted")
+            _   <- showToast(msg)
+          yield ()
+        case None => Kyo.unit
     yield ()
 
   // ── Pricing Mutations & Simulation ─────────────────────────────────────────
@@ -560,57 +571,57 @@ final class BackofficeState(
   def savePromoCode(promo: PromoCode): Unit < Async =
     for
       res <- withToken(tok => client.savePromoCode(tok, promo))
-      _ <- res match
-             case Some(_) =>
-               for
-                 _   <- refreshPricing
-                 _   <- onDataMutated()
-                 msg <- i18n.now("adm-toast-saved")
-                 _   <- showToast(msg)
-               yield ()
-             case None => Kyo.unit
+      _   <- res match
+        case Some(_) =>
+          for
+            _   <- refreshPricing
+            _   <- onDataMutated()
+            msg <- i18n.now("adm-toast-saved")
+            _   <- showToast(msg)
+          yield ()
+        case None => Kyo.unit
     yield ()
 
   def togglePromoActive(id: DiscountCodeId, active: Boolean): Unit < Async =
     for
       res <- withToken(tok => client.setPromoCodeActive(tok, id, active))
-      _ <- res match
-             case Some(_) =>
-               for
-                 _   <- refreshPricing
-                 _   <- onDataMutated()
-                 msg <- i18n.now("adm-toast-saved")
-                 _   <- showToast(msg)
-               yield ()
-             case None => Kyo.unit
+      _   <- res match
+        case Some(_) =>
+          for
+            _   <- refreshPricing
+            _   <- onDataMutated()
+            msg <- i18n.now("adm-toast-saved")
+            _   <- showToast(msg)
+          yield ()
+        case None => Kyo.unit
     yield ()
 
   def deletePromoCode(id: DiscountCodeId): Unit < Async =
     for
       res <- withToken(tok => client.deletePromoCode(tok, id))
-      _ <- res match
-             case Some(_) =>
-               for
-                 _   <- refreshPricing
-                 _   <- onDataMutated()
-                 msg <- i18n.now("adm-toast-deleted")
-                 _   <- showToast(msg)
-               yield ()
-             case None => Kyo.unit
+      _   <- res match
+        case Some(_) =>
+          for
+            _   <- refreshPricing
+            _   <- onDataMutated()
+            msg <- i18n.now("adm-toast-deleted")
+            _   <- showToast(msg)
+          yield ()
+        case None => Kyo.unit
     yield ()
 
   def saveAgreement(agr: CustomerPriceAgreement): Unit < Async =
     for
       res <- withToken(tok => client.saveAgreement(tok, agr))
-      _ <- res match
-             case Some(_) =>
-               for
-                 _   <- refreshPricing
-                 _   <- onDataMutated()
-                 msg <- i18n.now("adm-toast-saved")
-                 _   <- showToast(msg)
-               yield ()
-             case None => Kyo.unit
+      _   <- res match
+        case Some(_) =>
+          for
+            _   <- refreshPricing
+            _   <- onDataMutated()
+            msg <- i18n.now("adm-toast-saved")
+            _   <- showToast(msg)
+          yield ()
+        case None => Kyo.unit
     yield ()
 
   /** Saves `agr`; when it replaces an agreement with a different target/currency (re-targeted in the
@@ -619,60 +630,60 @@ final class BackofficeState(
   def replaceAgreement(previous: Option[(AgreementTarget, Currency)], agr: CustomerPriceAgreement): Boolean < Async =
     for
       res <- withToken(tok => client.saveAgreement(tok, agr))
-      ok <- res match
-              case Some(_) =>
-                val stale = previous.filter((t, c) => t != agr.target || c != agr.currency)
-                for
-                  _   <- stale match
-                           case Some((t, c)) => withToken(tok => client.deleteAgreement(tok, t, c)).unit
-                           case None         => Kyo.unit
-                  _   <- refreshPricing
-                  _   <- onDataMutated()
-                  msg <- i18n.now("adm-toast-saved")
-                  _   <- showToast(msg)
-                yield true
-              case None => Kyo.lift(false)
+      ok  <- res match
+        case Some(_) =>
+          val stale = previous.filter((t, c) => t != agr.target || c != agr.currency)
+          for
+            _ <- stale match
+              case Some((t, c)) => withToken(tok => client.deleteAgreement(tok, t, c)).unit
+              case None         => Kyo.unit
+            _   <- refreshPricing
+            _   <- onDataMutated()
+            msg <- i18n.now("adm-toast-saved")
+            _   <- showToast(msg)
+          yield true
+        case None => Kyo.lift(false)
     yield ok
 
   def deleteAgreement(target: AgreementTarget, currency: Currency): Unit < Async =
     for
       res <- withToken(tok => client.deleteAgreement(tok, target, currency))
-      _ <- res match
-             case Some(_) =>
-               for
-                 _   <- refreshPricing
-                 _   <- onDataMutated()
-                 msg <- i18n.now("adm-toast-deleted")
-                 _   <- showToast(msg)
-               yield ()
-             case None => Kyo.unit
+      _   <- res match
+        case Some(_) =>
+          for
+            _   <- refreshPricing
+            _   <- onDataMutated()
+            msg <- i18n.now("adm-toast-deleted")
+            _   <- showToast(msg)
+          yield ()
+        case None => Kyo.unit
     yield ()
 
   def savePricelist(pl: Pricelist): Unit < Async =
     for
       res <- withToken(tok => client.savePricelist(tok, pl))
-      _ <- res match
-             case Some(_) =>
-               for
-                 _   <- refreshPricing
-                 _   <- onDataMutated()
-                 msg <- i18n.now("adm-toast-saved")
-                 _   <- showToast(msg)
-               yield ()
-             case None => Kyo.unit
+      _   <- res match
+        case Some(_) =>
+          for
+            _   <- refreshPricing
+            _   <- onDataMutated()
+            msg <- i18n.now("adm-toast-saved")
+            _   <- showToast(msg)
+          yield ()
+        case None => Kyo.unit
     yield ()
 
   def saveCostSheet(sheet: ProductionCostSheet): Unit < Async =
     for
       res <- withToken(tok => client.saveCostSheet(tok, sheet))
-      _ <- res match
-             case Some(_) =>
-               for
-                 _   <- refreshPricing
-                 msg <- i18n.now("adm-toast-saved")
-                 _   <- showToast(msg)
-               yield ()
-             case None => Kyo.unit
+      _   <- res match
+        case Some(_) =>
+          for
+            _   <- refreshPricing
+            msg <- i18n.now("adm-toast-saved")
+            _   <- showToast(msg)
+          yield ()
+        case None => Kyo.unit
     yield ()
 
   // ── Customer Mutations ─────────────────────────────────────────────────────
@@ -689,7 +700,7 @@ final class BackofficeState(
 
   /** Runs a customer mutation; on success refreshes lists + detail and returns `true` (editors close only then). */
   private def customerMutation(id: CustomerId)(
-      f: SessionToken => CustomerView < (Abort[BackofficeError] & Async),
+      f: SessionToken => CustomerView < (Abort[BackofficeError] & Async)
   ): Boolean < Async =
     withToken(f).flatMap {
       case Some(_) => afterCustomerMutation(id).andThen(true)
@@ -744,14 +755,14 @@ final class BackofficeState(
   def createStaffMember(cmd: CreateStaffCmd): Unit < Async =
     for
       res <- withToken(tok => client.createStaffMember(tok, cmd))
-      _ <- res match
-             case Some(_) =>
-               for
-                 _   <- refreshStaffAndSettings
-                 msg <- i18n.now("adm-toast-saved")
-                 _   <- showToast(msg)
-               yield ()
-             case None => Kyo.unit
+      _   <- res match
+        case Some(_) =>
+          for
+            _   <- refreshStaffAndSettings
+            msg <- i18n.now("adm-toast-saved")
+            _   <- showToast(msg)
+          yield ()
+        case None => Kyo.unit
     yield ()
 
   def updateStaffRoles(id: EmployeeId, roles: Set[EmployeeRole]): Unit < Async =
@@ -759,97 +770,97 @@ final class BackofficeState(
     else
       for
         res <- withToken(tok => client.updateStaffRoles(tok, id, roles))
-        _ <- res match
-               case Some(_) =>
-                 for
-                   _   <- refreshStaffAndSettings
-                   msg <- i18n.now("adm-toast-saved")
-                   _   <- showToast(msg)
-                 yield ()
-               case None => Kyo.unit
+        _   <- res match
+          case Some(_) =>
+            for
+              _   <- refreshStaffAndSettings
+              msg <- i18n.now("adm-toast-saved")
+              _   <- showToast(msg)
+            yield ()
+          case None => Kyo.unit
       yield ()
 
   def setStaffActive(id: EmployeeId, active: Boolean): Unit < Async =
     for
       res <- withToken(tok => client.setStaffActive(tok, id, active))
-      _ <- res match
-             case Some(_) =>
-               for
-                 _   <- refreshStaffAndSettings
-                 msg <- i18n.now("adm-toast-saved")
-                 _   <- showToast(msg)
-               yield ()
-             case None => Kyo.unit
+      _   <- res match
+        case Some(_) =>
+          for
+            _   <- refreshStaffAndSettings
+            msg <- i18n.now("adm-toast-saved")
+            _   <- showToast(msg)
+          yield ()
+        case None => Kyo.unit
     yield ()
 
   def upsertPickupLocation(loc: ShopPickupLocation): Unit < Async =
     for
       res <- withToken(tok => client.upsertPickupLocation(tok, loc))
-      _ <- res match
-             case Some(_) =>
-               for
-                 _   <- refreshStaffAndSettings
-                 _   <- onDataMutated()
-                 msg <- i18n.now("adm-toast-saved")
-                 _   <- showToast(msg)
-               yield ()
-             case None => Kyo.unit
+      _   <- res match
+        case Some(_) =>
+          for
+            _   <- refreshStaffAndSettings
+            _   <- onDataMutated()
+            msg <- i18n.now("adm-toast-saved")
+            _   <- showToast(msg)
+          yield ()
+        case None => Kyo.unit
     yield ()
 
   def deletePickupLocation(id: DeliveryOptionId): Unit < Async =
     for
       res <- withToken(tok => client.deletePickupLocation(tok, id))
-      _ <- res match
-             case Some(_) =>
-               for
-                 _   <- refreshStaffAndSettings
-                 _   <- onDataMutated()
-                 msg <- i18n.now("adm-toast-deleted")
-                 _   <- showToast(msg)
-               yield ()
-             case None => Kyo.unit
+      _   <- res match
+        case Some(_) =>
+          for
+            _   <- refreshStaffAndSettings
+            _   <- onDataMutated()
+            msg <- i18n.now("adm-toast-deleted")
+            _   <- showToast(msg)
+          yield ()
+        case None => Kyo.unit
     yield ()
 
   def upsertCourierOption(opt: CourierServiceOption): Unit < Async =
     for
       res <- withToken(tok => client.upsertCourierOption(tok, opt))
-      _ <- res match
-             case Some(_) =>
-               for
-                 _   <- refreshStaffAndSettings
-                 _   <- onDataMutated()
-                 msg <- i18n.now("adm-toast-saved")
-                 _   <- showToast(msg)
-               yield ()
-             case None => Kyo.unit
+      _   <- res match
+        case Some(_) =>
+          for
+            _   <- refreshStaffAndSettings
+            _   <- onDataMutated()
+            msg <- i18n.now("adm-toast-saved")
+            _   <- showToast(msg)
+          yield ()
+        case None => Kyo.unit
     yield ()
 
   def deleteCourierOption(currency: Currency, id: DeliveryOptionId): Unit < Async =
     for
       res <- withToken(tok => client.deleteCourierOption(tok, currency, id))
-      _ <- res match
-             case Some(_) =>
-               for
-                 _   <- refreshStaffAndSettings
-                 _   <- onDataMutated()
-                 msg <- i18n.now("adm-toast-deleted")
-                 _   <- showToast(msg)
-               yield ()
-             case None => Kyo.unit
+      _   <- res match
+        case Some(_) =>
+          for
+            _   <- refreshStaffAndSettings
+            _   <- onDataMutated()
+            msg <- i18n.now("adm-toast-deleted")
+            _   <- showToast(msg)
+          yield ()
+        case None => Kyo.unit
     yield ()
 
   def upsertBankAccount(currency: Currency, account: BankAccountConfig): Unit < Async =
     for
       res <- withToken(tok => client.upsertBankAccount(tok, currency, account))
-      _ <- res match
-             case Some(_) =>
-               for
-                 _   <- refreshStaffAndSettings
-                 _   <- onDataMutated()
-                 msg <- i18n.now("adm-toast-saved")
-                 _   <- showToast(msg)
-               yield ()
-             case None => Kyo.unit
+      _   <- res match
+        case Some(_) =>
+          for
+            _   <- refreshStaffAndSettings
+            _   <- onDataMutated()
+            msg <- i18n.now("adm-toast-saved")
+            _   <- showToast(msg)
+          yield ()
+        case None => Kyo.unit
     yield ()
 
 object BackofficeState:
@@ -869,20 +880,20 @@ object BackofficeState:
         * into the storefront: staff data then loads on the first `navigate` into `#/admin` instead of delaying
         * the storefront's first paint.
         */
-      loadRouteData: Boolean = true,
+      loadRouteData: Boolean = true
   )(
       /** Sends picked files to the backoffice (in-process for the static demo, HTTP against the API server). */
       uploads: UploadTransport,
-      blobLinks: BlobLinks,
+      blobLinks: BlobLinks
   )(using Frame): BackofficeState < (Async & Scope) =
     for
       themeCtl    <- theme.fold(mpbuilder.ui.theme.ThemeController.init())(t => Sync.defer(t))
       routeRef    <- Signal.initRef[AdminRoute](initialRoute)
       resumedAuth <- resumeSession(client, savedSession)
       _           <- (savedSession, resumedAuth) match
-                       case (Some(_), None) => onSessionPersist(None)
-                       case (_, Some(sa))   => onSessionPersist(Some(sa.session.token))
-                       case (None, None)    => Kyo.unit
+        case (Some(_), None) => onSessionPersist(None)
+        case (_, Some(sa))   => onSessionPersist(Some(sa.session.token))
+        case (None, None)    => Kyo.unit
       authRef     <- Signal.initRef[Option[StaffAuthResult]](resumedAuth)
       dashRef     <- Signal.initRef[Option[BackofficeDashboardSummary]](None)
       ordersRef   <- Signal.initRef[List[OrderView]](Nil)
@@ -911,54 +922,56 @@ object BackofficeState:
       toastRef    <- ToastState.init()
       errRef      <- Signal.initRef[Option[String]](None)
       busyRef     <- Signal.initRef(false)
-      state        = new BackofficeState(
-                       client,
-                       i18n,
-                       routeRef,
-                       authRef,
-                       dashRef,
-                       ordersRef,
-                       ordFiltRef,
-                       ordSearch,
-                       selOrdRef,
-                       selArtRef,
-                       artPrevH,
-                       catRef,
-                       rulesRef,
-                       plRef,
-                       agrRef,
-                       promoRef,
-                       costRef,
-                       custRef,
-                       custFiltRef,
-                       custSearch,
-                       selCustRef,
-                       staffRef,
-                       delivRef,
-                       priTabRef,
-                       priCustRef,
-                       mobNavRef,
-                       toastRef,
-                       errRef,
-                       busyRef,
-                       onRouteChange,
-                       onLanguagePersist,
-                       onDataMutated,
-                       onSessionPersist,
-                       themeCtl,
-                       loaders,
-                       blobLinks,
-                       staffUps,
-                     )
-      _ <- staffUps.run(loaders, uploads)(state.staffToken)((job, id) => I18n.let(i18n.handle)(state.claimStaffUpload(job, id)))
+      state = new BackofficeState(
+        client,
+        i18n,
+        routeRef,
+        authRef,
+        dashRef,
+        ordersRef,
+        ordFiltRef,
+        ordSearch,
+        selOrdRef,
+        selArtRef,
+        artPrevH,
+        catRef,
+        rulesRef,
+        plRef,
+        agrRef,
+        promoRef,
+        costRef,
+        custRef,
+        custFiltRef,
+        custSearch,
+        selCustRef,
+        staffRef,
+        delivRef,
+        priTabRef,
+        priCustRef,
+        mobNavRef,
+        toastRef,
+        errRef,
+        busyRef,
+        onRouteChange,
+        onLanguagePersist,
+        onDataMutated,
+        onSessionPersist,
+        themeCtl,
+        loaders,
+        blobLinks,
+        staffUps
+      )
+      _ <- staffUps.run(loaders, uploads)(state.staffToken)((job, id) =>
+        I18n.let(i18n.handle)(state.claimStaffUpload(job, id))
+      )
       _ <- resumedAuth match
-             case Some(_) if loadRouteData => state.refreshCurrentRoute
-             case _                        => Kyo.unit
+        case Some(_) if loadRouteData => state.refreshCurrentRoute
+        case _                        => Kyo.unit
     yield state
 
   private def resumeSession(client: BackofficeClient, saved: Option[SessionToken]): Option[StaffAuthResult] < Async =
     saved match
-      case None => None
+      case None        => None
       case Some(token) =>
         Abort.run[BackofficeError](client.validateStaffSession(token)).map {
           case Result.Success(sa) => Some(sa)

@@ -31,7 +31,7 @@ object OrderIntakeView:
     OrderStatusKind.Dispatched,
     OrderStatusKind.OnHold,
     OrderStatusKind.Completed,
-    OrderStatusKind.Cancelled,
+    OrderStatusKind.Cancelled
   )
 
   private def statusKindLabel(kind: OrderStatusKind, lang: Language): String =
@@ -53,10 +53,10 @@ object OrderIntakeView:
 
   def render(state: BackofficeState): UI < Sync =
     for
-      tableState       <- DataTable.makeState[OrderId](
-                            defaultSort = Some(DataTable.SortSpec("number", ascending = false)),
-                            pageSize = 10,
-                          )
+      tableState <- DataTable.makeState[OrderId](
+        defaultSort = Some(DataTable.SortSpec("number", ascending = false)),
+        pageSize = 10
+      )
       embeddedDetailUI <- OrderDetailView.render(state, embedded = true)
     yield
       val combined = state.orders.combineLatest(state.i18n.language)
@@ -72,8 +72,8 @@ object OrderIntakeView:
             cell = ord =>
               div.style(Style.column.gap(2.px))(
                 span(ord.orderNumber.value).style(Style.fontWeight(FontWeight.w800).color(ink)),
-                span(formatInstant(ord.placedAt)).style(smallText),
-              ),
+                span(formatInstant(ord.placedAt)).style(smallText)
+              )
           ),
           DataTable.Column[OrderView](
             id = "customer",
@@ -83,8 +83,8 @@ object OrderIntakeView:
               div.style(Style.column.gap(2.px))(
                 span(ord.customer.companyName.map(_.value).getOrElse(ord.customer.fullName.value))
                   .style(Style.fontWeight(FontWeight.w600).color(ink)),
-                span(ord.customer.email.value).style(smallText),
-              ),
+                span(ord.customer.email.value).style(smallText)
+              )
           ),
           DataTable.Column[OrderView](
             id = "deadline",
@@ -94,16 +94,16 @@ object OrderIntakeView:
               div.style(Style.column.gap(3.px))(
                 div.style(rowXs.flexWrap(FlexWrap.wrap))(
                   priorityBadge(ord.priority, lang),
-                  if ord.hasMixedSpeeds then badge(if isCs then "Smíšené" else "Mixed", BadgeTone.Amber) else UI.empty,
+                  if ord.hasMixedSpeeds then badge(if isCs then "Smíšené" else "Mixed", BadgeTone.Amber) else UI.empty
                 ),
-                span(formatInstant(ord.calculatedDeadline)).style(smallText.fontWeight(FontWeight.w600)),
-              ),
+                span(formatInstant(ord.calculatedDeadline)).style(smallText.fontWeight(FontWeight.w600))
+              )
           ),
           DataTable.Column[OrderView](
             id = "status",
             header = if isCs then "Stav příjmu" else "Intake Status",
             sortKey = Some(o => orderStatusLabel(o.status, lang)),
-            cell = ord => badge(orderStatusLabel(ord.status, lang), orderStatusTone(ord.status)),
+            cell = ord => badge(orderStatusLabel(ord.status, lang), orderStatusTone(ord.status))
           ),
           DataTable.Column[OrderView](
             id = "payment",
@@ -112,25 +112,28 @@ object OrderIntakeView:
             cell = ord =>
               div.style(Style.column.gap(2.px))(
                 paymentStatusBadge(ord.payment.status, lang),
-                span(paymentMethodLabel(ord.payment.method, lang)).style(smallText),
-              ),
+                span(paymentMethodLabel(ord.payment.method, lang)).style(smallText)
+              )
           ),
           DataTable.Column[OrderView](
             id = "items",
             header = if isCs then "Položky" else "Items",
             numericSortKey = Some(o => BigDecimal(o.lines.size)),
             cell = ord =>
-              val lineSummary = ord.lines.toList.map(l => s"${l.product.categoryName(lang)} ×${l.runQuantity.value}").mkString(", ")
-              val withNotes   = linesWithInstructions(ord)
+              val lineSummary =
+                ord.lines.toList.map(l => s"${l.product.categoryName(lang)} ×${l.runQuantity.value}").mkString(", ")
+              val withNotes = linesWithInstructions(ord)
               div.style(Style.column.gap(3.px))(
                 span(lineSummary).style(Style.fontSize(12.px).color(inkSecondary)),
                 if withNotes > 0 then
                   val label =
                     if isCs then s"Pokyny zákazníka · $withNotes"
                     else s"Customer instructions · $withNotes"
-                  div.cssClass("mp-intake-instructions").style(Style.alignSelf(Alignment.start))(badge(label, BadgeTone.Amber))
-                else UI.empty,
-              ),
+                  div
+                    .cssClass("mp-intake-instructions")
+                    .style(Style.alignSelf(Alignment.start))(badge(label, BadgeTone.Amber))
+                else UI.empty
+              )
           ),
           DataTable.Column[OrderView](
             id = "total",
@@ -139,8 +142,8 @@ object OrderIntakeView:
             alignRight = true,
             cell = ord =>
               span(formatMoney(ord.totals.grandTotalGross, ord.totals.currency, lang))
-                .style(Style.fontWeight(FontWeight.w800).color(ink)),
-          ),
+                .style(Style.fontWeight(FontWeight.w800).color(ink))
+          )
         )
 
         val filterGroups: List[DataTable.FilterGroup[OrderView]] = List(
@@ -149,32 +152,52 @@ object OrderIntakeView:
             label = if isCs then "Stav příjmu" else "Intake Status",
             options = queueStatuses.map { kind =>
               DataTable.FilterOption[OrderView](kind.toString, statusKindLabel(kind, lang), _.status.kind == kind)
-            },
+            }
           ),
           DataTable.FilterGroup[OrderView](
             id = "payment",
             label = if isCs then "Stav platby" else "Payment Status",
             options = List(
-              DataTable.FilterOption[OrderView]("Paid", if isCs then "Zaplaceno" else "Paid", _.payment.status == PaymentStatus.Confirmed),
-              DataTable.FilterOption[OrderView]("Unpaid", if isCs then "Nezaplaceno" else "Unpaid", o => o.payment.status == PaymentStatus.Pending || o.payment.status == PaymentStatus.Authorized),
-              DataTable.FilterOption[OrderView]("Failed", if isCs then "Selhalo" else "Failed", _.payment.status == PaymentStatus.Failed),
-            ),
+              DataTable.FilterOption[OrderView](
+                "Paid",
+                if isCs then "Zaplaceno" else "Paid",
+                _.payment.status == PaymentStatus.Confirmed
+              ),
+              DataTable.FilterOption[OrderView](
+                "Unpaid",
+                if isCs then "Nezaplaceno" else "Unpaid",
+                o => o.payment.status == PaymentStatus.Pending || o.payment.status == PaymentStatus.Authorized
+              ),
+              DataTable.FilterOption[OrderView](
+                "Failed",
+                if isCs then "Selhalo" else "Failed",
+                _.payment.status == PaymentStatus.Failed
+              )
+            )
           ),
           DataTable.FilterGroup[OrderView](
             id = "priority",
             label = if isCs then "Priorita" else "Priority",
             options = OrderPriority.values.toList.map { pr =>
               DataTable.FilterOption[OrderView](pr.toString, priorityLabel(pr, lang), _.priority == pr)
-            },
+            }
           ),
           DataTable.FilterGroup[OrderView](
             id = "instructions",
             label = if isCs then "Pokyny zákazníka" else "Customer instructions",
             options = List(
-              DataTable.FilterOption[OrderView]("With", if isCs then "S pokyny" else "With instructions", linesWithInstructions(_) > 0),
-              DataTable.FilterOption[OrderView]("Without", if isCs then "Bez pokynů" else "Without instructions", linesWithInstructions(_) == 0),
-            ),
-          ),
+              DataTable.FilterOption[OrderView](
+                "With",
+                if isCs then "S pokyny" else "With instructions",
+                linesWithInstructions(_) > 0
+              ),
+              DataTable.FilterOption[OrderView](
+                "Without",
+                if isCs then "Bez pokynů" else "Without instructions",
+                linesWithInstructions(_) == 0
+              )
+            )
+          )
         )
 
         DataTable.render[OrderView, OrderId](
@@ -184,7 +207,8 @@ object OrderIntakeView:
           rowKey = _.id,
           columns = columns,
           state = tableState,
-          searchPlaceholder = if isCs then "Hledat číslo objednávky, zákazníka, firmu, e-mail nebo pokyny..." else "Search order #, customer, company, email, or instructions...",
+          searchPlaceholder = if isCs then "Hledat číslo objednávky, zákazníka, firmu, e-mail nebo pokyny..."
+          else "Search order #, customer, company, email, or instructions...",
           matchesSearch = (ord, q) =>
             ord.orderNumber.value.toLowerCase.contains(q) ||
               ord.customer.fullName.value.toLowerCase.contains(q) ||
@@ -196,8 +220,11 @@ object OrderIntakeView:
           renderDetail = Some(_ => embeddedDetailUI),
           detailTitle = Some(ord => s"${if isCs then "Objednávka" else "Order"} · ${ord.orderNumber.value}"),
           onOpenFullScreen = Some(ord => state.navigate(AdminRoute.OrderDetail(ord.id))),
-          headerExtra = button.cssClass("mp-btn mp-btn-secondary mp-btn-sm").onClick(state.refreshOrders)(state.i18n.t("adm-refresh")),
-          emptyMessage = if isCs then "Aktuálním filtrům neodpovídají žádné objednávky." else "No orders match the current filters.",
-          lang = lang,
+          headerExtra = button
+            .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
+            .onClick(state.refreshOrders)(state.i18n.t("adm-refresh")),
+          emptyMessage =
+            if isCs then "Aktuálním filtrům neodpovídají žádné objednávky." else "No orders match the current filters.",
+          lang = lang
         )
       }

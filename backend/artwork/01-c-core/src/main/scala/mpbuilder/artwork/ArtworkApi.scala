@@ -27,7 +27,7 @@ final case class StoredFile(key: BlobKey, format: FileFormat, size: ByteSize, sh
 final case class AssetFileMetadata(
     fileName: NonEmptyString,
     original: StoredFile,
-    preview: Option[StoredFile] = None,
+    preview: Option[StoredFile] = None
 ):
   /** What to show as a thumbnail: the dedicated preview, else the original itself. */
   def previewOrOriginal: StoredFile = preview.getOrElse(original)
@@ -42,7 +42,7 @@ final case class ExtractedFileSpecs(
     colorSpace: ColorSpace,
     pageCount: Int,
     fontsEmbedded: Boolean,
-    hasUnflattenedTransparency: Boolean = false,
+    hasUnflattenedTransparency: Boolean = false
 )
 
 /** Print-readiness contract owned by `artwork` (decoupled from `catalog` via ACL translation). */
@@ -53,7 +53,7 @@ final case class PreflightRequirement(
     minResolutionDpi: Int = 300,
     expectedPageCount: Option[Int] = None,
     allowedColorSpaces: Set[ColorSpace] = Set(ColorSpace.CMYK, ColorSpace.Grayscale, ColorSpace.CMYKWithSpot),
-    requireEmbeddedFonts: Boolean = true,
+    requireEmbeddedFonts: Boolean = true
 )
 
 enum PreflightCheckKind:
@@ -66,12 +66,12 @@ enum CheckOutcome:
 
 final case class PreflightCheckResult(
     kind: PreflightCheckKind,
-    outcome: CheckOutcome,
+    outcome: CheckOutcome
 )
 
 final case class PreflightReport(
     checks: List[PreflightCheckResult],
-    evaluatedAt: Instant,
+    evaluatedAt: Instant
 ):
   def hasFailures: Boolean = checks.exists(_.outcome.isInstanceOf[CheckOutcome.Failed])
   def hasWarnings: Boolean = !hasFailures && checks.exists(_.outcome.isInstanceOf[CheckOutcome.Warning])
@@ -90,7 +90,7 @@ final case class ArtworkRevision(
     file: AssetFileMetadata,
     extractedSpecs: ExtractedFileSpecs,
     preflight: Option[PreflightReport],
-    uploadedAt: Instant,
+    uploadedAt: Instant
 )
 
 final case class ArtworkSubmissionView(
@@ -102,7 +102,7 @@ final case class ArtworkSubmissionView(
     latestRevision: ArtworkRevision,
     revisionCount: Int,
     revisions: List[ArtworkRevision] = Nil,
-    createdAt: Instant = Instant.EPOCH,
+    createdAt: Instant = Instant.EPOCH
 ):
   def allRevisions: List[ArtworkRevision] =
     if revisions.nonEmpty then revisions else List(latestRevision)
@@ -111,8 +111,10 @@ final case class ArtworkSubmissionView(
 enum Uploader derives CanEqual:
   /** Guests and individual customers. */
   case Standard
+
   /** Active business / agency customers. */
   case B2b
+
   /** Prepress staff: the largest file limit, no revision cap. */
   case Staff
 
@@ -150,6 +152,7 @@ enum UploadOwner derives CanEqual:
 enum UploadPurpose derives CanEqual:
   /** The print file itself. */
   case Original
+
   /** A lightweight image shown instead of the original in lists and thumbnails. */
   case Preview
 
@@ -159,7 +162,7 @@ final case class BeginUploadCmd(
     purpose: UploadPurpose,
     fileName: NonEmptyString,
     size: ByteSize,
-    uploader: Uploader,
+    uploader: Uploader
 )
 
 /** Zero-based number of one part of a staged upload sent through the API ([[UploadTarget.ThroughApi]]). */
@@ -178,8 +181,8 @@ object PartNumber:
   def below(count: Int): List[PartNumber] = List.range(0, count)
 
   extension (p: PartNumber)
-    def value: Int        = p
-    def next: PartNumber  = p + 1
+    def value: Int       = p
+    def next: PartNumber = p + 1
 
   given CanEqual[PartNumber, PartNumber] = CanEqual.derived
 
@@ -210,6 +213,7 @@ enum UploadTarget derives CanEqual:
     * the ticket's id — the domain knows no URLs). Parts bound every request body, whatever the file size.
     */
   case ThroughApi(partSize: ByteSize)
+
   /** Straight to the blob store with a pre-authorised request; verified when the upload is claimed. */
   case Direct(request: PresignedRequest)
 
@@ -223,6 +227,7 @@ final case class ReceivedUpload(id: UploadId, fileName: NonEmptyString, content:
 enum UploadProgress derives CanEqual:
   /** The part was stored; `next` is the part to send next. */
   case PartStored(id: UploadId, next: PartNumber)
+
   /** That was the last part: the whole file was assembled and verified. */
   case Complete(upload: ReceivedUpload)
 
@@ -251,7 +256,7 @@ final case class UploadArtworkCmd(
     uploader: Uploader,
     /** Who claims the staged uploads; must be their owner. */
     uploadedBy: UploadOwner,
-    versionIndex: Int = 1,
+    versionIndex: Int = 1
 )
 
 final case class UploadRevisionCmd(
@@ -261,12 +266,11 @@ final case class UploadRevisionCmd(
     requirement: Option[PreflightRequirement],
     uploader: Uploader,
     /** Who claims the staged uploads; must be their owner. */
-    uploadedBy: UploadOwner,
+    uploadedBy: UploadOwner
 )
 
 enum ArtworkError(val message: String):
-  case NotFound(id: ArtworkId)
-      extends ArtworkError(s"Artwork '${id.value}' not found")
+  case NotFound(id: ArtworkId) extends ArtworkError(s"Artwork '${id.value}' not found")
   case InvalidVersionIndex(versionIndex: Int)
       extends ArtworkError(s"Artwork version index must be >= 1, got $versionIndex")
   case CannotApproveFailedPreflight(id: ArtworkId)
@@ -279,37 +283,42 @@ enum ArtworkError(val message: String):
       extends ArtworkError(s"Artwork '${id.value}' already has the maximum of $max revisions")
   case NotADraft(id: ArtworkId, owner: ArtworkOwner)
       extends ArtworkError(s"Artwork '${id.value}' is no longer a draft (owner: $owner)")
+
   /** The bytes break the storage policy (empty, too large, size mismatch, format, unsafe content). */
-  case FileRejected(reason: ContentRejection)
-      extends ArtworkError(reason.message)
+  case FileRejected(reason: ContentRejection) extends ArtworkError(reason.message)
+
   /** The announced size is over the uploader's limit (refused before any byte is sent). */
   case FileTooLarge(size: ByteSize, max: ByteSize)
       extends ArtworkError(s"The file is ${size.show}, more than the maximum of ${max.show}")
+
   /** No such upload — also when the caller does not own it, so that its existence is not revealed. */
-  case UploadNotFound(id: UploadId)
-      extends ArtworkError(s"Upload '${id.value}' not found")
+  case UploadNotFound(id: UploadId) extends ArtworkError(s"Upload '${id.value}' not found")
   case UploadExpired(id: UploadId)
       extends ArtworkError(s"Upload '${id.value}' has expired; please upload the file again")
+
   /** The upload's bytes have not arrived (yet). */
-  case UploadNotReceived(id: UploadId)
-      extends ArtworkError(s"The file of upload '${id.value}' has not been received")
+  case UploadNotReceived(id: UploadId) extends ArtworkError(s"The file of upload '${id.value}' has not been received")
   case UploadAlreadyReceived(id: UploadId)
       extends ArtworkError(s"The file of upload '${id.value}' was already received")
+
   /** A part was sent through the API for an upload whose bytes go straight to the store. */
   case UploadTransferMismatch(id: UploadId)
       extends ArtworkError(s"Upload '${id.value}' is sent straight to the file store, not through the API")
+
   /** The owner already has the maximum number of open (unclaimed, unexpired) uploads. */
   case TooManyOpenUploads(max: Int)
       extends ArtworkError(s"Too many uploads in progress (at most $max); finish or wait for some of them first")
+
   /** Parts are accepted in order: `expected` next, or a retry of the one before it. */
   case UnexpectedPart(id: UploadId, part: PartNumber, expected: PartNumber)
       extends ArtworkError(s"Upload '${id.value}' expects part ${expected.value} next, not part ${part.value}")
+
   /** The upload was announced for another purpose (e.g. an original sent as preview). */
   case UploadPurposeMismatch(id: UploadId, expected: UploadPurpose)
       extends ArtworkError(s"Upload '${id.value}' is not a ${expected.toString.toLowerCase} file")
+
   /** The blob store failed (not the client's fault; retrying may help). */
-  case StorageUnavailable(detail: String)
-      extends ArtworkError(s"File storage is unavailable: $detail")
+  case StorageUnavailable(detail: String) extends ArtworkError(s"File storage is unavailable: $detail")
 
 // ── Storage Policy (configuration) ──────────────────────────────────────────
 
@@ -318,7 +327,7 @@ final case class ArtworkTierLimits(
     /** Max size of one original print file. */
     maxFileBytes: ByteSize,
     /** Max revisions one artwork submission may accumulate (customer uploads only; staff are not capped). */
-    maxRevisionsPerArtwork: Int,
+    maxRevisionsPerArtwork: Int
 )
 
 /** Artwork storage rules. The values in use are [[ArtworkStoragePolicy.default]]: plain Scala, so changing a limit
@@ -344,7 +353,7 @@ final case class ArtworkStoragePolicy(
     /** Individuals and anonymous visitors. */
     standard: ArtworkTierLimits,
     /** Active Business / Agency customers. */
-    b2b: ArtworkTierLimits,
+    b2b: ArtworkTierLimits
 ):
 
   /** Largest file `uploader` may upload for `purpose` (staff get the largest original limit). */
@@ -381,7 +390,7 @@ object ArtworkStoragePolicy:
     maxOpenUploads = 20,
     uploadPartSize = 8.mib,
     standard = ArtworkTierLimits(maxFileBytes = 50.mib, maxRevisionsPerArtwork = 10),
-    b2b = ArtworkTierLimits(maxFileBytes = 100.mib, maxRevisionsPerArtwork = 25),
+    b2b = ArtworkTierLimits(maxFileBytes = 100.mib, maxRevisionsPerArtwork = 25)
   )
 
 // ── Domain Events ────────────────────────────────────────────────────────────
@@ -391,14 +400,14 @@ final case class ArtworkUploaded(
     owner: ArtworkOwner,
     componentKey: ComponentKey,
     revisionNumber: Int,
-    occurredAt: Instant,
+    occurredAt: Instant
 ) extends DomainEvent
 
 final case class ArtworkApproved(
     artworkId: ArtworkId,
     owner: ArtworkOwner,
     approvedBy: EmployeeId,
-    occurredAt: Instant,
+    occurredAt: Instant
 ) extends DomainEvent
 
 /** Staff asked the customer for a new revision of the file. */
@@ -407,7 +416,7 @@ final case class ArtworkChangesRequested(
     owner: ArtworkOwner,
     componentKey: ComponentKey,
     notes: NonEmptyString,
-    occurredAt: Instant,
+    occurredAt: Instant
 ) extends DomainEvent
 
 /** Staff refused the file outright (it cannot be fixed by a small revision). */
@@ -417,7 +426,7 @@ final case class ArtworkRejected(
     componentKey: ComponentKey,
     rejectedBy: EmployeeId,
     reason: NonEmptyString,
-    occurredAt: Instant,
+    occurredAt: Instant
 ) extends DomainEvent
 
 // ── Public Inbound Port (Module API) ─────────────────────────────────────────
@@ -433,6 +442,7 @@ trait ArtworkService:
     * `TooManyOpenUploads` while the owner has the policy's maximum of open uploads.
     */
   def beginUpload(cmd: BeginUploadCmd): UploadTicket < (Async & Abort[ArtworkError])
+
   /** Receives `part` of a [[UploadTarget.ThroughApi]] upload owned by `owner` ([[UploadParts]] of the policy's part
     * size). Parts arrive in order — the next one, or again the previous one (a retry) — and must have exactly their
     * expected size; the first one must already be of an allowed format. The last part completes the upload: the
@@ -442,28 +452,51 @@ trait ArtworkService:
     * answers `Complete` again without storing anything. A request that loses a race with a concurrent one for the
     * same upload fails with a conflict (`UnexpectedPart` / `UploadAlreadyReceived`).
     */
-  def receiveUpload(id: UploadId, owner: UploadOwner, part: PartNumber, body: ByteStream): UploadProgress < (Async & Abort[ArtworkError])
+  def receiveUpload(
+      id: UploadId,
+      owner: UploadOwner,
+      part: PartNumber,
+      body: ByteStream
+  ): UploadProgress < (Async & Abort[ArtworkError])
+
   /** Deletes expired staged uploads and every key that may hold their bytes (best effort), whatever their state.
     * Returns how many were purged. (Defence in depth for object stores: a lifecycle rule deleting `staging/`
     * objects older than the upload TTL catches whatever a failed delete leaves behind.)
     */
   def purgeExpiredUploads: Int < Async
+
   /** Claims `cmd.file`'s staged uploads and records the submission. A refused upload leaves no files behind. */
   def upload(cmd: UploadArtworkCmd): ArtworkSubmissionView < (Async & Abort[ArtworkError])
+
   /** Like [[upload]] for a new revision; a revision over the uploader's cap is refused before anything is claimed. */
   def uploadRevision(cmd: UploadRevisionCmd): ArtworkSubmissionView < (Async & Abort[ArtworkError])
-  def runPreflight(artworkId: ArtworkId, requirement: PreflightRequirement): ArtworkSubmissionView < (Async & Abort[ArtworkError])
-  def approve(artworkId: ArtworkId, operatorId: EmployeeId, overrideWarningsOrFailures: Boolean = false): ArtworkSubmissionView < (Async & Abort[ArtworkError])
+  def runPreflight(
+      artworkId: ArtworkId,
+      requirement: PreflightRequirement
+  ): ArtworkSubmissionView < (Async & Abort[ArtworkError])
+  def approve(
+      artworkId: ArtworkId,
+      operatorId: EmployeeId,
+      overrideWarningsOrFailures: Boolean = false
+  ): ArtworkSubmissionView < (Async & Abort[ArtworkError])
   def requestChanges(artworkId: ArtworkId, notes: NonEmptyString): ArtworkSubmissionView < (Async & Abort[ArtworkError])
-  def reject(artworkId: ArtworkId, operatorId: EmployeeId, reason: NonEmptyString): ArtworkSubmissionView < (Async & Abort[ArtworkError])
+  def reject(
+      artworkId: ArtworkId,
+      operatorId: EmployeeId,
+      reason: NonEmptyString
+  ): ArtworkSubmissionView < (Async & Abort[ArtworkError])
+
   /** Claims a draft for a new owner (checkout). Fails with `NotADraft` when the artwork is no longer a draft. */
   def reassignOwner(artworkId: ArtworkId, newOwner: ArtworkOwner): ArtworkSubmissionView < (Async & Abort[ArtworkError])
+
   /** Copies a draft's latest revision (stored files included) into a new draft `newId` of the same owner and
     * component, keeping its preflight result. Fails with `NotADraft` once the source belongs to an order.
     */
   def copyDraft(sourceId: ArtworkId, newId: ArtworkId): ArtworkSubmissionView < (Async & Abort[ArtworkError])
+
   /** Deletes a draft together with its stored files. */
   def deleteDraft(artworkId: ArtworkId): Unit < (Async & Abort[ArtworkError])
+
   /** Moves every draft and every unclaimed staged upload of `from` to `to` (a guest signing in). Returns how many
     * drafts moved.
     */

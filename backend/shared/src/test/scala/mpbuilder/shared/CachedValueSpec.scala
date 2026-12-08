@@ -49,9 +49,9 @@ class CachedValueSpec extends Test[Any]:
     "a failed load is not cached" in {
       val attempts = new AtomicInteger(0)
       for
-        cache  <- CachedValue.init(Sync.defer {
-                    if attempts.incrementAndGet() == 1 then throw new IllegalStateException("boom") else "ok"
-                  })
+        cache <- CachedValue.init(Sync.defer {
+          if attempts.incrementAndGet() == 1 then throw new IllegalStateException("boom") else "ok"
+        })
         first  <- Abort.run[Throwable](cache.get)
         second <- cache.get
       yield
@@ -63,10 +63,10 @@ class CachedValueSpec extends Test[Any]:
       val attempts = new AtomicInteger(0)
       for
         cache <- CachedValue.init {
-                   val n = attempts.incrementAndGet()
-                   if n == 1 then Async.sleep(50.millis).andThen(Sync.defer(throw new IllegalStateException("boom")))
-                   else Sync.defer(s"v$n")
-                 }
+          val n = attempts.incrementAndGet()
+          if n == 1 then Async.sleep(50.millis).andThen(Sync.defer(throw new IllegalStateException("boom")))
+          else Sync.defer(s"v$n")
+        }
         f1    <- Fiber.initUnscoped(Abort.run[Throwable](cache.get))
         _     <- Async.sleep(10.millis)
         _     <- cache.invalidate

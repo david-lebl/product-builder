@@ -11,7 +11,7 @@ object OrderLineId:
   def apply(raw: String): Validation[String, OrderLineId] =
     if raw.trim.nonEmpty then Validation.succeed(raw.trim)
     else Validation.fail("OrderLineId must not be empty")
-  def unsafe(raw: String): OrderLineId = raw
+  def unsafe(raw: String): OrderLineId          = raw
   extension (id: OrderLineId) def value: String = id
 
 opaque type OrderNumber = String
@@ -19,7 +19,7 @@ object OrderNumber:
   def apply(raw: String): Validation[String, OrderNumber] =
     if raw.trim.nonEmpty then Validation.succeed(raw.trim)
     else Validation.fail("OrderNumber must not be empty")
-  def unsafe(raw: String): OrderNumber = raw
+  def unsafe(raw: String): OrderNumber         = raw
   extension (n: OrderNumber) def value: String = n
 
 opaque type DeliveryOptionId = String
@@ -27,7 +27,7 @@ object DeliveryOptionId:
   def apply(raw: String): Validation[String, DeliveryOptionId] =
     if raw.trim.nonEmpty then Validation.succeed(raw.trim)
     else Validation.fail("DeliveryOptionId must not be empty")
-  def unsafe(raw: String): DeliveryOptionId = raw
+  def unsafe(raw: String): DeliveryOptionId          = raw
   extension (id: DeliveryOptionId) def value: String = id
 
 // ── Immutable Order Snapshots (No Mutable Catalog Aggregates Embedded!) ──────
@@ -44,7 +44,7 @@ final case class FinishSnapshot(
     /** `None` when the finish has no side (e.g. die cut, grommets). */
     side: Option[FinishSnapshot.Side],
     /** `None` when the finish takes no settings. */
-    params: Option[FinishSnapshot.Params],
+    params: Option[FinishSnapshot.Params]
 )
 
 object FinishSnapshot:
@@ -69,7 +69,7 @@ object FinishSnapshot:
 final case class SideInkSnapshot(
     process: SideInkSnapshot.Process,
     spotColors: Int = 0,
-    specialInks: Set[SideInkSnapshot.SpecialInk] = Set.empty,
+    specialInks: Set[SideInkSnapshot.SpecialInk] = Set.empty
 ):
   def totalChannels: Int = process.channelCount + math.max(0, spotColors) + specialInks.size
   def isBlank: Boolean   = totalChannels == 0
@@ -122,12 +122,13 @@ final case class ComponentSnapshot(
     finishes: List[FinishSnapshot],
     flatSize: Dimension2D,
     finishedSize: Dimension2D,
-    sheetsUsed: Int,
+    sheetsUsed: Int
 ):
-  def inkNotation: Option[String]  = ink.map(_.notation)
-  def isDoubleSidedPrint: Boolean  = ink.exists(_.isDoubleSided)
+  def inkNotation: Option[String] = ink.map(_.notation)
+  def isDoubleSidedPrint: Boolean = ink.exists(_.isDoubleSided)
+
   /** Whether the customer has to supply artwork for this component. */
-  def isPrinted: Boolean           = ink.exists(i => !i.front.isBlank || !i.back.isBlank)
+  def isPrinted: Boolean = ink.exists(i => !i.front.isBlank || !i.back.isBlank)
 
 /** Frozen physical specification of the ordered product (catalog `ProductSpecs` without quantity/versions,
   * which live on the line itself).
@@ -140,7 +141,7 @@ final case class ProductSpecSnapshot(
     bleed: NonNegativeMm,
     /** `None` for unbound products. */
     binding: Option[ProductSpecSnapshot.Binding],
-    deliveryFormat: ProductSpecSnapshot.DeliveryFormat,
+    deliveryFormat: ProductSpecSnapshot.DeliveryFormat
 )
 
 object ProductSpecSnapshot:
@@ -175,7 +176,7 @@ final case class ProductSnapshot(
     catalogVersion: Version,
     components: NonEmptyChunk[ComponentSnapshot],
     specs: ProductSpecSnapshot,
-    summaryNotes: Option[String] = None,
+    summaryNotes: Option[String] = None
 ):
   def component(key: ComponentKey): ComponentSnapshot =
     components.find(_.key == key).getOrElse(components.head)
@@ -203,7 +204,7 @@ final case class LinePriceSnapshot(
     netAmount: Money,
     taxRate: TaxRate,
     taxAmount: Money,
-    grossAmount: Money,
+    grossAmount: Money
 )
 
 /** Frozen cart/order-level promo code discount snapshot (validated by `pricing`). */
@@ -211,7 +212,7 @@ final case class AppliedPromoSnapshot(
     codeId: DiscountCodeId,
     code: NonEmptyString,
     discountNet: Money,
-    freeDelivery: Boolean = false,
+    freeDelivery: Boolean = false
 )
 
 // ── Delivery Catalog & Checkout Option Models ────────────────────────────────
@@ -221,7 +222,7 @@ final case class ShopPickupLocation(
     name: LocalizedString,
     address: LocalizedString,
     openingHours: Option[LocalizedString] = None,
-    isActive: Boolean = true,
+    isActive: Boolean = true
 )
 
 final case class CourierServiceOption(
@@ -233,13 +234,13 @@ final case class CourierServiceOption(
     taxRate: TaxRate,
     freeShippingThresholdNet: Option[Money] = None,
     maxWeightGrams: Option[BigDecimal] = None,
-    isActive: Boolean = true,
+    isActive: Boolean = true
 )
 
 final case class BankAccountConfig(
     iban: NonEmptyString,
     bic: Option[NonEmptyString] = None,
-    accountHolder: NonEmptyString,
+    accountHolder: NonEmptyString
 )
 
 /** Customer's selection during checkout — server resolves authoritative shipping fee from this. */
@@ -259,14 +260,14 @@ final case class DeliveryOptionQuote(
     currency: Currency,
     freeShippingApplied: Boolean,
     available: Boolean,
-    unavailableReason: Option[String] = None,
+    unavailableReason: Option[String] = None
 )
 
 /** Eligibility-evaluated payment option presented to the storefront UI. */
 final case class PaymentOption(
     method: PaymentMethod,
     available: Boolean,
-    unavailableReason: Option[String] = None,
+    unavailableReason: Option[String] = None
 )
 
 /** Actionable payment details returned after order placement. */
@@ -278,7 +279,7 @@ enum PaymentInstructions:
       variableSymbol: NonEmptyString,
       amount: Money,
       currency: Currency,
-      qrPayload: String,
+      qrPayload: String
   )
   case CardPending(checkoutUrl: Option[String] = None, message: String)
   case InvoiceScheduled(dueDays: Int, invoiceReference: NonEmptyString)
@@ -295,17 +296,25 @@ final case class CartLine(
     artworkIds: Map[ComponentKey, ArtworkId] = Map.empty,
     copies: Quantity = Quantity.one,
     weightGrams: Option[BigDecimal] = None,
-    productionNote: Option[String] = None,
+    productionNote: Option[String] = None
 ):
-  def lineNetTotal: Money   = (price.netAmount * BigDecimal(copies.value)).rounded
-  def lineTaxTotal: Money   = (price.taxAmount * BigDecimal(copies.value)).rounded
-  def lineGrossTotal: Money = (price.grossAmount * BigDecimal(copies.value)).rounded
+  def lineNetTotal: Money                  = (price.netAmount * BigDecimal(copies.value)).rounded
+  def lineTaxTotal: Money                  = (price.taxAmount * BigDecimal(copies.value)).rounded
+  def lineGrossTotal: Money                = (price.grossAmount * BigDecimal(copies.value)).rounded
   def totalWeightGrams: Option[BigDecimal] = weightGrams.map(_ * BigDecimal(copies.value))
 
   def toOrderLine: OrderLine =
     OrderLine(
-      lineId, product, runQuantity, versionCount, speed, price, artworkIds, copies, weightGrams,
-      productionNote = ProductionNote.normalize(productionNote),
+      lineId,
+      product,
+      runQuantity,
+      versionCount,
+      speed,
+      price,
+      artworkIds,
+      copies,
+      weightGrams,
+      productionNote = ProductionNote.normalize(productionNote)
     )
 
 /** Customer-authored, optional production instructions for one order line ("print the logo side first",
@@ -330,7 +339,7 @@ final case class CartView(
     netTotal: Money,
     taxTotal: Money,
     grossTotal: Money,
-    totalWeightGrams: Option[BigDecimal],
+    totalWeightGrams: Option[BigDecimal]
 ):
   def appliedPromoCode: Option[String] = appliedPromo.map(_.code.value)
   def customerId: Option[CustomerId]   = owner.customerIdOpt
@@ -347,7 +356,7 @@ final case class OrderCustomerSnapshot(
     companyRegNo: Option[NonEmptyString] = None,
     vatId: Option[NonEmptyString] = None,
     /** The language the customer shopped in; customer e-mails about the order are written in it. */
-    language: Language = Language.Cs,
+    language: Language = Language.Cs
 )
 
 enum DeliverySelection:
@@ -366,7 +375,7 @@ final case class PaymentRecord(
     method: PaymentMethod,
     status: PaymentStatus,
     externalReference: Option[String] = None,
-    confirmedAt: Option[Instant] = None,
+    confirmedAt: Option[Instant] = None
 )
 
 enum OrderStatus:
@@ -403,7 +412,8 @@ enum OrderStatus:
     case _                                    => false
 
 enum OrderStatusKind:
-  case Placed, AwaitingPayment, Confirmed, Accepted, InProduction, ReadyForDispatch, Dispatched, Completed, OnHold, Cancelled
+  case Placed, AwaitingPayment, Confirmed, Accepted, InProduction, ReadyForDispatch, Dispatched, Completed, OnHold,
+    Cancelled
 
 enum OrderActor:
   case System
@@ -415,21 +425,21 @@ final case class OrderStatusEvent(
     to: OrderStatus,
     actor: OrderActor,
     note: Option[String] = None,
-    occurredAt: Instant,
+    occurredAt: Instant
 )
 
 final case class OrderInternalNote(
     authorId: EmployeeId,
     authorName: Option[NonEmptyString] = None,
     text: NonEmptyString,
-    createdAt: Instant,
+    createdAt: Instant
 )
 
 final case class OrderFilter(
     statuses: Set[OrderStatusKind] = Set.empty,
     paymentStatus: Option[PaymentStatus] = None,
     customerId: Option[CustomerId] = None,
-    query: Option[String] = None,
+    query: Option[String] = None
 )
 
 enum OrderPriority(val rank: Int):
@@ -470,12 +480,12 @@ final case class OrderLine(
     /** Internal specification note maintained by staff (not shown to the customer). */
     specNote: Option[String] = None,
     /** Customer's optional production instructions for this line (see [[ProductionNote]]). */
-    productionNote: Option[String] = None,
+    productionNote: Option[String] = None
 ):
-  def lineNetTotal: Money   = (price.netAmount * BigDecimal(copies.value)).rounded
-  def lineTaxTotal: Money   = (price.taxAmount * BigDecimal(copies.value)).rounded
-  def lineGrossTotal: Money = (price.grossAmount * BigDecimal(copies.value)).rounded
-  def totalWeightGrams: Option[BigDecimal] = weightGrams.map(_ * BigDecimal(copies.value))
+  def lineNetTotal: Money                           = (price.netAmount * BigDecimal(copies.value)).rounded
+  def lineTaxTotal: Money                           = (price.taxAmount * BigDecimal(copies.value)).rounded
+  def lineGrossTotal: Money                         = (price.grossAmount * BigDecimal(copies.value)).rounded
+  def totalWeightGrams: Option[BigDecimal]          = weightGrams.map(_ * BigDecimal(copies.value))
   def estimatedDeadline(placedAt: Instant): Instant = OrderPriority.deadlineFor(placedAt, speed)
 
 final case class OrderTotals(
@@ -484,7 +494,7 @@ final case class OrderTotals(
     taxTotal: Money,
     grandTotalGross: Money,
     currency: Currency,
-    promoDiscountNet: Money = Money.zero,
+    promoDiscountNet: Money = Money.zero
 )
 
 final case class OrderView(
@@ -501,12 +511,12 @@ final case class OrderView(
     placedAt: Instant,
     appliedPromo: Option[AppliedPromoSnapshot] = None,
     statusHistory: List[OrderStatusEvent] = Nil,
-    internalNotes: List[OrderInternalNote] = Nil,
+    internalNotes: List[OrderInternalNote] = Nil
 ):
-  def priority: OrderPriority        = OrderPriority.forLines(lines)
-  def calculatedDeadline: Instant    = OrderPriority.orderDeadline(placedAt, lines)
-  def hasMixedSpeeds: Boolean        = lines.map(_.speed).distinct.size > 1
-  def isPaid: Boolean                = payment.status == PaymentStatus.Confirmed
+  def priority: OrderPriority     = OrderPriority.forLines(lines)
+  def calculatedDeadline: Instant = OrderPriority.orderDeadline(placedAt, lines)
+  def hasMixedSpeeds: Boolean     = lines.map(_.speed).distinct.size > 1
+  def isPaid: Boolean             = payment.status == PaymentStatus.Confirmed
 
 // ── Commands & Errors ────────────────────────────────────────────────────────
 
@@ -520,7 +530,7 @@ final case class PlaceOrderCmd(
     invoiceApproved: Boolean,
     lines: NonEmptyChunk[OrderLine],
     customerNote: Option[String] = None,
-    appliedPromo: Option[AppliedPromoSnapshot] = None,
+    appliedPromo: Option[AppliedPromoSnapshot] = None
 )
 
 final case class EditOrderLineCmd(
@@ -529,20 +539,17 @@ final case class EditOrderLineCmd(
     runQuantity: Option[Quantity] = None,
     copies: Option[Quantity] = None,
     speed: Option[ManufacturingSpeed] = None,
-    specNote: Option[Option[String]] = None,
+    specNote: Option[Option[String]] = None
 )
 
 enum OrderError(val message: String):
-  case CartLineNotFound(lineId: OrderLineId)
-      extends OrderError(s"Line '${lineId.value}' is not in the cart")
-  case OrderNotFound(orderId: OrderId)
-      extends OrderError(s"Order '${orderId.value}' not found")
+  case CartLineNotFound(lineId: OrderLineId) extends OrderError(s"Line '${lineId.value}' is not in the cart")
+  case OrderNotFound(orderId: OrderId)       extends OrderError(s"Order '${orderId.value}' not found")
   case OrderLineNotFound(orderId: OrderId, lineId: OrderLineId)
       extends OrderError(s"Line '${lineId.value}' not found in order '${orderId.value}'")
   case OrderNotEditable(orderId: OrderId, status: OrderStatus)
       extends OrderError(s"Order '${orderId.value}' cannot be edited while in status $status")
-  case EmptyCart
-      extends OrderError("Cannot place an order from an empty cart")
+  case EmptyCart extends OrderError("Cannot place an order from an empty cart")
   case CurrencyMismatch(expected: Currency, actual: Currency)
       extends OrderError(s"Currency mismatch: expected $expected, got $actual")
   case ArtworkAlreadyInCart(artworkId: ArtworkId)
@@ -555,12 +562,13 @@ enum OrderError(val message: String):
       extends OrderError(s"Delivery option '${optionId.value}' is unavailable: $reason")
   case InvalidStatusTransition(orderId: OrderId, from: OrderStatus, to: OrderStatus)
       extends OrderError(s"Cannot transition order '${orderId.value}' from $from to $to")
-  case OrderAlreadyCancelled(orderId: OrderId)
-      extends OrderError(s"Order '${orderId.value}' is already cancelled")
+  case OrderAlreadyCancelled(orderId: OrderId) extends OrderError(s"Order '${orderId.value}' is already cancelled")
   case OrderNotOnHold(orderId: OrderId, currentStatus: OrderStatus)
       extends OrderError(s"Order '${orderId.value}' is not on hold (current status: $currentStatus)")
   case ProductionNoteLocked(orderId: OrderId, status: OrderStatus)
-      extends OrderError(s"Production instructions of order '${orderId.value}' can no longer be changed (status: $status)")
+      extends OrderError(
+        s"Production instructions of order '${orderId.value}' can no longer be changed (status: $status)"
+      )
 
 // ── Domain Events ────────────────────────────────────────────────────────────
 
@@ -570,14 +578,14 @@ final case class OrderPlaced(
     customerId: Option[CustomerId],
     grandTotalGross: Money,
     currency: Currency,
-    occurredAt: Instant,
+    occurredAt: Instant
 ) extends DomainEvent
 
 final case class OrderConfirmed(
     orderId: OrderId,
     orderNumber: OrderNumber,
     lines: NonEmptyChunk[OrderLine],
-    occurredAt: Instant,
+    occurredAt: Instant
 ) extends DomainEvent
 
 /** Every change of an order's lifecycle status, whoever caused it (staff, customer or `System`). The actor and note
@@ -590,7 +598,7 @@ final case class OrderStatusChanged(
     to: OrderStatus,
     actor: OrderActor,
     note: Option[String],
-    occurredAt: Instant,
+    occurredAt: Instant
 ) extends DomainEvent
 
 /** Every change of an order's payment status (independent of whether it moved the order status too). */
@@ -600,7 +608,7 @@ final case class OrderPaymentStatusChanged(
     method: PaymentMethod,
     from: PaymentStatus,
     to: PaymentStatus,
-    occurredAt: Instant,
+    occurredAt: Instant
 ) extends DomainEvent
 
 // ── Public Inbound Ports (Module API) ────────────────────────────────────────
@@ -608,18 +616,22 @@ final case class OrderPaymentStatusChanged(
 /** The shopper's cart. Created by the first `addLine`; every other operation fails with `CartNotFound` until then. */
 trait CartService:
   def getCart(owner: Shopper): Option[CartView] < Async
+
   /** Adds a line, starting the shopper's cart if they have none. */
   def addLine(owner: Shopper, line: CartLine): CartView < (Async & Abort[OrderError])
   def updateLineCopies(owner: Shopper, lineId: OrderLineId, copies: Quantity): CartView < (Async & Abort[OrderError])
+
   /** Replaces the line with `line.lineId` (an edited configuration) in place. Fails with `CartLineNotFound`,
     * `CurrencyMismatch` against the other lines, or `ArtworkAlreadyInCart` when another line uses its artwork.
     */
   def replaceLine(owner: Shopper, line: CartLine): CartView < (Async & Abort[OrderError])
+
   /** Removes a line; `None` when it was the last one (the cart is gone). */
   def removeLine(owner: Shopper, lineId: OrderLineId): Option[CartView] < (Async & Abort[OrderError])
   def clearCart(owner: Shopper): Unit < Async
   def applyPromo(owner: Shopper, promo: AppliedPromoSnapshot): CartView < (Async & Abort[OrderError])
   def removePromo(owner: Shopper): Option[CartView] < Async
+
   /** Moves `from`'s cart to `to` (a guest signing in), merging into `to`'s cart when they already have one. Returns
     * the lines that could not join because `to`'s cart is in another currency.
     */
@@ -630,7 +642,7 @@ trait CheckoutOptionsService:
       currency: Currency,
       itemsNetSubtotal: Money,
       totalWeightGrams: Option[BigDecimal],
-      freeDeliveryPromo: Boolean = false,
+      freeDeliveryPromo: Boolean = false
   ): List[DeliveryOptionQuote] < Async
 
   def resolveDelivery(
@@ -638,12 +650,12 @@ trait CheckoutOptionsService:
       currency: Currency,
       itemsNetSubtotal: Money,
       totalWeightGrams: Option[BigDecimal],
-      freeDeliveryPromo: Boolean = false,
+      freeDeliveryPromo: Boolean = false
   ): DeliverySelection < (Async & Abort[OrderError])
 
   def availablePaymentOptions(
       invoiceApproved: Boolean,
-      cardEnabled: Boolean = false,
+      cardEnabled: Boolean = false
   ): List[PaymentOption] < Async
 
   def generatePaymentInstructions(
@@ -651,7 +663,7 @@ trait CheckoutOptionsService:
       method: PaymentMethod,
       grandTotalGross: Money,
       currency: Currency,
-      invoiceDueDays: Option[Int] = None,
+      invoiceDueDays: Option[Int] = None
   ): PaymentInstructions < Async
 
   // ── Admin Delivery & Payment Configuration ─────────────────────────────────
@@ -681,62 +693,62 @@ trait OrderService:
       orderId: OrderId,
       by: EmployeeId,
       byName: Option[NonEmptyString] = None,
-      note: Option[String] = None,
+      note: Option[String] = None
   ): OrderView < (Async & Abort[OrderError])
   def putOnHold(
       orderId: OrderId,
       by: EmployeeId,
       byName: Option[NonEmptyString] = None,
-      reason: NonEmptyString,
+      reason: NonEmptyString
   ): OrderView < (Async & Abort[OrderError])
   def resumeFromHold(
       orderId: OrderId,
       by: EmployeeId,
       byName: Option[NonEmptyString] = None,
-      note: Option[String] = None,
+      note: Option[String] = None
   ): OrderView < (Async & Abort[OrderError])
   def advanceStage(
       orderId: OrderId,
       target: OrderStatus,
       by: EmployeeId,
       byName: Option[NonEmptyString] = None,
-      note: Option[String] = None,
+      note: Option[String] = None
   ): OrderView < (Async & Abort[OrderError])
   def confirmPaymentByStaff(
       orderId: OrderId,
       by: EmployeeId,
       byName: Option[NonEmptyString] = None,
-      reference: Option[String] = None,
+      reference: Option[String] = None
   ): OrderView < (Async & Abort[OrderError])
   def markPaymentStatus(
       orderId: OrderId,
       status: PaymentStatus,
       by: EmployeeId,
       byName: Option[NonEmptyString] = None,
-      reference: Option[String] = None,
+      reference: Option[String] = None
   ): OrderView < (Async & Abort[OrderError])
   def editOrderLine(
       cmd: EditOrderLineCmd,
       by: EmployeeId,
-      byName: Option[NonEmptyString] = None,
+      byName: Option[NonEmptyString] = None
   ): OrderView < (Async & Abort[OrderError])
   def cancelByStaff(
       orderId: OrderId,
       by: EmployeeId,
       byName: Option[NonEmptyString] = None,
-      reason: NonEmptyString,
+      reason: NonEmptyString
   ): OrderView < (Async & Abort[OrderError])
   def addInternalNote(
       orderId: OrderId,
       by: EmployeeId,
       byName: Option[NonEmptyString] = None,
-      text: NonEmptyString,
+      text: NonEmptyString
   ): OrderView < (Async & Abort[OrderError])
   def attachArtwork(
       orderId: OrderId,
       lineIndex: Int,
       componentKey: ComponentKey,
-      artworkId: ArtworkId,
+      artworkId: ArtworkId
   ): OrderView < (Async & Abort[OrderError])
 
   /** Customer edits a line's production instructions; allowed only while artwork uploads are open
@@ -746,5 +758,5 @@ trait OrderService:
       orderId: OrderId,
       lineId: OrderLineId,
       note: Option[String],
-      actor: OrderActor,
+      actor: OrderActor
   ): OrderView < (Async & Abort[OrderError])

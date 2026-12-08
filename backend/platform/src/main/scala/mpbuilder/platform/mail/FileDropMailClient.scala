@@ -22,8 +22,9 @@ final class FileDropMailClient(dir: Path) extends MailClient:
     Abort
       .run[Throwable](Sync.defer(write(message)))
       .map {
-        case Result.Success(html) => Log.warn(s"[DEV E-MAIL] to=${message.to.email.value} \"${message.subject}\" → ${html.toUri}")
-        case other                => Abort.fail(MailError(s"Cannot write mail to $dir: $other"))
+        case Result.Success(html) =>
+          Log.warn(s"[DEV E-MAIL] to=${message.to.email.value} \"${message.subject}\" → ${html.toUri}")
+        case other => Abort.fail(MailError(s"Cannot write mail to $dir: $other"))
       }
 
   private def write(message: MailMessage): Path =
@@ -52,22 +53,25 @@ private[mail] object FileDropMailClient:
 private[mail] object Mime:
 
   def render(m: MailMessage, id: String): String =
-    val boundary = s"=_mpb_${id.hashCode.toHexString}"
+    val boundary      = s"=_mpb_${id.hashCode.toHexString}"
     val customHeaders =
       m.headers.toList.sortBy(_._1).map((k, v) => s"$k: $v")
     val headers = List(
       s"From: ${address(m.from)}",
-      s"To: ${address(m.to)}",
+      s"To: ${address(m.to)}"
     ) ++ m.replyTo.map(r => s"Reply-To: ${r.value}").toList ++ List(
       s"Subject: ${encodeWord(m.subject)}",
-      s"Message-ID: <${id.replaceAll("[^A-Za-z0-9._-]+", ".")}@mpbuilder>",
+      s"Message-ID: <${id.replaceAll("[^A-Za-z0-9._-]+", ".")}@mpbuilder>"
     ) ++ customHeaders ++ List(
       "MIME-Version: 1.0",
-      s"""Content-Type: multipart/alternative; boundary="$boundary"""",
+      s"""Content-Type: multipart/alternative; boundary="$boundary""""
     )
     def part(contentType: String, body: String) =
       s"--$boundary\r\nContent-Type: $contentType; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${base64Lines(body)}\r\n"
-    headers.mkString("\r\n") + "\r\n\r\n" + part("text/plain", m.text) + part("text/html", m.html) + s"--$boundary--\r\n"
+    headers.mkString("\r\n") + "\r\n\r\n" + part("text/plain", m.text) + part(
+      "text/html",
+      m.html
+    ) + s"--$boundary--\r\n"
 
   private def address(mb: Mailbox): String =
     mb.name.fold(mb.email.value)(n => s"${encodeWord(n)} <${mb.email.value}>")

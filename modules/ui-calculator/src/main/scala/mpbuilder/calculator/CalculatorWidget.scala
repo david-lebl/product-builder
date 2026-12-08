@@ -38,7 +38,7 @@ object CalculatorWidget:
 
   private def parseConfig(raw: js.UndefOr[js.Dynamic]): CalculatorConfig =
     raw.toOption match
-      case None => CalculatorConfig()
+      case None      => CalculatorConfig()
       case Some(cfg) =>
         def strField(name: String): Option[String] =
           val v = cfg.selectDynamic(name)
@@ -61,14 +61,15 @@ object CalculatorWidget:
           initialLanguage = lang,
           initialCurrency = currency,
           initialCategoryId = category,
-          orderEmail = email,
+          orderEmail = email
         )
 
   /** `apiBaseUrl` mount option, falling back to a page-wide `window.__API_BASE_URL__`. */
   private def apiBaseUrl(raw: js.UndefOr[js.Dynamic]): Option[String] =
     def clean(v: js.Dynamic): Option[String] =
       if js.isUndefined(v) || v == null then None else Option(v.toString.trim).filter(_.nonEmpty)
-    raw.toOption.flatMap(cfg => clean(cfg.selectDynamic("apiBaseUrl")))
+    raw.toOption
+      .flatMap(cfg => clean(cfg.selectDynamic("apiBaseUrl")))
       .orElse(clean(dom.window.asInstanceOf[js.Dynamic].selectDynamic("__API_BASE_URL__")))
 
   private def bootClient(raw: js.UndefOr[js.Dynamic]): StorefrontFacade < Async =
@@ -104,24 +105,24 @@ object CalculatorWidget:
         for
           client  <- bootClient(config)
           appI18n <- Translations.init(parsed.initialLanguage)
-          _ <- {
-                 if !stylesheetInjected then
-                   Sync.defer { stylesheetInjected = true }.andThen(UI.runStylesheet(AppTheme.calculatorStylesheet))
-                 else Kyo.unit
-               }
+          _       <- {
+            if !stylesheetInjected then
+              Sync.defer { stylesheetInjected = true }.andThen(UI.runStylesheet(AppTheme.calculatorStylesheet))
+            else Kyo.unit
+          }
           _ <- I18n.let(appI18n.handle) {
-                 for
-                   ui <- CalculatorView.render(
-                           client = client,
-                           i18n = appI18n,
-                           config = parsed,
-                           onCopyText = copyToClipboard,
-                           onOpenMailto = openMailto,
-                         )
-                   _ <- UI.runMount(ui, selector)
-                   _ <- Async.never
-                 yield ()
-               }
+            for
+              ui <- CalculatorView.render(
+                client = client,
+                i18n = appI18n,
+                config = parsed,
+                onCopyText = copyToClipboard,
+                onOpenMailto = openMailto
+              )
+              _ <- UI.runMount(ui, selector)
+              _ <- Async.never
+            yield ()
+          }
         yield ()
       }
 

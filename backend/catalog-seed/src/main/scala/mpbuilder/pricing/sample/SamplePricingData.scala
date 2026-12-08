@@ -28,8 +28,8 @@ object SampleAgreements:
       VolumeTier(BigDecimal(1), Some(BigDecimal(99)), BigDecimal("1.00")),
       VolumeTier(BigDecimal(100), Some(BigDecimal(499)), BigDecimal("0.85")),
       VolumeTier(BigDecimal(500), Some(BigDecimal(1999)), BigDecimal("0.70")),
-      VolumeTier(BigDecimal(2000), None, BigDecimal("0.60")),
-    ),
+      VolumeTier(BigDecimal(2000), None, BigDecimal("0.60"))
+    )
   )
 
   private def forBothCurrencies(build: Currency => CustomerPriceAgreement): List[CustomerPriceAgreement] =
@@ -42,7 +42,7 @@ object SampleAgreements:
         target = AgreementTarget.SpecificCustomer(printShopProId),
         currency = c,
         globalDiscount = Some(Percentage.unsafe(BigDecimal(10))),
-        materialDiscounts = Map(coated300gsmId -> Percentage.unsafe(BigDecimal(15))),
+        materialDiscounts = Map(coated300gsmId -> Percentage.unsafe(BigDecimal(15)))
       )
     ) ++
       forBothCurrencies(c =>
@@ -50,7 +50,7 @@ object SampleAgreements:
           target = AgreementTarget.SpecificCustomer(graphicDesignCoId),
           currency = c,
           globalDiscount = Some(Percentage.unsafe(BigDecimal(5))),
-          finishDiscounts = Map(matteLaminationId -> Percentage.unsafe(BigDecimal(20))),
+          finishDiscounts = Map(matteLaminationId -> Percentage.unsafe(BigDecimal(20)))
         )
       ) ++
       List(
@@ -60,10 +60,10 @@ object SampleAgreements:
           globalDiscount = Some(Percentage.unsafe(BigDecimal(15))),
           categoryDiscounts = Map(
             businessCardsId -> Percentage.unsafe(BigDecimal(20)),
-            flyersId        -> Percentage.unsafe(BigDecimal(18)),
+            flyersId        -> Percentage.unsafe(BigDecimal(18))
           ),
           fixedMaterialRates = Map(coated300gsmId -> RateModel.PerUnit(Money("0.06"))),
-          customVolumeCurves = Some(List(megaCorpVolumeCurve)),
+          customVolumeCurves = Some(List(megaCorpVolumeCurve))
         ),
         CustomerPriceAgreement(
           target = AgreementTarget.SpecificCustomer(megaCorpId),
@@ -71,18 +71,18 @@ object SampleAgreements:
           globalDiscount = Some(Percentage.unsafe(BigDecimal(15))),
           categoryDiscounts = Map(
             businessCardsId -> Percentage.unsafe(BigDecimal(20)),
-            flyersId        -> Percentage.unsafe(BigDecimal(18)),
+            flyersId        -> Percentage.unsafe(BigDecimal(18))
           ),
           fixedMaterialRates = Map(coated300gsmId -> RateModel.PerSheet(Money("10"))),
-          customVolumeCurves = Some(List(megaCorpVolumeCurve)),
-        ),
+          customVolumeCurves = Some(List(megaCorpVolumeCurve))
+        )
       ) ++
       forBothCurrencies(c =>
         CustomerPriceAgreement(
           target = AgreementTarget.SpecificCustomer(eventAgencyId),
           currency = c,
           categoryDiscounts = Map(bannersId -> Percentage.unsafe(BigDecimal(12))),
-          materialDiscounts = Map(vinylId -> Percentage.unsafe(BigDecimal(10))),
+          materialDiscounts = Map(vinylId -> Percentage.unsafe(BigDecimal(10)))
         )
       ) ++
       forBothCurrencies(c =>
@@ -92,15 +92,15 @@ object SampleAgreements:
           globalDiscount = Some(Percentage.unsafe(BigDecimal(8))),
           finishDiscounts = Map(
             foilStampingId -> Percentage.unsafe(BigDecimal(15)),
-            embossingId    -> Percentage.unsafe(BigDecimal(10)),
-          ),
+            embossingId    -> Percentage.unsafe(BigDecimal(10))
+          )
         )
       ) ++
       forBothCurrencies(c =>
         CustomerPriceAgreement(
           target = AgreementTarget.SpecificCustomer(startupHubId),
           currency = c,
-          globalDiscount = Some(Percentage.unsafe(BigDecimal(3))),
+          globalDiscount = Some(Percentage.unsafe(BigDecimal(3)))
         )
       ) ++
       forBothCurrencies(c =>
@@ -108,7 +108,7 @@ object SampleAgreements:
           target = AgreementTarget.SpecificCustomer(packagingLtdId),
           currency = c,
           globalDiscount = Some(Percentage.unsafe(BigDecimal(5))),
-          categoryDiscounts = Map(packagingId -> Percentage.unsafe(BigDecimal(10))),
+          categoryDiscounts = Map(packagingId -> Percentage.unsafe(BigDecimal(10)))
         )
       ) ++
       // Tier defaults (fallback when customer has no custom agreement)
@@ -116,21 +116,21 @@ object SampleAgreements:
         CustomerPriceAgreement(
           target = AgreementTarget.TierDefault(CustomerTier.Silver),
           currency = c,
-          globalDiscount = Some(Percentage.unsafe(BigDecimal(5))),
+          globalDiscount = Some(Percentage.unsafe(BigDecimal(5)))
         )
       ) ++
       forBothCurrencies(c =>
         CustomerPriceAgreement(
           target = AgreementTarget.TierDefault(CustomerTier.Gold),
           currency = c,
-          globalDiscount = Some(Percentage.unsafe(BigDecimal(10))),
+          globalDiscount = Some(Percentage.unsafe(BigDecimal(10)))
         )
       ) ++
       forBothCurrencies(c =>
         CustomerPriceAgreement(
           target = AgreementTarget.TierDefault(CustomerTier.Platinum),
           currency = c,
-          globalDiscount = Some(Percentage.unsafe(BigDecimal(15))),
+          globalDiscount = Some(Percentage.unsafe(BigDecimal(15)))
         )
       )
 
@@ -145,7 +145,7 @@ object SamplePromoCodes:
       pct: Int,
       constraints: PromoConstraints = PromoConstraints(),
       active: Boolean = true,
-      createdAtMs: Long = 1715000000000L,
+      createdAtMs: Long = 1715000000000L
   ): PromoCode =
     PromoCode(
       id = DiscountCodeId.unsafe(id),
@@ -153,7 +153,7 @@ object SamplePromoCodes:
       benefit = PromoBenefit.PercentageOff(Percentage.unsafe(BigDecimal(pct))),
       constraints = constraints,
       isActive = active,
-      createdAt = Instant.ofEpochMilli(createdAtMs),
+      createdAt = Instant.ofEpochMilli(createdAtMs)
     )
 
   val save5: PromoCode     = pctCode("dc-save5", "SAVE5", 5, createdAtMs = 1710000000000L)
@@ -174,7 +174,7 @@ object SamplePromoCodes:
     benefit = PromoBenefit.FixedAmountOff(Price(Money("100"), Currency.CZK)),
     constraints = PromoConstraints(minimumOrderNet = Some(Money("500"))),
     isActive = true,
-    createdAt = Instant.ofEpochMilli(1719000000000L),
+    createdAt = Instant.ofEpochMilli(1719000000000L)
   )
 
   val freeShip: PromoCode = PromoCode(
@@ -183,7 +183,7 @@ object SamplePromoCodes:
     benefit = PromoBenefit.FreeDelivery,
     constraints = PromoConstraints(),
     isActive = true,
-    createdAt = Instant.ofEpochMilli(1720000000000L),
+    createdAt = Instant.ofEpochMilli(1720000000000L)
   )
 
   val vipOnly: PromoCode = pctCode(
@@ -193,64 +193,80 @@ object SamplePromoCodes:
     constraints = PromoConstraints(
       allowedCustomerIds = Set(SampleAgreements.printShopProId, SampleAgreements.megaCorpId)
     ),
-    createdAtMs = 1719500000000L,
+    createdAtMs = 1719500000000L
   )
 
   val expired: PromoCode = pctCode(
     id = "dc-expired",
     code = "OLDCODE",
     pct = 10,
-    constraints = PromoConstraints(validUntil = Some(Instant.ofEpochMilli(1690000000000L))),
+    constraints = PromoConstraints(validUntil = Some(Instant.ofEpochMilli(1690000000000L)))
   )
 
   val future: PromoCode = pctCode(
     id = "dc-future",
     code = "UPCOMING",
     pct = 15,
-    constraints = PromoConstraints(validFrom = Some(Instant.parse("2099-01-01T00:00:00Z"))),
+    constraints = PromoConstraints(validFrom = Some(Instant.parse("2099-01-01T00:00:00Z")))
   )
 
   val exhausted: PromoCode = pctCode(
     id = "dc-exhausted",
     code = "USED100",
     pct = 10,
-    constraints = PromoConstraints(maxUses = Some(100), currentUses = 100),
+    constraints = PromoConstraints(maxUses = Some(100), currentUses = 100)
   )
 
   val inactive: PromoCode = pctCode(
     id = "dc-inactive",
     code = "DISABLED",
     pct = 20,
-    active = false,
+    active = false
   )
 
   val cardsOnly: PromoCode = pctCode(
     id = "dc-cards-only",
     code = "CARDS10",
     pct = 10,
-    constraints = PromoConstraints(allowedCategories = Set(businessCardsId)),
+    constraints = PromoConstraints(allowedCategories = Set(businessCardsId))
   )
 
   val agencyOnly: PromoCode = pctCode(
     id = "dc-agency-only",
     code = "AGENCY15",
     pct = 15,
-    constraints = PromoConstraints(allowedSegments = Set(CustomerSegment.Agency)),
+    constraints = PromoConstraints(allowedSegments = Set(CustomerSegment.Agency))
   )
 
   val singleUse: PromoCode = pctCode(
     id = "dc-single-use",
     code = "ONEUSE",
     pct = 10,
-    constraints = PromoConstraints(maxUses = Some(1), currentUses = 0),
+    constraints = PromoConstraints(maxUses = Some(1), currentUses = 0)
   )
 
   val all: List[PromoCode] = List(
-    save5, save10, save15, save20, save25, save30, save40, save50,
-    welcome20, summer10, print15,
-    fixedOff100, freeShip, vipOnly,
-    expired, future, exhausted, inactive,
-    cardsOnly, agencyOnly, singleUse,
+    save5,
+    save10,
+    save15,
+    save20,
+    save25,
+    save30,
+    save40,
+    save50,
+    welcome20,
+    summer10,
+    print15,
+    fixedOff100,
+    freeShip,
+    vipOnly,
+    expired,
+    future,
+    exhausted,
+    inactive,
+    cardsOnly,
+    agencyOnly,
+    singleUse
   )
 
 /** Sample production cost sheets (USD & CZK) replicated from legacy `SampleProductionCosts`. */
@@ -282,8 +298,8 @@ object SampleCostSheets:
       CostEntry(PricingTarget.FinishRate(softTouchCoatingId, true), RateModel.PerUnit(Money("0.02"))),
       CostEntry(PricingTarget.FinishRate(embossingId), RateModel.PerUnit(Money("0.04"))),
       CostEntry(PricingTarget.FinishRate(foilStampingId), RateModel.PerUnit(Money("0.07"))),
-      CostEntry(PricingTarget.FinishRate(dieCutId), RateModel.PerUnit(Money("0.05"))),
-    ),
+      CostEntry(PricingTarget.FinishRate(dieCutId), RateModel.PerUnit(Money("0.05")))
+    )
   )
 
   val costSheetCzk: ProductionCostSheet = ProductionCostSheet(
@@ -306,6 +322,6 @@ object SampleCostSheets:
       CostEntry(PricingTarget.FinishRate(matteLaminationId, true), RateModel.PerSheet(Money("2.50"))),
       CostEntry(PricingTarget.FinishRate(glossLaminationId, true), RateModel.PerSheet(Money("2.50"))),
       CostEntry(PricingTarget.FinishRate(embossingId), RateModel.PerUnit(Money("1.00"))),
-      CostEntry(PricingTarget.FinishRate(foilStampingId), RateModel.PerUnit(Money("1.60"))),
-    ),
+      CostEntry(PricingTarget.FinishRate(foilStampingId), RateModel.PerUnit(Money("1.60")))
+    )
   )

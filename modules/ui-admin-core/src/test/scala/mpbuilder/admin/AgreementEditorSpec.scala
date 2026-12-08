@@ -35,7 +35,7 @@ class AgreementEditorSpec extends Test[Any]:
         categoryDiscounts = Vector(DiscountRow("business-cards", "20")),
         materialDiscounts = Vector(DiscountRow("mat-coated-300", "12.5")),
         finishDiscounts = Vector(DiscountRow("fin-matte-lam", "30")),
-        fixedMaterialRates = Vector(FixedRateRow("mat-vinyl", RateKind.PerSqMeter, "4.20")),
+        fixedMaterialRates = Vector(FixedRateRow("mat-vinyl", RateKind.PerSqMeter, "4.20"))
       )
       val agr = draft.toAgreement
       assert(agr.isRight)
@@ -56,7 +56,7 @@ class AgreementEditorSpec extends Test[Any]:
         globalDiscount = "120",
         minimumOrder = "abc",
         categoryDiscounts = Vector(DiscountRow("flyers", "10"), DiscountRow("flyers", "5"), DiscountRow("", "3")),
-        fixedMaterialRates = Vector(FixedRateRow("mat-a", RateKind.PerSheet, "-1")),
+        fixedMaterialRates = Vector(FixedRateRow("mat-a", RateKind.PerSheet, "-1"))
       )
       val issues = draft.toAgreement.left.toOption.getOrElse(Nil).map(_.en)
       assert(issues.exists(_.contains("Select a customer")))
@@ -69,10 +69,10 @@ class AgreementEditorSpec extends Test[Any]:
 
     "advanced rate models are preserved by the form" in {
       val tiered = RateModel.TieredArea(NonEmptyChunk(AreaTier(SquareMeters.unsafe(BigDecimal(0)), Money(10))))
-      val a = CustomerPriceAgreement(
+      val a      = CustomerPriceAgreement(
         target = AgreementTarget.TierDefault(CustomerTier.Silver),
         currency = Currency.CZK,
-        fixedMaterialRates = Map(MaterialId.unsafe("mat-vinyl") -> tiered),
+        fixedMaterialRates = Map(MaterialId.unsafe("mat-vinyl") -> tiered)
       )
       val d = AgreementDraft.from(a)
       assert(d.fixedMaterialRates.head.kind == RateKind.Advanced)
@@ -102,19 +102,39 @@ class AgreementEditorSpec extends Test[Any]:
           agrs    <- bo.agreements.get
           original = agrs.find(_.customVolumeCurves.isDefined).get
           session <- AgreementEditorView.Session.make(AgreementDraft.from(original))
-          ui       = AgreementEditorView.render(bo, session, catalog, custs, agrs, Some(original), None, Language.En, () => Kyo.unit)
-          formEn  <- renderHtml(ui, i18n)
-          uiCs     = AgreementEditorView.render(bo, session, catalog, custs, agrs, Some(original), None, Language.Cs, () => Kyo.unit)
-          formCs  <- renderHtml(uiCs, i18n)
-          _       <- session.json.set(AgreementJson.encode(original))
-          _       <- session.mode.set(AgreementEditorView.Mode.Json)
-          jsonEn  <- renderHtml(ui, i18n)
+          ui = AgreementEditorView.render(
+            bo,
+            session,
+            catalog,
+            custs,
+            agrs,
+            Some(original),
+            None,
+            Language.En,
+            () => Kyo.unit
+          )
+          formEn <- renderHtml(ui, i18n)
+          uiCs = AgreementEditorView.render(
+            bo,
+            session,
+            catalog,
+            custs,
+            agrs,
+            Some(original),
+            None,
+            Language.Cs,
+            () => Kyo.unit
+          )
+          formCs <- renderHtml(uiCs, i18n)
+          _      <- session.json.set(AgreementJson.encode(original))
+          _      <- session.mode.set(AgreementEditorView.Mode.Json)
+          jsonEn <- renderHtml(ui, i18n)
           // Re-target to the GBP currency through the form and save: the old agreement is replaced
-          _       <- session.mode.set(AgreementEditorView.Mode.Form)
-          _       <- session.draft.updateAndGet(_.copy(currency = Currency.GBP, globalDiscount = "22"))
+          _        <- session.mode.set(AgreementEditorView.Mode.Form)
+          _        <- session.draft.updateAndGet(_.copy(currency = Currency.GBP, globalDiscount = "22"))
           resolved <- AgreementEditorView.resolve(session, None)
-          ok      <- bo.replaceAgreement(Some((original.target, original.currency)), resolved.toOption.get)
-          after   <- bo.agreements.get
+          ok       <- bo.replaceAgreement(Some((original.target, original.currency)), resolved.toOption.get)
+          after    <- bo.agreements.get
         yield
           assert(formEn.contains("Product category discounts"))
           assert(formEn.contains("Fixed material rates"))
@@ -131,7 +151,11 @@ class AgreementEditorSpec extends Test[Any]:
           assert(!formEn.contains("‹") && !formCs.contains("‹") && !jsonEn.contains("‹"))
           assert(ok)
           assert(!after.exists(a => a.target == original.target && a.currency == original.currency))
-          assert(after.exists(a => a.target == original.target && a.currency == Currency.GBP && a.globalDiscount.exists(_.value == 22)))
+          assert(
+            after.exists(a =>
+              a.target == original.target && a.currency == Currency.GBP && a.globalDiscount.exists(_.value == 22)
+            )
+          )
         end for
       }
     }

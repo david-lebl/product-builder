@@ -20,7 +20,7 @@ object AdminTranslations:
 
   lazy val mergedBundles: Dict[Locale, String] = Dict(
     Translations.enLocale -> s"${Translations.enFtl}\n$adminEnFtl",
-    Translations.csLocale -> s"${Translations.csFtl}\n$adminCsFtl",
+    Translations.csLocale -> s"${Translations.csFtl}\n$adminCsFtl"
   )
 
   val adminEnFtl: String =

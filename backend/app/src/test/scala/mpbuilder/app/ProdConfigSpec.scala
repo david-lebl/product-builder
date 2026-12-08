@@ -28,25 +28,25 @@ class ProdConfigSpec extends Test[Any]:
 
     "parses full staging/prod docker-compose environment and ignores blank optional vars" in {
       val env = Map(
-        "HOST"                 -> "0.0.0.0",
-        "PORT"                 -> "8080",
-        "DATABASE_URL"         -> "postgresql://postgres:5432/printcraft",
-        "DATABASE_USER"        -> "printcraft",
-        "DATABASE_PASSWORD"    -> "db-super-secret",
-        "DATABASE_POOL_SIZE"   -> "16",
-        "BLOB_DIR"             -> "/data/blobs",
-        "CORS_ORIGINS"         -> "https://shop.example.com",
-        "MAIL"                 -> "smtp",
-        "SMTP_HOST"            -> "smtp.resend.com",
-        "SMTP_PORT"            -> "587",
-        "SMTP_SECURITY"        -> "starttls",
-        "SMTP_USER"            -> "resend",
-        "SMTP_PASSWORD"        -> "smtp-super-secret",
-        "MAIL_FROM"            -> "orders@staging.example.com",
-        "MAIL_FROM_NAME"       -> "PrintCraft Staging",
-        "MAIL_REPLY_TO"        -> "",
-        "STOREFRONT_URL"       -> "   ",
-        "MAIL_ALLOW_SUFFIXES"  -> " @Company.CZ, tester@gmail.com , , @company.cz "
+        "HOST"                -> "0.0.0.0",
+        "PORT"                -> "8080",
+        "DATABASE_URL"        -> "postgresql://postgres:5432/printcraft",
+        "DATABASE_USER"       -> "printcraft",
+        "DATABASE_PASSWORD"   -> "db-super-secret",
+        "DATABASE_POOL_SIZE"  -> "16",
+        "BLOB_DIR"            -> "/data/blobs",
+        "CORS_ORIGINS"        -> "https://shop.example.com",
+        "MAIL"                -> "smtp",
+        "SMTP_HOST"           -> "smtp.resend.com",
+        "SMTP_PORT"           -> "587",
+        "SMTP_SECURITY"       -> "starttls",
+        "SMTP_USER"           -> "resend",
+        "SMTP_PASSWORD"       -> "smtp-super-secret",
+        "MAIL_FROM"           -> "orders@staging.example.com",
+        "MAIL_FROM_NAME"      -> "PrintCraft Staging",
+        "MAIL_REPLY_TO"       -> "",
+        "STOREFRONT_URL"      -> "   ",
+        "MAIL_ALLOW_SUFFIXES" -> " @Company.CZ, tester@gmail.com , , @company.cz "
       )
       Abort.run[String](ProdConfig.fromEnv(env)).map { res =>
         val cfg = res.value.get

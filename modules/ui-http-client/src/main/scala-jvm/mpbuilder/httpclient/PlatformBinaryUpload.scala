@@ -17,7 +17,7 @@ object PlatformBinaryUpload extends BinaryUpload:
       url: String,
       headers: Seq[(String, String)],
       body: Span[Byte],
-      onProgress: Long => Unit < Sync,
+      onProgress: Long => Unit < Sync
   )(using Frame): HttpTransport.Response < (Async & Abort[BinaryUpload.NetworkFailure]) =
     exchange(method, url, headers, body)
       .mapAbort(e => BinaryUpload.NetworkFailure(e.getMessage))

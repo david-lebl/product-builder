@@ -30,8 +30,9 @@ class DomainCodecsSpec extends Test[Any]:
     }
 
     "pricelists, agreements, promos and cost sheets round-trip" in {
-      val pricelists = List(SamplePricelist.pricelistUsd, SamplePricelist.pricelistCzk, SamplePricelist.pricelistCzkSheet)
-      val sheets     = List(SampleCostSheets.costSheetUsd, SampleCostSheets.costSheetCzk)
+      val pricelists =
+        List(SamplePricelist.pricelistUsd, SamplePricelist.pricelistCzk, SamplePricelist.pricelistCzkSheet)
+      val sheets = List(SampleCostSheets.costSheetUsd, SampleCostSheets.costSheetCzk)
       assert(pricelists.forall(p => roundTrip(p)._1 == p))
       assert(SampleAgreements.all.forall(a => roundTrip(a)._1 == a))
       assert(SamplePromoCodes.all.forall(p => roundTrip(p)._1 == p))
@@ -59,7 +60,7 @@ class DomainCodecsSpec extends Test[Any]:
 
     "recursive error ADTs with NonEmptyChunk round-trip" in {
       val leaf: CatalogError = CatalogError.CategoryNotFound(CategoryId.unsafe("flyers"))
-      val err: CatalogError = CatalogError.ConfigurationValidationFailed(
+      val err: CatalogError  = CatalogError.ConfigurationValidationFailed(
         NonEmptyChunk(leaf, CatalogError.ConfigurationValidationFailed(NonEmptyChunk.single(leaf)))
       )
       val (back, json) = roundTrip(err)
@@ -71,12 +72,12 @@ class DomainCodecsSpec extends Test[Any]:
       val recipients = List(
         Recipient("Jana Nováková", Language.Cs, RecipientAddress.Email(EmailAddress.unsafe("jana@example.cz"))),
         Recipient("John Doe", Language.En, RecipientAddress.Sms(NonEmptyString.unsafe("+420777123456"))),
-        Recipient("Petr Svoboda", Language.Cs, RecipientAddress.WhatsApp(NonEmptyString.unsafe("+420601999888"))),
+        Recipient("Petr Svoboda", Language.Cs, RecipientAddress.WhatsApp(NonEmptyString.unsafe("+420601999888")))
       )
       val messages: List[RenderedMessage] = List(
         RenderedMessage.Email("Order ORD-1 received", "Plain text body", "<p>HTML body</p>"),
         RenderedMessage.Sms("Order ORD-1 is ready for pickup."),
-        RenderedMessage.WhatsApp("order_ready", "cs", List("ORD-1", "Praha 1")),
+        RenderedMessage.WhatsApp("order_ready", "cs", List("ORD-1", "Praha 1"))
       )
       assert(NotificationChannel.values.forall(ch => roundTrip(ch)._1 == ch))
       assert(NotificationKind.values.forall(k => roundTrip(k)._1 == k))

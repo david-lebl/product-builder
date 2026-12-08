@@ -29,28 +29,29 @@ class OrderingCodecsSpec extends Test[Any]:
               name = LocalizedString("Foil", "Fólie"),
               finishType = "FoilStamping",
               side = Some(FinishSnapshot.Side.Front),
-              params = Some(FinishSnapshot.Params.FoilStamping(FinishSnapshot.FoilColor.RoseGold)),
+              params = Some(FinishSnapshot.Params.FoilStamping(FinishSnapshot.FoilColor.RoseGold))
             ),
             FinishSnapshot(
               finishId = FinishId.unsafe("fin-corners"),
               name = LocalizedString("Rounded Corners", "Zaoblené rohy"),
               finishType = "RoundCorners",
               side = None,
-              params = Some(FinishSnapshot.Params.RoundCorners(4, 3)),
-            ),
+              params = Some(FinishSnapshot.Params.RoundCorners(4, 3))
+            )
           ),
           flatSize = Dimension2D.A5,
           finishedSize = Dimension2D.A5,
-          sheetsUsed = 10,
+          sheetsUsed = 10
         )
       ),
       specs = ProductSpecSnapshot(
         dimensions = ProductSpecSnapshot.Dimensions.Folded2D(Dimension2D.A5, ProductSpecSnapshot.FoldType.Tri),
         orientation = Some(ProductSpecSnapshot.Orientation.Landscape),
         bleed = NonNegativeMm.unsafe(3),
-        binding = Some(ProductSpecSnapshot.Binding(ProductSpecSnapshot.BindingMethod.PerfectBinding, 64, selfCover = true)),
-        deliveryFormat = ProductSpecSnapshot.DeliveryFormat.RollLabels(coreDiameterMm = 76, unwindDirection = 3),
-      ),
+        binding =
+          Some(ProductSpecSnapshot.Binding(ProductSpecSnapshot.BindingMethod.PerfectBinding, 64, selfCover = true)),
+        deliveryFormat = ProductSpecSnapshot.DeliveryFormat.RollLabels(coreDiameterMm = 76, unwindDirection = 3)
+      )
     ),
     runQuantity = Quantity.unsafe(100),
     versionCount = VersionCount.single,
@@ -63,10 +64,10 @@ class OrderingCodecsSpec extends Test[Any]:
       netAmount = Money(BigDecimal("100.00")),
       taxRate = TaxRate.czStandard,
       taxAmount = Money(BigDecimal("21.00")),
-      grossAmount = Money(BigDecimal("121.00")),
+      grossAmount = Money(BigDecimal("121.00"))
     ),
     artworkIds = Map.empty,
-    productionNote = Some("Logo side is the front"),
+    productionNote = Some("Logo side is the front")
   )
 
   "OrderingCodecs" - {

@@ -15,9 +15,9 @@ class EmailNotificationSenderSpec extends Test[Any]:
     override def send(message: MailMessage): Unit < (Async & Abort[MailError]) =
       Sync.defer { sentMessages = sentMessages :+ message }.andThen {
         outcome match
-          case Result.Success(_)  => ()
-          case Result.Failure(e)  => Abort.fail(e)
-          case Result.Panic(ex)   => Abort.panic(ex)
+          case Result.Success(_) => ()
+          case Result.Failure(e) => Abort.fail(e)
+          case Result.Panic(ex)  => Abort.panic(ex)
       }
 
   private val emailNotification = OutboundNotification(
@@ -26,13 +26,13 @@ class EmailNotificationSenderSpec extends Test[Any]:
     recipient = Recipient(
       name = "  Jana Nováková  ",
       language = Language.Cs,
-      address = RecipientAddress.Email(EmailAddress.unsafe("jana@example.cz")),
+      address = RecipientAddress.Email(EmailAddress.unsafe("jana@example.cz"))
     ),
     message = RenderedMessage.Email(
       subject = "Objednávka ORD-7 přijata",
       text = "Dobrý den, objednávka byla přijata.",
-      html = "<p>Dobrý den, objednávka byla přijata.</p>",
-    ),
+      html = "<p>Dobrý den, objednávka byla přijata.</p>"
+    )
   )
 
   "EmailNotificationSender" - {
@@ -40,7 +40,7 @@ class EmailNotificationSenderSpec extends Test[Any]:
       val client   = new RecordingMailClient()
       val envelope = EmailEnvelopeConfig(
         from = Mailbox(EmailAddress.unsafe("orders@shop.test"), Some("PrintCraft")),
-        replyTo = Some(EmailAddress.unsafe("support@shop.test")),
+        replyTo = Some(EmailAddress.unsafe("support@shop.test"))
       )
       val sender = new EmailNotificationSender(client, envelope)
 
@@ -89,7 +89,7 @@ class EmailNotificationSenderSpec extends Test[Any]:
         id = NotificationId.unsafe("order/ord-7/status/Accepted/1/sms"),
         kind = NotificationKind.OrderAccepted,
         recipient = Recipient("Jana", Language.Cs, RecipientAddress.Sms(NonEmptyString.unsafe("+420123456789"))),
-        message = RenderedMessage.Sms("Objednávka přijata"),
+        message = RenderedMessage.Sms("Objednávka přijata")
       )
       val mismatchedPayload = emailNotification.copy(message = RenderedMessage.Sms("Objednávka přijata"))
 

@@ -15,7 +15,7 @@ private[catalog] object GeometryResolver:
       key: ComponentKey,
       material: Material,
       printable: Boolean,
-      specs: ProductSpecs,
+      specs: ProductSpecs
   ): Validation[CatalogError, ComponentGeometry] =
     val finishedSize    = specs.dimensions.finishedBoundingBox
     val flatSize        = deriveFlatSize(key, printable, specs)
@@ -30,7 +30,7 @@ private[catalog] object GeometryResolver:
         totalFlatUnits = totalFlatUnits,
         areaPerUnitSqM = flatSize.areaSqM,
         perimeterPerUnitM = flatSize.perimeterMeters,
-        imposition = imp,
+        imposition = imp
       )
     }
 
@@ -42,7 +42,7 @@ private[catalog] object GeometryResolver:
   private[catalog] def deriveFlatSize(
       key: ComponentKey,
       printable: Boolean,
-      specs: ProductSpecs,
+      specs: ProductSpecs
   ): Dimension2D =
     if !printable then specs.dimensions.finishedBoundingBox
     else
@@ -51,7 +51,7 @@ private[catalog] object GeometryResolver:
           val (cols, rows) = foldType.panelLayout
           Dimension2D(finished.width * cols, finished.height * rows)
         case other =>
-          val base = other.finishedBoundingBox
+          val base                 = other.finishedBoundingBox
           val isSaddleStitchSpread =
             specs.binding.exists(_.method == BindingMethod.SaddleStitch) &&
               (key == ComponentKey.Cover || key == ComponentKey.Body)
@@ -62,13 +62,13 @@ private[catalog] object GeometryResolver:
   private[catalog] def deriveUnitsPerProduct(
       key: ComponentKey,
       printable: Boolean,
-      specs: ProductSpecs,
+      specs: ProductSpecs
   ): Int =
     if !printable then 1
     else if key != ComponentKey.Body then 1
     else
       specs.binding match
-        case None => 1
+        case None                                             => 1
         case Some(BindingSpec(method, totalPages, selfCover)) =>
           val coverPages =
             if selfCover then 0
@@ -76,7 +76,7 @@ private[catalog] object GeometryResolver:
               method match
                 case BindingMethod.SaddleStitch | BindingMethod.PerfectBinding | BindingMethod.CaseBinding => 4
                 case BindingMethod.SpiralBinding | BindingMethod.WireOBinding                              => 2
-          val bodyPages = math.max(0, totalPages - coverPages)
+          val bodyPages     = math.max(0, totalPages - coverPages)
           val pagesPerSheet = method match
             case BindingMethod.SaddleStitch => 4
             case _                          => 2
@@ -88,7 +88,7 @@ private[catalog] object GeometryResolver:
       material: Material,
       flatSize: Dimension2D,
       totalFlatUnits: Int,
-      bleedOverride: Option[NonNegativeMm],
+      bleedOverride: Option[NonNegativeMm]
   ): Validation[CatalogError, ImpositionResult] =
     val formats = material.stockFormats.toList
 
@@ -113,7 +113,7 @@ private[catalog] object GeometryResolver:
               piecesPerSheet = pps,
               sheetsNeeded = sheetsNeeded,
               guillotineCutsPerSheet = math.max(0, pps - 1),
-              wasteRatio = wasteRatio,
+              wasteRatio = wasteRatio
             )
           )
         else None
@@ -125,29 +125,28 @@ private[catalog] object GeometryResolver:
       val rollCandidates = formats.collect { case r: MediaFormat.RollStock => r }
       if rollCandidates.nonEmpty then
         val fitting = rollCandidates.flatMap { roll =>
-          val pw = roll.printableWidth.value
+          val pw               = roll.printableWidth.value
           val (across, stepMm) =
             if flatSize.width.value <= pw && flatSize.height.value <= pw then
               val a1 = (pw / flatSize.width.value).toBigInt.toInt
               val a2 = (pw / flatSize.height.value).toBigInt.toInt
               if a1 >= a2 then (a1, flatSize.height.value) else (a2, flatSize.width.value)
-            else if flatSize.width.value <= pw then
-              ((pw / flatSize.width.value).toBigInt.toInt, flatSize.height.value)
-            else if flatSize.height.value <= pw then
-              ((pw / flatSize.height.value).toBigInt.toInt, flatSize.width.value)
+            else if flatSize.width.value <= pw then ((pw / flatSize.width.value).toBigInt.toInt, flatSize.height.value)
+            else if flatSize.height.value <= pw then ((pw / flatSize.height.value).toBigInt.toInt, flatSize.width.value)
             else (0, BigDecimal(0))
 
           if across > 0 then
-            val rowsNeeded     = math.ceil(totalFlatUnits.toDouble / across).toInt
-            val linearMeters   = ((BigDecimal(rowsNeeded) * stepMm) / BigDecimal(1000)).setScale(3, BigDecimal.RoundingMode.HALF_UP)
-            val totalAreaSqM   = flatSize.areaSqM * totalFlatUnits
+            val rowsNeeded   = math.ceil(totalFlatUnits.toDouble / across).toInt
+            val linearMeters =
+              ((BigDecimal(rowsNeeded) * stepMm) / BigDecimal(1000)).setScale(3, BigDecimal.RoundingMode.HALF_UP)
+            val totalAreaSqM = flatSize.areaSqM * totalFlatUnits
             Some(
               new ImpositionResult.RollImposition(
                 stockFormatId = roll.formatId,
                 rollWidth = roll.rollWidth,
                 piecesAcrossRoll = across,
                 linearMetersUsed = linearMeters,
-                totalAreaSqM = totalAreaSqM,
+                totalAreaSqM = totalAreaSqM
               )
             )
           else None
@@ -155,14 +154,13 @@ private[catalog] object GeometryResolver:
         fitting.minByOption(_.linearMetersUsed) match
           case Some(best) => Validation.succeed(best)
           case None       => Validation.fail(CatalogError.FlatSizeExceedsAllStockFormats(key, material.id, flatSize))
-      else
-        Validation.succeed(ImpositionResult.DiscreteUnit(totalFlatUnits))
+      else Validation.succeed(ImpositionResult.DiscreteUnit(totalFlatUnits))
 
   private def nestOnSheet(
       sheet: Dimension2D,
       item: Dimension2D,
       bleed: NonNegativeMm,
-      gutter: NonNegativeMm,
+      gutter: NonNegativeMm
   ): Int =
     val ew = item.width.value + BigDecimal(2) * bleed.value
     val eh = item.height.value + BigDecimal(2) * bleed.value
@@ -178,18 +176,20 @@ private[catalog] object GeometryResolver:
   /** Computes physical weight for all material weight models (grammage, rigid density, and discrete unit weight). */
   def computeWeight(
       components: NonEmptyChunk[ConfiguredComponent],
-      quantity: Quantity,
+      quantity: Quantity
   ): Option[WeightSummary] =
     val weightsOpt: Option[List[ComponentWeight]] =
       components.toList.foldLeft(Option(List.empty[ComponentWeight])) { (accOpt, comp) =>
         for
-          acc <- accOpt
+          acc        <- accOpt
           perProduct <- comp.material.weight match
             case MaterialWeight.Grammage(w) =>
-              val grams = comp.geometry.areaPerUnitSqM.value * BigDecimal(w.gsm) * BigDecimal(comp.geometry.unitsPerProduct)
+              val grams =
+                comp.geometry.areaPerUnitSqM.value * BigDecimal(w.gsm) * BigDecimal(comp.geometry.unitsPerProduct)
               Some(Grams.unsafe(grams.setScale(2, BigDecimal.RoundingMode.HALF_UP)))
             case MaterialWeight.Thickness(_, Some(w)) =>
-              val grams = comp.geometry.areaPerUnitSqM.value * BigDecimal(w.gsm) * BigDecimal(comp.geometry.unitsPerProduct)
+              val grams =
+                comp.geometry.areaPerUnitSqM.value * BigDecimal(w.gsm) * BigDecimal(comp.geometry.unitsPerProduct)
               Some(Grams.unsafe(grams.setScale(2, BigDecimal.RoundingMode.HALF_UP)))
             case MaterialWeight.Thickness(_, None) =>
               None
@@ -199,7 +199,7 @@ private[catalog] object GeometryResolver:
         yield acc :+ ComponentWeight(
           key = comp.key,
           weightPerProduct = perProduct,
-          totalWeight = perProduct * quantity.value,
+          totalWeight = perProduct * quantity.value
         )
       }
 
@@ -208,6 +208,6 @@ private[catalog] object GeometryResolver:
       WeightSummary(
         components = cw,
         weightPerProduct = perProd,
-        totalWeight = perProd * quantity.value,
+        totalWeight = perProd * quantity.value
       )
     }

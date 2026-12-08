@@ -38,29 +38,41 @@ class PriceMatrixPerformanceSpec extends Test[Any]:
     for
       db  <- PostgresTestSupport.database(PostgresRuntime.migrationSets)
       svc <- PostgresRuntime.services(
-               db,
-               new LocalFileBlobStorage(Files.createTempDirectory("matrix-perf")),
-               ArtworkStoragePolicy.default,
-               SampleCompanyRegistry.registry,
-             )
-      _   <- DemoSeeder.seedIfEmpty(db, svc.identity, svc.blobs)
+        db,
+        new LocalFileBlobStorage(Files.createTempDirectory("matrix-perf")),
+        ArtworkStoragePolicy.default,
+        SampleCompanyRegistry.registry
+      )
+      _ <- DemoSeeder.seedIfEmpty(db, svc.identity, svc.blobs)
     yield svc
 
   private def flyersCmd(cat: ProductCatalog): (ProductCategory, ConfigureProductCmd) =
     val flyers = cat.categories(SampleCatalog.flyersId)
-    (flyers, StorefrontTranslators.presetToConfigureCmd(ConfigurationId.unsafe("cfg-perf"), flyers.id, flyers.presets.head))
+    (
+      flyers,
+      StorefrontTranslators.presetToConfigureCmd(ConfigurationId.unsafe("cfg-perf"), flyers.id, flyers.presets.head)
+    )
 
   /** The reference: every cell priced on its own through `configureAndQuote` (sequential, uncached semantics). */
   private def reference(sf: StorefrontFacade, cmd: ConfigureProductCmd, rows: List[Quantity]) =
-    Kyo.foreach(rows) { qty =>
-      Kyo.foreach(List(ManufacturingSpeed.Economy, ManufacturingSpeed.Standard, ManufacturingSpeed.Express)) { speed =>
-        sf.configureAndQuote(cmd.copy(specs = cmd.specs.copy(quantity = qty)), Currency.CZK, speed, None, None, Language.En)
-          .map { r =>
-            val q = r.pricing.effectiveQuote
-            (qty, speed, q.netTotal, q.grossTotal, r.speedOptions.find(_.speed == speed).exists(_.available))
-          }
+    Kyo
+      .foreach(rows) { qty =>
+        Kyo.foreach(List(ManufacturingSpeed.Economy, ManufacturingSpeed.Standard, ManufacturingSpeed.Express)) {
+          speed =>
+            sf.configureAndQuote(
+              cmd.copy(specs = cmd.specs.copy(quantity = qty)),
+              Currency.CZK,
+              speed,
+              None,
+              None,
+              Language.En
+            ).map { r =>
+              val q = r.pricing.effectiveQuote
+              (qty, speed, q.netTotal, q.grossTotal, r.speedOptions.find(_.speed == speed).exists(_.available))
+            }
+        }
       }
-    }.map(_.flatten)
+      .map(_.flatten)
 
   private def cellsOf(m: PriceMatrix) =
     m.rows.flatMap(r => r.cells.map(c => (r.quantity, c.speed, c.netTotal, c.grossTotal, c.available)))
@@ -68,20 +80,30 @@ class PriceMatrixPerformanceSpec extends Test[Any]:
   "price matrix on PostgreSQL" - {
     "costs a handful of DB round trips, stays fast once warm and matches the per-cell reference" in {
       for
-        svc     <- seeded
-        sf       = svc.storefront
-        cat     <- sf.getCatalog
+        svc <- seeded
+        sf = svc.storefront
+        cat <- sf.getCatalog
         (flyers, cmd) = flyersCmd(cat)
-        cold    <- measured(svc.db)(sf.quotePriceMatrix(cmd, quantities, Currency.CZK, None, None))
-        warm    <- measured(svc.db)(Kyo.foreach(1 to 10)(_ => sf.quotePriceMatrix(cmd, quantities, Currency.CZK, None, None)))
+        cold <- measured(svc.db)(sf.quotePriceMatrix(cmd, quantities, Currency.CZK, None, None))
+        warm <- measured(svc.db)(
+          Kyo.foreach(1 to 10)(_ => sf.quotePriceMatrix(cmd, quantities, Currency.CZK, None, None))
+        )
         tiers   <- measured(svc.db)(sf.quotePriceMatrix(cmd, Nil, Currency.CZK, None, None))
         presetQ <- measured(svc.db)(
-                     sf.pricePreset(flyers.id, flyers.presets.head.id, Currency.CZK, ManufacturingSpeed.Standard, None, None, Language.En)
-                   )
-        matrix   = cold._1
-        ref     <- reference(sf, cmd, matrix.rows.map(_.quantity))
+          sf.pricePreset(
+            flyers.id,
+            flyers.presets.head.id,
+            Currency.CZK,
+            ManufacturingSpeed.Standard,
+            None,
+            None,
+            Language.En
+          )
+        )
+        matrix = cold._1
+        ref <- reference(sf, cmd, matrix.rows.map(_.quantity))
       yield
-        val (_, coldBlocks, coldTime) = cold
+        val (_, coldBlocks, coldTime)        = cold
         val (warmRuns, warmBlocks, warmTime) = warm
         println(
           s"[perf] 12-qty matrix: cold ${coldTime.toMillis} ms / $coldBlocks DB blocks; " +
@@ -100,22 +122,22 @@ class PriceMatrixPerformanceSpec extends Test[Any]:
 
     "admin catalog and pricelist edits are visible to the next storefront request" in {
       for
-        svc     <- seeded
-        sf       = svc.storefront
-        bo       = svc.backoffice
-        cat     <- sf.getCatalog
+        svc <- seeded
+        sf = svc.storefront
+        bo = svc.backoffice
+        cat <- sf.getCatalog
         (flyers, cmd) = flyersCmd(cat)
-        before  <- sf.quotePriceMatrix(cmd, Nil, Currency.CZK, None, None)
-        admin   <- bo.loginStaff(SampleIdentity.adminEmployeePrincipal.email, SampleIdentity.demoEmployeePassword)
-        token    = admin.session.token
-        czk     <- bo.listPricelists(token).map(_.find(_.currency == Currency.CZK).get)
-        doubled  = czk.copy(entries = czk.entries.map(e => e.copy(rate = e.rate.mapMoney(_ * BigDecimal(2)))))
-        _       <- bo.savePricelist(token, doubled)
-        after   <- sf.quotePriceMatrix(cmd, Nil, Currency.CZK, None, None)
-        ref     <- reference(sf, cmd, after.rows.map(_.quantity))
-        renamed  = flyers.copy(presets = flyers.presets.reverse)
-        _       <- bo.upsertCategory(token, renamed)
-        cat2    <- sf.getCatalog
+        before <- sf.quotePriceMatrix(cmd, Nil, Currency.CZK, None, None)
+        admin  <- bo.loginStaff(SampleIdentity.adminEmployeePrincipal.email, SampleIdentity.demoEmployeePassword)
+        token = admin.session.token
+        czk <- bo.listPricelists(token).map(_.find(_.currency == Currency.CZK).get)
+        doubled = czk.copy(entries = czk.entries.map(e => e.copy(rate = e.rate.mapMoney(_ * BigDecimal(2)))))
+        _     <- bo.savePricelist(token, doubled)
+        after <- sf.quotePriceMatrix(cmd, Nil, Currency.CZK, None, None)
+        ref   <- reference(sf, cmd, after.rows.map(_.quantity))
+        renamed = flyers.copy(presets = flyers.presets.reverse)
+        _    <- bo.upsertCategory(token, renamed)
+        cat2 <- sf.getCatalog
       yield
         assert(cellsOf(after) != cellsOf(before))
         assert(cellsOf(after) == ref)

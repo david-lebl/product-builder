@@ -44,8 +44,14 @@ class HttpUploadTransportSpec extends Test[Any]:
   ): (BinaryUpload, AtomicRef[List[Sent]]) < Sync =
     AtomicRef.init(List.empty[Sent]).map { log =>
       val binary = new BinaryUpload:
-        def send(method: String, url: String, headers: Seq[(String, String)], body: Span[Byte], onProgress: Long => Unit < Sync)(
-            using Frame
+        def send(
+            method: String,
+            url: String,
+            headers: Seq[(String, String)],
+            body: Span[Byte],
+            onProgress: Long => Unit < Sync
+        )(using
+            Frame
         ): HttpTransport.Response < (Async & Abort[BinaryUpload.NetworkFailure]) =
           log.updateAndGet(_ :+ Sent(method, url, headers.toMap, body.toArray.toSeq)).map { all =>
             answer(all.size - 1) match
@@ -58,7 +64,15 @@ class HttpUploadTransportSpec extends Test[Any]:
   private def receipt(r: UploadReceipt): HttpTransport.Response = HttpTransport.Response(200, JsonSupport.toJson(r))
 
   private val stored   = (n: Int) => receipt(UploadReceipt.PartStored(id, PartNumber(n).toOption.get))
-  private val complete = receipt(UploadReceipt.Complete(id, NonEmptyString.unsafe("art.pdf"), ByteSize.fromBytes(10L), Sha256.digest(bytes), FileFormat.Pdf))
+  private val complete = receipt(
+    UploadReceipt.Complete(
+      id,
+      NonEmptyString.unsafe("art.pdf"),
+      ByteSize.fromBytes(10L),
+      Sha256.digest(bytes),
+      FileFormat.Pdf
+    )
+  )
 
   private def parts(url: String) =
     UploadInstruction.Parts(id, url, ByteSize.fromBytes(4L), UploadInstruction.PartHeaders, expires)
@@ -72,9 +86,9 @@ class HttpUploadTransportSpec extends Test[Any]:
         (binary, log) <- scripted(n => Right(if n < 2 then stored(n + 1) else complete))
         progress      <- AtomicRef.init(List.empty[Long])
         result        <- transport(parts(StorefrontApi.uploadParts(id)), binary)
-                           .upload(token, UploadPurpose.Original, file, p => progress.update(_ :+ p.sent.toBytes))
-        sent          <- log.get
-        reported      <- progress.get
+          .upload(token, UploadPurpose.Original, file, p => progress.update(_ :+ p.sent.toBytes))
+        sent     <- log.get
+        reported <- progress.get
       yield
         assert(result == id)
         assert(sent.map(_.url) == (0 to 2).map(n => s"$base${StorefrontApi.uploadParts(id)}$n"))
@@ -85,17 +99,30 @@ class HttpUploadTransportSpec extends Test[Any]:
     }
 
     "never sends the session token to another host" in {
-      val direct = UploadInstruction.Single(id, TransferMethod.Put, "https://storage.example/b/o?sig=1", Map("x-goog-meta" -> "1"), expires)
+      val direct = UploadInstruction.Single(
+        id,
+        TransferMethod.Put,
+        "https://storage.example/b/o?sig=1",
+        Map("x-goog-meta" -> "1"),
+        expires
+      )
       for
         (single, singleLog) <- scripted(_ => Right(HttpTransport.Response(200, "")))
         singleId            <- transport(direct, single).upload(token, UploadPurpose.Original, file, _ => Kyo.unit)
         (foreign, partsLog) <- scripted(n => Right(if n < 2 then stored(n + 1) else complete))
-        _                   <- transport(parts("https://parts.example/u/"), foreign).upload(token, UploadPurpose.Original, file, _ => Kyo.unit)
-        singleSent          <- singleLog.get
-        partsSent           <- partsLog.get
+        _                   <- transport(parts("https://parts.example/u/"), foreign).upload(
+          token,
+          UploadPurpose.Original,
+          file,
+          _ => Kyo.unit
+        )
+        singleSent <- singleLog.get
+        partsSent  <- partsLog.get
       yield
         assert(singleId == id)
-        assert(singleSent == List(Sent("PUT", "https://storage.example/b/o?sig=1", Map("x-goog-meta" -> "1"), bytes.toSeq)))
+        assert(
+          singleSent == List(Sent("PUT", "https://storage.example/b/o?sig=1", Map("x-goog-meta" -> "1"), bytes.toSeq))
+        )
         assert(partsSent.map(_.url).head == "https://parts.example/u/0")
         assert(partsSent.forall(!_.headers.contains("Authorization")))
     }
@@ -103,17 +130,19 @@ class HttpUploadTransportSpec extends Test[Any]:
     "re-sends a part once after a network failure; a second failure is Failed" in {
       for
         (flaky, flakyLog) <- scripted {
-                               case 1 => Left("connection reset")
-                               case 0 => Right(stored(1))
-                               case 2 => Right(stored(2))
-                               case _ => Right(complete)
-                             }
-        recovered         <- transport(parts(StorefrontApi.uploadParts(id)), flaky).upload(token, UploadPurpose.Original, file, _ => Kyo.unit)
-        flakySent         <- flakyLog.get
-        (down, _)         <- scripted(_ => Left("offline"))
-        failed            <- Abort.run[UploadIssue](
-                               transport(parts(StorefrontApi.uploadParts(id)), down).upload(token, UploadPurpose.Original, file, _ => Kyo.unit)
-                             )
+          case 1 => Left("connection reset")
+          case 0 => Right(stored(1))
+          case 2 => Right(stored(2))
+          case _ => Right(complete)
+        }
+        recovered <- transport(parts(StorefrontApi.uploadParts(id)), flaky)
+          .upload(token, UploadPurpose.Original, file, _ => Kyo.unit)
+        flakySent <- flakyLog.get
+        (down, _) <- scripted(_ => Left("offline"))
+        failed    <- Abort.run[UploadIssue](
+          transport(parts(StorefrontApi.uploadParts(id)), down)
+            .upload(token, UploadPurpose.Original, file, _ => Kyo.unit)
+        )
       yield
         assert(recovered == id)
         assert(flakySent.map(_.url.last) == List('0', '1', '1', '2'))
@@ -123,16 +152,16 @@ class HttpUploadTransportSpec extends Test[Any]:
     "a last part whose answer was lost is sent again and completes with the server's repeated complete receipt" in {
       for
         (lossy, lossyLog) <- scripted {
-                               case 0 => Right(stored(1))
-                               case 1 => Right(stored(2))
-                               case 2 => Left("connection reset after the body was sent")
-                               case _ => Right(complete)
-                             }
-        progress          <- AtomicRef.init(List.empty[Long])
-        result            <- transport(parts(StorefrontApi.uploadParts(id)), lossy)
-                               .upload(token, UploadPurpose.Original, file, p => progress.update(_ :+ p.sent.toBytes))
-        sent              <- lossyLog.get
-        reported          <- progress.get
+          case 0 => Right(stored(1))
+          case 1 => Right(stored(2))
+          case 2 => Left("connection reset after the body was sent")
+          case _ => Right(complete)
+        }
+        progress <- AtomicRef.init(List.empty[Long])
+        result   <- transport(parts(StorefrontApi.uploadParts(id)), lossy)
+          .upload(token, UploadPurpose.Original, file, p => progress.update(_ :+ p.sent.toBytes))
+        sent     <- lossyLog.get
+        reported <- progress.get
       yield
         assert(result == id)
         assert(sent.map(_.url.last) == List('0', '1', '2', '2'))
@@ -144,16 +173,19 @@ class HttpUploadTransportSpec extends Test[Any]:
       val rejected = StorefrontError.ArtworkFailure(
         ArtworkError.FileRejected(ContentRejection.UnsupportedFormat(None, Set(FileFormat.Pdf)))
       )
-      val envelope = HttpTransport.Response(415, JsonSupport.toJson(ApiError(rejected.message, rejected: StorefrontError)))
+      val envelope =
+        HttpTransport.Response(415, JsonSupport.toJson(ApiError(rejected.message, rejected: StorefrontError)))
       for
         (refusing, _) <- scripted(_ => Right(envelope))
         refused       <- Abort.run[UploadIssue](
-                           transport(parts(StorefrontApi.uploadParts(id)), refusing).upload(token, UploadPurpose.Original, file, _ => Kyo.unit)
-                         )
+          transport(parts(StorefrontApi.uploadParts(id)), refusing)
+            .upload(token, UploadPurpose.Original, file, _ => Kyo.unit)
+        )
         (throttled, _) <- scripted(_ => Right(HttpTransport.Response(429, "slow down")))
         limited        <- Abort.run[UploadIssue](
-                            transport(parts(StorefrontApi.uploadParts(id)), throttled).upload(token, UploadPurpose.Original, file, _ => Kyo.unit)
-                          )
+          transport(parts(StorefrontApi.uploadParts(id)), throttled)
+            .upload(token, UploadPurpose.Original, file, _ => Kyo.unit)
+        )
       yield
         assert(refused == Result.fail(UploadIssue.UnsupportedFormat(Set(FileFormat.Pdf))))
         assert(limited == Result.fail(UploadIssue.Failed))

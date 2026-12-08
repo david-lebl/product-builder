@@ -74,13 +74,14 @@ final class ApiCaller[E](transport: HttpTransport, baseUrl: String)(using errorS
       else
         errorOf(resp) match
           case Some(error) => Abort.fail(error)
-          case None        => Abort.panic(new RuntimeException(s"$method $path failed with HTTP ${resp.status}: ${resp.body.take(500)}"))
+          case None        =>
+            Abort.panic(new RuntimeException(s"$method $path failed with HTTP ${resp.status}: ${resp.body.take(500)}"))
     }
 
   /** A call answering with a JSON body of type `A`. */
   def call[A](method: String, path: String, token: Option[SessionToken] = None, body: Option[RequestBody] = None)(using
       Schema[A],
-      Frame,
+      Frame
   ): A < (Async & Abort[E]) =
     exchange(method, path, token, body).map { resp =>
       JsonSupport.fromJson[A](resp.body) match

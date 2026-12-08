@@ -22,7 +22,7 @@ final case class ApproveArtworkRequest(overrideFailures: Boolean = false)
 final case class StaffOrderLineArtworkRequest(
     lineIndex: Int,
     componentKey: ComponentKey,
-    payload: StaffArtworkUploadPayload,
+    payload: StaffArtworkUploadPayload
 )
 
 final case class DeleteAgreementRequest(target: AgreementTarget, currency: Currency)
@@ -30,4 +30,3 @@ final case class ActiveRequest(active: Boolean)
 final case class TierRequest(tier: CustomerTier)
 final case class RolesRequest(roles: Set[EmployeeRole])
 final case class PasswordResetRequest(email: EmailAddress, newPassword: NonEmptyString)
-

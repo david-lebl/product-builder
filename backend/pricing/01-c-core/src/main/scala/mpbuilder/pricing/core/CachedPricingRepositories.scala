@@ -34,7 +34,8 @@ private[pricing] object CachedPricingRepositories:
         private def find(target: AgreementTarget, currency: Currency): Option[CustomerPriceAgreement] < Async =
           all.get.map(_.find(a => a.target == target && a.currency == currency))
 
-        override def findForCustomer(customerId: CustomerId, currency: Currency): Option[CustomerPriceAgreement] < Async =
+        override def findForCustomer(customerId: CustomerId, currency: Currency): Option[CustomerPriceAgreement] <
+          Async =
           find(AgreementTarget.SpecificCustomer(customerId), currency)
 
         override def findForTier(tier: CustomerTier, currency: Currency): Option[CustomerPriceAgreement] < Async =

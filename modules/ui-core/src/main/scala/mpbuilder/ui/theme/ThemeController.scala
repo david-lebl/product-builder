@@ -19,7 +19,7 @@ object ThemeMode:
   */
 final class ThemeController(
     val mode: SignalRef[ThemeMode],
-    onApply: ThemeMode => Unit < Sync,
+    onApply: ThemeMode => Unit < Sync
 ):
   def set(next: ThemeMode): Unit < Sync =
     mode.set(next).andThen(onApply(next))
@@ -27,7 +27,7 @@ final class ThemeController(
 object ThemeController:
   def init(
       initial: ThemeMode = ThemeMode.System,
-      onApply: ThemeMode => Unit < Sync = _ => Kyo.unit,
+      onApply: ThemeMode => Unit < Sync = _ => Kyo.unit
   ): ThemeController < Sync =
     for
       ref <- Signal.initRef(initial)

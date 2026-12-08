@@ -4,20 +4,16 @@ import mpbuilder.shared.*
 
 /** Typed domain errors for the Catalog & Configuration bounded context. */
 enum CatalogError(val message: String):
-  case CategoryNotFound(categoryId: CategoryId)
-      extends CatalogError(s"Category '${categoryId.value}' not found")
-  case MaterialNotFound(materialId: MaterialId)
-      extends CatalogError(s"Material '${materialId.value}' not found")
-  case FinishNotFound(finishId: FinishId)
-      extends CatalogError(s"Finish '${finishId.value}' not found")
+  case CategoryNotFound(categoryId: CategoryId) extends CatalogError(s"Category '${categoryId.value}' not found")
+  case MaterialNotFound(materialId: MaterialId) extends CatalogError(s"Material '${materialId.value}' not found")
+  case FinishNotFound(finishId: FinishId)       extends CatalogError(s"Finish '${finishId.value}' not found")
   case PrintingMethodNotFound(methodId: PrintingMethodId)
       extends CatalogError(s"Printing method '${methodId.value}' not found")
   case CategoryDisabled(categoryId: CategoryId)
       extends CatalogError(s"Category '${categoryId.value}' is currently disabled")
   case MaterialDisabled(materialId: MaterialId)
       extends CatalogError(s"Material '${materialId.value}' is currently disabled")
-  case FinishDisabled(finishId: FinishId)
-      extends CatalogError(s"Finish '${finishId.value}' is currently disabled")
+  case FinishDisabled(finishId: FinishId) extends CatalogError(s"Finish '${finishId.value}' is currently disabled")
   case PrintingMethodDisabled(methodId: PrintingMethodId)
       extends CatalogError(s"Printing method '${methodId.value}' is currently disabled")
   case MissingRequiredComponent(categoryId: CategoryId, key: ComponentKey)
@@ -37,9 +33,13 @@ enum CatalogError(val message: String):
   case UnexpectedPrintSpec(key: ComponentKey)
       extends CatalogError(s"Non-printable component '${key.value}' must not carry printing method or ink")
   case InkExceedsMethodColorLimit(methodId: PrintingMethodId, key: ComponentKey, actual: Int, maxAllowed: Int)
-      extends CatalogError(s"Ink colors ($actual) on '${key.value}' exceed method '${methodId.value}' limit ($maxAllowed)")
+      extends CatalogError(
+        s"Ink colors ($actual) on '${key.value}' exceed method '${methodId.value}' limit ($maxAllowed)"
+      )
   case DoubleSidedNotSupported(methodId: PrintingMethodId, key: ComponentKey)
-      extends CatalogError(s"Printing method '${methodId.value}' does not support double-sided printing on '${key.value}'")
+      extends CatalogError(
+        s"Printing method '${methodId.value}' does not support double-sided printing on '${key.value}'"
+      )
   case UnsupportedSpecialInk(methodId: PrintingMethodId, key: ComponentKey, ink: SpecialInk)
       extends CatalogError(s"Printing method '${methodId.value}' does not support special ink $ink on '${key.value}'")
   case InvalidFinishSide(finishId: FinishId, detail: String)
@@ -54,9 +54,10 @@ enum CatalogError(val message: String):
       )
   case RuleViolation(ruleId: RuleId, reason: LocalizedString)
       extends CatalogError(s"Rule '${ruleId.value}' violated: ${reason(Language.En)}")
-  case RuleNotFound(ruleId: RuleId)
-      extends CatalogError(s"Rule '${ruleId.value}' not found")
+  case RuleNotFound(ruleId: RuleId) extends CatalogError(s"Rule '${ruleId.value}' not found")
   case EntityInUse(entityType: String, entityId: String, usedBy: List[String])
       extends CatalogError(s"Cannot delete $entityType '$entityId': still referenced by ${usedBy.mkString(", ")}")
   case ConfigurationValidationFailed(errors: NonEmptyChunk[CatalogError])
-      extends CatalogError(s"Configuration failed with ${errors.size} error(s): ${errors.map(_.message).mkString("; ")}")
+      extends CatalogError(
+        s"Configuration failed with ${errors.size} error(s): ${errors.map(_.message).mkString("; ")}"
+      )

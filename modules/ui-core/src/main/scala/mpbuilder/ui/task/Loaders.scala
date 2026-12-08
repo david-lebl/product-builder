@@ -23,7 +23,9 @@ final class Loaders private (active: AtomicRef[Set[Loaders.Entry]]):
   /** Runs `setup` for the current value of `key` and again on every change, each time inside a fresh `Scope` that is
     * closed before the next value is set up. `setup` must only start work ([[fork]], [[latest]]) and return.
     */
-  def observe[A](key: Signal[A])(setup: A => Unit < (Async & Scope))(using CanEqual[A, A], Frame): Unit < (Sync & Scope) =
+  def observe[A](
+      key: Signal[A]
+  )(setup: A => Unit < (Async & Scope))(using CanEqual[A, A], Frame): Unit < (Sync & Scope) =
     for
       seen <- AtomicRef.init(Maybe.empty[A])
       _    <- track(new Entry(() => key.current.map(cur => seen.get.map(_.exists(_ == cur)))))
@@ -38,21 +40,23 @@ final class Loaders private (active: AtomicRef[Set[Loaders.Entry]]):
     * changes or the entry disappears interrupts only that entry's load (and waits for it to stop) before forking
     * the new one — the other entries' loads keep running. Every load is interrupted when the calling `Scope` closes.
     */
-  def latestEach[K, A](entries: Signal[Map[K, A]])(load: (K, A) => Unit < Async)(using CanEqual[A, A], Frame): Unit < (Sync & Scope) =
+  def latestEach[K, A](
+      entries: Signal[Map[K, A]]
+  )(load: (K, A) => Unit < Async)(using CanEqual[A, A], Frame): Unit < (Sync & Scope) =
     for
       running <- AtomicRef.init(Map.empty[K, Loaders.Running[A]])
       _       <- Scope.ensure(running.getAndSet(Map.empty).map(all => Kyo.foreachDiscard(all.values.toList)(_.stop)))
       _       <- observe(entries) { current =>
-                   running.get.map { before =>
-                     val stale   = before.filter((k, r) => !current.get(k).contains(r.value))
-                     val started = current.filter((k, a) => !before.get(k).exists(_.value == a))
-                     for
-                       _     <- Kyo.foreachDiscard(stale.values.toList)(_.stop)
-                       fresh <- Kyo.foreach(started.toList)((k, a) => start(a)(load(k, a)).map(k -> _))
-                       _     <- running.update(m => (m -- stale.keys) ++ fresh)
-                     yield ()
-                   }
-                 }
+        running.get.map { before =>
+          val stale   = before.filter((k, r) => !current.get(k).contains(r.value))
+          val started = current.filter((k, a) => !before.get(k).exists(_.value == a))
+          for
+            _     <- Kyo.foreachDiscard(stale.values.toList)(_.stop)
+            fresh <- Kyo.foreach(started.toList)((k, a) => start(a)(load(k, a)).map(k -> _))
+            _     <- running.update(m => (m -- stale.keys) ++ fresh)
+          yield ()
+        }
+      }
     yield ()
 
   /** Forks `load` (for `value`) outside any `Scope`, tracked by [[settled]], with how to interrupt it and wait until it
@@ -60,8 +64,8 @@ final class Loaders private (active: AtomicRef[Set[Loaders.Entry]]):
     */
   private def start[A](value: A)(load: => Unit < Async)(using Frame): Loaders.Running[A] < Sync =
     for
-      done  <- Latch.init(1)
-      entry  = new Entry(() => done.await.andThen(true))
+      done <- Latch.init(1)
+      entry = new Entry(() => done.await.andThen(true))
       _     <- active.update(_ + entry)
       fiber <- Fiber.initUnscoped(Sync.ensure(active.update(_ - entry).andThen(done.release))(logged(load)))
     yield Loaders.Running(value, fiber.interrupt.andThen(done.await))
@@ -77,10 +81,10 @@ final class Loaders private (active: AtomicRef[Set[Loaders.Entry]]):
     */
   def spawn(load: => Unit < Async)(using Frame): Unit < Sync =
     for
-      done  <- Latch.init(1)
-      entry  = new Entry(() => done.await.andThen(true))
-      _     <- active.update(_ + entry)
-      _     <- Fiber.initUnscoped(Sync.ensure(active.update(_ - entry).andThen(done.release))(logged(load))).unit
+      done <- Latch.init(1)
+      entry = new Entry(() => done.await.andThen(true))
+      _ <- active.update(_ + entry)
+      _ <- Fiber.initUnscoped(Sync.ensure(active.update(_ - entry).andThen(done.release))(logged(load))).unit
     yield ()
 
   /** Waits until every observer has set up its key's current value and every load has finished — confirmed by a

@@ -28,7 +28,7 @@ final class HttpUploadTransport[E](
     uploadsPath: String,
     binary: BinaryUpload,
     slicer: FileSlicer,
-    issueOf: E => UploadIssue,
+    issueOf: E => UploadIssue
 )(using ConcreteTag[E])
     extends UploadTransport:
 
@@ -36,7 +36,7 @@ final class HttpUploadTransport[E](
       token: SessionToken,
       purpose: UploadPurpose,
       file: BrowserPickedFile,
-      onProgress: TransferProgress => Unit < Sync,
+      onProgress: TransferProgress => Unit < Sync
   )(using Frame): UploadId < (Async & Abort[UploadIssue]) =
     begin(token, purpose, file).map {
       case parts: UploadInstruction.Parts   => sendParts(token, parts, file, onProgress)
@@ -50,14 +50,14 @@ final class HttpUploadTransport[E](
     Abort.run[E](api.call[UploadInstruction]("POST", uploadsPath, Some(token), api.json(request))).map {
       case Result.Success(instruction) => instruction
       case Result.Failure(error)       => Abort.fail(issueOf(error))
-      case Result.Panic(e)             => Log.warn(s"Announcing an upload failed: $e").andThen(Abort.fail(UploadIssue.Failed))
+      case Result.Panic(e) => Log.warn(s"Announcing an upload failed: $e").andThen(Abort.fail(UploadIssue.Failed))
     }
 
   private def sendParts(
       token: SessionToken,
       instruction: UploadInstruction.Parts,
       file: BrowserPickedFile,
-      onProgress: TransferProgress => Unit < Sync,
+      onProgress: TransferProgress => Unit < Sync
   )(using Frame): UploadId < (Async & Abort[UploadIssue]) =
     val parts   = UploadParts(file.size, instruction.partSize)
     val url     = api.resolve(instruction.url)
@@ -69,12 +69,18 @@ final class HttpUploadTransport[E](
         case (part, size) :: rest =>
           val offset = parts.offsetOf(part)
           for
-            bytes   <- slicer.slice(file.source, offset, size.toBytes.toInt)
-            resp    <- transfer("PUT", url + part.value, headers, bytes, sent => onProgress(progress(offset + sent.min(size.toBytes), parts.total)))
+            bytes <- slicer.slice(file.source, offset, size.toBytes.toInt)
+            resp  <- transfer(
+              "PUT",
+              url + part.value,
+              headers,
+              bytes,
+              sent => onProgress(progress(offset + sent.min(size.toBytes), parts.total))
+            )
             receipt <- receiptOf(resp)
             id      <- receipt match
-                         case done: UploadReceipt.Complete => Kyo.lift(done.uploadId)
-                         case _: UploadReceipt.PartStored  => send(rest)
+              case done: UploadReceipt.Complete => Kyo.lift(done.uploadId)
+              case _: UploadReceipt.PartStored  => send(rest)
           yield id
 
     send(parts.all.flatMap(part => parts.sizeOf(part).map(part -> _)))
@@ -82,35 +88,43 @@ final class HttpUploadTransport[E](
   private def sendSingle(
       instruction: UploadInstruction.Single,
       file: BrowserPickedFile,
-      onProgress: TransferProgress => Unit < Sync,
+      onProgress: TransferProgress => Unit < Sync
   )(using Frame): UploadId < (Async & Abort[UploadIssue]) =
     if file.size.toBytes > Int.MaxValue then Abort.fail(UploadIssue.TransferUnsupported)
     else
       for
         bytes <- slicer.slice(file.source, 0L, file.size.toBytes.toInt)
         resp  <- transfer(
-                   instruction.method.verb,
-                   api.resolve(instruction.url),
-                   instruction.headers.toSeq,
-                   bytes,
-                   sent => onProgress(progress(sent.min(file.size.toBytes), file.size)),
-                 )
-        _     <- if resp.isSuccess then Kyo.unit else Abort.fail(UploadIssue.Failed)
+          instruction.method.verb,
+          api.resolve(instruction.url),
+          instruction.headers.toSeq,
+          bytes,
+          sent => onProgress(progress(sent.min(file.size.toBytes), file.size))
+        )
+        _ <- if resp.isSuccess then Kyo.unit else Abort.fail(UploadIssue.Failed)
       yield instruction.uploadId
 
-  private def progress(sent: Long, total: ByteSize): TransferProgress = TransferProgress(ByteSize.fromBytes(sent), total)
+  private def progress(sent: Long, total: ByteSize): TransferProgress =
+    TransferProgress(ByteSize.fromBytes(sent), total)
 
   /** One request, sent once more when it fails in transit. */
-  private def transfer(method: String, url: String, headers: Seq[(String, String)], body: Span[Byte], onSent: Long => Unit < Sync)(
-      using Frame
+  private def transfer(
+      method: String,
+      url: String,
+      headers: Seq[(String, String)],
+      body: Span[Byte],
+      onSent: Long => Unit < Sync
+  )(using
+      Frame
   ): HttpTransport.Response < (Async & Abort[UploadIssue]) =
     def attempt = binary.send(method, url, headers, body, onSent)
     Abort.run[BinaryUpload.NetworkFailure](attempt).map {
       case Result.Success(resp)  => resp
       case Result.Failure(first) =>
-        Log.warn(s"$method $url failed (${first.detail}); retrying once")
+        Log
+          .warn(s"$method $url failed (${first.detail}); retrying once")
           .andThen(attempt.mapAbort(_ => UploadIssue.Failed))
-      case panic: Result.Panic   => Abort.get(panic)
+      case panic: Result.Panic => Abort.get(panic)
     }
 
   private def receiptOf(resp: HttpTransport.Response)(using Frame): UploadReceipt < Abort[UploadIssue] =

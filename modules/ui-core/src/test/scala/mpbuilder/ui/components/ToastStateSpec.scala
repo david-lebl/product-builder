@@ -35,16 +35,16 @@ class ToastStateSpec extends Test[Any]:
 
     "dismisses immediately on manual dismiss without affecting a later toast" in {
       for
-        toast  <- ToastState.init(timeout = 100.millis)
-        _      <- toast.show("First")
-        _      <- toast.dismiss
-        gone   <- toast.get
-        _      <- Async.sleep(40.millis)
-        _      <- toast.show("Second")
-        _      <- Async.sleep(80.millis)
-        still  <- toast.get
-        _      <- Async.sleep(80.millis)
-        done   <- toast.get
+        toast <- ToastState.init(timeout = 100.millis)
+        _     <- toast.show("First")
+        _     <- toast.dismiss
+        gone  <- toast.get
+        _     <- Async.sleep(40.millis)
+        _     <- toast.show("Second")
+        _     <- Async.sleep(80.millis)
+        still <- toast.get
+        _     <- Async.sleep(80.millis)
+        done  <- toast.get
       yield
         assert(gone.isEmpty)
         assert(still == Some("Second"))

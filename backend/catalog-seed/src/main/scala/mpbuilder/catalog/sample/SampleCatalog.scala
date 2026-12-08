@@ -15,28 +15,28 @@ import mpbuilder.shared.*
 object SampleCatalog:
 
   // ── Stock Format IDs ───────────────────────────────────────────────────────
-  val sra3FormatId: StockFormatId    = StockFormatId.unsafe("fmt-sra3")
-  val b2FormatId: StockFormatId      = StockFormatId.unsafe("fmt-b2")
+  val sra3FormatId: StockFormatId     = StockFormatId.unsafe("fmt-sra3")
+  val b2FormatId: StockFormatId       = StockFormatId.unsafe("fmt-b2")
   val roll1600FormatId: StockFormatId = StockFormatId.unsafe("fmt-roll-1600")
 
   private val sra3Sheet: MediaFormat = MediaFormat.SheetStock(
     formatId = sra3FormatId,
     sheetSize = Dimension2D.SRA3,
     defaultBleed = NonNegativeMm.unsafe(3),
-    defaultGutter = NonNegativeMm.unsafe(2),
+    defaultGutter = NonNegativeMm.unsafe(2)
   )
 
   private val b2Sheet: MediaFormat = MediaFormat.SheetStock(
     formatId = b2FormatId,
     sheetSize = Dimension2D.B2,
     defaultBleed = NonNegativeMm.unsafe(3),
-    defaultGutter = NonNegativeMm.unsafe(4),
+    defaultGutter = NonNegativeMm.unsafe(4)
   )
 
   private val roll1600: MediaFormat = MediaFormat.RollStock(
     formatId = roll1600FormatId,
     rollWidth = PositiveMm.unsafe(1600),
-    printableWidth = PositiveMm.unsafe(1550),
+    printableWidth = PositiveMm.unsafe(1550)
   )
 
   private def discrete(w: Int, h: Int): NonEmptyChunk[MediaFormat] =
@@ -181,7 +181,7 @@ object SampleCatalog:
     surfaceCoating = SurfaceCoating.CoatedGloss,
     weight = MaterialWeight.Grammage(PaperWeight.unsafe(gsm)),
     stockFormats = NonEmptyChunk.single(sra3Sheet),
-    properties = Set(MaterialProperty.SmoothSurface, MaterialProperty.Recyclable),
+    properties = Set(MaterialProperty.SmoothSurface, MaterialProperty.Recyclable)
   )
 
   private def mattePaper(id: MaterialId, gsm: Int): Material = Material(
@@ -191,7 +191,7 @@ object SampleCatalog:
     surfaceCoating = SurfaceCoating.CoatedMatte,
     weight = MaterialWeight.Grammage(PaperWeight.unsafe(gsm)),
     stockFormats = NonEmptyChunk.single(sra3Sheet),
-    properties = Set(MaterialProperty.SmoothSurface, MaterialProperty.Recyclable),
+    properties = Set(MaterialProperty.SmoothSurface, MaterialProperty.Recyclable)
   )
 
   val coated300gsm: Material = Material(
@@ -201,7 +201,7 @@ object SampleCatalog:
     surfaceCoating = SurfaceCoating.CoatedGloss,
     weight = MaterialWeight.Grammage(PaperWeight.unsafe(300)),
     stockFormats = NonEmptyChunk.single(sra3Sheet),
-    properties = Set(MaterialProperty.SmoothSurface, MaterialProperty.Recyclable),
+    properties = Set(MaterialProperty.SmoothSurface, MaterialProperty.Recyclable)
   )
 
   val uncoatedBond: Material = Material(
@@ -211,7 +211,7 @@ object SampleCatalog:
     surfaceCoating = SurfaceCoating.Uncoated,
     weight = MaterialWeight.Grammage(PaperWeight.unsafe(120)),
     stockFormats = NonEmptyChunk.single(sra3Sheet),
-    properties = Set(MaterialProperty.Recyclable, MaterialProperty.Writable),
+    properties = Set(MaterialProperty.Recyclable, MaterialProperty.Writable)
   )
 
   val kraft: Material = Material(
@@ -221,7 +221,7 @@ object SampleCatalog:
     surfaceCoating = SurfaceCoating.NaturalTextured,
     weight = MaterialWeight.Grammage(PaperWeight.unsafe(250)),
     stockFormats = NonEmptyChunk(sra3Sheet, b2Sheet),
-    properties = Set(MaterialProperty.Textured, MaterialProperty.Recyclable, MaterialProperty.Writable),
+    properties = Set(MaterialProperty.Textured, MaterialProperty.Recyclable, MaterialProperty.Writable)
   )
 
   val vinyl: Material = Material(
@@ -231,7 +231,7 @@ object SampleCatalog:
     surfaceCoating = SurfaceCoating.CoatedGloss,
     weight = MaterialWeight.Grammage(PaperWeight.unsafe(140)),
     stockFormats = NonEmptyChunk.single(roll1600),
-    properties = Set(MaterialProperty.WaterResistant, MaterialProperty.SelfAdhesive, MaterialProperty.OutdoorRated),
+    properties = Set(MaterialProperty.WaterResistant, MaterialProperty.SelfAdhesive, MaterialProperty.OutdoorRated)
   )
 
   val pvc510g: Material = Material(
@@ -241,7 +241,7 @@ object SampleCatalog:
     surfaceCoating = SurfaceCoating.CoatedMatte,
     weight = MaterialWeight.Grammage(PaperWeight.unsafe(510)),
     stockFormats = NonEmptyChunk.single(roll1600),
-    properties = Set(MaterialProperty.WaterResistant, MaterialProperty.TearResistant, MaterialProperty.OutdoorRated),
+    properties = Set(MaterialProperty.WaterResistant, MaterialProperty.TearResistant, MaterialProperty.OutdoorRated)
   )
 
   val corrugated: Material = Material(
@@ -251,7 +251,7 @@ object SampleCatalog:
     surfaceCoating = SurfaceCoating.Uncoated,
     weight = MaterialWeight.Thickness(PositiveMm.unsafe(BigDecimal("1.5")), Some(PaperWeight.unsafe(350))),
     stockFormats = NonEmptyChunk(sra3Sheet, b2Sheet),
-    properties = Set(MaterialProperty.Textured, MaterialProperty.Recyclable),
+    properties = Set(MaterialProperty.Textured, MaterialProperty.Recyclable)
   )
 
   val coatedSilk250gsm: Material = Material(
@@ -261,7 +261,7 @@ object SampleCatalog:
     surfaceCoating = SurfaceCoating.CoatedSilk,
     weight = MaterialWeight.Grammage(PaperWeight.unsafe(250)),
     stockFormats = NonEmptyChunk.single(sra3Sheet),
-    properties = Set(MaterialProperty.SmoothSurface, MaterialProperty.Recyclable),
+    properties = Set(MaterialProperty.SmoothSurface, MaterialProperty.Recyclable)
   )
 
   val yupo: Material = Material(
@@ -271,7 +271,7 @@ object SampleCatalog:
     surfaceCoating = SurfaceCoating.CoatedMatte,
     weight = MaterialWeight.Grammage(PaperWeight.unsafe(200)),
     stockFormats = NonEmptyChunk.single(sra3Sheet),
-    properties = Set(MaterialProperty.WaterResistant, MaterialProperty.TearResistant, MaterialProperty.SmoothSurface),
+    properties = Set(MaterialProperty.WaterResistant, MaterialProperty.TearResistant, MaterialProperty.SmoothSurface)
   )
 
   val adhesiveStock: Material = Material(
@@ -281,7 +281,7 @@ object SampleCatalog:
     surfaceCoating = SurfaceCoating.CoatedGloss,
     weight = MaterialWeight.Grammage(PaperWeight.unsafe(100)),
     stockFormats = NonEmptyChunk.single(sra3Sheet),
-    properties = Set(MaterialProperty.SelfAdhesive, MaterialProperty.SmoothSurface),
+    properties = Set(MaterialProperty.SelfAdhesive, MaterialProperty.SmoothSurface)
   )
 
   val clearVinyl: Material = Material(
@@ -291,7 +291,12 @@ object SampleCatalog:
     surfaceCoating = SurfaceCoating.TransparentFilm,
     weight = MaterialWeight.Grammage(PaperWeight.unsafe(140)),
     stockFormats = NonEmptyChunk.single(roll1600),
-    properties = Set(MaterialProperty.WaterResistant, MaterialProperty.SelfAdhesive, MaterialProperty.Transparent, MaterialProperty.OutdoorRated),
+    properties = Set(
+      MaterialProperty.WaterResistant,
+      MaterialProperty.SelfAdhesive,
+      MaterialProperty.Transparent,
+      MaterialProperty.OutdoorRated
+    )
   )
 
   val cotton: Material = Material(
@@ -301,7 +306,7 @@ object SampleCatalog:
     surfaceCoating = SurfaceCoating.NaturalTextured,
     weight = MaterialWeight.Grammage(PaperWeight.unsafe(300)),
     stockFormats = NonEmptyChunk.single(sra3Sheet),
-    properties = Set(MaterialProperty.Textured, MaterialProperty.Recyclable, MaterialProperty.Writable),
+    properties = Set(MaterialProperty.Textured, MaterialProperty.Recyclable, MaterialProperty.Writable)
   )
 
   val coatedGlossy90gsm: Material  = glossyPaper(coatedGlossy90gsmId, 90)
@@ -330,7 +335,7 @@ object SampleCatalog:
     surfaceCoating = SurfaceCoating.CoatedMatte,
     weight = MaterialWeight.Grammage(PaperWeight.unsafe(510)),
     stockFormats = NonEmptyChunk.single(roll1600),
-    properties = Set(MaterialProperty.WaterResistant, MaterialProperty.TearResistant, MaterialProperty.SmoothSurface),
+    properties = Set(MaterialProperty.WaterResistant, MaterialProperty.TearResistant, MaterialProperty.SmoothSurface)
   )
 
   val rollUpStandEconomy: Material = Material(
@@ -340,7 +345,7 @@ object SampleCatalog:
     surfaceCoating = SurfaceCoating.Metallic,
     weight = MaterialWeight.UnitWeight(Grams.unsafe(2000)),
     stockFormats = discreteUnsized,
-    properties = Set(MaterialProperty.Recyclable),
+    properties = Set(MaterialProperty.Recyclable)
   )
 
   val rollUpStandPremium: Material = Material(
@@ -350,7 +355,7 @@ object SampleCatalog:
     surfaceCoating = SurfaceCoating.Metallic,
     weight = MaterialWeight.UnitWeight(Grams.unsafe(3800)),
     stockFormats = discreteUnsized,
-    properties = Set(MaterialProperty.Recyclable),
+    properties = Set(MaterialProperty.Recyclable)
   )
 
   // Promotional — T-Shirts
@@ -361,7 +366,7 @@ object SampleCatalog:
     surfaceCoating = SurfaceCoating.Uncoated,
     weight = MaterialWeight.UnitWeight(Grams.unsafe(155)),
     stockFormats = discrete(300, 400),
-    properties = Set(MaterialProperty.Recyclable),
+    properties = Set(MaterialProperty.Recyclable)
   )
 
   val cottonTshirt180: Material = Material(
@@ -371,7 +376,7 @@ object SampleCatalog:
     surfaceCoating = SurfaceCoating.Uncoated,
     weight = MaterialWeight.UnitWeight(Grams.unsafe(190)),
     stockFormats = discrete(300, 400),
-    properties = Set(MaterialProperty.Recyclable),
+    properties = Set(MaterialProperty.Recyclable)
   )
 
   val polyesterTshirt: Material = Material(
@@ -381,7 +386,7 @@ object SampleCatalog:
     surfaceCoating = SurfaceCoating.Uncoated,
     weight = MaterialWeight.UnitWeight(Grams.unsafe(140)),
     stockFormats = discrete(300, 400),
-    properties = Set(MaterialProperty.WaterResistant, MaterialProperty.TearResistant),
+    properties = Set(MaterialProperty.WaterResistant, MaterialProperty.TearResistant)
   )
 
   val cottonPolyBlend: Material = Material(
@@ -391,7 +396,7 @@ object SampleCatalog:
     surfaceCoating = SurfaceCoating.Uncoated,
     weight = MaterialWeight.UnitWeight(Grams.unsafe(170)),
     stockFormats = discrete(300, 400),
-    properties = Set(MaterialProperty.TearResistant),
+    properties = Set(MaterialProperty.TearResistant)
   )
 
   val organicCottonTshirt: Material = Material(
@@ -401,7 +406,7 @@ object SampleCatalog:
     surfaceCoating = SurfaceCoating.Uncoated,
     weight = MaterialWeight.UnitWeight(Grams.unsafe(190)),
     stockFormats = discrete(300, 400),
-    properties = Set(MaterialProperty.Recyclable),
+    properties = Set(MaterialProperty.Recyclable)
   )
 
   // Promotional — Eco Bags
@@ -412,7 +417,7 @@ object SampleCatalog:
     surfaceCoating = SurfaceCoating.NaturalTextured,
     weight = MaterialWeight.UnitWeight(Grams.unsafe(140)),
     stockFormats = discrete(380, 420),
-    properties = Set(MaterialProperty.Recyclable, MaterialProperty.TearResistant),
+    properties = Set(MaterialProperty.Recyclable, MaterialProperty.TearResistant)
   )
 
   val organicCottonBag: Material = Material(
@@ -422,7 +427,7 @@ object SampleCatalog:
     surfaceCoating = SurfaceCoating.NaturalTextured,
     weight = MaterialWeight.UnitWeight(Grams.unsafe(115)),
     stockFormats = discrete(380, 420),
-    properties = Set(MaterialProperty.Recyclable),
+    properties = Set(MaterialProperty.Recyclable)
   )
 
   val recycledPetBag: Material = Material(
@@ -432,7 +437,7 @@ object SampleCatalog:
     surfaceCoating = SurfaceCoating.CoatedMatte,
     weight = MaterialWeight.UnitWeight(Grams.unsafe(95)),
     stockFormats = discrete(380, 420),
-    properties = Set(MaterialProperty.Recyclable, MaterialProperty.WaterResistant),
+    properties = Set(MaterialProperty.Recyclable, MaterialProperty.WaterResistant)
   )
 
   val juteBag: Material = Material(
@@ -442,7 +447,7 @@ object SampleCatalog:
     surfaceCoating = SurfaceCoating.NaturalTextured,
     weight = MaterialWeight.UnitWeight(Grams.unsafe(210)),
     stockFormats = discrete(380, 420),
-    properties = Set(MaterialProperty.Textured, MaterialProperty.Recyclable, MaterialProperty.TearResistant),
+    properties = Set(MaterialProperty.Textured, MaterialProperty.Recyclable, MaterialProperty.TearResistant)
   )
 
   val nonWovenPpBag: Material = Material(
@@ -452,7 +457,7 @@ object SampleCatalog:
     surfaceCoating = SurfaceCoating.Uncoated,
     weight = MaterialWeight.UnitWeight(Grams.unsafe(65)),
     stockFormats = discrete(380, 420),
-    properties = Set(MaterialProperty.WaterResistant, MaterialProperty.Recyclable),
+    properties = Set(MaterialProperty.WaterResistant, MaterialProperty.Recyclable)
   )
 
   // Promotional — Pin Badges
@@ -463,7 +468,7 @@ object SampleCatalog:
     surfaceCoating = SurfaceCoating.Metallic,
     weight = MaterialWeight.UnitWeight(Grams.unsafe(12)),
     stockFormats = discrete(75, 75),
-    properties = Set(MaterialProperty.SmoothSurface, MaterialProperty.Recyclable),
+    properties = Set(MaterialProperty.SmoothSurface, MaterialProperty.Recyclable)
   )
 
   val acrylicBadge: Material = Material(
@@ -473,7 +478,7 @@ object SampleCatalog:
     surfaceCoating = SurfaceCoating.TransparentFilm,
     weight = MaterialWeight.UnitWeight(Grams.unsafe(9)),
     stockFormats = discrete(75, 75),
-    properties = Set(MaterialProperty.SmoothSurface, MaterialProperty.WaterResistant),
+    properties = Set(MaterialProperty.SmoothSurface, MaterialProperty.WaterResistant)
   )
 
   val woodenBadge: Material = Material(
@@ -483,7 +488,7 @@ object SampleCatalog:
     surfaceCoating = SurfaceCoating.NaturalTextured,
     weight = MaterialWeight.UnitWeight(Grams.unsafe(10)),
     stockFormats = discrete(75, 75),
-    properties = Set(MaterialProperty.Textured, MaterialProperty.Recyclable),
+    properties = Set(MaterialProperty.Textured, MaterialProperty.Recyclable)
   )
 
   // Promotional — Cups & Mugs
@@ -494,7 +499,7 @@ object SampleCatalog:
     surfaceCoating = SurfaceCoating.Glazed,
     weight = MaterialWeight.UnitWeight(Grams.unsafe(320)),
     stockFormats = discrete(200, 90),
-    properties = Set(MaterialProperty.SmoothSurface, MaterialProperty.FoodSafe),
+    properties = Set(MaterialProperty.SmoothSurface, MaterialProperty.FoodSafe)
   )
 
   val ceramicMugColored: Material = Material(
@@ -504,7 +509,7 @@ object SampleCatalog:
     surfaceCoating = SurfaceCoating.Glazed,
     weight = MaterialWeight.UnitWeight(Grams.unsafe(330)),
     stockFormats = discrete(200, 90),
-    properties = Set(MaterialProperty.SmoothSurface, MaterialProperty.FoodSafe),
+    properties = Set(MaterialProperty.SmoothSurface, MaterialProperty.FoodSafe)
   )
 
   val magicMug: Material = Material(
@@ -514,7 +519,7 @@ object SampleCatalog:
     surfaceCoating = SurfaceCoating.Glazed,
     weight = MaterialWeight.UnitWeight(Grams.unsafe(340)),
     stockFormats = discrete(200, 90),
-    properties = Set(MaterialProperty.SmoothSurface, MaterialProperty.FoodSafe),
+    properties = Set(MaterialProperty.SmoothSurface, MaterialProperty.FoodSafe)
   )
 
   val stainlessTravelMug: Material = Material(
@@ -524,7 +529,7 @@ object SampleCatalog:
     surfaceCoating = SurfaceCoating.Metallic,
     weight = MaterialWeight.UnitWeight(Grams.unsafe(290)),
     stockFormats = discrete(200, 120),
-    properties = Set(MaterialProperty.SmoothSurface, MaterialProperty.FoodSafe, MaterialProperty.Recyclable),
+    properties = Set(MaterialProperty.SmoothSurface, MaterialProperty.FoodSafe, MaterialProperty.Recyclable)
   )
 
   val enamelMug: Material = Material(
@@ -534,7 +539,7 @@ object SampleCatalog:
     surfaceCoating = SurfaceCoating.Glazed,
     weight = MaterialWeight.UnitWeight(Grams.unsafe(170)),
     stockFormats = discrete(200, 80),
-    properties = Set(MaterialProperty.SmoothSurface, MaterialProperty.FoodSafe, MaterialProperty.OutdoorRated),
+    properties = Set(MaterialProperty.SmoothSurface, MaterialProperty.FoodSafe, MaterialProperty.OutdoorRated)
   )
 
   val glassMug: Material = Material(
@@ -544,48 +549,125 @@ object SampleCatalog:
     surfaceCoating = SurfaceCoating.TransparentFilm,
     weight = MaterialWeight.UnitWeight(Grams.unsafe(350)),
     stockFormats = discrete(200, 90),
-    properties = Set(MaterialProperty.SmoothSurface, MaterialProperty.Transparent, MaterialProperty.FoodSafe),
+    properties = Set(MaterialProperty.SmoothSurface, MaterialProperty.Transparent, MaterialProperty.FoodSafe)
   )
 
   val allMaterials: List[Material] = List(
-    coated300gsm, uncoatedBond, kraft, vinyl, pvc510g, corrugated, coatedSilk250gsm,
-    yupo, adhesiveStock, clearVinyl, cotton,
-    coatedGlossy90gsm, coatedGlossy115gsm, coatedGlossy130gsm, coatedGlossy150gsm,
-    coatedGlossy170gsm, coatedGlossy200gsm, coatedGlossy250gsm, coatedGlossy350gsm,
-    coatedMatte90gsm, coatedMatte115gsm, coatedMatte130gsm, coatedMatte150gsm,
-    coatedMatte170gsm, coatedMatte200gsm, coatedMatte250gsm, coatedMatte300gsm, coatedMatte350gsm,
-    rollUpBannerFilm, rollUpStandEconomy, rollUpStandPremium,
-    cottonTshirt150, cottonTshirt180, polyesterTshirt, cottonPolyBlend, organicCottonTshirt,
-    cottonCanvasBag, organicCottonBag, recycledPetBag, juteBag, nonWovenPpBag,
-    tinplateBadge, acrylicBadge, woodenBadge,
-    ceramicMugWhite, ceramicMugColored, magicMug, stainlessTravelMug, enamelMug, glassMug,
+    coated300gsm,
+    uncoatedBond,
+    kraft,
+    vinyl,
+    pvc510g,
+    corrugated,
+    coatedSilk250gsm,
+    yupo,
+    adhesiveStock,
+    clearVinyl,
+    cotton,
+    coatedGlossy90gsm,
+    coatedGlossy115gsm,
+    coatedGlossy130gsm,
+    coatedGlossy150gsm,
+    coatedGlossy170gsm,
+    coatedGlossy200gsm,
+    coatedGlossy250gsm,
+    coatedGlossy350gsm,
+    coatedMatte90gsm,
+    coatedMatte115gsm,
+    coatedMatte130gsm,
+    coatedMatte150gsm,
+    coatedMatte170gsm,
+    coatedMatte200gsm,
+    coatedMatte250gsm,
+    coatedMatte300gsm,
+    coatedMatte350gsm,
+    rollUpBannerFilm,
+    rollUpStandEconomy,
+    rollUpStandPremium,
+    cottonTshirt150,
+    cottonTshirt180,
+    polyesterTshirt,
+    cottonPolyBlend,
+    organicCottonTshirt,
+    cottonCanvasBag,
+    organicCottonBag,
+    recycledPetBag,
+    juteBag,
+    nonWovenPpBag,
+    tinplateBadge,
+    acrylicBadge,
+    woodenBadge,
+    ceramicMugWhite,
+    ceramicMugColored,
+    magicMug,
+    stainlessTravelMug,
+    enamelMug,
+    glassMug
   )
 
   // Convenience material groups
   val allCoatedPapers: Set[MaterialId] = Set(
-    coatedGlossy90gsmId, coatedGlossy115gsmId, coatedGlossy130gsmId, coatedGlossy150gsmId,
-    coatedGlossy170gsmId, coatedGlossy200gsmId, coatedGlossy250gsmId, coated300gsmId, coatedGlossy350gsmId,
-    coatedMatte90gsmId, coatedMatte115gsmId, coatedMatte130gsmId, coatedMatte150gsmId,
-    coatedMatte170gsmId, coatedMatte200gsmId, coatedMatte250gsmId, coatedMatte300gsmId, coatedMatte350gsmId,
-    coatedSilk250gsmId,
+    coatedGlossy90gsmId,
+    coatedGlossy115gsmId,
+    coatedGlossy130gsmId,
+    coatedGlossy150gsmId,
+    coatedGlossy170gsmId,
+    coatedGlossy200gsmId,
+    coatedGlossy250gsmId,
+    coated300gsmId,
+    coatedGlossy350gsmId,
+    coatedMatte90gsmId,
+    coatedMatte115gsmId,
+    coatedMatte130gsmId,
+    coatedMatte150gsmId,
+    coatedMatte170gsmId,
+    coatedMatte200gsmId,
+    coatedMatte250gsmId,
+    coatedMatte300gsmId,
+    coatedMatte350gsmId,
+    coatedSilk250gsmId
   )
 
   val heavyCardStocks: Set[MaterialId] = Set(
-    coatedGlossy250gsmId, coated300gsmId, coatedGlossy350gsmId,
-    coatedMatte250gsmId, coatedMatte300gsmId, coatedMatte350gsmId,
-    coatedSilk250gsmId, kraftId, cottonId, yupoId,
+    coatedGlossy250gsmId,
+    coated300gsmId,
+    coatedGlossy350gsmId,
+    coatedMatte250gsmId,
+    coatedMatte300gsmId,
+    coatedMatte350gsmId,
+    coatedSilk250gsmId,
+    kraftId,
+    cottonId,
+    yupoId
   )
 
   val bookletCoverStocks: Set[MaterialId] = Set(
-    coatedGlossy170gsmId, coatedGlossy200gsmId, coatedGlossy250gsmId, coated300gsmId, coatedGlossy350gsmId,
-    coatedMatte170gsmId, coatedMatte200gsmId, coatedMatte250gsmId, coatedMatte300gsmId, coatedMatte350gsmId,
-    coatedSilk250gsmId, kraftId,
+    coatedGlossy170gsmId,
+    coatedGlossy200gsmId,
+    coatedGlossy250gsmId,
+    coated300gsmId,
+    coatedGlossy350gsmId,
+    coatedMatte170gsmId,
+    coatedMatte200gsmId,
+    coatedMatte250gsmId,
+    coatedMatte300gsmId,
+    coatedMatte350gsmId,
+    coatedSilk250gsmId,
+    kraftId
   )
 
   val bookletBodyStocks: Set[MaterialId] = Set(
-    coatedGlossy90gsmId, coatedGlossy115gsmId, coatedGlossy130gsmId, coatedGlossy150gsmId, coatedGlossy170gsmId,
-    coatedMatte90gsmId, coatedMatte115gsmId, coatedMatte130gsmId, coatedMatte150gsmId, coatedMatte170gsmId,
-    uncoatedBondId,
+    coatedGlossy90gsmId,
+    coatedGlossy115gsmId,
+    coatedGlossy130gsmId,
+    coatedGlossy150gsmId,
+    coatedGlossy170gsmId,
+    coatedMatte90gsmId,
+    coatedMatte115gsmId,
+    coatedMatte130gsmId,
+    coatedMatte150gsmId,
+    coatedMatte170gsmId,
+    uncoatedBondId
   )
 
   val tshirtMaterials: Set[MaterialId] =
@@ -608,7 +690,7 @@ object SampleCatalog:
     processType = PrintingProcessType.Offset,
     maxColorsPerSide = Some(6),
     supportsDoubleSided = true,
-    supportedSpecialInks = Set(SpecialInk.MetallicGold, SpecialInk.MetallicSilver),
+    supportedSpecialInks = Set(SpecialInk.MetallicGold, SpecialInk.MetallicSilver)
   )
 
   val digital: PrintingMethod = PrintingMethod(
@@ -617,7 +699,7 @@ object SampleCatalog:
     processType = PrintingProcessType.Digital,
     maxColorsPerSide = Some(5),
     supportsDoubleSided = true,
-    supportedSpecialInks = Set(SpecialInk.White, SpecialInk.ClearSpotVarnish),
+    supportedSpecialInks = Set(SpecialInk.White, SpecialInk.ClearSpotVarnish)
   )
 
   val uvInkjet: PrintingMethod = PrintingMethod(
@@ -626,7 +708,7 @@ object SampleCatalog:
     processType = PrintingProcessType.UVCurableInkjet,
     maxColorsPerSide = Some(6),
     supportsDoubleSided = false,
-    supportedSpecialInks = Set(SpecialInk.White, SpecialInk.ClearSpotVarnish),
+    supportedSpecialInks = Set(SpecialInk.White, SpecialInk.ClearSpotVarnish)
   )
 
   val letterpress: PrintingMethod = PrintingMethod(
@@ -635,7 +717,7 @@ object SampleCatalog:
     processType = PrintingProcessType.Letterpress,
     maxColorsPerSide = Some(2),
     supportsDoubleSided = true,
-    supportedSpecialInks = Set(SpecialInk.MetallicGold, SpecialInk.MetallicSilver),
+    supportedSpecialInks = Set(SpecialInk.MetallicGold, SpecialInk.MetallicSilver)
   )
 
   val solventInkjet: PrintingMethod = PrintingMethod(
@@ -643,7 +725,7 @@ object SampleCatalog:
     name = LocalizedString("Eco-Solvent Large Format", "Solventní velkoformátový tisk"),
     processType = PrintingProcessType.SolventInkjet,
     maxColorsPerSide = Some(4),
-    supportsDoubleSided = false,
+    supportsDoubleSided = false
   )
 
   val epson8Color: PrintingMethod = PrintingMethod(
@@ -652,7 +734,7 @@ object SampleCatalog:
     processType = PrintingProcessType.LatexInkjet,
     maxColorsPerSide = Some(8),
     supportsDoubleSided = false,
-    supportedSpecialInks = Set(SpecialInk.White),
+    supportedSpecialInks = Set(SpecialInk.White)
   )
 
   val screenPrint: PrintingMethod = PrintingMethod(
@@ -661,7 +743,7 @@ object SampleCatalog:
     processType = PrintingProcessType.ScreenPrint,
     maxColorsPerSide = Some(8),
     supportsDoubleSided = true,
-    supportedSpecialInks = Set(SpecialInk.White, SpecialInk.MetallicGold, SpecialInk.MetallicSilver),
+    supportedSpecialInks = Set(SpecialInk.White, SpecialInk.MetallicGold, SpecialInk.MetallicSilver)
   )
 
   val dtg: PrintingMethod = PrintingMethod(
@@ -670,7 +752,7 @@ object SampleCatalog:
     processType = PrintingProcessType.DTG,
     maxColorsPerSide = Some(5),
     supportsDoubleSided = true,
-    supportedSpecialInks = Set(SpecialInk.White),
+    supportedSpecialInks = Set(SpecialInk.White)
   )
 
   val sublimation: PrintingMethod = PrintingMethod(
@@ -678,11 +760,19 @@ object SampleCatalog:
     name = LocalizedString("Dye Sublimation", "Sublimační tisk"),
     processType = PrintingProcessType.Sublimation,
     maxColorsPerSide = Some(4),
-    supportsDoubleSided = false,
+    supportsDoubleSided = false
   )
 
   val allPrintingMethods: List[PrintingMethod] = List(
-    offset, digital, uvInkjet, letterpress, solventInkjet, epson8Color, screenPrint, dtg, sublimation,
+    offset,
+    digital,
+    uvInkjet,
+    letterpress,
+    solventInkjet,
+    epson8Color,
+    screenPrint,
+    dtg,
+    sublimation
   )
 
   // ── Finishes (29) ──────────────────────────────────────────────────────────
@@ -694,28 +784,28 @@ object SampleCatalog:
     id = matteLaminationId,
     name = LocalizedString("Matte Lamination", "Matná laminace"),
     finishType = FinishType.Lamination,
-    sidePolicy = frontOrBoth,
+    sidePolicy = frontOrBoth
   )
 
   val glossLamination: Finish = Finish(
     id = glossLaminationId,
     name = LocalizedString("Gloss Lamination", "Lesklá laminace"),
     finishType = FinishType.Lamination,
-    sidePolicy = frontOrBoth,
+    sidePolicy = frontOrBoth
   )
 
   val uvCoating: Finish = Finish(
     id = uvCoatingId,
     name = LocalizedString("UV Coating", "UV lak"),
     finishType = FinishType.UVCoating,
-    sidePolicy = frontOrBoth,
+    sidePolicy = frontOrBoth
   )
 
   val embossing: Finish = Finish(
     id = embossingId,
     name = LocalizedString("Blind Embossing", "Slepotisk (reliéfní ražba)"),
     finishType = FinishType.Embossing,
-    sidePolicy = frontOnly,
+    sidePolicy = frontOnly
   )
 
   val foilStamping: Finish = Finish(
@@ -723,42 +813,42 @@ object SampleCatalog:
     name = LocalizedString("Hot Foil Stamping", "Ražba fólií"),
     finishType = FinishType.FoilStamping,
     sidePolicy = frontOnly,
-    paramSchema = FinishParamSchema.FoilColorSchema(FoilColor.values.toSet),
+    paramSchema = FinishParamSchema.FoilColorSchema(FoilColor.values.toSet)
   )
 
   val dieCut: Finish = Finish(
     id = dieCutId,
     name = LocalizedString("Custom Die Cut", "Tvarový výsek"),
     finishType = FinishType.DieCut,
-    sidePolicy = FinishSidePolicy.NotApplicable,
+    sidePolicy = FinishSidePolicy.NotApplicable
   )
 
   val varnish: Finish = Finish(
     id = varnishId,
     name = LocalizedString("Spot Varnish", "Parciální lak"),
     finishType = FinishType.Varnish,
-    sidePolicy = frontOrBoth,
+    sidePolicy = frontOrBoth
   )
 
   val softTouchCoating: Finish = Finish(
     id = softTouchCoatingId,
     name = LocalizedString("Soft-Touch Lamination", "Soft-Touch laminace"),
     finishType = FinishType.SoftTouchCoating,
-    sidePolicy = frontOrBoth,
+    sidePolicy = frontOrBoth
   )
 
   val aqueousCoating: Finish = Finish(
     id = aqueousCoatingId,
     name = LocalizedString("Aqueous Dispersion Coating", "Disperzní lak"),
     finishType = FinishType.AqueousCoating,
-    sidePolicy = frontOrBoth,
+    sidePolicy = frontOrBoth
   )
 
   val debossing: Finish = Finish(
     id = debossingId,
     name = LocalizedString("Debossing", "Hloubková ražba"),
     finishType = FinishType.Debossing,
-    sidePolicy = frontOnly,
+    sidePolicy = frontOnly
   )
 
   val scoring: Finish = Finish(
@@ -766,7 +856,7 @@ object SampleCatalog:
     name = LocalizedString("Scoring / Creasing", "Bigování (rylování)"),
     finishType = FinishType.Scoring,
     sidePolicy = FinishSidePolicy.NotApplicable,
-    paramSchema = FinishParamSchema.CreaseCountSchema(1, 8),
+    paramSchema = FinishParamSchema.CreaseCountSchema(1, 8)
   )
 
   val perforation: Finish = Finish(
@@ -774,7 +864,7 @@ object SampleCatalog:
     name = LocalizedString("Perforation", "Perforace"),
     finishType = FinishType.Perforation,
     sidePolicy = FinishSidePolicy.NotApplicable,
-    paramSchema = FinishParamSchema.PerforationSchema(1, 100),
+    paramSchema = FinishParamSchema.PerforationSchema(1, 100)
   )
 
   val roundCorners: Finish = Finish(
@@ -782,7 +872,7 @@ object SampleCatalog:
     name = LocalizedString("Rounded Corners", "Zaoblené rohy"),
     finishType = FinishType.RoundCorners,
     sidePolicy = FinishSidePolicy.NotApplicable,
-    paramSchema = FinishParamSchema.RoundCornersSchema(Set(1, 2, 3, 4), 1, 20),
+    paramSchema = FinishParamSchema.RoundCornersSchema(Set(1, 2, 3, 4), 1, 20)
   )
 
   val grommets: Finish = Finish(
@@ -790,21 +880,21 @@ object SampleCatalog:
     name = LocalizedString("Metal Grommets / Eyelets", "Kovová oka"),
     finishType = FinishType.Grommets,
     sidePolicy = FinishSidePolicy.NotApplicable,
-    paramSchema = FinishParamSchema.GrommetSpacingSchema(Set(250, 300, 500, 1000)),
+    paramSchema = FinishParamSchema.GrommetSpacingSchema(Set(250, 300, 500, 1000))
   )
 
   val kissCut: Finish = Finish(
     id = kissCutId,
     name = LocalizedString("Kiss-Cut Contour", "Násek (Kiss-Cut)"),
     finishType = FinishType.KissCut,
-    sidePolicy = FinishSidePolicy.NotApplicable,
+    sidePolicy = FinishSidePolicy.NotApplicable
   )
 
   val overlamination: Finish = Finish(
     id = overlaminationId,
     name = LocalizedString("Protective UV Overlamination", "Ochranná UV laminace"),
     finishType = FinishType.Overlamination,
-    sidePolicy = frontOnly,
+    sidePolicy = frontOnly
   )
 
   val gumRope: Finish = Finish(
@@ -812,7 +902,7 @@ object SampleCatalog:
     name = LocalizedString("Elastic Bungee Rope", "Gumolano"),
     finishType = FinishType.RopeAccessory,
     sidePolicy = FinishSidePolicy.NotApplicable,
-    paramSchema = FinishParamSchema.LinearLengthSchema(BigDecimal("0.5"), BigDecimal("50")),
+    paramSchema = FinishParamSchema.LinearLengthSchema(BigDecimal("0.5"), BigDecimal("50"))
   )
 
   // Promotional finishes
@@ -820,92 +910,116 @@ object SampleCatalog:
     id = heatPressId,
     name = LocalizedString("Heat-Press Curing", "Tepelná fixace"),
     finishType = FinishType.HeatTransfer,
-    sidePolicy = FinishSidePolicy.NotApplicable,
+    sidePolicy = FinishSidePolicy.NotApplicable
   )
 
   val labelPrint: Finish = Finish(
     id = labelPrintId,
     name = LocalizedString("Custom Neck Label Print", "Potisk vnitřního štítku"),
     finishType = FinishType.HeatTransfer,
-    sidePolicy = FinishSidePolicy.NotApplicable,
+    sidePolicy = FinishSidePolicy.NotApplicable
   )
 
   val foldBag: Finish = Finish(
     id = foldBagId,
     name = LocalizedString("Individual Polybag Folding", "Jednotlivé skládání a balení"),
     finishType = FinishType.ProtectivePackaging,
-    sidePolicy = FinishSidePolicy.NotApplicable,
+    sidePolicy = FinishSidePolicy.NotApplicable
   )
 
   val mylarOverlay: Finish = Finish(
     id = mylarOverlayId,
     name = LocalizedString("Protective Mylar Film", "Ochranná mylarová fólie"),
     finishType = FinishType.Overlamination,
-    sidePolicy = frontOnly,
+    sidePolicy = frontOnly
   )
 
   val safetyPin: Finish = Finish(
     id = safetyPinId,
     name = LocalizedString("Safety Pin Back", "Zavírací špendlík"),
     finishType = FinishType.HardwareAttachment,
-    sidePolicy = FinishSidePolicy.NotApplicable,
+    sidePolicy = FinishSidePolicy.NotApplicable
   )
 
   val magnetBack: Finish = Finish(
     id = magnetBackId,
     name = LocalizedString("Magnetic Back", "Magnetická zadní strana"),
     finishType = FinishType.HardwareAttachment,
-    sidePolicy = FinishSidePolicy.NotApplicable,
+    sidePolicy = FinishSidePolicy.NotApplicable
   )
 
   val bottleOpener: Finish = Finish(
     id = bottleOpenerId,
     name = LocalizedString("Bottle Opener Back", "Otvírák na zadní straně"),
     finishType = FinishType.HardwareAttachment,
-    sidePolicy = FinishSidePolicy.NotApplicable,
+    sidePolicy = FinishSidePolicy.NotApplicable
   )
 
   val dishwasherCoat: Finish = Finish(
     id = dishwasherCoatId,
     name = LocalizedString("Dishwasher-Safe Polymer Coat", "Ochranná vrstva do myčky"),
     finishType = FinishType.UVCoating,
-    sidePolicy = FinishSidePolicy.NotApplicable,
+    sidePolicy = FinishSidePolicy.NotApplicable
   )
 
   val giftBox: Finish = Finish(
     id = giftBoxId,
     name = LocalizedString("Individual Gift Box", "Dárková krabička"),
     finishType = FinishType.ProtectivePackaging,
-    sidePolicy = FinishSidePolicy.NotApplicable,
+    sidePolicy = FinishSidePolicy.NotApplicable
   )
 
   val glossyGlaze: Finish = Finish(
     id = glossyGlazeId,
     name = LocalizedString("High-Gloss Glaze Finish", "Vysoce lesklá glazura"),
     finishType = FinishType.Varnish,
-    sidePolicy = FinishSidePolicy.NotApplicable,
+    sidePolicy = FinishSidePolicy.NotApplicable
   )
 
   val embroidery: Finish = Finish(
     id = embroideryId,
     name = LocalizedString("Custom Embroidery", "Strojová výšivka"),
     finishType = FinishType.Embroidery,
-    sidePolicy = frontOnly,
+    sidePolicy = frontOnly
   )
 
   val reinforcedHandles: Finish = Finish(
     id = reinforcedHandlesId,
     name = LocalizedString("Cross-Stitched Reinforced Handles", "Zesílená křížově šitá ucha"),
     finishType = FinishType.HardwareAttachment,
-    sidePolicy = FinishSidePolicy.NotApplicable,
+    sidePolicy = FinishSidePolicy.NotApplicable
   )
 
   val allFinishes: List[Finish] = List(
-    matteLamination, glossLamination, uvCoating, embossing, foilStamping, dieCut, varnish,
-    softTouchCoating, aqueousCoating, debossing, scoring, perforation, roundCorners, grommets,
-    kissCut, overlamination, gumRope,
-    heatPress, labelPrint, foldBag, mylarOverlay, safetyPin, magnetBack, bottleOpener,
-    dishwasherCoat, giftBox, glossyGlaze, embroidery, reinforcedHandles,
+    matteLamination,
+    glossLamination,
+    uvCoating,
+    embossing,
+    foilStamping,
+    dieCut,
+    varnish,
+    softTouchCoating,
+    aqueousCoating,
+    debossing,
+    scoring,
+    perforation,
+    roundCorners,
+    grommets,
+    kissCut,
+    overlamination,
+    gumRope,
+    heatPress,
+    labelPrint,
+    foldBag,
+    mylarOverlay,
+    safetyPin,
+    magnetBack,
+    bottleOpener,
+    dishwasherCoat,
+    giftBox,
+    glossyGlaze,
+    embroidery,
+    reinforcedHandles
   )
 
   // ── Product Categories (15) with Presets ───────────────────────────────────
@@ -919,9 +1033,17 @@ object SampleCatalog:
         label = LocalizedString("Card Stock", "Karton"),
         allowedMaterialIds = heavyCardStocks,
         allowedFinishIds = Set(
-          matteLaminationId, glossLaminationId, softTouchCoatingId, uvCoatingId,
-          varnishId, embossingId, debossingId, foilStampingId, roundCornersId, dieCutId,
-        ),
+          matteLaminationId,
+          glossLaminationId,
+          softTouchCoatingId,
+          uvCoatingId,
+          varnishId,
+          embossingId,
+          debossingId,
+          foilStampingId,
+          roundCornersId,
+          dieCutId
+        )
       )
     ),
     allowedPrintingMethodIds = Set(digitalId, offsetId, letterpressId),
@@ -934,8 +1056,8 @@ object SampleCatalog:
         ),
         defaultSpecs = ProductSpecs(
           dimensions = ProductDimensions.Flat2D(Dimension2D.unsafeMm(85, 55)),
-          quantity = Quantity.unsafe(100),
-        ),
+          quantity = Quantity.unsafe(100)
+        )
       ),
       CategoryPreset(
         id = PresetId.unsafe("preset-bc-premium"),
@@ -948,14 +1070,14 @@ object SampleCatalog:
             inkConfiguration = Some(InkConfiguration.cmyk4_4),
             finishes = List(
               FinishSelection(matteLaminationId, Some(FinishSide.Both)),
-              FinishSelection(roundCornersId, params = Some(FinishParams.RoundCorners(4, 5))),
-            ),
+              FinishSelection(roundCornersId, params = Some(FinishParams.RoundCorners(4, 5)))
+            )
           )
         ),
         defaultSpecs = ProductSpecs(
           dimensions = ProductDimensions.Flat2D(Dimension2D.unsafeMm(85, 55)),
-          quantity = Quantity.unsafe(250),
-        ),
+          quantity = Quantity.unsafe(250)
+        )
       ),
       CategoryPreset(
         id = PresetId.unsafe("preset-bc-letterpress"),
@@ -965,15 +1087,15 @@ object SampleCatalog:
             key = ComponentKey.Main,
             materialId = cottonId,
             printingMethodId = Some(letterpressId),
-            inkConfiguration = Some(InkConfiguration(SideInk.pms(2), SideInk.blank)),
+            inkConfiguration = Some(InkConfiguration(SideInk.pms(2), SideInk.blank))
           )
         ),
         defaultSpecs = ProductSpecs(
           dimensions = ProductDimensions.Flat2D(Dimension2D.unsafeMm(90, 50)),
-          quantity = Quantity.unsafe(100),
-        ),
-      ),
-    ),
+          quantity = Quantity.unsafe(100)
+        )
+      )
+    )
   )
 
   val flyers: ProductCategory = ProductCategory(
@@ -985,9 +1107,15 @@ object SampleCatalog:
         label = LocalizedString("Sheet", "List"),
         allowedMaterialIds = allCoatedPapers + uncoatedBondId + kraftId,
         allowedFinishIds = Set(
-          matteLaminationId, glossLaminationId, uvCoatingId, aqueousCoatingId,
-          varnishId, scoringId, perforationId, roundCornersId,
-        ),
+          matteLaminationId,
+          glossLaminationId,
+          uvCoatingId,
+          aqueousCoatingId,
+          varnishId,
+          scoringId,
+          perforationId,
+          roundCornersId
+        )
       )
     ),
     specRequirements = SpecRequirements(requiresOrientation = true),
@@ -1002,8 +1130,8 @@ object SampleCatalog:
         defaultSpecs = ProductSpecs(
           dimensions = ProductDimensions.Flat2D(Dimension2D.A5),
           quantity = Quantity.unsafe(500),
-          orientation = Some(Orientation.Portrait),
-        ),
+          orientation = Some(Orientation.Portrait)
+        )
       ),
       CategoryPreset(
         id = PresetId.unsafe("preset-flyers-premium"),
@@ -1014,14 +1142,14 @@ object SampleCatalog:
             materialId = coatedMatte250gsmId,
             printingMethodId = Some(offsetId),
             inkConfiguration = Some(InkConfiguration.cmyk4_4),
-            finishes = List(FinishSelection(matteLaminationId, Some(FinishSide.Both))),
+            finishes = List(FinishSelection(matteLaminationId, Some(FinishSide.Both)))
           )
         ),
         defaultSpecs = ProductSpecs(
           dimensions = ProductDimensions.Flat2D(Dimension2D.A4),
           quantity = Quantity.unsafe(500),
-          orientation = Some(Orientation.Portrait),
-        ),
+          orientation = Some(Orientation.Portrait)
+        )
       ),
       CategoryPreset(
         id = PresetId.unsafe("preset-flyers-lightweight"),
@@ -1032,10 +1160,10 @@ object SampleCatalog:
         defaultSpecs = ProductSpecs(
           dimensions = ProductDimensions.Flat2D(Dimension2D.A5),
           quantity = Quantity.unsafe(1000),
-          orientation = Some(Orientation.Portrait),
-        ),
-      ),
-    ),
+          orientation = Some(Orientation.Portrait)
+        )
+      )
+    )
   )
 
   val brochures: ProductCategory = ProductCategory(
@@ -1047,9 +1175,14 @@ object SampleCatalog:
         label = LocalizedString("Folded Sheet", "Skládaný arch"),
         allowedMaterialIds = allCoatedPapers + uncoatedBondId + kraftId,
         allowedFinishIds = Set(
-          matteLaminationId, glossLaminationId, uvCoatingId, aqueousCoatingId,
-          varnishId, scoringId, perforationId,
-        ),
+          matteLaminationId,
+          glossLaminationId,
+          uvCoatingId,
+          aqueousCoatingId,
+          varnishId,
+          scoringId,
+          perforationId
+        )
       )
     ),
     specRequirements = SpecRequirements(requiresFoldedDimensions = true),
@@ -1063,13 +1196,13 @@ object SampleCatalog:
             key = ComponentKey.Main,
             materialId = coatedGlossy150gsmId,
             printingMethodId = Some(digitalId),
-            inkConfiguration = Some(InkConfiguration.cmyk4_4),
+            inkConfiguration = Some(InkConfiguration.cmyk4_4)
           )
         ),
         defaultSpecs = ProductSpecs(
           dimensions = ProductDimensions.Folded2D(Dimension2D.DL, FoldType.Tri),
-          quantity = Quantity.unsafe(250),
-        ),
+          quantity = Quantity.unsafe(250)
+        )
       ),
       CategoryPreset(
         id = PresetId.unsafe("preset-brochure-halffold-a5"),
@@ -1082,16 +1215,16 @@ object SampleCatalog:
             inkConfiguration = Some(InkConfiguration.cmyk4_4),
             finishes = List(
               FinishSelection(matteLaminationId, Some(FinishSide.Both)),
-              FinishSelection(scoringId, params = Some(FinishParams.Scoring(1))),
-            ),
+              FinishSelection(scoringId, params = Some(FinishParams.Scoring(1)))
+            )
           )
         ),
         defaultSpecs = ProductSpecs(
           dimensions = ProductDimensions.Folded2D(Dimension2D.A5, FoldType.Half),
-          quantity = Quantity.unsafe(250),
-        ),
-      ),
-    ),
+          quantity = Quantity.unsafe(250)
+        )
+      )
+    )
   )
 
   val banners: ProductCategory = ProductCategory(
@@ -1102,7 +1235,7 @@ object SampleCatalog:
         key = ComponentKey.Main,
         label = LocalizedString("Banner Media", "Bannerový materiál"),
         allowedMaterialIds = Set(pvc510gId, vinylId),
-        allowedFinishIds = Set(grommetsId, overlaminationId, gumRopeId),
+        allowedFinishIds = Set(grommetsId, overlaminationId, gumRopeId)
       )
     ),
     allowedPrintingMethodIds = Set(solventInkjetId, uvInkjetId, epson8ColorId),
@@ -1118,16 +1251,16 @@ object SampleCatalog:
             inkConfiguration = Some(InkConfiguration.cmyk4_0),
             finishes = List(
               FinishSelection(grommetsId, params = Some(FinishParams.Grommets(500))),
-              FinishSelection(gumRopeId, params = Some(FinishParams.LinearLength(BigDecimal(6)))),
-            ),
+              FinishSelection(gumRopeId, params = Some(FinishParams.LinearLength(BigDecimal(6))))
+            )
           )
         ),
         defaultSpecs = ProductSpecs(
           dimensions = ProductDimensions.Flat2D(Dimension2D.unsafeMm(2000, 1000)),
-          quantity = Quantity.unsafe(1),
-        ),
-      ),
-    ),
+          quantity = Quantity.unsafe(1)
+        )
+      )
+    )
   )
 
   val packaging: ProductCategory = ProductCategory(
@@ -1139,9 +1272,14 @@ object SampleCatalog:
         label = LocalizedString("Box Carton", "Karton"),
         allowedMaterialIds = Set(corrugatedId, kraftId, coated300gsmId, coatedMatte350gsmId, coatedGlossy350gsmId),
         allowedFinishIds = Set(
-          dieCutId, matteLaminationId, glossLaminationId, uvCoatingId,
-          embossingId, foilStampingId, scoringId,
-        ),
+          dieCutId,
+          matteLaminationId,
+          glossLaminationId,
+          uvCoatingId,
+          embossingId,
+          foilStampingId,
+          scoringId
+        )
       )
     ),
     allowedPrintingMethodIds = Set(offsetId, digitalId, uvInkjetId),
@@ -1155,17 +1293,17 @@ object SampleCatalog:
             materialId = kraftId,
             printingMethodId = Some(digitalId),
             inkConfiguration = Some(InkConfiguration.cmyk4_0),
-            finishes = List(FinishSelection(dieCutId)),
+            finishes = List(FinishSelection(dieCutId))
           )
         ),
         defaultSpecs = ProductSpecs(
           dimensions = ProductDimensions.Box3D(
             Dimension3D(PositiveMm.unsafe(120), PositiveMm.unsafe(80), PositiveMm.unsafe(60))
           ),
-          quantity = Quantity.unsafe(100),
-        ),
-      ),
-    ),
+          quantity = Quantity.unsafe(100)
+        )
+      )
+    )
   )
 
   val booklets: ProductCategory = ProductCategory(
@@ -1179,9 +1317,14 @@ object SampleCatalog:
         printable = true,
         allowedMaterialIds = bookletCoverStocks,
         allowedFinishIds = Set(
-          matteLaminationId, glossLaminationId, softTouchCoatingId,
-          uvCoatingId, varnishId, foilStampingId, embossingId,
-        ),
+          matteLaminationId,
+          glossLaminationId,
+          softTouchCoatingId,
+          uvCoatingId,
+          varnishId,
+          foilStampingId,
+          embossingId
+        )
       ),
       ComponentTemplate(
         key = ComponentKey.Body,
@@ -1189,8 +1332,8 @@ object SampleCatalog:
         required = true,
         printable = true,
         allowedMaterialIds = bookletBodyStocks,
-        allowedFinishIds = Set(aqueousCoatingId),
-      ),
+        allowedFinishIds = Set(aqueousCoatingId)
+      )
     ),
     specRequirements = SpecRequirements(requiresBinding = true),
     allowedPrintingMethodIds = Set(digitalId, offsetId),
@@ -1204,20 +1347,20 @@ object SampleCatalog:
             materialId = coated300gsmId,
             printingMethodId = Some(digitalId),
             inkConfiguration = Some(InkConfiguration.cmyk4_4),
-            finishes = List(FinishSelection(matteLaminationId, Some(FinishSide.Front))),
+            finishes = List(FinishSelection(matteLaminationId, Some(FinishSide.Front)))
           ),
           ComponentPreset(
             key = ComponentKey.Body,
             materialId = coatedGlossy130gsmId,
             printingMethodId = Some(digitalId),
-            inkConfiguration = Some(InkConfiguration.cmyk4_4),
-          ),
+            inkConfiguration = Some(InkConfiguration.cmyk4_4)
+          )
         ),
         defaultSpecs = ProductSpecs(
           dimensions = ProductDimensions.Flat2D(Dimension2D.A4),
           quantity = Quantity.unsafe(100),
-          binding = Some(BindingSpec(BindingMethod.SaddleStitch, totalPages = 16)),
-        ),
+          binding = Some(BindingSpec(BindingMethod.SaddleStitch, totalPages = 16))
+        )
       ),
       CategoryPreset(
         id = PresetId.unsafe("preset-booklet-a5-perfect"),
@@ -1228,22 +1371,22 @@ object SampleCatalog:
             materialId = coatedMatte300gsmId,
             printingMethodId = Some(offsetId),
             inkConfiguration = Some(InkConfiguration.cmyk4_0),
-            finishes = List(FinishSelection(matteLaminationId, Some(FinishSide.Front))),
+            finishes = List(FinishSelection(matteLaminationId, Some(FinishSide.Front)))
           ),
           ComponentPreset(
             key = ComponentKey.Body,
             materialId = coatedMatte115gsmId,
             printingMethodId = Some(offsetId),
-            inkConfiguration = Some(InkConfiguration.cmyk4_4),
-          ),
+            inkConfiguration = Some(InkConfiguration.cmyk4_4)
+          )
         ),
         defaultSpecs = ProductSpecs(
           dimensions = ProductDimensions.Flat2D(Dimension2D.A5),
           quantity = Quantity.unsafe(250),
-          binding = Some(BindingSpec(BindingMethod.PerfectBinding, totalPages = 64)),
-        ),
-      ),
-    ),
+          binding = Some(BindingSpec(BindingMethod.PerfectBinding, totalPages = 64))
+        )
+      )
+    )
   )
 
   val calendars: ProductCategory = ProductCategory(
@@ -1256,7 +1399,7 @@ object SampleCatalog:
         required = true,
         printable = true,
         allowedMaterialIds = bookletCoverStocks,
-        allowedFinishIds = Set(matteLaminationId, glossLaminationId, uvCoatingId),
+        allowedFinishIds = Set(matteLaminationId, glossLaminationId, uvCoatingId)
       ),
       ComponentTemplate(
         key = ComponentKey.Body,
@@ -1264,8 +1407,8 @@ object SampleCatalog:
         required = true,
         printable = true,
         allowedMaterialIds = bookletBodyStocks,
-        allowedFinishIds = Set.empty,
-      ),
+        allowedFinishIds = Set.empty
+      )
     ),
     specRequirements = SpecRequirements(requiresBinding = true),
     allowedPrintingMethodIds = Set(digitalId, offsetId),
@@ -1275,15 +1418,15 @@ object SampleCatalog:
         name = LocalizedString("A3 Wall Calendar (14pp Spiral)", "Nástěnný kalendář A3 (14 stran spirála)"),
         components = NonEmptyChunk(
           ComponentPreset(ComponentKey.Cover, coatedGlossy250gsmId, Some(digitalId), Some(InkConfiguration.cmyk4_0)),
-          ComponentPreset(ComponentKey.Body, coatedGlossy150gsmId, Some(digitalId), Some(InkConfiguration.cmyk4_0)),
+          ComponentPreset(ComponentKey.Body, coatedGlossy150gsmId, Some(digitalId), Some(InkConfiguration.cmyk4_0))
         ),
         defaultSpecs = ProductSpecs(
           dimensions = ProductDimensions.Flat2D(Dimension2D.A3),
           quantity = Quantity.unsafe(50),
-          binding = Some(BindingSpec(BindingMethod.WireOBinding, totalPages = 28)),
-        ),
-      ),
-    ),
+          binding = Some(BindingSpec(BindingMethod.WireOBinding, totalPages = 28))
+        )
+      )
+    )
   )
 
   val postcards: ProductCategory = ProductCategory(
@@ -1295,9 +1438,14 @@ object SampleCatalog:
         label = LocalizedString("Card Stock", "Karton"),
         allowedMaterialIds = heavyCardStocks + uncoatedBondId,
         allowedFinishIds = Set(
-          matteLaminationId, glossLaminationId, uvCoatingId, softTouchCoatingId,
-          embossingId, foilStampingId, roundCornersId,
-        ),
+          matteLaminationId,
+          glossLaminationId,
+          uvCoatingId,
+          softTouchCoatingId,
+          embossingId,
+          foilStampingId,
+          roundCornersId
+        )
       )
     ),
     allowedPrintingMethodIds = Set(digitalId, offsetId, letterpressId),
@@ -1311,15 +1459,15 @@ object SampleCatalog:
             materialId = coated300gsmId,
             printingMethodId = Some(digitalId),
             inkConfiguration = Some(InkConfiguration.cmyk4_1),
-            finishes = List(FinishSelection(glossLaminationId, Some(FinishSide.Front))),
+            finishes = List(FinishSelection(glossLaminationId, Some(FinishSide.Front)))
           )
         ),
         defaultSpecs = ProductSpecs(
           dimensions = ProductDimensions.Flat2D(Dimension2D.A6),
-          quantity = Quantity.unsafe(250),
-        ),
-      ),
-    ),
+          quantity = Quantity.unsafe(250)
+        )
+      )
+    )
   )
 
   val stickers: ProductCategory = ProductCategory(
@@ -1330,7 +1478,7 @@ object SampleCatalog:
         key = ComponentKey.Main,
         label = LocalizedString("Adhesive Stock", "Samolepicí materiál"),
         allowedMaterialIds = Set(adhesiveStockId, vinylId, clearVinylId),
-        allowedFinishIds = Set(kissCutId, dieCutId, overlaminationId, matteLaminationId, glossLaminationId),
+        allowedFinishIds = Set(kissCutId, dieCutId, overlaminationId, matteLaminationId, glossLaminationId)
       )
     ),
     allowedPrintingMethodIds = Set(digitalId, uvInkjetId, solventInkjetId, epson8ColorId),
@@ -1344,34 +1492,35 @@ object SampleCatalog:
             materialId = adhesiveStockId,
             printingMethodId = Some(digitalId),
             inkConfiguration = Some(InkConfiguration.cmyk4_0),
-            finishes = List(FinishSelection(kissCutId)),
+            finishes = List(FinishSelection(kissCutId))
           )
         ),
         defaultSpecs = ProductSpecs(
           dimensions = ProductDimensions.Circular(PositiveMm.unsafe(70)),
           quantity = Quantity.unsafe(250),
-          deliveryFormat = DeliveryFormat.KissCutSheets,
-        ),
+          deliveryFormat = DeliveryFormat.KissCutSheets
+        )
       ),
       CategoryPreset(
         id = PresetId.unsafe("preset-sticker-clear-vinyl-white"),
-        name = LocalizedString("Clear Vinyl with White Underbase 100×100mm", "Čirý vinyl s bílou podtiskovou 100×100mm"),
+        name =
+          LocalizedString("Clear Vinyl with White Underbase 100×100mm", "Čirý vinyl s bílou podtiskovou 100×100mm"),
         components = NonEmptyChunk.single(
           ComponentPreset(
             key = ComponentKey.Main,
             materialId = clearVinylId,
             printingMethodId = Some(uvInkjetId),
             inkConfiguration = Some(InkConfiguration.cmyk4W_0),
-            finishes = List(FinishSelection(kissCutId), FinishSelection(overlaminationId)),
+            finishes = List(FinishSelection(kissCutId), FinishSelection(overlaminationId))
           )
         ),
         defaultSpecs = ProductSpecs(
           dimensions = ProductDimensions.Flat2D(Dimension2D.unsafeMm(100, 100)),
           quantity = Quantity.unsafe(100),
-          deliveryFormat = DeliveryFormat.KissCutSheets,
-        ),
-      ),
-    ),
+          deliveryFormat = DeliveryFormat.KissCutSheets
+        )
+      )
+    )
   )
 
   val rollUps: ProductCategory = ProductCategory(
@@ -1384,7 +1533,7 @@ object SampleCatalog:
         required = true,
         printable = true,
         allowedMaterialIds = Set(rollUpBannerFilmId),
-        allowedFinishIds = Set(overlaminationId),
+        allowedFinishIds = Set(overlaminationId)
       ),
       ComponentTemplate(
         key = ComponentKey.Stand,
@@ -1392,8 +1541,8 @@ object SampleCatalog:
         required = false,
         printable = false,
         allowedMaterialIds = Set(rollUpStandEconomyId, rollUpStandPremiumId),
-        allowedFinishIds = Set.empty,
-      ),
+        allowedFinishIds = Set.empty
+      )
     ),
     allowedPrintingMethodIds = Set(solventInkjetId, uvInkjetId, epson8ColorId),
     presets = List(
@@ -1402,12 +1551,12 @@ object SampleCatalog:
         name = LocalizedString("Economy Roll-Up 85×200 cm", "Ekonomický Roll-Up 85×200 cm"),
         components = NonEmptyChunk(
           ComponentPreset(ComponentKey.Main, rollUpBannerFilmId, Some(solventInkjetId), Some(InkConfiguration.cmyk4_0)),
-          ComponentPreset(ComponentKey.Stand, rollUpStandEconomyId, None, None),
+          ComponentPreset(ComponentKey.Stand, rollUpStandEconomyId, None, None)
         ),
         defaultSpecs = ProductSpecs(
           dimensions = ProductDimensions.Flat2D(Dimension2D.unsafeMm(850, 2000)),
-          quantity = Quantity.unsafe(1),
-        ),
+          quantity = Quantity.unsafe(1)
+        )
       ),
       CategoryPreset(
         id = PresetId.unsafe("preset-rollup-premium-100x200"),
@@ -1418,16 +1567,16 @@ object SampleCatalog:
             materialId = rollUpBannerFilmId,
             printingMethodId = Some(epson8ColorId),
             inkConfiguration = Some(InkConfiguration.cmyk4_0),
-            finishes = List(FinishSelection(overlaminationId)),
+            finishes = List(FinishSelection(overlaminationId))
           ),
-          ComponentPreset(ComponentKey.Stand, rollUpStandPremiumId, None, None),
+          ComponentPreset(ComponentKey.Stand, rollUpStandPremiumId, None, None)
         ),
         defaultSpecs = ProductSpecs(
           dimensions = ProductDimensions.Flat2D(Dimension2D.unsafeMm(1000, 2000)),
-          quantity = Quantity.unsafe(2),
-        ),
-      ),
-    ),
+          quantity = Quantity.unsafe(2)
+        )
+      )
+    )
   )
 
   val tshirts: ProductCategory = ProductCategory(
@@ -1438,7 +1587,7 @@ object SampleCatalog:
         key = ComponentKey.Main,
         label = LocalizedString("Garment", "Textil"),
         allowedMaterialIds = tshirtMaterials,
-        allowedFinishIds = Set(heatPressId, labelPrintId, foldBagId, embroideryId),
+        allowedFinishIds = Set(heatPressId, labelPrintId, foldBagId, embroideryId)
       )
     ),
     allowedPrintingMethodIds = Set(screenPrintId, dtgId, sublimationId),
@@ -1452,16 +1601,16 @@ object SampleCatalog:
             materialId = cottonTshirt180Id,
             printingMethodId = Some(dtgId),
             inkConfiguration = Some(InkConfiguration.cmyk4W_0),
-            finishes = List(FinishSelection(heatPressId), FinishSelection(foldBagId)),
+            finishes = List(FinishSelection(heatPressId), FinishSelection(foldBagId))
           )
         ),
         defaultSpecs = ProductSpecs(
           dimensions = ProductDimensions.PrintArea(Dimension2D.unsafeMm(280, 350), Some("L")),
           quantity = Quantity.unsafe(25),
-          deliveryFormat = DeliveryFormat.PackedUnits,
-        ),
-      ),
-    ),
+          deliveryFormat = DeliveryFormat.PackedUnits
+        )
+      )
+    )
   )
 
   val ecoBags: ProductCategory = ProductCategory(
@@ -1472,7 +1621,7 @@ object SampleCatalog:
         key = ComponentKey.Main,
         label = LocalizedString("Tote Bag", "Taška"),
         allowedMaterialIds = ecoBagMaterials,
-        allowedFinishIds = Set(heatPressId, foldBagId, embroideryId, reinforcedHandlesId),
+        allowedFinishIds = Set(heatPressId, foldBagId, embroideryId, reinforcedHandlesId)
       )
     ),
     allowedPrintingMethodIds = Set(screenPrintId, dtgId, sublimationId),
@@ -1486,16 +1635,16 @@ object SampleCatalog:
             materialId = cottonCanvasBagId,
             printingMethodId = Some(screenPrintId),
             inkConfiguration = Some(InkConfiguration.cmyk4_0),
-            finishes = List(FinishSelection(reinforcedHandlesId)),
+            finishes = List(FinishSelection(reinforcedHandlesId))
           )
         ),
         defaultSpecs = ProductSpecs(
           dimensions = ProductDimensions.PrintArea(Dimension2D.unsafeMm(260, 280), Some("38×42cm")),
           quantity = Quantity.unsafe(50),
-          deliveryFormat = DeliveryFormat.PackedUnits,
-        ),
-      ),
-    ),
+          deliveryFormat = DeliveryFormat.PackedUnits
+        )
+      )
+    )
   )
 
   val pinBadges: ProductCategory = ProductCategory(
@@ -1506,7 +1655,7 @@ object SampleCatalog:
         key = ComponentKey.Main,
         label = LocalizedString("Badge Shell", "Tělo placky"),
         allowedMaterialIds = pinBadgeMaterials,
-        allowedFinishIds = Set(mylarOverlayId, safetyPinId, magnetBackId, bottleOpenerId),
+        allowedFinishIds = Set(mylarOverlayId, safetyPinId, magnetBackId, bottleOpenerId)
       )
     ),
     allowedPrintingMethodIds = Set(digitalId, uvInkjetId),
@@ -1520,16 +1669,16 @@ object SampleCatalog:
             materialId = tinplateBadgeId,
             printingMethodId = Some(digitalId),
             inkConfiguration = Some(InkConfiguration.cmyk4_0),
-            finishes = List(FinishSelection(mylarOverlayId), FinishSelection(safetyPinId)),
+            finishes = List(FinishSelection(mylarOverlayId), FinishSelection(safetyPinId))
           )
         ),
         defaultSpecs = ProductSpecs(
           dimensions = ProductDimensions.Circular(PositiveMm.unsafe(58)),
           quantity = Quantity.unsafe(100),
-          deliveryFormat = DeliveryFormat.PackedUnits,
-        ),
-      ),
-    ),
+          deliveryFormat = DeliveryFormat.PackedUnits
+        )
+      )
+    )
   )
 
   val cups: ProductCategory = ProductCategory(
@@ -1540,7 +1689,7 @@ object SampleCatalog:
         key = ComponentKey.Main,
         label = LocalizedString("Mug Blank", "Hrnek"),
         allowedMaterialIds = cupMaterials,
-        allowedFinishIds = Set(dishwasherCoatId, giftBoxId, glossyGlazeId),
+        allowedFinishIds = Set(dishwasherCoatId, giftBoxId, glossyGlazeId)
       )
     ),
     allowedPrintingMethodIds = Set(sublimationId, uvInkjetId, screenPrintId),
@@ -1554,14 +1703,14 @@ object SampleCatalog:
             materialId = ceramicMugWhiteId,
             printingMethodId = Some(sublimationId),
             inkConfiguration = Some(InkConfiguration.cmyk4_0),
-            finishes = List(FinishSelection(dishwasherCoatId), FinishSelection(giftBoxId)),
+            finishes = List(FinishSelection(dishwasherCoatId), FinishSelection(giftBoxId))
           )
         ),
         defaultSpecs = ProductSpecs(
           dimensions = ProductDimensions.PrintArea(Dimension2D.unsafeMm(200, 85), Some("330ml")),
           quantity = Quantity.unsafe(24),
-          deliveryFormat = DeliveryFormat.PackedUnits,
-        ),
+          deliveryFormat = DeliveryFormat.PackedUnits
+        )
       ),
       CategoryPreset(
         id = PresetId.unsafe("preset-cup-travel-uv"),
@@ -1572,16 +1721,16 @@ object SampleCatalog:
             materialId = stainlessTravelMugId,
             printingMethodId = Some(uvInkjetId),
             inkConfiguration = Some(InkConfiguration.cmyk4W_0),
-            finishes = List(FinishSelection(giftBoxId)),
+            finishes = List(FinishSelection(giftBoxId))
           )
         ),
         defaultSpecs = ProductSpecs(
           dimensions = ProductDimensions.PrintArea(Dimension2D.unsafeMm(180, 100), Some("450ml")),
           quantity = Quantity.unsafe(20),
-          deliveryFormat = DeliveryFormat.PackedUnits,
-        ),
-      ),
-    ),
+          deliveryFormat = DeliveryFormat.PackedUnits
+        )
+      )
+    )
   )
 
   val free: ProductCategory = ProductCategory(
@@ -1592,7 +1741,7 @@ object SampleCatalog:
         key = ComponentKey.Main,
         label = LocalizedString("Custom Media", "Materiál"),
         allowedMaterialIds = allMaterials.map(_.id).toSet - rollUpStandEconomyId - rollUpStandPremiumId,
-        allowedFinishIds = allFinishes.map(_.id).toSet,
+        allowedFinishIds = allFinishes.map(_.id).toSet
       )
     ),
     allowedPrintingMethodIds = Set.empty, // Open: allows any printing method
@@ -1605,79 +1754,197 @@ object SampleCatalog:
         ),
         defaultSpecs = ProductSpecs(
           dimensions = ProductDimensions.Flat2D(Dimension2D.A4),
-          quantity = Quantity.unsafe(100),
-        ),
-      ),
-    ),
+          quantity = Quantity.unsafe(100)
+        )
+      )
+    )
   )
 
   val allCategories: List[ProductCategory] = List(
-    businessCards, flyers, brochures, banners, packaging, booklets, calendars,
-    postcards, stickers, rollUps, tshirts, ecoBags, pinBadges, cups, free,
+    businessCards,
+    flyers,
+    brochures,
+    banners,
+    packaging,
+    booklets,
+    calendars,
+    postcards,
+    stickers,
+    rollUps,
+    tshirts,
+    ecoBags,
+    pinBadges,
+    cups,
+    free
   )
 
   // ── Showcase Listings (15) ─────────────────────────────────────────────────
 
   val allShowcases: List[ShowcaseListing] = List(
-    ShowcaseListing(businessCardsId, CatalogGroup.Sheet,
+    ShowcaseListing(
+      businessCardsId,
+      CatalogGroup.Sheet,
       LocalizedString("Make a lasting first impression", "Udělejte nezapomenutelný první dojem"),
-      LocalizedString("Premium 250–350gsm card stocks with lamination, embossing, foil stamping, and letterpress.", "Prémiové kartony 250–350g s laminací, slepotiskem, ražbou fólií a knihtiskem."), 1,
-      imageUrl = Some("https://images.unsplash.com/photo-1628891439478-c613e85af7d6?w=600&h=400&fit=crop")),
-    ShowcaseListing(flyersId, CatalogGroup.Sheet,
+      LocalizedString(
+        "Premium 250–350gsm card stocks with lamination, embossing, foil stamping, and letterpress.",
+        "Prémiové kartony 250–350g s laminací, slepotiskem, ražbou fólií a knihtiskem."
+      ),
+      1,
+      imageUrl = Some("https://images.unsplash.com/photo-1628891439478-c613e85af7d6?w=600&h=400&fit=crop")
+    ),
+    ShowcaseListing(
+      flyersId,
+      CatalogGroup.Sheet,
       LocalizedString("Eye-catching promotional prints", "Poutavé propagační materiály"),
-      LocalizedString("Single-sheet flyers from 90gsm to 350gsm in portrait or landscape with optional coatings.", "Jednostránkové letáky od 90g po 350g na výšku či šířku s ochrannými úpravami."), 2,
-      imageUrl = Some("https://images.unsplash.com/photo-1563097013-a1df1d1fd1c7?w=600&h=400&fit=crop")),
-    ShowcaseListing(brochuresId, CatalogGroup.Sheet,
+      LocalizedString(
+        "Single-sheet flyers from 90gsm to 350gsm in portrait or landscape with optional coatings.",
+        "Jednostránkové letáky od 90g po 350g na výšku či šířku s ochrannými úpravami."
+      ),
+      2,
+      imageUrl = Some("https://images.unsplash.com/photo-1563097013-a1df1d1fd1c7?w=600&h=400&fit=crop")
+    ),
+    ShowcaseListing(
+      brochuresId,
+      CatalogGroup.Sheet,
       LocalizedString("Structured storytelling in every fold", "Přehledná prezentace v každém skladu"),
-      LocalizedString("Half-fold, tri-fold, Z-fold, and gate-fold brochures with automatic flat-sheet imposition.", "Půlené, trojskládané a Z-skládané brožury s automatickým vyřazením na tiskový arch."), 3,
-      imageUrl = Some("https://images.unsplash.com/photo-1572044162444-ad60f128bdea?w=600&h=400&fit=crop")),
-    ShowcaseListing(postcardsId, CatalogGroup.Sheet,
+      LocalizedString(
+        "Half-fold, tri-fold, Z-fold, and gate-fold brochures with automatic flat-sheet imposition.",
+        "Půlené, trojskládané a Z-skládané brožury s automatickým vyřazením na tiskový arch."
+      ),
+      3,
+      imageUrl = Some("https://images.unsplash.com/photo-1572044162444-ad60f128bdea?w=600&h=400&fit=crop")
+    ),
+    ShowcaseListing(
+      postcardsId,
+      CatalogGroup.Sheet,
       LocalizedString("Tactile cards that stand out", "Pohlednice a pozvánky, které zaujmou"),
-      LocalizedString("Heavy coated, cotton, or kraft cards with front gloss lamination or luxury foil.", "Silné křídové, bavlněné či kraftové karty s přední laminací nebo zlatou ražbou."), 4,
-      imageUrl = Some("https://images.unsplash.com/photo-1557717398-f6a5f68cd158?w=600&h=400&fit=crop")),
-    ShowcaseListing(bannersId, CatalogGroup.LargeFormat,
+      LocalizedString(
+        "Heavy coated, cotton, or kraft cards with front gloss lamination or luxury foil.",
+        "Silné křídové, bavlněné či kraftové karty s přední laminací nebo zlatou ražbou."
+      ),
+      4,
+      imageUrl = Some("https://images.unsplash.com/photo-1557717398-f6a5f68cd158?w=600&h=400&fit=crop")
+    ),
+    ShowcaseListing(
+      bannersId,
+      CatalogGroup.LargeFormat,
       LocalizedString("Bold outdoor visibility at scale", "Výrazná venkovní viditelnost"),
-      LocalizedString("Weather-resistant 510g PVC banners and vinyls with metal grommets and elastic bungee ropes.", "Odolné PVC bannery 510g s kovovými oky a gumolanem."), 5,
-      imageUrl = Some("https://images.unsplash.com/photo-1558452919-08ae4aea8e29?w=600&h=400&fit=crop")),
-    ShowcaseListing(rollUpsId, CatalogGroup.LargeFormat,
+      LocalizedString(
+        "Weather-resistant 510g PVC banners and vinyls with metal grommets and elastic bungee ropes.",
+        "Odolné PVC bannery 510g s kovovými oky a gumolanem."
+      ),
+      5,
+      imageUrl = Some("https://images.unsplash.com/photo-1558452919-08ae4aea8e29?w=600&h=400&fit=crop")
+    ),
+    ShowcaseListing(
+      rollUpsId,
+      CatalogGroup.LargeFormat,
       LocalizedString("Portable trade-show displays", "Přenosné veletržní stojany"),
-      LocalizedString("High-resolution printed banner film paired with economy or weighted aluminum stands.", "Kvalitní tiskový pás v kombinaci s ekonomickým nebo zátěžovým hliníkovým stojanem."), 6,
-      imageUrl = Some("https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=600&h=400&fit=crop")),
-    ShowcaseListing(stickersId, CatalogGroup.Specialty,
+      LocalizedString(
+        "High-resolution printed banner film paired with economy or weighted aluminum stands.",
+        "Kvalitní tiskový pás v kombinaci s ekonomickým nebo zátěžovým hliníkovým stojanem."
+      ),
+      6,
+      imageUrl = Some("https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=600&h=400&fit=crop")
+    ),
+    ShowcaseListing(
+      stickersId,
+      CatalogGroup.Specialty,
       LocalizedString("Stick your brand anywhere", "Samolepky pro každou příležitost"),
-      LocalizedString("Paper kiss-cut sheets or outdoor-rated vinyl and clear vinyl with white ink underbase.", "Papírové násekové archy nebo venkovní a čirý vinyl s bílým podtiskem."), 7,
-      imageUrl = Some("https://images.unsplash.com/photo-1589384267710-7a170981ca78?w=600&h=400&fit=crop")),
-    ShowcaseListing(bookletsId, CatalogGroup.Bound,
+      LocalizedString(
+        "Paper kiss-cut sheets or outdoor-rated vinyl and clear vinyl with white ink underbase.",
+        "Papírové násekové archy nebo venkovní a čirý vinyl s bílým podtiskem."
+      ),
+      7,
+      imageUrl = Some("https://images.unsplash.com/photo-1589384267710-7a170981ca78?w=600&h=400&fit=crop")
+    ),
+    ShowcaseListing(
+      bookletsId,
+      CatalogGroup.Bound,
       LocalizedString("Multi-page catalogs built to last", "Vícestránkové katalogy a brožury"),
-      LocalizedString("Saddle-stitched or perfect-bound catalogs with separate Cover and Body paper selections.", "Šité V1 nebo lepené V2 katalogy s nezávislým výběrem papíru pro obálku a vnitřek."), 8,
-      imageUrl = Some("https://images.unsplash.com/photo-1593723117578-c3f29d0b62c3?w=600&h=400&fit=crop")),
-    ShowcaseListing(calendarsId, CatalogGroup.Bound,
+      LocalizedString(
+        "Saddle-stitched or perfect-bound catalogs with separate Cover and Body paper selections.",
+        "Šité V1 nebo lepené V2 katalogy s nezávislým výběrem papíru pro obálku a vnitřek."
+      ),
+      8,
+      imageUrl = Some("https://images.unsplash.com/photo-1593723117578-c3f29d0b62c3?w=600&h=400&fit=crop")
+    ),
+    ShowcaseListing(
+      calendarsId,
+      CatalogGroup.Bound,
       LocalizedString("Year-round brand presence", "Vaše značka na očích celý rok"),
-      LocalizedString("Wall and desk calendars with spiral or Wire-O binding and custom cover finishes.", "Nástěnné a stolní kalendáře se spirálovou vazbou a laminovanou obálkou."), 9,
-      imageUrl = Some("https://images.unsplash.com/photo-1598972692343-a17711455a22?w=600&h=400&fit=crop")),
-    ShowcaseListing(packagingId, CatalogGroup.Specialty,
+      LocalizedString(
+        "Wall and desk calendars with spiral or Wire-O binding and custom cover finishes.",
+        "Nástěnné a stolní kalendáře se spirálovou vazbou a laminovanou obálkou."
+      ),
+      9,
+      imageUrl = Some("https://images.unsplash.com/photo-1598972692343-a17711455a22?w=600&h=400&fit=crop")
+    ),
+    ShowcaseListing(
+      packagingId,
+      CatalogGroup.Specialty,
       LocalizedString("Unforgettable unboxing experiences", "Nezapomenutelný zážitek z rozbalení"),
-      LocalizedString("Custom die-cut kraft, corrugated, and folding carton boxes sized from 3D dimensions.", "Výsekové kraftové, vlnité a skládané krabičky s výpočtem rozvinu z 3D rozměrů."), 10,
-      imageUrl = Some("https://images.unsplash.com/photo-1617825295690-28ae56c56135?w=600&h=400&fit=crop")),
-    ShowcaseListing(tshirtsId, CatalogGroup.Promotional,
+      LocalizedString(
+        "Custom die-cut kraft, corrugated, and folding carton boxes sized from 3D dimensions.",
+        "Výsekové kraftové, vlnité a skládané krabičky s výpočtem rozvinu z 3D rozměrů."
+      ),
+      10,
+      imageUrl = Some("https://images.unsplash.com/photo-1617825295690-28ae56c56135?w=600&h=400&fit=crop")
+    ),
+    ShowcaseListing(
+      tshirtsId,
+      CatalogGroup.Promotional,
       LocalizedString("Wearable brand merch", "Kvalitní reklamní textil"),
-      LocalizedString("Cotton, organic, and performance tees printed via DTG, screen printing, or sublimation.", "Bavlněná, bio i funkční trička potištěná DTG, sítotiskem nebo sublimací."), 11,
-      imageUrl = Some("https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?w=600&h=400&fit=crop")),
-    ShowcaseListing(ecoBagsId, CatalogGroup.Promotional,
+      LocalizedString(
+        "Cotton, organic, and performance tees printed via DTG, screen printing, or sublimation.",
+        "Bavlněná, bio i funkční trička potištěná DTG, sítotiskem nebo sublimací."
+      ),
+      11,
+      imageUrl = Some("https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?w=600&h=400&fit=crop")
+    ),
+    ShowcaseListing(
+      ecoBagsId,
+      CatalogGroup.Promotional,
       LocalizedString("Sustainable everyday visibility", "Ekologická reklama na každý den"),
-      LocalizedString("Canvas, organic cotton, rPET, and jute totes with reinforced handles or embroidery.", "Plátěné, bio, rPET a jutové tašky se zesílenými uchy nebo výšivkou."), 12,
-      imageUrl = Some("https://images.unsplash.com/photo-1772890753145-089cd7618a8e?w=600&h=400&fit=crop")),
-    ShowcaseListing(pinBadgesId, CatalogGroup.Promotional,
+      LocalizedString(
+        "Canvas, organic cotton, rPET, and jute totes with reinforced handles or embroidery.",
+        "Plátěné, bio, rPET a jutové tašky se zesílenými uchy nebo výšivkou."
+      ),
+      12,
+      imageUrl = Some("https://images.unsplash.com/photo-1772890753145-089cd7618a8e?w=600&h=400&fit=crop")
+    ),
+    ShowcaseListing(
+      pinBadgesId,
+      CatalogGroup.Promotional,
       LocalizedString("Compact collectibles & event swag", "Placky pro akce a kampaně"),
-      LocalizedString("Tinplate, acrylic, and wooden pin badges with safety pin, magnet, or bottle opener backs.", "Plechové, akrylové a dřevěné placky se špendlíkem, magnetem nebo otvírákem."), 13,
-      imageUrl = Some("https://images.unsplash.com/photo-1521249692263-e0659c60326e?w=600&h=400&fit=crop")),
-    ShowcaseListing(cupsId, CatalogGroup.Promotional,
+      LocalizedString(
+        "Tinplate, acrylic, and wooden pin badges with safety pin, magnet, or bottle opener backs.",
+        "Plechové, akrylové a dřevěné placky se špendlíkem, magnetem nebo otvírákem."
+      ),
+      13,
+      imageUrl = Some("https://images.unsplash.com/photo-1521249692263-e0659c60326e?w=600&h=400&fit=crop")
+    ),
+    ShowcaseListing(
+      cupsId,
+      CatalogGroup.Promotional,
       LocalizedString("Daily desk companions", "Hrnky pro každodenní kávu"),
-      LocalizedString("Ceramic, magic color-changing, enamel, and stainless travel mugs with optional gift boxes.", "Keramické, magické, smaltované i nerezové hrnky včetně dárkové krabičky."), 14,
-      imageUrl = Some("https://images.unsplash.com/photo-1514228742587-6b1558fcca3d?w=600&h=400&fit=crop")),
-    ShowcaseListing(freeId, CatalogGroup.Specialty,
+      LocalizedString(
+        "Ceramic, magic color-changing, enamel, and stainless travel mugs with optional gift boxes.",
+        "Keramické, magické, smaltované i nerezové hrnky včetně dárkové krabičky."
+      ),
+      14,
+      imageUrl = Some("https://images.unsplash.com/photo-1514228742587-6b1558fcca3d?w=600&h=400&fit=crop")
+    ),
+    ShowcaseListing(
+      freeId,
+      CatalogGroup.Specialty,
       LocalizedString("Open custom configuration", "Otevřená vlastní konfigurace"),
-      LocalizedString("Full unrestricted access to all substrates, print processes, and finishing operations.", "Plný přístup ke všem materiálům, tiskovým technologiím a dokončujícím úpravám."), 15),
+      LocalizedString(
+        "Full unrestricted access to all substrates, print processes, and finishing operations.",
+        "Plný přístup ke všem materiálům, tiskovým technologiím a dokončujícím úpravám."
+      ),
+      15
+    )
   )
 
   val catalog: ProductCatalog = ProductCatalog(
@@ -1686,5 +1953,5 @@ object SampleCatalog:
     materials = allMaterials.map(m => m.id -> m).toMap,
     finishes = allFinishes.map(f => f.id -> f).toMap,
     printingMethods = allPrintingMethods.map(p => p.id -> p).toMap,
-    showcases = allShowcases.map(s => s.categoryId -> s).toMap,
+    showcases = allShowcases.map(s => s.categoryId -> s).toMap
   )

@@ -38,7 +38,7 @@ class SmtpClientSpec extends Test[Any]:
               case "EHLO" | "HELO" => reply("250-fake.smtp\r\n250 8BITMIME")
               case "MAIL"          => reply("250 OK")
               case "RCPT"          => reply(rcptReply)
-              case "DATA" =>
+              case "DATA"          =>
                 reply("354 go ahead")
                 data = Iterator.continually(in.readLine()).takeWhile(l => l != null && l != ".").mkString("\n")
                 reply("250 queued")
@@ -64,8 +64,8 @@ class SmtpClientSpec extends Test[Any]:
     html = "<p>Dobrý den,</p><p>objednávka je přijata.</p>",
     headers = Map(
       "X-Notification-Id" -> "order/ord-7/status/Accepted/1",
-      "X-Custom-Trace"    -> "trace-42",
-    ),
+      "X-Custom-Trace"    -> "trace-42"
+    )
   )
 
   private def client(port: Int) = new SmtpClient(SmtpConfig("127.0.0.1", port, SmtpSecurity.Plain, timeout = 5.seconds))
