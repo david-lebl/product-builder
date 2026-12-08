@@ -209,8 +209,10 @@ width, height, size, created_at)` + `design.design_assets(design_id, sha256)` fo
 
 ## 6. Order integration
 
-Today (implemented): confirmed design → proof SVG data URL uploaded as draft artwork (`ColorSpace.RGB`, effective
-min DPI, design bleed, page count, trim override) → normal cart/order/artwork-review flow; "Edit design" reopens it.
+Today (implemented): confirmed design → proof SVG (decoded once from the editor's data URL into an in-memory
+`BrowserPickedFile`) sent through the same staged-upload pipe as a dropped file and claimed as draft artwork
+(`ColorSpace.RGB`, effective min DPI, design bleed, page count, trim override) → normal cart/order/artwork-review
+flow; "Edit design" reopens it.
 
 Target: the cart line carries `DesignId` + revision; on checkout the storefront uploads pending assets, calls
 `markSubmitted`, and a production job renders the PDF (§3.1) into a new artwork revision (`PreflightRequirement`

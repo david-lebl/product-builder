@@ -43,6 +43,6 @@ Known gaps, tracked in [docs/backend-persistence-and-http-api.md](docs/backend-p
 
 - Stronger password hashing (Argon2 / bcrypt) and real OTP e-mail delivery (codes are logged in dev).
 - Ownership and role checks on blob downloads and draft-artwork deletion.
-- Multipart or presigned uploads for large print files (currently base64 in JSON, 80 MB limit).
+- A `DirectUploads` adapter (GCS create-only signed URLs) so large print files bypass the API server (they stream through it today in 8 MiB parts).
 - Typed transport errors in the HTTP client.
 - Manufacturing persistence (still in-memory).
