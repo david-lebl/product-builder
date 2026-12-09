@@ -441,6 +441,40 @@ class OrderingDomainSpec extends Test[Any]:
         assert(OrderAccessKey("too-short").isFailure && OrderAccessKey("has spaces in it okay?").isFailure)
     }
 
+    "linkGuestOrderToCustomer attaches a guest order to a customer account and revokes its access key" in {
+      val line     = sampleLine("l-link", Currency.CZK, Money(500))
+      val guestCmd = PlaceOrderCmd(
+        orderId = OrderId.unsafe("ord-guest-link"),
+        orderNumber = OrderNumber.unsafe("ORD-2026-0012"),
+        customer = customerSnap.copy(customerId = None, segment = CustomerSegment.Individual, companyName = None),
+        billingAddress = address,
+        delivery = DeliverySelection.ShopPickup(NonEmptyString.unsafe("prague-hq")),
+        paymentMethod = PaymentMethod.BankTransferQR,
+        invoiceApproved = false,
+        lines = NonEmptyChunk.single(line)
+      )
+      val targetCustomerId = CustomerId.unsafe("cust-target-1")
+      val actor            = OrderActor.Customer(Some(targetCustomerId), NonEmptyString.unsafe("Target Customer"))
+      for
+        env   <- services
+        guest <- env.orders.placeOrder(guestCmd)
+        key = guest.accessKey.get
+        linked  <- env.orders.linkGuestOrderToCustomer(key, targetCustomerId, actor)
+        byCust  <- env.orders.listOrdersByCustomer(targetCustomerId)
+        revoked <- env.orders.getOrderByAccessKey(key).either
+        again   <- env.orders.linkGuestOrderToCustomer(key, targetCustomerId, actor).either
+      yield
+        assert(linked.id == guest.id)
+        assert(linked.customer.customerId.contains(targetCustomerId))
+        // Frozen checkout contact details are preserved.
+        assert(linked.customer.email == guest.customer.email && linked.customer.fullName == guest.customer.fullName)
+        assert(linked.accessKey.isEmpty)
+        assert(linked.statusHistory.lastOption.exists(e => e.actor == actor && e.note.exists(_.contains("linked"))))
+        assert(byCust.map(_.id) == List(guest.id))
+        assert(revoked == Left(OrderError.OrderLinkNotFound))
+        assert(again == Left(OrderError.OrderLinkNotFound))
+    }
+
     "CheckoutOptionsService computes courier fees, honors FREESHIP / threshold / weight caps, and builds SPD QR payload" in {
       for
         optsSvc   <- services.map(_.options)

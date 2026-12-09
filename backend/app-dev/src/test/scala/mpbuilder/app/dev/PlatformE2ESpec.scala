@@ -417,6 +417,16 @@ class PlatformE2ESpec extends Test[Any]:
         badKey  <- rawStatus(c, other, Some("short"))
         okKey   <- rawStatus(c, other, Some(key.value))
         pre     <- preflight(c)
+        // Linking requires a customer session; once linked, the order moves to My Orders and the link stops working.
+        asGuest <- c.sf.linkGuestOrderToAccount(other, key).either
+        auth    <- c.sf.loginWithPassword(
+          other,
+          EmailAddress.unsafe("jan@printshoppro.cz"),
+          SampleIdentity.demoCustomerPassword
+        )
+        linked    <- c.sf.linkGuestOrderToAccount(auth.session.token, key)
+        myOrders  <- c.sf.listMyOrders(auth.session.token)
+        afterLink <- c.sf.getOrder(auth.session.token, OrderAccess.Link(key)).either
       yield
         assert(opened.id == confirm.order.id)
         assert(instr.isInstanceOf[PaymentInstructions.BankTransferQR])
@@ -424,6 +434,11 @@ class PlatformE2ESpec extends Test[Any]:
         assert(unknown == Left(StorefrontError.OrderFailure(OrderError.OrderLinkNotFound)))
         assert(noKey == 404 && badKey == 404 && okKey == 200)
         assert(pre._1 / 100 == 2 && pre._2.exists(_.toLowerCase.contains("x-order-key")))
+        assert(asGuest == Left(StorefrontError.NotACustomerSession))
+        assert(linked.id == confirm.order.id && linked.accessKey.isEmpty)
+        assert(linked.customer.customerId == auth.session.customer.map(_.id))
+        assert(myOrders.exists(_.id == confirm.order.id))
+        assert(afterLink == Left(StorefrontError.OrderFailure(OrderError.OrderLinkNotFound)))
     }
 
     "company registry lookups round-trip over HTTP with typed errors (offline registry)".timeout(2.minutes) in {

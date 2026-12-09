@@ -202,6 +202,14 @@ trait StorefrontFacade:
   /** One order the caller can open (see [[OrderAccess]]); an unknown link fails with `OrderLinkNotFound`. */
   def getOrder(sessionToken: SessionToken, access: OrderAccess): OrderView < (Async & Abort[StorefrontError])
 
+  /** Links the guest order opened by `key` to the signed-in customer's account, revoking its bearer link.
+    * Fails with `NotACustomerSession` for a guest session, or `OrderLinkNotFound` for an unknown / already-linked key.
+    */
+  def linkGuestOrderToAccount(
+      sessionToken: SessionToken,
+      key: OrderAccessKey
+  ): OrderView < (Async & Abort[StorefrontError])
+
   def getOrderPaymentInstructions(
       sessionToken: SessionToken,
       access: OrderAccess
@@ -993,6 +1001,21 @@ final class StorefrontFacadeLive(
       access: OrderAccess
   ): OrderView < (Async & Abort[StorefrontError]) =
     openOrder(sessionToken, access).map(_.order)
+
+  override def linkGuestOrderToAccount(
+      sessionToken: SessionToken,
+      key: OrderAccessKey
+  ): OrderView < (Async & Abort[StorefrontError]) =
+    for
+      customer <- requireCustomer(sessionToken)
+      actor = OrderActor.Customer(
+        Some(customer.id),
+        NonEmptyString.unsafe(s"${customer.contact.firstName.value} ${customer.contact.lastName.value}")
+      )
+      linked <- orderService
+        .linkGuestOrderToCustomer(key, customer.id, actor)
+        .mapAbort(StorefrontError.OrderFailure.apply)
+    yield linked
 
   override def getOrderPaymentInstructions(
       sessionToken: SessionToken,

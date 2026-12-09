@@ -284,6 +284,12 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
   override def getOrder(sessionToken: SessionToken, access: OrderAccess): OrderView < (Async & Abort[StorefrontError]) =
     onOrder[OrderView]("GET", sessionToken, access, Nil)
 
+  override def linkGuestOrderToAccount(
+      sessionToken: SessionToken,
+      key: OrderAccessKey
+  ): OrderView < (Async & Abort[StorefrontError]) =
+    onOrder[OrderView]("POST", sessionToken, OrderAccess.Link(key), Seq("claim"))
+
   override def updateMyAddresses(
       sessionToken: SessionToken,
       billingAddress: Address,

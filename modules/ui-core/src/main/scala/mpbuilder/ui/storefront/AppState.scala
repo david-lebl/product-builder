@@ -539,6 +539,25 @@ final class StorefrontState(
       })
       .unit
 
+  /** Links the guest order of `key` to the signed-in customer's account, opens their account (with the order
+    * now in their history) and announces the link.
+    */
+  def linkGuestOrderToAccount(key: OrderAccessKey): Unit < Async =
+    for
+      tok <- sessionToken
+      _   <- Abort.run[StorefrontError](client.linkGuestOrderToAccount(tok, key)).flatMap {
+        case Result.Success(linked) =>
+          for
+            _   <- paymentModal.set(None)
+            _   <- openAccount
+            msg <- i18n.now("order-link-linked-toast", Dict("number" -> linked.orderNumber.value))
+            _   <- showToast(msg)
+          yield ()
+        case Result.Failure(err) => showToast(err.message)
+        case Result.Panic(ex)    => showToast(Option(ex.getMessage).getOrElse("Error"))
+      }
+    yield ()
+
   def updateMyAddresses(
       billingAddress: Address,
       shippingAddresses: List[Address],

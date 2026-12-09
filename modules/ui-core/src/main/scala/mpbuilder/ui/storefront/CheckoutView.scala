@@ -973,7 +973,10 @@ object CheckoutView:
         ),
         if conf.order.accessKey.isDefined then p(state.i18n.t("confirm-order-link-note")).style(mutedText.margin(0.px))
         else UI.empty
-      )
+      ),
+      conf.order.accessKey match
+        case Some(key) => OrderLinkView.linkToAccountCard(state, key)
+        case None      => UI.empty
     )
 
   /** Sign-in call-to-action for guests; a "signed in as" note once the customer is logged in. */

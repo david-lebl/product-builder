@@ -506,6 +506,13 @@ object Translations:
       |order-link-billing = Billing address
       |order-link-delivery = Delivery
       |order-link-pickup = Pickup at our shop
+      |order-link-claim-guest-title = Have an existing account?
+      |order-link-claim-guest-text = Sign in to link this order to your account and keep it in your order history.
+      |order-link-claim-sign-in = Sign in to link order
+      |order-link-claim-title = Link to your account
+      |order-link-claim-text = Signed in as { $name } ({ $email }). Link this order to your account to manage it under My Account. This private link will stop working once linked.
+      |order-link-claim-btn = Link to my account
+      |order-link-linked-toast = Order { $number } linked to your account.
       |
       |# Standalone Calculator
       |calc-title = Instant Print Price Calculator
@@ -984,6 +991,13 @@ object Translations:
       |order-link-billing = Fakturační adresa
       |order-link-delivery = Doručení
       |order-link-pickup = Osobní odběr na provozovně
+      |order-link-claim-guest-title = Máte již účet?
+      |order-link-claim-guest-text = Přihlaste se a propojte tuto objednávku se svým účtem, abyste ji měli v historii objednávek.
+      |order-link-claim-sign-in = Přihlásit se a propojit objednávku
+      |order-link-claim-title = Propojit s vaším účtem
+      |order-link-claim-text = Jste přihlášeni jako { $name } ({ $email }). Propojte tuto objednávku se svým účtem, abyste ji mohli spravovat v sekci Můj účet. Soukromý odkaz po propojení přestane platit.
+      |order-link-claim-btn = Propojit s mým účtem
+      |order-link-linked-toast = Objednávka { $number } byla propojena s vaším účtem.
       |
       |# Samostatná kalkulačka
       |calc-title = Online kalkulačka tisku

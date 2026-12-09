@@ -35,7 +35,12 @@
   - per line: production note (editable until the order is accepted) and artwork per printed component — upload
     or replace until acceptance; after acceptance only artwork prepress asked to change (or that failed preflight)
     can get a new revision;
-  - an unknown or malformed key shows *This order link is not valid*.
+  - an unknown or malformed key shows *This order link is not valid*;
+  - **Linking to an existing account** — a card on both the guest checkout confirmation and `#/order/<key>` lets the
+    customer sign in (if not already) and click *Link to my account* (`linkGuestOrderToAccount`). This attaches the
+    signed-in customer's `CustomerId` to the order (keeping the frozen checkout contact/billing snapshot intact),
+    revokes `accessKey` (so the bearer link stops working and future notification e-mails point to `#/account`),
+    records an audit event in `statusHistory`, and opens `#/account`.
 - **Limits** — exactly the rules of a signed-in customer's own order: the link reaches only its order (another
   order's artwork → `OrderNotOwned`), uploads are the session's own staged uploads with standard (non-B2B) limits.
 
@@ -60,6 +65,7 @@ enum OrderAccess:
 | `GET`/`POST /api/v1/storefront/order-link/artwork` | its artwork / claim staged uploads as a line's artwork |
 | `PUT /api/v1/storefront/order-link/lines/{lineId}/production-note` | its line production note |
 | `POST /api/v1/storefront/order-link/artwork/{artworkId}/revisions` | a new revision |
+| `POST /api/v1/storefront/order-link/claim` | link the guest order to the signed-in customer's account (revokes the link) |
 
 The `/order-link` routes read the key from the **`X-Order-Key` header** (never the URL, so it stays out of access
 logs and proxies; allowed in CORS) and need the usual `Authorization: Bearer <session>`. In the SPA the key lives

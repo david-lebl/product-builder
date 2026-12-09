@@ -496,6 +496,46 @@ class StorefrontFacadeSpec extends Test[Any]:
       }
     }.provideRuntime(seedSampleOrders = false).atTime(validNow)
 
+    "a signed-in customer can link a guest order to their existing account via its private link" in {
+      for
+        sf          <- Env.get[StorefrontFacade]
+        checkoutTok <- guestToken
+        confirm     <- sf.submitCheckout(
+          checkoutTok,
+          SubmitCheckoutCmd(
+            source = CheckoutSource.QuickSingleLine(QuickOrderItem(flyersCmd(500), Currency.CZK)),
+            customer = guestCustomer.copy(email = EmailAddress.unsafe("guest.claim@example.com")),
+            billingAddress = pragueAddress,
+            deliveryChoice = DeliveryOptionChoice.ShopPickup(SampleDeliveryCatalog.shopPragueId),
+            paymentMethod = PaymentMethod.BankTransferQR
+          )
+        )
+        key = confirm.order.accessKey.get
+        // A guest session cannot link an order without signing in first.
+        asGuest  <- sf.linkGuestOrderToAccount(checkoutTok, key).either
+        signedIn <- signIn(EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
+        custTok = signedIn.session.token
+        custId  = signedIn.customer.get.id
+        // An unknown key fails cleanly.
+        unknown <- sf.linkGuestOrderToAccount(custTok, OrderAccessKey.unsafe("not-a-real-order-key")).either
+        // Linking attaches the order to the signed-in account and revokes the bearer link.
+        linked     <- sf.linkGuestOrderToAccount(custTok, key)
+        myOrders   <- sf.listMyOrders(custTok)
+        asMine     <- sf.getOrder(custTok, OrderAccess.Mine(confirm.order.id))
+        afterLink  <- sf.getOrder(custTok, OrderAccess.Link(key)).either
+        claimAgain <- sf.linkGuestOrderToAccount(custTok, key).either
+      yield
+        assert(asGuest == Left(StorefrontError.NotACustomerSession))
+        assert(unknown == Left(StorefrontError.OrderFailure(OrderError.OrderLinkNotFound)))
+        assert(linked.id == confirm.order.id)
+        assert(linked.customer.customerId.contains(custId))
+        assert(linked.accessKey.isEmpty)
+        assert(myOrders.exists(_.id == confirm.order.id))
+        assert(asMine.id == confirm.order.id)
+        assert(afterLink == Left(StorefrontError.OrderFailure(OrderError.OrderLinkNotFound)))
+        assert(claimAgain == Left(StorefrontError.OrderFailure(OrderError.OrderLinkNotFound)))
+    }.provideRuntime(seedSampleOrders = false).atTime(validNow)
+
     "line production instructions flow from cart to order, stay customer-editable until acceptance, then lock" in {
       import mpbuilder.backoffice.*
 
