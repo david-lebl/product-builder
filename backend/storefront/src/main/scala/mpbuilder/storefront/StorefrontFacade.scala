@@ -919,10 +919,10 @@ final class StorefrontFacadeLive(
                     i.front.specialInks.contains(SideInkSnapshot.SpecialInk.White) ||
                       i.back.specialInks.contains(SideInkSnapshot.SpecialInk.White)
                   )
-                // Auto-trigger default manufacturing PDF; never fail checkout if the renderer aborts.
+                // Enqueue default manufacturing PDF in the background (`Queued`); checkout never blocks on rendering.
                 _ <- Abort
                   .run[DesignError](
-                    productionService.generate(
+                    productionService.enqueue(
                       GenerateProductionPdfCmd(
                         outputId = outId,
                         snapshotId = snap.id,
@@ -935,7 +935,7 @@ final class StorefrontFacadeLive(
                   .map {
                     case Result.Success(_) => Kyo.unit
                     case other             =>
-                      Log.warn(s"Auto-generating manufacturing PDF for snapshot '${snap.id.value}' failed: $other")
+                      Log.warn(s"Enqueueing manufacturing PDF for snapshot '${snap.id.value}' failed: $other")
                   }
               yield ()
             case ArtworkSource.CustomerUpload => Kyo.unit

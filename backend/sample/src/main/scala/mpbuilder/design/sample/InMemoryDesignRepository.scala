@@ -60,16 +60,57 @@ final class InMemoryDesignSnapshotRepository(ref: AtomicRef[Map[DesignSnapshotId
   override def findByOrder(orderId: OrderId): List[DesignSnapshot] < Async =
     ref.get.map(_.values.filter(_.orderId == orderId).toList.sortBy(s => (s.lineIndex, s.createdAt)))
 
-final class InMemoryProductionOutputRepository(ref: AtomicRef[Map[ProductionOutputId, ProductionOutput]])
-    extends ProductionOutputRepository:
+final class InMemoryProductionOutputRepository(
+    ref: AtomicRef[Map[ProductionOutputId, (ProductionOutput, Option[java.time.Instant])]]
+) extends ProductionOutputRepository:
   override def save(output: ProductionOutput): Unit < Async =
-    ref.update(_ + (output.id -> output))
+    for
+      now <- Effects.now
+      _   <- ref.update { m =>
+        val prevStarted = m.get(output.id).flatMap(_._2)
+        val started     = output.status match
+          case ProductionOutputStatus.Generating => prevStarted.orElse(Some(now))
+          case ProductionOutputStatus.Queued     => None
+          case _                                 => prevStarted
+        m + (output.id -> (output, started))
+      }
+    yield ()
 
   override def findById(id: ProductionOutputId): Option[ProductionOutput] < Async =
-    ref.get.map(_.get(id))
+    ref.get.map(_.get(id).map(_._1))
 
   override def findByOrder(orderId: OrderId): List[ProductionOutput] < Async =
-    ref.get.map(_.values.filter(_.orderId == orderId).toList.sortBy(_.createdAt).reverse)
+    ref.get.map(_.values.map(_._1).filter(_.orderId == orderId).toList.sortBy(_.createdAt).reverse)
+
+  override def claimQueued(limit: Int): List[ProductionOutput] < Async =
+    val bounded = math.max(1, limit)
+    for
+      now     <- Effects.now
+      claimed <- ref.modify { m =>
+        val toClaim = m.values
+          .map(_._1)
+          .filter(_.status == ProductionOutputStatus.Queued)
+          .toList
+          .sortBy(o => (o.createdAt, o.id.value))
+          .take(bounded)
+          .map(_.copy(status = ProductionOutputStatus.Generating))
+        val updated = toClaim.foldLeft(m)((acc, o) => acc + (o.id -> (o, Some(now))))
+        (toClaim, updated)
+      }
+    yield claimed
+
+  override def requeueStaleGenerating(olderThan: java.time.Instant): Int < Async =
+    ref.modify { m =>
+      var count   = 0
+      val updated = m.map { case (id, (out, started)) =>
+        val effectiveStart = started.getOrElse(out.createdAt)
+        if out.status == ProductionOutputStatus.Generating && effectiveStart.isBefore(olderThan) then
+          count += 1
+          id -> (out.copy(status = ProductionOutputStatus.Queued), None)
+        else id -> (out, started)
+      }
+      (count, updated)
+    }
 
 object DesignSampleWiring:
 
@@ -92,7 +133,7 @@ object DesignSampleWiring:
       owners    <- AtomicRef.init(Map.empty[Shopper, Set[AssetId]])
       snapshots <- AtomicRef.init(Map.empty[DesignSnapshotId, DesignSnapshot]).map(InMemoryDesignSnapshotRepository(_))
       outputs   <- AtomicRef
-        .init(Map.empty[ProductionOutputId, ProductionOutput])
+        .init(Map.empty[ProductionOutputId, (ProductionOutput, Option[java.time.Instant])])
         .map(InMemoryProductionOutputRepository(_))
     yield Repositories(projects, InMemoryDesignAssetRepository(assets, owners), snapshots, outputs)
 

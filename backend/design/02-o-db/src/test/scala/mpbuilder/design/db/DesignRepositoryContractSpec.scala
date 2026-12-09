@@ -149,21 +149,39 @@ class DesignRepositoryContractSpec extends Test[Any]:
           ),
           requestedBy = Some(EmployeeId.unsafe("emp-1")),
           createdAt = t0,
-          completedAt = Some(t0.plusSeconds(2))
+          completedAt = Some(t0.plusSeconds(2)),
+          includeWhiteUnderprint = true
+        )
+        val queuedOut = out.copy(
+          id = ProductionOutputId.unsafe("out-queued"),
+          status = ProductionOutputStatus.Queued,
+          files = Nil,
+          requestedBy = None,
+          completedAt = None
         )
         for
-          repos   <- fresh
-          _       <- repos.snapshots.insert(snap)
-          gotSnap <- repos.snapshots.findById(snap.id)
-          byOrdS  <- repos.snapshots.findByOrder(orderId)
-          _       <- repos.outputs.save(out)
-          gotOut  <- repos.outputs.findById(out.id)
-          byOrdO  <- repos.outputs.findByOrder(orderId)
+          repos    <- fresh
+          _        <- repos.snapshots.insert(snap)
+          gotSnap  <- repos.snapshots.findById(snap.id)
+          byOrdS   <- repos.snapshots.findByOrder(orderId)
+          _        <- repos.outputs.save(out)
+          gotOut   <- repos.outputs.findById(out.id)
+          byOrdO   <- repos.outputs.findByOrder(orderId)
+          _        <- repos.outputs.save(queuedOut)
+          claim1   <- repos.outputs.claimQueued(10)
+          claim2   <- repos.outputs.claimQueued(10)
+          requeued <- repos.outputs.requeueStaleGenerating(Instant.now().plusSeconds(60))
+          claim3   <- repos.outputs.claimQueued(10)
         yield
           assert(gotSnap.contains(snap))
           assert(byOrdS == List(snap))
           assert(gotOut.contains(out))
           assert(byOrdO == List(out))
+          assert(claim1.map(_.id) == List(queuedOut.id))
+          assert(claim1.head.status == ProductionOutputStatus.Generating && claim1.head.includeWhiteUnderprint)
+          assert(claim2.isEmpty)
+          assert(requeued == 1)
+          assert(claim3.map(_.id) == List(queuedOut.id))
       }
     }
 

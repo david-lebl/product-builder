@@ -143,14 +143,14 @@ class DesignProductionRoutesSpec extends Test[Any]:
         .build()
     )
 
-  private def serve()(using Frame): String < (Async & Scope & Abort[Any]) =
+  private def serve()(using Frame): (String, DesignProductionService) < (Async & Scope & Abort[Any]) =
     for
       rt <- SampleShowcaseRuntime.make(storagePolicy = policy)
       config = ApiHttpServer.serverConfig(HttpConfig(host = "127.0.0.1", port = 0), policy)
       server <- HttpServer.init(config)(
         ApiHttpServer.handlers(rt.storefront, rt.backoffice, rt.blobs, "memory", Kyo.unit, Throttles.off, policy)*
       )
-    yield s"http://127.0.0.1:${server.port}"
+    yield (s"http://127.0.0.1:${server.port}", rt.production)
 
   private def uploadOnePart(base: String, token: String, purpose: UploadPurpose, fileName: String, bytes: Array[Byte])(
       using
@@ -204,7 +204,7 @@ class DesignProductionRoutesSpec extends Test[Any]:
         val designId = DesignId.unsafe("design-e2e-sticker")
 
         for
-          base <- serve()
+          (base, production) <- serve()
 
           // 1. Guest starts session, creates design, uploads photo via DesignAsset staged upload
           guestRes <- send(req(base, StorefrontApi.path("session")).POST(JHttpRequest.BodyPublishers.noBody()).build())
@@ -387,7 +387,21 @@ class DesignProductionRoutesSpec extends Test[Any]:
               .build()
           )
           initialOuts = JsonSupport.fromJsonUnsafe[List[ProductionOutput]](outsRes.text)
-          autoOut     = initialOuts.head
+          queuedOut   = initialOuts.head
+
+          // Background PDF worker drains the queued checkout job outside the checkout request
+          dispatchReport <- production.processQueued()
+          readyOutsRes   <- send(
+            req(
+              base,
+              BackofficeApi.path("orders", BackofficeApi.seg(orderId.value), "production-outputs"),
+              Some(staffTok)
+            )
+              .GET()
+              .build()
+          )
+          readyOuts = JsonSupport.fromJsonUnsafe[List[ProductionOutput]](readyOutsRes.text)
+          autoOut   = readyOuts.head
 
           // 5. Security verification: customers and public blob URLs CANNOT download manufacturing PDFs!
           publicPdfGet <- send(req(base, BlobPaths.download(autoOut.files.head.blobKey)).GET().build())
@@ -438,7 +452,13 @@ class DesignProductionRoutesSpec extends Test[Any]:
           assert(profiles.exists(_.ripProvider == RipProvider.GoSign))
           assert(snaps.size == 1 && snaps.head.designId == designId)
           assert(
-            initialOuts.size == 1 && autoOut.ripProvider == RipProvider.RasterLink && autoOut.status == ProductionOutputStatus.Ready
+            initialOuts.size == 1 && queuedOut.ripProvider == RipProvider.RasterLink &&
+              queuedOut.status == ProductionOutputStatus.Queued && queuedOut.files.isEmpty
+          )
+          assert(dispatchReport == ProductionDispatchReport(processed = 1, ready = 1, failed = 0))
+          assert(
+            readyOuts.size == 1 && autoOut.ripProvider == RipProvider.RasterLink &&
+              autoOut.status == ProductionOutputStatus.Ready && autoOut.files.nonEmpty
           )
           // Strict customer isolation
           assert(publicPdfGet.status == 404)

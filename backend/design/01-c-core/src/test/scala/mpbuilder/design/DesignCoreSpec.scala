@@ -69,6 +69,28 @@ class DesignCoreSpec extends Test[Any]:
         def findById(id: ProductionOutputId): Option[ProductionOutput] < Async = outRef.get.map(_.get(id))
         def findByOrder(orderId: OrderId): List[ProductionOutput] < Async      =
           outRef.get.map(_.values.filter(_.orderId == orderId).toList)
+        def claimQueued(limit: Int): List[ProductionOutput] < Async =
+          outRef.modify { m =>
+            val toClaim = m.values
+              .filter(_.status == ProductionOutputStatus.Queued)
+              .toList
+              .sortBy(o => (o.createdAt, o.id.value))
+              .take(math.max(1, limit))
+              .map(_.copy(status = ProductionOutputStatus.Generating))
+            val updated = toClaim.foldLeft(m)((acc, o) => acc + (o.id -> o))
+            (toClaim, updated)
+          }
+        def requeueStaleGenerating(olderThan: java.time.Instant): Int < Async =
+          outRef.modify { m =>
+            var n       = 0
+            val updated = m.map { case (id, o) =>
+              if o.status == ProductionOutputStatus.Generating && o.createdAt.isBefore(olderThan) then
+                n += 1
+                id -> o.copy(status = ProductionOutputStatus.Queued)
+              else id -> o
+            }
+            (n, updated)
+          }
 
       TestDesignEnv(
         DesignServiceLive.make(repo, assetRepo, snapRepo, blobs),
@@ -747,5 +769,56 @@ class DesignCoreSpec extends Test[Any]:
       assert(math.abs(minX - 0.25) < 0.02 && math.abs(maxX - 79.75) < 0.02)
       assert(math.abs(minY - 0.25) < 0.02 && math.abs(maxY - 59.75) < 0.02)
       assert(dropped.isEmpty)
+    }
+
+    "enqueue persists Queued without invoking PdfRenderer, and processQueued drains queued jobs asynchronously" in {
+      for
+        renderCalls <- AtomicRef.init(0)
+        whiteFlags  <- AtomicRef.init(List.empty[Boolean])
+        countingRenderer = new PdfRenderer:
+          def render(req: RenderProductionPdfRequest): List[RenderedPdfFile] < (Async & Abort[String]) =
+            for
+              _     <- renderCalls.update(_ + 1)
+              _     <- whiteFlags.update(req.includeWhiteUnderprint :: _)
+              files <- StubPdfRenderer.render(req)
+            yield files
+        env <- makeTestEnv(countingRenderer)
+        sticker  = DesignTemplates.blank(ctxEn, DesignProductKind.Sticker)
+        designId = DesignId.unsafe("d-bg-q")
+        snapId   = DesignSnapshotId.unsafe("snap-bg-q")
+        outId    = ProductionOutputId.unsafe("out-bg-q")
+        _ <- env.design.create(CreateDesignCmd(designId, customer, "Queued Sticker", sticker))
+        _ <- env.design.createSnapshot(
+          CreateSnapshotCmd(
+            snapId,
+            designId,
+            customer,
+            OrderId.unsafe("ord-bg-q"),
+            0,
+            ComponentKey.Main,
+            ArtworkId.unsafe("art-bg-q")
+          )
+        )
+        queued <- env.production.enqueue(
+          GenerateProductionPdfCmd(
+            outputId = outId,
+            snapshotId = snapId,
+            profileId = ProductionProfiles.MimakiRasterLink.id,
+            includeWhiteUnderprint = true
+          )
+        )
+        callsBefore <- renderCalls.get
+        report1     <- env.production.processQueued()
+        callsAfter  <- renderCalls.get
+        report2     <- env.production.processQueued()
+        ready       <- env.production.getOutput(outId)
+        seenWhite   <- whiteFlags.get
+      yield
+        assert(queued.status == ProductionOutputStatus.Queued && queued.files.isEmpty && queued.includeWhiteUnderprint)
+        assert(callsBefore == 0)
+        assert(report1 == ProductionDispatchReport(processed = 1, ready = 1, failed = 0))
+        assert(callsAfter == 1 && seenWhite == List(true))
+        assert(report2 == ProductionDispatchReport(processed = 0, ready = 0, failed = 0))
+        assert(ready.status == ProductionOutputStatus.Ready && ready.files.size == 1 && ready.completedAt.isDefined)
     }
   }

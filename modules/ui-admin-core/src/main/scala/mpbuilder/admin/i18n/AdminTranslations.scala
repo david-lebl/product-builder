@@ -145,6 +145,7 @@ object AdminTranslations:
       |adm-od-pdf-status-generating = Generating
       |adm-od-pdf-status-queued = Queued
       |adm-od-pdf-status-failed = Failed
+      |adm-od-pdf-refresh = Refresh status
       |adm-od-notes-card = Internal Staff Notes
       |adm-od-notes-empty = No internal staff notes yet.
       |adm-od-notes-placeholder = Write an internal note visible only to staff...
@@ -439,6 +440,7 @@ object AdminTranslations:
       |adm-od-pdf-status-generating = Generuje se
       |adm-od-pdf-status-queued = Ve frontě
       |adm-od-pdf-status-failed = Chyba
+      |adm-od-pdf-refresh = Obnovit stav
       |adm-od-notes-card = Interní poznámky zaměstnanců
       |adm-od-notes-empty = Zatím žádné interní poznámky.
       |adm-od-notes-placeholder = Napište interní poznámku viditelnou pouze pro tým...

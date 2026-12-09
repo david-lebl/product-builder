@@ -67,16 +67,19 @@ CREATE TABLE design.production_outputs (
     artwork_id    TEXT        NOT NULL,
     profile_id    TEXT        NOT NULL,
     profile_name  TEXT        NOT NULL,
-    rip_provider  TEXT        NOT NULL,
-    packaging     TEXT        NOT NULL,
-    status        TEXT        NOT NULL CHECK (status IN ('Queued', 'Generating', 'Ready', 'Failed')),
-    failure_reason TEXT,
-    requested_by  TEXT,
-    created_at    TIMESTAMPTZ NOT NULL,
-    completed_at  TIMESTAMPTZ,
+    rip_provider             TEXT        NOT NULL,
+    packaging                TEXT        NOT NULL,
+    include_white_underprint BOOLEAN     NOT NULL DEFAULT FALSE,
+    status                   TEXT        NOT NULL CHECK (status IN ('Queued', 'Generating', 'Ready', 'Failed')),
+    failure_reason           TEXT,
+    requested_by             TEXT,
+    created_at               TIMESTAMPTZ NOT NULL,
+    started_at               TIMESTAMPTZ,
+    completed_at             TIMESTAMPTZ,
     CONSTRAINT production_outputs_failure_ck CHECK ((status = 'Failed') = (failure_reason IS NOT NULL))
 );
 CREATE INDEX production_outputs_order_idx ON design.production_outputs (order_id, created_at DESC);
+CREATE INDEX production_outputs_queued_idx ON design.production_outputs (created_at ASC, id ASC) WHERE status = 'Queued';
 
 CREATE TABLE design.production_output_files (
     output_id  TEXT   NOT NULL REFERENCES design.production_outputs (id) ON DELETE CASCADE,

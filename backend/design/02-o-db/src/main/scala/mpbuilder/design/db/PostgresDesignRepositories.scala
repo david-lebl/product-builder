@@ -110,6 +110,7 @@ private[design] object DesignRows:
       profileName: String,
       ripProvider: RipProvider,
       packaging: OutputPackaging,
+      includeWhiteUnderprint: Boolean,
       status: String,
       failureReason: Option[String],
       requestedBy: Option[EmployeeId],
@@ -121,6 +122,26 @@ private[design] object DesignRows:
       case "Ready"      => ProductionOutputStatus.Ready
       case "Failed"     => ProductionOutputStatus.Failed(failureReason.getOrElse("Unknown error"))
       case _            => ProductionOutputStatus.Queued
+
+    def toDomain(files: List[ProductionFile]): ProductionOutput =
+      ProductionOutput(
+        id = id,
+        snapshotId = snapshotId,
+        orderId = orderId,
+        lineIndex = lineIndex,
+        componentKey = componentKey,
+        artworkId = artworkId,
+        profileId = profileId,
+        profileName = profileName,
+        ripProvider = ripProvider,
+        packaging = packaging,
+        status = statusValue,
+        files = files,
+        requestedBy = requestedBy,
+        createdAt = createdAt,
+        completedAt = completedAt,
+        includeWhiteUnderprint = includeWhiteUnderprint
+      )
 
   def outputStatusColumns(s: ProductionOutputStatus): (String, Option[String]) = s match
     case ProductionOutputStatus.Queued         => ("Queued", None)
@@ -279,8 +300,8 @@ private[design] final class PostgresProductionOutputRepository(db: Database) ext
     db.run {
       for
         outs <- (sql"""SELECT id, snapshot_id, order_id, line_index, component_key, artwork_id, profile_id,
-                              profile_name, rip_provider, packaging, status, failure_reason, requested_by,
-                              created_at, completed_at
+                              profile_name, rip_provider, packaging, include_white_underprint, status, failure_reason,
+                              requested_by, created_at, completed_at
                        FROM design.production_outputs""" ++ where).as[OutputRow].run
         ids = Chunk.from(outs.map(_.id.value))
         files <- sql"""SELECT output_id, role, file_name, blob_key, format, size_bytes, sha256
@@ -289,41 +310,28 @@ private[design] final class PostgresProductionOutputRepository(db: Database) ext
                        ORDER BY output_id, role""".as[OutputFileRow].run
       yield
         val filesBy = files.toList.groupMap(_.outputId)(_.toDomain)
-        outs.toList.map { r =>
-          ProductionOutput(
-            id = r.id,
-            snapshotId = r.snapshotId,
-            orderId = r.orderId,
-            lineIndex = r.lineIndex,
-            componentKey = r.componentKey,
-            artworkId = r.artworkId,
-            profileId = r.profileId,
-            profileName = r.profileName,
-            ripProvider = r.ripProvider,
-            packaging = r.packaging,
-            status = r.statusValue,
-            files = filesBy.getOrElse(r.id, Nil),
-            requestedBy = r.requestedBy,
-            createdAt = r.createdAt,
-            completedAt = r.completedAt
-          )
-        }
+        outs.toList.map(r => r.toDomain(filesBy.getOrElse(r.id, Nil)))
     }
 
   override def save(o: ProductionOutput): Unit < Async =
     val (status, failureReason) = outputStatusColumns(o.status)
+    val isGenerating            = o.status == ProductionOutputStatus.Generating
     db.tx {
       for
         _ <- sql"""INSERT INTO design.production_outputs
                      (id, snapshot_id, order_id, line_index, component_key, artwork_id, profile_id,
-                      profile_name, rip_provider, packaging, status, failure_reason, requested_by,
-                      created_at, completed_at)
+                      profile_name, rip_provider, packaging, include_white_underprint, status, failure_reason,
+                      requested_by, created_at, started_at, completed_at)
                    VALUES (${o.id}, ${o.snapshotId}, ${o.orderId}, ${o.lineIndex}, ${o.componentKey},
                            ${o.artworkId}, ${o.profileId}, ${o.profileName}, ${o.ripProvider}, ${o.packaging},
-                           $status, $failureReason, ${o.requestedBy}, ${o.createdAt}, ${o.completedAt})
+                           ${o.includeWhiteUnderprint}, $status, $failureReason, ${o.requestedBy}, ${o.createdAt},
+                           CASE WHEN $isGenerating THEN now() ELSE NULL END, ${o.completedAt})
                    ON CONFLICT (id) DO UPDATE SET
                      status = EXCLUDED.status,
                      failure_reason = EXCLUDED.failure_reason,
+                     started_at = CASE WHEN EXCLUDED.status = 'Generating' THEN COALESCE(design.production_outputs.started_at, now())
+                                       WHEN EXCLUDED.status = 'Queued' THEN NULL
+                                       ELSE design.production_outputs.started_at END,
                      completed_at = EXCLUDED.completed_at""".execute
         _ <- sql"DELETE FROM design.production_output_files WHERE output_id = ${o.id}".execute
         _ <- Kyo.foreachDiscard(o.files) { f =>
@@ -339,6 +347,30 @@ private[design] final class PostgresProductionOutputRepository(db: Database) ext
 
   override def findByOrder(orderId: OrderId): List[ProductionOutput] < Async =
     load(sql" WHERE order_id = $orderId ORDER BY created_at DESC")
+
+  override def claimQueued(limit: Int): List[ProductionOutput] < Async =
+    val bounded = math.max(1, limit)
+    db.tx {
+      sql"""UPDATE design.production_outputs
+               SET status = 'Generating', failure_reason = NULL, started_at = now(), completed_at = NULL
+             WHERE id IN (
+               SELECT id FROM design.production_outputs
+                WHERE status = 'Queued'
+                ORDER BY created_at ASC, id ASC
+                FOR UPDATE SKIP LOCKED
+                LIMIT $bounded
+             )
+            RETURNING id, snapshot_id, order_id, line_index, component_key, artwork_id, profile_id,
+                      profile_name, rip_provider, packaging, include_white_underprint, status, failure_reason,
+                      requested_by, created_at, completed_at""".as[OutputRow].run
+    }.map(_.toList.map(_.toDomain(Nil)))
+
+  override def requeueStaleGenerating(olderThan: Instant): Int < Async =
+    db.tx {
+      sql"""UPDATE design.production_outputs
+               SET status = 'Queued', started_at = NULL
+             WHERE status = 'Generating' AND COALESCE(started_at, created_at) < $olderThan""".execute
+    }.map(_.toInt)
 
 object DesignDb:
   val migrations: MigrationSet = MigrationSet("design", "V1__design.sql")
