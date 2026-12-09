@@ -1,13 +1,13 @@
 # Running the Platform (API Server, PostgreSQL & Frontend)
 
-How to run the backend API server (dev entrypoints in `backend.app-dev`, production binary in `backend.app`) and how to point the Scala.js frontends at it.
+How to run the backend API server (dev entrypoints in `apps.server.dev`, production binary in `apps.server.prod`) and how to point the Scala.js frontends at it.
 For one-command local development scripts covering all combinations, see [HOW_TO_RUN.md](../HOW_TO_RUN.md).
 For the architecture behind it, see [backend-persistence-and-http-api.md](backend-persistence-and-http-api.md).
 
 ## 1. API server without a database (quickest)
 
 ```bash
-./mill backend.app-dev.run          # mpbuilder.app.dev.MemoryMain
+./mill apps.server.dev.run          # mpbuilder.app.dev.MemoryMain
 ```
 
 This serves the in-memory sample data on port 8080. Data is lost when the server stops.
@@ -33,13 +33,13 @@ Docker must be running.
 
 ```bash
 docker compose up -d postgres
-./mill backend.app-dev.runMain mpbuilder.app.dev.DevPostgresMain   # DATABASE_URL defaults to postgresql://localhost:5432/printcraft
+./mill apps.server.dev.runMain mpbuilder.app.dev.DevPostgresMain   # DATABASE_URL defaults to postgresql://localhost:5432/printcraft
 ```
 
 - On first boot, the migration runner creates the tables (one schema per bounded context) and the
   seeder loads the sample catalog, pricing, customers, demo orders, demo artwork and the demo logins
   (`SEED_DEMO_DATA=false` seeds catalog & pricing only). Seeding never runs twice.
-- The **production** binary (`./mill backend.app.assembly`, `mpbuilder.app.ProdMain`) requires `DATABASE_URL`, always
+- The **production** binary (`./mill apps.server.prod.assembly`, `mpbuilder.app.ProdMain`) requires `DATABASE_URL`, always
   uses PostgreSQL + ARES, and seeds only the catalog & pricing — never demo users, customers or orders.
 - Databases created before the Kyo rewrite (Flyway history, jsoniter JSON) are not compatible:
   recreate them with `docker compose down -v`.
@@ -56,19 +56,19 @@ Without it they keep running fully in the browser on the bundled sample runtime,
 With the server from step 1 or 2 running, in a second terminal:
 
 ```bash
-./mill ui.fastLinkJS
+./mill apps.web.demo.fastLinkJS
 mkdir -p _dev_api
-cp out/ui/fastLinkJS.dest/main.js _dev_api/
+cp out/apps/web/demo/fastLinkJS.dest/main.js _dev_api/
 sed 's|<script src="main.js"></script>|<script>window.__API_BASE_URL__ = "http://localhost:8080";</script>\n  <script src="main.js"></script>|' \
-  modules/ui/src/main/resources/index.html > _dev_api/index.html
+  apps/web/demo/src/main/resources/index.html > _dev_api/index.html
 cd _dev_api && python3 -m http.server 3000
 ```
 
 Open `http://localhost:3000` for the storefront, or `http://localhost:3000/#/admin` for the backoffice.
 Use a port other than 8080, because the API is on 8080. CORS allows any origin by default.
 
-- **Standalone backoffice SPA:** same recipe with `./mill ui-admin.fastLinkJS`,
-  `out/ui-admin/fastLinkJS.dest/main.js` and `modules/ui-admin/src/main/resources/index.html`.
+- **Standalone backoffice SPA:** same recipe with `./mill apps.web.backoffice.fastLinkJS`,
+  `out/apps/web/backoffice/fastLinkJS.dest/main.js` and `apps/web/backoffice/src/main/resources/index.html`.
 - **First paint:** every SPA `index.html` carries a static, theme-aware EN/CS boot splash inside `#app-root`
   (Kyo UI's mount replaces it). If boot fails, `BrowserGlue.guardBoot` calls `window.__mpBootFailed()` and the
   splash shows a "could not be loaded — Reload" message; after 15 s it shows a slow-connection hint. Boot
@@ -104,24 +104,24 @@ variable is reported together at startup.
 
 ### Local e-mail inbox (Mailpit or file drop)
 
-- **File drop (no Docker):** `MAIL=file ./mill backend.app-dev.run` writes `<timestamp>-<id>.html` and `.eml` files to `./data/mail`.
+- **File drop (no Docker):** `MAIL=file ./mill apps.server.dev.run` writes `<timestamp>-<id>.html` and `.eml` files to `./data/mail`.
 - **Mailpit (local SMTP catcher + web UI):**
   ```bash
   docker compose up -d mailpit
-  MAIL=smtp SMTP_HOST=localhost SMTP_PORT=1025 SMTP_SECURITY=plain ./mill backend.app-dev.run
+  MAIL=smtp SMTP_HOST=localhost SMTP_PORT=1025 SMTP_SECURITY=plain ./mill apps.server.dev.run
   # open http://localhost:8025
   ```
 
 ## 5. Tests
 
 ```bash
-./mill backend.app-dev.test              # live HTTP end-to-end test, memory and PostgreSQL (needs Docker)
-./mill backend.app.test                  # config parsing + production runtime on PostgreSQL (needs Docker)
-./mill 'backend.ordering.02-o-db.test'   # in-memory vs PostgreSQL behaviour checks for one context
+./mill apps.server.dev.test              # live HTTP end-to-end test, memory and PostgreSQL (needs Docker)
+./mill apps.server.prod.test                  # config parsing + production runtime on PostgreSQL (needs Docker)
+./mill 'modules.ordering.02-o-db.test'   # in-memory vs PostgreSQL behaviour checks for one context
 ./mill __.test                           # everything
 ```
 
-The `02-o-db`, `platform`, `app` and `app-dev` test suites start one throwaway PostgreSQL 17 container per test JVM
+The `02-o-db`, `platform`, `apps.server.prod` and `apps.server.dev` test suites start one throwaway PostgreSQL 17 container per test JVM
 via kyo-pod (Docker or Podman must be running) and give every test its own fresh database. To use an
 existing server instead (CI, or a local Docker VM that cannot forward published ports), point
 `TEST_DATABASE_URL` at it, e.g. `TEST_DATABASE_URL=postgresql://postgres:secret@127.0.0.1:5432/postgres ./mill __.test`

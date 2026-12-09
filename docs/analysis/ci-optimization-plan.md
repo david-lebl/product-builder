@@ -55,7 +55,7 @@ format ─┐
         ├─► test-core (shared, *-c-core, json, storefront, backoffice, sample) ─┐
 compile ┤                                                                        ├─► link-js (fullLinkJS + size report)
         ├─► test-db   (*/02-o-db, platform, app — needs Docker)                  ┤
-        └─► test-ui   (ui-core.jvm, ui-admin-core.jvm)                           ┘
+        └─► test-ui   (ui.core.jvm, ui.backoffice.jvm)                           ┘
 ```
 
 - Hand compiled output to later jobs by uploading/downloading `out/` as an artifact, or with `actions/cache` keyed on `${{ github.sha }}`. Mill re-validates by input hashes, so a restored `out/` skips recompilation **if paths and JDK match** (same runner image).
@@ -92,4 +92,4 @@ compile ┤                                                                     
 - Pin third-party actions (`rossjrw/*`, `JamesIves/*`, `coursier/*`) to commit SHAs for supply-chain safety, and let Dependabot bump them.
 - Add `./mill __.compile` with `-Werror` (or `-Xfatal-warnings`) after the warnings are cleaned up.
 - Publish JUnit results as PR annotations (e.g. `mikepenz/action-junit-report`) from the uploaded `test-report.xml` files.
-- Add a `docker compose`-free smoke test: start `backend.app.run --storage=memory` in the background and `curl /health` plus `/openapi.json`.
+- Add a `docker compose`-free smoke test: start `apps.server.prod.run --storage=memory` in the background and `curl /health` plus `/openapi.json`.

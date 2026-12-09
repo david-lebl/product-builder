@@ -30,6 +30,7 @@ Research documents, gap analyses, and architecture decisions — context for *wh
 
 | Document | Description |
 |----------|-------------|
+| [analysis/module-layout-restructure.md](analysis/module-layout-restructure.md) | Proposed `platform/ · modules/ · ui/ · apps/` layout: one web entrypoint per app × mode (measured −40 % storefront / −38 % demo raw), `ui-core` split, per-context `02-o-memory`, single `AppAssembly`, dependency rules & 7-PR migration plan |
 | [analysis/storefront-js-bundle-size.md](analysis/storefront-js-bundle-size.md) | Storefront Scala.js bundle size profile (22.72 MB raw / 3.56 MB gzip / 2.11 MB zstd baseline) and 3-PR optimization plan: exclude CLDR/TZDB, split Backoffice, split prod HTTP vs. static demo entrypoints |
 | [analysis/saas-multitenancy-and-call-context.md](analysis/saas-multitenancy-and-call-context.md) | SaaS & multi-tenancy architecture: single-tenant vs. shared multi-tenant models, `Env[CallContext(tenantId, actor)]` for RBAC & DB audit, `kyo.Local` ambient transactions, PostgreSQL RLS, and phased rollout timeline |
 | [analysis/artwork-storage-limits.md](analysis/artwork-storage-limits.md) | Artwork storage abuse prevention (phase 0 implemented): upload/download flow, security defects (public blobs, XSS via MIME, draft IDORs), size/type limits, quotas, retention per order state, blob ledger, sweeper & phased rollout |
@@ -99,7 +100,7 @@ Session-by-session work logs documenting what was done, decisions made, and issu
 | Document | Description |
 |----------|-------------|
 | [changelog/2026-12-08-guest-order-link.md](changelog/2026-12-08-guest-order-link.md) | Feature — guest orders followed through a private per-order link: `OrderAccessKey`, `OrderAccess` facade API, `/order-link` routes, e-mail links, `#/order/<key>` page |
-| [changelog/2026-12-06-env-config-split-mains.md](changelog/2026-12-06-env-config-split-mains.md) | Refactoring — separate prod (`backend.app`, no `sample`) and dev (`backend.app-dev`) entrypoints, env-only typed config via `EnvReader` + `ConfigReaders` |
+| [changelog/2026-12-06-env-config-split-mains.md](changelog/2026-12-06-env-config-split-mains.md) | Refactoring — separate prod (`apps.server.prod`, no `sample`) and dev (`apps.server.dev`) entrypoints, env-only typed config via `EnvReader` + `ConfigReaders` |
 | [changelog/2026-12-06-storefront-nonblocking-navigation.md](changelog/2026-12-06-storefront-nonblocking-navigation.md) | Bugfix — storefront event handlers no longer await network I/O (Kyo UI single event drain); loads observe state via `Loaders` (`Signal.observe` + scoped `Fiber.init`), concurrent per-preset quotes & matrices |
 | [changelog/2026-12-06-backend-price-matrix-performance.md](changelog/2026-12-06-backend-price-matrix-performance.md) | Refactoring — in-memory caching of catalog/pricing configuration documents (invalidated on write), parallel price-matrix rows; matrix 96 → 1 DB round trip |
 | [changelog/2026-12-06-fast-first-paint.md](changelog/2026-12-06-fast-first-paint.md) | Feature — static EN/CS boot splash in every SPA, non-blocking web font, concurrent boot round-trips, staff data deferred until #/admin |

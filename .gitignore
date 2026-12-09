@@ -56,11 +56,11 @@ build/
 out/
 
 ### UI resources symlinks ###
-modules/ui/src/main/resources/main.js
+apps/web/demo/src/main/resources/main.js
 
 # Linked Scala.js output must never be committed into a source resources dir.
-# The deploy workflows copy it from out/<module>/fullLinkJS.dest/ at build time.
-modules/*/src/main/resources/main.js
+# The deploy workflows copy it from out/apps/web/<app>/fullLinkJS.dest/ at build time.
+apps/web/*/src/main/resources/main.js
 
 # Local blob storage of the dev API server (artwork uploads)
 /data/

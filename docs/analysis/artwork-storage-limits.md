@@ -145,7 +145,7 @@ Bind drafts to something the server issued, not a client string:
 
 ### 4.1 Move blob handling into the artwork context
 
-`backend/shared` already holds the `BlobStorage` port, so `ArtworkServiceLive.make(repo, eventBus, blobs, policy)`
+`modules/shared` already holds the `BlobStorage` port, so `ArtworkServiceLive.make(repo, eventBus, blobs, policy)`
 is allowed by the "core depends only on shared" rule. The artwork context then owns ingest, validation,
 quota checks, ledger rows, URL signing input and purge — removing the duplicated `assetFile` logic from both
 facades (G7). The facades keep only orchestration (who is the owner, which quota tier applies).

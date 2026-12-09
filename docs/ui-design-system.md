@@ -1,6 +1,6 @@
 # UI Design System
 
-The Storefront, Backoffice and Calculator share one typed design system in `modules/ui-core` (`AppTheme`, `Icons`, `Controls`), extended by `AdminTheme`.
+The Storefront, Backoffice and Calculator share one typed design system in `ui/core` (`AppTheme`, `Icons`, `Controls`), extended by `AdminTheme`.
 
 ## Theming
 

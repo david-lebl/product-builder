@@ -1,7 +1,7 @@
 # PrintCraft Studio — Backend API Runtime Image (JDK 25 / Kyo HTTP + PostgreSQL)
 #
 # Prerequisites (built on host or CI runner before `docker build`):
-#   ./mill backend.app.assembly
+#   ./mill apps.server.prod.assembly
 #
 # Build:
 #   docker build -f deploy/Dockerfile.backend -t printcraft-backend .
@@ -39,7 +39,7 @@ RUN groupadd --system --gid 10001 app \
 
 WORKDIR /app
 
-ARG JAR_PATH=out/backend/app/assembly.dest/out.jar
+ARG JAR_PATH=out/apps/server/prod/assembly.dest/out.jar
 COPY --chown=app:app ${JAR_PATH} /app/printcraft-backend.jar
 
 USER app

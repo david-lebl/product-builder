@@ -174,10 +174,10 @@ back to its static range and the disclaimer appears.
 ## 6. Building
 
 ```bash
-mill ui-calculator.fastLinkJS     # dev  → out/ui-calculator/fastLinkJS.dest/main.js
-mill ui-calculator.fullLinkJS     # prod → out/ui-calculator/fullLinkJS.dest/main.js  (~1.6 MB)
+mill apps.web.calculator.fastLinkJS     # dev  → out/apps/web/calculator/fastLinkJS.dest/main.js
+mill apps.web.calculator.fullLinkJS     # prod → out/apps/web/calculator/fullLinkJS.dest/main.js  (~1.6 MB)
 
-./modules/ui-calculator/build-css.sh   # regenerate calculator.css
+./apps/web/calculator/build-css.sh   # regenerate calculator.css
 ```
 
 Deploy `main.js` together with `calculator.css`, and `index.html` if using the iframe mode.

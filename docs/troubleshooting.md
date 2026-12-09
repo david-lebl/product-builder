@@ -148,9 +148,9 @@ therefore never publish, and everything stops with the `Scope` that started it (
 Publish each result as it arrives. Tests await the loads with `state.settled` / `configurator.settled` instead of
 sleeping.
 
-**Files:** `modules/ui-core/src/main/scala/mpbuilder/ui/task/Loaders.scala`,
-`modules/ui-core/src/main/scala/mpbuilder/ui/storefront/AppState.scala`,
-`modules/ui-core/src/main/scala/mpbuilder/ui/configurator/ConfiguratorState.scala`
+**Files:** `ui/core/src/main/scala/mpbuilder/ui/task/Loaders.scala`,
+`ui/core/src/main/scala/mpbuilder/ui/storefront/AppState.scala`,
+`ui/core/src/main/scala/mpbuilder/ui/configurator/ConfiguratorState.scala`
 
 ---
 
@@ -268,7 +268,7 @@ areaTierRule match
 
 **Solution:** Keep the material IDs in `ManufacturingViewModel.generateSampleOrders()` in sync with `SampleCatalog`. When a category's `allowedMaterialIds` changes, update the corresponding `buildConfig` call in the VM. In this case, the Banners category was changed from `vinylId` to `pvc510gId`, so the banner sample order had to switch to `pvc510gId`.
 
-**Files:** `modules/ui/src/main/scala/mpbuilder/ui/manufacturing/ManufacturingViewModel.scala`
+**Files:** `apps/web/demo/src/main/scala/mpbuilder/ui/manufacturing/ManufacturingViewModel.scala`
 
 ---
 
@@ -280,7 +280,7 @@ areaTierRule match
 
 **Solution:** Whenever a new `PricingRule` variant is added, add a corresponding case to **both** `pricingRuleSummary` (returns a display string) **and** `pricingRuleTypeName` (returns the type name string) in `PricelistEditorView`. The Scala compiler emits a non-exhaustive match warning for these matches; treat those warnings as errors.
 
-**Files:** `modules/ui/src/main/scala/mpbuilder/ui/catalog/views/PricelistEditorView.scala`
+**Files:** `apps/web/demo/src/main/scala/mpbuilder/ui/catalog/views/PricelistEditorView.scala`
 
 
 ---
@@ -304,7 +304,7 @@ That weighs (0,0,0) — exactly like the `*` selector it replaces — so it beha
 
 **Verify with computed styles, not screenshots.** Inputs carry `height: 36px` independently of padding, so a zero-padding input still looks roughly right in a screenshot. Compare `getComputedStyle(el).padding` for the same elements in both apps.
 
-**Files:** `modules/ui-calculator/css/reset-scoped.css`, `modules/ui-calculator/build-css.sh`
+**Files:** `apps/web/calculator/css/reset-scoped.css`, `apps/web/calculator/build-css.sh`
 
 ---
 
@@ -328,19 +328,19 @@ That weighs (0,0,0) — exactly like the `*` selector it replaces — so it beha
 
 **Solution:** Call `BuilderEnvironment.init(...)` once, before the first render. The SPA does this in `Main.main` with `FullAppEnvironment.environment`; the calculator does it in `CalculatorWidget.mount` with `CalculatorEnvironment.environment(config)`.
 
-**Files:** `modules/ui-productbuilder/src/main/scala/mpbuilder/ui/productbuilder/BuilderEnvironment.scala`, `modules/ui/src/main/scala/mpbuilder/ui/Main.scala`, `modules/ui-calculator/src/main/scala/mpbuilder/calculator/CalculatorWidget.scala`
+**Files:** `modules/ui-productbuilder/src/main/scala/mpbuilder/ui/productbuilder/BuilderEnvironment.scala`, `apps/web/demo/src/main/scala/mpbuilder/ui/Main.scala`, `apps/web/calculator/src/main/scala/mpbuilder/calculator/CalculatorWidget.scala`
 
 ---
 
 ### `JsonReaderException: expected key: "type"` when reading a JSONB row (pre-Kyo, jsoniter)
 
-**Symptom:** A value written with the `backend/json` codecs round-trips in memory but fails to decode after a trip through a PostgreSQL `JSONB` column, with `expected key: "type"`.
+**Symptom:** A value written with the `modules/json` codecs round-trips in memory but fails to decode after a trip through a PostgreSQL `JSONB` column, with `expected key: "type"`.
 
 **Cause:** `JSONB` does not preserve object key order (it sorts keys by length, then bytes). jsoniter-scala, by default, requires an ADT's discriminator field to be the **first** key of the object.
 
 **Solution:** The shared `JsonSupport.config` sets `.withRequireDiscriminatorFirst(false)`. Always derive persisted codecs with `JsonCodecMaker.make(config)` from `mpbuilder.json.JsonSupport`, never with the library default config.
 
-**Files:** `backend/json/src/main/scala/mpbuilder/json/JsonSupport.scala`
+**Files:** `modules/json/src/main/scala/mpbuilder/json/JsonSupport.scala`
 
 ---
 
@@ -352,7 +352,7 @@ That weighs (0,0,0) — exactly like the `*` selector it replaces — so it beha
 
 **Solution:** Name them: `given listOrderView: JsonValueCodec[List[OrderView]] = …`, `given necOrderLine: JsonValueCodec[NonEmptyChunk[OrderLine]] = …`.
 
-**Files:** `backend/json/src/main/scala/mpbuilder/json/*Codecs.scala`, `backend/{storefront,backoffice}/01-i-tapir-api/…/http/api/*ApiCodecs.scala`, `backend/api-kernel/src/main/scala/mpbuilder/api/ApiKernelCodecs.scala`
+**Files:** `modules/json/src/main/scala/mpbuilder/json/*Codecs.scala`, `modules/{storefront,backoffice}/01-i-tapir-api/…/http/api/*ApiCodecs.scala`, `modules/api-kernel/src/main/scala/mpbuilder/api/ApiKernelCodecs.scala`
 
 ---
 
@@ -364,7 +364,7 @@ That weighs (0,0,0) — exactly like the `*` selector it replaces — so it beha
 
 **Solution:** Bodies use lightweight named schemas (`ApiSupport.body[T]`, `jsonList[T]`, `ApiSchemas.named`). The jsoniter codecs are the source of truth for body structure. Opaque types still need explicit schemas (`ApiSchemas`), including ones from other contexts, e.g. `manufacturing.WorkflowId` / `StepId` reached via `ManufacturingError`.
 
-**Files:** `backend/api-kernel/src/main/scala/mpbuilder/api/ApiSchemas.scala`, `backend/api-kernel/src/main/scala/mpbuilder/api/ApiSupport.scala`
+**Files:** `modules/api-kernel/src/main/scala/mpbuilder/api/ApiSchemas.scala`, `modules/api-kernel/src/main/scala/mpbuilder/api/ApiSupport.scala`
 
 ---
 
@@ -376,7 +376,7 @@ That weighs (0,0,0) — exactly like the `*` selector it replaces — so it beha
 
 **Solution:** Facades take an `IdSequence` port: `IdSequence.inMemoryLayer()` in the static demo, `PostgresIdSequence.layer` (`platform.id_sequence`, starting at 10000) in persistent mode.
 
-**Files:** `backend/shared/src/main/scala/mpbuilder/shared/BlobStorage.scala` (`IdSequence`), `backend/platform/src/main/scala/mpbuilder/platform/db/PostgresIdSequence.scala`
+**Files:** `modules/shared/src/main/scala/mpbuilder/shared/BlobStorage.scala` (`IdSequence`), `platform/src/main/scala/mpbuilder/platform/db/PostgresIdSequence.scala`
 
 ---
 
@@ -394,13 +394,13 @@ curl -i -X OPTIONS localhost:8080/api/v1/storefront/builder/quote \
   -H "Access-Control-Request-Headers: content-type,authorization"
 ```
 
-**Files:** `backend/app/src/main/scala/mpbuilder/app/http/HttpServer.scala`, `backend/app/src/test/scala/mpbuilder/app/PlatformE2ESpec.scala`
+**Files:** `apps/server/prod/src/main/scala/mpbuilder/app/http/HttpServer.scala`, `apps/server/prod/src/test/scala/mpbuilder/app/PlatformE2ESpec.scala`
 
 ---
 
 ### Mill compile fails with `UnsupportedClassVersionError` (class file version 69.0)
 
-**Symptom:** `./mill __.compile` fails in `ui-core.jvm.compile` (or any Kyo module) with
+**Symptom:** `./mill __.compile` fails in `ui.core.jvm.compile` (or any Kyo module) with
 *"kyo/Frame$package$Frame$ has been compiled by a more recent version of the Java Runtime (class file version 69.0), this version of the Java Runtime only recognizes class file versions up to 61.0"*.
 
 **Cause:** Kyo 1.0.0-RC7 targets JDK 25, but the shell's default `java` (and therefore the Mill daemon) is an older JDK (here 17). Kyo macros run inside the compiler and can't load the class files.
@@ -419,7 +419,7 @@ curl -i -X OPTIONS localhost:8080/api/v1/storefront/builder/quote \
 
 **Solution:** `mp-field` no longer sets a basis; only `.mp-field-row > .mp-field` gets `flex-basis: 180px`. Use `mp-field-row` for side-by-side fields.
 
-**Files:** `modules/ui-core/src/main/scala/mpbuilder/ui/theme/AppTheme.scala`
+**Files:** `ui/core/src/main/scala/mpbuilder/ui/theme/AppTheme.scala`
 
 ---
 
@@ -431,7 +431,7 @@ curl -i -X OPTIONS localhost:8080/api/v1/storefront/builder/quote \
 
 **Solution:** Re-display explicitly: `Style.display(Display.flex).row…` in the media rule.
 
-**Files:** `modules/ui-core/src/main/scala/mpbuilder/ui/theme/AppTheme.scala`
+**Files:** `ui/core/src/main/scala/mpbuilder/ui/theme/AppTheme.scala`
 
 ---
 
@@ -447,7 +447,7 @@ thrown away, so the update never executes.
 **Solution:** Use the unit-returning `ref.update(f)` (`mpbuilder.shared.Effects`) or append `.unit`. The
 build enables `-Wvalue-discard`, which reports these sites — treat that warning as an error in backend code.
 
-**Files:** `build.mill`, `backend/shared/src/main/scala/mpbuilder/shared/Effects.scala`, `backend/sample/…/InMemory*.scala`
+**Files:** `build.mill`, `modules/shared/src/main/scala/mpbuilder/shared/Effects.scala`, `apps/runtime/showcase/…/InMemory*.scala`
 
 ---
 
@@ -459,7 +459,7 @@ build enables `-Wvalue-discard`, which reports these sites — treat that warnin
 
 **Solution:** Declare concrete envelope case classes per BFF (`StorefrontRoutes.NotFound(message, error: StorefrontError)` …) and register one per status via the module's `apiErrors` extension.
 
-**Files:** `backend/{storefront,backoffice}/02-i-http/…/*Routes.scala`
+**Files:** `modules/{storefront,backoffice}/02-i-http/…/*Routes.scala`
 
 ---
 
@@ -471,7 +471,7 @@ build enables `-Wvalue-discard`, which reports these sites — treat that warnin
 
 **Solution:** Build routes in several methods (one per area) and concatenate them (`authRoutes ++ ordersRoutes ++ …`).
 
-**Files:** `backend/backoffice/02-i-http/src/main/scala/mpbuilder/backoffice/http/BackofficeRoutes.scala`
+**Files:** `modules/backoffice/02-i-http/src/main/scala/mpbuilder/backoffice/http/BackofficeRoutes.scala`
 
 ---
 
@@ -484,7 +484,7 @@ build enables `-Wvalue-discard`, which reports these sites — treat that warnin
 **Solution:** Restart the VM (`colima restart`), or point the tests at a reachable server:
 `TEST_DATABASE_URL=postgresql://user:pw@127.0.0.1:5432/postgres ./mill __.test` (role needs `CREATEDB`; each test creates and later drops its own database).
 
-**Files:** `backend/platform/src/test/scala/mpbuilder/platform/PostgresTestSupport.scala`
+**Files:** `platform/src/test/scala/mpbuilder/platform/PostgresTestSupport.scala`
 
 ---
 
@@ -496,7 +496,7 @@ build enables `-Wvalue-discard`, which reports these sites — treat that warnin
 
 **Solution:** Ascribe the expression: `(if cond then pure else Abort.fail(e)): A < Abort[E]`, or bind it to a typed `val` first.
 
-**Files:** any Kyo code (e.g. `backend/app/src/main/scala/mpbuilder/app/AppConfig.scala`)
+**Files:** any Kyo code (e.g. `apps/server/prod/src/main/scala/mpbuilder/app/AppConfig.scala`)
 
 ---
 
@@ -508,7 +508,7 @@ build enables `-Wvalue-discard`, which reports these sites — treat that warnin
 
 **Solution:** Also mark the current option: `option.value(v).selected(v == current)(label)`. Every select in `ui-core`/`ui-admin-core` follows this pattern.
 
-**Files:** `modules/ui-admin-core/src/main/scala/mpbuilder/admin/views/PricingManagerView.scala`, `modules/ui-core/src/main/scala/mpbuilder/ui/configurator/ConfiguratorView.scala`
+**Files:** `ui/backoffice/src/main/scala/mpbuilder/admin/views/PricingManagerView.scala`, `ui/core/src/main/scala/mpbuilder/ui/configurator/ConfiguratorView.scala`
 
 ---
 
@@ -520,7 +520,7 @@ build enables `-Wvalue-discard`, which reports these sites — treat that warnin
 
 **Solution:** Pass the extra element as a separate child and wrap the list: `div(...)(head, UI.fragment(list*), extra)`.
 
-**Files:** `modules/ui-admin-core/src/main/scala/mpbuilder/admin/views/customers/CustomerProfileTab.scala`
+**Files:** `ui/backoffice/src/main/scala/mpbuilder/admin/views/customers/CustomerProfileTab.scala`
 
 ---
 
@@ -532,7 +532,7 @@ build enables `-Wvalue-discard`, which reports these sites — treat that warnin
 
 **Solution:** Don't use Unicode-property regex (`\p{L}`, `\p{M}`, …) in cross-compiled UI or domain code. Write a small character loop instead. For example, strip diacritics with `java.text.Normalizer` (NFD) and drop the chars `\u0300`–`\u036f`, as `CustomerDrafts.slug` does. Lookbehind (`(?<=…)`) and named groups also need ES2018.
 
-**Files:** `modules/ui-admin-core/src/main/scala/mpbuilder/admin/views/customers/CustomerDrafts.scala`, `modules/ui-admin-core/src/main/scala/mpbuilder/admin/views/customers/CustomerCreateForm.scala`
+**Files:** `ui/backoffice/src/main/scala/mpbuilder/admin/views/customers/CustomerDrafts.scala`, `ui/backoffice/src/main/scala/mpbuilder/admin/views/customers/CustomerCreateForm.scala`
 
 ---
 
@@ -544,7 +544,7 @@ build enables `-Wvalue-discard`, which reports these sites — treat that warnin
 
 **Solution:** Restart Docker Desktop / the VM, or point the tests at a reachable PostgreSQL with a `CREATEDB` role: `TEST_DATABASE_URL=postgresql://user:pw@host:5432/postgres ./mill …`. Throwaway databases are created and dropped per run.
 
-**Files:** `backend/platform/src/test/scala/mpbuilder/platform/PostgresTestSupport.scala`
+**Files:** `platform/src/test/scala/mpbuilder/platform/PostgresTestSupport.scala`
 
 ---
 
@@ -556,7 +556,7 @@ build enables `-Wvalue-discard`, which reports these sites — treat that warnin
 
 **Solution:** Send the real bytes as a `data:` URL, add the format to `allowedFormats` if it should be accepted, or raise the tier's `maxFileBytes` (then rebuild). Tests should use realistic payloads (e.g. `%PDF-1.7…`).
 
-**Files:** `backend/shared/src/main/scala/mpbuilder/shared/FileFormat.scala`, `backend/artwork/01-c-core/src/main/scala/mpbuilder/artwork/ArtworkApi.scala` (`ArtworkStoragePolicy.default`)
+**Files:** `modules/shared/src/main/scala/mpbuilder/shared/FileFormat.scala`, `modules/artwork/01-c-core/src/main/scala/mpbuilder/artwork/ArtworkApi.scala` (`ArtworkStoragePolicy.default`)
 
 ---
 
@@ -572,7 +572,7 @@ calls `navigate` again (`syncHash = false`) with the same route, and entering `A
 **Solution:** `navigate` only starts a fresh product when the builder route differs from the current one. Load
 state into the configurator *after* `navigate`, and don't rely on re-navigating to the same builder route to reset it.
 
-**Files:** `modules/ui-core/src/main/scala/mpbuilder/ui/storefront/AppState.scala`, `modules/ui/src/main/scala/mpbuilder/ui/Main.scala`
+**Files:** `ui/core/src/main/scala/mpbuilder/ui/storefront/AppState.scala`, `apps/web/demo/src/main/scala/mpbuilder/ui/Main.scala`
 
 
 ---
@@ -586,4 +586,4 @@ branches return different element types (e.g. `button` vs `UI.empty`).
 
 **Solution:** Wrap varargs as `UI.fragment(children*)`, and ascribe the branches as `: UI`.
 
-**Files:** `modules/ui-core/src/main/scala/mpbuilder/ui/components/LoadingIndicators.scala`, `modules/ui-core/src/main/scala/mpbuilder/ui/storefront/ProductDetailView.scala`
+**Files:** `ui/core/src/main/scala/mpbuilder/ui/components/LoadingIndicators.scala`, `ui/core/src/main/scala/mpbuilder/ui/storefront/ProductDetailView.scala`

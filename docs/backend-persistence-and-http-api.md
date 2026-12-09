@@ -16,16 +16,16 @@
                                          │  JSON over HTTP (kyo-schema); fetch in the browser,
                                          │  kyo-http client on the JVM
                                          ▼
-                                 <bff>/02-i-http kyo-http routes, mounted by backend/app
+                                 <bff>/02-i-http kyo-http routes, mounted by apps/server/prod
                                  (kyo-http server, OpenAPI at /openapi.json, Swagger UI at /docs)
                                          │
-                                 backend/app (ProdMain, Postgres) | backend/app-dev (MemoryMain, DevPostgresMain)
+                                 apps/server/prod (ProdMain, Postgres) | apps/server/dev (MemoryMain, DevPostgresMain)
                                          │
                      StorefrontFacade & BackofficeFacade (Kyo effects)
                                          │
                     context services ── *Repository ports (private[ctx])
-                          ├─ in-memory adapters (backend/sample, AtomicRef)
-                          └─ PostgreSQL adapters (backend/<ctx>/02-o-db, kyo-sql)
+                          ├─ in-memory adapters (apps/runtime/showcase, AtomicRef)
+                          └─ PostgreSQL adapters (modules/<ctx>/02-o-db, kyo-sql)
 ```
 
 The facades already speak Kyo (`A < (Async & Abort[E])`), so the storefront UI uses `StorefrontFacade` directly
@@ -38,17 +38,17 @@ uses (only the raw transport differs).
 
 | Module | Platform | Purpose |
 |---|---|---|
-| `backend/json` | JVM + JS | kyo-schema `Schema`s for every public domain type (shared by JSONB rows and the HTTP wire). Opaque types decode through their validating smart constructors (`JsonSupport.validated`); id/enum-keyed maps encode as JSON objects. |
-| `backend/platform` | JVM | `Database` (kyo-sql `SqlClient` pool, native PostgreSQL wire driver), `Migrations` (per-schema, advisory-locked runner), `PostgresIdSequence`, `LocalFileBlobStorage`. Test fixture `PostgresTestSupport` (kyo-pod container or `TEST_DATABASE_URL`). |
-| `backend/customers/02-o-ares` | JVM + JS | `AresCompanyRegistry` — the `CompanyRegistry` port over the Czech ARES REST API (IČO autofill); transport = kyo-http client (`scala-jvm`) / `window.fetch` (`scala-js`, ARES allows any origin). See [company-registry-autofill.md](company-registry-autofill.md). |
-| `backend/<ctx>/02-o-db` | JVM | PostgreSQL repositories for `identity`, `customers`, `catalog`, `pricing`, `ordering`, `artwork` + their migrations (`db/migration/<ctx>/V*.sql`). |
-| `backend/api-kernel` | JVM + JS | `mpbuilder.api`: error envelope `ApiError`, status mapping (`ApiConventions.statusOf`), health payload, shared schemas. JVM-only `src/main/scala-jvm`: kyo-http helpers (`ApiServer`: bearer extraction, opaque path codecs, OpenAPI docs helper). |
-| `backend/storefront/01-i-http-api` | JVM + JS | `mpbuilder.storefront.http.api`: request DTOs, `StorefrontApiCodecs`, URL layout `StorefrontApi`. |
-| `backend/storefront/02-i-http` | JVM | `StorefrontRoutes` — kyo-http `HttpRoute`s + handlers bound to `StorefrontFacade` (32 routes). |
-| `backend/backoffice/01-i-http-api` | JVM + JS | `mpbuilder.backoffice.http.api`: request DTOs, `BackofficeApiCodecs`, URL layout `BackofficeApi`. |
-| `backend/backoffice/02-i-http` | JVM | `BackofficeRoutes` — kyo-http routes bound to `BackofficeFacade` (70 routes, grouped per area). |
-| `backend/app` | JVM | Composition root (`KyoApp`): config, per-context Postgres wiring (`mpbuilder.<ctx>.wiring`), DB seeder, server assembly (`mpbuilder.app.http.ApiHttpServer`: both BFFs + system routes, OpenAPI, CORS). |
-| `modules/ui-http-client` | JVM + JS | `ApiCaller`, `HttpStorefrontFacade`, `HttpBackofficeFacade`, `HttpClients`; transport `PlatformHttpTransport` (bodies: `RequestBody.Text` JSON / `RequestBody.Bytes`) = kyo-http client (`scala-jvm`) / `window.fetch` (`scala-js`); the default transport is counted in `HttpClients.activity` (drives the top progress bar, see [ui-loading-indicators.md](ui-loading-indicators.md)). Uploads: `HttpUploadTransport` (`HttpClients.storefrontUploads` / `backofficeUploads`) over the `BinaryUpload` port = `XMLHttpRequest` with byte progress (`scala-js`) / kyo-http (`scala-jvm`), not counted in `activity`; `HttpClients.blobLinks` = API origin + `BlobPaths.download(key)`. |
+| `modules/json` | JVM + JS | kyo-schema `Schema`s for every public domain type (shared by JSONB rows and the HTTP wire). Opaque types decode through their validating smart constructors (`JsonSupport.validated`); id/enum-keyed maps encode as JSON objects. |
+| `platform` | JVM | `Database` (kyo-sql `SqlClient` pool, native PostgreSQL wire driver), `Migrations` (per-schema, advisory-locked runner), `PostgresIdSequence`, `LocalFileBlobStorage`. Test fixture `PostgresTestSupport` (kyo-pod container or `TEST_DATABASE_URL`). |
+| `modules/customers/02-o-ares` | JVM + JS | `AresCompanyRegistry` — the `CompanyRegistry` port over the Czech ARES REST API (IČO autofill); transport = kyo-http client (`scala-jvm`) / `window.fetch` (`scala-js`, ARES allows any origin). See [company-registry-autofill.md](company-registry-autofill.md). |
+| `modules/<ctx>/02-o-db` | JVM | PostgreSQL repositories for `identity`, `customers`, `catalog`, `pricing`, `ordering`, `artwork` + their migrations (`db/migration/<ctx>/V*.sql`). |
+| `modules/api-kernel` | JVM + JS | `mpbuilder.api`: error envelope `ApiError`, status mapping (`ApiConventions.statusOf`), health payload, shared schemas. JVM-only `src/main/scala-jvm`: kyo-http helpers (`ApiServer`: bearer extraction, opaque path codecs, OpenAPI docs helper). |
+| `modules/storefront/01-i-http-api` | JVM + JS | `mpbuilder.storefront.http.api`: request DTOs, `StorefrontApiCodecs`, URL layout `StorefrontApi`. |
+| `modules/storefront/02-i-http` | JVM | `StorefrontRoutes` — kyo-http `HttpRoute`s + handlers bound to `StorefrontFacade` (32 routes). |
+| `modules/backoffice/01-i-http-api` | JVM + JS | `mpbuilder.backoffice.http.api`: request DTOs, `BackofficeApiCodecs`, URL layout `BackofficeApi`. |
+| `modules/backoffice/02-i-http` | JVM | `BackofficeRoutes` — kyo-http routes bound to `BackofficeFacade` (70 routes, grouped per area). |
+| `apps/server/prod` | JVM | Composition root (`KyoApp`): config, per-context Postgres wiring (`mpbuilder.<ctx>.wiring`), DB seeder, server assembly (`mpbuilder.app.http.ApiHttpServer`: both BFFs + system routes, OpenAPI, CORS). |
+| `ui/http-client` | JVM + JS | `ApiCaller`, `HttpStorefrontFacade`, `HttpBackofficeFacade`, `HttpClients`; transport `PlatformHttpTransport` (bodies: `RequestBody.Text` JSON / `RequestBody.Bytes`) = kyo-http client (`scala-jvm`) / `window.fetch` (`scala-js`); the default transport is counted in `HttpClients.activity` (drives the top progress bar, see [ui-loading-indicators.md](ui-loading-indicators.md)). Uploads: `HttpUploadTransport` (`HttpClients.storefrontUploads` / `backofficeUploads`) over the `BinaryUpload` port = `XMLHttpRequest` with byte progress (`scala-js`) / kyo-http (`scala-jvm`), not counted in `activity`; `HttpClients.blobLinks` = API origin + `BlobPaths.download(key)`. |
 
 Manufacturing stays in-memory in both modes (deferred to its own chapter, per the roadmap).
 
@@ -58,11 +58,11 @@ Manufacturing stays in-memory in both modes (deferred to its own chapter, per th
 
 ```bash
 # Mode B with in-memory storage (no database needed)
-PORT=8080 ./mill backend.app-dev.run
+PORT=8080 ./mill apps.server.dev.run
 
 # Mode B with PostgreSQL
 docker compose up -d postgres
-./mill backend.app-dev.runMain mpbuilder.app.dev.DevPostgresMain
+./mill apps.server.dev.runMain mpbuilder.app.dev.DevPostgresMain
 
 # Point a static SPA at the API: set this before loading main.js
 <script>window.__API_BASE_URL__ = "http://localhost:8080";</script>
@@ -137,7 +137,7 @@ Demo logins are the same as the static demo (`admin@printshop.cz` / `staff1234`,
   `IdSequence` port: in-memory in the static demo, `platform.id_sequence` (starts at 10000) in Postgres.
 * **Secure tokens.** Postgres mode wires a `SecureRandom` token generator (the sample runtime keeps
   its deterministic demo tokens).
-* **DB seeder.** On an empty database the app seeds the `backend/sample` fixtures (catalog, rules,
+* **DB seeder.** On an empty database the app seeds the `apps/runtime/showcase` fixtures (catalog, rules,
   pricelists, agreements, promo codes, cost sheets, customers, delivery settings, demo orders &
   artwork, demo credentials). Every step is idempotent.
 
@@ -148,7 +148,7 @@ Demo logins are the same as the static demo (`admin@printshop.cz` / `staff1234`,
 ### Contract tests
 
 Each `02-o-db` module runs **the same behavioural suite against the in-memory adapter and
-PostgreSQL**, e.g. `./mill 'backend.ordering.02-o-db.test'`. By default `PostgresTestSupport` starts one
+PostgreSQL**, e.g. `./mill 'modules.ordering.02-o-db.test'`. By default `PostgresTestSupport` starts one
 `postgres:17-alpine` container per test JVM with **kyo-pod** (Docker or Podman must be running) and creates
 a fresh, migrated database per test (dropped on exit). Set `TEST_DATABASE_URL`
 (`postgresql://user:pw@host:port/postgres`, a role allowed to `CREATE DATABASE`) to use an existing
@@ -162,7 +162,7 @@ server instead (CI, or a Docker VM that cannot forward published ports).
 * **Routes are typed kyo-http `HttpRoute`s**: path captures (`Capture[OrderId]("orderId")`, decoded through
   the smart constructor), `headerOpt("authorization")`, `bodyJson[T]` / `.response(_.bodyJson[T])`,
   `.metadata(tag, summary)`; the server generates `/openapi.json` from them.
-* **Wire format** = kyo-schema JSON from `backend/json`: case classes as objects, sum types as
+* **Wire format** = kyo-schema JSON from `modules/json`: case classes as objects, sum types as
   `{"Variant": {...}}`, `BigDecimal`/`Money` as JSON strings (no precision loss), id/enum-keyed maps as objects.
 * **Errors** are `<status> {"message": "...", "error": {<typed StorefrontError|BackofficeError>}}`.
   Status is derived from the error case (`ApiConventions.statusOf`): 401 (unauthenticated / invalid
@@ -196,9 +196,9 @@ server instead (CI, or a Docker VM that cannot forward published ports).
   (`CheckoutSource.QuickSingleLine(QuickOrderItem)`) is re-configured and re-priced on every
   options / preview / submit call.
 * **Browser transport.** kyo-http's Scala.js client targets Node sockets, so the SPAs use a tiny
-  `window.fetch` transport (`modules/ui-http-client/src/main/scala-js`); request building, error decoding
+  `window.fetch` transport (`ui/http-client/src/main/scala-js`); request building, error decoding
   and JSON are shared (`ApiCaller`).
-* **Upload client.** `HttpUploadTransport` (the `UploadTransport` of `modules/ui-core`) announces the file, then
+* **Upload client.** `HttpUploadTransport` (the `UploadTransport` of `ui/core`) announces the file, then
   follows the `UploadInstruction` generically: `parts` → each part sliced with the host's `FileSlicer` and `PUT`
   to `url + n` (root-relative URLs resolved against the API base) until `complete`; `single` → the whole file in one
   request with the given method / URL / headers. The bearer token is sent only to API URLs, never to another host

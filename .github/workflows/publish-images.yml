@@ -63,7 +63,7 @@ jobs:
         run: ./mill __.test
 
       - name: Assemble backend fat JAR
-        run: ./mill backend.app.assembly
+        run: ./mill apps.server.prod.assembly
 
       - name: Build production Scala.js site
         run: ./scripts/dev.scala site out/site

@@ -1,6 +1,6 @@
 # Design Studio — Die-Cut Stickers, Materials, 3D Preview & Print-PDF Pipeline
 
-> Status: **Phases 1–4 implemented** (core die-cut model, auto-contour tracer, Cut UI, server persistence on `Shopper` with PostgreSQL `design` schema, non-blocking background used-photo upload with SHA-256 dedup, immutable checkout snapshots, multi-RIP `ProductionProfiles` & `DesignProductionService`, customer low-res PNG preview isolation, Backoffice multi-RIP PDF UI, and real JVM 3-stage PDF generator in `backend/design/02-o-pdf`: Headless Chromium / Pure-JVM PDFBox → Ghostscript CMYK/ICC → Apache PDFBox `/Separation` spot cut/white layers, OCGs, overprint, boxes, marks & split packaging).
+> Status: **Phases 1–4 implemented** (core die-cut model, auto-contour tracer, Cut UI, server persistence on `Shopper` with PostgreSQL `design` schema, non-blocking background used-photo upload with SHA-256 dedup, immutable checkout snapshots, multi-RIP `ProductionProfiles` & `DesignProductionService`, customer low-res PNG preview isolation, Backoffice multi-RIP PDF UI, and real JVM 3-stage PDF generator in `modules/design/02-o-pdf`: Headless Chromium / Pure-JVM PDFBox → Ghostscript CMYK/ICC → Apache PDFBox `/Separation` spot cut/white layers, OCGs, overprint, boxes, marks & split packaging).
 > Optional follow-ups: bundled OFL font TTFs & ECI ICC profiles in container image, Material & 3D preview, veraPDF CI check.
 
 This document analyses how to add **die-cut and kiss-cut sticker authoring** to Design Studio—supporting both parametric standard shapes and automatic contour generation from transparent images (without AI)—along with **material visualization (holographic, clear, metallic, glitter)**, **3D preview**, the **frontend vs. backend responsibility split**, and a concrete **print-ready PDF/X-4 pipeline** with spot-color cut lines and white ink underprint.
@@ -9,7 +9,7 @@ This document analyses how to add **die-cut and kiss-cut sticker authoring** to 
 
 ## 1. Domain Alignment (Existing Catalog Capabilities)
 
-The catalog bounded context already models the core sticker concepts (`backend/catalog/01-c-core/.../CatalogModels.scala`, `SampleCatalog.scala`):
+The catalog bounded context already models the core sticker concepts (`modules/catalog/01-c-core/.../CatalogModels.scala`, `SampleCatalog.scala`):
 
 - Category: `cat-stickers`
 - Materials: `mat-vinyl` (Self-Adhesive Vinyl), `mat-clear-vinyl` (Clear Vinyl), `mat-adhesive-stock` (Paper Adhesive Stock)
@@ -21,7 +21,7 @@ Design Studio already stores geometry in **physical millimetres** (trim-box orig
 
 ---
 
-## 2. Die-Cut & Kiss-Cut Document Model (`backend/design/01-c-core`)
+## 2. Die-Cut & Kiss-Cut Document Model (`modules/design/01-c-core`)
 
 For shaped products, the **cut contour is the real trim boundary**. Rather than bolting sticker special cases onto rectangular pages, `DesignFormat` gains an optional `cut: Option[CutSpec] = None` (alongside `binding: Option[BindingGuide]`).
 
@@ -126,11 +126,11 @@ Passed from the storefront via `EmbedProtocol` (e.g. `material=mat-clear-vinyl&f
 
 | Capability | Owner | Why |
 |---|---|---|
-| Parametric cut shapes (`CutGeometry`) | **Shared Scala** (`backend/design/01-c-core`) | Exact same geometry on browser canvas & server PDF. |
-| Auto-contour math (`ContourTracer`) | **Shared Scala** (`backend/design/01-c-core`) | JVM unit-tested; runs interactively in browser; reproducible on server. |
+| Parametric cut shapes (`CutGeometry`) | **Shared Scala** (`modules/design/01-c-core`) | Exact same geometry on browser canvas & server PDF. |
+| Auto-contour math (`ContourTracer`) | **Shared Scala** (`modules/design/01-c-core`) | JVM unit-tested; runs interactively in browser; reproducible on server. |
 | Image rasterization, alpha mask & white-bg flood-fill | **Frontend** (`BrowserEditor` / Canvas2D) | Instant `< 40 ms` feedback, works offline with IndexedDB assets. |
 | Material effects, holographic tilt, CSS 3D & mockups | **Frontend** (`ui-editor-core`) | Purely visual preview; never enters print files. |
-| Live preflight checks (`DesignPreflight`) | **Shared Scala** (`backend/design/01-c-core`) | Instant feedback in editor; re-verified authoritatively on server at checkout. |
+| Live preflight checks (`DesignPreflight`) | **Shared Scala** (`modules/design/01-c-core`) | Instant feedback in editor; re-verified authoritatively on server at checkout. |
 | Customer proof (clipped SVG) & optional debug SVG cut export | **Frontend** (available immediately) | Unblocks testing & cart proofs before the PDF backend exists. |
 | **Print-ready PDF/X-4 (CMYK + Spot `CutContour` + `White` overprint)** | **Backend (mandatory)** | Browsers cannot produce CMYK ICC conversion, PDF/X-4 output intents, or named PDF `/Separation` spot colors with `/OP true` overprint required by RIPs. |
 | Original asset storage, font embedding, sheet imposition/nesting | **Backend** | Immutable originals in `BlobStorage`, trusted server font files, press-specific nesting. |

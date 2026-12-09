@@ -1,7 +1,7 @@
 # Local PostgreSQL for the persistent backend (Phase 3).
 #
 #   docker compose up -d postgres
-#   ./mill backend.app-dev.runMain mpbuilder.app.dev.DevPostgresMain
+#   ./mill apps.server.dev.runMain mpbuilder.app.dev.DevPostgresMain
 #
 # Schema migrations (kyo-sql runner) and the sample-data seeder run automatically on first boot.
 services:
@@ -23,7 +23,7 @@ services:
 
   # Local SMTP catcher + web inbox for developing customer e-mails:
   #   docker compose up -d mailpit
-  #   MAIL=smtp SMTP_HOST=localhost SMTP_PORT=1025 SMTP_SECURITY=plain ./mill backend.app-dev.run
+  #   MAIL=smtp SMTP_HOST=localhost SMTP_PORT=1025 SMTP_SECURITY=plain ./mill apps.server.dev.run
   #   open http://localhost:8025
   mailpit:
     image: axllent/mailpit:latest

@@ -79,15 +79,15 @@ The portal uses a **tile-based card layout** for a modern, friendly customer exp
 
 | File | Purpose |
 |------|---------|
-| `modules/ui/src/main/scala/mpbuilder/ui/components/CustomerPortalView.scala` | Main tile-based customer portal |
-| `modules/ui/src/main/resources/customer-portal.css` | Card/tile layout styles |
+| `apps/web/demo/src/main/scala/mpbuilder/ui/components/CustomerPortalView.scala` | Main tile-based customer portal |
+| `apps/web/demo/src/main/resources/customer-portal.css` | Card/tile layout styles |
 
 ### Modified Files
 
 | File | Change |
 |------|--------|
-| `modules/ui/src/main/scala/mpbuilder/ui/AppRouter.scala` | Add `CustomerPortal` route, nav link for logged-in users |
-| `modules/ui/src/main/resources/index.html` | Add `<link>` for `customer-portal.css` |
+| `apps/web/demo/src/main/scala/mpbuilder/ui/AppRouter.scala` | Add `CustomerPortal` route, nav link for logged-in users |
+| `apps/web/demo/src/main/resources/index.html` | Add `<link>` for `customer-portal.css` |
 
 ### Route & Navigation
 

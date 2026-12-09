@@ -1,0 +1,49 @@
+package build.apps.web
+
+import mill.*
+import build.*
+
+/** Scala.js web bundles — one module = one `main.js`, deployed under `out/site/<subPath>/`. */
+object `package` extends Module {
+
+  /** Unified static demo SPA (Storefront + `#/admin` Backoffice) — GitHub Pages root. */
+  object demo extends UiJsModule {
+    def baseDir = moduleDir
+    def scalaJSUseMainModuleInitializer = true
+    def moduleDeps = Seq(
+      ui.core.js,
+      ui.backoffice.js,
+      ui.`http-client`.js,
+      ui.browser,
+      apps.runtime.showcase.js,
+      modules.customers.`02-o-ares`.js,
+    )
+  }
+
+  /** Standalone Backoffice SPA (`/admin/`). */
+  object backoffice extends UiJsModule {
+    def baseDir = moduleDir
+    def scalaJSUseMainModuleInitializer = true
+    def moduleDeps = Seq(
+      ui.backoffice.js,
+      ui.`http-client`.js,
+      ui.browser,
+      apps.runtime.showcase.js,
+      modules.customers.`02-o-ares`.js,
+    )
+  }
+
+  /** Embeddable price calculator widget (`MPCalculator.mount`), no main initializer. */
+  object calculator extends UiJsModule {
+    def baseDir = moduleDir
+    def scalaJSUseMainModuleInitializer = false
+    def moduleDeps = Seq(ui.core.js, ui.`http-client`.js, apps.runtime.showcase.js)
+  }
+
+  /** Design Studio page (`/editor/`), standalone or embedded by the storefront in an iframe. */
+  object studio extends UiJsModule {
+    def baseDir = moduleDir
+    def scalaJSUseMainModuleInitializer = true
+    def moduleDeps = Seq(ui.studio.js, ui.`http-client`.js)
+  }
+}

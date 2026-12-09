@@ -83,3 +83,5 @@ Once the 3 primary PRs land, the remaining largest levers are:
 | **PR 1** — Exclude CLDR locales DB & TZDB | 11.83 MB | 1.91 MB | 1.32 MB | -47.9% / -46.3% / -37.4% |
 | **PR 2** — Split Backoffice out of `modules/ui` | *TBD* | *TBD* | *TBD* | *TBD* |
 | **PR 3** — Split prod HTTP vs. static demo entrypoints | *TBD* | *TBD* | *TBD* | *TBD* |
+
+PR 2 and PR 3 were prototyped on 2026-12-09 (`f20f22a7`, after PR 1): production storefront 13.73 → 8.23 MB raw (gzip 2224 → 1374 KB), static demo 13.73 → 8.50 MB (gzip 2224 → 1635 KB). Full numbers and the resulting module layout are in [module-layout-restructure.md](module-layout-restructure.md).
