@@ -365,7 +365,15 @@ final case class ProductionOutput(
     files: List[ProductionFile],
     requestedBy: Option[EmployeeId],
     createdAt: Instant,
-    completedAt: Option[Instant]
+    completedAt: Option[Instant],
+    includeWhiteUnderprint: Boolean = false
+) derives CanEqual
+
+/** Outcome summary of one background manufacturing-PDF queue drain cycle. */
+final case class ProductionDispatchReport(
+    processed: Int,
+    ready: Int,
+    failed: Int
 ) derives CanEqual
 
 // ── Outbound PDF Renderer Port (Part 2 plugs in the real engine here) ───────

@@ -3,6 +3,7 @@ package mpbuilder.app
 import kyo.*
 import mpbuilder.artwork.ArtworkService
 import mpbuilder.backoffice.BackofficeFacade
+import mpbuilder.design.DesignProductionService
 import mpbuilder.identity.IdentityService
 import mpbuilder.notifications.NotificationService
 import mpbuilder.shared.BlobStorage
@@ -14,6 +15,8 @@ final case class AppRuntime(
     backoffice: BackofficeFacade,
     /** Customer notification outbox; [[AppServer.run]] runs its background dispatcher. */
     notifications: NotificationService,
+    /** Manufacturing PDF queue; [[AppServer.run]] runs its background worker loop. */
+    production: DesignProductionService,
     blobs: BlobStorage,
     /** Periodic clean-ups [[AppServer.run]] runs in the background. */
     housekeeping: List[Housekeeping],

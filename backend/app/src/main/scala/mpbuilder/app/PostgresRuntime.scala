@@ -63,6 +63,7 @@ object PostgresRuntime:
         storefront = storefront,
         backoffice = backoffice,
         notifications = notifications,
+        production = production,
         blobs = blobs,
         housekeeping = Housekeeping.standard(identity, artwork),
         storageLabel = "postgres",

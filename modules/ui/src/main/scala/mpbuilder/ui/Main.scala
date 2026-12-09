@@ -12,6 +12,7 @@ import mpbuilder.backoffice.BackofficeFacade
 import mpbuilder.customers.CompanyRegistry
 import mpbuilder.customers.ares.AresCompanyRegistry
 import mpbuilder.customers.sample.SampleCompanyRegistry
+import mpbuilder.design.core.ProductionPdfDispatcher
 import mpbuilder.identity.{OtpChallengeId, OtpCode, SessionToken}
 import mpbuilder.notifications.templates.{BrandingSettings, EmailNotificationRenderer}
 import mpbuilder.sample.SampleShowcaseRuntime
@@ -93,6 +94,7 @@ object Main extends KyoApp:
           BrandingSettings(storefrontUrl = Some(dom.window.location.href.takeWhile(_ != '#')))
         )
       )
+      _ <- Fiber.initUnscoped(ProductionPdfDispatcher.loop(rt.production, 2.seconds)).unit
       backoffice = BackofficeClient.fromFacade(rt.backoffice)
     yield Clients(
       rt.storefront,

@@ -718,8 +718,10 @@ class BackofficeUiSpec extends Test[Any]:
       }
     }
 
-    "Design Studio orders surface auto-generated manufacturing PDFs and multi-RIP generation/download in EN & CS" in {
-      withSharedClients { (sfClient, boClient) =>
+    "Design Studio orders enqueue manufacturing PDFs in the background and support multi-RIP generation/download in EN & CS" in {
+      SampleShowcaseRuntime.make().flatMap { rt =>
+        val sfClient = rt.storefront
+        val boClient = BackofficeClient.fromFacade(rt.backoffice)
         import mpbuilder.artwork.{ColorSpace, FileUpload, PartNumber, UploadPurpose}
         import mpbuilder.catalog.{ComponentSelection, ConfigurationId, ConfigureProductCmd}
         import mpbuilder.design.*
@@ -871,7 +873,8 @@ class BackofficeUiSpec extends Test[Any]:
             )
             .orPanic
 
-          // Open in Backoffice UI, verify auto-generated RasterLink PDF, generate GoSign Split, and download!
+          // Open in Backoffice UI: verify checkout enqueued RasterLink PDF (Queued + Refresh button),
+          // run background worker -> Ready, then generate GoSign Split & download!
           dlRef <- AtomicRef.init(List.empty[(String, String, Int)])
           i18n  <- AdminTranslations.init(Language.En)
           state <- BackofficeState.init(
@@ -879,13 +882,18 @@ class BackofficeUiSpec extends Test[Any]:
             i18n,
             onDownloadBytes = (name, ct, bytes) => dlRef.update((name, ct, bytes.length) :: _)
           )(TestFiles.staff(boClient), TestFiles.links)
-          _      <- I18n.let(i18n.handle)(state.login("admin@printshop.cz", "staff1234"))
-          _      <- I18n.let(i18n.handle)(state.navigate(AdminRoute.OrderDetail(conf.order.id), syncHash = false))
-          snaps  <- state.selectedOrderSnapshots.get
-          outs1  <- state.selectedOrderProductionOutputs.get
-          enUi   <- mpbuilder.admin.views.OrderDetailView.render(state)
-          enHtml <- renderHtml(enUi, i18n)
-          _      <- I18n.let(i18n.handle)(
+          _           <- I18n.let(i18n.handle)(state.login("admin@printshop.cz", "staff1234"))
+          _           <- I18n.let(i18n.handle)(state.navigate(AdminRoute.OrderDetail(conf.order.id), syncHash = false))
+          snaps       <- state.selectedOrderSnapshots.get
+          outsQueued  <- state.selectedOrderProductionOutputs.get
+          enQueuedUi  <- mpbuilder.admin.views.OrderDetailView.render(state)
+          enQueuedHtm <- renderHtml(enQueuedUi, i18n)
+          bgReport    <- rt.production.processQueued()
+          _           <- I18n.let(i18n.handle)(state.refreshOrderDetail(conf.order.id))
+          outs1       <- state.selectedOrderProductionOutputs.get
+          enUi        <- mpbuilder.admin.views.OrderDetailView.render(state)
+          enHtml      <- renderHtml(enUi, i18n)
+          _           <- I18n.let(i18n.handle)(
             state.generateProductionPdf(conf.order.id, snaps.head.id, ProductionProfiles.SummaGoSignSplit.id)
           )
           outs2 <- state.selectedOrderProductionOutputs.get
@@ -896,7 +904,12 @@ class BackofficeUiSpec extends Test[Any]:
           csUi   <- mpbuilder.admin.views.OrderDetailView.render(state)
           csHtml <- renderHtml(csUi, i18n)
         yield {
-          assert(snaps.size == 1 && outs1.size == 1 && outs1.head.ripProvider == RipProvider.RasterLink)
+          assert(snaps.size == 1 && outsQueued.size == 1 && outsQueued.head.status == ProductionOutputStatus.Queued)
+          assert(enQueuedHtm.contains("Queued") && enQueuedHtm.contains("Refresh status") && !enQueuedHtm.contains("‹"))
+          assert(bgReport == ProductionDispatchReport(processed = 1, ready = 1, failed = 0))
+          assert(
+            outs1.size == 1 && outs1.head.ripProvider == RipProvider.RasterLink && outs1.head.status == ProductionOutputStatus.Ready
+          )
           assert(
             enHtml.contains("Manufacturing PDF (RIP)") && enHtml.contains("Mimaki RasterLink") && !enHtml.contains("‹")
           )

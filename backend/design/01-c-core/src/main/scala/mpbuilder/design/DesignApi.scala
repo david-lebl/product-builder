@@ -242,7 +242,21 @@ trait DesignService:
 trait DesignProductionService:
   def listProfiles: List[ProductionProfile]
   def recommendProfile(snapshotId: DesignSnapshotId): ProductionProfile < (Async & Abort[DesignError])
+
+  /** Enqueues a manufacturing PDF generation job (`Queued`) without blocking on rendering.
+    * Picked up asynchronously by [[mpbuilder.design.core.ProductionPdfDispatcher]].
+    */
+  def enqueue(cmd: GenerateProductionPdfCmd): ProductionOutput < (Async & Abort[DesignError])
+
+  /** Generates a manufacturing PDF synchronously (used for on-demand Backoffice RIP generation). */
   def generate(cmd: GenerateProductionPdfCmd): ProductionOutput < (Async & Abort[DesignError])
+
+  /** Claims up to `limit` `Queued` jobs and renders them (transitioning each to `Ready` or `Failed`). */
+  def processQueued(limit: Int = 8): ProductionDispatchReport < Async
+
+  /** Resets `Generating` jobs started before `olderThan` back to `Queued` (crash recovery on restart). */
+  def recoverStaleGenerating(olderThan: Instant): Int < Async
+
   def listByOrder(orderId: OrderId): List[ProductionOutput] < Async
   def getOutput(outputId: ProductionOutputId): ProductionOutput < (Async & Abort[DesignError])
   def openFile(

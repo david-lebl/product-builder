@@ -1406,6 +1406,8 @@ object OrderDetailView:
             val chosenId     = choices.getOrElse(snap.id, recommended.id)
             val snapOutputs  = outputs.filter(_.snapshotId == snap.id)
             val isGenerating = generatingOpt.contains(snap.id)
+            val hasPending   = snapOutputs
+              .exists(o => o.status == ProductionOutputStatus.Queued || o.status == ProductionOutputStatus.Generating)
 
             div.style(
               Style.column
@@ -1421,7 +1423,12 @@ object OrderDetailView:
                   span(state.i18n.t("adm-od-pdf-title"))
                     .style(Style.fontWeight(FontWeight.w700).fontSize(13.px).color(ink)),
                   badge(s"${snap.name} · r${snap.sourceRevision}", BadgeTone.Neutral)
-                )
+                ),
+                if hasPending then
+                  button
+                    .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
+                    .onClick(state.refreshOrderDetail(orderId))(state.i18n.t("adm-od-pdf-refresh"))
+                else UI.empty
               ),
               div.style(Style.row.align(Alignment.center).gap(8.px).flexWrap(FlexWrap.wrap))(
                 select

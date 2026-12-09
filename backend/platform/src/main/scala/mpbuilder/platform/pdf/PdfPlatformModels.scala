@@ -103,8 +103,7 @@ private[pdf] object ProcessRunner:
                     if outBuf.length < 16384 then
                       val _ = outBuf.append(line).append('\n')
                     line = reader.readLine()
-                catch case _: Throwable => (),
-              "pdf-proc-reader"
+                catch case _: Throwable => (), "pdf-proc-reader"
             )
             readThread.setDaemon(true)
             readThread.start()

@@ -48,6 +48,7 @@ object DevRuntime:
           storefront = rt.storefront,
           backoffice = rt.backoffice,
           notifications = rt.notifications,
+          production = rt.production,
           blobs = rt.blobs,
           housekeeping = Housekeeping.standard(rt.identity, rt.artwork),
           storageLabel = "memory",

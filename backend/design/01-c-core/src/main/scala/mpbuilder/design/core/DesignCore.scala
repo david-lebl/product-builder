@@ -35,6 +35,12 @@ private[design] trait ProductionOutputRepository:
   def findById(id: ProductionOutputId): Option[ProductionOutput] < Async
   def findByOrder(orderId: OrderId): List[ProductionOutput] < Async
 
+  /** Atomically claims up to `limit` oldest `Queued` jobs, transitioning them to `Generating`. */
+  def claimQueued(limit: Int): List[ProductionOutput] < Async
+
+  /** Resets `Generating` jobs started before `olderThan` back to `Queued` (crash recovery). */
+  def requeueStaleGenerating(olderThan: java.time.Instant): Int < Async
+
 // ── Service Implementations ─────────────────────────────────────────────────
 
 final class DesignServiceLive private[design] (
@@ -271,6 +277,43 @@ final class DesignProductionServiceLive private[design] (
       .someOrFail[DesignError](DesignError.SnapshotNotFound(snapshotId))
       .map(s => ProductionProfiles.recommendFor(s.document))
 
+  private def buildOutput(
+      cmd: GenerateProductionPdfCmd,
+      snapshot: DesignSnapshot,
+      profile: ProductionProfile,
+      status: ProductionOutputStatus,
+      now: java.time.Instant
+  ): ProductionOutput =
+    ProductionOutput(
+      id = cmd.outputId,
+      snapshotId = snapshot.id,
+      orderId = snapshot.orderId,
+      lineIndex = snapshot.lineIndex,
+      componentKey = snapshot.componentKey,
+      artworkId = snapshot.artworkId,
+      profileId = profile.id,
+      profileName = profile.name,
+      ripProvider = profile.ripProvider,
+      packaging = profile.packaging,
+      status = status,
+      files = Nil,
+      requestedBy = cmd.requestedBy,
+      createdAt = now,
+      completedAt = None,
+      includeWhiteUnderprint = cmd.includeWhiteUnderprint
+    )
+
+  override def enqueue(cmd: GenerateProductionPdfCmd): ProductionOutput < (Async & Abort[DesignError]) =
+    for
+      snapshot <- snapshots
+        .findById(cmd.snapshotId)
+        .someOrFail[DesignError](DesignError.SnapshotNotFound(cmd.snapshotId))
+      profile <- ProductionProfiles.find(cmd.profileId).orFail[DesignError](DesignError.ProfileNotFound(cmd.profileId))
+      now     <- Effects.now
+      queued = buildOutput(cmd, snapshot, profile, ProductionOutputStatus.Queued, now)
+      _ <- outputs.save(queued)
+    yield queued
+
   override def generate(cmd: GenerateProductionPdfCmd): ProductionOutput < (Async & Abort[DesignError]) =
     for
       snapshot <- snapshots
@@ -278,27 +321,45 @@ final class DesignProductionServiceLive private[design] (
         .someOrFail[DesignError](DesignError.SnapshotNotFound(cmd.snapshotId))
       profile <- ProductionProfiles.find(cmd.profileId).orFail[DesignError](DesignError.ProfileNotFound(cmd.profileId))
       now     <- Effects.now
-      initial = ProductionOutput(
-        id = cmd.outputId,
-        snapshotId = snapshot.id,
-        orderId = snapshot.orderId,
-        lineIndex = snapshot.lineIndex,
-        componentKey = snapshot.componentKey,
-        artworkId = snapshot.artworkId,
-        profileId = profile.id,
-        profileName = profile.name,
-        ripProvider = profile.ripProvider,
-        packaging = profile.packaging,
-        status = ProductionOutputStatus.Generating,
-        files = Nil,
-        requestedBy = cmd.requestedBy,
-        createdAt = now,
-        completedAt = None
-      )
-      _        <- outputs.save(initial)
+      initial = buildOutput(cmd, snapshot, profile, ProductionOutputStatus.Generating, now)
+      _           <- outputs.save(initial)
+      finalOutput <- renderClaimed(initial, snapshot, profile)
+    yield finalOutput
+
+  override def processQueued(limit: Int = 8): ProductionDispatchReport < Async =
+    val bounded = math.max(1, limit)
+    for
+      claimed <- outputs.claimQueued(bounded)
+      results <- Kyo.foreach(claimed) { job =>
+        for
+          snapOpt <- snapshots.findById(job.snapshotId)
+          profOpt = ProductionProfiles.find(job.profileId)
+          done <- (snapOpt, profOpt) match
+            case (Some(snap), Some(profile)) =>
+              renderClaimed(job, snap, profile)
+            case (None, _) =>
+              markFailed(job, s"Design snapshot '${job.snapshotId.value}' not found")
+            case (_, None) =>
+              markFailed(job, s"Production profile '${job.profileId.value}' not found")
+        yield done.status
+      }
+    yield
+      val ready  = results.count(_ == ProductionOutputStatus.Ready)
+      val failed = results.count(_.isInstanceOf[ProductionOutputStatus.Failed])
+      ProductionDispatchReport(processed = results.size, ready = ready, failed = failed)
+
+  override def recoverStaleGenerating(olderThan: java.time.Instant): Int < Async =
+    outputs.requeueStaleGenerating(olderThan)
+
+  private def renderClaimed(
+      initial: ProductionOutput,
+      snapshot: DesignSnapshot,
+      profile: ProductionProfile
+  ): ProductionOutput < Async =
+    for
       assetMap <- assets.findByIds(snapshot.document.usedAssetIds)
       rendered <- Abort.run[String](
-        renderer.render(RenderProductionPdfRequest(snapshot, profile, assetMap, cmd.includeWhiteUnderprint))
+        renderer.render(RenderProductionPdfRequest(snapshot, profile, assetMap, initial.includeWhiteUnderprint))
       )
       finalOutput <- rendered match
         case Result.Success(pdfFiles) =>
@@ -312,7 +373,7 @@ final class DesignProductionServiceLive private[design] (
   private def storeRenderedFiles(
       initial: ProductionOutput,
       pdfFiles: List[RenderedPdfFile]
-  ): ProductionOutput < (Async & Abort[DesignError]) =
+  ): ProductionOutput < Async =
     val storeAll: List[ProductionFile] < (Async & Abort[BlobError]) =
       Effects.traverse(pdfFiles) { rf =>
         for
@@ -384,3 +445,48 @@ object DesignProductionServiceLive:
       events: Option[EventBus] = None
   ): DesignProductionService =
     new DesignProductionServiceLive(snapshots, assets, outputs, blobs, renderer, events)
+
+/** Background worker loop draining queued manufacturing PDF jobs outside the checkout request path.
+  *
+  * Mirrors `NotificationDispatcher.loop`: recovers stale `Generating` rows left behind by an unclean crash on startup,
+  * then polls and renders queued jobs every `interval`. Individual job failures are persisted as `Failed(reason)` and
+  * never terminate the background loop.
+  */
+object ProductionPdfDispatcher:
+  def loop(
+      service: DesignProductionService,
+      interval: Duration = 2.seconds,
+      staleAfter: Duration = 10.minutes
+  )(using Frame): Nothing < Async =
+    val recoverOnce: Unit < Async =
+      Abort
+        .run[Throwable](
+          Effects.now.flatMap { now =>
+            val cutoff = now.minusMillis(staleAfter.toMillis)
+            service.recoverStaleGenerating(cutoff)
+          }
+        )
+        .map {
+          case Result.Success(n) if n > 0 =>
+            Log.warn(s"Production PDF worker: requeued $n stale Generating job(s) after startup")
+          case Result.Success(_) => ()
+          case other             =>
+            Log.error(s"Production PDF worker: stale job recovery failed: $other")
+        }
+
+    recoverOnce.andThen {
+      Loop.forever {
+        Abort
+          .run[Throwable](service.processQueued())
+          .map {
+            case Result.Success(r) if r.failed > 0 =>
+              Log.warn(s"Production PDF worker: processed=${r.processed} ready=${r.ready} failed=${r.failed}")
+            case Result.Success(r) if r.ready > 0 =>
+              Log.info(s"Production PDF worker: generated ${r.ready} manufacturing PDF output(s)")
+            case Result.Success(_) => ()
+            case other             =>
+              Log.error(s"Production PDF worker cycle failed: $other")
+          }
+          .andThen(Async.sleep(interval))
+      }
+    }
