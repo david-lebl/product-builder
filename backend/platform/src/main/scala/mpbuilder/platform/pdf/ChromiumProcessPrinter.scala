@@ -10,8 +10,12 @@ import java.nio.file.{Files, Path}
   */
 final class ChromiumProcessPrinter(config: PdfRendererConfig) extends HtmlToPdfRenderer:
 
-  private def resolveBinary: Option[Path] =
-    ProcessRunner.findExecutable(
+  /** Resolved once per printer: the first candidate whose `--version` really reports a Chrome/Chromium build, so a
+    * snap placeholder (Ubuntu's `chromium-browser` package) counts as "not installed" and `Auto` falls back to the
+    * pure-JVM renderer instead of failing every render.
+    */
+  private lazy val resolvedBinary: Option[Path] =
+    ProcessRunner.findWorkingExecutable(
       configured = config.chromeBin,
       names = List("chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "chrome"),
       extraPaths = List(
@@ -20,20 +24,22 @@ final class ChromiumProcessPrinter(config: PdfRendererConfig) extends HtmlToPdfR
         Path.of("/usr/bin/chromium"),
         Path.of("/usr/bin/chromium-browser"),
         Path.of("/usr/bin/google-chrome")
-      )
+      ),
+      probeArgs = List("--version"),
+      accept = out => ChromiumProcessPrinter.VersionLine.findFirstIn(out).isDefined
     )
 
   override def isAvailable: Boolean < Sync =
-    Sync.defer(resolveBinary.isDefined)
+    Sync.defer(resolvedBinary.isDefined)
 
   override def renderHtml(htmlFile: Path, outputPdf: Path): Unit < (Async & Abort[PdfError]) =
     for
-      bin <- Sync.defer(resolveBinary).flatMap {
+      bin <- Sync.defer(resolvedBinary).flatMap {
         case Some(p) => Kyo.lift(p)
         case None    =>
           Abort.fail(
             PdfError(
-              "Headless Chrome/Chromium binary not found (set CHROME_BIN or install chromium/google-chrome)",
+              "No working headless Chrome/Chromium binary found (set CHROME_BIN or install chromium/google-chrome; Ubuntu's snap-only `chromium-browser` stub does not count)",
               PdfStage.HtmlRender,
               permanent = true
             )
@@ -71,3 +77,7 @@ final class ChromiumProcessPrinter(config: PdfRendererConfig) extends HtmlToPdfR
         case Result.Panic(ex)    =>
           Abort.fail(PdfError(s"Chromium invocation failed: ${ex.getMessage}", PdfStage.HtmlRender))
     yield ()
+
+object ChromiumProcessPrinter:
+  /** `Chromium 131.0.6778.85 …` / `Google Chrome 131.0.6778.85` — what a real build prints for `--version`. */
+  private[pdf] val VersionLine: scala.util.matching.Regex = """(?i)\bchrom(e|ium)\s+\d+\.\d+""".r

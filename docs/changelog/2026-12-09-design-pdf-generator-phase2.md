@@ -32,6 +32,8 @@ Implemented **Phase 2** of the Design Studio manufacturing PDF pipeline: a real 
 - `backend/app/src/main/scala/mpbuilder/app/{ConfigReaders,ProdConfig,PostgresRuntime}.scala` & `ConfigReadersSpec.scala`: added `ConfigReaders.pdf` (`PDF_RENDERER`, `CHROME_BIN`, `GS_BIN`, `PDF_ICC_DIR`, `PDF_FONTS_DIR`, `PDF_REQUIRE_GHOSTSCRIPT`, `PDF_ALLOW_REMOTE_FONTS`, `PDF_TIMEOUT_SECONDS`) and wired `ProductionPdfRenderer` into `PostgresRuntime`.
 - `backend/app-dev/src/main/scala/mpbuilder/app/dev/{DevConfig,DevRuntime}.scala` & `SampleShowcaseRuntime.scala`: wired `ProductionPdfRenderer` into `MemoryMain` & `DevPostgresMain` (keeping `StubPdfRenderer` default for static browser demo).
 - `deploy/Dockerfile.backend`: added `ARG INSTALL_PDF_TOOLS=true` installing `ghostscript`, `chromium`, and base print fonts for production containers.
+- **Fix (staging):** the runtime image is now `debian:trixie-slim` with the Temurin 25 JRE copied from `eclipse-temurin:25-jre`. On the previous Ubuntu 24.04 base, `chromium` / `chromium-browser` are snap-only stubs (snaps cannot run in containers), so every Stage 1 render failed with “requires the chromium snap to be installed”. Debian ships a real `chromium` for amd64 and arm64; the build now runs `chromium --version` and `gs --version` to fail fast.
+- **Fix:** `ChromiumProcessPrinter` auto-detection (`ProcessRunner.findWorkingExecutable`) now runs each candidate's `--version` once and accepts only a real `Chrome/Chromium <major>.<minor>` answer, so placeholder binaries count as not installed and `PDF_RENDERER=auto` falls back to `PureJvmArtworkRenderer`. An explicit `CHROME_BIN` is still used as is.
 
 ## Decisions & Rationale
 

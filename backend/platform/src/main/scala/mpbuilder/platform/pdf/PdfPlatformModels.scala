@@ -64,19 +64,54 @@ private[pdf] object ProcessRunner:
 
   /** Searches `PATH` and optional extra absolute candidate locations for an executable binary. */
   def findExecutable(configured: Option[Path], names: List[String], extraPaths: List[Path] = Nil): Option[Path] =
-    val direct = configured.filter(p => Files.isRegularFile(p) && Files.isExecutable(p))
+    executableCandidates(configured, names, extraPaths).headOption
+
+  /** Like [[findExecutable]], but only accepts a binary that actually runs: the first candidate for which `probeArgs`
+    * exits 0 within a few seconds with output satisfying `accept`. Skips placeholders such as Ubuntu's
+    * `chromium-browser` package, a shell stub that only asks to `snap install chromium` (snaps cannot run in Docker).
+    * An explicitly `configured` binary is still taken as is, so a misconfiguration fails loudly at use.
+    */
+  def findWorkingExecutable(
+      configured: Option[Path],
+      names: List[String],
+      extraPaths: List[Path],
+      probeArgs: List[String],
+      accept: String => Boolean
+  ): Option[Path] =
+    val direct = configured.filter(isExecutableFile)
     if direct.isDefined then direct
     else
-      val fromExtra = extraPaths.find(p => Files.isRegularFile(p) && Files.isExecutable(p))
-      if fromExtra.isDefined then fromExtra
-      else
-        val pathDirs = Option(java.lang.System.getenv("PATH")).toList
-          .flatMap(_.split(java.io.File.pathSeparator).toList)
-          .filter(_.nonEmpty)
-          .map(Path.of(_))
-        names.iterator
-          .flatMap(n => pathDirs.iterator.map(_.resolve(n)))
-          .find(p => Files.isRegularFile(p) && Files.isExecutable(p))
+      executableCandidates(None, names, extraPaths).find(p => probe(p.toString :: probeArgs).exists(accept))
+
+  private def isExecutableFile(p: Path): Boolean = Files.isRegularFile(p) && Files.isExecutable(p)
+
+  /** Every existing executable, in preference order (configured, extra paths, then `names` on `PATH`), deduplicated. */
+  private def executableCandidates(configured: Option[Path], names: List[String], extraPaths: List[Path]): List[Path] =
+    val pathDirs = Option(java.lang.System.getenv("PATH")).toList
+      .flatMap(_.split(java.io.File.pathSeparator).toList)
+      .filter(_.nonEmpty)
+      .map(Path.of(_))
+    (configured.toList ++ extraPaths ++ names.flatMap(n => pathDirs.map(_.resolve(n))))
+      .filter(isExecutableFile)
+      .distinctBy(p => scala.util.Try(p.toRealPath()).getOrElse(p.toAbsolutePath.normalize))
+
+  /** Runs `command` synchronously (a quick availability check); its output when it exits 0 within 10 s. */
+  private def probe(command: List[String]): Option[String] =
+    scala.util
+      .Try {
+        val proc = new ProcessBuilder(command*).redirectErrorStream(true).start()
+        try
+          proc.getOutputStream.close()
+          if !proc.waitFor(10, TimeUnit.SECONDS) then None
+          else
+            val out = new String(proc.getInputStream.readAllBytes(), StandardCharsets.UTF_8)
+            Option.when(proc.exitValue() == 0)(out)
+        finally
+          if proc.isAlive then
+            val _ = proc.destroyForcibly()
+      }
+      .toOption
+      .flatten
 
   /** Executes an external process asynchronously with a hard timeout and returns combined output on failure. */
   def run(
