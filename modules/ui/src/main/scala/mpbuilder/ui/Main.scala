@@ -158,7 +158,8 @@ object Main extends KyoApp:
         ) ++ req.pageCount.map(p => "pages" -> p.toString) ++
           req.designId.map(d => "design" -> d.value) ++
           cutParam.map(c => "cut" -> c) ++
-          customer.map(c => "customer" -> c.id.value)
+          customer.map(c => "customer" -> c.id.value) ++
+          apiBaseUrl.map(url => "api" -> url)
         val src = "editor/index.html?" + params.map((k, v) => s"$k=${enc(v)}").mkString("&")
 
         val frame = dom.document.createElement("iframe").asInstanceOf[dom.HTMLIFrameElement]
@@ -194,7 +195,8 @@ object Main extends KyoApp:
                     else Some(minDpi.asInstanceOf[Double].toInt),
                     bleedMm = d.selectDynamic("bleedMm").asInstanceOf[Double],
                     pageCount = d.selectDynamic("pageCount").asInstanceOf[Double].toInt,
-                    trimSize = req.trimSize
+                    trimSize = req.trimSize,
+                    syncedToServer = apiBaseUrl.isDefined
                   )
                 }
                 closeFrame()

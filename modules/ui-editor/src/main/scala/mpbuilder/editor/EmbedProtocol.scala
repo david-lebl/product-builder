@@ -40,7 +40,8 @@ object EmbedProtocol:
       language: Option[Language],
       theme: Option[String],
       launch: EditorLaunch,
-      customerId: Option[CustomerId]
+      customerId: Option[CustomerId],
+      apiBaseUrl: Option[String]
   )
 
   private def params: Map[String, String] =
@@ -99,7 +100,8 @@ object EmbedProtocol:
       language = p.get("lang").flatMap(l => Language.fromCode(l).toOption),
       theme = p.get("theme").filter(t => t == "light" || t == "dark" || t == "system"),
       launch = launch,
-      customerId = p.get("customer").filter(_.nonEmpty).map(CustomerId.unsafe)
+      customerId = p.get("customer").filter(_.nonEmpty).map(CustomerId.unsafe),
+      apiBaseUrl = p.get("api").map(_.trim).filter(_.nonEmpty)
     )
 
   private def post(message: js.Object): Unit =

@@ -48,6 +48,7 @@ object EditorView:
             .onChange(v => ctrl.rename(v))
       },
       saveIndicator(ctrl),
+      uploadIndicator(ctrl),
       ctrl.doc.combineLatest(ctrl.language).render { case (d, lang) =>
         span(
           s"${DesignPresets.kindLabel(d.product.kind)(lang)} · ${fmt(d.format.trimWidthMm)} × ${fmt(d.format.trimHeightMm)} mm"
@@ -89,6 +90,23 @@ object EditorView:
         span(Icons(Icon.Check, 13), span(ctrl.i18n.t("ve-status-saved")))
           .cssClass("ve-status ve-status-saved ve-hide-sm")
       case SaveStatus.Failed(_) => span(ctrl.i18n.t("ve-status-failed")).cssClass("ve-status ve-status-failed")
+    }
+
+  private def uploadIndicator(ctrl: EditorController): UI =
+    ctrl.uploadStatus.render {
+      case AssetUploadStatus.Idle                   => UI.empty
+      case AssetUploadStatus.Uploading(done, total) =>
+        span(ctrl.i18n.t("ve-photos-uploading", Dict("done" -> done.toString, "total" -> total.toString)))
+          .cssClass("ve-status ve-status-saving ve-hide-sm")
+      case AssetUploadStatus.Synced =>
+        span(Icons(Icon.Check, 13), span(ctrl.i18n.t("ve-photos-synced")))
+          .cssClass("ve-status ve-status-saved ve-hide-sm")
+      case AssetUploadStatus.Failed(count) =>
+        button
+          .cssClass("ve-status ve-status-failed")
+          .onClick(ctrl.retryFailedAssetUploads)(
+            ctrl.i18n.t("ve-photos-failed", Dict("count" -> count.toString))
+          )
     }
 
   // ── Page strip ───────────────────────────────────────────────────────────
@@ -146,15 +164,6 @@ object EditorView:
           val issues = DesignPreflight.check(d)
           val errors = issues.count(_.severity == IssueSeverity.Error)
           val warns  = issues.count(_.severity == IssueSeverity.Warning)
-          val proof  =
-            DesignSvg.renderPage(d, d.pages.head, RenderOptions(urls.get, RenderMode.Preview, "dl", clipToTrim = true))
-          val cutSvg = d.format.cut.map(_ =>
-            DesignSvg.renderPage(
-              d,
-              d.pages.head,
-              RenderOptions(urls.get, RenderMode.Print, "cut", clipToTrim = false, includeCutLines = true)
-            )
-          )
           div.cssClass("mp-modal-backdrop ve-review-backdrop")(
             div
               .cssClass("mp-modal ve-review")
@@ -190,21 +199,10 @@ object EditorView:
                 div.cssClass("ve-review-actions")(
                   button
                     .cssClass("mp-btn mp-btn-secondary")
-                    .data("ve-download", DesignSvg.svgDataUrl(proof))
-                    .data("ve-download-name", "design-proof.svg")(
+                    .data("ve-download-preview", "1")(
                       Icons(Icon.Download, 15),
                       span(ctrl.i18n.t("ve-review-download"))
                     ),
-                  cutSvg match
-                    case Some(svgWithCut) =>
-                      button
-                        .cssClass("mp-btn mp-btn-secondary")
-                        .data("ve-download", DesignSvg.svgDataUrl(svgWithCut))
-                        .data("ve-download-name", "sticker-cutcontour.svg")(
-                          Icons(Icon.Download, 15),
-                          span(ctrl.i18n.t("ve-cut-download-svg"))
-                        )
-                    case None => UI.empty,
                   div.cssClass("ve-topbar-spacer"),
                   button
                     .cssClass("mp-btn mp-btn-secondary")

@@ -1369,7 +1369,13 @@ class StorefrontUiSpec extends Test[Any]:
               TestFiles.links
             )
           )
-          proof  = DesignArtwork.decodeProof(dataUrl)
+          proof = DesignArtwork.decodeProof(dataUrl)
+          tok <- state.sessionToken
+          doc = mpbuilder.design.DesignTemplates.blank(
+            mpbuilder.design.TemplateContext(Language.En, 2027),
+            mpbuilder.design.DesignProductKind.Flyer
+          )
+          _ <- client.createDesign(tok, DesignId.unsafe("dsg-1"), "My <flyer>", doc).orPanic
           design = DesignArtwork(DesignId.unsafe("dsg-1"), "My <flyer>", proof.get, Some(300), 3.0, 1, Dimension2D.A5)
           _     <- state.attachDesignArtwork(ComponentKey.Main, design)
           _     <- state.settled
@@ -1378,6 +1384,11 @@ class StorefrontUiSpec extends Test[Any]:
           assert(DesignArtwork.decodeProof("not a data url").isEmpty)
           assert(proof.exists(p => new String(p.toArray, "UTF-8") == svg))
           assert(draft.designs.get(ComponentKey.Main).contains(DesignId.unsafe("dsg-1")))
+          assert(
+            draft.artworks
+              .get(ComponentKey.Main)
+              .exists(_.source == mpbuilder.artwork.ArtworkSource.DesignStudio(DesignId.unsafe("dsg-1"), None))
+          )
           assert(draft.artworks.get(ComponentKey.Main).exists(_.latestRevision.file.original.format == FileFormat.Svg))
           assert(
             draft.artworks.get(ComponentKey.Main).exists(_.latestRevision.file.fileName.value == "My flyer.design.svg")

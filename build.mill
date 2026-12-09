@@ -317,7 +317,7 @@ object `ui-admin` extends UiJsModule {
 object `ui-editor` extends UiJsModule {
   def baseDir = rootDir / "modules" / "ui-editor"
   def scalaJSUseMainModuleInitializer = true
-  def moduleDeps = Seq(`ui-editor-core`.js)
+  def moduleDeps = Seq(`ui-editor-core`.js, `ui-http-client`.js)
 }
 
 /** UI Calculator — Standalone Embeddable Price Calculator (Kyo UI, Scala.js lib). */

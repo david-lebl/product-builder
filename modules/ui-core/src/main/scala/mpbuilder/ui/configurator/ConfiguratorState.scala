@@ -57,16 +57,18 @@ final case class DesignArtwork(
     minimumDpi: Option[Int],
     bleedMm: Double,
     pageCount: Int,
-    trimSize: Dimension2D
+    trimSize: Dimension2D,
+    syncedToServer: Boolean = true
 ) derives CanEqual:
-  /** The proof as a file to upload. */
+  /** The proof as a file to upload (low-res PNG preview from the browser editor, or SVG fallback in tests). */
   def proofFile: BrowserPickedFile =
     val safeName = name.trim.filter(c => c.isLetterOrDigit || c == ' ' || c == '_' || c == '.' || c == '-').take(60)
-    BrowserPickedFile.inMemory(
-      s"${if safeName.isEmpty then "design" else safeName}.design.svg",
-      proofSvg.toArray,
-      Some(FileFormat.Svg.mimeType)
-    )
+    val base     = if safeName.isEmpty then "design" else safeName
+    val bytes    = proofSvg.toArray
+    val isPng    = bytes.length >= 4 && bytes(0) == 0x89.toByte && bytes(1) == 0x50.toByte &&
+      bytes(2) == 0x4e.toByte && bytes(3) == 0x47.toByte
+    if isPng then BrowserPickedFile.inMemory(s"$base.preview.png", bytes, Some(FileFormat.Png.mimeType))
+    else BrowserPickedFile.inMemory(s"$base.design.svg", bytes, Some(FileFormat.Svg.mimeType))
 
 object DesignArtwork:
   /** The bytes of a base64 `data:` URL (the editor sends its proof as one); `None` when it is not one. */
@@ -388,7 +390,8 @@ final class ConfiguratorController(
             colorSpace = ColorSpace.RGB,
             pageCount = pages.map(_ => design.pageCount),
             fontsEmbedded = true,
-            trimSizeOverride = Some(design.trimSize)
+            trimSizeOverride = Some(design.trimSize),
+            designId = Option.when(design.syncedToServer)(design.designId)
           )
       _ <- Kyo.foreachDiscard(d.artworks.get(slot.key).toList)(prev =>
         Abort.run[StorefrontError](client.deleteDraftArtwork(t, prev.id)).unit

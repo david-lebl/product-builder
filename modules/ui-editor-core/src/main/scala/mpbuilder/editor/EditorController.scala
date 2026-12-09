@@ -54,6 +54,7 @@ final class EditorController private (
     val preview: SignalRef[List[GesturePreview]],
     val guides: SignalRef[List[SnapGuide]],
     val saveStatus: SignalRef[SaveStatus],
+    val uploadStatus: SignalRef[AssetUploadStatus],
     val assetUrls: SignalRef[Map[AssetId, String]],
     val designs: SignalRef[List[LocalDesign]],
     val history: SignalRef[History],
@@ -70,7 +71,9 @@ final class EditorController private (
     private val dirtyTicket: AtomicRef[Long],
     private val retraceTicket: AtomicRef[Long],
     private val viewport: AtomicRef[(Double, Double)],
-    private val contourFieldCache: AtomicRef[Option[(String, CachedDistanceField)]]
+    private val contourFieldCache: AtomicRef[Option[(String, CachedDistanceField)]],
+    private val uploadMutex: Meter,
+    private val failedUploads: AtomicRef[Set[AssetId]]
 ):
 
   import EditorController.*
@@ -111,6 +114,10 @@ final class EditorController private (
             }.unit
             _ <- doc.set(next)
             _ <- markDirty
+            _ <-
+              if host.assetUploader.isDefined && next.pendingUploads.nonEmpty then
+                Fiber.initUnscoped(uploadPendingUsedAssets(retryFailed = false)).unit
+              else Kyo.unit
             _ <-
               if coalesce != Some("auto-contour-path") && next.pages != current.pages &&
                 next.format.cut.exists(_.shape.isInstanceOf[CutShape.AutoContour]) &&
@@ -189,15 +196,152 @@ final class EditorController private (
           now <- Effects.now
           rev     = s.revision + 1
           project = DesignProject(s.id, s.name, s.owner, d, rev, DesignStatus.Draft, s.createdAt, now)
-          _ <- host.store.save(LocalDesign(project, s.syncedRevision, pendingPush = true))
+          local   = LocalDesign(project, s.syncedRevision, pendingPush = true)
+          _ <- host.store.save(local)
           _ <- session.set(Some(s.copy(revision = rev)))
-          _ <- saveStatus.set(SaveStatus.Saved)
+          _ <- host.sync match
+            case None       => saveStatus.set(SaveStatus.Saved)
+            case Some(sync) =>
+              Abort.run[DesignError](sync.push(local)).map {
+                case Result.Success(Right(remote)) =>
+                  host.store.save(LocalDesign(remote, Some(remote.revision), pendingPush = false)) *>
+                    session.set(Some(s.copy(revision = remote.revision, syncedRevision = Some(remote.revision)))) *>
+                    saveStatus.set(SaveStatus.Saved)
+                case Result.Success(Left(remote)) =>
+                  // Revision conflict from another device: keep server copy AND preserve local edits under a new id.
+                  for
+                    conflictId <- newDesignId
+                    lang       <- i18n.currentLanguage
+                    suffix       = if lang == Language.Cs then "konflikt" else "conflict"
+                    conflictProj = project.copy(id = conflictId, name = s"${project.name} ($suffix)", revision = 1L)
+                    _ <- host.store.save(LocalDesign(remote, Some(remote.revision), pendingPush = false))
+                    _ <- host.store.save(LocalDesign(conflictProj, None, pendingPush = true))
+                    _ <- session.set(
+                      Some(s.copy(id = conflictId, name = conflictProj.name, revision = 1L, syncedRevision = None))
+                    )
+                    _ <- saveStatus.set(SaveStatus.Saved)
+                    _ <- toastMessage("ve-toast-sync-conflict")
+                  yield ()
+                case Result.Failure(err) =>
+                  saveStatus.set(SaveStatus.Failed(err.message))
+                case Result.Panic(ex) =>
+                  saveStatus.set(SaveStatus.Failed(Option(ex.getMessage).getOrElse("Sync error")))
+              }
           _ <- refreshDesigns
         yield ()
     }
 
+  /** Background upload of used `DeviceOnly` photos (content-addressed dedup + bounded concurrency 2).
+    * Serialized by `uploadMutex` so concurrent background triggers and `complete` never race or double-upload.
+    */
+  def uploadPendingUsedAssets(retryFailed: Boolean = false): Unit < Async =
+    host.assetUploader match
+      case None           => Kyo.unit
+      case Some(uploader) =>
+        Abort
+          .run[Closed](uploadMutex.run {
+            for
+              _      <- if retryFailed then failedUploads.set(Set.empty) else Kyo.unit
+              d      <- doc.get
+              failed <- failedUploads.get
+              todo = d.pendingUploads.filterNot(a => failed.contains(a.id))
+              _ <-
+                if todo.isEmpty then
+                  val remFailed = failed.intersect(d.usedAssetIds)
+                  if remFailed.nonEmpty then uploadStatus.set(AssetUploadStatus.Failed(remFailed.size))
+                  else if d.usedAssetIds.nonEmpty && d.pendingUploads.isEmpty then
+                    uploadStatus.set(AssetUploadStatus.Synced)
+                  else Kyo.unit
+                else
+                  for
+                    _ <- uploadStatus.set(AssetUploadStatus.Uploading(0, todo.size))
+                    // Step 1: batch SHA-256 deduplication check
+                    shaPairs = todo.flatMap(a => a.sha256.flatMap(Sha256Digest(_).toOption).map(_ -> a))
+                    existing <- Abort
+                      .run[String](
+                        if shaPairs.isEmpty then Kyo.lift(Map.empty[Sha256Digest, DesignAssetRecord])
+                        else uploader.check(shaPairs.map(_._1).toList)
+                      )
+                      .map {
+                        case Result.Success(m) => m
+                        case _                 => Map.empty[Sha256Digest, DesignAssetRecord]
+                      }
+                    deduped = shaPairs.flatMap { case (sha, a) => existing.get(sha).map(a.id -> _) }.toMap
+                    _ <- Kyo.foreachDiscard(deduped.toList) { case (aid, rec) =>
+                      markAssetUploaded(aid, rec.storageKey.value)
+                    }
+                    remaining = todo.filterNot(a => deduped.contains(a.id))
+                    doneRef <- AtomicRef.init(deduped.size)
+                    _       <- uploadStatus.set(AssetUploadStatus.Uploading(deduped.size, todo.size))
+                    // Step 2: upload remaining used photos with bounded concurrency = 2
+                    _ <- Kyo.foreachDiscard(remaining.grouped(2).toList) { batch =>
+                      Kyo
+                        .foreach(batch.toList) { asset =>
+                          Fiber.initUnscoped(
+                            Abort.run[String](uploader.upload(asset)).map {
+                              case Result.Success(rec) =>
+                                markAssetUploaded(asset.id, rec.storageKey.value) *>
+                                  doneRef
+                                    .updateAndGet(_ + 1)
+                                    .map(done => uploadStatus.set(AssetUploadStatus.Uploading(done, todo.size)))
+                              case _ =>
+                                failedUploads.update(_ + asset.id)
+                            }
+                          )
+                        }
+                        .map(fibers => Kyo.foreachDiscard(fibers)(_.get.unit))
+                    }
+                    afterDoc  <- doc.get
+                    afterFail <- failedUploads.get.map(_.intersect(afterDoc.usedAssetIds))
+                    _         <-
+                      if afterFail.nonEmpty then uploadStatus.set(AssetUploadStatus.Failed(afterFail.size))
+                      else if afterDoc.pendingUploads.isEmpty then uploadStatus.set(AssetUploadStatus.Synced)
+                      else uploadStatus.set(AssetUploadStatus.Idle)
+                    _ <- if deduped.nonEmpty || remaining.nonEmpty then markDirty else Kyo.unit
+                  yield ()
+            yield ()
+          })
+          .unit
+
+  def retryFailedAssetUploads: Unit < Async =
+    uploadPendingUsedAssets(retryFailed = true)
+
+  private def markAssetUploaded(assetId: AssetId, storageKey: String): Unit < Sync =
+    doc.getAndUpdate { d =>
+      val updated = d.assets.map { a =>
+        if a.id == assetId then a.copy(storage = AssetStorage.Uploaded(storageKey)) else a
+      }
+      d.copy(assets = updated)
+    }.unit
+
   def refreshDesigns: Unit < Async =
-    host.store.list.map(list => designs.set(list.filterNot(_.project.status == DesignStatus.Archived)))
+    for
+      local  <- host.store.list
+      merged <- host.sync match
+        case None       => Kyo.lift(local)
+        case Some(sync) =>
+          Abort.run[DesignError](sync.list).map {
+            case Result.Success(remoteSummaries) =>
+              val localById  = local.map(l => l.project.id -> l).toMap
+              val missingIds = remoteSummaries
+                .filterNot(s => s.status == DesignStatus.Archived)
+                .filter(s => localById.get(s.id).forall(l => !l.pendingPush && l.project.revision < s.revision))
+                .map(_.id)
+              for
+                pulled <- Kyo.foreach(missingIds) { id =>
+                  Abort.run[DesignError](sync.pull(id)).map {
+                    case Result.Success(p) =>
+                      val entry = LocalDesign(p, Some(p.revision), pendingPush = false)
+                      host.store.save(entry).as(Some(entry))
+                    case _ => Kyo.lift(None)
+                  }
+                }
+                all <- host.store.list
+              yield all
+            case _ => Kyo.lift(local)
+          }
+      _ <- designs.set(merged.filterNot(_.project.status == DesignStatus.Archived))
+    yield ()
 
   // ── Opening / creating designs ───────────────────────────────────────────
 
@@ -236,33 +380,57 @@ final class EditorController private (
       _ <- saveNow
     yield ()
 
-  /** Opens a stored design for editing. Submitted designs are duplicated first (they are frozen). */
+  /** Opens a stored design for editing (pulling from the server if opened on another device).
+    * Submitted designs are duplicated first (they are frozen).
+    */
   def openDesign(id: DesignId): Unit < Async =
-    host.store.load(id).map {
-      case None        => toastMessage("ve-toast-not-found")
-      case Some(local) =>
-        val p = local.project
-        if p.isEditable then
-          openDocument(EditingSession(p.id, p.name, p.owner, p.createdAt, p.revision, local.syncedRevision), p.document)
-        else
-          for
-            newId <- newDesignId
-            now   <- Effects.now
-            lang  <- i18n.currentLanguage
-            _     <- openDocument(
-              EditingSession(
-                newId,
-                s"${p.name} (${if lang == Language.Cs then "kopie" else "copy"})",
-                host.owner,
-                now,
-                0L,
-                None
-              ),
+    for
+      localOpt <- host.store.load(id)
+      resolved <- (localOpt, host.sync) match
+        case (Some(local), Some(sync)) if !local.pendingPush =>
+          Abort.run[DesignError](sync.pull(id)).map {
+            case Result.Success(remote) if remote.revision > local.project.revision =>
+              val fresh = LocalDesign(remote, Some(remote.revision), pendingPush = false)
+              host.store.save(fresh).as(Some(fresh))
+            case _ => Kyo.lift(Some(local))
+          }
+        case (Some(local), _)   => Kyo.lift(Some(local))
+        case (None, Some(sync)) =>
+          Abort.run[DesignError](sync.pull(id)).map {
+            case Result.Success(remote) =>
+              val fresh = LocalDesign(remote, Some(remote.revision), pendingPush = false)
+              host.store.save(fresh).as(Some(fresh))
+            case _ => Kyo.lift(None)
+          }
+        case (None, None) => Kyo.lift(None)
+      _ <- resolved match
+        case None        => toastMessage("ve-toast-not-found")
+        case Some(local) =>
+          val p = local.project
+          if p.isEditable then
+            openDocument(
+              EditingSession(p.id, p.name, p.owner, p.createdAt, p.revision, local.syncedRevision),
               p.document
             )
-            _ <- saveNow
-          yield ()
-    }
+          else
+            for
+              newId <- newDesignId
+              now   <- Effects.now
+              lang  <- i18n.currentLanguage
+              _     <- openDocument(
+                EditingSession(
+                  newId,
+                  s"${p.name} (${if lang == Language.Cs then "kopie" else "copy"})",
+                  host.owner,
+                  now,
+                  0L,
+                  None
+                ),
+                p.document
+              )
+              _ <- saveNow
+            yield ()
+    yield ()
 
   private def openDocument(s: EditingSession, d: DesignDocument): Unit < Async =
     for
@@ -285,7 +453,17 @@ final class EditorController private (
       _ <- zoomMode.set(ZoomMode.Fit)
       _ <- applyFit
       _ <- resolveAssets(d)
+      _ <- failedUploads.set(Set.empty)
+      _ <- uploadStatus.set(
+        if d.pendingUploads.isEmpty && d.usedAssetIds.nonEmpty && host.assetUploader.isDefined then
+          AssetUploadStatus.Synced
+        else AssetUploadStatus.Idle
+      )
       _ <- screen.set(EditorScreen.Editing)
+      _ <-
+        if host.assetUploader.isDefined && d.pendingUploads.nonEmpty then
+          Fiber.initUnscoped(uploadPendingUsedAssets(retryFailed = false)).unit
+        else Kyo.unit
     yield ()
 
   def goHome: Unit < Async =
@@ -298,7 +476,10 @@ final class EditorController private (
     yield ()
 
   def deleteDesign(id: DesignId): Unit < Async =
-    host.store.delete(id).andThen(refreshDesigns)
+    val remoteDelete = host.sync match
+      case Some(sync) => Abort.run[DesignError](sync.delete(id)).unit
+      case None       => Kyo.unit
+    host.store.delete(id) *> remoteDelete *> refreshDesigns
 
   def duplicateDesign(id: DesignId): Unit < Async =
     host.store.load(id).map {
@@ -947,40 +1128,64 @@ final class EditorController private (
 
   def openReview: Unit < Async = saveNow.andThen(reviewOpen.set(true))
 
-  /** Final hand-off to the host ("Use this design"): proof of the first page + preflight summary. */
+  /** Final hand-off to the host ("Use this design"): ensures used photos are uploaded, syncs design, and emits a
+    * low-res preview proof (never a print/cut vector PDF) + preflight summary.
+    */
   def complete: Unit < Async =
     host.onComplete match
       case None           => reviewOpen.set(false)
       case Some(callback) =>
         for
-          _    <- saveNow
-          s    <- session.get
-          d    <- doc.get
-          urls <- assetUrls.get
-          now  <- Effects.now
-          _    <- s match
-            case None       => Kyo.unit
-            case Some(sess) =>
-              val proof = DesignSvg.renderPage(
-                d,
-                d.pages.head,
-                RenderOptions(urls.get, RenderMode.Preview, idPrefix = "proof", clipToTrim = true)
-              )
-              val project =
-                DesignProject(sess.id, sess.name, sess.owner, d, sess.revision, DesignStatus.Draft, sess.createdAt, now)
-              reviewOpen
-                .set(false)
-                .andThen(
-                  callback(
-                    EditorResult(
-                      project,
-                      proof,
-                      DesignSvg.svgDataUrl(proof),
-                      DesignPreflight.check(d),
-                      DesignPreflight.minimumDpi(d)
+          before <- doc.get
+          _      <-
+            if host.assetUploader.isDefined && before.pendingUploads.nonEmpty then
+              uploadPendingUsedAssets(retryFailed = true)
+            else Kyo.unit
+          after <- doc.get
+          _     <-
+            if host.assetUploader.isDefined && after.pendingUploads.nonEmpty then
+              toastMessage("ve-toast-asset-upload-required")
+            else
+              for
+                _    <- saveNow
+                s    <- session.get
+                d    <- doc.get
+                urls <- assetUrls.get
+                now  <- Effects.now
+                _    <- s match
+                  case None       => Kyo.unit
+                  case Some(sess) =>
+                    val proofSvg = DesignSvg.renderPage(
+                      d,
+                      d.pages.head,
+                      RenderOptions(urls.get, RenderMode.Preview, idPrefix = "proof", clipToTrim = true)
                     )
-                  )
-                )
+                    val project =
+                      DesignProject(
+                        sess.id,
+                        sess.name,
+                        sess.owner,
+                        d,
+                        sess.revision,
+                        DesignStatus.Draft,
+                        sess.createdAt,
+                        now
+                      )
+                    for
+                      rasterUrl <- host.previewRasterizer.rasterizePreview(d, d.pages.head, urls)
+                      proofUrl = rasterUrl.getOrElse(DesignSvg.svgDataUrl(proofSvg))
+                      _ <- reviewOpen.set(false)
+                      _ <- callback(
+                        EditorResult(
+                          project,
+                          proofSvg,
+                          proofUrl,
+                          DesignPreflight.check(d),
+                          DesignPreflight.minimumDpi(d)
+                        )
+                      )
+                    yield ()
+              yield ()
         yield ()
 
   def close: Unit < Async =
@@ -1029,6 +1234,7 @@ object EditorController:
       preview   <- Signal.initRef[List[GesturePreview]](Nil)
       guides    <- Signal.initRef[List[SnapGuide]](Nil)
       status    <- Signal.initRef[SaveStatus](SaveStatus.Idle)
+      upStatus  <- Signal.initRef[AssetUploadStatus](AssetUploadStatus.Idle)
       urls      <- Signal.initRef(Map.empty[AssetId, String])
       designs   <- Signal.initRef[List[LocalDesign]](Nil)
       history   <- Signal.initRef(History(Nil, Nil, None, 0L))
@@ -1046,6 +1252,8 @@ object EditorController:
       rtTicket  <- AtomicRef.init(0L)
       viewport  <- AtomicRef.init((960.0, 680.0))
       acCache   <- AtomicRef.init[Option[(String, CachedDistanceField)]](None)
+      upMutex   <- Meter.initMutexUnscoped
+      failUp    <- AtomicRef.init(Set.empty[AssetId])
       ctrl = new EditorController(
         i18n,
         host,
@@ -1061,6 +1269,7 @@ object EditorController:
         preview,
         guides,
         status,
+        upStatus,
         urls,
         designs,
         history,
@@ -1077,7 +1286,9 @@ object EditorController:
         ticket,
         rtTicket,
         viewport,
-        acCache
+        acCache,
+        upMutex,
+        failUp
       )
       _ <- ctrl.refreshDesigns
       _ <- launch.designId match

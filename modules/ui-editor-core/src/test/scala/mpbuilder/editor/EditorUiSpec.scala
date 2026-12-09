@@ -262,6 +262,134 @@ class EditorUiSpec extends Test[Any]:
         assert(CutGeometry.area(path2.contours.head) > CutGeometry.area(path1.contours.head))
         assert(prevEn.contains("ve-page-wrap-cut") && noMissingKeys(prevEn))
         assert(cutCs.contains("Tvar výseku") && cutCs.contains("Přepočítat obrys") && noMissingKeys(cutCs))
-        assert(revCs.contains("sticker-cutcontour.svg") && noMissingKeys(revCs))
+        assert(
+          revCs.contains("data-ve-download-preview") && !revCs.contains("sticker-cutcontour.svg") && noMissingKeys(
+            revCs
+          )
+        )
+    }
+
+    "server sync pushes designs on save and pulls designs created on another device" in {
+      val remoteDoc =
+        DesignTemplates.instantiate(DesignTemplates.find("bc-classic").get, TemplateContext(Language.En, 2027))
+      val now      = java.time.Instant.parse("2026-12-08T10:00:00Z")
+      val remoteId = DesignId.unsafe("design-remote-1")
+      val remote   = DesignProject(
+        remoteId,
+        "From Laptop",
+        Shopper.Customer(CustomerId.unsafe("c-1")),
+        remoteDoc,
+        3L,
+        DesignStatus.Draft,
+        now,
+        now
+      )
+      for
+        serverRef <- AtomicRef.init(Map(remoteId -> remote))
+        sync = new DesignSync:
+          def push(design: LocalDesign): Either[DesignProject, DesignProject] < (Async & Abort[DesignError]) =
+            serverRef.modify { m =>
+              val p = design.project
+              m.get(p.id) match
+                case Some(cur) if design.syncedRevision.exists(_ != cur.revision) => (Left(cur), m)
+                case Some(cur)                                                    =>
+                  val next = p.copy(revision = cur.revision + 1)
+                  (Right(next), m + (p.id -> next))
+                case None =>
+                  val created = p.copy(revision = 1L)
+                  (Right(created), m + (p.id -> created))
+            }
+          def list: List[DesignSummary] < (Async & Abort[DesignError]) =
+            serverRef.get.map(_.values.map(_.summary).toList)
+          def pull(id: DesignId): DesignProject < (Async & Abort[DesignError]) =
+            serverRef.get.map(_.get(id)).someOrFail(DesignError.NotFound(id))
+          def delete(id: DesignId): Unit < (Async & Abort[DesignError]) =
+            serverRef.update(_ - id)
+
+        i18n  <- EditorTranslations.init(Language.En)
+        store <- InMemoryDesignStore.make
+        host = EditorHost("dev-sync", store, sync = Some(sync), customerId = Some(CustomerId.unsafe("c-1")))
+        ctrl   <- I18n.let(i18n.handle)(EditorController.init(i18n, host, EditorLaunch()))
+        listed <- ctrl.designs.get
+        _      <- I18n.let(i18n.handle)(ctrl.openDesign(remoteId))
+        _      <- ctrl.rename("Edited on Tablet")
+        _      <- ctrl.saveNow
+        saved  <- serverRef.get.map(_.get(remoteId))
+      yield
+        assert(listed.exists(_.project.id == remoteId))
+        assert(saved.exists(p => p.name == "Edited on Tablet" && p.revision == 4L))
+    }
+
+    "background asset uploader deduplicates and uploads used photos while gating complete on failures" in {
+      val sha1 = Sha256.digest("used-photo-1".getBytes("UTF-8"))
+      val sha2 = Sha256.digest("unused-photo-2".getBytes("UTF-8"))
+      val a1   = ImageAsset(
+        DesignAssetRecord.idForSha256(sha1),
+        "used.png",
+        "image/png",
+        1600,
+        1200,
+        4096L,
+        Some(sha1.value),
+        AssetStorage.DeviceOnly
+      )
+      val a2 = ImageAsset(
+        DesignAssetRecord.idForSha256(sha2),
+        "unused.png",
+        "image/png",
+        1600,
+        1200,
+        4096L,
+        Some(sha2.value),
+        AssetStorage.DeviceOnly
+      )
+      for
+        uploadedRef <- AtomicRef.init(List.empty[AssetId])
+        doneRef     <- AtomicRef.init[Option[EditorResult]](None)
+        uploader = new AssetUploader:
+          def check(sha256s: List[Sha256Digest]): Map[Sha256Digest, DesignAssetRecord] < (Async & Abort[String]) =
+            Map.empty
+          def upload(asset: ImageAsset): DesignAssetRecord < (Async & Abort[String]) =
+            val sha = Sha256Digest.unsafe(asset.sha256.get)
+            val key = DesignAssetArea.assetKey(sha).toOption.get
+            uploadedRef
+              .update(asset.id :: _)
+              .as(
+                DesignAssetRecord(
+                  asset.id,
+                  sha,
+                  key,
+                  NonEmptyString.unsafe(asset.fileName),
+                  FileFormat.Png,
+                  asset.pixelWidth,
+                  asset.pixelHeight,
+                  ByteSize.fromBytes(asset.sizeBytes),
+                  java.time.Instant.EPOCH
+                )
+              )
+
+        i18n  <- EditorTranslations.init(Language.En)
+        store <- InMemoryDesignStore.make
+        host = EditorHost(
+          "dev-up",
+          store,
+          assetUploader = Some(uploader),
+          onComplete = Some(r => doneRef.set(Some(r)))
+        )
+        ctrl <- I18n.let(i18n.handle)(EditorController.init(i18n, host, EditorLaunch()))
+        _    <- I18n.let(i18n.handle)(ctrl.createFromTemplate(Some("poster-photo"), DesignProductKind.Poster))
+        // Add a1 (lands in empty photo slot -> used) and add a2 to library only (unused)
+        _ <- ctrl.addPhoto(a1, "blob:1", None)
+        _ <- ctrl.commit(d => DesignOps.addAsset(d, a2))
+        _ <- ctrl.uploadPendingUsedAssets(retryFailed = true)
+        d <- ctrl.doc.get
+        u <- uploadedRef.get
+        _ <- ctrl.complete
+        r <- doneRef.get
+      yield
+        assert(u == List(a1.id)) // only the used photo uploaded; unused tray photo skipped
+        assert(d.asset(a1.id).exists(_.storage.isInstanceOf[AssetStorage.Uploaded]))
+        assert(d.asset(a2.id).exists(_.storage == AssetStorage.DeviceOnly))
+        assert(r.isDefined)
     }
   }
