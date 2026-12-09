@@ -3,6 +3,7 @@ package mpbuilder.backoffice
 import mpbuilder.artwork.*
 import mpbuilder.catalog.*
 import mpbuilder.customers.*
+import mpbuilder.design.DesignError
 import mpbuilder.identity.*
 import mpbuilder.ordering.*
 import mpbuilder.pricing.*
@@ -24,6 +25,7 @@ enum BackofficeError(val message: String):
   case IdentityFailure(error: IdentityError) extends BackofficeError(error.message)
   case OrderFailure(error: OrderError)       extends BackofficeError(error.message)
   case ArtworkFailure(error: ArtworkError)   extends BackofficeError(error.message)
+  case DesignFailure(error: DesignError)     extends BackofficeError(error.message)
   case CompanyLookupFailure(error: CompanyLookupError) extends BackofficeError(error.message)
   case PresetNotFound(categoryId: CategoryId, presetId: PresetId)
       extends BackofficeError(s"Preset '${presetId.value}' not found in category '${categoryId.value}'")

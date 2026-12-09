@@ -10,6 +10,7 @@ import mpbuilder.backoffice.http.api.BackofficeApi.{path, seg}
 import mpbuilder.backoffice.http.api.BackofficeApiCodecs.given
 import mpbuilder.catalog.*
 import mpbuilder.customers.*
+import mpbuilder.design.*
 import mpbuilder.identity.*
 import mpbuilder.ordering.*
 import mpbuilder.pricing.*
@@ -555,3 +556,51 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
       Some(token),
       json(account)
     )
+
+  // ── 4b. Manufacturing PDFs (Backoffice-Only) ───────────────────────────────
+
+  override def listProductionProfiles(
+      token: SessionToken
+  ): List[ProductionProfile] < (Async & Abort[BackofficeError]) =
+    http.call[List[ProductionProfile]]("GET", path("production-profiles"), Some(token))
+
+  override def listOrderDesignSnapshots(
+      token: SessionToken,
+      orderId: OrderId
+  ): List[DesignSnapshot] < (Async & Abort[BackofficeError]) =
+    http.call[List[DesignSnapshot]]("GET", path("orders", seg(orderId.value), "design-snapshots"), Some(token))
+
+  override def listOrderProductionOutputs(
+      token: SessionToken,
+      orderId: OrderId
+  ): List[ProductionOutput] < (Async & Abort[BackofficeError]) =
+    http.call[List[ProductionOutput]]("GET", path("orders", seg(orderId.value), "production-outputs"), Some(token))
+
+  override def generateProductionPdf(
+      token: SessionToken,
+      orderId: OrderId,
+      snapshotId: DesignSnapshotId,
+      profileId: ProductionProfileId
+  ): ProductionOutput < (Async & Abort[BackofficeError]) =
+    http.call[ProductionOutput](
+      "POST",
+      path("orders", seg(orderId.value), "production-outputs"),
+      Some(token),
+      json(GenerateProductionPdfRequest(snapshotId, profileId))
+    )
+
+  override def downloadProductionFile(
+      token: SessionToken,
+      outputId: ProductionOutputId,
+      role: ProductionFileRole
+  ): (ProductionFile, BlobContent) < (Async & Abort[BackofficeError]) =
+    http.callBytes(BackofficeApi.productionFileDownload(outputId, role), Some(token)).map { resp =>
+      val ct   = resp.contentType.flatMap(MediaType(_).toOption).getOrElse(MediaType.Pdf)
+      val name = NonEmptyString.unsafe(resp.fileNameOpt.getOrElse(s"${outputId.value}-${role.fileSlug}.pdf"))
+      val size = ByteSize.fromBytes(resp.bytes.length.toLong)
+      val sha  = Sha256.digest(resp.bytes)
+      val key  = BlobKey.unsafe(s"production/${outputId.value}/${role.fileSlug}.pdf")
+      val file = ProductionFile(role, name, key, FileFormat.Pdf, size, sha)
+      val blob = BlobContent(BlobInfo(key, ct, size), BlobStorage.streamOf(resp.bytes))
+      (file, blob)
+    }

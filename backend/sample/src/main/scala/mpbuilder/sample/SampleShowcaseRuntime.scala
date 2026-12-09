@@ -7,6 +7,8 @@ import mpbuilder.catalog.*
 import mpbuilder.catalog.sample.CatalogSampleWiring
 import mpbuilder.customers.{CompanyRegistry, CustomerService}
 import mpbuilder.customers.sample.{CustomerSampleWiring, SampleCompanyRegistry}
+import mpbuilder.design.{DesignProductionService, DesignService}
+import mpbuilder.design.sample.DesignSampleWiring
 import mpbuilder.identity.IdentityService
 import mpbuilder.identity.adapters.NotificationOtpDelivery
 import mpbuilder.identity.sample.{IdentitySampleWiring, InMemoryOtpInbox}
@@ -36,6 +38,8 @@ final case class ShowcaseRuntime(
     checkoutOptions: CheckoutOptionsService,
     orders: OrderService,
     manufacturing: ManufacturingService,
+    designs: DesignService,
+    production: DesignProductionService,
     notifications: NotificationService,
     blobs: BlobStorage,
     idSequence: IdSequence,
@@ -83,6 +87,7 @@ object SampleShowcaseRuntime:
       )
       // The demo artworks' files go into the configured store; a store failing at start-up is a defect.
       artwork  <- ArtworkSampleWiring.service(bus, blobs, storagePolicy, seedSampleArtworks = seedSampleOrders).orPanic
+      design   <- DesignSampleWiring.services(blobs, Some(bus))
       ordering <- OrderingSampleWiring.services(bus, seedSampleOrders = seedSampleOrders)
       manufacturing <- ManufacturingSampleWiring.service(bus)
       notifications <- NotificationsSampleWiring.service(
@@ -107,6 +112,8 @@ object SampleShowcaseRuntime:
         ordering.checkoutOptions,
         ordering.orders,
         manufacturing,
+        design.designs,
+        design.production,
         ids,
         companyRegistry
       )
@@ -118,6 +125,9 @@ object SampleShowcaseRuntime:
         ordering.orders,
         ordering.checkoutOptions,
         artwork,
+        design.designs,
+        design.production,
+        ids,
         companyRegistry
       )
     yield ShowcaseRuntime(
@@ -132,6 +142,8 @@ object SampleShowcaseRuntime:
       ordering.checkoutOptions,
       ordering.orders,
       manufacturing,
+      design.designs,
+      design.production,
       notifications,
       blobs,
       ids,

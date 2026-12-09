@@ -38,6 +38,11 @@ class HttpUploadTransportSpec extends Test[Any]:
       ): HttpTransport.Response < Async =
         HttpTransport.Response(201, JsonSupport.toJson(instruction))
 
+      def getBytes(url: String, headers: Seq[(String, String)])(using
+          Frame
+      ): HttpTransport.BinaryResponse < Async =
+        HttpTransport.BinaryResponse(404, None, None, Array.emptyByteArray)
+
   /** Records every request and answers the n-th with `answer(n)` (reporting the whole body as sent first). */
   private def scripted(answer: Int => Either[String, HttpTransport.Response])(using
       Frame

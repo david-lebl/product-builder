@@ -4,6 +4,7 @@ package http.api
 import mpbuilder.artwork.*
 import mpbuilder.catalog.*
 import mpbuilder.customers.*
+import mpbuilder.design.*
 import mpbuilder.identity.*
 import mpbuilder.ordering.*
 import mpbuilder.pricing.*
@@ -30,3 +31,8 @@ final case class ActiveRequest(active: Boolean)
 final case class TierRequest(tier: CustomerTier)
 final case class RolesRequest(roles: Set[EmployeeRole])
 final case class PasswordResetRequest(email: EmailAddress, newPassword: NonEmptyString)
+
+final case class GenerateProductionPdfRequest(
+    snapshotId: DesignSnapshotId,
+    profileId: ProductionProfileId
+)
