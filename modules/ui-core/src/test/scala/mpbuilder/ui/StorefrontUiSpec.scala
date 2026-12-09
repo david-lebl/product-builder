@@ -1356,6 +1356,53 @@ class StorefrontUiSpec extends Test[Any]:
       }
     }
 
+    "A guest order link lets a customer sign in and link the order to their existing account" in {
+      withClient { client =>
+        val key = OrderAccessKey.unsafe("demo-guest-order-0901")
+        for
+          i18n  <- Translations.init(Language.En)
+          state <- I18n.let(i18n.handle)(
+            StorefrontState.init(client, i18n, initialRoute = AppRoute.OrderLink(key))(
+              TestFiles.storefront(client),
+              TestFiles.links
+            )
+          )
+          _         <- state.settled
+          ui        <- I18n.let(i18n.handle)(StorefrontApp.render(state))
+          guestHtml <- renderHtml(ui, i18n)
+          // Sign in with an existing customer account while staying on the guest order link page.
+          tok    <- state.sessionToken
+          signed <- client.loginWithPassword(
+            tok,
+            EmailAddress.unsafe("jan@printshoppro.cz"),
+            NonEmptyString.unsafe("demo1234")
+          )
+          _            <- I18n.let(i18n.handle)(state.completeAuth(signed))
+          _            <- state.settled
+          signedInHtml <- renderHtml(ui, i18n)
+          // Link the guest order to the signed-in account.
+          _          <- I18n.let(i18n.handle)(state.linkGuestOrderToAccount(key))
+          _          <- state.settled
+          routeAfter <- state.route.get
+          myOrders   <- state.orders.get
+          toastAfter <- state.toast.get
+          // Re-opening the old private link now shows NotFound.
+          _            <- I18n.let(i18n.handle)(state.navigate(AppRoute.OrderLink(key)))
+          _            <- state.settled
+          revokedState <- state.linkedOrder.get
+        yield {
+          assert(guestHtml.contains("Have an existing account?") && guestHtml.contains("Sign in to link order"))
+          assert(signedInHtml.contains("Link to your account") && signedInHtml.contains("Link to my account"))
+          assert(signedInHtml.contains("jan@printshoppro.cz"))
+          assert(!signedInHtml.contains("‹") && !signedInHtml.contains("›"))
+          assert(routeAfter == AppRoute.Account)
+          assert(myOrders.exists(_.orderNumber.value == "ORD-2026-0901"))
+          assert(toastAfter.exists(_.contains("ORD-2026-0901")))
+          assert(revokedState == LinkedOrder.NotFound)
+        }
+      }
+    }
+
     "A Design Studio proof is decoded once and uploaded through the same pipe as a dropped file" in {
       withClient { client =>
         val svg =

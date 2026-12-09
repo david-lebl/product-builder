@@ -590,6 +590,8 @@ enum OrderError(val message: String):
   case OrderAlreadyCancelled(orderId: OrderId) extends OrderError(s"Order '${orderId.value}' is already cancelled")
   case OrderNotOnHold(orderId: OrderId, currentStatus: OrderStatus)
       extends OrderError(s"Order '${orderId.value}' is not on hold (current status: $currentStatus)")
+  case OrderAlreadyLinked(orderId: OrderId)
+      extends OrderError(s"Order '${orderId.value}' is already linked to a customer account")
   case ProductionNoteLocked(orderId: OrderId, status: OrderStatus)
       extends OrderError(
         s"Production instructions of order '${orderId.value}' can no longer be changed (status: $status)"
@@ -713,6 +715,16 @@ trait OrderService:
 
   /** The guest order opened by `key` (its e-mailed link). */
   def getOrderByAccessKey(key: OrderAccessKey): OrderView < (Async & Abort[OrderError])
+
+  /** Links the guest order opened by `key` to an existing customer account and revokes its bearer link.
+    * Fails with `OrderLinkNotFound` when `key` does not match an unlinked guest order.
+    */
+  def linkGuestOrderToCustomer(
+      key: OrderAccessKey,
+      customerId: CustomerId,
+      actor: OrderActor
+  ): OrderView < (Async & Abort[OrderError])
+
   def listOrdersByCustomer(customerId: CustomerId): List[OrderView] < Async
 
   // ── Staff Order Intake & Manual Stage Management ───────────────────────────

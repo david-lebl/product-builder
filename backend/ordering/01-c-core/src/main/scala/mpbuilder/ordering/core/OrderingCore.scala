@@ -398,6 +398,25 @@ private[ordering] final case class Order(
       }
       Right(copy(lines = updatedLines))
 
+  /** Links a guest order to an existing customer account, revoking its bearer access key and recording an audit event.
+    * The frozen checkout contact/billing snapshot is preserved; only `customerId` is attached.
+    */
+  def linkToCustomer(
+      customerId: CustomerId,
+      actor: OrderActor,
+      now: Instant
+  ): Either[OrderError, Order] =
+    if customer.customerId.isDefined then Left(OrderError.OrderAlreadyLinked(id))
+    else
+      val ev = OrderStatusEvent(Some(status), status, actor, Some("Order linked to customer account"), now)
+      Right(
+        copy(
+          customer = customer.copy(customerId = Some(customerId)),
+          accessKey = None,
+          statusHistory = statusHistory :+ ev
+        )
+      )
+
   def toView: OrderView =
     OrderView(
       id = id,
@@ -834,6 +853,18 @@ private[ordering] final class OrderServiceLive(
 
   override def getOrderByAccessKey(key: OrderAccessKey): OrderView < (Async & Abort[OrderError]) =
     repo.findByAccessKey(key).someOrFail(OrderError.OrderLinkNotFound).map(_.toView)
+
+  override def linkGuestOrderToCustomer(
+      key: OrderAccessKey,
+      customerId: CustomerId,
+      actor: OrderActor
+  ): OrderView < (Async & Abort[OrderError]) =
+    for
+      now    <- Effects.now
+      before <- repo.findByAccessKey(key).someOrFail(OrderError.OrderLinkNotFound)
+      after  <- before.linkToCustomer(customerId, actor, now).orAbort
+      _      <- repo.save(after)
+    yield after.toView
 
   override def listOrdersByCustomer(customerId: CustomerId): List[OrderView] < Async =
     listOrders(OrderFilter(customerId = Some(customerId)))

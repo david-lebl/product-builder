@@ -47,17 +47,17 @@ final class StorefrontRoutes private[storefront] (
   ) =
     required(header).map(tok => ok(f(tok)))
 
-  /** A guest order link's access from its `X-Order-Key` header; a missing or malformed key is an unknown link. */
-  private def linkAccess(header: Maybe[String])(using Frame): OrderAccess < Abort[Failure] =
+  /** A guest order link's key from its `X-Order-Key` header; a missing or malformed key is an unknown link. */
+  private def parseOrderKey(header: Maybe[String])(using Frame): OrderAccessKey < Abort[Failure] =
     header.toOption.flatMap(OrderAccessKey(_).toOption) match
-      case Some(key) => OrderAccess.Link(key)
+      case Some(key) => key
       case None      => Abort.fail(Failure(StorefrontError.OrderFailure(OrderError.OrderLinkNotFound)))
 
   /** [[authed]] on the guest order a link opens. */
   private def linked[A: Schema](authorization: Maybe[String], orderKey: Maybe[String])(
       f: (SessionToken, OrderAccess) => A < (Async & Abort[StorefrontError])
   )(using Frame) =
-    linkAccess(orderKey).map(access => authed(authorization)(f(_, access)))
+    parseOrderKey(orderKey).map(key => authed(authorization)(f(_, OrderAccess.Link(key))))
 
   val handlers: Seq[HttpHandler[?, ?, ?]] =
     catalogRoutes ++ sessionRoutes ++ registryRoutes ++ cartRoutes ++ checkoutRoutes ++ accountRoutes ++
@@ -511,6 +511,17 @@ final class StorefrontRoutes private[storefront] (
         linked(req.fields.authorization, req.fields.orderKey)(
           facade.reuploadOrderArtwork(_, _, req.fields.artworkId, req.fields.body)
         )
+      },
+    HttpRoute
+      .postRaw(base / "order-link" / "claim")
+      .authorization
+      .orderKey
+      .response(_.bodyJson[OrderView])
+      .apiErrors
+      .doc(Tags.Link, "Link the guest order to the signed-in customer's account and revoke its private link")
+      .handler { req =>
+        parseOrderKey(req.fields.orderKey)
+          .map(key => authed(req.fields.authorization)(facade.linkGuestOrderToAccount(_, key)))
       }
   )
 
