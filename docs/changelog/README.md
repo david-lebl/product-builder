@@ -46,6 +46,7 @@ Brief description of what was accomplished in this session.
 
 | Date | Title | PR | Type |
 |------|-------|----|------|
+| 2026-12-09 | [Manufacturing-Ready PDF Generator (Phase 2: Chromium → Ghostscript → PDFBox)](2026-12-09-design-pdf-generator-phase2.md) | feat/design-pdf-phase2-renderer | feature |
 | 2026-12-08 | [Design Studio Persistence, Background Asset Sync & Multi-RIP Manufacturing PDF Core (Part 1)](2026-12-08-design-manufacturing-pdf-core.md) | feat/design-print-pdf-core | feature |
 | 2026-12-08 | [Backoffice Tables Remember Their Split Ratio](2026-12-08-remember-backoffice-split-ratio.md) | feat/remember-backoffice-split-ratio | feature |
 | 2026-12-08 | [Guest Order Link](2026-12-08-guest-order-link.md) | feat/guest-order-history | feature |

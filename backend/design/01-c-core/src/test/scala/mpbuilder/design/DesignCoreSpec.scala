@@ -733,4 +733,19 @@ class DesignCoreSpec extends Test[Any]:
         )
       yield assert(out.status == ProductionOutputStatus.Failed("Ghostscript exited with code 1") && out.files.isEmpty)
     }
+
+    "CutGeometry.insetPath shrinks contours inward by chokeMm and drops collapsed shapes" in {
+      val rect    = CutGeometry.shapePath(CutShape.Rectangle(0.0), Rect(0.0, 0.0, 80.0, 60.0))
+      val choked  = CutGeometry.insetPath(rect, 0.25)
+      val pts     = CutGeometry.sampleContour(choked.contours.head, 4)
+      val minX    = pts.map(_.x).min
+      val maxX    = pts.map(_.x).max
+      val minY    = pts.map(_.y).min
+      val maxY    = pts.map(_.y).max
+      val tiny    = CutGeometry.shapePath(CutShape.Rectangle(0.0), Rect(0.0, 0.0, 0.4, 0.4))
+      val dropped = CutGeometry.insetPath(tiny, 0.5)
+      assert(math.abs(minX - 0.25) < 0.02 && math.abs(maxX - 79.75) < 0.02)
+      assert(math.abs(minY - 0.25) < 0.02 && math.abs(maxY - 59.75) < 0.02)
+      assert(dropped.isEmpty)
+    }
   }

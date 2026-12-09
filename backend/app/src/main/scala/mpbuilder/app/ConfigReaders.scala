@@ -9,6 +9,7 @@ import mpbuilder.platform.blob.{GcsBlobConfig, GcsBlobStorage, LocalFileBlobStor
 import mpbuilder.platform.config.EnvReader
 import mpbuilder.platform.db.DbConfig
 import mpbuilder.platform.mail.{FilteredMailClient, MailClient, Mailbox, SmtpConfig, SmtpSecurity}
+import mpbuilder.platform.pdf.{PdfEngineMode, PdfRendererConfig}
 import mpbuilder.shared.{BlobError, BlobStorage, EmailAddress}
 
 import java.nio.file.{InvalidPathException, Path, Paths}
@@ -175,3 +176,30 @@ object ConfigReaders:
     */
   def branding(defaultUrl: Option[String] = None)(using Frame): EnvReader[BrandingSettings] =
     EnvReader.optional[String]("STOREFRONT_URL").map(url => BrandingSettings(storefrontUrl = url.orElse(defaultUrl)))
+
+  /** Manufacturing PDF pipeline config: `PDF_RENDERER` (`auto` default | `chromium` | `jvm` | `stub`),
+    * `CHROME_BIN`, `GS_BIN`, `PDF_ICC_DIR`, `PDF_FONTS_DIR`, `PDF_REQUIRE_GHOSTSCRIPT`, `PDF_ALLOW_REMOTE_FONTS`,
+    * `PDF_TIMEOUT_SECONDS`.
+    */
+  def pdf(using Frame): EnvReader[PdfRendererConfig] =
+    val defaults = PdfRendererConfig()
+    val mode     = EnvReader.oneOf("PDF_RENDERER", "auto")(
+      "auto"     -> PdfEngineMode.Auto,
+      "chromium" -> PdfEngineMode.Chromium,
+      "jvm"      -> PdfEngineMode.JvmOnly,
+      "stub"     -> PdfEngineMode.Stub
+    )
+    EnvReader.product[PdfRendererConfig](
+      (
+        mode,
+        EnvReader.optional[Path]("CHROME_BIN"),
+        EnvReader.optional[Path]("GS_BIN"),
+        EnvReader.optional[Path]("PDF_ICC_DIR"),
+        EnvReader.optional[Path]("PDF_FONTS_DIR"),
+        EnvReader.withDefault("PDF_REQUIRE_GHOSTSCRIPT", defaults.requireGhostscript),
+        EnvReader.withDefault("PDF_ALLOW_REMOTE_FONTS", defaults.allowRemoteFonts),
+        EnvReader
+          .withDefault("PDF_TIMEOUT_SECONDS", defaults.timeoutSeconds)
+          .ensure(_ > 0, n => s"Invalid PDF_TIMEOUT_SECONDS '$n' (expected positive integer)")
+      )
+    )

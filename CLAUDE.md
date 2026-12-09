@@ -91,6 +91,7 @@ All backend modules cross-compile to both `.jvm` and `.js` so the static fronten
 - **`backend/notifications/02-*`** — `02-o-templates` (JVM + JS): EN/CS `EmailNotificationRenderer` & `BrandingSettings`. `02-i-events` (JVM + JS): `CustomerNotificationHandler` ACL on `EventBus`. `02-o-db` (JVM): PostgreSQL outbox (channel, address, JSONB `payload`). `02-o-email` (JVM): thin `EmailNotificationSender` over `backend/platform`'s `MailClient`. See `.claude/skills/platform-and-adapters/SKILL.md` and `docs/analysis/customer-notifications.md`.
 - **`backend/design/01-c-core`** — Customer Design Projects (Visual Editor) & Manufacturing PDF Core: print document model (mm / pt, trim-relative), templates & presets, calendar math, preflight, shared SVG renderer (`DesignSvg`), `DesignService` (revisions, `Shopper` ownership, guest→customer transfer, private asset dedup, immutable order snapshots), `DesignProductionService`, multi-RIP `ProductionProfiles`, and `PdfRenderer` port (+ `StubPdfRenderer`).
 - **`backend/design/02-o-db`** (JVM) — PostgreSQL `design` schema (`projects`, `assets`, `owner_assets`, `snapshots`, `production_outputs`, `production_output_files`) & `PostgresDesignRepositories`.
+- **`backend/design/02-o-pdf`** (JVM) — Real 3-stage manufacturing PDF renderer (`ProductionPdfRenderer`: Headless Chromium / Pure-JVM PDFBox → Ghostscript CMYK/ICC → Apache PDFBox `/Separation` spot cut/white layers, OCGs, `OP=true` overprint, boxes, press marks, Combined & Split Print+Cut packaging) over `mpbuilder.platform.pdf`.
 - **`backend/storefront`** — Storefront BFF / Application Orchestration Facade (`StorefrontFacade`). Depends only on public context APIs.
 - **`backend/backoffice`** — Role-based Staff Backoffice & Order Intake BFF (`BackofficeFacade`). Enforces `Operator` / `Prepress` / `Manager` / `Admin` RBAC across all contexts. Depends only on public context APIs.
 - **`backend/json`** (JVM + JS) — kyo-schema `Schema`s for all public domain types (HTTP wire + JSONB configuration documents); opaque types decode through smart constructors (`JsonSupport.validated`).
@@ -162,7 +163,7 @@ All backend modules cross-compile to both `.jvm` and `.js` so the static fronten
 | HTTP API DTOs / routes / server | `backend/{storefront,backoffice}/01-i-http-api/`, `backend/{storefront,backoffice}/02-i-http/`, `backend/api-kernel/`, `backend/app/…/mpbuilder/app/http/` |
 | HTTP clients | `modules/ui-http-client/src/main/scala/mpbuilder/httpclient/` |
 | Customer notifications | `backend/notifications/`, `backend/platform/src/main/scala/mpbuilder/platform/mail/`, `docs/analysis/customer-notifications.md` |
-| Design Studio (editor & PDF core) | `backend/design/01-c-core/`, `backend/design/02-o-db/`, `modules/ui-editor-core/`, `modules/ui-editor/`, `docs/analysis/visual-editor-architecture.md`, `docs/analysis/sticker-die-cut-and-pdf.md` |
+| Design Studio (editor & PDF pipeline) | `backend/design/01-c-core/`, `backend/design/02-o-db/`, `backend/design/02-o-pdf/`, `backend/platform/src/main/scala/mpbuilder/platform/pdf/`, `modules/ui-editor-core/`, `modules/ui-editor/`, `docs/analysis/visual-editor-architecture.md`, `docs/analysis/sticker-die-cut-and-pdf.md` |
 | Calculator JS export | `modules/ui-calculator/src/main/scala/mpbuilder/calculator/CalculatorWidget.scala` |
 
 ## Documentation Knowledge Base

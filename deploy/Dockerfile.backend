@@ -7,8 +7,14 @@
 #   docker build -f deploy/Dockerfile.backend -t printcraft-backend .
 FROM eclipse-temurin:25-jre-noble
 
+# Set --build-arg INSTALL_PDF_TOOLS=false for minimal images using pure-JVM PDFBox fallback.
+ARG INSTALL_PDF_TOOLS=true
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl ca-certificates \
+    && if [ "$INSTALL_PDF_TOOLS" = "true" ]; then \
+         apt-get install -y --no-install-recommends ghostscript fonts-liberation fonts-dejavu-core \
+         && (apt-get install -y --no-install-recommends chromium || apt-get install -y --no-install-recommends chromium-browser || true); \
+       fi \
     && rm -rf /var/lib/apt/lists/*
 
 RUN groupadd --system --gid 10001 app \

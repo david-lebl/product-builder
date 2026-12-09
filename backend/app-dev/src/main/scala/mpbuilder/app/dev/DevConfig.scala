@@ -8,6 +8,7 @@ import mpbuilder.notifications.templates.BrandingSettings
 import mpbuilder.platform.config.EnvReader
 import mpbuilder.platform.db.DbConfig
 import mpbuilder.platform.mail.SmtpConfig
+import mpbuilder.platform.pdf.PdfRendererConfig
 
 import java.nio.file.{Path, Paths}
 
@@ -56,7 +57,8 @@ final case class MemoryConfig(
     http: HttpConfig = HttpConfig(),
     companyRegistry: CompanyRegistryMode = CompanyRegistryMode.Ares,
     mail: MailConfig[DevMailMode] = MailConfig(DevMailMode.Log),
-    branding: BrandingSettings = BrandingSettings(storefrontUrl = Some(DevConfigReaders.DefaultStorefrontUrl))
+    branding: BrandingSettings = BrandingSettings(storefrontUrl = Some(DevConfigReaders.DefaultStorefrontUrl)),
+    pdf: PdfRendererConfig = PdfRendererConfig()
 )
 
 object MemoryConfig:
@@ -66,7 +68,8 @@ object MemoryConfig:
         ConfigReaders.http,
         DevConfigReaders.companyRegistry,
         DevConfigReaders.mail,
-        DevConfigReaders.branding
+        DevConfigReaders.branding,
+        ConfigReaders.pdf
       )
     )
 
@@ -82,7 +85,8 @@ final case class DevPostgresConfig(
     seedDemoData: Boolean = true,
     companyRegistry: CompanyRegistryMode = CompanyRegistryMode.Ares,
     mail: MailConfig[DevMailMode] = MailConfig(DevMailMode.Log),
-    branding: BrandingSettings = BrandingSettings(storefrontUrl = Some(DevConfigReaders.DefaultStorefrontUrl))
+    branding: BrandingSettings = BrandingSettings(storefrontUrl = Some(DevConfigReaders.DefaultStorefrontUrl)),
+    pdf: PdfRendererConfig = PdfRendererConfig()
 )
 
 object DevPostgresConfig:
@@ -97,7 +101,8 @@ object DevPostgresConfig:
         EnvReader.withDefault("SEED_DEMO_DATA", true),
         DevConfigReaders.companyRegistry,
         DevConfigReaders.mail,
-        DevConfigReaders.branding
+        DevConfigReaders.branding,
+        ConfigReaders.pdf
       )
     )
 
