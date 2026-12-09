@@ -114,7 +114,8 @@ private[artwork] final case class ArtworkSubmission(
     componentKey: ComponentKey,
     versionIndex: Int,
     status: ArtworkStatus,
-    revisions: NonEmptyChunk[ArtworkRevision]
+    revisions: NonEmptyChunk[ArtworkRevision],
+    source: ArtworkSource = ArtworkSource.CustomerUpload
 ):
   def latest: ArtworkRevision = revisions.last
 
@@ -179,6 +180,12 @@ private[artwork] final case class ArtworkSubmission(
   def withOwner(newOwner: ArtworkOwner): ArtworkSubmission =
     copy(owner = newOwner)
 
+  def withDesignSnapshot(snapshotId: DesignSnapshotId): ArtworkSubmission =
+    source match
+      case ArtworkSource.DesignStudio(designId, _) =>
+        copy(source = ArtworkSource.DesignStudio(designId, Some(snapshotId)))
+      case ArtworkSource.CustomerUpload => this
+
   def toView: ArtworkSubmissionView =
     ArtworkSubmissionView(
       id = id,
@@ -189,7 +196,8 @@ private[artwork] final case class ArtworkSubmission(
       latestRevision = latest,
       revisionCount = revisions.size,
       revisions = revisions.toList,
-      createdAt = revisions.head.uploadedAt
+      createdAt = revisions.head.uploadedAt,
+      source = source
     )
 
 private[artwork] object ArtworkSubmission:
@@ -201,12 +209,13 @@ private[artwork] object ArtworkSubmission:
       specs: ExtractedFileSpecs,
       requirement: Option[PreflightRequirement],
       now: Instant,
-      versionIndex: Int = 1
+      versionIndex: Int = 1,
+      source: ArtworkSource = ArtworkSource.CustomerUpload
   ): Either[ArtworkError, ArtworkSubmission] =
     Either.cond(versionIndex >= 1, (), ArtworkError.InvalidVersionIndex(versionIndex)).map { _ =>
       val report = requirement.map(r => PreflightEvaluator.evaluate(specs, r, now))
       val rev    = ArtworkRevision(1, file, specs, report, now)
-      ArtworkSubmission(id, owner, componentKey, versionIndex, statusAfter(report), NonEmptyChunk.single(rev))
+      ArtworkSubmission(id, owner, componentKey, versionIndex, statusAfter(report), NonEmptyChunk.single(rev), source)
     }
 
   /** Status after a file is uploaded: preflight result when a requirement was evaluated, else plain `Uploaded`. */
@@ -413,7 +422,8 @@ private[artwork] final class ArtworkServiceLive(
             cmd.extractedSpecs,
             cmd.requirement,
             now,
-            cmd.versionIndex
+            cmd.versionIndex,
+            cmd.source
           )
       }(repo.save)
       _ <- eventBus.publish(ArtworkUploaded(sub.id, sub.owner, sub.componentKey, sub.latest.revisionNumber, now))
@@ -625,7 +635,8 @@ private[artwork] final class ArtworkServiceLive(
         componentKey = source.componentKey,
         versionIndex = source.versionIndex,
         status = source.status,
-        revisions = NonEmptyChunk.single(rev.copy(revisionNumber = 1, file = file, uploadedAt = now))
+        revisions = NonEmptyChunk.single(rev.copy(revisionNumber = 1, file = file, uploadedAt = now)),
+        source = source.source
       )
       _ <- cleaningUp(repo.save(copied))(deleteFiles(file.storedFiles.map(_.key)))
       _ <- eventBus.publish(ArtworkUploaded(copied.id, copied.owner, copied.componentKey, 1, now))
@@ -657,6 +668,48 @@ private[artwork] final class ArtworkServiceLive(
       _      <- Kyo.foreachDiscard(drafts)(d => repo.save(d.withOwner(ArtworkOwner.Draft(to))))
       _      <- uploads.transferOwner(UploadOwner.Shopper(from), UploadOwner.Shopper(to))
     yield drafts.size
+
+  override def claimDesignAssetUpload(
+      uploadId: UploadId,
+      owner: UploadOwner,
+      destinationKey: Sha256Digest => Either[BlobError.InvalidKey, BlobKey]
+  ): (NonEmptyString, StoredFile) < (Async & Abort[ArtworkError]) =
+    for
+      now    <- Effects.now
+      staged <- locate(uploadId, UploadPurpose.DesignAsset, owner, now)
+      held   <- (staged.state match
+        case StagedUploadState.Received(content) => blobKey(StagedUpload.receivedKey(staged)).map(_ -> content)
+        case StagedUploadState.Claiming(_)       => Abort.fail(ArtworkError.UploadNotFound(staged.id))
+        case StagedUploadState.Receiving(_)      =>
+          staged.transfer match
+            case UploadTransfer.Direct        => verifyDirect(staged)
+            case UploadTransfer.ThroughApi(_) => Abort.fail(ArtworkError.UploadNotReceived(staged.id))
+      ): (BlobKey, VerifiedContent) < (Async & Abort[ArtworkError])
+      (sourceKey, content) = held
+      targetKey <- blobKey(destinationKey(content.sha256))
+      claim = Claim(staged, sourceKey, targetKey, content)
+      _       <- reserve(List(claim))
+      existed <- cleaningUp(storage(blobs.stat(targetKey)))(
+        uploads.transition(staged.id, claim.claiming, claim.received).unit
+      )
+      _ <-
+        if existed.isDefined then Kyo.unit
+        else
+          cleaningUp(storage(blobs.move(sourceKey, targetKey, content.format.mediaType)))(
+            release(List(claim))
+          )
+      _ <- uploads.remove(staged.id).andThen(deleteFiles(StagedUpload.allKeys(staged)))
+    yield (staged.fileName, claim.stored)
+
+  override def attachDesignSnapshot(
+      artworkId: ArtworkId,
+      snapshotId: DesignSnapshotId
+  ): ArtworkSubmissionView < (Async & Abort[ArtworkError]) =
+    for
+      sub <- repo.findById(artworkId).someOrFail(ArtworkError.NotFound(artworkId))
+      upd = sub.withDesignSnapshot(snapshotId)
+      _ <- repo.save(upd)
+    yield upd.toView
 
   override def getById(artworkId: ArtworkId): ArtworkSubmissionView < (Async & Abort[ArtworkError.NotFound]) =
     repo.findById(artworkId).someOrFail(new ArtworkError.NotFound(artworkId)).map(_.toView)

@@ -111,9 +111,9 @@ final case class EditorHost(
     /** Signed-in customer (designs are then owned by the account and synced). */
     customerId: Option[CustomerId] = None
 ):
-  def owner: DesignOwner = customerId match
-    case Some(c) => DesignOwner.Customer(c)
-    case None    => DesignOwner.Device(NonEmptyString.unsafe(if deviceId.trim.isEmpty then "device" else deviceId.trim))
+  def owner: Shopper = customerId match
+    case Some(c) => Shopper.Customer(c)
+    case None    => Shopper.Guest(GuestId.unsafe(if deviceId.trim.isEmpty then "device" else deviceId.trim))
 
 // ── Editor UI state values ──────────────────────────────────────────────────
 

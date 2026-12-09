@@ -86,6 +86,13 @@ object DesignId:
   def unsafe(value: String): DesignId                    = value
   extension (id: DesignId) def value: String             = id
 
+/** An immutable design snapshot frozen at checkout for manufacturing PDF generation. */
+opaque type DesignSnapshotId = String
+object DesignSnapshotId:
+  def apply(value: String): Validation[String, DesignSnapshotId] = IdValidation.nonEmpty("DesignSnapshotId", value)
+  def unsafe(value: String): DesignSnapshotId                    = value
+  extension (id: DesignSnapshotId) def value: String             = id
+
 opaque type DiscountCodeId = String
 object DiscountCodeId:
   def apply(value: String): Validation[String, DiscountCodeId] = IdValidation.nonEmpty("DiscountCodeId", value)

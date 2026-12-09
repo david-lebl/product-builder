@@ -57,11 +57,33 @@ object DesignCodecs:
   given Schema[ImageAsset]        = Schema.derived
   given Schema[DesignDocument]    = Schema.derived
 
-  given Schema[DesignOwner]   = Schema.derived
-  given Schema[DesignStatus]  = Schema.derived
-  given Schema[DesignProject] = Schema.derived
-  given Schema[DesignSummary] = Schema.derived
-  given Schema[DesignError]   = Schema.derived
+  given Schema[DesignStatus]      = Schema.derived
+  given Schema[DesignProject]     = Schema.derived
+  given Schema[DesignSummary]     = Schema.derived
+  given Schema[DesignAssetRecord] = Schema.derived
+  given Schema[DesignSnapshot]    = Schema.derived
+
+  given Schema[ProductionProfileId] = stringOpaque("ProductionProfileId")(ProductionProfileId(_))(_.value)
+  given Schema[ProductionOutputId]  = stringOpaque("ProductionOutputId")(ProductionOutputId(_))(_.value)
+  given Schema[RipProvider]         = Schema.derived
+  given Schema[PdfStandard]         = Schema.derived
+  given Schema[ColorProfile]        = Schema.derived
+  given Schema[OutputPackaging]     = Schema.derived
+  given Schema[CutRole]             = Schema.derived
+  given Schema[SpecialInkRole]      = Schema.derived
+  given Schema[CmykPreview]         = Schema.derived
+  given Schema[SpotLayerSpec]       = Schema.derived
+  given Schema[ProductionMarks]     = Schema.derived
+  given cutRoleMap[V: Schema]: Schema[Map[CutRole, V]] =
+    keyedMap("CutRole")(enumKey("CutRole", CutRole.values))(_.toString)
+  given specialInkRoleMap[V: Schema]: Schema[Map[SpecialInkRole, V]] =
+    keyedMap("SpecialInkRole")(enumKey("SpecialInkRole", SpecialInkRole.values))(_.toString)
+  given Schema[ProductionProfile]      = Schema.derived
+  given Schema[ProductionFileRole]     = Schema.derived
+  given Schema[ProductionFile]         = Schema.derived
+  given Schema[ProductionOutputStatus] = Schema.derived
+  given Schema[ProductionOutput]       = Schema.derived
+  given Schema[DesignError]            = Schema.derived
 
   def encodeDocument(doc: DesignDocument): String = Json.encode(doc)
 
