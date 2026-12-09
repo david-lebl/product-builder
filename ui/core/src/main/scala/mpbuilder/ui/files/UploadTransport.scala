@@ -4,6 +4,7 @@ import kyo.*
 import mpbuilder.artwork.*
 import mpbuilder.identity.SessionToken
 import mpbuilder.shared.*
+import mpbuilder.backoffice.{BackofficeError, BackofficeFacade}
 import mpbuilder.storefront.{StorefrontError, StorefrontFacade}
 
 /** Why an upload (or claiming its file) failed, as the UI explains it: every case has its own translated message,
@@ -95,6 +96,14 @@ object UploadIssue:
     case StorefrontError.OrderAlreadyAcceptedForArtwork(_, _)                       => Locked
     case _                                                                          => Refused
 
+  def fromBackoffice(error: BackofficeError): UploadIssue = error match
+    case BackofficeError.ArtworkFailure(artwork) => fromArtwork(artwork)
+    case BackofficeError.Unauthenticated(_) | BackofficeError.IdentityFailure(_) |
+        BackofficeError.NotAnEmployeeSession =>
+      SignInRequired
+    case BackofficeError.Forbidden(_, _) => NotAllowed
+    case _                               => Refused
+
 /** How many of an upload's `total` bytes have been sent. */
 final case class TransferProgress(sent: ByteSize, total: ByteSize) derives CanEqual:
   /** Whole percent sent, `0..100`. */
@@ -177,5 +186,14 @@ object UploadTransport:
       (token, purpose, name, size) =>
         facade.beginUpload(token, purpose, name, size).mapAbort(UploadIssue.fromStorefront),
       (token, id, part, body) => facade.receiveUpload(token, id, part, body).mapAbort(UploadIssue.fromStorefront),
+      slicer
+    )
+
+  /** The in-process transport of the backoffice facade (staff-owned uploads with staff file limits). */
+  def ofBackoffice(facade: BackofficeFacade, slicer: FileSlicer): UploadTransport =
+    inProcess(
+      (token, purpose, name, size) =>
+        facade.beginUpload(token, purpose, name, size).mapAbort(UploadIssue.fromBackoffice),
+      (token, id, part, body) => facade.receiveUpload(token, id, part, body).mapAbort(UploadIssue.fromBackoffice),
       slicer
     )

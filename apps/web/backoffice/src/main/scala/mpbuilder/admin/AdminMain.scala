@@ -3,7 +3,6 @@ package mpbuilder.admin
 import mpbuilder.ui.theme.{AppTheme, ThemeController}
 import kyo.*
 import mpbuilder.admin.i18n.AdminTranslations
-import mpbuilder.admin.port.{BackofficeClient, BackofficeUploads}
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
 import mpbuilder.admin.theme.AdminTheme
 import mpbuilder.backoffice.BackofficeFacade
@@ -28,8 +27,8 @@ object AdminMain extends KyoApp:
       if scala.scalajs.js.isUndefined(v) || v == null then None else Option(v.toString.trim).filter(_.nonEmpty)
     catch case _: Throwable => None
 
-  /** The backoffice client, how it sends staff uploads, and the blob download links. */
-  private final case class Clients(backoffice: BackofficeClient, uploads: UploadTransport, blobLinks: BlobLinks)
+  /** The backoffice facade, how it sends staff uploads, and the blob download links. */
+  private final case class Clients(backoffice: BackofficeFacade, uploads: UploadTransport, blobLinks: BlobLinks)
 
   private def bootClients: Clients < Async =
     apiBaseUrl match
@@ -56,8 +55,7 @@ object AdminMain extends KyoApp:
       registry <- demoCompanyRegistry
       blobs    <- BrowserBlobStore.init
       rt       <- SampleShowcaseRuntime.make(companyRegistry = registry, blobStorage = blobs)
-      client = BackofficeClient.fromFacade(rt.backoffice)
-    yield Clients(client, BackofficeUploads.inProcess(client, PickedFileRegistry.slicer), blobs)
+    yield Clients(rt.backoffice, UploadTransport.ofBackoffice(rt.backoffice, PickedFileRegistry.slicer), blobs)
 
   private def installDocumentCss(): Unit =
     val styleEl = dom.document.createElement("style")

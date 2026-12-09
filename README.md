@@ -103,7 +103,7 @@ apps/                            Composition roots
 └── web/                         demo (storefront + #/admin), backoffice, calculator, studio — one main.js each
 ```
 
-The UI talks to transport-agnostic ports (`StorefrontFacade`, `BackofficeClient`) and boots in one of
+The UI talks to transport-agnostic BFF facades (`StorefrontFacade`, `BackofficeFacade`) and boots in one of
 two modes **with no view changes**:
 
 - **Static mode** (default, GitHub Pages): the backend runs inside the browser on the in-memory sample runtime.

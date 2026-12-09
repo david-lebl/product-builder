@@ -1,6 +1,6 @@
 package mpbuilder.admin
 
-import mpbuilder.admin.port.{BackofficeClient, BackofficeUploads}
+import mpbuilder.backoffice.BackofficeFacade
 import mpbuilder.storefront.StorefrontFacade
 import mpbuilder.ui.files.{BlobLinks, FileSlicer, UploadTransport}
 
@@ -10,4 +10,4 @@ object TestFiles:
 
   def storefront(client: StorefrontFacade): UploadTransport = UploadTransport.ofStorefront(client, FileSlicer.inMemory)
 
-  def staff(client: BackofficeClient): UploadTransport = BackofficeUploads.inProcess(client, FileSlicer.inMemory)
+  def staff(client: BackofficeFacade): UploadTransport = UploadTransport.ofBackoffice(client, FileSlicer.inMemory)

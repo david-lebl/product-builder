@@ -2,7 +2,6 @@ package mpbuilder.admin
 
 import kyo.*
 import mpbuilder.admin.i18n.AdminTranslations
-import mpbuilder.admin.port.BackofficeClient
 import mpbuilder.admin.state.{AdminRoute, BackofficeState, StaffArtworkSlot}
 import mpbuilder.ui.files.{BrowserPickedFile, UploadIssue, UploadState}
 import mpbuilder.admin.theme.AdminTheme
@@ -21,10 +20,10 @@ import kyo.test.*
 class BackofficeUiSpec extends Test[Any]:
 
   private def withSharedClients[A](
-      f: (StorefrontFacade, BackofficeClient) => A < (Abort[Any] & Async & Scope)
+      f: (StorefrontFacade, BackofficeFacade) => A < (Abort[Any] & Async & Scope)
   ): A < (Abort[Any] & Async & Scope) =
     SampleShowcaseRuntime.make().map { rt =>
-      f(rt.storefront, BackofficeClient.fromFacade(rt.backoffice))
+      f(rt.storefront, rt.backoffice)
     }
 
   private def renderHtml(ui: UI, i18n: AppI18n): String < Async =
@@ -721,7 +720,7 @@ class BackofficeUiSpec extends Test[Any]:
     "Design Studio orders enqueue manufacturing PDFs in the background and support multi-RIP generation/download in EN & CS" in {
       SampleShowcaseRuntime.make().flatMap { rt =>
         val sfClient = rt.storefront
-        val boClient = BackofficeClient.fromFacade(rt.backoffice)
+        val boClient = rt.backoffice
         import mpbuilder.artwork.{ColorSpace, FileUpload, PartNumber, UploadPurpose}
         import mpbuilder.catalog.{ComponentSelection, ConfigurationId, ConfigureProductCmd}
         import mpbuilder.design.*

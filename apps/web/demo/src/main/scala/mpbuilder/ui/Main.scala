@@ -5,7 +5,6 @@ import kyo.*
 import kyo.UI.*
 import mpbuilder.admin.BackofficeApp
 import mpbuilder.admin.i18n.AdminTranslations
-import mpbuilder.admin.port.{BackofficeClient, BackofficeUploads}
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
 import mpbuilder.admin.theme.AdminTheme
 import mpbuilder.backoffice.BackofficeFacade
@@ -52,7 +51,7 @@ object Main extends KyoApp:
     */
   private final case class Clients(
       storefront: StorefrontFacade,
-      backoffice: BackofficeClient,
+      backoffice: BackofficeFacade,
       storefrontUploads: UploadTransport,
       backofficeUploads: UploadTransport,
       blobLinks: BlobLinks,
@@ -95,12 +94,11 @@ object Main extends KyoApp:
         )
       )
       _ <- Fiber.initUnscoped(ProductionPdfDispatcher.loop(rt.production, 2.seconds)).unit
-      backoffice = BackofficeClient.fromFacade(rt.backoffice)
     yield Clients(
       rt.storefront,
-      backoffice,
+      rt.backoffice,
       UploadTransport.ofStorefront(rt.storefront, PickedFileRegistry.slicer),
-      BackofficeUploads.inProcess(backoffice, PickedFileRegistry.slicer),
+      UploadTransport.ofBackoffice(rt.backoffice, PickedFileRegistry.slicer),
       blobs,
       rt.otpInbox.codeFor
     )

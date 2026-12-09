@@ -117,9 +117,9 @@ All context modules cross-compile to both `.jvm` and `.js` so the static fronten
 
 ### Kyo UI Libraries (`ui/`) & Web Bundles (`apps/web/`)
 
-- **`ui/core`** (`ui.core.jvm`, `ui.core.js`) — Cross-compiled Kyo UI library with **zero** `org.scalajs.dom` imports and **zero** dependency on `apps.runtime.showcase`. Talks to `StorefrontFacade` directly. Contains `Translations` (EN/CS Fluent), `AppTheme`, shared `ConfiguratorView`, `StorefrontApp`, and `CalculatorView`, plus JVM UI tests in `StorefrontUiSpec.scala`.
+- **`ui/core`** (`ui.core.jvm`, `ui.core.js`) — Cross-compiled Kyo UI library with **zero** `org.scalajs.dom` imports and **zero** dependency on `apps.runtime.showcase`. Talks to `StorefrontFacade` directly. `mpbuilder.ui.files` holds the upload port (`UploadTransport.ofStorefront` / `ofBackoffice`, `UploadIssue.fromStorefront` / `fromBackoffice`). Contains `Translations` (EN/CS Fluent), `AppTheme`, shared `ConfiguratorView`, `StorefrontApp`, and `CalculatorView`, plus JVM UI tests in `StorefrontUiSpec.scala`.
 - **`ui/backoffice`** (`ui.backoffice.jvm`, `ui.backoffice.js`) — Cross-compiled Kyo UI Backoffice library with **zero** `org.scalajs.dom` imports and **zero** dependency on `apps.runtime.showcase`. Contains:
-  - `mpbuilder.admin.port.BackofficeClient` — Pure Kyo async port (`BackofficeClient.fromFacade`).
+  - Talks to `mpbuilder.backoffice.BackofficeFacade` directly (in-memory `rt.backoffice` or `HttpClients.backoffice(baseUrl)`), like the storefront UI talks to `StorefrontFacade`.
   - `mpbuilder.admin.i18n.AdminTranslations` — EN/CS Fluent bundles composed with `Translations`.
   - `mpbuilder.admin.theme.AdminTheme` — Responsive sidebar/topbar/KPI/table/timeline `kyo.Stylesheet`.
   - `mpbuilder.admin.views` — Staff Login, Operations Dashboard, Order Intake Queue, Order Detail (manual stage controls, artwork review, staff notes, audit timeline), Catalog Manager, Pricing & Live Margin Simulator, Customer Manager & B2B Approvals, and Staff Directory & Store Delivery/Bank Settings.
@@ -156,7 +156,7 @@ All context modules cross-compile to both `.jvm` and `.js` so the static fronten
 | Backoffice BFF facade | `modules/backoffice/01-c-core/src/main/scala/mpbuilder/backoffice/` |
 | Sample showcase runtime | `apps/runtime/showcase/src/main/scala/mpbuilder/sample/SampleShowcaseRuntime.scala` |
 | SPA browser glue | `ui/browser/src/main/scala/mpbuilder/ui/browser/BrowserGlue.scala` |
-| BackofficeClient port | `ui/backoffice/src/main/scala/mpbuilder/admin/port/BackofficeClient.scala` |
+| Backoffice UI state (takes `BackofficeFacade`) | `ui/backoffice/src/main/scala/mpbuilder/admin/state/BackofficeState.scala` |
 | i18n (EN/CS Fluent) | `ui/core/src/main/scala/mpbuilder/ui/i18n/Translations.scala`, `ui/backoffice/src/main/scala/mpbuilder/admin/i18n/AdminTranslations.scala` |
 | Responsive Kyo Stylesheets | `ui/core/src/main/scala/mpbuilder/ui/theme/AppTheme.scala`, `ui/backoffice/src/main/scala/mpbuilder/admin/theme/AdminTheme.scala` |
 | Shared Configurator | `ui/core/src/main/scala/mpbuilder/ui/configurator/` |
