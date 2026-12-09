@@ -8,7 +8,7 @@ import mpbuilder.shared.Language
   */
 final case class AppI18n(
     handle: I18n,
-    language: SignalRef[Language],
+    language: SignalRef[Language]
 ):
   def setLanguage(lang: Language): Unit < Sync =
     for
@@ -46,12 +46,13 @@ object Translations:
 
   lazy val bundles: Dict[Locale, String] = Dict(
     enLocale -> enFtl,
-    csLocale -> csFtl,
+    csLocale -> csFtl
   )
 
   val enFtl: String =
     """# Brand & Navigation
       |brand-name = PrintCraft Studio
+      |net-loading = Loading…
       |brand-tagline = Custom Print & Packaging
       |nav-catalog = Products
       |nav-builder = Configurator
@@ -99,7 +100,7 @@ object Translations:
       |detail-custom-cta = Configure from Scratch
       |detail-quick-order = Quick Order
       |detail-add-cart = Add to Cart
-      |detail-loading-price = Calculating...
+      |detail-loading-price = Loading prices…
       |detail-components-label = Components
       |detail-starting-specs = Default Specs
       |detail-not-found-title = Product not found
@@ -192,10 +193,27 @@ object Translations:
       |cfg-design-attach-failed = The design could not be attached — please try again
       |cfg-artwork-removed-toast = Draft artwork removed
       |cfg-artwork-link-copied = Artwork URL copied to clipboard
-      |cfg-artwork-error-format = This file type is not accepted. Please upload { $allowed }.
-      |cfg-artwork-error-size = The file is too large (maximum { $max } MB).
-      |cfg-artwork-error-unsafe = The file contains active content (scripts) and was rejected.
-      |cfg-artwork-error-generic = The file could not be uploaded. Please try again in a few minutes.
+      |upload-progress = { $percent } % · { $sent } / { $total }
+      |upload-verifying = Checking file…
+      |upload-cancel = Cancel
+      |upload-dismiss = Dismiss
+      |upload-error-empty = The file is empty.
+      |upload-error-format = This file type is not accepted. Please upload { $allowed }.
+      |upload-error-size = The file is too large (maximum { $max }).
+      |upload-error-unsafe = The file contains active content (scripts) and was rejected.
+      |upload-error-expired = The upload took too long and expired. Please upload the file again.
+      |upload-error-unreadable = The file could not be read. Please pick it again.
+      |upload-error-transfer = This upload method is not supported here.
+      |upload-error-gone = This upload is no longer available. Please pick the file again.
+      |upload-error-interrupted = The upload was interrupted. Please pick the file again.
+      |upload-error-purpose = This file cannot be used here.
+      |upload-error-too-many = You have too many uploads in progress (at most { $max }). Please wait for them to finish.
+      |upload-error-revisions = This artwork already has the maximum of { $max } revisions.
+      |upload-error-locked = Files can no longer be changed here.
+      |upload-error-sign-in = Please sign in again to upload files.
+      |upload-error-not-allowed = You are not allowed to attach files here.
+      |upload-error-refused = The file could not be attached.
+      |upload-error-generic = The file could not be uploaded. Please try again in a few minutes.
       |cfg-category-label = Product Category
       |cfg-presets-label = Quick-Start Presets
       |cfg-component-material = Substrate / Material
@@ -323,6 +341,7 @@ object Translations:
       |cart-promo-discount = Promo Discount
       |cart-tax = VAT
       |cart-total-gross = Total incl. VAT
+      |cart-excl-vat-summary = { $amount } excl. VAT
       |cart-checkout-cta = Proceed to Checkout
       |
       |# Checkout
@@ -385,6 +404,11 @@ object Translations:
       |checkout-place-order = Place Order
       |checkout-placing = Placing Order...
       |checkout-validation-error = Please complete all required contact and address fields.
+      |checkout-dock-toggle = Show order summary
+      |checkout-dock-items-one = 1 item
+      |checkout-dock-items-few = { $count } items
+      |checkout-dock-items-many = { $count } items
+      |checkout-dock-free-shipping = Free shipping
       |
       |# Order Confirmation
       |confirm-badge = Order Confirmed
@@ -404,6 +428,8 @@ object Translations:
       |confirm-card-title = Online Card Payment
       |confirm-items-title = Ordered Items
       |confirm-btn-orders = View My Orders
+      |confirm-btn-order-link = View Order
+      |confirm-order-link-note = We have e-mailed you a private link to this order: use it to follow the order and upload print files, no account needed.
       |confirm-btn-new = Configure Another Product
       |
       |# Authentication Modal
@@ -466,6 +492,28 @@ object Translations:
       |account-artwork-no-files = No artwork attached to this item yet.
       |account-close = Close
       |
+      |# Guest order link
+      |order-link-title = Order { $number }
+      |order-link-loading = Loading your order…
+      |order-link-private-title = Private order link
+      |order-link-private-text = You opened this order from the link in your order e-mail. Here you can follow its progress, pay and upload print files. Anyone with the link can see the order — please do not share it.
+      |order-link-invalid-title = This order link is not valid
+      |order-link-invalid-text = Please open the order from the link in your latest order e-mail. If it still does not work, reply to that e-mail and we will help.
+      |order-link-back = Continue shopping
+      |order-link-failed = The order could not be loaded
+      |order-link-details = Order details
+      |order-link-contact = Contact
+      |order-link-billing = Billing address
+      |order-link-delivery = Delivery
+      |order-link-pickup = Pickup at our shop
+      |order-link-claim-guest-title = Have an existing account?
+      |order-link-claim-guest-text = Sign in to link this order to your account and keep it in your order history.
+      |order-link-claim-sign-in = Sign in to link order
+      |order-link-claim-title = Link to your account
+      |order-link-claim-text = Signed in as { $name } ({ $email }). Link this order to your account to manage it under My Account. This private link will stop working once linked.
+      |order-link-claim-btn = Link to my account
+      |order-link-linked-toast = Order { $number } linked to your account.
+      |
       |# Standalone Calculator
       |calc-title = Instant Print Price Calculator
       |calc-disclaimer = Prices and turnaround windows are indicative. Final completion dates are confirmed after artwork preflight.
@@ -489,6 +537,7 @@ object Translations:
   val csFtl: String =
     """# Značka & Navigace
       |brand-name = PrintCraft Studio
+      |net-loading = Načítání…
       |brand-tagline = Zakázkový tisk a obaly
       |nav-catalog = Produkty
       |nav-builder = Konfigurátor
@@ -536,7 +585,7 @@ object Translations:
       |detail-custom-cta = Konfigurovat od začátku
       |detail-quick-order = Rychlá objednávka
       |detail-add-cart = Přidat do košíku
-      |detail-loading-price = Počítám cenu...
+      |detail-loading-price = Načítám ceny…
       |detail-components-label = Komponenty
       |detail-starting-specs = Výchozí specifikace
       |detail-not-found-title = Produkt nenalezen
@@ -629,10 +678,27 @@ object Translations:
       |cfg-design-attach-failed = Návrh se nepodařilo připojit — zkuste to prosím znovu
       |cfg-artwork-removed-toast = Rozpracovaný soubor odebrán
       |cfg-artwork-link-copied = Odkaz na soubor zkopírován do schránky
-      |cfg-artwork-error-format = Tento typ souboru nepřijímáme. Nahrajte prosím { $allowed }.
-      |cfg-artwork-error-size = Soubor je příliš velký (maximum { $max } MB).
-      |cfg-artwork-error-unsafe = Soubor obsahuje aktivní obsah (skripty) a byl odmítnut.
-      |cfg-artwork-error-generic = Soubor se nepodařilo nahrát. Zkuste to prosím znovu za několik minut.
+      |upload-progress = { $percent } % · { $sent } / { $total }
+      |upload-verifying = Kontrolujeme soubor…
+      |upload-cancel = Zrušit
+      |upload-dismiss = Zavřít
+      |upload-error-empty = Soubor je prázdný.
+      |upload-error-format = Tento typ souboru nepřijímáme. Nahrajte prosím { $allowed }.
+      |upload-error-size = Soubor je příliš velký (maximum { $max }).
+      |upload-error-unsafe = Soubor obsahuje aktivní obsah (skripty) a byl odmítnut.
+      |upload-error-expired = Nahrávání trvalo příliš dlouho a vypršelo. Nahrajte prosím soubor znovu.
+      |upload-error-unreadable = Soubor se nepodařilo přečíst. Vyberte ho prosím znovu.
+      |upload-error-transfer = Tento způsob nahrávání zde není podporován.
+      |upload-error-gone = Toto nahrávání už není k dispozici. Vyberte prosím soubor znovu.
+      |upload-error-interrupted = Nahrávání bylo přerušeno. Vyberte prosím soubor znovu.
+      |upload-error-purpose = Tento soubor zde nelze použít.
+      |upload-error-too-many = Právě nahráváte příliš mnoho souborů (nejvýše { $max }). Počkejte prosím na jejich dokončení.
+      |upload-error-revisions = Tato grafika už má maximální počet revizí ({ $max }).
+      |upload-error-locked = Soubory zde už nelze měnit.
+      |upload-error-sign-in = Pro nahrávání souborů se prosím znovu přihlaste.
+      |upload-error-not-allowed = Zde nemáte oprávnění připojovat soubory.
+      |upload-error-refused = Soubor se nepodařilo připojit.
+      |upload-error-generic = Soubor se nepodařilo nahrát. Zkuste to prosím znovu za několik minut.
       |cfg-category-label = Kategorie produktu
       |cfg-presets-label = Rychlé šablony
       |cfg-component-material = Materiál / substrát
@@ -760,6 +826,7 @@ object Translations:
       |cart-promo-discount = Sleva (kód)
       |cart-tax = DPH
       |cart-total-gross = Celkem s DPH
+      |cart-excl-vat-summary = { $amount } bez DPH
       |cart-checkout-cta = Přejít k pokladně
       |
       |# Pokladna
@@ -822,6 +889,11 @@ object Translations:
       |checkout-place-order = Odeslat objednávku
       |checkout-placing = Odesílám objednávku...
       |checkout-validation-error = Vyplňte prosím všechna povinná kontaktní a adresní pole.
+      |checkout-dock-toggle = Zobrazit shrnutí objednávky
+      |checkout-dock-items-one = 1 položka
+      |checkout-dock-items-few = { $count } položky
+      |checkout-dock-items-many = { $count } položek
+      |checkout-dock-free-shipping = Doprava zdarma
       |
       |# Potvrzení objednávky
       |confirm-badge = Objednávka přijata
@@ -841,6 +913,8 @@ object Translations:
       |confirm-card-title = Online platba kartou
       |confirm-items-title = Objednané položky
       |confirm-btn-orders = Zobrazit moje objednávky
+      |confirm-btn-order-link = Zobrazit objednávku
+      |confirm-order-link-note = Poslali jsme vám e-mailem soukromý odkaz na tuto objednávku: můžete jím sledovat objednávku a nahrávat tisková data, bez účtu.
       |confirm-btn-new = Konfigurovat další produkt
       |
       |# Přihlášení
@@ -902,6 +976,28 @@ object Translations:
       |account-artwork-locked = Nahrávání tiskových dat uzamčeno — objednávka již byla přijata
       |account-artwork-no-files = K této položce zatím nejsou přiložena žádná tisková data.
       |account-close = Zavřít
+      |
+      |# Guest order link
+      |order-link-title = Objednávka { $number }
+      |order-link-loading = Načítáme vaši objednávku…
+      |order-link-private-title = Soukromý odkaz na objednávku
+      |order-link-private-text = Objednávku jste otevřeli odkazem z e-mailu k objednávce. Můžete zde sledovat její průběh, zaplatit a nahrát tisková data. Objednávku uvidí každý, kdo má odkaz — nikomu jej proto nepřeposílejte.
+      |order-link-invalid-title = Tento odkaz na objednávku není platný
+      |order-link-invalid-text = Otevřete prosím objednávku odkazem z posledního e-mailu k objednávce. Pokud to stále nefunguje, odpovězte na tento e-mail a pomůžeme vám.
+      |order-link-back = Pokračovat v nákupu
+      |order-link-failed = Objednávku se nepodařilo načíst
+      |order-link-details = Údaje objednávky
+      |order-link-contact = Kontakt
+      |order-link-billing = Fakturační adresa
+      |order-link-delivery = Doručení
+      |order-link-pickup = Osobní odběr na provozovně
+      |order-link-claim-guest-title = Máte již účet?
+      |order-link-claim-guest-text = Přihlaste se a propojte tuto objednávku se svým účtem, abyste ji měli v historii objednávek.
+      |order-link-claim-sign-in = Přihlásit se a propojit objednávku
+      |order-link-claim-title = Propojit s vaším účtem
+      |order-link-claim-text = Jste přihlášeni jako { $name } ({ $email }). Propojte tuto objednávku se svým účtem, abyste ji mohli spravovat v sekci Můj účet. Soukromý odkaz po propojení přestane platit.
+      |order-link-claim-btn = Propojit s mým účtem
+      |order-link-linked-toast = Objednávka { $number } byla propojena s vaším účtem.
       |
       |# Samostatná kalkulačka
       |calc-title = Online kalkulačka tisku

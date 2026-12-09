@@ -46,6 +46,15 @@ Brief description of what was accomplished in this session.
 
 | Date | Title | PR | Type |
 |------|-------|----|------|
+| 2026-12-09 | [Background Manufacturing PDF Queue & Worker (Off Checkout Path)](2026-12-09-design-pdf-background-queue.md) | feat/design-pdf-background-queue | refactoring |
+| 2026-12-09 | [Manufacturing-Ready PDF Generator (Phase 2: Chromium → Ghostscript → PDFBox)](2026-12-09-design-pdf-generator-phase2.md) | feat/design-pdf-phase2-renderer | feature |
+| 2026-12-08 | [Design Studio Persistence, Background Asset Sync & Multi-RIP Manufacturing PDF Core (Part 1)](2026-12-08-design-manufacturing-pdf-core.md) | feat/design-print-pdf-core | feature |
+| 2026-12-08 | [Backoffice Tables Remember Their Split Ratio](2026-12-08-remember-backoffice-split-ratio.md) | feat/remember-backoffice-split-ratio | feature |
+| 2026-12-08 | [Guest Order Link](2026-12-08-guest-order-link.md) | feat/guest-order-history | feature |
+| 2026-12-06 | [Non-Blocking Storefront Navigation](2026-12-06-storefront-nonblocking-navigation.md) | perf/storefront-nonblocking-navigation | bugfix |
+| 2026-12-06 | [Price Matrix Performance (Postgres)](2026-12-06-backend-price-matrix-performance.md) | perf/backend-price-matrix | refactoring |
+| 2026-12-06 | [Fast First Paint for the SPAs](2026-12-06-fast-first-paint.md) | perf/fast-first-paint | feature |
+| 2026-12-06 | [UI Loading Indicators (network bar & skeletons)](2026-12-06-ui-loading-indicators.md) | feat/ui-loading-indicators | feature |
 | 2026-12-05 | [Channel-Agnostic Customer Notifications & Platform Mail Client](2026-12-05-channel-agnostic-notifications.md) | t3/notifications-3-core..7-platform-mail | feature |
 | 2026-12-02 | [Cart Line Edit, Copy & Add Artwork (UI)](2026-12-02-cart-line-edit-ui.md) | t3/basket-edit-copy-artwork | feature |
 | 2026-12-02 | [Cart Line Editing & Copies (Backend)](2026-12-02-cart-line-edit-backend.md) | t3/cart-line-edit-backend | feature |

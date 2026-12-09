@@ -10,6 +10,7 @@ import kyo.*
 enum DispatchMode:
   /** Right after enqueueing, inside the publisher's call (in-memory runtimes, tests, the static demo). */
   case Inline
+
   /** By a separate background dispatcher (the API server). */
   case Background
 
@@ -23,13 +24,15 @@ final class CustomerNotificationHandler(
     notifications: NotificationService,
     orders: OrderService,
     checkout: CheckoutOptionsService,
-    dispatch: DispatchMode,
+    dispatch: DispatchMode
 ):
 
   def handle(event: CustomerNotificationHandler.Consumed)(using Frame): Unit < Async =
     event match
       case e: OrderPlaced =>
-        withOrder(e.orderId)(order => orderReceived(order).map(notify(order, s"placed/${e.occurredAt.toEpochMilli}", _)))
+        withOrder(e.orderId)(order =>
+          orderReceived(order).map(notify(order, s"placed/${e.occurredAt.toEpochMilli}", _))
+        )
       case e: OrderStatusChanged =>
         withOrder(e.orderId) { order =>
           CustomerNotificationPolicy.forStatusChange(e.from, e.to) match
@@ -54,7 +57,7 @@ final class CustomerNotificationHandler(
           val content = NotificationContent.ArtworkChangesRequested(
             ref(order),
             itemName(order, line, e.componentKey),
-            e.notes.value,
+            e.notes.value
           )
           notify(order, s"artwork/${e.artworkId.value}/changes/${e.occurredAt.toEpochMilli}", content)
         }
@@ -76,19 +79,19 @@ final class CustomerNotificationHandler(
       id = NotificationId.unsafe(s"order/${order.id.value}/$key/email"),
       recipient = Recipient(c.fullName.value, c.language, RecipientAddress.Email(c.email)),
       orderId = Some(order.id),
-      content = content,
+      content = content
     )
     Abort.run[NotificationError](notifications.enqueue(cmd)).map {
       case Result.Success(true) if dispatch == DispatchMode.Inline => notifications.dispatchDue.unit
       case Result.Success(_)                                       => ()
-      case other =>
+      case other                                                   =>
         Log.warn(s"Customer notification ${cmd.id.value} failed to enqueue: $other")
     }
 
   private def withOrder(orderId: OrderId)(f: OrderView => Unit < Async)(using Frame): Unit < Async =
     Abort.run[OrderError.OrderNotFound](orders.getOrder(orderId)).map {
       case Result.Success(order) => f(order)
-      case other                 => Log.warn(s"Customer notification skipped, order ${orderId.value} unavailable: $other")
+      case other => Log.warn(s"Customer notification skipped, order ${orderId.value} unavailable: $other")
     }
 
   /** Artwork events only concern customers once the artwork belongs to an order (drafts have no recipient yet). */
@@ -105,7 +108,7 @@ final class CustomerNotificationHandler(
   // ── Content ────────────────────────────────────────────────────────────────
 
   private def ref(order: OrderView): OrderRef =
-    OrderRef(order.orderNumber.value, hasAccount = order.customer.customerId.isDefined)
+    OrderRef(order.orderNumber.value, order.accessKey.fold(OrderPage.Account)(k => OrderPage.Guest(k.value)))
 
   private def lang(order: OrderView): Language = order.customer.language
 
@@ -127,20 +130,20 @@ final class CustomerNotificationHandler(
       totalGross = order.totals.grandTotalGross,
       currency = order.totals.currency,
       delivery = delivery,
-      payment = payment,
+      payment = payment
     )
 
   private def paymentInfo(order: OrderView)(using Frame): PaymentInfo < Async =
     order.payment.method match
       case PaymentMethod.Card             => PaymentInfo.Card
       case PaymentMethod.InvoiceOnAccount => PaymentInfo.OnAccount(None)
-      case PaymentMethod.BankTransferQR =>
+      case PaymentMethod.BankTransferQR   =>
         checkout
           .generatePaymentInstructions(
             order.orderNumber,
             order.payment.method,
             order.totals.grandTotalGross,
-            order.totals.currency,
+            order.totals.currency
           )
           .map {
             case PaymentInstructions.BankTransferQR(iban, bic, holder, vs, _, _, _) =>
@@ -160,7 +163,7 @@ final class CustomerNotificationHandler(
         courierName(order).map(name =>
           DeliveryInfo.Courier(
             name.getOrElse(serviceId.value),
-            s"${address.street.value}, ${address.postalCode.value} ${address.city.value}",
+            s"${address.street.value}, ${address.postalCode.value} ${address.city.value}"
           )
         )
 
@@ -169,7 +172,9 @@ final class CustomerNotificationHandler(
       case DeliverySelection.ShopPickup(locationId) =>
         val l = lang(order)
         checkout.listAllPickupLocations.map(
-          _.find(_.id.value == locationId.value).map(p => PickupPlace(p.name(l), p.address(l), p.openingHours.map(_(l))))
+          _.find(_.id.value == locationId.value).map(p =>
+            PickupPlace(p.name(l), p.address(l), p.openingHours.map(_(l)))
+          )
         )
       case _: DeliverySelection.Courier => None
 
@@ -196,7 +201,7 @@ object CustomerNotificationHandler:
       notifications: NotificationService,
       orders: OrderService,
       checkout: CheckoutOptionsService,
-      dispatch: DispatchMode,
+      dispatch: DispatchMode
   )(using Frame): Unit < (Sync & Abort[EventBus.HandlerAlreadyRegistered]) =
     val handler = new CustomerNotificationHandler(notifications, orders, checkout, dispatch)
     bus.register(EventHandler[Consumed](name)(handler.handle))
@@ -219,7 +224,7 @@ object CustomerNotificationPolicy:
       case (_, OrderStatus.OnHold(reason))    => always(NotificationContent.OrderOnHold(_, reason.value))
       case (_: OrderStatus.OnHold, _)         => always(NotificationContent.OrderResumed(_))
       case (_, OrderStatus.Accepted)          => always(NotificationContent.OrderAccepted(_))
-      case (_, OrderStatus.ReadyForDispatch) =>
+      case (_, OrderStatus.ReadyForDispatch)  =>
         // Courier orders hear "dispatched" next; only pickups need to know they can come.
         Some((order, ref, lookups) =>
           order.delivery match

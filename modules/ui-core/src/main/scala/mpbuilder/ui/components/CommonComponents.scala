@@ -115,14 +115,14 @@ object CommonComponents:
     case (BindingMethod.CaseBinding, _)              => "Hardcover Case Binding (V8)"
 
   def deliveryFormatLabel(df: DeliveryFormat, lang: Language): String = (df, lang) match
-    case (DeliveryFormat.CutSingles, Language.Cs)      => "Jednotlivě oříznuté kusy"
-    case (DeliveryFormat.CutSingles, _)                => "Cut Singles"
-    case (DeliveryFormat.KissCutSheets, Language.Cs)   => "Archy s násekem (Kiss-Cut)"
-    case (DeliveryFormat.KissCutSheets, _)             => "Kiss-Cut Sheets"
+    case (DeliveryFormat.CutSingles, Language.Cs)       => "Jednotlivě oříznuté kusy"
+    case (DeliveryFormat.CutSingles, _)                 => "Cut Singles"
+    case (DeliveryFormat.KissCutSheets, Language.Cs)    => "Archy s násekem (Kiss-Cut)"
+    case (DeliveryFormat.KissCutSheets, _)              => "Kiss-Cut Sheets"
     case (DeliveryFormat.RollLabels(c, _), Language.Cs) => s"Etikety na roli (dutinka ${c} mm)"
     case (DeliveryFormat.RollLabels(c, _), _)           => s"Roll Labels (${c}mm core)"
-    case (DeliveryFormat.PackedUnits, Language.Cs)     => "Balené kusy"
-    case (DeliveryFormat.PackedUnits, _)               => "Packed Units"
+    case (DeliveryFormat.PackedUnits, Language.Cs)      => "Balené kusy"
+    case (DeliveryFormat.PackedUnits, _)                => "Packed Units"
 
   def materialFamilyLabel(f: MaterialFamily, lang: Language): String = (f, lang) match
     case (MaterialFamily.Paper, Language.Cs)      => "Papír"
@@ -279,7 +279,7 @@ object CommonComponents:
         .border(1.px, bdColor)
         .fontSize(fSz)
         .fontWeight(FontWeight.w700)
-        .lineHeight(1.2),
+        .lineHeight(1.2)
     )
 
   def priorityLabel(p: OrderPriority, lang: Language): String = (p, lang) match
@@ -329,18 +329,18 @@ object CommonComponents:
   def artworkStatusLabel(s: mpbuilder.artwork.ArtworkStatus, lang: Language): String =
     import mpbuilder.artwork.ArtworkStatus
     (s, lang) match
-      case (ArtworkStatus.Uploaded, Language.Cs)            => "Nahráno"
-      case (ArtworkStatus.Uploaded, _)                      => "Uploaded"
-      case (ArtworkStatus.PreflightPassed, Language.Cs)     => "Preflight OK"
-      case (ArtworkStatus.PreflightPassed, _)               => "Preflight Passed"
-      case (ArtworkStatus.PreflightFailed, Language.Cs)     => "Preflight chyby"
-      case (ArtworkStatus.PreflightFailed, _)               => "Preflight Issues"
-      case (ArtworkStatus.ChangesRequested(_), Language.Cs) => "Vyžaduje opravu"
-      case (ArtworkStatus.ChangesRequested(_), _)           => "Re-upload Requested"
+      case (ArtworkStatus.Uploaded, Language.Cs)               => "Nahráno"
+      case (ArtworkStatus.Uploaded, _)                         => "Uploaded"
+      case (ArtworkStatus.PreflightPassed, Language.Cs)        => "Preflight OK"
+      case (ArtworkStatus.PreflightPassed, _)                  => "Preflight Passed"
+      case (ArtworkStatus.PreflightFailed, Language.Cs)        => "Preflight chyby"
+      case (ArtworkStatus.PreflightFailed, _)                  => "Preflight Issues"
+      case (ArtworkStatus.ChangesRequested(_), Language.Cs)    => "Vyžaduje opravu"
+      case (ArtworkStatus.ChangesRequested(_), _)              => "Re-upload Requested"
       case (ArtworkStatus.OperatorApproved(_, _), Language.Cs) => "Schváleno"
-      case (ArtworkStatus.OperatorApproved(_, _), _)        => "Approved"
-      case (ArtworkStatus.Rejected(_), Language.Cs)         => "Zamítnuto"
-      case (ArtworkStatus.Rejected(_), _)                   => "Rejected"
+      case (ArtworkStatus.OperatorApproved(_, _), _)           => "Approved"
+      case (ArtworkStatus.Rejected(_), Language.Cs)            => "Zamítnuto"
+      case (ArtworkStatus.Rejected(_), _)                      => "Rejected"
 
   def artworkStatusBadge(s: mpbuilder.artwork.ArtworkStatus, lang: Language): UI =
     import mpbuilder.artwork.ArtworkStatus
@@ -355,13 +355,13 @@ object CommonComponents:
     *   0: Placed -> 1: Quality Check -> 2: In Production -> 3: Packaged -> 4: Delivery / Completed
     */
   def orderProgressStepper(status: OrderStatus, lang: Language): UI =
-    val isCs = lang == Language.Cs
+    val isCs  = lang == Language.Cs
     val steps = List(
       if isCs then "Objednáno" else "Placed",
       if isCs then "Kontrola dat" else "Quality Check",
       if isCs then "Ve výrobě" else "In Production",
       if isCs then "Zabaleno" else "Packaged",
-      if isCs then "Doručení" else "Delivery",
+      if isCs then "Doručení" else "Delivery"
     )
 
     val (activeStep, isHold, isCancelled, noteOpt) = status match
@@ -378,16 +378,23 @@ object CommonComponents:
     div.style(stackSm.width(100.pct))(
       if isCancelled then
         div.style(
-          Style.padding(8.px, 12.px).rounded(10.px).bg(roseSoft).color(roseInk).border(1.px, roseBorder).fontSize(12.px).fontWeight(FontWeight.w600),
+          Style
+            .padding(8.px, 12.px)
+            .rounded(10.px)
+            .bg(roseSoft)
+            .color(roseInk)
+            .border(1.px, roseBorder)
+            .fontSize(12.px)
+            .fontWeight(FontWeight.w600)
         )(
-          s"✕ ${if isCs then "Objednávka zrušena" else "Order cancelled"}${noteOpt.map(r => s": $r").getOrElse("")}",
+          s"✕ ${if isCs then "Objednávka zrušena" else "Order cancelled"}${noteOpt.map(r => s": $r").getOrElse("")}"
         )
       else
         div.cssClass("mp-stepper")(
           steps.zipWithIndex.map { case (lbl, idx) =>
             val done   = isFullyComplete || idx < activeStep
             val active = !isFullyComplete && idx == activeStep
-            val dotBg =
+            val dotBg  =
               if done then emerald
               else if active && isHold then amber
               else if active then brand
@@ -411,13 +418,15 @@ object CommonComponents:
 
             div.cssClass("mp-stepper-step")(
               div.style(
-                Style.row.align(Alignment.center).justify(Justification.center).width(100.pct),
+                Style.row.align(Alignment.center).justify(Justification.center).width(100.pct)
               )(
                 div.style(
                   Style
                     .flexGrow(1.0)
                     .height(2.px)
-                    .bg(if idx == 0 then Color.transparent else if idx <= activeStep || isFullyComplete then emerald else Palette.border),
+                    .bg(if idx == 0 then Color.transparent
+                    else if idx <= activeStep || isFullyComplete then emerald
+                    else Palette.border)
                 ),
                 div.style(
                   Style.row
@@ -431,28 +440,41 @@ object CommonComponents:
                     .border(2.px, dotBorder)
                     .fontSize(11.px)
                     .fontWeight(FontWeight.w800)
-                    .flexShrink(0.0),
+                    .flexShrink(0.0)
                 )(dotSymbol),
                 div.style(
                   Style
                     .flexGrow(1.0)
                     .height(2.px)
-                    .bg(if idx == steps.size - 1 then Color.transparent else if idx < activeStep || isFullyComplete then emerald else Palette.border),
-                ),
+                    .bg(if idx == steps.size - 1 then Color.transparent
+                    else if idx < activeStep || isFullyComplete then emerald
+                    else Palette.border)
+                )
               ),
               span(lbl).style(
-                Style.fontSize(11.px).fontWeight(if active || done then FontWeight.w700 else FontWeight.w500).color(textColor),
-              ),
+                Style
+                  .fontSize(11.px)
+                  .fontWeight(if active || done then FontWeight.w700 else FontWeight.w500)
+                  .color(textColor)
+              )
             )
           }*
-        ),
+        )
+      ,
       if isHold then
         div.style(
-          Style.padding(6.px, 10.px).rounded(8.px).bg(amberSoft).color(amberInk).border(1.px, amberBorder).fontSize(12.px).fontWeight(FontWeight.w600),
+          Style
+            .padding(6.px, 10.px)
+            .rounded(8.px)
+            .bg(amberSoft)
+            .color(amberInk)
+            .border(1.px, amberBorder)
+            .fontSize(12.px)
+            .fontWeight(FontWeight.w600)
         )(
-          s"⏸ ${if isCs then "Pozastaveno" else "On hold"}${noteOpt.map(r => s": $r").getOrElse("")}",
+          s"⏸ ${if isCs then "Pozastaveno" else "On hold"}${noteOpt.map(r => s": $r").getOrElse("")}"
         )
-      else UI.empty,
+      else UI.empty
     )
 
   // ── UI Badges & Alerts ─────────────────────────────────────────────────────
@@ -478,7 +500,7 @@ object CommonComponents:
         .border(1.px, bdColor)
         .fontSize(12.px)
         .fontWeight(FontWeight.w600)
-        .lineHeight(1.2),
+        .lineHeight(1.2)
     )
 
   def reactiveBadge(text: Signal[String], tone: BadgeTone = BadgeTone.Neutral): UI =
@@ -499,7 +521,7 @@ object CommonComponents:
         .border(1.px, bdColor)
         .fontSize(12.px)
         .fontWeight(FontWeight.w600)
-        .lineHeight(1.2),
+        .lineHeight(1.2)
     )
 
   def alertBanner(tone: BadgeTone, title: UI, lines: List[String]): UI =
@@ -516,10 +538,10 @@ object CommonComponents:
         .bg(bgColor)
         .color(fgColor)
         .border(1.px, bdColor)
-        .fontSize(13.px),
+        .fontSize(13.px)
     )(
       div.style(Style.fontWeight(FontWeight.w700))(title),
-      UI.fragment(lines.map(msg => div.style(Style.lineHeight(1.4))(s"• $msg"))*),
+      UI.fragment(lines.map(msg => div.style(Style.lineHeight(1.4))(s"• $msg"))*)
     )
 
   // ── Catalog Group Glyphs ───────────────────────────────────────────────────
@@ -551,7 +573,7 @@ object CommonComponents:
         .rounded((size * 0.3).toInt.px)
         .bg(soft)
         .color(accent)
-        .flexShrink(0.0),
+        .flexShrink(0.0)
     )(Icons(groupGlyph(group), (size * 0.5).toInt))
 
   // ── Pluralization ──────────────────────────────────────────────────────────
@@ -600,13 +622,17 @@ object CommonComponents:
       .fill(Svg.Paint.Color(Color.hex("#0F172A").getOrElse(Color.black)))
 
     div.style(
-      Style.padding(10.px)
+      Style
+        .padding(10.px)
         .bg(Color.white)
         .border(1.px, Palette.border)
         .rounded(12.px)
-        .display(Display.inlineFlex),
+        .display(Display.inlineFlex)
     )(
-      Svg.svg.width(sizePx).height(sizePx).viewBox(Svg.ViewBox(0, 0, sizePx, sizePx))(
-        (Svg.rect.x(0).y(0).width(sizePx).height(sizePx).fill(Svg.Paint.Color(Color.white)) +: rects)*
-      ),
+      Svg.svg
+        .width(sizePx)
+        .height(sizePx)
+        .viewBox(Svg.ViewBox(0, 0, sizePx, sizePx))(
+          (Svg.rect.x(0).y(0).width(sizePx).height(sizePx).fill(Svg.Paint.Color(Color.white)) +: rects)*
+        )
     )

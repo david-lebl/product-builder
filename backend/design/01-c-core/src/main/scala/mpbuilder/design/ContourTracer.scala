@@ -9,7 +9,7 @@ final case class AlphaMask(
     /** Row-major alpha bytes (`0..255`, unsigned) of length `width * height`. */
     alpha: Array[Byte],
     /** Physical rectangle covered by this mask in mm (trim-box coordinates). */
-    boundsMm: Rect,
+    boundsMm: Rect
 )
 
 /** Parameters for automatic die-cut contour tracing. */
@@ -25,7 +25,7 @@ final case class TraceOptions(
     /** Minimum alpha (`0..255`) considered opaque foreground. */
     alphaThreshold: Int = 16,
     /** Minimum enclosed loop area (mm²) kept; smaller noise specks are discarded. */
-    minLoopAreaMm2: Double = 2.0,
+    minLoopAreaMm2: Double = 2.0
 ) derives CanEqual
 
 /** Result of tracing an [[AlphaMask]] into a smooth closed [[VectorPath]]. */
@@ -36,7 +36,7 @@ final case class TraceResult(
     /** Number of retained inner cutout holes. */
     holeCount: Int,
     /** `true` when the source mask contained transparent pixels (not a solid opaque rectangle). */
-    hasTransparency: Boolean,
+    hasTransparency: Boolean
 ) derives CanEqual
 
 /** Precomputed padded Euclidean distance field for a raster mask.
@@ -53,7 +53,7 @@ final case class CachedDistanceField(
     boundsMm: Rect,
     distToForeground: Array[Double],
     hasOpaque: Boolean,
-    hasTransparency: Boolean,
+    hasTransparency: Boolean
 )
 
 /** Pure-Scala automatic die-cut contour tracer (JVM + Scala.js, zero external dependencies).
@@ -80,20 +80,30 @@ object ContourTracer:
   def buildDistanceField(
       mask: AlphaMask,
       maxExpandMm: Double = 12.0,
-      alphaThreshold: Int = 16,
+      alphaThreshold: Int = 16
   ): CachedDistanceField =
     val w = mask.width
     val h = mask.height
     if w <= 0 || h <= 0 || mask.alpha.length < w * h || mask.boundsMm.width <= 0 || mask.boundsMm.height <= 0 then
-      CachedDistanceField(0, 0, 0, 1.0, 1.0, mask.boundsMm, Array.emptyDoubleArray, hasOpaque = false, hasTransparency = false)
+      CachedDistanceField(
+        0,
+        0,
+        0,
+        1.0,
+        1.0,
+        mask.boundsMm,
+        Array.emptyDoubleArray,
+        hasOpaque = false,
+        hasTransparency = false
+      )
     else
-      val pxPerMmX = w.toDouble / mask.boundsMm.width
-      val pxPerMmY = h.toDouble / mask.boundsMm.height
-      val pxPerMm  = math.max(pxPerMmX, pxPerMmY)
-      val padPx    = math.ceil(math.max(0.0, maxExpandMm) * pxPerMm).toInt + 3
-      val pw       = w + 2 * padPx
-      val ph       = h + 2 * padPx
-      val fg       = new Array[Boolean](pw * ph)
+      val pxPerMmX    = w.toDouble / mask.boundsMm.width
+      val pxPerMmY    = h.toDouble / mask.boundsMm.height
+      val pxPerMm     = math.max(pxPerMmX, pxPerMmY)
+      val padPx       = math.ceil(math.max(0.0, maxExpandMm) * pxPerMm).toInt + 3
+      val pw          = w + 2 * padPx
+      val ph          = h + 2 * padPx
+      val fg          = new Array[Boolean](pw * ph)
       var opaqueCount = 0
       var y           = 0
       while y < h do
@@ -110,7 +120,7 @@ object ContourTracer:
       val total           = w * h
       val hasOpaque       = opaqueCount > 0
       val hasTransparency = opaqueCount < total
-      val dist = if hasOpaque then edt2d(fg, pw, ph) else Array.fill(pw * ph)(Inf)
+      val dist            = if hasOpaque then edt2d(fg, pw, ph) else Array.fill(pw * ph)(Inf)
       CachedDistanceField(pw, ph, padPx, pxPerMmX, pxPerMmY, mask.boundsMm, dist, hasOpaque, hasTransparency)
 
   /** Traces contours from a precomputed [[CachedDistanceField]]. */
@@ -166,14 +176,16 @@ object ContourTracer:
 
       val rawLoopsPx = marchingSquares(scalar, pw, ph)
       // Convert pixel-center coordinates back to mm (trim-box origin) and filter small noise loops.
-      val loopsMm = rawLoopsPx.map { loop =>
-        loop.map { p =>
-          Point(
-            field.boundsMm.x + (p.x - field.padPx + 0.5) / field.pxPerMmX,
-            field.boundsMm.y + (p.y - field.padPx + 0.5) / field.pxPerMmY,
-          )
+      val loopsMm = rawLoopsPx
+        .map { loop =>
+          loop.map { p =>
+            Point(
+              field.boundsMm.x + (p.x - field.padPx + 0.5) / field.pxPerMmX,
+              field.boundsMm.y + (p.y - field.padPx + 0.5) / field.pxPerMmY
+            )
+          }
         }
-      }.filter(pts => pts.size >= 3 && math.abs(CutGeometry.signedArea(pts)) >= math.max(0.0, opts.minLoopAreaMm2))
+        .filter(pts => pts.size >= 3 && math.abs(CutGeometry.signedArea(pts)) >= math.max(0.0, opts.minLoopAreaMm2))
 
       // Classify outer islands vs. inner holes by nesting depth.
       val classified = loopsMm.indices.map { i =>
@@ -191,7 +203,7 @@ object ContourTracer:
         path = VectorPath(contours),
         islandCount = outers.size,
         holeCount = holes.size,
-        hasTransparency = field.hasTransparency,
+        hasTransparency = field.hasTransparency
       )
 
   // ── 2D Euclidean Distance Transform (Felzenszwalb & Huttenlocher) ────────
@@ -304,10 +316,10 @@ object ContourTracer:
 
           // Directed segments keep the inside (positive) on the right (CW in Y-down coordinates).
           code match
-            case 1  => segs += Seg(bottom, left)
-            case 2  => segs += Seg(right, bottom)
-            case 3  => segs += Seg(right, left)
-            case 4  => segs += Seg(top, right)
+            case 1 => segs += Seg(bottom, left)
+            case 2 => segs += Seg(right, bottom)
+            case 3 => segs += Seg(right, left)
+            case 4 => segs += Seg(top, right)
             case 5 =>
               val center = (v0 + v1 + v2 + v3) * 0.25
               if center >= 0.0 then
@@ -399,8 +411,8 @@ object ContourTracer:
           maxD2 = d2
           farIdx = i
         i += 1
-      val half1 = rdpOpen(pts.slice(0, farIdx + 1), epsilon)
-      val half2 = rdpOpen(pts.slice(farIdx, n) :+ pts(0), epsilon)
+      val half1  = rdpOpen(pts.slice(0, farIdx + 1), epsilon)
+      val half2  = rdpOpen(pts.slice(farIdx, n) :+ pts(0), epsilon)
       val merged = half1.dropRight(1) ++ half2.dropRight(1)
       if merged.size >= 3 then merged else pts.take(3)
 
@@ -440,7 +452,7 @@ object ContourTracer:
     val n = pts.size
     if n < 3 then VectorContour(Point(0, 0), Vector.empty)
     else
-      def r3(v: Double): Double       = math.round(v * 1000.0) / 1000.0
+      def r3(v: Double): Double           = math.round(v * 1000.0) / 1000.0
       def pt(x: Double, y: Double): Point = Point(r3(x), r3(y))
 
       // Detect sharp corners so rectangular / geometric shapes keep crisp vertices.
@@ -467,7 +479,7 @@ object ContourTracer:
         val p3 = pts((i + 2) % n)
         if isSharp(i) && isSharp((i + 1) % n) then PathSegment.LineTo(pt(p2.x, p2.y))
         else
-          val edgeLen = math.hypot(p2.x - p1.x, p2.y - p1.y)
+          val edgeLen   = math.hypot(p2.x - p1.x, p2.y - p1.y)
           val maxHandle = edgeLen * 0.35
 
           val (t1x, t1y) =
@@ -481,7 +493,7 @@ object ContourTracer:
           PathSegment.CubicTo(
             pt(p1.x + t1x, p1.y + t1y),
             pt(p2.x - t2x, p2.y - t2y),
-            pt(p2.x, p2.y),
+            pt(p2.x, p2.y)
           )
       }
       VectorContour(pt(pts.head.x, pts.head.y), segs)

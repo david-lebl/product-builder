@@ -26,7 +26,7 @@ object SqlColumns:
       (a, w) => base.write(encode(a), w),
       r =>
         val raw = read(r)
-        decode(raw).fold(errs => corrupt(typeName, raw, errs.toList), identity),
+        decode(raw).fold(errs => corrupt(typeName, raw, errs.toList), identity)
     )
 
   /** A `TEXT` column decoded through a validating constructor. */
@@ -34,7 +34,9 @@ object SqlColumns:
     via(SqlSchema.string, _.string(), typeName)(decode)(encode)
 
   /** A `NUMERIC` column decoded through a validating constructor. */
-  def numeric[A](typeName: String)(decode: BigDecimal => Validation[String, A])(encode: A => BigDecimal): SqlSchema.Column[A] =
+  def numeric[A](typeName: String)(decode: BigDecimal => Validation[String, A])(
+      encode: A => BigDecimal
+  ): SqlSchema.Column[A] =
     via(SqlSchema.bigDecimal, _.bigDecimal(), typeName)(decode)(encode)
 
   /** An `INT` column decoded through a validating constructor. */
@@ -50,20 +52,23 @@ object SqlColumns:
 object SharedColumns:
   import SqlColumns.*
 
-  given SqlSchema.Column[CustomerId]     = text("CustomerId")(CustomerId(_))(_.value)
-  given SqlSchema.Column[OrderId]        = text("OrderId")(OrderId(_))(_.value)
-  given SqlSchema.Column[ArtworkId]      = text("ArtworkId")(ArtworkId(_))(_.value)
-  given SqlSchema.Column[EmployeeId]     = text("EmployeeId")(EmployeeId(_))(_.value)
-  given SqlSchema.Column[ComponentKey]   = text("ComponentKey")(ComponentKey(_))(_.value)
-  given SqlSchema.Column[QuoteId]        = text("QuoteId")(QuoteId(_))(_.value)
-  given SqlSchema.Column[PricelistId]    = text("PricelistId")(PricelistId(_))(_.value)
-  given SqlSchema.Column[DiscountCodeId] = text("DiscountCodeId")(DiscountCodeId(_))(_.value)
+  given SqlSchema.Column[CustomerId]       = text("CustomerId")(CustomerId(_))(_.value)
+  given SqlSchema.Column[OrderId]          = text("OrderId")(OrderId(_))(_.value)
+  given SqlSchema.Column[ArtworkId]        = text("ArtworkId")(ArtworkId(_))(_.value)
+  given SqlSchema.Column[DesignId]         = text("DesignId")(DesignId(_))(_.value)
+  given SqlSchema.Column[DesignSnapshotId] = text("DesignSnapshotId")(DesignSnapshotId(_))(_.value)
+  given SqlSchema.Column[EmployeeId]       = text("EmployeeId")(EmployeeId(_))(_.value)
+  given SqlSchema.Column[ComponentKey]     = text("ComponentKey")(ComponentKey(_))(_.value)
+  given SqlSchema.Column[QuoteId]          = text("QuoteId")(QuoteId(_))(_.value)
+  given SqlSchema.Column[PricelistId]      = text("PricelistId")(PricelistId(_))(_.value)
+  given SqlSchema.Column[DiscountCodeId]   = text("DiscountCodeId")(DiscountCodeId(_))(_.value)
 
   given SqlSchema.Column[NonEmptyString] = text("NonEmptyString")(NonEmptyString(_))(_.value)
   given SqlSchema.Column[EmailAddress]   = text("EmailAddress")(EmailAddress(_))(_.value)
   given SqlSchema.Column[Version]        = text("Version")(Version(_))(_.value)
 
-  given SqlSchema.Column[Money]         = SqlSchema.of[Money]((m, w) => SqlSchema.bigDecimal.write(m.value, w), r => Money(r.bigDecimal()))
+  given SqlSchema.Column[Money] =
+    SqlSchema.of[Money]((m, w) => SqlSchema.bigDecimal.write(m.value, w), r => Money(r.bigDecimal()))
   given SqlSchema.Column[TaxRate]       = numeric("TaxRate")(TaxRate(_))(_.value)
   given SqlSchema.Column[Percentage]    = numeric("Percentage")(Percentage(_))(_.value)
   given SqlSchema.Column[PositiveMm]    = numeric("PositiveMm")(PositiveMm(_))(_.value)

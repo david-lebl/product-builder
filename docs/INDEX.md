@@ -21,6 +21,8 @@ Core feature specifications — stable documents describing *what* the system do
 | [cart-line-editing.md](cart-line-editing.md) | Editing cart lines in place, copying a line as an alternative (artwork copied), adding missing artwork from the cart/checkout — rules, BFF operations and UX |
 | [company-registry-autofill.md](company-registry-autofill.md) | Czech IČO / DIČ validation and ARES company autofill — rules, `CompanyRegistry` port, endpoints, per-runtime wiring, form UX and the backend-vs-frontend decision |
 | [backoffice-customer-management.md](backoffice-customer-management.md) | Backoffice customer list, registration form, and customer detail (header actions, KPI tiles, Profile / Pricing & Terms / Orders / Artworks / Activity tabs) |
+| [ui-loading-indicators.md](ui-loading-indicators.md) | Global network progress bar (in-flight request counter, 150 ms delay, a11y, reduced motion) and skeleton placeholders for quotes / price matrices; per-preset rendering on product detail |
+| [guest-order-link.md](guest-order-link.md) | Guest order link — private per-order `#/order/<key>` page from order e-mails (view, pay, upload / revise artwork), why not grouping by e-mail, `OrderAccess` API and `X-Order-Key` routes |
 
 ## 🔬 Analysis & Research
 
@@ -28,8 +30,10 @@ Research documents, gap analyses, and architecture decisions — context for *wh
 
 | Document | Description |
 |----------|-------------|
+| [analysis/storefront-js-bundle-size.md](analysis/storefront-js-bundle-size.md) | Storefront Scala.js bundle size profile (22.72 MB raw / 3.56 MB gzip / 2.11 MB zstd baseline) and 3-PR optimization plan: exclude CLDR/TZDB, split Backoffice, split prod HTTP vs. static demo entrypoints |
 | [analysis/saas-multitenancy-and-call-context.md](analysis/saas-multitenancy-and-call-context.md) | SaaS & multi-tenancy architecture: single-tenant vs. shared multi-tenant models, `Env[CallContext(tenantId, actor)]` for RBAC & DB audit, `kyo.Local` ambient transactions, PostgreSQL RLS, and phased rollout timeline |
 | [analysis/artwork-storage-limits.md](analysis/artwork-storage-limits.md) | Artwork storage abuse prevention (phase 0 implemented): upload/download flow, security defects (public blobs, XSS via MIME, draft IDORs), size/type limits, quotas, retention per order state, blob ledger, sweeper & phased rollout |
+| [analysis/artwork-upload-streaming.md](analysis/artwork-upload-streaming.md) | Streaming artwork uploads (analysis): replace base64 JSON with staged raw-body uploads, XHR progress, streaming Local/GCS blob storage, direct-to-GCS signed URLs, download streaming & authorization |
 | [analysis/order-line-production-notes.md](analysis/order-line-production-notes.md) | Customer production instructions per order line vs. a customer ↔ backoffice conversation: decision (dedicated field now, one order-level thread later) and resulting model |
 | [analysis/visual-editor-architecture.md](analysis/visual-editor-architecture.md) | Design Studio (visual editor): document model in mm/pt, shared SVG renderer, local-first IndexedDB storage, server sync & asset upload design, print-PDF pipeline, iframe embedding & bundle-size measurements |
 | [analysis/sticker-die-cut-and-pdf.md](analysis/sticker-die-cut-and-pdf.md) | Design Studio die-cut & kiss-cut stickers: parametric shapes, pure-Scala auto-contour tracing from transparent images, material & 3D preview, frontend vs. backend split, and 3-stage CMYK + spot-color PDF/X-4 pipeline |
@@ -67,9 +71,10 @@ How-to guides for developers working with the codebase.
 | [ui-guide.md](ui-guide.md) | Build, run, and test instructions (Mill) |
 | [../HOW_TO_RUN.md](../HOW_TO_RUN.md) | Local development script (`scripts/dev.scala`) for frontend, backend, and PostgreSQL combinations |
 | [ui-design-system.md](ui-design-system.md) | UI design system — theme tokens, light/dark/system mode, icons, shared controls, responsive rules |
-| [running-the-platform.md](running-the-platform.md) | How to run the API server (`--storage=memory\|postgres`), demo logins, pointing the SPAs/calculator at it, server options, and tests |
-| [staging-deployment.md](staging-deployment.md) | Staging deployment guide — Dockerfiles, Caddy reverse proxy, GHCR CI/CD (`develop` → staging, `main` → prod), and Docker Compose behind Cloudflare Tunnel & Access (GCP VM + On-Prem) |
-| [backend-persistence-and-http-api.md](backend-persistence-and-http-api.md) | PostgreSQL persistence (kyo-sql, schema per context, migration runner), kyo-http API (OpenAPI & Swagger), `--storage=memory\|postgres`, HTTP client wiring (`window.__API_BASE_URL__`), artwork `BlobStorage`, and Kyo coding conventions |
+| [running-the-platform.md](running-the-platform.md) | How to run the API server (dev `MemoryMain` / `DevPostgresMain`, prod `ProdMain`), env-var configuration, demo logins, pointing the SPAs/calculator at it, server options, and tests |
+| [staging-deployment.md](../deploy/staging/staging-deployment.md) | Staging deployment guide — Dockerfiles, Caddy reverse proxy, GHCR CI/CD (`develop` → staging, `main` → prod), and Docker Compose behind Cloudflare Tunnel & Access (GCP VM + On-Prem) |
+| [backend-persistence-and-http-api.md](backend-persistence-and-http-api.md) | PostgreSQL persistence (kyo-sql, schema per context, migration runner), kyo-http API (OpenAPI & Swagger), prod/dev entrypoints, HTTP client wiring (`window.__API_BASE_URL__`), artwork `BlobStorage`, and Kyo coding conventions |
+| [backend-persistence-and-http-api.md](backend-persistence-and-http-api.md) | PostgreSQL persistence (kyo-sql, schema per context, migration runner, in-memory configuration caches), kyo-http API (OpenAPI & Swagger), `--storage=memory\|postgres`, HTTP client wiring (`window.__API_BASE_URL__`), artwork `BlobStorage`, and Kyo coding conventions |
 | [adding-new-product-guide.md](adding-new-product-guide.md) | Step-by-step guide for adding new products to the catalog |
 | [../CLAUDE.md](../CLAUDE.md) | AI assistant guidance — architecture, build commands, coding conventions |
 
@@ -93,6 +98,13 @@ Session-by-session work logs documenting what was done, decisions made, and issu
 
 | Document | Description |
 |----------|-------------|
+| [changelog/2026-12-08-guest-order-link.md](changelog/2026-12-08-guest-order-link.md) | Feature — guest orders followed through a private per-order link: `OrderAccessKey`, `OrderAccess` facade API, `/order-link` routes, e-mail links, `#/order/<key>` page |
+| [changelog/2026-12-06-env-config-split-mains.md](changelog/2026-12-06-env-config-split-mains.md) | Refactoring — separate prod (`backend.app`, no `sample`) and dev (`backend.app-dev`) entrypoints, env-only typed config via `EnvReader` + `ConfigReaders` |
+| [changelog/2026-12-06-storefront-nonblocking-navigation.md](changelog/2026-12-06-storefront-nonblocking-navigation.md) | Bugfix — storefront event handlers no longer await network I/O (Kyo UI single event drain); loads observe state via `Loaders` (`Signal.observe` + scoped `Fiber.init`), concurrent per-preset quotes & matrices |
+| [changelog/2026-12-06-backend-price-matrix-performance.md](changelog/2026-12-06-backend-price-matrix-performance.md) | Refactoring — in-memory caching of catalog/pricing configuration documents (invalidated on write), parallel price-matrix rows; matrix 96 → 1 DB round trip |
+| [changelog/2026-12-06-fast-first-paint.md](changelog/2026-12-06-fast-first-paint.md) | Feature — static EN/CS boot splash in every SPA, non-blocking web font, concurrent boot round-trips, staff data deferred until #/admin |
+| [changelog/2026-12-06-ui-loading-indicators.md](changelog/2026-12-06-ui-loading-indicators.md) | Feature — global network progress bar (in-flight counter in the HTTP client) and skeleton placeholders for quotes / price matrices; per-preset rendering on product detail |
+| [changelog/2026-12-07-streaming-artwork-uploads.md](changelog/2026-12-07-streaming-artwork-uploads.md) | Feature — staged artwork uploads: streaming `BlobStorage` + `ContentIngest` verification, part-based raw PUTs with XHR progress, keys instead of URLs, direct-to-store ready |
 | [changelog/2026-12-02-cart-line-edit-ui.md](changelog/2026-12-02-cart-line-edit-ui.md) | Feature — cart drawer Edit / Copy as alternative / Add artwork, configurator edit & copy modes, add missing artwork from checkout |
 | [changelog/2026-12-02-cart-line-edit-backend.md](changelog/2026-12-02-cart-line-edit-backend.md) | Feature — cart lines re-open as their exact configuration, update in place, copy as an alternative with copied artwork; structured `InkSnapshot` |
 | [changelog/2026-12-02-ares-company-autofill-ui.md](changelog/2026-12-02-ares-company-autofill-ui.md) | Feature — IČO-first company forms with ARES autofill (checkout *Buying as* switch, backoffice create/profile), browser ARES in the static demo |

@@ -60,7 +60,9 @@ object MaterialSearch:
       List(s"${pw.gsm}g", s"${pw.gsm}gsm", s"${pw.gsm} g/m2", "gsm", "g/m2")
     case MaterialWeight.Thickness(mm, dens) =>
       val mmStr = mm.value.bigDecimal.stripTrailingZeros.toPlainString
-      List(s"${mmStr}mm", s"$mmStr mm") ++ dens.toList.flatMap(d => List(s"${d.gsm}g", s"${d.gsm}gsm", s"${d.gsm} g/m2"))
+      List(s"${mmStr}mm", s"$mmStr mm") ++ dens.toList.flatMap(d =>
+        List(s"${d.gsm}g", s"${d.gsm}gsm", s"${d.gsm} g/m2")
+      )
     case MaterialWeight.UnitWeight(g) =>
       List(s"${g.value.bigDecimal.stripTrailingZeros.toPlainString} g")
 
@@ -90,9 +92,9 @@ object MaterialSearch:
     materials.sortBy(m => (m.family.ordinal, m.surfaceCoating.ordinal, weightSortKey(m.weight), m.name(lang)))
 
   private def weightSortKey(w: MaterialWeight): BigDecimal = w match
-    case MaterialWeight.Grammage(pw)       => BigDecimal(pw.gsm)
-    case MaterialWeight.Thickness(mm, _)   => mm.value * 1000
-    case MaterialWeight.UnitWeight(g)      => g.value
+    case MaterialWeight.Grammage(pw)     => BigDecimal(pw.gsm)
+    case MaterialWeight.Thickness(mm, _) => mm.value * 1000
+    case MaterialWeight.UnitWeight(g)    => g.value
 
   def search(materials: List[Material], query: String, lang: Language): List[Material] =
     val terms = parse(query)

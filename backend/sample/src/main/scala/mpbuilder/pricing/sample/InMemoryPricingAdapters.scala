@@ -9,7 +9,7 @@ import kyo.*
   * (e.g. toggling between unit-based and SRA3 sheet-based CZK pricelist in a UI showcase).
   */
 final class InMemoryPricelistRepository(
-    ref: AtomicRef[Map[Currency, Pricelist]],
+    ref: AtomicRef[Map[Currency, Pricelist]]
 ) extends PricelistRepository:
 
   override def findActive(currency: Currency): Pricelist < (Async & Abort[PricingError.PricelistNotFound]) =
@@ -25,7 +25,7 @@ final class InMemoryPricelistRepository(
     save(pricelist)
 
 final class InMemoryCustomerAgreementRepository(
-    ref: AtomicRef[List[CustomerPriceAgreement]],
+    ref: AtomicRef[List[CustomerPriceAgreement]]
 ) extends CustomerAgreementRepository:
 
   override def findForCustomer(customerId: CustomerId, currency: Currency): Option[CustomerPriceAgreement] < Async =
@@ -38,7 +38,9 @@ final class InMemoryCustomerAgreementRepository(
     ref.get
 
   override def save(agreement: CustomerPriceAgreement): Unit < Async =
-    ref.update(list => list.filterNot(a => a.target == agreement.target && a.currency == agreement.currency) :+ agreement)
+    ref.update(list =>
+      list.filterNot(a => a.target == agreement.target && a.currency == agreement.currency) :+ agreement
+    )
 
   override def delete(target: AgreementTarget, currency: Currency): Unit < Async =
     ref.update(_.filterNot(a => a.target == target && a.currency == currency))
@@ -47,7 +49,7 @@ final class InMemoryCustomerAgreementRepository(
     save(agreement)
 
 final class InMemoryPromoCodeRepository(
-    ref: AtomicRef[Map[String, PromoCode]],
+    ref: AtomicRef[Map[String, PromoCode]]
 ) extends PromoCodeRepository:
 
   override def findByCode(code: String): Option[PromoCode] < Async =
@@ -60,7 +62,7 @@ final class InMemoryPromoCodeRepository(
     ref.update { m =>
       m.map { case (k, promo) =>
         if promo.id == codeId then
-          k -> promo.copy(constraints = promo.constraints.copy(currentUses = promo.constraints.currentUses + 1))
+          k    -> promo.copy(constraints = promo.constraints.copy(currentUses = promo.constraints.currentUses + 1))
         else k -> promo
       }
     }
@@ -75,7 +77,7 @@ final class InMemoryPromoCodeRepository(
     ref.update(_.filterNot { case (_, p) => p.id == id })
 
 final class InMemoryCostSheetRepository(
-    ref: AtomicRef[Map[Currency, ProductionCostSheet]],
+    ref: AtomicRef[Map[Currency, ProductionCostSheet]]
 ) extends CostSheetRepository:
 
   override def findActive(currency: Currency): Option[ProductionCostSheet] < Async =
@@ -88,7 +90,7 @@ final class InMemoryCostSheetRepository(
     ref.update(_ + (sheet.currency -> sheet))
 
 final class StaticShopCapacityPort(
-    ref: AtomicRef[DynamicPricingContext],
+    ref: AtomicRef[DynamicPricingContext]
 ) extends ShopCapacityPort:
 
   override def currentPricingContext: DynamicPricingContext < Async = ref.get
@@ -99,7 +101,7 @@ final class StaticShopCapacityPort(
   * into the `private[pricing]` `ShopCapacityPort`.
   */
 final class LiveShopCapacityPort(
-    fetch: => DynamicPricingContext < Async,
+    fetch: => DynamicPricingContext < Async
 ) extends ShopCapacityPort:
   override def currentPricingContext: DynamicPricingContext < Async = fetch
 
@@ -111,34 +113,34 @@ object PricingSampleWiring:
   def defaultPricelists(useSheetCzk: Boolean = true): Map[Currency, Pricelist] =
     Map(
       Currency.USD -> SamplePricelist.pricelistUsd,
-      Currency.CZK -> (if useSheetCzk then SamplePricelist.pricelistCzkSheet else SamplePricelist.pricelistCzk),
+      Currency.CZK -> (if useSheetCzk then SamplePricelist.pricelistCzkSheet else SamplePricelist.pricelistCzk)
     )
 
   def pricelistRepository(
-      pricelists: Map[Currency, Pricelist] = defaultPricelists(),
+      pricelists: Map[Currency, Pricelist] = defaultPricelists()
   ): InMemoryPricelistRepository < Sync =
     AtomicRef.init(pricelists).map(new InMemoryPricelistRepository(_))
 
   def agreementRepository(
-      agreements: List[CustomerPriceAgreement] = SampleAgreements.all,
+      agreements: List[CustomerPriceAgreement] = SampleAgreements.all
   ): InMemoryCustomerAgreementRepository < Sync =
     AtomicRef.init(agreements).map(new InMemoryCustomerAgreementRepository(_))
 
   def promoRepository(
-      promos: List[PromoCode] = SamplePromoCodes.all,
+      promos: List[PromoCode] = SamplePromoCodes.all
   ): InMemoryPromoCodeRepository < Sync =
     AtomicRef.init(promos.map(p => p.code.value.trim.toUpperCase -> p).toMap).map(new InMemoryPromoCodeRepository(_))
 
   def costSheetRepository(
       sheets: Map[Currency, ProductionCostSheet] = Map(
         Currency.USD -> SampleCostSheets.costSheetUsd,
-        Currency.CZK -> SampleCostSheets.costSheetCzk,
-      ),
+        Currency.CZK -> SampleCostSheets.costSheetCzk
+      )
   ): InMemoryCostSheetRepository < Sync =
     AtomicRef.init(sheets).map(new InMemoryCostSheetRepository(_))
 
   def staticCapacity(
-      ctx: DynamicPricingContext = DynamicPricingContext.default,
+      ctx: DynamicPricingContext = DynamicPricingContext.default
   ): StaticShopCapacityPort < Sync =
     AtomicRef.init(ctx).map(new StaticShopCapacityPort(_))
 
@@ -146,7 +148,7 @@ object PricingSampleWiring:
   def service(
       eventBus: EventBus,
       useSheetCzk: Boolean = true,
-      capacityContext: DynamicPricingContext = DynamicPricingContext.default,
+      capacityContext: DynamicPricingContext = DynamicPricingContext.default
   ): PricingService < Sync =
     staticCapacity(capacityContext).map(withCapacity(eventBus, _, useSheetCzk))
 
@@ -156,11 +158,12 @@ object PricingSampleWiring:
   def serviceWithLiveCapacity(
       eventBus: EventBus,
       fetch: => DynamicPricingContext < Async,
-      useSheetCzk: Boolean = true,
+      useSheetCzk: Boolean = true
   ): PricingService < Sync =
     withCapacity(eventBus, new LiveShopCapacityPort(fetch), useSheetCzk)
 
-  private def withCapacity(eventBus: EventBus, capacity: ShopCapacityPort, useSheetCzk: Boolean): PricingService < Sync =
+  private def withCapacity(eventBus: EventBus, capacity: ShopCapacityPort, useSheetCzk: Boolean): PricingService <
+    Sync =
     for
       pricelists <- pricelistRepository(defaultPricelists(useSheetCzk))
       agreements <- agreementRepository()

@@ -3,6 +3,7 @@ package mpbuilder.backoffice
 import mpbuilder.artwork.*
 import mpbuilder.catalog.*
 import mpbuilder.customers.*
+import mpbuilder.design.DesignError
 import mpbuilder.identity.*
 import mpbuilder.ordering.*
 import mpbuilder.pricing.*
@@ -11,21 +12,20 @@ import mpbuilder.shared.*
 // ── Errors ───────────────────────────────────────────────────────────────────
 
 enum BackofficeError(val message: String):
-  case Unauthenticated(reason: String = "Authentication required")
-      extends BackofficeError(reason)
+  case Unauthenticated(reason: String = "Authentication required") extends BackofficeError(reason)
   case Forbidden(requiredRoles: Set[EmployeeRole], actualRoles: Set[EmployeeRole])
       extends BackofficeError(
         s"Access denied: requires one of [${requiredRoles.mkString(", ")}], " +
           s"but caller has [${actualRoles.mkString(", ")}]"
       )
-  case NotAnEmployeeSession
-      extends BackofficeError("Backoffice requires an employee account")
+  case NotAnEmployeeSession                  extends BackofficeError("Backoffice requires an employee account")
   case CatalogFailure(error: CatalogError)   extends BackofficeError(error.message)
   case PricingFailure(error: PricingError)   extends BackofficeError(error.message)
   case CustomerFailure(error: CustomerError) extends BackofficeError(error.message)
   case IdentityFailure(error: IdentityError) extends BackofficeError(error.message)
   case OrderFailure(error: OrderError)       extends BackofficeError(error.message)
   case ArtworkFailure(error: ArtworkError)   extends BackofficeError(error.message)
+  case DesignFailure(error: DesignError)     extends BackofficeError(error.message)
   case CompanyLookupFailure(error: CompanyLookupError) extends BackofficeError(error.message)
   case PresetNotFound(categoryId: CategoryId, presetId: PresetId)
       extends BackofficeError(s"Preset '${presetId.value}' not found in category '${categoryId.value}'")
@@ -34,7 +34,7 @@ enum BackofficeError(val message: String):
 
 final case class StaffAuthResult(
     session: AuthSession,
-    employee: Principal.Employee,
+    employee: Principal.Employee
 )
 
 final case class BackofficeDashboardSummary(
@@ -52,7 +52,7 @@ final case class BackofficeDashboardSummary(
     catalogCategoryCount: Int,
     catalogMaterialCount: Int,
     recentOrders: List[OrderView],
-    pendingCustomers: List[CustomerView],
+    pendingCustomers: List[CustomerView]
 )
 
 final case class CustomerArtworkEntry(
@@ -61,23 +61,20 @@ final case class CustomerArtworkEntry(
     orderNumber: OrderNumber,
     orderStatus: OrderStatus,
     lineIndex: Int,
-    productName: LocalizedString,
+    productName: LocalizedString
 )
 
+/** Staff artwork submission: the staged uploads to claim (`file`, see `BackofficeFacade.beginUpload`) plus the print
+  * specifications. Name, format and size come from the verified upload.
+  */
 final case class StaffArtworkUploadPayload(
-    fileName: NonEmptyString,
-    mimeType: NonEmptyString = NonEmptyString.unsafe("application/pdf"),
-    sizeBytes: Long = 2_400_000L,
-    downloadUrl: Option[NonEmptyString] = None,
-    previewUrl: Option[NonEmptyString] = None,
+    file: FileUpload,
     resolutionDpi: Int = 300,
     bleedMm: Int = 3,
     colorSpace: ColorSpace = ColorSpace.CMYK,
     pageCount: Option[Int] = None,
-    fontsEmbedded: Boolean = true,
+    fontsEmbedded: Boolean = true
 ):
-  def file: FileUpload = FileUpload(fileName, mimeType, sizeBytes, downloadUrl, previewUrl)
-
   def extractedSpecs(trimSize: Dimension2D, pageCount: Int): ExtractedFileSpecs =
     ExtractedFileSpecs(
       resolutionDpi = resolutionDpi,
@@ -85,14 +82,14 @@ final case class StaffArtworkUploadPayload(
       bleed = NonNegativeMm.unsafe(bleedMm.max(0)),
       colorSpace = colorSpace,
       pageCount = pageCount,
-      fontsEmbedded = fontsEmbedded,
+      fontsEmbedded = fontsEmbedded
     )
 
 final case class CustomerDetailView(
     customer: CustomerView,
     orders: List[OrderView],
     agreements: List[CustomerPriceAgreement],
-    artworks: List[CustomerArtworkEntry] = Nil,
+    artworks: List[CustomerArtworkEntry] = Nil
 )
 
 final case class MarginSimulationCmd(
@@ -103,17 +100,17 @@ final case class MarginSimulationCmd(
     speed: ManufacturingSpeed = ManufacturingSpeed.Standard,
     customerId: Option[CustomerId] = None,
     customerTier: Option[CustomerTier] = None,
-    promoCode: Option[String] = None,
+    promoCode: Option[String] = None
 )
 
 final case class MarginSimulationResult(
     quote: PriceQuote,
     margin: MarginAnalysis,
-    sheetsUsedTotal: Int,
+    sheetsUsedTotal: Int
 )
 
 final case class StoreDeliverySettingsView(
     pickupLocations: List[ShopPickupLocation],
     couriersByCurrency: Map[Currency, List[CourierServiceOption]],
-    bankAccounts: Map[Currency, BankAccountConfig],
+    bankAccounts: Map[Currency, BankAccountConfig]
 )

@@ -36,8 +36,15 @@ class OrderingRepositoryContractSpec extends Test[Any]:
   /** A cart line built from a seeded order line, priced in `currency`. */
   private def cartLine(id: String, currency: Currency): CartLine =
     val l = orders.head.lines.head
-    CartLine(OrderLineId.unsafe(id), l.product, l.runQuantity, l.versionCount, l.speed, l.price.copy(currency = currency))
-  private val staff  = OrderActor.Employee(EmployeeId.unsafe("emp-1"), Some(NonEmptyString.unsafe("Admin")))
+    CartLine(
+      OrderLineId.unsafe(id),
+      l.product,
+      l.runQuantity,
+      l.versionCount,
+      l.speed,
+      l.price.copy(currency = currency)
+    )
+  private val staff = OrderActor.Employee(EmployeeId.unsafe("emp-1"), Some(NonEmptyString.unsafe("Admin")))
 
   private def contract(label: String, fresh: => Fresh): Unit =
     label - {
@@ -46,12 +53,12 @@ class OrderingRepositoryContractSpec extends Test[Any]:
         val guest    = Shopper.Guest(GuestId.unsafe("same-ref"))
         val cart     = Cart.start(customer, cartLine("c1", Currency.CZK))
         for
-          repo    <- fresh.map(_.carts)
-          _       <- repo.save(cart)
-          _       <- repo.save(Cart.start(guest, cartLine("g1", Currency.EUR)))
-          back    <- repo.find(customer)
-          other   <- repo.find(guest)
-          more     = cart.addLine(cartLine("c2", Currency.CZK)).toOption.get
+          repo  <- fresh.map(_.carts)
+          _     <- repo.save(cart)
+          _     <- repo.save(Cart.start(guest, cartLine("g1", Currency.EUR)))
+          back  <- repo.find(customer)
+          other <- repo.find(guest)
+          more = cart.addLine(cartLine("c2", Currency.CZK)).toOption.get
           _       <- repo.save(more)
           updated <- repo.find(customer)
           _       <- repo.delete(customer)
@@ -66,21 +73,39 @@ class OrderingRepositoryContractSpec extends Test[Any]:
 
       "carts: lines (with artworks), promo, edits and removals round-trip" in {
         val src   = orders.head.lines.head
-        val promo = AppliedPromoSnapshot(DiscountCodeId.unsafe("promo-1"), NonEmptyString.unsafe("SPRING10"), Money("125.50"), freeDelivery = true)
-        val line1 = CartLine(
-          OrderLineId.unsafe("cl-1"), src.product, src.runQuantity, src.versionCount, src.speed, src.price,
-          Map(ComponentKey.Main -> ArtworkId.unsafe("art-1")), Quantity.unsafe(3), Some(BigDecimal("12.5")), Some("Logo side first"),
+        val promo = AppliedPromoSnapshot(
+          DiscountCodeId.unsafe("promo-1"),
+          NonEmptyString.unsafe("SPRING10"),
+          Money("125.50"),
+          freeDelivery = true
         )
-        val line2 = line1.copy(lineId = OrderLineId.unsafe("cl-2"), artworkIds = Map.empty, weightGrams = None, productionNote = None)
+        val line1 = CartLine(
+          OrderLineId.unsafe("cl-1"),
+          src.product,
+          src.runQuantity,
+          src.versionCount,
+          src.speed,
+          src.price,
+          Map(ComponentKey.Main -> ArtworkId.unsafe("art-1")),
+          Quantity.unsafe(3),
+          Some(BigDecimal("12.5")),
+          Some("Logo side first")
+        )
+        val line2 = line1.copy(
+          lineId = OrderLineId.unsafe("cl-2"),
+          artworkIds = Map.empty,
+          weightGrams = None,
+          productionNote = None
+        )
         val owner = Shopper.Guest(GuestId.unsafe("guest-2"))
         val cart  = Cart(owner, NonEmptyChunk(line1, line2), Some(promo))
         for
-          repo   <- fresh.map(_.carts)
-          _      <- repo.save(cart)
-          back   <- repo.find(owner)
-          edited  = cart.removeLine(line1.lineId).toOption.flatten.get.withoutPromo
-          _      <- repo.save(edited)
-          back2  <- repo.find(owner)
+          repo <- fresh.map(_.carts)
+          _    <- repo.save(cart)
+          back <- repo.find(owner)
+          edited = cart.removeLine(line1.lineId).toOption.flatten.get.withoutPromo
+          _     <- repo.save(edited)
+          back2 <- repo.find(owner)
         yield {
           assert(back.contains(cart))
           assert(back2.contains(edited))
@@ -94,18 +119,31 @@ class OrderingRepositoryContractSpec extends Test[Any]:
         val order = base
           .copy(appliedPromo = Some(promo), lines = base.lines.map(_.copy(specNote = Some("Use matte stock"))))
           .addNote(EmployeeId.unsafe("emp-2"), None, NonEmptyString.unsafe("Customer called"), t0)
-          .addNote(EmployeeId.unsafe("emp-1"), Some(NonEmptyString.unsafe("Admin")), NonEmptyString.unsafe("Rush it"), t0.plusSeconds(60))
+          .addNote(
+            EmployeeId.unsafe("emp-1"),
+            Some(NonEmptyString.unsafe("Admin")),
+            NonEmptyString.unsafe("Rush it"),
+            t0.plusSeconds(60)
+          )
         for
           repo      <- fresh.map(_.orders)
           _         <- repo.save(order)
           back      <- repo.findById(order.id)
           cancelled <- Kyo.lift(
-                         order.putOnHold(NonEmptyString.unsafe("Check stock"), staff, t0.plusSeconds(90))
-                           .flatMap(_.transitionTo(OrderStatus.Cancelled(NonEmptyString.unsafe("Duplicate")), staff, None, t0.plusSeconds(120)))
-                           .fold(e => throw new RuntimeException(e.message), identity)
-                       )
-          _         <- repo.save(cancelled)
-          back2     <- repo.findById(order.id)
+            order
+              .putOnHold(NonEmptyString.unsafe("Check stock"), staff, t0.plusSeconds(90))
+              .flatMap(
+                _.transitionTo(
+                  OrderStatus.Cancelled(NonEmptyString.unsafe("Duplicate")),
+                  staff,
+                  None,
+                  t0.plusSeconds(120)
+                )
+              )
+              .fold(e => throw new RuntimeException(e.message), identity)
+          )
+          _     <- repo.save(cancelled)
+          back2 <- repo.findById(order.id)
         yield {
           assert(back.contains(order))
           assert(back2.contains(cancelled))
@@ -141,7 +179,11 @@ class OrderingRepositoryContractSpec extends Test[Any]:
           OrderFilter(query = c.companyRegNo.map(_.value)),
           OrderFilter(query = Some("%")),
           OrderFilter(query = Some("   ")),
-          OrderFilter(statuses = Set(o.status.kind), paymentStatus = Some(o.payment.status), query = Some(c.fullName.value.take(4))),
+          OrderFilter(
+            statuses = Set(o.status.kind),
+            paymentStatus = Some(o.payment.status),
+            query = Some(c.fullName.value.take(4))
+          )
         )
         for
           repo    <- fresh.map(_.orders)
@@ -156,14 +198,22 @@ class OrderingRepositoryContractSpec extends Test[Any]:
       }
 
       "status transitions append to the immutable audit trail" in {
-        val placed = orders.find(o => o.status == OrderStatus.Placed || o.status == OrderStatus.AwaitingPayment || o.status == OrderStatus.Confirmed).getOrElse(orders.head)
-        val t0     = Instant.parse("2026-03-01T09:00:00Z")
+        val placed = orders
+          .find(o =>
+            o.status == OrderStatus.Placed || o.status == OrderStatus.AwaitingPayment || o.status == OrderStatus.Confirmed
+          )
+          .getOrElse(orders.head)
+        val t0 = Instant.parse("2026-03-01T09:00:00Z")
         for
-          repo     <- fresh.map(_.orders)
-          _        <- repo.save(placed)
-          held     <- Kyo.lift(placed.putOnHold(NonEmptyString.unsafe("Waiting for customer"), staff, t0).fold(e => throw new RuntimeException(e.message), identity))
-          _        <- repo.save(held)
-          back     <- repo.findById(placed.id).map(_.get)
+          repo <- fresh.map(_.orders)
+          _    <- repo.save(placed)
+          held <- Kyo.lift(
+            placed
+              .putOnHold(NonEmptyString.unsafe("Waiting for customer"), staff, t0)
+              .fold(e => throw new RuntimeException(e.message), identity)
+          )
+          _    <- repo.save(held)
+          back <- repo.findById(placed.id).map(_.get)
         yield {
           assert(back == held)
           assert(back.statusHistory.size == placed.statusHistory.size + 1)
@@ -184,13 +234,27 @@ class OrderingRepositoryContractSpec extends Test[Any]:
         }
       }
 
+      "guest orders are found by their link key, and only by it" in {
+        val guest = orders.find(_.accessKey.isDefined).get
+        for
+          repo    <- fresh.map(_.orders)
+          _       <- Kyo.foreachDiscard(orders)(repo.save)
+          found   <- repo.findByAccessKey(guest.accessKey.get)
+          unknown <- repo.findByAccessKey(OrderAccessKey.unsafe("no-such-order-link-key"))
+        yield {
+          assert(found.contains(guest))
+          assert(unknown.isEmpty)
+          assert(orders.filter(_.customer.customerId.isDefined).forall(_.accessKey.isEmpty))
+        }
+      }
+
       "delivery settings: pickup locations, couriers per currency, bank accounts" in {
         val loc = SampleDeliveryCatalog.pickupLocations.head
         for
-          repo  <- fresh.map(_.delivery)
-          _     <- Kyo.foreachDiscard(SampleDeliveryCatalog.pickupLocations)(repo.savePickupLocation)
-          _     <- Kyo.foreachDiscard(SampleDeliveryCatalog.courierOptionsByCurrency.values.flatten)(repo.saveCourierOption)
-          _     <- Kyo.foreachDiscard(SampleDeliveryCatalog.bankAccounts.toList)((c, a) => repo.saveBankAccount(c, a))
+          repo <- fresh.map(_.delivery)
+          _    <- Kyo.foreachDiscard(SampleDeliveryCatalog.pickupLocations)(repo.savePickupLocation)
+          _ <- Kyo.foreachDiscard(SampleDeliveryCatalog.courierOptionsByCurrency.values.flatten)(repo.saveCourierOption)
+          _ <- Kyo.foreachDiscard(SampleDeliveryCatalog.bankAccounts.toList)((c, a) => repo.saveBankAccount(c, a))
           locs  <- repo.pickupLocations
           czk   <- repo.courierOptions(Currency.CZK)
           banks <- repo.allBankAccounts

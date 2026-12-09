@@ -10,7 +10,7 @@ object PriceEntryId:
   def apply(raw: String): Validation[String, PriceEntryId] =
     if raw.trim.nonEmpty then Validation.succeed(raw.trim)
     else Validation.fail("PriceEntryId must not be empty")
-  def unsafe(raw: String): PriceEntryId = raw
+  def unsafe(raw: String): PriceEntryId          = raw
   extension (id: PriceEntryId) def value: String = id
 
 // ── Orthogonal Pricing Algebra (Target × RateModel × Scope × Phase) ──────────
@@ -18,7 +18,7 @@ object PriceEntryId:
 /** Optional scoping allowing rates and volume curves to specialize by category and/or printing method. */
 final case class PricingScope(
     categoryId: Option[CategoryId] = None,
-    printingMethodId: Option[PrintingMethodId] = None,
+    printingMethodId: Option[PrintingMethodId] = None
 ):
   def matches(catId: CategoryId, pmId: Option[PrintingMethodId]): Boolean =
     categoryId.forall(_ == catId) && printingMethodId.forall(p => pmId.contains(p))
@@ -28,8 +28,8 @@ final case class PricingScope(
     (if categoryId.isDefined then 1 else 0) + (if printingMethodId.isDefined then 2 else 0)
 
 object PricingScope:
-  val global: PricingScope = PricingScope()
-  def forCategory(id: CategoryId): PricingScope = PricingScope(categoryId = Some(id))
+  val global: PricingScope                          = PricingScope()
+  def forCategory(id: CategoryId): PricingScope     = PricingScope(categoryId = Some(id))
   def forMethod(id: PrintingMethodId): PricingScope = PricingScope(printingMethodId = Some(id))
   def forCategoryAndMethod(catId: CategoryId, pmId: PrintingMethodId): PricingScope =
     PricingScope(Some(catId), Some(pmId))
@@ -37,6 +37,7 @@ object PricingScope:
 enum AreaTierBasis:
   /** Tier threshold compared against a single piece's area. */
   case PerItemArea
+
   /** Tier threshold compared against the total job area (`itemArea × quantity`). */
   case TotalJobArea
 
@@ -54,6 +55,7 @@ enum RateModel:
   case TieredArea(tiers: NonEmptyChunk[AreaTier], basis: AreaTierBasis = AreaTierBasis.TotalJobArea)
   case PerLinearMeter(rate: Money)
   case PerPerimeterMeter(rate: Money)
+
   /** Discrete lookup table keyed by an integer parameter (e.g. crease count, grommet spacing mm). */
   case ByDiscreteParam(rates: Map[Int, Money], scaleByArea: Boolean = false)
   case FlatFee(amount: Money)
@@ -71,13 +73,14 @@ enum RateModel:
 enum ChargePhase:
   /** Variable charges subject to volume curves and manufacturing speed multipliers. */
   case VariableDiscountable
+
   /** One-time tooling/plate/machine setup fee — added AFTER volume discount and speed multiplier. */
   case OneTimeSetup
 
 /** Canonical ink billing key — distinguishes special inks (White, Metallic) from regular 4/1! */
 final case class InkBillingKey(
     frontNotation: String,
-    backNotation: String,
+    backNotation: String
 ):
   def notation: String = s"$frontNotation/$backNotation"
 
@@ -100,7 +103,7 @@ final case class PriceEntry(
     target: PricingTarget,
     scope: PricingScope = PricingScope.global,
     phase: ChargePhase = ChargePhase.VariableDiscountable,
-    rate: RateModel,
+    rate: RateModel
 )
 
 // ── Scoped Volume Curves, Speed Surge & Tax Policies ─────────────────────────
@@ -113,7 +116,7 @@ enum VolumeBasis:
 final case class VolumeTier(
     minThreshold: BigDecimal,
     maxThreshold: Option[BigDecimal],
-    multiplier: BigDecimal,
+    multiplier: BigDecimal
 ):
   def matches(volume: BigDecimal): Boolean =
     volume >= minThreshold && maxThreshold.forall(volume <= _)
@@ -121,29 +124,29 @@ final case class VolumeTier(
 final case class VolumeCurve(
     scope: PricingScope,
     basis: VolumeBasis,
-    tiers: NonEmptyChunk[VolumeTier],
+    tiers: NonEmptyChunk[VolumeTier]
 )
 
 final case class QueueThreshold(
     minUtilisation: BigDecimal,
-    additionalMultiplier: BigDecimal,
+    additionalMultiplier: BigDecimal
 )
 
 final case class BusyPeriodMultiplier(
     name: String,
-    additionalMultiplier: BigDecimal,
+    additionalMultiplier: BigDecimal
 )
 
 final case class SpeedSurchargePolicy(
     speed: ManufacturingSpeed,
     baseMultiplier: BigDecimal,
     queueThresholds: List[QueueThreshold] = List.empty,
-    subjectToSurge: Boolean = true,
+    subjectToSurge: Boolean = true
 )
 
 final case class TaxPolicy(
     defaultRate: TaxRate,
-    categoryOverrides: Map[CategoryId, TaxRate] = Map.empty,
+    categoryOverrides: Map[CategoryId, TaxRate] = Map.empty
 ):
   def rateFor(categoryId: CategoryId): TaxRate =
     categoryOverrides.getOrElse(categoryId, defaultRate)
@@ -161,7 +164,7 @@ final case class Pricelist(
     volumeCurves: List[VolumeCurve],
     speedPolicies: Map[ManufacturingSpeed, SpeedSurchargePolicy],
     minimumOrderNet: Option[Money],
-    taxPolicy: TaxPolicy,
+    taxPolicy: TaxPolicy
 )
 
 // ── Pricing Subject (Anti-Corruption Input owned by `pricing`) ───────────────
@@ -172,7 +175,7 @@ final case class PricingFinish(
     finishTypeKey: String,
     sideMultiplier: Int = 1,
     discreteParam: Option[Int] = None,
-    linearMeters: Option[BigDecimal] = None,
+    linearMeters: Option[BigDecimal] = None
 )
 
 /** Component billing input — decoupled from catalog's internal ProductComponent. */
@@ -189,7 +192,7 @@ final case class PricingComponent(
     guillotineCutsPerSheet: Int,
     areaPerUnitSqM: SquareMeters,
     perimeterPerUnitM: BigDecimal,
-    finishes: List[PricingFinish] = List.empty,
+    finishes: List[PricingFinish] = List.empty
 )
 
 /** Complete billable subject handed to `PricingEngine` (zero dependency on `catalog`). */
@@ -200,13 +203,13 @@ final case class PricingSubject(
     components: NonEmptyChunk[PricingComponent],
     foldKey: Option[String] = None,
     bindingKey: Option[String] = None,
-    speed: ManufacturingSpeed = ManufacturingSpeed.Standard,
+    speed: ManufacturingSpeed = ManufacturingSpeed.Standard
 )
 
 final case class DynamicPricingContext(
     globalUtilisation: BigDecimal = BigDecimal(0),
     busyPeriods: List[BusyPeriodMultiplier] = List.empty,
-    expressMultiplierCap: BigDecimal = BigDecimal(2),
+    expressMultiplierCap: BigDecimal = BigDecimal(2)
 )
 
 object DynamicPricingContext:
@@ -227,7 +230,7 @@ final case class CustomerPriceAgreement(
     fixedMaterialRates: Map[MaterialId, RateModel] = Map.empty,
     finishDiscounts: Map[FinishId, Percentage] = Map.empty,
     customVolumeCurves: Option[List[VolumeCurve]] = None,
-    minimumOrderOverride: Option[Money] = None,
+    minimumOrderOverride: Option[Money] = None
 )
 
 // ── Promo Codes / Vouchers ───────────────────────────────────────────────────
@@ -245,7 +248,7 @@ final case class PromoConstraints(
     minimumOrderNet: Option[Money] = None,
     allowedCategories: Set[CategoryId] = Set.empty,
     allowedSegments: Set[CustomerSegment] = Set.empty,
-    allowedCustomerIds: Set[CustomerId] = Set.empty,
+    allowedCustomerIds: Set[CustomerId] = Set.empty
 )
 
 enum PromoLifecycleStatus:
@@ -257,7 +260,7 @@ final case class PromoCode(
     benefit: PromoBenefit,
     constraints: PromoConstraints,
     isActive: Boolean,
-    createdAt: Instant = Instant.EPOCH,
+    createdAt: Instant = Instant.EPOCH
 ):
   def lifecycleStatus(now: Instant): PromoLifecycleStatus =
     if !isActive then PromoLifecycleStatus.Inactive
@@ -268,7 +271,7 @@ final case class PromoCode(
 final case class PromoContext(
     now: Instant,
     customerId: Option[CustomerId] = None,
-    customerSegment: Option[CustomerSegment] = None,
+    customerSegment: Option[CustomerSegment] = None
 )
 
 /** Result of evaluating a promo code against an order/cart net subtotal. */
@@ -277,7 +280,7 @@ final case class PromoEvaluation(
     code: NonEmptyString,
     benefit: PromoBenefit,
     discountNet: Money,
-    freeDelivery: Boolean,
+    freeDelivery: Boolean
 )
 
 /** Effective speed tier multiplier (including live capacity surge) for storefront display. */
@@ -285,7 +288,7 @@ final case class SpeedMultiplierSummary(
     speed: ManufacturingSpeed,
     baseMultiplier: BigDecimal,
     effectiveMultiplier: BigDecimal,
-    surchargePercent: BigDecimal,
+    surchargePercent: BigDecimal
 )
 
 // ── Language-Independent Structured Quote Output ─────────────────────────────
@@ -312,7 +315,7 @@ final case class ChargeLine(
     componentKey: Option[ComponentKey],
     unitPrice: Money,
     quantity: BigDecimal,
-    total: Money,
+    total: Money
 )
 
 final case class ComponentQuote(
@@ -321,17 +324,18 @@ final case class ComponentQuote(
     cuttingLine: Option[ChargeLine],
     inkLine: Option[ChargeLine],
     finishLines: List[ChargeLine],
-    sheetsUsed: Int,
+    sheetsUsed: Int
 ):
   def totalNet: Money =
-    val parts = materialLine.total :: cuttingLine.map(_.total).toList ::: inkLine.map(_.total).toList ::: finishLines.map(_.total)
+    val parts =
+      materialLine.total :: cuttingLine.map(_.total).toList ::: inkLine.map(_.total).toList ::: finishLines.map(_.total)
     parts.foldLeft(Money.zero)(_ + _).rounded
 
 final case class TaxSummary(
     rate: TaxRate,
     netAmount: Money,
     taxAmount: Money,
-    grossAmount: Money,
+    grossAmount: Money
 )
 
 final case class PriceQuote(
@@ -353,20 +357,20 @@ final case class PriceQuote(
     tax: TaxSummary,
     netTotal: Money,
     grossTotal: Money,
-    calculatedAt: Instant,
+    calculatedAt: Instant
 )
 
 // ── Production Cost & Margin Analysis ────────────────────────────────────────
 
 final case class CostEntry(
     target: PricingTarget,
-    rate: RateModel,
+    rate: RateModel
 )
 
 final case class ProductionCostSheet(
     currency: Currency,
     entries: List[CostEntry],
-    overheadFactor: BigDecimal = BigDecimal(1),
+    overheadFactor: BigDecimal = BigDecimal(1)
 )
 
 enum MarginWarning:
@@ -379,5 +383,5 @@ final case class MarginAnalysis(
     marginNet: Money,
     marginPercent: BigDecimal,
     isBelowCost: Boolean,
-    warnings: List[MarginWarning],
+    warnings: List[MarginWarning]
 )

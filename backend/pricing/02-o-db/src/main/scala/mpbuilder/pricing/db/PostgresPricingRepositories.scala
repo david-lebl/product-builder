@@ -36,7 +36,7 @@ private[pricing] object PricingDbKeys:
       allowedCategories: Chunk[String],
       allowedSegments: Chunk[String],
       allowedCustomerIds: Chunk[String],
-      createdAt: Instant,
+      createdAt: Instant
   ):
     def toDomain: PromoCode =
       val benefit = benefitKind match
@@ -55,11 +55,13 @@ private[pricing] object PricingDbKeys:
           currentUses,
           minimumOrderNet,
           allowedCategories.map(c => SqlColumns.decoded("CategoryId", CategoryId(c))).toSet,
-          allowedSegments.map(s => SqlColumns.decoded("CustomerSegment", Validation.fromOptionWith(s)(segments.get(s)))).toSet,
-          allowedCustomerIds.map(c => SqlColumns.decoded("CustomerId", CustomerId(c))).toSet,
+          allowedSegments
+            .map(s => SqlColumns.decoded("CustomerSegment", Validation.fromOptionWith(s)(segments.get(s))))
+            .toSet,
+          allowedCustomerIds.map(c => SqlColumns.decoded("CustomerId", CustomerId(c))).toSet
         ),
         isActive,
-        createdAt,
+        createdAt
       )
 
   def sortedStrings(values: Set[String]): Chunk[String] = Chunk.from(values.toList.sorted)
@@ -75,8 +77,9 @@ import PricingDbKeys.{given, *}
 private[pricing] final class PostgresPricelistRepository(db: Database) extends PricelistRepository:
 
   override def findActive(currency: Currency): Pricelist < (Async & Abort[PricingError.PricelistNotFound]) =
-    db.run(sql"SELECT doc FROM pricing.pricelists WHERE currency = ${currency.toString}".as[Pricelist].run.map(_.headOption))
-      .someOrFail(new PricingError.PricelistNotFound(currency))
+    db.run(
+      sql"SELECT doc FROM pricing.pricelists WHERE currency = ${currency.toString}".as[Pricelist].run.map(_.headOption)
+    ).someOrFail(new PricingError.PricelistNotFound(currency))
 
   override def listAll: List[Pricelist] < Async =
     db.run(sql"SELECT doc FROM pricing.pricelists ORDER BY currency".as[Pricelist].run.map(_.toList))
@@ -94,7 +97,10 @@ private[pricing] final class PostgresCustomerAgreementRepository(db: Database) e
   private def find(kind: String, ref: String, currency: Currency): Option[CustomerPriceAgreement] < Async =
     db.run(
       sql"""SELECT doc FROM pricing.customer_agreements
-            WHERE target_kind = $kind AND target_ref = $ref AND currency = ${currency.toString}""".as[CustomerPriceAgreement].run.map(_.headOption)
+            WHERE target_kind = $kind AND target_ref = $ref AND currency = ${currency.toString}"""
+        .as[CustomerPriceAgreement]
+        .run
+        .map(_.headOption)
     )
 
   override def findForCustomer(customerId: CustomerId, currency: Currency): Option[CustomerPriceAgreement] < Async =
@@ -113,8 +119,7 @@ private[pricing] final class PostgresCustomerAgreementRepository(db: Database) e
     db.tx(
       sql"""INSERT INTO pricing.customer_agreements (target_kind, target_ref, currency, doc)
             VALUES ($kind, $ref, ${a.currency.toString}, $a)
-            ON CONFLICT (target_kind, target_ref, currency) DO UPDATE SET doc = EXCLUDED.doc, updated_at = now()"""
-        .execute
+            ON CONFLICT (target_kind, target_ref, currency) DO UPDATE SET doc = EXCLUDED.doc, updated_at = now()""".execute
     ).unit
 
   override def delete(t: AgreementTarget, currency: Currency): Unit < Async =
@@ -153,7 +158,8 @@ private[pricing] final class PostgresPromoCodeRepository(db: Database) extends P
     val c = p.constraints
     db.tx {
       for
-        _ <- sql"DELETE FROM pricing.promo_codes WHERE id = ${p.id} OR upper(btrim(code)) = ${normalizeCode(p.code.value)}".execute
+        _ <-
+          sql"DELETE FROM pricing.promo_codes WHERE id = ${p.id} OR upper(btrim(code)) = ${normalizeCode(p.code.value)}".execute
         _ <- sql"""INSERT INTO pricing.promo_codes
                      (id, code, is_active, benefit_kind, benefit_percent, benefit_amount, benefit_currency, valid_from,
                       valid_until, max_uses, current_uses, minimum_order_net, allowed_categories, allowed_segments,
@@ -180,7 +186,10 @@ private[pricing] final class PostgresCostSheetRepository(db: Database) extends C
 
   override def findActive(currency: Currency): Option[ProductionCostSheet] < Async =
     db.run(
-      sql"SELECT doc FROM pricing.cost_sheets WHERE currency = ${currency.toString}".as[ProductionCostSheet].run.map(_.headOption)
+      sql"SELECT doc FROM pricing.cost_sheets WHERE currency = ${currency.toString}"
+        .as[ProductionCostSheet]
+        .run
+        .map(_.headOption)
     )
 
   override def listAll: List[ProductionCostSheet] < Async =
@@ -201,7 +210,7 @@ private[pricing] final case class PricingRepositories(
     pricelists: PostgresPricelistRepository,
     agreements: PostgresCustomerAgreementRepository,
     promoCodes: PostgresPromoCodeRepository,
-    costSheets: PostgresCostSheetRepository,
+    costSheets: PostgresCostSheetRepository
 )
 
 object PricingDb:
@@ -212,13 +221,31 @@ object PricingDb:
       new PostgresPricelistRepository(db),
       new PostgresCustomerAgreementRepository(db),
       new PostgresPromoCodeRepository(db),
-      new PostgresCostSheetRepository(db),
+      new PostgresCostSheetRepository(db)
     )
 
-  /** `PricingService` backed by PostgreSQL, with shop-floor load supplied by any cross-context effect. */
-  def service(db: Database, eventBus: EventBus, capacity: => DynamicPricingContext < Async): PricingService =
+  /** `PricingService` backed by PostgreSQL, with shop-floor load supplied by any cross-context effect.
+    *
+    * Pricelists, customer agreements and cost sheets are cached in memory and invalidated by the service's own
+    * writes (one application instance per database — see `CachedPricingRepositories`); promo codes are always read
+    * from the database.
+    */
+  def service(db: Database, eventBus: EventBus, capacity: => DynamicPricingContext < Async)(using
+      Frame
+  ): PricingService < Sync =
     val r = repositories(db)
-    PricingServiceLive.make(r.pricelists, r.agreements, r.promoCodes, r.costSheets, new FetchShopCapacityPort(capacity), eventBus)
+    for
+      pricelists <- CachedPricingRepositories.pricelists(r.pricelists)
+      agreements <- CachedPricingRepositories.agreements(r.agreements)
+      costSheets <- CachedPricingRepositories.costSheets(r.costSheets)
+    yield PricingServiceLive.make(
+      pricelists,
+      agreements,
+      r.promoCodes,
+      costSheets,
+      new FetchShopCapacityPort(capacity),
+      eventBus
+    )
 
   /** Seeds pricing master data when no pricelist exists yet. Returns `true` when seeded. */
   def seedIfEmpty(
@@ -226,7 +253,7 @@ object PricingDb:
       pricelists: List[Pricelist],
       agreements: List[CustomerPriceAgreement],
       promoCodes: List[PromoCode],
-      costSheets: List[ProductionCostSheet],
+      costSheets: List[ProductionCostSheet]
   ): Boolean < Async =
     val r = repositories(db)
     r.pricelists.listAll.map { existing =>

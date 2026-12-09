@@ -13,7 +13,7 @@ private[identity] final case class PasswordCredential(
     passwordHash: String,
     salt: String,
     principal: Principal,
-    isActive: Boolean = true,
+    isActive: Boolean = true
 )
 
 private[identity] final case class OtpChallenge(
@@ -26,7 +26,7 @@ private[identity] final case class OtpChallenge(
     expiresAt: Instant,
     attempts: Int = 0,
     maxAttempts: Int = 5,
-    consumed: Boolean = false,
+    consumed: Boolean = false
 ):
   def toView: OtpChallengeView =
     OtpChallengeView(id, principal, maskedDestination, expiresAt)
@@ -36,7 +36,7 @@ private[identity] final case class StoredSession(
     subject: SessionSubject,
     issuedAt: Instant,
     expiresAt: Instant,
-    revoked: Boolean = false,
+    revoked: Boolean = false
 ):
   def toPublic: AuthSession =
     AuthSession(token, subject, issuedAt, expiresAt)
@@ -45,7 +45,7 @@ private[identity] final case class StoredSession(
 private[identity] final case class ResolvedAccount(
     principal: Principal,
     isActive: Boolean,
-    inactiveReason: Option[String] = None,
+    inactiveReason: Option[String] = None
 )
 
 private[identity] final case class IdentityConfig(
@@ -53,21 +53,21 @@ private[identity] final case class IdentityConfig(
     otpMaxAttempts: Int = 5,
     sessionTtl: Duration = 24.hours,
     /** Guests keep their cart and drafts between visits, so their sessions live longer than signed-in ones. */
-    guestSessionTtl: Duration = 30.days,
+    guestSessionTtl: Duration = 30.days
 )
 
 // ── Pure Cross-Platform SHA-256 Hashing & Masking Helpers ────────────────────
 
 private[identity] object SecretHasher:
   private val K: Array[Int] = Array(
-    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98,
+    0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786,
+    0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8,
+    0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
+    0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819,
+    0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a,
+    0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+    0xc67178f2
   )
 
   private def sha256(input: Array[Byte]): Array[Byte] =
@@ -90,14 +90,13 @@ private[identity] object SecretHasher:
     var h6 = 0x1f83d9ab
     var h7 = 0x5be0cd19
 
-    val w = new Array[Int](64)
+    val w      = new Array[Int](64)
     var offset = 0
     while offset < padded.length do
       var j = 0
       while j < 16 do
         val base = offset + j * 4
-        w(j) =
-          ((padded(base) & 0xff) << 24) |
+        w(j) = ((padded(base) & 0xff) << 24) |
           ((padded(base + 1) & 0xff) << 16) |
           ((padded(base + 2) & 0xff) << 8) |
           (padded(base + 3) & 0xff)
@@ -130,7 +129,7 @@ private[identity] object SecretHasher:
     val hs  = Array(h0, h1, h2, h3, h4, h5, h6, h7)
     var k   = 0
     while k < 8 do
-      out(k * 4)     = ((hs(k) >>> 24) & 0xff).toByte
+      out(k * 4) = ((hs(k) >>> 24) & 0xff).toByte
       out(k * 4 + 1) = ((hs(k) >>> 16) & 0xff).toByte
       out(k * 4 + 2) = ((hs(k) >>> 8) & 0xff).toByte
       out(k * 4 + 3) = (hs(k) & 0xff).toByte
@@ -162,7 +161,7 @@ private[identity] object SecretHasher:
     val actual = hash(secret, salt)
     constantTimeEquals(
       actual.getBytes(StandardCharsets.UTF_8),
-      expectedHash.getBytes(StandardCharsets.UTF_8),
+      expectedHash.getBytes(StandardCharsets.UTF_8)
     )
 
   def maskEmail(email: EmailAddress): String =
@@ -187,6 +186,7 @@ private[identity] trait SessionRepository:
   def findByToken(token: SessionToken): Option[StoredSession] < Async
   def save(session: StoredSession): Unit < Async
   def revoke(token: SessionToken): Unit < Async
+
   /** Deletes sessions that are revoked or expired before `now`; returns how many. */
   def deleteEnded(now: Instant): Int < Async
 
@@ -198,7 +198,13 @@ private[identity] trait TokenGenerator:
   def generateSalt: String < Async
 
 private[identity] trait OtpDeliveryPort:
-  def sendOtp(challengeId: OtpChallengeId, principal: Principal, code: OtpCode, language: Language, ttl: Duration): Unit < Async
+  def sendOtp(
+      challengeId: OtpChallengeId,
+      principal: Principal,
+      code: OtpCode,
+      language: Language,
+      ttl: Duration
+  ): Unit < Async
 
 /** Outbound ACL port to resolve customer accounts by Email / IČO / DIČ without depending on `customers`. */
 private[identity] trait CustomerAccountLookupPort:
@@ -214,7 +220,7 @@ private[identity] final class IdentityServiceLive(
     otpDelivery: OtpDeliveryPort,
     tokens: TokenGenerator,
     eventBus: EventBus,
-    config: IdentityConfig = IdentityConfig(),
+    config: IdentityConfig = IdentityConfig()
 ) extends IdentityService:
 
   override def startGuestSession: AuthSession < Async =
@@ -229,49 +235,51 @@ private[identity] final class IdentityServiceLive(
       existing <- credentials.findByEmail(cmd.email)
       _        <- Effects.failWhen(existing.isDefined)(IdentityError.CredentialAlreadyExists(cmd.email))
       salt     <- tokens.generateSalt
-      hash      = SecretHasher.hash(cmd.rawPassword.value, salt)
-      _        <- credentials.save(PasswordCredential(cmd.email, hash, salt, cmd.principal, isActive = true))
+      hash = SecretHasher.hash(cmd.rawPassword.value, salt)
+      _ <- credentials.save(PasswordCredential(cmd.email, hash, salt, cmd.principal, isActive = true))
     yield ()
 
   override def loginWithPassword(
       email: EmailAddress,
-      rawPassword: NonEmptyString,
+      rawPassword: NonEmptyString
   ): AuthSession < (Async & Abort[IdentityError]) =
     for
       now  <- Effects.now
       cred <- credentials.findByEmail(email).someOrFail(IdentityError.InvalidCredentials)
       _    <- Effects.failUnless(cred.isActive)(IdentityError.AccountNotActive("Account is disabled"))
-      ok    = SecretHasher.verify(rawPassword.value, cred.salt, cred.passwordHash)
+      ok = SecretHasher.verify(rawPassword.value, cred.salt, cred.passwordHash)
       _    <- Effects.failUnless(ok)(IdentityError.InvalidCredentials)
       sess <- issueSession(cred.principal, AuthMethod.Password, now)
     yield sess
 
   override def requestCustomerOtp(
       identifier: LoginIdentifier,
-      language: Language = Language.En,
+      language: Language = Language.En
   ): OtpChallengeView < (Async & Abort[IdentityError]) =
     for
       now      <- Effects.now
       resolved <- customerLookup.resolveCustomer(identifier).someOrFail(IdentityError.AccountNotFound(identifier))
-      _        <- Effects.failUnless(resolved.isActive)(IdentityError.AccountNotActive(resolved.inactiveReason.getOrElse("Account not active")))
-      cid      <- tokens.generateOtpChallengeId
-      code     <- tokens.generateOtpCode
-      salt     <- tokens.generateSalt
+      _        <- Effects.failUnless(resolved.isActive)(
+        IdentityError.AccountNotActive(resolved.inactiveReason.getOrElse("Account not active"))
+      )
+      cid  <- tokens.generateOtpChallengeId
+      code <- tokens.generateOtpCode
+      salt <- tokens.generateSalt
       challenge = OtpChallenge(
-                    id = cid,
-                    principal = resolved.principal,
-                    codeHash = SecretHasher.hash(code.value, salt),
-                    salt = salt,
-                    maskedDestination = SecretHasher.maskEmail(resolved.principal.email),
-                    issuedAt = now,
-                    expiresAt = now.plusMillis(config.otpTtl.toMillis),
-                    attempts = 0,
-                    maxAttempts = config.otpMaxAttempts,
-                    consumed = false,
-                  )
-      _        <- otps.save(challenge)
-      _        <- otpDelivery.sendOtp(cid, resolved.principal, code, language, config.otpTtl)
-      _        <- eventBus.publish(OtpRequested(cid, resolved.principal, now))
+        id = cid,
+        principal = resolved.principal,
+        codeHash = SecretHasher.hash(code.value, salt),
+        salt = salt,
+        maskedDestination = SecretHasher.maskEmail(resolved.principal.email),
+        issuedAt = now,
+        expiresAt = now.plusMillis(config.otpTtl.toMillis),
+        attempts = 0,
+        maxAttempts = config.otpMaxAttempts,
+        consumed = false
+      )
+      _ <- otps.save(challenge)
+      _ <- otpDelivery.sendOtp(cid, resolved.principal, code, language, config.otpTtl)
+      _ <- eventBus.publish(OtpRequested(cid, resolved.principal, now))
     yield challenge.toView
 
   override def verifyOtp(challengeId: OtpChallengeId, code: OtpCode): AuthSession < (Async & Abort[IdentityError]) =
@@ -280,9 +288,9 @@ private[identity] final class IdentityServiceLive(
       challenge <- otps.findById(challengeId).someOrFail(IdentityError.OtpChallengeNotFound(challengeId))
       _         <- Effects.failWhen(challenge.consumed)(IdentityError.OtpAlreadyUsed(challengeId))
       _         <- Effects.failWhen(now.isAfter(challenge.expiresAt))(IdentityError.OtpExpired(challengeId))
-      _         <- Effects.failWhen(challenge.attempts >= challenge.maxAttempts)(IdentityError.OtpTooManyAttempts(challengeId))
-      matches    = SecretHasher.verify(code.value, challenge.salt, challenge.codeHash)
-      session   <-
+      _ <- Effects.failWhen(challenge.attempts >= challenge.maxAttempts)(IdentityError.OtpTooManyAttempts(challengeId))
+      matches = SecretHasher.verify(code.value, challenge.salt, challenge.codeHash)
+      session <-
         if matches then
           otps.save(challenge.copy(consumed = true)) *>
             issueSession(challenge.principal, AuthMethod.Otp, now)
@@ -307,7 +315,9 @@ private[identity] final class IdentityServiceLive(
       now     <- Effects.now
       sessOpt <- sessions.findByToken(token)
       _       <- sessions.revoke(token)
-      _       <- Kyo.foreachDiscard(sessOpt.filterNot(_.revoked).flatMap(_.toPublic.principal))(p => eventBus.publish(UserLoggedOut(p, now)))
+      _       <- Kyo.foreachDiscard(sessOpt.filterNot(_.revoked).flatMap(_.toPublic.principal))(p =>
+        eventBus.publish(UserLoggedOut(p, now))
+      )
     yield ()
 
   override def purgeEndedSessions: Int < Async =
@@ -315,9 +325,11 @@ private[identity] final class IdentityServiceLive(
 
   override def listStaffMembers: List[StaffMemberView] < Async =
     credentials.listAll.map { creds =>
-      creds.collect { case PasswordCredential(email, _, _, Principal.Employee(empId, name, _, roles), active) =>
-        StaffMemberView(empId, name, email, roles, active)
-      }.sortBy(_.employeeId.value)
+      creds
+        .collect { case PasswordCredential(email, _, _, Principal.Employee(empId, name, _, roles), active) =>
+          StaffMemberView(empId, name, email, roles, active)
+        }
+        .sortBy(_.employeeId.value)
     }
 
   override def createStaffMember(cmd: CreateStaffCmd): StaffMemberView < (Async & Abort[IdentityError]) =
@@ -327,40 +339,43 @@ private[identity] final class IdentityServiceLive(
 
   override def updateStaffRoles(
       employeeId: EmployeeId,
-      roles: Set[EmployeeRole],
+      roles: Set[EmployeeRole]
   ): StaffMemberView < (Async & Abort[IdentityError]) =
     for
       all  <- credentials.listAll
       cred <- all.find(_.principal.employeeIdOpt.contains(employeeId)).orFail(IdentityError.StaffNotFound(employeeId))
       emp  <- cred.principal match
-                case e: Principal.Employee =>
-                  Kyo.lift(new Principal.Employee(e.employeeId, e.displayName, e.email, roles))
-                case _ =>
-                  Abort.fail(IdentityError.StaffNotFound(employeeId))
-      upd   = cred.copy(principal = emp)
-      _    <- credentials.save(upd)
+        case e: Principal.Employee =>
+          Kyo.lift(new Principal.Employee(e.employeeId, e.displayName, e.email, roles))
+        case _ =>
+          Abort.fail(IdentityError.StaffNotFound(employeeId))
+      upd = cred.copy(principal = emp)
+      _ <- credentials.save(upd)
     yield StaffMemberView(emp.employeeId, emp.displayName, upd.email, emp.roles, upd.isActive)
 
   override def setStaffActive(
       employeeId: EmployeeId,
-      isActive: Boolean,
+      isActive: Boolean
   ): StaffMemberView < (Async & Abort[IdentityError]) =
     for
       all  <- credentials.listAll
       cred <- all.find(_.principal.employeeIdOpt.contains(employeeId)).orFail(IdentityError.StaffNotFound(employeeId))
       emp  <- cred.principal match
-                case e: Principal.Employee => Kyo.lift(e)
-                case _                     => Abort.fail(IdentityError.StaffNotFound(employeeId))
-      upd   = cred.copy(isActive = isActive)
-      _    <- credentials.save(upd)
+        case e: Principal.Employee => Kyo.lift(e)
+        case _                     => Abort.fail(IdentityError.StaffNotFound(employeeId))
+      upd = cred.copy(isActive = isActive)
+      _ <- credentials.save(upd)
     yield StaffMemberView(emp.employeeId, emp.displayName, upd.email, emp.roles, upd.isActive)
 
-  override def resetPassword(email: EmailAddress, newRawPassword: NonEmptyString): Unit < (Async & Abort[IdentityError]) =
+  override def resetPassword(
+      email: EmailAddress,
+      newRawPassword: NonEmptyString
+  ): Unit < (Async & Abort[IdentityError]) =
     for
       cred <- credentials.findByEmail(email).someOrFail(IdentityError.AccountNotFound(LoginIdentifier.Email(email)))
       salt <- tokens.generateSalt
-      hash  = SecretHasher.hash(newRawPassword.value, salt)
-      _    <- credentials.save(cred.copy(passwordHash = hash, salt = salt))
+      hash = SecretHasher.hash(newRawPassword.value, salt)
+      _ <- credentials.save(cred.copy(passwordHash = hash, salt = salt))
     yield ()
 
   private def issueSession(principal: Principal, method: AuthMethod, now: Instant): AuthSession < Async =
@@ -373,7 +388,7 @@ private[identity] final class IdentityServiceLive(
     for
       token <- tokens.generateSessionToken
       stored = StoredSession(token, subject, issuedAt = now, expiresAt = now.plusMillis(ttl.toMillis))
-      _     <- sessions.save(stored)
+      _ <- sessions.save(stored)
     yield stored.toPublic
 
 private[identity] object IdentityCoreLayers:
@@ -385,6 +400,6 @@ private[identity] object IdentityCoreLayers:
       otpDelivery: OtpDeliveryPort,
       tokens: TokenGenerator,
       eventBus: EventBus,
-      config: IdentityConfig = IdentityConfig(),
+      config: IdentityConfig = IdentityConfig()
   ): IdentityService =
     new IdentityServiceLive(credentials, otps, sessions, customerLookup, otpDelivery, tokens, eventBus, config)

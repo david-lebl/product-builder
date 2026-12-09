@@ -43,7 +43,7 @@ final class CurrencyConversionService(provider: ExchangeRateProvider):
 
   def convertQuoteResult(
       result: ProductBuilderQuoteResult,
-      targetCurrency: Currency,
+      targetCurrency: Currency
   ): ProductBuilderQuoteResult < (Async & Abort[StorefrontError]) =
     val sourceCurrency = result.pricing.effectiveQuote.currency
     if sourceCurrency == targetCurrency then result
@@ -65,7 +65,7 @@ final class CurrencyConversionService(provider: ExchangeRateProvider):
                 materialLine = convChargeLine(cq.materialLine),
                 cuttingLine = cq.cuttingLine.map(convChargeLine),
                 inkLine = cq.inkLine.map(convChargeLine),
-                finishLines = cq.finishLines.map(convChargeLine),
+                finishLines = cq.finishLines.map(convChargeLine)
               )
             },
             orderCharges = q.orderCharges.map(convChargeLine),
@@ -77,7 +77,7 @@ final class CurrencyConversionService(provider: ExchangeRateProvider):
             promoDiscount = q.promoDiscount.map(convChargeLine),
             tax = TaxSummary(q.tax.rate, net, taxA, gross),
             netTotal = net,
-            grossTotal = gross,
+            grossTotal = gross
           )
 
         val effConv    = convQuote(result.pricing.effectiveQuote)
@@ -90,17 +90,17 @@ final class CurrencyConversionService(provider: ExchangeRateProvider):
           pricing = result.pricing.copy(
             effectiveQuote = effConv,
             walkInBaseQuote = walkInConv,
-            savingsNet = savingsNet,
+            savingsNet = savingsNet
           ),
           localizedBreakdown = result.localizedBreakdown.map { l =>
             l.copy(unitPrice = conv(l.unitPrice), total = conv(l.total))
-          },
+          }
         )
       }
 
   def convertPriceMatrix(
       matrix: PriceMatrix,
-      targetCurrency: Currency,
+      targetCurrency: Currency
   ): PriceMatrix < (Async & Abort[StorefrontError]) =
     if matrix.currency == targetCurrency then matrix
     else
@@ -118,11 +118,11 @@ final class CurrencyConversionService(provider: ExchangeRateProvider):
                   netTotal = net,
                   grossTotal = gross,
                   unitNet = Money(net.value / q).rounded,
-                  unitGross = Money(gross.value / q).rounded,
+                  unitGross = Money(gross.value / q).rounded
                 )
               }
             )
-          },
+          }
         )
       }
 

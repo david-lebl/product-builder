@@ -16,7 +16,7 @@ final case class EditorLaunch(
     pageCount: Option[Int] = None,
     designId: Option[DesignId] = None,
     title: Option[String] = None,
-    year: Option[Int] = None,
+    year: Option[Int] = None
 ) derives CanEqual:
   def kind: Option[DesignProductKind] = product.map(_.kind)
 
@@ -26,7 +26,7 @@ final case class EditorResult(
     proofSvg: String,
     proofDataUrl: String,
     issues: List[DesignIssue],
-    minimumDpi: Option[Int],
+    minimumDpi: Option[Int]
 )
 
 /** A design as stored on this device, with its server sync bookkeeping. */
@@ -35,7 +35,7 @@ final case class LocalDesign(
     /** Server revision this local copy was last synced with (`None` = never uploaded). */
     syncedRevision: Option[Long] = None,
     /** Local edits not yet pushed to the server. */
-    pendingPush: Boolean = true,
+    pendingPush: Boolean = true
 )
 
 // ── Outbound ports (implemented per platform) ───────────────────────────────
@@ -60,7 +60,7 @@ trait ContourExtractor:
       page: DesignPage,
       source: ContourSource,
       assetUrls: Map[AssetId, String],
-      removeSolidBg: Boolean,
+      removeSolidBg: Boolean
   ): Option[AlphaMask] < Async
 
 object ContourExtractor:
@@ -70,24 +70,53 @@ object ContourExtractor:
         page: DesignPage,
         source: ContourSource,
         assetUrls: Map[AssetId, String],
-        removeSolidBg: Boolean,
+        removeSolidBg: Boolean
     ): Option[AlphaMask] < Async = None
 
-/** Optional server sync for signed-in customers (see docs/analysis/visual-editor-architecture.md §Sync). */
+/** Optional server sync for session-owned designs (guest & signed-in customer cross-device sync). */
 trait DesignSync:
   /** Pushes a local design; `Left(remote)` on a revision conflict with the server copy. */
   def push(design: LocalDesign): Either[DesignProject, DesignProject] < (Async & Abort[DesignError])
   def list: List[DesignSummary] < (Async & Abort[DesignError])
   def pull(id: DesignId): DesignProject < (Async & Abort[DesignError])
+  def delete(id: DesignId): Unit < (Async & Abort[DesignError])
+
+/** Uploads local (`DeviceOnly`) photo originals to the backend's private content-addressed design asset store. */
+trait AssetUploader:
+  /** Checks which SHA-256 digests are already uploaded for this shopper (instant dedup). */
+  def check(sha256s: List[Sha256Digest]): Map[Sha256Digest, DesignAssetRecord] < (Async & Abort[String])
+
+  /** Uploads one local asset (reads bytes from IndexedDB, runs chunked staged upload + registerDesignAsset). */
+  def upload(asset: ImageAsset): DesignAssetRecord < (Async & Abort[String])
+
+/** Renders a low-resolution, trim-only raster PNG preview (`data:image/png;base64,...`) for customer sample
+  * downloads and order proofs. Never emits print/cut vectors.
+  */
+trait PreviewRasterizer:
+  def rasterizePreview(
+      doc: DesignDocument,
+      page: DesignPage,
+      assetUrls: Map[AssetId, String],
+      maxDimensionPx: Int = 960
+  ): Option[String] < Async
+
+object PreviewRasterizer:
+  val none: PreviewRasterizer = new PreviewRasterizer:
+    def rasterizePreview(
+        doc: DesignDocument,
+        page: DesignPage,
+        assetUrls: Map[AssetId, String],
+        maxDimensionPx: Int
+    ): Option[String] < Async = None
 
 object InMemoryDesignStore:
   def make: DesignStore < Sync =
     AtomicRef.init(Map.empty[DesignId, LocalDesign]).map { ref =>
       new DesignStore:
-        def list: List[LocalDesign] < Async             = ref.get.map(_.values.toList.sortBy(_.project.updatedAt).reverse)
+        def list: List[LocalDesign] < Async = ref.get.map(_.values.toList.sortBy(_.project.updatedAt).reverse)
         def load(id: DesignId): Option[LocalDesign] < Async = ref.get.map(_.get(id))
-        def save(design: LocalDesign): Unit < Async     = ref.updateAndGet(_ + (design.project.id -> design)).unit
-        def delete(id: DesignId): Unit < Async          = ref.updateAndGet(_ - id).unit
+        def save(design: LocalDesign): Unit < Async         = ref.updateAndGet(_ + (design.project.id -> design)).unit
+        def delete(id: DesignId): Unit < Async              = ref.updateAndGet(_ - id).unit
     }
 
 object AssetResolver:
@@ -97,23 +126,35 @@ object AssetResolver:
       case AssetStorage.Builtin(url) => Some(url)
       case _                         => None
 
-/** Host integration: identity, callbacks and optional sync. */
+/** Host integration: identity, callbacks, optional server sync, and background asset uploader. */
 final case class EditorHost(
     deviceId: String,
     store: DesignStore,
     assets: AssetResolver = AssetResolver.builtinOnly,
     contourExtractor: ContourExtractor = ContourExtractor.none,
+    previewRasterizer: PreviewRasterizer = PreviewRasterizer.none,
     sync: Option[DesignSync] = None,
+    assetUploader: Option[AssetUploader] = None,
     onClose: Option[() => Unit < Async] = None,
     onComplete: Option[EditorResult => Unit < Async] = None,
     /** i18n key of the confirm button ("Use this design", "Add to order" …). */
     completeLabelKey: String = "ve-complete-default",
-    /** Signed-in customer (designs are then owned by the account and synced). */
+    /** Signed-in customer (or None for a guest session). */
     customerId: Option[CustomerId] = None,
+    /** Session shopper when connected to the backend API (overrides deviceId-derived guest id). */
+    shopper: Option[Shopper] = None
 ):
-  def owner: DesignOwner = customerId match
-    case Some(c) => DesignOwner.Customer(c)
-    case None    => DesignOwner.Device(NonEmptyString.unsafe(if deviceId.trim.isEmpty then "device" else deviceId.trim))
+  def owner: Shopper = shopper.getOrElse {
+    customerId match
+      case Some(c) => Shopper.Customer(c)
+      case None    => Shopper.Guest(GuestId.unsafe(if deviceId.trim.isEmpty then "device" else deviceId.trim))
+  }
+
+enum AssetUploadStatus derives CanEqual:
+  case Idle
+  case Uploading(done: Int, total: Int)
+  case Synced
+  case Failed(failedCount: Int)
 
 // ── Editor UI state values ──────────────────────────────────────────────────
 
@@ -152,7 +193,8 @@ enum CanvasTarget derives CanEqual:
 
 /** Keyboard / menu commands. */
 enum EditorCommand derives CanEqual:
-  case Undo, Redo, Delete, Duplicate, Copy, Paste, Deselect, SelectAll, NextPage, PrevPage, ZoomIn, ZoomOut, ZoomFit, Save
+  case Undo, Redo, Delete, Duplicate, Copy, Paste, Deselect, SelectAll, NextPage, PrevPage, ZoomIn, ZoomOut, ZoomFit,
+    Save
   case Nudge(dx: Double, dy: Double)
 
 object EditorShortcuts:

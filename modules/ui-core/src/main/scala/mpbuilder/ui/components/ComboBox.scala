@@ -23,7 +23,7 @@ object ComboBox:
       group: Option[String] = None,
       leading: Option[UI] = None,
       meta: Option[UI] = None,
-      trailing: Option[UI] = None,
+      trailing: Option[UI] = None
   )
 
   /** Localized copy. Plain signals so `kyo-i18n` bundles can drive them reactively. */
@@ -33,14 +33,14 @@ object ComboBox:
       noResults: Signal[String],
       clearSearch: Signal[String],
       keyboardHint: Signal[String],
-      resultCount: (Int, Int) => Signal[String],
+      resultCount: (Int, Int) => Signal[String]
   )
 
   /** Per-instance open / query / active-index state (lives in the owning controller so it survives re-renders). */
   final class Handle(
       val open: SignalRef[Boolean],
       val query: SignalRef[String],
-      val active: SignalRef[Int],
+      val active: SignalRef[Int]
   ):
     def openAt(index: Int): Unit < Async =
       query.set("").andThen(active.set(index.max(0))).andThen(open.set(true))
@@ -60,8 +60,22 @@ object ComboBox:
 
   private val diacritics: Map[Char, Char] =
     List(
-      "aáàâäãåā", "cčćç", "dď", "eéèêëěē", "iíìîïī", "lľĺł", "nňńñ", "oóòôöõő",
-      "rřŕ", "sšś", "tť", "uúùûüůűū", "yýÿ", "zžźż", "2²", "3³",
+      "aáàâäãåā",
+      "cčćç",
+      "dď",
+      "eéèêëěē",
+      "iíìîïī",
+      "lľĺł",
+      "nňńñ",
+      "oóòôöõő",
+      "rřŕ",
+      "sšś",
+      "tť",
+      "uúùûüůűū",
+      "yýÿ",
+      "zžźż",
+      "2²",
+      "3³"
     ).flatMap(group => group.tail.map(_ -> group.head)).toMap
 
   /** Lower-cases and strips diacritics **char-for-char**, so indices into the folded string map back 1:1. */
@@ -73,7 +87,7 @@ object ComboBox:
 
   /** Splits `text` into (segment, isMatch) runs for every (diacritic/case-insensitive) occurrence of any term. */
   def highlightSegments(text: String, terms: List[String]): List[(String, Boolean)] =
-    val folded = fold(text)
+    val folded  = fold(text)
     val needles = terms.map(fold).filter(_.nonEmpty).distinct
     val marks   = Array.fill(text.length)(false)
     needles.foreach { n =>
@@ -115,7 +129,7 @@ object ComboBox:
       labels: Labels,
       highlightTerms: String => List[String] = q => q.trim.split("\\s+").toList.filter(_.nonEmpty),
       ariaLabel: String = "",
-      idKey: String = "combo",
+      idKey: String = "combo"
   )(using CanEqual[K, K]): UI =
     val listboxId = s"mp-combo-list-$idKey"
 
@@ -127,8 +141,8 @@ object ComboBox:
 
     def move(delta: Int): Unit < Async =
       for
-        q   <- handle.query.get
-        n    = search(q).size
+        q <- handle.query.get
+        n = search(q).size
         cur <- handle.active.get
         _   <- if n == 0 then Kyo.unit else handle.active.set(((cur + delta) % n + n) % n)
       yield ()
@@ -138,8 +152,8 @@ object ComboBox:
         q   <- handle.query.get
         cur <- handle.active.get
         _   <- search(q).lift(cur) match
-                 case Some(it) => choose(it.key)
-                 case None     => Kyo.unit
+          case Some(it) => choose(it.key)
+          case None     => Kyo.unit
       yield ()
 
     def onKey(ev: UI.KeyboardEvent): Unit < Async =
@@ -158,9 +172,9 @@ object ComboBox:
         item.leading.map(l => div.cssClass("mp-combo-leading")(l)).getOrElse(UI.empty),
         div.cssClass("mp-combo-text")(
           div.cssClass("mp-combo-label")(highlight(item.label, terms)),
-          item.meta.map(m => div.cssClass("mp-combo-meta")(m)).getOrElse(UI.empty),
+          item.meta.map(m => div.cssClass("mp-combo-meta")(m)).getOrElse(UI.empty)
         ),
-        item.trailing.map(t => div.cssClass("mp-combo-trailing")(t)).getOrElse(UI.empty),
+        item.trailing.map(t => div.cssClass("mp-combo-trailing")(t)).getOrElse(UI.empty)
       )
 
     def trigger: UI =
@@ -178,7 +192,7 @@ object ComboBox:
           selected match
             case Some(it) => itemBody(it, Nil)
             case None     => div.cssClass("mp-combo-text")(span.style(Style.color(inkMuted))(labels.emptyTrigger)),
-          span.cssClass("mp-combo-chevron")(Icons(Icons.Icon.ChevronDown, 16)),
+          span.cssClass("mp-combo-chevron")(Icons(Icons.Icon.ChevronDown, 16))
         )
 
     def results(query: String, active: Int): UI =
@@ -187,7 +201,9 @@ object ComboBox:
       if items.isEmpty then
         div.cssClass("mp-combo-empty")(
           span(labels.noResults),
-          button.cssClass("mp-btn mp-btn-secondary mp-btn-sm").onClick(handle.query.set("").andThen(handle.active.set(0)))(labels.clearSearch),
+          button
+            .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
+            .onClick(handle.query.set("").andThen(handle.active.set(0)))(labels.clearSearch)
         )
       else
         val indexed = items.zipWithIndex
@@ -198,32 +214,37 @@ object ComboBox:
               case (g, xs) :: rest if g == it.group => (g, entry :: xs) :: rest
               case _                                => (it.group, List(entry)) :: acc
           }
-        div.cssClass("mp-combo-scroll").id(listboxId).role("listbox")(
-          groups.map { case (g, entries) =>
-            div.role("group").aria("label", g.getOrElse(""))(
-              g.map(lbl => div.cssClass("mp-combo-group")(lbl)).getOrElse(UI.empty),
-              UI.fragment(
-                entries.map { case (it, idx) =>
-                  val isSel    = selected.exists(_.key == it.key)
-                  val isActive = idx == active
-                  val cls =
-                    List("mp-combo-option") ++
-                      Option.when(isActive)("mp-combo-option-active") ++
-                      Option.when(isSel)("mp-combo-option-selected")
-                  button
-                    .cssClass(cls.mkString(" "))
-                    .role("option")
-                    .aria("selected", isSel.toString)
-                    .tabIndex(-1)
-                    .onClick(choose(it.key))(
-                      itemBody(it, terms),
-                      span.cssClass("mp-combo-check")(if isSel then Icons(Icons.Icon.Check, 16) else UI.empty),
-                    )
-                }*
-              ),
-            )
-          }*
-        )
+        div
+          .cssClass("mp-combo-scroll")
+          .id(listboxId)
+          .role("listbox")(
+            groups.map { case (g, entries) =>
+              div
+                .role("group")
+                .aria("label", g.getOrElse(""))(
+                  g.map(lbl => div.cssClass("mp-combo-group")(lbl)).getOrElse(UI.empty),
+                  UI.fragment(
+                    entries.map { case (it, idx) =>
+                      val isSel    = selected.exists(_.key == it.key)
+                      val isActive = idx == active
+                      val cls      =
+                        List("mp-combo-option") ++
+                          Option.when(isActive)("mp-combo-option-active") ++
+                          Option.when(isSel)("mp-combo-option-selected")
+                      button
+                        .cssClass(cls.mkString(" "))
+                        .role("option")
+                        .aria("selected", isSel.toString)
+                        .tabIndex(-1)
+                        .onClick(choose(it.key))(
+                          itemBody(it, terms),
+                          span.cssClass("mp-combo-check")(if isSel then Icons(Icons.Icon.Check, 16) else UI.empty)
+                        )
+                    }*
+                  )
+                )
+            }*
+          )
       end if
     end results
 
@@ -253,17 +274,17 @@ object ComboBox:
                 button
                   .cssClass("mp-icon-btn mp-icon-btn-sm")
                   .aria("label", "Close")
-                  .onClick(handle.close)(Icons(Icons.Icon.Close, 14)),
+                  .onClick(handle.close)(Icons(Icons.Icon.Close, 14))
               ),
               div.cssClass("mp-combo-panel")(
                 handle.query.combineLatest(handle.active).render { case (q, a) => results(q, a) },
                 div.cssClass("mp-combo-footer")(
                   handle.query.render(q => span(labels.resultCount(search(q).size, totalCount))),
-                  span.cssClass("mp-hide-sm")(labels.keyboardHint),
-                ),
-              ),
-            ),
-          ),
+                  span.cssClass("mp-hide-sm")(labels.keyboardHint)
+                )
+              )
+            )
+          )
       )
     }
   end render

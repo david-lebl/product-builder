@@ -15,16 +15,21 @@ import java.nio.charset.StandardCharsets
   * (archives, HTML, executables, …) can never be accepted. The canonical [[mimeType]] is what we store and serve,
   * so a client cannot make us serve e.g. `text/html` by declaring it.
   */
-enum FileFormat(val id: String, val mimeType: String, val extension: String, val inlineSafe: Boolean) derives CanEqual:
-  case Pdf  extends FileFormat("pdf", "application/pdf", "pdf", true)
-  case Tiff extends FileFormat("tiff", "image/tiff", "tif", false)
-  case Png  extends FileFormat("png", "image/png", "png", true)
-  case Jpeg extends FileFormat("jpeg", "image/jpeg", "jpg", true)
-  case Webp extends FileFormat("webp", "image/webp", "webp", true)
+enum FileFormat(val id: String, val mediaType: MediaType, val extension: String, val inlineSafe: Boolean)
+    derives CanEqual:
+  case Pdf  extends FileFormat("pdf", MediaType.Pdf, "pdf", true)
+  case Tiff extends FileFormat("tiff", MediaType.Tiff, "tif", false)
+  case Png  extends FileFormat("png", MediaType.Png, "png", true)
+  case Jpeg extends FileFormat("jpeg", MediaType.Jpeg, "jpg", true)
+  case Webp extends FileFormat("webp", MediaType.Webp, "webp", true)
+
   /** Vector proofs (Design Studio). Scriptable, so it is content-checked on ingest and never served inline. */
-  case Svg  extends FileFormat("svg", "image/svg+xml", "svg", false)
-  case Eps  extends FileFormat("eps", "application/postscript", "eps", false)
-  case Psd  extends FileFormat("psd", "image/vnd.adobe.photoshop", "psd", false)
+  case Svg extends FileFormat("svg", MediaType.Svg, "svg", false)
+  case Eps extends FileFormat("eps", MediaType.PostScript, "eps", false)
+  case Psd extends FileFormat("psd", MediaType.Photoshop, "psd", false)
+
+  /** The canonical media type as a string (e.g. a `Content-Type` header value). */
+  def mimeType: String = mediaType.value
 
 object FileFormat:
 
@@ -32,6 +37,11 @@ object FileFormat:
     values.map(f => f.id -> f).toMap ++ Map("jpg" -> Jpeg, "tif" -> Tiff, "ps" -> Eps)
 
   def fromId(raw: String): Option[FileFormat] = byId.get(raw.trim.toLowerCase)
+
+  def fromMediaType(mediaType: MediaType): Option[FileFormat] = values.find(_.mediaType == mediaType)
+
+  /** Bytes [[sniff]] needs to recognise every format. */
+  val SniffBytes: Int = 4096
 
   /** Detects the format from magic bytes. `None` = unknown / not a supported format. */
   def sniff(bytes: Chunk[Byte]): Option[FileFormat] =
@@ -55,17 +65,19 @@ object FileFormat:
 
   private def looksLikeSvg(bytes: Chunk[Byte]): Boolean =
     val head = new String(bytes.take(4096).toArray, StandardCharsets.UTF_8).stripPrefix("\uFEFF").trim.toLowerCase
-    (head.startsWith("<svg") || head.startsWith("<?xml") || head.startsWith("<!--") || head.startsWith("<!doctype svg")) &&
+    (head.startsWith("<svg") || head.startsWith("<?xml") || head.startsWith("<!--") || head.startsWith(
+      "<!doctype svg"
+    )) &&
     head.contains("<svg")
 
   // Attribute checks only look inside tags (`<…>`): escaped user text (`&lt;`) never matches them.
   private val ScriptPatterns: List[(scala.util.matching.Regex, String)] = List(
-    "<script".r                                  -> "contains a <script> element",
-    "<!entity".r                                 -> "declares XML entities",
-    "<(iframe|embed|object)[\\s>/]".r            -> "embeds external documents",
-    "<[a-z][^>]*javascript:".r                   -> "contains a javascript: URL",
-    "<[a-z][^>]*[\\s/\"']on[a-z]+\\s*=".r        -> "contains an inline event handler",
-    "<[a-z][^>]*=\\s*[\"']?\\s*data:text/".r     -> "references a text/html data URL",
+    "<script".r                              -> "contains a <script> element",
+    "<!entity".r                             -> "declares XML entities",
+    "<(iframe|embed|object)[\\s>/]".r        -> "embeds external documents",
+    "<[a-z][^>]*javascript:".r               -> "contains a javascript: URL",
+    "<[a-z][^>]*[\\s/\"']on[a-z]+\\s*=".r    -> "contains an inline event handler",
+    "<[a-z][^>]*=\\s*[\"']?\\s*data:text/".r -> "references a text/html data URL"
   )
 
   /** Rejects SVG documents that could execute script when opened directly. Defence in depth: blobs are also

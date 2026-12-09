@@ -16,7 +16,7 @@ private[ordering] object TotalsCalculator:
     */
   def computeLinesNetAndTax(
       linesNetAndRate: List[(Money, TaxRate)],
-      promoDiscountNet: Money,
+      promoDiscountNet: Money
   ): (Money, Money, Money) =
     val rawNet       = linesNetAndRate.map(_._1).foldLeft(Money.zero)(_ + _).rounded
     val effDiscount  = promoDiscountNet.atMost(rawNet).atLeast(Money.zero).rounded
@@ -49,7 +49,7 @@ private[ordering] object TotalsCalculator:
 private[ordering] final case class Cart(
     owner: Shopper,
     lines: NonEmptyChunk[CartLine],
-    appliedPromo: Option[AppliedPromoSnapshot] = None,
+    appliedPromo: Option[AppliedPromoSnapshot] = None
 ):
   def currency: Currency = lines.head.price.currency
 
@@ -70,7 +70,7 @@ private[ordering] final case class Cart(
     Either.cond(
       lines.exists(_.lineId == lineId),
       copy(lines = lines.map(l => if l.lineId == lineId then Cart.normalized(f(l)) else l)),
-      OrderError.CartLineNotFound(lineId),
+      OrderError.CartLineNotFound(lineId)
     )
 
   /** Replaces the line with the same id in place (an edited configuration), keeping its position in the cart. */
@@ -78,8 +78,11 @@ private[ordering] final case class Cart(
     val others = lines.filterNot(_.lineId == line.lineId)
     for
       _ <- Either.cond(lines.exists(_.lineId == line.lineId), (), OrderError.CartLineNotFound(line.lineId))
-      _ <- others.headOption.map(_.price.currency).filter(_ != line.price.currency)
-             .map(OrderError.CurrencyMismatch(_, line.price.currency)).toLeft(())
+      _ <- others.headOption
+        .map(_.price.currency)
+        .filter(_ != line.price.currency)
+        .map(OrderError.CurrencyMismatch(_, line.price.currency))
+        .toLeft(())
       _ <- artworkClash(line).map(OrderError.ArtworkAlreadyInCart(_)).toLeft(())
     yield copy(lines = lines.map(l => if l.lineId == line.lineId then Cart.normalized(line) else l))
 
@@ -88,7 +91,7 @@ private[ordering] final case class Cart(
     Either.cond(
       lines.exists(_.lineId == lineId),
       NonEmptyChunk.fromIterableOption(lines.filterNot(_.lineId == lineId)).map(rest => copy(lines = rest)),
-      OrderError.CartLineNotFound(lineId),
+      OrderError.CartLineNotFound(lineId)
     )
 
   def withPromo(promo: AppliedPromoSnapshot): Cart =
@@ -105,7 +108,7 @@ private[ordering] final case class Cart(
   def toView: CartView =
     val (rawNet, discNet, taxTotal) = TotalsCalculator.computeLinesNetAndTax(
       lines.toList.map(l => (l.lineNetTotal, l.price.taxRate)),
-      appliedPromo.map(_.discountNet).getOrElse(Money.zero),
+      appliedPromo.map(_.discountNet).getOrElse(Money.zero)
     )
     val netTotal    = (rawNet - discNet).rounded
     val grossTotal  = (netTotal + taxTotal).rounded
@@ -120,13 +123,14 @@ private[ordering] final case class Cart(
       netTotal = netTotal,
       taxTotal = taxTotal,
       grossTotal = grossTotal,
-      totalWeightGrams = totalWeight,
+      totalWeightGrams = totalWeight
     )
 
 private[ordering] object Cart:
   def start(owner: Shopper, line: CartLine): Cart = Cart(owner, NonEmptyChunk.single(normalized(line)))
 
-  private def normalized(line: CartLine): CartLine = line.copy(productionNote = ProductionNote.normalize(line.productionNote))
+  private def normalized(line: CartLine): CartLine =
+    line.copy(productionNote = ProductionNote.normalize(line.productionNote))
 
 /** Internal Order aggregate enforcing legal lifecycle state transitions and currency consistency. */
 private[ordering] final case class Order(
@@ -145,11 +149,12 @@ private[ordering] final case class Order(
     statusHistory: List[OrderStatusEvent] = Nil,
     internalNotes: List[OrderInternalNote] = Nil,
     previousStatusBeforeHold: Option[OrderStatus] = None,
+    accessKey: Option[OrderAccessKey] = None
 ):
   def confirmPayment(
       reference: Option[String],
       now: Instant,
-      actor: OrderActor = OrderActor.System,
+      actor: OrderActor = OrderActor.System
   ): Either[OrderError, Order] =
     status match
       case OrderStatus.Placed | OrderStatus.AwaitingPayment =>
@@ -160,24 +165,30 @@ private[ordering] final case class Order(
             payment = payment.copy(
               status = PaymentStatus.Confirmed,
               externalReference = reference.orElse(payment.externalReference),
-              confirmedAt = Some(now),
+              confirmedAt = Some(now)
             ),
             status = next,
-            statusHistory = statusHistory :+ ev,
+            statusHistory = statusHistory :+ ev
           )
         )
       // Allow staff to confirm payment even if they already accepted the order or placed it on hold
       case OrderStatus.Accepted | OrderStatus.InProduction | OrderStatus.ReadyForDispatch | OrderStatus.OnHold(_)
           if payment.status != PaymentStatus.Confirmed =>
-        val ev = OrderStatusEvent(Some(status), status, actor, Some(reference.fold("Payment confirmed")(r => s"Payment confirmed ($r)")), now)
+        val ev = OrderStatusEvent(
+          Some(status),
+          status,
+          actor,
+          Some(reference.fold("Payment confirmed")(r => s"Payment confirmed ($r)")),
+          now
+        )
         Right(
           copy(
             payment = payment.copy(
               status = PaymentStatus.Confirmed,
               externalReference = reference.orElse(payment.externalReference),
-              confirmedAt = Some(now),
+              confirmedAt = Some(now)
             ),
-            statusHistory = statusHistory :+ ev,
+            statusHistory = statusHistory :+ ev
           )
         )
       case other =>
@@ -202,7 +213,7 @@ private[ordering] final case class Order(
           copy(
             status = next,
             previousStatusBeforeHold = Some(current),
-            statusHistory = statusHistory :+ ev,
+            statusHistory = statusHistory :+ ev
           )
         )
 
@@ -215,7 +226,7 @@ private[ordering] final case class Order(
           copy(
             status = restored,
             previousStatusBeforeHold = None,
-            statusHistory = statusHistory :+ ev,
+            statusHistory = statusHistory :+ ev
           )
         )
       case other =>
@@ -225,7 +236,7 @@ private[ordering] final case class Order(
       next: OrderStatus,
       actor: OrderActor = OrderActor.System,
       note: Option[String] = None,
-      now: Instant = placedAt,
+      now: Instant = placedAt
   ): Either[OrderError, Order] =
     val allowed = (status, next) match
       case (OrderStatus.Placed | OrderStatus.AwaitingPayment | OrderStatus.Confirmed, OrderStatus.Accepted) => true
@@ -234,12 +245,16 @@ private[ordering] final case class Order(
       case (OrderStatus.ReadyForDispatch, OrderStatus.Dispatched)                                           => true
       case (OrderStatus.Dispatched | OrderStatus.ReadyForDispatch, OrderStatus.Completed)                   => true
       case (s, _: OrderStatus.OnHold) if !s.isTerminal && !s.isInstanceOf[OrderStatus.OnHold]               => true
-      case (OrderStatus.Placed | OrderStatus.AwaitingPayment | OrderStatus.Confirmed | OrderStatus.Accepted | _: OrderStatus.OnHold, _: OrderStatus.Cancelled) =>
+      case (
+            OrderStatus.Placed | OrderStatus.AwaitingPayment | OrderStatus.Confirmed | OrderStatus.Accepted |
+            _: OrderStatus.OnHold,
+            _: OrderStatus.Cancelled
+          ) =>
         true
-      case _                                                                                                => false
+      case _ => false
 
     if allowed then
-      val ev = OrderStatusEvent(Some(status), next, actor, note, now)
+      val ev       = OrderStatusEvent(Some(status), next, actor, note, now)
       val prevHold = next match
         case _: OrderStatus.OnHold => Some(status)
         case _                     => None
@@ -250,7 +265,7 @@ private[ordering] final case class Order(
       nextPaymentStatus: PaymentStatus,
       reference: Option[String],
       now: Instant,
-      actor: OrderActor,
+      actor: OrderActor
   ): Either[OrderError, Order] =
     status match
       case _: OrderStatus.Cancelled if nextPaymentStatus != PaymentStatus.Refunded =>
@@ -276,24 +291,24 @@ private[ordering] final case class Order(
             payment = payment.copy(
               status = nextPaymentStatus,
               externalReference = reference.filter(_.trim.nonEmpty).orElse(payment.externalReference),
-              confirmedAt = nextConfirmedAt,
+              confirmedAt = nextConfirmedAt
             ),
             status = nextOrderStatus,
-            statusHistory = statusHistory :+ ev,
+            statusHistory = statusHistory :+ ev
           )
         )
 
   def editLine(
       cmd: EditOrderLineCmd,
       actor: OrderActor,
-      now: Instant,
+      now: Instant
   ): Either[OrderError, Order] =
     status match
       case OrderStatus.Dispatched | OrderStatus.Completed | _: OrderStatus.Cancelled =>
         Left(OrderError.OrderNotEditable(id, status))
       case _ =>
         lines.find(_.lineId == cmd.lineId) match
-          case None => Left(OrderError.OrderLineNotFound(id, cmd.lineId))
+          case None         => Left(OrderError.OrderLineNotFound(id, cmd.lineId))
           case Some(target) =>
             val nextQty    = cmd.runQuantity.getOrElse(target.runQuantity)
             val nextCopies = cmd.copies.getOrElse(target.copies)
@@ -303,10 +318,10 @@ private[ordering] final case class Order(
             // Scale per-copy net price proportionally if runQuantity changed (keeps subtotal accurate in-memory)
             val nextPrice =
               if nextQty != target.runQuantity && target.runQuantity.value > 0 then
-                val factor  = BigDecimal(nextQty.value) / BigDecimal(target.runQuantity.value)
-                val newNet  = (target.price.netAmount * factor).rounded
-                val newTax  = target.price.taxRate.taxOnNet(newNet)
-                val newGrs  = (newNet + newTax).rounded
+                val factor = BigDecimal(nextQty.value) / BigDecimal(target.runQuantity.value)
+                val newNet = (target.price.netAmount * factor).rounded
+                val newTax = target.price.taxRate.taxOnNet(newNet)
+                val newGrs = (newNet + newTax).rounded
                 target.price.copy(netAmount = newNet, taxAmount = newTax, grossAmount = newGrs)
               else target.price
 
@@ -315,16 +330,16 @@ private[ordering] final case class Order(
               copies = nextCopies,
               speed = nextSpeed,
               price = nextPrice,
-              specNote = nextNote,
+              specNote = nextNote
             )
-            val updatedLines = lines.map(l => if l.lineId == cmd.lineId then updatedLine else l)
-            val promoRaw     = appliedPromo.map(_.discountNet).getOrElse(Money.zero)
+            val updatedLines                        = lines.map(l => if l.lineId == cmd.lineId then updatedLine else l)
+            val promoRaw                            = appliedPromo.map(_.discountNet).getOrElse(Money.zero)
             val (linesNet, promoDiscount, linesTax) = TotalsCalculator.computeLinesNetAndTax(
               updatedLines.toList.map(l => (l.lineNetTotal, l.price.taxRate)),
-              promoRaw,
+              promoRaw
             )
             val (shipNet, shipTax) = delivery match
-              case DeliverySelection.ShopPickup(_) => (Money.zero, Money.zero)
+              case DeliverySelection.ShopPickup(_)                  => (Money.zero, Money.zero)
               case DeliverySelection.Courier(_, _, feeNet, taxRate) =>
                 (feeNet.rounded, taxRate.taxOnNet(feeNet))
             val discountedLinesNet = (linesNet - promoDiscount).rounded
@@ -335,13 +350,13 @@ private[ordering] final case class Order(
               shippingNet = shipNet,
               taxTotal = totalTax,
               grandTotalGross = grandGross,
-              promoDiscountNet = promoDiscount,
+              promoDiscountNet = promoDiscount
             )
             val changes = List(
               Option.when(nextQty != target.runQuantity)(s"qty ${target.runQuantity.value}→${nextQty.value}"),
               Option.when(nextCopies != target.copies)(s"copies ${target.copies.value}→${nextCopies.value}"),
               Option.when(nextSpeed != target.speed)(s"speed ${target.speed}→$nextSpeed"),
-              Option.when(nextNote != target.specNote)("specification note updated"),
+              Option.when(nextNote != target.specNote)("specification note updated")
             ).flatten
             val summary =
               s"Edited line ${target.product.categoryName(Language.En)}: " +
@@ -356,18 +371,18 @@ private[ordering] final case class Order(
       lineId: OrderLineId,
       note: Option[String],
       actor: OrderActor,
-      now: Instant,
+      now: Instant
   ): Either[OrderError, Order] =
     if !status.allowsCustomerArtworkUpload then Left(OrderError.ProductionNoteLocked(id, status))
     else
       lines.find(_.lineId == lineId) match
-        case None => Left(OrderError.OrderLineNotFound(id, lineId))
+        case None         => Left(OrderError.OrderLineNotFound(id, lineId))
         case Some(target) =>
           val normalized = ProductionNote.normalize(note)
           if normalized == target.productionNote then Right(this)
           else
             val updatedLines = lines.map(l => if l.lineId == lineId then l.copy(productionNote = normalized) else l)
-            val summary =
+            val summary      =
               s"Production instructions ${if normalized.isEmpty then "removed" else "updated"} for line " +
                 target.product.categoryName(Language.En)
             val ev = OrderStatusEvent(Some(status), status, actor, Some(summary), now)
@@ -382,6 +397,25 @@ private[ordering] final case class Order(
         else line
       }
       Right(copy(lines = updatedLines))
+
+  /** Links a guest order to an existing customer account, revoking its bearer access key and recording an audit event.
+    * The frozen checkout contact/billing snapshot is preserved; only `customerId` is attached.
+    */
+  def linkToCustomer(
+      customerId: CustomerId,
+      actor: OrderActor,
+      now: Instant
+  ): Either[OrderError, Order] =
+    if customer.customerId.isDefined then Left(OrderError.OrderAlreadyLinked(id))
+    else
+      val ev = OrderStatusEvent(Some(status), status, actor, Some("Order linked to customer account"), now)
+      Right(
+        copy(
+          customer = customer.copy(customerId = Some(customerId)),
+          accessKey = None,
+          statusHistory = statusHistory :+ ev
+        )
+      )
 
   def toView: OrderView =
     OrderView(
@@ -399,25 +433,27 @@ private[ordering] final case class Order(
       appliedPromo = appliedPromo,
       statusHistory = statusHistory,
       internalNotes = internalNotes,
+      accessKey = accessKey
     )
 
 private[ordering] object Order:
-  def place(cmd: PlaceOrderCmd, now: Instant): Either[OrderError, Order] =
+
+  /** `accessKey` becomes the order's link secret when it is a guest order (customers' orders have none). */
+  def place(cmd: PlaceOrderCmd, now: Instant, accessKey: OrderAccessKey): Either[OrderError, Order] =
     val baseCurrency = cmd.lines.head.price.currency
     val mismatched   = cmd.lines.toList.find(_.price.currency != baseCurrency)
 
-    if mismatched.isDefined then
-      Left(OrderError.CurrencyMismatch(baseCurrency, mismatched.get.price.currency))
+    if mismatched.isDefined then Left(OrderError.CurrencyMismatch(baseCurrency, mismatched.get.price.currency))
     else if cmd.paymentMethod == PaymentMethod.InvoiceOnAccount && !cmd.invoiceApproved then
       Left(OrderError.InvoiceNotAllowed(cmd.customer.email))
     else
-      val promoRaw = cmd.appliedPromo.map(_.discountNet).getOrElse(Money.zero)
+      val promoRaw                            = cmd.appliedPromo.map(_.discountNet).getOrElse(Money.zero)
       val (linesNet, promoDiscount, linesTax) = TotalsCalculator.computeLinesNetAndTax(
         cmd.lines.toList.map(l => (l.lineNetTotal, l.price.taxRate)),
-        promoRaw,
+        promoRaw
       )
       val (shipNet, shipTax) = cmd.delivery match
-        case DeliverySelection.ShopPickup(_) => (Money.zero, Money.zero)
+        case DeliverySelection.ShopPickup(_)                  => (Money.zero, Money.zero)
         case DeliverySelection.Courier(_, _, feeNet, taxRate) =>
           (feeNet.rounded, taxRate.taxOnNet(feeNet))
 
@@ -430,7 +466,7 @@ private[ordering] object Order:
         taxTotal = totalTax,
         grandTotalGross = grandGross,
         currency = baseCurrency,
-        promoDiscountNet = promoDiscount,
+        promoDiscountNet = promoDiscount
       )
 
       // Approved InvoiceOnAccount orders skip AwaitingPayment and go straight to Confirmed
@@ -443,7 +479,7 @@ private[ordering] object Order:
         to = initialStatus,
         actor = OrderActor.Customer(cmd.customer.customerId, cmd.customer.fullName),
         note = cmd.customerNote,
-        occurredAt = now,
+        occurredAt = now
       )
 
       Right(
@@ -462,6 +498,7 @@ private[ordering] object Order:
           appliedPromo = cmd.appliedPromo,
           statusHistory = List(initialEvent),
           internalNotes = Nil,
+          accessKey = Option.when(cmd.customer.customerId.isEmpty)(accessKey)
         )
       )
 
@@ -474,6 +511,7 @@ private[ordering] trait CartRepository:
 
 private[ordering] trait OrderRepository:
   def findById(id: OrderId): Option[Order] < Async
+  def findByAccessKey(key: OrderAccessKey): Option[Order] < Async
 
   /** Orders matching `filter` (semantics: [[OrderSearch.matches]]), newest first. */
   def search(filter: OrderFilter): List[Order] < Async
@@ -501,7 +539,10 @@ private[ordering] object OrderSearch:
 
   /** In-memory reference implementation of [[OrderRepository.search]]. */
   def apply(filter: OrderFilter, orders: Iterable[Order]): List[Order] =
-    orders.filter(matches(filter)).toList.sortBy(o => (o.placedAt, o.id.value))(using Ordering[(Instant, String)].reverse)
+    orders
+      .filter(matches(filter))
+      .toList
+      .sortBy(o => (o.placedAt, o.id.value))(using Ordering[(Instant, String)].reverse)
 
 private[ordering] trait DeliveryCatalogRepository:
   def pickupLocations: List[ShopPickupLocation] < Async
@@ -510,7 +551,7 @@ private[ordering] trait DeliveryCatalogRepository:
   def courierOptions(currency: Currency): List[CourierServiceOption] < Async
   def allCourierOptions: List[CourierServiceOption] < Async =
     Effects.traverse(Currency.values.toList)(courierOptions).map(_.flatten)
-  def saveCourierOption(opt: CourierServiceOption): Unit < Async              = Kyo.unit
+  def saveCourierOption(opt: CourierServiceOption): Unit < Async                  = Kyo.unit
   def deleteCourierOption(id: DeliveryOptionId, currency: Currency): Unit < Async = Kyo.unit
   def bankAccount(currency: Currency): Option[BankAccountConfig] < Async
   def allBankAccounts: Map[Currency, BankAccountConfig] < Async =
@@ -522,7 +563,9 @@ private[ordering] trait DeliveryCatalogRepository:
 private[ordering] final class CartServiceLive(repo: CartRepository) extends CartService:
 
   /** Applies `f` to `owner`'s cart; without a cart there is nothing to change and the call fails with `missing`. */
-  private def update(owner: Shopper, missing: => OrderError)(f: Cart => Either[OrderError, Cart]): CartView < (Async & Abort[OrderError]) =
+  private def update(owner: Shopper, missing: => OrderError)(
+      f: Cart => Either[OrderError, Cart]
+  ): CartView < (Async & Abort[OrderError]) =
     for
       cart    <- repo.find(owner).someOrFail(missing)
       updated <- f(cart).orAbort
@@ -539,7 +582,11 @@ private[ordering] final class CartServiceLive(repo: CartRepository) extends Cart
       _        <- repo.save(updated)
     yield updated.toView
 
-  override def updateLineCopies(owner: Shopper, lineId: OrderLineId, copies: Quantity): CartView < (Async & Abort[OrderError]) =
+  override def updateLineCopies(
+      owner: Shopper,
+      lineId: OrderLineId,
+      copies: Quantity
+  ): CartView < (Async & Abort[OrderError]) =
     update(owner, OrderError.CartLineNotFound(lineId))(_.updateLine(lineId)(_.copy(copies = copies)))
 
   override def replaceLine(owner: Shopper, line: CartLine): CartView < (Async & Abort[OrderError]) =
@@ -559,32 +606,34 @@ private[ordering] final class CartServiceLive(repo: CartRepository) extends Cart
     update(owner, OrderError.EmptyCart)(c => Right(c.withPromo(promo)))
 
   override def removePromo(owner: Shopper): Option[CartView] < Async =
-    repo.find(owner).map(Effects.traverse(_) { cart =>
-      val updated = cart.withoutPromo
-      repo.save(updated).as(updated.toView)
-    })
+    repo
+      .find(owner)
+      .map(Effects.traverse(_) { cart =>
+        val updated = cart.withoutPromo
+        repo.save(updated).as(updated.toView)
+      })
 
   override def transferCart(from: Shopper, to: Shopper): List[CartLine] < Async =
     repo.find(from).map {
-      case None => Nil
+      case None         => Nil
       case Some(source) =>
         for
-          target           <- repo.find(to)
+          target <- repo.find(to)
           (merged, dropped) = target.fold((source.copy(owner = to), Nil))(_.absorb(source))
-          _                <- repo.save(merged)
-          _                <- repo.delete(from)
+          _ <- repo.save(merged)
+          _ <- repo.delete(from)
         yield dropped
     }
 
 private[ordering] final class CheckoutOptionsServiceLive(
-    deliveryRepo: DeliveryCatalogRepository,
+    deliveryRepo: DeliveryCatalogRepository
 ) extends CheckoutOptionsService:
 
   override def availableDeliveryOptions(
       currency: Currency,
       itemsNetSubtotal: Money,
       totalWeightGrams: Option[BigDecimal],
-      freeDeliveryPromo: Boolean,
+      freeDeliveryPromo: Boolean
   ): List[DeliveryOptionQuote] < Async =
     for
       pickups  <- deliveryRepo.pickupLocations
@@ -601,13 +650,15 @@ private[ordering] final class CheckoutOptionsServiceLive(
           feeGross = Money.zero,
           currency = currency,
           freeShippingApplied = false,
-          available = true,
+          available = true
         )
       }
       val courierQuotes = couriers.filter(_.isActive).map { svc =>
         val weightExceeded = (svc.maxWeightGrams, totalWeightGrams) match
           case (Some(maxG), Some(actualG)) if actualG > maxG =>
-            Some(s"Shipment weight (${actualG.setScale(0, BigDecimal.RoundingMode.CEILING)} g) exceeds courier limit (${maxG.setScale(0, BigDecimal.RoundingMode.CEILING)} g)")
+            Some(
+              s"Shipment weight (${actualG.setScale(0, BigDecimal.RoundingMode.CEILING)} g) exceeds courier limit (${maxG.setScale(0, BigDecimal.RoundingMode.CEILING)} g)"
+            )
           case _ => None
 
         val freeThresholdMet = svc.freeShippingThresholdNet.exists(th => itemsNetSubtotal >= th)
@@ -626,7 +677,7 @@ private[ordering] final class CheckoutOptionsServiceLive(
           currency = svc.currency,
           freeShippingApplied = isFree && svc.feeNet.isPositive,
           available = weightExceeded.isEmpty,
-          unavailableReason = weightExceeded,
+          unavailableReason = weightExceeded
         )
       }
       pickupQuotes ++ courierQuotes
@@ -636,13 +687,13 @@ private[ordering] final class CheckoutOptionsServiceLive(
       currency: Currency,
       itemsNetSubtotal: Money,
       totalWeightGrams: Option[BigDecimal],
-      freeDeliveryPromo: Boolean,
+      freeDeliveryPromo: Boolean
   ): DeliverySelection < (Async & Abort[OrderError]) =
     choice match
       case DeliveryOptionChoice.ShopPickup(locId) =>
         deliveryRepo.pickupLocations.flatMap { locs =>
           locs.find(l => l.id == locId && l.isActive) match
-            case None => Abort.fail(OrderError.DeliveryOptionNotFound(locId))
+            case None      => Abort.fail(OrderError.DeliveryOptionNotFound(locId))
             case Some(loc) =>
               Kyo.lift(DeliverySelection.ShopPickup(NonEmptyString.unsafe(loc.id.value)))
         }
@@ -659,14 +710,14 @@ private[ordering] final class CheckoutOptionsServiceLive(
                   serviceId = NonEmptyString.unsafe(q.id.value),
                   shippingAddress = shippingAddress,
                   shippingFeeNet = q.feeNet,
-                  shippingTaxRate = q.taxRate,
+                  shippingTaxRate = q.taxRate
                 )
               )
         }
 
   override def availablePaymentOptions(
       invoiceApproved: Boolean,
-      cardEnabled: Boolean,
+      cardEnabled: Boolean
   ): List[PaymentOption] < Async =
     Kyo.lift(
       List(
@@ -674,15 +725,15 @@ private[ordering] final class CheckoutOptionsServiceLive(
         PaymentOption(
           method = PaymentMethod.Card,
           available = cardEnabled,
-          unavailableReason = if cardEnabled then None else Some("Online card payment coming soon"),
+          unavailableReason = if cardEnabled then None else Some("Online card payment coming soon")
         ),
         PaymentOption(
           method = PaymentMethod.InvoiceOnAccount,
           available = invoiceApproved,
           unavailableReason =
             if invoiceApproved then None
-            else Some("Available only for approved corporate accounts with NetInvoice terms"),
-        ),
+            else Some("Available only for approved corporate accounts with NetInvoice terms")
+        )
       )
     )
 
@@ -691,7 +742,7 @@ private[ordering] final class CheckoutOptionsServiceLive(
       method: PaymentMethod,
       grandTotalGross: Money,
       currency: Currency,
-      invoiceDueDays: Option[Int],
+      invoiceDueDays: Option[Int]
   ): PaymentInstructions < Async =
     method match
       case PaymentMethod.BankTransferQR =>
@@ -700,14 +751,15 @@ private[ordering] final class CheckoutOptionsServiceLive(
             BankAccountConfig(
               iban = NonEmptyString.unsafe("CZ6508000000192000145399"),
               bic = Some(NonEmptyString.unsafe("GIBACZPX")),
-              accountHolder = NonEmptyString.unsafe("PrintShop s.r.o."),
+              accountHolder = NonEmptyString.unsafe("PrintShop s.r.o.")
             )
           )
           val digitsOnly = orderNumber.value.filter(_.isDigit)
           val vsRaw      = if digitsOnly.nonEmpty then digitsOnly.takeRight(10) else "0"
           val vs         = NonEmptyString.unsafe(vsRaw)
           val amountStr  = grandTotalGross.rounded.value.setScale(2, BigDecimal.RoundingMode.HALF_UP).toString
-          val qrPayload  = s"SPD*1.0*ACC:${acct.iban.value}*AM:$amountStr*CC:${currency.toString}*X-VS:${vs.value}*MSG:Order ${orderNumber.value}"
+          val qrPayload  =
+            s"SPD*1.0*ACC:${acct.iban.value}*AM:$amountStr*CC:${currency.toString}*X-VS:${vs.value}*MSG:Order ${orderNumber.value}"
           PaymentInstructions.BankTransferQR(
             iban = acct.iban,
             bic = acct.bic,
@@ -715,7 +767,7 @@ private[ordering] final class CheckoutOptionsServiceLive(
             variableSymbol = vs,
             amount = grandTotalGross.rounded,
             currency = currency,
-            qrPayload = qrPayload,
+            qrPayload = qrPayload
           )
         }
       case PaymentMethod.Card =>
@@ -724,7 +776,7 @@ private[ordering] final class CheckoutOptionsServiceLive(
         Kyo.lift(
           PaymentInstructions.InvoiceScheduled(
             dueDays = invoiceDueDays.getOrElse(14),
-            invoiceReference = NonEmptyString.unsafe(orderNumber.value),
+            invoiceReference = NonEmptyString.unsafe(orderNumber.value)
           )
         )
 
@@ -754,17 +806,28 @@ private[ordering] final class CheckoutOptionsServiceLive(
 
 private[ordering] final class OrderServiceLive(
     repo: OrderRepository,
-    eventBus: EventBus,
+    eventBus: EventBus
 ) extends OrderService:
 
   override def placeOrder(cmd: PlaceOrderCmd): OrderView < (Async & Abort[OrderError]) =
     for
       now   <- Effects.now
-      order <- (Order.place(cmd, now)).orAbort
+      key   <- OrderAccessKey.generate
+      order <- (Order.place(cmd, now, key)).orAbort
       _     <- repo.save(order)
-      _     <- eventBus.publish(OrderPlaced(order.id, order.orderNumber, order.customer.customerId, order.totals.grandTotalGross, order.totals.currency, now))
-      _     <- eventBus.publish(OrderConfirmed(order.id, order.orderNumber, order.lines, now))
-                 .when(order.status == OrderStatus.Confirmed)
+      _     <- eventBus.publish(
+        OrderPlaced(
+          order.id,
+          order.orderNumber,
+          order.customer.customerId,
+          order.totals.grandTotalGross,
+          order.totals.currency,
+          now
+        )
+      )
+      _ <- eventBus
+        .publish(OrderConfirmed(order.id, order.orderNumber, order.lines, now))
+        .when(order.status == OrderStatus.Confirmed)
     yield order.toView
 
   override def confirmPayment(orderId: OrderId, reference: Option[String]): OrderView < (Async & Abort[OrderError]) =
@@ -788,6 +851,21 @@ private[ordering] final class OrderServiceLive(
   override def getOrder(orderId: OrderId): OrderView < (Async & Abort[OrderError.OrderNotFound]) =
     repo.findById(orderId).someOrFail(new OrderError.OrderNotFound(orderId)).map(_.toView)
 
+  override def getOrderByAccessKey(key: OrderAccessKey): OrderView < (Async & Abort[OrderError]) =
+    repo.findByAccessKey(key).someOrFail(OrderError.OrderLinkNotFound).map(_.toView)
+
+  override def linkGuestOrderToCustomer(
+      key: OrderAccessKey,
+      customerId: CustomerId,
+      actor: OrderActor
+  ): OrderView < (Async & Abort[OrderError]) =
+    for
+      now    <- Effects.now
+      before <- repo.findByAccessKey(key).someOrFail(OrderError.OrderLinkNotFound)
+      after  <- before.linkToCustomer(customerId, actor, now).orAbort
+      _      <- repo.save(after)
+    yield after.toView
+
   override def listOrdersByCustomer(customerId: CustomerId): List[OrderView] < Async =
     listOrders(OrderFilter(customerId = Some(customerId)))
 
@@ -798,7 +876,7 @@ private[ordering] final class OrderServiceLive(
       orderId: OrderId,
       by: EmployeeId,
       byName: Option[NonEmptyString],
-      note: Option[String],
+      note: Option[String]
   ): OrderView < (Async & Abort[OrderError]) =
     change(orderId)((order, now) => order.accept(OrderActor.Employee(by, byName), note, now))
 
@@ -806,7 +884,7 @@ private[ordering] final class OrderServiceLive(
       orderId: OrderId,
       by: EmployeeId,
       byName: Option[NonEmptyString],
-      reason: NonEmptyString,
+      reason: NonEmptyString
   ): OrderView < (Async & Abort[OrderError]) =
     change(orderId)((order, now) => order.putOnHold(reason, OrderActor.Employee(by, byName), now))
 
@@ -814,7 +892,7 @@ private[ordering] final class OrderServiceLive(
       orderId: OrderId,
       by: EmployeeId,
       byName: Option[NonEmptyString],
-      note: Option[String],
+      note: Option[String]
   ): OrderView < (Async & Abort[OrderError]) =
     change(orderId)((order, now) => order.resumeFromHold(OrderActor.Employee(by, byName), note, now))
 
@@ -823,7 +901,7 @@ private[ordering] final class OrderServiceLive(
       target: OrderStatus,
       by: EmployeeId,
       byName: Option[NonEmptyString],
-      note: Option[String],
+      note: Option[String]
   ): OrderView < (Async & Abort[OrderError]) =
     target match
       case OrderStatus.Accepted          => acceptOrder(orderId, by, byName, note)
@@ -835,7 +913,7 @@ private[ordering] final class OrderServiceLive(
       orderId: OrderId,
       by: EmployeeId,
       byName: Option[NonEmptyString],
-      reference: Option[String],
+      reference: Option[String]
   ): OrderView < (Async & Abort[OrderError]) =
     change(orderId)((order, now) => order.confirmPayment(reference, now, OrderActor.Employee(by, byName)))
 
@@ -844,14 +922,14 @@ private[ordering] final class OrderServiceLive(
       status: PaymentStatus,
       by: EmployeeId,
       byName: Option[NonEmptyString],
-      reference: Option[String],
+      reference: Option[String]
   ): OrderView < (Async & Abort[OrderError]) =
     change(orderId)((order, now) => order.setPaymentStatus(status, reference, now, OrderActor.Employee(by, byName)))
 
   override def editOrderLine(
       cmd: EditOrderLineCmd,
       by: EmployeeId,
-      byName: Option[NonEmptyString],
+      byName: Option[NonEmptyString]
   ): OrderView < (Async & Abort[OrderError]) =
     change(cmd.orderId)((order, now) => order.editLine(cmd, OrderActor.Employee(by, byName), now))
 
@@ -859,7 +937,7 @@ private[ordering] final class OrderServiceLive(
       orderId: OrderId,
       by: EmployeeId,
       byName: Option[NonEmptyString],
-      reason: NonEmptyString,
+      reason: NonEmptyString
   ): OrderView < (Async & Abort[OrderError]) =
     transition(orderId, OrderStatus.Cancelled(reason), OrderActor.Employee(by, byName), Some(reason.value))
 
@@ -867,7 +945,7 @@ private[ordering] final class OrderServiceLive(
       orderId: OrderId,
       by: EmployeeId,
       byName: Option[NonEmptyString],
-      text: NonEmptyString,
+      text: NonEmptyString
   ): OrderView < (Async & Abort[OrderError]) =
     change(orderId)((order, now) => Right(order.addNote(by, byName, text, now)))
 
@@ -875,7 +953,7 @@ private[ordering] final class OrderServiceLive(
       orderId: OrderId,
       lineIndex: Int,
       componentKey: ComponentKey,
-      artworkId: ArtworkId,
+      artworkId: ArtworkId
   ): OrderView < (Async & Abort[OrderError]) =
     change(orderId)((order, _) => order.attachArtwork(lineIndex, componentKey, artworkId))
 
@@ -883,7 +961,7 @@ private[ordering] final class OrderServiceLive(
       orderId: OrderId,
       lineId: OrderLineId,
       note: Option[String],
-      actor: OrderActor,
+      actor: OrderActor
   ): OrderView < (Async & Abort[OrderError]) =
     change(orderId)((order, now) => order.updateLineProductionNote(lineId, note, actor, now))
 
@@ -891,47 +969,56 @@ private[ordering] final class OrderServiceLive(
       orderId: OrderId,
       next: OrderStatus,
       actor: OrderActor,
-      note: Option[String],
+      note: Option[String]
   ): OrderView < (Async & Abort[OrderError]) =
     change(orderId)((order, now) => order.transitionTo(next, actor, note, now))
 
   /** Loads the order, applies `f`, saves the result and announces what changed. Every mutation of a placed order goes
     * through here, so each status or payment change is published exactly once, whichever entry point caused it.
     */
-  private def change(orderId: OrderId)(f: (Order, Instant) => Either[OrderError, Order]): OrderView < (Async & Abort[OrderError]) =
+  private def change(
+      orderId: OrderId
+  )(f: (Order, Instant) => Either[OrderError, Order]): OrderView < (Async & Abort[OrderError]) =
     for
-      now     <- Effects.now
-      before  <- repo.findById(orderId).someOrFail(OrderError.OrderNotFound(orderId))
-      after   <- f(before, now).orAbort
-      _       <- repo.save(after)
-      _       <- publishChanges(before, after, now)
+      now    <- Effects.now
+      before <- repo.findById(orderId).someOrFail(OrderError.OrderNotFound(orderId))
+      after  <- f(before, now).orAbort
+      _      <- repo.save(after)
+      _      <- publishChanges(before, after, now)
     yield after.toView
 
   private def publishChanges(before: Order, after: Order, now: Instant): Unit < Async =
     val statusChanged = before.status != after.status
     for
       _ <- Effects.when(statusChanged) {
-             val recorded = after.statusHistory.lastOption
-             eventBus.publish(
-               OrderStatusChanged(
-                 after.id,
-                 after.orderNumber,
-                 before.status,
-                 after.status,
-                 recorded.fold(OrderActor.System)(_.actor),
-                 recorded.flatMap(_.note),
-                 now,
-               )
-             )
-           }
+        val recorded = after.statusHistory.lastOption
+        eventBus.publish(
+          OrderStatusChanged(
+            after.id,
+            after.orderNumber,
+            before.status,
+            after.status,
+            recorded.fold(OrderActor.System)(_.actor),
+            recorded.flatMap(_.note),
+            now
+          )
+        )
+      }
       _ <- Effects.when(before.payment.status != after.payment.status)(
-             eventBus.publish(
-               OrderPaymentStatusChanged(after.id, after.orderNumber, after.payment.method, before.payment.status, after.payment.status, now)
-             )
-           )
+        eventBus.publish(
+          OrderPaymentStatusChanged(
+            after.id,
+            after.orderNumber,
+            after.payment.method,
+            before.payment.status,
+            after.payment.status,
+            now
+          )
+        )
+      )
       _ <- Effects.when(statusChanged && after.status == OrderStatus.Confirmed)(
-             eventBus.publish(OrderConfirmed(after.id, after.orderNumber, after.lines, now))
-           )
+        eventBus.publish(OrderConfirmed(after.id, after.orderNumber, after.lines, now))
+      )
     yield ()
 
 private[ordering] object OrderingCoreLayers:

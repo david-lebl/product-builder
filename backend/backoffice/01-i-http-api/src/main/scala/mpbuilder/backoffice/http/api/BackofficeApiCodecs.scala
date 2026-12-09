@@ -6,6 +6,7 @@ import kyo.*
 import mpbuilder.artwork.*
 import mpbuilder.catalog.*
 import mpbuilder.customers.*
+import mpbuilder.design.*
 import mpbuilder.identity.*
 import mpbuilder.ordering.*
 import mpbuilder.pricing.*
@@ -15,14 +16,14 @@ import mpbuilder.shared.*
 object BackofficeApiCodecs:
   export mpbuilder.api.ApiKernelCodecs.given
 
-  given Schema[BackofficeError]            = Schema.derived
-  given Schema[StaffArtworkUploadPayload]  = Schema.derived
-  given Schema[StaffAuthResult]            = Schema.derived
-  given Schema[BackofficeDashboardSummary] = Schema.derived
-  given Schema[CustomerDetailView]         = Schema.derived
-  given Schema[MarginSimulationCmd]        = Schema.derived
-  given Schema[MarginSimulationResult]     = Schema.derived
-  given Schema[StoreDeliverySettingsView]  = Schema.derived
+  given Schema[BackofficeError]              = Schema.derived
+  given Schema[StaffArtworkUploadPayload]    = Schema.derived
+  given Schema[StaffAuthResult]              = Schema.derived
+  given Schema[BackofficeDashboardSummary]   = Schema.derived
+  given Schema[CustomerDetailView]           = Schema.derived
+  given Schema[MarginSimulationCmd]          = Schema.derived
+  given Schema[MarginSimulationResult]       = Schema.derived
+  given Schema[StoreDeliverySettingsView]    = Schema.derived
   given Schema[StaffLoginRequest]            = Schema.derived
   given Schema[NoteRequest]                  = Schema.derived
   given Schema[ReasonRequest]                = Schema.derived
@@ -36,3 +37,4 @@ object BackofficeApiCodecs:
   given Schema[TierRequest]                  = Schema.derived
   given Schema[RolesRequest]                 = Schema.derived
   given Schema[PasswordResetRequest]         = Schema.derived
+  given Schema[GenerateProductionPdfRequest] = Schema.derived

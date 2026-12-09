@@ -9,7 +9,7 @@ import java.time.Instant
 final case class CatalogPublished(
     catalogVersion: Version,
     rulesetVersion: Version,
-    occurredAt: Instant,
+    occurredAt: Instant
 ) extends DomainEvent
 
 // ── Public Inbound Ports (Module API) ────────────────────────────────────────
@@ -29,7 +29,7 @@ trait CatalogService:
       componentKey: ComponentKey,
       materialId: MaterialId,
       printingMethodId: Option[PrintingMethodId],
-      alreadySelectedFinishIds: Set[FinishId] = Set.empty,
+      alreadySelectedFinishIds: Set[FinishId] = Set.empty
   ): List[Finish] < (Async & Abort[CatalogError])
 
   /** Returns effective numeric parameter upper bounds for parameterized finishes (e.g. scoring max creases),
@@ -39,7 +39,7 @@ trait CatalogService:
       categoryId: CategoryId,
       componentKey: ComponentKey,
       materialId: MaterialId,
-      printingMethodId: Option[PrintingMethodId],
+      printingMethodId: Option[PrintingMethodId]
   ): Map[FinishType, BigDecimal] < (Async & Abort[CatalogError])
 
   def configure(cmd: ConfigureProductCmd): ConfigurationResult < (Async & Abort[CatalogError])

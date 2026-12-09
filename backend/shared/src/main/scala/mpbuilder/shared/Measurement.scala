@@ -1,6 +1,5 @@
 package mpbuilder.shared
 
-
 /** Physical measurements using `BigDecimal` to avoid floating-point equality issues. */
 
 opaque type PositiveMm = BigDecimal
@@ -36,7 +35,7 @@ object NonNegativeMm:
   def unsafe(mm: Int): NonNegativeMm        = BigDecimal(mm)
 
   extension (m: NonNegativeMm)
-    def value: BigDecimal = m
+    def value: BigDecimal             = m
     def *(factor: Int): NonNegativeMm = m * BigDecimal(factor)
 
 opaque type SquareMeters = BigDecimal
@@ -52,12 +51,12 @@ object SquareMeters:
   given scala.math.Ordering[SquareMeters] = scala.math.Ordering.BigDecimal
 
   extension (a: SquareMeters)
-    def value: BigDecimal                   = a
+    def value: BigDecimal                    = a
     def +(other: SquareMeters): SquareMeters = a + other
-    def *(count: Int): SquareMeters         = a * BigDecimal(count)
-    def >=(other: SquareMeters): Boolean    = a >= other
-    def <=(other: SquareMeters): Boolean    = a <= other
-    def <(other: SquareMeters): Boolean     = a < other
+    def *(count: Int): SquareMeters          = a * BigDecimal(count)
+    def >=(other: SquareMeters): Boolean     = a >= other
+    def <=(other: SquareMeters): Boolean     = a <= other
+    def <(other: SquareMeters): Boolean      = a < other
 
 opaque type Grams = BigDecimal
 object Grams:
@@ -70,10 +69,10 @@ object Grams:
   def unsafe(g: BigDecimal): Grams = g
 
   extension (g: Grams)
-    def value: BigDecimal             = g
-    def +(other: Grams): Grams        = g + other
-    def *(count: Int): Grams          = g * BigDecimal(count)
-    def toKilograms: BigDecimal       = g / BigDecimal(1000)
+    def value: BigDecimal       = g
+    def +(other: Grams): Grams  = g + other
+    def *(count: Int): Grams    = g * BigDecimal(count)
+    def toKilograms: BigDecimal = g / BigDecimal(1000)
 
 opaque type PaperWeight = Int
 object PaperWeight:
@@ -107,13 +106,13 @@ object Dimension2D:
   def unsafeMm(width: Int, height: Int): Dimension2D =
     Dimension2D(PositiveMm.unsafe(width), PositiveMm.unsafe(height))
 
-  val A6: Dimension2D  = unsafeMm(105, 148)
-  val A5: Dimension2D  = unsafeMm(148, 210)
-  val A4: Dimension2D  = unsafeMm(210, 297)
-  val A3: Dimension2D  = unsafeMm(297, 420)
-  val DL: Dimension2D  = unsafeMm(99, 210)
+  val A6: Dimension2D   = unsafeMm(105, 148)
+  val A5: Dimension2D   = unsafeMm(148, 210)
+  val A4: Dimension2D   = unsafeMm(210, 297)
+  val A3: Dimension2D   = unsafeMm(297, 420)
+  val DL: Dimension2D   = unsafeMm(99, 210)
   val SRA3: Dimension2D = unsafeMm(320, 450)
-  val B2: Dimension2D  = unsafeMm(500, 707)
+  val B2: Dimension2D   = unsafeMm(500, 707)
 
 /** Three-dimensional box / packaging specification (e.g. FEFCO folding carton). */
 final case class Dimension3D(length: PositiveMm, width: PositiveMm, height: PositiveMm):
@@ -148,5 +147,5 @@ object VersionCount:
   def unsafe(value: Int): VersionCount = value
 
   extension (v: VersionCount)
-    def value: Int = v
+    def value: Int         = v
     def extraVersions: Int = math.max(0, v - 1)

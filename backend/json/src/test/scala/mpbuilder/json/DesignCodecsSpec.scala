@@ -19,22 +19,67 @@ class DesignCodecsSpec extends Test[Any]:
     }
 
     "projects with owners, statuses and assets round-trip" in {
-      val asset = ImageAsset(AssetId.unsafe("sha-abc"), "photo.jpg", "image/jpeg", 4000, 3000, 2_000_000L, Some("abc"), AssetStorage.Uploaded("designs/sha-abc"))
-      val base  = DesignTemplates.instantiate(DesignTemplates.find("poster-photo").get, TemplateContext(Language.En, 2027))
-      val slot  = DesignOps.firstEmptySlot(base.pages.head).get
-      val doc   = DesignOps.placeImage(DesignOps.addAsset(base, asset), base.pages.head.id, slot, asset.id)
-      val now   = java.time.Instant.parse("2026-11-24T10:00:00Z")
+      val asset = ImageAsset(
+        AssetId.unsafe("sha-abc"),
+        "photo.jpg",
+        "image/jpeg",
+        4000,
+        3000,
+        2_000_000L,
+        Some("abc"),
+        AssetStorage.Uploaded("designs/sha-abc")
+      )
+      val base =
+        DesignTemplates.instantiate(DesignTemplates.find("poster-photo").get, TemplateContext(Language.En, 2027))
+      val slot    = DesignOps.firstEmptySlot(base.pages.head).get
+      val doc     = DesignOps.placeImage(DesignOps.addAsset(base, asset), base.pages.head.id, slot, asset.id)
+      val now     = java.time.Instant.parse("2026-11-24T10:00:00Z")
       val project = DesignProject(
         DesignId.unsafe("design-1"),
         "Poster",
-        DesignOwner.Customer(CustomerId.unsafe("c-1")),
+        Shopper.Customer(CustomerId.unsafe("c-1")),
         doc,
         7L,
         DesignStatus.Submitted(ArtworkId.unsafe("art-1"), now),
         now,
-        now,
+        now
       )
       assert(DesignCodecs.decodeProject(DesignCodecs.encodeProject(project)) == Right(project))
+    }
+
+    "production profiles and outputs round-trip losslessly" in {
+      ProductionProfiles.all.foreach { profile =>
+        val json = Json.encode(profile)
+        assert(Json.decode[ProductionProfile](json).toEither == Right(profile), profile.id.value)
+      }
+      val now = java.time.Instant.parse("2026-12-08T12:00:00Z")
+      val out = ProductionOutput(
+        id = ProductionOutputId.unsafe("out-1"),
+        snapshotId = DesignSnapshotId.unsafe("snap-1"),
+        orderId = OrderId.unsafe("ord-1"),
+        lineIndex = 0,
+        componentKey = ComponentKey.Main,
+        artworkId = ArtworkId.unsafe("art-1"),
+        profileId = ProductionProfiles.SummaGoSignSplit.id,
+        profileName = ProductionProfiles.SummaGoSignSplit.name,
+        ripProvider = RipProvider.GoSign,
+        packaging = OutputPackaging.SeparatePrintAndCut,
+        status = ProductionOutputStatus.Ready,
+        files = List(
+          ProductionFile(
+            ProductionFileRole.Print,
+            NonEmptyString.unsafe("sticker-print.pdf"),
+            BlobKey.unsafe("production/ord-1/out-1/print.pdf"),
+            FileFormat.Pdf,
+            ByteSize.fromBytes(1024),
+            Sha256.digest("pdf".getBytes("UTF-8"))
+          )
+        ),
+        requestedBy = Some(EmployeeId.unsafe("emp-1")),
+        createdAt = now,
+        completedAt = Some(now)
+      )
+      assert(Json.decode[ProductionOutput](Json.encode(out)).toEither == Right(out))
     }
 
     "missing defaulted fields decode (forward-compatible documents)" in {
@@ -64,11 +109,11 @@ class DesignCodecsSpec extends Test[Any]:
         smoothingMm = 0.25,
         bridgeGapsMm = 2.0,
         includeHoles = false,
-        cachedPath = path,
+        cachedPath = path
       )
       val doc = DesignOps.setCutSpec(
         base,
-        Some(CutSpec(CutKind.KissCut, auto, BorderFill.Solid(DesignColor.White), backingPaddingMm = 5.0)),
+        Some(CutSpec(CutKind.KissCut, auto, BorderFill.Solid(DesignColor.White), backingPaddingMm = 5.0))
       )
       val json = DesignCodecs.encodeDocument(doc)
       assert(DesignCodecs.decodeDocument(json) == Right(doc))

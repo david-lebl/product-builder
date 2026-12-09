@@ -152,7 +152,7 @@ object DevRunner:
       |  --prod, --full         Use Scala.js fullLinkJS instead of fastLinkJS (env: LINK_MODE=full)
       |  --build-only           Build/link targets without starting servers
       |  --watch                Watch Scala UI sources and re-link automatically (frontend / frontend-api / fullstack)
-      |  --no-seed              Pass --no-seed to backend.app.run
+      |  --no-seed              Disable demo data seeding (sets SEED_DEMO_DATA=false for DevPostgresMain)
       |  --mailpit              Start Mailpit SMTP catcher and route backend emails to it
       |  --db-url <url>         PostgreSQL URL (default: postgresql://localhost:5432/printcraft, env: DATABASE_URL)
       |  -h, --help             Show this help message
@@ -372,8 +372,9 @@ object DevRunner:
   private def millJoinedTargets(targets: Seq[String]): Seq[String] =
     targets.flatMap(t => Seq("+", t)).drop(1)
 
-  private val BackendPrepTargets = Seq("backend.app.runClasspath", "backend.app.forkArgs")
-  private val BackendMainClass   = "mpbuilder.app.Main"
+  private val BackendPrepTargets    = Seq("backend.app-dev.runClasspath", "backend.app-dev.forkArgs")
+  private val MemoryMainClass       = "mpbuilder.app.dev.MemoryMain"
+  private val DevPostgresMainClass  = "mpbuilder.app.dev.DevPostgresMain"
 
   private def linkFrontend(
       root: os.Path,
@@ -424,13 +425,20 @@ object DevRunner:
 
   private def injectApiBaseUrl(html: String, apiBaseUrl: String): String =
     val script = s"""<script>window.__API_BASE_URL__ = ${ujson.Str(apiBaseUrl).render()};</script>"""
-    val needle = """<script src="main.js"></script>"""
-    if html.contains(needle) then
-      html.replaceFirst(
-        java.util.regex.Pattern.quote(needle),
-        java.util.regex.Matcher.quoteReplacement(s"$script\n  $needle"),
-      )
-    else html.replaceFirst("</body>", java.util.regex.Matcher.quoteReplacement(s"  $script\n</body>"))
+    val mainJs = """<script\b[^>]*\bsrc="main\.js"[^>]*></script>""".r
+    mainJs.findFirstMatchIn(html) match
+      case Some(m) =>
+        html.substring(0, m.start) + s"$script\n  ${m.matched}" + html.substring(m.end)
+      case None =>
+        html.replaceFirst("</head>", java.util.regex.Matcher.quoteReplacement(s"  $script\n</head>"))
+
+  /** Warm the TCP/TLS connection to a cross-origin API while main.js downloads (no-op for a same-origin path). */
+  private def injectApiPreconnect(html: String, apiBaseUrl: String): String =
+    val origin = "^(https?://[^/]+)".r.findFirstMatchIn(apiBaseUrl).map(_.group(1))
+    origin.fold(html) { o =>
+      val link = s"""<link rel="preconnect" href="$o" crossorigin />"""
+      html.replaceFirst("</head>", java.util.regex.Matcher.quoteReplacement(s"  $link\n</head>"))
+    }
 
   private def startWatchBg(root: os.Path, cfg: Config): Unit =
     val linkTargets = cfg.app.apps.map(a => s"${a.module}.${cfg.linkMode.task}")
@@ -450,25 +458,34 @@ object DevRunner:
       case _                                 => raw
 
   private def backendJvmCommand(root: os.Path, storage: Storage, cfg: Config): (Seq[String], Map[String, String]) =
-    val cpJson   = ujson.read(os.read(root / "out" / "backend" / "app" / "runClasspath.json"))
-    val forkJson = ujson.read(os.read(root / "out" / "backend" / "app" / "forkArgs.json"))
+    val cpJson   = ujson.read(os.read(root / "out" / "backend" / "app-dev" / "runClasspath.json"))
+    val forkJson = ujson.read(os.read(root / "out" / "backend" / "app-dev" / "forkArgs.json"))
 
     val classpath = cpJson("value").arr.map(v => resolveMillPathRef(v.str)).mkString(java.io.File.pathSeparator)
     val forkArgs  = forkJson("value").arr.map(_.str).toSeq
     val javaBin   = (os.Path(System.getProperty("java.home")) / "bin" / "java").toString
 
-    val appArgs = Seq(
-      s"--storage=${storage.flag}",
-      s"--port=${cfg.apiPort}",
-    ) ++
-      (if cfg.noSeed then Seq("--no-seed") else Nil) ++
-      (if cfg.mailpit then Seq("--mail=smtp", "--smtp-host=localhost", "--smtp-port=1025", "--smtp-security=plain") else Nil)
+    val (mainClass, storageEnv) = storage match
+      case Storage.Postgres =>
+        (
+          DevPostgresMainClass,
+          Map("DATABASE_URL" -> cfg.dbUrl) ++ (if cfg.noSeed then Map("SEED_DEMO_DATA" -> "false") else Map.empty),
+        )
+      case Storage.Memory =>
+        (MemoryMainClass, Map.empty[String, String])
 
-    val env = storage match
-      case Storage.Postgres => Map("DATABASE_URL" -> cfg.dbUrl)
-      case Storage.Memory   => Map.empty[String, String]
+    val mailpitEnv =
+      if cfg.mailpit then
+        Map("MAIL" -> "smtp", "SMTP_HOST" -> "localhost", "SMTP_PORT" -> "1025", "SMTP_SECURITY" -> "plain")
+      else Map.empty[String, String]
 
-    val cmd = Seq(javaBin) ++ forkArgs ++ Seq("-cp", classpath, BackendMainClass) ++ appArgs
+    // Order links in customer e-mails point at the storefront this script serves (unless STOREFRONT_URL is set).
+    val storefrontEnv =
+      if sys.env.contains("STOREFRONT_URL") then Map.empty[String, String]
+      else Map("STOREFRONT_URL" -> s"http://localhost:${cfg.frontendPort}/")
+
+    val env = Map("PORT" -> cfg.apiPort.toString) ++ storageEnv ++ mailpitEnv ++ storefrontEnv
+    val cmd = Seq(javaBin) ++ forkArgs ++ Seq("-cp", classpath, mainClass)
     (cmd, env)
 
   private def runBackendFg(root: os.Path, storage: Storage, cfg: Config): Unit =
@@ -649,7 +666,7 @@ object DevRunner:
                   apiBaseUrl match
                     case Some(url) if effectiveRel == "index.html" =>
                       val rawHtml  = Files.readString(file, StandardCharsets.UTF_8)
-                      val injected = injectApiBaseUrl(rawHtml, url)
+                      val injected = injectApiPreconnect(injectApiBaseUrl(rawHtml, url), url)
                       sendBytes(exchange, 200, ct, injected.getBytes(StandardCharsets.UTF_8), isHead)
                     case _ =>
                       sendFile(exchange, file, ct, isHead)

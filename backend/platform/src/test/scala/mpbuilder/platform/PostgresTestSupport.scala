@@ -22,7 +22,8 @@ object PostgresTestSupport:
   val password = "printcraft"
 
   final case class Server(host: String, port: Int, user: String, password: String):
-    def config(database: String): DbConfig = DbConfig(s"postgresql://$host:$port/$database", user, password, maxPoolSize = 4)
+    def config(database: String): DbConfig =
+      DbConfig(s"postgresql://$host:$port/$database", user, password, maxPoolSize = 4)
 
   private val dbCounter = new AtomicInteger(0)
   private val runId     = java.lang.Long.toString(java.lang.System.nanoTime() & 0xffffffffL, 36)
@@ -31,8 +32,8 @@ object PostgresTestSupport:
   /** `TEST_DATABASE_URL` → an existing server (credentials in the URL's user-info). */
   private def externalServer: Option[Server] =
     sys.env.get("TEST_DATABASE_URL").map(_.trim).filter(_.nonEmpty).map { raw =>
-      val uri          = new java.net.URI(raw.stripPrefix("jdbc:"))
-      val (usr, pwd)   = Option(uri.getRawUserInfo).map(_.split(":", 2)) match
+      val uri        = new java.net.URI(raw.stripPrefix("jdbc:"))
+      val (usr, pwd) = Option(uri.getRawUserInfo).map(_.split(":", 2)) match
         case Some(Array(u, p)) => (java.net.URLDecoder.decode(u, "UTF-8"), java.net.URLDecoder.decode(p, "UTF-8"))
         case Some(Array(u))    => (java.net.URLDecoder.decode(u, "UTF-8"), "")
         case _                 => (user, password)
@@ -40,7 +41,8 @@ object PostgresTestSupport:
     }
 
   private def startServer(using Frame): Server < (Async & Abort[Throwable]) =
-    val config = Container.Config(image)
+    val config = Container
+      .Config(image)
       .env("POSTGRES_USER", user)
       .env("POSTGRES_PASSWORD", password)
       .env("POSTGRES_DB", "postgres")
@@ -51,13 +53,13 @@ object PostgresTestSupport:
       _         <- container.awaitHealthy
       port      <- container.mappedPort(5432)
       _         <- Sync.defer {
-                     java.lang.Runtime.getRuntime.addShutdownHook(new Thread(() =>
-                       import AllowUnsafe.embrace.danger
-                       val _ = KyoApp.Unsafe.runAndBlock(30.seconds)(container.remove(force = true))
-                     ))
-                   }
-      server     = Server("127.0.0.1", port, user, password)
-      _         <- awaitAcceptingConnections(server)
+        java.lang.Runtime.getRuntime.addShutdownHook(new Thread(() =>
+          import AllowUnsafe.embrace.danger
+          val _ = KyoApp.Unsafe.runAndBlock(30.seconds)(container.remove(force = true))
+        ))
+      }
+      server = Server("127.0.0.1", port, user, password)
+      _ <- awaitAcceptingConnections(server)
     yield server
 
   /** The image's init scripts restart PostgreSQL once; retry until a real query succeeds. */
@@ -77,11 +79,13 @@ object PostgresTestSupport:
   lazy val server: Server =
     import AllowUnsafe.embrace.danger
     val srv = externalServer.getOrElse(KyoApp.Unsafe.runAndBlock(5.minutes)(startServer).getOrThrow)
-    java.lang.Runtime.getRuntime.addShutdownHook(new Thread(() =>
-      created.forEach { name =>
-        val _ = KyoApp.Unsafe.runAndBlock(30.seconds)(admin(srv, s"DROP DATABASE IF EXISTS $name WITH (FORCE)"))
-      }
-    ))
+    java.lang.Runtime.getRuntime.addShutdownHook(
+      new Thread(() =>
+        created.forEach { name =>
+          val _ = KyoApp.Unsafe.runAndBlock(30.seconds)(admin(srv, s"DROP DATABASE IF EXISTS $name WITH (FORCE)"))
+        }
+      )
+    )
     srv
 
   /** Creates a brand-new empty database and returns its connection settings. */
@@ -89,8 +93,8 @@ object PostgresTestSupport:
     for
       srv <- Sync.defer(server)
       name = s"printcraft_test_${runId}_${dbCounter.incrementAndGet()}"
-      _   <- admin(srv, s"CREATE DATABASE $name")
-      _   <- Sync.defer(created.add(name))
+      _ <- admin(srv, s"CREATE DATABASE $name")
+      _ <- Sync.defer(created.add(name))
     yield srv.config(name)
 
   /** A fresh database with `sets` migrated, closed with the enclosing `Scope`. */

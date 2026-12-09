@@ -22,7 +22,7 @@ object Controls:
       current: A,
       onSelect: A => Any < Async,
       fullWidth: Boolean = false,
-      ariaLabel: String = "",
+      ariaLabel: String = ""
   )(using CanEqual[A, A]): UI =
     div
       .cssClass(if fullWidth then "mp-seg mp-seg-full" else "mp-seg")
@@ -44,7 +44,7 @@ object Controls:
         Seq(Language.En -> span("EN"), Language.Cs -> span("CS")),
         lang,
         onSelect,
-        ariaLabel = if lang == Language.Cs then "Jazyk" else "Language",
+        ariaLabel = if lang == Language.Cs then "Jazyk" else "Language"
       )
     }
 
@@ -87,12 +87,12 @@ object Controls:
         Seq(
           ThemeMode.System -> UI.fragment(Icons(Icon.Monitor, 14), span(if isCs then "Systém" else "System")),
           ThemeMode.Light  -> UI.fragment(Icons(Icon.Sun, 14), span(if isCs then "Světlý" else "Light")),
-          ThemeMode.Dark   -> UI.fragment(Icons(Icon.Moon, 14), span(if isCs then "Tmavý" else "Dark")),
+          ThemeMode.Dark   -> UI.fragment(Icons(Icon.Moon, 14), span(if isCs then "Tmavý" else "Dark"))
         ),
         mode,
         m => theme.set(m),
         fullWidth = true,
-        ariaLabel = if isCs then "Motiv" else "Theme",
+        ariaLabel = if isCs then "Motiv" else "Theme"
       )
     }
 
@@ -105,7 +105,7 @@ object Controls:
       onClick: => Any < Async,
       count: Int = 0,
       outlined: Boolean = false,
-      small: Boolean = false,
+      small: Boolean = false
   ): UI =
     val cls =
       List("mp-icon-btn") ++ Option.when(outlined)("mp-icon-btn-outline") ++ Option.when(small)("mp-icon-btn-sm")
@@ -114,7 +114,7 @@ object Controls:
       .aria("label", ariaLabel)
       .onClick(onClick)(
         Icons(icon, if small then 15 else 18),
-        if count > 0 then span(if count > 99 then "99+" else count.toString).cssClass("mp-count-badge") else UI.empty,
+        if count > 0 then span(if count > 99 then "99+" else count.toString).cssClass("mp-count-badge") else UI.empty
       )
 
   /** Up-to-two-letter initials from a display name ("Jana Nováková" → "JN"). */
@@ -145,13 +145,19 @@ object Controls:
       .role("status")
       .aria("live", "polite")
       .style(Style.row.align(Alignment.center).gap(10.px))(
-        span.style(Style.color(Color.hex("#34D399").getOrElse(Color.green)).row.align(Alignment.center))(Icons(Icon.CheckCircle, 18)),
+        span.style(Style.color(Color.hex("#34D399").getOrElse(Color.green)).row.align(Alignment.center))(
+          Icons(Icon.CheckCircle, 18)
+        ),
         span(message).style(Style.flexGrow(1.0).minWidth(0.px)),
         button
           .cssClass("mp-icon-btn mp-icon-btn-sm")
-          .style(Style.color(Color.rgba(248, 250, 252, 0.72)).hover(Style.bg(Color.rgba(255, 255, 255, 0.12)).color(Color.white)))
+          .style(
+            Style
+              .color(Color.rgba(248, 250, 252, 0.72))
+              .hover(Style.bg(Color.rgba(255, 255, 255, 0.12)).color(Color.white))
+          )
           .aria("label", dismissLabel)
-          .onClick(onDismiss)(Icons(Icon.Close, 15)),
+          .onClick(onDismiss)(Icons(Icon.Close, 15))
       )
 
   /** Centered dashed empty state with a soft brand glyph. */
@@ -159,6 +165,13 @@ object Controls:
     div.cssClass("mp-empty")(
       div.cssClass("mp-empty-icon")(Icons(icon, 24)),
       h3(title).style(Style.margin(4.px, 0.px, 0.px, 0.px).fontSize(17.px).fontWeight(FontWeight.w700)),
-      p(description).style(Style.margin(0.px).fontSize(14.px).maxWidth(420.px).lineHeight(1.55).color(mpbuilder.ui.theme.AppTheme.Palette.inkMuted)),
-      action,
+      p(description).style(
+        Style
+          .margin(0.px)
+          .fontSize(14.px)
+          .maxWidth(420.px)
+          .lineHeight(1.55)
+          .color(mpbuilder.ui.theme.AppTheme.Palette.inkMuted)
+      ),
+      action
     )

@@ -16,6 +16,7 @@ object Handle:
 enum GuideAxis derives CanEqual:
   /** A vertical line at `x = position`. */
   case Vertical
+
   /** A horizontal line at `y = position`. */
   case Horizontal
 
@@ -53,7 +54,7 @@ object DesignGeometry:
       pointer: Point,
       keepAspect: Boolean,
       fromCenter: Boolean,
-      minSize: Double = 2.0,
+      minSize: Double = 2.0
   ): Placement =
     val c     = start.center
     val local = rotateAround(pointer, c, -start.rotation) - c
@@ -105,16 +106,16 @@ object DesignGeometry:
       round2(newCenter.y - nh / 2),
       round2(nw),
       round2(nh),
-      start.rotation,
+      start.rotation
     )
 
   /** Rotation from the rotate handle (above the top edge) towards `pointer`. Snaps to 15° steps when `snap`,
     * and always to the right angles within ±3°.
     */
   def rotate(start: Placement, pointer: Point, snap: Boolean): Placement =
-    val c   = start.center
-    val raw = math.toDegrees(math.atan2(pointer.y - c.y, pointer.x - c.x)) + 90.0
-    val deg = normalizeAngle(raw)
+    val c       = start.center
+    val raw     = math.toDegrees(math.atan2(pointer.y - c.y, pointer.x - c.x)) + 90.0
+    val deg     = normalizeAngle(raw)
     val snapped =
       if snap then normalizeAngle(math.round(deg / 15.0) * 15.0)
       else
@@ -126,18 +127,27 @@ object DesignGeometry:
   def snapLines(format: DesignFormat, others: Seq[Rect]): (List[Double], List[Double]) =
     val trim = format.trimBox
     val safe = format.safeBox
-    val xs   = List(trim.x, trim.centerX, trim.right, safe.x, safe.right) ++ others.flatMap(r => List(r.x, r.centerX, r.right))
-    val ys   = List(trim.y, trim.centerY, trim.bottom, safe.y, safe.bottom) ++ others.flatMap(r => List(r.y, r.centerY, r.bottom))
+    val xs   =
+      List(trim.x, trim.centerX, trim.right, safe.x, safe.right) ++ others.flatMap(r => List(r.x, r.centerX, r.right))
+    val ys = List(trim.y, trim.centerY, trim.bottom, safe.y, safe.bottom) ++ others.flatMap(r =>
+      List(r.y, r.centerY, r.bottom)
+    )
     (xs.distinct, ys.distinct)
 
   /** Adjusts a move delta so the moved bounds' edges/centre align with the nearest snap line within `tolerance`. */
-  def snapMove(bounds: Rect, dx: Double, dy: Double, lines: (List[Double], List[Double]), tolerance: Double): SnapResult =
-    val (xs, ys) = lines
+  def snapMove(
+      bounds: Rect,
+      dx: Double,
+      dy: Double,
+      lines: (List[Double], List[Double]),
+      tolerance: Double
+  ): SnapResult =
+    val (xs, ys)                                                                        = lines
     def best(candidates: List[Double], targets: List[Double]): Option[(Double, Double)] =
       val options = for
         c <- candidates
         t <- targets
-        d  = t - c
+        d = t - c
         if math.abs(d) <= tolerance
       yield (d, t)
       options.sortBy(o => math.abs(o._1)).headOption
@@ -149,16 +159,18 @@ object DesignGeometry:
     SnapResult(
       dx = dx + sx.map(_._1).getOrElse(0.0),
       dy = dy + sy.map(_._1).getOrElse(0.0),
-      guides = sx.map(s => SnapGuide(GuideAxis.Vertical, s._2)).toList ++ sy.map(s => SnapGuide(GuideAxis.Horizontal, s._2)).toList,
+      guides = sx.map(s => SnapGuide(GuideAxis.Vertical, s._2)).toList ++ sy
+        .map(s => SnapGuide(GuideAxis.Horizontal, s._2))
+        .toList
     )
 
   /** Image placement inside its frame (frame-local mm): drawn size and offset of the full bitmap. */
   final case class ImagePlacement(x: Double, y: Double, width: Double, height: Double)
 
   def imagePlacement(frame: Placement, crop: ImageCrop, pixelWidth: Int, pixelHeight: Int): ImagePlacement =
-    val pw    = math.max(1, pixelWidth).toDouble
-    val ph    = math.max(1, pixelHeight).toDouble
-    val base  = crop.fit match
+    val pw   = math.max(1, pixelWidth).toDouble
+    val ph   = math.max(1, pixelHeight).toDouble
+    val base = crop.fit match
       case ImageFit.Cover   => math.max(frame.width / pw, frame.height / ph)
       case ImageFit.Contain => math.min(frame.width / pw, frame.height / ph)
     val scale = base * math.max(0.1, crop.zoom)

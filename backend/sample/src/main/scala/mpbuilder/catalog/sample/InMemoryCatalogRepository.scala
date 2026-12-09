@@ -10,11 +10,11 @@ import mpbuilder.shared.*
   */
 final class InMemoryCatalogRepository(
     catalogRef: AtomicRef[ProductCatalog],
-    rulesetRef: AtomicRef[CompatibilityRuleset],
+    rulesetRef: AtomicRef[CompatibilityRuleset]
 ) extends CatalogRepository:
 
-  override def loadCatalog: ProductCatalog < Async              = catalogRef.get
-  override def loadRuleset: CompatibilityRuleset < Async        = rulesetRef.get
+  override def loadCatalog: ProductCatalog < Async                      = catalogRef.get
+  override def loadRuleset: CompatibilityRuleset < Async                = rulesetRef.get
   override def saveCatalog(catalog: ProductCatalog): Unit < Async       = catalogRef.set(catalog)
   override def saveRuleset(ruleset: CompatibilityRuleset): Unit < Async = rulesetRef.set(ruleset)
 
@@ -28,7 +28,7 @@ object CatalogSampleWiring:
 
   def repository(
       initialCatalog: ProductCatalog = SampleCatalog.catalog,
-      initialRuleset: CompatibilityRuleset = SampleRules.ruleset,
+      initialRuleset: CompatibilityRuleset = SampleRules.ruleset
   ): InMemoryCatalogRepository < Sync =
     for
       catRef  <- AtomicRef.init(initialCatalog)
@@ -37,6 +37,6 @@ object CatalogSampleWiring:
 
   def service(
       initialCatalog: ProductCatalog = SampleCatalog.catalog,
-      initialRuleset: CompatibilityRuleset = SampleRules.ruleset,
+      initialRuleset: CompatibilityRuleset = SampleRules.ruleset
   ): CatalogService < Sync =
     repository(initialCatalog, initialRuleset).map(CatalogServiceLive.make)

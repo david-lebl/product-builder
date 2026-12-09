@@ -26,7 +26,8 @@ class AresCompanyRegistrySpec extends Test[Any]:
       answers.collectFirst { case (suffix, r) if url.endsWith(suffix) => r }.getOrElse(AresHttp.Response(404, "{}"))
 
   private val failingHttp: AresHttp = new AresHttp:
-    def get(url: String)(using Frame): AresHttp.Response < Async = Abort.panic(new RuntimeException("connection refused"))
+    def get(url: String)(using Frame): AresHttp.Response < Async =
+      Abort.panic(new RuntimeException("connection refused"))
 
   private def lookup(registry: CompanyRegistry, input: String): Result[CompanyLookupError, RegisteredCompany] < Async =
     Abort.run[CompanyLookupError](CompanyRegistry.lookupQuery(registry, input))
@@ -61,7 +62,7 @@ class AresCompanyRegistrySpec extends Test[Any]:
     val http = fakeHttp(
       Map(
         "/ekonomicke-subjekty/27074358" -> AresHttp.Response(200, assecoJson),
-        "/ekonomicke-subjekty/12345601" -> AresHttp.Response(500, "oops"),
+        "/ekonomicke-subjekty/12345601" -> AresHttp.Response(500, "oops")
       )
     )
     val registry = AresCompanyRegistry(http)
@@ -98,8 +99,8 @@ class AresCompanyRegistrySpec extends Test[Any]:
       for
         calls <- AtomicInt.init(0)
         counting = new CompanyRegistry:
-                     def lookup(ico: Ico): RegisteredCompany < (Async & Abort[CompanyLookupError]) =
-                       calls.incrementAndGet.map(_ => Abort.fail(CompanyLookupError.NotFound(ico.value)))
+          def lookup(ico: Ico): RegisteredCompany < (Async & Abort[CompanyLookupError]) =
+            calls.incrementAndGet.map(_ => Abort.fail(CompanyLookupError.NotFound(ico.value)))
         cached <- CompanyRegistry.cached(counting)
         _      <- lookup(cached, "87654326")
         _      <- lookup(cached, "87654326")

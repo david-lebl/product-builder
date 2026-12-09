@@ -2,217 +2,228 @@ package mpbuilder.shared
 
 import kyo.*
 
-import java.nio.charset.StandardCharsets
-import java.util.Base64
+import java.time.Instant
 
-// ── Blob Storage Port (cross-platform, transport/vendor neutral) ─────────────
+// ── Blob value types ─────────────────────────────────────────────────────────
 
-/** Metadata of a stored binary object (artwork print files, previews, …). */
-final case class StoredBlob(
-    key: String,
-    mimeType: String,
-    sizeBytes: Long,
-    checksumSha256: String,
-    /** Absolute or root-relative URL that serves this blob, when the adapter exposes one
-      * (e.g. `/api/v1/blobs/<key>` for the JVM local-filesystem adapter). `None` for the
-      * browser in-memory adapter, where callers keep their own `data:`/`blob:` URL.
-      */
-    publicUrl: Option[String],
-)
+/** Location of an object inside a [[BlobStorage]]: a relative, slash-separated path none of whose segments is empty
+  * or starts with `.` (so no `.`/`..` traversal, and no hidden names: adapters keep their own temporary objects under
+  * dot-names, which no key can address), safe as a filesystem path and as an object-store name alike.
+  */
+opaque type BlobKey = String
+object BlobKey:
+  private val Pattern = "^[A-Za-z0-9][A-Za-z0-9._/-]{0,511}$".r
 
-final case class BlobContent(meta: StoredBlob, bytes: Chunk[Byte])
+  def apply(raw: String): Either[BlobError.InvalidKey, BlobKey] =
+    val segments = raw.split('/')
+    if Pattern.matches(raw) && !segments.exists(s => s.isEmpty || s.startsWith(".")) then Right(raw)
+    else Left(BlobError.InvalidKey(raw))
 
-enum BlobError(val message: String):
-  case InvalidKey(key: String)          extends BlobError(s"Invalid blob storage key: '$key'")
-  case InvalidDataUrl(reason: String)   extends BlobError(s"Invalid data URL: $reason")
-  case TooLarge(size: Long, max: Long)  extends BlobError(s"Blob of $size bytes exceeds the maximum of $max bytes")
-  case StorageFailure(detail: String)   extends BlobError(s"Blob storage failure: $detail")
-  case UnsupportedFormat(detected: Option[String], allowed: List[String])
-      extends BlobError(
-        s"File type ${detected.getOrElse("unknown")} is not accepted (allowed: ${allowed.mkString(", ")})"
-      )
-  case UnsafeContent(reason: String)    extends BlobError(s"File rejected: $reason")
-  case UrlNotAllowed(scheme: String)    extends BlobError(s"Only uploaded files are accepted, not '$scheme' links")
+  def unsafe(raw: String): BlobKey = raw
 
-/** Outbound port for binary object storage.
+  extension (k: BlobKey)
+    def value: String = k
+
+    /** Appends one or more path segments (validated as a whole). */
+    def /(segment: String): Either[BlobError.InvalidKey, BlobKey] = BlobKey(s"$k/$segment")
+
+    /** Last path segment (e.g. for `Content-Disposition`). */
+    def fileName: String = k.substring(k.lastIndexOf('/') + 1)
+
+  given CanEqual[BlobKey, BlobKey] = CanEqual.derived
+
+/** A `type/subtype` media type (RFC 6838), lowercase, without parameters. */
+opaque type MediaType = String
+object MediaType:
+  private val Pattern = "^[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*$".r
+
+  val OctetStream: MediaType = "application/octet-stream"
+  val Pdf: MediaType         = "application/pdf"
+  val Tiff: MediaType        = "image/tiff"
+  val Png: MediaType         = "image/png"
+  val Jpeg: MediaType        = "image/jpeg"
+  val Webp: MediaType        = "image/webp"
+  val Svg: MediaType         = "image/svg+xml"
+  val PostScript: MediaType  = "application/postscript"
+  val Photoshop: MediaType   = "image/vnd.adobe.photoshop"
+
+  def apply(raw: String): Either[String, MediaType] =
+    val normalized = raw.trim.toLowerCase.takeWhile(_ != ';').trim
+    if Pattern.matches(normalized) then Right(normalized) else Left(s"Invalid media type: '$raw'")
+
+  extension (m: MediaType) def value: String = m
+
+  given CanEqual[MediaType, MediaType] = CanEqual.derived
+
+/** What a store knows about one object (`size` is Kyo's non-negative [[ByteSize]]). Checksums are not a storage concern: they are computed while ingesting
+  * ([[ContentIngest]]) and kept by the owning context.
+  */
+final case class BlobInfo(key: BlobKey, contentType: MediaType, size: ByteSize)
+
+/** Bytes as they travel between HTTP, the ingest pipeline and the stores. */
+type ByteStream = Stream[Span[Byte], Async & Abort[BlobError]]
+
+/** A stored object opened for reading. `body` opens the object lazily when run and releases it when it completes,
+  * fails or is interrupted (no enclosing `Scope` needed, so it can be handed to an HTTP response as is).
+  */
+final case class BlobContent(info: BlobInfo, body: ByteStream)
+
+// ── Errors ───────────────────────────────────────────────────────────────────
+
+/** Why ingested bytes were refused. Raised mid-stream (as [[BlobError.Rejected]]) as soon as a rule is broken. */
+enum ContentRejection derives CanEqual:
+  case Empty
+  case TooLarge(max: ByteSize)
+
+  /** The stream ended with a different number of bytes than the client declared up front. */
+  case SizeMismatch(declared: ByteSize, received: ByteSize)
+  case UnsupportedFormat(detected: Option[FileFormat], allowed: Set[FileFormat])
+  case UnsafeContent(reason: String)
+
+  def message: String = this match
+    case Empty                         => "The file is empty"
+    case TooLarge(max)                 => s"The file exceeds the maximum of ${max.show}"
+    case SizeMismatch(declared, got)   => s"Expected ${declared.toBytes} bytes but received ${got.toBytes}"
+    case UnsupportedFormat(det, allow) =>
+      s"File type ${det.fold("unknown")(_.id)} is not accepted (allowed: ${allow.toList.map(_.id).sorted.mkString(", ")})"
+    case UnsafeContent(reason) => s"File rejected: $reason"
+
+enum BlobError derives CanEqual:
+  case InvalidKey(raw: String)
+  case NotFound(key: BlobKey)
+  case Rejected(reason: ContentRejection)
+  case StorageFailure(detail: String)
+
+  def message: String = this match
+    case InvalidKey(raw)        => s"Invalid blob storage key: '$raw'"
+    case NotFound(key)          => s"Blob '${key.value}' not found"
+    case Rejected(reason)       => reason.message
+    case StorageFailure(detail) => s"Blob storage failure: $detail"
+
+// ── Ports ────────────────────────────────────────────────────────────────────
+
+/** Outbound port for binary object storage. Vendor neutral: every operation streams, so no adapter ever holds a
+  * whole object in memory.
   *
   * Adapters:
-  *   - [[BlobStorage.inMemory]] — cross-platform `Ref`-backed store (static browser demo & tests)
-  *   - `mpbuilder.platform.blob.LocalFileBlobStorage` — JVM local filesystem (dev server); S3/R2 later
+  *   - [[BlobStorage.inMemory]] — cross-platform `AtomicRef`-backed store (static browser demo & tests)
+  *   - `mpbuilder.platform.blob.LocalFileBlobStorage` — JVM local filesystem (default)
+  *   - `mpbuilder.platform.blob.GcsBlobStorage` — Google Cloud Storage (`BLOB_STORAGE=gcs`)
   */
 trait BlobStorage:
-  def put(key: String, bytes: Chunk[Byte], mimeType: String)(using Frame): StoredBlob < (Async & Abort[BlobError])
-  def get(key: String)(using Frame): Option[BlobContent] < (Async & Abort[BlobError])
-  def delete(key: String)(using Frame): Unit < (Async & Abort[BlobError])
+
+  /** Stores `body` under `key`, replacing any previous object. Atomic: the object becomes visible only once `body`
+    * completed; when it fails or is interrupted (e.g. [[ContentIngest]] rejects it mid-stream, or the client
+    * disconnects) nothing is left behind and the stream's error is propagated unchanged.
+    */
+  def put(key: BlobKey, contentType: MediaType, body: ByteStream)(using Frame): BlobInfo < (Async & Abort[BlobError])
+
+  def stat(key: BlobKey)(using Frame): Option[BlobInfo] < (Async & Abort[BlobError])
+
+  def open(key: BlobKey)(using Frame): Option[BlobContent] < (Async & Abort[BlobError])
+
+  /** Server-side copy (no bytes through the caller), keeping the content type. `NotFound` when `from` is missing. */
+  def copy(from: BlobKey, to: BlobKey)(using Frame): BlobInfo < (Async & Abort[BlobError])
+
+  /** Moves `from` to `to`, (re)typing it as `contentType` — how staged, untyped uploads are promoted once their
+    * content was verified. `NotFound` when `from` is missing.
+    */
+  def move(from: BlobKey, to: BlobKey, contentType: MediaType)(using Frame): BlobInfo < (Async & Abort[BlobError])
+
+  /** Idempotent: deleting a missing object succeeds. */
+  def delete(key: BlobKey)(using Frame): Unit < (Async & Abort[BlobError])
+
+/** How a client sends bytes straight to a store, bypassing the API server. */
+enum TransferMethod(val verb: String) derives CanEqual:
+  case Put  extends TransferMethod("PUT")
+  case Post extends TransferMethod("POST")
+
+/** A pre-authorised request a client may send an object's bytes with (e.g. a V4-signed GCS resumable URL). */
+final case class PresignedRequest(
+    method: TransferMethod,
+    url: String,
+    headers: Map[String, String],
+    expiresAt: Instant
+)
+
+/** Optional store capability: direct client uploads. A store that offers it lets clients upload large files without
+  * the bytes ever touching the API server; the receiving context then takes the object out of the client's reach
+  * (moves it to a key no presigned request names) and verifies it there through [[ContentIngest]] before using it.
+  * No current adapter implements it (GCS is the intended first one).
+  */
+trait DirectUploads:
+  /** A request uploading exactly `size` bytes to `key`, valid until `expiresAt`.
+    *
+    * Adapters must make the request '''create-only''': it may create `key` but never overwrite an existing object (GCS: a
+    * V4-signed URL bound to `x-goog-if-generation-match: 0`; S3: `If-None-Match: *`). Together with the move to a
+    * client-unreachable key before verification, that guarantees the verified bytes are the promoted bytes.
+    */
+  def presignUpload(key: BlobKey, size: ByteSize, expiresAt: Instant)(using
+      Frame
+  ): PresignedRequest < (Async & Abort[BlobError])
 
 object BlobStorage:
 
-  val DefaultMaxBytes: Long = 50L * 1024 * 1024
+  /** Cross-platform in-memory adapter (static demo & tests). */
+  def inMemory(using Frame): InMemoryBlobStorage < Sync =
+    AtomicRef.init(Map.empty[BlobKey, InMemoryBlobStorage.Entry]).map(new InMemoryBlobStorage(_))
 
-  private val KeyPattern = "^[A-Za-z0-9][A-Za-z0-9._/-]{0,511}$".r
+  /** A one-chunk stream over `bytes` (seeders, tests). */
+  def streamOf(bytes: Array[Byte])(using Frame): ByteStream =
+    Stream.init(Seq(Span.from(bytes)))
 
-  /** Keys are relative, slash-separated paths without `..` segments (safe for filesystem & S3). */
-  def validateKey(key: String): Either[BlobError, String] =
-    val segments = key.split('/')
-    if KeyPattern.matches(key) && !segments.exists(s => s.isEmpty || s == "." || s == "..") then Right(key)
-    else Left(BlobError.InvalidKey(key))
+  /** Drains `body` into one array — only for small objects (tests, demo adapters). */
+  def collect(body: ByteStream)(using Frame): Array[Byte] < (Async & Abort[BlobError]) =
+    body.run.map { spans =>
+      val out = new Array[Byte](spans.foldLeft(0)(_ + _.size))
+      var pos = 0
+      spans.foreach { s =>
+        val _ = s.copyToArray(out, pos)
+        pos += s.size
+      }
+      out
+    }
 
-  def describe(key: String, bytes: Chunk[Byte], mimeType: String, publicUrl: Option[String]): StoredBlob =
-    StoredBlob(key, mimeType, bytes.size.toLong, Sha256.hex(bytes.toArray), publicUrl)
+final class InMemoryBlobStorage private[shared] (ref: AtomicRef[Map[BlobKey, InMemoryBlobStorage.Entry]])
+    extends BlobStorage:
+  import InMemoryBlobStorage.Entry
 
-  /** Cross-platform in-memory adapter. */
-  def inMemory(
-      publicBaseUrl: Option[String] = None,
-      maxBytes: Long = DefaultMaxBytes,
-  )(using Frame): BlobStorage < Sync =
-    AtomicRef.init(Map.empty[String, BlobContent]).map(new InMemoryBlobStorage(_, publicBaseUrl, maxBytes))
+  override def put(key: BlobKey, contentType: MediaType, body: ByteStream)(using
+      Frame
+  ): BlobInfo < (Async & Abort[BlobError]) =
+    BlobStorage.collect(body).map { bytes =>
+      val info = BlobInfo(key, contentType, ByteSize.fromBytes(bytes.length.toLong))
+      ref.update(_.updated(key, Entry(info, bytes))).as(info)
+    }
 
-final class InMemoryBlobStorage(
-    ref: AtomicRef[Map[String, BlobContent]],
-    publicBaseUrl: Option[String],
-    maxBytes: Long,
-) extends BlobStorage:
+  override def stat(key: BlobKey)(using Frame): Option[BlobInfo] < (Async & Abort[BlobError]) =
+    ref.get.map(_.get(key).map(_.info))
 
-  override def put(key: String, bytes: Chunk[Byte], mimeType: String)(using Frame): StoredBlob < (Async & Abort[BlobError]) =
-    for
-      k   <- BlobStorage.validateKey(key).orAbort
-      _   <- Effects.failWhen(bytes.size.toLong > maxBytes)(BlobError.TooLarge(bytes.size.toLong, maxBytes))
-      meta = BlobStorage.describe(k, bytes, mimeType, publicBaseUrl.map(base => s"${base.stripSuffix("/")}/$k"))
-      _   <- ref.update(_ + (k -> BlobContent(meta, bytes)))
-    yield meta
+  override def open(key: BlobKey)(using Frame): Option[BlobContent] < (Async & Abort[BlobError]) =
+    ref.get.map(_.get(key).map(e => BlobContent(e.info, BlobStorage.streamOf(e.bytes))))
 
-  override def get(key: String)(using Frame): Option[BlobContent] < (Async & Abort[BlobError]) =
-    BlobStorage.validateKey(key).orAbort.map(k => ref.get.map(_.get(k)))
+  override def copy(from: BlobKey, to: BlobKey)(using Frame): BlobInfo < (Async & Abort[BlobError]) =
+    transfer(from, to, keepSource = true, contentType = None)
 
-  override def delete(key: String)(using Frame): Unit < (Async & Abort[BlobError]) =
-    BlobStorage.validateKey(key).orAbort.map(k => ref.update(_ - k))
+  override def move(from: BlobKey, to: BlobKey, contentType: MediaType)(using
+      Frame
+  ): BlobInfo < (Async & Abort[BlobError]) =
+    transfer(from, to, keepSource = false, contentType = Some(contentType))
 
-// ── `data:` URL support ──────────────────────────────────────────────────────
+  override def delete(key: BlobKey)(using Frame): Unit < (Async & Abort[BlobError]) =
+    ref.update(_ - key)
 
-final case class DecodedDataUrl(mimeType: String, bytes: Chunk[Byte])
+  private def transfer(from: BlobKey, to: BlobKey, keepSource: Boolean, contentType: Option[MediaType])(using
+      Frame
+  ): BlobInfo < (Async & Abort[BlobError]) =
+    ref.get.map(_.get(from)).someOrFail(BlobError.NotFound(from)).map { e =>
+      val info = BlobInfo(to, contentType.getOrElse(e.info.contentType), e.info.size)
+      ref.update(m => (if keepSource then m else m - from).updated(to, Entry(info, e.bytes))).as(info)
+    }
 
-object DataUrl:
-
-  def isDataUrl(raw: String): Boolean = raw.startsWith("data:")
-
-  /** Parses RFC 2397 `data:[<mime>][;base64],<payload>` URLs. */
-  def decode(raw: String): Either[BlobError, DecodedDataUrl] =
-    if !isDataUrl(raw) then Left(BlobError.InvalidDataUrl("missing 'data:' scheme"))
-    else
-      val comma = raw.indexOf(',')
-      if comma < 0 then Left(BlobError.InvalidDataUrl("missing ',' separator"))
-      else
-        val header   = raw.substring(5, comma)
-        val payload  = raw.substring(comma + 1)
-        val parts    = header.split(';').toList
-        val isBase64 = parts.contains("base64")
-        val mime     = parts.headOption.filter(p => p.nonEmpty && p != "base64").getOrElse("text/plain")
-        try
-          val bytes =
-            if isBase64 then Base64.getDecoder.decode(payload.filterNot(_.isWhitespace))
-            else percentDecode(payload)
-          Right(DecodedDataUrl(mime, Chunk.from(bytes)))
-        catch case e: IllegalArgumentException => Left(BlobError.InvalidDataUrl(e.getMessage))
-
-  def encode(mimeType: String, bytes: Chunk[Byte]): String =
-    s"data:$mimeType;base64,${Base64.getEncoder.encodeToString(bytes.toArray)}"
-
-  private def percentDecode(s: String): Array[Byte] =
-    val out = new java.io.ByteArrayOutputStream(s.length)
-    var i   = 0
-    while i < s.length do
-      val c = s.charAt(i)
-      if c == '%' && i + 2 < s.length then
-        out.write(Integer.parseInt(s.substring(i + 1, i + 3), 16))
-        i += 3
-      else
-        val b = c.toString.getBytes(StandardCharsets.UTF_8)
-        out.write(b, 0, b.length)
-        i += 1
-    out.toByteArray
-
-/** Acceptance rules for one uploaded file role (original print file or preview). */
-final case class UploadRules(allowedFormats: Set[FileFormat], maxBytes: Long):
-  def allowedIds: List[String] = allowedFormats.toList.map(_.id).sorted
-
-/** Rules [[BlobIngest.ingest]] applies to the original print file and to a separately supplied preview. */
-final case class IngestRules(original: UploadRules, preview: UploadRules)
-
-/** Result of moving inline (`data:` URL) artwork payloads into [[BlobStorage]]. */
-final case class IngestedAsset(
-    downloadUrl: Option[String],
-    previewUrl: Option[String],
-    sizeBytes: Option[Long],
-    checksumSha256: Option[String],
-    /** Format detected from the original's bytes (`None` when no bytes were uploaded). */
-    format: Option[FileFormat] = None,
-)
-
-object BlobIngest:
-
-  /** Upper bound of the decoded size of a `data:` URL, computed before decoding (cheap rejection of huge payloads). */
-  private def estimatedBytes(raw: String): Long =
-    val comma = raw.indexOf(',')
-    val payload = if comma < 0 then 0L else (raw.length - comma - 1).toLong
-    if raw.substring(0, comma.max(0)).contains(";base64") then payload / 4 * 3 else payload
-
-  /** Validates a decoded payload against `rules`: size, content-sniffed format, SVG script safety. */
-  def validate(bytes: Chunk[Byte], rules: UploadRules): Either[BlobError, FileFormat] =
-    val size = bytes.size.toLong
-    if size > rules.maxBytes then Left(BlobError.TooLarge(size, rules.maxBytes))
-    else
-      FileFormat.sniff(bytes) match
-        case Some(f) if rules.allowedFormats.contains(f) =>
-          if f == FileFormat.Svg then FileFormat.checkSvgSafety(bytes).left.map(BlobError.UnsafeContent(_)).map(_ => f)
-          else Right(f)
-        case other => Left(BlobError.UnsupportedFormat(other.map(_.id), rules.allowedIds))
-
-  /** Moves `data:` URL payloads into blob storage under `storageKey` (and `<storageKey>.preview`).
-    *
-    * Every stored payload is validated by [[validate]] and stored with the *detected* MIME type, never the one
-    * the client declared. `blob:` URLs (browser-local, nothing to store) pass through untouched; any other URL
-    * scheme is rejected so customers cannot attach external links. When the adapter exposes a `publicUrl`, the
-    * inline `data:` URL is replaced by it so large payloads never end up in aggregates / database rows;
-    * otherwise (browser in-memory mode) the original URL is kept.
-    */
-  def ingest(
-      blobs: BlobStorage,
-      storageKey: String,
-      downloadUrl: Option[String],
-      previewUrl: Option[String],
-      rules: IngestRules,
-  )(using Frame): IngestedAsset < (Async & Abort[BlobError]) =
-    /** What became of one URL: the URL to keep, plus the blob and its format when bytes were stored. */
-    final case class Ingested(url: Option[String], stored: Option[(StoredBlob, FileFormat)])
-
-    def store(key: String, url: Option[String], r: UploadRules): Ingested < (Async & Abort[BlobError]) =
-      url match
-        case Some(u) if DataUrl.isDataUrl(u) =>
-          val estimate = estimatedBytes(u)
-          for
-            _       <- Effects.failWhen(estimate > r.maxBytes + 3)(BlobError.TooLarge(estimate, r.maxBytes))
-            decoded <- DataUrl.decode(u).orAbort
-            format  <- validate(decoded.bytes, r).orAbort
-            meta    <- blobs.put(key, decoded.bytes, format.mimeType)
-          yield Ingested(Some(meta.publicUrl.getOrElse(u)), Some((meta, format)))
-        case Some(u) if u.startsWith("blob:") => Ingested(Some(u), None)
-        case Some(u)                           => Abort.fail(BlobError.UrlNotAllowed(u.takeWhile(_ != ':').take(16)))
-        case None                              => Ingested(None, None)
-
-    for
-      main <- store(storageKey, downloadUrl, rules.original)
-      prev <- (if previewUrl.isDefined && previewUrl == downloadUrl then Ingested(main.url, None)
-               else
-                 // A rejected preview must not leave the already stored original behind.
-                 store(s"$storageKey.preview", previewUrl, rules.preview)
-                   .onAbort(Kyo.when(main.stored.isDefined)(blobs.delete(storageKey).ignore))): Ingested < (Async & Abort[BlobError])
-    yield IngestedAsset(
-      downloadUrl = main.url,
-      previewUrl = prev.url,
-      sizeBytes = main.stored.map(_._1.sizeBytes),
-      checksumSha256 = main.stored.map(_._1.checksumSha256),
-      format = main.stored.map(_._2),
-    )
+object InMemoryBlobStorage:
+  /** `bytes` is never mutated after it is stored. */
+  private[shared] final case class Entry(info: BlobInfo, bytes: Array[Byte])
 
 // ── Monotonic ID sequence port ───────────────────────────────────────────────
 
@@ -225,4 +236,6 @@ trait IdSequence:
 
 object IdSequence:
   def inMemory(start: Long = 0L)(using Frame): IdSequence < Sync =
-    AtomicLong.init(start).map(counter => new IdSequence { def next(using Frame): Long < Async = counter.incrementAndGet })
+    AtomicLong
+      .init(start)
+      .map(counter => new IdSequence { def next(using Frame): Long < Async = counter.incrementAndGet })

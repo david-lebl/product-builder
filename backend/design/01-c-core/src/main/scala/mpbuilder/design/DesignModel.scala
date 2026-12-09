@@ -27,16 +27,16 @@ private object DesignIdValidation:
 opaque type ElementId = String
 object ElementId:
   def apply(value: String): Validation[String, ElementId] = DesignIdValidation.token("ElementId", value)
-  def unsafe(value: String): ElementId                   = value
-  extension (id: ElementId) def value: String            = id
-  given CanEqual[ElementId, ElementId]                   = CanEqual.derived
+  def unsafe(value: String): ElementId                    = value
+  extension (id: ElementId) def value: String             = id
+  given CanEqual[ElementId, ElementId]                    = CanEqual.derived
 
 opaque type PageId = String
 object PageId:
   def apply(value: String): Validation[String, PageId] = DesignIdValidation.token("PageId", value)
-  def unsafe(value: String): PageId                   = value
-  extension (id: PageId) def value: String            = id
-  given CanEqual[PageId, PageId]                      = CanEqual.derived
+  def unsafe(value: String): PageId                    = value
+  extension (id: PageId) def value: String             = id
+  given CanEqual[PageId, PageId]                       = CanEqual.derived
 
 /** Identifies an image used by a design. Content-addressed (`sha256`-derived) when known, so the same photo
   * uploaded twice is stored once — locally and on the server.
@@ -44,9 +44,9 @@ object PageId:
 opaque type AssetId = String
 object AssetId:
   def apply(value: String): Validation[String, AssetId] = DesignIdValidation.token("AssetId", value)
-  def unsafe(value: String): AssetId                   = value
-  extension (id: AssetId) def value: String            = id
-  given CanEqual[AssetId, AssetId]                     = CanEqual.derived
+  def unsafe(value: String): AssetId                    = value
+  extension (id: AssetId) def value: String             = id
+  given CanEqual[AssetId, AssetId]                      = CanEqual.derived
 
 // ── Colour & paint ──────────────────────────────────────────────────────────
 
@@ -58,7 +58,7 @@ object DesignColor:
   private val HexDigits = "0123456789abcdef"
 
   def parse(raw: String): Validation[String, DesignColor] =
-    val v = raw.trim.toLowerCase
+    val v        = raw.trim.toLowerCase
     val expanded =
       if v.length == 4 && v.startsWith("#") then "#" + v.drop(1).flatMap(c => s"$c$c")
       else v
@@ -96,6 +96,7 @@ object DesignColor:
 enum Fill derives CanEqual:
   case NoFill
   case Solid(color: DesignColor)
+
   /** Two-stop linear gradient; `angleDeg` 0 = left→right, 90 = top→bottom. */
   case Gradient(from: DesignColor, to: DesignColor, angleDeg: Double)
 
@@ -112,20 +113,21 @@ final case class Point(x: Double, y: Double) derives CanEqual:
 
 /** Axis-aligned rectangle (mm). */
 final case class Rect(x: Double, y: Double, width: Double, height: Double) derives CanEqual:
-  def right: Double   = x + width
-  def bottom: Double  = y + height
-  def centerX: Double = x + width / 2
-  def centerY: Double = y + height / 2
-  def contains(p: Point): Boolean = p.x >= x && p.x <= right && p.y >= y && p.y <= bottom
+  def right: Double                = x + width
+  def bottom: Double               = y + height
+  def centerX: Double              = x + width / 2
+  def centerY: Double              = y + height / 2
+  def contains(p: Point): Boolean  = p.x >= x && p.x <= right && p.y >= y && p.y <= bottom
   def intersects(o: Rect): Boolean = x < o.right && right > o.x && y < o.bottom && bottom > o.y
-  def inset(d: Double): Rect = Rect(x + d, y + d, math.max(0.0, width - 2 * d), math.max(0.0, height - 2 * d))
-  def union(o: Rect): Rect =
+  def inset(d: Double): Rect       = Rect(x + d, y + d, math.max(0.0, width - 2 * d), math.max(0.0, height - 2 * d))
+  def union(o: Rect): Rect         =
     val nx = math.min(x, o.x)
     val ny = math.min(y, o.y)
     Rect(nx, ny, math.max(right, o.right) - nx, math.max(bottom, o.bottom) - ny)
 
 /** Element placement: an un-rotated box plus a clockwise rotation around its centre. */
-final case class Placement(x: Double, y: Double, width: Double, height: Double, rotation: Double = 0.0) derives CanEqual:
+final case class Placement(x: Double, y: Double, width: Double, height: Double, rotation: Double = 0.0)
+    derives CanEqual:
   def centerX: Double = x + width / 2
   def centerY: Double = y + height / 2
   def center: Point   = Point(centerX, centerY)
@@ -173,7 +175,7 @@ final case class TextStyle(
     lineHeight: Double = 1.25,
     letterSpacingEm: Double = 0.0,
     uppercase: Boolean = false,
-    underline: Boolean = false,
+    underline: Boolean = false
 ) derives CanEqual:
   def bold: Boolean = weight >= 600
 
@@ -182,6 +184,7 @@ final case class TextStyle(
 enum ImageFit derives CanEqual:
   /** Fill the frame, cropping the overflow (default for photo slots). */
   case Cover
+
   /** Show the whole image inside the frame (letter-boxed). */
   case Contain
 
@@ -191,8 +194,12 @@ enum ImageFilter derives CanEqual:
 /** How the image is placed inside its frame: `zoom` ≥ 1 enlarges beyond the base fit, the focus point
   * (0..1 on each axis) selects which part of the image stays visible when cropping.
   */
-final case class ImageCrop(fit: ImageFit = ImageFit.Cover, zoom: Double = 1.0, focusX: Double = 0.5, focusY: Double = 0.5)
-    derives CanEqual
+final case class ImageCrop(
+    fit: ImageFit = ImageFit.Cover,
+    zoom: Double = 1.0,
+    focusX: Double = 0.5,
+    focusY: Double = 0.5
+) derives CanEqual
 
 enum ShapeKind derives CanEqual:
   case Rectangle, Ellipse, Line, Triangle
@@ -220,18 +227,19 @@ final case class CalendarSpec(
     textColor: DesignColor = DesignColor.Ink,
     weekendColor: DesignColor = DesignColor.unsafe("#dc2626"),
     headerColor: DesignColor = DesignColor.Ink,
-    mutedColor: DesignColor = DesignColor.unsafe("#9ca3af"),
+    mutedColor: DesignColor = DesignColor.unsafe("#9ca3af")
 ) derives CanEqual
 
 enum ElementContent derives CanEqual:
   case Text(text: String, style: TextStyle)
+
   /** A photo slot; `asset = None` is an empty placeholder the customer fills in. */
   case Image(
       asset: Option[AssetId],
       crop: ImageCrop = ImageCrop(),
       cornerRadiusMm: Double = 0.0,
       stroke: Option[Stroke] = None,
-      filter: ImageFilter = ImageFilter.Original,
+      filter: ImageFilter = ImageFilter.Original
   )
   case Shape(kind: ShapeKind, fill: Fill, stroke: Option[Stroke] = None, cornerRadiusMm: Double = 0.0)
   case Clipart(art: ClipartKind, color: DesignColor)
@@ -250,7 +258,7 @@ final case class DesignElement(
     content: ElementContent,
     opacity: Double = 1.0,
     locked: Boolean = false,
-    name: Option[String] = None,
+    name: Option[String] = None
 ) derives CanEqual:
   def isText: Boolean  = content.isInstanceOf[ElementContent.Text]
   def isImage: Boolean = content.isInstanceOf[ElementContent.Image]
@@ -270,7 +278,7 @@ final case class DesignPage(
     id: PageId,
     role: PageRole,
     background: Fill = Fill.Solid(DesignColor.White),
-    elements: Vector[DesignElement] = Vector.empty,
+    elements: Vector[DesignElement] = Vector.empty
 ) derives CanEqual:
   def element(id: ElementId): Option[DesignElement] = elements.find(_.id == id)
 
@@ -301,20 +309,24 @@ final case class VectorPath(contours: Vector[VectorContour] = Vector.empty) deri
 enum CutKind derives CanEqual:
   /** Die-cut: cuts through both sticker face stock and backing liner into the custom shape. */
   case ThruCut
+
   /** Kiss-cut: cuts only the sticker face film, leaving a rectangular backing liner intact. */
   case KissCut
 
 enum ContourSource derives CanEqual:
   /** Trace the union of all visible elements on the page. */
   case WholePage
+
   /** Trace a single image or graphic element on the page. */
   case Element(elementId: ElementId)
 
 enum BorderFill derives CanEqual:
   /** Bare substrate shows inside the cut border (white vinyl, clear, holographic, etc.). */
   case Material
+
   /** Solid colour fills the area inside the cut contour behind artwork. */
   case Solid(color: DesignColor)
+
   /** Artwork runs full-bleed past the cut line into the bleed zone. */
   case FullBleed
 
@@ -327,6 +339,7 @@ enum CutShape derives CanEqual:
   case Heart
   case Arch
   case ScallopedBadge(scallops: Int = 12)
+
   /** Auto-traced contour around transparent artwork. `cachedPath` stores the computed Bézier path in mm so
     * JVM & JS renderers and the future PDF pipeline reproduce the approved cut line without re-tracing pixels.
     */
@@ -336,7 +349,7 @@ enum CutShape derives CanEqual:
       smoothingMm: Double = 0.25,
       bridgeGapsMm: Double = 2.0,
       includeHoles: Boolean = false,
-      cachedPath: VectorPath = VectorPath(),
+      cachedPath: VectorPath = VectorPath()
   )
 
 /** Die-cut / kiss-cut specification for shaped products (stickers, labels, tags). */
@@ -344,7 +357,7 @@ final case class CutSpec(
     kind: CutKind = CutKind.ThruCut,
     shape: CutShape = CutShape.Rectangle(),
     borderFill: BorderFill = BorderFill.Material,
-    backingPaddingMm: Double = 4.0,
+    backingPaddingMm: Double = 4.0
 ) derives CanEqual
 
 /** Physical page geometry of the product being designed. */
@@ -354,14 +367,14 @@ final case class DesignFormat(
     bleedMm: Double = 3.0,
     safeMarginMm: Double = 4.0,
     binding: Option[BindingGuide] = None,
-    cut: Option[CutSpec] = None,
+    cut: Option[CutSpec] = None
 ) derives CanEqual:
   def trimBox: Rect  = Rect(0, 0, trimWidthMm, trimHeightMm)
   def bleedBox: Rect = Rect(-bleedMm, -bleedMm, trimWidthMm + 2 * bleedMm, trimHeightMm + 2 * bleedMm)
-  def safeBox: Rect =
+  def safeBox: Rect  =
     val base = trimBox.inset(safeMarginMm)
     binding match
-      case None => base
+      case None                            => base
       case Some(BindingGuide(edge, depth)) =>
         val extra = math.max(0.0, depth - safeMarginMm)
         edge match
@@ -381,7 +394,8 @@ final case class DesignFormat(
 /** Allowed page count of the product (`step` = 2 for products printed as sheets of front+back, 4 for saddle stitch). */
 final case class PagePolicy(minPages: Int, maxPages: Int, step: Int = 1) derives CanEqual:
   def isFixed: Boolean            = minPages == maxPages
-  def allows(count: Int): Boolean = count >= minPages && count <= maxPages && (count - minPages) % math.max(1, step) == 0
+  def allows(count: Int): Boolean =
+    count >= minPages && count <= maxPages && (count - minPages) % math.max(1, step) == 0
   def canAdd(count: Int): Boolean    = allows(count + math.max(1, step))
   def canRemove(count: Int): Boolean = allows(count - math.max(1, step))
 
@@ -393,14 +407,16 @@ final case class ProductBinding(
     kind: DesignProductKind,
     categoryId: Option[CategoryId] = None,
     componentKey: Option[ComponentKey] = None,
-    label: Option[String] = None,
+    label: Option[String] = None
 ) derives CanEqual
 
 enum AssetStorage derives CanEqual:
   /** Bytes exist only in this browser (IndexedDB). Must be uploaded before ordering / cross-device sync. */
   case DeviceOnly
+
   /** Uploaded to the server blob store (`BlobStorage` key). */
   case Uploaded(storageKey: String)
+
   /** Shipped with the application (stock photo / sample); never uploaded. */
   case Builtin(url: String)
 
@@ -412,7 +428,7 @@ final case class ImageAsset(
     pixelHeight: Int,
     sizeBytes: Long,
     sha256: Option[String] = None,
-    storage: AssetStorage = AssetStorage.DeviceOnly,
+    storage: AssetStorage = AssetStorage.DeviceOnly
 ) derives CanEqual:
   def aspect: Double = if pixelHeight <= 0 then 1.0 else pixelWidth.toDouble / pixelHeight.toDouble
 
@@ -422,17 +438,18 @@ final case class DesignDocument(
     format: DesignFormat,
     pagePolicy: PagePolicy,
     pages: Vector[DesignPage],
-    assets: Vector[ImageAsset] = Vector.empty,
+    assets: Vector[ImageAsset] = Vector.empty
 ) derives CanEqual:
   def page(id: PageId): Option[DesignPage]   = pages.find(_.id == id)
   def pageIndex(id: PageId): Int             = pages.indexWhere(_.id == id)
   def asset(id: AssetId): Option[ImageAsset] = assets.find(_.id == id)
   def allElements: Vector[DesignElement]     = pages.flatMap(_.elements)
-  def usedAssetIds: Set[AssetId] =
-    allElements.flatMap(_.content match
-      case ElementContent.Image(Some(a), _, _, _, _) => Some(a)
-      case _                                         => None
-    ).toSet
+  def usedAssetIds: Set[AssetId]             =
+    allElements
+      .flatMap(_.content match
+        case ElementContent.Image(Some(a), _, _, _, _) => Some(a)
+        case _                                         => None)
+      .toSet
   def pendingUploads: Vector[ImageAsset] =
     val used = usedAssetIds
     assets.filter(a => used.contains(a.id) && a.storage == AssetStorage.DeviceOnly)
@@ -443,7 +460,7 @@ object DesignDocument:
 
 /** Millimetre / point conversions used across renderers. */
 object Units:
-  val MmPerPt: Double   = 25.4 / 72.0
-  val MmPerInch: Double = 25.4
+  val MmPerPt: Double            = 25.4 / 72.0
+  val MmPerInch: Double          = 25.4
   def ptToMm(pt: Double): Double = pt * MmPerPt
   def mmToPt(mm: Double): Double = mm / MmPerPt

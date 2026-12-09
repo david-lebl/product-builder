@@ -3,12 +3,23 @@ package mpbuilder.editor
 import kyo.*
 import mpbuilder.design.*
 import mpbuilder.shared.*
+import mpbuilder.ui.components.ToastState
 import mpbuilder.ui.i18n.AppI18n
 
 /** Undo/redo stacks of immutable document snapshots (cheap thanks to structural sharing). */
-final case class History(past: List[DesignDocument], future: List[DesignDocument], lastKey: Option[String], lastAt: Long)
+final case class History(
+    past: List[DesignDocument],
+    future: List[DesignDocument],
+    lastKey: Option[String],
+    lastAt: Long
+)
 
-private final case class ActiveGesture(kind: GestureKind, origin: Point, starts: List[(ElementId, Placement)], snapLines: (List[Double], List[Double]))
+private final case class ActiveGesture(
+    kind: GestureKind,
+    origin: Point,
+    starts: List[(ElementId, Placement)],
+    snapLines: (List[Double], List[Double])
+)
 
 private enum GestureKind:
   case Move
@@ -19,10 +30,10 @@ private enum GestureKind:
 final case class EditingSession(
     id: DesignId,
     name: String,
-    owner: DesignOwner,
+    owner: Shopper,
     createdAt: java.time.Instant,
     revision: Long,
-    syncedRevision: Option[Long],
+    syncedRevision: Option[Long]
 ) derives CanEqual
 
 /** All Visual Editor state and behaviour. Pure Kyo (no DOM): views render from its signals and the browser
@@ -43,11 +54,12 @@ final class EditorController private (
     val preview: SignalRef[List[GesturePreview]],
     val guides: SignalRef[List[SnapGuide]],
     val saveStatus: SignalRef[SaveStatus],
+    val uploadStatus: SignalRef[AssetUploadStatus],
     val assetUrls: SignalRef[Map[AssetId, String]],
     val designs: SignalRef[List[LocalDesign]],
     val history: SignalRef[History],
     val showGuides: SignalRef[Boolean],
-    val toast: SignalRef[Option[String]],
+    val toast: ToastState,
     val reviewOpen: SignalRef[Boolean],
     val homeKind: SignalRef[Option[DesignProductKind]],
     val confirmTemplate: SignalRef[Option[String]],
@@ -60,6 +72,8 @@ final class EditorController private (
     private val retraceTicket: AtomicRef[Long],
     private val viewport: AtomicRef[(Double, Double)],
     private val contourFieldCache: AtomicRef[Option[(String, CachedDistanceField)]],
+    private val uploadMutex: Meter,
+    private val failedUploads: AtomicRef[Set[AssetId]]
 ):
 
   import EditorController.*
@@ -87,19 +101,23 @@ final class EditorController private (
   def commit(f: DesignDocument => DesignDocument, coalesce: Option[String] = None): Unit < Sync =
     for
       current <- doc.get
-      next     = f(current)
+      next = f(current)
       _ <-
         if next == current then Kyo.unit
         else
           for
             now <- Sync.defer(java.lang.System.currentTimeMillis())
-            _ <- history.getAndUpdate { h =>
-                   val merge = coalesce.isDefined && h.lastKey == coalesce && now - h.lastAt < 1500
-                   if merge then h.copy(lastAt = now, future = Nil)
-                   else History((current :: h.past).take(MaxHistory), Nil, coalesce, now)
-                 }.unit
+            _   <- history.getAndUpdate { h =>
+              val merge = coalesce.isDefined && h.lastKey == coalesce && now - h.lastAt < 1500
+              if merge then h.copy(lastAt = now, future = Nil)
+              else History((current :: h.past).take(MaxHistory), Nil, coalesce, now)
+            }.unit
             _ <- doc.set(next)
             _ <- markDirty
+            _ <-
+              if host.assetUploader.isDefined && next.pendingUploads.nonEmpty then
+                Fiber.initUnscoped(uploadPendingUsedAssets(retryFailed = false)).unit
+              else Kyo.unit
             _ <-
               if coalesce != Some("auto-contour-path") && next.pages != current.pages &&
                 next.format.cut.exists(_.shape.isInstanceOf[CutShape.AutoContour]) &&
@@ -122,20 +140,28 @@ final class EditorController private (
     for
       h   <- history.get
       cur <- doc.get
-      _ <- h.past match
-             case prev :: rest =>
-               history.set(History(rest, cur :: h.future, None, 0L)).andThen(doc.set(prev)).andThen(fixSelection).andThen(markDirty)
-             case Nil => Kyo.unit
+      _   <- h.past match
+        case prev :: rest =>
+          history
+            .set(History(rest, cur :: h.future, None, 0L))
+            .andThen(doc.set(prev))
+            .andThen(fixSelection)
+            .andThen(markDirty)
+        case Nil => Kyo.unit
     yield ()
 
   def redo: Unit < Sync =
     for
       h   <- history.get
       cur <- doc.get
-      _ <- h.future match
-             case next :: rest =>
-               history.set(History(cur :: h.past, rest, None, 0L)).andThen(doc.set(next)).andThen(fixSelection).andThen(markDirty)
-             case Nil => Kyo.unit
+      _   <- h.future match
+        case next :: rest =>
+          history
+            .set(History(cur :: h.past, rest, None, 0L))
+            .andThen(doc.set(next))
+            .andThen(fixSelection)
+            .andThen(markDirty)
+        case Nil => Kyo.unit
     yield ()
 
   private def fixSelection: Unit < Sync =
@@ -162,23 +188,160 @@ final class EditorController private (
   /** Persists the current design locally (and pushes it to the server when sync is available). */
   def saveNow: Unit < Async =
     session.get.map {
-      case None => Kyo.unit
+      case None    => Kyo.unit
       case Some(s) =>
         for
           _   <- saveStatus.set(SaveStatus.Saving)
           d   <- doc.get
           now <- Effects.now
-          rev  = s.revision + 1
+          rev     = s.revision + 1
           project = DesignProject(s.id, s.name, s.owner, d, rev, DesignStatus.Draft, s.createdAt, now)
-          _   <- host.store.save(LocalDesign(project, s.syncedRevision, pendingPush = true))
-          _   <- session.set(Some(s.copy(revision = rev)))
-          _   <- saveStatus.set(SaveStatus.Saved)
-          _   <- refreshDesigns
+          local   = LocalDesign(project, s.syncedRevision, pendingPush = true)
+          _ <- host.store.save(local)
+          _ <- session.set(Some(s.copy(revision = rev)))
+          _ <- host.sync match
+            case None       => saveStatus.set(SaveStatus.Saved)
+            case Some(sync) =>
+              Abort.run[DesignError](sync.push(local)).map {
+                case Result.Success(Right(remote)) =>
+                  host.store.save(LocalDesign(remote, Some(remote.revision), pendingPush = false)) *>
+                    session.set(Some(s.copy(revision = remote.revision, syncedRevision = Some(remote.revision)))) *>
+                    saveStatus.set(SaveStatus.Saved)
+                case Result.Success(Left(remote)) =>
+                  // Revision conflict from another device: keep server copy AND preserve local edits under a new id.
+                  for
+                    conflictId <- newDesignId
+                    lang       <- i18n.currentLanguage
+                    suffix       = if lang == Language.Cs then "konflikt" else "conflict"
+                    conflictProj = project.copy(id = conflictId, name = s"${project.name} ($suffix)", revision = 1L)
+                    _ <- host.store.save(LocalDesign(remote, Some(remote.revision), pendingPush = false))
+                    _ <- host.store.save(LocalDesign(conflictProj, None, pendingPush = true))
+                    _ <- session.set(
+                      Some(s.copy(id = conflictId, name = conflictProj.name, revision = 1L, syncedRevision = None))
+                    )
+                    _ <- saveStatus.set(SaveStatus.Saved)
+                    _ <- toastMessage("ve-toast-sync-conflict")
+                  yield ()
+                case Result.Failure(err) =>
+                  saveStatus.set(SaveStatus.Failed(err.message))
+                case Result.Panic(ex) =>
+                  saveStatus.set(SaveStatus.Failed(Option(ex.getMessage).getOrElse("Sync error")))
+              }
+          _ <- refreshDesigns
         yield ()
     }
 
+  /** Background upload of used `DeviceOnly` photos (content-addressed dedup + bounded concurrency 2).
+    * Serialized by `uploadMutex` so concurrent background triggers and `complete` never race or double-upload.
+    */
+  def uploadPendingUsedAssets(retryFailed: Boolean = false): Unit < Async =
+    host.assetUploader match
+      case None           => Kyo.unit
+      case Some(uploader) =>
+        Abort
+          .run[Closed](uploadMutex.run {
+            for
+              _      <- if retryFailed then failedUploads.set(Set.empty) else Kyo.unit
+              d      <- doc.get
+              failed <- failedUploads.get
+              todo = d.pendingUploads.filterNot(a => failed.contains(a.id))
+              _ <-
+                if todo.isEmpty then
+                  val remFailed = failed.intersect(d.usedAssetIds)
+                  if remFailed.nonEmpty then uploadStatus.set(AssetUploadStatus.Failed(remFailed.size))
+                  else if d.usedAssetIds.nonEmpty && d.pendingUploads.isEmpty then
+                    uploadStatus.set(AssetUploadStatus.Synced)
+                  else Kyo.unit
+                else
+                  for
+                    _ <- uploadStatus.set(AssetUploadStatus.Uploading(0, todo.size))
+                    // Step 1: batch SHA-256 deduplication check
+                    shaPairs = todo.flatMap(a => a.sha256.flatMap(Sha256Digest(_).toOption).map(_ -> a))
+                    existing <- Abort
+                      .run[String](
+                        if shaPairs.isEmpty then Kyo.lift(Map.empty[Sha256Digest, DesignAssetRecord])
+                        else uploader.check(shaPairs.map(_._1).toList)
+                      )
+                      .map {
+                        case Result.Success(m) => m
+                        case _                 => Map.empty[Sha256Digest, DesignAssetRecord]
+                      }
+                    deduped = shaPairs.flatMap { case (sha, a) => existing.get(sha).map(a.id -> _) }.toMap
+                    _ <- Kyo.foreachDiscard(deduped.toList) { case (aid, rec) =>
+                      markAssetUploaded(aid, rec.storageKey.value)
+                    }
+                    remaining = todo.filterNot(a => deduped.contains(a.id))
+                    doneRef <- AtomicRef.init(deduped.size)
+                    _       <- uploadStatus.set(AssetUploadStatus.Uploading(deduped.size, todo.size))
+                    // Step 2: upload remaining used photos with bounded concurrency = 2
+                    _ <- Kyo.foreachDiscard(remaining.grouped(2).toList) { batch =>
+                      Kyo
+                        .foreach(batch.toList) { asset =>
+                          Fiber.initUnscoped(
+                            Abort.run[String](uploader.upload(asset)).map {
+                              case Result.Success(rec) =>
+                                markAssetUploaded(asset.id, rec.storageKey.value) *>
+                                  doneRef
+                                    .updateAndGet(_ + 1)
+                                    .map(done => uploadStatus.set(AssetUploadStatus.Uploading(done, todo.size)))
+                              case _ =>
+                                failedUploads.update(_ + asset.id)
+                            }
+                          )
+                        }
+                        .map(fibers => Kyo.foreachDiscard(fibers)(_.get.unit))
+                    }
+                    afterDoc  <- doc.get
+                    afterFail <- failedUploads.get.map(_.intersect(afterDoc.usedAssetIds))
+                    _         <-
+                      if afterFail.nonEmpty then uploadStatus.set(AssetUploadStatus.Failed(afterFail.size))
+                      else if afterDoc.pendingUploads.isEmpty then uploadStatus.set(AssetUploadStatus.Synced)
+                      else uploadStatus.set(AssetUploadStatus.Idle)
+                    _ <- if deduped.nonEmpty || remaining.nonEmpty then markDirty else Kyo.unit
+                  yield ()
+            yield ()
+          })
+          .unit
+
+  def retryFailedAssetUploads: Unit < Async =
+    uploadPendingUsedAssets(retryFailed = true)
+
+  private def markAssetUploaded(assetId: AssetId, storageKey: String): Unit < Sync =
+    doc.getAndUpdate { d =>
+      val updated = d.assets.map { a =>
+        if a.id == assetId then a.copy(storage = AssetStorage.Uploaded(storageKey)) else a
+      }
+      d.copy(assets = updated)
+    }.unit
+
   def refreshDesigns: Unit < Async =
-    host.store.list.map(list => designs.set(list.filterNot(_.project.status == DesignStatus.Archived)))
+    for
+      local  <- host.store.list
+      merged <- host.sync match
+        case None       => Kyo.lift(local)
+        case Some(sync) =>
+          Abort.run[DesignError](sync.list).map {
+            case Result.Success(remoteSummaries) =>
+              val localById  = local.map(l => l.project.id -> l).toMap
+              val missingIds = remoteSummaries
+                .filterNot(s => s.status == DesignStatus.Archived)
+                .filter(s => localById.get(s.id).forall(l => !l.pendingPush && l.project.revision < s.revision))
+                .map(_.id)
+              for
+                pulled <- Kyo.foreach(missingIds) { id =>
+                  Abort.run[DesignError](sync.pull(id)).map {
+                    case Result.Success(p) =>
+                      val entry = LocalDesign(p, Some(p.revision), pendingPush = false)
+                      host.store.save(entry).as(Some(entry))
+                    case _ => Kyo.lift(None)
+                  }
+                }
+                all <- host.store.list
+              yield all
+            case _ => Kyo.lift(local)
+          }
+      _ <- designs.set(merged.filterNot(_.project.status == DesignStatus.Archived))
+    yield ()
 
   // ── Opening / creating designs ───────────────────────────────────────────
 
@@ -193,10 +356,13 @@ final class EditorController private (
     for
       lang <- i18n.currentLanguage
       year <- Sync.defer {
-                val today = java.time.Instant.ofEpochMilli(java.lang.System.currentTimeMillis()).atOffset(java.time.ZoneOffset.UTC).toLocalDate
-                // From September on, customers design next year's calendar.
-                launch.year.getOrElse(today.getYear + (if today.getMonthValue >= 9 then 1 else 0))
-              }
+        val today = java.time.Instant
+          .ofEpochMilli(java.lang.System.currentTimeMillis())
+          .atOffset(java.time.ZoneOffset.UTC)
+          .toLocalDate
+        // From September on, customers design next year's calendar.
+        launch.year.getOrElse(today.getYear + (if today.getMonthValue >= 9 then 1 else 0))
+      }
     yield TemplateContext(lang, year, 1, launch.format, launch.pageCount, launch.product)
 
   /** Starts a new design from a template (or blank) and opens the editor. */
@@ -207,29 +373,64 @@ final class EditorController private (
       now  <- Effects.now
       lang <- i18n.currentLanguage
       document = templateKey.flatMap(DesignTemplates.find) match
-                   case Some(t) => DesignTemplates.instantiate(t, ctx)
-                   case None    => DesignTemplates.blank(ctx, kind)
+        case Some(t) => DesignTemplates.instantiate(t, ctx)
+        case None    => DesignTemplates.blank(ctx, kind)
       name = launch.title.getOrElse(DesignPresets.kindLabel(document.product.kind)(lang))
       _ <- openDocument(EditingSession(id, name, host.owner, now, 0L, None), document)
       _ <- saveNow
     yield ()
 
-  /** Opens a stored design for editing. Submitted designs are duplicated first (they are frozen). */
+  /** Opens a stored design for editing (pulling from the server if opened on another device).
+    * Submitted designs are duplicated first (they are frozen).
+    */
   def openDesign(id: DesignId): Unit < Async =
-    host.store.load(id).map {
-      case None => toastMessage("ve-toast-not-found")
-      case Some(local) =>
-        val p = local.project
-        if p.isEditable then openDocument(EditingSession(p.id, p.name, p.owner, p.createdAt, p.revision, local.syncedRevision), p.document)
-        else
-          for
-            newId <- newDesignId
-            now   <- Effects.now
-            lang  <- i18n.currentLanguage
-            _     <- openDocument(EditingSession(newId, s"${p.name} (${if lang == Language.Cs then "kopie" else "copy"})", host.owner, now, 0L, None), p.document)
-            _     <- saveNow
-          yield ()
-    }
+    for
+      localOpt <- host.store.load(id)
+      resolved <- (localOpt, host.sync) match
+        case (Some(local), Some(sync)) if !local.pendingPush =>
+          Abort.run[DesignError](sync.pull(id)).map {
+            case Result.Success(remote) if remote.revision > local.project.revision =>
+              val fresh = LocalDesign(remote, Some(remote.revision), pendingPush = false)
+              host.store.save(fresh).as(Some(fresh))
+            case _ => Kyo.lift(Some(local))
+          }
+        case (Some(local), _)   => Kyo.lift(Some(local))
+        case (None, Some(sync)) =>
+          Abort.run[DesignError](sync.pull(id)).map {
+            case Result.Success(remote) =>
+              val fresh = LocalDesign(remote, Some(remote.revision), pendingPush = false)
+              host.store.save(fresh).as(Some(fresh))
+            case _ => Kyo.lift(None)
+          }
+        case (None, None) => Kyo.lift(None)
+      _ <- resolved match
+        case None        => toastMessage("ve-toast-not-found")
+        case Some(local) =>
+          val p = local.project
+          if p.isEditable then
+            openDocument(
+              EditingSession(p.id, p.name, p.owner, p.createdAt, p.revision, local.syncedRevision),
+              p.document
+            )
+          else
+            for
+              newId <- newDesignId
+              now   <- Effects.now
+              lang  <- i18n.currentLanguage
+              _     <- openDocument(
+                EditingSession(
+                  newId,
+                  s"${p.name} (${if lang == Language.Cs then "kopie" else "copy"})",
+                  host.owner,
+                  now,
+                  0L,
+                  None
+                ),
+                p.document
+              )
+              _ <- saveNow
+            yield ()
+    yield ()
 
   private def openDocument(s: EditingSession, d: DesignDocument): Unit < Async =
     for
@@ -252,7 +453,17 @@ final class EditorController private (
       _ <- zoomMode.set(ZoomMode.Fit)
       _ <- applyFit
       _ <- resolveAssets(d)
+      _ <- failedUploads.set(Set.empty)
+      _ <- uploadStatus.set(
+        if d.pendingUploads.isEmpty && d.usedAssetIds.nonEmpty && host.assetUploader.isDefined then
+          AssetUploadStatus.Synced
+        else AssetUploadStatus.Idle
+      )
       _ <- screen.set(EditorScreen.Editing)
+      _ <-
+        if host.assetUploader.isDefined && d.pendingUploads.nonEmpty then
+          Fiber.initUnscoped(uploadPendingUsedAssets(retryFailed = false)).unit
+        else Kyo.unit
     yield ()
 
   def goHome: Unit < Async =
@@ -265,25 +476,28 @@ final class EditorController private (
     yield ()
 
   def deleteDesign(id: DesignId): Unit < Async =
-    host.store.delete(id).andThen(refreshDesigns)
+    val remoteDelete = host.sync match
+      case Some(sync) => Abort.run[DesignError](sync.delete(id)).unit
+      case None       => Kyo.unit
+    host.store.delete(id) *> remoteDelete *> refreshDesigns
 
   def duplicateDesign(id: DesignId): Unit < Async =
     host.store.load(id).map {
-      case None => Kyo.unit
+      case None        => Kyo.unit
       case Some(local) =>
         for
           newId <- newDesignId
           now   <- Effects.now
           lang  <- i18n.currentLanguage
-          copy   = local.project.copy(
-                     id = newId,
-                     name = s"${local.project.name} (${if lang == Language.Cs then "kopie" else "copy"})",
-                     owner = host.owner,
-                     revision = 1,
-                     status = DesignStatus.Draft,
-                     createdAt = now,
-                     updatedAt = now,
-                   )
+          copy = local.project.copy(
+            id = newId,
+            name = s"${local.project.name} (${if lang == Language.Cs then "kopie" else "copy"})",
+            owner = host.owner,
+            revision = 1,
+            status = DesignStatus.Draft,
+            createdAt = now,
+            updatedAt = now
+          )
           _ <- host.store.save(LocalDesign(copy))
           _ <- refreshDesigns
         yield ()
@@ -297,12 +511,12 @@ final class EditorController private (
   /** Replaces the current document with another template, carrying the customer's photos over into its slots. */
   def applyTemplate(key: String): Unit < Sync =
     DesignTemplates.find(key) match
-      case None => Kyo.unit
+      case None    => Kyo.unit
       case Some(t) =>
         for
           ctx <- templateContext
           cur <- doc.get
-          fresh = DesignTemplates.instantiate(t, ctx.copy(format = Some(cur.format), product = Some(cur.product)))
+          fresh   = DesignTemplates.instantiate(t, ctx.copy(format = Some(cur.format), product = Some(cur.product)))
           carried = carryPhotos(cur, fresh)
           _ <- commit(_ => carried)
           _ <- pageId.set(carried.pages.head.id)
@@ -311,7 +525,9 @@ final class EditorController private (
         yield ()
 
   private def carryPhotos(from: DesignDocument, to: DesignDocument): DesignDocument =
-    val used = from.allElements.collect { case DesignElement(_, _, ElementContent.Image(Some(a), _, _, _, _), _, _, _) => a }.distinct
+    val used = from.allElements.collect {
+      case DesignElement(_, _, ElementContent.Image(Some(a), _, _, _, _), _, _, _) => a
+    }.distinct
     val withAssets = from.assets.foldLeft(to)((d, a) => DesignOps.addAsset(d, a))
     used.foldLeft(withAssets) { (d, assetId) =>
       d.pages.iterator.flatMap(p => DesignOps.firstEmptySlot(p).map(p.id -> _)).nextOption() match
@@ -328,37 +544,38 @@ final class EditorController private (
     for
       d   <- doc.get
       pid <- pageId.get
-      idx  = d.pageIndex(pid)
-      to   = math.max(0, math.min(d.pages.size - 1, idx + delta))
-      _   <- selectPage(d.pages(to).id)
+      idx = d.pageIndex(pid)
+      to  = math.max(0, math.min(d.pages.size - 1, idx + delta))
+      _ <- selectPage(d.pages(to).id)
     yield ()
 
   def addPage: Unit < Sync =
     for
       d   <- doc.get
       pid <- pageId.get
-      _ <- DesignOps.addPages(d, pid) match
-             case Right((next, newId)) => commit(_ => next).andThen(selectPage(newId))
-             case Left(_)              => toastMessage("ve-toast-page-limit")
+      _   <- DesignOps.addPages(d, pid) match
+        case Right((next, newId)) => commit(_ => next).andThen(selectPage(newId))
+        case Left(_)              => toastMessage("ve-toast-page-limit")
     yield ()
 
   def duplicatePage: Unit < Sync =
     for
       d   <- doc.get
       pid <- pageId.get
-      _ <- DesignOps.duplicatePage(d, pid) match
-             case Right((next, newId)) => commit(_ => next).andThen(selectPage(newId))
-             case Left(_)              => toastMessage("ve-toast-page-limit")
+      _   <- DesignOps.duplicatePage(d, pid) match
+        case Right((next, newId)) => commit(_ => next).andThen(selectPage(newId))
+        case Left(_)              => toastMessage("ve-toast-page-limit")
     yield ()
 
   def removePage: Unit < Sync =
     for
       d   <- doc.get
       pid <- pageId.get
-      idx  = d.pageIndex(pid)
+      idx = d.pageIndex(pid)
       _ <- DesignOps.removePage(d, pid) match
-             case Right(next) => commit(_ => next).andThen(selectPage(next.pages(math.max(0, math.min(next.pages.size - 1, idx))).id))
-             case Left(_)     => toastMessage("ve-toast-page-limit")
+        case Right(next) =>
+          commit(_ => next).andThen(selectPage(next.pages(math.max(0, math.min(next.pages.size - 1, idx))).id))
+        case Left(_) => toastMessage("ve-toast-page-limit")
     yield ()
 
   def movePage(delta: Int): Unit < Sync =
@@ -367,7 +584,7 @@ final class EditorController private (
   // ── Selection & element editing ──────────────────────────────────────────
 
   def select(ids: List[ElementId]): Unit < Sync = selection.set(ids)
-  def clearSelection: Unit < Sync              = selection.set(Nil)
+  def clearSelection: Unit < Sync               = selection.set(Nil)
 
   private def withPage[A](f: (DesignDocument, PageId) => A < Sync): A < Sync =
     doc.get.map(d => pageId.get.map(pid => f(d, pid)))
@@ -376,7 +593,10 @@ final class EditorController private (
     for
       pid <- pageId.get
       sel <- selection.get
-      _   <- commit(d => DesignOps.updateElements(d, pid, sel.toSet)(e => if e.locked && !lockNeutral(e, f) then e else f(e)), coalesce)
+      _   <- commit(
+        d => DesignOps.updateElements(d, pid, sel.toSet)(e => if e.locked && !lockNeutral(e, f) then e else f(e)),
+        coalesce
+      )
     yield ()
 
   /** Locking itself must still be toggleable on a locked element. */
@@ -394,31 +614,52 @@ final class EditorController private (
     for
       d   <- doc.get
       pid <- pageId.get
-      id   = DesignIds.freshElementId(d)
-      fmt  = d.format
-      w    = math.min(width, fmt.trimWidthMm * 0.9)
-      h    = math.min(height, fmt.trimHeightMm * 0.9)
+      id  = DesignIds.freshElementId(d)
+      fmt = d.format
+      w   = math.min(width, fmt.trimWidthMm * 0.9)
+      h   = math.min(height, fmt.trimHeightMm * 0.9)
       // Cascade new elements slightly so repeated clicks don't stack exactly.
-      n    = d.page(pid).map(_.elements.size).getOrElse(0) % 5
-      el   = DesignElement(id, Placement((fmt.trimWidthMm - w) / 2 + n * 3, (fmt.trimHeightMm - h) / 2 + n * 3, w, h), content, name = name)
-      _   <- commit(dd => DesignOps.addElement(dd, pid, el))
-      _   <- selection.set(List(id))
+      n  = d.page(pid).map(_.elements.size).getOrElse(0) % 5
+      el = DesignElement(
+        id,
+        Placement((fmt.trimWidthMm - w) / 2 + n * 3, (fmt.trimHeightMm - h) / 2 + n * 3, w, h),
+        content,
+        name = name
+      )
+      _ <- commit(dd => DesignOps.addElement(dd, pid, el))
+      _ <- selection.set(List(id))
     yield ()
 
   def addText(kind: TextPreset): Unit < Sync =
     for
       d    <- doc.get
       lang <- i18n.currentLanguage
-      short = math.min(d.format.trimWidthMm, d.format.trimHeightMm)
+      short           = math.min(d.format.trimWidthMm, d.format.trimHeightMm)
       (txt, style, h) = kind match
         case TextPreset.Heading =>
-          (if lang == Language.Cs then "Nadpis" else "Heading", TextStyle(fontKey = "montserrat", sizePt = math.max(10, Units.mmToPt(short * 0.09)), weight = 700), short * 0.14)
+          (
+            if lang == Language.Cs then "Nadpis" else "Heading",
+            TextStyle(fontKey = "montserrat", sizePt = math.max(10, Units.mmToPt(short * 0.09)), weight = 700),
+            short * 0.14
+          )
         case TextPreset.Subheading =>
-          (if lang == Language.Cs then "Podnadpis" else "Subheading", TextStyle(fontKey = "montserrat", sizePt = math.max(8, Units.mmToPt(short * 0.05)), weight = 600), short * 0.09)
+          (
+            if lang == Language.Cs then "Podnadpis" else "Subheading",
+            TextStyle(fontKey = "montserrat", sizePt = math.max(8, Units.mmToPt(short * 0.05)), weight = 600),
+            short * 0.09
+          )
         case TextPreset.Body =>
-          (if lang == Language.Cs then "Sem napište svůj text." else "Write your text here.", TextStyle(sizePt = math.max(7, Units.mmToPt(short * 0.032)), lineHeight = 1.4), short * 0.12)
+          (
+            if lang == Language.Cs then "Sem napište svůj text." else "Write your text here.",
+            TextStyle(sizePt = math.max(7, Units.mmToPt(short * 0.032)), lineHeight = 1.4),
+            short * 0.12
+          )
         case TextPreset.Script =>
-          (if lang == Language.Cs then "S láskou" else "With love", TextStyle(fontKey = "dancing", sizePt = math.max(10, Units.mmToPt(short * 0.08)), weight = 700), short * 0.13)
+          (
+            if lang == Language.Cs then "S láskou" else "With love",
+            TextStyle(fontKey = "dancing", sizePt = math.max(10, Units.mmToPt(short * 0.08)), weight = 700),
+            short * 0.13
+          )
       _ <- addElement(ElementContent.Text(txt, style), d.format.trimWidthMm * 0.7, h)
     yield ()
 
@@ -444,10 +685,17 @@ final class EditorController private (
       ctx <- templateContext
       d   <- doc.get
       _   <- addElement(
-               ElementContent.Calendar(CalendarSpec(ctx.year, 1, ctx.language, holidays = if ctx.language == Language.Cs then HolidaySet.Czech else HolidaySet.NoHolidays)),
-               d.format.safeBox.width,
-               d.format.safeBox.height * 0.4,
-             )
+        ElementContent.Calendar(
+          CalendarSpec(
+            ctx.year,
+            1,
+            ctx.language,
+            holidays = if ctx.language == Language.Cs then HolidaySet.Czech else HolidaySet.NoHolidays
+          )
+        ),
+        d.format.safeBox.width,
+        d.format.safeBox.height * 0.4
+      )
     yield ()
 
   def deleteSelected: Unit < Sync =
@@ -490,7 +738,12 @@ final class EditorController private (
     yield ()
 
   def setBackground(fill: Fill, allPages: Boolean): Unit < Sync =
-    pageId.get.map(pid => commit(d => if allPages then DesignOps.setBackgroundAll(d, fill) else DesignOps.setBackground(d, pid, fill), Some("background")))
+    pageId.get.map(pid =>
+      commit(
+        d => if allPages then DesignOps.setBackgroundAll(d, fill) else DesignOps.setBackground(d, pid, fill),
+        Some("background")
+      )
+    )
 
   def applyLayout(layout: PageLayout): Unit < Sync =
     for
@@ -505,9 +758,9 @@ final class EditorController private (
   /** Registers a picked/dropped photo (bytes already stored by the platform) and places it. */
   def addPhoto(asset: ImageAsset, displayUrl: String, dropPoint: Option[Point] = None): Unit < Sync =
     for
-      _   <- assetUrls.getAndUpdate(_ + (asset.id -> displayUrl)).unit
-      _   <- commit(d => DesignOps.addAsset(d, asset))
-      _   <- placePhoto(asset.id, dropPoint)
+      _ <- assetUrls.getAndUpdate(_ + (asset.id -> displayUrl)).unit
+      _ <- commit(d => DesignOps.addAsset(d, asset))
+      _ <- placePhoto(asset.id, dropPoint)
     yield ()
 
   /** Puts a photo into: the slot under the drop point, the selected photo slot, the first empty slot, or a new frame. */
@@ -516,19 +769,20 @@ final class EditorController private (
       d   <- doc.get
       pid <- pageId.get
       sel <- selection.get
-      page = d.page(pid)
-      asset = d.asset(assetId)
+      page   = d.page(pid)
+      asset  = d.asset(assetId)
       target = page.flatMap { p =>
-                 dropPoint.flatMap(pt => p.elements.reverse.find(e => e.isImage && !e.locked && e.frame.contains(pt)).map(_.id))
-                   .orElse(sel.flatMap(p.element).find(e => e.isImage && !e.locked).map(_.id))
-                   .orElse(DesignOps.firstEmptySlot(p))
-               }
+        dropPoint
+          .flatMap(pt => p.elements.reverse.find(e => e.isImage && !e.locked && e.frame.contains(pt)).map(_.id))
+          .orElse(sel.flatMap(p.element).find(e => e.isImage && !e.locked).map(_.id))
+          .orElse(DesignOps.firstEmptySlot(p))
+      }
       _ <- target match
-             case Some(id) => commit(dd => DesignOps.placeImage(dd, pid, id, assetId)).andThen(selection.set(List(id)))
-             case None =>
-               val aspect = asset.map(_.aspect).getOrElse(1.5)
-               val w      = d.format.trimWidthMm * 0.6
-               addElement(ElementContent.Image(Some(assetId)), w, w / aspect)
+        case Some(id) => commit(dd => DesignOps.placeImage(dd, pid, id, assetId)).andThen(selection.set(List(id)))
+        case None     =>
+          val aspect = asset.map(_.aspect).getOrElse(1.5)
+          val w      = d.format.trimWidthMm * 0.6
+          addElement(ElementContent.Image(Some(assetId)), w, w / aspect)
     yield ()
 
   def registerAssetUrl(id: AssetId, url: String): Unit < Sync = assetUrls.getAndUpdate(_ + (id -> url)).unit
@@ -538,13 +792,15 @@ final class EditorController private (
       known <- assetUrls.get
       missing = d.assets.filterNot(a => known.contains(a.id))
       resolved <- Kyo.foreach(missing)(a => host.assets.resolve(a).map(_.map(a.id -> _)))
-      _ <- assetUrls.getAndUpdate(_ ++ resolved.flatten).unit
+      _        <- assetUrls.getAndUpdate(_ ++ resolved.flatten).unit
     yield ()
 
   // ── Calendar (document-wide) ─────────────────────────────────────────────
 
   def calendarStart: Signal[Option[(Int, Int)]] =
-    doc.map(_.allElements.collectFirst { case DesignElement(_, _, ElementContent.Calendar(s), _, _, _) => (s.year, s.month) })
+    doc.map(_.allElements.collectFirst { case DesignElement(_, _, ElementContent.Calendar(s), _, _, _) =>
+      (s.year, s.month)
+    })
 
   def setCalendarStart(year: Int, month: Int): Unit < Sync =
     commit(d => DesignOps.setCalendarStart(d, year, month))
@@ -562,7 +818,10 @@ final class EditorController private (
 
   /** Quick-fix for disconnected cut islands: increases `bridgeGapsMm` and retraces. */
   def mergeAutoContourIslands: Unit < Async =
-    updateAutoContour(ac => ac.copy(bridgeGapsMm = math.min(10.0, DesignGeometry.round2(ac.bridgeGapsMm + 2.0))), coalesceKey = Some("ac-bridge"))
+    updateAutoContour(
+      ac => ac.copy(bridgeGapsMm = math.min(10.0, DesignGeometry.round2(ac.bridgeGapsMm + 2.0))),
+      coalesceKey = Some("ac-bridge")
+    )
 
   def setCutKind(kind: CutKind): Unit < Sync =
     commit(d => DesignOps.setCutKind(d, kind))
@@ -590,18 +849,18 @@ final class EditorController private (
   def updateAutoContour(
       f: CutShape.AutoContour => CutShape.AutoContour,
       coalesceKey: Option[String] = None,
-      forceMask: Boolean = false,
+      forceMask: Boolean = false
   ): Unit < Async =
     for
       _ <- commit(
-             d =>
-               DesignOps.updateCutSpec(d) { spec =>
-                 spec.shape match
-                   case ac: CutShape.AutoContour => spec.copy(shape = f(ac))
-                   case _                        => spec
-               },
-             coalesceKey,
-           )
+        d =>
+          DesignOps.updateCutSpec(d) { spec =>
+            spec.shape match
+              case ac: CutShape.AutoContour => spec.copy(shape = f(ac))
+              case _                        => spec
+          },
+        coalesceKey
+      )
       _ <- retraceAutoContour(forceMask = forceMask)
     yield ()
 
@@ -611,14 +870,21 @@ final class EditorController private (
       _ <- contourFieldCache.set(None)
       d <- doc.get
       _ <- d.format.cut.map(_.shape) match
-             case Some(_: CutShape.AutoContour) => retraceAutoContour(forceMask = true)
-             case _                             => Kyo.unit
+        case Some(_: CutShape.AutoContour) => retraceAutoContour(forceMask = true)
+        case _                             => Kyo.unit
     yield ()
 
-  private def autoContourFingerprint(d: DesignDocument, page: DesignPage, ac: CutShape.AutoContour, stripBg: Boolean): String =
+  private def autoContourFingerprint(
+      d: DesignDocument,
+      page: DesignPage,
+      ac: CutShape.AutoContour,
+      stripBg: Boolean
+  ): String =
     val srcKey = ac.source match
-      case ContourSource.WholePage    => page.elements.map(e => s"${e.id.value}:${e.frame.hashCode}:${e.content.hashCode}").mkString("|")
-      case ContourSource.Element(eid) => page.element(eid).map(e => s"${e.id.value}:${e.frame.hashCode}:${e.content.hashCode}").getOrElse("missing")
+      case ContourSource.WholePage =>
+        page.elements.map(e => s"${e.id.value}:${e.frame.hashCode}:${e.content.hashCode}").mkString("|")
+      case ContourSource.Element(eid) =>
+        page.element(eid).map(e => s"${e.id.value}:${e.frame.hashCode}:${e.content.hashCode}").getOrElse("missing")
     s"${d.format.trimWidthMm}x${d.format.trimHeightMm}|${page.id.value}|$stripBg|$srcKey"
 
   /** Traces the active `AutoContour` shape, reusing the cached distance field when only offset/smoothing changed. */
@@ -626,48 +892,53 @@ final class EditorController private (
     for
       d <- doc.get
       _ <- d.format.cut.map(_.shape) match
-             case Some(ac: CutShape.AutoContour) =>
-               for
-                 pid     <- pageId.get
-                 urls    <- assetUrls.get
-                 stripBg <- removeSolidBg.get
-                 page     = d.page(pid).getOrElse(d.pages.head)
-                 fp       = autoContourFingerprint(d, page, ac, stripBg)
-                 cached  <- contourFieldCache.get
-                 _       <- autoContourStatus.set(AutoContourStatus.Tracing)
-                 fieldOpt <- cached match
-                               case Some((oldFp, field)) if !forceMask && oldFp == fp => Kyo.lift(Some(field): Option[CachedDistanceField])
-                               case _ =>
-                                 host.contourExtractor.extractMask(d, page, ac.source, urls, stripBg).map {
-                                   case None => None
-                                   case Some(mask) =>
-                                     val maxExpand = math.max(14.0, ac.offsetMm + ac.bridgeGapsMm + 4.0)
-                                     val field     = ContourTracer.buildDistanceField(mask, maxExpandMm = maxExpand)
-                                     Some(field)
-                                 }
-                 _ <- fieldOpt match
-                        case None =>
-                          autoContourStatus.set(AutoContourStatus.Unavailable)
-                        case Some(field) =>
-                          for
-                            _ <- contourFieldCache.set(Some((fp, field)))
-                            opts = TraceOptions(
-                                     offsetMm = ac.offsetMm,
-                                     smoothingMm = ac.smoothingMm,
-                                     bridgeGapsMm = ac.bridgeGapsMm,
-                                     includeHoles = ac.includeHoles,
-                                   )
-                            res = ContourTracer.traceFromField(field, opts)
-                            _ <-
-                              if res.path.isEmpty then
-                                commit(dd => DesignOps.updateAutoContourPath(dd, VectorPath()), Some("auto-contour-path"))
-                                  .andThen(autoContourStatus.set(AutoContourStatus.NoArtwork))
-                              else
-                                commit(dd => DesignOps.updateAutoContourPath(dd, res.path), Some("auto-contour-path"))
-                                  .andThen(autoContourStatus.set(AutoContourStatus.Ready(res.islandCount, res.holeCount, res.hasTransparency)))
-                          yield ()
-               yield ()
-             case _ => Kyo.unit
+        case Some(ac: CutShape.AutoContour) =>
+          for
+            pid     <- pageId.get
+            urls    <- assetUrls.get
+            stripBg <- removeSolidBg.get
+            page = d.page(pid).getOrElse(d.pages.head)
+            fp   = autoContourFingerprint(d, page, ac, stripBg)
+            cached   <- contourFieldCache.get
+            _        <- autoContourStatus.set(AutoContourStatus.Tracing)
+            fieldOpt <- cached match
+              case Some((oldFp, field)) if !forceMask && oldFp == fp =>
+                Kyo.lift(Some(field): Option[CachedDistanceField])
+              case _ =>
+                host.contourExtractor.extractMask(d, page, ac.source, urls, stripBg).map {
+                  case None       => None
+                  case Some(mask) =>
+                    val maxExpand = math.max(14.0, ac.offsetMm + ac.bridgeGapsMm + 4.0)
+                    val field     = ContourTracer.buildDistanceField(mask, maxExpandMm = maxExpand)
+                    Some(field)
+                }
+            _ <- fieldOpt match
+              case None =>
+                autoContourStatus.set(AutoContourStatus.Unavailable)
+              case Some(field) =>
+                for
+                  _ <- contourFieldCache.set(Some((fp, field)))
+                  opts = TraceOptions(
+                    offsetMm = ac.offsetMm,
+                    smoothingMm = ac.smoothingMm,
+                    bridgeGapsMm = ac.bridgeGapsMm,
+                    includeHoles = ac.includeHoles
+                  )
+                  res = ContourTracer.traceFromField(field, opts)
+                  _ <-
+                    if res.path.isEmpty then
+                      commit(dd => DesignOps.updateAutoContourPath(dd, VectorPath()), Some("auto-contour-path"))
+                        .andThen(autoContourStatus.set(AutoContourStatus.NoArtwork))
+                    else
+                      commit(dd => DesignOps.updateAutoContourPath(dd, res.path), Some("auto-contour-path"))
+                        .andThen(
+                          autoContourStatus.set(
+                            AutoContourStatus.Ready(res.islandCount, res.holeCount, res.hasTransparency)
+                          )
+                        )
+                yield ()
+          yield ()
+        case _ => Kyo.unit
     yield ()
 
   // ── Zoom & viewport ──────────────────────────────────────────────────────
@@ -701,42 +972,50 @@ final class EditorController private (
       sel <- selection.get
       page = d.page(pid)
       _ <- target match
-             case CanvasTarget.Background =>
-               gesture.set(None).andThen(if shift then Kyo.unit else selection.set(Nil))
-             case CanvasTarget.Element(id) =>
-               page.flatMap(_.element(id)) match
-                 case None => Kyo.unit
-                 case Some(el) =>
-                   if shift then
-                     gesture.set(None).andThen(selection.set(if sel.contains(id) then sel.filterNot(_ == id) else sel :+ id))
-                   else
-                     val newSel = if sel.contains(id) then sel else List(id)
-                     val starts = newSel.flatMap(i => page.flatMap(_.element(i))).filterNot(_.locked).map(e => e.id -> e.frame)
-                     val others = page.toList.flatMap(_.elements).filterNot(e => newSel.contains(e.id)).map(_.frame.bounds)
-                     selection.set(newSel).andThen(
-                       if starts.isEmpty then gesture.set(None)
-                       else gesture.set(Some(ActiveGesture(GestureKind.Move, point, starts, DesignGeometry.snapLines(d.format, others))))
-                     )
-             case CanvasTarget.ResizeHandle(handle) =>
-               sel.flatMap(i => page.flatMap(_.element(i))) match
-                 case el :: Nil if !el.locked =>
-                   val aspect = el.content match
-                     case _: ElementContent.Clipart => true
-                     case _: ElementContent.Image   => false
-                     case _                          => false
-                   gesture.set(Some(ActiveGesture(GestureKind.Resize(handle, aspect), point, List(el.id -> el.frame), (Nil, Nil))))
-                 case _ => gesture.set(None)
-             case CanvasTarget.RotateHandle =>
-               sel.flatMap(i => page.flatMap(_.element(i))) match
-                 case el :: Nil if !el.locked =>
-                   gesture.set(Some(ActiveGesture(GestureKind.Rotate, point, List(el.id -> el.frame), (Nil, Nil))))
-                 case _ => gesture.set(None)
+        case CanvasTarget.Background =>
+          gesture.set(None).andThen(if shift then Kyo.unit else selection.set(Nil))
+        case CanvasTarget.Element(id) =>
+          page.flatMap(_.element(id)) match
+            case None     => Kyo.unit
+            case Some(el) =>
+              if shift then
+                gesture.set(None).andThen(selection.set(if sel.contains(id) then sel.filterNot(_ == id) else sel :+ id))
+              else
+                val newSel = if sel.contains(id) then sel else List(id)
+                val starts =
+                  newSel.flatMap(i => page.flatMap(_.element(i))).filterNot(_.locked).map(e => e.id -> e.frame)
+                val others = page.toList.flatMap(_.elements).filterNot(e => newSel.contains(e.id)).map(_.frame.bounds)
+                selection
+                  .set(newSel)
+                  .andThen(
+                    if starts.isEmpty then gesture.set(None)
+                    else
+                      gesture.set(
+                        Some(ActiveGesture(GestureKind.Move, point, starts, DesignGeometry.snapLines(d.format, others)))
+                      )
+                  )
+        case CanvasTarget.ResizeHandle(handle) =>
+          sel.flatMap(i => page.flatMap(_.element(i))) match
+            case el :: Nil if !el.locked =>
+              val aspect = el.content match
+                case _: ElementContent.Clipart => true
+                case _: ElementContent.Image   => false
+                case _                         => false
+              gesture.set(
+                Some(ActiveGesture(GestureKind.Resize(handle, aspect), point, List(el.id -> el.frame), (Nil, Nil)))
+              )
+            case _ => gesture.set(None)
+        case CanvasTarget.RotateHandle =>
+          sel.flatMap(i => page.flatMap(_.element(i))) match
+            case el :: Nil if !el.locked =>
+              gesture.set(Some(ActiveGesture(GestureKind.Rotate, point, List(el.id -> el.frame), (Nil, Nil))))
+            case _ => gesture.set(None)
     yield ()
 
   /** Updates the live preview; returns the previews so the bridge can transform the drawn elements directly. */
   def pointerMove(point: Point, shift: Boolean, alt: Boolean): List[GesturePreview] < Sync =
     gesture.get.map {
-      case None => (Nil: List[GesturePreview] < Sync)
+      case None    => (Nil: List[GesturePreview] < Sync)
       case Some(g) =>
         val (previews, snapGuides) = computePreview(g, point, shift, alt)
         preview.set(previews).andThen(guides.set(snapGuides)).andThen(previews)
@@ -744,19 +1023,29 @@ final class EditorController private (
 
   def zoomTolerance: Double < Sync = zoom.get.map(z => 6.0 / math.max(0.1, z))
 
-  private def computePreview(g: ActiveGesture, point: Point, shift: Boolean, alt: Boolean): (List[GesturePreview], List[SnapGuide]) =
+  private def computePreview(
+      g: ActiveGesture,
+      point: Point,
+      shift: Boolean,
+      alt: Boolean
+  ): (List[GesturePreview], List[SnapGuide]) =
     g.kind match
       case GestureKind.Move =>
         val dx     = point.x - g.origin.x
         val dy     = point.y - g.origin.y
         val bounds = g.starts.map(_._2.bounds).reduce((a, b) => a.union(b))
-        val snap =
+        val snap   =
           if alt then SnapResult(dx, dy, Nil)
           else DesignGeometry.snapMove(bounds, dx, dy, g.snapLines, tolerance = 1.6)
         val (fdx, fdy) =
           if shift then (if math.abs(snap.dx) >= math.abs(snap.dy) then (snap.dx, 0.0) else (0.0, snap.dy))
           else (snap.dx, snap.dy)
-        (g.starts.map((id, s) => GesturePreview(id, s, s.moveBy(DesignGeometry.round2(fdx), DesignGeometry.round2(fdy)))), snap.guides)
+        (
+          g.starts.map((id, s) =>
+            GesturePreview(id, s, s.moveBy(DesignGeometry.round2(fdx), DesignGeometry.round2(fdy)))
+          ),
+          snap.guides
+        )
       case GestureKind.Resize(handle, aspectDefault) =>
         val (id, s) = g.starts.head
         val keep    = if handle.isCorner then aspectDefault != shift else false
@@ -767,13 +1056,13 @@ final class EditorController private (
 
   def pointerUp(point: Point, shift: Boolean, alt: Boolean): Unit < Sync =
     gesture.getAndSet(None).map {
-      case None => preview.set(Nil).andThen(guides.set(Nil))
+      case None    => preview.set(Nil).andThen(guides.set(Nil))
       case Some(g) =>
         val (previews, _) = computePreview(g, point, shift, alt)
         val moved         = previews.exists(p => p.start != p.current && distance(p.start, p.current) > 0.05)
         for
           pid <- pageId.get
-          _ <-
+          _   <-
             if moved then commit(d => previews.foldLeft(d)((acc, p) => DesignOps.setFrame(acc, pid, p.id, p.current)))
             else Kyo.unit
           _ <- preview.set(Nil)
@@ -787,7 +1076,9 @@ final class EditorController private (
   def gestureActive: Boolean < Sync = gesture.get.map(_.isDefined)
 
   private def distance(a: Placement, b: Placement): Double =
-    math.abs(a.x - b.x) + math.abs(a.y - b.y) + math.abs(a.width - b.width) + math.abs(a.height - b.height) + math.abs(a.rotation - b.rotation)
+    math.abs(a.x - b.x) + math.abs(a.y - b.y) + math.abs(a.width - b.width) + math.abs(a.height - b.height) + math.abs(
+      a.rotation - b.rotation
+    )
 
   // ── Commands (keyboard & toolbar) ────────────────────────────────────────
 
@@ -797,27 +1088,31 @@ final class EditorController private (
       case EditorCommand.Redo      => redo
       case EditorCommand.Delete    => deleteSelected
       case EditorCommand.Duplicate => duplicateSelected
-      case EditorCommand.Copy =>
+      case EditorCommand.Copy      =>
         selectedNow.map(els => clipboard.set(els))
       case EditorCommand.Paste =>
         for
           els <- clipboard.get
           pid <- pageId.get
           d   <- doc.get
-          ids  = DesignIds.freshElementIds(d, els.size)
+          ids    = DesignIds.freshElementIds(d, els.size)
           copies = els.zip(ids).map((e, id) => e.copy(id = id, locked = false, frame = e.frame.moveBy(4, 4)))
-          _ <- if copies.isEmpty then Kyo.unit else commit(dd => copies.foldLeft(dd)((acc, e) => DesignOps.addElement(acc, pid, e))).andThen(selection.set(ids))
+          _ <-
+            if copies.isEmpty then Kyo.unit
+            else
+              commit(dd => copies.foldLeft(dd)((acc, e) => DesignOps.addElement(acc, pid, e)))
+                .andThen(selection.set(ids))
           _ <- clipboard.set(copies)
         yield ()
       case EditorCommand.Deselect  => clearSelection
       case EditorCommand.SelectAll =>
         currentPageNow.map(p => selection.set(p.toList.flatMap(_.elements.filterNot(_.locked).map(_.id))))
-      case EditorCommand.NextPage   => stepPage(1)
-      case EditorCommand.PrevPage   => stepPage(-1)
-      case EditorCommand.ZoomIn     => zoomBy(1.2)
-      case EditorCommand.ZoomOut    => zoomBy(1 / 1.2)
-      case EditorCommand.ZoomFit    => applyFit
-      case EditorCommand.Save       => saveNow
+      case EditorCommand.NextPage      => stepPage(1)
+      case EditorCommand.PrevPage      => stepPage(-1)
+      case EditorCommand.ZoomIn        => zoomBy(1.2)
+      case EditorCommand.ZoomOut       => zoomBy(1 / 1.2)
+      case EditorCommand.ZoomFit       => applyFit
+      case EditorCommand.Save          => saveNow
       case EditorCommand.Nudge(dx, dy) => nudge(dx, dy)
 
   private def selectedNow: List[DesignElement] < Sync =
@@ -833,25 +1128,64 @@ final class EditorController private (
 
   def openReview: Unit < Async = saveNow.andThen(reviewOpen.set(true))
 
-  /** Final hand-off to the host ("Use this design"): proof of the first page + preflight summary. */
+  /** Final hand-off to the host ("Use this design"): ensures used photos are uploaded, syncs design, and emits a
+    * low-res preview proof (never a print/cut vector PDF) + preflight summary.
+    */
   def complete: Unit < Async =
     host.onComplete match
-      case None => reviewOpen.set(false)
+      case None           => reviewOpen.set(false)
       case Some(callback) =>
         for
-          _    <- saveNow
-          s    <- session.get
-          d    <- doc.get
-          urls <- assetUrls.get
-          now  <- Effects.now
-          _ <- s match
-                 case None => Kyo.unit
-                 case Some(sess) =>
-                   val proof   = DesignSvg.renderPage(d, d.pages.head, RenderOptions(urls.get, RenderMode.Preview, idPrefix = "proof", clipToTrim = true))
-                   val project = DesignProject(sess.id, sess.name, sess.owner, d, sess.revision, DesignStatus.Draft, sess.createdAt, now)
-                   reviewOpen.set(false).andThen(
-                     callback(EditorResult(project, proof, DesignSvg.svgDataUrl(proof), DesignPreflight.check(d), DesignPreflight.minimumDpi(d)))
-                   )
+          before <- doc.get
+          _      <-
+            if host.assetUploader.isDefined && before.pendingUploads.nonEmpty then
+              uploadPendingUsedAssets(retryFailed = true)
+            else Kyo.unit
+          after <- doc.get
+          _     <-
+            if host.assetUploader.isDefined && after.pendingUploads.nonEmpty then
+              toastMessage("ve-toast-asset-upload-required")
+            else
+              for
+                _    <- saveNow
+                s    <- session.get
+                d    <- doc.get
+                urls <- assetUrls.get
+                now  <- Effects.now
+                _    <- s match
+                  case None       => Kyo.unit
+                  case Some(sess) =>
+                    val proofSvg = DesignSvg.renderPage(
+                      d,
+                      d.pages.head,
+                      RenderOptions(urls.get, RenderMode.Preview, idPrefix = "proof", clipToTrim = true)
+                    )
+                    val project =
+                      DesignProject(
+                        sess.id,
+                        sess.name,
+                        sess.owner,
+                        d,
+                        sess.revision,
+                        DesignStatus.Draft,
+                        sess.createdAt,
+                        now
+                      )
+                    for
+                      rasterUrl <- host.previewRasterizer.rasterizePreview(d, d.pages.head, urls)
+                      proofUrl = rasterUrl.getOrElse(DesignSvg.svgDataUrl(proofSvg))
+                      _ <- reviewOpen.set(false)
+                      _ <- callback(
+                        EditorResult(
+                          project,
+                          proofSvg,
+                          proofUrl,
+                          DesignPreflight.check(d),
+                          DesignPreflight.minimumDpi(d)
+                        )
+                      )
+                    yield ()
+              yield ()
         yield ()
 
   def close: Unit < Async =
@@ -859,13 +1193,16 @@ final class EditorController private (
       status <- saveStatus.get
       _      <- if status == SaveStatus.Dirty then saveNow else Kyo.unit
       _      <- host.onClose match
-                  case Some(cb) => cb()
-                  case None     => goHome
+        case Some(cb) => cb()
+        case None     => goHome
     yield ()
 
   /** Shows a transient message (an i18n key, translated by the view). */
   def toastMessage(key: String): Unit < Sync =
-    toast.set(Some(key))
+    toast.show(key)
+
+  def dismissToast: Unit < Sync =
+    toast.dismiss
 
 end EditorController
 
@@ -874,9 +1211,9 @@ enum TextPreset derives CanEqual:
 
 object EditorController:
 
-  val MaxHistory: Int       = 100
-  val MinZoom: Double       = 0.4
-  val MaxZoom: Double       = 16.0
+  val MaxHistory: Int            = 100
+  val MinZoom: Double            = 0.4
+  val MaxZoom: Double            = 16.0
   val AutosaveDelay: Duration    = 900.millis
   val AutoRetraceDelay: Duration = 220.millis
 
@@ -897,11 +1234,12 @@ object EditorController:
       preview   <- Signal.initRef[List[GesturePreview]](Nil)
       guides    <- Signal.initRef[List[SnapGuide]](Nil)
       status    <- Signal.initRef[SaveStatus](SaveStatus.Idle)
+      upStatus  <- Signal.initRef[AssetUploadStatus](AssetUploadStatus.Idle)
       urls      <- Signal.initRef(Map.empty[AssetId, String])
       designs   <- Signal.initRef[List[LocalDesign]](Nil)
       history   <- Signal.initRef(History(Nil, Nil, None, 0L))
       showGuide <- Signal.initRef(true)
-      toast     <- Signal.initRef[Option[String]](None)
+      toast     <- ToastState.init()
       review    <- Signal.initRef(false)
       homeKind  <- Signal.initRef[Option[DesignProductKind]](launch.kind)
       confirmT  <- Signal.initRef[Option[String]](None)
@@ -914,12 +1252,46 @@ object EditorController:
       rtTicket  <- AtomicRef.init(0L)
       viewport  <- AtomicRef.init((960.0, 680.0))
       acCache   <- AtomicRef.init[Option[(String, CachedDistanceField)]](None)
+      upMutex   <- Meter.initMutexUnscoped
+      failUp    <- AtomicRef.init(Set.empty[AssetId])
       ctrl = new EditorController(
-               i18n, host, launch, screen, doc, session, pageId, selection, panel, zoom, zoomMode, preview, guides, status, urls,
-               designs, history, showGuide, toast, review, homeKind, confirmT, stripBg, acStatus, prevCut, gesture, clip, ticket, rtTicket, viewport, acCache,
-             )
+        i18n,
+        host,
+        launch,
+        screen,
+        doc,
+        session,
+        pageId,
+        selection,
+        panel,
+        zoom,
+        zoomMode,
+        preview,
+        guides,
+        status,
+        upStatus,
+        urls,
+        designs,
+        history,
+        showGuide,
+        toast,
+        review,
+        homeKind,
+        confirmT,
+        stripBg,
+        acStatus,
+        prevCut,
+        gesture,
+        clip,
+        ticket,
+        rtTicket,
+        viewport,
+        acCache,
+        upMutex,
+        failUp
+      )
       _ <- ctrl.refreshDesigns
       _ <- launch.designId match
-             case Some(id) => ctrl.openDesign(id)
-             case None     => Kyo.unit
+        case Some(id) => ctrl.openDesign(id)
+        case None     => Kyo.unit
     yield ctrl

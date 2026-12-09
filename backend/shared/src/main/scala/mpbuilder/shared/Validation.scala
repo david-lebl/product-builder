@@ -8,22 +8,24 @@ import kyo.*
   * `NonEmptyChunk` type, everything else (filter, init, tail, …) widens to `Seq` like ZIO's original did to `Chunk`.
   */
 final class NonEmptyChunk[+A] private (private val underlying: Vector[A]) extends scala.collection.immutable.Seq[A]:
-  override def apply(i: Int): A                                   = underlying(i)
-  override def length: Int                                        = underlying.length
-  override def iterator: Iterator[A]                              = underlying.iterator
-  override def head: A                                            = underlying.head
-  override def last: A                                            = underlying.last
-  override def isEmpty: Boolean                                   = false
-  override def toList: List[A]                                    = underlying.toList
-  override def map[B](f: A => B): NonEmptyChunk[B]                = new NonEmptyChunk(underlying.map(f))
-  override def appended[B >: A](elem: B): NonEmptyChunk[B]        = new NonEmptyChunk(underlying :+ elem)
-  override def prepended[B >: A](elem: B): NonEmptyChunk[B]       = new NonEmptyChunk(elem +: underlying)
-  override def updated[B >: A](index: Int, elem: B): NonEmptyChunk[B] = new NonEmptyChunk(underlying.updated(index, elem))
+  override def apply(i: Int): A                                       = underlying(i)
+  override def length: Int                                            = underlying.length
+  override def iterator: Iterator[A]                                  = underlying.iterator
+  override def head: A                                                = underlying.head
+  override def last: A                                                = underlying.last
+  override def isEmpty: Boolean                                       = false
+  override def toList: List[A]                                        = underlying.toList
+  override def map[B](f: A => B): NonEmptyChunk[B]                    = new NonEmptyChunk(underlying.map(f))
+  override def appended[B >: A](elem: B): NonEmptyChunk[B]            = new NonEmptyChunk(underlying :+ elem)
+  override def prepended[B >: A](elem: B): NonEmptyChunk[B]           = new NonEmptyChunk(elem +: underlying)
+  override def updated[B >: A](index: Int, elem: B): NonEmptyChunk[B] = new NonEmptyChunk(
+    underlying.updated(index, elem)
+  )
   override def zipWithIndex: NonEmptyChunk[(A @scala.annotation.unchecked.uncheckedVariance, Int)] =
     new NonEmptyChunk(underlying.zipWithIndex)
-  def concat[B >: A](other: NonEmptyChunk[B]): NonEmptyChunk[B]   = new NonEmptyChunk(underlying ++ other.underlying)
-  def toChunk: Chunk[A]                                           = Chunk.from(underlying)
-  override def className: String                                  = "NonEmptyChunk"
+  def concat[B >: A](other: NonEmptyChunk[B]): NonEmptyChunk[B] = new NonEmptyChunk(underlying ++ other.underlying)
+  def toChunk: Chunk[A]                                         = Chunk.from(underlying)
+  override def className: String                                = "NonEmptyChunk"
 
 object NonEmptyChunk:
   def apply[A](head: A, rest: A*): NonEmptyChunk[A] = new NonEmptyChunk(head +: rest.toVector)
@@ -44,11 +46,11 @@ sealed trait Validation[+E, +A]:
   import Validation.*
 
   final def map[B](f: A => B): Validation[E, B] = this match
-    case Success(a)    => Success(f(a))
+    case Success(a)     => Success(f(a))
     case f0: Failure[E] => f0
 
   final def flatMap[E1 >: E, B](f: A => Validation[E1, B]): Validation[E1, B] = this match
-    case Success(a)    => f(a)
+    case Success(a)     => f(a)
     case f0: Failure[E] => f0
 
   final def as[B](b: => B): Validation[E, B] = map(_ => b)
@@ -82,11 +84,11 @@ sealed trait Validation[+E, +A]:
       case (_, Failure(e2))           => Failure(e2)
 
   final def zipPar[E1 >: E, B](that: Validation[E1, B]): Validation[E1, (A, B)] = zipWith(that)((_, _))
-  final def zipRight[E1 >: E, B](that: Validation[E1, B]): Validation[E1, B]     = zipWith(that)((_, b) => b)
-  final def zipLeft[E1 >: E, B](that: Validation[E1, B]): Validation[E1, A]      = zipWith(that)((a, _) => a)
-  final def *>[E1 >: E, B](that: Validation[E1, B]): Validation[E1, B]           = zipRight(that)
-  final def <*[E1 >: E, B](that: Validation[E1, B]): Validation[E1, A]           = zipLeft(that)
-  final def <&>[E1 >: E, B](that: Validation[E1, B]): Validation[E1, (A, B)]     = zipPar(that)
+  final def zipRight[E1 >: E, B](that: Validation[E1, B]): Validation[E1, B]    = zipWith(that)((_, b) => b)
+  final def zipLeft[E1 >: E, B](that: Validation[E1, B]): Validation[E1, A]     = zipWith(that)((a, _) => a)
+  final def *>[E1 >: E, B](that: Validation[E1, B]): Validation[E1, B]          = zipRight(that)
+  final def <*[E1 >: E, B](that: Validation[E1, B]): Validation[E1, A]          = zipLeft(that)
+  final def <&>[E1 >: E, B](that: Validation[E1, B]): Validation[E1, (A, B)]    = zipPar(that)
 
 object Validation:
   final case class Success[+A](value: A)                 extends Validation[Nothing, A]
@@ -113,7 +115,12 @@ object Validation:
   ): Validation[E, D] =
     a.zipPar(b).zipWith(c) { case ((x, y), z) => f(x, y, z) }
 
-  def validateWith[E, A, B, C, D, R](a: Validation[E, A], b: Validation[E, B], c: Validation[E, C], d: Validation[E, D])(
+  def validateWith[E, A, B, C, D, R](
+      a: Validation[E, A],
+      b: Validation[E, B],
+      c: Validation[E, C],
+      d: Validation[E, D]
+  )(
       f: (A, B, C, D) => R
   ): Validation[E, R] =
     a.zipPar(b).zipPar(c).zipWith(d) { case (((w, x), y), z) => f(w, x, y, z) }
@@ -123,6 +130,6 @@ object Validation:
       b: Validation[E, B],
       c: Validation[E, C],
       d: Validation[E, D],
-      e: Validation[E, F],
+      e: Validation[E, F]
   )(f: (A, B, C, D, F) => R): Validation[E, R] =
     a.zipPar(b).zipPar(c).zipPar(d).zipWith(e) { case ((((v, w), x), y), z) => f(v, w, x, y, z) }

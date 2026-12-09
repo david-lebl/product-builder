@@ -5,11 +5,32 @@
 #
 # Build:
 #   docker build -f deploy/Dockerfile.backend -t printcraft-backend .
-FROM eclipse-temurin:25-jre-noble
+#
+# Runtime base is Debian (not Temurin's Ubuntu image) because the manufacturing PDF pipeline needs a real Chromium:
+# on Ubuntu 24.04 `chromium` / `chromium-browser` are only stubs asking to `snap install chromium`, and snaps don't
+# run in containers. Debian ships a genuine `chromium` package for both amd64 and arm64. The JRE is copied from the
+# official Temurin image.
+FROM eclipse-temurin:25-jre AS jre
 
+FROM debian:trixie-slim
+
+ENV JAVA_HOME=/opt/java/openjdk \
+    LANG=C.UTF-8 \
+    LC_ALL=C.UTF-8
+ENV PATH="${JAVA_HOME}/bin:${PATH}"
+COPY --from=jre /opt/java/openjdk /opt/java/openjdk
+
+# Set --build-arg INSTALL_PDF_TOOLS=false for minimal images using the pure-JVM PDFBox fallback (PDF_RENDERER=auto).
+ARG INSTALL_PDF_TOOLS=true
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
+    && apt-get install -y --no-install-recommends curl ca-certificates tzdata fontconfig \
+    && if [ "$INSTALL_PDF_TOOLS" = "true" ]; then \
+         apt-get install -y --no-install-recommends chromium ghostscript fonts-liberation fonts-dejavu-core \
+         && chromium --version \
+         && gs --version; \
+       fi \
+    && rm -rf /var/lib/apt/lists/* \
+    && java -version
 
 RUN groupadd --system --gid 10001 app \
     && useradd --system --uid 10001 --gid app --home-dir /app --no-create-home app \
@@ -23,13 +44,10 @@ COPY --chown=app:app ${JAR_PATH} /app/printcraft-backend.jar
 
 USER app
 
-ENV STORAGE=postgres \
-    HOST=0.0.0.0 \
+ENV HOST=0.0.0.0 \
     PORT=8080 \
     BLOB_DIR=/data/blobs \
-    BLOB_PUBLIC_BASE_URL=/api/v1/blobs \
     CORS_ORIGINS=* \
-    SEED_DEMO_DATA=true \
     JAVA_OPTS="-XX:MaxRAMPercentage=75.0 --enable-native-access=ALL-UNNAMED"
 
 EXPOSE 8080

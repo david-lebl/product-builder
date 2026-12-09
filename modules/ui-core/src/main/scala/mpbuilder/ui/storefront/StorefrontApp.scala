@@ -6,7 +6,7 @@ import kyo.Style.*
 import mpbuilder.catalog.{PresetId, ProductCategory}
 import mpbuilder.shared.*
 import mpbuilder.ui.components.CommonComponents.*
-import mpbuilder.ui.components.{Controls, Icons}
+import mpbuilder.ui.components.{Controls, Icons, LoadingIndicators}
 import mpbuilder.ui.components.Icons.Icon
 import mpbuilder.ui.configurator.{ConfiguratorHost, ConfiguratorView, DesignOnlineRequest}
 import mpbuilder.ui.theme.AppTheme.*
@@ -20,22 +20,25 @@ object StorefrontApp:
       onOpenAdmin: Option[() => Unit < Async] = None,
       onDesignOnline: Option[DesignOnlineRequest => Unit < Async] = None,
       designStudioHref: Option[String] = None,
+      networkActivity: Option[Signal[Int]] = None
   ): UI < Async =
     for
       catalogUI    <- CatalogView.render(state, designStudioHref)
       detailPreset <- Signal.initRef[Option[PresetId]](None)
       accountUI    <- AccountView.render(state)
+      orderLinkUI = OrderLinkView.render(state)
       cartDrawerUI <- CartDrawer.render(state)
       authModalUI  <- AuthModal.render(state)
     yield
       val builderHost = ConfiguratorHost.Storefront(
         onAddToCart = (draft, _) => state.addDraftToCart(draft),
         onQuickOrder = (draft, _) => state.startQuickOrder(draft),
+        artworkUpload = state.draftArtworkZone,
+        blobLinks = state.blobLinks,
         onPreviewArtwork = (art, ctx) => state.artworkPreview.open(art, contextTitle = ctx),
         onLinkCopied = url => state.notifyLinkCopied(url),
-        onArtworkUploaded = () => state.i18n.now("cfg-artwork-uploaded-toast").flatMap(state.showToast),
         onArtworkRemoved = () => state.i18n.now("cfg-artwork-removed-toast").flatMap(state.showToast),
-        onDesignOnline = onDesignOnline,
+        onDesignOnline = onDesignOnline
       )
 
       val builderUI: UI = ConfiguratorView.render(state.configurator, builderHost, showHeader = true)
@@ -48,78 +51,87 @@ object StorefrontApp:
             _    <- state.openBuilder(Some(cat.id), Some(presetId))
             d    <- state.configurator.draft.get
             lang <- state.i18n.currentLanguage
-            _ <- d.components.find(c => cat.templateFor(c.key).forall(_.printable)) match
-                   case Some(comp) if d.categoryId == cat.id =>
-                     open(
-                       DesignOnlineRequest(
-                         categoryId = cat.id,
-                         categoryName = cat.name(Language.En),
-                         componentKey = comp.key,
-                         componentLabel = cat.templateFor(comp.key).map(_.label(lang)).getOrElse(comp.key.value),
-                         trimSize = d.specs.dimensions.finishedBoundingBox,
-                         pageCount = d.specs.binding.map(_.totalPages),
-                         designId = d.designs.get(comp.key),
-                       )
-                     )
-                   case _ => Kyo.unit
+            _    <- d.components.find(c => cat.templateFor(c.key).forall(_.printable)) match
+              case Some(comp) if d.categoryId == cat.id =>
+                open(
+                  DesignOnlineRequest(
+                    categoryId = cat.id,
+                    categoryName = cat.name(Language.En),
+                    componentKey = comp.key,
+                    componentLabel = cat.templateFor(comp.key).map(_.label(lang)).getOrElse(comp.key.value),
+                    trimSize = d.specs.dimensions.finishedBoundingBox,
+                    pageCount = d.specs.binding.map(_.totalPages),
+                    designId = d.designs.get(comp.key)
+                  )
+                )
+              case _ => Kyo.unit
           yield ()
         }
 
       div.cssClass("mp-app")(
+        networkActivity.map(LoadingIndicators.networkBar(_, state.i18n.t("net-loading"))).getOrElse(UI.empty),
         renderHeader(state, onOpenAdmin, designStudioHref),
         // Main Content
         main.cssClass("mp-container mp-main")(
           state.route.combineLatest(state.checkoutSession).render { case (currentRoute, checkoutOpt) =>
             currentRoute match
-              case AppRoute.Catalog => catalogUI
+              case AppRoute.Catalog              => catalogUI
               case AppRoute.ProductDetail(catId) =>
                 ProductDetailView.render(state, catId, detailPreset, designFromDetail, designStudioHref)
               case AppRoute.Builder(_, _) => builderUI
-              case AppRoute.Checkout(_) =>
+              case AppRoute.Checkout(_)   =>
                 checkoutOpt match
                   case Some(sess) => CheckoutView.render(state, sess)
                   case None       => catalogUI
-              case AppRoute.Account => accountUI
-          },
+              case AppRoute.Account      => accountUI
+              case AppRoute.OrderLink(_) => orderLinkUI
+          }
         ),
         // Footer
         footer.style(
-          Style.width(100.pct)
+          Style
+            .width(100.pct)
             .borderTop(1.px, Palette.border)
             .bg(surface)
             .padding(22.px, 0.px)
-            .margin(32.px, 0.px, 0.px, 0.px),
+            .margin(32.px, 0.px, 0.px, 0.px)
         )(
-          div.cssClass("mp-container").style(Style.row.flexWrap(FlexWrap.wrap).justify(Justification.spaceBetween).align(Alignment.center).gap(12.px))(
-            div.style(rowSm)(
-              logoMark(26),
-              span(state.i18n.t("brand-name")).style(Style.fontWeight(FontWeight.w700).fontSize(14.px).color(ink)),
-            ),
-            div.style(Style.row.flexWrap(FlexWrap.wrap).align(Alignment.center).gap(12.px))(
-              span(state.i18n.t("footer-static-note")).style(smallText),
-              onOpenAdmin match
-                case Some(openAdmin) =>
-                  button
-                    .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                    .onClick(openAdmin())(Icons(Icon.Shield, 14), span(state.i18n.t("nav-admin")))
-                case None => UI.empty,
-            ),
-          ),
+          div
+            .cssClass("mp-container")
+            .style(
+              Style.row.flexWrap(FlexWrap.wrap).justify(Justification.spaceBetween).align(Alignment.center).gap(12.px)
+            )(
+              div.style(rowSm)(
+                logoMark(26),
+                span(state.i18n.t("brand-name")).style(Style.fontWeight(FontWeight.w700).fontSize(14.px).color(ink))
+              ),
+              div.style(Style.row.flexWrap(FlexWrap.wrap).align(Alignment.center).gap(12.px))(
+                span(state.i18n.t("footer-static-note")).style(smallText),
+                onOpenAdmin match
+                  case Some(openAdmin) =>
+                    button
+                      .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
+                      .onClick(openAdmin())(Icons(Icon.Shield, 14), span(state.i18n.t("nav-admin")))
+                  case None => UI.empty
+              )
+            )
         ),
         // Overlays
         cartDrawerUI,
         authModalUI,
         state.artworkPreview.render(state.i18n.language, url => state.notifyLinkCopied(url)),
-        renderToast(state),
+        renderToast(state)
       )
 
   private def logoMark(size: Int = 34): UI =
-    div.cssClass("mp-logo-mark").style(Style.width(size.px).height(size.px))(Icons(Icon.Printer, (size * 0.55).toInt, 2.0))
+    div
+      .cssClass("mp-logo-mark")
+      .style(Style.width(size.px).height(size.px))(Icons(Icon.Printer, (size * 0.55).toInt, 2.0))
 
   private def renderHeader(
       state: StorefrontState,
       onOpenAdmin: Option[() => Unit < Async],
-      designStudioHref: Option[String],
+      designStudioHref: Option[String]
   ): UI =
     val headerSignal =
       state.route
@@ -145,7 +157,8 @@ object StorefrontApp:
           .aria("label", "PrintCraft Studio")
           .onClick(state.openCatalog)(
             logoMark(),
-            span(state.i18n.t("brand-name")).style(Style.fontSize(17.px).fontWeight(FontWeight.w800).letterSpacing((-0.3).px).color(ink)),
+            span(state.i18n.t("brand-name"))
+              .style(Style.fontSize(17.px).fontWeight(FontWeight.w800).letterSpacing((-0.3).px).color(ink))
           ),
 
         // Navigation & Controls
@@ -158,23 +171,30 @@ object StorefrontApp:
           val isCs      = lang == Language.Cs
 
           div.style(Style.row.align(Alignment.center).gap(10.px).flexWrap(FlexWrap.noWrap).minWidth(0.px))(
-            nav.cssClass("mp-desktop-nav").aria("label", if isCs then "Hlavní navigace" else "Main navigation")(
-              navBtn(Icon.Grid, "nav-catalog", isCatalog, state.openCatalog),
-              navBtn(Icon.Wand, "nav-builder", isBuilder, state.openBuilder()),
-              designStudioHref match
-                case Some(href) =>
-                  a.cssClass("mp-btn mp-btn-ghost mp-btn-sm")
-                    .href(UI.Href.Path(href))(Icons(Icon.Pencil, 16), span(state.i18n.t("nav-design-studio")).cssClass("mp-nav-label"))
-                case None => UI.empty,
-              if sessOpt.isDefined then navBtn(Icon.User, "nav-account", isAccount, state.openAccount) else UI.empty,
-              onOpenAdmin match
-                case Some(openAdmin) => navBtn(Icon.Shield, "nav-admin", false, openAdmin())
-                case None            => UI.empty,
-            ),
+            nav
+              .cssClass("mp-desktop-nav")
+              .aria("label", if isCs then "Hlavní navigace" else "Main navigation")(
+                navBtn(Icon.Grid, "nav-catalog", isCatalog, state.openCatalog),
+                navBtn(Icon.Wand, "nav-builder", isBuilder, state.openBuilder()),
+                designStudioHref match
+                  case Some(href) =>
+                    a.cssClass("mp-btn mp-btn-ghost mp-btn-sm")
+                      .href(UI.Href.Path(href))(
+                        Icons(Icon.Pencil, 16),
+                        span(state.i18n.t("nav-design-studio")).cssClass("mp-nav-label")
+                      )
+                  case None => UI.empty,
+                if sessOpt.isDefined then navBtn(Icon.User, "nav-account", isAccount, state.openAccount) else UI.empty,
+                onOpenAdmin match
+                  case Some(openAdmin) => navBtn(Icon.Shield, "nav-admin", false, openAdmin())
+                  case None            => UI.empty
+              ),
 
-            div.cssClass("mp-desktop-nav").style(Style.gap(8.px))(
-              Controls.languageSwitch(state.i18n, l => state.setLanguage(l)),
-            ),
+            div
+              .cssClass("mp-desktop-nav")
+              .style(Style.gap(8.px))(
+                Controls.languageSwitch(state.i18n, l => state.setLanguage(l))
+              ),
 
             Controls.themeToggle(state.theme, state.i18n),
 
@@ -187,15 +207,20 @@ object StorefrontApp:
                     .style(Style.padding(3.px, 10.px, 3.px, 3.px).gap(8.px).rounded(999.px))
                     .onClick(state.openAccount)(
                       Controls.avatar(sess.displayName, "sm"),
-                      span(sess.displayName).cssClass("mp-nav-label").style(Style.fontSize(13.px).fontWeight(FontWeight.w700).color(ink)),
+                      span(sess.displayName)
+                        .cssClass("mp-nav-label")
+                        .style(Style.fontSize(13.px).fontWeight(FontWeight.w700).color(ink)),
                       custOpt match
                         case Some(c) => tierBadge(c.tier, compact = true)
-                        case None    => UI.empty,
+                        case None    => UI.empty
                     )
                 case None =>
                   button
                     .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                    .onClick(state.authModalOpen.set(true))(Icons(Icon.LogIn, 15), span(state.i18n.t("nav-sign-in")).cssClass("mp-nav-label")),
+                    .onClick(state.authModalOpen.set(true))(
+                      Icons(Icon.LogIn, 15),
+                      span(state.i18n.t("nav-sign-in")).cssClass("mp-nav-label")
+                    )
             ),
 
             // Cart
@@ -206,7 +231,7 @@ object StorefrontApp:
               .onClick(state.cartDrawerOpen.set(true))(
                 Icons(Icon.Cart, 16),
                 span(state.i18n.t("nav-cart")).cssClass("mp-hide-sm"),
-                Controls.countPill(cartCount),
+                Controls.countPill(cartCount)
               ),
 
             // Mobile menu toggle
@@ -216,20 +241,20 @@ object StorefrontApp:
                   if open then Icon.Close else Icon.Menu,
                   if isCs then "Menu" else "Menu",
                   state.mobileMenuOpen.updateAndGet(!_).unit,
-                  outlined = true,
+                  outlined = true
                 )
-              },
-            ),
+              }
+            )
           )
-        },
+        }
       ),
-      renderMobileMenu(state, onOpenAdmin, designStudioHref),
+      renderMobileMenu(state, onOpenAdmin, designStudioHref)
     )
 
   private def renderMobileMenu(
       state: StorefrontState,
       onOpenAdmin: Option[() => Unit < Async],
-      designStudioHref: Option[String],
+      designStudioHref: Option[String]
   ): UI =
     def item(icon: Icon, labelNode: UI, action: => Unit < Async): UI =
       button
@@ -239,44 +264,53 @@ object StorefrontApp:
 
     UI.when(state.mobileMenuOpen)(
       state.authSession.combineLatest(state.currentCustomer).render { case (sessOpt, custOpt) =>
-        div.cssClass("mp-mobile-menu").style(Style.animation("mp-drop-in", 160, Easing.easeOut))(
-          sessOpt match
-            case Some(sess) =>
-              div.style(rowMd.padding(4.px, 4.px, 10.px, 4.px).borderBottom(1.px, Palette.border))(
-                Controls.avatar(sess.displayName, "lg"),
-                div.style(stackXs)(
-                  span(sess.displayName).style(Style.fontWeight(FontWeight.w700).fontSize(15.px)),
-                  custOpt.fold(UI.empty: UI)(c => tierBadge(c.tier, compact = true)),
-                ),
-              )
-            case None =>
-              button
-                .cssClass("mp-btn mp-btn-primary")
-                .style(Style.width(100.pct))
-                .onClick(state.mobileMenuOpen.set(false).andThen(state.authModalOpen.set(true)))(
-                  Icons(Icon.LogIn, 16),
-                  span(state.i18n.t("nav-sign-in")),
-                ),
-          nav.style(Style.column.gap(2.px))(
-            item(Icon.Grid, span(state.i18n.t("nav-catalog")), state.openCatalog),
-            item(Icon.Wand, span(state.i18n.t("nav-builder")), state.openBuilder()),
-            designStudioHref match
-              case Some(href) =>
-                a.cssClass("mp-btn mp-btn-ghost")
-                  .style(Style.justify(Justification.start).width(100.pct).padding(11.px, 12.px).fontSize(15.px))
-                  .href(UI.Href.Path(href))(Icons(Icon.Pencil, 18), span(state.i18n.t("nav-design-studio")))
-              case None => UI.empty,
-            if sessOpt.isDefined then item(Icon.User, span(state.i18n.t("nav-account")), state.openAccount) else UI.empty,
-            onOpenAdmin match
-              case Some(openAdmin) => item(Icon.Shield, span(state.i18n.t("nav-admin")), openAdmin())
-              case None            => UI.empty,
-          ),
-          div.style(Style.row.gap(8.px).align(Alignment.center).padding(10.px, 0.px, 0.px, 0.px).borderTop(1.px, Palette.border))(
-            Controls.languageSwitch(state.i18n, l => state.setLanguage(l)),
-          ),
-          Controls.themeSegmented(state.theme, state.i18n),
-        )
-      },
+        div
+          .cssClass("mp-mobile-menu")
+          .style(Style.animation("mp-drop-in", 160, Easing.easeOut))(
+            sessOpt match
+              case Some(sess) =>
+                div.style(rowMd.padding(4.px, 4.px, 10.px, 4.px).borderBottom(1.px, Palette.border))(
+                  Controls.avatar(sess.displayName, "lg"),
+                  div.style(stackXs)(
+                    span(sess.displayName).style(Style.fontWeight(FontWeight.w700).fontSize(15.px)),
+                    custOpt.fold(UI.empty: UI)(c => tierBadge(c.tier, compact = true))
+                  )
+                )
+              case None =>
+                button
+                  .cssClass("mp-btn mp-btn-primary")
+                  .style(Style.width(100.pct))
+                  .onClick(state.mobileMenuOpen.set(false).andThen(state.authModalOpen.set(true)))(
+                    Icons(Icon.LogIn, 16),
+                    span(state.i18n.t("nav-sign-in"))
+                  ),
+            nav.style(Style.column.gap(2.px))(
+              item(Icon.Grid, span(state.i18n.t("nav-catalog")), state.openCatalog),
+              item(Icon.Wand, span(state.i18n.t("nav-builder")), state.openBuilder()),
+              designStudioHref match
+                case Some(href) =>
+                  a.cssClass("mp-btn mp-btn-ghost")
+                    .style(Style.justify(Justification.start).width(100.pct).padding(11.px, 12.px).fontSize(15.px))
+                    .href(UI.Href.Path(href))(Icons(Icon.Pencil, 18), span(state.i18n.t("nav-design-studio")))
+                case None => UI.empty,
+              if sessOpt.isDefined then item(Icon.User, span(state.i18n.t("nav-account")), state.openAccount)
+              else UI.empty,
+              onOpenAdmin match
+                case Some(openAdmin) => item(Icon.Shield, span(state.i18n.t("nav-admin")), openAdmin())
+                case None            => UI.empty
+            ),
+            div.style(
+              Style.row
+                .gap(8.px)
+                .align(Alignment.center)
+                .padding(10.px, 0.px, 0.px, 0.px)
+                .borderTop(1.px, Palette.border)
+            )(
+              Controls.languageSwitch(state.i18n, l => state.setLanguage(l))
+            ),
+            Controls.themeSegmented(state.theme, state.i18n)
+          )
+      }
     )
 
   private def renderToast(state: StorefrontState): UI =

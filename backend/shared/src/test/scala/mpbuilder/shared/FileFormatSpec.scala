@@ -9,7 +9,7 @@ class FileFormatSpec extends Test[Any]:
 
   "Uploaded file formats" - {
     "file formats are sniffed from content, never from the declared type" in {
-      def b(xs: Int*): Chunk[Byte]  = Chunk.from(xs.map(_.toByte).toArray)
+      def b(xs: Int*): Chunk[Byte]     = Chunk.from(xs.map(_.toByte).toArray)
       def t(text: String): Chunk[Byte] = Chunk.from(text.getBytes("UTF-8"))
       assert(FileFormat.sniff(bytes).contains(FileFormat.Pdf))
       assert(FileFormat.sniff(t("garbage\n%PDF-1.4")).contains(FileFormat.Pdf))
@@ -19,7 +19,11 @@ class FileFormatSpec extends Test[Any]:
       assert(FileFormat.sniff(t("RIFF\u0000\u0000\u0000\u0000WEBPVP8 ")).contains(FileFormat.Webp))
       assert(FileFormat.sniff(t("8BPS..")).contains(FileFormat.Psd))
       assert(FileFormat.sniff(t("%!PS-Adobe-3.0 EPSF-3.0")).contains(FileFormat.Eps))
-      assert(FileFormat.sniff(t("\uFEFF<?xml version=\"1.0\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\"/>")).contains(FileFormat.Svg))
+      assert(
+        FileFormat
+          .sniff(t("\uFEFF<?xml version=\"1.0\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\"/>"))
+          .contains(FileFormat.Svg)
+      )
       assert(FileFormat.sniff(t("<!doctype html><html><script>alert(1)</script>")).isEmpty)
       assert(FileFormat.sniff(b(0x50, 0x4b, 0x03, 0x04)).isEmpty) // ZIP archives are never a known format
       assert(FileFormat.fromId("JPG").contains(FileFormat.Jpeg))
@@ -27,8 +31,24 @@ class FileFormatSpec extends Test[Any]:
 
     "SVG safety check rejects scriptable documents but allows escaped text and data images" in {
       def t(text: String): Chunk[Byte] = Chunk.from(text.getBytes("UTF-8"))
-      assert(FileFormat.checkSvgSafety(t("""<svg><text>&lt;script&gt; one=1 javascript: tips</text><image href="data:image/png;base64,AA"/></svg>""")).isRight)
-      assert(FileFormat.checkSvgSafety(t("""<svg><foreignObject><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:12pt">Hi</div></foreignObject></svg>""")).isRight)
+      assert(
+        FileFormat
+          .checkSvgSafety(
+            t(
+              """<svg><text>&lt;script&gt; one=1 javascript: tips</text><image href="data:image/png;base64,AA"/></svg>"""
+            )
+          )
+          .isRight
+      )
+      assert(
+        FileFormat
+          .checkSvgSafety(
+            t(
+              """<svg><foreignObject><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:12pt">Hi</div></foreignObject></svg>"""
+            )
+          )
+          .isRight
+      )
       assert(FileFormat.checkSvgSafety(t("<svg><script>alert(1)</script></svg>")).isLeft)
       assert(FileFormat.checkSvgSafety(t("""<svg onload="alert(1)"/>""")).isLeft)
       assert(FileFormat.checkSvgSafety(t("<svg><rect\n\tonclick='x()'/></svg>")).isLeft)

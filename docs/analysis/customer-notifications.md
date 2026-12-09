@@ -27,6 +27,10 @@ Deliberately **silent**: `InProduction` (the *accepted* mail already says produc
 (after pickup/delivery it is noise), artwork approval (an order-level *accepted* follows), staff-only edits
 (internal notes, spec notes, line edits) and draft artwork (no order yet).
 
+Links: with `STOREFRONT_URL` set, every mail links to where the customer follows the order — *My account* for
+account orders, the order's own private page (`#/order/<key>`) for guest orders (`OrderRef.page`); a guest's
+*new artwork needed* mail links straight to that page to upload. See [guest-order-link.md](../guest-order-link.md).
+
 Not covered yet, natural next steps on the same component: the passwordless sign-in code (`OtpDeliveryPort`
 currently logs it), B2B account approval (`CustomerApproved`), a *new order* alert to the shop's inbox, and
 per-customer opt-out of non-transactional messages.
@@ -136,7 +140,7 @@ at checkout), so mails come in the language the customer shopped in.
 | `RecordingEmailSender` | `sample` | tests and the in-memory runtime: keeps sent mails in memory |
 | `SmtpEmailSender` | `02-o-smtp` (JVM) | production SMTP (STARTTLS/TLS, auth). Locally against **Mailpit** (`docker compose up -d mailpit`, UI on <http://localhost:8025>) |
 
-Selected on the server with `--mail=log|file|smtp` (see `docs/running-the-platform.md`).
+Selected on the server with `MAIL=log|file|smtp` (prod: `log|smtp`) (see `docs/running-the-platform.md`).
 
 ## Delivery stack (PRs)
 

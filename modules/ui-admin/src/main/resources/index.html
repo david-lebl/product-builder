@@ -9,7 +9,9 @@
   <meta name="theme-color" content="#0B0F19" media="(prefers-color-scheme: dark)" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
+  <!-- Non-render-blocking web font: the splash paints immediately with the system font, Inter swaps in when loaded. -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'" />
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" /></noscript>
   <script>
     /* Apply the saved color theme before first paint (avoids a light flash in dark mode). */
     try { document.documentElement.setAttribute("data-theme", localStorage.getItem("mpbuilder.theme") || "system"); } catch (e) {}
@@ -20,10 +22,65 @@
     html[data-theme="dark"], html[data-theme="dark"] body { background: #0B0F19; }
     @media (prefers-color-scheme: dark) { html[data-theme="system"], html[data-theme="system"] body { background: #0B0F19; } }
     button { font-family: inherit; }
+    /* Boot splash: painted from static HTML before main.js loads; Kyo UI's mount replaces #app-root's children. */
+    .mp-boot { --boot-fg: #0F172A; --boot-muted: #64748B; --boot-track: #E2E8F0; --boot-accent: #4F46E5; --boot-err: #B91C1C;
+      min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 16px; padding: 24px 16px; text-align: center; color: var(--boot-fg);
+      font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    html[data-theme="dark"] .mp-boot { --boot-fg: #E2E8F0; --boot-muted: #94A3B8; --boot-track: #1E293B; --boot-accent: #818CF8; --boot-err: #FCA5A5; }
+    @media (prefers-color-scheme: dark) { html[data-theme="system"] .mp-boot { --boot-fg: #E2E8F0; --boot-muted: #94A3B8; --boot-track: #1E293B; --boot-accent: #818CF8; --boot-err: #FCA5A5; } }
+    .mp-boot-brand { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+    .mp-boot-spinner { width: 36px; height: 36px; border-radius: 50%; border: 3px solid var(--boot-track); border-top-color: var(--boot-accent);
+      animation: mp-boot-spin 0.8s linear infinite; }
+    .mp-boot-msg { margin: 0; max-width: 32em; font-size: 14px; line-height: 1.5; color: var(--boot-muted); }
+    .mp-boot-retry { padding: 8px 18px; border: 0; border-radius: 8px; background: var(--boot-accent); color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; }
+    .mp-boot-retry[hidden] { display: none; }
+    .mp-boot.is-error .mp-boot-spinner { display: none; }
+    .mp-boot.is-error .mp-boot-msg { color: var(--boot-err); }
+    @keyframes mp-boot-spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .mp-boot-spinner { animation-duration: 2.4s; } }
   </style>
 </head>
 <body>
-  <div id="app-root"></div>
-  <script src="main.js"></script>
+  <div id="app-root">
+    <div id="mp-boot" class="mp-boot" role="status" aria-live="polite">
+      <p class="mp-boot-brand">PrintCraft Studio</p>
+      <div class="mp-boot-spinner" aria-hidden="true"></div>
+      <p id="mp-boot-msg" class="mp-boot-msg">Loading the staff backoffice…</p>
+      <button id="mp-boot-retry" class="mp-boot-retry" type="button" hidden onclick="location.reload()">Reload</button>
+    </div>
+  </div>
+  <noscript>
+    <style>#app-root { display: none; }</style>
+    <div class="mp-boot"><p class="mp-boot-brand">PrintCraft Studio</p>
+      <p class="mp-boot-msg">This application needs JavaScript. Please enable it and reload the page. ·
+        Tato aplikace vyžaduje JavaScript. Povolte jej prosím a stránku načtěte znovu.</p></div>
+  </noscript>
+  <script>
+    /* Boot splash copy (EN/CS, same language detection as BrowserGlue.detectInitialLanguage) + failure hooks.
+       Main calls window.__mpBootFailed() when the Scala.js boot fails; a slow boot shows a reload hint. */
+    (function () {
+      var T = {
+        en: { loading: "Loading the staff backoffice…", slow: "Still loading — the connection seems slow.", failed: "Sorry, the application could not be loaded. Please check your connection and try again.", retry: "Reload" },
+        cs: { loading: "Načítám administraci…", slow: "Stále se načítá — připojení je zřejmě pomalé.", failed: "Aplikaci se bohužel nepodařilo načíst. Zkontrolujte připojení a zkuste to znovu.", retry: "Načíst znovu" }
+      };
+      var lang = "en";
+      var saved = null, q = /[?&]lang=([a-z]{2})/i.exec(location.search);
+      try { saved = localStorage.getItem("mpbuilder.lang"); } catch (e) {}
+      if (((q && q[1]) || saved || navigator.language || "en").toLowerCase().indexOf("cs") === 0) lang = "cs";
+      document.documentElement.lang = lang;
+      var t = T[lang], msg = document.getElementById("mp-boot-msg"), retry = document.getElementById("mp-boot-retry");
+      msg.textContent = t.loading; retry.textContent = t.retry;
+      function show(text, isError) {
+        var boot = document.getElementById("mp-boot");
+        if (!boot || !boot.isConnected) return;
+        if (isError) { boot.className = "mp-boot is-error"; boot.setAttribute("role", "alert"); }
+        msg.textContent = text; retry.hidden = false;
+      }
+      window.__mpBootFailed = function () { show(t.failed, true); };
+      setTimeout(function () { var b = document.getElementById("mp-boot"); if (b && b.className.indexOf("is-error") < 0) show(t.slow, false); }, 15000);
+    })();
+  </script>
+  <script src="main.js" onerror="window.__mpBootFailed && window.__mpBootFailed()"></script>
 </body>
 </html>

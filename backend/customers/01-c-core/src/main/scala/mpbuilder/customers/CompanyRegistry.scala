@@ -60,15 +60,15 @@ object CzechBusinessIds:
       Right(
         company.copy(
           registrationNumber = NonEmptyString.unsafe(compact(company.registrationNumber.value)),
-          vatId = company.vatId.map(v => NonEmptyString.unsafe(compact(v.value))),
+          vatId = company.vatId.map(v => NonEmptyString.unsafe(compact(v.value)))
         )
       )
     else
       for
         ico <- Ico(company.registrationNumber.value).left.map(CustomerError.InvalidCompanyIdentifier.apply)
         dic <- company.vatId match
-                 case None    => Right(None)
-                 case Some(v) => validateDic(v.value).map(Some(_)).left.map(CustomerError.InvalidCompanyIdentifier.apply)
+          case None    => Right(None)
+          case Some(v) => validateDic(v.value).map(Some(_)).left.map(CustomerError.InvalidCompanyIdentifier.apply)
       yield company.copy(registrationNumber = NonEmptyString.unsafe(ico.value), vatId = dic.map(NonEmptyString.unsafe))
 
 // ── Public company registry (ARES) ───────────────────────────────────────────
@@ -84,19 +84,19 @@ final case class RegisteredCompany(
     /** The registered seat; `None` when the registry holds no structured address. */
     address: Option[Address],
     /** `false` when the company has been dissolved (it is still returned so the form can warn). */
-    active: Boolean,
+    active: Boolean
 )
 
 enum CompanyLookupError(val message: String):
   case InvalidIdentifier(input: String, reason: String)
       extends CompanyLookupError(s"'$input' is not a valid IČO or DIČ: $reason")
+
   /** A natural person's DIČ (birth-number based) — the registry can only be searched by IČO. */
   case NotResolvable(input: String)
       extends CompanyLookupError(s"DIČ '$input' belongs to a natural person; search by IČO instead")
   case NotFound(registrationNumber: String)
       extends CompanyLookupError(s"No company with IČO '$registrationNumber' is registered")
-  case RegistryUnavailable(detail: String)
-      extends CompanyLookupError(s"The company registry is unavailable: $detail")
+  case RegistryUnavailable(detail: String) extends CompanyLookupError(s"The company registry is unavailable: $detail")
 
 /** Outbound port: a public business registry, looked up by IČO. */
 trait CompanyRegistry:
@@ -110,7 +110,7 @@ object CompanyRegistry:
     if s.startsWith("CZ") then
       CzechBusinessIds.validateDic(s) match
         case Left(reason) => Left(CompanyLookupError.InvalidIdentifier(input, reason))
-        case Right(dic) =>
+        case Right(dic)   =>
           if dic.length > 10 then Left(CompanyLookupError.NotResolvable(dic))
           else Ico(dic.drop(2)).left.map(CompanyLookupError.InvalidIdentifier(input, _))
     else Ico(s).left.map(CompanyLookupError.InvalidIdentifier(input, _))
@@ -137,10 +137,10 @@ object CompanyRegistry:
     new CompanyRegistry:
       def lookup(ico: Ico): RegisteredCompany < (Async & Abort[CompanyLookupError]) =
         Abort.run[CompanyLookupError](primary.lookup(ico)).map {
-          case Result.Success(c)                            => c
+          case Result.Success(c)                              => c
           case Result.Failure(_: CompanyLookupError.NotFound) => secondary.lookup(ico)
-          case Result.Failure(err)                          => Abort.fail(err)
-          case Result.Panic(ex)                             => Abort.panic(ex)
+          case Result.Failure(err)                            => Abort.fail(err)
+          case Result.Panic(ex)                               => Abort.panic(ex)
         }
 
   /** Caches found / not-found answers for `ttl` (registry outages are never cached), keeping at most
@@ -152,7 +152,7 @@ object CompanyRegistry:
         private def store(now: Instant, ico: Ico, answer: Either[CompanyLookupError, RegisteredCompany]): Unit < Sync =
           cache.update { m =>
             val fresh = m.filter((_, e) => now < (e._1 + ttl))
-            val kept =
+            val kept  =
               if fresh.size < maxEntries then fresh
               else fresh.toList.sortBy(_._2._1).drop(fresh.size - maxEntries + 1).toMap
             kept.updated(ico.value, (now, answer))
@@ -160,24 +160,24 @@ object CompanyRegistry:
 
         def lookup(ico: Ico): RegisteredCompany < (Async & Abort[CompanyLookupError]) =
           for
-            now <- Clock.now
-            hit <- cache.get.map(_.get(ico.value).filter((at, _) => now < (at + ttl)).map(_._2))
+            now    <- Clock.now
+            hit    <- cache.get.map(_.get(ico.value).filter((at, _) => now < (at + ttl)).map(_._2))
             answer <- hit match
-                        case Some(cachedAnswer) => Kyo.lift(cachedAnswer)
-                        case None =>
-                          Abort.run[CompanyLookupError](underlying.lookup(ico)).map {
-                            case Result.Success(c) =>
-                              store(now, ico, Right(c)).andThen(Right(c))
-                            case Result.Failure(err: CompanyLookupError.RegistryUnavailable) =>
-                              Kyo.lift(Left(err))
-                            case Result.Failure(err) =>
-                              store(now, ico, Left(err)).andThen(Left(err))
-                            case Result.Panic(ex) =>
-                              Abort.panic(ex)
-                          }
+              case Some(cachedAnswer) => Kyo.lift(cachedAnswer)
+              case None               =>
+                Abort.run[CompanyLookupError](underlying.lookup(ico)).map {
+                  case Result.Success(c) =>
+                    store(now, ico, Right(c)).andThen(Right(c))
+                  case Result.Failure(err: CompanyLookupError.RegistryUnavailable) =>
+                    Kyo.lift(Left(err))
+                  case Result.Failure(err) =>
+                    store(now, ico, Left(err)).andThen(Left(err))
+                  case Result.Panic(ex) =>
+                    Abort.panic(ex)
+                }
             company <- answer match
-                         case Right(c)  => Kyo.lift(c)
-                         case Left(err) => Abort.fail(err)
+              case Right(c)  => Kyo.lift(c)
+              case Left(err) => Abort.fail(err)
           yield company
     }
 end CompanyRegistry

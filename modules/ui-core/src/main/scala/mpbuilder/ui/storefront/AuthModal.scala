@@ -25,14 +25,14 @@ object AuthModal:
       tier: String,
       email: String,
       ico: Option[String],
-      dic: Option[String],
+      dic: Option[String]
   )
 
   private val demoAccounts: List[DemoAccount] = List(
     DemoAccount("Print Shop Pro", "Gold · Net-14", "jan@printshoppro.cz", Some("12345601"), Some("CZ12345601")),
     DemoAccount("MegaCorp", "Platinum · Custom", "petr@megacorp.cz", Some("11223341"), Some("CZ11223341")),
     DemoAccount("Graphic Design Co.", "Silver", "marie@graphicdesign.cz", Some("87654326"), Some("CZ87654326")),
-    DemoAccount("Local Print", "Standard", "eva@localprint.cz", None, None),
+    DemoAccount("Local Print", "Standard", "eva@localprint.cz", None, None)
   )
 
   def render(state: StorefrontState): UI < Async =
@@ -72,18 +72,18 @@ object AuthModal:
             case IdKind.Dic =>
               NonEmptyString(raw).toEither.left.map(_.mkString(", ")).map(LoginIdentifier.VatId.apply)
           _ <- idEither match
-                 case Left(msg) => errorRef.set(Some(msg))
-                 case Right(ident) =>
-                   Abort.run[StorefrontError](state.client.requestCustomerOtp(ident, lang)).flatMap {
-                     case Result.Success(ch) =>
-                       for
-                         _       <- challengeRef.set(Some(ch))
-                         codeOpt <- state.demoOtpCode(ch.challengeId)
-                         _       <- demoOtpRef.set(codeOpt)
-                       yield ()
-                     case Result.Failure(err) => errorRef.set(Some(err.message))
-                     case Result.Panic(ex)    => errorRef.set(Some(Option(ex.getMessage).getOrElse("OTP error")))
-                   }
+            case Left(msg)    => errorRef.set(Some(msg))
+            case Right(ident) =>
+              Abort.run[StorefrontError](state.client.requestCustomerOtp(ident, lang)).flatMap {
+                case Result.Success(ch) =>
+                  for
+                    _       <- challengeRef.set(Some(ch))
+                    codeOpt <- state.demoOtpCode(ch.challengeId)
+                    _       <- demoOtpRef.set(codeOpt)
+                  yield ()
+                case Result.Failure(err) => errorRef.set(Some(err.message))
+                case Result.Panic(ex)    => errorRef.set(Some(Option(ex.getMessage).getOrElse("OTP error")))
+              }
           _ <- busyRef.set(false)
         yield ()
 
@@ -93,39 +93,43 @@ object AuthModal:
           _     <- busyRef.set(true)
           chOpt <- challengeRef.get
           raw   <- otpCodeRef.get.map(_.trim)
-          _ <- (chOpt, OtpCode(raw).toEither) match
-                 case (None, _) => errorRef.set(Some("No active OTP challenge"))
-                 case (_, Left(errs)) => errorRef.set(Some(errs.mkString(", ")))
-                 case (Some(ch), Right(code)) =>
-                   Abort.run[StorefrontError](state.sessionToken.map(state.client.verifyOtp(_, ch.challengeId, code))).flatMap {
-                     case Result.Success(res) =>
-                       for
-                         _ <- challengeRef.set(None)
-                         _ <- demoOtpRef.set(None)
-                         _ <- otpCodeRef.set("")
-                         _ <- state.completeAuth(res)
-                       yield ()
-                     case Result.Failure(err) => errorRef.set(Some(err.message))
-                     case Result.Panic(ex)    => errorRef.set(Some(Option(ex.getMessage).getOrElse("Verify error")))
-                   }
+          _     <- (chOpt, OtpCode(raw).toEither) match
+            case (None, _)               => errorRef.set(Some("No active OTP challenge"))
+            case (_, Left(errs))         => errorRef.set(Some(errs.mkString(", ")))
+            case (Some(ch), Right(code)) =>
+              Abort
+                .run[StorefrontError](state.sessionToken.map(state.client.verifyOtp(_, ch.challengeId, code)))
+                .flatMap {
+                  case Result.Success(res) =>
+                    for
+                      _ <- challengeRef.set(None)
+                      _ <- demoOtpRef.set(None)
+                      _ <- otpCodeRef.set("")
+                      _ <- state.completeAuth(res)
+                    yield ()
+                  case Result.Failure(err) => errorRef.set(Some(err.message))
+                  case Result.Panic(ex)    => errorRef.set(Some(Option(ex.getMessage).getOrElse("Verify error")))
+                }
           _ <- busyRef.set(false)
         yield ()
 
       def loginPassword: Unit < Async =
         for
-          _   <- errorRef.set(None)
-          _   <- busyRef.set(true)
-          em  <- emailRef.get.map(_.trim)
-          pw  <- passwordRef.get
-          _ <- (EmailAddress(em).toEither, NonEmptyString(pw).toEither) match
-                 case (Left(e), _) => errorRef.set(Some(e.mkString(", ")))
-                 case (_, Left(e)) => errorRef.set(Some(e.mkString(", ")))
-                 case (Right(email), Right(pass)) =>
-                   Abort.run[StorefrontError](state.sessionToken.map(state.client.loginWithPassword(_, email, pass))).flatMap {
-                     case Result.Success(res) => state.completeAuth(res)
-                     case Result.Failure(err) => errorRef.set(Some(err.message))
-                     case Result.Panic(ex)    => errorRef.set(Some(Option(ex.getMessage).getOrElse("Login error")))
-                   }
+          _  <- errorRef.set(None)
+          _  <- busyRef.set(true)
+          em <- emailRef.get.map(_.trim)
+          pw <- passwordRef.get
+          _  <- (EmailAddress(em).toEither, NonEmptyString(pw).toEither) match
+            case (Left(e), _)                => errorRef.set(Some(e.mkString(", ")))
+            case (_, Left(e))                => errorRef.set(Some(e.mkString(", ")))
+            case (Right(email), Right(pass)) =>
+              Abort
+                .run[StorefrontError](state.sessionToken.map(state.client.loginWithPassword(_, email, pass)))
+                .flatMap {
+                  case Result.Success(res) => state.completeAuth(res)
+                  case Result.Failure(err) => errorRef.set(Some(err.message))
+                  case Result.Panic(ex)    => errorRef.set(Some(Option(ex.getMessage).getOrElse("Login error")))
+                }
           _ <- busyRef.set(false)
         yield ()
 
@@ -144,9 +148,12 @@ object AuthModal:
             div.style(rowBetween)(
               div.style(Style.column.gap(2.px))(
                 h2(state.i18n.t("auth-title")).style(sectionTitle.margin(0.px)),
-                p(state.i18n.t("auth-subtitle")).style(smallText.margin(0.px)),
+                p(state.i18n.t("auth-subtitle")).style(smallText.margin(0.px))
               ),
-              button.cssClass("mp-icon-btn mp-icon-btn-sm").aria("label", "Close").onClick(resetAndClose)(Icons(Icons.Icon.Close, 16)),
+              button
+                .cssClass("mp-icon-btn mp-icon-btn-sm")
+                .aria("label", "Close")
+                .onClick(resetAndClose)(Icons(Icons.Icon.Close, 16))
             ),
 
             viewState.render { case (((((tab, idKind), chOpt), demoCodeOpt), errOpt), busy) =>
@@ -160,7 +167,9 @@ object AuthModal:
                   button
                     .cssClass(if tab == AuthTab.Password then "mp-pill-active" else "mp-pill")
                     .style(Style.flexGrow(1.0).justify(Justification.center))
-                    .onClick(tabRef.set(AuthTab.Password).andThen(errorRef.set(None)))(state.i18n.t("auth-tab-password")),
+                    .onClick(tabRef.set(AuthTab.Password).andThen(errorRef.set(None)))(
+                      state.i18n.t("auth-tab-password")
+                    )
                 ),
 
                 // Error Banner
@@ -168,7 +177,7 @@ object AuthModal:
                   .map(msg => alertBanner(BadgeTone.Rose, span("Error"), List(msg)))
                   .getOrElse(UI.empty),
 
-                tab match
+                tab match {
                   case AuthTab.Otp =>
                     chOpt match
                       case None =>
@@ -179,39 +188,39 @@ object AuthModal:
                               button
                                 .cssClass(if idKind == IdKind.Email then "mp-pill-active" else "mp-pill")
                                 .onClick(idKindRef.set(IdKind.Email).andThen(idInputRef.set("jan@printshoppro.cz")))(
-                                  state.i18n.t("auth-id-email"),
+                                  state.i18n.t("auth-id-email")
                                 ),
                               button
                                 .cssClass(if idKind == IdKind.Ico then "mp-pill-active" else "mp-pill")
                                 .onClick(idKindRef.set(IdKind.Ico).andThen(idInputRef.set("12345601")))(
-                                  state.i18n.t("auth-id-ico"),
+                                  state.i18n.t("auth-id-ico")
                                 ),
                               button
                                 .cssClass(if idKind == IdKind.Dic then "mp-pill-active" else "mp-pill")
                                 .onClick(idKindRef.set(IdKind.Dic).andThen(idInputRef.set("CZ12345601")))(
-                                  state.i18n.t("auth-id-dic"),
-                                ),
-                            ),
+                                  state.i18n.t("auth-id-dic")
+                                )
+                            )
                           ),
                           div.cssClass("mp-field")(
                             input
                               .cssClass("mp-input")
                               .value(idInputRef)
-                              .placeholder("jan@printshoppro.cz / 12345601 / CZ12345601"),
+                              .placeholder("jan@printshoppro.cz / 12345601 / CZ12345601")
                           ),
                           button
                             .cssClass("mp-btn mp-btn-primary mp-btn-lg")
                             .disabled(busy)
-                            .onClick(requestOtp)(state.i18n.t("auth-send-otp")),
+                            .onClick(requestOtp)(state.i18n.t("auth-send-otp"))
                         )
 
                       case Some(ch) =>
                         div.style(Style.column.gap(12.px))(
                           div.style(Style.padding(12.px).rounded(10.px).bg(brandSoft).color(brandDark).fontSize(13.px))(
-                            state.i18n.t("auth-otp-sent", Dict("dest" -> ch.maskedDestination)),
+                            state.i18n.t("auth-otp-sent", Dict("dest" -> ch.maskedDestination))
                           ),
                           // Static Demo OTP Inbox box
-                          demoCodeOpt match
+                          demoCodeOpt match {
                             case Some(code) =>
                               div.style(
                                 Style.row
@@ -221,53 +230,59 @@ object AuthModal:
                                   .padding(10.px, 12.px)
                                   .rounded(10.px)
                                   .bg(emeraldSoft)
-                                  .border(1.px, emeraldBorder),
+                                  .border(1.px, emeraldBorder)
                               )(
                                 div.style(Style.column.gap(2.px))(
-                                  span(state.i18n.t("auth-otp-demo-title")).style(Style.fontSize(11.px).fontWeight(FontWeight.w700).color(emeraldInk)),
-                                  span(state.i18n.t("auth-otp-demo-hint", Dict("code" -> code.value))).style(Style.fontSize(14.px).fontWeight(FontWeight.w800).color(ink)),
+                                  span(state.i18n.t("auth-otp-demo-title"))
+                                    .style(Style.fontSize(11.px).fontWeight(FontWeight.w700).color(emeraldInk)),
+                                  span(state.i18n.t("auth-otp-demo-hint", Dict("code" -> code.value)))
+                                    .style(Style.fontSize(14.px).fontWeight(FontWeight.w800).color(ink))
                                 ),
                                 button
                                   .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                                  .onClick(otpCodeRef.set(code.value))(state.i18n.t("auth-otp-demo-fill")),
+                                  .onClick(otpCodeRef.set(code.value))(state.i18n.t("auth-otp-demo-fill"))
                               )
-                            case None => UI.empty,
+                            case None => UI.empty
+                          },
                           div.cssClass("mp-field")(
                             label.style(labelStyle)(state.i18n.t("auth-otp-code")),
                             input
                               .cssClass("mp-input")
                               .value(otpCodeRef)
-                              .placeholder("123456"),
+                              .placeholder("123456")
                           ),
                           div.style(Style.row.gap(8.px))(
                             button
                               .cssClass("mp-btn mp-btn-secondary")
-                              .onClick(challengeRef.set(None).andThen(demoOtpRef.set(None)).andThen(errorRef.set(None)))(
-                                state.i18n.t("auth-otp-back"),
+                              .onClick(
+                                challengeRef.set(None).andThen(demoOtpRef.set(None)).andThen(errorRef.set(None))
+                              )(
+                                state.i18n.t("auth-otp-back")
                               ),
                             button
                               .cssClass("mp-btn mp-btn-primary")
                               .style(Style.flexGrow(1.0))
                               .disabled(busy)
-                              .onClick(verifyOtp)(state.i18n.t("auth-otp-verify")),
-                          ),
+                              .onClick(verifyOtp)(state.i18n.t("auth-otp-verify"))
+                          )
                         )
 
                   case AuthTab.Password =>
                     div.style(Style.column.gap(12.px))(
                       div.cssClass("mp-field")(
                         label.style(labelStyle)(state.i18n.t("auth-email-label")),
-                        emailInput.cssClass("mp-input").value(emailRef).placeholder("jan@printshoppro.cz"),
+                        emailInput.cssClass("mp-input").value(emailRef).placeholder("jan@printshoppro.cz")
                       ),
                       div.cssClass("mp-field")(
                         label.style(labelStyle)(state.i18n.t("auth-password-label")),
-                        passwordInput.cssClass("mp-input").value(passwordRef).placeholder("••••••••"),
+                        passwordInput.cssClass("mp-input").value(passwordRef).placeholder("••••••••")
                       ),
                       button
                         .cssClass("mp-btn mp-btn-primary mp-btn-lg")
                         .disabled(busy)
-                        .onClick(loginPassword)(state.i18n.t("auth-submit-password")),
-                    ),
+                        .onClick(loginPassword)(state.i18n.t("auth-submit-password"))
+                    )
+                },
 
                 // Quick Demo Accounts
                 div.style(Style.column.gap(8.px).padding(12.px, 0.px, 0.px, 0.px).borderTop(1.px, Palette.border))(
@@ -289,15 +304,15 @@ object AuthModal:
                         }(
                           div.style(rowBetween)(
                             span(acc.label).style(Style.fontWeight(FontWeight.w700).fontSize(12.px).color(ink)),
-                            badge(acc.tier, BadgeTone.Brand),
+                            badge(acc.tier, BadgeTone.Brand)
                           ),
-                          span(acc.email).style(smallText),
+                          span(acc.email).style(smallText)
                         )
                     }*
-                  ),
-                ),
+                  )
+                )
               )
-            },
-          ),
-        ),
+            }
+          )
+        )
       )

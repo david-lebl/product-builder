@@ -19,7 +19,7 @@ class FileDropMailClientSpec extends Test[Any]:
     subject = "Objednávka ORD-2026-0007 byla pozastavena",
     text = "Dobrý den,\n\nPotvrďte prosím barvu.",
     html = "<p>Dobrý den,</p><p>Potvrďte prosím barvu.</p>",
-    headers = Map("X-Notification-Id" -> "order/ord-7/status/OnHold/1"),
+    headers = Map("X-Notification-Id" -> "order/ord-7/status/OnHold/1")
   )
 
   "FileDropMailClient" - {
@@ -39,9 +39,19 @@ class FileDropMailClientSpec extends Test[Any]:
         assert(eml.contains("To: =?UTF-8?B?"), "non-ASCII display names are RFC 2047 encoded")
         assert(eml.contains("Reply-To: help@shop.test"))
         assert(eml.contains("X-Notification-Id: order/ord-7/status/OnHold/1"))
-        assert(eml.contains("Subject: =?UTF-8?B?" + Base64.getEncoder.encodeToString(message.subject.getBytes(UTF_8)) + "?="))
-        assert(eml.contains("Content-Type: text/plain; charset=UTF-8") && eml.contains("Content-Type: text/html; charset=UTF-8"))
-        val parts = eml.split("Content-Transfer-Encoding: base64\r\n\r\n").toList.drop(1).map(_.takeWhile(_ != '-').replace("\r\n", ""))
+        assert(
+          eml.contains("Subject: =?UTF-8?B?" + Base64.getEncoder.encodeToString(message.subject.getBytes(UTF_8)) + "?=")
+        )
+        assert(
+          eml.contains("Content-Type: text/plain; charset=UTF-8") && eml.contains(
+            "Content-Type: text/html; charset=UTF-8"
+          )
+        )
+        val parts = eml
+          .split("Content-Transfer-Encoding: base64\r\n\r\n")
+          .toList
+          .drop(1)
+          .map(_.takeWhile(_ != '-').replace("\r\n", ""))
         assert(parts.map(p => new String(Base64.getDecoder.decode(p), UTF_8)) == List(message.text, message.html))
     }
 
@@ -51,10 +61,9 @@ class FileDropMailClientSpec extends Test[Any]:
         dir   <- Sync.defer(Files.createTempDirectory("mail-drop-subj"))
         _     <- new FileDropMailClient(dir).send(noIdMessage)
         files <- Sync.defer(Files.list(dir).iterator.asScala.toList.sortBy(_.toString))
-      yield
-        assert(
-          files.map(_.getFileName.toString.replaceFirst("^[0-9]{8}-[0-9]{6}-[0-9]{3}-", "")) ==
-            List("Order_42_Ready.eml", "Order_42_Ready.html")
-        )
+      yield assert(
+        files.map(_.getFileName.toString.replaceFirst("^[0-9]{8}-[0-9]{6}-[0-9]{3}-", "")) ==
+          List("Order_42_Ready.eml", "Order_42_Ready.html")
+      )
     }
   }

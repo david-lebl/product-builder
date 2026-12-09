@@ -15,7 +15,7 @@ object NotificationId:
   def apply(raw: String): Validation[String, NotificationId] =
     if raw.trim.nonEmpty then Validation.succeed(raw.trim)
     else Validation.fail("NotificationId must not be empty")
-  def unsafe(raw: String): NotificationId         = raw
+  def unsafe(raw: String): NotificationId          = raw
   extension (id: NotificationId) def value: String = id
 
 // ── Channels & addressing ────────────────────────────────────────────────────
@@ -57,8 +57,15 @@ final case class Recipient(name: String, language: Language, address: RecipientA
 
 // ── What happened (channel-agnostic domain facts) ────────────────────────────
 
-/** Order as referenced from a notification. `hasAccount` = the customer can follow it under *My account*. */
-final case class OrderRef(number: String, hasAccount: Boolean)
+/** Where the customer follows an order: under *My account* once signed in, or — a guest order — on the order's own
+  * page, opened by the secret key of its link.
+  */
+enum OrderPage:
+  case Account
+  case Guest(accessKey: String)
+
+/** Order as referenced from a notification. */
+final case class OrderRef(number: String, page: OrderPage)
 
 /** One ordered product: what it is and how many (prices are left to the order total, which includes shipping and
   * discounts).
@@ -87,7 +94,7 @@ enum NotificationContent:
       totalGross: Money,
       currency: Currency,
       delivery: DeliveryInfo,
-      payment: PaymentInfo,
+      payment: PaymentInfo
   )
   case PaymentReceived(order: OrderRef, amount: Money, currency: Currency)
   case OrderAccepted(order: OrderRef)
@@ -98,6 +105,7 @@ enum NotificationContent:
   case OrderCancelled(order: OrderRef, reason: String)
   case ArtworkChangesRequested(order: OrderRef, item: String, notes: String)
   case ArtworkRejected(order: OrderRef, item: String, reason: String)
+
   /** Passwordless sign-in one-time code. Delivered directly (never stored in the persistent outbox). */
   case LoginOtp(code: String, expiresInMinutes: Int)
 
@@ -124,8 +132,10 @@ enum NotificationKind:
 enum RenderedMessage:
   /** Plain-text + inline-styled HTML e-mail body. */
   case Email(subject: String, text: String, html: String)
+
   /** Short plain-text SMS body. */
   case Sms(text: String)
+
   /** Pre-approved WhatsApp Business template + positional parameters. */
   case WhatsApp(templateName: String, languageCode: String, parameters: List[String])
 
@@ -140,6 +150,7 @@ enum DeliveryStatus:
   /** Waiting for its first or next attempt (see `Notification.nextAttemptAt`). */
   case Pending
   case Sent
+
   /** Given up: a permanent error or too many attempts. */
   case Failed
 
@@ -156,7 +167,7 @@ final case class Notification(
     lastError: Option[String],
     createdAt: Instant,
     nextAttemptAt: Option[Instant],
-    sentAt: Option[Instant],
+    sentAt: Option[Instant]
 )
 
 final case class NotifyCmd(
@@ -164,13 +175,13 @@ final case class NotifyCmd(
     recipient: Recipient,
     /** The order the notification is about, for the per-order delivery log. */
     orderId: Option[OrderId],
-    content: NotificationContent,
+    content: NotificationContent
 )
 
 final case class NotificationFilter(
     orderId: Option[OrderId] = None,
     channel: Option[NotificationChannel] = None,
-    limit: Int = 100,
+    limit: Int = 100
 )
 
 final case class DispatchReport(sent: Int, retrying: Int, failed: Int):
@@ -217,7 +228,7 @@ final case class OutboundNotification(
     id: NotificationId,
     kind: NotificationKind,
     recipient: Recipient,
-    message: RenderedMessage,
+    message: RenderedMessage
 ):
   def channel: NotificationChannel = message.channel
 
@@ -230,7 +241,7 @@ object NotificationSender:
     notification =>
       senders.get(notification.channel) match
         case Some(sender) => sender.send(notification)
-        case None =>
+        case None         =>
           Abort.fail(DeliveryError(s"No sender configured for channel ${notification.channel}", permanent = true))
 
   /** Logs each notification instead of sending it — the default for local development and the static browser demo. */
@@ -239,10 +250,11 @@ object NotificationSender:
 /** Logs each notification at WARN (like dev OTP delivery) so it shows with the server's default log level. */
 final class LoggingNotificationSender extends NotificationSender:
   override def send(notification: OutboundNotification): Unit < (Async & Abort[DeliveryError]) =
-    val header = s"[DEV ${notification.channel.toString.toUpperCase}] to=${notification.recipient.address.raw} id=${notification.id.value}"
+    val header =
+      s"[DEV ${notification.channel.toString.toUpperCase}] to=${notification.recipient.address.raw} id=${notification.id.value}"
     val detail = notification.message match
-      case RenderedMessage.Email(subject, text, _) => s"""subject="$subject"\n$text"""
-      case RenderedMessage.Sms(text)               => text
+      case RenderedMessage.Email(subject, text, _)     => s"""subject="$subject"\n$text"""
+      case RenderedMessage.Sms(text)                   => text
       case RenderedMessage.WhatsApp(tpl, lang, params) =>
         s"template=$tpl lang=$lang params=${params.mkString("[", ", ", "]")}"
     Log.warn(s"$header $detail")

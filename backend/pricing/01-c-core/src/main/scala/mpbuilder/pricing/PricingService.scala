@@ -12,7 +12,7 @@ final case class QuoteIssued(
     currency: Currency,
     netTotal: Money,
     grossTotal: Money,
-    occurredAt: Instant,
+    occurredAt: Instant
 ) extends DomainEvent
 
 // ── Public Inbound Port (Module API) ─────────────────────────────────────────
@@ -24,7 +24,7 @@ final case class PriceQuoteCmd(
     customerId: Option[CustomerId] = None,
     customerTier: Option[CustomerTier] = None,
     customerSegment: Option[CustomerSegment] = None,
-    promoCode: Option[String] = None,
+    promoCode: Option[String] = None
 )
 
 final case class EvaluatePromoCmd(
@@ -33,15 +33,20 @@ final case class EvaluatePromoCmd(
     categoryIds: Set[CategoryId],
     currency: Currency,
     customerId: Option[CustomerId] = None,
-    customerSegment: Option[CustomerSegment] = None,
+    customerSegment: Option[CustomerSegment] = None
 )
 
 trait PricingService:
   def quote(cmd: PriceQuoteCmd): PriceQuote < (Async & Abort[PricingError])
-  def analyzeMargin(cmd: PriceQuoteCmd, lowMarginThreshold: Percentage = Percentage.unsafe(BigDecimal(15))): MarginAnalysis < (Async & Abort[PricingError])
+  def analyzeMargin(
+      cmd: PriceQuoteCmd,
+      lowMarginThreshold: Percentage = Percentage.unsafe(BigDecimal(15))
+  ): MarginAnalysis < (Async & Abort[PricingError])
   def evaluatePromoCode(cmd: EvaluatePromoCmd): PromoEvaluation < (Async & Abort[PricingError])
   def redeemPromoCode(codeId: DiscountCodeId): Unit < (Async & Abort[PricingError])
-  def speedMultipliers(currency: Currency): List[SpeedMultiplierSummary] < (Async & Abort[PricingError.PricelistNotFound])
+  def speedMultipliers(
+      currency: Currency
+  ): List[SpeedMultiplierSummary] < (Async & Abort[PricingError.PricelistNotFound])
 
   // ── Pricing Administration ─────────────────────────────────────────────────
   def listPricelists: List[Pricelist] < Async

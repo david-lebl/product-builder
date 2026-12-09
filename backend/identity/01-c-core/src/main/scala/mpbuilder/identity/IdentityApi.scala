@@ -12,7 +12,7 @@ object SessionToken:
     val t = raw.trim
     if t.nonEmpty then Validation.succeed(t)
     else Validation.fail("SessionToken must not be empty")
-  def unsafe(raw: String): SessionToken = raw
+  def unsafe(raw: String): SessionToken         = raw
   extension (t: SessionToken) def value: String = t
 
 opaque type OtpChallengeId = String
@@ -21,17 +21,17 @@ object OtpChallengeId:
     val t = raw.trim
     if t.nonEmpty then Validation.succeed(t)
     else Validation.fail("OtpChallengeId must not be empty")
-  def unsafe(raw: String): OtpChallengeId = raw
+  def unsafe(raw: String): OtpChallengeId          = raw
   extension (id: OtpChallengeId) def value: String = id
 
 opaque type OtpCode = String
 object OtpCode:
-  private val Digits6 = "^\\d{6}$".r
+  private val Digits6                                 = "^\\d{6}$".r
   def apply(raw: String): Validation[String, OtpCode] =
     val t = raw.trim
     if Digits6.matches(t) then Validation.succeed(t)
     else Validation.fail(s"OtpCode must be exactly 6 digits, got '$raw'")
-  def unsafe(raw: String): OtpCode = raw
+  def unsafe(raw: String): OtpCode         = raw
   extension (c: OtpCode) def value: String = c
 
 // ── Principals & Authentication Models ───────────────────────────────────────
@@ -74,7 +74,7 @@ final case class AuthSession(
     token: SessionToken,
     subject: SessionSubject,
     issuedAt: Instant,
-    expiresAt: Instant,
+    expiresAt: Instant
 ):
   def principal: Option[Principal] = subject match
     case SessionSubject.Authenticated(p, _) => Some(p)
@@ -88,21 +88,21 @@ final case class AuthSession(
 
   /** The storefront shopper this session acts for; `None` for staff, who never own carts or drafts. */
   def shopper: Option[Shopper] = subject match
-    case SessionSubject.Guest(id)                                     => Some(Shopper.Guest(id))
+    case SessionSubject.Guest(id)                                      => Some(Shopper.Guest(id))
     case SessionSubject.Authenticated(Principal.Customer(id, _, _), _) => Some(Shopper.Customer(id))
-    case SessionSubject.Authenticated(_: Principal.Employee, _)       => None
+    case SessionSubject.Authenticated(_: Principal.Employee, _)        => None
 
 final case class OtpChallengeView(
     challengeId: OtpChallengeId,
     principal: Principal,
     maskedDestination: String,
-    expiresAt: Instant,
+    expiresAt: Instant
 )
 
 final case class RegisterPasswordCmd(
     principal: Principal,
     email: EmailAddress,
-    rawPassword: NonEmptyString,
+    rawPassword: NonEmptyString
 )
 
 final case class StaffMemberView(
@@ -110,7 +110,7 @@ final case class StaffMemberView(
     displayName: NonEmptyString,
     email: EmailAddress,
     roles: Set[EmployeeRole],
-    isActive: Boolean,
+    isActive: Boolean
 )
 
 final case class CreateStaffCmd(
@@ -118,22 +118,19 @@ final case class CreateStaffCmd(
     displayName: NonEmptyString,
     email: EmailAddress,
     roles: Set[EmployeeRole],
-    initialPassword: NonEmptyString,
+    initialPassword: NonEmptyString
 )
 
 // ── Errors ───────────────────────────────────────────────────────────────────
 
 enum IdentityError(val message: String):
-  case InvalidCredentials
-      extends IdentityError("Invalid email or password")
-  case AccountNotActive(reason: String)
-      extends IdentityError(s"Account is not active: $reason")
+  case InvalidCredentials               extends IdentityError("Invalid email or password")
+  case AccountNotActive(reason: String) extends IdentityError(s"Account is not active: $reason")
   case AccountNotFound(identifier: LoginIdentifier)
       extends IdentityError(s"No account found for identifier $identifier")
   case CredentialAlreadyExists(email: EmailAddress)
       extends IdentityError(s"Credentials already exist for '${email.value}'")
-  case StaffNotFound(employeeId: EmployeeId)
-      extends IdentityError(s"Staff member '${employeeId.value}' not found")
+  case StaffNotFound(employeeId: EmployeeId) extends IdentityError(s"Staff member '${employeeId.value}' not found")
   case OtpChallengeNotFound(challengeId: OtpChallengeId)
       extends IdentityError(s"OTP challenge '${challengeId.value}' not found")
   case OtpExpired(challengeId: OtpChallengeId)
@@ -144,28 +141,26 @@ enum IdentityError(val message: String):
       extends IdentityError(s"Invalid OTP code ($remainingAttempts attempts remaining)")
   case OtpTooManyAttempts(challengeId: OtpChallengeId)
       extends IdentityError(s"Too many failed OTP attempts for challenge '${challengeId.value}'")
-  case SessionNotFound
-      extends IdentityError("Session not found or has been revoked")
-  case SessionExpired
-      extends IdentityError("Session has expired")
+  case SessionNotFound extends IdentityError("Session not found or has been revoked")
+  case SessionExpired  extends IdentityError("Session has expired")
 
 // ── Domain Events ────────────────────────────────────────────────────────────
 
 final case class OtpRequested(
     challengeId: OtpChallengeId,
     principal: Principal,
-    occurredAt: Instant,
+    occurredAt: Instant
 ) extends DomainEvent
 
 final case class UserLoggedIn(
     principal: Principal,
     method: AuthMethod,
-    occurredAt: Instant,
+    occurredAt: Instant
 ) extends DomainEvent
 
 final case class UserLoggedOut(
     principal: Principal,
-    occurredAt: Instant,
+    occurredAt: Instant
 ) extends DomainEvent
 
 // ── Public Inbound Port (Module API) ─────────────────────────────────────────
@@ -175,16 +170,23 @@ trait IdentityService:
   def startGuestSession: AuthSession < Async
   def registerPasswordCredential(cmd: RegisterPasswordCmd): Unit < (Async & Abort[IdentityError])
   def loginWithPassword(email: EmailAddress, rawPassword: NonEmptyString): AuthSession < (Async & Abort[IdentityError])
-  def requestCustomerOtp(identifier: LoginIdentifier, language: Language = Language.En): OtpChallengeView < (Async & Abort[IdentityError])
+  def requestCustomerOtp(
+      identifier: LoginIdentifier,
+      language: Language = Language.En
+  ): OtpChallengeView < (Async & Abort[IdentityError])
   def verifyOtp(challengeId: OtpChallengeId, code: OtpCode): AuthSession < (Async & Abort[IdentityError])
   def validateSession(token: SessionToken): AuthSession < (Async & Abort[IdentityError])
   def logout(token: SessionToken): Unit < Async
+
   /** Deletes expired and revoked sessions (every guest visit leaves one); returns how many. Run periodically. */
   def purgeEndedSessions: Int < Async
 
   // ── Staff directory management ─────────────────────────────────────────────
   def listStaffMembers: List[StaffMemberView] < Async
   def createStaffMember(cmd: CreateStaffCmd): StaffMemberView < (Async & Abort[IdentityError])
-  def updateStaffRoles(employeeId: EmployeeId, roles: Set[EmployeeRole]): StaffMemberView < (Async & Abort[IdentityError])
+  def updateStaffRoles(
+      employeeId: EmployeeId,
+      roles: Set[EmployeeRole]
+  ): StaffMemberView < (Async & Abort[IdentityError])
   def setStaffActive(employeeId: EmployeeId, isActive: Boolean): StaffMemberView < (Async & Abort[IdentityError])
   def resetPassword(email: EmailAddress, newRawPassword: NonEmptyString): Unit < (Async & Abort[IdentityError])

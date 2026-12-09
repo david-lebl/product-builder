@@ -15,7 +15,7 @@ private[pricing] object AgreementResolver:
   def resolve(
       base: Pricelist,
       agreement: CustomerPriceAgreement,
-      categoryId: CategoryId,
+      categoryId: CategoryId
   ): Pricelist =
     if agreement.currency != base.currency then base
     else
@@ -28,22 +28,23 @@ private[pricing] object AgreementResolver:
       base.copy(
         entries = adjustedEntries,
         volumeCurves = agreement.customVolumeCurves.getOrElse(base.volumeCurves),
-        minimumOrderNet = agreement.minimumOrderOverride.orElse(base.minimumOrderNet),
+        minimumOrderNet = agreement.minimumOrderOverride.orElse(base.minimumOrderNet)
       )
 
   private def adjustVariableEntry(
       entry: PriceEntry,
       ag: CustomerPriceAgreement,
-      categoryId: CategoryId,
+      categoryId: CategoryId
   ): PriceEntry =
     entry.target match
       case PricingTarget.MaterialRate(materialId, _) =>
         // Precedence: fixed material rate > material % > category % > global %
         ag.fixedMaterialRates.get(materialId) match
           case Some(fixedRate) => entry.copy(rate = fixedRate)
-          case None =>
+          case None            =>
             val pctOpt =
-              ag.materialDiscounts.get(materialId)
+              ag.materialDiscounts
+                .get(materialId)
                 .orElse(ag.categoryDiscounts.get(categoryId))
                 .orElse(ag.globalDiscount)
             pctOpt.fold(entry)(pct => entry.copy(rate = entry.rate.mapMoney(pct.applyDiscount)))
@@ -51,7 +52,8 @@ private[pricing] object AgreementResolver:
       case PricingTarget.FinishRate(finishId, _) =>
         // Precedence: finish % > category % > global %
         val pctOpt =
-          ag.finishDiscounts.get(finishId)
+          ag.finishDiscounts
+            .get(finishId)
             .orElse(ag.categoryDiscounts.get(categoryId))
             .orElse(ag.globalDiscount)
         pctOpt.fold(entry)(pct => entry.copy(rate = entry.rate.mapMoney(pct.applyDiscount)))

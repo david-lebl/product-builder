@@ -27,10 +27,10 @@ object EditorBridge:
   def runAsync(effect: Unit < Async): Unit = runner(effect)
 
   // DOM hooks shared by the views and the browser glue.
-  val CanvasAttr: String      = "ve-canvas"
-  val PageAttr: String        = "ve-page"
-  val ElementAttr: String     = "ve-el"
-  val HandleAttr: String      = "ve-handle"
-  val UploadAttr: String      = "ve-upload"
-  val TextInputAttr: String   = "ve-text-input"
-  val PhotoAttr: String       = "ve-photo"
+  val CanvasAttr: String    = "ve-canvas"
+  val PageAttr: String      = "ve-page"
+  val ElementAttr: String   = "ve-el"
+  val HandleAttr: String    = "ve-handle"
+  val UploadAttr: String    = "ve-upload"
+  val TextInputAttr: String = "ve-text-input"
+  val PhotoAttr: String     = "ve-photo"

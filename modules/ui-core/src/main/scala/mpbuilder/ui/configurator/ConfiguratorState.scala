@@ -7,8 +7,11 @@ import mpbuilder.identity.{IdentityError, SessionToken}
 import mpbuilder.ordering.OrderLineId
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
-import mpbuilder.ui.components.{ArtworkComponents, BrowserPickedFile, PriceMatrixStatus}
+import mpbuilder.ui.components.{ArtworkComponents, PriceMatrixStatus}
+import mpbuilder.ui.files.{BrowserPickedFile, UploadIssue}
+import mpbuilder.ui.components.SignalOps.*
 import mpbuilder.ui.i18n.AppI18n
+import mpbuilder.ui.task.Loaders
 
 /** Mutable-friendly draft state for a single component inside the product configurator. */
 final case class DraftComponent(
@@ -16,7 +19,7 @@ final case class DraftComponent(
     materialId: MaterialId,
     printingMethodId: Option[PrintingMethodId],
     inkConfiguration: Option[InkConfiguration],
-    finishes: List[FinishSelection],
+    finishes: List[FinishSelection]
 )
 
 /** Complete draft state of the product configurator. */
@@ -29,7 +32,7 @@ final case class DraftConfig(
     speed: ManufacturingSpeed,
     artworks: Map[ComponentKey, ArtworkSubmissionView] = Map.empty,
     /** Artworks that were designed in the Visual Editor (re-openable with "Edit design"). */
-    designs: Map[ComponentKey, DesignId] = Map.empty,
+    designs: Map[ComponentKey, DesignId] = Map.empty
 )
 
 /** Request from the configurator to open the (lazily loaded) Visual Editor for one printable component. */
@@ -41,42 +44,52 @@ final case class DesignOnlineRequest(
     trimSize: Dimension2D,
     pageCount: Option[Int],
     designId: Option[DesignId],
-    finishIds: List[FinishId] = Nil,
+    finishIds: List[FinishId] = Nil
 )
 
-/** A design confirmed in the Visual Editor, attached to the line as its artwork (proof until the PDF pipeline exists). */
+/** A design confirmed in the Visual Editor, attached to the line as its artwork (an SVG proof until the PDF pipeline
+  * exists). `proofSvg` holds the proof's bytes, decoded once from the editor's message ([[DesignArtwork.decodeProof]]).
+  */
 final case class DesignArtwork(
     designId: DesignId,
     name: String,
-    proofDataUrl: String,
+    proofSvg: Span[Byte],
     minimumDpi: Option[Int],
     bleedMm: Double,
     pageCount: Int,
     trimSize: Dimension2D,
-)
+    syncedToServer: Boolean = true
+) derives CanEqual:
+  /** The proof as a file to upload (low-res PNG preview from the browser editor, or SVG fallback in tests). */
+  def proofFile: BrowserPickedFile =
+    val safeName = name.trim.filter(c => c.isLetterOrDigit || c == ' ' || c == '_' || c == '.' || c == '-').take(60)
+    val base     = if safeName.isEmpty then "design" else safeName
+    val bytes    = proofSvg.toArray
+    val isPng    = bytes.length >= 4 && bytes(0) == 0x89.toByte && bytes(1) == 0x50.toByte &&
+      bytes(2) == 0x4e.toByte && bytes(3) == 0x47.toByte
+    if isPng then BrowserPickedFile.inMemory(s"$base.preview.png", bytes, Some(FileFormat.Png.mimeType))
+    else BrowserPickedFile.inMemory(s"$base.design.svg", bytes, Some(FileFormat.Svg.mimeType))
+
+object DesignArtwork:
+  /** The bytes of a base64 `data:` URL (the editor sends its proof as one); `None` when it is not one. */
+  def decodeProof(dataUrl: String): Option[Span[Byte]] =
+    val marker = ";base64,"
+    dataUrl.indexOf(marker) match
+      case -1                                => None
+      case at if dataUrl.startsWith("data:") =>
+        scala.util
+          .Try(java.util.Base64.getDecoder.decode(dataUrl.substring(at + marker.length)))
+          .toOption
+          .map(Span.from(_))
+      case _ => None
+
+/** The configurator drop zone an upload belongs to: a component's artwork, picked as a file or designed online. */
+final case class DraftArtworkSlot(key: ComponentKey, design: Option[DesignArtwork]) derives CanEqual
 
 enum QuoteStatus:
   case Loading
   case Ready(result: ProductBuilderQuoteResult)
   case Failed(error: StorefrontError)
-
-/** Why the last artwork upload for a component was rejected (rendered via i18n). */
-enum ArtworkUploadIssue derives CanEqual:
-  case UnsupportedFormat(allowed: List[String])
-  case TooLarge(maxMb: Long)
-  case Unsafe
-  case Failed
-
-object ArtworkUploadIssue:
-  def from(error: Option[StorefrontError]): ArtworkUploadIssue =
-    error match
-      case Some(StorefrontError.ArtworkFailure(ArtworkError.FileRejected(rejected))) =>
-        rejected match
-          case BlobError.UnsupportedFormat(_, allowed) => UnsupportedFormat(allowed)
-          case BlobError.TooLarge(_, max)              => TooLarge((max + 1024 * 1024 - 1) / (1024 * 1024))
-          case BlobError.UnsafeContent(_)              => Unsafe
-          case _                                       => Failed
-      case _ => Failed
 
 /** Where the shopper goes once an edited cart line is saved. */
 enum CartLineReturn derives CanEqual:
@@ -122,11 +135,16 @@ final class ConfiguratorController(
     val cartFeedback: SignalRef[CartFeedback],
     /** Customer's optional production instructions for the line being configured (sent with add-to-cart). */
     val productionNote: SignalRef[String],
-    /** Last rejected upload per component (cleared by the next successful upload or removal). */
-    val artworkUploadIssues: SignalRef[Map[ComponentKey, ArtworkUploadIssue]],
     /** The cart line being edited or copied (`None` while configuring a new product). */
     val lineMode: SignalRef[Option[CartLineMode]],
+    /** Bumped on every catalog update, so the live quote re-prices against the new catalog. */
+    private val catalogRevision: SignalRef[Int],
+    /** Background loads observing the draft (event handlers never await them). */
+    val loaders: Loaders
 ):
+
+  /** Waits until the live quote and price-matrix loads have caught up with the current state (tests). */
+  def settled: Unit < Async = loaders.settled
 
   /** Loads a cart line's configuration — artworks and production note included — into the draft. */
   def loadCartLine(cfg: CartLineConfiguration, mode: CartLineMode): Unit < Async =
@@ -135,21 +153,19 @@ final class ConfiguratorController(
     )
     for
       _ <- draft.set(
-             DraftConfig(
-               categoryId = cfg.cmd.categoryId,
-               activePresetId = None,
-               activeComponentKey = comps.headOption.map(_.key).getOrElse(ComponentKey.Main),
-               components = comps,
-               specs = cfg.cmd.specs,
-               speed = cfg.speed,
-               artworks = cfg.artworks,
-             )
-           )
+        DraftConfig(
+          categoryId = cfg.cmd.categoryId,
+          activePresetId = None,
+          activeComponentKey = comps.headOption.map(_.key).getOrElse(ComponentKey.Main),
+          components = comps,
+          specs = cfg.cmd.specs,
+          speed = cfg.speed,
+          artworks = cfg.artworks
+        )
+      )
       _ <- productionNote.set(cfg.productionNote.getOrElse(""))
-      _ <- artworkUploadIssues.set(Map.empty)
       _ <- cartFeedback.set(CartFeedback.Idle)
       _ <- lineMode.set(Some(mode))
-      _ <- recompute
     yield ()
 
   /** Stops editing / copying a cart line. The draft keeps its configuration but lets go of the line's artworks and
@@ -171,8 +187,9 @@ final class ConfiguratorController(
   def setDisplayCurrency(cur: Currency): Unit < Async =
     for
       prev <- displayCurrency.get
-      _ <- if prev == cur then Kyo.unit
-           else displayCurrency.set(cur).andThen(recompute)
+      _    <-
+        if prev == cur then Kyo.unit
+        else displayCurrency.set(cur)
     yield ()
 
   def toggleDock: Unit < Async = dockExpanded.updateAndGet(!_).unit
@@ -183,7 +200,7 @@ final class ConfiguratorController(
   def runAddToCart(action: => Boolean < Async): Unit < Async =
     cartFeedback.get.flatMap {
       case CartFeedback.Adding => Kyo.unit
-      case _ =>
+      case _                   =>
         for
           _  <- cartFeedback.set(CartFeedback.Adding)
           ok <- action
@@ -217,7 +234,7 @@ final class ConfiguratorController(
               .getOrElse(d)
           case Some(cat) =>
             val updatedComps = d.components.map { comp =>
-              val tplOpt = cat.templateFor(comp.key)
+              val tplOpt    = cat.templateFor(comp.key)
               val nextMatId =
                 if next.materials.get(comp.materialId).exists(_.enabled) then comp.materialId
                 else
@@ -237,18 +254,17 @@ final class ConfiguratorController(
               val nextFinishes = comp.finishes.filter(f => next.finishes.get(f.finishId).exists(_.enabled))
               comp.copy(materialId = nextMatId, printingMethodId = nextPmId, finishes = nextFinishes)
             }
-            val nextPreset = d.activePresetId.filter(pid =>
-              cat.presets.find(_.id == pid).exists(ConfiguratorController.isPresetAvailable(_, next))
-            )
+            val nextPreset = d.activePresetId
+              .filter(pid => cat.presets.find(_.id == pid).exists(ConfiguratorController.isPresetAvailable(_, next)))
             d.copy(activePresetId = nextPreset, components = updatedComps)
       _ <- if adjusted != d then draft.set(adjusted) else Kyo.unit
-      _ <- recompute
+      _ <- catalogRevision.updateAndGet(_ + 1).unit
     yield ()
 
   def selectCategory(catId: CategoryId): Unit < Async =
     catalogRef.get.flatMap { catalog =>
       catalog.categories.get(catId).filter(_.enabled) match
-        case None => Kyo.unit
+        case None      => Kyo.unit
         case Some(cat) =>
           startOver(ConfiguratorController.initialDraftForCategory(cat, catalog))
     }
@@ -256,10 +272,10 @@ final class ConfiguratorController(
   def applyPreset(catId: CategoryId, presetId: PresetId): Unit < Async =
     catalogRef.get.flatMap { catalog =>
       catalog.categories.get(catId).filter(_.enabled) match
-        case None => Kyo.unit
+        case None      => Kyo.unit
         case Some(cat) =>
           cat.presets.find(p => p.id == presetId && ConfiguratorController.isPresetAvailable(p, catalog)) match
-            case None => selectCategory(catId)
+            case None         => selectCategory(catId)
             case Some(preset) =>
               startOver(ConfiguratorController.draftFromPreset(cat, preset))
     }
@@ -271,20 +287,18 @@ final class ConfiguratorController(
     draft.updateAndGet { cur =>
       val keys = next.components.map(_.key).toSet
       next.copy(artworks = cur.artworks.filter((k, _) => keys(k)), designs = cur.designs.filter((k, _) => keys(k)))
-    }.unit.andThen(recompute)
+    }.unit
 
   def selectComponentTab(key: ComponentKey): Unit < Sync =
     draft.updateAndGet(_.copy(activeComponentKey = key)).unit
 
   def updateComponent(key: ComponentKey)(f: DraftComponent => DraftComponent): Unit < Async =
-    for
-      _ <- draft.updateAndGet { d =>
-             d.copy(
-               activePresetId = None,
-               components = d.components.map(c => if c.key == key then f(c) else c),
-             )
-           }
-      _ <- recompute
+    for _ <- draft.updateAndGet { d =>
+        d.copy(
+          activePresetId = None,
+          components = d.components.map(c => if c.key == key then f(c) else c)
+        )
+      }
     yield ()
 
   def updateMaterial(key: ComponentKey, materialId: MaterialId): Unit < Async =
@@ -314,8 +328,8 @@ final class ConfiguratorController(
         c.copy(finishes = c.finishes.filterNot(_.finishId == finish.id))
       else
         val defaultSide = finish.sidePolicy match
-          case FinishSidePolicy.NotApplicable      => None
-          case FinishSidePolicy.Fixed(s)           => Some(s)
+          case FinishSidePolicy.NotApplicable       => None
+          case FinishSidePolicy.Fixed(s)            => Some(s)
           case FinishSidePolicy.Selectable(_, defS) => Some(defS)
         val defaultParams = ConfiguratorController.defaultParamsFor(finish.paramSchema)
         c.copy(finishes = c.finishes :+ FinishSelection(finish.id, defaultSide, defaultParams))
@@ -332,26 +346,15 @@ final class ConfiguratorController(
     }
 
   def updateSpecs(f: ProductSpecs => ProductSpecs): Unit < Async =
-    for
-      _ <- draft.updateAndGet(d => d.copy(activePresetId = None, specs = f(d.specs)))
-      _ <- recompute
+    for _ <- draft.updateAndGet(d => d.copy(activePresetId = None, specs = f(d.specs)))
     yield ()
 
   def updateSpeed(speed: ManufacturingSpeed): Unit < Async =
-    for
-      _ <- draft.updateAndGet(_.copy(speed = speed))
-      _ <- recompute
+    for _ <- draft.updateAndGet(_.copy(speed = speed))
     yield ()
 
   def openPriceMatrix: Unit < Async =
-    for
-      _   <- priceMatrixOpen.set(true)
-      d   <- draft.get
-      cur <- displayCurrency.get
-      tok <- sessionToken.current
-      cmd <- buildConfigureCmd(d)
-      _   <- refreshPriceMatrix(d, cmd, cur, tok)
-    yield ()
+    priceMatrixOpen.set(true)
 
   def closePriceMatrix: Unit < Sync =
     priceMatrixOpen.set(false)
@@ -360,80 +363,61 @@ final class ConfiguratorController(
     for
       _ <- priceMatrixOpen.set(false)
       _ <- draft.updateAndGet(d => d.copy(activePresetId = None, specs = d.specs.copy(quantity = qty), speed = speed))
-      _ <- recompute
     yield ()
 
-  def uploadDraftArtwork(
-      key: ComponentKey,
-      file: BrowserPickedFile,
-  ): Option[ArtworkSubmissionView] < Async =
-    draft.get.flatMap { d =>
-      val payload = ArtworkComponents.toUploadPayload(file, d.specs.dimensions.finishedBoundingBox, d.specs.binding.map(_.totalPages))
-      replaceDraftArtwork(key, payload)(cur => cur.copy(designs = cur.designs - key))
-    }
-
-  /** Attaches a Visual Editor design as the component's draft artwork (replacing any previous file). */
-  def attachDesignArtwork(key: ComponentKey, design: DesignArtwork): Option[ArtworkSubmissionView] < Async =
-    draft.get.flatMap { d =>
-      val expectedPages = d.specs.binding.map(_.totalPages)
-      val safeName      = design.name.trim.filter(c => c.isLetterOrDigit || c == ' ' || c == '_' || c == '.' || c == '-').take(60)
-      val payload = ArtworkUploadPayload(
-        fileName = NonEmptyString.unsafe(s"${if safeName.isEmpty then "design" else safeName}.design.svg"),
-        mimeType = NonEmptyString.unsafe("image/svg+xml"),
-        sizeBytes = design.proofDataUrl.length.toLong.max(1L),
-        downloadUrl = NonEmptyString(design.proofDataUrl).toOption,
-        previewUrl = NonEmptyString(design.proofDataUrl).toOption,
-        resolutionDpi = design.minimumDpi.getOrElse(300).max(72).min(1200),
-        bleedMm = math.round(design.bleedMm).toInt,
-        // Browser designs are sRGB; the server PDF pipeline converts to the press CMYK profile.
-        colorSpace = ColorSpace.RGB,
-        pageCount = expectedPages.map(_ => design.pageCount),
-        fontsEmbedded = true,
-        trimSizeOverride = Some(design.trimSize),
-      )
-      replaceDraftArtwork(key, payload)(cur => cur.copy(designs = cur.designs.updated(key, design.designId)))
-    }
-
-  /** Uploads `payload` as the component's draft artwork (owned by the session's shopper), discarding the previous
-    * draft. Records the rejection reason on failure. Needs a session: the embeddable calculator has none and
-    * never offers uploads.
+  /** Claims finished upload `upload` (of `file`) as the slot's draft artwork, replacing the component's previous
+    * draft. Needs a session: the embeddable calculator has none and never offers uploads.
     */
-  private def replaceDraftArtwork(key: ComponentKey, payload: ArtworkUploadPayload)(
-      updateDesigns: DraftConfig => DraftConfig
-  ): Option[ArtworkSubmissionView] < Async =
+  def claimDraftArtwork(
+      slot: DraftArtworkSlot,
+      file: BrowserPickedFile,
+      upload: UploadId
+  ): Unit < (Async & Abort[UploadIssue]) =
     for
       d   <- draft.get
       tok <- sessionToken.current
-      res <- Abort.run[StorefrontError] {
-               for
-                 t    <- tok.orFail(StorefrontError.IdentityFailure(IdentityError.SessionNotFound))
-                 _    <- Kyo.foreachDiscard(d.artworks.get(key).toList)(prev => Abort.run[StorefrontError](client.deleteDraftArtwork(t, prev.id)).unit)
-                 view <- client.uploadDraftArtwork(t, key, d.specs.dimensions.finishedBoundingBox, d.specs.binding.map(_.totalPages), payload)
-               yield view
-             }
-      out <- res match
-               case Result.Success(view) =>
-                 artworkUploadIssues.updateAndGet(_ - key)
-                   .andThen(draft.updateAndGet(cur => updateDesigns(cur.copy(artworks = cur.artworks.updated(key, view)))))
-                   .map(_ => Some(view))
-               case other =>
-                 artworkUploadIssues.updateAndGet(_.updated(key, ArtworkUploadIssue.from(other.failure.toOption))).map(_ => None)
-    yield out
+      t   <- tok.orFail(UploadIssue.SignInRequired)
+      trim    = d.specs.dimensions.finishedBoundingBox
+      pages   = d.specs.binding.map(_.totalPages)
+      payload = slot.design match
+        case None         => ArtworkComponents.toUploadPayload(file, upload, trim, pages)
+        case Some(design) =>
+          ArtworkUploadPayload(
+            file = FileUpload(upload, None),
+            resolutionDpi = design.minimumDpi.getOrElse(300).max(72).min(1200),
+            bleedMm = math.round(design.bleedMm).toInt,
+            // Browser designs are sRGB; the server PDF pipeline converts to the press CMYK profile.
+            colorSpace = ColorSpace.RGB,
+            pageCount = pages.map(_ => design.pageCount),
+            fontsEmbedded = true,
+            trimSizeOverride = Some(design.trimSize),
+            designId = Option.when(design.syncedToServer)(design.designId)
+          )
+      _ <- Kyo.foreachDiscard(d.artworks.get(slot.key).toList)(prev =>
+        Abort.run[StorefrontError](client.deleteDraftArtwork(t, prev.id)).unit
+      )
+      view <- client.uploadDraftArtwork(t, slot.key, trim, pages, payload).mapAbort(UploadIssue.fromStorefront)
+      _    <- draft.updateAndGet { cur =>
+        val designs = slot.design.fold(cur.designs - slot.key)(dz => cur.designs.updated(slot.key, dz.designId))
+        cur.copy(artworks = cur.artworks.updated(slot.key, view), designs = designs)
+      }.unit
+    yield ()
 
   def removeDraftArtwork(key: ComponentKey): Unit < Async =
     for
       d   <- draft.get
       tok <- sessionToken.current
       _   <- Kyo.foreachDiscard(d.artworks.get(key).zip(tok).toList) { case (existing, t) =>
-               Abort.run[StorefrontError](client.deleteDraftArtwork(t, existing.id)).unit
-             }
+        Abort.run[StorefrontError](client.deleteDraftArtwork(t, existing.id)).unit
+      }
       _ <- draft.updateAndGet(cur => cur.copy(artworks = cur.artworks - key, designs = cur.designs - key)).unit
-      _ <- artworkUploadIssues.updateAndGet(_ - key).unit
     yield ()
 
   /** Hands the draft's artworks and note off (to a cart line or a quick order) and ends any cart-line mode. */
   def clearDraftArtworks: Unit < Sync =
-    draft.updateAndGet(_.copy(artworks = Map.empty, designs = Map.empty)).unit
+    draft
+      .updateAndGet(_.copy(artworks = Map.empty, designs = Map.empty))
+      .unit
       .andThen(productionNote.set(""))
       .andThen(lineMode.set(None))
 
@@ -446,160 +430,209 @@ final class ConfiguratorController(
       catalog <- catalogRef.get
       seq     <- seqRef.updateAndGet(_ + 1)
     yield
-      val nonEmptyComps = NonEmptyChunk.fromIterableOption(
-        d.components.map { c =>
-          ComponentSelection(
-            key = c.key,
-            materialId = c.materialId,
-            printingMethodId = c.printingMethodId,
-            inkConfiguration = c.inkConfiguration,
-            finishes = c.finishes,
-          )
-        }
-      ).getOrElse(
-        NonEmptyChunk.single(
-          ComponentSelection(
-            ComponentKey.Main,
-            catalog.materials.values.find(_.enabled).map(_.id).getOrElse(catalog.materials.keys.head),
+      val nonEmptyComps = NonEmptyChunk
+        .fromIterableOption(
+          d.components.map { c =>
+            ComponentSelection(
+              key = c.key,
+              materialId = c.materialId,
+              printingMethodId = c.printingMethodId,
+              inkConfiguration = c.inkConfiguration,
+              finishes = c.finishes
+            )
+          }
+        )
+        .getOrElse(
+          NonEmptyChunk.single(
+            ComponentSelection(
+              ComponentKey.Main,
+              catalog.materials.values.find(_.enabled).map(_.id).getOrElse(catalog.materials.keys.head)
+            )
           )
         )
-      )
       ConfigureProductCmd(
         configurationId = ConfigurationId.unsafe(s"cfg-ui-$seq"),
         categoryId = d.categoryId,
         components = nonEmptyComps,
-        specs = d.specs,
+        specs = d.specs
       )
 
-  /** Refreshes compatible finishes, parameter limits, and live dual-price quote via the storefront facade. */
-  def recompute: Unit < Async =
+  /** Starts the loads that follow the draft for as long as the enclosing `Scope` lives:
+    *   - the live quote (with compatible finishes & parameter limits) re-prices on every change of the draft's pricing
+    *     inputs, currency, session, language or catalog — a change interrupts the quote still in flight;
+    *   - the price matrix loads while its popup is open, keyed by everything but the quantity & speed it picks.
+    */
+  private def startLoaders(using Frame): Unit < (Sync & Scope) =
+    val pricing  = draft.map(d => (d.categoryId, d.components, d.specs, d.speed))
+    val quoteKey =
+      pricing
+        .combineLatest(displayCurrency)
+        .combineLatest(sessionToken)
+        .combineLatest(i18n.language)
+        .combineLatest(catalogRevision)
+        .map { case (((((catId, comps, specs, speed), cur), tok), lang), rev) =>
+          ConfiguratorController.QuoteKey(catId, comps, specs, speed, cur, tok, lang, rev)
+        }
+    val matrixKey =
+      priceMatrixOpen
+        .combineLatest(pricing)
+        .combineLatest(displayCurrency)
+        .combineLatest(sessionToken)
+        .combineLatest(catalogRevision)
+        .mapDistinct { case ((((open, (catId, comps, specs, _)), cur), tok), rev) =>
+          Option.when(open)(
+            ConfiguratorController.MatrixCacheKey(catId, comps, specs.copy(quantity = Quantity.one), cur, tok, rev)
+          )
+        }
     for
-      d     <- draft.get
-      cur   <- displayCurrency.get
-      tok   <- sessionToken.current
-      lang  <- i18n.currentLanguage
-      _     <- refreshComponentCapabilities(d)
-      // Prune finishes that became incompatible after material/method change
-      finMap <- compatibleFinishesMap.get
-      pruned = d.copy(
-                 components = d.components.map { c =>
-                   val allowed = finMap.getOrElse(c.key, Nil).map(_.id).toSet
-                   c.copy(finishes = c.finishes.filter(f => allowed.contains(f.finishId)))
-                 }
-               )
-      _     <- if pruned.components != d.components then draft.set(pruned) else Kyo.unit
-      cmd   <- buildConfigureCmd(pruned)
-      res   <- Abort.run[StorefrontError](
-                 client.configureAndQuote(
-                   cmd = cmd,
-                   currency = cur,
-                   speed = pruned.speed,
-                   sessionToken = tok,
-                   promoCode = None,
-                   lang = lang,
-                 )
-               )
-      _     <- res match
-                 case Result.Success(quoted) => quoteStatus.set(QuoteStatus.Ready(quoted))
-                 case Result.Failure(err)    => quoteStatus.set(QuoteStatus.Failed(err))
-                 case Result.Panic(ex)       =>
-                   quoteStatus.set(
-                     QuoteStatus.Failed(
-                       StorefrontError.CatalogFailure(
-                         CatalogError.RuleViolation(
-                           RuleId.unsafe("ui-runtime"),
-                           LocalizedString(Option(ex.getMessage).getOrElse("Unexpected error")),
-                         )
-                       )
-                     )
-                   )
-      matOpen <- priceMatrixOpen.get
-      _       <- if matOpen then refreshPriceMatrix(pruned, cmd, cur, tok) else Kyo.unit
+      _ <- loaders.latest(quoteKey)(loadQuote)
+      _ <- loaders.observe(matrixKey) {
+        case None      => Kyo.unit
+        case Some(key) => showPriceMatrix(key)
+      }
     yield ()
 
-  private def refreshPriceMatrix(
-      d: DraftConfig,
-      cmd: ConfigureProductCmd,
-      cur: Currency,
-      tok: Option[SessionToken],
-  ): Unit < Async =
-    val key = ConfiguratorController.MatrixCacheKey(
-      categoryId = d.categoryId,
-      components = d.components,
-      specsWithoutQty = d.specs.copy(quantity = Quantity.one),
-      currency = cur,
-      sessionToken = tok,
-    )
+  /** Refreshes compatible finishes and parameter limits, prunes finishes that became incompatible, then prices it. */
+  private def loadQuote(key: ConfiguratorController.QuoteKey): Unit < Async =
     for
-      prevKey <- matrixKeyRef.get
-      curMat  <- priceMatrix.get
-      needsRefresh = !prevKey.contains(key) || (curMat match { case PriceMatrixStatus.Ready(_) => false; case _ => true })
-      _ <- if !needsRefresh then Kyo.unit
-           else
-             for
-               catalog <- catalogRef.get
-               anchorQty = catalog.categories
-                             .get(d.categoryId)
-                             .flatMap(_.presets.find(ConfiguratorController.isPresetAvailable(_, catalog)))
-                             .map(_.defaultSpecs.quantity.value)
-                             .getOrElse(100)
-               tiers   = PriceMatrixTiers.forAnchor(anchorQty)
-               _      <- matrixKeyRef.set(Some(key))
-               _      <- priceMatrix.set(PriceMatrixStatus.Loading)
-               matRes <- Abort.run[StorefrontError](client.quotePriceMatrix(cmd, tiers, cur, tok, promoCode = None))
-               latest <- matrixKeyRef.get
-               _      <-
-                 if latest.contains(key) then
-                   matRes match
-                     case Result.Success(m)   => priceMatrix.set(PriceMatrixStatus.Ready(m))
-                     case Result.Failure(err) => priceMatrix.set(PriceMatrixStatus.Failed(err))
-                     case Result.Panic(ex) =>
-                       priceMatrix.set(
-                         PriceMatrixStatus.Failed(
-                           StorefrontError.CatalogFailure(
-                             CatalogError.RuleViolation(
-                               RuleId.unsafe("price-matrix"),
-                               LocalizedString(Option(ex.getMessage).getOrElse("Unexpected error")),
-                             )
-                           )
-                         )
-                       )
-                 else Kyo.unit
-             yield ()
+      d0 <- draft.get
+      d = d0.copy(categoryId = key.categoryId, components = key.components, specs = key.specs, speed = key.speed)
+      caps <- loadComponentCapabilities(d)
+      _    <- compatibleFinishesMap.set(caps.finishes).andThen(finishLimitsMap.set(caps.limits))
+      pruned = d.components.map { c =>
+        val allowed = caps.finishes.getOrElse(c.key, Nil).map(_.id).toSet
+        c.copy(finishes = c.finishes.filter(f => allowed.contains(f.finishId)))
+      }
+      // Pruning changes the draft, which supersedes this load: the pruned draft is priced by the next one.
+      _ <-
+        if pruned != d.components then
+          draft.updateAndGet(now => if now.components == d.components then now.copy(components = pruned) else now).unit
+        else
+          for
+            cmd <- buildConfigureCmd(d)
+            res <- Abort.run[StorefrontError](
+              client.configureAndQuote(
+                cmd = cmd,
+                currency = key.currency,
+                speed = d.speed,
+                sessionToken = key.sessionToken,
+                promoCode = None,
+                lang = key.language
+              )
+            )
+            _ <- quoteStatus.set(ConfiguratorController.quoteStatusOf(res, "ui-runtime"))
+          yield ()
     yield ()
 
-  private def refreshComponentCapabilities(d: DraftConfig): Unit < Async =
+  /** Shows the matrix for `key`: kept when it is already loaded, otherwise (re)loaded in the observer's scope. */
+  private def showPriceMatrix(key: ConfiguratorController.MatrixCacheKey)(using Frame): Unit < (Async & Scope) =
     for
-      entries <- Kyo.foreach(d.components) { comp =>
-                   val selectedIds = comp.finishes.map(_.finishId).toSet
-                   for
-                     finRes <- Abort.run[StorefrontError](
-                                 client.compatibleFinishes(
-                                   categoryId = d.categoryId,
-                                   componentKey = comp.key,
-                                   materialId = comp.materialId,
-                                   printingMethodId = comp.printingMethodId,
-                                   alreadySelectedFinishIds = selectedIds,
-                                 )
-                               )
-                     limRes <- Abort.run[StorefrontError](
-                                 client.finishParameterLimits(
-                                   categoryId = d.categoryId,
-                                   componentKey = comp.key,
-                                   materialId = comp.materialId,
-                                   printingMethodId = comp.printingMethodId,
-                                 )
-                               )
-                   yield (
-                     comp.key -> finRes.getOrElse(Nil),
-                     comp.key -> limRes.getOrElse(Map.empty),
-                   )
-                 }
-      _ <- compatibleFinishesMap.set(entries.map(_._1).toMap)
-      _ <- finishLimitsMap.set(entries.map(_._2).toMap)
+      shown <- matrixKeyRef.get
+      cur   <- priceMatrix.get
+      ready = cur match
+        case PriceMatrixStatus.Ready(_) => shown.contains(key)
+        case _                          => false
+      _ <-
+        if ready then Kyo.unit
+        else
+          matrixKeyRef
+            .set(Some(key))
+            .andThen(priceMatrix.set(PriceMatrixStatus.Loading))
+            .andThen(loaders.fork(loadPriceMatrix(key)))
     yield ()
+
+  private def loadPriceMatrix(key: ConfiguratorController.MatrixCacheKey): Unit < Async =
+    for
+      catalog <- catalogRef.get
+      anchorQty = catalog.categories
+        .get(key.categoryId)
+        .flatMap(_.presets.find(ConfiguratorController.isPresetAvailable(_, catalog)))
+        .map(_.defaultSpecs.quantity.value)
+        .getOrElse(100)
+      d   <- draft.get
+      cmd <- buildConfigureCmd(
+        d.copy(categoryId = key.categoryId, components = key.components, specs = key.specsWithoutQty)
+      )
+      matRes <- Abort.run[StorefrontError](
+        client.quotePriceMatrix(
+          cmd,
+          PriceMatrixTiers.forAnchor(anchorQty),
+          key.currency,
+          key.sessionToken,
+          promoCode = None
+        )
+      )
+      _ <- priceMatrix.set(ConfiguratorController.matrixStatusOf(matRes, "price-matrix"))
+    yield ()
+
+  private def loadComponentCapabilities(d: DraftConfig): ConfiguratorController.Capabilities < Async =
+    for entries <- Kyo.foreach(d.components) { comp =>
+        val selectedIds = comp.finishes.map(_.finishId).toSet
+        for
+          finRes <- Abort.run[StorefrontError](
+            client.compatibleFinishes(
+              categoryId = d.categoryId,
+              componentKey = comp.key,
+              materialId = comp.materialId,
+              printingMethodId = comp.printingMethodId,
+              alreadySelectedFinishIds = selectedIds
+            )
+          )
+          limRes <- Abort.run[StorefrontError](
+            client.finishParameterLimits(
+              categoryId = d.categoryId,
+              componentKey = comp.key,
+              materialId = comp.materialId,
+              printingMethodId = comp.printingMethodId
+            )
+          )
+        yield (
+          comp.key -> finRes.getOrElse(Nil),
+          comp.key -> limRes.getOrElse(Map.empty)
+        )
+      }
+    yield ConfiguratorController.Capabilities(entries.map(_._1).toMap, entries.map(_._2).toMap)
 
 object ConfiguratorController:
+
+  /** Everything the live quote depends on (the draft's pricing inputs and the pricing context). */
+  final case class QuoteKey(
+      categoryId: CategoryId,
+      components: List[DraftComponent],
+      specs: ProductSpecs,
+      speed: ManufacturingSpeed,
+      currency: Currency,
+      sessionToken: Option[SessionToken],
+      language: Language,
+      catalogRevision: Int
+  )
+
+  private final case class Capabilities(
+      finishes: Map[ComponentKey, List[Finish]],
+      limits: Map[ComponentKey, Map[FinishType, BigDecimal]]
+  )
+
+  private def runtimeFailure(ruleId: String, ex: Throwable): StorefrontError =
+    StorefrontError.CatalogFailure(
+      CatalogError.RuleViolation(
+        RuleId.unsafe(ruleId),
+        LocalizedString(Option(ex.getMessage).getOrElse("Unexpected error"))
+      )
+    )
+
+  /** A quote call's outcome as a status (a panic becomes a failure tagged `ruleId`, never a lost error). */
+  def quoteStatusOf(res: Result[StorefrontError, ProductBuilderQuoteResult], ruleId: String): QuoteStatus =
+    res match
+      case Result.Success(q)   => QuoteStatus.Ready(q)
+      case Result.Failure(err) => QuoteStatus.Failed(err)
+      case Result.Panic(ex)    => QuoteStatus.Failed(runtimeFailure(ruleId, ex))
+
+  /** A price-matrix call's outcome as a status (a panic becomes a failure tagged `ruleId`). */
+  def matrixStatusOf(res: Result[StorefrontError, PriceMatrix], ruleId: String): PriceMatrixStatus =
+    res match
+      case Result.Success(m)   => PriceMatrixStatus.Ready(m)
+      case Result.Failure(err) => PriceMatrixStatus.Failed(err)
+      case Result.Panic(ex)    => PriceMatrixStatus.Failed(runtimeFailure(ruleId, ex))
 
   /** Cache key for the price matrix (everything except selected quantity & speed). */
   final case class MatrixCacheKey(
@@ -608,6 +641,7 @@ object ConfiguratorController:
       specsWithoutQty: ProductSpecs,
       currency: Currency,
       sessionToken: Option[SessionToken],
+      catalogRevision: Int
   )
 
   /** How long the add-to-cart button shows its "Added ✓" state. */
@@ -636,7 +670,9 @@ object ConfiguratorController:
       sessionToken: Signal[Option[SessionToken]],
       initialCategoryId: Option[CategoryId] = None,
       initialPresetId: Option[PresetId] = None,
-  ): ConfiguratorController < Async =
+      /** Shared with the host's own loads so one `settled` covers both; a fresh registry when absent. */
+      loaders: Maybe[Loaders] = Absent
+  )(using Frame): ConfiguratorController < (Async & Scope) =
     val defaultCat =
       initialCategoryId
         .flatMap(catalog.categories.get)
@@ -651,46 +687,48 @@ object ConfiguratorController:
       .getOrElse(initialDraftForCategory(defaultCat, catalog))
 
     for
-      catalogRef <- Signal.initRef(catalog)
-      initCur    <- currency.current
-      dispCurRef <- Signal.initRef[Currency](if initCur == Currency.EUR then Currency.EUR else Currency.CZK)
-      draftRef   <- Signal.initRef(initDraft)
-      quoteRef   <- Signal.initRef[QuoteStatus](QuoteStatus.Loading)
-      matrixRef  <- Signal.initRef[PriceMatrixStatus](PriceMatrixStatus.Loading)
-      matOpenRef <- Signal.initRef(false)
-      matKeyRef  <- Signal.initRef[Option[MatrixCacheKey]](None)
-      finMapRef  <- Signal.initRef(Map.empty[ComponentKey, List[Finish]])
-      limMapRef  <- Signal.initRef(Map.empty[ComponentKey, Map[FinishType, BigDecimal]])
-      seqRef     <- Signal.initRef(0L)
-      matPicker  <- mpbuilder.ui.components.ComboBox.Handle.make
-      dockRef    <- Signal.initRef(false)
+      catalogRef  <- Signal.initRef(catalog)
+      initCur     <- currency.current
+      dispCurRef  <- Signal.initRef[Currency](if initCur == Currency.EUR then Currency.EUR else Currency.CZK)
+      draftRef    <- Signal.initRef(initDraft)
+      quoteRef    <- Signal.initRef[QuoteStatus](QuoteStatus.Loading)
+      matrixRef   <- Signal.initRef[PriceMatrixStatus](PriceMatrixStatus.Loading)
+      matOpenRef  <- Signal.initRef(false)
+      matKeyRef   <- Signal.initRef[Option[MatrixCacheKey]](None)
+      finMapRef   <- Signal.initRef(Map.empty[ComponentKey, List[Finish]])
+      limMapRef   <- Signal.initRef(Map.empty[ComponentKey, Map[FinishType, BigDecimal]])
+      seqRef      <- Signal.initRef(0L)
+      matPicker   <- mpbuilder.ui.components.ComboBox.Handle.make
+      dockRef     <- Signal.initRef(false)
       feedbackRef <- Signal.initRef[CartFeedback](CartFeedback.Idle)
       noteRef     <- Signal.initRef("")
-      issuesRef   <- Signal.initRef(Map.empty[ComponentKey, ArtworkUploadIssue])
       lineModeRef <- Signal.initRef[Option[CartLineMode]](None)
-      ctrl        = new ConfiguratorController(
-                      client,
-                      catalogRef,
-                      i18n,
-                      currency,
-                      dispCurRef,
-                      sessionToken,
-                      draftRef,
-                      quoteRef,
-                      matrixRef,
-                      matOpenRef,
-                      matKeyRef,
-                      finMapRef,
-                      limMapRef,
-                      seqRef,
-                      matPicker,
-                      dockRef,
-                      feedbackRef,
-                      noteRef,
-                      issuesRef,
-                      lineModeRef,
-                    )
-      _          <- ctrl.recompute
+      catRevRef   <- Signal.initRef(0)
+      lds         <- loaders.fold(Loaders.init)(l => Kyo.lift(l))
+      ctrl = new ConfiguratorController(
+        client,
+        catalogRef,
+        i18n,
+        currency,
+        dispCurRef,
+        sessionToken,
+        draftRef,
+        quoteRef,
+        matrixRef,
+        matOpenRef,
+        matKeyRef,
+        finMapRef,
+        limMapRef,
+        seqRef,
+        matPicker,
+        dockRef,
+        feedbackRef,
+        noteRef,
+        lineModeRef,
+        catRevRef,
+        lds
+      )
+      _ <- ctrl.startLoaders
     yield ctrl
 
   def draftFromPreset(cat: ProductCategory, preset: CategoryPreset): DraftConfig =
@@ -700,7 +738,7 @@ object ConfiguratorController:
         materialId = cp.materialId,
         printingMethodId = cp.printingMethodId,
         inkConfiguration = cp.inkConfiguration,
-        finishes = cp.finishes,
+        finishes = cp.finishes
       )
     }
     DraftConfig(
@@ -709,13 +747,13 @@ object ConfiguratorController:
       activeComponentKey = comps.headOption.map(_.key).getOrElse(ComponentKey.Main),
       components = comps,
       specs = preset.defaultSpecs,
-      speed = ManufacturingSpeed.Standard,
+      speed = ManufacturingSpeed.Standard
     )
 
   def initialDraftForCategory(cat: ProductCategory, catalog: ProductCatalog): DraftConfig =
     cat.presets.find(isPresetAvailable(_, catalog)) match
       case Some(preset) => draftFromPreset(cat, preset)
-      case None =>
+      case None         =>
         val comps = cat.components.toList.map { tpl =>
           val matId = tpl.allowedMaterialIds
             .find(id => catalog.materials.get(id).exists(_.enabled))
@@ -748,13 +786,13 @@ object ConfiguratorController:
             dimensions = dims,
             quantity = Quantity.unsafe(100),
             orientation = if cat.specRequirements.requiresOrientation then Some(Orientation.Portrait) else None,
-            binding = bindingOpt,
+            binding = bindingOpt
           ),
-          speed = ManufacturingSpeed.Standard,
+          speed = ManufacturingSpeed.Standard
         )
 
   def defaultParamsFor(schema: FinishParamSchema): Option[FinishParams] = schema match
-    case FinishParamSchema.NoParams => None
+    case FinishParamSchema.NoParams                            => None
     case FinishParamSchema.RoundCornersSchema(counts, minR, _) =>
       Some(FinishParams.RoundCorners(counts.toList.sorted.lastOption.getOrElse(4), math.max(minR, 3)))
     case FinishParamSchema.FoilColorSchema(colors) =>

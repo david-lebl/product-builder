@@ -23,7 +23,7 @@ object AresHttp:
 final class AresCompanyRegistry(
     http: AresHttp = AresHttp.default,
     baseUrl: String = AresCompanyRegistry.DefaultBaseUrl,
-    timeout: Duration = 5.seconds,
+    timeout: Duration = 5.seconds
 ) extends CompanyRegistry:
 
   private val root = baseUrl.stripSuffix("/")
@@ -32,9 +32,9 @@ final class AresCompanyRegistry(
     val call = Abort.run[Timeout](Async.timeout(timeout)(http.get(s"$root/ekonomicke-subjekty/${ico.value}")))
     Abort.run[CompanyLookupError](call).map {
       case Result.Success(Result.Success(resp)) => interpret(ico, resp)
-      case Result.Success(_)                    => Abort.fail(CompanyLookupError.RegistryUnavailable("ARES did not answer in time"))
-      case Result.Failure(err)                  => Abort.fail(err)
-      case Result.Panic(ex) =>
+      case Result.Success(_)   => Abort.fail(CompanyLookupError.RegistryUnavailable("ARES did not answer in time"))
+      case Result.Failure(err) => Abort.fail(err)
+      case Result.Panic(ex)    =>
         Abort.fail(CompanyLookupError.RegistryUnavailable(Option(ex.getMessage).getOrElse(ex.getClass.getSimpleName)))
     }
 
@@ -43,9 +43,9 @@ final class AresCompanyRegistry(
       case 200 =>
         AresMapping.decode(resp.body) match
           case Right(company) => company
-          case Left(reason)   => Abort.fail(CompanyLookupError.RegistryUnavailable(s"unexpected ARES response: $reason"))
-      case 404 => Abort.fail(CompanyLookupError.NotFound(ico.value))
-      case 400 => Abort.fail(CompanyLookupError.InvalidIdentifier(ico.value, "rejected by ARES"))
+          case Left(reason) => Abort.fail(CompanyLookupError.RegistryUnavailable(s"unexpected ARES response: $reason"))
+      case 404   => Abort.fail(CompanyLookupError.NotFound(ico.value))
+      case 400   => Abort.fail(CompanyLookupError.InvalidIdentifier(ico.value, "rejected by ARES"))
       case other =>
         Abort.fail(CompanyLookupError.RegistryUnavailable(s"ARES answered HTTP $other"))
 

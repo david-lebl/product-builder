@@ -15,14 +15,14 @@ object TabBar:
   final case class TabItem[T](
       value: T,
       label: String,
-      count: Option[Int] = None,
+      count: Option[Int] = None
   )
 
   def render[T](
       items: List[TabItem[T]],
       active: T,
       onSelect: T => Unit < Async,
-      compact: Boolean = false,
+      compact: Boolean = false
   ): UI =
     val stripCls = if compact then "mp-tabs mp-tabs-sm" else "mp-tabs"
     val baseCls  = if compact then "mp-tab mp-tab-sm" else "mp-tab"
@@ -44,9 +44,9 @@ object TabBar:
                     .fontSize(11.px)
                     .fontWeight(FontWeight.w700)
                     .bg(if isActive then brandSoft else surfaceAlt)
-                    .color(if isActive then brand else inkMuted),
+                    .color(if isActive then brand else inkMuted)
                 )
-              case None => UI.empty,
+              case None => UI.empty
           )
       }*
     )

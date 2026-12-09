@@ -22,7 +22,6 @@ private[views] object CustomerUi:
   def formatAddress(a: Address): String =
     s"${a.street.value}, ${a.postalCode.value} ${a.city.value}, ${a.countryCode.value}"
 
-
   def statusTone(s: CustomerStatus): BadgeTone = s match
     case CustomerStatus.Active          => BadgeTone.Emerald
     case CustomerStatus.PendingApproval => BadgeTone.Amber
@@ -31,13 +30,13 @@ private[views] object CustomerUi:
 
   def statusLabel(s: CustomerStatus, lang: Language): String = (s, lang) match
     case (CustomerStatus.Active, Language.Cs)          => "Aktivní"
-    case (CustomerStatus.Active, _)                   => "Active"
+    case (CustomerStatus.Active, _)                    => "Active"
     case (CustomerStatus.PendingApproval, Language.Cs) => "Čeká na schválení"
-    case (CustomerStatus.PendingApproval, _)          => "Pending approval"
+    case (CustomerStatus.PendingApproval, _)           => "Pending approval"
     case (CustomerStatus.Suspended, Language.Cs)       => "Pozastaven"
-    case (CustomerStatus.Suspended, _)                => "Suspended"
+    case (CustomerStatus.Suspended, _)                 => "Suspended"
     case (CustomerStatus.Deactivated, Language.Cs)     => "Deaktivován"
-    case (CustomerStatus.Deactivated, _)              => "Deactivated"
+    case (CustomerStatus.Deactivated, _)               => "Deactivated"
 
   def segmentLabel(s: CustomerSegment, lang: Language): String = (s, lang) match
     case (CustomerSegment.Business, Language.Cs)   => "Firma"
@@ -48,7 +47,7 @@ private[views] object CustomerUi:
     case (CustomerSegment.Individual, _)           => "Individual"
 
   def termsSummary(t: PaymentTerms, lang: Language): String = t match
-    case PaymentTerms.PrepaidOnly => if lang == Language.Cs then "Platba předem" else "Prepaid only"
+    case PaymentTerms.PrepaidOnly        => if lang == Language.Cs then "Platba předem" else "Prepaid only"
     case PaymentTerms.NetInvoice(d, lim) =>
       val due = if lang == Language.Cs then s"Faktura $d dní" else s"Net $d days"
       s"$due · ${formatMoney(lim.amount, lim.currency, lang)}"
@@ -64,7 +63,7 @@ private[views] object CustomerUi:
       openCount: Int,
       lifetime: List[(Currency, Money)],
       unpaid: List[(Currency, Money)],
-      lastOrder: Option[OrderView],
+      lastOrder: Option[OrderView]
   )
 
   private def isCancelled(o: OrderView): Boolean = o.status match
@@ -83,8 +82,10 @@ private[views] object CustomerUi:
       count = orders.size,
       openCount = live.count(o => !o.status.isTerminal),
       lifetime = sumByCurrency(live),
-      unpaid = sumByCurrency(live.filter(o => o.payment.status != PaymentStatus.Confirmed && o.payment.status != PaymentStatus.Refunded)),
-      lastOrder = orders.maxByOption(_.placedAt),
+      unpaid = sumByCurrency(
+        live.filter(o => o.payment.status != PaymentStatus.Confirmed && o.payment.status != PaymentStatus.Refunded)
+      ),
+      lastOrder = orders.maxByOption(_.placedAt)
     )
 
   def formatAmounts(amounts: List[(Currency, Money)], lang: Language): String =
@@ -107,38 +108,45 @@ private[views] object CustomerUi:
       required: Boolean = false,
       placeholder: String = "",
       kind: FieldKind = FieldKind.Text,
-      hint: Option[String] = None,
+      hint: Option[String] = None
   ): UI =
-    val cls     = if error.isDefined then "mp-input mp-input-invalid" else "mp-input"
-    val invalid = error.isDefined.toString
+    val cls         = if error.isDefined then "mp-input mp-input-invalid" else "mp-input"
+    val invalid     = error.isDefined.toString
     val control: UI = kind match
-      case FieldKind.Email  => emailInput.cssClass(cls).value(value).placeholder(placeholder).aria("invalid", invalid).onInput(onChange)
-      case FieldKind.Phone  => telInput.cssClass(cls).value(value).placeholder(placeholder).aria("invalid", invalid).onInput(onChange)
-      case FieldKind.Number => numberInput.cssClass(cls).value(value).placeholder(placeholder).aria("invalid", invalid).onInput(onChange)
-      case FieldKind.Text   => input.cssClass(cls).value(value).placeholder(placeholder).aria("invalid", invalid).onInput(onChange)
+      case FieldKind.Email =>
+        emailInput.cssClass(cls).value(value).placeholder(placeholder).aria("invalid", invalid).onInput(onChange)
+      case FieldKind.Phone =>
+        telInput.cssClass(cls).value(value).placeholder(placeholder).aria("invalid", invalid).onInput(onChange)
+      case FieldKind.Number =>
+        numberInput.cssClass(cls).value(value).placeholder(placeholder).aria("invalid", invalid).onInput(onChange)
+      case FieldKind.Text =>
+        input.cssClass(cls).value(value).placeholder(placeholder).aria("invalid", invalid).onInput(onChange)
     div.cssClass("mp-field")(
       label(
         lbl,
-        if required then span(" *").cssClass("mp-field-required") else UI.empty,
+        if required then span(" *").cssClass("mp-field-required") else UI.empty
       ).style(smallText.fontWeight(FontWeight.w600).color(inkSecondary)),
       control,
       error match
         case Some(msg) => span(msg).cssClass("mp-field-error")
-        case None      => hint.map(h => span(h).style(smallText)).getOrElse(UI.empty),
+        case None      => hint.map(h => span(h).style(smallText)).getOrElse(UI.empty)
     )
 
   /** Rose summary box listing validation problems after a failed save attempt. */
   def errorSummary(errors: Iterable[String], lang: Language): UI =
     if errors.isEmpty then UI.empty
     else
-      div.cssClass("mp-cust-error-box").role("alert")(
-        div.style(rowXs)(
-          Icons(Icon.AlertTriangle, 15),
-          span(if lang == Language.Cs then "Opravte prosím zvýrazněná pole:" else "Please fix the highlighted fields:")
-            .style(Style.fontWeight(FontWeight.w700)),
-        ),
-        ul.style(Style.margin(0.px).padding(0.px, 0.px, 0.px, 18.px))(errors.toList.distinct.map(e => li(e))*),
-      )
+      div
+        .cssClass("mp-cust-error-box")
+        .role("alert")(
+          div.style(rowXs)(
+            Icons(Icon.AlertTriangle, 15),
+            span(if lang == Language.Cs then "Opravte prosím zvýrazněná pole:"
+            else "Please fix the highlighted fields:")
+              .style(Style.fontWeight(FontWeight.w700))
+          ),
+          ul.style(Style.margin(0.px).padding(0.px, 0.px, 0.px, 18.px))(errors.toList.distinct.map(e => li(e))*)
+        )
 
   // ── Cards ──────────────────────────────────────────────────────────────────
 
@@ -148,11 +156,11 @@ private[views] object CustomerUi:
       div.cssClass("mp-cust-card-head")(
         div.style(rowSm.minWidth(0.px))(
           span(Icons(icon, 15)).cssClass("mp-cust-card-icon"),
-          h3(title).style(Style.margin(0.px).fontSize(14.px).fontWeight(FontWeight.w800).color(ink)),
+          h3(title).style(Style.margin(0.px).fontSize(14.px).fontWeight(FontWeight.w800).color(ink))
         ),
-        div.style(rowXs.flexShrink(0.0).flexWrap(FlexWrap.wrap))(actions),
+        div.style(rowXs.flexShrink(0.0).flexWrap(FlexWrap.wrap))(actions)
       ),
-      UI.fragment(body*),
+      UI.fragment(body*)
     )
 
   /** Small ghost button with a leading icon, used for in-card actions (Edit, Add, Remove...). */
@@ -162,7 +170,7 @@ private[views] object CustomerUi:
   def formActions(saveLabel: UI, cancelLabel: UI, onSave: => Any < Async, onCancel: => Any < Async): UI =
     div.cssClass("mp-cust-form-actions")(
       button.cssClass("mp-btn mp-btn-primary mp-btn-sm").onClick(onSave)(Icons(Icon.Check, 14), saveLabel),
-      button.cssClass("mp-btn mp-btn-ghost mp-btn-sm").onClick(onCancel)(cancelLabel),
+      button.cssClass("mp-btn mp-btn-ghost mp-btn-sm").onClick(onCancel)(cancelLabel)
     )
 
   def emptyHint(text: String): UI = span(text).cssClass("mp-cust-empty")

@@ -7,8 +7,8 @@ import java.time.Instant
 class SharedPrimitivesSpec extends Test[Any]:
 
   private final case class TestEvent(name: String, occurredAt: Instant) extends DomainEvent
-  private final case class OtherEvent(code: Int, occurredAt: Instant)     extends DomainEvent
-  private final case class UnhandledEvent(occurredAt: Instant)            extends DomainEvent
+  private final case class OtherEvent(code: Int, occurredAt: Instant)   extends DomainEvent
+  private final case class UnhandledEvent(occurredAt: Instant)          extends DomainEvent
 
   "SharedPrimitivesSpec" - {
     "Money & Price" - {
@@ -45,7 +45,7 @@ class SharedPrimitivesSpec extends Test[Any]:
 
     "Measurements & Quantities" - {
       "Dimension2D computes exact area, perimeter, rotation, and containment" in {
-        val a4 = Dimension2D.A4 // 210 x 297 mm
+        val a4   = Dimension2D.A4   // 210 x 297 mm
         val sra3 = Dimension2D.SRA3 // 320 x 450 mm
         assert(a4.areaSqM.value == BigDecimal("0.06237"))
         assert(a4.perimeterMeters == BigDecimal("1.014"))
@@ -57,7 +57,7 @@ class SharedPrimitivesSpec extends Test[Any]:
       }
 
       "Dimension3D approximates flat blank footprint" in {
-        val box = Dimension3D(PositiveMm.unsafe(100), PositiveMm.unsafe(50), PositiveMm.unsafe(200))
+        val box   = Dimension3D(PositiveMm.unsafe(100), PositiveMm.unsafe(50), PositiveMm.unsafe(200))
         val blank = box.approximateBlank2D
         assert(blank.width.value == BigDecimal(330))
         assert(blank.height.value == BigDecimal(330))
@@ -83,7 +83,7 @@ class SharedPrimitivesSpec extends Test[Any]:
 
     "CommonTypes & EventBus" - {
       "LocalizedString falls back cleanly to English" in {
-        val ls = LocalizedString("Matte Lamination", "Matná laminace")
+        val ls     = LocalizedString("Matte Lamination", "Matná laminace")
         val enOnly = LocalizedString("UV Varnish")
         assert(ls(Language.Cs) == "Matná laminace")
         assert(ls(Language.En) == "Matte Lamination")
@@ -117,14 +117,14 @@ class SharedPrimitivesSpec extends Test[Any]:
       "EventBus runs only the handlers that declared the event's type (classes and unions)" in {
         val now = Instant.parse("2026-01-15T10:00:00Z")
         for
-          bus    <- EventBus.init
-          seen   <- AtomicRef.init(Chunk.empty[String])
-          _      <- bus.register(EventHandler[TestEvent]("tests")(e => seen.update(_.append(s"tests:${e.name}"))))
-          _      <- bus.register(EventHandler[OtherEvent]("others")(e => seen.update(_.append(s"others:${e.code}"))))
-          _      <- bus.register(EventHandler[TestEvent | OtherEvent]("both") {
-                      case e: TestEvent  => seen.update(_.append(s"both:${e.name}"))
-                      case e: OtherEvent => seen.update(_.append(s"both:${e.code}"))
-                    })
+          bus  <- EventBus.init
+          seen <- AtomicRef.init(Chunk.empty[String])
+          _    <- bus.register(EventHandler[TestEvent]("tests")(e => seen.update(_.append(s"tests:${e.name}"))))
+          _    <- bus.register(EventHandler[OtherEvent]("others")(e => seen.update(_.append(s"others:${e.code}"))))
+          _    <- bus.register(EventHandler[TestEvent | OtherEvent]("both") {
+            case e: TestEvent  => seen.update(_.append(s"both:${e.name}"))
+            case e: OtherEvent => seen.update(_.append(s"both:${e.code}"))
+          })
           _      <- bus.publish(TestEvent("a", now))
           _      <- bus.publish(OtherEvent(7, now))
           _      <- bus.publish(UnhandledEvent(now))
@@ -135,10 +135,14 @@ class SharedPrimitivesSpec extends Test[Any]:
       "EventBus refuses a second handler under a taken name and keeps the first" in {
         val now = Instant.parse("2026-01-15T10:00:00Z")
         for
-          bus    <- EventBus.init
-          seen   <- AtomicRef.init(Chunk.empty[String])
-          first  <- Abort.run(bus.register(EventHandler[TestEvent]("audit")(e => seen.update(_.append(s"first:${e.name}")))))
-          second <- Abort.run(bus.register(EventHandler[OtherEvent]("audit")(e => seen.update(_.append(s"second:${e.code}")))))
+          bus   <- EventBus.init
+          seen  <- AtomicRef.init(Chunk.empty[String])
+          first <- Abort.run(
+            bus.register(EventHandler[TestEvent]("audit")(e => seen.update(_.append(s"first:${e.name}"))))
+          )
+          second <- Abort.run(
+            bus.register(EventHandler[OtherEvent]("audit")(e => seen.update(_.append(s"second:${e.code}"))))
+          )
           _      <- bus.publish(TestEvent("a", now))
           _      <- bus.publish(OtherEvent(7, now))
           result <- seen.get

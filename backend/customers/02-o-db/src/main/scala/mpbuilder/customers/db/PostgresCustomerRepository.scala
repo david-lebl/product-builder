@@ -39,7 +39,7 @@ private[customers] object CustomerRows:
       creditCurrency: Option[Currency],
       tags: Chunk[String],
       defaultShippingIndex: Option[Int],
-      createdAt: Instant,
+      createdAt: Instant
   )
 
   final case class AddressRow(
@@ -47,7 +47,7 @@ private[customers] object CustomerRows:
       street: NonEmptyString,
       city: NonEmptyString,
       postalCode: NonEmptyString,
-      countryCode: NonEmptyString,
+      countryCode: NonEmptyString
   ):
     def toAddress: Address = Address(street, city, postalCode, countryCode)
 
@@ -57,11 +57,16 @@ private[customers] object CustomerRows:
       lastName: NonEmptyString,
       email: EmailAddress,
       phone: Option[NonEmptyString],
-      roleTitle: Option[NonEmptyString],
+      roleTitle: Option[NonEmptyString]
   ):
     def toContact: ContactPerson = ContactPerson(firstName, lastName, email, phone, roleTitle)
 
-  final case class NoteRow(customerId: CustomerId, text: NonEmptyString, authorId: Option[EmployeeId], createdAt: Instant):
+  final case class NoteRow(
+      customerId: CustomerId,
+      text: NonEmptyString,
+      authorId: Option[EmployeeId],
+      createdAt: Instant
+  ):
     def toNote: AccountNote = AccountNote(text, createdAt, authorId)
 
   final case class AuditRow(
@@ -71,13 +76,14 @@ private[customers] object CustomerRows:
       actorKind: String,
       actorRef: Option[String],
       actorName: Option[NonEmptyString],
-      occurredAt: Instant,
+      occurredAt: Instant
   ):
     def toEntry: CustomerAuditEntry =
       val actor = actorKind match
-        case "CustomerSelf" => CustomerActor.CustomerSelf(SqlColumns.decoded("CustomerId", CustomerId(actorRef.get)), actorName.get)
-        case "Employee"     => CustomerActor.Employee(SqlColumns.decoded("EmployeeId", EmployeeId(actorRef.get)), actorName)
-        case _              => CustomerActor.System
+        case "CustomerSelf" =>
+          CustomerActor.CustomerSelf(SqlColumns.decoded("CustomerId", CustomerId(actorRef.get)), actorName.get)
+        case "Employee" => CustomerActor.Employee(SqlColumns.decoded("EmployeeId", EmployeeId(actorRef.get)), actorName)
+        case _          => CustomerActor.System
       CustomerAuditEntry(action, summary, actor, occurredAt)
 
   def actorColumns(a: CustomerActor): (String, Option[String], Option[NonEmptyString]) = a match
@@ -107,11 +113,12 @@ private[customers] final class PostgresCustomerRepository(db: Database) extends 
     for
       addresses <- sql"""SELECT customer_id, street, city, postal_code, country_code FROM customers.shipping_addresses
                          WHERE customer_id = ANY($ids) ORDER BY customer_id, position""".as[AddressRow].run
-      contacts  <- sql"""SELECT customer_id, first_name, last_name, email, phone, role_title FROM customers.additional_contacts
+      contacts <-
+        sql"""SELECT customer_id, first_name, last_name, email, phone, role_title FROM customers.additional_contacts
                          WHERE customer_id = ANY($ids) ORDER BY customer_id, position""".as[ContactRow].run
-      notes     <- sql"""SELECT customer_id, text, author_id, created_at FROM customers.account_notes
+      notes <- sql"""SELECT customer_id, text, author_id, created_at FROM customers.account_notes
                          WHERE customer_id = ANY($ids) ORDER BY customer_id, position""".as[NoteRow].run
-      audit     <- sql"""SELECT customer_id, action, summary, actor_kind, actor_ref, actor_name, occurred_at
+      audit <- sql"""SELECT customer_id, action, summary, actor_kind, actor_ref, actor_name, occurred_at
                          FROM customers.audit_log
                          WHERE customer_id = ANY($ids) ORDER BY customer_id, seq""".as[AuditRow].run
     yield
@@ -124,8 +131,9 @@ private[customers] final class PostgresCustomerRepository(db: Database) extends 
           CompanyProfile(legalName, r.companyRegNo.get, r.companyVatId, r.companyContactPerson.get)
         }
         val terms = r.paymentTerms match
-          case "NetInvoice" => PaymentTerms.NetInvoice(r.creditDueDays.get, Price(r.creditLimit.get, r.creditCurrency.get))
-          case _            => PaymentTerms.PrepaidOnly
+          case "NetInvoice" =>
+            PaymentTerms.NetInvoice(r.creditDueDays.get, Price(r.creditLimit.get, r.creditCurrency.get))
+          case _ => PaymentTerms.PrepaidOnly
         Customer(
           id = r.id,
           segment = r.segment,
@@ -141,7 +149,7 @@ private[customers] final class PostgresCustomerRepository(db: Database) extends 
           createdAt = r.createdAt,
           additionalContacts = contactsBy.getOrElse(r.id, Nil),
           defaultShippingIndex = r.defaultShippingIndex,
-          auditLog = auditBy.getOrElse(r.id, Nil),
+          auditLog = auditBy.getOrElse(r.id, Nil)
         )
       }
 
@@ -157,11 +165,15 @@ private[customers] final class PostgresCustomerRepository(db: Database) extends 
     query(sql" WHERE email = $email").map(_.headOption)
 
   override def findByRegistrationNumber(regNo: NonEmptyString): Option[Customer] < Async =
-    query(sql" WHERE regexp_replace(company_reg_no, '\s+', '', 'g') = ${normalizeRegNo(regNo.value)} ORDER BY id LIMIT 1")
+    query(
+      sql" WHERE regexp_replace(company_reg_no, '\s+', '', 'g') = ${normalizeRegNo(regNo.value)} ORDER BY id LIMIT 1"
+    )
       .map(_.headOption)
 
   override def findByVatId(vatId: NonEmptyString): Option[Customer] < Async =
-    query(sql" WHERE upper(regexp_replace(company_vat_id, '\s+', '', 'g')) = ${normalizeVatId(vatId.value)} ORDER BY id LIMIT 1")
+    query(
+      sql" WHERE upper(regexp_replace(company_vat_id, '\s+', '', 'g')) = ${normalizeVatId(vatId.value)} ORDER BY id LIMIT 1"
+    )
       .map(_.headOption)
 
   override def search(filter: CustomerFilter): List[Customer] < Async =
@@ -173,24 +185,33 @@ private[customers] final class PostgresCustomerRepository(db: Database) extends 
         SqlWhere.anyOf(
           List(
             SqlWhere.containsAny(
-              q, "id", "email", "first_name || ' ' || last_name", "company_legal_name", "company_reg_no", "company_vat_id",
+              q,
+              "id",
+              "email",
+              "first_name || ' ' || last_name",
+              "company_legal_name",
+              "company_reg_no",
+              "company_vat_id"
             ),
-            Sql.Fragment.lit[Any]("EXISTS (SELECT 1 FROM unnest(tags) AS t(tag) WHERE ") ++ SqlWhere.contains("tag", q) ++
+            Sql.Fragment
+              .lit[Any]("EXISTS (SELECT 1 FROM unnest(tags) AS t(tag) WHERE ") ++ SqlWhere.contains("tag", q) ++
               Sql.Fragment.lit[Any](")"),
             Sql.Fragment.lit[Any](
               "EXISTS (SELECT 1 FROM customers.additional_contacts ac WHERE ac.customer_id = customers.customers.id AND "
-            ) ++ SqlWhere.containsAny(q, "ac.email", "ac.first_name || ' ' || ac.last_name") ++ Sql.Fragment.lit[Any](")"),
+            ) ++ SqlWhere.containsAny(q, "ac.email", "ac.first_name || ' ' || ac.last_name") ++ Sql.Fragment
+              .lit[Any](")")
           )
         )
-      },
+      }
     ).flatten
     query(SqlWhere(conditions) ++ sql""" ORDER BY created_at DESC, id COLLATE "C" DESC""")
 
   override def save(c: Customer): Unit < Async =
-    val co = c.company
+    val co                                     = c.company
     val (terms, dueDays, limit, limitCurrency) = c.paymentTerms match
       case PaymentTerms.PrepaidOnly              => ("PrepaidOnly", None, None, None)
-      case PaymentTerms.NetInvoice(days, credit) => ("NetInvoice", Some(days), Some(credit.amount), Some(credit.currency))
+      case PaymentTerms.NetInvoice(days, credit) =>
+        ("NetInvoice", Some(days), Some(credit.amount), Some(credit.currency))
     val tags = Chunk.from(c.tags.toList.sorted)
     db.tx {
       for
@@ -224,25 +245,25 @@ private[customers] final class PostgresCustomerRepository(db: Database) extends 
         _ <- sql"DELETE FROM customers.additional_contacts WHERE customer_id = ${c.id}".execute
         _ <- sql"DELETE FROM customers.account_notes WHERE customer_id = ${c.id}".execute
         _ <- Kyo.foreachDiscard(c.shippingAddresses.zipWithIndex) { (a, i) =>
-               sql"""INSERT INTO customers.shipping_addresses (customer_id, position, street, city, postal_code, country_code)
+          sql"""INSERT INTO customers.shipping_addresses (customer_id, position, street, city, postal_code, country_code)
                      VALUES (${c.id}, $i, ${a.street}, ${a.city}, ${a.postalCode}, ${a.countryCode})""".execute
-             }
+        }
         _ <- Kyo.foreachDiscard(c.additionalContacts.zipWithIndex) { (p, i) =>
-               sql"""INSERT INTO customers.additional_contacts (customer_id, position, first_name, last_name, email, phone, role_title)
+          sql"""INSERT INTO customers.additional_contacts (customer_id, position, first_name, last_name, email, phone, role_title)
                      VALUES (${c.id}, $i, ${p.firstName}, ${p.lastName}, ${p.email}, ${p.phone}, ${p.roleTitle})""".execute
-             }
+        }
         _ <- Kyo.foreachDiscard(c.notes.zipWithIndex) { (n, i) =>
-               sql"""INSERT INTO customers.account_notes (customer_id, position, text, author_id, created_at)
+          sql"""INSERT INTO customers.account_notes (customer_id, position, text, author_id, created_at)
                      VALUES (${c.id}, $i, ${n.text}, ${n.authorId}, ${n.createdAt})""".execute
-             }
+        }
         // The audit log is append-only: insert just the entries not yet persisted.
         persisted <- sql"SELECT count(*) FROM customers.audit_log WHERE customer_id = ${c.id}".as[Long].run
-        _ <- Kyo.foreachDiscard(c.auditLog.zipWithIndex.drop(persisted.head.toInt)) { (e, seq) =>
-               val (kind, ref, name) = actorColumns(e.actor)
-               sql"""INSERT INTO customers.audit_log (customer_id, seq, action, summary, actor_kind, actor_ref, actor_name, occurred_at)
+        _         <- Kyo.foreachDiscard(c.auditLog.zipWithIndex.drop(persisted.head.toInt)) { (e, seq) =>
+          val (kind, ref, name) = actorColumns(e.actor)
+          sql"""INSERT INTO customers.audit_log (customer_id, seq, action, summary, actor_kind, actor_ref, actor_name, occurred_at)
                      VALUES (${c.id}, $seq, ${e.action}, ${e.summary}, $kind, $ref, $name, ${e.occurredAt})
                      ON CONFLICT (customer_id, seq) DO NOTHING""".execute
-             }
+        }
       yield ()
     }
 

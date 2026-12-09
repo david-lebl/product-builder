@@ -41,14 +41,21 @@ object EmbedProtocol:
       theme: Option[String],
       launch: EditorLaunch,
       customerId: Option[CustomerId],
+      apiBaseUrl: Option[String]
   )
 
   private def params: Map[String, String] =
     val search = dom.window.location.search.stripPrefix("?")
-    search.split('&').toList.filter(_.contains('=')).map { kv =>
-      val idx = kv.indexOf('=')
-      js.URIUtils.decodeURIComponent(kv.take(idx)) -> js.URIUtils.decodeURIComponent(kv.drop(idx + 1).replace('+', ' '))
-    }.toMap
+    search
+      .split('&')
+      .toList
+      .filter(_.contains('='))
+      .map { kv =>
+        val idx = kv.indexOf('=')
+        js.URIUtils
+          .decodeURIComponent(kv.take(idx)) -> js.URIUtils.decodeURIComponent(kv.drop(idx + 1).replace('+', ' '))
+      }
+      .toMap
 
   def parse(hashLaunch: EditorLaunch): EmbedParams =
     val p        = params
@@ -63,22 +70,30 @@ object EmbedProtocol:
       case "thru" | "die" | "die-cut" | "contour-cut" => CutKind.ThruCut
     }
     val launch = category match
-      case None => hashLaunch.copy(designId = p.get("design").map(DesignId.unsafe).orElse(hashLaunch.designId))
+      case None      => hashLaunch.copy(designId = p.get("design").map(DesignId.unsafe).orElse(hashLaunch.designId))
       case Some(cat) =>
         val kind    = DesignPresets.kindForCategory(cat, pages)
         val baseFmt = DesignPresets.format(kind)
         val cutSpec = cutOverride match
           case Some(ck) => Some(baseFmt.cut.getOrElse(CutSpec()).copy(kind = ck))
           case None     => baseFmt.cut
-        val format = trim.map((w, h) => baseFmt.copy(trimWidthMm = w, trimHeightMm = h, cut = cutSpec))
+        val format = trim
+          .map((w, h) => baseFmt.copy(trimWidthMm = w, trimHeightMm = h, cut = cutSpec))
           .orElse(Option.when(cutOverride.isDefined)(baseFmt.copy(cut = cutSpec)))
         EditorLaunch(
-          product = Some(ProductBinding(kind, Some(CategoryId.unsafe(cat)), p.get("component").map(ComponentKey.unsafe), p.get("title"))),
+          product = Some(
+            ProductBinding(
+              kind,
+              Some(CategoryId.unsafe(cat)),
+              p.get("component").map(ComponentKey.unsafe),
+              p.get("title")
+            )
+          ),
           format = format,
           // Calendars & cards keep their template page structure; bound products follow the configuration.
           pageCount = if kind == DesignProductKind.PhotoBook || kind == DesignProductKind.Custom then pages else None,
           designId = p.get("design").filter(_.nonEmpty).map(DesignId.unsafe),
-          title = p.get("title"),
+          title = p.get("title")
         )
     EmbedParams(
       embedded = p.get("embed").contains("1") && dom.window.parent != dom.window,
@@ -86,6 +101,7 @@ object EmbedProtocol:
       theme = p.get("theme").filter(t => t == "light" || t == "dark" || t == "system"),
       launch = launch,
       customerId = p.get("customer").filter(_.nonEmpty).map(CustomerId.unsafe),
+      apiBaseUrl = p.get("api").map(_.trim).filter(_.nonEmpty)
     )
 
   private def post(message: js.Object): Unit =
@@ -109,7 +125,7 @@ object EmbedProtocol:
           pageCount = doc.pages.size,
           trimWidthMm = doc.format.trimWidthMm,
           trimHeightMm = doc.format.trimHeightMm,
-          issues = result.issues.size,
-        ),
+          issues = result.issues.size
+        )
       )
     )

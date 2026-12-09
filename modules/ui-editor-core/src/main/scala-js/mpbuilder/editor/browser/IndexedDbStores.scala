@@ -29,7 +29,10 @@ object IndexedDbStores:
   private var dbPromise: Option[js.Promise[js.Dynamic]] = None
 
   def available: Boolean =
-    try !js.isUndefined(dom.window.asInstanceOf[js.Dynamic].indexedDB) && dom.window.asInstanceOf[js.Dynamic].indexedDB != null
+    try
+      !js.isUndefined(dom.window.asInstanceOf[js.Dynamic].indexedDB) && dom.window
+        .asInstanceOf[js.Dynamic]
+        .indexedDB != null
     catch case _: Throwable => false
 
   private def db: js.Promise[js.Dynamic] =
@@ -44,7 +47,8 @@ object IndexedDbStores:
             val _ = d.createObjectStore(AssetStore, js.Dynamic.literal(keyPath = "id"))
           ()
         }: js.Function1[js.Dynamic, Unit]
-        req.onsuccess = ((_: js.Dynamic) => { resolve(req.selectDynamic("result")); () }): js.Function1[js.Dynamic, Unit]
+        req.onsuccess =
+          ((_: js.Dynamic) => { resolve(req.selectDynamic("result")); () }): js.Function1[js.Dynamic, Unit]
         req.onerror = ((_: js.Dynamic) => { reject(req.error); () }): js.Function1[js.Dynamic, Unit]
       })
       dbPromise = Some(p)
@@ -56,7 +60,10 @@ object IndexedDbStores:
       new js.Promise[A]((resolve, reject) => {
         val tx  = d.transaction(js.Array(store), mode)
         val req = op(tx.objectStore(store))
-        req.onsuccess = ((_: js.Dynamic) => { resolve(req.selectDynamic("result").asInstanceOf[A]); () }): js.Function1[js.Dynamic, Unit]
+        req.onsuccess = ((_: js.Dynamic) => { resolve(req.selectDynamic("result").asInstanceOf[A]); () }): js.Function1[
+          js.Dynamic,
+          Unit
+        ]
         req.onerror = ((_: js.Dynamic) => { reject(req.error); () }): js.Function1[js.Dynamic, Unit]
       }): js.Thenable[A] | A
     )
@@ -70,7 +77,8 @@ object IndexedDbStores:
     else
       DesignCodecs.decodeProject(row.json.asInstanceOf[String]) match
         case Right(project) =>
-          val synced = if js.isUndefined(row.syncedRevision) || row.syncedRevision == null then None else Some(row.syncedRevision.asInstanceOf[Double].toLong)
+          val synced = if js.isUndefined(row.syncedRevision) || row.syncedRevision == null then None
+          else Some(row.syncedRevision.asInstanceOf[Double].toLong)
           val pending = !js.isUndefined(row.pendingPush) && row.pendingPush.asInstanceOf[Boolean]
           Some(LocalDesign(project, synced, pending))
         case Left(err) =>
@@ -92,7 +100,7 @@ object IndexedDbStores:
         json = DesignCodecs.encodeProject(design.project),
         syncedRevision = design.syncedRevision.map(_.toDouble).fold[js.Any](null)(d => d),
         pendingPush = design.pendingPush,
-        updatedAt = design.project.updatedAt.toEpochMilli.toDouble,
+        updatedAt = design.project.updatedAt.toEpochMilli.toDouble
       )
       await(request[js.Any](DesignStore, "readwrite")(_.put(row))).unit
 
@@ -104,29 +112,54 @@ object IndexedDbStores:
   private val urlCache = scala.collection.mutable.Map.empty[String, String]
 
   def putAsset(asset: ImageAsset, blob: dom.Blob): js.Promise[js.Any] =
-    request[js.Any](AssetStore, "readwrite")(_.put(js.Dynamic.literal(
-      id = asset.id.value,
-      blob = blob,
-      mime = asset.mimeType,
-      name = asset.fileName,
-      width = asset.pixelWidth,
-      height = asset.pixelHeight,
-      size = asset.sizeBytes.toDouble,
-      sha256 = asset.sha256.orNull,
-    )))
+    request[js.Any](AssetStore, "readwrite")(
+      _.put(
+        js.Dynamic.literal(
+          id = asset.id.value,
+          blob = blob,
+          mime = asset.mimeType,
+          name = asset.fileName,
+          width = asset.pixelWidth,
+          height = asset.pixelHeight,
+          size = asset.sizeBytes.toDouble,
+          sha256 = asset.sha256.orNull
+        )
+      )
+    )
 
   def objectUrl(id: AssetId, blob: dom.Blob): String =
     urlCache.getOrElseUpdate(id.value, dom.URL.createObjectURL(blob))
 
-  val assetResolver: AssetResolver = new AssetResolver:
+  def getAssetBlob(id: AssetId): Option[dom.Blob] < Async =
+    if !available then Kyo.lift(None)
+    else
+      await(request[js.Dynamic](AssetStore, "readonly")(_.get(id.value))).map { row =>
+        if row == null || js.isUndefined(row) then None
+        else Some(row.blob.asInstanceOf[dom.Blob])
+      }
+
+  val assetResolver: AssetResolver = assetResolverWithRemote(_ => Kyo.lift(None))
+
+  /** Resolves assets from local IndexedDB first, falling back to an authenticated server fetch for cross-device sync. */
+  def assetResolverWithRemote(fetchRemote: ImageAsset => Option[dom.Blob] < Async): AssetResolver = new AssetResolver:
     def resolve(asset: ImageAsset): Option[String] < Async =
       asset.storage match
         case AssetStorage.Builtin(url) => Some(url)
-        case _ =>
+        case _                         =>
           urlCache.get(asset.id.value) match
             case Some(url) => Some(url)
-            case None =>
-              await(request[js.Dynamic](AssetStore, "readonly")(_.get(asset.id.value))).map { row =>
-                if row == null || js.isUndefined(row) then None
-                else Some(objectUrl(asset.id, row.blob.asInstanceOf[dom.Blob]))
+            case None      =>
+              getAssetBlob(asset.id).map {
+                case Some(blob) => Some(objectUrl(asset.id, blob))
+                case None       =>
+                  asset.storage match
+                    case AssetStorage.Uploaded(_) =>
+                      fetchRemote(asset).map {
+                        case None       => None
+                        case Some(blob) =>
+                          val cache =
+                            if available then await(putAsset(asset, blob)).unit else Kyo.unit
+                          cache.as(Some(objectUrl(asset.id, blob)))
+                      }
+                    case _ => None
               }

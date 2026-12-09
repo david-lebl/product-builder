@@ -16,7 +16,7 @@ object StorefrontTranslators:
       configId: ConfigurationId,
       categoryId: CategoryId,
       preset: CategoryPreset,
-      specsOverride: Option[ProductSpecs] = None,
+      specsOverride: Option[ProductSpecs] = None
   ): ConfigureProductCmd =
     ConfigureProductCmd(
       configurationId = configId,
@@ -27,15 +27,15 @@ object StorefrontTranslators:
           materialId = cp.materialId,
           printingMethodId = cp.printingMethodId,
           inkConfiguration = cp.inkConfiguration,
-          finishes = cp.finishes,
+          finishes = cp.finishes
         )
       },
-      specs = specsOverride.getOrElse(preset.defaultSpecs),
+      specs = specsOverride.getOrElse(preset.defaultSpecs)
     )
 
   def toPricingSubject(
       product: ConfiguredProduct,
-      speed: ManufacturingSpeed = ManufacturingSpeed.Standard,
+      speed: ManufacturingSpeed = ManufacturingSpeed.Standard
   ): PricingSubject =
     val pricingComponents = product.components.map { comp =>
       val (stockFormatId, sheetsUsed, cutsPerSheet) = comp.geometry.imposition match
@@ -48,19 +48,19 @@ object StorefrontTranslators:
 
       val pricingFinishes = comp.finishes.map { sf =>
         val (discreteParam, linearMeters) = sf.params match
-          case Some(FinishParams.Scoring(cnt))      => (Some(cnt), None)
-          case Some(FinishParams.Grommets(sp))      => (Some(sp), None)
-          case Some(FinishParams.Perforation(p))    => (Some(p), None)
+          case Some(FinishParams.Scoring(cnt))       => (Some(cnt), None)
+          case Some(FinishParams.Grommets(sp))       => (Some(sp), None)
+          case Some(FinishParams.Perforation(p))     => (Some(p), None)
           case Some(FinishParams.RoundCorners(c, _)) => (Some(c), None)
-          case Some(FinishParams.LinearLength(m))   => (None, Some(m))
-          case _                                    => (None, None)
+          case Some(FinishParams.LinearLength(m))    => (None, Some(m))
+          case _                                     => (None, None)
 
         PricingFinish(
           finishId = sf.id,
           finishTypeKey = sf.finishType.toString,
           sideMultiplier = sf.sideMultiplier,
           discreteParam = discreteParam,
-          linearMeters = linearMeters,
+          linearMeters = linearMeters
         )
       }
 
@@ -77,7 +77,7 @@ object StorefrontTranslators:
         guillotineCutsPerSheet = cutsPerSheet,
         areaPerUnitSqM = comp.geometry.areaPerUnitSqM,
         perimeterPerUnitM = comp.geometry.perimeterPerUnitM,
-        finishes = pricingFinishes,
+        finishes = pricingFinishes
       )
     }
 
@@ -88,12 +88,12 @@ object StorefrontTranslators:
       components = pricingComponents,
       foldKey = product.specs.dimensions.foldTypeOpt.map(_.toString),
       bindingKey = product.specs.binding.map(_.method.toString),
-      speed = speed,
+      speed = speed
     )
 
   def toProductSnapshot(
       product: ConfiguredProduct,
-      summaryNotes: Option[String] = None,
+      summaryNotes: Option[String] = None
   ): ProductSnapshot =
     ProductSnapshot(
       categoryId = product.categoryId,
@@ -112,11 +112,11 @@ object StorefrontTranslators:
           finishes = c.finishes.map(toFinishSnapshot),
           flatSize = c.geometry.flatSize,
           finishedSize = c.geometry.finishedSize,
-          sheetsUsed = sheets,
+          sheetsUsed = sheets
         )
       },
       specs = toProductSpecSnapshot(product),
-      summaryNotes = summaryNotes,
+      summaryNotes = summaryNotes
     )
 
   def toInkSnapshot(ink: InkConfiguration): InkSnapshot =
@@ -138,7 +138,7 @@ object StorefrontTranslators:
         case SpecialInk.MetallicSilver   => S.SpecialInk.MetallicSilver
         case SpecialInk.ClearSpotVarnish => S.SpecialInk.ClearSpotVarnish
         case SpecialInk.Fluorescent      => S.SpecialInk.Fluorescent
-      },
+      }
     )
 
   /** Bleed when the customer did not choose one: 5 mm for large-format inkjet, 3 mm otherwise. */
@@ -163,7 +163,7 @@ object StorefrontTranslators:
         case FinishParams.Perforation(p)     => FinishSnapshot.Params.Perforation(p)
         case FinishParams.LinearLength(m)    => FinishSnapshot.Params.LinearLength(m)
         case FinishParams.Scoring(n)         => FinishSnapshot.Params.Scoring(n)
-      },
+      }
     )
 
   private def toFoilColor(c: FoilColor): FinishSnapshot.FoilColor = c match
@@ -175,7 +175,7 @@ object StorefrontTranslators:
 
   def toProductSpecSnapshot(product: ConfiguredProduct): ProductSpecSnapshot =
     import ProductSpecSnapshot as S
-    val specs = product.specs
+    val specs                          = product.specs
     def fold(ft: FoldType): S.FoldType = ft match
       case FoldType.Half       => S.FoldType.Half
       case FoldType.Tri        => S.FoldType.Tri
@@ -193,11 +193,11 @@ object StorefrontTranslators:
       case BindingMethod.CaseBinding    => S.BindingMethod.CaseBinding
     ProductSpecSnapshot(
       dimensions = specs.dimensions match
-        case ProductDimensions.Flat2D(size)            => S.Dimensions.Flat2D(size)
-        case ProductDimensions.Folded2D(size, ft)      => S.Dimensions.Folded2D(size, fold(ft))
-        case ProductDimensions.Box3D(box, blank)       => S.Dimensions.Box3D(box, blank)
-        case ProductDimensions.Circular(d)             => S.Dimensions.Circular(d)
-        case ProductDimensions.PrintArea(area, label)  => S.Dimensions.PrintArea(area, label)
+        case ProductDimensions.Flat2D(size)           => S.Dimensions.Flat2D(size)
+        case ProductDimensions.Folded2D(size, ft)     => S.Dimensions.Folded2D(size, fold(ft))
+        case ProductDimensions.Box3D(box, blank)      => S.Dimensions.Box3D(box, blank)
+        case ProductDimensions.Circular(d)            => S.Dimensions.Circular(d)
+        case ProductDimensions.PrintArea(area, label) => S.Dimensions.PrintArea(area, label)
       ,
       orientation = specs.orientation.map {
         case Orientation.Portrait  => S.Orientation.Portrait
@@ -210,7 +210,6 @@ object StorefrontTranslators:
         case DeliveryFormat.KissCutSheets         => S.DeliveryFormat.KissCutSheets
         case DeliveryFormat.RollLabels(core, dir) => S.DeliveryFormat.RollLabels(core, dir)
         case DeliveryFormat.PackedUnits           => S.DeliveryFormat.PackedUnits
-      ,
     )
 
   // ── Snapshot → configuration (re-opening a cart line in the configurator) ──
@@ -222,7 +221,7 @@ object StorefrontTranslators:
       configId: ConfigurationId,
       product: ProductSnapshot,
       quantity: Quantity,
-      versionCount: VersionCount,
+      versionCount: VersionCount
   ): ConfigureProductCmd =
     import ProductSpecSnapshot as S
     def fold(ft: S.FoldType): FoldType = ft match
@@ -250,7 +249,7 @@ object StorefrontTranslators:
           materialId = c.materialId,
           printingMethodId = c.printingMethodId,
           inkConfiguration = c.ink.map(fromInkSnapshot),
-          finishes = c.finishes.map(fromFinishSnapshot),
+          finishes = c.finishes.map(fromFinishSnapshot)
         )
       },
       specs = ProductSpecs(
@@ -274,8 +273,7 @@ object StorefrontTranslators:
           case S.DeliveryFormat.KissCutSheets         => DeliveryFormat.KissCutSheets
           case S.DeliveryFormat.RollLabels(core, dir) => DeliveryFormat.RollLabels(core, dir)
           case S.DeliveryFormat.PackedUnits           => DeliveryFormat.PackedUnits
-        ,
-      ),
+      )
     )
 
   def fromInkSnapshot(ink: InkSnapshot): InkConfiguration =
@@ -297,7 +295,7 @@ object StorefrontTranslators:
         case S.SpecialInk.MetallicSilver   => SpecialInk.MetallicSilver
         case S.SpecialInk.ClearSpotVarnish => SpecialInk.ClearSpotVarnish
         case S.SpecialInk.Fluorescent      => SpecialInk.Fluorescent
-      },
+      }
     )
 
   /** The frozen side is the side that was applied, so requesting it again reproduces the same finish. */
@@ -316,7 +314,7 @@ object StorefrontTranslators:
         case FinishSnapshot.Params.Perforation(p)     => FinishParams.Perforation(p)
         case FinishSnapshot.Params.LinearLength(m)    => FinishParams.LinearLength(m)
         case FinishSnapshot.Params.Scoring(n)         => FinishParams.Scoring(n)
-      },
+      }
     )
 
   private def fromFoilColor(c: FinishSnapshot.FoilColor): FoilColor = c match
@@ -335,7 +333,7 @@ object StorefrontTranslators:
       netAmount = quote.netTotal,
       taxRate = quote.tax.rate,
       taxAmount = quote.tax.taxAmount,
-      grossAmount = quote.grossTotal,
+      grossAmount = quote.grossTotal
     )
 
   def toCartLine(
@@ -345,7 +343,7 @@ object StorefrontTranslators:
       quote: PriceQuote,
       copies: Quantity = Quantity.one,
       artworkIds: Map[ComponentKey, ArtworkId] = Map.empty,
-      productionNote: Option[String] = None,
+      productionNote: Option[String] = None
   ): CartLine =
     CartLine(
       lineId = lineId,
@@ -357,7 +355,7 @@ object StorefrontTranslators:
       artworkIds = artworkIds,
       copies = copies,
       weightGrams = product.weight.map(_.totalWeight.value),
-      productionNote = ProductionNote.normalize(productionNote),
+      productionNote = ProductionNote.normalize(productionNote)
     )
 
   def toFinishingOperation(finishType: FinishType): Option[FinishingOperation] =
@@ -390,5 +388,5 @@ object StorefrontTranslators:
       phone = customer.contact.phone,
       companyName = customer.company.map(_.legalName),
       companyRegNo = customer.company.map(_.registrationNumber),
-      vatId = customer.company.flatMap(_.vatId),
+      vatId = customer.company.flatMap(_.vatId)
     )

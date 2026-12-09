@@ -33,14 +33,17 @@ private[notifications] object NotificationRows:
       lastError: Option[String],
       createdAt: Instant,
       nextAttemptAt: Option[Instant],
-      sentAt: Option[Instant],
+      sentAt: Option[Instant]
   ):
     def toNotification: Notification =
       val address = RecipientAddress
         .parse(channel, recipientAddress)
         .fold(
-          errs => throw new IllegalStateException(s"Invalid $channel address for notification ${id.value}: ${errs.mkString(", ")}"),
-          identity,
+          errs =>
+            throw new IllegalStateException(
+              s"Invalid $channel address for notification ${id.value}: ${errs.mkString(", ")}"
+            ),
+          identity
         )
       Notification(
         id = id,
@@ -54,7 +57,7 @@ private[notifications] object NotificationRows:
         lastError = lastError,
         createdAt = createdAt,
         nextAttemptAt = nextAttemptAt,
-        sentAt = sentAt,
+        sentAt = sentAt
       )
 
 import NotificationRows.{given, *}
@@ -99,10 +102,12 @@ private[notifications] final class PostgresNotificationRepository(db: Database) 
   override def search(filter: NotificationFilter): List[Notification] < Async =
     val conditions = Seq(
       filter.orderId.map(id => sql"order_id = $id"),
-      filter.channel.map(ch => sql"channel = $ch"),
+      filter.channel.map(ch => sql"channel = $ch")
     ).flatten
     db.run(
-      (select ++ SqlWhere(conditions) ++ sql" ORDER BY created_at DESC, id DESC LIMIT ${filter.limit}").as[NotificationRow].run
+      (select ++ SqlWhere(conditions) ++ sql" ORDER BY created_at DESC, id DESC LIMIT ${filter.limit}")
+        .as[NotificationRow]
+        .run
     ).map(_.toList.map(_.toNotification))
 
 object NotificationsDb:
@@ -116,6 +121,6 @@ object NotificationsDb:
       renderer: NotificationRenderer,
       sender: NotificationSender,
       policy: RetryPolicy = RetryPolicy.default,
-      batchSize: Int = 50,
+      batchSize: Int = 50
   ): NotificationService =
     NotificationsCoreLayers.make(repository(db), renderer, sender, policy, batchSize)

@@ -20,6 +20,7 @@ object SharedCodecs:
   given Schema[OrderId]          = stringOpaque("OrderId")(OrderId(_))(_.value)
   given Schema[ArtworkId]        = stringOpaque("ArtworkId")(ArtworkId(_))(_.value)
   given Schema[DesignId]         = stringOpaque("DesignId")(DesignId(_))(_.value)
+  given Schema[DesignSnapshotId] = stringOpaque("DesignSnapshotId")(DesignSnapshotId(_))(_.value)
   given Schema[DiscountCodeId]   = stringOpaque("DiscountCodeId")(DiscountCodeId(_))(_.value)
   given Schema[JobId]            = stringOpaque("JobId")(JobId(_))(_.value)
   given Schema[EmployeeId]       = stringOpaque("EmployeeId")(EmployeeId(_))(_.value)
@@ -61,6 +62,33 @@ object SharedCodecs:
   given Schema[Address]     = Schema.derived
   given Schema[Dimension2D] = Schema.derived
 
+  // ── Blobs & verified files ─────────────────────────────────────────────────
+  given Schema[BlobKey] =
+    stringOpaque("BlobKey")(raw => Validation.fromEither(BlobKey(raw).left.map(_.message)))(_.value)
+  given Schema[MediaType]    = stringOpaque("MediaType")(raw => Validation.fromEither(MediaType(raw)))(_.value)
+  given Schema[Sha256Digest] = stringOpaque("Sha256Digest")(Sha256Digest(_))(_.value)
+
+  /** A byte count. */
+  given Schema[ByteSize] =
+    validated("ByteSize", Schema.longSchema)(n =>
+      if n >= 0 then Validation.succeed(ByteSize.fromBytes(n)) else Validation.fail(s"Negative byte size: $n")
+    )(_.toBytes)
+
+  /** By its stable id (`pdf`, `png`, ...). */
+  given Schema[FileFormat] =
+    stringOpaque("FileFormat")(raw => Validation.fromOptionWith(s"Unknown file format '$raw'")(FileFormat.fromId(raw)))(
+      _.id
+    )
+
+  /** By its HTTP verb (`PUT`, `POST`). */
+  given Schema[TransferMethod] =
+    stringOpaque("TransferMethod")(raw =>
+      Validation.fromOptionWith(s"Unknown transfer method '$raw'")(TransferMethod.values.find(_.verb == raw))
+    )(_.verb)
+  given Schema[PresignedRequest] = Schema.derived
+  given Schema[ContentRejection] = Schema.derived
+  given Schema[VerifiedContent]  = Schema.derived
+
   // ── Maps keyed by identifiers / enums (JSON objects rather than key-value arrays) ──
   given categoryIdMap[V: Schema]: Schema[Map[CategoryId, V]] = keyedMap("CategoryId")(CategoryId(_))(_.value)
   given materialIdMap[V: Schema]: Schema[Map[MaterialId, V]] = keyedMap("MaterialId")(MaterialId(_))(_.value)
@@ -69,8 +97,10 @@ object SharedCodecs:
     keyedMap("PrintingMethodId")(PrintingMethodId(_))(_.value)
   given componentKeyMap[V: Schema]: Schema[Map[ComponentKey, V]] = keyedMap("ComponentKey")(ComponentKey(_))(_.value)
   given customerIdMap[V: Schema]: Schema[Map[CustomerId, V]]     = keyedMap("CustomerId")(CustomerId(_))(_.value)
-  given languageMap[V: Schema]: Schema[Map[Language, V]]         = keyedMap("Language")(enumKey("Language", Language.values))(_.toString)
-  given currencyMap[V: Schema]: Schema[Map[Currency, V]]         = keyedMap("Currency")(enumKey("Currency", Currency.values))(_.toString)
+  given languageMap[V: Schema]: Schema[Map[Language, V]]         =
+    keyedMap("Language")(enumKey("Language", Language.values))(_.toString)
+  given currencyMap[V: Schema]: Schema[Map[Currency, V]] =
+    keyedMap("Currency")(enumKey("Currency", Currency.values))(_.toString)
   given speedMap[V: Schema]: Schema[Map[ManufacturingSpeed, V]] =
     keyedMap("ManufacturingSpeed")(enumKey("ManufacturingSpeed", ManufacturingSpeed.values))(_.toString)
   given tierMap[V: Schema]: Schema[Map[CustomerTier, V]] =

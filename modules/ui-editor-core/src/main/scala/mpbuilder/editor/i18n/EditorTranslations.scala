@@ -17,7 +17,7 @@ object EditorTranslations:
 
   lazy val mergedBundles: Dict[Locale, String] = Dict(
     Translations.enLocale -> s"${Translations.enFtl}\n$editorEnFtl",
-    Translations.csLocale -> s"${Translations.csFtl}\n$editorCsFtl",
+    Translations.csLocale -> s"${Translations.csFtl}\n$editorCsFtl"
   )
 
   val editorEnFtl: String =
@@ -30,8 +30,11 @@ object EditorTranslations:
       |ve-cancel = Cancel
       |ve-status-unsaved = Unsaved changes
       |ve-status-saving = Saving…
-      |ve-status-saved = Saved on this device
+      |ve-status-saved = Saved
       |ve-status-failed = Saving failed
+      |ve-photos-uploading = Uploading photos ({ $done }/{ $total })…
+      |ve-photos-synced = Photos synced
+      |ve-photos-failed = { $count } photo(s) failed to upload — click to retry
       |
       |# Tool rail
       |ve-tab-templates = Templates
@@ -204,7 +207,7 @@ object EditorTranslations:
       |ve-review-title = Check your design
       |ve-review-subtitle = This is how your pages will look after trimming. Please check spelling, dates and photos.
       |ve-review-colour-note = Screens show RGB colours; printing uses CMYK inks, so very bright colours may print slightly softer.
-      |ve-review-download = Download proof
+      |ve-review-download = Download preview (PNG)
       |ve-review-back = Keep editing
       |ve-review-confirm-anyway = Use design anyway
       |
@@ -225,6 +228,8 @@ object EditorTranslations:
       |ve-toast-upload-failed = The photo could not be read.
       |ve-toast-storage-full = Your browser storage is full — delete old designs to make room.
       |ve-toast-attached = Design attached to your order.
+      |ve-toast-asset-upload-required = Wait for all used photos to finish uploading before continuing.
+      |ve-toast-sync-conflict = Updated on another device — both versions were kept.
       |ve-loading = Loading the design studio…
       |ve-load-failed = The design studio could not be loaded.
       |""".stripMargin
@@ -239,8 +244,11 @@ object EditorTranslations:
       |ve-cancel = Zrušit
       |ve-status-unsaved = Neuložené změny
       |ve-status-saving = Ukládám…
-      |ve-status-saved = Uloženo v tomto zařízení
+      |ve-status-saved = Uloženo
       |ve-status-failed = Uložení selhalo
+      |ve-photos-uploading = Nahrávám fotky ({ $done }/{ $total })…
+      |ve-photos-synced = Fotky nahrány
+      |ve-photos-failed = { $count } fotek se nepodařilo nahrát — klikněte pro opakování
       |
       |ve-tab-templates = Šablony
       |ve-tab-cut = Výsek
@@ -409,7 +417,7 @@ object EditorTranslations:
       |ve-review-title = Zkontrolujte svůj návrh
       |ve-review-subtitle = Takto budou stránky vypadat po oříznutí. Zkontrolujte prosím pravopis, data a fotky.
       |ve-review-colour-note = Obrazovka zobrazuje barvy RGB, tisk používá CMYK, takže velmi syté barvy mohou vyjít o něco jemněji.
-      |ve-review-download = Stáhnout náhled
+      |ve-review-download = Stáhnout náhled (PNG)
       |ve-review-back = Pokračovat v úpravách
       |ve-review-confirm-anyway = Přesto použít
       |
@@ -429,6 +437,8 @@ object EditorTranslations:
       |ve-toast-upload-failed = Fotku se nepodařilo načíst.
       |ve-toast-storage-full = Úložiště prohlížeče je plné — smažte staré návrhy.
       |ve-toast-attached = Návrh byl připojen k objednávce.
+      |ve-toast-asset-upload-required = Počkejte prosím, než se nahrají všechny použité fotky.
+      |ve-toast-sync-conflict = Návrh byl upraven na jiném zařízení — zachovali jsme obě verze.
       |ve-loading = Načítám návrhové studio…
       |ve-load-failed = Návrhové studio se nepodařilo načíst.
       |""".stripMargin

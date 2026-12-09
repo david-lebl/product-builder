@@ -26,13 +26,13 @@ object Money:
     m.setScale(2, BigDecimal.RoundingMode.HALF_UP)
 
   extension (m: Money)
-    def value: BigDecimal       = m
-    def +(other: Money): Money  = m + other
-    def -(other: Money): Money  = m - other
-    def unary_- : Money         = -m
+    def value: BigDecimal            = m
+    def +(other: Money): Money       = m + other
+    def -(other: Money): Money       = m - other
+    def unary_- : Money              = -m
     def *(factor: BigDecimal): Money = m * factor
-    def *(qty: Int): Money      = m * BigDecimal(qty)
-    def /(divisor: Int): Money  =
+    def *(qty: Int): Money           = m * BigDecimal(qty)
+    def /(divisor: Int): Money       =
       BigDecimal(m.bigDecimal.divide(BigDecimal(divisor).bigDecimal, MathContext.DECIMAL128))
     def /(divisor: BigDecimal): Money =
       BigDecimal(m.bigDecimal.divide(divisor.bigDecimal, MathContext.DECIMAL128))
@@ -65,7 +65,7 @@ object Price:
 /** Percentage in `[0, 100]`. */
 opaque type Percentage = BigDecimal
 object Percentage:
-  val zero: Percentage = BigDecimal(0)
+  val zero: Percentage    = BigDecimal(0)
   val hundred: Percentage = BigDecimal(100)
 
   def apply(value: BigDecimal): Validation[String, Percentage] =
@@ -76,10 +76,13 @@ object Percentage:
 
   extension (p: Percentage)
     def value: BigDecimal = p
+
     /** Multiplier representing a discount of `p`% (e.g. 15% -> 0.85). */
     def discountMultiplier: BigDecimal = BigDecimal(1) - p / BigDecimal(100)
+
     /** Apply as a discount to `money` and round to currency precision. */
     def applyDiscount(money: Money): Money = Money.round2(money.value * p.discountMultiplier)
+
     /** Fraction of `money` corresponding to `p`% (e.g. 20% of 100 -> 20). */
     def of(money: Money): Money = Money.round2(money.value * (p / BigDecimal(100)))
 

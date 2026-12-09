@@ -1,8 +1,10 @@
 package mpbuilder.ui.browser
 
 import kyo.*
+import mpbuilder.identity.SessionToken
 import mpbuilder.shared.Language
-import mpbuilder.ui.components.{BrowserPickedFile, FileDropRegistry}
+import mpbuilder.ui.components.{FileDropRegistry, SplitRatio}
+import mpbuilder.ui.files.{BrowserPickedFile, PixelSize, UploadSource}
 import mpbuilder.ui.i18n.AppI18n
 import mpbuilder.ui.theme.{AppTheme, ThemeMode}
 import org.scalajs.dom
@@ -14,7 +16,22 @@ import scala.scalajs.js
   */
 object BrowserGlue:
 
-  val LangStorageKey = "mpbuilder.lang"
+  val LangStorageKey          = "mpbuilder.lang"
+  val AdminSessionStorageKey  = "mpbuilder.admin.session"
+  val SplitRatioStoragePrefix = "mpbuilder.dataTable.splitPct."
+
+  def savedAdminSession: Option[SessionToken] =
+    try Option(dom.window.localStorage.getItem(AdminSessionStorageKey)).flatMap(SessionToken(_).toOption)
+    catch case _: Throwable => None
+
+  def persistAdminSession(token: Option[SessionToken]): Unit < Sync =
+    Sync.defer {
+      try
+        token match
+          case Some(t) => dom.window.localStorage.setItem(AdminSessionStorageKey, t.value)
+          case None    => dom.window.localStorage.removeItem(AdminSessionStorageKey)
+      catch case _: Throwable => ()
+    }
 
   def detectInitialLanguage: Language =
     val saved =
@@ -24,7 +41,10 @@ object BrowserGlue:
     if raw.startsWith("cs") then Language.Cs else Language.En
 
   def detectThemeMode: ThemeMode =
-    try Option(dom.window.localStorage.getItem(AppTheme.ThemeStorageKey)).map(ThemeMode.fromCode).getOrElse(ThemeMode.System)
+    try
+      Option(dom.window.localStorage.getItem(AppTheme.ThemeStorageKey))
+        .map(ThemeMode.fromCode)
+        .getOrElse(ThemeMode.System)
     catch case _: Throwable => ThemeMode.System
 
   /** Applies the theme to `<html data-theme>` (matching `AppTheme.themeStylesheet`) and persists the choice. */
@@ -35,20 +55,62 @@ object BrowserGlue:
       catch case _: Throwable => ()
     }
 
+  /** Drag / double-click handling for every `DataTable` `[data-mp-dt-splitter]` divider inside a
+    * `[data-mp-dt-split-root]` container. While dragging, the master pane's `flex-basis` is moved directly in the DOM;
+    * on release the ratio is committed to [[SplitRatio]] under the table's `tableId` (the splitter's
+    * `data-mp-dt-splitter` value) and persisted as `<SplitRatioStoragePrefix><tableId>`, so each table reopens with
+    * the split the user last chose for it.
+    */
   def installMasterDetailSplitter(): Unit =
+    import kyo.AllowUnsafe.embrace.danger
+    def run(eff: Unit < Sync): Unit = Sync.Unsafe.evalOrThrow(eff)
+
     val styleEl = dom.document.createElement("style")
     styleEl.textContent = "[data-mp-dt-splitter]{cursor:col-resize;user-select:none;touch-action:none;}"
     dom.document.head.appendChild(styleEl)
 
+    val saved =
+      try
+        val store = dom.window.localStorage
+        (0 until store.length).iterator
+          .flatMap(i => Option(store.key(i)))
+          .filter(_.startsWith(SplitRatioStoragePrefix))
+          .flatMap(k =>
+            Option(store.getItem(k)).flatMap(_.toIntOption).map(k.stripPrefix(SplitRatioStoragePrefix) -> _)
+          )
+          .toMap
+      catch case _: Throwable => Map.empty[String, Int]
+    if saved.nonEmpty then run(SplitRatio.restore(saved))
+    SplitRatio.persistWith { (key, pct) =>
+      try dom.window.localStorage.setItem(SplitRatioStoragePrefix + key, pct.toString)
+      catch case _: Throwable => ()
+    }
+
     var activeRoot: dom.HTMLElement   = null
     var activeMaster: dom.HTMLElement = null
+    var activeKey: String             = null
+    var draggedPct: Option[Double]    = None
+
+    /** The split root, master pane and `tableId` of the splitter under `target`. */
+    def splitOf(target: dom.EventTarget): Option[(dom.HTMLElement, dom.HTMLElement, String)] =
+      target match
+        case el: dom.Element =>
+          Option(el.closest("[data-mp-dt-splitter]")).flatMap { splitter =>
+            val key = splitter.getAttribute("data-mp-dt-splitter")
+            Option(splitter.closest("[data-mp-dt-split-root]")).flatMap(root =>
+              Option(root.querySelector("[data-mp-dt-master]"))
+                .map(m => (root.asInstanceOf[dom.HTMLElement], m.asInstanceOf[dom.HTMLElement], key))
+            )
+          }
+        case _ => None
 
     val onPointerMove: js.Function1[dom.PointerEvent, Unit] = ev =>
       if activeRoot != null && activeMaster != null then
         val rect = activeRoot.getBoundingClientRect()
         if rect.width > 0 then
-          val rawPct = ((ev.clientX - rect.left) / rect.width) * 100.0
-          val clamped = math.max(28.0, math.min(72.0, rawPct))
+          val rawPct  = ((ev.clientX - rect.left) / rect.width) * 100.0
+          val clamped = math.max(SplitRatio.MinPct.toDouble, math.min(SplitRatio.MaxPct.toDouble, rawPct))
+          draggedPct = Some(clamped)
           activeMaster.style.setProperty("flex-basis", f"$clamped%.2f%%")
 
     val onPointerUp: js.Function1[dom.PointerEvent, Unit] = _ =>
@@ -57,34 +119,24 @@ object BrowserGlue:
         activeMaster = null
         dom.document.body.style.cursor = ""
         dom.document.body.style.asInstanceOf[js.Dynamic].userSelect = ""
+        val key = activeKey
+        activeKey = null
+        draggedPct.foreach(pct => run(SplitRatio.set(key, math.round(pct).toInt)))
+        draggedPct = None
 
     val onPointerDown: js.Function1[dom.PointerEvent, Unit] = ev =>
-      ev.target match
-        case el: dom.Element =>
-          val splitter = el.closest("[data-mp-dt-splitter]")
-          if splitter != null then
-            val root = splitter.closest("[data-mp-dt-split-root]")
-            if root != null then
-              val master = root.querySelector("[data-mp-dt-master]")
-              if master != null then
-                ev.preventDefault()
-                activeRoot = root.asInstanceOf[dom.HTMLElement]
-                activeMaster = master.asInstanceOf[dom.HTMLElement]
-                dom.document.body.style.cursor = "col-resize"
-                dom.document.body.style.asInstanceOf[js.Dynamic].userSelect = "none"
-        case _ => ()
+      splitOf(ev.target).foreach { (root, master, key) =>
+        ev.preventDefault()
+        activeRoot = root
+        activeMaster = master
+        activeKey = key
+        draggedPct = None
+        dom.document.body.style.cursor = "col-resize"
+        dom.document.body.style.asInstanceOf[js.Dynamic].userSelect = "none"
+      }
 
     val onDblClick: js.Function1[dom.MouseEvent, Unit] = ev =>
-      ev.target match
-        case el: dom.Element =>
-          val splitter = el.closest("[data-mp-dt-splitter]")
-          if splitter != null then
-            val root = splitter.closest("[data-mp-dt-split-root]")
-            if root != null then
-              val master = root.querySelector("[data-mp-dt-master]")
-              if master != null then
-                master.asInstanceOf[dom.HTMLElement].style.setProperty("flex-basis", "50%")
-        case _ => ()
+      splitOf(ev.target).foreach((_, _, key) => run(SplitRatio.reset(key)))
 
     dom.document.addEventListener("pointerdown", onPointerDown)
     dom.window.addEventListener("pointermove", onPointerMove)
@@ -111,40 +163,31 @@ object BrowserGlue:
       val eff = I18n.let(appI18n.handle)(FileDropRegistry.dispatch(zoneId, picked))
       val _   = Sync.Unsafe.evalOrThrow(Fiber.initUnscoped(eff))
 
-    /** Reads the picked file as a `data:` URL so its real bytes reach the server (which validates the format and
-      * size and stores it once; the same URL doubles as the preview). Images are probed for pixel dimensions.
+    /** Registers the picked file (its bytes are read part by part only while uploading, see
+      * [[PickedFileRegistry.slicer]]), gives it a `blob:` preview URL, probes images for their pixel size and hands
+      * the description to the zone's handler.
       */
     def processFile(zoneId: String, file: dom.File): Unit =
-      val mime    = inferMime(file)
-      val blobUrl = dom.URL.createObjectURL(file)
-      val size    = file.size.toLong.max(1L)
-      val reader  = new dom.FileReader()
-      reader.onload = _ =>
-        val dataUrl = Option(reader.result).map(_.toString).filter(_.nonEmpty).getOrElse(blobUrl)
-        if mime.startsWith("image/") then
-          val probe = new dom.Image()
-          probe.onload = _ =>
-            dispatchPicked(
-              zoneId,
-              BrowserPickedFile(
-                fileName = file.name,
-                mimeType = mime,
-                sizeBytes = size,
-                downloadUrl = dataUrl,
-                previewUrl = Some(dataUrl),
-                pixelWidth = Option.when(probe.naturalWidth > 0)(probe.naturalWidth),
-                pixelHeight = Option.when(probe.naturalHeight > 0)(probe.naturalHeight),
-              ),
-            )
-          probe.addEventListener(
-            "error",
-            (_: dom.Event) => dispatchPicked(zoneId, BrowserPickedFile(file.name, mime, size, dataUrl, Some(dataUrl))),
+      val mime                              = inferMime(file)
+      val (handle, previewUrl)              = PickedFileRegistry.register(zoneId, file)
+      def picked(pixels: Option[PixelSize]) = BrowserPickedFile(
+        fileName = file.name,
+        size = ByteSize.fromBytes(file.size.toLong),
+        mediaTypeHint = Some(mime),
+        pixels = pixels,
+        localPreviewUrl = Some(previewUrl),
+        source = UploadSource.Picked(handle)
+      )
+      if mime.startsWith("image/") then
+        val probe = new dom.Image()
+        probe.onload = _ =>
+          val size = Option.when(probe.naturalWidth > 0 && probe.naturalHeight > 0)(
+            PixelSize(probe.naturalWidth, probe.naturalHeight)
           )
-          probe.src = dataUrl
-        else dispatchPicked(zoneId, BrowserPickedFile(file.name, mime, size, dataUrl, Some(dataUrl)))
-      reader.onerror = _ =>
-        dispatchPicked(zoneId, BrowserPickedFile(file.name, mime, size, blobUrl, Some(blobUrl)))
-      reader.readAsDataURL(file)
+          dispatchPicked(zoneId, picked(size))
+        probe.addEventListener("error", (_: dom.Event) => dispatchPicked(zoneId, picked(None)))
+        probe.src = previewUrl
+      else dispatchPicked(zoneId, picked(None))
 
     def activeDropZone(target: dom.EventTarget): Option[(dom.Element, String)] =
       target match
@@ -171,8 +214,7 @@ object BrowserGlue:
         ev.preventDefault()
         zone.classList.remove("mp-dropzone-active")
         val files = ev.dataTransfer.files
-        if files != null && files.length > 0 then
-          processFile(zoneId, files(0))
+        if files != null && files.length > 0 then processFile(zoneId, files(0))
       }
 
     val onClick: js.Function1[dom.MouseEvent, Unit] = ev =>
@@ -190,7 +232,7 @@ object BrowserGlue:
               a.style.display = "none"
               dom.document.body.appendChild(a)
               a.click()
-              dom.document.body.removeChild(a)
+              val _ = dom.document.body.removeChild(a)
 
           // 2. Copy shareable artwork URL to clipboard
           val copyBtn = el.closest("[data-mp-copy-url]")
@@ -207,7 +249,7 @@ object BrowserGlue:
                   dom.document.body.appendChild(ta)
                   ta.select()
                   dom.document.execCommand("copy")
-                  dom.document.body.removeChild(ta)
+                  val _ = dom.document.body.removeChild(ta)
               catch case _: Throwable => ()
 
           // 3. Open native file picker when clicking a dropzone
@@ -215,9 +257,8 @@ object BrowserGlue:
             val input = dom.document.createElement("input").asInstanceOf[dom.HTMLInputElement]
             input.`type` = "file"
             input.accept = ".pdf,.png,.jpg,.jpeg,.svg,.tif,.tiff,.ai,.eps"
-            input.onchange = _ =>
-              if input.files != null && input.files.length > 0 then
-                processFile(zoneId, input.files(0))
+            input.onchange =
+              _ => if input.files != null && input.files.length > 0 then processFile(zoneId, input.files(0))
             input.click()
           }
         case _ => ()
@@ -228,6 +269,27 @@ object BrowserGlue:
     dom.document.addEventListener("drop", onDrop)
     dom.document.addEventListener("click", onClick)
 
+  /** Triggers a browser file download from raw bytes already fetched over an authenticated endpoint
+    * (e.g., staff-only manufacturing PDFs that are never served via public blob URLs).
+    */
+  def triggerBinaryDownload(fileName: String, contentType: String, bytes: Array[Byte]): Unit < Sync =
+    Sync.defer {
+      import scala.scalajs.js.typedarray.byteArray2Int8Array
+      val typed = byteArray2Int8Array(bytes)
+      val opts  = js.Dynamic.literal(`type` = contentType).asInstanceOf[dom.BlobPropertyBag]
+      val blob  = new dom.Blob(js.Array(typed.buffer), opts)
+      val url   = dom.URL.createObjectURL(blob)
+      val a     = dom.document.createElement("a").asInstanceOf[dom.HTMLAnchorElement]
+      a.href = url
+      a.setAttribute("download", fileName)
+      a.style.display = "none"
+      dom.document.body.appendChild(a)
+      a.click()
+      val _ = dom.document.body.removeChild(a)
+      val _ = dom.window.setTimeout(() => dom.URL.revokeObjectURL(url), 1000)
+      ()
+    }
+
   /** Every route change opens the new page at the top (SPA navigation would otherwise keep the old scroll offset). */
   def scrollToTop(): Unit =
     dom.window.scrollTo(0, 0)
@@ -236,3 +298,24 @@ object BrowserGlue:
   def disableScrollRestoration(): Unit =
     try dom.window.history.asInstanceOf[js.Dynamic].updateDynamic("scrollRestoration")("manual")
     catch case _: Throwable => ()
+
+  /** Runs an SPA's boot program; if it fails before (or while) mounting, logs the cause and asks the static boot
+    * splash in `index.html` (`window.__mpBootFailed`) to show its localized "couldn't load — retry" message.
+    * Once Kyo UI has mounted, the splash markup is gone and the hook is a no-op.
+    */
+  def guardBoot(boot: Unit < (Async & Scope)): Unit < (Async & Scope) =
+    Abort.run[Throwable](boot).map {
+      case Result.Success(_) => Kyo.unit
+      case Result.Failure(e) => reportBootFailure(e)
+      case Result.Panic(e)   => reportBootFailure(e)
+    }
+
+  private def reportBootFailure(error: Throwable): Unit < Sync =
+    Sync.defer {
+      dom.console.error("Application failed to start:", error.toString)
+      try
+        val hook = dom.window.asInstanceOf[js.Dynamic].selectDynamic("__mpBootFailed")
+        if js.typeOf(hook) == "function" then
+          val _ = hook.asInstanceOf[js.Function0[Any]]()
+      catch case _: Throwable => ()
+    }

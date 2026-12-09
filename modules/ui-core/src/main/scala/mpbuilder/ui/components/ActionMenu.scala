@@ -18,7 +18,7 @@ object ActionMenu:
       label: UI,
       onClick: () => Unit < Async,
       tone: ItemTone = ItemTone.Default,
-      dividerBefore: Boolean = false,
+      dividerBefore: Boolean = false
   )
 
   /** Stateful handle tracking which menu key (if any) is currently open. */
@@ -33,7 +33,7 @@ object ActionMenu:
         key: String,
         buttonLabel: UI,
         items: List[Item],
-        buttonClass: String = "mp-btn mp-btn-secondary mp-btn-sm",
+        buttonClass: String = "mp-btn mp-btn-secondary mp-btn-sm"
     ): UI =
       if items.isEmpty then UI.empty
       else
@@ -50,7 +50,9 @@ object ActionMenu:
               .style(Style.whiteSpace(WhiteSpace.noWrap))
               .onClick(toggle(key))(
                 buttonLabel,
-                span.style(Style.row.transition(TransitionProperty.all, 140, Easing.easeOut).opacity(0.75))(Icons(if isOpen then Icons.Icon.ChevronDown else Icons.Icon.ChevronDown, 14)),
+                span.style(Style.row.transition(TransitionProperty.all, 140, Easing.easeOut).opacity(0.75))(
+                  Icons(if isOpen then Icons.Icon.ChevronDown else Icons.Icon.ChevronDown, 14)
+                )
               ),
             if isOpen then
               div.cssClass("mp-action-menu-panel")(
@@ -66,12 +68,12 @@ object ActionMenu:
                       else UI.empty,
                       button
                         .cssClass(toneCls)
-                        .onClick(close.andThen(item.onClick()))(item.label),
+                        .onClick(close.andThen(item.onClick()))(item.label)
                     )
                   }*
-                ),
+                )
               )
-            else UI.empty,
+            else UI.empty
           )
         }
 

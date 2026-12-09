@@ -19,6 +19,9 @@ class CatalogRepositoryContractSpec extends Test[Any]:
       CatalogDb.seedIfEmpty(db, SampleCatalog.catalog, SampleRules.ruleset).andThen(new PostgresCatalogRepository(db))
     }
 
+  /** The decorator `CatalogDb.service` uses: its own saves must be visible on the next load. */
+  private def cachedPostgres: Fresh = postgres.map(CatalogRepository.cached)
+
   private def contract(label: String, fresh: => Fresh): Unit =
     label - {
       "seeded catalog & ruleset load back losslessly" in {
@@ -35,7 +38,7 @@ class CatalogRepositoryContractSpec extends Test[Any]:
         for
           repo <- fresh
           cat  <- repo.loadCatalog
-          next  = cat.copy(version = Version.unsafe("contract-2"), showcases = Map.empty)
+          next = cat.copy(version = Version.unsafe("contract-2"), showcases = Map.empty)
           _    <- repo.saveCatalog(next)
           back <- repo.loadCatalog
           rs   <- repo.loadRuleset
@@ -50,15 +53,36 @@ class CatalogRepositoryContractSpec extends Test[Any]:
   "Catalog repository contract" - {
     contract("in-memory", inMemory)
     contract("postgres", postgres)
+    contract("postgres (cached)", cachedPostgres)
+
+    "cached catalog is loaded once and re-read only after a save" in {
+      for
+        db     <- PostgresTestSupport.database(List(CatalogDb.migrations))
+        _      <- CatalogDb.seedIfEmpty(db, SampleCatalog.catalog, SampleRules.ruleset)
+        repo   <- CatalogRepository.cached(new PostgresCatalogRepository(db))
+        _      <- repo.loadCatalog
+        before <- Sync.defer(db.blockCount)
+        _      <- Kyo.foreachDiscard(1 to 5)(_ => repo.loadCatalog)
+        hits   <- Sync.defer(db.blockCount - before)
+        next = SampleCatalog.catalog.copy(version = Version.unsafe("cached-2"))
+        _    <- repo.saveCatalog(next)
+        back <- repo.loadCatalog
+      yield {
+        assert(hits == 0L)
+        assert(back == next)
+      }
+    }
 
     "postgres keeps an append-only version history" in {
       for
-        db    <- PostgresTestSupport.database(List(CatalogDb.migrations))
-        repo   = new PostgresCatalogRepository(db)
+        db <- PostgresTestSupport.database(List(CatalogDb.migrations))
+        repo = new PostgresCatalogRepository(db)
         first <- CatalogDb.seedIfEmpty(db, SampleCatalog.catalog, SampleRules.ruleset)
         again <- CatalogDb.seedIfEmpty(db, SampleCatalog.catalog, SampleRules.ruleset)
         _     <- repo.saveCatalog(SampleCatalog.catalog.copy(version = Version.unsafe("v-next")))
-        hist  <- db.run(sql"SELECT version FROM catalog.document_history WHERE name = 'catalog' ORDER BY id".as[String].run)
+        hist  <- db.run(
+          sql"SELECT version FROM catalog.document_history WHERE name = 'catalog' ORDER BY id".as[String].run
+        )
       yield
         assert(first)
         assert(!again)

@@ -15,14 +15,16 @@ final case class RateLimit(
     perClientMaxRequests: Int,
     globalMaxRequests: Int,
     windowSeconds: Int,
-    trustProxyHeaders: Boolean,
+    trustProxyHeaders: Boolean
 )
 
 /** The server's budgets (plain Scala: edit and redeploy). */
 object RateLimit:
-  /** Artwork uploads (each stores up to the largest file limit). */
+  /** Artwork uploads: announcements and parts alike (one part stores up to `ArtworkStoragePolicy.uploadPartSize`,
+    * 8 MiB by default — so a client may send ~1.5 GiB per window, the server ~47 GiB).
+    */
   val uploads: RateLimit =
-    RateLimit(perClientMaxRequests = 20, globalMaxRequests = 600, windowSeconds = 600, trustProxyHeaders = false)
+    RateLimit(perClientMaxRequests = 200, globalMaxRequests = 6000, windowSeconds = 600, trustProxyHeaders = false)
 
   /** Guest sessions (`POST /storefront/session`): every one is a database row until it expires. */
   val guestSessions: RateLimit =
@@ -36,12 +38,13 @@ final class FixedWindowCounter(maxRequests: Int, windowMillis: Long):
 
   /** Counts a request for `key` at `nowMillis`; `false` = budget exhausted for the current window. */
   def tryAcquire(key: String, nowMillis: Long): Boolean =
-    if windows.size > 50_000 then windows.values.removeIf(w => nowMillis - w.start >= windowMillis)
+    if windows.size > 50_000 then { val _ = windows.values.removeIf(w => nowMillis - w.start >= windowMillis) }
     val counted = windows.compute(
       key,
       (_, existing) =>
-        val current = if existing == null || nowMillis - existing.start >= windowMillis then Window(nowMillis, 0) else existing
-        current.copy(seen = (current.seen + 1).min(maxRequests + 1)),
+        val current =
+          if existing == null || nowMillis - existing.start >= windowMillis then Window(nowMillis, 0) else existing
+        current.copy(seen = (current.seen + 1).min(maxRequests + 1))
     )
     counted.seen <= maxRequests
 
@@ -55,7 +58,11 @@ final class RateLimiter(cfg: RateLimit, clock: () => Long = () => java.lang.Syst
   def clientKey(headers: HttpHeaders): Option[String] =
     if !cfg.trustProxyHeaders then None
     else
-      headers.get("X-Real-IP").toOption.map(_.trim).filter(_.nonEmpty)
+      headers
+        .get("X-Real-IP")
+        .toOption
+        .map(_.trim)
+        .filter(_.nonEmpty)
         .orElse(headers.get("X-Forwarded-For").toOption.flatMap(_.split(',').headOption).map(_.trim).filter(_.nonEmpty))
 
   /** Counts one request; `false` = reject. The per-client budget is checked first so one client cannot drain the global one. */
@@ -69,6 +76,6 @@ final class RateLimiter(cfg: RateLimit, clock: () => Long = () => java.lang.Syst
     new HttpFilter.Passthrough[Nothing]:
       def apply[In, Out, E2, S](
           request: HttpRequest[In],
-          next: HttpRequest[In] => HttpResponse[Out] < (S & Async & Abort[E2 | HttpResponse.Halt]),
+          next: HttpRequest[In] => HttpResponse[Out] < (S & Async & Abort[E2 | HttpResponse.Halt])
       )(using Frame): HttpResponse[Out] < (S & Async & Abort[E2 | HttpResponse.Halt]) =
         Sync.defer(limiter.allow(request.headers)).map(ok => if ok then next(request) else Abort.fail(tooMany))

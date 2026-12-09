@@ -12,7 +12,6 @@ object PricingCodecs:
 
   given Schema[PriceEntryId] = stringOpaque("PriceEntryId")(PriceEntryId(_))(_.value)
 
-
   given Schema[Pricelist]              = Schema.derived
   given Schema[AgreementTarget]        = Schema.derived
   given Schema[CustomerPriceAgreement] = Schema.derived

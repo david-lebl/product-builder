@@ -13,53 +13,56 @@ private[views] object CustomerDrafts:
   type Errors = Map[String, String]
 
   private final class Msg(isCs: Boolean):
-    def required: String     = if isCs then "Povinné pole." else "Required."
-    def email: String        = if isCs then "Neplatná e-mailová adresa." else "Enter a valid email address."
+    def required: String = if isCs then "Povinné pole." else "Required."
+    def email: String    = if isCs then "Neplatná e-mailová adresa." else "Enter a valid email address."
     def emailTaken(owner: String): String =
       if isCs then s"E-mail už používá zákazník „$owner“." else s"Email is already used by “$owner”."
-    def emailDuplicate: String = if isCs then "Tento e-mail už má jiná kontaktní osoba." else "Another contact already uses this email."
-    def idTaken: String        = if isCs then "Toto ID už existuje." else "This ID is already in use."
-    def idFormat: String       = if isCs then "Použijte malá písmena, číslice a pomlčky." else "Use lowercase letters, digits and dashes."
-    def dueDays: String        = if isCs then "Zadejte 1 až 90 dní." else "Enter 1 to 90 days."
-    def limit: String          = if isCs then "Zadejte kladnou částku." else "Enter a positive amount."
-    def ico: String            = if isCs then "Neplatné IČO (8 číslic s platnou kontrolní číslicí)." else "Invalid IČO (8 digits with a valid check digit)."
-    def dic: String            = if isCs then "Neplatné DIČ (CZ a 8–10 číslic)." else "Invalid DIČ (CZ followed by 8–10 digits)."
+    def emailDuplicate: String =
+      if isCs then "Tento e-mail už má jiná kontaktní osoba." else "Another contact already uses this email."
+    def idTaken: String  = if isCs then "Toto ID už existuje." else "This ID is already in use."
+    def idFormat: String =
+      if isCs then "Použijte malá písmena, číslice a pomlčky." else "Use lowercase letters, digits and dashes."
+    def dueDays: String = if isCs then "Zadejte 1 až 90 dní." else "Enter 1 to 90 days."
+    def limit: String   = if isCs then "Zadejte kladnou částku." else "Enter a positive amount."
+    def ico: String     = if isCs then "Neplatné IČO (8 číslic s platnou kontrolní číslicí)."
+    else "Invalid IČO (8 digits with a valid check digit)."
+    def dic: String = if isCs then "Neplatné DIČ (CZ a 8–10 číslic)." else "Invalid DIČ (CZ followed by 8–10 digits)."
 
   /** Required company fields plus the Czech IČO / DIČ rules (billing country CZ) the server enforces too. */
   private def validateCompany(name: String, regNo: String, vatId: String, country: String, m: Msg): Errors =
     val czech = CzechBusinessIds.isCzech(country)
     List(
       Option.when(!req(name))("companyName" -> m.required),
-      if !req(regNo) then Some("regNo" -> m.required)
+      if !req(regNo) then Some("regNo"                     -> m.required)
       else Option.when(czech && Ico(regNo).isLeft)("regNo" -> m.ico),
-      Option.when(czech && req(vatId) && CzechBusinessIds.validateDic(vatId).isLeft)("vatId" -> m.dic),
+      Option.when(czech && req(vatId) && CzechBusinessIds.validateDic(vatId).isLeft)("vatId" -> m.dic)
     ).flatten.toMap
 
-  private def req(v: String): Boolean = v.trim.nonEmpty
-  private def nes(v: String): NonEmptyString = NonEmptyString.unsafe(v.trim)
+  private def req(v: String): Boolean                   = v.trim.nonEmpty
+  private def nes(v: String): NonEmptyString            = NonEmptyString.unsafe(v.trim)
   private def optNes(v: String): Option[NonEmptyString] = Option.when(v.trim.nonEmpty)(nes(v))
-  def parseEmail(v: String): Option[EmailAddress] = EmailAddress(v.trim).toEither.toOption
+  def parseEmail(v: String): Option[EmailAddress]       = EmailAddress(v.trim).toEither.toOption
 
   // ── Contacts ───────────────────────────────────────────────────────────────
 
   final case class ContactDraft(firstName: String, lastName: String, email: String, phone: String, roleTitle: String)
 
   object ContactDraft:
-    val empty: ContactDraft = ContactDraft("", "", "", "", "")
+    val empty: ContactDraft                   = ContactDraft("", "", "", "", "")
     def from(cp: ContactPerson): ContactDraft = ContactDraft(
       cp.firstName.value,
       cp.lastName.value,
       cp.email.value,
       cp.phone.map(_.value).getOrElse(""),
-      cp.roleTitle.map(_.value).getOrElse(""),
+      cp.roleTitle.map(_.value).getOrElse("")
     )
 
   private def validateContact(prefix: String, d: ContactDraft, m: Msg): Errors =
     List(
       Option.when(!req(d.firstName))(s"$prefix.firstName" -> m.required),
-      Option.when(!req(d.lastName))(s"$prefix.lastName" -> m.required),
-      if !req(d.email) then Some(s"$prefix.email" -> m.required)
-      else Option.when(parseEmail(d.email).isEmpty)(s"$prefix.email" -> m.email),
+      Option.when(!req(d.lastName))(s"$prefix.lastName"   -> m.required),
+      if !req(d.email) then Some(s"$prefix.email"                    -> m.required)
+      else Option.when(parseEmail(d.email).isEmpty)(s"$prefix.email" -> m.email)
     ).flatten.toMap
 
   private def toContact(d: ContactDraft): ContactPerson = ContactPerson(
@@ -67,7 +70,7 @@ private[views] object CustomerDrafts:
     lastName = nes(d.lastName),
     email = parseEmail(d.email).getOrElse(EmailAddress.unsafe(d.email.trim.toLowerCase)),
     phone = optNes(d.phone),
-    roleTitle = optNes(d.roleTitle),
+    roleTitle = optNes(d.roleTitle)
   )
 
   // ── Addresses ──────────────────────────────────────────────────────────────
@@ -75,15 +78,16 @@ private[views] object CustomerDrafts:
   final case class AddressDraft(street: String, city: String, postalCode: String, countryCode: String)
 
   object AddressDraft:
-    val empty: AddressDraft = AddressDraft("", "", "", "CZ")
-    def from(a: Address): AddressDraft = AddressDraft(a.street.value, a.city.value, a.postalCode.value, a.countryCode.value)
+    val empty: AddressDraft            = AddressDraft("", "", "", "CZ")
+    def from(a: Address): AddressDraft =
+      AddressDraft(a.street.value, a.city.value, a.postalCode.value, a.countryCode.value)
 
   private def validateAddress(prefix: String, d: AddressDraft, m: Msg): Errors =
     List(
-      Option.when(!req(d.street))(s"$prefix.street" -> m.required),
-      Option.when(!req(d.city))(s"$prefix.city" -> m.required),
-      Option.when(!req(d.postalCode))(s"$prefix.postalCode" -> m.required),
-      Option.when(!req(d.countryCode))(s"$prefix.countryCode" -> m.required),
+      Option.when(!req(d.street))(s"$prefix.street"           -> m.required),
+      Option.when(!req(d.city))(s"$prefix.city"               -> m.required),
+      Option.when(!req(d.postalCode))(s"$prefix.postalCode"   -> m.required),
+      Option.when(!req(d.countryCode))(s"$prefix.countryCode" -> m.required)
     ).flatten.toMap
 
   private def toAddress(d: AddressDraft): Address =
@@ -96,10 +100,14 @@ private[views] object CustomerDrafts:
       .flatMap(c => (c.contact :: c.additionalContacts).map(_.email.value.toLowerCase -> CustomerUi.displayName(c)))
       .toMap
 
-  private def validateEmailsUnique(contacts: List[(String, ContactDraft)], owners: Map[String, String], m: Msg): Errors =
+  private def validateEmailsUnique(
+      contacts: List[(String, ContactDraft)],
+      owners: Map[String, String],
+      m: Msg
+  ): Errors =
     val normalized = contacts.map { case (k, d) => k -> d.email.trim.toLowerCase }.filter(_._2.nonEmpty)
-    val taken = normalized.flatMap { case (k, e) => owners.get(e).map(o => s"$k.email" -> m.emailTaken(o)) }
-    val dupes = normalized
+    val taken      = normalized.flatMap { case (k, e) => owners.get(e).map(o => s"$k.email" -> m.emailTaken(o)) }
+    val dupes      = normalized
       .groupBy(_._2)
       .values
       .filter(_.size > 1)
@@ -123,7 +131,7 @@ private[views] object CustomerDrafts:
       shipping: List[AddressDraft],
       defaultShipping: Int,
       tags: String,
-      showErrors: Boolean = false,
+      showErrors: Boolean = false
   )
 
   object ProfileDraft:
@@ -138,13 +146,13 @@ private[views] object CustomerDrafts:
       billing = AddressDraft.from(c.billingAddress),
       shipping = c.shippingAddresses.map(AddressDraft.from),
       defaultShipping = c.defaultShippingIndex.getOrElse(0),
-      tags = c.tags.toList.sorted.mkString(", "),
+      tags = c.tags.toList.sorted.mkString(", ")
     )
 
   def parseTags(raw: String): Set[String] = raw.split(",").map(_.trim).filter(_.nonEmpty).toSet
 
   def validateProfile(d: ProfileDraft, segment: CustomerSegment, owners: Map[String, String], isCs: Boolean): Errors =
-    val m = Msg(isCs)
+    val m       = Msg(isCs)
     val company =
       if segment.isB2b then validateCompany(d.companyName, d.regNo, d.vatId, d.billing.countryCode, m)
       else Map.empty
@@ -164,7 +172,7 @@ private[views] object CustomerDrafts:
     tags = c.tags,
     additionalContacts = Option.when(c.segment.isB2b)(c.additionalContacts),
     shippingAddresses = Some(c.shippingAddresses),
-    defaultShippingIndex = c.defaultShippingIndex,
+    defaultShippingIndex = c.defaultShippingIndex
   )
 
   /** Builds the update command from a draft that passed [[validateProfile]]. */
@@ -178,7 +186,7 @@ private[views] object CustomerDrafts:
           legalName = nes(d.companyName),
           registrationNumber = nes(d.regNo),
           vatId = optNes(d.vatId),
-          contactPerson = NonEmptyString.unsafe(CustomerUi.personName(primary)),
+          contactPerson = NonEmptyString.unsafe(CustomerUi.personName(primary))
         )
       ),
       contact = primary,
@@ -186,7 +194,7 @@ private[views] object CustomerDrafts:
       tags = parseTags(d.tags),
       additionalContacts = Option.when(c.segment.isB2b)(d.extras.map(toContact)),
       shippingAddresses = Some(shipping),
-      defaultShippingIndex = Option.when(shipping.nonEmpty)(d.defaultShipping.max(0).min(shipping.size - 1)),
+      defaultShippingIndex = Option.when(shipping.nonEmpty)(d.defaultShipping.max(0).min(shipping.size - 1))
     )
 
   /** Promotes additional contact `idx` to primary; the former primary becomes an additional contact. */
@@ -196,7 +204,7 @@ private[views] object CustomerDrafts:
       currentCmd(c).copy(
         contact = promoted,
         additionalContacts = Some(rest),
-        company = c.company.map(_.copy(contactPerson = NonEmptyString.unsafe(CustomerUi.personName(promoted)))),
+        company = c.company.map(_.copy(contactPerson = NonEmptyString.unsafe(CustomerUi.personName(promoted))))
       )
     }
 
@@ -207,8 +215,8 @@ private[views] object CustomerDrafts:
     currentCmd(c).copy(defaultShippingIndex = Some(idx))
 
   def removeShippingCmd(c: CustomerView, idx: Int): UpdateCustomerProfileCmd =
-    val next   = c.shippingAddresses.patch(idx, Nil, 1)
-    val curDef = c.defaultShippingIndex.getOrElse(0)
+    val next    = c.shippingAddresses.patch(idx, Nil, 1)
+    val curDef  = c.defaultShippingIndex.getOrElse(0)
     val nextDef =
       if next.isEmpty then None
       else if idx < curDef then Some(curDef - 1)
@@ -226,7 +234,7 @@ private[views] object CustomerDrafts:
       contact: ContactDraft = ContactDraft.empty,
       billing: AddressDraft = AddressDraft.empty,
       customId: String = "",
-      showErrors: Boolean = false,
+      showErrors: Boolean = false
   )
 
   /** Customer IDs: lowercase letters, digits and dashes, starting with a letter or digit.
@@ -256,22 +264,23 @@ private[views] object CustomerDrafts:
   def suggestedId(d: RegisterDraft, existing: Set[String]): String =
     val source =
       if d.segment.isB2b && d.companyName.trim.nonEmpty then d.companyName
-      else s"${d.contact.firstName} ${d.contact.lastName}".trim match
-        case ""   => d.contact.email.takeWhile(_ != '@')
-        case name => name
+      else
+        s"${d.contact.firstName} ${d.contact.lastName}".trim match
+          case ""   => d.contact.email.takeWhile(_ != '@')
+          case name => name
     val base = s"cust-${Option(slug(source)).filter(_.nonEmpty).getOrElse("new")}"
     if !existing.contains(base) then base
     else Iterator.from(2).map(n => s"$base-$n").find(id => !existing.contains(id)).getOrElse(base)
 
   def validateRegister(d: RegisterDraft, existingIds: Set[String], owners: Map[String, String], isCs: Boolean): Errors =
-    val m = Msg(isCs)
+    val m       = Msg(isCs)
     val company =
       if d.segment.isB2b then validateCompany(d.companyName, d.regNo, d.vatId, d.billing.countryCode, m)
       else Map.empty
-    val id = d.customId.trim
+    val id    = d.customId.trim
     val idErr =
       if id.isEmpty then None
-      else if !isValidId(id) then Some("customId" -> m.idFormat)
+      else if !isValidId(id) then Some("customId"           -> m.idFormat)
       else Option.when(existingIds.contains(id))("customId" -> m.idTaken)
     company ++
       validateContact("contact", d.contact, m) ++
@@ -289,11 +298,11 @@ private[views] object CustomerDrafts:
           legalName = nes(d.companyName),
           registrationNumber = nes(d.regNo),
           vatId = optNes(d.vatId),
-          contactPerson = NonEmptyString.unsafe(CustomerUi.personName(contact)),
+          contactPerson = NonEmptyString.unsafe(CustomerUi.personName(contact))
         )
       ),
       contact = contact,
-      billingAddress = toAddress(d.billing),
+      billingAddress = toAddress(d.billing)
     )
 
   // ── Payment terms ──────────────────────────────────────────────────────────
@@ -307,12 +316,14 @@ private[views] object CustomerDrafts:
       dueDays: String,
       limit: String,
       currency: Currency,
-      showErrors: Boolean = false,
+      showErrors: Boolean = false
   ):
     /** Compares only the editable values (ignores the error-display flag). */
     def sameAs(other: TermsDraft): Boolean =
       kind == other.kind && (kind == TermsKind.Prepaid ||
-        (dueDays.trim == other.dueDays.trim && parseAmount(limit) == parseAmount(other.limit) && currency == other.currency))
+        (dueDays.trim == other.dueDays.trim && parseAmount(limit) == parseAmount(
+          other.limit
+        ) && currency == other.currency))
 
   private def parseAmount(raw: String): Option[BigDecimal] =
     scala.util.Try(BigDecimal(raw.trim.replace(" ", "").replace(",", "."))).toOption
@@ -322,7 +333,13 @@ private[views] object CustomerDrafts:
       case PaymentTerms.PrepaidOnly =>
         TermsDraft(c.id, TermsKind.Prepaid, "14", "50000", Currency.CZK)
       case PaymentTerms.NetInvoice(d, lim) =>
-        TermsDraft(c.id, TermsKind.Net, d.toString, lim.amount.value.bigDecimal.stripTrailingZeros.toPlainString, lim.currency)
+        TermsDraft(
+          c.id,
+          TermsKind.Net,
+          d.toString,
+          lim.amount.value.bigDecimal.stripTrailingZeros.toPlainString,
+          lim.currency
+        )
 
   def validateTerms(d: TermsDraft, isCs: Boolean): Errors =
     if d.kind == TermsKind.Prepaid then Map.empty
@@ -330,12 +347,15 @@ private[views] object CustomerDrafts:
       val m = Msg(isCs)
       List(
         Option.when(!d.dueDays.trim.toIntOption.exists(n => n >= 1 && n <= 90))("dueDays" -> m.dueDays),
-        Option.when(!parseAmount(d.limit).exists(_ > 0))("limit" -> m.limit),
+        Option.when(!parseAmount(d.limit).exists(_ > 0))("limit"                          -> m.limit)
       ).flatten.toMap
 
   def termsValue(d: TermsDraft): PaymentTerms = d.kind match
     case TermsKind.Prepaid => PaymentTerms.PrepaidOnly
-    case TermsKind.Net =>
-      PaymentTerms.NetInvoice(d.dueDays.trim.toInt, Price(Money(parseAmount(d.limit).getOrElse(BigDecimal(1))), d.currency))
+    case TermsKind.Net     =>
+      PaymentTerms.NetInvoice(
+        d.dueDays.trim.toInt,
+        Price(Money(parseAmount(d.limit).getOrElse(BigDecimal(1))), d.currency)
+      )
 
 end CustomerDrafts

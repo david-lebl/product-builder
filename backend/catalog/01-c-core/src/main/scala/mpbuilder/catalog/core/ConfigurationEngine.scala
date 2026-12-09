@@ -14,7 +14,7 @@ private[catalog] object ConfigurationEngine:
   def configure(
       cmd: ConfigureProductCmd,
       catalog: ProductCatalog,
-      ruleset: CompatibilityRuleset,
+      ruleset: CompatibilityRuleset
   ): Validation[CatalogError, ConfigurationResult] =
     val categoryV: Validation[CatalogError, ProductCategory] =
       catalog.categories.get(cmd.categoryId) match
@@ -36,7 +36,7 @@ private[catalog] object ConfigurationEngine:
           val outcome = RuleEngine.evaluateAll(ruleset, category.id, configuredComponents.toList, cmd.specs)
           outcome.toValidation.map { warnings =>
             val weightSummary = GeometryResolver.computeWeight(configuredComponents, cmd.specs.quantity)
-            val product = ConfiguredProduct(
+            val product       = ConfiguredProduct(
               id = cmd.configurationId,
               catalogVersion = catalog.version,
               rulesetVersion = ruleset.version,
@@ -44,7 +44,7 @@ private[catalog] object ConfigurationEngine:
               categoryName = category.name,
               components = configuredComponents,
               specs = cmd.specs,
-              weight = weightSummary,
+              weight = weightSummary
             )
             ConfigurationResult(product = product, warnings = warnings)
           }
@@ -57,7 +57,7 @@ private[catalog] object ConfigurationEngine:
 
   private def checkComponentRoles(
       category: ProductCategory,
-      selections: NonEmptyChunk[ComponentSelection],
+      selections: NonEmptyChunk[ComponentSelection]
   ): Validation[CatalogError, Unit] =
     val expectedKeys = category.components.map(_.key).toSet
     val requiredKeys = category.components.filter(_.required).map(_.key).toSet
@@ -66,16 +66,15 @@ private[catalog] object ConfigurationEngine:
     val missing = (requiredKeys -- actualKeys).toList.map(k =>
       Validation.fail(CatalogError.MissingRequiredComponent(category.id, k))
     )
-    val unexpected = (actualKeys -- expectedKeys).toList.map(k =>
-      Validation.fail(CatalogError.UnexpectedComponent(category.id, k))
-    )
+    val unexpected =
+      (actualKeys -- expectedKeys).toList.map(k => Validation.fail(CatalogError.UnexpectedComponent(category.id, k)))
     combineUnit(missing ++ unexpected)
 
   private def checkSpecRequirements(
       category: ProductCategory,
-      specs: ProductSpecs,
+      specs: ProductSpecs
   ): Validation[CatalogError, Unit] =
-    val reqs = category.specRequirements
+    val reqs   = category.specRequirements
     val checks = List(
       if reqs.requiresFoldedDimensions && specs.dimensions.foldTypeOpt.isEmpty then
         Validation.fail(CatalogError.MissingRequiredSpecification(category.id, "Folded2D dimensions"))
@@ -85,7 +84,7 @@ private[catalog] object ConfigurationEngine:
       else Validation.unit,
       if reqs.requiresOrientation && specs.orientation.isEmpty then
         Validation.fail(CatalogError.MissingRequiredSpecification(category.id, "Orientation"))
-      else Validation.unit,
+      else Validation.unit
     )
     combineUnit(checks)
 
@@ -93,7 +92,7 @@ private[catalog] object ConfigurationEngine:
       category: ProductCategory,
       selections: NonEmptyChunk[ComponentSelection],
       specs: ProductSpecs,
-      catalog: ProductCatalog,
+      catalog: ProductCatalog
   ): Validation[CatalogError, NonEmptyChunk[ConfiguredComponent]] =
     val resolvedListV: Validation[CatalogError, List[ConfiguredComponent]] =
       selections.toList.foldLeft(
@@ -112,7 +111,7 @@ private[catalog] object ConfigurationEngine:
       category: ProductCategory,
       sel: ComponentSelection,
       specs: ProductSpecs,
-      catalog: ProductCatalog,
+      catalog: ProductCatalog
   ): Validation[CatalogError, ConfiguredComponent] =
     category.templateFor(sel.key) match
       case None =>
@@ -120,7 +119,7 @@ private[catalog] object ConfigurationEngine:
       case Some(template) =>
         val materialV: Validation[CatalogError, Material] =
           catalog.materials.get(sel.materialId) match
-            case None => Validation.fail(CatalogError.MaterialNotFound(sel.materialId))
+            case None                      => Validation.fail(CatalogError.MaterialNotFound(sel.materialId))
             case Some(mat) if !mat.enabled =>
               Validation.fail(CatalogError.MaterialDisabled(mat.id))
             case Some(mat) =>
@@ -141,7 +140,7 @@ private[catalog] object ConfigurationEngine:
                 material = mat,
                 print = print,
                 finishes = fins,
-                geometry = geom,
+                geometry = geom
               )
             }
         }
@@ -150,7 +149,7 @@ private[catalog] object ConfigurationEngine:
       category: ProductCategory,
       template: ComponentTemplate,
       sel: ComponentSelection,
-      catalog: ProductCatalog,
+      catalog: ProductCatalog
   ): Validation[CatalogError, Option[PrintSpec]] =
     if !template.printable then
       if sel.printingMethodId.isDefined || sel.inkConfiguration.isDefined then
@@ -160,9 +159,9 @@ private[catalog] object ConfigurationEngine:
       (sel.printingMethodId, sel.inkConfiguration) match
         case (Some(pmId), Some(ink)) =>
           catalog.printingMethods.get(pmId) match
-            case None => Validation.fail(CatalogError.PrintingMethodNotFound(pmId))
+            case None                    => Validation.fail(CatalogError.PrintingMethodNotFound(pmId))
             case Some(pm) if !pm.enabled => Validation.fail(CatalogError.PrintingMethodDisabled(pm.id))
-            case Some(pm) =>
+            case Some(pm)                =>
               val allowedMethods = template.allowedPrintingMethodIds.getOrElse(category.allowedPrintingMethodIds)
               val methodAllowedV =
                 if allowedMethods.isEmpty || allowedMethods.contains(pm.id) then Validation.unit
@@ -195,15 +194,15 @@ private[catalog] object ConfigurationEngine:
       category: ProductCategory,
       template: ComponentTemplate,
       selections: List[FinishSelection],
-      catalog: ProductCatalog,
+      catalog: ProductCatalog
   ): Validation[CatalogError, List[SelectedFinish]] =
     selections.foldLeft(
       Validation.succeed(List.empty[SelectedFinish]): Validation[CatalogError, List[SelectedFinish]]
     ) { (accV, fs) =>
       val finV = catalog.finishes.get(fs.finishId) match
-        case None => Validation.fail(CatalogError.FinishNotFound(fs.finishId))
+        case None                            => Validation.fail(CatalogError.FinishNotFound(fs.finishId))
         case Some(finish) if !finish.enabled => Validation.fail(CatalogError.FinishDisabled(finish.id))
-        case Some(finish) =>
+        case Some(finish)                    =>
           val allowedV =
             if template.allowedFinishIds.contains(finish.id) then Validation.unit
             else Validation.fail(CatalogError.FinishNotAllowed(category.id, template.key, finish.id))
@@ -211,26 +210,25 @@ private[catalog] object ConfigurationEngine:
           val sideV   = resolveFinishSide(finish, fs.requestedSide)
           val paramsV = validateFinishParams(finish, fs.params)
 
-          Validation.validateWith(allowedV, sideV, paramsV)((_, side, params) =>
-            SelectedFinish(finish, side, params)
-          )
+          Validation.validateWith(allowedV, sideV, paramsV)((_, side, params) => SelectedFinish(finish, side, params))
       accV.zipWith(finV)(_ :+ _)
     }
 
   private def resolveFinishSide(
       finish: Finish,
-      requested: Option[FinishSide],
+      requested: Option[FinishSide]
   ): Validation[CatalogError, Option[FinishSide]] =
     finish.sidePolicy match
       case FinishSidePolicy.NotApplicable =>
         requested match
           case None    => Validation.succeed(None)
-          case Some(s) => Validation.fail(CatalogError.InvalidFinishSide(finish.id, s"Finish does not accept a side ($s)"))
+          case Some(s) =>
+            Validation.fail(CatalogError.InvalidFinishSide(finish.id, s"Finish does not accept a side ($s)"))
       case FinishSidePolicy.Fixed(fixedSide) =>
         requested match
-          case None                     => Validation.succeed(Some(fixedSide))
+          case None                      => Validation.succeed(Some(fixedSide))
           case Some(s) if s == fixedSide => Validation.succeed(Some(fixedSide))
-          case Some(s) =>
+          case Some(s)                   =>
             Validation.fail(CatalogError.InvalidFinishSide(finish.id, s"Side is fixed to $fixedSide, got $s"))
       case FinishSidePolicy.Selectable(allowed, default) =>
         val chosen = requested.getOrElse(default)
@@ -239,7 +237,7 @@ private[catalog] object ConfigurationEngine:
 
   private def validateFinishParams(
       finish: Finish,
-      paramsOpt: Option[FinishParams],
+      paramsOpt: Option[FinishParams]
   ): Validation[CatalogError, Option[FinishParams]] =
     (finish.paramSchema, paramsOpt) match
       case (FinishParamSchema.NoParams, None) =>
@@ -247,30 +245,45 @@ private[catalog] object ConfigurationEngine:
       case (FinishParamSchema.NoParams, Some(p)) =>
         Validation.fail(CatalogError.InvalidFinishParameters(finish.id, s"Finish accepts no parameters, got $p"))
       case (schema, None) =>
-        Validation.fail(CatalogError.InvalidFinishParameters(finish.id, s"Missing required parameters for schema $schema"))
-      case (FinishParamSchema.RoundCornersSchema(allowedCounts, minR, maxR), Some(p @ FinishParams.RoundCorners(cnt, r))) =>
+        Validation.fail(
+          CatalogError.InvalidFinishParameters(finish.id, s"Missing required parameters for schema $schema")
+        )
+      case (
+            FinishParamSchema.RoundCornersSchema(allowedCounts, minR, maxR),
+            Some(p @ FinishParams.RoundCorners(cnt, r))
+          ) =>
         val cOk = if allowedCounts.contains(cnt) then Validation.unit
-                  else Validation.fail(CatalogError.InvalidFinishParameters(finish.id, s"cornerCount $cnt not in $allowedCounts"))
+        else Validation.fail(CatalogError.InvalidFinishParameters(finish.id, s"cornerCount $cnt not in $allowedCounts"))
         val rOk = if r >= minR && r <= maxR then Validation.unit
-                  else Validation.fail(CatalogError.InvalidFinishParameters(finish.id, s"radiusMm $r not in [$minR, $maxR]"))
+        else Validation.fail(CatalogError.InvalidFinishParameters(finish.id, s"radiusMm $r not in [$minR, $maxR]"))
         cOk.zipRight(rOk).as(Some(p))
       case (FinishParamSchema.FoilColorSchema(allowedColors), Some(p @ FinishParams.FoilStamping(color))) =>
         if allowedColors.contains(color) then Validation.succeed(Some(p))
-        else Validation.fail(CatalogError.InvalidFinishParameters(finish.id, s"Foil color $color not in $allowedColors"))
+        else
+          Validation.fail(CatalogError.InvalidFinishParameters(finish.id, s"Foil color $color not in $allowedColors"))
       case (FinishParamSchema.GrommetSpacingSchema(allowedSpacings), Some(p @ FinishParams.Grommets(sp))) =>
         if allowedSpacings.contains(sp) then Validation.succeed(Some(p))
-        else Validation.fail(CatalogError.InvalidFinishParameters(finish.id, s"Grommet spacing ${sp}mm not in $allowedSpacings"))
+        else
+          Validation.fail(
+            CatalogError.InvalidFinishParameters(finish.id, s"Grommet spacing ${sp}mm not in $allowedSpacings")
+          )
       case (FinishParamSchema.PerforationSchema(minP, maxP), Some(p @ FinishParams.Perforation(pitch))) =>
         if pitch >= minP && pitch <= maxP then Validation.succeed(Some(p))
-        else Validation.fail(CatalogError.InvalidFinishParameters(finish.id, s"Perforation pitch ${pitch}mm not in [$minP, $maxP]"))
+        else
+          Validation.fail(
+            CatalogError.InvalidFinishParameters(finish.id, s"Perforation pitch ${pitch}mm not in [$minP, $maxP]")
+          )
       case (FinishParamSchema.LinearLengthSchema(minM, maxM), Some(p @ FinishParams.LinearLength(len))) =>
         if len >= minM && len <= maxM then Validation.succeed(Some(p))
         else Validation.fail(CatalogError.InvalidFinishParameters(finish.id, s"Length ${len}m not in [$minM, $maxM]"))
       case (FinishParamSchema.CreaseCountSchema(minC, maxC), Some(p @ FinishParams.Scoring(cnt))) =>
         if cnt >= minC && cnt <= maxC then Validation.succeed(Some(p))
-        else Validation.fail(CatalogError.InvalidFinishParameters(finish.id, s"Crease count $cnt not in [$minC, $maxC]"))
+        else
+          Validation.fail(CatalogError.InvalidFinishParameters(finish.id, s"Crease count $cnt not in [$minC, $maxC]"))
       case (schema, Some(wrong)) =>
-        Validation.fail(CatalogError.InvalidFinishParameters(finish.id, s"Parameter $wrong does not match schema $schema"))
+        Validation.fail(
+          CatalogError.InvalidFinishParameters(finish.id, s"Parameter $wrong does not match schema $schema")
+        )
 
   private def combineUnit(checks: List[Validation[CatalogError, Unit]]): Validation[CatalogError, Unit] =
     checks.foldLeft(Validation.unit: Validation[CatalogError, Unit])(_.zipRight(_))

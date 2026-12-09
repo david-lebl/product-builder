@@ -11,8 +11,8 @@ import mpbuilder.ordering.*
 object OrderingCodecs:
   given Schema[OrderLineId]      = stringOpaque("OrderLineId")(OrderLineId(_))(_.value)
   given Schema[OrderNumber]      = stringOpaque("OrderNumber")(OrderNumber(_))(_.value)
+  given Schema[OrderAccessKey]   = stringOpaque("OrderAccessKey")(OrderAccessKey(_))(_.value)
   given Schema[DeliveryOptionId] = stringOpaque("DeliveryOptionId")(DeliveryOptionId(_))(_.value)
-
 
   given Schema[ProductSnapshot]       = Schema.derived
   given Schema[LinePriceSnapshot]     = Schema.derived
