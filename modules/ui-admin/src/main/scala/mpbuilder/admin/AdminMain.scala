@@ -98,7 +98,8 @@ object AdminMain extends KyoApp:
                 },
               theme = Some(themeCtl),
               savedSession = savedAdminSession,
-              onSessionPersist = persistAdminSession
+              onSessionPersist = persistAdminSession,
+              onDownloadBytes = triggerBinaryDownload
             )(clients.uploads, clients.blobLinks)
             _ <- Sync.defer {
               import kyo.AllowUnsafe.embrace.danger

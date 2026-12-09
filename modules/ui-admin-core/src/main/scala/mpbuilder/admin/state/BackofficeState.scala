@@ -6,6 +6,7 @@ import mpbuilder.artwork.*
 import mpbuilder.backoffice.*
 import mpbuilder.catalog.*
 import mpbuilder.customers.*
+import mpbuilder.design.*
 import mpbuilder.identity.*
 import mpbuilder.ordering.*
 import mpbuilder.pricing.*
@@ -80,6 +81,10 @@ final class BackofficeState(
     val orderSearch: SignalRef[String],
     val selectedOrder: SignalRef[Option[OrderView]],
     val selectedOrderArtwork: SignalRef[List[ArtworkSubmissionView]],
+    val productionProfiles: SignalRef[List[ProductionProfile]],
+    val selectedOrderSnapshots: SignalRef[List[DesignSnapshot]],
+    val selectedOrderProductionOutputs: SignalRef[List[ProductionOutput]],
+    val generatingProductionFor: SignalRef[Option[DesignSnapshotId]],
     val artworkPreview: ArtworkComponents.PreviewModal.Handle,
     val catalog: SignalRef[Option[ProductCatalog]],
     val ruleset: SignalRef[Option[CompatibilityRuleset]],
@@ -104,6 +109,8 @@ final class BackofficeState(
     val onDataMutated: () => Unit < Async,
     /** Persists or clears the staff session token (browser glue: `localStorage`) so a reload stays signed in. */
     val onSessionPersist: Option[SessionToken] => Unit < Sync,
+    /** Triggers a browser download from authenticated binary bytes (manufacturing PDFs). */
+    val onDownloadBytes: (String, String, Array[Byte]) => Unit < Sync,
     val theme: mpbuilder.ui.theme.ThemeController,
     /** Background loads (staff uploads); handlers never await them. */
     val loaders: Loaders,
@@ -271,10 +278,18 @@ final class BackofficeState(
 
   def refreshOrderDetail(orderId: OrderId): Unit < Async =
     for
-      ordOpt <- withToken(tok => client.getOrder(tok, orderId))
-      artOpt <- withToken(tok => client.listOrderArtwork(tok, orderId))
-      _      <- selectedOrder.set(ordOpt)
-      _      <- selectedOrderArtwork.set(artOpt.getOrElse(Nil))
+      ordOpt   <- withToken(tok => client.getOrder(tok, orderId))
+      artOpt   <- withToken(tok => client.listOrderArtwork(tok, orderId))
+      snapOpt  <- withToken(tok => client.listOrderDesignSnapshots(tok, orderId))
+      outOpt   <- withToken(tok => client.listOrderProductionOutputs(tok, orderId))
+      curProfs <- productionProfiles.get
+      _        <-
+        if curProfs.isEmpty then withToken(client.listProductionProfiles).map(_.foreach(p => productionProfiles.set(p)))
+        else Kyo.unit
+      _ <- selectedOrder.set(ordOpt)
+      _ <- selectedOrderArtwork.set(artOpt.getOrElse(Nil))
+      _ <- selectedOrderSnapshots.set(snapOpt.getOrElse(Nil))
+      _ <- selectedOrderProductionOutputs.set(outOpt.getOrElse(Nil))
     yield ()
 
   def refreshCatalog: Unit < Async =
@@ -491,6 +506,41 @@ final class BackofficeState(
 
   def notifyLinkCopied(url: String): Unit < Async =
     i18n.now("adm-od-artwork-link-copied").flatMap(showToast)
+
+  // ── Manufacturing PDFs (Backoffice-Only) ───────────────────────────────────
+
+  def generateProductionPdf(
+      orderId: OrderId,
+      snapshotId: DesignSnapshotId,
+      profileId: ProductionProfileId
+  ): Unit < Async =
+    for
+      _   <- generatingProductionFor.set(Some(snapshotId))
+      res <- withToken(tok => client.generateProductionPdf(tok, orderId, snapshotId, profileId))
+      _   <- generatingProductionFor.set(None)
+      _   <- res match
+        case Some(_) =>
+          for
+            _   <- refreshOrderDetail(orderId)
+            msg <- i18n.now("adm-od-pdf-generated-toast")
+            _   <- showToast(msg)
+          yield ()
+        case None => Kyo.unit
+    yield ()
+
+  def downloadProductionPdf(outputId: ProductionOutputId, role: ProductionFileRole): Unit < Async =
+    withToken(tok => client.downloadProductionFile(tok, outputId, role)).map {
+      case None                  => Kyo.unit
+      case Some((file, content)) =>
+        Abort.run[BlobError](BlobStorage.collect(content.body)).map {
+          case Result.Success(bytes) =>
+            onDownloadBytes(file.fileName.value, content.info.contentType.value, bytes)
+          case Result.Failure(err) =>
+            errorBanner.set(Some(err.message))
+          case Result.Panic(ex) =>
+            errorBanner.set(Some(Option(ex.getMessage).getOrElse("Failed to download PDF")))
+        }
+    }
 
   // ── Catalog Mutations ──────────────────────────────────────────────────────
 
@@ -876,6 +926,7 @@ object BackofficeState:
       /** Token saved by a previous visit; resumed when still valid, otherwise cleared and the login gate is shown. */
       savedSession: Option[SessionToken] = None,
       onSessionPersist: Option[SessionToken] => Unit < Sync = _ => Kyo.unit,
+      onDownloadBytes: (String, String, Array[Byte]) => Unit < Sync = (_, _, _) => Kyo.unit,
       /** Load the initial route's data for a resumed session now. The unified SPA passes `false` when it boots
         * into the storefront: staff data then loads on the first `navigate` into `#/admin` instead of delaying
         * the storefront's first paint.
@@ -901,6 +952,10 @@ object BackofficeState:
       ordSearch   <- Signal.initRef("")
       selOrdRef   <- Signal.initRef[Option[OrderView]](None)
       selArtRef   <- Signal.initRef[List[ArtworkSubmissionView]](Nil)
+      profsRef    <- Signal.initRef[List[ProductionProfile]](Nil)
+      snapsRef    <- Signal.initRef[List[DesignSnapshot]](Nil)
+      outsRef     <- Signal.initRef[List[ProductionOutput]](Nil)
+      genForRef   <- Signal.initRef[Option[DesignSnapshotId]](None)
       artPrevH    <- ArtworkComponents.PreviewModal.Handle.make(blobLinks)
       loaders     <- Loaders.init
       staffUps    <- FileUploads.init[StaffArtworkSlot, StaffArtworkSlot](identity)
@@ -933,6 +988,10 @@ object BackofficeState:
         ordSearch,
         selOrdRef,
         selArtRef,
+        profsRef,
+        snapsRef,
+        outsRef,
+        genForRef,
         artPrevH,
         catRef,
         rulesRef,
@@ -956,6 +1015,7 @@ object BackofficeState:
         onLanguagePersist,
         onDataMutated,
         onSessionPersist,
+        onDownloadBytes,
         themeCtl,
         loaders,
         blobLinks,

@@ -270,6 +270,7 @@ object Main extends KyoApp:
                 theme = Some(themeCtl),
                 savedSession = savedAdminSession,
                 onSessionPersist = persistAdminSession,
+                onDownloadBytes = triggerBinaryDownload,
                 // Staff data loads on the first switch into #/admin, never ahead of the storefront.
                 loadRouteData = initialMode == AppMode.Admin
               )(clients.backofficeUploads, clients.blobLinks)
