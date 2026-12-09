@@ -97,4 +97,37 @@ class PdfPlatformSpec extends Test[Any]:
         assert(GhostscriptProcessConverter.resolveIccProfile(None, "Fogra51").isEmpty)
       finally ProcessRunner.deleteRecursively(dir)
     }
+
+    "Chromium detection skips a snap placeholder stub and takes the next binary that really reports a version" in {
+      val dir = Files.createTempDirectory("chrome-probe-test-")
+      def script(name: String, body: String) =
+        val p = dir.resolve(name)
+        val _ = Files.writeString(p, s"#!/bin/sh\n$body\n")
+        p.toFile.setExecutable(true)
+        p
+      try
+        val stub = script(
+          "chromium-browser",
+          """echo "Command '$0' requires the chromium snap to be installed."; exit 1"""
+        )
+        val stubExit0 = script("chromium-lies", """echo "Please install it with: snap install chromium"""")
+        val real      = script("chromium", """echo "Chromium 131.0.6778.85 built on Debian GNU/Linux 13 (trixie)"""")
+        def find(candidates: List[java.nio.file.Path]) =
+          ProcessRunner.findWorkingExecutable(
+            configured = None,
+            names = Nil,
+            extraPaths = candidates,
+            probeArgs = List("--version"),
+            accept = out => ChromiumProcessPrinter.VersionLine.findFirstIn(out).isDefined
+          )
+        assert(find(List(stub, stubExit0)).isEmpty)
+        assert(find(List(stub, stubExit0, real)).contains(real))
+        // An explicitly configured binary is taken as is (a misconfiguration fails loudly at render time).
+        assert(
+          ProcessRunner
+            .findWorkingExecutable(Some(stub), Nil, Nil, List("--version"), _ => false)
+            .contains(stub)
+        )
+      finally ProcessRunner.deleteRecursively(dir)
+    }
   }
