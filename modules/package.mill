@@ -127,7 +127,9 @@ object `package` extends Module {
     }
   }
 
-  /** Cross-compiled zio-schema codecs for every public domain model (JSONB persistence + HTTP wire). */
+  /** Cross-compiled jsoniter-scala codecs for every public domain model (JSONB persistence + HTTP wire + browser);
+    * the JVM side (`src/main/scala-jvm`) adds the zio-schema `Schema`s describing the same format for OpenAPI.
+    */
   object json extends Module {
     private def dir = moduleDir
     private def coreJvm = Seq(
@@ -144,11 +146,13 @@ object `package` extends Module {
     )
     object jvm extends BackendJvmModule {
       def baseDir = dir
+      def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-jvm")
       def moduleDeps = coreJvm
-      def mvnDeps = backendCoreDeps ++ jsonDeps
-      /** Round-trips the catalog & pricing bootstrap documents through their codecs. */
+      def mvnDeps = backendCoreDeps ++ jsonDeps ++ schemaDeps
+      /** Round-trips the bootstrap documents through the codecs and checks the codecs agree with the Schemas. */
       object test extends CoreTests {
-        def moduleDeps = super.moduleDeps ++ Seq(build.apps.runtime.seed.jvm)
+        def moduleDeps = super.moduleDeps ++ Seq(build.apps.runtime.seed.jvm, build.apps.runtime.`demo-data`.jvm)
+        def mvnDeps = Task { super.mvnDeps() ++ schemaJsonDeps }
       }
     }
     object js extends BackendJsModule {
@@ -178,7 +182,7 @@ object `package` extends Module {
       def baseDir = dir
       def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-jvm")
       def moduleDeps = Seq(json.jvm, identity.`01-c-core`.jvm)
-      def mvnDeps = backendCoreDeps ++ jsonDeps ++ httpDeps
+      def mvnDeps = backendCoreDeps ++ jsonDeps ++ schemaDeps ++ httpDeps
     }
     object js extends BackendJsModule {
       def baseDir = dir

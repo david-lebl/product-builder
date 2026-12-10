@@ -8,8 +8,9 @@ import zio.http.*
 import zio.http.codec.*
 import zio.http.endpoint.{AuthType, Endpoint}
 import zio.prelude.Validation
+import com.github.plokhotnyuk.jsoniter_scala.core.*
 import zio.schema.Schema
-import zio.schema.codec.JsonCodec
+import zio.schema.codec.{BinaryCodec, DecodeError}
 import zio.stream.ZStream
 
 import scala.collection.mutable.ListBuffer
@@ -91,6 +92,32 @@ object ApiServer:
       )
     )
 
+  // ── JSON bodies ────────────────────────────────────────────────────────────
+
+  /** JSON request/response bodies: encoded and decoded by the jsoniter codec, described in the OpenAPI document by the
+    * zio-schema `Schema` (`JsonSchemaContractSpec` checks both agree). Routes import `ApiServer.given` so this takes
+    * precedence over zio-http's own Schema-based codec.
+    */
+  given jsonContent[A](using codec: JsonValueCodec[A], schema: Schema[A]): HttpContentCodec[A] =
+    HttpContentCodec.Choices(
+      scala.collection.immutable.ListMap(
+        MediaType.application.json -> BinaryCodecWithSchema(jsonBinaryCodec(codec), schema)
+      )
+    )
+
+  private def jsonBinaryCodec[A](codec: JsonValueCodec[A]): BinaryCodec[A] = JsoniterBinaryCodec(codec)
+
+  /** zio-schema's `BinaryCodec` over a jsoniter codec (a named class, so tests can tell it from zio-http's own). */
+  final class JsoniterBinaryCodec[A](codec: JsonValueCodec[A]) extends BinaryCodec[A]:
+    def encode(value: A): Chunk[Byte]                      = Chunk.fromArray(writeToArray(value)(using codec))
+    def decode(whole: Chunk[Byte]): Either[DecodeError, A] =
+      try Right(readFromArray(whole.toArray)(using codec))
+      catch case e: JsonReaderException => Left(DecodeError.ReadError(Cause.fail(e), e.getMessage))
+    def streamEncoder: zio.stream.ZPipeline[Any, Nothing, A, Byte] =
+      zio.stream.ZPipeline.mapChunks(_.flatMap(encode))
+    def streamDecoder: zio.stream.ZPipeline[Any, DecodeError, Byte, A] =
+      zio.stream.ZPipeline.fromSink(zio.stream.ZSink.collectAll[Byte].mapZIO(bytes => ZIO.fromEither(decode(bytes))))
+
   // ── Error envelopes ────────────────────────────────────────────────────────
 
   /** The error envelope, one case class per HTTP status. */
@@ -126,28 +153,41 @@ object ApiServer:
         case 503 => ServiceUnavailable(message, e)
         case _   => BadRequest(message, e)
 
-    private def envelope[F <: Failure[E], E](make: (String, E) => F)(using s: Schema[ApiError[E]]): Schema[F] =
-      s.transform(a => make(a.message, a.error), f => ApiError(f.message, f.error))
+    /** The envelope case `F` on the wire: an [[ApiError]]. */
+    private def envelope[F <: Failure[E], E](make: (String, E) => F)(using
+        c: JsonValueCodec[ApiError[E]],
+        s: Schema[ApiError[E]]
+    ): HttpContentCodec[F] =
+      val codec = new JsonValueCodec[F]:
+        def nullValue: F                               = null.asInstanceOf[F]
+        def encodeValue(x: F, out: JsonWriter): Unit   = c.encodeValue(ApiError(x.message, x.error), out)
+        def decodeValue(in: JsonReader, default: F): F =
+          val a = c.decodeValue(in, c.nullValue)
+          make(a.message, a.error)
+      jsonContent(using codec, s.transform(a => make(a.message, a.error), f => ApiError(f.message, f.error)))
+
+    private def error[F](status: Status)(codec: HttpContentCodec[F]) =
+      HttpCodec.content[F]("error-response")(using codec) ++ HttpCodec.status(status)
 
     /** Response codec: every envelope with its status. */
-    def codec[E](using Schema[ApiError[E]]): HttpCodec[HttpCodecType.Status & HttpCodecType.Content, Failure[E]] =
+    def codec[E](using
+        JsonValueCodec[ApiError[E]],
+        Schema[ApiError[E]]
+    ): HttpCodec[HttpCodecType.Status & HttpCodecType.Content, Failure[E]] =
       HttpCodec
         .enumeration[Failure[E]]
         .f11(
-          HttpCodec.error[BadRequest[E]](Status.BadRequest)(using envelope(BadRequest.apply)),
-          HttpCodec.error[Unauthorized[E]](Status.Unauthorized)(using envelope(Unauthorized.apply)),
-          HttpCodec.error[Forbidden[E]](Status.Forbidden)(using envelope(Forbidden.apply)),
-          HttpCodec.error[NotFound[E]](Status.NotFound)(using envelope(NotFound.apply)),
-          HttpCodec.error[Conflict[E]](Status.Conflict)(using envelope(Conflict.apply)),
-          HttpCodec.error[Gone[E]](Status.Gone)(using envelope(Gone.apply)),
-          HttpCodec.error[PayloadTooLarge[E]](Status.RequestEntityTooLarge)(using envelope(PayloadTooLarge.apply)),
-          HttpCodec.error[UnsupportedMediaType[E]](Status.UnsupportedMediaType)(using
-            envelope(UnsupportedMediaType.apply)
-          ),
-          HttpCodec
-            .error[UnprocessableEntity[E]](Status.UnprocessableEntity)(using envelope(UnprocessableEntity.apply)),
-          HttpCodec.error[TooManyRequests[E]](Status.TooManyRequests)(using envelope(TooManyRequests.apply)),
-          HttpCodec.error[ServiceUnavailable[E]](Status.ServiceUnavailable)(using envelope(ServiceUnavailable.apply))
+          error[BadRequest[E]](Status.BadRequest)(envelope(BadRequest.apply)),
+          error[Unauthorized[E]](Status.Unauthorized)(envelope(Unauthorized.apply)),
+          error[Forbidden[E]](Status.Forbidden)(envelope(Forbidden.apply)),
+          error[NotFound[E]](Status.NotFound)(envelope(NotFound.apply)),
+          error[Conflict[E]](Status.Conflict)(envelope(Conflict.apply)),
+          error[Gone[E]](Status.Gone)(envelope(Gone.apply)),
+          error[PayloadTooLarge[E]](Status.RequestEntityTooLarge)(envelope(PayloadTooLarge.apply)),
+          error[UnsupportedMediaType[E]](Status.UnsupportedMediaType)(envelope(UnsupportedMediaType.apply)),
+          error[UnprocessableEntity[E]](Status.UnprocessableEntity)(envelope(UnprocessableEntity.apply)),
+          error[TooManyRequests[E]](Status.TooManyRequests)(envelope(TooManyRequests.apply)),
+          error[ServiceUnavailable[E]](Status.ServiceUnavailable)(envelope(ServiceUnavailable.apply))
         )
 
   /** The status an envelope is answered with. */
@@ -165,11 +205,11 @@ object ApiServer:
     case _: Failure.ServiceUnavailable[?]   => Status.ServiceUnavailable
 
   /** An envelope as a response, for the plain (non-endpoint) routes. */
-  def errorResponse[E](f: Failure[E])(using s: Schema[ApiError[E]]): Response =
+  def errorResponse[E](f: Failure[E])(using c: JsonValueCodec[ApiError[E]]): Response =
     Response(
       status = statusOf(f),
       headers = Headers(Header.ContentType(MediaType.application.json)),
-      body = Body.fromString(JsonCodec.jsonEncoder(s).encodeJson(ApiError(f.message, f.error), None).toString)
+      body = Body.fromArray(writeToArray(ApiError(f.message, f.error))(using c))
     )
 
   /** A stored object streamed as the response body, with the content type it was stored with and `headers`. A store
@@ -185,7 +225,7 @@ object ApiServer:
     )
 
   /** Collects a BFF's endpoints (for OpenAPI) while implementing them. */
-  final class RouteRegistry[E](using Schema[ApiError[E]]):
+  final class RouteRegistry[E](using JsonValueCodec[ApiError[E]], Schema[ApiError[E]]):
     private val documented = ListBuffer.empty[Endpoint[?, ?, ?, ?, ?]]
     private val errorCodec = Failure.codec[E]
 

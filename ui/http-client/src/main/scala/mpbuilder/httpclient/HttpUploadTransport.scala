@@ -10,7 +10,7 @@ import mpbuilder.json.JsonSupport
 import mpbuilder.shared.*
 import mpbuilder.shared.ByteSize
 import mpbuilder.ui.shared.files.*
-import zio.schema.Schema
+import com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec
 
 /** The [[UploadTransport]] of one BFF over HTTP. Announces the file (`POST {uploadsPath}` with the session token),
   * then runs whichever transfer the server's [[UploadInstruction]] asks for, knowing nothing about the store behind

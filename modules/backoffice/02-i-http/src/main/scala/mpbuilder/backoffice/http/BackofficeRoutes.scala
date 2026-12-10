@@ -4,7 +4,7 @@ package http
 import api.*
 import api.BackofficeApi.Tags
 import api.BackofficeApiCodecs.given
-import mpbuilder.json.DomainCodecs.given
+import api.BackofficeApiSchemas.given
 import zio.*
 import zio.http.*
 import zio.http.codec.*
@@ -12,6 +12,7 @@ import zio.http.endpoint.{AuthType, Endpoint}
 import mpbuilder.api.ApiConventions
 import mpbuilder.api.server.ApiServer.*
 import mpbuilder.api.server.ApiServer.Failure
+import mpbuilder.api.server.ApiServer.given
 import mpbuilder.api.{BeginUploadRequest, UploadInstruction, UploadReceipt}
 import mpbuilder.artwork.{ArtworkSubmissionView, PartNumber, UploadId}
 import mpbuilder.catalog.*

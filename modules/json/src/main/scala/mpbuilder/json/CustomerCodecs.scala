@@ -1,25 +1,28 @@
 package mpbuilder.json
 
-import zio.schema.*
+import com.github.plokhotnyuk.jsoniter_scala.core.*
 import mpbuilder.customers.*
-import mpbuilder.json.JsonSupport.*
+import mpbuilder.json.JsonSupport.{*, given}
 import mpbuilder.shared.*
 import mpbuilder.json.SharedCodecs.given
 
-/** Schemas for the public `customers` model. */
+/** JSON codecs for the public `customers` model. */
 object CustomerCodecs:
-  given Schema[CustomerStatus]             = DeriveSchema.gen
-  given Schema[CompanyProfile]             = DeriveSchema.gen
-  given Schema[ContactPerson]              = DeriveSchema.gen
-  given Schema[PaymentTerms]               = DeriveSchema.gen
-  given Schema[CustomerAuditEntry]         = DeriveSchema.gen
-  given Schema[AccountNote]                = DeriveSchema.gen
-  given Schema[CustomerView]               = DeriveSchema.gen
-  given Schema[CustomerFilter]             = DeriveSchema.gen
-  given Schema[RegisterCustomerCmd]        = DeriveSchema.gen
-  given Schema[UpdateCustomerProfileCmd]   = DeriveSchema.gen
-  given Schema[UpdateCustomerAddressesCmd] = DeriveSchema.gen
-  given Schema[CustomerIdentifier]         = DeriveSchema.gen
-  given Schema[CustomerError]              = DeriveSchema.gen
-  given Schema[RegisteredCompany]          = DeriveSchema.gen
-  given Schema[CompanyLookupError]         = DeriveSchema.gen
+
+  // Enums nested in other types: each needs its own codec (see JsonSupport).
+  given JsonValueCodec[CustomerActor]              = derived
+  given JsonValueCodec[CustomerStatus]             = derived
+  given JsonValueCodec[CompanyProfile]             = derived
+  given JsonValueCodec[ContactPerson]              = derived
+  given JsonValueCodec[PaymentTerms]               = derived
+  given JsonValueCodec[CustomerAuditEntry]         = derived
+  given JsonValueCodec[AccountNote]                = derived
+  given JsonValueCodec[CustomerView]               = derived
+  given JsonValueCodec[CustomerFilter]             = derived
+  given JsonValueCodec[RegisterCustomerCmd]        = derived
+  given JsonValueCodec[UpdateCustomerProfileCmd]   = derived
+  given JsonValueCodec[UpdateCustomerAddressesCmd] = derived
+  given JsonValueCodec[CustomerIdentifier]         = derived
+  given JsonValueCodec[CustomerError]              = derived
+  given JsonValueCodec[RegisteredCompany]          = derived
+  given JsonValueCodec[CompanyLookupError]         = derived

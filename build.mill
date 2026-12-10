@@ -24,6 +24,7 @@ val rootDir = moduleDir
 val zioVersion        = "2.1.27"
 val zioPreludeVersion = "1.0.0-RC49"
 val zioSchemaVersion  = "1.9.2"
+val jsoniterVersion   = "2.43.0"
 val zioHttpVersion    = "3.12.0"
 val magnumVersion     = "2.0.0"
 
@@ -62,10 +63,19 @@ lazy val dockerTestEnv: Map[String, String] =
       Map("DOCKER_HOST" -> host, "TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE" -> "/var/run/docker.sock")
     else Map.empty
 
-// JSON (zio-schema + zio-schema-json) — cross-compiled, shared by JSONB persistence and the HTTP wire format.
+// JSON (jsoniter-scala) — cross-compiled codecs for the HTTP wire, JSONB documents and the browser.
 val jsonDeps = Seq(
+  mvn"com.github.plokhotnyuk.jsoniter-scala::jsoniter-scala-core::${jsoniterVersion}",
+  mvn"com.github.plokhotnyuk.jsoniter-scala::jsoniter-scala-macros::${jsoniterVersion}",
+)
+
+// zio-schema — JVM-only type descriptions for the OpenAPI document (zio-http's Endpoint API); it never encodes the
+// JSON itself. `zio-schema-json` is for the tests checking that both describe the same format.
+val schemaDeps = Seq(
   mvn"dev.zio::zio-schema::${zioSchemaVersion}",
   mvn"dev.zio::zio-schema-derivation::${zioSchemaVersion}",
+)
+val schemaJsonDeps = Seq(
   mvn"dev.zio::zio-schema-json::${zioSchemaVersion}",
 )
 

@@ -1,7 +1,7 @@
 package mpbuilder.httpclient
 
 import zio.*
-import zio.schema.Schema
+import com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec
 import mpbuilder.api.{BeginUploadRequest, UploadInstruction, UploadReceipt}
 import mpbuilder.api.ApiKernelCodecs.given
 import mpbuilder.artwork.{ArtworkSubmissionView, PartNumber, UploadId, UploadProgress, UploadPurpose, UploadTicket}
@@ -260,7 +260,7 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
   /** Calls `rest` under the order `access` names: `/me/orders/{id}/…`, or `/order-link/…` with the link's secret in
     * the `X-Order-Key` header (never in the URL).
     */
-  private def onOrder[A: Schema](
+  private def onOrder[A: JsonValueCodec](
       method: String,
       sessionToken: SessionToken,
       access: OrderAccess,
