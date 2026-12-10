@@ -98,6 +98,7 @@ Session-by-session work logs documenting what was done, decisions made, and issu
 
 | Document | Description |
 |----------|-------------|
+| [changelog/2026-12-10-json-to-jsoniter.md](changelog/2026-12-10-json-to-jsoniter.md) | Refactoring — every JSON (wire, JSONB, browser) encoded by jsoniter-scala; zio-schema kept JVM-only to describe it for OpenAPI (contract + endpoint specs); catalog throughput 2× |
 | [changelog/2026-12-10-backend-to-zio.md](changelog/2026-12-10-backend-to-zio.md) | Refactoring — whole backend rewritten from Kyo to ZIO-native libraries (ZIO 2 + Prelude, zio-schema, Magnum + HikariCP, zio-http Endpoint API, ZIO Test + Testcontainers); Kyo UI kept, bridged through kyo-zio |
 | [changelog/2026-12-10-bff-api-split-dep-guard.md](changelog/2026-12-10-bff-api-split-dep-guard.md) | Refactoring — BFF contracts split into `01-c-api` (facade trait + models) and `01-c-core` (`*FacadeLive`), consumers see only the contract; `./mill verifyDeps` module-graph guard in CI |
 | [changelog/2026-12-09-memory-adapters-app-assembly.md](changelog/2026-12-09-memory-adapters-app-assembly.md) | Refactoring — per-context `02-o-memory` adapters, `apps/runtime/demo-data`, one `AppAssembly` over `ContextAdapters` (memory & Postgres), merged capacity bridge |

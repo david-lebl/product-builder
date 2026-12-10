@@ -1,6 +1,8 @@
 package mpbuilder.app.http
 
 import mpbuilder.api.ApiKernelCodecs.given
+import mpbuilder.api.ApiKernelSchemas.given
+import mpbuilder.api.server.ApiServer.given
 import mpbuilder.api.{ApiConventions, HealthStatus}
 import mpbuilder.api.server.ApiServer.doc
 import mpbuilder.artwork.StagingArea

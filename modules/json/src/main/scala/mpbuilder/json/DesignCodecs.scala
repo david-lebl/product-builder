@@ -1,88 +1,90 @@
 package mpbuilder.json
 
-import zio.schema.*
+import com.github.plokhotnyuk.jsoniter_scala.core.*
 import mpbuilder.design.*
-import mpbuilder.json.JsonSupport.*
+import mpbuilder.json.JsonSupport.{*, given}
 import mpbuilder.json.SharedCodecs.given
 import mpbuilder.shared.*
 
-/** Schemas for the `design` context: the Visual Editor document (browser IndexedDB, HTTP sync, JSONB rows)
+/** JSON codecs for the `design` context: the Visual Editor document (browser IndexedDB, HTTP sync, JSONB rows)
   * and the project envelope.
   *
   * Evolution rule: new fields get a default value (old documents keep decoding); anything else bumps
   * `DesignDocument.formatVersion` and adds a migration step in [[DesignCodecs.decodeDocument]].
   */
 object DesignCodecs:
-  given Schema[ElementId]   = stringOpaque("ElementId")(ElementId(_))(_.value)
-  given Schema[PageId]      = stringOpaque("PageId")(PageId(_))(_.value)
-  given Schema[AssetId]     = stringOpaque("AssetId")(AssetId(_))(_.value)
-  given Schema[DesignColor] = stringOpaque("DesignColor")(DesignColor.parse)(_.hex)
 
-  given Schema[ProductionFileRole] = enumByName("ProductionFileRole", ProductionFileRole.values)
-  given Schema[Fill]               = DeriveSchema.gen
-  given Schema[StrokeDash]         = DeriveSchema.gen
-  given Schema[Stroke]             = DeriveSchema.gen
-  given Schema[Point]              = DeriveSchema.gen
-  given Schema[PathSegment]        = DeriveSchema.gen
-  given Schema[VectorContour]      = DeriveSchema.gen
-  given Schema[VectorPath]         = DeriveSchema.gen
-  given Schema[CutKind]            = DeriveSchema.gen
-  given Schema[ContourSource]      = DeriveSchema.gen
-  given Schema[BorderFill]         = DeriveSchema.gen
-  given Schema[CutShape]           = DeriveSchema.gen
-  given Schema[CutSpec]            = DeriveSchema.gen
-  given Schema[Placement]          = DeriveSchema.gen
-  given Schema[TextHAlign]         = DeriveSchema.gen
-  given Schema[TextVAlign]         = DeriveSchema.gen
-  given Schema[TextStyle]          = DeriveSchema.gen
-  given Schema[ImageFit]           = DeriveSchema.gen
-  given Schema[ImageFilter]        = DeriveSchema.gen
-  given Schema[ImageCrop]          = DeriveSchema.gen
-  given Schema[ShapeKind]          = DeriveSchema.gen
-  given Schema[ClipartKind]        = DeriveSchema.gen
-  given Schema[WeekStart]          = DeriveSchema.gen
-  given Schema[HolidaySet]         = DeriveSchema.gen
-  given Schema[CalendarSpec]       = DeriveSchema.gen
-  given Schema[ElementContent]     = DeriveSchema.gen
-  given Schema[DesignElement]      = DeriveSchema.gen
-  given Schema[PageRole]           = DeriveSchema.gen
-  given Schema[DesignPage]         = DeriveSchema.gen
-  given Schema[BindingEdge]        = DeriveSchema.gen
-  given Schema[BindingGuide]       = DeriveSchema.gen
-  given Schema[DesignFormat]       = DeriveSchema.gen
-  given Schema[PagePolicy]         = DeriveSchema.gen
-  given Schema[DesignProductKind]  = DeriveSchema.gen
-  given Schema[ProductBinding]     = DeriveSchema.gen
-  given Schema[AssetStorage]       = DeriveSchema.gen
-  given Schema[ImageAsset]         = DeriveSchema.gen
-  given Schema[DesignDocument]     = DeriveSchema.gen
+  // Enums nested in other types: each needs its own codec (see JsonSupport).
+  given JsonValueCodec[IssueSeverity] = derived
+  given JsonValueCodec[IssueKind]     = derived
+  given JsonValueCodec[ElementId]     = stringOpaque("ElementId")(ElementId(_))(_.value)
+  given JsonValueCodec[PageId]        = stringOpaque("PageId")(PageId(_))(_.value)
+  given JsonValueCodec[AssetId]       = stringOpaque("AssetId")(AssetId(_))(_.value)
+  given JsonValueCodec[DesignColor]   = stringOpaque("DesignColor")(DesignColor.parse)(_.hex)
 
-  given Schema[DesignStatus]      = DeriveSchema.gen
-  given Schema[DesignProject]     = DeriveSchema.gen
-  given Schema[DesignSummary]     = DeriveSchema.gen
-  given Schema[DesignAssetRecord] = DeriveSchema.gen
-  given Schema[DesignSnapshot]    = DeriveSchema.gen
+  given JsonValueCodec[ProductionFileRole] = enumByName("ProductionFileRole", ProductionFileRole.values)
+  given JsonValueCodec[Fill]               = derived
+  given JsonValueCodec[StrokeDash]         = derived
+  given JsonValueCodec[Stroke]             = derived
+  given JsonValueCodec[Point]              = derived
+  given JsonValueCodec[PathSegment]        = derived
+  given JsonValueCodec[VectorContour]      = derived
+  given JsonValueCodec[VectorPath]         = derived
+  given JsonValueCodec[CutKind]            = derived
+  given JsonValueCodec[ContourSource]      = derived
+  given JsonValueCodec[BorderFill]         = derived
+  given JsonValueCodec[CutShape]           = derived
+  given JsonValueCodec[CutSpec]            = derived
+  given JsonValueCodec[Placement]          = derived
+  given JsonValueCodec[TextHAlign]         = derived
+  given JsonValueCodec[TextVAlign]         = derived
+  given JsonValueCodec[TextStyle]          = derived
+  given JsonValueCodec[ImageFit]           = derived
+  given JsonValueCodec[ImageFilter]        = derived
+  given JsonValueCodec[ImageCrop]          = derived
+  given JsonValueCodec[ShapeKind]          = derived
+  given JsonValueCodec[ClipartKind]        = derived
+  given JsonValueCodec[WeekStart]          = derived
+  given JsonValueCodec[HolidaySet]         = derived
+  given JsonValueCodec[CalendarSpec]       = derived
+  given JsonValueCodec[ElementContent]     = derived
+  given JsonValueCodec[DesignElement]      = derived
+  given JsonValueCodec[PageRole]           = derived
+  given JsonValueCodec[DesignPage]         = derived
+  given JsonValueCodec[BindingEdge]        = derived
+  given JsonValueCodec[BindingGuide]       = derived
+  given JsonValueCodec[DesignFormat]       = derived
+  given JsonValueCodec[PagePolicy]         = derived
+  given JsonValueCodec[DesignProductKind]  = derived
+  given JsonValueCodec[ProductBinding]     = derived
+  given JsonValueCodec[AssetStorage]       = derived
+  given JsonValueCodec[ImageAsset]         = derived
+  given JsonValueCodec[DesignDocument]     = derived
 
-  given Schema[ProductionProfileId] = stringOpaque("ProductionProfileId")(ProductionProfileId(_))(_.value)
-  given Schema[ProductionOutputId]  = stringOpaque("ProductionOutputId")(ProductionOutputId(_))(_.value)
-  given Schema[RipProvider]         = DeriveSchema.gen
-  given Schema[PdfStandard]         = DeriveSchema.gen
-  given Schema[ColorProfile]        = DeriveSchema.gen
-  given Schema[OutputPackaging]     = DeriveSchema.gen
-  given Schema[CutRole]             = DeriveSchema.gen
-  given Schema[SpecialInkRole]      = DeriveSchema.gen
-  given Schema[CmykPreview]         = DeriveSchema.gen
-  given Schema[SpotLayerSpec]       = DeriveSchema.gen
-  given Schema[ProductionMarks]     = DeriveSchema.gen
-  given cutRoleMap[V: Schema]: Schema[Map[CutRole, V]] =
-    keyedMap("CutRole")(enumKey("CutRole", CutRole.values))(_.toString)
-  given specialInkRoleMap[V: Schema]: Schema[Map[SpecialInkRole, V]] =
-    keyedMap("SpecialInkRole")(enumKey("SpecialInkRole", SpecialInkRole.values))(_.toString)
-  given Schema[ProductionProfile]      = DeriveSchema.gen
-  given Schema[ProductionFile]         = DeriveSchema.gen
-  given Schema[ProductionOutputStatus] = DeriveSchema.gen
-  given Schema[ProductionOutput]       = DeriveSchema.gen
-  given Schema[DesignError]            = DeriveSchema.gen
+  given JsonValueCodec[DesignStatus]      = derived
+  given JsonValueCodec[DesignProject]     = derived
+  given JsonValueCodec[DesignSummary]     = derived
+  given JsonValueCodec[DesignAssetRecord] = derived
+  given JsonValueCodec[DesignSnapshot]    = derived
+
+  given JsonValueCodec[ProductionProfileId]    = stringOpaque("ProductionProfileId")(ProductionProfileId(_))(_.value)
+  given JsonValueCodec[ProductionOutputId]     = stringOpaque("ProductionOutputId")(ProductionOutputId(_))(_.value)
+  given JsonValueCodec[RipProvider]            = derived
+  given JsonValueCodec[PdfStandard]            = derived
+  given JsonValueCodec[ColorProfile]           = derived
+  given JsonValueCodec[OutputPackaging]        = derived
+  given JsonValueCodec[CutRole]                = derived
+  given JsonValueCodec[SpecialInkRole]         = derived
+  given JsonValueCodec[CmykPreview]            = derived
+  given JsonValueCodec[SpotLayerSpec]          = derived
+  given JsonValueCodec[ProductionMarks]        = derived
+  given JsonKeyCodec[CutRole]                  = enumKey("CutRole", CutRole.values)
+  given JsonKeyCodec[SpecialInkRole]           = enumKey("SpecialInkRole", SpecialInkRole.values)
+  given JsonValueCodec[ProductionProfile]      = derived
+  given JsonValueCodec[ProductionFile]         = derived
+  given JsonValueCodec[ProductionOutputStatus] = derived
+  given JsonValueCodec[ProductionOutput]       = derived
+  given JsonValueCodec[DesignError]            = derived
 
   def encodeDocument(doc: DesignDocument): String = JsonSupport.toJson(doc)
 

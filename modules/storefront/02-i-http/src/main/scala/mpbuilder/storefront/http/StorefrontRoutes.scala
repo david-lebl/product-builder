@@ -4,7 +4,7 @@ package http
 import api.*
 import api.StorefrontApi.Tags
 import api.StorefrontApiCodecs.given
-import mpbuilder.json.DomainCodecs.given
+import api.StorefrontApiSchemas.given
 import mpbuilder.api.{BeginUploadRequest, UploadInstruction, UploadReceipt}
 import mpbuilder.artwork.{ArtworkSubmissionView, PartNumber, UploadId}
 import mpbuilder.customers.{CustomerView, RegisteredCompany}
@@ -15,6 +15,7 @@ import zio.http.codec.*
 import zio.http.endpoint.{AuthType, Endpoint}
 import mpbuilder.api.server.ApiServer.*
 import mpbuilder.api.server.ApiServer.Failure
+import mpbuilder.api.server.ApiServer.given
 import mpbuilder.catalog.*
 import mpbuilder.identity.*
 import mpbuilder.ordering.*

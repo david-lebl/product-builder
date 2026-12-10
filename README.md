@@ -66,7 +66,7 @@ All UI copy is available in **English and Czech**.
 | Domain & effects | ZIO 2 (`ZIO`, `Ref`, `Promise`, `zio-streams`), `zio-prelude` error-accumulating `Validation`, opaque types with smart constructors |
 | UI | Kyo UI 1.0.0-RC7 (`kyo-ui`, `kyo-i18n` Fluent bundles), calling the ZIO facades through `kyo-zio`; cross-compiled to JVM (tests) and Scala.js |
 | Persistence | PostgreSQL 17 via Magnum (`magnumzio`) over JDBC + HikariCP (relational tables, JSONB only for catalog/pricing configuration), schema-per-context migrations |
-| HTTP API | `zio-http` Endpoint API + Netty server (generated OpenAPI / Swagger UI), zio-http client (JVM) / `fetch` (browser), `zio-schema` JSON |
+| HTTP API | `zio-http` Endpoint API + Netty server (generated OpenAPI / Swagger UI), zio-http client (JVM) / `fetch` (browser), `jsoniter-scala` JSON (zio-schema describes it for OpenAPI) |
 | Testing | ZIO Test (backend, via `modules/testkit`), `kyo-test` Kyo UI JVM render tests, Testcontainers throwaway PostgreSQL containers |
 | CI/CD | GitHub Actions → GitHub Pages (static demo) |
 
@@ -89,7 +89,7 @@ modules/                         Bounded contexts — domain + adapters only
 ├── backoffice/                  Staff RBAC BFF: 01-c-api (BackofficeFacade trait + models), 01-c-core (BackofficeFacadeLive),
 │                                01-i-http-api (/api/v1/admin), 02-i-http routes
 ├── api-kernel/                  Shared transport helpers: error envelope, status mapping, health; zio-http helpers (JVM)
-├── json/                        zio-schema codecs (HTTP wire + JSONB documents)
+├── json/                        jsoniter-scala codecs (HTTP wire + JSONB documents) + JVM OpenAPI schemas
 └── testkit/                     ZSpec: ZIO Test with the nested "group" - { "case" in … } layout (tests only)
 
 ui/                              Kyo UI libraries (JVM + JS) — no entrypoints
