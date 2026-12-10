@@ -227,8 +227,7 @@ object DataTable:
                   .cssClass("mp-dt-ms-input")
                   .value(searchTxt)
                   .placeholder(
-                    if selectedOpts.isEmpty then
-                      labels.filterGroup(group.label)
+                    if selectedOpts.isEmpty then labels.filterGroup(group.label)
                     else labels.filterAdd
                   )
                   .onInput { v =>
@@ -259,8 +258,7 @@ object DataTable:
               ),
               if isOpen then
                 div.cssClass("mp-dt-ms-menu")(
-                  if matchingOpts.isEmpty then
-                    span(labels.noOptions).style(smallText.padding(6.px, 8.px))
+                  if matchingOpts.isEmpty then span(labels.noOptions).style(smallText.padding(6.px, 8.px))
                   else
                     UI.fragment(
                       matchingOpts.map { opt =>

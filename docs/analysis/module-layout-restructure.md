@@ -1,7 +1,7 @@
 # Module Layout Restructure — `platform/` · `modules/` · `ui/` · `apps/`
 
 Status: **in progress** — measured 2026-12-09 on `refactor/restructure-module-layout` @ `f20f22a7`; PR 1 (mechanical
-move) done. Follows up [storefront-js-bundle-size.md](storefront-js-bundle-size.md) (its PR 2 & PR 3 are folded in here).
+move), `BackofficeClient` deletion and the `ui-core` split done. Follows up [storefront-js-bundle-size.md](storefront-js-bundle-size.md) (its PR 2 & PR 3 are folded in here).
 
 ### Decisions (2026-12-09)
 
@@ -159,7 +159,7 @@ graph TD
   end
   DB --> PLAT[platform]
   subgraph ui
-    KIT[ui.kit] --> SH
+    KIT[ui.kit]
     USH[ui.shared] --> KIT
     USH --> API
     CONF[ui.configurator] --> USH
@@ -266,7 +266,7 @@ Each top folder gets its own `package.mill`, like `backend/` today. The shared t
 
 ## 7. UI Library Split Details
 
-- **`ui/kit`** (depends on kyo-ui, kyo-i18n, `modules/shared`): `ActionMenu`, `ComboBox`, `ConfirmDialog`,
+- **`ui/kit`** (depends ONLY on kyo-ui, kyo-i18n; no `modules/*`, so it can be published as open-source components): `ActionMenu`, `ComboBox`, `ConfirmDialog`,
   `Controls`, `DataTable`, `Icons`, `LoadingIndicators`, `NetworkActivity`, `SignalOps`, `SplitRatio`, `TabBar`,
   `ToastState`, `FileDropRegistry`, `task/Loaders`, `ThemeController`, and the `AppTheme` palette, tokens and base
   sheet (`themeStylesheet`, `motionStylesheet`, `documentCss`). Also the i18n machinery (`AppI18n`, bundle
@@ -283,6 +283,22 @@ Each top folder gets its own `package.mill`, like `backend/` today. The shared t
   *Done* ([changelog](../changelog/2026-12-09-remove-backoffice-client.md)): until `ui-core` is split,
   `UploadIssue.fromBackoffice` and `UploadTransport.ofBackoffice` live in `ui/core` (`mpbuilder.ui.files`), and
   `ui/http-client` no longer depends on `ui/backoffice`.
+
+*Done* ([changelog](../changelog/2026-12-09-split-ui-core.md)), with these refinements:
+
+- **Kit i18n is generic.** `AppI18n[L]` takes the host's language type and a `L => Locale` mapping; `ui/shared`'s
+  `Languages` maps `mpbuilder.shared.Language` and builds every app's runtime (`Languages.init(lang, bundles*)`).
+  Kit components need no Fluent keys: their few strings (data table chrome, language / theme switches) ship as
+  built-in EN/CS `KitLabels` picked by `Locale`, because they render inside attributes of already reactive views.
+- **Domain bits left the kit:** `BadgeTone`/badges and `QrCodeVisual` moved into the kit, the domain labels stay in
+  `ui/shared` `CommonComponents`; `FileDropRegistry` is `DropZoneRegistry[BrowserPickedFile]`; the price-matrix
+  skeleton moved from `LoadingIndicators` to `PriceMatrixView`.
+- **CSS & keys by ownership.** Every stylesheet rule, `documentCss` line and Fluent key sits in the lowest library
+  whose components use it (kit → shared → configurator → storefront / calculator; backoffice and studio sit on
+  shared). App pages render `StorefrontTheme.pageStylesheet`, `AdminTheme.adminStylesheet`,
+  `CalculatorTheme.widgetStylesheet` and, for the studio, kit + shared. `ui.e2e.test` asserts EN/CS parity and that
+  no key is defined by two bundles.
+- **`ui/e2e`** (JVM tests only) holds the storefront → backoffice flows that used to live in `BackofficeUiSpec`.
 
 Honest caveat: this split saves **no bundle bytes by itself**. Scala.js DCE is whole-program, so code that is
 unreachable today is already dropped (e.g. `CalculatorView` contributes 0 KB to `ui`). What the split buys:
@@ -368,8 +384,8 @@ Each step keeps `./mill __.compile __.test` green and EN/CS complete.
 |---|---|---|---|
 | 1 | **Mechanical move** to `platform/ modules/ ui/ apps/`: `git mv`, new `package.mill` files, `dev.scala` / Docker / CI / CLAUDE.md / skills paths. No code changes. | none | low (large diff, but only renames) |
 | 2 | **Entrypoint split**: `apps/web/{demo,demo-calculator,storefront,backoffice,calculator,studio}`, boot code moved into `ui/*`, remove every `apiBaseUrl match`, same-origin default, `site` / `site --prod`, `Dockerfile.web`, drop the `/admin/` demo | **all of §2** | medium (deploy pipeline) |
-| 3 | **Delete `BackofficeClient`**, make `ui/http-client` independent of the apps | none (–560 lines) | low |
-| 4 | **Split `ui-core`** into `kit / shared / configurator / storefront / calculator`, split `AppTheme` and `Translations` | none (compile time, graph) | medium (CSS & i18n keys) |
+| 3 | **Delete `BackofficeClient`**, make `ui/http-client` independent of the apps — **done** | none (–560 lines) | low |
+| 4 | **Split `ui-core`** into `kit / shared / configurator / storefront / calculator`, split `AppTheme` and `Translations` — **done** (stacked PR "split ui/core (3/6)") | none (compile time, graph) | medium (CSS & i18n keys) |
 | 5 | **Backend runtime**: `02-o-memory` per context, `demo-data`, `AppAssembly`, merge capacity bridges, move facade specs | none on prod; small on the demo | medium |
 | 6 | **BFF contract split** (`01-c-api` / `01-c-core`) + `verifyDeps` CI check | none; enforces rules 4–7 | low |
 | 7 | **Codec footprint** investigation (§9.1) | likely the largest remaining win | unknown |

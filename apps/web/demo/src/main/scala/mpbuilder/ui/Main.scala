@@ -131,7 +131,10 @@ object Main extends KyoApp:
     * iframe and attaches the confirmed design as the component's artwork. The storefront bundle only carries
     * this glue; the protocol is documented in `mpbuilder.editor.EmbedProtocol` (ui-editor).
     */
-  private def openDesignStudio(sfState: StorefrontState, appI18n: mpbuilder.ui.kit.i18n.AppI18n[mpbuilder.shared.Language])(
+  private def openDesignStudio(
+      sfState: StorefrontState,
+      appI18n: mpbuilder.ui.kit.i18n.AppI18n[mpbuilder.shared.Language]
+  )(
       req: mpbuilder.ui.configurator.DesignOnlineRequest
   ): Unit < Async =
     for
@@ -223,13 +226,13 @@ object Main extends KyoApp:
 
     guardBoot {
       for
-        clients  <- bootSharedClients
-        appI18n  <- Languages.init(
-                      initialLang,
-                      ConfiguratorTranslations.bundles,
-                      StorefrontTranslations.bundles,
-                      AdminTranslations.bundles
-                    )
+        clients <- bootSharedClients
+        appI18n <- Languages.init(
+          initialLang,
+          ConfiguratorTranslations.bundles,
+          StorefrontTranslations.bundles,
+          AdminTranslations.bundles
+        )
         _        <- UI.runStylesheet(StorefrontTheme.pageStylesheet ++ AdminTheme.adminOnlyStylesheet)
         _        <- Sync.defer(installDocumentCss())
         _        <- Sync.defer(disableScrollRestoration())

@@ -30,9 +30,10 @@ class StorefrontBackofficeE2ESpec extends Test[Any]:
       Languages.init(lang, ConfiguratorTranslations.bundles, StorefrontTranslations.bundles, AdminTranslations.bundles)
 
   private object TestFiles:
-    val links: BlobLinks = key => Some(s"/test-blobs/${key.value}")
-    def storefront(client: StorefrontFacade): UploadTransport = UploadTransport.ofStorefront(client, FileSlicer.inMemory)
-    def staff(client: BackofficeFacade): UploadTransport      = UploadTransport.ofBackoffice(client, FileSlicer.inMemory)
+    val links: BlobLinks                                      = key => Some(s"/test-blobs/${key.value}")
+    def storefront(client: StorefrontFacade): UploadTransport =
+      UploadTransport.ofStorefront(client, FileSlicer.inMemory)
+    def staff(client: BackofficeFacade): UploadTransport = UploadTransport.ofBackoffice(client, FileSlicer.inMemory)
 
   private def withSharedClients[A](
       f: (StorefrontFacade, BackofficeFacade) => A < (Abort[Any] & Async & Scope)

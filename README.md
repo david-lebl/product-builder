@@ -91,11 +91,16 @@ modules/                         Bounded contexts — domain + adapters only
 └── json/                        kyo-schema codecs (HTTP wire + JSONB documents)
 
 ui/                              Kyo UI libraries (JVM + JS) — no entrypoints
-├── core/                        Theme, i18n, components, configurator, storefront & calculator views
+├── kit/                         Domain-free components, theme tokens, AppI18n, Loaders (no modules.* dependency)
+├── shared/                      Domain widgets shared by apps, upload ports, Language ↔ locale
+├── configurator/                Product configurator (storefront & calculator)
+├── storefront/                  Storefront state & views
+├── calculator/                  Calculator widget view
 ├── backoffice/                  Backoffice views
 ├── studio/                      Design Studio controller & views
 ├── browser/                     DOM / localStorage glue (JS)
-└── http-client/                 HTTP implementations of the facades
+├── http-client/                 HTTP implementations of the facades
+└── e2e/                         JVM tests spanning apps (storefront → backoffice, i18n bundles)
 
 apps/                            Composition roots
 ├── runtime/                     seed (catalog & pricing bootstrap), wiring (ACL bridges), showcase (in-memory runtime + demo data)
@@ -145,7 +150,8 @@ server flags, and demo logins.
 ```bash
 ./mill __.test                               # everything (~140 tests; DB suites need Docker)
 ./mill apps.runtime.showcase.jvm.test               # cross-context domain & facade tests
-./mill ui.backoffice.jvm.test                # Kyo UI render tests (RBAC, i18n, storefront → intake E2E)
+./mill ui.backoffice.jvm.test                # Kyo UI render tests (RBAC, i18n)
+./mill ui.e2e.test                           # storefront → backoffice intake E2E, EN/CS bundle completeness
 ./mill 'modules.ordering.02-o-db.test'       # same contract against in-memory and PostgreSQL
 ./mill apps.server.prod.test                      # live HTTP end-to-end, memory and PostgreSQL modes
 ```

@@ -46,6 +46,7 @@ Brief description of what was accomplished in this session.
 
 | Date | Title | PR | Type |
 |------|-------|----|------|
+| 2026-12-09 | [Split `ui/core` into kit · shared · configurator · storefront · calculator](2026-12-09-split-ui-core.md) | refactor/split-ui-core | refactoring |
 | 2026-12-09 | [Delete `BackofficeClient` in Favour of `BackofficeFacade`](2026-12-09-remove-backoffice-client.md) | refactor/remove-backoffice-client | refactoring |
 | 2026-12-09 | [Module Layout Move (`platform/ · modules/ · ui/ · apps/`)](2026-12-09-module-layout-move.md) | refactor/restructure-module-layout | refactoring |
 | 2026-12-09 | [Module Layout Restructure Analysis](2026-12-09-module-layout-restructure-analysis.md) | refactor/restructure-module-layout | analysis |

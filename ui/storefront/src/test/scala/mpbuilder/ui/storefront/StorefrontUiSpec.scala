@@ -36,8 +36,9 @@ class StorefrontUiSpec extends Test[Any]:
       .andThen(state.settled)
       .andThen(mainUploadState(state))
       .map {
-        case mpbuilder.ui.shared.files.UploadState.Done => state.configurator.draft.get.map(_.artworks.get(ComponentKey.Main))
-        case _                                   => Kyo.lift(Option.empty[mpbuilder.artwork.ArtworkSubmissionView])
+        case mpbuilder.ui.shared.files.UploadState.Done =>
+          state.configurator.draft.get.map(_.artworks.get(ComponentKey.Main))
+        case _ => Kyo.lift(Option.empty[mpbuilder.artwork.ArtworkSubmissionView])
       }
 
   private def mainUploadState(state: StorefrontState): mpbuilder.ui.shared.files.UploadState < Sync =
@@ -69,13 +70,13 @@ class StorefrontUiSpec extends Test[Any]:
     }
 
     "Tablet/phone breakpoint keeps generic split asides visible, hides docked asides, and pins the bottom dock & cart drawer footer" in {
-      val css     = StorefrontTheme.pageStylesheet.render
+      val css = StorefrontTheme.pageStylesheet.render
       // Every UI library contributes its own tablet block: check all of them together.
       val tablet = css
         .split("@media")
         .filter(_.startsWith(" (max-width: 960px)"))
         .mkString("@media")
-      val asideAt = tablet.indexOf(".mp-split-aside")
+      val asideAt     = tablet.indexOf(".mp-split-aside")
       val dockAsideAt = tablet.indexOf(".mp-dock-aside")
       val dockAt      = tablet.indexOf(".mp-dock{") match { case -1 => tablet.indexOf(".mp-dock "); case i => i }
       assert(asideAt >= 0 && dockAsideAt >= 0 && dockAt >= 0)
@@ -1834,8 +1835,8 @@ class StorefrontUiSpec extends Test[Any]:
           ready <- state.presetQuotes.get
           ui    <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
           ids = ready.keys.toList
-          _       <- state.presetQuotes.set(ids.map(_ -> QuoteStatus.Loading).toMap)
-          _       <- state.presetMatrices.set(ids.map(_ -> mpbuilder.ui.shared.components.PriceMatrixStatus.Loading).toMap)
+          _ <- state.presetQuotes.set(ids.map(_ -> QuoteStatus.Loading).toMap)
+          _ <- state.presetMatrices.set(ids.map(_ -> mpbuilder.ui.shared.components.PriceMatrixStatus.Loading).toMap)
           loading <- renderHtml(ui, appI18n)
           first = cat.presets.head.id
           _       <- state.presetQuotes.updateAndGet(_.updated(first, ready(first))).unit
@@ -1933,7 +1934,7 @@ class StorefrontUiSpec extends Test[Any]:
           assert(!openCs.contains("‹") && !openCs.contains("›"))
           assert(mat match
             case mpbuilder.ui.shared.components.PriceMatrixStatus.Ready(m) => m.rows.nonEmpty && m.speeds.size == 3
-            case _                                                  => false)
+            case _                                                         => false)
           assert(!isOpen)
           assert(draft.specs.quantity.value == 1000)
           assert(draft.speed == ManufacturingSpeed.Economy)

@@ -245,7 +245,9 @@ object BackofficeApp:
               .cssClass("mp-btn mp-btn-ghost mp-btn-sm mp-hide-sm")
               .onClick(goBack())(Icons(Icon.Store, 15), span(state.i18n.t("adm-back-to-storefront")))
           case None => UI.empty,
-        div.cssClass("mp-hide-sm")(Controls.languageSwitch(state.i18n, Languages.switchOptions, l => state.setLanguage(l))),
+        div.cssClass("mp-hide-sm")(
+          Controls.languageSwitch(state.i18n, Languages.switchOptions, l => state.setLanguage(l))
+        ),
         Controls.themeToggle(state.theme, state.i18n),
         state.i18n.language.render { lang =>
           Controls

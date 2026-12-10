@@ -149,7 +149,10 @@ object OrderCard:
                                 artworkStatusBadge(art.status, lang)
                               ),
                               div.style(rowXs.flexWrap(FlexWrap.wrap))(
-                                span(mpbuilder.ui.shared.components.ArtworkComponents.formatFileSize(rev.file.original.size))
+                                span(
+                                  mpbuilder.ui.shared.components.ArtworkComponents
+                                    .formatFileSize(rev.file.original.size)
+                                )
                                   .style(smallText),
                                 badge(s"${rev.extractedSpecs.resolutionDpi} DPI", BadgeTone.Neutral),
                                 badge(rev.extractedSpecs.colorSpace.toString, BadgeTone.Brand),
@@ -176,7 +179,8 @@ object OrderCard:
                                 .cssClass("mp-btn mp-btn-primary mp-btn-sm")
                                 .onClick(
                                   replaceZone.pick(
-                                    mpbuilder.ui.shared.components.ArtworkComponents.demoPrintReadyFile(comp.key, expectedTrim)
+                                    mpbuilder.ui.shared.components.ArtworkComponents
+                                      .demoPrintReadyFile(comp.key, expectedTrim)
                                   )
                                 )(state.i18n.t("account-artwork-reupload"))
                             else UI.empty

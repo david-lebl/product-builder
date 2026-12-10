@@ -128,7 +128,10 @@ object PriceMatrixView:
                 UI.fragment(
                   (1 to c).map(_ =>
                     div.cssClass("mp-matrix-speed-col")(
-                      div.cssClass("mp-skel-cell")(LoadingIndicators.block(70.pct, 12), LoadingIndicators.block(50.pct, 10))
+                      div.cssClass("mp-skel-cell")(
+                        LoadingIndicators.block(70.pct, 12),
+                        LoadingIndicators.block(50.pct, 10)
+                      )
                     )
                   )*
                 )
