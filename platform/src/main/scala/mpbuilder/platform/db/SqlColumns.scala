@@ -6,8 +6,7 @@ import com.augustnagro.magnum.pg.json.JsonBDbCodec
 import mpbuilder.shared.*
 import zio.Chunk
 import zio.prelude.Validation
-import zio.schema.Schema
-import zio.schema.codec.JsonCodec
+import com.github.plokhotnyuk.jsoniter_scala.core.{JsonReaderException, JsonValueCodec, readFromString, writeToString}
 
 /** Single-column Magnum codecs for domain value types, so row case classes can use them as fields and queries can
   * bind them as parameters.
@@ -47,16 +46,15 @@ object SqlColumns:
     val byName = values.map(v => v.toString -> v).toMap
     text(typeName)(raw => Validation.fromOptionWith(s"unknown $typeName '$raw'")(byName.get(raw)))(_.toString)
 
-  /** A `JSONB` column holding a document, encoded with its zio-schema `Schema` (from `modules/json`). A row that no
+  /** A `JSONB` column holding a document, encoded with its jsoniter codec (from `modules/json`). A row that no
     * longer decodes is corrupt: a defect.
     */
-  def json[A](using schema: Schema[A]): DbCodec[A] =
-    val encoder = JsonCodec.jsonEncoder(schema)
-    val decoder = JsonCodec.jsonDecoder(schema)
+  def json[A](using codec: JsonValueCodec[A]): DbCodec[A] =
     new JsonBDbCodec[A]:
-      def encode(a: A): String    = encoder.encodeJson(a, None).toString
+      def encode(a: A): String    = writeToString(a)
       def decode(json: String): A =
-        decoder.decodeJson(json).fold(err => throw new IllegalStateException(s"Corrupt JSONB column: $err"), identity)
+        try readFromString[A](json)
+        catch case e: JsonReaderException => throw new IllegalStateException(s"Corrupt JSONB column: ${e.getMessage}")
 
 /** Column codecs for the `modules/shared` kernel types: `import mpbuilder.platform.db.SharedColumns.given`. */
 object SharedColumns:

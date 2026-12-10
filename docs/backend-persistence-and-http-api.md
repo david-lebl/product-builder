@@ -15,7 +15,7 @@
  apps/web/demo, demo-calculator     apps/web/storefront, backoffice, calculator
  SampleShowcaseRuntime facades      HttpStorefrontFacade / HttpBackofficeFacade (API = page origin,
                                          │  or window.__API_BASE_URL__ for another origin)
-                                         │  JSON over HTTP (zio-schema); fetch in the browser,
+                                         │  JSON over HTTP (jsoniter-scala); fetch in the browser,
                                          │  zio-http client on the JVM
                                          ▼
                                  <bff>/02-i-http zio-http Endpoint routes, mounted by apps/server/prod
@@ -46,7 +46,7 @@ uses (only the raw transport differs).
 
 | Module | Platform | Purpose |
 |---|---|---|
-| `modules/json` | JVM + JS | zio-schema `Schema`s for every public domain type (shared by JSONB rows and the HTTP wire). Opaque types decode through their validating smart constructors (`JsonSupport.validated`); id/enum-keyed maps encode as JSON objects. |
+| `modules/json` | JVM + JS | jsoniter-scala codecs for every public domain type (shared by JSONB rows, the HTTP wire and browser storage), plus JVM-only zio-schema `Schema`s describing the same JSON for OpenAPI. Opaque types decode through their validating smart constructors. |
 | `platform` | JVM | `Database` (HikariCP pool + Magnum `TransactorZIO` over the PostgreSQL JDBC driver), `Migrations` (per-schema, advisory-locked runner), `PostgresIdSequence`, `LocalFileBlobStorage`. Test fixture `PostgresTestSupport` (Testcontainers container or `TEST_DATABASE_URL`). |
 | `modules/customers/02-o-ares` | JVM + JS | `AresCompanyRegistry` — the `CompanyRegistry` port over the Czech ARES REST API (IČO autofill); transport = zio-http `Client` (`scala-jvm`) / `window.fetch` (`scala-js`, ARES allows any origin). See [company-registry-autofill.md](company-registry-autofill.md). |
 | `modules/<ctx>/02-o-db` | JVM | PostgreSQL repositories for `identity`, `customers`, `catalog`, `pricing`, `ordering`, `artwork` + their migrations (`db/migration/<ctx>/V*.sql`). |
@@ -116,7 +116,7 @@ Demo logins are the same as the static demo (`admin@printshop.cz` / `staff1234`,
   `SharedColumns` (reads go through the validating smart constructors; a corrupt value is a defect).
 * **JSONB only for document-shaped data.** The `catalog` (catalog + ruleset) and `pricing`
   (pricelists, customer agreements, cost sheets) configuration aggregates stay `doc JSONB` columns
-  (`SqlColumns.json[A]`, zio-schema) beside indexed key columns; in `ordering`, a line's frozen
+  (`SqlColumns.json[A]`, jsoniter-scala) beside indexed key columns; in `ordering`, a line's frozen
   `ProductSnapshot` (`product JSONB`, it mirrors the catalog configuration model and is only read back
   whole) and localized delivery-option texts (`{"En": …, "Cs": …}`) are JSONB too.
 * **Search runs in SQL.** `OrderRepository.search(OrderFilter)` and `CustomerRepository.search(CustomerFilter)`
@@ -178,8 +178,13 @@ server instead (CI, or a Docker VM that cannot forward published ports).
   each one and records it, so `/openapi.json` is generated from exactly the served endpoints. Binary part bodies
   are `inStream[Chunk[Byte]](using octets)` — never `inStream[Byte]`, which zio-http validates byte by byte.
   Downloads (blobs, PDFs) are plain `Routes` built with `ApiServer.download`.
-* **Wire format** = zio-schema JSON from `modules/json`: case classes as objects, sum types as
-  `{"Variant": {...}}`, `BigDecimal`/`Money` as JSON strings (no precision loss), id/enum-keyed maps as objects.
+* **Wire format** = jsoniter-scala JSON from `modules/json` (`JsonSupport.derived`): case classes as objects
+  (`None` fields left out, empty collections written), enums whose cases are all objects as strings (`"CZK"`), other
+  sum types as `{"Variant": {...}}`, `BigDecimal`/`Money` as JSON strings (no precision loss), id/enum-keyed maps as
+  objects. zio-http's Endpoint API takes a codec per body (`ApiServer.jsonContent`, imported with `ApiServer.given`):
+  jsoniter reads and writes the bytes, the zio-schema `Schema` (`*Schemas`, JVM only) describes the type in
+  `/openapi.json`. `JsonSchemaContractSpec` checks the two agree on the fixture data and `EndpointCodecsSpec` that no
+  endpoint fell back to zio-http's own Schema-based codec.
 * **Errors** are `<status> {"message": "...", "error": {<typed StorefrontError|BackofficeError>}}`.
   Status is derived from the error case (`ApiConventions.statusOf`): 401 (unauthenticated / invalid
   credentials), 403 (forbidden / not owned / wrong principal kind), 404 (`*NotFound`), 409 (already exists /

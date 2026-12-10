@@ -2,109 +2,110 @@ package mpbuilder.json
 
 import zio.prelude.Validation
 
-import zio.schema.*
-import mpbuilder.json.JsonSupport.*
+import com.github.plokhotnyuk.jsoniter_scala.core.*
+import mpbuilder.json.JsonSupport.{*, given}
 import mpbuilder.shared.*
 
-/** Schemas for `modules/shared` opaque types, value objects and enums. */
+/** JSON codecs for `modules/shared` opaque types, value objects and enums. */
 object SharedCodecs:
 
   // ── Identifiers ────────────────────────────────────────────────────────────
-  given Schema[CategoryId]       = stringOpaque("CategoryId")(CategoryId(_))(_.value)
-  given Schema[MaterialId]       = stringOpaque("MaterialId")(MaterialId(_))(_.value)
-  given Schema[FinishId]         = stringOpaque("FinishId")(FinishId(_))(_.value)
-  given Schema[PrintingMethodId] = stringOpaque("PrintingMethodId")(PrintingMethodId(_))(_.value)
-  given Schema[StockFormatId]    = stringOpaque("StockFormatId")(StockFormatId(_))(_.value)
-  given Schema[PricelistId]      = stringOpaque("PricelistId")(PricelistId(_))(_.value)
-  given Schema[QuoteId]          = stringOpaque("QuoteId")(QuoteId(_))(_.value)
-  given Schema[CustomerId]       = stringOpaque("CustomerId")(CustomerId(_))(_.value)
-  given Schema[GuestId]          = stringOpaque("GuestId")(GuestId(_))(_.value)
-  given Schema[OrderId]          = stringOpaque("OrderId")(OrderId(_))(_.value)
-  given Schema[ArtworkId]        = stringOpaque("ArtworkId")(ArtworkId(_))(_.value)
-  given Schema[DesignId]         = stringOpaque("DesignId")(DesignId(_))(_.value)
-  given Schema[DesignSnapshotId] = stringOpaque("DesignSnapshotId")(DesignSnapshotId(_))(_.value)
-  given Schema[DiscountCodeId]   = stringOpaque("DiscountCodeId")(DiscountCodeId(_))(_.value)
-  given Schema[JobId]            = stringOpaque("JobId")(JobId(_))(_.value)
-  given Schema[EmployeeId]       = stringOpaque("EmployeeId")(EmployeeId(_))(_.value)
-  given Schema[MachineId]        = stringOpaque("MachineId")(MachineId(_))(_.value)
-  given Schema[ComponentKey]     = stringOpaque("ComponentKey")(ComponentKey(_))(_.value)
+  given JsonValueCodec[CategoryId]       = stringOpaque("CategoryId")(CategoryId(_))(_.value)
+  given JsonValueCodec[MaterialId]       = stringOpaque("MaterialId")(MaterialId(_))(_.value)
+  given JsonValueCodec[FinishId]         = stringOpaque("FinishId")(FinishId(_))(_.value)
+  given JsonValueCodec[PrintingMethodId] = stringOpaque("PrintingMethodId")(PrintingMethodId(_))(_.value)
+  given JsonValueCodec[StockFormatId]    = stringOpaque("StockFormatId")(StockFormatId(_))(_.value)
+  given JsonValueCodec[PricelistId]      = stringOpaque("PricelistId")(PricelistId(_))(_.value)
+  given JsonValueCodec[QuoteId]          = stringOpaque("QuoteId")(QuoteId(_))(_.value)
+  given JsonValueCodec[CustomerId]       = stringOpaque("CustomerId")(CustomerId(_))(_.value)
+  given JsonValueCodec[GuestId]          = stringOpaque("GuestId")(GuestId(_))(_.value)
+  given JsonValueCodec[OrderId]          = stringOpaque("OrderId")(OrderId(_))(_.value)
+  given JsonValueCodec[ArtworkId]        = stringOpaque("ArtworkId")(ArtworkId(_))(_.value)
+  given JsonValueCodec[DesignId]         = stringOpaque("DesignId")(DesignId(_))(_.value)
+  given JsonValueCodec[DesignSnapshotId] = stringOpaque("DesignSnapshotId")(DesignSnapshotId(_))(_.value)
+  given JsonValueCodec[DiscountCodeId]   = stringOpaque("DiscountCodeId")(DiscountCodeId(_))(_.value)
+  given JsonValueCodec[JobId]            = stringOpaque("JobId")(JobId(_))(_.value)
+  given JsonValueCodec[EmployeeId]       = stringOpaque("EmployeeId")(EmployeeId(_))(_.value)
+  given JsonValueCodec[MachineId]        = stringOpaque("MachineId")(MachineId(_))(_.value)
+  given JsonValueCodec[ComponentKey]     = stringOpaque("ComponentKey")(ComponentKey(_))(_.value)
 
   // ── Strings & text ─────────────────────────────────────────────────────────
-  given Schema[NonEmptyString] = stringOpaque("NonEmptyString")(NonEmptyString(_))(_.value)
-  given Schema[EmailAddress]   = stringOpaque("EmailAddress")(EmailAddress(_))(_.value)
-  given Schema[Version]        = stringOpaque("Version")(Version(_))(_.value)
+  given JsonValueCodec[NonEmptyString] = stringOpaque("NonEmptyString")(NonEmptyString(_))(_.value)
+  given JsonValueCodec[EmailAddress]   = stringOpaque("EmailAddress")(EmailAddress(_))(_.value)
+  given JsonValueCodec[Version]        = stringOpaque("Version")(Version(_))(_.value)
 
-  given Schema[Language] = DeriveSchema.gen
+  given JsonValueCodec[Language] = derived
 
   /** `LocalizedString` as `{"En": "...", "Cs": "..."}`. */
-  given Schema[LocalizedString] =
-    validated("LocalizedString", languageMap[String])(LocalizedString.fromMap)(_.toMap)
+  given JsonValueCodec[LocalizedString] = new JsonValueCodec[LocalizedString]:
+    private val byLanguage: JsonValueCodec[Map[Language, String]]              = derived
+    def nullValue: LocalizedString                                             = null.asInstanceOf[LocalizedString]
+    def encodeValue(x: LocalizedString, out: JsonWriter): Unit                 = byLanguage.encodeValue(x.toMap, out)
+    def decodeValue(in: JsonReader, default: LocalizedString): LocalizedString =
+      LocalizedString
+        .fromMap(byLanguage.decodeValue(in, Map.empty))
+        .fold(errs => in.decodeError(s"Invalid LocalizedString: ${errs.mkString("; ")}"), identity)
 
   // ── Money & rates ──────────────────────────────────────────────────────────
-  given Schema[BigDecimal] = decimalString
-  given Schema[Money]      = decimalString.transform(Money(_), _.value)
-  given Schema[Percentage] = bigDecimalOpaque("Percentage")(Percentage(_))(_.value)
-  given Schema[TaxRate]    = bigDecimalOpaque("TaxRate")(TaxRate(_))(_.value)
-  given Schema[Currency]   = DeriveSchema.gen
+  given JsonValueCodec[BigDecimal] = decimalString
+  given JsonValueCodec[Money]      = bigDecimalOpaque("Money")(d => Validation.succeed(Money(d)))(_.value)
+  given JsonValueCodec[Percentage] = bigDecimalOpaque("Percentage")(Percentage(_))(_.value)
+  given JsonValueCodec[TaxRate]    = bigDecimalOpaque("TaxRate")(TaxRate(_))(_.value)
+  given JsonValueCodec[Currency]   = derived
 
   // ── Measurements ───────────────────────────────────────────────────────────
-  given Schema[PositiveMm]    = bigDecimalOpaque("PositiveMm")(PositiveMm(_))(_.value)
-  given Schema[NonNegativeMm] = bigDecimalOpaque("NonNegativeMm")(NonNegativeMm(_))(_.value)
-  given Schema[SquareMeters]  = bigDecimalOpaque("SquareMeters")(SquareMeters(_))(_.value)
-  given Schema[Grams]         = bigDecimalOpaque("Grams")(Grams(_))(_.value)
-  given Schema[PaperWeight]   = intOpaque("PaperWeight")(PaperWeight(_))(_.gsm)
-  given Schema[Quantity]      = intOpaque("Quantity")(Quantity(_))(_.value)
-  given Schema[VersionCount]  = intOpaque("VersionCount")(VersionCount(_))(_.value)
+  given JsonValueCodec[PositiveMm]    = bigDecimalOpaque("PositiveMm")(PositiveMm(_))(_.value)
+  given JsonValueCodec[NonNegativeMm] = bigDecimalOpaque("NonNegativeMm")(NonNegativeMm(_))(_.value)
+  given JsonValueCodec[SquareMeters]  = bigDecimalOpaque("SquareMeters")(SquareMeters(_))(_.value)
+  given JsonValueCodec[Grams]         = bigDecimalOpaque("Grams")(Grams(_))(_.value)
+  given JsonValueCodec[PaperWeight]   = intOpaque("PaperWeight")(PaperWeight(_))(_.gsm)
+  given JsonValueCodec[Quantity]      = intOpaque("Quantity")(Quantity(_))(_.value)
+  given JsonValueCodec[VersionCount]  = intOpaque("VersionCount")(VersionCount(_))(_.value)
 
   // ── Shared enums ───────────────────────────────────────────────────────────
-  given Schema[ManufacturingSpeed] = DeriveSchema.gen
-  given Schema[CustomerTier]       = DeriveSchema.gen
-  given Schema[CustomerSegment]    = DeriveSchema.gen
-  given Schema[Shopper]            = DeriveSchema.gen
+  given JsonValueCodec[ManufacturingSpeed] = derived
+  given JsonValueCodec[CustomerTier]       = derived
+  given JsonValueCodec[CustomerSegment]    = derived
+  given JsonValueCodec[Shopper]            = derived
 
-  given Schema[Address]     = DeriveSchema.gen
-  given Schema[Dimension2D] = DeriveSchema.gen
+  given JsonValueCodec[Address]     = derived
+  given JsonValueCodec[Dimension2D] = derived
 
   // ── Blobs & verified files ─────────────────────────────────────────────────
-  given Schema[BlobKey] =
+  given JsonValueCodec[BlobKey] =
     stringOpaque("BlobKey")(raw => Validation.fromEither(BlobKey(raw).left.map(_.message)))(_.value)
-  given Schema[MediaType]    = stringOpaque("MediaType")(raw => Validation.fromEither(MediaType(raw)))(_.value)
-  given Schema[Sha256Digest] = stringOpaque("Sha256Digest")(Sha256Digest(_))(_.value)
+  given JsonValueCodec[MediaType]    = stringOpaque("MediaType")(raw => Validation.fromEither(MediaType(raw)))(_.value)
+  given JsonValueCodec[Sha256Digest] = stringOpaque("Sha256Digest")(Sha256Digest(_))(_.value)
 
   /** A byte count. */
-  given Schema[ByteSize] =
-    validated("ByteSize", Schema[Long])(n =>
+  given JsonValueCodec[ByteSize] =
+    longOpaque("ByteSize")(n =>
       if n >= 0 then Validation.succeed(ByteSize.fromBytes(n)) else Validation.fail(s"Negative byte size: $n")
     )(_.toBytes)
 
   /** By its stable id (`pdf`, `png`, ...). */
-  given Schema[FileFormat] =
+  given JsonValueCodec[FileFormat] =
     stringOpaque("FileFormat")(raw => Validation.fromOptionWith(s"Unknown file format '$raw'")(FileFormat.fromId(raw)))(
       _.id
     )
 
   /** By its HTTP verb (`PUT`, `POST`). */
-  given Schema[TransferMethod] =
+  given JsonValueCodec[TransferMethod] =
     stringOpaque("TransferMethod")(raw =>
       Validation.fromOptionWith(s"Unknown transfer method '$raw'")(TransferMethod.values.find(_.verb == raw))
     )(_.verb)
-  given Schema[PresignedRequest] = DeriveSchema.gen
-  given Schema[ContentRejection] = DeriveSchema.gen
-  given Schema[VerifiedContent]  = DeriveSchema.gen
+  given JsonValueCodec[PresignedRequest] = derived
+  given JsonValueCodec[ContentRejection] = derived
+  given JsonValueCodec[VerifiedContent]  = derived
 
   // ── Maps keyed by identifiers / enums (JSON objects rather than key-value arrays) ──
-  given categoryIdMap[V: Schema]: Schema[Map[CategoryId, V]] = keyedMap("CategoryId")(CategoryId(_))(_.value)
-  given materialIdMap[V: Schema]: Schema[Map[MaterialId, V]] = keyedMap("MaterialId")(MaterialId(_))(_.value)
-  given finishIdMap[V: Schema]: Schema[Map[FinishId, V]]     = keyedMap("FinishId")(FinishId(_))(_.value)
-  given printingMethodIdMap[V: Schema]: Schema[Map[PrintingMethodId, V]] =
-    keyedMap("PrintingMethodId")(PrintingMethodId(_))(_.value)
-  given componentKeyMap[V: Schema]: Schema[Map[ComponentKey, V]] = keyedMap("ComponentKey")(ComponentKey(_))(_.value)
-  given customerIdMap[V: Schema]: Schema[Map[CustomerId, V]]     = keyedMap("CustomerId")(CustomerId(_))(_.value)
-  given languageMap[V: Schema]: Schema[Map[Language, V]]         =
-    keyedMap("Language")(enumKey("Language", Language.values))(_.toString)
-  given currencyMap[V: Schema]: Schema[Map[Currency, V]] =
-    keyedMap("Currency")(enumKey("Currency", Currency.values))(_.toString)
-  given speedMap[V: Schema]: Schema[Map[ManufacturingSpeed, V]] =
-    keyedMap("ManufacturingSpeed")(enumKey("ManufacturingSpeed", ManufacturingSpeed.values))(_.toString)
-  given tierMap[V: Schema]: Schema[Map[CustomerTier, V]] =
-    keyedMap("CustomerTier")(enumKey("CustomerTier", CustomerTier.values))(_.toString)
+  given JsonKeyCodec[CategoryId]         = stringKey("CategoryId")(CategoryId(_))(_.value)
+  given JsonKeyCodec[MaterialId]         = stringKey("MaterialId")(MaterialId(_))(_.value)
+  given JsonKeyCodec[FinishId]           = stringKey("FinishId")(FinishId(_))(_.value)
+  given JsonKeyCodec[PrintingMethodId]   = stringKey("PrintingMethodId")(PrintingMethodId(_))(_.value)
+  given JsonKeyCodec[ComponentKey]       = stringKey("ComponentKey")(ComponentKey(_))(_.value)
+  given JsonKeyCodec[CustomerId]         = stringKey("CustomerId")(CustomerId(_))(_.value)
+  given JsonKeyCodec[Language]           = enumKey("Language", Language.values)
+  given JsonKeyCodec[Currency]           = enumKey("Currency", Currency.values)
+  given JsonKeyCodec[ManufacturingSpeed] = enumKey("ManufacturingSpeed", ManufacturingSpeed.values)
+  given JsonKeyCodec[CustomerTier]       = enumKey("CustomerTier", CustomerTier.values)

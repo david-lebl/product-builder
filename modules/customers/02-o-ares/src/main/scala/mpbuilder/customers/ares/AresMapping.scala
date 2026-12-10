@@ -1,7 +1,7 @@
 package mpbuilder.customers.ares
 
-import zio.schema.{DeriveSchema, Schema}
-import zio.schema.codec.JsonCodec
+import com.github.plokhotnyuk.jsoniter_scala.core.{JsonReaderException, JsonValueCodec, readFromString}
+import com.github.plokhotnyuk.jsoniter_scala.macros.JsonCodecMaker
 import mpbuilder.customers.RegisteredCompany
 import mpbuilder.shared.*
 
@@ -30,11 +30,11 @@ private[ares] final case class AresSeat(
 /** Maps ARES JSON onto [[RegisteredCompany]]. */
 object AresMapping:
 
-  private given Schema[AresSeat]    = DeriveSchema.gen
-  private given Schema[AresSubject] = DeriveSchema.gen
+  private given JsonValueCodec[AresSubject] = JsonCodecMaker.make
 
   def decode(json: String): Either[String, RegisteredCompany] =
-    JsonCodec.jsonDecoder(summon[Schema[AresSubject]]).decodeJson(json).flatMap(toCompany)
+    (try Right(readFromString[AresSubject](json))
+    catch case e: JsonReaderException => Left(e.getMessage)).flatMap(toCompany)
 
   private[ares] def toCompany(s: AresSubject): Either[String, RegisteredCompany] =
     for

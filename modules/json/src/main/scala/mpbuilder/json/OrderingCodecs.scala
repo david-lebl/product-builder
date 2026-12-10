@@ -1,46 +1,58 @@
 package mpbuilder.json
 
-import zio.schema.*
-import mpbuilder.json.JsonSupport.*
+import com.github.plokhotnyuk.jsoniter_scala.core.*
+import mpbuilder.json.JsonSupport.{*, given}
 import mpbuilder.shared.*
 import mpbuilder.json.SharedCodecs.given
 import mpbuilder.ordering.*
 
-/** Schemas for the public `ordering` model (cart, checkout, orders, delivery settings). */
+/** JSON codecs for the public `ordering` model (cart, checkout, orders, delivery settings). */
 object OrderingCodecs:
-  given Schema[OrderLineId]      = stringOpaque("OrderLineId")(OrderLineId(_))(_.value)
-  given Schema[OrderNumber]      = stringOpaque("OrderNumber")(OrderNumber(_))(_.value)
-  given Schema[OrderAccessKey]   = stringOpaque("OrderAccessKey")(OrderAccessKey(_))(_.value)
-  given Schema[DeliveryOptionId] = stringOpaque("DeliveryOptionId")(DeliveryOptionId(_))(_.value)
 
-  given Schema[OrderPriority]         = enumByName("OrderPriority", OrderPriority.values)
-  given Schema[ComponentSnapshot]     = DeriveSchema.gen
-  given Schema[ProductSnapshot]       = DeriveSchema.gen
-  given Schema[LinePriceSnapshot]     = DeriveSchema.gen
-  given Schema[AppliedPromoSnapshot]  = DeriveSchema.gen
-  given Schema[ShopPickupLocation]    = DeriveSchema.gen
-  given Schema[CourierServiceOption]  = DeriveSchema.gen
-  given Schema[BankAccountConfig]     = DeriveSchema.gen
-  given Schema[DeliveryOptionChoice]  = DeriveSchema.gen
-  given Schema[DeliveryOptionQuote]   = DeriveSchema.gen
-  given Schema[PaymentOption]         = DeriveSchema.gen
-  given Schema[PaymentInstructions]   = DeriveSchema.gen
-  given Schema[CartLine]              = DeriveSchema.gen
-  given Schema[CartView]              = DeriveSchema.gen
-  given Schema[OrderCustomerSnapshot] = DeriveSchema.gen
-  given Schema[DeliverySelection]     = DeriveSchema.gen
-  given Schema[PaymentMethod]         = DeriveSchema.gen
-  given Schema[PaymentStatus]         = DeriveSchema.gen
-  given Schema[PaymentRecord]         = DeriveSchema.gen
-  given Schema[OrderStatus]           = DeriveSchema.gen
-  given Schema[OrderStatusKind]       = DeriveSchema.gen
-  given Schema[OrderActor]            = DeriveSchema.gen
-  given Schema[OrderStatusEvent]      = DeriveSchema.gen
-  given Schema[OrderInternalNote]     = DeriveSchema.gen
-  given Schema[OrderFilter]           = DeriveSchema.gen
-  given Schema[OrderLine]             = DeriveSchema.gen
-  given Schema[OrderTotals]           = DeriveSchema.gen
-  given Schema[OrderView]             = DeriveSchema.gen
-  given Schema[PlaceOrderCmd]         = DeriveSchema.gen
-  given Schema[EditOrderLineCmd]      = DeriveSchema.gen
-  given Schema[OrderError]            = DeriveSchema.gen
+  // Enums nested in other types: each needs its own codec (see JsonSupport).
+  given finishSnapshotSideCodec: JsonValueCodec[FinishSnapshot.Side]                               = derived
+  given finishSnapshotFoilColorCodec: JsonValueCodec[FinishSnapshot.FoilColor]                     = derived
+  given finishSnapshotParamsCodec: JsonValueCodec[FinishSnapshot.Params]                           = derived
+  given sideInkSnapshotProcessCodec: JsonValueCodec[SideInkSnapshot.Process]                       = derived
+  given sideInkSnapshotSpecialInkCodec: JsonValueCodec[SideInkSnapshot.SpecialInk]                 = derived
+  given productSpecSnapshotOrientationCodec: JsonValueCodec[ProductSpecSnapshot.Orientation]       = derived
+  given productSpecSnapshotFoldTypeCodec: JsonValueCodec[ProductSpecSnapshot.FoldType]             = derived
+  given productSpecSnapshotDimensionsCodec: JsonValueCodec[ProductSpecSnapshot.Dimensions]         = derived
+  given productSpecSnapshotBindingMethodCodec: JsonValueCodec[ProductSpecSnapshot.BindingMethod]   = derived
+  given productSpecSnapshotDeliveryFormatCodec: JsonValueCodec[ProductSpecSnapshot.DeliveryFormat] = derived
+  given JsonValueCodec[OrderLineId]      = stringOpaque("OrderLineId")(OrderLineId(_))(_.value)
+  given JsonValueCodec[OrderNumber]      = stringOpaque("OrderNumber")(OrderNumber(_))(_.value)
+  given JsonValueCodec[OrderAccessKey]   = stringOpaque("OrderAccessKey")(OrderAccessKey(_))(_.value)
+  given JsonValueCodec[DeliveryOptionId] = stringOpaque("DeliveryOptionId")(DeliveryOptionId(_))(_.value)
+
+  given JsonValueCodec[OrderPriority]         = enumByName("OrderPriority", OrderPriority.values)
+  given JsonValueCodec[ComponentSnapshot]     = derived
+  given JsonValueCodec[ProductSnapshot]       = derived
+  given JsonValueCodec[LinePriceSnapshot]     = derived
+  given JsonValueCodec[AppliedPromoSnapshot]  = derived
+  given JsonValueCodec[ShopPickupLocation]    = derived
+  given JsonValueCodec[CourierServiceOption]  = derived
+  given JsonValueCodec[BankAccountConfig]     = derived
+  given JsonValueCodec[DeliveryOptionChoice]  = derived
+  given JsonValueCodec[DeliveryOptionQuote]   = derived
+  given JsonValueCodec[PaymentOption]         = derived
+  given JsonValueCodec[PaymentInstructions]   = derived
+  given JsonValueCodec[CartLine]              = derived
+  given JsonValueCodec[CartView]              = derived
+  given JsonValueCodec[OrderCustomerSnapshot] = derived
+  given JsonValueCodec[DeliverySelection]     = derived
+  given JsonValueCodec[PaymentMethod]         = derived
+  given JsonValueCodec[PaymentStatus]         = derived
+  given JsonValueCodec[PaymentRecord]         = derived
+  given JsonValueCodec[OrderStatus]           = derived
+  given JsonValueCodec[OrderStatusKind]       = derived
+  given JsonValueCodec[OrderActor]            = derived
+  given JsonValueCodec[OrderStatusEvent]      = derived
+  given JsonValueCodec[OrderInternalNote]     = derived
+  given JsonValueCodec[OrderFilter]           = derived
+  given JsonValueCodec[OrderLine]             = derived
+  given JsonValueCodec[OrderTotals]           = derived
+  given JsonValueCodec[OrderView]             = derived
+  given JsonValueCodec[PlaceOrderCmd]         = derived
+  given JsonValueCodec[EditOrderLineCmd]      = derived
+  given JsonValueCodec[OrderError]            = derived

@@ -668,18 +668,62 @@ the output for `ZIO[…, ZIO[` (nesting) or `Kyo.lift[zio.ZIO` / `<.lift[zio.ZIO
 
 ---
 
-### zio-schema JSON: an enum with constructor parameters round-trips wrongly
+### zio-schema Schema: an enum with constructor parameters round-trips wrongly
 
 **Symptom:** A Scala 3 enum whose cases are all singletons but which takes constructor parameters
 (`enum OrderPriority(val rank: Int)`) encodes as an object (`{"Rush": {}}`) but fails to decode it (expects a string).
+Since the jsoniter rewrite this only affects the OpenAPI description (`JsonSchemaContractSpec` reports it).
 
 **Cause:** zio-schema-json's derived codec treats such enums inconsistently between encoder and decoder.
 
-**Solution:** Give them an explicit `JsonSupport.enumByName("OrderPriority", OrderPriority.values)` schema (plain case
-name strings). Related: in recursive error ADTs carrying a `NonEmptyChunk[Self]`, declare the `NonEmptyChunk` given
-*before* the enum's own given, or derivation fails with a forward-reference error.
+**Solution:** Give them an explicit `SchemaSupport.enumByName("OrderPriority", OrderPriority.values)` schema and the
+matching `JsonSupport.enumByName` codec (plain case-name strings). Related: in recursive error ADTs carrying a
+`NonEmptyChunk[Self]`, declare the Schema's `NonEmptyChunk` given *before* the enum's own given, or derivation fails
+with a forward-reference error (the jsoniter side handles it with the by-name `nonEmptyChunkCodec`).
 
-**Files:** `modules/json/src/main/scala/mpbuilder/json/JsonSupport.scala`, `modules/json/src/main/scala/mpbuilder/json/{Catalog,Pricing}Codecs.scala`
+**Files:** `modules/json/src/main/scala-jvm/mpbuilder/json/schema/SchemaSupport.scala`, `modules/json/src/main/scala/mpbuilder/json/JsonSupport.scala`
+
+---
+
+### jsoniter: a nested enum is written as `{"White":{}}` instead of `"White"` (or the other way round)
+
+**Symptom:** `JsonSchemaContractSpec` reports different JSON for an enum inside another type, or a client fails to
+decode it.
+
+**Cause:** jsoniter derives a nested type that has no `given` inline, with the *enclosing* type's configuration.
+`JsonSupport.derived` picks the configuration per type (all-object enums → strings, other sums → wrapped), so the
+nested enum inherits the wrong one.
+
+**Solution:** Give every enum / sealed trait its own `given JsonValueCodec[X] = derived` in its context's `*Codecs`
+(nested ones too, e.g. `FinishSnapshot.Side`, named explicitly to avoid export clashes).
+
+**Files:** `modules/json/src/main/scala/mpbuilder/json/*Codecs.scala`
+
+---
+
+### jsoniter: `constructor NonEmptyChunk cannot be accessed` / a codec ignores a `given` in `JsonSupport`
+
+**Symptom:** `JsonCodecMaker.make` fails on a `NonEmptyChunk` field, or derives its own codec for a type whose
+codec is a `given` in `JsonSupport`.
+
+**Cause:** `import JsonSupport.*` does not import givens (Scala 3), so the macro never sees `nonEmptyChunkCodec`.
+
+**Solution:** `import mpbuilder.json.JsonSupport.{*, given}` (or `DomainCodecs.given`, which exports them).
+
+---
+
+### An endpoint body silently uses zio-http's own JSON instead of jsoniter
+
+**Symptom:** `EndpointCodecsSpec` lists an endpoint; nothing else fails (both codecs write the same JSON).
+
+**Cause:** zio-http resolves a body codec from the `Schema` (`HttpContentCodec.fromSchema`, implicit scope) whenever
+the lexical `ApiServer.jsonContent` given can't be used — the route file lacks `import ApiServer.given`, or there is
+no `JsonValueCodec` for the body type (e.g. a new `List[X]` output).
+
+**Solution:** Import `mpbuilder.api.server.ApiServer.given` in the route module and add the codec to `*ApiCodecs`
+(`given xList: JsonValueCodec[List[X]] = derived`).
+
+**Files:** `modules/api-kernel/src/main/scala-jvm/mpbuilder/api/server/ApiServer.scala`, `apps/server/core/src/test/scala/mpbuilder/app/EndpointCodecsSpec.scala`
 
 ---
 

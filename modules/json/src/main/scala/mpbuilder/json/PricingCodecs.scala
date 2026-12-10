@@ -2,31 +2,40 @@ package mpbuilder.json
 
 import zio.NonEmptyChunk
 
-import zio.schema.*
-import mpbuilder.json.JsonSupport.*
+import com.github.plokhotnyuk.jsoniter_scala.core.*
+import mpbuilder.json.JsonSupport.{*, given}
 import mpbuilder.shared.*
 import mpbuilder.json.SharedCodecs.given
 import mpbuilder.pricing.*
 
-/** Schemas for the public `pricing` model (pricelists, agreements, promos, cost sheets, quotes). */
+/** JSON codecs for the public `pricing` model (pricelists, agreements, promos, cost sheets, quotes). */
 object PricingCodecs:
 
-  given Schema[PriceEntryId] = stringOpaque("PriceEntryId")(PriceEntryId(_))(_.value)
+  // Enums nested in other types: each needs its own codec (see JsonSupport).
+  given JsonValueCodec[AreaTierBasis]        = derived
+  given JsonValueCodec[RateModel]            = derived
+  given JsonValueCodec[ChargePhase]          = derived
+  given JsonValueCodec[PricingTarget]        = derived
+  given JsonValueCodec[VolumeBasis]          = derived
+  given JsonValueCodec[PromoBenefit]         = derived
+  given JsonValueCodec[PromoLifecycleStatus] = derived
+  given JsonValueCodec[ChargeKind]           = derived
+  given JsonValueCodec[MarginWarning]        = derived
 
-  given Schema[AreaTier]               = DeriveSchema.gen
-  given Schema[VolumeTier]             = DeriveSchema.gen
-  given Schema[ComponentQuote]         = DeriveSchema.gen
-  given Schema[PricingComponent]       = DeriveSchema.gen
-  given Schema[Pricelist]              = DeriveSchema.gen
-  given Schema[AgreementTarget]        = DeriveSchema.gen
-  given Schema[CustomerPriceAgreement] = DeriveSchema.gen
-  given Schema[PromoCode]              = DeriveSchema.gen
-  given Schema[ProductionCostSheet]    = DeriveSchema.gen
-  given Schema[DynamicPricingContext]  = DeriveSchema.gen
-  given Schema[PricingSubject]         = DeriveSchema.gen
-  given Schema[PriceQuote]             = DeriveSchema.gen
-  given Schema[MarginAnalysis]         = DeriveSchema.gen
+  given JsonValueCodec[PriceEntryId] = stringOpaque("PriceEntryId")(PriceEntryId(_))(_.value)
+
+  given JsonValueCodec[AreaTier]               = derived
+  given JsonValueCodec[VolumeTier]             = derived
+  given JsonValueCodec[ComponentQuote]         = derived
+  given JsonValueCodec[PricingComponent]       = derived
+  given JsonValueCodec[Pricelist]              = derived
+  given JsonValueCodec[AgreementTarget]        = derived
+  given JsonValueCodec[CustomerPriceAgreement] = derived
+  given JsonValueCodec[PromoCode]              = derived
+  given JsonValueCodec[ProductionCostSheet]    = derived
+  given JsonValueCodec[DynamicPricingContext]  = derived
+  given JsonValueCodec[PricingSubject]         = derived
+  given JsonValueCodec[PriceQuote]             = derived
+  given JsonValueCodec[MarginAnalysis]         = derived
   // Recursive through its `NonEmptyChunk[PricingError]` case.
-  given pricingErrorsSchema: Schema[NonEmptyChunk[PricingError]] =
-    Schema.nonEmptyChunk(using Schema.defer(pricingErrorSchema))
-  given pricingErrorSchema: Schema[PricingError] = DeriveSchema.gen[PricingError]
+  given pricingErrorCodec: JsonValueCodec[PricingError] = derived

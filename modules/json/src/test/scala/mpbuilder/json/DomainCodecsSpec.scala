@@ -1,12 +1,13 @@
 package mpbuilder.json
 
 import zio.NonEmptyChunk
-import zio.schema.Schema
+
 import mpbuilder.testkit.ZSpec
 import mpbuilder.catalog.*
 import mpbuilder.catalog.sample.{SampleCatalog, SampleRules}
 import mpbuilder.json.DomainCodecs.given
 import mpbuilder.json.JsonSupport.*
+import com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec
 import mpbuilder.notifications.*
 import mpbuilder.pricing.*
 import mpbuilder.pricing.sample.*
@@ -14,7 +15,10 @@ import mpbuilder.shared.*
 
 object DomainCodecsSpec extends ZSpec:
 
-  private def roundTrip[A](value: A)(using Schema[A]): (A, String) =
+  private given JsonValueCodec[Int]                  = derived
+  private given JsonValueCodec[Map[CategoryId, Int]] = derived
+
+  private def roundTrip[A](value: A)(using JsonValueCodec[A]): (A, String) =
     val json = toJson(value)
     (fromJsonUnsafe[A](json), json)
 

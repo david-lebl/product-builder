@@ -46,6 +46,7 @@ Brief description of what was accomplished in this session.
 
 | Date | Title | PR | Type |
 |------|-------|----|------|
+| 2026-12-10 | [JSON Encoded with jsoniter-scala](2026-12-10-json-to-jsoniter.md) | #307 | refactoring |
 | 2026-12-10 | [Backend Rewritten from Kyo to ZIO](2026-12-10-backend-to-zio.md) | #306 | refactoring |
 | 2026-12-10 | [Split BFF Contracts (`01-c-api`) from Implementations + `verifyDeps` Guard](2026-12-10-bff-api-split-dep-guard.md) | refactor/bff-api-split-dep-guard | refactoring |
 | 2026-12-10 | [One Web Bundle per App × Mode (HTTP-Only Production, In-Memory Demo)](2026-12-10-web-bundles-per-mode.md) | refactor/web-bundles-per-mode | refactoring |
