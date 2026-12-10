@@ -91,3 +91,11 @@ CREATE TABLE design.production_output_files (
     sha256     TEXT   NOT NULL CHECK (sha256 ~ '^[0-9a-f]{64}$'),
     PRIMARY KEY (output_id, role)
 );
+
+CREATE TRIGGER design_projects_audit
+    AFTER INSERT OR UPDATE OR DELETE ON design.projects
+    FOR EACH ROW EXECUTE FUNCTION platform.record_audit();
+
+CREATE TRIGGER design_production_outputs_audit
+    AFTER INSERT OR UPDATE OR DELETE ON design.production_outputs
+    FOR EACH ROW EXECUTE FUNCTION platform.record_audit();

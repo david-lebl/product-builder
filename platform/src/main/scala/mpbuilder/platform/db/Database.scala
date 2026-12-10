@@ -2,6 +2,7 @@ package mpbuilder.platform
 package db
 
 import kyo.*
+import mpbuilder.shared.{App, AppIO, CallContext}
 
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
@@ -66,13 +67,24 @@ final class Database(val client: SqlClient):
   def run[A](v: => DbIO[A])(using Frame): A < Async =
     counted(DB.run(client)(v).orPanic)
 
-  /** Runs statements inside one transaction (commit on success, rollback on failure). */
-  def tx[A](v: => DbIO[A])(using Frame): A < Async =
-    counted(DB.run(client)(DB.transaction(v)).orPanic)
+  private def setLocalActor(actorTag: String)(using Frame): DbIO[Unit] =
+    sql"SELECT set_config('app.actor', $actorTag, true)".as[Option[String]].run.unit
+
+  /** Runs statements inside one transaction (commit on success, rollback on failure), binding the ambient
+    * [[CallContext]] actor as PostgreSQL transaction-local setting `app.actor` for DB audit triggers.
+    */
+  def tx[A](v: => DbIO[A])(using Frame): AppIO[A] =
+    CallContext.actor.flatMap { actor =>
+      counted(DB.run(client)(DB.transaction(setLocalActor(actor.auditTag).andThen(v))).orPanic)
+    }
 
   /** Like [[tx]], but surfaces SQL failures as typed [[DbError]]s. */
-  def attempt[A](v: => DbIO[A])(using Frame): A < (Async & Abort[DbError]) =
-    counted(DB.run(client)(DB.transaction(v)).mapAbort(DbError.fromSqlException))
+  def attempt[A](v: => DbIO[A])(using Frame): A < (App & Abort[DbError]) =
+    CallContext.actor.flatMap { actor =>
+      counted(
+        DB.run(client)(DB.transaction(setLocalActor(actor.auditTag).andThen(v))).mapAbort(DbError.fromSqlException)
+      )
+    }
 
 object Database:
 

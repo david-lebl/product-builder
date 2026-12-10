@@ -17,3 +17,7 @@ CREATE TABLE catalog.document_history (
     saved_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX document_history_name_idx ON catalog.document_history (name, id DESC);
+
+CREATE TRIGGER catalog_documents_audit
+    AFTER INSERT OR UPDATE OR DELETE ON catalog.documents
+    FOR EACH ROW EXECUTE FUNCTION platform.record_audit();

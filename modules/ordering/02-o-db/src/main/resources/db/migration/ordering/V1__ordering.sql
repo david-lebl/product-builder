@@ -251,3 +251,19 @@ CREATE TABLE ordering.bank_accounts (
     account_holder  TEXT        NOT NULL,
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+CREATE TRIGGER ordering_orders_audit
+    AFTER INSERT OR UPDATE OR DELETE ON ordering.orders
+    FOR EACH ROW EXECUTE FUNCTION platform.record_audit();
+
+CREATE TRIGGER ordering_pickup_locations_audit
+    AFTER INSERT OR UPDATE OR DELETE ON ordering.pickup_locations
+    FOR EACH ROW EXECUTE FUNCTION platform.record_audit();
+
+CREATE TRIGGER ordering_courier_options_audit
+    AFTER INSERT OR UPDATE OR DELETE ON ordering.courier_options
+    FOR EACH ROW EXECUTE FUNCTION platform.record_audit();
+
+CREATE TRIGGER ordering_bank_accounts_audit
+    AFTER INSERT OR UPDATE OR DELETE ON ordering.bank_accounts
+    FOR EACH ROW EXECUTE FUNCTION platform.record_audit();

@@ -52,3 +52,7 @@ CREATE TABLE identity.sessions (
 );
 CREATE INDEX sessions_subject_idx ON identity.sessions (subject_kind, subject_ref);
 CREATE INDEX sessions_expires_idx ON identity.sessions (expires_at);
+
+CREATE TRIGGER identity_password_credentials_audit
+    AFTER INSERT OR UPDATE OR DELETE ON identity.password_credentials
+    FOR EACH ROW EXECUTE FUNCTION platform.record_audit();

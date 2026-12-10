@@ -100,3 +100,7 @@ CREATE TABLE customers.audit_log (
     )
 );
 CREATE INDEX audit_log_occurred_idx ON customers.audit_log (occurred_at DESC);
+
+CREATE TRIGGER customers_customers_audit
+    AFTER INSERT OR UPDATE OR DELETE ON customers.customers
+    FOR EACH ROW EXECUTE FUNCTION platform.record_audit();

@@ -54,3 +54,19 @@ CREATE TABLE pricing.cost_sheets (
     doc         JSONB       NOT NULL,
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+CREATE TRIGGER pricing_pricelists_audit
+    AFTER INSERT OR UPDATE OR DELETE ON pricing.pricelists
+    FOR EACH ROW EXECUTE FUNCTION platform.record_audit();
+
+CREATE TRIGGER pricing_customer_agreements_audit
+    AFTER INSERT OR UPDATE OR DELETE ON pricing.customer_agreements
+    FOR EACH ROW EXECUTE FUNCTION platform.record_audit();
+
+CREATE TRIGGER pricing_promo_codes_audit
+    AFTER INSERT OR UPDATE OR DELETE ON pricing.promo_codes
+    FOR EACH ROW EXECUTE FUNCTION platform.record_audit();
+
+CREATE TRIGGER pricing_cost_sheets_audit
+    AFTER INSERT OR UPDATE OR DELETE ON pricing.cost_sheets
+    FOR EACH ROW EXECUTE FUNCTION platform.record_audit();
