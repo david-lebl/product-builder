@@ -7,7 +7,7 @@ import mpbuilder.ui.kit.components.SplitRatio
 import mpbuilder.ui.shared.components.FileDropRegistry
 import mpbuilder.ui.shared.files.{BrowserPickedFile, PixelSize, UploadSource}
 import mpbuilder.ui.kit.i18n.AppI18n
-import mpbuilder.ui.kit.theme.{KitTheme, ThemeMode}
+import mpbuilder.ui.kit.theme.{KitTheme, ThemeController, ThemeMode}
 import org.scalajs.dom
 import scala.scalajs.js
 
@@ -32,6 +32,48 @@ object BrowserGlue:
           case Some(t) => dom.window.localStorage.setItem(AdminSessionStorageKey, t.value)
           case None    => dom.window.localStorage.removeItem(AdminSessionStorageKey)
       catch case _: Throwable => ()
+    }
+
+  def persistLanguage(lang: Language): Unit < Sync =
+    Sync.defer {
+      try dom.window.localStorage.setItem(LangStorageKey, lang.code)
+      catch case _: Throwable => ()
+    }
+
+  /** Page-level setup every full-page SPA does before rendering: its Kyo stylesheet and document CSS, manual scroll
+    * restoration, the persisted colour theme, the master-detail splitter and the artwork file bridge.
+    */
+  def installPage(appI18n: AppI18n[?], stylesheet: Stylesheet, documentCss: String): ThemeController < Async =
+    for
+      _ <- UI.runStylesheet(stylesheet)
+      _ <- Sync.defer {
+        val styleEl = dom.document.createElement("style")
+        styleEl.textContent = documentCss
+        val _ = dom.document.head.appendChild(styleEl)
+      }
+      _        <- Sync.defer(disableScrollRestoration())
+      themeCtl <- ThemeController.init(detectThemeMode, applyTheme)
+      _        <- Sync.defer(installMasterDetailSplitter())
+      _        <- Sync.defer(installArtworkFileBridge(appI18n))
+    yield themeCtl
+
+  /** Writes `target` to `location.hash` (when it differs) and scrolls to the top: a route change made by the app. */
+  def syncHash(target: String): Unit < Sync =
+    Sync.defer {
+      if dom.window.location.hash != target then dom.window.location.hash = target
+      scrollToTop()
+    }
+
+  /** Runs `onHash(location.hash)` after every `hashchange` (back/forward, typed URL, `<a href="#/…">`), each in its own
+    * fiber so a slow navigation never blocks the next event.
+    */
+  def onHashChange(onHash: String => Unit < Async): Unit < Sync =
+    Sync.defer {
+      import kyo.AllowUnsafe.embrace.danger
+      val listener: js.Function1[dom.HashChangeEvent, Unit] = _ =>
+        scrollToTop()
+        val _ = Sync.Unsafe.evalOrThrow(Fiber.initUnscoped(onHash(dom.window.location.hash)))
+      dom.window.addEventListener("hashchange", listener)
     }
 
   def detectInitialLanguage: Language =
