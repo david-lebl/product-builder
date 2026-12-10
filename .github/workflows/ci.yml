@@ -53,6 +53,10 @@ jobs:
       # keyed on build.mill / .mill-version.
       - uses: coursier/cache-action@v9
 
+      # Module-graph layering rules (docs/analysis/module-layout-restructure.md §4): no compilation, fails fast.
+      - name: Verify module dependency rules
+        run: ./mill verifyDeps
+
       - name: Compile (JVM + Scala.js, incl. test sources)
         run: ./mill __.compile
 
