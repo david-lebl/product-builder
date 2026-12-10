@@ -5,7 +5,7 @@ import db.ArtworkDb
 import kyo.*
 import mpbuilder.artwork.demo.SampleArtworks
 import mpbuilder.platform.db.Database
-import mpbuilder.shared.{BlobError, BlobStorage}
+import mpbuilder.shared.{BlobError, BlobStorage, CallContext}
 
 object ArtworkDevSeeder:
   /** Seeds the demo artwork submissions attached to the seeded demo orders (when none exist yet) and (re)writes
@@ -13,6 +13,6 @@ object ArtworkDevSeeder:
     */
   def seedIfEmpty(db: Database, blobs: BlobStorage)(using Frame): Boolean < (Async & Abort[BlobError]) =
     for
-      seeded <- ArtworkDb.seedIfEmpty(db, SampleArtworks.submissions)
+      seeded <- CallContext.asSystem("dev-seeder")(ArtworkDb.seedIfEmpty(db, SampleArtworks.submissions))
       _      <- SampleArtworks.seedFiles(blobs)
     yield seeded

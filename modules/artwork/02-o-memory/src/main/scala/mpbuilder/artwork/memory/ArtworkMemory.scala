@@ -9,16 +9,16 @@ final class InMemoryArtworkRepository(
     ref: AtomicRef[Map[ArtworkId, ArtworkSubmission]]
 ) extends ArtworkRepository:
 
-  override def findById(id: ArtworkId): Option[ArtworkSubmission] < Async =
+  override def findById(id: ArtworkId): AppIO[Option[ArtworkSubmission]] =
     ref.get.map(_.get(id))
 
-  override def findByOwner(owner: ArtworkOwner): List[ArtworkSubmission] < Async =
+  override def findByOwner(owner: ArtworkOwner): AppIO[List[ArtworkSubmission]] =
     ref.get.map(_.values.filter(_.owner == owner).toList)
 
-  override def save(submission: ArtworkSubmission): Unit < Async =
+  override def save(submission: ArtworkSubmission): AppIO[Unit] =
     ref.update(_ + (submission.id -> submission))
 
-  override def delete(id: ArtworkId): Unit < Async =
+  override def delete(id: ArtworkId): AppIO[Unit] =
     ref.update(_ - id)
 
 /** In-memory artwork adapter: the repository and the `ArtworkService` over it, starting from `initial`. */

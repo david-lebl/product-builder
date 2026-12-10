@@ -5,6 +5,7 @@ import core.*
 import kyo.*
 import mpbuilder.json.DomainCodecs.given
 import mpbuilder.platform.db.{Database, MigrationSet}
+import mpbuilder.shared.*
 
 private[catalog] object CatalogDbCodecs:
   given SqlSchema.Column[ProductCatalog]       = Sql.jsonColumn
@@ -14,7 +15,7 @@ import CatalogDbCodecs.given
 
 private[catalog] final class PostgresCatalogRepository(db: Database) extends CatalogRepository:
 
-  private def load[A](name: String)(using SqlSchema.Column[A]): A < Async =
+  private def load[A](name: String)(using SqlSchema.Column[A]): AppIO[A] =
     db.run(sql"SELECT doc FROM catalog.documents WHERE name = $name".as[A].run).map {
       _.headOption match
         case Some(doc) => doc
@@ -24,7 +25,7 @@ private[catalog] final class PostgresCatalogRepository(db: Database) extends Cat
           )
     }
 
-  private def store[A](name: String, version: String, value: A)(using SqlSchema.Column[A]): Unit < Async =
+  private def store[A](name: String, version: String, value: A)(using SqlSchema.Column[A]): AppIO[Unit] =
     db.tx {
       for
         _ <- sql"""INSERT INTO catalog.documents (name, version, doc) VALUES ($name, $version, $value)
@@ -33,13 +34,13 @@ private[catalog] final class PostgresCatalogRepository(db: Database) extends Cat
       yield ()
     }
 
-  override def loadCatalog: ProductCatalog < Async                = load[ProductCatalog]("catalog")
-  override def loadRuleset: CompatibilityRuleset < Async          = load[CompatibilityRuleset]("ruleset")
-  override def saveCatalog(catalog: ProductCatalog): Unit < Async = store("catalog", catalog.version.value, catalog)
-  override def saveRuleset(ruleset: CompatibilityRuleset): Unit < Async =
+  override def loadCatalog: AppIO[ProductCatalog]                = load[ProductCatalog]("catalog")
+  override def loadRuleset: AppIO[CompatibilityRuleset]          = load[CompatibilityRuleset]("ruleset")
+  override def saveCatalog(catalog: ProductCatalog): AppIO[Unit] = store("catalog", catalog.version.value, catalog)
+  override def saveRuleset(ruleset: CompatibilityRuleset): AppIO[Unit] =
     store("ruleset", ruleset.version.value, ruleset)
 
-  def isEmpty: Boolean < Async =
+  def isEmpty: AppIO[Boolean] =
     db.run(sql"SELECT count(*) FROM catalog.documents".as[Long].run.map(_.head == 0L))
 
 object CatalogDb:
@@ -54,6 +55,8 @@ object CatalogDb:
   /** Seeds the catalog & ruleset documents when the database is empty. Returns `true` when seeded. */
   def seedIfEmpty(db: Database, catalog: ProductCatalog, ruleset: CompatibilityRuleset): Boolean < Async =
     val repo = new PostgresCatalogRepository(db)
-    repo.isEmpty.map { empty =>
-      if empty then repo.saveCatalog(catalog).andThen(repo.saveRuleset(ruleset)).andThen(true) else false
+    CallContext.asSystem("catalog-seed") {
+      repo.isEmpty.map { empty =>
+        if empty then repo.saveCatalog(catalog).andThen(repo.saveRuleset(ruleset)).andThen(true) else false
+      }
     }

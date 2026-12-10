@@ -49,6 +49,8 @@ object SampleIdentity:
       RegisterPasswordCmd(Principal.Customer(cid, NonEmptyString.unsafe(name), email), email, demoCustomerPassword)
     }
     val staff = demoStaff.map(emp => RegisterPasswordCmd(emp, emp.email, demoEmployeePassword))
-    Kyo.foldLeft(customers ++ staff)(0)((n, cmd) =>
-      identity.registerPasswordCredential(cmd).either.map(r => if r.isRight then n + 1 else n)
-    )
+    CallContext.asSystem("demo-seed") {
+      Kyo.foldLeft(customers ++ staff)(0)((n, cmd) =>
+        identity.registerPasswordCredential(cmd).either.map(r => if r.isRight then n + 1 else n)
+      )
+    }

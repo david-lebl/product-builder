@@ -33,67 +33,73 @@ class IdentityRepositoryContractSpec extends Test[Any]:
   private def contract(label: String, fresh: => Fresh): Unit =
     label - {
       "credentials: save, find by email, update in place, list" in {
-        for
-          repo <- fresh.map(_.credentials)
-          cred = PasswordCredential(employee.email, "hash", "salt", employee)
-          _     <- repo.save(cred)
-          _     <- repo.save(PasswordCredential(customer.email, "h2", "s2", customer))
-          found <- repo.findByEmail(employee.email)
-          _     <- repo.save(cred.copy(isActive = false, passwordHash = "hash-2"))
-          upd   <- repo.findByEmail(employee.email)
-          all   <- repo.listAll
-          none  <- repo.findByEmail(EmailAddress.unsafe("nobody@example.cz"))
-        yield
-          assert(found.contains(cred))
-          assert(upd.exists(c => !c.isActive && c.passwordHash == "hash-2"))
-          assert(all.map(_.email.value) == List("jan@example.cz", "tester@printshop.cz"))
-          assert(none.isEmpty)
+        CallContext.asSystem("test") {
+          for
+            repo <- fresh.map(_.credentials)
+            cred = PasswordCredential(employee.email, "hash", "salt", employee)
+            _     <- repo.save(cred)
+            _     <- repo.save(PasswordCredential(customer.email, "h2", "s2", customer))
+            found <- repo.findByEmail(employee.email)
+            _     <- repo.save(cred.copy(isActive = false, passwordHash = "hash-2"))
+            upd   <- repo.findByEmail(employee.email)
+            all   <- repo.listAll
+            none  <- repo.findByEmail(EmailAddress.unsafe("nobody@example.cz"))
+          yield
+            assert(found.contains(cred))
+            assert(upd.exists(c => !c.isActive && c.passwordHash == "hash-2"))
+            assert(all.map(_.email.value) == List("jan@example.cz", "tester@printshop.cz"))
+            assert(none.isEmpty)
+        }
       }
 
       "otp challenges: save, find, update attempts" in {
-        for
-          repo <- fresh.map(_.otps)
-          ch = OtpChallenge(
-            OtpChallengeId.unsafe("otp-1"),
-            customer,
-            "codehash",
-            "salt",
-            "ja***@example.cz",
-            now,
-            now.plusSeconds(300)
-          )
-          _    <- repo.save(ch)
-          _    <- repo.save(ch.copy(attempts = 2))
-          back <- repo.findById(ch.id)
-        yield assert(back.contains(ch.copy(attempts = 2)))
+        CallContext.asSystem("test") {
+          for
+            repo <- fresh.map(_.otps)
+            ch = OtpChallenge(
+              OtpChallengeId.unsafe("otp-1"),
+              customer,
+              "codehash",
+              "salt",
+              "ja***@example.cz",
+              now,
+              now.plusSeconds(300)
+            )
+            _    <- repo.save(ch)
+            _    <- repo.save(ch.copy(attempts = 2))
+            back <- repo.findById(ch.id)
+          yield assert(back.contains(ch.copy(attempts = 2)))
+        }
       }
 
       "sessions: save, find, revoke (authenticated and guest subjects)" in {
-        for
-          repo <- fresh.map(_.sessions)
-          sess = StoredSession(
-            SessionToken.unsafe("tok-1"),
-            SessionSubject.Authenticated(employee, AuthMethod.Password),
-            now,
-            now.plusSeconds(3600)
-          )
-          guest = StoredSession(
-            SessionToken.unsafe("tok-2"),
-            SessionSubject.Guest(GuestId.unsafe("guest-1")),
-            now,
-            now.plusSeconds(3600)
-          )
-          _ <- repo.save(sess)
-          _ <- repo.save(guest)
-          a <- repo.findByToken(sess.token)
-          g <- repo.findByToken(guest.token)
-          _ <- repo.revoke(sess.token)
-          b <- repo.findByToken(sess.token)
-          _ <- repo.revoke(SessionToken.unsafe("missing"))
-        yield
-          assert(a.contains(sess))
-          assert(g.contains(guest))
-          assert(b.exists(_.revoked))
+        CallContext.asSystem("test") {
+          for
+            repo <- fresh.map(_.sessions)
+            sess = StoredSession(
+              SessionToken.unsafe("tok-1"),
+              SessionSubject.Authenticated(employee, AuthMethod.Password),
+              now,
+              now.plusSeconds(3600)
+            )
+            guest = StoredSession(
+              SessionToken.unsafe("tok-2"),
+              SessionSubject.Guest(GuestId.unsafe("guest-1")),
+              now,
+              now.plusSeconds(3600)
+            )
+            _ <- repo.save(sess)
+            _ <- repo.save(guest)
+            a <- repo.findByToken(sess.token)
+            g <- repo.findByToken(guest.token)
+            _ <- repo.revoke(sess.token)
+            b <- repo.findByToken(sess.token)
+            _ <- repo.revoke(SessionToken.unsafe("missing"))
+          yield
+            assert(a.contains(sess))
+            assert(g.contains(guest))
+            assert(b.exists(_.revoked))
+        }
       }
 
       "sessions: deleteEnded removes revoked and expired sessions only" in {
@@ -104,19 +110,21 @@ class IdentityRepositoryContractSpec extends Test[Any]:
             now.minusSeconds(7200),
             expires
           )
-        for
-          repo    <- fresh.map(_.sessions)
-          _       <- repo.save(guest("live", now.plusSeconds(3600)))
-          _       <- repo.save(guest("expired", now.minusSeconds(1)))
-          _       <- repo.save(guest("revoked", now.plusSeconds(3600)))
-          _       <- repo.revoke(SessionToken.unsafe("revoked"))
-          deleted <- repo.deleteEnded(now)
-          live    <- repo.findByToken(SessionToken.unsafe("live"))
-          expired <- repo.findByToken(SessionToken.unsafe("expired"))
-          revoked <- repo.findByToken(SessionToken.unsafe("revoked"))
-        yield
-          assert(deleted == 2)
-          assert(live.isDefined && expired.isEmpty && revoked.isEmpty)
+        CallContext.asSystem("test") {
+          for
+            repo    <- fresh.map(_.sessions)
+            _       <- repo.save(guest("live", now.plusSeconds(3600)))
+            _       <- repo.save(guest("expired", now.minusSeconds(1)))
+            _       <- repo.save(guest("revoked", now.plusSeconds(3600)))
+            _       <- repo.revoke(SessionToken.unsafe("revoked"))
+            deleted <- repo.deleteEnded(now)
+            live    <- repo.findByToken(SessionToken.unsafe("live"))
+            expired <- repo.findByToken(SessionToken.unsafe("expired"))
+            revoked <- repo.findByToken(SessionToken.unsafe("revoked"))
+          yield
+            assert(deleted == 2)
+            assert(live.isDefined && expired.isEmpty && revoked.isEmpty)
+        }
       }
     }
 

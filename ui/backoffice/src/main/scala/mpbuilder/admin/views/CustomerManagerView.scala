@@ -694,11 +694,15 @@ object CustomerManagerView:
       )
     )
 
-  private def actorLabel(a: CustomerActor, lang: Language): String = a match
-    case CustomerActor.System                => if lang == Language.Cs then "Systém" else "System"
-    case CustomerActor.CustomerSelf(_, name) =>
+  private def actorLabel(a: Actor, lang: Language): String = a match
+    case Actor.System(c)         => if lang == Language.Cs then s"Systém ($c)" else s"System ($c)"
+    case Actor.Anonymous         => if lang == Language.Cs then "Anonymní" else "Anonymous"
+    case Actor.Guest(_, nameOpt) =>
+      val label = if lang == Language.Cs then "Host" else "Guest"
+      nameOpt.fold(label)(n => s"$label: ${n.value}")
+    case Actor.Customer(_, name) =>
       s"${if lang == Language.Cs then "Zákazník" else "Customer"}: ${name.value}"
-    case CustomerActor.Employee(id, nameOpt) =>
-      s"${if lang == Language.Cs then "Zaměstnanec" else "Staff"}: ${nameOpt.map(_.value).getOrElse(id.value)}"
+    case Actor.Employee(_, name) =>
+      s"${if lang == Language.Cs then "Zaměstnanec" else "Staff"}: ${name.value}"
 
 end CustomerManagerView

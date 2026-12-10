@@ -437,15 +437,10 @@ enum OrderStatusKind:
   case Placed, AwaitingPayment, Confirmed, Accepted, InProduction, ReadyForDispatch, Dispatched, Completed, OnHold,
     Cancelled
 
-enum OrderActor:
-  case System
-  case Customer(customerId: Option[CustomerId], name: NonEmptyString)
-  case Employee(employeeId: EmployeeId, name: Option[NonEmptyString] = None)
-
 final case class OrderStatusEvent(
     from: Option[OrderStatus],
     to: OrderStatus,
-    actor: OrderActor,
+    actor: Actor,
     note: Option[String] = None,
     occurredAt: Instant
 )
@@ -623,7 +618,7 @@ final case class OrderStatusChanged(
     orderNumber: OrderNumber,
     from: OrderStatus,
     to: OrderStatus,
-    actor: OrderActor,
+    actor: Actor,
     note: Option[String],
     occurredAt: Instant
 ) extends DomainEvent
@@ -642,27 +637,27 @@ final case class OrderPaymentStatusChanged(
 
 /** The shopper's cart. Created by the first `addLine`; every other operation fails with `CartNotFound` until then. */
 trait CartService:
-  def getCart(owner: Shopper): Option[CartView] < Async
+  def getCart(owner: Shopper): AppIO[Option[CartView]]
 
   /** Adds a line, starting the shopper's cart if they have none. */
-  def addLine(owner: Shopper, line: CartLine): CartView < (Async & Abort[OrderError])
-  def updateLineCopies(owner: Shopper, lineId: OrderLineId, copies: Quantity): CartView < (Async & Abort[OrderError])
+  def addLine(owner: Shopper, line: CartLine): CartView < (App & Abort[OrderError])
+  def updateLineCopies(owner: Shopper, lineId: OrderLineId, copies: Quantity): CartView < (App & Abort[OrderError])
 
   /** Replaces the line with `line.lineId` (an edited configuration) in place. Fails with `CartLineNotFound`,
     * `CurrencyMismatch` against the other lines, or `ArtworkAlreadyInCart` when another line uses its artwork.
     */
-  def replaceLine(owner: Shopper, line: CartLine): CartView < (Async & Abort[OrderError])
+  def replaceLine(owner: Shopper, line: CartLine): CartView < (App & Abort[OrderError])
 
   /** Removes a line; `None` when it was the last one (the cart is gone). */
-  def removeLine(owner: Shopper, lineId: OrderLineId): Option[CartView] < (Async & Abort[OrderError])
-  def clearCart(owner: Shopper): Unit < Async
-  def applyPromo(owner: Shopper, promo: AppliedPromoSnapshot): CartView < (Async & Abort[OrderError])
-  def removePromo(owner: Shopper): Option[CartView] < Async
+  def removeLine(owner: Shopper, lineId: OrderLineId): Option[CartView] < (App & Abort[OrderError])
+  def clearCart(owner: Shopper): AppIO[Unit]
+  def applyPromo(owner: Shopper, promo: AppliedPromoSnapshot): CartView < (App & Abort[OrderError])
+  def removePromo(owner: Shopper): AppIO[Option[CartView]]
 
   /** Moves `from`'s cart to `to` (a guest signing in), merging into `to`'s cart when they already have one. Returns
     * the lines that could not join because `to`'s cart is in another currency.
     */
-  def transferCart(from: Shopper, to: Shopper): List[CartLine] < Async
+  def transferCart(from: Shopper, to: Shopper): AppIO[List[CartLine]]
 
 trait CheckoutOptionsService:
   def availableDeliveryOptions(
@@ -670,7 +665,7 @@ trait CheckoutOptionsService:
       itemsNetSubtotal: Money,
       totalWeightGrams: Option[BigDecimal],
       freeDeliveryPromo: Boolean = false
-  ): List[DeliveryOptionQuote] < Async
+  ): AppIO[List[DeliveryOptionQuote]]
 
   def resolveDelivery(
       choice: DeliveryOptionChoice,
@@ -678,12 +673,12 @@ trait CheckoutOptionsService:
       itemsNetSubtotal: Money,
       totalWeightGrams: Option[BigDecimal],
       freeDeliveryPromo: Boolean = false
-  ): DeliverySelection < (Async & Abort[OrderError])
+  ): DeliverySelection < (App & Abort[OrderError])
 
   def availablePaymentOptions(
       invoiceApproved: Boolean,
       cardEnabled: Boolean = false
-  ): List[PaymentOption] < Async
+  ): AppIO[List[PaymentOption]]
 
   def generatePaymentInstructions(
       orderNumber: OrderNumber,
@@ -691,105 +686,86 @@ trait CheckoutOptionsService:
       grandTotalGross: Money,
       currency: Currency,
       invoiceDueDays: Option[Int] = None
-  ): PaymentInstructions < Async
+  ): AppIO[PaymentInstructions]
 
   // ── Admin Delivery & Payment Configuration ─────────────────────────────────
-  def listAllPickupLocations: List[ShopPickupLocation] < Async
-  def upsertPickupLocation(loc: ShopPickupLocation): ShopPickupLocation < Async
-  def deletePickupLocation(id: DeliveryOptionId): Unit < Async
-  def listAllCourierOptions: List[CourierServiceOption] < Async
-  def upsertCourierOption(opt: CourierServiceOption): CourierServiceOption < Async
-  def deleteCourierOption(id: DeliveryOptionId, currency: Currency): Unit < Async
-  def listBankAccounts: Map[Currency, BankAccountConfig] < Async
-  def upsertBankAccount(currency: Currency, config: BankAccountConfig): BankAccountConfig < Async
+  def listAllPickupLocations: AppIO[List[ShopPickupLocation]]
+  def upsertPickupLocation(loc: ShopPickupLocation): AppIO[ShopPickupLocation]
+  def deletePickupLocation(id: DeliveryOptionId): AppIO[Unit]
+  def listAllCourierOptions: AppIO[List[CourierServiceOption]]
+  def upsertCourierOption(opt: CourierServiceOption): AppIO[CourierServiceOption]
+  def deleteCourierOption(id: DeliveryOptionId, currency: Currency): AppIO[Unit]
+  def listBankAccounts: AppIO[Map[Currency, BankAccountConfig]]
+  def upsertBankAccount(currency: Currency, config: BankAccountConfig): AppIO[BankAccountConfig]
 
 trait OrderService:
-  def placeOrder(cmd: PlaceOrderCmd): OrderView < (Async & Abort[OrderError])
-  def confirmPayment(orderId: OrderId, reference: Option[String]): OrderView < (Async & Abort[OrderError])
-  def markInProduction(orderId: OrderId): OrderView < (Async & Abort[OrderError])
-  def markReadyForDispatch(orderId: OrderId): OrderView < (Async & Abort[OrderError])
-  def markDispatched(orderId: OrderId): OrderView < (Async & Abort[OrderError])
-  def complete(orderId: OrderId): OrderView < (Async & Abort[OrderError])
-  def cancel(orderId: OrderId, reason: NonEmptyString): OrderView < (Async & Abort[OrderError])
-  def getOrder(orderId: OrderId): OrderView < (Async & Abort[OrderError.OrderNotFound])
+  def placeOrder(cmd: PlaceOrderCmd): OrderView < (App & Abort[OrderError])
+  def confirmPayment(orderId: OrderId, reference: Option[String]): OrderView < (App & Abort[OrderError])
+  def markInProduction(orderId: OrderId): OrderView < (App & Abort[OrderError])
+  def markReadyForDispatch(orderId: OrderId): OrderView < (App & Abort[OrderError])
+  def markDispatched(orderId: OrderId): OrderView < (App & Abort[OrderError])
+  def complete(orderId: OrderId): OrderView < (App & Abort[OrderError])
+  def cancel(orderId: OrderId, reason: NonEmptyString): OrderView < (App & Abort[OrderError])
+  def getOrder(orderId: OrderId): OrderView < (App & Abort[OrderError.OrderNotFound])
 
   /** The guest order opened by `key` (its e-mailed link). */
-  def getOrderByAccessKey(key: OrderAccessKey): OrderView < (Async & Abort[OrderError])
+  def getOrderByAccessKey(key: OrderAccessKey): OrderView < (App & Abort[OrderError])
 
   /** Links the guest order opened by `key` to an existing customer account and revokes its bearer link.
     * Fails with `OrderLinkNotFound` when `key` does not match an unlinked guest order.
     */
   def linkGuestOrderToCustomer(
       key: OrderAccessKey,
-      customerId: CustomerId,
-      actor: OrderActor
-  ): OrderView < (Async & Abort[OrderError])
+      customerId: CustomerId
+  ): OrderView < (App & Abort[OrderError])
 
-  def listOrdersByCustomer(customerId: CustomerId): List[OrderView] < Async
+  def listOrdersByCustomer(customerId: CustomerId): AppIO[List[OrderView]]
 
   // ── Staff Order Intake & Manual Stage Management ───────────────────────────
-  def listOrders(filter: OrderFilter = OrderFilter()): List[OrderView] < Async
+  def listOrders(filter: OrderFilter = OrderFilter()): AppIO[List[OrderView]]
   def acceptOrder(
       orderId: OrderId,
-      by: EmployeeId,
-      byName: Option[NonEmptyString] = None,
       note: Option[String] = None
-  ): OrderView < (Async & Abort[OrderError])
+  ): OrderView < (App & Abort[OrderError])
   def putOnHold(
       orderId: OrderId,
-      by: EmployeeId,
-      byName: Option[NonEmptyString] = None,
       reason: NonEmptyString
-  ): OrderView < (Async & Abort[OrderError])
+  ): OrderView < (App & Abort[OrderError])
   def resumeFromHold(
       orderId: OrderId,
-      by: EmployeeId,
-      byName: Option[NonEmptyString] = None,
       note: Option[String] = None
-  ): OrderView < (Async & Abort[OrderError])
+  ): OrderView < (App & Abort[OrderError])
   def advanceStage(
       orderId: OrderId,
       target: OrderStatus,
-      by: EmployeeId,
-      byName: Option[NonEmptyString] = None,
       note: Option[String] = None
-  ): OrderView < (Async & Abort[OrderError])
+  ): OrderView < (App & Abort[OrderError])
   def confirmPaymentByStaff(
       orderId: OrderId,
-      by: EmployeeId,
-      byName: Option[NonEmptyString] = None,
       reference: Option[String] = None
-  ): OrderView < (Async & Abort[OrderError])
+  ): OrderView < (App & Abort[OrderError])
   def markPaymentStatus(
       orderId: OrderId,
       status: PaymentStatus,
-      by: EmployeeId,
-      byName: Option[NonEmptyString] = None,
       reference: Option[String] = None
-  ): OrderView < (Async & Abort[OrderError])
+  ): OrderView < (App & Abort[OrderError])
   def editOrderLine(
-      cmd: EditOrderLineCmd,
-      by: EmployeeId,
-      byName: Option[NonEmptyString] = None
-  ): OrderView < (Async & Abort[OrderError])
+      cmd: EditOrderLineCmd
+  ): OrderView < (App & Abort[OrderError])
   def cancelByStaff(
       orderId: OrderId,
-      by: EmployeeId,
-      byName: Option[NonEmptyString] = None,
       reason: NonEmptyString
-  ): OrderView < (Async & Abort[OrderError])
+  ): OrderView < (App & Abort[OrderError])
   def addInternalNote(
       orderId: OrderId,
-      by: EmployeeId,
-      byName: Option[NonEmptyString] = None,
       text: NonEmptyString
-  ): OrderView < (Async & Abort[OrderError])
+  ): OrderView < (App & Abort[OrderError])
   def attachArtwork(
       orderId: OrderId,
       lineIndex: Int,
       componentKey: ComponentKey,
       artworkId: ArtworkId
-  ): OrderView < (Async & Abort[OrderError])
+  ): OrderView < (App & Abort[OrderError])
 
   /** Customer edits a line's production instructions; allowed only while artwork uploads are open
     * (`OrderStatus.allowsCustomerArtworkUpload`). The change is recorded in the status history.
@@ -797,9 +773,8 @@ trait OrderService:
   def updateLineProductionNote(
       orderId: OrderId,
       lineId: OrderLineId,
-      note: Option[String],
-      actor: OrderActor
-  ): OrderView < (Async & Abort[OrderError])
+      note: Option[String]
+  ): OrderView < (App & Abort[OrderError])
 
 /** The three ordering services built over one adapter family (in-memory or PostgreSQL). */
 final case class OrderingServices(carts: CartService, checkoutOptions: CheckoutOptionsService, orders: OrderService)

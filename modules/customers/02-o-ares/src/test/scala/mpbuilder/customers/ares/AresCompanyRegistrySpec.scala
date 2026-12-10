@@ -30,7 +30,7 @@ class AresCompanyRegistrySpec extends Test[Any]:
       Abort.panic(new RuntimeException("connection refused"))
 
   private def lookup(registry: CompanyRegistry, input: String): Result[CompanyLookupError, RegisteredCompany] < Async =
-    Abort.run[CompanyLookupError](CompanyRegistry.lookupQuery(registry, input))
+    CallContext.asSystem("test")(Abort.run[CompanyLookupError](CompanyRegistry.lookupQuery(registry, input)))
 
   "AresMapping" - {
     "maps a Prague company with house / orientation numbers and VAT id" in {
@@ -99,7 +99,7 @@ class AresCompanyRegistrySpec extends Test[Any]:
       for
         calls <- AtomicInt.init(0)
         counting = new CompanyRegistry:
-          def lookup(ico: Ico): RegisteredCompany < (Async & Abort[CompanyLookupError]) =
+          def lookup(ico: Ico): RegisteredCompany < (App & Abort[CompanyLookupError]) =
             calls.incrementAndGet.map(_ => Abort.fail(CompanyLookupError.NotFound(ico.value)))
         cached <- CompanyRegistry.cached(counting)
         _      <- lookup(cached, "87654326")

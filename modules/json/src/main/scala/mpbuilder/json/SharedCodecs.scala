@@ -58,6 +58,7 @@ object SharedCodecs:
   given Schema[CustomerTier]       = Schema.derived
   given Schema[CustomerSegment]    = Schema.derived
   given Schema[Shopper]            = Schema.derived
+  given Schema[Actor]              = Schema.derived
 
   given Schema[Address]     = Schema.derived
   given Schema[Dimension2D] = Schema.derived

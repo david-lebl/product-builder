@@ -11,7 +11,7 @@ final class CustomerServiceLookupAdapter(
     customerService: CustomerService
 ) extends CustomerAccountLookupPort:
 
-  override def resolveCustomer(identifier: LoginIdentifier): Option[ResolvedAccount] < Async =
+  override def resolveCustomer(identifier: LoginIdentifier): AppIO[Option[ResolvedAccount]] =
     val custId = identifier match
       case LoginIdentifier.Email(e)        => CustomerIdentifier.Email(e)
       case LoginIdentifier.CompanyRegNo(r) => CustomerIdentifier.CompanyRegNo(r)

@@ -81,3 +81,27 @@ object SharedColumns:
   given SqlSchema.Column[CustomerTier]       = enumName("CustomerTier", CustomerTier.values)
   given SqlSchema.Column[CustomerSegment]    = enumName("CustomerSegment", CustomerSegment.values)
   given SqlSchema.Column[Language]           = enumName("Language", Language.values)
+
+  /** Encodes an [[Actor]] into the standard `(actor_kind, actor_ref, actor_name)` audit columns. */
+  def actorColumns(a: Actor): (String, Option[String], Option[NonEmptyString]) = a match
+    case Actor.System(component) => ("System", Some(component), None)
+    case Actor.Anonymous         => ("Anonymous", None, None)
+    case Actor.Guest(id, name)   => ("Guest", Some(id.value), name)
+    case Actor.Customer(id, n)   => ("Customer", Some(id.value), Some(n))
+    case Actor.Employee(id, n)   => ("Employee", Some(id.value), Some(n))
+
+  /** Decodes an [[Actor]] from the standard `(actor_kind, actor_ref, actor_name)` audit columns. */
+  def decodeActor(kind: String, ref: Option[String], name: Option[NonEmptyString]): Actor =
+    kind match
+      case "System" =>
+        Actor.System(ref.getOrElse("system"))
+      case "Anonymous" =>
+        Actor.Anonymous
+      case "Guest" =>
+        Actor.Guest(SqlColumns.decoded("GuestId", GuestId(ref.get)), name)
+      case "Customer" =>
+        Actor.Customer(SqlColumns.decoded("CustomerId", CustomerId(ref.get)), name.get)
+      case "Employee" =>
+        Actor.Employee(SqlColumns.decoded("EmployeeId", EmployeeId(ref.get)), name.get)
+      case other =>
+        throw new IllegalStateException(s"Corrupt Actor kind '$other'")

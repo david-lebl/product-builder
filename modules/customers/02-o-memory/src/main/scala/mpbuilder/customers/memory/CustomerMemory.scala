@@ -9,26 +9,26 @@ final class InMemoryCustomerRepository(
     ref: AtomicRef[Map[CustomerId, Customer]]
 ) extends CustomerRepository:
 
-  override def findById(id: CustomerId): Option[Customer] < Async =
+  override def findById(id: CustomerId): AppIO[Option[Customer]] =
     ref.get.map(_.get(id))
 
-  override def findByEmail(email: EmailAddress): Option[Customer] < Async =
+  override def findByEmail(email: EmailAddress): AppIO[Option[Customer]] =
     ref.get.map(_.values.find(_.contact.email == email))
 
-  override def findByRegistrationNumber(regNo: NonEmptyString): Option[Customer] < Async =
+  override def findByRegistrationNumber(regNo: NonEmptyString): AppIO[Option[Customer]] =
     val normalized = regNo.value.trim.replaceAll("\\s+", "")
     ref.get.map(_.values.find(_.company.exists(_.registrationNumber.value.trim.replaceAll("\\s+", "") == normalized)))
 
-  override def findByVatId(vatId: NonEmptyString): Option[Customer] < Async =
+  override def findByVatId(vatId: NonEmptyString): AppIO[Option[Customer]] =
     val normalized = vatId.value.trim.replaceAll("\\s+", "").toUpperCase
     ref.get.map(
       _.values.find(_.company.flatMap(_.vatId).exists(_.value.trim.replaceAll("\\s+", "").toUpperCase == normalized))
     )
 
-  override def save(customer: Customer): Unit < Async =
+  override def save(customer: Customer): AppIO[Unit] =
     ref.update(_ + (customer.id -> customer))
 
-  override def search(filter: CustomerFilter): List[Customer] < Async =
+  override def search(filter: CustomerFilter): AppIO[List[Customer]] =
     ref.get.map(all => CustomerSearch(filter, all.values))
 
 /** In-memory customers adapter: the repository and the `CustomerService` over it, starting from `initial`. */

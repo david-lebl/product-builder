@@ -3,7 +3,7 @@ package db
 
 import core.*
 import kyo.*
-import mpbuilder.platform.db.{Database, MigrationSet, SqlColumns, SqlWhere}
+import mpbuilder.platform.db.{Database, MigrationSet, SharedColumns, SqlColumns, SqlWhere}
 import mpbuilder.platform.db.SharedColumns.given
 import mpbuilder.shared.*
 
@@ -79,17 +79,7 @@ private[customers] object CustomerRows:
       occurredAt: Instant
   ):
     def toEntry: CustomerAuditEntry =
-      val actor = actorKind match
-        case "CustomerSelf" =>
-          CustomerActor.CustomerSelf(SqlColumns.decoded("CustomerId", CustomerId(actorRef.get)), actorName.get)
-        case "Employee" => CustomerActor.Employee(SqlColumns.decoded("EmployeeId", EmployeeId(actorRef.get)), actorName)
-        case _          => CustomerActor.System
-      CustomerAuditEntry(action, summary, actor, occurredAt)
-
-  def actorColumns(a: CustomerActor): (String, Option[String], Option[NonEmptyString]) = a match
-    case CustomerActor.System                 => ("System", None, None)
-    case CustomerActor.CustomerSelf(id, name) => ("CustomerSelf", Some(id.value), Some(name))
-    case CustomerActor.Employee(id, name)     => ("Employee", Some(id.value), name)
+      CustomerAuditEntry(action, summary, SharedColumns.decodeActor(actorKind, actorRef, actorName), occurredAt)
 
   /** Same normalization as the in-memory adapter (and the `customers_*_idx` expression indexes). */
   def normalizeRegNo(raw: String): String = raw.replaceAll("\\s+", "")
@@ -155,28 +145,28 @@ private[customers] final class PostgresCustomerRepository(db: Database) extends 
 
   private type DbHydrate = List[Customer] < (DB & Abort[SqlException] & Async)
 
-  private def query(where: Sql.Fragment[Any])(using Frame): List[Customer] < Async =
+  private def query(where: Sql.Fragment[Any])(using Frame): AppIO[List[Customer]] =
     db.run((selectCustomer ++ where).as[CustomerRow].run.map(hydrate))
 
-  override def findById(id: CustomerId): Option[Customer] < Async =
+  override def findById(id: CustomerId): AppIO[Option[Customer]] =
     query(sql" WHERE id = $id").map(_.headOption)
 
-  override def findByEmail(email: EmailAddress): Option[Customer] < Async =
+  override def findByEmail(email: EmailAddress): AppIO[Option[Customer]] =
     query(sql" WHERE email = $email").map(_.headOption)
 
-  override def findByRegistrationNumber(regNo: NonEmptyString): Option[Customer] < Async =
+  override def findByRegistrationNumber(regNo: NonEmptyString): AppIO[Option[Customer]] =
     query(
       sql" WHERE regexp_replace(company_reg_no, '\s+', '', 'g') = ${normalizeRegNo(regNo.value)} ORDER BY id LIMIT 1"
     )
       .map(_.headOption)
 
-  override def findByVatId(vatId: NonEmptyString): Option[Customer] < Async =
+  override def findByVatId(vatId: NonEmptyString): AppIO[Option[Customer]] =
     query(
       sql" WHERE upper(regexp_replace(company_vat_id, '\s+', '', 'g')) = ${normalizeVatId(vatId.value)} ORDER BY id LIMIT 1"
     )
       .map(_.headOption)
 
-  override def search(filter: CustomerFilter): List[Customer] < Async =
+  override def search(filter: CustomerFilter): AppIO[List[Customer]] =
     val conditions = List(
       filter.status.map(s => sql"status = $s"),
       filter.segment.map(s => sql"segment = $s"),
@@ -206,7 +196,7 @@ private[customers] final class PostgresCustomerRepository(db: Database) extends 
     ).flatten
     query(SqlWhere(conditions) ++ sql""" ORDER BY created_at DESC, id COLLATE "C" DESC""")
 
-  override def save(c: Customer): Unit < Async =
+  override def save(c: Customer): AppIO[Unit] =
     val co                                     = c.company
     val (terms, dueDays, limit, limitCurrency) = c.paymentTerms match
       case PaymentTerms.PrepaidOnly              => ("PrepaidOnly", None, None, None)
@@ -259,7 +249,7 @@ private[customers] final class PostgresCustomerRepository(db: Database) extends 
         // The audit log is append-only: insert just the entries not yet persisted.
         persisted <- sql"SELECT count(*) FROM customers.audit_log WHERE customer_id = ${c.id}".as[Long].run
         _         <- Kyo.foreachDiscard(c.auditLog.zipWithIndex.drop(persisted.head.toInt)) { (e, seq) =>
-          val (kind, ref, name) = actorColumns(e.actor)
+          val (kind, ref, name) = SharedColumns.actorColumns(e.actor)
           sql"""INSERT INTO customers.audit_log (customer_id, seq, action, summary, actor_kind, actor_ref, actor_name, occurred_at)
                      VALUES (${c.id}, $seq, ${e.action}, ${e.summary}, $kind, $ref, $name, ${e.occurredAt})
                      ON CONFLICT (customer_id, seq) DO NOTHING""".execute

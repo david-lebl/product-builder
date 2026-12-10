@@ -280,27 +280,27 @@ trait ManufacturingService:
       jobId: JobId,
       specs: NonEmptyChunk[ProductionSpec],
       deadline: Option[Instant] = None
-  ): ProductionJobView < (Async & Abort[ManufacturingError])
+  ): ProductionJobView < (App & Abort[ManufacturingError])
   def claimStep(
       jobId: JobId,
       workflowId: WorkflowId,
       stepId: StepId,
       employeeId: EmployeeId,
       machineId: Option[MachineId]
-  ): ProductionJobView < (Async & Abort[ManufacturingError])
+  ): ProductionJobView < (App & Abort[ManufacturingError])
   def completeStep(
       jobId: JobId,
       workflowId: WorkflowId,
       stepId: StepId,
       notes: String = ""
-  ): ProductionJobView < (Async & Abort[ManufacturingError])
+  ): ProductionJobView < (App & Abort[ManufacturingError])
   def failStepAndScheduleRework(
       jobId: JobId,
       workflowId: WorkflowId,
       stepId: StepId,
       reason: NonEmptyString
-  ): ProductionJobView < (Async & Abort[ManufacturingError])
-  def currentCapacity: CapacitySnapshot < Async
+  ): ProductionJobView < (App & Abort[ManufacturingError])
+  def currentCapacity: AppIO[CapacitySnapshot]
   def checkSpeedAvailability(
       categoryId: CategoryId,
       speed: ManufacturingSpeed,
@@ -308,4 +308,4 @@ trait ManufacturingService:
       componentCount: Int,
       materialIds: Set[MaterialId],
       finishingOps: Set[FinishingOperation]
-  ): Unit < (Async & Abort[ManufacturingError.SpeedTierUnavailable])
+  ): Unit < (App & Abort[ManufacturingError.SpeedTierUnavailable])

@@ -72,7 +72,7 @@ private[notifications] final class PostgresNotificationRepository(db: Database) 
                  status, attempts, last_error, created_at, next_attempt_at, sent_at
           FROM notifications.notifications"""
 
-  override def insertIfAbsent(n: Notification): Boolean < Async =
+  override def insertIfAbsent(n: Notification): AppIO[Boolean] =
     val r = n.recipient
     db.tx(
       sql"""INSERT INTO notifications.notifications
@@ -85,7 +85,7 @@ private[notifications] final class PostgresNotificationRepository(db: Database) 
     ).map(_ > 0)
 
   /** Only the delivery state changes after a notification is enqueued. */
-  override def update(n: Notification): Unit < Async =
+  override def update(n: Notification): AppIO[Unit] =
     db.tx(
       sql"""UPDATE notifications.notifications
             SET status = ${n.status}, attempts = ${n.attempts}, last_error = ${n.lastError},
@@ -93,13 +93,13 @@ private[notifications] final class PostgresNotificationRepository(db: Database) 
             WHERE id = ${n.id}""".execute
     ).unit
 
-  override def due(now: Instant, limit: Int): List[Notification] < Async =
+  override def due(now: Instant, limit: Int): AppIO[List[Notification]] =
     db.run(
       (select ++ sql""" WHERE status = 'Pending' AND next_attempt_at <= $now
                         ORDER BY next_attempt_at, created_at, id LIMIT $limit""").as[NotificationRow].run
     ).map(_.toList.map(_.toNotification))
 
-  override def search(filter: NotificationFilter): List[Notification] < Async =
+  override def search(filter: NotificationFilter): AppIO[List[Notification]] =
     val conditions = Seq(
       filter.orderId.map(id => sql"order_id = $id"),
       filter.channel.map(ch => sql"channel = $ch")

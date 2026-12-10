@@ -9,20 +9,20 @@ import java.time.Instant
 
 final class InMemoryCredentialRepository(ref: AtomicRef[Map[EmailAddress, PasswordCredential]])
     extends CredentialRepository:
-  override def findByEmail(email: EmailAddress): Option[PasswordCredential] < Async = ref.get.map(_.get(email))
-  override def listAll: List[PasswordCredential] < Async          = ref.get.map(_.values.toList.sortBy(_.email.value))
-  override def save(credential: PasswordCredential): Unit < Async = ref.update(_ + (credential.email -> credential))
+  override def findByEmail(email: EmailAddress): AppIO[Option[PasswordCredential]] = ref.get.map(_.get(email))
+  override def listAll: AppIO[List[PasswordCredential]]          = ref.get.map(_.values.toList.sortBy(_.email.value))
+  override def save(credential: PasswordCredential): AppIO[Unit] = ref.update(_ + (credential.email -> credential))
 
 final class InMemoryOtpRepository(ref: AtomicRef[Map[OtpChallengeId, OtpChallenge]]) extends OtpRepository:
-  override def findById(id: OtpChallengeId): Option[OtpChallenge] < Async = ref.get.map(_.get(id))
-  override def save(challenge: OtpChallenge): Unit < Async                = ref.update(_ + (challenge.id -> challenge))
+  override def findById(id: OtpChallengeId): AppIO[Option[OtpChallenge]] = ref.get.map(_.get(id))
+  override def save(challenge: OtpChallenge): AppIO[Unit]                = ref.update(_ + (challenge.id -> challenge))
 
 final class InMemorySessionRepository(ref: AtomicRef[Map[SessionToken, StoredSession]]) extends SessionRepository:
-  override def findByToken(token: SessionToken): Option[StoredSession] < Async = ref.get.map(_.get(token))
-  override def save(session: StoredSession): Unit < Async = ref.update(_ + (session.token -> session))
-  override def revoke(token: SessionToken): Unit < Async  =
+  override def findByToken(token: SessionToken): AppIO[Option[StoredSession]] = ref.get.map(_.get(token))
+  override def save(session: StoredSession): AppIO[Unit] = ref.update(_ + (session.token -> session))
+  override def revoke(token: SessionToken): AppIO[Unit]  =
     ref.update(_.updatedWith(token)(_.map(_.copy(revoked = true))))
-  override def deleteEnded(now: Instant): Int < Async =
+  override def deleteEnded(now: Instant): AppIO[Int] =
     ref.modify { all =>
       val (ended, kept) = all.partition((_, s) => s.revoked || s.expiresAt.isBefore(now))
       (ended.size, kept)
@@ -30,15 +30,15 @@ final class InMemorySessionRepository(ref: AtomicRef[Map[SessionToken, StoredSes
 
 /** Deterministic, sequential tokens & OTP codes: predictable demo sessions, NEVER for a real deployment. */
 final class SequentialTokenGenerator(seq: AtomicLong) extends TokenGenerator:
-  override def generateSessionToken: SessionToken < Async =
+  override def generateSessionToken: AppIO[SessionToken] =
     seq.incrementAndGet.map(n => SessionToken.unsafe(s"sess-token-$n"))
-  override def generateGuestId: GuestId < Async =
+  override def generateGuestId: AppIO[GuestId] =
     seq.incrementAndGet.map(n => GuestId.unsafe(s"guest-$n"))
-  override def generateOtpChallengeId: OtpChallengeId < Async =
+  override def generateOtpChallengeId: AppIO[OtpChallengeId] =
     seq.incrementAndGet.map(n => OtpChallengeId.unsafe(s"otp-ch-$n"))
-  override def generateOtpCode: OtpCode < Async =
+  override def generateOtpCode: AppIO[OtpCode] =
     seq.incrementAndGet.map(n => OtpCode.unsafe(f"${(123456 + n) % 900000 + 100000}%06d"))
-  override def generateSalt: String < Async =
+  override def generateSalt: AppIO[String] =
     seq.incrementAndGet.map(n => s"sample-salt-$n")
 
 /** Remembers every sign-in code sent, so demo UIs & tests can read the 6-digit code of a challenge. */
@@ -56,7 +56,7 @@ final class InMemoryOtpInbox(ref: AtomicRef[Map[OtpChallengeId, OtpCode]]):
           code: OtpCode,
           language: Language,
           ttl: Duration
-      ): Unit < Async =
+      ): AppIO[Unit] =
         ref.update(_ + (challengeId -> code)).andThen(delegate.sendOtp(challengeId, principal, code, language, ttl))
 
 /** In-memory identity adapter: repositories, the demo OTP inbox and the `IdentityService` over them. */

@@ -186,53 +186,53 @@ final case class ProductionPdfGenerated(
 // ── Inbound ports ───────────────────────────────────────────────────────────
 
 trait DesignService:
-  def create(cmd: CreateDesignCmd): DesignProject < (Async & Abort[DesignError])
-  def save(cmd: SaveDesignCmd): DesignProject < (Async & Abort[DesignError])
-  def get(id: DesignId, requester: Shopper): DesignProject < (Async & Abort[DesignError])
-  def listByOwner(owner: Shopper): List[DesignSummary] < Async
-  def rename(id: DesignId, requester: Shopper, name: String): DesignProject < (Async & Abort[DesignError])
+  def create(cmd: CreateDesignCmd): DesignProject < (App & Abort[DesignError])
+  def save(cmd: SaveDesignCmd): DesignProject < (App & Abort[DesignError])
+  def get(id: DesignId, requester: Shopper): DesignProject < (App & Abort[DesignError])
+  def listByOwner(owner: Shopper): AppIO[List[DesignSummary]]
+  def rename(id: DesignId, requester: Shopper, name: String): DesignProject < (App & Abort[DesignError])
   def duplicate(
       id: DesignId,
       newId: DesignId,
       requester: Shopper,
       name: String
-  ): DesignProject < (Async & Abort[DesignError])
-  def delete(id: DesignId, requester: Shopper): Unit < (Async & Abort[DesignError])
+  ): DesignProject < (App & Abort[DesignError])
+  def delete(id: DesignId, requester: Shopper): Unit < (App & Abort[DesignError])
 
   /** Freezes the design as the artwork of a cart/order line. */
   def markSubmitted(
       id: DesignId,
       requester: Shopper,
       artworkId: ArtworkId
-  ): DesignProject < (Async & Abort[DesignError])
+  ): DesignProject < (App & Abort[DesignError])
 
   /** Moves every design and owned design asset from `from` (guest) to `to` (signed-in customer). Returns designs moved. */
-  def transferDesigns(from: Shopper, to: Shopper): Int < Async
+  def transferDesigns(from: Shopper, to: Shopper): AppIO[Int]
 
   /** Staff / production read access (no owner check). */
-  def getForProduction(id: DesignId): DesignProject < (Async & Abort[DesignError.NotFound])
+  def getForProduction(id: DesignId): DesignProject < (App & Abort[DesignError.NotFound])
 
   // ── Content-addressed Design Studio photo assets ──────────────────────────
 
   /** Returns which of `sha256s` are already owned by `owner`, allowing instant deduplication without re-uploading. */
-  def checkAssets(owner: Shopper, sha256s: List[Sha256Digest]): Map[Sha256Digest, DesignAssetRecord] < Async
+  def checkAssets(owner: Shopper, sha256s: List[Sha256Digest]): AppIO[Map[Sha256Digest, DesignAssetRecord]]
 
   /** Records an uploaded photo asset (bytes already verified & moved to `designs/assets/<sha256>`) and links it to `owner`. */
-  def registerAsset(cmd: RegisterDesignAssetCmd): DesignAssetRecord < (Async & Abort[DesignError])
+  def registerAsset(cmd: RegisterDesignAssetCmd): DesignAssetRecord < (App & Abort[DesignError])
 
   /** Looks up an asset owned by `requester` (for cross-device editor loading). */
-  def getAsset(assetId: AssetId, requester: Shopper): DesignAssetRecord < (Async & Abort[DesignError])
+  def getAsset(assetId: AssetId, requester: Shopper): DesignAssetRecord < (App & Abort[DesignError])
 
   /** Opens an asset's binary stream for `requester` (owner-checked; never served via public `/api/v1/blobs/`). */
-  def openAsset(assetId: AssetId, requester: Shopper): (DesignAssetRecord, BlobContent) < (Async & Abort[DesignError])
+  def openAsset(assetId: AssetId, requester: Shopper): (DesignAssetRecord, BlobContent) < (App & Abort[DesignError])
 
   // ── Immutable production snapshots (frozen at checkout) ───────────────────
 
   /** Freezes an immutable snapshot of `cmd.designId` for an order line. Rejects if any used photo is still `DeviceOnly`. */
-  def createSnapshot(cmd: CreateSnapshotCmd): DesignSnapshot < (Async & Abort[DesignError])
+  def createSnapshot(cmd: CreateSnapshotCmd): DesignSnapshot < (App & Abort[DesignError])
 
-  def getSnapshot(snapshotId: DesignSnapshotId): DesignSnapshot < (Async & Abort[DesignError])
-  def listSnapshotsByOrder(orderId: OrderId): List[DesignSnapshot] < Async
+  def getSnapshot(snapshotId: DesignSnapshotId): DesignSnapshot < (App & Abort[DesignError])
+  def listSnapshotsByOrder(orderId: OrderId): AppIO[List[DesignSnapshot]]
 
 /** Backoffice-only manufacturing PDF orchestration service.
   *
@@ -241,28 +241,28 @@ trait DesignService:
   */
 trait DesignProductionService:
   def listProfiles: List[ProductionProfile]
-  def recommendProfile(snapshotId: DesignSnapshotId): ProductionProfile < (Async & Abort[DesignError])
+  def recommendProfile(snapshotId: DesignSnapshotId): ProductionProfile < (App & Abort[DesignError])
 
   /** Enqueues a manufacturing PDF generation job (`Queued`) without blocking on rendering.
     * Picked up asynchronously by [[mpbuilder.design.core.ProductionPdfDispatcher]].
     */
-  def enqueue(cmd: GenerateProductionPdfCmd): ProductionOutput < (Async & Abort[DesignError])
+  def enqueue(cmd: GenerateProductionPdfCmd): ProductionOutput < (App & Abort[DesignError])
 
   /** Generates a manufacturing PDF synchronously (used for on-demand Backoffice RIP generation). */
-  def generate(cmd: GenerateProductionPdfCmd): ProductionOutput < (Async & Abort[DesignError])
+  def generate(cmd: GenerateProductionPdfCmd): ProductionOutput < (App & Abort[DesignError])
 
   /** Claims up to `limit` `Queued` jobs and renders them (transitioning each to `Ready` or `Failed`). */
-  def processQueued(limit: Int = 8): ProductionDispatchReport < Async
+  def processQueued(limit: Int = 8): AppIO[ProductionDispatchReport]
 
   /** Resets `Generating` jobs started before `olderThan` back to `Queued` (crash recovery on restart). */
-  def recoverStaleGenerating(olderThan: Instant): Int < Async
+  def recoverStaleGenerating(olderThan: Instant): AppIO[Int]
 
-  def listByOrder(orderId: OrderId): List[ProductionOutput] < Async
-  def getOutput(outputId: ProductionOutputId): ProductionOutput < (Async & Abort[DesignError])
+  def listByOrder(orderId: OrderId): AppIO[List[ProductionOutput]]
+  def getOutput(outputId: ProductionOutputId): ProductionOutput < (App & Abort[DesignError])
   def openFile(
       outputId: ProductionOutputId,
       role: ProductionFileRole
-  ): (ProductionFile, BlobContent) < (Async & Abort[DesignError])
+  ): (ProductionFile, BlobContent) < (App & Abort[DesignError])
 
 /** The design services built over one adapter family (in-memory or PostgreSQL). */
 final case class DesignServices(designs: DesignService, production: DesignProductionService)

@@ -4,7 +4,7 @@ package db
 import core.*
 import kyo.*
 import mpbuilder.json.DomainCodecs.given
-import mpbuilder.platform.db.{Database, MigrationSet, SqlColumns, SqlWhere}
+import mpbuilder.platform.db.{Database, MigrationSet, SharedColumns, SqlColumns, SqlWhere}
 import mpbuilder.platform.db.SharedColumns.given
 import mpbuilder.shared.*
 
@@ -267,17 +267,8 @@ private[ordering] object OrderingRows:
       occurredAt: Instant
   ):
     def toEvent: OrderStatusEvent =
-      val actor = actorKind match
-        case "Customer" =>
-          OrderActor.Customer(actorRef.map(r => SqlColumns.decoded("CustomerId", CustomerId(r))), actorName.get)
-        case "Employee" => OrderActor.Employee(SqlColumns.decoded("EmployeeId", EmployeeId(actorRef.get)), actorName)
-        case _          => OrderActor.System
+      val actor = SharedColumns.decodeActor(actorKind, actorRef, actorName)
       OrderStatusEvent(fromStatus.map(statusOf(_, fromReason)), statusOf(toStatus, toReason), actor, note, occurredAt)
-
-  def actorColumns(a: OrderActor): (String, Option[String], Option[NonEmptyString]) = a match
-    case OrderActor.System             => ("System", None, None)
-    case OrderActor.Customer(id, name) => ("Customer", id.map(_.value), Some(name))
-    case OrderActor.Employee(id, name) => ("Employee", Some(id.value), name)
 
   final case class InternalNoteRow(
       orderId: OrderId,
@@ -335,7 +326,7 @@ import OrderingRows.{given, *}
 
 private[ordering] final class PostgresCartRepository(db: Database) extends CartRepository:
 
-  override def find(owner: Shopper): Option[Cart] < Async =
+  override def find(owner: Shopper): AppIO[Option[Cart]] =
     val key = cartKey(owner)
     db.run {
       for
@@ -363,7 +354,7 @@ private[ordering] final class PostgresCartRepository(db: Database) extends CartR
         yield Cart(owner, nonEmpty, promoOf(r.promoCodeId, r.promoCode, r.promoDiscountNet, r.promoFreeDelivery))
     }
 
-  override def save(cart: Cart): Unit < Async =
+  override def save(cart: Cart): AppIO[Unit] =
     val promo = cart.appliedPromo
     val key   = cartKey(cart.owner)
     db.tx {
@@ -400,7 +391,7 @@ private[ordering] final class PostgresCartRepository(db: Database) extends CartR
       yield ()
     }
 
-  override def delete(owner: Shopper): Unit < Async =
+  override def delete(owner: Shopper): AppIO[Unit] =
     db.tx(sql"DELETE FROM ordering.carts WHERE cart_key = ${cartKey(owner)}".execute).unit
 
 /** Orders are stored relationally: the order row, its lines (+ artwork links), staff notes and an insert-only
@@ -421,7 +412,7 @@ private[ordering] final class PostgresOrderRepository(db: Database) extends Orde
                  promo_code_id, promo_code, promo_discount_snapshot, promo_free_delivery, access_key
           FROM ordering.orders"""
 
-  private def load(where: Sql.Fragment[Any])(using Frame): List[Order] < Async =
+  private def load(where: Sql.Fragment[Any])(using Frame): AppIO[List[Order]] =
     db.run {
       for
         rows <- (selectOrders ++ where).as[OrderRow].run
@@ -493,13 +484,13 @@ private[ordering] final class PostgresOrderRepository(db: Database) extends Orde
         }
     }
 
-  override def findById(id: OrderId): Option[Order] < Async =
+  override def findById(id: OrderId): AppIO[Option[Order]] =
     load(sql" WHERE id = $id").map(_.headOption)
 
-  override def findByAccessKey(key: OrderAccessKey): Option[Order] < Async =
+  override def findByAccessKey(key: OrderAccessKey): AppIO[Option[Order]] =
     load(sql" WHERE access_key = $key").map(_.headOption)
 
-  override def search(filter: OrderFilter): List[Order] < Async =
+  override def search(filter: OrderFilter): AppIO[List[Order]] =
     val statuses   = Chunk.from(filter.statuses.toList.map(_.toString).sorted)
     val conditions = List(
       Option.when(filter.statuses.nonEmpty)(sql"status = ANY($statuses)"),
@@ -513,7 +504,7 @@ private[ordering] final class PostgresOrderRepository(db: Database) extends Orde
     ).flatten
     load(SqlWhere(conditions) ++ sql""" ORDER BY placed_at DESC, id COLLATE "C" DESC""")
 
-  override def save(order: Order): Unit < Async =
+  override def save(order: Order): AppIO[Unit] =
     val c                   = order.customer
     val b                   = order.billingAddress
     val t                   = order.totals
@@ -613,7 +604,7 @@ private[ordering] final class PostgresOrderRepository(db: Database) extends Orde
         _         <- Kyo.foreachDiscard(order.statusHistory.zipWithIndex.drop(persisted.head.toInt)) { (ev, seq) =>
           val from              = ev.from.map(statusColumns)
           val (to, toReason)    = statusColumns(ev.to)
-          val (kind, ref, name) = actorColumns(ev.actor)
+          val (kind, ref, name) = SharedColumns.actorColumns(ev.actor)
           sql"""INSERT INTO ordering.order_status_events
                        (order_id, seq, from_status, from_reason, to_status, to_reason, actor_kind, actor_ref, actor_name,
                         note, occurred_at)
@@ -633,7 +624,7 @@ private[ordering] final class PostgresDeliveryCatalogRepository(db: Database) ex
                  max_weight_grams, is_active
           FROM ordering.courier_options"""
 
-  override def pickupLocations: List[ShopPickupLocation] < Async =
+  override def pickupLocations: AppIO[List[ShopPickupLocation]] =
     db.run(
       sql"SELECT id, name, address, opening_hours, is_active FROM ordering.pickup_locations ORDER BY position"
         .as[PickupRow]
@@ -641,7 +632,7 @@ private[ordering] final class PostgresDeliveryCatalogRepository(db: Database) ex
         .map(_.toList.map(_.toDomain))
     )
 
-  override def savePickupLocation(loc: ShopPickupLocation): Unit < Async =
+  override def savePickupLocation(loc: ShopPickupLocation): AppIO[Unit] =
     db.tx(
       sql"""INSERT INTO ordering.pickup_locations (id, name, address, opening_hours, is_active)
             VALUES (${loc.id}, ${loc.name}, ${loc.address}, ${loc.openingHours}, ${loc.isActive})
@@ -650,10 +641,10 @@ private[ordering] final class PostgresDeliveryCatalogRepository(db: Database) ex
               is_active = EXCLUDED.is_active, updated_at = now()""".execute
     ).unit
 
-  override def deletePickupLocation(id: DeliveryOptionId): Unit < Async =
+  override def deletePickupLocation(id: DeliveryOptionId): AppIO[Unit] =
     db.tx(sql"DELETE FROM ordering.pickup_locations WHERE id = $id".execute).unit
 
-  override def courierOptions(currency: Currency): List[CourierServiceOption] < Async =
+  override def courierOptions(currency: Currency): AppIO[List[CourierServiceOption]] =
     db.run(
       (selectCouriers ++ sql" WHERE currency = $currency ORDER BY position")
         .as[CourierRow]
@@ -661,10 +652,10 @@ private[ordering] final class PostgresDeliveryCatalogRepository(db: Database) ex
         .map(_.toList.map(_.toDomain))
     )
 
-  override def allCourierOptions: List[CourierServiceOption] < Async =
+  override def allCourierOptions: AppIO[List[CourierServiceOption]] =
     db.run((selectCouriers ++ sql" ORDER BY currency, position").as[CourierRow].run.map(_.toList.map(_.toDomain)))
 
-  override def saveCourierOption(o: CourierServiceOption): Unit < Async =
+  override def saveCourierOption(o: CourierServiceOption): AppIO[Unit] =
     db.tx(
       sql"""INSERT INTO ordering.courier_options
               (currency, id, name, estimated_delivery, fee_net, tax_rate, free_shipping_threshold_net, max_weight_grams,
@@ -678,19 +669,19 @@ private[ordering] final class PostgresDeliveryCatalogRepository(db: Database) ex
               updated_at = now()""".execute
     ).unit
 
-  override def deleteCourierOption(id: DeliveryOptionId, currency: Currency): Unit < Async =
+  override def deleteCourierOption(id: DeliveryOptionId, currency: Currency): AppIO[Unit] =
     db.tx(sql"DELETE FROM ordering.courier_options WHERE currency = $currency AND id = $id".execute).unit
 
   private def selectBanks(using Frame) =
     sql"SELECT currency, iban, bic, account_holder FROM ordering.bank_accounts"
 
-  override def bankAccount(currency: Currency): Option[BankAccountConfig] < Async =
+  override def bankAccount(currency: Currency): AppIO[Option[BankAccountConfig]] =
     db.run((selectBanks ++ sql" WHERE currency = $currency").as[BankAccountRow].run.map(_.headOption.map(_.toDomain)))
 
-  override def allBankAccounts: Map[Currency, BankAccountConfig] < Async =
+  override def allBankAccounts: AppIO[Map[Currency, BankAccountConfig]] =
     db.run(selectBanks.as[BankAccountRow].run.map(_.toList.map(r => r.currency -> r.toDomain).toMap))
 
-  override def saveBankAccount(currency: Currency, config: BankAccountConfig): Unit < Async =
+  override def saveBankAccount(currency: Currency, config: BankAccountConfig): AppIO[Unit] =
     db.tx(
       sql"""INSERT INTO ordering.bank_accounts (currency, iban, bic, account_holder)
             VALUES ($currency, ${config.iban}, ${config.bic}, ${config.accountHolder})
@@ -731,7 +722,7 @@ object OrderingDb:
       couriers: List[CourierServiceOption],
       bankAccounts: Map[Currency, BankAccountConfig],
       orders: List[Order]
-  ): Boolean < Async =
+  ): AppIO[Boolean] =
     val r = repositories(db)
     r.delivery.pickupLocations.map { existing =>
       if existing.nonEmpty then false

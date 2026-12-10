@@ -1230,9 +1230,15 @@ object OrderDetailView:
                     div.cssClass("mp-timeline")(
                       ord.statusHistory.map { ev =>
                         val actorText = ev.actor match
-                          case OrderActor.System                => "System"
-                          case OrderActor.Customer(_, name)     => s"Customer: ${name.value}"
-                          case OrderActor.Employee(id, nameOpt) => s"Staff: ${nameOpt.map(_.value).getOrElse(id.value)}"
+                          case Actor.System(c)         => if isCs then s"Systém ($c)" else s"System ($c)"
+                          case Actor.Anonymous         => if isCs then "Anonymní" else "Anonymous"
+                          case Actor.Guest(_, nameOpt) =>
+                            val label = if isCs then "Host" else "Guest"
+                            nameOpt.fold(label)(n => s"$label: ${n.value}")
+                          case Actor.Customer(_, name) =>
+                            s"${if isCs then "Zákazník" else "Customer"}: ${name.value}"
+                          case Actor.Employee(_, name) =>
+                            s"${if isCs then "Zaměstnanec" else "Staff"}: ${name.value}"
                         div.style(stackXs)(
                           div.style(rowSm.flexWrap(FlexWrap.wrap))(
                             ev.from

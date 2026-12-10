@@ -15,7 +15,7 @@ class SampleCatalogValidationSpec extends Test[Any]:
       catId: CategoryId,
       comps: NonEmptyChunk[ComponentSelection],
       specs: ProductSpecs
-  ): ConfigurationResult < (Async & Abort[CatalogError] & Env[CatalogService]) =
+  ): ConfigurationResult < (App & Abort[CatalogError] & Env[CatalogService]) =
     Env.use[CatalogService](_.configure(ConfigureProductCmd(ConfigurationId.unsafe("cfg-test"), catId, comps, specs)))
 
   private def singleComp(

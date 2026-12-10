@@ -167,25 +167,25 @@ private[artwork] object StagedUpload:
   */
 private[artwork] trait StagedUploadRepository:
   /** Records a new upload (its id is fresh and random, so it never replaces another). */
-  def insert(upload: StagedUpload): Unit < Async
-  def find(id: UploadId): Option[StagedUpload] < Async
+  def insert(upload: StagedUpload): AppIO[Unit]
+  def find(id: UploadId): AppIO[Option[StagedUpload]]
 
   /** Atomically replaces upload `id`'s state with `to` if it is still exactly `from`. `false` (and nothing changed)
     * when the upload is gone or in another state — a deleted record is never resurrected.
     */
-  def transition(id: UploadId, from: StagedUploadState, to: StagedUploadState): Boolean < Async
+  def transition(id: UploadId, from: StagedUploadState, to: StagedUploadState): AppIO[Boolean]
 
   /** Atomically deletes the record; `false` when it was already gone. */
-  def remove(id: UploadId): Boolean < Async
+  def remove(id: UploadId): AppIO[Boolean]
 
   /** Uploads whose expiry is at or before `now`. */
-  def expired(now: Instant): List[StagedUpload] < Async
+  def expired(now: Instant): AppIO[List[StagedUpload]]
 
   /** How many uploads of `owner` are still open, i.e. not expired at `now`. */
-  def countOpen(owner: UploadOwner, now: Instant): Int < Async
+  def countOpen(owner: UploadOwner, now: Instant): AppIO[Int]
 
   /** Gives every upload of `from` to `to`. Returns how many changed owner. */
-  def transferOwner(from: UploadOwner, to: UploadOwner): Int < Async
+  def transferOwner(from: UploadOwner, to: UploadOwner): AppIO[Int]
 
 private[artwork] object StagedUploadRepository:
 
@@ -194,26 +194,26 @@ private[artwork] object StagedUploadRepository:
     AtomicRef.init(Map.empty[UploadId, StagedUpload]).map(new InMemory(_))
 
   private final class InMemory(ref: AtomicRef[Map[UploadId, StagedUpload]]) extends StagedUploadRepository:
-    override def insert(upload: StagedUpload): Unit < Async = ref.update(_.updated(upload.id, upload))
+    override def insert(upload: StagedUpload): AppIO[Unit] = ref.update(_.updated(upload.id, upload))
 
-    override def find(id: UploadId): Option[StagedUpload] < Async = ref.get.map(_.get(id))
+    override def find(id: UploadId): AppIO[Option[StagedUpload]] = ref.get.map(_.get(id))
 
-    override def transition(id: UploadId, from: StagedUploadState, to: StagedUploadState): Boolean < Async =
+    override def transition(id: UploadId, from: StagedUploadState, to: StagedUploadState): AppIO[Boolean] =
       ref.modify { m =>
         m.get(id) match
           case Some(u) if u.state == from => (true, m.updated(id, u.copy(state = to)))
           case _                          => (false, m)
       }
 
-    override def remove(id: UploadId): Boolean < Async = ref.modify(m => (m.contains(id), m - id))
+    override def remove(id: UploadId): AppIO[Boolean] = ref.modify(m => (m.contains(id), m - id))
 
-    override def expired(now: Instant): List[StagedUpload] < Async =
+    override def expired(now: Instant): AppIO[List[StagedUpload]] =
       ref.get.map(_.values.filter(_.isExpired(now)).toList.sortBy(_.expiresAt))
 
-    override def countOpen(owner: UploadOwner, now: Instant): Int < Async =
+    override def countOpen(owner: UploadOwner, now: Instant): AppIO[Int] =
       ref.get.map(_.values.count(u => u.owner == owner && !u.isExpired(now)))
 
-    override def transferOwner(from: UploadOwner, to: UploadOwner): Int < Async =
+    override def transferOwner(from: UploadOwner, to: UploadOwner): AppIO[Int] =
       ref.modify { m =>
         val moved = m.collect { case (id, u) if u.owner == from => id -> u.copy(owner = to) }
         (moved.size, m ++ moved)

@@ -6,7 +6,7 @@ import mpbuilder.backoffice.BackofficeFacade
 import mpbuilder.design.DesignProductionService
 import mpbuilder.identity.IdentityService
 import mpbuilder.notifications.NotificationService
-import mpbuilder.shared.BlobStorage
+import mpbuilder.shared.*
 import mpbuilder.storefront.StorefrontFacade
 
 /** What the HTTP server and background lifecycle loops need from any runtime (prod Postgres, dev Postgres, or memory). */
@@ -27,7 +27,7 @@ final case class AppRuntime(
 /** A periodic clean-up job: run once at start-up and then every `every`; `run` returns how many items it removed.
   * A failed run is logged and retried on the next cycle.
   */
-final case class Housekeeping(name: String, every: Duration, run: () => Int < Async)
+final case class Housekeeping(name: String, every: Duration, run: () => AppIO[Int])
 
 object Housekeeping:
   /** Every guest visit leaves a session row: purge ended ones hourly. */
@@ -44,9 +44,10 @@ object Housekeeping:
 
   /** Runs `job` forever (start-up first, then every `job.every`), logging each outcome. */
   def loop(job: Housekeeping)(using Frame): Nothing < Async =
+    val component = s"housekeeping-${job.name.replace(' ', '-')}"
     Loop.forever {
       Abort
-        .run[Throwable](Abort.catching[Throwable](job.run()))
+        .run[Throwable](Abort.catching[Throwable](CallContext.asSystem(component)(job.run())))
         .map {
           case Result.Success(n) => Log.info(s"Housekeeping: purged $n ${job.name}")
           case other             => Log.warn(s"Housekeeping: purging ${job.name} failed: $other")

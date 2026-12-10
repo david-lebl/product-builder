@@ -3,7 +3,7 @@ package mpbuilder.design.pdf
 import kyo.*
 import mpbuilder.design.*
 import mpbuilder.platform.pdf.*
-import mpbuilder.shared.BlobStorage
+import mpbuilder.shared.{App, BlobStorage}
 import java.nio.file.{Files, Path}
 
 /** JVM manufacturing PDF renderer implementing [[mpbuilder.design.PdfRenderer]].
@@ -31,7 +31,7 @@ final class ProductionPdfRenderer(
   private val cmykConverter: CmykPdfConverter =
     cmykConverterOverride.getOrElse(new GhostscriptProcessConverter(config))
 
-  override def render(req: RenderProductionPdfRequest): List[RenderedPdfFile] < (Async & Abort[String]) =
+  override def render(req: RenderProductionPdfRequest): List[RenderedPdfFile] < (App & Abort[String]) =
     if config.mode == PdfEngineMode.Stub then StubPdfRenderer.render(req)
     else
       val iccPath  = resolveIccPath(req.profile.colorProfile)

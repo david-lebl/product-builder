@@ -211,7 +211,7 @@ final case class DeliveryError(message: String, permanent: Boolean = false)
   * Template copy, localisation and markup live in outbound adapters (e.g. `02-o-templates`), never in `01-c-core`.
   */
 trait NotificationRenderer:
-  def render(content: NotificationContent, recipient: Recipient): RenderedMessage < (Async & Abort[NotificationError])
+  def render(content: NotificationContent, recipient: Recipient): RenderedMessage < (App & Abort[NotificationError])
 
 object NotificationRenderer:
   /** Routes rendering to the adapter registered for the recipient's channel. */
@@ -233,7 +233,7 @@ final case class OutboundNotification(
   def channel: NotificationChannel = message.channel
 
 trait NotificationSender:
-  def send(notification: OutboundNotification): Unit < (Async & Abort[DeliveryError])
+  def send(notification: OutboundNotification): Unit < (App & Abort[DeliveryError])
 
 object NotificationSender:
   /** Routes each outbound notification to the sender registered for its channel. */
@@ -249,7 +249,7 @@ object NotificationSender:
 
 /** Logs each notification at WARN (like dev OTP delivery) so it shows with the server's default log level. */
 final class LoggingNotificationSender extends NotificationSender:
-  override def send(notification: OutboundNotification): Unit < (Async & Abort[DeliveryError]) =
+  override def send(notification: OutboundNotification): Unit < (App & Abort[DeliveryError]) =
     val header =
       s"[DEV ${notification.channel.toString.toUpperCase}] to=${notification.recipient.address.raw} id=${notification.id.value}"
     val detail = notification.message match
@@ -265,12 +265,12 @@ trait NotificationService:
   /** Renders the notification and stores it as `Pending`. Returns `false` (and stores nothing) when a notification
     * with the same id already exists.
     */
-  def enqueue(cmd: NotifyCmd): Boolean < (Async & Abort[NotificationError])
+  def enqueue(cmd: NotifyCmd): Boolean < (App & Abort[NotificationError])
 
   /** Attempts every notification that is due: marks it `Sent`, schedules a retry, or gives up. */
-  def dispatchDue: DispatchReport < Async
+  def dispatchDue: AppIO[DispatchReport]
 
   /** The delivery log of one order, newest first. */
-  def listForOrder(orderId: OrderId): List[Notification] < Async
+  def listForOrder(orderId: OrderId): AppIO[List[Notification]]
 
-  def listRecent(limit: Int = 50): List[Notification] < Async
+  def listRecent(limit: Int = 50): AppIO[List[Notification]]

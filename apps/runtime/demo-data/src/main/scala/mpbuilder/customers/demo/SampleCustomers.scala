@@ -82,7 +82,7 @@ object SampleCustomers:
         CustomerAuditEntry(
           action = "Registered",
           summary = s"Account created ($tier, $status)",
-          actor = CustomerActor.System,
+          actor = Actor.System("demo-data"),
           occurredAt = created
         )
       )

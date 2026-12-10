@@ -116,8 +116,8 @@ class PostgresRuntimeSpec extends Test[Any]:
               order <- rt.backoffice.getOrder(admin.session.token, first.orderId)
               all   <- rt.backoffice.listOrders(admin.session.token, OrderFilter())
               guest <- rt.storefront.currentSession(first.guestSession)
-              due   <- rt.notifications.dispatchDue
-              mails <- rt.notifications.listForOrder(first.orderId)
+              due   <- CallContext.asSystem("test")(rt.notifications.dispatchDue)
+              mails <- CallContext.asSystem("test")(rt.notifications.listForOrder(first.orderId))
             yield (order, all.size, guest, due, mails)
           }
         }

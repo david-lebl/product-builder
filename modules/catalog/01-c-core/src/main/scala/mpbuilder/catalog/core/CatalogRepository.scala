@@ -1,14 +1,15 @@
 package mpbuilder.catalog
 package core
 
+import mpbuilder.shared.*
 import kyo.*
 
 /** Outbound port for loading and persisting the active catalog and compatibility ruleset. */
 private[catalog] trait CatalogRepository:
-  def loadCatalog: ProductCatalog < Async
-  def loadRuleset: CompatibilityRuleset < Async
-  def saveCatalog(catalog: ProductCatalog): Unit < Async       = Kyo.unit
-  def saveRuleset(ruleset: CompatibilityRuleset): Unit < Async = Kyo.unit
+  def loadCatalog: AppIO[ProductCatalog]
+  def loadRuleset: AppIO[CompatibilityRuleset]
+  def saveCatalog(catalog: ProductCatalog): AppIO[Unit]       = Kyo.unit
+  def saveRuleset(ruleset: CompatibilityRuleset): AppIO[Unit] = Kyo.unit
 
 private[catalog] object CatalogRepository:
 
@@ -18,21 +19,21 @@ private[catalog] object CatalogRepository:
     */
   def cached(underlying: CatalogRepository)(using Frame): CatalogRepository < Sync =
     for
-      catalog <- mpbuilder.shared.CachedValue.init(underlying.loadCatalog)
-      ruleset <- mpbuilder.shared.CachedValue.init(underlying.loadRuleset)
+      catalog <- CachedValue.init(CallContext.asSystem("catalog-cache")(underlying.loadCatalog))
+      ruleset <- CachedValue.init(CallContext.asSystem("catalog-cache")(underlying.loadRuleset))
     yield new CachedCatalogRepository(underlying, catalog, ruleset)
 
   private final class CachedCatalogRepository(
       underlying: CatalogRepository,
-      catalog: mpbuilder.shared.CachedValue[ProductCatalog],
-      ruleset: mpbuilder.shared.CachedValue[CompatibilityRuleset]
+      catalog: CachedValue[ProductCatalog],
+      ruleset: CachedValue[CompatibilityRuleset]
   ) extends CatalogRepository:
 
-    override def loadCatalog: ProductCatalog < Async       = catalog.get
-    override def loadRuleset: CompatibilityRuleset < Async = ruleset.get
+    override def loadCatalog: AppIO[ProductCatalog]       = catalog.get
+    override def loadRuleset: AppIO[CompatibilityRuleset] = ruleset.get
 
-    override def saveCatalog(value: ProductCatalog): Unit < Async =
+    override def saveCatalog(value: ProductCatalog): AppIO[Unit] =
       Sync.ensure(catalog.invalidate)(underlying.saveCatalog(value))
 
-    override def saveRuleset(value: CompatibilityRuleset): Unit < Async =
+    override def saveRuleset(value: CompatibilityRuleset): AppIO[Unit] =
       Sync.ensure(ruleset.invalidate)(underlying.saveRuleset(value))

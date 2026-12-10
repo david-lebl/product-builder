@@ -196,7 +196,7 @@ private[artwork] final class PostgresArtworkRepository(db: Database) extends Art
                  approved_by, approved_at, source_kind, design_id, design_snapshot_id
           FROM artwork.submissions"""
 
-  private def load(where: Sql.Fragment[Any])(using Frame): List[ArtworkSubmission] < Async =
+  private def load(where: Sql.Fragment[Any])(using Frame): AppIO[List[ArtworkSubmission]] =
     db.run {
       for
         subs <- (select ++ where).as[SubmissionRow].run
@@ -247,10 +247,10 @@ private[artwork] final class PostgresArtworkRepository(db: Database) extends Art
         }
     }
 
-  override def findById(id: ArtworkId): Option[ArtworkSubmission] < Async =
+  override def findById(id: ArtworkId): AppIO[Option[ArtworkSubmission]] =
     load(sql" WHERE id = $id").map(_.headOption)
 
-  override def findByOwner(owner: ArtworkOwner): List[ArtworkSubmission] < Async =
+  override def findByOwner(owner: ArtworkOwner): AppIO[List[ArtworkSubmission]] =
     val (kind, ref, line) = ownerColumns(owner)
     load(
       sql""" WHERE owner_kind = $kind AND owner_ref = $ref
@@ -258,7 +258,7 @@ private[artwork] final class PostgresArtworkRepository(db: Database) extends Art
              ORDER BY id"""
     )
 
-  override def save(s: ArtworkSubmission): Unit < Async =
+  override def save(s: ArtworkSubmission): AppIO[Unit] =
     val (kind, ref, line)           = ownerColumns(s.owner)
     val (status, note, by, at)      = statusColumns(s.status)
     val (srcKind, designId, snapId) = sourceColumns(s.source)
@@ -307,10 +307,10 @@ private[artwork] final class PostgresArtworkRepository(db: Database) extends Art
       yield ()
     }
 
-  override def delete(id: ArtworkId): Unit < Async =
+  override def delete(id: ArtworkId): AppIO[Unit] =
     db.tx(sql"DELETE FROM artwork.submissions WHERE id = $id".execute).unit
 
-  def isEmpty: Boolean < Async =
+  def isEmpty: AppIO[Boolean] =
     db.run(sql"SELECT count(*) FROM artwork.submissions".as[Long].run.map(_.head == 0L))
 
 /** Staged uploads, relational. Rows are inserted once; state changes are single compare-and-set `UPDATE`s that
@@ -324,7 +324,7 @@ private[artwork] final class PostgresStagedUploadRepository(db: Database) extend
                  verified_format, verified_size, verified_sha256, created_at, expires_at
           FROM artwork.staged_uploads"""
 
-  override def insert(u: StagedUpload): Unit < Async =
+  override def insert(u: StagedUpload): AppIO[Unit] =
     val (ownerKind, ownerRef) = uploadOwnerColumns(u.owner)
     val (transfer, partSize)  = transferColumns(u.transfer)
     val st                    = stateColumns(u.state)
@@ -336,7 +336,7 @@ private[artwork] final class PostgresStagedUploadRepository(db: Database) extend
                     ${st.state}, ${st.nextPart}, ${st.format}, ${st.size}, ${st.sha256}, ${u.createdAt}, ${u.expiresAt})""".execute
     }.unit
 
-  override def transition(id: UploadId, from: StagedUploadState, to: StagedUploadState): Boolean < Async =
+  override def transition(id: UploadId, from: StagedUploadState, to: StagedUploadState): AppIO[Boolean] =
     val (f, t) = (stateColumns(from), stateColumns(to))
     db.tx(
       sql"""UPDATE artwork.staged_uploads
@@ -350,24 +350,24 @@ private[artwork] final class PostgresStagedUploadRepository(db: Database) extend
             RETURNING id""".as[UploadId].run
     ).map(_.nonEmpty)
 
-  override def find(id: UploadId): Option[StagedUpload] < Async =
+  override def find(id: UploadId): AppIO[Option[StagedUpload]] =
     db.run((select ++ sql" WHERE id = $id").as[StagedUploadRow].run).map(_.headOption.map(_.toDomain))
 
-  override def remove(id: UploadId): Boolean < Async =
+  override def remove(id: UploadId): AppIO[Boolean] =
     db.tx(sql"DELETE FROM artwork.staged_uploads WHERE id = $id RETURNING id".as[UploadId].run).map(_.nonEmpty)
 
-  override def expired(now: Instant): List[StagedUpload] < Async =
+  override def expired(now: Instant): AppIO[List[StagedUpload]] =
     db.run((select ++ sql" WHERE expires_at <= $now ORDER BY expires_at").as[StagedUploadRow].run)
       .map(_.toList.map(_.toDomain))
 
-  override def countOpen(owner: UploadOwner, now: Instant): Int < Async =
+  override def countOpen(owner: UploadOwner, now: Instant): AppIO[Int] =
     val (kind, ref) = uploadOwnerColumns(owner)
     db.run(
       sql"""SELECT count(*) FROM artwork.staged_uploads
             WHERE owner_kind = $kind AND owner_ref = $ref AND expires_at > $now""".as[Long].run
     ).map(_.headOption.fold(0)(_.toInt))
 
-  override def transferOwner(from: UploadOwner, to: UploadOwner): Int < Async =
+  override def transferOwner(from: UploadOwner, to: UploadOwner): AppIO[Int] =
     val (fromKind, fromRef) = uploadOwnerColumns(from)
     val (toKind, toRef)     = uploadOwnerColumns(to)
     db.tx(
@@ -393,6 +393,6 @@ object ArtworkDb:
   ): ArtworkService =
     ArtworkServiceLive.make(repository(db), stagedUploads(db), eventBus, blobs, policy, directUploads)
 
-  private[artwork] def seedIfEmpty(db: Database, submissions: List[ArtworkSubmission]): Boolean < Async =
+  private[artwork] def seedIfEmpty(db: Database, submissions: List[ArtworkSubmission]): AppIO[Boolean] =
     val repo = new PostgresArtworkRepository(db)
     repo.isEmpty.map(empty => if empty then Kyo.foreachDiscard(submissions)(repo.save).andThen(true) else false)

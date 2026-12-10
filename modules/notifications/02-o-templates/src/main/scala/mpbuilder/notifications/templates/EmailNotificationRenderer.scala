@@ -24,7 +24,7 @@ final class EmailNotificationRenderer(branding: BrandingSettings = BrandingSetti
   override def render(
       content: NotificationContent,
       recipient: Recipient
-  ): RenderedMessage < (Async & Abort[NotificationError]) =
+  ): RenderedMessage < (App & Abort[NotificationError]) =
     if recipient.channel != NotificationChannel.Email then
       Abort.fail(NotificationError.UnsupportedChannel(recipient.channel))
     else EmailTemplates.render(content, recipient, branding)

@@ -190,7 +190,7 @@ CREATE TABLE ordering.order_status_events (
     from_reason   TEXT,
     to_status     TEXT        NOT NULL,
     to_reason     TEXT,
-    actor_kind    TEXT        NOT NULL CHECK (actor_kind IN ('System', 'Customer', 'Employee')),
+    actor_kind    TEXT        NOT NULL CHECK (actor_kind IN ('System', 'Anonymous', 'Guest', 'Customer', 'Employee')),
     actor_ref     TEXT,
     actor_name    TEXT,
     note          TEXT,
@@ -198,9 +198,10 @@ CREATE TABLE ordering.order_status_events (
     PRIMARY KEY (order_id, seq),
     CONSTRAINT order_status_events_actor_ck CHECK (
         CASE actor_kind
-            WHEN 'System'   THEN actor_ref IS NULL AND actor_name IS NULL
-            WHEN 'Customer' THEN actor_name IS NOT NULL
-            ELSE actor_ref IS NOT NULL
+            WHEN 'Anonymous' THEN actor_ref IS NULL AND actor_name IS NULL
+            WHEN 'System'    THEN actor_ref IS NOT NULL AND actor_name IS NULL
+            WHEN 'Guest'     THEN actor_ref IS NOT NULL
+            ELSE actor_ref IS NOT NULL AND actor_name IS NOT NULL
         END
     )
 );

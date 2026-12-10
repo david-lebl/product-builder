@@ -22,9 +22,9 @@ object UploadFixtures:
   /** Sends `bytes` as the consecutive parts `ticket` asks for, through `send`; the upload once the last part
     * completed it.
     */
-  def sendParts[E](ticket: UploadTicket, bytes: Array[Byte])(
-      send: (PartNumber, ByteStream) => UploadProgress < (Async & Abort[E])
-  )(using Frame): ReceivedUpload < (Async & Abort[E]) =
+  def sendParts[E, S](ticket: UploadTicket, bytes: Array[Byte])(
+      send: (PartNumber, ByteStream) => UploadProgress < (Async & Abort[E] & S)
+  )(using Frame): ReceivedUpload < (Async & Abort[E] & S) =
     ticket.target match
       case UploadTarget.ThroughApi(partSize) =>
         val parts = UploadParts(ticket.size, partSize)

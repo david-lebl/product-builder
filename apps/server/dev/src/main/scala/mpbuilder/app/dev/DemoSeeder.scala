@@ -24,7 +24,7 @@ object DemoSeeder:
       customers          <- CustomerDevSeeder.seedIfEmpty(db)
       ordering           <- OrderingDevSeeder.seedIfEmpty(db)
       artwork            <- ArtworkDevSeeder.seedIfEmpty(db, blobs)
-      logins             <- SampleIdentity.registerDemoCredentials(identity)
+      logins             <- CallContext.asSystem("dev-seeder")(SampleIdentity.registerDemoCredentials(identity))
       _                  <- Log.info(
         s"Dev DB seeder: catalog=$catalog pricing=$pricing customers=$customers ordering=$ordering " +
           s"artwork=$artwork newCredentials=$logins"

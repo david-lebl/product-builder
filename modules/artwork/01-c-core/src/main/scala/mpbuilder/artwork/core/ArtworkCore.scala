@@ -225,10 +225,10 @@ private[artwork] object ArtworkSubmission:
     case Some(_)                  => ArtworkStatus.PreflightPassed
 
 private[artwork] trait ArtworkRepository:
-  def findById(id: ArtworkId): Option[ArtworkSubmission] < Async
-  def findByOwner(owner: ArtworkOwner): List[ArtworkSubmission] < Async
-  def save(submission: ArtworkSubmission): Unit < Async
-  def delete(id: ArtworkId): Unit < Async = Kyo.unit
+  def findById(id: ArtworkId): AppIO[Option[ArtworkSubmission]]
+  def findByOwner(owner: ArtworkOwner): AppIO[List[ArtworkSubmission]]
+  def save(submission: ArtworkSubmission): AppIO[Unit]
+  def delete(id: ArtworkId): AppIO[Unit] = Kyo.unit
 
 /** The artwork service over any [[BlobStorage]]. With `directUploads` the store's own presigned requests carry the
   * bytes ([[UploadTarget.Direct]]) and they are verified by reading them back when claimed; without it they travel
@@ -246,7 +246,7 @@ private[artwork] final class ArtworkServiceLive(
 
   // ── Staged uploads ──────────────────────────────────────────────────────────
 
-  override def beginUpload(cmd: BeginUploadCmd): UploadTicket < (Async & Abort[ArtworkError]) =
+  override def beginUpload(cmd: BeginUploadCmd): UploadTicket < (App & Abort[ArtworkError]) =
     val max = policy.maxFileBytes(cmd.purpose, cmd.uploader)
     for
       _       <- Effects.failWhen(cmd.size == ByteSize.Zero)(ArtworkError.FileRejected(ContentRejection.Empty))
@@ -261,7 +261,7 @@ private[artwork] final class ArtworkServiceLive(
       target <- (directUploads match
         case Some(direct) => storage(direct.presignUpload(staging, cmd.size, expiresAt)).map(UploadTarget.Direct(_))
         case None         => UploadTarget.ThroughApi(policy.uploadPartSize)
-      ): UploadTarget < (Async & Abort[ArtworkError])
+      ): UploadTarget < (App & Abort[ArtworkError])
       _ <- uploads.insert(StagedUpload.begin(id, cmd, transfer, now, expiresAt))
     yield UploadTicket(id, target, cmd.size, expiresAt)
 
@@ -270,7 +270,7 @@ private[artwork] final class ArtworkServiceLive(
       owner: UploadOwner,
       part: PartNumber,
       body: ByteStream
-  ): UploadProgress < (Async & Abort[ArtworkError]) =
+  ): UploadProgress < (App & Abort[ArtworkError]) =
     for
       now      <- Effects.now
       staged   <- uploads.find(id).someOrFail[ArtworkError](ArtworkError.UploadNotFound(id))
@@ -280,7 +280,7 @@ private[artwork] final class ArtworkServiceLive(
         case PartIntake.Replay(content)          =>
           // The answer to the last part was lost and the client sent it again: same answer, nothing stored.
           storage(body.discard).andThen(UploadProgress.Complete(ReceivedUpload(id, staged.fileName, content)))
-      ): UploadProgress < (Async & Abort[ArtworkError])
+      ): UploadProgress < (App & Abort[ArtworkError])
     yield progress
 
   /** Stores `part` (the upload being at `Receiving(next)`) and records it; the last part then completes the upload. */
@@ -291,14 +291,14 @@ private[artwork] final class ArtworkServiceLive(
       size: ByteSize,
       next: PartNumber,
       body: ByteStream
-  ): UploadProgress < (Async & Abort[ArtworkError]) =
+  ): UploadProgress < (App & Abort[ArtworkError]) =
     val stored = StagedUploadState.Receiving(part.next)
     for
       key      <- blobKey(StagedUpload.partKey(staged.id, part))
       verified <- storage(storePart(staged, part, size, key, body))
       _        <- advance(staged, part, StagedUploadState.Receiving(next), stored, written = key, ownedByUpload = false)
       progress <- (if parts.isLast(part) then complete(staged, parts, stored, verified).map(UploadProgress.Complete(_))
-                   else UploadProgress.PartStored(staged.id, part.next)): UploadProgress < (Async & Abort[ArtworkError])
+                   else UploadProgress.PartStored(staged.id, part.next)): UploadProgress < (App & Abort[ArtworkError])
     yield progress
 
   /** Stores one part atomically under `key`, held to its exact `size`. The first part is also verified against the
@@ -327,7 +327,7 @@ private[artwork] final class ArtworkServiceLive(
       to: StagedUploadState,
       written: BlobKey,
       ownedByUpload: Boolean
-  ): Unit < (Async & Abort[ArtworkError]) =
+  ): Unit < (App & Abort[ArtworkError]) =
     uploads.transition(staged.id, from, to).map { moved =>
       if moved then Kyo.unit
       else
@@ -352,7 +352,7 @@ private[artwork] final class ArtworkServiceLive(
       parts: UploadParts,
       from: StagedUploadState,
       verified: Option[VerifiedContent]
-  ): ReceivedUpload < (Async & Abort[ArtworkError]) =
+  ): ReceivedUpload < (App & Abort[ArtworkError]) =
     for
       partKeys <- Kyo.foreach(parts.all)(part => blobKey(StagedUpload.partKey(staged.id, part))).map(_.toList)
       staging  <- blobKey(StagedUpload.stagingKey(staged.id))
@@ -387,7 +387,7 @@ private[artwork] final class ArtworkServiceLive(
             .andThen(Abort.fail(refused))
         case Result.Failure(other) => Abort.fail(other)
         case Result.Panic(cause)   => Abort.panic(cause)
-      ): ReceivedUpload < (Async & Abort[ArtworkError])
+      ): ReceivedUpload < (App & Abort[ArtworkError])
     yield received
 
   /** The objects under `keys` read back to back, each opened only when the previous one is done. */
@@ -396,7 +396,7 @@ private[artwork] final class ArtworkServiceLive(
       Kyo.foreachDiscard(keys)(key => blobs.open(key).someOrFail(BlobError.NotFound(key)).map(_.body.emit))
     )
 
-  override def purgeExpiredUploads: Int < Async =
+  override def purgeExpiredUploads: AppIO[Int] =
     for
       now     <- Effects.now
       expired <- uploads.expired(now)
@@ -409,7 +409,7 @@ private[artwork] final class ArtworkServiceLive(
 
   // ── Claiming uploads ────────────────────────────────────────────────────────
 
-  override def upload(cmd: UploadArtworkCmd): ArtworkSubmissionView < (Async & Abort[ArtworkError]) =
+  override def upload(cmd: UploadArtworkCmd): ArtworkSubmissionView < (App & Abort[ArtworkError]) =
     for
       now <- Effects.now
       sub <- claiming(cmd.artworkId, 1, cmd.file, cmd.uploadedBy, now) { file =>
@@ -429,7 +429,7 @@ private[artwork] final class ArtworkServiceLive(
       _ <- eventBus.publish(ArtworkUploaded(sub.id, sub.owner, sub.componentKey, sub.latest.revisionNumber, now))
     yield sub.toView
 
-  override def uploadRevision(cmd: UploadRevisionCmd): ArtworkSubmissionView < (Async & Abort[ArtworkError]) =
+  override def uploadRevision(cmd: UploadRevisionCmd): ArtworkSubmissionView < (App & Abort[ArtworkError]) =
     val cap = policy.revisionCap(cmd.uploader)
     for
       now <- Effects.now
@@ -454,7 +454,7 @@ private[artwork] final class ArtworkServiceLive(
     */
   private def claiming[A](artworkId: ArtworkId, revision: Int, file: FileUpload, claimant: UploadOwner, now: Instant)(
       build: AssetFileMetadata => Either[ArtworkError, A]
-  )(persist: A => Unit < Async): A < (Async & Abort[ArtworkError]) =
+  )(persist: A => AppIO[Unit]): A < (App & Abort[ArtworkError]) =
     for
       original      <- locate(file.original, UploadPurpose.Original, claimant, now)
       preview       <- Effects.traverse(file.preview)(locate(_, UploadPurpose.Preview, claimant, now))
@@ -478,7 +478,7 @@ private[artwork] final class ArtworkServiceLive(
       purpose: UploadPurpose,
       claimant: UploadOwner,
       now: Instant
-  ): StagedUpload < (Async & Abort[ArtworkError]) =
+  ): StagedUpload < (App & Abort[ArtworkError]) =
     for
       staged <- uploads.find(id).someOrFail[ArtworkError](ArtworkError.UploadNotFound(id))
       _      <- staged.checkClaim(claimant, purpose, now).orAbort
@@ -491,7 +491,7 @@ private[artwork] final class ArtworkServiceLive(
       staged: StagedUpload,
       artworkId: ArtworkId,
       revision: Int
-  ): Claim < (Async & Abort[ArtworkError]) =
+  ): Claim < (App & Abort[ArtworkError]) =
     for
       target <- blobKey(fileKey(artworkId, revision, staged.id))
       held   <- (staged.state match
@@ -501,7 +501,7 @@ private[artwork] final class ArtworkServiceLive(
           staged.transfer match
             case UploadTransfer.Direct        => verifyDirect(staged)
             case UploadTransfer.ThroughApi(_) => Abort.fail(ArtworkError.UploadNotReceived(staged.id))
-      ): (BlobKey, VerifiedContent) < (Async & Abort[ArtworkError])
+      ): (BlobKey, VerifiedContent) < (App & Abort[ArtworkError])
     yield Claim(staged, held._1, target, held._2)
 
   /** Verifies the bytes a client uploaded straight to `staging/<id>`. They are first moved to the quarantine key,
@@ -509,7 +509,7 @@ private[artwork] final class ArtworkServiceLive(
     * whatever the client sends to its URL afterwards. A refused file is deleted (the client may upload it again
     * until the upload expires); an accepted one is recorded as `Received`.
     */
-  private def verifyDirect(staged: StagedUpload): (BlobKey, VerifiedContent) < (Async & Abort[ArtworkError]) =
+  private def verifyDirect(staged: StagedUpload): (BlobKey, VerifiedContent) < (App & Abort[ArtworkError]) =
     for
       staging    <- blobKey(StagedUpload.stagingKey(staged.id))
       quarantine <- blobKey(StagedUpload.quarantineKey(staged.id))
@@ -528,7 +528,7 @@ private[artwork] final class ArtworkServiceLive(
   /** Reserves every claimed upload; if another claim got one first, releases the others and fails like a missing
     * upload.
     */
-  private def reserve(claims: List[Claim]): Unit < (Async & Abort[ArtworkError]) =
+  private def reserve(claims: List[Claim]): Unit < (App & Abort[ArtworkError]) =
     Kyo.foreach(claims)(c => uploads.transition(c.upload.id, c.received, c.claiming).map(c -> _)).map { reserved =>
       reserved.collectFirst { case (c, false) => c.upload.id } match
         case None       => Kyo.unit
@@ -543,7 +543,7 @@ private[artwork] final class ArtworkServiceLive(
   /** Undoes a failed claim (best effort): moves bytes already at their target back and releases the uploads. An
     * upload whose bytes cannot be moved back stays `Claiming` until it is purged.
     */
-  private def release(claims: List[Claim]): Unit < Async =
+  private def release(claims: List[Claim]): AppIO[Unit] =
     Kyo.foreachDiscard(claims) { c =>
       Abort
         .run[BlobError](
@@ -562,7 +562,7 @@ private[artwork] final class ArtworkServiceLive(
   override def runPreflight(
       artworkId: ArtworkId,
       requirement: PreflightRequirement
-  ): ArtworkSubmissionView < (Async & Abort[ArtworkError]) =
+  ): ArtworkSubmissionView < (App & Abort[ArtworkError]) =
     for
       now <- Effects.now
       sub <- repo.findById(artworkId).someOrFail(ArtworkError.NotFound(artworkId))
@@ -574,7 +574,7 @@ private[artwork] final class ArtworkServiceLive(
       artworkId: ArtworkId,
       operatorId: EmployeeId,
       overrideWarningsOrFailures: Boolean
-  ): ArtworkSubmissionView < (Async & Abort[ArtworkError]) =
+  ): ArtworkSubmissionView < (App & Abort[ArtworkError]) =
     for
       now <- Effects.now
       sub <- repo.findById(artworkId).someOrFail(ArtworkError.NotFound(artworkId))
@@ -586,7 +586,7 @@ private[artwork] final class ArtworkServiceLive(
   override def requestChanges(
       artworkId: ArtworkId,
       notes: NonEmptyString
-  ): ArtworkSubmissionView < (Async & Abort[ArtworkError]) =
+  ): ArtworkSubmissionView < (App & Abort[ArtworkError]) =
     for
       now <- Effects.now
       sub <- repo.findById(artworkId).someOrFail(ArtworkError.NotFound(artworkId))
@@ -599,7 +599,7 @@ private[artwork] final class ArtworkServiceLive(
       artworkId: ArtworkId,
       operatorId: EmployeeId,
       reason: NonEmptyString
-  ): ArtworkSubmissionView < (Async & Abort[ArtworkError]) =
+  ): ArtworkSubmissionView < (App & Abort[ArtworkError]) =
     for
       now <- Effects.now
       sub <- repo.findById(artworkId).someOrFail(ArtworkError.NotFound(artworkId))
@@ -613,7 +613,7 @@ private[artwork] final class ArtworkServiceLive(
   override def reassignOwner(
       artworkId: ArtworkId,
       newOwner: ArtworkOwner
-  ): ArtworkSubmissionView < (Async & Abort[ArtworkError]) =
+  ): ArtworkSubmissionView < (App & Abort[ArtworkError]) =
     for
       sub <- repo.findById(artworkId).someOrFail(ArtworkError.NotFound(artworkId))
       // Only drafts are claimable: an artwork already attached to an order line can never be moved elsewhere.
@@ -622,7 +622,7 @@ private[artwork] final class ArtworkServiceLive(
       _ <- repo.save(upd)
     yield upd.toView
 
-  override def copyDraft(sourceId: ArtworkId, newId: ArtworkId): ArtworkSubmissionView < (Async & Abort[ArtworkError]) =
+  override def copyDraft(sourceId: ArtworkId, newId: ArtworkId): ArtworkSubmissionView < (App & Abort[ArtworkError]) =
     for
       now    <- Effects.now
       source <- repo.findById(sourceId).someOrFail(ArtworkError.NotFound(sourceId))
@@ -643,8 +643,8 @@ private[artwork] final class ArtworkServiceLive(
     yield copied.toView
 
   /** Server-side copies of `file`'s objects into `newId`'s folder (same file names). */
-  private def copyFiles(file: AssetFileMetadata, newId: ArtworkId): AssetFileMetadata < (Async & Abort[ArtworkError]) =
-    def copyOne(stored: StoredFile): StoredFile < (Async & Abort[ArtworkError]) =
+  private def copyFiles(file: AssetFileMetadata, newId: ArtworkId): AssetFileMetadata < (App & Abort[ArtworkError]) =
+    def copyOne(stored: StoredFile): StoredFile < (App & Abort[ArtworkError]) =
       for
         to <- blobKey(BlobKey(s"artwork/${newId.value}").flatMap(_ / stored.key.fileName))
         _  <- storage(blobs.copy(stored.key, to))
@@ -654,7 +654,7 @@ private[artwork] final class ArtworkServiceLive(
       preview  <- cleaningUp(Effects.traverse(file.preview)(copyOne))(deleteFiles(List(original.key)))
     yield file.copy(original = original, preview = preview)
 
-  override def deleteDraft(artworkId: ArtworkId): Unit < (Async & Abort[ArtworkError]) =
+  override def deleteDraft(artworkId: ArtworkId): Unit < (App & Abort[ArtworkError]) =
     for
       sub <- repo.findById(artworkId).someOrFail(ArtworkError.NotFound(artworkId))
       _   <- Effects.failUnless(sub.owner.isDraft)(ArtworkError.CannotDeleteNonDraft(artworkId, sub.owner))
@@ -662,7 +662,7 @@ private[artwork] final class ArtworkServiceLive(
       _   <- deleteFiles(sub.revisions.toList.flatMap(_.file.storedFiles.map(_.key)))
     yield ()
 
-  override def transferDrafts(from: Shopper, to: Shopper): Int < Async =
+  override def transferDrafts(from: Shopper, to: Shopper): AppIO[Int] =
     for
       drafts <- repo.findByOwner(ArtworkOwner.Draft(from))
       _      <- Kyo.foreachDiscard(drafts)(d => repo.save(d.withOwner(ArtworkOwner.Draft(to))))
@@ -673,7 +673,7 @@ private[artwork] final class ArtworkServiceLive(
       uploadId: UploadId,
       owner: UploadOwner,
       destinationKey: Sha256Digest => Either[BlobError.InvalidKey, BlobKey]
-  ): (NonEmptyString, StoredFile) < (Async & Abort[ArtworkError]) =
+  ): (NonEmptyString, StoredFile) < (App & Abort[ArtworkError]) =
     for
       now    <- Effects.now
       staged <- locate(uploadId, UploadPurpose.DesignAsset, owner, now)
@@ -684,7 +684,7 @@ private[artwork] final class ArtworkServiceLive(
           staged.transfer match
             case UploadTransfer.Direct        => verifyDirect(staged)
             case UploadTransfer.ThroughApi(_) => Abort.fail(ArtworkError.UploadNotReceived(staged.id))
-      ): (BlobKey, VerifiedContent) < (Async & Abort[ArtworkError])
+      ): (BlobKey, VerifiedContent) < (App & Abort[ArtworkError])
       (sourceKey, content) = held
       targetKey <- blobKey(destinationKey(content.sha256))
       claim = Claim(staged, sourceKey, targetKey, content)
@@ -704,17 +704,17 @@ private[artwork] final class ArtworkServiceLive(
   override def attachDesignSnapshot(
       artworkId: ArtworkId,
       snapshotId: DesignSnapshotId
-  ): ArtworkSubmissionView < (Async & Abort[ArtworkError]) =
+  ): ArtworkSubmissionView < (App & Abort[ArtworkError]) =
     for
       sub <- repo.findById(artworkId).someOrFail(ArtworkError.NotFound(artworkId))
       upd = sub.withDesignSnapshot(snapshotId)
       _ <- repo.save(upd)
     yield upd.toView
 
-  override def getById(artworkId: ArtworkId): ArtworkSubmissionView < (Async & Abort[ArtworkError.NotFound]) =
+  override def getById(artworkId: ArtworkId): ArtworkSubmissionView < (App & Abort[ArtworkError.NotFound]) =
     repo.findById(artworkId).someOrFail(new ArtworkError.NotFound(artworkId)).map(_.toView)
 
-  override def listByOwner(owner: ArtworkOwner): List[ArtworkSubmissionView] < Async =
+  override def listByOwner(owner: ArtworkOwner): AppIO[List[ArtworkSubmissionView]] =
     repo.findByOwner(owner).map(_.map(_.toView))
 
   // ── Storage helpers ─────────────────────────────────────────────────────────
@@ -757,9 +757,9 @@ private[artwork] object ArtworkServiceLive:
     }
 
   /** Runs `effect`; when it fails (or panics) runs `cleanup` first and then fails the same way. */
-  private def cleaningUp[A](effect: A < (Async & Abort[ArtworkError]))(cleanup: => Unit < Async)(using
+  private def cleaningUp[A](effect: A < (App & Abort[ArtworkError]))(cleanup: => AppIO[Unit])(using
       Frame
-  ): A < (Async & Abort[ArtworkError]) =
+  ): A < (App & Abort[ArtworkError]) =
     Abort.run[ArtworkError](effect).map {
       case Result.Success(a) => a
       case failure           => cleanup.andThen(Abort.get(failure))

@@ -1,6 +1,6 @@
 # SaaS Architecture, Multi-Tenancy & Kyo `CallContext`
 
-> **Status:** Proposed (2026-12-05) — architectural analysis and phased timeline for evolving the platform into a multi-tenant SaaS.
+> **Status:** Partially Implemented (Phase 1 `AppIO` / `Env[CallContext]` & unified `Actor` implemented; DB audit & multi-tenancy follow in stacked PRs).
 
 This document analyses what is required to run Product Builder as a multi-tenant SaaS for print shops, and how Kyo's effect system (`Env` and `Local`) simplifies tenant isolation, RBAC permissions, and database audit trails without threading boilerplate parameters through every service.
 
@@ -27,24 +27,24 @@ The two models are not mutually exclusive: launching on **Model A** validates st
 
 Passing `tenantId` and `actor` as explicit method parameters pollutes every facade, service, and repository signature. Today the codebase already duplicates `OrderActor` (`modules/ordering`) and `CustomerActor` (`modules/customers`) with `= *.System` defaults (making it easy to accidentally attribute a user action to `System`), and repeats `token: SessionToken` across ~60 `BackofficeFacade` methods.
 
-A single shared `CallContext` in `modules/shared` solves tenant scoping, RBAC, and audit attribution together:
+A single shared `CallContext` in `modules/shared` (`CallContext.scala`) solves audit attribution today and tenant scoping when multi-tenancy is added:
 
 ```scala
-enum Actor:
+// Implemented in modules/shared/src/main/scala/mpbuilder/shared/CallContext.scala
+enum Actor derives CanEqual:
+  case System(component: String)
   case Anonymous
-  case Guest(sessionId: SessionId)
-  case Customer(id: CustomerId, displayName: String)
-  case Staff(id: StaffUserId, displayName: String, role: StaffRole)
-  case System(component: String) // e.g. "seeder", "payment-webhook", "pdf-worker"
+  case Guest(guestId: GuestId, name: Option[NonEmptyString] = None)
+  case Customer(customerId: CustomerId, name: NonEmptyString)
+  case Employee(employeeId: EmployeeId, name: NonEmptyString)
 
-final case class CallContext(
-    tenantId: TenantId,
-    actor: Actor,
-    requestId: Option[String] = None,
-)
+final case class CallContext(actor: Actor /*, tenantId: TenantId — Phase 3 */) derives CanEqual
 
-type AppIO[+A] = A < (Async & Env[CallContext])
+type App       = Async & Env[CallContext]
+type AppIO[+A] = A < App
 ```
+
+*(Note: BFF facade traits `StorefrontFacade` / `BackofficeFacade` keep `SessionToken` explicit because they are the client-facing contract implemented by both `*FacadeLive` and `ui/http-client`; `*FacadeLive` resolves the session and enters `Env.run(ctx)` once per request.)*
 
 | Mechanism | Effect row | Compile-time checked? | Intended use |
 |---|---|---|---|

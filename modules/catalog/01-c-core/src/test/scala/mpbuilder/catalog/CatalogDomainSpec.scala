@@ -263,8 +263,8 @@ class CatalogDomainSpec extends Test[Any]:
 
   private val testRepo: CatalogRepository =
     new CatalogRepository:
-      override def loadCatalog: ProductCatalog < Async       = catalog
-      override def loadRuleset: CompatibilityRuleset < Async = ruleset
+      override def loadCatalog: AppIO[ProductCatalog]       = catalog
+      override def loadRuleset: AppIO[CompatibilityRuleset] = ruleset
 
   private val service: CatalogService = CatalogServiceLive.make(testRepo)
 
@@ -349,18 +349,20 @@ class CatalogDomainSpec extends Test[Any]:
           binding = Some(BindingSpec(BindingMethod.SaddleStitch, totalPages = 64, selfCover = false))
         )
       )
-      for res <- service.configure(cmd)
-      yield
-        val cover = res.product.components.find(_.key == ComponentKey.Cover).get
-        val body  = res.product.components.find(_.key == ComponentKey.Body).get
-        assert(res.warnings.isEmpty)
-        // A5 saddle-stitch spread unfolds to 296x210 mm
-        assert(cover.geometry.flatSize == Dimension2D.unsafeMm(296, 210))
-        // Separate cover = 1 spread per booklet, body = (64 - 4)/4 = 15 spreads per booklet
-        assert(cover.geometry.unitsPerProduct == 1)
-        assert(body.geometry.unitsPerProduct == 15)
-        assert(res.product.weight.isDefined)
-        assert(res.product.weight.get.weightPerProduct.value > BigDecimal(0))
+      CallContext.asSystem("test") {
+        for res <- service.configure(cmd)
+        yield
+          val cover = res.product.components.find(_.key == ComponentKey.Cover).get
+          val body  = res.product.components.find(_.key == ComponentKey.Body).get
+          assert(res.warnings.isEmpty)
+          // A5 saddle-stitch spread unfolds to 296x210 mm
+          assert(cover.geometry.flatSize == Dimension2D.unsafeMm(296, 210))
+          // Separate cover = 1 spread per booklet, body = (64 - 4)/4 = 15 spreads per booklet
+          assert(cover.geometry.unitsPerProduct == 1)
+          assert(body.geometry.unitsPerProduct == 15)
+          assert(res.product.weight.isDefined)
+          assert(res.product.weight.get.weightPerProduct.value > BigDecimal(0))
+      }
     }
 
     "tri-fold DL brochure unfolds to 297x210 for sheet imposition and emits Warning if 300g is unscored" in {
@@ -392,17 +394,19 @@ class CatalogDomainSpec extends Test[Any]:
           )
         )
       )
-      for
-        unscoredRes <- service.configure(unscoredCmd)
-        scoredRes   <- service.configure(scoredCmd)
-      yield
-        val flat = unscoredRes.product.components.head.geometry.flatSize
-        val imp  = unscoredRes.product.components.head.geometry.imposition
-        assert(flat == Dimension2D.unsafeMm(297, 210))
-        // 3 × 99mm × 210mm
-        assert(imp.isInstanceOf[ImpositionResult.SheetImposition])
-        assert(unscoredRes.warnings.map(_.ruleId) == List(RuleId.unsafe("heavy-fold-recommend-scoring")))
-        assert(scoredRes.warnings.isEmpty)
+      CallContext.asSystem("test") {
+        for
+          unscoredRes <- service.configure(unscoredCmd)
+          scoredRes   <- service.configure(scoredCmd)
+        yield
+          val flat = unscoredRes.product.components.head.geometry.flatSize
+          val imp  = unscoredRes.product.components.head.geometry.imposition
+          assert(flat == Dimension2D.unsafeMm(297, 210))
+          // 3 × 99mm × 210mm
+          assert(imp.isInstanceOf[ImpositionResult.SheetImposition])
+          assert(unscoredRes.warnings.map(_.ruleId) == List(RuleId.unsafe("heavy-fold-recommend-scoring")))
+          assert(scoredRes.warnings.isEmpty)
+      }
     }
 
     "roll-up banner combines RollStock printed Main + DiscreteBlank unprinted Stand with accurate weight" in {
@@ -439,61 +443,65 @@ class CatalogDomainSpec extends Test[Any]:
           )
         )
       )
-      for
-        ok   <- service.configure(validCmd)
-        fail <- service.configure(invalidPrintOnStand).either
-      yield
-        val mainComp  = ok.product.components.find(_.key == ComponentKey.Main).get
-        val standComp = ok.product.components.find(_.key == ComponentKey.Stand).get
-        // Banner: 0.85 * 2.0 * 220 = 374g; Stand: 2000g -> total per product = 2374g
-        val perUnitG = ok.product.weight.get.weightPerProduct.value
-        assert(mainComp.print.isDefined)
-        assert(standComp.print.isEmpty)
-        assert(mainComp.geometry.imposition.isInstanceOf[ImpositionResult.RollImposition])
-        assert(standComp.geometry.imposition == ImpositionResult.DiscreteUnit(2))
-        assert(perUnitG == BigDecimal("2374.00"))
-        assert(fail == Left(CatalogError.UnexpectedPrintSpec(ComponentKey.Stand)))
+      CallContext.asSystem("test") {
+        for
+          ok   <- service.configure(validCmd)
+          fail <- service.configure(invalidPrintOnStand).either
+        yield
+          val mainComp  = ok.product.components.find(_.key == ComponentKey.Main).get
+          val standComp = ok.product.components.find(_.key == ComponentKey.Stand).get
+          // Banner: 0.85 * 2.0 * 220 = 374g; Stand: 2000g -> total per product = 2374g
+          val perUnitG = ok.product.weight.get.weightPerProduct.value
+          assert(mainComp.print.isDefined)
+          assert(standComp.print.isEmpty)
+          assert(mainComp.geometry.imposition.isInstanceOf[ImpositionResult.RollImposition])
+          assert(standComp.geometry.imposition == ImpositionResult.DiscreteUnit(2))
+          assert(perUnitG == BigDecimal("2374.00"))
+          assert(fail == Left(CatalogError.UnexpectedPrintSpec(ComponentKey.Stand)))
+      }
     }
 
     "canonical RuleEngine guarantees parity between compatibleFinishes and full configure" in {
-      for
-        withNone  <- service.compatibleFinishes(brochureCatId, ComponentKey.Main, art300.id, Some(digitalMethod.id))
-        withMatte <- service.compatibleFinishes(
-          brochureCatId,
-          ComponentKey.Main,
-          art300.id,
-          Some(digitalMethod.id),
-          alreadySelectedFinishIds = Set(matteLam.id)
-        )
-        bothLamRes <- service
-          .configure(
-            ConfigureProductCmd(
-              configurationId = ConfigurationId.unsafe("cfg-double-lam"),
-              categoryId = brochureCatId,
-              components = NonEmptyChunk(
-                ComponentSelection(
-                  key = ComponentKey.Main,
-                  materialId = art300.id,
-                  printingMethodId = Some(digitalMethod.id),
-                  inkConfiguration = Some(InkConfiguration.cmyk4_4),
-                  finishes = List(
-                    FinishSelection(matteLam.id),
-                    FinishSelection(glossLam.id)
+      CallContext.asSystem("test") {
+        for
+          withNone  <- service.compatibleFinishes(brochureCatId, ComponentKey.Main, art300.id, Some(digitalMethod.id))
+          withMatte <- service.compatibleFinishes(
+            brochureCatId,
+            ComponentKey.Main,
+            art300.id,
+            Some(digitalMethod.id),
+            alreadySelectedFinishIds = Set(matteLam.id)
+          )
+          bothLamRes <- service
+            .configure(
+              ConfigureProductCmd(
+                configurationId = ConfigurationId.unsafe("cfg-double-lam"),
+                categoryId = brochureCatId,
+                components = NonEmptyChunk(
+                  ComponentSelection(
+                    key = ComponentKey.Main,
+                    materialId = art300.id,
+                    printingMethodId = Some(digitalMethod.id),
+                    inkConfiguration = Some(InkConfiguration.cmyk4_4),
+                    finishes = List(
+                      FinishSelection(matteLam.id),
+                      FinishSelection(glossLam.id)
+                    )
                   )
+                ),
+                specs = ProductSpecs(
+                  dimensions = ProductDimensions.Folded2D(Dimension2D.DL, FoldType.Tri),
+                  quantity = Quantity.unsafe(100)
                 )
-              ),
-              specs = ProductSpecs(
-                dimensions = ProductDimensions.Folded2D(Dimension2D.DL, FoldType.Tri),
-                quantity = Quantity.unsafe(100)
               )
             )
-          )
-          .either
-      yield {
-        assert(withNone.map(_.id).toSet.contains(glossLam.id))
-        assert(!withMatte.map(_.id).toSet.contains(glossLam.id))
-        assert(withMatte.map(_.id).toSet.contains(scoring.id))
-        assert(bothLamRes.isLeft)
+            .either
+        yield {
+          assert(withNone.map(_.id).toSet.contains(glossLam.id))
+          assert(!withMatte.map(_.id).toSet.contains(glossLam.id))
+          assert(withMatte.map(_.id).toSet.contains(scoring.id))
+          assert(bothLamRes.isLeft)
+        }
       }
     }
 
@@ -519,10 +527,12 @@ class CatalogDomainSpec extends Test[Any]:
           quantity = Quantity.unsafe(100)
         )
       )
-      for res <- service.configure(badCmd).either
-      yield assert(res match
-        case Left(CatalogError.ConfigurationValidationFailed(errs)) => errs.size >= 3
-        case _                                                      => false)
+      CallContext.asSystem("test") {
+        for res <- service.configure(badCmd).either
+        yield assert(res match
+          case Left(CatalogError.ConfigurationValidationFailed(errs)) => errs.size >= 3
+          case _                                                      => false)
+      }
     }
 
     "enforces enabled/disabled availability on categories, materials, finishes, printing methods, and rules" in {
@@ -571,10 +581,10 @@ class CatalogDomainSpec extends Test[Any]:
       )
 
       val finDisabledSvc = CatalogServiceLive.make(new CatalogRepository:
-        override def loadCatalog: ProductCatalog < Async                 = disabledFinCatalog
-        override def loadRuleset: CompatibilityRuleset < Async           = ruleset
-        override def saveCatalog(c: ProductCatalog): Unit < Async        = Kyo.unit
-        override def saveRuleset(rs: CompatibilityRuleset): Unit < Async = Kyo.unit)
+        override def loadCatalog: AppIO[ProductCatalog]                 = disabledFinCatalog
+        override def loadRuleset: AppIO[CompatibilityRuleset]           = ruleset
+        override def saveCatalog(c: ProductCatalog): AppIO[Unit]        = Kyo.unit
+        override def saveRuleset(rs: CompatibilityRuleset): AppIO[Unit] = Kyo.unit)
 
       val catErr     = ConfigurationEngine.configure(baseCmd, disabledCatCatalog, ruleset).toEither
       val matErr     = ConfigurationEngine.configure(baseCmd, disabledMatCatalog, ruleset).toEither
@@ -582,20 +592,22 @@ class CatalogDomainSpec extends Test[Any]:
       val pmErr      = ConfigurationEngine.configure(baseCmd, disabledPmCatalog, ruleset).toEither
       val ruleOffRes = ConfigurationEngine.configure(bothLamCmd, catalog, disabledRuleset).toEither
 
-      for compatFins <- finDisabledSvc.compatibleFinishes(
-          brochureCatId,
-          ComponentKey.Main,
-          art300.id,
-          Some(digitalMethod.id)
-        )
-      yield {
-        assert(catErr == Left(NonEmptyChunk.single(CatalogError.CategoryDisabled(brochureCatId))))
-        assert(matErr == Left(NonEmptyChunk.single(CatalogError.MaterialDisabled(art300.id))))
-        assert(finErr == Left(NonEmptyChunk.single(CatalogError.FinishDisabled(matteLam.id))))
-        assert(pmErr == Left(NonEmptyChunk.single(CatalogError.PrintingMethodDisabled(digitalMethod.id))))
-        assert(!compatFins.exists(_.id == matteLam.id))
-        assert(compatFins.exists(_.id == glossLam.id))
-        assert(ruleOffRes.isRight)
+      CallContext.asSystem("test") {
+        for compatFins <- finDisabledSvc.compatibleFinishes(
+            brochureCatId,
+            ComponentKey.Main,
+            art300.id,
+            Some(digitalMethod.id)
+          )
+        yield {
+          assert(catErr == Left(NonEmptyChunk.single(CatalogError.CategoryDisabled(brochureCatId))))
+          assert(matErr == Left(NonEmptyChunk.single(CatalogError.MaterialDisabled(art300.id))))
+          assert(finErr == Left(NonEmptyChunk.single(CatalogError.FinishDisabled(matteLam.id))))
+          assert(pmErr == Left(NonEmptyChunk.single(CatalogError.PrintingMethodDisabled(digitalMethod.id))))
+          assert(!compatFins.exists(_.id == matteLam.id))
+          assert(compatFins.exists(_.id == glossLam.id))
+          assert(ruleOffRes.isRight)
+        }
       }
     }
   }

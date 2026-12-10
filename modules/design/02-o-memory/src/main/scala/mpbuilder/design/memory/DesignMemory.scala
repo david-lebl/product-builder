@@ -6,43 +6,43 @@ import mpbuilder.shared.*
 import kyo.*
 
 final class InMemoryDesignRepository(ref: AtomicRef[Map[DesignId, DesignProject]]) extends DesignRepository:
-  override def findById(id: DesignId): Option[DesignProject] < Async =
+  override def findById(id: DesignId): AppIO[Option[DesignProject]] =
     ref.get.map(_.get(id))
 
-  override def findByOwner(owner: Shopper): List[DesignProject] < Async =
+  override def findByOwner(owner: Shopper): AppIO[List[DesignProject]] =
     ref.get.map(_.values.filter(_.owner == owner).toList.sortBy(_.updatedAt).reverse)
 
-  override def save(project: DesignProject): Unit < Async =
+  override def save(project: DesignProject): AppIO[Unit] =
     ref.update(_ + (project.id -> project))
 
-  override def delete(id: DesignId): Unit < Async =
+  override def delete(id: DesignId): AppIO[Unit] =
     ref.update(_ - id)
 
 final class InMemoryDesignAssetRepository(
     assetsRef: AtomicRef[Map[AssetId, DesignAssetRecord]],
     ownersRef: AtomicRef[Map[Shopper, Set[AssetId]]]
 ) extends DesignAssetRepository:
-  override def save(asset: DesignAssetRecord, owner: Shopper): Unit < Async =
+  override def save(asset: DesignAssetRecord, owner: Shopper): AppIO[Unit] =
     assetsRef.update(m => if m.contains(asset.id) then m else m + (asset.id -> asset)) *>
       ownersRef.update(m => m.updated(owner, m.getOrElse(owner, Set.empty) + asset.id))
 
-  override def findOwnedById(owner: Shopper, id: AssetId): Option[DesignAssetRecord] < Async =
+  override def findOwnedById(owner: Shopper, id: AssetId): AppIO[Option[DesignAssetRecord]] =
     for
       owned <- ownersRef.get.map(_.getOrElse(owner, Set.empty))
       rec   <- if owned.contains(id) then assetsRef.get.map(_.get(id)) else Kyo.lift(None)
     yield rec
 
-  override def findOwnedBySha256s(owner: Shopper, sha256s: List[Sha256Digest]): List[DesignAssetRecord] < Async =
+  override def findOwnedBySha256s(owner: Shopper, sha256s: List[Sha256Digest]): AppIO[List[DesignAssetRecord]] =
     val wanted = sha256s.toSet
     for
       owned <- ownersRef.get.map(_.getOrElse(owner, Set.empty))
       all   <- assetsRef.get
     yield owned.toList.flatMap(all.get).filter(a => wanted.contains(a.sha256))
 
-  override def findByIds(ids: Set[AssetId]): Map[AssetId, DesignAssetRecord] < Async =
+  override def findByIds(ids: Set[AssetId]): AppIO[Map[AssetId, DesignAssetRecord]] =
     assetsRef.get.map(_.view.filterKeys(ids.contains).toMap)
 
-  override def transferOwner(from: Shopper, to: Shopper): Int < Async =
+  override def transferOwner(from: Shopper, to: Shopper): AppIO[Int] =
     ownersRef.modify { m =>
       val moving = m.getOrElse(from, Set.empty)
       if moving.isEmpty then (0, m)
@@ -51,19 +51,19 @@ final class InMemoryDesignAssetRepository(
 
 final class InMemoryDesignSnapshotRepository(ref: AtomicRef[Map[DesignSnapshotId, DesignSnapshot]])
     extends DesignSnapshotRepository:
-  override def insert(snapshot: DesignSnapshot): Unit < Async =
+  override def insert(snapshot: DesignSnapshot): AppIO[Unit] =
     ref.update(_ + (snapshot.id -> snapshot))
 
-  override def findById(id: DesignSnapshotId): Option[DesignSnapshot] < Async =
+  override def findById(id: DesignSnapshotId): AppIO[Option[DesignSnapshot]] =
     ref.get.map(_.get(id))
 
-  override def findByOrder(orderId: OrderId): List[DesignSnapshot] < Async =
+  override def findByOrder(orderId: OrderId): AppIO[List[DesignSnapshot]] =
     ref.get.map(_.values.filter(_.orderId == orderId).toList.sortBy(s => (s.lineIndex, s.createdAt)))
 
 final class InMemoryProductionOutputRepository(
     ref: AtomicRef[Map[ProductionOutputId, (ProductionOutput, Option[java.time.Instant])]]
 ) extends ProductionOutputRepository:
-  override def save(output: ProductionOutput): Unit < Async =
+  override def save(output: ProductionOutput): AppIO[Unit] =
     for
       now <- Effects.now
       _   <- ref.update { m =>
@@ -76,13 +76,13 @@ final class InMemoryProductionOutputRepository(
       }
     yield ()
 
-  override def findById(id: ProductionOutputId): Option[ProductionOutput] < Async =
+  override def findById(id: ProductionOutputId): AppIO[Option[ProductionOutput]] =
     ref.get.map(_.get(id).map(_._1))
 
-  override def findByOrder(orderId: OrderId): List[ProductionOutput] < Async =
+  override def findByOrder(orderId: OrderId): AppIO[List[ProductionOutput]] =
     ref.get.map(_.values.map(_._1).filter(_.orderId == orderId).toList.sortBy(_.createdAt).reverse)
 
-  override def claimQueued(limit: Int): List[ProductionOutput] < Async =
+  override def claimQueued(limit: Int): AppIO[List[ProductionOutput]] =
     val bounded = math.max(1, limit)
     for
       now     <- Effects.now
@@ -99,7 +99,7 @@ final class InMemoryProductionOutputRepository(
       }
     yield claimed
 
-  override def requeueStaleGenerating(olderThan: java.time.Instant): Int < Async =
+  override def requeueStaleGenerating(olderThan: java.time.Instant): AppIO[Int] =
     ref.modify { m =>
       var count   = 0
       val updated = m.map { case (id, (out, started)) =>

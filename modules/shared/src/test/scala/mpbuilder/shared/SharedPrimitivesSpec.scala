@@ -90,7 +90,7 @@ class SharedPrimitivesSpec extends Test[Any]:
         assert(enOnly(Language.Cs) == "UV Varnish")
       }
 
-      "EventBus publishes events to subscribers in-process" in {
+      "EventBus publishes events to subscribers in-process" in CallContext.asSystem("test") {
         val now = Instant.parse("2026-01-15T10:00:00Z")
         for
           bus    <- EventBus.init
@@ -100,7 +100,7 @@ class SharedPrimitivesSpec extends Test[Any]:
         yield assert(events == Chunk(TestEvent("order.confirmed", now)))
       }
 
-      "EventBus runs registered handlers in order and isolates a failing one" in {
+      "EventBus runs registered handlers in order and isolates a failing one" in CallContext.asSystem("test") {
         val now = Instant.parse("2026-01-15T10:00:00Z")
         for
           bus    <- EventBus.init
@@ -114,7 +114,9 @@ class SharedPrimitivesSpec extends Test[Any]:
         yield assert(result == Chunk("first:a", "last:a", "first:b", "last:b"))
       }
 
-      "EventBus runs only the handlers that declared the event's type (classes and unions)" in {
+      "EventBus runs only the handlers that declared the event's type (classes and unions)" in CallContext.asSystem(
+        "test"
+      ) {
         val now = Instant.parse("2026-01-15T10:00:00Z")
         for
           bus  <- EventBus.init
@@ -132,7 +134,7 @@ class SharedPrimitivesSpec extends Test[Any]:
         yield assert(result == Chunk("tests:a", "both:a", "others:7", "both:7"))
       }
 
-      "EventBus refuses a second handler under a taken name and keeps the first" in {
+      "EventBus refuses a second handler under a taken name and keeps the first" in CallContext.asSystem("test") {
         val now = Instant.parse("2026-01-15T10:00:00Z")
         for
           bus   <- EventBus.init
@@ -150,6 +152,18 @@ class SharedPrimitivesSpec extends Test[Any]:
           assert(first.isSuccess)
           assert(second == Result.fail(EventBus.HandlerAlreadyRegistered("audit")))
           assert(result == Chunk("first:a"))
+      }
+
+      "EventBus propagates the publisher's CallContext to handlers" in {
+        val now   = Instant.parse("2026-01-15T10:00:00Z")
+        val actor = Actor.Employee(EmployeeId.unsafe("emp-1"), NonEmptyString.unsafe("Ada"))
+        for
+          bus      <- EventBus.init
+          observed <- AtomicRef.init(Option.empty[Actor])
+          _ <- bus.register(EventHandler[TestEvent]("ctx")(_ => CallContext.actor.flatMap(a => observed.set(Some(a)))))
+          _ <- CallContext.run(CallContext(actor))(bus.publish(TestEvent("ping", now)))
+          result <- observed.get
+        yield assert(result == Some(actor))
       }
     }
   }

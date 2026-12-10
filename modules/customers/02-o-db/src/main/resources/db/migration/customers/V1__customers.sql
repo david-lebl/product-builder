@@ -85,14 +85,18 @@ CREATE TABLE customers.audit_log (
     seq          INT         NOT NULL,
     action       TEXT        NOT NULL,
     summary      TEXT        NOT NULL,
-    actor_kind   TEXT        NOT NULL CHECK (actor_kind IN ('System', 'CustomerSelf', 'Employee')),
+    actor_kind   TEXT        NOT NULL CHECK (actor_kind IN ('System', 'Anonymous', 'Guest', 'Customer', 'Employee')),
     actor_ref    TEXT,
     actor_name   TEXT,
     occurred_at  TIMESTAMPTZ NOT NULL,
     PRIMARY KEY (customer_id, seq),
     CONSTRAINT audit_log_actor_ck CHECK (
-        (actor_kind = 'System') = (actor_ref IS NULL)
-        AND (actor_kind <> 'CustomerSelf' OR actor_name IS NOT NULL)
+        CASE actor_kind
+            WHEN 'Anonymous' THEN actor_ref IS NULL AND actor_name IS NULL
+            WHEN 'System'    THEN actor_ref IS NOT NULL AND actor_name IS NULL
+            WHEN 'Guest'     THEN actor_ref IS NOT NULL
+            ELSE actor_ref IS NOT NULL AND actor_name IS NOT NULL
+        END
     )
 );
 CREATE INDEX audit_log_occurred_idx ON customers.audit_log (occurred_at DESC);

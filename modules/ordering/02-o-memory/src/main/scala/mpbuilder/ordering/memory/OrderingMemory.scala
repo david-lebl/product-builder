@@ -18,29 +18,29 @@ final class InMemoryCartRepository(
     ref: AtomicRef[Map[Shopper, Cart]]
 ) extends CartRepository:
 
-  override def find(owner: Shopper): Option[Cart] < Async =
+  override def find(owner: Shopper): AppIO[Option[Cart]] =
     ref.get.map(_.get(owner))
 
-  override def save(cart: Cart): Unit < Async =
+  override def save(cart: Cart): AppIO[Unit] =
     ref.update(_ + (cart.owner -> cart))
 
-  override def delete(owner: Shopper): Unit < Async =
+  override def delete(owner: Shopper): AppIO[Unit] =
     ref.update(_ - owner)
 
 final class InMemoryOrderRepository(
     ref: AtomicRef[Map[OrderId, Order]]
 ) extends OrderRepository:
 
-  override def findById(id: OrderId): Option[Order] < Async =
+  override def findById(id: OrderId): AppIO[Option[Order]] =
     ref.get.map(_.get(id))
 
-  override def findByAccessKey(key: OrderAccessKey): Option[Order] < Async =
+  override def findByAccessKey(key: OrderAccessKey): AppIO[Option[Order]] =
     ref.get.map(_.values.find(_.accessKey.contains(key)))
 
-  override def search(filter: OrderFilter): List[Order] < Async =
+  override def search(filter: OrderFilter): AppIO[List[Order]] =
     ref.get.map(all => OrderSearch(filter, all.values))
 
-  override def save(order: Order): Unit < Async =
+  override def save(order: Order): AppIO[Unit] =
     ref.update(_ + (order.id -> order))
 
 final class InMemoryDeliveryCatalogRepository(
@@ -49,39 +49,39 @@ final class InMemoryDeliveryCatalogRepository(
     accountsRef: AtomicRef[Map[Currency, BankAccountConfig]]
 ) extends DeliveryCatalogRepository:
 
-  override def pickupLocations: List[ShopPickupLocation] < Async =
+  override def pickupLocations: AppIO[List[ShopPickupLocation]] =
     pickupsRef.get
 
-  override def savePickupLocation(loc: ShopPickupLocation): Unit < Async =
+  override def savePickupLocation(loc: ShopPickupLocation): AppIO[Unit] =
     pickupsRef.update(list => list.filterNot(_.id == loc.id) :+ loc)
 
-  override def deletePickupLocation(id: DeliveryOptionId): Unit < Async =
+  override def deletePickupLocation(id: DeliveryOptionId): AppIO[Unit] =
     pickupsRef.update(_.filterNot(_.id == id))
 
-  override def courierOptions(currency: Currency): List[CourierServiceOption] < Async =
+  override def courierOptions(currency: Currency): AppIO[List[CourierServiceOption]] =
     couriersRef.get.map(_.getOrElse(currency, Nil))
 
-  override def allCourierOptions: List[CourierServiceOption] < Async =
+  override def allCourierOptions: AppIO[List[CourierServiceOption]] =
     couriersRef.get.map(_.values.flatten.toList)
 
-  override def saveCourierOption(opt: CourierServiceOption): Unit < Async =
+  override def saveCourierOption(opt: CourierServiceOption): AppIO[Unit] =
     couriersRef.update { m =>
       val current = m.getOrElse(opt.currency, Nil).filterNot(_.id == opt.id)
       m + (opt.currency -> (current :+ opt))
     }
 
-  override def deleteCourierOption(id: DeliveryOptionId, currency: Currency): Unit < Async =
+  override def deleteCourierOption(id: DeliveryOptionId, currency: Currency): AppIO[Unit] =
     couriersRef.update { m =>
       m.updatedWith(currency)(_.map(_.filterNot(_.id == id)))
     }
 
-  override def bankAccount(currency: Currency): Option[BankAccountConfig] < Async =
+  override def bankAccount(currency: Currency): AppIO[Option[BankAccountConfig]] =
     accountsRef.get.map(_.get(currency))
 
-  override def allBankAccounts: Map[Currency, BankAccountConfig] < Async =
+  override def allBankAccounts: AppIO[Map[Currency, BankAccountConfig]] =
     accountsRef.get
 
-  override def saveBankAccount(currency: Currency, config: BankAccountConfig): Unit < Async =
+  override def saveBankAccount(currency: Currency, config: BankAccountConfig): AppIO[Unit] =
     accountsRef.update(_ + (currency -> config))
 
 /** In-memory ordering adapter: repositories and the ordering services over them, starting from the given records. */
