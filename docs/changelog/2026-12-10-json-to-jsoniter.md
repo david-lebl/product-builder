@@ -1,6 +1,6 @@
 # 2026-12-10 — JSON Encoded with jsoniter-scala
 
-**PR:** N/A (branch `refactor/json-to-jsoniter`, stacked on #306)
+**PR:** [#307](https://github.com/david-lebl/product-builder/pull/307) (stacked on #306)
 **Author:** Claude (agent)
 **Type:** refactoring
 
