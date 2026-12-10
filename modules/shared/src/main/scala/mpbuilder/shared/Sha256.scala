@@ -1,5 +1,7 @@
 package mpbuilder.shared
 
+import zio.prelude.Validation
+
 /** A lowercase hex SHA-256 digest (64 characters). */
 opaque type Sha256Digest = String
 object Sha256Digest:

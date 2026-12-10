@@ -1,18 +1,18 @@
 package mpbuilder.app
 
-import kyo.*
+import zio.*
 import mpbuilder.app.http.HttpConfig
 import mpbuilder.notifications.{NotificationChannel, NotificationSender}
 import mpbuilder.notifications.email.{EmailEnvelopeConfig, EmailNotificationSender}
 import mpbuilder.notifications.templates.BrandingSettings
 import mpbuilder.platform.blob.{GcsBlobConfig, GcsBlobStorage, LocalFileBlobStorage}
-import mpbuilder.platform.config.EnvReader
+import mpbuilder.platform.config.{EnvParser, EnvReader}
 import mpbuilder.platform.db.DbConfig
 import mpbuilder.platform.mail.{FilteredMailClient, MailClient, Mailbox, SmtpConfig, SmtpSecurity}
 import mpbuilder.platform.pdf.{PdfEngineMode, PdfRendererConfig}
 import mpbuilder.shared.{BlobError, BlobStorage, EmailAddress}
 
-import java.nio.file.{InvalidPathException, Path, Paths}
+import java.nio.file.{Path, Paths}
 
 /** Backing store for uploaded artwork bytes. */
 enum BlobStorageMode:
@@ -24,9 +24,9 @@ enum BlobStorageMode:
 
 /** Where uploaded artwork bytes are stored (download URLs are derived from keys by the HTTP layer). */
 final case class BlobConfig(mode: BlobStorageMode = BlobStorageMode.File()):
-  def makeStorage(using Frame): BlobStorage < (Sync & Scope & Abort[BlobError]) =
+  def makeStorage: ZIO[Scope, BlobError, BlobStorage] =
     mode match
-      case BlobStorageMode.File(dir) => new LocalFileBlobStorage(dir)
+      case BlobStorageMode.File(dir) => ZIO.succeed(new LocalFileBlobStorage(dir))
       case BlobStorageMode.Gcs(gcs)  => GcsBlobStorage.make(gcs)
 
 /** Outbound customer e-mail: a delivery `mode` (each entrypoint defines which modes it supports), the envelope, and an
@@ -51,19 +51,15 @@ final case class MailConfig[+Mode](
   */
 object ConfigReaders:
 
-  given System.Parser[InvalidPathException, Path] =
-    System.Parser(s => Result.catching[InvalidPathException](Paths.get(s)))
-
-  given System.Parser[String, EmailAddress] =
-    System.Parser(s => EmailAddress(s).fold(_ => Result.fail("invalid e-mail address"), Result.succeed))
+  given EnvParser[EmailAddress] = raw => EmailAddress(raw).toEither.left.map(_ => "invalid e-mail address")
 
   private def isPort(p: Int): Boolean = p >= 1 && p <= 65535
 
-  private def port(key: String)(using Frame): EnvReader[Option[Int]] =
+  private def port(key: String): EnvReader[Option[Int]] =
     EnvReader.optional[Int](key).ensure(_.forall(isPort), p => s"Invalid $key '${p.get}' (expected port 1..65535)")
 
   /** `HOST`, `PORT`, `CORS_ORIGINS` (`*` or exactly one origin). */
-  def http(using Frame): EnvReader[HttpConfig] =
+  def http: EnvReader[HttpConfig] =
     val defaults = HttpConfig()
     val cors     = EnvReader.csv("CORS_ORIGINS").flatMap {
       case Nil           => EnvReader.succeed(defaults.corsOrigin)
@@ -79,7 +75,7 @@ object ConfigReaders:
     )
 
   /** `DATABASE_URL` (required unless `defaultUrl` is given), `DATABASE_USER`, `DATABASE_PASSWORD`, `DATABASE_POOL_SIZE`. */
-  def db(defaultUrl: Option[String] = None)(using Frame): EnvReader[DbConfig] =
+  def db(defaultUrl: Option[String] = None): EnvReader[DbConfig] =
     val url =
       defaultUrl.fold(EnvReader.required[String]("DATABASE_URL", "e.g. postgresql://localhost:5432/printcraft"))(
         EnvReader.withDefault("DATABASE_URL", _)
@@ -98,7 +94,7 @@ object ConfigReaders:
   /** `GCS_BUCKET` (required), `GCS_PROJECT_ID`, `GCS_KEY_PREFIX`, `GCS_CREDENTIALS_FILE`, `GCS_CREDENTIALS_JSON`,
     * `GCS_ENDPOINT`.
     */
-  def gcs(using Frame): EnvReader[GcsBlobConfig] =
+  def gcs: EnvReader[GcsBlobConfig] =
     EnvReader
       .product[GcsBlobConfig](
         (
@@ -116,7 +112,7 @@ object ConfigReaders:
       )
 
   /** `BLOB_STORAGE` (`file` default | `gcs`), `BLOB_DIR` (when `file`), `GCS_*` (when `gcs`). */
-  def blobs(using Frame): EnvReader[BlobConfig] =
+  def blobs: EnvReader[BlobConfig] =
     val defaultDir = BlobStorageMode.File().dir
     EnvReader
       .oneOf("BLOB_STORAGE", "file")(
@@ -129,7 +125,7 @@ object ConfigReaders:
   /** `SMTP_HOST` (required), `SMTP_SECURITY` (`starttls` | `tls` / `smtps` | `plain`), `SMTP_PORT` (defaults per security),
     * `SMTP_USER`, `SMTP_PASSWORD`.
     */
-  def smtp(using Frame): EnvReader[SmtpConfig] =
+  def smtp: EnvReader[SmtpConfig] =
     val security = EnvReader.oneOf("SMTP_SECURITY", "starttls")(
       "starttls" -> SmtpSecurity.StartTls,
       "tls"      -> SmtpSecurity.Tls,
@@ -149,7 +145,7 @@ object ConfigReaders:
       .map((host, sec, port, user, password) => SmtpConfig(host, port.getOrElse(sec.defaultPort), sec, user, password))
 
   /** `MAIL_FROM`, `MAIL_FROM_NAME`, `MAIL_REPLY_TO`. */
-  def envelope(using Frame): EnvReader[EmailEnvelopeConfig] =
+  def envelope: EnvReader[EmailEnvelopeConfig] =
     val defaults = EmailEnvelopeConfig()
     EnvReader
       .product[(EmailAddress, String, Option[EmailAddress])](
@@ -162,7 +158,7 @@ object ConfigReaders:
       .map((from, name, replyTo) => EmailEnvelopeConfig(Mailbox(from, Some(name)), replyTo))
 
   /** `MAIL` picks the delivery mode among `modes` (default `log`), plus the envelope and `MAIL_ALLOW_SUFFIXES`. */
-  def mail[M](modes: (String, EnvReader[M])*)(using Frame): EnvReader[MailConfig[M]] =
+  def mail[M](modes: (String, EnvReader[M])*): EnvReader[MailConfig[M]] =
     EnvReader.product[MailConfig[M]](
       (
         EnvReader.oneOf("MAIL", "log")(modes*).flatMap(identity),
@@ -174,14 +170,14 @@ object ConfigReaders:
   /** `STOREFRONT_URL` → the order links in customer e-mails (*My account*, or a guest order's own page); without it
     * (and without a `defaultUrl`) e-mails carry no links.
     */
-  def branding(defaultUrl: Option[String] = None)(using Frame): EnvReader[BrandingSettings] =
+  def branding(defaultUrl: Option[String] = None): EnvReader[BrandingSettings] =
     EnvReader.optional[String]("STOREFRONT_URL").map(url => BrandingSettings(storefrontUrl = url.orElse(defaultUrl)))
 
   /** Manufacturing PDF pipeline config: `PDF_RENDERER` (`auto` default | `chromium` | `jvm` | `stub`),
     * `CHROME_BIN`, `GS_BIN`, `PDF_ICC_DIR`, `PDF_FONTS_DIR`, `PDF_REQUIRE_GHOSTSCRIPT`, `PDF_ALLOW_REMOTE_FONTS`,
     * `PDF_TIMEOUT_SECONDS`.
     */
-  def pdf(using Frame): EnvReader[PdfRendererConfig] =
+  def pdf: EnvReader[PdfRendererConfig] =
     val defaults = PdfRendererConfig()
     val mode     = EnvReader.oneOf("PDF_RENDERER", "auto")(
       "auto"     -> PdfEngineMode.Auto,

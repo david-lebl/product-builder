@@ -1,7 +1,7 @@
 package mpbuilder.app
 package dev
 
-import kyo.*
+import zio.*
 import mpbuilder.artwork.ArtworkStoragePolicy
 import mpbuilder.customers.CompanyRegistry
 import mpbuilder.customers.ares.AresCompanyRegistry
@@ -17,10 +17,10 @@ import mpbuilder.shared.*
 /** Local development runtimes (`MemoryMain` & `DevPostgresMain`). */
 object DevRuntime:
 
-  def companyRegistry(mode: CompanyRegistryMode)(using Frame): CompanyRegistry < Sync =
+  def companyRegistry(mode: CompanyRegistryMode): UIO[CompanyRegistry] =
     mode match
       case CompanyRegistryMode.Ares   => CompanyRegistry.cached(AresCompanyRegistry())
-      case CompanyRegistryMode.Sample => SampleCompanyRegistry.registry
+      case CompanyRegistryMode.Sample => ZIO.succeed(SampleCompanyRegistry.registry)
 
   def notificationSender(mail: MailConfig[DevMailMode]): NotificationSender =
     mail.notificationSender {
@@ -30,10 +30,10 @@ object DevRuntime:
     }
 
   /** Zero-DB in-memory sample showcase runtime behind HTTP. */
-  def memory(cfg: MemoryConfig)(using Frame): AppRuntime < Async =
+  def memory(cfg: MemoryConfig): UIO[AppRuntime] =
     val policy = ArtworkStoragePolicy.default
     companyRegistry(cfg.companyRegistry)
-      .map { registry =>
+      .flatMap { registry =>
         SampleShowcaseRuntime.make(
           blobStorage = BlobStorage.inMemory,
           storagePolicy = policy,
@@ -52,12 +52,12 @@ object DevRuntime:
           blobs = rt.blobs,
           housekeeping = Housekeeping.standard(rt.identity, rt.artwork),
           storageLabel = "memory",
-          readiness = () => ()
+          readiness = () => ZIO.unit
         )
       }
 
   /** Local PostgreSQL runtime, seeded with the full demo data set (or only catalog & pricing). */
-  def postgres(cfg: DevPostgresConfig)(using Frame): AppRuntime < (Async & Scope & Abort[DbError | BlobError]) =
+  def postgres(cfg: DevPostgresConfig): ZIO[Scope, DbError | BlobError, AppRuntime] =
     for
       registry <- companyRegistry(cfg.companyRegistry)
       svc      <- PostgresRuntime.init(

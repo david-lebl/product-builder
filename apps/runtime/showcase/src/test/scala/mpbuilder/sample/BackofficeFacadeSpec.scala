@@ -13,11 +13,11 @@ import mpbuilder.ordering.demo.SampleDeliveryCatalog
 import mpbuilder.pricing.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
-import kyo.*
-import kyo.test.*
+import zio.*
+import mpbuilder.testkit.ZSpec
 import ShowcaseTestEnv.*
 
-class BackofficeFacadeSpec extends Test[Any]:
+object BackofficeFacadeSpec extends ZSpec:
 
   private val adminEmail    = SampleIdentity.adminEmployeePrincipal.email
   private val managerEmail  = SampleIdentity.managerEmployeePrincipal.email
@@ -30,10 +30,12 @@ class BackofficeFacadeSpec extends Test[Any]:
   "BackofficeFacadeSpec" - {
     "enforces staff authentication and RBAC across Customer, Prepress, Manager, and Admin roles" in {
       for
-        sf <- Env.get[StorefrontFacade]
-        bo <- Env.get[BackofficeFacade]
+        sf <- ZIO.service[StorefrontFacade]
+        bo <- ZIO.service[BackofficeFacade]
         // Customer session must be rejected by Backoffice
-        custAuth  <- sf.startSession.map(g => sf.loginWithPassword(g.token, customerEmail, customerPass)).map(_.session)
+        custAuth <- sf.startSession
+          .flatMap(g => sf.loginWithPassword(g.token, customerEmail, customerPass))
+          .map(_.session)
         custDash  <- bo.getDashboardSummary(custAuth.session.token).either
         custLogin <- bo.loginStaff(customerEmail, customerPass).either
 
@@ -104,8 +106,8 @@ class BackofficeFacadeSpec extends Test[Any]:
 
     "E2E Storefront checkout immediately lands in Backoffice Order Intake and flows through full manual lifecycle" in {
       for
-        sf      <- Env.get[StorefrontFacade]
-        bo      <- Env.get[BackofficeFacade]
+        sf      <- ZIO.service[StorefrontFacade]
+        bo      <- ZIO.service[BackofficeFacade]
         admAuth <- bo.loginStaff(adminEmail, staffPass)
 
         // 1. Customer configures Business Cards preset and submits checkout via StorefrontFacade
@@ -188,8 +190,8 @@ class BackofficeFacadeSpec extends Test[Any]:
 
     "Catalog CRUD enforces EntityInUse protection and reflects live edits in Storefront" in {
       for
-        sf      <- Env.get[StorefrontFacade]
-        bo      <- Env.get[BackofficeFacade]
+        sf      <- ZIO.service[StorefrontFacade]
+        bo      <- ZIO.service[BackofficeFacade]
         mgrAuth <- bo.loginStaff(managerEmail, staffPass)
         initial <- bo.getCatalog(mgrAuth.session.token)
         // Deleting an actively used material must fail with EntityInUse
@@ -217,7 +219,7 @@ class BackofficeFacadeSpec extends Test[Any]:
 
     "Pricing CRUD, Promo Codes, live Margin Simulation, Customer Approval, and Store Settings work end-to-end" in {
       for
-        bo      <- Env.get[BackofficeFacade]
+        bo      <- ZIO.service[BackofficeFacade]
         mgrAuth <- bo.loginStaff(managerEmail, staffPass)
         tok = mgrAuth.session.token
 
@@ -298,7 +300,7 @@ class BackofficeFacadeSpec extends Test[Any]:
 
     "Customer multi-contacts & audit trail, Promo createdAt/lifecycle, Order priority/deadline/payment/line-edit, and Artwork review" in {
       for
-        bo      <- Env.get[BackofficeFacade]
+        bo      <- ZIO.service[BackofficeFacade]
         mgrAuth <- bo.loginStaff(managerEmail, staffPass)
         tok = mgrAuth.session.token
 
@@ -424,8 +426,8 @@ class BackofficeFacadeSpec extends Test[Any]:
 
     "Customer self-service address editing, payment instructions re-view, and artwork re-upload" in {
       for
-        sf   <- Env.get[StorefrontFacade]
-        auth <- sf.startSession.map(g => sf.loginWithPassword(g.token, customerEmail, customerPass)).map(_.session)
+        sf   <- ZIO.service[StorefrontFacade]
+        auth <- sf.startSession.flatMap(g => sf.loginWithPassword(g.token, customerEmail, customerPass)).map(_.session)
         tok   = auth.session.token
         cust0 = auth.customer.get
 
@@ -474,7 +476,7 @@ class BackofficeFacadeSpec extends Test[Any]:
 
     "Staff artwork management: upload revision, upload missing order-line artwork, rerun preflight, and customer detail artworks tab data" in {
       for
-        bo   <- Env.get[BackofficeFacade]
+        bo   <- ZIO.service[BackofficeFacade]
         auth <- bo.loginStaff(adminEmail, staffPass)
         tok = auth.session.token
 
@@ -522,8 +524,8 @@ class BackofficeFacadeSpec extends Test[Any]:
           .either
 
         // 6. The seeded demo files are real bytes in the blob store
-        blobs  <- Env.get[BlobStorage]
-        seeded <- Kyo.foreach(custDet.artworks.flatMap(_.artwork.latestRevision.file.storedFiles))(f =>
+        blobs  <- ZIO.service[BlobStorage]
+        seeded <- ZIO.foreach(custDet.artworks.flatMap(_.artwork.latestRevision.file.storedFiles))(f =>
           blobs.stat(f.key).map(f -> _)
         )
 

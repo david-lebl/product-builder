@@ -1,5 +1,7 @@
 package mpbuilder.pricing
 
+import zio.NonEmptyChunk
+
 import mpbuilder.shared.*
 
 /** Typed domain errors for the Pricing bounded context. */

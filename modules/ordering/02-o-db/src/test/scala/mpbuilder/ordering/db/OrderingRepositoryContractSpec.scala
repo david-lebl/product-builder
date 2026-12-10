@@ -6,16 +6,17 @@ import mpbuilder.ordering.demo.{SampleDeliveryCatalog, SampleSeedOrders}
 import mpbuilder.ordering.memory.OrderingMemory
 import mpbuilder.platform.PostgresTestSupport
 import mpbuilder.shared.*
-import kyo.*
-import kyo.test.*
+import com.augustnagro.magnum.*
+import zio.*
+import mpbuilder.testkit.ZSpec
 
 import java.time.Instant
 
-class OrderingRepositoryContractSpec extends Test[Any]:
+object OrderingRepositoryContractSpec extends ZSpec:
 
   private final case class Repos(carts: CartRepository, orders: OrderRepository, delivery: DeliveryCatalogRepository)
 
-  private type Fresh = Repos < (Async & Scope & Abort[Throwable])
+  private type Fresh = ZIO[Scope, Throwable, Repos]
 
   private def inMemory: Fresh =
     for
@@ -128,7 +129,7 @@ class OrderingRepositoryContractSpec extends Test[Any]:
           repo      <- fresh.map(_.orders)
           _         <- repo.save(order)
           back      <- repo.findById(order.id)
-          cancelled <- Kyo.lift(
+          cancelled <- ZIO.succeed(
             order
               .putOnHold(NonEmptyString.unsafe("Check stock"), staff, t0.plusSeconds(90))
               .flatMap(
@@ -152,7 +153,7 @@ class OrderingRepositoryContractSpec extends Test[Any]:
       "sample orders round-trip with full status history, newest first" in {
         for
           repo <- fresh.map(_.orders)
-          _    <- Kyo.foreachDiscard(orders)(repo.save)
+          _    <- ZIO.foreachDiscard(orders)(repo.save)
           all  <- repo.search(OrderFilter())
           one  <- repo.findById(orders.last.id)
         yield {
@@ -186,8 +187,8 @@ class OrderingRepositoryContractSpec extends Test[Any]:
         )
         for
           repo    <- fresh.map(_.orders)
-          _       <- Kyo.foreachDiscard(orders)(repo.save)
-          results <- Kyo.foreach(filters)(repo.search)
+          _       <- ZIO.foreachDiscard(orders)(repo.save)
+          results <- ZIO.foreach(filters)(repo.search)
         yield {
           assert(results.toList.map(_.map(_.id)) == filters.map(f => OrderSearch(f, orders).map(_.id)))
           assert(results(7).exists(_.id == o.id))
@@ -206,7 +207,7 @@ class OrderingRepositoryContractSpec extends Test[Any]:
         for
           repo <- fresh.map(_.orders)
           _    <- repo.save(placed)
-          held <- Kyo.lift(
+          held <- ZIO.succeed(
             placed
               .putOnHold(NonEmptyString.unsafe("Waiting for customer"), staff, t0)
               .fold(e => throw new RuntimeException(e.message), identity)
@@ -225,7 +226,7 @@ class OrderingRepositoryContractSpec extends Test[Any]:
         val cid          = withCustomer.head.customer.customerId.get
         for
           repo <- fresh.map(_.orders)
-          _    <- Kyo.foreachDiscard(orders)(repo.save)
+          _    <- ZIO.foreachDiscard(orders)(repo.save)
           mine <- repo.search(OrderFilter(customerId = Some(cid)))
         yield {
           assert(mine.map(_.id).toSet == orders.filter(_.customer.customerId.contains(cid)).map(_.id).toSet)
@@ -237,7 +238,7 @@ class OrderingRepositoryContractSpec extends Test[Any]:
         val guest = orders.find(_.accessKey.isDefined).get
         for
           repo    <- fresh.map(_.orders)
-          _       <- Kyo.foreachDiscard(orders)(repo.save)
+          _       <- ZIO.foreachDiscard(orders)(repo.save)
           found   <- repo.findByAccessKey(guest.accessKey.get)
           unknown <- repo.findByAccessKey(OrderAccessKey.unsafe("no-such-order-link-key"))
         yield {
@@ -251,9 +252,9 @@ class OrderingRepositoryContractSpec extends Test[Any]:
         val loc = SampleDeliveryCatalog.pickupLocations.head
         for
           repo <- fresh.map(_.delivery)
-          _    <- Kyo.foreachDiscard(SampleDeliveryCatalog.pickupLocations)(repo.savePickupLocation)
-          _ <- Kyo.foreachDiscard(SampleDeliveryCatalog.courierOptionsByCurrency.values.flatten)(repo.saveCourierOption)
-          _ <- Kyo.foreachDiscard(SampleDeliveryCatalog.bankAccounts.toList)((c, a) => repo.saveBankAccount(c, a))
+          _    <- ZIO.foreachDiscard(SampleDeliveryCatalog.pickupLocations)(repo.savePickupLocation)
+          _ <- ZIO.foreachDiscard(SampleDeliveryCatalog.courierOptionsByCurrency.values.flatten)(repo.saveCourierOption)
+          _ <- ZIO.foreachDiscard(SampleDeliveryCatalog.bankAccounts.toList)((c, a) => repo.saveBankAccount(c, a))
           locs  <- repo.pickupLocations
           czk   <- repo.courierOptions(Currency.CZK)
           banks <- repo.allBankAccounts

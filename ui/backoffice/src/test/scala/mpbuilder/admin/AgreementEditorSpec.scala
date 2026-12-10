@@ -1,6 +1,7 @@
 package mpbuilder.admin
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
 import mpbuilder.admin.i18n.AdminTranslations
 import mpbuilder.admin.pricing.{AgreementDraft, AgreementJson}
 import mpbuilder.admin.pricing.AgreementDraft.{DiscountRow, FixedRateRow, RateKind, TargetKind}
@@ -10,6 +11,7 @@ import mpbuilder.pricing.*
 import mpbuilder.pricing.sample.SampleAgreements
 import mpbuilder.sample.SampleShowcaseRuntime
 import mpbuilder.shared.*
+import zio.NonEmptyChunk
 import mpbuilder.ui.kit.i18n.AppI18n
 import kyo.test.*
 
@@ -90,7 +92,7 @@ class AgreementEditorSpec extends Test[Any]:
     }
 
     "editor renders form and JSON modes in EN & CS and saves a re-targeted agreement" in {
-      SampleShowcaseRuntime.make().map { rt =>
+      ZIOs.get(SampleShowcaseRuntime.make()).map { rt =>
         val client = rt.backoffice
         for
           i18n    <- AdminTranslations.init(Language.En)

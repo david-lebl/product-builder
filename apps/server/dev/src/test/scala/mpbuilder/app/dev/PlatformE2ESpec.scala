@@ -1,8 +1,9 @@
 package mpbuilder.app
 package dev
 
-import kyo.*
-import kyo.test.*
+import zio.*
+import kyo.<
+import mpbuilder.testkit.ZSpec
 import mpbuilder.app.http.{ApiHttpServer, HttpConfig, Throttles}
 import mpbuilder.artwork.*
 import mpbuilder.backoffice.*
@@ -18,6 +19,7 @@ import mpbuilder.platform.PostgresTestSupport
 import mpbuilder.platform.db.DbConfig
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
+import mpbuilder.backoffice.http.api.BackofficeApi
 import mpbuilder.storefront.http.api.StorefrontApi
 import mpbuilder.api.{BeginUploadRequest, BlobPaths}
 import mpbuilder.api.ApiKernelCodecs.given
@@ -38,9 +40,9 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 
 /** End-to-end: Storefront → HTTP → Backoffice intake, exercised ONLY through the HTTP client adapters
-  * against the real composition root (kyo-http server), in both `--storage=memory` and `--storage=postgres` modes.
+  * against the real composition root (zio-http server), in both `--storage=memory` and `--storage=postgres` modes.
   */
-class PlatformE2ESpec extends Test[Any]:
+object PlatformE2ESpec extends ZSpec:
 
   /** The HTTP facades plus the HTTP upload transports and blob links the SPAs use (`HttpClients`). */
   final case class Clients(
@@ -54,11 +56,11 @@ class PlatformE2ESpec extends Test[Any]:
     def link(file: StoredFile): String = links.url(file.key).getOrElse("")
 
   /** Plain JDK client, independent of the code under test. */
-  private def httpGet(url: String)(using Frame): (Int, Array[Byte], String) < Sync =
+  private def httpGet(url: String): UIO[(Int, Array[Byte], String)] =
     httpGetHeaders(url).map((status, body, headers) => (status, body, headers.getOrElse("content-type", "")))
 
-  private def httpGetHeaders(url: String)(using Frame): (Int, Array[Byte], Map[String, String]) < Sync =
-    Sync.defer {
+  private def httpGetHeaders(url: String): UIO[(Int, Array[Byte], Map[String, String])] =
+    ZIO.succeedBlocking {
       val res = JHttpClient
         .newHttpClient()
         .send(JHttpRequest.newBuilder(URI.create(url)).GET().build(), JHttpResponse.BodyHandlers.ofByteArray())
@@ -71,8 +73,8 @@ class PlatformE2ESpec extends Test[Any]:
       (res.statusCode(), res.body(), headers)
     }
 
-  private def httpPostJson(url: String, json: String)(using Frame): Int < Sync =
-    Sync.defer {
+  private def httpPostJson(url: String, json: String): UIO[Int] =
+    ZIO.succeedBlocking {
       val req = JHttpRequest
         .newBuilder(URI.create(url))
         .header("Content-Type", "application/json")
@@ -82,8 +84,8 @@ class PlatformE2ESpec extends Test[Any]:
     }
 
   /** What a browser on another origin sends before a JSON POST carrying a bearer token. */
-  private def corsPreflight(url: String)(using Frame): (Int, Option[String], Option[String]) < Sync =
-    Sync.defer {
+  private def corsPreflight(url: String): UIO[(Int, Option[String], Option[String])] =
+    ZIO.succeedBlocking {
       val req = JHttpRequest
         .newBuilder(URI.create(url))
         .method("OPTIONS", JHttpRequest.BodyPublishers.noBody())
@@ -96,22 +98,30 @@ class PlatformE2ESpec extends Test[Any]:
       (res.statusCode(), h("Access-Control-Allow-Origin"), h("Access-Control-Allow-Headers"))
     }
 
-  /** Boots the kyo-http server for a runtime on a random port (closed with the scope) and returns HTTP-backed facades. */
-  def serve(rt: AppRuntime, throttles: Throttles = Throttles.off)(using Frame): Clients < (Async & Scope & Abort[Any]) =
-    val handlers =
-      ApiHttpServer.handlers(rt.storefront, rt.backoffice, rt.blobs, rt.storageLabel, rt.readiness(), throttles)
-    ApiHttpServer.start(handlers, HttpConfig(host = "127.0.0.1", port = 0), ArtworkStoragePolicy.default).map {
-      server =>
-        val base = s"http://127.0.0.1:${server.port}"
-        Clients(
-          new HttpStorefrontFacade(HttpTransport.default, base),
-          new HttpBackofficeFacade(HttpTransport.default, base),
-          HttpClients.storefrontUploads(base, FileSlicer.inMemory),
-          HttpClients.backofficeUploads(base, FileSlicer.inMemory),
-          HttpClients.blobLinks(base),
-          base
-        )
+  /** Boots the zio-http server for a runtime on a random port (closed with the scope) and returns HTTP-backed facades. */
+  def serve(rt: AppRuntime, throttles: Throttles = Throttles.off): ZIO[Scope, Any, Clients] =
+    val routes =
+      ApiHttpServer.routes(rt.storefront, rt.backoffice, rt.blobs, rt.storageLabel, rt.readiness(), throttles)
+    ApiHttpServer.start(routes, HttpConfig(host = "127.0.0.1", port = 0), ArtworkStoragePolicy.default).map { port =>
+      val base = s"http://127.0.0.1:$port"
+      Clients(
+        new HttpStorefrontFacade(HttpTransport.default, base),
+        new HttpBackofficeFacade(HttpTransport.default, base),
+        HttpClients.storefrontUploads(base, FileSlicer.inMemory),
+        HttpClients.backofficeUploads(base, FileSlicer.inMemory),
+        HttpClients.blobLinks(base),
+        base
+      )
     }
+
+  /** Uploads `file` as an original through a (Kyo) [[UploadTransport]], the way the SPAs do. */
+  private def send(
+      transport: UploadTransport,
+      token: SessionToken,
+      file: BrowserPickedFile,
+      onProgress: TransferProgress => Unit < kyo.Sync = _ => kyo.Kyo.unit
+  ): IO[UploadIssue, UploadId] =
+    kyo.ZIOs.run(transport.upload(token, UploadPurpose.Original, file, onProgress))
 
   private val partSize = ArtworkStoragePolicy.default.uploadPartSize.toBytes
 
@@ -129,7 +139,7 @@ class PlatformE2ESpec extends Test[Any]:
   final case class Placed(orderId: OrderId, artworkKey: BlobKey, history: List[OrderStatusEvent])
 
   /** Full customer → staff flow over HTTP. */
-  def storefrontToIntake(c: Clients, tag: String)(using AssertScope): Placed < (Async & Abort[Any]) =
+  def storefrontToIntake(c: Clients, tag: String): IO[Any, Placed] =
     for
       // ── Storefront: catalog, quote, then a three-part file through the HTTP upload transport → draft → download
       cat <- c.sf.getCatalog
@@ -140,17 +150,17 @@ class PlatformE2ESpec extends Test[Any]:
         bcCat.presets.head
       )
       key = cmd.components.head.key
-      quote    <- c.sf.configureAndQuote(cmd, Currency.CZK, ManufacturingSpeed.Standard, None, None, Language.En)
-      guest    <- c.sf.startSession
-      progress <- AtomicRef.init(List.empty[TransferProgress])
-      upload   <- c.sfUploads.upload(
+      quote <- c.sf.configureAndQuote(cmd, Currency.CZK, ManufacturingSpeed.Standard, None, None, Language.En)
+      guest <- c.sf.startSession
+      progress = new java.util.concurrent.ConcurrentLinkedQueue[TransferProgress]
+      upload <- send(
+        c.sfUploads,
         guest.token,
-        UploadPurpose.Original,
         BrowserPickedFile.inMemory("card front.pdf", bigPdf),
-        p => progress.update(p :: _)
+        p => kyo.Sync.defer(progress.add(p)).unit
       )
-      reported <- progress.get.map(_.reverse)
-      draft    <- c.sf.uploadDraftArtwork(
+      reported = scala.jdk.CollectionConverters.IteratorHasAsScala(progress.iterator).asScala.toList
+      draft <- c.sf.uploadDraftArtwork(
         sessionToken = guest.token,
         componentKey = key,
         expectedTrimSize = Dimension2D.unsafeMm(90, 50),
@@ -174,9 +184,7 @@ class PlatformE2ESpec extends Test[Any]:
           ArtworkUploadPayload(FileUpload(upload))
         )
         .either
-      htmlUp <- c.sfUploads
-        .upload(guest.token, UploadPurpose.Original, BrowserPickedFile.inMemory("page.pdf", html), _ => Kyo.unit)
-        .either
+      htmlUp <- send(c.sfUploads, guest.token, BrowserPickedFile.inMemory("page.pdf", html)).either
       // ── The facade's own staged-upload calls over HTTP (begin → binary part → claim)
       svgTicket <- c.sf.beginUpload(
         guest.token,
@@ -260,20 +268,13 @@ class PlatformE2ESpec extends Test[Any]:
       prepress    <- c.bo.loginStaff(prepressEmail, staffPass)
       denied      <- c.bo.acceptOrder(prepress.session.token, orderId, None).either
       admin       <- c.bo.loginStaff(adminEmail, staffPass)
-      custUp      <- c.boUploads
-        .upload(auth.session.token, UploadPurpose.Original, BrowserPickedFile.inMemory("x.pdf", tinyPdf), _ => Kyo.unit)
-        .either
-      staffUp <- c.boUploads.upload(
-        admin.session.token,
-        UploadPurpose.Original,
-        BrowserPickedFile.inMemory("prepress.pdf", tinyPdf),
-        _ => Kyo.unit
-      )
-      intake   <- c.bo.listOrders(admin.session.token, OrderFilter(query = Some(s"Tereza $tag")))
-      accepted <- c.bo.acceptOrder(admin.session.token, orderId, Some(NonEmptyString.unsafe("Artwork OK")))
-      inProd   <- c.bo.advanceOrderStage(admin.session.token, orderId, OrderStatus.InProduction, None)
-      noted    <- c.bo.addOrderInternalNote(admin.session.token, orderId, NonEmptyString.unsafe(s"note-$tag"))
-      missing  <- c.bo.getOrder(admin.session.token, OrderId.unsafe("ord-does-not-exist")).either
+      custUp      <- send(c.boUploads, auth.session.token, BrowserPickedFile.inMemory("x.pdf", tinyPdf)).either
+      staffUp     <- send(c.boUploads, admin.session.token, BrowserPickedFile.inMemory("prepress.pdf", tinyPdf))
+      intake      <- c.bo.listOrders(admin.session.token, OrderFilter(query = Some(s"Tereza $tag")))
+      accepted    <- c.bo.acceptOrder(admin.session.token, orderId, Some(NonEmptyString.unsafe("Artwork OK")))
+      inProd      <- c.bo.advanceOrderStage(admin.session.token, orderId, OrderStatus.InProduction, None)
+      noted       <- c.bo.addOrderInternalNote(admin.session.token, orderId, NonEmptyString.unsafe(s"note-$tag"))
+      missing     <- c.bo.getOrder(admin.session.token, OrderId.unsafe("ord-does-not-exist")).either
     yield
       assert(quote.pricing.effectiveQuote.netTotal.value > BigDecimal(0))
       assert(badLogin.isLeft)
@@ -370,14 +371,14 @@ class PlatformE2ESpec extends Test[Any]:
 
     "a guest order opens over HTTP by its link secret in the X-Order-Key header".timeout(2.minutes) in {
       def nes(v: String)                                                  = NonEmptyString.unsafe(v)
-      def rawStatus(c: Clients, token: SessionToken, key: Option[String]) = Sync.defer {
+      def rawStatus(c: Clients, token: SessionToken, key: Option[String]) = ZIO.succeedBlocking {
         val base = JHttpRequest
           .newBuilder(URI.create(c.baseUrl + StorefrontApi.path("order-link")))
           .header("Authorization", s"Bearer ${token.value}")
         val req = key.fold(base)(k => base.header(StorefrontApi.OrderKeyHeader, k)).GET().build()
         JHttpClient.newHttpClient().send(req, JHttpResponse.BodyHandlers.discarding()).statusCode()
       }
-      def preflight(c: Clients) = Sync.defer {
+      def preflight(c: Clients) = ZIO.succeedBlocking {
         val req = JHttpRequest
           .newBuilder(URI.create(c.baseUrl + StorefrontApi.path("order-link")))
           .method("OPTIONS", JHttpRequest.BodyPublishers.noBody())
@@ -449,7 +450,7 @@ class PlatformE2ESpec extends Test[Any]:
     }
 
     "company registry lookups round-trip over HTTP with typed errors (offline registry)".timeout(2.minutes) in {
-      def status(c: Clients, path: String, token: SessionToken) = Sync.defer {
+      def status(c: Clients, path: String, token: SessionToken) = ZIO.succeedBlocking {
         val req = JHttpRequest
           .newBuilder(URI.create(c.baseUrl + path))
           .header("Authorization", s"Bearer ${token.value}")
@@ -477,6 +478,18 @@ class PlatformE2ESpec extends Test[Any]:
         assert(anon.left.exists(_.isInstanceOf[BackofficeError.NotAnEmployeeSession.type]))
     }
 
+    "plain download routes answer 400 (not 500) for a malformed path segment".timeout(2.minutes) in {
+      for
+        rt    <- DevRuntime.memory(memoryCfg)
+        c     <- serve(rt)
+        role  <- httpGet(c.baseUrl + BackofficeApi.path("production-outputs", "out-1", "files", "NoSuchRole"))
+        asset <- httpGet(c.baseUrl + StorefrontApi.path("designs", "assets", "%20"))
+      yield
+        assert(role._1 == 400)
+        assert(new String(role._2, StandardCharsets.UTF_8).contains("NoSuchRole"))
+        assert(asset._1 == 400)
+    }
+
     "upload routes answer 429 once the upload budget is spent".timeout(2.minutes) in {
       val tinyLimit =
         RateLimit(perClientMaxRequests = 1, globalMaxRequests = 2, windowSeconds = 600, trustProxyHeaders = true)
@@ -487,7 +500,7 @@ class PlatformE2ESpec extends Test[Any]:
           ByteSize.fromBytes(tinyPdf.length.toLong)
         )
       )
-      def upload(c: Clients, session: SessionToken, ip: String) = Sync.defer {
+      def upload(c: Clients, session: SessionToken, ip: String) = ZIO.succeedBlocking {
         val req = JHttpRequest
           .newBuilder(URI.create(c.baseUrl + StorefrontApi.path("uploads")))
           .header("Content-Type", "application/json")
@@ -520,7 +533,7 @@ class PlatformE2ESpec extends Test[Any]:
     "guest-session creation answers 429 once its budget is spent".timeout(2.minutes) in {
       val tinyLimit =
         RateLimit(perClientMaxRequests = 2, globalMaxRequests = 100, windowSeconds = 600, trustProxyHeaders = true)
-      def startSession(c: Clients, ip: String) = Sync.defer {
+      def startSession(c: Clients, ip: String) = ZIO.succeedBlocking {
         val req = JHttpRequest
           .newBuilder(URI.create(c.baseUrl + StorefrontApi.path("session")))
           .header("X-Real-IP", ip)
@@ -545,7 +558,7 @@ class PlatformE2ESpec extends Test[Any]:
       for
         dbCfg <- PostgresTestSupport.freshDatabaseConfig
         cfg = pgCfg(dbCfg)
-        placed <- Scope.run {
+        placed <- ZIO.scoped {
           for
             rt     <- DevRuntime.postgres(cfg)
             c      <- serve(rt)
@@ -553,7 +566,7 @@ class PlatformE2ESpec extends Test[Any]:
           yield placed
         }
         // ── second boot against the same database & blob directory
-        _ <- Scope.run {
+        _ <- ZIO.scoped {
           for
             rt    <- DevRuntime.postgres(cfg)
             c     <- serve(rt)

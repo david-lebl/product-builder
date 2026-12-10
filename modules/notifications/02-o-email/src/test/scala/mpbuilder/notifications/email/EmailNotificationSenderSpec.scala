@@ -3,22 +3,17 @@ package email
 
 import mpbuilder.platform.mail.{MailClient, MailError, MailMessage, Mailbox}
 import mpbuilder.shared.*
-import kyo.*
-import kyo.test.Test
+import zio.*
+import mpbuilder.testkit.ZSpec
 
-class EmailNotificationSenderSpec extends Test[Any]:
+object EmailNotificationSenderSpec extends ZSpec:
 
-  private final class RecordingMailClient(outcome: Result[MailError, Unit] = Result.unit) extends MailClient:
+  private final class RecordingMailClient(outcome: Either[MailError, Unit] = Right(())) extends MailClient:
     private var sentMessages: List[MailMessage] = Nil
     def sent: List[MailMessage]                 = sentMessages
 
-    override def send(message: MailMessage): Unit < (Async & Abort[MailError]) =
-      Sync.defer { sentMessages = sentMessages :+ message }.andThen {
-        outcome match
-          case Result.Success(_) => ()
-          case Result.Failure(e) => Abort.fail(e)
-          case Result.Panic(ex)  => Abort.panic(ex)
-      }
+    override def send(message: MailMessage): IO[MailError, Unit] =
+      ZIO.succeed { sentMessages = sentMessages :+ message } *> ZIO.fromEither(outcome)
 
   private val emailNotification = OutboundNotification(
     id = NotificationId.unsafe("order/ord-7/status/Accepted/1/email"),
@@ -44,8 +39,8 @@ class EmailNotificationSenderSpec extends Test[Any]:
       )
       val sender = new EmailNotificationSender(client, envelope)
 
-      Abort.run[DeliveryError](sender.send(emailNotification)).map { res =>
-        assert(res.isSuccess)
+      (sender.send(emailNotification)).either.map { res =>
+        assert(res.isRight)
         assert(client.sent.size == 1)
         val msg = client.sent.head
         assert(msg.from == envelope.from)
@@ -63,22 +58,22 @@ class EmailNotificationSenderSpec extends Test[Any]:
       val sender = new EmailNotificationSender(client)
       val blank  = emailNotification.copy(recipient = emailNotification.recipient.copy(name = "   "))
 
-      Abort.run[DeliveryError](sender.send(blank)).map { res =>
-        assert(res.isSuccess)
+      (sender.send(blank)).either.map { res =>
+        assert(res.isRight)
         assert(client.sent.head.to.name.isEmpty)
       }
     }
 
     "maps permanent and transient MailError to DeliveryError preserving permanence" in {
-      val permClient  = new RecordingMailClient(Result.fail(MailError("550 no such user", permanent = true)))
-      val transClient = new RecordingMailClient(Result.fail(MailError("451 try again", permanent = false)))
+      val permClient  = new RecordingMailClient(Left(MailError("550 no such user", permanent = true)))
+      val transClient = new RecordingMailClient(Left(MailError("451 try again", permanent = false)))
 
       for
-        perm  <- Abort.run[DeliveryError](new EmailNotificationSender(permClient).send(emailNotification))
-        trans <- Abort.run[DeliveryError](new EmailNotificationSender(transClient).send(emailNotification))
+        perm  <- (new EmailNotificationSender(permClient).send(emailNotification)).either
+        trans <- (new EmailNotificationSender(transClient).send(emailNotification)).either
       yield
-        assert(perm.failure.contains(DeliveryError("550 no such user", permanent = true)))
-        assert(trans.failure.contains(DeliveryError("451 try again", permanent = false)))
+        assert(perm.left.toOption.contains(DeliveryError("550 no such user", permanent = true)))
+        assert(trans.left.toOption.contains(DeliveryError("451 try again", permanent = false)))
     }
 
     "rejects non-email recipient or payload as a permanent DeliveryError without calling MailClient" in {
@@ -94,11 +89,11 @@ class EmailNotificationSenderSpec extends Test[Any]:
       val mismatchedPayload = emailNotification.copy(message = RenderedMessage.Sms("Objednávka přijata"))
 
       for
-        r1 <- Abort.run[DeliveryError](sender.send(smsNotification))
-        r2 <- Abort.run[DeliveryError](sender.send(mismatchedPayload))
+        r1 <- (sender.send(smsNotification)).either
+        r2 <- (sender.send(mismatchedPayload)).either
       yield
-        assert(r1.failure.exists(_.permanent))
-        assert(r2.failure.exists(_.permanent))
+        assert(r1.left.toOption.exists(_.permanent))
+        assert(r2.left.toOption.exists(_.permanent))
         assert(client.sent.isEmpty)
     }
   }

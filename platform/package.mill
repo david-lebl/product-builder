@@ -3,12 +3,12 @@ package build.platform
 import mill.*
 import build.*
 
-/** Bottom infrastructure (JVM): kyo-sql PostgreSQL pool, schema migrations, blob storage (local & GCS), SMTP mail
-  * client, PDF engine — third-party libraries wrapped into Kyo APIs + `*Config`.
+/** Bottom infrastructure (JVM): Magnum/HikariCP PostgreSQL pool, schema migrations, blob storage (local & GCS), SMTP mail
+  * client, PDF engine — third-party libraries wrapped into ZIO APIs + `*Config`.
   */
 object `package` extends BackendJvmModule {
   def moduleDeps = Seq(build.modules.shared.jvm)
-  def mvnDeps = backendCoreDeps ++ dbDeps ++ smtpDeps ++ gcsDeps ++ pdfDeps
+  def mvnDeps = backendCoreDeps ++ dbDeps ++ jsonDeps ++ smtpDeps ++ gcsDeps ++ pdfDeps
   object test extends CoreTests {
     def mvnDeps = backendTestDeps ++ dbTestDeps
   }

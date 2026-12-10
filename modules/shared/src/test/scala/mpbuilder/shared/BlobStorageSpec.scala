@@ -1,17 +1,18 @@
 package mpbuilder.shared
 
-import kyo.*
-import kyo.test.*
+import zio.*
+import zio.stream.ZStream
+import mpbuilder.testkit.ZSpec
 
-class BlobStorageSpec extends Test[Any]:
+object BlobStorageSpec extends ZSpec:
 
   private def utf8(s: String): Array[Byte] = s.getBytes("UTF-8")
   private def key(raw: String): BlobKey    = BlobKey.unsafe(raw)
 
-  /** `bytes` split into spans of `size` bytes, emitted `perChunk` spans at a time. */
+  /** `bytes` split into stream chunks of `size * perChunk` bytes. */
   private def chunked(bytes: Array[Byte], size: Int, perChunk: Int = 1): ByteStream =
-    val spans = bytes.grouped(size).map(Span.from(_)).toSeq
-    Stream.init(spans, chunkSize = perChunk)
+    val spans = bytes.grouped(size).toSeq
+    ZStream.fromChunks(spans.grouped(perChunk).map(group => Chunk.fromArray(group.flatten.toArray)).toSeq*)
 
   private val pdf: Array[Byte] = utf8("%PDF-1.7\n" + "x" * 10_000)
   private val pdfOnly          = ContentRules(Set(FileFormat.Pdf, FileFormat.Svg), maxSize = 64.kib)
@@ -59,7 +60,7 @@ class BlobStorageSpec extends Test[Any]:
         store  <- BlobStorage.inMemory
         info   <- store.put(key("staging/u1"), MediaType.OctetStream, chunked(pdf, 100))
         stat   <- store.stat(key("staging/u1"))
-        back   <- store.open(key("staging/u1")).map(_.get).map(c => BlobStorage.collect(c.body))
+        back   <- store.open(key("staging/u1")).map(_.get).flatMap(c => BlobStorage.collect(c.body))
         copied <- store.copy(key("staging/u1"), key("copy/u1"))
         moved  <- store.move(key("staging/u1"), key("final/u1.pdf"), FileFormat.Pdf.mediaType)
         gone   <- store.stat(key("staging/u1"))
@@ -97,7 +98,7 @@ class BlobStorageSpec extends Test[Any]:
       val tinyPng = Array(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a).map(_.toByte) ++ Array.fill[Byte](8)(0)
       for
         png   <- ContentIngest.inspect(chunked(tinyPng, 3), ContentRules(Set(FileFormat.Png), 1.kib))
-        empty <- ContentIngest.inspect(Stream.empty[Span[Byte]], ContentRules(Set(FileFormat.Png), 1.kib)).either
+        empty <- ContentIngest.inspect(ZStream.empty, ContentRules(Set(FileFormat.Png), 1.kib)).either
       yield
         assert(png.format == FileFormat.Png)
         assert(empty == Left(BlobError.Rejected(ContentRejection.Empty)))

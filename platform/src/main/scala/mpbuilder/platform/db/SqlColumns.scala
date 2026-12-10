@@ -1,10 +1,16 @@
 package mpbuilder.platform
 package db
 
-import kyo.*
+import com.augustnagro.magnum.DbCodec
+import com.augustnagro.magnum.pg.json.JsonBDbCodec
 import mpbuilder.shared.*
+import zio.Chunk
+import zio.prelude.Validation
+import zio.schema.Schema
+import zio.schema.codec.JsonCodec
 
-/** Single-column kyo-sql codecs for domain value types, so row case classes can use them as fields.
+/** Single-column Magnum codecs for domain value types, so row case classes can use them as fields and queries can
+  * bind them as parameters.
   *
   * Reads go through the same validating smart constructors as the JSON codecs: a value that violates
   * a domain invariant can only come from a corrupt row, so it fails loudly (a defect) rather than
@@ -19,65 +25,72 @@ object SqlColumns:
   def decoded[A](typeName: String, v: Validation[String, A]): A =
     v.fold(errs => corrupt(typeName, "", errs.toList), identity)
 
-  private def via[R, A](base: SqlSchema.Column[R], read: SqlCodec.Reader => R, typeName: String)(
-      decode: R => Validation[String, A]
-  )(encode: A => R): SqlSchema.Column[A] =
-    SqlSchema.of[A](
-      (a, w) => base.write(encode(a), w),
-      r =>
-        val raw = read(r)
-        decode(raw).fold(errs => corrupt(typeName, raw, errs.toList), identity)
-    )
+  private def via[R, A](base: DbCodec[R], typeName: String)(decode: R => Validation[String, A])(
+      encode: A => R
+  ): DbCodec[A] =
+    base.biMap(raw => decode(raw).fold(errs => corrupt(typeName, raw, errs.toList), identity), encode)
 
   /** A `TEXT` column decoded through a validating constructor. */
-  def text[A](typeName: String)(decode: String => Validation[String, A])(encode: A => String): SqlSchema.Column[A] =
-    via(SqlSchema.string, _.string(), typeName)(decode)(encode)
+  def text[A](typeName: String)(decode: String => Validation[String, A])(encode: A => String): DbCodec[A] =
+    via(DbCodec[String], typeName)(decode)(encode)
 
   /** A `NUMERIC` column decoded through a validating constructor. */
-  def numeric[A](typeName: String)(decode: BigDecimal => Validation[String, A])(
-      encode: A => BigDecimal
-  ): SqlSchema.Column[A] =
-    via(SqlSchema.bigDecimal, _.bigDecimal(), typeName)(decode)(encode)
+  def numeric[A](typeName: String)(decode: BigDecimal => Validation[String, A])(encode: A => BigDecimal): DbCodec[A] =
+    via(DbCodec[BigDecimal], typeName)(decode)(encode)
 
   /** An `INT` column decoded through a validating constructor. */
-  def int[A](typeName: String)(decode: Int => Validation[String, A])(encode: A => Int): SqlSchema.Column[A] =
-    via(SqlSchema.int, _.int(), typeName)(decode)(encode)
+  def int[A](typeName: String)(decode: Int => Validation[String, A])(encode: A => Int): DbCodec[A] =
+    via(DbCodec[Int], typeName)(decode)(encode)
 
   /** A singleton-case Scala 3 enum stored as its case name (`TEXT`). */
-  def enumName[E <: scala.reflect.Enum](typeName: String, values: Array[E]): SqlSchema.Column[E] =
+  def enumName[E <: scala.reflect.Enum](typeName: String, values: Array[E]): DbCodec[E] =
     val byName = values.map(v => v.toString -> v).toMap
     text(typeName)(raw => Validation.fromOptionWith(s"unknown $typeName '$raw'")(byName.get(raw)))(_.toString)
+
+  /** A `JSONB` column holding a document, encoded with its zio-schema `Schema` (from `modules/json`). A row that no
+    * longer decodes is corrupt: a defect.
+    */
+  def json[A](using schema: Schema[A]): DbCodec[A] =
+    val encoder = JsonCodec.jsonEncoder(schema)
+    val decoder = JsonCodec.jsonDecoder(schema)
+    new JsonBDbCodec[A]:
+      def encode(a: A): String    = encoder.encodeJson(a, None).toString
+      def decode(json: String): A =
+        decoder.decodeJson(json).fold(err => throw new IllegalStateException(s"Corrupt JSONB column: $err"), identity)
 
 /** Column codecs for the `modules/shared` kernel types: `import mpbuilder.platform.db.SharedColumns.given`. */
 object SharedColumns:
   import SqlColumns.*
 
-  given SqlSchema.Column[CustomerId]       = text("CustomerId")(CustomerId(_))(_.value)
-  given SqlSchema.Column[OrderId]          = text("OrderId")(OrderId(_))(_.value)
-  given SqlSchema.Column[ArtworkId]        = text("ArtworkId")(ArtworkId(_))(_.value)
-  given SqlSchema.Column[DesignId]         = text("DesignId")(DesignId(_))(_.value)
-  given SqlSchema.Column[DesignSnapshotId] = text("DesignSnapshotId")(DesignSnapshotId(_))(_.value)
-  given SqlSchema.Column[EmployeeId]       = text("EmployeeId")(EmployeeId(_))(_.value)
-  given SqlSchema.Column[ComponentKey]     = text("ComponentKey")(ComponentKey(_))(_.value)
-  given SqlSchema.Column[QuoteId]          = text("QuoteId")(QuoteId(_))(_.value)
-  given SqlSchema.Column[PricelistId]      = text("PricelistId")(PricelistId(_))(_.value)
-  given SqlSchema.Column[DiscountCodeId]   = text("DiscountCodeId")(DiscountCodeId(_))(_.value)
+  given DbCodec[CustomerId]       = text("CustomerId")(CustomerId(_))(_.value)
+  given DbCodec[OrderId]          = text("OrderId")(OrderId(_))(_.value)
+  given DbCodec[ArtworkId]        = text("ArtworkId")(ArtworkId(_))(_.value)
+  given DbCodec[DesignId]         = text("DesignId")(DesignId(_))(_.value)
+  given DbCodec[DesignSnapshotId] = text("DesignSnapshotId")(DesignSnapshotId(_))(_.value)
+  given DbCodec[EmployeeId]       = text("EmployeeId")(EmployeeId(_))(_.value)
+  given DbCodec[ComponentKey]     = text("ComponentKey")(ComponentKey(_))(_.value)
+  given DbCodec[QuoteId]          = text("QuoteId")(QuoteId(_))(_.value)
+  given DbCodec[PricelistId]      = text("PricelistId")(PricelistId(_))(_.value)
+  given DbCodec[DiscountCodeId]   = text("DiscountCodeId")(DiscountCodeId(_))(_.value)
 
-  given SqlSchema.Column[NonEmptyString] = text("NonEmptyString")(NonEmptyString(_))(_.value)
-  given SqlSchema.Column[EmailAddress]   = text("EmailAddress")(EmailAddress(_))(_.value)
-  given SqlSchema.Column[Version]        = text("Version")(Version(_))(_.value)
+  given DbCodec[NonEmptyString] = text("NonEmptyString")(NonEmptyString(_))(_.value)
+  given DbCodec[EmailAddress]   = text("EmailAddress")(EmailAddress(_))(_.value)
+  given DbCodec[Version]        = text("Version")(Version(_))(_.value)
 
-  given SqlSchema.Column[Money] =
-    SqlSchema.of[Money]((m, w) => SqlSchema.bigDecimal.write(m.value, w), r => Money(r.bigDecimal()))
-  given SqlSchema.Column[TaxRate]       = numeric("TaxRate")(TaxRate(_))(_.value)
-  given SqlSchema.Column[Percentage]    = numeric("Percentage")(Percentage(_))(_.value)
-  given SqlSchema.Column[PositiveMm]    = numeric("PositiveMm")(PositiveMm(_))(_.value)
-  given SqlSchema.Column[NonNegativeMm] = numeric("NonNegativeMm")(NonNegativeMm(_))(_.value)
-  given SqlSchema.Column[Quantity]      = int("Quantity")(Quantity(_))(_.value)
-  given SqlSchema.Column[VersionCount]  = int("VersionCount")(VersionCount(_))(_.value)
+  given DbCodec[Money]         = DbCodec[BigDecimal].biMap(Money(_), _.value)
+  given DbCodec[TaxRate]       = numeric("TaxRate")(TaxRate(_))(_.value)
+  given DbCodec[Percentage]    = numeric("Percentage")(Percentage(_))(_.value)
+  given DbCodec[PositiveMm]    = numeric("PositiveMm")(PositiveMm(_))(_.value)
+  given DbCodec[NonNegativeMm] = numeric("NonNegativeMm")(NonNegativeMm(_))(_.value)
+  given DbCodec[Quantity]      = int("Quantity")(Quantity(_))(_.value)
+  given DbCodec[VersionCount]  = int("VersionCount")(VersionCount(_))(_.value)
 
-  given SqlSchema.Column[Currency]           = enumName("Currency", Currency.values)
-  given SqlSchema.Column[ManufacturingSpeed] = enumName("ManufacturingSpeed", ManufacturingSpeed.values)
-  given SqlSchema.Column[CustomerTier]       = enumName("CustomerTier", CustomerTier.values)
-  given SqlSchema.Column[CustomerSegment]    = enumName("CustomerSegment", CustomerSegment.values)
-  given SqlSchema.Column[Language]           = enumName("Language", Language.values)
+  given DbCodec[Currency]           = enumName("Currency", Currency.values)
+  given DbCodec[ManufacturingSpeed] = enumName("ManufacturingSpeed", ManufacturingSpeed.values)
+  given DbCodec[CustomerTier]       = enumName("CustomerTier", CustomerTier.values)
+  given DbCodec[CustomerSegment]    = enumName("CustomerSegment", CustomerSegment.values)
+  given DbCodec[Language]           = enumName("Language", Language.values)
+
+  /** `TEXT[]` columns read as `Chunk[String]`. */
+  given textArray: DbCodec[Chunk[String]] =
+    com.augustnagro.magnum.pg.PgCodec.ListCodec[String].biMap(Chunk.fromIterable, _.toList)

@@ -1,7 +1,7 @@
 package mpbuilder.identity
 package adapters
 
-import kyo.*
+import zio.*
 import mpbuilder.identity.core.OtpDeliveryPort
 import mpbuilder.notifications.*
 import mpbuilder.shared.*
@@ -22,21 +22,22 @@ final class NotificationOtpDelivery(
       code: OtpCode,
       language: Language,
       ttl: Duration
-  ): Unit < Async =
+  ): UIO[Unit] =
     val minutes   = math.max(1, (ttl.toMillis / 60000L).toInt)
     val recipient = Recipient(principal.displayName.value, language, RecipientAddress.Email(principal.email))
     val content   = NotificationContent.LoginOtp(code.value, minutes)
     val notifId   = NotificationId.unsafe(s"otp/${challengeId.value}/email")
-    Abort.run[NotificationError](renderer.render(content, recipient)).map {
-      case Result.Success(rendered) =>
-        Abort
-          .run[DeliveryError](
-            sender.send(OutboundNotification(notifId, NotificationKind.LoginOtp, recipient, rendered))
+    (renderer.render(content, recipient)).either.flatMap {
+      case Right(rendered) =>
+        (
+          sender
+            .send(OutboundNotification(notifId, NotificationKind.LoginOtp, recipient, rendered))
           )
-          .map {
-            case Result.Success(_) => ()
-            case other             => Log.error(s"OTP e-mail delivery failed for ${principal.email.value}: $other")
+          .either
+          .flatMap {
+            case Right(_) => ZIO.unit
+            case other    => ZIO.logError(s"OTP e-mail delivery failed for ${principal.email.value}: $other")
           }
       case other =>
-        Log.error(s"OTP e-mail rendering failed for ${principal.email.value}: $other")
+        ZIO.logError(s"OTP e-mail rendering failed for ${principal.email.value}: $other")
     }

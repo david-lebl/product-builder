@@ -2,11 +2,11 @@ package mpbuilder.manufacturing
 
 import mpbuilder.manufacturing.core.*
 import mpbuilder.shared.*
-import kyo.*
-import kyo.test.*
+import zio.*
+import mpbuilder.testkit.ZSpec
 import java.time.Instant
 
-class ManufacturingDomainSpec extends Test[Any]:
+object ManufacturingDomainSpec extends ZSpec:
 
   private val now = Instant.parse("2026-03-10T10:00:00Z")
 
@@ -137,23 +137,23 @@ class ManufacturingDomainSpec extends Test[Any]:
       )
 
       val resources = new ShopResourceRepository:
-        override def findEmployee(id: EmployeeId): Option[Employee] < Async =
-          Option.when(id == prepressEmp.id)(prepressEmp)
-        override def findMachine(id: MachineId): Option[Machine] < Async =
-          Option.when(id == onlineLfPrinter.id)(onlineLfPrinter)
-        override def listMachines: List[Machine] < Async =
-          List(onlineLfPrinter)
-        override def findSpeedPolicy(c: CategoryId, s: ManufacturingSpeed): Option[SpeedAvailabilityPolicy] < Async =
-          Option.when(c == catId && s == ManufacturingSpeed.Express)(expressPolicy)
+        override def findEmployee(id: EmployeeId): UIO[Option[Employee]] =
+          ZIO.succeed(Option.when(id == prepressEmp.id)(prepressEmp))
+        override def findMachine(id: MachineId): UIO[Option[Machine]] =
+          ZIO.succeed(Option.when(id == onlineLfPrinter.id)(onlineLfPrinter))
+        override def listMachines: UIO[List[Machine]] =
+          ZIO.succeed(List(onlineLfPrinter))
+        override def findSpeedPolicy(c: CategoryId, s: ManufacturingSpeed): UIO[Option[SpeedAvailabilityPolicy]] =
+          ZIO.succeed(Option.when(c == catId && s == ManufacturingSpeed.Express)(expressPolicy))
 
-      val makeService: ManufacturingService < Sync =
+      val makeService: UIO[ManufacturingService] =
         for
           bus <- EventBus.init
-          ref <- AtomicRef.init(Map.empty[JobId, ProductionJob])
+          ref <- Ref.make(Map.empty[JobId, ProductionJob])
           jobs = new ProductionJobRepository:
-            override def findById(id: JobId): Option[ProductionJob] < Async = ref.get.map(_.get(id))
-            override def listActive: List[ProductionJob] < Async            = ref.get.map(_.values.toList)
-            override def save(job: ProductionJob): Unit < Async             = ref.update(_ + (job.id -> job))
+            override def findById(id: JobId): UIO[Option[ProductionJob]] = ref.get.map(_.get(id))
+            override def listActive: UIO[List[ProductionJob]]            = ref.get.map(_.values.toList)
+            override def save(job: ProductionJob): UIO[Unit]             = ref.update(_ + (job.id -> job))
         yield ManufacturingServiceLive.make(jobs, resources, bus)
 
       for

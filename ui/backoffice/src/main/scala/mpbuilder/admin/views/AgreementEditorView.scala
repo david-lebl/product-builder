@@ -1,6 +1,7 @@
 package mpbuilder.admin.views
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
 import kyo.UI.*
 import kyo.Style.*
 import mpbuilder.admin.pricing.{AgreementDraft, AgreementJson}

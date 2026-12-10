@@ -1,6 +1,6 @@
 package mpbuilder.app
 
-import kyo.*
+import zio.*
 import mpbuilder.artwork.{ArtworkService, ArtworkStoragePolicy}
 import mpbuilder.artwork.db.ArtworkDb
 import mpbuilder.catalog.CatalogService
@@ -30,34 +30,34 @@ import mpbuilder.wiring.ContextAdapters
   */
 final class PostgresAdapters(db: Database) extends ContextAdapters:
 
-  override def ids: IdSequence < Async = new PostgresIdSequence(db)
+  override def ids: UIO[IdSequence] = ZIO.succeed(new PostgresIdSequence(db))
 
-  override def catalog: CatalogService < Async = CatalogDb.service(db)
+  override def catalog: UIO[CatalogService] = CatalogDb.service(db)
 
-  override def pricing(bus: EventBus, capacity: => DynamicPricingContext < Async): PricingService < Async =
+  override def pricing(bus: EventBus, capacity: => UIO[DynamicPricingContext]): UIO[PricingService] =
     PricingDb.service(db, bus, capacity)
 
-  override def customers(bus: EventBus): CustomerService < Async = CustomersDb.service(db, bus)
+  override def customers(bus: EventBus): UIO[CustomerService] = ZIO.succeed(CustomersDb.service(db, bus))
 
   override def identity(
       customers: CustomerService,
       bus: EventBus,
       otpDelivery: NotificationOtpDelivery
-  ): IdentityService < Async =
-    IdentityWiring.postgres(db, customers, bus, otpDelivery)
+  ): UIO[IdentityService] =
+    ZIO.succeed(IdentityWiring.postgres(db, customers, bus, otpDelivery))
 
   // Bytes travel through the API (no store-issued presigned uploads yet).
-  override def artwork(bus: EventBus, blobs: BlobStorage, policy: ArtworkStoragePolicy): ArtworkService < Async =
-    ArtworkDb.service(db, bus, blobs, policy, directUploads = None)
+  override def artwork(bus: EventBus, blobs: BlobStorage, policy: ArtworkStoragePolicy): UIO[ArtworkService] =
+    ZIO.succeed(ArtworkDb.service(db, bus, blobs, policy, directUploads = None))
 
-  override def ordering(bus: EventBus): OrderingServices < Async = OrderingDb.services(db, bus)
+  override def ordering(bus: EventBus): UIO[OrderingServices] = ZIO.succeed(OrderingDb.services(db, bus))
 
-  override def manufacturing(bus: EventBus): ManufacturingService < Async =
+  override def manufacturing(bus: EventBus): UIO[ManufacturingService] =
     ManufacturingMemory.service(bus, policies = SampleSpeedPolicies.all)
 
-  override def design(bus: EventBus, blobs: BlobStorage, renderer: PdfRenderer): DesignServices < Async =
-    DesignDb.services(db, blobs, Some(bus), renderer)
+  override def design(bus: EventBus, blobs: BlobStorage, renderer: PdfRenderer): UIO[DesignServices] =
+    ZIO.succeed(DesignDb.services(db, blobs, Some(bus), renderer))
 
-  override def notifications(renderer: NotificationRenderer, sender: NotificationSender): NotificationService < Async =
-    NotificationsDb.service(db, renderer, sender)
+  override def notifications(renderer: NotificationRenderer, sender: NotificationSender): UIO[NotificationService] =
+    ZIO.succeed(NotificationsDb.service(db, renderer, sender))
 end PostgresAdapters

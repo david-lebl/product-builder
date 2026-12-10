@@ -2,26 +2,27 @@ package mpbuilder.catalog
 package db
 
 import core.*
-import kyo.*
-import kyo.test.*
+import com.augustnagro.magnum.*
+import zio.*
+import mpbuilder.testkit.ZSpec
 import mpbuilder.catalog.memory.CatalogMemory
 import mpbuilder.catalog.sample.{SampleCatalog, SampleRules}
 import mpbuilder.platform.PostgresTestSupport
 import mpbuilder.shared.*
 
-class CatalogRepositoryContractSpec extends Test[Any]:
+object CatalogRepositoryContractSpec extends ZSpec:
 
-  private type Fresh = CatalogRepository < (Async & Scope & Abort[Throwable])
+  private type Fresh = ZIO[Scope, Throwable, CatalogRepository]
 
   private val inMemory: Fresh = CatalogMemory.repository(SampleCatalog.catalog, SampleRules.ruleset)
 
   private def postgres: Fresh =
-    PostgresTestSupport.database(List(CatalogDb.migrations)).map { db =>
-      CatalogDb.seedIfEmpty(db, SampleCatalog.catalog, SampleRules.ruleset).andThen(new PostgresCatalogRepository(db))
+    PostgresTestSupport.database(List(CatalogDb.migrations)).flatMap { db =>
+      CatalogDb.seedIfEmpty(db, SampleCatalog.catalog, SampleRules.ruleset).as(new PostgresCatalogRepository(db))
     }
 
   /** The decorator `CatalogDb.service` uses: its own saves must be visible on the next load. */
-  private def cachedPostgres: Fresh = postgres.map(CatalogRepository.cached)
+  private def cachedPostgres: Fresh = postgres.flatMap(CatalogRepository.cached)
 
   private def contract(label: String, fresh: => Fresh): Unit =
     label - {
@@ -62,9 +63,9 @@ class CatalogRepositoryContractSpec extends Test[Any]:
         _      <- CatalogDb.seedIfEmpty(db, SampleCatalog.catalog, SampleRules.ruleset)
         repo   <- CatalogRepository.cached(new PostgresCatalogRepository(db))
         _      <- repo.loadCatalog
-        before <- Sync.defer(db.blockCount)
-        _      <- Kyo.foreachDiscard(1 to 5)(_ => repo.loadCatalog)
-        hits   <- Sync.defer(db.blockCount - before)
+        before <- ZIO.succeed(db.blockCount)
+        _      <- ZIO.foreachDiscard(1 to 5)(_ => repo.loadCatalog)
+        hits   <- ZIO.succeed(db.blockCount - before)
         next = SampleCatalog.catalog.copy(version = Version.unsafe("cached-2"))
         _    <- repo.saveCatalog(next)
         back <- repo.loadCatalog
@@ -82,7 +83,7 @@ class CatalogRepositoryContractSpec extends Test[Any]:
         again <- CatalogDb.seedIfEmpty(db, SampleCatalog.catalog, SampleRules.ruleset)
         _     <- repo.saveCatalog(SampleCatalog.catalog.copy(version = Version.unsafe("v-next")))
         hist  <- db.run(
-          sql"SELECT version FROM catalog.document_history WHERE name = 'catalog' ORDER BY id".as[String].run
+          sql"SELECT version FROM catalog.document_history WHERE name = 'catalog' ORDER BY id".query[String].run()
         )
       yield
         assert(first)

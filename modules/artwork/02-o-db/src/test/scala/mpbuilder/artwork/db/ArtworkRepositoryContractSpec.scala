@@ -2,21 +2,22 @@ package mpbuilder.artwork
 package db
 
 import core.*
-import kyo.*
-import kyo.test.*
+import com.augustnagro.magnum.*
+import zio.*
+import mpbuilder.testkit.ZSpec
 import mpbuilder.artwork.demo.SampleArtworks
 import mpbuilder.artwork.memory.ArtworkMemory
 import mpbuilder.platform.PostgresTestSupport
 import mpbuilder.shared.*
 
-class ArtworkRepositoryContractSpec extends Test[Any]:
+object ArtworkRepositoryContractSpec extends ZSpec:
 
-  private type Fresh = ArtworkRepository < (Async & Scope & Abort[Throwable])
+  private type Fresh = ZIO[Scope, Throwable, ArtworkRepository]
 
   private def inMemory: Fresh = ArtworkMemory.repository()
   private def postgres: Fresh = PostgresTestSupport.database(List(ArtworkDb.migrations)).map(ArtworkDb.repository)
 
-  private type FreshUploads = StagedUploadRepository < (Async & Scope & Abort[Throwable])
+  private type FreshUploads = ZIO[Scope, Throwable, StagedUploadRepository]
 
   private def inMemoryUploads: FreshUploads = StagedUploadRepository.inMemory
   private def postgresUploads: FreshUploads =
@@ -29,8 +30,8 @@ class ArtworkRepositoryContractSpec extends Test[Any]:
       "sample submissions (with revisions & preflight reports) round-trip" in {
         for
           repo <- fresh
-          _    <- Kyo.foreachDiscard(seeds)(repo.save)
-          back <- Kyo.foreach(seeds)(s => repo.findById(s.id))
+          _    <- ZIO.foreachDiscard(seeds)(repo.save)
+          back <- ZIO.foreach(seeds)(s => repo.findById(s.id))
         yield assert(back == seeds.map(Some(_)))
       }
 
@@ -79,7 +80,7 @@ class ArtworkRepositoryContractSpec extends Test[Any]:
         )
         for
           repo  <- fresh
-          _     <- Kyo.foreachDiscard(List(draft, custDft, line0, line1))(repo.save)
+          _     <- ZIO.foreachDiscard(List(draft, custDft, line0, line1))(repo.save)
           d     <- repo.findByOwner(guest)
           c     <- repo.findByOwner(customer)
           l1    <- repo.findByOwner(ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-x"), 1))
@@ -123,12 +124,12 @@ class ArtworkRepositoryContractSpec extends Test[Any]:
       "staged uploads round-trip in every state and transfer mode, for every owner kind" in {
         for
           repo  <- fresh
-          _     <- Kyo.foreachDiscard(List(guest, customer, staff))(repo.insert)
-          back0 <- Kyo.foreach(List(guest, customer, staff))(u => repo.find(u.id))
+          _     <- ZIO.foreachDiscard(List(guest, customer, staff))(repo.insert)
+          back0 <- ZIO.foreach(List(guest, customer, staff))(u => repo.find(u.id))
           _     <- repo.transition(guest.id, receiving(0), receiving(2))
           _     <- repo.transition(customer.id, receiving(0), StagedUploadState.Received(content))
           _     <- repo.transition(staff.id, receiving(0), StagedUploadState.Claiming(content))
-          back1 <- Kyo.foreach(List(guest, customer, staff))(u => repo.find(u.id).map(_.map(_.state)))
+          back1 <- ZIO.foreach(List(guest, customer, staff))(u => repo.find(u.id).map(_.map(_.state)))
           none  <- repo.find(UploadId.unsafe("upl_" + "f" * 32))
         yield
           assert(back0 == List(Some(guest), Some(customer), Some(staff)))
@@ -184,7 +185,7 @@ class ArtworkRepositoryContractSpec extends Test[Any]:
         val guest2 = staged(4, guest.owner, t0.plusSeconds(30))
         for
           repo   <- fresh
-          _      <- Kyo.foreachDiscard(List(guest, guest2, customer, staff))(repo.insert)
+          _      <- ZIO.foreachDiscard(List(guest, guest2, customer, staff))(repo.insert)
           early  <- repo.countOpen(guest.owner, t0)
           later  <- repo.countOpen(guest.owner, t0.plusSeconds(30))
           gone   <- repo.countOpen(guest.owner, t0.plusSeconds(60))
@@ -199,9 +200,9 @@ class ArtworkRepositoryContractSpec extends Test[Any]:
         val to     = UploadOwner.Shopper(Shopper.Customer(CustomerId.unsafe("cust-7")))
         for
           repo  <- fresh
-          _     <- Kyo.foreachDiscard(List(guest, guest2, other, staff))(repo.insert)
+          _     <- ZIO.foreachDiscard(List(guest, guest2, other, staff))(repo.insert)
           moved <- repo.transferOwner(guest.owner, to)
-          back  <- Kyo.foreach(List(guest, guest2, other, staff))(u => repo.find(u.id))
+          back  <- ZIO.foreach(List(guest, guest2, other, staff))(u => repo.find(u.id))
         yield
           assert(moved == 2)
           assert(back.flatten.map(_.owner) == List(to, to, other.owner, staff.owner))
@@ -210,7 +211,7 @@ class ArtworkRepositoryContractSpec extends Test[Any]:
       "remove succeeds once; expired lists uploads at or past their expiry" in {
         for
           repo    <- fresh
-          _       <- Kyo.foreachDiscard(List(guest, customer, staff))(repo.insert)
+          _       <- ZIO.foreachDiscard(List(guest, customer, staff))(repo.insert)
           first   <- repo.remove(guest.id)
           second  <- repo.remove(guest.id)
           gone    <- repo.find(guest.id)

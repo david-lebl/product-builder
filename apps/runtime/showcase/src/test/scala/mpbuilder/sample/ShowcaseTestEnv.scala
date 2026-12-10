@@ -1,6 +1,6 @@
 package mpbuilder.sample
 
-import kyo.*
+import zio.*
 import mpbuilder.artwork.ArtworkService
 import mpbuilder.backoffice.BackofficeFacade
 import mpbuilder.catalog.CatalogService
@@ -16,8 +16,9 @@ import mpbuilder.pricing.memory.PricingMemory
 import mpbuilder.pricing.sample.{SampleAgreements, SampleCostSheets, SamplePricelist, SamplePromoCodes}
 import mpbuilder.shared.*
 import mpbuilder.storefront.StorefrontFacade
+import mpbuilder.testkit.ManualClock
 
-/** Provides showcase services to specs through Kyo's `Env` effect (`Env.get[StorefrontFacade]`, …). */
+/** Provides showcase services to specs through the ZIO environment (`ZIO.service[StorefrontFacade]`, …). */
 object ShowcaseTestEnv:
 
   type Services =
@@ -25,8 +26,8 @@ object ShowcaseTestEnv:
       CartService & CheckoutOptionsService & OrderService & ManufacturingService & BlobStorage & IdSequence &
       StorefrontFacade & BackofficeFacade
 
-  def services(rt: ShowcaseRuntime): TypeMap[Services] =
-    TypeMap(rt.eventBus, rt.catalog, rt.pricing, rt.customers)
+  def services(rt: ShowcaseRuntime): ZEnvironment[Services] =
+    ZEnvironment(rt.eventBus, rt.catalog, rt.pricing, rt.customers)
       .add(rt.identity)
       .add(rt.otpInbox)
       .add(rt.artwork)
@@ -42,41 +43,41 @@ object ShowcaseTestEnv:
   def catalogAndPricing(
       useSheetCzk: Boolean = true,
       capacityContext: DynamicPricingContext = DynamicPricingContext.default
-  ): TypeMap[CatalogService & PricingService] < Sync =
+  ): UIO[ZEnvironment[CatalogService & PricingService]] =
     for
       bus     <- EventBus.init
       pricing <- PricingMemory.service(
         bus,
-        capacityContext,
+        ZIO.succeed(capacityContext),
         pricelists = SamplePricelist.defaultPricelists(useSheetCzk).values.toList,
         agreements = SampleAgreements.all,
         promoCodes = SamplePromoCodes.all,
         costSheets = List(SampleCostSheets.costSheetUsd, SampleCostSheets.costSheetCzk)
       )
       catalog <- sampleCatalog
-    yield TypeMap(catalog, pricing)
+    yield ZEnvironment[CatalogService, PricingService](catalog, pricing)
 
-  private def sampleCatalog: CatalogService < Sync = CatalogMemory.service(SampleCatalog.catalog, SampleRules.ruleset)
+  private def sampleCatalog: UIO[CatalogService] = CatalogMemory.service(SampleCatalog.catalog, SampleRules.ruleset)
 
-  extension [A, S](v: A < S)
-    /** Runs `v` under a controlled clock pinned to `instant` (replaces ZIO's `TestClock.setTime`). */
-    def atTime(instant: java.time.Instant)(using Frame): A < (S & Async) =
-      Clock.withTimeControl(tc => tc.set(kyo.Instant.fromJava(instant)).andThen(v))
+  extension [R, E, A](v: ZIO[R, E, A])
+    /** Runs `v` with the wall clock pinned to `instant`. */
+    def atTime(instant: java.time.Instant): ZIO[R, E, A] =
+      ManualClock.run(instant)(_ => v)
 
-  extension [A, S](v: A < (Env[Services] & S))
+  extension [E, A](v: ZIO[Services & Scope, E, A])
     /** Runs the spec body against a fresh in-memory [[SampleShowcaseRuntime]]. */
     def provideRuntime(
         useSheetCzk: Boolean = true,
         seedSampleOrders: Boolean = true
-    )(using Frame): A < (S & Async) =
+    ): ZIO[Scope, E, A] =
       SampleShowcaseRuntime
         .make(useSheetCzk = useSheetCzk, seedSampleOrders = seedSampleOrders)
-        .map(rt => Env.runAll(services(rt))(v))
+        .flatMap(rt => v.provideSomeEnvironment[Scope](_ ++ services(rt)))
 
-  extension [A, S](v: A < (Env[CatalogService & PricingService] & S))
-    def provideCatalogAndPricing(env: TypeMap[CatalogService & PricingService] < Sync)(using Frame): A < (S & Sync) =
-      env.map(e => Env.runAll(e)(v))
+  extension [E, A](v: ZIO[CatalogService & PricingService & Scope, E, A])
+    def provideCatalogAndPricing(env: UIO[ZEnvironment[CatalogService & PricingService]]): ZIO[Scope, E, A] =
+      env.flatMap(e => v.provideSomeEnvironment[Scope](_ ++ e))
 
-  extension [A, S](v: A < (Env[CatalogService] & S))
-    def provideCatalog(using Frame): A < (S & Sync) =
-      sampleCatalog.map(c => Env.run(c)(v))
+  extension [E, A](v: ZIO[CatalogService & Scope, E, A])
+    def provideCatalog: ZIO[Scope, E, A] =
+      sampleCatalog.flatMap(c => v.provideSomeEnvironment[Scope](_.add(c)))

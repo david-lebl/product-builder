@@ -386,7 +386,7 @@ That weighs (0,0,0) — exactly like the `*` selector it replaces — so it beha
 
 **Cause:** Browsers send an `OPTIONS` preflight before every cross-origin JSON `POST`/`PUT`/`DELETE` and every request with an `Authorization` header. zio-http's `Middleware.cors` added CORS headers but did not answer the preflight; Tapir saw no `OPTIONS` endpoint and rejected it with 405. Plain `GET`s (catalog, showcases) skip the preflight, so curl and the first screen looked fine. The JVM E2E client never sends preflights either.
 
-**Solution (pre-Kyo):** CORS was handled by Tapir's `CORSInterceptor`. Since the Kyo rewrite it is kyo-http's server-wide CORS policy (`ApiHttpServer.serverConfig`), which answers preflights for every endpoint with 204. `PlatformE2ESpec` now asserts a 2xx preflight for storefront and admin endpoints. If you change CORS handling, verify with:
+**Solution:** CORS was first handled by Tapir's `CORSInterceptor`, then by kyo-http's server-wide policy; since the ZIO rewrite it is zio-http's `Middleware.cors` (`ApiHttpServer.cors`), which answers preflights for every endpoint with 204 (see also *CORS preflight answers 204 but without `Access-Control-Allow-Headers`* below). `PlatformE2ESpec` now asserts a 2xx preflight for storefront and admin endpoints. If you change CORS handling, verify with:
 
 ```bash
 curl -i -X OPTIONS localhost:8080/api/v1/storefront/builder/quote \
@@ -394,7 +394,7 @@ curl -i -X OPTIONS localhost:8080/api/v1/storefront/builder/quote \
   -H "Access-Control-Request-Headers: content-type,authorization"
 ```
 
-**Files:** `apps/server/prod/src/main/scala/mpbuilder/app/http/HttpServer.scala`, `apps/server/prod/src/test/scala/mpbuilder/app/PlatformE2ESpec.scala`
+**Files:** `apps/server/core/src/main/scala/mpbuilder/app/http/ApiHttpServer.scala`, `apps/server/dev/src/test/scala/mpbuilder/app/dev/PlatformE2ESpec.scala`
 
 ---
 
@@ -451,7 +451,7 @@ build enables `-Wvalue-discard`, which reports these sites — treat that warnin
 
 ---
 
-### `This method requires a ConcreteTag, but the type … has type parameters` (kyo-http `.error`)
+### `This method requires a ConcreteTag, but the type … has type parameters` (kyo-http `.error`, pre-ZIO)
 
 **Symptom:** Registering a generic error envelope on a kyo-http route (`route.error[NotFound[E]](HttpStatus.NotFound)`) fails to compile.
 
@@ -463,7 +463,7 @@ build enables `-Wvalue-discard`, which reports these sites — treat that warnin
 
 ---
 
-### `Method too large: …BackofficeRoutes.<init>` when compiling kyo-http routes
+### `Method too large: …BackofficeRoutes.<init>` when compiling kyo-http routes (pre-ZIO)
 
 **Symptom:** The backoffice route module type-checks but fails while emitting bytecode.
 
@@ -477,7 +477,7 @@ build enables `-Wvalue-discard`, which reports these sites — treat that warnin
 
 ### PostgreSQL tests: `Connect to 127.0.0.1:<port> failed … Connection refused` (Colima / Docker VM)
 
-**Symptom:** The kyo-pod container starts and is healthy, but every connection to its mapped port is refused.
+**Symptom:** The test PostgreSQL container starts and is healthy, but every connection to its mapped port is refused.
 
 **Cause:** The Docker VM (seen with Colima/Lima) stopped forwarding newly published ports to the host — even `docker run -p 5432 postgres` is unreachable. Not a code problem.
 
@@ -587,3 +587,124 @@ branches return different element types (e.g. `button` vs `UI.empty`).
 **Solution:** Wrap varargs as `UI.fragment(children*)`, and ascribe the branches as `: UI`.
 
 **Files:** `ui/kit/src/main/scala/mpbuilder/ui/kit/components/LoadingIndicators.scala`, `ui/storefront/src/main/scala/mpbuilder/ui/storefront/ProductDetailView.scala`
+
+---
+
+### Upload parts take seconds per MiB on the server (zio-http `inStream[Byte]`)
+
+**Symptom:** Multi-part uploads over HTTP are very slow (a 16 MiB file took ~37 s against `LocalFileBlobStorage`); a
+thread dump shows a `zio-default-blocking` thread busy in `FiberRuntime.runLoop`.
+
+**Cause:** zio-http's Endpoint API validates a streamed body element by element (`ZPipeline.mapZIO(validate)` in
+`BodyCodec.Multiple`). For `inStream[Byte]` that is one effect per byte and one-byte chunks downstream, so a sink
+writing per chunk makes one blocking write per byte.
+
+**Solution:** Declare binary bodies as `.inStream[Chunk[Byte]](using octets, summon)` (`ApiServer.octets`: an
+`application/octet-stream` codec whose decoder groups the body into its network chunks) and flatten them in
+`ApiServer.consumingBody`. Never use `inStream[Byte]`.
+
+**Files:** `modules/api-kernel/src/main/scala-jvm/mpbuilder/api/server/ApiServer.scala`, `modules/{storefront,backoffice}/02-i-http/…/*Routes.scala`
+
+---
+
+### A plain zio-http route answers `500` for a malformed path segment
+
+**Symptom:** `GET /api/v1/admin/production-outputs/<id>/files/NoSuchRole` (or a design-asset download with an invalid
+id) answers `500` with an empty body, and the server logs `Unhandled exception in request handler …
+RuntimeException: unknown value 'NoSuchRole'`.
+
+**Cause:** On `Endpoint` routes a failing path codec becomes a `400`; on plain `Routes(Method.GET / … -> handler …)`
+zio-http turns it into a defect.
+
+**Solution:** Plain routes capture path segments as `PathCodec.string(name)` and decode them in the handler with
+`ApiServer.pathSegment(codec, raw)`, which answers `400`. Prefer `Endpoint` routes; plain routes are only for
+streamed downloads with per-file headers.
+
+**Files:** `modules/api-kernel/src/main/scala-jvm/mpbuilder/api/server/ApiServer.scala`, `modules/{storefront,backoffice}/02-i-http/…/*Routes.scala`
+
+---
+
+### CORS preflight answers 204 but without `Access-Control-Allow-Headers`
+
+**Symptom:** Cross-origin requests with `Authorization` or `X-Order-Key` fail in the browser; the preflight returns
+2xx with `Access-Control-Allow-Origin` but no allowed headers.
+
+**Cause:** zio-http's `Middleware.cors` answers with the intersection of the requested and the configured headers,
+compared case-sensitively. Browsers send `Access-Control-Request-Headers` lowercased (`content-type,authorization`).
+
+**Solution:** `ApiHttpServer.cors` lists every allowed header in canonical and lowercase spelling.
+`PlatformE2ESpec` checks the preflight with lowercase header names.
+
+**Files:** `apps/server/core/src/main/scala/mpbuilder/app/http/ApiHttpServer.scala`
+
+---
+
+### A ZIO effect silently never runs (nested in `map`, or used as a Kyo value)
+
+**Symptom:** A write, notification or check simply doesn't happen; no error, no warning.
+
+**Cause:** `io.map(x => otherIO)` compiles to `ZIO[…, ZIO[…]]`: the inner effect is a returned value and never runs.
+In the Kyo UI, a facade call (a `ZIO`) used where a Kyo computation is expected is lifted as a plain value and
+never runs either.
+
+**Solution:** Use `flatMap` in ZIO code; wrap every facade call in the UI in `ZIOs.get(…)`. To scan a module, write
+`-Vprint:typer` to `out/scalac-extra` (every module's `scalacOptions` reads it through a `Task.Input`), compile, search
+the output for `ZIO[…, ZIO[` (nesting) or `Kyo.lift[zio.ZIO` / `<.lift[zio.ZIO` (lifting), then delete the file.
+(Mill's `Task.env` can't be used for this: it reads the Mill daemon's environment, not the shell's.)
+
+**Files:** `build.mill` (`scalacExtra`)
+
+---
+
+### ZIO Test: `No tests were executed` for a new spec
+
+**Symptom:** A `ZSpec` compiles, but `./mill <module>.test` runs none of its tests.
+
+**Cause:** The ZIO Test sbt framework discovers only `object`s.
+
+**Solution:** Declare specs as `object XSpec extends ZSpec`, never `class`.
+
+**Files:** `modules/testkit/src/main/scala/mpbuilder/testkit/ZSpec.scala`
+
+---
+
+### zio-schema JSON: an enum with constructor parameters round-trips wrongly
+
+**Symptom:** A Scala 3 enum whose cases are all singletons but which takes constructor parameters
+(`enum OrderPriority(val rank: Int)`) encodes as an object (`{"Rush": {}}`) but fails to decode it (expects a string).
+
+**Cause:** zio-schema-json's derived codec treats such enums inconsistently between encoder and decoder.
+
+**Solution:** Give them an explicit `JsonSupport.enumByName("OrderPriority", OrderPriority.values)` schema (plain case
+name strings). Related: in recursive error ADTs carrying a `NonEmptyChunk[Self]`, declare the `NonEmptyChunk` given
+*before* the enum's own given, or derivation fails with a forward-reference error.
+
+**Files:** `modules/json/src/main/scala/mpbuilder/json/JsonSupport.scala`, `modules/json/src/main/scala/mpbuilder/json/{Catalog,Pricing}Codecs.scala`
+
+---
+
+### Magnum: a regex in SQL matches the wrong thing (`'\s+'`)
+
+**Symptom:** A PostgreSQL regex like `regexp_replace(col, '\s+', ' ')` written inside `sql"…"` behaves as if the
+backslash were missing.
+
+**Cause:** Magnum's `sql` interpolator processes escape sequences like a standard `s""` string.
+
+**Solution:** Double the backslash in Scala source (`'\\s+'`).
+
+**Files:** `modules/*/02-o-db/…`
+
+---
+
+### Testcontainers: `Could not find a valid Docker environment` (colima)
+
+**Symptom:** PostgreSQL-backed test suites fail at start-up although `docker ps` works in the shell.
+
+**Cause:** colima (and other non-default Docker contexts) expose the socket somewhere other than
+`/var/run/docker.sock`; the forked test JVM doesn't know the active Docker context.
+
+**Solution:** `build.mill`'s `dockerTestEnv` reads the active context's endpoint (`docker context inspect`) and passes
+it to backend test JVMs as `DOCKER_HOST` (+ `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE` for Ryuk). An explicit
+`DOCKER_HOST` or `TEST_DATABASE_URL` takes precedence.
+
+**Files:** `build.mill`, `platform/src/test/scala/mpbuilder/platform/PostgresTestSupport.scala`

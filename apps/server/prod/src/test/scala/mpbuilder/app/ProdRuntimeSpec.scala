@@ -1,7 +1,7 @@
 package mpbuilder.app
 
-import kyo.*
-import kyo.test.*
+import zio.*
+import mpbuilder.testkit.ZSpec
 import mpbuilder.app.http.HttpConfig
 import mpbuilder.notifications.templates.BrandingSettings
 import mpbuilder.catalog.*
@@ -13,7 +13,7 @@ import mpbuilder.storefront.StorefrontTranslators
 import java.nio.file.Files
 
 /** Verifies the production composition root: seeds ONLY catalog & pricing when empty, never demo users/orders. */
-class ProdRuntimeSpec extends Test[Any]:
+object ProdRuntimeSpec extends ZSpec:
 
   "PostgresRuntime.prod" - {
     "bootstraps catalog and pricing on an empty DB without seeding demo users or staff credentials".timeout(
@@ -21,7 +21,7 @@ class ProdRuntimeSpec extends Test[Any]:
     ) in {
       for
         dbCfg   <- PostgresTestSupport.freshDatabaseConfig
-        blobDir <- Sync.defer(Files.createTempDirectory("prod-blobs-"))
+        blobDir <- ZIO.succeed(Files.createTempDirectory("prod-blobs-"))
         cfg = ProdConfig(
           http = HttpConfig(host = "127.0.0.1", port = 0),
           db = dbCfg,
@@ -29,7 +29,7 @@ class ProdRuntimeSpec extends Test[Any]:
           mail = MailConfig(ProdMailMode.Log),
           branding = BrandingSettings()
         )
-        _ <- Scope.run {
+        _ <- ZIO.scoped {
           for
             rt  <- PostgresRuntime.prod(cfg)
             cat <- rt.storefront.getCatalog

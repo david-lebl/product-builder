@@ -1,13 +1,14 @@
 package mpbuilder.platform
 
-import kyo.*
-import kyo.test.*
+import zio.*
+import mpbuilder.testkit.ZSpec
+import com.augustnagro.magnum.*
 import mpbuilder.platform.db.*
 
-class PlatformSpec extends Test[Any]:
+object PlatformSpec extends ZSpec:
 
   "platform" - {
-    "PostgreSQL (kyo-sql)" - {
+    "PostgreSQL (Magnum / JDBC)" - {
       "platform migrations create a restart-safe id sequence starting at 10000" in {
         for
           db <- PostgresTestSupport.database(Nil)
@@ -23,14 +24,15 @@ class PlatformSpec extends Test[Any]:
         for
           db      <- PostgresTestSupport.database(Nil)
           _       <- Migrations.run(db, List(Migrations.platform))
-          applied <- db.run(sql"SELECT count(*) FROM platform.schema_migrations".as[Long].run.map(_.head))
+          applied <- db.run(sql"SELECT count(*) FROM platform.schema_migrations".query[Long].run().head)
         yield assert(applied == 1L)
       }
 
-      "DbConfig turns legacy JDBC URLs into kyo-sql URLs with credentials" in {
+      "DbConfig accepts postgresql:// and jdbc: URLs, taking credentials from the URL when present" in {
         val cfg = DbConfig("jdbc:postgresql://localhost:5432/printcraft", "user", "p@ss", 4)
-        assert(cfg.connectionUrl == "postgresql://user:p%40ss@localhost:5432/printcraft")
-        assert(DbConfig("postgresql://a:b@h:1/d", "x", "y").connectionUrl == "postgresql://a:b@h:1/d")
+        assert(cfg.jdbc == ("jdbc:postgresql://localhost:5432/printcraft", "user", "p@ss"))
+        assert(DbConfig("postgresql://a:b%40c@h:1/d", "x", "y").jdbc == ("jdbc:postgresql://h:1/d", "a", "b@c"))
+        assert(!cfg.toString.contains("p@ss"))
       }
     }
   }

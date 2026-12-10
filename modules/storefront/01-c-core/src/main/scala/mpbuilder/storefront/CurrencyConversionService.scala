@@ -1,6 +1,6 @@
 package mpbuilder.storefront
 
-import kyo.*
+import zio.*
 import mpbuilder.pricing.*
 import mpbuilder.shared.*
 import java.math.MathContext
@@ -12,7 +12,7 @@ import java.math.MathContext
   */
 trait ExchangeRateProvider:
   /** Returns the multiplier converting 1 unit of `from` into `to`. */
-  def rate(from: Currency, to: Currency): BigDecimal < (Async & Abort[StorefrontError])
+  def rate(from: Currency, to: Currency): IO[StorefrontError, BigDecimal]
 
 object ExchangeRateProvider:
   /** Default hardcoded exchange rate: 1 EUR = 25.00 CZK. */
@@ -24,29 +24,29 @@ object ExchangeRateProvider:
       private val eurPerCzk: BigDecimal =
         BigDecimal(BigDecimal(1).bigDecimal.divide(czkPerEur.bigDecimal, MathContext.DECIMAL128))
 
-      override def rate(from: Currency, to: Currency): BigDecimal < (Async & Abort[StorefrontError]) =
+      override def rate(from: Currency, to: Currency): IO[StorefrontError, BigDecimal] =
         (from, to) match
-          case (a, b) if a == b             => BigDecimal(1)
-          case (Currency.CZK, Currency.EUR) => eurPerCzk
-          case (Currency.EUR, Currency.CZK) => czkPerEur
-          case _                            => Abort.fail(StorefrontError.UnsupportedCurrencyConversion(from, to))
+          case (a, b) if a == b             => ZIO.succeed(BigDecimal(1))
+          case (Currency.CZK, Currency.EUR) => ZIO.succeed(eurPerCzk)
+          case (Currency.EUR, Currency.CZK) => ZIO.succeed(czkPerEur)
+          case _                            => ZIO.fail(StorefrontError.UnsupportedCurrencyConversion(from, to))
 
 /** Storefront-layer currency conversion service backed by an `ExchangeRateProvider` adapter. */
 final class CurrencyConversionService(provider: ExchangeRateProvider):
 
-  def getExchangeRate(from: Currency, to: Currency): ExchangeRateQuote < (Async & Abort[StorefrontError]) =
+  def getExchangeRate(from: Currency, to: Currency): IO[StorefrontError, ExchangeRateQuote] =
     provider.rate(from, to).map(r => ExchangeRateQuote(from, to, r))
 
-  def convertMoney(amount: Money, from: Currency, to: Currency): Price < (Async & Abort[StorefrontError]) =
-    if from == to then Price(amount.rounded, to)
+  def convertMoney(amount: Money, from: Currency, to: Currency): IO[StorefrontError, Price] =
+    if from == to then ZIO.succeed(Price(amount.rounded, to))
     else provider.rate(from, to).map(r => Price((amount * r).rounded, to))
 
   def convertQuoteResult(
       result: ProductBuilderQuoteResult,
       targetCurrency: Currency
-  ): ProductBuilderQuoteResult < (Async & Abort[StorefrontError]) =
+  ): IO[StorefrontError, ProductBuilderQuoteResult] =
     val sourceCurrency = result.pricing.effectiveQuote.currency
-    if sourceCurrency == targetCurrency then result
+    if sourceCurrency == targetCurrency then ZIO.succeed(result)
     else
       provider.rate(sourceCurrency, targetCurrency).map { rate =>
         def conv(m: Money): Money = (m * rate).rounded
@@ -101,8 +101,8 @@ final class CurrencyConversionService(provider: ExchangeRateProvider):
   def convertPriceMatrix(
       matrix: PriceMatrix,
       targetCurrency: Currency
-  ): PriceMatrix < (Async & Abort[StorefrontError]) =
-    if matrix.currency == targetCurrency then matrix
+  ): IO[StorefrontError, PriceMatrix] =
+    if matrix.currency == targetCurrency then ZIO.succeed(matrix)
     else
       provider.rate(matrix.currency, targetCurrency).map { rate =>
         def conv(m: Money): Money = (m * rate).rounded

@@ -1,65 +1,60 @@
 package mpbuilder.app.http
 
-import kyo.*
 import mpbuilder.api.ApiKernelCodecs.given
 import mpbuilder.api.{ApiConventions, HealthStatus}
+import mpbuilder.api.server.ApiServer.doc
 import mpbuilder.artwork.StagingArea
 import mpbuilder.design.{DesignAssetArea, ProductionArea}
 import mpbuilder.shared.*
+import zio.*
+import zio.http.*
+import zio.http.endpoint.Endpoint
 
 /** Health/readiness probes, artwork blob downloads and the Swagger UI page. */
 final class SystemRoutes(
     blobs: BlobStorage,
     storageLabel: String,
     version: String,
-    readiness: => Unit < (Async & Abort[String])
+    readiness: => IO[String, Unit]
 ):
   private def status(s: String) = HealthStatus(s, storageLabel, version)
 
-  val handlers: Seq[HttpHandler[?, ?, ?]] = Seq(
-    HttpRoute
-      .getRaw("healthz")
-      .response(_.bodyJson[HealthStatus])
-      .metadata(_.tag("System").summary("Liveness probe"))
-      .handler(_ => HttpResponse.ok(status("ok"))),
-    HttpRoute
-      .getRaw("readyz")
-      .response(_.bodyJson[HealthStatus])
-      .metadata(_.tag("System").summary("Readiness probe (database reachable)"))
-      .handler { _ =>
-        Abort.run[String](readiness).map {
-          case Result.Success(_) => HttpResponse.ok(status("ready"))
-          case _                 => HttpResponse.halt(HttpResponse.serviceUnavailable)
-        }
-      },
+  private val healthz =
+    Endpoint(Method.GET / "healthz").out[HealthStatus].doc("System", "Liveness probe")
+
+  private val readyz =
+    Endpoint(Method.GET / "readyz")
+      .out[HealthStatus]
+      .outError[HealthStatus](Status.ServiceUnavailable)
+      .doc("System", "Readiness probe (database reachable)")
+
+  def endpoints: List[Endpoint[?, ?, ?, ?, ?]] = List(healthz, readyz)
+
+  val routes: Routes[Any, Response] = Routes(
+    healthz.implement(_ => ZIO.succeed(status("ok"))),
+    readyz.implement(_ => readiness.mapBoth(_ => status("unavailable"), _ => status("ready"))),
     // `GET /api/v1/blobs/<storage key…>` (`BlobPaths.download`) streams a stored file straight from the store —
     // never staged uploads (`staging/`), private Design Studio photo originals (`designs/`), or backoffice-only
     // manufacturing PDFs (`production/`), which require authenticated BFF download endpoints.
-    HttpRoute
-      .getRaw("api" / ApiConventions.apiVersion / "blobs" / HttpPath.Rest("key"))
-      .response(_.bodyStream)
-      .metadata(_.tag("System").summary("Download a stored artwork file"))
-      .handler { req =>
-        BlobKey(req.fields.key).filterOrElse(
-          k => !StagingArea.contains(k) && !DesignAssetArea.contains(k) && !ProductionArea.contains(k),
-          ()
-        ) match
-          case Left(_)    => HttpResponse.halt(HttpResponse.notFound)
-          case Right(key) =>
-            Abort.run[BlobError](blobs.open(key)).map {
-              case Result.Success(Some(content)) => SystemRoutes.serve(content)
-              case Result.Success(None)          => HttpResponse.halt(HttpResponse.notFound)
-              case other                         =>
-                Log
-                  .warn(s"Blob download of '${key.value}' failed: $other")
-                  .andThen(HttpResponse.halt(HttpResponse.serviceUnavailable))
+    Method.GET / "api" / ApiConventions.apiVersion / "blobs" / trailing -> handler { (path: Path, _: Request) =>
+      BlobKey(path.segments.mkString("/")).filterOrElse(
+        k => !StagingArea.contains(k) && !DesignAssetArea.contains(k) && !ProductionArea.contains(k),
+        ()
+      ) match
+        case Left(_)    => ZIO.succeed(Response.notFound)
+        case Right(key) =>
+          blobs
+            .open(key)
+            .map {
+              case Some(content) => SystemRoutes.serve(content)
+              case None          => Response.notFound
             }
-      },
-    HttpRoute
-      .getRaw("docs")
-      .response(_.bodyText)
-      .metadata(_.tag("System").summary("Swagger UI"))
-      .handler(_ => HttpResponse.ok(SystemRoutes.swaggerUi).setHeader("Content-Type", "text/html; charset=utf-8"))
+            .catchAll(e =>
+              ZIO
+                .logWarning(s"Blob download of '${key.value}' failed: ${e.message}")
+                .as(Response.status(Status.ServiceUnavailable))
+            )
+    }
   )
 
 object SystemRoutes:
@@ -69,20 +64,18 @@ object SystemRoutes:
 
   /** The streaming response for a stored object: its stored type (verified when it was ingested), inline only for
     * [[FileFormat.inlineSafe]] types and as an attachment otherwise (SVG included), never sniffable, sandboxed.
-    *
-    * kyo-http frames streamed bodies with `Transfer-Encoding: chunked`, which rules out a `Content-Length` header.
     */
-  def serve(content: BlobContent)(using Frame): HttpResponse["body" ~ Stream[Span[Byte], Async]] =
+  def serve(content: BlobContent): Response =
     val (contentType, disposition) = servingHeaders(content.info)
-    val base                       = HttpResponse.ok
-      .addField("body", bodyOf(content))
-      .setHeader("Content-Type", contentType)
-      .setHeader("Content-Disposition", disposition)
-      .setHeader("X-Content-Type-Options", "nosniff")
-      .setHeader("Cross-Origin-Resource-Policy", "cross-origin")
-      .cacheControl("private, max-age=3600")
+    val base                       = mpbuilder.api.server.ApiServer.download(
+      content,
+      "Content-Disposition"          -> disposition,
+      "X-Content-Type-Options"       -> "nosniff",
+      "Cross-Origin-Resource-Policy" -> "cross-origin",
+      "Cache-Control"                -> "private, max-age=3600"
+    )
     // A sandbox CSP breaks the browsers' built-in PDF viewers; every other type gets it.
-    if contentType == FileFormat.Pdf.mimeType then base else base.setHeader("Content-Security-Policy", BlobCsp)
+    if contentType == FileFormat.Pdf.mimeType then base else base.addHeader("Content-Security-Policy", BlobCsp)
 
   /** `Content-Type` and `Content-Disposition` for a stored object; the file name is the key's last segment. */
   def servingHeaders(info: BlobInfo): (String, String) =
@@ -90,17 +83,20 @@ object SystemRoutes:
     val fileName = info.key.fileName.replaceAll("[^A-Za-z0-9._-]", "_")
     (info.contentType.value, s"""${if inline then "inline" else "attachment"}; filename="$fileName"""")
 
-  /** The object's bytes; a store failure mid-transfer can no longer change the status, so it ends the response
-    * (logged by the server) and the client sees a truncated body.
-    */
-  private def bodyOf(content: BlobContent)(using Frame): Stream[Span[Byte], Async] =
-    Stream(
-      Abort.recoverOrThrow[Unit, BlobError, Nothing, Emit[Chunk[Span[Byte]]] & Async](e =>
-        throw new java.io.IOException(s"Reading '${content.info.key.value}' failed: ${e.message}")
-      )(content.body.emit)
+  /** `/openapi.json` (the document generated from the endpoints) and the Swagger UI page at `/docs`. */
+  def docs(openApiJson: String): Routes[Any, Response] = Routes(
+    Method.GET / "openapi.json" -> handler(Response.json(openApiJson)),
+    Method.GET / "docs"         -> handler(
+      Response(
+        headers = Headers(
+          Header.ContentType(zio.http.MediaType.text.html, charset = Some(java.nio.charset.StandardCharsets.UTF_8))
+        ),
+        body = Body.fromString(swaggerUi)
+      )
     )
+  )
 
-  /** Swagger UI (from a CDN) rendering the OpenAPI document kyo-http generates from the routes. */
+  /** Swagger UI (from a CDN) rendering the OpenAPI document generated from the endpoints. */
   val swaggerUi: String =
     """<!doctype html>
       |<html lang="en">

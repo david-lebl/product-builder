@@ -8,7 +8,7 @@ import mpbuilder.identity.*
 import mpbuilder.ordering.*
 import mpbuilder.pricing.*
 import mpbuilder.shared.*
-import kyo.*
+import zio.*
 
 /** Role-based Backoffice / Admin BFF orchestrating all bounded contexts via public APIs only.
   *
@@ -22,83 +22,83 @@ import kyo.*
 trait BackofficeFacade:
 
   // ── 1. Staff Authentication ────────────────────────────────────────────────
-  def loginStaff(email: EmailAddress, rawPassword: NonEmptyString): StaffAuthResult < (Async & Abort[BackofficeError])
-  def validateStaffSession(token: SessionToken): StaffAuthResult < (Async & Abort[BackofficeError])
-  def logoutStaff(token: SessionToken): Unit < Async
+  def loginStaff(email: EmailAddress, rawPassword: NonEmptyString): IO[BackofficeError, StaffAuthResult]
+  def validateStaffSession(token: SessionToken): IO[BackofficeError, StaffAuthResult]
+  def logoutStaff(token: SessionToken): UIO[Unit]
 
   // ── 2. Dashboard Summary ───────────────────────────────────────────────────
-  def getDashboardSummary(token: SessionToken): BackofficeDashboardSummary < (Async & Abort[BackofficeError])
+  def getDashboardSummary(token: SessionToken): IO[BackofficeError, BackofficeDashboardSummary]
 
   // ── 3. Order Intake & Manual Lifecycle ─────────────────────────────────────
   def listOrders(
       token: SessionToken,
       filter: OrderFilter = OrderFilter()
-  ): List[OrderView] < (Async & Abort[BackofficeError])
-  def getOrder(token: SessionToken, orderId: OrderId): OrderView < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, List[OrderView]]
+  def getOrder(token: SessionToken, orderId: OrderId): IO[BackofficeError, OrderView]
   def acceptOrder(
       token: SessionToken,
       orderId: OrderId,
       note: Option[NonEmptyString] = None
-  ): OrderView < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, OrderView]
   def putOrderOnHold(
       token: SessionToken,
       orderId: OrderId,
       reason: NonEmptyString
-  ): OrderView < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, OrderView]
   def resumeOrderFromHold(
       token: SessionToken,
       orderId: OrderId,
       note: Option[NonEmptyString] = None
-  ): OrderView < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, OrderView]
   def advanceOrderStage(
       token: SessionToken,
       orderId: OrderId,
       target: OrderStatus,
       note: Option[NonEmptyString] = None
-  ): OrderView < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, OrderView]
   def confirmOrderPayment(
       token: SessionToken,
       orderId: OrderId,
       note: Option[NonEmptyString] = None
-  ): OrderView < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, OrderView]
   def markOrderPaymentStatus(
       token: SessionToken,
       orderId: OrderId,
       status: PaymentStatus,
       note: Option[NonEmptyString] = None
-  ): OrderView < (Async & Abort[BackofficeError])
-  def editOrderLine(token: SessionToken, cmd: EditOrderLineCmd): OrderView < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, OrderView]
+  def editOrderLine(token: SessionToken, cmd: EditOrderLineCmd): IO[BackofficeError, OrderView]
   def cancelOrder(
       token: SessionToken,
       orderId: OrderId,
       reason: NonEmptyString
-  ): OrderView < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, OrderView]
   def addOrderInternalNote(
       token: SessionToken,
       orderId: OrderId,
       text: NonEmptyString
-  ): OrderView < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, OrderView]
 
   // ── 4. Artwork Review ──────────────────────────────────────────────────────
   def listOrderArtwork(
       token: SessionToken,
       orderId: OrderId
-  ): List[ArtworkSubmissionView] < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, List[ArtworkSubmissionView]]
   def approveArtwork(
       token: SessionToken,
       artworkId: ArtworkId,
       overrideFailures: Boolean = false
-  ): ArtworkSubmissionView < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, ArtworkSubmissionView]
   def requestArtworkChanges(
       token: SessionToken,
       artworkId: ArtworkId,
       notes: NonEmptyString
-  ): ArtworkSubmissionView < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, ArtworkSubmissionView]
   def rejectArtwork(
       token: SessionToken,
       artworkId: ArtworkId,
       reason: NonEmptyString
-  ): ArtworkSubmissionView < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, ArtworkSubmissionView]
 
   /** Stages an upload owned by the calling staff member (staff file limits) and says where to send its bytes. */
   def beginUpload(
@@ -106,7 +106,7 @@ trait BackofficeFacade:
       purpose: UploadPurpose,
       fileName: NonEmptyString,
       size: ByteSize
-  ): UploadTicket < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, UploadTicket]
 
   /** Receives `part` of one of the calling staff member's staged uploads (see `ArtworkService.receiveUpload`). */
   def receiveUpload(
@@ -114,7 +114,7 @@ trait BackofficeFacade:
       uploadId: UploadId,
       part: PartNumber,
       body: ByteStream
-  ): UploadProgress < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, UploadProgress]
 
   /** Claims `payload.file`'s staged uploads (the caller's) as a corrected revision. */
   def uploadStaffArtworkRevision(
@@ -122,7 +122,7 @@ trait BackofficeFacade:
       orderId: OrderId,
       artworkId: ArtworkId,
       payload: StaffArtworkUploadPayload
-  ): ArtworkSubmissionView < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, ArtworkSubmissionView]
 
   /** Claims `payload.file`'s staged uploads (the caller's) for an order line (a new revision when it has artwork). */
   def uploadStaffOrderLineArtwork(
@@ -131,171 +131,171 @@ trait BackofficeFacade:
       lineIndex: Int,
       componentKey: ComponentKey,
       payload: StaffArtworkUploadPayload
-  ): ArtworkSubmissionView < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, ArtworkSubmissionView]
   def rerunArtworkPreflight(
       token: SessionToken,
       orderId: OrderId,
       artworkId: ArtworkId
-  ): ArtworkSubmissionView < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, ArtworkSubmissionView]
 
   // ── 4b. Manufacturing PDFs (Design Studio → Multi-RIP, Backoffice-Only) ────
-  def listProductionProfiles(token: SessionToken): List[ProductionProfile] < (Async & Abort[BackofficeError])
+  def listProductionProfiles(token: SessionToken): IO[BackofficeError, List[ProductionProfile]]
   def listOrderDesignSnapshots(
       token: SessionToken,
       orderId: OrderId
-  ): List[DesignSnapshot] < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, List[DesignSnapshot]]
   def listOrderProductionOutputs(
       token: SessionToken,
       orderId: OrderId
-  ): List[ProductionOutput] < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, List[ProductionOutput]]
   def generateProductionPdf(
       token: SessionToken,
       orderId: OrderId,
       snapshotId: DesignSnapshotId,
       profileId: ProductionProfileId
-  ): ProductionOutput < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, ProductionOutput]
   def downloadProductionFile(
       token: SessionToken,
       outputId: ProductionOutputId,
       role: ProductionFileRole
-  ): (ProductionFile, BlobContent) < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, (ProductionFile, BlobContent)]
 
   // ── 5. Catalog Management ──────────────────────────────────────────────────
-  def getCatalog(token: SessionToken): ProductCatalog < (Async & Abort[BackofficeError])
-  def getRuleset(token: SessionToken): CompatibilityRuleset < (Async & Abort[BackofficeError])
-  def upsertCategory(token: SessionToken, category: ProductCategory): ProductCatalog < (Async & Abort[BackofficeError])
-  def deleteCategory(token: SessionToken, id: CategoryId): ProductCatalog < (Async & Abort[BackofficeError])
-  def upsertMaterial(token: SessionToken, material: Material): ProductCatalog < (Async & Abort[BackofficeError])
-  def deleteMaterial(token: SessionToken, id: MaterialId): ProductCatalog < (Async & Abort[BackofficeError])
-  def upsertFinish(token: SessionToken, finish: Finish): ProductCatalog < (Async & Abort[BackofficeError])
-  def deleteFinish(token: SessionToken, id: FinishId): ProductCatalog < (Async & Abort[BackofficeError])
+  def getCatalog(token: SessionToken): IO[BackofficeError, ProductCatalog]
+  def getRuleset(token: SessionToken): IO[BackofficeError, CompatibilityRuleset]
+  def upsertCategory(token: SessionToken, category: ProductCategory): IO[BackofficeError, ProductCatalog]
+  def deleteCategory(token: SessionToken, id: CategoryId): IO[BackofficeError, ProductCatalog]
+  def upsertMaterial(token: SessionToken, material: Material): IO[BackofficeError, ProductCatalog]
+  def deleteMaterial(token: SessionToken, id: MaterialId): IO[BackofficeError, ProductCatalog]
+  def upsertFinish(token: SessionToken, finish: Finish): IO[BackofficeError, ProductCatalog]
+  def deleteFinish(token: SessionToken, id: FinishId): IO[BackofficeError, ProductCatalog]
   def upsertPrintingMethod(
       token: SessionToken,
       method: PrintingMethod
-  ): ProductCatalog < (Async & Abort[BackofficeError])
-  def deletePrintingMethod(token: SessionToken, id: PrintingMethodId): ProductCatalog < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, ProductCatalog]
+  def deletePrintingMethod(token: SessionToken, id: PrintingMethodId): IO[BackofficeError, ProductCatalog]
   def upsertShowcaseListing(
       token: SessionToken,
       listing: ShowcaseListing
-  ): ProductCatalog < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, ProductCatalog]
   def deleteShowcaseListing(
       token: SessionToken,
       categoryId: CategoryId
-  ): ProductCatalog < (Async & Abort[BackofficeError])
-  def upsertRule(token: SessionToken, rule: CompatibilityRule): CompatibilityRuleset < (Async & Abort[BackofficeError])
-  def deleteRule(token: SessionToken, id: RuleId): CompatibilityRuleset < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, ProductCatalog]
+  def upsertRule(token: SessionToken, rule: CompatibilityRule): IO[BackofficeError, CompatibilityRuleset]
+  def deleteRule(token: SessionToken, id: RuleId): IO[BackofficeError, CompatibilityRuleset]
 
   // ── 6. Pricing, Agreements, Promos & Margin Simulation ─────────────────────
-  def listPricelists(token: SessionToken): List[Pricelist] < (Async & Abort[BackofficeError])
-  def savePricelist(token: SessionToken, pricelist: Pricelist): Pricelist < (Async & Abort[BackofficeError])
-  def listAgreements(token: SessionToken): List[CustomerPriceAgreement] < (Async & Abort[BackofficeError])
+  def listPricelists(token: SessionToken): IO[BackofficeError, List[Pricelist]]
+  def savePricelist(token: SessionToken, pricelist: Pricelist): IO[BackofficeError, Pricelist]
+  def listAgreements(token: SessionToken): IO[BackofficeError, List[CustomerPriceAgreement]]
   def saveAgreement(
       token: SessionToken,
       agreement: CustomerPriceAgreement
-  ): CustomerPriceAgreement < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, CustomerPriceAgreement]
   def deleteAgreement(
       token: SessionToken,
       target: AgreementTarget,
       currency: Currency
-  ): Unit < (Async & Abort[BackofficeError])
-  def listPromoCodes(token: SessionToken): List[PromoCode] < (Async & Abort[BackofficeError])
-  def savePromoCode(token: SessionToken, promo: PromoCode): PromoCode < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, Unit]
+  def listPromoCodes(token: SessionToken): IO[BackofficeError, List[PromoCode]]
+  def savePromoCode(token: SessionToken, promo: PromoCode): IO[BackofficeError, PromoCode]
   def setPromoCodeActive(
       token: SessionToken,
       id: DiscountCodeId,
       active: Boolean
-  ): PromoCode < (Async & Abort[BackofficeError])
-  def deletePromoCode(token: SessionToken, id: DiscountCodeId): Unit < (Async & Abort[BackofficeError])
-  def listCostSheets(token: SessionToken): List[ProductionCostSheet] < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, PromoCode]
+  def deletePromoCode(token: SessionToken, id: DiscountCodeId): IO[BackofficeError, Unit]
+  def listCostSheets(token: SessionToken): IO[BackofficeError, List[ProductionCostSheet]]
   def saveCostSheet(
       token: SessionToken,
       sheet: ProductionCostSheet
-  ): ProductionCostSheet < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, ProductionCostSheet]
   def simulateMargin(
       token: SessionToken,
       cmd: MarginSimulationCmd
-  ): MarginSimulationResult < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, MarginSimulationResult]
 
   // ── 7. Customer Management ─────────────────────────────────────────────────
   def listCustomers(
       token: SessionToken,
       filter: CustomerFilter = CustomerFilter()
-  ): List[CustomerView] < (Async & Abort[BackofficeError])
-  def getCustomerDetail(token: SessionToken, id: CustomerId): CustomerDetailView < (Async & Abort[BackofficeError])
-  def registerCustomer(token: SessionToken, cmd: RegisterCustomerCmd): CustomerView < (Async & Abort[BackofficeError])
-  def approveCustomer(token: SessionToken, id: CustomerId): CustomerView < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, List[CustomerView]]
+  def getCustomerDetail(token: SessionToken, id: CustomerId): IO[BackofficeError, CustomerDetailView]
+  def registerCustomer(token: SessionToken, cmd: RegisterCustomerCmd): IO[BackofficeError, CustomerView]
+  def approveCustomer(token: SessionToken, id: CustomerId): IO[BackofficeError, CustomerView]
   def suspendCustomer(
       token: SessionToken,
       id: CustomerId,
       reason: NonEmptyString
-  ): CustomerView < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, CustomerView]
   def deactivateCustomer(
       token: SessionToken,
       id: CustomerId,
       reason: NonEmptyString
-  ): CustomerView < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, CustomerView]
   def changeCustomerTier(
       token: SessionToken,
       id: CustomerId,
       tier: CustomerTier
-  ): CustomerView < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, CustomerView]
   def grantCustomerPaymentTerms(
       token: SessionToken,
       id: CustomerId,
       terms: PaymentTerms
-  ): CustomerView < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, CustomerView]
   def updateCustomerProfile(
       token: SessionToken,
       cmd: UpdateCustomerProfileCmd
-  ): CustomerView < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, CustomerView]
   def addCustomerNote(
       token: SessionToken,
       id: CustomerId,
       text: NonEmptyString
-  ): CustomerView < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, CustomerView]
 
   /** Looks a company up in the public business registry (ARES) by IČO or legal-entity DIČ — any staff role. */
-  def lookupCompany(token: SessionToken, query: String): RegisteredCompany < (Async & Abort[BackofficeError])
+  def lookupCompany(token: SessionToken, query: String): IO[BackofficeError, RegisteredCompany]
 
   // ── 8. Staff Directory & Store Delivery / Bank Settings ────────────────────
-  def listStaffMembers(token: SessionToken): List[StaffMemberView] < (Async & Abort[BackofficeError])
-  def createStaffMember(token: SessionToken, cmd: CreateStaffCmd): StaffMemberView < (Async & Abort[BackofficeError])
+  def listStaffMembers(token: SessionToken): IO[BackofficeError, List[StaffMemberView]]
+  def createStaffMember(token: SessionToken, cmd: CreateStaffCmd): IO[BackofficeError, StaffMemberView]
   def updateStaffRoles(
       token: SessionToken,
       employeeId: EmployeeId,
       roles: Set[EmployeeRole]
-  ): StaffMemberView < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, StaffMemberView]
   def setStaffActive(
       token: SessionToken,
       employeeId: EmployeeId,
       isActive: Boolean
-  ): StaffMemberView < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, StaffMemberView]
   def resetStaffPassword(
       token: SessionToken,
       email: EmailAddress,
       newRawPassword: NonEmptyString
-  ): Unit < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, Unit]
 
-  def getStoreDeliverySettings(token: SessionToken): StoreDeliverySettingsView < (Async & Abort[BackofficeError])
+  def getStoreDeliverySettings(token: SessionToken): IO[BackofficeError, StoreDeliverySettingsView]
   def upsertPickupLocation(
       token: SessionToken,
       loc: ShopPickupLocation
-  ): List[ShopPickupLocation] < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, List[ShopPickupLocation]]
   def deletePickupLocation(
       token: SessionToken,
       id: DeliveryOptionId
-  ): List[ShopPickupLocation] < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, List[ShopPickupLocation]]
   def upsertCourierOption(
       token: SessionToken,
       opt: CourierServiceOption
-  ): List[CourierServiceOption] < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, List[CourierServiceOption]]
   def deleteCourierOption(
       token: SessionToken,
       currency: Currency,
       id: DeliveryOptionId
-  ): List[CourierServiceOption] < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, List[CourierServiceOption]]
   def upsertBankAccount(
       token: SessionToken,
       currency: Currency,
       account: BankAccountConfig
-  ): Map[Currency, BankAccountConfig] < (Async & Abort[BackofficeError])
+  ): IO[BackofficeError, Map[Currency, BankAccountConfig]]

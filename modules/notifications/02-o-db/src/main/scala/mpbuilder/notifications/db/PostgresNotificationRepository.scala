@@ -2,22 +2,24 @@ package mpbuilder.notifications
 package db
 
 import core.*
-import kyo.*
+import com.augustnagro.magnum.*
+import zio.*
 import mpbuilder.json.NotificationCodecs.given
 import mpbuilder.platform.db.{Database, MigrationSet, SqlColumns, SqlWhere}
+import mpbuilder.platform.db.Frags
+import mpbuilder.platform.db.Frags.++
 import mpbuilder.platform.db.SharedColumns.given
 import mpbuilder.shared.*
 
 import java.time.Instant
 
 private[notifications] object NotificationRows:
-  given SqlNaming = SqlNaming.SnakeCase
 
-  given SqlSchema.Column[NotificationId]      = SqlColumns.text("NotificationId")(NotificationId(_))(_.value)
-  given SqlSchema.Column[NotificationChannel] = SqlColumns.enumName("NotificationChannel", NotificationChannel.values)
-  given SqlSchema.Column[NotificationKind]    = SqlColumns.enumName("NotificationKind", NotificationKind.values)
-  given SqlSchema.Column[DeliveryStatus]      = SqlColumns.enumName("DeliveryStatus", DeliveryStatus.values)
-  given SqlSchema.Column[RenderedMessage]     = Sql.jsonColumn
+  given DbCodec[NotificationId]      = SqlColumns.text("NotificationId")(NotificationId(_))(_.value)
+  given DbCodec[NotificationChannel] = SqlColumns.enumName("NotificationChannel", NotificationChannel.values)
+  given DbCodec[NotificationKind]    = SqlColumns.enumName("NotificationKind", NotificationKind.values)
+  given DbCodec[DeliveryStatus]      = SqlColumns.enumName("DeliveryStatus", DeliveryStatus.values)
+  given DbCodec[RenderedMessage]     = SqlColumns.json
 
   final case class NotificationRow(
       id: NotificationId,
@@ -34,7 +36,7 @@ private[notifications] object NotificationRows:
       createdAt: Instant,
       nextAttemptAt: Option[Instant],
       sentAt: Option[Instant]
-  ):
+  ) derives DbCodec:
     def toNotification: Notification =
       val address = RecipientAddress
         .parse(channel, recipientAddress)
@@ -67,12 +69,12 @@ import NotificationRows.{given, *}
   */
 private[notifications] final class PostgresNotificationRepository(db: Database) extends NotificationRepository:
 
-  private def select(using Frame) =
+  private def select =
     sql"""SELECT id, kind, channel, recipient_address, recipient_name, recipient_language, order_id, payload,
                  status, attempts, last_error, created_at, next_attempt_at, sent_at
           FROM notifications.notifications"""
 
-  override def insertIfAbsent(n: Notification): Boolean < Async =
+  override def insertIfAbsent(n: Notification): UIO[Boolean] =
     val r = n.recipient
     db.tx(
       sql"""INSERT INTO notifications.notifications
@@ -81,33 +83,33 @@ private[notifications] final class PostgresNotificationRepository(db: Database) 
             VALUES (${n.id}, ${n.kind}, ${n.channel}, ${r.address.raw}, ${r.name}, ${r.language}, ${n.orderId},
                     ${n.message}, ${n.status}, ${n.attempts}, ${n.lastError}, ${n.createdAt},
                     ${n.nextAttemptAt}, ${n.sentAt})
-            ON CONFLICT (id) DO NOTHING""".execute
+            ON CONFLICT (id) DO NOTHING""".update.run()
     ).map(_ > 0)
 
   /** Only the delivery state changes after a notification is enqueued. */
-  override def update(n: Notification): Unit < Async =
+  override def update(n: Notification): UIO[Unit] =
     db.tx(
       sql"""UPDATE notifications.notifications
             SET status = ${n.status}, attempts = ${n.attempts}, last_error = ${n.lastError},
                 next_attempt_at = ${n.nextAttemptAt}, sent_at = ${n.sentAt}
-            WHERE id = ${n.id}""".execute
+            WHERE id = ${n.id}""".update.run()
     ).unit
 
-  override def due(now: Instant, limit: Int): List[Notification] < Async =
+  override def due(now: Instant, limit: Int): UIO[List[Notification]] =
     db.run(
       (select ++ sql""" WHERE status = 'Pending' AND next_attempt_at <= $now
-                        ORDER BY next_attempt_at, created_at, id LIMIT $limit""").as[NotificationRow].run
+                        ORDER BY next_attempt_at, created_at, id LIMIT $limit""").query[NotificationRow].run()
     ).map(_.toList.map(_.toNotification))
 
-  override def search(filter: NotificationFilter): List[Notification] < Async =
+  override def search(filter: NotificationFilter): UIO[List[Notification]] =
     val conditions = Seq(
       filter.orderId.map(id => sql"order_id = $id"),
       filter.channel.map(ch => sql"channel = $ch")
     ).flatten
     db.run(
       (select ++ SqlWhere(conditions) ++ sql" ORDER BY created_at DESC, id DESC LIMIT ${filter.limit}")
-        .as[NotificationRow]
-        .run
+        .query[NotificationRow]
+        .run()
     ).map(_.toList.map(_.toNotification))
 
 object NotificationsDb:

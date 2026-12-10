@@ -10,11 +10,11 @@ import mpbuilder.manufacturing.demo.SampleManufacturing
 import mpbuilder.ordering.*
 import mpbuilder.pricing.*
 import mpbuilder.shared.*
-import kyo.*
-import kyo.test.*
+import zio.*
+import mpbuilder.testkit.ZSpec
 import ShowcaseTestEnv.*
 
-class SampleEndToEndShowcaseSpec extends Test[Any]:
+object SampleEndToEndShowcaseSpec extends ZSpec:
 
   import SampleCatalog.*
 
@@ -22,13 +22,13 @@ class SampleEndToEndShowcaseSpec extends Test[Any]:
     "complete backend-less showcase journey: customer -> configure -> quote -> preflight -> cart -> order -> manufacturing DAG & live capacity" in {
       locally {
         for
-          eventQueue <- Env.use[EventBus](_.subscribe)
+          eventQueue <- ZIO.serviceWithZIO[EventBus](_.subscribe)
 
           // 1. Browse showcase catalog (15 categories ordered 1..15)
           listings <- ShowcaseFacade.listShowcaseListings
 
           // 2. Register a new B2B agency customer, approve, upgrade to Gold, grant NetInvoice terms
-          custSvc <- Env.get[CustomerService]
+          custSvc <- ZIO.service[CustomerService]
           newCustId = CustomerId.unsafe("cust-new-agency")
           pending <- custSvc.register(
             RegisterCustomerCmd(
@@ -83,7 +83,7 @@ class SampleEndToEndShowcaseSpec extends Test[Any]:
           )
 
           // 4. Derive PreflightRequirement for Roll-Up Main graphic, upload & pass preflight, operator-approve
-          artSvc <- Env.get[ArtworkService]
+          artSvc <- ZIO.service[ArtworkService]
           reqOpt = DomainBridges.toPreflightRequirement(rollupCQ.configuration.product, ComponentKey.Main)
           artId  = ArtworkId.unsafe("art-rollup-main-1")
           guest  = Shopper.Guest(GuestId.unsafe("guest-1"))
@@ -121,8 +121,8 @@ class SampleEndToEndShowcaseSpec extends Test[Any]:
           artApproved <- artSvc.approve(artId, SampleManufacturing.empPrepressId)
 
           // 5. Add both lines to showcase cart & place B2B InvoiceOnAccount order
-          cartSvc  <- Env.get[CartService]
-          orderSvc <- Env.get[OrderService]
+          cartSvc  <- ZIO.service[CartService]
+          orderSvc <- ZIO.service[OrderService]
           shopper = Shopper.Guest(GuestId.unsafe("guest-showcase"))
           line1   = CartLine(
             lineId = OrderLineId.unsafe("line-1"),
@@ -192,7 +192,7 @@ class SampleEndToEndShowcaseSpec extends Test[Any]:
           )
 
           // 6. Check manufacturing speed availability & create shop-floor production DAG
-          mfgSvc         <- Env.get[ManufacturingService]
+          mfgSvc         <- ZIO.service[ManufacturingService]
           expressTooMany <- mfgSvc
             .checkSpeedAvailability(
               businessCardsId,
@@ -202,7 +202,7 @@ class SampleEndToEndShowcaseSpec extends Test[Any]:
               Set(coated300gsmId),
               Set.empty
             )
-            .result
+            .either
           expressEmboss <- mfgSvc
             .checkSpeedAvailability(
               businessCardsId,
@@ -212,7 +212,7 @@ class SampleEndToEndShowcaseSpec extends Test[Any]:
               Set(coated300gsmId),
               Set(FinishingOperation.EmbossingOrFoil)
             )
-            .result
+            .either
 
           capBefore <- mfgSvc.currentCapacity
           spec1 = DomainBridges.toProductionSpec(
@@ -253,7 +253,7 @@ class SampleEndToEndShowcaseSpec extends Test[Any]:
               SampleManufacturing.empLeadAllId,
               Some(SampleManufacturing.machMaintenanceId)
             )
-            .result
+            .either
 
           // Check events published on EventBus across all contexts
           events <- eventQueue.drain
@@ -270,8 +270,8 @@ class SampleEndToEndShowcaseSpec extends Test[Any]:
           // InvoiceOnAccount approved B2B order starts immediately in Confirmed status
           assert(order.status == OrderStatus.Confirmed)
           assert(order.totals.linesNetTotal == (rollupCQ.quote.netTotal + bookletCQ.quote.netTotal).rounded)
-          assert(expressTooMany.isFailure)
-          assert(expressEmboss.isFailure)
+          assert(expressTooMany.isLeft)
+          assert(expressEmboss.isLeft)
           // Roll-Up Stand has ONLY Assembly step; Main has LargeFormatPrinter + Laminator
           assert(standSteps.map(_.stationType) == List(StationType.Assembly))
           assert(mainSteps.map(_.stationType) == List(StationType.LargeFormatPrinter, StationType.Laminator))
@@ -280,7 +280,7 @@ class SampleEndToEndShowcaseSpec extends Test[Any]:
           assert(
             doneStand.workflows.head.steps.find(_.id == standSteps.head.id).exists(_.status == StepStatus.Completed)
           )
-          assert(maintMachineRejected.isFailure)
+          assert(maintMachineRejected.isLeft)
           // Live capacity increased when the job entered the shop floor
           assert(capBefore.globalUtilisation == BigDecimal(0))
           assert(capAfter.globalUtilisation >= capBefore.globalUtilisation)

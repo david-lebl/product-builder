@@ -1,6 +1,6 @@
 package mpbuilder.json
 
-import kyo.*
+import zio.schema.*
 import mpbuilder.json.JsonSupport.*
 import mpbuilder.json.SharedCodecs.given
 import mpbuilder.notifications.*
@@ -9,9 +9,9 @@ import mpbuilder.notifications.*
 object NotificationCodecs:
   given Schema[NotificationId] = stringOpaque("NotificationId")(NotificationId(_))(_.value)
 
-  given Schema[NotificationChannel] = Schema.derived
-  given Schema[NotificationKind]    = Schema.derived
-  given Schema[DeliveryStatus]      = Schema.derived
-  given Schema[RecipientAddress]    = Schema.derived
-  given Schema[Recipient]           = Schema.derived
-  given Schema[RenderedMessage]     = Schema.derived
+  given Schema[NotificationChannel] = DeriveSchema.gen
+  given Schema[NotificationKind]    = DeriveSchema.gen
+  given Schema[DeliveryStatus]      = DeriveSchema.gen
+  given Schema[RecipientAddress]    = DeriveSchema.gen
+  given Schema[Recipient]           = DeriveSchema.gen
+  given Schema[RenderedMessage]     = DeriveSchema.gen

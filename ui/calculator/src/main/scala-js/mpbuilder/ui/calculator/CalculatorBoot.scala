@@ -1,6 +1,7 @@
 package mpbuilder.ui.calculator
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
 import mpbuilder.shared.{CategoryId, Currency, Language}
 import mpbuilder.storefront.StorefrontFacade
 import mpbuilder.ui.calculator.i18n.CalculatorTranslations

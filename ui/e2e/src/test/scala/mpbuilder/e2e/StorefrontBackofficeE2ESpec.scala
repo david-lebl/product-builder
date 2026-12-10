@@ -1,6 +1,7 @@
 package mpbuilder.e2e
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
 import mpbuilder.admin.BackofficeApp
 import mpbuilder.admin.i18n.AdminTranslations
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
@@ -38,7 +39,7 @@ class StorefrontBackofficeE2ESpec extends Test[Any]:
   private def withSharedClients[A](
       f: (StorefrontFacade, BackofficeFacade) => A < (Abort[Any] & Async & Scope)
   ): A < (Abort[Any] & Async & Scope) =
-    SampleShowcaseRuntime.make().map(rt => f(rt.storefront, rt.backoffice))
+    ZIOs.get(SampleShowcaseRuntime.make()).map(rt => f(rt.storefront, rt.backoffice))
 
   private def renderHtml(ui: UI, i18n: AppI18n[Language]): String < Async =
     I18n.let(i18n.handle) {
@@ -55,8 +56,14 @@ class StorefrontBackofficeE2ESpec extends Test[Any]:
             StorefrontState
               .init(sfClient, i18n, initialRoute = AppRoute.Builder())(TestFiles.storefront(sfClient), TestFiles.links)
           )
-          cAuth <- sfState.sessionToken.map(
-            sfClient.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+          cAuth <- sfState.sessionToken.map(t =>
+            ZIOs.get(
+              sfClient.loginWithPassword(
+                t,
+                EmailAddress.unsafe("jan@printshoppro.cz"),
+                NonEmptyString.unsafe("demo1234")
+              )
+            )
           )
           _      <- I18n.let(i18n.handle)(sfState.completeAuth(cAuth))
           draft0 <- sfState.configurator.draft.get

@@ -1,6 +1,6 @@
 package mpbuilder.app
 
-import kyo.*
+import zio.*
 import mpbuilder.api.server.RateLimit
 import mpbuilder.app.http.{ApiHttpServer, HttpConfig, Throttles}
 import mpbuilder.artwork.ArtworkStoragePolicy
@@ -17,13 +17,13 @@ object AppServer:
       artworkPolicy: ArtworkStoragePolicy = ArtworkStoragePolicy.default,
       uploadRateLimit: RateLimit = RateLimit.uploads,
       sessionRateLimit: RateLimit = RateLimit.guestSessions
-  )(using Frame): Unit < (Async & Scope & Abort[HttpBindException]) =
+  ): RIO[Scope, Nothing] =
     for
-      _      <- Kyo.foreachDiscard(rt.housekeeping)(job => Fiber.init(Housekeeping.loop(job)))
-      _      <- Fiber.init(NotificationDispatcher.loop(rt.notifications, 2.seconds))
-      _      <- Fiber.init(ProductionPdfDispatcher.loop(rt.production, 1.second))
-      server <- ApiHttpServer.start(
-        ApiHttpServer.handlers(
+      _ <- ZIO.foreachDiscard(rt.housekeeping)(job => Housekeeping.loop(job).forkScoped)
+      _ <- NotificationDispatcher.loop(rt.notifications, 2.seconds).forkScoped
+      _ <- ProductionPdfDispatcher.loop(rt.production, 1.second).forkScoped
+      _ <- ApiHttpServer.start(
+        ApiHttpServer.routes(
           rt.storefront,
           rt.backoffice,
           rt.blobs,
@@ -35,5 +35,5 @@ object AppServer:
         http,
         artworkPolicy
       )
-      _ <- server.await
-    yield ()
+      never <- ZIO.never
+    yield never

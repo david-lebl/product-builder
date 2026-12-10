@@ -2,11 +2,11 @@ package mpbuilder.ordering
 
 import mpbuilder.ordering.core.*
 import mpbuilder.shared.*
-import kyo.*
-import kyo.test.*
+import zio.*
+import mpbuilder.testkit.ZSpec
 import java.time.Instant
 
-class OrderingDomainSpec extends Test[Any]:
+object OrderingDomainSpec extends ZSpec:
 
   private val now = Instant.parse("2026-03-10T10:00:00Z")
 
@@ -86,27 +86,27 @@ class OrderingDomainSpec extends Test[Any]:
       bus: EventBus
   )
 
-  private def services: Services < Sync =
-    val orderRepo: OrderRepository < Sync =
-      AtomicRef.init(Map.empty[OrderId, Order]).map { ref =>
+  private def services: UIO[Services] =
+    val orderRepo: UIO[OrderRepository] =
+      Ref.make(Map.empty[OrderId, Order]).map { ref =>
         new OrderRepository:
-          override def findById(id: OrderId): Option[Order] < Async                = ref.get.map(_.get(id))
-          override def findByAccessKey(key: OrderAccessKey): Option[Order] < Async =
+          override def findById(id: OrderId): UIO[Option[Order]]                = ref.get.map(_.get(id))
+          override def findByAccessKey(key: OrderAccessKey): UIO[Option[Order]] =
             ref.get.map(_.values.find(_.accessKey.contains(key)))
-          override def search(filter: OrderFilter): List[Order] < Async =
+          override def search(filter: OrderFilter): UIO[List[Order]] =
             ref.get.map(all => OrderSearch(filter, all.values))
-          override def save(order: Order): Unit < Async = ref.update(_ + (order.id -> order))
+          override def save(order: Order): UIO[Unit] = ref.update(_ + (order.id -> order))
       }
-    val cartRepo: CartRepository < Sync =
-      AtomicRef.init(Map.empty[Shopper, Cart]).map { ref =>
+    val cartRepo: UIO[CartRepository] =
+      Ref.make(Map.empty[Shopper, Cart]).map { ref =>
         new CartRepository:
-          override def find(owner: Shopper): Option[Cart] < Async = ref.get.map(_.get(owner))
-          override def save(cart: Cart): Unit < Async             = ref.update(_ + (cart.owner -> cart))
-          override def delete(owner: Shopper): Unit < Async       = ref.update(_ - owner)
+          override def find(owner: Shopper): UIO[Option[Cart]] = ref.get.map(_.get(owner))
+          override def save(cart: Cart): UIO[Unit]             = ref.update(_ + (cart.owner -> cart))
+          override def delete(owner: Shopper): UIO[Unit]       = ref.update(_ - owner)
       }
     val deliveryRepo: DeliveryCatalogRepository =
       new DeliveryCatalogRepository:
-        override def pickupLocations: List[ShopPickupLocation] < Async = Kyo.lift(
+        override def pickupLocations: UIO[List[ShopPickupLocation]] = ZIO.succeed(
           List(
             ShopPickupLocation(
               id = DeliveryOptionId.unsafe("shop-prague"),
@@ -115,7 +115,7 @@ class OrderingDomainSpec extends Test[Any]:
             )
           )
         )
-        override def courierOptions(currency: Currency): List[CourierServiceOption] < Async = Kyo.lift(
+        override def courierOptions(currency: Currency): UIO[List[CourierServiceOption]] = ZIO.succeed(
           if currency == Currency.CZK then
             List(
               CourierServiceOption(
@@ -131,7 +131,7 @@ class OrderingDomainSpec extends Test[Any]:
             )
           else Nil
         )
-        override def bankAccount(currency: Currency): Option[BankAccountConfig] < Async = Kyo.lift(
+        override def bankAccount(currency: Currency): UIO[Option[BankAccountConfig]] = ZIO.succeed(
           Some(
             BankAccountConfig(
               NonEmptyString.unsafe("CZ6508000000192000145399"),

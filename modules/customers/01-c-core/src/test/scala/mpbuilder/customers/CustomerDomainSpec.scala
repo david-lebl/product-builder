@@ -2,11 +2,11 @@ package mpbuilder.customers
 
 import mpbuilder.customers.core.*
 import mpbuilder.shared.*
-import kyo.*
-import kyo.test.*
+import zio.*
+import mpbuilder.testkit.ZSpec
 import java.time.Instant
 
-class CustomerDomainSpec extends Test[Any]:
+object CustomerDomainSpec extends ZSpec:
 
   private val now = Instant.parse("2026-03-10T10:00:00Z")
 
@@ -30,24 +30,24 @@ class CustomerDomainSpec extends Test[Any]:
     email = EmailAddress.unsafe(email)
   )
 
-  private def inMemoryRepo: CustomerRepository < Sync =
-    AtomicRef.init(Map.empty[CustomerId, Customer]).map { ref =>
+  private def inMemoryRepo: UIO[CustomerRepository] =
+    Ref.make(Map.empty[CustomerId, Customer]).map { ref =>
       new CustomerRepository:
-        override def findById(id: CustomerId): Option[Customer] < Async =
+        override def findById(id: CustomerId): UIO[Option[Customer]] =
           ref.get.map(_.get(id))
-        override def findByEmail(email: EmailAddress): Option[Customer] < Async =
+        override def findByEmail(email: EmailAddress): UIO[Option[Customer]] =
           ref.get.map(_.values.find(_.contact.email == email))
-        override def findByRegistrationNumber(regNo: NonEmptyString): Option[Customer] < Async =
+        override def findByRegistrationNumber(regNo: NonEmptyString): UIO[Option[Customer]] =
           ref.get.map(_.values.find(_.company.exists(_.registrationNumber == regNo)))
-        override def findByVatId(vatId: NonEmptyString): Option[Customer] < Async =
+        override def findByVatId(vatId: NonEmptyString): UIO[Option[Customer]] =
           ref.get.map(_.values.find(_.company.flatMap(_.vatId).contains(vatId)))
-        override def search(filter: CustomerFilter): List[Customer] < Async =
+        override def search(filter: CustomerFilter): UIO[List[Customer]] =
           ref.get.map(all => CustomerSearch(filter, all.values))
-        override def save(customer: Customer): Unit < Async =
+        override def save(customer: Customer): UIO[Unit] =
           ref.update(_ + (customer.id -> customer))
     }
 
-  private def services: (CustomerService, EventBus) < Sync =
+  private def services: UIO[(CustomerService, EventBus)] =
     for
       bus  <- EventBus.init
       repo <- inMemoryRepo

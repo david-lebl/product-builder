@@ -60,7 +60,7 @@ jobs:
       - name: Compile (JVM + Scala.js, incl. test sources)
         run: ./mill __.compile
 
-      # Includes the PostgreSQL contract suites (kyo-pod uses the runner's Docker daemon).
+      # Includes the PostgreSQL contract suites (Testcontainers uses the runner's Docker daemon).
       - name: Test
         run: ./mill __.test
 

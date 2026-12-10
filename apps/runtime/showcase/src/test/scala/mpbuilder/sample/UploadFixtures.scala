@@ -1,6 +1,6 @@
 package mpbuilder.sample
 
-import kyo.*
+import zio.*
 import mpbuilder.artwork.*
 import mpbuilder.backoffice.*
 import mpbuilder.identity.SessionToken
@@ -23,12 +23,12 @@ object UploadFixtures:
     * completed it.
     */
   def sendParts[E](ticket: UploadTicket, bytes: Array[Byte])(
-      send: (PartNumber, ByteStream) => UploadProgress < (Async & Abort[E])
-  )(using Frame): ReceivedUpload < (Async & Abort[E]) =
+      send: (PartNumber, ByteStream) => IO[E, UploadProgress]
+  ): IO[E, ReceivedUpload] =
     ticket.target match
       case UploadTarget.ThroughApi(partSize) =>
         val parts = UploadParts(ticket.size, partSize)
-        Kyo
+        ZIO
           .foreach(parts.all) { part =>
             val offset = parts.offsetOf(part).toInt
             send(part, BlobStorage.streamOf(bytes.slice(offset, offset + partSize.toBytes.toInt)))
@@ -48,9 +48,9 @@ object UploadFixtures:
       bytes: Array[Byte] = pdf,
       purpose: UploadPurpose = UploadPurpose.Original,
       fileName: String = "flyer.pdf"
-  )(using Frame): UploadId < (Async & Abort[StorefrontError]) =
+  ): IO[StorefrontError, UploadId] =
     sf.beginUpload(token, purpose, NonEmptyString.unsafe(fileName), sizeOf(bytes))
-      .map(ticket => sendParts(ticket, bytes)(sf.receiveUpload(token, ticket.id, _, _)).map(_.id))
+      .flatMap(ticket => sendParts(ticket, bytes)(sf.receiveUpload(token, ticket.id, _, _)).map(_.id))
 
   /** A payload claiming a freshly staged PDF of the session shopper. */
   def pdfPayload(
@@ -58,7 +58,7 @@ object UploadFixtures:
       token: SessionToken,
       fileName: String = "flyer.pdf",
       pageCount: Option[Int] = Some(2)
-  )(using Frame): ArtworkUploadPayload < (Async & Abort[StorefrontError]) =
+  ): IO[StorefrontError, ArtworkUploadPayload] =
     stage(sf, token, fileName = fileName).map(id => ArtworkUploadPayload(FileUpload(id), pageCount = pageCount))
 
   /** Stages `bytes` as the calling staff member's upload. */
@@ -68,6 +68,6 @@ object UploadFixtures:
       bytes: Array[Byte] = pdf,
       purpose: UploadPurpose = UploadPurpose.Original,
       fileName: String = "prepress.pdf"
-  )(using Frame): UploadId < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, UploadId] =
     bo.beginUpload(token, purpose, NonEmptyString.unsafe(fileName), sizeOf(bytes))
-      .map(ticket => sendParts(ticket, bytes)(bo.receiveUpload(token, ticket.id, _, _)).map(_.id))
+      .flatMap(ticket => sendParts(ticket, bytes)(bo.receiveUpload(token, ticket.id, _, _)).map(_.id))

@@ -1,12 +1,14 @@
 package mpbuilder.ui.storefront
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
 import mpbuilder.catalog.*
 import mpbuilder.identity.*
 import mpbuilder.identity.memory.InMemoryOtpInbox
 import mpbuilder.ordering.*
 import mpbuilder.sample.{SampleShowcaseRuntime, ShowcaseRuntime}
 import mpbuilder.shared.*
+import mpbuilder.shared.ByteSize
 import mpbuilder.storefront.*
 import mpbuilder.ui.kit.components.{LoadingIndicators, NetworkActivity, SplitRatio}
 import mpbuilder.ui.shared.components.{CompanyLookup, PriceMatrixView}
@@ -19,7 +21,7 @@ class StorefrontUiSpec extends Test[Any]:
 
   /** Boots a fresh isolated in-memory SampleShowcaseRuntime for a single test and hands over its storefront. */
   private def withRuntime[A](f: ShowcaseRuntime => A < (Abort[Any] & Async & Scope)): A < (Abort[Any] & Async & Scope) =
-    SampleShowcaseRuntime.make().map(f)
+    ZIOs.get(SampleShowcaseRuntime.make()).map(f)
 
   /** Polls `ref` until it holds a non-empty map (for state a background load is still filling in). */
   private def awaitNonEmpty[K, V](ref: SignalRef[Map[K, V]]): Map[K, V] < Async =
@@ -291,8 +293,8 @@ class StorefrontUiSpec extends Test[Any]:
         for
           gate     <- Latch.init(1)
           appI18n  <- StorefrontTranslations.init(Language.En)
-          catalog  <- base.getCatalog
-          listings <- base.listShowcaseListings
+          catalog  <- ZIOs.get(base.getCatalog)
+          listings <- ZIOs.get(base.listShowcaseListings)
           withPresets = listings
             .map(_.categoryId)
             .distinct
@@ -397,8 +399,10 @@ class StorefrontUiSpec extends Test[Any]:
           )
           _          <- state.settled
           guestQuote <- state.configurator.quoteStatus.get
-          auth       <- state.sessionToken.map(
-            client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+          auth       <- state.sessionToken.map(t =>
+            ZIOs.get(
+              client.loginWithPassword(t, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+            )
           )
           _        <- I18n.let(appI18n.handle)(state.completeAuth(auth))
           _        <- state.settled
@@ -431,11 +435,13 @@ class StorefrontUiSpec extends Test[Any]:
       withRuntime { rt =>
         val client = rt.storefront
         for
-          challenge <- client.requestCustomerOtp(LoginIdentifier.CompanyRegNo(NonEmptyString.unsafe("12345601")))
-          codeOpt   <- rt.otpInbox.codeFor(challenge.challengeId)
-          code      <- Abort.get(codeOpt.toRight("Expected demo OTP code in static inbox"))
-          guest     <- client.startSession
-          auth      <- client.verifyOtp(guest.token, challenge.challengeId, code)
+          challenge <- ZIOs.get(
+            client.requestCustomerOtp(LoginIdentifier.CompanyRegNo(NonEmptyString.unsafe("12345601")))
+          )
+          codeOpt <- ZIOs.get(rt.otpInbox.codeFor(challenge.challengeId))
+          code    <- Abort.get(codeOpt.toRight("Expected demo OTP code in static inbox"))
+          guest   <- ZIOs.get(client.startSession)
+          auth    <- ZIOs.get(client.verifyOtp(guest.token, challenge.challengeId, code))
         yield {
           assert(auth.session.customer.isDefined)
           assert(auth.session.customer.flatMap(_.company).exists(_.legalName.value.contains("Print Shop Pro")))
@@ -468,8 +474,10 @@ class StorefrontUiSpec extends Test[Any]:
             )
           )
           fresh <- stale.cart.get
-          auth  <- reloaded.sessionToken.map(
-            client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+          auth  <- reloaded.sessionToken.map(t =>
+            ZIOs.get(
+              client.loginWithPassword(t, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+            )
           )
           _        <- I18n.let(appI18n.handle)(reloaded.completeAuth(auth))
           signedIn <- reloaded.cart.get
@@ -490,11 +498,13 @@ class StorefrontUiSpec extends Test[Any]:
       withClient { client =>
         for
           appI18n <- StorefrontTranslations.init(Language.En)
-          guest   <- client.startSession
-          auth    <- client.loginWithPassword(
-            guest.token,
-            EmailAddress.unsafe("jan@printshoppro.cz"),
-            NonEmptyString.unsafe("demo1234")
+          guest   <- ZIOs.get(client.startSession)
+          auth    <- ZIOs.get(
+            client.loginWithPassword(
+              guest.token,
+              EmailAddress.unsafe("jan@printshoppro.cz"),
+              NonEmptyString.unsafe("demo1234")
+            )
           )
           reloaded <- I18n.let(appI18n.handle)(
             StorefrontState.init(
@@ -526,8 +536,10 @@ class StorefrontUiSpec extends Test[Any]:
             StorefrontState
               .init(client, appI18n, initialRoute = AppRoute.Builder())(TestFiles.storefront(client), TestFiles.links)
           )
-          auth <- state.sessionToken.map(
-            client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+          auth <- state.sessionToken.map(t =>
+            ZIOs.get(
+              client.loginWithPassword(t, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+            )
           )
           _        <- I18n.let(appI18n.handle)(state.completeAuth(auth))
           draft    <- state.configurator.draft.get
@@ -589,8 +601,10 @@ class StorefrontUiSpec extends Test[Any]:
           _           <- appI18n.setLanguage(Language.Cs)
           guestCsHtml <- renderHtml(ui, appI18n)
           _           <- appI18n.setLanguage(Language.En)
-          auth        <- state.sessionToken.map(
-            client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+          auth        <- state.sessionToken.map(t =>
+            ZIOs.get(
+              client.loginWithPassword(t, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+            )
           )
           _          <- I18n.let(appI18n.handle)(state.completeAuth(auth))
           _          <- state.settled
@@ -721,8 +735,10 @@ class StorefrontUiSpec extends Test[Any]:
             StorefrontState
               .init(client, appI18n, initialRoute = AppRoute.Builder())(TestFiles.storefront(client), TestFiles.links)
           )
-          auth <- state.sessionToken.map(
-            client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+          auth <- state.sessionToken.map(t =>
+            ZIOs.get(
+              client.loginWithPassword(t, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+            )
           )
           _       <- I18n.let(appI18n.handle)(state.completeAuth(auth))
           draft   <- state.configurator.draft.get
@@ -775,7 +791,7 @@ class StorefrontUiSpec extends Test[Any]:
 
     "Material combo box search matches name, surface, CS diacritics & gsm ranges and offers weight variants" in {
       withClient { client =>
-        for catalog <- client.getCatalog
+        for catalog <- ZIOs.get(client.getCatalog)
         yield {
           val mats             = catalog.materials.values.toList.filter(_.enabled)
           def names(q: String) = MaterialSearch.search(mats, q, Language.En).map(_.name(Language.En))
@@ -820,7 +836,7 @@ class StorefrontUiSpec extends Test[Any]:
       withClient { client =>
         for
           appI18n <- StorefrontTranslations.init(Language.En)
-          catalog <- client.getCatalog
+          catalog <- ZIOs.get(client.getCatalog)
           curRef  <- Signal.initRef(Currency.CZK)
           noTok   <- Signal.initRef[Option[SessionToken]](None)
           ctrl <- I18n.let(appI18n.handle)(ConfiguratorController.init(client, catalog, appI18n, curRef, noTok, None))
@@ -854,8 +870,10 @@ class StorefrontUiSpec extends Test[Any]:
           state   <- I18n.let(appI18n.handle)(
             StorefrontState.init(client, appI18n)(TestFiles.storefront(client), TestFiles.links)
           )
-          auth <- state.sessionToken.map(
-            client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+          auth <- state.sessionToken.map(t =>
+            ZIOs.get(
+              client.loginWithPassword(t, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+            )
           )
           _ <- I18n.let(appI18n.handle)(state.completeAuth(auth))
           _ <- I18n.let(appI18n.handle)(state.openAccount)
@@ -1102,7 +1120,7 @@ class StorefrontUiSpec extends Test[Any]:
         new String(svgBytes, "UTF-8").replace("</svg>", "<!--" + ("x" * 6000) + "--></svg>").getBytes("UTF-8"),
         Some("image/svg+xml")
       )
-      SampleShowcaseRuntime.make(storagePolicy = policy).map { rt =>
+      ZIOs.get(SampleShowcaseRuntime.make(storagePolicy = policy)).map { rt =>
         for
           i18n  <- StorefrontTranslations.init(Language.En)
           seen  <- AtomicRef.init(Chunk.empty[UploadState])
@@ -1186,7 +1204,7 @@ class StorefrontUiSpec extends Test[Any]:
       val cover  = padded(ComponentKey.Cover, "cover.pdf")
       val cover2 = padded(ComponentKey.Cover, "cover-v2.pdf")
       val body   = padded(ComponentKey.Body, "body.pdf")
-      SampleShowcaseRuntime.make(storagePolicy = policy).map { rt =>
+      ZIOs.get(SampleShowcaseRuntime.make(storagePolicy = policy)).map { rt =>
         for
           i18n <- StorefrontTranslations.init(Language.En)
           gate <- Latch.init(1)
@@ -1252,8 +1270,10 @@ class StorefrontUiSpec extends Test[Any]:
           state <- I18n.let(i18n.handle)(
             StorefrontState.init(client, i18n)(TestFiles.storefront(client), TestFiles.links)
           )
-          auth <- state.sessionToken.map(
-            client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+          auth <- state.sessionToken.map(t =>
+            ZIOs.get(
+              client.loginWithPassword(t, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+            )
           )
           _      <- I18n.let(i18n.handle)(state.completeAuth(auth))
           _      <- I18n.let(i18n.handle)(state.openAccount)
@@ -1360,10 +1380,12 @@ class StorefrontUiSpec extends Test[Any]:
           guestHtml <- renderHtml(ui, i18n)
           // Sign in with an existing customer account while staying on the guest order link page.
           tok    <- state.sessionToken
-          signed <- client.loginWithPassword(
-            tok,
-            EmailAddress.unsafe("jan@printshoppro.cz"),
-            NonEmptyString.unsafe("demo1234")
+          signed <- ZIOs.get(
+            client.loginWithPassword(
+              tok,
+              EmailAddress.unsafe("jan@printshoppro.cz"),
+              NonEmptyString.unsafe("demo1234")
+            )
           )
           _            <- I18n.let(i18n.handle)(state.completeAuth(signed))
           _            <- state.settled
@@ -1410,7 +1432,7 @@ class StorefrontUiSpec extends Test[Any]:
             mpbuilder.design.TemplateContext(Language.En, 2027),
             mpbuilder.design.DesignProductKind.Flyer
           )
-          _ <- client.createDesign(tok, DesignId.unsafe("dsg-1"), "My <flyer>", doc).orPanic
+          _ <- ZIOs.get(client.createDesign(tok, DesignId.unsafe("dsg-1"), "My <flyer>", doc)).orPanic
           design = DesignArtwork(DesignId.unsafe("dsg-1"), "My <flyer>", proof.get, Some(300), 3.0, 1, Dimension2D.A5)
           _     <- state.attachDesignArtwork(ComponentKey.Main, design)
           _     <- state.settled
@@ -1631,8 +1653,10 @@ class StorefrontUiSpec extends Test[Any]:
           cartHtml <- renderHtml(appUi, i18n)
           _        <- state.cartDrawerOpen.set(false)
           // 5. Login as Print Shop Pro -> AccountView shows seeded artworks, Preview/Download/Copy Link, and upload dropzone for non-accepted orders
-          auth <- state.sessionToken.map(
-            client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+          auth <- state.sessionToken.map(t =>
+            ZIOs.get(
+              client.loginWithPassword(t, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+            )
           )
           _      <- I18n.let(i18n.handle)(state.completeAuth(auth))
           _      <- I18n.let(i18n.handle)(state.openAccount)
@@ -2037,10 +2061,9 @@ private final class GatedStorefrontFacade(underlying: StorefrontFacade, slowCate
       specsOverride: Option[ProductSpecs],
       sessionToken: Option[SessionToken],
       lang: Language
-  ): ProductBuilderQuoteResult < (Async & Abort[StorefrontError]) =
-    hold(categoryId).andThen(
+  ): zio.IO[StorefrontError, ProductBuilderQuoteResult] =
+    ZIOs.run(hold(categoryId)) *>
       underlying.pricePreset(categoryId, presetId, currency, speed, specsOverride, sessionToken, lang)
-    )
 
   override def quotePriceMatrix(
       cmd: ConfigureProductCmd,
@@ -2048,8 +2071,8 @@ private final class GatedStorefrontFacade(underlying: StorefrontFacade, slowCate
       currency: Currency,
       sessionToken: Option[SessionToken],
       promoCode: Option[String]
-  ): PriceMatrix < (Async & Abort[StorefrontError]) =
-    hold(cmd.categoryId).andThen(underlying.quotePriceMatrix(cmd, quantities, currency, sessionToken, promoCode))
+  ): zio.IO[StorefrontError, PriceMatrix] =
+    ZIOs.run(hold(cmd.categoryId)) *> underlying.quotePriceMatrix(cmd, quantities, currency, sessionToken, promoCode)
 
 /** Delegates to `underlying`, recording `pricePreset` and `quotePriceMatrix` calls. */
 private final class CountingStorefrontFacade(
@@ -2067,12 +2090,9 @@ private final class CountingStorefrontFacade(
       specsOverride: Option[ProductSpecs],
       sessionToken: Option[SessionToken],
       lang: Language
-  ): ProductBuilderQuoteResult < (Async & Abort[StorefrontError]) =
-    pricedPresets
-      .updateAndGet(presetId :: _)
-      .andThen(
-        underlying.pricePreset(categoryId, presetId, currency, speed, specsOverride, sessionToken, lang)
-      )
+  ): zio.IO[StorefrontError, ProductBuilderQuoteResult] =
+    ZIOs.run(pricedPresets.update(presetId :: _)) *>
+      underlying.pricePreset(categoryId, presetId, currency, speed, specsOverride, sessionToken, lang)
 
   override def quotePriceMatrix(
       cmd: ConfigureProductCmd,
@@ -2080,7 +2100,6 @@ private final class CountingStorefrontFacade(
       currency: Currency,
       sessionToken: Option[SessionToken],
       promoCode: Option[String]
-  ): PriceMatrix < (Async & Abort[StorefrontError]) =
-    matrixCalls.incrementAndGet.andThen(
+  ): zio.IO[StorefrontError, PriceMatrix] =
+    ZIOs.run(matrixCalls.incrementAndGet.unit) *>
       underlying.quotePriceMatrix(cmd, quantities, currency, sessionToken, promoCode)
-    )

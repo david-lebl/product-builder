@@ -1,16 +1,16 @@
 package mpbuilder.shared
 
-import kyo.*
-import kyo.test.*
+import zio.*
+import mpbuilder.testkit.ZSpec
 
-class FileFormatSpec extends Test[Any]:
+object FileFormatSpec extends ZSpec:
 
-  private val bytes = Chunk.from("%PDF-1.7 tiny".getBytes("UTF-8"))
+  private val bytes = Chunk.fromIterable("%PDF-1.7 tiny".getBytes("UTF-8"))
 
   "Uploaded file formats" - {
     "file formats are sniffed from content, never from the declared type" in {
-      def b(xs: Int*): Chunk[Byte]     = Chunk.from(xs.map(_.toByte).toArray)
-      def t(text: String): Chunk[Byte] = Chunk.from(text.getBytes("UTF-8"))
+      def b(xs: Int*): Chunk[Byte]     = Chunk.fromIterable(xs.map(_.toByte).toArray)
+      def t(text: String): Chunk[Byte] = Chunk.fromIterable(text.getBytes("UTF-8"))
       assert(FileFormat.sniff(bytes).contains(FileFormat.Pdf))
       assert(FileFormat.sniff(t("garbage\n%PDF-1.4")).contains(FileFormat.Pdf))
       assert(FileFormat.sniff(b(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0)).contains(FileFormat.Png))
@@ -30,7 +30,7 @@ class FileFormatSpec extends Test[Any]:
     }
 
     "SVG safety check rejects scriptable documents but allows escaped text and data images" in {
-      def t(text: String): Chunk[Byte] = Chunk.from(text.getBytes("UTF-8"))
+      def t(text: String): Chunk[Byte] = Chunk.fromIterable(text.getBytes("UTF-8"))
       assert(
         FileFormat
           .checkSvgSafety(

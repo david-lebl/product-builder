@@ -1,18 +1,19 @@
 package mpbuilder.platform
 package blob
 
-import kyo.*
-import kyo.test.*
+import zio.*
+import zio.stream.ZStream
+import mpbuilder.testkit.ZSpec
 import mpbuilder.shared.*
 
 /** A store under test plus, for adapters with a physical footprint, every file it currently holds (relative paths),
   * so the contract can prove failed writes leave neither objects nor temp files behind.
   */
-final case class BlobFixture(store: BlobStorage, files: Chunk[String] < Sync)
+final case class BlobFixture(store: BlobStorage, files: UIO[Chunk[String]])
 
 /** The [[BlobStorage]] port semantics every adapter must satisfy (reference: `BlobStorage.inMemory`). */
 trait BlobStorageContract:
-  self: Test[Any] =>
+  self: ZSpec =>
 
   protected def key(raw: String): BlobKey = BlobKey.unsafe(raw)
 
@@ -23,11 +24,11 @@ trait BlobStorageContract:
 
   /** `bytes` as a stream of `size`-byte spans. */
   protected def chunked(bytes: Array[Byte], size: Int): ByteStream =
-    Stream.init(bytes.grouped(size).map(Span.from(_)).toSeq, chunkSize = 1)
+    ZStream.fromChunks(bytes.grouped(size).map(Chunk.fromArray(_)).toSeq*)
 
   private val Pdf = MediaType.Pdf
 
-  protected def blobStorageContract(label: String, fresh: => BlobFixture < (Async & Abort[Throwable])): Unit =
+  protected def blobStorageContract(label: String, fresh: => IO[Throwable, BlobFixture]): Unit =
     label - {
       "put, stat and open round-trip a multi-span body larger than one read chunk" in {
         val data = pdfBytes(200_000)
@@ -54,7 +55,7 @@ trait BlobStorageContract:
           back <- fx.store
             .open(key("a/b"))
             .someOrFail(new AssertionError("missing"))
-            .map(c => BlobStorage.collect(c.body))
+            .flatMap(c => BlobStorage.collect(c.body))
           stat <- fx.store.stat(key("a/missing"))
           open <- fx.store.open(key("a/missing"))
         yield
@@ -67,19 +68,19 @@ trait BlobStorageContract:
       "a body failing mid-stream propagates its own error and leaves nothing behind" in {
         val rejection = BlobError.Rejected(ContentRejection.TooLarge(1.kib))
         val failing   =
-          chunked(pdfBytes(150_000), 10_000).concat(Stream[Span[Byte], Async & Abort[BlobError]](Abort.fail(rejection)))
+          chunked(pdfBytes(150_000), 10_000) ++ ZStream.fail(rejection)
         for
           fx       <- fresh
           _        <- fx.store.put(key("keep/x"), Pdf, chunked(pdfBytes(2_000), 500))
           before   <- fx.files
-          fresh1   <- Abort.run[BlobError](fx.store.put(key("new/y"), Pdf, failing))
-          replace  <- Abort.run[BlobError](fx.store.put(key("keep/x"), MediaType.OctetStream, failing))
+          fresh1   <- (fx.store.put(key("new/y"), Pdf, failing)).either
+          replace  <- (fx.store.put(key("keep/x"), MediaType.OctetStream, failing)).either
           newStat  <- fx.store.stat(key("new/y"))
           keepStat <- fx.store.stat(key("keep/x"))
           after    <- fx.files
         yield
-          assert(fresh1 == Result.fail(rejection))
-          assert(replace == Result.fail(rejection))
+          assert(fresh1 == Left(rejection))
+          assert(replace == Left(rejection))
           assert(newStat.isEmpty)
           assert(keepStat.map(_.contentType).contains(Pdf), "a failed replace keeps the previous object")
           assert(after == before)
@@ -87,16 +88,14 @@ trait BlobStorageContract:
 
       "a body that panics leaves nothing behind" in {
         val boom     = new RuntimeException("boom")
-        val panicing = chunked(pdfBytes(100_000), 10_000).concat(
-          Stream[Span[Byte], Async & Abort[BlobError]](Sync.defer(throw boom))
-        )
+        val panicing = chunked(pdfBytes(100_000), 10_000) ++ ZStream.die(boom)
         for
           fx    <- fresh
-          res   <- Abort.run[BlobError](fx.store.put(key("p/z"), Pdf, panicing))
+          res   <- fx.store.put(key("p/z"), Pdf, panicing).exit
           stat  <- fx.store.stat(key("p/z"))
           files <- fx.files
         yield
-          assert(res.panic.contains(boom))
+          assert(res.causeOption.flatMap(_.dieOption).contains(boom))
           assert(stat.isEmpty)
           assert(files.isEmpty)
       }
@@ -104,13 +103,11 @@ trait BlobStorageContract:
       "an interrupted upload leaves nothing behind" in {
         for
           fx      <- fresh
-          started <- Latch.init(1)
-          body = chunked(pdfBytes(100_000), 10_000).concat(
-            Stream[Span[Byte], Async & Abort[BlobError]](started.release.andThen(Async.sleep(1.hours)))
-          )
-          fiber <- Fiber.initUnscoped(fx.store.put(key("i/u"), Pdf, body))
+          started <- Promise.make[Nothing, Unit]
+          body = chunked(pdfBytes(100_000), 10_000) ++ ZStream.execute(started.succeed(()) *> ZIO.never)
+          fiber <- fx.store.put(key("i/u"), Pdf, body).forkDaemon
           _     <- started.await
-          _     <- fiber.interruptAwait
+          _     <- fiber.interrupt
           stat  <- fx.store.stat(key("i/u"))
           files <- fx.files
         yield
@@ -131,7 +128,7 @@ trait BlobStorageContract:
           back   <- fx.store
             .open(key("final/u1.pdf"))
             .someOrFail(new AssertionError("missing"))
-            .map(c => BlobStorage.collect(c.body))
+            .flatMap(c => BlobStorage.collect(c.body))
         yield
           assert(copied == staged.copy(key = key("copies/u1")))
           assert(copyS.contains(copied))
@@ -144,8 +141,8 @@ trait BlobStorageContract:
       "copy and move of a missing source fail with NotFound; delete is idempotent" in {
         for
           fx    <- fresh
-          copy  <- Abort.run[BlobError](fx.store.copy(key("nope"), key("x")))
-          move  <- Abort.run[BlobError](fx.store.move(key("nope"), key("x"), Pdf))
+          copy  <- (fx.store.copy(key("nope"), key("x"))).either
+          move  <- (fx.store.move(key("nope"), key("x"), Pdf)).either
           _     <- fx.store.put(key("d/1"), Pdf, chunked(pdfBytes(1_000), 100))
           _     <- fx.store.delete(key("d/1"))
           _     <- fx.store.delete(key("d/1"))
@@ -153,8 +150,8 @@ trait BlobStorageContract:
           stat  <- fx.store.stat(key("d/1"))
           files <- fx.files
         yield
-          assert(copy == Result.fail(BlobError.NotFound(key("nope"))))
-          assert(move == Result.fail(BlobError.NotFound(key("nope"))))
+          assert(copy == Left(BlobError.NotFound(key("nope"))))
+          assert(move == Left(BlobError.NotFound(key("nope"))))
           assert(stat.isEmpty)
           assert(files.isEmpty)
       }
@@ -165,16 +162,16 @@ trait BlobStorageContract:
         for
           fx       <- fresh
           accepted <- ContentIngest.verify(chunked(ok, 4_096), rules)(fx.store.put(key("in/ok"), Pdf, _))
-          rejected <- Abort.run[BlobError](
+          rejected <- (
             ContentIngest.verify(chunked(pdfBytes(200_000), 4_096), rules)(fx.store.put(key("in/big"), Pdf, _))
-          )
+          ).either
           stat  <- fx.store.stat(key("in/big"))
           files <- fx.files
         yield
           val (info, verified) = accepted
           assert(verified == VerifiedContent(FileFormat.Pdf, ByteSize.fromBytes(ok.length.toLong), Sha256.digest(ok)))
           assert(info.size == verified.size)
-          assert(rejected == Result.fail(BlobError.Rejected(ContentRejection.TooLarge(64.kib))))
+          assert(rejected == Left(BlobError.Rejected(ContentRejection.TooLarge(64.kib))))
           assert(stat.isEmpty)
           assert(!files.exists(_.startsWith("in/big")))
           assert(!files.exists(_.contains(".upload-")))
