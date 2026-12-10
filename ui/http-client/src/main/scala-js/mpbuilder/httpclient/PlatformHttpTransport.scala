@@ -1,22 +1,24 @@
 package mpbuilder.httpclient
 
-import kyo.*
+import zio.*
 
-import scala.concurrent.ExecutionContext.Implicits.global
 import scala.scalajs.js
 import scala.scalajs.js.typedarray.byteArray2Int8Array
 
-/** Browser transport on `window.fetch` (kyo-http's Scala.js client targets Node sockets). */
+/** Browser transport on `window.fetch` . */
 object PlatformHttpTransport extends HttpTransport:
-  override def send(method: String, url: String, headers: Seq[(String, String)], body: Option[RequestBody])(using
-      Frame
-  ): HttpTransport.Response < Async =
+  override def send(
+      method: String,
+      url: String,
+      headers: Seq[(String, String)],
+      body: Option[RequestBody]
+  ): UIO[HttpTransport.Response] =
     val payload: js.Any = body match
       case Some(RequestBody.Text(text))   => text
-      case Some(RequestBody.Bytes(bytes)) => byteArray2Int8Array(bytes.toArrayUnsafe)
+      case Some(RequestBody.Bytes(bytes)) => byteArray2Int8Array(bytes.toArray)
       case None                           => js.undefined
     val init = js.Dynamic.literal(method = method, headers = js.Dictionary(headers*), body = payload)
-    Async.fromFuture {
+    ZIO.fromFuture { implicit ec =>
       js.Dynamic.global.fetch(url, init).asInstanceOf[js.Promise[js.Dynamic]].toFuture.flatMap { res =>
         res
           .text()
@@ -24,13 +26,11 @@ object PlatformHttpTransport extends HttpTransport:
           .toFuture
           .map(text => HttpTransport.Response(res.status.asInstanceOf[Int], text))
       }
-    }
+    }.orDie
 
-  override def getBytes(url: String, headers: Seq[(String, String)])(using
-      Frame
-  ): HttpTransport.BinaryResponse < Async =
+  override def getBytes(url: String, headers: Seq[(String, String)]): UIO[HttpTransport.BinaryResponse] =
     val init = js.Dynamic.literal(method = "GET", headers = js.Dictionary(headers*))
-    Async.fromFuture {
+    ZIO.fromFuture { implicit ec =>
       js.Dynamic.global.fetch(url, init).asInstanceOf[js.Promise[js.Dynamic]].toFuture.flatMap { res =>
         val hdrs = res.headers
         val ct   = Option(hdrs.get("content-type").asInstanceOf[String])
@@ -44,4 +44,4 @@ object PlatformHttpTransport extends HttpTransport:
             HttpTransport.BinaryResponse(res.status.asInstanceOf[Int], ct, cd, arr.toArray)
           }
       }
-    }
+    }.orDie

@@ -1,5 +1,7 @@
 package mpbuilder.shared
 
+import zio.prelude.Validation
+
 /** Cross-context opaque identifiers and component keys.
   *
   * Only IDs referenced across bounded-context boundaries live in `shared`.

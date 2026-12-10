@@ -2,11 +2,11 @@ package mpbuilder.artwork
 
 import mpbuilder.artwork.core.*
 import mpbuilder.shared.*
-import kyo.*
-import kyo.test.*
+import zio.*
+import mpbuilder.testkit.ZSpec
 import java.time.Instant
 
-class ArtworkDomainSpec extends Test[Any]:
+object ArtworkDomainSpec extends ZSpec:
 
   private val now = Instant.parse("2026-03-10T10:00:00Z")
 
@@ -56,17 +56,17 @@ class ArtworkDomainSpec extends Test[Any]:
 
   // ── Test adapters ────────────────────────────────────────────────────────────
 
-  private def inMemoryRepo(failSaves: Boolean): ArtworkRepository < Sync =
-    AtomicRef.init(Map.empty[ArtworkId, ArtworkSubmission]).map { ref =>
+  private def inMemoryRepo(failSaves: Boolean): UIO[ArtworkRepository] =
+    Ref.make(Map.empty[ArtworkId, ArtworkSubmission]).map { ref =>
       new ArtworkRepository:
-        override def findById(id: ArtworkId): Option[ArtworkSubmission] < Async =
+        override def findById(id: ArtworkId): UIO[Option[ArtworkSubmission]] =
           ref.get.map(_.get(id))
-        override def save(submission: ArtworkSubmission): Unit < Async =
-          if failSaves then Sync.defer[Unit, Any](throw new IllegalStateException("database down"))
+        override def save(submission: ArtworkSubmission): UIO[Unit] =
+          if failSaves then ZIO.succeed(throw new IllegalStateException("database down"))
           else ref.update(_ + (submission.id -> submission))
-        override def delete(id: ArtworkId): Unit < Async =
+        override def delete(id: ArtworkId): UIO[Unit] =
           ref.update(_ - id)
-        override def findByOwner(owner: ArtworkOwner): List[ArtworkSubmission] < Async =
+        override def findByOwner(owner: ArtworkOwner): UIO[List[ArtworkSubmission]] =
           ref.get.map(_.values.filter(_.owner == owner).toList.sortBy(_.id.value))
     }
 
@@ -75,32 +75,30 @@ class ArtworkDomainSpec extends Test[Any]:
     */
   private final class HookedBlobs(
       underlying: BlobStorage,
-      opens: AtomicInt,
-      beforePut: BlobKey => Unit < Async,
-      afterOpen: BlobKey => Unit < Async
+      opens: Ref[Int],
+      beforePut: BlobKey => UIO[Unit],
+      afterOpen: BlobKey => UIO[Unit]
   ) extends BlobStorage:
-    def put(key: BlobKey, contentType: MediaType, body: ByteStream)(using
-        Frame
-    ): BlobInfo < (Async & Abort[BlobError]) =
-      beforePut(key).andThen(underlying.put(key, contentType, body))
-    def stat(key: BlobKey)(using Frame): Option[BlobInfo] < (Async & Abort[BlobError])    = underlying.stat(key)
-    def open(key: BlobKey)(using Frame): Option[BlobContent] < (Async & Abort[BlobError]) =
-      opens.incrementAndGet.andThen(underlying.open(key)).map(opened => afterOpen(key).as(opened))
-    def copy(from: BlobKey, to: BlobKey)(using Frame): BlobInfo < (Async & Abort[BlobError]) = underlying.copy(from, to)
-    def move(from: BlobKey, to: BlobKey, contentType: MediaType)(using Frame): BlobInfo < (Async & Abort[BlobError]) =
+    def put(key: BlobKey, contentType: MediaType, body: ByteStream): IO[BlobError, BlobInfo] =
+      beforePut(key).zipRight(underlying.put(key, contentType, body))
+    def stat(key: BlobKey): IO[BlobError, Option[BlobInfo]]    = underlying.stat(key)
+    def open(key: BlobKey): IO[BlobError, Option[BlobContent]] =
+      opens.updateAndGet(_ + 1).zipRight(underlying.open(key)).flatMap(opened => afterOpen(key).as(opened))
+    def copy(from: BlobKey, to: BlobKey): IO[BlobError, BlobInfo]                         = underlying.copy(from, to)
+    def move(from: BlobKey, to: BlobKey, contentType: MediaType): IO[BlobError, BlobInfo] =
       underlying.move(from, to, contentType)
-    def delete(key: BlobKey)(using Frame): Unit < (Async & Abort[BlobError]) = underlying.delete(key)
+    def delete(key: BlobKey): IO[BlobError, Unit] = underlying.delete(key)
 
   /** Presigns fake URLs; the test then plays the client by writing the bytes straight into the store. */
   private object FakeDirectUploads extends DirectUploads:
-    override def presignUpload(key: BlobKey, size: ByteSize, expiresAt: Instant)(using
-        Frame
-    ): PresignedRequest < (Async & Abort[BlobError]) =
-      PresignedRequest(
-        TransferMethod.Put,
-        s"https://store.example/${key.value}",
-        Map("x-size" -> size.toBytes.toString),
-        expiresAt
+    override def presignUpload(key: BlobKey, size: ByteSize, expiresAt: Instant): IO[BlobError, PresignedRequest] =
+      ZIO.succeed(
+        PresignedRequest(
+          TransferMethod.Put,
+          s"https://store.example/${key.value}",
+          Map("x-size" -> size.toBytes.toString),
+          expiresAt
+        )
       )
 
   private final case class Env(
@@ -109,22 +107,22 @@ class ArtworkDomainSpec extends Test[Any]:
       blobs: BlobStorage,
       uploads: StagedUploadRepository,
       /** How often the service opened a stored object. */
-      opens: AtomicInt
+      opens: Ref[Int]
   )
 
   private def env(
       policy: ArtworkStoragePolicy = ArtworkStoragePolicy.default,
       direct: Option[DirectUploads] = None,
       failSaves: Boolean = false,
-      beforePut: (StagedUploadRepository, BlobStorage) => BlobKey => Unit < Async = (_, _) => _ => Kyo.unit,
-      afterOpen: (StagedUploadRepository, BlobStorage) => BlobKey => Unit < Async = (_, _) => _ => Kyo.unit
-  ): Env < Sync =
+      beforePut: (StagedUploadRepository, BlobStorage) => BlobKey => UIO[Unit] = (_, _) => _ => ZIO.unit,
+      afterOpen: (StagedUploadRepository, BlobStorage) => BlobKey => UIO[Unit] = (_, _) => _ => ZIO.unit
+  ): UIO[Env] =
     for
       bus     <- EventBus.init
       repo    <- inMemoryRepo(failSaves)
       uploads <- StagedUploadRepository.inMemory
       store   <- BlobStorage.inMemory
-      opens   <- AtomicInt.init(0)
+      opens   <- Ref.make(0)
       blobs = HookedBlobs(store, opens, beforePut(uploads, store), afterOpen(uploads, store))
     yield Env(ArtworkServiceLive.make(repo, uploads, bus, blobs, policy, direct), bus, store, uploads, opens)
 
@@ -134,7 +132,7 @@ class ArtworkDomainSpec extends Test[Any]:
       owner: UploadOwner = guest,
       purpose: UploadPurpose = UploadPurpose.Original,
       uploader: Uploader = Uploader.Standard
-  ): UploadTicket < (Async & Abort[ArtworkError]) =
+  ): IO[ArtworkError, UploadTicket] =
     e.svc.beginUpload(BeginUploadCmd(owner, purpose, NonEmptyString.unsafe("flyer.pdf"), sizeOf(bytes), uploader))
 
   /** The parts `ticket`'s bytes are sent through the API in. */
@@ -157,8 +155,8 @@ class ArtworkDomainSpec extends Test[Any]:
       ticket: UploadTicket,
       bytes: Array[Byte],
       owner: UploadOwner = guest
-  ): ReceivedUpload < (Async & Abort[ArtworkError]) =
-    Kyo.foreach(partsOf(ticket).all)(n => sendPart(e, ticket, bytes, n.value, owner)).map(_.last).map {
+  ): IO[ArtworkError, ReceivedUpload] =
+    ZIO.foreach(partsOf(ticket).all)(n => sendPart(e, ticket, bytes, n.value, owner)).map(_.last).map {
       case UploadProgress.Complete(received) => received
       case other                             => throw new IllegalStateException(s"incomplete upload: $other")
     }
@@ -169,8 +167,8 @@ class ArtworkDomainSpec extends Test[Any]:
       bytes: Array[Byte] = pdf,
       owner: UploadOwner = guest,
       purpose: UploadPurpose = UploadPurpose.Original
-  ): UploadId < (Async & Abort[ArtworkError]) =
-    begin(e, bytes, owner, purpose).map(t => sendAll(e, t, bytes, owner).as(t.id))
+  ): IO[ArtworkError, UploadId] =
+    begin(e, bytes, owner, purpose).flatMap(t => sendAll(e, t, bytes, owner).as(t.id))
 
   /** Parts of 4 KiB (the least that still holds a whole format sniff). */
   private val smallParts = ArtworkStoragePolicy.default.copy(uploadPartSize = FileFormat.SniffBytes.bytes)
@@ -187,10 +185,10 @@ class ArtworkDomainSpec extends Test[Any]:
 
   /** Stages a PDF and uploads it as a new artwork. */
   private def uploadPdf(e: Env, id: ArtworkId, owner: ArtworkOwner, specs: ExtractedFileSpecs = goodSpecs) =
-    stage(e).map(u => e.svc.upload(uploadCmd(id, owner, FileUpload(u), specs)))
+    stage(e).flatMap(u => e.svc.upload(uploadCmd(id, owner, FileUpload(u), specs)))
 
   private def revisePdf(e: Env, id: ArtworkId, uploader: Uploader = Uploader.Standard) =
-    stage(e).map(u => e.svc.uploadRevision(revisionCmd(id, FileUpload(u), uploader)))
+    stage(e).flatMap(u => e.svc.uploadRevision(revisionCmd(id, FileUpload(u), uploader)))
 
   private val orderLine = ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-1"), lineIndex = 0)
   private val draft     = ArtworkOwner.Draft(Shopper.Guest(GuestId.unsafe("guest-1")))
@@ -265,7 +263,7 @@ class ArtworkDomainSpec extends Test[Any]:
         staged   <- e.blobs.stat(stagingKey(ticket.id))
         view     <- e.svc.upload(uploadCmd(id, draft, FileUpload(ticket.id)))
         stored = view.latestRevision.file.original
-        finalBlob  <- e.blobs.open(stored.key).map(_.get).map(c => BlobStorage.collect(c.body).map(c.info -> _))
+        finalBlob  <- e.blobs.open(stored.key).map(_.get).flatMap(c => BlobStorage.collect(c.body).map(c.info -> _))
         stagedGone <- e.blobs.stat(stagingKey(ticket.id))
         record     <- e.uploads.find(ticket.id)
         again      <- e.svc.upload(uploadCmd(ArtworkId.unsafe("art-again"), draft, FileUpload(ticket.id))).either
@@ -308,7 +306,7 @@ class ArtworkDomainSpec extends Test[Any]:
           .either
         view <- e.svc.upload(uploadCmd(ArtworkId.unsafe("art-prev"), draft, FileUpload(original, Some(preview))))
         files = view.latestRevision.file
-        stored <- Kyo.foreach(files.storedFiles)(f => e.blobs.stat(f.key))
+        stored <- ZIO.foreach(files.storedFiles)(f => e.blobs.stat(f.key))
       yield
         assert(swapped == Left(ArtworkError.UploadPurposeMismatch(preview, UploadPurpose.Original)))
         assert(swapped2 == Left(ArtworkError.UploadPurposeMismatch(original, UploadPurpose.Preview)))
@@ -346,11 +344,11 @@ class ArtworkDomainSpec extends Test[Any]:
         shortBody     <- e.svc.receiveUpload(t.id, guest, first, BlobStorage.streamOf(pdf.take(100))).either
         htmlTicket    <- begin(e, html)
         htmlBody      <- e.svc.receiveUpload(htmlTicket.id, guest, first, BlobStorage.streamOf(html)).either
-        noHtml        <- Kyo.foreach(List(stagingKey(htmlTicket.id), partKey(htmlTicket.id, 0)))(e.blobs.stat)
-        noShort       <- Kyo.foreach(List(stagingKey(t.id), partKey(t.id, 0)))(e.blobs.stat)
+        noHtml        <- ZIO.foreach(List(stagingKey(htmlTicket.id), partKey(htmlTicket.id, 0)))(e.blobs.stat)
+        noShort       <- ZIO.foreach(List(stagingKey(t.id), partKey(t.id, 0)))(e.blobs.stat)
         ok            <- e.svc.receiveUpload(t.id, guest, first, BlobStorage.streamOf(pdf)).either
         strangerAgain <- e.svc.receiveUpload(t.id, other, first, BlobStorage.streamOf(pdf)).either
-        notYet        <- begin(e, pdf).map(t2 =>
+        notYet        <- begin(e, pdf).flatMap(t2 =>
           e.svc.upload(uploadCmd(ArtworkId.unsafe("art-early"), draft, FileUpload(t2.id))).either.map(t2.id -> _)
         )
       yield
@@ -378,10 +376,12 @@ class ArtworkDomainSpec extends Test[Any]:
         receive <- e.svc.receiveUpload(t.id, guest, PartNumber.First, BlobStorage.streamOf(pdf)).either
         _       <- e.blobs.put(stagingKey(t.id), MediaType.OctetStream, BlobStorage.streamOf(pdf))
         claim   <- e.svc.upload(uploadCmd(ArtworkId.unsafe("art-late"), draft, FileUpload(t.id))).either
-        live    <- env().map(fresh => stage(fresh).map(id => fresh.svc.purgeExpiredUploads.map(n => (n, id, fresh))))
-        purged  <- e.svc.purgeExpiredUploads
-        bytes   <- e.blobs.stat(stagingKey(t.id))
-        record  <- e.uploads.find(t.id)
+        live    <- env().flatMap(fresh =>
+          stage(fresh).flatMap(id => fresh.svc.purgeExpiredUploads.map(n => (n, id, fresh)))
+        )
+        purged <- e.svc.purgeExpiredUploads
+        bytes  <- e.blobs.stat(stagingKey(t.id))
+        record <- e.uploads.find(t.id)
         (livePurged, liveId, fresh) = live
         liveKept <- fresh.uploads.find(liveId)
       yield
@@ -437,12 +437,12 @@ class ArtworkDomainSpec extends Test[Any]:
       for
         e      <- env(failSaves = true)
         u      <- stage(e)
-        result <- Abort.run[ArtworkError](e.svc.upload(uploadCmd(ArtworkId.unsafe("art-fail"), draft, FileUpload(u))))
+        result <- e.svc.upload(uploadCmd(ArtworkId.unsafe("art-fail"), draft, FileUpload(u))).exit
         moved  <- e.blobs.stat(key(s"artwork/art-fail/r1-${u.value}"))
         back   <- e.blobs.stat(stagingKey(u))
         record <- e.uploads.find(u)
       yield
-        assert(result.isPanic)
+        assert(result.causeOption.exists(_.isDie))
         assert(moved.isEmpty && back.isDefined)
         assert(record.exists(_.state.isInstanceOf[StagedUploadState.Received]))
     }
@@ -458,7 +458,7 @@ class ArtworkDomainSpec extends Test[Any]:
         u2         <- e.svc.upload(uploadCmd(draftId2, draft, FileUpload(original, Some(preview))))
         _          <- e.svc.deleteDraft(draftId2)
         afterDel   <- e.svc.getById(draftId2).either
-        filesGone  <- Kyo.foreach(u2.latestRevision.file.storedFiles)(f => e.blobs.stat(f.key))
+        filesGone  <- ZIO.foreach(u2.latestRevision.file.storedFiles)(f => e.blobs.stat(f.key))
         reassigned <- e.svc.reassignOwner(draftId1, orderLine)
         delBlocked <- e.svc.deleteDraft(draftId1).either
         stolen     <- e.svc.reassignOwner(draftId1, ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-evil"), 0)).either
@@ -499,8 +499,8 @@ class ArtworkDomainSpec extends Test[Any]:
         source     <- e.svc.upload(uploadCmd(ArtworkId.unsafe("art-src"), draft, FileUpload(original, Some(preview))))
         copy       <- e.svc.copyDraft(source.id, ArtworkId.unsafe("art-copy"))
         _          <- e.svc.deleteDraft(source.id)
-        sourceGone <- Kyo.foreach(source.latestRevision.file.storedFiles)(f => e.blobs.stat(f.key))
-        copyKept   <- Kyo.foreach(copy.latestRevision.file.storedFiles)(f => e.blobs.stat(f.key))
+        sourceGone <- ZIO.foreach(source.latestRevision.file.storedFiles)(f => e.blobs.stat(f.key))
+        copyKept   <- ZIO.foreach(copy.latestRevision.file.storedFiles)(f => e.blobs.stat(f.key))
         _          <- e.svc.reassignOwner(copy.id, orderLine)
         claimed    <- e.svc.copyDraft(copy.id, ArtworkId.unsafe("art-late")).either
       yield
@@ -531,7 +531,7 @@ class ArtworkDomainSpec extends Test[Any]:
         )
         bad      <- e.svc.upload(uploadCmd(ArtworkId.unsafe("art-bad"), draft, FileUpload(badT.id))).either
         badFinal <- e.blobs.stat(key(s"artwork/art-bad/r1-${badT.id.value}"))
-        badLeft  <- Kyo.foreach(List(stagingKey(badT.id), key(s"staging/${badT.id.value}.claimed")))(e.blobs.stat)
+        badLeft  <- ZIO.foreach(List(stagingKey(badT.id), key(s"staging/${badT.id.value}.claimed")))(e.blobs.stat)
         // The client may upload a corrected file to its URL and claim again.
         _     <- e.blobs.put(stagingKey(badT.id), MediaType.OctetStream, BlobStorage.streamOf(pdf))
         fixed <- e.svc.upload(uploadCmd(ArtworkId.unsafe("art-bad"), draft, FileUpload(badT.id)))
@@ -562,24 +562,27 @@ class ArtworkDomainSpec extends Test[Any]:
 
     "direct mode: bytes swapped at the upload URL after verification are never promoted" in {
       val evil = html ++ Array.fill[Byte](pdf.length - html.length)(32)
-      val swapAfterVerification: (StagedUploadRepository, BlobStorage) => BlobKey => Unit < Async =
+      val swapAfterVerification: (StagedUploadRepository, BlobStorage) => BlobKey => UIO[Unit] =
         (_, store) =>
           opened =>
             // The client re-uploads to its (now empty) URL right after the server read the quarantined copy.
             if opened.value.endsWith(".claimed") then
-              Abort
-                .run[BlobError](
-                  store
-                    .put(key(opened.value.stripSuffix(".claimed")), MediaType.OctetStream, BlobStorage.streamOf(evil))
+              (
+                store
+                  .put(key(opened.value.stripSuffix(".claimed")), MediaType.OctetStream, BlobStorage.streamOf(evil))
                 )
+                .either
                 .unit
-            else Kyo.unit
+            else ZIO.unit
       for
-        e       <- env(direct = Some(FakeDirectUploads), afterOpen = swapAfterVerification)
-        ticket  <- begin(e, pdf)
-        _       <- e.blobs.put(stagingKey(ticket.id), MediaType.OctetStream, BlobStorage.streamOf(pdf))
-        view    <- e.svc.upload(uploadCmd(ArtworkId.unsafe("art-swap"), draft, FileUpload(ticket.id)))
-        final_  <- e.blobs.open(view.latestRevision.file.original.key).map(_.get).map(c => BlobStorage.collect(c.body))
+        e      <- env(direct = Some(FakeDirectUploads), afterOpen = swapAfterVerification)
+        ticket <- begin(e, pdf)
+        _      <- e.blobs.put(stagingKey(ticket.id), MediaType.OctetStream, BlobStorage.streamOf(pdf))
+        view   <- e.svc.upload(uploadCmd(ArtworkId.unsafe("art-swap"), draft, FileUpload(ticket.id)))
+        final_ <- e.blobs
+          .open(view.latestRevision.file.original.key)
+          .map(_.get)
+          .flatMap(c => BlobStorage.collect(c.body))
         swapped <- e.blobs.stat(stagingKey(ticket.id))
       yield
         assert(final_.sameElements(pdf))
@@ -607,10 +610,10 @@ class ArtworkDomainSpec extends Test[Any]:
         ticket    <- begin(e, pdf3)
         p0        <- sendPart(e, ticket, pdf3, 0)
         p1        <- sendPart(e, ticket, pdf3, 1)
-        stored    <- Kyo.foreach(List(0, 1))(n => e.blobs.stat(partKey(ticket.id, n)))
+        stored    <- ZIO.foreach(List(0, 1))(n => e.blobs.stat(partKey(ticket.id, n)))
         p2        <- sendPart(e, ticket, pdf3, 2)
-        partsGone <- Kyo.foreach(List(0, 1, 2))(n => e.blobs.stat(partKey(ticket.id, n)))
-        whole     <- e.blobs.open(stagingKey(ticket.id)).map(_.get).map(c => BlobStorage.collect(c.body))
+        partsGone <- ZIO.foreach(List(0, 1, 2))(n => e.blobs.stat(partKey(ticket.id, n)))
+        whole     <- e.blobs.open(stagingKey(ticket.id)).map(_.get).flatMap(c => BlobStorage.collect(c.body))
         view      <- e.svc.upload(uploadCmd(ArtworkId.unsafe("art-parts"), draft, FileUpload(ticket.id)))
       yield
         assert(partsOf(ticket).count == 3)
@@ -698,7 +701,7 @@ class ArtworkDomainSpec extends Test[Any]:
         _        <- sendPart(e, ticket, svg, 0)
         _        <- sendPart(e, ticket, svg, 1)
         last     <- sendPart(e, ticket, svg, 2).either
-        leftover <- Kyo.foreach(
+        leftover <- ZIO.foreach(
           List(stagingKey(ticket.id), partKey(ticket.id, 0), partKey(ticket.id, 1), partKey(ticket.id, 2))
         )(e.blobs.stat)
         record  <- e.uploads.find(ticket.id)
@@ -724,7 +727,7 @@ class ArtworkDomainSpec extends Test[Any]:
         // A part that landed without being recorded (e.g. its request lost a race) is deleted too.
         _      <- e.blobs.put(partKey(ticket.id, 2), MediaType.OctetStream, BlobStorage.streamOf(pdf3.take(10)))
         purged <- e.svc.purgeExpiredUploads
-        parts  <- Kyo.foreach(List(0, 1, 2))(n => e.blobs.stat(partKey(ticket.id, n)))
+        parts  <- ZIO.foreach(List(0, 1, 2))(n => e.blobs.stat(partKey(ticket.id, n)))
       yield assert(purged == 1 && parts.forall(_.isEmpty))
     }
 
@@ -770,7 +773,7 @@ class ArtworkDomainSpec extends Test[Any]:
         replay2  <- sendPart(e, multi, pdf3, 2)
         reopened <- e.opens.get
         middle   <- sendPart(e, multi, pdf3, 1).either
-        leftover <- Kyo.foreach(List(0, 1, 2))(n => e.blobs.stat(partKey(multi.id, n)))
+        leftover <- ZIO.foreach(List(0, 1, 2))(n => e.blobs.stat(partKey(multi.id, n)))
         claimed  <- e.svc.upload(uploadCmd(ArtworkId.unsafe("art-replayed"), draft, FileUpload(multi.id)))
       yield
         assert(first.isInstanceOf[UploadProgress.Complete] && replay == first)
@@ -788,7 +791,7 @@ class ArtworkDomainSpec extends Test[Any]:
         done   <- sendPart(e, ticket, pdf, 0)
         opened <- e.opens.get
         part   <- e.blobs.stat(partKey(ticket.id, 0))
-        whole  <- e.blobs.open(stagingKey(ticket.id)).map(_.get).map(c => BlobStorage.collect(c.body))
+        whole  <- e.blobs.open(stagingKey(ticket.id)).map(_.get).flatMap(c => BlobStorage.collect(c.body))
       yield
         assert(partsOf(ticket).count == 1 && opened == 0)
         assert(
@@ -804,14 +807,14 @@ class ArtworkDomainSpec extends Test[Any]:
     }
 
     "a part whose upload is purged while its bytes are stored is not recorded, and its bytes are deleted" in {
-      val purgeMidPart: (StagedUploadRepository, BlobStorage) => BlobKey => Unit < Async =
+      val purgeMidPart: (StagedUploadRepository, BlobStorage) => BlobKey => UIO[Unit] =
         (uploads, _) =>
           written =>
             if written.value.endsWith(".part1") then
               uploads
                 .find(UploadId.unsafe(written.value.stripPrefix("staging/").stripSuffix(".part1")))
-                .map(found => Kyo.foreachDiscard(found.toList)(u => uploads.remove(u.id)))
-            else Kyo.unit
+                .flatMap(found => ZIO.foreachDiscard(found.toList)(u => uploads.remove(u.id)))
+            else ZIO.unit
       for
         e      <- env(smallParts, beforePut = purgeMidPart)
         ticket <- begin(e, pdf3)
@@ -825,14 +828,13 @@ class ArtworkDomainSpec extends Test[Any]:
     }
 
     "a part that loses the race to a concurrent request: fine when it got the upload there too, a conflict otherwise" in {
-      def racing(to: PartNumber => StagedUploadState): (StagedUploadRepository, BlobStorage) => BlobKey => Unit <
-        Async =
+      def racing(to: PartNumber => StagedUploadState): (StagedUploadRepository, BlobStorage) => BlobKey => UIO[Unit] =
         (uploads, _) =>
           written =>
             if written.value.endsWith(".part1") then
               val id = UploadId.unsafe(written.value.stripPrefix("staging/").stripSuffix(".part1"))
               uploads.transition(id, StagedUploadState.Receiving(part(1)), to(part(1))).unit
-            else Kyo.unit
+            else ZIO.unit
       for
         retried    <- env(smallParts, beforePut = racing(p => StagedUploadState.Receiving(p.next)))
         t1         <- begin(retried, pdf3)

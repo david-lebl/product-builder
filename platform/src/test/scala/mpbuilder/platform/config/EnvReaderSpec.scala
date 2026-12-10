@@ -1,10 +1,10 @@
 package mpbuilder.platform
 package config
 
-import kyo.*
-import kyo.test.Test
+import zio.*
+import mpbuilder.testkit.ZSpec
 
-class EnvReaderSpec extends Test[Any]:
+object EnvReaderSpec extends ZSpec:
 
   private final case class Sample(
       name: String,
@@ -18,21 +18,19 @@ class EnvReaderSpec extends Test[Any]:
   "EnvReader" - {
     "treats missing and blank values as unset" in {
       val env = Map("A" -> "  ", "B" -> "", "C" -> "  hello  ")
-      for
-        a <- Abort.run[String](EnvReader.optional[String]("A").parse(env))
-        b <- Abort.run[String](EnvReader.optional[String]("B").parse(env))
-        c <- Abort.run[String](EnvReader.optional[String]("C").parse(env))
-        d <- Abort.run[String](EnvReader.optional[String]("D").parse(env))
-        w <- Abort.run[String](EnvReader.withDefault("A", "fallback").parse(env))
-      yield
-        assert(a.value.contains(None))
-        assert(b.value.contains(None))
-        assert(c.value.contains(Some("hello")))
-        assert(d.value.contains(None))
-        assert(w.value.contains("fallback"))
+      val a   = EnvReader.optional[String]("A").parse(env)
+      val b   = EnvReader.optional[String]("B").parse(env)
+      val c   = EnvReader.optional[String]("C").parse(env)
+      val d   = EnvReader.optional[String]("D").parse(env)
+      val w   = EnvReader.withDefault("A", "fallback").parse(env)
+      assert(a.toOption.contains(None))
+      assert(b.toOption.contains(None))
+      assert(c.toOption.contains(Some("hello")))
+      assert(d.toOption.contains(None))
+      assert(w.toOption.contains("fallback"))
     }
 
-    "builds a case class from typed readers via kyo System.Parser (Int, Boolean, Duration), csv and oneOf" in {
+    "builds a case class from typed readers via EnvParser (Int, Boolean, Duration), csv and oneOf" in {
       val env = Map(
         "PORT"    -> "8080",
         "FLAG"    -> "TRUE",
@@ -50,8 +48,9 @@ class EnvReaderSpec extends Test[Any]:
           EnvReader.oneOf("LEVEL", "info")("debug" -> "debug", "info" -> "info", "warn" -> "warn")
         )
       )
-      Abort.run[String](reader.parse(env)).map { res =>
-        assert(res.value.contains(Sample("default", 8080, true, 30.seconds, List("a", "b", "c"), "warn")))
+      locally {
+        val res = reader.parse(env)
+        assert(res.toOption.contains(Sample("default", 8080, true, 30.seconds, List("a", "b", "c"), "warn")))
       }
     }
 
@@ -65,8 +64,9 @@ class EnvReaderSpec extends Test[Any]:
         )
       )
       val env = Map("PORT" -> "99999", "SEED" -> "maybe", "MODE" -> "z")
-      Abort.run[String](reader.parse(env)).map { res =>
-        val msg = res.failure.get
+      locally {
+        val res = reader.parse(env)
+        val msg = res.left.toOption.get
         assert(msg.contains("DB_URL is not set (e.g. postgresql://…)"))
         assert(msg.contains("Invalid PORT '99999'"))
         assert(msg.contains("Invalid SEED 'maybe'"))
@@ -81,13 +81,11 @@ class EnvReaderSpec extends Test[Any]:
           "smtp" -> EnvReader.required[String]("SMTP_HOST").map(h => s"smtp:$h")
         )
         .flatMap(identity)
-      for
-        log  <- Abort.run[String](reader.parse(Map.empty))
-        smtp <- Abort.run[String](reader.parse(Map("MAIL" -> "SMTP", "SMTP_HOST" -> "relay")))
-        bad  <- Abort.run[String](reader.parse(Map("MAIL" -> "smtp")))
-      yield
-        assert(log.value.contains("log"))
-        assert(smtp.value.contains("smtp:relay"))
-        assert(bad.failure.exists(_.contains("SMTP_HOST")))
+      val log  = reader.parse(Map.empty)
+      val smtp = reader.parse(Map("MAIL" -> "SMTP", "SMTP_HOST" -> "relay"))
+      val bad  = reader.parse(Map("MAIL" -> "smtp"))
+      assert(log.toOption.contains("log"))
+      assert(smtp.toOption.contains("smtp:relay"))
+      assert(bad.left.exists(_.contains("SMTP_HOST")))
     }
   }

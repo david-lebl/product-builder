@@ -2,10 +2,10 @@ package mpbuilder.notifications.templates
 
 import mpbuilder.notifications.*
 import mpbuilder.shared.*
-import kyo.*
-import kyo.test.*
+import zio.*
+import mpbuilder.testkit.ZSpec
 
-class EmailNotificationRendererSpec extends Test[Any]:
+object EmailNotificationRendererSpec extends ZSpec:
 
   private val branding =
     BrandingSettings(shopName = "PrintCraft Studio", storefrontUrl = Some("https://shop.test"))
@@ -60,7 +60,7 @@ class EmailNotificationRendererSpec extends Test[Any]:
       for results <- Effects.traverse(List(Language.En, Language.Cs)) { lang =>
           val recipient = emailRecipient(lang)
           Effects.traverse(allContents) { content =>
-            renderer.render(content, recipient).orPanic.map(msg => (lang, content.kind, msg))
+            renderer.render(content, recipient).orDieAny.map(msg => (lang, content.kind, msg))
           }
         }
       yield
@@ -141,10 +141,11 @@ class EmailNotificationRendererSpec extends Test[Any]:
 
     "fails with UnsupportedChannel for non-email recipients" in {
       val smsRecipient = Recipient("Bob", Language.Cs, RecipientAddress.Sms(NonEmptyString.unsafe("+420777123456")))
-      Abort
-        .run[NotificationError](renderer.render(NotificationContent.OrderAccepted(accountOrder), smsRecipient))
+      (renderer
+        .render(NotificationContent.OrderAccepted(accountOrder), smsRecipient))
+        .either
         .map { result =>
-          assert(result == Result.fail(NotificationError.UnsupportedChannel(NotificationChannel.Sms)))
+          assert(result == Left(NotificationError.UnsupportedChannel(NotificationChannel.Sms)))
         }
     }
 

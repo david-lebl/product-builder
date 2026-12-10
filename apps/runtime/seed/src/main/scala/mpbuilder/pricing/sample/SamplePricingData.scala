@@ -1,5 +1,7 @@
 package mpbuilder.pricing.sample
 
+import zio.NonEmptyChunk
+
 import mpbuilder.catalog.sample.SampleCatalog
 import mpbuilder.pricing.*
 import mpbuilder.shared.*

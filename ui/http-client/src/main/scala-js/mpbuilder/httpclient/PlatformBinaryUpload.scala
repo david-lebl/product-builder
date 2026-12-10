@@ -1,6 +1,7 @@
 package mpbuilder.httpclient
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
 
 import scala.scalajs.js
 import scala.scalajs.js.typedarray.byteArray2Int8Array

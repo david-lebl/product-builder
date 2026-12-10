@@ -3,7 +3,7 @@ package email
 
 import mpbuilder.platform.mail.{MailClient, MailMessage, Mailbox}
 import mpbuilder.shared.EmailAddress
-import kyo.*
+import zio.*
 
 /** Envelope defaults (sender and optional Reply-To) applied to outbound notification e-mails. */
 final case class EmailEnvelopeConfig(
@@ -17,7 +17,7 @@ final class EmailNotificationSender(
     envelope: EmailEnvelopeConfig = EmailEnvelopeConfig()
 ) extends NotificationSender:
 
-  override def send(notification: OutboundNotification): Unit < (Async & Abort[DeliveryError]) =
+  override def send(notification: OutboundNotification): IO[DeliveryError, Unit] =
     (notification.recipient.address, notification.message) match
       case (RecipientAddress.Email(email), RenderedMessage.Email(subject, text, html)) =>
         val msg = MailMessage(
@@ -29,10 +29,10 @@ final class EmailNotificationSender(
           html = html,
           headers = Map("X-Notification-Id" -> notification.id.value)
         )
-        client.send(msg).mapAbort(e => DeliveryError(e.message, e.permanent))
+        client.send(msg).mapError(e => DeliveryError(e.message, e.permanent))
 
       case (addr, msg) =>
-        Abort.fail(
+        ZIO.fail(
           DeliveryError(
             s"EmailNotificationSender cannot deliver recipient channel ${addr.channel} with ${msg.channel} payload",
             permanent = true

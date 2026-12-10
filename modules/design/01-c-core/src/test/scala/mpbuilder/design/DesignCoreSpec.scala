@@ -2,10 +2,10 @@ package mpbuilder.design
 
 import mpbuilder.design.core.*
 import mpbuilder.shared.*
-import kyo.*
-import kyo.test.*
+import zio.*
+import mpbuilder.testkit.ZSpec
 
-class DesignCoreSpec extends Test[Any]:
+object DesignCoreSpec extends ZSpec:
 
   private val ctxEn = TemplateContext(Language.En, year = 2027)
   private val ctxCs = TemplateContext(Language.Cs, year = 2027)
@@ -18,40 +18,40 @@ class DesignCoreSpec extends Test[Any]:
       blobs: BlobStorage
   )
 
-  private def makeTestEnv(renderer: PdfRenderer = StubPdfRenderer): TestDesignEnv < Sync =
+  private def makeTestEnv(renderer: PdfRenderer = StubPdfRenderer): UIO[TestDesignEnv] =
     for
-      projRef  <- AtomicRef.init(Map.empty[DesignId, DesignProject])
-      assetRef <- AtomicRef.init(Map.empty[AssetId, DesignAssetRecord])
-      ownerRef <- AtomicRef.init(Map.empty[Shopper, Set[AssetId]])
-      snapRef  <- AtomicRef.init(Map.empty[DesignSnapshotId, DesignSnapshot])
-      outRef   <- AtomicRef.init(Map.empty[ProductionOutputId, ProductionOutput])
+      projRef  <- Ref.make(Map.empty[DesignId, DesignProject])
+      assetRef <- Ref.make(Map.empty[AssetId, DesignAssetRecord])
+      ownerRef <- Ref.make(Map.empty[Shopper, Set[AssetId]])
+      snapRef  <- Ref.make(Map.empty[DesignSnapshotId, DesignSnapshot])
+      outRef   <- Ref.make(Map.empty[ProductionOutputId, ProductionOutput])
       blobs    <- BlobStorage.inMemory
     yield
       val repo = new DesignRepository:
-        def findById(id: DesignId): Option[DesignProject] < Async    = projRef.get.map(_.get(id))
-        def findByOwner(owner: Shopper): List[DesignProject] < Async =
+        def findById(id: DesignId): UIO[Option[DesignProject]]    = projRef.get.map(_.get(id))
+        def findByOwner(owner: Shopper): UIO[List[DesignProject]] =
           projRef.get.map(_.values.filter(_.owner == owner).toList)
-        def save(project: DesignProject): Unit < Async = projRef.update(_ + (project.id -> project))
-        def delete(id: DesignId): Unit < Async         = projRef.update(_ - id)
+        def save(project: DesignProject): UIO[Unit] = projRef.update(_ + (project.id -> project))
+        def delete(id: DesignId): UIO[Unit]         = projRef.update(_ - id)
 
       val assetRepo = new DesignAssetRepository:
-        def save(asset: DesignAssetRecord, owner: Shopper): Unit < Async =
+        def save(asset: DesignAssetRecord, owner: Shopper): UIO[Unit] =
           assetRef.update(_ + (asset.id -> asset)) *>
             ownerRef.update(m => m.updated(owner, m.getOrElse(owner, Set.empty) + asset.id))
-        def findOwnedById(owner: Shopper, id: AssetId): Option[DesignAssetRecord] < Async =
+        def findOwnedById(owner: Shopper, id: AssetId): UIO[Option[DesignAssetRecord]] =
           for
             owned <- ownerRef.get.map(_.getOrElse(owner, Set.empty))
-            rec   <- if owned.contains(id) then assetRef.get.map(_.get(id)) else Kyo.lift(None)
+            rec   <- if owned.contains(id) then assetRef.get.map(_.get(id)) else ZIO.succeed(None)
           yield rec
-        def findOwnedBySha256s(owner: Shopper, sha256s: List[Sha256Digest]): List[DesignAssetRecord] < Async =
+        def findOwnedBySha256s(owner: Shopper, sha256s: List[Sha256Digest]): UIO[List[DesignAssetRecord]] =
           val wanted = sha256s.toSet
           for
             owned <- ownerRef.get.map(_.getOrElse(owner, Set.empty))
             all   <- assetRef.get
           yield owned.toList.flatMap(all.get).filter(a => wanted.contains(a.sha256))
-        def findByIds(ids: Set[AssetId]): Map[AssetId, DesignAssetRecord] < Async =
+        def findByIds(ids: Set[AssetId]): UIO[Map[AssetId, DesignAssetRecord]] =
           assetRef.get.map(_.view.filterKeys(ids.contains).toMap)
-        def transferOwner(from: Shopper, to: Shopper): Int < Async =
+        def transferOwner(from: Shopper, to: Shopper): UIO[Int] =
           ownerRef.modify { m =>
             val moving = m.getOrElse(from, Set.empty)
             if moving.isEmpty then (0, m)
@@ -59,17 +59,17 @@ class DesignCoreSpec extends Test[Any]:
           }
 
       val snapRepo = new DesignSnapshotRepository:
-        def insert(snapshot: DesignSnapshot): Unit < Async = snapRef.update(_ + (snapshot.id -> snapshot))
-        def findById(id: DesignSnapshotId): Option[DesignSnapshot] < Async = snapRef.get.map(_.get(id))
-        def findByOrder(orderId: OrderId): List[DesignSnapshot] < Async    =
+        def insert(snapshot: DesignSnapshot): UIO[Unit]                 = snapRef.update(_ + (snapshot.id -> snapshot))
+        def findById(id: DesignSnapshotId): UIO[Option[DesignSnapshot]] = snapRef.get.map(_.get(id))
+        def findByOrder(orderId: OrderId): UIO[List[DesignSnapshot]]    =
           snapRef.get.map(_.values.filter(_.orderId == orderId).toList)
 
       val outRepo = new ProductionOutputRepository:
-        def save(output: ProductionOutput): Unit < Async = outRef.update(_ + (output.id -> output))
-        def findById(id: ProductionOutputId): Option[ProductionOutput] < Async = outRef.get.map(_.get(id))
-        def findByOrder(orderId: OrderId): List[ProductionOutput] < Async      =
+        def save(output: ProductionOutput): UIO[Unit]                       = outRef.update(_ + (output.id -> output))
+        def findById(id: ProductionOutputId): UIO[Option[ProductionOutput]] = outRef.get.map(_.get(id))
+        def findByOrder(orderId: OrderId): UIO[List[ProductionOutput]]      =
           outRef.get.map(_.values.filter(_.orderId == orderId).toList)
-        def claimQueued(limit: Int): List[ProductionOutput] < Async =
+        def claimQueued(limit: Int): UIO[List[ProductionOutput]] =
           outRef.modify { m =>
             val toClaim = m.values
               .filter(_.status == ProductionOutputStatus.Queued)
@@ -80,7 +80,7 @@ class DesignCoreSpec extends Test[Any]:
             val updated = toClaim.foldLeft(m)((acc, o) => acc + (o.id -> o))
             (toClaim, updated)
           }
-        def requeueStaleGenerating(olderThan: java.time.Instant): Int < Async =
+        def requeueStaleGenerating(olderThan: java.time.Instant): UIO[Int] =
           outRef.modify { m =>
             var n       = 0
             val updated = m.map { case (id, o) =>
@@ -604,7 +604,7 @@ class DesignCoreSpec extends Test[Any]:
       val key = DesignAssetArea.assetKey(sha).toOption.get
       for
         env <- makeTestEnv()
-        _   <- env.blobs.put(key, MediaType.Png, Stream.init(Seq(Span.from("sample-photo".getBytes("UTF-8")))))
+        _   <- env.blobs.put(key, MediaType.Png, BlobStorage.streamOf("sample-photo".getBytes("UTF-8")))
         rec <- env.design.registerAsset(
           RegisterDesignAssetCmd(
             guest,
@@ -731,8 +731,8 @@ class DesignCoreSpec extends Test[Any]:
 
     "marks output Failed without losing record when PdfRenderer aborts" in {
       val failingRenderer = new PdfRenderer:
-        def render(req: RenderProductionPdfRequest): List[RenderedPdfFile] < (Async & Abort[String]) =
-          Abort.fail("Ghostscript exited with code 1")
+        def render(req: RenderProductionPdfRequest): IO[String, List[RenderedPdfFile]] =
+          ZIO.fail("Ghostscript exited with code 1")
       val card     = DesignTemplates.instantiate(DesignTemplates.find("bc-classic").get, ctxEn)
       val designId = DesignId.unsafe("d-fail")
       val snapId   = DesignSnapshotId.unsafe("snap-fail")
@@ -773,10 +773,10 @@ class DesignCoreSpec extends Test[Any]:
 
     "enqueue persists Queued without invoking PdfRenderer, and processQueued drains queued jobs asynchronously" in {
       for
-        renderCalls <- AtomicRef.init(0)
-        whiteFlags  <- AtomicRef.init(List.empty[Boolean])
+        renderCalls <- Ref.make(0)
+        whiteFlags  <- Ref.make(List.empty[Boolean])
         countingRenderer = new PdfRenderer:
-          def render(req: RenderProductionPdfRequest): List[RenderedPdfFile] < (Async & Abort[String]) =
+          def render(req: RenderProductionPdfRequest): IO[String, List[RenderedPdfFile]] =
             for
               _     <- renderCalls.update(_ + 1)
               _     <- whiteFlags.update(req.includeWhiteUnderprint :: _)

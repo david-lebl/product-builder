@@ -1,6 +1,7 @@
 package mpbuilder.editor.browser
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
 import mpbuilder.design.*
 import mpbuilder.editor.*
 import mpbuilder.json.DesignCodecs

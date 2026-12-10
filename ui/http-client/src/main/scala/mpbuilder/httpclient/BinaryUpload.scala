@@ -1,6 +1,7 @@
 package mpbuilder.httpclient
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
 
 /** Sends one request with a binary body and reports how many of its bytes went out — the byte-level progress of a
   * file upload. Platform-specific (DOM-free signature): `XMLHttpRequest` in the browser (`xhr.upload.onprogress`;

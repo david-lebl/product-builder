@@ -2,17 +2,18 @@ package mpbuilder.notifications
 package db
 
 import core.*
-import kyo.*
-import kyo.test.*
+import com.augustnagro.magnum.*
+import zio.*
+import mpbuilder.testkit.ZSpec
 import mpbuilder.notifications.memory.NotificationsMemory
 import mpbuilder.platform.PostgresTestSupport
 import mpbuilder.shared.*
 
 import java.time.Instant
 
-class NotificationRepositoryContractSpec extends Test[Any]:
+object NotificationRepositoryContractSpec extends ZSpec:
 
-  private type Fresh = NotificationRepository < (Async & Scope & Abort[Throwable])
+  private type Fresh = ZIO[Scope, Throwable, NotificationRepository]
 
   private def inMemory: Fresh = NotificationsMemory.repository
 
@@ -98,10 +99,10 @@ class NotificationRepositoryContractSpec extends Test[Any]:
         )
         for
           repo <- fresh
-          _    <- Kyo.foreachDiscard(List(a, b, c))(repo.insertIfAbsent(_).unit)
+          _    <- ZIO.foreachDiscard(List(a, b, c))(repo.insertIfAbsent(_).unit)
           _    <- repo.update(aRetry)
           midA <- repo.search(NotificationFilter(orderId = Some(order1)))
-          _    <- Kyo.foreachDiscard(List(aSent, bRetry, cFailed))(repo.update)
+          _    <- ZIO.foreachDiscard(List(aSent, bRetry, cFailed))(repo.update)
           back <- repo.search(NotificationFilter())
         yield
           assert(midA == List(aRetry))
@@ -139,14 +140,14 @@ class NotificationRepositoryContractSpec extends Test[Any]:
         )
         for
           repo <- fresh
-          _    <- Kyo.foreachDiscard(all)(n =>
+          _    <- ZIO.foreachDiscard(all)(n =>
             repo
               .insertIfAbsent(n.copy(status = DeliveryStatus.Pending, nextAttemptAt = Some(n.createdAt), sentAt = None))
-              .andThen(repo.update(n))
+              .zipRight(repo.update(n))
           )
-          dues   <- Kyo.foreach(instants)(at => repo.due(at, 10))
+          dues   <- ZIO.foreach(instants)(at => repo.due(at, 10))
           dueTop <- repo.due(t0.plusSeconds(3600), 1)
-          found  <- Kyo.foreach(filters)(repo.search)
+          found  <- ZIO.foreach(filters)(repo.search)
         yield
           assert(
             dues.toList.map(_.map(_.id.value)) == instants.map(at =>

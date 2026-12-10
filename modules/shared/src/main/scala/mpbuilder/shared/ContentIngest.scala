@@ -1,6 +1,7 @@
 package mpbuilder.shared
 
-import kyo.*
+import zio.*
+import zio.stream.ZStream
 
 /** What an uploaded byte stream must satisfy to be accepted. */
 final case class ContentRules(
@@ -34,55 +35,51 @@ final case class VerifiedContent(format: FileFormat, size: ByteSize, sha256: Sha
 object ContentIngest:
 
   /** Runs `sink` over the verified view of `body`; `sink` must drain the stream it is given exactly once. */
-  def verify[A, S](body: ByteStream, rules: ContentRules)(
-      sink: ByteStream => A < (S & Async & Abort[BlobError])
-  )(using Frame): (A, VerifiedContent) < (S & Async & Abort[BlobError]) =
+  def verify[R, A](body: ByteStream, rules: ContentRules)(
+      sink: ByteStream => ZIO[R, BlobError, A]
+  ): ZIO[R, BlobError, (A, VerifiedContent)] =
     for
       _ <- Effects.failWhen(rules.declaredSize.exists(_.toBytes > rules.maxSize.toBytes))(
         BlobError.Rejected(ContentRejection.TooLarge(rules.maxSize))
       )
-      progress <- AtomicRef.init(Scan.initial)
-      verdict  <- AtomicRef.init(Option.empty[VerifiedContent])
-      checked = body.tapChunk { (chunk: Chunk[Span[Byte]]) =>
-        progress.get.map(s => Scan.feed(s, chunk, rules)).map {
-          case Right(next)  => progress.set(next)
-          case Left(reason) => Abort.fail(BlobError.Rejected(reason))
+      progress <- Ref.make(Scan.initial)
+      verdict  <- Ref.make(Option.empty[VerifiedContent])
+      checked = body.mapChunksZIO { (chunk: Chunk[Byte]) =>
+        progress.get.map(s => Scan.feed(s, chunk, rules)).flatMap {
+          case Right(next)  => progress.set(next).as(chunk)
+          case Left(reason) => ZIO.fail(BlobError.Rejected(reason))
         }
       }
       // Runs after the last byte but still inside the stream, i.e. before the sink can commit.
-      closing = Stream[Span[Byte], Async & Abort[BlobError]](
-        progress.get.map(Scan.finish(_, rules)).map {
+      closing = ZStream.execute(
+        progress.get.map(Scan.finish(_, rules)).flatMap {
           case Right(content) => verdict.set(Some(content))
-          case Left(reason)   => Abort.fail(BlobError.Rejected(reason))
+          case Left(reason)   => ZIO.fail(BlobError.Rejected(reason))
         }
       )
-      result  <- sink(checked.concat(closing))
+      result  <- sink(checked ++ closing)
       content <- verdict.get.someOrFail(BlobError.StorageFailure("the storage sink did not consume the whole upload"))
     yield (result, content)
 
   /** Verifies `body` without storing it (e.g. an object a client uploaded straight to the store). */
-  def inspect(body: ByteStream, rules: ContentRules)(using Frame): VerifiedContent < (Async & Abort[BlobError]) =
-    verify(body, rules)(_.discard).map(_._2)
+  def inspect(body: ByteStream, rules: ContentRules): IO[BlobError, VerifiedContent] =
+    verify(body, rules)(_.runDrain).map(_._2)
 
   /** `body` held to exactly `size` bytes, without looking at its content (e.g. a middle part of a multi-part upload,
     * whose content is [[verify]]ed once the parts are assembled). Fails with `SizeMismatch` as soon as the stream runs
     * over, or after its last byte when it falls short — in both cases inside the stream, so an atomic sink never
     * commits it.
     */
-  def exactly(body: ByteStream, size: ByteSize)(using Frame): ByteStream =
+  def exactly(body: ByteStream, size: ByteSize): ByteStream =
     def mismatch(received: Long) = BlobError.Rejected(ContentRejection.SizeMismatch(size, ByteSize.fromBytes(received)))
-    Stream[Span[Byte], Async & Abort[BlobError]](
-      AtomicLong.init(0L).map { received =>
-        body
-          .tapChunk { (chunk: Chunk[Span[Byte]]) =>
-            received.addAndGet(chunk.foldLeft(0L)(_ + _.size)).map(n => Effects.failWhen(n > size.toBytes)(mismatch(n)))
-          }
-          .concat(
-            Stream[Span[Byte], Async & Abort[BlobError]](
-              received.get.map(n => Effects.failWhen(n != size.toBytes)(mismatch(n)))
-            )
-          )
-          .emit
+    ZStream.unwrap(
+      Ref.make(0L).map { received =>
+        body.mapChunksZIO { (chunk: Chunk[Byte]) =>
+          received
+            .updateAndGet(_ + chunk.size)
+            .flatMap(n => Effects.failWhen(n > size.toBytes)(mismatch(n)))
+            .as(chunk)
+        } ++ ZStream.execute(received.get.flatMap(n => Effects.failWhen(n != size.toBytes)(mismatch(n))))
       }
     )
 
@@ -92,13 +89,10 @@ object ContentIngest:
   private object Scan:
     val initial: Scan = Scan(0L, Sha256.empty, Chunk.empty, None)
 
-    def feed(s: Scan, chunk: Chunk[Span[Byte]], rules: ContentRules): Either[ContentRejection, Scan] =
-      chunk.foldLeft[Either[ContentRejection, Scan]](Right(s))((acc, span) => acc.flatMap(step(_, span, rules)))
-
-    private def step(s: Scan, span: Span[Byte], rules: ContentRules): Either[ContentRejection, Scan] =
-      if span.isEmpty then Right(s)
+    def feed(s: Scan, chunk: Chunk[Byte], rules: ContentRules): Either[ContentRejection, Scan] =
+      if chunk.isEmpty then Right(s)
       else
-        val bytes = span.toArrayUnsafe // read-only use: hashed here, copied below before buffering
+        val bytes = chunk.toArray // a fresh copy: hashed here, buffered below
         val size  = s.size + bytes.length
         // The declared size first: a stream running past what the client announced is a mismatch, even when the
         // announced size is also the limit.
@@ -111,7 +105,7 @@ object ContentIngest:
               case Some(FileFormat.Svg) => bufferSvg(next, bytes, rules)
               case Some(_)              => Right(next)
               case None                 =>
-                val buffer = s.buffer ++ Chunk.from(bytes.clone())
+                val buffer = s.buffer ++ Chunk.fromArray(bytes)
                 if buffer.size < FileFormat.SniffBytes then Right(next.copy(buffer = buffer))
                 else
                   detect(buffer, rules).flatMap {
@@ -127,7 +121,7 @@ object ContentIngest:
                   }
 
     private def bufferSvg(s: Scan, bytes: Array[Byte], rules: ContentRules): Either[ContentRejection, Scan] =
-      val buffer = s.buffer ++ Chunk.from(bytes.clone())
+      val buffer = s.buffer ++ Chunk.fromArray(bytes)
       Either.cond(
         buffer.size.toLong <= rules.maxSvgSize.toBytes,
         s.copy(buffer = buffer),

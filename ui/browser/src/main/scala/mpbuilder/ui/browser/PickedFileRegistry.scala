@@ -1,6 +1,7 @@
 package mpbuilder.ui.browser
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
 import mpbuilder.ui.shared.files.*
 import org.scalajs.dom
 

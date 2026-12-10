@@ -1,10 +1,12 @@
 package mpbuilder.ui.shared.components
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
 import kyo.UI.*
 import kyo.Style.*
 import mpbuilder.artwork.*
 import mpbuilder.shared.*
+import mpbuilder.shared.ByteSize
 import mpbuilder.storefront.ArtworkUploadPayload
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.components.CommonComponents.*

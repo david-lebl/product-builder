@@ -2,7 +2,7 @@ package mpbuilder.identity
 package core
 
 import mpbuilder.shared.*
-import kyo.*
+import zio.*
 import java.nio.charset.StandardCharsets
 import java.time.Instant
 
@@ -174,28 +174,28 @@ private[identity] object SecretHasher:
 // ── Outbound Ports (implemented by DB / ACL / Email adapters) ────────────────
 
 private[identity] trait CredentialRepository:
-  def findByEmail(email: EmailAddress): Option[PasswordCredential] < Async
-  def listAll: List[PasswordCredential] < Async = Kyo.lift(Nil)
-  def save(credential: PasswordCredential): Unit < Async
+  def findByEmail(email: EmailAddress): UIO[Option[PasswordCredential]]
+  def listAll: UIO[List[PasswordCredential]] = ZIO.succeed(Nil)
+  def save(credential: PasswordCredential): UIO[Unit]
 
 private[identity] trait OtpRepository:
-  def findById(id: OtpChallengeId): Option[OtpChallenge] < Async
-  def save(challenge: OtpChallenge): Unit < Async
+  def findById(id: OtpChallengeId): UIO[Option[OtpChallenge]]
+  def save(challenge: OtpChallenge): UIO[Unit]
 
 private[identity] trait SessionRepository:
-  def findByToken(token: SessionToken): Option[StoredSession] < Async
-  def save(session: StoredSession): Unit < Async
-  def revoke(token: SessionToken): Unit < Async
+  def findByToken(token: SessionToken): UIO[Option[StoredSession]]
+  def save(session: StoredSession): UIO[Unit]
+  def revoke(token: SessionToken): UIO[Unit]
 
   /** Deletes sessions that are revoked or expired before `now`; returns how many. */
-  def deleteEnded(now: Instant): Int < Async
+  def deleteEnded(now: Instant): UIO[Int]
 
 private[identity] trait TokenGenerator:
-  def generateSessionToken: SessionToken < Async
-  def generateGuestId: GuestId < Async
-  def generateOtpChallengeId: OtpChallengeId < Async
-  def generateOtpCode: OtpCode < Async
-  def generateSalt: String < Async
+  def generateSessionToken: UIO[SessionToken]
+  def generateGuestId: UIO[GuestId]
+  def generateOtpChallengeId: UIO[OtpChallengeId]
+  def generateOtpCode: UIO[OtpCode]
+  def generateSalt: UIO[String]
 
 private[identity] trait OtpDeliveryPort:
   def sendOtp(
@@ -204,11 +204,11 @@ private[identity] trait OtpDeliveryPort:
       code: OtpCode,
       language: Language,
       ttl: Duration
-  ): Unit < Async
+  ): UIO[Unit]
 
 /** Outbound ACL port to resolve customer accounts by Email / IČO / DIČ without depending on `customers`. */
 private[identity] trait CustomerAccountLookupPort:
-  def resolveCustomer(identifier: LoginIdentifier): Option[ResolvedAccount] < Async
+  def resolveCustomer(identifier: LoginIdentifier): UIO[Option[ResolvedAccount]]
 
 // ── Live Service Implementation ──────────────────────────────────────────────
 
@@ -223,14 +223,14 @@ private[identity] final class IdentityServiceLive(
     config: IdentityConfig = IdentityConfig()
 ) extends IdentityService:
 
-  override def startGuestSession: AuthSession < Async =
+  override def startGuestSession: UIO[AuthSession] =
     for
       now     <- Effects.now
       guestId <- tokens.generateGuestId
       sess    <- storeSession(SessionSubject.Guest(guestId), now, config.guestSessionTtl)
     yield sess
 
-  override def registerPasswordCredential(cmd: RegisterPasswordCmd): Unit < (Async & Abort[IdentityError]) =
+  override def registerPasswordCredential(cmd: RegisterPasswordCmd): IO[IdentityError, Unit] =
     for
       existing <- credentials.findByEmail(cmd.email)
       _        <- Effects.failWhen(existing.isDefined)(IdentityError.CredentialAlreadyExists(cmd.email))
@@ -242,7 +242,7 @@ private[identity] final class IdentityServiceLive(
   override def loginWithPassword(
       email: EmailAddress,
       rawPassword: NonEmptyString
-  ): AuthSession < (Async & Abort[IdentityError]) =
+  ): IO[IdentityError, AuthSession] =
     for
       now  <- Effects.now
       cred <- credentials.findByEmail(email).someOrFail(IdentityError.InvalidCredentials)
@@ -255,7 +255,7 @@ private[identity] final class IdentityServiceLive(
   override def requestCustomerOtp(
       identifier: LoginIdentifier,
       language: Language = Language.En
-  ): OtpChallengeView < (Async & Abort[IdentityError]) =
+  ): IO[IdentityError, OtpChallengeView] =
     for
       now      <- Effects.now
       resolved <- customerLookup.resolveCustomer(identifier).someOrFail(IdentityError.AccountNotFound(identifier))
@@ -282,7 +282,7 @@ private[identity] final class IdentityServiceLive(
       _ <- eventBus.publish(OtpRequested(cid, resolved.principal, now))
     yield challenge.toView
 
-  override def verifyOtp(challengeId: OtpChallengeId, code: OtpCode): AuthSession < (Async & Abort[IdentityError]) =
+  override def verifyOtp(challengeId: OtpChallengeId, code: OtpCode): IO[IdentityError, AuthSession] =
     for
       now       <- Effects.now
       challenge <- otps.findById(challengeId).someOrFail(IdentityError.OtpChallengeNotFound(challengeId))
@@ -298,11 +298,11 @@ private[identity] final class IdentityServiceLive(
           val nextAttempts = challenge.attempts + 1
           val remaining    = math.max(0, challenge.maxAttempts - nextAttempts)
           otps.save(challenge.copy(attempts = nextAttempts)) *>
-            (if remaining == 0 then Abort.fail(IdentityError.OtpTooManyAttempts(challengeId))
-             else Abort.fail(IdentityError.OtpInvalid(remaining)))
+            (if remaining == 0 then ZIO.fail(IdentityError.OtpTooManyAttempts(challengeId))
+             else ZIO.fail(IdentityError.OtpInvalid(remaining)))
     yield session
 
-  override def validateSession(token: SessionToken): AuthSession < (Async & Abort[IdentityError]) =
+  override def validateSession(token: SessionToken): IO[IdentityError, AuthSession] =
     for
       now  <- Effects.now
       sess <- sessions.findByToken(token).someOrFail(IdentityError.SessionNotFound)
@@ -310,20 +310,20 @@ private[identity] final class IdentityServiceLive(
       _    <- Effects.failWhen(now.isAfter(sess.expiresAt))(IdentityError.SessionExpired)
     yield sess.toPublic
 
-  override def logout(token: SessionToken): Unit < Async =
+  override def logout(token: SessionToken): UIO[Unit] =
     for
       now     <- Effects.now
       sessOpt <- sessions.findByToken(token)
       _       <- sessions.revoke(token)
-      _       <- Kyo.foreachDiscard(sessOpt.filterNot(_.revoked).flatMap(_.toPublic.principal))(p =>
+      _       <- ZIO.foreachDiscard(sessOpt.filterNot(_.revoked).flatMap(_.toPublic.principal))(p =>
         eventBus.publish(UserLoggedOut(p, now))
       )
     yield ()
 
-  override def purgeEndedSessions: Int < Async =
-    Effects.now.map(sessions.deleteEnded)
+  override def purgeEndedSessions: UIO[Int] =
+    Effects.now.flatMap(sessions.deleteEnded)
 
-  override def listStaffMembers: List[StaffMemberView] < Async =
+  override def listStaffMembers: UIO[List[StaffMemberView]] =
     credentials.listAll.map { creds =>
       creds
         .collect { case PasswordCredential(email, _, _, Principal.Employee(empId, name, _, roles), active) =>
@@ -332,7 +332,7 @@ private[identity] final class IdentityServiceLive(
         .sortBy(_.employeeId.value)
     }
 
-  override def createStaffMember(cmd: CreateStaffCmd): StaffMemberView < (Async & Abort[IdentityError]) =
+  override def createStaffMember(cmd: CreateStaffCmd): IO[IdentityError, StaffMemberView] =
     val principal = Principal.Employee(cmd.employeeId, cmd.displayName, cmd.email, cmd.roles)
     registerPasswordCredential(RegisterPasswordCmd(principal, cmd.email, cmd.initialPassword))
       .as(StaffMemberView(cmd.employeeId, cmd.displayName, cmd.email, cmd.roles, isActive = true))
@@ -340,15 +340,15 @@ private[identity] final class IdentityServiceLive(
   override def updateStaffRoles(
       employeeId: EmployeeId,
       roles: Set[EmployeeRole]
-  ): StaffMemberView < (Async & Abort[IdentityError]) =
+  ): IO[IdentityError, StaffMemberView] =
     for
       all  <- credentials.listAll
       cred <- all.find(_.principal.employeeIdOpt.contains(employeeId)).orFail(IdentityError.StaffNotFound(employeeId))
       emp  <- cred.principal match
         case e: Principal.Employee =>
-          Kyo.lift(new Principal.Employee(e.employeeId, e.displayName, e.email, roles))
+          ZIO.succeed(new Principal.Employee(e.employeeId, e.displayName, e.email, roles))
         case _ =>
-          Abort.fail(IdentityError.StaffNotFound(employeeId))
+          ZIO.fail(IdentityError.StaffNotFound(employeeId))
       upd = cred.copy(principal = emp)
       _ <- credentials.save(upd)
     yield StaffMemberView(emp.employeeId, emp.displayName, upd.email, emp.roles, upd.isActive)
@@ -356,13 +356,13 @@ private[identity] final class IdentityServiceLive(
   override def setStaffActive(
       employeeId: EmployeeId,
       isActive: Boolean
-  ): StaffMemberView < (Async & Abort[IdentityError]) =
+  ): IO[IdentityError, StaffMemberView] =
     for
       all  <- credentials.listAll
       cred <- all.find(_.principal.employeeIdOpt.contains(employeeId)).orFail(IdentityError.StaffNotFound(employeeId))
       emp  <- cred.principal match
-        case e: Principal.Employee => Kyo.lift(e)
-        case _                     => Abort.fail(IdentityError.StaffNotFound(employeeId))
+        case e: Principal.Employee => ZIO.succeed(e)
+        case _                     => ZIO.fail(IdentityError.StaffNotFound(employeeId))
       upd = cred.copy(isActive = isActive)
       _ <- credentials.save(upd)
     yield StaffMemberView(emp.employeeId, emp.displayName, upd.email, emp.roles, upd.isActive)
@@ -370,7 +370,7 @@ private[identity] final class IdentityServiceLive(
   override def resetPassword(
       email: EmailAddress,
       newRawPassword: NonEmptyString
-  ): Unit < (Async & Abort[IdentityError]) =
+  ): IO[IdentityError, Unit] =
     for
       cred <- credentials.findByEmail(email).someOrFail(IdentityError.AccountNotFound(LoginIdentifier.Email(email)))
       salt <- tokens.generateSalt
@@ -378,13 +378,13 @@ private[identity] final class IdentityServiceLive(
       _ <- credentials.save(cred.copy(passwordHash = hash, salt = salt))
     yield ()
 
-  private def issueSession(principal: Principal, method: AuthMethod, now: Instant): AuthSession < Async =
+  private def issueSession(principal: Principal, method: AuthMethod, now: Instant): UIO[AuthSession] =
     for
       sess <- storeSession(SessionSubject.Authenticated(principal, method), now, config.sessionTtl)
       _    <- eventBus.publish(UserLoggedIn(principal, method, now))
     yield sess
 
-  private def storeSession(subject: SessionSubject, now: Instant, ttl: Duration): AuthSession < Async =
+  private def storeSession(subject: SessionSubject, now: Instant, ttl: Duration): UIO[AuthSession] =
     for
       token <- tokens.generateSessionToken
       stored = StoredSession(token, subject, issuedAt = now, expiresAt = now.plusMillis(ttl.toMillis))

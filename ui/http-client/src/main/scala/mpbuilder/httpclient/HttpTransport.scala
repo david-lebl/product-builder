@@ -1,26 +1,31 @@
 package mpbuilder.httpclient
 
-import kyo.*
+import kyo.ZIOs
 import mpbuilder.api.ApiError
 import mpbuilder.api.ApiKernelCodecs.given
 import mpbuilder.identity.SessionToken
 import mpbuilder.json.JsonSupport
 import mpbuilder.ui.kit.components.NetworkActivity
+import zio.*
+import zio.schema.Schema
 
 /** A request body: text (JSON) or raw binary octets (upload parts). */
 enum RequestBody derives CanEqual:
   case Text(text: String)
-  case Bytes(bytes: Span[Byte])
+  case Bytes(bytes: Chunk[Byte])
 
-/** A raw HTTP exchange. Platform-specific: kyo-http's client on the JVM, `window.fetch` in the browser.
-  * Transport failures (connection refused, …) are panics — the UI renders them as unexpected errors.
+/** A raw HTTP exchange. Platform-specific: zio-http's client on the JVM, `window.fetch` in the browser.
+  * Transport failures (connection refused, …) are defects — the UI renders them as unexpected errors.
   */
 trait HttpTransport:
-  def send(method: String, url: String, headers: Seq[(String, String)], body: Option[RequestBody])(using
-      Frame
-  ): HttpTransport.Response < Async
+  def send(
+      method: String,
+      url: String,
+      headers: Seq[(String, String)],
+      body: Option[RequestBody]
+  ): UIO[HttpTransport.Response]
 
-  def getBytes(url: String, headers: Seq[(String, String)])(using Frame): HttpTransport.BinaryResponse < Async
+  def getBytes(url: String, headers: Seq[(String, String)]): UIO[HttpTransport.BinaryResponse]
 
 object HttpTransport:
   /** A response of any status (non-2xx responses are returned, not raised), its body read as UTF-8 text. */
@@ -49,15 +54,13 @@ object HttpTransport:
   /** Counts every exchange of `underlying` in `activity` (released on success, failure and interruption alike). */
   def tracked(underlying: HttpTransport, activity: NetworkActivity): HttpTransport =
     new HttpTransport:
-      def send(method: String, url: String, headers: Seq[(String, String)], body: Option[RequestBody])(using
-          Frame
-      ): Response < Async =
-        activity.track(underlying.send(method, url, headers, body))
+      def send(method: String, url: String, headers: Seq[(String, String)], body: Option[RequestBody]): UIO[Response] =
+        ZIOs.run(activity.track(ZIOs.get(underlying.send(method, url, headers, body))))
 
-      def getBytes(url: String, headers: Seq[(String, String)])(using Frame): BinaryResponse < Async =
-        activity.track(underlying.getBytes(url, headers))
+      def getBytes(url: String, headers: Seq[(String, String)]): UIO[BinaryResponse] =
+        ZIOs.run(activity.track(ZIOs.get(underlying.getBytes(url, headers))))
 
-/** Calls one BFF of the `/api/v1` JSON API: JSON bodies via kyo-schema, `Authorization: Bearer` sessions and
+/** Calls one BFF of the `/api/v1` JSON API: JSON bodies via zio-schema, `Authorization: Bearer` sessions and
   * the typed error envelope (`{"message": …, "error": E}`) decoded back into the facade error `E`.
   */
 final class ApiCaller[E](transport: HttpTransport, baseUrl: String)(using errorSchema: Schema[E]):
@@ -65,7 +68,7 @@ final class ApiCaller[E](transport: HttpTransport, baseUrl: String)(using errorS
   /** The API origin (and path prefix) every root-relative URL is resolved against; empty = the page's origin. */
   val root: String = baseUrl.stripSuffix("/")
 
-  def json[B](body: B)(using Schema[B], Frame): Option[RequestBody] = Some(RequestBody.Text(JsonSupport.toJson(body)))
+  def json[B](body: B)(using Schema[B]): Option[RequestBody] = Some(RequestBody.Text(JsonSupport.toJson(body)))
 
   /** `url` resolved against the API: root-relative URLs (`/api/v1/...`) get the API origin, others are kept. */
   def resolve(url: String): String =
@@ -88,19 +91,19 @@ final class ApiCaller[E](transport: HttpTransport, baseUrl: String)(using errorS
       token: Option[SessionToken],
       body: Option[RequestBody],
       extraHeaders: Seq[(String, String)]
-  )(using Frame): HttpTransport.Response < (Async & Abort[E]) =
+  ): IO[E, HttpTransport.Response] =
     val contentType = body.map {
       case RequestBody.Text(_)  => "Content-Type" -> "application/json"
       case RequestBody.Bytes(_) => "Content-Type" -> "application/octet-stream"
     }
     val headers = Seq("Accept" -> "application/json") ++ contentType ++ token.map(bearer) ++ extraHeaders
-    transport.send(method, root + path, headers, body).map { resp =>
-      if resp.isSuccess then resp
+    transport.send(method, root + path, headers, body).flatMap { resp =>
+      if resp.isSuccess then ZIO.succeed(resp)
       else
         errorOf(resp) match
-          case Some(error) => Abort.fail(error)
+          case Some(error) => ZIO.fail(error)
           case None        =>
-            Abort.panic(new RuntimeException(s"$method $path failed with HTTP ${resp.status}: ${resp.body.take(500)}"))
+            ZIO.die(new RuntimeException(s"$method $path failed with HTTP ${resp.status}: ${resp.body.take(500)}"))
     }
 
   /** A call answering with a JSON body of type `A`. */
@@ -110,29 +113,30 @@ final class ApiCaller[E](transport: HttpTransport, baseUrl: String)(using errorS
       token: Option[SessionToken] = None,
       body: Option[RequestBody] = None,
       headers: Seq[(String, String)] = Nil
-  )(using Schema[A], Frame): A < (Async & Abort[E]) =
-    exchange(method, path, token, body, headers).map { resp =>
+  )(using Schema[A]): IO[E, A] =
+    exchange(method, path, token, body, headers).flatMap { resp =>
       JsonSupport.fromJson[A](resp.body) match
-        case Right(a)  => a
-        case Left(err) => Abort.panic(new RuntimeException(s"$method $path: undecodable response ($err)"))
+        case Right(a)  => ZIO.succeed(a)
+        case Left(err) => ZIO.die(new RuntimeException(s"$method $path: undecodable response ($err)"))
     }
 
   /** A call answering `204 No Content`. */
-  def callUnit(method: String, path: String, token: Option[SessionToken] = None, body: Option[RequestBody] = None)(using
-      Frame
-  ): Unit < (Async & Abort[E]) =
+  def callUnit(
+      method: String,
+      path: String,
+      token: Option[SessionToken] = None,
+      body: Option[RequestBody] = None
+  ): IO[E, Unit] =
     exchange(method, path, token, body, Nil).unit
 
   /** An authenticated `GET` answering with raw binary bytes (or a typed error envelope on non-2xx). */
-  def callBytes(path: String, token: Option[SessionToken] = None)(using
-      Frame
-  ): HttpTransport.BinaryResponse < (Async & Abort[E]) =
+  def callBytes(path: String, token: Option[SessionToken] = None): IO[E, HttpTransport.BinaryResponse] =
     val headers = token.map(bearer).toSeq
-    transport.getBytes(root + path, headers).map { resp =>
-      if resp.isSuccess then resp
+    transport.getBytes(root + path, headers).flatMap { resp =>
+      if resp.isSuccess then ZIO.succeed(resp)
       else
         errorOf(HttpTransport.Response(resp.status, resp.bodyUtf8)) match
-          case Some(error) => Abort.fail(error)
+          case Some(error) => ZIO.fail(error)
           case None        =>
-            Abort.panic(new RuntimeException(s"GET $path failed with HTTP ${resp.status}: ${resp.bodyUtf8.take(500)}"))
+            ZIO.die(new RuntimeException(s"GET $path failed with HTTP ${resp.status}: ${resp.bodyUtf8.take(500)}"))
     }

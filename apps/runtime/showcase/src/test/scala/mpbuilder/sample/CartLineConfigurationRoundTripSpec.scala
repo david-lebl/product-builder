@@ -3,24 +3,24 @@ package mpbuilder.sample
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.StorefrontTranslators
-import kyo.*
-import kyo.test.*
+import zio.*
+import mpbuilder.testkit.ZSpec
 import ShowcaseTestEnv.*
 
 /** A frozen cart-line product must translate back into a configuration that reproduces it exactly, otherwise
   * "Edit" / "Copy as alternative" in the cart would silently change what the customer ordered.
   */
-class CartLineConfigurationRoundTripSpec extends Test[Any]:
+object CartLineConfigurationRoundTripSpec extends ZSpec:
 
   "CartLineConfigurationRoundTripSpec" - {
     "every sample preset survives snapshot → configuration → snapshot unchanged" in {
       for
-        catalog <- Env.use[CatalogService](_.getCatalog)
+        catalog <- ZIO.serviceWithZIO[CatalogService](_.getCatalog)
         pairs   <- Effects.traverse(catalog.categories.values.toList.sortBy(_.id.value)) { cat =>
           Effects.traverse(cat.presets) { preset =>
             val cmd = StorefrontTranslators.presetToConfigureCmd(ConfigurationId.unsafe("cfg-a"), cat.id, preset)
             for
-              first <- Env.use[CatalogService](_.configure(cmd))
+              first <- ZIO.serviceWithZIO[CatalogService](_.configure(cmd))
               snapshot = StorefrontTranslators.toProductSnapshot(first.product)
               back     = StorefrontTranslators.toConfigureCmd(
                 ConfigurationId.unsafe("cfg-b"),
@@ -28,7 +28,7 @@ class CartLineConfigurationRoundTripSpec extends Test[Any]:
                 first.product.specs.quantity,
                 first.product.specs.versionCount
               )
-              second <- Env.use[CatalogService](_.configure(back))
+              second <- ZIO.serviceWithZIO[CatalogService](_.configure(back))
             yield (preset.id, snapshot, StorefrontTranslators.toProductSnapshot(second.product))
           }
         }

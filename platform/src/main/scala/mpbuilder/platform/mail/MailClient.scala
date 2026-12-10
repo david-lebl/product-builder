@@ -2,7 +2,7 @@ package mpbuilder.platform
 package mail
 
 import mpbuilder.shared.EmailAddress
-import kyo.*
+import zio.*
 
 /** An e-mail address with an optional human-readable display name. */
 final case class Mailbox(email: EmailAddress, name: Option[String] = None)
@@ -23,4 +23,4 @@ final case class MailError(message: String, permanent: Boolean = false)
 
 /** Platform-level e-mail transport abstraction (SMTP, local file-drop, or fake in tests). */
 trait MailClient:
-  def send(message: MailMessage): Unit < (Async & Abort[MailError])
+  def send(message: MailMessage): IO[MailError, Unit]

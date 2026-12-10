@@ -1,10 +1,9 @@
 package mpbuilder.json
 
-import kyo.*
+import zio.schema.*
 import mpbuilder.json.JsonSupport.*
 import mpbuilder.shared.*
 import mpbuilder.json.SharedCodecs.given
-import mpbuilder.json.JsonSupport.given
 import mpbuilder.ordering.*
 
 /** Schemas for the public `ordering` model (cart, checkout, orders, delivery settings). */
@@ -14,33 +13,34 @@ object OrderingCodecs:
   given Schema[OrderAccessKey]   = stringOpaque("OrderAccessKey")(OrderAccessKey(_))(_.value)
   given Schema[DeliveryOptionId] = stringOpaque("DeliveryOptionId")(DeliveryOptionId(_))(_.value)
 
-  given Schema[ProductSnapshot]       = Schema.derived
-  given Schema[LinePriceSnapshot]     = Schema.derived
-  given Schema[AppliedPromoSnapshot]  = Schema.derived
-  given Schema[ShopPickupLocation]    = Schema.derived
-  given Schema[CourierServiceOption]  = Schema.derived
-  given Schema[BankAccountConfig]     = Schema.derived
-  given Schema[DeliveryOptionChoice]  = Schema.derived
-  given Schema[DeliveryOptionQuote]   = Schema.derived
-  given Schema[PaymentOption]         = Schema.derived
-  given Schema[PaymentInstructions]   = Schema.derived
-  given Schema[CartLine]              = Schema.derived
-  given Schema[CartView]              = Schema.derived
-  given Schema[OrderCustomerSnapshot] = Schema.derived
-  given Schema[DeliverySelection]     = Schema.derived
-  given Schema[PaymentMethod]         = Schema.derived
-  given Schema[PaymentStatus]         = Schema.derived
-  given Schema[PaymentRecord]         = Schema.derived
-  given Schema[OrderStatus]           = Schema.derived
-  given Schema[OrderStatusKind]       = Schema.derived
-  given Schema[OrderActor]            = Schema.derived
-  given Schema[OrderStatusEvent]      = Schema.derived
-  given Schema[OrderInternalNote]     = Schema.derived
-  given Schema[OrderFilter]           = Schema.derived
-  given Schema[OrderPriority]         = Schema.derived
-  given Schema[OrderLine]             = Schema.derived
-  given Schema[OrderTotals]           = Schema.derived
-  given Schema[OrderView]             = Schema.derived
-  given Schema[PlaceOrderCmd]         = Schema.derived
-  given Schema[EditOrderLineCmd]      = Schema.derived
-  given Schema[OrderError]            = Schema.derived
+  given Schema[OrderPriority]         = enumByName("OrderPriority", OrderPriority.values)
+  given Schema[ComponentSnapshot]     = DeriveSchema.gen
+  given Schema[ProductSnapshot]       = DeriveSchema.gen
+  given Schema[LinePriceSnapshot]     = DeriveSchema.gen
+  given Schema[AppliedPromoSnapshot]  = DeriveSchema.gen
+  given Schema[ShopPickupLocation]    = DeriveSchema.gen
+  given Schema[CourierServiceOption]  = DeriveSchema.gen
+  given Schema[BankAccountConfig]     = DeriveSchema.gen
+  given Schema[DeliveryOptionChoice]  = DeriveSchema.gen
+  given Schema[DeliveryOptionQuote]   = DeriveSchema.gen
+  given Schema[PaymentOption]         = DeriveSchema.gen
+  given Schema[PaymentInstructions]   = DeriveSchema.gen
+  given Schema[CartLine]              = DeriveSchema.gen
+  given Schema[CartView]              = DeriveSchema.gen
+  given Schema[OrderCustomerSnapshot] = DeriveSchema.gen
+  given Schema[DeliverySelection]     = DeriveSchema.gen
+  given Schema[PaymentMethod]         = DeriveSchema.gen
+  given Schema[PaymentStatus]         = DeriveSchema.gen
+  given Schema[PaymentRecord]         = DeriveSchema.gen
+  given Schema[OrderStatus]           = DeriveSchema.gen
+  given Schema[OrderStatusKind]       = DeriveSchema.gen
+  given Schema[OrderActor]            = DeriveSchema.gen
+  given Schema[OrderStatusEvent]      = DeriveSchema.gen
+  given Schema[OrderInternalNote]     = DeriveSchema.gen
+  given Schema[OrderFilter]           = DeriveSchema.gen
+  given Schema[OrderLine]             = DeriveSchema.gen
+  given Schema[OrderTotals]           = DeriveSchema.gen
+  given Schema[OrderView]             = DeriveSchema.gen
+  given Schema[PlaceOrderCmd]         = DeriveSchema.gen
+  given Schema[EditOrderLineCmd]      = DeriveSchema.gen
+  given Schema[OrderError]            = DeriveSchema.gen

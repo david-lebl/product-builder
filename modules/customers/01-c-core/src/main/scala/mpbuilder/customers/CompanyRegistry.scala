@@ -1,7 +1,9 @@
 package mpbuilder.customers
 
 import mpbuilder.shared.*
-import kyo.*
+import zio.*
+
+import java.time.Instant
 
 // ── Czech business identifiers ───────────────────────────────────────────────
 
@@ -100,7 +102,7 @@ enum CompanyLookupError(val message: String):
 
 /** Outbound port: a public business registry, looked up by IČO. */
 trait CompanyRegistry:
-  def lookup(ico: Ico): RegisteredCompany < (Async & Abort[CompanyLookupError])
+  def lookup(ico: Ico): IO[CompanyLookupError, RegisteredCompany]
 
 object CompanyRegistry:
 
@@ -116,68 +118,57 @@ object CompanyRegistry:
     else Ico(s).left.map(CompanyLookupError.InvalidIdentifier(input, _))
 
   /** Looks up a company by IČO or DIČ typed by a user. */
-  def lookupQuery(registry: CompanyRegistry, input: String): RegisteredCompany < (Async & Abort[CompanyLookupError]) =
+  def lookupQuery(registry: CompanyRegistry, input: String): IO[CompanyLookupError, RegisteredCompany] =
     parseQuery(input) match
-      case Left(err)  => Abort.fail(err)
+      case Left(err)  => ZIO.fail(err)
       case Right(ico) => registry.lookup(ico)
 
   /** A fixed set of companies (tests, offline demo). */
   def inMemory(companies: List[RegisteredCompany]): CompanyRegistry =
     val byIco = companies.map(c => c.registrationNumber.value -> c).toMap
     new CompanyRegistry:
-      def lookup(ico: Ico): RegisteredCompany < (Async & Abort[CompanyLookupError]) =
+      def lookup(ico: Ico): IO[CompanyLookupError, RegisteredCompany] =
         byIco.get(ico.value) match
-          case Some(c) => c
-          case None    => Abort.fail(CompanyLookupError.NotFound(ico.value))
+          case Some(c) => ZIO.succeed(c)
+          case None    => ZIO.fail(CompanyLookupError.NotFound(ico.value))
 
   /** Answers from `primary`, asking `secondary` for the companies `primary` does not know (e.g. demo fixtures
     * in front of the real registry).
     */
   def orElse(primary: CompanyRegistry, secondary: CompanyRegistry): CompanyRegistry =
     new CompanyRegistry:
-      def lookup(ico: Ico): RegisteredCompany < (Async & Abort[CompanyLookupError]) =
-        Abort.run[CompanyLookupError](primary.lookup(ico)).map {
-          case Result.Success(c)                              => c
-          case Result.Failure(_: CompanyLookupError.NotFound) => secondary.lookup(ico)
-          case Result.Failure(err)                            => Abort.fail(err)
-          case Result.Panic(ex)                               => Abort.panic(ex)
-        }
+      def lookup(ico: Ico): IO[CompanyLookupError, RegisteredCompany] =
+        primary.lookup(ico).catchSome { case _: CompanyLookupError.NotFound => secondary.lookup(ico) }
 
   /** Caches found / not-found answers for `ttl` (registry outages are never cached), keeping at most
     * `maxEntries` (the oldest entries are evicted first).
     */
-  def cached(underlying: CompanyRegistry, ttl: Duration = 6.hours, maxEntries: Int = 1000): CompanyRegistry < Sync =
-    AtomicRef.init(Map.empty[String, (Instant, Either[CompanyLookupError, RegisteredCompany])]).map { cache =>
+  def cached(underlying: CompanyRegistry, ttl: Duration = 6.hours, maxEntries: Int = 1000): UIO[CompanyRegistry] =
+    Ref.make(Map.empty[String, (Instant, Either[CompanyLookupError, RegisteredCompany])]).map { cache =>
       new CompanyRegistry:
-        private def store(now: Instant, ico: Ico, answer: Either[CompanyLookupError, RegisteredCompany]): Unit < Sync =
+        private def store(now: Instant, ico: Ico, answer: Either[CompanyLookupError, RegisteredCompany]): UIO[Unit] =
           cache.update { m =>
-            val fresh = m.filter((_, e) => now < (e._1 + ttl))
+            val fresh = m.filter((_, e) => now.isBefore(e._1.plus(ttl)))
             val kept  =
               if fresh.size < maxEntries then fresh
               else fresh.toList.sortBy(_._2._1).drop(fresh.size - maxEntries + 1).toMap
             kept.updated(ico.value, (now, answer))
           }
 
-        def lookup(ico: Ico): RegisteredCompany < (Async & Abort[CompanyLookupError]) =
+        def lookup(ico: Ico): IO[CompanyLookupError, RegisteredCompany] =
           for
-            now    <- Clock.now
-            hit    <- cache.get.map(_.get(ico.value).filter((at, _) => now < (at + ttl)).map(_._2))
+            now    <- Clock.instant
+            hit    <- cache.get.map(_.get(ico.value).filter((at, _) => now.isBefore(at.plus(ttl))).map(_._2))
             answer <- hit match
-              case Some(cachedAnswer) => Kyo.lift(cachedAnswer)
+              case Some(cachedAnswer) => ZIO.succeed(cachedAnswer)
               case None               =>
-                Abort.run[CompanyLookupError](underlying.lookup(ico)).map {
-                  case Result.Success(c) =>
-                    store(now, ico, Right(c)).andThen(Right(c))
-                  case Result.Failure(err: CompanyLookupError.RegistryUnavailable) =>
-                    Kyo.lift(Left(err))
-                  case Result.Failure(err) =>
-                    store(now, ico, Left(err)).andThen(Left(err))
-                  case Result.Panic(ex) =>
-                    Abort.panic(ex)
+                underlying.lookup(ico).either.flatMap {
+                  case Left(err: CompanyLookupError.RegistryUnavailable) => ZIO.succeed(Left(err))
+                  case answer                                            => store(now, ico, answer).as(answer)
                 }
             company <- answer match
-              case Right(c)  => Kyo.lift(c)
-              case Left(err) => Abort.fail(err)
+              case Right(c)  => ZIO.succeed(c)
+              case Left(err) => ZIO.fail(err)
           yield company
     }
 end CompanyRegistry

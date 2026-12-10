@@ -63,11 +63,11 @@ All UI copy is available in **English and Czech**.
 | Area | Technology |
 |---|---|
 | Language & build | Scala 3.9.0, Scala.js 1.22.0, Mill 1.1.3, JDK 25 |
-| Domain & effects | Kyo 1.0.0-RC7 (`kyo-core`, `kyo-combinators`: `Async`, `Abort`, `AtomicRef`, `Clock`), error-accumulating `Validation`, opaque types with smart constructors |
-| UI | Kyo UI 1.0.0-RC7 (`kyo-ui`, `kyo-i18n` Fluent bundles), cross-compiled to JVM (tests) and Scala.js |
-| Persistence | PostgreSQL 17 via `kyo-sql` (native wire driver + pool; relational tables, JSONB only for catalog/pricing configuration), schema-per-context migrations |
-| HTTP API | `kyo-http` typed routes + server (generated OpenAPI / Swagger UI), kyo-http client (JVM) / `fetch` (browser), `kyo-schema` JSON |
-| Testing | `kyo-test`, Kyo UI JVM render tests, `kyo-pod` throwaway PostgreSQL containers |
+| Domain & effects | ZIO 2 (`ZIO`, `Ref`, `Promise`, `zio-streams`), `zio-prelude` error-accumulating `Validation`, opaque types with smart constructors |
+| UI | Kyo UI 1.0.0-RC7 (`kyo-ui`, `kyo-i18n` Fluent bundles), calling the ZIO facades through `kyo-zio`; cross-compiled to JVM (tests) and Scala.js |
+| Persistence | PostgreSQL 17 via Magnum (`magnumzio`) over JDBC + HikariCP (relational tables, JSONB only for catalog/pricing configuration), schema-per-context migrations |
+| HTTP API | `zio-http` Endpoint API + Netty server (generated OpenAPI / Swagger UI), zio-http client (JVM) / `fetch` (browser), `zio-schema` JSON |
+| Testing | ZIO Test (backend, via `modules/testkit`), `kyo-test` Kyo UI JVM render tests, Testcontainers throwaway PostgreSQL containers |
 | CI/CD | GitHub Actions → GitHub Pages (static demo) |
 
 ## Architecture
@@ -77,19 +77,20 @@ JVM and Scala.js, so the browser demo runs the exact same domain, pricing, rules
 the server.
 
 ```
-platform/                        JVM infrastructure: kyo-sql pool, migrations, blob storage, mail, PDF engine
+platform/                        JVM infrastructure: Magnum/Hikari pool, migrations, blob storage, mail, PDF engine
 
 modules/                         Bounded contexts — domain + adapters only
 ├── shared/                      Kernel: opaque IDs, Money, LocalizedString, EventBus, BlobStorage, IdSequence
 ├── catalog|pricing|customers|identity|ordering|artwork|manufacturing|design|notifications/
 │   ├── 01-c-core/               Domain + public API; depends ONLY on shared (JVM + JS)
-│   └── 02-*/                    Adapters: 02-o-db (kyo-sql PostgreSQL + migrations), 02-o-memory (in-memory), 02-o-ares, 02-o-pdf, ...
+│   └── 02-*/                    Adapters: 02-o-db (Magnum PostgreSQL + migrations), 02-o-memory (in-memory), 02-o-ares, 02-o-pdf, ...
 ├── storefront/                  Customer BFF: 01-c-api (StorefrontFacade trait + models), 01-c-core (StorefrontFacadeLive),
 │                                01-i-http-api (/api/v1/storefront, JVM + JS), 02-i-http routes
 ├── backoffice/                  Staff RBAC BFF: 01-c-api (BackofficeFacade trait + models), 01-c-core (BackofficeFacadeLive),
 │                                01-i-http-api (/api/v1/admin), 02-i-http routes
-├── api-kernel/                  Shared transport helpers: error envelope, status mapping, health; kyo-http helpers (JVM)
-└── json/                        kyo-schema codecs (HTTP wire + JSONB documents)
+├── api-kernel/                  Shared transport helpers: error envelope, status mapping, health; zio-http helpers (JVM)
+├── json/                        zio-schema codecs (HTTP wire + JSONB documents)
+└── testkit/                     ZSpec: ZIO Test with the nested "group" - { "case" in … } layout (tests only)
 
 ui/                              Kyo UI libraries (JVM + JS) — no entrypoints
 ├── kit/                         Domain-free components, theme tokens, AppI18n, Loaders (no modules.* dependency)

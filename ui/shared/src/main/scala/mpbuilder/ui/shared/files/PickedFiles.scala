@@ -1,6 +1,8 @@
 package mpbuilder.ui.shared.files
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
+import mpbuilder.shared.ByteSize
 import mpbuilder.shared.NonEmptyString
 
 /** Opaque reference to a file the browser glue holds on to (a `dom.File` registered when the user picked it), so

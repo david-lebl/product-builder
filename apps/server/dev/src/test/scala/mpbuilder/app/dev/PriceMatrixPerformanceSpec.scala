@@ -12,26 +12,26 @@ import mpbuilder.platform.db.Database
 import mpbuilder.pricing.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
-import kyo.*
-import kyo.test.*
+import zio.*
+import mpbuilder.testkit.ZSpec
 
 import java.nio.file.Files
 
 /** Product-page pricing on PostgreSQL: the price matrix stays within a tiny query budget, matches the
   * one-quote-at-a-time reference, and sees admin catalog / pricelist edits immediately (cache invalidation).
   */
-class PriceMatrixPerformanceSpec extends Test[Any]:
+object PriceMatrixPerformanceSpec extends ZSpec:
 
   private val quantities = List(1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000).map(Quantity.unsafe)
 
   /** Runs `f` and returns its result, the DB blocks (≈ round trips) it started and its wall-clock time. */
-  private def measured[A, S](db: Database)(f: => A < S): (A, Long, Duration) < (S & Sync) =
+  private def measured[R, E, A](db: Database)(f: => ZIO[R, E, A]): ZIO[R, E, (A, Long, Duration)] =
     for
-      before <- Sync.defer(db.blockCount)
-      start  <- Sync.defer(java.lang.System.nanoTime())
+      before <- ZIO.succeed(db.blockCount)
+      start  <- ZIO.succeed(java.lang.System.nanoTime())
       a      <- f
-      end    <- Sync.defer(java.lang.System.nanoTime())
-      after  <- Sync.defer(db.blockCount)
+      end    <- ZIO.succeed(java.lang.System.nanoTime())
+      after  <- ZIO.succeed(db.blockCount)
     yield (a, after - before, Duration.fromNanos(end - start))
 
   private def seeded =
@@ -55,9 +55,9 @@ class PriceMatrixPerformanceSpec extends Test[Any]:
 
   /** The reference: every cell priced on its own through `configureAndQuote` (sequential, uncached semantics). */
   private def reference(sf: StorefrontFacade, cmd: ConfigureProductCmd, rows: List[Quantity]) =
-    Kyo
+    ZIO
       .foreach(rows) { qty =>
-        Kyo.foreach(List(ManufacturingSpeed.Economy, ManufacturingSpeed.Standard, ManufacturingSpeed.Express)) {
+        ZIO.foreach(List(ManufacturingSpeed.Economy, ManufacturingSpeed.Standard, ManufacturingSpeed.Express)) {
           speed =>
             sf.configureAndQuote(
               cmd.copy(specs = cmd.specs.copy(quantity = qty)),
@@ -86,7 +86,7 @@ class PriceMatrixPerformanceSpec extends Test[Any]:
         (flyers, cmd) = flyersCmd(cat)
         cold <- measured(svc.db)(sf.quotePriceMatrix(cmd, quantities, Currency.CZK, None, None))
         warm <- measured(svc.db)(
-          Kyo.foreach(1 to 10)(_ => sf.quotePriceMatrix(cmd, quantities, Currency.CZK, None, None))
+          ZIO.foreach(1 to 10)(_ => sf.quotePriceMatrix(cmd, quantities, Currency.CZK, None, None))
         )
         tiers   <- measured(svc.db)(sf.quotePriceMatrix(cmd, Nil, Currency.CZK, None, None))
         presetQ <- measured(svc.db)(

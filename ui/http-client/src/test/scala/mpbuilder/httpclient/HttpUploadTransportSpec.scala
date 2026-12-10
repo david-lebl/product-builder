@@ -1,6 +1,7 @@
 package mpbuilder.httpclient
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
 import kyo.test.*
 import mpbuilder.api.{ApiError, UploadInstruction, UploadReceipt}
 import mpbuilder.api.ApiKernelCodecs.given
@@ -8,6 +9,7 @@ import mpbuilder.artwork.*
 import mpbuilder.identity.SessionToken
 import mpbuilder.json.JsonSupport
 import mpbuilder.shared.*
+import mpbuilder.shared.ByteSize
 import mpbuilder.storefront.StorefrontError
 import mpbuilder.storefront.http.api.StorefrontApi
 import mpbuilder.storefront.http.api.StorefrontApiCodecs.given
@@ -33,15 +35,16 @@ class HttpUploadTransportSpec extends Test[Any]:
   /** Answers the `POST /uploads` announcement with `instruction`. */
   private def announcing(instruction: UploadInstruction): HttpTransport =
     new HttpTransport:
-      def send(method: String, url: String, headers: Seq[(String, String)], body: Option[RequestBody])(using
-          Frame
-      ): HttpTransport.Response < Async =
-        HttpTransport.Response(201, JsonSupport.toJson(instruction))
+      def send(
+          method: String,
+          url: String,
+          headers: Seq[(String, String)],
+          body: Option[RequestBody]
+      ): zio.UIO[HttpTransport.Response] =
+        zio.ZIO.succeed(HttpTransport.Response(201, JsonSupport.toJson(instruction)))
 
-      def getBytes(url: String, headers: Seq[(String, String)])(using
-          Frame
-      ): HttpTransport.BinaryResponse < Async =
-        HttpTransport.BinaryResponse(404, None, None, Array.emptyByteArray)
+      def getBytes(url: String, headers: Seq[(String, String)]): zio.UIO[HttpTransport.BinaryResponse] =
+        zio.ZIO.succeed(HttpTransport.BinaryResponse(404, None, None, Array.emptyByteArray))
 
   /** Records every request and answers the n-th with `answer(n)` (reporting the whole body as sent first). */
   private def scripted(answer: Int => Either[String, HttpTransport.Response])(using

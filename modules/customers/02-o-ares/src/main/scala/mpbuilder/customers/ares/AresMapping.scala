@@ -1,6 +1,7 @@
 package mpbuilder.customers.ares
 
-import kyo.*
+import zio.schema.{DeriveSchema, Schema}
+import zio.schema.codec.JsonCodec
 import mpbuilder.customers.RegisteredCompany
 import mpbuilder.shared.*
 
@@ -11,7 +12,7 @@ private[ares] final case class AresSubject(
     dic: Option[String] = None,
     sidlo: Option[AresSeat] = None,
     datumZaniku: Option[String] = None
-) derives Schema
+)
 
 /** An ARES `AdresaEkonomickehoSubjektu` (registered seat). */
 private[ares] final case class AresSeat(
@@ -24,13 +25,16 @@ private[ares] final case class AresSeat(
     cisloOrientacni: Option[Int] = None,
     cisloOrientacniPismeno: Option[String] = None,
     psc: Option[Int] = None
-) derives Schema
+)
 
 /** Maps ARES JSON onto [[RegisteredCompany]]. */
 object AresMapping:
 
-  def decode(json: String)(using Frame): Either[String, RegisteredCompany] =
-    Json.decode[AresSubject](json).toEither.left.map(e => String.valueOf(e.getMessage)).flatMap(toCompany)
+  private given Schema[AresSeat]    = DeriveSchema.gen
+  private given Schema[AresSubject] = DeriveSchema.gen
+
+  def decode(json: String): Either[String, RegisteredCompany] =
+    JsonCodec.jsonDecoder(summon[Schema[AresSubject]]).decodeJson(json).flatMap(toCompany)
 
   private[ares] def toCompany(s: AresSubject): Either[String, RegisteredCompany] =
     for

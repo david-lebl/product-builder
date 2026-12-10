@@ -1,17 +1,17 @@
 package mpbuilder.shared
 
-import kyo.*
-import kyo.test.*
+import zio.*
+import mpbuilder.testkit.ZSpec
 
 import java.util.concurrent.atomic.AtomicInteger
 
-class CachedValueSpec extends Test[Any]:
+object CachedValueSpec extends ZSpec:
 
   "CachedValue" - {
     "loads once, serves from memory and reloads after invalidate" in {
       val loads = new AtomicInteger(0)
       for
-        cache <- CachedValue.init(Sync.defer(loads.incrementAndGet()))
+        cache <- CachedValue.init(ZIO.succeed(loads.incrementAndGet()))
         a     <- cache.get
         b     <- cache.get
         _     <- cache.invalidate
@@ -25,8 +25,8 @@ class CachedValueSpec extends Test[Any]:
     "concurrent callers share one in-flight load" in {
       val loads = new AtomicInteger(0)
       for
-        cache   <- CachedValue.init(Async.sleep(50.millis).andThen(Sync.defer(loads.incrementAndGet())))
-        results <- Async.foreach(1 to 16, concurrency = 16)(_ => cache.get)
+        cache   <- CachedValue.init(ZIO.sleep(50.millis).zipRight(ZIO.succeed(loads.incrementAndGet())))
+        results <- ZIO.foreachPar(1 to 16)(_ => cache.get).withParallelism(16)
       yield
         assert(results.toSet == Set(1))
         assert(loads.get == 1)
@@ -35,11 +35,11 @@ class CachedValueSpec extends Test[Any]:
     "a load overtaken by invalidate is not cached" in {
       val loads = new AtomicInteger(0)
       for
-        cache <- CachedValue.init(Async.sleep(50.millis).andThen(Sync.defer(loads.incrementAndGet())))
-        fiber <- Fiber.initUnscoped(cache.get)
-        _     <- Async.sleep(10.millis)
+        cache <- CachedValue.init(ZIO.sleep(50.millis).zipRight(ZIO.succeed(loads.incrementAndGet())))
+        fiber <- cache.get.forkDaemon
+        _     <- ZIO.sleep(10.millis)
         _     <- cache.invalidate
-        stale <- fiber.get
+        stale <- fiber.join
         fresh <- cache.get
       yield
         assert(stale == 1)
@@ -49,13 +49,13 @@ class CachedValueSpec extends Test[Any]:
     "a failed load is not cached" in {
       val attempts = new AtomicInteger(0)
       for
-        cache <- CachedValue.init(Sync.defer {
+        cache <- CachedValue.init(ZIO.succeed {
           if attempts.incrementAndGet() == 1 then throw new IllegalStateException("boom") else "ok"
         })
-        first  <- Abort.run[Throwable](cache.get)
+        first  <- cache.get.exit
         second <- cache.get
       yield
-        assert(first.isPanic || first.isFailure)
+        assert(first.isFailure)
         assert(second == "ok")
     }
 
@@ -64,17 +64,17 @@ class CachedValueSpec extends Test[Any]:
       for
         cache <- CachedValue.init {
           val n = attempts.incrementAndGet()
-          if n == 1 then Async.sleep(50.millis).andThen(Sync.defer(throw new IllegalStateException("boom")))
-          else Sync.defer(s"v$n")
+          if n == 1 then ZIO.sleep(50.millis).zipRight(ZIO.succeed(throw new IllegalStateException("boom")))
+          else ZIO.succeed(s"v$n")
         }
-        f1    <- Fiber.initUnscoped(Abort.run[Throwable](cache.get))
-        _     <- Async.sleep(10.millis)
+        f1    <- cache.get.exit.forkDaemon
+        _     <- ZIO.sleep(10.millis)
         _     <- cache.invalidate
         v2    <- cache.get
-        r1    <- f1.get
+        r1    <- f1.join
         again <- cache.get
       yield
-        assert(r1.isPanic || r1.isFailure)
+        assert(r1.isFailure)
         assert(v2 == "v2")
         assert(again == "v2")
         assert(attempts.get == 2)

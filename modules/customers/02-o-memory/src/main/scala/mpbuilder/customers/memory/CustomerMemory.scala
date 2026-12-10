@@ -3,39 +3,39 @@ package mpbuilder.customers.memory
 import mpbuilder.customers.*
 import mpbuilder.customers.core.{Customer, CustomerRepository, CustomerSearch, CustomerServiceLive}
 import mpbuilder.shared.*
-import kyo.*
+import zio.*
 
 final class InMemoryCustomerRepository(
-    ref: AtomicRef[Map[CustomerId, Customer]]
+    ref: Ref[Map[CustomerId, Customer]]
 ) extends CustomerRepository:
 
-  override def findById(id: CustomerId): Option[Customer] < Async =
+  override def findById(id: CustomerId): UIO[Option[Customer]] =
     ref.get.map(_.get(id))
 
-  override def findByEmail(email: EmailAddress): Option[Customer] < Async =
+  override def findByEmail(email: EmailAddress): UIO[Option[Customer]] =
     ref.get.map(_.values.find(_.contact.email == email))
 
-  override def findByRegistrationNumber(regNo: NonEmptyString): Option[Customer] < Async =
+  override def findByRegistrationNumber(regNo: NonEmptyString): UIO[Option[Customer]] =
     val normalized = regNo.value.trim.replaceAll("\\s+", "")
     ref.get.map(_.values.find(_.company.exists(_.registrationNumber.value.trim.replaceAll("\\s+", "") == normalized)))
 
-  override def findByVatId(vatId: NonEmptyString): Option[Customer] < Async =
+  override def findByVatId(vatId: NonEmptyString): UIO[Option[Customer]] =
     val normalized = vatId.value.trim.replaceAll("\\s+", "").toUpperCase
     ref.get.map(
       _.values.find(_.company.flatMap(_.vatId).exists(_.value.trim.replaceAll("\\s+", "").toUpperCase == normalized))
     )
 
-  override def save(customer: Customer): Unit < Async =
+  override def save(customer: Customer): UIO[Unit] =
     ref.update(_ + (customer.id -> customer))
 
-  override def search(filter: CustomerFilter): List[Customer] < Async =
+  override def search(filter: CustomerFilter): UIO[List[Customer]] =
     ref.get.map(all => CustomerSearch(filter, all.values))
 
 /** In-memory customers adapter: the repository and the `CustomerService` over it, starting from `initial`. */
 object CustomerMemory:
 
-  def repository(initial: List[Customer] = Nil): InMemoryCustomerRepository < Sync =
-    AtomicRef.init(initial.map(c => c.id -> c).toMap).map(new InMemoryCustomerRepository(_))
+  def repository(initial: List[Customer] = Nil): UIO[InMemoryCustomerRepository] =
+    Ref.make(initial.map(c => c.id -> c).toMap).map(new InMemoryCustomerRepository(_))
 
-  def service(eventBus: EventBus, initial: List[Customer] = Nil): CustomerService < Sync =
+  def service(eventBus: EventBus, initial: List[Customer] = Nil): UIO[CustomerService] =
     repository(initial).map(CustomerServiceLive.make(_, eventBus))

@@ -1,7 +1,7 @@
 package mpbuilder.app
 
-import kyo.*
-import kyo.test.*
+import zio.*
+import mpbuilder.testkit.ZSpec
 import mpbuilder.api.{BeginUploadRequest, BlobPaths, UploadInstruction, UploadReceipt}
 import mpbuilder.api.ApiKernelCodecs.given
 import mpbuilder.api.server.RateLimit
@@ -19,8 +19,8 @@ import java.net.URI
 import java.net.http.{HttpClient as JHttpClient, HttpRequest as JHttpRequest, HttpResponse as JHttpResponse}
 import java.nio.charset.StandardCharsets
 
-/** The staged-upload routes and blob downloads over real kyo-http, driven by a plain JDK client. */
-class UploadRoutesSpec extends Test[Any]:
+/** The staged-upload routes and blob downloads over a real zio-http server, driven by a plain JDK client. */
+object UploadRoutesSpec extends ZSpec:
 
   /** Small parts, so that the server's body limit (one part + 1 MiB) is far below the files sent. */
   private val policy    = ArtworkStoragePolicy.default.copy(uploadPartSize = 256.kib)
@@ -38,8 +38,8 @@ class UploadRoutesSpec extends Test[Any]:
   private final case class Reply(status: Int, body: Array[Byte], headers: Map[String, String]):
     def text: String = new String(body, StandardCharsets.UTF_8)
 
-  private def send(request: JHttpRequest)(using Frame): Reply < Sync =
-    Sync.defer {
+  private def send(request: JHttpRequest): UIO[Reply] =
+    ZIO.succeedBlocking {
       val res     = client.send(request, JHttpResponse.BodyHandlers.ofByteArray())
       val headers = Map.from(
         scala.jdk.CollectionConverters
@@ -54,7 +54,7 @@ class UploadRoutesSpec extends Test[Any]:
     val b = JHttpRequest.newBuilder(URI.create(base + path))
     token.fold(b)(t => b.header("Authorization", s"Bearer $t"))
 
-  private def postJson(base: String, path: String, json: String, token: String)(using Frame): Reply < Sync =
+  private def postJson(base: String, path: String, json: String, token: String): UIO[Reply] =
     send(
       request(base, path, Some(token))
         .header("Content-Type", "application/json")
@@ -63,24 +63,24 @@ class UploadRoutesSpec extends Test[Any]:
     )
 
   /** The routes of a fresh in-memory runtime (demo artworks seeded) on a random port, closed with the scope. */
-  private def serve(throttles: Throttles = Throttles.off, policy: ArtworkStoragePolicy = policy)(using
-      Frame
-  ): String < (Async & Scope & Abort[Any]) =
+  private def serve(
+      throttles: Throttles = Throttles.off,
+      policy: ArtworkStoragePolicy = policy
+  ): ZIO[Scope, Any, String] =
     for
-      rt <- SampleShowcaseRuntime.make(storagePolicy = policy)
-      config = ApiHttpServer.serverConfig(HttpConfig(host = "127.0.0.1", port = 0), policy)
-      server <- HttpServer.init(config)(
-        ApiHttpServer.handlers(rt.storefront, rt.backoffice, rt.blobs, "memory", Kyo.unit, throttles, policy)*
+      rt   <- SampleShowcaseRuntime.make(storagePolicy = policy)
+      port <- ApiHttpServer.start(
+        ApiHttpServer.routes(rt.storefront, rt.backoffice, rt.blobs, "memory", ZIO.unit, throttles, policy),
+        HttpConfig(host = "127.0.0.1", port = 0),
+        policy
       )
-    yield s"http://127.0.0.1:${server.port}"
+    yield s"http://127.0.0.1:$port"
 
-  private def guestSession(base: String)(using Frame): String < Sync =
+  private def guestSession(base: String): UIO[String] =
     send(request(base, StorefrontApi.path("session")).POST(JHttpRequest.BodyPublishers.noBody()).build())
       .map(r => JsonSupport.fromJsonUnsafe[ShopperSession](r.text).token.value)
 
-  private def begin(base: String, token: String, bytes: Array[Byte], name: String = "a.pdf")(using
-      Frame
-  ): Reply < Sync =
+  private def begin(base: String, token: String, bytes: Array[Byte], name: String = "a.pdf"): UIO[Reply] =
     postJson(
       base,
       StorefrontApi.path("uploads"),
@@ -96,9 +96,13 @@ class UploadRoutesSpec extends Test[Any]:
       case other                          => throw new IllegalStateException(s"expected a parts instruction: $other")
 
   /** `PUT`s part `n` of `bytes` as a `Content-Length` body (what browsers send). */
-  private def putPart(base: String, token: String, parts: UploadInstruction.Parts, bytes: Array[Byte], n: Int)(using
-      Frame
-  ): Reply < Sync =
+  private def putPart(
+      base: String,
+      token: String,
+      parts: UploadInstruction.Parts,
+      bytes: Array[Byte],
+      n: Int
+  ): UIO[Reply] =
     val offset = n * parts.partSize.toBytes.toInt
     val body   = bytes.slice(offset, offset + parts.partSize.toBytes.toInt)
     send(
@@ -108,17 +112,15 @@ class UploadRoutesSpec extends Test[Any]:
         .build()
     )
 
-  private def putAll(base: String, token: String, parts: UploadInstruction.Parts, bytes: Array[Byte])(using
-      Frame
-  ): Seq[Reply] < Sync =
+  private def putAll(base: String, token: String, parts: UploadInstruction.Parts, bytes: Array[Byte]): UIO[Seq[Reply]] =
     val count = UploadParts(ByteSize.fromBytes(bytes.length.toLong), parts.partSize).count
-    Kyo.foreach(0 until count)(putPart(base, token, parts, bytes, _))
+    ZIO.foreach(0 until count)(putPart(base, token, parts, bytes, _))
 
   "Staged upload routes" - {
     "begin → Content-Length parts, the file far beyond the body limit → claim → streamed download".timeout(
       2.minutes
     ) in {
-      Scope.run {
+      ZIO.scoped {
         for
           base  <- serve()
           token <- guestSession(base)
@@ -172,7 +174,7 @@ class UploadRoutesSpec extends Test[Any]:
           assert(download.headers.get("content-type").contains("application/pdf"))
           assert(download.headers.get("content-disposition").exists(_.startsWith("inline;")))
           assert(download.headers.get("x-content-type-options").contains("nosniff"))
-          assert(demoSvg.status == 200 && FileFormat.sniff(Chunk.from(demoSvg.body)).contains(FileFormat.Svg))
+          assert(demoSvg.status == 200 && FileFormat.sniff(Chunk.fromIterable(demoSvg.body)).contains(FileFormat.Svg))
           assert(demoSvg.headers.get("content-type").contains("image/svg+xml"))
           assert(demoSvg.headers.get("content-disposition").exists(_.startsWith("attachment;")))
           assert(demoSvg.headers.get("content-security-policy").exists(_.contains("sandbox")))
@@ -181,7 +183,7 @@ class UploadRoutesSpec extends Test[Any]:
     }
 
     "staged bytes are never downloadable: neither parts nor an unclaimed whole file".timeout(2.minutes) in {
-      Scope.run {
+      ZIO.scoped {
         for
           base    <- serve()
           token   <- guestSession(base)
@@ -210,7 +212,7 @@ class UploadRoutesSpec extends Test[Any]:
 
     "typed refusals: over-limit 413, unknown upload 404, wrong format 415 with the first part, out of order 409"
       .timeout(2.minutes) in {
-      Scope.run {
+      ZIO.scoped {
         for
           base   <- serve()
           token  <- guestSession(base)
@@ -270,14 +272,14 @@ class UploadRoutesSpec extends Test[Any]:
     }
 
     "too many open uploads per owner: 429 with a typed error".timeout(2.minutes) in {
-      Scope.run {
+      ZIO.scoped {
         for
           base   <- serve(policy = policy.copy(maxOpenUploads = 2))
           token  <- guestSession(base)
           first  <- begin(base, token, smallPdf)
           second <- begin(base, token, smallPdf)
           third  <- begin(base, token, smallPdf)
-          other  <- guestSession(base).map(begin(base, _, smallPdf))
+          other  <- guestSession(base).flatMap(begin(base, _, smallPdf))
         yield
           assert(first.status == 201 && second.status == 201, second.text)
           assert(third.status == 429 && third.text.contains("TooManyOpenUploads"), third.text)
@@ -288,7 +290,7 @@ class UploadRoutesSpec extends Test[Any]:
     "announcing a file counts against the uploads throttle".timeout(2.minutes) in {
       val oneUpload =
         RateLimit(perClientMaxRequests = 10, globalMaxRequests = 1, windowSeconds = 600, trustProxyHeaders = false)
-      Scope.run {
+      ZIO.scoped {
         for
           base   <- serve(Throttles(oneUpload, RateLimit.guestSessions))
           token  <- guestSession(base)
@@ -301,10 +303,10 @@ class UploadRoutesSpec extends Test[Any]:
     }
 
     "Content-Length bodies over the body limit (one part + 1 MiB) are refused before routing, JSON and parts alike" in {
-      // kyo-http 1.0.0-RC7 buffers every Content-Length body (streaming routes included) and refuses one over
-      // `maxContentLength` up front — which is why files travel in parts. `Expect: 100-continue` makes the refusal
-      // deterministic (417 instead of a 413 racing the unsent body).
-      Scope.run {
+      // The server aggregates request bodies (request streaming is off) and refuses one over the limit up front —
+      // which is why files travel in parts. `Expect: 100-continue` lets it refuse before the body is sent
+      // (413 Payload Too Large, without reading a byte of it).
+      ZIO.scoped {
         for
           base   <- serve()
           upload <- send(
@@ -321,8 +323,8 @@ class UploadRoutesSpec extends Test[Any]:
               .build()
           )
         yield
-          assert(upload.status == 417)
-          assert(json.status == 417)
+          assert(upload.status == 413)
+          assert(json.status == 413)
       }
     }
   }

@@ -1,6 +1,7 @@
 package mpbuilder.ui.calculator
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
 import mpbuilder.identity.SessionToken
 import mpbuilder.sample.SampleShowcaseRuntime
 import mpbuilder.shared.*
@@ -14,7 +15,7 @@ import kyo.test.*
 class CalculatorUiSpec extends Test[Any]:
 
   private def withClient[A](f: StorefrontFacade => A < (Abort[Any] & Async & Scope)): A < (Abort[Any] & Async & Scope) =
-    SampleShowcaseRuntime.make().map(rt => f(rt.storefront))
+    ZIOs.get(SampleShowcaseRuntime.make()).map(rt => f(rt.storefront))
 
   private def renderHtml(ui: UI, i18n: AppI18n[Language]): String < Async =
     I18n.let(i18n.handle) {
@@ -44,7 +45,7 @@ class CalculatorUiSpec extends Test[Any]:
           enHtml  <- renderHtml(calcUi, appI18n)
           _       <- appI18n.setLanguage(Language.Cs)
           csHtml  <- renderHtml(calcUi, appI18n)
-          catalog <- client.getCatalog
+          catalog <- ZIOs.get(client.getCatalog)
           cat   = catalog.categories.values.head
           draft = ConfiguratorController.initialDraftForCategory(cat, catalog)
           curRef <- Signal.initRef(Currency.CZK)

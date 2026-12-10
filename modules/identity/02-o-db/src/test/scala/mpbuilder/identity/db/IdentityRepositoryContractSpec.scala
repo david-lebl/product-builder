@@ -5,15 +5,16 @@ import core.*
 import mpbuilder.identity.memory.IdentityMemory
 import mpbuilder.platform.PostgresTestSupport
 import mpbuilder.shared.*
-import kyo.*
-import kyo.test.*
+import com.augustnagro.magnum.*
+import zio.*
+import mpbuilder.testkit.ZSpec
 
 import java.time.Instant
 
 /** The SAME behavioural contract runs against the in-memory and the PostgreSQL adapters. */
-class IdentityRepositoryContractSpec extends Test[Any]:
+object IdentityRepositoryContractSpec extends ZSpec:
 
-  private type Fresh = IdentityRepositories < (Async & Scope & Abort[Throwable])
+  private type Fresh = ZIO[Scope, Throwable, IdentityRepositories]
 
   private val now      = Instant.parse("2026-01-10T10:00:00Z")
   private val employee = Principal.Employee(

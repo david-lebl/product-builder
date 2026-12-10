@@ -2,16 +2,17 @@ package mpbuilder.customers
 package db
 
 import core.*
-import kyo.*
-import kyo.test.*
+import com.augustnagro.magnum.*
+import zio.*
+import mpbuilder.testkit.ZSpec
 import mpbuilder.customers.demo.SampleCustomers
 import mpbuilder.customers.memory.CustomerMemory
 import mpbuilder.platform.PostgresTestSupport
 import mpbuilder.shared.*
 
-class CustomerRepositoryContractSpec extends Test[Any]:
+object CustomerRepositoryContractSpec extends ZSpec:
 
-  private type Fresh = CustomerRepository < (Async & Scope & Abort[Throwable])
+  private type Fresh = ZIO[Scope, Throwable, CustomerRepository]
 
   private def inMemory: Fresh = CustomerMemory.repository()
   private def postgres: Fresh = PostgresTestSupport.database(List(CustomersDb.migrations)).map(CustomersDb.repository)
@@ -21,9 +22,9 @@ class CustomerRepositoryContractSpec extends Test[Any]:
       "all sample customers round-trip and list newest first" in {
         for
           repo <- fresh
-          _    <- Kyo.foreachDiscard(SampleCustomers.all)(repo.save)
+          _    <- ZIO.foreachDiscard(SampleCustomers.all)(repo.save)
           all  <- repo.search(CustomerFilter())
-          byId <- Kyo.foreach(SampleCustomers.all)(c => repo.findById(c.id))
+          byId <- ZIO.foreach(SampleCustomers.all)(c => repo.findById(c.id))
         yield
           assert(all == CustomerSearch(CustomerFilter(), SampleCustomers.all))
           assert(all.map(_.createdAt) == all.map(_.createdAt).sorted.reverse)
@@ -65,8 +66,8 @@ class CustomerRepositoryContractSpec extends Test[Any]:
         )
         for
           repo    <- fresh
-          _       <- Kyo.foreachDiscard(customers)(repo.save)
-          results <- Kyo.foreach(filters)(repo.search)
+          _       <- ZIO.foreachDiscard(customers)(repo.save)
+          results <- ZIO.foreach(filters)(repo.search)
         yield
           assert(results.toList.map(_.map(_.id)) == filters.map(f => CustomerSearch(f, customers).map(_.id)))
           assert(List(6, 7, 8, 9, 10, 11, 12, 13, 15).forall(i => results(i).exists(_.id == b2b.id)))
@@ -78,7 +79,7 @@ class CustomerRepositoryContractSpec extends Test[Any]:
         val co  = b2b.company.get
         for
           repo  <- fresh
-          _     <- Kyo.foreachDiscard(SampleCustomers.all)(repo.save)
+          _     <- ZIO.foreachDiscard(SampleCustomers.all)(repo.save)
           email <- repo.findByEmail(b2b.contact.email)
           regNo <- repo.findByRegistrationNumber(
             NonEmptyString.unsafe(" " + co.registrationNumber.value.flatMap(ch => s"$ch "))

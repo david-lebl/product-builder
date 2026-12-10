@@ -2,7 +2,7 @@ package mpbuilder.notifications.templates
 
 import mpbuilder.notifications.*
 import mpbuilder.shared.*
-import kyo.*
+import zio.*
 
 /** Store branding used when rendering e-mail templates. `storefrontUrl` (the storefront's public base URL) turns
   * on the links to the customer's order; without it mails carry no links.
@@ -24,10 +24,10 @@ final class EmailNotificationRenderer(branding: BrandingSettings = BrandingSetti
   override def render(
       content: NotificationContent,
       recipient: Recipient
-  ): RenderedMessage < (Async & Abort[NotificationError]) =
+  ): IO[NotificationError, RenderedMessage] =
     if recipient.channel != NotificationChannel.Email then
-      Abort.fail(NotificationError.UnsupportedChannel(recipient.channel))
-    else EmailTemplates.render(content, recipient, branding)
+      ZIO.fail(NotificationError.UnsupportedChannel(recipient.channel))
+    else ZIO.succeed(EmailTemplates.render(content, recipient, branding))
 
 /** Customer e-mail templates in English and Czech.
   *

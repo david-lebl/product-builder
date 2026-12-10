@@ -2,18 +2,21 @@ package mpbuilder.app
 package dev
 
 import mpbuilder.notifications.OrderPage
-import kyo.*
-import kyo.test.Test
+import zio.*
+import mpbuilder.testkit.ZSpec
 import mpbuilder.platform.mail.SmtpSecurity
 
 import java.nio.file.Paths
 
-class DevConfigSpec extends Test[Any]:
+object DevConfigSpec extends ZSpec:
+
+  /** `parse` is pure (`Either`); lifted so the checks read as one `for`. */
+  extension [E, A](result: Either[E, A]) private def either: UIO[Either[E, A]] = ZIO.succeed(result)
 
   "MemoryConfig.fromEnv" - {
     "loads with zero environment variables using sensible local defaults" in {
-      Abort.run[String](MemoryConfig.fromEnv(Map.empty)).map { res =>
-        val cfg = res.value.get
+      (MemoryConfig.fromEnv(Map.empty)).either.map { res =>
+        val cfg = res.toOption.get
         assert(cfg.http.host == "0.0.0.0")
         assert(cfg.http.port == 8080)
         assert(cfg.http.corsOrigin == "*")
@@ -42,15 +45,15 @@ class DevConfigSpec extends Test[Any]:
         "STOREFRONT_URL"      -> "http://localhost:3000/"
       )
       for
-        fileRes <- Abort.run[String](MemoryConfig.fromEnv(fileEnv))
-        smtpRes <- Abort.run[String](MemoryConfig.fromEnv(smtpEnv))
+        fileRes <- (MemoryConfig.fromEnv(fileEnv)).either
+        smtpRes <- (MemoryConfig.fromEnv(smtpEnv)).either
       yield
-        val f = fileRes.value.get
+        val f = fileRes.toOption.get
         assert(f.http.port == 9090)
         assert(f.companyRegistry == CompanyRegistryMode.Sample)
         assert(f.mail.mode == DevMailMode.File(Paths.get("/tmp/dev-mail")))
 
-        val s = smtpRes.value.get
+        val s = smtpRes.toOption.get
         assert(s.mail.allowSuffixes == List("@local.test", "dev@example.com"))
         assert(s.branding.orderUrl(OrderPage.Account).contains("http://localhost:3000/#/account"))
         assert(
@@ -64,8 +67,8 @@ class DevConfigSpec extends Test[Any]:
 
   "DevPostgresConfig.fromEnv" - {
     "loads with zero environment variables pointing to local docker-compose PostgreSQL" in {
-      Abort.run[String](DevPostgresConfig.fromEnv(Map.empty)).map { res =>
-        val cfg = res.value.get
+      (DevPostgresConfig.fromEnv(Map.empty)).either.map { res =>
+        val cfg = res.toOption.get
         assert(cfg.db.url == DevPostgresConfig.DefaultLocalDbUrl)
         assert(cfg.db.user == "printcraft")
         assert(cfg.db.password == "printcraft")
@@ -88,8 +91,8 @@ class DevConfigSpec extends Test[Any]:
         "SMTP_PORT"         -> "1025",
         "SMTP_SECURITY"     -> "plain"
       )
-      Abort.run[String](DevPostgresConfig.fromEnv(env)).map { res =>
-        val cfg = res.value.get
+      (DevPostgresConfig.fromEnv(env)).either.map { res =>
+        val cfg = res.toOption.get
         assert(cfg.db.url == "postgresql://127.0.0.1:5433/custom")
         assert(!cfg.seedDemoData)
         assert(cfg.mail.mode.isInstanceOf[DevMailMode.Smtp])
@@ -99,10 +102,10 @@ class DevConfigSpec extends Test[Any]:
 
     "rejects invalid SEED_DEMO_DATA and unknown COMPANY_REGISTRY" in {
       for
-        badSeed <- Abort.run[String](DevPostgresConfig.fromEnv(Map("SEED_DEMO_DATA" -> "nope")))
-        badReg  <- Abort.run[String](DevPostgresConfig.fromEnv(Map("COMPANY_REGISTRY" -> "magic")))
+        badSeed <- (DevPostgresConfig.fromEnv(Map("SEED_DEMO_DATA" -> "nope"))).either
+        badReg  <- (DevPostgresConfig.fromEnv(Map("COMPANY_REGISTRY" -> "magic"))).either
       yield
-        assert(badSeed.failure.exists(_.contains("SEED_DEMO_DATA")))
-        assert(badReg.failure.exists(_.contains("COMPANY_REGISTRY")))
+        assert(badSeed.left.exists(_.contains("SEED_DEMO_DATA")))
+        assert(badReg.left.exists(_.contains("COMPANY_REGISTRY")))
     }
   }

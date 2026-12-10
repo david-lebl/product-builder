@@ -17,15 +17,15 @@ import mpbuilder.platform.db.{Database, DbConfig}
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
 import mpbuilder.ui.shared.files.{BrowserPickedFile, FileSlicer, UploadTransport}
-import kyo.*
-import kyo.test.*
+import zio.*
+import mpbuilder.testkit.ZSpec
 
 import java.nio.file.{Files, Path}
 
 /** Phase 3: the facades running entirely on PostgreSQL — seeded, exercised, and rebuilt
   * from scratch against the same database (simulated server restart).
   */
-class PostgresRuntimeSpec extends Test[Any]:
+object PostgresRuntimeSpec extends ZSpec:
 
   private val adminEmail = SampleIdentity.adminEmployeePrincipal.email
   private val staffPass  = SampleIdentity.demoEmployeePassword
@@ -42,8 +42,8 @@ class PostgresRuntimeSpec extends Test[Any]:
   /** Opens a pool on `cfg` (closed with the scope) and wires every PostgreSQL-backed service on it. */
   private def runtime(cfg: DbConfig, blobDir: Path) =
     Database
-      .init(cfg, PostgresRuntime.migrationSets)
-      .map(db =>
+      .make(cfg, PostgresRuntime.migrationSets)
+      .flatMap(db =>
         PostgresRuntime.services(
           db,
           new LocalFileBlobStorage(blobDir),
@@ -64,9 +64,11 @@ class PostgresRuntimeSpec extends Test[Any]:
       cmd   = StorefrontTranslators.presetToConfigureCmd(ConfigurationId.unsafe("cfg-pg"), bcCat.id, bcCat.presets.head)
       quote  <- sf.configureAndQuote(cmd, Currency.CZK, ManufacturingSpeed.Standard, None, None, Language.En)
       guest  <- sf.startSession
-      upload <- UploadTransport
-        .ofStorefront(sf, FileSlicer.inMemory)
-        .upload(guest.token, UploadPurpose.Original, BrowserPickedFile.inMemory("front.pdf", pdf), _ => Kyo.unit)
+      upload <- kyo.ZIOs.run(
+        UploadTransport
+          .ofStorefront(sf, FileSlicer.inMemory)
+          .upload(guest.token, UploadPurpose.Original, BrowserPickedFile.inMemory("front.pdf", pdf), _ => kyo.Kyo.unit)
+      )
       draft <- sf.uploadDraftArtwork(
         guest.token,
         cmd.components.head.key,
@@ -106,10 +108,10 @@ class PostgresRuntimeSpec extends Test[Any]:
     "seeded database serves the facades and all state survives a full runtime rebuild".timeout(5.minutes) in {
       for
         cfg     <- PostgresTestSupport.freshDatabaseConfig
-        blobDir <- Sync.defer(Files.createTempDirectory("pg-blobs-"))
-        first   <- Scope.run(runtime(cfg, blobDir).map(firstRun))
-        second  <- Scope.run {
-          runtime(cfg, blobDir).map { rt =>
+        blobDir <- ZIO.succeed(Files.createTempDirectory("pg-blobs-"))
+        first   <- ZIO.scoped(runtime(cfg, blobDir).flatMap(firstRun))
+        second  <- ZIO.scoped {
+          runtime(cfg, blobDir).flatMap { rt =>
             for
               _     <- DemoSeeder.seedIfEmpty(rt.db, rt.identity, rt.blobs) // must be a no-op now
               admin <- rt.backoffice.loginStaff(adminEmail, staffPass)
@@ -122,7 +124,7 @@ class PostgresRuntimeSpec extends Test[Any]:
           }
         }
         (order, total, guest, due, mails) = second
-        stored <- Sync.defer(Files.readAllBytes(blobDir.resolve(first.artworkKey.value)))
+        stored <- ZIO.succeed(Files.readAllBytes(blobDir.resolve(first.artworkKey.value)))
       yield
         assert(first.seededOrders == 4)
         assert(order.status == OrderStatus.InProduction)

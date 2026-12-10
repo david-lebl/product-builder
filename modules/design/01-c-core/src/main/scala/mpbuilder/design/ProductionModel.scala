@@ -1,6 +1,8 @@
 package mpbuilder.design
 
-import kyo.*
+import zio.prelude.Validation
+
+import zio.*
 import mpbuilder.shared.*
 import java.time.Instant
 
@@ -398,7 +400,7 @@ final case class RenderedPdfFile(
   * Ghostscript (CMYK/ICC), and Apache PDFBox (boxes, OCG layers, `/Separation` spot cut contours, white choke).
   */
 trait PdfRenderer:
-  def render(req: RenderProductionPdfRequest): List[RenderedPdfFile] < (Async & Abort[String])
+  def render(req: RenderProductionPdfRequest): IO[String, List[RenderedPdfFile]]
 
 /** Minimal cross-platform PDF 1.4 stub renderer for Part 1 flow verification and tests. */
 object StubPdfRenderer extends PdfRenderer:
@@ -450,9 +452,9 @@ object StubPdfRenderer extends PdfRenderer:
     buf.append("0000000000 65535 f \n")
     offsets.foreach(off => buf.append(f"$off%010d 00000 n \n"))
     buf.append(s"trailer\n<< /Size ${offsets.size + 1} /Root 1 0 R >>\nstartxref\n$xrefStart\n%%EOF\n")
-    Chunk.from(buf.toString.getBytes("ISO-8859-1"))
+    Chunk.fromIterable(buf.toString.getBytes("ISO-8859-1"))
 
-  override def render(req: RenderProductionPdfRequest): List[RenderedPdfFile] < (Async & Abort[String]) =
+  override def render(req: RenderProductionPdfRequest): IO[String, List[RenderedPdfFile]] =
     val doc     = req.snapshot.document
     val fmt     = doc.format
     val base    = s"${req.snapshot.orderId.value}-${sanitizeSlug(req.snapshot.name)}-${req.profile.id.value}"
@@ -478,15 +480,17 @@ object StubPdfRenderer extends PdfRenderer:
       case OutputPackaging.PrintOnly           => List(ProductionFileRole.Print)
       case OutputPackaging.CutOnly             => List(ProductionFileRole.Cut)
 
-    roles.map { role =>
-      val suffix = if roles.size == 1 then "" else s"-${role.fileSlug}"
-      val name   = NonEmptyString.unsafe(s"$base$suffix.pdf")
-      val bytes  = minimalPdf(
-        s"${req.profile.name} (${role.fileSlug})",
-        s"Role: ${role.fileSlug.toUpperCase}" :: commonLines,
-        fmt.trimWidthMm,
-        fmt.trimHeightMm,
-        fmt.bleedMm
-      )
-      RenderedPdfFile(role, name, bytes)
+    ZIO.succeed {
+      roles.map { role =>
+        val suffix = if roles.size == 1 then "" else s"-${role.fileSlug}"
+        val name   = NonEmptyString.unsafe(s"$base$suffix.pdf")
+        val bytes  = minimalPdf(
+          s"${req.profile.name} (${role.fileSlug})",
+          s"Role: ${role.fileSlug.toUpperCase}" :: commonLines,
+          fmt.trimWidthMm,
+          fmt.trimHeightMm,
+          fmt.bleedMm
+        )
+        RenderedPdfFile(role, name, bytes)
+      }
     }

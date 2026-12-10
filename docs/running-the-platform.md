@@ -41,7 +41,7 @@ docker compose up -d postgres
   (`SEED_DEMO_DATA=false` seeds catalog & pricing only). Seeding never runs twice.
 - The **production** binary (`./mill apps.server.prod.assembly`, `mpbuilder.app.ProdMain`) requires `DATABASE_URL`, always
   uses PostgreSQL + ARES, and seeds only the catalog & pricing — never demo users, customers or orders.
-- Databases created before the Kyo rewrite (Flyway history, jsoniter JSON) are not compatible:
+- Databases created before the ZIO rewrite (kyo-schema JSONB documents) may not decode:
   recreate them with `docker compose down -v`.
 - Data survives restarts. Uploaded artwork files are stored in `./data/blobs` (git-ignored).
 - To start from a clean database: `docker compose down -v`.
@@ -129,7 +129,8 @@ variable is reported together at startup.
 ```
 
 The `02-o-db`, `platform`, `apps.server.prod` and `apps.server.dev` test suites start one throwaway PostgreSQL 17 container per test JVM
-via kyo-pod (Docker or Podman must be running) and give every test its own fresh database. To use an
+via Testcontainers (Docker or Podman must be running; with colima the build passes the active Docker context's
+socket to the test JVM) and give every test its own fresh database. To use an
 existing server instead (CI, or a local Docker VM that cannot forward published ports), point
 `TEST_DATABASE_URL` at it, e.g. `TEST_DATABASE_URL=postgresql://postgres:secret@127.0.0.1:5432/postgres ./mill __.test`
 (the role needs `CREATEDB`).

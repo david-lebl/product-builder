@@ -1,7 +1,7 @@
 package mpbuilder.identity
 package adapters
 
-import kyo.*
+import zio.*
 import mpbuilder.customers.{CustomerIdentifier, CustomerService, CustomerStatus}
 import mpbuilder.identity.core.{CustomerAccountLookupPort, ResolvedAccount}
 import mpbuilder.shared.*
@@ -11,7 +11,7 @@ final class CustomerServiceLookupAdapter(
     customerService: CustomerService
 ) extends CustomerAccountLookupPort:
 
-  override def resolveCustomer(identifier: LoginIdentifier): Option[ResolvedAccount] < Async =
+  override def resolveCustomer(identifier: LoginIdentifier): UIO[Option[ResolvedAccount]] =
     val custId = identifier match
       case LoginIdentifier.Email(e)        => CustomerIdentifier.Email(e)
       case LoginIdentifier.CompanyRegNo(r) => CustomerIdentifier.CompanyRegNo(r)

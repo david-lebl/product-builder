@@ -2,17 +2,18 @@ package mpbuilder.design
 package db
 
 import core.*
-import kyo.*
-import kyo.test.*
+import com.augustnagro.magnum.*
+import zio.*
+import mpbuilder.testkit.ZSpec
 import mpbuilder.design.memory.DesignMemory
 import mpbuilder.platform.PostgresTestSupport
 import mpbuilder.shared.*
 
 import java.time.Instant
 
-class DesignRepositoryContractSpec extends Test[Any]:
+object DesignRepositoryContractSpec extends ZSpec:
 
-  private type FreshRepos = DesignMemory.Repositories < (Async & Scope & Abort[Throwable])
+  private type FreshRepos = ZIO[Scope, Throwable, DesignMemory.Repositories]
 
   private def inMemory: FreshRepos = DesignMemory.repositories
 

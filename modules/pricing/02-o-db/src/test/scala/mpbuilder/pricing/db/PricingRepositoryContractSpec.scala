@@ -2,14 +2,15 @@ package mpbuilder.pricing
 package db
 
 import core.*
-import kyo.*
-import kyo.test.*
+import com.augustnagro.magnum.*
+import zio.*
+import mpbuilder.testkit.ZSpec
 import mpbuilder.platform.PostgresTestSupport
 import mpbuilder.pricing.memory.PricingMemory
 import mpbuilder.pricing.sample.*
 import mpbuilder.shared.*
 
-class PricingRepositoryContractSpec extends Test[Any]:
+object PricingRepositoryContractSpec extends ZSpec:
 
   private final case class Repos(
       pricelists: PricelistRepository,
@@ -18,7 +19,7 @@ class PricingRepositoryContractSpec extends Test[Any]:
       costSheets: CostSheetRepository
   )
 
-  private type Fresh = Repos < (Async & Scope & Abort[Throwable])
+  private type Fresh = ZIO[Scope, Throwable, Repos]
 
   private def inMemory: Fresh =
     for
@@ -64,19 +65,19 @@ class PricingRepositoryContractSpec extends Test[Any]:
       "agreements: upsert by (target, currency), lookup by customer & tier, delete" in {
         for
           repo <- fresh.map(_.agreements)
-          _    <- Kyo.foreachDiscard(SampleAgreements.all)(repo.save)
+          _    <- ZIO.foreachDiscard(SampleAgreements.all)(repo.save)
           all  <- repo.listAll
           first = SampleAgreements.all.head
           _      <- repo.save(first.copy(globalDiscount = Some(Percentage.unsafe(BigDecimal(42)))))
           again  <- repo.listAll
-          byCust <- Kyo.foreach(
+          byCust <- ZIO.foreach(
             SampleAgreements.all.flatMap(a =>
               a.target match
                 case AgreementTarget.SpecificCustomer(c) => List((c, a.currency))
                 case _                                   => Nil
             )
           )((c, cur) => repo.findForCustomer(c, cur))
-          byTier <- Kyo.foreach(
+          byTier <- ZIO.foreach(
             SampleAgreements.all.flatMap(a =>
               a.target match
                 case AgreementTarget.TierDefault(t) => List((t, a.currency))
@@ -117,8 +118,8 @@ class PricingRepositoryContractSpec extends Test[Any]:
         val promos = restricted :: SamplePromoCodes.all
         for
           repo <- fresh.map(_.promoCodes)
-          _    <- Kyo.foreachDiscard(promos)(repo.save)
-          back <- Kyo.foreach(promos)(p => repo.findById(p.id))
+          _    <- ZIO.foreachDiscard(promos)(repo.save)
+          back <- ZIO.foreach(promos)(p => repo.findById(p.id))
         yield assert(back == promos.map(Some(_)))
       }
 
@@ -126,7 +127,7 @@ class PricingRepositoryContractSpec extends Test[Any]:
         val promo = SamplePromoCodes.all.head
         for
           repo   <- fresh.map(_.promoCodes)
-          _      <- Kyo.foreachDiscard(SamplePromoCodes.all)(repo.save)
+          _      <- ZIO.foreachDiscard(SamplePromoCodes.all)(repo.save)
           byCode <- repo.findByCode("  " + promo.code.value.toLowerCase + " ")
           _      <- repo.incrementUsage(promo.id)
           _      <- repo.incrementUsage(promo.id)
@@ -175,9 +176,9 @@ class PricingRepositoryContractSpec extends Test[Any]:
         _      <- r.pricelists.save(SamplePricelist.pricelistCzk)
         cached <- CachedPricingRepositories.pricelists(r.pricelists)
         first  <- cached.findActive(Currency.CZK)
-        before <- Sync.defer(db.blockCount)
-        _      <- Kyo.foreachDiscard(1 to 5)(_ => cached.findActive(Currency.CZK))
-        hits   <- Sync.defer(db.blockCount - before)
+        before <- ZIO.succeed(db.blockCount)
+        _      <- ZIO.foreachDiscard(1 to 5)(_ => cached.findActive(Currency.CZK))
+        hits   <- ZIO.succeed(db.blockCount - before)
         _      <- cached.save(SamplePricelist.pricelistCzkSheet)
         after  <- cached.findActive(Currency.CZK)
       yield {

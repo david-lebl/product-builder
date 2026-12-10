@@ -4,7 +4,7 @@ description: >
   Architecture guide for placing backend code in the modular monolith:
   modules/<context>/01-c-core (pure domain & ports), modules/<context>/02-*
   (thin domain adapters), and platform (shared JVM infrastructure
-  wrapping external libraries into Kyo APIs). Use when adding a new outbound
+  wrapping external libraries into ZIO APIs). Use when adding a new outbound
   integration, channel adapter, persistence layer, or platform client.
 ---
 
@@ -37,20 +37,20 @@ Adapters live inside their owning bounded context and implement or drive its por
 | `02-i-events` | Inbound event ACL translating events from other contexts into commands on this context's inbound port | `modules/notifications/02-i-events` |
 | `02-i-http` | Inbound HTTP routes binding `01-i-http-api` DTOs to a BFF facade | `modules/storefront/02-i-http` |
 
-**Key rule for `02-o-<channel>`:** Do **not** pull vendor SDKs (e.g. `angus-mail`, Twilio SDK) directly into `02-o-<channel>`'s `mvnDeps`. Depend on `platform` and program against its Kyo client trait (e.g. `MailClient`), mapping platform errors (`MailError`) to domain port errors (`DeliveryError`). That keeps `02-o-<channel>` tiny, trivially unit-testable with an in-memory fake client, and insulated from SDK changes.
+**Key rule for `02-o-<channel>`:** Do **not** pull vendor SDKs (e.g. `angus-mail`, Twilio SDK) directly into `02-o-<channel>`'s `mvnDeps`. Depend on `platform` and program against its ZIO client trait (e.g. `MailClient`), mapping platform errors (`MailError`) to domain port errors (`DeliveryError`). That keeps `02-o-<channel>` tiny, trivially unit-testable with an in-memory fake client, and insulated from SDK changes.
 
 ## 3. `platform` — Shared JVM Infrastructure
 
-- **Dependencies:** `modules.shared.jvm` plus JVM-only infrastructure libraries (`kyo-sql-postgres`, `angus-mail`, future SMS/WhatsApp/S3/GCS SDKs).
-- **Owns:** Reusable, domain-agnostic Kyo wrappers around external systems:
+- **Dependencies:** `modules.shared.jvm` plus JVM-only infrastructure libraries (Magnum + HikariCP + PostgreSQL JDBC, `angus-mail`, future SMS/WhatsApp/S3/GCS SDKs).
+- **Owns:** Reusable, domain-agnostic ZIO wrappers around external systems:
   - `mpbuilder.platform.db` — PostgreSQL pool (`Database`, `DbConfig`, `DbError`), schema migrations (`Migrations`), `PostgresIdSequence`, `SqlColumns`, `SqlWhere`.
   - `mpbuilder.platform.blob` — Filesystem / object storage (`LocalFileBlobStorage`, future S3/GCS).
   - `mpbuilder.platform.mail` — E-mail transport (`MailClient`, `MailMessage`, `Mailbox`, `MailError`, `SmtpClient`, `SmtpConfig`, `FileDropMailClient`).
   - Future shared clients (e.g. `mpbuilder.platform.sms`, `mpbuilder.platform.whatsapp`) follow the same pattern.
 - **Conventions for every platform client:**
-  1. **Clean Kyo API:** Trait methods return `A < (Async & Abort[PlatformError])` (or `A < Async` when infallible by contract, like `Database.run`), never raw Java exceptions or `Future`s.
+  1. **Clean ZIO API:** Trait methods return `IO[PlatformError, A]` (or `UIO[A]` when infallible by contract, like `Database.run`), never raw Java exceptions or `Future`s; blocking Java calls go through `ZIO.attemptBlocking`.
   2. **Typed errors:** Classify transport failures into a small domain-agnostic error type (e.g. `MailError(message, permanent)` distinguishing 5xx permanent rejections from 4xx/network/auth transient failures, or `DbError`).
-  3. **Plain typed `*Config`:** Provide a case class with defaults and a redacted `toString` for secrets. Platform and adapter configs know nothing about environment variables: the env-var → config mapping lives in ONE place, `mpbuilder.app.ConfigReaders` (`apps/server/prod`), built with `mpbuilder.platform.config.EnvReader` (typed via Kyo's `System.Parser`, error-accumulating `EnvReader.product[Config]`). Read credentials (`*_PASSWORD`, `*_TOKEN`, `*_KEY`, `*_USER`) from the environment only so secrets never appear in CLI flags or process lists.
+  3. **Plain typed `*Config`:** Provide a case class with defaults and a redacted `toString` for secrets. Platform and adapter configs know nothing about environment variables: the env-var → config mapping lives in ONE place, `mpbuilder.app.ConfigReaders` (`apps/server/prod`), built with `mpbuilder.platform.config.EnvReader` (typed via the `EnvParser` typeclass over ZIO `Config` primitives, error-accumulating `EnvReader.product[Config]`). Read credentials (`*_PASSWORD`, `*_TOKEN`, `*_KEY`, `*_USER`) from the environment only so secrets never appear in CLI flags or process lists.
   4. **Local-dev implementation:** Where useful, provide a zero-external-dependency local implementation alongside the production one (e.g. `FileDropMailClient` alongside `SmtpClient`).
   5. **Tests in `platform`:** Verify protocol handling, and error classification directly in `platform` (env parsing is tested in `apps/server/prod`'s `ConfigReadersSpec`) (e.g. fake local socket server for SMTP, temp directory for file-drop).
 

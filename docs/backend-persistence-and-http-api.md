@@ -1,9 +1,9 @@
 # Backend Persistence, HTTP API & Artwork Blob Storage
 
 > Phases 3, 4 and 5.1 of [docs_roadmap/platform_roadmap.md](../docs_roadmap/platform_roadmap.md):
-> PostgreSQL persistence (**kyo-sql**), the HTTP API (**kyo-http**) with frontend network wiring,
-> and the `BlobStorage` port for artwork files. The whole backend runs on **Kyo** — see
-> [§8 Kyo conventions](#8-kyo-conventions).
+> PostgreSQL persistence (**Magnum** over JDBC + HikariCP), the HTTP API (**zio-http** Endpoint API) with frontend
+> network wiring, and the `BlobStorage` port for artwork files. The whole backend runs on **ZIO 2**; the Kyo UI calls
+> the ZIO facades through kyo-zio — see [§8 ZIO conventions](#8-zio-conventions).
 
 ## 1. Two modes, two sets of bundles, zero UI changes
 
@@ -15,27 +15,28 @@
  apps/web/demo, demo-calculator     apps/web/storefront, backoffice, calculator
  SampleShowcaseRuntime facades      HttpStorefrontFacade / HttpBackofficeFacade (API = page origin,
                                          │  or window.__API_BASE_URL__ for another origin)
-                                         │  JSON over HTTP (kyo-schema); fetch in the browser,
-                                         │  kyo-http client on the JVM
+                                         │  JSON over HTTP (zio-schema); fetch in the browser,
+                                         │  zio-http client on the JVM
                                          ▼
-                                 <bff>/02-i-http kyo-http routes, mounted by apps/server/prod
-                                 (kyo-http server, OpenAPI at /openapi.json, Swagger UI at /docs)
+                                 <bff>/02-i-http zio-http Endpoint routes, mounted by apps/server/prod
+                                 (zio-http/Netty server, OpenAPI at /openapi.json, Swagger UI at /docs)
                                          │
                                  apps/server/prod (ProdMain, Postgres) | apps/server/dev (MemoryMain, DevPostgresMain)
                                          │
-                     StorefrontFacade & BackofficeFacade (Kyo effects)
+                     StorefrontFacade & BackofficeFacade (ZIO effects)
                                          │
                      AppAssembly (apps/runtime/wiring) over one ContextAdapters family
                                          │
                     context services ── *Repository ports (private[ctx])
-                          ├─ in-memory adapters (modules/<ctx>/02-o-memory, AtomicRef) — MemoryAdapters
-                          └─ PostgreSQL adapters (modules/<ctx>/02-o-db, kyo-sql) — PostgresAdapters
+                          ├─ in-memory adapters (modules/<ctx>/02-o-memory, ZIO Ref) — MemoryAdapters
+                          └─ PostgreSQL adapters (modules/<ctx>/02-o-db, Magnum) — PostgresAdapters
 ```
 
 Each mode is its own Scala.js bundle (one `apps/web` module per app × mode), so a production bundle cannot link the
 in-memory runtime and the demo cannot link the HTTP client.
 
-The facades already speak Kyo (`A < (Async & Abort[E])`), so the storefront UI uses `StorefrontFacade` and the
+The facades return ZIO effects (`IO[E, A]`); the Kyo UI calls them directly through kyo-zio (`ZIOs.get(facade.call(…))`
+turns one into `A < (Async & Abort[E])`), so the storefront UI uses `StorefrontFacade` and the
 backoffice UI uses `BackofficeFacade` directly (the static demo additionally hands `StorefrontState.init` its OTP
 inbox lookup). The HTTP clients **implement the same facade
 traits**, so the JVM test-suite drives the real server through the very same client code the browser
@@ -45,17 +46,17 @@ uses (only the raw transport differs).
 
 | Module | Platform | Purpose |
 |---|---|---|
-| `modules/json` | JVM + JS | kyo-schema `Schema`s for every public domain type (shared by JSONB rows and the HTTP wire). Opaque types decode through their validating smart constructors (`JsonSupport.validated`); id/enum-keyed maps encode as JSON objects. |
-| `platform` | JVM | `Database` (kyo-sql `SqlClient` pool, native PostgreSQL wire driver), `Migrations` (per-schema, advisory-locked runner), `PostgresIdSequence`, `LocalFileBlobStorage`. Test fixture `PostgresTestSupport` (kyo-pod container or `TEST_DATABASE_URL`). |
-| `modules/customers/02-o-ares` | JVM + JS | `AresCompanyRegistry` — the `CompanyRegistry` port over the Czech ARES REST API (IČO autofill); transport = kyo-http client (`scala-jvm`) / `window.fetch` (`scala-js`, ARES allows any origin). See [company-registry-autofill.md](company-registry-autofill.md). |
+| `modules/json` | JVM + JS | zio-schema `Schema`s for every public domain type (shared by JSONB rows and the HTTP wire). Opaque types decode through their validating smart constructors (`JsonSupport.validated`); id/enum-keyed maps encode as JSON objects. |
+| `platform` | JVM | `Database` (HikariCP pool + Magnum `TransactorZIO` over the PostgreSQL JDBC driver), `Migrations` (per-schema, advisory-locked runner), `PostgresIdSequence`, `LocalFileBlobStorage`. Test fixture `PostgresTestSupport` (Testcontainers container or `TEST_DATABASE_URL`). |
+| `modules/customers/02-o-ares` | JVM + JS | `AresCompanyRegistry` — the `CompanyRegistry` port over the Czech ARES REST API (IČO autofill); transport = zio-http `Client` (`scala-jvm`) / `window.fetch` (`scala-js`, ARES allows any origin). See [company-registry-autofill.md](company-registry-autofill.md). |
 | `modules/<ctx>/02-o-db` | JVM | PostgreSQL repositories for `identity`, `customers`, `catalog`, `pricing`, `ordering`, `artwork` + their migrations (`db/migration/<ctx>/V*.sql`). |
-| `modules/api-kernel` | JVM + JS | `mpbuilder.api`: error envelope `ApiError`, status mapping (`ApiConventions.statusOf`), health payload, shared schemas. JVM-only `src/main/scala-jvm`: kyo-http helpers (`ApiServer`: bearer extraction, opaque path codecs, OpenAPI docs helper). |
+| `modules/api-kernel` | JVM + JS | `mpbuilder.api`: error envelope `ApiError`, status mapping (`ApiConventions.statusOf`), health payload, shared schemas. JVM-only `src/main/scala-jvm`: zio-http helpers (`ApiServer`: bearer extraction, opaque path segments, the per-status `Failure[E]` envelopes, `RouteRegistry` (implements endpoints and collects them for OpenAPI), `octets` binary bodies, downloads, `.doc`; `RateLimiter` `HandlerAspect`). |
 | `modules/storefront/01-i-http-api` | JVM + JS | `mpbuilder.storefront.http.api`: request DTOs, `StorefrontApiCodecs`, URL layout `StorefrontApi`. |
-| `modules/storefront/02-i-http` | JVM | `StorefrontRoutes` — kyo-http `HttpRoute`s + handlers bound to `StorefrontFacade` (32 routes). |
+| `modules/storefront/02-i-http` | JVM | `StorefrontRoutes` — zio-http `Endpoint`s + handlers bound to `StorefrontFacade` (55 operations). |
 | `modules/backoffice/01-i-http-api` | JVM + JS | `mpbuilder.backoffice.http.api`: request DTOs, `BackofficeApiCodecs`, URL layout `BackofficeApi`. |
-| `modules/backoffice/02-i-http` | JVM | `BackofficeRoutes` — kyo-http routes bound to `BackofficeFacade` (70 routes, grouped per area). |
-| `apps/server/prod` | JVM | Composition root (`KyoApp`): config, per-context Postgres wiring (`mpbuilder.<ctx>.wiring`), DB seeder, server assembly (`mpbuilder.app.http.ApiHttpServer`: both BFFs + system routes, OpenAPI, CORS). |
-| `ui/http-client` | JVM + JS | `ApiCaller`, `HttpStorefrontFacade`, `HttpBackofficeFacade`, `HttpClients`; transport `PlatformHttpTransport` (bodies: `RequestBody.Text` JSON / `RequestBody.Bytes`) = kyo-http client (`scala-jvm`) / `window.fetch` (`scala-js`); the default transport is counted in `HttpClients.activity` (drives the top progress bar, see [ui-loading-indicators.md](ui-loading-indicators.md)). Uploads: `HttpUploadTransport` (`HttpClients.storefrontUploads` / `backofficeUploads`) over the `BinaryUpload` port = `XMLHttpRequest` with byte progress (`scala-js`) / kyo-http (`scala-jvm`), not counted in `activity`; `HttpClients.blobLinks` = API origin + `BlobPaths.download(key)`. |
+| `modules/backoffice/02-i-http` | JVM | `BackofficeRoutes` — zio-http `Endpoint`s bound to `BackofficeFacade` (76 operations, grouped per area). |
+| `apps/server/prod` | JVM | Composition root (`ZIOAppDefault`): config, per-context Postgres wiring (`mpbuilder.<ctx>.wiring`), DB seeder, server assembly (`mpbuilder.app.http.ApiHttpServer`: both BFFs + system routes, OpenAPI, CORS). |
+| `ui/http-client` | JVM + JS | `ApiCaller`, `HttpStorefrontFacade`, `HttpBackofficeFacade`, `HttpClients`; transport `PlatformHttpTransport` (bodies: `RequestBody.Text` JSON / `RequestBody.Bytes`) = zio-http `Client` (`scala-jvm`) / `window.fetch` (`scala-js`); the default transport is counted in `HttpClients.activity` (drives the top progress bar, see [ui-loading-indicators.md](ui-loading-indicators.md)). Uploads: `HttpUploadTransport` (`HttpClients.storefrontUploads` / `backofficeUploads`) over the `BinaryUpload` port = `XMLHttpRequest` with byte progress (`scala-js`) / zio-http (`scala-jvm`), not counted in `activity`; `HttpClients.blobLinks` = API origin + `BlobPaths.download(key)`. |
 
 Manufacturing stays in-memory in both modes (deferred to its own chapter, per the roadmap).
 
@@ -79,19 +80,22 @@ docker compose up -d postgres
 
 Configuration is environment-only; see the full table in [running-the-platform.md §4](running-the-platform.md#4-server-options).
 
-Endpoints: `GET /healthz`, `GET /readyz` (checks the DB), `GET /openapi.json` (generated by kyo-http
-from the routes), `GET /docs` (Swagger UI), `/api/v1/storefront/**` (32 routes),
-`/api/v1/admin/**` (70 routes, bearer token), `GET /api/v1/blobs/<key>`.
+Endpoints: `GET /healthz`, `GET /readyz` (checks the DB), `GET /openapi.json` (generated by zio-http's
+`OpenAPIGen` from the endpoints), `GET /docs` (Swagger UI), `/api/v1/storefront/**` (55 operations),
+`/api/v1/admin/**` (76 operations, bearer token), `GET /api/v1/blobs/<key>`.
 
 Demo logins are the same as the static demo (`admin@printshop.cz` / `staff1234`,
 `jan@printshoppro.cz` / `demo1234`). In server mode OTP codes are written to the server log
 (`[DEV OTP DELIVERY]`) until transactional e-mail exists.
 
-## 4. Persistence design (kyo-sql)
+## 4. Persistence design (Magnum)
 
-* **Native driver, no JDBC.** `kyo-sql-postgres` speaks the PostgreSQL wire protocol on kyo-net with its
-  own pool; `Database.run` / `tx` / `attempt` wrap `DB.run(client)` (+ `DB.transaction`). Repository
-  ports are `A < Async`, so unexpected SQL errors become panics; `attempt` surfaces typed `DbError`s.
+* **JDBC through Magnum.** `Database.make(config, migrationSets)` opens a HikariCP pool (closed with the `Scope`),
+  runs the migrations and wraps Magnum's `TransactorZIO`. Adapters write direct-style Magnum inside
+  `db.run { … }` / `db.tx { … }` (`sql"… $value".query[Row].run()`, `.update.run()`; blocking calls run on ZIO's
+  blocking pool). Repository ports are `UIO`, so unexpected SQL errors become defects; `db.attempt` surfaces typed
+  `DbError`s (SQLState `23505` → `UniqueViolation`). Magnum's `sql""` interpolator processes escapes, so a regex
+  `\s` in SQL is written `\\s`.
 * **Schema per bounded context.** Each context owns a PostgreSQL schema (`identity`, `customers`,
   `catalog`, `pricing`, `ordering`, `artwork`, plus `platform`) with its **own history table**
   (`<schema>.schema_migrations`), so contexts migrate independently. `Migrations` applies the scripts a
@@ -105,14 +109,14 @@ Demo logins are the same as the static demo (`admin@printshop.cz` / `staff1234`,
   `pickup_location_id` / `courier_service_id`, order `status` + `status_reason`), and collections in
   child tables keyed by `(parent_id, position|seq)` with `ON DELETE CASCADE` (shipping addresses,
   contacts, notes, audit log, cart/order lines, line artwork links, revisions, preflight checks).
-  Adapters read rows into private `*Row` case classes (`given SqlNaming = SqlNaming.SnakeCase` maps
-  `camelCase` fields to `snake_case` columns) and assemble aggregates with one query per child table
-  (`WHERE parent_id = ANY($ids)`); `save` upserts the parent and replaces mutable child rows in one
+  Adapters read rows into private `*Row` case classes (`derives DbCodec`; columns are read by position, so the
+  `SELECT` list follows the field order) and assemble aggregates with one query per child table
+  (`WHERE parent_id = ANY($ids)`, ids bound as a `text[]`); `save` upserts the parent and replaces mutable child rows in one
   transaction. Domain value types bind directly as columns via `mpbuilder.platform.db.SqlColumns` /
   `SharedColumns` (reads go through the validating smart constructors; a corrupt value is a defect).
 * **JSONB only for document-shaped data.** The `catalog` (catalog + ruleset) and `pricing`
   (pricelists, customer agreements, cost sheets) configuration aggregates stay `doc JSONB` columns
-  (`Sql.jsonColumn`, kyo-schema) beside indexed key columns; in `ordering`, a line's frozen
+  (`SqlColumns.json[A]`, zio-schema) beside indexed key columns; in `ordering`, a line's frozen
   `ProductSnapshot` (`product JSONB`, it mirrors the catalog configuration model and is only read back
   whole) and localized delivery-option texts (`{"En": …, "Cs": …}`) are JSONB too.
 * **Search runs in SQL.** `OrderRepository.search(OrderFilter)` and `CustomerRepository.search(CustomerFilter)`
@@ -132,7 +136,7 @@ Demo logins are the same as the static demo (`admin@printshop.cz` / `staff1234`,
 * **Configuration documents are cached in memory.** `CatalogDb.service` wraps its repository in
   `CatalogRepository.cached` and `PricingDb.service` wraps pricelists, customer agreements and cost
   sheets in `CachedPricingRepositories` — read-through copies built on `mpbuilder.shared.CachedValue`
-  (`AtomicRef` + `Promise`; single-flight load; a failed load is never cached). Every save/delete through the same service drops
+  (`Ref` + `Promise`; single-flight load; a failed load is never cached). Every save/delete through the same service drops
   the copy, so the next read sees the write; a load still running when a write lands answers its waiters
   but is never cached. Promo codes (usage counters) are always read from the database. **Assumption:** one
   application instance per database — writes from another instance or manual SQL are only seen after a
@@ -149,34 +153,38 @@ Demo logins are the same as the static demo (`admin@printshop.cz` / `staff1234`,
   pricelists, agreements, promo codes, cost sheets) and, in dev, the `apps/runtime/demo-data` fixtures (customers, delivery settings, demo orders &
   artwork, demo credentials). Every step is idempotent.
 
-> **Upgrading an existing dev database:** the Kyo rewrite changed both the migration history table
-> (Flyway → `schema_migrations`) and the JSONB document format (jsoniter → kyo-schema). Recreate local
-> databases created before it: `docker compose down -v && docker compose up -d postgres`.
+> **Upgrading an existing dev database:** the ZIO rewrite changed the JSON codecs (kyo-schema → zio-schema), so
+> JSONB documents written before it may not decode. Recreate local databases created before it:
+> `docker compose down -v && docker compose up -d postgres`.
 
 ### Contract tests
 
 Each `02-o-db` module runs **the same behavioural suite against the in-memory adapter and
 PostgreSQL**, e.g. `./mill 'modules.ordering.02-o-db.test'`. By default `PostgresTestSupport` starts one
-`postgres:17-alpine` container per test JVM with **kyo-pod** (Docker or Podman must be running) and creates
+`postgres:17-alpine` container per test JVM with **Testcontainers** (Docker or Podman must be running; the build
+points Testcontainers at the active Docker context's socket, so colima works too) and creates
 a fresh, migrated database per test (dropped on exit). Set `TEST_DATABASE_URL`
 (`postgresql://user:pw@host:port/postgres`, a role allowed to `CREATE DATABASE`) to use an existing
 server instead (CI, or a Docker VM that cannot forward published ports).
 
-## 5. HTTP API design (kyo-http)
+## 5. HTTP API design (zio-http)
 
 * **Each BFF owns its API**: `01-i-http-api` (cross-compiled DTOs, schemas, URL layout) and `02-i-http`
-  (JVM kyo-http routes). The two BFFs compile independently and cannot import each other; route
+  (JVM zio-http routes). The two BFFs compile independently and cannot import each other; route
   constructors are `private[<bff>]` with a public `apply` for the composition root.
-* **Routes are typed kyo-http `HttpRoute`s**: path captures (`Capture[OrderId]("orderId")`, decoded through
-  the smart constructor), `headerOpt("authorization")`, `bodyJson[T]` / `.response(_.bodyJson[T])`,
-  `.metadata(tag, summary)`; the server generates `/openapi.json` from them.
-* **Wire format** = kyo-schema JSON from `modules/json`: case classes as objects, sum types as
+* **Routes are typed zio-http `Endpoint`s**: `Endpoint(Method.POST / base / "orders" / cap[OrderId]("orderId"))`
+  (path segments decoded through the smart constructor), `.header(authorizationHeader)`, `.in[T]` / `.out[T]`,
+  `.apiErrors` (the error envelopes) and `.doc(tag, summary)`. `RouteRegistry.route(endpoint)(handler)` implements
+  each one and records it, so `/openapi.json` is generated from exactly the served endpoints. Binary part bodies
+  are `inStream[Chunk[Byte]](using octets)` — never `inStream[Byte]`, which zio-http validates byte by byte.
+  Downloads (blobs, PDFs) are plain `Routes` built with `ApiServer.download`.
+* **Wire format** = zio-schema JSON from `modules/json`: case classes as objects, sum types as
   `{"Variant": {...}}`, `BigDecimal`/`Money` as JSON strings (no precision loss), id/enum-keyed maps as objects.
 * **Errors** are `<status> {"message": "...", "error": {<typed StorefrontError|BackofficeError>}}`.
   Status is derived from the error case (`ApiConventions.statusOf`): 401 (unauthenticated / invalid
   credentials), 403 (forbidden / not owned / wrong principal kind), 404 (`*NotFound`), 409 (already exists /
-  in use), else 400. kyo-http maps one concrete error type to one status, so each route module declares one
-  envelope case class per status (`BadRequest`, `Unauthorized`, …) with that same wire shape. Clients decode
+  in use), else 400. Each status has its own envelope case class (`ApiServer.Failure.BadRequest`, `Unauthorized`, …,
+  combined with `HttpCodec.enumeration`) with that same wire shape, so OpenAPI documents every status. Clients decode
   the typed error back, so UI error handling is identical in both modes.
 * **Sessions.** Every storefront client holds exactly one session, sent as `Authorization: Bearer <SessionToken>`.
   `POST /storefront/session` starts a **guest** session (identity `SessionSubject.Guest(guestId)`, 30-day TTL);
@@ -198,13 +206,14 @@ server instead (CI, or a Docker VM that cannot forward published ports).
   An artwork backs at most one cart line (409 otherwise). On sign-in a guest's cart moves to the customer or
   merges into their existing cart; lines in another currency are reported back (`droppedCartLines`) instead of
   kept, and carried-over lines keep their guest prices.
-* **CORS** is kyo-http's server-wide policy (preflights answered for every route); one origin or `*`.
+* **CORS** is zio-http's `Middleware.cors` on all routes (preflights answered for every route); one origin or `*`.
+  Allowed request headers are listed in both canonical and lowercase spelling, because zio-http matches the
+  preflight's `Access-Control-Request-Headers` case-sensitively and browsers send them lowercased.
 * **Prices are never accepted from the client.** Requests carry configurations (`ConfigureProductCmd`)
   and IDs; the server prices them. Cart lines are priced at add-to-cart time; a quick-order checkout
   (`CheckoutSource.QuickSingleLine(QuickOrderItem)`) is re-configured and re-priced on every
   options / preview / submit call.
-* **Browser transport.** kyo-http's Scala.js client targets Node sockets, so the SPAs use a tiny
-  `window.fetch` transport (`ui/http-client/src/main/scala-js`); request building, error decoding
+* **Browser transport.** The SPAs use a tiny `window.fetch` transport (bridged into ZIO with `ZIO.fromFuture`) (`ui/http-client/src/main/scala-js`); request building, error decoding
   and JSON are shared (`ApiCaller`).
 * **Upload client.** `HttpUploadTransport` (the `UploadTransport` of `ui/shared`) announces the file, then
   follows the `UploadInstruction` generically: `parts` → each part sliced with the host's `FileSlicer` and `PUT`
@@ -212,8 +221,8 @@ server instead (CI, or a Docker VM that cannot forward published ports).
   request with the given method / URL / headers. The bearer token is sent only to API URLs, never to another host
   (presigned store URLs). Bytes go through the `BinaryUpload` port: in the browser `XMLHttpRequest`
   (`xhr.upload.onprogress` → `TransferProgress` = completed parts + current part's sent bytes; interrupting the
-  uploading fiber interrupts the request's Kyo promise, whose hook calls `xhr.abort()`), on the JVM kyo-http
-  (progress once per request). A request that fails in transit is re-sent once (the server accepts the previous
+  uploading fiber interrupts the request's Kyo promise, whose hook calls `xhr.abort()`), on the JVM zio-http's
+  `Client` (progress once per request). A request that fails in transit is re-sent once (the server accepts the previous
   part again); error envelopes map to `UploadIssue` (`UploadIssue.fromStorefront` / `UploadIssue.fromBackoffice`),
   anything else to `UploadIssue.Failed`. The HTTP facades' own `beginUpload` / `receiveUpload` map the instruction
   back to an `UploadTicket` and send a part as a binary `RequestBody.Bytes`.
@@ -221,7 +230,7 @@ server instead (CI, or a Docker VM that cannot forward published ports).
 ## 6. Artwork blob storage & staged uploads
 
 * `mpbuilder.shared.BlobStorage` is a streaming port (`put(key, type, ByteStream)` / `stat` / `open` / `copy` /
-  `move` / `delete`, `A < (Async & Abort[BlobError])`): `BlobStorage.inMemory` (cross-platform), the JVM
+  `move` / `delete`, `IO[BlobError, A]`; `ByteStream = ZStream[Any, BlobError, Byte]`): `BlobStorage.inMemory` (cross-platform), the JVM
   `LocalFileBlobStorage` (atomic writes) and `GcsBlobStorage`. No adapter holds a whole object in memory.
 * **Files arrive as staged uploads, independent of where the bytes travel:**
   1. `POST <bff>/uploads` `{purpose: Original|Preview, fileName, sizeBytes}` → `201` `UploadInstruction`, a
@@ -287,9 +296,9 @@ HOCON) can come later for the whole app. See
 * **Size limits per tier:** `standard` (anonymous / individuals) and `b2b` (active Business / Agency
   customers) each set `maxFileBytes` and `maxRevisionsPerArtwork`; previews have `maxPreviewBytes`. Staff
   uploads get the larger file limit and no revision cap. A capped revision is refused before any upload is
-  claimed. The HTTP body limit is one upload part plus 1 MiB (`uploadPartSize` = 8 MiB, so 9 MiB): kyo-http
-  1.0.0-RC7 buffers every `Content-Length` body (`bodyStream` routes included) and refuses larger ones before
-  routing — only `Transfer-Encoding: chunked` bodies truly stream — which is why files travel in parts. When a
+  claimed. The HTTP body limit is one upload part plus 1 MiB (`uploadPartSize` = 8 MiB, so 9 MiB): the server runs with
+  request streaming disabled (`Server.Config.disableRequestStreaming(max)`), so Netty buffers each body and answers
+  `413` above the limit before routing — which is why files travel in parts. When a
   part is refused mid-stream the route reads and drops the rest of its body, up to one part
   (`ApiServer.consumingBody`), so the client can read the answer.
 * **Draft ownership:** a draft belongs to the session's shopper (`ArtworkOwner.Draft(shopper)`). Only that
@@ -311,33 +320,36 @@ HOCON) can come later for the whole app. See
   before production.
 * Blob downloads are still public (no signed/expiring URLs yet) and stored artwork never expires (only unclaimed uploads do) — artwork storage
   phases 1–2 in [analysis/artwork-storage-limits.md](analysis/artwork-storage-limits.md).
-* Upload parts through the API are buffered by kyo-http (browsers send `Content-Length`), one part (≤ 8 MiB)
-  per request. Direct-to-store uploads (`DirectUploads`, e.g. GCS signed URLs) remove the bytes from the API
+* Upload parts through the API are buffered by the server, one part (≤ 8 MiB) per request. Direct-to-store uploads (`DirectUploads`, e.g. GCS signed URLs) remove the bytes from the API
   server entirely; clients already handle their `"single"` instruction.
-* The generated `/openapi.json` inlines every body/error schema per route (~9 MB); Swagger UI loads it,
-  but slowly.
-* CORS allows a single origin (or `*`): kyo-http's server-wide policy has no allow-list.
-* Transport failures in the HTTP client surface as panics (UI "unexpected error"), not typed errors.
+* The generated `/openapi.json` (~0.4 MB) documents streamed bodies as arrays (zio-http's `OpenAPIGen`), so the
+  binary part bodies show as `application/octet-stream` arrays rather than `format: binary` strings.
+* CORS allows a single origin (or `*`); there is no allow-list yet.
+* Transport failures in the HTTP client surface as defects (UI "unexpected error"), not typed errors.
 * Manufacturing has no tables yet; its in-memory state resets on restart.
 * The catalog/pricing configuration caches are per process; running several API instances against one
   database needs a version-checked cache or `LISTEN/NOTIFY` invalidation first.
 
-## 8. Kyo conventions
+## 8. ZIO conventions
 
-* **Effect rows.** Services return `A < Async` (infallible) or `A < (Async & Abort[E])`; in-memory
-  adapters (`AtomicRef`) are `Sync`, which widens to `Async`. No `Env`/`Layer` in production wiring —
-  constructors (`XServiceLive.make`, `XMemory.service`, `AppAssembly.assemble`, `SampleShowcaseRuntime.make`) wire services
-  explicitly; specs may provide services through `Env` (`ShowcaseTestEnv`).
-* **Shared helpers** (`mpbuilder.shared.Effects`): `opt.orFail(e)`, `either.orAbort`, `effect.someOrFail(e)`,
-  `.either`, `.orNone`, `.ignore`, `.as(x)`, `ref.update(f)` / `ref.modify(f)`, `Effects.traverse`,
-  `Effects.failWhen/failUnless`, `Effects.now`. kyo-combinators adds `mapAbort`, `recover`, `orPanic`, `*>`.
-* **Validation.** Kyo has no accumulating validation, so `mpbuilder.shared.Validation[E, A]` /
-  `NonEmptyChunk` keep the smart-constructor & configuration-engine semantics (all errors at once);
-  bridge with `.toAbort` / `.toResult`.
-* **Never discard an effect.** A Kyo computation is a value: `def save(...): Unit < Async = ref.updateAndGet(f)`
-  compiles via value-discarding and **never runs**. The build enables `-Wvalue-discard`; use `.unit` /
-  `ref.update`.
-* **Branches.** An `if`/`match` mixing a pure value and an effect needs an ascription
-  (`(… ): A < (Async & Abort[E])`) before `.map`/`<-`.
-* **Tests** use kyo-test (`class XSpec extends Test[Any]`, `"group" - { "case" in { … } }`, `assert(…)`);
-  time-dependent specs use `Clock.withTimeControl`.
+* **Effect types.** Services return `UIO[A]` (infallible) or `IO[E, A]`; in-memory adapters keep state in `Ref`s.
+  No `ZLayer` in production wiring — constructors (`XServiceLive.make`, `XMemory.service`, `AppAssembly.assemble`,
+  `SampleShowcaseRuntime.make`) wire services explicitly; the server mains are `ZIOAppDefault`s and the HTTP server
+  and pools live in the app's `Scope`. Specs may provide services through the ZIO environment (`ShowcaseTestEnv`).
+* **Shared helpers** (`mpbuilder.shared.Effects`): `opt.orFail(e)`, `either.orAbort`, `.toIO`, `.orNone`,
+  `.orDieAny` (die on a non-`Throwable` error), `Effects.traverse` / `foreachDiscard` / `when`,
+  `Effects.failWhen/failUnless`, `Effects.describe(cause)(show)`, `Effects.now` (`Clock.instant`).
+* **Validation.** Smart constructors and the configuration engine use `zio.prelude.Validation[E, A]` (all errors at
+  once) and `zio.NonEmptyChunk`.
+* **Never nest or discard an effect.** `map` with a function returning a `ZIO` yields `ZIO[…, ZIO[…]]`, whose inner
+  effect never runs — use `flatMap`. The build enables `-Wvalue-discard`. To scan for nested effects, write
+  `-Vprint:typer` to `out/scalac-extra` (read by every module's `scalacOptions`), compile, look for
+  `ZIO[…, ZIO[` in the output, and delete the file.
+* **Defects vs. failures.** `.either` / `.catchAll` only see typed failures; code that must also survive defects
+  (background loops, notification delivery, PDF rendering) uses `.exit`, `catchAllCause` or `foldCauseZIO`.
+* **The UI stays on Kyo.** `ui/*` and `apps/web/*` call facades through kyo-zio (`ZIOs.get`) and run Kyo code
+  from ZIO with `ZIOs.run` (e.g. the Kyo `UploadTransport` in server E2E specs).
+* **Tests** extend `mpbuilder.testkit.ZSpec` (modules/testkit), a ZIO Test veneer keeping the
+  `"group" - { "case" in { … } }` layout with a throwing `assert(…)` that shows the failing expression and both
+  sides of `==`/`!=`. Specs are `object`s (ZIO Test discovers only objects) and run sequentially on the live clock;
+  time-dependent specs use `ManualClock`.

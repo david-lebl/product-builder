@@ -1,6 +1,7 @@
 package mpbuilder.shared
 
-import kyo.*
+import zio.*
+import zio.stream.ZStream
 
 import java.time.Instant
 
@@ -55,13 +56,13 @@ object MediaType:
 
   given CanEqual[MediaType, MediaType] = CanEqual.derived
 
-/** What a store knows about one object (`size` is Kyo's non-negative [[ByteSize]]). Checksums are not a storage concern: they are computed while ingesting
+/** What a store knows about one object (`size` is a non-negative [[ByteSize]]). Checksums are not a storage concern: they are computed while ingesting
   * ([[ContentIngest]]) and kept by the owning context.
   */
 final case class BlobInfo(key: BlobKey, contentType: MediaType, size: ByteSize)
 
 /** Bytes as they travel between HTTP, the ingest pipeline and the stores. */
-type ByteStream = Stream[Span[Byte], Async & Abort[BlobError]]
+type ByteStream = ZStream[Any, BlobError, Byte]
 
 /** A stored object opened for reading. `body` opens the object lazily when run and releases it when it completes,
   * fails or is interrupted (no enclosing `Scope` needed, so it can be handed to an HTTP response as is).
@@ -106,7 +107,7 @@ enum BlobError derives CanEqual:
   * whole object in memory.
   *
   * Adapters:
-  *   - [[BlobStorage.inMemory]] — cross-platform `AtomicRef`-backed store (static browser demo & tests)
+  *   - [[BlobStorage.inMemory]] — cross-platform `Ref`-backed store (static browser demo & tests)
   *   - `mpbuilder.platform.blob.LocalFileBlobStorage` — JVM local filesystem (default)
   *   - `mpbuilder.platform.blob.GcsBlobStorage` — Google Cloud Storage (`BLOB_STORAGE=gcs`)
   */
@@ -116,22 +117,22 @@ trait BlobStorage:
     * completed; when it fails or is interrupted (e.g. [[ContentIngest]] rejects it mid-stream, or the client
     * disconnects) nothing is left behind and the stream's error is propagated unchanged.
     */
-  def put(key: BlobKey, contentType: MediaType, body: ByteStream)(using Frame): BlobInfo < (Async & Abort[BlobError])
+  def put(key: BlobKey, contentType: MediaType, body: ByteStream): IO[BlobError, BlobInfo]
 
-  def stat(key: BlobKey)(using Frame): Option[BlobInfo] < (Async & Abort[BlobError])
+  def stat(key: BlobKey): IO[BlobError, Option[BlobInfo]]
 
-  def open(key: BlobKey)(using Frame): Option[BlobContent] < (Async & Abort[BlobError])
+  def open(key: BlobKey): IO[BlobError, Option[BlobContent]]
 
   /** Server-side copy (no bytes through the caller), keeping the content type. `NotFound` when `from` is missing. */
-  def copy(from: BlobKey, to: BlobKey)(using Frame): BlobInfo < (Async & Abort[BlobError])
+  def copy(from: BlobKey, to: BlobKey): IO[BlobError, BlobInfo]
 
   /** Moves `from` to `to`, (re)typing it as `contentType` — how staged, untyped uploads are promoted once their
     * content was verified. `NotFound` when `from` is missing.
     */
-  def move(from: BlobKey, to: BlobKey, contentType: MediaType)(using Frame): BlobInfo < (Async & Abort[BlobError])
+  def move(from: BlobKey, to: BlobKey, contentType: MediaType): IO[BlobError, BlobInfo]
 
   /** Idempotent: deleting a missing object succeeds. */
-  def delete(key: BlobKey)(using Frame): Unit < (Async & Abort[BlobError])
+  def delete(key: BlobKey): IO[BlobError, Unit]
 
 /** How a client sends bytes straight to a store, bypassing the API server. */
 enum TransferMethod(val verb: String) derives CanEqual:
@@ -158,65 +159,53 @@ trait DirectUploads:
     * V4-signed URL bound to `x-goog-if-generation-match: 0`; S3: `If-None-Match: *`). Together with the move to a
     * client-unreachable key before verification, that guarantees the verified bytes are the promoted bytes.
     */
-  def presignUpload(key: BlobKey, size: ByteSize, expiresAt: Instant)(using
-      Frame
-  ): PresignedRequest < (Async & Abort[BlobError])
+  def presignUpload(key: BlobKey, size: ByteSize, expiresAt: Instant): IO[BlobError, PresignedRequest]
 
 object BlobStorage:
 
   /** Cross-platform in-memory adapter (static demo & tests). */
-  def inMemory(using Frame): InMemoryBlobStorage < Sync =
-    AtomicRef.init(Map.empty[BlobKey, InMemoryBlobStorage.Entry]).map(new InMemoryBlobStorage(_))
+  def inMemory: UIO[InMemoryBlobStorage] =
+    Ref.make(Map.empty[BlobKey, InMemoryBlobStorage.Entry]).map(new InMemoryBlobStorage(_))
 
   /** A one-chunk stream over `bytes` (seeders, tests). */
-  def streamOf(bytes: Array[Byte])(using Frame): ByteStream =
-    Stream.init(Seq(Span.from(bytes)))
+  def streamOf(bytes: Array[Byte]): ByteStream =
+    ZStream.fromChunk(Chunk.fromArray(bytes))
 
   /** Drains `body` into one array — only for small objects (tests, demo adapters). */
-  def collect(body: ByteStream)(using Frame): Array[Byte] < (Async & Abort[BlobError]) =
-    body.run.map { spans =>
-      val out = new Array[Byte](spans.foldLeft(0)(_ + _.size))
-      var pos = 0
-      spans.foreach { s =>
-        val _ = s.copyToArray(out, pos)
-        pos += s.size
-      }
-      out
-    }
+  def collect(body: ByteStream): IO[BlobError, Array[Byte]] =
+    body.runCollect.map(_.toArray)
 
-final class InMemoryBlobStorage private[shared] (ref: AtomicRef[Map[BlobKey, InMemoryBlobStorage.Entry]])
-    extends BlobStorage:
+final class InMemoryBlobStorage private[shared] (ref: Ref[Map[BlobKey, InMemoryBlobStorage.Entry]]) extends BlobStorage:
   import InMemoryBlobStorage.Entry
 
-  override def put(key: BlobKey, contentType: MediaType, body: ByteStream)(using
-      Frame
-  ): BlobInfo < (Async & Abort[BlobError]) =
-    BlobStorage.collect(body).map { bytes =>
+  override def put(key: BlobKey, contentType: MediaType, body: ByteStream): IO[BlobError, BlobInfo] =
+    BlobStorage.collect(body).flatMap { bytes =>
       val info = BlobInfo(key, contentType, ByteSize.fromBytes(bytes.length.toLong))
       ref.update(_.updated(key, Entry(info, bytes))).as(info)
     }
 
-  override def stat(key: BlobKey)(using Frame): Option[BlobInfo] < (Async & Abort[BlobError]) =
+  override def stat(key: BlobKey): IO[BlobError, Option[BlobInfo]] =
     ref.get.map(_.get(key).map(_.info))
 
-  override def open(key: BlobKey)(using Frame): Option[BlobContent] < (Async & Abort[BlobError]) =
+  override def open(key: BlobKey): IO[BlobError, Option[BlobContent]] =
     ref.get.map(_.get(key).map(e => BlobContent(e.info, BlobStorage.streamOf(e.bytes))))
 
-  override def copy(from: BlobKey, to: BlobKey)(using Frame): BlobInfo < (Async & Abort[BlobError]) =
+  override def copy(from: BlobKey, to: BlobKey): IO[BlobError, BlobInfo] =
     transfer(from, to, keepSource = true, contentType = None)
 
-  override def move(from: BlobKey, to: BlobKey, contentType: MediaType)(using
-      Frame
-  ): BlobInfo < (Async & Abort[BlobError]) =
+  override def move(from: BlobKey, to: BlobKey, contentType: MediaType): IO[BlobError, BlobInfo] =
     transfer(from, to, keepSource = false, contentType = Some(contentType))
 
-  override def delete(key: BlobKey)(using Frame): Unit < (Async & Abort[BlobError]) =
+  override def delete(key: BlobKey): IO[BlobError, Unit] =
     ref.update(_ - key)
 
-  private def transfer(from: BlobKey, to: BlobKey, keepSource: Boolean, contentType: Option[MediaType])(using
-      Frame
-  ): BlobInfo < (Async & Abort[BlobError]) =
-    ref.get.map(_.get(from)).someOrFail(BlobError.NotFound(from)).map { e =>
+  private def transfer(
+      from: BlobKey,
+      to: BlobKey,
+      keepSource: Boolean,
+      contentType: Option[MediaType]
+  ): IO[BlobError, BlobInfo] =
+    ref.get.map(_.get(from)).someOrFail(BlobError.NotFound(from)).flatMap { e =>
       val info = BlobInfo(to, contentType.getOrElse(e.info.contentType), e.info.size)
       ref.update(m => (if keepSource then m else m - from).updated(to, Entry(info, e.bytes))).as(info)
     }
@@ -232,10 +221,10 @@ object InMemoryBlobStorage:
   * collide across server restarts.
   */
 trait IdSequence:
-  def next(using Frame): Long < Async
+  def next: UIO[Long]
 
 object IdSequence:
-  def inMemory(start: Long = 0L)(using Frame): IdSequence < Sync =
-    AtomicLong
-      .init(start)
-      .map(counter => new IdSequence { def next(using Frame): Long < Async = counter.incrementAndGet })
+  def inMemory(start: Long = 0L): UIO[IdSequence] =
+    Ref
+      .make(start)
+      .map(counter => new IdSequence { def next: UIO[Long] = counter.updateAndGet(_ + 1) })

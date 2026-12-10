@@ -1,11 +1,12 @@
 package mpbuilder.json
 
-import kyo.*
+import zio.NonEmptyChunk
+
+import zio.schema.*
 import mpbuilder.catalog.*
 import mpbuilder.json.JsonSupport.*
 import mpbuilder.shared.*
 import mpbuilder.json.SharedCodecs.given
-import mpbuilder.json.JsonSupport.given
 
 /** Schemas for the public `catalog` model (catalog, rules, configuration). */
 object CatalogCodecs:
@@ -14,28 +15,38 @@ object CatalogCodecs:
   given Schema[PresetId]        = stringOpaque("PresetId")(PresetId(_))(_.value)
   given Schema[ConfigurationId] = stringOpaque("ConfigurationId")(ConfigurationId(_))(_.value)
 
-  given Schema[FinishType]                                   = Schema.derived
+  given Schema[FinishType]                                   = DeriveSchema.gen
   given finishTypeMap[V: Schema]: Schema[Map[FinishType, V]] =
     keyedMap("FinishType")(enumKey("FinishType", FinishType.values))(_.toString)
 
-  given Schema[Material]        = Schema.derived
-  given Schema[Finish]          = Schema.derived
-  given Schema[PrintingMethod]  = Schema.derived
-  given Schema[ProductSpecs]    = Schema.derived
-  given Schema[ProductCategory] = Schema.derived
-  given Schema[ShowcaseListing] = Schema.derived
-  given Schema[ProductCatalog]  = Schema.derived
+  // Element types of `NonEmptyChunk` fields need their own givens (zio-schema derives the chunk from them).
+  given Schema[MediaFormat]         = DeriveSchema.gen
+  given Schema[ComponentPreset]     = DeriveSchema.gen
+  given Schema[ComponentWeight]     = DeriveSchema.gen
+  given Schema[ComponentTemplate]   = DeriveSchema.gen
+  given Schema[ComponentSelection]  = DeriveSchema.gen
+  given Schema[ConfiguredComponent] = DeriveSchema.gen
+  given Schema[Material]            = DeriveSchema.gen
+  given Schema[Finish]              = DeriveSchema.gen
+  given Schema[PrintingMethod]      = DeriveSchema.gen
+  given Schema[ProductSpecs]        = DeriveSchema.gen
+  given Schema[ProductCategory]     = DeriveSchema.gen
+  given Schema[ShowcaseListing]     = DeriveSchema.gen
+  given Schema[ProductCatalog]      = DeriveSchema.gen
   // Recursive rule predicates: named givens so the derivation's self-references resolve to them.
-  given componentPredicateSchema: Schema[ComponentPredicate] = Schema.derived
-  given dimensionPredicateSchema: Schema[DimensionPredicate] = Schema.derived
-  given quantityPredicateSchema: Schema[QuantityPredicate]   = Schema.derived
-  given bindingPredicateSchema: Schema[BindingPredicate]     = Schema.derived
-  given foldPredicateSchema: Schema[FoldPredicate]           = Schema.derived
-  given configPredicateSchema: Schema[ConfigPredicate]       = Schema.derived
+  given componentPredicateSchema: Schema[ComponentPredicate] = DeriveSchema.gen
+  given dimensionPredicateSchema: Schema[DimensionPredicate] = DeriveSchema.gen
+  given quantityPredicateSchema: Schema[QuantityPredicate]   = DeriveSchema.gen
+  given bindingPredicateSchema: Schema[BindingPredicate]     = DeriveSchema.gen
+  given foldPredicateSchema: Schema[FoldPredicate]           = DeriveSchema.gen
+  given configPredicateSchema: Schema[ConfigPredicate]       = DeriveSchema.gen
 
-  given Schema[CompatibilityRule]    = Schema.derived
-  given Schema[CompatibilityRuleset] = Schema.derived
-  given Schema[ConfigureProductCmd]  = Schema.derived
-  given Schema[ConfiguredProduct]    = Schema.derived
-  given Schema[ConfigurationResult]  = Schema.derived
-  given Schema[CatalogError]         = Schema.derived
+  given Schema[CompatibilityRule]    = DeriveSchema.gen
+  given Schema[CompatibilityRuleset] = DeriveSchema.gen
+  given Schema[ConfigureProductCmd]  = DeriveSchema.gen
+  given Schema[ConfiguredProduct]    = DeriveSchema.gen
+  given Schema[ConfigurationResult]  = DeriveSchema.gen
+  // Recursive through `ConfigurationValidationFailed(NonEmptyChunk[CatalogError])`.
+  given catalogErrorsSchema: Schema[NonEmptyChunk[CatalogError]] =
+    Schema.nonEmptyChunk(using Schema.defer(catalogErrorSchema))
+  given catalogErrorSchema: Schema[CatalogError] = DeriveSchema.gen[CatalogError]

@@ -1,13 +1,16 @@
 package mpbuilder.httpclient
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
 import mpbuilder.api.{BeginUploadRequest, UploadInstruction, UploadReceipt}
 import mpbuilder.api.ApiKernelCodecs.given
 import mpbuilder.artwork.*
 import mpbuilder.identity.SessionToken
 import mpbuilder.json.JsonSupport
 import mpbuilder.shared.*
+import mpbuilder.shared.ByteSize
 import mpbuilder.ui.shared.files.*
+import zio.schema.Schema
 
 /** The [[UploadTransport]] of one BFF over HTTP. Announces the file (`POST {uploadsPath}` with the session token),
   * then runs whichever transfer the server's [[UploadInstruction]] asks for, knowing nothing about the store behind
@@ -47,7 +50,7 @@ final class HttpUploadTransport[E](
       Frame
   ): UploadInstruction < (Async & Abort[UploadIssue]) =
     val request = BeginUploadRequest(purpose, file.uploadName, file.size)
-    Abort.run[E](api.call[UploadInstruction]("POST", uploadsPath, Some(token), api.json(request))).map {
+    Abort.run[E](ZIOs.get(api.call[UploadInstruction]("POST", uploadsPath, Some(token), api.json(request)))).map {
       case Result.Success(instruction) => instruction
       case Result.Failure(error)       => Abort.fail(issueOf(error))
       case Result.Panic(e) => Log.warn(s"Announcing an upload failed: $e").andThen(Abort.fail(UploadIssue.Failed))

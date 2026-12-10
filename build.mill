@@ -15,16 +15,23 @@ val commonScalacOptions = Seq(
   "-deprecation",
   "-feature",
   "-Xmax-inlines:64",
-  // Kyo computations are values: flag any discarded (and therefore never-run) effect.
+  // Effects are values: flag any discarded (and therefore never-run) effect.
   "-Wvalue-discard",
 )
 
 val rootDir = moduleDir
 
-// Every backend module is written against Kyo (effects, scheduler, data types).
+val zioVersion        = "2.1.27"
+val zioPreludeVersion = "1.0.0-RC49"
+val zioSchemaVersion  = "1.9.2"
+val zioHttpVersion    = "3.12.0"
+val magnumVersion     = "2.0.0"
+
+// Every backend module is written against ZIO (effects, Ref, Clock, Chunk) + ZIO Prelude (`Validation`).
 val backendCoreDeps = Seq(
-  mvn"io.getkyo::kyo-core::${kyoVersion}",
-  mvn"io.getkyo::kyo-combinators::${kyoVersion}",
+  mvn"dev.zio::zio::${zioVersion}",
+  mvn"dev.zio::zio-streams::${zioVersion}",
+  mvn"dev.zio::zio-prelude::${zioPreludeVersion}",
 )
 
 val backendJsExtraDeps = Seq(
@@ -32,28 +39,48 @@ val backendJsExtraDeps = Seq(
 )
 
 val backendTestDeps = Seq(
-  mvn"io.getkyo::kyo-test-runner::${kyoVersion}",
+  mvn"dev.zio::zio-test::${zioVersion}",
+  mvn"dev.zio::zio-test-sbt::${zioVersion}",
 )
 
-val kyoTestFramework = "kyo.test.runner.SbtFramework"
+val zioTestFramework = "zio.test.sbt.ZTestFramework"
 
-// kyo-net probes native I/O backends through java.lang.foreign; allow it without JDK warnings.
-val kyoForkArgs = Seq("--enable-native-access=ALL-UNNAMED")
+/** Testcontainers reads `DOCKER_HOST` but not Docker CLI contexts (colima, OrbStack, …): when `DOCKER_HOST` is unset,
+  * hand the test JVMs the active context's endpoint, with the in-VM socket path for Ryuk.
+  */
+lazy val dockerTestEnv: Map[String, String] =
+  if sys.env.contains("DOCKER_HOST") then Map.empty
+  else
+    val host =
+      try
+        os.proc("docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}")
+          .call(check = false, stderr = os.Pipe)
+          .out
+          .trim()
+      catch case _: Throwable => ""
+    if host.startsWith("unix://") && host != "unix:///var/run/docker.sock" then
+      Map("DOCKER_HOST" -> host, "TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE" -> "/var/run/docker.sock")
+    else Map.empty
 
-// JSON (kyo-schema + kyo-schema-json) — cross-compiled, shared by JSONB persistence and the HTTP wire format.
+// JSON (zio-schema + zio-schema-json) — cross-compiled, shared by JSONB persistence and the HTTP wire format.
 val jsonDeps = Seq(
-  mvn"io.getkyo::kyo-schema-json::${kyoVersion}",
+  mvn"dev.zio::zio-schema::${zioSchemaVersion}",
+  mvn"dev.zio::zio-schema-derivation::${zioSchemaVersion}",
+  mvn"dev.zio::zio-schema-json::${zioSchemaVersion}",
 )
 
-// kyo-http: typed routes, HTTP/1.1 server (+ OpenAPI) and client. JVM only here: its Scala.js build
-// targets Node sockets, so the browser SPAs use a small `fetch` transport instead.
+// zio-http: Endpoint API (typed routes + OpenAPI), server and client (JVM; the Scala.js client uses `fetch`).
 val httpDeps = Seq(
-  mvn"io.getkyo::kyo-http::${kyoVersion}",
+  mvn"dev.zio::zio-http::${zioHttpVersion}",
 )
 
-// JVM-only database infrastructure: kyo-sql with its native (non-JDBC) PostgreSQL wire driver & pool.
+// JVM-only database infrastructure: Magnum (JDBC) + its ZIO transactor, HikariCP pool, PostgreSQL JDBC driver.
 val dbDeps = Seq(
-  mvn"io.getkyo::kyo-sql-postgres::${kyoVersion}",
+  mvn"com.augustnagro::magnum::${magnumVersion}",
+  mvn"com.augustnagro::magnumzio::${magnumVersion}",
+  mvn"com.augustnagro::magnumpg::${magnumVersion}",
+  mvn"com.zaxxer:HikariCP:7.1.0",
+  mvn"org.postgresql:postgresql:42.7.15",
 )
 
 // JVM-only SMTP infrastructure: Jakarta Mail API + Eclipse Angus implementation.
@@ -71,15 +98,26 @@ val pdfDeps = Seq(
   mvn"org.apache.pdfbox:pdfbox:3.0.4",
 )
 
-// Throwaway PostgreSQL containers for persistence tests (kyo-pod drives Docker/Podman directly).
+// Throwaway PostgreSQL containers for persistence tests (Testcontainers, Docker/Podman).
 val dbTestDeps = Seq(
-  mvn"io.getkyo::kyo-pod::${kyoVersion}",
+  mvn"org.testcontainers:postgresql:1.21.4",
 )
 
+// --- Kyo UI (frontend only) -------------------------------------------------------------------------------------
+
+// The UI talks to the ZIO facades through kyo-zio (`ZIOs.get`).
 val kyoUiDeps = Seq(
   mvn"io.getkyo::kyo-ui::${kyoVersion}",
   mvn"io.getkyo::kyo-i18n::${kyoVersion}",
+  mvn"io.getkyo::kyo-zio::${kyoVersion}",
+  mvn"io.getkyo::kyo-combinators::${kyoVersion}",
 )
+
+val kyoTestDeps = Seq(
+  mvn"io.getkyo::kyo-test-runner::${kyoVersion}",
+)
+
+val kyoTestFramework = "kyo.test.runner.SbtFramework"
 
 // ---------------------------------------------------------------------------
 // Shared Base Traits (used by the `package.mill` files of `platform/`, `modules/`, `ui/` and `apps/`)
@@ -88,22 +126,28 @@ val kyoUiDeps = Seq(
 trait BackendJvmModule extends ScalaModule {
   def baseDir: os.Path = moduleDir
   def scalaVersion = scala3Version
-  def scalacOptions = commonScalacOptions
+  /** Extra compiler flags for local diagnostics (e.g. `-Vprint:typer`), read from `out/scalac-extra` when present. */
+  def scalacExtra = Task.Input {
+    val f = rootDir / "out" / "scalac-extra"
+    if os.exists(f) then os.read(f).trim.split("\\s+").toSeq.filter(_.nonEmpty) else Seq.empty[String]
+  }
+  def scalacOptions = Task { commonScalacOptions ++ scalacExtra() }
   def sources = Task.Sources(baseDir / "src" / "main" / "scala")
   def resources = Task.Sources(baseDir / "src" / "main" / "resources")
   def mvnDeps = backendCoreDeps
-  def forkArgs = kyoForkArgs
 
   trait CoreTests extends ScalaTests {
     def sources = Task.Sources(baseDir / "src" / "test" / "scala")
     def resources = Task.Sources(baseDir / "src" / "test" / "resources")
+    def moduleDeps = super.moduleDeps ++ Seq(build.modules.testkit)
     def mvnDeps = backendTestDeps
-    def testFramework = kyoTestFramework
+    def testFramework = zioTestFramework
+    def forkEnv = Task { super.forkEnv() ++ dockerTestEnv }
   }
 }
 
 /** Shared Scala.js dependency hygiene: exclude the full CLDR locales/currencies DB (~8.8 MB) and
-  * IANA TZDB (~0.6 MB) pulled transitively by Kyo's Scala.js POMs, and provide the minimal en_US
+  * IANA TZDB (~0.6 MB) pulled transitively by Kyo's / ZIO's Scala.js POMs, and provide the minimal en_US
   * locale DB so `Locale.ROOT` / `en_US` resolves at runtime.
   */
 trait SharedJsModule extends ScalaJSModule {
@@ -136,7 +180,7 @@ trait BackendJsModule extends SharedJsModule {
   def mvnDeps = backendCoreDeps ++ backendJsExtraDeps
 }
 
-/** JVM-only outbound persistence adapter (`<context>/02-o-db`) built on `platform` (kyo-sql). */
+/** JVM-only outbound persistence adapter (`<context>/02-o-db`) built on `platform` (Magnum/JDBC). */
 trait BackendDbModule extends BackendJvmModule {
   def mvnDeps = backendCoreDeps ++ dbDeps ++ jsonDeps
 
@@ -159,7 +203,7 @@ trait DomainCoreModule extends Module {
   }
 }
 
-/** Cross-compiled in-memory adapter (`<context>/02-o-memory`): `AtomicRef` repositories and the constructors building
+/** Cross-compiled in-memory adapter (`<context>/02-o-memory`): `Ref` repositories and the constructors building
   * the context's services over them. Depends ONLY on its own context core; seed data comes in as plain parameters.
   */
 trait ContextMemoryModule(core: DomainCoreModule) extends Module {
@@ -190,7 +234,11 @@ trait ContextDbModule(coreJvm: BackendJvmModule, memory: ContextMemoryModule) ex
 trait UiJvmModule extends ScalaModule {
   def baseDir: os.Path
   def scalaVersion = scala3Version
-  def scalacOptions = commonScalacOptions
+  def scalacExtra = Task.Input {
+    val f = rootDir / "out" / "scalac-extra"
+    if os.exists(f) then os.read(f).trim.split("\\s+").toSeq.filter(_.nonEmpty) else Seq.empty[String]
+  }
+  def scalacOptions = Task { commonScalacOptions ++ scalacExtra() }
   def sources = Task.Sources(baseDir / "src" / "main" / "scala")
   def resources = Task.Sources(baseDir / "src" / "main" / "resources")
   def mvnDeps = kyoUiDeps
@@ -198,7 +246,7 @@ trait UiJvmModule extends ScalaModule {
   trait UiTests extends ScalaTests {
     def sources = Task.Sources(baseDir / "src" / "test" / "scala")
     def resources = Task.Sources(baseDir / "src" / "test" / "resources")
-    def mvnDeps = backendTestDeps
+    def mvnDeps = kyoTestDeps
     def testFramework = kyoTestFramework
   }
 }
@@ -207,7 +255,11 @@ trait UiJsModule extends SharedJsModule {
   def baseDir: os.Path
   def scalaVersion = scala3Version
   def scalaJSVersion = build.scalaJsVersion
-  def scalacOptions = commonScalacOptions
+  def scalacExtra = Task.Input {
+    val f = rootDir / "out" / "scalac-extra"
+    if os.exists(f) then os.read(f).trim.split("\\s+").toSeq.filter(_.nonEmpty) else Seq.empty[String]
+  }
+  def scalacOptions = Task { commonScalacOptions ++ scalacExtra() }
   def sources = Task.Sources(baseDir / "src" / "main" / "scala")
   def resources = Task.Sources(baseDir / "src" / "main" / "resources")
   def mvnDeps = kyoUiDeps
@@ -215,7 +267,7 @@ trait UiJsModule extends SharedJsModule {
 
 // ---------------------------------------------------------------------------
 // Layout (one `package.mill` per top folder):
-//   platform/  JVM infrastructure wrapping third-party libraries into Kyo APIs
+//   platform/  JVM infrastructure wrapping third-party libraries into ZIO APIs
 //   modules/   bounded contexts (`01-c-core`, `02-*` adapters) + the storefront/backoffice BFFs
 //   ui/        cross-compiled Kyo UI libraries (no entrypoints, no adapter choice)
 //   apps/      composition roots: `runtime/` (AppAssembly, seed, demo-data, showcase), `server/` (JVM), `web/` (Scala.js bundles)
