@@ -1,6 +1,6 @@
 # 2026-12-10 — Backend Rewritten from Kyo to ZIO
 
-**PR:** N/A (branch `refactor/backend-to-zio`)
+**PR:** [#306](https://github.com/david-lebl/product-builder/pull/306)
 **Author:** Claude (agent)
 **Type:** refactoring
 
