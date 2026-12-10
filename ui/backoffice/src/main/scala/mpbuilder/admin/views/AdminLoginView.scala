@@ -5,11 +5,13 @@ import kyo.UI.*
 import kyo.Style.*
 import mpbuilder.admin.state.BackofficeState
 import mpbuilder.shared.Language
-import mpbuilder.ui.components.{Controls, Icons}
-import mpbuilder.ui.components.Icons.Icon
-import mpbuilder.ui.components.CommonComponents.*
-import mpbuilder.ui.theme.AppTheme.*
-import mpbuilder.ui.theme.AppTheme.Palette.*
+import mpbuilder.ui.kit.components.Badges.*
+import mpbuilder.ui.shared.i18n.Languages
+import mpbuilder.ui.kit.components.{Controls, Icons}
+import mpbuilder.ui.kit.components.Icons.Icon
+import mpbuilder.ui.shared.components.CommonComponents.*
+import mpbuilder.ui.kit.theme.KitTheme.*
+import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
 /** Staff Backoffice login screen with quick-fill demo staff cards for Admin, Manager, and Prepress roles. */
 object AdminLoginView:
@@ -83,7 +85,7 @@ object AdminLoginView:
                 .onClick(goBack())(Icons(Icon.ArrowLeft, 15), span(state.i18n.t("adm-back-to-storefront")))
             case None => div(),
           div.style(rowSm)(
-            Controls.languageSwitch(state.i18n, l => state.setLanguage(l)),
+            Controls.languageSwitch(state.i18n, Languages.switchOptions, l => state.setLanguage(l)),
             Controls.themeToggle(state.theme, state.i18n, outlined = true)
           )
         ),

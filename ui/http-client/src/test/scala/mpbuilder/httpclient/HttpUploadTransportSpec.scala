@@ -11,7 +11,7 @@ import mpbuilder.shared.*
 import mpbuilder.storefront.StorefrontError
 import mpbuilder.storefront.http.api.StorefrontApi
 import mpbuilder.storefront.http.api.StorefrontApiCodecs.given
-import mpbuilder.ui.files.*
+import mpbuilder.ui.shared.files.*
 
 import java.time.Instant
 

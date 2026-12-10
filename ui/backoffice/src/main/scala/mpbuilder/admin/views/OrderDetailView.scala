@@ -8,12 +8,14 @@ import mpbuilder.artwork.{ArtworkOwner, ArtworkSource, ArtworkStatus, CheckOutco
 import mpbuilder.design.*
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
-import mpbuilder.ui.components.Icons
-import mpbuilder.ui.components.Icons.Icon
-import mpbuilder.ui.components.CommonComponents.*
-import mpbuilder.ui.components.{ActionMenu, ArtworkComponents, ConfirmDialog, LineSpecFormat, TabBar}
-import mpbuilder.ui.theme.AppTheme.*
-import mpbuilder.ui.theme.AppTheme.Palette.*
+import mpbuilder.ui.kit.components.Badges.*
+import mpbuilder.ui.kit.components.Icons
+import mpbuilder.ui.kit.components.Icons.Icon
+import mpbuilder.ui.shared.components.CommonComponents.*
+import mpbuilder.ui.kit.components.{ActionMenu, ConfirmDialog, TabBar}
+import mpbuilder.ui.shared.components.{ArtworkComponents, LineSpecFormat}
+import mpbuilder.ui.kit.theme.KitTheme.*
+import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
 /** Order Detail & Manual Intake Workspace:
   *   - Single-line detail header: Headline on left, separated clearly-labeled Status Proceed button

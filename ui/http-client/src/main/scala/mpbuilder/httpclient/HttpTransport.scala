@@ -5,7 +5,7 @@ import mpbuilder.api.ApiError
 import mpbuilder.api.ApiKernelCodecs.given
 import mpbuilder.identity.SessionToken
 import mpbuilder.json.JsonSupport
-import mpbuilder.ui.components.NetworkActivity
+import mpbuilder.ui.kit.components.NetworkActivity
 
 /** A request body: text (JSON) or raw binary octets (upload parts). */
 enum RequestBody derives CanEqual:

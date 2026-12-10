@@ -6,10 +6,12 @@ import kyo.Style.*
 import mpbuilder.admin.state.BackofficeState
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
-import mpbuilder.ui.components.CommonComponents.*
-import mpbuilder.ui.components.{DataTable, TabBar}
-import mpbuilder.ui.theme.AppTheme.*
-import mpbuilder.ui.theme.AppTheme.Palette.*
+import mpbuilder.ui.kit.components.Badges.*
+import mpbuilder.ui.shared.i18n.Languages
+import mpbuilder.ui.shared.components.CommonComponents.*
+import mpbuilder.ui.kit.components.{DataTable, TabBar}
+import mpbuilder.ui.kit.theme.KitTheme.*
+import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
 /** Tabbed Catalog & Capabilities Manager:
   *   - Underline `TabBar` across all 6 catalog facets
@@ -298,7 +300,7 @@ object CatalogManagerView:
         )
       },
       emptyMessage = if isCs then "Žádné kategorie neodpovídají filtru." else "No categories match the current filter.",
-      lang = lang
+      locale = Languages.toLocale(lang)
     )
 
   private def renderMaterialsTable(
@@ -422,7 +424,7 @@ object CatalogManagerView:
         )
       },
       emptyMessage = if isCs then "Žádné materiály neodpovídají filtru." else "No materials match the current filter.",
-      lang = lang
+      locale = Languages.toLocale(lang)
     )
 
   private def renderFinishesTable(
@@ -520,7 +522,7 @@ object CatalogManagerView:
         )
       },
       emptyMessage = if isCs then "Žádná zušlechtění neodpovídají filtru." else "No finishes match the current filter.",
-      lang = lang
+      locale = Languages.toLocale(lang)
     )
 
   private def renderMethodsTable(
@@ -629,7 +631,7 @@ object CatalogManagerView:
       },
       emptyMessage =
         if isCs then "Žádné tiskové metody neodpovídají filtru." else "No print methods match the current filter.",
-      lang = lang
+      locale = Languages.toLocale(lang)
     )
 
   private def renderRulesTable(
@@ -744,7 +746,7 @@ object CatalogManagerView:
       },
       emptyMessage =
         if isCs then "Žádná pravidla neodpovídají filtru." else "No compatibility rules match the current filter.",
-      lang = lang
+      locale = Languages.toLocale(lang)
     )
 
   private def renderShowcasesTable(
@@ -863,5 +865,5 @@ object CatalogManagerView:
       },
       emptyMessage =
         if isCs then "Žádné karty výlohy neodpovídají filtru." else "No showcase listings match the current filter.",
-      lang = lang
+      locale = Languages.toLocale(lang)
     )

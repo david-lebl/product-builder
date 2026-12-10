@@ -1,7 +1,7 @@
 package mpbuilder.ui.browser
 
 import kyo.*
-import mpbuilder.ui.files.*
+import mpbuilder.ui.shared.files.*
 import org.scalajs.dom
 
 import java.util.concurrent.atomic.AtomicLong

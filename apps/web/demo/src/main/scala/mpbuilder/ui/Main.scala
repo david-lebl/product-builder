@@ -1,6 +1,6 @@
 package mpbuilder.ui
 
-import mpbuilder.ui.theme.{AppTheme, ThemeController}
+import mpbuilder.ui.kit.theme.ThemeController
 import kyo.*
 import kyo.UI.*
 import mpbuilder.admin.BackofficeApp
@@ -18,8 +18,11 @@ import mpbuilder.sample.SampleShowcaseRuntime
 import mpbuilder.shared.{Currency, DesignId, Language}
 import mpbuilder.storefront.StorefrontFacade
 import mpbuilder.ui.configurator.DesignArtwork
-import mpbuilder.ui.files.{BlobLinks, UploadTransport}
-import mpbuilder.ui.storefront.{AppRoute, StorefrontApp, StorefrontState}
+import mpbuilder.ui.shared.files.{BlobLinks, UploadTransport}
+import mpbuilder.ui.storefront.{AppRoute, StorefrontApp, StorefrontState, StorefrontTheme}
+import mpbuilder.ui.storefront.i18n.StorefrontTranslations
+import mpbuilder.ui.configurator.i18n.ConfiguratorTranslations
+import mpbuilder.ui.shared.i18n.Languages
 import mpbuilder.ui.browser.{BrowserBlobStore, PickedFileRegistry}
 import mpbuilder.ui.browser.BrowserGlue.*
 import org.scalajs.dom
@@ -121,14 +124,17 @@ object Main extends KyoApp:
 
   private def installDocumentCss(): Unit =
     val styleEl = dom.document.createElement("style")
-    styleEl.textContent = AppTheme.documentCss + AdminTheme.documentCss
+    styleEl.textContent = StorefrontTheme.pageDocumentCss + AdminTheme.documentCss
     val _ = dom.document.head.appendChild(styleEl)
 
   /** "Design online": opens the Design Studio page (`editor/`, a separate Scala.js bundle) in a full-screen
     * iframe and attaches the confirmed design as the component's artwork. The storefront bundle only carries
     * this glue; the protocol is documented in `mpbuilder.editor.EmbedProtocol` (ui-editor).
     */
-  private def openDesignStudio(sfState: StorefrontState, appI18n: mpbuilder.ui.i18n.AppI18n)(
+  private def openDesignStudio(
+      sfState: StorefrontState,
+      appI18n: mpbuilder.ui.kit.i18n.AppI18n[mpbuilder.shared.Language]
+  )(
       req: mpbuilder.ui.configurator.DesignOnlineRequest
   ): Unit < Async =
     for
@@ -220,9 +226,14 @@ object Main extends KyoApp:
 
     guardBoot {
       for
-        clients  <- bootSharedClients
-        appI18n  <- AdminTranslations.init(initialLang)
-        _        <- UI.runStylesheet(AdminTheme.adminStylesheet)
+        clients <- bootSharedClients
+        appI18n <- Languages.init(
+          initialLang,
+          ConfiguratorTranslations.bundles,
+          StorefrontTranslations.bundles,
+          AdminTranslations.bundles
+        )
+        _        <- UI.runStylesheet(StorefrontTheme.pageStylesheet ++ AdminTheme.adminOnlyStylesheet)
         _        <- Sync.defer(installDocumentCss())
         _        <- Sync.defer(disableScrollRestoration())
         themeCtl <- ThemeController.init(detectThemeMode, applyTheme)

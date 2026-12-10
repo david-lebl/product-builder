@@ -1,10 +1,10 @@
 # UI Design System
 
-The Storefront, Backoffice and Calculator share one typed design system in `ui/core` (`AppTheme`, `Icons`, `Controls`), extended by `AdminTheme`.
+The Storefront, Backoffice, Calculator and Design Studio share one typed design system in the domain-free `ui/kit` (`KitTheme`, `Icons`, `Controls`). Each UI library above it adds its own stylesheet section: `SharedTheme` (`ui/shared`), `ConfiguratorTheme`, `StorefrontTheme`, `CalculatorTheme`, `AdminTheme`. A rule lives in the lowest library whose components use its class; apps render `StorefrontTheme.pageStylesheet`, `AdminTheme.adminStylesheet` or `CalculatorTheme.widgetStylesheet` (plus the matching `pageDocumentCss` on full pages).
 
 ## Theming
 
-- Colors are design tokens: `AppTheme.Palette.*` resolve to CSS variables `--mp-<name>`, each with a light and dark value.
+- Colors are design tokens: `KitTheme.Palette.*` resolve to CSS variables `--mp-<name>`, each with a light and dark value.
 - Modes: **System** (follows OS `prefers-color-scheme`), **Light**, **Dark**. The active mode is `data-theme="system|light|dark"` on `<html>`.
 - `ThemeController` (shared by Storefront and Backoffice) holds the preference; browser hosts persist it in `localStorage["mpbuilder.theme"]` and apply it before first paint.
 - Users switch via the header theme button (cycles System → Light → Dark) or the three-way selector in the mobile menu.

@@ -8,8 +8,8 @@ import mpbuilder.backoffice.http.api.BackofficeApiCodecs.given
 import mpbuilder.storefront.{StorefrontError, StorefrontFacade}
 import mpbuilder.storefront.http.api.StorefrontApi
 import mpbuilder.storefront.http.api.StorefrontApiCodecs.given
-import mpbuilder.ui.components.NetworkActivity
-import mpbuilder.ui.files.{BlobLinks, FileSlicer, UploadIssue, UploadTransport}
+import mpbuilder.ui.kit.components.NetworkActivity
+import mpbuilder.ui.shared.files.{BlobLinks, FileSlicer, UploadIssue, UploadTransport}
 
 /** Boot-time factory for the network-backed BFF facades ("Mode B").
   *

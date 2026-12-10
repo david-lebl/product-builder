@@ -10,12 +10,12 @@ import mpbuilder.pricing.*
 import mpbuilder.pricing.sample.SampleAgreements
 import mpbuilder.sample.SampleShowcaseRuntime
 import mpbuilder.shared.*
-import mpbuilder.ui.i18n.AppI18n
+import mpbuilder.ui.kit.i18n.AppI18n
 import kyo.test.*
 
 class AgreementEditorSpec extends Test[Any]:
 
-  private def renderHtml(ui: UI, i18n: AppI18n): String < Async =
+  private def renderHtml(ui: UI, i18n: AppI18n[Language]): String < Async =
     I18n.let(i18n.handle)(UI.runRender(ui).take(1).run.map(_.headMaybe.getOrElse("")))
 
   "B2B agreement editor" - {

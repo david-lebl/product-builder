@@ -103,7 +103,7 @@ mill 'domain.jvm.test.testOnly *PriceCalculatorSpec'
 ### Tips for Faster Iteration
 
 - Use `mill domain.jvm.test` instead of running all tests when you only changed domain code — it skips Scala.js compilation and is significantly faster.
-- The UI module has no tests; compile it with `mill ui.compile` to check for errors.
+- Compile the UI libraries with `./mill __.compile`; JVM render tests live in `ui.{kit,storefront,calculator,backoffice,studio}.jvm.test` and `ui.e2e.test`.
 
 ## Using the UI
 
@@ -213,7 +213,7 @@ When working with this codebase through an MCP server (e.g., GitHub Copilot Codi
 - **Domain model is in `modules/domain/`** — Cross-compiled for JVM and JS. All domain logic is pure (no IO effects).
 - **UI is in `apps/web/demo/`** — Scala.js only. Uses Laminar for reactive rendering.
 - **Visual editor model is in `CalendarModel.scala`** — Contains all types: `VisualProductType`, `ProductFormat`, `CanvasElement` ADT, `CalendarTemplate`, `CalendarPage`, `CalendarState`.
-- **No tests for UI module** — Verify UI changes by compiling with `mill ui.compile`.
+- **UI tests** — Run the JVM render tests of the library you changed (`./mill ui.storefront.jvm.test`, …) and `./mill ui.e2e.test`.
 
 ### Common Gotchas
 
@@ -225,7 +225,7 @@ When working with this codebase through an MCP server (e.g., GitHub Copilot Codi
 ### Verifying UI Changes
 
 Since there are no UI tests, verify UI changes by:
-1. Running `mill ui.compile` to check for compilation errors
+1. Running `./mill __.compile` to check for compilation errors
 2. Building the JS with `mill apps.web.demo.fastLinkJS`
 3. Copying `main.js` to `dist/` and opening in a browser
 4. Taking screenshots for review

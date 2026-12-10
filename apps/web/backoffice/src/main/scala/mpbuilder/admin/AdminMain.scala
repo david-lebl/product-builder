@@ -1,6 +1,6 @@
 package mpbuilder.admin
 
-import mpbuilder.ui.theme.{AppTheme, ThemeController}
+import mpbuilder.ui.kit.theme.ThemeController
 import kyo.*
 import mpbuilder.admin.i18n.AdminTranslations
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
@@ -13,7 +13,7 @@ import mpbuilder.sample.SampleShowcaseRuntime
 import mpbuilder.shared.Language
 import mpbuilder.ui.browser.{BrowserBlobStore, PickedFileRegistry}
 import mpbuilder.ui.browser.BrowserGlue.*
-import mpbuilder.ui.files.{BlobLinks, UploadTransport}
+import mpbuilder.ui.shared.files.{BlobLinks, UploadTransport}
 import org.scalajs.dom
 import scala.scalajs.js
 
@@ -59,7 +59,7 @@ object AdminMain extends KyoApp:
 
   private def installDocumentCss(): Unit =
     val styleEl = dom.document.createElement("style")
-    styleEl.textContent = AppTheme.documentCss + AdminTheme.documentCss
+    styleEl.textContent = AdminTheme.pageDocumentCss
     val _ = dom.document.head.appendChild(styleEl)
 
   run {

@@ -11,13 +11,14 @@ import mpbuilder.customers.*
 import mpbuilder.customers.sample.SampleCustomers
 import mpbuilder.sample.SampleShowcaseRuntime
 import mpbuilder.shared.*
-import mpbuilder.ui.components.{CompanyLookup, ConfirmDialog}
-import mpbuilder.ui.i18n.AppI18n
+import mpbuilder.ui.kit.components.ConfirmDialog
+import mpbuilder.ui.shared.components.CompanyLookup
+import mpbuilder.ui.kit.i18n.AppI18n
 
 class CustomerManagerSpec extends Test[Any]:
 
   private def withState[A](
-      f: (BackofficeState, AppI18n) => A < (Abort[Any] & Async & Scope)
+      f: (BackofficeState, AppI18n[Language]) => A < (Abort[Any] & Async & Scope)
   ): A < (Abort[Any] & Async & Scope) =
     for
       rt   <- SampleShowcaseRuntime.make()
@@ -29,7 +30,7 @@ class CustomerManagerSpec extends Test[Any]:
       res   <- f(state, i18n)
     yield res
 
-  private def renderHtml(ui: UI, i18n: AppI18n): String < Async =
+  private def renderHtml(ui: UI, i18n: AppI18n[Language]): String < Async =
     I18n.let(i18n.handle)(UI.runRender(ui).take(1).run.map(_.headMaybe.getOrElse("")))
 
   private def noMissingKeys(html: String): Boolean = !html.contains("‹") && !html.contains("›")

@@ -72,7 +72,7 @@ collide with real ones.
 
 ## 3. User experience
 
-Shared component `CompanyLookup` (`ui/core`, DOM-free): an IČO input with a *Load from ARES* / *Načíst z ARES*
+Shared component `CompanyLookup` (`ui/shared`, DOM-free): an IČO input with a *Load from ARES* / *Načíst z ARES*
 button and a status line.
 
 - Typing a **complete, valid** IČO (8 digits) or legal-entity DIČ (`CZ` + 8 digits) starts the lookup by itself; the

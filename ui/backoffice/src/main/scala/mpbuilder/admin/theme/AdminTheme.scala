@@ -2,10 +2,11 @@ package mpbuilder.admin.theme
 
 import kyo.*
 import kyo.Style.*
-import mpbuilder.ui.theme.AppTheme
-import mpbuilder.ui.theme.AppTheme.Palette.*
+import mpbuilder.ui.kit.theme.KitTheme
+import mpbuilder.ui.shared.theme.SharedTheme
+import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
-/** Responsive Backoffice Stylesheet extending `AppTheme.storefrontStylesheet`.
+/** Responsive Backoffice Stylesheet on top of the kit and shared stylesheets (`KitTheme`, `SharedTheme`).
   *
   * Layout:
   *   - Desktop (> 960px): Fixed 252px dark slate sidebar + scrollable fluid content workspace
@@ -37,7 +38,7 @@ object AdminTheme:
           .width(100.pct)
           .bg(canvas)
           .color(ink)
-          .fontFamily(AppTheme.fontStack)
+          .fontFamily(KitTheme.fontStack)
           .fontSize(14.px)
           .lineHeight(1.5)
       )
@@ -113,7 +114,7 @@ object AdminTheme:
           .width(100.pct)
           .minHeight(60.px)
           .bg(glassHeader)
-          .borderBottom(1.px, AppTheme.Palette.border)
+          .borderBottom(1.px, KitTheme.Palette.border)
           .padding(10.px, 24.px)
           .align(Alignment.center)
           .justify(Justification.spaceBetween)
@@ -134,7 +135,7 @@ object AdminTheme:
         Style.column
           .width(100.pct)
           .bg(surface)
-          .borderBottom(1.px, AppTheme.Palette.border)
+          .borderBottom(1.px, KitTheme.Palette.border)
           .padding(10.px, 12.px)
           .gap(2.px)
           .maxHeight(80.vh)
@@ -155,7 +156,7 @@ object AdminTheme:
           .align(Alignment.stretch)
           .bg(surface)
           .color(ink)
-          .border(1.px, AppTheme.Palette.border)
+          .border(1.px, KitTheme.Palette.border)
           .rounded(16.px)
           .padding(16.px, 18.px)
           .gap(10.px)
@@ -176,7 +177,7 @@ object AdminTheme:
           .width(100.pct)
           .overflowX(Overflow.auto)
           .bg(surface)
-          .border(1.px, AppTheme.Palette.border)
+          .border(1.px, KitTheme.Palette.border)
           .rounded(16.px)
       )
       .rule(
@@ -215,7 +216,7 @@ object AdminTheme:
           .width(100.pct)
           .bg(canvas)
           .color(ink)
-          .fontFamily(AppTheme.fontStack)
+          .fontFamily(KitTheme.fontStack)
           .align(Alignment.center)
           .justify(Justification.center)
           .padding(32.px, 24.px)
@@ -226,7 +227,7 @@ object AdminTheme:
           .width(480.px)
           .maxWidth(100.pct)
           .bg(surface)
-          .border(1.px, AppTheme.Palette.border)
+          .border(1.px, KitTheme.Palette.border)
           .rounded(22.px)
           .padding(32.px)
           .gap(18.px)
@@ -327,13 +328,13 @@ object AdminTheme:
           .padding(12.px, 14.px)
           .rounded(12.px)
           .bg(surface)
-          .border(1.px, AppTheme.Palette.border)
+          .border(1.px, KitTheme.Palette.border)
           .transition(TransitionProperty.all, 140, Easing.easeOut)
           .hover(Style.borderColor(brandBorder).bg(surfaceAlt))
       )
-      .rule(Selector.cls("mp-admin-nav-btn").pseudo("focus-visible"), AppTheme.focusVisibleRing)
-      .rule(Selector.cls("mp-admin-nav-btn-active").pseudo("focus-visible"), AppTheme.focusVisibleRing)
-      .rule(Selector.cls("mp-kpi-card").pseudo("focus-visible"), AppTheme.focusVisibleRing)
+      .rule(Selector.cls("mp-admin-nav-btn").pseudo("focus-visible"), KitTheme.focusVisibleRing)
+      .rule(Selector.cls("mp-admin-nav-btn-active").pseudo("focus-visible"), KitTheme.focusVisibleRing)
+      .rule(Selector.cls("mp-kpi-card").pseudo("focus-visible"), KitTheme.focusVisibleRing)
       // ── Customer detail (cards, KPI tiles, banners, forms) ─────────────────
       .rule("mp-cust-head-actions", Style.row.flexWrap(FlexWrap.wrap).align(Alignment.center).gap(8.px).width(100.pct))
       .rule("mp-cust-stats", Style.row.flexWrap(FlexWrap.wrap).gap(8.px).width(100.pct))
@@ -348,13 +349,13 @@ object AdminTheme:
           .padding(10.px, 12.px)
           .rounded(12.px)
           .bg(surface)
-          .border(1.px, AppTheme.Palette.border)
+          .border(1.px, KitTheme.Palette.border)
           .textAlign(TextAlign.left)
           .cursor(Cursor.pointer)
           .transition(TransitionProperty.all, 140, Easing.easeOut)
           .hover(Style.borderColor(brandBorder).bg(surfaceAlt))
       )
-      .rule(Selector.cls("mp-cust-stat").pseudo("focus-visible"), AppTheme.focusVisibleRing)
+      .rule(Selector.cls("mp-cust-stat").pseudo("focus-visible"), KitTheme.focusVisibleRing)
       .rule(
         "mp-cust-stat-label",
         Style
@@ -379,7 +380,7 @@ object AdminTheme:
       )
       .rule("mp-cust-banner-amber", Style.bg(amberSoft).border(1.px, amberBorder).color(amberInk))
       .rule("mp-cust-banner-rose", Style.bg(roseSoft).border(1.px, roseBorder).color(roseInk))
-      .rule("mp-cust-banner-neutral", Style.bg(surfaceAlt).border(1.px, AppTheme.Palette.border).color(inkSecondary))
+      .rule("mp-cust-banner-neutral", Style.bg(surfaceAlt).border(1.px, KitTheme.Palette.border).color(inkSecondary))
       .rule(
         "mp-cust-card",
         Style.column
@@ -388,7 +389,7 @@ object AdminTheme:
           .padding(14.px, 16.px)
           .rounded(14.px)
           .bg(surface)
-          .border(1.px, AppTheme.Palette.border)
+          .border(1.px, KitTheme.Palette.border)
       )
       .rule("mp-cust-card-editing", Style.borderColor(brandBorder).shadow(0.px, 0.px, 0.px, 3.px, brandSoft))
       .rule(
@@ -421,12 +422,12 @@ object AdminTheme:
           .padding(10.px, 12.px)
           .rounded(10.px)
           .bg(surfaceAlt)
-          .border(1.px, AppTheme.Palette.border)
+          .border(1.px, KitTheme.Palette.border)
       )
       .rule("mp-cust-contact-primary", Style.bg(brandSoft).borderColor(brandBorder))
       .rule(
         "mp-cust-subform",
-        Style.column.gap(10.px).padding(12.px).rounded(10.px).bg(surfaceAlt).border(1.px, AppTheme.Palette.border)
+        Style.column.gap(10.px).padding(12.px).rounded(10.px).bg(surfaceAlt).border(1.px, KitTheme.Palette.border)
       )
       .rule("mp-cust-address", Style.column.gap(2.px))
       .rule(
@@ -436,7 +437,7 @@ object AdminTheme:
           .gap(8.px)
           .flexWrap(FlexWrap.wrap)
           .padding(6.px, 0.px)
-          .borderBottom(1.px, AppTheme.Palette.border)
+          .borderBottom(1.px, KitTheme.Palette.border)
       )
       .rule(
         "mp-cust-inline-note",
@@ -478,7 +479,7 @@ object AdminTheme:
           .height(8.px)
           .rounded(999.px)
           .bg(surfaceAlt)
-          .border(1.px, AppTheme.Palette.border)
+          .border(1.px, KitTheme.Palette.border)
           .overflow(Overflow.hidden)
       )
       .rule("mp-cust-meter-fill", Style.height(100.pct).rounded(999.px))
@@ -487,7 +488,7 @@ object AdminTheme:
       .rule("mp-cust-meter-over", Style.bg(rose))
       .rule(
         "mp-cust-form-group",
-        Style.column.gap(10.px).padding(12.px, 0.px, 0.px, 0.px).borderTop(1.px, AppTheme.Palette.border)
+        Style.column.gap(10.px).padding(12.px, 0.px, 0.px, 0.px).borderTop(1.px, KitTheme.Palette.border)
       )
       .rule(
         "mp-cust-form-legend",
@@ -525,17 +526,17 @@ object AdminTheme:
           .padding(10.px, 12.px)
           .rounded(10.px)
           .bg(surfaceAlt)
-          .border(1.px, AppTheme.Palette.border)
+          .border(1.px, KitTheme.Palette.border)
           .color(inkMuted)
           .textAlign(TextAlign.left)
           .cursor(Cursor.pointer)
           .transition(TransitionProperty.all, 140, Easing.easeOut)
           .hover(Style.borderColor(brandBorder).bg(surface))
       )
-      .rule(Selector.cls("mp-cust-order-row").pseudo("focus-visible"), AppTheme.focusVisibleRing)
+      .rule(Selector.cls("mp-cust-order-row").pseudo("focus-visible"), KitTheme.focusVisibleRing)
       .rule(
         "mp-cust-note",
-        Style.column.gap(2.px).padding(8.px, 10.px).rounded(8.px).bg(surfaceAlt).border(1.px, AppTheme.Palette.border)
+        Style.column.gap(2.px).padding(8.px, 10.px).rounded(8.px).bg(surfaceAlt).border(1.px, KitTheme.Palette.border)
       )
       // Tablet breakpoint (<= 960px)
       .media(Stylesheet.MediaQuery.maxWidth(960.px))(
@@ -556,8 +557,9 @@ object AdminTheme:
           .rule("mp-kpi-value", Style.fontSize(22.px))
       )
 
+  /** Everything the backoffice page renders: `<body>` reset, kit, shared widgets and the admin-only rules. */
   val adminStylesheet: Stylesheet =
-    AppTheme.storefrontStylesheet ++ adminOnlyStylesheet
+    KitTheme.bodyStylesheet ++ KitTheme.stylesheet ++ SharedTheme.stylesheet ++ adminOnlyStylesheet
 
   /** Full-height "one big table" layout, applied automatically whenever the routed view contains a `DataTable`
     * (`.mp-dt-root`) — Orders, Catalog, Customers, and the Pricing table tabs.
@@ -573,7 +575,7 @@ object AdminTheme:
     * `max-height: auto`), an inset box-shadow (sticky header border under `border-collapse`), or the
     * `100vh` → `100dvh` fallback pair — see `docs/analysis/kyo-ecosystem-findings.md` #21.
     * Phones (<= 640px) keep the regular page-scroll layout.
-    * Injected by the full-page backoffice hosts next to `AppTheme.documentCss`.
+    * Injected by the full-page backoffice hosts after the kit and shared document CSS ([[pageDocumentCss]]).
     */
   val documentCss: String =
     """@media (min-width: 641px){
@@ -590,3 +592,7 @@ object AdminTheme:
       |.mp-admin-content .mp-dt-detail-pane{flex:1 1 0;min-height:0;max-height:none}
       |}
       |""".stripMargin
+
+  /** Document-level CSS of the backoffice page (kit + shared + backoffice). */
+  val pageDocumentCss: String =
+    KitTheme.documentCss + SharedTheme.documentCss + documentCss

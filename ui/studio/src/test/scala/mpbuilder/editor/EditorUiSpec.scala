@@ -6,21 +6,21 @@ import mpbuilder.design.*
 import mpbuilder.editor.i18n.EditorTranslations
 import mpbuilder.editor.theme.EditorTheme
 import mpbuilder.shared.*
-import mpbuilder.ui.i18n.AppI18n
+import mpbuilder.ui.kit.i18n.AppI18n
 
 class EditorUiSpec extends Test[Any]:
 
   private def boot(
       launch: EditorLaunch = EditorLaunch(),
       lang: Language = Language.En
-  ): (EditorController, AppI18n, DesignStore) < Async =
+  ): (EditorController, AppI18n[Language], DesignStore) < Async =
     for
       i18n  <- EditorTranslations.init(lang)
       store <- InMemoryDesignStore.make
       ctrl  <- I18n.let(i18n.handle)(EditorController.init(i18n, EditorHost("device-test", store), launch))
     yield (ctrl, i18n, store)
 
-  private def html(ui: UI, i18n: AppI18n): String < Async =
+  private def html(ui: UI, i18n: AppI18n[Language]): String < Async =
     I18n.let(i18n.handle)(UI.runRender(ui).take(1).run.map(_.headMaybe.getOrElse("")))
 
   private def noMissingKeys(s: String): Boolean = !s.contains("‹") && !s.contains("›")

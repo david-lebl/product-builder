@@ -11,7 +11,7 @@ object `package` extends Module {
     def baseDir = moduleDir
     def scalaJSUseMainModuleInitializer = true
     def moduleDeps = Seq(
-      ui.core.js,
+      ui.storefront.js,
       ui.backoffice.js,
       ui.`http-client`.js,
       ui.browser,
@@ -37,7 +37,7 @@ object `package` extends Module {
   object calculator extends UiJsModule {
     def baseDir = moduleDir
     def scalaJSUseMainModuleInitializer = false
-    def moduleDeps = Seq(ui.core.js, ui.`http-client`.js, apps.runtime.showcase.js)
+    def moduleDeps = Seq(ui.calculator.js, ui.`http-client`.js, apps.runtime.showcase.js)
   }
 
   /** Design Studio page (`/editor/`), standalone or embedded by the storefront in an iframe. */

@@ -198,7 +198,7 @@ server instead (CI, or a Docker VM that cannot forward published ports).
 * **Browser transport.** kyo-http's Scala.js client targets Node sockets, so the SPAs use a tiny
   `window.fetch` transport (`ui/http-client/src/main/scala-js`); request building, error decoding
   and JSON are shared (`ApiCaller`).
-* **Upload client.** `HttpUploadTransport` (the `UploadTransport` of `ui/core`) announces the file, then
+* **Upload client.** `HttpUploadTransport` (the `UploadTransport` of `ui/shared`) announces the file, then
   follows the `UploadInstruction` generically: `parts` → each part sliced with the host's `FileSlicer` and `PUT`
   to `url + n` (root-relative URLs resolved against the API base) until `complete`; `single` → the whole file in one
   request with the given method / URL / headers. The bearer token is sent only to API URLs, never to another host

@@ -10,10 +10,11 @@ import mpbuilder.identity.*
 import mpbuilder.ordering.*
 import mpbuilder.pricing.*
 import mpbuilder.shared.*
-import mpbuilder.ui.components.{ArtworkComponents, ToastState}
-import mpbuilder.ui.files.*
-import mpbuilder.ui.i18n.AppI18n
-import mpbuilder.ui.task.Loaders
+import mpbuilder.ui.kit.components.ToastState
+import mpbuilder.ui.shared.components.ArtworkComponents
+import mpbuilder.ui.shared.files.*
+import mpbuilder.ui.kit.i18n.AppI18n
+import mpbuilder.ui.kit.task.Loaders
 
 enum AdminRoute:
   case Dashboard
@@ -71,7 +72,7 @@ enum StaffArtworkSlot derives CanEqual:
 /** Reactive Backoffice coordinator holding staff auth, routing, order intake, catalog, pricing, customers, staff & store settings. */
 final class BackofficeState(
     val client: BackofficeFacade,
-    val i18n: AppI18n,
+    val i18n: AppI18n[Language],
     val route: SignalRef[AdminRoute],
     val auth: SignalRef[Option[StaffAuthResult]],
     val dashboard: SignalRef[Option[BackofficeDashboardSummary]],
@@ -110,7 +111,7 @@ final class BackofficeState(
     val onSessionPersist: Option[SessionToken] => Unit < Sync,
     /** Triggers a browser download from authenticated binary bytes (manufacturing PDFs). */
     val onDownloadBytes: (String, String, Array[Byte]) => Unit < Sync,
-    val theme: mpbuilder.ui.theme.ThemeController,
+    val theme: mpbuilder.ui.kit.theme.ThemeController,
     /** Background loads (staff uploads); handlers never await them. */
     val loaders: Loaders,
     /** Download links of stored artwork files. */
@@ -916,12 +917,12 @@ object BackofficeState:
 
   def init(
       client: BackofficeFacade,
-      i18n: AppI18n,
+      i18n: AppI18n[Language],
       initialRoute: AdminRoute = AdminRoute.Dashboard,
       onRouteChange: AdminRoute => Unit < Sync = _ => Kyo.unit,
       onLanguagePersist: Language => Unit < Sync = _ => Kyo.unit,
       onDataMutated: () => Unit < Async = () => Kyo.unit,
-      theme: Option[mpbuilder.ui.theme.ThemeController] = None,
+      theme: Option[mpbuilder.ui.kit.theme.ThemeController] = None,
       /** Token saved by a previous visit; resumed when still valid, otherwise cleared and the login gate is shown. */
       savedSession: Option[SessionToken] = None,
       onSessionPersist: Option[SessionToken] => Unit < Sync = _ => Kyo.unit,
@@ -937,7 +938,7 @@ object BackofficeState:
       blobLinks: BlobLinks
   )(using Frame): BackofficeState < (Async & Scope) =
     for
-      themeCtl    <- theme.fold(mpbuilder.ui.theme.ThemeController.init())(t => Sync.defer(t))
+      themeCtl    <- theme.fold(mpbuilder.ui.kit.theme.ThemeController.init())(t => Sync.defer(t))
       routeRef    <- Signal.initRef[AdminRoute](initialRoute)
       resumedAuth <- resumeSession(client, savedSession)
       _           <- (savedSession, resumedAuth) match
