@@ -8,7 +8,7 @@ import mpbuilder.admin.state.AdminRoute
 import mpbuilder.admin.theme.AdminTheme
 import mpbuilder.customers.CompanyRegistry
 import mpbuilder.customers.ares.AresCompanyRegistry
-import mpbuilder.customers.sample.SampleCompanyRegistry
+import mpbuilder.customers.demo.SampleCompanyRegistry
 import mpbuilder.design.core.ProductionPdfDispatcher
 import mpbuilder.notifications.templates.{BrandingSettings, EmailNotificationRenderer}
 import mpbuilder.sample.SampleShowcaseRuntime

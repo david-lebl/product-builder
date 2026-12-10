@@ -3,7 +3,7 @@ package dev
 
 import db.ArtworkDb
 import kyo.*
-import mpbuilder.artwork.sample.ArtworkSampleWiring
+import mpbuilder.artwork.demo.SampleArtworks
 import mpbuilder.platform.db.Database
 import mpbuilder.shared.{BlobError, BlobStorage}
 
@@ -13,6 +13,6 @@ object ArtworkDevSeeder:
     */
   def seedIfEmpty(db: Database, blobs: BlobStorage)(using Frame): Boolean < (Async & Abort[BlobError]) =
     for
-      seeded <- ArtworkDb.seedIfEmpty(db, ArtworkSampleWiring.seedArtworks.values.toList.sortBy(_.id.value))
-      _      <- ArtworkSampleWiring.seedFiles(blobs)
+      seeded <- ArtworkDb.seedIfEmpty(db, SampleArtworks.submissions)
+      _      <- SampleArtworks.seedFiles(blobs)
     yield seeded

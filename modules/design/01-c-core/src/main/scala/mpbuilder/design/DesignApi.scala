@@ -263,3 +263,6 @@ trait DesignProductionService:
       outputId: ProductionOutputId,
       role: ProductionFileRole
   ): (ProductionFile, BlobContent) < (Async & Abort[DesignError])
+
+/** The design services built over one adapter family (in-memory or PostgreSQL). */
+final case class DesignServices(designs: DesignService, production: DesignProductionService)

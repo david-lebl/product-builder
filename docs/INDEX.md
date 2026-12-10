@@ -99,6 +99,7 @@ Session-by-session work logs documenting what was done, decisions made, and issu
 
 | Document | Description |
 |----------|-------------|
+| [changelog/2026-12-09-memory-adapters-app-assembly.md](changelog/2026-12-09-memory-adapters-app-assembly.md) | Refactoring — per-context `02-o-memory` adapters, `apps/runtime/demo-data`, one `AppAssembly` over `ContextAdapters` (memory & Postgres), merged capacity bridge |
 | [changelog/2026-12-08-guest-order-link.md](changelog/2026-12-08-guest-order-link.md) | Feature — guest orders followed through a private per-order link: `OrderAccessKey`, `OrderAccess` facade API, `/order-link` routes, e-mail links, `#/order/<key>` page |
 | [changelog/2026-12-06-env-config-split-mains.md](changelog/2026-12-06-env-config-split-mains.md) | Refactoring — separate prod (`apps.server.prod`, no `sample`) and dev (`apps.server.dev`) entrypoints, env-only typed config via `EnvReader` + `ConfigReaders` |
 | [changelog/2026-12-06-storefront-nonblocking-navigation.md](changelog/2026-12-06-storefront-nonblocking-navigation.md) | Bugfix — storefront event handlers no longer await network I/O (Kyo UI single event drain); loads observe state via `Loaders` (`Signal.observe` + scoped `Fiber.init`), concurrent per-preset quotes & matrices |

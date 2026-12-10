@@ -447,7 +447,7 @@ thrown away, so the update never executes.
 **Solution:** Use the unit-returning `ref.update(f)` (`mpbuilder.shared.Effects`) or append `.unit`. The
 build enables `-Wvalue-discard`, which reports these sites — treat that warning as an error in backend code.
 
-**Files:** `build.mill`, `modules/shared/src/main/scala/mpbuilder/shared/Effects.scala`, `apps/runtime/showcase/…/InMemory*.scala`
+**Files:** `build.mill`, `modules/shared/src/main/scala/mpbuilder/shared/Effects.scala`, `modules/*/02-o-memory/…/InMemory*.scala`
 
 ---
 

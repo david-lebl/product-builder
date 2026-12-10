@@ -31,6 +31,7 @@ Adapters live inside their owning bounded context and implement or drive its por
 | Module pattern | Role | Example |
 |---|---|---|
 | `02-o-db` | PostgreSQL repository adapter over `platform` (`Database`, `SqlColumns`, `Migrations`) | `modules/ordering/02-o-db` |
+| `02-o-memory` | Cross-compiled in-memory (`AtomicRef`) repositories + `<Ctx>Memory.service(...)`; depends ONLY on its own core, seed data as plain parameters; the reference adapter of the `02-o-db` contract spec | `modules/ordering/02-o-memory` |
 | `02-o-templates` | Outbound copy, localization, and markup rendering implementing `NotificationRenderer` | `modules/notifications/02-o-templates` |
 | `02-o-<channel>` | Thin delivery adapter translating domain outbound types onto a `platform` client | `modules/notifications/02-o-email` (`EmailNotificationSender` → `MailClient`) |
 | `02-i-events` | Inbound event ACL translating events from other contexts into commands on this context's inbound port | `modules/notifications/02-i-events` |
@@ -60,4 +61,6 @@ When adding new code, ask:
 1. **Is it pure business state, rules, or a port interface?** → `modules/<context>/01-c-core`.
 2. **Does it wrap a third-party library, protocol, or external service (DB, SMTP, S3, SMS gateway)?** → `platform/<area>`.
 3. **Does it translate between a bounded context's domain types and a platform API, event bus, HTTP wire format, or message template?** → `modules/<context>/02-*`.
-4. **Does it wire adapters, configs, and runtimes together for deployment?** → `apps/server/prod` (composition root).
+4. **Does it wire contexts together (event handlers, cross-context bridges, BFF facades)?** → `apps/runtime/wiring` (`AppAssembly`, once for every runtime). A per-context constructor for one adapter family goes behind `ContextAdapters` (`MemoryAdapters` in `apps/runtime/showcase`, `PostgresAdapters` in `apps/server/prod`).
+5. **Does it pick adapters, configs, and runtimes for deployment?** → `apps/server/prod` (composition root; `ConfigReaders`, `PostgresRuntime`).
+6. **Is it demo/bootstrap data?** → `apps/runtime/seed` (bootstrap, production included) or `apps/runtime/demo-data` (demo runtimes only).

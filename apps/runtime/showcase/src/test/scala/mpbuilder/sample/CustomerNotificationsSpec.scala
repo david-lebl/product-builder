@@ -2,11 +2,11 @@ package mpbuilder.sample
 
 import mpbuilder.catalog.ConfigurationId
 import mpbuilder.catalog.sample.SampleCatalog
-import mpbuilder.identity.sample.SampleIdentity
+import mpbuilder.identity.demo.SampleIdentity
 import mpbuilder.notifications.*
 import mpbuilder.notifications.templates.{BrandingSettings, EmailNotificationRenderer}
 import mpbuilder.ordering.*
-import mpbuilder.ordering.sample.SampleDeliveryCatalog
+import mpbuilder.ordering.demo.SampleDeliveryCatalog
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
 import kyo.*

@@ -2,6 +2,7 @@ package mpbuilder.identity
 package db
 
 import core.*
+import mpbuilder.identity.memory.IdentityMemory
 import mpbuilder.platform.PostgresTestSupport
 import mpbuilder.shared.*
 import kyo.*
@@ -25,30 +26,7 @@ class IdentityRepositoryContractSpec extends Test[Any]:
     Principal.Customer(CustomerId.unsafe("cust-1"), NonEmptyString.unsafe("Jan"), EmailAddress.unsafe("jan@example.cz"))
 
   private def inMemory: Fresh =
-    for
-      c <- AtomicRef.init(Map.empty[EmailAddress, PasswordCredential])
-      o <- AtomicRef.init(Map.empty[OtpChallengeId, OtpChallenge])
-      s <- AtomicRef.init(Map.empty[SessionToken, StoredSession])
-    yield IdentityRepositories(
-      new CredentialRepository:
-        def findByEmail(e: EmailAddress): Option[PasswordCredential] < Async = c.get.map(_.get(e))
-        override def listAll: List[PasswordCredential] < Async = c.get.map(_.values.toList.sortBy(_.email.value))
-        def save(x: PasswordCredential): Unit < Async          = c.update(_ + (x.email -> x))
-      ,
-      new OtpRepository:
-        def findById(id: OtpChallengeId): Option[OtpChallenge] < Async = o.get.map(_.get(id))
-        def save(x: OtpChallenge): Unit < Async                        = o.update(_ + (x.id -> x))
-      ,
-      new SessionRepository:
-        def findByToken(t: SessionToken): Option[StoredSession] < Async = s.get.map(_.get(t))
-        def save(x: StoredSession): Unit < Async                        = s.update(_ + (x.token -> x))
-        def revoke(t: SessionToken): Unit < Async  = s.update(_.updatedWith(t)(_.map(_.copy(revoked = true))))
-        def deleteEnded(now: Instant): Int < Async =
-          s.modify { all =>
-            val (ended, kept) = all.partition((_, x) => x.revoked || x.expiresAt.isBefore(now))
-            (ended.size, kept)
-          }
-    )
+    IdentityMemory.repositories.map(r => IdentityRepositories(r.credentials, r.otps, r.sessions))
 
   private def postgres: Fresh = PostgresTestSupport.database(List(IdentityDb.migrations)).map(IdentityDb.repositories)
 

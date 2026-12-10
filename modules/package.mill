@@ -10,7 +10,8 @@ import build.*
 //   - Zero serialization/DTO libraries in domain cores
 //   - Multi-adapter contexts & BFFs (`notifications`, `storefront`, `backoffice`)
 //     live in their own nested `package.mill` files.
-//   - Composition (seeds, in-memory showcase, servers, web bundles) lives in `apps/`;
+//   - Every `<context>/02-o-memory` (in-memory adapter) depends ONLY on its own core.
+//   - Composition (AppAssembly, seeds, demo data, showcase, servers, web bundles) lives in `apps/`;
 //     shared JVM infrastructure in `platform/`.
 // ---------------------------------------------------------------------------
 
@@ -31,19 +32,28 @@ object `package` extends Module {
   /** Bounded Context 1: Product Catalog, Capabilities, Rules, Imposition & Configuration. */
   object catalog extends Module {
     object `01-c-core` extends DomainCoreModule
-    object `02-o-db` extends ContextDbModule(catalog.`01-c-core`.jvm)
+    object `02-o-memory` extends ContextMemoryModule(`01-c-core`)
+    object `02-o-db` extends ContextDbModule(`01-c-core`.jvm, `02-o-memory`) {
+      def contractFixtures = Seq(build.apps.runtime.seed.jvm)
+    }
   }
 
   /** Bounded Context 2: Commercial Pricing, Customer Agreements, Promo Codes & Margin Analysis. */
   object pricing extends Module {
     object `01-c-core` extends DomainCoreModule
-    object `02-o-db` extends ContextDbModule(pricing.`01-c-core`.jvm)
+    object `02-o-memory` extends ContextMemoryModule(`01-c-core`)
+    object `02-o-db` extends ContextDbModule(`01-c-core`.jvm, `02-o-memory`) {
+      def contractFixtures = Seq(build.apps.runtime.seed.jvm)
+    }
   }
 
   /** Bounded Context 3: Customer Accounts, Organizations, Tiers & Credit Terms. */
   object customers extends Module {
     object `01-c-core` extends DomainCoreModule
-    object `02-o-db` extends ContextDbModule(customers.`01-c-core`.jvm)
+    object `02-o-memory` extends ContextMemoryModule(`01-c-core`)
+    object `02-o-db` extends ContextDbModule(`01-c-core`.jvm, `02-o-memory`) {
+      def contractFixtures = Seq(build.apps.runtime.`demo-data`.jvm)
+    }
 
     /** Outbound adapter to ARES (Czech public business register) behind the `CompanyRegistry` port.
       * Cross-compiled: kyo-http's client on the JVM (`scala-jvm`), `window.fetch` in the browser (`scala-js`).
@@ -69,24 +79,33 @@ object `package` extends Module {
   /** Bounded Context 4: Artwork Assets, Revisions & Prepress Preflight. */
   object artwork extends Module {
     object `01-c-core` extends DomainCoreModule
-    object `02-o-db` extends ContextDbModule(artwork.`01-c-core`.jvm)
+    object `02-o-memory` extends ContextMemoryModule(`01-c-core`)
+    object `02-o-db` extends ContextDbModule(`01-c-core`.jvm, `02-o-memory`) {
+      def contractFixtures = Seq(build.apps.runtime.`demo-data`.jvm)
+    }
   }
 
   /** Bounded Context 5: Shopping Cart, Order Placement & Order Lifecycle. */
   object ordering extends Module {
     object `01-c-core` extends DomainCoreModule
-    object `02-o-db` extends ContextDbModule(ordering.`01-c-core`.jvm)
+    object `02-o-memory` extends ContextMemoryModule(`01-c-core`)
+    object `02-o-db` extends ContextDbModule(`01-c-core`.jvm, `02-o-memory`) {
+      def contractFixtures = Seq(build.apps.runtime.`demo-data`.jvm)
+    }
   }
 
   /** Bounded Context 6: Shop-Floor Manufacturing Workflows, Capacity & Fulfilment. */
   object manufacturing extends Module {
     object `01-c-core` extends DomainCoreModule
+    /** In-memory repositories: every runtime's manufacturing until it gets its own `02-o-db`. */
+    object `02-o-memory` extends ContextMemoryModule(`01-c-core`)
   }
 
   /** Bounded Context 7: Identity, Authentication (Password + OTP) & Sessions. */
   object identity extends Module {
     object `01-c-core` extends DomainCoreModule
-    object `02-o-db` extends ContextDbModule(identity.`01-c-core`.jvm)
+    object `02-o-memory` extends ContextMemoryModule(`01-c-core`)
+    object `02-o-db` extends ContextDbModule(`01-c-core`.jvm, `02-o-memory`)
   }
 
   /** Bounded Context 8: Customer Design Projects — Visual Editor document model, templates, preflight,
@@ -94,7 +113,8 @@ object `package` extends Module {
     */
   object design extends Module {
     object `01-c-core` extends DomainCoreModule
-    object `02-o-db` extends ContextDbModule(design.`01-c-core`.jvm)
+    object `02-o-memory` extends ContextMemoryModule(`01-c-core`)
+    object `02-o-db` extends ContextDbModule(`01-c-core`.jvm, `02-o-memory`)
     /** JVM-only manufacturing PDF renderer adapter behind `PdfRenderer` (Chromium → Ghostscript → PDFBox). */
     object `02-o-pdf` extends BackendJvmModule {
       def moduleDeps = Seq(design.`01-c-core`.jvm, build.platform)
@@ -121,8 +141,9 @@ object `package` extends Module {
       def baseDir = dir
       def moduleDeps = coreJvm
       def mvnDeps = backendCoreDeps ++ jsonDeps
+      /** Round-trips the catalog & pricing bootstrap documents through their codecs. */
       object test extends CoreTests {
-        def moduleDeps = super.moduleDeps ++ Seq(build.apps.runtime.showcase.jvm)
+        def moduleDeps = super.moduleDeps ++ Seq(build.apps.runtime.seed.jvm)
       }
     }
     object js extends BackendJsModule {

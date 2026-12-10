@@ -4,6 +4,7 @@ package db
 import core.*
 import kyo.*
 import kyo.test.*
+import mpbuilder.notifications.memory.NotificationsMemory
 import mpbuilder.platform.PostgresTestSupport
 import mpbuilder.shared.*
 
@@ -13,21 +14,7 @@ class NotificationRepositoryContractSpec extends Test[Any]:
 
   private type Fresh = NotificationRepository < (Async & Scope & Abort[Throwable])
 
-  private final class InMemoryNotificationRepository(ref: AtomicRef[Map[NotificationId, Notification]])
-      extends NotificationRepository:
-    override def insertIfAbsent(n: Notification): Boolean < Async =
-      ref.modify { map =>
-        if map.contains(n.id) then (false, map) else (true, map + (n.id -> n))
-      }
-    override def update(n: Notification): Unit < Async =
-      ref.update(_ + (n.id -> n))
-    override def due(now: Instant, limit: Int): List[Notification] < Async =
-      ref.get.map(m => NotificationQueries.due(m.values, now, limit))
-    override def search(filter: NotificationFilter): List[Notification] < Async =
-      ref.get.map(m => NotificationQueries.search(m.values, filter))
-
-  private def inMemory: Fresh =
-    AtomicRef.init(Map.empty[NotificationId, Notification]).map(new InMemoryNotificationRepository(_))
+  private def inMemory: Fresh = NotificationsMemory.repository
 
   private def postgres: Fresh =
     PostgresTestSupport.database(List(NotificationsDb.migrations)).map(NotificationsDb.repository)

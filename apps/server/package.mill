@@ -20,8 +20,8 @@ object `package` extends Module {
     }
   }
 
-  /** Production composition root (`ProdMain`): always PostgreSQL + ARES + configured blobs + catalog/pricing bootstrap.
-    * MUST NOT depend on `apps.runtime.showcase`.
+  /** Production composition root (`ProdMain`): `AppAssembly` over PostgreSQL + ARES + configured blobs + catalog/pricing
+    * bootstrap. MUST NOT depend on `apps.runtime.showcase` or `apps.runtime.demo-data`.
     */
   object prod extends BackendJvmModule {
     def moduleDeps = Seq(
@@ -40,6 +40,7 @@ object `package` extends Module {
       modules.artwork.`02-o-db`,
       modules.design.`02-o-db`,
       modules.design.`02-o-pdf`,
+      modules.manufacturing.`02-o-memory`.jvm,
       modules.notifications.`02-o-db`,
       modules.notifications.`02-o-email`,
       modules.notifications.`02-o-templates`.jvm,
@@ -57,6 +58,7 @@ object `package` extends Module {
   object dev extends BackendJvmModule {
     def moduleDeps = Seq(
       prod,
+      apps.runtime.`demo-data`.jvm,
       apps.runtime.showcase.jvm,
     )
     def mvnDeps = backendCoreDeps ++ dbDeps ++ httpDeps

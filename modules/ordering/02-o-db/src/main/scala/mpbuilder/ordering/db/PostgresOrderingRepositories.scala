@@ -706,9 +706,6 @@ private[ordering] final case class OrderingRepositories(
     delivery: PostgresDeliveryCatalogRepository
 )
 
-/** `CartService`, `CheckoutOptionsService` and `OrderService` backed by PostgreSQL. */
-final case class OrderingServices(carts: CartService, checkoutOptions: CheckoutOptionsService, orders: OrderService)
-
 object OrderingDb:
   val migrations: MigrationSet = MigrationSet("ordering", "V1__ordering.sql")
 

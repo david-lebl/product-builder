@@ -4,7 +4,8 @@ package db
 import core.*
 import kyo.*
 import kyo.test.*
-import mpbuilder.catalog.sample.{CatalogSampleWiring, SampleCatalog, SampleRules}
+import mpbuilder.catalog.memory.CatalogMemory
+import mpbuilder.catalog.sample.{SampleCatalog, SampleRules}
 import mpbuilder.platform.PostgresTestSupport
 import mpbuilder.shared.*
 
@@ -12,7 +13,7 @@ class CatalogRepositoryContractSpec extends Test[Any]:
 
   private type Fresh = CatalogRepository < (Async & Scope & Abort[Throwable])
 
-  private val inMemory: Fresh = CatalogSampleWiring.repository()
+  private val inMemory: Fresh = CatalogMemory.repository(SampleCatalog.catalog, SampleRules.ruleset)
 
   private def postgres: Fresh =
     PostgresTestSupport.database(List(CatalogDb.migrations)).map { db =>

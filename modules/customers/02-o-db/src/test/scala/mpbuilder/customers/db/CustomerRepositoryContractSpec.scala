@@ -4,7 +4,8 @@ package db
 import core.*
 import kyo.*
 import kyo.test.*
-import mpbuilder.customers.sample.{CustomerSampleWiring, SampleCustomers}
+import mpbuilder.customers.demo.SampleCustomers
+import mpbuilder.customers.memory.CustomerMemory
 import mpbuilder.platform.PostgresTestSupport
 import mpbuilder.shared.*
 
@@ -12,7 +13,7 @@ class CustomerRepositoryContractSpec extends Test[Any]:
 
   private type Fresh = CustomerRepository < (Async & Scope & Abort[Throwable])
 
-  private def inMemory: Fresh = CustomerSampleWiring.repository(Nil)
+  private def inMemory: Fresh = CustomerMemory.repository()
   private def postgres: Fresh = PostgresTestSupport.database(List(CustomersDb.migrations)).map(CustomersDb.repository)
 
   private def contract(label: String, fresh: => Fresh): Unit =

@@ -5,11 +5,11 @@ import mpbuilder.backoffice.*
 import mpbuilder.catalog.*
 import mpbuilder.catalog.sample.SampleCatalog
 import mpbuilder.customers.*
-import mpbuilder.customers.sample.SampleCustomers
+import mpbuilder.customers.demo.SampleCustomers
 import mpbuilder.identity.*
-import mpbuilder.identity.sample.SampleIdentity
+import mpbuilder.identity.demo.SampleIdentity
 import mpbuilder.ordering.*
-import mpbuilder.ordering.sample.SampleDeliveryCatalog
+import mpbuilder.ordering.demo.SampleDeliveryCatalog
 import mpbuilder.pricing.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.*

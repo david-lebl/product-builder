@@ -11,9 +11,9 @@ import mpbuilder.catalog.sample.SampleCatalog
 import mpbuilder.customers.CompanyLookupError
 import mpbuilder.httpclient.{HttpBackofficeFacade, HttpClients, HttpStorefrontFacade, HttpTransport}
 import mpbuilder.identity.*
-import mpbuilder.identity.sample.SampleIdentity
+import mpbuilder.identity.demo.SampleIdentity
 import mpbuilder.ordering.*
-import mpbuilder.ordering.sample.SampleDeliveryCatalog
+import mpbuilder.ordering.demo.SampleDeliveryCatalog
 import mpbuilder.platform.PostgresTestSupport
 import mpbuilder.platform.db.DbConfig
 import mpbuilder.shared.*

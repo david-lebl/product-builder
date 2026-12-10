@@ -4,9 +4,9 @@ import mpbuilder.artwork.*
 import mpbuilder.catalog.*
 import mpbuilder.catalog.sample.SampleCatalog
 import mpbuilder.customers.*
-import mpbuilder.customers.sample.SampleCustomers
+import mpbuilder.customers.demo.SampleCustomers
 import mpbuilder.manufacturing.*
-import mpbuilder.manufacturing.sample.SampleManufacturing
+import mpbuilder.manufacturing.demo.SampleManufacturing
 import mpbuilder.ordering.*
 import mpbuilder.pricing.*
 import mpbuilder.shared.*

@@ -6,7 +6,7 @@ import build.*
 /** Cross-compiled (JVM + JS) runtime composition shared by the servers and the static web demo. */
 object `package` extends Module {
 
-  /** Catalog & pricing bootstrap seed data ONLY (shared by the production server and the showcase). */
+  /** Catalog, pricing & manufacturing speed-policy bootstrap data ONLY (shared by every runtime, production included). */
   object seed extends Module {
     private def dir = moduleDir
     object jvm extends BackendJvmModule {
@@ -15,6 +15,7 @@ object `package` extends Module {
         modules.shared.jvm,
         modules.catalog.`01-c-core`.jvm,
         modules.pricing.`01-c-core`.jvm,
+        modules.manufacturing.`01-c-core`.jvm,
       )
     }
     object js extends BackendJsModule {
@@ -23,81 +24,99 @@ object `package` extends Module {
         modules.shared.js,
         modules.catalog.`01-c-core`.js,
         modules.pricing.`01-c-core`.js,
+        modules.manufacturing.`01-c-core`.js,
       )
     }
   }
 
-  /** Cross-context ACL adapters & temporary in-memory manufacturing wiring (shared by every runtime). */
-  object wiring extends Module {
+  /** Demo fixtures: customers, staff & customer logins, shop floor, delivery settings, orders, artworks and the
+    * offline company registry. Only demo runtimes (`showcase`, `apps.server.dev`) see it — never `apps.server.prod`.
+    */
+  object `demo-data` extends Module {
     private def dir = moduleDir
     object jvm extends BackendJvmModule {
       def baseDir = dir
       def moduleDeps = Seq(
         modules.shared.jvm,
-        seed.jvm,
         modules.customers.`01-c-core`.jvm,
         modules.identity.`01-c-core`.jvm,
         modules.manufacturing.`01-c-core`.jvm,
-        modules.notifications.`01-c-core`.jvm,
-        modules.pricing.`01-c-core`.jvm,
+        modules.ordering.`01-c-core`.jvm,
+        modules.artwork.`01-c-core`.jvm,
       )
     }
     object js extends BackendJsModule {
       def baseDir = dir
       def moduleDeps = Seq(
         modules.shared.js,
-        seed.js,
         modules.customers.`01-c-core`.js,
         modules.identity.`01-c-core`.js,
         modules.manufacturing.`01-c-core`.js,
-        modules.notifications.`01-c-core`.js,
-        modules.pricing.`01-c-core`.js,
+        modules.ordering.`01-c-core`.js,
+        modules.artwork.`01-c-core`.js,
       )
     }
   }
 
-  /** In-memory adapters, demo fixtures & the standalone showcase runtime (`SampleShowcaseRuntime`). */
+  /** `AppAssembly` (the ONE service graph over any `ContextAdapters`) + cross-context ACL adapters. */
+  object wiring extends Module {
+    private def dir = moduleDir
+    object jvm extends BackendJvmModule {
+      def baseDir = dir
+      def moduleDeps = Seq(
+        modules.storefront.`01-c-core`.jvm,
+        modules.backoffice.`01-c-core`.jvm,
+        modules.notifications.`02-i-events`.jvm,
+      )
+    }
+    object js extends BackendJsModule {
+      def baseDir = dir
+      def moduleDeps = Seq(
+        modules.storefront.`01-c-core`.js,
+        modules.backoffice.`01-c-core`.js,
+        modules.notifications.`02-i-events`.js,
+      )
+    }
+  }
+
+  /** In-memory runtime (`SampleShowcaseRuntime`) = `AppAssembly` over the `02-o-memory` adapters + `seed` + `demo-data`. */
   object showcase extends Module {
     private def dir = moduleDir
     object jvm extends BackendJvmModule {
       def baseDir = dir
       def moduleDeps = Seq(
-        modules.shared.jvm,
         seed.jvm,
+        `demo-data`.jvm,
         wiring.jvm,
-        modules.catalog.`01-c-core`.jvm,
-        modules.pricing.`01-c-core`.jvm,
-        modules.customers.`01-c-core`.jvm,
-        modules.identity.`01-c-core`.jvm,
-        modules.artwork.`01-c-core`.jvm,
-        modules.ordering.`01-c-core`.jvm,
-        modules.manufacturing.`01-c-core`.jvm,
+        modules.catalog.`02-o-memory`.jvm,
+        modules.pricing.`02-o-memory`.jvm,
+        modules.customers.`02-o-memory`.jvm,
+        modules.identity.`02-o-memory`.jvm,
+        modules.artwork.`02-o-memory`.jvm,
+        modules.ordering.`02-o-memory`.jvm,
+        modules.manufacturing.`02-o-memory`.jvm,
+        modules.design.`02-o-memory`.jvm,
+        modules.notifications.`02-o-memory`.jvm,
         modules.notifications.`02-o-templates`.jvm,
-        modules.notifications.`02-i-events`.jvm,
-        modules.storefront.`01-c-core`.jvm,
-        modules.backoffice.`01-c-core`.jvm,
-        modules.design.`01-c-core`.jvm,
       )
       object test extends CoreTests
     }
     object js extends BackendJsModule {
       def baseDir = dir
       def moduleDeps = Seq(
-        modules.shared.js,
         seed.js,
+        `demo-data`.js,
         wiring.js,
-        modules.catalog.`01-c-core`.js,
-        modules.pricing.`01-c-core`.js,
-        modules.customers.`01-c-core`.js,
-        modules.identity.`01-c-core`.js,
-        modules.artwork.`01-c-core`.js,
-        modules.ordering.`01-c-core`.js,
-        modules.manufacturing.`01-c-core`.js,
+        modules.catalog.`02-o-memory`.js,
+        modules.pricing.`02-o-memory`.js,
+        modules.customers.`02-o-memory`.js,
+        modules.identity.`02-o-memory`.js,
+        modules.artwork.`02-o-memory`.js,
+        modules.ordering.`02-o-memory`.js,
+        modules.manufacturing.`02-o-memory`.js,
+        modules.design.`02-o-memory`.js,
+        modules.notifications.`02-o-memory`.js,
         modules.notifications.`02-o-templates`.js,
-        modules.notifications.`02-i-events`.js,
-        modules.storefront.`01-c-core`.js,
-        modules.backoffice.`01-c-core`.js,
-        modules.design.`01-c-core`.js,
       )
     }
   }

@@ -47,8 +47,11 @@ object `package` extends Module {
     }
   }
 
+  /** In-memory outbox (the reference adapter of the PostgreSQL contract spec and the outbox of in-memory runtimes). */
+  object `02-o-memory` extends ContextMemoryModule(`01-c-core`)
+
   /** Outbound PostgreSQL persistence adapter (kyo-sql) for the `notifications` outbox. */
-  object `02-o-db` extends ContextDbModule(`01-c-core`.jvm, includeSampleInTests = false)
+  object `02-o-db` extends ContextDbModule(`01-c-core`.jvm, `02-o-memory`)
 
   /** Thin outbound email adapter translating `NotificationSender` calls onto `platform`'s `MailClient`. */
   object `02-o-email` extends BackendJvmModule {

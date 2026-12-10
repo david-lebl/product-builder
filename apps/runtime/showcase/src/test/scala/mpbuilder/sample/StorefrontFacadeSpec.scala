@@ -4,9 +4,10 @@ import mpbuilder.catalog.*
 import mpbuilder.catalog.sample.SampleCatalog
 import mpbuilder.customers.*
 import mpbuilder.identity.*
-import mpbuilder.identity.sample.{InMemoryOtpInbox, SampleIdentity}
+import mpbuilder.identity.demo.SampleIdentity
+import mpbuilder.identity.memory.InMemoryOtpInbox
 import mpbuilder.ordering.*
-import mpbuilder.ordering.sample.SampleDeliveryCatalog
+import mpbuilder.ordering.demo.SampleDeliveryCatalog
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
 import kyo.*

@@ -3,7 +3,7 @@ package mpbuilder.ui.storefront
 import kyo.*
 import mpbuilder.catalog.*
 import mpbuilder.identity.*
-import mpbuilder.identity.sample.InMemoryOtpInbox
+import mpbuilder.identity.memory.InMemoryOtpInbox
 import mpbuilder.ordering.*
 import mpbuilder.sample.{SampleShowcaseRuntime, ShowcaseRuntime}
 import mpbuilder.shared.*

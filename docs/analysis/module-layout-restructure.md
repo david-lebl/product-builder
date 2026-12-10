@@ -1,8 +1,8 @@
 # Module Layout Restructure — `platform/` · `modules/` · `ui/` · `apps/`
 
 Status: **in progress** — measured 2026-12-09 on `refactor/restructure-module-layout` @ `f20f22a7`; PR 1 (mechanical
-move), `BackofficeClient` deletion, the `ui-core` split and the entrypoint split (one web bundle per app × mode,
-measured 2026-12-10 in §2) done. Follows up [storefront-js-bundle-size.md](storefront-js-bundle-size.md) (its PR 2 & PR 3 are folded in here).
+move), `BackofficeClient` deletion, the `ui-core` split, the entrypoint split (one web bundle per app × mode,
+measured 2026-12-10 in §2) and PR 5 (`02-o-memory`, `demo-data`, `AppAssembly`) done. Follows up [storefront-js-bundle-size.md](storefront-js-bundle-size.md) (its PR 2 & PR 3 are folded in here).
 
 ### Decisions (2026-12-09)
 
@@ -402,7 +402,7 @@ Each step keeps `./mill __.compile __.test` green and EN/CS complete.
 | 2 | **Entrypoint split**: `apps/web/{demo,demo-calculator,storefront,backoffice,calculator,studio}`, boot code moved into `ui/*`, remove every `apiBaseUrl match`, same-origin default, `site` / `site-prod`, `Dockerfile.web`, drop the `/admin/` demo — **done** (stacked PR "one web bundle per app × mode (4/6)", measured in §2) | **all of §2** | medium (deploy pipeline) |
 | 3 | **Delete `BackofficeClient`**, make `ui/http-client` independent of the apps — **done** | none (–560 lines) | low |
 | 4 | **Split `ui-core`** into `kit / shared / configurator / storefront / calculator`, split `AppTheme` and `Translations` — **done** (stacked PR "split ui/core (3/6)") | none (compile time, graph) | medium (CSS & i18n keys) |
-| 5 | **Backend runtime**: `02-o-memory` per context, `demo-data`, `AppAssembly`, merge capacity bridges, move facade specs | none on prod; small on the demo | medium |
+| 5 | **Backend runtime**: `02-o-memory` per context, `demo-data`, `AppAssembly`, merge capacity bridges, move facade specs. **Done** (`refactor/memory-adapters-app-assembly`, see [changelog](../changelog/2026-12-09-memory-adapters-app-assembly.md)) | none on prod; small on the demo | medium |
 | 6 | **BFF contract split** (`01-c-api` / `01-c-core`) + `verifyDeps` CI check | none; enforces rules 4–7 | low |
 | 7 | **Codec footprint** investigation (§9.1) | likely the largest remaining win | unknown |
 

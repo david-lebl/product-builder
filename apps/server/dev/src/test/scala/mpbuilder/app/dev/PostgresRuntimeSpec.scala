@@ -5,12 +5,12 @@ import mpbuilder.artwork.{ArtworkStoragePolicy, FileUpload, UploadPurpose}
 import mpbuilder.backoffice.*
 import mpbuilder.catalog.*
 import mpbuilder.catalog.sample.SampleCatalog
-import mpbuilder.customers.sample.SampleCompanyRegistry
+import mpbuilder.customers.demo.SampleCompanyRegistry
 import mpbuilder.identity.{SessionSubject, SessionToken}
-import mpbuilder.identity.sample.SampleIdentity
+import mpbuilder.identity.demo.SampleIdentity
 import mpbuilder.notifications.{DeliveryStatus, NotificationChannel, NotificationKind}
 import mpbuilder.ordering.*
-import mpbuilder.ordering.sample.SampleDeliveryCatalog
+import mpbuilder.ordering.demo.SampleDeliveryCatalog
 import mpbuilder.platform.PostgresTestSupport
 import mpbuilder.platform.blob.LocalFileBlobStorage
 import mpbuilder.platform.db.{Database, DbConfig}

@@ -34,6 +34,12 @@ private[pricing] trait CostSheetRepository:
     Effects.traverse(Currency.values.toList)(findActive).map(_.flatten)
   def save(sheet: ProductionCostSheet): Unit < Async = Kyo.unit
 
-/** Outbound ACL port for shop-floor load (implemented by `pricing/02-o-acl-manufacturing`). */
+/** Outbound ACL port for shop-floor load (fed by the composition root, e.g. from `ManufacturingService`). */
 private[pricing] trait ShopCapacityPort:
   def currentPricingContext: DynamicPricingContext < Async
+
+private[pricing] object ShopCapacityPort:
+  /** Capacity port re-evaluating `fetch` (any cross-context `DynamicPricingContext` supplier) on every quote. */
+  def fetching(fetch: => DynamicPricingContext < Async): ShopCapacityPort =
+    new ShopCapacityPort:
+      override def currentPricingContext: DynamicPricingContext < Async = fetch

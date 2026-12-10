@@ -1,36 +1,32 @@
 package mpbuilder.app
 
 import kyo.*
-import mpbuilder.artwork.{ArtworkService, ArtworkStoragePolicy}
+import mpbuilder.artwork.ArtworkStoragePolicy
 import mpbuilder.artwork.db.ArtworkDb
-import mpbuilder.backoffice.BackofficeFacade
 import mpbuilder.catalog.db.CatalogDb
 import mpbuilder.catalog.sample.{SampleCatalog, SampleRules}
 import mpbuilder.customers.CompanyRegistry
 import mpbuilder.customers.ares.AresCompanyRegistry
 import mpbuilder.customers.db.CustomersDb
-import mpbuilder.design.{DesignProductionService, DesignService}
 import mpbuilder.design.db.DesignDb
 import mpbuilder.design.pdf.ProductionPdfRenderer
-import mpbuilder.identity.IdentityService
 import mpbuilder.identity.db.IdentityDb
-import mpbuilder.identity.wiring.IdentityWiring
-import mpbuilder.manufacturing.inmemory.InMemoryManufacturing
-import mpbuilder.notifications.{NotificationRenderer, NotificationSender, NotificationService}
+import mpbuilder.notifications.{NotificationRenderer, NotificationSender}
 import mpbuilder.notifications.db.NotificationsDb
-import mpbuilder.notifications.events.{CustomerNotificationHandler, DispatchMode}
+import mpbuilder.notifications.events.DispatchMode
 import mpbuilder.notifications.templates.{BrandingSettings, EmailNotificationRenderer}
 import mpbuilder.ordering.db.OrderingDb
 import mpbuilder.platform.db.*
 import mpbuilder.platform.mail.SmtpClient
 import mpbuilder.platform.pdf.PdfRendererConfig
-import mpbuilder.pricing.adapters.ManufacturingCapacityBridge
 import mpbuilder.pricing.db.PricingDb
 import mpbuilder.pricing.sample.{SampleAgreements, SampleCostSheets, SamplePricelist, SamplePromoCodes}
 import mpbuilder.shared.*
-import mpbuilder.storefront.StorefrontFacade
+import mpbuilder.wiring.{AppAssembly, AppServices}
 
-/** PostgreSQL service assembly and catalog/pricing bootstrap seeder (shared by prod and dev-postgres). */
+/** PostgreSQL runtime (`AppAssembly` over `PostgresAdapters`) and catalog/pricing bootstrap seeder (shared by prod and
+  * dev-postgres).
+  */
 object PostgresRuntime:
 
   /** Every context's migration set (manufacturing stays in-memory until its own `02-o-db` chapter). */
@@ -45,19 +41,28 @@ object PostgresRuntime:
     NotificationsDb.migrations
   )
 
-  /** Every PostgreSQL-backed service of the platform. */
-  final case class PostgresServices(
-      db: Database,
-      eventBus: EventBus,
-      blobs: BlobStorage,
-      identity: IdentityService,
-      artwork: ArtworkService,
-      designs: DesignService,
-      production: DesignProductionService,
-      notifications: NotificationService,
-      storefront: StorefrontFacade,
-      backoffice: BackofficeFacade
-  ):
+  /** The assembled platform over PostgreSQL, plus the database it runs on. */
+  final case class PostgresServices(db: Database, app: AppServices):
+    export app.{
+      eventBus,
+      catalog,
+      pricing,
+      customers,
+      identity,
+      artwork,
+      carts,
+      checkoutOptions,
+      orders,
+      manufacturing,
+      designs,
+      production,
+      notifications,
+      blobs,
+      idSequence,
+      storefront,
+      backoffice
+    }
+
     def toAppRuntime: AppRuntime =
       AppRuntime(
         storefront = storefront,
@@ -74,6 +79,9 @@ object PostgresRuntime:
           }
       )
 
+  /** [[AppAssembly]] over the [[PostgresAdapters]]: customer notifications are only enqueued by the event handlers;
+    * `AppServer.run` runs the dispatcher that sends (and retries) them in the background.
+    */
   def services(
       db: Database,
       blobs: BlobStorage,
@@ -82,67 +90,19 @@ object PostgresRuntime:
       notificationRenderer: NotificationRenderer = new EmailNotificationRenderer(BrandingSettings()),
       notificationSender: NotificationSender = NotificationSender.logging,
       pdfConfig: PdfRendererConfig = PdfRendererConfig()
-  )(using Frame): PostgresServices < Sync =
-    for
-      bus           <- EventBus.init
-      manufacturing <- InMemoryManufacturing.service(bus)
-      ordering      = OrderingDb.services(db, bus)
-      notifications = NotificationsDb.service(db, notificationRenderer, notificationSender)
-      // Handlers only enqueue; `AppServer.run` runs the dispatcher that sends (and retries) in the background.
-      _ <- CustomerNotificationHandler
-        .register(bus, notifications, ordering.orders, ordering.checkoutOptions, DispatchMode.Background)
-        .orPanic
-      catalog <- CatalogDb.service(db)
-      pricing <- PricingDb.service(
-        db,
-        bus,
-        manufacturing.currentCapacity.map(ManufacturingCapacityBridge.toDynamicPricingContext(_))
+  )(using Frame): PostgresServices < Async =
+    AppAssembly
+      .assemble(
+        adapters = new PostgresAdapters(db),
+        blobs = blobs,
+        storagePolicy = storagePolicy,
+        pdfRenderer = new ProductionPdfRenderer(blobs, pdfConfig),
+        companyRegistry = companyRegistry,
+        notificationRenderer = notificationRenderer,
+        notificationSender = notificationSender,
+        notificationDispatch = DispatchMode.Background
       )
-    yield
-      val customers = CustomersDb.service(db, bus)
-      // Bytes travel through the API (no store-issued presigned uploads yet).
-      val artwork  = ArtworkDb.service(db, bus, blobs, storagePolicy, directUploads = None)
-      val design   = DesignDb.services(db, blobs, Some(bus), renderer = new ProductionPdfRenderer(blobs, pdfConfig))
-      val identity = IdentityWiring.postgres(db, customers, bus, notificationRenderer, notificationSender)
-      val ids      = new PostgresIdSequence(db)
-      PostgresServices(
-        db,
-        bus,
-        blobs,
-        identity,
-        artwork,
-        design.designs,
-        design.production,
-        notifications,
-        StorefrontFacade.make(
-          catalog,
-          pricing,
-          customers,
-          identity,
-          artwork,
-          ordering.carts,
-          ordering.checkoutOptions,
-          ordering.orders,
-          manufacturing,
-          design.designs,
-          design.production,
-          ids,
-          companyRegistry
-        ),
-        BackofficeFacade.make(
-          catalog,
-          pricing,
-          customers,
-          identity,
-          ordering.orders,
-          ordering.checkoutOptions,
-          artwork,
-          design.designs,
-          design.production,
-          ids,
-          companyRegistry
-        )
-      )
+      .map(PostgresServices(db, _))
 
   /** Production bootstrap seeder: populates ONLY product catalog and pricing when empty (idempotent).
     * Never seeds demo users, staff accounts, customers, orders, or artwork.

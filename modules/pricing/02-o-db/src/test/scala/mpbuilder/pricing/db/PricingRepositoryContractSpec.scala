@@ -5,6 +5,7 @@ import core.*
 import kyo.*
 import kyo.test.*
 import mpbuilder.platform.PostgresTestSupport
+import mpbuilder.pricing.memory.PricingMemory
 import mpbuilder.pricing.sample.*
 import mpbuilder.shared.*
 
@@ -21,10 +22,10 @@ class PricingRepositoryContractSpec extends Test[Any]:
 
   private def inMemory: Fresh =
     for
-      pl <- PricingSampleWiring.pricelistRepository(Map.empty)
-      ag <- PricingSampleWiring.agreementRepository(Nil)
-      pc <- PricingSampleWiring.promoRepository(Nil)
-      cs <- PricingSampleWiring.costSheetRepository(Map.empty)
+      pl <- PricingMemory.pricelistRepository()
+      ag <- PricingMemory.agreementRepository()
+      pc <- PricingMemory.promoRepository()
+      cs <- PricingMemory.costSheetRepository()
     yield Repos(pl, ag, pc, cs)
 
   private def postgres: Fresh =

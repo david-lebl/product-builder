@@ -49,7 +49,7 @@ So notifications become their own context with the usual layout:
 | `modules/notifications/02-i-events` (JVM + JS) | **inbound** adapter: subscribes to ordering & artwork events and turns them into notifications (the ACL — the only place that knows both sides) |
 | `modules/notifications/02-o-db` (JVM) | PostgreSQL outbox (`notifications.notifications`) |
 | `modules/notifications/02-o-smtp` (JVM) | real delivery over SMTP (Jakarta Mail / Angus) |
-| `apps/runtime/showcase` | in-memory outbox, recording sender, wiring into `SampleShowcaseRuntime` |
+| `modules/notifications/02-o-memory` (JVM + JS) | in-memory outbox (`NotificationsMemory`); the handler is registered once, by `AppAssembly` (`apps/runtime/wiring`): inline dispatch in memory runtimes, background in Postgres |
 
 The core depends only on `shared` — like every other core it does not know orders or artwork exist.
 
