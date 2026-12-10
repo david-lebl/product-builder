@@ -69,7 +69,7 @@ How-to guides for developers working with the codebase.
 
 | Document | Description |
 |----------|-------------|
-| [ui-guide.md](ui-guide.md) | Build, run, and test instructions (Mill) |
+| [ui-guide.md](ui-guide.md) | Build, run, and test instructions (Mill), Laminar UI architecture (Ref, render, Loaders, CSS strings, jsdom tests) |
 | [../HOW_TO_RUN.md](../HOW_TO_RUN.md) | Local development script (`scripts/dev.scala`) for frontend, backend, and PostgreSQL combinations |
 | [ui-design-system.md](ui-design-system.md) | UI design system — theme tokens, light/dark/system mode, icons, shared controls, responsive rules |
 | [running-the-platform.md](running-the-platform.md) | How to run the API server (dev `MemoryMain` / `DevPostgresMain`, prod `ProdMain`), env-var configuration, demo logins, pointing the SPAs/calculator at it, server options, and tests |
@@ -99,6 +99,7 @@ Session-by-session work logs documenting what was done, decisions made, and issu
 
 | Document | Description |
 |----------|-------------|
+| [changelog/2026-12-10-frontend-to-laminar.md](changelog/2026-12-10-frontend-to-laminar.md) | Refactoring — frontend rewritten from Kyo UI to Laminar 17 (Airstream state, Kyo-effect bridge, CSS strings per library), Scala.js-only `ui.*` modules + new `ui/ports`, UI tests on Node + jsdom |
 | [changelog/2026-12-10-bff-api-split-dep-guard.md](changelog/2026-12-10-bff-api-split-dep-guard.md) | Refactoring — BFF contracts split into `01-c-api` (facade trait + models) and `01-c-core` (`*FacadeLive`), consumers see only the contract; `./mill verifyDeps` module-graph guard in CI |
 | [changelog/2026-12-09-memory-adapters-app-assembly.md](changelog/2026-12-09-memory-adapters-app-assembly.md) | Refactoring — per-context `02-o-memory` adapters, `apps/runtime/demo-data`, one `AppAssembly` over `ContextAdapters` (memory & Postgres), merged capacity bridge |
 | [changelog/2026-12-08-guest-order-link.md](changelog/2026-12-08-guest-order-link.md) | Feature — guest orders followed through a private per-order link: `OrderAccessKey`, `OrderAccess` facade API, `/order-link` routes, e-mail links, `#/order/<key>` page |

@@ -1,6 +1,9 @@
 package mpbuilder.ui.kit.task
 
-import kyo.*
+import com.raquo.laminar.api.L.{*, given}
+import kyo.{Signal as _, Var as _, *}
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import kyo.test.*
 
 class LoadersSpec extends Test[Any]:
@@ -9,7 +12,7 @@ class LoadersSpec extends Test[Any]:
     "latest loads the current key and settled waits for the load" in {
       for
         loaders <- Loaders.init
-        key     <- Signal.initRef(1)
+        key     <- Ref.init(1)
         out     <- AtomicRef.init(List.empty[Int])
         _       <- loaders.latest(key)(k => Async.sleep(20.millis).andThen(out.updateAndGet(k :: _).unit))
         _       <- loaders.settled
@@ -25,7 +28,7 @@ class LoadersSpec extends Test[Any]:
     "a key change interrupts the load still in flight, so its result is never published" in {
       for
         loaders <- Loaders.init
-        key     <- Signal.initRef("stale")
+        key     <- Ref.init("stale")
         gate    <- Latch.init(1)
         started <- Latch.init(1)
         out     <- AtomicRef.init(List.empty[String])
@@ -45,7 +48,7 @@ class LoadersSpec extends Test[Any]:
     "loads die with the Scope that started them" in {
       for
         loaders <- Loaders.init
-        key     <- Signal.initRef(1)
+        key     <- Ref.init(1)
         started <- Latch.init(1)
         out     <- AtomicRef.init(0)
         _       <- Scope.run {
@@ -62,8 +65,8 @@ class LoadersSpec extends Test[Any]:
     "work observed inside a value's Scope stops when that value is superseded" in {
       for
         loaders <- Loaders.init
-        outer   <- Signal.initRef("a")
-        inner   <- Signal.initRef(0)
+        outer   <- Ref.init("a")
+        inner   <- Ref.init(0)
         seen    <- AtomicRef.init(List.empty[String])
         _       <- loaders.observe(outer) { o =>
           loaders.latest(inner)(i => seen.updateAndGet(s"$o$i" :: _).unit)
@@ -82,7 +85,7 @@ class LoadersSpec extends Test[Any]:
     "a failing load is logged and the next value still loads" in {
       for
         loaders <- Loaders.init
-        key     <- Signal.initRef(0)
+        key     <- Ref.init(0)
         out     <- AtomicRef.init(0)
         _       <- loaders.latest(key) { k =>
           if k == 0 then Sync.defer(throw new RuntimeException("boom")) else out.set(k)

@@ -1,8 +1,10 @@
 package mpbuilder.ui.storefront
 
-import kyo.*
-import kyo.UI.*
-import kyo.Style.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import kyo.{Signal as _, Var as _, *}
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
 import mpbuilder.ui.shared.components.CommonComponents.*
@@ -16,8 +18,8 @@ object CatalogView:
 
   def render(state: StorefrontState, designStudioHref: Option[String] = None): UI < Async =
     for
-      searchRef <- Signal.initRef("")
-      groupRef  <- Signal.initRef[Option[CatalogGroup]](None)
+      searchRef <- Ref.init("")
+      groupRef  <- Ref.init[Option[CatalogGroup]](None)
     yield
       val combined =
         searchRef
@@ -37,151 +39,174 @@ object CatalogView:
         listings.filter(l => groupOpt.forall(_ == l.group) && matches(catalog, l, q, lang))
 
       def heroFeature(icon: Icon, key: String): UI =
-        span.style(
-          Style.row
-            .align(Alignment.center)
-            .gap(7.px)
-            .padding(6.px, 12.px)
-            .rounded(999.px)
-            .bg(Color.rgba(255, 255, 255, 0.12))
-            .border(1.px, Color.rgba(255, 255, 255, 0.22))
-            .color(Color.white)
-            .fontSize(13.px)
-            .fontWeight(FontWeight.w600)
-        )(Icons(icon, 15), span(state.i18n.t(key)))
+        span(
+          flexDirection.row,
+          alignItems      := "center",
+          gap             := "7px",
+          padding         := "6px 12px",
+          borderRadius    := "999px",
+          backgroundColor := "rgba(255, 255, 255, 0.12)",
+          border          := s"1px solid rgba(255, 255, 255, 0.22)",
+          color           := "#FFFFFF",
+          fontSize        := "13px",
+          fontWeight      := ("600"),
+          Icons(icon, 15),
+          span(state.i18n.t(key))
+        )
 
-      div.style(Style.column.gap(28.px).width(100.pct))(
-        // Hero Banner
-        section.cssClass("mp-hero")(
-          span(state.i18n.t("catalog-hero-badge")).style(
-            Style.row
-              .align(Alignment.center)
-              .alignSelf(Alignment.start)
-              .padding(5.px, 12.px)
-              .rounded(999.px)
-              .bg(Color.rgba(255, 255, 255, 0.16))
-              .border(1.px, Color.rgba(255, 255, 255, 0.24))
-              .color(Color.white)
-              .fontSize(12.px)
-              .fontWeight(FontWeight.w700)
-              .letterSpacing(0.4.px)
+      div(
+        flexDirection.column,
+        gap   := "28px",
+        width := "100%", // Hero Banner
+        sectionTag(
+          cls := "mp-hero",
+          span(
+            flexDirection.row,
+            alignItems      := "center",
+            alignSelf       := "flex-start",
+            padding         := "5px 12px",
+            borderRadius    := "999px",
+            backgroundColor := "rgba(255, 255, 255, 0.16)",
+            border          := s"1px solid rgba(255, 255, 255, 0.24)",
+            color           := "#FFFFFF",
+            fontSize        := "12px",
+            fontWeight      := ("700"),
+            letterSpacing   := "0.4px",
+            state.i18n.t("catalog-hero-badge")
           ),
-          h1(state.i18n.t("catalog-hero-title")).cssClass("mp-hero-title").style(Style.margin(0.px).maxWidth(760.px)),
-          p(state.i18n.t("catalog-hero-subtitle")).style(
-            Style
-              .fontSize(16.px)
-              .lineHeight(1.65)
-              .color(Color.rgba(255, 255, 255, 0.88))
-              .maxWidth(660.px)
-              .margin(0.px)
+          h1(cls := "mp-hero-title", margin := "0px", maxWidth := "760px", state.i18n.t("catalog-hero-title")),
+          p(
+            fontSize   := "16px",
+            lineHeight := "1.65",
+            color      := "rgba(255, 255, 255, 0.88)",
+            maxWidth   := "660px",
+            margin     := "0px",
+            state.i18n.t("catalog-hero-subtitle")
           ),
-          div.style(Style.row.flexWrap(FlexWrap.wrap).gap(10.px).margin(8.px, 0.px, 0.px, 0.px))(
-            button
-              .cssClass("mp-btn")
-              .style(
-                Style
-                  .bg(Color.white)
-                  .color(brandDeep)
-                  .padding(12.px, 20.px)
-                  .rounded(12.px)
-                  .fontWeight(FontWeight.w700)
-                  .shadow(0.px, 8.px, 20.px, (-6).px, Color.rgba(15, 23, 42, 0.35))
-                  .hover(Style.bg(Color.hex("#EEF2FF").getOrElse(Color.white)))
-              )
-              .onClick(state.openBuilder())(
-                Icons(Icon.Wand, 17),
-                span(state.i18n.t("catalog-hero-cta")),
-                Icons(Icon.ArrowRight, 16)
-              ),
-            designStudioHref match
+          div(
+            flexDirection.row,
+            flexWrap := "wrap",
+            gap      := "10px",
+            margin   := "8px 0px 0px 0px",
+            button(
+              cls             := "mp-btn",
+              backgroundColor := "#FFFFFF",
+              color           := brandDeep,
+              padding         := "12px 20px",
+              borderRadius    := "12px",
+              fontWeight      := ("700"),
+              boxShadow       := s"0px 8px 20px -6px rgba(15, 23, 42, 0.35)",
+              cls             := "mp-hero-cta",
+              onClick.run(state.openBuilder()),
+              Icons(Icon.Wand, 17),
+              span(state.i18n.t("catalog-hero-cta")),
+              Icons(Icon.ArrowRight, 16)
+            ),
+            (designStudioHref match
               case Some(href) =>
-                a.cssClass("mp-btn")
-                  .style(
-                    Style
-                      .bg(Color.rgba(255, 255, 255, 0.12))
-                      .color(Color.white)
-                      .padding(12.px, 20.px)
-                      .rounded(12.px)
-                      .fontWeight(FontWeight.w700)
-                      .border(1.px, Color.rgba(255, 255, 255, 0.32))
-                      .hover(Style.bg(Color.rgba(255, 255, 255, 0.2)))
-                  )
-                  .href(UI.Href.Path(href))(Icons(Icon.Palette, 17), span(state.i18n.t("catalog-hero-studio-cta")))
+                a(
+                  cls             := "mp-btn",
+                  backgroundColor := "rgba(255, 255, 255, 0.12)",
+                  color           := "#FFFFFF",
+                  padding         := "12px 20px",
+                  borderRadius    := "12px",
+                  fontWeight      := ("700"),
+                  border          := s"1px solid rgba(255, 255, 255, 0.32)",
+                  cls             := "mp-hero-studio-cta",
+                  L.href.bind(href),
+                  Icons(Icon.Palette, 17),
+                  span(state.i18n.t("catalog-hero-studio-cta"))
+                )
               case None => UI.empty
+            )
           ),
-          div.style(Style.row.flexWrap(FlexWrap.wrap).gap(8.px).margin(6.px, 0.px, 0.px, 0.px))(
+          div(
+            flexDirection.row,
+            flexWrap := "wrap",
+            gap      := "8px",
+            margin   := "6px 0px 0px 0px",
             heroFeature(Icon.Zap, "catalog-hero-feat-pricing"),
             heroFeature(Icon.Layers, "catalog-hero-feat-imposition"),
             heroFeature(Icon.Percent, "catalog-hero-feat-b2b"),
             if designStudioHref.isDefined then heroFeature(Icon.Palette, "catalog-hero-feat-studio") else UI.empty
           )
-        ),
-
-        // Search & Group Filter Bar
-        div.style(Style.column.gap(14.px))(
-          div.style(
-            Style.row.flexWrap(FlexWrap.wrap).gap(12.px).align(Alignment.center).justify(Justification.spaceBetween)
-          )(
-            div
-              .cssClass("mp-search")
-              .style(Style.maxWidth(440.px).flexGrow(1.0).flexBasis(300.px))(
-                span.cssClass("mp-search-icon")(Icons(Icon.Search, 17)),
-                state.i18n.t("catalog-search-placeholder").render { ph =>
-                  searchInput
-                    .cssClass("mp-input mp-search-input")
-                    .aria("label", ph)
-                    .value(searchRef)
-                    .placeholder(ph)
-                }
-              ),
+        ), // Search & Group Filter Bar
+        div(
+          flexDirection.column,
+          gap := "14px",
+          div(
+            flexDirection.row,
+            flexWrap       := "wrap",
+            gap            := "12px",
+            alignItems     := "center",
+            justifyContent := "space-between",
+            div(
+              cls       := "mp-search",
+              maxWidth  := "440px",
+              flexGrow  := "1",
+              flexBasis := "300px",
+              span(cls := "mp-search-icon", Icons(Icon.Search, 17)),
+              state.i18n.t("catalog-search-placeholder").render { ph =>
+                input(
+                  tpe        := "search",
+                  cls        := "mp-input mp-search-input",
+                  aria.label := ph,
+                  bindValue(searchRef),
+                  placeholder.bind(ph)
+                )
+              }
+            ),
             combined.render { case ((((query, groupOpt), catalog), listings), lang) =>
               val n = filteredListings(catalog, listings, query, groupOpt, lang).size
-              span(state.i18n.t("catalog-results-count", Dict("count" -> n.toString)))
-                .style(smallText.fontWeight(FontWeight.w600))
+              span(
+                cls        := "mp-small",
+                fontWeight := ("600"),
+                state.i18n.t("catalog-results-count", Map("count" -> n.toString))
+              )
             }
           ),
           groupRef.combineLatest(state.listingsRef).combineLatest(state.i18n.language).render {
             case ((activeGroup, listings), lang) =>
               def countFor(g: Option[CatalogGroup]): Int = listings.count(l => g.forall(_ == l.group))
               def pillCount(n: Int, active: Boolean): UI =
-                span(n.toString).style(
-                  Style
-                    .padding(1.px, 7.px)
-                    .rounded(999.px)
-                    .fontSize(11.px)
-                    .fontWeight(FontWeight.w700)
-                    .bg(if active then Color.rgba(255, 255, 255, 0.22) else surfaceAlt)
-                    .color(if active then Color.white else inkMuted)
+                span(
+                  padding         := "1px 7px",
+                  borderRadius    := "999px",
+                  fontSize        := "11px",
+                  fontWeight      := ("700"),
+                  backgroundColor := (if active then "rgba(255, 255, 255, 0.22)" else surfaceAlt),
+                  color           := (if active then "#FFFFFF" else inkMuted),
+                  n.toString
                 )
-              div
-                .style(Style.row.flexWrap(FlexWrap.wrap).gap(8.px))
-                .role("group")(
-                  button
-                    .cssClass(if activeGroup.isEmpty then "mp-pill-active" else "mp-pill")
-                    .aria("pressed", activeGroup.isEmpty.toString)
-                    .onClick(groupRef.set(None))(
-                      Icons(Icon.Grid, 14),
-                      span(state.i18n.t("catalog-filter-all")),
-                      pillCount(countFor(None), activeGroup.isEmpty)
-                    ),
-                  UI.fragment(
-                    CatalogGroup.values.toList.map { grp =>
-                      val isSel = activeGroup.contains(grp)
-                      button
-                        .cssClass(if isSel then "mp-pill-active" else "mp-pill")
-                        .aria("pressed", isSel.toString)
-                        .onClick(groupRef.set(Some(grp)))(
-                          Icons(groupGlyph(grp), 14),
-                          span(catalogGroupLabel(grp, lang)),
-                          pillCount(countFor(Some(grp)), isSel)
-                        )
-                    }*
-                  )
+              div(
+                flexDirection.row,
+                flexWrap := "wrap",
+                gap      := "8px",
+                role     := "group",
+                button(
+                  cls          := (if activeGroup.isEmpty then "mp-pill-active" else "mp-pill"),
+                  aria.pressed := activeGroup.isEmpty.toString,
+                  onClick.run(groupRef.set(None)),
+                  Icons(Icon.Grid, 14),
+                  span(state.i18n.t("catalog-filter-all")),
+                  pillCount(countFor(None), activeGroup.isEmpty)
+                ),
+                UI.fragment(
+                  CatalogGroup.values.toList.map { grp =>
+                    val isSel = activeGroup.contains(grp)
+                    button(
+                      cls          := (if isSel then "mp-pill-active" else "mp-pill"),
+                      aria.pressed := isSel.toString,
+                      onClick.run(groupRef.set(Some(grp))),
+                      Icons(groupGlyph(grp), 14),
+                      span(catalogGroupLabel(grp, lang)),
+                      pillCount(countFor(Some(grp)), isSel)
+                    )
+                  }*
                 )
+              )
           }
-        ),
-
-        // Product Card Grid
+        ), // Product Card Grid
         combined.render { case ((((query, groupOpt), catalog), listings), lang) =>
           val filtered = filteredListings(catalog, listings, query, groupOpt, lang)
 
@@ -190,15 +215,16 @@ object CatalogView:
               Icon.Search,
               span(state.i18n.t("catalog-empty-title")),
               span(state.i18n.t("catalog-empty-desc")),
-              button
-                .cssClass("mp-btn mp-btn-secondary")
-                .onClick(searchRef.set("").andThen(groupRef.set(None)))(
-                  Icons(Icon.Refresh, 15),
-                  span(state.i18n.t("catalog-clear-filters"))
-                )
+              button(
+                cls := "mp-btn mp-btn-secondary",
+                onClick.run(searchRef.set("").andThen(groupRef.set(None))),
+                Icons(Icon.Refresh, 15),
+                span(state.i18n.t("catalog-clear-filters"))
+              )
             )
           else
-            div.cssClass("mp-card-grid")(
+            div(
+              cls := "mp-card-grid",
               filtered.map { listing =>
                 val catOpt         = catalog.categories.get(listing.categoryId)
                 val title          = catOpt.map(_.name(lang)).getOrElse(listing.categoryId.value)
@@ -207,121 +233,126 @@ object CatalogView:
                 val (accent, soft) = groupAccent(listing.group)
 
                 val groupBadgeStyle =
-                  Style
-                    .padding(4.px, 10.px)
-                    .rounded(999.px)
-                    .bg(surface)
-                    .border(1.px, Palette.border)
-                    .color(accent)
-                    .fontSize(12.px)
-                    .fontWeight(FontWeight.w700)
-                    .zIndex(1)
+                  UI.fragment(
+                    padding         := "4px 10px",
+                    borderRadius    := "999px",
+                    backgroundColor := surface,
+                    border          := s"1px solid ${Palette.borderDefault}",
+                    color           := accent,
+                    fontSize        := "12px",
+                    fontWeight      := ("700"),
+                    zIndex          := "1"
+                  )
 
                 val visualHeader = listing.imageUrl match
                   case Some(url) =>
-                    div
-                      .cssClass("mp-product-visual mp-product-visual-img")(
-                        img(UI.ImgSrc.Path(url), title).cssClass("mp-product-img"),
-                        span(catalogGroupLabel(listing.group, lang)).style(
-                          groupBadgeStyle
-                            .position(Position.absolute)
-                            .top(12.px)
-                            .right(12.px)
-                            .shadow(0.px, 2.px, 8.px, (-2).px, shadowMedium)
-                        )
+                    div(
+                      cls := "mp-product-visual mp-product-visual-img",
+                      img(src := url, alt := title, cls := "mp-product-img"),
+                      span(
+                        groupBadgeStyle,
+                        position  := "absolute",
+                        top       := "12px",
+                        right     := "12px",
+                        boxShadow := s"0px 2px 8px -2px ${shadowMedium}",
+                        catalogGroupLabel(listing.group, lang)
                       )
+                    )
                   case None =>
-                    div
-                      .cssClass("mp-product-visual")
-                      .style(
-                        Style
-                          .bgGradient(GradientDirection.toBottomRight, (soft, 0.pct), (surface, 100.pct))
-                          .color(accent)
-                      )(
-                        div
-                          .cssClass("mp-product-glyph")
-                          .style(Style.color(accent))(Icons(groupGlyph(listing.group), 26, 1.8)),
-                        span(catalogGroupLabel(listing.group, lang)).style(
-                          groupBadgeStyle
-                            .position(Position.relative)
-                        )
-                      )
+                    div(
+                      cls        := "mp-product-visual",
+                      background := s"linear-gradient(to bottom right, ${soft} 0%, ${surface} 100%)",
+                      color      := accent,
+                      div(cls := "mp-product-glyph", color := accent, Icons(groupGlyph(listing.group), 26, 1.8)),
+                      span(groupBadgeStyle, position := "relative", catalogGroupLabel(listing.group, lang))
+                    )
 
                 // Whole card opens the product detail page; the inner buttons stop propagation so
                 // "Details" doesn't navigate twice and "Configure" isn't overridden by the card click.
-                div
-                  .cssClass("mp-card-product")
-                  .data("mp-product-card", listing.categoryId.value)
-                  .onClick(state.openProductDetail(listing.categoryId))(
-                    visualHeader,
-                    div.cssClass("mp-product-body")(
-                      h3(title).style(
-                        Style
-                          .margin(0.px)
-                          .fontSize(17.px)
-                          .fontWeight(FontWeight.w700)
-                          .letterSpacing((-0.2).px)
-                          .color(ink)
-                      ),
-                      p(listing.tagline(lang)).style(mutedText.margin(0.px).flexGrow(1.0)),
-                      div.style(Style.row.flexWrap(FlexWrap.wrap).gap(6.px))(
-                        if presetCount > 0 then
-                          span.cssClass("mp-chip")(
-                            Icons(Icon.Sparkles, 13),
-                            span(
-                              state.i18n.t(
-                                pluralKey("catalog-presets", presetCount, lang),
-                                Dict("count" -> presetCount.toString)
-                              )
+                div(
+                  cls                         := "mp-card-product",
+                  dataAttr("mp-product-card") := listing.categoryId.value,
+                  onClick.run(state.openProductDetail(listing.categoryId)),
+                  visualHeader,
+                  div(
+                    cls := "mp-product-body",
+                    h3(
+                      margin        := "0px",
+                      fontSize      := "17px",
+                      fontWeight    := ("700"),
+                      letterSpacing := "-0.2px",
+                      color         := ink,
+                      title
+                    ),
+                    p(cls := "mp-muted", margin := "0px", flexGrow := "1", listing.tagline(lang)),
+                    div(
+                      flexDirection.row,
+                      flexWrap := "wrap",
+                      gap      := "6px",
+                      if presetCount > 0 then
+                        span(
+                          cls := "mp-chip",
+                          Icons(Icon.Sparkles, 13),
+                          span(
+                            state.i18n.t(
+                              pluralKey("catalog-presets", presetCount, lang),
+                              Map("count" -> presetCount.toString)
                             )
                           )
-                        else UI.empty,
-                        if compCount > 1 then
-                          span.cssClass("mp-chip")(
-                            Icons(Icon.Layers, 13),
-                            span(
-                              state.i18n
-                                .t(pluralKey("catalog-parts", compCount, lang), Dict("count" -> compCount.toString))
-                            )
+                        )
+                      else UI.empty,
+                      if compCount > 1 then
+                        span(
+                          cls := "mp-chip",
+                          Icons(Icon.Layers, 13),
+                          span(
+                            state.i18n
+                              .t(pluralKey("catalog-parts", compCount, lang), Map("count" -> compCount.toString))
                           )
-                        else UI.empty
+                        )
+                      else UI.empty
+                    ),
+                    div(
+                      flexDirection.row,
+                      gap      := "8px",
+                      flexWrap := "wrap",
+                      padding  := "6px 0px 0px 0px",
+                      button(
+                        cls      := "mp-btn mp-btn-secondary mp-btn-sm",
+                        flexGrow := "1",
+                        onClick --> (_.stopPropagation()),
+                        onClick.run(state.openProductDetail(listing.categoryId)),
+                        span(state.i18n.t("catalog-btn-details"))
                       ),
-                      div.style(Style.row.gap(8.px).flexWrap(FlexWrap.wrap).padding(6.px, 0.px, 0.px, 0.px))(
-                        button
-                          .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                          .style(Style.flexGrow(1.0))
-                          .stopPropagation(true)
-                          .onClick(state.openProductDetail(listing.categoryId))(
-                            span(state.i18n.t("catalog-btn-details"))
-                          ),
-                        button
-                          .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-                          .style(Style.flexGrow(1.0))
-                          .stopPropagation(true)
-                          .onClick(state.openBuilder(Some(listing.categoryId)))(
-                            span(state.i18n.t("catalog-btn-configure")),
-                            Icons(Icon.ArrowRight, 15)
-                          )
+                      button(
+                        cls      := "mp-btn mp-btn-primary mp-btn-sm",
+                        flexGrow := "1",
+                        onClick --> (_.stopPropagation()),
+                        onClick.run(state.openBuilder(Some(listing.categoryId))),
+                        span(state.i18n.t("catalog-btn-configure")),
+                        Icons(Icon.ArrowRight, 15)
                       )
                     )
                   )
-              }*
+                )
+              }
             )
         },
-
-        // Design Studio promo
-        designStudioHref match
-          case Some(href) =>
-            StudioPromo.render(
-              state,
-              a.cssClass("mp-btn mp-studio-cta")
-                .href(UI.Href.Path(href))(
+        ( // Design Studio promo
+          designStudioHref match
+            case Some(href) =>
+              StudioPromo.render(
+                state,
+                a(
+                  cls := "mp-btn mp-studio-cta",
+                  L.href.bind(href),
                   Icons(Icon.Palette, 17),
                   span(state.i18n.t("studio-open")),
                   Icons(Icon.ArrowRight, 16)
                 )
-            )
-          case None => UI.empty
+              )
+            case None => UI.empty
+        )
       )
 
   private def matches(catalog: ProductCatalog, listing: ShowcaseListing, q: String, lang: Language): Boolean =

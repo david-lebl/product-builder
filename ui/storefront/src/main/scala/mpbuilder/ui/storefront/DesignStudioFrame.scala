@@ -1,6 +1,10 @@
 package mpbuilder.ui.storefront
 
-import kyo.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import kyo.{Signal as _, Var as _, *}
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.shared.{DesignId, Language}
 import mpbuilder.ui.configurator.{DesignArtwork, DesignOnlineRequest}
 import mpbuilder.ui.kit.i18n.AppI18n
@@ -88,7 +92,7 @@ object DesignStudioFrame:
                   )
                 }
                 closeFrame()
-                val eff = I18n.let(appI18n.handle) {
+                val eff = {
                   art match
                     case Some(design) => state.attachDesignArtwork(req.componentKey, design)
                     case None         => appI18n.now("cfg-design-attach-failed").flatMap(state.showToast)

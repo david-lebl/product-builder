@@ -1,7 +1,10 @@
 package mpbuilder.editor.views
 
-import kyo.*
-import kyo.UI.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import kyo.{Signal as _, Var as _, *}
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.design.*
 import mpbuilder.editor.*
 import mpbuilder.editor.views.EditorWidgets.*
@@ -27,25 +30,34 @@ object HomeView:
 
   def render(ctrl: EditorController): UI =
     val launchKind = ctrl.launch.kind
-    div.cssClass("ve-home")(
-      header.cssClass("ve-home-head")(
-        div.cssClass("ve-home-brand")(
-          span(Icons(Icon.Palette, 20)).cssClass("ve-home-logo"),
+    div(
+      cls := "ve-home",
+      headerTag(
+        cls := "ve-home-head",
+        div(
+          cls := "ve-home-brand",
+          span(cls := "ve-home-logo", Icons(Icon.Palette, 20)),
           div(
-            h1(ctrl.i18n.t("ve-home-title")).cssClass("ve-home-title"),
+            h1(cls := "ve-home-title", ctrl.i18n.t("ve-home-title")),
             p(
-              ctrl.launch.title match
-                case Some(title) => ctrl.i18n.t("ve-home-subtitle-product", Dict("product" -> title))
+              cls := "ve-hint",
+              (ctrl.launch.title match
+                case Some(title) => ctrl.i18n.t("ve-home-subtitle-product", Map("product" -> title))
                 case None        => ctrl.i18n.t("ve-home-subtitle")
-            ).cssClass("ve-hint")
+              )
+            )
           )
         ),
-        ctrl.host.onClose match
+        (ctrl.host.onClose match
           case Some(cb) =>
-            button
-              .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-              .onClick(cb())(Icons(Icon.ArrowLeft, 15), span(ctrl.i18n.t("ve-back-to-shop")))
+            button(
+              cls := "mp-btn mp-btn-secondary mp-btn-sm",
+              onClick.run(cb()),
+              Icons(Icon.ArrowLeft, 15),
+              span(ctrl.i18n.t("ve-back-to-shop"))
+            )
           case None => Controls.languageSwitch(ctrl.i18n, Languages.switchOptions, l => ctrl.i18n.setLanguage(l))
+        )
       ),
       launchFormatBanner(ctrl),
       myDesigns(ctrl, launchKind),
@@ -56,12 +68,13 @@ object HomeView:
     ctrl.launch.format match
       case None    => UI.empty
       case Some(f) =>
-        div.cssClass("ve-callout ve-callout-brand")(
+        div(
+          cls := "ve-callout ve-callout-brand",
           Icons(Icon.Ruler, 16),
           span(
             ctrl.i18n.t(
               "ve-home-format",
-              Dict("w" -> fmt(f.trimWidthMm), "h" -> fmt(f.trimHeightMm), "bleed" -> fmt(f.bleedMm))
+              Map("w" -> fmt(f.trimWidthMm), "h" -> fmt(f.trimHeightMm), "bleed" -> fmt(f.bleedMm))
             )
           )
         )
@@ -73,42 +86,53 @@ object HomeView:
         case None    => all
       if relevant.isEmpty then UI.empty
       else
-        UI.section.cssClass("ve-home-section")(
-          h2(ctrl.i18n.t(if launchKind.isDefined then "ve-home-continue" else "ve-home-my-designs"))
-            .cssClass("ve-home-h2"),
-          p(ctrl.i18n.t("ve-home-local-note")).cssClass("ve-hint"),
-          div.cssClass("ve-card-grid")(
+        L.sectionTag(
+          cls := "ve-home-section",
+          h2(
+            cls := "ve-home-h2",
+            ctrl.i18n.t(if launchKind.isDefined then "ve-home-continue" else "ve-home-my-designs")
+          ),
+          p(cls := "ve-hint", ctrl.i18n.t("ve-home-local-note")),
+          div(
+            cls := "ve-card-grid",
             relevant.take(24).map { local =>
               val pr  = local.project
               val doc = pr.document
-              div.cssClass("ve-design-card")(
-                button
-                  .cssClass("ve-design-open")
-                  .aria("label", pr.name)
-                  .onClick(ctrl.openDesign(pr.id))(
-                    pageArt(
-                      DesignSvg.renderPage(
-                        doc,
-                        doc.pages.head,
-                        RenderOptions(_ => None, RenderMode.Preview, s"hm-${pr.id.value}", clipToTrim = true)
-                      ),
-                      "ve-card-art"
+              div(
+                cls := "ve-design-card",
+                button(
+                  cls        := "ve-design-open",
+                  aria.label := pr.name,
+                  onClick.run(ctrl.openDesign(pr.id)),
+                  pageArt(
+                    DesignSvg.renderPage(
+                      doc,
+                      doc.pages.head,
+                      RenderOptions(_ => None, RenderMode.Preview, s"hm-${pr.id.value}", clipToTrim = true)
+                    ),
+                    "ve-card-art"
+                  )
+                ),
+                div(
+                  cls := "ve-design-meta",
+                  div(
+                    cls := "ve-stack-tight",
+                    span(cls := "ve-design-name", pr.name),
+                    span(
+                      cls := "ve-hint",
+                      s"${DesignPresets.kindLabel(doc.product.kind)(lang)} · ${doc.pages.size} ${
+                          if lang == Language.Cs then "str." else "pp."
+                        } · ${formatDate(pr.updatedAt)}"
                     )
                   ),
-                div.cssClass("ve-design-meta")(
-                  div.cssClass("ve-stack-tight")(
-                    span(pr.name).cssClass("ve-design-name"),
-                    span(s"${DesignPresets.kindLabel(doc.product.kind)(lang)} · ${doc.pages.size} ${
-                        if lang == Language.Cs then "str." else "pp."
-                      } · ${formatDate(pr.updatedAt)}").cssClass("ve-hint")
-                  ),
-                  div.cssClass("ve-row ve-row-tight")(
+                  div(
+                    cls := "ve-row ve-row-tight",
                     toolButton(Icon.Copy, "Duplicate", ctrl.duplicateDesign(pr.id)),
                     toolButton(Icon.Trash, "Delete", ctrl.deleteDesign(pr.id))
                   )
                 )
               )
-            }*
+            }
           )
         )
     }
@@ -121,20 +145,26 @@ object HomeView:
     ctrl.homeKind.combineLatest(ctrl.language).render { case (selectedKind, lang) =>
       val kind      = selectedKind.getOrElse(DesignProductKind.BusinessCard)
       val templates = DesignTemplates.forKind(kind)
-      UI.section.cssClass("ve-home-section")(
-        h2(ctrl.i18n.t("ve-home-new")).cssClass("ve-home-h2"),
+      L.sectionTag(
+        cls := "ve-home-section",
+        h2(cls := "ve-home-h2", ctrl.i18n.t("ve-home-new")),
         if launchKind.isEmpty then
-          div.cssClass("ve-kind-row")(
+          div(
+            cls := "ve-kind-row",
             kinds.map { case (k, icon) =>
               val active = k == kind
-              button
-                .cssClass(if active then "ve-kind ve-kind-active" else "ve-kind")
-                .aria("pressed", active.toString)
-                .onClick(ctrl.homeKind.set(Some(k)))(Icons(icon, 18), span(DesignPresets.kindLabel(k)(lang)))
-            }*
+              button(
+                cls          := (if active then "ve-kind ve-kind-active" else "ve-kind"),
+                aria.pressed := active.toString,
+                onClick.run(ctrl.homeKind.set(Some(k))),
+                Icons(icon, 18),
+                span(DesignPresets.kindLabel(k)(lang))
+              )
+            }
           )
         else UI.empty,
-        div.cssClass("ve-card-grid")(
+        div(
+          cls := "ve-card-grid",
           UI.fragment(templates.map { t =>
             val previewDoc = DesignTemplates.instantiate(
               t,
@@ -146,28 +176,28 @@ object HomeView:
                 product = ctrl.launch.product
               )
             )
-            button
-              .cssClass("ve-template-tile")
-              .onClick(ctrl.createFromTemplate(Some(t.key), kind))(
-                pageArt(
-                  DesignSvg.renderPage(
-                    previewDoc,
-                    previewDoc.pages.head,
-                    RenderOptions(_ => None, RenderMode.Preview, s"nt-${t.key}", clipToTrim = true)
-                  ),
-                  "ve-card-art"
+            button(
+              cls := "ve-template-tile",
+              onClick.run(ctrl.createFromTemplate(Some(t.key), kind)),
+              pageArt(
+                DesignSvg.renderPage(
+                  previewDoc,
+                  previewDoc.pages.head,
+                  RenderOptions(_ => None, RenderMode.Preview, s"nt-${t.key}", clipToTrim = true)
                 ),
-                span(t.name(lang)).cssClass("ve-design-name"),
-                span(t.description(lang)).cssClass("ve-hint")
-              )
-          }*),
-          button
-            .cssClass("ve-template-tile ve-template-blank")
-            .onClick(ctrl.createFromTemplate(None, kind))(
-              div.cssClass("ve-blank-art")(Icons(Icon.Plus, 28)),
-              span(ctrl.i18n.t("ve-home-blank")).cssClass("ve-design-name"),
-              span(ctrl.i18n.t("ve-home-blank-hint")).cssClass("ve-hint")
+                "ve-card-art"
+              ),
+              span(cls := "ve-design-name", t.name(lang)),
+              span(cls := "ve-hint", t.description(lang))
             )
+          }*),
+          button(
+            cls := "ve-template-tile ve-template-blank",
+            onClick.run(ctrl.createFromTemplate(None, kind)),
+            div(cls  := "ve-blank-art", Icons(Icon.Plus, 28)),
+            span(cls := "ve-design-name", ctrl.i18n.t("ve-home-blank")),
+            span(cls := "ve-hint", ctrl.i18n.t("ve-home-blank-hint"))
+          )
         )
       )
     }

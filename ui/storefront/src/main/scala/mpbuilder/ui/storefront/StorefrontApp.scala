@@ -1,8 +1,10 @@
 package mpbuilder.ui.storefront
 
-import kyo.*
-import kyo.UI.*
-import kyo.Style.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import kyo.{Signal as _, Var as _, *}
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.catalog.{PresetId, ProductCategory}
 import mpbuilder.shared.*
 import mpbuilder.ui.shared.components.CommonComponents.*
@@ -32,7 +34,7 @@ object StorefrontApp:
   ): UI < Async =
     for
       catalogUI    <- CatalogView.render(state, designStudioHref)
-      detailPreset <- Signal.initRef[Option[PresetId]](None)
+      detailPreset <- Ref.init[Option[PresetId]](None)
       accountUI    <- AccountView.render(state)
       orderLinkUI = OrderLinkView.render(state)
       cartDrawerUI <- CartDrawer.render(state)
@@ -76,11 +78,12 @@ object StorefrontApp:
           yield ()
         }
 
-      div.cssClass("mp-app")(
+      div(
+        cls := "mp-app",
         networkActivity.map(LoadingIndicators.networkBar(_, state.i18n.t("net-loading"))).getOrElse(UI.empty),
-        renderHeader(state, adminHref, designStudioHref),
-        // Main Content
-        main.cssClass("mp-container mp-main")(
+        renderHeader(state, adminHref, designStudioHref), // Main Content
+        mainTag(
+          cls := "mp-container mp-main",
           state.route.combineLatest(state.checkoutSession).render { case (currentRoute, checkoutOpt) =>
             currentRoute match
               case AppRoute.Catalog              => catalogUI
@@ -94,36 +97,44 @@ object StorefrontApp:
               case AppRoute.Account      => accountUI
               case AppRoute.OrderLink(_) => orderLinkUI
           }
-        ),
-        // Footer
-        footer.style(
-          Style
-            .width(100.pct)
-            .borderTop(1.px, Palette.border)
-            .bg(surface)
-            .padding(22.px, 0.px)
-            .margin(32.px, 0.px, 0.px, 0.px)
-        )(
-          div
-            .cssClass("mp-container")
-            .style(
-              Style.row.flexWrap(FlexWrap.wrap).justify(Justification.spaceBetween).align(Alignment.center).gap(12.px)
-            )(
-              div.style(rowSm)(
-                logoMark(26),
-                span(state.i18n.t("brand-name")).style(Style.fontWeight(FontWeight.w700).fontSize(14.px).color(ink))
-              ),
-              div.style(Style.row.flexWrap(FlexWrap.wrap).align(Alignment.center).gap(12.px))(
-                if showDemoNote then span(state.i18n.t("footer-static-note")).style(smallText) else UI.empty,
-                adminHref match
-                  case Some(href) =>
-                    a.cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                      .href(UI.Href.Path(href))(Icons(Icon.Shield, 14), span(state.i18n.t("nav-admin")))
-                  case None => UI.empty
+        ), // Footer
+        footerTag(
+          width           := "100%",
+          borderTop       := s"1px solid ${Palette.borderDefault}",
+          backgroundColor := surface,
+          padding         := "22px 0px",
+          margin          := "32px 0px 0px 0px",
+          div(
+            cls := "mp-container",
+            flexDirection.row,
+            flexWrap       := "wrap",
+            justifyContent := "space-between",
+            alignItems     := "center",
+            gap            := "12px",
+            div(
+              cls := "mp-row-sm",
+              logoMark(26),
+              span(fontWeight := ("700"), fontSize := "14px", color := ink, state.i18n.t("brand-name"))
+            ),
+            div(
+              flexDirection.row,
+              flexWrap   := "wrap",
+              alignItems := "center",
+              gap        := "12px",
+              if showDemoNote then span(cls := "mp-small", state.i18n.t("footer-static-note")) else UI.empty,
+              (adminHref match
+                case Some(href) =>
+                  a(
+                    cls := "mp-btn mp-btn-secondary mp-btn-sm",
+                    L.href.bind(href),
+                    Icons(Icon.Shield, 14),
+                    span(state.i18n.t("nav-admin"))
+                  )
+                case None => UI.empty
               )
             )
-        ),
-        // Overlays
+          )
+        ), // Overlays
         cartDrawerUI,
         authModalUI,
         state.artworkPreview.render(state.i18n.language, url => state.notifyLinkCopied(url)),
@@ -131,9 +142,12 @@ object StorefrontApp:
       )
 
   private def logoMark(size: Int = 34): UI =
-    div
-      .cssClass("mp-logo-mark")
-      .style(Style.width(size.px).height(size.px))(Icons(Icon.Printer, (size * 0.55).toInt, 2.0))
+    div(
+      cls    := "mp-logo-mark",
+      width  := s"${size}px",
+      height := s"${size}px",
+      Icons(Icon.Printer, (size * 0.55).toInt, 2.0)
+    )
 
   private def renderHeader(
       state: StorefrontState,
@@ -148,27 +162,36 @@ object StorefrontApp:
         .combineLatest(state.cartItemCountSignal)
 
     def navBtn(icon: Icon, labelKey: String, active: Boolean, action: => Unit < Async): UI =
-      button
-        .cssClass(if active then "mp-btn mp-btn-nav-active mp-btn-sm" else "mp-btn mp-btn-ghost mp-btn-sm")
-        .aria("current", if active then "page" else "false")
-        .onClick(action)(Icons(icon, 16), span(state.i18n.t(labelKey)).cssClass("mp-nav-label"))
+      button(
+        cls          := (if active then "mp-btn mp-btn-nav-active mp-btn-sm" else "mp-btn mp-btn-ghost mp-btn-sm"),
+        aria.current := (if active then "page" else "false"),
+        onClick.run(action),
+        Icons(icon, 16),
+        span(cls := "mp-nav-label", state.i18n.t(labelKey))
+      )
 
     // The mobile menu lives inside the sticky header so it opens under the header
     // at the current scroll position instead of at the top of the document.
-    header.cssClass("mp-header")(
-      div.cssClass("mp-header-inner")(
-        // Brand
-        button
-          .cssClass("mp-btn mp-btn-ghost")
-          .style(Style.padding(4.px, 8.px, 4.px, 4.px).gap(10.px).hover(Style.bg(Color.transparent)))
-          .aria("label", "PrintCraft Studio")
-          .onClick(state.openCatalog)(
-            logoMark(),
-            span(state.i18n.t("brand-name"))
-              .style(Style.fontSize(17.px).fontWeight(FontWeight.w800).letterSpacing((-0.3).px).color(ink))
-          ),
-
-        // Navigation & Controls
+    headerTag(
+      cls := "mp-header",
+      div(
+        cls := "mp-header-inner", // Brand
+        button(
+          cls        := "mp-btn mp-btn-ghost",
+          padding    := "4px 8px 4px 4px",
+          gap        := "10px",
+          cls        := "mp-brand-home",
+          aria.label := "PrintCraft Studio",
+          onClick.run(state.openCatalog),
+          logoMark(),
+          span(
+            fontSize      := "17px",
+            fontWeight    := ("800"),
+            letterSpacing := "-0.3px",
+            color         := ink,
+            state.i18n.t("brand-name")
+          )
+        ), // Navigation & Controls
         headerSignal.render { case ((((activeRoute, lang), sessOpt), custOpt), cartCount) =>
           val isCatalog = activeRoute match
             case AppRoute.Catalog | _: AppRoute.ProductDetail => true
@@ -177,77 +200,88 @@ object StorefrontApp:
           val isAccount = activeRoute == AppRoute.Account
           val isCs      = lang == Language.Cs
 
-          div.style(Style.row.align(Alignment.center).gap(10.px).flexWrap(FlexWrap.noWrap).minWidth(0.px))(
-            nav
-              .cssClass("mp-desktop-nav")
-              .aria("label", if isCs then "Hlavní navigace" else "Main navigation")(
-                navBtn(Icon.Grid, "nav-catalog", isCatalog, state.openCatalog),
-                navBtn(Icon.Wand, "nav-builder", isBuilder, state.openBuilder()),
-                designStudioHref match
-                  case Some(href) =>
-                    a.cssClass("mp-btn mp-btn-ghost mp-btn-sm")
-                      .href(UI.Href.Path(href))(
-                        Icons(Icon.Pencil, 16),
-                        span(state.i18n.t("nav-design-studio")).cssClass("mp-nav-label")
-                      )
-                  case None => UI.empty,
-                if sessOpt.isDefined then navBtn(Icon.User, "nav-account", isAccount, state.openAccount) else UI.empty,
-                adminHref match
-                  case Some(href) =>
-                    a.cssClass("mp-btn mp-btn-ghost mp-btn-sm")
-                      .href(UI.Href.Path(href))(
-                        Icons(Icon.Shield, 16),
-                        span(state.i18n.t("nav-admin")).cssClass("mp-nav-label")
-                      )
-                  case None => UI.empty
+          div(
+            flexDirection.row,
+            alignItems := "center",
+            gap        := "10px",
+            flexWrap   := "nowrap",
+            minWidth   := "0px",
+            navTag(
+              cls        := "mp-desktop-nav",
+              aria.label := (if isCs then "Hlavní navigace" else "Main navigation"),
+              navBtn(Icon.Grid, "nav-catalog", isCatalog, state.openCatalog),
+              navBtn(Icon.Wand, "nav-builder", isBuilder, state.openBuilder()),
+              (designStudioHref match
+                case Some(href) =>
+                  a(
+                    cls := "mp-btn mp-btn-ghost mp-btn-sm",
+                    L.href.bind(href),
+                    Icons(Icon.Pencil, 16),
+                    span(cls := "mp-nav-label", state.i18n.t("nav-design-studio"))
+                  )
+                case None => UI.empty
               ),
-
-            div
-              .cssClass("mp-desktop-nav")
-              .style(Style.gap(8.px))(
-                Controls.languageSwitch(state.i18n, Languages.switchOptions, l => state.setLanguage(l))
-              ),
-
-            Controls.themeToggle(state.theme, state.i18n),
-
-            // Account (desktop)
-            div.cssClass("mp-desktop-nav")(
-              sessOpt match
-                case Some(sess) =>
-                  button
-                    .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                    .style(Style.padding(3.px, 10.px, 3.px, 3.px).gap(8.px).rounded(999.px))
-                    .onClick(state.openAccount)(
-                      Controls.avatar(sess.displayName, "sm"),
-                      span(sess.displayName)
-                        .cssClass("mp-nav-label")
-                        .style(Style.fontSize(13.px).fontWeight(FontWeight.w700).color(ink)),
-                      custOpt match
-                        case Some(c) => tierBadge(c.tier, compact = true)
-                        case None    => UI.empty
-                    )
-                case None =>
-                  button
-                    .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                    .onClick(state.authModalOpen.set(true))(
-                      Icons(Icon.LogIn, 15),
-                      span(state.i18n.t("nav-sign-in")).cssClass("mp-nav-label")
-                    )
+              if sessOpt.isDefined then navBtn(Icon.User, "nav-account", isAccount, state.openAccount) else UI.empty,
+              (adminHref match
+                case Some(href) =>
+                  a(
+                    cls := "mp-btn mp-btn-ghost mp-btn-sm",
+                    L.href.bind(href),
+                    Icons(Icon.Shield, 16),
+                    span(cls := "mp-nav-label", state.i18n.t("nav-admin"))
+                  )
+                case None => UI.empty
+              )
             ),
-
-            // Cart
-            button
-              .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-              .style(Style.padding(7.px, 12.px))
-              .aria("label", if isCs then s"Košík ($cartCount)" else s"Cart ($cartCount)")
-              .onClick(state.cartDrawerOpen.set(true))(
-                Icons(Icon.Cart, 16),
-                span(state.i18n.t("nav-cart")).cssClass("mp-hide-sm"),
-                Controls.countPill(cartCount)
-              ),
-
-            // Mobile menu toggle
-            div.cssClass("mp-mobile-only")(
+            div(
+              cls := "mp-desktop-nav",
+              gap := "8px",
+              Controls.languageSwitch(state.i18n, Languages.switchOptions, l => state.setLanguage(l))
+            ),
+            Controls.themeToggle(state.theme, state.i18n), // Account (desktop)
+            div(
+              cls := "mp-desktop-nav",
+              (sessOpt match
+                case Some(sess) =>
+                  button(
+                    cls          := "mp-btn mp-btn-secondary mp-btn-sm",
+                    padding      := "3px 10px 3px 3px",
+                    gap          := "8px",
+                    borderRadius := "999px",
+                    onClick.run(state.openAccount),
+                    Controls.avatar(sess.displayName, "sm"),
+                    span(
+                      cls        := "mp-nav-label",
+                      fontSize   := "13px",
+                      fontWeight := ("700"),
+                      color      := ink,
+                      sess.displayName
+                    ),
+                    (custOpt match
+                      case Some(c) => tierBadge(c.tier, compact = true)
+                      case None    => UI.empty
+                    )
+                  )
+                case None =>
+                  button(
+                    cls := "mp-btn mp-btn-secondary mp-btn-sm",
+                    onClick.run(state.authModalOpen.set(true)),
+                    Icons(Icon.LogIn, 15),
+                    span(cls := "mp-nav-label", state.i18n.t("nav-sign-in"))
+                  )
+              )
+            ), // Cart
+            button(
+              cls        := "mp-btn mp-btn-primary mp-btn-sm",
+              padding    := "7px 12px",
+              aria.label := (if isCs then s"Košík ($cartCount)" else s"Cart ($cartCount)"),
+              onClick.run(state.cartDrawerOpen.set(true)),
+              Icons(Icon.Cart, 16),
+              span(cls := "mp-hide-sm", state.i18n.t("nav-cart")),
+              Controls.countPill(cartCount)
+            ), // Mobile menu toggle
+            div(
+              cls := "mp-mobile-only",
               state.mobileMenuOpen.render { open =>
                 Controls.iconButton(
                   if open then Icon.Close else Icon.Menu,
@@ -269,63 +303,90 @@ object StorefrontApp:
       designStudioHref: Option[String]
   ): UI =
     def item(icon: Icon, labelNode: UI, action: => Unit < Async): UI =
-      button
-        .cssClass("mp-btn mp-btn-ghost")
-        .style(Style.justify(Justification.start).width(100.pct).padding(11.px, 12.px).fontSize(15.px))
-        .onClick(state.mobileMenuOpen.set(false).andThen(action))(Icons(icon, 18), labelNode)
+      button(
+        cls            := "mp-btn mp-btn-ghost",
+        justifyContent := "flex-start",
+        width          := "100%",
+        padding        := "11px 12px",
+        fontSize       := "15px",
+        onClick.run(state.mobileMenuOpen.set(false).andThen(action)),
+        Icons(icon, 18),
+        labelNode
+      )
 
     UI.when(state.mobileMenuOpen)(
       state.authSession.combineLatest(state.currentCustomer).render { case (sessOpt, custOpt) =>
-        div
-          .cssClass("mp-mobile-menu")
-          .style(Style.animation("mp-drop-in", 160, Easing.easeOut))(
-            sessOpt match
-              case Some(sess) =>
-                div.style(rowMd.padding(4.px, 4.px, 10.px, 4.px).borderBottom(1.px, Palette.border))(
-                  Controls.avatar(sess.displayName, "lg"),
-                  div.style(stackXs)(
-                    span(sess.displayName).style(Style.fontWeight(FontWeight.w700).fontSize(15.px)),
-                    custOpt.fold(UI.empty: UI)(c => tierBadge(c.tier, compact = true))
-                  )
+        div(
+          cls       := "mp-mobile-menu",
+          animation := s"${"mp-drop-in"} 160ms ease-out both",
+          (sessOpt match
+            case Some(sess) =>
+              div(
+                cls          := "mp-row-md",
+                padding      := "4px 4px 10px 4px",
+                borderBottom := s"1px solid ${Palette.borderDefault}",
+                Controls.avatar(sess.displayName, "lg"),
+                div(
+                  cls := "mp-stack-xs",
+                  span(fontWeight := ("700"), fontSize := "15px", sess.displayName),
+                  custOpt.fold(UI.empty: UI)(c => tierBadge(c.tier, compact = true))
                 )
-              case None =>
-                button
-                  .cssClass("mp-btn mp-btn-primary")
-                  .style(Style.width(100.pct))
-                  .onClick(state.mobileMenuOpen.set(false).andThen(state.authModalOpen.set(true)))(
-                    Icons(Icon.LogIn, 16),
-                    span(state.i18n.t("nav-sign-in"))
-                  ),
-            nav.style(Style.column.gap(2.px))(
-              item(Icon.Grid, span(state.i18n.t("nav-catalog")), state.openCatalog),
-              item(Icon.Wand, span(state.i18n.t("nav-builder")), state.openBuilder()),
-              designStudioHref match
-                case Some(href) =>
-                  a.cssClass("mp-btn mp-btn-ghost")
-                    .style(Style.justify(Justification.start).width(100.pct).padding(11.px, 12.px).fontSize(15.px))
-                    .href(UI.Href.Path(href))(Icons(Icon.Pencil, 18), span(state.i18n.t("nav-design-studio")))
-                case None => UI.empty,
-              if sessOpt.isDefined then item(Icon.User, span(state.i18n.t("nav-account")), state.openAccount)
-              else UI.empty,
-              adminHref match
-                case Some(href) =>
-                  a.cssClass("mp-btn mp-btn-ghost")
-                    .style(Style.justify(Justification.start).width(100.pct).padding(11.px, 12.px).fontSize(15.px))
-                    // No onClick: Kyo UI prevents the default navigation of an anchor that has a click handler.
-                    .href(UI.Href.Path(href))(Icons(Icon.Shield, 18), span(state.i18n.t("nav-admin")))
-                case None => UI.empty
+              )
+            case None =>
+              button(
+                cls   := "mp-btn mp-btn-primary",
+                width := "100%",
+                onClick.run(state.mobileMenuOpen.set(false).andThen(state.authModalOpen.set(true))),
+                Icons(Icon.LogIn, 16),
+                span(state.i18n.t("nav-sign-in"))
+              )
+          ),
+          navTag(
+            flexDirection.column,
+            gap := "2px",
+            item(Icon.Grid, span(state.i18n.t("nav-catalog")), state.openCatalog),
+            item(Icon.Wand, span(state.i18n.t("nav-builder")), state.openBuilder()),
+            (designStudioHref match
+              case Some(href) =>
+                a(
+                  cls            := "mp-btn mp-btn-ghost",
+                  justifyContent := "flex-start",
+                  width          := "100%",
+                  padding        := "11px 12px",
+                  fontSize       := "15px",
+                  L.href.bind(href),
+                  Icons(Icon.Pencil, 18),
+                  span(state.i18n.t("nav-design-studio"))
+                )
+              case None => UI.empty
             ),
-            div.style(
-              Style.row
-                .gap(8.px)
-                .align(Alignment.center)
-                .padding(10.px, 0.px, 0.px, 0.px)
-                .borderTop(1.px, Palette.border)
-            )(
-              Controls.languageSwitch(state.i18n, Languages.switchOptions, l => state.setLanguage(l))
-            ),
-            Controls.themeSegmented(state.theme, state.i18n)
-          )
+            if sessOpt.isDefined then item(Icon.User, span(state.i18n.t("nav-account")), state.openAccount)
+            else UI.empty,
+            (adminHref match
+              case Some(href) =>
+                a(
+                  cls            := "mp-btn mp-btn-ghost",
+                  justifyContent := "flex-start",
+                  width          := "100%",
+                  padding        := "11px 12px",
+                  fontSize       := "15px",
+                  L.href         := href,
+                  Icons(Icon.Shield, 18),
+                  span(state.i18n.t("nav-admin"))
+                )
+              case None => UI.empty
+            )
+          ),
+          div(
+            flexDirection.row,
+            gap        := "8px",
+            alignItems := "center",
+            padding    := "10px 0px 0px 0px",
+            borderTop  := s"1px solid ${Palette.borderDefault}",
+            Controls.languageSwitch(state.i18n, Languages.switchOptions, l => state.setLanguage(l))
+          ),
+          Controls.themeSegmented(state.theme, state.i18n)
+        )
       }
     )
 

@@ -1,10 +1,14 @@
 package mpbuilder.ui.shared.i18n
 
-import kyo.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import kyo.{Signal as _, Var as _, *}
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.shared.Language
-import mpbuilder.ui.kit.i18n.{AppI18n, I18nBundles}
+import mpbuilder.ui.kit.i18n.{AppI18n, I18nBundles, Locale}
 
-/** Maps the domain [[Language]] onto kyo-i18n locales and builds the app runtimes: every app's `AppI18n` is the
+/** Maps the domain [[Language]] onto the kit's Fluent locales and builds the app runtimes: every app's `AppI18n` is the
   * shared bundle ([[SharedTranslations]]) plus the bundles of the UI libraries it renders.
   */
 object Languages:
@@ -20,7 +24,7 @@ object Languages:
   val switchOptions: Seq[(Language, String)] = Seq(Language.En -> "EN", Language.Cs -> "CS")
 
   /** `AppI18n` over the shared bundle followed by `bundles` (configurator, storefront, backoffice, …). */
-  def init(initial: Language, bundles: Dict[Locale, String]*): AppI18n[Language] < Sync =
+  def init(initial: Language, bundles: Map[Locale, String]*): AppI18n[Language] < Sync =
     AppI18n.init(I18nBundles.compose((SharedTranslations.bundles +: bundles)*), initial, toLocale)
 
 /** EN & CS Fluent keys of the domain widgets shared by several apps (`ui/shared`): brand, network activity,
@@ -28,7 +32,7 @@ object Languages:
   */
 object SharedTranslations:
 
-  lazy val bundles: Dict[Locale, String] = Dict(Languages.enLocale -> enFtl, Languages.csLocale -> csFtl)
+  lazy val bundles: Map[Locale, String] = Map(Languages.enLocale -> enFtl, Languages.csLocale -> csFtl)
 
   val enFtl: String =
     """# Brand & Navigation

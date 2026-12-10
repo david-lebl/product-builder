@@ -1,38 +1,19 @@
 package mpbuilder.ui.calculator
 
-import kyo.*
-import kyo.Style.*
-import mpbuilder.ui.kit.theme.KitTheme
-import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.configurator.ConfiguratorTheme
+import mpbuilder.ui.kit.theme.KitTheme
 import mpbuilder.ui.shared.theme.SharedTheme
 
-/** Stylesheet of the embeddable calculator widget (`mp-calc-root` card) and the full sheet the widget injects. */
+/** CSS of the embeddable calculator widget (`mp-calc-root` card) and the full sheet the widget injects. */
 object CalculatorTheme:
 
-  import KitTheme.Palette.*
-
-  val stylesheet: Stylesheet =
-    Stylesheet
-      .rule(
-        "mp-calc-root",
-        Style.column
-          .bg(canvas)
-          .color(ink)
-          .fontFamily(fontStack)
-          .fontSize(15.px)
-          .lineHeight(1.5)
-          .rounded(16.px)
-          .border(1.px, border)
-          .padding(20.px)
-          .gap(20.px)
-      )
-      // Mobile breakpoint (<= 640px)
-      .media(Stylesheet.MediaQuery.maxWidth(640.px))(
-        Stylesheet
-          .rule("mp-calc-root", Style.padding(12.px).rounded(12.px))
-      )
+  /** The widget card. */
+  val css: String =
+    """.mp-calc-root { flex-direction: column; background-color: var(--mp-canvas); color: var(--mp-ink); font-family: "Inter", "InterVariable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; font-size: 15px; line-height: 1.5; border-radius: 16px; border-width: 1px; border-style: solid; border-color: var(--mp-border); padding: 20px; gap: 20px; }
+      |@media (max-width: 640px) {
+      |  .mp-calc-root { padding: 12px; border-radius: 12px; }
+      |}
+      |""".stripMargin
 
   /** Everything the widget renders (kit, shared widgets, configurator, calculator); no `<body>` reset, no document CSS. */
-  val widgetStylesheet: Stylesheet =
-    KitTheme.stylesheet ++ SharedTheme.stylesheet ++ ConfiguratorTheme.stylesheet ++ stylesheet
+  val widgetCss: String = KitTheme.css + SharedTheme.css + ConfiguratorTheme.css + css

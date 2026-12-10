@@ -1,6 +1,10 @@
 package mpbuilder.editor
 
-import kyo.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import kyo.{Signal as _, Var as _, *}
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.design.*
 import mpbuilder.shared.*
 

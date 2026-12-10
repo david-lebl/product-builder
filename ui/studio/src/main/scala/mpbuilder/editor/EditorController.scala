@@ -1,6 +1,10 @@
 package mpbuilder.editor
 
-import kyo.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import kyo.{Signal as _, Var as _, *}
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.design.*
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.ToastState
@@ -43,29 +47,29 @@ final class EditorController private (
     val i18n: AppI18n[Language],
     val host: EditorHost,
     val launch: EditorLaunch,
-    val screen: SignalRef[EditorScreen],
-    val doc: SignalRef[DesignDocument],
-    val session: SignalRef[Option[EditingSession]],
-    val pageId: SignalRef[PageId],
-    val selection: SignalRef[List[ElementId]],
-    val panel: SignalRef[Option[LeftPanel]],
-    val zoom: SignalRef[Double],
-    val zoomMode: SignalRef[ZoomMode],
-    val preview: SignalRef[List[GesturePreview]],
-    val guides: SignalRef[List[SnapGuide]],
-    val saveStatus: SignalRef[SaveStatus],
-    val uploadStatus: SignalRef[AssetUploadStatus],
-    val assetUrls: SignalRef[Map[AssetId, String]],
-    val designs: SignalRef[List[LocalDesign]],
-    val history: SignalRef[History],
-    val showGuides: SignalRef[Boolean],
+    val screen: Ref[EditorScreen],
+    val doc: Ref[DesignDocument],
+    val session: Ref[Option[EditingSession]],
+    val pageId: Ref[PageId],
+    val selection: Ref[List[ElementId]],
+    val panel: Ref[Option[LeftPanel]],
+    val zoom: Ref[Double],
+    val zoomMode: Ref[ZoomMode],
+    val preview: Ref[List[GesturePreview]],
+    val guides: Ref[List[SnapGuide]],
+    val saveStatus: Ref[SaveStatus],
+    val uploadStatus: Ref[AssetUploadStatus],
+    val assetUrls: Ref[Map[AssetId, String]],
+    val designs: Ref[List[LocalDesign]],
+    val history: Ref[History],
+    val showGuides: Ref[Boolean],
     val toast: ToastState,
-    val reviewOpen: SignalRef[Boolean],
-    val homeKind: SignalRef[Option[DesignProductKind]],
-    val confirmTemplate: SignalRef[Option[String]],
-    val removeSolidBg: SignalRef[Boolean],
-    val autoContourStatus: SignalRef[AutoContourStatus],
-    val previewCut: SignalRef[Boolean],
+    val reviewOpen: Ref[Boolean],
+    val homeKind: Ref[Option[DesignProductKind]],
+    val confirmTemplate: Ref[Option[String]],
+    val removeSolidBg: Ref[Boolean],
+    val autoContourStatus: Ref[AutoContourStatus],
+    val previewCut: Ref[Boolean],
     private val gesture: AtomicRef[Option[ActiveGesture]],
     private val clipboard: AtomicRef[List[DesignElement]],
     private val dirtyTicket: AtomicRef[Long],
@@ -1223,29 +1227,29 @@ object EditorController:
 
   def init(i18n: AppI18n[Language], host: EditorHost, launch: EditorLaunch): EditorController < Async =
     for
-      screen    <- Signal.initRef[EditorScreen](EditorScreen.Home)
-      doc       <- Signal.initRef(placeholderDocument)
-      session   <- Signal.initRef[Option[EditingSession]](None)
-      pageId    <- Signal.initRef(placeholderDocument.pages.head.id)
-      selection <- Signal.initRef[List[ElementId]](Nil)
-      panel     <- Signal.initRef[Option[LeftPanel]](Some(LeftPanel.Text))
-      zoom      <- Signal.initRef(2.0)
-      zoomMode  <- Signal.initRef[ZoomMode](ZoomMode.Fit)
-      preview   <- Signal.initRef[List[GesturePreview]](Nil)
-      guides    <- Signal.initRef[List[SnapGuide]](Nil)
-      status    <- Signal.initRef[SaveStatus](SaveStatus.Idle)
-      upStatus  <- Signal.initRef[AssetUploadStatus](AssetUploadStatus.Idle)
-      urls      <- Signal.initRef(Map.empty[AssetId, String])
-      designs   <- Signal.initRef[List[LocalDesign]](Nil)
-      history   <- Signal.initRef(History(Nil, Nil, None, 0L))
-      showGuide <- Signal.initRef(true)
+      screen    <- Ref.init[EditorScreen](EditorScreen.Home)
+      doc       <- Ref.init(placeholderDocument)
+      session   <- Ref.init[Option[EditingSession]](None)
+      pageId    <- Ref.init(placeholderDocument.pages.head.id)
+      selection <- Ref.init[List[ElementId]](Nil)
+      panel     <- Ref.init[Option[LeftPanel]](Some(LeftPanel.Text))
+      zoom      <- Ref.init(2.0)
+      zoomMode  <- Ref.init[ZoomMode](ZoomMode.Fit)
+      preview   <- Ref.init[List[GesturePreview]](Nil)
+      guides    <- Ref.init[List[SnapGuide]](Nil)
+      status    <- Ref.init[SaveStatus](SaveStatus.Idle)
+      upStatus  <- Ref.init[AssetUploadStatus](AssetUploadStatus.Idle)
+      urls      <- Ref.init(Map.empty[AssetId, String])
+      designs   <- Ref.init[List[LocalDesign]](Nil)
+      history   <- Ref.init(History(Nil, Nil, None, 0L))
+      showGuide <- Ref.init(true)
       toast     <- ToastState.init()
-      review    <- Signal.initRef(false)
-      homeKind  <- Signal.initRef[Option[DesignProductKind]](launch.kind)
-      confirmT  <- Signal.initRef[Option[String]](None)
-      stripBg   <- Signal.initRef(false)
-      acStatus  <- Signal.initRef[AutoContourStatus](AutoContourStatus.Idle)
-      prevCut   <- Signal.initRef(false)
+      review    <- Ref.init(false)
+      homeKind  <- Ref.init[Option[DesignProductKind]](launch.kind)
+      confirmT  <- Ref.init[Option[String]](None)
+      stripBg   <- Ref.init(false)
+      acStatus  <- Ref.init[AutoContourStatus](AutoContourStatus.Idle)
+      prevCut   <- Ref.init(false)
       gesture   <- AtomicRef.init[Option[ActiveGesture]](None)
       clip      <- AtomicRef.init[List[DesignElement]](Nil)
       ticket    <- AtomicRef.init(0L)

@@ -132,19 +132,19 @@ signal1.combineWith(signal2).map { case (a, b) => ... }
 
 **Symptom:** Against the HTTP backend (`HttpStorefrontFacade`), opening a product detail page makes the whole UI
 unresponsive: further clicks (navigation, menu, cart) only take effect seconds later, all at once. The in-memory
-demo feels fine and JVM UI tests pass.
+demo feels fine and the UI tests pass.
 
-**Cause:** Kyo UI's DOM backend (kyo-ui 1.0.0-RC7, `kyo/internal/DomBackend.scala`) runs **every** event handler
-(`onClick`, `onInput`, …) on ONE single-consumer drain fiber, sequentially, to preserve event ordering. A handler
-that awaits network I/O blocks every later event until it returns. `navigate` used to await all preset quotes and
-then all price matrices one by one.
+**Cause:** The former Kyo UI DOM backend ran **every** event handler on ONE drain fiber, sequentially, so a handler
+that awaited network I/O blocked every later event; `navigate` used to await all preset quotes and then all price
+matrices one by one. Laminar handlers fork their `Async` workflows (`onClick.run`), so they no longer freeze the UI,
+but a handler that awaits a load still publishes stale results when the user has moved on — the rule below stays.
 
 **Solution:** Event handlers only set signals (route, currency, preset selection, draft, …); loads are derived from
-them with `mpbuilder.ui.kit.task.Loaders`, a thin layer over Kyo's structured concurrency: `latest(key)(load)` /
-`observe(key)(setup)` run `Signal.observe` on a scoped `Fiber.init`, so every key value gets its own `Scope`, which
-Kyo closes — interrupting that value's loads and waiting for them — before the next value starts. Superseded loads
+them with `mpbuilder.ui.kit.task.Loaders`, which observes Airstream signals and runs Kyo fibers: `latest(key)(load)` /
+`observe(key)(setup)` give every key value its own `Scope`, closed — interrupting that value's loads and waiting
+for them — before the next value starts. Superseded loads
 therefore never publish, and everything stops with the `Scope` that started it (`StorefrontState.init` and
-`ConfiguratorController.init` require one: `KyoApp`'s run, the calculator widget's `Scope.run`, a kyo-test leaf).
+`ConfiguratorController.init` require one: the boot's `Scope.run`, a kyo-test leaf).
 Publish each result as it arrives. Tests await the loads with `state.settled` / `configurator.settled` instead of
 sleeping.
 
@@ -400,7 +400,7 @@ curl -i -X OPTIONS localhost:8080/api/v1/storefront/builder/quote \
 
 ### Mill compile fails with `UnsupportedClassVersionError` (class file version 69.0)
 
-**Symptom:** `./mill __.compile` fails in `ui.kit.jvm.compile` (or any Kyo module) with
+**Symptom:** `./mill __.compile` fails in any Kyo module with
 *"kyo/Frame$package$Frame$ has been compiled by a more recent version of the Java Runtime (class file version 69.0), this version of the Java Runtime only recognizes class file versions up to 61.0"*.
 
 **Cause:** Kyo 1.0.0-RC7 targets JDK 25, but the shell's default `java` (and therefore the Mill daemon) is an older JDK (here 17). Kyo macros run inside the compiler and can't load the class files.
@@ -418,18 +418,6 @@ curl -i -X OPTIONS localhost:8080/api/v1/storefront/builder/quote \
 **Cause:** `mp-field` set `flex-grow: 1; flex-basis: 180px` for wrapping field rows. Inside a *column* flex container, `flex-basis` applies to height.
 
 **Solution:** `mp-field` no longer sets a basis; only `.mp-field-row > .mp-field` gets `flex-basis: 180px`. Use `mp-field-row` for side-by-side fields.
-
-**Files:** `ui/kit/src/main/scala/mpbuilder/ui/kit/theme/KitTheme.scala (+ the `*Theme` section of the owning UI library)`
-
----
-
-### Media-query override of a `displayNone` rule has no effect (`Style.row`)
-
-**Symptom:** The hamburger menu (`mp-mobile-only`) and DataTable mobile "Back" button never appeared on tablet/mobile.
-
-**Cause:** In Kyo UI, `Style.row` / `Style.column` emit only `flex-direction`, not `display`. A media rule `Style.row…` cannot undo a base `Style.displayNone`.
-
-**Solution:** Re-display explicitly: `Style.display(Display.flex).row…` in the media rule.
 
 **Files:** `ui/kit/src/main/scala/mpbuilder/ui/kit/theme/KitTheme.scala (+ the `*Theme` section of the owning UI library)`
 
@@ -500,33 +488,21 @@ build enables `-Wvalue-discard`, which reports these sites — treat that warnin
 
 ---
 
-### Kyo UI `<select>` snaps back to its first option after a change
+### `<select>` snaps back to its first option after a change
 
 **Symptom:** Picking a value in a `select` updates state, but the dropdown immediately shows the first option again (e.g. the Backoffice Margin Simulator).
 
-**Cause:** Kyo UI re-renders reactive regions as HTML strings. `select.value(x)` only emits a `value="x"` attribute on `<select>`, which browsers ignore; kyo-ui does not set the DOM `value` property afterwards.
+**Cause:** The pick changes state that a surrounding reactive region (`signal.render { … }`) depends on, so the region builds a fresh `<select>`, which starts on its first option.
 
-**Solution:** Also mark the current option: `option.value(v).selected(v == current)(label)`. Every select in `ui-core`/`ui-admin-core` follows this pattern.
+**Solution:** Mark the current option: `option(value := v, selected := (v == current), label)`. Every select in `ui/*` follows this pattern.
 
 **Files:** `ui/backoffice/src/main/scala/mpbuilder/admin/views/PricingManagerView.scala`, `ui/configurator/src/main/scala/mpbuilder/ui/configurator/ConfiguratorView.scala`
 
 ---
 
-### Kyo UI: `Found: List[kyo.UI.Ast.Div]  Required: Seq[kyo.UI.Ast.HtmlChildVal]` when splatting children
-
-**Symptom:** `div(...)((head +: list)*)` or `div(...)((list :+ extra)*)` does not compile, while `div(...)(list.map(...)*)` does.
-
-**Cause:** Prepending or appending widens the element type to something like `HtmlContent & Interactive` or `UI`. The element-to-child conversion only applies to a directly mapped list, so the widened `Seq` doesn't match the varargs type.
-
-**Solution:** Pass the extra element as a separate child and wrap the list: `div(...)(head, UI.fragment(list*), extra)`.
-
-**Files:** `ui/backoffice/src/main/scala/mpbuilder/admin/views/customers/CustomerProfileTab.scala`
-
----
-
 ### Backoffice freezes when a view runs a `\p{…}` regex (Scala.js targets ES2015)
 
-**Symptom:** Clicking a button (e.g. Customers → *+ New Customer*) freezes the browser tab. JVM UI tests pass, because the same code works on the JVM.
+**Symptom:** Clicking a button (e.g. Customers → *+ New Customer*) freezes the browser tab. The former JVM UI tests passed. The UI suites now run as Scala.js tests with the same `esVersion`, so they catch it.
 
 **Cause:** The Scala.js bundles use the default `esVersion` (ES2015). Scala.js's `java.util.regex` only supports the ASCII POSIX `\p{…}` classes there. A Unicode class such as `\p{M}` (combining marks) throws a `PatternSyntaxException` ("Unicode character family … requires ES2018") at runtime. The old customer-ID slug ran `replaceAll("\\p{M}", "")` while the registration form was rendering.
 
@@ -563,7 +539,7 @@ build enables `-Wvalue-discard`, which reports these sites — treat that warnin
 ### Configurator draft resets right after opening the builder programmatically
 
 **Symptom:** Something loaded into the configurator (e.g. a cart line opened with *Edit*) is replaced by the
-category's first preset a moment later in the browser, while JVM UI tests pass.
+category's first preset a moment later in the browser, while the UI tests pass.
 
 **Cause:** `StorefrontState.navigate` writes `location.hash`; the browser's `hashchange` listener (`StorefrontBoot.followHash`)
 calls `navigate` again (`syncHash = false`) with the same route, and entering `AppRoute.Builder` used to always run
@@ -572,18 +548,48 @@ calls `navigate` again (`syncHash = false`) with the same route, and entering `A
 **Solution:** `navigate` only starts a fresh product when the builder route differs from the current one. Load
 state into the configurator *after* `navigate`, and don't rely on re-navigating to the same builder route to reset it.
 
-**Files:** `ui/storefront/src/main/scala/mpbuilder/ui/storefront/AppState.scala`, `ui/storefront/src/main/scala-js/mpbuilder/ui/storefront/StorefrontBoot.scala`
-
+**Files:** `ui/storefront/src/main/scala/mpbuilder/ui/storefront/AppState.scala`, `ui/storefront/src/main/scala/mpbuilder/ui/storefront/StorefrontBoot.scala`
 
 ---
 
-### Kyo UI: `Found: Seq[kyo.UI] @Repeated, Required: Seq[HtmlChildVal]` / `does not conform to upper bound HtmlContent`
+### A reactive region turns up empty after its view is mounted again
 
-**Symptom:** Compile errors when passing `children: UI*` into an element, or in a `signal.render { … }` whose
-branches return different element types (e.g. `button` vs `UI.empty`).
+**Symptom:** A cached page view (e.g. the catalog after navigating back to it, or a view rendered twice in a test)
+shows empty regions (`<div class="mp-contents"><!----></div>`) — every other mount works, with no error logged.
 
-**Cause:** Element apply takes `HtmlChildVal`s, not `UI` varargs, and `render` infers the least upper bound of the branches, which isn't an `HtmlContent`.
+**Cause:** A Laminar `child <-- signal.map(f)` that is re-bound on mount and receives the very element it already
+shows (the signal did not change while unmounted) drops that element, when the region is itself inside a parent
+region that re-renders on mount.
 
-**Solution:** Wrap varargs as `UI.fragment(children*)`, and ascribe the branches as `: UI`.
+**Solution:** `signal.render(f)` (`ui/kit/…/dsl/Dsl.scala`) wraps the inserter in `onMountInsert`, so each mount gets a
+fresh inserter and fresh elements. Always build reactive regions with `render`, never a bare `child <--` over a
+signal of shared elements. `RenderSpec` reproduces it.
 
-**Files:** `ui/kit/src/main/scala/mpbuilder/ui/kit/components/LoadingIndicators.scala`, `ui/storefront/src/main/scala/mpbuilder/ui/storefront/ProductDetailView.scala`
+**Files:** `ui/kit/src/main/scala/mpbuilder/ui/kit/dsl/Dsl.scala`, `ui/kit/src/test/scala/mpbuilder/ui/kit/dsl/RenderSpec.scala`
+
+---
+
+### UI tests: `Cannot run program "node"` / `Cannot find module 'jsdom'`
+
+**Symptom:** `./mill ui.<lib>.test` fails before running any test.
+
+**Cause:** The `ui/*` suites are Scala.js tests on Node + jsdom. `node` is looked up in the *invoking shell's*
+`NODE` / `PATH` (`UiJsTests.jsEnvConfig`, a `Task.Input`), and jsdom comes from the repository's `node_modules`.
+
+**Solution:** Install Node (22+), run `npm ci` once at the repository root, and make `node` available on `PATH` (or
+point `NODE` at the executable) in the shell that runs `./mill`.
+
+**Files:** `build.mill` (`UiJsTests`), `package.json`, `ui/jsdom-setup.js`
+
+---
+
+### UI tests crash with `ECONNREFUSED` (jsdom fetching `<img>` / `<iframe>` sources)
+
+**Symptom:** A UI suite aborts with an unhandled `ECONNREFUSED` after rendering images or the Design Studio iframe.
+
+**Cause:** scalajs-env-jsdom-nodejs creates the window with `resources: "usable"`, so jsdom fetches every `src`.
+
+**Solution:** `ui/jsdom-setup.js` (preloaded with `--require`) makes jsdom's resource loader skip `http(s):` URLs; the
+test bundle itself is a `file:` script and still loads.
+
+**Files:** `ui/jsdom-setup.js`, `build.mill` (`UiJsTests.jsEnvConfig`)

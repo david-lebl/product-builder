@@ -1,6 +1,10 @@
 package mpbuilder.ui.storefront
 
-import kyo.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import kyo.{Signal as _, Var as _, *}
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.identity.SessionToken
 import mpbuilder.shared.{Currency, Language}
 import mpbuilder.ui.browser.BrowserGlue.*
@@ -74,7 +78,7 @@ object StorefrontBoot:
       adminHref = adminHref,
       onDesignOnline = Some(DesignStudioFrame.open(state, appI18n, ports.apiBaseUrl)),
       designStudioHref = Some(DesignStudioHref),
-      networkActivity = ports.networkActivity,
+      networkActivity = ports.networkActivity.map(mpbuilder.ui.shared.files.NetworkSignals.inFlight),
       showDemoNote = showDemoNote
     )
 
@@ -83,13 +87,13 @@ object StorefrontBoot:
     guardBoot {
       for
         appI18n  <- StorefrontTranslations.init(detectInitialLanguage)
-        themeCtl <- installPage(appI18n, StorefrontTheme.pageStylesheet, StorefrontTheme.pageDocumentCss)
-        _        <- I18n.let(appI18n.handle) {
+        themeCtl <- installPage(appI18n, StorefrontTheme.pageCss, StorefrontTheme.pageDocumentCss)
+        _        <- {
           for
             sfState <- state(ports, appI18n, themeCtl, initialRoute)
-            _       <- onHashChange(hash => I18n.let(appI18n.handle)(followHash(sfState, hash)))
+            _       <- onHashChange(hash => (followHash(sfState, hash)))
             ui      <- view(sfState, ports, appI18n, adminHref, showDemoNote = false)
-            _       <- UI.runMount(ui, "#app-root")
+            _       <- mount(ui, "#app-root")
             _       <- Async.never
           yield ()
         }

@@ -64,10 +64,10 @@ All UI copy is available in **English and Czech**.
 |---|---|
 | Language & build | Scala 3.9.0, Scala.js 1.22.0, Mill 1.1.3, JDK 25 |
 | Domain & effects | Kyo 1.0.0-RC7 (`kyo-core`, `kyo-combinators`: `Async`, `Abort`, `AtomicRef`, `Clock`), error-accumulating `Validation`, opaque types with smart constructors |
-| UI | Kyo UI 1.0.0-RC7 (`kyo-ui`, `kyo-i18n` Fluent bundles), cross-compiled to JVM (tests) and Scala.js |
+| UI | Laminar 17.2.1 (Airstream) on Scala.js, Kyo effects for the facades, Fluent (EN/CS) bundles, per-library CSS strings |
 | Persistence | PostgreSQL 17 via `kyo-sql` (native wire driver + pool; relational tables, JSONB only for catalog/pricing configuration), schema-per-context migrations |
 | HTTP API | `kyo-http` typed routes + server (generated OpenAPI / Swagger UI), kyo-http client (JVM) / `fetch` (browser), `kyo-schema` JSON |
-| Testing | `kyo-test`, Kyo UI JVM render tests, `kyo-pod` throwaway PostgreSQL containers |
+| Testing | `kyo-test`, Laminar UI tests on Node + jsdom (`npm ci`), `kyo-pod` throwaway PostgreSQL containers |
 | CI/CD | GitHub Actions → GitHub Pages (static demo) |
 
 ## Architecture
@@ -91,9 +91,10 @@ modules/                         Bounded contexts — domain + adapters only
 ├── api-kernel/                  Shared transport helpers: error envelope, status mapping, health; kyo-http helpers (JVM)
 └── json/                        kyo-schema codecs (HTTP wire + JSONB documents)
 
-ui/                              Kyo UI libraries (JVM + JS) — no entrypoints
+ui/                              Laminar UI libraries (Scala.js) — no entrypoints
 ├── kit/                         Domain-free components, theme tokens, AppI18n, Loaders (no modules.* dependency)
-├── shared/                      Domain widgets shared by apps, upload ports, Language ↔ locale
+├── ports/                       DOM-free upload / blob-link / network-activity ports (shared with http-client)
+├── shared/                      Domain widgets shared by apps, upload state, Language ↔ locale
 ├── configurator/                Product configurator (storefront & calculator)
 ├── storefront/                  Storefront state & views
 ├── calculator/                  Calculator widget view
@@ -101,7 +102,7 @@ ui/                              Kyo UI libraries (JVM + JS) — no entrypoints
 ├── studio/                      Design Studio controller & views
 ├── browser/                     DOM / localStorage glue (JS)
 ├── http-client/                 HTTP implementations of the facades
-└── e2e/                         JVM tests spanning apps (storefront → backoffice, i18n bundles)
+└── e2e/                         Tests spanning apps (storefront → backoffice, i18n bundles)
 
 apps/                            Composition roots
 ├── runtime/                     wiring (AppAssembly + ACL bridges), seed (bootstrap data), demo-data, showcase (in-memory runtime)
@@ -154,7 +155,7 @@ server flags, and demo logins.
 ```bash
 ./mill __.test                               # everything (~140 tests; DB suites need Docker)
 ./mill apps.runtime.showcase.jvm.test               # cross-context domain & facade tests
-./mill ui.backoffice.jvm.test                # Kyo UI render tests (RBAC, i18n)
+./mill ui.backoffice.test                    # Laminar UI tests on Node + jsdom (RBAC, i18n; `npm ci` first)
 ./mill ui.e2e.test                           # storefront → backoffice intake E2E, EN/CS bundle completeness
 ./mill 'modules.ordering.02-o-db.test'       # same contract against in-memory and PostgreSQL
 ./mill apps.server.prod.test                      # live HTTP end-to-end, memory and PostgreSQL modes

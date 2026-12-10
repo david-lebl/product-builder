@@ -1,8 +1,10 @@
 package mpbuilder.ui.storefront
 
-import kyo.*
-import kyo.UI.*
-import kyo.Style.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import kyo.{Signal as _, Var as _, *}
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.identity.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
@@ -38,16 +40,16 @@ object AuthModal:
 
   def render(state: StorefrontState): UI < Async =
     for
-      tabRef       <- Signal.initRef[AuthTab](AuthTab.Otp)
-      idKindRef    <- Signal.initRef[IdKind](IdKind.Email)
-      idInputRef   <- Signal.initRef("jan@printshoppro.cz")
-      otpCodeRef   <- Signal.initRef("")
-      challengeRef <- Signal.initRef[Option[OtpChallengeView]](None)
-      demoOtpRef   <- Signal.initRef[Option[OtpCode]](None)
-      emailRef     <- Signal.initRef("jan@printshoppro.cz")
-      passwordRef  <- Signal.initRef("demo1234")
-      errorRef     <- Signal.initRef[Option[String]](None)
-      busyRef      <- Signal.initRef(false)
+      tabRef       <- Ref.init[AuthTab](AuthTab.Otp)
+      idKindRef    <- Ref.init[IdKind](IdKind.Email)
+      idInputRef   <- Ref.init("jan@printshoppro.cz")
+      otpCodeRef   <- Ref.init("")
+      challengeRef <- Ref.init[Option[OtpChallengeView]](None)
+      demoOtpRef   <- Ref.init[Option[OtpCode]](None)
+      emailRef     <- Ref.init("jan@printshoppro.cz")
+      passwordRef  <- Ref.init("demo1234")
+      errorRef     <- Ref.init[Option[String]](None)
+      busyRef      <- Ref.init(false)
     yield
       def resetAndClose: Unit < Sync =
         for
@@ -143,157 +145,218 @@ object AuthModal:
           .combineLatest(busyRef)
 
       UI.when(state.authModalOpen)(
-        div.cssClass("mp-modal-backdrop")(
-          div.cssClass("mp-modal")(
-            // Modal header
-            div.style(rowBetween)(
-              div.style(Style.column.gap(2.px))(
-                h2(state.i18n.t("auth-title")).style(sectionTitle.margin(0.px)),
-                p(state.i18n.t("auth-subtitle")).style(smallText.margin(0.px))
+        div(
+          cls := "mp-modal-backdrop",
+          div(
+            cls := "mp-modal", // Modal header
+            div(
+              cls := "mp-row-between",
+              div(
+                flexDirection.column,
+                gap := "2px",
+                h2(cls := "mp-section-title", margin := "0px", state.i18n.t("auth-title")),
+                p(cls  := "mp-small", margin         := "0px", state.i18n.t("auth-subtitle"))
               ),
-              button
-                .cssClass("mp-icon-btn mp-icon-btn-sm")
-                .aria("label", "Close")
-                .onClick(resetAndClose)(Icons(Icons.Icon.Close, 16))
+              button(
+                cls        := "mp-icon-btn mp-icon-btn-sm",
+                aria.label := "Close",
+                onClick.run(resetAndClose),
+                Icons(Icons.Icon.Close, 16)
+              )
             ),
-
             viewState.render { case (((((tab, idKind), chOpt), demoCodeOpt), errOpt), busy) =>
-              div.style(Style.column.gap(16.px))(
-                // Mode Tabs
-                div.style(Style.row.gap(8.px))(
-                  button
-                    .cssClass(if tab == AuthTab.Otp then "mp-pill-active" else "mp-pill")
-                    .style(Style.flexGrow(1.0).justify(Justification.center))
-                    .onClick(tabRef.set(AuthTab.Otp).andThen(errorRef.set(None)))(state.i18n.t("auth-tab-otp")),
-                  button
-                    .cssClass(if tab == AuthTab.Password then "mp-pill-active" else "mp-pill")
-                    .style(Style.flexGrow(1.0).justify(Justification.center))
-                    .onClick(tabRef.set(AuthTab.Password).andThen(errorRef.set(None)))(
-                      state.i18n.t("auth-tab-password")
-                    )
-                ),
-
-                // Error Banner
+              div(
+                flexDirection.column,
+                gap := "16px", // Mode Tabs
+                div(
+                  flexDirection.row,
+                  gap := "8px",
+                  button(
+                    cls            := (if tab == AuthTab.Otp then "mp-pill-active" else "mp-pill"),
+                    flexGrow       := "1",
+                    justifyContent := "center",
+                    onClick.run(tabRef.set(AuthTab.Otp).andThen(errorRef.set(None))),
+                    state.i18n.t("auth-tab-otp")
+                  ),
+                  button(
+                    cls            := (if tab == AuthTab.Password then "mp-pill-active" else "mp-pill"),
+                    flexGrow       := "1",
+                    justifyContent := "center",
+                    onClick.run(tabRef.set(AuthTab.Password).andThen(errorRef.set(None))),
+                    state.i18n.t("auth-tab-password")
+                  )
+                ), // Error Banner
                 errOpt
                   .map(msg => alertBanner(BadgeTone.Rose, span("Error"), List(msg)))
                   .getOrElse(UI.empty),
-
-                tab match {
+                (tab match {
                   case AuthTab.Otp =>
                     chOpt match
                       case None =>
-                        div.style(Style.column.gap(12.px))(
-                          div.style(Style.column.gap(6.px))(
-                            label.style(labelStyle)(state.i18n.t("auth-id-type")),
-                            div.style(Style.row.flexWrap(FlexWrap.wrap).gap(6.px))(
-                              button
-                                .cssClass(if idKind == IdKind.Email then "mp-pill-active" else "mp-pill")
-                                .onClick(idKindRef.set(IdKind.Email).andThen(idInputRef.set("jan@printshoppro.cz")))(
-                                  state.i18n.t("auth-id-email")
-                                ),
-                              button
-                                .cssClass(if idKind == IdKind.Ico then "mp-pill-active" else "mp-pill")
-                                .onClick(idKindRef.set(IdKind.Ico).andThen(idInputRef.set("12345601")))(
-                                  state.i18n.t("auth-id-ico")
-                                ),
-                              button
-                                .cssClass(if idKind == IdKind.Dic then "mp-pill-active" else "mp-pill")
-                                .onClick(idKindRef.set(IdKind.Dic).andThen(idInputRef.set("CZ12345601")))(
-                                  state.i18n.t("auth-id-dic")
-                                )
+                        div(
+                          flexDirection.column,
+                          gap := "12px",
+                          div(
+                            flexDirection.column,
+                            gap := "6px",
+                            label(cls := "mp-label", state.i18n.t("auth-id-type")),
+                            div(
+                              flexDirection.row,
+                              flexWrap := "wrap",
+                              gap      := "6px",
+                              button(
+                                cls := (if idKind == IdKind.Email then "mp-pill-active" else "mp-pill"),
+                                onClick.run(idKindRef.set(IdKind.Email).andThen(idInputRef.set("jan@printshoppro.cz"))),
+                                state.i18n.t("auth-id-email")
+                              ),
+                              button(
+                                cls := (if idKind == IdKind.Ico then "mp-pill-active" else "mp-pill"),
+                                onClick.run(idKindRef.set(IdKind.Ico).andThen(idInputRef.set("12345601"))),
+                                state.i18n.t("auth-id-ico")
+                              ),
+                              button(
+                                cls := (if idKind == IdKind.Dic then "mp-pill-active" else "mp-pill"),
+                                onClick.run(idKindRef.set(IdKind.Dic).andThen(idInputRef.set("CZ12345601"))),
+                                state.i18n.t("auth-id-dic")
+                              )
                             )
                           ),
-                          div.cssClass("mp-field")(
-                            input
-                              .cssClass("mp-input")
-                              .value(idInputRef)
-                              .placeholder("jan@printshoppro.cz / 12345601 / CZ12345601")
+                          div(
+                            cls := "mp-field",
+                            input(
+                              cls := "mp-input",
+                              bindValue(idInputRef),
+                              placeholder.bind("jan@printshoppro.cz / 12345601 / CZ12345601")
+                            )
                           ),
-                          button
-                            .cssClass("mp-btn mp-btn-primary mp-btn-lg")
-                            .disabled(busy)
-                            .onClick(requestOtp)(state.i18n.t("auth-send-otp"))
+                          button(
+                            cls := "mp-btn mp-btn-primary mp-btn-lg",
+                            disabled.bind(busy),
+                            onClick.run(requestOtp),
+                            state.i18n.t("auth-send-otp")
+                          )
                         )
 
                       case Some(ch) =>
-                        div.style(Style.column.gap(12.px))(
-                          div.style(Style.padding(12.px).rounded(10.px).bg(brandSoft).color(brandDark).fontSize(13.px))(
-                            state.i18n.t("auth-otp-sent", Dict("dest" -> ch.maskedDestination))
+                        div(
+                          flexDirection.column,
+                          gap := "12px",
+                          div(
+                            padding         := "12px",
+                            borderRadius    := "10px",
+                            backgroundColor := brandSoft,
+                            color           := brandDark,
+                            fontSize        := "13px",
+                            state.i18n.t("auth-otp-sent", Map("dest" -> ch.maskedDestination))
                           ),
-                          // Static Demo OTP Inbox box
-                          demoCodeOpt match {
-                            case Some(code) =>
-                              div.style(
-                                Style.row
-                                  .justify(Justification.spaceBetween)
-                                  .align(Alignment.center)
-                                  .gap(10.px)
-                                  .padding(10.px, 12.px)
-                                  .rounded(10.px)
-                                  .bg(emeraldSoft)
-                                  .border(1.px, emeraldBorder)
-                              )(
-                                div.style(Style.column.gap(2.px))(
-                                  span(state.i18n.t("auth-otp-demo-title"))
-                                    .style(Style.fontSize(11.px).fontWeight(FontWeight.w700).color(emeraldInk)),
-                                  span(state.i18n.t("auth-otp-demo-hint", Dict("code" -> code.value)))
-                                    .style(Style.fontSize(14.px).fontWeight(FontWeight.w800).color(ink))
-                                ),
-                                button
-                                  .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                                  .onClick(otpCodeRef.set(code.value))(state.i18n.t("auth-otp-demo-fill"))
-                              )
-                            case None => UI.empty
-                          },
-                          div.cssClass("mp-field")(
-                            label.style(labelStyle)(state.i18n.t("auth-otp-code")),
-                            input
-                              .cssClass("mp-input")
-                              .value(otpCodeRef)
-                              .placeholder("123456")
+                          ( // Static Demo OTP Inbox box
+                            demoCodeOpt match {
+                              case Some(code) =>
+                                div(
+                                  flexDirection.row,
+                                  justifyContent  := "space-between",
+                                  alignItems      := "center",
+                                  gap             := "10px",
+                                  padding         := "10px 12px",
+                                  borderRadius    := "10px",
+                                  backgroundColor := emeraldSoft,
+                                  border          := s"1px solid ${emeraldBorder}",
+                                  div(
+                                    flexDirection.column,
+                                    gap := "2px",
+                                    span(
+                                      fontSize   := "11px",
+                                      fontWeight := ("700"),
+                                      color      := emeraldInk,
+                                      state.i18n.t("auth-otp-demo-title")
+                                    ),
+                                    span(
+                                      fontSize   := "14px",
+                                      fontWeight := ("800"),
+                                      color      := ink,
+                                      state.i18n.t("auth-otp-demo-hint", Map("code" -> code.value))
+                                    )
+                                  ),
+                                  button(
+                                    cls := "mp-btn mp-btn-secondary mp-btn-sm",
+                                    onClick.run(otpCodeRef.set(code.value)),
+                                    state.i18n.t("auth-otp-demo-fill")
+                                  )
+                                )
+                              case None => UI.empty
+                            }
                           ),
-                          div.style(Style.row.gap(8.px))(
-                            button
-                              .cssClass("mp-btn mp-btn-secondary")
-                              .onClick(
+                          div(
+                            cls := "mp-field",
+                            label(cls := "mp-label", state.i18n.t("auth-otp-code")),
+                            input(cls := "mp-input", bindValue(otpCodeRef), placeholder.bind("123456"))
+                          ),
+                          div(
+                            flexDirection.row,
+                            gap := "8px",
+                            button(
+                              cls := "mp-btn mp-btn-secondary",
+                              onClick.run(
                                 challengeRef.set(None).andThen(demoOtpRef.set(None)).andThen(errorRef.set(None))
-                              )(
-                                state.i18n.t("auth-otp-back")
                               ),
-                            button
-                              .cssClass("mp-btn mp-btn-primary")
-                              .style(Style.flexGrow(1.0))
-                              .disabled(busy)
-                              .onClick(verifyOtp)(state.i18n.t("auth-otp-verify"))
+                              state.i18n.t("auth-otp-back")
+                            ),
+                            button(
+                              cls      := "mp-btn mp-btn-primary",
+                              flexGrow := "1",
+                              disabled.bind(busy),
+                              onClick.run(verifyOtp),
+                              state.i18n.t("auth-otp-verify")
+                            )
                           )
                         )
 
                   case AuthTab.Password =>
-                    div.style(Style.column.gap(12.px))(
-                      div.cssClass("mp-field")(
-                        label.style(labelStyle)(state.i18n.t("auth-email-label")),
-                        emailInput.cssClass("mp-input").value(emailRef).placeholder("jan@printshoppro.cz")
+                    div(
+                      flexDirection.column,
+                      gap := "12px",
+                      div(
+                        cls := "mp-field",
+                        label(cls := "mp-label", state.i18n.t("auth-email-label")),
+                        input(
+                          tpe := "email",
+                          cls := "mp-input",
+                          bindValue(emailRef),
+                          placeholder.bind("jan@printshoppro.cz")
+                        )
                       ),
-                      div.cssClass("mp-field")(
-                        label.style(labelStyle)(state.i18n.t("auth-password-label")),
-                        passwordInput.cssClass("mp-input").value(passwordRef).placeholder("••••••••")
+                      div(
+                        cls := "mp-field",
+                        label(cls := "mp-label", state.i18n.t("auth-password-label")),
+                        input(
+                          tpe := "password",
+                          cls := "mp-input",
+                          bindValue(passwordRef),
+                          placeholder.bind("••••••••")
+                        )
                       ),
-                      button
-                        .cssClass("mp-btn mp-btn-primary mp-btn-lg")
-                        .disabled(busy)
-                        .onClick(loginPassword)(state.i18n.t("auth-submit-password"))
+                      button(
+                        cls := "mp-btn mp-btn-primary mp-btn-lg",
+                        disabled.bind(busy),
+                        onClick.run(loginPassword),
+                        state.i18n.t("auth-submit-password")
+                      )
                     )
-                },
-
-                // Quick Demo Accounts
-                div.style(Style.column.gap(8.px).padding(12.px, 0.px, 0.px, 0.px).borderTop(1.px, Palette.border))(
-                  span(state.i18n.t("auth-demo-accounts")).style(smallText.fontWeight(FontWeight.w700)),
-                  div.cssClass("mp-option-grid")(
+                }), // Quick Demo Accounts
+                div(
+                  flexDirection.column,
+                  gap       := "8px",
+                  padding   := "12px 0px 0px 0px",
+                  borderTop := s"1px solid ${Palette.borderDefault}",
+                  span(cls := "mp-small", fontWeight := ("700"), state.i18n.t("auth-demo-accounts")),
+                  div(
+                    cls := "mp-option-grid",
                     demoAccounts.map { acc =>
-                      button
-                        .cssClass("mp-option-card")
-                        .style(Style.padding(8.px, 10.px).flexBasis(200.px))
-                        .onClick {
+                      button(
+                        cls       := "mp-option-card",
+                        padding   := "8px 10px",
+                        flexBasis := "200px",
+                        onClick.run({
                           for
                             _ <- emailRef.set(acc.email)
                             _ <- passwordRef.set("demo1234")
@@ -302,14 +365,15 @@ object AuthModal:
                             _ <- challengeRef.set(None)
                             _ <- errorRef.set(None)
                           yield ()
-                        }(
-                          div.style(rowBetween)(
-                            span(acc.label).style(Style.fontWeight(FontWeight.w700).fontSize(12.px).color(ink)),
-                            badge(acc.tier, BadgeTone.Brand)
-                          ),
-                          span(acc.email).style(smallText)
-                        )
-                    }*
+                        }),
+                        div(
+                          cls := "mp-row-between",
+                          span(fontWeight := ("700"), fontSize := "12px", color := ink, acc.label),
+                          badge(acc.tier, BadgeTone.Brand)
+                        ),
+                        span(cls := "mp-small", acc.email)
+                      )
+                    }
                   )
                 )
               )

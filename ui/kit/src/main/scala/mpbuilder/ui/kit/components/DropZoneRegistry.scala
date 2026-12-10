@@ -1,10 +1,10 @@
 package mpbuilder.ui.kit.components
 
-import kyo.*
+import kyo.{<, Async, Frame, Kyo}
 import scala.collection.mutable
 
 /** Pure-Scala registry of drop zones keyed by element id, letting a thin platform listener (browser drag & drop,
-  * native file inputs) dispatch picked items of type `F` into Kyo UI handlers without the UI importing any DOM API.
+  * native file inputs) dispatch picked items of type `F` into Kyo handlers.
   */
 class DropZoneRegistry[F]:
 
@@ -25,7 +25,7 @@ class DropZoneRegistry[F]:
   def lookup(zoneId: String): Option[F => Unit < Async] =
     handlers.synchronized(handlers.get(zoneId))
 
-  def dispatch(zoneId: String, item: F): Unit < Async =
+  def dispatch(zoneId: String, item: F)(using Frame): Unit < Async =
     lookup(zoneId) match
       case Some(fn) => fn(item)
       case None     => Kyo.unit

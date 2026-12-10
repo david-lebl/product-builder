@@ -1,7 +1,8 @@
 package mpbuilder.ui
 
-import kyo.*
-import kyo.UI.*
+import kyo.{Signal as _, *}
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.admin.{BackofficeApp, BackofficeBoot, BackofficePorts}
 import mpbuilder.admin.i18n.AdminTranslations
 import mpbuilder.admin.state.AdminRoute
@@ -15,7 +16,7 @@ import mpbuilder.sample.SampleShowcaseRuntime
 import mpbuilder.ui.browser.{BrowserBlobStore, PickedFileRegistry}
 import mpbuilder.ui.browser.BrowserGlue.*
 import mpbuilder.ui.configurator.i18n.ConfiguratorTranslations
-import mpbuilder.ui.shared.files.UploadTransport
+import mpbuilder.ui.ports.UploadTransport
 import mpbuilder.ui.shared.i18n.Languages
 import mpbuilder.ui.storefront.{AppRoute, StorefrontBoot, StorefrontPorts, StorefrontState, StorefrontTheme}
 import mpbuilder.ui.storefront.i18n.StorefrontTranslations
@@ -79,13 +80,13 @@ object Main extends KyoApp:
         )
         themeCtl <- installPage(
           appI18n,
-          StorefrontTheme.pageStylesheet ++ AdminTheme.adminOnlyStylesheet,
+          StorefrontTheme.pageCss + AdminTheme.css,
           StorefrontTheme.pageDocumentCss + AdminTheme.documentCss
         )
-        modeRef <- Signal.initRef[AppMode](initialMode)
+        modeRef <- Ref.init[AppMode](initialMode)
         // Backoffice → storefront catalog refresh; set once both states exist (they boot concurrently).
         sfHolder <- AtomicRef.init[Option[StorefrontState]](None)
-        _        <- I18n.let(appI18n.handle) {
+        _        <- {
           for
             states <- Async.zip(
               StorefrontBoot.state(sfPorts, appI18n, themeCtl, StorefrontBoot.initialRoute),
@@ -117,7 +118,7 @@ object Main extends KyoApp:
             // `#/admin/…` switches to the backoffice (the storefront's "Admin" link is `#/admin`), anything else
             // back to the storefront.
             _ <- onHashChange { hash =>
-              I18n.let(appI18n.handle) {
+              {
                 AdminRoute.fromHash(hash, requireAdminPrefix = true) match
                   case Some(adminRoute) =>
                     modeRef.set(AppMode.Admin).andThen(boState.navigate(adminRoute, syncHash = false))
@@ -132,7 +133,7 @@ object Main extends KyoApp:
               case AppMode.Storefront => sfUi
               case AppMode.Admin      => boUi
             }
-            _ <- UI.runMount(rootUi, "#app-root")
+            _ <- mount(rootUi, "#app-root")
             _ <- Async.never
           yield ()
         }

@@ -60,6 +60,15 @@ jobs:
       - name: Compile (JVM + Scala.js, incl. test sources)
         run: ./mill __.compile
 
+      # The ui/* suites run as Scala.js tests on Node + jsdom (package.json).
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install jsdom
+        run: npm ci
+
       # Includes the PostgreSQL contract suites (kyo-pod uses the runner's Docker daemon).
       - name: Test
         run: ./mill __.test

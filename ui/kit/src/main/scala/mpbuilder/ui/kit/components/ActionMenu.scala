@@ -1,8 +1,9 @@
 package mpbuilder.ui.kit.components
 
-import kyo.*
-import kyo.UI.*
-import kyo.Style.*
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import kyo.{Signal as _, Var as _, *}
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
 /** Reusable compact dropdown action menu ("Actions ▾") for collapsing secondary
@@ -22,11 +23,11 @@ object ActionMenu:
   )
 
   /** Stateful handle tracking which menu key (if any) is currently open. */
-  final class Handle(val openKey: SignalRef[Option[String]]):
-    def toggle(key: String): Unit < Async =
+  final class Handle(val openKey: Ref[Option[String]]):
+    def toggle(key: String)(using Frame): Unit < Async =
       openKey.updateAndGet(cur => if cur.contains(key) then None else Some(key)).unit
 
-    def close: Unit < Async =
+    def close(using Frame): Unit < Async =
       openKey.set(None)
 
     def render(
@@ -39,23 +40,25 @@ object ActionMenu:
       else
         openKey.render { activeKey =>
           val isOpen = activeKey.contains(key)
-          div.cssClass("mp-action-menu-wrap")(
-            if isOpen then
-              div
-                .cssClass("mp-action-menu-backdrop")
-                .onClick(close)()
+          div(
+            cls := "mp-action-menu-wrap",
+            if isOpen then div(cls := "mp-action-menu-backdrop", onClick.run(close))
             else UI.empty,
-            button
-              .cssClass(buttonClass)
-              .style(Style.whiteSpace(WhiteSpace.noWrap))
-              .onClick(toggle(key))(
-                buttonLabel,
-                span.style(Style.row.transition(TransitionProperty.all, 140, Easing.easeOut).opacity(0.75))(
-                  Icons(if isOpen then Icons.Icon.ChevronDown else Icons.Icon.ChevronDown, 14)
-                )
-              ),
+            button(
+              cls        := buttonClass,
+              whiteSpace := "nowrap",
+              onClick.run(toggle(key)),
+              buttonLabel,
+              span(
+                flexDirection.row,
+                transition := "all 140ms ease-out",
+                opacity    := "0.75",
+                Icons(if isOpen then Icons.Icon.ChevronDown else Icons.Icon.ChevronDown, 14)
+              )
+            ),
             if isOpen then
-              div.cssClass("mp-action-menu-panel")(
+              div(
+                cls := "mp-action-menu-panel",
                 UI.fragment(
                   items.map { item =>
                     val toneCls = item.tone match
@@ -64,11 +67,9 @@ object ActionMenu:
                       case ItemTone.Danger  => "mp-action-menu-item mp-action-menu-item-danger"
                       case ItemTone.Default => "mp-action-menu-item"
                     UI.fragment(
-                      if item.dividerBefore then div.cssClass("mp-action-menu-divider")()
+                      if item.dividerBefore then div(cls := "mp-action-menu-divider")
                       else UI.empty,
-                      button
-                        .cssClass(toneCls)
-                        .onClick(close.andThen(item.onClick()))(item.label)
+                      button(cls := toneCls, onClick.run(close.andThen(item.onClick())), item.label)
                     )
                   }*
                 )
@@ -78,5 +79,5 @@ object ActionMenu:
         }
 
   object Handle:
-    def make: Handle < Sync =
-      Signal.initRef[Option[String]](None).map(new Handle(_))
+    def make(using Frame): Handle < Sync =
+      Ref.init[Option[String]](None).map(new Handle(_))

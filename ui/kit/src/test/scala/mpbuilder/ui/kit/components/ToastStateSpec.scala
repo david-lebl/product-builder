@@ -1,6 +1,9 @@
 package mpbuilder.ui.kit.components
 
-import kyo.*
+import com.raquo.laminar.api.L.{*, given}
+import kyo.{Signal as _, Var as _, *}
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import kyo.test.*
 
 class ToastStateSpec extends Test[Any]:

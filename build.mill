@@ -76,9 +76,17 @@ val dbTestDeps = Seq(
   mvn"io.getkyo::kyo-pod::${kyoVersion}",
 )
 
-val kyoUiDeps = Seq(
-  mvn"io.getkyo::kyo-ui::${kyoVersion}",
-  mvn"io.getkyo::kyo-i18n::${kyoVersion}",
+// Browser UI: Laminar (DOM elements bound to Airstream signals). Every `ui/*` library is Scala.js only.
+val laminarVersion = "17.2.1"
+val scalaJsDomVersion = "2.8.0"
+
+val laminarDeps = Seq(
+  mvn"com.raquo::laminar::${laminarVersion}",
+)
+
+// Browser APIs (`fetch`, `XMLHttpRequest`, `File`) for the Scala.js HTTP client transport.
+val scalaJsDomDeps = Seq(
+  mvn"org.scala-js::scalajs-dom::${scalaJsDomVersion}",
 )
 
 // ---------------------------------------------------------------------------
@@ -187,22 +195,10 @@ trait ContextDbModule(coreJvm: BackendJvmModule, memory: ContextMemoryModule) ex
   }
 }
 
-trait UiJvmModule extends ScalaModule {
-  def baseDir: os.Path
-  def scalaVersion = scala3Version
-  def scalacOptions = commonScalacOptions
-  def sources = Task.Sources(baseDir / "src" / "main" / "scala")
-  def resources = Task.Sources(baseDir / "src" / "main" / "resources")
-  def mvnDeps = kyoUiDeps
-
-  trait UiTests extends ScalaTests {
-    def sources = Task.Sources(baseDir / "src" / "test" / "scala")
-    def resources = Task.Sources(baseDir / "src" / "test" / "resources")
-    def mvnDeps = backendTestDeps
-    def testFramework = kyoTestFramework
-  }
-}
-
+/** A Scala.js Laminar UI library (under `ui/`) or web bundle (under `apps/web/`): Kyo for effects (the facades are Kyo
+  * computations), Laminar + Airstream for the DOM. Tests run on Node with jsdom (`npm ci` installs it into
+  * `node_modules/`, found through `NODE_PATH`).
+  */
 trait UiJsModule extends SharedJsModule {
   def baseDir: os.Path
   def scalaVersion = scala3Version
@@ -210,14 +206,35 @@ trait UiJsModule extends SharedJsModule {
   def scalacOptions = commonScalacOptions
   def sources = Task.Sources(baseDir / "src" / "main" / "scala")
   def resources = Task.Sources(baseDir / "src" / "main" / "resources")
-  def mvnDeps = kyoUiDeps
+  def mvnDeps = backendCoreDeps ++ backendJsExtraDeps ++ laminarDeps
+
+  trait UiJsTests extends ScalaJSTests {
+    def sources = Task.Sources(baseDir / "src" / "test" / "scala")
+    def resources = Task.Sources(baseDir / "src" / "test" / "resources")
+    def mvnDeps = backendTestDeps
+    def testFramework = "kyo.test.runner.JsFramework"
+    // `node` from the invoking shell (`NODE`, else its `PATH`), not the Mill daemon's environment.
+    def jsEnvConfig = Task.Input {
+      val env  = Task.env
+      val node = env.get("NODE").orElse(
+        env.get("PATH").toSeq.flatMap(_.split(java.io.File.pathSeparator)).map(dir => os.Path(dir, os.pwd) / "node")
+          .find(os.isFile(_)).map(_.toString)
+      ).getOrElse("node")
+      // `ui/jsdom-setup.js` stops jsdom from fetching `<img>` / `<iframe>` sources: tests stay hermetic.
+      mill.scalajslib.api.JsEnvConfig.JsDom(
+        executable = node,
+        args = List("--require", (rootDir / "ui" / "jsdom-setup.js").toString),
+        env = Map("NODE_PATH" -> (rootDir / "node_modules").toString)
+      )
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
 // Layout (one `package.mill` per top folder):
 //   platform/  JVM infrastructure wrapping third-party libraries into Kyo APIs
 //   modules/   bounded contexts (`01-c-core`, `02-*` adapters) + the storefront/backoffice BFFs
-//   ui/        cross-compiled Kyo UI libraries (no entrypoints, no adapter choice)
+//   ui/        Scala.js Laminar UI libraries (no entrypoints, no adapter choice) + the cross-compiled ports & HTTP clients
 //   apps/      composition roots: `runtime/` (AppAssembly, seed, demo-data, showcase), `server/` (JVM), `web/` (Scala.js bundles)
 // ---------------------------------------------------------------------------
 

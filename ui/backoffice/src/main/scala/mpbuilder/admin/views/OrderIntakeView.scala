@@ -1,8 +1,10 @@
 package mpbuilder.admin.views
 
-import kyo.*
-import kyo.UI.*
-import kyo.Style.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import kyo.{Signal as _, Var as _, *}
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
 import mpbuilder.ordering.*
 import mpbuilder.shared.{Language, OrderId}
@@ -72,9 +74,11 @@ object OrderIntakeView:
             header = if isCs then "Číslo obj." else "Order #",
             sortKey = Some(_.orderNumber.value),
             cell = ord =>
-              div.style(Style.column.gap(2.px))(
-                span(ord.orderNumber.value).style(Style.fontWeight(FontWeight.w800).color(ink)),
-                span(formatInstant(ord.placedAt)).style(smallText)
+              div(
+                flexDirection.column,
+                gap := "2px",
+                span(fontWeight := ("800"), color := ink, ord.orderNumber.value),
+                span(cls        := "mp-small", formatInstant(ord.placedAt))
               )
           ),
           DataTable.Column[OrderView](
@@ -82,10 +86,15 @@ object OrderIntakeView:
             header = if isCs then "Zákazník" else "Customer",
             sortKey = Some(o => o.customer.companyName.map(_.value).getOrElse(o.customer.fullName.value)),
             cell = ord =>
-              div.style(Style.column.gap(2.px))(
-                span(ord.customer.companyName.map(_.value).getOrElse(ord.customer.fullName.value))
-                  .style(Style.fontWeight(FontWeight.w600).color(ink)),
-                span(ord.customer.email.value).style(smallText)
+              div(
+                flexDirection.column,
+                gap := "2px",
+                span(
+                  fontWeight := ("600"),
+                  color      := ink,
+                  ord.customer.companyName.map(_.value).getOrElse(ord.customer.fullName.value)
+                ),
+                span(cls := "mp-small", ord.customer.email.value)
               )
           ),
           DataTable.Column[OrderView](
@@ -93,12 +102,16 @@ object OrderIntakeView:
             header = if isCs then "Priorita a termín" else "Priority & Deadline",
             numericSortKey = Some(o => BigDecimal(o.calculatedDeadline.toEpochMilli)),
             cell = ord =>
-              div.style(Style.column.gap(3.px))(
-                div.style(rowXs.flexWrap(FlexWrap.wrap))(
+              div(
+                flexDirection.column,
+                gap := "3px",
+                div(
+                  cls      := "mp-row-xs",
+                  flexWrap := "wrap",
                   priorityBadge(ord.priority, lang),
                   if ord.hasMixedSpeeds then badge(if isCs then "Smíšené" else "Mixed", BadgeTone.Amber) else UI.empty
                 ),
-                span(formatInstant(ord.calculatedDeadline)).style(smallText.fontWeight(FontWeight.w600))
+                span(cls := "mp-small", fontWeight := ("600"), formatInstant(ord.calculatedDeadline))
               )
           ),
           DataTable.Column[OrderView](
@@ -112,9 +125,11 @@ object OrderIntakeView:
             header = if isCs then "Platba" else "Payment",
             sortKey = Some(_.payment.status.toString),
             cell = ord =>
-              div.style(Style.column.gap(2.px))(
+              div(
+                flexDirection.column,
+                gap := "2px",
                 paymentStatusBadge(ord.payment.status, lang),
-                span(paymentMethodLabel(ord.payment.method, lang)).style(smallText)
+                span(cls := "mp-small", paymentMethodLabel(ord.payment.method, lang))
               )
           ),
           DataTable.Column[OrderView](
@@ -125,15 +140,15 @@ object OrderIntakeView:
               val lineSummary =
                 ord.lines.toList.map(l => s"${l.product.categoryName(lang)} ×${l.runQuantity.value}").mkString(", ")
               val withNotes = linesWithInstructions(ord)
-              div.style(Style.column.gap(3.px))(
-                span(lineSummary).style(Style.fontSize(12.px).color(inkSecondary)),
+              div(
+                flexDirection.column,
+                gap := "3px",
+                span(fontSize := "12px", color := inkSecondary, lineSummary),
                 if withNotes > 0 then
                   val label =
                     if isCs then s"Pokyny zákazníka · $withNotes"
                     else s"Customer instructions · $withNotes"
-                  div
-                    .cssClass("mp-intake-instructions")
-                    .style(Style.alignSelf(Alignment.start))(badge(label, BadgeTone.Amber))
+                  div(cls := "mp-intake-instructions", alignSelf := "flex-start", badge(label, BadgeTone.Amber))
                 else UI.empty
               )
           ),
@@ -143,8 +158,11 @@ object OrderIntakeView:
             numericSortKey = Some(_.totals.grandTotalGross.value),
             alignRight = true,
             cell = ord =>
-              span(formatMoney(ord.totals.grandTotalGross, ord.totals.currency, lang))
-                .style(Style.fontWeight(FontWeight.w800).color(ink))
+              span(
+                fontWeight := ("800"),
+                color      := ink,
+                formatMoney(ord.totals.grandTotalGross, ord.totals.currency, lang)
+              )
           )
         )
 
@@ -223,9 +241,11 @@ object OrderIntakeView:
           renderDetail = Some(_ => embeddedDetailUI),
           detailTitle = Some(ord => s"${if isCs then "Objednávka" else "Order"} · ${ord.orderNumber.value}"),
           onOpenFullScreen = Some(ord => state.navigate(AdminRoute.OrderDetail(ord.id))),
-          headerExtra = button
-            .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-            .onClick(state.refreshOrders)(state.i18n.t("adm-refresh")),
+          headerExtra = button(
+            cls := "mp-btn mp-btn-secondary mp-btn-sm",
+            onClick.run(state.refreshOrders),
+            state.i18n.t("adm-refresh")
+          ),
           emptyMessage =
             if isCs then "Aktuálním filtrům neodpovídají žádné objednávky." else "No orders match the current filters.",
           locale = Languages.toLocale(lang)

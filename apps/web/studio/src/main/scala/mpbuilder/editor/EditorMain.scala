@@ -1,5 +1,6 @@
 package mpbuilder.editor
 
+import com.raquo.laminar.api.L
 import kyo.*
 import mpbuilder.artwork.{PartNumber, UploadParts, UploadPurpose, UploadTarget}
 import mpbuilder.design.*
@@ -9,6 +10,8 @@ import mpbuilder.httpclient.HttpClients
 import mpbuilder.identity.SessionToken
 import mpbuilder.shared.*
 import mpbuilder.storefront.{ShopperSession, StorefrontError, StorefrontFacade}
+import mpbuilder.ui.kit.dsl.contents
+import mpbuilder.ui.kit.task.Run
 import mpbuilder.ui.kit.theme.KitTheme
 import mpbuilder.ui.shared.theme.SharedTheme
 import org.scalajs.dom
@@ -70,7 +73,8 @@ object EditorMain extends KyoApp:
     )
     dom.document.documentElement.setAttribute("data-theme", theme)
     val style = dom.document.createElement("style")
-    style.textContent = KitTheme.documentCss + SharedTheme.documentCss
+    style.textContent =
+      KitTheme.bodyCss + KitTheme.css + SharedTheme.css + KitTheme.documentCss + SharedTheme.documentCss
     val _ = dom.document.head.appendChild(style)
     BrowserEditor.installStyles()
     BrowserEditor.install()
@@ -215,7 +219,6 @@ object EditorMain extends KyoApp:
       val lang  = embed.language.getOrElse(detectLanguage)
       for
         _       <- Sync.defer(installPage(embed.theme))
-        _       <- UI.runStylesheet(KitTheme.bodyStylesheet ++ KitTheme.stylesheet ++ SharedTheme.stylesheet)
         i18n    <- EditorTranslations.init(lang)
         backend <- configuredApiBaseUrl(embed.apiBaseUrl) match
           case Some(url) => bootBackend(url)
@@ -236,19 +239,14 @@ object EditorMain extends KyoApp:
           customerId = embed.customerId,
           shopper = backend.map(_.shopper)
         )
-        _ <- I18n.let(i18n.handle) {
-          for
-            ctrl <- EditorController.init(i18n, host, embed.launch)
-            _    <- Sync.defer(
-              EditorBridge.attach(
-                ctrl,
-                eff => { val _ = Sync.Unsafe.evalOrThrow(Fiber.initUnscoped(I18n.let(i18n.handle)(eff))) }
-              )
-            )
-            _ <- UI.runMount(EditorApp.render(ctrl, embedded = true), "#app-root")
-            _ <- Async.never
-          yield ()
+        ctrl <- EditorController.init(i18n, host, embed.launch)
+        _    <- Sync.defer(EditorBridge.attach(ctrl, eff => Run.fork(eff)))
+        _    <- Sync.defer {
+          val root = dom.document.querySelector("#app-root")
+          root.innerHTML = ""
+          val _ = L.render(root, contents(EditorApp.render(ctrl, embedded = true)))
         }
+        _ <- Async.never
       yield ()
     }
   }

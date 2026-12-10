@@ -2,7 +2,7 @@ package mpbuilder.ui.browser
 
 import kyo.*
 import mpbuilder.shared.*
-import mpbuilder.ui.shared.files.BlobLinks
+import mpbuilder.ui.ports.BlobLinks
 import org.scalajs.dom
 
 import scala.collection.mutable

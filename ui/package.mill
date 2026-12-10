@@ -3,178 +3,129 @@ package build.ui
 import mill.*
 import build.*
 
-/** Cross-compiled (JVM + Scala.js) Kyo UI libraries. No entrypoints and no adapter choice: the `apps/web` bundles
-  * build the ports (in-memory showcase or HTTP clients) and call the libraries' browser boot code
-  * (`StorefrontBoot`, `BackofficeBoot`, `CalculatorBoot` in `src/main/scala-js`).
+/** Scala.js Laminar UI libraries (no entrypoints, no adapter choice) plus the cross-compiled transport ports and HTTP
+  * clients. The `apps/web` bundles build the ports (in-memory showcase or HTTP clients) and call the libraries' boot
+  * code (`StorefrontBoot`, `BackofficeBoot`, `CalculatorBoot`).
   */
 object `package` extends Module {
 
-  /** Kit — domain-free Kyo UI components (open-source candidate): design tokens & base stylesheet, generic components,
-    * `AppI18n` (generic in the host's language type), `Loaders`, `ThemeController`. Depends ONLY on kyo-ui / kyo-i18n:
-    * never on `modules.*`.
+  /** Kit — domain-free Laminar components (open-source candidate): design tokens & base CSS, generic components, the
+    * Kyo ↔ Airstream bridge (`Ref`, `Run`, `Loaders`), the Fluent-subset `AppI18n` and `ThemeController`. Depends ONLY
+    * on Laminar & kyo-core: never on `modules.*`.
     */
-  object kit extends Module {
-    private def dir = moduleDir
-
-    object jvm extends UiJvmModule {
-      def baseDir = dir
-      object test extends UiTests
-    }
-
-    object js extends UiJsModule {
-      def baseDir = dir
-    }
+  object kit extends UiJsModule {
+    def baseDir = moduleDir
+    object test extends UiJsTests
   }
 
-  /** Shared — domain widgets used by several apps (artwork, company lookup, price matrix, production notes, domain
-    * labels), the upload ports (`files`), the `Language` ↔ locale mapping and their stylesheet section & Fluent keys.
-    * Depends on the kit + the BFF facades & domain models (never `apps.runtime.showcase`).
+  /** Ports — the transport contracts the UI libraries and the HTTP clients share (staged-upload transport, picked
+    * files, blob links, network activity). Kyo only, no DOM: cross-compiled because the JVM HTTP client (server E2E
+    * tests) implements them too.
     */
-  object shared extends Module {
+  object ports extends Module {
     private def dir = moduleDir
 
-    object jvm extends UiJvmModule {
+    object jvm extends BackendJvmModule {
       def baseDir = dir
       def moduleDeps = Seq(
-        kit.jvm,
         modules.shared.jvm,
-        modules.catalog.`01-c-core`.jvm,
-        modules.pricing.`01-c-core`.jvm,
-        modules.customers.`01-c-core`.jvm,
-        modules.identity.`01-c-core`.jvm,
         modules.artwork.`01-c-core`.jvm,
-        modules.ordering.`01-c-core`.jvm,
+        modules.identity.`01-c-core`.jvm,
         modules.storefront.`01-c-api`.jvm,
         modules.backoffice.`01-c-api`.jvm,
       )
     }
 
-    object js extends UiJsModule {
+    object js extends BackendJsModule {
       def baseDir = dir
       def moduleDeps = Seq(
-        kit.js,
         modules.shared.js,
-        modules.catalog.`01-c-core`.js,
-        modules.pricing.`01-c-core`.js,
-        modules.customers.`01-c-core`.js,
-        modules.identity.`01-c-core`.js,
         modules.artwork.`01-c-core`.js,
-        modules.ordering.`01-c-core`.js,
+        modules.identity.`01-c-core`.js,
         modules.storefront.`01-c-api`.js,
         modules.backoffice.`01-c-api`.js,
       )
     }
   }
 
-  /** Configurator — the product configurator (state, view, theme, Fluent keys), shared by storefront & calculator. */
-  object configurator extends Module {
-    private def dir = moduleDir
-    object jvm extends UiJvmModule {
-      def baseDir = dir
-      def moduleDeps = Seq(shared.jvm)
-    }
-    object js extends UiJsModule {
-      def baseDir = dir
-      def moduleDeps = Seq(shared.js)
-    }
-  }
-
-  /** Storefront — storefront state, views, stylesheet section & Fluent bundle. */
-  object storefront extends Module {
-    private def dir = moduleDir
-    object jvm extends UiJvmModule {
-      def baseDir = dir
-      def moduleDeps = Seq(configurator.jvm)
-      object test extends UiTests {
-        def moduleDeps = Seq(storefront.jvm, apps.runtime.showcase.jvm)
-      }
-    }
-    /** + `src/main/scala-js`: `StorefrontBoot` (hash routing, persistence) & the Design Studio iframe opener. */
-    object js extends UiJsModule {
-      def baseDir = dir
-      def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-js")
-      def moduleDeps = Seq(configurator.js, browser)
-    }
-  }
-
-  /** Calculator — `CalculatorView` of the embeddable price calculator widget + its stylesheet & Fluent bundle. */
-  object calculator extends Module {
-    private def dir = moduleDir
-    object jvm extends UiJvmModule {
-      def baseDir = dir
-      def moduleDeps = Seq(configurator.jvm)
-      object test extends UiTests {
-        def moduleDeps = Seq(calculator.jvm, apps.runtime.showcase.jvm)
-      }
-    }
-    /** + `src/main/scala-js`: `CalculatorBoot`, the body of the widgets' `MPCalculator.mount`. */
-    object js extends UiJsModule {
-      def baseDir = dir
-      def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-js")
-      def moduleDeps = Seq(configurator.js)
-    }
-  }
-
-  /** E2E (JVM tests only) — checks spanning apps: storefront orders landing in the backoffice over one showcase
-    * runtime, and the EN/CS completeness & single ownership of every Fluent bundle.
+  /** Shared — domain widgets used by several apps (artwork, company lookup, price matrix, production notes, domain
+    * labels), the upload state machine (`files`), the `Language` ↔ locale mapping and their CSS & Fluent keys.
+    * Depends on the kit + the ports, BFF facades & domain models (never `apps.runtime.showcase`).
     */
-  object e2e extends UiJvmModule {
+  object shared extends UiJsModule {
     def baseDir = moduleDir
-    def moduleDeps = Seq(storefront.jvm, calculator.jvm, backoffice.jvm, studio.jvm)
-    object test extends UiTests {
-      def moduleDeps = Seq(e2e, apps.runtime.showcase.jvm)
-    }
+    def moduleDeps = Seq(
+      kit,
+      ports.js,
+      modules.shared.js,
+      modules.catalog.`01-c-core`.js,
+      modules.pricing.`01-c-core`.js,
+      modules.customers.`01-c-core`.js,
+      modules.identity.`01-c-core`.js,
+      modules.artwork.`01-c-core`.js,
+      modules.ordering.`01-c-core`.js,
+      modules.storefront.`01-c-api`.js,
+      modules.backoffice.`01-c-api`.js,
+    )
   }
 
-  /** Backoffice — Kyo UI staff backoffice & order intake (never `apps.runtime.showcase`). */
-  object backoffice extends Module {
-    private def dir = moduleDir
-
-    object jvm extends UiJvmModule {
-      def baseDir = dir
-      def moduleDeps =
-        Seq(shared.jvm, modules.artwork.`01-c-core`.jvm, modules.backoffice.`01-c-api`.jvm, modules.json.jvm)
-      def mvnDeps = kyoUiDeps ++ jsonDeps
-      object test extends UiTests {
-        def moduleDeps = Seq(backoffice.jvm, apps.runtime.showcase.jvm)
-      }
-    }
-
-    /** + `src/main/scala-js`: `BackofficeBoot` (hash routing, persistence, downloads). */
-    object js extends UiJsModule {
-      def baseDir = dir
-      def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-js")
-      def moduleDeps =
-        Seq(shared.js, browser, modules.artwork.`01-c-core`.js, modules.backoffice.`01-c-api`.js, modules.json.js)
-      def mvnDeps = kyoUiDeps ++ jsonDeps
-    }
-  }
-
-  /** Design Studio — visual editor library. Shared sources are pure (JVM-testable); `src/main/scala-js` holds browser glue. */
-  object studio extends Module {
-    private def dir = moduleDir
-
-    object jvm extends UiJvmModule {
-      def baseDir = dir
-      def moduleDeps = Seq(shared.jvm, modules.design.`01-c-core`.jvm, modules.json.jvm)
-      def mvnDeps = kyoUiDeps ++ jsonDeps
-      object test extends UiTests {
-        def moduleDeps = Seq(studio.jvm)
-      }
-    }
-
-    object js extends UiJsModule {
-      def baseDir = dir
-      def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-js")
-      def moduleDeps = Seq(shared.js, modules.design.`01-c-core`.js, modules.json.js)
-      def mvnDeps = kyoUiDeps ++ jsonDeps
-    }
-  }
-
-  /** Browser glue (DOM, localStorage, drag & drop) shared by the Scala.js SPAs. */
+  /** Browser glue (page install, `localStorage`, hash routing, drag & drop, blob store) shared by the SPAs. */
   object browser extends UiJsModule {
     def baseDir = moduleDir
-    def moduleDeps = Seq(shared.js)
+    def moduleDeps = Seq(shared)
+  }
+
+  /** Configurator — the product configurator (state, view, CSS, Fluent keys), shared by storefront & calculator. */
+  object configurator extends UiJsModule {
+    def baseDir = moduleDir
+    def moduleDeps = Seq(shared)
+  }
+
+  /** Storefront — storefront state, views, boot (hash routing, persistence, Design Studio iframe), CSS & Fluent bundle. */
+  object storefront extends UiJsModule {
+    def baseDir = moduleDir
+    def moduleDeps = Seq(configurator, browser)
+    object test extends UiJsTests {
+      def moduleDeps = super.moduleDeps ++ Seq(apps.runtime.showcase.js)
+    }
+  }
+
+  /** Calculator — the embeddable price calculator widget (`CalculatorView`, `CalculatorBoot`), CSS & Fluent bundle. */
+  object calculator extends UiJsModule {
+    def baseDir = moduleDir
+    def moduleDeps = Seq(configurator, browser)
+    object test extends UiJsTests {
+      def moduleDeps = super.moduleDeps ++ Seq(apps.runtime.showcase.js)
+    }
+  }
+
+  /** Backoffice — Laminar staff backoffice & order intake + its boot (never `apps.runtime.showcase`). */
+  object backoffice extends UiJsModule {
+    def baseDir = moduleDir
+    def moduleDeps = Seq(shared, browser, modules.json.js)
+    def mvnDeps = super.mvnDeps() ++ jsonDeps
+    object test extends UiJsTests {
+      def moduleDeps = super.moduleDeps ++ Seq(apps.runtime.showcase.js)
+    }
+  }
+
+  /** Design Studio — the visual editor library (controller, views, browser pointer/keyboard bridge, IndexedDB stores). */
+  object studio extends UiJsModule {
+    def baseDir = moduleDir
+    def moduleDeps = Seq(shared, modules.design.`01-c-core`.js, modules.json.js)
+    def mvnDeps = super.mvnDeps() ++ jsonDeps
+    object test extends UiJsTests
+  }
+
+  /** E2E (tests only) — checks spanning apps: storefront orders landing in the backoffice over one showcase runtime,
+    * and the EN/CS completeness & single ownership of every Fluent bundle.
+    */
+  object e2e extends UiJsModule {
+    def baseDir = moduleDir
+    def moduleDeps = Seq(storefront, calculator, backoffice, studio)
+    object test extends UiJsTests {
+      def moduleDeps = super.moduleDeps ++ Seq(apps.runtime.showcase.js)
+    }
   }
 
   /** HTTP adapters implementing `StorefrontFacade` / `BackofficeFacade` over `/api/v1`. */
@@ -182,27 +133,28 @@ object `package` extends Module {
     private def dir = moduleDir
 
     /** JVM transport: kyo-http client (used by the E2E tests against the live server); unit tests of the upload transport. */
-    object jvm extends UiJvmModule {
+    object jvm extends BackendJvmModule {
       def baseDir = dir
       def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-jvm")
       def moduleDeps = Seq(
         modules.storefront.`01-i-http-api`.jvm,
         modules.backoffice.`01-i-http-api`.jvm,
-        shared.jvm,
+        ports.jvm,
       )
-      def mvnDeps = kyoUiDeps ++ httpDeps
-      object test extends UiTests
+      def mvnDeps = backendCoreDeps ++ httpDeps
+      object test extends CoreTests
     }
 
     /** Browser transport: `window.fetch` (JSON) and `XMLHttpRequest` (binary uploads with progress). */
-    object js extends UiJsModule {
+    object js extends BackendJsModule {
       def baseDir = dir
       def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-js")
       def moduleDeps = Seq(
         modules.storefront.`01-i-http-api`.js,
         modules.backoffice.`01-i-http-api`.js,
-        shared.js,
+        ports.js,
       )
+      def mvnDeps = super.mvnDeps() ++ scalaJsDomDeps
     }
   }
 }

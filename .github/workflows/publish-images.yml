@@ -58,6 +58,17 @@ jobs:
       - name: Compile (JVM + Scala.js)
         run: ./mill __.compile
 
+      # The ui/* suites run as Scala.js tests on Node + jsdom (package.json).
+      - uses: actions/setup-node@v5
+        if: ${{ inputs.skip_tests != true }}
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install jsdom
+        if: ${{ inputs.skip_tests != true }}
+        run: npm ci
+
       - name: Run tests
         if: ${{ inputs.skip_tests != true }}
         run: ./mill __.test

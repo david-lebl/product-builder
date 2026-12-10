@@ -1,8 +1,10 @@
 package mpbuilder.ui.storefront
 
-import kyo.*
-import kyo.UI.*
-import kyo.Style.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import kyo.{Signal as _, Var as _, *}
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.OrderAccess
@@ -22,22 +24,24 @@ object OrderLinkView:
       case ((linked, payModal), lang) =>
         linked match
           case LinkedOrder.Loading =>
-            div
-              .cssClass("mp-card")
-              .style(Style.align(Alignment.center).padding(48.px, 24.px))(
-                p(state.i18n.t("order-link-loading")).style(mutedText.margin(0.px))
-              )
+            div(
+              cls        := "mp-card",
+              alignItems := "center",
+              padding    := "48px 24px",
+              p(cls := "mp-muted", margin := "0px", state.i18n.t("order-link-loading"))
+            )
 
           case LinkedOrder.NotFound =>
-            div
-              .cssClass("mp-card mp-order-link-invalid")
-              .style(Style.align(Alignment.center).textAlign(TextAlign.center).gap(12.px).padding(48.px, 24.px))(
-                h1(state.i18n.t("order-link-invalid-title")).style(sectionTitle.margin(0.px)),
-                p(state.i18n.t("order-link-invalid-text")).style(mutedText.margin(0.px)),
-                button
-                  .cssClass("mp-btn mp-btn-primary")
-                  .onClick(state.openCatalog)(state.i18n.t("order-link-back"))
-              )
+            div(
+              cls        := "mp-card mp-order-link-invalid",
+              alignItems := "center",
+              textAlign  := "center",
+              gap        := "12px",
+              padding    := "48px 24px",
+              h1(cls     := "mp-section-title", margin := "0px", state.i18n.t("order-link-invalid-title")),
+              p(cls      := "mp-muted", margin         := "0px", state.i18n.t("order-link-invalid-text")),
+              button(cls := "mp-btn mp-btn-primary", onClick.run(state.openCatalog), state.i18n.t("order-link-back"))
+            )
 
           case LinkedOrder.Failed(message) =>
             alertBanner(
@@ -47,26 +51,35 @@ object OrderLinkView:
             )
 
           case LinkedOrder.Loaded(key, order, artworks) =>
-            div
-              .cssClass("mp-order-link")
-              .style(Style.column.gap(22.px).width(100.pct))(
-                h1(state.i18n.t("order-link-title", Dict("number" -> order.orderNumber.value)))
-                  .style(Style.margin(0.px).fontSize(26.px).fontWeight(FontWeight.w800).color(ink)),
-                alertBanner(
-                  BadgeTone.Brand,
-                  div.style(stackXs)(
-                    span(state.i18n.t("order-link-private-title")).style(Style.fontWeight(FontWeight.w700)),
-                    span(state.i18n.t("order-link-private-text"))
-                  ),
-                  Nil
+            div(
+              cls := "mp-order-link",
+              flexDirection.column,
+              gap   := "22px",
+              width := "100%",
+              h1(
+                margin     := "0px",
+                fontSize   := "26px",
+                fontWeight := ("800"),
+                color      := ink,
+                state.i18n.t("order-link-title", Map("number" -> order.orderNumber.value))
+              ),
+              alertBanner(
+                BadgeTone.Brand,
+                div(
+                  cls := "mp-stack-xs",
+                  span(fontWeight := ("700"), state.i18n.t("order-link-private-title")),
+                  span(state.i18n.t("order-link-private-text"))
                 ),
-                details(state, order),
-                linkToAccountCard(state, key),
-                OrderCard.render(state, order, OrderAccess.Link(key), artworks, lang),
-                payModal match
-                  case Some((ord, instr)) => OrderCard.paymentModal(state, ord, instr, lang)
-                  case None               => UI.empty
+                Nil
+              ),
+              details(state, order),
+              linkToAccountCard(state, key),
+              OrderCard.render(state, order, OrderAccess.Link(key), artworks, lang),
+              (payModal match
+                case Some((ord, instr)) => OrderCard.paymentModal(state, ord, instr, lang)
+                case None               => UI.empty
               )
+            )
     }
 
   /** Lets a customer attach a guest order to their existing account: prompts to sign in when browsing as a guest,
@@ -75,35 +88,51 @@ object OrderLinkView:
   def linkToAccountCard(state: StorefrontState, key: OrderAccessKey): UI =
     state.currentCustomer.render {
       case None =>
-        div
-          .cssClass("mp-card mp-order-link-claim")
-          .style(rowBetween.flexWrap(FlexWrap.wrap).gap(12.px))(
-            div.style(stackXs.flexGrow(1.0).minWidth(220.px))(
-              h2(state.i18n.t("order-link-claim-guest-title")).style(sectionTitle.margin(0.px)),
-              p(state.i18n.t("order-link-claim-guest-text")).style(mutedText.margin(0.px))
-            ),
-            button
-              .cssClass("mp-btn mp-btn-secondary mp-order-link-claim-btn")
-              .onClick(state.authModalOpen.set(true))(state.i18n.t("order-link-claim-sign-in"))
+        div(
+          cls      := "mp-card mp-order-link-claim",
+          cls      := "mp-row-between",
+          flexWrap := "wrap",
+          gap      := "12px",
+          div(
+            cls      := "mp-stack-xs",
+            flexGrow := "1",
+            minWidth := "220px",
+            h2(cls := "mp-section-title", margin := "0px", state.i18n.t("order-link-claim-guest-title")),
+            p(cls  := "mp-muted", margin         := "0px", state.i18n.t("order-link-claim-guest-text"))
+          ),
+          button(
+            cls := "mp-btn mp-btn-secondary mp-order-link-claim-btn",
+            onClick.run(state.authModalOpen.set(true)),
+            state.i18n.t("order-link-claim-sign-in")
           )
+        )
       case Some(cust) =>
         val name = s"${cust.contact.firstName.value} ${cust.contact.lastName.value}"
-        div
-          .cssClass("mp-card mp-order-link-claim")
-          .style(rowBetween.flexWrap(FlexWrap.wrap).gap(12.px))(
-            div.style(stackXs.flexGrow(1.0).minWidth(220.px))(
-              h2(state.i18n.t("order-link-claim-title")).style(sectionTitle.margin(0.px)),
-              p(
-                state.i18n.t(
-                  "order-link-claim-text",
-                  Dict("name" -> name, "email" -> cust.contact.email.value)
-                )
-              ).style(mutedText.margin(0.px))
-            ),
-            button
-              .cssClass("mp-btn mp-btn-primary mp-order-link-claim-btn")
-              .onClick(state.linkGuestOrderToAccount(key))(state.i18n.t("order-link-claim-btn"))
+        div(
+          cls      := "mp-card mp-order-link-claim",
+          cls      := "mp-row-between",
+          flexWrap := "wrap",
+          gap      := "12px",
+          div(
+            cls      := "mp-stack-xs",
+            flexGrow := "1",
+            minWidth := "220px",
+            h2(cls := "mp-section-title", margin := "0px", state.i18n.t("order-link-claim-title")),
+            p(
+              cls    := "mp-muted",
+              margin := "0px",
+              state.i18n.t(
+                "order-link-claim-text",
+                Map("name" -> name, "email" -> cust.contact.email.value)
+              )
+            )
+          ),
+          button(
+            cls := "mp-btn mp-btn-primary mp-order-link-claim-btn",
+            onClick.run(state.linkGuestOrderToAccount(key)),
+            state.i18n.t("order-link-claim-btn")
           )
+        )
     }
 
   /** Who ordered and where it goes (frozen at checkout). */
@@ -112,9 +141,11 @@ object OrderLinkView:
     val delivery = order.delivery match
       case DeliverySelection.ShopPickup(_)             => span(state.i18n.t("order-link-pickup"))
       case DeliverySelection.Courier(_, address, _, _) => span(OrderCard.formatAddress(address))
-    div.cssClass("mp-card")(
-      h2(state.i18n.t("order-link-details")).style(sectionTitle.margin(0.px)),
-      div.cssClass("mp-field-row")(
+    div(
+      cls := "mp-card",
+      h2(cls := "mp-section-title", margin := "0px", state.i18n.t("order-link-details")),
+      div(
+        cls := "mp-field-row",
         field(state.i18n.t("order-link-contact"), span(s"${c.fullName.value} · ${c.email.value}")),
         field(state.i18n.t("order-link-billing"), span(OrderCard.formatAddress(order.billingAddress))),
         field(state.i18n.t("order-link-delivery"), delivery)
@@ -122,7 +153,8 @@ object OrderLinkView:
     )
 
   private def field(title: Signal[String], value: UI): UI =
-    div.cssClass("mp-field")(
-      span(title).style(smallText.fontWeight(FontWeight.w700)),
-      div.style(Style.fontSize(14.px).fontWeight(FontWeight.w600).color(ink))(value)
+    div(
+      cls := "mp-field",
+      span(cls     := "mp-small", fontWeight := ("700"), title),
+      div(fontSize := "14px", fontWeight     := ("600"), color := ink, value)
     )

@@ -1,8 +1,10 @@
 package mpbuilder.ui.kit.components
 
-import kyo.*
-import kyo.UI.*
-import kyo.Style.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import kyo.{Signal as _, Var as _, *}
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.ui.kit.theme.KitTheme.*
 
 /** Perceived-performance building blocks: the global network progress bar and skeleton placeholders shaped like the
@@ -17,44 +19,51 @@ object LoadingIndicators:
   def networkBar(inFlight: Signal[Int], label: Signal[String]): UI =
     inFlight.map(_ > 0).combineLatest(label).render { case (busy, text) =>
       if busy then
-        div
-          .cssClass("mp-net-bar")
-          .role("progressbar")
-          .aria("busy" -> "true", "label" -> text, "valuetext" -> text)(
-            div.cssClass("mp-net-bar-fill")
-          )
+        div(
+          cls            := "mp-net-bar",
+          role           := "progressbar",
+          aria.busy      := true,
+          aria.label     := text,
+          aria.valueText := text,
+          div(cls := "mp-net-bar-fill")
+        )
       else UI.empty
     }
 
   /** One shimmering placeholder block. */
-  def block(width: Length, height: Int, extraClass: String = ""): UI =
-    val cls = if extraClass.isEmpty then "mp-skel" else s"mp-skel $extraClass"
-    div.cssClass(cls).style(Style.width(width).height(height.px))
+  def block(widthCss: String, heightPx: Int, extraClass: String = ""): UI =
+    div(
+      cls    := (if extraClass.isEmpty then "mp-skel" else s"mp-skel $extraClass"),
+      width  := widthCss,
+      height := s"${heightPx}px"
+    )
 
   /** Polite live region announcing `label` to assistive tech, with the visual skeleton hidden from it. */
   def region(label: Signal[String], extraClass: String = "")(skeleton: UI*): UI =
-    div
-      .cssClass(if extraClass.isEmpty then "mp-skel-region" else s"mp-skel-region $extraClass")
-      .role("status")
-      .aria("live" -> "polite", "busy" -> "true")(
-        span(label).style(visuallyHidden),
-        div.cssClass("mp-skel-stack").aria("hidden", "true")(UI.fragment(skeleton*))
-      )
+    div(
+      cls       := (if extraClass.isEmpty then "mp-skel-region" else s"mp-skel-region $extraClass"),
+      role      := "status",
+      aria.live := "polite",
+      aria.busy := true,
+      span(cls := "mp-visually-hidden", label),
+      div(cls  := "mp-skel-stack", aria.hidden := true, UI.fragment(skeleton*))
+    )
 
   /** Price headline + "excl. VAT · per piece" subline, matching the buy box / quote panel price block. */
   def priceBlock(label: Signal[String], compact: Boolean = false): UI =
     region(label, "mp-skel-price")(
-      block(if compact then 45.pct else 55.pct, if compact then 22 else 34, "mp-skel-strong"),
-      block(80.pct, 12),
-      if compact then UI.empty else block(65.pct, 12)
+      block(if compact then "45%" else "55%", if compact then 22 else 34, "mp-skel-strong"),
+      block("80%", 12),
+      if compact then UI.empty else block("65%", 12)
     )
 
   /** Short inline price (preset option / comparison card) — keeps the line height of the final amount. */
   def inlinePrice(label: Signal[String], width: Int = 72, height: Int = 16): UI =
-    span
-      .cssClass("mp-skel-inline")
-      .role("status")
-      .aria("live" -> "polite", "busy" -> "true")(
-        span(label).style(visuallyHidden),
-        span.cssClass("mp-skel").aria("hidden", "true").style(Style.width(width.px).height(height.px))
-      )
+    span(
+      cls       := "mp-skel-inline",
+      role      := "status",
+      aria.live := "polite",
+      aria.busy := true,
+      span(cls := "mp-visually-hidden", label),
+      span(cls := "mp-skel", aria.hidden := true, L.width := s"${width}px", L.height := s"${height}px")
+    )

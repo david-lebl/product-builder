@@ -1,6 +1,9 @@
 package mpbuilder.ui.kit.components
 
-import kyo.*
+import com.raquo.laminar.api.L.{*, given}
+import kyo.{Signal as _, Var as _, *}
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import kyo.test.*
 
 class ConfirmDialogSpec extends Test[Any]:
@@ -23,13 +26,13 @@ class ConfirmDialogSpec extends Test[Any]:
             onConfirm = r => confirmed.set(Some(r))
           )
         )
-        initialHtml <- UI.runRender(dialog.render).take(1).run.map(_.headMaybe.getOrElse(""))
+        initialHtml <- HtmlSnapshot.html(dialog.render)
         _           <- dialog.reason.set("Customer requested cancellation")
-        afterType   <- UI.runRender(dialog.render).take(1).run.map(_.headMaybe.getOrElse(""))
+        afterType   <- HtmlSnapshot.html(dialog.render)
         _           <- dialog.error.set(Some("Reason is required"))
-        withErr     <- UI.runRender(dialog.render).take(1).run.map(_.headMaybe.getOrElse(""))
+        withErr     <- HtmlSnapshot.html(dialog.render)
         _           <- dialog.close
-        closedHtml  <- UI.runRender(dialog.render).take(1).run.map(_.headMaybe.getOrElse(""))
+        closedHtml  <- HtmlSnapshot.html(dialog.render)
       yield
         assert(initialHtml.contains("mp-modal-backdrop"))
         assert(initialHtml.contains("mp-modal"))

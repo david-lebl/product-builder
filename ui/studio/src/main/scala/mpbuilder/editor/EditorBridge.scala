@@ -1,14 +1,18 @@
 package mpbuilder.editor
 
-import kyo.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import kyo.{Signal as _, Var as _, *}
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 
 /** Hand-off point between the pure editor and the thin browser glue (`browser.BrowserEditor`, Scala.js only).
   *
-  * Kyo UI has no pointer-move events, so the canvas gestures (drag / resize / rotate), keyboard shortcuts,
-  * wheel zoom, photo picking and drag-and-drop are captured by plain DOM listeners which call back into the
-  * active [[EditorController]] — the same pattern `apps/web/demo` uses for its file drop zones.
+  * The canvas gestures (drag / resize / rotate), keyboard shortcuts, wheel zoom, photo picking and drag-and-drop
+  * span the whole document, so they are captured by plain DOM listeners which call back into the active
+  * [[EditorController]] — the same pattern `ui/browser` uses for its file drop zones.
   *
-  * `runAsync` executes an effect on the host's runtime (wrapped in the host's `I18n.let`).
+  * `runAsync` executes an effect on the host's runtime (a forked fiber in the browser).
   */
 object EditorBridge:
 

@@ -16,7 +16,7 @@ object StorefrontMain extends KyoApp:
         uploads = HttpClients.storefrontUploads(base, PickedFileRegistry.slicer),
         blobLinks = HttpClients.blobLinks(base),
         apiBaseUrl = Some(base),
-        networkActivity = Some(HttpClients.activity.inFlight)
+        networkActivity = Some(HttpClients.activity)
       ),
       adminHref = Some("admin/")
     )

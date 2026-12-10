@@ -14,7 +14,7 @@ object AdminMain extends KyoApp:
         facade = HttpClients.backoffice(base),
         uploads = HttpClients.backofficeUploads(base, PickedFileRegistry.slicer),
         blobLinks = HttpClients.blobLinks(base),
-        networkActivity = Some(HttpClients.activity.inFlight)
+        networkActivity = Some(HttpClients.activity)
       ),
       storefrontHref = Some("../")
     )

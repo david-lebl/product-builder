@@ -1,19 +1,22 @@
 package mpbuilder.ui.browser
 
-import kyo.*
+import com.raquo.laminar.api.L.{render as renderInto, *, given}
+import kyo.{Signal as _, Var as _, *}
 import mpbuilder.identity.SessionToken
 import mpbuilder.shared.Language
 import mpbuilder.ui.kit.components.SplitRatio
 import mpbuilder.ui.shared.components.FileDropRegistry
-import mpbuilder.ui.shared.files.{BrowserPickedFile, PixelSize, UploadSource}
+import mpbuilder.ui.ports.{BrowserPickedFile, PixelSize, UploadSource}
+import mpbuilder.ui.kit.dsl.{UI, contents}
 import mpbuilder.ui.kit.i18n.AppI18n
+import mpbuilder.ui.kit.task.Run
 import mpbuilder.ui.kit.theme.{KitTheme, ThemeController, ThemeMode}
 import org.scalajs.dom
 import scala.scalajs.js
 
 /** Browser glue shared by the Scala.js SPAs (storefront + backoffice, standalone backoffice): language and theme
   * detection, the master-detail splitter, the artwork file bridge (drag & drop, picker, download, clipboard) and
-  * scroll handling. `ui-core` stays DOM-free; this module is where its callbacks meet the browser.
+  * scroll handling, and mounting the page's view.
   */
 object BrowserGlue:
 
@@ -40,22 +43,34 @@ object BrowserGlue:
       catch case _: Throwable => ()
     }
 
-  /** Page-level setup every full-page SPA does before rendering: its Kyo stylesheet and document CSS, manual scroll
-    * restoration, the persisted colour theme, the master-detail splitter and the artwork file bridge.
+  /** Page-level setup every full-page SPA does before rendering: its CSS (the sections of every UI library it
+    * renders, then their document CSS), manual scroll restoration, the persisted colour theme, the master-detail
+    * splitter and the artwork file bridge.
     */
-  def installPage(appI18n: AppI18n[?], stylesheet: Stylesheet, documentCss: String): ThemeController < Async =
+  def installPage(appI18n: AppI18n[?], css: String, documentCss: String): ThemeController < Async =
     for
-      _ <- UI.runStylesheet(stylesheet)
-      _ <- Sync.defer {
-        val styleEl = dom.document.createElement("style")
-        styleEl.textContent = documentCss
-        val _ = dom.document.head.appendChild(styleEl)
-      }
+      _        <- installCss(css + documentCss)
       _        <- Sync.defer(disableScrollRestoration())
       themeCtl <- ThemeController.init(detectThemeMode, applyTheme)
       _        <- Sync.defer(installMasterDetailSplitter())
       _        <- Sync.defer(installArtworkFileBridge(appI18n))
     yield themeCtl
+
+  /** Adds `css` to the document in its own `<style>` element. */
+  def installCss(css: String): Unit < Sync =
+    Sync.defer {
+      val styleEl = dom.document.createElement("style")
+      styleEl.textContent = css
+      val _ = dom.document.head.appendChild(styleEl)
+    }
+
+  /** Mounts `ui` into the element matching `selector`, replacing what it held (the static boot splash). */
+  def mount(ui: UI, selector: String): Unit < Sync =
+    Sync.defer {
+      val container = dom.document.querySelector(selector)
+      container.innerHTML = ""
+      val _ = renderInto(container, contents(ui))
+    }
 
   /** Writes `target` to `location.hash` (when it differs) and scrolls to the top: a route change made by the app. */
   def syncHash(target: String): Unit < Sync =
@@ -69,10 +84,9 @@ object BrowserGlue:
     */
   def onHashChange(onHash: String => Unit < Async): Unit < Sync =
     Sync.defer {
-      import kyo.AllowUnsafe.embrace.danger
       val listener: js.Function1[dom.HashChangeEvent, Unit] = _ =>
         scrollToTop()
-        val _ = Sync.Unsafe.evalOrThrow(Fiber.initUnscoped(onHash(dom.window.location.hash)))
+        Run.fork(onHash(dom.window.location.hash))
       dom.window.addEventListener("hashchange", listener)
     }
 
@@ -90,7 +104,7 @@ object BrowserGlue:
         .getOrElse(ThemeMode.System)
     catch case _: Throwable => ThemeMode.System
 
-  /** Applies the theme to `<html data-theme>` (matching `KitTheme.themeStylesheet`) and persists the choice. */
+  /** Applies the theme to `<html data-theme>` (matching `KitTheme.themeCss`) and persists the choice. */
   def applyTheme(mode: ThemeMode): Unit < Sync =
     Sync.defer {
       dom.document.documentElement.setAttribute("data-theme", mode.code)
@@ -188,7 +202,6 @@ object BrowserGlue:
     dom.document.addEventListener("dblclick", onDblClick)
 
   def installArtworkFileBridge(appI18n: AppI18n[?]): Unit =
-    import kyo.AllowUnsafe.embrace.danger
 
     def inferMime(file: dom.File): String =
       val raw = Option(file.`type`).map(_.trim).filter(_.nonEmpty)
@@ -203,8 +216,7 @@ object BrowserGlue:
       }
 
     def dispatchPicked(zoneId: String, picked: BrowserPickedFile): Unit =
-      val eff = I18n.let(appI18n.handle)(FileDropRegistry.dispatch(zoneId, picked))
-      val _   = Sync.Unsafe.evalOrThrow(Fiber.initUnscoped(eff))
+      Run.fork(FileDropRegistry.dispatch(zoneId, picked))
 
     /** Registers the picked file (its bytes are read part by part only while uploading, see
       * [[PickedFileRegistry.slicer]]), gives it a `blob:` preview URL, probes images for their pixel size and hands
@@ -344,7 +356,7 @@ object BrowserGlue:
 
   /** Runs an SPA's boot program; if it fails before (or while) mounting, logs the cause and asks the static boot
     * splash in `index.html` (`window.__mpBootFailed`) to show its localized "couldn't load — retry" message.
-    * Once Kyo UI has mounted, the splash markup is gone and the hook is a no-op.
+    * Once the view is mounted, the splash markup is gone and the hook is a no-op.
     */
   def guardBoot(boot: Unit < (Async & Scope)): Unit < (Async & Scope) =
     Abort.run[Throwable](boot).map {

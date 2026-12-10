@@ -11,8 +11,7 @@ import mpbuilder.shared.*
 import mpbuilder.storefront.StorefrontError
 import mpbuilder.storefront.http.api.StorefrontApi
 import mpbuilder.storefront.http.api.StorefrontApiCodecs.given
-import mpbuilder.ui.shared.files.*
-
+import mpbuilder.ui.ports.*
 import java.time.Instant
 
 /** The HTTP upload transport against scripted exchanges: how it follows an instruction, where the session token

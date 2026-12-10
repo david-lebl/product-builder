@@ -1,8 +1,10 @@
 package mpbuilder.admin.views
 
-import kyo.*
-import kyo.UI.*
-import kyo.Style.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import kyo.{Signal as _, Var as _, *}
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.admin.pricing.{AgreementDraft, AgreementJson}
 import mpbuilder.admin.pricing.AgreementDraft.{DiscountRow, FixedRateRow, Issue, RateKind, Section, TargetKind}
 import mpbuilder.admin.state.BackofficeState
@@ -27,10 +29,10 @@ object AgreementEditorView:
 
   /** Mutable editor state; one session per editor instance (create panel, detail panel). */
   final class Session(
-      val draft: SignalRef[AgreementDraft],
-      val mode: SignalRef[Mode],
-      val json: SignalRef[String],
-      val issues: SignalRef[List[Issue]]
+      val draft: Ref[AgreementDraft],
+      val mode: Ref[Mode],
+      val json: Ref[String],
+      val issues: Ref[List[Issue]]
   ):
     def load(d: AgreementDraft): Unit < Async =
       draft.set(d).andThen(mode.set(Mode.Form)).andThen(json.set("")).andThen(issues.set(Nil))
@@ -38,17 +40,16 @@ object AgreementEditorView:
   object Session:
     def make(initial: AgreementDraft): Session < Sync =
       for
-        d <- Signal.initRef(initial)
-        m <- Signal.initRef[Mode](Mode.Form)
-        j <- Signal.initRef("")
-        i <- Signal.initRef[List[Issue]](Nil)
+        d <- Ref.init(initial)
+        m <- Ref.init[Mode](Mode.Form)
+        j <- Ref.init("")
+        i <- Ref.init[List[Issue]](Nil)
       yield Session(d, m, j, i)
 
   private final case class Choice(id: String, label: String)
 
-  // Every `<select>` marks its current `<option>` as `selected`: Kyo UI re-renders regions as HTML
-  // strings and browsers ignore a `value` attribute on `<select>`, so without it the control snaps
-  // back to its first option after each re-render (i.e. right after a pick).
+  // Every `<select>` marks its current `<option>` as `selected`: a re-rendered region builds fresh
+  // `<select>`s, which start on their first option unless one is marked (i.e. right after a pick).
 
   private def customerName(c: CustomerView): String =
     c.company.map(_.legalName.value).getOrElse(s"${c.contact.firstName.value} ${c.contact.lastName.value}")
@@ -140,13 +141,14 @@ object AgreementEditorView:
     // ── Small building blocks ────────────────────────────────────────────────
 
     def decimalInput(value: String, placeholder: String)(onInput: String => Unit < Async): UI =
-      input
-        .cssClass("mp-input")
-        .inputFilter(InputFilter.Decimal)
-        .placeholder(placeholder)
-        .value(value)
-        .onInput(onInput)
-        .onChange(onInput)
+      input(
+        cls := "mp-input",
+        inputFilter(InputFilter.Decimal),
+        L.placeholder.bind(placeholder),
+        bindValue(value),
+        L.onInput.mapToValue.runWith(onInput),
+        L.onChange.mapToValue.runWith(onInput)
+      )
 
     def choiceSelect(current: String, choices: List[Choice], placeholder: String)(
         onChange: String => Unit < Async
@@ -155,32 +157,41 @@ object AgreementEditorView:
       val extra = if current.nonEmpty && !known then
         List(Choice(current, s"$current (${if isCs then "není v katalogu" else "not in catalog"})"))
       else Nil
-      select
-        .cssClass("mp-input")
-        .value(current)
-        .onChange(onChange)(
-          option.value("").selected(current.isEmpty)(placeholder),
-          UI.fragment(
-            (extra ++ choices).map(c => option.value(c.id).selected(c.id == current)(s"${c.label} · ${c.id}"))*
-          )
+      select(
+        cls := "mp-input",
+        bindValue(current),
+        L.onChange.mapToValue.runWith(onChange),
+        option(bindValue(""), selected.bind(current.isEmpty), placeholder),
+        UI.fragment(
+          (extra ++ choices).map(c => option(bindValue(c.id), selected.bind(c.id == current), s"${c.label} · ${c.id}"))*
         )
+      )
 
     def removeButton(onClick: Unit < Async): UI =
-      button
-        .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
-        .aria("label", if isCs then "Odebrat" else "Remove")
-        .onClick(onClick)("✕")
+      button(
+        cls        := "mp-btn mp-btn-ghost mp-btn-sm",
+        aria.label := (if isCs then "Odebrat" else "Remove"),
+        L.onClick.run(onClick),
+        "✕"
+      )
 
     def sectionBox(title: String, hint: String)(body: UI*): UI =
-      div.style(Style.column.gap(10.px).padding(14.px).rounded(12.px).bg(surface).border(1.px, Palette.border))(
-        div.style(stackXs)(
-          span(title).style(Style.fontSize(14.px).fontWeight(FontWeight.w700).color(ink)),
-          if hint.nonEmpty then span(hint).style(smallText) else UI.empty
+      div(
+        flexDirection.column,
+        gap             := "10px",
+        padding         := "14px",
+        borderRadius    := "12px",
+        backgroundColor := surface,
+        border          := s"1px solid ${Palette.borderDefault}",
+        div(
+          cls := "mp-stack-xs",
+          span(fontSize := "14px", fontWeight := ("700"), color := ink, title),
+          if hint.nonEmpty then span(cls := "mp-small", hint) else UI.empty
         ),
         UI.fragment(body*)
       )
 
-    val rowStyle = Style.row.gap(8.px).align(Alignment.center).flexWrap(FlexWrap.wrap)
+    val rowStyle = UI.fragment(flexDirection.row, gap := "8px", alignItems := "center", flexWrap := "wrap")
 
     def update(f: AgreementDraft => AgreementDraft): Unit < Async = session.draft.updateAndGet(f).unit
 
@@ -193,56 +204,71 @@ object AgreementEditorView:
         if isCs then "Smlouva pro konkrétního zákazníka má přednost před výchozí smlouvou jeho hladiny."
         else "A customer-specific agreement takes precedence over the default for the customer's tier."
       )(
-        div.cssClass("mp-field-row")(
-          div.cssClass("mp-field")(
-            label(if isCs then "Typ cíle" else "Target kind").style(labelStyle),
-            select
-              .cssClass("mp-input")
-              .value(d.targetKind.toString)
-              .onChange(v => update(_.copy(targetKind = TargetKind.valueOf(v))))(
-                option
-                  .value(TargetKind.Tier.toString)
-                  .selected(d.targetKind == TargetKind.Tier)(if isCs then "Cenová hladina (Tier)" else "Customer tier"),
-                option
-                  .value(TargetKind.Customer.toString)
-                  .selected(d.targetKind == TargetKind.Customer)(if isCs then "Konkrétní zákazník"
-                  else "Specific customer")
+        div(
+          cls := "mp-field-row",
+          div(
+            cls := "mp-field",
+            label(cls := "mp-label", if isCs then "Typ cíle" else "Target kind"),
+            select(
+              cls := "mp-input",
+              bindValue(d.targetKind.toString),
+              L.onChange.mapToValue.runWith(v => update(_.copy(targetKind = TargetKind.valueOf(v)))),
+              option(
+                bindValue(TargetKind.Tier.toString),
+                selected.bind(d.targetKind == TargetKind.Tier),
+                if isCs then "Cenová hladina (Tier)" else "Customer tier"
+              ),
+              option(
+                bindValue(TargetKind.Customer.toString),
+                selected.bind(d.targetKind == TargetKind.Customer),
+                if isCs then "Konkrétní zákazník"
+                else "Specific customer"
               )
+            )
           ),
-          d.targetKind match
+          (d.targetKind match
             case TargetKind.Customer =>
               val current = if d.customerId.nonEmpty then d.customerId else customerDefault.getOrElse("")
-              div.cssClass("mp-field")(
-                label(if isCs then "Zákazník" else "Customer").style(labelStyle),
-                select
-                  .cssClass("mp-input")
-                  .value(current)
-                  .onChange(v => update(_.copy(customerId = v)))(
-                    customers
-                      .sortBy(customerName)
-                      .map(c =>
-                        option.value(c.id.value).selected(c.id.value == current)(s"${customerName(c)} (${c.id.value})")
-                      )*
-                  )
+              div(
+                cls := "mp-field",
+                label(cls := "mp-label", if isCs then "Zákazník" else "Customer"),
+                select(
+                  cls := "mp-input",
+                  bindValue(current),
+                  L.onChange.mapToValue.runWith(v => update(_.copy(customerId = v))),
+                  customers
+                    .sortBy(customerName)
+                    .map(c =>
+                      option(
+                        bindValue(c.id.value),
+                        selected.bind(c.id.value == current),
+                        s"${customerName(c)} (${c.id.value})"
+                      )
+                    )
+                )
               )
             case TargetKind.Tier =>
-              div.cssClass("mp-field")(
-                label(if isCs then "Cenová hladina" else "Tier").style(labelStyle),
-                select
-                  .cssClass("mp-input")
-                  .value(d.tier.toString)
-                  .onChange(v => update(_.copy(tier = CustomerTier.valueOf(v))))(
-                    CustomerTier.values.toList.map(t => option.value(t.toString).selected(t == d.tier)(t.toString))*
-                  )
-              ),
-          div.cssClass("mp-field")(
-            label(if isCs then "Měna" else "Currency").style(labelStyle),
-            select
-              .cssClass("mp-input")
-              .value(d.currency.toString)
-              .onChange(v => update(_.copy(currency = Currency.valueOf(v))))(
-                currencies.map(c => option.value(c.toString).selected(c == d.currency)(c.toString))*
+              div(
+                cls := "mp-field",
+                label(cls := "mp-label", if isCs then "Cenová hladina" else "Tier"),
+                select(
+                  cls := "mp-input",
+                  bindValue(d.tier.toString),
+                  L.onChange.mapToValue.runWith(v => update(_.copy(tier = CustomerTier.valueOf(v)))),
+                  CustomerTier.values.toList
+                    .map(t => option(bindValue(t.toString), selected.bind(t == d.tier), t.toString))
+                )
               )
+          ),
+          div(
+            cls := "mp-field",
+            label(cls := "mp-label", if isCs then "Měna" else "Currency"),
+            select(
+              cls := "mp-input",
+              bindValue(d.currency.toString),
+              L.onChange.mapToValue.runWith(v => update(_.copy(currency = Currency.valueOf(v)))),
+              currencies.map(c => option(bindValue(c.toString), selected.bind(c == d.currency), c.toString))
+            )
           )
         )
       )
@@ -255,14 +281,19 @@ object AgreementEditorView:
         else
           "The global discount applies to every variable charge unless a more specific discount overrides it. One-time setup fees are never discounted."
       )(
-        div.cssClass("mp-field-row")(
-          div.cssClass("mp-field")(
-            label(if isCs then "Globální sleva (%)" else "Global discount (%)").style(labelStyle),
+        div(
+          cls := "mp-field-row",
+          div(
+            cls := "mp-field",
+            label(cls := "mp-label", if isCs then "Globální sleva (%)" else "Global discount (%)"),
             decimalInput(d.globalDiscount, "—")(v => update(_.copy(globalDiscount = v)))
           ),
-          div.cssClass("mp-field")(
-            label(if isCs then s"Min. objednávka bez DPH (${d.currency})" else s"Minimum order net (${d.currency})")
-              .style(labelStyle),
+          div(
+            cls := "mp-field",
+            label(
+              cls := "mp-label",
+              if isCs then s"Min. objednávka bez DPH (${d.currency})" else s"Minimum order net (${d.currency})"
+            ),
             decimalInput(d.minimumOrder, if isCs then "dle ceníku" else "pricelist default")(v =>
               update(_.copy(minimumOrder = v))
             )
@@ -299,23 +330,32 @@ object AgreementEditorView:
       val rows = d.section(s)
       sectionBox(title, hint)(
         (rows.zipWithIndex.map { case (row, i) =>
-          div.style(rowStyle)(
-            div.style(Style.flexGrow(1).minWidth(200.px))(
+          div(
+            rowStyle,
+            div(
+              flexGrow := "1",
+              minWidth := "200px",
               choiceSelect(row.key, choicesFor(s), pick)(v =>
                 update(_.updateSection(s)(_.updated(i, row.copy(key = v))))
               )
             ),
-            div.style(Style.row.gap(6.px).align(Alignment.center).width(130.px))(
+            div(
+              flexDirection.row,
+              gap        := "6px",
+              alignItems := "center",
+              width      := "130px",
               decimalInput(row.percent, "%")(v => update(_.updateSection(s)(_.updated(i, row.copy(percent = v))))),
-              span("%").style(smallText)
+              span(cls := "mp-small", "%")
             ),
             removeButton(update(_.updateSection(s)(rs => rs.patch(i, Nil, 1))))
           )
         } :+
           div(
-            button
-              .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-              .onClick(update(_.updateSection(s)(_ :+ DiscountRow())))(addLabel)
+            button(
+              cls := "mp-btn mp-btn-secondary mp-btn-sm",
+              L.onClick.run(update(_.updateSection(s)(_ :+ DiscountRow()))),
+              addLabel
+            )
           ))*
       )
 
@@ -329,44 +369,55 @@ object AgreementEditorView:
       )(
         (d.fixedMaterialRates.zipWithIndex.map { case (row, i) =>
           def set(r: FixedRateRow) = update(x => x.copy(fixedMaterialRates = x.fixedMaterialRates.updated(i, r)))
-          div.style(rowStyle)(
-            div.style(Style.flexGrow(1).minWidth(200.px))(
+          div(
+            rowStyle,
+            div(
+              flexGrow := "1",
+              minWidth := "200px",
               choiceSelect(row.materialId, materialChoices, if isCs then "Vyberte materiál…" else "Select material…")(
                 v => set(row.copy(materialId = v))
               )
             ),
-            row.kind match
+            (row.kind match
               case RateKind.Advanced =>
                 span(
+                  cls        := "mp-small",
+                  fontWeight := ("600"),
                   s"${row.advanced.map(_.productPrefix).getOrElse("?")} — ${
                       if isCs then "upravte v režimu JSON" else "edit in JSON mode"
                     }"
-                ).style(smallText.fontWeight(FontWeight.w600))
+                )
               case kind =>
                 UI.fragment(
-                  div.style(Style.width(160.px))(
-                    select
-                      .cssClass("mp-input")
-                      .value(kind.toString)
-                      .onChange(v => set(row.copy(kind = RateKind.valueOf(v))))(
-                        RateKind.editable
-                          .map(k => option.value(k.toString).selected(k == kind)(RateKind.label(k, isCs)))*
-                      )
+                  div(
+                    width := "160px",
+                    select(
+                      cls := "mp-input",
+                      bindValue(kind.toString),
+                      L.onChange.mapToValue.runWith(v => set(row.copy(kind = RateKind.valueOf(v)))),
+                      RateKind.editable
+                        .map(k => option(bindValue(k.toString), selected.bind(k == kind), RateKind.label(k, isCs)))
+                    )
                   ),
-                  div.style(Style.row.gap(6.px).align(Alignment.center).width(150.px))(
+                  div(
+                    flexDirection.row,
+                    gap        := "6px",
+                    alignItems := "center",
+                    width      := "150px",
                     decimalInput(row.amount, "0.00")(v => set(row.copy(amount = v))),
-                    span(d.currency.toString).style(smallText)
+                    span(cls := "mp-small", d.currency.toString)
                   )
-                ),
+                )
+            ),
             removeButton(update(x => x.copy(fixedMaterialRates = x.fixedMaterialRates.patch(i, Nil, 1))))
           )
         } :+
           div(
-            button
-              .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-              .onClick(update(x => x.copy(fixedMaterialRates = x.fixedMaterialRates :+ FixedRateRow())))(
-                if isCs then "+ Přidat fixní sazbu" else "+ Add fixed rate"
-              )
+            button(
+              cls := "mp-btn mp-btn-secondary mp-btn-sm",
+              L.onClick.run(update(x => x.copy(fixedMaterialRates = x.fixedMaterialRates :+ FixedRateRow()))),
+              if isCs then "+ Přidat fixní sazbu" else "+ Add fixed rate"
+            )
           ))*
       )
 
@@ -378,18 +429,20 @@ object AgreementEditorView:
       )(
         d.customVolumeCurves match
           case None =>
-            span(if isCs then "Používají se množstevní křivky ceníku." else "Uses the pricelist volume curves.").style(
-              smallText
+            span(
+              cls := "mp-small",
+              if isCs then "Používají se množstevní křivky ceníku." else "Uses the pricelist volume curves."
             )
           case Some(curves) =>
-            div.style(stackSm)(
+            div(
+              cls := "mp-stack-sm",
               UI.fragment(curves.map(c => volumeCurveSummary(c, catalog, lang))*),
               div(
-                button
-                  .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
-                  .onClick(update(_.copy(customVolumeCurves = None)))(
-                    if isCs then "Vrátit na křivky ceníku" else "Revert to pricelist curves"
-                  )
+                button(
+                  cls := "mp-btn mp-btn-ghost mp-btn-sm",
+                  L.onClick.run(update(_.copy(customVolumeCurves = None))),
+                  if isCs then "Vrátit na křivky ceníku" else "Revert to pricelist curves"
+                )
               )
             )
       )
@@ -397,8 +450,11 @@ object AgreementEditorView:
     // ── Assembly ─────────────────────────────────────────────────────────────
 
     session.mode.combineLatest(session.issues).render { case (mode, issues) =>
-      div.style(stackMd)(
-        div.style(rowBetween.flexWrap(FlexWrap.wrap))(
+      div(
+        cls := "mp-stack-md",
+        div(
+          cls      := "mp-row-between",
+          flexWrap := "wrap",
           Controls.segmented[Mode](
             Seq(Mode.Form -> span(if isCs then "Formulář" else "Form"), Mode.Json -> span("JSON")),
             mode,
@@ -406,9 +462,10 @@ object AgreementEditorView:
             ariaLabel = if isCs then "Režim editoru" else "Editor mode"
           ),
           span(
+            cls := "mp-small",
             if isCs then "Priorita: fixní sazba > materiál / zušlechtění > kategorie > globální"
             else "Precedence: fixed rate > material / finish > category > global"
-          ).style(smallText)
+          )
         ),
         if issues.nonEmpty then
           alertBanner(
@@ -417,10 +474,11 @@ object AgreementEditorView:
             issues.map(_.text(isCs))
           )
         else UI.empty,
-        mode match
+        (mode match
           case Mode.Form =>
             session.draft.render { d =>
-              div.style(stackMd)(
+              div(
+                cls := "mp-stack-md",
                 targetSection(d),
                 globalSection(d),
                 discountSection(d, Section.Category),
@@ -431,21 +489,31 @@ object AgreementEditorView:
               )
             }
           case Mode.Json =>
-            div.style(stackSm)(
+            div(
+              cls := "mp-stack-sm",
               span(
+                cls := "mp-small",
                 if isCs then
                   "Celá smlouva ve formátu API (/api/v1/backoffice/pricing/agreements). Hodnoty se ověřují stejně jako na serveru."
                 else
                   "The whole agreement in its API wire format (/api/v1/backoffice/pricing/agreements). Values are validated exactly like on the server."
-              ).style(smallText),
-              textarea
-                .cssClass("mp-input")
-                .value(session.json)
-                .aria("label", "JSON")
-                .style(Style.minHeight(420.px).fontFamily(FontFamily.Monospace).fontSize(12.px).lineHeight(1.5)),
-              div.style(stackXs)(
-                span(if isCs then "Referenční tvary hodnot" else "Value shapes")
-                  .style(smallText.fontWeight(FontWeight.w700)),
+              ),
+              textArea(
+                cls := "mp-input",
+                bindValue(session.json),
+                aria.label := "JSON",
+                minHeight  := "420px",
+                fontFamily := monoStack,
+                fontSize   := "12px",
+                lineHeight := "1.5"
+              ),
+              div(
+                cls := "mp-stack-xs",
+                span(
+                  cls        := "mp-small",
+                  fontWeight := ("700"),
+                  if isCs then "Referenční tvary hodnot" else "Value shapes"
+                ),
                 UI.fragment(
                   List(
                     """"currency": {"CZK": {}}  ·  "target": {"TierDefault": {"tier": {"Gold": {}}}}""",
@@ -453,15 +521,19 @@ object AgreementEditorView:
                     """"fixedMaterialRates": {"<material-id>": {"PerSheet": {"rate": "10"}}}  ·  PerUnit, PerSqMeter, PerLinearMeter, PerPerimeterMeter, FlatFee {"amount"}, TieredArea, ByDiscreteParam""",
                     """"customVolumeCurves": [{"scope": {"categoryId": "<id>"}, "basis": {"FinishedUnits": {}}, "tiers": [{"minThreshold": "1", "maxThreshold": "99", "multiplier": "0.95"}]}]  ·  TotalPressSheets, TotalAreaSqM""",
                     """"customVolumeCurves": null  (= pricelist curves)"""
-                  ).map(t => code(t).style(Style.fontSize(11.px).color(inkSecondary).fontFamily(FontFamily.Monospace)))*
+                  ).map(t => code(fontSize := "11px", color := inkSecondary, fontFamily := monoStack, t))*
                 )
               )
-            ),
-        div.style(rowSm)(
-          button.cssClass("mp-btn mp-btn-primary mp-btn-sm").onClick(save)(state.i18n.t("adm-pri-agr-create")),
-          button
-            .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
-            .onClick(session.issues.set(Nil).andThen(onDone()))(state.i18n.t("adm-cat-cancel"))
+            )
+        ),
+        div(
+          cls := "mp-row-sm",
+          button(cls := "mp-btn mp-btn-primary mp-btn-sm", L.onClick.run(save), state.i18n.t("adm-pri-agr-create")),
+          button(
+            cls := "mp-btn mp-btn-ghost mp-btn-sm",
+            L.onClick.run(session.issues.set(Nil).andThen(onDone())),
+            state.i18n.t("adm-cat-cancel")
+          )
         )
       )
     }
@@ -495,8 +567,9 @@ object AgreementEditorView:
       case VolumeBasis.FinishedUnits    => if isCs then "kusy" else "units"
       case VolumeBasis.TotalPressSheets => if isCs then "archy" else "sheets"
       case VolumeBasis.TotalAreaSqM     => "m²"
-    div.style(rowWrap)(
-      span(s"$scope ($basis):").style(smallText.fontWeight(FontWeight.w700)),
+    div(
+      cls := "mp-row-wrap",
+      span(cls := "mp-small", fontWeight := ("700"), s"$scope ($basis):"),
       UI.fragment(c.tiers.toList.map { t =>
         val range = s"${t.minThreshold}${t.maxThreshold.map(x => s"–$x").getOrElse("+")}"
         badge(s"$range × ${t.multiplier}", BadgeTone.Neutral)
@@ -513,18 +586,23 @@ object AgreementEditorView:
     def group(title: String, items: List[UI]): UI =
       if items.isEmpty then UI.empty
       else
-        div.style(stackXs)(
-          span(title).style(smallText.fontWeight(FontWeight.w700)),
-          div.style(rowWrap)(UI.fragment(items*))
+        div(
+          cls := "mp-stack-xs",
+          span(cls := "mp-small", fontWeight := ("700"), title),
+          div(cls  := "mp-row-wrap", UI.fragment(items*))
         )
 
     val nothing =
       a.globalDiscount.isEmpty && a.minimumOrderOverride.isEmpty && a.categoryDiscounts.isEmpty && a.materialDiscounts.isEmpty &&
         a.finishDiscounts.isEmpty && a.fixedMaterialRates.isEmpty && a.customVolumeCurves.isEmpty
 
-    div.style(stackSm)(
+    div(
+      cls := "mp-stack-sm",
       if nothing then
-        span(if isCs then "Smlouva zatím nemá žádná pravidla." else "This agreement has no rules yet.").style(smallText)
+        span(
+          cls := "mp-small",
+          if isCs then "Smlouva zatím nemá žádná pravidla." else "This agreement has no rules yet."
+        )
       else UI.empty,
       group(
         if isCs then "Kategorie" else "Categories",
@@ -550,12 +628,17 @@ object AgreementEditorView:
           .sortBy((k, _) => matName(k))
           .map((k, rm) => badge(s"${matName(k)}: ${describeRate(rm, a.currency, lang)}", BadgeTone.Neutral))
       ),
-      a.customVolumeCurves match
+      (a.customVolumeCurves match
         case Some(curves) =>
-          div.style(stackXs)(
-            span(if isCs then "Vlastní množstevní křivky" else "Custom volume curves")
-              .style(smallText.fontWeight(FontWeight.w700)),
+          div(
+            cls := "mp-stack-xs",
+            span(
+              cls        := "mp-small",
+              fontWeight := ("700"),
+              if isCs then "Vlastní množstevní křivky" else "Custom volume curves"
+            ),
             UI.fragment(curves.map(c => volumeCurveSummary(c, catalog, lang))*)
           )
         case None => UI.empty
+      )
     )

@@ -1,6 +1,10 @@
 package mpbuilder.ui.configurator
 
-import kyo.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import kyo.{Signal as _, Var as _, *}
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.artwork.*
 import mpbuilder.catalog.*
 import mpbuilder.identity.{IdentityError, SessionToken}
@@ -8,8 +12,7 @@ import mpbuilder.ordering.OrderLineId
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
 import mpbuilder.ui.shared.components.{ArtworkComponents, PriceMatrixStatus}
-import mpbuilder.ui.shared.files.{BrowserPickedFile, UploadIssue}
-import mpbuilder.ui.kit.components.SignalOps.*
+import mpbuilder.ui.ports.{BrowserPickedFile, UploadIssue}
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.task.Loaders
 
@@ -114,31 +117,31 @@ enum CartFeedback derives CanEqual:
 /** Reactive controller driving the shared Product Configurator (for both Storefront SPA and Calculator Widget). */
 final class ConfiguratorController(
     val client: StorefrontFacade,
-    val catalogRef: SignalRef[ProductCatalog],
+    val catalogRef: Ref[ProductCatalog],
     val i18n: AppI18n[Language],
     val currency: Signal[Currency],
-    val displayCurrency: SignalRef[Currency],
+    val displayCurrency: Ref[Currency],
     val sessionToken: Signal[Option[SessionToken]],
-    val draft: SignalRef[DraftConfig],
-    val quoteStatus: SignalRef[QuoteStatus],
-    val priceMatrix: SignalRef[PriceMatrixStatus],
+    val draft: Ref[DraftConfig],
+    val quoteStatus: Ref[QuoteStatus],
+    val priceMatrix: Ref[PriceMatrixStatus],
     /** Whether the Quantity & Speed Price Matrix popup modal is open. */
-    val priceMatrixOpen: SignalRef[Boolean],
-    private val matrixKeyRef: SignalRef[Option[ConfiguratorController.MatrixCacheKey]],
-    val compatibleFinishesMap: SignalRef[Map[ComponentKey, List[Finish]]],
-    val finishLimitsMap: SignalRef[Map[ComponentKey, Map[FinishType, BigDecimal]]],
-    private val seqRef: SignalRef[Long],
+    val priceMatrixOpen: Ref[Boolean],
+    private val matrixKeyRef: Ref[Option[ConfiguratorController.MatrixCacheKey]],
+    val compatibleFinishesMap: Ref[Map[ComponentKey, List[Finish]]],
+    val finishLimitsMap: Ref[Map[ComponentKey, Map[FinishType, BigDecimal]]],
+    private val seqRef: Ref[Long],
     val materialPicker: mpbuilder.ui.kit.components.ComboBox.Handle,
     /** Mobile/tablet price dock: expanded into the full price-detail sheet. */
-    val dockExpanded: SignalRef[Boolean],
+    val dockExpanded: Ref[Boolean],
     /** Add-to-cart button feedback shared by the desktop sidebar and the mobile dock. */
-    val cartFeedback: SignalRef[CartFeedback],
+    val cartFeedback: Ref[CartFeedback],
     /** Customer's optional production instructions for the line being configured (sent with add-to-cart). */
-    val productionNote: SignalRef[String],
+    val productionNote: Ref[String],
     /** The cart line being edited or copied (`None` while configuring a new product). */
-    val lineMode: SignalRef[Option[CartLineMode]],
+    val lineMode: Ref[Option[CartLineMode]],
     /** Bumped on every catalog update, so the live quote re-prices against the new catalog. */
-    private val catalogRevision: SignalRef[Int],
+    private val catalogRevision: Ref[Int],
     /** Background loads observing the draft (event handlers never await them). */
     val loaders: Loaders
 ):
@@ -687,23 +690,23 @@ object ConfiguratorController:
       .getOrElse(initialDraftForCategory(defaultCat, catalog))
 
     for
-      catalogRef  <- Signal.initRef(catalog)
+      catalogRef  <- Ref.init(catalog)
       initCur     <- currency.current
-      dispCurRef  <- Signal.initRef[Currency](if initCur == Currency.EUR then Currency.EUR else Currency.CZK)
-      draftRef    <- Signal.initRef(initDraft)
-      quoteRef    <- Signal.initRef[QuoteStatus](QuoteStatus.Loading)
-      matrixRef   <- Signal.initRef[PriceMatrixStatus](PriceMatrixStatus.Loading)
-      matOpenRef  <- Signal.initRef(false)
-      matKeyRef   <- Signal.initRef[Option[MatrixCacheKey]](None)
-      finMapRef   <- Signal.initRef(Map.empty[ComponentKey, List[Finish]])
-      limMapRef   <- Signal.initRef(Map.empty[ComponentKey, Map[FinishType, BigDecimal]])
-      seqRef      <- Signal.initRef(0L)
+      dispCurRef  <- Ref.init[Currency](if initCur == Currency.EUR then Currency.EUR else Currency.CZK)
+      draftRef    <- Ref.init(initDraft)
+      quoteRef    <- Ref.init[QuoteStatus](QuoteStatus.Loading)
+      matrixRef   <- Ref.init[PriceMatrixStatus](PriceMatrixStatus.Loading)
+      matOpenRef  <- Ref.init(false)
+      matKeyRef   <- Ref.init[Option[MatrixCacheKey]](None)
+      finMapRef   <- Ref.init(Map.empty[ComponentKey, List[Finish]])
+      limMapRef   <- Ref.init(Map.empty[ComponentKey, Map[FinishType, BigDecimal]])
+      seqRef      <- Ref.init(0L)
       matPicker   <- mpbuilder.ui.kit.components.ComboBox.Handle.make
-      dockRef     <- Signal.initRef(false)
-      feedbackRef <- Signal.initRef[CartFeedback](CartFeedback.Idle)
-      noteRef     <- Signal.initRef("")
-      lineModeRef <- Signal.initRef[Option[CartLineMode]](None)
-      catRevRef   <- Signal.initRef(0)
+      dockRef     <- Ref.init(false)
+      feedbackRef <- Ref.init[CartFeedback](CartFeedback.Idle)
+      noteRef     <- Ref.init("")
+      lineModeRef <- Ref.init[Option[CartLineMode]](None)
+      catRevRef   <- Ref.init(0)
       lds         <- loaders.fold(Loaders.init)(l => Kyo.lift(l))
       ctrl = new ConfiguratorController(
         client,

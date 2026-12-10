@@ -7,6 +7,7 @@ This guide covers the local development runner [`scripts/dev.scala`](scripts/dev
 - **JDK 25** — provisioned automatically: `build.mill` pins `//| mill-jvm-version: temurin:25.0.1`, so `./mill` downloads and uses Temurin 25 regardless of the shell's `java` ([`.sdkmanrc`](.sdkmanrc) remains for IDEs/other tools)
 - **Mill 1.1.3** (via the bundled [`./mill`](mill) wrapper)
 - **Scala CLI** (`scala-cli`) — no `python3` or `curl` needed (uses the JDK's built-in HTTP server & client)
+- **Node.js 22+** — only for the UI test suites (`./mill ui.<lib>.test`, `./mill __.test`): run `npm ci` once at the repository root (installs jsdom); Mill takes `node` from your shell's `PATH` (or `NODE`)
 - **Docker** (or Podman with Compose) — only required for PostgreSQL/Mailpit modes (`fullstack`, `backend-db`, `db *`, `--mailpit`) and DB test suites
 
 Make sure the script is executable (already set in git):

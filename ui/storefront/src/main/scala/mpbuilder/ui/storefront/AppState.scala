@@ -1,6 +1,10 @@
 package mpbuilder.ui.storefront
 
-import kyo.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import kyo.{Signal as _, Var as _, *}
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.artwork.*
 import mpbuilder.catalog.*
 import mpbuilder.customers.*
@@ -10,8 +14,8 @@ import mpbuilder.shared.*
 import mpbuilder.storefront.*
 import mpbuilder.ui.kit.components.ToastState
 import mpbuilder.ui.shared.components.{ArtworkComponents, PriceMatrixStatus, ProductionNoteEditor}
+import mpbuilder.ui.ports.*
 import mpbuilder.ui.shared.files.*
-import mpbuilder.ui.kit.components.SignalOps.*
 import mpbuilder.ui.configurator.*
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.task.Loaders
@@ -77,34 +81,34 @@ final class StorefrontState(
     val client: StorefrontFacade,
     /** Demo only: the generated OTP code, so the static showcase can display it (`None` against a real server). */
     val demoOtpCode: OtpChallengeId => Option[OtpCode] < Async,
-    val catalogRef: SignalRef[ProductCatalog],
-    val listingsRef: SignalRef[List[ShowcaseListing]],
+    val catalogRef: Ref[ProductCatalog],
+    val listingsRef: Ref[List[ShowcaseListing]],
     val i18n: AppI18n[Language],
-    val route: SignalRef[AppRoute],
-    val currency: SignalRef[Currency],
+    val route: Ref[AppRoute],
+    val currency: Ref[Currency],
     /** The storefront session (guest until sign-in). Every shopper call sends its token. */
-    val session: SignalRef[ShopperSession],
-    val cart: SignalRef[Option[CartView]],
-    val cartDrawerOpen: SignalRef[Boolean],
-    val authModalOpen: SignalRef[Boolean],
-    val mobileMenuOpen: SignalRef[Boolean],
+    val session: Ref[ShopperSession],
+    val cart: Ref[Option[CartView]],
+    val cartDrawerOpen: Ref[Boolean],
+    val authModalOpen: Ref[Boolean],
+    val mobileMenuOpen: Ref[Boolean],
     val toast: ToastState,
     val configurator: ConfiguratorController,
-    val presetQuotes: SignalRef[Map[PresetId, QuoteStatus]],
+    val presetQuotes: Ref[Map[PresetId, QuoteStatus]],
     /** Quantity picked per preset in the product-detail quick start (absent = the preset's default quantity). */
-    val presetQuantities: SignalRef[Map[PresetId, Quantity]],
+    val presetQuantities: Ref[Map[PresetId, Quantity]],
     /** Speed picked per preset in the product-detail price matrix (absent = Standard). */
-    val presetSpeeds: SignalRef[Map[PresetId, ManufacturingSpeed]],
+    val presetSpeeds: Ref[Map[PresetId, ManufacturingSpeed]],
     /** Quantity × Speed price matrices for presets of the currently viewed product detail page. */
-    val presetMatrices: SignalRef[Map[PresetId, PriceMatrixStatus]],
-    val orders: SignalRef[List[OrderView]],
-    val orderArtworks: SignalRef[Map[OrderId, List[mpbuilder.artwork.ArtworkSubmissionView]]],
+    val presetMatrices: Ref[Map[PresetId, PriceMatrixStatus]],
+    val orders: Ref[List[OrderView]],
+    val orderArtworks: Ref[Map[OrderId, List[mpbuilder.artwork.ArtworkSubmissionView]]],
     /** The guest order of the shown order link page. */
-    val linkedOrder: SignalRef[LinkedOrder],
-    val paymentModal: SignalRef[Option[(OrderView, PaymentInstructions)]],
+    val linkedOrder: Ref[LinkedOrder],
+    val paymentModal: Ref[Option[(OrderView, PaymentInstructions)]],
     val artworkPreview: ArtworkComponents.PreviewModal.Handle,
-    val cartError: SignalRef[Option[String]],
-    val checkoutSession: SignalRef[Option[CheckoutSession]],
+    val cartError: Ref[Option[String]],
+    val checkoutSession: Ref[Option[CheckoutSession]],
     /** Inline editor for cart / order line production instructions (one line edited at a time). */
     val noteEditor: ProductionNoteEditor.Handle,
     val onRouteChange: AppRoute => Unit < Sync,
@@ -113,11 +117,11 @@ final class StorefrontState(
     val onSessionPersist: SessionToken => Unit < Sync,
     val theme: mpbuilder.ui.kit.theme.ThemeController,
     /** Bumped to reload the catalog & listings (e.g. after a backoffice edit). */
-    private val catalogReload: SignalRef[Int],
+    private val catalogReload: Ref[Int],
     /** Bumped whenever a reloaded catalog is published, so the route's data re-prices against it. */
-    private val catalogRevision: SignalRef[Int],
+    private val catalogRevision: Ref[Int],
     /** Bumped to reload the signed-in customer's orders (`0` = not requested yet) and the linked guest order. */
-    private val ordersReload: SignalRef[Int],
+    private val ordersReload: Ref[Int],
     /** Loads derived from this state (shared with the configurator); handlers never await the network. */
     val loaders: Loaders,
     /** Sends picked files to the storefront as staged uploads. */
@@ -246,12 +250,8 @@ final class StorefrontState(
       _ <- loaders.latest(ordersKey)(loadOrders)
       _ <- loaders.latest(linkKey) { case ((key, token), _) => loadLinkedOrder(key, token) }
       // Claims run in the background: they carry the translations themselves (for their toasts).
-      _ <- draftUploads.run(loaders, uploadTransport)(sessionToken)((job, id) =>
-        I18n.let(i18n.handle)(claimDraftUpload(job, id))
-      )
-      _ <- orderUploads.run(loaders, uploadTransport)(sessionToken)((job, id) =>
-        I18n.let(i18n.handle)(claimOrderUpload(job, id))
-      )
+      _ <- draftUploads.run(loaders, uploadTransport)(sessionToken)((job, id) => (claimDraftUpload(job, id)))
+      _ <- orderUploads.run(loaders, uploadTransport)(sessionToken)((job, id) => (claimOrderUpload(job, id)))
     yield ()
 
   /** The configurator drop zone of component `key`. */
@@ -460,8 +460,8 @@ final class StorefrontState(
       _ <- refreshCheckout(_.applyAccountPrefill(this))
       name = result.session.displayName
       msg <- result.droppedCartLines match
-        case Nil     => i18n.now("auth-welcome-toast", Dict("name" -> name))
-        case dropped => i18n.now("auth-welcome-dropped-toast", Dict("name" -> name, "count" -> dropped.size.toString))
+        case Nil     => i18n.now("auth-welcome-toast", Map("name" -> name))
+        case dropped => i18n.now("auth-welcome-dropped-toast", Map("name" -> name, "count" -> dropped.size.toString))
       _ <- showToast(msg)
     yield ()
 
@@ -551,7 +551,7 @@ final class StorefrontState(
           for
             _   <- paymentModal.set(None)
             _   <- openAccount
-            msg <- i18n.now("order-link-linked-toast", Dict("number" -> linked.orderNumber.value))
+            msg <- i18n.now("order-link-linked-toast", Map("number" -> linked.orderNumber.value))
             _   <- showToast(msg)
           yield ()
         case Result.Failure(err) => showToast(err.message)
@@ -839,35 +839,35 @@ object StorefrontState:
       // waits for the slowest one rather than their sum.
       boot <- Async.zip(client.getCatalog, client.listShowcaseListings, resumeSessionWithCart(client, savedSession))
       (catalog, listings, (resumed, savedCart)) = boot
-      catalogRef   <- Signal.initRef(catalog)
-      listingsRef  <- Signal.initRef(listings.sortBy(_.sortOrder))
-      routeRef     <- Signal.initRef[AppRoute](initialRoute)
-      curRef       <- Signal.initRef[Currency](initialCurrency)
+      catalogRef   <- Ref.init(catalog)
+      listingsRef  <- Ref.init(listings.sortBy(_.sortOrder))
+      routeRef     <- Ref.init[AppRoute](initialRoute)
+      curRef       <- Ref.init[Currency](initialCurrency)
       _            <- onSessionPersist(resumed.token)
-      sessionRef   <- Signal.initRef(resumed)
-      cartRef      <- Signal.initRef[Option[CartView]](savedCart)
-      drawerRef    <- Signal.initRef(false)
-      authModal    <- Signal.initRef(false)
-      mobileMenu   <- Signal.initRef(false)
+      sessionRef   <- Ref.init(resumed)
+      cartRef      <- Ref.init[Option[CartView]](savedCart)
+      drawerRef    <- Ref.init(false)
+      authModal    <- Ref.init(false)
+      mobileMenu   <- Ref.init(false)
       toastRef     <- ToastState.init()
-      presetsRef   <- Signal.initRef(Map.empty[PresetId, QuoteStatus])
-      presetQtyRef <- Signal.initRef(Map.empty[PresetId, Quantity])
-      presetSpdRef <- Signal.initRef(Map.empty[PresetId, ManufacturingSpeed])
-      presetMatRef <- Signal.initRef(Map.empty[PresetId, PriceMatrixStatus])
-      ordersRef    <- Signal.initRef(List.empty[OrderView])
-      artRef       <- Signal.initRef(Map.empty[OrderId, List[mpbuilder.artwork.ArtworkSubmissionView]])
-      linkedRef    <- Signal.initRef[LinkedOrder](LinkedOrder.Loading)
-      payModalRef  <- Signal.initRef[Option[(OrderView, PaymentInstructions)]](None)
+      presetsRef   <- Ref.init(Map.empty[PresetId, QuoteStatus])
+      presetQtyRef <- Ref.init(Map.empty[PresetId, Quantity])
+      presetSpdRef <- Ref.init(Map.empty[PresetId, ManufacturingSpeed])
+      presetMatRef <- Ref.init(Map.empty[PresetId, PriceMatrixStatus])
+      ordersRef    <- Ref.init(List.empty[OrderView])
+      artRef       <- Ref.init(Map.empty[OrderId, List[mpbuilder.artwork.ArtworkSubmissionView]])
+      linkedRef    <- Ref.init[LinkedOrder](LinkedOrder.Loading)
+      payModalRef  <- Ref.init[Option[(OrderView, PaymentInstructions)]](None)
       artPrevH     <- ArtworkComponents.PreviewModal.Handle.make(blobLinks)
       draftUps     <- FileUploads.init[ComponentKey, DraftArtworkSlot](_.key)
       orderUps     <- FileUploads.init[OrderArtworkSlot, OrderArtworkSlot](identity)
-      cartErrRef   <- Signal.initRef[Option[String]](None)
-      checkoutRef  <- Signal.initRef[Option[CheckoutSession]](None)
+      cartErrRef   <- Ref.init[Option[String]](None)
+      checkoutRef  <- Ref.init[Option[CheckoutSession]](None)
       noteEdH      <- ProductionNoteEditor.Handle.make
       loaders      <- Loaders.init
-      catReload    <- Signal.initRef(0)
-      catRev       <- Signal.initRef(0)
-      ordReload    <- Signal.initRef(if initialRoute == AppRoute.Account then 1 else 0)
+      catReload    <- Ref.init(0)
+      catRev       <- Ref.init(0)
+      ordReload    <- Ref.init(if initialRoute == AppRoute.Account then 1 else 0)
       initCatOpt = initialRoute match
         case AppRoute.Builder(c, _)    => c
         case AppRoute.ProductDetail(c) => Some(c)

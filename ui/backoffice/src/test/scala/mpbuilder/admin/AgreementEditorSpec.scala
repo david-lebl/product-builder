@@ -1,6 +1,10 @@
 package mpbuilder.admin
 
-import kyo.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import kyo.{Signal as _, Var as _, *}
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.admin.i18n.AdminTranslations
 import mpbuilder.admin.pricing.{AgreementDraft, AgreementJson}
 import mpbuilder.admin.pricing.AgreementDraft.{DiscountRow, FixedRateRow, RateKind, TargetKind}
@@ -16,7 +20,7 @@ import kyo.test.*
 class AgreementEditorSpec extends Test[Any]:
 
   private def renderHtml(ui: UI, i18n: AppI18n[Language]): String < Async =
-    I18n.let(i18n.handle)(UI.runRender(ui).take(1).run.map(_.headMaybe.getOrElse("")))
+    (HtmlSnapshot.html(ui))
 
   "B2B agreement editor" - {
     "every sample agreement round-trips through the form draft" in {
@@ -95,7 +99,7 @@ class AgreementEditorSpec extends Test[Any]:
         for
           i18n    <- AdminTranslations.init(Language.En)
           bo      <- BackofficeState.init(client, i18n, AdminRoute.Pricing)(TestFiles.staff(client), TestFiles.links)
-          _       <- I18n.let(i18n.handle)(bo.login("admin@printshop.cz", "staff1234"))
+          _       <- (bo.login("admin@printshop.cz", "staff1234"))
           catalog <- bo.catalog.get
           custs   <- bo.customers.get
           agrs    <- bo.agreements.get

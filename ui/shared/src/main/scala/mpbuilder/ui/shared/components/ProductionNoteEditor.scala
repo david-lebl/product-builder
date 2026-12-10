@@ -1,8 +1,10 @@
 package mpbuilder.ui.shared.components
 
-import kyo.*
-import kyo.UI.*
-import kyo.Style.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import kyo.{Signal as _, Var as _, *}
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -20,17 +22,22 @@ object ProductionNoteEditor:
   def readOnly(note: String, i18n: AppI18n[Language]): UI = box(note, i18n, UI.empty)
 
   private def box(note: String, i18n: AppI18n[Language], action: UI): UI =
-    div
-      .cssClass("mp-production-note")
-      .style(stackXs.padding(8.px, 10.px).rounded(8.px).bg(surface).border(1.px, Palette.border))(
-        div.style(rowBetween)(
-          span(i18n.t("note-production-label")).style(smallText.fontWeight(FontWeight.w700)),
-          action
-        ),
-        span(note).style(Style.fontSize(13.px).color(inkSecondary).whiteSpace(WhiteSpace.preWrap))
-      )
+    div(
+      cls             := "mp-production-note",
+      cls             := "mp-stack-xs",
+      padding         := "8px 10px",
+      borderRadius    := "8px",
+      backgroundColor := surface,
+      border          := s"1px solid ${Palette.borderDefault}",
+      div(
+        cls := "mp-row-between",
+        span(cls := "mp-small", fontWeight := "700", i18n.t("note-production-label")),
+        action
+      ),
+      span(fontSize := "13px", color := inkSecondary, whiteSpace := "pre-wrap", note)
+    )
 
-  final class Handle(val editingKey: SignalRef[Option[String]], val text: SignalRef[String]):
+  final class Handle(val editingKey: Ref[Option[String]], val text: Ref[String]):
 
     def start(key: String, current: Option[String]): Unit < Sync =
       text.set(current.getOrElse("")).andThen(editingKey.set(Some(key)))
@@ -51,26 +58,31 @@ object ProductionNoteEditor:
       }
 
     private def editor(i18n: AppI18n[Language], onSave: Option[String] => Boolean < Async): UI =
-      div
-        .cssClass("mp-production-note-editor")
-        .style(stackXs.width(100.pct))(
-          label.style(labelStyle)(i18n.t("note-production-label")),
-          i18n.t("cfg-production-note-placeholder").render { ph =>
-            textarea.cssClass("mp-input").style(Style.minHeight(64.px)).placeholder(ph).value(text)
-          },
-          div.style(rowSm.flexWrap(FlexWrap.wrap))(
-            button
-              .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-              .onClick {
-                for
-                  raw <- text.get
-                  ok  <- onSave(Option(raw.trim).filter(_.nonEmpty))
-                  _   <- if ok then cancel else Kyo.unit
-                yield ()
-              }(i18n.t("note-production-save")),
-            button.cssClass("mp-btn mp-btn-ghost mp-btn-sm").onClick(cancel)(i18n.t("note-production-cancel"))
-          )
+      div(
+        cls   := "mp-production-note-editor",
+        cls   := "mp-stack-xs",
+        width := "100%",
+        label(cls := "mp-label", i18n.t("note-production-label")),
+        i18n.t("cfg-production-note-placeholder").render { ph =>
+          textArea(cls := "mp-input", minHeight := "64px", placeholder.bind(ph), bindValue(text))
+        },
+        div(
+          cls      := "mp-row-sm",
+          flexWrap := "wrap",
+          button(
+            cls := "mp-btn mp-btn-primary mp-btn-sm",
+            onClick.run({
+              for
+                raw <- text.get
+                ok  <- onSave(Option(raw.trim).filter(_.nonEmpty))
+                _   <- if ok then cancel else Kyo.unit
+              yield ()
+            }),
+            i18n.t("note-production-save")
+          ),
+          button(cls := "mp-btn mp-btn-ghost mp-btn-sm", onClick.run(cancel), i18n.t("note-production-cancel"))
         )
+      )
 
     private def display(key: String, current: Option[String], editable: Boolean, i18n: AppI18n[Language]): UI =
       current match
@@ -79,22 +91,26 @@ object ProductionNoteEditor:
             note,
             i18n,
             if editable then
-              button
-                .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
-                .style(Style.padding(2.px, 8.px))
-                .onClick(start(key, current))(i18n.t("note-production-edit"))
+              button(
+                cls     := "mp-btn mp-btn-ghost mp-btn-sm",
+                padding := "2px 8px",
+                onClick.run(start(key, current)),
+                i18n.t("note-production-edit")
+              )
             else UI.empty
           )
         case None if editable =>
-          button
-            .cssClass("mp-btn mp-btn-ghost mp-btn-sm mp-production-note-add")
-            .style(Style.alignSelf(Alignment.start))
-            .onClick(start(key, None))(i18n.t("note-production-add"))
+          button(
+            cls       := "mp-btn mp-btn-ghost mp-btn-sm mp-production-note-add",
+            alignSelf := "flex-start",
+            onClick.run(start(key, None)),
+            i18n.t("note-production-add")
+          )
         case None => UI.empty
 
   object Handle:
     def make: Handle < Sync =
       for
-        keyRef  <- Signal.initRef[Option[String]](None)
-        textRef <- Signal.initRef("")
+        keyRef  <- Ref.init[Option[String]](None)
+        textRef <- Ref.init("")
       yield new Handle(keyRef, textRef)

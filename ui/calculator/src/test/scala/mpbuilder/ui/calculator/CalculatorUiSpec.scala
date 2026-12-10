@@ -1,6 +1,10 @@
 package mpbuilder.ui.calculator
 
-import kyo.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import kyo.{Signal as _, Var as _, *}
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.identity.SessionToken
 import mpbuilder.sample.SampleShowcaseRuntime
 import mpbuilder.shared.*
@@ -16,25 +20,24 @@ class CalculatorUiSpec extends Test[Any]:
   private def withClient[A](f: StorefrontFacade => A < (Abort[Any] & Async & Scope)): A < (Abort[Any] & Async & Scope) =
     SampleShowcaseRuntime.make().map(rt => f(rt.storefront))
 
-  private def renderHtml(ui: UI, i18n: AppI18n[Language]): String < Async =
-    I18n.let(i18n.handle) {
-      UI.runRender(ui).take(1).run.map(_.headMaybe.getOrElse(""))
-    }
+  private def renderHtml(ui: UI, i18n: AppI18n[Language]): String < Async = {
+    HtmlSnapshot.html(ui)
+  }
 
-  "Kyo UI Calculator Spec" - {
+  "Calculator Spec" - {
     "Widget stylesheet emits responsive tablet (960px) and mobile (640px) media queries and the calculator card" in {
-      val calcCss = CalculatorTheme.widgetStylesheet.render
+      val calcCss = CalculatorTheme.widgetCss
       assert(calcCss.contains("@media (max-width: 960px)"))
       assert(calcCss.contains("@media (max-width: 640px)"))
       assert(calcCss.contains(".mp-calc-root"))
-      assert(!calcCss.contains(KitTheme.bodyStylesheet.render.trim)) // embeds never reset the host page
+      assert(!calcCss.contains(KitTheme.bodyCss.trim)) // embeds never reset the host page
     }
 
     "Standalone CalculatorView renders EN/CS with disclaimer and formats email quote summary" in {
       withClient { client =>
         for
           appI18n <- CalculatorTranslations.init(Language.En)
-          calcUi  <- I18n.let(appI18n.handle)(
+          calcUi  <- (
             CalculatorView.render(
               client = client,
               i18n = appI18n,
@@ -47,9 +50,9 @@ class CalculatorUiSpec extends Test[Any]:
           catalog <- client.getCatalog
           cat   = catalog.categories.values.head
           draft = ConfiguratorController.initialDraftForCategory(cat, catalog)
-          curRef <- Signal.initRef(Currency.CZK)
-          noTok  <- Signal.initRef[Option[SessionToken]](None)
-          ctrl   <- I18n.let(appI18n.handle)(
+          curRef <- Ref.init(Currency.CZK)
+          noTok  <- Ref.init[Option[SessionToken]](None)
+          ctrl   <- (
             ConfiguratorController.init(client, catalog, appI18n, curRef, noTok, Some(cat.id))
           )
           _       <- ctrl.settled

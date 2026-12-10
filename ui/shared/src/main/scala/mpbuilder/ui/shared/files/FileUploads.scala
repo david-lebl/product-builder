@@ -1,7 +1,12 @@
 package mpbuilder.ui.shared.files
 
-import kyo.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import kyo.{Signal as _, Var as _, *}
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.artwork.{UploadId, UploadPurpose}
+import mpbuilder.ui.ports.*
 import mpbuilder.identity.SessionToken
 import mpbuilder.shared.Effects
 import mpbuilder.ui.kit.task.Loaders
@@ -42,8 +47,8 @@ final case class UploadZone(
 final class FileUploads[K, T] private (
     zoneOf: T => K,
     seqs: AtomicLong,
-    requested: SignalRef[Map[K, UploadJob[T]]],
-    states: SignalRef[Map[K, (UploadJob[T], UploadState)]]
+    requested: Ref[Map[K, UploadJob[T]]],
+    states: Ref[Map[K, (UploadJob[T], UploadState)]]
 ):
 
   /** Starts uploading `file` for `target`, replacing (interrupting) any running upload of the same zone. */
@@ -77,7 +82,7 @@ final class FileUploads[K, T] private (
     for
       // A zone cancelled (or never picked) shows nothing.
       _ <- loaders.latest(requested)(jobs => states.updateAndGet(_.filter((zone, _) => jobs.contains(zone))).unit)
-      _ <- loaders.latestEach(requested)((zone, job) => process(zone, job, transport, purpose, token, claim))
+      _ <- loaders.latestEach(requested.signal)((zone, job) => process(zone, job, transport, purpose, token, claim))
     yield ()
 
   private def process(
@@ -116,6 +121,6 @@ object FileUploads:
   def init[K, T](zoneOf: T => K)(using Frame): FileUploads[K, T] < Sync =
     for
       seqs      <- AtomicLong.init(0L)
-      requested <- Signal.initRef(Map.empty[K, UploadJob[T]])
-      states    <- Signal.initRef(Map.empty[K, (UploadJob[T], UploadState)])
+      requested <- Ref.init(Map.empty[K, UploadJob[T]])
+      states    <- Ref.init(Map.empty[K, (UploadJob[T], UploadState)])
     yield new FileUploads(zoneOf, seqs, requested, states)

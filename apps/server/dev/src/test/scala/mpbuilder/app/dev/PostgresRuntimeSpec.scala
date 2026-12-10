@@ -16,7 +16,7 @@ import mpbuilder.platform.blob.LocalFileBlobStorage
 import mpbuilder.platform.db.{Database, DbConfig}
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
-import mpbuilder.ui.shared.files.{BrowserPickedFile, FileSlicer, UploadTransport}
+import mpbuilder.ui.ports.{BrowserPickedFile, FileSlicer, UploadTransport}
 import kyo.*
 import kyo.test.*
 

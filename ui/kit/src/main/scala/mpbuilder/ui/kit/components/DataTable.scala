@@ -1,8 +1,11 @@
 package mpbuilder.ui.kit.components
 
-import kyo.*
-import kyo.UI.*
-import kyo.Style.*
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import kyo.{Signal as _, Var as _, *}
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
+import mpbuilder.ui.kit.task.Run
+import mpbuilder.ui.kit.i18n.Locale
 import mpbuilder.ui.kit.i18n.KitLabels
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -79,8 +82,8 @@ object DataTable:
   def makeState[K](
       defaultSort: Option[SortSpec] = None,
       pageSize: Int = 10
-  ): SignalRef[State[K]] < Sync =
-    Signal.initRef(State[K](sort = defaultSort, pageSize = pageSize))
+  ): Ref[State[K]] < Sync =
+    Ref.init(State[K](sort = defaultSort, pageSize = pageSize))
 
   /** @param tableId
     *   stable, page-unique id of this table (e.g. `orders.intake`), under which per-table UI preferences such as the
@@ -91,7 +94,7 @@ object DataTable:
       rows: List[T],
       rowKey: T => K,
       columns: List[Column[T]],
-      state: SignalRef[State[K]],
+      state: Ref[State[K]],
       searchPlaceholder: String,
       matchesSearch: (T, String) => Boolean,
       title: Option[UI] = None,
@@ -175,18 +178,21 @@ object DataTable:
 
         if group.options.size <= multiSelectThreshold then
           // Multi-select checkboxes (no counts)
-          div.cssClass("mp-dt-filter-group")(
-            span(s"${group.label}:").cssClass("mp-dt-filter-label"),
+          div(
+            cls := "mp-dt-filter-group",
+            span(cls := "mp-dt-filter-label", s"${group.label}:"),
             UI.fragment(
               group.options.map { opt =>
                 val checked = selectedIds.contains(opt.id)
-                button
-                  .cssClass(if checked then "mp-dt-check mp-dt-check-active" else "mp-dt-check")
-                  .onClick(toggleFilterOption(group.id, opt.id))(
-                    span(if checked then "✓" else "")
-                      .cssClass(if checked then "mp-dt-check-box mp-dt-check-box-checked" else "mp-dt-check-box"),
-                    span(opt.label)
-                  )
+                button(
+                  cls := (if checked then "mp-dt-check mp-dt-check-active" else "mp-dt-check"),
+                  onClick.run(toggleFilterOption(group.id, opt.id)),
+                  span(
+                    cls := (if checked then "mp-dt-check-box mp-dt-check-box-checked" else "mp-dt-check-box"),
+                    if checked then "✓" else ""
+                  ),
+                  span(opt.label)
+                )
               }*
             )
           )
@@ -200,101 +206,112 @@ object DataTable:
             else group.options.filter(_.label.toLowerCase.contains(qOpt))
           val selectedOpts = group.options.filter(o => selectedIds.contains(o.id))
 
-          div.cssClass("mp-dt-filter-group")(
-            span(s"${group.label}:").cssClass("mp-dt-filter-label"),
-            div.cssClass("mp-dt-ms-wrap")(
-              div.cssClass("mp-dt-ms-box")(
+          div(
+            cls := "mp-dt-filter-group",
+            span(cls := "mp-dt-filter-label", s"${group.label}:"),
+            div(
+              cls := "mp-dt-ms-wrap",
+              div(
+                cls := "mp-dt-ms-box",
                 UI.fragment(
                   selectedOpts.map { opt =>
-                    span.cssClass("mp-dt-ms-tag")(
+                    span(
+                      cls := "mp-dt-ms-tag",
                       span(opt.label),
-                      button
-                        .style(
-                          Style
-                            .bg(Color.transparent)
-                            .border(0.px, BorderStyle.none, Color.transparent)
-                            .color(brandDark)
-                            .padding(0.px, 2.px)
-                            .cursor(Cursor.pointer)
-                            .fontSize(11.px)
-                            .fontWeight(FontWeight.w800)
-                        )
-                        .onClick(toggleFilterOption(group.id, opt.id))("×")
+                      button(
+                        backgroundColor := "transparent",
+                        border          := s"0 none transparent",
+                        color           := brandDark,
+                        padding         := "0 2px",
+                        cursor          := "pointer",
+                        fontSize        := "11px",
+                        fontWeight      := "800",
+                        onClick.run(toggleFilterOption(group.id, opt.id)),
+                        "×"
+                      )
                     )
                   }*
                 ),
-                input
-                  .cssClass("mp-dt-ms-input")
-                  .value(searchTxt)
-                  .placeholder(
-                    if selectedOpts.isEmpty then labels.filterGroup(group.label)
-                    else labels.filterAdd
-                  )
-                  .onInput { v =>
+                input(
+                  cls := "mp-dt-ms-input",
+                  bindValue(searchTxt),
+                  placeholder.bind(if selectedOpts.isEmpty then labels.filterGroup(group.label)
+                  else labels.filterAdd),
+                  onInput.mapToValue.runWith({ v =>
                     state.updateAndGet { cur =>
                       cur.copy(
                         filterSearch = cur.filterSearch + (group.id -> v),
                         openDropdown = Some(group.id)
                       )
                     }.unit
-                  },
-                button
-                  .style(
-                    Style
-                      .bg(Color.transparent)
-                      .border(0.px, BorderStyle.none, Color.transparent)
-                      .color(inkMuted)
-                      .padding(2.px, 4.px)
-                      .cursor(Cursor.pointer)
-                      .fontSize(11.px)
-                      .fontWeight(FontWeight.w700)
-                  )
-                  .onClick(
-                    state.updateAndGet { cur =>
-                      val nextOpen = if cur.openDropdown.contains(group.id) then None else Some(group.id)
-                      cur.copy(openDropdown = nextOpen)
-                    }.unit
-                  )(if isOpen then "▴" else "▾")
+                  })
+                ),
+                button(
+                  backgroundColor := "transparent",
+                  border          := s"0 none transparent",
+                  color           := inkMuted,
+                  padding         := "2px 4px",
+                  cursor          := "pointer",
+                  fontSize        := "11px",
+                  fontWeight      := "700",
+                  onClick.run(state.updateAndGet { cur =>
+                    val nextOpen = if cur.openDropdown.contains(group.id) then None else Some(group.id)
+                    cur.copy(openDropdown = nextOpen)
+                  }.unit),
+                  if isOpen then "▴" else "▾"
+                )
               ),
               if isOpen then
-                div.cssClass("mp-dt-ms-menu")(
-                  if matchingOpts.isEmpty then span(labels.noOptions).style(smallText.padding(6.px, 8.px))
+                div(
+                  cls := "mp-dt-ms-menu",
+                  if matchingOpts.isEmpty then span(cls := "mp-small", padding := "6px 8px", labels.noOptions)
                   else
                     UI.fragment(
                       matchingOpts.map { opt =>
                         val checked = selectedIds.contains(opt.id)
-                        button
-                          .cssClass("mp-dt-ms-option")
-                          .onClick(toggleFilterOption(group.id, opt.id))(
-                            span(if checked then "✓" else "")
-                              .cssClass(if checked then "mp-dt-check-box mp-dt-check-box-checked"
-                              else "mp-dt-check-box"),
-                            span(opt.label)
-                          )
+                        button(
+                          cls := "mp-dt-ms-option",
+                          onClick.run(toggleFilterOption(group.id, opt.id)),
+                          span(
+                            cls := (if checked then "mp-dt-check-box mp-dt-check-box-checked"
+                                    else "mp-dt-check-box"),
+                            if checked then "✓" else ""
+                          ),
+                          span(opt.label)
+                        )
                       }*
                     )
                   ,
-                  div.style(rowBetween.padding(6.px, 4.px, 2.px, 4.px).borderTop(1.px, Palette.border))(
+                  div(
+                    cls       := "mp-row-between",
+                    padding   := "6px 4px 2px 4px",
+                    borderTop := s"1px solid ${Palette.borderDefault}",
                     if selectedIds.nonEmpty then
-                      button
-                        .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
-                        .style(Style.padding(2.px, 8.px).fontSize(11.px))
-                        .onClick(
+                      button(
+                        cls      := "mp-btn mp-btn-ghost mp-btn-sm",
+                        padding  := "2px 8px",
+                        fontSize := "11px",
+                        onClick.run(
                           state
                             .updateAndGet(cur => cur.copy(activeFilters = cur.activeFilters - group.id, page = 0))
                             .unit
-                        )(labels.clear)
+                        ),
+                        labels.clear
+                      )
                     else span(""),
-                    button
-                      .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-                      .style(Style.padding(2.px, 10.px).fontSize(11.px))
-                      .onClick(
+                    button(
+                      cls      := "mp-btn mp-btn-primary mp-btn-sm",
+                      padding  := "2px 10px",
+                      fontSize := "11px",
+                      onClick.run(
                         state
                           .updateAndGet(cur =>
                             cur.copy(openDropdown = None, filterSearch = cur.filterSearch - group.id)
                           )
                           .unit
-                      )(labels.done)
+                      ),
+                      labels.done
+                    )
                   )
                 )
               else UI.empty
@@ -310,29 +327,27 @@ object DataTable:
             case None if col.isSortable   => " ↕"
             case _                        => ""
           val alignStyle =
-            if col.alignRight then Style.textAlign(TextAlign.right)
-            else Style.textAlign(TextAlign.left)
+            if col.alignRight then textAlign := "right"
+            else textAlign                   := "left"
 
-          th.cssClass("mp-dt-th")
-            .style(alignStyle)(
-              if col.isSortable then
-                button
-                  .cssClass("mp-dt-th-btn")
-                  .style(
-                    if col.alignRight then Style.justify(Justification.end)
-                    else Style.justify(Justification.start)
-                  )
-                  .onClick(
-                    state.updateAndGet { cur =>
-                      val nextSort = cur.sort match
-                        case Some(SortSpec(id, true)) if id == col.id  => Some(SortSpec(col.id, ascending = false))
-                        case Some(SortSpec(id, false)) if id == col.id => None
-                        case _                                         => Some(SortSpec(col.id, ascending = true))
-                      cur.copy(sort = nextSort, page = 0)
-                    }.unit
-                  )(s"${col.header}$indicator")
-              else span(col.header)
-            )
+          th(
+            cls := "mp-dt-th",
+            alignStyle,
+            if col.isSortable then
+              button(
+                cls            := "mp-dt-th-btn",
+                justifyContent := (if col.alignRight then "flex-end" else "flex-start"),
+                onClick.run(state.updateAndGet { cur =>
+                  val nextSort = cur.sort match
+                    case Some(SortSpec(id, true)) if id == col.id  => Some(SortSpec(col.id, ascending = false))
+                    case Some(SortSpec(id, false)) if id == col.id => None
+                    case _                                         => Some(SortSpec(col.id, ascending = true))
+                  cur.copy(sort = nextSort, page = 0)
+                }.unit),
+                s"${col.header}$indicator"
+              )
+            else span(col.header)
+          )
         }
 
       val headerRow: UI = tr(UI.fragment(headerCells*))
@@ -341,11 +356,14 @@ object DataTable:
         if pageRows.isEmpty then
           List(
             tr(
-              td.colspan(colCount)
-                .cssClass("mp-dt-td")
-                .style(Style.textAlign(TextAlign.center).padding(28.px, 16.px).color(inkMuted))(
-                  emptyMessage
-                )
+              td(
+                colSpan.bind(colCount),
+                cls       := "mp-dt-td",
+                textAlign := "center",
+                padding   := "28px 16px",
+                color     := inkMuted,
+                emptyMessage
+              )
             )
           )
         else
@@ -376,12 +394,12 @@ object DataTable:
             val rowCells: List[UI] =
               columns.map { col =>
                 val alignStyle =
-                  if col.alignRight then Style.textAlign(TextAlign.right)
-                  else Style.textAlign(TextAlign.left)
-                td.cssClass("mp-dt-td").style(alignStyle)(col.cell(row))
+                  if col.alignRight then textAlign := "right"
+                  else textAlign                   := "left"
+                td(cls := "mp-dt-td", alignStyle, col.cell(row))
               }
 
-            tr.cssClass(rowClass).onClick(handleClick)(UI.fragment(rowCells*))
+            tr(cls := rowClass, onClick.run(handleClick), UI.fragment(rowCells*))
           }
 
       val anyFilterActive = st.activeFilters.values.exists(_.nonEmpty)
@@ -389,103 +407,125 @@ object DataTable:
       // External Header Bar (cleanly outside the Master-Detail surface)
       // Title/description block has flex: 1 1 0 & min-width: 0 so descriptions wrap cleanly
       // instead of pushing search/actions to a new line.
-      val topToolbar: UI = div.cssClass("mp-dt-header-top")(
-        title match
+      val topToolbar: UI = div(
+        cls := "mp-dt-header-top",
+        (title match
           case Some(t) =>
-            div.cssClass("mp-dt-title-block")(
-              h2(t).style(Style.margin(0.px).fontSize(20.px).fontWeight(FontWeight.w800).color(ink).lineHeight(1.25)),
-              subtitle.map(sub => span(sub).style(smallText.lineHeight(1.4))).getOrElse(UI.empty)
+            div(
+              cls := "mp-dt-title-block",
+              h2(margin := "0", fontSize := "20px", fontWeight := "800", color := ink, lineHeight := "1.25", t),
+              subtitle.map(sub => span(cls := "mp-small", lineHeight := "1.4", sub)).getOrElse(UI.empty)
             )
-          case None => div.cssClass("mp-dt-title-block")(),
-        div.cssClass("mp-dt-controls")(
-          searchInput
-            .cssClass("mp-input")
-            .style(Style.width(230.px).minWidth(160.px).maxWidth(300.px).padding(7.px, 11.px).fontSize(13.px))
-            .value(st.search)
-            .placeholder(searchPlaceholder)
-            .onInput(v => state.updateAndGet(_.copy(search = v, page = 0)).unit),
+          case None => div(cls := "mp-dt-title-block")
+        ),
+        div(
+          cls := "mp-dt-controls",
+          input(
+            tpe      := "search",
+            cls      := "mp-input",
+            width    := "230px",
+            minWidth := "160px",
+            maxWidth := "300px",
+            padding  := "7px 11px",
+            fontSize := "13px",
+            bindValue(st.search),
+            placeholder.bind(searchPlaceholder),
+            onInput.mapToValue.runWith(v => state.updateAndGet(_.copy(search = v, page = 0)).unit)
+          ),
           headerExtra,
-          createConfig match
+          (createConfig match
             case Some(cfg) =>
-              button
-                .cssClass(if showCreatePane then "mp-btn mp-btn-secondary mp-btn-sm"
-                else "mp-btn mp-btn-primary mp-btn-sm")
-                .style(Style.whiteSpace(WhiteSpace.noWrap))
-                .onClick(
-                  state.updateAndGet { cur =>
-                    if cur.isCreating then cur.copy(isCreating = false)
-                    else cur.copy(isCreating = true, selectedKey = None)
-                  }.unit
-                )(cfg.buttonLabel)
+              button(
+                cls := (if showCreatePane then "mp-btn mp-btn-secondary mp-btn-sm"
+                        else "mp-btn mp-btn-primary mp-btn-sm"),
+                whiteSpace := "nowrap",
+                onClick.run(state.updateAndGet { cur =>
+                  if cur.isCreating then cur.copy(isCreating = false)
+                  else cur.copy(isCreating = true, selectedKey = None)
+                }.unit),
+                cfg.buttonLabel
+              )
             case None => UI.empty
+          )
         )
       )
 
       val masterPaneContent: UI = UI.fragment(
         // Integrated Checkbox & Multi-Select Filters Bar at top of master pane
         if filterGroups.nonEmpty then
-          div.cssClass("mp-dt-header-filters")(
+          div(
+            cls := "mp-dt-header-filters",
             UI.fragment(filterGroups.map(renderFilterGroup)*),
             if anyFilterActive then
-              button
-                .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
-                .style(Style.padding(3.px, 8.px).fontSize(12.px).color(brand))
-                .onClick(
+              button(
+                cls      := "mp-btn mp-btn-ghost mp-btn-sm",
+                padding  := "3px 8px",
+                fontSize := "12px",
+                color    := brand,
+                onClick.run(
                   state
                     .updateAndGet(
                       _.copy(activeFilters = Map.empty, filterSearch = Map.empty, openDropdown = None, page = 0)
                     )
                     .unit
-                )(labels.clearFilters)
+                ),
+                labels.clearFilters
+              )
             else UI.empty
           )
         else UI.empty,
 
         // Table Body
-        div.cssClass("mp-dt-table-scroll")(
-          UI.table.cssClass("mp-dt-table")(
-            tbody(
-              UI.fragment((headerRow :: dataRows)*)
-            )
-          )
-        ),
+        div(cls := "mp-dt-table-scroll", table(cls := "mp-dt-table", tbody(UI.fragment((headerRow :: dataRows)*)))),
 
         // Pagination Footer
         if total > 0 then
           val fromNum = startIdx + 1
           val toNum   = (startIdx + pageRows.size).min(total)
-          div.cssClass("mp-dt-pager")(
-            span(
-              labels.showing(fromNum, toNum, total)
-            ).style(smallText),
-            div.style(Style.row.align(Alignment.center).gap(8.px).flexWrap(FlexWrap.wrap))(
-              div.style(Style.row.align(Alignment.center).gap(4.px))(
-                span(labels.perPage).style(smallText),
+          div(
+            cls := "mp-dt-pager",
+            span(cls := "mp-small", labels.showing(fromNum, toNum, total)),
+            div(
+              flexDirection.row,
+              alignItems := "center",
+              gap        := "8px",
+              flexWrap   := "wrap",
+              div(
+                flexDirection.row,
+                alignItems := "center",
+                gap        := "4px",
+                span(cls := "mp-small", labels.perPage),
                 UI.fragment(
                   List(10, 25, 50).map { ps =>
-                    button
-                      .cssClass(if pageSize == ps then "mp-btn mp-btn-primary mp-btn-sm"
-                      else "mp-btn mp-btn-ghost mp-btn-sm")
-                      .style(Style.padding(3.px, 8.px).fontSize(12.px))
-                      .onClick(state.updateAndGet(_.copy(pageSize = ps, page = 0)).unit)(ps.toString)
+                    button(
+                      cls := (if pageSize == ps then "mp-btn mp-btn-primary mp-btn-sm"
+                              else "mp-btn mp-btn-ghost mp-btn-sm"),
+                      padding  := "3px 8px",
+                      fontSize := "12px",
+                      onClick.run(state.updateAndGet(_.copy(pageSize = ps, page = 0)).unit),
+                      ps.toString
+                    )
                   }*
                 )
               ),
               if totalPages > 1 then
-                div.style(Style.row.align(Alignment.center).gap(6.px))(
-                  button
-                    .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                    .disabled(safePage <= 0)
-                    .onClick(state.updateAndGet(cur => cur.copy(page = (cur.page - 1).max(0))).unit)(
-                      labels.prev
-                    ),
-                  span(s"${safePage + 1} / $totalPages").style(smallText.fontWeight(FontWeight.w700)),
-                  button
-                    .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                    .disabled(safePage >= totalPages - 1)
-                    .onClick(state.updateAndGet(cur => cur.copy(page = (cur.page + 1).min(totalPages - 1))).unit)(
-                      labels.next
-                    )
+                div(
+                  flexDirection.row,
+                  alignItems := "center",
+                  gap        := "6px",
+                  button(
+                    cls := "mp-btn mp-btn-secondary mp-btn-sm",
+                    disabled.bind(safePage <= 0),
+                    onClick.run(state.updateAndGet(cur => cur.copy(page = (cur.page - 1).max(0))).unit),
+                    labels.prev
+                  ),
+                  span(cls := "mp-small", fontWeight := "700", s"${safePage + 1} / $totalPages"),
+                  button(
+                    cls := "mp-btn mp-btn-secondary mp-btn-sm",
+                    disabled.bind(safePage >= totalPages - 1),
+                    onClick.run(state.updateAndGet(cur => cur.copy(page = (cur.page + 1).min(totalPages - 1))).unit),
+                    labels.next
+                  )
                 )
               else UI.empty
             )
@@ -497,25 +537,31 @@ object DataTable:
       val splitter: UI =
         if showDetailPane then
           SplitRatio.current(tableId).render { pct =>
-            div
-              .cssClass("mp-dt-splitter")
-              .role("separator")
-              .tabIndex(0)
-              .aria("orientation", "vertical")
-              .aria("valuemin", SplitRatio.MinPct.toString)
-              .aria("valuemax", SplitRatio.MaxPct.toString)
-              .aria("valuenow", pct.toString)
-              .aria("label", labels.resizePanes)
-              .data("mp-dt-splitter", tableId)
-              .onKeyDown { ev =>
-                ev.key match
-                  case UI.Keyboard.ArrowLeft                => SplitRatio.adjust(tableId, -SplitRatio.StepPct)
-                  case UI.Keyboard.ArrowRight               => SplitRatio.adjust(tableId, SplitRatio.StepPct)
-                  case UI.Keyboard.Home | UI.Keyboard.Enter => SplitRatio.reset(tableId)
-                  case _                                    => Kyo.unit
-              }(
-                div.cssClass("mp-dt-splitter-grip")()
-              )
+            div(
+              cls                        := "mp-dt-splitter",
+              role                       := "separator",
+              tabIndex                   := 0,
+              aria.orientation           := "vertical",
+              ariaAttr("valuemin")       := SplitRatio.MinPct.toString,
+              ariaAttr("valuemax")       := SplitRatio.MaxPct.toString,
+              ariaAttr("valuenow")       := pct.toString,
+              aria.label                 := labels.resizePanes,
+              dataAttr("mp-dt-splitter") := tableId,
+              onKeyDown --> { ev =>
+                Keyboard.of(ev) match
+                  case Keyboard.ArrowLeft =>
+                    ev.preventDefault()
+                    Run.now(SplitRatio.adjust(tableId, -SplitRatio.StepPct))
+                  case Keyboard.ArrowRight =>
+                    ev.preventDefault()
+                    Run.now(SplitRatio.adjust(tableId, SplitRatio.StepPct))
+                  case Keyboard.Home | Keyboard.Enter =>
+                    ev.preventDefault()
+                    Run.now(SplitRatio.reset(tableId))
+                  case _ => ()
+              },
+              div(cls := "mp-dt-splitter-grip")
+            )
           }
         else UI.empty
 
@@ -524,73 +570,94 @@ object DataTable:
         if showCreatePane then
           createConfig match
             case Some(cfg) =>
-              div
-                .cssClass("mp-dt-detail-pane")
-                .data("mp-dt-detail", "true")(
-                  div.cssClass("mp-dt-detail-header")(
-                    div.style(rowSm)(
-                      button
-                        .cssClass("mp-btn mp-btn-secondary mp-btn-sm mp-dt-mobile-back")
-                        .onClick(closeSidePane)(Icons(Icons.Icon.ArrowLeft, 15), span(labels.back)),
-                      h3(cfg.title).style(Style.margin(0.px).fontSize(15.px).fontWeight(FontWeight.w800).color(ink))
+              div(
+                cls                      := "mp-dt-detail-pane",
+                dataAttr("mp-dt-detail") := "true",
+                div(
+                  cls := "mp-dt-detail-header",
+                  div(
+                    cls := "mp-row-sm",
+                    button(
+                      cls := "mp-btn mp-btn-secondary mp-btn-sm mp-dt-mobile-back",
+                      onClick.run(closeSidePane),
+                      Icons(Icons.Icon.ArrowLeft, 15),
+                      span(labels.back)
                     ),
-                    button
-                      .cssClass("mp-icon-btn mp-icon-btn-sm")
-                      .aria("label", labels.close)
-                      .onClick(closeSidePane)(Icons(Icons.Icon.Close, 16))
+                    h3(margin := "0", fontSize := "15px", fontWeight := "800", color := ink, cfg.title)
                   ),
-                  div.cssClass("mp-dt-detail-body")(
-                    cfg.renderForm(() => closeSidePane)
+                  button(
+                    cls        := "mp-icon-btn mp-icon-btn-sm",
+                    aria.label := labels.close,
+                    onClick.run(closeSidePane),
+                    Icons(Icons.Icon.Close, 16)
                   )
-                )
+                ),
+                div(cls := "mp-dt-detail-body", cfg.renderForm(() => closeSidePane))
+              )
             case None => UI.empty
         else
           (selectedRow, renderDetail) match
             case (Some(row), Some(detailFn)) =>
               val paneHeading = detailTitle.map(_(row)).getOrElse(labels.detail)
-              div
-                .cssClass("mp-dt-detail-pane")
-                .data("mp-dt-detail", "true")(
-                  div.cssClass("mp-dt-detail-header")(
-                    div.style(rowSm.minWidth(0.px))(
-                      button
-                        .cssClass("mp-btn mp-btn-secondary mp-btn-sm mp-dt-mobile-back")
-                        .onClick(closeSidePane)(Icons(Icons.Icon.ArrowLeft, 15), span(labels.back)),
-                      span(paneHeading).style(Style.fontSize(12.px).fontWeight(FontWeight.w700).color(inkMuted))
+              div(
+                cls                      := "mp-dt-detail-pane",
+                dataAttr("mp-dt-detail") := "true",
+                div(
+                  cls := "mp-dt-detail-header",
+                  div(
+                    cls      := "mp-row-sm",
+                    minWidth := "0",
+                    button(
+                      cls := "mp-btn mp-btn-secondary mp-btn-sm mp-dt-mobile-back",
+                      onClick.run(closeSidePane),
+                      Icons(Icons.Icon.ArrowLeft, 15),
+                      span(labels.back)
                     ),
-                    div.style(rowXs.flexShrink(0.0))(
-                      onOpenFullScreen match
-                        case Some(openFull) =>
-                          button
-                            .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
-                            .style(Style.padding(4.px, 9.px).fontSize(12.px).whiteSpace(WhiteSpace.noWrap))
-                            .onClick(openFull(row))(labels.fullView)
-                        case None => UI.empty,
-                      button
-                        .cssClass("mp-icon-btn mp-icon-btn-sm")
-                        .aria("label", labels.close)
-                        .onClick(closeSidePane)(Icons(Icons.Icon.Close, 16))
-                    )
+                    span(fontSize := "12px", fontWeight := "700", color := inkMuted, paneHeading)
                   ),
-                  div.cssClass("mp-dt-detail-body")(
-                    detailFn(row)
+                  div(
+                    cls        := "mp-row-xs",
+                    flexShrink := "0",
+                    (onOpenFullScreen match
+                      case Some(openFull) =>
+                        button(
+                          cls        := "mp-btn mp-btn-ghost mp-btn-sm",
+                          padding    := "4px 9px",
+                          fontSize   := "12px",
+                          whiteSpace := "nowrap",
+                          onClick.run(openFull(row)),
+                          labels.fullView
+                        )
+                      case None => UI.empty
+                    ),
+                    button(
+                      cls        := "mp-icon-btn mp-icon-btn-sm",
+                      aria.label := labels.close,
+                      onClick.run(closeSidePane),
+                      Icons(Icons.Icon.Close, 16)
+                    )
                   )
-                )
+                ),
+                div(cls := "mp-dt-detail-body", detailFn(row))
+              )
             case _ => UI.empty
 
-      div.cssClass("mp-dt-root")(
+      div(
+        cls := "mp-dt-root",
         topToolbar,
-        div
-          .cssClass("mp-dt-split")
-          .data("mp-dt-split-root", "true")(
-            if showDetailPane then
-              div
-                .cssClass("mp-dt-list-pane mp-dt-list-pane-split")
-                .data("mp-dt-master", "true")(masterPaneContent)
-                .style(SplitRatio.current(tableId).map(pct => Style.flexBasis(pct.pct)))
-            else div.cssClass("mp-dt-list-pane").data("mp-dt-master", "true")(masterPaneContent),
-            splitter,
-            sidePane
-          )
+        div(
+          cls                          := "mp-dt-split",
+          dataAttr("mp-dt-split-root") := "true",
+          if showDetailPane then
+            div(
+              cls                      := "mp-dt-list-pane mp-dt-list-pane-split",
+              dataAttr("mp-dt-master") := "true",
+              flexBasis <-- SplitRatio.current(tableId).map(pct => s"$pct%"),
+              masterPaneContent
+            )
+          else div(cls := "mp-dt-list-pane", dataAttr("mp-dt-master") := "true", masterPaneContent),
+          splitter,
+          sidePane
+        )
       )
     }

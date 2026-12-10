@@ -1,6 +1,10 @@
 package mpbuilder.admin.state
 
-import kyo.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import kyo.{Signal as _, Var as _, *}
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.artwork.*
 import mpbuilder.backoffice.*
 import mpbuilder.catalog.*
@@ -12,6 +16,7 @@ import mpbuilder.pricing.*
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.ToastState
 import mpbuilder.ui.shared.components.ArtworkComponents
+import mpbuilder.ui.ports.*
 import mpbuilder.ui.shared.files.*
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.task.Loaders
@@ -73,37 +78,37 @@ enum StaffArtworkSlot derives CanEqual:
 final class BackofficeState(
     val client: BackofficeFacade,
     val i18n: AppI18n[Language],
-    val route: SignalRef[AdminRoute],
-    val auth: SignalRef[Option[StaffAuthResult]],
-    val dashboard: SignalRef[Option[BackofficeDashboardSummary]],
-    val orders: SignalRef[List[OrderView]],
-    val orderStatusFilter: SignalRef[Option[OrderStatusKind]],
-    val orderSearch: SignalRef[String],
-    val selectedOrder: SignalRef[Option[OrderView]],
-    val selectedOrderArtwork: SignalRef[List[ArtworkSubmissionView]],
-    val productionProfiles: SignalRef[List[ProductionProfile]],
-    val selectedOrderSnapshots: SignalRef[List[DesignSnapshot]],
-    val selectedOrderProductionOutputs: SignalRef[List[ProductionOutput]],
-    val generatingProductionFor: SignalRef[Option[DesignSnapshotId]],
+    val route: Ref[AdminRoute],
+    val auth: Ref[Option[StaffAuthResult]],
+    val dashboard: Ref[Option[BackofficeDashboardSummary]],
+    val orders: Ref[List[OrderView]],
+    val orderStatusFilter: Ref[Option[OrderStatusKind]],
+    val orderSearch: Ref[String],
+    val selectedOrder: Ref[Option[OrderView]],
+    val selectedOrderArtwork: Ref[List[ArtworkSubmissionView]],
+    val productionProfiles: Ref[List[ProductionProfile]],
+    val selectedOrderSnapshots: Ref[List[DesignSnapshot]],
+    val selectedOrderProductionOutputs: Ref[List[ProductionOutput]],
+    val generatingProductionFor: Ref[Option[DesignSnapshotId]],
     val artworkPreview: ArtworkComponents.PreviewModal.Handle,
-    val catalog: SignalRef[Option[ProductCatalog]],
-    val ruleset: SignalRef[Option[CompatibilityRuleset]],
-    val pricelists: SignalRef[List[Pricelist]],
-    val agreements: SignalRef[List[CustomerPriceAgreement]],
-    val promoCodes: SignalRef[List[PromoCode]],
-    val costSheets: SignalRef[List[ProductionCostSheet]],
-    val customers: SignalRef[List[CustomerView]],
-    val customerStatusFilter: SignalRef[Option[CustomerStatus]],
-    val customerSearch: SignalRef[String],
-    val selectedCustomer: SignalRef[Option[CustomerDetailView]],
-    val staffMembers: SignalRef[List[StaffMemberView]],
-    val deliverySettings: SignalRef[Option[StoreDeliverySettingsView]],
-    val pricingFocusTab: SignalRef[String],
-    val pricingFocusCustomerId: SignalRef[Option[CustomerId]],
-    val mobileNavOpen: SignalRef[Boolean],
+    val catalog: Ref[Option[ProductCatalog]],
+    val ruleset: Ref[Option[CompatibilityRuleset]],
+    val pricelists: Ref[List[Pricelist]],
+    val agreements: Ref[List[CustomerPriceAgreement]],
+    val promoCodes: Ref[List[PromoCode]],
+    val costSheets: Ref[List[ProductionCostSheet]],
+    val customers: Ref[List[CustomerView]],
+    val customerStatusFilter: Ref[Option[CustomerStatus]],
+    val customerSearch: Ref[String],
+    val selectedCustomer: Ref[Option[CustomerDetailView]],
+    val staffMembers: Ref[List[StaffMemberView]],
+    val deliverySettings: Ref[Option[StoreDeliverySettingsView]],
+    val pricingFocusTab: Ref[String],
+    val pricingFocusCustomerId: Ref[Option[CustomerId]],
+    val mobileNavOpen: Ref[Boolean],
     val toast: ToastState,
-    val errorBanner: SignalRef[Option[String]],
-    val busy: SignalRef[Boolean],
+    val errorBanner: Ref[Option[String]],
+    val busy: Ref[Boolean],
     val onRouteChange: AdminRoute => Unit < Sync,
     val onLanguagePersist: Language => Unit < Sync,
     val onDataMutated: () => Unit < Async,
@@ -198,7 +203,7 @@ final class BackofficeState(
                 _   <- auth.set(Some(staffAuth))
                 _   <- onSessionPersist(Some(staffAuth.session.token))
                 _   <- refreshCurrentRoute
-                msg <- i18n.now("adm-toast-signed-in", Dict("name" -> staffAuth.employee.displayName.value))
+                msg <- i18n.now("adm-toast-signed-in", Map("name" -> staffAuth.employee.displayName.value))
                 _   <- showToast(msg)
               yield Right(staffAuth): Either[String, StaffAuthResult]
             case Result.Failure(err) => Kyo.lift(Left(err.message): Either[String, StaffAuthResult])
@@ -939,44 +944,44 @@ object BackofficeState:
   )(using Frame): BackofficeState < (Async & Scope) =
     for
       themeCtl    <- theme.fold(mpbuilder.ui.kit.theme.ThemeController.init())(t => Sync.defer(t))
-      routeRef    <- Signal.initRef[AdminRoute](initialRoute)
+      routeRef    <- Ref.init[AdminRoute](initialRoute)
       resumedAuth <- resumeSession(client, savedSession)
       _           <- (savedSession, resumedAuth) match
         case (Some(_), None) => onSessionPersist(None)
         case (_, Some(sa))   => onSessionPersist(Some(sa.session.token))
         case (None, None)    => Kyo.unit
-      authRef     <- Signal.initRef[Option[StaffAuthResult]](resumedAuth)
-      dashRef     <- Signal.initRef[Option[BackofficeDashboardSummary]](None)
-      ordersRef   <- Signal.initRef[List[OrderView]](Nil)
-      ordFiltRef  <- Signal.initRef[Option[OrderStatusKind]](None)
-      ordSearch   <- Signal.initRef("")
-      selOrdRef   <- Signal.initRef[Option[OrderView]](None)
-      selArtRef   <- Signal.initRef[List[ArtworkSubmissionView]](Nil)
-      profsRef    <- Signal.initRef[List[ProductionProfile]](Nil)
-      snapsRef    <- Signal.initRef[List[DesignSnapshot]](Nil)
-      outsRef     <- Signal.initRef[List[ProductionOutput]](Nil)
-      genForRef   <- Signal.initRef[Option[DesignSnapshotId]](None)
+      authRef     <- Ref.init[Option[StaffAuthResult]](resumedAuth)
+      dashRef     <- Ref.init[Option[BackofficeDashboardSummary]](None)
+      ordersRef   <- Ref.init[List[OrderView]](Nil)
+      ordFiltRef  <- Ref.init[Option[OrderStatusKind]](None)
+      ordSearch   <- Ref.init("")
+      selOrdRef   <- Ref.init[Option[OrderView]](None)
+      selArtRef   <- Ref.init[List[ArtworkSubmissionView]](Nil)
+      profsRef    <- Ref.init[List[ProductionProfile]](Nil)
+      snapsRef    <- Ref.init[List[DesignSnapshot]](Nil)
+      outsRef     <- Ref.init[List[ProductionOutput]](Nil)
+      genForRef   <- Ref.init[Option[DesignSnapshotId]](None)
       artPrevH    <- ArtworkComponents.PreviewModal.Handle.make(blobLinks)
       loaders     <- Loaders.init
       staffUps    <- FileUploads.init[StaffArtworkSlot, StaffArtworkSlot](identity)
-      catRef      <- Signal.initRef[Option[ProductCatalog]](None)
-      rulesRef    <- Signal.initRef[Option[CompatibilityRuleset]](None)
-      plRef       <- Signal.initRef[List[Pricelist]](Nil)
-      agrRef      <- Signal.initRef[List[CustomerPriceAgreement]](Nil)
-      promoRef    <- Signal.initRef[List[PromoCode]](Nil)
-      costRef     <- Signal.initRef[List[ProductionCostSheet]](Nil)
-      custRef     <- Signal.initRef[List[CustomerView]](Nil)
-      custFiltRef <- Signal.initRef[Option[CustomerStatus]](None)
-      custSearch  <- Signal.initRef("")
-      selCustRef  <- Signal.initRef[Option[CustomerDetailView]](None)
-      staffRef    <- Signal.initRef[List[StaffMemberView]](Nil)
-      delivRef    <- Signal.initRef[Option[StoreDeliverySettingsView]](None)
-      priTabRef   <- Signal.initRef("simulator")
-      priCustRef  <- Signal.initRef[Option[CustomerId]](None)
-      mobNavRef   <- Signal.initRef(false)
+      catRef      <- Ref.init[Option[ProductCatalog]](None)
+      rulesRef    <- Ref.init[Option[CompatibilityRuleset]](None)
+      plRef       <- Ref.init[List[Pricelist]](Nil)
+      agrRef      <- Ref.init[List[CustomerPriceAgreement]](Nil)
+      promoRef    <- Ref.init[List[PromoCode]](Nil)
+      costRef     <- Ref.init[List[ProductionCostSheet]](Nil)
+      custRef     <- Ref.init[List[CustomerView]](Nil)
+      custFiltRef <- Ref.init[Option[CustomerStatus]](None)
+      custSearch  <- Ref.init("")
+      selCustRef  <- Ref.init[Option[CustomerDetailView]](None)
+      staffRef    <- Ref.init[List[StaffMemberView]](Nil)
+      delivRef    <- Ref.init[Option[StoreDeliverySettingsView]](None)
+      priTabRef   <- Ref.init("simulator")
+      priCustRef  <- Ref.init[Option[CustomerId]](None)
+      mobNavRef   <- Ref.init(false)
       toastRef    <- ToastState.init()
-      errRef      <- Signal.initRef[Option[String]](None)
-      busyRef     <- Signal.initRef(false)
+      errRef      <- Ref.init[Option[String]](None)
+      busyRef     <- Ref.init(false)
       state = new BackofficeState(
         client,
         i18n,
@@ -1021,9 +1026,7 @@ object BackofficeState:
         blobLinks,
         staffUps
       )
-      _ <- staffUps.run(loaders, uploads)(state.staffToken)((job, id) =>
-        I18n.let(i18n.handle)(state.claimStaffUpload(job, id))
-      )
+      _ <- staffUps.run(loaders, uploads)(state.staffToken)((job, id) => (state.claimStaffUpload(job, id)))
       _ <- resumedAuth match
         case Some(_) if loadRouteData => state.refreshCurrentRoute
         case _                        => Kyo.unit

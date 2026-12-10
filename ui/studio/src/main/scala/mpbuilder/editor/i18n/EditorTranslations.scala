@@ -1,6 +1,11 @@
 package mpbuilder.editor.i18n
 
-import kyo.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import kyo.{Signal as _, Var as _, *}
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
+import mpbuilder.ui.kit.i18n.Locale
 import mpbuilder.shared.Language
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.shared.i18n.Languages
@@ -11,7 +16,7 @@ object EditorTranslations:
   def init(initial: Language): AppI18n[Language] < Sync =
     Languages.init(initial, bundles)
 
-  lazy val bundles: Dict[Locale, String] = Dict(Languages.enLocale -> editorEnFtl, Languages.csLocale -> editorCsFtl)
+  lazy val bundles: Map[Locale, String] = Map(Languages.enLocale -> editorEnFtl, Languages.csLocale -> editorCsFtl)
 
   val editorEnFtl: String =
     """# Visual Editor — shell

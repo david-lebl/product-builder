@@ -1,6 +1,10 @@
 package mpbuilder.admin
 
-import kyo.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import kyo.{Signal as _, Var as _, *}
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.admin.i18n.AdminTranslations
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
 import mpbuilder.admin.theme.AdminTheme
@@ -48,8 +52,8 @@ object BackofficeBoot:
     guardBoot {
       for
         appI18n  <- AdminTranslations.init(detectInitialLanguage)
-        themeCtl <- installPage(appI18n, AdminTheme.adminStylesheet, AdminTheme.pageDocumentCss)
-        _        <- I18n.let(appI18n.handle) {
+        themeCtl <- installPage(appI18n, AdminTheme.pageCss, AdminTheme.pageDocumentCss)
+        _        <- {
           for
             boState <- state(
               ports,
@@ -60,15 +64,15 @@ object BackofficeBoot:
             )
             _ <- onHashChange { hash =>
               routeOf(hash) match
-                case Some(route) => I18n.let(appI18n.handle)(boState.navigate(route, syncHash = false))
+                case Some(route) => (boState.navigate(route, syncHash = false))
                 case None        => Kyo.unit
             }
             ui <- BackofficeApp.render(
               boState,
               onBackToStorefront = storefrontHref.map(href => () => Sync.defer(dom.window.location.assign(href))),
-              networkActivity = ports.networkActivity
+              networkActivity = ports.networkActivity.map(mpbuilder.ui.shared.files.NetworkSignals.inFlight)
             )
-            _ <- UI.runMount(ui, "#app-root")
+            _ <- mount(ui, "#app-root")
             _ <- Async.never
           yield ()
         }

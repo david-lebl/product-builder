@@ -1,9 +1,15 @@
 package mpbuilder.ui.calculator
 
-import kyo.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import kyo.{Signal as _, Var as _, *}
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.shared.{CategoryId, Currency, Language}
 import mpbuilder.storefront.StorefrontFacade
 import mpbuilder.ui.calculator.i18n.CalculatorTranslations
+import mpbuilder.ui.browser.BrowserGlue
+import mpbuilder.ui.kit.task.Run
 import org.scalajs.dom
 import scala.scalajs.js
 import scala.scalajs.js.URIUtils
@@ -66,10 +72,10 @@ object CalculatorBoot:
           appI18n <- CalculatorTranslations.init(parsed.initialLanguage)
           _       <- {
             if !stylesheetInjected then
-              Sync.defer { stylesheetInjected = true }.andThen(UI.runStylesheet(CalculatorTheme.widgetStylesheet))
+              Sync.defer { stylesheetInjected = true }.andThen(BrowserGlue.installCss(CalculatorTheme.widgetCss))
             else Kyo.unit
           }
-          _ <- I18n.let(appI18n.handle) {
+          _ <- {
             for
               ui <- CalculatorView.render(
                 client = facade,
@@ -78,7 +84,7 @@ object CalculatorBoot:
                 onCopyText = copyToClipboard,
                 onOpenMailto = openMailto
               )
-              _ <- UI.runMount(ui, selector)
+              _ <- BrowserGlue.mount(ui, selector)
               _ <- Async.never
             yield ()
           }
@@ -93,8 +99,7 @@ object CalculatorBoot:
         case failed            => Sync.defer(showBootFailure(selector, parsed.initialLanguage, failed))
       }
 
-    import kyo.AllowUnsafe.embrace.danger
-    val _ = Sync.Unsafe.evalOrThrow(Fiber.initUnscoped(guarded))
+    Run.fork(guarded)
   end mount
 
   private def showBootFailure(selector: String, lang: Language, failure: Result[Throwable, Unit]): Unit =

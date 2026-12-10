@@ -23,14 +23,7 @@ import mpbuilder.api.{BeginUploadRequest, BlobPaths}
 import mpbuilder.api.ApiKernelCodecs.given
 import mpbuilder.api.server.RateLimit
 import mpbuilder.json.JsonSupport
-import mpbuilder.ui.shared.files.{
-  BlobLinks,
-  BrowserPickedFile,
-  FileSlicer,
-  TransferProgress,
-  UploadIssue,
-  UploadTransport
-}
+import mpbuilder.ui.ports.{BlobLinks, BrowserPickedFile, FileSlicer, TransferProgress, UploadIssue, UploadTransport}
 
 import java.net.URI
 import java.net.http.{HttpClient as JHttpClient, HttpRequest as JHttpRequest, HttpResponse as JHttpResponse}

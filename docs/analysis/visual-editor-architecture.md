@@ -19,7 +19,7 @@ importantly — the decisions that keep the data model ready for **server sync**
 | `modules/design/02-o-pdf` | JVM | Real 3-stage manufacturing PDF renderer (`ProductionPdfRenderer`: Chromium / Pure-JVM → Ghostscript CMYK/ICC → PDFBox spot `/Separation` cut/white layers, OCGs, overprint, press marks & split packaging) |
 | `modules/json` → `DesignCodecs` | JVM + JS | kyo-schema codecs for the document & project envelope (IndexedDB, HTTP, JSONB) |
 | `modules/design/02-o-memory` → `InMemoryDesignRepository` | JVM + JS | In-memory adapter + `DesignMemory` |
-| `ui/studio` | JVM + JS | Kyo UI editor: `EditorController` (state, history, gestures, autosave), views, EN/CS bundles, `EditorTheme.css`. `src/main/scala-js` = browser glue (`BrowserEditor`: pointer/keyboard/drop bridge; `IndexedDbStores`) |
+| `ui/studio` | Scala.js | Laminar editor: `EditorController` (state, history, gestures, autosave), views, EN/CS bundles, `EditorTheme.css`, browser glue (`BrowserEditor`: pointer/keyboard/drop bridge; `IndexedDbStores`) |
 | `apps/web/studio` | Scala.js app | The Design Studio page (`_site/editor/`), standalone **and** embedded by the storefront in an iframe (`EmbedProtocol`) |
 
 `modules/shared` gained the cross-context id `DesignId`.
@@ -32,7 +32,7 @@ The requirement was: the editor must not grow the storefront, calculator or back
 |---|---|---|
 | Baseline (before) — `ui` NoModule + Closure | **3.47 MB** (22.0 MB raw) | |
 | ES modules + `js.dynamicImport` chunk | **5.98 MB** (99 MB raw) + 0.39 MB editor chunk | Scala.js cannot run Closure on multi-module ES output → everything un-minified. Rejected. |
-| Second Scala.js bundle mounted in the same page | — | Kyo UI addresses DOM nodes by document-wide `data-kyo-path` ids; two runtimes (or even two `runMount` roots of one runtime) produce identical paths and patch each other's nodes. Rejected. |
+| Second Scala.js bundle mounted in the same page | — | (Measured under Kyo UI, before the Laminar rewrite.) Kyo UI addressed DOM nodes by document-wide `data-kyo-path` ids; two runtimes (or even two `runMount` roots of one runtime) produce identical paths and patch each other's nodes. Rejected. |
 | **Editor page in a full-screen `<iframe>`** (chosen) | **3.48 MB** (22.06 MB raw; +5 KB gzip for the CTA, glue & strings) | Separate document ⇒ separate Kyo runtime, no id collisions; editor bundle 14.8 MB raw / **2.5 MB gzip**, fetched only on "Design online" and cached; same origin ⇒ shared IndexedDB |
 
 The calculator and backoffice bundles do not reference the editor at all.
@@ -147,7 +147,7 @@ storage keys (`AssetStorage.Uploaded`), exact revision (`DesignProject.revision`
   action as a pure `DesignOps` transformation committed via `commit(f, coalesce)`; JVM-tested.
 * **Undo/redo** stores immutable document snapshots (structural sharing, 100 steps); typing/sliders coalesce by key
   within 1.5 s; one gesture = one step.
-* **Gestures**: Kyo UI has no pointer-move events, so `BrowserEditor` (Scala.js) listens to pointer events, converts
+* **Gestures**: `BrowserEditor` listens to document-wide pointer events, converts
   to mm (`data-ve-page` box), calls `pointerDown/Move/Up` **synchronously**, and during a drag applies an SVG
   `transform` directly to the dragged nodes (60 fps without re-rendering); the document commits once on release.
   Geometry (rotation-aware resize, aspect lock, centre resize, 15° rotation snapping, edge/centre snapping to page,

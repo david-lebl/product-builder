@@ -1,6 +1,11 @@
 package mpbuilder.ui.storefront.i18n
 
-import kyo.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import kyo.{Signal as _, Var as _, *}
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
+import mpbuilder.ui.kit.i18n.Locale
 import mpbuilder.shared.Language
 import mpbuilder.ui.configurator.i18n.ConfiguratorTranslations
 import mpbuilder.ui.kit.i18n.AppI18n
@@ -13,7 +18,7 @@ object StorefrontTranslations:
   def init(initial: Language): AppI18n[Language] < Sync =
     Languages.init(initial, ConfiguratorTranslations.bundles, bundles)
 
-  lazy val bundles: Dict[Locale, String] = Dict(Languages.enLocale -> enFtl, Languages.csLocale -> csFtl)
+  lazy val bundles: Map[Locale, String] = Map(Languages.enLocale -> enFtl, Languages.csLocale -> csFtl)
 
   val enFtl: String =
     """# Brand & Navigation
@@ -320,7 +325,7 @@ object StorefrontTranslations:
       |order-link-linked-toast = Order { $number } linked to your account.
       |
       |# Footer
-      |footer-static-note = Running 100% client-side with Kyo UI + modular Scala 3 backend sample runtime (no server required).
+      |footer-static-note = Running 100% client-side with Laminar + modular Scala 3 backend sample runtime (no server required).
       |""".stripMargin
 
   val csFtl: String =
@@ -628,5 +633,5 @@ object StorefrontTranslations:
       |order-link-linked-toast = Objednávka { $number } byla propojena s vaším účtem.
       |
       |# Patička
-      |footer-static-note = Běží 100 % na klientu v Kyo UI + modulární Scala 3 sample runtime (bez backendu).
+      |footer-static-note = Běží 100 % na klientu v Laminaru + modulární Scala 3 sample runtime (bez backendu).
       |""".stripMargin

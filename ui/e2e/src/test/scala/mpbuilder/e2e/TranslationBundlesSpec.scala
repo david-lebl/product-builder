@@ -1,6 +1,11 @@
 package mpbuilder.e2e
 
-import kyo.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import kyo.{Signal as _, Var as _, *}
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
+import mpbuilder.ui.kit.i18n.Locale
 import mpbuilder.admin.i18n.AdminTranslations
 import mpbuilder.editor.i18n.EditorTranslations
 import mpbuilder.ui.calculator.i18n.CalculatorTranslations
@@ -12,7 +17,7 @@ import kyo.test.*
 /** Every UI library's Fluent bundle is complete in EN & CS, and every key has exactly one owner. */
 class TranslationBundlesSpec extends Test[Any]:
 
-  private val bundles: Seq[(String, Dict[Locale, String])] = Seq(
+  private val bundles: Seq[(String, Map[Locale, String])] = Seq(
     "shared"       -> SharedTranslations.bundles,
     "configurator" -> ConfiguratorTranslations.bundles,
     "storefront"   -> StorefrontTranslations.bundles,

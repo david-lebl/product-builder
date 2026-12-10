@@ -1,8 +1,10 @@
 package mpbuilder.admin.views
 
-import kyo.*
-import kyo.UI.*
-import kyo.Style.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import kyo.{Signal as _, Var as _, *}
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.admin.state.{AdminRoute, BackofficeState, StaffArtworkSlot}
 import mpbuilder.artwork.{ArtworkOwner, ArtworkSource, ArtworkStatus, CheckOutcome}
 import mpbuilder.design.*
@@ -42,13 +44,13 @@ object OrderDetailView:
     for
       dialog               <- ConfirmDialog.Handle.make
       actionMenu           <- ActionMenu.Handle.make
-      detailTabRef         <- Signal.initRef[DetailTab](DetailTab.Items)
-      expandedBreakdownRef <- Signal.initRef[Set[OrderLineId]](Set.empty)
-      expandedRevisionsRef <- Signal.initRef[Set[ArtworkId]](Set.empty)
-      uploadFixTargetRef   <- Signal.initRef[Option[ArtworkId]](None)
-      lineEditRef          <- Signal.initRef[Option[LineEditDraft]](None)
-      internalNoteRef      <- Signal.initRef("")
-      profileChoiceRef     <- Signal.initRef[Map[DesignSnapshotId, ProductionProfileId]](Map.empty)
+      detailTabRef         <- Ref.init[DetailTab](DetailTab.Items)
+      expandedBreakdownRef <- Ref.init[Set[OrderLineId]](Set.empty)
+      expandedRevisionsRef <- Ref.init[Set[ArtworkId]](Set.empty)
+      uploadFixTargetRef   <- Ref.init[Option[ArtworkId]](None)
+      lineEditRef          <- Ref.init[Option[LineEditDraft]](None)
+      internalNoteRef      <- Ref.init("")
+      profileChoiceRef     <- Ref.init[Map[DesignSnapshotId, ProductionProfileId]](Map.empty)
     yield
       val combined =
         state.selectedOrder
@@ -79,16 +81,18 @@ object OrderDetailView:
 
             orderOpt match
               case None =>
-                div.cssClass("mp-card")(
-                  div.style(rowBetween)(
-                    span(if isCs then "Načítání objednávky..." else "Loading order...").style(mutedText),
+                div(
+                  cls := "mp-card",
+                  div(
+                    cls := "mp-row-between",
+                    span(cls := "mp-muted", if isCs then "Načítání objednávky..." else "Loading order..."),
                     if !embedded then
-                      button
-                        .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                        .onClick(state.navigate(AdminRoute.Orders))(
-                          Icons(Icon.ArrowLeft, 15),
-                          span(state.i18n.t("adm-od-back"))
-                        )
+                      button(
+                        cls := "mp-btn mp-btn-secondary mp-btn-sm",
+                        onClick.run(state.navigate(AdminRoute.Orders)),
+                        Icons(Icon.ArrowLeft, 15),
+                        span(state.i18n.t("adm-od-back"))
+                      )
                     else UI.empty
                   )
                 )
@@ -118,10 +122,10 @@ object OrderDetailView:
                 val primaryProceedBtn: UI =
                   if !canIntake then UI.empty
                   else if canAccept then
-                    button
-                      .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-                      .style(Style.whiteSpace(WhiteSpace.noWrap))
-                      .onClick(
+                    button(
+                      cls        := "mp-btn mp-btn-primary mp-btn-sm",
+                      whiteSpace := "nowrap",
+                      onClick.run(
                         dialog.open(
                           ConfirmDialog.Config(
                             title = if isCs then "Přijmout objednávku do výroby" else "Accept Order",
@@ -149,12 +153,14 @@ object OrderDetailView:
                             onConfirm = noteOpt => state.acceptOrder(ord.id, noteOpt.getOrElse(""))
                           )
                         )
-                      )(if isCs then "Další krok: Přijmout →" else "Next stage: Accept →")
+                      ),
+                      if isCs then "Další krok: Přijmout →" else "Next stage: Accept →"
+                    )
                   else if isOnHold then
-                    button
-                      .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-                      .style(Style.whiteSpace(WhiteSpace.noWrap))
-                      .onClick(
+                    button(
+                      cls        := "mp-btn mp-btn-primary mp-btn-sm",
+                      whiteSpace := "nowrap",
+                      onClick.run(
                         dialog.open(
                           ConfirmDialog.Config(
                             title = if isCs then "Obnovit z pozastavení" else "Resume from Hold",
@@ -168,7 +174,9 @@ object OrderDetailView:
                             onConfirm = noteOpt => state.resumeOrderFromHold(ord.id, noteOpt.getOrElse(""))
                           )
                         )
-                      )(if isCs then "Obnovit objednávku →" else "Resume Order →")
+                      ),
+                      if isCs then "Obnovit objednávku →" else "Resume Order →"
+                    )
                   else
                     val nextStageOpt: Option[(OrderStatus, String, String)] = ord.status match
                       case OrderStatus.Accepted =>
@@ -207,10 +215,10 @@ object OrderDetailView:
 
                     nextStageOpt match
                       case Some((target, btnLabel, dialogTitle)) =>
-                        button
-                          .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-                          .style(Style.whiteSpace(WhiteSpace.noWrap))
-                          .onClick(
+                        button(
+                          cls        := "mp-btn mp-btn-primary mp-btn-sm",
+                          whiteSpace := "nowrap",
+                          onClick.run(
                             dialog.open(
                               ConfirmDialog.Config(
                                 title = dialogTitle,
@@ -228,7 +236,9 @@ object OrderDetailView:
                                 onConfirm = noteOpt => state.advanceOrderStage(ord.id, target, noteOpt.getOrElse(""))
                               )
                             )
-                          )(btnLabel)
+                          ),
+                          btnLabel
+                        )
                       case None => UI.empty
 
                 // Secondary & destructive actions collapsed into ActionMenu dropdown
@@ -352,37 +362,59 @@ object OrderDetailView:
                   case _ => UI.empty
 
                 val summaryStrip: UI =
-                  div.style(
-                    Style.column
-                      .gap(6.px)
-                      .padding(12.px, 14.px)
-                      .rounded(12.px)
-                      .bg(surfaceAlt)
-                      .border(1.px, Palette.border)
-                  )(
-                    div.style(rowBetween.flexWrap(FlexWrap.wrap))(
-                      div.style(rowSm.flexWrap(FlexWrap.wrap))(
-                        span(state.i18n.t("adm-od-priority-deadline"))
-                          .style(Style.fontWeight(FontWeight.w700).fontSize(13.px).color(inkSecondary)),
-                        span(s"⏱ ${formatInstant(ord.calculatedDeadline)}")
-                          .style(Style.fontWeight(FontWeight.w800).fontSize(13.px).color(brand))
+                  div(
+                    flexDirection.column,
+                    gap             := "6px",
+                    padding         := "12px 14px",
+                    borderRadius    := "12px",
+                    backgroundColor := surfaceAlt,
+                    border          := s"1px solid ${Palette.borderDefault}",
+                    div(
+                      cls      := "mp-row-between",
+                      flexWrap := "wrap",
+                      div(
+                        cls      := "mp-row-sm",
+                        flexWrap := "wrap",
+                        span(
+                          fontWeight := ("700"),
+                          fontSize   := "13px",
+                          color      := inkSecondary,
+                          state.i18n.t("adm-od-priority-deadline")
+                        ),
+                        span(
+                          fontWeight := ("800"),
+                          fontSize   := "13px",
+                          color      := brand,
+                          s"⏱ ${formatInstant(ord.calculatedDeadline)}"
+                        )
                       ),
-                      span(formatMoney(ord.totals.grandTotalGross, ord.totals.currency, lang))
-                        .style(Style.fontSize(18.px).fontWeight(FontWeight.w800).color(ink))
+                      span(
+                        fontSize   := "18px",
+                        fontWeight := ("800"),
+                        color      := ink,
+                        formatMoney(ord.totals.grandTotalGross, ord.totals.currency, lang)
+                      )
                     ),
                     if ord.hasMixedSpeeds then
-                      span(state.i18n.t("adm-od-mixed-speeds"))
-                        .style(Style.fontSize(12.px).fontWeight(FontWeight.w600).color(amberInk))
+                      span(
+                        fontSize   := "12px",
+                        fontWeight := ("600"),
+                        color      := amberInk,
+                        state.i18n.t("adm-od-mixed-speeds")
+                      )
                     else UI.empty
                   )
 
                 val linesSection: UI =
-                  div.style(stackSm)(
-                    div.style(rowBetween)(
-                      h2(state.i18n.t("adm-od-lines-card")).style(sectionTitle.margin(0.px)),
+                  div(
+                    cls := "mp-stack-sm",
+                    div(
+                      cls := "mp-row-between",
+                      h2(cls := "mp-section-title", margin := "0px", state.i18n.t("adm-od-lines-card")),
                       badge(ord.lines.size.toString, BadgeTone.Neutral)
                     ),
-                    div.style(stackSm)(
+                    div(
+                      cls := "mp-stack-sm",
                       ord.lines.toList.zipWithIndex.map { case (ln, lineIdx) =>
                         val showBreakdown = expandedBreakdowns.contains(ln.lineId)
                         val isEditingLine = lineEditOpt.exists(_.lineId == ln.lineId)
@@ -407,162 +439,171 @@ object OrderDetailView:
                               BadgeTone.Amber
                             )
 
-                        div.style(
-                          Style.column
-                            .gap(10.px)
-                            .padding(14.px)
-                            .rounded(12.px)
-                            .bg(surfaceAlt)
-                            .border(1.px, Palette.border)
-                        )(
-                          // Line header
-                          div.style(rowBetween.flexWrap(FlexWrap.wrap))(
-                            div.style(rowSm.flexWrap(FlexWrap.wrap))(
-                              span(s"#${lineIdx + 1} ${ln.product.categoryName(lang)}")
-                                .style(Style.fontWeight(FontWeight.w800).fontSize(15.px).color(ink)),
+                        div(
+                          flexDirection.column,
+                          gap             := "10px",
+                          padding         := "14px",
+                          borderRadius    := "12px",
+                          backgroundColor := surfaceAlt,
+                          border          := s"1px solid ${Palette.borderDefault}", // Line header
+                          div(
+                            cls      := "mp-row-between",
+                            flexWrap := "wrap",
+                            div(
+                              cls      := "mp-row-sm",
+                              flexWrap := "wrap",
+                              span(
+                                fontWeight := ("800"),
+                                fontSize   := "15px",
+                                color      := ink,
+                                s"#${lineIdx + 1} ${ln.product.categoryName(lang)}"
+                              ),
                               badge(s"${ln.runQuantity.value} pcs × ${ln.copies.value}", BadgeTone.Brand),
                               badge(
                                 speedLabel(ln.speed, lang),
                                 if ln.speed == ManufacturingSpeed.Express then BadgeTone.Rose else BadgeTone.Neutral
                               ),
                               lineArtworkBadge,
-                              span(s"⏱ ${formatInstant(ln.estimatedDeadline(ord.placedAt))}").style(smallText)
+                              span(cls := "mp-small", s"⏱ ${formatInstant(ln.estimatedDeadline(ord.placedAt))}")
                             ),
-                            div.style(rowSm)(
-                              span(formatMoney(ln.lineGrossTotal, ln.price.currency, lang))
-                                .style(Style.fontWeight(FontWeight.w800).fontSize(15.px).color(ink)),
-                              button
-                                .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
-                                .onClick(
-                                  expandedBreakdownRef.updateAndGet { cur =>
-                                    if cur.contains(ln.lineId) then cur - ln.lineId else cur + ln.lineId
-                                  }.unit
-                                )(
-                                  Icons(if showBreakdown then Icon.ChevronDown else Icon.ChevronRight, 15),
-                                  span(if isCs then "Rozpis ceny" else "Price Breakdown")
-                                ),
+                            div(
+                              cls := "mp-row-sm",
+                              span(
+                                fontWeight := ("800"),
+                                fontSize   := "15px",
+                                color      := ink,
+                                formatMoney(ln.lineGrossTotal, ln.price.currency, lang)
+                              ),
+                              button(
+                                cls := "mp-btn mp-btn-ghost mp-btn-sm",
+                                onClick.run(expandedBreakdownRef.updateAndGet { cur =>
+                                  if cur.contains(ln.lineId) then cur - ln.lineId else cur + ln.lineId
+                                }.unit),
+                                Icons(if showBreakdown then Icon.ChevronDown else Icon.ChevronRight, 15),
+                                span(if isCs then "Rozpis ceny" else "Price Breakdown")
+                              ),
                               if canEditLines then
-                                button
-                                  .cssClass(if isEditingLine then "mp-btn mp-btn-primary mp-btn-sm"
-                                  else "mp-btn mp-btn-secondary mp-btn-sm")
-                                  .onClick(
-                                    if isEditingLine then lineEditRef.set(None)
-                                    else
-                                      lineEditRef.set(
-                                        Some(
-                                          LineEditDraft(
-                                            lineId = ln.lineId,
-                                            runQty = ln.runQuantity.value.toString,
-                                            copies = ln.copies.value.toString,
-                                            speed = ln.speed,
-                                            specNote = ln.specNote.getOrElse("")
-                                          )
+                                button(
+                                  cls := (if isEditingLine then "mp-btn mp-btn-primary mp-btn-sm"
+                                          else "mp-btn mp-btn-secondary mp-btn-sm"),
+                                  onClick.run(if isEditingLine then lineEditRef.set(None)
+                                  else
+                                    lineEditRef.set(
+                                      Some(
+                                        LineEditDraft(
+                                          lineId = ln.lineId,
+                                          runQty = ln.runQuantity.value.toString,
+                                          copies = ln.copies.value.toString,
+                                          speed = ln.speed,
+                                          specNote = ln.specNote.getOrElse("")
                                         )
                                       )
-                                  )(state.i18n.t("adm-od-line-edit"))
+                                    )),
+                                  state.i18n.t("adm-od-line-edit")
+                                )
                               else UI.empty
                             )
-                          ),
-
-                          // Full technical specification per component
-                          div.style(stackXs)(
+                          ), // Full technical specification per component
+                          div(
+                            cls := "mp-stack-xs",
                             ln.product.components.toList.map { comp =>
-                              div.style(
-                                Style.column
-                                  .gap(2.px)
-                                  .padding(8.px, 10.px)
-                                  .rounded(8.px)
-                                  .bg(surface)
-                                  .border(1.px, Palette.border)
-                              )(
-                                div.style(rowWrap)(
-                                  span(s"${comp.key.value}: ${comp.materialName(lang)}")
-                                    .style(Style.fontWeight(FontWeight.w700).fontSize(12.px).color(ink)),
+                              div(
+                                flexDirection.column,
+                                gap             := "2px",
+                                padding         := "8px 10px",
+                                borderRadius    := "8px",
+                                backgroundColor := surface,
+                                border          := s"1px solid ${Palette.borderDefault}",
+                                div(
+                                  cls := "mp-row-wrap",
+                                  span(
+                                    fontWeight := ("700"),
+                                    fontSize   := "12px",
+                                    color      := ink,
+                                    s"${comp.key.value}: ${comp.materialName(lang)}"
+                                  ),
                                   comp.printingMethodId
                                     .map(pm => badge(pm.value, BadgeTone.Neutral))
                                     .getOrElse(UI.empty),
                                   comp.inkNotation.map(inkN => badge(inkN, BadgeTone.Brand)).getOrElse(UI.empty)
                                 ),
                                 span(
+                                  cls := "mp-small",
                                   s"${if isCs then "Čistý rozměr" else "Finished"}: ${formatDimension(comp.finishedSize)} · " +
                                     s"${if isCs then "Rozložený" else "Flat"}: ${formatDimension(comp.flatSize)} · " +
                                     s"${comp.sheetsUsed} ${if isCs then "archů" else "sheets"}"
-                                ).style(smallText),
-                                LineSpecFormat.componentFinishes(comp, lang) match
+                                ),
+                                (LineSpecFormat.componentFinishes(comp, lang) match
                                   case Nil      => UI.empty
                                   case finishes =>
-                                    span(s"${if isCs then "Zušlechtění" else "Finishes"}: ${finishes.mkString(" · ")}")
-                                      .cssClass("mp-od-line-finishes")
-                                      .style(smallText)
-                              )
-                            }*
-                          ),
-
-                          // Ordered physical spec (orientation, bleed, binding, delivery format, …)
-                          div
-                            .cssClass("mp-od-line-spec")
-                            .style(rowWrap.gap(6.px))(
-                              LineSpecFormat.specRows(ln.product.specs, lang).map { case (label, value) =>
-                                span(s"$label: $value")
-                                  .style(
-                                    Style
-                                      .fontSize(12.px)
-                                      .color(ink)
-                                      .padding(3.px, 8.px)
-                                      .rounded(6.px)
-                                      .bg(surface)
-                                      .border(1.px, Palette.border)
-                                  )
-                              }*
-                            ),
-
-                          // Product summary & plain-text staff specification note
-                          ln.product.summaryNotes.map(n => div.style(smallText)(n)).getOrElse(UI.empty),
-                          ln.productionNote match {
-                            case Some(cn) =>
-                              div
-                                .cssClass("mp-od-customer-note")
-                                .style(
-                                  Style.column
-                                    .gap(2.px)
-                                    .padding(8.px, 10.px)
-                                    .rounded(8.px)
-                                    .bg(amberSoft)
-                                    .border(1.px, amberBorder)
-                                )(
-                                  span(state.i18n.t("adm-od-line-customer-note"))
-                                    .style(Style.fontSize(11.px).fontWeight(FontWeight.w800).color(amberInk)),
-                                  span(cn).style(Style.fontSize(13.px).color(ink).whiteSpace(WhiteSpace.preWrap))
+                                    span(
+                                      cls := "mp-od-line-finishes",
+                                      cls := "mp-small",
+                                      s"${if isCs then "Zušlechtění" else "Finishes"}: ${finishes.mkString(" · ")}"
+                                    )
                                 )
+                              )
+                            }
+                          ), // Ordered physical spec (orientation, bleed, binding, delivery format, …)
+                          div(
+                            cls := "mp-od-line-spec",
+                            cls := "mp-row-wrap",
+                            gap := "6px",
+                            LineSpecFormat.specRows(ln.product.specs, lang).map { case (label, value) =>
+                              span(
+                                fontSize        := "12px",
+                                color           := ink,
+                                padding         := "3px 8px",
+                                borderRadius    := "6px",
+                                backgroundColor := surface,
+                                border          := s"1px solid ${Palette.borderDefault}",
+                                s"$label: $value"
+                              )
+                            }
+                          ), // Product summary & plain-text staff specification note
+                          ln.product.summaryNotes.map(n => div(cls := "mp-small", n)).getOrElse(UI.empty),
+                          (ln.productionNote match {
+                            case Some(cn) =>
+                              div(
+                                cls := "mp-od-customer-note",
+                                flexDirection.column,
+                                gap             := "2px",
+                                padding         := "8px 10px",
+                                borderRadius    := "8px",
+                                backgroundColor := amberSoft,
+                                border          := s"1px solid ${amberBorder}",
+                                span(
+                                  fontSize   := "11px",
+                                  fontWeight := ("800"),
+                                  color      := amberInk,
+                                  state.i18n.t("adm-od-line-customer-note")
+                                ),
+                                span(fontSize := "13px", color := ink, whiteSpace := "pre-wrap", cn)
+                              )
                             case None => UI.empty
-                          },
-                          ln.specNote match {
+                          }),
+                          (ln.specNote match {
                             case Some(sn) =>
-                              div.style(
-                                Style
-                                  .padding(8.px, 10.px)
-                                  .rounded(8.px)
-                                  .bg(brandSoft)
-                                  .border(1.px, brandBorder)
-                                  .fontSize(12.px)
-                                  .color(brandDark)
-                              )(
+                              div(
+                                padding         := "8px 10px",
+                                borderRadius    := "8px",
+                                backgroundColor := brandSoft,
+                                border          := s"1px solid ${brandBorder}",
+                                fontSize        := "12px",
+                                color           := brandDark,
                                 s"📝 ${if isCs then "Doplňující specifikace" else "Spec Note"}: $sn"
                               )
                             case None => UI.empty
-                          },
-
-                          // Expandable Price Breakdown
+                          }), // Expandable Price Breakdown
                           if showBreakdown then
-                            div.style(
-                              Style.column
-                                .gap(6.px)
-                                .padding(10.px, 12.px)
-                                .rounded(10.px)
-                                .bg(surface)
-                                .border(1.px, Palette.border)
-                            )(
-                              span(state.i18n.t("adm-od-line-breakdown")).style(labelStyle),
+                            div(
+                              flexDirection.column,
+                              gap             := "6px",
+                              padding         := "10px 12px",
+                              borderRadius    := "10px",
+                              backgroundColor := surface,
+                              border          := s"1px solid ${Palette.borderDefault}",
+                              span(cls := "mp-label", state.i18n.t("adm-od-line-breakdown")),
                               totalRow(
                                 span(if isCs then "Jednotková cena za sadu (bez DPH)" else "Per-copy Net"),
                                 formatMoney(ln.price.netAmount, ln.price.currency, lang)
@@ -572,7 +613,7 @@ object OrderDetailView:
                                 formatMoney(ln.price.taxAmount, ln.price.currency, lang)
                               ),
                               totalRow(span(if isCs then "Počet sad / kopií" else "Copies"), s"× ${ln.copies.value}"),
-                              hr.style(dividerStyle),
+                              hr(cls := "mp-divider"),
                               totalRow(
                                 span(if isCs then "Celkem položka bez DPH" else "Line Net Total"),
                                 formatMoney(ln.lineNetTotal, ln.price.currency, lang)
@@ -587,97 +628,122 @@ object OrderDetailView:
                                 brand
                               ),
                               span(
+                                cls := "mp-small",
                                 s"Pricelist: ${ln.price.pricelistId.value} v${ln.price.pricelistVersion.value} · Quote: ${ln.price.quoteId.value}"
-                              ).style(smallText)
+                              )
                             )
                           else UI.empty,
-
-                          // Inline Edit Line form
-                          if isEditingLine && canEditLines then
-                            lineEditOpt match
-                              case Some(draft) =>
-                                div.style(
-                                  Style.column
-                                    .gap(10.px)
-                                    .padding(12.px)
-                                    .rounded(10.px)
-                                    .bg(surface)
-                                    .border(1.px, brandBorder)
-                                )(
-                                  span(state.i18n.t("adm-od-line-edit")).style(labelStyle),
-                                  div.cssClass("mp-field-row")(
-                                    div.cssClass("mp-field")(
-                                      label(if isCs then "Množství (ks)" else "Run Quantity (pcs)").style(smallText),
-                                      input
-                                        .cssClass("mp-input")
-                                        .inputFilter(InputFilter.Digits)
-                                        .value(draft.runQty)
-                                        .onInput(v => lineEditRef.set(Some(draft.copy(runQty = v))))
-                                    ),
-                                    div.cssClass("mp-field")(
-                                      label(if isCs then "Počet sad (kopií)" else "Copies").style(smallText),
-                                      input
-                                        .cssClass("mp-input")
-                                        .inputFilter(InputFilter.Digits)
-                                        .value(draft.copies)
-                                        .onInput(v => lineEditRef.set(Some(draft.copy(copies = v))))
-                                    ),
-                                    div.cssClass("mp-field")(
-                                      label(if isCs then "Rychlost výroby" else "Production Speed").style(smallText),
-                                      select
-                                        .cssClass("mp-input")
-                                        .value(draft.speed.toString)
-                                        .onChange(v =>
-                                          ManufacturingSpeed.values
-                                            .find(_.toString == v)
-                                            .map(sp => lineEditRef.set(Some(draft.copy(speed = sp))))
-                                            .getOrElse(Kyo.unit)
-                                        )(
+                          ( // Inline Edit Line form
+                            if isEditingLine && canEditLines then
+                              lineEditOpt match
+                                case Some(draft) =>
+                                  div(
+                                    flexDirection.column,
+                                    gap             := "10px",
+                                    padding         := "12px",
+                                    borderRadius    := "10px",
+                                    backgroundColor := surface,
+                                    border          := s"1px solid ${brandBorder}",
+                                    span(cls := "mp-label", state.i18n.t("adm-od-line-edit")),
+                                    div(
+                                      cls := "mp-field-row",
+                                      div(
+                                        cls := "mp-field",
+                                        label(
+                                          cls := "mp-small",
+                                          if isCs then "Množství (ks)" else "Run Quantity (pcs)"
+                                        ),
+                                        input(
+                                          cls := "mp-input",
+                                          inputFilter(InputFilter.Digits),
+                                          bindValue(draft.runQty),
+                                          onInput.mapToValue.runWith(v => lineEditRef.set(Some(draft.copy(runQty = v))))
+                                        )
+                                      ),
+                                      div(
+                                        cls := "mp-field",
+                                        label(cls := "mp-small", if isCs then "Počet sad (kopií)" else "Copies"),
+                                        input(
+                                          cls := "mp-input",
+                                          inputFilter(InputFilter.Digits),
+                                          bindValue(draft.copies),
+                                          onInput.mapToValue.runWith(v => lineEditRef.set(Some(draft.copy(copies = v))))
+                                        )
+                                      ),
+                                      div(
+                                        cls := "mp-field",
+                                        label(
+                                          cls := "mp-small",
+                                          if isCs then "Rychlost výroby" else "Production Speed"
+                                        ),
+                                        select(
+                                          cls := "mp-input",
+                                          bindValue(draft.speed.toString),
+                                          onChange.mapToValue.runWith(v =>
+                                            ManufacturingSpeed.values
+                                              .find(_.toString == v)
+                                              .map(sp => lineEditRef.set(Some(draft.copy(speed = sp))))
+                                              .getOrElse(Kyo.unit)
+                                          ),
                                           ManufacturingSpeed.values.toList.map(s =>
-                                            option.value(s.toString).selected(s == draft.speed)(speedLabel(s, lang))
-                                          )*
+                                            option(
+                                              bindValue(s.toString),
+                                              selected.bind(s == draft.speed),
+                                              speedLabel(s, lang)
+                                            )
+                                          )
                                         )
+                                      )
+                                    ),
+                                    div(
+                                      cls := "mp-field",
+                                      label(cls := "mp-small", state.i18n.t("adm-od-line-spec-note")),
+                                      textArea(
+                                        cls       := "mp-input",
+                                        minHeight := "64px",
+                                        placeholder.bind(
+                                          if isCs then
+                                            "Volný text pro výrobu (např. barva Pantone, speciální balení)..."
+                                          else
+                                            "Plain-text specification override (e.g. Pantone swatch, special packaging)..."
+                                        ),
+                                        bindValue(draft.specNote),
+                                        onInput.mapToValue.runWith(v => lineEditRef.set(Some(draft.copy(specNote = v))))
+                                      )
+                                    ),
+                                    div(
+                                      cls := "mp-row-sm",
+                                      button(
+                                        cls := "mp-btn mp-btn-primary mp-btn-sm",
+                                        onClick.run({
+                                          val qtyOpt = draft.runQty.trim.toIntOption.filter(_ > 0).map(Quantity.unsafe)
+                                          val copOpt = draft.copies.trim.toIntOption.filter(_ > 0).map(Quantity.unsafe)
+                                          val noteOpt: Option[String] =
+                                            Option.when(draft.specNote.trim.nonEmpty)(draft.specNote.trim)
+                                          val cmd = EditOrderLineCmd(
+                                            orderId = ord.id,
+                                            lineId = ln.lineId,
+                                            runQuantity = qtyOpt,
+                                            copies = copOpt,
+                                            speed = Some(draft.speed),
+                                            specNote = Some(noteOpt)
+                                          )
+                                          state.editOrderLine(cmd).andThen(lineEditRef.set(None))
+                                        }),
+                                        state.i18n.t("adm-cat-save")
+                                      ),
+                                      button(
+                                        cls := "mp-btn mp-btn-ghost mp-btn-sm",
+                                        onClick.run(lineEditRef.set(None)),
+                                        state.i18n.t("adm-cat-cancel")
+                                      )
                                     )
-                                  ),
-                                  div.cssClass("mp-field")(
-                                    label(state.i18n.t("adm-od-line-spec-note")).style(smallText),
-                                    textarea
-                                      .cssClass("mp-input")
-                                      .style(Style.minHeight(64.px))
-                                      .placeholder(if isCs then
-                                        "Volný text pro výrobu (např. barva Pantone, speciální balení)..."
-                                      else
-                                        "Plain-text specification override (e.g. Pantone swatch, special packaging)...")
-                                      .value(draft.specNote)
-                                      .onInput(v => lineEditRef.set(Some(draft.copy(specNote = v))))
-                                  ),
-                                  div.style(rowSm)(
-                                    button
-                                      .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-                                      .onClick {
-                                        val qtyOpt = draft.runQty.trim.toIntOption.filter(_ > 0).map(Quantity.unsafe)
-                                        val copOpt = draft.copies.trim.toIntOption.filter(_ > 0).map(Quantity.unsafe)
-                                        val noteOpt: Option[String] =
-                                          Option.when(draft.specNote.trim.nonEmpty)(draft.specNote.trim)
-                                        val cmd = EditOrderLineCmd(
-                                          orderId = ord.id,
-                                          lineId = ln.lineId,
-                                          runQuantity = qtyOpt,
-                                          copies = copOpt,
-                                          speed = Some(draft.speed),
-                                          specNote = Some(noteOpt)
-                                        )
-                                        state.editOrderLine(cmd).andThen(lineEditRef.set(None))
-                                      }(state.i18n.t("adm-cat-save")),
-                                    button
-                                      .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
-                                      .onClick(lineEditRef.set(None))(state.i18n.t("adm-cat-cancel"))
                                   )
-                                )
-                              case None => UI.empty
-                          else UI.empty
+                                case None => UI.empty
+                            else UI.empty
+                          )
                         )
-                      }*
+                      }
                     )
                   )
 
@@ -698,10 +764,13 @@ object OrderDetailView:
                   }
 
                 val artworkSection: UI =
-                  div.style(stackSm)(
-                    div.style(rowBetween)(
-                      h2(state.i18n.t("adm-od-artwork-card")).style(sectionTitle.margin(0.px)),
-                      div.style(rowXs)(
+                  div(
+                    cls := "mp-stack-sm",
+                    div(
+                      cls := "mp-row-between",
+                      h2(cls := "mp-section-title", margin := "0px", state.i18n.t("adm-od-artwork-card")),
+                      div(
+                        cls := "mp-row-xs",
                         badge(artworks.size.toString, BadgeTone.Neutral),
                         if missingArtworkSlots.nonEmpty then
                           badge(
@@ -712,9 +781,10 @@ object OrderDetailView:
                         else UI.empty
                       )
                     ),
-                    if artworks.isEmpty then p(state.i18n.t("adm-od-artwork-empty")).style(mutedText.margin(0.px))
+                    if artworks.isEmpty then p(cls := "mp-muted", margin := "0px", state.i18n.t("adm-od-artwork-empty"))
                     else
-                      div.style(stackSm)(
+                      div(
+                        cls := "mp-stack-sm",
                         artworks.map { art =>
                           val rev       = art.latestRevision
                           val hasIssues =
@@ -727,38 +797,54 @@ object OrderDetailView:
                           val showRevs      = expandedRevs.contains(art.id)
                           val showUploadFix = uploadFixTarget.contains(art.id)
 
-                          div.style(
-                            Style.column
-                              .gap(10.px)
-                              .padding(14.px)
-                              .rounded(12.px)
-                              .bg(surfaceAlt)
-                              .border(1.px, Palette.border)
-                          )(
-                            // Header with thumbnail, file details, status badge, and quick file actions
-                            div.style(rowBetween.flexWrap(FlexWrap.wrap))(
-                              div.style(Style.row.align(Alignment.center).gap(12.px).minWidth(0.px).flexGrow(1.0))(
+                          div(
+                            flexDirection.column,
+                            gap             := "10px",
+                            padding         := "14px",
+                            borderRadius    := "12px",
+                            backgroundColor := surfaceAlt,
+                            border := s"1px solid ${Palette.borderDefault}", // Header with thumbnail, file details, status badge, and quick file actions
+                            div(
+                              cls      := "mp-row-between",
+                              flexWrap := "wrap",
+                              div(
+                                flexDirection.row,
+                                alignItems := "center",
+                                gap        := "12px",
+                                minWidth   := "0px",
+                                flexGrow   := "1",
                                 ArtworkComponents.renderThumbnail(
                                   rev,
                                   state.blobLinks,
                                   sizePx = 56,
-                                  onClick = Some(() => state.artworkPreview.open(art, contextTitle = ctxTitle))
+                                  onOpen = Some(() => state.artworkPreview.open(art, contextTitle = ctxTitle))
                                 ),
-                                div.style(stackXs.minWidth(0.px))(
-                                  div.style(rowXs.flexWrap(FlexWrap.wrap))(
-                                    span(s"${rev.file.fileName.value} (v${rev.revisionNumber})")
-                                      .style(Style.fontWeight(FontWeight.w700).fontSize(14.px).color(ink)),
+                                div(
+                                  cls      := "mp-stack-xs",
+                                  minWidth := "0px",
+                                  div(
+                                    cls      := "mp-row-xs",
+                                    flexWrap := "wrap",
+                                    span(
+                                      fontWeight := ("700"),
+                                      fontSize   := "14px",
+                                      color      := ink,
+                                      s"${rev.file.fileName.value} (v${rev.revisionNumber})"
+                                    ),
                                     artworkStatusBadge(art.status, lang),
-                                    art.source match
+                                    (art.source match
                                       case _: ArtworkSource.DesignStudio =>
                                         reactiveBadge(state.i18n.t("adm-od-design-badge"), BadgeTone.Brand)
                                       case ArtworkSource.CustomerUpload => UI.empty
+                                    )
                                   ),
                                   span(
+                                    cls := "mp-small",
                                     s"$lineContext · ${art.componentKey.value} · ${ArtworkComponents.formatFileSize(rev.file.original.size)} · ${formatInstant(rev.uploadedAt)}"
-                                  )
-                                    .style(smallText),
-                                  div.style(rowXs.flexWrap(FlexWrap.wrap))(
+                                  ),
+                                  div(
+                                    cls      := "mp-row-xs",
+                                    flexWrap := "wrap",
                                     badge(s"${rev.extractedSpecs.resolutionDpi} DPI", BadgeTone.Neutral),
                                     badge(formatDimension(rev.extractedSpecs.trimSize), BadgeTone.Neutral),
                                     badge(rev.extractedSpecs.colorSpace.toString, BadgeTone.Brand),
@@ -770,12 +856,14 @@ object OrderDetailView:
                                   )
                                 )
                               ),
-                              div.style(rowXs.flexWrap(FlexWrap.wrap))(
-                                button
-                                  .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                                  .onClick(state.artworkPreview.open(art, contextTitle = ctxTitle))(
-                                    state.i18n.t("adm-od-artwork-preview")
-                                  ),
+                              div(
+                                cls      := "mp-row-xs",
+                                flexWrap := "wrap",
+                                button(
+                                  cls := "mp-btn mp-btn-secondary mp-btn-sm",
+                                  onClick.run(state.artworkPreview.open(art, contextTitle = ctxTitle)),
+                                  state.i18n.t("adm-od-artwork-preview")
+                                ),
                                 ArtworkComponents.downloadButton(rev, state.blobLinks, lang),
                                 ArtworkComponents.copyLinkButton(
                                   rev,
@@ -785,26 +873,28 @@ object OrderDetailView:
                                 )
                               )
                             ),
-
-                            // Preflight checks
-                            rev.preflight match {
-                              case Some(rep) =>
-                                div.style(stackXs)(
-                                  rep.checks.map { ch =>
-                                    val (tone, detail) = ch.outcome match
-                                      case CheckOutcome.Passed       => (BadgeTone.Emerald, "OK")
-                                      case CheckOutcome.Warning(msg) => (BadgeTone.Amber, msg)
-                                      case CheckOutcome.Failed(msg)  => (BadgeTone.Rose, msg)
-                                    div.style(rowSm.flexWrap(FlexWrap.wrap))(
-                                      badge(ch.kind.toString, tone),
-                                      span(detail).style(Style.fontSize(12.px).color(inkSecondary))
-                                    )
-                                  }*
-                                )
-                              case None => UI.empty
-                            },
-
-                            art.status match {
+                            ( // Preflight checks
+                              rev.preflight match {
+                                case Some(rep) =>
+                                  div(
+                                    cls := "mp-stack-xs",
+                                    rep.checks.map { ch =>
+                                      val (tone, detail) = ch.outcome match
+                                        case CheckOutcome.Passed       => (BadgeTone.Emerald, "OK")
+                                        case CheckOutcome.Warning(msg) => (BadgeTone.Amber, msg)
+                                        case CheckOutcome.Failed(msg)  => (BadgeTone.Rose, msg)
+                                      div(
+                                        cls      := "mp-row-sm",
+                                        flexWrap := "wrap",
+                                        badge(ch.kind.toString, tone),
+                                        span(fontSize := "12px", color := inkSecondary, detail)
+                                      )
+                                    }
+                                  )
+                                case None => UI.empty
+                              }
+                            ),
+                            (art.status match {
                               case ArtworkStatus.ChangesRequested(notes) =>
                                 alertBanner(
                                   BadgeTone.Amber,
@@ -818,28 +908,27 @@ object OrderDetailView:
                                   List(reason.value)
                                 )
                               case _ => UI.empty
-                            },
-
-                            // Backoffice-only Manufacturing PDF (Multi-RIP) panel for Design Studio artworks
-                            art.source match {
-                              case ArtworkSource.DesignStudio(_, snapIdOpt) =>
-                                renderManufacturingPdfPanel(
-                                  state = state,
-                                  orderId = ord.id,
-                                  artworkId = art.id,
-                                  snapshotIdOpt = snapIdOpt,
-                                  profileChoiceRef = profileChoiceRef,
-                                  lang = lang
-                                )
-                              case ArtworkSource.CustomerUpload => UI.empty
-                            },
-
-                            // Staff review & prepress utility actions
-                            div.cssClass("mp-action-bar")(
+                            }),
+                            ( // Backoffice-only Manufacturing PDF (Multi-RIP) panel for Design Studio artworks
+                              art.source match {
+                                case ArtworkSource.DesignStudio(_, snapIdOpt) =>
+                                  renderManufacturingPdfPanel(
+                                    state = state,
+                                    orderId = ord.id,
+                                    artworkId = art.id,
+                                    snapshotIdOpt = snapIdOpt,
+                                    profileChoiceRef = profileChoiceRef,
+                                    lang = lang
+                                  )
+                                case ArtworkSource.CustomerUpload => UI.empty
+                              }
+                            ), // Staff review & prepress utility actions
+                            div(
+                              cls := "mp-action-bar",
                               if !hasIssues then
-                                button
-                                  .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-                                  .onClick(
+                                button(
+                                  cls := "mp-btn mp-btn-primary mp-btn-sm",
+                                  onClick.run(
                                     dialog.open(
                                       ConfirmDialog.Config(
                                         title = if isCs then "Schválit tisková data" else "Approve Artwork",
@@ -852,13 +941,20 @@ object OrderDetailView:
                                         onConfirm = _ => state.approveArtwork(ord.id, art.id, overrideFailures = false)
                                       )
                                     )
-                                  )(state.i18n.t("adm-od-artwork-approve"))
+                                  ),
+                                  state.i18n.t("adm-od-artwork-approve")
+                                )
                               else UI.empty,
-                              button
-                                .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                                .style(if hasIssues then Style.bg(amberSoft).color(amberInk).border(1.px, amberBorder)
-                                else Style.empty)
-                                .onClick(
+                              button(
+                                cls := "mp-btn mp-btn-secondary mp-btn-sm",
+                                if hasIssues then
+                                  UI.fragment(
+                                    backgroundColor := amberSoft,
+                                    color           := amberInk,
+                                    border          := s"1px solid $amberBorder"
+                                  )
+                                else UI.empty,
+                                onClick.run(
                                   dialog.open(
                                     ConfirmDialog.Config(
                                       title = if isCs then "Schválit s upozorněním (výjimka)"
@@ -875,10 +971,12 @@ object OrderDetailView:
                                       onConfirm = _ => state.approveArtwork(ord.id, art.id, overrideFailures = true)
                                     )
                                   )
-                                )(state.i18n.t("adm-od-artwork-override")),
-                              button
-                                .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                                .onClick(
+                                ),
+                                state.i18n.t("adm-od-artwork-override")
+                              ),
+                              button(
+                                cls := "mp-btn mp-btn-secondary mp-btn-sm",
+                                onClick.run(
                                   dialog.open(
                                     ConfirmDialog.Config(
                                       title = if isCs then "Vyžádat nové nahrání dat" else "Request Artwork Re-upload",
@@ -902,10 +1000,12 @@ object OrderDetailView:
                                         msgOpt => state.requestArtworkChanges(ord.id, art.id, msgOpt.getOrElse(""))
                                     )
                                   )
-                                )(state.i18n.t("adm-od-artwork-request-changes")),
-                              button
-                                .cssClass("mp-btn mp-btn-danger mp-btn-sm")
-                                .onClick(
+                                ),
+                                state.i18n.t("adm-od-artwork-request-changes")
+                              ),
+                              button(
+                                cls := "mp-btn mp-btn-danger mp-btn-sm",
+                                onClick.run(
                                   dialog.open(
                                     ConfirmDialog.Config(
                                       title = if isCs then "Zamítnout tisková data" else "Reject Artwork",
@@ -925,41 +1025,46 @@ object OrderDetailView:
                                       onConfirm = rOpt => state.rejectArtwork(ord.id, art.id, rOpt.getOrElse(""))
                                     )
                                   )
-                                )(state.i18n.t("adm-od-artwork-reject")),
+                                ),
+                                state.i18n.t("adm-od-artwork-reject")
+                              ),
                               if canIntake then
-                                button
-                                  .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
-                                  .onClick(state.rerunArtworkPreflight(ord.id, art.id))(
-                                    state.i18n.t("adm-od-artwork-rerun-preflight")
-                                  )
+                                button(
+                                  cls := "mp-btn mp-btn-ghost mp-btn-sm",
+                                  onClick.run(state.rerunArtworkPreflight(ord.id, art.id)),
+                                  state.i18n.t("adm-od-artwork-rerun-preflight")
+                                )
                               else UI.empty,
                               if canIntake then
-                                button
-                                  .cssClass(if showUploadFix then "mp-btn mp-btn-primary mp-btn-sm"
-                                  else "mp-btn mp-btn-ghost mp-btn-sm")
-                                  .onClick(uploadFixTargetRef.set(if showUploadFix then None else Some(art.id)))(
-                                    state.i18n.t("adm-od-artwork-upload-fix")
-                                  )
+                                button(
+                                  cls := (if showUploadFix then "mp-btn mp-btn-primary mp-btn-sm"
+                                          else "mp-btn mp-btn-ghost mp-btn-sm"),
+                                  onClick.run(uploadFixTargetRef.set(if showUploadFix then None else Some(art.id))),
+                                  state.i18n.t("adm-od-artwork-upload-fix")
+                                )
                               else UI.empty,
-                              button
-                                .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
-                                .onClick(
+                              button(
+                                cls := "mp-btn mp-btn-ghost mp-btn-sm",
+                                onClick.run(
                                   expandedRevisionsRef
                                     .updateAndGet(cur => if cur.contains(art.id) then cur - art.id else cur + art.id)
                                     .unit
-                                )(
-                                  Icons(if showRevs then Icon.ChevronDown else Icon.ChevronRight, 15),
-                                  span(
-                                    state.i18n
-                                      .t("adm-od-artwork-revisions", Dict("count" -> art.allRevisions.size.toString))
-                                  )
+                                ),
+                                Icons(if showRevs then Icon.ChevronDown else Icon.ChevronRight, 15),
+                                span(
+                                  state.i18n
+                                    .t("adm-od-artwork-revisions", Map("count" -> art.allRevisions.size.toString))
                                 )
-                            ),
-
-                            // Staff Prepress Fix / New Revision Drag & Drop Zone
+                              )
+                            ), // Staff Prepress Fix / New Revision Drag & Drop Zone
                             if showUploadFix && canIntake then
-                              div.style(Style.padding(10.px).rounded(10.px).bg(surface).border(1.px, brandBorder))(
+                              div(
+                                padding         := "10px",
+                                borderRadius    := "10px",
+                                backgroundColor := surface,
+                                border          := s"1px solid ${brandBorder}",
                                 ArtworkComponents.dropZone(
+                                  i18n = state.i18n,
                                   zoneId = s"staff-fix-${ord.id.value}-${art.id.value}",
                                   expectedTrim = rev.extractedSpecs.trimSize,
                                   componentKey = art.componentKey,
@@ -975,65 +1080,86 @@ object OrderDetailView:
                                   showDemoQuickAttach = true
                                 )
                               )
-                            else UI.empty,
-
-                            // Collapsible Full Revision History
+                            else UI.empty, // Collapsible Full Revision History
                             if showRevs then
-                              div.style(
-                                Style.column
-                                  .gap(6.px)
-                                  .padding(10.px)
-                                  .rounded(10.px)
-                                  .bg(surface)
-                                  .border(1.px, Palette.border)
-                              )(
+                              div(
+                                flexDirection.column,
+                                gap             := "6px",
+                                padding         := "10px",
+                                borderRadius    := "10px",
+                                backgroundColor := surface,
+                                border          := s"1px solid ${Palette.borderDefault}",
                                 art.allRevisions.reverse.map { r =>
-                                  div.style(
-                                    rowBetween.flexWrap(FlexWrap.wrap).padding(6.px, 8.px).rounded(8.px).bg(surfaceAlt)
-                                  )(
-                                    div.style(rowXs.flexWrap(FlexWrap.wrap))(
+                                  div(
+                                    cls             := "mp-row-between",
+                                    flexWrap        := "wrap",
+                                    padding         := "6px 8px",
+                                    borderRadius    := "8px",
+                                    backgroundColor := surfaceAlt,
+                                    div(
+                                      cls      := "mp-row-xs",
+                                      flexWrap := "wrap",
                                       badge(
                                         s"v${r.revisionNumber}",
                                         if r.revisionNumber == rev.revisionNumber then BadgeTone.Brand
                                         else BadgeTone.Neutral
                                       ),
-                                      span(r.file.fileName.value)
-                                        .style(Style.fontSize(12.px).fontWeight(FontWeight.w600).color(ink)),
                                       span(
+                                        fontSize   := "12px",
+                                        fontWeight := ("600"),
+                                        color      := ink,
+                                        r.file.fileName.value
+                                      ),
+                                      span(
+                                        cls := "mp-small",
                                         s"${ArtworkComponents.formatFileSize(r.file.original.size)} · ${formatInstant(r.uploadedAt)}"
-                                      ).style(smallText)
+                                      )
                                     ),
-                                    div.style(rowXs)(
-                                      button
-                                        .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
-                                        .onClick(
+                                    div(
+                                      cls := "mp-row-xs",
+                                      button(
+                                        cls := "mp-btn mp-btn-ghost mp-btn-sm",
+                                        onClick.run(
                                           state.artworkPreview
                                             .open(art, revisionNumber = Some(r.revisionNumber), contextTitle = ctxTitle)
-                                        )(
-                                          state.i18n.t("adm-od-artwork-preview")
                                         ),
+                                        state.i18n.t("adm-od-artwork-preview")
+                                      ),
                                       ArtworkComponents.downloadButton(r, state.blobLinks, lang)
                                     )
                                   )
-                                }*
+                                }
                               )
                             else UI.empty
                           )
-                        }*
+                        }
                       )
-                    ,
-
-                    // Missing Artwork Slots — allow staff to attach artwork directly to any line
+                    , // Missing Artwork Slots — allow staff to attach artwork directly to any line
                     if missingArtworkSlots.nonEmpty && canIntake then
-                      div.style(stackSm.padding(10.px, 0.px, 0.px, 0.px).borderTop(1.px, Palette.border))(
+                      div(
+                        cls       := "mp-stack-sm",
+                        padding   := "10px 0px 0px 0px",
+                        borderTop := s"1px solid ${Palette.borderDefault}",
                         missingArtworkSlots.map { case (lineIdx, ln, comp) =>
-                          div.style(stackXs.padding(12.px).rounded(10.px).bg(surfaceAlt).border(1.px, Palette.border))(
-                            div.style(rowBetween.flexWrap(FlexWrap.wrap))(
-                              span(s"#${lineIdx + 1} ${ln.product.categoryName(lang)} · ${comp.key.value}")
-                                .style(Style.fontSize(13.px).fontWeight(FontWeight.w700).color(ink)),
+                          div(
+                            cls             := "mp-stack-xs",
+                            padding         := "12px",
+                            borderRadius    := "10px",
+                            backgroundColor := surfaceAlt,
+                            border          := s"1px solid ${Palette.borderDefault}",
+                            div(
+                              cls      := "mp-row-between",
+                              flexWrap := "wrap",
+                              span(
+                                fontSize   := "13px",
+                                fontWeight := ("700"),
+                                color      := ink,
+                                s"#${lineIdx + 1} ${ln.product.categoryName(lang)} · ${comp.key.value}"
+                              ),
                               reactiveBadge(state.i18n.t("adm-od-artwork-missing-badge"), BadgeTone.Rose)
                             ),
                             ArtworkComponents.dropZone(
+                              i18n = state.i18n,
                               zoneId = s"staff-missing-${ord.id.value}-$lineIdx-${comp.key.value}",
                               expectedTrim = comp.finishedSize,
                               componentKey = comp.key,
@@ -1051,18 +1177,21 @@ object OrderDetailView:
                               showDemoQuickAttach = true
                             )
                           )
-                        }*
+                        }
                       )
                     else UI.empty
                   )
 
                 val paymentSection: UI =
-                  div.style(stackSm)(
-                    div.style(rowBetween.flexWrap(FlexWrap.wrap))(
-                      h2(state.i18n.t("adm-od-payment-card")).style(sectionTitle.margin(0.px)),
+                  div(
+                    cls := "mp-stack-sm",
+                    div(
+                      cls      := "mp-row-between",
+                      flexWrap := "wrap",
+                      h2(cls := "mp-section-title", margin := "0px", state.i18n.t("adm-od-payment-card")),
                       paymentStatusBadge(ord.payment.status, lang)
                     ),
-                    span(state.i18n.t("adm-od-payment-b2b-hint")).style(smallText),
+                    span(cls := "mp-small", state.i18n.t("adm-od-payment-b2b-hint")),
                     infoRow(
                       if isCs then "Platební metoda" else "Payment Method",
                       paymentMethodLabel(ord.payment.method, lang)
@@ -1074,11 +1203,12 @@ object OrderDetailView:
                       .map(t => infoRow(if isCs then "Potvrzeno dne" else "Confirmed At", formatInstant(t)))
                       .getOrElse(UI.empty),
                     if canManage then
-                      div.style(rowWrap)(
+                      div(
+                        cls := "mp-row-wrap",
                         if !ord.isPaid then
-                          button
-                            .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-                            .onClick(
+                          button(
+                            cls := "mp-btn mp-btn-primary mp-btn-sm",
+                            onClick.run(
                               dialog.open(
                                 ConfirmDialog.Config(
                                   title = if isCs then "Označit objednávku jako zaplacenou" else "Mark Order as Paid",
@@ -1094,11 +1224,13 @@ object OrderDetailView:
                                     state.markOrderPaymentStatus(ord.id, PaymentStatus.Confirmed, noteOpt.getOrElse(""))
                                 )
                               )
-                            )(state.i18n.t("adm-od-confirm-payment"))
+                            ),
+                            state.i18n.t("adm-od-confirm-payment")
+                          )
                         else
-                          button
-                            .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                            .onClick(
+                          button(
+                            cls := "mp-btn mp-btn-secondary mp-btn-sm",
+                            onClick.run(
                               dialog.open(
                                 ConfirmDialog.Config(
                                   title = if isCs then "Označit jako nezaplaceno" else "Mark Order as Unpaid",
@@ -1114,14 +1246,17 @@ object OrderDetailView:
                                     state.markOrderPaymentStatus(ord.id, PaymentStatus.Pending, noteOpt.getOrElse(""))
                                 )
                               )
-                            )(state.i18n.t("adm-od-mark-unpaid"))
+                            ),
+                            state.i18n.t("adm-od-mark-unpaid")
+                          )
                       )
                     else UI.empty
                   )
 
                 val customerSection: UI =
-                  div.style(stackSm)(
-                    h2(state.i18n.t("adm-od-customer-card")).style(sectionTitle.margin(0.px)),
+                  div(
+                    cls := "mp-stack-sm",
+                    h2(cls := "mp-section-title", margin := "0px", state.i18n.t("adm-od-customer-card")),
                     infoRow(
                       if isCs then "Zákazník" else "Customer",
                       s"${ord.customer.fullName.value} (${ord.customer.segment})"
@@ -1152,8 +1287,9 @@ object OrderDetailView:
                   )
 
                 val totalsSection: UI =
-                  div.style(stackSm)(
-                    h2(state.i18n.t("adm-od-totals-card")).style(sectionTitle.margin(0.px)),
+                  div(
+                    cls := "mp-stack-sm",
+                    h2(cls := "mp-section-title", margin := "0px", state.i18n.t("adm-od-totals-card")),
                     totalRow(
                       state.i18n.t("adm-od-subtotal"),
                       formatMoney(ord.totals.linesNetTotal, ord.totals.currency, lang)
@@ -1170,110 +1306,137 @@ object OrderDetailView:
                       formatMoney(ord.totals.shippingNet, ord.totals.currency, lang)
                     ),
                     totalRow(state.i18n.t("adm-od-vat"), formatMoney(ord.totals.taxTotal, ord.totals.currency, lang)),
-                    hr.style(dividerStyle),
-                    div.style(rowBetween)(
-                      span(state.i18n.t("adm-od-grand-total"))
-                        .style(Style.fontWeight(FontWeight.w800).fontSize(15.px).color(ink)),
-                      span(formatMoney(ord.totals.grandTotalGross, ord.totals.currency, lang))
-                        .style(Style.fontWeight(FontWeight.w800).fontSize(18.px).color(brand))
+                    hr(cls := "mp-divider"),
+                    div(
+                      cls := "mp-row-between",
+                      span(fontWeight := ("800"), fontSize := "15px", color := ink, state.i18n.t("adm-od-grand-total")),
+                      span(
+                        fontWeight := ("800"),
+                        fontSize   := "18px",
+                        color      := brand,
+                        formatMoney(ord.totals.grandTotalGross, ord.totals.currency, lang)
+                      )
                     )
                   )
 
                 val notesSection: UI =
-                  div.style(stackSm)(
-                    div.style(rowBetween)(
-                      h2(state.i18n.t("adm-od-notes-card")).style(sectionTitle.margin(0.px)),
+                  div(
+                    cls := "mp-stack-sm",
+                    div(
+                      cls := "mp-row-between",
+                      h2(cls := "mp-section-title", margin := "0px", state.i18n.t("adm-od-notes-card")),
                       badge(ord.internalNotes.size.toString, BadgeTone.Neutral)
                     ),
                     if ord.internalNotes.isEmpty then
-                      p(state.i18n.t("adm-od-notes-empty")).style(smallText.margin(0.px))
+                      p(cls := "mp-small", margin := "0px", state.i18n.t("adm-od-notes-empty"))
                     else
-                      div.style(stackSm)(
+                      div(
+                        cls := "mp-stack-sm",
                         ord.internalNotes.map { n =>
-                          div.style(
-                            Style.column
-                              .gap(3.px)
-                              .padding(10.px, 12.px)
-                              .rounded(10.px)
-                              .bg(surfaceAlt)
-                              .border(1.px, Palette.border)
-                          )(
-                            div.style(rowBetween)(
-                              span(n.authorName.map(_.value).getOrElse(n.authorId.value))
-                                .style(Style.fontWeight(FontWeight.w700).fontSize(12.px).color(ink)),
-                              span(formatInstant(n.createdAt)).style(smallText)
+                          div(
+                            flexDirection.column,
+                            gap             := "3px",
+                            padding         := "10px 12px",
+                            borderRadius    := "10px",
+                            backgroundColor := surfaceAlt,
+                            border          := s"1px solid ${Palette.borderDefault}",
+                            div(
+                              cls := "mp-row-between",
+                              span(
+                                fontWeight := ("700"),
+                                fontSize   := "12px",
+                                color      := ink,
+                                n.authorName.map(_.value).getOrElse(n.authorId.value)
+                              ),
+                              span(cls := "mp-small", formatInstant(n.createdAt))
                             ),
-                            span(n.text.value).style(Style.fontSize(13.px).color(inkSecondary))
+                            span(fontSize := "13px", color := inkSecondary, n.text.value)
                           )
-                        }*
+                        }
                       )
                     ,
-                    div.style(rowSm)(
-                      input
-                        .cssClass("mp-input")
-                        .placeholder(if isCs then "Interní poznámka pro tým..." else "Write an internal staff note...")
-                        .value(internalNoteRef)
-                        .onInput(v => internalNoteRef.set(v)),
-                      button
-                        .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                        .style(Style.flexShrink(0.0))
-                        .onClick(
+                    div(
+                      cls := "mp-row-sm",
+                      input(
+                        cls := "mp-input",
+                        placeholder.bind(if isCs then "Interní poznámka pro tým..."
+                        else "Write an internal staff note..."),
+                        bindValue(internalNoteRef),
+                        onInput.mapToValue.runWith(v => internalNoteRef.set(v))
+                      ),
+                      button(
+                        cls        := "mp-btn mp-btn-secondary mp-btn-sm",
+                        flexShrink := "0",
+                        onClick.run(
                           internalNoteRef.get
                             .flatMap(t => state.addOrderNote(ord.id, t).andThen(internalNoteRef.set("")))
-                        )(state.i18n.t("adm-od-notes-add"))
+                        ),
+                        state.i18n.t("adm-od-notes-add")
+                      )
                     )
                   )
 
                 val timelineSection: UI =
-                  div.style(stackSm)(
-                    h2(state.i18n.t("adm-od-timeline-card")).style(sectionTitle.margin(0.px)),
-                    div.cssClass("mp-timeline")(
+                  div(
+                    cls := "mp-stack-sm",
+                    h2(cls := "mp-section-title", margin := "0px", state.i18n.t("adm-od-timeline-card")),
+                    div(
+                      cls := "mp-timeline",
                       ord.statusHistory.map { ev =>
                         val actorText = ev.actor match
                           case OrderActor.System                => "System"
                           case OrderActor.Customer(_, name)     => s"Customer: ${name.value}"
                           case OrderActor.Employee(id, nameOpt) => s"Staff: ${nameOpt.map(_.value).getOrElse(id.value)}"
-                        div.style(stackXs)(
-                          div.style(rowSm.flexWrap(FlexWrap.wrap))(
+                        div(
+                          cls := "mp-stack-xs",
+                          div(
+                            cls      := "mp-row-sm",
+                            flexWrap := "wrap",
                             ev.from
-                              .map(f => span(s"${orderStatusLabel(f, lang)} → ").style(smallText))
+                              .map(f => span(cls := "mp-small", s"${orderStatusLabel(f, lang)} → "))
                               .getOrElse(UI.empty),
                             badge(orderStatusLabel(ev.to, lang), orderStatusTone(ev.to))
                           ),
-                          div.style(smallText)(s"$actorText · ${formatInstant(ev.occurredAt)}"),
+                          div(cls := "mp-small", s"$actorText · ${formatInstant(ev.occurredAt)}"),
                           ev.note
-                            .map(n => div.style(Style.fontSize(12.px).color(inkSecondary))(s"“$n”"))
+                            .map(n => div(fontSize := "12px", color := inkSecondary, s"“$n”"))
                             .getOrElse(UI.empty)
                         )
-                      }*
+                      }
                     )
                   )
 
                 // Single-line Detail Header: Headline + separated Status Proceed button + Actions dropdown;
                 // Status / Payment / Priority badges cleanly below the headline
                 val detailHeader: UI =
-                  div.cssClass("mp-detail-head")(
-                    div.cssClass("mp-detail-head-row")(
-                      div.style(rowSm.minWidth(0.px).flexGrow(1.0))(
+                  div(
+                    cls := "mp-detail-head",
+                    div(
+                      cls := "mp-detail-head-row",
+                      div(
+                        cls      := "mp-row-sm",
+                        minWidth := "0px",
+                        flexGrow := "1",
                         if !embedded then
-                          button
-                            .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                            .style(Style.flexShrink(0.0))
-                            .onClick(state.navigate(AdminRoute.Orders))(
-                              Icons(Icon.ArrowLeft, 15),
-                              span(state.i18n.t("adm-od-back"))
-                            )
+                          button(
+                            cls        := "mp-btn mp-btn-secondary mp-btn-sm",
+                            flexShrink := "0",
+                            onClick.run(state.navigate(AdminRoute.Orders)),
+                            Icons(Icon.ArrowLeft, 15),
+                            span(state.i18n.t("adm-od-back"))
+                          )
                         else UI.empty,
-                        h1(ord.orderNumber.value).style(
-                          Style
-                            .margin(0.px)
-                            .fontSize(if embedded then 19.px else 24.px)
-                            .fontWeight(FontWeight.w800)
-                            .color(ink)
+                        h1(
+                          margin     := "0px",
+                          fontSize   := s"${if embedded then "19px" else "24px"}",
+                          fontWeight := ("800"),
+                          color      := ink,
+                          ord.orderNumber.value
                         )
                       ),
                       if canIntake || canManage then
-                        div.cssClass("mp-action-bar")(
+                        div(
+                          cls := "mp-action-bar",
                           primaryProceedBtn,
                           actionMenu.render(
                             key = s"ord-${ord.id.value}",
@@ -1287,12 +1450,15 @@ object OrderDetailView:
                           BadgeTone.Neutral
                         )
                     ),
-                    div.cssClass("mp-detail-tags-row")(
+                    div(
+                      cls := "mp-detail-tags-row",
                       badge(orderStatusLabel(ord.status, lang), orderStatusTone(ord.status)),
                       paymentStatusBadge(ord.payment.status, lang),
                       priorityBadge(ord.priority, lang),
-                      span(s"· ${ord.customer.companyName.map(_.value).getOrElse(ord.customer.fullName.value)}")
-                        .style(smallText)
+                      span(
+                        cls := "mp-small",
+                        s"· ${ord.customer.companyName.map(_.value).getOrElse(ord.customer.fullName.value)}"
+                      )
                     )
                   )
 
@@ -1308,57 +1474,73 @@ object OrderDetailView:
                   )
                 )
 
-                div.style(stackMd.width(100.pct))(
+                div(
+                  cls   := "mp-stack-md",
+                  width := "100%",
                   detailHeader,
                   statusBanners,
                   summaryStrip,
                   if embedded then
                     // Master-Detail side pane: clean single-column scrollable layout with compact sub-tabs
-                    div.style(stackMd)(
+                    div(
+                      cls := "mp-stack-md",
                       TabBar.render[DetailTab](
                         items = embeddedTabs,
                         active = activeDetailTab,
                         onSelect = t => detailTabRef.set(t),
                         compact = true
                       ),
-                      activeDetailTab match
+                      (activeDetailTab match
                         case DetailTab.Items =>
-                          div.style(stackMd)(
+                          div(
+                            cls := "mp-stack-md",
                             linesSection,
-                            div.style(Style.padding(12.px, 0.px, 0.px, 0.px).borderTop(1.px, Palette.border))(
+                            div(
+                              padding   := "12px 0px 0px 0px",
+                              borderTop := s"1px solid ${Palette.borderDefault}",
                               totalsSection
                             )
                           )
                         case DetailTab.Artwork =>
                           artworkSection
                         case DetailTab.CustomerPayment =>
-                          div.style(stackMd)(
+                          div(
+                            cls := "mp-stack-md",
                             paymentSection,
-                            div.style(Style.padding(12.px, 0.px, 0.px, 0.px).borderTop(1.px, Palette.border))(
+                            div(
+                              padding   := "12px 0px 0px 0px",
+                              borderTop := s"1px solid ${Palette.borderDefault}",
                               customerSection
                             )
                           )
                         case DetailTab.NotesHistory =>
-                          div.style(stackMd)(
+                          div(
+                            cls := "mp-stack-md",
                             notesSection,
-                            div.style(Style.padding(12.px, 0.px, 0.px, 0.px).borderTop(1.px, Palette.border))(
+                            div(
+                              padding   := "12px 0px 0px 0px",
+                              borderTop := s"1px solid ${Palette.borderDefault}",
                               timelineSection
                             )
                           )
+                      )
                     )
                   else
                     // Full-screen dedicated OrderDetail route: spacious 2-column layout with all cards visible
-                    div.cssClass("mp-admin-split")(
-                      div.cssClass("mp-admin-split-right")(
-                        div.cssClass("mp-card")(linesSection),
-                        div.cssClass("mp-card")(artworkSection)
+                    div(
+                      cls := "mp-admin-split",
+                      div(
+                        cls := "mp-admin-split-right",
+                        div(cls := "mp-card", linesSection),
+                        div(cls := "mp-card", artworkSection)
                       ),
-                      div.cssClass("mp-admin-split-left")(
-                        div.cssClass("mp-card")(paymentSection),
-                        div.cssClass("mp-card")(customerSection),
-                        div.cssClass("mp-card")(totalsSection),
-                        div.cssClass("mp-card")(notesSection),
-                        div.cssClass("mp-card")(timelineSection)
+                      div(
+                        cls := "mp-admin-split-left",
+                        div(cls := "mp-card", paymentSection),
+                        div(cls := "mp-card", customerSection),
+                        div(cls := "mp-card", totalsSection),
+                        div(cls := "mp-card", notesSection),
+                        div(cls := "mp-card", timelineSection)
                       )
                     )
                 )
@@ -1367,15 +1549,19 @@ object OrderDetailView:
       )
 
   private def infoRow(labelText: String, valueText: String): UI =
-    div.style(Style.column.gap(2.px))(
-      span(labelText).style(smallText.fontWeight(FontWeight.w700)),
-      span(valueText).style(Style.fontSize(13.px).color(ink))
+    div(
+      flexDirection.column,
+      gap := "2px",
+      span(cls      := "mp-small", fontWeight := ("700"), labelText),
+      span(fontSize := "13px", color          := ink, valueText)
     )
 
-  private def totalRow(labelNode: UI, amountText: String, valueColor: Color = ink): UI =
-    div.style(rowBetween.fontSize(13.px))(
-      span(labelNode).style(Style.color(inkSecondary)),
-      span(amountText).style(Style.fontWeight(FontWeight.w700).color(valueColor))
+  private def totalRow(labelNode: UI, amountText: String, valueColor: String = ink): UI =
+    div(
+      cls      := "mp-row-between",
+      fontSize := "13px",
+      span(color      := inkSecondary, labelNode),
+      span(fontWeight := ("700"), color := valueColor, amountText)
     )
 
   /** Backoffice-only Manufacturing PDF controls for Design Studio artworks:
@@ -1387,7 +1573,7 @@ object OrderDetailView:
       orderId: OrderId,
       artworkId: ArtworkId,
       snapshotIdOpt: Option[DesignSnapshotId],
-      profileChoiceRef: SignalRef[Map[DesignSnapshotId, ProductionProfileId]],
+      profileChoiceRef: Ref[Map[DesignSnapshotId, ProductionProfileId]],
       lang: Language
   ): UI =
     state.productionProfiles
@@ -1411,54 +1597,60 @@ object OrderDetailView:
             val hasPending   = snapOutputs
               .exists(o => o.status == ProductionOutputStatus.Queued || o.status == ProductionOutputStatus.Generating)
 
-            div.style(
-              Style.column
-                .gap(8.px)
-                .padding(10.px)
-                .rounded(10.px)
-                .bg(surface)
-                .border(1.px, Palette.border)
-            )(
-              div.style(rowBetween.flexWrap(FlexWrap.wrap))(
-                div.style(rowXs)(
+            div(
+              flexDirection.column,
+              gap             := "8px",
+              padding         := "10px",
+              borderRadius    := "10px",
+              backgroundColor := surface,
+              border          := s"1px solid ${Palette.borderDefault}",
+              div(
+                cls      := "mp-row-between",
+                flexWrap := "wrap",
+                div(
+                  cls := "mp-row-xs",
                   Icons(Icon.FileText, 14),
-                  span(state.i18n.t("adm-od-pdf-title"))
-                    .style(Style.fontWeight(FontWeight.w700).fontSize(13.px).color(ink)),
+                  span(fontWeight := ("700"), fontSize := "13px", color := ink, state.i18n.t("adm-od-pdf-title")),
                   badge(s"${snap.name} · r${snap.sourceRevision}", BadgeTone.Neutral)
                 ),
                 if hasPending then
-                  button
-                    .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                    .onClick(state.refreshOrderDetail(orderId))(state.i18n.t("adm-od-pdf-refresh"))
+                  button(
+                    cls := "mp-btn mp-btn-secondary mp-btn-sm",
+                    onClick.run(state.refreshOrderDetail(orderId)),
+                    state.i18n.t("adm-od-pdf-refresh")
+                  )
                 else UI.empty
               ),
-              div.style(Style.row.align(Alignment.center).gap(8.px).flexWrap(FlexWrap.wrap))(
-                select
-                  .cssClass("mp-select")
-                  .aria(
-                    "label",
-                    if lang == Language.Cs then "Cílový RIP / formát tisku" else "Target RIP / Press Format"
-                  )
-                  .value(chosenId.value)
-                  .onChange(raw =>
+              div(
+                flexDirection.row,
+                alignItems := "center",
+                gap        := "8px",
+                flexWrap   := "wrap",
+                select(
+                  cls        := "mp-select",
+                  aria.label := (if lang == Language.Cs then "Cílový RIP / formát tisku"
+                                 else "Target RIP / Press Format"),
+                  bindValue(chosenId.value),
+                  onChange.mapToValue.runWith(raw =>
                     ProductionProfileId(raw).toOption match
                       case Some(pid) => profileChoiceRef.getAndUpdate(_.updated(snap.id, pid)).unit
                       case None      => Kyo.unit
-                  )(
-                    availableProfiles.map { p =>
-                      option.value(p.id.value).selected(p.id == chosenId)(p.name)
-                    }*
                   ),
-                button
-                  .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-                  .disabled(isGenerating)
-                  .onClick(state.generateProductionPdf(orderId, snap.id, chosenId))(
-                    state.i18n.t(if isGenerating then "adm-od-pdf-generating" else "adm-od-pdf-generate")
-                  )
+                  availableProfiles.map { p =>
+                    option(bindValue(p.id.value), selected.bind(p.id == chosenId), p.name)
+                  }
+                ),
+                button(
+                  cls := "mp-btn mp-btn-primary mp-btn-sm",
+                  disabled.bind(isGenerating),
+                  onClick.run(state.generateProductionPdf(orderId, snap.id, chosenId)),
+                  state.i18n.t(if isGenerating then "adm-od-pdf-generating" else "adm-od-pdf-generate")
+                )
               ),
-              if snapOutputs.isEmpty then p(state.i18n.t("adm-od-pdf-empty")).style(smallText.margin(0.px))
+              if snapOutputs.isEmpty then p(cls := "mp-small", margin := "0px", state.i18n.t("adm-od-pdf-empty"))
               else
-                div.style(stackXs)(
+                div(
+                  cls := "mp-stack-xs",
                   snapOutputs.map { out =>
                     val (stKey, stTone) = out.status match
                       case ProductionOutputStatus.Ready      => ("adm-od-pdf-status-ready", BadgeTone.Emerald)
@@ -1466,23 +1658,28 @@ object OrderDetailView:
                       case ProductionOutputStatus.Queued     => ("adm-od-pdf-status-queued", BadgeTone.Neutral)
                       case ProductionOutputStatus.Failed(_)  => ("adm-od-pdf-status-failed", BadgeTone.Rose)
 
-                    div.style(
-                      Style.column
-                        .gap(6.px)
-                        .padding(8.px)
-                        .rounded(8.px)
-                        .bg(surfaceAlt)
-                        .border(1.px, Palette.border)
-                    )(
-                      div.style(rowBetween.flexWrap(FlexWrap.wrap))(
-                        div.style(rowXs.flexWrap(FlexWrap.wrap))(
-                          span(out.profileName).style(Style.fontWeight(FontWeight.w600).fontSize(12.px).color(ink)),
+                    div(
+                      flexDirection.column,
+                      gap             := "6px",
+                      padding         := "8px",
+                      borderRadius    := "8px",
+                      backgroundColor := surfaceAlt,
+                      border          := s"1px solid ${Palette.borderDefault}",
+                      div(
+                        cls      := "mp-row-between",
+                        flexWrap := "wrap",
+                        div(
+                          cls      := "mp-row-xs",
+                          flexWrap := "wrap",
+                          span(fontWeight := ("600"), fontSize := "12px", color := ink, out.profileName),
                           badge(out.ripProvider.toString, BadgeTone.Brand),
                           reactiveBadge(state.i18n.t(stKey), stTone),
-                          span(formatInstant(out.createdAt)).style(smallText)
+                          span(cls := "mp-small", formatInstant(out.createdAt))
                         ),
                         if out.files.nonEmpty then
-                          div.style(rowXs.flexWrap(FlexWrap.wrap))(
+                          div(
+                            cls      := "mp-row-xs",
+                            flexWrap := "wrap",
                             out.files.map { f =>
                               val dlKey = f.role match
                                 case ProductionFileRole.Combined => "adm-od-pdf-download-combined"
@@ -1490,22 +1687,23 @@ object OrderDetailView:
                                   if out.files.size == 1 then "adm-od-pdf-download-combined"
                                   else "adm-od-pdf-download-print"
                                 case ProductionFileRole.Cut => "adm-od-pdf-download-cut"
-                              button
-                                .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                                .onClick(state.downloadProductionPdf(out.id, f.role))(
-                                  Icons(Icon.Download, 13),
-                                  span(state.i18n.t(dlKey))
-                                )
-                            }*
+                              button(
+                                cls := "mp-btn mp-btn-secondary mp-btn-sm",
+                                onClick.run(state.downloadProductionPdf(out.id, f.role)),
+                                Icons(Icon.Download, 13),
+                                span(state.i18n.t(dlKey))
+                              )
+                            }
                           )
                         else UI.empty
                       ),
-                      out.status match
+                      (out.status match
                         case ProductionOutputStatus.Failed(reason) =>
-                          span(reason).style(Style.fontSize(12.px).color(Palette.roseInk))
+                          span(fontSize := "12px", color := Palette.roseInk, reason)
                         case _ => UI.empty
+                      )
                     )
-                  }*
+                  }
                 )
             )
       }
