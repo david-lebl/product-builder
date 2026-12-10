@@ -214,7 +214,8 @@ All context modules cross-compile to both `.jvm` and `.js` so the static fronten
 
 Structured documentation lives in `docs/` with a master index at **[docs/INDEX.md](docs/INDEX.md)**.
 
-**Backend alternatives** — the same platform with the backend on other stacks lives on `<stack>-backend` branches
-(`kyo-backend` = what `develop` runs, `zio-backend`, …); see [docs/backend-alternatives/](docs/backend-alternatives/README.md)
-for the rules (scope, "done means green", benchmarks with `scripts/backend-bench/`, a `docs/analysis/<stack>-ecosystem-findings.md`
-per stack). Work on an alternative happens on its branch, following that branch's `CLAUDE.md`.
+**Stack alternatives** — the same platform with one layer rewritten on another stack lives on `<stack>-<layer>` branches
+(`kyo-backend` / `kyo-ui` = what `develop` runs, `zio-backend`, `laminar-ui`, …); see
+[docs/stack-alternatives/](docs/stack-alternatives/README.md) for the rules (one layer per alternative, "done means green",
+a comparison per layer, library bugs recorded in `docs/analysis/<ecosystem>-ecosystem-findings.md`). Work on an
+alternative happens on its branch, following that branch's `CLAUDE.md`.

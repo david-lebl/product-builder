@@ -1,14 +1,15 @@
 # Kyo Ecosystem Findings — Bugs, Gaps & Upstream Suggestions
 
 > Gathered while porting the whole backend (≈23k lines, 7 bounded contexts, 2 BFFs, ~100 HTTP routes,
-> PostgreSQL persistence, browser SPAs) from ZIO / Tapir / Magnum / jsoniter to Kyo. See
-> [changelog/2026-11-24-kyo-backend-rewrite.md](../changelog/2026-11-24-kyo-backend-rewrite.md).
-> Purpose: material for upstream issues and PRs to [getkyo/kyo](https://github.com/getkyo/kyo). Counterpart for the
-> ZIO alternative: [zio-ecosystem-findings.md](zio-ecosystem-findings.md); all alternatives:
-> [backend-alternatives/](../backend-alternatives/README.md).
+> PostgreSQL persistence, browser SPAs) from ZIO / Tapir / Magnum / jsoniter to Kyo (see
+> [changelog/2026-11-24-kyo-backend-rewrite.md](../changelog/2026-11-24-kyo-backend-rewrite.md)), while building the
+> UI on Kyo UI, and while porting that UI to Laminar on the `laminar-ui` alternative (#23–#28).
+> Purpose: material for upstream issues and PRs to [getkyo/kyo](https://github.com/getkyo/kyo). Counterparts:
+> [zio-ecosystem-findings.md](zio-ecosystem-findings.md), [laminar-ecosystem-findings.md](laminar-ecosystem-findings.md);
+> all alternatives: [stack-alternatives/](../stack-alternatives/README.md).
 
 **Environment:** Kyo `1.0.0-RC7` (`kyo-core`, `kyo-combinators`, `kyo-schema-json`, `kyo-sql-postgres`,
-`kyo-http`, `kyo-test-runner`, `kyo-pod`, `kyo-ui`), Scala 3.9.0, Scala.js 1.22.0, JDK 25.0.1 (Temurin),
+`kyo-http`, `kyo-test-runner`, `kyo-pod`, `kyo-ui`, `kyo-i18n`), Scala 3.9.0, Scala.js 1.22.0, JDK 25.0.1 (Temurin),
 Mill 1.1.3, macOS arm64, PostgreSQL 17.
 
 Each finding is tagged **Bug** (wrong behaviour), **Footgun** (correct by the rules but easy to get
@@ -42,6 +43,12 @@ Kyo sources.
 | 20 | kyo-kernel | **Bug?** | JMH (`jmh-core`, generators → `asm`, `commons-math3`, `jopt-simple`) is a compile-scope dependency, so it ships in every Kyo app | Low |
 | 21 | kyo-ui | **Bug + Gap** | `maxHeight(Length.Auto)` emits invalid `max-height: auto` (no way to lift a max size); no inset `shadow`; no `dvh` / value fallbacks | Low |
 | 22 | kyo-zio / kernel | **Footgun** | A ZIO value used where a Kyo computation is expected is lifted as a pure value and never runs | High |
+| 23 | kyo-ui | **Footgun** | Every event handler of a page runs on one drain fiber: a handler awaiting I/O freezes the UI | High |
+| 24 | kyo-ui | **Bug** | `select.value(x)` is only an attribute: after a re-render the dropdown snaps back to its first option | Medium |
+| 25 | kyo-ui | **Footgun** | `Style.row` / `column` emit only `flex-direction`, so a media rule can't undo `displayNone` | Low |
+| 26 | kyo-ui | **DX** | Children varargs (`(head +: list)*`, `UI*`) and mixed `render` branches don't type-check | Low |
+| 27 | kyo-i18n | **Gap** | The Fluent parser is `private[kyo]` and lookups need an ambient `I18n.let`: bundles can't be used outside kyo-ui | Low |
+| 28 | kyo-ui | **Gap** | JVM render tests can't see Scala.js-only failures (an ES2015 regex froze a form, all tests green) | Medium |
 
 What worked very well is listed at the end — worth saying upstream too.
 
@@ -296,7 +303,7 @@ itself (`BackofficeUiSpec`).
 ## 22. kyo-zio: a ZIO effect in a Kyo position is lifted, not run — **Footgun** (verified, found with the ZIO alternative)
 
 Found on the `zio-backend` alternative, where the Kyo UI calls ZIO facades through kyo-zio (see
-[backend-alternatives/zio-backend.md](../backend-alternatives/zio-backend.md)). Any Scala value is an
+[stack-alternatives/backend/zio-backend.md](../stack-alternatives/backend/zio-backend.md)). Any Scala value is an
 `A < Any`, so a `zio.ZIO` passed where `Unit < Async` is expected type-checks as a *pure value* of type `ZIO[…]` and
 is never executed:
 
@@ -312,6 +319,74 @@ discarded case, not a lifted value that flows on.
 **Workaround:** wrap every ZIO call in `ZIOs.get`; scan `-Vprint:typer` output for `Kyo.lift[zio.ZIO` /
 `<.lift[zio.ZIO`. **Suggestion:** a compile-time error (or `NotGiven` guard) when lifting a `zio.ZIO` (and other
 known effect types) into `A < S`.
+
+---
+
+## 23. kyo-ui: every event handler runs on one drain fiber — **Footgun** (verified in source)
+
+The DOM backend (`kyo/internal/DomBackend.scala`, kyo-ui 1.0.0-RC7) puts every handler (`onClick`, `onInput`, …)
+into one `Channel[Unit < Async](256)` drained by a **single consumer** fiber, sequentially, to keep events in order.
+A handler that awaits network I/O therefore blocks every later event of the page. Against the HTTP backend, opening
+a product detail page froze the storefront for seconds: `navigate` awaited all preset quotes and price matrices one
+by one, and clicks queued behind it ran all at once afterwards. The in-memory demo and the JVM tests showed nothing.
+**Workaround:** handlers only set state; loads observe it through `mpbuilder.ui.kit.task.Loaders` (one `Scope` per key
+value, superseded loads interrupted). See `docs/troubleshooting.md`.
+**Suggestion:** fork `Async` handlers by default (ordering only matters for the synchronous part), or offer an
+explicit `onClick.fork`, and document the single queue prominently.
+
+---
+
+## 24. kyo-ui: `select.value(x)` doesn't select anything after a re-render — **Bug** (verified in source)
+
+Reactive regions are rendered to HTML and inserted into the DOM. `select.value(x)` only becomes a `value="x"`
+attribute on `<select>`, which browsers ignore; the backend sets the DOM `value` property only on the focused element
+it morphs. After any change that re-renders the region, the dropdown snaps back to its first option (the Backoffice
+Margin Simulator).
+**Workaround:** mark the option instead: `option.value(v).selected(v == current)(label)`.
+**Suggestion:** render `<select value>` as `selected` on the matching option, or set the property after insertion.
+
+---
+
+## 25. kyo-ui `Style.row` / `column` emit only `flex-direction` — **Footgun** (verified in source)
+
+`Style.row` is `FlexDirectionProp(row)` and nothing else (`Style.scala`), so a media rule `Style.row…` cannot undo a
+base `Style.displayNone`: the hamburger menu and the DataTable "Back" button never appeared on mobile.
+**Workaround:** `Style.display(Display.flex).row…` in the media rule.
+**Suggestion:** document it next to `displayNone`, or let `row` / `column` imply `display: flex`.
+
+---
+
+## 26. kyo-ui: children varargs and `render` branches don't type-check — **DX**
+
+`div(...)((head +: list)*)` fails with `Found: List[kyo.UI.Ast.Div] Required: Seq[kyo.UI.Ast.HtmlChildVal]`, because
+prepending widens the element type and the element-to-child conversion only applies to a directly mapped list.
+Passing `children: UI*`, or a `signal.render { … }` whose branches return different element types (`button` vs
+`UI.empty`), fails similarly (`does not conform to upper bound HtmlContent`).
+**Workaround:** `UI.fragment(list*)` and `: UI` ascriptions on the branches.
+**Suggestion:** accept `UI` (or `Seq[UI]`) wherever children go.
+
+---
+
+## 27. kyo-i18n: the Fluent parser is private and lookups need an ambient `I18n.let` — **Gap** (verified in source)
+
+`kyo.internal.FtlParser` is `private[kyo]`, and `I18n.t` returns a Kyo `Signal` bound to the handle installed with
+`I18n.let`. The translation bundles therefore can't be reused outside kyo-ui (from another UI library, or as plain
+`Locale => key => String` functions). The `laminar-ui` alternative wrote its own Fluent-subset parser (about 80
+lines) to keep the same bundles.
+**Suggestion:** a public, pure `Ftl.parse` / `Bundle.format`, with the `Signal` API on top.
+
+---
+
+## 28. kyo-ui JVM render tests can't see Scala.js-only failures — **Gap**
+
+Our UI tests rendered views on the JVM (`ui.*.jvm.test`), which is fast and needs no Node, but runs the JVM's
+`java.util.regex`, collections and timers. A `\p{M}` regex that Scala.js rejects under its default ES2015 target
+froze the Backoffice's *New Customer* form in the browser while every JVM test passed; it was found by hand. The
+`laminar-ui` alternative runs its tests as Scala.js on Node + jsdom, with the bundles' `esVersion`, where this class
+of failure shows up.
+**Suggestion:** a documented way to run kyo-ui views under Scala.js in tests (jsdom), next to the JVM renderer.
+
+---
 
 ## What worked well (worth telling upstream)
 
@@ -335,6 +410,8 @@ known effect types) into `A < S`.
 - [ ] Propose `AtomicRef.update` / `modify` (#10) and documenting `-Wvalue-discard` (#2).
 - [ ] Contribute a "Coming from ZIO" page (#12, #16, #18).
 - [ ] File a kyo-ui issue for `max-height: auto` + missing `Length.None` / inset shadow / `dvh` (#21).
+- [ ] File kyo-ui issues for the single event queue (#23) and `<select>` value (#24), and ask for a public Fluent
+      parser in kyo-i18n (#27).
 - [ ] Measure the Scala.js footprint of derived kyo-schema codecs before reporting anything: after the rewrite the
       production SPA grew +6.4% gzipped (3.05 → 3.25 MB) while the storefront-only calculator shrank −1.2%, which
       points at codec size but is not yet attributed.

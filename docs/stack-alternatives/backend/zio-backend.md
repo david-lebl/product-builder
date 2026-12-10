@@ -6,7 +6,7 @@
 | **Status** | Alternative: complete, all tests green, not merged |
 | **Pull requests** | [#306](https://github.com/david-lebl/product-builder/pull/306) (Kyo → ZIO) and [#307](https://github.com/david-lebl/product-builder/pull/307) (JSON via jsoniter-scala, stacked on #306) |
 | **Changelogs** (on the branch) | `docs/changelog/2026-12-10-backend-to-zio.md`, `docs/changelog/2026-12-10-json-to-jsoniter.md` |
-| **Library findings** | [analysis/zio-ecosystem-findings.md](../analysis/zio-ecosystem-findings.md) (19 entries) |
+| **Library findings** | [analysis/zio-ecosystem-findings.md](../../analysis/zio-ecosystem-findings.md) (19 entries) |
 
 ## What it is
 
@@ -74,7 +74,7 @@ unchanged. The Kyo UI stays and calls the ZIO facades through **kyo-zio** (`ZIOs
 ## Costs and risks
 
 - **Two effect systems in the browser bundles** (Kyo UI + ZIO facades). The kyo-zio bridge is a footgun: a ZIO
-  value in a Kyo position compiles and never runs ([Kyo findings #22](../analysis/kyo-ecosystem-findings.md)).
+  value in a Kyo position compiles and never runs ([Kyo findings #22](../../analysis/kyo-ecosystem-findings.md)).
 - **Two JSON descriptions per type** (jsoniter codec + zio-schema Schema), held together by the two guard tests.
 - **Slower test run** (29 s vs 23 s) and Docker required for the Postgres suites (Testcontainers, as before Kyo).
 

@@ -70,15 +70,19 @@ All UI copy is available in **English and Czech**.
 | Testing | `kyo-test`, Kyo UI JVM render tests, `kyo-pod` throwaway PostgreSQL containers |
 | CI/CD | GitHub Actions → GitHub Pages (static demo) |
 
-### Backend alternatives
+### Stack alternatives
 
-The backend on `develop` is the Kyo one. The same platform with the backend on other stacks lives on
-long-lived `<stack>-backend` branches, compared in **[docs/backend-alternatives/](docs/backend-alternatives/README.md)**:
+`develop` runs Kyo on both sides. The same platform with **one layer rewritten on another stack** lives on long-lived
+`<stack>-<layer>` branches. They are compared, with the library bugs each rewrite found, in
+**[docs/stack-alternatives/](docs/stack-alternatives/README.md)**, so the platform can switch stacks from facts and the
+findings can go back to the open-source libraries.
 
-| Branch | Backend stack | Status |
-|---|---|---|
-| [`kyo-backend`](https://github.com/david-lebl/product-builder/tree/kyo-backend) | Kyo (kyo-http, kyo-sql, kyo-schema, kyo-test) | on `develop` |
-| [`zio-backend`](https://github.com/david-lebl/product-builder/tree/zio-backend) | ZIO 2 (zio-http, Magnum, jsoniter-scala, ZIO Test); Kyo UI via kyo-zio | alternative ([details & benchmarks](docs/backend-alternatives/zio-backend.md)) |
+| Layer | Branch | Stack | Status |
+|---|---|---|---|
+| backend | [`kyo-backend`](https://github.com/david-lebl/product-builder/tree/kyo-backend) | Kyo (kyo-http, kyo-sql, kyo-schema, kyo-test) | on `develop` |
+| backend | [`zio-backend`](https://github.com/david-lebl/product-builder/tree/zio-backend) | ZIO 2 (zio-http, Magnum, jsoniter-scala, ZIO Test); Kyo UI via kyo-zio | alternative ([details & benchmarks](docs/stack-alternatives/backend/zio-backend.md)) |
+| UI | [`kyo-ui`](https://github.com/david-lebl/product-builder/tree/kyo-ui) | Kyo UI (kyo-ui, kyo-i18n), JVM render tests | on `develop` |
+| UI | [`laminar-ui`](https://github.com/david-lebl/product-builder/tree/laminar-ui) | Laminar (Airstream) over the Kyo facades, Node + jsdom tests | alternative ([details & comparison](docs/stack-alternatives/ui/laminar-ui.md)) |
 
 ## Architecture
 
@@ -176,7 +180,7 @@ server flags, and demo logins.
 - **[docs/INDEX.md](docs/INDEX.md)**: master index of all documentation (start here)
 - **[PLAN.md](PLAN.md)**: goals and roadmap status; details in [docs_roadmap/platform_roadmap.md](docs_roadmap/platform_roadmap.md)
 - **[docs/backend-persistence-and-http-api.md](docs/backend-persistence-and-http-api.md)**: persistence, HTTP API and blob storage design
-- **[docs/backend-alternatives/](docs/backend-alternatives/README.md)**: the backend on other stacks (`kyo-backend`, `zio-backend`, …), benchmarks and library findings
+- **[docs/stack-alternatives/](docs/stack-alternatives/README.md)**: the backend and UI on other stacks (`zio-backend`, `laminar-ui`, …), benchmarks, comparisons and library findings
 - **[docs/running-the-platform.md](docs/running-the-platform.md)**: running the server and frontends
 - **[docs/analysis/visual-editor-architecture.md](docs/analysis/visual-editor-architecture.md)**: Design Studio architecture, document model and storefront embedding
 - **[guides/scala_3_modulith_boilerplate.md](guides/scala_3_modulith_boilerplate.md)**: the module and layer conventions

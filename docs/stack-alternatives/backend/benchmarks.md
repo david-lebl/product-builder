@@ -68,7 +68,7 @@ Raw / gzip -9, in MB. The UI is Kyo on every branch; the ZIO branches also link 
   uploads at less than half the speed, and its OpenAPI document is 80× larger.
 - **ZIO with zio-schema JSON** loses 18 % on quotes and 28 % on the catalog: zio-schema-json encodes the
   catalog more slowly. Uploads are 2.4× faster than Kyo once binary parts are declared as
-  `inStream[Chunk[Byte]]` (see [zio-ecosystem-findings.md](../analysis/zio-ecosystem-findings.md) #1).
+  `inStream[Chunk[Byte]]` (see [zio-ecosystem-findings.md](../../analysis/zio-ecosystem-findings.md) #1).
 - **ZIO + jsoniter** closes that gap: catalog throughput doubles (+65 % over Kyo, p99 1.4 ms vs 2.2 ms) and quotes
   are within 2 % of Kyo. It also has the smallest browser bundles except demo-calculator.
 - Build times are a wash. Tests take 6 s longer on ZIO (Testcontainers + ZIO Test start-up).
