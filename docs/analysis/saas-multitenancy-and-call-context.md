@@ -99,7 +99,7 @@ Because every SQL call in the server already funnels through `Database.run` / `D
 - **Sessions & Auth**: Bind `Session` to `TenantId` so tokens from Shop A are rejected on Shop B; distinguish tenant staff from platform operators.
 - **Blob storage**: Prefix keys with `<tenantId>/<key>` in `BlobStorage` and replace `LocalFileBlobStorage` with an S3 / Cloudflare R2 adapter.
 - **`EventBus`**: Tag domain events with `TenantId` so subscribers never cross-fire between tenants.
-- **`Manufacturing`**: Move from in-memory singleton (`ManufacturingSampleWiring`) to PostgreSQL persistence (or tenant-keyed storage).
+- **`Manufacturing`**: Move from in-memory singleton (`ManufacturingMemory`) to PostgreSQL persistence (or tenant-keyed storage).
 - **`AresCompanyRegistry` cache**: Safe to remain global (public Czech registry data).
 - **Dynamic CORS & custom domains**: `ApiHttpServer` currently supports a single `corsOrigin` or `*`. Support multi-tenant custom domains via reverse-proxy same-origin routing (e.g. Caddy on-demand TLS) and/or a dynamic per-tenant CORS allow-list (needed for embedded `MPCalculator` widgets).
 

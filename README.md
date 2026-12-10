@@ -84,7 +84,7 @@ modules/                         Bounded contexts — domain + adapters only
 ├── shared/                      Kernel: opaque IDs, Money, LocalizedString, EventBus, BlobStorage, IdSequence
 ├── catalog|pricing|customers|identity|ordering|artwork|manufacturing|design|notifications/
 │   ├── 01-c-core/               Domain + public API; depends ONLY on shared (JVM + JS)
-│   └── 02-*/                    Adapters: 02-o-db (kyo-sql PostgreSQL + migrations), 02-o-ares, 02-o-pdf, ...
+│   └── 02-*/                    Adapters: 02-o-db (kyo-sql PostgreSQL + migrations), 02-o-memory (in-memory), 02-o-ares, 02-o-pdf, ...
 ├── storefront/                  Customer BFF: 01-c-core facade, 01-i-http-api (/api/v1/storefront, JVM + JS), 02-i-http routes
 ├── backoffice/                  Staff RBAC BFF: 01-c-core facade, 01-i-http-api (/api/v1/admin), 02-i-http routes
 ├── api-kernel/                  Shared transport helpers: error envelope, status mapping, health; kyo-http helpers (JVM)
@@ -98,7 +98,7 @@ ui/                              Kyo UI libraries (JVM + JS) — no entrypoints
 └── http-client/                 HTTP implementations of the facades
 
 apps/                            Composition roots
-├── runtime/                     seed (catalog & pricing bootstrap), wiring (ACL bridges), showcase (in-memory runtime + demo data)
+├── runtime/                     wiring (AppAssembly + ACL bridges), seed (bootstrap data), demo-data, showcase (in-memory runtime)
 ├── server/                      core (HTTP server assembly), prod (ProdMain), dev (MemoryMain, DevPostgresMain)
 └── web/                         demo (storefront + #/admin), backoffice, calculator, studio — one main.js each
 ```

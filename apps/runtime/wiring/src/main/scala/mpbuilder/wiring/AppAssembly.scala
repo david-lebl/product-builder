@@ -73,7 +73,11 @@ object AppAssembly:
       )
       customers <- adapters.customers(bus)
       // Sign-in codes bypass the persistent outbox: plaintext codes are never stored, expired ones never retried.
-      identity      <- adapters.identity(customers, bus, new NotificationOtpDelivery(notificationRenderer, notificationSender))
+      identity <- adapters.identity(
+        customers,
+        bus,
+        new NotificationOtpDelivery(notificationRenderer, notificationSender)
+      )
       artwork       <- adapters.artwork(bus, blobs, storagePolicy)
       design        <- adapters.design(bus, blobs, pdfRenderer)
       ordering      <- adapters.ordering(bus)

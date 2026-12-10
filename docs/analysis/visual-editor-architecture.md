@@ -18,7 +18,7 @@ importantly — the decisions that keep the data model ready for **server sync**
 | `modules/design/02-o-db` | JVM | PostgreSQL `design` schema (`projects`, `assets`, `owner_assets`, `snapshots`, `production_outputs`, `production_output_files`) & `PostgresDesignRepositories` |
 | `modules/design/02-o-pdf` | JVM | Real 3-stage manufacturing PDF renderer (`ProductionPdfRenderer`: Chromium / Pure-JVM → Ghostscript CMYK/ICC → PDFBox spot `/Separation` cut/white layers, OCGs, overprint, press marks & split packaging) |
 | `modules/json` → `DesignCodecs` | JVM + JS | kyo-schema codecs for the document & project envelope (IndexedDB, HTTP, JSONB) |
-| `apps/runtime/showcase` → `InMemoryDesignRepository` | JVM + JS | In-memory adapter + `DesignSampleWiring` |
+| `modules/design/02-o-memory` → `InMemoryDesignRepository` | JVM + JS | In-memory adapter + `DesignMemory` |
 | `ui/studio` | JVM + JS | Kyo UI editor: `EditorController` (state, history, gestures, autosave), views, EN/CS bundles, `EditorTheme.css`. `src/main/scala-js` = browser glue (`BrowserEditor`: pointer/keyboard/drop bridge; `IndexedDbStores`) |
 | `apps/web/studio` | Scala.js app | The Design Studio page (`_site/editor/`), standalone **and** embedded by the storefront in an iframe (`EmbedProtocol`) |
 

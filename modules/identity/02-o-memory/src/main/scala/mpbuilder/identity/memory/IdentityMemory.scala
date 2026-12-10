@@ -10,17 +10,17 @@ import java.time.Instant
 final class InMemoryCredentialRepository(ref: AtomicRef[Map[EmailAddress, PasswordCredential]])
     extends CredentialRepository:
   override def findByEmail(email: EmailAddress): Option[PasswordCredential] < Async = ref.get.map(_.get(email))
-  override def listAll: List[PasswordCredential] < Async = ref.get.map(_.values.toList.sortBy(_.email.value))
+  override def listAll: List[PasswordCredential] < Async          = ref.get.map(_.values.toList.sortBy(_.email.value))
   override def save(credential: PasswordCredential): Unit < Async = ref.update(_ + (credential.email -> credential))
 
 final class InMemoryOtpRepository(ref: AtomicRef[Map[OtpChallengeId, OtpChallenge]]) extends OtpRepository:
   override def findById(id: OtpChallengeId): Option[OtpChallenge] < Async = ref.get.map(_.get(id))
-  override def save(challenge: OtpChallenge): Unit < Async = ref.update(_ + (challenge.id -> challenge))
+  override def save(challenge: OtpChallenge): Unit < Async                = ref.update(_ + (challenge.id -> challenge))
 
 final class InMemorySessionRepository(ref: AtomicRef[Map[SessionToken, StoredSession]]) extends SessionRepository:
   override def findByToken(token: SessionToken): Option[StoredSession] < Async = ref.get.map(_.get(token))
   override def save(session: StoredSession): Unit < Async = ref.update(_ + (session.token -> session))
-  override def revoke(token: SessionToken): Unit < Async =
+  override def revoke(token: SessionToken): Unit < Async  =
     ref.update(_.updatedWith(token)(_.map(_.copy(revoked = true))))
   override def deleteEnded(now: Instant): Int < Async =
     ref.modify { all =>

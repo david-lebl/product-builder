@@ -46,6 +46,7 @@ Brief description of what was accomplished in this session.
 
 | Date | Title | PR | Type |
 |------|-------|----|------|
+| 2026-12-09 | [Per-Context `02-o-memory` Adapters, `demo-data` & One `AppAssembly`](2026-12-09-memory-adapters-app-assembly.md) | refactor/memory-adapters-app-assembly | refactoring |
 | 2026-12-09 | [Module Layout Move (`platform/ · modules/ · ui/ · apps/`)](2026-12-09-module-layout-move.md) | refactor/restructure-module-layout | refactoring |
 | 2026-12-09 | [Module Layout Restructure Analysis](2026-12-09-module-layout-restructure-analysis.md) | refactor/restructure-module-layout | analysis |
 | 2026-12-09 | [Background Manufacturing PDF Queue & Worker (Off Checkout Path)](2026-12-09-design-pdf-background-queue.md) | feat/design-pdf-background-queue | refactoring |

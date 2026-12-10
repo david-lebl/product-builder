@@ -73,7 +73,10 @@ final class MemoryAdapters(
   override def artwork(bus: EventBus, blobs: BlobStorage, policy: ArtworkStoragePolicy): ArtworkService < Async =
     if seedSampleOrders then
       // The demo artworks' files go into the configured store; a store failing at start-up is a defect.
-      SampleArtworks.seedFiles(blobs).orPanic.andThen(ArtworkMemory.service(bus, blobs, policy, SampleArtworks.submissions))
+      SampleArtworks
+        .seedFiles(blobs)
+        .orPanic
+        .andThen(ArtworkMemory.service(bus, blobs, policy, SampleArtworks.submissions))
     else ArtworkMemory.service(bus, blobs, policy)
 
   override def ordering(bus: EventBus): OrderingServices < Async =
@@ -86,7 +89,12 @@ final class MemoryAdapters(
     )
 
   override def manufacturing(bus: EventBus): ManufacturingService < Async =
-    ManufacturingMemory.service(bus, SampleManufacturing.employees, SampleManufacturing.machines, SampleSpeedPolicies.all)
+    ManufacturingMemory.service(
+      bus,
+      SampleManufacturing.employees,
+      SampleManufacturing.machines,
+      SampleSpeedPolicies.all
+    )
 
   override def design(bus: EventBus, blobs: BlobStorage, renderer: PdfRenderer): DesignServices < Async =
     DesignMemory.services(blobs, Some(bus), renderer)

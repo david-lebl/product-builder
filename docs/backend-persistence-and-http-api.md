@@ -23,9 +23,11 @@
                                          │
                      StorefrontFacade & BackofficeFacade (Kyo effects)
                                          │
+                     AppAssembly (apps/runtime/wiring) over one ContextAdapters family
+                                         │
                     context services ── *Repository ports (private[ctx])
-                          ├─ in-memory adapters (apps/runtime/showcase, AtomicRef)
-                          └─ PostgreSQL adapters (modules/<ctx>/02-o-db, kyo-sql)
+                          ├─ in-memory adapters (modules/<ctx>/02-o-memory, AtomicRef) — MemoryAdapters
+                          └─ PostgreSQL adapters (modules/<ctx>/02-o-db, kyo-sql) — PostgresAdapters
 ```
 
 The facades already speak Kyo (`A < (Async & Abort[E])`), so the storefront UI uses `StorefrontFacade` directly
@@ -136,9 +138,9 @@ Demo logins are the same as the static demo (`admin@printshop.cz` / `staff1234`,
 * **Restart-safe IDs.** Facades draw `ord-N`, `art-N`, `line-N`, `ORD-YYYY-N` numbers from the
   `IdSequence` port: in-memory in the static demo, `platform.id_sequence` (starts at 10000) in Postgres.
 * **Secure tokens.** Postgres mode wires a `SecureRandom` token generator (the sample runtime keeps
-  its deterministic demo tokens).
-* **DB seeder.** On an empty database the app seeds the `apps/runtime/showcase` fixtures (catalog, rules,
-  pricelists, agreements, promo codes, cost sheets, customers, delivery settings, demo orders &
+  its deterministic demo tokens, `IdentityMemory`'s `SequentialTokenGenerator`).
+* **DB seeder.** On an empty database the app seeds the `apps/runtime/seed` bootstrap data (catalog, rules,
+  pricelists, agreements, promo codes, cost sheets) and, in dev, the `apps/runtime/demo-data` fixtures (customers, delivery settings, demo orders &
   artwork, demo credentials). Every step is idempotent.
 
 > **Upgrading an existing dev database:** the Kyo rewrite changed both the migration history table
@@ -318,7 +320,7 @@ HOCON) can come later for the whole app. See
 
 * **Effect rows.** Services return `A < Async` (infallible) or `A < (Async & Abort[E])`; in-memory
   adapters (`AtomicRef`) are `Sync`, which widens to `Async`. No `Env`/`Layer` in production wiring —
-  constructors (`XServiceLive.make`, `XSampleWiring.service`, `SampleShowcaseRuntime.make`) wire services
+  constructors (`XServiceLive.make`, `XMemory.service`, `AppAssembly.assemble`, `SampleShowcaseRuntime.make`) wire services
   explicitly; specs may provide services through `Env` (`ShowcaseTestEnv`).
 * **Shared helpers** (`mpbuilder.shared.Effects`): `opt.orFail(e)`, `either.orAbort`, `effect.someOrFail(e)`,
   `.either`, `.orNone`, `.ignore`, `.as(x)`, `ref.update(f)` / `ref.modify(f)`, `Effects.traverse`,
