@@ -39,6 +39,7 @@ jobs:
         if: github.event.action != 'closed'
         uses: VirtusLab/scala-cli-setup@v1
 
+      # Static demo set (in-memory showcase), same as GitHub Pages.
       - name: Build & assemble site
         if: github.event.action != 'closed'
         run: ./scripts/dev.scala site out/site

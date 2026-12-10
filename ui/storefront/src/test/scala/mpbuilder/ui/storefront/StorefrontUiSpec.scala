@@ -95,6 +95,33 @@ class StorefrontUiSpec extends Test[Any]:
       assert(css.substring(footerAt, css.indexOf("}", footerAt)).replace(" ", "").contains("flex-shrink:0"))
     }
 
+    "Admin link is a plain href (`admin/` in production, `#/admin` in the demo) and the client-side note is demo-only" in {
+      withClient { client =>
+        for
+          appI18n <- StorefrontTranslations.init(Language.En)
+          state   <- I18n.let(appI18n.handle)(
+            StorefrontState.init(client, appI18n)(TestFiles.storefront(client), TestFiles.links)
+          )
+          prodUi   <- I18n.let(appI18n.handle)(StorefrontApp.render(state, adminHref = Some("admin/")))
+          prodHtml <- renderHtml(prodUi, appI18n)
+          demoUi   <- I18n.let(appI18n.handle)(
+            StorefrontApp.render(state, adminHref = Some("#/admin"), showDemoNote = true)
+          )
+          demoHtml <- renderHtml(demoUi, appI18n)
+          bareUi   <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
+          bareHtml <- renderHtml(bareUi, appI18n)
+          note     <- I18n.let(appI18n.handle)(appI18n.now("footer-static-note"))
+        yield
+          assert(note.startsWith("Running 100% client-side"))
+          assert(prodHtml.contains("href=\"admin/\""))
+          assert(!prodHtml.contains(note))
+          assert(demoHtml.contains("href=\"#/admin\""))
+          assert(demoHtml.contains(note))
+          assert(!bareHtml.contains("admin/") && !bareHtml.contains("#/admin"))
+        end for
+      }
+    }
+
     "CartDrawer pins checkout CTA in a dedicated footer and CheckoutView renders a sticky mobile dock with expandable summary" in {
       withClient { client =>
         for

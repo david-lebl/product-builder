@@ -4,7 +4,8 @@ import mill.*
 import build.*
 
 /** Cross-compiled (JVM + Scala.js) Kyo UI libraries. No entrypoints and no adapter choice: the `apps/web` bundles
-  * wire them to an in-memory runtime or to the HTTP clients.
+  * build the ports (in-memory showcase or HTTP clients) and call the libraries' browser boot code
+  * (`StorefrontBoot`, `BackofficeBoot`, `CalculatorBoot` in `src/main/scala-js`).
   */
 object `package` extends Module {
 
@@ -88,9 +89,11 @@ object `package` extends Module {
         def moduleDeps = Seq(storefront.jvm, apps.runtime.showcase.jvm)
       }
     }
+    /** + `src/main/scala-js`: `StorefrontBoot` (hash routing, persistence) & the Design Studio iframe opener. */
     object js extends UiJsModule {
       def baseDir = dir
-      def moduleDeps = Seq(configurator.js)
+      def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-js")
+      def moduleDeps = Seq(configurator.js, browser)
     }
   }
 
@@ -104,8 +107,10 @@ object `package` extends Module {
         def moduleDeps = Seq(calculator.jvm, apps.runtime.showcase.jvm)
       }
     }
+    /** + `src/main/scala-js`: `CalculatorBoot`, the body of the widgets' `MPCalculator.mount`. */
     object js extends UiJsModule {
       def baseDir = dir
+      def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-js")
       def moduleDeps = Seq(configurator.js)
     }
   }
@@ -135,10 +140,12 @@ object `package` extends Module {
       }
     }
 
+    /** + `src/main/scala-js`: `BackofficeBoot` (hash routing, persistence, downloads). */
     object js extends UiJsModule {
       def baseDir = dir
+      def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-js")
       def moduleDeps =
-        Seq(shared.js, modules.artwork.`01-c-core`.js, modules.backoffice.`01-c-core`.js, modules.json.js)
+        Seq(shared.js, browser, modules.artwork.`01-c-core`.js, modules.backoffice.`01-c-core`.js, modules.json.js)
       def mvnDeps = kyoUiDeps ++ jsonDeps
     }
   }
