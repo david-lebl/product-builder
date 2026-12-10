@@ -4,8 +4,8 @@
 |---|---|
 | **Branch** | [`kyo-backend`](https://github.com/david-lebl/product-builder/tree/kyo-backend), created from `develop` @ `6024fb4a` (2026-12-10) |
 | **Status** | **The backend on `develop`**: the reference every alternative is compared with |
-| **History** | Rewritten from ZIO / Tapir / Magnum / jsoniter onto Kyo in [#159](https://github.com/david-lebl/product-builder/pull/159) ([changelog](../changelog/2026-11-24-kyo-backend-rewrite.md)) |
-| **Library findings** | [analysis/kyo-ecosystem-findings.md](../analysis/kyo-ecosystem-findings.md) (22 entries) |
+| **History** | Rewritten from ZIO / Tapir / Magnum / jsoniter onto Kyo in [#159](https://github.com/david-lebl/product-builder/pull/159) ([changelog](../../changelog/2026-11-24-kyo-backend-rewrite.md)) |
+| **Library findings** | [analysis/kyo-ecosystem-findings.md](../../analysis/kyo-ecosystem-findings.md) (28 entries) |
 
 ## Stack
 
@@ -19,7 +19,7 @@ Everything is Kyo `1.0.0-RC7`, frontend and backend alike:
 | Persistence | `kyo-sql-postgres`: native PostgreSQL wire driver + pool, own `Migrations` runner |
 | HTTP | `kyo-http`: typed routes, server, generated OpenAPI, JVM client; `fetch` in the browser |
 | Tests | `kyo-test`, `kyo-pod` throwaway PostgreSQL containers |
-| UI | `kyo-ui`, `kyo-i18n` (the facades are Kyo too, so no bridge) |
+| UI | `kyo-ui`, `kyo-i18n` (the facades are Kyo too, so no bridge); other UI stacks: [../ui/](../ui/README.md) |
 
 ## Strengths
 

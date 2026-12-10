@@ -3,7 +3,7 @@
 > Gathered while porting the whole backend (7 bounded contexts, 2 BFFs, ~130 HTTP operations, PostgreSQL
 > persistence, browser SPAs) from Kyo to ZIO-native libraries, and then its JSON from zio-schema to jsoniter-scala.
 > The result lives on the `zio-backend` branch (PRs #306, #307); see
-> [backend-alternatives/zio-backend.md](../backend-alternatives/zio-backend.md). Counterpart of
+> [stack-alternatives/backend/zio-backend.md](../stack-alternatives/backend/zio-backend.md). Counterpart of
 > [kyo-ecosystem-findings.md](kyo-ecosystem-findings.md). Purpose: material for upstream issues and PRs.
 
 **Environment:** ZIO 2.1.27 (+ `zio-streams`), zio-prelude 1.0.0-RC49, zio-schema 1.9.2 (+ `zio-schema-json`,
@@ -133,7 +133,7 @@ field by field.
 
 On the same server, `GET /storefront/catalog` (64 KB JSON, encoded per request) served 23–27 k requests/s with
 zio-schema-json vs 32 k with kyo-schema and 53 k with jsoniter-scala (p99 4.0 ms → 1.4 ms). Quotes (5 KB) went from
-64 k to 77 k requests/s. See [benchmarks](../backend-alternatives/benchmarks.md).
+64 k to 77 k requests/s. See [benchmarks](../stack-alternatives/backend/benchmarks.md).
 
 ## 12. jsoniter-scala: nested types inherit the enclosing config — **Footgun** (verified by a contract test)
 

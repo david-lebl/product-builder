@@ -12,7 +12,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Closed-loop HTTP/1.1 load generator for the backend benchmarks (docs/backend-alternatives/benchmarks.md).
+ * Closed-loop HTTP/1.1 load generator for the backend benchmarks (docs/stack-alternatives/backend/benchmarks.md).
  *
  * <p>Each of {@code concurrency} threads sends the same request back to back for {@code seconds} over a shared,
  * keep-alive JDK {@link HttpClient}. Prints throughput, latency percentiles, non-200 answers and the average body
