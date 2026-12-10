@@ -1725,6 +1725,7 @@ class StorefrontUiSpec extends Test[Any]:
           enHtml  <- renderHtml(appUi, i18n)
           _       <- I18n.let(i18n.handle)(state.setLanguage(Language.Cs))
           csHtml  <- renderHtml(appUi, i18n)
+          _       <- state.settled // the quote for the custom quantity loads in the background
           qStatus <- state.configurator.quoteStatus.get
         yield {
           // Numeric fields are filtered text inputs, not `type="number"`: the configurator re-renders on every
