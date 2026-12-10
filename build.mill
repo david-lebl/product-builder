@@ -82,7 +82,7 @@ val kyoUiDeps = Seq(
 )
 
 // ---------------------------------------------------------------------------
-// Shared Base Traits (used by `backend/**/package.mill` and root UI modules)
+// Shared Base Traits (used by the `package.mill` files of `platform/`, `modules/`, `ui/` and `apps/`)
 // ---------------------------------------------------------------------------
 
 trait BackendJvmModule extends ScalaModule {
@@ -136,7 +136,7 @@ trait BackendJsModule extends SharedJsModule {
   def mvnDeps = backendCoreDeps ++ backendJsExtraDeps
 }
 
-/** JVM-only outbound persistence adapter (`<context>/02-o-db`) built on `backend/platform` (kyo-sql). */
+/** JVM-only outbound persistence adapter (`<context>/02-o-db`) built on `platform` (kyo-sql). */
 trait BackendDbModule extends BackendJvmModule {
   def mvnDeps = backendCoreDeps ++ dbDeps ++ jsonDeps
 
@@ -145,26 +145,26 @@ trait BackendDbModule extends BackendJvmModule {
   }
 }
 
-/** Cross-compiled bounded context core (`<context>/01-c-core`): depends ONLY on `backend.shared`. */
+/** Cross-compiled bounded context core (`<context>/01-c-core`): depends ONLY on `modules.shared`. */
 trait DomainCoreModule extends Module {
   private def dir = moduleDir
   object jvm extends BackendJvmModule {
     def baseDir = dir
-    def moduleDeps = Seq(build.backend.shared.jvm)
+    def moduleDeps = Seq(build.modules.shared.jvm)
     object test extends CoreTests
   }
   object js extends BackendJsModule {
     def baseDir = dir
-    def moduleDeps = Seq(build.backend.shared.js)
+    def moduleDeps = Seq(build.modules.shared.js)
   }
 }
 
 /** Outbound PostgreSQL persistence adapter (`<context>/02-o-db`) wired to its context core and `platform`. */
 trait ContextDbModule(coreJvm: BackendJvmModule, includeSampleInTests: Boolean = true) extends BackendDbModule {
-  def moduleDeps = Seq(coreJvm, build.backend.platform, build.backend.json.jvm)
+  def moduleDeps = Seq(coreJvm, build.platform, build.modules.json.jvm)
   object test extends DbTests {
     def moduleDeps =
-      super.moduleDeps ++ (if (includeSampleInTests) Seq(build.backend.sample.jvm) else Nil) ++ Seq(build.backend.platform.test)
+      super.moduleDeps ++ (if (includeSampleInTests) Seq(build.apps.runtime.showcase.jvm) else Nil) ++ Seq(build.platform.test)
   }
 }
 
@@ -195,170 +195,9 @@ trait UiJsModule extends SharedJsModule {
 }
 
 // ---------------------------------------------------------------------------
-// Backend modules live in `backend/package.mill` (and nested `package.mill`
-// files under `backend/notifications/`, `backend/storefront/`, `backend/backoffice/`).
-// Frontend modules below stay in the root Mill namespace so existing commands
-// (`./mill ui.fastLinkJS`, `./mill ui-core.jvm.test`, etc.) keep their paths.
+// Layout (one `package.mill` per top folder):
+//   platform/  JVM infrastructure wrapping third-party libraries into Kyo APIs
+//   modules/   bounded contexts (`01-c-core`, `02-*` adapters) + the storefront/backoffice BFFs
+//   ui/        cross-compiled Kyo UI libraries (no entrypoints, no adapter choice)
+//   apps/      composition roots: `runtime/` (cross wiring, seeds, showcase), `server/` (JVM), `web/` (Scala.js bundles)
 // ---------------------------------------------------------------------------
-
-/** UI Core — Cross-compiled Kyo UI views, theme, i18n, configurator & storefront.
-  * Compiles to BOTH JVM (SSR / Kyo server-push / tests) and Scala.js (browser SPA).
-  * Depends ONLY on public backend models & StorefrontClient port (never backend.sample).
-  */
-object `ui-core` extends Module {
-  private val dir = rootDir / "modules" / "ui-core"
-
-  object jvm extends UiJvmModule {
-    def baseDir = dir
-    def moduleDeps = Seq(
-      build.backend.shared.jvm,
-      build.backend.catalog.`01-c-core`.jvm,
-      build.backend.pricing.`01-c-core`.jvm,
-      build.backend.customers.`01-c-core`.jvm,
-      build.backend.identity.`01-c-core`.jvm,
-      build.backend.artwork.`01-c-core`.jvm,
-      build.backend.ordering.`01-c-core`.jvm,
-      build.backend.storefront.jvm,
-    )
-    object test extends UiTests {
-      def moduleDeps = Seq(`ui-core`.jvm, build.backend.sample.jvm)
-    }
-  }
-
-  object js extends UiJsModule {
-    def baseDir = dir
-    def moduleDeps = Seq(
-      build.backend.shared.js,
-      build.backend.catalog.`01-c-core`.js,
-      build.backend.pricing.`01-c-core`.js,
-      build.backend.customers.`01-c-core`.js,
-      build.backend.identity.`01-c-core`.js,
-      build.backend.artwork.`01-c-core`.js,
-      build.backend.ordering.`01-c-core`.js,
-      build.backend.storefront.js,
-    )
-  }
-}
-
-/** UI Admin Core — Cross-compiled Kyo UI Backoffice & Order Intake modules.
-  * Depends ONLY on ui-core, public backend APIs & BackofficeClient port (never backend.sample).
-  */
-object `ui-admin-core` extends Module {
-  private val dir = rootDir / "modules" / "ui-admin-core"
-
-  object jvm extends UiJvmModule {
-    def baseDir = dir
-    def moduleDeps = Seq(`ui-core`.jvm, build.backend.artwork.`01-c-core`.jvm, build.backend.backoffice.jvm, build.backend.json.jvm)
-    def mvnDeps = kyoUiDeps ++ jsonDeps
-    object test extends UiTests {
-      def moduleDeps = Seq(`ui-admin-core`.jvm, build.backend.sample.jvm)
-    }
-  }
-
-  object js extends UiJsModule {
-    def baseDir = dir
-    def moduleDeps = Seq(`ui-core`.js, build.backend.artwork.`01-c-core`.js, build.backend.backoffice.js, build.backend.json.js)
-    def mvnDeps = kyoUiDeps ++ jsonDeps
-  }
-}
-
-/** UI Editor Core — Cross-compiled Kyo UI Visual Editor (design studio) library.
-  * Shared sources are pure (JVM-testable); `src/main/scala-js` holds browser glue.
-  */
-object `ui-editor-core` extends Module {
-  private val dir = rootDir / "modules" / "ui-editor-core"
-
-  object jvm extends UiJvmModule {
-    def baseDir = dir
-    def moduleDeps = Seq(`ui-core`.jvm, build.backend.design.`01-c-core`.jvm, build.backend.json.jvm)
-    def mvnDeps = kyoUiDeps ++ jsonDeps
-    object test extends UiTests {
-      def moduleDeps = Seq(`ui-editor-core`.jvm)
-    }
-  }
-
-  object js extends UiJsModule {
-    def baseDir = dir
-    def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-js")
-    def moduleDeps = Seq(`ui-core`.js, build.backend.design.`01-c-core`.js, build.backend.json.js)
-    def mvnDeps = kyoUiDeps ++ jsonDeps
-  }
-}
-
-/** UI — Static Scala.js Unified Demo SPA (Storefront + #/admin Backoffice). */
-object ui extends UiJsModule {
-  def baseDir = rootDir / "modules" / "ui"
-  def scalaJSUseMainModuleInitializer = true
-  def moduleDeps = Seq(
-    `ui-core`.js,
-    `ui-admin-core`.js,
-    `ui-http-client`.js,
-    `ui-browser`,
-    build.backend.sample.js,
-    build.backend.customers.`02-o-ares`.js,
-  )
-}
-
-/** UI Browser — browser glue (DOM, localStorage, drag & drop) shared by the Scala.js SPAs. */
-object `ui-browser` extends UiJsModule {
-  def baseDir = rootDir / "modules" / "ui-browser"
-  def moduleDeps = Seq(`ui-core`.js)
-}
-
-/** UI Admin — Standalone Scala.js Backoffice SPA powered by Kyo UI + backend.sample. */
-object `ui-admin` extends UiJsModule {
-  def baseDir = rootDir / "modules" / "ui-admin"
-  def scalaJSUseMainModuleInitializer = true
-  def moduleDeps = Seq(
-    `ui-admin-core`.js,
-    `ui-http-client`.js,
-    `ui-browser`,
-    build.backend.sample.js,
-    build.backend.customers.`02-o-ares`.js,
-  )
-}
-
-/** UI Editor — Design Studio page (Kyo UI, Scala.js app) deployed to `_site/editor/`. */
-object `ui-editor` extends UiJsModule {
-  def baseDir = rootDir / "modules" / "ui-editor"
-  def scalaJSUseMainModuleInitializer = true
-  def moduleDeps = Seq(`ui-editor-core`.js, `ui-http-client`.js)
-}
-
-/** UI Calculator — Standalone Embeddable Price Calculator (Kyo UI, Scala.js lib). */
-object `ui-calculator` extends UiJsModule {
-  def baseDir = rootDir / "modules" / "ui-calculator"
-  def scalaJSUseMainModuleInitializer = false
-  def moduleDeps = Seq(`ui-core`.js, `ui-http-client`.js, build.backend.sample.js)
-}
-
-/** UI HTTP Client — Cross-compiled HTTP adapters implementing `StorefrontFacade` / `BackofficeFacade`. */
-object `ui-http-client` extends Module {
-  private val dir = rootDir / "modules" / "ui-http-client"
-
-  /** JVM transport: kyo-http client (used by the E2E tests against the live server); unit tests of the upload transport. */
-  object jvm extends UiJvmModule {
-    def baseDir = dir
-    def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-jvm")
-    def moduleDeps = Seq(
-      build.backend.storefront.`01-i-http-api`.jvm,
-      build.backend.backoffice.`01-i-http-api`.jvm,
-      `ui-core`.jvm,
-      `ui-admin-core`.jvm,
-    )
-    def mvnDeps = kyoUiDeps ++ httpDeps
-    object test extends UiTests
-  }
-
-  /** Browser transport: `window.fetch` (JSON) and `XMLHttpRequest` (binary uploads with progress). */
-  object js extends UiJsModule {
-    def baseDir = dir
-    def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-js")
-    def moduleDeps = Seq(
-      build.backend.storefront.`01-i-http-api`.js,
-      build.backend.backoffice.`01-i-http-api`.js,
-      `ui-core`.js,
-      `ui-admin-core`.js,
-    )
-  }
-}

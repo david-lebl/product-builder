@@ -25,9 +25,9 @@ The two models are not mutually exclusive: launching on **Model A** validates st
 
 ### Why `Env[CallContext]` belongs in the pending type
 
-Passing `tenantId` and `actor` as explicit method parameters pollutes every facade, service, and repository signature. Today the codebase already duplicates `OrderActor` (`backend/ordering`) and `CustomerActor` (`backend/customers`) with `= *.System` defaults (making it easy to accidentally attribute a user action to `System`), and repeats `token: SessionToken` across ~60 `BackofficeFacade` methods.
+Passing `tenantId` and `actor` as explicit method parameters pollutes every facade, service, and repository signature. Today the codebase already duplicates `OrderActor` (`modules/ordering`) and `CustomerActor` (`modules/customers`) with `= *.System` defaults (making it easy to accidentally attribute a user action to `System`), and repeats `token: SessionToken` across ~60 `BackofficeFacade` methods.
 
-A single shared `CallContext` in `backend/shared` solves tenant scoping, RBAC, and audit attribution together:
+A single shared `CallContext` in `modules/shared` solves tenant scoping, RBAC, and audit attribution together:
 
 ```scala
 enum Actor:
@@ -56,7 +56,7 @@ type AppIO[+A] = A < (Async & Env[CallContext])
 
 1. **Unforgeable audit trails**: `OrderServiceLive` and `CustomerServiceLive` read `actor` from `Env[CallContext]` instead of accepting defaulted `OrderActor.System` / `CustomerActor.System` parameters. Background workers and webhooks explicitly run inside `Env.run(CallContext(tenantId, Actor.System("payment-webhook")))`.
 2. **Centralized RBAC & ownership**: The HTTP edge resolves `Host` → `TenantId` and optional `Authorization: Bearer` → `Actor` once, then runs `Env.run(ctx)`. Facade methods drop the repetitive `token: SessionToken` parameter and use small helpers (`requireRole(StaffRole.Manager)`, `requireCustomerOwner(order.customerId)`) that apply equally to blob downloads and draft deletions.
-3. **Static demo compatibility**: The GitHub Pages in-memory demo wraps facade calls with `Env.run(CallContext(TenantId.Default, currentActor))` at the UI adapter boundary — `modules/ui-core` and `modules/ui-admin-core` remain untouched.
+3. **Static demo compatibility**: The GitHub Pages in-memory demo wraps facade calls with `Env.run(CallContext(TenantId.Default, currentActor))` at the UI adapter boundary — `ui/core` and `ui/backoffice` remain untouched.
 
 ### Guardrails
 
@@ -69,13 +69,13 @@ type AppIO[+A] = A < (Async & Env[CallContext])
 
 Currently each repository method in `02-o-db` opens its own `Database.tx(...)`, so multi-context workflows in `StorefrontFacade` (e.g. placing an order + redeeming a promo code + attaching artwork + recording payment) commit in separate transactions.
 
-Storing an optional active transaction handle in a `kyo.Local` inside `backend/platform`'s `Database` lets facades wrap multi-context operations in a `TransactionManager.transactional { ... }` block while keeping `01-c-core` signatures completely free of `DB` / `SqlException`.
+Storing an optional active transaction handle in a `kyo.Local` inside `platform`'s `Database` lets facades wrap multi-context operations in a `TransactionManager.transactional { ... }` block while keeping `01-c-core` signatures completely free of `DB` / `SqlException`.
 
 ---
 
 ## 3. PostgreSQL Isolation & DB-Level Audit
 
-Because every SQL call in the server already funnels through `Database.run` / `Database.tx` / `Database.attempt` (`backend/platform/src/main/scala/mpbuilder/platform/db/Database.scala`):
+Because every SQL call in the server already funnels through `Database.run` / `Database.tx` / `Database.attempt` (`platform/src/main/scala/mpbuilder/platform/db/Database.scala`):
 
 1. **Session-local variables per transaction**:
    - `SET LOCAL app.tenant_id = $tenantId` — enforced by PostgreSQL **Row-Level Security (RLS)** on every tenant-owned table so a missing `WHERE tenant_id = ...` clause cannot leak cross-tenant data.
@@ -95,7 +95,7 @@ Because every SQL call in the server already funnels through `Database.run` / `D
 - **Provisioning**: Create tenant → seed starter catalog/rules/pricelists (generalizing `AppRuntime.seedIfEmpty` per tenant) → create initial `Admin` staff account.
 - **Storefront branding endpoint**: `/api/v1/storefront/tenant` so one SPA bundle renders each print shop's branding.
 
-### Tenant-scoping existing singletons (`backend/app/AppRuntime.scala`)
+### Tenant-scoping existing singletons (`apps/server/prod/AppRuntime.scala`)
 - **Sessions & Auth**: Bind `Session` to `TenantId` so tokens from Shop A are rejected on Shop B; distinguish tenant staff from platform operators.
 - **Blob storage**: Prefix keys with `<tenantId>/<key>` in `BlobStorage` and replace `LocalFileBlobStorage` with an S3 / Cloudflare R2 adapter.
 - **`EventBus`**: Tag domain events with `TenantId` so subscribers never cross-fire between tenants.
@@ -104,8 +104,8 @@ Because every SQL call in the server already funnels through `Database.run` / `D
 - **Dynamic CORS & custom domains**: `ApiHttpServer` currently supports a single `corsOrigin` or `*`. Support multi-tenant custom domains via reverse-proxy same-origin routing (e.g. Caddy on-demand TLS) and/or a dynamic per-tenant CORS allow-list (needed for embedded `MPCalculator` widgets).
 
 ### Production & SaaS operational layers
-- **Security hardening**: Argon2/bcrypt password hashing (replacing salted SHA-256), ownership/role checks on blob downloads and draft deletion, per-tenant rate limiting, typed transport errors in `modules/ui-http-client`.
-- **Per-tenant transactional email**: `backend/notifications` + `MailClient` (SMTP) already deliver order and OTP emails; for SaaS, add per-tenant sender/reply-to settings, branded templates, and `tenant_id` on the notification outbox.
+- **Security hardening**: Argon2/bcrypt password hashing (replacing salted SHA-256), ownership/role checks on blob downloads and draft deletion, per-tenant rate limiting, typed transport errors in `ui/http-client`.
+- **Per-tenant transactional email**: `modules/notifications` + `MailClient` (SMTP) already deliver order and OTP emails; for SaaS, add per-tenant sender/reply-to settings, branded templates, and `tenant_id` on the notification outbox.
 - **Payments (two flows)**:
   1. *Shop → Customer*: per-tenant payment provider credentials (Stripe Connect / GoPay / Comgate / bank transfer) + webhooks.
   2. *Platform → Shop*: subscription billing + plan quotas (orders, storage, Design Studio / PDF add-ons).

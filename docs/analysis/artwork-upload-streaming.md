@@ -191,7 +191,7 @@ them.
             onProgress: (Long, Long) => Unit < Sync): HttpTransport.Response < Async   // interrupt ⇒ xhr.abort()
   ```
   JS: XHR; JVM (tests): kyo-http client with a `Stream` body.
-- Facades get `beginUpload` + `sendUpload(handle, progress)`; the static demo (`backend.sample`, no server) implements
+- Facades get `beginUpload` + `sendUpload(handle, progress)`; the static demo (`apps.runtime.showcase`, no server) implements
   `sendUpload` by `file.arrayBuffer()` → `InMemoryBlobStorage.putStream` and reports progress from
   `FileReader.onprogress` (real, just fast).
 - UI state (`ConfiguratorState`, `CartLineArtwork`, `AccountView`, `OrderDetailView`): per drop zone a

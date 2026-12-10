@@ -1,9 +1,9 @@
 # Visual Editor (Design Studio) — Architecture & Integration Analysis
 
-> Status: **Phases 1–4 implemented** (editor, document model, local & PostgreSQL persistence, session-unified server sync, background used-photo upload with SHA-256 dedup, checkout snapshots, multi-RIP manufacturing PDF pipeline in `backend/design/02-o-pdf` & Backoffice UI).
+> Status: **Phases 1–4 implemented** (editor, document model, local & PostgreSQL persistence, session-unified server sync, background used-photo upload with SHA-256 dedup, checkout snapshots, multi-RIP manufacturing PDF pipeline in `modules/design/02-o-pdf` & Backoffice UI).
 
 The Design Studio lets customers design business cards, flyers, posters, postcards, wall/desk calendars and photo
-books in the browser. It replaces the pre-Kyo Laminar PoC (`modules/ui/.../visualeditor`, removed in `1e4383e`),
+books in the browser. It replaces the pre-Kyo Laminar PoC (`apps/web/demo/.../visualeditor`, removed in `1e4383e`),
 which stored pixel coordinates, inlined photos as data URLs in IndexedDB sessions, hard-coded calendar day labels
 as locked text fields and had no link to print geometry. This document describes the redesign and — most
 importantly — the decisions that keep the data model ready for **server sync** and **print PDF generation**.
@@ -14,15 +14,15 @@ importantly — the decisions that keep the data model ready for **server sync**
 
 | Module | Platform | Contents |
 |---|---|---|
-| `backend/design/01-c-core` | JVM + JS | Bounded context **design**: document model, pure editing ops, geometry, templates, calendar math, clipart, font catalog, preflight, **SVG renderer**, `DesignService`, `DesignProductionService`, multi-RIP `ProductionProfiles`, `PdfRenderer` port + `StubPdfRenderer` |
-| `backend/design/02-o-db` | JVM | PostgreSQL `design` schema (`projects`, `assets`, `owner_assets`, `snapshots`, `production_outputs`, `production_output_files`) & `PostgresDesignRepositories` |
-| `backend/design/02-o-pdf` | JVM | Real 3-stage manufacturing PDF renderer (`ProductionPdfRenderer`: Chromium / Pure-JVM → Ghostscript CMYK/ICC → PDFBox spot `/Separation` cut/white layers, OCGs, overprint, press marks & split packaging) |
-| `backend/json` → `DesignCodecs` | JVM + JS | kyo-schema codecs for the document & project envelope (IndexedDB, HTTP, JSONB) |
-| `backend/sample` → `InMemoryDesignRepository` | JVM + JS | In-memory adapter + `DesignSampleWiring` |
-| `modules/ui-editor-core` | JVM + JS | Kyo UI editor: `EditorController` (state, history, gestures, autosave), views, EN/CS bundles, `EditorTheme.css`. `src/main/scala-js` = browser glue (`BrowserEditor`: pointer/keyboard/drop bridge; `IndexedDbStores`) |
-| `modules/ui-editor` | Scala.js app | The Design Studio page (`_site/editor/`), standalone **and** embedded by the storefront in an iframe (`EmbedProtocol`) |
+| `modules/design/01-c-core` | JVM + JS | Bounded context **design**: document model, pure editing ops, geometry, templates, calendar math, clipart, font catalog, preflight, **SVG renderer**, `DesignService`, `DesignProductionService`, multi-RIP `ProductionProfiles`, `PdfRenderer` port + `StubPdfRenderer` |
+| `modules/design/02-o-db` | JVM | PostgreSQL `design` schema (`projects`, `assets`, `owner_assets`, `snapshots`, `production_outputs`, `production_output_files`) & `PostgresDesignRepositories` |
+| `modules/design/02-o-pdf` | JVM | Real 3-stage manufacturing PDF renderer (`ProductionPdfRenderer`: Chromium / Pure-JVM → Ghostscript CMYK/ICC → PDFBox spot `/Separation` cut/white layers, OCGs, overprint, press marks & split packaging) |
+| `modules/json` → `DesignCodecs` | JVM + JS | kyo-schema codecs for the document & project envelope (IndexedDB, HTTP, JSONB) |
+| `apps/runtime/showcase` → `InMemoryDesignRepository` | JVM + JS | In-memory adapter + `DesignSampleWiring` |
+| `ui/studio` | JVM + JS | Kyo UI editor: `EditorController` (state, history, gestures, autosave), views, EN/CS bundles, `EditorTheme.css`. `src/main/scala-js` = browser glue (`BrowserEditor`: pointer/keyboard/drop bridge; `IndexedDbStores`) |
+| `apps/web/studio` | Scala.js app | The Design Studio page (`_site/editor/`), standalone **and** embedded by the storefront in an iframe (`EmbedProtocol`) |
 
-`backend/shared` gained the cross-context id `DesignId`.
+`modules/shared` gained the cross-context id `DesignId`.
 
 ### 1.1 Why an iframe and not a lazily loaded chunk (measured)
 
@@ -37,12 +37,12 @@ The requirement was: the editor must not grow the storefront, calculator or back
 
 The calculator and backoffice bundles do not reference the editor at all.
 
-### 1.2 Embed contract (`modules/ui-editor/.../EmbedProtocol.scala`)
+### 1.2 Embed contract (`apps/web/studio/.../EmbedProtocol.scala`)
 
 * Host → editor: query string of `editor/index.html` — `embed=1&v=1&lang&theme&category&component&title&w&h&pages&design&customer`.
 * Editor → host: `postMessage` (same origin only) `mpbuilder.editor.close` and
   `mpbuilder.editor.complete { design: { id, name, proofDataUrl, minimumDpi, bleedMm, pageCount, trimWidthMm, trimHeightMm, issues } }`.
-* The storefront (`modules/ui/Main.openDesignStudio`) attaches the result via
+* The storefront (`apps/web/demo/Main.openDesignStudio`) attaches the result via
   `ConfiguratorController.attachDesignArtwork` → the existing draft-artwork upload, so the cart, order intake and
   staff artwork review work unchanged. The configurator shows "Design online" / "Edit design" per printable component.
 
@@ -140,7 +140,7 @@ storage keys (`AssetStorage.Uploaded`), exact revision (`DesignProject.revision`
 
 ---
 
-## 4. Editor architecture (`modules/ui-editor-core`)
+## 4. Editor architecture (`ui/studio`)
 
 * `EditorController` — all state as `SignalRef`s (document, page, selection, zoom, history, save status …) and every
   action as a pure `DesignOps` transformation committed via `commit(f, coalesce)`; JVM-tested.
@@ -223,11 +223,11 @@ checks still apply). `DesignSubmitted` is published on the `EventBus` for that j
 
 ## 7. Testing
 
-* `backend/design/01-c-core` — 25 tests: colours, boxes, rotated hit-testing, resize/rotate/snap geometry, image
+* `modules/design/01-c-core` — 25 tests: colours, boxes, rotated hit-testing, resize/rotate/snap geometry, image
   placement & DPI, calendar grids/ISO weeks/Czech holidays, every template valid in EN/CS, ops, layouts, preflight,
   SVG output, service revisions/ownership/claim/freeze.
-* `backend/json` — `DesignCodecsSpec`: lossless round-trips, forward-compatible decoding, rejection of bad data.
-* `modules/ui-editor-core` — `EditorUiSpec`: EN/CS rendering without missing keys, product launch + autosave,
+* `modules/json` — `DesignCodecsSpec`: lossless round-trips, forward-compatible decoding, rejection of bad data.
+* `ui/studio` — `EditorUiSpec`: EN/CS rendering without missing keys, product launch + autosave,
   coalesced undo/redo, pointer gestures, photo drop targeting, review/complete hand-off, reopen, stylesheet.
 * Browser smoke tests (headless Chrome, manual): template → drag → resize, photo drop into calendar cover with DPI
   badge, storefront "Design online" → confirm → artwork attached.

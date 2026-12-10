@@ -43,7 +43,7 @@ A natural person's DIČ cannot be resolved (ARES cannot be searched by DIČ, and
 | `NotFound` | no such company in the registry | 404 |
 | `RegistryUnavailable` | ARES error, timeout (5 s) or network failure | 503 |
 
-**ARES mapping** (`backend/customers/02-o-ares`, `GET https://ares.gov.cz/ekonomicke-subjekty-v-be/rest/ekonomicke-subjekty/{ico}`):
+**ARES mapping** (`modules/customers/02-o-ares`, `GET https://ares.gov.cz/ekonomicke-subjekty-v-be/rest/ekonomicke-subjekty/{ico}`):
 `obchodniJmeno` → legal name (whitespace collapsed); `dic` → VAT id; `datumZaniku` present → inactive;
 `sidlo` → address: street = `nazevUlice` (or `nazevCastiObce` / `nazevObce` for villages without streets) +
 `cisloDomovni[/cisloOrientacni + cisloOrientacniPismeno]`, city = `nazevObce` (Prague keeps its district:
@@ -63,7 +63,7 @@ A natural person's DIČ cannot be resolved (ARES cannot be searched by DIČ, and
 
 | Runtime | Registry |
 |---|---|
-| API server (`backend/app`) | Production (`ProdMain`) always uses `CompanyRegistry.cached(AresCompanyRegistry())`; dev entrypoints read `COMPANY_REGISTRY=ares` (default) or `sample` (offline fixtures) |
+| API server (`apps/server/prod`) | Production (`ProdMain`) always uses `CompanyRegistry.cached(AresCompanyRegistry())`; dev entrypoints read `COMPANY_REGISTRY=ares` (default) or `sample` (offline fixtures) |
 | `SampleShowcaseRuntime.make` (tests, default) | `SampleCompanyRegistry.registry` — the demo B2B accounts plus a few registry-only "prospects" (e.g. `28991125` Atelier Nova s.r.o., `11009918` dissolved) |
 | Static browser demo (GitHub Pages) | demo fixtures first, then the real ARES via `window.fetch` (`CompanyRegistry.orElse`) |
 
@@ -72,7 +72,7 @@ collide with real ones.
 
 ## 3. User experience
 
-Shared component `CompanyLookup` (`modules/ui-core`, DOM-free): an IČO input with a *Load from ARES* / *Načíst z ARES*
+Shared component `CompanyLookup` (`ui/core`, DOM-free): an IČO input with a *Load from ARES* / *Načíst z ARES*
 button and a status line.
 
 - Typing a **complete, valid** IČO (8 digits) or legal-entity DIČ (`CZ` + 8 digits) starts the lookup by itself; the

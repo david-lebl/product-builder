@@ -13,7 +13,7 @@ enough that people need to see something happening.
 - `prefers-reduced-motion`: the sweep animation stops and the bar shows as a static, semi-transparent strip.
 - It appears only in HTTP mode (`window.__API_BASE_URL__` set). The in-memory demo makes no network calls, so it never shows the bar.
 
-**Wiring.** `NetworkActivity` (`modules/ui-core/.../components/NetworkActivity.scala`) is a DOM-free
+**Wiring.** `NetworkActivity` (`ui/core/.../components/NetworkActivity.scala`) is a DOM-free
 `Signal[Int]` counter. `HttpTransport.tracked(transport, activity)` wraps every exchange in `activity.track`. The
 counter goes down in a `Sync.ensure` finalizer, so failed, aborted and interrupted requests are released too.
 `HttpClients.activity` is the page-wide tracker used by every client built with the default transport. File
@@ -24,7 +24,7 @@ byte-level progress in the drop zone. The hosts
 
 ## Skeleton placeholders
 
-`LoadingIndicators` (`modules/ui-core/.../components/LoadingIndicators.scala`) renders placeholder blocks shaped
+`LoadingIndicators` (`ui/core/.../components/LoadingIndicators.scala`) renders placeholder blocks shaped
 like the content they replace, so the layout doesn't jump when the data arrives:
 
 | Where | Loading state | Skeleton |

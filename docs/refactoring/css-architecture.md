@@ -16,7 +16,7 @@ The UI's `index.html` file serves as a nearly-empty SPA entry point, but current
 
 ### File
 
-`modules/ui/src/main/resources/index.html` — 4,875 lines total, CSS lines 7–4,868.
+`apps/web/demo/src/main/resources/index.html` — 4,875 lines total, CSS lines 7–4,868.
 
 ### CSS Custom Properties (Today)
 
@@ -85,7 +85,7 @@ The success and error colors each have **three slightly different values** used 
 Split the monolithic stylesheet into 12 purposeful files:
 
 ```
-modules/ui/src/main/resources/
+apps/web/demo/src/main/resources/
 ├── index.html               (HTML shell only — no <style>)
 ├── tokens.css               ← NEW: design tokens (colors, spacing, z-index, etc.)
 ├── reset.css                ← NEW: global reset + base element styles

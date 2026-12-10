@@ -33,15 +33,17 @@ enum DbAction:
 
 final case class AppSpec(
     id: String,
-    module: String,
+    module: String, // Mill module path, e.g. `apps.web.demo` (sources in `apps/web/demo/`)
     subPath: String,
     urls: Int => Seq[(String, String)],
 ):
+  private def segments: os.RelPath = os.RelPath(module.replace('.', '/'))
+
   def resourcesDir(root: os.Path): os.Path =
-    root / "modules" / module / "src" / "main" / "resources"
+    root / segments / "src" / "main" / "resources"
 
   def linkedDir(root: os.Path, mode: LinkMode): os.Path =
-    root / "out" / module / s"${mode.task}.dest"
+    root / "out" / segments / s"${mode.task}.dest"
 
   def linkedJs(root: os.Path, mode: LinkMode): os.Path =
     linkedDir(root, mode) / "main.js"
@@ -52,7 +54,7 @@ final case class AppSpec(
 object AppSpec:
   val ui = AppSpec(
     id = "ui",
-    module = "ui",
+    module = "apps.web.demo",
     subPath = "",
     urls = port =>
       Seq(
@@ -62,19 +64,19 @@ object AppSpec:
   )
   val admin = AppSpec(
     id = "admin",
-    module = "ui-admin",
+    module = "apps.web.backoffice",
     subPath = "admin",
     urls = port => Seq("Backoffice (standalone)" -> s"http://localhost:$port/admin/"),
   )
   val calculator = AppSpec(
     id = "calculator",
-    module = "ui-calculator",
+    module = "apps.web.calculator",
     subPath = "calculator",
     urls = port => Seq("Price Calculator" -> s"http://localhost:$port/calculator/"),
   )
   val editor = AppSpec(
     id = "editor",
-    module = "ui-editor",
+    module = "apps.web.studio",
     subPath = "editor",
     urls = port => Seq("Design Studio" -> s"http://localhost:$port/editor/"),
   )
@@ -168,7 +170,7 @@ object DevRunner:
       |  ./scripts/dev.scala backend-db --no-seed
       |  ./scripts/dev.scala db reset
       |  ./scripts/dev.scala site
-      |  ./scripts/dev.scala test backend.sample.jvm.test
+      |  ./scripts/dev.scala test apps.runtime.showcase.jvm.test
       |  ./scripts/dev.scala format --check
       |""".stripMargin
 
@@ -372,7 +374,7 @@ object DevRunner:
   private def millJoinedTargets(targets: Seq[String]): Seq[String] =
     targets.flatMap(t => Seq("+", t)).drop(1)
 
-  private val BackendPrepTargets    = Seq("backend.app-dev.runClasspath", "backend.app-dev.forkArgs")
+  private val BackendPrepTargets    = Seq("apps.server.dev.runClasspath", "apps.server.dev.forkArgs")
   private val MemoryMainClass       = "mpbuilder.app.dev.MemoryMain"
   private val DevPostgresMainClass  = "mpbuilder.app.dev.DevPostgresMain"
 
@@ -458,8 +460,8 @@ object DevRunner:
       case _                                 => raw
 
   private def backendJvmCommand(root: os.Path, storage: Storage, cfg: Config): (Seq[String], Map[String, String]) =
-    val cpJson   = ujson.read(os.read(root / "out" / "backend" / "app-dev" / "runClasspath.json"))
-    val forkJson = ujson.read(os.read(root / "out" / "backend" / "app-dev" / "forkArgs.json"))
+    val cpJson   = ujson.read(os.read(root / "out" / "apps" / "server" / "dev" / "runClasspath.json"))
+    val forkJson = ujson.read(os.read(root / "out" / "apps" / "server" / "dev" / "forkArgs.json"))
 
     val classpath = cpJson("value").arr.map(v => resolveMillPathRef(v.str)).mkString(java.io.File.pathSeparator)
     val forkArgs  = forkJson("value").arr.map(_.str).toSeq

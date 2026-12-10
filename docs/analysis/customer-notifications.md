@@ -45,11 +45,11 @@ So notifications become their own context with the usual layout:
 
 | Module | Role |
 |---|---|
-| `backend/notifications/01-c-core` (JVM + JS) | notification model, typed message content, EN/CS templates (subject, text, HTML), the outbox service, ports `EmailSender` and `NotificationRepository` |
-| `backend/notifications/02-i-events` (JVM + JS) | **inbound** adapter: subscribes to ordering & artwork events and turns them into notifications (the ACL — the only place that knows both sides) |
-| `backend/notifications/02-o-db` (JVM) | PostgreSQL outbox (`notifications.notifications`) |
-| `backend/notifications/02-o-smtp` (JVM) | real delivery over SMTP (Jakarta Mail / Angus) |
-| `backend/sample` | in-memory outbox, recording sender, wiring into `SampleShowcaseRuntime` |
+| `modules/notifications/01-c-core` (JVM + JS) | notification model, typed message content, EN/CS templates (subject, text, HTML), the outbox service, ports `EmailSender` and `NotificationRepository` |
+| `modules/notifications/02-i-events` (JVM + JS) | **inbound** adapter: subscribes to ordering & artwork events and turns them into notifications (the ACL — the only place that knows both sides) |
+| `modules/notifications/02-o-db` (JVM) | PostgreSQL outbox (`notifications.notifications`) |
+| `modules/notifications/02-o-smtp` (JVM) | real delivery over SMTP (Jakarta Mail / Angus) |
+| `apps/runtime/showcase` | in-memory outbox, recording sender, wiring into `SampleShowcaseRuntime` |
 
 The core depends only on `shared` — like every other core it does not know orders or artwork exist.
 

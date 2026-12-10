@@ -13,7 +13,7 @@ production while managing catalog, pricing, customers and store settings. The pl
 
 ## Guiding Decisions
 
-1. **Cross-compiled modular monolith.** Each bounded context (`catalog`, `pricing`, `customers`, `identity`, `ordering`, `artwork`, `manufacturing`) has a `01-c-core` that depends only on `backend/shared` and compiles to JVM and Scala.js. See [guides/scala_3_modulith_boilerplate.md](guides/scala_3_modulith_boilerplate.md).
+1. **Cross-compiled modular monolith.** Each bounded context (`catalog`, `pricing`, `customers`, `identity`, `ordering`, `artwork`, `manufacturing`) has a `01-c-core` that depends only on `modules/shared` and compiles to JVM and Scala.js. See [guides/scala_3_modulith_boilerplate.md](guides/scala_3_modulith_boilerplate.md).
 2. **Rules and pricing as data.** Compatibility rules and pricing rules are ADTs interpreted by engines, so new products need data, not code.
 3. **Validated domain types.** Opaque types with ZIO Prelude `Validation` smart constructors; errors accumulate rather than short-circuit; `Money` is never a `Double`.
 4. **Transport-agnostic UI.** Kyo UI views talk to the `StorefrontClient` / `BackofficeClient` ports; the same views run in-memory or over HTTP.
@@ -30,7 +30,7 @@ production while managing catalog, pricing, customers and store settings. The pl
 | 3 | PostgreSQL persistence: Magnum + Flyway, schema per context, DB seeder, in-memory ⇄ Postgres contract tests | ✅ Done |
 | 4 | HTTP API per BFF (Tapir + ZIO HTTP, OpenAPI), `--storage=memory\|postgres` server, HTTP clients & frontend mode switch | ✅ Done |
 | 5.1 | Artwork blob storage (`BlobStorage` port, local filesystem adapter, SHA-256), download endpoint | ✅ Done |
-| 5.2 | Visual editor (Design Studio) in isolated `modules/ui-editor` (mm/pt model, templates, calendars, die-cut/auto-contour, SVG renderer, IndexedDB) | ✅ Done |
+| 5.2 | Visual editor (Design Studio) in isolated `apps/web/studio` (mm/pt model, templates, calendars, die-cut/auto-contour, SVG renderer, IndexedDB) | ✅ Done |
 | 6 | Cloud staging & hardening (Docker/reverse proxy, Argon2, blob/draft auth, typed HTTP errors) | ⏭ Next |
 | 7 | `Env[CallContext]` (unified `Actor`, RBAC, DB audit, tracing) & ambient cross-context transactions | 🗓 Planned |
 | 8+ | SaaS multi-tenancy (`tenants` context, Postgres RLS, white-labeling, billing), Design Studio sync & PDF/X-4 engine, Manufacturing persistence & UI, S3/R2, payment & courier integrations | 🗓 Later |

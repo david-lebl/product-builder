@@ -46,6 +46,8 @@ Brief description of what was accomplished in this session.
 
 | Date | Title | PR | Type |
 |------|-------|----|------|
+| 2026-12-09 | [Module Layout Move (`platform/ · modules/ · ui/ · apps/`)](2026-12-09-module-layout-move.md) | refactor/restructure-module-layout | refactoring |
+| 2026-12-09 | [Module Layout Restructure Analysis](2026-12-09-module-layout-restructure-analysis.md) | refactor/restructure-module-layout | analysis |
 | 2026-12-09 | [Background Manufacturing PDF Queue & Worker (Off Checkout Path)](2026-12-09-design-pdf-background-queue.md) | feat/design-pdf-background-queue | refactoring |
 | 2026-12-09 | [Manufacturing-Ready PDF Generator (Phase 2: Chromium → Ghostscript → PDFBox)](2026-12-09-design-pdf-generator-phase2.md) | feat/design-pdf-phase2-renderer | feature |
 | 2026-12-08 | [Design Studio Persistence, Background Asset Sync & Multi-RIP Manufacturing PDF Core (Part 1)](2026-12-08-design-manufacturing-pdf-core.md) | feat/design-print-pdf-core | feature |

@@ -425,7 +425,7 @@ val allProducts: List[ShowcaseProduct] = List(
 
 ### 6.2 CatalogGroup UI Updates (if new group added)
 
-**File**: `modules/ui/src/main/scala/mpbuilder/ui/productcatalog/ProductCatalogApp.scala`
+**File**: `apps/web/demo/src/main/scala/mpbuilder/ui/productcatalog/ProductCatalogApp.scala`
 
 If a new `CatalogGroup` variant was added:
 
@@ -499,7 +499,7 @@ The visual editor is the most significant area requiring manual updates. Several
 
 ### 8.1 Editor Bridge — Product Type Inference
 
-**File**: `modules/ui/src/main/scala/mpbuilder/ui/visualeditor/EditorBridge.scala`
+**File**: `apps/web/demo/src/main/scala/mpbuilder/ui/visualeditor/EditorBridge.scala`
 
 The `inferVisualProductType` method maps category IDs to visual product types:
 
@@ -517,7 +517,7 @@ private def inferVisualProductType(config: ProductConfiguration): Option[VisualP
 
 ### 8.2 Product Overlays
 
-**File**: `modules/ui/src/main/scala/mpbuilder/ui/visualeditor/overlays/ProductOverlay.scala`
+**File**: `apps/web/demo/src/main/scala/mpbuilder/ui/visualeditor/overlays/ProductOverlay.scala`
 
 Visual overlays render non-interactive decorations on the canvas (wire binding, roll-up stand, frame border). The matching is done by `categoryId` string contains:
 
@@ -541,7 +541,7 @@ else emptyMod
 
 ### 8.3 Visual Product Types & Formats
 
-**File**: `modules/ui/src/main/scala/mpbuilder/ui/visualeditor/EditorModel.scala`
+**File**: `apps/web/demo/src/main/scala/mpbuilder/ui/visualeditor/EditorModel.scala`
 
 If adding a specialized visual product type:
 
@@ -591,7 +591,7 @@ The canvas scales these dimensions to pixel coordinates automatically. **No chan
 
 ### 9.1 Automatic Support
 
-The Catalog Editor (`modules/ui/src/main/scala/mpbuilder/ui/catalog/`) is fully data-driven and supports:
+The Catalog Editor (`apps/web/demo/src/main/scala/mpbuilder/ui/catalog/`) is fully data-driven and supports:
 
 - Adding/editing/removing categories via `CategoryEditorView`
 - Adding/editing/removing materials via `MaterialEditorView`

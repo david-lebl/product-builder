@@ -36,7 +36,7 @@ chmod +x scripts/dev.scala
 
 ### 1. Frontend Alone (Static In-Memory Mode)
 
-Builds all four Scala.js apps (`ui`, `ui-admin`, `ui-calculator`, `ui-editor`) with `fastLinkJS` and serves them directly (zero-copy) from `modules/<module>/src/main/resources/` and `out/<module>/fastLinkJS.dest/` on port `3000`:
+Builds all four Scala.js apps (`apps.web.demo`, `apps.web.backoffice`, `apps.web.calculator`, `apps.web.studio`) with `fastLinkJS` and serves them directly (zero-copy) from `apps/web/<app>/src/main/resources/` and `out/apps/web/<app>/fastLinkJS.dest/` on port `3000`:
 
 ```bash
 ./scripts/dev.scala frontend

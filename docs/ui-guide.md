@@ -15,13 +15,13 @@ This guide explains how to build, run, and test the Product Builder locally. The
 From the project root directory, run:
 
 ```bash
-mill ui.fastLinkJS
+mill apps.web.demo.fastLinkJS
 ```
 
 This will:
 - Compile the domain model for Scala.js
 - Compile the UI code to JavaScript
-- Generate `main.js` in `out/ui/fastLinkJS.dest/`
+- Generate `main.js` in `out/apps/web/demo/fastLinkJS.dest/`
 
 The first build may take a while as it downloads dependencies.
 
@@ -31,9 +31,9 @@ Copy the compiled files to a distribution directory:
 
 ```bash
 mkdir -p dist
-cp modules/ui/src/main/resources/index.html dist/
-cp modules/ui/src/main/resources/*.css dist/
-cp out/ui/fastLinkJS.dest/main.js dist/
+cp apps/web/demo/src/main/resources/index.html dist/
+cp apps/web/demo/src/main/resources/*.css dist/
+cp out/apps/web/demo/fastLinkJS.dest/main.js dist/
 ```
 
 ### 3. Serve the UI
@@ -57,12 +57,12 @@ For faster development iterations:
 
 1. Build with Mill:
    ```bash
-   mill ui.fastLinkJS
+   mill apps.web.demo.fastLinkJS
    ```
 
 2. Copy the new `main.js` to `dist/`:
    ```bash
-   cp out/ui/fastLinkJS.dest/main.js dist/
+   cp out/apps/web/demo/fastLinkJS.dest/main.js dist/
    ```
 
 3. Refresh your browser to see changes.
@@ -70,12 +70,12 @@ For faster development iterations:
 ## Production Build
 
 ```bash
-mill ui.fullLinkJS
+mill apps.web.demo.fullLinkJS
 
 mkdir -p dist
-cp modules/ui/src/main/resources/index.html dist/
-cp modules/ui/src/main/resources/*.css dist/
-cp out/ui/fullLinkJS.dest/main.js dist/
+cp apps/web/demo/src/main/resources/index.html dist/
+cp apps/web/demo/src/main/resources/*.css dist/
+cp out/apps/web/demo/fullLinkJS.dest/main.js dist/
 ```
 
 ## Testing
@@ -211,7 +211,7 @@ When working with this codebase through an MCP server (e.g., GitHub Copilot Codi
 ### Code Navigation
 
 - **Domain model is in `modules/domain/`** — Cross-compiled for JVM and JS. All domain logic is pure (no IO effects).
-- **UI is in `modules/ui/`** — Scala.js only. Uses Laminar for reactive rendering.
+- **UI is in `apps/web/demo/`** — Scala.js only. Uses Laminar for reactive rendering.
 - **Visual editor model is in `CalendarModel.scala`** — Contains all types: `VisualProductType`, `ProductFormat`, `CanvasElement` ADT, `CalendarTemplate`, `CalendarPage`, `CalendarState`.
 - **No tests for UI module** — Verify UI changes by compiling with `mill ui.compile`.
 
@@ -226,7 +226,7 @@ When working with this codebase through an MCP server (e.g., GitHub Copilot Codi
 
 Since there are no UI tests, verify UI changes by:
 1. Running `mill ui.compile` to check for compilation errors
-2. Building the JS with `mill ui.fastLinkJS`
+2. Building the JS with `mill apps.web.demo.fastLinkJS`
 3. Copying `main.js` to `dist/` and opening in a browser
 4. Taking screenshots for review
 

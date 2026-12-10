@@ -1,0 +1,11 @@
+package build.apps
+
+import mill.*
+import build.*
+
+/** Composition roots — the ONLY place that picks adapters:
+  *   - `runtime/` cross-compiled wiring, seed data & the in-memory showcase runtime
+  *   - `server/`  JVM API servers (shared assembly, production, local development)
+  *   - `web/`     Scala.js bundles (one module = one `main.js`)
+  */
+object `package` extends Module

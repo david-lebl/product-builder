@@ -1,0 +1,63 @@
+package build.modules.backoffice
+
+import mill.*
+import build.*
+
+/** Backoffice / Admin BFF & Order Intake Orchestration Facade (depends ONLY on public context APIs). */
+object `package` extends Module {
+
+  /** `01-c-core`: the backoffice facade (trait, models & `BackofficeFacadeLive`) over the context services. */
+  object `01-c-core` extends Module {
+    private def dir = moduleDir
+
+    object jvm extends BackendJvmModule {
+      def baseDir = dir
+      def moduleDeps = Seq(
+        modules.shared.jvm,
+        modules.catalog.`01-c-core`.jvm,
+        modules.pricing.`01-c-core`.jvm,
+        modules.customers.`01-c-core`.jvm,
+        modules.identity.`01-c-core`.jvm,
+        modules.ordering.`01-c-core`.jvm,
+        modules.artwork.`01-c-core`.jvm,
+        modules.design.`01-c-core`.jvm,
+      )
+      object test extends CoreTests
+    }
+
+    object js extends BackendJsModule {
+      def baseDir = dir
+      def moduleDeps = Seq(
+        modules.shared.js,
+        modules.catalog.`01-c-core`.js,
+        modules.pricing.`01-c-core`.js,
+        modules.customers.`01-c-core`.js,
+        modules.identity.`01-c-core`.js,
+        modules.ordering.`01-c-core`.js,
+        modules.artwork.`01-c-core`.js,
+        modules.design.`01-c-core`.js,
+      )
+    }
+  }
+
+  /** `01-i-http-api`: wire DTOs, schemas & URL paths of the backoffice HTTP API (JVM + JS). */
+  object `01-i-http-api` extends Module {
+    private def apiDir = moduleDir
+    object jvm extends BackendJvmModule {
+      def baseDir = apiDir
+      def moduleDeps = Seq(modules.`api-kernel`.jvm, `01-c-core`.jvm)
+      def mvnDeps = backendCoreDeps ++ jsonDeps
+    }
+    object js extends BackendJsModule {
+      def baseDir = apiDir
+      def moduleDeps = Seq(modules.`api-kernel`.js, `01-c-core`.js)
+      def mvnDeps = backendCoreDeps ++ backendJsExtraDeps ++ jsonDeps
+    }
+  }
+
+  /** `02-i-http`: inbound kyo-http routes binding the API to the facade (JVM). */
+  object `02-i-http` extends BackendJvmModule {
+    def moduleDeps = Seq(`01-i-http-api`.jvm)
+    def mvnDeps = backendCoreDeps ++ jsonDeps ++ httpDeps
+  }
+}
