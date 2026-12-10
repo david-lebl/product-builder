@@ -50,7 +50,6 @@ object `package` extends Module {
     object jvm extends BackendJvmModule {
       def baseDir = dir
       def moduleDeps = Seq(`01-c-api`.jvm)
-      object test extends CoreTests
     }
 
     object js extends BackendJsModule {

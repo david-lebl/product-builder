@@ -1,8 +1,10 @@
 # Module Layout Restructure — `platform/` · `modules/` · `ui/` · `apps/`
 
-Status: **in progress** — measured 2026-12-09 on `refactor/restructure-module-layout` @ `f20f22a7`; PR 1 (mechanical
-move), `BackofficeClient` deletion, the `ui-core` split, the entrypoint split (one web bundle per app × mode,
-measured 2026-12-10 in §2) and PR 5 (`02-o-memory`, `demo-data`, `AppAssembly`) done. Follows up [storefront-js-bundle-size.md](storefront-js-bundle-size.md) (its PR 2 & PR 3 are folded in here).
+Status: **done (PRs 1–6)** — measured 2026-12-09 on `refactor/restructure-module-layout` @ `f20f22a7`; all six PRs of
+§10 are implemented (mechanical move, `BackofficeClient` deletion, `ui-core` split, one web bundle per app × mode —
+measured 2026-12-10 in §2 —, `02-o-memory` / `demo-data` / `AppAssembly`, and the BFF `01-c-api` split + `verifyDeps`
+guard, 2026-12-10). Deviations from the plan are listed in §10.1; §9.1 (codec footprint) is the next iteration.
+Follows up [storefront-js-bundle-size.md](storefront-js-bundle-size.md) (its PR 2 & PR 3 are folded in here).
 
 ### Decisions (2026-12-09)
 
@@ -157,7 +159,7 @@ apps/                             composition roots — the ONLY place that pick
     studio/                       Design Studio page, same bundle on both sites                         (was ui-editor)
 ```
 
-### Dependency rules (enforced by the module graph)
+### Dependency rules (enforced by the module graph and `./mill verifyDeps`)
 
 ```mermaid
 graph TD
@@ -170,7 +172,6 @@ graph TD
     LIVE["bff/01-c-core<br/>*FacadeLive"] --> API
     WIRE_API["bff/01-i-http-api"] --> API
     ROUTES["bff/02-i-http"] --> WIRE_API
-    ROUTES --> LIVE
   end
   DB --> PLAT[platform]
   subgraph ui
@@ -204,19 +205,27 @@ graph TD
 ```
 
 1. `modules/<ctx>/01-c-core` → `modules/shared` only (unchanged).
-2. `modules/<ctx>/02-*` → its own core (+ `platform` for JVM adapters, + `json` for JSONB). Never another context.
-3. `modules/<bff>/01-c-api` → domain cores (models only, by convention). `01-c-core` (`*Live`) → `01-c-api`.
+2. `modules/<ctx>/02-*` → its own core (+ `platform` for JVM adapters, + `json` for JSONB). Never another context's
+   adapters. The one cross-context exception is explicit: `notifications/02-i-events` (the `EventBus` ACL) reads the
+   `ordering` and `artwork` cores' events (`crossContextAdapterDeps` in `build.mill`).
+3. `modules/<bff>/01-c-api` → domain cores (models only, by convention). `01-c-core` (`*Live`) → `01-c-api`. Only
+   `apps/*` may depend on a BFF `01-c-core`; `02-i-http` binds routes to the trait and gets the `*Live` instance from
+   the server.
 4. `ui/*` → `ui/*`, `modules/<bff>/01-c-api`, domain cores, `json` where a client-side codec is needed (studio).
    **Never** `*Live`, `02-o-memory`, `02-o-db`, `apps/*`. `ui/http-client` is the only `ui` module that sees
    `01-i-http-api`.
-5. `apps/web/{storefront,backoffice,calculator}` → `ui/*` + `ui/http-client` + `ui/browser`. **No** `apps/runtime`.
+5. `apps/web/{storefront,backoffice,calculator,studio}` → `ui/*` + `ui/http-client` + `ui/browser`. **No** `apps/runtime`.
 6. `apps/web/demo*` → `ui/*` + `ui/browser` + `apps/runtime/showcase`. **No** `ui/http-client`.
 7. `apps/server/*` → `modules/**` + `platform` + `apps/runtime/{wiring,seed}`; only `server/dev` may see
    `demo-data` / `showcase`. This replaces today's "`backend.app` MUST NOT depend on `backend.sample`" comment.
 
-Rules 5 and 6 are what the bundle numbers in §2 depend on. With the graph shaped this way they are compile errors,
-not review comments. A small Mill check (e.g. a `verifyDeps` task asserting `transitiveModuleDeps` of each
-`apps.web.*` module) can guard rules 4–7 in CI.
+Plus: `ui/kit` depends on nothing in `modules/` (it is domain-free).
+
+Rules 5 and 6 are what the bundle numbers in §2 depend on. With the graph shaped this way most violations are compile
+errors, not review comments. The rest are guarded by `./mill verifyDeps` (root `build.mill`, first step of the CI
+`build` job): it walks every main module's transitive `moduleDeps` / `compileModuleDeps` / `runModuleDeps` (test
+modules are exempt) and fails with the offending path, e.g.
+`[5: production web bundles never depend on apps.runtime.*] apps.web.storefront → apps.runtime.showcase.js`.
 
 ## 5. Module-by-Module Moves
 
@@ -398,16 +407,43 @@ Each step keeps `./mill __.compile __.test` green and EN/CS complete.
 
 | PR | Scope | Bundle effect | Risk |
 |---|---|---|---|
-| 1 | **Mechanical move** to `platform/ modules/ ui/ apps/`: `git mv`, new `package.mill` files, `dev.scala` / Docker / CI / CLAUDE.md / skills paths. No code changes. | none | low (large diff, but only renames) |
+| 1 | **Mechanical move** to `platform/ modules/ ui/ apps/`: `git mv`, new `package.mill` files, `dev.scala` / Docker / CI / CLAUDE.md / skills paths. No code changes — **done** (PR "move modules (1/6)") | none | low (large diff, but only renames) |
 | 2 | **Entrypoint split**: `apps/web/{demo,demo-calculator,storefront,backoffice,calculator,studio}`, boot code moved into `ui/*`, remove every `apiBaseUrl match`, same-origin default, `site` / `site-prod`, `Dockerfile.web`, drop the `/admin/` demo — **done** (stacked PR "one web bundle per app × mode (4/6)", measured in §2) | **all of §2** | medium (deploy pipeline) |
 | 3 | **Delete `BackofficeClient`**, make `ui/http-client` independent of the apps — **done** | none (–560 lines) | low |
 | 4 | **Split `ui-core`** into `kit / shared / configurator / storefront / calculator`, split `AppTheme` and `Translations` — **done** (stacked PR "split ui/core (3/6)") | none (compile time, graph) | medium (CSS & i18n keys) |
 | 5 | **Backend runtime**: `02-o-memory` per context, `demo-data`, `AppAssembly`, merge capacity bridges, move facade specs. **Done** (`refactor/memory-adapters-app-assembly`, see [changelog](../changelog/2026-12-09-memory-adapters-app-assembly.md)) | none on prod; small on the demo | medium |
-| 6 | **BFF contract split** (`01-c-api` / `01-c-core`) + `verifyDeps` CI check | none; enforces rules 4–7 | low |
+| 6 | **BFF contract split** (`01-c-api` / `01-c-core`) + `verifyDeps` CI check — **done** (`refactor/bff-api-split-dep-guard`, see [changelog](../changelog/2026-12-10-bff-api-split-dep-guard.md)) | none (storefront `fullLinkJS` unchanged); enforces rules 1–7 | low |
 | 7 | **Codec footprint** investigation (§9.1) | likely the largest remaining win | unknown |
 
 PR 2 can also land *before* PR 1 under today's names (`ui-storefront`, etc.) if the size win is wanted first. It
 is a self-contained change. Doing the move first avoids renaming the new modules twice.
+
+### 10.1 As landed — deviations from the plan
+
+- **Order and stacking.** The PRs landed as one stack: move (1/6) → `BackofficeClient` (2/6) → `ui-core` split (3/6)
+  → web bundles per mode (4/6) → `02-o-memory` / `AppAssembly` (5/6) → BFF split + guard (6/6). Table row numbers
+  above are the plan's, not the stack's. PR 5 was first written in parallel on top of PR 1 and then joined the stack
+  by merging PR 4's branch into it (no history rewrite).
+- **`ui/e2e`** is a JVM test module (`ui.e2e.test`) that did not exist in the plan's tree: it holds the
+  storefront → backoffice flows and the EN/CS bundle-completeness / single-owner check over one
+  `SampleShowcaseRuntime`. Its main module is empty, so the guard treats it as a `ui.*` module with no deps beyond `ui/*`.
+- **`scripts/dev.scala site-prod`**, not `site --prod`: `--prod` already meant `fullLinkJS` (§6).
+- **`/env-config.js` survives** in `Dockerfile.web`: same-origin production apps no longer need it, but the Design
+  Studio uses it to find the API at all (the same bundle runs local-only on GitHub Pages), and it remains the
+  override for a cross-origin API.
+- **Contract specs see fixtures.** `02-o-db` test modules depend on `apps.runtime.seed` (catalog, pricing) or
+  `apps.runtime.demo-data` (customers, ordering, artwork) through `ContextDbModule.contractFixtures`, since their specs
+  round-trip the real sample records. Test modules are exempt from rules 1–7.
+- **`02-i-http` does not depend on `*Live`** (the diagram used to draw `ROUTES --> LIVE`): routes take the facade
+  trait, and `apps/server` passes the `*Live` built by `AppAssembly`.
+- **Facade factories moved to the implementation**: `StorefrontFacade.make` / `BackofficeFacade.make` became
+  `StorefrontFacadeLive.make` / `BackofficeFacadeLive.make` in `01-c-core`, so the `01-c-api` companion is gone and
+  nothing outside `apps/` can construct a facade.
+- **No BFF unit tests to move.** The facade specs are full-graph composition tests and stay in
+  `apps/runtime/showcase` (PR 5); the BFF `01-c-core` modules have no test module.
+- **The guard covers more than rules 4–7**: also rule 1 (context cores), rule 2 (adapters, with the
+  `02-i-events` exception), rule 3 (BFF `01-c-api` / `01-c-core` consumers), "only `ui/http-client` sees
+  `01-i-http-api`", `ui/kit` domain-free, and `apps.web.studio` under rule 5.
 
 ## 11. Considered & Rejected
 
