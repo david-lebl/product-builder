@@ -1,6 +1,6 @@
 # 2026-12-10 — Backend Alternatives: `kyo-backend` & `zio-backend`
 
-**PR:** N/A (branch `docs/backend-alternatives`)
+**PR:** [#308](https://github.com/david-lebl/product-builder/pull/308)
 **Author:** Claude (agent)
 **Type:** docs
 
