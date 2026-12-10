@@ -4,14 +4,16 @@ import kyo.*
 import mpbuilder.artwork.ArtworkService
 import mpbuilder.backoffice.BackofficeFacade
 import mpbuilder.catalog.CatalogService
-import mpbuilder.catalog.sample.CatalogSampleWiring
+import mpbuilder.catalog.memory.CatalogMemory
+import mpbuilder.catalog.sample.{SampleCatalog, SampleRules}
 import mpbuilder.customers.CustomerService
 import mpbuilder.identity.IdentityService
-import mpbuilder.identity.sample.InMemoryOtpInbox
+import mpbuilder.identity.memory.InMemoryOtpInbox
 import mpbuilder.manufacturing.ManufacturingService
 import mpbuilder.ordering.{CartService, CheckoutOptionsService, OrderService}
 import mpbuilder.pricing.{DynamicPricingContext, PricingService}
-import mpbuilder.pricing.sample.PricingSampleWiring
+import mpbuilder.pricing.memory.PricingMemory
+import mpbuilder.pricing.sample.{SampleAgreements, SampleCostSheets, SamplePricelist, SamplePromoCodes}
 import mpbuilder.shared.*
 import mpbuilder.storefront.StorefrontFacade
 
@@ -43,9 +45,18 @@ object ShowcaseTestEnv:
   ): TypeMap[CatalogService & PricingService] < Sync =
     for
       bus     <- EventBus.init
-      pricing <- PricingSampleWiring.service(bus, useSheetCzk, capacityContext)
-      catalog <- CatalogSampleWiring.service()
+      pricing <- PricingMemory.service(
+        bus,
+        capacityContext,
+        pricelists = SamplePricelist.defaultPricelists(useSheetCzk).values.toList,
+        agreements = SampleAgreements.all,
+        promoCodes = SamplePromoCodes.all,
+        costSheets = List(SampleCostSheets.costSheetUsd, SampleCostSheets.costSheetCzk)
+      )
+      catalog <- sampleCatalog
     yield TypeMap(catalog, pricing)
+
+  private def sampleCatalog: CatalogService < Sync = CatalogMemory.service(SampleCatalog.catalog, SampleRules.ruleset)
 
   extension [A, S](v: A < S)
     /** Runs `v` under a controlled clock pinned to `instant` (replaces ZIO's `TestClock.setTime`). */
@@ -68,4 +79,4 @@ object ShowcaseTestEnv:
 
   extension [A, S](v: A < (Env[CatalogService] & S))
     def provideCatalog(using Frame): A < (S & Sync) =
-      CatalogSampleWiring.service().map(c => Env.run(c)(v))
+      sampleCatalog.map(c => Env.run(c)(v))

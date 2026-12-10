@@ -201,10 +201,6 @@ private[pricing] final class PostgresCostSheetRepository(db: Database) extends C
             ON CONFLICT (currency) DO UPDATE SET doc = EXCLUDED.doc, updated_at = now()""".execute
     ).unit
 
-/** Adapter turning any `DynamicPricingContext` supplier into the `private[pricing]` capacity port. */
-private[pricing] final class FetchShopCapacityPort(fetch: => DynamicPricingContext < Async) extends ShopCapacityPort:
-  override def currentPricingContext: DynamicPricingContext < Async = fetch
-
 /** PostgreSQL-backed pricing repositories. */
 private[pricing] final case class PricingRepositories(
     pricelists: PostgresPricelistRepository,
@@ -243,7 +239,7 @@ object PricingDb:
       agreements,
       r.promoCodes,
       costSheets,
-      new FetchShopCapacityPort(capacity),
+      ShopCapacityPort.fetching(capacity),
       eventBus
     )
 

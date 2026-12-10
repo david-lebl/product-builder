@@ -5,7 +5,6 @@ import core.*
 import db.IdentityDb
 import mpbuilder.customers.CustomerService
 import mpbuilder.identity.adapters.{CustomerServiceLookupAdapter, NotificationOtpDelivery}
-import mpbuilder.notifications.{NotificationRenderer, NotificationSender}
 import mpbuilder.platform.db.Database
 import mpbuilder.shared.*
 import kyo.*
@@ -13,7 +12,7 @@ import kyo.*
 import java.security.SecureRandom
 import java.util.{Base64, UUID}
 
-/** Cryptographically secure token generator for real deployments (sample runtime uses sequential demo tokens). */
+/** Cryptographically secure token generator for real deployments (in-memory runtimes use sequential demo tokens). */
 private[identity] final class SecureTokenGenerator extends TokenGenerator:
   private val random = new SecureRandom()
 
@@ -35,15 +34,14 @@ private[identity] final class SecureTokenGenerator extends TokenGenerator:
 
 object IdentityWiring:
 
-  /** `IdentityService` on PostgreSQL, bridged to `CustomerService` for IČO / DIČ / e-mail OTP lookups and
-    * delivering OTP codes directly via [[NotificationOtpDelivery]] (bypassing the persistent outbox).
+  /** `IdentityService` on PostgreSQL with secure random tokens, bridged to `CustomerService` for IČO / DIČ / e-mail
+    * OTP lookups and delivering OTP codes through `otpDelivery` (bypassing the persistent outbox).
     */
   def postgres(
       db: Database,
       customers: CustomerService,
       eventBus: EventBus,
-      renderer: NotificationRenderer,
-      sender: NotificationSender
+      otpDelivery: NotificationOtpDelivery
   ): IdentityService =
     val repos = IdentityDb.repositories(db)
     IdentityCoreLayers.make(
@@ -51,7 +49,7 @@ object IdentityWiring:
       repos.otps,
       repos.sessions,
       new CustomerServiceLookupAdapter(customers),
-      new NotificationOtpDelivery(renderer, sender),
+      otpDelivery,
       new SecureTokenGenerator,
       eventBus
     )

@@ -4,7 +4,7 @@ package db
 import core.*
 import kyo.*
 import kyo.test.*
-import mpbuilder.design.sample.DesignSampleWiring
+import mpbuilder.design.memory.DesignMemory
 import mpbuilder.platform.PostgresTestSupport
 import mpbuilder.shared.*
 
@@ -12,13 +12,13 @@ import java.time.Instant
 
 class DesignRepositoryContractSpec extends Test[Any]:
 
-  private type FreshRepos = DesignSampleWiring.Repositories < (Async & Scope & Abort[Throwable])
+  private type FreshRepos = DesignMemory.Repositories < (Async & Scope & Abort[Throwable])
 
-  private def inMemory: FreshRepos = DesignSampleWiring.makeRepositories
+  private def inMemory: FreshRepos = DesignMemory.repositories
 
   private def postgres: FreshRepos =
     PostgresTestSupport.database(List(DesignDb.migrations)).map { db =>
-      DesignSampleWiring.Repositories(
+      DesignMemory.Repositories(
         projects = DesignDb.projectRepository(db),
         assets = DesignDb.assetRepository(db),
         snapshots = DesignDb.snapshotRepository(db),

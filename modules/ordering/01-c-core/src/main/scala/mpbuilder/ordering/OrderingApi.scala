@@ -800,3 +800,6 @@ trait OrderService:
       note: Option[String],
       actor: OrderActor
   ): OrderView < (Async & Abort[OrderError])
+
+/** The three ordering services built over one adapter family (in-memory or PostgreSQL). */
+final case class OrderingServices(carts: CartService, checkoutOptions: CheckoutOptionsService, orders: OrderService)

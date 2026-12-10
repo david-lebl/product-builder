@@ -1,7 +1,7 @@
 package mpbuilder.calculator
 
 import kyo.*
-import mpbuilder.identity.sample.InMemoryOtpInbox
+import mpbuilder.identity.memory.InMemoryOtpInbox
 import mpbuilder.sample.SampleShowcaseRuntime
 import mpbuilder.shared.{CategoryId, Currency, Language}
 import mpbuilder.storefront.StorefrontFacade

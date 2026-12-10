@@ -2,7 +2,8 @@ package mpbuilder.ordering
 package db
 
 import core.*
-import mpbuilder.ordering.sample.*
+import mpbuilder.ordering.demo.{SampleDeliveryCatalog, SampleSeedOrders}
+import mpbuilder.ordering.memory.OrderingMemory
 import mpbuilder.platform.PostgresTestSupport
 import mpbuilder.shared.*
 import kyo.*
@@ -18,12 +19,10 @@ class OrderingRepositoryContractSpec extends Test[Any]:
 
   private def inMemory: Fresh =
     for
-      carts  <- OrderingSampleWiring.cartRepository
-      orders <- OrderingSampleWiring.orderRepository(Nil)
-      p      <- AtomicRef.init(List.empty[ShopPickupLocation])
-      c      <- AtomicRef.init(Map.empty[Currency, List[CourierServiceOption]])
-      a      <- AtomicRef.init(Map.empty[Currency, BankAccountConfig])
-    yield Repos(carts, orders, new InMemoryDeliveryCatalogRepository(p, c, a))
+      carts    <- OrderingMemory.cartRepository
+      orders   <- OrderingMemory.orderRepository()
+      delivery <- OrderingMemory.deliveryCatalog()
+    yield Repos(carts, orders, delivery)
 
   private def postgres: Fresh =
     PostgresTestSupport.database(List(OrderingDb.migrations)).map { db =>

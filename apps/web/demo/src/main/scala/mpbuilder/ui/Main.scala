@@ -11,7 +11,7 @@ import mpbuilder.admin.theme.AdminTheme
 import mpbuilder.backoffice.BackofficeFacade
 import mpbuilder.customers.CompanyRegistry
 import mpbuilder.customers.ares.AresCompanyRegistry
-import mpbuilder.customers.sample.SampleCompanyRegistry
+import mpbuilder.customers.demo.SampleCompanyRegistry
 import mpbuilder.design.core.ProductionPdfDispatcher
 import mpbuilder.identity.{OtpChallengeId, OtpCode, SessionToken}
 import mpbuilder.notifications.templates.{BrandingSettings, EmailNotificationRenderer}

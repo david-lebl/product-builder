@@ -4,8 +4,8 @@ package dev
 import mpbuilder.artwork.ArtworkStoragePolicy
 import mpbuilder.catalog.*
 import mpbuilder.catalog.sample.SampleCatalog
-import mpbuilder.customers.sample.SampleCompanyRegistry
-import mpbuilder.identity.sample.SampleIdentity
+import mpbuilder.customers.demo.SampleCompanyRegistry
+import mpbuilder.identity.demo.SampleIdentity
 import mpbuilder.platform.PostgresTestSupport
 import mpbuilder.platform.blob.LocalFileBlobStorage
 import mpbuilder.platform.db.Database

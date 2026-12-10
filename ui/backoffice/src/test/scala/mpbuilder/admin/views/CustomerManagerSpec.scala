@@ -9,7 +9,7 @@ import mpbuilder.admin.state.{AdminRoute, BackofficeState}
 import mpbuilder.admin.views.customers.*
 import mpbuilder.admin.views.customers.CustomerDrafts.*
 import mpbuilder.customers.*
-import mpbuilder.customers.sample.SampleCustomers
+import mpbuilder.customers.demo.SampleCustomers
 import mpbuilder.sample.SampleShowcaseRuntime
 import mpbuilder.shared.*
 import mpbuilder.ui.components.{CompanyLookup, ConfirmDialog}

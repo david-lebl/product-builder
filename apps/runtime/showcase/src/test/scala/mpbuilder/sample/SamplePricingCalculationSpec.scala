@@ -2,7 +2,7 @@ package mpbuilder.sample
 
 import mpbuilder.catalog.*
 import mpbuilder.catalog.sample.{SampleCatalog}
-import mpbuilder.customers.sample.SampleCustomers
+import mpbuilder.customers.demo.SampleCustomers
 import mpbuilder.pricing.*
 import mpbuilder.pricing.sample.{SamplePricelist}
 import mpbuilder.shared.*

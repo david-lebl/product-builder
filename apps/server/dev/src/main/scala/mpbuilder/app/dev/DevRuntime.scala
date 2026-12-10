@@ -5,7 +5,7 @@ import kyo.*
 import mpbuilder.artwork.ArtworkStoragePolicy
 import mpbuilder.customers.CompanyRegistry
 import mpbuilder.customers.ares.AresCompanyRegistry
-import mpbuilder.customers.sample.SampleCompanyRegistry
+import mpbuilder.customers.demo.SampleCompanyRegistry
 import mpbuilder.design.pdf.ProductionPdfRenderer
 import mpbuilder.notifications.NotificationSender
 import mpbuilder.notifications.templates.EmailNotificationRenderer

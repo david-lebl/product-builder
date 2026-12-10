@@ -4,7 +4,8 @@ package db
 import core.*
 import kyo.*
 import kyo.test.*
-import mpbuilder.artwork.sample.ArtworkSampleWiring
+import mpbuilder.artwork.demo.SampleArtworks
+import mpbuilder.artwork.memory.ArtworkMemory
 import mpbuilder.platform.PostgresTestSupport
 import mpbuilder.shared.*
 
@@ -12,7 +13,7 @@ class ArtworkRepositoryContractSpec extends Test[Any]:
 
   private type Fresh = ArtworkRepository < (Async & Scope & Abort[Throwable])
 
-  private def inMemory: Fresh = ArtworkSampleWiring.repository(seedSampleArtworks = false)
+  private def inMemory: Fresh = ArtworkMemory.repository()
   private def postgres: Fresh = PostgresTestSupport.database(List(ArtworkDb.migrations)).map(ArtworkDb.repository)
 
   private type FreshUploads = StagedUploadRepository < (Async & Scope & Abort[Throwable])
@@ -21,7 +22,7 @@ class ArtworkRepositoryContractSpec extends Test[Any]:
   private def postgresUploads: FreshUploads =
     PostgresTestSupport.database(List(ArtworkDb.migrations)).map(ArtworkDb.stagedUploads)
 
-  private val seeds = ArtworkSampleWiring.seedArtworks.values.toList.sortBy(_.id.value)
+  private val seeds = SampleArtworks.submissions
 
   private def contract(label: String, fresh: => Fresh): Unit =
     label - {

@@ -9,7 +9,7 @@ import mpbuilder.admin.theme.AdminTheme
 import mpbuilder.backoffice.{BackofficeFacade, MarginSimulationCmd}
 import mpbuilder.customers.*
 import mpbuilder.identity.SessionToken
-import mpbuilder.identity.sample.InMemoryOtpInbox
+import mpbuilder.identity.memory.InMemoryOtpInbox
 import mpbuilder.ordering.*
 import mpbuilder.sample.SampleShowcaseRuntime
 import mpbuilder.shared.*
@@ -485,7 +485,7 @@ class BackofficeUiSpec extends Test[Any]:
     }
 
     "Artwork management in Backoffice: OrderDetail preview/download/copy-link/revisions/staff-upload and Customer Detail Artworks tab (EN & CS)" in {
-      import mpbuilder.customers.sample.SampleCustomers
+      import mpbuilder.customers.demo.SampleCustomers
       import mpbuilder.ui.components.ArtworkComponents
 
       withSharedClients { (_, boClient) =>

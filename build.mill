@@ -159,12 +159,31 @@ trait DomainCoreModule extends Module {
   }
 }
 
-/** Outbound PostgreSQL persistence adapter (`<context>/02-o-db`) wired to its context core and `platform`. */
-trait ContextDbModule(coreJvm: BackendJvmModule, includeSampleInTests: Boolean = true) extends BackendDbModule {
+/** Cross-compiled in-memory adapter (`<context>/02-o-memory`): `AtomicRef` repositories and the constructors building
+  * the context's services over them. Depends ONLY on its own context core; seed data comes in as plain parameters.
+  */
+trait ContextMemoryModule(core: DomainCoreModule) extends Module {
+  private def dir = moduleDir
+  object jvm extends BackendJvmModule {
+    def baseDir = dir
+    def moduleDeps = Seq(core.jvm)
+  }
+  object js extends BackendJsModule {
+    def baseDir = dir
+    def moduleDeps = Seq(core.js)
+  }
+}
+
+/** Outbound PostgreSQL persistence adapter (`<context>/02-o-db`) wired to its context core and `platform`.
+  *
+  * Its contract spec runs the same behaviour against the context's in-memory adapter (`memory`) and PostgreSQL.
+  * `contractFixtures` adds the fixture modules (`apps.runtime.seed` / `demo-data`) whose records a spec round-trips.
+  */
+trait ContextDbModule(coreJvm: BackendJvmModule, memory: ContextMemoryModule) extends BackendDbModule {
   def moduleDeps = Seq(coreJvm, build.platform, build.modules.json.jvm)
+  def contractFixtures: Seq[JavaModule] = Nil
   object test extends DbTests {
-    def moduleDeps =
-      super.moduleDeps ++ (if (includeSampleInTests) Seq(build.apps.runtime.showcase.jvm) else Nil) ++ Seq(build.platform.test)
+    def moduleDeps = super.moduleDeps ++ Seq(memory.jvm, build.platform.test) ++ contractFixtures
   }
 }
 
@@ -199,5 +218,5 @@ trait UiJsModule extends SharedJsModule {
 //   platform/  JVM infrastructure wrapping third-party libraries into Kyo APIs
 //   modules/   bounded contexts (`01-c-core`, `02-*` adapters) + the storefront/backoffice BFFs
 //   ui/        cross-compiled Kyo UI libraries (no entrypoints, no adapter choice)
-//   apps/      composition roots: `runtime/` (cross wiring, seeds, showcase), `server/` (JVM), `web/` (Scala.js bundles)
+//   apps/      composition roots: `runtime/` (AppAssembly, seed, demo-data, showcase), `server/` (JVM), `web/` (Scala.js bundles)
 // ---------------------------------------------------------------------------

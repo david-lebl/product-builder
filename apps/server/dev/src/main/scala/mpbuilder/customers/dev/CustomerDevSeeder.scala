@@ -3,7 +3,7 @@ package dev
 
 import db.CustomersDb
 import kyo.*
-import mpbuilder.customers.sample.SampleCustomers
+import mpbuilder.customers.demo.SampleCustomers
 import mpbuilder.platform.db.Database
 
 object CustomerDevSeeder:

@@ -375,11 +375,6 @@ private[design] final class PostgresProductionOutputRepository(db: Database) ext
 object DesignDb:
   val migrations: MigrationSet = MigrationSet("design", "V1__design.sql")
 
-  final case class Services(
-      designs: DesignService,
-      production: DesignProductionService
-  )
-
   private[design] def projectRepository(db: Database): DesignRepository =
     new PostgresDesignRepository(db)
 
@@ -397,12 +392,12 @@ object DesignDb:
       blobs: BlobStorage,
       events: Option[EventBus] = None,
       renderer: PdfRenderer = StubPdfRenderer
-  ): Services =
+  ): DesignServices =
     val projects  = projectRepository(db)
     val assets    = assetRepository(db)
     val snapshots = snapshotRepository(db)
     val outputs   = outputRepository(db)
-    Services(
+    DesignServices(
       designs = DesignServiceLive.make(projects, assets, snapshots, blobs, events),
       production = DesignProductionServiceLive.make(snapshots, assets, outputs, blobs, renderer, events)
     )
