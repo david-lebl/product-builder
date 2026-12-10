@@ -2,7 +2,7 @@ package mpbuilder.platform
 package db
 
 import kyo.*
-import mpbuilder.shared.Sha256
+import mpbuilder.shared.{CallContext, Sha256}
 
 import java.nio.charset.StandardCharsets
 
@@ -27,8 +27,8 @@ object MigrationSet:
   */
 object Migrations:
 
-  /** Platform-owned objects (shared ID sequence). */
-  val platform: MigrationSet = MigrationSet("platform", "V1__id_sequence.sql")
+  /** Platform-owned objects (shared ID sequence and DB audit log). */
+  val platform: MigrationSet = MigrationSet("platform", "V1__id_sequence.sql", "V2__audit_log.sql")
 
   private final case class Applied(version: Int, checksum: String)
 
@@ -68,31 +68,33 @@ object Migrations:
     for
       schema  <- identifier(set.schema)
       scripts <- load(set)
-      count   <- db
-        .attempt {
-          DB.withAdvisoryLock(lockKey(schema)) {
-            for
-              _ <- DB.executeRaw(s"CREATE SCHEMA IF NOT EXISTS $schema")
-              _ <- DB.executeRaw(
-                s"""CREATE TABLE IF NOT EXISTS $schema.schema_migrations (
+      count   <- CallContext
+        .asSystem("migrations") {
+          db.attempt {
+            DB.withAdvisoryLock(lockKey(schema)) {
+              for
+                _ <- DB.executeRaw(s"CREATE SCHEMA IF NOT EXISTS $schema")
+                _ <- DB.executeRaw(
+                  s"""CREATE TABLE IF NOT EXISTS $schema.schema_migrations (
                                        |  version    INTEGER     PRIMARY KEY,
                                        |  script     TEXT        NOT NULL,
                                        |  checksum   TEXT        NOT NULL,
                                        |  applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
                                        |)""".stripMargin
-              )
-              applied <- (Sql.Fragment.lit[Applied](s"SELECT version, checksum FROM $schema.schema_migrations")).run
-              pending <- verify(schema, scripts, applied.map(a => a.version -> a.checksum).toMap)
-              _       <- Kyo.foreachDiscard(pending) { s =>
-                DB.transaction {
-                  DB.executeRaw(s.sql)
-                    .andThen(
-                      (sql"INSERT INTO " ++ Sql.Fragment.lit(s"$schema.schema_migrations") ++
-                        sql" (version, script, checksum) VALUES (${s.version}, ${s.name}, ${s.checksum})").execute
-                    )
+                )
+                applied <- (Sql.Fragment.lit[Applied](s"SELECT version, checksum FROM $schema.schema_migrations")).run
+                pending <- verify(schema, scripts, applied.map(a => a.version -> a.checksum).toMap)
+                _       <- Kyo.foreachDiscard(pending) { s =>
+                  DB.transaction {
+                    DB.executeRaw(s.sql)
+                      .andThen(
+                        (sql"INSERT INTO " ++ Sql.Fragment.lit(s"$schema.schema_migrations") ++
+                          sql" (version, script, checksum) VALUES (${s.version}, ${s.name}, ${s.checksum})").execute
+                      )
+                  }
                 }
-              }
-            yield pending.size
+              yield pending.size
+            }
           }
         }
         .mapAbort {

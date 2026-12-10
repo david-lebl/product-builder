@@ -113,3 +113,7 @@ CREATE TABLE artwork.preflight_checks (
     FOREIGN KEY (artwork_id, revision_number) REFERENCES artwork.revisions (artwork_id, revision_number) ON DELETE CASCADE,
     CONSTRAINT preflight_checks_detail_ck CHECK ((outcome = 'Passed') = (detail IS NULL))
 );
+
+CREATE TRIGGER artwork_submissions_audit
+    AFTER INSERT OR UPDATE OR DELETE ON artwork.submissions
+    FOR EACH ROW EXECUTE FUNCTION platform.record_audit();

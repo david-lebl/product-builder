@@ -1,6 +1,6 @@
 # SaaS Architecture, Multi-Tenancy & Kyo `CallContext`
 
-> **Status:** Partially Implemented (Phase 1 `AppIO` / `Env[CallContext]` & unified `Actor` implemented; DB audit & multi-tenancy follow in stacked PRs).
+> **Status:** Partially Implemented (Phase 1 `AppIO` / `Env[CallContext]` & unified `Actor` and Phase 2 PostgreSQL `SET LOCAL app.actor` + `platform.audit_log` triggers implemented; Phase 3 multi-tenancy remains proposed).
 
 This document analyses what is required to run Product Builder as a multi-tenant SaaS for print shops, and how Kyo's effect system (`Env` and `Local`) simplifies tenant isolation, RBAC permissions, and database audit trails without threading boilerplate parameters through every service.
 

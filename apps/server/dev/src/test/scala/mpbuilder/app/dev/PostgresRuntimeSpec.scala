@@ -13,7 +13,7 @@ import mpbuilder.ordering.*
 import mpbuilder.ordering.demo.SampleDeliveryCatalog
 import mpbuilder.platform.PostgresTestSupport
 import mpbuilder.platform.blob.LocalFileBlobStorage
-import mpbuilder.platform.db.{Database, DbConfig}
+import mpbuilder.platform.db.{Database, DbAuditLog, DbConfig}
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
 import mpbuilder.ui.shared.files.{BrowserPickedFile, FileSlicer, UploadTransport}
@@ -111,17 +111,18 @@ class PostgresRuntimeSpec extends Test[Any]:
         second  <- Scope.run {
           runtime(cfg, blobDir).map { rt =>
             for
-              _     <- DemoSeeder.seedIfEmpty(rt.db, rt.identity, rt.blobs) // must be a no-op now
-              admin <- rt.backoffice.loginStaff(adminEmail, staffPass)
-              order <- rt.backoffice.getOrder(admin.session.token, first.orderId)
-              all   <- rt.backoffice.listOrders(admin.session.token, OrderFilter())
-              guest <- rt.storefront.currentSession(first.guestSession)
-              due   <- CallContext.asSystem("test")(rt.notifications.dispatchDue)
-              mails <- CallContext.asSystem("test")(rt.notifications.listForOrder(first.orderId))
-            yield (order, all.size, guest, due, mails)
+              _       <- DemoSeeder.seedIfEmpty(rt.db, rt.identity, rt.blobs) // must be a no-op now
+              admin   <- rt.backoffice.loginStaff(adminEmail, staffPass)
+              order   <- rt.backoffice.getOrder(admin.session.token, first.orderId)
+              all     <- rt.backoffice.listOrders(admin.session.token, OrderFilter())
+              guest   <- rt.storefront.currentSession(first.guestSession)
+              due     <- CallContext.asSystem("test")(rt.notifications.dispatchDue)
+              mails   <- CallContext.asSystem("test")(rt.notifications.listForOrder(first.orderId))
+              dbAudit <- DbAuditLog.forRow(rt.db, "ordering", "orders", first.orderId.value)
+            yield (order, all.size, guest, due, mails, admin.employee.employeeId, dbAudit)
           }
         }
-        (order, total, guest, due, mails) = second
+        (order, total, guest, due, mails, adminId, dbAudit) = second
         stored <- Sync.defer(Files.readAllBytes(blobDir.resolve(first.artworkKey.value)))
       yield
         assert(first.seededOrders == 4)
@@ -137,5 +138,8 @@ class PostgresRuntimeSpec extends Test[Any]:
         assert(due.sent == 2 && due.failed == 0)
         assert(mails.map(_.kind).toSet == Set(NotificationKind.OrderReceived, NotificationKind.OrderAccepted))
         assert(mails.forall(n => n.channel == NotificationChannel.Email && n.status == DeliveryStatus.Sent))
+        // DB-level audit trigger recorded the guest INSERT and staff UPDATEs via SET LOCAL app.actor.
+        assert(dbAudit.headOption.exists(e => e.operation == "INSERT" && e.actor.startsWith("guest:")))
+        assert(dbAudit.exists(e => e.operation == "UPDATE" && e.actor == s"employee:${adminId.value}"))
     }
   }
