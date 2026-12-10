@@ -6,8 +6,8 @@ import mpbuilder.design.*
 import mpbuilder.editor.*
 import mpbuilder.editor.views.EditorWidgets.*
 import mpbuilder.shared.Language
-import mpbuilder.ui.components.Icons
-import mpbuilder.ui.components.Icons.Icon
+import mpbuilder.ui.kit.components.Icons
+import mpbuilder.ui.kit.components.Icons.Icon
 
 /** The editing workspace: top bar, tool rail + panel, canvas, inspector and page strip. */
 object EditorView:

@@ -9,7 +9,8 @@ import mpbuilder.httpclient.HttpClients
 import mpbuilder.identity.SessionToken
 import mpbuilder.shared.*
 import mpbuilder.storefront.{ShopperSession, StorefrontError, StorefrontFacade}
-import mpbuilder.ui.theme.AppTheme
+import mpbuilder.ui.kit.theme.KitTheme
+import mpbuilder.ui.shared.theme.SharedTheme
 import org.scalajs.dom
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.scalajs.js
@@ -64,12 +65,12 @@ object EditorMain extends KyoApp:
 
   private def installPage(themeOverride: Option[String]): Unit =
     val theme = themeOverride.getOrElse(
-      try Option(dom.window.localStorage.getItem(AppTheme.ThemeStorageKey)).getOrElse("system")
+      try Option(dom.window.localStorage.getItem(KitTheme.ThemeStorageKey)).getOrElse("system")
       catch case _: Throwable => "system"
     )
     dom.document.documentElement.setAttribute("data-theme", theme)
     val style = dom.document.createElement("style")
-    style.textContent = AppTheme.documentCss
+    style.textContent = KitTheme.documentCss + SharedTheme.documentCss
     val _ = dom.document.head.appendChild(style)
     BrowserEditor.installStyles()
     BrowserEditor.install()
@@ -214,7 +215,7 @@ object EditorMain extends KyoApp:
       val lang  = embed.language.getOrElse(detectLanguage)
       for
         _       <- Sync.defer(installPage(embed.theme))
-        _       <- UI.runStylesheet(AppTheme.storefrontStylesheet)
+        _       <- UI.runStylesheet(KitTheme.bodyStylesheet ++ KitTheme.stylesheet ++ SharedTheme.stylesheet)
         i18n    <- EditorTranslations.init(lang)
         backend <- configuredApiBaseUrl(embed.apiBaseUrl) match
           case Some(url) => bootBackend(url)

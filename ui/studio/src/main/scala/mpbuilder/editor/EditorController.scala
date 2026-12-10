@@ -3,8 +3,8 @@ package mpbuilder.editor
 import kyo.*
 import mpbuilder.design.*
 import mpbuilder.shared.*
-import mpbuilder.ui.components.ToastState
-import mpbuilder.ui.i18n.AppI18n
+import mpbuilder.ui.kit.components.ToastState
+import mpbuilder.ui.kit.i18n.AppI18n
 
 /** Undo/redo stacks of immutable document snapshots (cheap thanks to structural sharing). */
 final case class History(
@@ -40,7 +40,7 @@ final case class EditingSession(
   * bridge feeds pointer / keyboard input through [[pointerDown]] / [[pointerMove]] / [[pointerUp]] / [[run]].
   */
 final class EditorController private (
-    val i18n: AppI18n,
+    val i18n: AppI18n[Language],
     val host: EditorHost,
     val launch: EditorLaunch,
     val screen: SignalRef[EditorScreen],
@@ -1221,7 +1221,7 @@ object EditorController:
   def placeholderDocument: DesignDocument =
     DesignTemplates.blank(TemplateContext(Language.En, 2027), DesignProductKind.Custom)
 
-  def init(i18n: AppI18n, host: EditorHost, launch: EditorLaunch): EditorController < Async =
+  def init(i18n: AppI18n[Language], host: EditorHost, launch: EditorLaunch): EditorController < Async =
     for
       screen    <- Signal.initRef[EditorScreen](EditorScreen.Home)
       doc       <- Signal.initRef(placeholderDocument)

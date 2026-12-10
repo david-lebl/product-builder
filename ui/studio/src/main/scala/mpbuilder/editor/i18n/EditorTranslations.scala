@@ -2,23 +2,16 @@ package mpbuilder.editor.i18n
 
 import kyo.*
 import mpbuilder.shared.Language
-import mpbuilder.ui.i18n.{AppI18n, Translations}
+import mpbuilder.ui.kit.i18n.AppI18n
+import mpbuilder.ui.shared.i18n.Languages
 
-/** EN & CS Fluent bundles of the Visual Editor, composed with the storefront bundles (`Translations`) so one
-  * `AppI18n` serves the storefront host and the lazily loaded editor alike.
-  */
+/** EN & CS Fluent bundles of the Visual Editor, composed with the shared bundle ([[Languages.init]]). */
 object EditorTranslations:
 
-  def init(initial: Language): AppI18n < Sync =
-    for
-      handle <- I18n.initInMemory(mergedBundles, Translations.toLocale(initial))
-      ref    <- Signal.initRef(initial)
-    yield AppI18n(handle, ref)
+  def init(initial: Language): AppI18n[Language] < Sync =
+    Languages.init(initial, bundles)
 
-  lazy val mergedBundles: Dict[Locale, String] = Dict(
-    Translations.enLocale -> s"${Translations.enFtl}\n$editorEnFtl",
-    Translations.csLocale -> s"${Translations.csFtl}\n$editorCsFtl"
-  )
+  lazy val bundles: Dict[Locale, String] = Dict(Languages.enLocale -> editorEnFtl, Languages.csLocale -> editorCsFtl)
 
   val editorEnFtl: String =
     """# Visual Editor — shell

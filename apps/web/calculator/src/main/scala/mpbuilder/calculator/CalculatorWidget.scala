@@ -5,9 +5,8 @@ import mpbuilder.identity.sample.InMemoryOtpInbox
 import mpbuilder.sample.SampleShowcaseRuntime
 import mpbuilder.shared.{CategoryId, Currency, Language}
 import mpbuilder.storefront.StorefrontFacade
-import mpbuilder.ui.calculator.{CalculatorConfig, CalculatorView}
-import mpbuilder.ui.i18n.Translations
-import mpbuilder.ui.theme.AppTheme
+import mpbuilder.ui.calculator.{CalculatorConfig, CalculatorTheme, CalculatorView}
+import mpbuilder.ui.calculator.i18n.CalculatorTranslations
 import org.scalajs.dom
 import scala.scalajs.js
 import scala.scalajs.js.URIUtils
@@ -104,10 +103,10 @@ object CalculatorWidget:
       Scope.run {
         for
           client  <- bootClient(config)
-          appI18n <- Translations.init(parsed.initialLanguage)
+          appI18n <- CalculatorTranslations.init(parsed.initialLanguage)
           _       <- {
             if !stylesheetInjected then
-              Sync.defer { stylesheetInjected = true }.andThen(UI.runStylesheet(AppTheme.calculatorStylesheet))
+              Sync.defer { stylesheetInjected = true }.andThen(UI.runStylesheet(CalculatorTheme.widgetStylesheet))
             else Kyo.unit
           }
           _ <- I18n.let(appI18n.handle) {

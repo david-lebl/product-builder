@@ -7,11 +7,12 @@ import mpbuilder.admin.state.{AdminRoute, BackofficeState}
 import mpbuilder.admin.theme.AdminTheme.AdminPalette.*
 import mpbuilder.admin.views.*
 import mpbuilder.shared.Language
-import mpbuilder.ui.components.CommonComponents.*
-import mpbuilder.ui.components.{Controls, Icons, LoadingIndicators}
-import mpbuilder.ui.components.Icons.Icon
-import mpbuilder.ui.theme.AppTheme.*
-import mpbuilder.ui.theme.AppTheme.Palette.*
+import mpbuilder.ui.shared.components.CommonComponents.*
+import mpbuilder.ui.shared.i18n.Languages
+import mpbuilder.ui.kit.components.{Controls, Icons, LoadingIndicators}
+import mpbuilder.ui.kit.components.Icons.Icon
+import mpbuilder.ui.kit.theme.KitTheme.*
+import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
 /** Complete responsive Backoffice SPA shell (Login gate, Left Sidebar, Mobile Nav, Topbar, Routed Views & Toasts). */
 object BackofficeApp:
@@ -244,7 +245,7 @@ object BackofficeApp:
               .cssClass("mp-btn mp-btn-ghost mp-btn-sm mp-hide-sm")
               .onClick(goBack())(Icons(Icon.Store, 15), span(state.i18n.t("adm-back-to-storefront")))
           case None => UI.empty,
-        div.cssClass("mp-hide-sm")(Controls.languageSwitch(state.i18n, l => state.setLanguage(l))),
+        div.cssClass("mp-hide-sm")(Controls.languageSwitch(state.i18n, Languages.switchOptions, l => state.setLanguage(l))),
         Controls.themeToggle(state.theme, state.i18n),
         state.i18n.language.render { lang =>
           Controls
@@ -284,7 +285,7 @@ object BackofficeApp:
           div.style(
             Style.row.gap(8.px).align(Alignment.center).padding(10.px, 0.px, 2.px, 0.px).borderTop(1.px, Palette.border)
           )(
-            Controls.languageSwitch(state.i18n, l => state.setLanguage(l)),
+            Controls.languageSwitch(state.i18n, Languages.switchOptions, l => state.setLanguage(l)),
             onBackToStorefront match
               case Some(goBack) =>
                 button

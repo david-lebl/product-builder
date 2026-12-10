@@ -3,10 +3,11 @@ package mpbuilder.ui.browser
 import kyo.*
 import mpbuilder.identity.SessionToken
 import mpbuilder.shared.Language
-import mpbuilder.ui.components.{FileDropRegistry, SplitRatio}
-import mpbuilder.ui.files.{BrowserPickedFile, PixelSize, UploadSource}
-import mpbuilder.ui.i18n.AppI18n
-import mpbuilder.ui.theme.{AppTheme, ThemeMode}
+import mpbuilder.ui.kit.components.SplitRatio
+import mpbuilder.ui.shared.components.FileDropRegistry
+import mpbuilder.ui.shared.files.{BrowserPickedFile, PixelSize, UploadSource}
+import mpbuilder.ui.kit.i18n.AppI18n
+import mpbuilder.ui.kit.theme.{KitTheme, ThemeMode}
 import org.scalajs.dom
 import scala.scalajs.js
 
@@ -42,16 +43,16 @@ object BrowserGlue:
 
   def detectThemeMode: ThemeMode =
     try
-      Option(dom.window.localStorage.getItem(AppTheme.ThemeStorageKey))
+      Option(dom.window.localStorage.getItem(KitTheme.ThemeStorageKey))
         .map(ThemeMode.fromCode)
         .getOrElse(ThemeMode.System)
     catch case _: Throwable => ThemeMode.System
 
-  /** Applies the theme to `<html data-theme>` (matching `AppTheme.themeStylesheet`) and persists the choice. */
+  /** Applies the theme to `<html data-theme>` (matching `KitTheme.themeStylesheet`) and persists the choice. */
   def applyTheme(mode: ThemeMode): Unit < Sync =
     Sync.defer {
       dom.document.documentElement.setAttribute("data-theme", mode.code)
-      try dom.window.localStorage.setItem(AppTheme.ThemeStorageKey, mode.code)
+      try dom.window.localStorage.setItem(KitTheme.ThemeStorageKey, mode.code)
       catch case _: Throwable => ()
     }
 
@@ -144,7 +145,7 @@ object BrowserGlue:
     dom.window.addEventListener("pointercancel", onPointerUp)
     dom.document.addEventListener("dblclick", onDblClick)
 
-  def installArtworkFileBridge(appI18n: AppI18n): Unit =
+  def installArtworkFileBridge(appI18n: AppI18n[?]): Unit =
     import kyo.AllowUnsafe.embrace.danger
 
     def inferMime(file: dom.File): String =

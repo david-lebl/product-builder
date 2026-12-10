@@ -6,10 +6,12 @@ import kyo.Style.*
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
 import mpbuilder.ordering.*
 import mpbuilder.shared.{Language, OrderId}
-import mpbuilder.ui.components.CommonComponents.*
-import mpbuilder.ui.components.DataTable
-import mpbuilder.ui.theme.AppTheme.*
-import mpbuilder.ui.theme.AppTheme.Palette.*
+import mpbuilder.ui.kit.components.Badges.*
+import mpbuilder.ui.shared.i18n.Languages
+import mpbuilder.ui.shared.components.CommonComponents.*
+import mpbuilder.ui.kit.components.DataTable
+import mpbuilder.ui.kit.theme.KitTheme.*
+import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
 /** Order Intake Queue screen powered by Vaadin-style Master-Detail `DataTable`:
   *   - External header with wrapping subtitle, Search, and Refresh button
@@ -226,6 +228,6 @@ object OrderIntakeView:
             .onClick(state.refreshOrders)(state.i18n.t("adm-refresh")),
           emptyMessage =
             if isCs then "Aktuálním filtrům neodpovídají žádné objednávky." else "No orders match the current filters.",
-          lang = lang
+          locale = Languages.toLocale(lang)
         )
       }

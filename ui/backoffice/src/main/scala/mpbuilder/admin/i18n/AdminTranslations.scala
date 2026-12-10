@@ -2,26 +2,18 @@ package mpbuilder.admin.i18n
 
 import kyo.*
 import mpbuilder.shared.Language
-import mpbuilder.ui.i18n.{AppI18n, Translations}
+import mpbuilder.ui.kit.i18n.AppI18n
+import mpbuilder.ui.shared.i18n.Languages
 
-/** EN & CS Fluent translation bundles for the Backoffice / Administration UI.
-  *
-  * Composes with `Translations.{enFtl, csFtl}` so a single `AppI18n` instance
-  * seamlessly serves both Storefront and Backoffice in unified demo mode as well
-  * as the standalone `ui-admin` bundle.
+/** EN & CS Fluent bundles of the Backoffice / Administration UI, composed with the kit + shared bundles
+  * ([[Languages.init]]). The unified demo composes them with the storefront bundles into one `AppI18n`.
   */
 object AdminTranslations:
 
-  def init(initial: Language): AppI18n < Sync =
-    for
-      handle <- I18n.initInMemory(mergedBundles, Translations.toLocale(initial))
-      ref    <- Signal.initRef(initial)
-    yield AppI18n(handle, ref)
+  def init(initial: Language): AppI18n[Language] < Sync =
+    Languages.init(initial, bundles)
 
-  lazy val mergedBundles: Dict[Locale, String] = Dict(
-    Translations.enLocale -> s"${Translations.enFtl}\n$adminEnFtl",
-    Translations.csLocale -> s"${Translations.csFtl}\n$adminCsFtl"
-  )
+  lazy val bundles: Dict[Locale, String] = Dict(Languages.enLocale -> adminEnFtl, Languages.csLocale -> adminCsFtl)
 
   val adminEnFtl: String =
     """# Backoffice Shell & Navigation

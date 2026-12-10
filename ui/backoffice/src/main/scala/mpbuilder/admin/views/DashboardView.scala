@@ -6,11 +6,12 @@ import kyo.Style.*
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
 import mpbuilder.ordering.OrderStatus
 import mpbuilder.shared.Language
-import mpbuilder.ui.components.CommonComponents.*
-import mpbuilder.ui.components.{Controls, Icons}
-import mpbuilder.ui.components.Icons.Icon
-import mpbuilder.ui.theme.AppTheme.*
-import mpbuilder.ui.theme.AppTheme.Palette.*
+import mpbuilder.ui.kit.components.Badges.*
+import mpbuilder.ui.shared.components.CommonComponents.*
+import mpbuilder.ui.kit.components.{Controls, Icons}
+import mpbuilder.ui.kit.components.Icons.Icon
+import mpbuilder.ui.kit.theme.KitTheme.*
+import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
 /** Live Operations Dashboard with intake KPI cards, urgent order intake queue, and pending B2B customer approvals. */
 object DashboardView:

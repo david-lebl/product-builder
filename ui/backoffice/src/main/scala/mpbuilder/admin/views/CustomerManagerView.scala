@@ -10,11 +10,14 @@ import mpbuilder.admin.views.customers.CustomerUi.*
 import mpbuilder.backoffice.CustomerArtworkEntry
 import mpbuilder.customers.*
 import mpbuilder.shared.*
-import mpbuilder.ui.components.{ActionMenu, ArtworkComponents, ConfirmDialog, Controls, DataTable, Icons, TabBar}
-import mpbuilder.ui.components.Icons.Icon
-import mpbuilder.ui.components.CommonComponents.*
-import mpbuilder.ui.theme.AppTheme.*
-import mpbuilder.ui.theme.AppTheme.Palette.*
+import mpbuilder.ui.kit.components.Badges.*
+import mpbuilder.ui.shared.i18n.Languages
+import mpbuilder.ui.kit.components.{ActionMenu, ConfirmDialog, Controls, DataTable, Icons, TabBar}
+import mpbuilder.ui.shared.components.ArtworkComponents
+import mpbuilder.ui.kit.components.Icons.Icon
+import mpbuilder.ui.shared.components.CommonComponents.*
+import mpbuilder.ui.kit.theme.KitTheme.*
+import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
 /** Customer Accounts & B2B Approvals Manager.
   *
@@ -511,7 +514,7 @@ object CustomerManagerView:
                 else None,
               emptyMessage = if isCs then "Aktuálním filtrům neodpovídají žádní zákazníci."
               else "No customers match the current filters.",
-              lang = lang
+              locale = Languages.toLocale(lang)
             )
         },
         dialog.render

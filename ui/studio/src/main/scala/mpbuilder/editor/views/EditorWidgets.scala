@@ -3,8 +3,8 @@ package mpbuilder.editor.views
 import kyo.*
 import kyo.UI.*
 import mpbuilder.design.*
-import mpbuilder.ui.components.Icons
-import mpbuilder.ui.components.Icons.Icon
+import mpbuilder.ui.kit.components.Icons
+import mpbuilder.ui.kit.components.Icons.Icon
 
 /** Small form controls used by the editor panels (all styled by `EditorTheme.css`). */
 object EditorWidgets:

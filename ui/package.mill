@@ -8,15 +8,34 @@ import build.*
   */
 object `package` extends Module {
 
-  /** UI Core — theme, i18n, shared components, configurator, storefront & calculator views.
-    * Depends ONLY on public backend models & the `StorefrontFacade` / `BackofficeFacade` ports (never `apps.runtime.showcase`).
+  /** Kit — domain-free Kyo UI components (open-source candidate): design tokens & base stylesheet, generic components,
+    * `AppI18n` (generic in the host's language type), `Loaders`, `ThemeController`. Depends ONLY on kyo-ui / kyo-i18n:
+    * never on `modules.*`.
     */
-  object core extends Module {
+  object kit extends Module {
+    private def dir = moduleDir
+
+    object jvm extends UiJvmModule {
+      def baseDir = dir
+      object test extends UiTests
+    }
+
+    object js extends UiJsModule {
+      def baseDir = dir
+    }
+  }
+
+  /** Shared — domain widgets used by several apps (artwork, company lookup, price matrix, production notes, domain
+    * labels), the upload ports (`files`), the `Language` ↔ locale mapping and their stylesheet section & Fluent keys.
+    * Depends on the kit + the BFF facades & domain models (never `apps.runtime.showcase`).
+    */
+  object shared extends Module {
     private def dir = moduleDir
 
     object jvm extends UiJvmModule {
       def baseDir = dir
       def moduleDeps = Seq(
+        kit.jvm,
         modules.shared.jvm,
         modules.catalog.`01-c-core`.jvm,
         modules.pricing.`01-c-core`.jvm,
@@ -27,14 +46,12 @@ object `package` extends Module {
         modules.storefront.`01-c-core`.jvm,
         modules.backoffice.`01-c-core`.jvm,
       )
-      object test extends UiTests {
-        def moduleDeps = Seq(core.jvm, apps.runtime.showcase.jvm)
-      }
     }
 
     object js extends UiJsModule {
       def baseDir = dir
       def moduleDeps = Seq(
+        kit.js,
         modules.shared.js,
         modules.catalog.`01-c-core`.js,
         modules.pricing.`01-c-core`.js,
@@ -48,6 +65,60 @@ object `package` extends Module {
     }
   }
 
+  /** Configurator — the product configurator (state, view, theme, Fluent keys), shared by storefront & calculator. */
+  object configurator extends Module {
+    private def dir = moduleDir
+    object jvm extends UiJvmModule {
+      def baseDir = dir
+      def moduleDeps = Seq(shared.jvm)
+    }
+    object js extends UiJsModule {
+      def baseDir = dir
+      def moduleDeps = Seq(shared.js)
+    }
+  }
+
+  /** Storefront — storefront state, views, stylesheet section & Fluent bundle. */
+  object storefront extends Module {
+    private def dir = moduleDir
+    object jvm extends UiJvmModule {
+      def baseDir = dir
+      def moduleDeps = Seq(configurator.jvm)
+      object test extends UiTests {
+        def moduleDeps = Seq(storefront.jvm, apps.runtime.showcase.jvm)
+      }
+    }
+    object js extends UiJsModule {
+      def baseDir = dir
+      def moduleDeps = Seq(configurator.js)
+    }
+  }
+
+  /** Calculator — `CalculatorView` of the embeddable price calculator widget + its stylesheet & Fluent bundle. */
+  object calculator extends Module {
+    private def dir = moduleDir
+    object jvm extends UiJvmModule {
+      def baseDir = dir
+      def moduleDeps = Seq(configurator.jvm)
+      object test extends UiTests {
+        def moduleDeps = Seq(calculator.jvm, apps.runtime.showcase.jvm)
+      }
+    }
+    object js extends UiJsModule {
+      def baseDir = dir
+      def moduleDeps = Seq(configurator.js)
+    }
+  }
+
+  /** E2E (JVM tests only) — flows spanning apps: a storefront order landing in the backoffice over one showcase runtime. */
+  object e2e extends UiJvmModule {
+    def baseDir = moduleDir
+    def moduleDeps = Seq(storefront.jvm, backoffice.jvm)
+    object test extends UiTests {
+      def moduleDeps = Seq(e2e, apps.runtime.showcase.jvm)
+    }
+  }
+
   /** Backoffice — Kyo UI staff backoffice & order intake (never `apps.runtime.showcase`). */
   object backoffice extends Module {
     private def dir = moduleDir
@@ -55,7 +126,7 @@ object `package` extends Module {
     object jvm extends UiJvmModule {
       def baseDir = dir
       def moduleDeps =
-        Seq(core.jvm, modules.artwork.`01-c-core`.jvm, modules.backoffice.`01-c-core`.jvm, modules.json.jvm)
+        Seq(shared.jvm, modules.artwork.`01-c-core`.jvm, modules.backoffice.`01-c-core`.jvm, modules.json.jvm)
       def mvnDeps = kyoUiDeps ++ jsonDeps
       object test extends UiTests {
         def moduleDeps = Seq(backoffice.jvm, apps.runtime.showcase.jvm)
@@ -65,7 +136,7 @@ object `package` extends Module {
     object js extends UiJsModule {
       def baseDir = dir
       def moduleDeps =
-        Seq(core.js, modules.artwork.`01-c-core`.js, modules.backoffice.`01-c-core`.js, modules.json.js)
+        Seq(shared.js, modules.artwork.`01-c-core`.js, modules.backoffice.`01-c-core`.js, modules.json.js)
       def mvnDeps = kyoUiDeps ++ jsonDeps
     }
   }
@@ -76,7 +147,7 @@ object `package` extends Module {
 
     object jvm extends UiJvmModule {
       def baseDir = dir
-      def moduleDeps = Seq(core.jvm, modules.design.`01-c-core`.jvm, modules.json.jvm)
+      def moduleDeps = Seq(shared.jvm, modules.design.`01-c-core`.jvm, modules.json.jvm)
       def mvnDeps = kyoUiDeps ++ jsonDeps
       object test extends UiTests {
         def moduleDeps = Seq(studio.jvm)
@@ -86,7 +157,7 @@ object `package` extends Module {
     object js extends UiJsModule {
       def baseDir = dir
       def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-js")
-      def moduleDeps = Seq(core.js, modules.design.`01-c-core`.js, modules.json.js)
+      def moduleDeps = Seq(shared.js, modules.design.`01-c-core`.js, modules.json.js)
       def mvnDeps = kyoUiDeps ++ jsonDeps
     }
   }
@@ -94,7 +165,7 @@ object `package` extends Module {
   /** Browser glue (DOM, localStorage, drag & drop) shared by the Scala.js SPAs. */
   object browser extends UiJsModule {
     def baseDir = moduleDir
-    def moduleDeps = Seq(core.js)
+    def moduleDeps = Seq(shared.js)
   }
 
   /** HTTP adapters implementing `StorefrontFacade` / `BackofficeFacade` over `/api/v1`. */
@@ -108,7 +179,7 @@ object `package` extends Module {
       def moduleDeps = Seq(
         modules.storefront.`01-i-http-api`.jvm,
         modules.backoffice.`01-i-http-api`.jvm,
-        core.jvm,
+        shared.jvm,
       )
       def mvnDeps = kyoUiDeps ++ httpDeps
       object test extends UiTests
@@ -121,7 +192,7 @@ object `package` extends Module {
       def moduleDeps = Seq(
         modules.storefront.`01-i-http-api`.js,
         modules.backoffice.`01-i-http-api`.js,
-        core.js,
+        shared.js,
       )
     }
   }

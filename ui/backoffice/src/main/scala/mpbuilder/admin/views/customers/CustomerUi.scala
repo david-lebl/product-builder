@@ -6,11 +6,12 @@ import kyo.Style.*
 import mpbuilder.customers.*
 import mpbuilder.ordering.{OrderStatus, OrderView, PaymentStatus}
 import mpbuilder.shared.*
-import mpbuilder.ui.components.Icons
-import mpbuilder.ui.components.Icons.Icon
-import mpbuilder.ui.components.CommonComponents.*
-import mpbuilder.ui.theme.AppTheme.*
-import mpbuilder.ui.theme.AppTheme.Palette.*
+import mpbuilder.ui.kit.components.Badges.*
+import mpbuilder.ui.kit.components.Icons
+import mpbuilder.ui.kit.components.Icons.Icon
+import mpbuilder.ui.shared.components.CommonComponents.*
+import mpbuilder.ui.kit.theme.KitTheme.*
+import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
 /** Shared formatting, form-field and card helpers for the Customer Manager screens. */
 private[views] object CustomerUi:

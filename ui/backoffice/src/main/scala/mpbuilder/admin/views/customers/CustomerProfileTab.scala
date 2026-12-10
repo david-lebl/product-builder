@@ -8,11 +8,12 @@ import mpbuilder.admin.views.customers.CustomerDrafts.*
 import mpbuilder.admin.views.customers.CustomerUi.*
 import mpbuilder.customers.*
 import mpbuilder.shared.*
-import mpbuilder.ui.components.{ConfirmDialog, Controls, Icons}
-import mpbuilder.ui.components.Icons.Icon
-import mpbuilder.ui.components.CommonComponents.*
-import mpbuilder.ui.theme.AppTheme.*
-import mpbuilder.ui.theme.AppTheme.Palette.*
+import mpbuilder.ui.kit.components.Badges.*
+import mpbuilder.ui.kit.components.{ConfirmDialog, Controls, Icons}
+import mpbuilder.ui.kit.components.Icons.Icon
+import mpbuilder.ui.shared.components.CommonComponents.*
+import mpbuilder.ui.kit.theme.KitTheme.*
+import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
 /** Profile tab: Company, Contacts, Addresses and Tags cards, each with its own Edit button and inline editor.
   *
