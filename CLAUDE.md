@@ -33,8 +33,11 @@ This project uses **Mill** (`build.mill`).
 # Targeted test suites
 ./mill 'modules.storefront.01-c-core.jvm.test'
 ./mill apps.runtime.showcase.jvm.test
-./mill ui.core.jvm.test
+./mill ui.kit.jvm.test
+./mill ui.storefront.jvm.test
+./mill ui.calculator.jvm.test
 ./mill ui.backoffice.jvm.test
+./mill ui.e2e.test   # storefront → backoffice flows + EN/CS bundle completeness
 ./mill 'modules.pricing.01-c-core.jvm.test'
 
 # Persistence contract tests (in-memory vs PostgreSQL via kyo-pod / TEST_DATABASE_URL) & live HTTP E2E
@@ -46,27 +49,29 @@ This project uses **Mill** (`build.mill`).
 ./mill mill.scalalib.scalafmt/checkFormatAll
 ./mill mill.scalalib.scalafmt/reformatAll
 
-# Assemble the GitHub Pages site locally (4 fullLinkJS bundles → out/site/)
-./scripts/dev.scala site
+# Assemble a site locally (fullLinkJS, one bundle per Mill invocation; add --fast for fastLinkJS)
+./scripts/dev.scala site        # GitHub Pages demo set → out/site/ (demo, demo-calculator, studio, /admin/ → /#/admin redirect)
+./scripts/dev.scala site-prod   # Docker image set → out/site-prod/ (storefront, backoffice, calculator, studio)
 
 # Run local dev server (zero-copy serving from apps/web/*/src/main/resources & out/; supports --watch)
-./scripts/dev.scala frontend --watch
-./scripts/dev.scala frontend-api --watch
+./scripts/dev.scala frontend --watch       # demo bundles, in-memory showcase
+./scripts/dev.scala frontend-api --watch   # production bundles against a local in-memory API
 
 # Run the API server (kyo-http; Swagger UI at http://localhost:8080/docs, OpenAPI at /openapi.json)
 ./mill apps.server.dev.run                                                     # zero-DB in-memory (MemoryMain)
 docker compose up -d postgres && ./mill apps.server.dev.runMain mpbuilder.app.dev.DevPostgresMain  # local Postgres + demo seeds
 DATABASE_URL=postgresql://localhost:5432/printcraft ./mill apps.server.prod.run     # production binary (ProdMain, catalog/pricing bootstrap only)
 
-# Build Scala.js bundles
-./mill apps.web.demo.fastLinkJS             # Dev Unified Storefront + #/admin SPA → out/apps/web/demo/fastLinkJS.dest/main.js
-./mill apps.web.demo.fullLinkJS             # Prod Unified Storefront + #/admin SPA → out/apps/web/demo/fullLinkJS.dest/main.js
-./mill apps.web.backoffice.fastLinkJS       # Dev Standalone Backoffice SPA → out/apps/web/backoffice/fastLinkJS.dest/main.js
-./mill apps.web.backoffice.fullLinkJS       # Prod Standalone Backoffice SPA → out/apps/web/backoffice/fullLinkJS.dest/main.js
-./mill apps.web.calculator.fastLinkJS  # Dev Calculator Widget → out/apps/web/calculator/fastLinkJS.dest/main.js
-./mill apps.web.calculator.fullLinkJS  # Prod Calculator Widget → out/apps/web/calculator/fullLinkJS.dest/main.js
-./mill apps.web.studio.fastLinkJS      # Dev Design Studio (visual editor) page → out/apps/web/studio/fastLinkJS.dest/main.js
-./mill apps.web.studio.fullLinkJS      # Prod Design Studio → out/apps/web/studio/fullLinkJS.dest/main.js (deployed to out/site/editor/)
+# Build Scala.js bundles — one module per app × mode (fastLinkJS = dev, fullLinkJS = Closure-optimised);
+# output in out/apps/web/<module>/{fastLinkJS,fullLinkJS}.dest/main.js. Link ONE bundle per ./mill invocation
+# for fullLinkJS (OOM guard; `./mill a b` runs only the first task in Mill 1.x — use `'apps.web._.fastLinkJS'`).
+./mill apps.web.demo.fastLinkJS             # GitHub Pages: unified Storefront + #/admin over the in-memory showcase
+./mill apps.web.demo-calculator.fastLinkJS  # GitHub Pages: calculator widget over the in-memory showcase
+./mill apps.web.storefront.fastLinkJS       # Docker: storefront over HTTP
+./mill apps.web.backoffice.fastLinkJS       # Docker: staff backoffice over HTTP (/admin/)
+./mill apps.web.calculator.fastLinkJS       # Docker: calculator widget over HTTP (/calculator/)
+./mill apps.web.studio.fastLinkJS           # Both sites: Design Studio (/editor/)
+./mill apps.web.storefront.fullLinkJS       # …same modules with fullLinkJS for production-sized bundles
 ./mill ui.studio.jvm.test   # Editor controller/view tests
 ./mill 'modules.design.01-c-core.jvm.test'
 ```
@@ -119,20 +124,35 @@ All context modules cross-compile to both `.jvm` and `.js` so the static fronten
 
 ### Kyo UI Libraries (`ui/`) & Web Bundles (`apps/web/`)
 
-- **`ui/core`** (`ui.core.jvm`, `ui.core.js`) — Cross-compiled Kyo UI library with **zero** `org.scalajs.dom` imports and **zero** dependency on `apps.runtime.showcase`. Talks to `StorefrontFacade` directly. Contains `Translations` (EN/CS Fluent), `AppTheme`, shared `ConfiguratorView`, `StorefrontApp`, and `CalculatorView`, plus JVM UI tests in `StorefrontUiSpec.scala`.
-- **`ui/backoffice`** (`ui.backoffice.jvm`, `ui.backoffice.js`) — Cross-compiled Kyo UI Backoffice library with **zero** `org.scalajs.dom` imports and **zero** dependency on `apps.runtime.showcase`. Contains:
-  - `mpbuilder.admin.port.BackofficeClient` — Pure Kyo async port (`BackofficeClient.fromFacade`).
-  - `mpbuilder.admin.i18n.AdminTranslations` — EN/CS Fluent bundles composed with `Translations`.
-  - `mpbuilder.admin.theme.AdminTheme` — Responsive sidebar/topbar/KPI/table/timeline `kyo.Stylesheet`.
+- **`ui/kit`** (`ui.kit.jvm`, `ui.kit.js`) — **Domain-free** Kyo UI components, meant to be publishable as open-source: depends ONLY on kyo-ui / kyo-i18n (no `modules.*`, not even `modules.shared`). Packages `mpbuilder.ui.kit.{components,theme,i18n,task}`: generic components (`ActionMenu`, `Badges`, `ComboBox`, `ConfirmDialog`, `Controls`, `DataTable`, `DropZoneRegistry`, `Icons`, `LoadingIndicators`, `NetworkActivity`, `QrCodeVisual`, `SignalOps`, `SplitRatio`, `TabBar`, `ToastState`), `KitTheme` (palette tokens, style helpers, kit `stylesheet`, `bodyStylesheet`, `documentCss`), `ThemeController`, `AppI18n[L]` (generic in the host's language type) + `I18nBundles.compose`, `KitLabels` (built-in EN/CS copy of the kit components, picked by `Locale`), and `Loaders`.
+- **`ui/shared`** (`ui.shared.jvm`, `ui.shared.js`) — Domain widgets used by more than one app (`mpbuilder.ui.shared.components`: `ArtworkComponents`, `FileDropRegistry`, `CommonComponents` domain labels/formatting, `CompanyLookup`, `LineSpecFormat`, `PriceMatrixView`, `ProductionNoteEditor`), the upload ports (`mpbuilder.ui.shared.files`: `UploadTransport.ofStorefront` / `ofBackoffice`, `UploadIssue`, `BlobLinks`, `PickedFiles`, `FileUploads`), `Languages` (`Language` ↔ `Locale`, `Languages.init(lang, bundles*)`), `SharedTranslations` and `SharedTheme`. Depends on the kit + BFF facades & domain cores.
+- **`ui/configurator`** (`mpbuilder.ui.configurator`) — Product configurator (`ConfiguratorState`, `ConfiguratorView`, `MaterialSearch`) + `ConfiguratorTheme` + `ConfiguratorTranslations`; shared by storefront & calculator.
+- **`ui/storefront`** (`mpbuilder.ui.storefront`) — Storefront state & views (`StorefrontApp`, catalog, product detail, cart, checkout, account) + `StorefrontTheme` (`pageStylesheet`, `pageDocumentCss`) + `StorefrontTranslations`; JVM UI tests in `StorefrontUiSpec.scala`.
+- **`ui/calculator`** (`mpbuilder.ui.calculator`) — `CalculatorView` + `CalculatorTheme.widgetStylesheet` + `CalculatorTranslations`; JVM tests in `CalculatorUiSpec.scala`.
+- **`ui/e2e`** (`ui.e2e.test`, JVM tests only) — Checks spanning apps over one `SampleShowcaseRuntime`: storefront orders landing in the backoffice (`StorefrontBackofficeE2ESpec`) and EN/CS completeness + single ownership of every Fluent bundle (`TranslationBundlesSpec`).
+- None of the `ui/*` libraries imports `org.scalajs.dom` (except their `src/main/scala-js` source folders and the JS-only `ui/browser`) or depends on `apps.runtime.showcase`.
+- **Boot code lives in the libraries' `src/main/scala-js`**, not in the entrypoints: `StorefrontBoot` (`state` / `view` / `run`, hash routing, session & language persistence) + `DesignStudioFrame` (iframe opener) in `ui/storefront`, `BackofficeBoot` in `ui/backoffice`, `CalculatorBoot.mount` in `ui/calculator`. They take ports (`StorefrontPorts` / `BackofficePorts`: facade, uploads, blob links, network activity) built by the `apps/web` entrypoint — over HTTP or the in-memory showcase.
+- **`ui/backoffice`** (`ui.backoffice.jvm`, `ui.backoffice.js`) — Cross-compiled Kyo UI Backoffice library with **zero** `org.scalajs.dom` imports in its shared sources (browser boot: `src/main/scala-js/…/BackofficeBoot.scala` + `BackofficePorts`) and **zero** dependency on `apps.runtime.showcase`. Contains:
+  - Talks to `mpbuilder.backoffice.BackofficeFacade` directly (in-memory `rt.backoffice` or `HttpClients.backoffice(baseUrl)`), like the storefront UI talks to `StorefrontFacade`.
+  - `mpbuilder.admin.i18n.AdminTranslations` — EN/CS Fluent bundle composed with the shared bundle (`Languages.init`); the unified demo adds the configurator & storefront bundles.
+  - `mpbuilder.admin.theme.AdminTheme` — Responsive sidebar/topbar/KPI/table/timeline `kyo.Stylesheet` on top of `KitTheme` + `SharedTheme` (`adminStylesheet`, `pageDocumentCss`).
   - `mpbuilder.admin.views` — Staff Login, Operations Dashboard, Order Intake Queue, Order Detail (manual stage controls, artwork review, staff notes, audit timeline), Catalog Manager, Pricing & Live Margin Simulator, Customer Manager & B2B Approvals, and Staff Directory & Store Delivery/Bank Settings.
-  - JVM UI test suite in `ui/backoffice/src/test/scala/mpbuilder/admin/BackofficeUiSpec.scala` covering RBAC, EN/CS i18n, and unified Storefront → Backoffice E2E order flow.
-- **`ui/browser`** (`ui.browser`, JS only) — `BrowserGlue`: DOM / `localStorage` glue shared by the SPAs (language & theme detection, master-detail splitter, artwork file bridge, scroll handling).
-- **`apps/web/demo`** (`apps.web.demo`) — Unified Static Scala.js Demo SPA (`mpbuilder.ui.Main`) hosting BOTH Storefront (`#/catalog`, `#/builder`, ...) and Staff Backoffice (`#/admin/...`) over ONE shared in-memory `SampleShowcaseRuntime` so Storefront orders land immediately in Staff Order Intake.
-- **`apps/web/backoffice`** (`apps.web.backoffice`) — Standalone deployable Scala.js Backoffice SPA (`mpbuilder.admin.AdminMain`, deployed to `out/site/admin/`).
-- **`ui/http-client`** (`ui.http-client.jvm`, `ui.http-client.js`) — `HttpStorefrontFacade` / `HttpBackofficeFacade` implementing the facade traits over `/api/v1` (`ApiCaller`); transport = kyo-http client on the JVM (`src/main/scala-jvm`), `window.fetch` in the browser (`src/main/scala-js`; kyo-http's JS client is Node-only); `HttpClients.storefront/backoffice(baseUrl)`. SPAs switch to it when `window.__API_BASE_URL__` is set (calculator: `apiBaseUrl` mount option).
-- **`ui/studio`** (`ui.studio.jvm`, `ui.studio.js`) — Kyo UI Design Studio (`EditorController`, views, `EditorTranslations`, `EditorTheme.css`). Shared sources are DOM-free; `src/main/scala-js` holds the browser glue (`BrowserEditor` pointer/keyboard/drop bridge, `IndexedDbStores`).
-- **`apps/web/studio`** (`apps.web.studio`) — Design Studio page (`mpbuilder.editor.EditorMain`, `out/site/editor/`), standalone or embedded by the storefront in an iframe via `EmbedProtocol` (query params in, `postMessage` out). Never linked into the storefront/calculator/backoffice bundles (Kyo UI node ids collide across runtimes; ES-module splitting disables Closure — see `docs/analysis/visual-editor-architecture.md`).
-- **`apps/web/calculator`** (`apps.web.calculator`) — Standalone embeddable Scala.js widget (`mpbuilder.calculator.CalculatorWidget`) exporting global `MPCalculator.mount(selector, config)` without a main initializer.
+  - JVM UI test suite in `ui/backoffice/src/test/scala/mpbuilder/admin/BackofficeUiSpec.scala` covering RBAC and EN/CS i18n (cross-app flows live in `ui/e2e`).
+- **`ui/browser`** (`ui.browser`, JS only) — `BrowserGlue`: DOM / `localStorage` glue shared by the SPAs (`installPage`, language & theme detection, hash sync / `onHashChange`, master-detail splitter, artwork file bridge, scroll handling), `BrowserBlobStore`, `PickedFileRegistry`.
+- **`ui/http-client`** (`ui.http-client.jvm`, `ui.http-client.js`) — `HttpStorefrontFacade` / `HttpBackofficeFacade` implementing the facade traits over `/api/v1` (`ApiCaller`); transport = kyo-http client on the JVM (`src/main/scala-jvm`), `window.fetch` in the browser (`src/main/scala-js`; kyo-http's JS client is Node-only); `HttpClients.storefront/backoffice(baseUrl)`. `ApiBase.fromPage` (JS): `window.__API_BASE_URL__` if set (cross-origin API), else the page origin.
+- **`ui/studio`** (`ui.studio.jvm`, `ui.studio.js`) — Kyo UI Design Studio on kit + shared (`EditorController`, views, `EditorTranslations`, `EditorTheme.css`). Shared sources are DOM-free; `src/main/scala-js` holds the browser glue (`BrowserEditor` pointer/keyboard/drop bridge, `IndexedDbStores`).
+- **`apps/web/*`** — one Scala.js bundle per **app × mode**, each entrypoint a few dozen lines that build the ports and call the `ui/*` boot code. No runtime mode switch: the production modules never have `apps.runtime.*` in their `moduleDeps`, the demo modules don't link `ui.http-client`.
+
+  | Module | Site & path | Mode | Entrypoint |
+  |---|---|---|---|
+  | `apps.web.demo` | GitHub Pages `/` (+ `#/admin`; `/admin/` redirects there) | in-memory showcase; storefront + backoffice share ONE `SampleShowcaseRuntime`, so storefront orders land in staff order intake | `mpbuilder.ui.Main` |
+  | `apps.web.demo-calculator` | GitHub Pages `/calculator/` | in-memory showcase | `mpbuilder.calculator.DemoCalculatorWidget` (`MPCalculator.mount`) |
+  | `apps.web.storefront` | Docker `/` | HTTP; "Admin" links `/admin/` | `mpbuilder.ui.StorefrontMain` |
+  | `apps.web.backoffice` | Docker `/admin/` | HTTP | `mpbuilder.admin.AdminMain` |
+  | `apps.web.calculator` | Docker `/calculator/` | HTTP (`apiBaseUrl` mount option) | `mpbuilder.calculator.CalculatorWidget` (`MPCalculator.mount`) |
+  | `apps.web.studio` | both, `/editor/` | IndexedDB, + HTTP sync when given an API (`__API_BASE_URL__` / `?api=`) | `mpbuilder.editor.EditorMain` |
+
+  Demo-only coupling (storefront ↔ backoffice switching, `refreshCatalog` on admin mutations, `demoOtpCode`, `BrowserBlobStore`, `ProductionPdfDispatcher.loop`) stays in `apps/web/demo`. The studio is never linked into the other bundles (Kyo UI node ids collide across runtimes; ES-module splitting disables Closure — see `docs/analysis/visual-editor-architecture.md`); the storefront embeds it in an iframe via `EmbedProtocol` (query params in, `postMessage` out).
 
 ## Domain & UI Conventions
 
@@ -140,12 +160,12 @@ All context modules cross-compile to both `.jvm` and `.js` so the static fronten
 - **Opaque types with smart constructors** — IDs and value objects use Scala 3 opaque types validated via `mpbuilder.shared.Validation[E, A]` (error-accumulating; Kyo has none). Use `.unsafe(...)` only in tests/sample fixtures.
 - **Kyo effects** — Service methods return `A < Async` or `A < (Async & Abort[E])`; wire services with plain constructors (`XServiceLive.make`, `<Ctx>Memory.service`, `<Ctx>Db.service`, `AppAssembly.assemble`, `SampleShowcaseRuntime.make`), not `Layer`s. Shared helpers live in `mpbuilder.shared.Effects` (`orFail`, `someOrFail`, `.either`, `.as`, `ref.update`, `Effects.traverse`, …) plus kyo-combinators (`mapAbort`, `orPanic`, `*>`). **Never discard an effect** (`-Wvalue-discard` is on): `ref.updateAndGet(f)` in a `Unit < Async` method silently never runs — use `ref.update(f)` / `.unit`. Mixed pure/effect `if`/`match` branches need an `A < S` ascription. Tests use kyo-test (`class XSpec extends Test[Any]`).
 - **Money** — `Money` is an opaque type over `BigDecimal` (`HALF_UP` rounding). Never use `Double` for monetary calculations.
-- **i18n** — UI copy lives in `Translations.scala` & `AdminTranslations.scala` (`kyo-i18n` Fluent bundles, EN & CS); domain entities use `LocalizedString`. Every UI change must keep EN & CS complete without missing-key markers (`‹` / `›`).
+- **i18n** — UI copy lives in one Fluent bundle (EN & CS) per UI library: `SharedTranslations`, `ConfiguratorTranslations`, `StorefrontTranslations`, `CalculatorTranslations`, `AdminTranslations`, `EditorTranslations`; each app composes shared + the bundles it renders via `Languages.init`. A key lives in the lowest library whose components use it (`ui.e2e.test` asserts EN/CS parity and that no key is defined twice). Kit components carry their own EN/CS copy (`KitLabels`). Domain entities use `LocalizedString`. Every UI change must keep EN & CS complete without missing-key markers (`‹` / `›`).
 - **Persistence** — Repository ports stay `private[context]`; Postgres adapters live in `mpbuilder.<ctx>.db`. Transactional data (identity, customers, ordering, artwork, pricing promo codes) is **relational**: one column per field, ADTs as discriminator + payload columns with `CHECK`s, collections in child tables; read via private snake_case `*Row` case classes (`given SqlNaming = SqlNaming.SnakeCase`) and bind domain types with `SqlColumns`/`SharedColumns`. List/search ports take the filter (`search(OrderFilter)`) and Postgres evaluates it in SQL; the reference semantics live in the core (`OrderSearch`/`CustomerSearch`) and the contract spec checks both agree. Use a `JSONB` column (`Sql.jsonColumn`, kyo-schema `Schema` from `modules/json`) only for document-shaped configuration (catalog, pricelists, customer agreements, cost sheets) and frozen snapshots read back whole (order-line `ProductSnapshot`, `LocalizedString`). New tables go in a new `V<n>__*.sql` under `db/migration/<ctx>/` **and** must be appended to the context's `MigrationSet` (never edit applied migrations — checksums are verified). Every repository change must keep its in-memory (`02-o-memory`) / Postgres contract spec green; a new runtime-wide service is wired once, in `AppAssembly` + `ContextAdapters` (both adapter families).
 - **Facade IDs & files** — Facades draw IDs from `IdSequence`. Artwork bytes stream into `BlobStorage` through staged uploads (`beginUpload` → raw `PUT <bff>/uploads/{id}/parts/{n}` parts, verified by `ContentIngest` against `ArtworkStoragePolicy` and recorded by compare-and-set `StagedUploadRepository.transition`s → claimed by `FileUpload(original, preview)`), never in aggregates; aggregates keep `StoredFile` keys, never URLs (`BlobPaths.download(key)` derives them).
 - **Design documents** — Geometry in mm relative to the trim box, fonts in pt, never pixels; images are `AssetId` references (content-addressed), never bytes. New document fields need defaults; breaking changes bump `DesignDocument.CurrentFormatVersion` with a migration in `DesignCodecs.decodeDocument`. Kyo UI's base CSS makes `div`/`header`/`section` flex **columns** — set `flex-direction:row` explicitly for row layouts.
-- **Event handlers never await network I/O** — Kyo UI runs all event handlers sequentially on ONE drain fiber, so an awaiting handler freezes every later click. Handlers only set signals; loads *observe* them via `mpbuilder.ui.task.Loaders` (`latest` / `observe` = Kyo's `Signal.observe` + `Fiber.init`: each key value gets its own `Scope`, closed — interrupting its loads — before the next value), started under the page's `Scope`. Tests await loads with `settled`.
-- **Kyo UI cross-platform purity** — Never import `org.scalajs.dom` or `apps.runtime.showcase` inside `ui/core` or `ui/backoffice`. Browser-only glue (clipboard, `localStorage`, `window.location.hash`, `mailto:`) is injected via callbacks from `apps/web/demo`, `apps/web/backoffice`, and `apps/web/calculator` (shared pieces live in `ui/browser`).
+- **Event handlers never await network I/O** — Kyo UI runs all event handlers sequentially on ONE drain fiber, so an awaiting handler freezes every later click. Handlers only set signals; loads *observe* them via `mpbuilder.ui.kit.task.Loaders` (`latest` / `observe` = Kyo's `Signal.observe` + `Fiber.init`: each key value gets its own `Scope`, closed — interrupting its loads — before the next value), started under the page's `Scope`. Tests await loads with `settled`.
+- **Kyo UI cross-platform purity** — Never import `org.scalajs.dom` or `apps.runtime.showcase` in the shared sources of `ui/*` (`kit`, `shared`, `configurator`, `storefront`, `calculator`, `backoffice`, `studio`); `ui/kit` additionally never imports `mpbuilder.<domain>` (no `modules.*` dependency). Stylesheet rules and i18n keys belong to the lowest library whose components use them. Browser-only glue (clipboard, `localStorage`, `window.location.hash`, `mailto:`) lives in `ui/browser` and in the libraries' `src/main/scala-js` boot code, which passes it to the shared sources as callbacks.
 
 ## Key Paths
 
@@ -161,23 +181,25 @@ All context modules cross-compile to both `.jvm` and `.js` so the static fronten
 | Demo fixtures | `apps/runtime/demo-data/src/main/scala/mpbuilder/*/demo/` |
 | Sample showcase runtime | `apps/runtime/showcase/src/main/scala/mpbuilder/sample/SampleShowcaseRuntime.scala` (+ `MemoryAdapters.scala`) |
 | SPA browser glue | `ui/browser/src/main/scala/mpbuilder/ui/browser/BrowserGlue.scala` |
-| BackofficeClient port | `ui/backoffice/src/main/scala/mpbuilder/admin/port/BackofficeClient.scala` |
-| i18n (EN/CS Fluent) | `ui/core/src/main/scala/mpbuilder/ui/i18n/Translations.scala`, `ui/backoffice/src/main/scala/mpbuilder/admin/i18n/AdminTranslations.scala` |
-| Responsive Kyo Stylesheets | `ui/core/src/main/scala/mpbuilder/ui/theme/AppTheme.scala`, `ui/backoffice/src/main/scala/mpbuilder/admin/theme/AdminTheme.scala` |
-| Shared Configurator | `ui/core/src/main/scala/mpbuilder/ui/configurator/` |
-| Storefront Views | `ui/core/src/main/scala/mpbuilder/ui/storefront/` |
+| Backoffice UI state (takes `BackofficeFacade`) | `ui/backoffice/src/main/scala/mpbuilder/admin/state/BackofficeState.scala` |
+| i18n (EN/CS Fluent) | `ui/kit/…/kit/i18n/` (`AppI18n`, `KitLabels`), `ui/shared/…/shared/i18n/SharedTranslations.scala` (+ `Languages`), `ui/{configurator,storefront,calculator}/…/i18n/*Translations.scala`, `ui/backoffice/…/admin/i18n/AdminTranslations.scala` |
+| Responsive Kyo Stylesheets | `ui/kit/…/kit/theme/KitTheme.scala`, `ui/shared/…/shared/theme/SharedTheme.scala`, `ui/configurator/…/ConfiguratorTheme.scala`, `ui/storefront/…/StorefrontTheme.scala`, `ui/calculator/…/CalculatorTheme.scala`, `ui/backoffice/…/admin/theme/AdminTheme.scala` |
+| Kit (domain-free components) | `ui/kit/src/main/scala/mpbuilder/ui/kit/` |
+| Shared domain widgets & upload ports | `ui/shared/src/main/scala/mpbuilder/ui/shared/` |
+| Shared Configurator | `ui/configurator/src/main/scala/mpbuilder/ui/configurator/` |
+| Storefront Views | `ui/storefront/src/main/scala/mpbuilder/ui/storefront/` |
 | Backoffice Views | `ui/backoffice/src/main/scala/mpbuilder/admin/views/` |
-| Calculator View | `ui/core/src/main/scala/mpbuilder/ui/calculator/CalculatorView.scala` |
-| JVM UI Tests | `ui/core/src/test/scala/mpbuilder/ui/StorefrontUiSpec.scala`, `ui/backoffice/src/test/scala/mpbuilder/admin/BackofficeUiSpec.scala` |
-| Unified SPA entrypoint | `apps/web/demo/src/main/scala/mpbuilder/ui/Main.scala` |
-| Standalone Admin SPA | `apps/web/backoffice/src/main/scala/mpbuilder/admin/AdminMain.scala` |
+| Calculator View | `ui/calculator/src/main/scala/mpbuilder/ui/calculator/CalculatorView.scala` |
+| JVM UI Tests | `ui/storefront/src/test/scala/mpbuilder/ui/storefront/StorefrontUiSpec.scala`, `ui/calculator/src/test/…/CalculatorUiSpec.scala`, `ui/backoffice/src/test/scala/mpbuilder/admin/BackofficeUiSpec.scala`, `ui/e2e/src/test/scala/mpbuilder/e2e/` |
+| Web entrypoints (one per app × mode) | `apps/web/{demo,demo-calculator,storefront,backoffice,calculator,studio}/src/main/scala/`, `apps/web/package.mill` |
+| Browser boot code | `ui/storefront/src/main/scala-js/…/StorefrontBoot.scala` (+ `DesignStudioFrame`), `ui/backoffice/src/main/scala-js/…/BackofficeBoot.scala`, `ui/calculator/src/main/scala-js/…/CalculatorBoot.scala`, `ui/http-client/src/main/scala-js/…/ApiBase.scala` |
 | JSON codecs | `modules/json/src/main/scala/mpbuilder/json/` |
 | DB platform & migrations | `platform/src/main/scala/mpbuilder/platform/`, `modules/*/02-o-db/src/main/resources/db/migration/` |
 | HTTP API DTOs / routes / server | `modules/{storefront,backoffice}/01-i-http-api/`, `modules/{storefront,backoffice}/02-i-http/`, `modules/api-kernel/`, `apps/server/core/…/mpbuilder/app/http/` |
 | HTTP clients | `ui/http-client/src/main/scala/mpbuilder/httpclient/` |
 | Customer notifications | `modules/notifications/`, `platform/src/main/scala/mpbuilder/platform/mail/`, `docs/analysis/customer-notifications.md` |
 | Design Studio (editor & PDF pipeline) | `modules/design/01-c-core/`, `modules/design/02-o-db/`, `modules/design/02-o-pdf/`, `platform/src/main/scala/mpbuilder/platform/pdf/`, `ui/studio/`, `apps/web/studio/`, `docs/analysis/visual-editor-architecture.md`, `docs/analysis/sticker-die-cut-and-pdf.md` |
-| Calculator JS export | `apps/web/calculator/src/main/scala/mpbuilder/calculator/CalculatorWidget.scala` |
+| Calculator JS export | `apps/web/calculator/…/CalculatorWidget.scala` (HTTP), `apps/web/demo-calculator/…/DemoCalculatorWidget.scala` (showcase) |
 
 ## Documentation Knowledge Base
 

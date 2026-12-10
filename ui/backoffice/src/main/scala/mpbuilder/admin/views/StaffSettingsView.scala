@@ -7,10 +7,11 @@ import mpbuilder.admin.state.BackofficeState
 import mpbuilder.identity.{CreateStaffCmd, EmployeeRole}
 import mpbuilder.ordering.{BankAccountConfig, CourierServiceOption, DeliveryOptionId, ShopPickupLocation}
 import mpbuilder.shared.*
-import mpbuilder.ui.components.CommonComponents.*
-import mpbuilder.ui.components.TabBar
-import mpbuilder.ui.theme.AppTheme.*
-import mpbuilder.ui.theme.AppTheme.Palette.*
+import mpbuilder.ui.kit.components.Badges.*
+import mpbuilder.ui.shared.components.CommonComponents.*
+import mpbuilder.ui.kit.components.TabBar
+import mpbuilder.ui.kit.theme.KitTheme.*
+import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
 /** Staff Directory (Admin) & Store Delivery / Bank Transfer QR Settings (Manager | Admin). */
 object StaffSettingsView:

@@ -12,7 +12,6 @@ in a role-based backoffice.
 | App | URL |
 |---|---|
 | Storefront + Staff Backoffice (`#/admin`) | [david-lebl.github.io/product-builder](https://david-lebl.github.io/product-builder/) |
-| Standalone Backoffice | [david-lebl.github.io/product-builder/admin/](https://david-lebl.github.io/product-builder/admin/) |
 | Embeddable price calculator | [david-lebl.github.io/product-builder/calculator/](https://david-lebl.github.io/product-builder/calculator/) |
 | Design Studio (visual editor) | [david-lebl.github.io/product-builder/editor/](https://david-lebl.github.io/product-builder/editor/) |
 
@@ -91,23 +90,30 @@ modules/                         Bounded contexts — domain + adapters only
 └── json/                        kyo-schema codecs (HTTP wire + JSONB documents)
 
 ui/                              Kyo UI libraries (JVM + JS) — no entrypoints
-├── core/                        Theme, i18n, components, configurator, storefront & calculator views
+├── kit/                         Domain-free components, theme tokens, AppI18n, Loaders (no modules.* dependency)
+├── shared/                      Domain widgets shared by apps, upload ports, Language ↔ locale
+├── configurator/                Product configurator (storefront & calculator)
+├── storefront/                  Storefront state & views
+├── calculator/                  Calculator widget view
 ├── backoffice/                  Backoffice views
 ├── studio/                      Design Studio controller & views
 ├── browser/                     DOM / localStorage glue (JS)
-└── http-client/                 HTTP implementations of the facades
+├── http-client/                 HTTP implementations of the facades
+└── e2e/                         JVM tests spanning apps (storefront → backoffice, i18n bundles)
 
 apps/                            Composition roots
 ├── runtime/                     wiring (AppAssembly + ACL bridges), seed (bootstrap data), demo-data, showcase (in-memory runtime)
 ├── server/                      core (HTTP server assembly), prod (ProdMain), dev (MemoryMain, DevPostgresMain)
-└── web/                         demo (storefront + #/admin), backoffice, calculator, studio — one main.js each
+└── web/                         one main.js per app × mode: demo, demo-calculator (Pages, in-memory) ·
+                                 storefront, backoffice, calculator (Docker, HTTP) · studio (both)
 ```
 
-The UI talks to transport-agnostic ports (`StorefrontFacade`, `BackofficeClient`) and boots in one of
-two modes **with no view changes**:
+The UI talks to transport-agnostic BFF facades (`StorefrontFacade`, `BackofficeFacade`) and runs in one of
+two modes **with no view changes** — each its own Scala.js bundle, so neither links the other half:
 
-- **Static mode** (default, GitHub Pages): the backend runs inside the browser on the in-memory sample runtime.
-- **Network mode**: when the page sets `window.__API_BASE_URL__`, the same ports call the HTTP API backed by PostgreSQL (or in-memory) storage.
+- **Static demo** (GitHub Pages, `apps/web/demo*`): the backend runs inside the browser on the in-memory sample runtime.
+- **Production** (Docker image, `apps/web/{storefront,backoffice,calculator}`): the same facades over the HTTP API
+  backed by PostgreSQL, on the page's origin (or `window.__API_BASE_URL__` for an API elsewhere).
 
 Key principles: **rules and pricing as data** (inspectable ADTs interpreted by engines), **error
 accumulation** with `Validation`, **bounded-context isolation** enforced by the build, and **one
@@ -124,7 +130,7 @@ so any installed `java` works), `scala-cli` (for [`scripts/dev.scala`](scripts/d
 ### Static demo (no backend)
 
 ```bash
-./scripts/dev.scala frontend                # http://localhost:3000/ (storefront), /#/admin (backoffice), /admin/, /calculator/, /editor/
+./scripts/dev.scala frontend                # http://localhost:3000/ (storefront), /#/admin (backoffice), /calculator/, /editor/
 ```
 
 ### API server
@@ -145,7 +151,8 @@ server flags, and demo logins.
 ```bash
 ./mill __.test                               # everything (~140 tests; DB suites need Docker)
 ./mill apps.runtime.showcase.jvm.test               # cross-context domain & facade tests
-./mill ui.backoffice.jvm.test                # Kyo UI render tests (RBAC, i18n, storefront → intake E2E)
+./mill ui.backoffice.jvm.test                # Kyo UI render tests (RBAC, i18n)
+./mill ui.e2e.test                           # storefront → backoffice intake E2E, EN/CS bundle completeness
 ./mill 'modules.ordering.02-o-db.test'       # same contract against in-memory and PostgreSQL
 ./mill apps.server.prod.test                      # live HTTP end-to-end, memory and PostgreSQL modes
 ```

@@ -262,7 +262,7 @@ written with typed `kyo.Style` (checked in `kyo-ui_3-1.0.0-RC7-sources.jar`: `St
    `maxHeight`, and `CssStyleRenderer` renders it as `max-height: auto;`. `auto` is not a valid `max-height`
    value, so browsers drop the declaration and the base rule's cap stays in force. `Length` has no `None`, and
    `Length.Calc("none")` renders `calc(none)`, so there is no typed way to **lift** a `max-height` / `max-width`
-   set by a base rule. Our own `AppTheme` tablet rule
+   set by a base rule. Our own `KitTheme` tablet rule
    `.rule("mp-dt-detail-pane", … .maxHeight(Length.Auto))` has therefore never done anything: the
    `max-height: 78vh` from the base rule still applies at ≤ 960px. The same applies to `minWidth` / `minHeight`
    (`auto` is valid there, but there is no `none` for the max variants).
@@ -281,8 +281,8 @@ What *does* work, contrary to our first assumption: `Selector` has `descendant`,
 (Not tried: whether `Stylesheet.media` accepts `Selector` rules is unchecked; the raw string keeps the whole
 layout in one readable block anyway.)
 
-**Workaround:** `AdminTheme.documentCss`, a raw CSS string injected next to `AppTheme.documentCss` by
-`apps/web/demo` and `apps/web/backoffice`. It is not part of the typed `Stylesheet`, so the JVM test checks the string
+**Workaround:** `AdminTheme.documentCss`, a raw CSS string injected after `KitTheme.documentCss` + `SharedTheme.documentCss` (`AdminTheme.pageDocumentCss`) by
+`apps/web/demo` and `BackofficeBoot` (`apps/web/backoffice`). It is not part of the typed `Stylesheet`, so the JVM test checks the string
 itself (`BackofficeUiSpec`).
 **Suggestion:** reject or render `Length.Auto` correctly for `max*` (emit `none`), add a `Length.None` for
 `maxWidth` / `maxHeight`, add an `inset` parameter to `shadow`, add `dvh` / `svh` / `rem` units, and offer a

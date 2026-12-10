@@ -140,7 +140,7 @@ that awaits network I/O blocks every later event until it returns. `navigate` us
 then all price matrices one by one.
 
 **Solution:** Event handlers only set signals (route, currency, preset selection, draft, …); loads are derived from
-them with `mpbuilder.ui.task.Loaders`, a thin layer over Kyo's structured concurrency: `latest(key)(load)` /
+them with `mpbuilder.ui.kit.task.Loaders`, a thin layer over Kyo's structured concurrency: `latest(key)(load)` /
 `observe(key)(setup)` run `Signal.observe` on a scoped `Fiber.init`, so every key value gets its own `Scope`, which
 Kyo closes — interrupting that value's loads and waiting for them — before the next value starts. Superseded loads
 therefore never publish, and everything stops with the `Scope` that started it (`StorefrontState.init` and
@@ -148,9 +148,9 @@ therefore never publish, and everything stops with the `Scope` that started it (
 Publish each result as it arrives. Tests await the loads with `state.settled` / `configurator.settled` instead of
 sleeping.
 
-**Files:** `ui/core/src/main/scala/mpbuilder/ui/task/Loaders.scala`,
-`ui/core/src/main/scala/mpbuilder/ui/storefront/AppState.scala`,
-`ui/core/src/main/scala/mpbuilder/ui/configurator/ConfiguratorState.scala`
+**Files:** `ui/kit/src/main/scala/mpbuilder/ui/kit/task/Loaders.scala`,
+`ui/storefront/src/main/scala/mpbuilder/ui/storefront/AppState.scala`,
+`ui/configurator/src/main/scala/mpbuilder/ui/configurator/ConfiguratorState.scala`
 
 ---
 
@@ -400,7 +400,7 @@ curl -i -X OPTIONS localhost:8080/api/v1/storefront/builder/quote \
 
 ### Mill compile fails with `UnsupportedClassVersionError` (class file version 69.0)
 
-**Symptom:** `./mill __.compile` fails in `ui.core.jvm.compile` (or any Kyo module) with
+**Symptom:** `./mill __.compile` fails in `ui.kit.jvm.compile` (or any Kyo module) with
 *"kyo/Frame$package$Frame$ has been compiled by a more recent version of the Java Runtime (class file version 69.0), this version of the Java Runtime only recognizes class file versions up to 61.0"*.
 
 **Cause:** Kyo 1.0.0-RC7 targets JDK 25, but the shell's default `java` (and therefore the Mill daemon) is an older JDK (here 17). Kyo macros run inside the compiler and can't load the class files.
@@ -419,7 +419,7 @@ curl -i -X OPTIONS localhost:8080/api/v1/storefront/builder/quote \
 
 **Solution:** `mp-field` no longer sets a basis; only `.mp-field-row > .mp-field` gets `flex-basis: 180px`. Use `mp-field-row` for side-by-side fields.
 
-**Files:** `ui/core/src/main/scala/mpbuilder/ui/theme/AppTheme.scala`
+**Files:** `ui/kit/src/main/scala/mpbuilder/ui/kit/theme/KitTheme.scala (+ the `*Theme` section of the owning UI library)`
 
 ---
 
@@ -431,7 +431,7 @@ curl -i -X OPTIONS localhost:8080/api/v1/storefront/builder/quote \
 
 **Solution:** Re-display explicitly: `Style.display(Display.flex).row…` in the media rule.
 
-**Files:** `ui/core/src/main/scala/mpbuilder/ui/theme/AppTheme.scala`
+**Files:** `ui/kit/src/main/scala/mpbuilder/ui/kit/theme/KitTheme.scala (+ the `*Theme` section of the owning UI library)`
 
 ---
 
@@ -508,7 +508,7 @@ build enables `-Wvalue-discard`, which reports these sites — treat that warnin
 
 **Solution:** Also mark the current option: `option.value(v).selected(v == current)(label)`. Every select in `ui-core`/`ui-admin-core` follows this pattern.
 
-**Files:** `ui/backoffice/src/main/scala/mpbuilder/admin/views/PricingManagerView.scala`, `ui/core/src/main/scala/mpbuilder/ui/configurator/ConfiguratorView.scala`
+**Files:** `ui/backoffice/src/main/scala/mpbuilder/admin/views/PricingManagerView.scala`, `ui/configurator/src/main/scala/mpbuilder/ui/configurator/ConfiguratorView.scala`
 
 ---
 
@@ -565,14 +565,14 @@ build enables `-Wvalue-discard`, which reports these sites — treat that warnin
 **Symptom:** Something loaded into the configurator (e.g. a cart line opened with *Edit*) is replaced by the
 category's first preset a moment later in the browser, while JVM UI tests pass.
 
-**Cause:** `StorefrontState.navigate` writes `location.hash`; the browser's `hashchange` listener in `Main.scala`
+**Cause:** `StorefrontState.navigate` writes `location.hash`; the browser's `hashchange` listener (`StorefrontBoot.followHash`)
 calls `navigate` again (`syncHash = false`) with the same route, and entering `AppRoute.Builder` used to always run
 `selectCategory` / `applyPreset`.
 
 **Solution:** `navigate` only starts a fresh product when the builder route differs from the current one. Load
 state into the configurator *after* `navigate`, and don't rely on re-navigating to the same builder route to reset it.
 
-**Files:** `ui/core/src/main/scala/mpbuilder/ui/storefront/AppState.scala`, `apps/web/demo/src/main/scala/mpbuilder/ui/Main.scala`
+**Files:** `ui/storefront/src/main/scala/mpbuilder/ui/storefront/AppState.scala`, `ui/storefront/src/main/scala-js/mpbuilder/ui/storefront/StorefrontBoot.scala`
 
 
 ---
@@ -586,4 +586,4 @@ branches return different element types (e.g. `button` vs `UI.empty`).
 
 **Solution:** Wrap varargs as `UI.fragment(children*)`, and ascribe the branches as `: UI`.
 
-**Files:** `ui/core/src/main/scala/mpbuilder/ui/components/LoadingIndicators.scala`, `ui/core/src/main/scala/mpbuilder/ui/storefront/ProductDetailView.scala`
+**Files:** `ui/kit/src/main/scala/mpbuilder/ui/kit/components/LoadingIndicators.scala`, `ui/storefront/src/main/scala/mpbuilder/ui/storefront/ProductDetailView.scala`

@@ -20,8 +20,9 @@
 
 	encode zstd gzip
 
-	# Runtime API base URL consumed by all 4 Scala.js apps before main.js boots.
-	# Defaults to "/" (same-origin) so requests go to `/api/v1/...`.
+	# Runtime API base URL read before main.js boots. Defaults to "/" (same-origin) so requests go to `/api/v1/...`.
+	# The storefront, backoffice and calculator fall back to the page origin without it; the Design Studio uses it
+	# to switch on server sync. Set API_BASE_URL only for an API on another origin.
 	handle /env-config.js {
 		header Content-Type "application/javascript; charset=utf-8"
 		header Cache-Control "no-store"
@@ -34,11 +35,11 @@
 		reverse_proxy {$BACKEND_UPSTREAM:backend:8080}
 	}
 
-	# Static Scala.js bundles:
-	#   /            -> Unified Storefront (+ #/admin demo switcher)
-	#   /admin/      -> Standalone Staff Backoffice
-	#   /calculator/ -> Embeddable Price Calculator
-	#   /editor/     -> Design Studio (opened by Storefront in an iframe)
+	# Static Scala.js bundles (`./scripts/dev.scala site-prod`, HTTP only):
+	#   /            -> Storefront (apps.web.storefront; "Admin" links /admin/)
+	#   /admin/      -> Staff Backoffice (apps.web.backoffice)
+	#   /calculator/ -> Embeddable Price Calculator (apps.web.calculator)
+	#   /editor/     -> Design Studio (apps.web.studio, opened by the Storefront in an iframe)
 	handle {
 		root * /srv/www
 		# main.js filenames are unhashed; force ETag revalidation so staging updates appear immediately.

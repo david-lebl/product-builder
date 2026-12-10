@@ -52,21 +52,35 @@ final case class AppSpec(
     if subPath.isEmpty then siteDir else siteDir / subPath
 
 object AppSpec:
-  val ui = AppSpec(
-    id = "ui",
+  // GitHub Pages (static demo, in-memory showcase) -------------------------------------------------------------
+  val demo = AppSpec(
+    id = "demo",
     module = "apps.web.demo",
-    subPath = "",
+    subPath = "", // its resources also hold `admin/index.html`, a redirect of old `/admin/` links to `/#/admin`
     urls = port =>
       Seq(
-        "Storefront"           -> s"http://localhost:$port/",
-        "Backoffice (unified)" -> s"http://localhost:$port/#/admin",
+        "Storefront (demo)" -> s"http://localhost:$port/",
+        "Backoffice (demo)" -> s"http://localhost:$port/#/admin",
       ),
   )
-  val admin = AppSpec(
-    id = "admin",
+  val demoCalculator = AppSpec(
+    id = "demo-calculator",
+    module = "apps.web.demo-calculator",
+    subPath = "calculator",
+    urls = port => Seq("Price Calculator (demo)" -> s"http://localhost:$port/calculator/"),
+  )
+  // Production (Docker image, HTTP against the API) -------------------------------------------------------------
+  val storefront = AppSpec(
+    id = "storefront",
+    module = "apps.web.storefront",
+    subPath = "",
+    urls = port => Seq("Storefront" -> s"http://localhost:$port/"),
+  )
+  val backoffice = AppSpec(
+    id = "backoffice",
     module = "apps.web.backoffice",
     subPath = "admin",
-    urls = port => Seq("Backoffice (standalone)" -> s"http://localhost:$port/admin/"),
+    urls = port => Seq("Backoffice" -> s"http://localhost:$port/admin/"),
   )
   val calculator = AppSpec(
     id = "calculator",
@@ -74,31 +88,44 @@ object AppSpec:
     subPath = "calculator",
     urls = port => Seq("Price Calculator" -> s"http://localhost:$port/calculator/"),
   )
-  val editor = AppSpec(
-    id = "editor",
+  // Both sites ----------------------------------------------------------------------------------------------------
+  val studio = AppSpec(
+    id = "studio",
     module = "apps.web.studio",
     subPath = "editor",
     urls = port => Seq("Design Studio" -> s"http://localhost:$port/editor/"),
   )
 
-enum AppTarget(val apps: Seq[AppSpec]):
-  case All        extends AppTarget(Seq(AppSpec.ui, AppSpec.admin, AppSpec.calculator, AppSpec.editor))
-  case Ui         extends AppTarget(Seq(AppSpec.ui, AppSpec.editor)) // storefront embeds Design Studio in an iframe
-  case Admin      extends AppTarget(Seq(AppSpec.admin))
-  case Calculator extends AppTarget(Seq(AppSpec.calculator))
-  case Editor     extends AppTarget(Seq(AppSpec.editor))
+/** Which set of bundles: the GitHub Pages demo (in-memory showcase) or the production Docker image (HTTP). */
+enum Site:
+  case Demo, Prod
+
+enum AppTarget:
+  case All, Storefront, Admin, Calculator, Editor
+
+  def apps(site: Site): Seq[AppSpec] = (this, site) match
+    case (All, Site.Demo)        => Seq(AppSpec.demo, AppSpec.demoCalculator, AppSpec.studio)
+    case (All, Site.Prod)        => Seq(AppSpec.storefront, AppSpec.backoffice, AppSpec.calculator, AppSpec.studio)
+    case (Storefront, Site.Demo) => Seq(AppSpec.demo, AppSpec.studio) // storefront embeds the studio in an iframe
+    case (Storefront, Site.Prod) => Seq(AppSpec.storefront, AppSpec.studio)
+    case (Admin, Site.Demo)      => Seq(AppSpec.demo) // the demo backoffice is `#/admin` of the unified page
+    case (Admin, Site.Prod)      => Seq(AppSpec.backoffice)
+    case (Calculator, Site.Demo) => Seq(AppSpec.demoCalculator)
+    case (Calculator, Site.Prod) => Seq(AppSpec.calculator)
+    case (Editor, _)             => Seq(AppSpec.studio)
 
 object AppTarget:
   def parse(raw: String): Either[String, AppTarget] = raw match
     case "all"        => Right(All)
-    case "ui"         => Right(Ui)
+    case "storefront" => Right(Storefront)
     case "admin"      => Right(Admin)
     case "calculator" => Right(Calculator)
     case "editor"     => Right(Editor)
-    case other        => Left(s"Unknown --app '$other'. Expected: all | ui | admin | calculator | editor")
+    case other        => Left(s"Unknown --app '$other'. Expected: all | storefront | admin | calculator | editor")
 
 final case class Config(
     app: AppTarget = AppTarget.All,
+    site: Site = Site.Demo,
     frontendPort: Int = 3000,
     apiPort: Int = 8080,
     linkMode: LinkMode = LinkMode.Fast,
@@ -108,7 +135,9 @@ final case class Config(
     mailpit: Boolean = false,
     dbUrl: String = "postgresql://localhost:5432/printcraft",
     checkOnly: Boolean = false,
-)
+    fastSite: Boolean = false,
+):
+  def apps: Seq[AppSpec] = app.apps(site)
 
 enum Command:
   case Frontend
@@ -117,7 +146,7 @@ enum Command:
   case Backend
   case BackendDb
   case Db(action: DbAction)
-  case Site(outputDir: String)
+  case BuildSite(site: Site, outputDir: String)
   case Build(targets: Seq[String])
   case Test(targets: Seq[String])
   case Format
@@ -134,24 +163,30 @@ object DevRunner:
       |  ./scripts/dev.scala <command> [options]
       |
       |Commands:
-      |  frontend               Build & serve frontend only (static in-memory mode, no backend)
-      |  frontend-api           Build & serve frontend + backend API (in-memory storage, no DB)
-      |  fullstack              Start PostgreSQL + backend API + build & serve frontend
+      |  frontend               Build & serve the static demo bundles (in-memory showcase, no backend)
+      |  frontend-api           Build & serve the production bundles + backend API (in-memory storage, no DB)
+      |  fullstack              Start PostgreSQL + backend API + build & serve the production bundles
       |  backend                Run backend API server only (in-memory storage, no DB)
       |  backend-db             Start PostgreSQL + run backend API server
       |  db <up|down|reset>     Manage PostgreSQL container via Docker Compose
-      |  site [dir]             Build all 4 production bundles & assemble static site (default: out/site)
+      |  site [dir]             Link (fullLinkJS) & assemble the GitHub Pages demo site (default: out/site):
+      |                         / demo (+ #/admin), /calculator/ demo calculator, /editor/ studio,
+      |                         /admin/ redirect to /#/admin
+      |  site-prod [dir]        Link (fullLinkJS) & assemble the Docker image site (default: out/site-prod):
+      |                         / storefront, /admin/ backoffice, /calculator/ calculator, /editor/ studio
       |  build [mill-args...]   Compile/link targets without starting servers
       |  test [mill-args...]    Run Mill tests (defaults to __.test)
       |  format [--check]       Format Scala sources with scalafmt (or check formatting)
       |  help                   Show this help message
       |
       |Options:
-      |  --app <target>         Frontend(s) to build/serve: all | ui | admin | calculator | editor
-      |                         (default: all; 'ui' also builds 'editor' for the embedded studio)
+      |  --app <target>         Frontend(s) to build/serve: all | storefront | admin | calculator | editor
+      |                         (default: all; 'storefront' also builds 'editor' for the embedded studio;
+      |                         'admin' is the unified demo page in 'frontend', apps.web.backoffice otherwise)
       |  --port <port>          Frontend HTTP server port (default: 3000, env: FRONTEND_PORT)
       |  --api-port <port>      Backend API server port (default: 8080, env: API_PORT)
       |  --prod, --full         Use Scala.js fullLinkJS instead of fastLinkJS (env: LINK_MODE=full)
+      |  --fast                 site / site-prod: use fastLinkJS instead of fullLinkJS (quick local Docker test)
       |  --build-only           Build/link targets without starting servers
       |  --watch                Watch Scala UI sources and re-link automatically (frontend / frontend-api / fullstack)
       |  --no-seed              Disable demo data seeding (sets SEED_DEMO_DATA=false for DevPostgresMain)
@@ -163,13 +198,14 @@ object DevRunner:
       |
       |Examples:
       |  ./scripts/dev.scala frontend
-      |  ./scripts/dev.scala frontend --app ui --port 4000 --watch
+      |  ./scripts/dev.scala frontend --app storefront --port 4000 --watch
       |  ./scripts/dev.scala frontend-api --watch
       |  ./scripts/dev.scala fullstack --mailpit
       |  ./scripts/dev.scala fullstack --app admin --prod
       |  ./scripts/dev.scala backend-db --no-seed
       |  ./scripts/dev.scala db reset
       |  ./scripts/dev.scala site
+      |  ./scripts/dev.scala site-prod --fast
       |  ./scripts/dev.scala test apps.runtime.showcase.jvm.test
       |  ./scripts/dev.scala format --check
       |""".stripMargin
@@ -227,10 +263,11 @@ object DevRunner:
           case "reset" :: tail => (Command.Db(DbAction.Reset), tail)
           case other :: _      => fail(s"Unknown db action '$other'. Expected: up | down | reset")
           case Nil             => fail("Missing db action. Expected: db up | db down | db reset")
-      case "site" =>
+      case "site" | "site-prod" =>
+        val (site, defaultDir) = if cmdName == "site" then (Site.Demo, "out/site") else (Site.Prod, "out/site-prod")
         afterCmd match
-          case dir :: tail if !dir.startsWith("-") => (Command.Site(dir), tail)
-          case tail                                => (Command.Site("out/site"), tail)
+          case dir :: tail if !dir.startsWith("-") => (Command.BuildSite(site, dir), tail)
+          case tail                                => (Command.BuildSite(site, defaultDir), tail)
       case "build"  => (Command.Build(Nil), afterCmd)
       case "test"   => (Command.Test(Nil), afterCmd)
       case "format" => (Command.Format, afterCmd)
@@ -273,6 +310,8 @@ object DevRunner:
                           case "--watch"           => loop(tail, cfg.copy(watch = true), extra)
                           case "--no-seed"         => loop(tail, cfg.copy(noSeed = true), extra)
                           case "--mailpit"         => loop(tail, cfg.copy(mailpit = true), extra)
+                          case "--fast" if baseCmd.isInstanceOf[Command.BuildSite] =>
+                            loop(tail, cfg.copy(fastSite = true), extra)
                           case "--check" if baseCmd == Command.Format =>
                             loop(tail, cfg.copy(checkOnly = true), extra)
                           case other if allowPassthrough =>
@@ -280,7 +319,12 @@ object DevRunner:
                           case other =>
                             fail(s"Unknown option '$other'. Run './scripts/dev.scala --help' for usage.")
 
-    val (cfg, extra) = loop(restArgs, envDefaultConfig(), Vector.empty)
+    // `frontend` serves the demo set; everything that talks to the API (and `build`) uses the production set.
+    val site = baseCmd match
+      case Command.Frontend          => Site.Demo
+      case Command.BuildSite(s, _)   => s
+      case _                         => Site.Prod
+    val (cfg, extra) = loop(restArgs, envDefaultConfig().copy(site = site), Vector.empty)
     val finalCmd = baseCmd match
       case Command.Build(_) => Command.Build(extra)
       case Command.Test(_)  => Command.Test(extra)
@@ -383,7 +427,7 @@ object DevRunner:
       cfg: Config,
       alsoPrepareBackend: Boolean,
   ): Unit =
-    val apps = cfg.app.apps
+    val apps = cfg.apps
 
     if cfg.linkMode == LinkMode.Full && apps.size > 1 then
       // Production fullLinkJS (optimizer + Closure) can OOM if all bundles link in one daemon.
@@ -412,14 +456,14 @@ object DevRunner:
     os.remove.all(siteDir)
     os.makeDir.all(siteDir)
 
-    cfg.app.apps.foreach { app =>
+    cfg.apps.foreach { app =>
       val outDir = app.outputDir(siteDir)
       os.makeDir.all(outDir)
 
       val resDir = app.resourcesDir(root)
       if os.exists(resDir) then
         os.list(resDir).foreach { entry =>
-          os.copy(entry, outDir / entry.last, replaceExisting = true, copyAttributes = false, createFolders = true)
+          os.copy(entry, outDir / entry.last, replaceExisting = true, copyAttributes = false, createFolders = true, mergeFolders = true)
         }
 
       os.copy(app.linkedJs(root, cfg.linkMode), outDir / "main.js", replaceExisting = true)
@@ -443,7 +487,7 @@ object DevRunner:
     }
 
   private def startWatchBg(root: os.Path, cfg: Config): Unit =
-    val linkTargets = cfg.app.apps.map(a => s"${a.module}.${cfg.linkMode.task}")
+    val linkTargets = cfg.apps.map(a => s"${a.module}.${cfg.linkMode.task}")
     val millArgs    = Seq("-w") ++ millJoinedTargets(linkTargets)
     log(s"Starting Mill watcher: ./mill ${millArgs.mkString(" ")}")
     val proc = os.proc(Seq((root / "mill").toString) ++ millArgs).spawn(
@@ -540,7 +584,7 @@ object DevRunner:
     else fail(s"Backend did not become healthy within ${maxRetries}s.")
 
   private def printUrls(cfg: Config, withApi: Boolean): Unit =
-    val entries = cfg.app.apps.flatMap(_.urls(cfg.frontendPort)) ++
+    val entries = cfg.apps.flatMap(_.urls(cfg.frontendPort)) ++
       (if withApi then
          Seq(
            "API Swagger UI" -> s"http://localhost:${cfg.apiPort}/docs",
@@ -618,7 +662,7 @@ object DevRunner:
 
   private def createDevHandler(root: os.Path, cfg: Config, apiBaseUrl: Option[String]): HttpHandler =
     // Check longer / non-empty subPath prefixes before root ("") so `ui` never shadows `/admin/`, etc.
-    val orderedApps = cfg.app.apps.sortBy(a => (-a.subPath.length, a.subPath))
+    val orderedApps = cfg.apps.sortBy(a => (-a.subPath.length, a.subPath))
 
     (exchange: HttpExchange) =>
       try
@@ -758,12 +802,12 @@ object DevRunner:
           runDockerCompose(root, "down", "-v")
           ensurePostgres(root)
 
-        case Command.Site(outputDir) =>
+        case Command.BuildSite(site, outputDir) =>
           val siteDir = os.Path(outputDir, root)
-          val siteCfg = cfg.copy(app = AppTarget.All, linkMode = LinkMode.Full)
+          val siteCfg = cfg.copy(app = AppTarget.All, linkMode = if cfg.fastSite then LinkMode.Fast else LinkMode.Full)
           linkFrontend(root, siteCfg, alsoPrepareBackend = false)
           assembleSite(root, siteCfg, siteDir)
-          log(s"Site assembled in $siteDir")
+          log(s"${site.toString} site assembled in $siteDir: ${siteCfg.apps.map(a => s"/${a.subPath}").mkString(" ")}")
 
         case Command.Build(targets) =>
           if targets.nonEmpty then runMill(root, targets)

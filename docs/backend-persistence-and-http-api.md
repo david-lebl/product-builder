@@ -5,14 +5,16 @@
 > and the `BlobStorage` port for artwork files. The whole backend runs on **Kyo** — see
 > [§8 Kyo conventions](#8-kyo-conventions).
 
-## 1. Two runtime modes, zero UI changes
+## 1. Two modes, two sets of bundles, zero UI changes
 
 ```
-              Kyo UI (ui / ui-admin / ui-calculator)
-                         │  StorefrontFacade / BackofficeClient
+              Kyo UI (ui/storefront · ui/backoffice · ui/calculator)
+                         │  StorefrontFacade / BackofficeFacade
           ┌──────────────┴───────────────┐
- Mode A: static (default)        Mode B: window.__API_BASE_URL__ set
- SampleShowcaseRuntime facades      HttpStorefrontFacade / HttpBackofficeFacade
+ Static demo (GitHub Pages)        Production (Docker image)
+ apps/web/demo, demo-calculator     apps/web/storefront, backoffice, calculator
+ SampleShowcaseRuntime facades      HttpStorefrontFacade / HttpBackofficeFacade (API = page origin,
+                                         │  or window.__API_BASE_URL__ for another origin)
                                          │  JSON over HTTP (kyo-schema); fetch in the browser,
                                          │  kyo-http client on the JVM
                                          ▼
@@ -30,9 +32,12 @@
                           └─ PostgreSQL adapters (modules/<ctx>/02-o-db, kyo-sql) — PostgresAdapters
 ```
 
-The facades already speak Kyo (`A < (Async & Abort[E])`), so the storefront UI uses `StorefrontFacade` directly
-(the static demo additionally hands `StorefrontState.init` its OTP inbox lookup) and `BackofficeClient.fromFacade`
-is a plain pass-through. The HTTP clients **implement the same facade
+Each mode is its own Scala.js bundle (one `apps/web` module per app × mode), so a production bundle cannot link the
+in-memory runtime and the demo cannot link the HTTP client.
+
+The facades already speak Kyo (`A < (Async & Abort[E])`), so the storefront UI uses `StorefrontFacade` and the
+backoffice UI uses `BackofficeFacade` directly (the static demo additionally hands `StorefrontState.init` its OTP
+inbox lookup). The HTTP clients **implement the same facade
 traits**, so the JVM test-suite drives the real server through the very same client code the browser
 uses (only the raw transport differs).
 
@@ -59,14 +64,15 @@ Manufacturing stays in-memory in both modes (deferred to its own chapter, per th
 > Step-by-step instructions: [running-the-platform.md](running-the-platform.md).
 
 ```bash
-# Mode B with in-memory storage (no database needed)
+# API with in-memory storage (no database needed)
 PORT=8080 ./mill apps.server.dev.run
 
-# Mode B with PostgreSQL
+# API with PostgreSQL
 docker compose up -d postgres
 ./mill apps.server.dev.runMain mpbuilder.app.dev.DevPostgresMain
 
-# Point a static SPA at the API: set this before loading main.js
+# The production bundles (apps.web.storefront / backoffice / calculator) call the page's origin; for an API on
+# another origin (e.g. a dev server on :3000), set this before loading main.js — or use ./scripts/dev.scala frontend-api
 <script>window.__API_BASE_URL__ = "http://localhost:8080";</script>
 # …or for the calculator widget: MPCalculator.mount("#calc", { apiBaseUrl: "http://localhost:8080" })
 ```
@@ -200,7 +206,7 @@ server instead (CI, or a Docker VM that cannot forward published ports).
 * **Browser transport.** kyo-http's Scala.js client targets Node sockets, so the SPAs use a tiny
   `window.fetch` transport (`ui/http-client/src/main/scala-js`); request building, error decoding
   and JSON are shared (`ApiCaller`).
-* **Upload client.** `HttpUploadTransport` (the `UploadTransport` of `ui/core`) announces the file, then
+* **Upload client.** `HttpUploadTransport` (the `UploadTransport` of `ui/shared`) announces the file, then
   follows the `UploadInstruction` generically: `parts` → each part sliced with the host's `FileSlicer` and `PUT`
   to `url + n` (root-relative URLs resolved against the API base) until `complete`; `single` → the whole file in one
   request with the given method / URL / headers. The bearer token is sent only to API URLs, never to another host
@@ -208,7 +214,7 @@ server instead (CI, or a Docker VM that cannot forward published ports).
   (`xhr.upload.onprogress` → `TransferProgress` = completed parts + current part's sent bytes; interrupting the
   uploading fiber interrupts the request's Kyo promise, whose hook calls `xhr.abort()`), on the JVM kyo-http
   (progress once per request). A request that fails in transit is re-sent once (the server accepts the previous
-  part again); error envelopes map to `UploadIssue` (`UploadIssue.fromStorefront` / `BackofficeUploads.issueOf`),
+  part again); error envelopes map to `UploadIssue` (`UploadIssue.fromStorefront` / `UploadIssue.fromBackoffice`),
   anything else to `UploadIssue.Failed`. The HTTP facades' own `beginUpload` / `receiveUpload` map the instruction
   back to an `UploadTicket` and send a part as a binary `RequestBody.Bytes`.
 

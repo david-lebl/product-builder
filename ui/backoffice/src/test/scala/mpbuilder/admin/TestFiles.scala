@@ -1,8 +1,8 @@
 package mpbuilder.admin
 
-import mpbuilder.admin.port.{BackofficeClient, BackofficeUploads}
+import mpbuilder.backoffice.BackofficeFacade
 import mpbuilder.storefront.StorefrontFacade
-import mpbuilder.ui.files.{BlobLinks, FileSlicer, UploadTransport}
+import mpbuilder.ui.shared.files.{BlobLinks, FileSlicer, UploadTransport}
 
 /** File plumbing of the JVM backoffice tests: in-process uploads of in-memory files and fake download links. */
 object TestFiles:
@@ -10,4 +10,4 @@ object TestFiles:
 
   def storefront(client: StorefrontFacade): UploadTransport = UploadTransport.ofStorefront(client, FileSlicer.inMemory)
 
-  def staff(client: BackofficeClient): UploadTransport = BackofficeUploads.inProcess(client, FileSlicer.inMemory)
+  def staff(client: BackofficeFacade): UploadTransport = UploadTransport.ofBackoffice(client, FileSlicer.inMemory)

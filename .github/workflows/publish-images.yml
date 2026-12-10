@@ -65,8 +65,9 @@ jobs:
       - name: Assemble backend fat JAR
         run: ./mill apps.server.prod.assembly
 
+      # HTTP-only bundles (storefront, backoffice, calculator, studio) → out/site-prod, Dockerfile.web's SITE_DIR.
       - name: Build production Scala.js site
-        run: ./scripts/dev.scala site out/site
+        run: ./scripts/dev.scala site-prod out/site-prod
 
       - name: Compute image names and tags
         id: meta

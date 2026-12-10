@@ -3,10 +3,11 @@ package mpbuilder.ui.browser
 import kyo.*
 import mpbuilder.identity.SessionToken
 import mpbuilder.shared.Language
-import mpbuilder.ui.components.{FileDropRegistry, SplitRatio}
-import mpbuilder.ui.files.{BrowserPickedFile, PixelSize, UploadSource}
-import mpbuilder.ui.i18n.AppI18n
-import mpbuilder.ui.theme.{AppTheme, ThemeMode}
+import mpbuilder.ui.kit.components.SplitRatio
+import mpbuilder.ui.shared.components.FileDropRegistry
+import mpbuilder.ui.shared.files.{BrowserPickedFile, PixelSize, UploadSource}
+import mpbuilder.ui.kit.i18n.AppI18n
+import mpbuilder.ui.kit.theme.{KitTheme, ThemeController, ThemeMode}
 import org.scalajs.dom
 import scala.scalajs.js
 
@@ -33,6 +34,48 @@ object BrowserGlue:
       catch case _: Throwable => ()
     }
 
+  def persistLanguage(lang: Language): Unit < Sync =
+    Sync.defer {
+      try dom.window.localStorage.setItem(LangStorageKey, lang.code)
+      catch case _: Throwable => ()
+    }
+
+  /** Page-level setup every full-page SPA does before rendering: its Kyo stylesheet and document CSS, manual scroll
+    * restoration, the persisted colour theme, the master-detail splitter and the artwork file bridge.
+    */
+  def installPage(appI18n: AppI18n[?], stylesheet: Stylesheet, documentCss: String): ThemeController < Async =
+    for
+      _ <- UI.runStylesheet(stylesheet)
+      _ <- Sync.defer {
+        val styleEl = dom.document.createElement("style")
+        styleEl.textContent = documentCss
+        val _ = dom.document.head.appendChild(styleEl)
+      }
+      _        <- Sync.defer(disableScrollRestoration())
+      themeCtl <- ThemeController.init(detectThemeMode, applyTheme)
+      _        <- Sync.defer(installMasterDetailSplitter())
+      _        <- Sync.defer(installArtworkFileBridge(appI18n))
+    yield themeCtl
+
+  /** Writes `target` to `location.hash` (when it differs) and scrolls to the top: a route change made by the app. */
+  def syncHash(target: String): Unit < Sync =
+    Sync.defer {
+      if dom.window.location.hash != target then dom.window.location.hash = target
+      scrollToTop()
+    }
+
+  /** Runs `onHash(location.hash)` after every `hashchange` (back/forward, typed URL, `<a href="#/…">`), each in its own
+    * fiber so a slow navigation never blocks the next event.
+    */
+  def onHashChange(onHash: String => Unit < Async): Unit < Sync =
+    Sync.defer {
+      import kyo.AllowUnsafe.embrace.danger
+      val listener: js.Function1[dom.HashChangeEvent, Unit] = _ =>
+        scrollToTop()
+        val _ = Sync.Unsafe.evalOrThrow(Fiber.initUnscoped(onHash(dom.window.location.hash)))
+      dom.window.addEventListener("hashchange", listener)
+    }
+
   def detectInitialLanguage: Language =
     val saved =
       try Option(dom.window.localStorage.getItem(LangStorageKey))
@@ -42,16 +85,16 @@ object BrowserGlue:
 
   def detectThemeMode: ThemeMode =
     try
-      Option(dom.window.localStorage.getItem(AppTheme.ThemeStorageKey))
+      Option(dom.window.localStorage.getItem(KitTheme.ThemeStorageKey))
         .map(ThemeMode.fromCode)
         .getOrElse(ThemeMode.System)
     catch case _: Throwable => ThemeMode.System
 
-  /** Applies the theme to `<html data-theme>` (matching `AppTheme.themeStylesheet`) and persists the choice. */
+  /** Applies the theme to `<html data-theme>` (matching `KitTheme.themeStylesheet`) and persists the choice. */
   def applyTheme(mode: ThemeMode): Unit < Sync =
     Sync.defer {
       dom.document.documentElement.setAttribute("data-theme", mode.code)
-      try dom.window.localStorage.setItem(AppTheme.ThemeStorageKey, mode.code)
+      try dom.window.localStorage.setItem(KitTheme.ThemeStorageKey, mode.code)
       catch case _: Throwable => ()
     }
 
@@ -144,7 +187,7 @@ object BrowserGlue:
     dom.window.addEventListener("pointercancel", onPointerUp)
     dom.document.addEventListener("dblclick", onDblClick)
 
-  def installArtworkFileBridge(appI18n: AppI18n): Unit =
+  def installArtworkFileBridge(appI18n: AppI18n[?]): Unit =
     import kyo.AllowUnsafe.embrace.danger
 
     def inferMime(file: dom.File): String =

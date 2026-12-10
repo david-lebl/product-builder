@@ -1,0 +1,52 @@
+package mpbuilder.ui.calculator.i18n
+
+import kyo.*
+import mpbuilder.shared.Language
+import mpbuilder.ui.configurator.i18n.ConfiguratorTranslations
+import mpbuilder.ui.kit.i18n.AppI18n
+import mpbuilder.ui.shared.i18n.Languages
+
+/** EN & CS Fluent keys of the embeddable price calculator (`ui/calculator`). */
+object CalculatorTranslations:
+
+  /** The calculator widget's runtime: shared + configurator + calculator bundles. */
+  def init(initial: Language): AppI18n[Language] < Sync =
+    Languages.init(initial, ConfiguratorTranslations.bundles, bundles)
+
+  lazy val bundles: Dict[Locale, String] = Dict(Languages.enLocale -> enFtl, Languages.csLocale -> csFtl)
+
+  val enFtl: String =
+    """# Brand & Navigation
+      |nav-close = Close
+      |
+      |# Standalone Calculator
+      |calc-title = Instant Print Price Calculator
+      |calc-disclaimer = Prices and turnaround windows are indicative. Final completion dates are confirmed after artwork preflight.
+      |calc-email-title = Order / Quote Request by Email
+      |calc-email-recipient = Recipient Email
+      |calc-email-your-name = Your Name
+      |calc-email-your-email = Your Email
+      |calc-email-note = Additional Notes
+      |calc-email-preview = Generated Specification Summary
+      |calc-email-open-client = Open in Email Client
+      |calc-email-copy = Copy Summary
+      |calc-email-copied = Copied to clipboard!
+      |""".stripMargin
+
+  val csFtl: String =
+    """# Značka & Navigace
+      |nav-close = Zavřít
+      |
+      |# Samostatná kalkulačka
+      |calc-title = Online kalkulačka tisku
+      |calc-disclaimer = Uvedené ceny a výrobní lhůty jsou orientační. Přesný termín dokončení potvrdíme po kontrole tiskových dat.
+      |calc-email-title = Poptávka / objednávka e-mailem
+      |calc-email-recipient = E-mail příjemce
+      |calc-email-your-name = Vaše jméno
+      |calc-email-your-email = Váš e-mail
+      |calc-email-note = Poznámka k zakázce
+      |calc-email-preview = Vygenerovaný souhrn specifikace
+      |calc-email-open-client = Otevřít v e-mailovém klientu
+      |calc-email-copy = Kopírovat souhrn
+      |calc-email-copied = Zkopírováno do schránky!
+      |""".stripMargin

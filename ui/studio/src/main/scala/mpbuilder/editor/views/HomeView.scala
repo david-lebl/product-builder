@@ -6,8 +6,9 @@ import mpbuilder.design.*
 import mpbuilder.editor.*
 import mpbuilder.editor.views.EditorWidgets.*
 import mpbuilder.shared.Language
-import mpbuilder.ui.components.{Controls, Icons}
-import mpbuilder.ui.components.Icons.Icon
+import mpbuilder.ui.kit.components.{Controls, Icons}
+import mpbuilder.ui.shared.i18n.Languages
+import mpbuilder.ui.kit.components.Icons.Icon
 
 /** "My designs" + "Start a new design" (template gallery). */
 object HomeView:
@@ -44,7 +45,7 @@ object HomeView:
             button
               .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
               .onClick(cb())(Icons(Icon.ArrowLeft, 15), span(ctrl.i18n.t("ve-back-to-shop")))
-          case None => Controls.languageSwitch(ctrl.i18n, l => ctrl.i18n.setLanguage(l))
+          case None => Controls.languageSwitch(ctrl.i18n, Languages.switchOptions, l => ctrl.i18n.setLanguage(l))
       ),
       launchFormatBanner(ctrl),
       myDesigns(ctrl, launchKind),

@@ -50,32 +50,39 @@ docker compose up -d postgres
 
 ## 3. Frontend talking to the server
 
-The SPAs only switch to HTTP mode when the page defines `window.__API_BASE_URL__`.
-Without it they keep running fully in the browser on the bundled sample runtime, exactly as before.
+Each web app has a separate **production** bundle that only talks HTTP: `apps.web.storefront` (`/`),
+`apps.web.backoffice` (`/admin/`) and `apps.web.calculator` (`/calculator/`); `apps.web.studio` (`/editor/`) is shared
+with the demo. The demo bundles (`apps.web.demo`, `apps.web.demo-calculator`) always run on the in-memory showcase and
+never call an API. The production bundles call the API on the **page's origin** (what the Docker image's Caddy
+serves), or on `window.__API_BASE_URL__` when the page sets it (an API on another origin).
 
-With the server from step 1 or 2 running, in a second terminal:
+The easiest way is `./scripts/dev.scala frontend-api` (in-memory API) or `fullstack` (PostgreSQL): they serve the
+production bundles on port 3000 and inject `__API_BASE_URL__ = "http://localhost:8080"`. By hand, with the server from
+step 1 or 2 running:
 
 ```bash
-./mill apps.web.demo.fastLinkJS
+./mill apps.web.storefront.fastLinkJS
 mkdir -p _dev_api
-cp out/apps/web/demo/fastLinkJS.dest/main.js _dev_api/
-sed 's|<script src="main.js"></script>|<script>window.__API_BASE_URL__ = "http://localhost:8080";</script>\n  <script src="main.js"></script>|' \
-  apps/web/demo/src/main/resources/index.html > _dev_api/index.html
+cp out/apps/web/storefront/fastLinkJS.dest/main.js _dev_api/
+sed 's|<script src="main.js"|<script>window.__API_BASE_URL__ = "http://localhost:8080";</script>\n  &|' \
+  apps/web/storefront/src/main/resources/index.html > _dev_api/index.html
 cd _dev_api && python3 -m http.server 3000
 ```
 
-Open `http://localhost:3000` for the storefront, or `http://localhost:3000/#/admin` for the backoffice.
-Use a port other than 8080, because the API is on 8080. CORS allows any origin by default.
+Open `http://localhost:3000` for the storefront. Use a port other than 8080, because the API is on 8080. CORS allows
+any origin by default.
 
-- **Standalone backoffice SPA:** same recipe with `./mill apps.web.backoffice.fastLinkJS`,
-  `out/apps/web/backoffice/fastLinkJS.dest/main.js` and `apps/web/backoffice/src/main/resources/index.html`.
+- **Backoffice SPA:** same recipe with `./mill apps.web.backoffice.fastLinkJS`,
+  `out/apps/web/backoffice/fastLinkJS.dest/main.js` and `apps/web/backoffice/src/main/resources/index.html`
+  (the storefront's "Admin" link expects it at `admin/`).
 - **First paint:** every SPA `index.html` carries a static, theme-aware EN/CS boot splash inside `#app-root`
   (Kyo UI's mount replaces it). If boot fails, `BrowserGlue.guardBoot` calls `window.__mpBootFailed()` and the
   splash shows a "could not be loaded — Reload" message; after 15 s it shows a slow-connection hint. Boot
   round-trips run concurrently (catalog ∥ listings ∥ session → cart; storefront ∥ backoffice state), and the
-  unified SPA defers staff data until the first switch into `#/admin`. `./scripts/dev.scala frontend-api`
+  unified demo SPA defers staff data until the first switch into `#/admin`. `./scripts/dev.scala frontend-api`
   also injects `<link rel="preconnect">` to a cross-origin API.
-- **Calculator widget:** pass the API URL as a mount option, or set `window.__API_BASE_URL__` on the page:
+- **Calculator widget** (`apps.web.calculator`): pass the API URL as a mount option, or set `window.__API_BASE_URL__`
+  on the page (default: the page origin):
 
   ```js
   MPCalculator.mount("#calculator-root", { lang: "cs", apiBaseUrl: "http://localhost:8080" })

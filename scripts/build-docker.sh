@@ -35,21 +35,11 @@ done
 echo "[docker] 1/3 Building backend assembly JAR..."
 ./mill apps.server.prod.assembly
 
-echo "[docker] 2/3 Building frontend bundles (mode=$LINK_MODE)..."
+echo "[docker] 2/3 Building production frontend bundles (mode=$LINK_MODE)..."
 if [[ "$LINK_MODE" == "full" ]]; then
-  ./scripts/dev.scala site out/site
+  ./scripts/dev.scala site-prod out/site-prod
 else
-  ./mill 'apps.web.{demo,backoffice,calculator,studio}.fastLinkJS'
-  rm -rf out/site
-  mkdir -p out/site/admin out/site/calculator out/site/editor
-  cp apps/web/demo/src/main/resources/index.html out/site/
-  cp out/apps/web/demo/fastLinkJS.dest/main.js out/site/
-  cp apps/web/backoffice/src/main/resources/index.html out/site/admin/
-  cp out/apps/web/backoffice/fastLinkJS.dest/main.js out/site/admin/
-  cp apps/web/calculator/src/main/resources/* out/site/calculator/
-  cp out/apps/web/calculator/fastLinkJS.dest/main.js out/site/calculator/
-  cp apps/web/studio/src/main/resources/index.html out/site/editor/
-  cp out/apps/web/studio/fastLinkJS.dest/main.js out/site/editor/
+  ./scripts/dev.scala site-prod out/site-prod --fast
 fi
 
 echo "[docker] 3/3 Building Docker images (${IMAGE_REGISTRY}/product-builder-{backend,web}:${IMAGE_TAG})..."

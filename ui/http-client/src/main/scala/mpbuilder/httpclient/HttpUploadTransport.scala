@@ -7,7 +7,7 @@ import mpbuilder.artwork.*
 import mpbuilder.identity.SessionToken
 import mpbuilder.json.JsonSupport
 import mpbuilder.shared.*
-import mpbuilder.ui.files.*
+import mpbuilder.ui.shared.files.*
 
 /** The [[UploadTransport]] of one BFF over HTTP. Announces the file (`POST {uploadsPath}` with the session token),
   * then runs whichever transfer the server's [[UploadInstruction]] asks for, knowing nothing about the store behind

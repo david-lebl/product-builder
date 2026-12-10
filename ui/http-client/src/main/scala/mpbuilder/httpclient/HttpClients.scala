@@ -1,18 +1,17 @@
 package mpbuilder.httpclient
 
 import kyo.*
-import mpbuilder.admin.port.{BackofficeClient, BackofficeUploads}
 import mpbuilder.api.BlobPaths
-import mpbuilder.backoffice.BackofficeError
+import mpbuilder.backoffice.{BackofficeError, BackofficeFacade}
 import mpbuilder.backoffice.http.api.BackofficeApi
 import mpbuilder.backoffice.http.api.BackofficeApiCodecs.given
 import mpbuilder.storefront.{StorefrontError, StorefrontFacade}
 import mpbuilder.storefront.http.api.StorefrontApi
 import mpbuilder.storefront.http.api.StorefrontApiCodecs.given
-import mpbuilder.ui.components.NetworkActivity
-import mpbuilder.ui.files.{BlobLinks, FileSlicer, UploadIssue, UploadTransport}
+import mpbuilder.ui.kit.components.NetworkActivity
+import mpbuilder.ui.shared.files.{BlobLinks, FileSlicer, UploadIssue, UploadTransport}
 
-/** Boot-time factory for the network-backed Kyo client ports ("Mode B").
+/** Boot-time factory for the network-backed BFF facades ("Mode B").
   *
   * {{{
   *   val sf = HttpClients.storefront("https://api.printcraft.studio")
@@ -29,15 +28,13 @@ object HttpClients:
   /** The platform transport, counted in [[activity]]. */
   def defaultTransport: HttpTransport = HttpTransport.tracked(HttpTransport.default, activity)
 
-  def backofficeFacade(baseUrl: String, transport: HttpTransport = defaultTransport): HttpBackofficeFacade =
-    new HttpBackofficeFacade(transport, baseUrl)
-
   /** Storefront over HTTP (OTP codes are delivered out-of-band, so there is no demo code lookup). */
   def storefront(baseUrl: String, transport: HttpTransport = defaultTransport): StorefrontFacade =
     new HttpStorefrontFacade(transport, baseUrl)
 
-  def backoffice(baseUrl: String, transport: HttpTransport = defaultTransport): BackofficeClient =
-    BackofficeClient.fromFacade(backofficeFacade(baseUrl, transport))
+  /** Backoffice over HTTP. */
+  def backoffice(baseUrl: String, transport: HttpTransport = defaultTransport): BackofficeFacade =
+    new HttpBackofficeFacade(transport, baseUrl)
 
   /** Shopper uploads to the storefront BFF. Not counted in [[activity]] (uploads report their own progress). */
   def storefrontUploads(
@@ -66,7 +63,7 @@ object HttpClients:
       BackofficeApi.path("uploads"),
       binary,
       slicer,
-      BackofficeUploads.issueOf
+      UploadIssue.fromBackoffice
     )
 
   /** Download links served by the API (`BlobPaths.download`), on the API origin. */

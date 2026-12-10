@@ -31,6 +31,7 @@ jobs:
       - name: Set up Scala CLI
         uses: VirtusLab/scala-cli-setup@v1
 
+      # Static demo set (in-memory showcase): demo (+ #/admin), demo calculator, studio, /admin/ redirect.
       - name: Build & assemble site
         run: ./scripts/dev.scala site out/site
 

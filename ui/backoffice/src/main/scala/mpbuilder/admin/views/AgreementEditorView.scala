@@ -10,10 +10,11 @@ import mpbuilder.catalog.ProductCatalog
 import mpbuilder.customers.CustomerView
 import mpbuilder.pricing.*
 import mpbuilder.shared.*
-import mpbuilder.ui.components.CommonComponents.*
-import mpbuilder.ui.components.Controls
-import mpbuilder.ui.theme.AppTheme.*
-import mpbuilder.ui.theme.AppTheme.Palette.*
+import mpbuilder.ui.kit.components.Badges.*
+import mpbuilder.ui.shared.components.CommonComponents.*
+import mpbuilder.ui.kit.components.Controls
+import mpbuilder.ui.kit.theme.KitTheme.*
+import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
 /** Full B2B price agreement editor: a structured form (target, global terms, category / material /
   * finish discounts, fixed material rates) and a JSON mode covering every field of the aggregate,

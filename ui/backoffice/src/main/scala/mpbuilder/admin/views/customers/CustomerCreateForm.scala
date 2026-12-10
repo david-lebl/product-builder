@@ -8,10 +8,11 @@ import mpbuilder.admin.views.customers.CustomerDrafts.*
 import mpbuilder.admin.views.customers.CustomerUi.*
 import mpbuilder.customers.*
 import mpbuilder.shared.*
-import mpbuilder.ui.components.{CompanyLookup, Controls, Icons}
-import mpbuilder.ui.components.Icons.Icon
-import mpbuilder.ui.theme.AppTheme.*
-import mpbuilder.ui.theme.AppTheme.Palette.*
+import mpbuilder.ui.kit.components.{Controls, Icons}
+import mpbuilder.ui.shared.components.CompanyLookup
+import mpbuilder.ui.kit.components.Icons.Icon
+import mpbuilder.ui.kit.theme.KitTheme.*
+import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
 /** Customer registration form (rendered in the DataTable create pane).
   *

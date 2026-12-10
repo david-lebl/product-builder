@@ -10,10 +10,12 @@ import mpbuilder.backoffice.{MarginSimulationCmd, MarginSimulationResult}
 import mpbuilder.customers.CustomerView
 import mpbuilder.pricing.*
 import mpbuilder.shared.*
-import mpbuilder.ui.components.CommonComponents.*
-import mpbuilder.ui.components.{ActionMenu, ConfirmDialog, DataTable, TabBar}
-import mpbuilder.ui.theme.AppTheme.*
-import mpbuilder.ui.theme.AppTheme.Palette.*
+import mpbuilder.ui.kit.components.Badges.*
+import mpbuilder.ui.shared.i18n.Languages
+import mpbuilder.ui.shared.components.CommonComponents.*
+import mpbuilder.ui.kit.components.{ActionMenu, ConfirmDialog, DataTable, TabBar}
+import mpbuilder.ui.kit.theme.KitTheme.*
+import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 import java.time.{Instant, LocalDate, ZoneOffset}
 
 /** Pricing, Promo Codes, B2B Agreements, Pricelists, Cost Sheets & Interactive Live Margin Simulator.
@@ -694,7 +696,7 @@ object PricingManagerView:
       },
       emptyMessage =
         if isCs then "Žádné slevové kódy neodpovídají filtru." else "No promo codes match the current filter.",
-      lang = lang
+      locale = Languages.toLocale(lang)
     )
 
   private def renderAgreements(
@@ -987,7 +989,7 @@ object PricingManagerView:
         },
         emptyMessage =
           if isCs then "Žádné B2B smlouvy neodpovídají filtru." else "No B2B agreements match the current filter.",
-        lang = lang
+        locale = Languages.toLocale(lang)
       )
     )
 
@@ -1133,7 +1135,7 @@ object PricingManagerView:
         },
         emptyMessage =
           if isCs then "Žádné sazby neodpovídají filtru." else "No pricelist entries match the current filter.",
-        lang = lang
+        locale = Languages.toLocale(lang)
       )
     )
 
