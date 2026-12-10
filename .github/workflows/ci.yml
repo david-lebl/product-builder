@@ -60,8 +60,9 @@ jobs:
       - name: Test
         run: ./mill __.test
 
+      # Every app × mode bundle: demo, demo-calculator (Pages) · storefront, backoffice, calculator (Docker) · studio.
       - name: Link Scala.js bundles
-        run: ./mill 'apps.web.{demo,backoffice,calculator,studio}.fastLinkJS'
+        run: ./mill 'apps.web._.fastLinkJS'
 
       - name: Upload test reports
         if: failure()
