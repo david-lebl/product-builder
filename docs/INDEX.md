@@ -40,6 +40,10 @@ Research documents, gap analyses, and architecture decisions — context for *wh
 | [analysis/sticker-die-cut-and-pdf.md](analysis/sticker-die-cut-and-pdf.md) | Design Studio die-cut & kiss-cut stickers: parametric shapes, pure-Scala auto-contour tracing from transparent images, material & 3D preview, frontend vs. backend split, and 3-stage CMYK + spot-color PDF/X-4 pipeline |
 | [analysis/ci-optimization-plan.md](analysis/ci-optimization-plan.md) | GitHub Actions / Mill CI review: fixed issues (CI skipped `develop` PRs, broken preview cleanup, custom Mill wrapper) and backlog (scalafmt enforcement, scalafix, staged jobs, `out/` caching, Scala Steward) |
 | [analysis/kyo-ecosystem-findings.md](analysis/kyo-ecosystem-findings.md) | Kyo 1.0.0-RC7 bugs, gaps & footguns found during the backend rewrite (with reproductions) — input for upstream issues |
+| [analysis/zio-ecosystem-findings.md](analysis/zio-ecosystem-findings.md) | ZIO / zio-http / zio-schema / jsoniter-scala / Magnum bugs, gaps & footguns found building the `zio-backend` alternative — input for upstream issues |
+| [backend-alternatives/README.md](backend-alternatives/README.md) | Backend alternatives (`kyo-backend`, `zio-backend`, …): branches, status, rules, how to add one or move `develop` to one |
+| [backend-alternatives/benchmarks.md](backend-alternatives/benchmarks.md) | Kyo vs ZIO vs ZIO + jsoniter: throughput, latency, start-up, memory, build, artifacts, bundle sizes (+ method, `scripts/backend-bench/`) |
+| [backend-alternatives/kyo-backend.md](backend-alternatives/kyo-backend.md) / [zio-backend.md](backend-alternatives/zio-backend.md) | Per-alternative stack, achievements, outside-visible differences, costs, how to refresh |
 | [analysis/printing-domain-analysis.md](analysis/printing-domain-analysis.md) | Comprehensive printing industry domain analysis (50+ product categories, materials, methods) |
 | [analysis/domain-model-gap-analysis.md](analysis/domain-model-gap-analysis.md) | Comparison of domain model vs real-world printing requirements (8 priority gaps) |
 | [analysis/sheet-based-pricing.md](analysis/sheet-based-pricing.md) | Technical design for sheet-based material pricing with nesting algorithm |
@@ -99,6 +103,7 @@ Session-by-session work logs documenting what was done, decisions made, and issu
 
 | Document | Description |
 |----------|-------------|
+| [changelog/2026-12-10-backend-alternatives.md](changelog/2026-12-10-backend-alternatives.md) | Docs — backend alternatives (`kyo-backend`, `zio-backend`) documented with benchmarks, ZIO ecosystem findings, benchmark scripts |
 | [changelog/2026-12-10-bff-api-split-dep-guard.md](changelog/2026-12-10-bff-api-split-dep-guard.md) | Refactoring — BFF contracts split into `01-c-api` (facade trait + models) and `01-c-core` (`*FacadeLive`), consumers see only the contract; `./mill verifyDeps` module-graph guard in CI |
 | [changelog/2026-12-09-memory-adapters-app-assembly.md](changelog/2026-12-09-memory-adapters-app-assembly.md) | Refactoring — per-context `02-o-memory` adapters, `apps/runtime/demo-data`, one `AppAssembly` over `ContextAdapters` (memory & Postgres), merged capacity bridge |
 | [changelog/2026-12-08-guest-order-link.md](changelog/2026-12-08-guest-order-link.md) | Feature — guest orders followed through a private per-order link: `OrderAccessKey`, `OrderAccess` facade API, `/order-link` routes, e-mail links, `#/order/<key>` page |
