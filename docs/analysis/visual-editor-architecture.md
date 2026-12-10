@@ -42,7 +42,8 @@ The calculator and backoffice bundles do not reference the editor at all.
 * Host → editor: query string of `editor/index.html` — `embed=1&v=1&lang&theme&category&component&title&w&h&pages&design&customer`.
 * Editor → host: `postMessage` (same origin only) `mpbuilder.editor.close` and
   `mpbuilder.editor.complete { design: { id, name, proofDataUrl, minimumDpi, bleedMm, pageCount, trimWidthMm, trimHeightMm, issues } }`.
-* The storefront (`apps/web/demo/Main.openDesignStudio`) attaches the result via
+* The storefront (`ui/storefront/src/main/scala-js/…/DesignStudioFrame.open`, used by both the demo and the production
+  storefront) passes `api=<API base>` in production only and attaches the result via
   `ConfiguratorController.attachDesignArtwork` → the existing draft-artwork upload, so the cart, order intake and
   staff artwork review work unchanged. The configurator shows "Design online" / "Edit design" per printable component.
 

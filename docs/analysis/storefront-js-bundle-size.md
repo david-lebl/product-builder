@@ -81,7 +81,20 @@ Once the 3 primary PRs land, the remaining largest levers are:
 |---|---:|---:|---:|---|
 | **Baseline** (`develop` @ `a6e97141`) | 22.72 MB | 3.56 MB | 2.11 MB | — |
 | **PR 1** — Exclude CLDR locales DB & TZDB | 11.83 MB | 1.91 MB | 1.32 MB | -47.9% / -46.3% / -37.4% |
-| **PR 2** — Split Backoffice out of `modules/ui` | *TBD* | *TBD* | *TBD* | *TBD* |
-| **PR 3** — Split prod HTTP vs. static demo entrypoints | *TBD* | *TBD* | *TBD* | *TBD* |
+| **PR 2 + PR 3** — production storefront (`apps.web.storefront`: HTTP only, no backoffice) | 8.19 MB | 1.36 MB | 0.95 MB | -64.0% / -61.7% / -54.8% (vs. PR 1: -30.8% / -28.6% / -27.7%) |
+| **PR 2 + PR 3** — GitHub Pages demo (`apps.web.demo`: in-memory, storefront + `#/admin`) | 8.51 MB | 1.64 MB | 1.22 MB | -62.5% / -54.0% / -42.4% (vs. PR 1: -28.1% / -14.2% / -7.9%) |
 
-PR 2 and PR 3 were prototyped on 2026-12-09 (`f20f22a7`, after PR 1): production storefront 13.73 → 8.23 MB raw (gzip 2224 → 1374 KB), static demo 13.73 → 8.50 MB (gzip 2224 → 1635 KB). Full numbers and the resulting module layout are in [module-layout-restructure.md](module-layout-restructure.md).
+PR 2 and PR 3 landed together as the restructure's "one web bundle per app × mode" PR
+([changelog](../changelog/2026-12-10-web-bundles-per-mode.md)); the PR 1 row's numbers had grown to 13.73 MB / 2224 KB
+gzip by then (more features), which is the baseline of the table below. All six bundles (`fullLinkJS`, 2026-12-10):
+
+| Bundle (site) | Before (runtime switch) | After | Δ raw / gzip / zstd |
+|---|---|---|---|
+| `apps.web.storefront` (Docker `/`) | 13.73 MB · gz 2224 KB · zst 1521 KB (unified `ui`) | **8.19 MB** · gz 1363 KB · zst 954 KB | −40 % / −39 % / −37 % |
+| `apps.web.demo` (Pages `/` + `#/admin`) | 13.73 MB · gz 2224 KB · zst 1521 KB | **8.51 MB** · gz 1638 KB · zst 1216 KB | −38 % / −26 % / −20 % |
+| `apps.web.backoffice` (Docker `/admin/`) | 10.53 MB · gz 1754 KB · zst 1224 KB | **9.23 MB** · gz 1492 KB · zst 1036 KB | −12 % / −15 % / −15 % |
+| `apps.web.calculator` (Docker `/calculator/`) | 6.14 MB · gz 1120 KB · zst 824 KB | **5.36 MB** · gz 946 KB · zst 689 KB | −13 % / −15 % / −16 % |
+| `apps.web.demo-calculator` (Pages `/calculator/`) | 6.14 MB · gz 1120 KB · zst 824 KB | **3.67 MB** · gz 839 KB · zst 662 KB | −40 % / −25 % / −20 % |
+| `apps.web.studio` (both `/editor/`) | 5.31 MB · gz 1028 KB · zst 783 KB | 5.25 MB · gz 1011 KB · zst 768 KB | −1 % / −2 % / −2 % (unchanged code) |
+
+The layout behind it is in [module-layout-restructure.md](module-layout-restructure.md).

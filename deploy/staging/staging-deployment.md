@@ -16,8 +16,10 @@ Cloudflare Edge
 cloudflared container
    ▼
 web container (Caddy 2, port 80 internal)
-   ├── /*            -> Static Scala.js bundles (/, /admin/, /editor/, /calculator/)
-   ├── /env-config.js -> Runtime `window.__API_BASE_URL__ = "/";`
+   ├── /*            -> Static HTTP-only Scala.js bundles (`site-prod`): / storefront, /admin/ backoffice,
+   │                    /calculator/ calculator, /editor/ Design Studio
+   ├── /env-config.js -> Runtime `window.__API_BASE_URL__ = "/";` (the studio's server-sync switch; the other
+   │                    bundles default to the page origin anyway)
    └── /api/*, /docs, /openapi.json, /healthz, /readyz -> backend:8080
         ▼
 backend container (Temurin 25 JRE + Kyo HTTP API)
@@ -73,7 +75,7 @@ POSTGRES_PASSWORD=local docker compose \
 
 Verify in your browser:
 - Storefront: `http://localhost:8088/`
-- Standalone Backoffice: `http://localhost:8088/admin/`
+- Staff Backoffice: `http://localhost:8088/admin/` (the storefront's "Admin" link)
 - Design Studio: `http://localhost:8088/editor/`
 - Price Calculator: `http://localhost:8088/calculator/`
 - Swagger UI: `http://localhost:8088/docs`

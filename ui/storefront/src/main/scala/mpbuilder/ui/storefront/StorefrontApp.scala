@@ -311,8 +311,8 @@ object StorefrontApp:
                 case Some(href) =>
                   a.cssClass("mp-btn mp-btn-ghost")
                     .style(Style.justify(Justification.start).width(100.pct).padding(11.px, 12.px).fontSize(15.px))
-                    .href(UI.Href.Path(href))
-                    .onClick(state.mobileMenuOpen.set(false))(Icons(Icon.Shield, 18), span(state.i18n.t("nav-admin")))
+                    // No onClick: Kyo UI prevents the default navigation of an anchor that has a click handler.
+                    .href(UI.Href.Path(href))(Icons(Icon.Shield, 18), span(state.i18n.t("nav-admin")))
                 case None => UI.empty
             ),
             div.style(

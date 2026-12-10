@@ -92,7 +92,15 @@ upgrade.
 
 ## 4. Embedding
 
-Two integration modes, from one JavaScript artifact.
+Two bundles expose the same `MPCalculator.mount(selector, options)` API; they differ only in what they price
+against (one Scala.js bundle per mode, so neither carries the other's code):
+
+| Bundle | Prices against | Deployed at |
+|---|---|---|
+| `apps.web.calculator` (production) | the API over HTTP: the `apiBaseUrl` option, else `window.__API_BASE_URL__`, else the page origin | Docker image `/calculator/` |
+| `apps.web.demo-calculator` (demo) | the bundled in-memory showcase runtime (no API) | GitHub Pages `/calculator/` |
+
+Both support two integration modes.
 
 ### A. Mount into your own element
 
@@ -110,10 +118,13 @@ Two integration modes, from one JavaScript artifact.
 
 | Config key | Default | Meaning |
 |---|---|---|
-| `lang` | stored preference, then browser language, then `en` | `'en'` or `'cs'` |
+| `lang` | `en` | `'en'` or `'cs'` |
+| `currency` | `CZK` | `'CZK'` or `'EUR'` |
+| `category` | first category | A `CategoryId` to open with |
 | `orderEmail` | `''` | Recipient of the order e-mail. Blank leaves the To field empty and the customer fills it in. |
+| `apiBaseUrl` | `window.__API_BASE_URL__`, else the page origin | Production bundle only: where the API is. Set it when the widget is embedded on another site than the API. |
 
-Both keys are optional; `mount` logs an error and does nothing if the selector matches nothing.
+All keys are optional; `mount` logs an error and does nothing if the selector matches nothing.
 
 This mode shares the host page's CSS cascade. The widget ships a reset scoped to its
 `.mp-calculator` root rather than the SPA's global `* { }` and `body { }` rules, so it will not
@@ -140,17 +151,13 @@ deliberately different-looking host page.
 ## 5. Module layout
 
 ```
-modules/
-  domain/             pure core, cross-compiled (unchanged)
-  ui-framework/       Laminar components, no domain dependency (unchanged)
-  ui-productbuilder/  the shared configurator ← consumed by both apps
-  ui-calculator/      standalone widget  (deps: domain.js, ui-framework, ui-productbuilder)
-  ui/                 full SPA           (deps: domain.js, ui-framework, ui-productbuilder)
-  ui-showcase/        UI kit demo (unchanged)
+ui/configurator/          the shared product configurator ← consumed by storefront & calculator
+ui/calculator/            CalculatorView + theme + Fluent bundle; src/main/scala-js: CalculatorBoot.mount
+apps/web/calculator/      production widget  (ui.calculator + ui.http-client)          → MPCalculator
+apps/web/demo-calculator/ demo widget        (ui.calculator + apps.runtime.showcase)   → MPCalculator
 ```
 
-`ui-productbuilder` holds the package `mpbuilder.ui.productbuilder` — the same package name it
-had inside `ui`, so consumers were unaffected by the move.
+Each widget is a few lines: it picks the `StorefrontFacade` (HTTP or in-memory) and calls `CalculatorBoot.mount`.
 
 ### The host seam
 
@@ -174,8 +181,9 @@ back to its static range and the disclaimer appears.
 ## 6. Building
 
 ```bash
-mill apps.web.calculator.fastLinkJS     # dev  → out/apps/web/calculator/fastLinkJS.dest/main.js
-mill apps.web.calculator.fullLinkJS     # prod → out/apps/web/calculator/fullLinkJS.dest/main.js  (~1.6 MB)
+./mill apps.web.calculator.fastLinkJS        # production widget, dev link → out/apps/web/calculator/fastLinkJS.dest/main.js
+./mill apps.web.calculator.fullLinkJS        # production widget            → out/apps/web/calculator/fullLinkJS.dest/main.js
+./mill apps.web.demo-calculator.fullLinkJS   # demo widget                  → out/apps/web/demo-calculator/fullLinkJS.dest/main.js
 
 ./apps/web/calculator/build-css.sh   # regenerate calculator.css
 ```
@@ -190,9 +198,10 @@ the source stylesheets; CI fails the build if the committed file has drifted.
 
 ## 7. Deployment & previews
 
-Both `deploy-pages.yml` (on `main`) and `deploy-preview.yml` (per PR) build the widget alongside
-the SPA and publish it under a `calculator/` subdirectory — the two apps cannot share a directory
-because both emit `main.js`.
+Both `deploy-pages.yml` (on `main`) and `deploy-preview.yml` (per PR) build the **demo** widget
+(`./scripts/dev.scala site`) alongside the demo SPA and publish it under a `calculator/` subdirectory — the two
+apps cannot share a directory because both emit `main.js`. The Docker web image carries the **production** widget
+at the same path (`./scripts/dev.scala site-prod`).
 
 ```
 _site/

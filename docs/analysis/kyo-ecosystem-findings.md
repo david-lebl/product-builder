@@ -282,7 +282,7 @@ What *does* work, contrary to our first assumption: `Selector` has `descendant`,
 layout in one readable block anyway.)
 
 **Workaround:** `AdminTheme.documentCss`, a raw CSS string injected after `KitTheme.documentCss` + `SharedTheme.documentCss` (`AdminTheme.pageDocumentCss`) by
-`apps/web/demo` and `apps/web/backoffice`. It is not part of the typed `Stylesheet`, so the JVM test checks the string
+`apps/web/demo` and `BackofficeBoot` (`apps/web/backoffice`). It is not part of the typed `Stylesheet`, so the JVM test checks the string
 itself (`BackofficeUiSpec`).
 **Suggestion:** reject or render `Length.Auto` correctly for `max*` (emit `none`), add a `Length.None` for
 `maxWidth` / `maxHeight`, add an `inset` parameter to `shadow`, add `dvh` / `svh` / `rem` units, and offer a

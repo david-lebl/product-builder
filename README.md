@@ -12,7 +12,6 @@ in a role-based backoffice.
 | App | URL |
 |---|---|
 | Storefront + Staff Backoffice (`#/admin`) | [david-lebl.github.io/product-builder](https://david-lebl.github.io/product-builder/) |
-| Standalone Backoffice | [david-lebl.github.io/product-builder/admin/](https://david-lebl.github.io/product-builder/admin/) |
 | Embeddable price calculator | [david-lebl.github.io/product-builder/calculator/](https://david-lebl.github.io/product-builder/calculator/) |
 | Design Studio (visual editor) | [david-lebl.github.io/product-builder/editor/](https://david-lebl.github.io/product-builder/editor/) |
 
@@ -105,14 +104,16 @@ ui/                              Kyo UI libraries (JVM + JS) — no entrypoints
 apps/                            Composition roots
 ├── runtime/                     seed (catalog & pricing bootstrap), wiring (ACL bridges), showcase (in-memory runtime + demo data)
 ├── server/                      core (HTTP server assembly), prod (ProdMain), dev (MemoryMain, DevPostgresMain)
-└── web/                         demo (storefront + #/admin), backoffice, calculator, studio — one main.js each
+└── web/                         one main.js per app × mode: demo, demo-calculator (Pages, in-memory) ·
+                                 storefront, backoffice, calculator (Docker, HTTP) · studio (both)
 ```
 
-The UI talks to transport-agnostic BFF facades (`StorefrontFacade`, `BackofficeFacade`) and boots in one of
-two modes **with no view changes**:
+The UI talks to transport-agnostic BFF facades (`StorefrontFacade`, `BackofficeFacade`) and runs in one of
+two modes **with no view changes** — each its own Scala.js bundle, so neither links the other half:
 
-- **Static mode** (default, GitHub Pages): the backend runs inside the browser on the in-memory sample runtime.
-- **Network mode**: when the page sets `window.__API_BASE_URL__`, the same ports call the HTTP API backed by PostgreSQL (or in-memory) storage.
+- **Static demo** (GitHub Pages, `apps/web/demo*`): the backend runs inside the browser on the in-memory sample runtime.
+- **Production** (Docker image, `apps/web/{storefront,backoffice,calculator}`): the same facades over the HTTP API
+  backed by PostgreSQL, on the page's origin (or `window.__API_BASE_URL__` for an API elsewhere).
 
 Key principles: **rules and pricing as data** (inspectable ADTs interpreted by engines), **error
 accumulation** with `Validation`, **bounded-context isolation** enforced by the build, and **one
@@ -129,7 +130,7 @@ so any installed `java` works), `scala-cli` (for [`scripts/dev.scala`](scripts/d
 ### Static demo (no backend)
 
 ```bash
-./scripts/dev.scala frontend                # http://localhost:3000/ (storefront), /#/admin (backoffice), /admin/, /calculator/, /editor/
+./scripts/dev.scala frontend                # http://localhost:3000/ (storefront), /#/admin (backoffice), /calculator/, /editor/
 ```
 
 ### API server

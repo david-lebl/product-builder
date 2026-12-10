@@ -11,16 +11,18 @@ enough that people need to see something happening.
 - Accessibility: `role="progressbar"`, `aria-busy="true"`, and a translated `aria-label` (`net-loading`:
   "Loading…" / "Načítání…").
 - `prefers-reduced-motion`: the sweep animation stops and the bar shows as a static, semi-transparent strip.
-- It appears only in HTTP mode (`window.__API_BASE_URL__` set). The in-memory demo makes no network calls, so it never shows the bar.
+- It appears only in the production (HTTP) bundles, which pass `HttpClients.activity.inFlight` as their ports'
+  `networkActivity`. The in-memory demo makes no network calls, so it never shows the bar.
 
 **Wiring.** `NetworkActivity` (`ui/kit/.../kit/components/NetworkActivity.scala`) is a DOM-free
 `Signal[Int]` counter. `HttpTransport.tracked(transport, activity)` wraps every exchange in `activity.track`. The
 counter goes down in a `Sync.ensure` finalizer, so failed, aborted and interrupted requests are released too.
 `HttpClients.activity` is the page-wide tracker used by every client built with the default transport. File
 uploads (`HttpClients.storefrontUploads` / `backofficeUploads`) are deliberately not counted: they show their own
-byte-level progress in the drop zone. The hosts
-(`Main.scala`, `AdminMain.scala`) pass `HttpClients.activity.inFlight` to `StorefrontApp.render` /
-`BackofficeApp.render` as `networkActivity`. When nothing is passed, no bar is rendered.
+byte-level progress in the drop zone. The production
+entrypoints (`StorefrontMain`, `AdminMain`) put `HttpClients.activity.inFlight` in `StorefrontPorts` / `BackofficePorts`
+as `networkActivity`, which `StorefrontBoot` / `BackofficeBoot` pass to `StorefrontApp.render` / `BackofficeApp.render`.
+When nothing is passed, no bar is rendered.
 
 ## Skeleton placeholders
 

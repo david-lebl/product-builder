@@ -565,14 +565,14 @@ build enables `-Wvalue-discard`, which reports these sites — treat that warnin
 **Symptom:** Something loaded into the configurator (e.g. a cart line opened with *Edit*) is replaced by the
 category's first preset a moment later in the browser, while JVM UI tests pass.
 
-**Cause:** `StorefrontState.navigate` writes `location.hash`; the browser's `hashchange` listener in `Main.scala`
+**Cause:** `StorefrontState.navigate` writes `location.hash`; the browser's `hashchange` listener (`StorefrontBoot.followHash`)
 calls `navigate` again (`syncHash = false`) with the same route, and entering `AppRoute.Builder` used to always run
 `selectCategory` / `applyPreset`.
 
 **Solution:** `navigate` only starts a fresh product when the builder route differs from the current one. Load
 state into the configurator *after* `navigate`, and don't rely on re-navigating to the same builder route to reset it.
 
-**Files:** `ui/storefront/src/main/scala/mpbuilder/ui/storefront/AppState.scala`, `apps/web/demo/src/main/scala/mpbuilder/ui/Main.scala`
+**Files:** `ui/storefront/src/main/scala/mpbuilder/ui/storefront/AppState.scala`, `ui/storefront/src/main/scala-js/mpbuilder/ui/storefront/StorefrontBoot.scala`
 
 
 ---

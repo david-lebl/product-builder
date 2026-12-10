@@ -1,7 +1,8 @@
 # Module Layout Restructure — `platform/` · `modules/` · `ui/` · `apps/`
 
 Status: **in progress** — measured 2026-12-09 on `refactor/restructure-module-layout` @ `f20f22a7`; PR 1 (mechanical
-move), `BackofficeClient` deletion and the `ui-core` split done. Follows up [storefront-js-bundle-size.md](storefront-js-bundle-size.md) (its PR 2 & PR 3 are folded in here).
+move), `BackofficeClient` deletion, the `ui-core` split and the entrypoint split (one web bundle per app × mode,
+measured 2026-12-10 in §2) done. Follows up [storefront-js-bundle-size.md](storefront-js-bundle-size.md) (its PR 2 & PR 3 are folded in here).
 
 ### Decisions (2026-12-09)
 
@@ -49,6 +50,20 @@ Compressed sizes: `gzip -9` and `zstd -19`.
 | Design Studio (`ui-editor`) | 5.31 MB · gz 1028 KB · zst 783 KB | unchanged (already HTTP-or-IndexedDB, no `sample`) | — |
 
 ¹ The prototype still referenced `AdminTranslations` / `AdminTheme` (~50 KB). A real split drops them too.
+
+### Measured after the entrypoint split (2026-12-10)
+
+The real modules (`apps/web/*`, see §6) land on the prototype's numbers:
+
+| Bundle (site) | Before (runtime switch) | After | Δ raw / gzip / zstd |
+|---|---|---|---|
+| `apps.web.storefront` (Docker `/`) | 13.73 MB · gz 2224 KB · zst 1521 KB (unified `ui`) | **8.19 MB** · gz 1363 KB · zst 954 KB | −40 % / −39 % / −37 % |
+| `apps.web.demo` (Pages `/` + `#/admin`) | 13.73 MB · gz 2224 KB · zst 1521 KB | **8.51 MB** · gz 1638 KB · zst 1216 KB | −38 % / −26 % / −20 % |
+| `apps.web.backoffice` (Docker `/admin/`) | 10.53 MB · gz 1754 KB · zst 1224 KB | **9.23 MB** · gz 1492 KB · zst 1036 KB | −12 % / −15 % / −15 % |
+| `apps.web.calculator` (Docker `/calculator/`) | 6.14 MB · gz 1120 KB · zst 824 KB | **5.36 MB** · gz 946 KB · zst 689 KB | −13 % / −15 % / −16 % |
+| `apps.web.demo-calculator` (Pages `/calculator/`) | 6.14 MB · gz 1120 KB · zst 824 KB | **3.67 MB** · gz 839 KB · zst 662 KB | −40 % / −25 % / −20 % |
+| `apps.web.studio` (both `/editor/`) | 5.31 MB · gz 1028 KB · zst 783 KB | 5.25 MB · gz 1011 KB · zst 768 KB | −1 % / −2 % / −2 % (unchanged code) |
+
 
 ### Where the bytes go (raw, source-map attribution)
 
@@ -260,7 +275,8 @@ Each top folder gets its own `package.mill`, like `backend/` today. The shared t
   is a plain link to `/admin/`.
 - **Production apps default `apiBaseUrl` to the page origin.** Same-origin Caddy deployments then no longer need
   `/env-config.js`. It stays only as an override for a cross-origin API.
-- `scripts/dev.scala`: `site` builds the Pages set and `site --prod` (or `site-prod`) builds the Docker set.
+- `scripts/dev.scala`: `site` builds the Pages set and `site-prod` builds the Docker set (`--prod` already meant
+  `fullLinkJS`).
   `frontend` serves the demo bundles and `frontend-api` / `fullstack` serve the production bundles against the local
   API. `Dockerfile.web` copies the `--prod` site.
 
@@ -383,7 +399,7 @@ Each step keeps `./mill __.compile __.test` green and EN/CS complete.
 | PR | Scope | Bundle effect | Risk |
 |---|---|---|---|
 | 1 | **Mechanical move** to `platform/ modules/ ui/ apps/`: `git mv`, new `package.mill` files, `dev.scala` / Docker / CI / CLAUDE.md / skills paths. No code changes. | none | low (large diff, but only renames) |
-| 2 | **Entrypoint split**: `apps/web/{demo,demo-calculator,storefront,backoffice,calculator,studio}`, boot code moved into `ui/*`, remove every `apiBaseUrl match`, same-origin default, `site` / `site --prod`, `Dockerfile.web`, drop the `/admin/` demo | **all of §2** | medium (deploy pipeline) |
+| 2 | **Entrypoint split**: `apps/web/{demo,demo-calculator,storefront,backoffice,calculator,studio}`, boot code moved into `ui/*`, remove every `apiBaseUrl match`, same-origin default, `site` / `site-prod`, `Dockerfile.web`, drop the `/admin/` demo — **done** (stacked PR "one web bundle per app × mode (4/6)", measured in §2) | **all of §2** | medium (deploy pipeline) |
 | 3 | **Delete `BackofficeClient`**, make `ui/http-client` independent of the apps — **done** | none (–560 lines) | low |
 | 4 | **Split `ui-core`** into `kit / shared / configurator / storefront / calculator`, split `AppTheme` and `Translations` — **done** (stacked PR "split ui/core (3/6)") | none (compile time, graph) | medium (CSS & i18n keys) |
 | 5 | **Backend runtime**: `02-o-memory` per context, `demo-data`, `AppAssembly`, merge capacity bridges, move facade specs | none on prod; small on the demo | medium |

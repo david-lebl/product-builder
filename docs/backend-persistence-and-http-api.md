@@ -5,14 +5,16 @@
 > and the `BlobStorage` port for artwork files. The whole backend runs on **Kyo** — see
 > [§8 Kyo conventions](#8-kyo-conventions).
 
-## 1. Two runtime modes, zero UI changes
+## 1. Two modes, two sets of bundles, zero UI changes
 
 ```
-              Kyo UI (ui / ui-admin / ui-calculator)
+              Kyo UI (ui/storefront · ui/backoffice · ui/calculator)
                          │  StorefrontFacade / BackofficeFacade
           ┌──────────────┴───────────────┐
- Mode A: static (default)        Mode B: window.__API_BASE_URL__ set
- SampleShowcaseRuntime facades      HttpStorefrontFacade / HttpBackofficeFacade
+ Static demo (GitHub Pages)        Production (Docker image)
+ apps/web/demo, demo-calculator     apps/web/storefront, backoffice, calculator
+ SampleShowcaseRuntime facades      HttpStorefrontFacade / HttpBackofficeFacade (API = page origin,
+                                         │  or window.__API_BASE_URL__ for another origin)
                                          │  JSON over HTTP (kyo-schema); fetch in the browser,
                                          │  kyo-http client on the JVM
                                          ▼
@@ -27,6 +29,9 @@
                           ├─ in-memory adapters (apps/runtime/showcase, AtomicRef)
                           └─ PostgreSQL adapters (modules/<ctx>/02-o-db, kyo-sql)
 ```
+
+Each mode is its own Scala.js bundle (one `apps/web` module per app × mode), so a production bundle cannot link the
+in-memory runtime and the demo cannot link the HTTP client.
 
 The facades already speak Kyo (`A < (Async & Abort[E])`), so the storefront UI uses `StorefrontFacade` and the
 backoffice UI uses `BackofficeFacade` directly (the static demo additionally hands `StorefrontState.init` its OTP
@@ -57,14 +62,15 @@ Manufacturing stays in-memory in both modes (deferred to its own chapter, per th
 > Step-by-step instructions: [running-the-platform.md](running-the-platform.md).
 
 ```bash
-# Mode B with in-memory storage (no database needed)
+# API with in-memory storage (no database needed)
 PORT=8080 ./mill apps.server.dev.run
 
-# Mode B with PostgreSQL
+# API with PostgreSQL
 docker compose up -d postgres
 ./mill apps.server.dev.runMain mpbuilder.app.dev.DevPostgresMain
 
-# Point a static SPA at the API: set this before loading main.js
+# The production bundles (apps.web.storefront / backoffice / calculator) call the page's origin; for an API on
+# another origin (e.g. a dev server on :3000), set this before loading main.js — or use ./scripts/dev.scala frontend-api
 <script>window.__API_BASE_URL__ = "http://localhost:8080";</script>
 # …or for the calculator widget: MPCalculator.mount("#calc", { apiBaseUrl: "http://localhost:8080" })
 ```
