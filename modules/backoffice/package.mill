@@ -6,8 +6,10 @@ import build.*
 /** Backoffice / Admin BFF & Order Intake Orchestration Facade (depends ONLY on public context APIs). */
 object `package` extends Module {
 
-  /** `01-c-core`: the backoffice facade (trait, models & `BackofficeFacadeLive`) over the context services. */
-  object `01-c-core` extends Module {
+  /** `01-c-api`: the backoffice BFF contract — the `BackofficeFacade` trait and its models (`BackofficeModels`, `BackofficeError`). What every
+    * consumer (`ui.*`, `01-i-http-api`, `02-i-http`, `ui/http-client`) depends on; never the implementation.
+    */
+  object `01-c-api` extends Module {
     private def dir = moduleDir
 
     object jvm extends BackendJvmModule {
@@ -22,7 +24,6 @@ object `package` extends Module {
         modules.artwork.`01-c-core`.jvm,
         modules.design.`01-c-core`.jvm,
       )
-      object test extends CoreTests
     }
 
     object js extends BackendJsModule {
@@ -40,17 +41,35 @@ object `package` extends Module {
     }
   }
 
+  /** `01-c-core`: `BackofficeFacadeLive` (+ `BackofficeFacadeLive.make`) over the context services. Only composition roots
+    * (`apps/runtime/wiring` `AppAssembly`) depend on it.
+    */
+  object `01-c-core` extends Module {
+    private def dir = moduleDir
+
+    object jvm extends BackendJvmModule {
+      def baseDir = dir
+      def moduleDeps = Seq(`01-c-api`.jvm)
+      object test extends CoreTests
+    }
+
+    object js extends BackendJsModule {
+      def baseDir = dir
+      def moduleDeps = Seq(`01-c-api`.js)
+    }
+  }
+
   /** `01-i-http-api`: wire DTOs, schemas & URL paths of the backoffice HTTP API (JVM + JS). */
   object `01-i-http-api` extends Module {
     private def apiDir = moduleDir
     object jvm extends BackendJvmModule {
       def baseDir = apiDir
-      def moduleDeps = Seq(modules.`api-kernel`.jvm, `01-c-core`.jvm)
+      def moduleDeps = Seq(modules.`api-kernel`.jvm, `01-c-api`.jvm)
       def mvnDeps = backendCoreDeps ++ jsonDeps
     }
     object js extends BackendJsModule {
       def baseDir = apiDir
-      def moduleDeps = Seq(modules.`api-kernel`.js, `01-c-core`.js)
+      def moduleDeps = Seq(modules.`api-kernel`.js, `01-c-api`.js)
       def mvnDeps = backendCoreDeps ++ backendJsExtraDeps ++ jsonDeps
     }
   }

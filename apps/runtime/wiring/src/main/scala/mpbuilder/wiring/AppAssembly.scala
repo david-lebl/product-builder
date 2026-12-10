@@ -2,7 +2,7 @@ package mpbuilder.wiring
 
 import kyo.*
 import mpbuilder.artwork.{ArtworkService, ArtworkStoragePolicy}
-import mpbuilder.backoffice.BackofficeFacade
+import mpbuilder.backoffice.{BackofficeFacade, BackofficeFacadeLive}
 import mpbuilder.catalog.CatalogService
 import mpbuilder.customers.{CompanyRegistry, CustomerService}
 import mpbuilder.design.{DesignProductionService, DesignService, PdfRenderer}
@@ -15,7 +15,7 @@ import mpbuilder.ordering.{CartService, CheckoutOptionsService, OrderService}
 import mpbuilder.pricing.{BusyPeriodMultiplier, PricingService}
 import mpbuilder.pricing.adapters.ManufacturingCapacityBridge
 import mpbuilder.shared.*
-import mpbuilder.storefront.StorefrontFacade
+import mpbuilder.storefront.{StorefrontFacade, StorefrontFacadeLive}
 
 /** Every service of one assembled application: all bounded contexts plus both BFF facades over ONE `EventBus`. */
 final case class AppServices(
@@ -102,7 +102,7 @@ object AppAssembly:
       notifications = notifications,
       blobs = blobs,
       idSequence = ids,
-      storefront = StorefrontFacade.make(
+      storefront = StorefrontFacadeLive.make(
         catalog,
         pricing,
         customers,
@@ -117,7 +117,7 @@ object AppAssembly:
         ids,
         companyRegistry
       ),
-      backoffice = BackofficeFacade.make(
+      backoffice = BackofficeFacadeLive.make(
         catalog,
         pricing,
         customers,
