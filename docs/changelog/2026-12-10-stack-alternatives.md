@@ -1,6 +1,6 @@
 # 2026-12-10 — Stack Alternatives: `kyo-ui` & `laminar-ui`, One Structure for Every Layer
 
-**PR:** docs/stack-alternatives
+**PR:** [#311](https://github.com/david-lebl/product-builder/pull/311)
 **Author:** Claude Code (agent)
 **Type:** docs
 
