@@ -99,7 +99,7 @@ class PdfPlatformSpec extends Test[Any]:
     }
 
     "Chromium detection skips a snap placeholder stub and takes the next binary that really reports a version" in {
-      val dir = Files.createTempDirectory("chrome-probe-test-")
+      val dir                                = Files.createTempDirectory("chrome-probe-test-")
       def script(name: String, body: String) =
         val p = dir.resolve(name)
         val _ = Files.writeString(p, s"#!/bin/sh\n$body\n")
