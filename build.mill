@@ -220,3 +220,124 @@ trait UiJsModule extends SharedJsModule {
 //   ui/        cross-compiled Kyo UI libraries (no entrypoints, no adapter choice)
 //   apps/      composition roots: `runtime/` (AppAssembly, seed, demo-data, showcase), `server/` (JVM), `web/` (Scala.js bundles)
 // ---------------------------------------------------------------------------
+
+
+// ---------------------------------------------------------------------------
+// Dependency guard: `./mill verifyDeps` (runs in CI before the tests)
+//
+// Inspects the module graph (main modules only — test modules are exempt) and fails, naming the offending
+// dependency path, when a layering rule from docs/analysis/module-layout-restructure.md §4 is broken.
+// ---------------------------------------------------------------------------
+
+/** The two backends-for-frontends; every other `modules.<name>` with a `01-c-core` is a bounded context. */
+val bffNames = Set("storefront", "backoffice")
+
+/** Rule 2 exceptions: a context adapter's DIRECT deps on another context (module paths, platform suffix dropped). */
+val crossContextAdapterDeps: Map[String, Set[String]] = Map(
+  // ACL on the EventBus: turns ordering & artwork domain events into customer notifications.
+  "modules.notifications.02-i-events" -> Set("modules.ordering.01-c-core", "modules.artwork.01-c-core"),
+)
+
+def verifyDeps() = Task.Command {
+  /** A module's path without its cross-platform suffix: `modules.catalog.01-c-core.jvm` → `modules.catalog.01-c-core`. */
+  def key(m: JavaModule): String = m.moduleSegments.render.stripSuffix(".jvm").stripSuffix(".js")
+  def directDeps(m: JavaModule): Seq[JavaModule] = (m.moduleDeps ++ m.compileModuleDeps ++ m.runModuleDeps).distinct
+
+  /** Every dependency reachable from `m` with the path that reaches it (`m → … → dep`). */
+  def reachable(m: JavaModule): Seq[(JavaModule, List[JavaModule])] =
+    val seen  = scala.collection.mutable.LinkedHashMap.empty[JavaModule, List[JavaModule]]
+    val queue = scala.collection.mutable.Queue(m -> List(m))
+    while queue.nonEmpty do
+      val (cur, path) = queue.dequeue()
+      directDeps(cur).foreach { d =>
+        if d != m && !seen.contains(d) then
+          seen(d) = path :+ d
+          queue.enqueue(d -> (path :+ d))
+      }
+    seen.toSeq
+
+  val mains = moduleInternal.modules.collect { case m: JavaModule if !m.isInstanceOf[TestModule] => m }
+
+  def ctxOf(k: String): Option[String] = k.split('.').toList match
+    case "modules" :: name :: layer :: _ if layer.startsWith("0") => Some(name)
+    case _                                                         => None
+  def isContext(name: String): Boolean = !bffNames(name)
+  def isContextCore(k: String): Boolean = ctxOf(k).exists(isContext) && k.endsWith(".01-c-core")
+  def isBffCore(k: String): Boolean     = ctxOf(k).exists(bffNames) && k.endsWith(".01-c-core")
+  def isAdapter(k: String): Boolean     = ctxOf(k).nonEmpty && k.split('.')(2).startsWith("02-")
+  def layer(k: String): String          = k.split('.')(2)
+
+  final case class Violation(rule: String, path: List[JavaModule]):
+    def render = s"  [$rule] " + path.map(_.moduleSegments.render).mkString(" → ")
+
+  val violations = mains.flatMap { m =>
+    val k   = key(m)
+    val all = reachable(m)
+    // Report only the first forbidden module on each path, not everything reachable behind it.
+    def forbid(rule: String)(bad: String => Boolean): Seq[Violation] =
+      all.collect { case (d, path) if bad(key(d)) && !path.init.tail.exists(p => bad(key(p))) => Violation(rule, path) }
+    def forbidDirect(rule: String)(bad: String => Boolean): Seq[Violation] =
+      directDeps(m).collect { case d if bad(key(d)) => Violation(rule, List(m, d)) }
+
+    val rule1 =
+      if isContextCore(k) then forbid("1: a context 01-c-core depends only on modules.shared")(_ != "modules.shared")
+      else Nil
+    val rule2 =
+      if isAdapter(k) && ctxOf(k).exists(isContext) then
+        val own     = ctxOf(k).get
+        val allowed = Set("modules.shared", "modules.json", "platform") ++ crossContextAdapterDeps.getOrElse(k, Set.empty)
+        forbidDirect("2: a context adapter depends only on its own context, shared, json & platform") { d =>
+          !(ctxOf(d).contains(own) || allowed(d))
+        } ++ forbid("2: a context adapter never sees another context's adapters, ui.* or apps.*") { d =>
+          (isAdapter(d) && !ctxOf(d).contains(own)) || d.startsWith("ui.") || d.startsWith("apps.")
+        }
+      else Nil
+    val rule3 =
+      if ctxOf(k).exists(bffNames) && layer(k) == "01-c-api" then
+        forbid("3: a BFF 01-c-api depends only on modules.shared & context 01-c-cores") { d =>
+          !(d == "modules.shared" || isContextCore(d))
+        }
+      else Nil
+    val rule3b =
+      if !k.startsWith("apps.") && !k.startsWith("ui.") then // ui.* is covered by rule 4
+        forbid("3: only composition roots (apps.*) depend on a BFF 01-c-core (*FacadeLive); use 01-c-api")(isBffCore)
+      else Nil
+    val rule4 =
+      if k.startsWith("ui.") then
+        forbid("4: ui.* never depends on a BFF 01-c-core, a 02-o-* / 02-i-http adapter or apps.*") { d =>
+          isBffCore(d) || (isAdapter(d) && (layer(d).startsWith("02-o-") || layer(d) == "02-i-http")) ||
+          d.startsWith("apps.")
+        } ++ (if k == "ui.http-client" then Nil
+              else forbid("4: only ui.http-client sees a BFF 01-i-http-api")(d => ctxOf(d).nonEmpty && layer(d) == "01-i-http-api"))
+      else Nil
+    val ruleKit =
+      if k == "ui.kit" then forbid("4: ui.kit is domain-free: no modules.*")(_.startsWith("modules."))
+      else Nil
+    val rule5 =
+      if Set("apps.web.storefront", "apps.web.backoffice", "apps.web.calculator", "apps.web.studio")(k) then
+        forbid("5: production web bundles never depend on apps.runtime.*")(_.startsWith("apps.runtime."))
+      else Nil
+    val rule6 =
+      if k.startsWith("apps.web.demo") then
+        forbid("6: demo web bundles never depend on ui.http-client")(_ == "ui.http-client")
+      else Nil
+    val rule7 =
+      if k == "apps.server.prod" then
+        forbid("7: apps.server.prod never depends on apps.runtime.showcase / demo-data") { d =>
+          d == "apps.runtime.showcase" || d == "apps.runtime.demo-data"
+        }
+      else Nil
+    rule1 ++ rule2 ++ rule3 ++ rule3b ++ rule4 ++ ruleKit ++ rule5 ++ rule6 ++ rule7
+  }
+
+  // A module that breaks a rule only through a dependency that already breaks the same rule adds nothing: keep the root cause.
+  val offenders = violations.map(v => (v.rule, v.path.head)).toSet
+  val reported  = violations.filterNot(v => v.path.sizeIs > 2 && offenders((v.rule, v.path(1)))).distinct
+
+  if reported.nonEmpty then
+    Task.fail(
+      s"verifyDeps: ${reported.size} module dependency rule violation(s) " +
+        "(see docs/analysis/module-layout-restructure.md §4):\n" + reported.map(_.render).mkString("\n")
+    )
+  else println(s"verifyDeps: ${mains.size} main modules satisfy the dependency rules (§4 rules 1–7).")
+}

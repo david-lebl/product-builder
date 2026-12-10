@@ -84,8 +84,10 @@ modules/                         Bounded contexts — domain + adapters only
 ├── catalog|pricing|customers|identity|ordering|artwork|manufacturing|design|notifications/
 │   ├── 01-c-core/               Domain + public API; depends ONLY on shared (JVM + JS)
 │   └── 02-*/                    Adapters: 02-o-db (kyo-sql PostgreSQL + migrations), 02-o-memory (in-memory), 02-o-ares, 02-o-pdf, ...
-├── storefront/                  Customer BFF: 01-c-core facade, 01-i-http-api (/api/v1/storefront, JVM + JS), 02-i-http routes
-├── backoffice/                  Staff RBAC BFF: 01-c-core facade, 01-i-http-api (/api/v1/admin), 02-i-http routes
+├── storefront/                  Customer BFF: 01-c-api (StorefrontFacade trait + models), 01-c-core (StorefrontFacadeLive),
+│                                01-i-http-api (/api/v1/storefront, JVM + JS), 02-i-http routes
+├── backoffice/                  Staff RBAC BFF: 01-c-api (BackofficeFacade trait + models), 01-c-core (BackofficeFacadeLive),
+│                                01-i-http-api (/api/v1/admin), 02-i-http routes
 ├── api-kernel/                  Shared transport helpers: error envelope, status mapping, health; kyo-http helpers (JVM)
 └── json/                        kyo-schema codecs (HTTP wire + JSONB documents)
 
@@ -116,7 +118,8 @@ two modes **with no view changes** — each its own Scala.js bundle, so neither 
   backed by PostgreSQL, on the page's origin (or `window.__API_BASE_URL__` for an API elsewhere).
 
 Key principles: **rules and pricing as data** (inspectable ADTs interpreted by engines), **error
-accumulation** with `Validation`, **bounded-context isolation** enforced by the build, and **one
+accumulation** with `Validation`, **bounded-context isolation** enforced by the build (`./mill verifyDeps`
+checks the module-graph layering rules in CI), and **one
 PostgreSQL schema per context**, each with its own migrations.
 
 ## Getting Started

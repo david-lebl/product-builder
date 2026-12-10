@@ -30,7 +30,7 @@ Research documents, gap analyses, and architecture decisions — context for *wh
 
 | Document | Description |
 |----------|-------------|
-| [analysis/module-layout-restructure.md](analysis/module-layout-restructure.md) | Proposed `platform/ · modules/ · ui/ · apps/` layout: one web entrypoint per app × mode (measured −40 % storefront / −38 % demo raw), `ui-core` split, per-context `02-o-memory`, single `AppAssembly`, dependency rules & 7-PR migration plan |
+| [analysis/module-layout-restructure.md](analysis/module-layout-restructure.md) | `platform/ · modules/ · ui/ · apps/` layout (PRs 1–6 done, deviations in §10.1): one web entrypoint per app × mode (measured −40 % storefront / −38 % demo raw), `ui-core` split, per-context `02-o-memory`, single `AppAssembly`, dependency rules enforced by `./mill verifyDeps` & 7-PR migration plan |
 | [analysis/storefront-js-bundle-size.md](analysis/storefront-js-bundle-size.md) | Storefront Scala.js bundle size profile (22.72 MB raw / 3.56 MB gzip / 2.11 MB zstd baseline) and 3-PR optimization plan: exclude CLDR/TZDB, split Backoffice, split prod HTTP vs. static demo entrypoints |
 | [analysis/saas-multitenancy-and-call-context.md](analysis/saas-multitenancy-and-call-context.md) | SaaS & multi-tenancy architecture: single-tenant vs. shared multi-tenant models, `Env[CallContext(tenantId, actor)]` for RBAC & DB audit, `kyo.Local` ambient transactions, PostgreSQL RLS, and phased rollout timeline |
 | [analysis/artwork-storage-limits.md](analysis/artwork-storage-limits.md) | Artwork storage abuse prevention (phase 0 implemented): upload/download flow, security defects (public blobs, XSS via MIME, draft IDORs), size/type limits, quotas, retention per order state, blob ledger, sweeper & phased rollout |
@@ -99,6 +99,7 @@ Session-by-session work logs documenting what was done, decisions made, and issu
 
 | Document | Description |
 |----------|-------------|
+| [changelog/2026-12-10-bff-api-split-dep-guard.md](changelog/2026-12-10-bff-api-split-dep-guard.md) | Refactoring — BFF contracts split into `01-c-api` (facade trait + models) and `01-c-core` (`*FacadeLive`), consumers see only the contract; `./mill verifyDeps` module-graph guard in CI |
 | [changelog/2026-12-09-memory-adapters-app-assembly.md](changelog/2026-12-09-memory-adapters-app-assembly.md) | Refactoring — per-context `02-o-memory` adapters, `apps/runtime/demo-data`, one `AppAssembly` over `ContextAdapters` (memory & Postgres), merged capacity bridge |
 | [changelog/2026-12-08-guest-order-link.md](changelog/2026-12-08-guest-order-link.md) | Feature — guest orders followed through a private per-order link: `OrderAccessKey`, `OrderAccess` facade API, `/order-link` routes, e-mail links, `#/order/<key>` page |
 | [changelog/2026-12-06-env-config-split-mains.md](changelog/2026-12-06-env-config-split-mains.md) | Refactoring — separate prod (`apps.server.prod`, no `sample`) and dev (`apps.server.dev`) entrypoints, env-only typed config via `EnvReader` + `ConfigReaders` |

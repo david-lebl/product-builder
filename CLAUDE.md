@@ -30,9 +30,11 @@ This project uses **Mill** (`build.mill`).
 # Run all tests (all backend bounded contexts + Kyo UI JVM tests)
 ./mill __.test
 
+# Module-graph layering rules (no compilation, CI runs it first); prints the offending dependency path on failure
+./mill verifyDeps
+
 # Targeted test suites
-./mill 'modules.storefront.01-c-core.jvm.test'
-./mill apps.runtime.showcase.jvm.test
+./mill apps.runtime.showcase.jvm.test   # full-graph StorefrontFacade / BackofficeFacade specs
 ./mill ui.kit.jvm.test
 ./mill ui.storefront.jvm.test
 ./mill ui.calculator.jvm.test
@@ -83,9 +85,11 @@ The repository has four top-level folders, each with its own `package.mill` (Mil
 | Folder | Role | May depend on |
 |---|---|---|
 | `platform/` | JVM infrastructure wrapping third-party libraries into Kyo APIs + `*Config` | `modules/shared` |
-| `modules/` | Bounded contexts (`01-c-core` + `02-*` adapters) and the storefront / backoffice BFFs | `modules/shared`, own core, `platform` (JVM adapters) |
-| `ui/` | Cross-compiled Kyo UI libraries — no entrypoints, no adapter choice | `ui/*`, BFF facades & domain models |
-| `apps/` | Composition roots — the ONLY place that picks adapters: `runtime/` (`AppAssembly`, seed, demo data, in-memory showcase), `server/` (JVM API servers), `web/` (Scala.js bundles) | anything |
+| `modules/` | Bounded contexts (`01-c-core` + `02-*` adapters) and the storefront / backoffice BFFs (`01-c-api` contract · `01-c-core` `*FacadeLive` · `01-i-http-api` · `02-i-http`) | context core: `modules/shared` only; context adapter: own core, `modules/shared`, `modules/json`, `platform` (+ the listed exceptions); BFF `01-c-api`: context cores |
+| `ui/` | Cross-compiled Kyo UI libraries — no entrypoints, no adapter choice | `ui/*`, BFF `01-c-api` & domain cores (`ui/kit`: nothing in `modules/`; only `ui/http-client` sees `01-i-http-api`) — never a BFF `01-c-core`, `02-o-*`, `02-i-http` or `apps/` |
+| `apps/` | Composition roots — the ONLY place that picks adapters: `runtime/` (`AppAssembly`, seed, demo data, in-memory showcase), `server/` (JVM API servers), `web/` (Scala.js bundles) | anything, except: `apps/web/{storefront,backoffice,calculator,studio}` never `apps/runtime`; `apps/web/demo*` never `ui/http-client`; `apps/server/prod` never `showcase` / `demo-data`. Only `apps/` may depend on a BFF `01-c-core` |
+
+`./mill verifyDeps` (root `build.mill`, run in CI before compiling) enforces these rules on the main-module graph (test modules are exempt) — see `docs/analysis/module-layout-restructure.md` §4. A new cross-context adapter dependency must be added to `crossContextAdapterDeps` in `build.mill` deliberately.
 
 ### Bounded Contexts, BFFs & Platform (`modules/`, `platform/`)
 
@@ -104,19 +108,21 @@ All context modules cross-compile to both `.jvm` and `.js` so the static fronten
 - **`modules/design/01-c-core`** — Customer Design Projects (Visual Editor) & Manufacturing PDF Core: print document model (mm / pt, trim-relative), templates & presets, calendar math, preflight, shared SVG renderer (`DesignSvg`), `DesignService` (revisions, `Shopper` ownership, guest→customer transfer, private asset dedup, immutable order snapshots), `DesignProductionService`, multi-RIP `ProductionProfiles`, and `PdfRenderer` port (+ `StubPdfRenderer`).
 - **`modules/design/02-o-db`** (JVM) — PostgreSQL `design` schema (`projects`, `assets`, `owner_assets`, `snapshots`, `production_outputs`, `production_output_files`) & `PostgresDesignRepositories`.
 - **`modules/design/02-o-pdf`** (JVM) — Real 3-stage manufacturing PDF renderer (`ProductionPdfRenderer`: Headless Chromium / Pure-JVM PDFBox → Ghostscript CMYK/ICC → Apache PDFBox `/Separation` spot cut/white layers, OCGs, `OP=true` overprint, boxes, press marks, Combined & Split Print+Cut packaging) over `mpbuilder.platform.pdf`.
-- **`modules/storefront/01-c-core`** — Storefront BFF / Application Orchestration Facade (`StorefrontFacade`). Depends only on public context APIs.
-- **`modules/backoffice/01-c-core`** — Role-based Staff Backoffice & Order Intake BFF (`BackofficeFacade`). Enforces `Operator` / `Prepress` / `Manager` / `Admin` RBAC across all contexts. Depends only on public context APIs.
+- **`modules/storefront/01-c-api`** (JVM + JS) — Storefront BFF contract: the `StorefrontFacade` trait + its models (`StorefrontModels`: `StorefrontError`, `ShopperSession`, `PriceMatrix`, `PriceMatrixTiers`, `ChargeFormatter`, checkout commands, …). What every consumer (`ui/*`, `01-i-http-api`, `02-i-http`, `ui/http-client`) depends on. Depends only on the context cores.
+- **`modules/storefront/01-c-core`** (JVM + JS) — `StorefrontFacadeLive` (+ `StorefrontFacadeLive.make`), `StorefrontTranslators`, `CurrencyConversionService` / `ExchangeRateProvider`. Orchestrates only public context APIs; only `apps/` (`AppAssembly`) depends on it.
+- **`modules/backoffice/01-c-api`** (JVM + JS) — Backoffice BFF contract: the `BackofficeFacade` trait + `BackofficeModels` (`BackofficeError`, `StaffAuthResult`, dashboard / customer-detail / margin-simulation views, …).
+- **`modules/backoffice/01-c-core`** (JVM + JS) — `BackofficeFacadeLive` (+ `BackofficeFacadeLive.make`): role-based staff backoffice & order intake over public context APIs, enforcing `Operator` / `Prepress` / `Manager` / `Admin` RBAC; only `apps/` depends on it.
 - **`modules/json`** (JVM + JS) — kyo-schema `Schema`s for all public domain types (HTTP wire + JSONB configuration documents); opaque types decode through smart constructors (`JsonSupport.validated`).
 - **`platform`** (JVM) — Shared JVM infrastructure wrapping third-party libraries/providers into Kyo APIs + `*Config`: composable env-var reader `EnvReader` (`mpbuilder.platform.config`; Kyo `System.Parser` types, `EnvReader.product[Config]` accumulates all errors), kyo-sql `Database` (pool), `Migrations`, `PostgresIdSequence`, `blob` (`LocalFileBlobStorage`, `GcsBlobStorage` / `GcsBlobConfig`), `SqlColumns`/`SharedColumns`, `SqlWhere`, and `mail` (`MailClient`, `SmtpClient` / `SmtpConfig`, `FileDropMailClient`).
 - **`modules/customers/02-o-ares`** (JVM + JS) — `AresCompanyRegistry`: the `CompanyRegistry` port (IČO / DIČ company autofill) over the Czech ARES REST API; kyo-http client on the JVM, `window.fetch` in the browser (ARES allows any origin). See `docs/company-registry-autofill.md`.
 - **`modules/<context>/02-o-db`** (JVM) — kyo-sql PostgreSQL repository adapters (relational tables for identity/customers/ordering/artwork/design; JSONB documents for catalog/pricing configuration) + migrations for identity, customers, catalog, pricing, ordering, artwork, design, notifications (manufacturing stays in-memory).
 - **`modules/api-kernel`** (JVM + JS) — Transport kernel shared by both BFF APIs (`mpbuilder.api`): `ApiError` envelope, `ApiConventions.statusOf`, `HealthStatus`; JVM-only `src/main/scala-jvm` adds `ApiServer` kyo-http helpers (bearer extraction, opaque path codecs, `.doc`).
 - **`modules/storefront/01-i-http-api`** & **`modules/backoffice/01-i-http-api`** (JVM + JS) — Each BFF's wire DTOs, schemas & URL layout (`StorefrontApi` / `BackofficeApi`, `mpbuilder.<bff>.http.api`).
-- **`modules/storefront/02-i-http`** & **`modules/backoffice/02-i-http`** (JVM) — kyo-http `HttpRoute`s + handlers binding each API to its facade (`mpbuilder.<bff>.http`), one error envelope type per HTTP status.
+- **`modules/storefront/02-i-http`** & **`modules/backoffice/02-i-http`** (JVM) — kyo-http `HttpRoute`s + handlers binding each API to its facade trait (`mpbuilder.<bff>.http`; they see `01-c-api` only, the server passes in the `*Live` instance), one error envelope type per HTTP status.
 - **`modules/<context>/02-o-memory`** (JVM + JS) — In-memory (`AtomicRef`) repository adapters + the constructors building the context's services over them (`mpbuilder.<ctx>.memory`: `CatalogMemory`, `PricingMemory`, `CustomerMemory`, `IdentityMemory` (+ `InMemoryOtpInbox`), `ArtworkMemory`, `OrderingMemory`, `ManufacturingMemory`, `DesignMemory`, `NotificationsMemory`) for catalog, pricing, customers, identity, artwork, ordering, manufacturing, design & notifications. Depend ONLY on their own core; seed data comes in as plain parameters. They are the reference adapters of every `02-o-db` contract spec.
 - **`apps/runtime/seed`** (JVM + JS) — Bootstrap data ONLY (`SampleCatalog`, `SampleRules`, `SamplePricelist`, `SampleAgreements`, `SamplePromoCodes`, `SampleCostSheets`, manufacturing `SampleSpeedPolicies`), shared by every runtime including `apps.server.prod`.
 - **`apps/runtime/demo-data`** (JVM + JS) — Demo fixtures (`mpbuilder.<ctx>.demo`: `SampleCustomers`, `SampleCompanyRegistry`, `SampleIdentity` logins + `registerDemoCredentials`, `SampleManufacturing`, `SampleDeliveryCatalog`, `SampleSeedOrders`, `SampleArtworks`). Only demo runtimes (`showcase`, `apps.server.dev`) may depend on it — never `apps.server.prod`.
-- **`apps/runtime/wiring`** (JVM + JS) — `mpbuilder.wiring.AppAssembly.assemble(adapters: ContextAdapters, …)`: the ONE service graph (EventBus, OTP delivery, customer-notification handler, manufacturing → pricing capacity bridge, `StorefrontFacade` & `BackofficeFacade`) shared by every runtime; `ContextAdapters` = per-context service constructors of one adapter family (`MemoryAdapters` in showcase, `PostgresAdapters` in `apps/server/prod`). Plus the cross-context ACL adapters (`CustomerServiceLookupAdapter`, `NotificationOtpDelivery`, `ManufacturingCapacityBridge`).
+- **`apps/runtime/wiring`** (JVM + JS) — `mpbuilder.wiring.AppAssembly.assemble(adapters: ContextAdapters, …)`: the ONE service graph (EventBus, OTP delivery, customer-notification handler, manufacturing → pricing capacity bridge, `StorefrontFacadeLive.make` & `BackofficeFacadeLive.make`) shared by every runtime; `ContextAdapters` = per-context service constructors of one adapter family (`MemoryAdapters` in showcase, `PostgresAdapters` in `apps/server/prod`). Plus the cross-context ACL adapters (`CustomerServiceLookupAdapter`, `NotificationOtpDelivery`, `ManufacturingCapacityBridge`).
 - **`apps/server/core`** (JVM) — Shared HTTP server assembly & runtime lifecycle (`ApiHttpServer`, `SystemRoutes`, `AppRuntime`, `AppServer.run`, `Throttles`, `HttpConfig`). Knows nothing about Postgres, the showcase, or config loading.
 - **`apps/server/prod`** (JVM) — Production composition root (`mpbuilder.app.ProdMain`, `./mill apps.server.prod.assembly`), `ConfigReaders` (the ONLY place mapping env vars → typed config, also used by `apps/server/dev`), `ProdConfig`, `MailConfig`/`BlobConfig` (`file` default or `gcs`), `PostgresAdapters` + `PostgresRuntime` (= `AppAssembly` over Postgres, notifications dispatched in the background; staging = the same binary with a different environment; always Postgres + ARES + configured blobs + catalog/pricing bootstrap only; zero dependency on `apps.runtime.showcase` / `demo-data`).
 - **`apps/server/dev`** (JVM) — Local development entrypoints (`MemoryMain`, `DevPostgresMain`) with `MemoryConfig`, `DevPostgresConfig`, and full demo seeding (`DemoSeeder` + `mpbuilder.<ctx>.dev.*DevSeeder` over `demo-data`; `MemoryMain` runs `apps.runtime.showcase.jvm`).
@@ -174,8 +180,11 @@ All context modules cross-compile to both `.jvm` and `.js` so the static fronten
 | Build definition | `build.mill` |
 | Build definition per folder | `platform/package.mill`, `modules/package.mill` (+ nested), `ui/package.mill`, `apps/{runtime,server,web}/package.mill` |
 | Bounded contexts | `modules/{shared,catalog,pricing,customers,artwork,ordering,manufacturing,identity,design,notifications}/` |
-| Storefront BFF facade | `modules/storefront/01-c-core/src/main/scala/mpbuilder/storefront/` |
-| Backoffice BFF facade | `modules/backoffice/01-c-core/src/main/scala/mpbuilder/backoffice/` |
+| Storefront BFF contract (`StorefrontFacade`, models) | `modules/storefront/01-c-api/src/main/scala/mpbuilder/storefront/` |
+| Storefront BFF implementation (`StorefrontFacadeLive`) | `modules/storefront/01-c-core/src/main/scala/mpbuilder/storefront/` |
+| Backoffice BFF contract (`BackofficeFacade`, models) | `modules/backoffice/01-c-api/src/main/scala/mpbuilder/backoffice/` |
+| Backoffice BFF implementation (`BackofficeFacadeLive`) | `modules/backoffice/01-c-core/src/main/scala/mpbuilder/backoffice/` |
+| Dependency guard (`verifyDeps`) | `build.mill` (end of file) |
 | Service graph (`AppAssembly`, `ContextAdapters`) | `apps/runtime/wiring/src/main/scala/mpbuilder/wiring/` |
 | In-memory adapters | `modules/*/02-o-memory/src/main/scala/mpbuilder/*/memory/` |
 | Demo fixtures | `apps/runtime/demo-data/src/main/scala/mpbuilder/*/demo/` |

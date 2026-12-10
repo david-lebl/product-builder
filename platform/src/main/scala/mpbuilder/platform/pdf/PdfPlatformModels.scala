@@ -80,8 +80,7 @@ private[pdf] object ProcessRunner:
   ): Option[Path] =
     val direct = configured.filter(isExecutableFile)
     if direct.isDefined then direct
-    else
-      executableCandidates(None, names, extraPaths).find(p => probe(p.toString :: probeArgs).exists(accept))
+    else executableCandidates(None, names, extraPaths).find(p => probe(p.toString :: probeArgs).exists(accept))
 
   private def isExecutableFile(p: Path): Boolean = Files.isRegularFile(p) && Files.isExecutable(p)
 
@@ -128,18 +127,17 @@ private[pdf] object ProcessRunner:
           pb.redirectErrorStream(true)
           val proc = pb.start()
           try
-            val outBuf     = new StringBuilder
-            val reader     = new BufferedReader(new InputStreamReader(proc.getInputStream, StandardCharsets.UTF_8))
-            val readThread = new Thread(
-              () =>
-                try
-                  var line = reader.readLine()
-                  while line != null do
-                    if outBuf.length < 16384 then
-                      val _ = outBuf.append(line).append('\n')
-                    line = reader.readLine()
-                catch case _: Throwable => (), "pdf-proc-reader"
-            )
+            val outBuf          = new StringBuilder
+            val reader          = new BufferedReader(new InputStreamReader(proc.getInputStream, StandardCharsets.UTF_8))
+            val drain: Runnable = () =>
+              try
+                var line = reader.readLine()
+                while line != null do
+                  if outBuf.length < 16384 then
+                    val _ = outBuf.append(line).append('\n')
+                  line = reader.readLine()
+              catch case _: Throwable => ()
+            val readThread = new Thread(drain, "pdf-proc-reader")
             readThread.setDaemon(true)
             readThread.start()
 
