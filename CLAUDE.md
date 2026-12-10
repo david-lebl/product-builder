@@ -213,3 +213,8 @@ All context modules cross-compile to both `.jvm` and `.js` so the static fronten
 ## Documentation Knowledge Base
 
 Structured documentation lives in `docs/` with a master index at **[docs/INDEX.md](docs/INDEX.md)**.
+
+**Backend alternatives** — the same platform with the backend on other stacks lives on `<stack>-backend` branches
+(`kyo-backend` = what `develop` runs, `zio-backend`, …); see [docs/backend-alternatives/](docs/backend-alternatives/README.md)
+for the rules (scope, "done means green", benchmarks with `scripts/backend-bench/`, a `docs/analysis/<stack>-ecosystem-findings.md`
+per stack). Work on an alternative happens on its branch, following that branch's `CLAUDE.md`.

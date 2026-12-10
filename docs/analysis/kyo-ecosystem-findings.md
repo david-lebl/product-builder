@@ -3,7 +3,9 @@
 > Gathered while porting the whole backend (≈23k lines, 7 bounded contexts, 2 BFFs, ~100 HTTP routes,
 > PostgreSQL persistence, browser SPAs) from ZIO / Tapir / Magnum / jsoniter to Kyo. See
 > [changelog/2026-11-24-kyo-backend-rewrite.md](../changelog/2026-11-24-kyo-backend-rewrite.md).
-> Purpose: material for upstream issues and PRs to [getkyo/kyo](https://github.com/getkyo/kyo).
+> Purpose: material for upstream issues and PRs to [getkyo/kyo](https://github.com/getkyo/kyo). Counterpart for the
+> ZIO alternative: [zio-ecosystem-findings.md](zio-ecosystem-findings.md); all alternatives:
+> [backend-alternatives/](../backend-alternatives/README.md).
 
 **Environment:** Kyo `1.0.0-RC7` (`kyo-core`, `kyo-combinators`, `kyo-schema-json`, `kyo-sql-postgres`,
 `kyo-http`, `kyo-test-runner`, `kyo-pod`, `kyo-ui`), Scala 3.9.0, Scala.js 1.22.0, JDK 25.0.1 (Temurin),
@@ -39,6 +41,7 @@ Kyo sources.
 | 19 | core | **DX** | `Clock.TimeControl.set` sleeps 100 ms of wall-clock time per call by default | Low |
 | 20 | kyo-kernel | **Bug?** | JMH (`jmh-core`, generators → `asm`, `commons-math3`, `jopt-simple`) is a compile-scope dependency, so it ships in every Kyo app | Low |
 | 21 | kyo-ui | **Bug + Gap** | `maxHeight(Length.Auto)` emits invalid `max-height: auto` (no way to lift a max size); no inset `shadow`; no `dvh` / value fallbacks | Low |
+| 22 | kyo-zio / kernel | **Footgun** | A ZIO value used where a Kyo computation is expected is lifted as a pure value and never runs | High |
 
 What worked very well is listed at the end — worth saying upstream too.
 
@@ -289,6 +292,26 @@ itself (`BackofficeUiSpec`).
 `Style.raw(prop, value)` escape hatch that is appended (not merged), which would also cover fallbacks.
 
 ---
+
+## 22. kyo-zio: a ZIO effect in a Kyo position is lifted, not run — **Footgun** (verified, found with the ZIO alternative)
+
+Found on the `zio-backend` alternative, where the Kyo UI calls ZIO facades through kyo-zio (see
+[backend-alternatives/zio-backend.md](../backend-alternatives/zio-backend.md)). Any Scala value is an
+`A < Any`, so a `zio.ZIO` passed where `Unit < Async` is expected type-checks as a *pure value* of type `ZIO[…]` and
+is never executed:
+
+```scala
+def save(): Unit < Async =
+  facade.updateAddresses(token, addresses)        // zio.IO[StorefrontError, Unit]: compiles, never runs
+def saveFixed(): Unit < (Async & Abort[StorefrontError]) =
+  ZIOs.get(facade.updateAddresses(token, addresses))
+```
+
+Two such calls in the storefront `AppState` silently did nothing. Like #2, `-Wvalue-discard` catches only the
+discarded case, not a lifted value that flows on.
+**Workaround:** wrap every ZIO call in `ZIOs.get`; scan `-Vprint:typer` output for `Kyo.lift[zio.ZIO` /
+`<.lift[zio.ZIO`. **Suggestion:** a compile-time error (or `NotGiven` guard) when lifting a `zio.ZIO` (and other
+known effect types) into `A < S`.
 
 ## What worked well (worth telling upstream)
 
