@@ -4,7 +4,6 @@ import kyo.*
 import kyo.test.*
 import mpbuilder.admin.TestFiles
 import mpbuilder.admin.i18n.AdminTranslations
-import mpbuilder.admin.port.BackofficeClient
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
 import mpbuilder.admin.views.customers.*
 import mpbuilder.admin.views.customers.CustomerDrafts.*
@@ -23,7 +22,7 @@ class CustomerManagerSpec extends Test[Any]:
     for
       rt   <- SampleShowcaseRuntime.make()
       i18n <- AdminTranslations.init(Language.En)
-      client = BackofficeClient.fromFacade(rt.backoffice)
+      client = rt.backoffice
       state <- BackofficeState.init(client, i18n)(TestFiles.staff(client), TestFiles.links)
       _     <- I18n.let(i18n.handle)(state.login("admin@printshop.cz", "staff1234"))
       _     <- I18n.let(i18n.handle)(state.navigate(AdminRoute.Customers))

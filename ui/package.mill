@@ -9,7 +9,7 @@ import build.*
 object `package` extends Module {
 
   /** UI Core — theme, i18n, shared components, configurator, storefront & calculator views.
-    * Depends ONLY on public backend models & the `StorefrontFacade` port (never `apps.runtime.showcase`).
+    * Depends ONLY on public backend models & the `StorefrontFacade` / `BackofficeFacade` ports (never `apps.runtime.showcase`).
     */
   object core extends Module {
     private def dir = moduleDir
@@ -25,6 +25,7 @@ object `package` extends Module {
         modules.artwork.`01-c-core`.jvm,
         modules.ordering.`01-c-core`.jvm,
         modules.storefront.`01-c-core`.jvm,
+        modules.backoffice.`01-c-core`.jvm,
       )
       object test extends UiTests {
         def moduleDeps = Seq(core.jvm, apps.runtime.showcase.jvm)
@@ -42,6 +43,7 @@ object `package` extends Module {
         modules.artwork.`01-c-core`.js,
         modules.ordering.`01-c-core`.js,
         modules.storefront.`01-c-core`.js,
+        modules.backoffice.`01-c-core`.js,
       )
     }
   }
@@ -107,7 +109,6 @@ object `package` extends Module {
         modules.storefront.`01-i-http-api`.jvm,
         modules.backoffice.`01-i-http-api`.jvm,
         core.jvm,
-        backoffice.jvm,
       )
       def mvnDeps = kyoUiDeps ++ httpDeps
       object test extends UiTests
@@ -121,7 +122,6 @@ object `package` extends Module {
         modules.storefront.`01-i-http-api`.js,
         modules.backoffice.`01-i-http-api`.js,
         core.js,
-        backoffice.js,
       )
     }
   }

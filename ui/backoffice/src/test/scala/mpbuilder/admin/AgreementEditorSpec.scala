@@ -2,7 +2,6 @@ package mpbuilder.admin
 
 import kyo.*
 import mpbuilder.admin.i18n.AdminTranslations
-import mpbuilder.admin.port.BackofficeClient
 import mpbuilder.admin.pricing.{AgreementDraft, AgreementJson}
 import mpbuilder.admin.pricing.AgreementDraft.{DiscountRow, FixedRateRow, RateKind, TargetKind}
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
@@ -92,7 +91,7 @@ class AgreementEditorSpec extends Test[Any]:
 
     "editor renders form and JSON modes in EN & CS and saves a re-targeted agreement" in {
       SampleShowcaseRuntime.make().map { rt =>
-        val client = BackofficeClient.fromFacade(rt.backoffice)
+        val client = rt.backoffice
         for
           i18n    <- AdminTranslations.init(Language.En)
           bo      <- BackofficeState.init(client, i18n, AdminRoute.Pricing)(TestFiles.staff(client), TestFiles.links)

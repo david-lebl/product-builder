@@ -280,6 +280,9 @@ Each top folder gets its own `package.mill`, like `backend/` today. The shared t
 - **Delete `BackofficeClient`** (and `BackofficeClient.fromFacade`). `ui/backoffice` takes a `BackofficeFacade`
   like the storefront takes a `StorefrontFacade`. `BackofficeUploads.issueOf` moves next to `UploadIssue` in
   `ui/shared`. `HttpClients.backoffice` returns the `HttpBackofficeFacade` directly.
+  *Done* ([changelog](../changelog/2026-12-09-remove-backoffice-client.md)): until `ui-core` is split,
+  `UploadIssue.fromBackoffice` and `UploadTransport.ofBackoffice` live in `ui/core` (`mpbuilder.ui.files`), and
+  `ui/http-client` no longer depends on `ui/backoffice`.
 
 Honest caveat: this split saves **no bundle bytes by itself**. Scala.js DCE is whole-program, so code that is
 unreachable today is already dropped (e.g. `CalculatorView` contributes 0 KB to `ui`). What the split buys:

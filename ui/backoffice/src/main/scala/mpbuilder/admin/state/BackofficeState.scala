@@ -1,7 +1,6 @@
 package mpbuilder.admin.state
 
 import kyo.*
-import mpbuilder.admin.port.{BackofficeClient, BackofficeUploads}
 import mpbuilder.artwork.*
 import mpbuilder.backoffice.*
 import mpbuilder.catalog.*
@@ -71,7 +70,7 @@ enum StaffArtworkSlot derives CanEqual:
 
 /** Reactive Backoffice coordinator holding staff auth, routing, order intake, catalog, pricing, customers, staff & store settings. */
 final class BackofficeState(
-    val client: BackofficeClient,
+    val client: BackofficeFacade,
     val i18n: AppI18n,
     val route: SignalRef[AdminRoute],
     val auth: SignalRef[Option[StaffAuthResult]],
@@ -479,12 +478,12 @@ final class BackofficeState(
         case StaffArtworkSlot.Revision(orderId, artworkId, trim) =>
           client
             .uploadStaffArtworkRevision(token, orderId, artworkId, payload(trim))
-            .mapAbort(BackofficeUploads.issueOf)
+            .mapAbort(UploadIssue.fromBackoffice)
             .as(orderId)
         case StaffArtworkSlot.Line(orderId, lineIndex, key, trim) =>
           client
             .uploadStaffOrderLineArtwork(token, orderId, lineIndex, key, payload(trim))
-            .mapAbort(BackofficeUploads.issueOf)
+            .mapAbort(UploadIssue.fromBackoffice)
             .as(orderId)
       _   <- refreshOrderDetail(orderId)
       msg <- i18n.now("adm-od-artwork-uploaded-toast")
@@ -916,7 +915,7 @@ final class BackofficeState(
 object BackofficeState:
 
   def init(
-      client: BackofficeClient,
+      client: BackofficeFacade,
       i18n: AppI18n,
       initialRoute: AdminRoute = AdminRoute.Dashboard,
       onRouteChange: AdminRoute => Unit < Sync = _ => Kyo.unit,
@@ -1029,7 +1028,7 @@ object BackofficeState:
         case _                        => Kyo.unit
     yield state
 
-  private def resumeSession(client: BackofficeClient, saved: Option[SessionToken]): Option[StaffAuthResult] < Async =
+  private def resumeSession(client: BackofficeFacade, saved: Option[SessionToken]): Option[StaffAuthResult] < Async =
     saved match
       case None        => None
       case Some(token) =>

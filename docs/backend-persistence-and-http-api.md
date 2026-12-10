@@ -9,7 +9,7 @@
 
 ```
               Kyo UI (ui / ui-admin / ui-calculator)
-                         │  StorefrontFacade / BackofficeClient
+                         │  StorefrontFacade / BackofficeFacade
           ┌──────────────┴───────────────┐
  Mode A: static (default)        Mode B: window.__API_BASE_URL__ set
  SampleShowcaseRuntime facades      HttpStorefrontFacade / HttpBackofficeFacade
@@ -28,9 +28,9 @@
                           └─ PostgreSQL adapters (modules/<ctx>/02-o-db, kyo-sql)
 ```
 
-The facades already speak Kyo (`A < (Async & Abort[E])`), so the storefront UI uses `StorefrontFacade` directly
-(the static demo additionally hands `StorefrontState.init` its OTP inbox lookup) and `BackofficeClient.fromFacade`
-is a plain pass-through. The HTTP clients **implement the same facade
+The facades already speak Kyo (`A < (Async & Abort[E])`), so the storefront UI uses `StorefrontFacade` and the
+backoffice UI uses `BackofficeFacade` directly (the static demo additionally hands `StorefrontState.init` its OTP
+inbox lookup). The HTTP clients **implement the same facade
 traits**, so the JVM test-suite drives the real server through the very same client code the browser
 uses (only the raw transport differs).
 
@@ -206,7 +206,7 @@ server instead (CI, or a Docker VM that cannot forward published ports).
   (`xhr.upload.onprogress` → `TransferProgress` = completed parts + current part's sent bytes; interrupting the
   uploading fiber interrupts the request's Kyo promise, whose hook calls `xhr.abort()`), on the JVM kyo-http
   (progress once per request). A request that fails in transit is re-sent once (the server accepts the previous
-  part again); error envelopes map to `UploadIssue` (`UploadIssue.fromStorefront` / `BackofficeUploads.issueOf`),
+  part again); error envelopes map to `UploadIssue` (`UploadIssue.fromStorefront` / `UploadIssue.fromBackoffice`),
   anything else to `UploadIssue.Failed`. The HTTP facades' own `beginUpload` / `receiveUpload` map the instruction
   back to an `UploadTicket` and send a part as a binary `RequestBody.Bytes`.
 
