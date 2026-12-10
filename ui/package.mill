@@ -110,10 +110,12 @@ object `package` extends Module {
     }
   }
 
-  /** E2E (JVM tests only) — flows spanning apps: a storefront order landing in the backoffice over one showcase runtime. */
+  /** E2E (JVM tests only) — checks spanning apps: storefront orders landing in the backoffice over one showcase
+    * runtime, and the EN/CS completeness & single ownership of every Fluent bundle.
+    */
   object e2e extends UiJvmModule {
     def baseDir = moduleDir
-    def moduleDeps = Seq(storefront.jvm, backoffice.jvm)
+    def moduleDeps = Seq(storefront.jvm, calculator.jvm, backoffice.jvm, studio.jvm)
     object test extends UiTests {
       def moduleDeps = Seq(e2e, apps.runtime.showcase.jvm)
     }

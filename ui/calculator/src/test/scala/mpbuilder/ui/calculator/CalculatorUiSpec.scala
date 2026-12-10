@@ -8,6 +8,7 @@ import mpbuilder.storefront.*
 import mpbuilder.ui.calculator.i18n.CalculatorTranslations
 import mpbuilder.ui.configurator.*
 import mpbuilder.ui.kit.i18n.AppI18n
+import mpbuilder.ui.kit.theme.KitTheme
 import kyo.test.*
 
 class CalculatorUiSpec extends Test[Any]:
@@ -26,7 +27,7 @@ class CalculatorUiSpec extends Test[Any]:
       assert(calcCss.contains("@media (max-width: 960px)"))
       assert(calcCss.contains("@media (max-width: 640px)"))
       assert(calcCss.contains(".mp-calc-root"))
-      assert(!calcCss.contains("body{") && !calcCss.contains("body {"))
+      assert(!calcCss.contains(KitTheme.bodyStylesheet.render.trim)) // embeds never reset the host page
     }
 
     "Standalone CalculatorView renders EN/CS with disclaimer and formats email quote summary" in {

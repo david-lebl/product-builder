@@ -64,12 +64,17 @@ class StorefrontUiSpec extends Test[Any]:
       assert(storefrontCss.contains("@media (max-width: 640px)"))
       assert(storefrontCss.contains(".mp-split-layout"))
       assert(storefrontCss.contains(".mp-header"))
+      // Compact desktop: the header nav collapses to icon-only buttons
+      assert(storefrontCss.contains("@media (max-width: 1200px)") && storefrontCss.contains(".mp-nav-label"))
     }
 
     "Tablet/phone breakpoint keeps generic split asides visible, hides docked asides, and pins the bottom dock & cart drawer footer" in {
       val css     = StorefrontTheme.pageStylesheet.render
-      val start   = css.indexOf("@media (max-width: 960px)")
-      val tablet  = css.substring(start, css.indexOf("@media", start + 1) match { case -1 => css.length; case i => i })
+      // Every UI library contributes its own tablet block: check all of them together.
+      val tablet = css
+        .split("@media")
+        .filter(_.startsWith(" (max-width: 960px)"))
+        .mkString("@media")
       val asideAt = tablet.indexOf(".mp-split-aside")
       val dockAsideAt = tablet.indexOf(".mp-dock-aside")
       val dockAt      = tablet.indexOf(".mp-dock{") match { case -1 => tablet.indexOf(".mp-dock "); case i => i }

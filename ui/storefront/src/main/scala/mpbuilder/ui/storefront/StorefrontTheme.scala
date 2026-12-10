@@ -680,6 +680,10 @@ object StorefrontTheme:
           .textTransform(TextTransform.uppercase)
           .color(brand)
       )
+      // Compact desktop (<= 1200px): header nav collapses to icon-only buttons
+      .media(Stylesheet.MediaQuery.maxWidth(1200.px))(
+        Stylesheet.rule("mp-nav-label", visuallyHidden)
+      )
       // Tablet breakpoint (<= 960px)
       .media(Stylesheet.MediaQuery.maxWidth(960.px))(
         Stylesheet
