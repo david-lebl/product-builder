@@ -3,67 +3,67 @@ package mpbuilder.design.memory
 import mpbuilder.design.*
 import mpbuilder.design.core.*
 import mpbuilder.shared.*
-import kyo.*
+import zio.*
 
-final class InMemoryDesignRepository(ref: AtomicRef[Map[DesignId, DesignProject]]) extends DesignRepository:
-  override def findById(id: DesignId): Option[DesignProject] < Async =
+final class InMemoryDesignRepository(ref: Ref[Map[DesignId, DesignProject]]) extends DesignRepository:
+  override def findById(id: DesignId): UIO[Option[DesignProject]] =
     ref.get.map(_.get(id))
 
-  override def findByOwner(owner: Shopper): List[DesignProject] < Async =
+  override def findByOwner(owner: Shopper): UIO[List[DesignProject]] =
     ref.get.map(_.values.filter(_.owner == owner).toList.sortBy(_.updatedAt).reverse)
 
-  override def save(project: DesignProject): Unit < Async =
+  override def save(project: DesignProject): UIO[Unit] =
     ref.update(_ + (project.id -> project))
 
-  override def delete(id: DesignId): Unit < Async =
+  override def delete(id: DesignId): UIO[Unit] =
     ref.update(_ - id)
 
 final class InMemoryDesignAssetRepository(
-    assetsRef: AtomicRef[Map[AssetId, DesignAssetRecord]],
-    ownersRef: AtomicRef[Map[Shopper, Set[AssetId]]]
+    assetsRef: Ref[Map[AssetId, DesignAssetRecord]],
+    ownersRef: Ref[Map[Shopper, Set[AssetId]]]
 ) extends DesignAssetRepository:
-  override def save(asset: DesignAssetRecord, owner: Shopper): Unit < Async =
+  override def save(asset: DesignAssetRecord, owner: Shopper): UIO[Unit] =
     assetsRef.update(m => if m.contains(asset.id) then m else m + (asset.id -> asset)) *>
       ownersRef.update(m => m.updated(owner, m.getOrElse(owner, Set.empty) + asset.id))
 
-  override def findOwnedById(owner: Shopper, id: AssetId): Option[DesignAssetRecord] < Async =
+  override def findOwnedById(owner: Shopper, id: AssetId): UIO[Option[DesignAssetRecord]] =
     for
       owned <- ownersRef.get.map(_.getOrElse(owner, Set.empty))
-      rec   <- if owned.contains(id) then assetsRef.get.map(_.get(id)) else Kyo.lift(None)
+      rec   <- if owned.contains(id) then assetsRef.get.map(_.get(id)) else ZIO.succeed(None)
     yield rec
 
-  override def findOwnedBySha256s(owner: Shopper, sha256s: List[Sha256Digest]): List[DesignAssetRecord] < Async =
+  override def findOwnedBySha256s(owner: Shopper, sha256s: List[Sha256Digest]): UIO[List[DesignAssetRecord]] =
     val wanted = sha256s.toSet
     for
       owned <- ownersRef.get.map(_.getOrElse(owner, Set.empty))
       all   <- assetsRef.get
     yield owned.toList.flatMap(all.get).filter(a => wanted.contains(a.sha256))
 
-  override def findByIds(ids: Set[AssetId]): Map[AssetId, DesignAssetRecord] < Async =
+  override def findByIds(ids: Set[AssetId]): UIO[Map[AssetId, DesignAssetRecord]] =
     assetsRef.get.map(_.view.filterKeys(ids.contains).toMap)
 
-  override def transferOwner(from: Shopper, to: Shopper): Int < Async =
+  override def transferOwner(from: Shopper, to: Shopper): UIO[Int] =
     ownersRef.modify { m =>
       val moving = m.getOrElse(from, Set.empty)
       if moving.isEmpty then (0, m)
       else (moving.size, (m - from).updated(to, m.getOrElse(to, Set.empty) ++ moving))
     }
 
-final class InMemoryDesignSnapshotRepository(ref: AtomicRef[Map[DesignSnapshotId, DesignSnapshot]])
+final class InMemoryDesignSnapshotRepository(ref: Ref[Map[DesignSnapshotId, DesignSnapshot]])
     extends DesignSnapshotRepository:
-  override def insert(snapshot: DesignSnapshot): Unit < Async =
+  override def insert(snapshot: DesignSnapshot): UIO[Unit] =
     ref.update(_ + (snapshot.id -> snapshot))
 
-  override def findById(id: DesignSnapshotId): Option[DesignSnapshot] < Async =
+  override def findById(id: DesignSnapshotId): UIO[Option[DesignSnapshot]] =
     ref.get.map(_.get(id))
 
-  override def findByOrder(orderId: OrderId): List[DesignSnapshot] < Async =
+  override def findByOrder(orderId: OrderId): UIO[List[DesignSnapshot]] =
     ref.get.map(_.values.filter(_.orderId == orderId).toList.sortBy(s => (s.lineIndex, s.createdAt)))
 
 final class InMemoryProductionOutputRepository(
-    ref: AtomicRef[Map[ProductionOutputId, (ProductionOutput, Option[java.time.Instant])]]
+    ref: Ref[Map[ProductionOutputId, (ProductionOutput, Option[java.time.Instant])]]
 ) extends ProductionOutputRepository:
-  override def save(output: ProductionOutput): Unit < Async =
+  override def save(output: ProductionOutput): UIO[Unit] =
     for
       now <- Effects.now
       _   <- ref.update { m =>
@@ -76,13 +76,13 @@ final class InMemoryProductionOutputRepository(
       }
     yield ()
 
-  override def findById(id: ProductionOutputId): Option[ProductionOutput] < Async =
+  override def findById(id: ProductionOutputId): UIO[Option[ProductionOutput]] =
     ref.get.map(_.get(id).map(_._1))
 
-  override def findByOrder(orderId: OrderId): List[ProductionOutput] < Async =
+  override def findByOrder(orderId: OrderId): UIO[List[ProductionOutput]] =
     ref.get.map(_.values.map(_._1).filter(_.orderId == orderId).toList.sortBy(_.createdAt).reverse)
 
-  override def claimQueued(limit: Int): List[ProductionOutput] < Async =
+  override def claimQueued(limit: Int): UIO[List[ProductionOutput]] =
     val bounded = math.max(1, limit)
     for
       now     <- Effects.now
@@ -99,7 +99,7 @@ final class InMemoryProductionOutputRepository(
       }
     yield claimed
 
-  override def requeueStaleGenerating(olderThan: java.time.Instant): Int < Async =
+  override def requeueStaleGenerating(olderThan: java.time.Instant): UIO[Int] =
     ref.modify { m =>
       var count   = 0
       val updated = m.map { case (id, (out, started)) =>
@@ -122,14 +122,14 @@ object DesignMemory:
       outputs: ProductionOutputRepository
   )
 
-  def repositories: Repositories < Sync =
+  def repositories: UIO[Repositories] =
     for
-      projects  <- AtomicRef.init(Map.empty[DesignId, DesignProject]).map(InMemoryDesignRepository(_))
-      assets    <- AtomicRef.init(Map.empty[AssetId, DesignAssetRecord])
-      owners    <- AtomicRef.init(Map.empty[Shopper, Set[AssetId]])
-      snapshots <- AtomicRef.init(Map.empty[DesignSnapshotId, DesignSnapshot]).map(InMemoryDesignSnapshotRepository(_))
-      outputs   <- AtomicRef
-        .init(Map.empty[ProductionOutputId, (ProductionOutput, Option[java.time.Instant])])
+      projects  <- Ref.make(Map.empty[DesignId, DesignProject]).map(InMemoryDesignRepository(_))
+      assets    <- Ref.make(Map.empty[AssetId, DesignAssetRecord])
+      owners    <- Ref.make(Map.empty[Shopper, Set[AssetId]])
+      snapshots <- Ref.make(Map.empty[DesignSnapshotId, DesignSnapshot]).map(InMemoryDesignSnapshotRepository(_))
+      outputs   <- Ref
+        .make(Map.empty[ProductionOutputId, (ProductionOutput, Option[java.time.Instant])])
         .map(InMemoryProductionOutputRepository(_))
     yield Repositories(projects, InMemoryDesignAssetRepository(assets, owners), snapshots, outputs)
 
@@ -137,7 +137,7 @@ object DesignMemory:
       blobs: BlobStorage,
       events: Option[EventBus] = None,
       renderer: PdfRenderer = StubPdfRenderer
-  ): DesignServices < Sync =
+  ): UIO[DesignServices] =
     repositories.map { repos =>
       DesignServices(
         designs = DesignServiceLive.make(repos.projects, repos.assets, repos.snapshots, blobs, events),

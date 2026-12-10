@@ -1,9 +1,8 @@
 package mpbuilder.json
 
-import kyo.*
+import zio.schema.*
 import mpbuilder.design.*
 import mpbuilder.json.JsonSupport.*
-import mpbuilder.json.JsonSupport.given
 import mpbuilder.json.SharedCodecs.given
 import mpbuilder.shared.*
 
@@ -19,81 +18,81 @@ object DesignCodecs:
   given Schema[AssetId]     = stringOpaque("AssetId")(AssetId(_))(_.value)
   given Schema[DesignColor] = stringOpaque("DesignColor")(DesignColor.parse)(_.hex)
 
-  given Schema[Fill]              = Schema.derived
-  given Schema[StrokeDash]        = Schema.derived
-  given Schema[Stroke]            = Schema.derived
-  given Schema[Point]             = Schema.derived
-  given Schema[PathSegment]       = Schema.derived
-  given Schema[VectorContour]     = Schema.derived
-  given Schema[VectorPath]        = Schema.derived
-  given Schema[CutKind]           = Schema.derived
-  given Schema[ContourSource]     = Schema.derived
-  given Schema[BorderFill]        = Schema.derived
-  given Schema[CutShape]          = Schema.derived
-  given Schema[CutSpec]           = Schema.derived
-  given Schema[Placement]         = Schema.derived
-  given Schema[TextHAlign]        = Schema.derived
-  given Schema[TextVAlign]        = Schema.derived
-  given Schema[TextStyle]         = Schema.derived
-  given Schema[ImageFit]          = Schema.derived
-  given Schema[ImageFilter]       = Schema.derived
-  given Schema[ImageCrop]         = Schema.derived
-  given Schema[ShapeKind]         = Schema.derived
-  given Schema[ClipartKind]       = Schema.derived
-  given Schema[WeekStart]         = Schema.derived
-  given Schema[HolidaySet]        = Schema.derived
-  given Schema[CalendarSpec]      = Schema.derived
-  given Schema[ElementContent]    = Schema.derived
-  given Schema[DesignElement]     = Schema.derived
-  given Schema[PageRole]          = Schema.derived
-  given Schema[DesignPage]        = Schema.derived
-  given Schema[BindingEdge]       = Schema.derived
-  given Schema[BindingGuide]      = Schema.derived
-  given Schema[DesignFormat]      = Schema.derived
-  given Schema[PagePolicy]        = Schema.derived
-  given Schema[DesignProductKind] = Schema.derived
-  given Schema[ProductBinding]    = Schema.derived
-  given Schema[AssetStorage]      = Schema.derived
-  given Schema[ImageAsset]        = Schema.derived
-  given Schema[DesignDocument]    = Schema.derived
+  given Schema[ProductionFileRole] = enumByName("ProductionFileRole", ProductionFileRole.values)
+  given Schema[Fill]               = DeriveSchema.gen
+  given Schema[StrokeDash]         = DeriveSchema.gen
+  given Schema[Stroke]             = DeriveSchema.gen
+  given Schema[Point]              = DeriveSchema.gen
+  given Schema[PathSegment]        = DeriveSchema.gen
+  given Schema[VectorContour]      = DeriveSchema.gen
+  given Schema[VectorPath]         = DeriveSchema.gen
+  given Schema[CutKind]            = DeriveSchema.gen
+  given Schema[ContourSource]      = DeriveSchema.gen
+  given Schema[BorderFill]         = DeriveSchema.gen
+  given Schema[CutShape]           = DeriveSchema.gen
+  given Schema[CutSpec]            = DeriveSchema.gen
+  given Schema[Placement]          = DeriveSchema.gen
+  given Schema[TextHAlign]         = DeriveSchema.gen
+  given Schema[TextVAlign]         = DeriveSchema.gen
+  given Schema[TextStyle]          = DeriveSchema.gen
+  given Schema[ImageFit]           = DeriveSchema.gen
+  given Schema[ImageFilter]        = DeriveSchema.gen
+  given Schema[ImageCrop]          = DeriveSchema.gen
+  given Schema[ShapeKind]          = DeriveSchema.gen
+  given Schema[ClipartKind]        = DeriveSchema.gen
+  given Schema[WeekStart]          = DeriveSchema.gen
+  given Schema[HolidaySet]         = DeriveSchema.gen
+  given Schema[CalendarSpec]       = DeriveSchema.gen
+  given Schema[ElementContent]     = DeriveSchema.gen
+  given Schema[DesignElement]      = DeriveSchema.gen
+  given Schema[PageRole]           = DeriveSchema.gen
+  given Schema[DesignPage]         = DeriveSchema.gen
+  given Schema[BindingEdge]        = DeriveSchema.gen
+  given Schema[BindingGuide]       = DeriveSchema.gen
+  given Schema[DesignFormat]       = DeriveSchema.gen
+  given Schema[PagePolicy]         = DeriveSchema.gen
+  given Schema[DesignProductKind]  = DeriveSchema.gen
+  given Schema[ProductBinding]     = DeriveSchema.gen
+  given Schema[AssetStorage]       = DeriveSchema.gen
+  given Schema[ImageAsset]         = DeriveSchema.gen
+  given Schema[DesignDocument]     = DeriveSchema.gen
 
-  given Schema[DesignStatus]      = Schema.derived
-  given Schema[DesignProject]     = Schema.derived
-  given Schema[DesignSummary]     = Schema.derived
-  given Schema[DesignAssetRecord] = Schema.derived
-  given Schema[DesignSnapshot]    = Schema.derived
+  given Schema[DesignStatus]      = DeriveSchema.gen
+  given Schema[DesignProject]     = DeriveSchema.gen
+  given Schema[DesignSummary]     = DeriveSchema.gen
+  given Schema[DesignAssetRecord] = DeriveSchema.gen
+  given Schema[DesignSnapshot]    = DeriveSchema.gen
 
   given Schema[ProductionProfileId] = stringOpaque("ProductionProfileId")(ProductionProfileId(_))(_.value)
   given Schema[ProductionOutputId]  = stringOpaque("ProductionOutputId")(ProductionOutputId(_))(_.value)
-  given Schema[RipProvider]         = Schema.derived
-  given Schema[PdfStandard]         = Schema.derived
-  given Schema[ColorProfile]        = Schema.derived
-  given Schema[OutputPackaging]     = Schema.derived
-  given Schema[CutRole]             = Schema.derived
-  given Schema[SpecialInkRole]      = Schema.derived
-  given Schema[CmykPreview]         = Schema.derived
-  given Schema[SpotLayerSpec]       = Schema.derived
-  given Schema[ProductionMarks]     = Schema.derived
+  given Schema[RipProvider]         = DeriveSchema.gen
+  given Schema[PdfStandard]         = DeriveSchema.gen
+  given Schema[ColorProfile]        = DeriveSchema.gen
+  given Schema[OutputPackaging]     = DeriveSchema.gen
+  given Schema[CutRole]             = DeriveSchema.gen
+  given Schema[SpecialInkRole]      = DeriveSchema.gen
+  given Schema[CmykPreview]         = DeriveSchema.gen
+  given Schema[SpotLayerSpec]       = DeriveSchema.gen
+  given Schema[ProductionMarks]     = DeriveSchema.gen
   given cutRoleMap[V: Schema]: Schema[Map[CutRole, V]] =
     keyedMap("CutRole")(enumKey("CutRole", CutRole.values))(_.toString)
   given specialInkRoleMap[V: Schema]: Schema[Map[SpecialInkRole, V]] =
     keyedMap("SpecialInkRole")(enumKey("SpecialInkRole", SpecialInkRole.values))(_.toString)
-  given Schema[ProductionProfile]      = Schema.derived
-  given Schema[ProductionFileRole]     = Schema.derived
-  given Schema[ProductionFile]         = Schema.derived
-  given Schema[ProductionOutputStatus] = Schema.derived
-  given Schema[ProductionOutput]       = Schema.derived
-  given Schema[DesignError]            = Schema.derived
+  given Schema[ProductionProfile]      = DeriveSchema.gen
+  given Schema[ProductionFile]         = DeriveSchema.gen
+  given Schema[ProductionOutputStatus] = DeriveSchema.gen
+  given Schema[ProductionOutput]       = DeriveSchema.gen
+  given Schema[DesignError]            = DeriveSchema.gen
 
-  def encodeDocument(doc: DesignDocument): String = Json.encode(doc)
+  def encodeDocument(doc: DesignDocument): String = JsonSupport.toJson(doc)
 
   /** Decodes a stored document, applying format migrations, then the structural validation. */
   def decodeDocument(json: String): Either[String, DesignDocument] =
-    Json.decode[DesignDocument](json).toEither.left.map(e => String.valueOf(e.getMessage)).flatMap { doc =>
+    JsonSupport.fromJson[DesignDocument](json).flatMap { doc =>
       DesignValidation.validate(doc).toEither.left.map(_.toList.mkString("; "))
     }
 
-  def encodeProject(project: DesignProject): String = Json.encode(project)
+  def encodeProject(project: DesignProject): String = JsonSupport.toJson(project)
 
   def decodeProject(json: String): Either[String, DesignProject] =
-    Json.decode[DesignProject](json).toEither.left.map(e => String.valueOf(e.getMessage))
+    JsonSupport.fromJson[DesignProject](json)

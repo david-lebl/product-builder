@@ -1,6 +1,7 @@
 package mpbuilder.ui.storefront
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
 import mpbuilder.artwork.*
 import mpbuilder.catalog.*
 import mpbuilder.customers.*
@@ -284,14 +285,14 @@ final class StorefrontState(
       toast <- job.target match
         case OrderArtworkSlot.Revision(order, artworkId, trim, pages) =>
           val payload = ArtworkComponents.toUploadPayload(job.file, upload, trim, pages)
-          client
-            .reuploadOrderArtwork(token, order, artworkId, payload)
+          ZIOs
+            .get(client.reuploadOrderArtwork(token, order, artworkId, payload))
             .mapAbort(UploadIssue.fromStorefront)
             .as("account-artwork-reuploaded")
         case OrderArtworkSlot.Line(order, lineIndex, key, trim, pages) =>
           val payload = ArtworkComponents.toUploadPayload(job.file, upload, trim, pages)
-          client
-            .uploadOrderLineArtwork(token, order, lineIndex, key, payload)
+          ZIOs
+            .get(client.uploadOrderLineArtwork(token, order, lineIndex, key, payload))
             .mapAbort(UploadIssue.fromStorefront)
             .as("account-artwork-uploaded")
       _   <- refreshOrders
@@ -301,7 +302,7 @@ final class StorefrontState(
 
   private def loadCatalog: Unit < Async =
     for
-      fetched <- Async.zip(client.getCatalog, client.listShowcaseListings)
+      fetched <- Async.zip(ZIOs.get(client.getCatalog), ZIOs.get(client.listShowcaseListings))
       (cat, list) = fetched
       _ <- catalogRef.set(cat)
       _ <- listingsRef.set(list.sortBy(_.sortOrder))
@@ -398,7 +399,7 @@ final class StorefrontState(
       cmd <- configurator.buildConfigureCmd(ConfiguratorController.draftFromPreset(cat, preset))
       tiers = PriceMatrixTiers.forAnchor(preset.defaultSpecs.quantity.value)
       res <- Abort.run[StorefrontError](
-        client.quotePriceMatrix(cmd, tiers, key.currency, Some(key.sessionToken), promoCode = None)
+        ZIOs.get(client.quotePriceMatrix(cmd, tiers, key.currency, Some(key.sessionToken), promoCode = None))
       )
     yield ConfiguratorController.matrixStatusOf(res, "preset-matrix")
 
@@ -411,15 +412,17 @@ final class StorefrontState(
   ): QuoteStatus < Async =
     for status <- Abort
         .run[StorefrontError](
-          client.pricePreset(
-            categoryId = categoryId,
-            presetId = preset.id,
-            currency = key.currency,
-            speed = speed,
-            specsOverride =
-              qty.filter(_ != preset.defaultSpecs.quantity).map(q => preset.defaultSpecs.copy(quantity = q)),
-            sessionToken = Some(key.sessionToken),
-            lang = key.language
+          ZIOs.get(
+            client.pricePreset(
+              categoryId = categoryId,
+              presetId = preset.id,
+              currency = key.currency,
+              speed = speed,
+              specsOverride =
+                qty.filter(_ != preset.defaultSpecs.quantity).map(q => preset.defaultSpecs.copy(quantity = q)),
+              sessionToken = Some(key.sessionToken),
+              lang = key.language
+            )
           )
         )
     yield ConfiguratorController.quoteStatusOf(status, "preset-quote")
@@ -468,7 +471,7 @@ final class StorefrontState(
   def signOut: Unit < Async =
     for
       tok   <- sessionToken
-      guest <- client.logout(tok)
+      guest <- ZIOs.get(client.logout(tok))
       _     <- adoptSession(guest)
       _     <- cart.set(None)
       _     <- orders.set(Nil)
@@ -497,12 +500,12 @@ final class StorefrontState(
       case (None, _)        => orders.set(Nil).andThen(orderArtworks.set(Map.empty))
       case (_, 0)           => Kyo.unit // not asked for yet
       case (Some(token), _) =>
-        Abort.run[StorefrontError](client.listMyOrders(token)).map {
+        Abort.run[StorefrontError](ZIOs.get(client.listMyOrders(token))).map {
           case Result.Success(list) =>
             for
               _        <- orders.set(list)
               artPairs <- Async.foreach(list, StorefrontState.PresetLoadConcurrency) { ord =>
-                Abort.run[StorefrontError](client.listOrderArtworks(token, OrderAccess.Mine(ord.id))).map {
+                Abort.run[StorefrontError](ZIOs.get(client.listOrderArtworks(token, OrderAccess.Mine(ord.id)))).map {
                   case Result.Success(arts) => ord.id -> arts
                   case _                    => ord.id -> Nil
                 }
@@ -519,8 +522,8 @@ final class StorefrontState(
       case None    => linkedOrder.set(LinkedOrder.Loading)
       case Some(k) =>
         val access = OrderAccess.Link(k)
-        val loaded = client.getOrder(token, access).map { order =>
-          client.listOrderArtworks(token, access).map(LinkedOrder.Loaded(k, order, _))
+        val loaded = ZIOs.get(client.getOrder(token, access)).map { order =>
+          ZIOs.get(client.listOrderArtworks(token, access)).map(LinkedOrder.Loaded(k, order, _))
         }
         Abort.run[StorefrontError](loaded).map {
           case Result.Success(view)                                                       => linkedOrder.set(view)
@@ -546,7 +549,7 @@ final class StorefrontState(
   def linkGuestOrderToAccount(key: OrderAccessKey): Unit < Async =
     for
       tok <- sessionToken
-      _   <- Abort.run[StorefrontError](client.linkGuestOrderToAccount(tok, key)).flatMap {
+      _   <- Abort.run[StorefrontError](ZIOs.get(client.linkGuestOrderToAccount(tok, key))).flatMap {
         case Result.Success(linked) =>
           for
             _   <- paymentModal.set(None)
@@ -571,7 +574,7 @@ final class StorefrontState(
         case Some(sess) =>
           Abort
             .run[StorefrontError](
-              client.updateMyAddresses(sess.token, billingAddress, shippingAddresses, defaultShippingIndex)
+              ZIOs.get(client.updateMyAddresses(sess.token, billingAddress, shippingAddresses, defaultShippingIndex))
             )
             .flatMap {
               case Result.Success(updated) =>
@@ -587,7 +590,7 @@ final class StorefrontState(
 
   def openPaymentInstructions(order: OrderView, access: OrderAccess): Unit < Async =
     sessionToken.map { token =>
-      Abort.run[StorefrontError](client.getOrderPaymentInstructions(token, access)).flatMap {
+      Abort.run[StorefrontError](ZIOs.get(client.getOrderPaymentInstructions(token, access))).flatMap {
         case Result.Success(instr) => paymentModal.set(Some((order, instr)))
         case Result.Failure(err)   => showToast(err.message)
         case Result.Panic(ex)      => showToast(Option(ex.getMessage).getOrElse("Error"))
@@ -604,7 +607,7 @@ final class StorefrontState(
 
   /** Loads the session's cart (`None` until something is added). A failed load keeps the cart shown and reports. */
   def refreshCart: Unit < Async =
-    cartOp(client.getCart).unit
+    cartOp(t => ZIOs.get(client.getCart(t))).unit
 
   /** Runs a cart operation for the session; stores the resulting cart (`None` = no cart) or the error. Returns whether
     * it succeeded.
@@ -634,7 +637,7 @@ final class StorefrontState(
   private def openCartLine(lineId: OrderLineId, mode: CartLineMode): Unit < Async =
     for
       tok <- sessionToken
-      res <- Abort.run[StorefrontError](client.getCartLineConfiguration(tok, lineId))
+      res <- Abort.run[StorefrontError](ZIOs.get(client.getCartLineConfiguration(tok, lineId)))
       _   <- res match
         case Result.Success(cfg) =>
           for
@@ -654,7 +657,17 @@ final class StorefrontState(
       tok  <- sessionToken
       note <- configurator.currentProductionNote
       res  <- Abort.run[StorefrontError](
-        client.updateCartLineConfiguration(tok, lineId, cmd, cur, d.speed, d.artworks.view.mapValues(_.id).toMap, note)
+        ZIOs.get(
+          client.updateCartLineConfiguration(
+            tok,
+            lineId,
+            cmd,
+            cur,
+            d.speed,
+            d.artworks.view.mapValues(_.id).toMap,
+            note
+          )
+        )
       )
       ok <- res match
         case Result.Success(updated) =>
@@ -692,7 +705,7 @@ final class StorefrontState(
       artIds = d.artworks.view.mapValues(_.id).toMap
       note <- if fromConfigurator then configurator.currentProductionNote else Kyo.lift(None)
       res  <- Abort.run[StorefrontError](
-        client.addConfiguredProductToCart(tok, cmd, cur, d.speed, Quantity.one, artIds, note)
+        ZIOs.get(client.addConfiguredProductToCart(tok, cmd, cur, d.speed, Quantity.one, artIds, note))
       )
       ok <- res match
         case Result.Success(updated) =>
@@ -751,12 +764,12 @@ final class StorefrontState(
 
   def updateCartLineCopies(lineId: OrderLineId, copies: Int): Unit < Async =
     if copies < 1 then removeCartLine(lineId)
-    else cartOp(client.updateCartLineCopies(_, lineId, Quantity.unsafe(copies)).map(Some(_))).unit
+    else cartOp(t => ZIOs.get(client.updateCartLineCopies(t, lineId, Quantity.unsafe(copies))).map(Some(_))).unit
 
   /** Saves an order line's production instructions (allowed until the order is accepted). */
   def updateOrderLineProductionNote(access: OrderAccess, lineId: OrderLineId, note: Option[String]): Boolean < Async =
     sessionToken.map { token =>
-      Abort.run[StorefrontError](client.updateOrderLineProductionNote(token, access, lineId, note)).flatMap {
+      Abort.run[StorefrontError](ZIOs.get(client.updateOrderLineProductionNote(token, access, lineId, note))).flatMap {
         case Result.Success(updated) =>
           for
             _   <- showUpdatedOrder(updated)
@@ -769,24 +782,24 @@ final class StorefrontState(
     }
 
   def removeCartLine(lineId: OrderLineId): Unit < Async =
-    cartOp(client.removeCartLine(_, lineId)).flatMap(ok =>
+    cartOp(t => ZIOs.get(client.removeCartLine(t, lineId))).flatMap(ok =>
       if ok then configurator.onCartLineRemoved(lineId) else Kyo.unit
     )
 
   def clearCart: Unit < Async =
     for
       lines <- cart.get.map(_.toList.flatMap(_.lines.map(_.lineId)))
-      ok    <- cartOp(client.clearCart(_).as(None))
+      ok    <- cartOp(t => ZIOs.get(client.clearCart(t)).as(None))
       _     <- if ok then Kyo.foreachDiscard(lines)(configurator.onCartLineRemoved) else Kyo.unit
     yield ()
 
   def applyCartPromo(code: String): Unit < Async =
     val trimmed = code.trim
     if trimmed.isEmpty then Kyo.unit
-    else cartOp(client.applyCartPromo(_, trimmed).map(Some(_))).unit
+    else cartOp(t => ZIOs.get(client.applyCartPromo(t, trimmed)).map(Some(_))).unit
 
   def removeCartPromo: Unit < Async =
-    cartOp(client.removeCartPromo).unit
+    cartOp(t => ZIOs.get(client.removeCartPromo(t))).unit
 
   def onOrderPlaced(source: CheckoutSource): Unit < Async =
     for
@@ -837,7 +850,11 @@ object StorefrontState:
       themeCtl <- theme.fold(mpbuilder.ui.kit.theme.ThemeController.init())(t => Sync.defer(t))
       // Independent boot round-trips run concurrently (catalog ∥ listings ∥ session → cart), so the first paint
       // waits for the slowest one rather than their sum.
-      boot <- Async.zip(client.getCatalog, client.listShowcaseListings, resumeSessionWithCart(client, savedSession))
+      boot <- Async.zip(
+        ZIOs.get(client.getCatalog),
+        ZIOs.get(client.listShowcaseListings),
+        resumeSessionWithCart(client, savedSession)
+      )
       (catalog, listings, (resumed, savedCart)) = boot
       catalogRef   <- Signal.initRef(catalog)
       listingsRef  <- Signal.initRef(listings.sortBy(_.sortOrder))
@@ -942,16 +959,18 @@ object StorefrontState:
     resumeOrStartSession(client, saved).map { session =>
       val withCart: (ShopperSession, Option[CartView]) < Async =
         if saved.contains(session.token) then
-          Abort.run[StorefrontError](client.getCart(session.token)).map(r => (session, r.toMaybe.toOption.flatten))
+          Abort
+            .run[StorefrontError](ZIOs.get(client.getCart(session.token)))
+            .map(r => (session, r.toMaybe.toOption.flatten))
         else (session, None)
       withCart
     }
 
   private def resumeOrStartSession(client: StorefrontFacade, saved: Option[SessionToken]): ShopperSession < Async =
     saved match
-      case None        => client.startSession
+      case None        => ZIOs.get(client.startSession)
       case Some(token) =>
-        Abort.run[StorefrontError](client.currentSession(token)).map {
+        Abort.run[StorefrontError](ZIOs.get(client.currentSession(token))).map {
           case Result.Success(s) => Kyo.lift(s)
-          case _                 => client.startSession
+          case _                 => ZIOs.get(client.startSession)
         }

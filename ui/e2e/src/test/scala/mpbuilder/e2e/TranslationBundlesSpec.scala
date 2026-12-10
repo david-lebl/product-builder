@@ -1,6 +1,7 @@
 package mpbuilder.e2e
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
 import mpbuilder.admin.i18n.AdminTranslations
 import mpbuilder.editor.i18n.EditorTranslations
 import mpbuilder.ui.calculator.i18n.CalculatorTranslations

@@ -1,11 +1,13 @@
 package mpbuilder.editor
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
 import kyo.test.*
 import mpbuilder.design.*
 import mpbuilder.editor.i18n.EditorTranslations
 import mpbuilder.editor.theme.EditorTheme
 import mpbuilder.shared.*
+import mpbuilder.shared.ByteSize
 import mpbuilder.ui.kit.i18n.AppI18n
 
 class EditorUiSpec extends Test[Any]:
@@ -302,7 +304,7 @@ class EditorUiSpec extends Test[Any]:
           def list: List[DesignSummary] < (Async & Abort[DesignError]) =
             serverRef.get.map(_.values.map(_.summary).toList)
           def pull(id: DesignId): DesignProject < (Async & Abort[DesignError]) =
-            serverRef.get.map(_.get(id)).someOrFail(DesignError.NotFound(id))
+            serverRef.get.map(_.get(id)).someOrAbort(DesignError.NotFound(id))
           def delete(id: DesignId): Unit < (Async & Abort[DesignError]) =
             serverRef.update(_ - id)
 

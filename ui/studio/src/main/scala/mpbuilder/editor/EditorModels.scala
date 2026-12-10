@@ -1,6 +1,7 @@
 package mpbuilder.editor
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
 import mpbuilder.design.*
 import mpbuilder.shared.*
 

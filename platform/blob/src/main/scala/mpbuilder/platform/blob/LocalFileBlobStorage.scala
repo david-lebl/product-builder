@@ -1,7 +1,7 @@
 package mpbuilder.platform
 package blob
 
-import kyo.*
+import zio.*
 import mpbuilder.shared.*
 
 import java.nio.channels.FileChannel
@@ -22,12 +22,13 @@ final class LocalFileBlobStorage(root: Path) extends BlobStorage:
 
   private val normalizedRoot = root.toAbsolutePath.normalize()
 
-  private def io[A](thunk: => A)(using Frame): A < (Sync & Abort[BlobError]) =
+  private def io[A](thunk: => A): IO[BlobError, A] =
     blocking(LocalFileBlobStorage.toBlobError)(thunk)
 
-  private def resolve(key: BlobKey)(using Frame): Path < Abort[BlobError] =
+  private def resolve(key: BlobKey): IO[BlobError, Path] =
     val p = normalizedRoot.resolve(key.value).normalize()
-    if p.startsWith(normalizedRoot) && p != normalizedRoot then p else Abort.fail(BlobError.InvalidKey(key.value))
+    if p.startsWith(normalizedRoot) && p != normalizedRoot then ZIO.succeed(p)
+    else ZIO.fail(BlobError.InvalidKey(key.value))
 
   private def metaPath(p: Path): Path = p.resolveSibling(p.getFileName.toString + ".meta")
 
@@ -37,57 +38,55 @@ final class LocalFileBlobStorage(root: Path) extends BlobStorage:
     */
   private def staged[A](
       target: Path
-  )(write: Path => A < (Async & Abort[BlobError]))(using Frame): A < (Async & Abort[BlobError]) =
-    Sync.acquireReleaseWith(io {
+  )(write: Path => IO[BlobError, A]): IO[BlobError, A] =
+    ZIO.acquireReleaseWith(io {
       Files.createDirectories(target.getParent)
       Files.createTempFile(target.getParent, ".upload-", ".tmp")
     })(tmp => quietly(Files.deleteIfExists(tmp))) { tmp =>
-      write(tmp).map(a =>
+      write(tmp).flatMap(a =>
         io(Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)).as(a)
       )
     }
 
-  private def writeMeta(path: Path, contentType: MediaType)(using Frame): Unit < (Async & Abort[BlobError]) =
+  private def writeMeta(path: Path, contentType: MediaType): IO[BlobError, Unit] =
     staged(metaPath(path))(tmp => io(Files.writeString(tmp, contentType.value, UTF_8)).unit)
 
   /** Stats an existing file (`None` when absent). */
-  private def statPath(key: BlobKey, path: Path)(using Frame): Option[BlobInfo] < (Sync & Abort[BlobError]) =
+  private def statPath(key: BlobKey, path: Path): IO[BlobError, Option[BlobInfo]] =
     io {
       if !Files.isRegularFile(path) then None
       else
         val mp  = metaPath(path)
         val raw = if Files.isRegularFile(mp) then Some(Files.readString(mp, UTF_8)) else None
         Some((raw, Files.size(path)))
-    }.map {
-      case None              => None
+    }.flatMap {
+      case None              => ZIO.none
       case Some((raw, size)) =>
         raw.fold[Either[String, MediaType]](Right(MediaType.OctetStream))(MediaType(_)) match
-          case Right(mt)    => Some(BlobInfo(key, mt, ByteSize.fromBytes(size)))
-          case Left(reason) => Abort.fail(BlobError.StorageFailure(s"Corrupt metadata for '${key.value}': $reason"))
+          case Right(mt)    => ZIO.some(BlobInfo(key, mt, ByteSize.fromBytes(size)))
+          case Left(reason) => ZIO.fail(BlobError.StorageFailure(s"Corrupt metadata for '${key.value}': $reason"))
     }
 
-  private def existing(key: BlobKey)(using Frame): (Path, BlobInfo) < (Sync & Abort[BlobError]) =
-    resolve(key).map(path => statPath(key, path).someOrFail(BlobError.NotFound(key)).map(info => (path, info)))
+  private def existing(key: BlobKey): IO[BlobError, (Path, BlobInfo)] =
+    resolve(key).flatMap(path => statPath(key, path).someOrFail(BlobError.NotFound(key)).map(info => (path, info)))
 
-  override def put(key: BlobKey, contentType: MediaType, body: ByteStream)(using
-      Frame
-  ): BlobInfo < (Async & Abort[BlobError]) =
+  override def put(key: BlobKey, contentType: MediaType, body: ByteStream): IO[BlobError, BlobInfo] =
     for
       path <- resolve(key)
       size <- staged(path) { tmp =>
-        Sync
+        ZIO
           .acquireReleaseWith(io(FileChannel.open(tmp, StandardOpenOption.WRITE)))(ch => quietly(ch.close())) { ch =>
             ByteChannels.drainInto(body, ch, LocalFileBlobStorage.toBlobError)
           }
-          .map(n => writeMeta(path, contentType).as(n))
+          .flatMap(n => writeMeta(path, contentType).as(n))
       }
     yield BlobInfo(key, contentType, ByteSize.fromBytes(size))
 
-  override def stat(key: BlobKey)(using Frame): Option[BlobInfo] < (Async & Abort[BlobError]) =
-    resolve(key).map(statPath(key, _))
+  override def stat(key: BlobKey): IO[BlobError, Option[BlobInfo]] =
+    resolve(key).flatMap(statPath(key, _))
 
-  override def open(key: BlobKey)(using Frame): Option[BlobContent] < (Async & Abort[BlobError]) =
-    resolve(key).map { path =>
+  override def open(key: BlobKey): IO[BlobError, Option[BlobContent]] =
+    resolve(key).flatMap { path =>
       statPath(key, path).map(_.map { info =>
         BlobContent(
           info,
@@ -96,18 +95,16 @@ final class LocalFileBlobStorage(root: Path) extends BlobStorage:
       })
     }
 
-  override def copy(from: BlobKey, to: BlobKey)(using Frame): BlobInfo < (Async & Abort[BlobError]) =
+  override def copy(from: BlobKey, to: BlobKey): IO[BlobError, BlobInfo] =
     for
       (src, info) <- existing(from)
       dst         <- resolve(to)
       _           <- staged(dst)(tmp =>
-        io(Files.copy(src, tmp, StandardCopyOption.REPLACE_EXISTING)).andThen(writeMeta(dst, info.contentType))
+        io(Files.copy(src, tmp, StandardCopyOption.REPLACE_EXISTING)).zipRight(writeMeta(dst, info.contentType))
       )
     yield info.copy(key = to)
 
-  override def move(from: BlobKey, to: BlobKey, contentType: MediaType)(using
-      Frame
-  ): BlobInfo < (Async & Abort[BlobError]) =
+  override def move(from: BlobKey, to: BlobKey, contentType: MediaType): IO[BlobError, BlobInfo] =
     for
       (src, info) <- existing(from)
       dst         <- resolve(to)
@@ -119,8 +116,8 @@ final class LocalFileBlobStorage(root: Path) extends BlobStorage:
       }
     yield BlobInfo(to, contentType, info.size)
 
-  override def delete(key: BlobKey)(using Frame): Unit < (Async & Abort[BlobError]) =
-    resolve(key).map { path =>
+  override def delete(key: BlobKey): IO[BlobError, Unit] =
+    resolve(key).flatMap { path =>
       io {
         Files.deleteIfExists(path)
         Files.deleteIfExists(metaPath(path))

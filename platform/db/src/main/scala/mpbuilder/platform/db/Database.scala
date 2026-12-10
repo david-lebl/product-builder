@@ -1,15 +1,18 @@
 package mpbuilder.platform
 package db
 
-import kyo.*
+import com.augustnagro.magnum.{DbCon, DbTx}
+import com.augustnagro.magnum.magzio.TransactorZIO
+import com.zaxxer.hikari.{HikariConfig, HikariDataSource}
+import zio.*
 
-import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
+import java.sql.SQLException
+import javax.sql.DataSource
 
-/** Connection settings for the kyo-sql PostgreSQL pool.
+/** Connection settings for the HikariCP pool.
   *
   * @param url
-  *   `postgresql://host:port/db` (a legacy `jdbc:postgresql://…` URL is accepted too)
+  *   `postgresql://host:port/db` or `jdbc:postgresql://host:port/db` (credentials in the URL's user-info are honoured)
   */
 final case class DbConfig(
     url: String,
@@ -17,14 +20,20 @@ final case class DbConfig(
     password: String,
     maxPoolSize: Int = 10
 ):
-  /** The kyo-sql connection URL (`postgresql://user:password@host:port/db`). */
-  def connectionUrl: String =
+  /** The JDBC URL (`jdbc:postgresql://host:port/db`) and the credentials, taken from the URL when it carries them. */
+  def jdbc: (String, String, String) =
     val bare      = url.trim.stripPrefix("jdbc:")
     val schemeEnd = bare.indexOf("://")
-    if schemeEnd < 0 || bare.substring(schemeEnd + 3).takeWhile(_ != '/').contains('@') then bare
-    else
-      def enc(s: String) = URLEncoder.encode(s, StandardCharsets.UTF_8)
-      s"${bare.substring(0, schemeEnd + 3)}${enc(user)}:${enc(password)}@${bare.substring(schemeEnd + 3)}"
+    val authority = if schemeEnd < 0 then "" else bare.substring(schemeEnd + 3).takeWhile(_ != '/')
+    authority.lastIndexOf('@') match
+      case -1 => (s"jdbc:$bare", user, password)
+      case at =>
+        def dec(s: String) = java.net.URLDecoder.decode(s, java.nio.charset.StandardCharsets.UTF_8)
+        val (u, p)         = authority.substring(0, at).split(":", 2) match
+          case Array(u, p) => (dec(u), dec(p))
+          case Array(u)    => (dec(u), password)
+        val host = authority.substring(at + 1)
+        (s"jdbc:${bare.substring(0, schemeEnd + 3)}$host${bare.substring(schemeEnd + 3 + authority.length)}", u, p)
 
   override def toString: String =
     val safeUrl = url.replaceFirst("://([^:/@]+):([^@]+)@", "://$1:***@")
@@ -37,20 +46,18 @@ enum DbError(val message: String):
   case Unexpected(cause: Throwable)    extends DbError(s"Unexpected database error: ${cause.getMessage}")
 
 object DbError:
-  def fromSqlException(e: SqlException): DbError = e match
-    case s: SqlServerException if s.sqlState == "23505" => UniqueViolation(s.getMessage)
-    case other                                          => Unexpected(other)
+  def fromThrowable(t: Throwable): DbError =
+    Iterator.iterate[Throwable](t)(_.getCause).takeWhile(_ != null).collectFirst { case s: SQLException => s } match
+      case Some(s) if s.getSQLState == "23505" => UniqueViolation(s.getMessage)
+      case _                                   => Unexpected(t)
 
-/** Effect row of a statement block run against the pool. */
-type DbIO[+A] = A < (DB & Abort[SqlException] & Async)
-
-/** Thin, infallible-by-contract wrapper around a kyo-sql [[SqlClient]] pool.
+/** Thin, infallible-by-contract wrapper around a pooled Magnum transactor.
   *
-  * Repository ports in the domain cores are `A < Async` (persistence is not a business failure),
-  * so unexpected SQL errors become panics (defects) here; adapters that need to translate expected
-  * errors (unique violations) use [[Database.attempt]].
+  * Repository ports in the domain cores are `UIO` (persistence is not a business failure), so unexpected SQL errors
+  * become defects here; adapters that need to translate expected errors (unique violations) use [[Database.attempt]].
+  * A block is direct-style JDBC code (`sql"…".query[Row].run()`), run on the blocking pool.
   */
-final class Database(val client: SqlClient):
+final class Database private (val dataSource: DataSource, transactor: TransactorZIO):
 
   private val blocks = new java.util.concurrent.atomic.AtomicLong(0L)
 
@@ -59,30 +66,37 @@ final class Database(val client: SqlClient):
     */
   def blockCount: Long = blocks.get
 
-  private def counted[A, S](v: => A < S)(using Frame): A < (S & Sync) =
-    Sync.defer(blocks.incrementAndGet()).andThen(v)
+  private def counted[E, A](v: IO[E, A]): IO[E, A] = ZIO.succeed(blocks.incrementAndGet()) *> v
 
-  /** Runs statements, each leasing a pooled connection. */
-  def run[A](v: => DbIO[A])(using Frame): A < Async =
-    counted(DB.run(client)(v).orPanic)
+  /** Runs statements on one pooled connection (auto-commit). */
+  def run[A](f: DbCon ?=> A): UIO[A] = counted(transactor.connect(f).orDie)
 
   /** Runs statements inside one transaction (commit on success, rollback on failure). */
-  def tx[A](v: => DbIO[A])(using Frame): A < Async =
-    counted(DB.run(client)(DB.transaction(v)).orPanic)
+  def tx[A](f: DbTx ?=> A): UIO[A] = counted(transactor.transact(f).orDie)
 
   /** Like [[tx]], but surfaces SQL failures as typed [[DbError]]s. */
-  def attempt[A](v: => DbIO[A])(using Frame): A < (Async & Abort[DbError]) =
-    counted(DB.run(client)(DB.transaction(v)).mapAbort(DbError.fromSqlException))
+  def attempt[A](f: DbTx ?=> A): IO[DbError, A] = counted(transactor.transact(f).mapError(DbError.fromThrowable))
 
 object Database:
 
   /** Opens a connection pool bound to the enclosing `Scope`, then runs every migration set. */
-  def init(config: DbConfig, sets: List[MigrationSet])(using Frame): Database < (Async & Scope & Abort[DbError]) =
+  def make(config: DbConfig, sets: List[MigrationSet]): ZIO[Scope, DbError, Database] =
     for
-      client <- SqlClient
-        .init(config.connectionUrl, SqlConfig.default.maxConnections(config.maxPoolSize))
-        .mapAbort(e => DbError.Unexpected(e))
-      db = new Database(client)
-      _ <- Log.info(s"Opened connection pool to ${client.address}")
+      ds <- ZIO
+        .acquireRelease(ZIO.attemptBlocking(pool(config)))(ds => ZIO.attemptBlocking(ds.close()).orDie)
+        .mapError(DbError.Unexpected(_))
+      transactor <- ZIO.service[TransactorZIO].provide(ZLayer.succeed[DataSource](ds) >>> TransactorZIO.layer)
+      db = new Database(ds, transactor)
+      _ <- ZIO.logInfo(s"Opened connection pool to ${ds.getJdbcUrl}")
       _ <- Migrations.run(db, Migrations.platform :: sets)
     yield db
+
+  private def pool(config: DbConfig): HikariDataSource =
+    val (url, user, password) = config.jdbc
+    val hc                    = new HikariConfig()
+    hc.setJdbcUrl(url)
+    hc.setUsername(user)
+    hc.setPassword(password)
+    hc.setMaximumPoolSize(config.maxPoolSize)
+    hc.setPoolName("printcraft")
+    new HikariDataSource(hc)

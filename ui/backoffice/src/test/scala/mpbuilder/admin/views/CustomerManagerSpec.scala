@@ -1,6 +1,7 @@
 package mpbuilder.admin.views
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
 import kyo.test.*
 import mpbuilder.admin.TestFiles
 import mpbuilder.admin.i18n.AdminTranslations
@@ -21,7 +22,7 @@ class CustomerManagerSpec extends Test[Any]:
       f: (BackofficeState, AppI18n[Language]) => A < (Abort[Any] & Async & Scope)
   ): A < (Abort[Any] & Async & Scope) =
     for
-      rt   <- SampleShowcaseRuntime.make()
+      rt   <- ZIOs.get(SampleShowcaseRuntime.make())
       i18n <- AdminTranslations.init(Language.En)
       client = rt.backoffice
       state <- BackofficeState.init(client, i18n)(TestFiles.staff(client), TestFiles.links)

@@ -1,6 +1,8 @@
 package mpbuilder.json
 
-import kyo.*
+import zio.prelude.Validation
+
+import zio.schema.*
 import mpbuilder.json.JsonSupport.*
 import mpbuilder.shared.*
 
@@ -32,17 +34,18 @@ object SharedCodecs:
   given Schema[EmailAddress]   = stringOpaque("EmailAddress")(EmailAddress(_))(_.value)
   given Schema[Version]        = stringOpaque("Version")(Version(_))(_.value)
 
-  given Schema[Language] = Schema.derived
+  given Schema[Language] = DeriveSchema.gen
 
   /** `LocalizedString` as `{"En": "...", "Cs": "..."}`. */
   given Schema[LocalizedString] =
     validated("LocalizedString", languageMap[String])(LocalizedString.fromMap)(_.toMap)
 
   // ── Money & rates ──────────────────────────────────────────────────────────
-  given Schema[Money]      = Schema.bigDecimalSchema.transform(Money(_))(_.value)
+  given Schema[BigDecimal] = decimalString
+  given Schema[Money]      = decimalString.transform(Money(_), _.value)
   given Schema[Percentage] = bigDecimalOpaque("Percentage")(Percentage(_))(_.value)
   given Schema[TaxRate]    = bigDecimalOpaque("TaxRate")(TaxRate(_))(_.value)
-  given Schema[Currency]   = Schema.derived
+  given Schema[Currency]   = DeriveSchema.gen
 
   // ── Measurements ───────────────────────────────────────────────────────────
   given Schema[PositiveMm]    = bigDecimalOpaque("PositiveMm")(PositiveMm(_))(_.value)
@@ -54,13 +57,13 @@ object SharedCodecs:
   given Schema[VersionCount]  = intOpaque("VersionCount")(VersionCount(_))(_.value)
 
   // ── Shared enums ───────────────────────────────────────────────────────────
-  given Schema[ManufacturingSpeed] = Schema.derived
-  given Schema[CustomerTier]       = Schema.derived
-  given Schema[CustomerSegment]    = Schema.derived
-  given Schema[Shopper]            = Schema.derived
+  given Schema[ManufacturingSpeed] = DeriveSchema.gen
+  given Schema[CustomerTier]       = DeriveSchema.gen
+  given Schema[CustomerSegment]    = DeriveSchema.gen
+  given Schema[Shopper]            = DeriveSchema.gen
 
-  given Schema[Address]     = Schema.derived
-  given Schema[Dimension2D] = Schema.derived
+  given Schema[Address]     = DeriveSchema.gen
+  given Schema[Dimension2D] = DeriveSchema.gen
 
   // ── Blobs & verified files ─────────────────────────────────────────────────
   given Schema[BlobKey] =
@@ -70,7 +73,7 @@ object SharedCodecs:
 
   /** A byte count. */
   given Schema[ByteSize] =
-    validated("ByteSize", Schema.longSchema)(n =>
+    validated("ByteSize", Schema[Long])(n =>
       if n >= 0 then Validation.succeed(ByteSize.fromBytes(n)) else Validation.fail(s"Negative byte size: $n")
     )(_.toBytes)
 
@@ -85,9 +88,9 @@ object SharedCodecs:
     stringOpaque("TransferMethod")(raw =>
       Validation.fromOptionWith(s"Unknown transfer method '$raw'")(TransferMethod.values.find(_.verb == raw))
     )(_.verb)
-  given Schema[PresignedRequest] = Schema.derived
-  given Schema[ContentRejection] = Schema.derived
-  given Schema[VerifiedContent]  = Schema.derived
+  given Schema[PresignedRequest] = DeriveSchema.gen
+  given Schema[ContentRejection] = DeriveSchema.gen
+  given Schema[VerifiedContent]  = DeriveSchema.gen
 
   // ── Maps keyed by identifiers / enums (JSON objects rather than key-value arrays) ──
   given categoryIdMap[V: Schema]: Schema[Map[CategoryId, V]] = keyedMap("CategoryId")(CategoryId(_))(_.value)

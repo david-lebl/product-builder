@@ -9,21 +9,21 @@ import mpbuilder.ordering.*
 import mpbuilder.ordering.demo.SampleDeliveryCatalog
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
-import kyo.*
-import kyo.test.*
+import zio.*
+import mpbuilder.testkit.ZSpec
 
 /** Customer notifications end to end: storefront checkout and backoffice actions → domain events → outbox → sender. */
-class CustomerNotificationsSpec extends Test[Any]:
+object CustomerNotificationsSpec extends ZSpec:
 
-  private final class RecordingSender(ref: AtomicRef[Chunk[OutboundNotification]]) extends NotificationSender:
-    override def send(n: OutboundNotification): Unit < (Async & Abort[DeliveryError]) = ref.update(_.append(n))
+  private final class RecordingSender(ref: Ref[Chunk[OutboundNotification]]) extends NotificationSender:
+    override def send(n: OutboundNotification): IO[DeliveryError, Unit] = ref.update(_ :+ (n))
 
   private def emailOf(n: OutboundNotification): RenderedMessage.Email = n.message match
     case e: RenderedMessage.Email => e
     case other                    => throw AssertionError(s"Expected RenderedMessage.Email, got $other")
 
-  private def runtime: (ShowcaseRuntime, AtomicRef[Chunk[OutboundNotification]]) < Async =
-    AtomicRef.init(Chunk.empty[OutboundNotification]).map { sent =>
+  private def freshRuntime: UIO[(ShowcaseRuntime, Ref[Chunk[OutboundNotification]])] =
+    Ref.make(Chunk.empty[OutboundNotification]).flatMap { sent =>
       SampleShowcaseRuntime
         .make(
           notificationRenderer = new EmailNotificationRenderer(
@@ -41,7 +41,7 @@ class CustomerNotificationsSpec extends Test[Any]:
 
     "a guest order is followed by mails for the steps the customer cares about, in their language" in {
       for
-        (rt, sent) <- runtime
+        (rt, sent) <- freshRuntime
         sf = rt.storefront
         bo = rt.backoffice
         admin <- bo.loginStaff(SampleIdentity.adminEmployeePrincipal.email, staffPass).map(_.session.token)
@@ -114,7 +114,7 @@ class CustomerNotificationsSpec extends Test[Any]:
 
     "courier dispatch, cancellation and artwork review reach the right customers" in {
       for
-        (rt, sent) <- runtime
+        (rt, sent) <- freshRuntime
         bo = rt.backoffice
         admin <- bo.loginStaff(SampleIdentity.adminEmployeePrincipal.email, staffPass).map(_.session.token)
         courier = OrderId.unsafe("ord-seed-0904") // English customer, courier, in production
@@ -160,7 +160,7 @@ class CustomerNotificationsSpec extends Test[Any]:
 
     "staff-only changes and draft artwork send nothing" in {
       for
-        (rt, sent) <- runtime
+        (rt, sent) <- freshRuntime
         bo = rt.backoffice
         admin <- bo.loginStaff(SampleIdentity.adminEmployeePrincipal.email, staffPass).map(_.session.token)
         _     <- bo.addOrderInternalNote(admin, OrderId.unsafe("ord-seed-0901"), nes("Check the paper stock"))
@@ -171,7 +171,7 @@ class CustomerNotificationsSpec extends Test[Any]:
 
     "OTP login requests e-mail the 6-digit code in the requested language without storing it in the outbox" in {
       for
-        (rt, sent) <- runtime
+        (rt, sent) <- freshRuntime
         ident = mpbuilder.identity.LoginIdentifier.Email(EmailAddress.unsafe("jan@printshoppro.cz"))
         chCs   <- rt.storefront.requestCustomerOtp(ident, Language.Cs)
         chEn   <- rt.storefront.requestCustomerOtp(ident, Language.En)

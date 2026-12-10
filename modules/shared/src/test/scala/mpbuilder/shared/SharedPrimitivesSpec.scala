@@ -1,10 +1,10 @@
 package mpbuilder.shared
 
-import kyo.*
-import kyo.test.*
+import zio.*
+import mpbuilder.testkit.ZSpec
 import java.time.Instant
 
-class SharedPrimitivesSpec extends Test[Any]:
+object SharedPrimitivesSpec extends ZSpec:
 
   private final case class TestEvent(name: String, occurredAt: Instant) extends DomainEvent
   private final case class OtherEvent(code: Int, occurredAt: Instant)   extends DomainEvent
@@ -104,10 +104,10 @@ class SharedPrimitivesSpec extends Test[Any]:
         val now = Instant.parse("2026-01-15T10:00:00Z")
         for
           bus    <- EventBus.init
-          seen   <- AtomicRef.init(Chunk.empty[String])
-          _      <- bus.register(EventHandler[TestEvent]("first")(e => seen.update(_.append(s"first:${e.name}"))))
-          _      <- bus.register(EventHandler[TestEvent]("broken")(_ => Abort.panic(new RuntimeException("boom"))))
-          _      <- bus.register(EventHandler[TestEvent]("last")(e => seen.update(_.append(s"last:${e.name}"))))
+          seen   <- Ref.make(Chunk.empty[String])
+          _      <- bus.register(EventHandler[TestEvent]("first")(e => seen.update(_ :+ (s"first:${e.name}"))))
+          _      <- bus.register(EventHandler[TestEvent]("broken")(_ => ZIO.die(new RuntimeException("boom"))))
+          _      <- bus.register(EventHandler[TestEvent]("last")(e => seen.update(_ :+ (s"last:${e.name}"))))
           _      <- bus.publish(TestEvent("a", now))
           _      <- bus.publish(TestEvent("b", now))
           result <- seen.get
@@ -118,12 +118,12 @@ class SharedPrimitivesSpec extends Test[Any]:
         val now = Instant.parse("2026-01-15T10:00:00Z")
         for
           bus  <- EventBus.init
-          seen <- AtomicRef.init(Chunk.empty[String])
-          _    <- bus.register(EventHandler[TestEvent]("tests")(e => seen.update(_.append(s"tests:${e.name}"))))
-          _    <- bus.register(EventHandler[OtherEvent]("others")(e => seen.update(_.append(s"others:${e.code}"))))
+          seen <- Ref.make(Chunk.empty[String])
+          _    <- bus.register(EventHandler[TestEvent]("tests")(e => seen.update(_ :+ (s"tests:${e.name}"))))
+          _    <- bus.register(EventHandler[OtherEvent]("others")(e => seen.update(_ :+ (s"others:${e.code}"))))
           _    <- bus.register(EventHandler[TestEvent | OtherEvent]("both") {
-            case e: TestEvent  => seen.update(_.append(s"both:${e.name}"))
-            case e: OtherEvent => seen.update(_.append(s"both:${e.code}"))
+            case e: TestEvent  => seen.update(_ :+ (s"both:${e.name}"))
+            case e: OtherEvent => seen.update(_ :+ (s"both:${e.code}"))
           })
           _      <- bus.publish(TestEvent("a", now))
           _      <- bus.publish(OtherEvent(7, now))
@@ -136,19 +136,19 @@ class SharedPrimitivesSpec extends Test[Any]:
         val now = Instant.parse("2026-01-15T10:00:00Z")
         for
           bus   <- EventBus.init
-          seen  <- AtomicRef.init(Chunk.empty[String])
-          first <- Abort.run(
-            bus.register(EventHandler[TestEvent]("audit")(e => seen.update(_.append(s"first:${e.name}"))))
-          )
-          second <- Abort.run(
-            bus.register(EventHandler[OtherEvent]("audit")(e => seen.update(_.append(s"second:${e.code}"))))
-          )
+          seen  <- Ref.make(Chunk.empty[String])
+          first <- (
+            bus.register(EventHandler[TestEvent]("audit")(e => seen.update(_ :+ (s"first:${e.name}"))))
+          ).either
+          second <- (
+            bus.register(EventHandler[OtherEvent]("audit")(e => seen.update(_ :+ (s"second:${e.code}"))))
+          ).either
           _      <- bus.publish(TestEvent("a", now))
           _      <- bus.publish(OtherEvent(7, now))
           result <- seen.get
         yield
-          assert(first.isSuccess)
-          assert(second == Result.fail(EventBus.HandlerAlreadyRegistered("audit")))
+          assert(first.isRight)
+          assert(second == Left(EventBus.HandlerAlreadyRegistered("audit")))
           assert(result == Chunk("first:a"))
       }
     }

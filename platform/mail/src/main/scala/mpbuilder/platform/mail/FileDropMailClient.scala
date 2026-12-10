@@ -1,7 +1,7 @@
 package mpbuilder.platform
 package mail
 
-import kyo.*
+import zio.*
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Path}
@@ -18,14 +18,13 @@ import java.util.Base64
   */
 final class FileDropMailClient(dir: Path) extends MailClient:
 
-  override def send(message: MailMessage): Unit < (Async & Abort[MailError]) =
-    Abort
-      .run[Throwable](Sync.defer(write(message)))
-      .map {
-        case Result.Success(html) =>
-          Log.warn(s"[DEV E-MAIL] to=${message.to.email.value} \"${message.subject}\" → ${html.toUri}")
-        case other => Abort.fail(MailError(s"Cannot write mail to $dir: $other"))
-      }
+  override def send(message: MailMessage): IO[MailError, Unit] =
+    ZIO
+      .attemptBlocking(write(message))
+      .foldZIO(
+        e => ZIO.fail(MailError(s"Cannot write mail to $dir: $e")),
+        html => ZIO.logWarning(s"[DEV E-MAIL] to=${message.to.email.value} \"${message.subject}\" → ${html.toUri}")
+      )
 
   private def write(message: MailMessage): Path =
     Files.createDirectories(dir)

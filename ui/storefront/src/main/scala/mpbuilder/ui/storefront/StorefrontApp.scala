@@ -1,6 +1,7 @@
 package mpbuilder.ui.storefront
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
 import kyo.UI.*
 import kyo.Style.*
 import mpbuilder.catalog.{PresetId, ProductCategory}

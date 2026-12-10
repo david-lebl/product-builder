@@ -5,7 +5,7 @@ import mpbuilder.api.ApiConventions
 import mpbuilder.artwork.{PartNumber, UploadId}
 import mpbuilder.design.{ProductionFileRole, ProductionOutputId}
 
-/** URL layout of the role-based Staff Backoffice BFF (`/api/v1/admin`), shared by the kyo-http routes
+/** URL layout of the role-based Staff Backoffice BFF (`/api/v1/admin`), shared by the zio-http routes
   * (`02-i-http`) and the HTTP clients (`ui/http-client`). Every endpoint except login requires
   * `Authorization: Bearer <staff SessionToken>`; role checks are enforced by `BackofficeFacade`.
   */

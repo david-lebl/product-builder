@@ -1,102 +1,70 @@
 package mpbuilder.shared
 
-import kyo.*
+import zio.*
+import zio.prelude.Validation
 
-/** Small Kyo combinators shared by every bounded context (kept deliberately tiny). */
+/** Small ZIO combinators shared by every bounded context (kept deliberately tiny). */
 extension [A](opt: Option[A])
-  /** Lifts an `Option` into `Abort`, failing with `error` when empty. */
-  inline def orFail[E](inline error: => E)(using inline frame: Frame): A < Abort[E] =
-    opt match
-      case Some(a) => a
-      case None    => Abort.fail(error)
-
-extension [A, S](effect: A < S)
-  /** Replaces the result of `effect` with `value` (ZIO's `as`). */
-  inline def as[B](inline value: => B)(using inline frame: Frame): B < S = effect.map(_ => value)
-
-extension [A, S](effect: Option[A] < S)
-  /** Fails with `error` when the effect yields `None`. */
-  def someOrFail[E](error: => E)(using Frame): A < (S & Abort[E]) =
-    effect.map {
-      case Some(a) => a
-      case None    => Abort.fail(error)
-    }
-
-extension [A](ref: AtomicRef[A])
-  /** Atomically updates the value, discarding the result (ZIO's `Ref.update`). */
-  inline def update(inline f: A => A)(using inline frame: Frame): Unit < Sync = ref.updateAndGet(f).unit
-
-  /** Atomically computes a result and the next value in one step (ZIO's `Ref.modify`). */
-  def modify[B](f: A => (B, A))(using Frame): B < Sync =
-    Sync.defer {
-      @scala.annotation.tailrec
-      def loop(): B =
-        import AllowUnsafe.embrace.danger
-        val current     = ref.unsafe.get()
-        val (out, next) = f(current)
-        if ref.unsafe.compareAndSet(current, next) then out else loop()
-      loop()
-    }
+  /** Lifts an `Option` into `IO`, failing with `error` when empty. */
+  def orFail[E](error: => E): IO[E, A] = ZIO.fromOption(opt).orElseFail(error)
 
 extension [E, A](either: Either[E, A])
-  /** Lifts an `Either` into `Abort`. */
-  inline def orAbort(using inline frame: Frame): A < Abort[E] =
-    either match
-      case Right(a) => a
-      case Left(e)  => Abort.fail(e)
+  /** Lifts an `Either` into `IO`. */
+  def orAbort: IO[E, A] = ZIO.fromEither(either)
 
-extension [A, S, E](effect: A < (Abort[E] & S))
-  /** Handles `Abort[E]`, exposing the outcome as an `Either` (panics keep propagating). */
-  def either(using ConcreteTag[E], Frame): Either[E, A] < (S & Abort[Nothing]) =
-    Abort.runPartial[E](effect).map(_.toEitherPartial)
+extension [E, A](validation: Validation[E, A])
+  /** Fails with ALL accumulated errors. */
+  def toIO: IO[NonEmptyChunk[E], A] = validation.toZIOParallelErrors
 
-  /** Handles `Abort[E]`, discarding both the failure and the result (panics keep propagating). */
-  def ignore(using ConcreteTag[E], Frame): Unit < (S & Abort[Nothing]) =
-    Abort.runPartial[E](effect).unit
+extension [R, E, A](effect: ZIO[R, E, A])
+  /** Turns a failure into `None` (defects keep propagating). */
+  def orNone: URIO[R, Option[A]] = effect.option
 
-  /** Handles `Abort[E]`, turning a failure into `None` (panics keep propagating). */
-  def orNone(using ConcreteTag[E], Frame): Option[A] < (S & Abort[Nothing]) =
-    Abort.runPartial[E](effect).map(_.toEitherPartial.toOption)
-
-  /** Runs `cleanup` when `effect` fails with `E`, then fails with the same error (panics keep propagating). */
-  def onAbort[S2](cleanup: => Any < S2)(using ConcreteTag[E], Frame): A < (S & S2 & Abort[E]) =
-    Abort.runPartial[E](effect).map {
-      case Result.Success(a) => a
-      case Result.Failure(e) => cleanup.andThen(Abort.fail(e))
+  /** Treats a failure as a defect whatever its type (wiring, seeding and tests: `orDie` needs a `Throwable`). */
+  def orDieAny: URIO[R, A] =
+    effect.orDieWith {
+      case t: Throwable => t
+      case other        => new RuntimeException(String.valueOf(other))
     }
+
+  /** Runs `cleanup` when `effect` fails, then fails with the same error. */
+  def onAbort[R1 <: R](cleanup: => URIO[R1, Any]): ZIO[R1, E, A] = effect.tapError(_ => cleanup)
 
 object Effects:
 
   /** Fails with `error` when `cond` holds. */
-  inline def failWhen[E](cond: Boolean)(inline error: => E)(using inline frame: Frame): Unit < Abort[E] =
-    if cond then Abort.fail(error) else ()
+  def failWhen[E](cond: Boolean)(error: => E): IO[E, Unit] =
+    if cond then ZIO.fail(error) else ZIO.unit
 
   /** Fails with `error` unless `cond` holds. */
-  inline def failUnless[E](cond: Boolean)(inline error: => E)(using inline frame: Frame): Unit < Abort[E] =
-    if cond then () else Abort.fail(error)
+  def failUnless[E](cond: Boolean)(error: => E): IO[E, Unit] =
+    if cond then ZIO.unit else ZIO.fail(error)
 
   /** Sequentially traverses an `Option`. */
-  def traverse[A, B, S](opt: Option[A])(f: A => B < S)(using Frame): Option[B] < S =
-    opt match
-      case Some(a) => f(a).map(Some(_))
-      case None    => None
+  def traverse[R, E, A, B](opt: Option[A])(f: A => ZIO[R, E, B]): ZIO[R, E, Option[B]] =
+    ZIO.foreach(opt)(f)
 
   /** Sequentially traverses any collection, preserving its type and order. */
-  def traverse[CC[+X] <: Iterable[X] & scala.collection.IterableOps[X, CC, CC[X]], A, B, S](
-      source: CC[A]
-  )(f: A => B < S)(using
-      Frame
-  ): CC[B] < S =
-    Kyo.foreach(source)(f)
+  def traverse[R, E, A, B, CC[+X] <: Iterable[X]](source: CC[A])(f: A => ZIO[R, E, B])(using
+      bf: scala.collection.BuildFrom[CC[A], B, CC[B]]
+  ): ZIO[R, E, CC[B]] =
+    ZIO.foreach(source)(f)
 
   /** Runs `f` for every element, discarding results. */
-  def foreachDiscard[A, S](items: Iterable[A])(f: A => Any < S)(using Frame): Unit < S =
-    Kyo.foreachDiscard(items.toList)(f)
+  def foreachDiscard[R, E, A](items: Iterable[A])(f: A => ZIO[R, E, Any]): ZIO[R, E, Unit] =
+    ZIO.foreachDiscard(items)(f)
 
   /** Runs an effect only when `cond` holds. */
-  def when[S](cond: Boolean)(f: => Any < S)(using Frame): Unit < S =
-    if cond then f.unit else ()
+  def when[R, E](cond: Boolean)(f: => ZIO[R, E, Any]): ZIO[R, E, Unit] =
+    if cond then f.unit else ZIO.unit
 
-  /** Current wall-clock time as a `java.time.Instant` (domain models use `java.time`). */
-  def now(using Frame): java.time.Instant < Sync =
-    Clock.now.map(_.toJava)
+  /** A failure as text: the typed error through `show`, or a defect's message. */
+  def describe[E](cause: Cause[E])(show: E => String): String =
+    cause.failureOrCause match
+      case Left(e)       => show(e)
+      case Right(defect) =>
+        val ex = defect.squash
+        Option(ex.getMessage).getOrElse(ex.getClass.getSimpleName)
+
+  /** Current wall-clock time (domain models use `java.time`). */
+  val now: UIO[java.time.Instant] = Clock.instant

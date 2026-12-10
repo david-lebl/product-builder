@@ -1,6 +1,7 @@
 package mpbuilder.calculator
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
 import mpbuilder.httpclient.{ApiBase, HttpClients}
 import mpbuilder.ui.calculator.CalculatorBoot
 import scala.scalajs.js

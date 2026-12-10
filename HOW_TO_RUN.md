@@ -149,7 +149,7 @@ Configuration comes from **environment variables only** (`mpbuilder.app.ConfigRe
 ./mill apps.server.prod.test             # config parsing + prod runtime on PostgreSQL
 ```
 
-Database test suites (`02-o-db`, `platform.db`, `apps.server.*`) start a throwaway PostgreSQL 17 container per test JVM via `kyo-pod`. To use an existing PostgreSQL instance instead (e.g. CI), set `TEST_DATABASE_URL=postgresql://postgres:secret@127.0.0.1:5432/postgres` (role needs `CREATEDB`).
+Database test suites (`02-o-db`, `platform.db`, `apps.server.*`) start a throwaway PostgreSQL 17 container per test JVM via Testcontainers (with colima the build passes the active Docker context's socket to the test JVM). To use an existing PostgreSQL instance instead (e.g. CI), set `TEST_DATABASE_URL=postgresql://postgres:secret@127.0.0.1:5432/postgres` (role needs `CREATEDB`).
 
 ## See Also
 

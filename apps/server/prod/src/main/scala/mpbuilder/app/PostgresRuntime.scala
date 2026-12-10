@@ -1,6 +1,7 @@
 package mpbuilder.app
 
-import kyo.*
+import com.augustnagro.magnum.sql
+import zio.*
 import mpbuilder.artwork.ArtworkStoragePolicy
 import mpbuilder.artwork.db.ArtworkDb
 import mpbuilder.catalog.db.CatalogDb
@@ -73,10 +74,9 @@ object PostgresRuntime:
         housekeeping = Housekeeping.standard(identity, artwork),
         storageLabel = "postgres",
         readiness = () =>
-          Abort.run[Throwable](Abort.catching[Throwable](db.run(sql"SELECT 1".as[Int].run))).map {
-            case Result.Success(_) => ()
-            case other             => Abort.fail(s"database unavailable: $other")
-          }
+          db.run(sql"SELECT 1".query[Int].run())
+            .unit
+            .catchAllDefect(e => ZIO.fail(s"database unavailable: ${e.getMessage}"))
       )
 
   /** [[AppAssembly]] over the [[PostgresAdapters]]: customer notifications are only enqueued by the event handlers;
@@ -90,7 +90,7 @@ object PostgresRuntime:
       notificationRenderer: NotificationRenderer = new EmailNotificationRenderer(BrandingSettings()),
       notificationSender: NotificationSender = NotificationSender.logging,
       pdfConfig: PdfRendererConfig = PdfRendererConfig()
-  )(using Frame): PostgresServices < Async =
+  ): UIO[PostgresServices] =
     AppAssembly
       .assemble(
         adapters = new PostgresAdapters(db),
@@ -107,7 +107,7 @@ object PostgresRuntime:
   /** Production bootstrap seeder: populates ONLY product catalog and pricing when empty (idempotent).
     * Never seeds demo users, staff accounts, customers, orders, or artwork.
     */
-  def seedCatalogAndPricingIfEmpty(db: Database)(using Frame): (Boolean, Boolean) < Async =
+  def seedCatalogAndPricingIfEmpty(db: Database): UIO[(Boolean, Boolean)] =
     for
       catalog <- CatalogDb.seedIfEmpty(db, SampleCatalog.catalog, SampleRules.ruleset)
       pricing <- PricingDb.seedIfEmpty(
@@ -117,7 +117,7 @@ object PostgresRuntime:
         promoCodes = SamplePromoCodes.all,
         costSheets = List(SampleCostSheets.costSheetUsd, SampleCostSheets.costSheetCzk)
       )
-      _ <- Log.info(s"Catalog/pricing bootstrap seeder: catalog=$catalog pricing=$pricing")
+      _ <- ZIO.logInfo(s"Catalog/pricing bootstrap seeder: catalog=$catalog pricing=$pricing")
     yield (catalog, pricing)
 
   /** Opens the Postgres pool, runs migrations and wires all services (seeding is up to the caller). */
@@ -129,9 +129,9 @@ object PostgresRuntime:
       notificationSender: NotificationSender,
       artworkPolicy: ArtworkStoragePolicy = ArtworkStoragePolicy.default,
       pdfConfig: PdfRendererConfig = PdfRendererConfig()
-  )(using Frame): PostgresServices < (Async & Scope & Abort[DbError | BlobError]) =
+  ): ZIO[Scope, DbError | BlobError, PostgresServices] =
     for
-      db          <- Database.init(dbConfig, migrationSets)
+      db          <- Database.make(dbConfig, migrationSets)
       blobStorage <- blobs.makeStorage
       svc         <- services(
         db,
@@ -145,7 +145,7 @@ object PostgresRuntime:
     yield svc
 
   /** Full production runtime from [[ProdConfig]]: Postgres + configured blobs + cached ARES + catalog/pricing bootstrap. */
-  def prod(cfg: ProdConfig)(using Frame): AppRuntime < (Async & Scope & Abort[String]) =
+  def prod(cfg: ProdConfig): ZIO[Scope, String, AppRuntime] =
     for
       registry <- CompanyRegistry.cached(AresCompanyRegistry())
       svc      <- init(
@@ -158,7 +158,7 @@ object PostgresRuntime:
           case ProdMailMode.Smtp(smtp) => Some(new SmtpClient(smtp))
         },
         pdfConfig = cfg.pdf
-      ).mapAbort {
+      ).mapError {
         case e: DbError   => e.message
         case e: BlobError => e.message
       }

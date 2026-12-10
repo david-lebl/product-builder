@@ -1,6 +1,9 @@
 package mpbuilder.ui.configurator
 
+import zio.NonEmptyChunk
+
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
 import mpbuilder.artwork.*
 import mpbuilder.catalog.*
 import mpbuilder.identity.{IdentityError, SessionToken}
@@ -376,7 +379,7 @@ final class ConfiguratorController(
     for
       d   <- draft.get
       tok <- sessionToken.current
-      t   <- tok.orFail(UploadIssue.SignInRequired)
+      t   <- tok.orAbortWith(UploadIssue.SignInRequired)
       trim    = d.specs.dimensions.finishedBoundingBox
       pages   = d.specs.binding.map(_.totalPages)
       payload = slot.design match
@@ -394,10 +397,12 @@ final class ConfiguratorController(
             designId = Option.when(design.syncedToServer)(design.designId)
           )
       _ <- Kyo.foreachDiscard(d.artworks.get(slot.key).toList)(prev =>
-        Abort.run[StorefrontError](client.deleteDraftArtwork(t, prev.id)).unit
+        Abort.run[StorefrontError](ZIOs.get(client.deleteDraftArtwork(t, prev.id))).unit
       )
-      view <- client.uploadDraftArtwork(t, slot.key, trim, pages, payload).mapAbort(UploadIssue.fromStorefront)
-      _    <- draft.updateAndGet { cur =>
+      view <- ZIOs
+        .get(client.uploadDraftArtwork(t, slot.key, trim, pages, payload))
+        .mapAbort(UploadIssue.fromStorefront)
+      _ <- draft.updateAndGet { cur =>
         val designs = slot.design.fold(cur.designs - slot.key)(dz => cur.designs.updated(slot.key, dz.designId))
         cur.copy(artworks = cur.artworks.updated(slot.key, view), designs = designs)
       }.unit
@@ -408,7 +413,7 @@ final class ConfiguratorController(
       d   <- draft.get
       tok <- sessionToken.current
       _   <- Kyo.foreachDiscard(d.artworks.get(key).zip(tok).toList) { case (existing, t) =>
-        Abort.run[StorefrontError](client.deleteDraftArtwork(t, existing.id)).unit
+        Abort.run[StorefrontError](ZIOs.get(client.deleteDraftArtwork(t, existing.id))).unit
       }
       _ <- draft.updateAndGet(cur => cur.copy(artworks = cur.artworks - key, designs = cur.designs - key)).unit
     yield ()
@@ -511,13 +516,15 @@ final class ConfiguratorController(
           for
             cmd <- buildConfigureCmd(d)
             res <- Abort.run[StorefrontError](
-              client.configureAndQuote(
-                cmd = cmd,
-                currency = key.currency,
-                speed = d.speed,
-                sessionToken = key.sessionToken,
-                promoCode = None,
-                lang = key.language
+              ZIOs.get(
+                client.configureAndQuote(
+                  cmd = cmd,
+                  currency = key.currency,
+                  speed = d.speed,
+                  sessionToken = key.sessionToken,
+                  promoCode = None,
+                  lang = key.language
+                )
               )
             )
             _ <- quoteStatus.set(ConfiguratorController.quoteStatusOf(res, "ui-runtime"))
@@ -554,12 +561,14 @@ final class ConfiguratorController(
         d.copy(categoryId = key.categoryId, components = key.components, specs = key.specsWithoutQty)
       )
       matRes <- Abort.run[StorefrontError](
-        client.quotePriceMatrix(
-          cmd,
-          PriceMatrixTiers.forAnchor(anchorQty),
-          key.currency,
-          key.sessionToken,
-          promoCode = None
+        ZIOs.get(
+          client.quotePriceMatrix(
+            cmd,
+            PriceMatrixTiers.forAnchor(anchorQty),
+            key.currency,
+            key.sessionToken,
+            promoCode = None
+          )
         )
       )
       _ <- priceMatrix.set(ConfiguratorController.matrixStatusOf(matRes, "price-matrix"))
@@ -570,20 +579,24 @@ final class ConfiguratorController(
         val selectedIds = comp.finishes.map(_.finishId).toSet
         for
           finRes <- Abort.run[StorefrontError](
-            client.compatibleFinishes(
-              categoryId = d.categoryId,
-              componentKey = comp.key,
-              materialId = comp.materialId,
-              printingMethodId = comp.printingMethodId,
-              alreadySelectedFinishIds = selectedIds
+            ZIOs.get(
+              client.compatibleFinishes(
+                categoryId = d.categoryId,
+                componentKey = comp.key,
+                materialId = comp.materialId,
+                printingMethodId = comp.printingMethodId,
+                alreadySelectedFinishIds = selectedIds
+              )
             )
           )
           limRes <- Abort.run[StorefrontError](
-            client.finishParameterLimits(
-              categoryId = d.categoryId,
-              componentKey = comp.key,
-              materialId = comp.materialId,
-              printingMethodId = comp.printingMethodId
+            ZIOs.get(
+              client.finishParameterLimits(
+                categoryId = d.categoryId,
+                componentKey = comp.key,
+                materialId = comp.materialId,
+                printingMethodId = comp.printingMethodId
+              )
             )
           )
         yield (

@@ -1,7 +1,7 @@
 package mpbuilder.storefront
 package http.api
 
-import kyo.*
+import zio.schema.*
 
 import mpbuilder.artwork.*
 import mpbuilder.catalog.*
@@ -12,46 +12,47 @@ import mpbuilder.ordering.*
 import mpbuilder.pricing.*
 import mpbuilder.shared.*
 
-/** kyo-schema codecs for Storefront BFF models, request bodies and the error envelope. */
+/** zio-schema codecs for Storefront BFF models, request bodies and the error envelope. */
 object StorefrontApiCodecs:
   export mpbuilder.api.ApiKernelCodecs.given
+  import mpbuilder.api.ApiKernelCodecs.given
 
-  given Schema[StorefrontError]            = Schema.derived
-  given Schema[ExchangeRateQuote]          = Schema.derived
-  given Schema[ArtworkUploadPayload]       = Schema.derived
-  given Schema[ProductBuilderQuoteResult]  = Schema.derived
-  given Schema[PriceMatrix]                = Schema.derived
-  given Schema[PriceMatrixRequest]         = Schema.derived
-  given Schema[ShopperSession]             = Schema.derived
-  given Schema[SignedIn]                   = Schema.derived
-  given Schema[CheckoutSource]             = Schema.derived
-  given Schema[CheckoutOptionsView]        = Schema.derived
-  given Schema[CheckoutPreview]            = Schema.derived
-  given Schema[SubmitCheckoutCmd]          = Schema.derived
-  given Schema[CheckoutConfirmation]       = Schema.derived
-  given Schema[CompatibleFinishesRequest]  = Schema.derived
-  given Schema[FinishLimitsRequest]        = Schema.derived
-  given Schema[ConfigureAndQuoteRequest]   = Schema.derived
-  given Schema[PricePresetRequest]         = Schema.derived
-  given Schema[PasswordLoginRequest]       = Schema.derived
-  given Schema[OtpRequest]                 = Schema.derived
-  given Schema[OtpVerifyRequest]           = Schema.derived
-  given Schema[AddToCartRequest]           = Schema.derived
-  given Schema[UpdateCartLineRequest]      = Schema.derived
-  given Schema[CartLineConfiguration]      = Schema.derived
-  given Schema[UpdateCopiesRequest]        = Schema.derived
-  given Schema[ProductionNoteRequest]      = Schema.derived
-  given Schema[ApplyPromoRequest]          = Schema.derived
-  given Schema[CartResponse]               = Schema.derived
-  given Schema[CheckoutOptionsRequest]     = Schema.derived
-  given Schema[CheckoutPreviewRequest]     = Schema.derived
-  given Schema[UpdateAddressesRequest]     = Schema.derived
-  given Schema[DraftArtworkRequest]        = Schema.derived
-  given Schema[OrderLineArtworkRequest]    = Schema.derived
-  given Schema[CreateDesignRequest]        = Schema.derived
-  given Schema[SaveDesignRequest]          = Schema.derived
-  given Schema[RenameDesignRequest]        = Schema.derived
-  given Schema[DuplicateDesignRequest]     = Schema.derived
-  given Schema[CheckDesignAssetsRequest]   = Schema.derived
-  given Schema[CheckDesignAssetsResponse]  = Schema.derived
-  given Schema[RegisterDesignAssetRequest] = Schema.derived
+  given Schema[StorefrontError]            = DeriveSchema.gen
+  given Schema[ExchangeRateQuote]          = DeriveSchema.gen
+  given Schema[ArtworkUploadPayload]       = DeriveSchema.gen
+  given Schema[ProductBuilderQuoteResult]  = DeriveSchema.gen
+  given Schema[PriceMatrix]                = DeriveSchema.gen
+  given Schema[PriceMatrixRequest]         = DeriveSchema.gen
+  given Schema[ShopperSession]             = DeriveSchema.gen
+  given Schema[SignedIn]                   = DeriveSchema.gen
+  given Schema[CheckoutSource]             = DeriveSchema.gen
+  given Schema[CheckoutOptionsView]        = DeriveSchema.gen
+  given Schema[CheckoutPreview]            = DeriveSchema.gen
+  given Schema[SubmitCheckoutCmd]          = DeriveSchema.gen
+  given Schema[CheckoutConfirmation]       = DeriveSchema.gen
+  given Schema[CompatibleFinishesRequest]  = DeriveSchema.gen
+  given Schema[FinishLimitsRequest]        = DeriveSchema.gen
+  given Schema[ConfigureAndQuoteRequest]   = DeriveSchema.gen
+  given Schema[PricePresetRequest]         = DeriveSchema.gen
+  given Schema[PasswordLoginRequest]       = DeriveSchema.gen
+  given Schema[OtpRequest]                 = DeriveSchema.gen
+  given Schema[OtpVerifyRequest]           = DeriveSchema.gen
+  given Schema[AddToCartRequest]           = DeriveSchema.gen
+  given Schema[UpdateCartLineRequest]      = DeriveSchema.gen
+  given Schema[CartLineConfiguration]      = DeriveSchema.gen
+  given Schema[UpdateCopiesRequest]        = DeriveSchema.gen
+  given Schema[ProductionNoteRequest]      = DeriveSchema.gen
+  given Schema[ApplyPromoRequest]          = DeriveSchema.gen
+  given Schema[CartResponse]               = DeriveSchema.gen
+  given Schema[CheckoutOptionsRequest]     = DeriveSchema.gen
+  given Schema[CheckoutPreviewRequest]     = DeriveSchema.gen
+  given Schema[UpdateAddressesRequest]     = DeriveSchema.gen
+  given Schema[DraftArtworkRequest]        = DeriveSchema.gen
+  given Schema[OrderLineArtworkRequest]    = DeriveSchema.gen
+  given Schema[CreateDesignRequest]        = DeriveSchema.gen
+  given Schema[SaveDesignRequest]          = DeriveSchema.gen
+  given Schema[RenameDesignRequest]        = DeriveSchema.gen
+  given Schema[DuplicateDesignRequest]     = DeriveSchema.gen
+  given Schema[CheckDesignAssetsRequest]   = DeriveSchema.gen
+  given Schema[CheckDesignAssetsResponse]  = DeriveSchema.gen
+  given Schema[RegisterDesignAssetRequest] = DeriveSchema.gen

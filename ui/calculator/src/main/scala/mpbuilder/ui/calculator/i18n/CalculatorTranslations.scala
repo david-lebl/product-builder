@@ -1,6 +1,7 @@
 package mpbuilder.ui.calculator.i18n
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
 import mpbuilder.shared.Language
 import mpbuilder.ui.configurator.i18n.ConfiguratorTranslations
 import mpbuilder.ui.kit.i18n.AppI18n

@@ -1,6 +1,9 @@
 package mpbuilder.catalog
 package core
 
+import zio.prelude.Validation
+import zio.NonEmptyChunk
+
 import mpbuilder.shared.*
 
 /** Pure geometry, imposition, and weight engine.

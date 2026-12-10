@@ -1,6 +1,6 @@
 package mpbuilder.wiring
 
-import kyo.*
+import zio.*
 import mpbuilder.artwork.{ArtworkService, ArtworkStoragePolicy}
 import mpbuilder.catalog.CatalogService
 import mpbuilder.customers.CustomerService
@@ -23,26 +23,26 @@ import mpbuilder.shared.*
 trait ContextAdapters:
 
   /** Business identifiers (order numbers, …) drawn by both facades. */
-  def ids: IdSequence < Async
+  def ids: UIO[IdSequence]
 
-  def catalog: CatalogService < Async
+  def catalog: UIO[CatalogService]
 
   /** `capacity` is re-evaluated on every quote (live shop-floor load bridged from manufacturing). */
-  def pricing(bus: EventBus, capacity: => DynamicPricingContext < Async): PricingService < Async
+  def pricing(bus: EventBus, capacity: => UIO[DynamicPricingContext]): UIO[PricingService]
 
-  def customers(bus: EventBus): CustomerService < Async
+  def customers(bus: EventBus): UIO[CustomerService]
 
   /** `customers` backs IČO / DIČ / e-mail account lookups; `otpDelivery` sends sign-in codes. */
-  def identity(customers: CustomerService, bus: EventBus, otpDelivery: NotificationOtpDelivery): IdentityService < Async
+  def identity(customers: CustomerService, bus: EventBus, otpDelivery: NotificationOtpDelivery): UIO[IdentityService]
 
-  def artwork(bus: EventBus, blobs: BlobStorage, policy: ArtworkStoragePolicy): ArtworkService < Async
+  def artwork(bus: EventBus, blobs: BlobStorage, policy: ArtworkStoragePolicy): UIO[ArtworkService]
 
-  def ordering(bus: EventBus): OrderingServices < Async
+  def ordering(bus: EventBus): UIO[OrderingServices]
 
-  def manufacturing(bus: EventBus): ManufacturingService < Async
+  def manufacturing(bus: EventBus): UIO[ManufacturingService]
 
-  def design(bus: EventBus, blobs: BlobStorage, renderer: PdfRenderer): DesignServices < Async
+  def design(bus: EventBus, blobs: BlobStorage, renderer: PdfRenderer): UIO[DesignServices]
 
   /** The notification outbox; [[AppAssembly]] subscribes it to ordering & artwork events. */
-  def notifications(renderer: NotificationRenderer, sender: NotificationSender): NotificationService < Async
+  def notifications(renderer: NotificationRenderer, sender: NotificationSender): UIO[NotificationService]
 end ContextAdapters

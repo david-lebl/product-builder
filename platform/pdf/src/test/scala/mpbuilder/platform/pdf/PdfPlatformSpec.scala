@@ -1,6 +1,6 @@
 package mpbuilder.platform.pdf
 
-import kyo.test.*
+import mpbuilder.testkit.ZSpec
 import mpbuilder.platform.pdf.PdfBoxPrimitives.*
 import org.apache.pdfbox.Loader
 import org.apache.pdfbox.cos.COSName
@@ -11,7 +11,7 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import scala.jdk.CollectionConverters.*
 
-class PdfPlatformSpec extends Test[Any]:
+object PdfPlatformSpec extends ZSpec:
 
   "PdfBoxPrimitives & platform PDF helpers" - {
     "creates /Separation spot color, overprint ExtGState, OCG layer, press marks and PDF/X-4 XMP metadata" in {

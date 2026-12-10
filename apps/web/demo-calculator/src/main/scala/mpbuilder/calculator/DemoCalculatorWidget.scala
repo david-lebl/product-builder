@@ -16,4 +16,4 @@ object DemoCalculatorWidget:
 
   @JSExport
   def mount(selector: String, options: js.UndefOr[js.Dynamic] = js.undefined): Unit =
-    CalculatorBoot.mount(selector, options, SampleShowcaseRuntime.make().map(_.storefront))
+    CalculatorBoot.mount(selector, options, kyo.ZIOs.get(SampleShowcaseRuntime.make().map(_.storefront)))

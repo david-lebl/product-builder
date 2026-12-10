@@ -1,13 +1,14 @@
 package mpbuilder.api
 package server
 
-import kyo.*
+import zio.*
+import zio.http.*
 
 import java.util.concurrent.ConcurrentHashMap
 
 /** Fixed-window throttling settings for a group of routes.
   *
-  * kyo-http does not expose the peer address, so a per-client budget needs a reverse proxy that sets
+  * Behind a reverse proxy the peer address is the proxy's, so a per-client budget needs a proxy that sets
   * `X-Real-IP` / `X-Forwarded-For` (`trustProxyHeaders = true`; never enable it without such a proxy, the headers
   * are client-controlled otherwise). The global budget always applies and caps the total volume.
   */
@@ -48,34 +49,30 @@ final class FixedWindowCounter(maxRequests: Int, windowMillis: Long):
     )
     counted.seen <= maxRequests
 
-/** `HttpFilter` answering `429 Too Many Requests` once a client's or the global budget is spent. */
+/** Middleware answering `429 Too Many Requests` once a client's or the global budget is spent. */
 final class RateLimiter(cfg: RateLimit, clock: () => Long = () => java.lang.System.currentTimeMillis()):
   private val windowMillis = cfg.windowSeconds.toLong * 1000L
   private val perClient    = FixedWindowCounter(cfg.perClientMaxRequests, windowMillis)
   private val global       = FixedWindowCounter(cfg.globalMaxRequests, windowMillis)
 
   /** Client key from proxy headers, when trusted. */
-  def clientKey(headers: HttpHeaders): Option[String] =
+  def clientKey(headers: Headers): Option[String] =
     if !cfg.trustProxyHeaders then None
     else
       headers
         .get("X-Real-IP")
-        .toOption
         .map(_.trim)
         .filter(_.nonEmpty)
-        .orElse(headers.get("X-Forwarded-For").toOption.flatMap(_.split(',').headOption).map(_.trim).filter(_.nonEmpty))
+        .orElse(headers.get("X-Forwarded-For").flatMap(_.split(',').headOption).map(_.trim).filter(_.nonEmpty))
 
   /** Counts one request; `false` = reject. The per-client budget is checked first so one client cannot drain the global one. */
-  def allow(headers: HttpHeaders): Boolean =
+  def allow(headers: Headers): Boolean =
     val now = clock()
     clientKey(headers).forall(k => perClient.tryAcquire(k, now)) && global.tryAcquire("*", now)
 
-  val filter: HttpFilter.Passthrough[Nothing] =
-    val limiter = this
-    val tooMany = HttpResponse.Halt(HttpResponse.tooManyRequests.setHeader("Retry-After", cfg.windowSeconds.toString))
-    new HttpFilter.Passthrough[Nothing]:
-      def apply[In, Out, E2, S](
-          request: HttpRequest[In],
-          next: HttpRequest[In] => HttpResponse[Out] < (S & Async & Abort[E2 | HttpResponse.Halt])
-      )(using Frame): HttpResponse[Out] < (S & Async & Abort[E2 | HttpResponse.Halt]) =
-        Sync.defer(limiter.allow(request.headers)).map(ok => if ok then next(request) else Abort.fail(tooMany))
+  /** Answers `429 Too Many Requests` (with `Retry-After`) once a client's or the global budget is spent. */
+  val aspect: HandlerAspect[Any, Unit] =
+    val tooMany = Response.status(Status.TooManyRequests).addHeader("Retry-After", cfg.windowSeconds.toString)
+    HandlerAspect.interceptIncomingHandler(Handler.fromFunctionZIO[Request] { request =>
+      ZIO.succeed(allow(request.headers)).flatMap(ok => if ok then ZIO.succeed((request, ())) else ZIO.fail(tooMany))
+    })

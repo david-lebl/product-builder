@@ -1,16 +1,15 @@
 package mpbuilder.app
 package dev
 
-import kyo.*
+import zio.*
 
 /** Local zero-DB development entrypoint (`./mill backend.app-dev.run`). */
-object MemoryMain extends KyoApp:
+object MemoryMain extends ZIOAppDefault:
 
-  run {
+  override def run =
     for
       cfg <- MemoryConfig.load
-      _   <- Log.info(s"Starting in-memory dev server: $cfg")
+      _   <- ZIO.logInfo(s"Starting in-memory dev server: $cfg")
       rt  <- DevRuntime.memory(cfg)
       _   <- AppServer.run(rt, cfg.http)
     yield ()
-  }

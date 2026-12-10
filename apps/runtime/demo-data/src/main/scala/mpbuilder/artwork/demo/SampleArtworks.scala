@@ -3,7 +3,7 @@ package mpbuilder.artwork.demo
 import mpbuilder.artwork.*
 import mpbuilder.artwork.core.ArtworkSubmission
 import mpbuilder.shared.*
-import kyo.*
+import zio.*
 
 import java.nio.charset.StandardCharsets
 import java.time.Instant
@@ -233,7 +233,7 @@ object SampleArtworks:
     demoArtworks.map(_.submission).sortBy(_.id.value)
 
   /** Writes the files the demo artworks reference into `blobs` (idempotent: same keys, same bytes). */
-  def seedFiles(blobs: BlobStorage)(using Frame): Unit < (Async & Abort[BlobError]) =
-    Kyo.foreachDiscard(demoArtworks.flatMap(_.files)) { f =>
+  def seedFiles(blobs: BlobStorage): IO[BlobError, Unit] =
+    ZIO.foreachDiscard(demoArtworks.flatMap(_.files)) { f =>
       blobs.put(f.stored.key, f.stored.format.mediaType, BlobStorage.streamOf(f.bytes)).unit
     }

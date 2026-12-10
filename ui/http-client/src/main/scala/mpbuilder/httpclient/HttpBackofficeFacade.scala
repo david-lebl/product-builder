@@ -1,6 +1,7 @@
 package mpbuilder.httpclient
 
-import kyo.*
+import zio.*
+import zio.schema.Schema
 import mpbuilder.api.{BeginUploadRequest, UploadInstruction, UploadReceipt}
 import mpbuilder.api.ApiKernelCodecs.given
 import mpbuilder.artwork.*
@@ -8,6 +9,7 @@ import mpbuilder.backoffice.*
 import mpbuilder.backoffice.http.api.*
 import mpbuilder.backoffice.http.api.BackofficeApi.{path, seg}
 import mpbuilder.backoffice.http.api.BackofficeApiCodecs.given
+import mpbuilder.json.DomainCodecs.given
 import mpbuilder.catalog.*
 import mpbuilder.customers.*
 import mpbuilder.design.*
@@ -25,7 +27,7 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
   override def loginStaff(
       email: EmailAddress,
       rawPassword: NonEmptyString
-  ): StaffAuthResult < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, StaffAuthResult] =
     http.call[StaffAuthResult](
       "POST",
       path("auth", "login"),
@@ -33,29 +35,29 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
       json(StaffLoginRequest(email = email, password = rawPassword))
     )
 
-  override def validateStaffSession(token: SessionToken): StaffAuthResult < (Async & Abort[BackofficeError]) =
+  override def validateStaffSession(token: SessionToken): IO[BackofficeError, StaffAuthResult] =
     http.call[StaffAuthResult]("GET", path("auth", "session"), Some(token), None)
 
-  override def logoutStaff(token: SessionToken): Unit < Async =
+  override def logoutStaff(token: SessionToken): UIO[Unit] =
     http.callUnit("POST", path("auth", "logout"), Some(token), None).ignore
 
-  override def getDashboardSummary(token: SessionToken): BackofficeDashboardSummary < (Async & Abort[BackofficeError]) =
+  override def getDashboardSummary(token: SessionToken): IO[BackofficeError, BackofficeDashboardSummary] =
     http.call[BackofficeDashboardSummary]("GET", path("dashboard"), Some(token), None)
 
   override def listOrders(
       token: SessionToken,
       filter: OrderFilter
-  ): List[OrderView] < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, List[OrderView]] =
     http.call[List[OrderView]]("POST", path("orders", "search"), Some(token), json(filter))
 
-  override def getOrder(token: SessionToken, orderId: OrderId): OrderView < (Async & Abort[BackofficeError]) =
+  override def getOrder(token: SessionToken, orderId: OrderId): IO[BackofficeError, OrderView] =
     http.call[OrderView]("GET", path("orders", seg(orderId.value)), Some(token), None)
 
   override def acceptOrder(
       token: SessionToken,
       orderId: OrderId,
       note: Option[NonEmptyString]
-  ): OrderView < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, OrderView] =
     http.call[OrderView](
       "POST",
       path("orders", seg(orderId.value), "accept"),
@@ -67,7 +69,7 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
       token: SessionToken,
       orderId: OrderId,
       reason: NonEmptyString
-  ): OrderView < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, OrderView] =
     http.call[OrderView](
       "POST",
       path("orders", seg(orderId.value), "hold"),
@@ -79,7 +81,7 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
       token: SessionToken,
       orderId: OrderId,
       note: Option[NonEmptyString]
-  ): OrderView < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, OrderView] =
     http.call[OrderView](
       "POST",
       path("orders", seg(orderId.value), "resume"),
@@ -92,7 +94,7 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
       orderId: OrderId,
       target: OrderStatus,
       note: Option[NonEmptyString]
-  ): OrderView < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, OrderView] =
     http.call[OrderView](
       "POST",
       path("orders", seg(orderId.value), "advance"),
@@ -104,7 +106,7 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
       token: SessionToken,
       orderId: OrderId,
       note: Option[NonEmptyString]
-  ): OrderView < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, OrderView] =
     http.call[OrderView](
       "POST",
       path("orders", seg(orderId.value), "payment", "confirm"),
@@ -117,7 +119,7 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
       orderId: OrderId,
       status: PaymentStatus,
       note: Option[NonEmptyString]
-  ): OrderView < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, OrderView] =
     http.call[OrderView](
       "POST",
       path("orders", seg(orderId.value), "payment", "status"),
@@ -125,14 +127,14 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
       json(PaymentStatusRequest(status = status, note = note))
     )
 
-  override def editOrderLine(token: SessionToken, cmd: EditOrderLineCmd): OrderView < (Async & Abort[BackofficeError]) =
+  override def editOrderLine(token: SessionToken, cmd: EditOrderLineCmd): IO[BackofficeError, OrderView] =
     http.call[OrderView]("POST", path("orders", "line-edits"), Some(token), json(cmd))
 
   override def cancelOrder(
       token: SessionToken,
       orderId: OrderId,
       reason: NonEmptyString
-  ): OrderView < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, OrderView] =
     http.call[OrderView](
       "POST",
       path("orders", seg(orderId.value), "cancel"),
@@ -144,21 +146,21 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
       token: SessionToken,
       orderId: OrderId,
       text: NonEmptyString
-  ): OrderView < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, OrderView] =
     http
       .call[OrderView]("POST", path("orders", seg(orderId.value), "notes"), Some(token), json(TextRequest(text = text)))
 
   override def listOrderArtwork(
       token: SessionToken,
       orderId: OrderId
-  ): List[ArtworkSubmissionView] < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, List[ArtworkSubmissionView]] =
     http.call[List[ArtworkSubmissionView]]("GET", path("orders", seg(orderId.value), "artwork"), Some(token), None)
 
   override def approveArtwork(
       token: SessionToken,
       artworkId: ArtworkId,
       overrideFailures: Boolean
-  ): ArtworkSubmissionView < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, ArtworkSubmissionView] =
     http.call[ArtworkSubmissionView](
       "POST",
       path("artwork", seg(artworkId.value), "approve"),
@@ -170,7 +172,7 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
       token: SessionToken,
       artworkId: ArtworkId,
       notes: NonEmptyString
-  ): ArtworkSubmissionView < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, ArtworkSubmissionView] =
     http.call[ArtworkSubmissionView](
       "POST",
       path("artwork", seg(artworkId.value), "request-changes"),
@@ -182,7 +184,7 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
       token: SessionToken,
       artworkId: ArtworkId,
       reason: NonEmptyString
-  ): ArtworkSubmissionView < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, ArtworkSubmissionView] =
     http.call[ArtworkSubmissionView](
       "POST",
       path("artwork", seg(artworkId.value), "reject"),
@@ -195,7 +197,7 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
       purpose: UploadPurpose,
       fileName: NonEmptyString,
       size: ByteSize
-  ): UploadTicket < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, UploadTicket] =
     http
       .call[UploadInstruction]("POST", path("uploads"), Some(token), json(BeginUploadRequest(purpose, fileName, size)))
       .map(StagedUploadCalls.ticketOf(_, size))
@@ -206,8 +208,8 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
       uploadId: UploadId,
       part: PartNumber,
       body: ByteStream
-  ): UploadProgress < (Async & Abort[BackofficeError]) =
-    StagedUploadCalls.collectPart(body).mapAbort(BackofficeError.ArtworkFailure(_)).map { bytes =>
+  ): IO[BackofficeError, UploadProgress] =
+    StagedUploadCalls.collectPart(body).mapError(BackofficeError.ArtworkFailure(_)).flatMap { bytes =>
       http
         .call[UploadReceipt](
           "PUT",
@@ -223,7 +225,7 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
       orderId: OrderId,
       artworkId: ArtworkId,
       payload: StaffArtworkUploadPayload
-  ): ArtworkSubmissionView < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, ArtworkSubmissionView] =
     http.call[ArtworkSubmissionView](
       "POST",
       path("orders", seg(orderId.value), "artwork", seg(artworkId.value), "revisions"),
@@ -237,7 +239,7 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
       lineIndex: Int,
       componentKey: ComponentKey,
       payload: StaffArtworkUploadPayload
-  ): ArtworkSubmissionView < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, ArtworkSubmissionView] =
     http.call[ArtworkSubmissionView](
       "POST",
       path("orders", seg(orderId.value), "artwork"),
@@ -249,7 +251,7 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
       token: SessionToken,
       orderId: OrderId,
       artworkId: ArtworkId
-  ): ArtworkSubmissionView < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, ArtworkSubmissionView] =
     http.call[ArtworkSubmissionView](
       "POST",
       path("orders", seg(orderId.value), "artwork", seg(artworkId.value), "preflight"),
@@ -257,89 +259,89 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
       None
     )
 
-  override def getCatalog(token: SessionToken): ProductCatalog < (Async & Abort[BackofficeError]) =
+  override def getCatalog(token: SessionToken): IO[BackofficeError, ProductCatalog] =
     http.call[ProductCatalog]("GET", path("catalog"), Some(token), None)
 
-  override def getRuleset(token: SessionToken): CompatibilityRuleset < (Async & Abort[BackofficeError]) =
+  override def getRuleset(token: SessionToken): IO[BackofficeError, CompatibilityRuleset] =
     http.call[CompatibilityRuleset]("GET", path("catalog", "ruleset"), Some(token), None)
 
   override def upsertCategory(
       token: SessionToken,
       category: ProductCategory
-  ): ProductCatalog < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, ProductCatalog] =
     http.call[ProductCatalog]("PUT", path("catalog", "categories"), Some(token), json(category))
 
-  override def deleteCategory(token: SessionToken, id: CategoryId): ProductCatalog < (Async & Abort[BackofficeError]) =
+  override def deleteCategory(token: SessionToken, id: CategoryId): IO[BackofficeError, ProductCatalog] =
     http.call[ProductCatalog]("DELETE", path("catalog", "categories", seg(id.value)), Some(token), None)
 
   override def upsertMaterial(
       token: SessionToken,
       material: Material
-  ): ProductCatalog < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, ProductCatalog] =
     http.call[ProductCatalog]("PUT", path("catalog", "materials"), Some(token), json(material))
 
-  override def deleteMaterial(token: SessionToken, id: MaterialId): ProductCatalog < (Async & Abort[BackofficeError]) =
+  override def deleteMaterial(token: SessionToken, id: MaterialId): IO[BackofficeError, ProductCatalog] =
     http.call[ProductCatalog]("DELETE", path("catalog", "materials", seg(id.value)), Some(token), None)
 
-  override def upsertFinish(token: SessionToken, finish: Finish): ProductCatalog < (Async & Abort[BackofficeError]) =
+  override def upsertFinish(token: SessionToken, finish: Finish): IO[BackofficeError, ProductCatalog] =
     http.call[ProductCatalog]("PUT", path("catalog", "finishes"), Some(token), json(finish))
 
-  override def deleteFinish(token: SessionToken, id: FinishId): ProductCatalog < (Async & Abort[BackofficeError]) =
+  override def deleteFinish(token: SessionToken, id: FinishId): IO[BackofficeError, ProductCatalog] =
     http.call[ProductCatalog]("DELETE", path("catalog", "finishes", seg(id.value)), Some(token), None)
 
   override def upsertPrintingMethod(
       token: SessionToken,
       method: PrintingMethod
-  ): ProductCatalog < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, ProductCatalog] =
     http.call[ProductCatalog]("PUT", path("catalog", "printing-methods"), Some(token), json(method))
 
   override def deletePrintingMethod(
       token: SessionToken,
       id: PrintingMethodId
-  ): ProductCatalog < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, ProductCatalog] =
     http.call[ProductCatalog]("DELETE", path("catalog", "printing-methods", seg(id.value)), Some(token), None)
 
   override def upsertShowcaseListing(
       token: SessionToken,
       listing: ShowcaseListing
-  ): ProductCatalog < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, ProductCatalog] =
     http.call[ProductCatalog]("PUT", path("catalog", "showcases"), Some(token), json(listing))
 
   override def deleteShowcaseListing(
       token: SessionToken,
       categoryId: CategoryId
-  ): ProductCatalog < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, ProductCatalog] =
     http.call[ProductCatalog]("DELETE", path("catalog", "showcases", seg(categoryId.value)), Some(token), None)
 
   override def upsertRule(
       token: SessionToken,
       rule: CompatibilityRule
-  ): CompatibilityRuleset < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, CompatibilityRuleset] =
     http.call[CompatibilityRuleset]("PUT", path("catalog", "rules"), Some(token), json(rule))
 
-  override def deleteRule(token: SessionToken, id: RuleId): CompatibilityRuleset < (Async & Abort[BackofficeError]) =
+  override def deleteRule(token: SessionToken, id: RuleId): IO[BackofficeError, CompatibilityRuleset] =
     http.call[CompatibilityRuleset]("DELETE", path("catalog", "rules", seg(id.value)), Some(token), None)
 
-  override def listPricelists(token: SessionToken): List[Pricelist] < (Async & Abort[BackofficeError]) =
+  override def listPricelists(token: SessionToken): IO[BackofficeError, List[Pricelist]] =
     http.call[List[Pricelist]]("GET", path("pricing", "pricelists"), Some(token), None)
 
-  override def savePricelist(token: SessionToken, pricelist: Pricelist): Pricelist < (Async & Abort[BackofficeError]) =
+  override def savePricelist(token: SessionToken, pricelist: Pricelist): IO[BackofficeError, Pricelist] =
     http.call[Pricelist]("PUT", path("pricing", "pricelists"), Some(token), json(pricelist))
 
-  override def listAgreements(token: SessionToken): List[CustomerPriceAgreement] < (Async & Abort[BackofficeError]) =
+  override def listAgreements(token: SessionToken): IO[BackofficeError, List[CustomerPriceAgreement]] =
     http.call[List[CustomerPriceAgreement]]("GET", path("pricing", "agreements"), Some(token), None)
 
   override def saveAgreement(
       token: SessionToken,
       agreement: CustomerPriceAgreement
-  ): CustomerPriceAgreement < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, CustomerPriceAgreement] =
     http.call[CustomerPriceAgreement]("PUT", path("pricing", "agreements"), Some(token), json(agreement))
 
   override def deleteAgreement(
       token: SessionToken,
       target: AgreementTarget,
       currency: Currency
-  ): Unit < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, Unit] =
     http.callUnit(
       "POST",
       path("pricing", "agreements", "delete"),
@@ -347,17 +349,17 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
       json(DeleteAgreementRequest(target = target, currency = currency))
     )
 
-  override def listPromoCodes(token: SessionToken): List[PromoCode] < (Async & Abort[BackofficeError]) =
+  override def listPromoCodes(token: SessionToken): IO[BackofficeError, List[PromoCode]] =
     http.call[List[PromoCode]]("GET", path("pricing", "promo-codes"), Some(token), None)
 
-  override def savePromoCode(token: SessionToken, promo: PromoCode): PromoCode < (Async & Abort[BackofficeError]) =
+  override def savePromoCode(token: SessionToken, promo: PromoCode): IO[BackofficeError, PromoCode] =
     http.call[PromoCode]("PUT", path("pricing", "promo-codes"), Some(token), json(promo))
 
   override def setPromoCodeActive(
       token: SessionToken,
       id: DiscountCodeId,
       active: Boolean
-  ): PromoCode < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, PromoCode] =
     http.call[PromoCode](
       "POST",
       path("pricing", "promo-codes", seg(id.value), "active"),
@@ -365,50 +367,50 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
       json(ActiveRequest(active = active))
     )
 
-  override def deletePromoCode(token: SessionToken, id: DiscountCodeId): Unit < (Async & Abort[BackofficeError]) =
+  override def deletePromoCode(token: SessionToken, id: DiscountCodeId): IO[BackofficeError, Unit] =
     http.callUnit("DELETE", path("pricing", "promo-codes", seg(id.value)), Some(token), None)
 
-  override def listCostSheets(token: SessionToken): List[ProductionCostSheet] < (Async & Abort[BackofficeError]) =
+  override def listCostSheets(token: SessionToken): IO[BackofficeError, List[ProductionCostSheet]] =
     http.call[List[ProductionCostSheet]]("GET", path("pricing", "cost-sheets"), Some(token), None)
 
   override def saveCostSheet(
       token: SessionToken,
       sheet: ProductionCostSheet
-  ): ProductionCostSheet < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, ProductionCostSheet] =
     http.call[ProductionCostSheet]("PUT", path("pricing", "cost-sheets"), Some(token), json(sheet))
 
   override def simulateMargin(
       token: SessionToken,
       cmd: MarginSimulationCmd
-  ): MarginSimulationResult < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, MarginSimulationResult] =
     http.call[MarginSimulationResult]("POST", path("pricing", "margin-simulation"), Some(token), json(cmd))
 
   override def listCustomers(
       token: SessionToken,
       filter: CustomerFilter
-  ): List[CustomerView] < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, List[CustomerView]] =
     http.call[List[CustomerView]]("POST", path("customers", "search"), Some(token), json(filter))
 
   override def getCustomerDetail(
       token: SessionToken,
       id: CustomerId
-  ): CustomerDetailView < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, CustomerDetailView] =
     http.call[CustomerDetailView]("GET", path("customers", seg(id.value)), Some(token), None)
 
   override def registerCustomer(
       token: SessionToken,
       cmd: RegisterCustomerCmd
-  ): CustomerView < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, CustomerView] =
     http.call[CustomerView]("POST", path("customers"), Some(token), json(cmd))
 
-  override def approveCustomer(token: SessionToken, id: CustomerId): CustomerView < (Async & Abort[BackofficeError]) =
+  override def approveCustomer(token: SessionToken, id: CustomerId): IO[BackofficeError, CustomerView] =
     http.call[CustomerView]("POST", path("customers", seg(id.value), "approve"), Some(token), None)
 
   override def suspendCustomer(
       token: SessionToken,
       id: CustomerId,
       reason: NonEmptyString
-  ): CustomerView < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, CustomerView] =
     http.call[CustomerView](
       "POST",
       path("customers", seg(id.value), "suspend"),
@@ -420,7 +422,7 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
       token: SessionToken,
       id: CustomerId,
       reason: NonEmptyString
-  ): CustomerView < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, CustomerView] =
     http.call[CustomerView](
       "POST",
       path("customers", seg(id.value), "deactivate"),
@@ -432,7 +434,7 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
       token: SessionToken,
       id: CustomerId,
       tier: CustomerTier
-  ): CustomerView < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, CustomerView] =
     http
       .call[CustomerView]("POST", path("customers", seg(id.value), "tier"), Some(token), json(TierRequest(tier = tier)))
 
@@ -440,20 +442,20 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
       token: SessionToken,
       id: CustomerId,
       terms: PaymentTerms
-  ): CustomerView < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, CustomerView] =
     http.call[CustomerView]("POST", path("customers", seg(id.value), "payment-terms"), Some(token), json(terms))
 
   override def updateCustomerProfile(
       token: SessionToken,
       cmd: UpdateCustomerProfileCmd
-  ): CustomerView < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, CustomerView] =
     http.call[CustomerView]("PUT", path("customers", "profile"), Some(token), json(cmd))
 
   override def addCustomerNote(
       token: SessionToken,
       id: CustomerId,
       text: NonEmptyString
-  ): CustomerView < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, CustomerView] =
     http.call[CustomerView](
       "POST",
       path("customers", seg(id.value), "notes"),
@@ -461,23 +463,23 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
       json(TextRequest(text = text))
     )
 
-  override def lookupCompany(token: SessionToken, query: String): RegisteredCompany < (Async & Abort[BackofficeError]) =
+  override def lookupCompany(token: SessionToken, query: String): IO[BackofficeError, RegisteredCompany] =
     http.call[RegisteredCompany]("GET", path("company-registry", seg(query)), Some(token), None)
 
-  override def listStaffMembers(token: SessionToken): List[StaffMemberView] < (Async & Abort[BackofficeError]) =
+  override def listStaffMembers(token: SessionToken): IO[BackofficeError, List[StaffMemberView]] =
     http.call[List[StaffMemberView]]("GET", path("staff"), Some(token), None)
 
   override def createStaffMember(
       token: SessionToken,
       cmd: CreateStaffCmd
-  ): StaffMemberView < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, StaffMemberView] =
     http.call[StaffMemberView]("POST", path("staff"), Some(token), json(cmd))
 
   override def updateStaffRoles(
       token: SessionToken,
       employeeId: EmployeeId,
       roles: Set[EmployeeRole]
-  ): StaffMemberView < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, StaffMemberView] =
     http.call[StaffMemberView](
       "PUT",
       path("staff", seg(employeeId.value), "roles"),
@@ -489,7 +491,7 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
       token: SessionToken,
       employeeId: EmployeeId,
       isActive: Boolean
-  ): StaffMemberView < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, StaffMemberView] =
     http.call[StaffMemberView](
       "POST",
       path("staff", seg(employeeId.value), "active"),
@@ -501,7 +503,7 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
       token: SessionToken,
       email: EmailAddress,
       newRawPassword: NonEmptyString
-  ): Unit < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, Unit] =
     http.callUnit(
       "POST",
       path("staff", "password-reset"),
@@ -511,33 +513,33 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
 
   override def getStoreDeliverySettings(
       token: SessionToken
-  ): StoreDeliverySettingsView < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, StoreDeliverySettingsView] =
     http.call[StoreDeliverySettingsView]("GET", path("settings", "delivery"), Some(token), None)
 
   override def upsertPickupLocation(
       token: SessionToken,
       loc: ShopPickupLocation
-  ): List[ShopPickupLocation] < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, List[ShopPickupLocation]] =
     http.call[List[ShopPickupLocation]]("PUT", path("settings", "pickup-locations"), Some(token), json(loc))
 
   override def deletePickupLocation(
       token: SessionToken,
       id: DeliveryOptionId
-  ): List[ShopPickupLocation] < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, List[ShopPickupLocation]] =
     http
       .call[List[ShopPickupLocation]]("DELETE", path("settings", "pickup-locations", seg(id.value)), Some(token), None)
 
   override def upsertCourierOption(
       token: SessionToken,
       opt: CourierServiceOption
-  ): List[CourierServiceOption] < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, List[CourierServiceOption]] =
     http.call[List[CourierServiceOption]]("PUT", path("settings", "couriers"), Some(token), json(opt))
 
   override def deleteCourierOption(
       token: SessionToken,
       currency: Currency,
       id: DeliveryOptionId
-  ): List[CourierServiceOption] < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, List[CourierServiceOption]] =
     http.call[List[CourierServiceOption]](
       "DELETE",
       path("settings", "couriers", seg(currency.toString), seg(id.value)),
@@ -549,7 +551,7 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
       token: SessionToken,
       currency: Currency,
       account: BankAccountConfig
-  ): Map[Currency, BankAccountConfig] < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, Map[Currency, BankAccountConfig]] =
     http.call[Map[Currency, BankAccountConfig]](
       "PUT",
       path("settings", "bank-accounts", seg(currency.toString)),
@@ -561,19 +563,19 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
 
   override def listProductionProfiles(
       token: SessionToken
-  ): List[ProductionProfile] < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, List[ProductionProfile]] =
     http.call[List[ProductionProfile]]("GET", path("production-profiles"), Some(token))
 
   override def listOrderDesignSnapshots(
       token: SessionToken,
       orderId: OrderId
-  ): List[DesignSnapshot] < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, List[DesignSnapshot]] =
     http.call[List[DesignSnapshot]]("GET", path("orders", seg(orderId.value), "design-snapshots"), Some(token))
 
   override def listOrderProductionOutputs(
       token: SessionToken,
       orderId: OrderId
-  ): List[ProductionOutput] < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, List[ProductionOutput]] =
     http.call[List[ProductionOutput]]("GET", path("orders", seg(orderId.value), "production-outputs"), Some(token))
 
   override def generateProductionPdf(
@@ -581,7 +583,7 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
       orderId: OrderId,
       snapshotId: DesignSnapshotId,
       profileId: ProductionProfileId
-  ): ProductionOutput < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, ProductionOutput] =
     http.call[ProductionOutput](
       "POST",
       path("orders", seg(orderId.value), "production-outputs"),
@@ -593,7 +595,7 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
       token: SessionToken,
       outputId: ProductionOutputId,
       role: ProductionFileRole
-  ): (ProductionFile, BlobContent) < (Async & Abort[BackofficeError]) =
+  ): IO[BackofficeError, (ProductionFile, BlobContent)] =
     http.callBytes(BackofficeApi.productionFileDownload(outputId, role), Some(token)).map { resp =>
       val ct   = resp.contentType.flatMap(MediaType(_).toOption).getOrElse(MediaType.Pdf)
       val name = NonEmptyString.unsafe(resp.fileNameOpt.getOrElse(s"${outputId.value}-${role.fileSlug}.pdf"))

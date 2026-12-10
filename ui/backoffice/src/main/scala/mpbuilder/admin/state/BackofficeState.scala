@@ -1,6 +1,7 @@
 package mpbuilder.admin.state
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
 import mpbuilder.artwork.*
 import mpbuilder.backoffice.*
 import mpbuilder.catalog.*
@@ -161,7 +162,7 @@ final class BackofficeState(
     auth.get.flatMap {
       case None            => Abort.fail(CompanyLookupError.RegistryUnavailable("not signed in"))
       case Some(staffAuth) =>
-        client.lookupCompany(staffAuth.session.token, query).mapAbort {
+        ZIOs.get(client.lookupCompany(staffAuth.session.token, query)).mapAbort {
           case BackofficeError.CompanyLookupFailure(err) => err
           case other                                     => CompanyLookupError.RegistryUnavailable(other.message)
         }
@@ -192,7 +193,7 @@ final class BackofficeState(
       res <- (validated match
         case Left(msg) => Kyo.lift(Left(msg): Either[String, StaffAuthResult]): Either[String, StaffAuthResult] < Async
         case Right((em, pw)) =>
-          Abort.run[BackofficeError](client.loginStaff(em, pw)).flatMap {
+          Abort.run[BackofficeError](ZIOs.get(client.loginStaff(em, pw))).flatMap {
             case Result.Success(staffAuth) =>
               for
                 _   <- auth.set(Some(staffAuth))
@@ -213,7 +214,7 @@ final class BackofficeState(
     for
       curr <- auth.get
       _    <- curr match
-        case Some(sa) => client.logoutStaff(sa.session.token)
+        case Some(sa) => ZIOs.get(client.logoutStaff(sa.session.token))
         case None     => Kyo.unit
       _   <- auth.set(None)
       _   <- onSessionPersist(None)
@@ -262,7 +263,7 @@ final class BackofficeState(
 
   def refreshDashboard: Unit < Async =
     for
-      res <- withToken(client.getDashboardSummary)
+      res <- withToken(t => ZIOs.get(client.getDashboardSummary(t)))
       _   <- res match
         case Some(d) => dashboard.set(Some(d))
         case None    => Kyo.unit
@@ -270,7 +271,7 @@ final class BackofficeState(
 
   def refreshOrders: Unit < Async =
     for
-      res <- withToken(tok => client.listOrders(tok, OrderFilter()))
+      res <- withToken(tok => ZIOs.get(client.listOrders(tok, OrderFilter())))
       _   <- res match
         case Some(list) => orders.set(list)
         case None       => Kyo.unit
@@ -278,13 +279,14 @@ final class BackofficeState(
 
   def refreshOrderDetail(orderId: OrderId): Unit < Async =
     for
-      ordOpt   <- withToken(tok => client.getOrder(tok, orderId))
-      artOpt   <- withToken(tok => client.listOrderArtwork(tok, orderId))
-      snapOpt  <- withToken(tok => client.listOrderDesignSnapshots(tok, orderId))
-      outOpt   <- withToken(tok => client.listOrderProductionOutputs(tok, orderId))
+      ordOpt   <- withToken(tok => ZIOs.get(client.getOrder(tok, orderId)))
+      artOpt   <- withToken(tok => ZIOs.get(client.listOrderArtwork(tok, orderId)))
+      snapOpt  <- withToken(tok => ZIOs.get(client.listOrderDesignSnapshots(tok, orderId)))
+      outOpt   <- withToken(tok => ZIOs.get(client.listOrderProductionOutputs(tok, orderId)))
       curProfs <- productionProfiles.get
       _        <-
-        if curProfs.isEmpty then withToken(client.listProductionProfiles).map(_.foreach(p => productionProfiles.set(p)))
+        if curProfs.isEmpty then
+          withToken(t => ZIOs.get(client.listProductionProfiles(t))).map(_.foreach(p => productionProfiles.set(p)))
         else Kyo.unit
       _ <- selectedOrder.set(ordOpt)
       _ <- selectedOrderArtwork.set(artOpt.getOrElse(Nil))
@@ -294,20 +296,20 @@ final class BackofficeState(
 
   def refreshCatalog: Unit < Async =
     for
-      catOpt   <- withToken(client.getCatalog)
-      rulesOpt <- withToken(client.getRuleset)
+      catOpt   <- withToken(t => ZIOs.get(client.getCatalog(t)))
+      rulesOpt <- withToken(t => ZIOs.get(client.getRuleset(t)))
       _        <- catOpt.map(c => catalog.set(Some(c))).getOrElse(Kyo.unit)
       _        <- rulesOpt.map(r => ruleset.set(Some(r))).getOrElse(Kyo.unit)
     yield ()
 
   def refreshPricing: Unit < Async =
     for
-      catOpt  <- withToken(client.getCatalog)
-      plOpt   <- withToken(client.listPricelists)
-      agrOpt  <- withToken(client.listAgreements)
-      prOpt   <- withToken(client.listPromoCodes)
-      csOpt   <- withToken(client.listCostSheets)
-      custOpt <- withToken(tok => client.listCustomers(tok, CustomerFilter()))
+      catOpt  <- withToken(t => ZIOs.get(client.getCatalog(t)))
+      plOpt   <- withToken(t => ZIOs.get(client.listPricelists(t)))
+      agrOpt  <- withToken(t => ZIOs.get(client.listAgreements(t)))
+      prOpt   <- withToken(t => ZIOs.get(client.listPromoCodes(t)))
+      csOpt   <- withToken(t => ZIOs.get(client.listCostSheets(t)))
+      custOpt <- withToken(tok => ZIOs.get(client.listCustomers(tok, CustomerFilter())))
       _       <- catOpt.map(c => catalog.set(Some(c))).getOrElse(Kyo.unit)
       _       <- plOpt.map(pricelists.set).getOrElse(Kyo.unit)
       _       <- agrOpt.map(agreements.set).getOrElse(Kyo.unit)
@@ -318,9 +320,9 @@ final class BackofficeState(
 
   def refreshCustomers: Unit < Async =
     for
-      res    <- withToken(tok => client.listCustomers(tok, CustomerFilter()))
-      agrOpt <- withToken(client.listAgreements)
-      ordOpt <- withToken(tok => client.listOrders(tok, OrderFilter()))
+      res    <- withToken(tok => ZIOs.get(client.listCustomers(tok, CustomerFilter())))
+      agrOpt <- withToken(t => ZIOs.get(client.listAgreements(t)))
+      ordOpt <- withToken(tok => ZIOs.get(client.listOrders(tok, OrderFilter())))
       _      <- res.map(customers.set).getOrElse(Kyo.unit)
       _      <- agrOpt.map(agreements.set).getOrElse(Kyo.unit)
       _      <- ordOpt.map(orders.set).getOrElse(Kyo.unit)
@@ -339,7 +341,7 @@ final class BackofficeState(
 
   def selectCustomer(id: CustomerId): Unit < Async =
     for
-      res <- withToken(tok => client.getCustomerDetail(tok, id))
+      res <- withToken(tok => ZIOs.get(client.getCustomerDetail(tok, id)))
       _   <- res.map(d => selectedCustomer.set(Some(d))).getOrElse(Kyo.unit)
     yield ()
 
@@ -349,11 +351,11 @@ final class BackofficeState(
       _    <-
         if canManage(curr) then
           for
-            sOpt <- withToken(client.listStaffMembers)
+            sOpt <- withToken(t => ZIOs.get(client.listStaffMembers(t)))
             _    <- sOpt.map(staffMembers.set).getOrElse(Kyo.unit)
           yield ()
         else staffMembers.set(Nil)
-      dOpt <- withToken(client.getStoreDeliverySettings)
+      dOpt <- withToken(t => ZIOs.get(client.getStoreDeliverySettings(t)))
       _    <- dOpt.map(d => deliverySettings.set(Some(d))).getOrElse(Kyo.unit)
     yield ()
 
@@ -374,45 +376,48 @@ final class BackofficeState(
 
   def acceptOrder(orderId: OrderId, noteRaw: String = ""): Unit < Async =
     val noteOpt = NonEmptyString(noteRaw.trim).toOption
-    withToken(tok => client.acceptOrder(tok, orderId, noteOpt)).flatMap(applyOrderUpdate)
+    withToken(tok => ZIOs.get(client.acceptOrder(tok, orderId, noteOpt))).flatMap(applyOrderUpdate)
 
   def confirmOrderPayment(orderId: OrderId, noteRaw: String = ""): Unit < Async =
     val noteOpt = NonEmptyString(noteRaw.trim).toOption
-    withToken(tok => client.confirmOrderPayment(tok, orderId, noteOpt)).flatMap(applyOrderUpdate)
+    withToken(tok => ZIOs.get(client.confirmOrderPayment(tok, orderId, noteOpt))).flatMap(applyOrderUpdate)
 
   def markOrderPaymentStatus(orderId: OrderId, status: PaymentStatus, noteRaw: String = ""): Unit < Async =
     val noteOpt = NonEmptyString(noteRaw.trim).toOption
-    withToken(tok => client.markOrderPaymentStatus(tok, orderId, status, noteOpt)).flatMap(applyOrderUpdate)
+    withToken(tok => ZIOs.get(client.markOrderPaymentStatus(tok, orderId, status, noteOpt))).flatMap(applyOrderUpdate)
 
   def editOrderLine(cmd: EditOrderLineCmd): Unit < Async =
-    withToken(tok => client.editOrderLine(tok, cmd)).flatMap(applyOrderUpdate)
+    withToken(tok => ZIOs.get(client.editOrderLine(tok, cmd))).flatMap(applyOrderUpdate)
 
   def putOrderOnHold(orderId: OrderId, reasonRaw: String): Unit < Async =
     NonEmptyString(reasonRaw.trim).toEither match
       case Left(_)       => errorBanner.set(Some("Please enter a reason to put this order on hold."))
-      case Right(reason) => withToken(tok => client.putOrderOnHold(tok, orderId, reason)).flatMap(applyOrderUpdate)
+      case Right(reason) =>
+        withToken(tok => ZIOs.get(client.putOrderOnHold(tok, orderId, reason))).flatMap(applyOrderUpdate)
 
   def resumeOrderFromHold(orderId: OrderId, noteRaw: String = ""): Unit < Async =
     val noteOpt = NonEmptyString(noteRaw.trim).toOption
-    withToken(tok => client.resumeOrderFromHold(tok, orderId, noteOpt)).flatMap(applyOrderUpdate)
+    withToken(tok => ZIOs.get(client.resumeOrderFromHold(tok, orderId, noteOpt))).flatMap(applyOrderUpdate)
 
   def advanceOrderStage(orderId: OrderId, target: OrderStatus, noteRaw: String = ""): Unit < Async =
     val noteOpt = NonEmptyString(noteRaw.trim).toOption
-    withToken(tok => client.advanceOrderStage(tok, orderId, target, noteOpt)).flatMap(applyOrderUpdate)
+    withToken(tok => ZIOs.get(client.advanceOrderStage(tok, orderId, target, noteOpt))).flatMap(applyOrderUpdate)
 
   def cancelOrder(orderId: OrderId, reasonRaw: String): Unit < Async =
     NonEmptyString(reasonRaw.trim).toEither match
       case Left(_)       => errorBanner.set(Some("Please enter a cancellation reason."))
-      case Right(reason) => withToken(tok => client.cancelOrder(tok, orderId, reason)).flatMap(applyOrderUpdate)
+      case Right(reason) =>
+        withToken(tok => ZIOs.get(client.cancelOrder(tok, orderId, reason))).flatMap(applyOrderUpdate)
 
   def addOrderNote(orderId: OrderId, textRaw: String): Unit < Async =
     NonEmptyString(textRaw.trim).toEither match
       case Left(_)     => errorBanner.set(Some("Note text must not be empty."))
-      case Right(text) => withToken(tok => client.addOrderInternalNote(tok, orderId, text)).flatMap(applyOrderUpdate)
+      case Right(text) =>
+        withToken(tok => ZIOs.get(client.addOrderInternalNote(tok, orderId, text))).flatMap(applyOrderUpdate)
 
   def approveArtwork(orderId: OrderId, artworkId: ArtworkId, overrideFailures: Boolean): Unit < Async =
     for
-      res <- withToken(tok => client.approveArtwork(tok, artworkId, overrideFailures))
+      res <- withToken(tok => ZIOs.get(client.approveArtwork(tok, artworkId, overrideFailures)))
       _   <- res match
         case Some(_) =>
           for
@@ -428,7 +433,7 @@ final class BackofficeState(
       case Left(_)      => errorBanner.set(Some("Please describe the required artwork changes."))
       case Right(notes) =>
         for
-          res <- withToken(tok => client.requestArtworkChanges(tok, artworkId, notes))
+          res <- withToken(tok => ZIOs.get(client.requestArtworkChanges(tok, artworkId, notes)))
           _   <- res match
             case Some(_) =>
               for
@@ -444,7 +449,7 @@ final class BackofficeState(
       case Left(_)       => errorBanner.set(Some("Please provide a rejection reason."))
       case Right(reason) =>
         for
-          res <- withToken(tok => client.rejectArtwork(tok, artworkId, reason))
+          res <- withToken(tok => ZIOs.get(client.rejectArtwork(tok, artworkId, reason)))
           _   <- res match
             case Some(_) =>
               for
@@ -456,7 +461,7 @@ final class BackofficeState(
         yield ()
 
   private def staffToken: SessionToken < (Async & Abort[UploadIssue]) =
-    auth.get.map(_.map(_.session.token)).someOrFail(UploadIssue.SignInRequired)
+    auth.get.map(_.map(_.session.token)).someOrAbort(UploadIssue.SignInRequired)
 
   /** Claims a finished staff upload for its slot, then refreshes the order. */
   private def claimStaffUpload(
@@ -477,13 +482,13 @@ final class BackofficeState(
       token   <- staffToken
       orderId <- job.target match
         case StaffArtworkSlot.Revision(orderId, artworkId, trim) =>
-          client
-            .uploadStaffArtworkRevision(token, orderId, artworkId, payload(trim))
+          ZIOs
+            .get(client.uploadStaffArtworkRevision(token, orderId, artworkId, payload(trim)))
             .mapAbort(UploadIssue.fromBackoffice)
             .as(orderId)
         case StaffArtworkSlot.Line(orderId, lineIndex, key, trim) =>
-          client
-            .uploadStaffOrderLineArtwork(token, orderId, lineIndex, key, payload(trim))
+          ZIOs
+            .get(client.uploadStaffOrderLineArtwork(token, orderId, lineIndex, key, payload(trim)))
             .mapAbort(UploadIssue.fromBackoffice)
             .as(orderId)
       _   <- refreshOrderDetail(orderId)
@@ -493,7 +498,7 @@ final class BackofficeState(
 
   def rerunArtworkPreflight(orderId: OrderId, artworkId: ArtworkId): Unit < Async =
     for
-      res <- withToken(tok => client.rerunArtworkPreflight(tok, orderId, artworkId))
+      res <- withToken(tok => ZIOs.get(client.rerunArtworkPreflight(tok, orderId, artworkId)))
       _   <- res match
         case Some(_) =>
           for
@@ -516,7 +521,7 @@ final class BackofficeState(
   ): Unit < Async =
     for
       _   <- generatingProductionFor.set(Some(snapshotId))
-      res <- withToken(tok => client.generateProductionPdf(tok, orderId, snapshotId, profileId))
+      res <- withToken(tok => ZIOs.get(client.generateProductionPdf(tok, orderId, snapshotId, profileId)))
       _   <- generatingProductionFor.set(None)
       _   <- res match
         case Some(_) =>
@@ -529,10 +534,10 @@ final class BackofficeState(
     yield ()
 
   def downloadProductionPdf(outputId: ProductionOutputId, role: ProductionFileRole): Unit < Async =
-    withToken(tok => client.downloadProductionFile(tok, outputId, role)).map {
+    withToken(tok => ZIOs.get(client.downloadProductionFile(tok, outputId, role))).map {
       case None                  => Kyo.unit
       case Some((file, content)) =>
-        Abort.run[BlobError](BlobStorage.collect(content.body)).map {
+        Abort.run[BlobError](ZIOs.get(BlobStorage.collect(content.body))).map {
           case Result.Success(bytes) =>
             onDownloadBytes(file.fileName.value, content.info.contentType.value, bytes)
           case Result.Failure(err) =>
@@ -556,38 +561,38 @@ final class BackofficeState(
         yield ()
 
   def upsertCategory(cat: ProductCategory): Unit < Async =
-    withToken(tok => client.upsertCategory(tok, cat)).flatMap(applyCatalogUpdate(_))
+    withToken(tok => ZIOs.get(client.upsertCategory(tok, cat))).flatMap(applyCatalogUpdate(_))
 
   def deleteCategory(id: CategoryId): Unit < Async =
-    withToken(tok => client.deleteCategory(tok, id)).flatMap(applyCatalogUpdate(_, deleted = true))
+    withToken(tok => ZIOs.get(client.deleteCategory(tok, id))).flatMap(applyCatalogUpdate(_, deleted = true))
 
   def upsertMaterial(m: Material): Unit < Async =
-    withToken(tok => client.upsertMaterial(tok, m)).flatMap(applyCatalogUpdate(_))
+    withToken(tok => ZIOs.get(client.upsertMaterial(tok, m))).flatMap(applyCatalogUpdate(_))
 
   def deleteMaterial(id: MaterialId): Unit < Async =
-    withToken(tok => client.deleteMaterial(tok, id)).flatMap(applyCatalogUpdate(_, deleted = true))
+    withToken(tok => ZIOs.get(client.deleteMaterial(tok, id))).flatMap(applyCatalogUpdate(_, deleted = true))
 
   def upsertFinish(f: Finish): Unit < Async =
-    withToken(tok => client.upsertFinish(tok, f)).flatMap(applyCatalogUpdate(_))
+    withToken(tok => ZIOs.get(client.upsertFinish(tok, f))).flatMap(applyCatalogUpdate(_))
 
   def deleteFinish(id: FinishId): Unit < Async =
-    withToken(tok => client.deleteFinish(tok, id)).flatMap(applyCatalogUpdate(_, deleted = true))
+    withToken(tok => ZIOs.get(client.deleteFinish(tok, id))).flatMap(applyCatalogUpdate(_, deleted = true))
 
   def upsertPrintingMethod(pm: PrintingMethod): Unit < Async =
-    withToken(tok => client.upsertPrintingMethod(tok, pm)).flatMap(applyCatalogUpdate(_))
+    withToken(tok => ZIOs.get(client.upsertPrintingMethod(tok, pm))).flatMap(applyCatalogUpdate(_))
 
   def deletePrintingMethod(id: PrintingMethodId): Unit < Async =
-    withToken(tok => client.deletePrintingMethod(tok, id)).flatMap(applyCatalogUpdate(_, deleted = true))
+    withToken(tok => ZIOs.get(client.deletePrintingMethod(tok, id))).flatMap(applyCatalogUpdate(_, deleted = true))
 
   def upsertShowcaseListing(sl: ShowcaseListing): Unit < Async =
-    withToken(tok => client.upsertShowcaseListing(tok, sl)).flatMap(applyCatalogUpdate(_))
+    withToken(tok => ZIOs.get(client.upsertShowcaseListing(tok, sl))).flatMap(applyCatalogUpdate(_))
 
   def deleteShowcaseListing(catId: CategoryId): Unit < Async =
-    withToken(tok => client.deleteShowcaseListing(tok, catId)).flatMap(applyCatalogUpdate(_, deleted = true))
+    withToken(tok => ZIOs.get(client.deleteShowcaseListing(tok, catId))).flatMap(applyCatalogUpdate(_, deleted = true))
 
   def upsertRule(rule: CompatibilityRule): Unit < Async =
     for
-      res <- withToken(tok => client.upsertRule(tok, rule))
+      res <- withToken(tok => ZIOs.get(client.upsertRule(tok, rule)))
       _   <- res match
         case Some(rs) =>
           for
@@ -601,7 +606,7 @@ final class BackofficeState(
 
   def deleteRule(id: RuleId): Unit < Async =
     for
-      res <- withToken(tok => client.deleteRule(tok, id))
+      res <- withToken(tok => ZIOs.get(client.deleteRule(tok, id)))
       _   <- res match
         case Some(rs) =>
           for
@@ -616,11 +621,11 @@ final class BackofficeState(
   // ── Pricing Mutations & Simulation ─────────────────────────────────────────
 
   def simulateMargin(cmd: MarginSimulationCmd): Option[MarginSimulationResult] < Async =
-    withToken(tok => client.simulateMargin(tok, cmd))
+    withToken(tok => ZIOs.get(client.simulateMargin(tok, cmd)))
 
   def savePromoCode(promo: PromoCode): Unit < Async =
     for
-      res <- withToken(tok => client.savePromoCode(tok, promo))
+      res <- withToken(tok => ZIOs.get(client.savePromoCode(tok, promo)))
       _   <- res match
         case Some(_) =>
           for
@@ -634,7 +639,7 @@ final class BackofficeState(
 
   def togglePromoActive(id: DiscountCodeId, active: Boolean): Unit < Async =
     for
-      res <- withToken(tok => client.setPromoCodeActive(tok, id, active))
+      res <- withToken(tok => ZIOs.get(client.setPromoCodeActive(tok, id, active)))
       _   <- res match
         case Some(_) =>
           for
@@ -648,7 +653,7 @@ final class BackofficeState(
 
   def deletePromoCode(id: DiscountCodeId): Unit < Async =
     for
-      res <- withToken(tok => client.deletePromoCode(tok, id))
+      res <- withToken(tok => ZIOs.get(client.deletePromoCode(tok, id)))
       _   <- res match
         case Some(_) =>
           for
@@ -662,7 +667,7 @@ final class BackofficeState(
 
   def saveAgreement(agr: CustomerPriceAgreement): Unit < Async =
     for
-      res <- withToken(tok => client.saveAgreement(tok, agr))
+      res <- withToken(tok => ZIOs.get(client.saveAgreement(tok, agr)))
       _   <- res match
         case Some(_) =>
           for
@@ -679,13 +684,13 @@ final class BackofficeState(
     */
   def replaceAgreement(previous: Option[(AgreementTarget, Currency)], agr: CustomerPriceAgreement): Boolean < Async =
     for
-      res <- withToken(tok => client.saveAgreement(tok, agr))
+      res <- withToken(tok => ZIOs.get(client.saveAgreement(tok, agr)))
       ok  <- res match
         case Some(_) =>
           val stale = previous.filter((t, c) => t != agr.target || c != agr.currency)
           for
             _ <- stale match
-              case Some((t, c)) => withToken(tok => client.deleteAgreement(tok, t, c)).unit
+              case Some((t, c)) => withToken(tok => ZIOs.get(client.deleteAgreement(tok, t, c))).unit
               case None         => Kyo.unit
             _   <- refreshPricing
             _   <- onDataMutated()
@@ -697,7 +702,7 @@ final class BackofficeState(
 
   def deleteAgreement(target: AgreementTarget, currency: Currency): Unit < Async =
     for
-      res <- withToken(tok => client.deleteAgreement(tok, target, currency))
+      res <- withToken(tok => ZIOs.get(client.deleteAgreement(tok, target, currency)))
       _   <- res match
         case Some(_) =>
           for
@@ -711,7 +716,7 @@ final class BackofficeState(
 
   def savePricelist(pl: Pricelist): Unit < Async =
     for
-      res <- withToken(tok => client.savePricelist(tok, pl))
+      res <- withToken(tok => ZIOs.get(client.savePricelist(tok, pl)))
       _   <- res match
         case Some(_) =>
           for
@@ -725,7 +730,7 @@ final class BackofficeState(
 
   def saveCostSheet(sheet: ProductionCostSheet): Unit < Async =
     for
-      res <- withToken(tok => client.saveCostSheet(tok, sheet))
+      res <- withToken(tok => ZIOs.get(client.saveCostSheet(tok, sheet)))
       _   <- res match
         case Some(_) =>
           for
@@ -764,37 +769,37 @@ final class BackofficeState(
 
   /** Registers a customer and returns its id on success (so the view can open the new record). */
   def registerCustomer(cmd: RegisterCustomerCmd): Option[CustomerId] < Async =
-    withToken(tok => client.registerCustomer(tok, cmd)).flatMap {
+    withToken(tok => ZIOs.get(client.registerCustomer(tok, cmd))).flatMap {
       case Some(c) => afterCustomerMutation(c.id).andThen(Some(c.id))
       case None    => None
     }
 
   def approveCustomer(id: CustomerId): Boolean < Async =
-    customerMutation(id)(tok => client.approveCustomer(tok, id))
+    customerMutation(id)(tok => ZIOs.get(client.approveCustomer(tok, id)))
 
   def suspendCustomer(id: CustomerId, reasonRaw: String): Boolean < Async =
     withReason(reasonRaw, "Please enter a suspension reason.")(reason =>
-      customerMutation(id)(tok => client.suspendCustomer(tok, id, reason))
+      customerMutation(id)(tok => ZIOs.get(client.suspendCustomer(tok, id, reason)))
     )
 
   def deactivateCustomer(id: CustomerId, reasonRaw: String): Boolean < Async =
     withReason(reasonRaw, "Please enter a deactivation reason.")(reason =>
-      customerMutation(id)(tok => client.deactivateCustomer(tok, id, reason))
+      customerMutation(id)(tok => ZIOs.get(client.deactivateCustomer(tok, id, reason)))
     )
 
   def changeCustomerTier(id: CustomerId, tier: CustomerTier): Boolean < Async =
-    customerMutation(id)(tok => client.changeCustomerTier(tok, id, tier))
+    customerMutation(id)(tok => ZIOs.get(client.changeCustomerTier(tok, id, tier)))
 
   def grantCustomerPaymentTerms(id: CustomerId, terms: PaymentTerms): Boolean < Async =
-    customerMutation(id)(tok => client.grantCustomerPaymentTerms(tok, id, terms))
+    customerMutation(id)(tok => ZIOs.get(client.grantCustomerPaymentTerms(tok, id, terms)))
 
   def addCustomerNote(id: CustomerId, textRaw: String): Boolean < Async =
     withReason(textRaw, "Note text must not be empty.")(text =>
-      customerMutation(id)(tok => client.addCustomerNote(tok, id, text))
+      customerMutation(id)(tok => ZIOs.get(client.addCustomerNote(tok, id, text)))
     )
 
   def updateCustomerProfile(cmd: UpdateCustomerProfileCmd): Boolean < Async =
-    customerMutation(cmd.id)(tok => client.updateCustomerProfile(tok, cmd))
+    customerMutation(cmd.id)(tok => ZIOs.get(client.updateCustomerProfile(tok, cmd)))
 
   /** Opens a customer's detail in the Customers screen (e.g. from the dashboard approvals queue). */
   def openCustomer(id: CustomerId): Unit < Async =
@@ -804,7 +809,7 @@ final class BackofficeState(
 
   def createStaffMember(cmd: CreateStaffCmd): Unit < Async =
     for
-      res <- withToken(tok => client.createStaffMember(tok, cmd))
+      res <- withToken(tok => ZIOs.get(client.createStaffMember(tok, cmd)))
       _   <- res match
         case Some(_) =>
           for
@@ -819,7 +824,7 @@ final class BackofficeState(
     if roles.isEmpty then errorBanner.set(Some("A staff member must have at least one role."))
     else
       for
-        res <- withToken(tok => client.updateStaffRoles(tok, id, roles))
+        res <- withToken(tok => ZIOs.get(client.updateStaffRoles(tok, id, roles)))
         _   <- res match
           case Some(_) =>
             for
@@ -832,7 +837,7 @@ final class BackofficeState(
 
   def setStaffActive(id: EmployeeId, active: Boolean): Unit < Async =
     for
-      res <- withToken(tok => client.setStaffActive(tok, id, active))
+      res <- withToken(tok => ZIOs.get(client.setStaffActive(tok, id, active)))
       _   <- res match
         case Some(_) =>
           for
@@ -845,7 +850,7 @@ final class BackofficeState(
 
   def upsertPickupLocation(loc: ShopPickupLocation): Unit < Async =
     for
-      res <- withToken(tok => client.upsertPickupLocation(tok, loc))
+      res <- withToken(tok => ZIOs.get(client.upsertPickupLocation(tok, loc)))
       _   <- res match
         case Some(_) =>
           for
@@ -859,7 +864,7 @@ final class BackofficeState(
 
   def deletePickupLocation(id: DeliveryOptionId): Unit < Async =
     for
-      res <- withToken(tok => client.deletePickupLocation(tok, id))
+      res <- withToken(tok => ZIOs.get(client.deletePickupLocation(tok, id)))
       _   <- res match
         case Some(_) =>
           for
@@ -873,7 +878,7 @@ final class BackofficeState(
 
   def upsertCourierOption(opt: CourierServiceOption): Unit < Async =
     for
-      res <- withToken(tok => client.upsertCourierOption(tok, opt))
+      res <- withToken(tok => ZIOs.get(client.upsertCourierOption(tok, opt)))
       _   <- res match
         case Some(_) =>
           for
@@ -887,7 +892,7 @@ final class BackofficeState(
 
   def deleteCourierOption(currency: Currency, id: DeliveryOptionId): Unit < Async =
     for
-      res <- withToken(tok => client.deleteCourierOption(tok, currency, id))
+      res <- withToken(tok => ZIOs.get(client.deleteCourierOption(tok, currency, id)))
       _   <- res match
         case Some(_) =>
           for
@@ -901,7 +906,7 @@ final class BackofficeState(
 
   def upsertBankAccount(currency: Currency, account: BankAccountConfig): Unit < Async =
     for
-      res <- withToken(tok => client.upsertBankAccount(tok, currency, account))
+      res <- withToken(tok => ZIOs.get(client.upsertBankAccount(tok, currency, account)))
       _   <- res match
         case Some(_) =>
           for
@@ -1033,7 +1038,7 @@ object BackofficeState:
     saved match
       case None        => None
       case Some(token) =>
-        Abort.run[BackofficeError](client.validateStaffSession(token)).map {
+        Abort.run[BackofficeError](ZIOs.get(client.validateStaffSession(token))).map {
           case Result.Success(sa) => Some(sa)
           case _                  => None
         }
