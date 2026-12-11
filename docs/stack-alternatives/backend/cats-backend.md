@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| **Branch** | `cats-backend` (built on `refactor/backend-cats-effect`), based on `develop` @ `75d16fd9` |
+| **Branch** | [`cats-backend`](https://github.com/david-lebl/product-builder/tree/cats-backend) (= [#314](https://github.com/david-lebl/product-builder/pull/314)'s head), based on `develop` @ `75d16fd9` |
 | **Status** | Alternative: complete, all tests green, not merged |
-| **Pull requests** | — (not opened yet) |
-| **Changelog** (on the branch) | `docs/changelog/2026-12-11-backend-to-cats-effect.md` |
+| **Pull requests** | [#314](https://github.com/david-lebl/product-builder/pull/314) (open, not to be merged as is) |
+| **Changelog** (on the branch) | [`docs/changelog/2026-12-11-backend-to-cats-effect.md`](https://github.com/david-lebl/product-builder/blob/cats-backend/docs/changelog/2026-12-11-backend-to-cats-effect.md) |
 | **Library findings** | [analysis/typelevel-ecosystem-findings.md](../../analysis/typelevel-ecosystem-findings.md) (16 entries) |
 
 ## What it is

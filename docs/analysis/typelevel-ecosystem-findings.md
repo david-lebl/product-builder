@@ -36,7 +36,7 @@ isolation, caught by a failing or hanging test, or read in the library sources.
 | 13 | Testcontainers 2.x | **DX** | `PostgreSQLContainer` moved package and artifact; colima still needs `DOCKER_HOST` | Low |
 | 14 | cats-mtl | **DX** | `Raise`/`Handle` capabilities need context-function receivers, which extension methods can't take | Low |
 | 15 | munit | **DX** | Flat test names only; the nested `"group" - { "case" in … }` layout of the other stacks needs a wrapper | Low |
-| 16 | circe + Tapir | **Performance** | Responses are encoded through a `Json` tree, a `String` and a UTF-8 copy; absent `Option`s are printed as `null`. The 66 KB catalog runs at 56 % of kyo-schema's and 28 % of jsoniter-scala's throughput | Medium |
+| 16 | circe + Tapir | **Perf** | Responses are encoded through a `Json` tree, a `String` and a UTF-8 copy; absent `Option`s are printed as `null`. The 66 KB catalog runs at 56 % of kyo-schema's and 28 % of jsoniter-scala's throughput | Medium |
 
 What worked well is listed at the end.
 
@@ -190,7 +190,7 @@ branches (and diff-able test names), `modules/testkit` has `CESpec`, which regis
 
 ---
 
-## 16. circe encoding dominates JSON-heavy responses — **Performance** (measured, JFR)
+## 16. circe encoding dominates JSON-heavy responses — **Perf** (measured, JFR)
 
 The storefront catalog (≈ 66 KB of JSON) answers 14.7 k requests/s on `cats-backend`, against 26.1 k on Kyo
 (kyo-schema) and 52.6 k on ZIO + jsoniter-scala, in the same session
