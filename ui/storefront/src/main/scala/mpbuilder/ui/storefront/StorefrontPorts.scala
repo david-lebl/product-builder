@@ -1,6 +1,7 @@
 package mpbuilder.ui.storefront
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
 import mpbuilder.identity.{OtpChallengeId, OtpCode}
 import mpbuilder.storefront.StorefrontFacade
 import mpbuilder.ui.shared.files.{BlobLinks, UploadTransport}

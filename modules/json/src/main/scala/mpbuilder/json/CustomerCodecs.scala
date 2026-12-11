@@ -1,26 +1,28 @@
 package mpbuilder.json
 
-import kyo.*
+import io.circe.*
+import io.circe.derivation.ConfiguredCodec
 import mpbuilder.customers.*
 import mpbuilder.json.JsonSupport.*
 import mpbuilder.shared.*
 import mpbuilder.json.SharedCodecs.given
 import mpbuilder.json.JsonSupport.given
 
-/** Schemas for the public `customers` model. */
+/** Codecs for the public `customers` model. */
 object CustomerCodecs:
-  given Schema[CustomerStatus]             = Schema.derived
-  given Schema[CompanyProfile]             = Schema.derived
-  given Schema[ContactPerson]              = Schema.derived
-  given Schema[PaymentTerms]               = Schema.derived
-  given Schema[CustomerAuditEntry]         = Schema.derived
-  given Schema[AccountNote]                = Schema.derived
-  given Schema[CustomerView]               = Schema.derived
-  given Schema[CustomerFilter]             = Schema.derived
-  given Schema[RegisterCustomerCmd]        = Schema.derived
-  given Schema[UpdateCustomerProfileCmd]   = Schema.derived
-  given Schema[UpdateCustomerAddressesCmd] = Schema.derived
-  given Schema[CustomerIdentifier]         = Schema.derived
-  given Schema[CustomerError]              = Schema.derived
-  given Schema[RegisteredCompany]          = Schema.derived
-  given Schema[CompanyLookupError]         = Schema.derived
+  given Codec[CustomerStatus]             = ConfiguredCodec.derived
+  given Codec[CompanyProfile]             = ConfiguredCodec.derived
+  given Codec[ContactPerson]              = ConfiguredCodec.derived
+  given Codec[PaymentTerms]               = ConfiguredCodec.derived
+  given Codec[CustomerActor]              = ConfiguredCodec.derived
+  given Codec[CustomerAuditEntry]         = ConfiguredCodec.derived
+  given Codec[AccountNote]                = ConfiguredCodec.derived
+  given Codec[CustomerView]               = ConfiguredCodec.derived
+  given Codec[CustomerFilter]             = ConfiguredCodec.derived
+  given Codec[RegisterCustomerCmd]        = ConfiguredCodec.derived
+  given Codec[UpdateCustomerProfileCmd]   = ConfiguredCodec.derived
+  given Codec[UpdateCustomerAddressesCmd] = ConfiguredCodec.derived
+  given Codec[CustomerIdentifier]         = ConfiguredCodec.derived
+  given Codec[CustomerError]              = ConfiguredCodec.derived
+  given Codec[RegisteredCompany]          = ConfiguredCodec.derived
+  given Codec[CompanyLookupError]         = ConfiguredCodec.derived

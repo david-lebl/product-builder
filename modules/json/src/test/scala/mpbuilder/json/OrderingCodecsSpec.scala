@@ -1,14 +1,17 @@
 package mpbuilder.json
 
-import kyo.*
-import kyo.test.*
+import io.circe.Codec
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
+import mpbuilder.testkit.*
 import mpbuilder.json.JsonSupport.*
 import mpbuilder.json.OrderingCodecs.given
 import mpbuilder.json.SharedCodecs.given
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
 
-class OrderingCodecsSpec extends Test[Any]:
+class OrderingCodecsSpec extends CESpec:
 
   private val line = OrderLine(
     lineId = OrderLineId.unsafe("line-1"),

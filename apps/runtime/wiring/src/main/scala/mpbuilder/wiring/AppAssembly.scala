@@ -1,6 +1,9 @@
 package mpbuilder.wiring
 
-import kyo.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
 import mpbuilder.artwork.{ArtworkService, ArtworkStoragePolicy}
 import mpbuilder.backoffice.{BackofficeFacade, BackofficeFacadeLive}
 import mpbuilder.catalog.CatalogService
@@ -61,7 +64,7 @@ object AppAssembly:
       notificationSender: NotificationSender,
       notificationDispatch: DispatchMode,
       busyPeriods: List[BusyPeriodMultiplier] = Nil
-  )(using Frame): AppServices < Async =
+  ): IO[AppServices] =
     for
       bus           <- EventBus.init
       ids           <- adapters.ids

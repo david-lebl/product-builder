@@ -1,7 +1,10 @@
 package mpbuilder.catalog
 
 import mpbuilder.shared.*
-import kyo.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
 import java.time.Instant
 
 // ── Domain Events ────────────────────────────────────────────────────────────
@@ -15,11 +18,11 @@ final case class CatalogPublished(
 // ── Public Inbound Ports (Module API) ────────────────────────────────────────
 
 trait CatalogService:
-  def getCatalog: ProductCatalog < Async
-  def getCategory(id: CategoryId): ProductCategory < (Async & Abort[CatalogError.CategoryNotFound])
-  def getMaterial(id: MaterialId): Material < (Async & Abort[CatalogError.MaterialNotFound])
-  def getFinish(id: FinishId): Finish < (Async & Abort[CatalogError.FinishNotFound])
-  def getPrintingMethod(id: PrintingMethodId): PrintingMethod < (Async & Abort[CatalogError.PrintingMethodNotFound])
+  def getCatalog: IO[ProductCatalog]
+  def getCategory(id: CategoryId): EitherT[IO, CatalogError.CategoryNotFound, ProductCategory]
+  def getMaterial(id: MaterialId): EitherT[IO, CatalogError.MaterialNotFound, Material]
+  def getFinish(id: FinishId): EitherT[IO, CatalogError.FinishNotFound, Finish]
+  def getPrintingMethod(id: PrintingMethodId): EitherT[IO, CatalogError.PrintingMethodNotFound, PrintingMethod]
 
   /** Returns finishes compatible with the given partial component selection,
     * evaluated through the SAME canonical RuleEngine as full validation (zero drift).
@@ -30,7 +33,7 @@ trait CatalogService:
       materialId: MaterialId,
       printingMethodId: Option[PrintingMethodId],
       alreadySelectedFinishIds: Set[FinishId] = Set.empty
-  ): List[Finish] < (Async & Abort[CatalogError])
+  ): EitherT[IO, CatalogError, List[Finish]]
 
   /** Returns effective numeric parameter upper bounds for parameterized finishes (e.g. scoring max creases),
     * derived from the canonical RuleEngine so the UI never duplicates constraint rules.
@@ -40,21 +43,21 @@ trait CatalogService:
       componentKey: ComponentKey,
       materialId: MaterialId,
       printingMethodId: Option[PrintingMethodId]
-  ): Map[FinishType, BigDecimal] < (Async & Abort[CatalogError])
+  ): EitherT[IO, CatalogError, Map[FinishType, BigDecimal]]
 
-  def configure(cmd: ConfigureProductCmd): ConfigurationResult < (Async & Abort[CatalogError])
+  def configure(cmd: ConfigureProductCmd): EitherT[IO, CatalogError, ConfigurationResult]
 
   // ── Catalog & Ruleset Administration ───────────────────────────────────────
-  def getRuleset: CompatibilityRuleset < Async
-  def upsertCategory(category: ProductCategory): ProductCatalog < (Async & Abort[CatalogError])
-  def deleteCategory(id: CategoryId): ProductCatalog < (Async & Abort[CatalogError])
-  def upsertMaterial(material: Material): ProductCatalog < (Async & Abort[CatalogError])
-  def deleteMaterial(id: MaterialId): ProductCatalog < (Async & Abort[CatalogError])
-  def upsertFinish(finish: Finish): ProductCatalog < (Async & Abort[CatalogError])
-  def deleteFinish(id: FinishId): ProductCatalog < (Async & Abort[CatalogError])
-  def upsertPrintingMethod(method: PrintingMethod): ProductCatalog < (Async & Abort[CatalogError])
-  def deletePrintingMethod(id: PrintingMethodId): ProductCatalog < (Async & Abort[CatalogError])
-  def upsertShowcaseListing(listing: ShowcaseListing): ProductCatalog < (Async & Abort[CatalogError])
-  def deleteShowcaseListing(categoryId: CategoryId): ProductCatalog < (Async & Abort[CatalogError])
-  def upsertRule(rule: CompatibilityRule): CompatibilityRuleset < (Async & Abort[CatalogError])
-  def deleteRule(id: RuleId): CompatibilityRuleset < (Async & Abort[CatalogError])
+  def getRuleset: IO[CompatibilityRuleset]
+  def upsertCategory(category: ProductCategory): EitherT[IO, CatalogError, ProductCatalog]
+  def deleteCategory(id: CategoryId): EitherT[IO, CatalogError, ProductCatalog]
+  def upsertMaterial(material: Material): EitherT[IO, CatalogError, ProductCatalog]
+  def deleteMaterial(id: MaterialId): EitherT[IO, CatalogError, ProductCatalog]
+  def upsertFinish(finish: Finish): EitherT[IO, CatalogError, ProductCatalog]
+  def deleteFinish(id: FinishId): EitherT[IO, CatalogError, ProductCatalog]
+  def upsertPrintingMethod(method: PrintingMethod): EitherT[IO, CatalogError, ProductCatalog]
+  def deletePrintingMethod(id: PrintingMethodId): EitherT[IO, CatalogError, ProductCatalog]
+  def upsertShowcaseListing(listing: ShowcaseListing): EitherT[IO, CatalogError, ProductCatalog]
+  def deleteShowcaseListing(categoryId: CategoryId): EitherT[IO, CatalogError, ProductCatalog]
+  def upsertRule(rule: CompatibilityRule): EitherT[IO, CatalogError, CompatibilityRuleset]
+  def deleteRule(id: RuleId): EitherT[IO, CatalogError, CompatibilityRuleset]

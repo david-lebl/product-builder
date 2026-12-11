@@ -1,9 +1,13 @@
 package mpbuilder.notifications
 package email
 
+import mpbuilder.shared.*
 import mpbuilder.platform.mail.{MailClient, MailMessage, Mailbox}
 import mpbuilder.shared.EmailAddress
-import kyo.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
 
 /** Envelope defaults (sender and optional Reply-To) applied to outbound notification e-mails. */
 final case class EmailEnvelopeConfig(
@@ -17,7 +21,7 @@ final class EmailNotificationSender(
     envelope: EmailEnvelopeConfig = EmailEnvelopeConfig()
 ) extends NotificationSender:
 
-  override def send(notification: OutboundNotification): Unit < (Async & Abort[DeliveryError]) =
+  override def send(notification: OutboundNotification): EitherT[IO, DeliveryError, Unit] =
     (notification.recipient.address, notification.message) match
       case (RecipientAddress.Email(email), RenderedMessage.Email(subject, text, html)) =>
         val msg = MailMessage(
@@ -29,10 +33,10 @@ final class EmailNotificationSender(
           html = html,
           headers = Map("X-Notification-Id" -> notification.id.value)
         )
-        client.send(msg).mapAbort(e => DeliveryError(e.message, e.permanent))
+        client.send(msg).leftMap(e => DeliveryError(e.message, e.permanent))
 
       case (addr, msg) =>
-        Abort.fail(
+        Effects.fail(
           DeliveryError(
             s"EmailNotificationSender cannot deliver recipient channel ${addr.channel} with ${msg.channel} payload",
             permanent = true

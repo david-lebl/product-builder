@@ -1,7 +1,10 @@
 package mpbuilder.app
 package dev
 
-import kyo.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
 import mpbuilder.app.ConfigReaders.given
 import mpbuilder.app.http.HttpConfig
 import mpbuilder.notifications.templates.BrandingSettings
@@ -37,15 +40,15 @@ private[dev] object DevConfigReaders:
     */
   val DefaultStorefrontUrl = "http://localhost:3000/"
 
-  def branding(using Frame): EnvReader[BrandingSettings] = ConfigReaders.branding(Some(DefaultStorefrontUrl))
+  def branding: EnvReader[BrandingSettings] = ConfigReaders.branding(Some(DefaultStorefrontUrl))
 
-  def companyRegistry(using Frame): EnvReader[CompanyRegistryMode] =
+  def companyRegistry: EnvReader[CompanyRegistryMode] =
     EnvReader.oneOf("COMPANY_REGISTRY", "ares")(
       "ares"   -> CompanyRegistryMode.Ares,
       "sample" -> CompanyRegistryMode.Sample
     )
 
-  def mail(using Frame): EnvReader[MailConfig[DevMailMode]] =
+  def mail: EnvReader[MailConfig[DevMailMode]] =
     ConfigReaders.mail(
       "log"  -> EnvReader.succeed(DevMailMode.Log),
       "file" -> EnvReader.withDefault("MAIL_DIR", Paths.get("./data/mail")).map(DevMailMode.File(_)),
@@ -62,7 +65,7 @@ final case class MemoryConfig(
 )
 
 object MemoryConfig:
-  def reader(using Frame): EnvReader[MemoryConfig] =
+  def reader: EnvReader[MemoryConfig] =
     EnvReader.product[MemoryConfig](
       (
         ConfigReaders.http,
@@ -73,9 +76,9 @@ object MemoryConfig:
       )
     )
 
-  def fromEnv(env: Map[String, String])(using Frame): MemoryConfig < Abort[String] = reader.parse(env)
+  def fromEnv(env: Map[String, String]): Either[String, MemoryConfig] = reader.parse(env)
 
-  def load(using Frame): MemoryConfig < (Sync & Abort[String]) = reader.load
+  def load: EitherT[IO, String, MemoryConfig] = reader.load
 
 /** Local PostgreSQL development (`DevPostgresMain`) with demo seeding; defaults match the root `docker-compose.yml`. */
 final case class DevPostgresConfig(
@@ -92,7 +95,7 @@ final case class DevPostgresConfig(
 object DevPostgresConfig:
   val DefaultLocalDbUrl = "postgresql://localhost:5432/printcraft"
 
-  def reader(using Frame): EnvReader[DevPostgresConfig] =
+  def reader: EnvReader[DevPostgresConfig] =
     EnvReader.product[DevPostgresConfig](
       (
         ConfigReaders.http,
@@ -106,6 +109,6 @@ object DevPostgresConfig:
       )
     )
 
-  def fromEnv(env: Map[String, String])(using Frame): DevPostgresConfig < Abort[String] = reader.parse(env)
+  def fromEnv(env: Map[String, String]): Either[String, DevPostgresConfig] = reader.parse(env)
 
-  def load(using Frame): DevPostgresConfig < (Sync & Abort[String]) = reader.load
+  def load: EitherT[IO, String, DevPostgresConfig] = reader.load

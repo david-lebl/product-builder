@@ -8,7 +8,10 @@ import mpbuilder.identity.*
 import mpbuilder.ordering.*
 import mpbuilder.pricing.*
 import mpbuilder.shared.*
-import kyo.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
 
 /** The backoffice BFF implementation over the bounded contexts' public inbound ports, enforcing staff RBAC (see [[BackofficeFacade]]). */
 final class BackofficeFacadeLive(
@@ -33,11 +36,11 @@ final class BackofficeFacadeLive(
   private def authorize(
       token: SessionToken,
       allowedRoles: Set[EmployeeRole]
-  ): Principal.Employee < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, Principal.Employee] =
     for
       session <- identityService
         .validateSession(token)
-        .mapAbort(e => BackofficeError.Unauthenticated(e.message))
+        .leftMap(e => BackofficeError.Unauthenticated(e.message))
       emp <- session.employee.orFail(BackofficeError.NotAnEmployeeSession)
       _   <- Effects
         .failWhen(emp.roles.intersect(allowedRoles).isEmpty)(BackofficeError.Forbidden(allowedRoles, emp.roles))
@@ -48,36 +51,36 @@ final class BackofficeFacadeLive(
   override def loginStaff(
       email: EmailAddress,
       rawPassword: NonEmptyString
-  ): StaffAuthResult < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, StaffAuthResult] =
     for
       session <- identityService
         .loginWithPassword(email, rawPassword)
-        .mapAbort(BackofficeError.IdentityFailure.apply)
+        .leftMap(BackofficeError.IdentityFailure.apply)
       emp <- session.employee match
-        case Some(e) => Kyo.lift(e)
-        case None    => identityService.logout(session.token) *> Abort.fail(BackofficeError.NotAnEmployeeSession)
+        case Some(e) => Effects.pure(e)
+        case None => identityService.logout(session.token).liftE *> Effects.fail(BackofficeError.NotAnEmployeeSession)
     yield StaffAuthResult(session, emp)
 
-  override def validateStaffSession(token: SessionToken): StaffAuthResult < (Async & Abort[BackofficeError]) =
+  override def validateStaffSession(token: SessionToken): EitherT[IO, BackofficeError, StaffAuthResult] =
     for
       session <- identityService
         .validateSession(token)
-        .mapAbort(e => BackofficeError.Unauthenticated(e.message))
+        .leftMap(e => BackofficeError.Unauthenticated(e.message))
       emp <- session.employee.orFail(BackofficeError.NotAnEmployeeSession)
     yield StaffAuthResult(session, emp)
 
-  override def logoutStaff(token: SessionToken): Unit < Async =
+  override def logoutStaff(token: SessionToken): IO[Unit] =
     identityService.logout(token)
 
   // ── 2. Dashboard Summary ───────────────────────────────────────────────────
 
-  override def getDashboardSummary(token: SessionToken): BackofficeDashboardSummary < (Async & Abort[BackofficeError]) =
+  override def getDashboardSummary(token: SessionToken): EitherT[IO, BackofficeError, BackofficeDashboardSummary] =
     for
       _         <- authorize(token, AnyStaffRoles)
-      orders    <- orderService.listOrders(OrderFilter())
-      customers <- customerService.listCustomers(CustomerFilter())
-      promos    <- pricingService.listPromoCodes
-      catalog   <- catalogService.getCatalog
+      orders    <- orderService.listOrders(OrderFilter()).liftE
+      customers <- customerService.listCustomers(CustomerFilter()).liftE
+      promos    <- pricingService.listPromoCodes.liftE
+      catalog   <- catalogService.getCatalog.liftE
     yield
       val pendingCustomers = customers.filter(_.status == CustomerStatus.PendingApproval)
       BackofficeDashboardSummary(
@@ -107,47 +110,47 @@ final class BackofficeFacadeLive(
   override def listOrders(
       token: SessionToken,
       filter: OrderFilter
-  ): List[OrderView] < (Async & Abort[BackofficeError]) =
-    authorize(token, AnyStaffRoles) *> orderService.listOrders(filter)
+  ): EitherT[IO, BackofficeError, List[OrderView]] =
+    authorize(token, AnyStaffRoles) *> orderService.listOrders(filter).liftE
 
-  override def getOrder(token: SessionToken, orderId: OrderId): OrderView < (Async & Abort[BackofficeError]) =
+  override def getOrder(token: SessionToken, orderId: OrderId): EitherT[IO, BackofficeError, OrderView] =
     authorize(token, AnyStaffRoles) *>
-      orderService.getOrder(orderId).mapAbort(BackofficeError.OrderFailure.apply)
+      orderService.getOrder(orderId).leftMap(BackofficeError.OrderFailure.apply)
 
   override def acceptOrder(
       token: SessionToken,
       orderId: OrderId,
       note: Option[NonEmptyString]
-  ): OrderView < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, OrderView] =
     for
       emp <- authorize(token, IntakeRoles)
       res <- orderService
         .acceptOrder(orderId, emp.employeeId, Some(emp.displayName), note.map(_.value))
-        .mapAbort(BackofficeError.OrderFailure.apply)
+        .leftMap(BackofficeError.OrderFailure.apply)
     yield res
 
   override def putOrderOnHold(
       token: SessionToken,
       orderId: OrderId,
       reason: NonEmptyString
-  ): OrderView < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, OrderView] =
     for
       emp <- authorize(token, IntakeRoles)
       res <- orderService
         .putOnHold(orderId, emp.employeeId, Some(emp.displayName), reason)
-        .mapAbort(BackofficeError.OrderFailure.apply)
+        .leftMap(BackofficeError.OrderFailure.apply)
     yield res
 
   override def resumeOrderFromHold(
       token: SessionToken,
       orderId: OrderId,
       note: Option[NonEmptyString]
-  ): OrderView < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, OrderView] =
     for
       emp <- authorize(token, IntakeRoles)
       res <- orderService
         .resumeFromHold(orderId, emp.employeeId, Some(emp.displayName), note.map(_.value))
-        .mapAbort(BackofficeError.OrderFailure.apply)
+        .leftMap(BackofficeError.OrderFailure.apply)
     yield res
 
   override def advanceOrderStage(
@@ -155,24 +158,24 @@ final class BackofficeFacadeLive(
       orderId: OrderId,
       target: OrderStatus,
       note: Option[NonEmptyString]
-  ): OrderView < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, OrderView] =
     for
       emp <- authorize(token, IntakeRoles)
       res <- orderService
         .advanceStage(orderId, target, emp.employeeId, Some(emp.displayName), note.map(_.value))
-        .mapAbort(BackofficeError.OrderFailure.apply)
+        .leftMap(BackofficeError.OrderFailure.apply)
     yield res
 
   override def confirmOrderPayment(
       token: SessionToken,
       orderId: OrderId,
       note: Option[NonEmptyString]
-  ): OrderView < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, OrderView] =
     for
       emp <- authorize(token, IntakeRoles)
       res <- orderService
         .confirmPaymentByStaff(orderId, emp.employeeId, Some(emp.displayName), note.map(_.value))
-        .mapAbort(BackofficeError.OrderFailure.apply)
+        .leftMap(BackofficeError.OrderFailure.apply)
     yield res
 
   override def markOrderPaymentStatus(
@@ -180,47 +183,47 @@ final class BackofficeFacadeLive(
       orderId: OrderId,
       status: PaymentStatus,
       note: Option[NonEmptyString]
-  ): OrderView < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, OrderView] =
     for
       emp <- authorize(token, ManagerAdminRoles)
       res <- orderService
         .markPaymentStatus(orderId, status, emp.employeeId, Some(emp.displayName), note.map(_.value))
-        .mapAbort(BackofficeError.OrderFailure.apply)
+        .leftMap(BackofficeError.OrderFailure.apply)
     yield res
 
   override def editOrderLine(
       token: SessionToken,
       cmd: EditOrderLineCmd
-  ): OrderView < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, OrderView] =
     for
       emp <- authorize(token, IntakeRoles + EmployeeRole.Prepress)
       res <- orderService
         .editOrderLine(cmd, emp.employeeId, Some(emp.displayName))
-        .mapAbort(BackofficeError.OrderFailure.apply)
+        .leftMap(BackofficeError.OrderFailure.apply)
     yield res
 
   override def cancelOrder(
       token: SessionToken,
       orderId: OrderId,
       reason: NonEmptyString
-  ): OrderView < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, OrderView] =
     for
       emp <- authorize(token, IntakeRoles)
       res <- orderService
         .cancelByStaff(orderId, emp.employeeId, Some(emp.displayName), reason)
-        .mapAbort(BackofficeError.OrderFailure.apply)
+        .leftMap(BackofficeError.OrderFailure.apply)
     yield res
 
   override def addOrderInternalNote(
       token: SessionToken,
       orderId: OrderId,
       text: NonEmptyString
-  ): OrderView < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, OrderView] =
     for
       emp <- authorize(token, AnyStaffRoles)
       res <- orderService
         .addInternalNote(orderId, emp.employeeId, Some(emp.displayName), text)
-        .mapAbort(BackofficeError.OrderFailure.apply)
+        .leftMap(BackofficeError.OrderFailure.apply)
     yield res
 
   // ── 4. Artwork Review ──────────────────────────────────────────────────────
@@ -228,45 +231,45 @@ final class BackofficeFacadeLive(
   override def listOrderArtwork(
       token: SessionToken,
       orderId: OrderId
-  ): List[ArtworkSubmissionView] < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, List[ArtworkSubmissionView]] =
     for
       _     <- authorize(token, AnyStaffRoles)
-      order <- orderService.getOrder(orderId).mapAbort(BackofficeError.OrderFailure.apply)
-      byIdx <- Effects.traverse(order.lines.toList.zipWithIndex) { case (_, idx) =>
+      order <- orderService.getOrder(orderId).leftMap(BackofficeError.OrderFailure.apply)
+      byIdx <- order.lines.toList.zipWithIndex.traverse { case (_, idx) =>
         artworkService.listByOwner(ArtworkOwner.OrderLineRef(orderId, idx))
-      }
+      }.liftE
     yield byIdx.flatten
 
   override def approveArtwork(
       token: SessionToken,
       artworkId: ArtworkId,
       overrideFailures: Boolean
-  ): ArtworkSubmissionView < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, ArtworkSubmissionView] =
     for
       emp <- authorize(token, AnyStaffRoles)
       res <- artworkService
         .approve(artworkId, emp.employeeId, overrideFailures)
-        .mapAbort(BackofficeError.ArtworkFailure.apply)
+        .leftMap(BackofficeError.ArtworkFailure.apply)
     yield res
 
   override def requestArtworkChanges(
       token: SessionToken,
       artworkId: ArtworkId,
       notes: NonEmptyString
-  ): ArtworkSubmissionView < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, ArtworkSubmissionView] =
     authorize(token, AnyStaffRoles) *>
-      artworkService.requestChanges(artworkId, notes).mapAbort(BackofficeError.ArtworkFailure.apply)
+      artworkService.requestChanges(artworkId, notes).leftMap(BackofficeError.ArtworkFailure.apply)
 
   override def rejectArtwork(
       token: SessionToken,
       artworkId: ArtworkId,
       reason: NonEmptyString
-  ): ArtworkSubmissionView < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, ArtworkSubmissionView] =
     for
       emp <- authorize(token, AnyStaffRoles)
       res <- artworkService
         .reject(artworkId, emp.employeeId, reason)
-        .mapAbort(BackofficeError.ArtworkFailure.apply)
+        .leftMap(BackofficeError.ArtworkFailure.apply)
     yield res
 
   override def beginUpload(
@@ -274,12 +277,12 @@ final class BackofficeFacadeLive(
       purpose: UploadPurpose,
       fileName: NonEmptyString,
       size: ByteSize
-  ): UploadTicket < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, UploadTicket] =
     for
       emp    <- authorize(token, AnyStaffRoles)
       ticket <- artworkService
         .beginUpload(BeginUploadCmd(UploadOwner.Staff(emp.employeeId), purpose, fileName, size, Uploader.Staff))
-        .mapAbort(BackofficeError.ArtworkFailure.apply)
+        .leftMap(BackofficeError.ArtworkFailure.apply)
     yield ticket
 
   override def receiveUpload(
@@ -287,11 +290,11 @@ final class BackofficeFacadeLive(
       uploadId: UploadId,
       part: PartNumber,
       body: ByteStream
-  ): UploadProgress < (Async & Abort[BackofficeError]) =
-    authorize(token, AnyStaffRoles).map { emp =>
+  ): EitherT[IO, BackofficeError, UploadProgress] =
+    authorize(token, AnyStaffRoles).flatMap { emp =>
       artworkService
         .receiveUpload(uploadId, UploadOwner.Staff(emp.employeeId), part, body)
-        .mapAbort(BackofficeError.ArtworkFailure.apply)
+        .leftMap(BackofficeError.ArtworkFailure.apply)
     }
 
   override def uploadStaffArtworkRevision(
@@ -299,11 +302,11 @@ final class BackofficeFacadeLive(
       orderId: OrderId,
       artworkId: ArtworkId,
       payload: StaffArtworkUploadPayload
-  ): ArtworkSubmissionView < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, ArtworkSubmissionView] =
     for
       emp      <- authorize(token, AnyStaffRoles)
-      order    <- orderService.getOrder(orderId).mapAbort(BackofficeError.OrderFailure.apply)
-      existing <- artworkService.getById(artworkId).mapAbort(BackofficeError.ArtworkFailure.apply)
+      order    <- orderService.getOrder(orderId).leftMap(BackofficeError.OrderFailure.apply)
+      existing <- artworkService.getById(artworkId).leftMap(BackofficeError.ArtworkFailure.apply)
       lineOpt = existing.owner match
         case ArtworkOwner.OrderLineRef(_, idx) => order.lines.lift(idx)
         case _                                 => None
@@ -322,7 +325,7 @@ final class BackofficeFacadeLive(
             UploadOwner.Staff(emp.employeeId)
           )
         )
-        .mapAbort(BackofficeError.ArtworkFailure.apply)
+        .leftMap(BackofficeError.ArtworkFailure.apply)
     yield updated
 
   override def uploadStaffOrderLineArtwork(
@@ -331,16 +334,16 @@ final class BackofficeFacadeLive(
       lineIndex: Int,
       componentKey: ComponentKey,
       payload: StaffArtworkUploadPayload
-  ): ArtworkSubmissionView < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, ArtworkSubmissionView] =
     for
       emp   <- authorize(token, AnyStaffRoles)
-      order <- orderService.getOrder(orderId).mapAbort(BackofficeError.OrderFailure.apply)
+      order <- orderService.getOrder(orderId).leftMap(BackofficeError.OrderFailure.apply)
       line  <- order.lines
         .lift(lineIndex)
         .orFail(
           BackofficeError.OrderFailure(OrderError.OrderLineNotFound(orderId, OrderLineId.unsafe(s"index-$lineIndex")))
         )
-      existingList <- artworkService.listByOwner(ArtworkOwner.OrderLineRef(orderId, lineIndex))
+      existingList <- artworkService.listByOwner(ArtworkOwner.OrderLineRef(orderId, lineIndex)).liftE
       existingOpt = existingList.find(_.componentKey == componentKey)
       res <- existingOpt match
         case Some(existing) if !existing.status.isInstanceOf[ArtworkStatus.OperatorApproved] =>
@@ -351,8 +354,8 @@ final class BackofficeFacadeLive(
           val pageCnt  = payload.pageCount.getOrElse(line.product.expectedArtworkPages(componentKey))
           val req      = preflightRequirementFor(trimSize, pageCnt, Some(line.product.bleed))
           for
-            now <- Effects.now
-            rnd <- Random.nextInt(8999).map(_ + 1000)
+            now <- Effects.now.liftE
+            rnd <- IO(scala.util.Random.nextInt(8999) + 1000).liftE
             artId = ArtworkId.unsafe(s"art-staff-${now.toEpochMilli}-$rnd")
             view <- artworkService
               .upload(
@@ -367,10 +370,10 @@ final class BackofficeFacadeLive(
                   uploadedBy = UploadOwner.Staff(emp.employeeId)
                 )
               )
-              .mapAbort(BackofficeError.ArtworkFailure.apply)
+              .leftMap(BackofficeError.ArtworkFailure.apply)
             _ <- orderService
               .attachArtwork(orderId, lineIndex, componentKey, artId)
-              .mapAbort(BackofficeError.OrderFailure.apply)
+              .leftMap(BackofficeError.OrderFailure.apply)
           yield view
     yield res
 
@@ -378,11 +381,11 @@ final class BackofficeFacadeLive(
       token: SessionToken,
       orderId: OrderId,
       artworkId: ArtworkId
-  ): ArtworkSubmissionView < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, ArtworkSubmissionView] =
     for
       _        <- authorize(token, AnyStaffRoles)
-      order    <- orderService.getOrder(orderId).mapAbort(BackofficeError.OrderFailure.apply)
-      existing <- artworkService.getById(artworkId).mapAbort(BackofficeError.ArtworkFailure.apply)
+      order    <- orderService.getOrder(orderId).leftMap(BackofficeError.OrderFailure.apply)
+      existing <- artworkService.getById(artworkId).leftMap(BackofficeError.ArtworkFailure.apply)
       lineOpt = existing.owner match
         case ArtworkOwner.OrderLineRef(_, idx) => order.lines.lift(idx)
         case _                                 => None
@@ -392,7 +395,7 @@ final class BackofficeFacadeLive(
         .map(_.product.expectedArtworkPages(existing.componentKey))
         .getOrElse(existing.latestRevision.extractedSpecs.pageCount)
       req = preflightRequirementFor(trimSize, pageCnt, lineOpt.map(_.product.bleed))
-      updated <- artworkService.runPreflight(artworkId, req).mapAbort(BackofficeError.ArtworkFailure.apply)
+      updated <- artworkService.runPreflight(artworkId, req).leftMap(BackofficeError.ArtworkFailure.apply)
     yield updated
 
   /** Preflight requirement for an order-line artwork; the bleed is the ordered one (3 mm when the artwork has no line). */
@@ -411,142 +414,142 @@ final class BackofficeFacadeLive(
 
   // ── 5. Catalog Management ──────────────────────────────────────────────────
 
-  override def getCatalog(token: SessionToken): ProductCatalog < (Async & Abort[BackofficeError]) =
-    authorize(token, AnyStaffRoles) *> catalogService.getCatalog
+  override def getCatalog(token: SessionToken): EitherT[IO, BackofficeError, ProductCatalog] =
+    authorize(token, AnyStaffRoles) *> catalogService.getCatalog.liftE
 
-  override def getRuleset(token: SessionToken): CompatibilityRuleset < (Async & Abort[BackofficeError]) =
-    authorize(token, AnyStaffRoles) *> catalogService.getRuleset
+  override def getRuleset(token: SessionToken): EitherT[IO, BackofficeError, CompatibilityRuleset] =
+    authorize(token, AnyStaffRoles) *> catalogService.getRuleset.liftE
 
   override def upsertCategory(
       token: SessionToken,
       category: ProductCategory
-  ): ProductCatalog < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, ProductCatalog] =
     authorize(token, ManagerAdminRoles) *>
-      catalogService.upsertCategory(category).mapAbort(BackofficeError.CatalogFailure.apply)
+      catalogService.upsertCategory(category).leftMap(BackofficeError.CatalogFailure.apply)
 
-  override def deleteCategory(token: SessionToken, id: CategoryId): ProductCatalog < (Async & Abort[BackofficeError]) =
+  override def deleteCategory(token: SessionToken, id: CategoryId): EitherT[IO, BackofficeError, ProductCatalog] =
     authorize(token, ManagerAdminRoles) *>
-      catalogService.deleteCategory(id).mapAbort(BackofficeError.CatalogFailure.apply)
+      catalogService.deleteCategory(id).leftMap(BackofficeError.CatalogFailure.apply)
 
   override def upsertMaterial(
       token: SessionToken,
       material: Material
-  ): ProductCatalog < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, ProductCatalog] =
     authorize(token, ManagerAdminRoles) *>
-      catalogService.upsertMaterial(material).mapAbort(BackofficeError.CatalogFailure.apply)
+      catalogService.upsertMaterial(material).leftMap(BackofficeError.CatalogFailure.apply)
 
-  override def deleteMaterial(token: SessionToken, id: MaterialId): ProductCatalog < (Async & Abort[BackofficeError]) =
+  override def deleteMaterial(token: SessionToken, id: MaterialId): EitherT[IO, BackofficeError, ProductCatalog] =
     authorize(token, ManagerAdminRoles) *>
-      catalogService.deleteMaterial(id).mapAbort(BackofficeError.CatalogFailure.apply)
+      catalogService.deleteMaterial(id).leftMap(BackofficeError.CatalogFailure.apply)
 
-  override def upsertFinish(token: SessionToken, finish: Finish): ProductCatalog < (Async & Abort[BackofficeError]) =
+  override def upsertFinish(token: SessionToken, finish: Finish): EitherT[IO, BackofficeError, ProductCatalog] =
     authorize(token, ManagerAdminRoles) *>
-      catalogService.upsertFinish(finish).mapAbort(BackofficeError.CatalogFailure.apply)
+      catalogService.upsertFinish(finish).leftMap(BackofficeError.CatalogFailure.apply)
 
-  override def deleteFinish(token: SessionToken, id: FinishId): ProductCatalog < (Async & Abort[BackofficeError]) =
+  override def deleteFinish(token: SessionToken, id: FinishId): EitherT[IO, BackofficeError, ProductCatalog] =
     authorize(token, ManagerAdminRoles) *>
-      catalogService.deleteFinish(id).mapAbort(BackofficeError.CatalogFailure.apply)
+      catalogService.deleteFinish(id).leftMap(BackofficeError.CatalogFailure.apply)
 
   override def upsertPrintingMethod(
       token: SessionToken,
       method: PrintingMethod
-  ): ProductCatalog < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, ProductCatalog] =
     authorize(token, ManagerAdminRoles) *>
-      catalogService.upsertPrintingMethod(method).mapAbort(BackofficeError.CatalogFailure.apply)
+      catalogService.upsertPrintingMethod(method).leftMap(BackofficeError.CatalogFailure.apply)
 
   override def deletePrintingMethod(
       token: SessionToken,
       id: PrintingMethodId
-  ): ProductCatalog < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, ProductCatalog] =
     authorize(token, ManagerAdminRoles) *>
-      catalogService.deletePrintingMethod(id).mapAbort(BackofficeError.CatalogFailure.apply)
+      catalogService.deletePrintingMethod(id).leftMap(BackofficeError.CatalogFailure.apply)
 
   override def upsertShowcaseListing(
       token: SessionToken,
       listing: ShowcaseListing
-  ): ProductCatalog < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, ProductCatalog] =
     authorize(token, ManagerAdminRoles) *>
-      catalogService.upsertShowcaseListing(listing).mapAbort(BackofficeError.CatalogFailure.apply)
+      catalogService.upsertShowcaseListing(listing).leftMap(BackofficeError.CatalogFailure.apply)
 
   override def deleteShowcaseListing(
       token: SessionToken,
       categoryId: CategoryId
-  ): ProductCatalog < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, ProductCatalog] =
     authorize(token, ManagerAdminRoles) *>
-      catalogService.deleteShowcaseListing(categoryId).mapAbort(BackofficeError.CatalogFailure.apply)
+      catalogService.deleteShowcaseListing(categoryId).leftMap(BackofficeError.CatalogFailure.apply)
 
   override def upsertRule(
       token: SessionToken,
       rule: CompatibilityRule
-  ): CompatibilityRuleset < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, CompatibilityRuleset] =
     authorize(token, ManagerAdminRoles) *>
-      catalogService.upsertRule(rule).mapAbort(BackofficeError.CatalogFailure.apply)
+      catalogService.upsertRule(rule).leftMap(BackofficeError.CatalogFailure.apply)
 
-  override def deleteRule(token: SessionToken, id: RuleId): CompatibilityRuleset < (Async & Abort[BackofficeError]) =
+  override def deleteRule(token: SessionToken, id: RuleId): EitherT[IO, BackofficeError, CompatibilityRuleset] =
     authorize(token, ManagerAdminRoles) *>
-      catalogService.deleteRule(id).mapAbort(BackofficeError.CatalogFailure.apply)
+      catalogService.deleteRule(id).leftMap(BackofficeError.CatalogFailure.apply)
 
   // ── 6. Pricing, Agreements, Promos & Margin Simulation ─────────────────────
 
-  override def listPricelists(token: SessionToken): List[Pricelist] < (Async & Abort[BackofficeError]) =
-    authorize(token, AnyStaffRoles) *> pricingService.listPricelists
+  override def listPricelists(token: SessionToken): EitherT[IO, BackofficeError, List[Pricelist]] =
+    authorize(token, AnyStaffRoles) *> pricingService.listPricelists.liftE
 
-  override def savePricelist(token: SessionToken, pricelist: Pricelist): Pricelist < (Async & Abort[BackofficeError]) =
+  override def savePricelist(token: SessionToken, pricelist: Pricelist): EitherT[IO, BackofficeError, Pricelist] =
     authorize(token, ManagerAdminRoles) *>
-      pricingService.savePricelist(pricelist).mapAbort(BackofficeError.PricingFailure.apply)
+      pricingService.savePricelist(pricelist).leftMap(BackofficeError.PricingFailure.apply)
 
-  override def listAgreements(token: SessionToken): List[CustomerPriceAgreement] < (Async & Abort[BackofficeError]) =
-    authorize(token, AnyStaffRoles) *> pricingService.listAgreements
+  override def listAgreements(token: SessionToken): EitherT[IO, BackofficeError, List[CustomerPriceAgreement]] =
+    authorize(token, AnyStaffRoles) *> pricingService.listAgreements.liftE
 
   override def saveAgreement(
       token: SessionToken,
       agreement: CustomerPriceAgreement
-  ): CustomerPriceAgreement < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, CustomerPriceAgreement] =
     authorize(token, ManagerAdminRoles) *>
-      pricingService.saveAgreement(agreement).mapAbort(BackofficeError.PricingFailure.apply)
+      pricingService.saveAgreement(agreement).leftMap(BackofficeError.PricingFailure.apply)
 
   override def deleteAgreement(
       token: SessionToken,
       target: AgreementTarget,
       currency: Currency
-  ): Unit < (Async & Abort[BackofficeError]) =
-    authorize(token, ManagerAdminRoles) *> pricingService.deleteAgreement(target, currency)
+  ): EitherT[IO, BackofficeError, Unit] =
+    authorize(token, ManagerAdminRoles) *> pricingService.deleteAgreement(target, currency).liftE
 
-  override def listPromoCodes(token: SessionToken): List[PromoCode] < (Async & Abort[BackofficeError]) =
-    authorize(token, AnyStaffRoles) *> pricingService.listPromoCodes
+  override def listPromoCodes(token: SessionToken): EitherT[IO, BackofficeError, List[PromoCode]] =
+    authorize(token, AnyStaffRoles) *> pricingService.listPromoCodes.liftE
 
-  override def savePromoCode(token: SessionToken, promo: PromoCode): PromoCode < (Async & Abort[BackofficeError]) =
+  override def savePromoCode(token: SessionToken, promo: PromoCode): EitherT[IO, BackofficeError, PromoCode] =
     authorize(token, ManagerAdminRoles) *>
-      pricingService.savePromoCode(promo).mapAbort(BackofficeError.PricingFailure.apply)
+      pricingService.savePromoCode(promo).leftMap(BackofficeError.PricingFailure.apply)
 
   override def setPromoCodeActive(
       token: SessionToken,
       id: DiscountCodeId,
       active: Boolean
-  ): PromoCode < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, PromoCode] =
     authorize(token, ManagerAdminRoles) *>
-      pricingService.setPromoCodeActive(id, active).mapAbort(BackofficeError.PricingFailure.apply)
+      pricingService.setPromoCodeActive(id, active).leftMap(BackofficeError.PricingFailure.apply)
 
-  override def deletePromoCode(token: SessionToken, id: DiscountCodeId): Unit < (Async & Abort[BackofficeError]) =
-    authorize(token, ManagerAdminRoles) *> pricingService.deletePromoCode(id)
+  override def deletePromoCode(token: SessionToken, id: DiscountCodeId): EitherT[IO, BackofficeError, Unit] =
+    authorize(token, ManagerAdminRoles) *> pricingService.deletePromoCode(id).liftE
 
-  override def listCostSheets(token: SessionToken): List[ProductionCostSheet] < (Async & Abort[BackofficeError]) =
-    authorize(token, AnyStaffRoles) *> pricingService.listCostSheets
+  override def listCostSheets(token: SessionToken): EitherT[IO, BackofficeError, List[ProductionCostSheet]] =
+    authorize(token, AnyStaffRoles) *> pricingService.listCostSheets.liftE
 
   override def saveCostSheet(
       token: SessionToken,
       sheet: ProductionCostSheet
-  ): ProductionCostSheet < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, ProductionCostSheet] =
     authorize(token, ManagerAdminRoles) *>
-      pricingService.saveCostSheet(sheet).mapAbort(BackofficeError.PricingFailure.apply)
+      pricingService.saveCostSheet(sheet).leftMap(BackofficeError.PricingFailure.apply)
 
   override def simulateMargin(
       token: SessionToken,
       cmd: MarginSimulationCmd
-  ): MarginSimulationResult < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, MarginSimulationResult] =
     for
       _      <- authorize(token, AnyStaffRoles)
-      cat    <- catalogService.getCategory(cmd.categoryId).mapAbort(BackofficeError.CatalogFailure.apply)
+      cat    <- catalogService.getCategory(cmd.categoryId).leftMap(BackofficeError.CatalogFailure.apply)
       preset <- (cat.presets
         .find(_.id == cmd.presetId))
         .orFail(BackofficeError.PresetNotFound(cmd.categoryId, cmd.presetId))
@@ -565,7 +568,7 @@ final class BackofficeFacadeLive(
         },
         specs = specs
       )
-      cfgRes <- catalogService.configure(cfgCmd).mapAbort(BackofficeError.CatalogFailure.apply)
+      cfgRes <- catalogService.configure(cfgCmd).leftMap(BackofficeError.CatalogFailure.apply)
       subject = toPricingSubject(cfgRes.product, cmd.speed)
       qCmd    = PriceQuoteCmd(
         quoteId = QuoteId.unsafe(s"sim-q-${cmd.presetId.value}"),
@@ -575,8 +578,8 @@ final class BackofficeFacadeLive(
         customerTier = cmd.customerTier,
         promoCode = cmd.promoCode
       )
-      quote  <- pricingService.quote(qCmd).mapAbort(BackofficeError.PricingFailure.apply)
-      margin <- pricingService.analyzeMargin(qCmd).mapAbort(BackofficeError.PricingFailure.apply)
+      quote  <- pricingService.quote(qCmd).leftMap(BackofficeError.PricingFailure.apply)
+      margin <- pricingService.analyzeMargin(qCmd).leftMap(BackofficeError.PricingFailure.apply)
       sheets = subject.components.map(_.sheetsUsed).sum
     yield MarginSimulationResult(quote, margin, sheets)
 
@@ -585,23 +588,23 @@ final class BackofficeFacadeLive(
   override def listCustomers(
       token: SessionToken,
       filter: CustomerFilter
-  ): List[CustomerView] < (Async & Abort[BackofficeError]) =
-    authorize(token, AnyStaffRoles) *> customerService.listCustomers(filter)
+  ): EitherT[IO, BackofficeError, List[CustomerView]] =
+    authorize(token, AnyStaffRoles) *> customerService.listCustomers(filter).liftE
 
   override def getCustomerDetail(
       token: SessionToken,
       id: CustomerId
-  ): CustomerDetailView < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, CustomerDetailView] =
     for
       _          <- authorize(token, AnyStaffRoles)
-      customer   <- customerService.getById(id).mapAbort(BackofficeError.CustomerFailure.apply)
-      orders     <- orderService.listOrdersByCustomer(id)
-      agreements <- pricingService.listAgreements.map(
-        _.filter(_.target == AgreementTarget.SpecificCustomer(id))
-      )
-      artLists <- Effects.traverse(orders) { ord =>
-        Effects
-          .traverse(ord.lines.toList.zipWithIndex) { case (line, idx) =>
+      customer   <- customerService.getById(id).leftMap(BackofficeError.CustomerFailure.apply)
+      orders     <- orderService.listOrdersByCustomer(id).liftE
+      agreements <- pricingService.listAgreements
+        .map(_.filter(_.target == AgreementTarget.SpecificCustomer(id)))
+        .liftE
+      artLists <- orders.traverse { ord =>
+        ord.lines.toList.zipWithIndex
+          .traverse { case (line, idx) =>
             artworkService.listByOwner(ArtworkOwner.OrderLineRef(ord.id, idx)).map { arts =>
               arts.map { art =>
                 CustomerArtworkEntry(
@@ -616,144 +619,144 @@ final class BackofficeFacadeLive(
             }
           }
           .map(_.flatten)
-      }
+      }.liftE
       allArtworks = artLists.flatten.sortBy(_.artwork.createdAt)(using Ordering[java.time.Instant].reverse)
     yield CustomerDetailView(customer, orders, agreements, allArtworks)
 
   override def registerCustomer(
       token: SessionToken,
       cmd: RegisterCustomerCmd
-  ): CustomerView < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, CustomerView] =
     authorize(token, ManagerAdminRoles) *>
-      customerService.register(cmd).mapAbort(BackofficeError.CustomerFailure.apply)
+      customerService.register(cmd).leftMap(BackofficeError.CustomerFailure.apply)
 
-  override def lookupCompany(token: SessionToken, query: String): RegisteredCompany < (Async & Abort[BackofficeError]) =
+  override def lookupCompany(token: SessionToken, query: String): EitherT[IO, BackofficeError, RegisteredCompany] =
     authorize(token, AnyStaffRoles) *>
-      CompanyRegistry.lookupQuery(companyRegistry, query).mapAbort(BackofficeError.CompanyLookupFailure.apply)
+      CompanyRegistry.lookupQuery(companyRegistry, query).leftMap(BackofficeError.CompanyLookupFailure.apply)
 
-  override def approveCustomer(token: SessionToken, id: CustomerId): CustomerView < (Async & Abort[BackofficeError]) =
+  override def approveCustomer(token: SessionToken, id: CustomerId): EitherT[IO, BackofficeError, CustomerView] =
     for
       emp <- authorize(token, ManagerAdminRoles)
       res <- customerService
         .approve(id, CustomerActor.Employee(emp.employeeId, Some(emp.displayName)))
-        .mapAbort(BackofficeError.CustomerFailure.apply)
+        .leftMap(BackofficeError.CustomerFailure.apply)
     yield res
 
   override def suspendCustomer(
       token: SessionToken,
       id: CustomerId,
       reason: NonEmptyString
-  ): CustomerView < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, CustomerView] =
     for
       emp <- authorize(token, ManagerAdminRoles)
       res <- customerService
         .suspend(id, reason, Some(emp.employeeId), Some(emp.displayName))
-        .mapAbort(BackofficeError.CustomerFailure.apply)
+        .leftMap(BackofficeError.CustomerFailure.apply)
     yield res
 
   override def deactivateCustomer(
       token: SessionToken,
       id: CustomerId,
       reason: NonEmptyString
-  ): CustomerView < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, CustomerView] =
     for
       emp <- authorize(token, ManagerAdminRoles)
       res <- customerService
         .deactivate(id, reason, Some(emp.employeeId), Some(emp.displayName))
-        .mapAbort(BackofficeError.CustomerFailure.apply)
+        .leftMap(BackofficeError.CustomerFailure.apply)
     yield res
 
   override def changeCustomerTier(
       token: SessionToken,
       id: CustomerId,
       tier: CustomerTier
-  ): CustomerView < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, CustomerView] =
     for
       emp <- authorize(token, ManagerAdminRoles)
       res <- customerService
         .changeTier(id, tier, CustomerActor.Employee(emp.employeeId, Some(emp.displayName)))
-        .mapAbort(BackofficeError.CustomerFailure.apply)
+        .leftMap(BackofficeError.CustomerFailure.apply)
     yield res
 
   override def grantCustomerPaymentTerms(
       token: SessionToken,
       id: CustomerId,
       terms: PaymentTerms
-  ): CustomerView < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, CustomerView] =
     for
       emp <- authorize(token, ManagerAdminRoles)
       res <- customerService
         .grantPaymentTerms(id, terms, CustomerActor.Employee(emp.employeeId, Some(emp.displayName)))
-        .mapAbort(BackofficeError.CustomerFailure.apply)
+        .leftMap(BackofficeError.CustomerFailure.apply)
     yield res
 
   override def updateCustomerProfile(
       token: SessionToken,
       cmd: UpdateCustomerProfileCmd
-  ): CustomerView < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, CustomerView] =
     for
       emp <- authorize(token, ManagerAdminRoles)
       res <- customerService
         .updateProfile(cmd.copy(actor = CustomerActor.Employee(emp.employeeId, Some(emp.displayName))))
-        .mapAbort(BackofficeError.CustomerFailure.apply)
+        .leftMap(BackofficeError.CustomerFailure.apply)
     yield res
 
   override def addCustomerNote(
       token: SessionToken,
       id: CustomerId,
       text: NonEmptyString
-  ): CustomerView < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, CustomerView] =
     for
       emp <- authorize(token, AnyStaffRoles)
       res <- customerService
         .addNote(id, text, Some(emp.employeeId), Some(emp.displayName))
-        .mapAbort(BackofficeError.CustomerFailure.apply)
+        .leftMap(BackofficeError.CustomerFailure.apply)
     yield res
 
   // ── 8. Staff Directory & Store Delivery / Bank Settings ────────────────────
 
-  override def listStaffMembers(token: SessionToken): List[StaffMemberView] < (Async & Abort[BackofficeError]) =
-    authorize(token, ManagerAdminRoles) *> identityService.listStaffMembers
+  override def listStaffMembers(token: SessionToken): EitherT[IO, BackofficeError, List[StaffMemberView]] =
+    authorize(token, ManagerAdminRoles) *> identityService.listStaffMembers.liftE
 
   override def createStaffMember(
       token: SessionToken,
       cmd: CreateStaffCmd
-  ): StaffMemberView < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, StaffMemberView] =
     authorize(token, AdminOnlyRoles) *>
-      identityService.createStaffMember(cmd).mapAbort(BackofficeError.IdentityFailure.apply)
+      identityService.createStaffMember(cmd).leftMap(BackofficeError.IdentityFailure.apply)
 
   override def updateStaffRoles(
       token: SessionToken,
       employeeId: EmployeeId,
       roles: Set[EmployeeRole]
-  ): StaffMemberView < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, StaffMemberView] =
     authorize(token, AdminOnlyRoles) *>
-      identityService.updateStaffRoles(employeeId, roles).mapAbort(BackofficeError.IdentityFailure.apply)
+      identityService.updateStaffRoles(employeeId, roles).leftMap(BackofficeError.IdentityFailure.apply)
 
   override def setStaffActive(
       token: SessionToken,
       employeeId: EmployeeId,
       isActive: Boolean
-  ): StaffMemberView < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, StaffMemberView] =
     authorize(token, AdminOnlyRoles) *>
-      identityService.setStaffActive(employeeId, isActive).mapAbort(BackofficeError.IdentityFailure.apply)
+      identityService.setStaffActive(employeeId, isActive).leftMap(BackofficeError.IdentityFailure.apply)
 
   override def resetStaffPassword(
       token: SessionToken,
       email: EmailAddress,
       newRawPassword: NonEmptyString
-  ): Unit < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, Unit] =
     authorize(token, AdminOnlyRoles) *>
-      identityService.resetPassword(email, newRawPassword).mapAbort(BackofficeError.IdentityFailure.apply)
+      identityService.resetPassword(email, newRawPassword).leftMap(BackofficeError.IdentityFailure.apply)
 
   override def getStoreDeliverySettings(
       token: SessionToken
-  ): StoreDeliverySettingsView < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, StoreDeliverySettingsView] =
     for
       _        <- authorize(token, AnyStaffRoles)
-      pickups  <- checkoutOptionsService.listAllPickupLocations
-      couriers <- checkoutOptionsService.listAllCourierOptions
-      banks    <- checkoutOptionsService.listBankAccounts
+      pickups  <- checkoutOptionsService.listAllPickupLocations.liftE
+      couriers <- checkoutOptionsService.listAllCourierOptions.liftE
+      banks    <- checkoutOptionsService.listBankAccounts.liftE
     yield StoreDeliverySettingsView(
       pickupLocations = pickups,
       couriersByCurrency = couriers.groupBy(_.currency),
@@ -763,82 +766,82 @@ final class BackofficeFacadeLive(
   override def upsertPickupLocation(
       token: SessionToken,
       loc: ShopPickupLocation
-  ): List[ShopPickupLocation] < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, List[ShopPickupLocation]] =
     authorize(token, ManagerAdminRoles) *>
-      checkoutOptionsService.upsertPickupLocation(loc) *>
-      checkoutOptionsService.listAllPickupLocations
+      checkoutOptionsService.upsertPickupLocation(loc).liftE *>
+      checkoutOptionsService.listAllPickupLocations.liftE
 
   override def deletePickupLocation(
       token: SessionToken,
       id: DeliveryOptionId
-  ): List[ShopPickupLocation] < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, List[ShopPickupLocation]] =
     authorize(token, ManagerAdminRoles) *>
-      checkoutOptionsService.deletePickupLocation(id) *>
-      checkoutOptionsService.listAllPickupLocations
+      checkoutOptionsService.deletePickupLocation(id).liftE *>
+      checkoutOptionsService.listAllPickupLocations.liftE
 
   override def upsertCourierOption(
       token: SessionToken,
       opt: CourierServiceOption
-  ): List[CourierServiceOption] < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, List[CourierServiceOption]] =
     authorize(token, ManagerAdminRoles) *>
-      checkoutOptionsService.upsertCourierOption(opt) *>
-      checkoutOptionsService.listAllCourierOptions.map(_.filter(_.currency == opt.currency))
+      checkoutOptionsService.upsertCourierOption(opt).liftE *>
+      checkoutOptionsService.listAllCourierOptions.map(_.filter(_.currency == opt.currency)).liftE
 
   override def deleteCourierOption(
       token: SessionToken,
       currency: Currency,
       id: DeliveryOptionId
-  ): List[CourierServiceOption] < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, List[CourierServiceOption]] =
     authorize(token, ManagerAdminRoles) *>
-      checkoutOptionsService.deleteCourierOption(id, currency) *>
-      checkoutOptionsService.listAllCourierOptions.map(_.filter(_.currency == currency))
+      checkoutOptionsService.deleteCourierOption(id, currency).liftE *>
+      checkoutOptionsService.listAllCourierOptions.map(_.filter(_.currency == currency)).liftE
 
   override def upsertBankAccount(
       token: SessionToken,
       currency: Currency,
       account: BankAccountConfig
-  ): Map[Currency, BankAccountConfig] < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, Map[Currency, BankAccountConfig]] =
     authorize(token, ManagerAdminRoles) *>
-      checkoutOptionsService.upsertBankAccount(currency, account) *>
-      checkoutOptionsService.listBankAccounts
+      checkoutOptionsService.upsertBankAccount(currency, account).liftE *>
+      checkoutOptionsService.listBankAccounts.liftE
 
   // ── 4b. Manufacturing PDFs (Backoffice-Only) ───────────────────────────────
 
   override def listProductionProfiles(
       token: SessionToken
-  ): List[ProductionProfile] < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, List[ProductionProfile]] =
     authorize(token, AnyStaffRoles).as(productionService.listProfiles)
 
   override def listOrderDesignSnapshots(
       token: SessionToken,
       orderId: OrderId
-  ): List[DesignSnapshot] < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, List[DesignSnapshot]] =
     authorize(token, AnyStaffRoles) *>
-      orderService.getOrder(orderId).mapAbort(BackofficeError.OrderFailure.apply) *>
-      designService.listSnapshotsByOrder(orderId)
+      orderService.getOrder(orderId).leftMap(BackofficeError.OrderFailure.apply) *>
+      designService.listSnapshotsByOrder(orderId).liftE
 
   override def listOrderProductionOutputs(
       token: SessionToken,
       orderId: OrderId
-  ): List[ProductionOutput] < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, List[ProductionOutput]] =
     authorize(token, AnyStaffRoles) *>
-      orderService.getOrder(orderId).mapAbort(BackofficeError.OrderFailure.apply) *>
-      productionService.listByOrder(orderId)
+      orderService.getOrder(orderId).leftMap(BackofficeError.OrderFailure.apply) *>
+      productionService.listByOrder(orderId).liftE
 
   override def generateProductionPdf(
       token: SessionToken,
       orderId: OrderId,
       snapshotId: DesignSnapshotId,
       profileId: ProductionProfileId
-  ): ProductionOutput < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, ProductionOutput] =
     for
       emp   <- authorize(token, AnyStaffRoles)
-      order <- orderService.getOrder(orderId).mapAbort(BackofficeError.OrderFailure.apply)
-      snap  <- designService.getSnapshot(snapshotId).mapAbort(BackofficeError.DesignFailure.apply)
+      order <- orderService.getOrder(orderId).leftMap(BackofficeError.OrderFailure.apply)
+      snap  <- designService.getSnapshot(snapshotId).leftMap(BackofficeError.DesignFailure.apply)
       _     <- Effects.failUnless(snap.orderId == order.id)(
         BackofficeError.DesignFailure(DesignError.SnapshotNotFound(snapshotId))
       )
-      outId <- idSequence.next.map(n => ProductionOutputId.unsafe(s"pout-$n"))
+      outId <- idSequence.next.map(n => ProductionOutputId.unsafe(s"pout-$n")).liftE
       hasWhite = order.lines
         .lift(snap.lineIndex)
         .exists(
@@ -860,16 +863,16 @@ final class BackofficeFacadeLive(
             includeWhiteUnderprint = hasWhite
           )
         )
-        .mapAbort(BackofficeError.DesignFailure.apply)
+        .leftMap(BackofficeError.DesignFailure.apply)
     yield output
 
   override def downloadProductionFile(
       token: SessionToken,
       outputId: ProductionOutputId,
       role: ProductionFileRole
-  ): (ProductionFile, BlobContent) < (Async & Abort[BackofficeError]) =
+  ): EitherT[IO, BackofficeError, (ProductionFile, BlobContent)] =
     authorize(token, AnyStaffRoles) *>
-      productionService.openFile(outputId, role).mapAbort(BackofficeError.DesignFailure.apply)
+      productionService.openFile(outputId, role).leftMap(BackofficeError.DesignFailure.apply)
 
   // ── Internal pure translator for Margin Simulation ─────────────────────────
 

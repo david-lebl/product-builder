@@ -3,7 +3,10 @@ package mpbuilder.ordering.demo
 import mpbuilder.ordering.*
 import mpbuilder.ordering.core.Order
 import mpbuilder.shared.*
-import kyo.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
 
 /** The 4 demo orders seeded into every demo runtime (their artworks: `artwork.demo.SampleArtworks`). */
 object SampleSeedOrders:

@@ -2,7 +2,10 @@ package mpbuilder.notifications.templates
 
 import mpbuilder.notifications.*
 import mpbuilder.shared.*
-import kyo.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
 
 /** Store branding used when rendering e-mail templates. `storefrontUrl` (the storefront's public base URL) turns
   * on the links to the customer's order; without it mails carry no links.
@@ -24,10 +27,10 @@ final class EmailNotificationRenderer(branding: BrandingSettings = BrandingSetti
   override def render(
       content: NotificationContent,
       recipient: Recipient
-  ): RenderedMessage < (Async & Abort[NotificationError]) =
+  ): EitherT[IO, NotificationError, RenderedMessage] =
     if recipient.channel != NotificationChannel.Email then
-      Abort.fail(NotificationError.UnsupportedChannel(recipient.channel))
-    else EmailTemplates.render(content, recipient, branding)
+      Effects.fail(NotificationError.UnsupportedChannel(recipient.channel))
+    else Effects.pure(EmailTemplates.render(content, recipient, branding))
 
 /** Customer e-mail templates in English and Czech.
   *

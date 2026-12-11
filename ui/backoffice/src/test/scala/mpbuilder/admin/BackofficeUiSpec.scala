@@ -1,6 +1,8 @@
 package mpbuilder.admin
 
 import kyo.*
+import mpbuilder.ui.shared.Cats
+import mpbuilder.ui.shared.KyoOps.*
 import mpbuilder.admin.i18n.AdminTranslations
 import mpbuilder.admin.state.{AdminRoute, BackofficeState, StaffArtworkSlot}
 import mpbuilder.ui.shared.files.{BrowserPickedFile, UploadIssue, UploadState}
@@ -12,6 +14,7 @@ import mpbuilder.identity.memory.InMemoryOtpInbox
 import mpbuilder.ordering.*
 import mpbuilder.sample.SampleShowcaseRuntime
 import mpbuilder.shared.*
+import mpbuilder.shared.ByteSize
 import mpbuilder.storefront.StorefrontFacade
 import mpbuilder.ui.kit.i18n.AppI18n
 import kyo.test.*
@@ -21,7 +24,7 @@ class BackofficeUiSpec extends Test[Any]:
   private def withSharedClients[A](
       f: (StorefrontFacade, BackofficeFacade) => A < (Abort[Any] & Async & Scope)
   ): A < (Abort[Any] & Async & Scope) =
-    SampleShowcaseRuntime.make().map { rt =>
+    Cats.get(SampleShowcaseRuntime.make()).map { rt =>
       f(rt.storefront, rt.backoffice)
     }
 
@@ -542,7 +545,7 @@ class BackofficeUiSpec extends Test[Any]:
           // 5. Server-side session revocation during an active session signs out and clears storage
           relogin   <- I18n.let(i18n.handle)(stale.login("admin@printshop.cz", "staff1234"))
           activeTok <- storedRef.get
-          _         <- activeTok.fold(Kyo.unit: Unit < Async)(boClient.logoutStaff)
+          _         <- activeTok.fold(Kyo.unit: Unit < Async)(tok => Cats.get(boClient.logoutStaff(tok)))
           _         <- stale.refreshOrders
           revAuth   <- stale.auth.get
           revStored <- storedRef.get
@@ -563,7 +566,7 @@ class BackofficeUiSpec extends Test[Any]:
     }
 
     "Design Studio orders enqueue manufacturing PDFs in the background and support multi-RIP generation/download in EN & CS" in {
-      SampleShowcaseRuntime.make().flatMap { rt =>
+      Cats.get(SampleShowcaseRuntime.make()).flatMap { rt =>
         val sfClient = rt.storefront
         val boClient = rt.backoffice
         import mpbuilder.artwork.{ColorSpace, FileUpload, PartNumber, UploadPurpose}
@@ -645,36 +648,42 @@ class BackofficeUiSpec extends Test[Any]:
         )
 
         for
-          guest  <- sfClient.startSession
-          _      <- sfClient.createDesign(guest.token, designId, "Studio Sticker", stickerDoc).orPanic
-          ticket <- sfClient
-            .beginUpload(
-              guest.token,
-              UploadPurpose.Original,
-              NonEmptyString.unsafe("preview.png"),
-              ByteSize.fromBytes(pngBytes.length.toLong)
-            )
-            .orPanic
-          _ <- sfClient
-            .receiveUpload(guest.token, ticket.id, PartNumber.First, BlobStorage.streamOf(pngBytes))
-            .orPanic
-          draftArt <- sfClient
-            .uploadDraftArtwork(
-              guest.token,
-              ComponentKey.Main,
-              Dimension2D(PositiveMm.unsafe(80), PositiveMm.unsafe(80)),
-              None,
-              ArtworkUploadPayload(
-                file = FileUpload(ticket.id, None),
-                resolutionDpi = 300,
-                bleedMm = 2,
-                colorSpace = ColorSpace.RGB,
-                pageCount = Some(1),
-                designId = Some(designId)
+          guest  <- Cats.get(sfClient.startSession)
+          _      <- Cats.get(sfClient.createDesign(guest.token, designId, "Studio Sticker", stickerDoc)).orPanic
+          ticket <- Cats.get(
+            sfClient
+              .beginUpload(
+                guest.token,
+                UploadPurpose.Original,
+                NonEmptyString.unsafe("preview.png"),
+                ByteSize.fromBytes(pngBytes.length.toLong)
               )
-            )
-            .orPanic
-          cat <- sfClient.getCatalog
+              .valueOrF(e => cats.effect.IO.raiseError(new RuntimeException(e.toString)))
+          )
+          _ <- Cats.get(
+            sfClient
+              .receiveUpload(guest.token, ticket.id, PartNumber.First, BlobStorage.streamOf(pngBytes))
+              .valueOrF(e => cats.effect.IO.raiseError(new RuntimeException(e.toString)))
+          )
+          draftArt <- Cats.get(
+            sfClient
+              .uploadDraftArtwork(
+                guest.token,
+                ComponentKey.Main,
+                Dimension2D(PositiveMm.unsafe(80), PositiveMm.unsafe(80)),
+                None,
+                ArtworkUploadPayload(
+                  file = FileUpload(ticket.id, None),
+                  resolutionDpi = 300,
+                  bleedMm = 2,
+                  colorSpace = ColorSpace.RGB,
+                  pageCount = Some(1),
+                  designId = Some(designId)
+                )
+              )
+              .valueOrF(e => cats.effect.IO.raiseError(new RuntimeException(e.toString)))
+          )
+          cat <- Cats.get(sfClient.getCatalog)
           stkCat = cat.categories.values.find(_.id.value == "cat-stickers").get
           preset = stkCat.presets.head
           item   = QuickOrderItem(
@@ -692,30 +701,34 @@ class BackofficeUiSpec extends Test[Any]:
             artworkIds = Map(ComponentKey.Main -> draftArt.id),
             productionNote = None
           )
-          opts <- sfClient.getCheckoutOptions(guest.token, CheckoutSource.QuickSingleLine(item), Currency.CZK).orPanic
-          pickup = opts.deliveryOptions.find(_.isPickup).get.id
-          conf <- sfClient
-            .submitCheckout(
-              guest.token,
-              SubmitCheckoutCmd(
-                source = CheckoutSource.QuickSingleLine(item),
-                customer = OrderCustomerSnapshot(
-                  customerId = None,
-                  segment = CustomerSegment.Individual,
-                  fullName = NonEmptyString.unsafe("Guest Designer"),
-                  email = EmailAddress.unsafe("guest@example.com")
-                ),
-                billingAddress = Address(
-                  NonEmptyString.unsafe("Main 1"),
-                  NonEmptyString.unsafe("Prague"),
-                  NonEmptyString.unsafe("11000"),
-                  NonEmptyString.unsafe("CZ")
-                ),
-                deliveryChoice = DeliveryOptionChoice.ShopPickup(pickup),
-                paymentMethod = PaymentMethod.BankTransferQR
-              )
-            )
+          opts <- Cats
+            .get(sfClient.getCheckoutOptions(guest.token, CheckoutSource.QuickSingleLine(item), Currency.CZK))
             .orPanic
+          pickup = opts.deliveryOptions.find(_.isPickup).get.id
+          conf <- Cats.get(
+            sfClient
+              .submitCheckout(
+                guest.token,
+                SubmitCheckoutCmd(
+                  source = CheckoutSource.QuickSingleLine(item),
+                  customer = OrderCustomerSnapshot(
+                    customerId = None,
+                    segment = CustomerSegment.Individual,
+                    fullName = NonEmptyString.unsafe("Guest Designer"),
+                    email = EmailAddress.unsafe("guest@example.com")
+                  ),
+                  billingAddress = Address(
+                    NonEmptyString.unsafe("Main 1"),
+                    NonEmptyString.unsafe("Prague"),
+                    NonEmptyString.unsafe("11000"),
+                    NonEmptyString.unsafe("CZ")
+                  ),
+                  deliveryChoice = DeliveryOptionChoice.ShopPickup(pickup),
+                  paymentMethod = PaymentMethod.BankTransferQR
+                )
+              )
+              .valueOrF(e => cats.effect.IO.raiseError(new RuntimeException(e.toString)))
+          )
 
           // Open in Backoffice UI: verify checkout enqueued RasterLink PDF (Queued + Refresh button),
           // run background worker -> Ready, then generate GoSign Split & download!
@@ -732,7 +745,7 @@ class BackofficeUiSpec extends Test[Any]:
           outsQueued  <- state.selectedOrderProductionOutputs.get
           enQueuedUi  <- mpbuilder.admin.views.OrderDetailView.render(state)
           enQueuedHtm <- renderHtml(enQueuedUi, i18n)
-          bgReport    <- rt.production.processQueued()
+          bgReport    <- Cats.get(rt.production.processQueued())
           _           <- I18n.let(i18n.handle)(state.refreshOrderDetail(conf.order.id))
           outs1       <- state.selectedOrderProductionOutputs.get
           enUi        <- mpbuilder.admin.views.OrderDetailView.render(state)

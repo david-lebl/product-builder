@@ -1,6 +1,7 @@
 package mpbuilder.ui.configurator
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
 import kyo.UI.*
 import kyo.Style.*
 import mpbuilder.artwork.*

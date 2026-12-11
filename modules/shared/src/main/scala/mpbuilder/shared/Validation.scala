@@ -1,7 +1,5 @@
 package mpbuilder.shared
 
-import kyo.*
-
 /** Non-empty, immutable sequence (accumulated validation errors, product components, workflow steps, …).
   *
   * A full `immutable.Seq`; operations that cannot empty it (`map`, `:+`, `+:`, `updated`, [[concat]]) keep the
@@ -24,7 +22,6 @@ final class NonEmptyChunk[+A] private (private val underlying: Vector[A]) extend
   override def zipWithIndex: NonEmptyChunk[(A @scala.annotation.unchecked.uncheckedVariance, Int)] =
     new NonEmptyChunk(underlying.zipWithIndex)
   def concat[B >: A](other: NonEmptyChunk[B]): NonEmptyChunk[B] = new NonEmptyChunk(underlying ++ other.underlying)
-  def toChunk: Chunk[A]                                         = Chunk.from(underlying)
   override def className: String                                = "NonEmptyChunk"
 
 object NonEmptyChunk:
@@ -38,9 +35,9 @@ object NonEmptyChunk:
 
 /** Error-accumulating validation (the domain's applicative smart-constructor result).
   *
-  * Kyo's `Result`/`Abort` short-circuit on the first failure; domain invariants (e.g. product configuration rules)
-  * must report ALL violations at once, so this small type accumulates errors in a [[NonEmptyChunk]]. Bridge into
-  * the Kyo effect world with [[Validation.toAbort]] / [[Validation.toResult]].
+  * `Either` / `EitherT` short-circuit on the first failure; domain invariants (e.g. product configuration rules)
+  * must report ALL violations at once, so this small type accumulates errors in a [[NonEmptyChunk]] (stack-neutral:
+  * the domain cores stay free of cats' `Validated`). Bridge into effects with [[Validation.toEither]].
   */
 sealed trait Validation[+E, +A]:
   import Validation.*
@@ -66,14 +63,10 @@ sealed trait Validation[+E, +A]:
 
   final def toEither: Either[NonEmptyChunk[E], A] = fold(Left(_), Right(_))
   final def toOption: Option[A]                   = fold(_ => None, Some(_))
-  final def toResult: Result[NonEmptyChunk[E], A] = fold(Result.fail(_), Result.succeed(_))
   final def isSuccess: Boolean                    = this.isInstanceOf[Success[?]]
   final def isFailure: Boolean                    = !isSuccess
 
   final def getOrElse[A1 >: A](default: => A1): A1 = fold(_ => default, identity)
-
-  /** Fails with the accumulated errors through Kyo's `Abort` effect. */
-  final def toAbort(using Frame): A < Abort[NonEmptyChunk[E]] = fold(Abort.fail(_), a => a)
 
   /** Combines two validations, accumulating the errors of both. */
   final def zipWith[E1 >: E, B, C](that: Validation[E1, B])(f: (A, B) => C): Validation[E1, C] =

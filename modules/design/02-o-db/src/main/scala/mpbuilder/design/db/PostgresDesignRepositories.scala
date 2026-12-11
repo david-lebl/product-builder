@@ -2,33 +2,38 @@ package mpbuilder.design
 package db
 
 import core.*
-import kyo.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import doobie.*
+import doobie.implicits.*
+import doobie.postgres.implicits.*
+import doobie.generic.auto.*
 import mpbuilder.json.DesignCodecs.given
-import mpbuilder.platform.db.{Database, MigrationSet, SqlColumns}
+import mpbuilder.platform.db.*
 import mpbuilder.platform.db.SharedColumns.given
 import mpbuilder.shared.*
 
 import java.time.Instant
 
 private[design] object DesignRows:
-  given SqlNaming = SqlNaming.SnakeCase
 
-  given SqlSchema.Column[AssetId]             = SqlColumns.text("AssetId")(AssetId(_))(_.value)
-  given SqlSchema.Column[ProductionProfileId] = SqlColumns.text("ProductionProfileId")(ProductionProfileId(_))(_.value)
-  given SqlSchema.Column[ProductionOutputId]  = SqlColumns.text("ProductionOutputId")(ProductionOutputId(_))(_.value)
-  given SqlSchema.Column[RipProvider]         = SqlColumns.enumName("RipProvider", RipProvider.values)
-  given SqlSchema.Column[OutputPackaging]     = SqlColumns.enumName("OutputPackaging", OutputPackaging.values)
-  given SqlSchema.Column[ProductionFileRole]  = SqlColumns.enumName("ProductionFileRole", ProductionFileRole.values)
-  given SqlSchema.Column[BlobKey]             =
+  given Meta[AssetId]             = SqlColumns.text("AssetId")(AssetId(_))(_.value)
+  given Meta[ProductionProfileId] = SqlColumns.text("ProductionProfileId")(ProductionProfileId(_))(_.value)
+  given Meta[ProductionOutputId]  = SqlColumns.text("ProductionOutputId")(ProductionOutputId(_))(_.value)
+  given Meta[RipProvider]         = SqlColumns.enumName("RipProvider", RipProvider.values)
+  given Meta[OutputPackaging]     = SqlColumns.enumName("OutputPackaging", OutputPackaging.values)
+  given Meta[ProductionFileRole]  = SqlColumns.enumName("ProductionFileRole", ProductionFileRole.values)
+  given Meta[BlobKey]             =
     SqlColumns.text("BlobKey")(raw => Validation.fromEither(BlobKey(raw).left.map(_.message)))(_.value)
-  given SqlSchema.Column[FileFormat] =
+  given Meta[FileFormat] =
     SqlColumns.text("FileFormat")(raw =>
       Validation.fromOptionWith(s"unknown file format '$raw'")(FileFormat.fromId(raw))
     )(_.id)
-  given SqlSchema.Column[Sha256Digest] = SqlColumns.text("Sha256Digest")(Sha256Digest(_))(_.value)
-  given SqlSchema.Column[ByteSize]     =
-    SqlSchema.of[ByteSize]((size, w) => SqlSchema.long.write(size.toBytes, w), r => ByteSize.fromBytes(r.long()))
-  given SqlSchema.Column[DesignDocument] = Sql.jsonColumn
+  given Meta[Sha256Digest] = SqlColumns.text("Sha256Digest")(Sha256Digest(_))(_.value)
+  given Meta[ByteSize]     =
+    Meta[Long].imap(ByteSize.fromBytes)(_.toBytes)
+  given Meta[DesignDocument] = SqlColumns.json[DesignDocument]("DesignDocument")
 
   def decodeShopper(kind: String, ref: String): Shopper = kind match
     case "Customer" => Shopper.Customer(SqlColumns.decoded("CustomerId", CustomerId(ref)))
@@ -164,22 +169,22 @@ import DesignRows.{given, *}
 
 private[design] final class PostgresDesignRepository(db: Database) extends DesignRepository:
 
-  private def select(using Frame) =
+  private def select =
     sql"""SELECT id, name, owner_kind, owner_ref, status, submitted_artwork_id, submitted_at, revision,
                  document, created_at, updated_at
           FROM design.projects"""
 
-  override def findById(id: DesignId): Option[DesignProject] < Async =
-    db.run((select ++ sql" WHERE id = $id").as[ProjectRow].run).map(_.headOption.map(_.toDomain))
+  override def findById(id: DesignId): IO[Option[DesignProject]] =
+    db.run((select ++ sql" WHERE id = $id").query[ProjectRow].to[List]).map(_.headOption.map(_.toDomain))
 
-  override def findByOwner(owner: Shopper): List[DesignProject] < Async =
+  override def findByOwner(owner: Shopper): IO[List[DesignProject]] =
     db.run(
       (select ++ sql" WHERE owner_kind = ${owner.kind} AND owner_ref = ${owner.ref} ORDER BY updated_at DESC")
-        .as[ProjectRow]
-        .run
+        .query[ProjectRow]
+        .to[List]
     ).map(_.toList.map(_.toDomain))
 
-  override def save(p: DesignProject): Unit < Async =
+  override def save(p: DesignProject): IO[Unit] =
     val (status, artId, subAt) = statusColumns(p.status)
     db.tx {
       sql"""INSERT INTO design.projects
@@ -196,76 +201,76 @@ private[design] final class PostgresDesignRepository(db: Database) extends Desig
               submitted_at = EXCLUDED.submitted_at,
               revision = EXCLUDED.revision,
               document = EXCLUDED.document,
-              updated_at = EXCLUDED.updated_at""".execute
-    }.unit
+              updated_at = EXCLUDED.updated_at""".update.run
+    }.void
 
-  override def delete(id: DesignId): Unit < Async =
-    db.tx(sql"DELETE FROM design.projects WHERE id = $id".execute).unit
+  override def delete(id: DesignId): IO[Unit] =
+    db.tx(sql"DELETE FROM design.projects WHERE id = $id".update.run).void
 
 private[design] final class PostgresDesignAssetRepository(db: Database) extends DesignAssetRepository:
 
-  override def save(asset: DesignAssetRecord, owner: Shopper): Unit < Async =
+  override def save(asset: DesignAssetRecord, owner: Shopper): IO[Unit] =
     db.tx {
       for
         _ <- sql"""INSERT INTO design.assets
                      (id, sha256, storage_key, file_name, format, pixel_width, pixel_height, size_bytes, created_at)
                    VALUES (${asset.id}, ${asset.sha256}, ${asset.storageKey}, ${asset.fileName}, ${asset.format},
                            ${asset.pixelWidth}, ${asset.pixelHeight}, ${asset.size}, ${asset.createdAt})
-                   ON CONFLICT (id) DO NOTHING""".execute
+                   ON CONFLICT (id) DO NOTHING""".update.run
         _ <- sql"""INSERT INTO design.owner_assets (owner_kind, owner_ref, asset_id)
                    VALUES (${owner.kind}, ${owner.ref}, ${asset.id})
-                   ON CONFLICT (owner_kind, owner_ref, asset_id) DO NOTHING""".execute
+                   ON CONFLICT (owner_kind, owner_ref, asset_id) DO NOTHING""".update.run
       yield ()
     }
 
-  override def findOwnedById(owner: Shopper, id: AssetId): Option[DesignAssetRecord] < Async =
+  override def findOwnedById(owner: Shopper, id: AssetId): IO[Option[DesignAssetRecord]] =
     db.run {
       sql"""SELECT a.id, a.sha256, a.storage_key, a.file_name, a.format, a.pixel_width, a.pixel_height,
                    a.size_bytes, a.created_at
             FROM design.assets a
             JOIN design.owner_assets oa ON oa.asset_id = a.id
             WHERE oa.owner_kind = ${owner.kind} AND oa.owner_ref = ${owner.ref} AND a.id = $id"""
-        .as[AssetRow]
-        .run
+        .query[AssetRow]
+        .to[List]
     }.map(_.headOption.map(_.toDomain))
 
-  override def findOwnedBySha256s(owner: Shopper, sha256s: List[Sha256Digest]): List[DesignAssetRecord] < Async =
-    if sha256s.isEmpty then Nil
+  override def findOwnedBySha256s(owner: Shopper, sha256s: List[Sha256Digest]): IO[List[DesignAssetRecord]] =
+    if sha256s.isEmpty then IO.pure(Nil)
     else
-      val digests = Chunk.from(sha256s.map(_.value))
+      val digests = List.from(sha256s.map(_.value))
       db.run {
         sql"""SELECT a.id, a.sha256, a.storage_key, a.file_name, a.format, a.pixel_width, a.pixel_height,
                      a.size_bytes, a.created_at
               FROM design.assets a
               JOIN design.owner_assets oa ON oa.asset_id = a.id
               WHERE oa.owner_kind = ${owner.kind} AND oa.owner_ref = ${owner.ref} AND a.sha256 = ANY($digests)"""
-          .as[AssetRow]
-          .run
+          .query[AssetRow]
+          .to[List]
       }.map(_.toList.map(_.toDomain))
 
-  override def findByIds(ids: Set[AssetId]): Map[AssetId, DesignAssetRecord] < Async =
-    if ids.isEmpty then Map.empty
+  override def findByIds(ids: Set[AssetId]): IO[Map[AssetId, DesignAssetRecord]] =
+    if ids.isEmpty then IO.pure(Map.empty)
     else
-      val idChunk = Chunk.from(ids.toList.map(_.value))
+      val idChunk = List.from(ids.toList.map(_.value))
       db.run {
         sql"""SELECT id, sha256, storage_key, file_name, format, pixel_width, pixel_height, size_bytes, created_at
               FROM design.assets
               WHERE id = ANY($idChunk)"""
-          .as[AssetRow]
-          .run
+          .query[AssetRow]
+          .to[List]
       }.map(_.toList.map(r => r.id -> r.toDomain).toMap)
 
-  override def transferOwner(from: Shopper, to: Shopper): Int < Async =
+  override def transferOwner(from: Shopper, to: Shopper): IO[Int] =
     db.tx {
       for
         moved <- sql"""INSERT INTO design.owner_assets (owner_kind, owner_ref, asset_id)
                        SELECT ${to.kind}, ${to.ref}, asset_id
                        FROM design.owner_assets
                        WHERE owner_kind = ${from.kind} AND owner_ref = ${from.ref}
-                       ON CONFLICT (owner_kind, owner_ref, asset_id) DO NOTHING""".execute
+                       ON CONFLICT (owner_kind, owner_ref, asset_id) DO NOTHING""".update.run
         deleted <- sql"""DELETE FROM design.owner_assets
                          WHERE owner_kind = ${from.kind} AND owner_ref = ${from.ref}
-                         RETURNING asset_id""".as[AssetId].run
+                         RETURNING asset_id""".query[AssetId].to[List]
       yield
         val _ = moved
         deleted.size
@@ -273,47 +278,47 @@ private[design] final class PostgresDesignAssetRepository(db: Database) extends 
 
 private[design] final class PostgresDesignSnapshotRepository(db: Database) extends DesignSnapshotRepository:
 
-  private def select(using Frame) =
+  private def select =
     sql"""SELECT id, design_id, source_revision, name, document, order_id, line_index, component_key,
                  artwork_id, created_at
           FROM design.snapshots"""
 
-  override def insert(s: DesignSnapshot): Unit < Async =
+  override def insert(s: DesignSnapshot): IO[Unit] =
     db.tx {
       sql"""INSERT INTO design.snapshots
               (id, design_id, source_revision, name, document, order_id, line_index, component_key,
                artwork_id, created_at)
             VALUES (${s.id}, ${s.designId}, ${s.sourceRevision}, ${s.name}, ${s.document}, ${s.orderId},
-                    ${s.lineIndex}, ${s.componentKey}, ${s.artworkId}, ${s.createdAt})""".execute
-    }.unit
+                    ${s.lineIndex}, ${s.componentKey}, ${s.artworkId}, ${s.createdAt})""".update.run
+    }.void
 
-  override def findById(id: DesignSnapshotId): Option[DesignSnapshot] < Async =
-    db.run((select ++ sql" WHERE id = $id").as[SnapshotRow].run).map(_.headOption.map(_.toDomain))
+  override def findById(id: DesignSnapshotId): IO[Option[DesignSnapshot]] =
+    db.run((select ++ sql" WHERE id = $id").query[SnapshotRow].to[List]).map(_.headOption.map(_.toDomain))
 
-  override def findByOrder(orderId: OrderId): List[DesignSnapshot] < Async =
-    db.run((select ++ sql" WHERE order_id = $orderId ORDER BY line_index, created_at").as[SnapshotRow].run)
+  override def findByOrder(orderId: OrderId): IO[List[DesignSnapshot]] =
+    db.run((select ++ sql" WHERE order_id = $orderId ORDER BY line_index, created_at").query[SnapshotRow].to[List])
       .map(_.toList.map(_.toDomain))
 
 private[design] final class PostgresProductionOutputRepository(db: Database) extends ProductionOutputRepository:
 
-  private def load(where: Sql.Fragment[Any])(using Frame): List[ProductionOutput] < Async =
+  private def load(where: Fragment): IO[List[ProductionOutput]] =
     db.run {
       for
         outs <- (sql"""SELECT id, snapshot_id, order_id, line_index, component_key, artwork_id, profile_id,
                               profile_name, rip_provider, packaging, include_white_underprint, status, failure_reason,
                               requested_by, created_at, completed_at
-                       FROM design.production_outputs""" ++ where).as[OutputRow].run
-        ids = Chunk.from(outs.map(_.id.value))
+                       FROM design.production_outputs""" ++ where).query[OutputRow].to[List]
+        ids = List.from(outs.map(_.id.value))
         files <- sql"""SELECT output_id, role, file_name, blob_key, format, size_bytes, sha256
                        FROM design.production_output_files
                        WHERE output_id = ANY($ids)
-                       ORDER BY output_id, role""".as[OutputFileRow].run
+                       ORDER BY output_id, role""".query[OutputFileRow].to[List]
       yield
         val filesBy = files.toList.groupMap(_.outputId)(_.toDomain)
         outs.toList.map(r => r.toDomain(filesBy.getOrElse(r.id, Nil)))
     }
 
-  override def save(o: ProductionOutput): Unit < Async =
+  override def save(o: ProductionOutput): IO[Unit] =
     val (status, failureReason) = outputStatusColumns(o.status)
     val isGenerating            = o.status == ProductionOutputStatus.Generating
     db.tx {
@@ -332,23 +337,23 @@ private[design] final class PostgresProductionOutputRepository(db: Database) ext
                      started_at = CASE WHEN EXCLUDED.status = 'Generating' THEN COALESCE(design.production_outputs.started_at, now())
                                        WHEN EXCLUDED.status = 'Queued' THEN NULL
                                        ELSE design.production_outputs.started_at END,
-                     completed_at = EXCLUDED.completed_at""".execute
-        _ <- sql"DELETE FROM design.production_output_files WHERE output_id = ${o.id}".execute
-        _ <- Kyo.foreachDiscard(o.files) { f =>
+                     completed_at = EXCLUDED.completed_at""".update.run
+        _ <- sql"DELETE FROM design.production_output_files WHERE output_id = ${o.id}".update.run
+        _ <- o.files.traverse_ { f =>
           sql"""INSERT INTO design.production_output_files
                   (output_id, role, file_name, blob_key, format, size_bytes, sha256)
-                VALUES (${o.id}, ${f.role}, ${f.fileName}, ${f.blobKey}, ${f.format}, ${f.size}, ${f.sha256})""".execute
+                VALUES (${o.id}, ${f.role}, ${f.fileName}, ${f.blobKey}, ${f.format}, ${f.size}, ${f.sha256})""".update.run
         }
       yield ()
     }
 
-  override def findById(id: ProductionOutputId): Option[ProductionOutput] < Async =
+  override def findById(id: ProductionOutputId): IO[Option[ProductionOutput]] =
     load(sql" WHERE id = $id").map(_.headOption)
 
-  override def findByOrder(orderId: OrderId): List[ProductionOutput] < Async =
+  override def findByOrder(orderId: OrderId): IO[List[ProductionOutput]] =
     load(sql" WHERE order_id = $orderId ORDER BY created_at DESC")
 
-  override def claimQueued(limit: Int): List[ProductionOutput] < Async =
+  override def claimQueued(limit: Int): IO[List[ProductionOutput]] =
     val bounded = math.max(1, limit)
     db.tx {
       sql"""UPDATE design.production_outputs
@@ -362,14 +367,14 @@ private[design] final class PostgresProductionOutputRepository(db: Database) ext
              )
             RETURNING id, snapshot_id, order_id, line_index, component_key, artwork_id, profile_id,
                       profile_name, rip_provider, packaging, include_white_underprint, status, failure_reason,
-                      requested_by, created_at, completed_at""".as[OutputRow].run
+                      requested_by, created_at, completed_at""".query[OutputRow].to[List]
     }.map(_.toList.map(_.toDomain(Nil)))
 
-  override def requeueStaleGenerating(olderThan: Instant): Int < Async =
+  override def requeueStaleGenerating(olderThan: Instant): IO[Int] =
     db.tx {
       sql"""UPDATE design.production_outputs
                SET status = 'Queued', started_at = NULL
-             WHERE status = 'Generating' AND COALESCE(started_at, created_at) < $olderThan""".execute
+             WHERE status = 'Generating' AND COALESCE(started_at, created_at) < $olderThan""".update.run
     }.map(_.toInt)
 
 object DesignDb:

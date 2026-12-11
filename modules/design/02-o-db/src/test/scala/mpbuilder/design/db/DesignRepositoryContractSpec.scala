@@ -2,22 +2,29 @@ package mpbuilder.design
 package db
 
 import core.*
-import kyo.*
-import kyo.test.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
+import doobie.*
+import doobie.implicits.*
+import doobie.postgres.implicits.*
+import doobie.generic.auto.*
+import mpbuilder.testkit.*
 import mpbuilder.design.memory.DesignMemory
 import mpbuilder.platform.PostgresTestSupport
 import mpbuilder.shared.*
 
 import java.time.Instant
 
-class DesignRepositoryContractSpec extends Test[Any]:
+class DesignRepositoryContractSpec extends CESpec:
 
-  private type FreshRepos = DesignMemory.Repositories < (Async & Scope & Abort[Throwable])
+  private type FreshRepos = IO[DesignMemory.Repositories]
 
   private def inMemory: FreshRepos = DesignMemory.repositories
 
   private def postgres: FreshRepos =
-    PostgresTestSupport.database(List(DesignDb.migrations)).map { db =>
+    PostgresTestSupport.database(List(DesignDb.migrations)).scoped.map { db =>
       DesignMemory.Repositories(
         projects = DesignDb.projectRepository(db),
         assets = DesignDb.assetRepository(db),

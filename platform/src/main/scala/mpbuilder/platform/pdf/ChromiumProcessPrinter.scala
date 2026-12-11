@@ -1,6 +1,10 @@
 package mpbuilder.platform.pdf
 
-import kyo.*
+import cats.data.EitherT
+import mpbuilder.shared.*
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
 import java.nio.file.{Files, Path}
 
 /** Stage 1 HTML→PDF printer backed by a local headless Chrome / Chromium binary (`--headless --print-to-pdf`).
@@ -29,15 +33,15 @@ final class ChromiumProcessPrinter(config: PdfRendererConfig) extends HtmlToPdfR
       accept = out => ChromiumProcessPrinter.VersionLine.findFirstIn(out).isDefined
     )
 
-  override def isAvailable: Boolean < Sync =
-    Sync.defer(resolvedBinary.isDefined)
+  override def isAvailable: IO[Boolean] =
+    IO.blocking(resolvedBinary.isDefined)
 
-  override def renderHtml(htmlFile: Path, outputPdf: Path): Unit < (Async & Abort[PdfError]) =
+  override def renderHtml(htmlFile: Path, outputPdf: Path): EitherT[IO, PdfError, Unit] =
     for
-      bin <- Sync.defer(resolvedBinary).flatMap {
-        case Some(p) => Kyo.lift(p)
+      bin <- IO.blocking(resolvedBinary).liftE.flatMap {
+        case Some(p) => Effects.pure(p)
         case None    =>
-          Abort.fail(
+          Effects.fail(
             PdfError(
               "No working headless Chrome/Chromium binary found (set CHROME_BIN or install chromium/google-chrome; Ubuntu's snap-only `chromium-browser` stub does not count)",
               PdfStage.HtmlRender,
@@ -45,8 +49,8 @@ final class ChromiumProcessPrinter(config: PdfRendererConfig) extends HtmlToPdfR
             )
           )
       }
-      profileDir <- Sync.defer(Files.createTempDirectory("printcraft-chrome-profile-"))
-      result     <- Abort.run[PdfError] {
+      profileDir <- IO.blocking(Files.createTempDirectory("printcraft-chrome-profile-")).liftE
+      result     <- {
         val cmd = List(
           bin.toAbsolutePath.toString,
           "--headless=new",
@@ -63,19 +67,19 @@ final class ChromiumProcessPrinter(config: PdfRendererConfig) extends HtmlToPdfR
           s"--print-to-pdf=${outputPdf.toAbsolutePath}",
           htmlFile.toAbsolutePath.toUri.toString
         )
-        ProcessRunner.run(cmd, PdfStage.HtmlRender, config.timeoutSeconds)
+        ProcessRunner.run(cmd, PdfStage.HtmlRender, config.timeoutSeconds).value.attempt.liftE
       }
-      _ <- Sync.defer(ProcessRunner.deleteRecursively(profileDir))
+      _ <- IO.blocking(ProcessRunner.deleteRecursively(profileDir)).liftE
       _ <- result match
-        case Result.Success(_) =>
-          Sync.defer(Files.exists(outputPdf) && Files.size(outputPdf) > 0L).flatMap {
-            case true  => Kyo.unit
+        case Right(Right(_)) =>
+          IO.blocking(Files.exists(outputPdf) && Files.size(outputPdf) > 0L).liftE.flatMap {
+            case true  => Effects.unit
             case false =>
-              Abort.fail(PdfError("Chromium finished without producing a non-empty PDF", PdfStage.HtmlRender))
+              Effects.fail(PdfError("Chromium finished without producing a non-empty PDF", PdfStage.HtmlRender))
           }
-        case Result.Failure(err) => Abort.fail(err)
-        case Result.Panic(ex)    =>
-          Abort.fail(PdfError(s"Chromium invocation failed: ${ex.getMessage}", PdfStage.HtmlRender))
+        case Right(Left(err)) => Effects.fail(err)
+        case Left(ex)         =>
+          Effects.fail(PdfError(s"Chromium invocation failed: ${ex.getMessage}", PdfStage.HtmlRender))
     yield ()
 
 object ChromiumProcessPrinter:

@@ -1,6 +1,8 @@
 package mpbuilder.ui.shared.files
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
+import mpbuilder.shared.ByteSize
 import mpbuilder.artwork.{UploadId, UploadPurpose}
 import mpbuilder.identity.SessionToken
 import mpbuilder.shared.Effects
@@ -91,7 +93,7 @@ final class FileUploads[K, T] private (
     // Only while this job is still the zone's (a cancelled or replaced job is being interrupted).
     def show(s: UploadState): Unit < Sync =
       requested.get.map(jobs =>
-        Effects.when(jobs.get(zone).contains(job))(states.updateAndGet(_.updated(zone, job -> s)))
+        (if jobs.get(zone).contains(job) then states.updateAndGet(_.updated(zone, job -> s)).unit else Kyo.unit)
       )
     val report: TransferProgress => Unit < Sync =
       p => show(if p.isComplete then UploadState.Verifying else UploadState.Uploading(p))

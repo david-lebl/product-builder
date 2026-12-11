@@ -12,38 +12,45 @@ import mpbuilder.platform.db.Database
 import mpbuilder.pricing.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
-import kyo.*
-import kyo.test.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
+import doobie.*
+import doobie.implicits.*
+import doobie.postgres.implicits.*
+import doobie.generic.auto.*
+import mpbuilder.testkit.*
 
 import java.nio.file.Files
 
 /** Product-page pricing on PostgreSQL: the price matrix stays within a tiny query budget, matches the
   * one-quote-at-a-time reference, and sees admin catalog / pricelist edits immediately (cache invalidation).
   */
-class PriceMatrixPerformanceSpec extends Test[Any]:
+class PriceMatrixPerformanceSpec extends CESpec:
 
   private val quantities = List(1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000).map(Quantity.unsafe)
 
   /** Runs `f` and returns its result, the DB blocks (≈ round trips) it started and its wall-clock time. */
-  private def measured[A, S](db: Database)(f: => A < S): (A, Long, Duration) < (S & Sync) =
+  private def measured[A](db: Database)(f: => EitherT[IO, StorefrontError, A]): IO[(A, Long, FiniteDuration)] =
     for
-      before <- Sync.defer(db.blockCount)
-      start  <- Sync.defer(java.lang.System.nanoTime())
-      a      <- f
-      end    <- Sync.defer(java.lang.System.nanoTime())
-      after  <- Sync.defer(db.blockCount)
-    yield (a, after - before, Duration.fromNanos(end - start))
+      before <- IO(db.blockCount)
+      start  <- IO(java.lang.System.nanoTime())
+      a      <- f.ok
+      end    <- IO(java.lang.System.nanoTime())
+      after  <- IO(db.blockCount)
+    yield (a, after - before, (end - start).nanos)
 
   private def seeded =
     for
-      db  <- PostgresTestSupport.database(PostgresRuntime.migrationSets)
+      db  <- PostgresTestSupport.database(PostgresRuntime.migrationSets).scoped
       svc <- PostgresRuntime.services(
         db,
         new LocalFileBlobStorage(Files.createTempDirectory("matrix-perf")),
         ArtworkStoragePolicy.default,
         SampleCompanyRegistry.registry
       )
-      _ <- DemoSeeder.seedIfEmpty(db, svc.identity, svc.blobs)
+      _ <- DemoSeeder.seedIfEmpty(db, svc.identity, svc.blobs).ok
     yield svc
 
   private def flyersCmd(cat: ProductCatalog): (ProductCategory, ConfigureProductCmd) =
@@ -55,21 +62,20 @@ class PriceMatrixPerformanceSpec extends Test[Any]:
 
   /** The reference: every cell priced on its own through `configureAndQuote` (sequential, uncached semantics). */
   private def reference(sf: StorefrontFacade, cmd: ConfigureProductCmd, rows: List[Quantity]) =
-    Kyo
-      .foreach(rows) { qty =>
-        Kyo.foreach(List(ManufacturingSpeed.Economy, ManufacturingSpeed.Standard, ManufacturingSpeed.Express)) {
-          speed =>
-            sf.configureAndQuote(
-              cmd.copy(specs = cmd.specs.copy(quantity = qty)),
-              Currency.CZK,
-              speed,
-              None,
-              None,
-              Language.En
-            ).map { r =>
-              val q = r.pricing.effectiveQuote
-              (qty, speed, q.netTotal, q.grossTotal, r.speedOptions.find(_.speed == speed).exists(_.available))
-            }
+    rows
+      .traverse { qty =>
+        (List(ManufacturingSpeed.Economy, ManufacturingSpeed.Standard, ManufacturingSpeed.Express)).traverse { speed =>
+          sf.configureAndQuote(
+            cmd.copy(specs = cmd.specs.copy(quantity = qty)),
+            Currency.CZK,
+            speed,
+            None,
+            None,
+            Language.En
+          ).map { r =>
+            val q = r.pricing.effectiveQuote
+            (qty, speed, q.netTotal, q.grossTotal, r.speedOptions.find(_.speed == speed).exists(_.available))
+          }
         }
       }
       .map(_.flatten)
@@ -86,7 +92,7 @@ class PriceMatrixPerformanceSpec extends Test[Any]:
         (flyers, cmd) = flyersCmd(cat)
         cold <- measured(svc.db)(sf.quotePriceMatrix(cmd, quantities, Currency.CZK, None, None))
         warm <- measured(svc.db)(
-          Kyo.foreach(1 to 10)(_ => sf.quotePriceMatrix(cmd, quantities, Currency.CZK, None, None))
+          (1 to 10).toList.traverse(_ => sf.quotePriceMatrix(cmd, quantities, Currency.CZK, None, None))
         )
         tiers   <- measured(svc.db)(sf.quotePriceMatrix(cmd, Nil, Currency.CZK, None, None))
         presetQ <- measured(svc.db)(
@@ -101,7 +107,7 @@ class PriceMatrixPerformanceSpec extends Test[Any]:
           )
         )
         matrix = cold._1
-        ref <- reference(sf, cmd, matrix.rows.map(_.quantity))
+        ref <- reference(sf, cmd, matrix.rows.map(_.quantity)).ok
       yield
         val (_, coldBlocks, coldTime)        = cold
         val (warmRuns, warmBlocks, warmTime) = warm
@@ -127,16 +133,16 @@ class PriceMatrixPerformanceSpec extends Test[Any]:
         bo = svc.backoffice
         cat <- sf.getCatalog
         (flyers, cmd) = flyersCmd(cat)
-        before <- sf.quotePriceMatrix(cmd, Nil, Currency.CZK, None, None)
-        admin  <- bo.loginStaff(SampleIdentity.adminEmployeePrincipal.email, SampleIdentity.demoEmployeePassword)
+        before <- sf.quotePriceMatrix(cmd, Nil, Currency.CZK, None, None).ok
+        admin  <- bo.loginStaff(SampleIdentity.adminEmployeePrincipal.email, SampleIdentity.demoEmployeePassword).ok
         token = admin.session.token
-        czk <- bo.listPricelists(token).map(_.find(_.currency == Currency.CZK).get)
+        czk <- bo.listPricelists(token).map(_.find(_.currency == Currency.CZK).get).ok
         doubled = czk.copy(entries = czk.entries.map(e => e.copy(rate = e.rate.mapMoney(_ * BigDecimal(2)))))
-        _     <- bo.savePricelist(token, doubled)
-        after <- sf.quotePriceMatrix(cmd, Nil, Currency.CZK, None, None)
-        ref   <- reference(sf, cmd, after.rows.map(_.quantity))
+        _     <- bo.savePricelist(token, doubled).ok
+        after <- sf.quotePriceMatrix(cmd, Nil, Currency.CZK, None, None).ok
+        ref   <- reference(sf, cmd, after.rows.map(_.quantity)).ok
         renamed = flyers.copy(presets = flyers.presets.reverse)
-        _    <- bo.upsertCategory(token, renamed)
+        _    <- bo.upsertCategory(token, renamed).ok
         cat2 <- sf.getCatalog
       yield
         assert(cellsOf(after) != cellsOf(before))

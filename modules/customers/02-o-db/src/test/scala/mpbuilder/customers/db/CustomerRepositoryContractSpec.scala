@@ -2,28 +2,36 @@ package mpbuilder.customers
 package db
 
 import core.*
-import kyo.*
-import kyo.test.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
+import doobie.*
+import doobie.implicits.*
+import doobie.postgres.implicits.*
+import doobie.generic.auto.*
+import mpbuilder.testkit.*
 import mpbuilder.customers.demo.SampleCustomers
 import mpbuilder.customers.memory.CustomerMemory
 import mpbuilder.platform.PostgresTestSupport
 import mpbuilder.shared.*
 
-class CustomerRepositoryContractSpec extends Test[Any]:
+class CustomerRepositoryContractSpec extends CESpec:
 
-  private type Fresh = CustomerRepository < (Async & Scope & Abort[Throwable])
+  private type Fresh = IO[CustomerRepository]
 
   private def inMemory: Fresh = CustomerMemory.repository()
-  private def postgres: Fresh = PostgresTestSupport.database(List(CustomersDb.migrations)).map(CustomersDb.repository)
+  private def postgres: Fresh =
+    PostgresTestSupport.database(List(CustomersDb.migrations)).scoped.map(CustomersDb.repository)
 
   private def contract(label: String, fresh: => Fresh): Unit =
     label - {
       "all sample customers round-trip and list newest first" in {
         for
           repo <- fresh
-          _    <- Kyo.foreachDiscard(SampleCustomers.all)(repo.save)
+          _    <- SampleCustomers.all.traverse_(repo.save)
           all  <- repo.search(CustomerFilter())
-          byId <- Kyo.foreach(SampleCustomers.all)(c => repo.findById(c.id))
+          byId <- SampleCustomers.all.traverse(c => repo.findById(c.id))
         yield
           assert(all == CustomerSearch(CustomerFilter(), SampleCustomers.all))
           assert(all.map(_.createdAt) == all.map(_.createdAt).sorted.reverse)
@@ -65,8 +73,8 @@ class CustomerRepositoryContractSpec extends Test[Any]:
         )
         for
           repo    <- fresh
-          _       <- Kyo.foreachDiscard(customers)(repo.save)
-          results <- Kyo.foreach(filters)(repo.search)
+          _       <- customers.traverse_(repo.save)
+          results <- filters.traverse(repo.search)
         yield
           assert(results.toList.map(_.map(_.id)) == filters.map(f => CustomerSearch(f, customers).map(_.id)))
           assert(List(6, 7, 8, 9, 10, 11, 12, 13, 15).forall(i => results(i).exists(_.id == b2b.id)))
@@ -78,7 +86,7 @@ class CustomerRepositoryContractSpec extends Test[Any]:
         val co  = b2b.company.get
         for
           repo  <- fresh
-          _     <- Kyo.foreachDiscard(SampleCustomers.all)(repo.save)
+          _     <- SampleCustomers.all.traverse_(repo.save)
           email <- repo.findByEmail(b2b.contact.email)
           regNo <- repo.findByRegistrationNumber(
             NonEmptyString.unsafe(" " + co.registrationNumber.value.flatMap(ch => s"$ch "))

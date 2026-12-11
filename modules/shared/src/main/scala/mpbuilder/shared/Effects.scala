@@ -1,102 +1,76 @@
 package mpbuilder.shared
 
-import kyo.*
+import cats.data.EitherT
+import cats.effect.IO
+import cats.syntax.all.*
 
-/** Small Kyo combinators shared by every bounded context (kept deliberately tiny). */
-extension [A](opt: Option[A])
-  /** Lifts an `Option` into `Abort`, failing with `error` when empty. */
-  inline def orFail[E](inline error: => E)(using inline frame: Frame): A < Abort[E] =
-    opt match
-      case Some(a) => a
-      case None    => Abort.fail(error)
+/** The backend's effect vocabulary: `IO[A]` for effects that cannot fail with a domain error, `EitherT[IO, E, A]`
+  * for effects that can (the typed error `E` travels in the `Left`; `IO`'s own error channel carries defects only).
+  * The small combinators below keep both readable; everything else is plain cats / cats-effect.
+  */
+extension [A](io: IO[A])
+  /** An `IO` step inside an `EitherT` computation (`E` is inferred from the surrounding for-comprehension). */
+  inline def liftE[E]: EitherT[IO, E, A] = EitherT.liftF(io)
 
-extension [A, S](effect: A < S)
-  /** Replaces the result of `effect` with `value` (ZIO's `as`). */
-  inline def as[B](inline value: => B)(using inline frame: Frame): B < S = effect.map(_ => value)
-
-extension [A, S](effect: Option[A] < S)
+extension [A](io: IO[Option[A]])
   /** Fails with `error` when the effect yields `None`. */
-  def someOrFail[E](error: => E)(using Frame): A < (S & Abort[E]) =
-    effect.map {
-      case Some(a) => a
-      case None    => Abort.fail(error)
-    }
+  def someOrFail[E](error: => E): EitherT[IO, E, A] = EitherT.fromOptionF(io, error)
 
-extension [A](ref: AtomicRef[A])
-  /** Atomically updates the value, discarding the result (ZIO's `Ref.update`). */
-  inline def update(inline f: A => A)(using inline frame: Frame): Unit < Sync = ref.updateAndGet(f).unit
+extension [E, A](effect: EitherT[IO, E, Option[A]])
+  /** Fails with `error` when the effect yields `None`. */
+  def someOrFail[E2 >: E](error: => E2): EitherT[IO, E2, A] =
+    effect.leftWiden[E2].flatMap(opt => EitherT.fromOption[IO](opt, error))
 
-  /** Atomically computes a result and the next value in one step (ZIO's `Ref.modify`). */
-  def modify[B](f: A => (B, A))(using Frame): B < Sync =
-    Sync.defer {
-      @scala.annotation.tailrec
-      def loop(): B =
-        import AllowUnsafe.embrace.danger
-        val current     = ref.unsafe.get()
-        val (out, next) = f(current)
-        if ref.unsafe.compareAndSet(current, next) then out else loop()
-      loop()
-    }
+extension [A](opt: Option[A])
+  /** Lifts an `Option` into `EitherT`, failing with `error` when empty. */
+  def orFail[E](error: => E): EitherT[IO, E, A] = EitherT.fromOption[IO](opt, error)
 
 extension [E, A](either: Either[E, A])
-  /** Lifts an `Either` into `Abort`. */
-  inline def orAbort(using inline frame: Frame): A < Abort[E] =
-    either match
-      case Right(a) => a
-      case Left(e)  => Abort.fail(e)
+  /** Lifts an `Either` into `EitherT`. */
+  def liftE: EitherT[IO, E, A] = EitherT.fromEither[IO](either)
 
-extension [A, S, E](effect: A < (Abort[E] & S))
-  /** Handles `Abort[E]`, exposing the outcome as an `Either` (panics keep propagating). */
-  def either(using ConcreteTag[E], Frame): Either[E, A] < (S & Abort[Nothing]) =
-    Abort.runPartial[E](effect).map(_.toEitherPartial)
+extension [E, A](effect: EitherT[IO, E, A])
+  /** The outcome as an `Either` (defects keep propagating). */
+  def either: IO[Either[E, A]] = effect.value
 
-  /** Handles `Abort[E]`, discarding both the failure and the result (panics keep propagating). */
-  def ignore(using ConcreteTag[E], Frame): Unit < (S & Abort[Nothing]) =
-    Abort.runPartial[E](effect).unit
+  /** Discards both the failure and the result (defects keep propagating). */
+  def ignore: IO[Unit] = effect.value.void
 
-  /** Handles `Abort[E]`, turning a failure into `None` (panics keep propagating). */
-  def orNone(using ConcreteTag[E], Frame): Option[A] < (S & Abort[Nothing]) =
-    Abort.runPartial[E](effect).map(_.toEitherPartial.toOption)
+  /** Turns a failure into `None` (defects keep propagating). */
+  def orNone: IO[Option[A]] = effect.value.map(_.toOption)
 
-  /** Runs `cleanup` when `effect` fails with `E`, then fails with the same error (panics keep propagating). */
-  def onAbort[S2](cleanup: => Any < S2)(using ConcreteTag[E], Frame): A < (S & S2 & Abort[E]) =
-    Abort.runPartial[E](effect).map {
-      case Result.Success(a) => a
-      case Result.Failure(e) => cleanup.andThen(Abort.fail(e))
-    }
+  /** Turns a typed failure into a defect (for failures that cannot happen at this call site). */
+  def orPanic: IO[A] = effect.value.flatMap {
+    case Right(a) => IO.pure(a)
+    case Left(e)  => IO.raiseError(new IllegalStateException(s"Unexpected failure: $e"))
+  }
+
+  /** Runs `cleanup` when `effect` fails with `E`, then fails with the same error (defects keep propagating). */
+  def onAbort(cleanup: => IO[Any]): EitherT[IO, E, A] =
+    EitherT(effect.value.flatTap {
+      case Left(_)  => cleanup.void
+      case Right(_) => IO.unit
+    })
 
 object Effects:
 
+  /** Fails with `error`. */
+  def fail[E, A](error: E): EitherT[IO, E, A] = EitherT.leftT[IO, A](error)
+
+  /** Succeeds with `value`. */
+  def pure[E, A](value: A): EitherT[IO, E, A] = EitherT.rightT[IO, E](value)
+
+  /** Succeeds with `()`. */
+  def unit[E]: EitherT[IO, E, Unit] = EitherT.rightT[IO, E](())
+
   /** Fails with `error` when `cond` holds. */
-  inline def failWhen[E](cond: Boolean)(inline error: => E)(using inline frame: Frame): Unit < Abort[E] =
-    if cond then Abort.fail(error) else ()
+  def failWhen[E](cond: Boolean)(error: => E): EitherT[IO, E, Unit] =
+    if cond then EitherT.leftT[IO, Unit](error) else EitherT.rightT[IO, E](())
 
   /** Fails with `error` unless `cond` holds. */
-  inline def failUnless[E](cond: Boolean)(inline error: => E)(using inline frame: Frame): Unit < Abort[E] =
-    if cond then () else Abort.fail(error)
+  def failUnless[E](cond: Boolean)(error: => E): EitherT[IO, E, Unit] = failWhen(!cond)(error)
 
-  /** Sequentially traverses an `Option`. */
-  def traverse[A, B, S](opt: Option[A])(f: A => B < S)(using Frame): Option[B] < S =
-    opt match
-      case Some(a) => f(a).map(Some(_))
-      case None    => None
-
-  /** Sequentially traverses any collection, preserving its type and order. */
-  def traverse[CC[+X] <: Iterable[X] & scala.collection.IterableOps[X, CC, CC[X]], A, B, S](
-      source: CC[A]
-  )(f: A => B < S)(using
-      Frame
-  ): CC[B] < S =
-    Kyo.foreach(source)(f)
-
-  /** Runs `f` for every element, discarding results. */
-  def foreachDiscard[A, S](items: Iterable[A])(f: A => Any < S)(using Frame): Unit < S =
-    Kyo.foreachDiscard(items.toList)(f)
-
-  /** Runs an effect only when `cond` holds. */
-  def when[S](cond: Boolean)(f: => Any < S)(using Frame): Unit < S =
-    if cond then f.unit else ()
-
-  /** Current wall-clock time as a `java.time.Instant` (domain models use `java.time`). */
-  def now(using Frame): java.time.Instant < Sync =
-    Clock.now.map(_.toJava)
+  /** Current wall-clock time as a `java.time.Instant` (domain models use `java.time`). Cross-platform, unlike
+    * `IO.realTimeInstant` (JVM only); virtual under `TestControl`.
+    */
+  def now: IO[java.time.Instant] = IO.realTime.map(d => java.time.Instant.ofEpochMilli(d.toMillis))

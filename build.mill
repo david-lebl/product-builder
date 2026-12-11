@@ -15,45 +15,102 @@ val commonScalacOptions = Seq(
   "-deprecation",
   "-feature",
   "-Xmax-inlines:64",
-  // Kyo computations are values: flag any discarded (and therefore never-run) effect.
+  // Effects are values: flag any discarded (and therefore never-run) effect.
   "-Wvalue-discard",
 )
 
 val rootDir = moduleDir
 
-// Every backend module is written against Kyo (effects, scheduler, data types).
+/** Backend modules: a discarded effect (`IO` / `EitherT` built and dropped, e.g. Kyo's flattening `map` ported as
+  * `map`) is a compile error, not a warning.
+  */
+val backendScalacOptions = commonScalacOptions ++ Seq("-Wconf:msg=discarded non-Unit value:error")
+
+val catsEffectVersion = "3.7.1"
+val fs2Version        = "3.15.0"
+val circeVersion      = "0.14.17"
+val http4sVersion     = "0.23.39"
+val tapirVersion      = "1.14.2"
+val doobieVersion     = "1.0.0-RC12"
+val cirisVersion      = "3.15.2"
+val log4catsVersion   = "2.8.0"
+
+// Every backend module is written against cats-effect (`IO`, `Ref`, `Deferred`, `EitherT` for typed errors) + fs2.
 val backendCoreDeps = Seq(
-  mvn"io.getkyo::kyo-core::${kyoVersion}",
-  mvn"io.getkyo::kyo-combinators::${kyoVersion}",
+  mvn"org.typelevel::cats-core::2.13.0",
+  mvn"org.typelevel::cats-effect::${catsEffectVersion}",
+  mvn"co.fs2::fs2-core::${fs2Version}",
 )
 
 val backendJsExtraDeps = Seq(
   mvn"io.github.cquiroz::scala-java-time::${javaTimeJsVer}",
 )
 
+// munit behind `modules/testkit` (`CESpec`: `IO` test bodies in the nested `"group" - { "case" in … }` layout),
+// cats-effect-testkit for `TestControl` (virtual time).
 val backendTestDeps = Seq(
-  mvn"io.getkyo::kyo-test-runner::${kyoVersion}",
+  mvn"org.scalameta::munit::1.3.6",
+  mvn"org.typelevel::cats-effect-testkit::${catsEffectVersion}",
 )
 
-val kyoTestFramework = "kyo.test.runner.SbtFramework"
+val munitTestFramework = "munit.Framework"
 
-// kyo-net probes native I/O backends through java.lang.foreign; allow it without JDK warnings.
-val kyoForkArgs = Seq("--enable-native-access=ALL-UNNAMED")
+/** Testcontainers reads `DOCKER_HOST` but not Docker CLI contexts (colima, OrbStack, …): when `DOCKER_HOST` is unset,
+  * hand the test JVMs the active context's endpoint, with the in-VM socket path for Ryuk.
+  */
+lazy val dockerTestEnv: Map[String, String] =
+  if sys.env.contains("DOCKER_HOST") then Map.empty
+  else
+    val host =
+      try
+        os.proc("docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}")
+          .call(check = false, stderr = os.Pipe)
+          .out
+          .trim()
+      catch case _: Throwable => ""
+    if host.startsWith("unix://") && host != "unix:///var/run/docker.sock" then
+      Map("DOCKER_HOST" -> host, "TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE" -> "/var/run/docker.sock")
+    else Map.empty
 
-// JSON (kyo-schema + kyo-schema-json) — cross-compiled, shared by JSONB persistence and the HTTP wire format.
+// JSON (circe) — cross-compiled codecs shared by JSONB persistence, the HTTP wire format and the browser.
 val jsonDeps = Seq(
-  mvn"io.getkyo::kyo-schema-json::${kyoVersion}",
+  mvn"io.circe::circe-core::${circeVersion}",
+  mvn"io.circe::circe-parser::${circeVersion}",
 )
 
-// kyo-http: typed routes, HTTP/1.1 server (+ OpenAPI) and client. JVM only here: its Scala.js build
-// targets Node sockets, so the browser SPAs use a small `fetch` transport instead.
+// Tapir: typed endpoints (+ OpenAPI / Swagger UI) interpreted by http4s (Ember server); Ember client on the JVM.
+// JVM only: the browser SPAs use a small `fetch` transport instead.
 val httpDeps = Seq(
-  mvn"io.getkyo::kyo-http::${kyoVersion}",
+  mvn"org.http4s::http4s-ember-server::${http4sVersion}",
+  mvn"org.http4s::http4s-ember-client::${http4sVersion}",
+  mvn"org.http4s::http4s-circe::${http4sVersion}",
+  mvn"org.http4s::http4s-dsl::${http4sVersion}",
+  mvn"com.softwaremill.sttp.tapir::tapir-http4s-server::${tapirVersion}",
+  mvn"com.softwaremill.sttp.tapir::tapir-json-circe::${tapirVersion}",
+  mvn"com.softwaremill.sttp.tapir::tapir-openapi-docs::${tapirVersion}",
+  mvn"com.softwaremill.sttp.tapir::tapir-swagger-ui-bundle::${tapirVersion}",
+  mvn"com.softwaremill.sttp.apispec::openapi-circe::0.12.1",
+  mvn"org.typelevel::log4cats-slf4j::${log4catsVersion}",
+  mvn"org.slf4j:slf4j-simple:2.0.17",
 )
 
-// JVM-only database infrastructure: kyo-sql with its native (non-JDBC) PostgreSQL wire driver & pool.
+// Only the HTTP client: the JVM transports of `02-o-ares` and `ui/http-client`.
+val httpClientDeps = Seq(
+  mvn"org.http4s::http4s-ember-client::${http4sVersion}",
+  mvn"org.typelevel::log4cats-slf4j::${log4catsVersion}",
+  mvn"org.slf4j:slf4j-simple:2.0.17",
+)
+
+// JVM-only database infrastructure: Doobie (JDBC) with its HikariCP transactor and PostgreSQL extensions.
 val dbDeps = Seq(
-  mvn"io.getkyo::kyo-sql-postgres::${kyoVersion}",
+  mvn"org.tpolecat::doobie-core::${doobieVersion}",
+  mvn"org.tpolecat::doobie-hikari::${doobieVersion}",
+  mvn"org.tpolecat::doobie-postgres::${doobieVersion}",
+)
+
+// JVM-only typed configuration from the environment (ciris: error-accumulating `ConfigValue`s).
+val configDeps = Seq(
+  mvn"is.cir::ciris::${cirisVersion}",
 )
 
 // JVM-only SMTP infrastructure: Jakarta Mail API + Eclipse Angus implementation.
@@ -71,15 +128,28 @@ val pdfDeps = Seq(
   mvn"org.apache.pdfbox:pdfbox:3.0.4",
 )
 
-// Throwaway PostgreSQL containers for persistence tests (kyo-pod drives Docker/Podman directly).
+// Throwaway PostgreSQL containers for persistence tests (Testcontainers, Docker/Podman).
 val dbTestDeps = Seq(
-  mvn"io.getkyo::kyo-pod::${kyoVersion}",
+  mvn"org.testcontainers:testcontainers-postgresql:2.0.3",
 )
 
+// --- Kyo UI (frontend only) -------------------------------------------------------------------------------------
+
+// The UI talks to the cats-effect facades through `mpbuilder.ui.shared.Cats` (kyo-cats is not published for RC7).
 val kyoUiDeps = Seq(
   mvn"io.getkyo::kyo-ui::${kyoVersion}",
   mvn"io.getkyo::kyo-i18n::${kyoVersion}",
+  mvn"io.getkyo::kyo-combinators::${kyoVersion}",
 )
+
+val kyoTestDeps = Seq(
+  mvn"io.getkyo::kyo-test-runner::${kyoVersion}",
+)
+
+val kyoTestFramework = "kyo.test.runner.SbtFramework"
+
+// kyo-net probes native I/O backends through java.lang.foreign; allow it without JDK warnings.
+val kyoForkArgs = Seq("--enable-native-access=ALL-UNNAMED")
 
 // ---------------------------------------------------------------------------
 // Shared Base Traits (used by the `package.mill` files of `platform/`, `modules/`, `ui/` and `apps/`)
@@ -88,17 +158,23 @@ val kyoUiDeps = Seq(
 trait BackendJvmModule extends ScalaModule {
   def baseDir: os.Path = moduleDir
   def scalaVersion = scala3Version
-  def scalacOptions = commonScalacOptions
+  /** Extra compiler flags for local diagnostics (e.g. `-Vprint:typer`), read from `out/scalac-extra` when present. */
+  def scalacExtra = Task.Input {
+    val f = rootDir / "out" / "scalac-extra"
+    if os.exists(f) then os.read(f).trim.split("\\s+").toSeq.filter(_.nonEmpty) else Seq.empty[String]
+  }
+  def scalacOptions = Task { backendScalacOptions ++ scalacExtra() }
   def sources = Task.Sources(baseDir / "src" / "main" / "scala")
   def resources = Task.Sources(baseDir / "src" / "main" / "resources")
   def mvnDeps = backendCoreDeps
-  def forkArgs = kyoForkArgs
 
   trait CoreTests extends ScalaTests {
     def sources = Task.Sources(baseDir / "src" / "test" / "scala")
     def resources = Task.Sources(baseDir / "src" / "test" / "resources")
+    def moduleDeps = super.moduleDeps ++ Seq(build.modules.testkit)
     def mvnDeps = backendTestDeps
-    def testFramework = kyoTestFramework
+    def testFramework = munitTestFramework
+    def forkEnv = Task { super.forkEnv() ++ dockerTestEnv }
   }
 }
 
@@ -130,13 +206,13 @@ trait BackendJsModule extends SharedJsModule {
   def baseDir: os.Path = moduleDir
   def scalaVersion = scala3Version
   def scalaJSVersion = build.scalaJsVersion
-  def scalacOptions = commonScalacOptions
+  def scalacOptions = backendScalacOptions
   def sources = Task.Sources(baseDir / "src" / "main" / "scala")
   def resources = Task.Sources(baseDir / "src" / "main" / "resources")
   def mvnDeps = backendCoreDeps ++ backendJsExtraDeps
 }
 
-/** JVM-only outbound persistence adapter (`<context>/02-o-db`) built on `platform` (kyo-sql). */
+/** JVM-only outbound persistence adapter (`<context>/02-o-db`) built on `platform` (Doobie/JDBC). */
 trait BackendDbModule extends BackendJvmModule {
   def mvnDeps = backendCoreDeps ++ dbDeps ++ jsonDeps
 
@@ -159,7 +235,7 @@ trait DomainCoreModule extends Module {
   }
 }
 
-/** Cross-compiled in-memory adapter (`<context>/02-o-memory`): `AtomicRef` repositories and the constructors building
+/** Cross-compiled in-memory adapter (`<context>/02-o-memory`): `Ref` repositories and the constructors building
   * the context's services over them. Depends ONLY on its own context core; seed data comes in as plain parameters.
   */
 trait ContextMemoryModule(core: DomainCoreModule) extends Module {
@@ -198,8 +274,9 @@ trait UiJvmModule extends ScalaModule {
   trait UiTests extends ScalaTests {
     def sources = Task.Sources(baseDir / "src" / "test" / "scala")
     def resources = Task.Sources(baseDir / "src" / "test" / "resources")
-    def mvnDeps = backendTestDeps
+    def mvnDeps = kyoTestDeps
     def testFramework = kyoTestFramework
+    def forkArgs = kyoForkArgs
   }
 }
 
@@ -215,7 +292,7 @@ trait UiJsModule extends SharedJsModule {
 
 // ---------------------------------------------------------------------------
 // Layout (one `package.mill` per top folder):
-//   platform/  JVM infrastructure wrapping third-party libraries into Kyo APIs
+//   platform/  JVM infrastructure wrapping third-party libraries into cats-effect APIs
 //   modules/   bounded contexts (`01-c-core`, `02-*` adapters) + the storefront/backoffice BFFs
 //   ui/        cross-compiled Kyo UI libraries (no entrypoints, no adapter choice)
 //   apps/      composition roots: `runtime/` (AppAssembly, seed, demo-data, showcase), `server/` (JVM), `web/` (Scala.js bundles)

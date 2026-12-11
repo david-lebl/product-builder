@@ -1,16 +1,18 @@
 package mpbuilder.platform
 
-import kyo.*
+import cats.effect.{IO, Resource}
 import mpbuilder.platform.db.*
+import org.testcontainers.postgresql.PostgreSQLContainer
+import org.testcontainers.utility.DockerImageName
 
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Shared PostgreSQL fixture for `02-o-db` contract tests and app E2E tests.
   *
-  * By default one throwaway PostgreSQL 17 container per test JVM is started with kyo-pod (lazily,
-  * removed on JVM exit). Set `TEST_DATABASE_URL` (e.g. `postgresql://user:pw@127.0.0.1:5432/postgres`,
-  * a role allowed to `CREATE DATABASE`) to use an existing server instead — handy in CI or when the
-  * local Docker VM cannot forward published ports.
+  * By default one throwaway PostgreSQL 17 container per test JVM is started with Testcontainers (lazily, removed on
+  * JVM exit by Ryuk). Set `TEST_DATABASE_URL` (e.g. `postgresql://user:pw@127.0.0.1:5432/postgres`, a role allowed to
+  * `CREATE DATABASE`) to use an existing server instead — handy in CI or when the local Docker VM cannot forward
+  * published ports.
   *
   * Every [[database]] call creates a brand-new, freshly migrated database (dropped again on JVM exit),
   * so tests are isolated without paying a container start each.
@@ -24,6 +26,7 @@ object PostgresTestSupport:
   final case class Server(host: String, port: Int, user: String, password: String):
     def config(database: String): DbConfig =
       DbConfig(s"postgresql://$host:$port/$database", user, password, maxPoolSize = 4)
+    def jdbcUrl(database: String): String = s"jdbc:postgresql://$host:$port/$database"
 
   private val dbCounter = new AtomicInteger(0)
   private val runId     = java.lang.Long.toString(java.lang.System.nanoTime() & 0xffffffffL, 36)
@@ -40,63 +43,43 @@ object PostgresTestSupport:
       Server(uri.getHost, if uri.getPort > 0 then uri.getPort else 5432, usr, pwd)
     }
 
-  private def startServer(using Frame): Server < (Async & Abort[Throwable]) =
-    val config = Container
-      .Config(image)
-      .env("POSTGRES_USER", user)
-      .env("POSTGRES_PASSWORD", password)
-      .env("POSTGRES_DB", "postgres")
-      .port(5432)
-      .healthCheck(Container.HealthCheck.exec(Command("pg_isready", "-U", user, "-h", "127.0.0.1"), Absent))
-    for
-      container <- Container.initUnscoped(config)
-      _         <- container.awaitHealthy
-      port      <- container.mappedPort(5432)
-      _         <- Sync.defer {
-        java.lang.Runtime.getRuntime.addShutdownHook(new Thread(() =>
-          import AllowUnsafe.embrace.danger
-          val _ = KyoApp.Unsafe.runAndBlock(30.seconds)(container.remove(force = true))
-        ))
-      }
-      server = Server("127.0.0.1", port, user, password)
-      _ <- awaitAcceptingConnections(server)
-    yield server
+  private def startServer(): Server =
+    val container = new PostgreSQLContainer(DockerImageName.parse(image).asCompatibleSubstituteFor("postgres"))
+    container.withUsername(user).withPassword(password).withDatabaseName("postgres").start()
+    Server(container.getHost, container.getMappedPort(5432), user, password)
 
-  /** The image's init scripts restart PostgreSQL once; retry until a real query succeeds. */
-  private def awaitAcceptingConnections(server: Server)(using Frame): Unit < (Async & Abort[Throwable]) =
-    Retry[Throwable](Schedule.fixed(500.millis).take(60)) {
-      Scope.run {
-        SqlClient.init(server.config("postgres").connectionUrl).map(c => DB.run(c)(DB.executeRaw("SELECT 1")).unit)
-      }
-    }
-
-  private def admin(srv: Server, statement: String)(using Frame): Unit < (Async & Abort[Throwable]) =
-    Scope.run {
-      SqlClient.init(srv.config("postgres").connectionUrl).map(c => DB.run(c)(DB.executeRaw(statement)).unit)
-    }
+  private def admin(srv: Server, statement: String): Unit =
+    val con = java.sql.DriverManager.getConnection(srv.jdbcUrl("postgres"), srv.user, srv.password)
+    try
+      val st = con.createStatement()
+      try
+        val _ = st.execute(statement)
+      finally st.close()
+    finally con.close()
 
   /** The JVM-wide server (external, or a container started on first use). */
   lazy val server: Server =
-    import AllowUnsafe.embrace.danger
-    val srv = externalServer.getOrElse(KyoApp.Unsafe.runAndBlock(5.minutes)(startServer).getOrThrow)
+    val srv = externalServer.getOrElse(startServer())
     java.lang.Runtime.getRuntime.addShutdownHook(
       new Thread(() =>
         created.forEach { name =>
-          val _ = KyoApp.Unsafe.runAndBlock(30.seconds)(admin(srv, s"DROP DATABASE IF EXISTS $name WITH (FORCE)"))
+          try admin(srv, s"DROP DATABASE IF EXISTS $name WITH (FORCE)")
+          catch case _: Throwable => ()
         }
       )
     )
     srv
 
   /** Creates a brand-new empty database and returns its connection settings. */
-  def freshDatabaseConfig(using Frame): DbConfig < (Async & Abort[Throwable]) =
-    for
-      srv <- Sync.defer(server)
-      name = s"printcraft_test_${runId}_${dbCounter.incrementAndGet()}"
-      _ <- admin(srv, s"CREATE DATABASE $name")
-      _ <- Sync.defer(created.add(name))
-    yield srv.config(name)
+  def freshDatabaseConfig: IO[DbConfig] =
+    IO.blocking {
+      val srv  = server
+      val name = s"printcraft_test_${runId}_${dbCounter.incrementAndGet()}"
+      admin(srv, s"CREATE DATABASE $name")
+      created.add(name): Unit
+      srv.config(name)
+    }
 
-  /** A fresh database with `sets` migrated, closed with the enclosing `Scope`. */
-  def database(sets: List[MigrationSet])(using Frame): Database < (Async & Scope & Abort[Throwable]) =
-    freshDatabaseConfig.map(cfg => Database.init(cfg, sets).mapAbort(e => new RuntimeException(e.message)))
+  /** A fresh database with `sets` migrated, closed when the resource is released. */
+  def database(sets: List[MigrationSet]): Resource[IO, Database] =
+    Resource.eval(freshDatabaseConfig).flatMap(Database.init(_, sets))

@@ -181,7 +181,7 @@ object `package` extends Module {
   object `http-client` extends Module {
     private def dir = moduleDir
 
-    /** JVM transport: kyo-http client (used by the E2E tests against the live server); unit tests of the upload transport. */
+    /** JVM transport: http4s Ember client (used by the E2E tests against the live server); unit tests of the upload transport. */
     object jvm extends UiJvmModule {
       def baseDir = dir
       def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-jvm")
@@ -190,7 +190,7 @@ object `package` extends Module {
         modules.backoffice.`01-i-http-api`.jvm,
         shared.jvm,
       )
-      def mvnDeps = kyoUiDeps ++ httpDeps
+      def mvnDeps = kyoUiDeps ++ httpClientDeps
       object test extends UiTests
     }
 

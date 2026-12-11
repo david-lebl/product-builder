@@ -1,6 +1,7 @@
 package mpbuilder.editor
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
 
 /** Hand-off point between the pure editor and the thin browser glue (`browser.BrowserEditor`, Scala.js only).
   *

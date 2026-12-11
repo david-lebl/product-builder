@@ -1,6 +1,8 @@
 package mpbuilder.ui.calculator
 
 import kyo.*
+import mpbuilder.ui.shared.Cats
+import mpbuilder.ui.shared.KyoOps.*
 import kyo.UI.*
 import kyo.Style.*
 import mpbuilder.catalog.*
@@ -30,7 +32,7 @@ object CalculatorView:
       onOpenMailto: (String, String, String) => Unit < Sync = (_, _, _) => Kyo.unit
   )(using Frame): UI < (Async & Scope) =
     for
-      catalog     <- client.getCatalog
+      catalog     <- Cats.get(client.getCatalog)
       currencyRef <- Signal.initRef[Currency](config.initialCurrency)
       noSession   <- Signal.initRef[Option[mpbuilder.identity.SessionToken]](None)
       ctrl        <- ConfiguratorController.init(
