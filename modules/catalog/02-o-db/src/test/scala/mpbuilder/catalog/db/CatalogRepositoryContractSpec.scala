@@ -2,26 +2,35 @@ package mpbuilder.catalog
 package db
 
 import core.*
-import kyo.*
-import kyo.test.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
+import doobie.*
+import doobie.implicits.*
+import doobie.postgres.implicits.*
+import doobie.generic.auto.*
+import mpbuilder.testkit.*
 import mpbuilder.catalog.memory.CatalogMemory
 import mpbuilder.catalog.sample.{SampleCatalog, SampleRules}
 import mpbuilder.platform.PostgresTestSupport
 import mpbuilder.shared.*
 
-class CatalogRepositoryContractSpec extends Test[Any]:
+class CatalogRepositoryContractSpec extends CESpec:
 
-  private type Fresh = CatalogRepository < (Async & Scope & Abort[Throwable])
+  private type Fresh = IO[CatalogRepository]
 
   private val inMemory: Fresh = CatalogMemory.repository(SampleCatalog.catalog, SampleRules.ruleset)
 
   private def postgres: Fresh =
-    PostgresTestSupport.database(List(CatalogDb.migrations)).map { db =>
-      CatalogDb.seedIfEmpty(db, SampleCatalog.catalog, SampleRules.ruleset).andThen(new PostgresCatalogRepository(db))
+    PostgresTestSupport.database(List(CatalogDb.migrations)).scoped.flatMap { db =>
+      CatalogDb
+        .seedIfEmpty(db, SampleCatalog.catalog, SampleRules.ruleset)
+        .flatMap(_ => IO.pure(new PostgresCatalogRepository(db)))
     }
 
   /** The decorator `CatalogDb.service` uses: its own saves must be visible on the next load. */
-  private def cachedPostgres: Fresh = postgres.map(CatalogRepository.cached)
+  private def cachedPostgres: Fresh = postgres.flatMap(CatalogRepository.cached)
 
   private def contract(label: String, fresh: => Fresh): Unit =
     label - {
@@ -58,13 +67,13 @@ class CatalogRepositoryContractSpec extends Test[Any]:
 
     "cached catalog is loaded once and re-read only after a save" in {
       for
-        db     <- PostgresTestSupport.database(List(CatalogDb.migrations))
+        db     <- PostgresTestSupport.database(List(CatalogDb.migrations)).scoped
         _      <- CatalogDb.seedIfEmpty(db, SampleCatalog.catalog, SampleRules.ruleset)
         repo   <- CatalogRepository.cached(new PostgresCatalogRepository(db))
         _      <- repo.loadCatalog
-        before <- Sync.defer(db.blockCount)
-        _      <- Kyo.foreachDiscard(1 to 5)(_ => repo.loadCatalog)
-        hits   <- Sync.defer(db.blockCount - before)
+        before <- IO(db.blockCount)
+        _      <- (1 to 5).toList.traverse_(_ => repo.loadCatalog)
+        hits   <- IO(db.blockCount - before)
         next = SampleCatalog.catalog.copy(version = Version.unsafe("cached-2"))
         _    <- repo.saveCatalog(next)
         back <- repo.loadCatalog
@@ -76,13 +85,13 @@ class CatalogRepositoryContractSpec extends Test[Any]:
 
     "postgres keeps an append-only version history" in {
       for
-        db <- PostgresTestSupport.database(List(CatalogDb.migrations))
+        db <- PostgresTestSupport.database(List(CatalogDb.migrations)).scoped
         repo = new PostgresCatalogRepository(db)
         first <- CatalogDb.seedIfEmpty(db, SampleCatalog.catalog, SampleRules.ruleset)
         again <- CatalogDb.seedIfEmpty(db, SampleCatalog.catalog, SampleRules.ruleset)
         _     <- repo.saveCatalog(SampleCatalog.catalog.copy(version = Version.unsafe("v-next")))
         hist  <- db.run(
-          sql"SELECT version FROM catalog.document_history WHERE name = 'catalog' ORDER BY id".as[String].run
+          sql"SELECT version FROM catalog.document_history WHERE name = 'catalog' ORDER BY id".query[String].to[List]
         )
       yield
         assert(first)

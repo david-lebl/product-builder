@@ -1,7 +1,10 @@
 package mpbuilder.identity
 package adapters
 
-import kyo.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
 import mpbuilder.customers.{CustomerIdentifier, CustomerService, CustomerStatus}
 import mpbuilder.identity.core.{CustomerAccountLookupPort, ResolvedAccount}
 import mpbuilder.shared.*
@@ -11,7 +14,7 @@ final class CustomerServiceLookupAdapter(
     customerService: CustomerService
 ) extends CustomerAccountLookupPort:
 
-  override def resolveCustomer(identifier: LoginIdentifier): Option[ResolvedAccount] < Async =
+  override def resolveCustomer(identifier: LoginIdentifier): IO[Option[ResolvedAccount]] =
     val custId = identifier match
       case LoginIdentifier.Email(e)        => CustomerIdentifier.Email(e)
       case LoginIdentifier.CompanyRegNo(r) => CustomerIdentifier.CompanyRegNo(r)

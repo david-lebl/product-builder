@@ -2,7 +2,10 @@ package mpbuilder.customers
 package core
 
 import mpbuilder.shared.*
-import kyo.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
 import java.time.Instant
 
 /** Internal Customer aggregate (compile-time isolated via `private[customers]`).
@@ -248,14 +251,14 @@ private[customers] object Customer:
       case Some(c) => CzechBusinessIds.normalizeProfile(c, billing.countryCode.value).map(Some(_))
 
 private[customers] trait CustomerRepository:
-  def findById(id: CustomerId): Option[Customer] < Async
-  def findByEmail(email: EmailAddress): Option[Customer] < Async
-  def findByRegistrationNumber(regNo: NonEmptyString): Option[Customer] < Async
-  def findByVatId(vatId: NonEmptyString): Option[Customer] < Async
+  def findById(id: CustomerId): IO[Option[Customer]]
+  def findByEmail(email: EmailAddress): IO[Option[Customer]]
+  def findByRegistrationNumber(regNo: NonEmptyString): IO[Option[Customer]]
+  def findByVatId(vatId: NonEmptyString): IO[Option[Customer]]
 
   /** Customers matching `filter` (semantics: [[CustomerSearch.matches]]), newest first. */
-  def search(filter: CustomerFilter): List[Customer] < Async
-  def save(customer: Customer): Unit < Async
+  def search(filter: CustomerFilter): IO[List[Customer]]
+  def save(customer: Customer): IO[Unit]
 
 /** The reference semantics of [[CustomerFilter]]. In-memory adapters apply it directly; the Postgres adapter
   * translates it to SQL and must agree with it (checked by the repository contract spec).
@@ -297,43 +300,43 @@ private[customers] final class CustomerServiceLive(
     eventBus: EventBus
 ) extends CustomerService:
 
-  override def register(cmd: RegisterCustomerCmd): CustomerView < (Async & Abort[CustomerError]) =
+  override def register(cmd: RegisterCustomerCmd): EitherT[IO, CustomerError, CustomerView] =
     for
-      now      <- Effects.now
-      sameId   <- repo.findById(cmd.id)
+      now      <- Effects.now.liftE
+      sameId   <- repo.findById(cmd.id).liftE
       _        <- Effects.failWhen(sameId.isDefined)(CustomerError.CustomerIdAlreadyExists(cmd.id))
-      existing <- repo.findByEmail(cmd.contact.email)
+      existing <- repo.findByEmail(cmd.contact.email).liftE
       _        <- Effects.failWhen(existing.isDefined)(CustomerError.EmailAlreadyRegistered(cmd.contact.email))
-      customer <- (Customer.register(cmd, now)).orAbort
-      _        <- repo.save(customer)
-      _        <- eventBus.publish(CustomerRegistered(customer.id, customer.segment, customer.tier, now))
+      customer <- (Customer.register(cmd, now)).liftE
+      _        <- repo.save(customer).liftE
+      _        <- eventBus.publish(CustomerRegistered(customer.id, customer.segment, customer.tier, now)).liftE
     yield customer.toView
 
-  override def getById(id: CustomerId): CustomerView < (Async & Abort[CustomerError.NotFound]) =
+  override def getById(id: CustomerId): EitherT[IO, CustomerError.NotFound, CustomerView] =
     repo.findById(id).someOrFail(new CustomerError.NotFound(id)).map(_.toView)
 
   override def findByIdentifier(
       identifier: CustomerIdentifier
-  ): CustomerView < (Async & Abort[CustomerError.NotFoundByIdentifier]) =
+  ): EitherT[IO, CustomerError.NotFoundByIdentifier, CustomerView] =
     val lookup = identifier match
       case CustomerIdentifier.Email(email)        => repo.findByEmail(email)
       case CustomerIdentifier.CompanyRegNo(regNo) => repo.findByRegistrationNumber(regNo)
       case CustomerIdentifier.VatId(vatId)        => repo.findByVatId(vatId)
     lookup.someOrFail(new CustomerError.NotFoundByIdentifier(identifier)).map(_.toView)
 
-  override def listCustomers(filter: CustomerFilter = CustomerFilter()): List[CustomerView] < Async =
+  override def listCustomers(filter: CustomerFilter = CustomerFilter()): IO[List[CustomerView]] =
     repo.search(filter).map(_.map(_.toView))
 
   override def approve(
       id: CustomerId,
       actor: CustomerActor = CustomerActor.System
-  ): CustomerView < (Async & Abort[CustomerError]) =
+  ): EitherT[IO, CustomerError, CustomerView] =
     for
-      now      <- Effects.now
+      now      <- Effects.now.liftE
       customer <- repo.findById(id).someOrFail(CustomerError.NotFound(id))
-      updated  <- (customer.approve(actor, now)).orAbort
-      _        <- repo.save(updated)
-      _        <- eventBus.publish(CustomerApproved(updated.id, now))
+      updated  <- (customer.approve(actor, now)).liftE
+      _        <- repo.save(updated).liftE
+      _        <- eventBus.publish(CustomerApproved(updated.id, now)).liftE
     yield updated.toView
 
   override def suspend(
@@ -341,12 +344,12 @@ private[customers] final class CustomerServiceLive(
       reason: NonEmptyString,
       by: Option[EmployeeId],
       byName: Option[NonEmptyString] = None
-  ): CustomerView < (Async & Abort[CustomerError]) =
+  ): EitherT[IO, CustomerError, CustomerView] =
     for
-      now      <- Effects.now
+      now      <- Effects.now.liftE
       customer <- repo.findById(id).someOrFail(CustomerError.NotFound(id))
-      updated  <- (customer.suspend(reason, by, byName, now)).orAbort
-      _        <- repo.save(updated)
+      updated  <- (customer.suspend(reason, by, byName, now)).liftE
+      _        <- repo.save(updated).liftE
     yield updated.toView
 
   override def deactivate(
@@ -354,61 +357,61 @@ private[customers] final class CustomerServiceLive(
       reason: NonEmptyString,
       by: Option[EmployeeId],
       byName: Option[NonEmptyString] = None
-  ): CustomerView < (Async & Abort[CustomerError]) =
+  ): EitherT[IO, CustomerError, CustomerView] =
     for
-      now      <- Effects.now
+      now      <- Effects.now.liftE
       customer <- repo.findById(id).someOrFail(CustomerError.NotFound(id))
-      updated  <- (customer.deactivate(reason, by, byName, now)).orAbort
-      _        <- repo.save(updated)
+      updated  <- (customer.deactivate(reason, by, byName, now)).liftE
+      _        <- repo.save(updated).liftE
     yield updated.toView
 
   override def changeTier(
       id: CustomerId,
       newTier: CustomerTier,
       actor: CustomerActor = CustomerActor.System
-  ): CustomerView < (Async & Abort[CustomerError]) =
+  ): EitherT[IO, CustomerError, CustomerView] =
     for
-      now      <- Effects.now
+      now      <- Effects.now.liftE
       customer <- repo.findById(id).someOrFail(CustomerError.NotFound(id))
       prev    = customer.tier
       updated = customer.withTier(newTier, actor, now)
-      _ <- repo.save(updated)
-      _ <- eventBus.publish(CustomerTierChanged(updated.id, prev, newTier, now)).when(prev != newTier)
+      _ <- repo.save(updated).liftE
+      _ <- eventBus.publish(CustomerTierChanged(updated.id, prev, newTier, now)).whenA(prev != newTier).liftE
     yield updated.toView
 
   override def grantPaymentTerms(
       id: CustomerId,
       terms: PaymentTerms,
       actor: CustomerActor = CustomerActor.System
-  ): CustomerView < (Async & Abort[CustomerError]) =
+  ): EitherT[IO, CustomerError, CustomerView] =
     for
-      now      <- Effects.now
+      now      <- Effects.now.liftE
       customer <- repo.findById(id).someOrFail(CustomerError.NotFound(id))
-      updated  <- (customer.withPaymentTerms(terms, actor, now)).orAbort
-      _        <- repo.save(updated)
+      updated  <- (customer.withPaymentTerms(terms, actor, now)).liftE
+      _        <- repo.save(updated).liftE
     yield updated.toView
 
-  override def updateProfile(cmd: UpdateCustomerProfileCmd): CustomerView < (Async & Abort[CustomerError]) =
+  override def updateProfile(cmd: UpdateCustomerProfileCmd): EitherT[IO, CustomerError, CustomerView] =
     for
-      now      <- Effects.now
+      now      <- Effects.now.liftE
       customer <- repo.findById(cmd.id).someOrFail(CustomerError.NotFound(cmd.id))
-      _        <- Effects.when(cmd.contact.email != customer.contact.email) {
-        repo
-          .findByEmail(cmd.contact.email)
-          .flatMap(existing =>
-            Effects.failWhen(existing.exists(_.id != cmd.id))(CustomerError.EmailAlreadyRegistered(cmd.contact.email))
-          )
-      }
-      updated <- (customer.updateProfile(cmd, now)).orAbort
-      _       <- repo.save(updated)
+      _        <- (repo
+        .findByEmail(cmd.contact.email)
+        .liftE
+        .flatMap(existing =>
+          Effects.failWhen(existing.exists(_.id != cmd.id))(CustomerError.EmailAlreadyRegistered(cmd.contact.email))
+        ))
+        .whenA(cmd.contact.email != customer.contact.email)
+      updated <- (customer.updateProfile(cmd, now)).liftE
+      _       <- repo.save(updated).liftE
     yield updated.toView
 
-  override def updateAddresses(cmd: UpdateCustomerAddressesCmd): CustomerView < (Async & Abort[CustomerError]) =
+  override def updateAddresses(cmd: UpdateCustomerAddressesCmd): EitherT[IO, CustomerError, CustomerView] =
     for
-      now      <- Effects.now
+      now      <- Effects.now.liftE
       customer <- repo.findById(cmd.id).someOrFail(CustomerError.NotFound(cmd.id))
       updated = customer.updateAddresses(cmd, now)
-      _ <- repo.save(updated)
+      _ <- repo.save(updated).liftE
     yield updated.toView
 
   override def addNote(
@@ -416,12 +419,12 @@ private[customers] final class CustomerServiceLive(
       text: NonEmptyString,
       by: Option[EmployeeId],
       byName: Option[NonEmptyString] = None
-  ): CustomerView < (Async & Abort[CustomerError]) =
+  ): EitherT[IO, CustomerError, CustomerView] =
     for
-      now      <- Effects.now
+      now      <- Effects.now.liftE
       customer <- repo.findById(id).someOrFail(CustomerError.NotFound(id))
       updated = customer.addNote(text, by, byName, now)
-      _ <- repo.save(updated)
+      _ <- repo.save(updated).liftE
     yield updated.toView
 
 private[customers] object CustomerServiceLive:

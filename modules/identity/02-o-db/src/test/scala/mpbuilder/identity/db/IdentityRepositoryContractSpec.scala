@@ -5,15 +5,22 @@ import core.*
 import mpbuilder.identity.memory.IdentityMemory
 import mpbuilder.platform.PostgresTestSupport
 import mpbuilder.shared.*
-import kyo.*
-import kyo.test.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
+import doobie.*
+import doobie.implicits.*
+import doobie.postgres.implicits.*
+import doobie.generic.auto.*
+import mpbuilder.testkit.*
 
 import java.time.Instant
 
 /** The SAME behavioural contract runs against the in-memory and the PostgreSQL adapters. */
-class IdentityRepositoryContractSpec extends Test[Any]:
+class IdentityRepositoryContractSpec extends CESpec:
 
-  private type Fresh = IdentityRepositories < (Async & Scope & Abort[Throwable])
+  private type Fresh = IO[IdentityRepositories]
 
   private val now      = Instant.parse("2026-01-10T10:00:00Z")
   private val employee = Principal.Employee(
@@ -28,7 +35,8 @@ class IdentityRepositoryContractSpec extends Test[Any]:
   private def inMemory: Fresh =
     IdentityMemory.repositories.map(r => IdentityRepositories(r.credentials, r.otps, r.sessions))
 
-  private def postgres: Fresh = PostgresTestSupport.database(List(IdentityDb.migrations)).map(IdentityDb.repositories)
+  private def postgres: Fresh =
+    PostgresTestSupport.database(List(IdentityDb.migrations)).scoped.map(IdentityDb.repositories)
 
   private def contract(label: String, fresh: => Fresh): Unit =
     label - {

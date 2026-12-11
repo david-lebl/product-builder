@@ -17,6 +17,16 @@ import build.*
 
 object `package` extends Module {
 
+  /** Test support of every backend spec (JVM): `CESpec` (munit running `IO` bodies in the nested
+    * `"group" - { "case" in … }` layout, `assert` showing both sides) and `ManualClock` (virtual time via `TestControl`).
+    */
+  object testkit extends mill.scalalib.ScalaModule {
+    def scalaVersion = scala3Version
+    def sources = Task.Sources(moduleDir / "src" / "main" / "scala")
+    def scalacOptions = backendScalacOptions
+    def mvnDeps = backendCoreDeps ++ backendTestDeps
+  }
+
   /** Top kernel: pure primitives, cross-context IDs, measurements, Money, EventBus. */
   object shared extends Module {
     private def dir = moduleDir
@@ -56,7 +66,7 @@ object `package` extends Module {
     }
 
     /** Outbound adapter to ARES (Czech public business register) behind the `CompanyRegistry` port.
-      * Cross-compiled: kyo-http's client on the JVM (`scala-jvm`), `window.fetch` in the browser (`scala-js`).
+      * Cross-compiled: http4s Ember client on the JVM (`scala-jvm`), `window.fetch` in the browser (`scala-js`).
       */
     object `02-o-ares` extends Module {
       private def dir = moduleDir
@@ -64,7 +74,7 @@ object `package` extends Module {
         def baseDir = dir
         def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-jvm")
         def moduleDeps = Seq(customers.`01-c-core`.jvm)
-        def mvnDeps = backendCoreDeps ++ jsonDeps ++ httpDeps
+        def mvnDeps = backendCoreDeps ++ jsonDeps ++ httpClientDeps
         object test extends CoreTests
       }
       object js extends BackendJsModule {
@@ -122,7 +132,7 @@ object `package` extends Module {
     }
   }
 
-  /** Cross-compiled kyo-schema codecs for every public domain model (JSONB persistence + HTTP wire). */
+  /** Cross-compiled circe codecs for every public domain model (JSONB persistence + HTTP wire). */
   object json extends Module {
     private def dir = moduleDir
     private def coreJvm = Seq(
@@ -165,7 +175,7 @@ object `package` extends Module {
   }
 
   /** Cross-compiled transport kernel shared by every BFF API: error envelope, HTTP status mapping, health
-    * payload. The JVM side (`src/main/scala-jvm`) adds the kyo-http server helpers.
+    * payload. The JVM side (`src/main/scala-jvm`) adds the Tapir / http4s server helpers.
     */
   object `api-kernel` extends Module {
     private def dir = moduleDir

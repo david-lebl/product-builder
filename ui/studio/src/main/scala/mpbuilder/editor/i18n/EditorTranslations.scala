@@ -1,6 +1,7 @@
 package mpbuilder.editor.i18n
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
 import mpbuilder.shared.Language
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.shared.i18n.Languages

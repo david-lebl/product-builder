@@ -1,5 +1,7 @@
 package mpbuilder.calculator
 
+import mpbuilder.ui.shared.Cats
+
 import mpbuilder.sample.SampleShowcaseRuntime
 import mpbuilder.ui.calculator.CalculatorBoot
 import scala.scalajs.js
@@ -16,4 +18,4 @@ object DemoCalculatorWidget:
 
   @JSExport
   def mount(selector: String, options: js.UndefOr[js.Dynamic] = js.undefined): Unit =
-    CalculatorBoot.mount(selector, options, SampleShowcaseRuntime.make().map(_.storefront))
+    CalculatorBoot.mount(selector, options, Cats.get(SampleShowcaseRuntime.make().map(_.storefront)))

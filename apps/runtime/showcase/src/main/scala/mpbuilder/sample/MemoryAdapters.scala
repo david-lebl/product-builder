@@ -1,6 +1,9 @@
 package mpbuilder.sample
 
-import kyo.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
 import mpbuilder.artwork.{ArtworkService, ArtworkStoragePolicy}
 import mpbuilder.artwork.demo.SampleArtworks
 import mpbuilder.artwork.memory.ArtworkMemory
@@ -43,12 +46,12 @@ final class MemoryAdapters(
     seedSampleOrders: Boolean = true
 ) extends ContextAdapters:
 
-  override def ids: IdSequence < Async = IdSequence.inMemory()
+  override def ids: IO[IdSequence] = IdSequence.inMemory()
 
-  override def catalog: CatalogService < Async =
+  override def catalog: IO[CatalogService] =
     CatalogMemory.service(SampleCatalog.catalog, SampleRules.ruleset)
 
-  override def pricing(bus: EventBus, capacity: => DynamicPricingContext < Async): PricingService < Async =
+  override def pricing(bus: EventBus, capacity: => IO[DynamicPricingContext]): IO[PricingService] =
     PricingMemory.service(
       bus,
       capacity,
@@ -58,28 +61,28 @@ final class MemoryAdapters(
       costSheets = List(SampleCostSheets.costSheetUsd, SampleCostSheets.costSheetCzk)
     )
 
-  override def customers(bus: EventBus): CustomerService < Async =
+  override def customers(bus: EventBus): IO[CustomerService] =
     CustomerMemory.service(bus, SampleCustomers.all)
 
   override def identity(
       customers: CustomerService,
       bus: EventBus,
       otpDelivery: NotificationOtpDelivery
-  ): IdentityService < Async =
+  ): IO[IdentityService] =
     IdentityMemory
       .service(new CustomerServiceLookupAdapter(customers), otpInbox.recording(otpDelivery), bus)
-      .map(identity => SampleIdentity.registerDemoCredentials(identity).andThen(identity))
+      .flatMap(identity => SampleIdentity.registerDemoCredentials(identity).flatMap(_ => IO.pure(identity)))
 
-  override def artwork(bus: EventBus, blobs: BlobStorage, policy: ArtworkStoragePolicy): ArtworkService < Async =
+  override def artwork(bus: EventBus, blobs: BlobStorage, policy: ArtworkStoragePolicy): IO[ArtworkService] =
     if seedSampleOrders then
       // The demo artworks' files go into the configured store; a store failing at start-up is a defect.
       SampleArtworks
         .seedFiles(blobs)
         .orPanic
-        .andThen(ArtworkMemory.service(bus, blobs, policy, SampleArtworks.submissions))
+        .flatMap(_ => ArtworkMemory.service(bus, blobs, policy, SampleArtworks.submissions))
     else ArtworkMemory.service(bus, blobs, policy)
 
-  override def ordering(bus: EventBus): OrderingServices < Async =
+  override def ordering(bus: EventBus): IO[OrderingServices] =
     OrderingMemory.services(
       bus,
       orders = if seedSampleOrders then SampleSeedOrders.initialOrders else Nil,
@@ -88,7 +91,7 @@ final class MemoryAdapters(
       bankAccounts = SampleDeliveryCatalog.bankAccounts
     )
 
-  override def manufacturing(bus: EventBus): ManufacturingService < Async =
+  override def manufacturing(bus: EventBus): IO[ManufacturingService] =
     ManufacturingMemory.service(
       bus,
       SampleManufacturing.employees,
@@ -96,9 +99,9 @@ final class MemoryAdapters(
       SampleSpeedPolicies.all
     )
 
-  override def design(bus: EventBus, blobs: BlobStorage, renderer: PdfRenderer): DesignServices < Async =
+  override def design(bus: EventBus, blobs: BlobStorage, renderer: PdfRenderer): IO[DesignServices] =
     DesignMemory.services(blobs, Some(bus), renderer)
 
-  override def notifications(renderer: NotificationRenderer, sender: NotificationSender): NotificationService < Async =
+  override def notifications(renderer: NotificationRenderer, sender: NotificationSender): IO[NotificationService] =
     NotificationsMemory.service(renderer, sender)
 end MemoryAdapters

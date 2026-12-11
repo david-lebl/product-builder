@@ -2,11 +2,14 @@ package mpbuilder.ordering
 
 import mpbuilder.ordering.core.*
 import mpbuilder.shared.*
-import kyo.*
-import kyo.test.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
+import mpbuilder.testkit.*
 import java.time.Instant
 
-class OrderingDomainSpec extends Test[Any]:
+class OrderingDomainSpec extends CESpec:
 
   private val now = Instant.parse("2026-03-10T10:00:00Z")
 
@@ -86,27 +89,27 @@ class OrderingDomainSpec extends Test[Any]:
       bus: EventBus
   )
 
-  private def services: Services < Sync =
-    val orderRepo: OrderRepository < Sync =
-      AtomicRef.init(Map.empty[OrderId, Order]).map { ref =>
+  private def services: IO[Services] =
+    val orderRepo: IO[OrderRepository] =
+      IO.ref(Map.empty[OrderId, Order]).map { ref =>
         new OrderRepository:
-          override def findById(id: OrderId): Option[Order] < Async                = ref.get.map(_.get(id))
-          override def findByAccessKey(key: OrderAccessKey): Option[Order] < Async =
+          override def findById(id: OrderId): IO[Option[Order]]                = ref.get.map(_.get(id))
+          override def findByAccessKey(key: OrderAccessKey): IO[Option[Order]] =
             ref.get.map(_.values.find(_.accessKey.contains(key)))
-          override def search(filter: OrderFilter): List[Order] < Async =
+          override def search(filter: OrderFilter): IO[List[Order]] =
             ref.get.map(all => OrderSearch(filter, all.values))
-          override def save(order: Order): Unit < Async = ref.update(_ + (order.id -> order))
+          override def save(order: Order): IO[Unit] = ref.update(_ + (order.id -> order))
       }
-    val cartRepo: CartRepository < Sync =
-      AtomicRef.init(Map.empty[Shopper, Cart]).map { ref =>
+    val cartRepo: IO[CartRepository] =
+      IO.ref(Map.empty[Shopper, Cart]).map { ref =>
         new CartRepository:
-          override def find(owner: Shopper): Option[Cart] < Async = ref.get.map(_.get(owner))
-          override def save(cart: Cart): Unit < Async             = ref.update(_ + (cart.owner -> cart))
-          override def delete(owner: Shopper): Unit < Async       = ref.update(_ - owner)
+          override def find(owner: Shopper): IO[Option[Cart]] = ref.get.map(_.get(owner))
+          override def save(cart: Cart): IO[Unit]             = ref.update(_ + (cart.owner -> cart))
+          override def delete(owner: Shopper): IO[Unit]       = ref.update(_ - owner)
       }
     val deliveryRepo: DeliveryCatalogRepository =
       new DeliveryCatalogRepository:
-        override def pickupLocations: List[ShopPickupLocation] < Async = Kyo.lift(
+        override def pickupLocations: IO[List[ShopPickupLocation]] = IO.pure(
           List(
             ShopPickupLocation(
               id = DeliveryOptionId.unsafe("shop-prague"),
@@ -115,7 +118,7 @@ class OrderingDomainSpec extends Test[Any]:
             )
           )
         )
-        override def courierOptions(currency: Currency): List[CourierServiceOption] < Async = Kyo.lift(
+        override def courierOptions(currency: Currency): IO[List[CourierServiceOption]] = IO.pure(
           if currency == Currency.CZK then
             List(
               CourierServiceOption(
@@ -131,7 +134,7 @@ class OrderingDomainSpec extends Test[Any]:
             )
           else Nil
         )
-        override def bankAccount(currency: Currency): Option[BankAccountConfig] < Async = Kyo.lift(
+        override def bankAccount(currency: Currency): IO[Option[BankAccountConfig]] = IO.pure(
           Some(
             BankAccountConfig(
               NonEmptyString.unsafe("CZ6508000000192000145399"),
@@ -237,9 +240,9 @@ class OrderingDomainSpec extends Test[Any]:
           artworkIds = Map(ComponentKey.Main -> art)
         )
       for
-        carts  <- services.map(_.carts)
+        carts  <- services.map(_.carts).liftE
         first  <- carts.addLine(owner, withArt("a1"))
-        second <- carts.addLine(owner, withArt("a2")).either
+        second <- carts.addLine(owner, withArt("a2")).either.liftE
       yield {
         assert(first.lines.size == 1)
         assert(second == Left(OrderError.ArtworkAlreadyInCart(art)))
@@ -260,15 +263,15 @@ class OrderingDomainSpec extends Test[Any]:
           artworkIds = art.map(a => ComponentKey.Main -> ArtworkId.unsafe(a)).toMap
         )
       for
-        carts    <- services.map(_.carts)
+        carts    <- services.map(_.carts).liftE
         _        <- carts.addLine(owner, cartLine("e1"))
         _        <- carts.addLine(owner, cartLine("e2", art = Some("art-e2")))
         _        <- carts.addLine(owner, cartLine("e3"))
         _        <- carts.updateLineCopies(owner, OrderLineId.unsafe("e1"), Quantity.unsafe(3))
         replaced <- carts.replaceLine(owner, cartLine("e1", net = Money(250)).copy(copies = Quantity.unsafe(3)))
-        missing  <- carts.replaceLine(owner, cartLine("nope")).either
-        clash    <- carts.replaceLine(owner, cartLine("e1", art = Some("art-e2"))).either
-        currency <- carts.replaceLine(owner, cartLine("e1", currency = Currency.EUR)).either
+        missing  <- carts.replaceLine(owner, cartLine("nope")).either.liftE
+        clash    <- carts.replaceLine(owner, cartLine("e1", art = Some("art-e2"))).either.liftE
+        currency <- carts.replaceLine(owner, cartLine("e1", currency = Currency.EUR)).either.liftE
       yield {
         assert(replaced.lines.map(_.lineId.value) == List("e1", "e2", "e3"))
         assert(replaced.lines.head.price.netAmount == Money(250))
@@ -287,20 +290,20 @@ class OrderingDomainSpec extends Test[Any]:
       val guestB   = Shopper.Guest(GuestId.unsafe("guest-b"))
       val customer = Shopper.Customer(CustomerId.unsafe("cust-1"))
       for
-        carts    <- services.map(_.carts)
-        none     <- carts.getCart(guestA)
+        carts    <- services.map(_.carts).liftE
+        none     <- carts.getCart(guestA).liftE
         _        <- carts.addLine(guestA, cartLine("g1", Currency.CZK))
-        _        <- carts.transferCart(guestA, customer)
-        moved    <- carts.getCart(customer)
-        goneA    <- carts.getCart(guestA)
+        _        <- carts.transferCart(guestA, customer).liftE
+        moved    <- carts.getCart(customer).liftE
+        goneA    <- carts.getCart(guestA).liftE
         _        <- carts.addLine(guestB, cartLine("g2", Currency.CZK))
         _        <- carts.addLine(guestB, cartLine("g3", Currency.CZK))
-        noDrops  <- carts.transferCart(guestB, customer)
-        merged   <- carts.getCart(customer)
+        noDrops  <- carts.transferCart(guestB, customer).liftE
+        merged   <- carts.getCart(customer).liftE
         _        <- carts.addLine(guestA, cartLine("e1", Currency.EUR))
-        dropped  <- carts.transferCart(guestA, customer)
-        afterEur <- carts.getCart(customer)
-        noSource <- carts.transferCart(guestA, customer)
+        dropped  <- carts.transferCart(guestA, customer).liftE
+        afterEur <- carts.getCart(customer).liftE
+        noSource <- carts.transferCart(guestA, customer).liftE
       yield {
         assert(none.isEmpty)
         assert(moved.exists(c => c.owner == customer && c.lines.map(_.lineId.value) == List("g1")))
@@ -360,21 +363,22 @@ class OrderingDomainSpec extends Test[Any]:
 
       locally {
         for
-          env <- services
+          env <- services.liftE
           svc = env.orders
-          queue      <- env.bus.subscribe
+          queue      <- env.bus.subscribe.liftE
           placed     <- svc.placeOrder(cardCmd)
-          history    <- svc.listOrdersByCustomer(customerSnap.customerId.get)
-          illegal1   <- svc.markInProduction(placed.id).either // cannot start production before payment!
+          history    <- svc.listOrdersByCustomer(customerSnap.customerId.get).liftE
+          illegal1   <- svc.markInProduction(placed.id).either.liftE // cannot start production before payment!
           confirmed  <- svc.confirmPayment(placed.id, Some("STRIPE-999"))
           inProd     <- svc.markInProduction(placed.id)
           cantCancel <- svc
             .cancel(placed.id, NonEmptyString.unsafe("Changed mind"))
-            .either // cannot cancel once InProduction!
+            .either
+            .liftE // cannot cancel once InProduction!
           ready   <- svc.markReadyForDispatch(placed.id)
           shipped <- svc.markDispatched(placed.id)
           done    <- svc.complete(placed.id)
-          events  <- queue.drain
+          events  <- queue.drain.liftE
           ev1 = events(0)
         yield {
           assert(placed.status == OrderStatus.AwaitingPayment)
@@ -390,12 +394,12 @@ class OrderingDomainSpec extends Test[Any]:
           // Payment confirmation: payment change, status change, then the production hand-off.
           assert(
             events.collect { case e: OrderPaymentStatusChanged => (e.from, e.to) } ==
-              Chunk((PaymentStatus.Pending, PaymentStatus.Confirmed))
+              Vector((PaymentStatus.Pending, PaymentStatus.Confirmed))
           )
-          assert(events.collect { case e: OrderConfirmed => e.orderId } == Chunk(placed.id))
+          assert(events.collect { case e: OrderConfirmed => e.orderId } == Vector(placed.id))
           // Every transition is announced once, `System` ones included; refused ones are not.
           assert(
-            events.collect { case e: OrderStatusChanged => (e.from, e.to, e.actor) } == Chunk(
+            events.collect { case e: OrderStatusChanged => (e.from, e.to, e.actor) } == Vector(
               (OrderStatus.AwaitingPayment, OrderStatus.Confirmed, OrderActor.System),
               (OrderStatus.Confirmed, OrderStatus.InProduction, OrderActor.System),
               (OrderStatus.InProduction, OrderStatus.ReadyForDispatch, OrderActor.System),
@@ -424,12 +428,12 @@ class OrderingDomainSpec extends Test[Any]:
           .copy(orderId = OrderId.unsafe("ord-cust"), orderNumber = OrderNumber.unsafe("ORD-2026-0011"))
           .copy(customer = customerSnap)
       for
-        env      <- services
+        env      <- services.liftE
         guest    <- env.orders.placeOrder(guestCmd)
         customer <- env.orders.placeOrder(customerCmd)
         key = guest.accessKey.get
         opened  <- env.orders.getOrderByAccessKey(key)
-        unknown <- env.orders.getOrderByAccessKey(OrderAccessKey.unsafe("no-such-order-link-key")).either
+        unknown <- env.orders.getOrderByAccessKey(OrderAccessKey.unsafe("no-such-order-link-key")).either.liftE
         other   <- env.orders.placeOrder(guestCmd.copy(orderId = OrderId.unsafe("ord-guest-2")))
       yield
         assert(opened.id == guest.id)
@@ -456,13 +460,13 @@ class OrderingDomainSpec extends Test[Any]:
       val targetCustomerId = CustomerId.unsafe("cust-target-1")
       val actor            = OrderActor.Customer(Some(targetCustomerId), NonEmptyString.unsafe("Target Customer"))
       for
-        env   <- services
+        env   <- services.liftE
         guest <- env.orders.placeOrder(guestCmd)
         key = guest.accessKey.get
         linked  <- env.orders.linkGuestOrderToCustomer(key, targetCustomerId, actor)
-        byCust  <- env.orders.listOrdersByCustomer(targetCustomerId)
-        revoked <- env.orders.getOrderByAccessKey(key).either
-        again   <- env.orders.linkGuestOrderToCustomer(key, targetCustomerId, actor).either
+        byCust  <- env.orders.listOrdersByCustomer(targetCustomerId).liftE
+        revoked <- env.orders.getOrderByAccessKey(key).either.liftE
+        again   <- env.orders.linkGuestOrderToCustomer(key, targetCustomerId, actor).either.liftE
       yield
         assert(linked.id == guest.id)
         assert(linked.customer.customerId.contains(targetCustomerId))
@@ -555,7 +559,7 @@ class OrderingDomainSpec extends Test[Any]:
       )
 
       for
-        svc      <- services.map(_.orders)
+        svc      <- services.map(_.orders).liftE
         placed   <- svc.placeOrder(cmd)
         accepted <- svc.acceptOrder(placed.id, staffId, staffName, Some("Checked artwork and stock"))
         paid     <- svc.confirmPaymentByStaff(placed.id, staffId, staffName, Some("WIRE-771"))
@@ -576,10 +580,10 @@ class OrderingDomainSpec extends Test[Any]:
           staffName,
           Some("Handed over at reception")
         )
-        byStatus  <- svc.listOrders(OrderFilter(statuses = Set(OrderStatusKind.Completed)))
-        byQuery   <- svc.listOrders(OrderFilter(query = Some("0101")))
-        byPaid    <- svc.listOrders(OrderFilter(paymentStatus = Some(PaymentStatus.Confirmed)))
-        badResume <- svc.resumeFromHold(placed.id, staffId, staffName, None).either
+        byStatus  <- svc.listOrders(OrderFilter(statuses = Set(OrderStatusKind.Completed))).liftE
+        byQuery   <- svc.listOrders(OrderFilter(query = Some("0101"))).liftE
+        byPaid    <- svc.listOrders(OrderFilter(paymentStatus = Some(PaymentStatus.Confirmed))).liftE
+        badResume <- svc.resumeFromHold(placed.id, staffId, staffName, None).either.liftE
       yield {
         assert(placed.status == OrderStatus.AwaitingPayment)
         assert(accepted.status == OrderStatus.Accepted)

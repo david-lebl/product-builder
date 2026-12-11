@@ -6,16 +6,23 @@ import mpbuilder.ordering.demo.{SampleDeliveryCatalog, SampleSeedOrders}
 import mpbuilder.ordering.memory.OrderingMemory
 import mpbuilder.platform.PostgresTestSupport
 import mpbuilder.shared.*
-import kyo.*
-import kyo.test.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
+import doobie.*
+import doobie.implicits.*
+import doobie.postgres.implicits.*
+import doobie.generic.auto.*
+import mpbuilder.testkit.*
 
 import java.time.Instant
 
-class OrderingRepositoryContractSpec extends Test[Any]:
+class OrderingRepositoryContractSpec extends CESpec:
 
   private final case class Repos(carts: CartRepository, orders: OrderRepository, delivery: DeliveryCatalogRepository)
 
-  private type Fresh = Repos < (Async & Scope & Abort[Throwable])
+  private type Fresh = IO[Repos]
 
   private def inMemory: Fresh =
     for
@@ -25,7 +32,7 @@ class OrderingRepositoryContractSpec extends Test[Any]:
     yield Repos(carts, orders, delivery)
 
   private def postgres: Fresh =
-    PostgresTestSupport.database(List(OrderingDb.migrations)).map { db =>
+    PostgresTestSupport.database(List(OrderingDb.migrations)).scoped.map { db =>
       val r = OrderingDb.repositories(db)
       Repos(r.carts, r.orders, r.delivery)
     }
@@ -128,7 +135,7 @@ class OrderingRepositoryContractSpec extends Test[Any]:
           repo      <- fresh.map(_.orders)
           _         <- repo.save(order)
           back      <- repo.findById(order.id)
-          cancelled <- Kyo.lift(
+          cancelled <- IO.pure(
             order
               .putOnHold(NonEmptyString.unsafe("Check stock"), staff, t0.plusSeconds(90))
               .flatMap(
@@ -152,7 +159,7 @@ class OrderingRepositoryContractSpec extends Test[Any]:
       "sample orders round-trip with full status history, newest first" in {
         for
           repo <- fresh.map(_.orders)
-          _    <- Kyo.foreachDiscard(orders)(repo.save)
+          _    <- orders.traverse_(repo.save)
           all  <- repo.search(OrderFilter())
           one  <- repo.findById(orders.last.id)
         yield {
@@ -186,8 +193,8 @@ class OrderingRepositoryContractSpec extends Test[Any]:
         )
         for
           repo    <- fresh.map(_.orders)
-          _       <- Kyo.foreachDiscard(orders)(repo.save)
-          results <- Kyo.foreach(filters)(repo.search)
+          _       <- orders.traverse_(repo.save)
+          results <- filters.traverse(repo.search)
         yield {
           assert(results.toList.map(_.map(_.id)) == filters.map(f => OrderSearch(f, orders).map(_.id)))
           assert(results(7).exists(_.id == o.id))
@@ -206,7 +213,7 @@ class OrderingRepositoryContractSpec extends Test[Any]:
         for
           repo <- fresh.map(_.orders)
           _    <- repo.save(placed)
-          held <- Kyo.lift(
+          held <- IO.pure(
             placed
               .putOnHold(NonEmptyString.unsafe("Waiting for customer"), staff, t0)
               .fold(e => throw new RuntimeException(e.message), identity)
@@ -225,7 +232,7 @@ class OrderingRepositoryContractSpec extends Test[Any]:
         val cid          = withCustomer.head.customer.customerId.get
         for
           repo <- fresh.map(_.orders)
-          _    <- Kyo.foreachDiscard(orders)(repo.save)
+          _    <- orders.traverse_(repo.save)
           mine <- repo.search(OrderFilter(customerId = Some(cid)))
         yield {
           assert(mine.map(_.id).toSet == orders.filter(_.customer.customerId.contains(cid)).map(_.id).toSet)
@@ -237,7 +244,7 @@ class OrderingRepositoryContractSpec extends Test[Any]:
         val guest = orders.find(_.accessKey.isDefined).get
         for
           repo    <- fresh.map(_.orders)
-          _       <- Kyo.foreachDiscard(orders)(repo.save)
+          _       <- orders.traverse_(repo.save)
           found   <- repo.findByAccessKey(guest.accessKey.get)
           unknown <- repo.findByAccessKey(OrderAccessKey.unsafe("no-such-order-link-key"))
         yield {
@@ -251,11 +258,11 @@ class OrderingRepositoryContractSpec extends Test[Any]:
         val loc = SampleDeliveryCatalog.pickupLocations.head
         for
           repo <- fresh.map(_.delivery)
-          _    <- Kyo.foreachDiscard(SampleDeliveryCatalog.pickupLocations)(repo.savePickupLocation)
-          _ <- Kyo.foreachDiscard(SampleDeliveryCatalog.courierOptionsByCurrency.values.flatten)(repo.saveCourierOption)
-          _ <- Kyo.foreachDiscard(SampleDeliveryCatalog.bankAccounts.toList)((c, a) => repo.saveBankAccount(c, a))
-          locs  <- repo.pickupLocations
-          czk   <- repo.courierOptions(Currency.CZK)
+          _    <- SampleDeliveryCatalog.pickupLocations.traverse_(repo.savePickupLocation)
+          _    <- SampleDeliveryCatalog.courierOptionsByCurrency.values.flatten.toList.traverse_(repo.saveCourierOption)
+          _    <- SampleDeliveryCatalog.bankAccounts.toList.traverse_((c, a) => repo.saveBankAccount(c, a))
+          locs <- repo.pickupLocations
+          czk  <- repo.courierOptions(Currency.CZK)
           banks <- repo.allBankAccounts
           _     <- repo.deletePickupLocation(loc.id)
           _     <- repo.deleteCourierOption(czk.head.id, Currency.CZK)

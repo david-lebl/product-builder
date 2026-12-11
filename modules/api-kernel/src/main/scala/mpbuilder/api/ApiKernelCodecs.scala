@@ -1,18 +1,23 @@
 package mpbuilder.api
 
-import kyo.*
+import io.circe.*
+import io.circe.derivation.{Configuration, ConfiguredCodec}
+import mpbuilder.json.JsonSupport
 
-/** Schemas shared by every BFF contract: all domain schemas plus the kernel's own wire types. */
+/** Codecs shared by every BFF contract: all domain codecs plus the kernel's own wire types. */
 object ApiKernelCodecs:
   export mpbuilder.json.DomainCodecs.given
 
-  given Schema[HealthStatus]       = Schema.derived
-  given Schema[BeginUploadRequest] = Schema.derived
-  given Schema[UploadInstruction]  =
-    Schema.derived[UploadInstruction].discriminator("kind").variantNames("Parts" -> "parts", "Single" -> "single")
-  given Schema[UploadReceipt] =
-    Schema
-      .derived[UploadReceipt]
-      .discriminator("kind")
-      .variantNames("PartStored" -> "partStored", "Complete" -> "complete")
-  given apiErrorSchema[E: Schema]: Schema[ApiError[E]] = Schema.derived
+  given Codec[HealthStatus]       = ConfiguredCodec.derived
+  given Codec[BeginUploadRequest] = ConfiguredCodec.derived
+
+  /** Flat objects tagged by `kind`. */
+  private def tagged(names: (String, String)*): Configuration =
+    val byCase = names.toMap
+    JsonSupport.given_Configuration.withDiscriminator("kind").withTransformConstructorNames(n => byCase.getOrElse(n, n))
+
+  given Codec[UploadInstruction] =
+    ConfiguredCodec.derived(using tagged("Parts" -> "parts", "Single" -> "single"))
+  given Codec[UploadReceipt] =
+    ConfiguredCodec.derived(using tagged("PartStored" -> "partStored", "Complete" -> "complete"))
+  given apiErrorCodec[E: Encoder: Decoder]: Codec[ApiError[E]] = ConfiguredCodec.derived

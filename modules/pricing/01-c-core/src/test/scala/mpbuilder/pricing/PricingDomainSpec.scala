@@ -2,11 +2,14 @@ package mpbuilder.pricing
 
 import mpbuilder.pricing.core.*
 import mpbuilder.shared.*
-import kyo.*
-import kyo.test.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
+import mpbuilder.testkit.*
 import java.time.Instant
 
-class PricingDomainSpec extends Test[Any]:
+class PricingDomainSpec extends CESpec:
 
   private val now = Instant.parse("2026-03-10T12:00:00Z")
 

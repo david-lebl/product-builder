@@ -2,14 +2,21 @@ package mpbuilder.pricing
 package db
 
 import core.*
-import kyo.*
-import kyo.test.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
+import doobie.*
+import doobie.implicits.*
+import doobie.postgres.implicits.*
+import doobie.generic.auto.*
+import mpbuilder.testkit.*
 import mpbuilder.platform.PostgresTestSupport
 import mpbuilder.pricing.memory.PricingMemory
 import mpbuilder.pricing.sample.*
 import mpbuilder.shared.*
 
-class PricingRepositoryContractSpec extends Test[Any]:
+class PricingRepositoryContractSpec extends CESpec:
 
   private final case class Repos(
       pricelists: PricelistRepository,
@@ -18,7 +25,7 @@ class PricingRepositoryContractSpec extends Test[Any]:
       costSheets: CostSheetRepository
   )
 
-  private type Fresh = Repos < (Async & Scope & Abort[Throwable])
+  private type Fresh = IO[Repos]
 
   private def inMemory: Fresh =
     for
@@ -29,7 +36,7 @@ class PricingRepositoryContractSpec extends Test[Any]:
     yield Repos(pl, ag, pc, cs)
 
   private def postgres: Fresh =
-    PostgresTestSupport.database(List(PricingDb.migrations)).map { db =>
+    PostgresTestSupport.database(List(PricingDb.migrations)).scoped.map { db =>
       val r = PricingDb.repositories(db)
       Repos(r.pricelists, r.agreements, r.promoCodes, r.costSheets)
     }
@@ -52,7 +59,7 @@ class PricingRepositoryContractSpec extends Test[Any]:
           _       <- repo.save(SamplePricelist.pricelistCzk)
           _       <- repo.save(SamplePricelist.pricelistCzkSheet)
           _       <- repo.save(SamplePricelist.pricelistUsd)
-          czk     <- repo.findActive(Currency.CZK)
+          czk     <- repo.findActive(Currency.CZK).ok
           all     <- repo.listAll
         yield {
           assert(missing.isLeft)
@@ -64,25 +71,25 @@ class PricingRepositoryContractSpec extends Test[Any]:
       "agreements: upsert by (target, currency), lookup by customer & tier, delete" in {
         for
           repo <- fresh.map(_.agreements)
-          _    <- Kyo.foreachDiscard(SampleAgreements.all)(repo.save)
+          _    <- SampleAgreements.all.traverse_(repo.save)
           all  <- repo.listAll
           first = SampleAgreements.all.head
           _      <- repo.save(first.copy(globalDiscount = Some(Percentage.unsafe(BigDecimal(42)))))
           again  <- repo.listAll
-          byCust <- Kyo.foreach(
-            SampleAgreements.all.flatMap(a =>
+          byCust <- (SampleAgreements.all
+            .flatMap(a =>
               a.target match
                 case AgreementTarget.SpecificCustomer(c) => List((c, a.currency))
                 case _                                   => Nil
-            )
-          )((c, cur) => repo.findForCustomer(c, cur))
-          byTier <- Kyo.foreach(
-            SampleAgreements.all.flatMap(a =>
+            ))
+            .traverse((c, cur) => repo.findForCustomer(c, cur))
+          byTier <- (SampleAgreements.all
+            .flatMap(a =>
               a.target match
                 case AgreementTarget.TierDefault(t) => List((t, a.currency))
                 case _                              => Nil
-            )
-          )((t, cur) => repo.findForTier(t, cur))
+            ))
+            .traverse((t, cur) => repo.findForTier(t, cur))
           _     <- repo.delete(first.target, first.currency)
           after <- repo.listAll
         yield {
@@ -117,8 +124,8 @@ class PricingRepositoryContractSpec extends Test[Any]:
         val promos = restricted :: SamplePromoCodes.all
         for
           repo <- fresh.map(_.promoCodes)
-          _    <- Kyo.foreachDiscard(promos)(repo.save)
-          back <- Kyo.foreach(promos)(p => repo.findById(p.id))
+          _    <- promos.traverse_(repo.save)
+          back <- promos.traverse(p => repo.findById(p.id))
         yield assert(back == promos.map(Some(_)))
       }
 
@@ -126,7 +133,7 @@ class PricingRepositoryContractSpec extends Test[Any]:
         val promo = SamplePromoCodes.all.head
         for
           repo   <- fresh.map(_.promoCodes)
-          _      <- Kyo.foreachDiscard(SamplePromoCodes.all)(repo.save)
+          _      <- SamplePromoCodes.all.traverse_(repo.save)
           byCode <- repo.findByCode("  " + promo.code.value.toLowerCase + " ")
           _      <- repo.incrementUsage(promo.id)
           _      <- repo.incrementUsage(promo.id)
@@ -170,16 +177,16 @@ class PricingRepositoryContractSpec extends Test[Any]:
 
     "cached pricing documents are read once and re-read only after a write" in {
       for
-        db <- PostgresTestSupport.database(List(PricingDb.migrations))
+        db <- PostgresTestSupport.database(List(PricingDb.migrations)).scoped
         r = PricingDb.repositories(db)
         _      <- r.pricelists.save(SamplePricelist.pricelistCzk)
         cached <- CachedPricingRepositories.pricelists(r.pricelists)
-        first  <- cached.findActive(Currency.CZK)
-        before <- Sync.defer(db.blockCount)
-        _      <- Kyo.foreachDiscard(1 to 5)(_ => cached.findActive(Currency.CZK))
-        hits   <- Sync.defer(db.blockCount - before)
+        first  <- cached.findActive(Currency.CZK).ok
+        before <- IO(db.blockCount)
+        _      <- (1 to 5).toList.traverse_(_ => cached.findActive(Currency.CZK)).ok
+        hits   <- IO(db.blockCount - before)
         _      <- cached.save(SamplePricelist.pricelistCzkSheet)
-        after  <- cached.findActive(Currency.CZK)
+        after  <- cached.findActive(Currency.CZK).ok
       yield {
         assert(first == SamplePricelist.pricelistCzk)
         assert(hits == 0L)

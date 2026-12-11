@@ -2,10 +2,13 @@ package mpbuilder.notifications.templates
 
 import mpbuilder.notifications.*
 import mpbuilder.shared.*
-import kyo.*
-import kyo.test.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
+import mpbuilder.testkit.*
 
-class EmailNotificationRendererSpec extends Test[Any]:
+class EmailNotificationRendererSpec extends CESpec:
 
   private val branding =
     BrandingSettings(shopName = "PrintCraft Studio", storefrontUrl = Some("https://shop.test"))
@@ -57,9 +60,9 @@ class EmailNotificationRendererSpec extends Test[Any]:
         s"Missing kinds: ${NotificationKind.values.toSet -- renderedKinds}"
       )
 
-      for results <- Effects.traverse(List(Language.En, Language.Cs)) { lang =>
+      for results <- (List(Language.En, Language.Cs)).traverse { lang =>
           val recipient = emailRecipient(lang)
-          Effects.traverse(allContents) { content =>
+          allContents.traverse { content =>
             renderer.render(content, recipient).orPanic.map(msg => (lang, content.kind, msg))
           }
         }
@@ -141,10 +144,11 @@ class EmailNotificationRendererSpec extends Test[Any]:
 
     "fails with UnsupportedChannel for non-email recipients" in {
       val smsRecipient = Recipient("Bob", Language.Cs, RecipientAddress.Sms(NonEmptyString.unsafe("+420777123456")))
-      Abort
-        .run[NotificationError](renderer.render(NotificationContent.OrderAccepted(accountOrder), smsRecipient))
+      (renderer
+        .render(NotificationContent.OrderAccepted(accountOrder), smsRecipient))
+        .value
         .map { result =>
-          assert(result == Result.fail(NotificationError.UnsupportedChannel(NotificationChannel.Sms)))
+          assert(result == Left(NotificationError.UnsupportedChannel(NotificationChannel.Sms)))
         }
     }
 

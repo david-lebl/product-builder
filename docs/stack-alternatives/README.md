@@ -17,6 +17,7 @@ This folder documents and compares the alternatives, so that we can:
 |---|---|---|---|---|
 | backend | [`kyo-backend`](https://github.com/david-lebl/product-builder/tree/kyo-backend) | Kyo 1.0.0-RC7 (kyo-http, kyo-sql, kyo-schema, kyo-test) | **On `develop`** | [backend/kyo-backend.md](backend/kyo-backend.md) |
 | backend | [`zio-backend`](https://github.com/david-lebl/product-builder/tree/zio-backend) | ZIO 2 (zio-http, Magnum, jsoniter-scala, ZIO Test) | Alternative, complete | [backend/zio-backend.md](backend/zio-backend.md) |
+| backend | [`cats-backend`](https://github.com/david-lebl/product-builder/tree/cats-backend) | cats-effect 3 (http4s + Tapir, Doobie, circe, fs2, munit) | Alternative, complete | [backend/cats-backend.md](backend/cats-backend.md) |
 | ui | [`kyo-ui`](https://github.com/david-lebl/product-builder/tree/kyo-ui) | Kyo UI 1.0.0-RC7 (kyo-ui, kyo-i18n), JVM render tests | **On `develop`** | [ui/kyo-ui.md](ui/kyo-ui.md) |
 | ui | [`laminar-ui`](https://github.com/david-lebl/product-builder/tree/laminar-ui) | Laminar 17.2.1 (Airstream), Kyo effects for the facades, Node + jsdom tests | Alternative, complete | [ui/laminar-ui.md](ui/laminar-ui.md) |
 
@@ -33,6 +34,7 @@ by what worked well:
 |---|---|---|
 | Kyo (core, kyo-http, kyo-sql, kyo-schema, kyo-test, kyo-ui, kyo-i18n, kyo-zio) | [analysis/kyo-ecosystem-findings.md](../analysis/kyo-ecosystem-findings.md) | `develop`, `kyo-backend`, `kyo-ui`, `zio-backend` (kyo-zio) |
 | ZIO (zio-http, zio-schema, jsoniter-scala, Magnum, Testcontainers) | [analysis/zio-ecosystem-findings.md](../analysis/zio-ecosystem-findings.md) | `zio-backend` |
+| Typelevel (cats-effect, fs2, circe, Doobie, http4s Ember, Tapir, munit, Testcontainers) | [analysis/typelevel-ecosystem-findings.md](../analysis/typelevel-ecosystem-findings.md) | `cats-backend` |
 | Laminar (Laminar, Airstream, scalajs-env-jsdom-nodejs, jsdom) | [analysis/laminar-ecosystem-findings.md](../analysis/laminar-ecosystem-findings.md) | `laminar-ui` |
 
 ## Rules
@@ -44,7 +46,7 @@ by what worked well:
   says exactly what is in scope.
 - **Done means green.** All tests pass (no fewer test cases than `develop`, ported where the test framework
   changes), plus `verifyDeps`, scalafmt and every web bundle linking.
-- **Branch**: `<stack>-<layer>` (`zio-backend`, `ce-backend`, `laminar-ui`, `tyrian-ui`, …), pushed, with its own
+- **Branch**: `<stack>-<layer>` (`zio-backend`, `cats-backend`, `laminar-ui`, `tyrian-ui`, …), pushed, with its own
   `CLAUDE.md` describing that stack's conventions. Work happens in PRs against the alternative branch, or as stacked
   PRs while it is being built.
 - **Snapshots.** An alternative is not kept in sync with `develop` automatically. Each page records the `develop`

@@ -7,6 +7,7 @@ The backend on different effect / library stacks. General rules, naming and the 
 |---|---|---|---|---|---|
 | [`kyo-backend`](https://github.com/david-lebl/product-builder/tree/kyo-backend) | Kyo 1.0.0-RC7 (kyo-http, kyo-sql, kyo-schema, kyo-test) | **On `develop`** | `6024fb4a` | [kyo-backend.md](kyo-backend.md) | [kyo-ecosystem-findings.md](../../analysis/kyo-ecosystem-findings.md) |
 | [`zio-backend`](https://github.com/david-lebl/product-builder/tree/zio-backend) | ZIO 2 (zio-http, Magnum, jsoniter-scala, ZIO Test) | Alternative, complete (PRs #306, #307) | `6024fb4a` | [zio-backend.md](zio-backend.md) | [zio-ecosystem-findings.md](../../analysis/zio-ecosystem-findings.md) |
+| [`cats-backend`](https://github.com/david-lebl/product-builder/tree/cats-backend) | cats-effect 3 (http4s + Tapir, Doobie, circe, fs2, munit) | Alternative, complete | `75d16fd9` | [cats-backend.md](cats-backend.md) | [typelevel-ecosystem-findings.md](../../analysis/typelevel-ecosystem-findings.md) |
 
 Comparison: **[benchmarks.md](benchmarks.md)**: throughput, latency, start-up, memory, build, artifact and bundle
 sizes, measured on the same machine with the same scripts (`scripts/backend-bench/`).
@@ -16,6 +17,11 @@ In short (2026-12-10):
   slower uploads, a 33 MB OpenAPI document and a pre-1.0 ecosystem.
 - **ZIO + jsoniter**: about 65 % more catalog throughput, 2.4× faster uploads, about 30 % less memory and smaller
   bundles, but a second effect system in the browser (bridged with kyo-zio) and slower start-up and tests.
+- **cats-effect** (2026-12-11): the fastest uploads (as ZIO), idle memory as low as ZIO's, the smallest browser
+  bundles and OpenAPI document (every route, via Tapir), a mainstream stable ecosystem; but circe JSON makes the
+  catalog 44 % slower than Kyo (3.6× slower than ZIO + jsoniter), `/healthz` 20 % slower, the largest server jar,
+  `EitherT` ceremony for typed errors, a hand-written Kyo ↔ cats-effect bridge in the browser, and Ember defaults
+  that need care for uploads.
 
 ## History
 
@@ -24,6 +30,7 @@ In short (2026-12-10):
 | until 2026-11-24 | ZIO + Tapir + ZIO HTTP + Magnum + Flyway + jsoniter-scala | `develop` up to `32395dd2` (before #159), older module layout; not maintained |
 | since 2026-11-24 | Kyo ([#159](https://github.com/david-lebl/product-builder/pull/159)) | `develop`, snapshot `kyo-backend` |
 | 2026-12-10 | ZIO-native rewrite of the Kyo backend (#306, #307) | `zio-backend` |
+| 2026-12-11 | cats-effect rewrite of the Kyo backend | `cats-backend` |
 
 ## Scope of a backend alternative
 
@@ -35,4 +42,4 @@ In short (2026-12-10):
 
 ## Candidates
 
-cats-effect (http4s, Doobie / Skunk, circe), Ox (direct style, Tapir), each as `<stack>-backend`.
+Ox (direct style, Tapir), Skunk instead of Doobie on `cats-backend`, each as `<stack>-backend`.

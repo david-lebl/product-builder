@@ -1,6 +1,9 @@
 package mpbuilder.app
 
-import kyo.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
 import mpbuilder.artwork.ArtworkStoragePolicy
 import mpbuilder.artwork.db.ArtworkDb
 import mpbuilder.catalog.db.CatalogDb
@@ -23,6 +26,7 @@ import mpbuilder.pricing.db.PricingDb
 import mpbuilder.pricing.sample.{SampleAgreements, SampleCostSheets, SamplePricelist, SamplePromoCodes}
 import mpbuilder.shared.*
 import mpbuilder.wiring.{AppAssembly, AppServices}
+import doobie.implicits.*
 
 /** PostgreSQL runtime (`AppAssembly` over `PostgresAdapters`) and catalog/pricing bootstrap seeder (shared by prod and
   * dev-postgres).
@@ -73,10 +77,9 @@ object PostgresRuntime:
         housekeeping = Housekeeping.standard(identity, artwork),
         storageLabel = "postgres",
         readiness = () =>
-          Abort.run[Throwable](Abort.catching[Throwable](db.run(sql"SELECT 1".as[Int].run))).map {
-            case Result.Success(_) => ()
-            case other             => Abort.fail(s"database unavailable: $other")
-          }
+          EitherT(
+            db.run(sql"SELECT 1".query[Int].unique).attempt.map(_.left.map(e => s"database unavailable: $e").void)
+          )
       )
 
   /** [[AppAssembly]] over the [[PostgresAdapters]]: customer notifications are only enqueued by the event handlers;
@@ -90,7 +93,7 @@ object PostgresRuntime:
       notificationRenderer: NotificationRenderer = new EmailNotificationRenderer(BrandingSettings()),
       notificationSender: NotificationSender = NotificationSender.logging,
       pdfConfig: PdfRendererConfig = PdfRendererConfig()
-  )(using Frame): PostgresServices < Async =
+  ): IO[PostgresServices] =
     AppAssembly
       .assemble(
         adapters = new PostgresAdapters(db),
@@ -107,7 +110,7 @@ object PostgresRuntime:
   /** Production bootstrap seeder: populates ONLY product catalog and pricing when empty (idempotent).
     * Never seeds demo users, staff accounts, customers, orders, or artwork.
     */
-  def seedCatalogAndPricingIfEmpty(db: Database)(using Frame): (Boolean, Boolean) < Async =
+  def seedCatalogAndPricingIfEmpty(db: Database): IO[(Boolean, Boolean)] =
     for
       catalog <- CatalogDb.seedIfEmpty(db, SampleCatalog.catalog, SampleRules.ruleset)
       pricing <- PricingDb.seedIfEmpty(
@@ -120,7 +123,9 @@ object PostgresRuntime:
       _ <- Log.info(s"Catalog/pricing bootstrap seeder: catalog=$catalog pricing=$pricing")
     yield (catalog, pricing)
 
-  /** Opens the Postgres pool, runs migrations and wires all services (seeding is up to the caller). */
+  /** Opens the Postgres pool, runs migrations and wires all services (seeding is up to the caller); a failing
+    * migration fails the resource with a [[DbInitException]].
+    */
   def init(
       dbConfig: DbConfig,
       blobs: BlobConfig,
@@ -129,25 +134,19 @@ object PostgresRuntime:
       notificationSender: NotificationSender,
       artworkPolicy: ArtworkStoragePolicy = ArtworkStoragePolicy.default,
       pdfConfig: PdfRendererConfig = PdfRendererConfig()
-  )(using Frame): PostgresServices < (Async & Scope & Abort[DbError | BlobError]) =
+  ): Resource[IO, PostgresServices] =
     for
       db          <- Database.init(dbConfig, migrationSets)
       blobStorage <- blobs.makeStorage
-      svc         <- services(
-        db,
-        blobStorage,
-        artworkPolicy,
-        companyRegistry,
-        notificationRenderer,
-        notificationSender,
-        pdfConfig
+      svc         <- Resource.eval(
+        services(db, blobStorage, artworkPolicy, companyRegistry, notificationRenderer, notificationSender, pdfConfig)
       )
     yield svc
 
   /** Full production runtime from [[ProdConfig]]: Postgres + configured blobs + cached ARES + catalog/pricing bootstrap. */
-  def prod(cfg: ProdConfig)(using Frame): AppRuntime < (Async & Scope & Abort[String]) =
+  def prod(cfg: ProdConfig): Resource[IO, AppRuntime] =
     for
-      registry <- CompanyRegistry.cached(AresCompanyRegistry())
+      registry <- Resource.eval(CompanyRegistry.cached(AresCompanyRegistry()))
       svc      <- init(
         dbConfig = cfg.db,
         blobs = cfg.blobs,
@@ -158,9 +157,6 @@ object PostgresRuntime:
           case ProdMailMode.Smtp(smtp) => Some(new SmtpClient(smtp))
         },
         pdfConfig = cfg.pdf
-      ).mapAbort {
-        case e: DbError   => e.message
-        case e: BlobError => e.message
-      }
-      _ <- seedCatalogAndPricingIfEmpty(svc.db)
+      )
+      _ <- Resource.eval(seedCatalogAndPricingIfEmpty(svc.db))
     yield svc.toAppRuntime

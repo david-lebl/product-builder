@@ -17,15 +17,22 @@ import mpbuilder.platform.db.{Database, DbConfig}
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
 import mpbuilder.ui.shared.files.{BrowserPickedFile, FileSlicer, UploadTransport}
-import kyo.*
-import kyo.test.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
+import doobie.*
+import doobie.implicits.*
+import doobie.postgres.implicits.*
+import doobie.generic.auto.*
+import mpbuilder.testkit.*
 
 import java.nio.file.{Files, Path}
 
 /** Phase 3: the facades running entirely on PostgreSQL — seeded, exercised, and rebuilt
   * from scratch against the same database (simulated server restart).
   */
-class PostgresRuntimeSpec extends Test[Any]:
+class PostgresRuntimeSpec extends CESpec:
 
   private val adminEmail = SampleIdentity.adminEmployeePrincipal.email
   private val staffPass  = SampleIdentity.demoEmployeePassword
@@ -43,7 +50,7 @@ class PostgresRuntimeSpec extends Test[Any]:
   private def runtime(cfg: DbConfig, blobDir: Path) =
     Database
       .init(cfg, PostgresRuntime.migrationSets)
-      .map(db =>
+      .evalMap(db =>
         PostgresRuntime.services(
           db,
           new LocalFileBlobStorage(blobDir),
@@ -56,73 +63,79 @@ class PostgresRuntimeSpec extends Test[Any]:
     val sf = rt.storefront
     val bo = rt.backoffice
     for
-      _      <- DemoSeeder.seedIfEmpty(rt.db, rt.identity, rt.blobs)
-      admin  <- bo.loginStaff(adminEmail, staffPass)
-      seeded <- bo.listOrders(admin.session.token, OrderFilter())
+      _      <- DemoSeeder.seedIfEmpty(rt.db, rt.identity, rt.blobs).ok
+      admin  <- bo.loginStaff(adminEmail, staffPass).ok
+      seeded <- bo.listOrders(admin.session.token, OrderFilter()).ok
       cat    <- sf.getCatalog
       bcCat = cat.categories(SampleCatalog.businessCardsId)
       cmd   = StorefrontTranslators.presetToConfigureCmd(ConfigurationId.unsafe("cfg-pg"), bcCat.id, bcCat.presets.head)
-      quote  <- sf.configureAndQuote(cmd, Currency.CZK, ManufacturingSpeed.Standard, None, None, Language.En)
+      quote  <- sf.configureAndQuote(cmd, Currency.CZK, ManufacturingSpeed.Standard, None, None, Language.En).ok
       guest  <- sf.startSession
-      upload <- UploadTransport
-        .ofStorefront(sf, FileSlicer.inMemory)
-        .upload(guest.token, UploadPurpose.Original, BrowserPickedFile.inMemory("front.pdf", pdf), _ => Kyo.unit)
-      draft <- sf.uploadDraftArtwork(
-        guest.token,
-        cmd.components.head.key,
-        Dimension2D.unsafeMm(90, 50),
-        Some(2),
-        ArtworkUploadPayload(FileUpload(upload))
+      upload <- KyoUploads.run(
+        UploadTransport
+          .ofStorefront(sf, FileSlicer.inMemory)
+          .upload(guest.token, UploadPurpose.Original, BrowserPickedFile.inMemory("front.pdf", pdf), _ => kyo.Kyo.unit)
       )
-      item = QuickOrderItem(cmd, Currency.CZK)
-      confirm <- sf.submitCheckout(
-        guest.token,
-        SubmitCheckoutCmd(
-          source = CheckoutSource.QuickSingleLine(item),
-          customer = OrderCustomerSnapshot(
-            customerId = None,
-            segment = CustomerSegment.Individual,
-            fullName = NonEmptyString.unsafe("Tereza Persistent"),
-            email = EmailAddress.unsafe("tereza@example.cz")
-          ),
-          billingAddress = Address(
-            NonEmptyString.unsafe("Spálená 12"),
-            NonEmptyString.unsafe("Praha"),
-            NonEmptyString.unsafe("11000"),
-            NonEmptyString.unsafe("CZ")
-          ),
-          deliveryChoice = DeliveryOptionChoice.ShopPickup(SampleDeliveryCatalog.shopPragueId),
-          paymentMethod = PaymentMethod.BankTransferQR,
-          customerNote = None
+      draft <- sf
+        .uploadDraftArtwork(
+          guest.token,
+          cmd.components.head.key,
+          Dimension2D.unsafeMm(90, 50),
+          Some(2),
+          ArtworkUploadPayload(FileUpload(upload))
         )
-      )
+        .ok
+      item = QuickOrderItem(cmd, Currency.CZK)
+      confirm <- sf
+        .submitCheckout(
+          guest.token,
+          SubmitCheckoutCmd(
+            source = CheckoutSource.QuickSingleLine(item),
+            customer = OrderCustomerSnapshot(
+              customerId = None,
+              segment = CustomerSegment.Individual,
+              fullName = NonEmptyString.unsafe("Tereza Persistent"),
+              email = EmailAddress.unsafe("tereza@example.cz")
+            ),
+            billingAddress = Address(
+              NonEmptyString.unsafe("Spálená 12"),
+              NonEmptyString.unsafe("Praha"),
+              NonEmptyString.unsafe("11000"),
+              NonEmptyString.unsafe("CZ")
+            ),
+            deliveryChoice = DeliveryOptionChoice.ShopPickup(SampleDeliveryCatalog.shopPragueId),
+            paymentMethod = PaymentMethod.BankTransferQR,
+            customerNote = None
+          )
+        )
+        .ok
       orderId = confirm.order.id
-      _     <- bo.acceptOrder(admin.session.token, orderId, None)
-      _     <- bo.advanceOrderStage(admin.session.token, orderId, OrderStatus.InProduction, None)
-      noted <- bo.addOrderInternalNote(admin.session.token, orderId, NonEmptyString.unsafe("persist me"))
+      _     <- bo.acceptOrder(admin.session.token, orderId, None).ok
+      _     <- bo.advanceOrderStage(admin.session.token, orderId, OrderStatus.InProduction, None).ok
+      noted <- bo.addOrderInternalNote(admin.session.token, orderId, NonEmptyString.unsafe("persist me")).ok
     yield FirstRun(orderId, noted.statusHistory, draft.latestRevision.file.original.key, seeded.size, guest.token)
 
   "Phase 3 — facades on PostgreSQL" - {
     "seeded database serves the facades and all state survives a full runtime rebuild".timeout(5.minutes) in {
       for
         cfg     <- PostgresTestSupport.freshDatabaseConfig
-        blobDir <- Sync.defer(Files.createTempDirectory("pg-blobs-"))
-        first   <- Scope.run(runtime(cfg, blobDir).map(firstRun))
-        second  <- Scope.run {
-          runtime(cfg, blobDir).map { rt =>
+        blobDir <- IO.blocking(Files.createTempDirectory("pg-blobs-"))
+        first   <- scope(runtime(cfg, blobDir).scoped.flatMap(firstRun))
+        second  <- scope {
+          runtime(cfg, blobDir).scoped.flatMap { rt =>
             for
-              _     <- DemoSeeder.seedIfEmpty(rt.db, rt.identity, rt.blobs) // must be a no-op now
-              admin <- rt.backoffice.loginStaff(adminEmail, staffPass)
-              order <- rt.backoffice.getOrder(admin.session.token, first.orderId)
-              all   <- rt.backoffice.listOrders(admin.session.token, OrderFilter())
-              guest <- rt.storefront.currentSession(first.guestSession)
+              _     <- DemoSeeder.seedIfEmpty(rt.db, rt.identity, rt.blobs).ok // must be a no-op now
+              admin <- rt.backoffice.loginStaff(adminEmail, staffPass).ok
+              order <- rt.backoffice.getOrder(admin.session.token, first.orderId).ok
+              all   <- rt.backoffice.listOrders(admin.session.token, OrderFilter()).ok
+              guest <- rt.storefront.currentSession(first.guestSession).ok
               due   <- rt.notifications.dispatchDue
               mails <- rt.notifications.listForOrder(first.orderId)
             yield (order, all.size, guest, due, mails)
           }
         }
         (order, total, guest, due, mails) = second
-        stored <- Sync.defer(Files.readAllBytes(blobDir.resolve(first.artworkKey.value)))
+        stored <- IO.blocking(Files.readAllBytes(blobDir.resolve(first.artworkKey.value)))
       yield
         assert(first.seededOrders == 4)
         assert(order.status == OrderStatus.InProduction)

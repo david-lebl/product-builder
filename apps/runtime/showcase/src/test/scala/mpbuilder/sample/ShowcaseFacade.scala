@@ -3,7 +3,11 @@ package mpbuilder.sample
 import mpbuilder.catalog.*
 import mpbuilder.pricing.*
 import mpbuilder.shared.*
-import kyo.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
+import ShowcaseTestEnv.*
 
 /** Error union returned by high-level showcase orchestration operations. */
 enum ShowcaseError(val message: String):
@@ -20,7 +24,7 @@ final case class ConfiguredAndQuoted(
 /** High-level showcase facade combining `CatalogService` + `PricingService` via `DomainBridges`. */
 object ShowcaseFacade:
 
-  def listShowcaseListings: List[ShowcaseListing] < (Async & Env[CatalogService]) =
+  def listShowcaseListings: IO[List[ShowcaseListing]] =
     Env.use[CatalogService](_.getCatalog.map(_.showcases.values.toList.sortBy(_.sortOrder)))
 
   def configureAndQuote(
@@ -32,9 +36,9 @@ object ShowcaseFacade:
       customerTier: Option[CustomerTier] = None,
       customerSegment: Option[CustomerSegment] = None,
       promoCode: Option[String] = None
-  ): ConfiguredAndQuoted < (Async & Abort[ShowcaseError] & Env[CatalogService & PricingService]) =
+  ): EitherT[IO, ShowcaseError, ConfiguredAndQuoted] =
     for
-      cfgRes <- Env.use[CatalogService](_.configure(cmd)).mapAbort(ShowcaseError.CatalogFailure.apply)
+      cfgRes <- Env.use[CatalogService](_.configure(cmd)).leftMap(e => ShowcaseError.CatalogFailure(e): ShowcaseError)
       subject = DomainBridges.toPricingSubject(cfgRes.product, speed)
       quote <- Env
         .use[PricingService](
@@ -50,7 +54,7 @@ object ShowcaseFacade:
             )
           )
         )
-        .mapAbort(ShowcaseError.PricingFailure.apply)
+        .leftMap(e => ShowcaseError.PricingFailure(e): ShowcaseError)
     yield ConfiguredAndQuoted(cfgRes, quote)
 
   def pricePreset(
@@ -63,9 +67,11 @@ object ShowcaseFacade:
       customerTier: Option[CustomerTier] = None,
       customerSegment: Option[CustomerSegment] = None,
       promoCode: Option[String] = None
-  ): ConfiguredAndQuoted < (Async & Abort[ShowcaseError] & Env[CatalogService & PricingService]) =
+  ): EitherT[IO, ShowcaseError, ConfiguredAndQuoted] =
     for
-      cat    <- Env.use[CatalogService](_.getCategory(categoryId)).mapAbort(ShowcaseError.CatalogFailure.apply)
+      cat <- Env
+        .use[CatalogService](_.getCategory(categoryId))
+        .leftMap(e => ShowcaseError.CatalogFailure(e): ShowcaseError)
       preset <- (cat.presets.find(_.id == presetId)).orFail(ShowcaseError.PresetNotFound(categoryId, presetId))
       cmd = DomainBridges.presetToConfigureCmd(
         configId = ConfigurationId.unsafe(s"cfg-${presetId.value}"),

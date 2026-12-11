@@ -1,7 +1,10 @@
 package mpbuilder.manufacturing
 package memory
 
-import kyo.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
 import mpbuilder.manufacturing.core.{
   ManufacturingServiceLive,
   ProductionJob,
@@ -12,52 +15,51 @@ import mpbuilder.shared.*
 
 /** In-memory manufacturing repositories (every runtime uses them until manufacturing gets its own `02-o-db`). */
 final class InMemoryProductionJobRepository(
-    ref: AtomicRef[Map[JobId, ProductionJob]]
+    ref: Ref[IO, Map[JobId, ProductionJob]]
 ) extends ProductionJobRepository:
 
-  override def findById(id: JobId): Option[ProductionJob] < Async =
+  override def findById(id: JobId): IO[Option[ProductionJob]] =
     ref.get.map(_.get(id))
 
-  override def listActive: List[ProductionJob] < Async =
+  override def listActive: IO[List[ProductionJob]] =
     ref.get.map(_.values.filterNot(_.isAllWorkflowsCompleted).toList)
 
-  override def save(job: ProductionJob): Unit < Async =
+  override def save(job: ProductionJob): IO[Unit] =
     ref.update(_ + (job.id -> job))
 
 final class InMemoryShopResourceRepository(
-    employeesRef: AtomicRef[Map[EmployeeId, Employee]],
-    machinesRef: AtomicRef[Map[MachineId, Machine]],
-    policiesRef: AtomicRef[Map[(CategoryId, ManufacturingSpeed), SpeedAvailabilityPolicy]]
+    employeesRef: Ref[IO, Map[EmployeeId, Employee]],
+    machinesRef: Ref[IO, Map[MachineId, Machine]],
+    policiesRef: Ref[IO, Map[(CategoryId, ManufacturingSpeed), SpeedAvailabilityPolicy]]
 ) extends ShopResourceRepository:
 
-  override def findEmployee(id: EmployeeId): Option[Employee] < Async =
+  override def findEmployee(id: EmployeeId): IO[Option[Employee]] =
     employeesRef.get.map(_.get(id))
 
-  override def findMachine(id: MachineId): Option[Machine] < Async =
+  override def findMachine(id: MachineId): IO[Option[Machine]] =
     machinesRef.get.map(_.get(id))
 
-  override def listMachines: List[Machine] < Async =
+  override def listMachines: IO[List[Machine]] =
     machinesRef.get.map(_.values.toList)
 
-  override def findSpeedPolicy(categoryId: CategoryId, speed: ManufacturingSpeed): Option[SpeedAvailabilityPolicy] <
-    Async =
+  override def findSpeedPolicy(categoryId: CategoryId, speed: ManufacturingSpeed): IO[Option[SpeedAvailabilityPolicy]] =
     policiesRef.get.map(_.get((categoryId, speed)))
 
 /** In-memory manufacturing adapter: repositories and the `ManufacturingService` over them. */
 object ManufacturingMemory:
 
-  def jobRepository: InMemoryProductionJobRepository < Sync =
-    AtomicRef.init(Map.empty[JobId, ProductionJob]).map(new InMemoryProductionJobRepository(_))
+  def jobRepository: IO[InMemoryProductionJobRepository] =
+    IO.ref(Map.empty[JobId, ProductionJob]).map(new InMemoryProductionJobRepository(_))
 
   def resourceRepository(
       employees: List[Employee] = Nil,
       machines: List[Machine] = Nil,
       policies: List[SpeedAvailabilityPolicy] = Nil
-  ): InMemoryShopResourceRepository < Sync =
+  ): IO[InMemoryShopResourceRepository] =
     for
-      eRef <- AtomicRef.init(employees.map(e => e.id -> e).toMap)
-      mRef <- AtomicRef.init(machines.map(m => m.id -> m).toMap)
-      pRef <- AtomicRef.init(policies.map(p => (p.categoryId, p.speed) -> p).toMap)
+      eRef <- IO.ref(employees.map(e => e.id -> e).toMap)
+      mRef <- IO.ref(machines.map(m => m.id -> m).toMap)
+      pRef <- IO.ref(policies.map(p => (p.categoryId, p.speed) -> p).toMap)
     yield new InMemoryShopResourceRepository(eRef, mRef, pRef)
 
   def service(
@@ -65,7 +67,7 @@ object ManufacturingMemory:
       employees: List[Employee] = Nil,
       machines: List[Machine] = Nil,
       policies: List[SpeedAvailabilityPolicy] = Nil
-  ): ManufacturingService < Sync =
+  ): IO[ManufacturingService] =
     for
       jobs      <- jobRepository
       resources <- resourceRepository(employees, machines, policies)

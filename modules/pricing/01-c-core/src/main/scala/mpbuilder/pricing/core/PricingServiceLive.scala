@@ -2,7 +2,10 @@ package mpbuilder.pricing
 package core
 
 import mpbuilder.shared.*
-import kyo.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
 import java.time.Instant
 
 /** Live Kyo implementation of `PricingService` (compile-time isolated inside `pricing`). */
@@ -15,130 +18,130 @@ private[pricing] final class PricingServiceLive(
     eventBus: EventBus
 ) extends PricingService:
 
-  override def quote(cmd: PriceQuoteCmd): PriceQuote < (Async & Abort[PricingError]) =
+  override def quote(cmd: PriceQuoteCmd): EitherT[IO, PricingError, PriceQuote] =
     for
-      now       <- Effects.now
+      now       <- Effects.now.liftE
       pricelist <- pricelistRepo.findActive(cmd.currency)
-      context   <- capacityPort.currentPricingContext
-      agreement <- resolveAgreement(cmd.customerId, cmd.customerTier, cmd.currency)
-      promoOpt  <- Effects.traverse(cmd.promoCode) { codeStr =>
+      context   <- capacityPort.currentPricingContext.liftE
+      agreement <- resolveAgreement(cmd.customerId, cmd.customerTier, cmd.currency).liftE
+      promoOpt  <- cmd.promoCode.traverse { codeStr =>
         promoRepo.findByCode(codeStr).someOrFail(PricingError.PromoCodeNotFound(codeStr))
       }
       promoCtx = PromoContext(now = now, customerId = cmd.customerId, customerSegment = cmd.customerSegment)
       q <- PricingEngine
         .calculate(cmd.quoteId, cmd.subject, pricelist, context, agreement, promoOpt, Some(promoCtx), now)
         .fold(
-          errs => Abort.fail(if errs.size == 1 then errs.head else PricingError.PricingValidationFailed(errs)),
-          Kyo.lift(_)
+          errs => Effects.fail(if errs.size == 1 then errs.head else PricingError.PricingValidationFailed(errs)),
+          Effects.pure(_)
         )
-      _ <- eventBus.publish(QuoteIssued(q.quoteId, q.pricelistId, q.currency, q.netTotal, q.grossTotal, now))
+      _ <- eventBus.publish(QuoteIssued(q.quoteId, q.pricelistId, q.currency, q.netTotal, q.grossTotal, now)).liftE
     yield q
 
   override def analyzeMargin(
       cmd: PriceQuoteCmd,
       lowMarginThreshold: Percentage
-  ): MarginAnalysis < (Async & Abort[PricingError]) =
+  ): EitherT[IO, PricingError, MarginAnalysis] =
     for
       q            <- quote(cmd)
-      costSheetOpt <- costSheetRepo.findActive(cmd.currency)
+      costSheetOpt <- costSheetRepo.findActive(cmd.currency).liftE
       costSheet    <- costSheetOpt.orFail(PricingError.PricelistNotFound(cmd.currency))
       analysis     <- PricingEngine
         .analyzeMargin(cmd.subject, q, costSheet, lowMarginThreshold)
-        .fold(errs => Abort.fail(errs.head), Kyo.lift(_))
+        .fold(errs => Effects.fail(errs.head), Effects.pure(_))
     yield analysis
 
-  override def evaluatePromoCode(cmd: EvaluatePromoCmd): PromoEvaluation < (Async & Abort[PricingError]) =
+  override def evaluatePromoCode(cmd: EvaluatePromoCmd): EitherT[IO, PricingError, PromoEvaluation] =
     for
-      now   <- Effects.now
+      now   <- Effects.now.liftE
       promo <- promoRepo.findByCode(cmd.code).someOrFail(PricingError.PromoCodeNotFound(cmd.code))
       ctx = PromoContext(now = now, customerId = cmd.customerId, customerSegment = cmd.customerSegment)
       res <- PricingEngine
         .evaluatePromo(promo, cmd.categoryIds, cmd.orderNetTotal, cmd.currency, ctx)
         .fold(
-          errs => Abort.fail(if errs.size == 1 then errs.head else PricingError.PricingValidationFailed(errs)),
-          Kyo.lift(_)
+          errs => Effects.fail(if errs.size == 1 then errs.head else PricingError.PricingValidationFailed(errs)),
+          Effects.pure(_)
         )
     yield res
 
-  override def redeemPromoCode(codeId: DiscountCodeId): Unit < (Async & Abort[PricingError]) =
-    promoRepo.incrementUsage(codeId)
+  override def redeemPromoCode(codeId: DiscountCodeId): EitherT[IO, PricingError, Unit] =
+    promoRepo.incrementUsage(codeId).liftE
 
   override def speedMultipliers(
       currency: Currency
-  ): List[SpeedMultiplierSummary] < (Async & Abort[PricingError.PricelistNotFound]) =
+  ): EitherT[IO, PricingError.PricelistNotFound, List[SpeedMultiplierSummary]] =
     for
       pricelist <- pricelistRepo.findActive(currency)
-      context   <- capacityPort.currentPricingContext
+      context   <- capacityPort.currentPricingContext.liftE
     yield ManufacturingSpeed.values.toList.map { speed =>
       PricingEngine.speedMultiplierSummary(speed, pricelist, context)
     }
 
   // ── Pricing Administration ─────────────────────────────────────────────────
 
-  override def listPricelists: List[Pricelist] < Async =
+  override def listPricelists: IO[List[Pricelist]] =
     pricelistRepo.listAll.map(_.sortBy(_.currency.toString))
 
-  override def savePricelist(pricelist: Pricelist): Pricelist < (Async & Abort[PricingError]) =
-    pricelistRepo.save(pricelist).as(pricelist)
+  override def savePricelist(pricelist: Pricelist): EitherT[IO, PricingError, Pricelist] =
+    pricelistRepo.save(pricelist).as(pricelist).liftE
 
-  override def listAgreements: List[CustomerPriceAgreement] < Async =
+  override def listAgreements: IO[List[CustomerPriceAgreement]] =
     agreementRepo.listAll
 
   override def saveAgreement(
       agreement: CustomerPriceAgreement
-  ): CustomerPriceAgreement < (Async & Abort[PricingError]) =
-    agreementRepo.save(agreement).as(agreement)
+  ): EitherT[IO, PricingError, CustomerPriceAgreement] =
+    agreementRepo.save(agreement).as(agreement).liftE
 
-  override def deleteAgreement(target: AgreementTarget, currency: Currency): Unit < Async =
+  override def deleteAgreement(target: AgreementTarget, currency: Currency): IO[Unit] =
     agreementRepo.delete(target, currency)
 
-  override def listPromoCodes: List[PromoCode] < Async =
+  override def listPromoCodes: IO[List[PromoCode]] =
     promoRepo.listAll.map(
       _.sortBy(p => (p.createdAt, p.code.value))(using
         Ordering.Tuple2(using Ordering[Instant].reverse, Ordering.String)
       )
     )
 
-  override def savePromoCode(promo: PromoCode): PromoCode < (Async & Abort[PricingError]) =
+  override def savePromoCode(promo: PromoCode): EitherT[IO, PricingError, PromoCode] =
     for
-      now      <- Effects.now
-      existing <- promoRepo.findById(promo.id)
+      now      <- Effects.now.liftE
+      existing <- promoRepo.findById(promo.id).liftE
       stamped = existing match
         case Some(prev) if promo.createdAt == Instant.EPOCH => promo.copy(createdAt = prev.createdAt)
         case None if promo.createdAt == Instant.EPOCH       => promo.copy(createdAt = now)
         case _                                              => promo
-      _ <- promoRepo.save(stamped)
+      _ <- promoRepo.save(stamped).liftE
     yield stamped
 
-  override def setPromoCodeActive(id: DiscountCodeId, active: Boolean): PromoCode < (Async & Abort[PricingError]) =
+  override def setPromoCodeActive(id: DiscountCodeId, active: Boolean): EitherT[IO, PricingError, PromoCode] =
     for
       promo <- promoRepo.findById(id).someOrFail(PricingError.PromoCodeNotFound(id.value))
       updated = promo.copy(isActive = active)
-      _ <- promoRepo.save(updated)
+      _ <- promoRepo.save(updated).liftE
     yield updated
 
-  override def deletePromoCode(id: DiscountCodeId): Unit < Async =
+  override def deletePromoCode(id: DiscountCodeId): IO[Unit] =
     promoRepo.delete(id)
 
-  override def listCostSheets: List[ProductionCostSheet] < Async =
+  override def listCostSheets: IO[List[ProductionCostSheet]] =
     costSheetRepo.listAll.map(_.sortBy(_.currency.toString))
 
-  override def saveCostSheet(sheet: ProductionCostSheet): ProductionCostSheet < (Async & Abort[PricingError]) =
-    costSheetRepo.save(sheet).as(sheet)
+  override def saveCostSheet(sheet: ProductionCostSheet): EitherT[IO, PricingError, ProductionCostSheet] =
+    costSheetRepo.save(sheet).as(sheet).liftE
 
   private def resolveAgreement(
       customerId: Option[CustomerId],
       customerTier: Option[CustomerTier],
       currency: Currency
-  ): Option[CustomerPriceAgreement] < Async =
+  ): IO[Option[CustomerPriceAgreement]] =
     customerId match
       case Some(cid) =>
         agreementRepo.findForCustomer(cid, currency).flatMap {
-          case some @ Some(_) => Kyo.lift(some)
-          case None => Effects.traverse(customerTier)(t => agreementRepo.findForTier(t, currency)).map(_.flatten)
+          case some @ Some(_) => IO.pure(some)
+          case None           => customerTier.traverse(t => agreementRepo.findForTier(t, currency)).map(_.flatten)
         }
       case None =>
-        Effects.traverse(customerTier)(t => agreementRepo.findForTier(t, currency)).map(_.flatten)
+        customerTier.traverse(t => agreementRepo.findForTier(t, currency)).map(_.flatten)
 
 private[pricing] object PricingServiceLive:
   def make(

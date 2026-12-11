@@ -10,11 +10,14 @@ import mpbuilder.manufacturing.demo.SampleManufacturing
 import mpbuilder.ordering.*
 import mpbuilder.pricing.*
 import mpbuilder.shared.*
-import kyo.*
-import kyo.test.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
+import mpbuilder.testkit.*
 import ShowcaseTestEnv.*
 
-class SampleEndToEndShowcaseSpec extends Test[Any]:
+class SampleEndToEndShowcaseSpec extends CESpec:
 
   import SampleCatalog.*
 
@@ -30,95 +33,109 @@ class SampleEndToEndShowcaseSpec extends Test[Any]:
           // 2. Register a new B2B agency customer, approve, upgrade to Gold, grant NetInvoice terms
           custSvc <- Env.get[CustomerService]
           newCustId = CustomerId.unsafe("cust-new-agency")
-          pending <- custSvc.register(
-            RegisterCustomerCmd(
-              id = newCustId,
-              segment = CustomerSegment.Agency,
-              company = Some(
-                CompanyProfile(
-                  NonEmptyString.unsafe("Pixel Craft s.r.o."),
-                  NonEmptyString.unsafe("22334459"),
-                  Some(NonEmptyString.unsafe("CZ22334459")),
-                  NonEmptyString.unsafe("Ondřej Marek")
+          pending <- custSvc
+            .register(
+              RegisterCustomerCmd(
+                id = newCustId,
+                segment = CustomerSegment.Agency,
+                company = Some(
+                  CompanyProfile(
+                    NonEmptyString.unsafe("Pixel Craft s.r.o."),
+                    NonEmptyString.unsafe("22334459"),
+                    Some(NonEmptyString.unsafe("CZ22334459")),
+                    NonEmptyString.unsafe("Ondřej Marek")
+                  )
+                ),
+                contact = ContactPerson(
+                  NonEmptyString.unsafe("Ondřej"),
+                  NonEmptyString.unsafe("Marek"),
+                  EmailAddress.unsafe("ondrej@pixelcraft.cz"),
+                  Some(NonEmptyString.unsafe("+420 601 234 567"))
+                ),
+                billingAddress = Address(
+                  NonEmptyString.unsafe("Korunní 45"),
+                  NonEmptyString.unsafe("Praha"),
+                  NonEmptyString.unsafe("12000"),
+                  NonEmptyString.unsafe("CZ")
                 )
-              ),
-              contact = ContactPerson(
-                NonEmptyString.unsafe("Ondřej"),
-                NonEmptyString.unsafe("Marek"),
-                EmailAddress.unsafe("ondrej@pixelcraft.cz"),
-                Some(NonEmptyString.unsafe("+420 601 234 567"))
-              ),
-              billingAddress = Address(
-                NonEmptyString.unsafe("Korunní 45"),
-                NonEmptyString.unsafe("Praha"),
-                NonEmptyString.unsafe("12000"),
-                NonEmptyString.unsafe("CZ")
               )
             )
-          )
-          approved   <- custSvc.approve(newCustId)
-          goldCust   <- custSvc.changeTier(newCustId, CustomerTier.Gold)
-          creditCust <- custSvc.grantPaymentTerms(
-            newCustId,
-            PaymentTerms.NetInvoice(14, Price(Money("200000"), Currency.CZK))
-          )
+            .ok
+          approved   <- custSvc.approve(newCustId).ok
+          goldCust   <- custSvc.changeTier(newCustId, CustomerTier.Gold).ok
+          creditCust <- custSvc
+            .grantPaymentTerms(
+              newCustId,
+              PaymentTerms.NetInvoice(14, Price(Money("200000"), Currency.CZK))
+            )
+            .ok
 
           // 3. Configure & quote a Premium Roll-Up (Main + Stand) and an A4 16pp Saddle-Stitched Booklet (Cover + Body)
-          rollupCQ <- ShowcaseFacade.pricePreset(
-            categoryId = rollUpsId,
-            presetId = PresetId.unsafe("preset-rollup-premium-100x200"),
-            currency = Currency.CZK,
-            customerId = Some(goldCust.id),
-            customerTier = Some(goldCust.tier),
-            customerSegment = Some(goldCust.segment),
-            promoCode = Some("AGENCY15")
-          )
-          bookletCQ <- ShowcaseFacade.pricePreset(
-            categoryId = bookletsId,
-            presetId = PresetId.unsafe("preset-booklet-a4-saddle"),
-            currency = Currency.CZK,
-            customerId = Some(goldCust.id),
-            customerTier = Some(goldCust.tier),
-            customerSegment = Some(goldCust.segment)
-          )
+          rollupCQ <- ShowcaseFacade
+            .pricePreset(
+              categoryId = rollUpsId,
+              presetId = PresetId.unsafe("preset-rollup-premium-100x200"),
+              currency = Currency.CZK,
+              customerId = Some(goldCust.id),
+              customerTier = Some(goldCust.tier),
+              customerSegment = Some(goldCust.segment),
+              promoCode = Some("AGENCY15")
+            )
+            .ok
+          bookletCQ <- ShowcaseFacade
+            .pricePreset(
+              categoryId = bookletsId,
+              presetId = PresetId.unsafe("preset-booklet-a4-saddle"),
+              currency = Currency.CZK,
+              customerId = Some(goldCust.id),
+              customerTier = Some(goldCust.tier),
+              customerSegment = Some(goldCust.segment)
+            )
+            .ok
 
           // 4. Derive PreflightRequirement for Roll-Up Main graphic, upload & pass preflight, operator-approve
           artSvc <- Env.get[ArtworkService]
           reqOpt = DomainBridges.toPreflightRequirement(rollupCQ.configuration.product, ComponentKey.Main)
           artId  = ArtworkId.unsafe("art-rollup-main-1")
           guest  = Shopper.Guest(GuestId.unsafe("guest-1"))
-          ticket <- artSvc.beginUpload(
-            BeginUploadCmd(
-              UploadOwner.Shopper(guest),
-              UploadPurpose.Original,
-              NonEmptyString.unsafe("rollup-banner-100x200.pdf"),
-              UploadFixtures.sizeOf(UploadFixtures.pdf),
-              Uploader.B2b
+          ticket <- artSvc
+            .beginUpload(
+              BeginUploadCmd(
+                UploadOwner.Shopper(guest),
+                UploadPurpose.Original,
+                NonEmptyString.unsafe("rollup-banner-100x200.pdf"),
+                UploadFixtures.sizeOf(UploadFixtures.pdf),
+                Uploader.B2b
+              )
             )
-          )
-          _ <- UploadFixtures.sendParts(ticket, UploadFixtures.pdf)(
-            artSvc.receiveUpload(ticket.id, UploadOwner.Shopper(guest), _, _)
-          )
-          artSub <- artSvc.upload(
-            UploadArtworkCmd(
-              artworkId = artId,
-              owner = ArtworkOwner.Draft(guest),
-              componentKey = ComponentKey.Main,
-              file = FileUpload(ticket.id),
-              extractedSpecs = ExtractedFileSpecs(
-                resolutionDpi = 180, // >= 150 DPI for large format!
-                trimSize = Dimension2D.unsafeMm(1000, 2000),
-                bleed = NonNegativeMm.unsafe(5),
-                colorSpace = ColorSpace.CMYK,
-                pageCount = 1,
-                fontsEmbedded = true
-              ),
-              requirement = reqOpt,
-              uploader = Uploader.B2b,
-              uploadedBy = UploadOwner.Shopper(guest)
+            .ok
+          _ <- UploadFixtures
+            .sendParts(ticket, UploadFixtures.pdf)(
+              artSvc.receiveUpload(ticket.id, UploadOwner.Shopper(guest), _, _)
             )
-          )
-          artApproved <- artSvc.approve(artId, SampleManufacturing.empPrepressId)
+            .ok
+          artSub <- artSvc
+            .upload(
+              UploadArtworkCmd(
+                artworkId = artId,
+                owner = ArtworkOwner.Draft(guest),
+                componentKey = ComponentKey.Main,
+                file = FileUpload(ticket.id),
+                extractedSpecs = ExtractedFileSpecs(
+                  resolutionDpi = 180, // >= 150 DPI for large format!
+                  trimSize = Dimension2D.unsafeMm(1000, 2000),
+                  bleed = NonNegativeMm.unsafe(5),
+                  colorSpace = ColorSpace.CMYK,
+                  pageCount = 1,
+                  fontsEmbedded = true
+                ),
+                requirement = reqOpt,
+                uploader = Uploader.B2b,
+                uploadedBy = UploadOwner.Shopper(guest)
+              )
+            )
+            .ok
+          artApproved <- artSvc.approve(artId, SampleManufacturing.empPrepressId).ok
 
           // 5. Add both lines to showcase cart & place B2B InvoiceOnAccount order
           cartSvc  <- Env.get[CartService]
@@ -141,55 +158,57 @@ class SampleEndToEndShowcaseSpec extends Test[Any]:
             speed = ManufacturingSpeed.Standard,
             price = DomainBridges.toLinePriceSnapshot(bookletCQ.quote)
           )
-          _        <- cartSvc.addLine(shopper, line1)
-          cartView <- cartSvc.addLine(shopper, line2)
+          _        <- cartSvc.addLine(shopper, line1).ok
+          cartView <- cartSvc.addLine(shopper, line2).ok
 
           orderId = OrderId.unsafe("ord-2026-0001")
-          order <- orderSvc.placeOrder(
-            PlaceOrderCmd(
-              orderId = orderId,
-              orderNumber = OrderNumber.unsafe("2026-0001"),
-              customer = OrderCustomerSnapshot(
-                customerId = Some(creditCust.id),
-                segment = creditCust.segment,
-                fullName = NonEmptyString.unsafe("Ondřej Marek"),
-                email = creditCust.contact.email,
-                phone = creditCust.contact.phone,
-                companyName = creditCust.company.map(_.legalName),
-                companyRegNo = creditCust.company.map(_.registrationNumber),
-                vatId = creditCust.company.flatMap(_.vatId)
-              ),
-              billingAddress = creditCust.billingAddress,
-              delivery = DeliverySelection.Courier(
-                NonEmptyString.unsafe("ppl-cz"),
-                creditCust.billingAddress,
-                Money("149.00"),
-                TaxRate.czStandard
-              ),
-              paymentMethod = PaymentMethod.InvoiceOnAccount,
-              invoiceApproved = creditCust.paymentTerms != PaymentTerms.PrepaidOnly,
-              lines = NonEmptyChunk(
-                OrderLine(
-                  line1.lineId,
-                  line1.product,
-                  line1.runQuantity,
-                  line1.versionCount,
-                  line1.speed,
-                  line1.price,
-                  line1.artworkIds
+          order <- orderSvc
+            .placeOrder(
+              PlaceOrderCmd(
+                orderId = orderId,
+                orderNumber = OrderNumber.unsafe("2026-0001"),
+                customer = OrderCustomerSnapshot(
+                  customerId = Some(creditCust.id),
+                  segment = creditCust.segment,
+                  fullName = NonEmptyString.unsafe("Ondřej Marek"),
+                  email = creditCust.contact.email,
+                  phone = creditCust.contact.phone,
+                  companyName = creditCust.company.map(_.legalName),
+                  companyRegNo = creditCust.company.map(_.registrationNumber),
+                  vatId = creditCust.company.flatMap(_.vatId)
                 ),
-                OrderLine(
-                  line2.lineId,
-                  line2.product,
-                  line2.runQuantity,
-                  line2.versionCount,
-                  line2.speed,
-                  line2.price,
-                  line2.artworkIds
+                billingAddress = creditCust.billingAddress,
+                delivery = DeliverySelection.Courier(
+                  NonEmptyString.unsafe("ppl-cz"),
+                  creditCust.billingAddress,
+                  Money("149.00"),
+                  TaxRate.czStandard
+                ),
+                paymentMethod = PaymentMethod.InvoiceOnAccount,
+                invoiceApproved = creditCust.paymentTerms != PaymentTerms.PrepaidOnly,
+                lines = NonEmptyChunk(
+                  OrderLine(
+                    line1.lineId,
+                    line1.product,
+                    line1.runQuantity,
+                    line1.versionCount,
+                    line1.speed,
+                    line1.price,
+                    line1.artworkIds
+                  ),
+                  OrderLine(
+                    line2.lineId,
+                    line2.product,
+                    line2.runQuantity,
+                    line2.versionCount,
+                    line2.speed,
+                    line2.price,
+                    line2.artworkIds
+                  )
                 )
               )
             )
-          )
+            .ok
 
           // 6. Check manufacturing speed availability & create shop-floor production DAG
           mfgSvc         <- Env.get[ManufacturingService]
@@ -202,7 +221,7 @@ class SampleEndToEndShowcaseSpec extends Test[Any]:
               Set(coated300gsmId),
               Set.empty
             )
-            .result
+            .value
           expressEmboss <- mfgSvc
             .checkSpeedAvailability(
               businessCardsId,
@@ -212,7 +231,7 @@ class SampleEndToEndShowcaseSpec extends Test[Any]:
               Set(coated300gsmId),
               Set(FinishingOperation.EmbossingOrFoil)
             )
-            .result
+            .value
 
           capBefore <- mfgSvc.currentCapacity
           spec1 = DomainBridges.toProductionSpec(
@@ -227,7 +246,7 @@ class SampleEndToEndShowcaseSpec extends Test[Any]:
             bookletCQ.configuration.product,
             ManufacturingSpeed.Standard
           )
-          job      <- mfgSvc.createJob(JobId.unsafe("job-2026-0001"), NonEmptyChunk(spec1, spec2))
+          job      <- mfgSvc.createJob(JobId.unsafe("job-2026-0001"), NonEmptyChunk(spec1, spec2)).ok
           capAfter <- mfgSvc.currentCapacity
 
           // Verify Roll-Up Stand routes ONLY to Assembly (no print/cut!), and claim & complete the Stand assembly step
@@ -235,14 +254,16 @@ class SampleEndToEndShowcaseSpec extends Test[Any]:
           standSteps = rollupWf.steps.toList.filter(_.componentKey.contains(ComponentKey.Stand))
           mainSteps  = rollupWf.steps.toList.filter(_.componentKey.contains(ComponentKey.Main))
 
-          claimedJob <- mfgSvc.claimStep(
-            job.id,
-            rollupWf.id,
-            standSteps.head.id,
-            SampleManufacturing.empLargeFmtId,
-            None
-          )
-          doneStand <- mfgSvc.completeStep(job.id, rollupWf.id, standSteps.head.id, "Stand checked & loaded")
+          claimedJob <- mfgSvc
+            .claimStep(
+              job.id,
+              rollupWf.id,
+              standSteps.head.id,
+              SampleManufacturing.empLargeFmtId,
+              None
+            )
+            .ok
+          doneStand <- mfgSvc.completeStep(job.id, rollupWf.id, standSteps.head.id, "Stand checked & loaded").ok
 
           // Verify maintenance machine is rejected
           maintMachineRejected <- mfgSvc
@@ -253,7 +274,7 @@ class SampleEndToEndShowcaseSpec extends Test[Any]:
               SampleManufacturing.empLeadAllId,
               Some(SampleManufacturing.machMaintenanceId)
             )
-            .result
+            .value
 
           // Check events published on EventBus across all contexts
           events <- eventQueue.drain
@@ -270,8 +291,8 @@ class SampleEndToEndShowcaseSpec extends Test[Any]:
           // InvoiceOnAccount approved B2B order starts immediately in Confirmed status
           assert(order.status == OrderStatus.Confirmed)
           assert(order.totals.linesNetTotal == (rollupCQ.quote.netTotal + bookletCQ.quote.netTotal).rounded)
-          assert(expressTooMany.isFailure)
-          assert(expressEmboss.isFailure)
+          assert(expressTooMany.isLeft)
+          assert(expressEmboss.isLeft)
           // Roll-Up Stand has ONLY Assembly step; Main has LargeFormatPrinter + Laminator
           assert(standSteps.map(_.stationType) == List(StationType.Assembly))
           assert(mainSteps.map(_.stationType) == List(StationType.LargeFormatPrinter, StationType.Laminator))
@@ -280,7 +301,7 @@ class SampleEndToEndShowcaseSpec extends Test[Any]:
           assert(
             doneStand.workflows.head.steps.find(_.id == standSteps.head.id).exists(_.status == StepStatus.Completed)
           )
-          assert(maintMachineRejected.isFailure)
+          assert(maintMachineRejected.isLeft)
           // Live capacity increased when the job entered the shop floor
           assert(capBefore.globalUtilisation == BigDecimal(0))
           assert(capAfter.globalUtilisation >= capBefore.globalUtilisation)

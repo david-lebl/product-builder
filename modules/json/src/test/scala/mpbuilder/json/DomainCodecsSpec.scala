@@ -1,7 +1,10 @@
 package mpbuilder.json
 
-import kyo.*
-import kyo.test.*
+import io.circe.Codec
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
+import mpbuilder.testkit.*
 import mpbuilder.catalog.*
 import mpbuilder.catalog.sample.{SampleCatalog, SampleRules}
 import mpbuilder.json.DomainCodecs.given
@@ -11,9 +14,9 @@ import mpbuilder.pricing.*
 import mpbuilder.pricing.sample.*
 import mpbuilder.shared.*
 
-class DomainCodecsSpec extends Test[Any]:
+class DomainCodecsSpec extends CESpec:
 
-  private def roundTrip[A](value: A)(using Schema[A]): (A, String) =
+  private def roundTrip[A](value: A)(using Codec[A]): (A, String) =
     val json = toJson(value)
     (fromJsonUnsafe[A](json), json)
 

@@ -1,7 +1,9 @@
 package mpbuilder.backoffice
 package http.api
 
-import kyo.*
+import io.circe.*
+import io.circe.derivation.ConfiguredCodec
+import mpbuilder.json.JsonSupport.given
 
 import mpbuilder.artwork.*
 import mpbuilder.catalog.*
@@ -12,29 +14,30 @@ import mpbuilder.ordering.*
 import mpbuilder.pricing.*
 import mpbuilder.shared.*
 
-/** kyo-schema codecs for Backoffice BFF models, request bodies and the error envelope. */
+/** circe codecs for Backoffice BFF models, request bodies and the error envelope. */
 object BackofficeApiCodecs:
   export mpbuilder.api.ApiKernelCodecs.given
 
-  given Schema[BackofficeError]              = Schema.derived
-  given Schema[StaffArtworkUploadPayload]    = Schema.derived
-  given Schema[StaffAuthResult]              = Schema.derived
-  given Schema[BackofficeDashboardSummary]   = Schema.derived
-  given Schema[CustomerDetailView]           = Schema.derived
-  given Schema[MarginSimulationCmd]          = Schema.derived
-  given Schema[MarginSimulationResult]       = Schema.derived
-  given Schema[StoreDeliverySettingsView]    = Schema.derived
-  given Schema[StaffLoginRequest]            = Schema.derived
-  given Schema[NoteRequest]                  = Schema.derived
-  given Schema[ReasonRequest]                = Schema.derived
-  given Schema[TextRequest]                  = Schema.derived
-  given Schema[AdvanceStageRequest]          = Schema.derived
-  given Schema[PaymentStatusRequest]         = Schema.derived
-  given Schema[ApproveArtworkRequest]        = Schema.derived
-  given Schema[StaffOrderLineArtworkRequest] = Schema.derived
-  given Schema[DeleteAgreementRequest]       = Schema.derived
-  given Schema[ActiveRequest]                = Schema.derived
-  given Schema[TierRequest]                  = Schema.derived
-  given Schema[RolesRequest]                 = Schema.derived
-  given Schema[PasswordResetRequest]         = Schema.derived
-  given Schema[GenerateProductionPdfRequest] = Schema.derived
+  given Codec[BackofficeError]              = ConfiguredCodec.derived
+  given Codec[StaffArtworkUploadPayload]    = ConfiguredCodec.derived
+  given Codec[StaffAuthResult]              = ConfiguredCodec.derived
+  given Codec[BackofficeDashboardSummary]   = ConfiguredCodec.derived
+  given Codec[CustomerArtworkEntry]         = ConfiguredCodec.derived
+  given Codec[CustomerDetailView]           = ConfiguredCodec.derived
+  given Codec[MarginSimulationCmd]          = ConfiguredCodec.derived
+  given Codec[MarginSimulationResult]       = ConfiguredCodec.derived
+  given Codec[StoreDeliverySettingsView]    = ConfiguredCodec.derived
+  given Codec[StaffLoginRequest]            = ConfiguredCodec.derived
+  given Codec[NoteRequest]                  = ConfiguredCodec.derived
+  given Codec[ReasonRequest]                = ConfiguredCodec.derived
+  given Codec[TextRequest]                  = ConfiguredCodec.derived
+  given Codec[AdvanceStageRequest]          = ConfiguredCodec.derived
+  given Codec[PaymentStatusRequest]         = ConfiguredCodec.derived
+  given Codec[ApproveArtworkRequest]        = ConfiguredCodec.derived
+  given Codec[StaffOrderLineArtworkRequest] = ConfiguredCodec.derived
+  given Codec[DeleteAgreementRequest]       = ConfiguredCodec.derived
+  given Codec[ActiveRequest]                = ConfiguredCodec.derived
+  given Codec[TierRequest]                  = ConfiguredCodec.derived
+  given Codec[RolesRequest]                 = ConfiguredCodec.derived
+  given Codec[PasswordResetRequest]         = ConfiguredCodec.derived
+  given Codec[GenerateProductionPdfRequest] = ConfiguredCodec.derived

@@ -2,23 +2,26 @@ package mpbuilder.notifications
 package core
 
 import mpbuilder.shared.*
-import kyo.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
 import java.time.{Duration as JDuration, Instant}
 
 // ── Outbound port: outbox persistence ────────────────────────────────────────
 
 private[notifications] trait NotificationRepository:
   /** Stores `n` unless a notification with its id exists; `true` when stored. */
-  def insertIfAbsent(n: Notification): Boolean < Async
+  def insertIfAbsent(n: Notification): IO[Boolean]
 
   /** Replaces the stored notification with the same id. */
-  def update(n: Notification): Unit < Async
+  def update(n: Notification): IO[Unit]
 
   /** `Pending` notifications whose next attempt is at or before `now`, oldest first. */
-  def due(now: Instant, limit: Int): List[Notification] < Async
+  def due(now: Instant, limit: Int): IO[List[Notification]]
 
   /** Newest first. */
-  def search(filter: NotificationFilter): List[Notification] < Async
+  def search(filter: NotificationFilter): IO[List[Notification]]
 
 // ── Retry policy ─────────────────────────────────────────────────────────────
 
@@ -94,39 +97,39 @@ private[notifications] final class NotificationServiceLive(
     batchSize: Int
 ) extends NotificationService:
 
-  override def enqueue(cmd: NotifyCmd): Boolean < (Async & Abort[NotificationError]) =
+  override def enqueue(cmd: NotifyCmd): EitherT[IO, NotificationError, Boolean] =
     for
       rendered <- renderer.render(cmd.content, cmd.recipient)
       _        <- Effects.failWhen(rendered.channel != cmd.recipient.channel)(
         NotificationError.ChannelMismatch(cmd.recipient.channel, rendered.channel)
       )
-      now    <- Effects.now
-      stored <- repo.insertIfAbsent(Delivery.create(cmd, rendered, now))
+      now    <- Effects.now.liftE
+      stored <- repo.insertIfAbsent(Delivery.create(cmd, rendered, now)).liftE
     yield stored
 
-  override def dispatchDue: DispatchReport < Async =
-    Effects.now.map(dispatchDueAt)
+  override def dispatchDue: IO[DispatchReport] =
+    Effects.now.flatMap(dispatchDueAt)
 
-  def dispatchDueAt(now: Instant): DispatchReport < Async =
-    repo.due(now, batchSize).map { due =>
-      Kyo.foldLeft(due)(DispatchReport.empty)((report, n) => attempt(n, now).map(add(report, _)))
+  def dispatchDueAt(now: Instant): IO[DispatchReport] =
+    repo.due(now, batchSize).flatMap { due =>
+      due.foldLeftM(DispatchReport.empty)((report, n) => attempt(n, now).map(add(report, _)))
     }
 
-  private def attempt(n: Notification, now: Instant): Notification < Async =
+  private def attempt(n: Notification, now: Instant): IO[Notification] =
     for
-      result <- Abort.run[DeliveryError](sender.send(Delivery.outbound(n)))
+      result <- sender.send(Delivery.outbound(n)).value.attempt
       next = result match
-        case Result.Success(_)     => Delivery.sent(n, now)
-        case Result.Failure(error) => Delivery.failed(n, error, policy, now)
-        case Result.Panic(ex)      =>
+        case Right(Right(_))    => Delivery.sent(n, now)
+        case Right(Left(error)) => Delivery.failed(n, error, policy, now)
+        case Left(ex)           =>
           Delivery.failed(n, DeliveryError(s"${ex.getClass.getSimpleName}: ${ex.getMessage}"), policy, now)
       _ <- logFailure(next)
       _ <- repo.update(next)
     yield next
 
-  private def logFailure(n: Notification): Unit < Sync =
+  private def logFailure(n: Notification): IO[Unit] =
     n.lastError match
-      case None      => Kyo.unit
+      case None      => IO.unit
       case Some(err) =>
         val label =
           s"Notification ${n.id.value} (${n.channel} to ${n.recipient.address.raw}, attempt ${n.attempts}/${policy.maxAttempts})"
@@ -139,10 +142,10 @@ private[notifications] final class NotificationServiceLive(
     case DeliveryStatus.Failed  => report.copy(failed = report.failed + 1)
     case DeliveryStatus.Pending => report.copy(retrying = report.retrying + 1)
 
-  override def listForOrder(orderId: OrderId): List[Notification] < Async =
+  override def listForOrder(orderId: OrderId): IO[List[Notification]] =
     repo.search(NotificationFilter(orderId = Some(orderId)))
 
-  override def listRecent(limit: Int): List[Notification] < Async =
+  override def listRecent(limit: Int): IO[List[Notification]] =
     repo.search(NotificationFilter(limit = limit))
 
 /** Reference semantics of [[NotificationRepository]] queries, shared by the in-memory adapter and the contract spec. */
@@ -179,15 +182,10 @@ private[notifications] object NotificationsCoreLayers:
   * one runs as usual (each notification's own retry schedule lives in the outbox).
   */
 object NotificationDispatcher:
-  def loop(service: NotificationService, interval: Duration)(using Frame): Nothing < Async =
-    Loop.forever {
-      Abort
-        .run[Throwable](service.dispatchDue)
-        .map {
-          case Result.Success(r) if r.retrying + r.failed > 0 =>
-            Log.warn(s"Customer notifications: sent=${r.sent} retrying=${r.retrying} failed=${r.failed}")
-          case Result.Success(_) => ()
-          case other             => Log.error(s"Customer notification dispatch failed: $other")
-        }
-        .andThen(Async.sleep(interval))
-    }
+  def loop(service: NotificationService, interval: FiniteDuration): IO[Nothing] =
+    (service.dispatchDue.attempt.flatMap {
+      case Right(r) if r.retrying + r.failed > 0 =>
+        Log.warn(s"Customer notifications: sent=${r.sent} retrying=${r.retrying} failed=${r.failed}")
+      case Right(_) => IO.unit
+      case Left(ex) => Log.error(s"Customer notification dispatch failed: $ex")
+    } *> IO.sleep(interval)).foreverM

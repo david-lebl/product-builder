@@ -2,8 +2,14 @@ package mpbuilder.identity
 package db
 
 import core.*
-import kyo.*
-import mpbuilder.platform.db.{Database, MigrationSet, SqlColumns}
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import doobie.*
+import doobie.implicits.*
+import doobie.postgres.implicits.*
+import doobie.generic.auto.*
+import mpbuilder.platform.db.*
 import mpbuilder.platform.db.SharedColumns.given
 import mpbuilder.shared.*
 
@@ -11,11 +17,10 @@ import java.time.Instant
 
 /** Row shapes & column codecs of the `identity` schema (column names are the snake_case field names). */
 private[identity] object IdentityRows:
-  given SqlNaming = SqlNaming.SnakeCase
 
-  given SqlSchema.Column[SessionToken]   = SqlColumns.text("SessionToken")(SessionToken(_))(_.value)
-  given SqlSchema.Column[OtpChallengeId] = SqlColumns.text("OtpChallengeId")(OtpChallengeId(_))(_.value)
-  given SqlSchema.Column[AuthMethod]     = SqlColumns.enumName("AuthMethod", AuthMethod.values)
+  given Meta[SessionToken]   = SqlColumns.text("SessionToken")(SessionToken(_))(_.value)
+  given Meta[OtpChallengeId] = SqlColumns.text("OtpChallengeId")(OtpChallengeId(_))(_.value)
+  given Meta[AuthMethod]     = SqlColumns.enumName("AuthMethod", AuthMethod.values)
 
   /** The flattened `principal_*` column group shared by every identity table. */
   final case class PrincipalCols(
@@ -23,7 +28,7 @@ private[identity] object IdentityRows:
       ref: String,
       name: NonEmptyString,
       email: EmailAddress,
-      roles: Chunk[String]
+      roles: List[String]
   ):
     def toPrincipal: Principal = kind match
       case "Employee" =>
@@ -42,9 +47,9 @@ private[identity] object IdentityRows:
 
   object PrincipalCols:
     def apply(p: Principal): PrincipalCols = p match
-      case Principal.Customer(id, name, email)        => PrincipalCols("Customer", id.value, name, email, Chunk.empty)
+      case Principal.Customer(id, name, email)        => PrincipalCols("Customer", id.value, name, email, Nil)
       case Principal.Employee(id, name, email, roles) =>
-        PrincipalCols("Employee", id.value, name, email, Chunk.from(roles.toList.map(_.toString).sorted))
+        PrincipalCols("Employee", id.value, name, email, List.from(roles.toList.map(_.toString).sorted))
 
   final case class CredentialRow(
       email: EmailAddress,
@@ -54,7 +59,7 @@ private[identity] object IdentityRows:
       principalRef: String,
       principalName: NonEmptyString,
       principalEmail: EmailAddress,
-      principalRoles: Chunk[String],
+      principalRoles: List[String],
       isActive: Boolean
   ):
     def toDomain: PasswordCredential =
@@ -72,7 +77,7 @@ private[identity] object IdentityRows:
       principalRef: String,
       principalName: NonEmptyString,
       principalEmail: EmailAddress,
-      principalRoles: Chunk[String],
+      principalRoles: List[String],
       codeHash: String,
       salt: String,
       maskedDestination: String,
@@ -103,7 +108,7 @@ private[identity] object IdentityRows:
       subjectRef: String,
       principalName: Option[NonEmptyString],
       principalEmail: Option[EmailAddress],
-      principalRoles: Chunk[String],
+      principalRoles: List[String],
       method: Option[AuthMethod],
       issuedAt: Instant,
       expiresAt: Instant,
@@ -122,7 +127,7 @@ private[identity] object IdentityRows:
   object SessionRow:
     def apply(s: StoredSession): SessionRow = s.subject match
       case SessionSubject.Guest(id) =>
-        SessionRow(s.token, "Guest", id.value, None, None, Chunk.empty, None, s.issuedAt, s.expiresAt, s.revoked)
+        SessionRow(s.token, "Guest", id.value, None, None, Nil, None, s.issuedAt, s.expiresAt, s.revoked)
       case SessionSubject.Authenticated(principal, m) =>
         val p = PrincipalCols(principal)
         SessionRow(
@@ -142,18 +147,18 @@ import IdentityRows.{given, *}
 
 private[identity] final class PostgresCredentialRepository(db: Database) extends CredentialRepository:
 
-  private def select(using Frame) =
+  private def select =
     sql"""SELECT email, password_hash, salt, principal_kind, principal_ref, principal_name, principal_email,
                  principal_roles, is_active
           FROM identity.password_credentials"""
 
-  override def findByEmail(email: EmailAddress): Option[PasswordCredential] < Async =
-    db.run((select ++ sql" WHERE email = $email").as[CredentialRow].run.map(_.headOption.map(_.toDomain)))
+  override def findByEmail(email: EmailAddress): IO[Option[PasswordCredential]] =
+    db.run((select ++ sql" WHERE email = $email").query[CredentialRow].option.map(_.map(_.toDomain)))
 
-  override def listAll: List[PasswordCredential] < Async =
-    db.run((select ++ sql" ORDER BY email").as[CredentialRow].run.map(_.toList.map(_.toDomain)))
+  override def listAll: IO[List[PasswordCredential]] =
+    db.run((select ++ sql" ORDER BY email").query[CredentialRow].to[List].map(_.toList.map(_.toDomain)))
 
-  override def save(c: PasswordCredential): Unit < Async =
+  override def save(c: PasswordCredential): IO[Unit] =
     val p = PrincipalCols(c.principal)
     db.tx(
       sql"""INSERT INTO identity.password_credentials
@@ -170,19 +175,19 @@ private[identity] final class PostgresCredentialRepository(db: Database) extends
               principal_email = EXCLUDED.principal_email,
               principal_roles = EXCLUDED.principal_roles,
               is_active       = EXCLUDED.is_active,
-              updated_at      = now()""".execute
-    ).unit
+              updated_at      = now()""".update.run
+    ).void
 
 private[identity] final class PostgresOtpRepository(db: Database) extends OtpRepository:
 
-  override def findById(id: OtpChallengeId): Option[OtpChallenge] < Async =
+  override def findById(id: OtpChallengeId): IO[Option[OtpChallenge]] =
     db.run(
       sql"""SELECT id, principal_kind, principal_ref, principal_name, principal_email, principal_roles,
                    code_hash, salt, masked_destination, issued_at, expires_at, attempts, max_attempts, consumed
-            FROM identity.otp_challenges WHERE id = $id""".as[OtpRow].run.map(_.headOption.map(_.toDomain))
+            FROM identity.otp_challenges WHERE id = $id""".query[OtpRow].option.map(_.map(_.toDomain))
     )
 
-  override def save(ch: OtpChallenge): Unit < Async =
+  override def save(ch: OtpChallenge): IO[Unit] =
     val p = PrincipalCols(ch.principal)
     db.tx(
       sql"""INSERT INTO identity.otp_challenges
@@ -194,19 +199,19 @@ private[identity] final class PostgresOtpRepository(db: Database) extends OtpRep
             ON CONFLICT (id) DO UPDATE SET
               expires_at = EXCLUDED.expires_at,
               attempts   = EXCLUDED.attempts,
-              consumed   = EXCLUDED.consumed""".execute
-    ).unit
+              consumed   = EXCLUDED.consumed""".update.run
+    ).void
 
 private[identity] final class PostgresSessionRepository(db: Database) extends SessionRepository:
 
-  override def findByToken(token: SessionToken): Option[StoredSession] < Async =
+  override def findByToken(token: SessionToken): IO[Option[StoredSession]] =
     db.run(
       sql"""SELECT token, subject_kind, subject_ref, principal_name, principal_email, principal_roles,
                    method, issued_at, expires_at, revoked
-            FROM identity.sessions WHERE token = $token""".as[SessionRow].run.map(_.headOption.map(_.toDomain))
+            FROM identity.sessions WHERE token = $token""".query[SessionRow].option.map(_.map(_.toDomain))
     )
 
-  override def save(s: StoredSession): Unit < Async =
+  override def save(s: StoredSession): IO[Unit] =
     val r = SessionRow(s)
     db.tx(
       sql"""INSERT INTO identity.sessions
@@ -216,14 +221,14 @@ private[identity] final class PostgresSessionRepository(db: Database) extends Se
                     ${r.principalRoles}, ${r.method}, ${r.issuedAt}, ${r.expiresAt}, ${r.revoked})
             ON CONFLICT (token) DO UPDATE SET
               expires_at = EXCLUDED.expires_at,
-              revoked    = EXCLUDED.revoked""".execute
-    ).unit
+              revoked    = EXCLUDED.revoked""".update.run
+    ).void
 
-  override def revoke(token: SessionToken): Unit < Async =
-    db.tx(sql"UPDATE identity.sessions SET revoked = TRUE WHERE token = $token".execute).unit
+  override def revoke(token: SessionToken): IO[Unit] =
+    db.tx(sql"UPDATE identity.sessions SET revoked = TRUE WHERE token = $token".update.run).void
 
-  override def deleteEnded(now: Instant): Int < Async =
-    db.tx(sql"DELETE FROM identity.sessions WHERE revoked OR expires_at < $now".execute).map(_.toInt)
+  override def deleteEnded(now: Instant): IO[Int] =
+    db.tx(sql"DELETE FROM identity.sessions WHERE revoked OR expires_at < $now".update.run).map(_.toInt)
 
 /** PostgreSQL-backed identity repositories. */
 private[identity] final case class IdentityRepositories(

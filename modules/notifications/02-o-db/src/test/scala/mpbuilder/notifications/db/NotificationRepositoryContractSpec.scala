@@ -2,22 +2,29 @@ package mpbuilder.notifications
 package db
 
 import core.*
-import kyo.*
-import kyo.test.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
+import doobie.*
+import doobie.implicits.*
+import doobie.postgres.implicits.*
+import doobie.generic.auto.*
+import mpbuilder.testkit.*
 import mpbuilder.notifications.memory.NotificationsMemory
 import mpbuilder.platform.PostgresTestSupport
 import mpbuilder.shared.*
 
 import java.time.Instant
 
-class NotificationRepositoryContractSpec extends Test[Any]:
+class NotificationRepositoryContractSpec extends CESpec:
 
-  private type Fresh = NotificationRepository < (Async & Scope & Abort[Throwable])
+  private type Fresh = IO[NotificationRepository]
 
   private def inMemory: Fresh = NotificationsMemory.repository
 
   private def postgres: Fresh =
-    PostgresTestSupport.database(List(NotificationsDb.migrations)).map(NotificationsDb.repository)
+    PostgresTestSupport.database(List(NotificationsDb.migrations)).scoped.map(NotificationsDb.repository)
 
   private val t0     = Instant.parse("2026-12-01T10:00:00Z")
   private val order1 = OrderId.unsafe("ord-1")
@@ -98,10 +105,10 @@ class NotificationRepositoryContractSpec extends Test[Any]:
         )
         for
           repo <- fresh
-          _    <- Kyo.foreachDiscard(List(a, b, c))(repo.insertIfAbsent(_).unit)
+          _    <- (List(a, b, c)).traverse_(repo.insertIfAbsent(_).void)
           _    <- repo.update(aRetry)
           midA <- repo.search(NotificationFilter(orderId = Some(order1)))
-          _    <- Kyo.foreachDiscard(List(aSent, bRetry, cFailed))(repo.update)
+          _    <- (List(aSent, bRetry, cFailed)).traverse_(repo.update)
           back <- repo.search(NotificationFilter())
         yield
           assert(midA == List(aRetry))
@@ -139,14 +146,14 @@ class NotificationRepositoryContractSpec extends Test[Any]:
         )
         for
           repo <- fresh
-          _    <- Kyo.foreachDiscard(all)(n =>
+          _    <- all.traverse_(n =>
             repo
               .insertIfAbsent(n.copy(status = DeliveryStatus.Pending, nextAttemptAt = Some(n.createdAt), sentAt = None))
-              .andThen(repo.update(n))
+              .flatMap(_ => repo.update(n))
           )
-          dues   <- Kyo.foreach(instants)(at => repo.due(at, 10))
+          dues   <- instants.traverse(at => repo.due(at, 10))
           dueTop <- repo.due(t0.plusSeconds(3600), 1)
-          found  <- Kyo.foreach(filters)(repo.search)
+          found  <- filters.traverse(repo.search)
         yield
           assert(
             dues.toList.map(_.map(_.id.value)) == instants.map(at =>
