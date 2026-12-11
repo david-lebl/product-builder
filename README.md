@@ -81,6 +81,7 @@ findings can go back to the open-source libraries.
 |---|---|---|---|
 | backend | [`kyo-backend`](https://github.com/david-lebl/product-builder/tree/kyo-backend) | Kyo (kyo-http, kyo-sql, kyo-schema, kyo-test) | on `develop` |
 | backend | [`zio-backend`](https://github.com/david-lebl/product-builder/tree/zio-backend) | ZIO 2 (zio-http, Magnum, jsoniter-scala, ZIO Test); Kyo UI via kyo-zio | alternative ([details & benchmarks](docs/stack-alternatives/backend/zio-backend.md)) |
+| backend | [`cats-backend`](https://github.com/david-lebl/product-builder/tree/cats-backend) | cats-effect 3 (http4s + Tapir, Doobie, circe, fs2, munit); Kyo UI via a `Cats` bridge | alternative ([details & benchmarks](docs/stack-alternatives/backend/cats-backend.md)) |
 | UI | [`kyo-ui`](https://github.com/david-lebl/product-builder/tree/kyo-ui) | Kyo UI (kyo-ui, kyo-i18n), JVM render tests | on `develop` |
 | UI | [`laminar-ui`](https://github.com/david-lebl/product-builder/tree/laminar-ui) | Laminar (Airstream) over the Kyo facades, Node + jsdom tests | alternative ([details & comparison](docs/stack-alternatives/ui/laminar-ui.md)) |
 
@@ -180,7 +181,7 @@ server flags, and demo logins.
 - **[docs/INDEX.md](docs/INDEX.md)**: master index of all documentation (start here)
 - **[PLAN.md](PLAN.md)**: goals and roadmap status; details in [docs_roadmap/platform_roadmap.md](docs_roadmap/platform_roadmap.md)
 - **[docs/backend-persistence-and-http-api.md](docs/backend-persistence-and-http-api.md)**: persistence, HTTP API and blob storage design
-- **[docs/stack-alternatives/](docs/stack-alternatives/README.md)**: the backend and UI on other stacks (`zio-backend`, `laminar-ui`, …), benchmarks, comparisons and library findings
+- **[docs/stack-alternatives/](docs/stack-alternatives/README.md)**: the backend and UI on other stacks (`zio-backend`, `cats-backend`, `laminar-ui`, …), benchmarks, comparisons and library findings
 - **[docs/running-the-platform.md](docs/running-the-platform.md)**: running the server and frontends
 - **[docs/analysis/visual-editor-architecture.md](docs/analysis/visual-editor-architecture.md)**: Design Studio architecture, document model and storefront embedding
 - **[guides/scala_3_modulith_boilerplate.md](guides/scala_3_modulith_boilerplate.md)**: the module and layer conventions

@@ -49,6 +49,8 @@ Kyo sources.
 | 26 | kyo-ui | **DX** | Children varargs (`(head +: list)*`, `UI*`) and mixed `render` branches don't type-check | Low |
 | 27 | kyo-i18n | **Gap** | The Fluent parser is `private[kyo]` and lookups need an ambient `I18n.let`: bundles can't be used outside kyo-ui | Low |
 | 28 | kyo-ui | **Gap** | JVM render tests can't see Scala.js-only failures (an ES2015 regex froze a form, all tests green) | Medium |
+| 29 | kyo-cats | **Gap** | kyo-cats is not published for 1.0.0-RC7 (last: RC5); calling cats-effect code needs a hand-written bridge, with #22's footgun | Medium |
+| 30 | kernel / combinators | **DX** | Kyo's extension methods apply to every value, so next to cats syntax `*>` / `orPanic` on an `EitherT` pick Kyo's or become ambiguous | Low |
 
 What worked very well is listed at the end — worth saying upstream too.
 
@@ -314,7 +316,8 @@ def saveFixed(): Unit < (Async & Abort[StorefrontError]) =
   ZIOs.get(facade.updateAddresses(token, addresses))
 ```
 
-Two such calls in the storefront `AppState` silently did nothing. Like #2, `-Wvalue-discard` catches only the
+Two such calls in the storefront `AppState` silently did nothing. The same holds for a cats-effect `IO` / `EitherT`
+on `cats-backend` (#29). Like #2, `-Wvalue-discard` catches only the
 discarded case, not a lifted value that flows on.
 **Workaround:** wrap every ZIO call in `ZIOs.get`; scan `-Vprint:typer` output for `Kyo.lift[zio.ZIO` /
 `<.lift[zio.ZIO`. **Suggestion:** a compile-time error (or `NotGiven` guard) when lifting a `zio.ZIO` (and other
@@ -388,6 +391,30 @@ of failure shows up.
 
 ---
 
+## 29. kyo-cats is not published for 1.0.0-RC7 — **Gap** (found with the cats-effect alternative)
+
+Found on the `cats-backend` alternative, where the Kyo UI calls cats-effect facades
+([stack-alternatives/backend/cats-backend.md](../stack-alternatives/backend/cats-backend.md)). kyo-zio ships with
+every Kyo release; kyo-cats' last release is for RC5 and doesn't link against RC7. The branch carries its own
+`mpbuilder.ui.shared.Cats` (~50 lines): `Cats.get(io)` runs the `IO` on the global cats-effect runtime, completes a
+Kyo promise and cancels the `IO` when the Kyo fiber is interrupted; `Cats.get(eitherT)` turns `Left` into
+`Abort.fail`; `Cats.run(kyo)` goes the other way (a Kyo fiber inside `IO.async`, interrupted on cancellation).
+#22's footgun applies unchanged: an `IO` used where `A < S` is expected compiles and never runs.
+**Suggestion:** publish kyo-cats with each release, alongside kyo-zio, with the lifting guard suggested in #22.
+Details: [typelevel findings #11](typelevel-ecosystem-findings.md).
+
+---
+
+## 30. Kyo syntax on every value clashes with cats syntax — **DX** (found with the cats-effect alternative)
+
+Since any value is an `A < Any`, Kyo's extension methods (`*>`, `map`, `orPanic`, …) apply to every type, including
+a cats `EitherT`. In UI test files that import both `kyo.*` and cats syntax, `eitherT *> next` picked Kyo's `*>`
+(wrapping the `EitherT` as a pure value, a type error further down) and `eitherT.orPanic` was ambiguous between our
+cats helper and Kyo's. **Workaround:** `flatMap` / `valueOrF`, or exclude the clashing names from one import.
+**Suggestion:** none really; worth a line in a "using Kyo with cats-effect / ZIO" page.
+
+---
+
 ## What worked well (worth telling upstream)
 
 - **kyo-sql**: the native PostgreSQL driver + pool, `sql"…"` fragments with typed binds,
@@ -409,6 +436,7 @@ of failure shows up.
 - [ ] Propose a browser `fetch` backend for `kyo-http` (#4).
 - [ ] Propose `AtomicRef.update` / `modify` (#10) and documenting `-Wvalue-discard` (#2).
 - [ ] Contribute a "Coming from ZIO" page (#12, #16, #18).
+- [ ] Ask for kyo-cats to be published for RC7 and later (#29).
 - [ ] File a kyo-ui issue for `max-height: auto` + missing `Length.None` / inset shadow / `dvh` (#21).
 - [ ] File kyo-ui issues for the single event queue (#23) and `<select>` value (#24), and ask for a public Fluent
       parser in kyo-i18n (#27).
