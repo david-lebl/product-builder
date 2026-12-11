@@ -1,6 +1,6 @@
 # 2026-12-11 — Backend to cats-effect (`cats-backend`)
 
-**PR:** N/A (branch `refactor/backend-cats-effect`, to become `cats-backend`)
+**PR:** [#314](https://github.com/david-lebl/product-builder/pull/314) (branch `refactor/backend-cats-effect` = `cats-backend`)
 **Author:** Claude (agent)
 **Type:** refactoring
 
@@ -73,7 +73,7 @@ uploads 220 MiB/s (Kyo 84, ZIO 206), idle RSS 370 MB (Kyo 1 000, ZIO 360), start
 
 ## Follow-up Items
 
-- [ ] Push the branch as `cats-backend` and open the PR.
+- [x] Push the branch as `cats-backend` and open the PR (#314); documented on `develop` in #315.
 - [x] Run the [benchmarks](../stack-alternatives/backend/benchmarks.md) and add a cats-effect column (session 3).
 - [ ] Encode HTTP responses with jsoniter-scala to close the catalog throughput gap (findings #16).
 - [ ] Run the six bundles in a browser.
