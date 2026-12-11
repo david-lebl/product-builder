@@ -1,6 +1,7 @@
 package mpbuilder.editor.views
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
 import kyo.UI.*
 import mpbuilder.design.*
 import mpbuilder.ui.kit.components.Icons

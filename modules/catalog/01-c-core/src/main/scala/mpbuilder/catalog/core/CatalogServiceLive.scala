@@ -2,29 +2,32 @@ package mpbuilder.catalog
 package core
 
 import mpbuilder.shared.*
-import kyo.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
 
-/** Live Kyo implementation of `CatalogService` (compile-time isolated inside `catalog`). */
+/** Live implementation of `CatalogService` (compile-time isolated inside `catalog`). */
 private[catalog] final class CatalogServiceLive(
     repo: CatalogRepository
 ) extends CatalogService:
 
-  override def getCatalog: ProductCatalog < Async =
+  override def getCatalog: IO[ProductCatalog] =
     repo.loadCatalog
 
-  override def getCategory(id: CategoryId): ProductCategory < (Async & Abort[CatalogError.CategoryNotFound]) =
-    repo.loadCatalog.flatMap(c => c.categories.get(id).orFail(CatalogError.CategoryNotFound(id)))
+  override def getCategory(id: CategoryId): EitherT[IO, CatalogError.CategoryNotFound, ProductCategory] =
+    repo.loadCatalog.liftE.flatMap(c => c.categories.get(id).orFail(CatalogError.CategoryNotFound(id)))
 
-  override def getMaterial(id: MaterialId): Material < (Async & Abort[CatalogError.MaterialNotFound]) =
-    repo.loadCatalog.flatMap(c => c.materials.get(id).orFail(CatalogError.MaterialNotFound(id)))
+  override def getMaterial(id: MaterialId): EitherT[IO, CatalogError.MaterialNotFound, Material] =
+    repo.loadCatalog.liftE.flatMap(c => c.materials.get(id).orFail(CatalogError.MaterialNotFound(id)))
 
-  override def getFinish(id: FinishId): Finish < (Async & Abort[CatalogError.FinishNotFound]) =
-    repo.loadCatalog.flatMap(c => c.finishes.get(id).orFail(CatalogError.FinishNotFound(id)))
+  override def getFinish(id: FinishId): EitherT[IO, CatalogError.FinishNotFound, Finish] =
+    repo.loadCatalog.liftE.flatMap(c => c.finishes.get(id).orFail(CatalogError.FinishNotFound(id)))
 
   override def getPrintingMethod(
       id: PrintingMethodId
-  ): PrintingMethod < (Async & Abort[CatalogError.PrintingMethodNotFound]) =
-    repo.loadCatalog.flatMap(c => c.printingMethods.get(id).orFail(CatalogError.PrintingMethodNotFound(id)))
+  ): EitherT[IO, CatalogError.PrintingMethodNotFound, PrintingMethod] =
+    repo.loadCatalog.liftE.flatMap(c => c.printingMethods.get(id).orFail(CatalogError.PrintingMethodNotFound(id)))
 
   override def compatibleFinishes(
       categoryId: CategoryId,
@@ -32,14 +35,14 @@ private[catalog] final class CatalogServiceLive(
       materialId: MaterialId,
       printingMethodId: Option[PrintingMethodId],
       alreadySelectedFinishIds: Set[FinishId]
-  ): List[Finish] < (Async & Abort[CatalogError]) =
+  ): EitherT[IO, CatalogError, List[Finish]] =
     for
-      catalog  <- repo.loadCatalog
-      ruleset  <- repo.loadRuleset
+      catalog  <- repo.loadCatalog.liftE
+      ruleset  <- repo.loadRuleset.liftE
       category <- catalog.categories.get(categoryId).orFail(CatalogError.CategoryNotFound(categoryId))
       template <- category.templateFor(componentKey).orFail(CatalogError.UnexpectedComponent(categoryId, componentKey))
       material <- catalog.materials.get(materialId).orFail(CatalogError.MaterialNotFound(materialId))
-      pmOpt    <- Effects.traverse(printingMethodId)(id =>
+      pmOpt    <- printingMethodId.traverse(id =>
         catalog.printingMethods.get(id).orFail(CatalogError.PrintingMethodNotFound(id))
       )
       existing = alreadySelectedFinishIds.toList.flatMap(catalog.finishes.get).map { f =>
@@ -60,74 +63,74 @@ private[catalog] final class CatalogServiceLive(
       componentKey: ComponentKey,
       materialId: MaterialId,
       printingMethodId: Option[PrintingMethodId]
-  ): Map[FinishType, BigDecimal] < (Async & Abort[CatalogError]) =
+  ): EitherT[IO, CatalogError, Map[FinishType, BigDecimal]] =
     for
-      catalog  <- repo.loadCatalog
-      ruleset  <- repo.loadRuleset
+      catalog  <- repo.loadCatalog.liftE
+      ruleset  <- repo.loadRuleset.liftE
       category <- catalog.categories.get(categoryId).orFail(CatalogError.CategoryNotFound(categoryId))
       _        <- category.templateFor(componentKey).orFail(CatalogError.UnexpectedComponent(categoryId, componentKey))
       material <- catalog.materials.get(materialId).orFail(CatalogError.MaterialNotFound(materialId))
-      pmOpt    <- Effects.traverse(printingMethodId)(id =>
+      pmOpt    <- printingMethodId.traverse(id =>
         catalog.printingMethods.get(id).orFail(CatalogError.PrintingMethodNotFound(id))
       )
     yield RuleEngine.finishParameterLimits(ruleset, categoryId, componentKey, material, pmOpt)
 
-  override def configure(cmd: ConfigureProductCmd): ConfigurationResult < (Async & Abort[CatalogError]) =
+  override def configure(cmd: ConfigureProductCmd): EitherT[IO, CatalogError, ConfigurationResult] =
     for
-      catalog <- repo.loadCatalog
-      ruleset <- repo.loadRuleset
+      catalog <- repo.loadCatalog.liftE
+      ruleset <- repo.loadRuleset.liftE
       result  <- ConfigurationEngine
         .configure(cmd, catalog, ruleset)
         .fold(
           errors =>
-            Abort.fail(
+            Effects.fail(
               if errors.size == 1 then errors.head
               else CatalogError.ConfigurationValidationFailed(errors)
             ),
-          Kyo.lift(_)
+          Effects.pure(_)
         )
     yield result
 
   // ── Catalog & Ruleset Administration ───────────────────────────────────────
 
-  override def getRuleset: CompatibilityRuleset < Async =
+  override def getRuleset: IO[CompatibilityRuleset] =
     repo.loadRuleset
 
-  override def upsertCategory(category: ProductCategory): ProductCatalog < (Async & Abort[CatalogError]) =
+  override def upsertCategory(category: ProductCategory): EitherT[IO, CatalogError, ProductCatalog] =
     for
-      cat <- repo.loadCatalog
+      cat <- repo.loadCatalog.liftE
       next = cat.copy(
         version = bumpVersion(cat.version),
         categories = cat.categories + (category.id -> category)
       )
-      _ <- repo.saveCatalog(next)
+      _ <- repo.saveCatalog(next).liftE
     yield next
 
-  override def deleteCategory(id: CategoryId): ProductCatalog < (Async & Abort[CatalogError]) =
+  override def deleteCategory(id: CategoryId): EitherT[IO, CatalogError, ProductCatalog] =
     for
-      cat <- repo.loadCatalog
+      cat <- repo.loadCatalog.liftE
       _   <- Effects.failUnless(cat.categories.contains(id))(CatalogError.CategoryNotFound(id))
       next = cat.copy(
         version = bumpVersion(cat.version),
         categories = cat.categories - id,
         showcases = cat.showcases - id
       )
-      _ <- repo.saveCatalog(next)
+      _ <- repo.saveCatalog(next).liftE
     yield next
 
-  override def upsertMaterial(material: Material): ProductCatalog < (Async & Abort[CatalogError]) =
+  override def upsertMaterial(material: Material): EitherT[IO, CatalogError, ProductCatalog] =
     for
-      cat <- repo.loadCatalog
+      cat <- repo.loadCatalog.liftE
       next = cat.copy(
         version = bumpVersion(cat.version),
         materials = cat.materials + (material.id -> material)
       )
-      _ <- repo.saveCatalog(next)
+      _ <- repo.saveCatalog(next).liftE
     yield next
 
-  override def deleteMaterial(id: MaterialId): ProductCatalog < (Async & Abort[CatalogError]) =
+  override def deleteMaterial(id: MaterialId): EitherT[IO, CatalogError, ProductCatalog] =
     for
-      cat <- repo.loadCatalog
+      cat <- repo.loadCatalog.liftE
       _   <- Effects.failUnless(cat.materials.contains(id))(CatalogError.MaterialNotFound(id))
       refs = cat.categories.values.toList
         .filter(_.components.exists(_.allowedMaterialIds.contains(id)))
@@ -137,22 +140,22 @@ private[catalog] final class CatalogServiceLive(
         version = bumpVersion(cat.version),
         materials = cat.materials - id
       )
-      _ <- repo.saveCatalog(next)
+      _ <- repo.saveCatalog(next).liftE
     yield next
 
-  override def upsertFinish(finish: Finish): ProductCatalog < (Async & Abort[CatalogError]) =
+  override def upsertFinish(finish: Finish): EitherT[IO, CatalogError, ProductCatalog] =
     for
-      cat <- repo.loadCatalog
+      cat <- repo.loadCatalog.liftE
       next = cat.copy(
         version = bumpVersion(cat.version),
         finishes = cat.finishes + (finish.id -> finish)
       )
-      _ <- repo.saveCatalog(next)
+      _ <- repo.saveCatalog(next).liftE
     yield next
 
-  override def deleteFinish(id: FinishId): ProductCatalog < (Async & Abort[CatalogError]) =
+  override def deleteFinish(id: FinishId): EitherT[IO, CatalogError, ProductCatalog] =
     for
-      cat <- repo.loadCatalog
+      cat <- repo.loadCatalog.liftE
       _   <- Effects.failUnless(cat.finishes.contains(id))(CatalogError.FinishNotFound(id))
       refs = cat.categories.values.toList
         .filter(_.components.exists(_.allowedFinishIds.contains(id)))
@@ -162,22 +165,22 @@ private[catalog] final class CatalogServiceLive(
         version = bumpVersion(cat.version),
         finishes = cat.finishes - id
       )
-      _ <- repo.saveCatalog(next)
+      _ <- repo.saveCatalog(next).liftE
     yield next
 
-  override def upsertPrintingMethod(method: PrintingMethod): ProductCatalog < (Async & Abort[CatalogError]) =
+  override def upsertPrintingMethod(method: PrintingMethod): EitherT[IO, CatalogError, ProductCatalog] =
     for
-      cat <- repo.loadCatalog
+      cat <- repo.loadCatalog.liftE
       next = cat.copy(
         version = bumpVersion(cat.version),
         printingMethods = cat.printingMethods + (method.id -> method)
       )
-      _ <- repo.saveCatalog(next)
+      _ <- repo.saveCatalog(next).liftE
     yield next
 
-  override def deletePrintingMethod(id: PrintingMethodId): ProductCatalog < (Async & Abort[CatalogError]) =
+  override def deletePrintingMethod(id: PrintingMethodId): EitherT[IO, CatalogError, ProductCatalog] =
     for
-      cat <- repo.loadCatalog
+      cat <- repo.loadCatalog.liftE
       _   <- Effects.failUnless(cat.printingMethods.contains(id))(CatalogError.PrintingMethodNotFound(id))
       refs = cat.categories.values.toList
         .filter(_.components.exists(_.allowedPrintingMethodIds.contains(id)))
@@ -187,12 +190,12 @@ private[catalog] final class CatalogServiceLive(
         version = bumpVersion(cat.version),
         printingMethods = cat.printingMethods - id
       )
-      _ <- repo.saveCatalog(next)
+      _ <- repo.saveCatalog(next).liftE
     yield next
 
-  override def upsertShowcaseListing(listing: ShowcaseListing): ProductCatalog < (Async & Abort[CatalogError]) =
+  override def upsertShowcaseListing(listing: ShowcaseListing): EitherT[IO, CatalogError, ProductCatalog] =
     for
-      cat <- repo.loadCatalog
+      cat <- repo.loadCatalog.liftE
       _   <- Effects.failUnless(cat.categories.contains(listing.categoryId))(
         CatalogError.CategoryNotFound(listing.categoryId)
       )
@@ -200,35 +203,35 @@ private[catalog] final class CatalogServiceLive(
         version = bumpVersion(cat.version),
         showcases = cat.showcases + (listing.categoryId -> listing)
       )
-      _ <- repo.saveCatalog(next)
+      _ <- repo.saveCatalog(next).liftE
     yield next
 
-  override def deleteShowcaseListing(categoryId: CategoryId): ProductCatalog < (Async & Abort[CatalogError]) =
+  override def deleteShowcaseListing(categoryId: CategoryId): EitherT[IO, CatalogError, ProductCatalog] =
     for
-      cat <- repo.loadCatalog
+      cat <- repo.loadCatalog.liftE
       next = cat.copy(
         version = bumpVersion(cat.version),
         showcases = cat.showcases - categoryId
       )
-      _ <- repo.saveCatalog(next)
+      _ <- repo.saveCatalog(next).liftE
     yield next
 
-  override def upsertRule(rule: CompatibilityRule): CompatibilityRuleset < (Async & Abort[CatalogError]) =
+  override def upsertRule(rule: CompatibilityRule): EitherT[IO, CatalogError, CompatibilityRuleset] =
     for
-      rs <- repo.loadRuleset
+      rs <- repo.loadRuleset.liftE
       updated =
         if rs.rules.exists(_.id == rule.id) then rs.rules.map(r => if r.id == rule.id then rule else r)
         else rs.rules :+ rule
       next = rs.copy(version = bumpVersion(rs.version), rules = updated)
-      _ <- repo.saveRuleset(next)
+      _ <- repo.saveRuleset(next).liftE
     yield next
 
-  override def deleteRule(id: RuleId): CompatibilityRuleset < (Async & Abort[CatalogError]) =
+  override def deleteRule(id: RuleId): EitherT[IO, CatalogError, CompatibilityRuleset] =
     for
-      rs <- repo.loadRuleset
+      rs <- repo.loadRuleset.liftE
       _  <- Effects.failUnless(rs.rules.exists(_.id == id))(CatalogError.RuleNotFound(id))
       next = rs.copy(version = bumpVersion(rs.version), rules = rs.rules.filterNot(_.id == id))
-      _ <- repo.saveRuleset(next)
+      _ <- repo.saveRuleset(next).liftE
     yield next
 
   private def bumpVersion(v: Version): Version =

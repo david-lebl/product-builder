@@ -1,6 +1,7 @@
 package mpbuilder.editor
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
 import mpbuilder.design.*
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.ToastState
@@ -193,7 +194,7 @@ final class EditorController private (
         for
           _   <- saveStatus.set(SaveStatus.Saving)
           d   <- doc.get
-          now <- Effects.now
+          now <- mpbuilder.ui.shared.KyoOps.now
           rev     = s.revision + 1
           project = DesignProject(s.id, s.name, s.owner, d, rev, DesignStatus.Draft, s.createdAt, now)
           local   = LocalDesign(project, s.syncedRevision, pendingPush = true)
@@ -370,7 +371,7 @@ final class EditorController private (
     for
       ctx  <- templateContext
       id   <- newDesignId
-      now  <- Effects.now
+      now  <- mpbuilder.ui.shared.KyoOps.now
       lang <- i18n.currentLanguage
       document = templateKey.flatMap(DesignTemplates.find) match
         case Some(t) => DesignTemplates.instantiate(t, ctx)
@@ -415,7 +416,7 @@ final class EditorController private (
           else
             for
               newId <- newDesignId
-              now   <- Effects.now
+              now   <- mpbuilder.ui.shared.KyoOps.now
               lang  <- i18n.currentLanguage
               _     <- openDocument(
                 EditingSession(
@@ -487,7 +488,7 @@ final class EditorController private (
       case Some(local) =>
         for
           newId <- newDesignId
-          now   <- Effects.now
+          now   <- mpbuilder.ui.shared.KyoOps.now
           lang  <- i18n.currentLanguage
           copy = local.project.copy(
             id = newId,
@@ -1151,7 +1152,7 @@ final class EditorController private (
                 s    <- session.get
                 d    <- doc.get
                 urls <- assetUrls.get
-                now  <- Effects.now
+                now  <- mpbuilder.ui.shared.KyoOps.now
                 _    <- s match
                   case None       => Kyo.unit
                   case Some(sess) =>

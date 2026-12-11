@@ -2,7 +2,10 @@ package mpbuilder.manufacturing
 package core
 
 import mpbuilder.shared.*
-import kyo.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
 import java.time.Instant
 
 /** Pure DAG workflow generator.
@@ -303,15 +306,15 @@ private[manufacturing] final case class ProductionJob(
     ProductionJobView(id, orderId, speed, priority, workflows, fulfilment, deadline, createdAt)
 
 private[manufacturing] trait ProductionJobRepository:
-  def findById(id: JobId): Option[ProductionJob] < Async
-  def listActive: List[ProductionJob] < Async
-  def save(job: ProductionJob): Unit < Async
+  def findById(id: JobId): IO[Option[ProductionJob]]
+  def listActive: IO[List[ProductionJob]]
+  def save(job: ProductionJob): IO[Unit]
 
 private[manufacturing] trait ShopResourceRepository:
-  def findEmployee(id: EmployeeId): Option[Employee] < Async
-  def findMachine(id: MachineId): Option[Machine] < Async
-  def listMachines: List[Machine] < Async
-  def findSpeedPolicy(categoryId: CategoryId, speed: ManufacturingSpeed): Option[SpeedAvailabilityPolicy] < Async
+  def findEmployee(id: EmployeeId): IO[Option[Employee]]
+  def findMachine(id: MachineId): IO[Option[Machine]]
+  def listMachines: IO[List[Machine]]
+  def findSpeedPolicy(categoryId: CategoryId, speed: ManufacturingSpeed): IO[Option[SpeedAvailabilityPolicy]]
 
 private[manufacturing] final class ManufacturingServiceLive(
     jobRepo: ProductionJobRepository,
@@ -323,9 +326,9 @@ private[manufacturing] final class ManufacturingServiceLive(
       jobId: JobId,
       specs: NonEmptyChunk[ProductionSpec],
       deadline: Option[Instant]
-  ): ProductionJobView < (Async & Abort[ManufacturingError]) =
+  ): EitherT[IO, ManufacturingError, ProductionJobView] =
     for
-      now <- Effects.now
+      now <- Effects.now.liftE
       wfs = specs.zipWithIndex.map { case (spec, idx) =>
         WorkflowGenerator.generate(spec, WorkflowId.unsafe(s"${jobId.value}-wf-$idx"), deadline, now)
       }
@@ -340,8 +343,8 @@ private[manufacturing] final class ManufacturingServiceLive(
         deadline = deadline,
         createdAt = now
       )
-      _ <- jobRepo.save(job)
-      _ <- eventBus.publish(ProductionJobCreated(job.id, job.orderId, wfs.size, now))
+      _ <- jobRepo.save(job).liftE
+      _ <- eventBus.publish(ProductionJobCreated(job.id, job.orderId, wfs.size, now)).liftE
     yield job.toView
 
   override def claimStep(
@@ -350,18 +353,18 @@ private[manufacturing] final class ManufacturingServiceLive(
       stepId: StepId,
       employeeId: EmployeeId,
       machineId: Option[MachineId]
-  ): ProductionJobView < (Async & Abort[ManufacturingError]) =
+  ): EitherT[IO, ManufacturingError, ProductionJobView] =
     for
-      now     <- Effects.now
+      now     <- Effects.now.liftE
       job     <- jobRepo.findById(jobId).someOrFail(ManufacturingError.JobNotFound(jobId))
       wf      <- (job.workflows.find(_.id == workflowId)).orFail(ManufacturingError.WorkflowNotFound(workflowId))
       emp     <- resourceRepo.findEmployee(employeeId).someOrFail(ManufacturingError.EmployeeInactive(employeeId))
-      machOpt <- Effects.traverse(machineId)(mid =>
+      machOpt <- machineId.traverse(mid =>
         resourceRepo.findMachine(mid).someOrFail(ManufacturingError.MachineUnavailable(mid, MachineStatus.Offline))
       )
-      updWf <- (WorkflowEngine.claimStep(wf, stepId, emp, machOpt, now)).orAbort
+      updWf <- (WorkflowEngine.claimStep(wf, stepId, emp, machOpt, now)).liftE
       updJob = job.copy(workflows = job.workflows.map(w => if w.id == workflowId then updWf else w))
-      _ <- jobRepo.save(updJob)
+      _ <- jobRepo.save(updJob).liftE
     yield updJob.toView
 
   override def completeStep(
@@ -369,17 +372,20 @@ private[manufacturing] final class ManufacturingServiceLive(
       workflowId: WorkflowId,
       stepId: StepId,
       notes: String
-  ): ProductionJobView < (Async & Abort[ManufacturingError]) =
+  ): EitherT[IO, ManufacturingError, ProductionJobView] =
     for
-      now   <- Effects.now
+      now   <- Effects.now.liftE
       job   <- jobRepo.findById(jobId).someOrFail(ManufacturingError.JobNotFound(jobId))
       wf    <- (job.workflows.find(_.id == workflowId)).orFail(ManufacturingError.WorkflowNotFound(workflowId))
       step  <- (wf.steps.find(_.id == stepId)).orFail(ManufacturingError.StepNotFound(stepId))
-      updWf <- (WorkflowEngine.completeStep(wf, stepId, notes, now)).orAbort
+      updWf <- (WorkflowEngine.completeStep(wf, stepId, notes, now)).liftE
       updJob = job.copy(workflows = job.workflows.map(w => if w.id == workflowId then updWf else w))
-      _ <- jobRepo.save(updJob)
-      _ <- eventBus.publish(WorkflowStepCompleted(job.id, workflowId, stepId, step.stationType, now))
-      _ <- eventBus.publish(ProductionJobCompleted(job.id, job.orderId, now)).when(updJob.isAllWorkflowsCompleted)
+      _ <- jobRepo.save(updJob).liftE
+      _ <- eventBus.publish(WorkflowStepCompleted(job.id, workflowId, stepId, step.stationType, now)).liftE
+      _ <- eventBus
+        .publish(ProductionJobCompleted(job.id, job.orderId, now))
+        .whenA(updJob.isAllWorkflowsCompleted)
+        .liftE
     yield updJob.toView
 
   override def failStepAndScheduleRework(
@@ -387,16 +393,16 @@ private[manufacturing] final class ManufacturingServiceLive(
       workflowId: WorkflowId,
       stepId: StepId,
       reason: NonEmptyString
-  ): ProductionJobView < (Async & Abort[ManufacturingError]) =
+  ): EitherT[IO, ManufacturingError, ProductionJobView] =
     for
       job   <- jobRepo.findById(jobId).someOrFail(ManufacturingError.JobNotFound(jobId))
       wf    <- (job.workflows.find(_.id == workflowId)).orFail(ManufacturingError.WorkflowNotFound(workflowId))
-      updWf <- (WorkflowEngine.failAndScheduleRework(wf, stepId, reason)).orAbort
+      updWf <- (WorkflowEngine.failAndScheduleRework(wf, stepId, reason)).liftE
       updJob = job.copy(workflows = job.workflows.map(w => if w.id == workflowId then updWf else w))
-      _ <- jobRepo.save(updJob)
+      _ <- jobRepo.save(updJob).liftE
     yield updJob.toView
 
-  override def currentCapacity: CapacitySnapshot < Async =
+  override def currentCapacity: IO[CapacitySnapshot] =
     for
       now      <- Effects.now
       jobs     <- jobRepo.listActive
@@ -429,20 +435,20 @@ private[manufacturing] final class ManufacturingServiceLive(
       componentCount: Int,
       materialIds: Set[MaterialId],
       finishingOps: Set[FinishingOperation]
-  ): Unit < (Async & Abort[ManufacturingError.SpeedTierUnavailable]) =
-    resourceRepo.findSpeedPolicy(categoryId, speed).flatMap {
-      case None                  => Kyo.unit
+  ): EitherT[IO, ManufacturingError.SpeedTierUnavailable, Unit] =
+    resourceRepo.findSpeedPolicy(categoryId, speed).liftE.flatMap {
+      case None                  => Effects.unit
       case Some(p) if !p.enabled =>
-        Abort.fail(
+        Effects.fail(
           ManufacturingError.SpeedTierUnavailable(categoryId, speed, s"$speed tier is disabled for this category")
         )
       case Some(p) if p.maxQuantity.exists(quantity.value > _) =>
-        Abort.fail(
+        Effects.fail(
           ManufacturingError
             .SpeedTierUnavailable(categoryId, speed, s"Quantity ${quantity.value} exceeds max ${p.maxQuantity.get}")
         )
       case Some(p) if p.maxComponents.exists(componentCount > _) =>
-        Abort.fail(
+        Effects.fail(
           ManufacturingError.SpeedTierUnavailable(
             categoryId,
             speed,
@@ -450,15 +456,15 @@ private[manufacturing] final class ManufacturingServiceLive(
           )
         )
       case Some(p) if (p.blockedMaterialIds intersect materialIds).nonEmpty =>
-        Abort.fail(
+        Effects.fail(
           ManufacturingError
             .SpeedTierUnavailable(categoryId, speed, "Selected material is not eligible for this speed tier")
         )
       case Some(p) if (p.blockedFinishOps intersect finishingOps).nonEmpty =>
-        Abort.fail(
+        Effects.fail(
           ManufacturingError.SpeedTierUnavailable(categoryId, speed, "Selected finishing operation cannot be rushed")
         )
-      case Some(_) => Kyo.unit
+      case Some(_) => Effects.unit
     }
 
 private[manufacturing] object ManufacturingServiceLive:

@@ -1,20 +1,27 @@
 package mpbuilder.app
 
 import mpbuilder.notifications.OrderPage
-import kyo.*
-import kyo.test.Test
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
+import doobie.*
+import doobie.implicits.*
+import doobie.postgres.implicits.*
+import doobie.generic.auto.*
+import mpbuilder.testkit.*
 import mpbuilder.platform.mail.SmtpSecurity
 
 import java.nio.file.Paths
 
-class ProdConfigSpec extends Test[Any]:
+class ProdConfigSpec extends CESpec:
 
   private val baseEnv = Map("DATABASE_URL" -> "postgresql://postgres:5432/printcraft")
 
   "ProdConfig.fromEnv" - {
     "loads minimal required environment with clean production defaults" in {
-      Abort.run[String](ProdConfig.fromEnv(baseEnv)).map { res =>
-        val cfg = res.value.get
+      IO.pure(ProdConfig.fromEnv(baseEnv)).map { res =>
+        val cfg = res.toOption.get
         assert(cfg.http.host == "0.0.0.0")
         assert(cfg.http.port == 8080)
         assert(cfg.http.corsOrigin == "*")
@@ -49,8 +56,8 @@ class ProdConfigSpec extends Test[Any]:
         "STOREFRONT_URL"      -> "   ",
         "MAIL_ALLOW_SUFFIXES" -> " @Company.CZ, tester@gmail.com , , @company.cz "
       )
-      Abort.run[String](ProdConfig.fromEnv(env)).map { res =>
-        val cfg = res.value.get
+      IO.pure(ProdConfig.fromEnv(env)).map { res =>
+        val cfg = res.toOption.get
         assert(cfg.http.corsOrigin == "https://shop.example.com")
         assert(cfg.db.maxPoolSize == 16)
         assert(cfg.blobs.mode == BlobStorageMode.File(Paths.get("/data/blobs")))
@@ -78,8 +85,8 @@ class ProdConfigSpec extends Test[Any]:
 
     "populates branding storefrontUrl from STOREFRONT_URL" in {
       val env = baseEnv + ("STOREFRONT_URL" -> "https://staging.example.com/")
-      Abort.run[String](ProdConfig.fromEnv(env)).map { res =>
-        assert(res.value.get.branding.orderUrl(OrderPage.Account).contains("https://staging.example.com/#/account"))
+      IO.pure(ProdConfig.fromEnv(env)).map { res =>
+        assert(res.toOption.get.branding.orderUrl(OrderPage.Account).contains("https://staging.example.com/#/account"))
       }
     }
 
@@ -90,8 +97,8 @@ class ProdConfigSpec extends Test[Any]:
         "GCS_KEY_PREFIX"       -> "prod",
         "GCS_CREDENTIALS_JSON" -> """{"private_key":"secret-sa-key"}"""
       )
-      Abort.run[String](ProdConfig.fromEnv(env)).map { res =>
-        val cfg = res.value.get
+      IO.pure(ProdConfig.fromEnv(env)).map { res =>
+        val cfg = res.toOption.get
         cfg.blobs.mode match
           case BlobStorageMode.Gcs(gcs) =>
             assert(gcs.bucket == "printcraft-blobs")
@@ -104,25 +111,23 @@ class ProdConfigSpec extends Test[Any]:
 
     "rejects missing DATABASE_URL, unknown MAIL modes (including file), and invalid settings" in {
       for
-        noDb      <- Abort.run[String](ProdConfig.fromEnv(Map.empty))
-        fileMail  <- Abort.run[String](ProdConfig.fromEnv(baseEnv + ("MAIL" -> "file")))
-        multiCors <- Abort.run[String](
-          ProdConfig.fromEnv(baseEnv + ("CORS_ORIGINS" -> "https://a.test,https://b.test"))
-        )
-        badPort    <- Abort.run[String](ProdConfig.fromEnv(baseEnv + ("PORT" -> "not-a-port")))
-        portRange  <- Abort.run[String](ProdConfig.fromEnv(baseEnv + ("PORT" -> "70000")))
-        manyErrors <- Abort.run[String](ProdConfig.fromEnv(Map("PORT" -> "x", "MAIL" -> "smtp", "MAIL_FROM" -> "nope")))
-        smtpNoHost <- Abort.run[String](ProdConfig.fromEnv(baseEnv + ("MAIL" -> "smtp")))
+        noDb       <- IO.pure(ProdConfig.fromEnv(Map.empty))
+        fileMail   <- IO.pure(ProdConfig.fromEnv(baseEnv + ("MAIL" -> "file")))
+        multiCors  <- IO.pure(ProdConfig.fromEnv(baseEnv + ("CORS_ORIGINS" -> "https://a.test,https://b.test")))
+        badPort    <- IO.pure(ProdConfig.fromEnv(baseEnv + ("PORT" -> "not-a-port")))
+        portRange  <- IO.pure(ProdConfig.fromEnv(baseEnv + ("PORT" -> "70000")))
+        manyErrors <- IO.pure(ProdConfig.fromEnv(Map("PORT" -> "x", "MAIL" -> "smtp", "MAIL_FROM" -> "nope")))
+        smtpNoHost <- IO.pure(ProdConfig.fromEnv(baseEnv + ("MAIL" -> "smtp")))
       yield
-        assert(noDb.failure.exists(_.contains("DATABASE_URL")))
-        assert(fileMail.failure.exists(_.contains("MAIL")))
-        assert(multiCors.failure.exists(_.contains("CORS_ORIGINS")))
-        assert(badPort.failure.exists(_.contains("PORT")))
-        assert(portRange.failure.exists(_.contains("1..65535")))
+        assert(noDb.left.exists(_.contains("DATABASE_URL")))
+        assert(fileMail.left.exists(_.contains("MAIL")))
+        assert(multiCors.left.exists(_.contains("CORS_ORIGINS")))
+        assert(badPort.left.exists(_.contains("PORT")))
+        assert(portRange.left.exists(_.contains("1..65535")))
         // every invalid variable is reported at once, not just the first
         assert(
-          manyErrors.failure.exists(m => List("DATABASE_URL", "PORT", "SMTP_HOST", "MAIL_FROM").forall(m.contains))
+          manyErrors.left.exists(m => List("DATABASE_URL", "PORT", "SMTP_HOST", "MAIL_FROM").forall(m.contains))
         )
-        assert(smtpNoHost.failure.exists(_.contains("SMTP_HOST")))
+        assert(smtpNoHost.left.exists(_.contains("SMTP_HOST")))
     }
   }

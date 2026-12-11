@@ -1,7 +1,10 @@
 package mpbuilder.pricing
 
 import mpbuilder.shared.*
-import kyo.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
 import java.time.Instant
 
 // ── Domain Events ────────────────────────────────────────────────────────────
@@ -37,26 +40,26 @@ final case class EvaluatePromoCmd(
 )
 
 trait PricingService:
-  def quote(cmd: PriceQuoteCmd): PriceQuote < (Async & Abort[PricingError])
+  def quote(cmd: PriceQuoteCmd): EitherT[IO, PricingError, PriceQuote]
   def analyzeMargin(
       cmd: PriceQuoteCmd,
       lowMarginThreshold: Percentage = Percentage.unsafe(BigDecimal(15))
-  ): MarginAnalysis < (Async & Abort[PricingError])
-  def evaluatePromoCode(cmd: EvaluatePromoCmd): PromoEvaluation < (Async & Abort[PricingError])
-  def redeemPromoCode(codeId: DiscountCodeId): Unit < (Async & Abort[PricingError])
+  ): EitherT[IO, PricingError, MarginAnalysis]
+  def evaluatePromoCode(cmd: EvaluatePromoCmd): EitherT[IO, PricingError, PromoEvaluation]
+  def redeemPromoCode(codeId: DiscountCodeId): EitherT[IO, PricingError, Unit]
   def speedMultipliers(
       currency: Currency
-  ): List[SpeedMultiplierSummary] < (Async & Abort[PricingError.PricelistNotFound])
+  ): EitherT[IO, PricingError.PricelistNotFound, List[SpeedMultiplierSummary]]
 
   // ── Pricing Administration ─────────────────────────────────────────────────
-  def listPricelists: List[Pricelist] < Async
-  def savePricelist(pricelist: Pricelist): Pricelist < (Async & Abort[PricingError])
-  def listAgreements: List[CustomerPriceAgreement] < Async
-  def saveAgreement(agreement: CustomerPriceAgreement): CustomerPriceAgreement < (Async & Abort[PricingError])
-  def deleteAgreement(target: AgreementTarget, currency: Currency): Unit < Async
-  def listPromoCodes: List[PromoCode] < Async
-  def savePromoCode(promo: PromoCode): PromoCode < (Async & Abort[PricingError])
-  def setPromoCodeActive(id: DiscountCodeId, active: Boolean): PromoCode < (Async & Abort[PricingError])
-  def deletePromoCode(id: DiscountCodeId): Unit < Async
-  def listCostSheets: List[ProductionCostSheet] < Async
-  def saveCostSheet(sheet: ProductionCostSheet): ProductionCostSheet < (Async & Abort[PricingError])
+  def listPricelists: IO[List[Pricelist]]
+  def savePricelist(pricelist: Pricelist): EitherT[IO, PricingError, Pricelist]
+  def listAgreements: IO[List[CustomerPriceAgreement]]
+  def saveAgreement(agreement: CustomerPriceAgreement): EitherT[IO, PricingError, CustomerPriceAgreement]
+  def deleteAgreement(target: AgreementTarget, currency: Currency): IO[Unit]
+  def listPromoCodes: IO[List[PromoCode]]
+  def savePromoCode(promo: PromoCode): EitherT[IO, PricingError, PromoCode]
+  def setPromoCodeActive(id: DiscountCodeId, active: Boolean): EitherT[IO, PricingError, PromoCode]
+  def deletePromoCode(id: DiscountCodeId): IO[Unit]
+  def listCostSheets: IO[List[ProductionCostSheet]]
+  def saveCostSheet(sheet: ProductionCostSheet): EitherT[IO, PricingError, ProductionCostSheet]

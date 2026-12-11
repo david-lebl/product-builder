@@ -1,6 +1,7 @@
 package mpbuilder.ui.configurator.i18n
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
 import mpbuilder.ui.shared.i18n.Languages
 
 /** EN & CS Fluent keys of the product configurator (`ui/configurator`), shared by the storefront and the calculator. */

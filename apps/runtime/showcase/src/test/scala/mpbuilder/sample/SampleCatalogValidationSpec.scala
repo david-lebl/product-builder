@@ -3,11 +3,14 @@ package mpbuilder.sample
 import mpbuilder.catalog.*
 import mpbuilder.catalog.sample.{SampleCatalog, SampleRules}
 import mpbuilder.shared.*
-import kyo.*
-import kyo.test.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
+import mpbuilder.testkit.*
 import ShowcaseTestEnv.*
 
-class SampleCatalogValidationSpec extends Test[Any]:
+class SampleCatalogValidationSpec extends CESpec:
 
   import SampleCatalog.*
 
@@ -15,7 +18,7 @@ class SampleCatalogValidationSpec extends Test[Any]:
       catId: CategoryId,
       comps: NonEmptyChunk[ComponentSelection],
       specs: ProductSpecs
-  ): ConfigurationResult < (Async & Abort[CatalogError] & Env[CatalogService]) =
+  ): EitherT[IO, CatalogError, ConfigurationResult] =
     Env.use[CatalogService](_.configure(ConfigureProductCmd(ConfigurationId.unsafe("cfg-test"), catId, comps, specs)))
 
   private def singleComp(
@@ -37,16 +40,19 @@ class SampleCatalogValidationSpec extends Test[Any]:
     "all presets across all 15 categories configure cleanly with valid imposition and weight" in {
       for
         catalog <- Env.use[CatalogService](_.getCatalog)
-        results <- Effects.traverse(catalog.categories.values.toList.sortBy(_.id.value)) { cat =>
-          Effects.traverse(cat.presets) { preset =>
-            val cmd = DomainBridges.presetToConfigureCmd(
-              ConfigurationId.unsafe(s"cfg-${preset.id.value}"),
-              cat.id,
-              preset
-            )
-            Env.use[CatalogService](_.configure(cmd)).map(res => (cat.id, preset.id, res))
+        results <- (catalog.categories.values.toList
+          .sortBy(_.id.value))
+          .traverse { cat =>
+            cat.presets.traverse { preset =>
+              val cmd = DomainBridges.presetToConfigureCmd(
+                ConfigurationId.unsafe(s"cfg-${preset.id.value}"),
+                cat.id,
+                preset
+              )
+              Env.use[CatalogService](_.configure(cmd)).map(res => (cat.id, preset.id, res))
+            }
           }
-        }
+          .ok
         flat = results.flatten
       yield {
         assert(catalog.materials.size == 50)
@@ -71,17 +77,17 @@ class SampleCatalogValidationSpec extends Test[Any]:
           businessCardsId,
           singleComp(kraftId, digitalId, finishes = List(FinishSelection(uvCoatingId))),
           bcSpecs
-        ).result
+        ).value
         lightLam <- cfg(
           flyersId,
           singleComp(coatedGlossy130gsmId, digitalId, finishes = List(FinishSelection(matteLaminationId))),
           flyerSpecs
-        ).result
+        ).value
         heavyLam <- cfg(
           flyersId,
           singleComp(coatedMatte250gsmId, digitalId, finishes = List(FinishSelection(matteLaminationId))),
           flyerSpecs
-        )
+        ).ok
         matteGloss <- cfg(
           businessCardsId,
           singleComp(
@@ -90,12 +96,12 @@ class SampleCatalogValidationSpec extends Test[Any]:
             finishes = List(FinishSelection(matteLaminationId), FinishSelection(glossLaminationId))
           ),
           bcSpecs
-        ).result
+        ).value
         varnishNoLam <- cfg(
           businessCardsId,
           singleComp(coated300gsmId, digitalId, finishes = List(FinishSelection(varnishId))),
           bcSpecs
-        ).result
+        ).value
         varnishWithLam <- cfg(
           businessCardsId,
           singleComp(
@@ -104,17 +110,17 @@ class SampleCatalogValidationSpec extends Test[Any]:
             finishes = List(FinishSelection(matteLaminationId), FinishSelection(varnishId))
           ),
           bcSpecs
-        )
+        ).ok
         aqDigital <- cfg(
           flyersId,
           singleComp(coatedGlossy130gsmId, digitalId, finishes = List(FinishSelection(aqueousCoatingId))),
           flyerSpecs
-        ).result
+        ).value
         aqOffset <- cfg(
           flyersId,
           singleComp(coatedGlossy130gsmId, offsetId, finishes = List(FinishSelection(aqueousCoatingId))),
           flyerSpecs
-        )
+        ).ok
         foilKraft <- cfg(
           businessCardsId,
           singleComp(
@@ -123,21 +129,21 @@ class SampleCatalogValidationSpec extends Test[Any]:
             finishes = List(FinishSelection(foilStampingId, params = Some(FinishParams.FoilStamping(FoilColor.Gold))))
           ),
           bcSpecs
-        ).result
+        ).value
       yield {
-        assert(texturedUv.isFailure && texturedUv.failure.exists(hasRuleViolation(_, "rule-textured-no-uv")))
-        assert(lightLam.isFailure && lightLam.failure.exists(hasRuleViolation(_, "rule-lamination-min-weight")))
+        assert(texturedUv.isLeft && texturedUv.left.exists(hasRuleViolation(_, "rule-textured-no-uv")))
+        assert(lightLam.isLeft && lightLam.left.exists(hasRuleViolation(_, "rule-lamination-min-weight")))
         assert(heavyLam.product.components.head.finishes.size == 1)
-        assert(matteGloss.isFailure && matteGloss.failure.exists(hasRuleViolation(_, "rule-matte-gloss-lam-exclusive")))
+        assert(matteGloss.isLeft && matteGloss.left.exists(hasRuleViolation(_, "rule-matte-gloss-lam-exclusive")))
         assert(
-          varnishNoLam.isFailure && varnishNoLam.failure.exists(
+          varnishNoLam.isLeft && varnishNoLam.left.exists(
             hasRuleViolation(_, "rule-spot-varnish-requires-lamination")
           )
         )
         assert(varnishWithLam.product.components.head.finishes.size == 2)
-        assert(aqDigital.isFailure && aqDigital.failure.exists(hasRuleViolation(_, "rule-aqueous-requires-offset")))
+        assert(aqDigital.isLeft && aqDigital.left.exists(hasRuleViolation(_, "rule-aqueous-requires-offset")))
         assert(aqOffset.product.components.head.finishes.size == 1)
-        assert(foilKraft.isFailure && foilKraft.failure.exists(hasRuleViolation(_, "rule-foil-requires-smooth")))
+        assert(foilKraft.isLeft && foilKraft.left.exists(hasRuleViolation(_, "rule-foil-requires-smooth")))
       }
     }.provideCatalog
 
@@ -147,7 +153,7 @@ class SampleCatalogValidationSpec extends Test[Any]:
         quantity = Quantity.unsafe(200)
       )
       for
-        resNoScore <- cfg(brochuresId, singleComp(coatedMatte200gsmId, digitalId, InkConfiguration.cmyk4_4), specs)
+        resNoScore <- cfg(brochuresId, singleComp(coatedMatte200gsmId, digitalId, InkConfiguration.cmyk4_4), specs).ok
         resScored  <- cfg(
           brochuresId,
           singleComp(
@@ -157,7 +163,7 @@ class SampleCatalogValidationSpec extends Test[Any]:
             finishes = List(FinishSelection(scoringId, params = Some(FinishParams.Scoring(2))))
           ),
           specs
-        )
+        ).ok
         tooManyCreases <- cfg(
           brochuresId,
           singleComp(
@@ -167,7 +173,7 @@ class SampleCatalogValidationSpec extends Test[Any]:
             finishes = List(FinishSelection(scoringId, params = Some(FinishParams.Scoring(6))))
           ),
           specs
-        ).result
+        ).value
       yield
         val geom = resNoScore.product.components.head.geometry
         val imp  = geom.imposition.asInstanceOf[ImpositionResult.SheetImposition]
@@ -177,7 +183,7 @@ class SampleCatalogValidationSpec extends Test[Any]:
         assert(resNoScore.warnings.exists(_.ruleId.value == "rule-brochures-heavy-stock-scoring-advisory"))
         assert(resScored.warnings.isEmpty)
         assert(
-          tooManyCreases.isFailure && tooManyCreases.failure.exists(hasRuleViolation(_, "rule-brochures-max-creases"))
+          tooManyCreases.isLeft && tooManyCreases.left.exists(hasRuleViolation(_, "rule-brochures-max-creases"))
         )
     }.provideCatalog
 
@@ -196,14 +202,14 @@ class SampleCatalogValidationSpec extends Test[Any]:
         ComponentSelection(ComponentKey.Body, coatedGlossy170gsmId, Some(digitalId), Some(InkConfiguration.cmyk4_4))
       )
       for
-        okRes   <- cfg(bookletsId, okComps, specs80)
-        failRes <- cfg(bookletsId, heavyBodyComps, specs80).result
+        okRes   <- cfg(bookletsId, okComps, specs80).ok
+        failRes <- cfg(bookletsId, heavyBodyComps, specs80).value
       yield
         val bodyGeom = okRes.product.components.find(_.key == ComponentKey.Body).get.geometry
         // 80pp total - 4pp cover = 76 body pages / 4 per spread = 19 spreads per booklet
         assert(bodyGeom.unitsPerProduct == 19)
         assert(bodyGeom.totalFlatUnits == 1900)
-        assert(failRes.isFailure && failRes.failure.exists(hasRuleViolation(_, "rule-booklets-saddle-heavy-body-170")))
+        assert(failRes.isLeft && failRes.left.exists(hasRuleViolation(_, "rule-booklets-saddle-heavy-body-170")))
     }.provideCatalog
 
     "large-format banners, roll-ups, and stickers enforce roll constraints, hardware rules, and white ink" in {
@@ -221,13 +227,13 @@ class SampleCatalogValidationSpec extends Test[Any]:
             finishes = List(FinishSelection(gumRopeId, params = Some(FinishParams.LinearLength(BigDecimal(4)))))
           ),
           bannerSpecs
-        ).result
+        ).value
         bannerDuplex <- cfg(
           bannersId,
           singleComp(pvc510gId, solventInkjetId, InkConfiguration.cmyk4_4),
           bannerSpecs
-        ).result
-        rollupNoStand        <- cfg(rollUpsId, singleComp(rollUpBannerFilmId, solventInkjetId), rollupSpecs)
+        ).value
+        rollupNoStand        <- cfg(rollUpsId, singleComp(rollUpBannerFilmId, solventInkjetId), rollupSpecs).ok
         rollupStandWithPrint <- cfg(
           rollUpsId,
           NonEmptyChunk(
@@ -245,14 +251,14 @@ class SampleCatalogValidationSpec extends Test[Any]:
             )
           ),
           rollupSpecs
-        ).result
-        rollupBadSize <- cfg(rollUpsId, singleComp(rollUpBannerFilmId, solventInkjetId), badRollupSpecs).result
-        vinylDigital  <- cfg(stickersId, singleComp(vinylId, digitalId), stickerSpecs).result
+        ).value
+        rollupBadSize <- cfg(rollUpsId, singleComp(rollUpBannerFilmId, solventInkjetId), badRollupSpecs).value
+        vinylDigital  <- cfg(stickersId, singleComp(vinylId, digitalId), stickerSpecs).value
         clearWhiteUv  <- cfg(
           stickersId,
           singleComp(clearVinylId, uvInkjetId, InkConfiguration.cmyk4W_0, List(FinishSelection(kissCutId))),
           stickerSpecs
-        )
+        ).ok
         kissAndDie <- cfg(
           stickersId,
           singleComp(
@@ -261,24 +267,24 @@ class SampleCatalogValidationSpec extends Test[Any]:
             finishes = List(FinishSelection(kissCutId), FinishSelection(dieCutId))
           ),
           stickerSpecs
-        ).result
+        ).value
       yield {
         assert(
-          ropeNoGrommet.isFailure && ropeNoGrommet.failure.exists(
+          ropeNoGrommet.isLeft && ropeNoGrommet.left.exists(
             hasRuleViolation(_, "rule-gum-rope-requires-grommets")
           )
         )
-        assert(bannerDuplex.isFailure)
+        assert(bannerDuplex.isLeft)
         assert(rollupNoStand.product.components.size == 1)
-        assert(rollupStandWithPrint.isFailure)
-        assert(rollupBadSize.isFailure && rollupBadSize.failure.exists(hasRuleViolation(_, "rule-rollups-exact-sizes")))
+        assert(rollupStandWithPrint.isLeft)
+        assert(rollupBadSize.isLeft && rollupBadSize.left.exists(hasRuleViolation(_, "rule-rollups-exact-sizes")))
         assert(
-          vinylDigital.isFailure && vinylDigital.failure.exists(
+          vinylDigital.isLeft && vinylDigital.left.exists(
             hasRuleViolation(_, "rule-stickers-vinyl-requires-large-format")
           )
         )
         assert(clearWhiteUv.product.components.head.print.exists(_.ink.notation == "4+W/0"))
-        assert(kissAndDie.isFailure && kissAndDie.failure.exists(hasRuleViolation(_, "rule-kisscut-diecut-exclusive")))
+        assert(kissAndDie.isLeft && kissAndDie.left.exists(hasRuleViolation(_, "rule-kisscut-diecut-exclusive")))
       }
     }.provideCatalog
 
@@ -289,9 +295,9 @@ class SampleCatalogValidationSpec extends Test[Any]:
       val cupSpecsOk  = ProductSpecs(ProductDimensions.PrintArea(Dimension2D.unsafeMm(200, 85)), Quantity.unsafe(12))
 
       for
-        subOnCotton  <- cfg(tshirtsId, singleComp(cottonTshirt180Id, sublimationId), shirtSpecs).result
-        subOnPoly    <- cfg(tshirtsId, singleComp(polyesterTshirtId, sublimationId), shirtSpecs)
-        screenLowQty <- cfg(tshirtsId, singleComp(cottonTshirt180Id, screenPrintId), shirtSpecs).result
+        subOnCotton  <- cfg(tshirtsId, singleComp(cottonTshirt180Id, sublimationId), shirtSpecs).value
+        subOnPoly    <- cfg(tshirtsId, singleComp(polyesterTshirtId, sublimationId), shirtSpecs).ok
+        screenLowQty <- cfg(tshirtsId, singleComp(cottonTshirt180Id, screenPrintId), shirtSpecs).value
         doubleBack   <- cfg(
           pinBadgesId,
           singleComp(
@@ -300,26 +306,30 @@ class SampleCatalogValidationSpec extends Test[Any]:
             finishes = List(FinishSelection(safetyPinId), FinishSelection(magnetBackId))
           ),
           badgeSpecs
-        ).result
-        cupsTooFew   <- cfg(cupsId, singleComp(ceramicMugWhiteId, sublimationId), cupSpecsLow).result
-        subStainless <- cfg(cupsId, singleComp(stainlessTravelMugId, sublimationId), cupSpecsOk).result
-        uvStainless  <- cfg(cupsId, singleComp(stainlessTravelMugId, uvInkjetId, InkConfiguration.cmyk4W_0), cupSpecsOk)
+        ).value
+        cupsTooFew   <- cfg(cupsId, singleComp(ceramicMugWhiteId, sublimationId), cupSpecsLow).value
+        subStainless <- cfg(cupsId, singleComp(stainlessTravelMugId, sublimationId), cupSpecsOk).value
+        uvStainless  <- cfg(
+          cupsId,
+          singleComp(stainlessTravelMugId, uvInkjetId, InkConfiguration.cmyk4W_0),
+          cupSpecsOk
+        ).ok
       yield {
         assert(
-          subOnCotton.isFailure && subOnCotton.failure.exists(
+          subOnCotton.isLeft && subOnCotton.left.exists(
             hasRuleViolation(_, "rule-tshirts-sublimation-polyester-only")
           )
         )
         assert(subOnPoly.product.categoryId == tshirtsId)
         assert(
-          screenLowQty.isFailure && screenLowQty.failure.exists(hasRuleViolation(_, "rule-tshirts-min-qty-screenprint"))
+          screenLowQty.isLeft && screenLowQty.left.exists(hasRuleViolation(_, "rule-tshirts-min-qty-screenprint"))
         )
         assert(
-          doubleBack.isFailure && doubleBack.failure.exists(hasRuleViolation(_, "rule-pinbadges-single-back-mechanism"))
+          doubleBack.isLeft && doubleBack.left.exists(hasRuleViolation(_, "rule-pinbadges-single-back-mechanism"))
         )
-        assert(cupsTooFew.isFailure && cupsTooFew.failure.exists(hasRuleViolation(_, "rule-cups-min-qty")))
+        assert(cupsTooFew.isLeft && cupsTooFew.left.exists(hasRuleViolation(_, "rule-cups-min-qty")))
         assert(
-          subStainless.isFailure && subStainless.failure.exists(
+          subStainless.isLeft && subStainless.left.exists(
             hasRuleViolation(_, "rule-cups-sublimation-glazed-only")
           )
         )

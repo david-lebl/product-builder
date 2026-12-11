@@ -1,7 +1,10 @@
 package mpbuilder.identity
 
 import mpbuilder.shared.*
-import kyo.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
 import java.time.Instant
 
 // ── Context-local Opaque Types ───────────────────────────────────────────────
@@ -167,26 +170,26 @@ final case class UserLoggedOut(
 
 trait IdentityService:
   /** Starts an anonymous session for a new storefront visitor (fresh [[GuestId]], guest TTL). */
-  def startGuestSession: AuthSession < Async
-  def registerPasswordCredential(cmd: RegisterPasswordCmd): Unit < (Async & Abort[IdentityError])
-  def loginWithPassword(email: EmailAddress, rawPassword: NonEmptyString): AuthSession < (Async & Abort[IdentityError])
+  def startGuestSession: IO[AuthSession]
+  def registerPasswordCredential(cmd: RegisterPasswordCmd): EitherT[IO, IdentityError, Unit]
+  def loginWithPassword(email: EmailAddress, rawPassword: NonEmptyString): EitherT[IO, IdentityError, AuthSession]
   def requestCustomerOtp(
       identifier: LoginIdentifier,
       language: Language = Language.En
-  ): OtpChallengeView < (Async & Abort[IdentityError])
-  def verifyOtp(challengeId: OtpChallengeId, code: OtpCode): AuthSession < (Async & Abort[IdentityError])
-  def validateSession(token: SessionToken): AuthSession < (Async & Abort[IdentityError])
-  def logout(token: SessionToken): Unit < Async
+  ): EitherT[IO, IdentityError, OtpChallengeView]
+  def verifyOtp(challengeId: OtpChallengeId, code: OtpCode): EitherT[IO, IdentityError, AuthSession]
+  def validateSession(token: SessionToken): EitherT[IO, IdentityError, AuthSession]
+  def logout(token: SessionToken): IO[Unit]
 
   /** Deletes expired and revoked sessions (every guest visit leaves one); returns how many. Run periodically. */
-  def purgeEndedSessions: Int < Async
+  def purgeEndedSessions: IO[Int]
 
   // ── Staff directory management ─────────────────────────────────────────────
-  def listStaffMembers: List[StaffMemberView] < Async
-  def createStaffMember(cmd: CreateStaffCmd): StaffMemberView < (Async & Abort[IdentityError])
+  def listStaffMembers: IO[List[StaffMemberView]]
+  def createStaffMember(cmd: CreateStaffCmd): EitherT[IO, IdentityError, StaffMemberView]
   def updateStaffRoles(
       employeeId: EmployeeId,
       roles: Set[EmployeeRole]
-  ): StaffMemberView < (Async & Abort[IdentityError])
-  def setStaffActive(employeeId: EmployeeId, isActive: Boolean): StaffMemberView < (Async & Abort[IdentityError])
-  def resetPassword(email: EmailAddress, newRawPassword: NonEmptyString): Unit < (Async & Abort[IdentityError])
+  ): EitherT[IO, IdentityError, StaffMemberView]
+  def setStaffActive(employeeId: EmployeeId, isActive: Boolean): EitherT[IO, IdentityError, StaffMemberView]
+  def resetPassword(email: EmailAddress, newRawPassword: NonEmptyString): EitherT[IO, IdentityError, Unit]

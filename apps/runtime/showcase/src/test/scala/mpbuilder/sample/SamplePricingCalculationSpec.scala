@@ -6,23 +6,26 @@ import mpbuilder.customers.demo.SampleCustomers
 import mpbuilder.pricing.*
 import mpbuilder.pricing.sample.{SamplePricelist}
 import mpbuilder.shared.*
-import kyo.*
-import kyo.test.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
+import mpbuilder.testkit.*
 import ShowcaseTestEnv.*
 
-class SamplePricingCalculationSpec extends Test[Any]:
+class SamplePricingCalculationSpec extends CESpec:
 
   import SampleCatalog.*
 
   private def priceAllPresets(
       currency: Currency,
       useSheetCzk: Boolean
-  ): List[(CategoryId, PresetId, PriceQuote)] < (Async & Abort[ShowcaseError]) =
+  ): EitherT[IO, ShowcaseError, List[(CategoryId, PresetId, PriceQuote)]] =
     val layer = ShowcaseTestEnv.catalogAndPricing(useSheetCzk = useSheetCzk)
     (for
-      catalog <- Env.use[CatalogService](_.getCatalog)
-      quotes  <- Effects.traverse(catalog.categories.values.toList.sortBy(_.id.value)) { cat =>
-        Effects.traverse(cat.presets) { preset =>
+      catalog <- Env.use[CatalogService](_.getCatalog).liftE
+      quotes  <- (catalog.categories.values.toList.sortBy(_.id.value)).traverse { cat =>
+        cat.presets.traverse { preset =>
           ShowcaseFacade
             .pricePreset(cat.id, preset.id, currency)
             .map(r => (cat.id, preset.id, r.quote))
@@ -216,36 +219,46 @@ class SamplePricingCalculationSpec extends Test[Any]:
 
       val bcPresetId = PresetId.unsafe("preset-bc-premium")
       (for
-        walkIn   <- ShowcaseFacade.pricePreset(businessCardsId, bcPresetId, Currency.CZK)
-        megaCorp <- ShowcaseFacade.pricePreset(
-          businessCardsId,
-          bcPresetId,
-          Currency.CZK,
-          customerId = Some(SampleCustomers.megaCorpId),
-          customerTier = Some(CustomerTier.Platinum),
-          customerSegment = Some(CustomerSegment.Agency)
-        )
-        withSave10  <- ShowcaseFacade.pricePreset(businessCardsId, bcPresetId, Currency.CZK, promoCode = Some("SAVE10"))
-        withFlat100 <- ShowcaseFacade.pricePreset(
-          businessCardsId,
-          bcPresetId,
-          Currency.CZK,
-          promoCode = Some("FLAT100")
-        )
+        walkIn   <- ShowcaseFacade.pricePreset(businessCardsId, bcPresetId, Currency.CZK).ok
+        megaCorp <- ShowcaseFacade
+          .pricePreset(
+            businessCardsId,
+            bcPresetId,
+            Currency.CZK,
+            customerId = Some(SampleCustomers.megaCorpId),
+            customerTier = Some(CustomerTier.Platinum),
+            customerSegment = Some(CustomerSegment.Agency)
+          )
+          .ok
+        withSave10 <- ShowcaseFacade
+          .pricePreset(businessCardsId, bcPresetId, Currency.CZK, promoCode = Some("SAVE10"))
+          .ok
+        withFlat100 <- ShowcaseFacade
+          .pricePreset(
+            businessCardsId,
+            bcPresetId,
+            Currency.CZK,
+            promoCode = Some("FLAT100")
+          )
+          .ok
         flat100Low <- ShowcaseFacade
           .pricePreset(businessCardsId, PresetId.unsafe("preset-bc-basic"), Currency.CZK, promoCode = Some("FLAT100"))
-          .result
-        withCards <- ShowcaseFacade.pricePreset(businessCardsId, bcPresetId, Currency.CZK, promoCode = Some("CARDS10"))
+          .value
+        withCards <- ShowcaseFacade
+          .pricePreset(businessCardsId, bcPresetId, Currency.CZK, promoCode = Some("CARDS10"))
+          .ok
         cardsOnFlyer <- ShowcaseFacade
           .pricePreset(flyersId, PresetId.unsafe("preset-flyers-standard"), Currency.CZK, promoCode = Some("CARDS10"))
-          .result
-        vipOk <- ShowcaseFacade.pricePreset(
-          businessCardsId,
-          bcPresetId,
-          Currency.CZK,
-          customerId = Some(SampleCustomers.printShopProId),
-          promoCode = Some("VIP25")
-        )
+          .value
+        vipOk <- ShowcaseFacade
+          .pricePreset(
+            businessCardsId,
+            bcPresetId,
+            Currency.CZK,
+            customerId = Some(SampleCustomers.printShopProId),
+            promoCode = Some("VIP25")
+          )
+          .ok
         vipDenied <- ShowcaseFacade
           .pricePreset(
             businessCardsId,
@@ -254,44 +267,46 @@ class SamplePricingCalculationSpec extends Test[Any]:
             customerId = Some(SampleCustomers.localPrintId),
             promoCode = Some("VIP25")
           )
-          .result
+          .value
         expiredRes <- ShowcaseFacade
           .pricePreset(businessCardsId, bcPresetId, Currency.CZK, promoCode = Some("OLDCODE"))
-          .result
+          .value
         futureRes <- ShowcaseFacade
           .pricePreset(businessCardsId, bcPresetId, Currency.CZK, promoCode = Some("UPCOMING"))
-          .result
+          .value
         usedUpRes <- ShowcaseFacade
           .pricePreset(businessCardsId, bcPresetId, Currency.CZK, promoCode = Some("USED100"))
-          .result
+          .value
         disabledRes <- ShowcaseFacade
           .pricePreset(businessCardsId, bcPresetId, Currency.CZK, promoCode = Some("DISABLED"))
-          .result
-        expressRes <- ShowcaseFacade.pricePreset(
-          businessCardsId,
-          bcPresetId,
-          Currency.CZK,
-          speed = ManufacturingSpeed.Express
-        )
+          .value
+        expressRes <- ShowcaseFacade
+          .pricePreset(
+            businessCardsId,
+            bcPresetId,
+            Currency.CZK,
+            speed = ManufacturingSpeed.Express
+          )
+          .ok
         marginRes <- {
           val subj = DomainBridges.toPricingSubject(walkIn.configuration.product, ManufacturingSpeed.Standard)
           Env.use[PricingService](
             _.analyzeMargin(PriceQuoteCmd(QuoteId.unsafe("q-margin"), subj, Currency.CZK))
           )
-        }
+        }.ok
       yield {
         assert(megaCorp.quote.netTotal < walkIn.quote.netTotal)
         assert(withSave10.quote.netTotal < walkIn.quote.netTotal)
         assert(withFlat100.quote.promoDiscount.exists(_.total == Money("-100.00")))
-        assert(flat100Low.isFailure)
+        assert(flat100Low.isLeft)
         assert(withCards.quote.promoDiscount.isDefined)
-        assert(cardsOnFlyer.isFailure)
+        assert(cardsOnFlyer.isLeft)
         assert(vipOk.quote.promoDiscount.isDefined)
-        assert(vipDenied.isFailure)
-        assert(expiredRes.isFailure)
-        assert(futureRes.isFailure)
-        assert(usedUpRes.isFailure)
-        assert(disabledRes.isFailure)
+        assert(vipDenied.isLeft)
+        assert(expiredRes.isLeft)
+        assert(futureRes.isLeft)
+        assert(usedUpRes.isLeft)
+        assert(disabledRes.isLeft)
         // Express surge: 1.35 base + 0.10 (>0.50) + 0.15 (>0.70) + 0.10 busy = 1.70
         assert(
           expressRes.quote.speedAdjustment.exists(

@@ -2,8 +2,14 @@ package mpbuilder.artwork
 package db
 
 import core.*
-import kyo.*
-import mpbuilder.platform.db.{Database, MigrationSet, SqlColumns}
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import doobie.*
+import doobie.implicits.*
+import doobie.postgres.implicits.*
+import doobie.generic.auto.*
+import mpbuilder.platform.db.*
 import mpbuilder.platform.db.SharedColumns.given
 import mpbuilder.shared.*
 
@@ -11,24 +17,23 @@ import java.time.Instant
 
 /** Row shapes & column codecs of the `artwork` schema (column names are the snake_case field names). */
 private[artwork] object ArtworkRows:
-  given SqlNaming = SqlNaming.SnakeCase
 
-  given SqlSchema.Column[ColorSpace]         = SqlColumns.enumName("ColorSpace", ColorSpace.values)
-  given SqlSchema.Column[PreflightCheckKind] = SqlColumns.enumName("PreflightCheckKind", PreflightCheckKind.values)
-  given SqlSchema.Column[UploadPurpose]      = SqlColumns.enumName("UploadPurpose", UploadPurpose.values)
-  given SqlSchema.Column[UploadId]           = SqlColumns.text("UploadId")(UploadId(_))(_.value)
-  given SqlSchema.Column[PartNumber]         = SqlColumns.int("PartNumber")(PartNumber(_))(_.value)
-  given SqlSchema.Column[BlobKey]            =
+  given Meta[ColorSpace]         = SqlColumns.enumName("ColorSpace", ColorSpace.values)
+  given Meta[PreflightCheckKind] = SqlColumns.enumName("PreflightCheckKind", PreflightCheckKind.values)
+  given Meta[UploadPurpose]      = SqlColumns.enumName("UploadPurpose", UploadPurpose.values)
+  given Meta[UploadId]           = SqlColumns.text("UploadId")(UploadId(_))(_.value)
+  given Meta[PartNumber]         = SqlColumns.int("PartNumber")(PartNumber(_))(_.value)
+  given Meta[BlobKey]            =
     SqlColumns.text("BlobKey")(raw => Validation.fromEither(BlobKey(raw).left.map(_.message)))(_.value)
-  given SqlSchema.Column[FileFormat] =
+  given Meta[FileFormat] =
     SqlColumns.text("FileFormat")(raw =>
       Validation.fromOptionWith(s"unknown file format '$raw'")(FileFormat.fromId(raw))
     )(_.id)
-  given SqlSchema.Column[Sha256Digest] = SqlColumns.text("Sha256Digest")(Sha256Digest(_))(_.value)
+  given Meta[Sha256Digest] = SqlColumns.text("Sha256Digest")(Sha256Digest(_))(_.value)
 
   /** `BIGINT` byte count. */
-  given SqlSchema.Column[ByteSize] =
-    SqlSchema.of[ByteSize]((size, w) => SqlSchema.long.write(size.toBytes, w), r => ByteSize.fromBytes(r.long()))
+  given Meta[ByteSize] =
+    Meta[Long].imap(ByteSize.fromBytes)(_.toBytes)
 
   final case class SubmissionRow(
       id: ArtworkId,
@@ -191,25 +196,25 @@ import ArtworkRows.{given, *}
 
 private[artwork] final class PostgresArtworkRepository(db: Database) extends ArtworkRepository:
 
-  private def select(using Frame) =
+  private def select =
     sql"""SELECT id, owner_kind, owner_ref, owner_line_index, component_key, version_index, status, status_note,
                  approved_by, approved_at, source_kind, design_id, design_snapshot_id
           FROM artwork.submissions"""
 
-  private def load(where: Sql.Fragment[Any])(using Frame): List[ArtworkSubmission] < Async =
+  private def load(where: Fragment): IO[List[ArtworkSubmission]] =
     db.run {
       for
-        subs <- (select ++ where).as[SubmissionRow].run
-        ids = Chunk.from(subs.map(_.id.value))
+        subs <- (select ++ where).query[SubmissionRow].to[List]
+        ids = List.from(subs.map(_.id.value))
         revs <- sql"""SELECT artwork_id, revision_number, file_name, original_key, original_format, original_size,
                              original_sha256, preview_key, preview_format, preview_size, preview_sha256, resolution_dpi, trim_width_mm, trim_height_mm, bleed_mm,
                              color_space, page_count, fonts_embedded, has_unflattened_transparency,
                              preflight_evaluated_at, uploaded_at
                       FROM artwork.revisions WHERE artwork_id = ANY($ids)
-                      ORDER BY artwork_id, revision_number""".as[RevisionRow].run
+                      ORDER BY artwork_id, revision_number""".query[RevisionRow].to[List]
         chks <- sql"""SELECT artwork_id, revision_number, kind, outcome, detail
                       FROM artwork.preflight_checks WHERE artwork_id = ANY($ids)
-                      ORDER BY artwork_id, revision_number, position""".as[CheckRow].run
+                      ORDER BY artwork_id, revision_number, position""".query[CheckRow].to[List]
       yield
         val checksBy = chks.toList.groupMap(c => (c.artworkId, c.revisionNumber))(_.toResult)
         val revsBy   = revs.toList.groupMap(_.artworkId) { r =>
@@ -247,10 +252,10 @@ private[artwork] final class PostgresArtworkRepository(db: Database) extends Art
         }
     }
 
-  override def findById(id: ArtworkId): Option[ArtworkSubmission] < Async =
+  override def findById(id: ArtworkId): IO[Option[ArtworkSubmission]] =
     load(sql" WHERE id = $id").map(_.headOption)
 
-  override def findByOwner(owner: ArtworkOwner): List[ArtworkSubmission] < Async =
+  override def findByOwner(owner: ArtworkOwner): IO[List[ArtworkSubmission]] =
     val (kind, ref, line) = ownerColumns(owner)
     load(
       sql""" WHERE owner_kind = $kind AND owner_ref = $ref
@@ -258,7 +263,7 @@ private[artwork] final class PostgresArtworkRepository(db: Database) extends Art
              ORDER BY id"""
     )
 
-  override def save(s: ArtworkSubmission): Unit < Async =
+  override def save(s: ArtworkSubmission): IO[Unit] =
     val (kind, ref, line)           = ownerColumns(s.owner)
     val (status, note, by, at)      = statusColumns(s.status)
     val (srcKind, designId, snapId) = sourceColumns(s.source)
@@ -276,9 +281,9 @@ private[artwork] final class PostgresArtworkRepository(db: Database) extends Art
                      status_note = EXCLUDED.status_note, approved_by = EXCLUDED.approved_by,
                      approved_at = EXCLUDED.approved_at, source_kind = EXCLUDED.source_kind,
                      design_id = EXCLUDED.design_id, design_snapshot_id = EXCLUDED.design_snapshot_id,
-                     updated_at = now()""".execute
+                     updated_at = now()""".update.run
         // Revisions are immutable apart from a (re-)evaluated preflight report.
-        _ <- Kyo.foreachDiscard(s.revisions.toList) { r =>
+        _ <- s.revisions.toList.traverse_ { r =>
           val o  = r.file.original
           val p  = r.file.preview
           val sp = r.extractedSpecs
@@ -294,24 +299,24 @@ private[artwork] final class PostgresArtworkRepository(db: Database) extends Art
                              ${sp.fontsEmbedded}, ${sp.hasUnflattenedTransparency}, ${r.preflight.map(_.evaluatedAt)},
                              ${r.uploadedAt})
                      ON CONFLICT (artwork_id, revision_number) DO UPDATE SET
-                       preflight_evaluated_at = EXCLUDED.preflight_evaluated_at""".execute
+                       preflight_evaluated_at = EXCLUDED.preflight_evaluated_at""".update.run
         }
-        _ <- sql"DELETE FROM artwork.preflight_checks WHERE artwork_id = ${s.id}".execute
-        _ <- Kyo.foreachDiscard(s.revisions.toList) { r =>
-          Kyo.foreachDiscard(r.preflight.toList.flatMap(_.checks).zipWithIndex) { (c, i) =>
+        _ <- sql"DELETE FROM artwork.preflight_checks WHERE artwork_id = ${s.id}".update.run
+        _ <- s.revisions.toList.traverse_ { r =>
+          (r.preflight.toList.flatMap(_.checks).zipWithIndex).traverse_ { (c, i) =>
             val (outcome, detail) = outcomeColumns(c.outcome)
             sql"""INSERT INTO artwork.preflight_checks (artwork_id, revision_number, position, kind, outcome, detail)
-                       VALUES (${s.id}, ${r.revisionNumber}, $i, ${c.kind}, $outcome, $detail)""".execute
+                       VALUES (${s.id}, ${r.revisionNumber}, $i, ${c.kind}, $outcome, $detail)""".update.run
           }
         }
       yield ()
     }
 
-  override def delete(id: ArtworkId): Unit < Async =
-    db.tx(sql"DELETE FROM artwork.submissions WHERE id = $id".execute).unit
+  override def delete(id: ArtworkId): IO[Unit] =
+    db.tx(sql"DELETE FROM artwork.submissions WHERE id = $id".update.run).void
 
-  def isEmpty: Boolean < Async =
-    db.run(sql"SELECT count(*) FROM artwork.submissions".as[Long].run.map(_.head == 0L))
+  def isEmpty: IO[Boolean] =
+    db.run(sql"SELECT count(*) FROM artwork.submissions".query[Long].to[List].map(_.head == 0L))
 
 /** Staged uploads, relational. Rows are inserted once; state changes are single compare-and-set `UPDATE`s that
   * never touch the immutable columns, and `remove` is a single `DELETE … RETURNING` — so of two concurrent requests
@@ -319,12 +324,12 @@ private[artwork] final class PostgresArtworkRepository(db: Database) extends Art
   */
 private[artwork] final class PostgresStagedUploadRepository(db: Database) extends StagedUploadRepository:
 
-  private def select(using Frame) =
+  private def select =
     sql"""SELECT id, owner_kind, owner_ref, purpose, file_name, declared_size, part_size, state, next_part,
                  verified_format, verified_size, verified_sha256, created_at, expires_at
           FROM artwork.staged_uploads"""
 
-  override def insert(u: StagedUpload): Unit < Async =
+  override def insert(u: StagedUpload): IO[Unit] =
     val (ownerKind, ownerRef) = uploadOwnerColumns(u.owner)
     val (transfer, partSize)  = transferColumns(u.transfer)
     val st                    = stateColumns(u.state)
@@ -333,10 +338,10 @@ private[artwork] final class PostgresStagedUploadRepository(db: Database) extend
               (id, owner_kind, owner_ref, purpose, file_name, declared_size, transfer, part_size, state, next_part,
                verified_format, verified_size, verified_sha256, created_at, expires_at)
             VALUES (${u.id}, $ownerKind, $ownerRef, ${u.purpose}, ${u.fileName}, ${u.declaredSize}, $transfer, $partSize,
-                    ${st.state}, ${st.nextPart}, ${st.format}, ${st.size}, ${st.sha256}, ${u.createdAt}, ${u.expiresAt})""".execute
-    }.unit
+                    ${st.state}, ${st.nextPart}, ${st.format}, ${st.size}, ${st.sha256}, ${u.createdAt}, ${u.expiresAt})""".update.run
+    }.void
 
-  override def transition(id: UploadId, from: StagedUploadState, to: StagedUploadState): Boolean < Async =
+  override def transition(id: UploadId, from: StagedUploadState, to: StagedUploadState): IO[Boolean] =
     val (f, t) = (stateColumns(from), stateColumns(to))
     db.tx(
       sql"""UPDATE artwork.staged_uploads
@@ -347,33 +352,33 @@ private[artwork] final class PostgresStagedUploadRepository(db: Database) extend
               AND verified_format IS NOT DISTINCT FROM ${f.format}
               AND verified_size IS NOT DISTINCT FROM ${f.size}
               AND verified_sha256 IS NOT DISTINCT FROM ${f.sha256}
-            RETURNING id""".as[UploadId].run
+            RETURNING id""".query[UploadId].to[List]
     ).map(_.nonEmpty)
 
-  override def find(id: UploadId): Option[StagedUpload] < Async =
-    db.run((select ++ sql" WHERE id = $id").as[StagedUploadRow].run).map(_.headOption.map(_.toDomain))
+  override def find(id: UploadId): IO[Option[StagedUpload]] =
+    db.run((select ++ sql" WHERE id = $id").query[StagedUploadRow].to[List]).map(_.headOption.map(_.toDomain))
 
-  override def remove(id: UploadId): Boolean < Async =
-    db.tx(sql"DELETE FROM artwork.staged_uploads WHERE id = $id RETURNING id".as[UploadId].run).map(_.nonEmpty)
+  override def remove(id: UploadId): IO[Boolean] =
+    db.tx(sql"DELETE FROM artwork.staged_uploads WHERE id = $id RETURNING id".query[UploadId].to[List]).map(_.nonEmpty)
 
-  override def expired(now: Instant): List[StagedUpload] < Async =
-    db.run((select ++ sql" WHERE expires_at <= $now ORDER BY expires_at").as[StagedUploadRow].run)
+  override def expired(now: Instant): IO[List[StagedUpload]] =
+    db.run((select ++ sql" WHERE expires_at <= $now ORDER BY expires_at").query[StagedUploadRow].to[List])
       .map(_.toList.map(_.toDomain))
 
-  override def countOpen(owner: UploadOwner, now: Instant): Int < Async =
+  override def countOpen(owner: UploadOwner, now: Instant): IO[Int] =
     val (kind, ref) = uploadOwnerColumns(owner)
     db.run(
       sql"""SELECT count(*) FROM artwork.staged_uploads
-            WHERE owner_kind = $kind AND owner_ref = $ref AND expires_at > $now""".as[Long].run
+            WHERE owner_kind = $kind AND owner_ref = $ref AND expires_at > $now""".query[Long].to[List]
     ).map(_.headOption.fold(0)(_.toInt))
 
-  override def transferOwner(from: UploadOwner, to: UploadOwner): Int < Async =
+  override def transferOwner(from: UploadOwner, to: UploadOwner): IO[Int] =
     val (fromKind, fromRef) = uploadOwnerColumns(from)
     val (toKind, toRef)     = uploadOwnerColumns(to)
     db.tx(
       sql"""UPDATE artwork.staged_uploads SET owner_kind = $toKind, owner_ref = $toRef
             WHERE owner_kind = $fromKind AND owner_ref = $fromRef
-            RETURNING id""".as[UploadId].run
+            RETURNING id""".query[UploadId].to[List]
     ).map(_.size)
 
 object ArtworkDb:
@@ -393,6 +398,8 @@ object ArtworkDb:
   ): ArtworkService =
     ArtworkServiceLive.make(repository(db), stagedUploads(db), eventBus, blobs, policy, directUploads)
 
-  private[artwork] def seedIfEmpty(db: Database, submissions: List[ArtworkSubmission]): Boolean < Async =
+  private[artwork] def seedIfEmpty(db: Database, submissions: List[ArtworkSubmission]): IO[Boolean] =
     val repo = new PostgresArtworkRepository(db)
-    repo.isEmpty.map(empty => if empty then Kyo.foreachDiscard(submissions)(repo.save).andThen(true) else false)
+    repo.isEmpty.flatMap(empty =>
+      if empty then submissions.traverse_(repo.save).flatMap(_ => IO.pure(true)) else IO.pure(false)
+    )

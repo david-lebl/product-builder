@@ -1,6 +1,7 @@
 package mpbuilder.admin
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
 import mpbuilder.admin.i18n.AdminTranslations
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
 import mpbuilder.admin.theme.AdminTheme

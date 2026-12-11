@@ -2,11 +2,14 @@ package mpbuilder.customers
 
 import mpbuilder.customers.core.*
 import mpbuilder.shared.*
-import kyo.*
-import kyo.test.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
+import mpbuilder.testkit.*
 import java.time.Instant
 
-class CustomerDomainSpec extends Test[Any]:
+class CustomerDomainSpec extends CESpec:
 
   private val now = Instant.parse("2026-03-10T10:00:00Z")
 
@@ -30,24 +33,24 @@ class CustomerDomainSpec extends Test[Any]:
     email = EmailAddress.unsafe(email)
   )
 
-  private def inMemoryRepo: CustomerRepository < Sync =
-    AtomicRef.init(Map.empty[CustomerId, Customer]).map { ref =>
+  private def inMemoryRepo: IO[CustomerRepository] =
+    IO.ref(Map.empty[CustomerId, Customer]).map { ref =>
       new CustomerRepository:
-        override def findById(id: CustomerId): Option[Customer] < Async =
+        override def findById(id: CustomerId): IO[Option[Customer]] =
           ref.get.map(_.get(id))
-        override def findByEmail(email: EmailAddress): Option[Customer] < Async =
+        override def findByEmail(email: EmailAddress): IO[Option[Customer]] =
           ref.get.map(_.values.find(_.contact.email == email))
-        override def findByRegistrationNumber(regNo: NonEmptyString): Option[Customer] < Async =
+        override def findByRegistrationNumber(regNo: NonEmptyString): IO[Option[Customer]] =
           ref.get.map(_.values.find(_.company.exists(_.registrationNumber == regNo)))
-        override def findByVatId(vatId: NonEmptyString): Option[Customer] < Async =
+        override def findByVatId(vatId: NonEmptyString): IO[Option[Customer]] =
           ref.get.map(_.values.find(_.company.flatMap(_.vatId).contains(vatId)))
-        override def search(filter: CustomerFilter): List[Customer] < Async =
+        override def search(filter: CustomerFilter): IO[List[Customer]] =
           ref.get.map(all => CustomerSearch(filter, all.values))
-        override def save(customer: Customer): Unit < Async =
+        override def save(customer: Customer): IO[Unit] =
           ref.update(_ + (customer.id -> customer))
     }
 
-  private def services: (CustomerService, EventBus) < Sync =
+  private def services: IO[(CustomerService, EventBus)] =
     for
       bus  <- EventBus.init
       repo <- inMemoryRepo
@@ -165,8 +168,8 @@ class CustomerDomainSpec extends Test[Any]:
     "CustomerServiceLive enforces duplicate email check, supports Email/IČO/DIČ lookup, and emits domain events" in {
       locally {
         for
-          (svc, bus) <- services
-          queue      <- bus.subscribe
+          (svc, bus) <- services.liftE
+          queue      <- bus.subscribe.liftE
           cmd = RegisterCustomerCmd(
             CustomerId.unsafe("c-1"),
             CustomerSegment.Agency,
@@ -175,14 +178,17 @@ class CustomerDomainSpec extends Test[Any]:
             sampleAddress
           )
           v1      <- svc.register(cmd)
-          dup     <- svc.register(cmd.copy(id = CustomerId.unsafe("c-2"))).either
-          dupId   <- svc.register(cmd.copy(contact = contact("other@studio.cz"))).either
+          dup     <- svc.register(cmd.copy(id = CustomerId.unsafe("c-2"))).either.liftE
+          dupId   <- svc.register(cmd.copy(contact = contact("other@studio.cz"))).either.liftE
           byEmail <- svc.findByIdentifier(CustomerIdentifier.Email(cmd.contact.email))
           byIco   <- svc.findByIdentifier(CustomerIdentifier.CompanyRegNo(sampleCompany.registrationNumber))
           byDic   <- svc.findByIdentifier(CustomerIdentifier.VatId(sampleCompany.vatId.get))
-          missing <- svc.findByIdentifier(CustomerIdentifier.CompanyRegNo(NonEmptyString.unsafe("99999999"))).either
-          v2      <- svc.approve(v1.id)
-          events  <- queue.drain
+          missing <- svc
+            .findByIdentifier(CustomerIdentifier.CompanyRegNo(NonEmptyString.unsafe("99999999")))
+            .either
+            .liftE
+          v2     <- svc.approve(v1.id)
+          events <- queue.drain.liftE
           ev1 = events(0)
           ev2 = events(1)
         yield {

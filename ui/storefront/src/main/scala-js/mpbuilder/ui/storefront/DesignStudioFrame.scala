@@ -1,6 +1,7 @@
 package mpbuilder.ui.storefront
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
 import mpbuilder.shared.{DesignId, Language}
 import mpbuilder.ui.configurator.{DesignArtwork, DesignOnlineRequest}
 import mpbuilder.ui.kit.i18n.AppI18n

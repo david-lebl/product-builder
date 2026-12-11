@@ -1,17 +1,20 @@
 package mpbuilder.app
 
-import kyo.*
-import kyo.test.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
+import mpbuilder.testkit.*
 import mpbuilder.api.server.{RateLimit, RateLimiter}
 import mpbuilder.app.http.{ApiHttpServer, HttpConfig}
 import mpbuilder.artwork.ArtworkStoragePolicy
 
-class UploadLimitsSpec extends Test[Any]:
+class UploadLimitsSpec extends CESpec:
 
   "Upload limits" - {
-    "the HTTP body limit is one upload part plus headroom, far below the largest file (kyo-http buffers Content-Length bodies)" in {
+    "the HTTP body limit is one upload part plus headroom, far below the largest file" in {
       val policy = ArtworkStoragePolicy.default
-      val limit  = ApiHttpServer.serverConfig(HttpConfig(), policy).maxContentLength.toLong
+      val limit  = ApiHttpServer.maxRequestBytes(policy)
       assert(limit == (policy.uploadPartSize + ApiHttpServer.RequestHeadroom).toBytes)
       assert(limit < policy.b2b.maxFileBytes.toBytes / 5)
     }
@@ -22,8 +25,8 @@ class UploadLimitsSpec extends Test[Any]:
         RateLimit(perClientMaxRequests = 1, globalMaxRequests = 3, windowSeconds = 10, trustProxyHeaders = true),
         () => now
       )
-      val a      = HttpHeaders.empty.add("X-Forwarded-For", "1.1.1.1, 10.0.0.1")
-      val b      = HttpHeaders.empty.add("X-Real-IP", "2.2.2.2")
+      val a      = org.http4s.Headers("X-Forwarded-For" -> "1.1.1.1, 10.0.0.1")
+      val b      = org.http4s.Headers("X-Real-IP" -> "2.2.2.2")
       val first  = limiter.allow(a)
       val second = limiter.allow(a)
       val other  = limiter.allow(b)

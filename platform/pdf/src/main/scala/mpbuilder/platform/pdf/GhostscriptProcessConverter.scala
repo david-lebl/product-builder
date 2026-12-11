@@ -1,6 +1,10 @@
 package mpbuilder.platform.pdf
 
-import kyo.*
+import cats.data.EitherT
+import mpbuilder.shared.*
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
 import java.nio.file.{Files, Path}
 
 /** Stage 2 RGB→CMYK PDF color converter backed by Ghostscript (`gs`).
@@ -22,20 +26,20 @@ final class GhostscriptProcessConverter(config: PdfRendererConfig) extends CmykP
       )
     )
 
-  override def isAvailable: Boolean < Sync =
-    Sync.defer(resolveBinary.isDefined)
+  override def isAvailable: IO[Boolean] =
+    IO.blocking(resolveBinary.isDefined)
 
   override def convertToCmyk(
       inputPdf: Path,
       outputPdf: Path,
       iccProfilePath: Option[Path],
       pdfX4: Boolean
-  ): Unit < (Async & Abort[PdfError]) =
+  ): EitherT[IO, PdfError, Unit] =
     for
-      bin <- Sync.defer(resolveBinary).flatMap {
-        case Some(p) => Kyo.lift(p)
+      bin <- IO.blocking(resolveBinary).liftE.flatMap {
+        case Some(p) => Effects.pure(p)
         case None    =>
-          Abort.fail(
+          Effects.fail(
             PdfError(
               "Ghostscript (`gs`) binary not found (set GS_BIN or install ghostscript)",
               PdfStage.ColorConversion,
@@ -76,10 +80,10 @@ final class GhostscriptProcessConverter(config: PdfRendererConfig) extends CmykP
         )
         ProcessRunner.run(cmd, PdfStage.ColorConversion, config.timeoutSeconds)
       }
-      _ <- Sync.defer(Files.exists(outputPdf) && Files.size(outputPdf) > 0L).flatMap {
-        case true  => Kyo.unit
+      _ <- IO.blocking(Files.exists(outputPdf) && Files.size(outputPdf) > 0L).liftE.flatMap {
+        case true  => Effects.unit
         case false =>
-          Abort.fail(PdfError("Ghostscript finished without producing a non-empty PDF", PdfStage.ColorConversion))
+          Effects.fail(PdfError("Ghostscript finished without producing a non-empty PDF", PdfStage.ColorConversion))
       }
     yield ()
 

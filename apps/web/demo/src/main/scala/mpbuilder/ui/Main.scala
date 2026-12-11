@@ -1,6 +1,8 @@
 package mpbuilder.ui
 
 import kyo.*
+import mpbuilder.ui.shared.Cats
+import mpbuilder.ui.shared.KyoOps.*
 import kyo.UI.*
 import mpbuilder.admin.{BackofficeApp, BackofficeBoot, BackofficePorts}
 import mpbuilder.admin.i18n.AdminTranslations
@@ -33,8 +35,8 @@ object Main extends KyoApp:
   /** Company autofill: demo companies first, then the real ARES straight from the browser (ARES answers with
     * `Access-Control-Allow-Origin: *`), cached for the page's lifetime.
     */
-  private def demoCompanyRegistry: CompanyRegistry < Sync =
-    CompanyRegistry.cached(CompanyRegistry.orElse(SampleCompanyRegistry.registry, AresCompanyRegistry()))
+  private def demoCompanyRegistry: CompanyRegistry < Async =
+    Cats.get(CompanyRegistry.cached(CompanyRegistry.orElse(SampleCompanyRegistry.registry, AresCompanyRegistry())))
 
   /** One in-memory runtime whose files live in the page as JS `Blob`s (linked by object URLs), with the
     * manufacturing-PDF queue drained in the background.
@@ -42,22 +44,26 @@ object Main extends KyoApp:
   private def bootShowcase: (StorefrontPorts, BackofficePorts) < Async =
     for
       registry <- demoCompanyRegistry
-      blobs    <- BrowserBlobStore.init
-      rt       <- SampleShowcaseRuntime.make(
-        companyRegistry = registry,
-        blobStorage = blobs,
-        // The demo's e-mails (logged to the console) link back to this page: guest orders to `#/order/<key>`.
-        notificationRenderer = new EmailNotificationRenderer(
-          BrandingSettings(storefrontUrl = Some(dom.window.location.href.takeWhile(_ != '#')))
+      blobs    <- Cats.get(BrowserBlobStore.init)
+      rt       <- Cats.get(
+        SampleShowcaseRuntime.make(
+          companyRegistry = registry,
+          blobStorage = cats.effect.IO.pure(blobs),
+          // The demo's e-mails (logged to the console) link back to this page: guest orders to `#/order/<key>`.
+          notificationRenderer = new EmailNotificationRenderer(
+            BrandingSettings(storefrontUrl = Some(dom.window.location.href.takeWhile(_ != '#')))
+          )
         )
       )
-      _ <- Fiber.initUnscoped(ProductionPdfDispatcher.loop(rt.production, 2.seconds)).unit
+      _ <- Cats.get(
+        ProductionPdfDispatcher.loop(rt.production, scala.concurrent.duration.DurationInt(2).seconds).start.void
+      )
     yield (
       StorefrontPorts(
         rt.storefront,
         UploadTransport.ofStorefront(rt.storefront, PickedFileRegistry.slicer),
         blobs,
-        demoOtpCode = rt.otpInbox.codeFor
+        demoOtpCode = id => Cats.get(rt.otpInbox.codeFor(id))
       ),
       BackofficePorts(rt.backoffice, UploadTransport.ofBackoffice(rt.backoffice, PickedFileRegistry.slicer), blobs)
     )

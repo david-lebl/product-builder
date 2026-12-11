@@ -1,7 +1,14 @@
 package mpbuilder.app
 
-import kyo.*
-import kyo.test.Test
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
+import doobie.*
+import doobie.implicits.*
+import doobie.postgres.implicits.*
+import doobie.generic.auto.*
+import mpbuilder.testkit.*
 import mpbuilder.platform.blob.GcsBlobConfig
 import mpbuilder.platform.db.DbConfig
 import mpbuilder.platform.mail.{SmtpConfig, SmtpSecurity}
@@ -9,29 +16,27 @@ import mpbuilder.platform.pdf.{PdfEngineMode, PdfRendererConfig}
 
 import java.nio.file.Paths
 
-class ConfigReadersSpec extends Test[Any]:
+class ConfigReadersSpec extends CESpec:
 
   "ConfigReaders.smtp" - {
     "applies default ports per security mode" in {
       for
-        startTls <- Abort.run[String](ConfigReaders.smtp.parse(Map("SMTP_HOST" -> "smtp.example.test")))
-        tls      <- Abort.run[String](
-          ConfigReaders.smtp.parse(Map("SMTP_HOST" -> "smtp.example.test", "SMTP_SECURITY" -> "smtps"))
-        )
-        plain <- Abort.run[String](
+        startTls <- IO.pure(ConfigReaders.smtp.parse(Map("SMTP_HOST" -> "smtp.example.test")))
+        tls   <- IO.pure(ConfigReaders.smtp.parse(Map("SMTP_HOST" -> "smtp.example.test", "SMTP_SECURITY" -> "smtps")))
+        plain <- IO.pure(
           ConfigReaders.smtp.parse(Map("SMTP_HOST" -> "localhost", "SMTP_SECURITY" -> "plain", "SMTP_PORT" -> "1025"))
         )
       yield
-        assert(startTls.value.contains(SmtpConfig("smtp.example.test", 587, SmtpSecurity.StartTls)))
-        assert(tls.value.contains(SmtpConfig("smtp.example.test", 465, SmtpSecurity.Tls)))
-        assert(plain.value.contains(SmtpConfig("localhost", 1025, SmtpSecurity.Plain)))
+        assert(startTls.toOption.contains(SmtpConfig("smtp.example.test", 587, SmtpSecurity.StartTls)))
+        assert(tls.toOption.contains(SmtpConfig("smtp.example.test", 465, SmtpSecurity.Tls)))
+        assert(plain.toOption.contains(SmtpConfig("localhost", 1025, SmtpSecurity.Plain)))
     }
 
     "reads credentials and redacts the password in toString" in {
       val env =
         Map("SMTP_HOST" -> "h", "SMTP_PORT" -> "2525", "SMTP_USER" -> "mailer", "SMTP_PASSWORD" -> "super-secret")
-      Abort.run[String](ConfigReaders.smtp.parse(env)).map { res =>
-        val cfg = res.value.get
+      IO.pure(ConfigReaders.smtp.parse(env)).map { res =>
+        val cfg = res.toOption.get
         assert(cfg.port == 2525)
         assert(cfg.username.contains("mailer"))
         assert(cfg.password.contains("super-secret"))
@@ -40,8 +45,8 @@ class ConfigReadersSpec extends Test[Any]:
     }
 
     "reports missing host, invalid port and unknown security together" in {
-      Abort.run[String](ConfigReaders.smtp.parse(Map("SMTP_PORT" -> "70000", "SMTP_SECURITY" -> "ssl2"))).map { res =>
-        val msg = res.failure.get
+      IO.pure(ConfigReaders.smtp.parse(Map("SMTP_PORT" -> "70000", "SMTP_SECURITY" -> "ssl2"))).map { res =>
+        val msg = res.left.toOption.get
         assert(msg.contains("SMTP_HOST"))
         assert(msg.contains("SMTP_PORT"))
         assert(msg.contains("SMTP_SECURITY"))
@@ -52,11 +57,11 @@ class ConfigReadersSpec extends Test[Any]:
   "ConfigReaders.db" - {
     "requires DATABASE_URL unless a local default is given, validates the pool size, redacts passwords" in {
       for
-        missing <- Abort.run[String](ConfigReaders.db().parse(Map.empty))
-        badPool <- Abort.run[String](
+        missing <- IO.pure(ConfigReaders.db().parse(Map.empty))
+        badPool <- IO.pure(
           ConfigReaders.db().parse(Map("DATABASE_URL" -> "postgresql://h:5432/db", "DATABASE_POOL_SIZE" -> "0"))
         )
-        full <- Abort.run[String](
+        full <- IO.pure(
           ConfigReaders
             .db()
             .parse(
@@ -68,15 +73,13 @@ class ConfigReadersSpec extends Test[Any]:
               )
             )
         )
-        local <- Abort.run[String](
-          ConfigReaders.db(defaultUrl = Some("postgresql://localhost:5432/printcraft")).parse(Map.empty)
-        )
+        local <- IO.pure(ConfigReaders.db(defaultUrl = Some("postgresql://localhost:5432/printcraft")).parse(Map.empty))
       yield
-        assert(missing.failure.exists(_.contains("DATABASE_URL")))
-        assert(badPool.failure.exists(_.contains("DATABASE_POOL_SIZE")))
-        assert(full.value.contains(DbConfig("postgresql://db:5432/printcraft", "app", "s3cr3t!", 16)))
-        assert(!full.value.get.toString.contains("s3cr3t!"))
-        assert(local.value.exists(_.url == "postgresql://localhost:5432/printcraft"))
+        assert(missing.left.exists(_.contains("DATABASE_URL")))
+        assert(badPool.left.exists(_.contains("DATABASE_POOL_SIZE")))
+        assert(full.toOption.contains(DbConfig("postgresql://db:5432/printcraft", "app", "s3cr3t!", 16)))
+        assert(!full.toOption.get.toString.contains("s3cr3t!"))
+        assert(local.toOption.exists(_.url == "postgresql://localhost:5432/printcraft"))
     }
 
     "DbConfig.toString also redacts inline credentials embedded in the URL" in {
@@ -88,8 +91,8 @@ class ConfigReadersSpec extends Test[Any]:
 
   "ConfigReaders.blobs" - {
     "defaults to local filesystem storage" in {
-      Abort.run[String](ConfigReaders.blobs.parse(Map.empty)).map { res =>
-        assert(res.value.contains(BlobConfig(BlobStorageMode.File(Paths.get("./data/blobs")))))
+      IO.pure(ConfigReaders.blobs.parse(Map.empty)).map { res =>
+        assert(res.toOption.contains(BlobConfig(BlobStorageMode.File(Paths.get("./data/blobs")))))
       }
     }
 
@@ -102,8 +105,8 @@ class ConfigReadersSpec extends Test[Any]:
         "GCS_CREDENTIALS_JSON" -> """{"private_key":"gcs-super-secret"}""",
         "GCS_ENDPOINT"         -> "http://localhost:4443"
       )
-      Abort.run[String](ConfigReaders.blobs.parse(env)).map { res =>
-        val cfg = res.value.get
+      IO.pure(ConfigReaders.blobs.parse(env)).map { res =>
+        val cfg = res.toOption.get
         assert(
           cfg.mode == BlobStorageMode.Gcs(
             GcsBlobConfig(
@@ -123,9 +126,9 @@ class ConfigReadersSpec extends Test[Any]:
 
     "requires GCS_BUCKET when BLOB_STORAGE=gcs and rejects unknown modes or conflicting credentials" in {
       for
-        missingBucket <- Abort.run[String](ConfigReaders.blobs.parse(Map("BLOB_STORAGE" -> "gcs")))
-        unknownMode   <- Abort.run[String](ConfigReaders.blobs.parse(Map("BLOB_STORAGE" -> "s3")))
-        bothCreds     <- Abort.run[String](
+        missingBucket <- IO.pure(ConfigReaders.blobs.parse(Map("BLOB_STORAGE" -> "gcs")))
+        unknownMode   <- IO.pure(ConfigReaders.blobs.parse(Map("BLOB_STORAGE" -> "s3")))
+        bothCreds     <- IO.pure(
           ConfigReaders.blobs.parse(
             Map(
               "BLOB_STORAGE"         -> "gcs",
@@ -136,17 +139,17 @@ class ConfigReadersSpec extends Test[Any]:
           )
         )
       yield
-        assert(missingBucket.failure.exists(_.contains("GCS_BUCKET")))
-        assert(unknownMode.failure.exists(_.contains("BLOB_STORAGE")))
-        assert(bothCreds.failure.exists(_.contains("GCS_CREDENTIALS_FILE")))
+        assert(missingBucket.left.exists(_.contains("GCS_BUCKET")))
+        assert(unknownMode.left.exists(_.contains("BLOB_STORAGE")))
+        assert(bothCreds.left.exists(_.contains("GCS_CREDENTIALS_FILE")))
     }
   }
 
   "ConfigReaders.pdf" - {
     "defaults to Auto mode and parses explicit Chromium/Ghostscript/ICC/Fonts settings" in {
       for
-        defaultCfg <- Abort.run[String](ConfigReaders.pdf.parse(Map.empty))
-        customCfg  <- Abort.run[String](
+        defaultCfg <- IO.pure(ConfigReaders.pdf.parse(Map.empty))
+        customCfg  <- IO.pure(
           ConfigReaders.pdf.parse(
             Map(
               "PDF_RENDERER"            -> "chromium",
@@ -160,13 +163,11 @@ class ConfigReadersSpec extends Test[Any]:
             )
           )
         )
-        invalid <- Abort.run[String](
-          ConfigReaders.pdf.parse(Map("PDF_RENDERER" -> "unknown", "PDF_TIMEOUT_SECONDS" -> "0"))
-        )
+        invalid <- IO.pure(ConfigReaders.pdf.parse(Map("PDF_RENDERER" -> "unknown", "PDF_TIMEOUT_SECONDS" -> "0")))
       yield
-        assert(defaultCfg.value.contains(PdfRendererConfig()))
+        assert(defaultCfg.toOption.contains(PdfRendererConfig()))
         assert(
-          customCfg.value.contains(
+          customCfg.toOption.contains(
             PdfRendererConfig(
               mode = PdfEngineMode.Chromium,
               chromeBin = Some(Paths.get("/usr/bin/chromium")),
@@ -179,6 +180,6 @@ class ConfigReadersSpec extends Test[Any]:
             )
           )
         )
-        assert(invalid.failure.exists(m => m.contains("PDF_RENDERER") && m.contains("PDF_TIMEOUT_SECONDS")))
+        assert(invalid.left.exists(m => m.contains("PDF_RENDERER") && m.contains("PDF_TIMEOUT_SECONDS")))
     }
   }

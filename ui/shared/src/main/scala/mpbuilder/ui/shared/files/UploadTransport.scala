@@ -1,9 +1,12 @@
 package mpbuilder.ui.shared.files
 
 import kyo.*
+import mpbuilder.ui.shared.Cats
+import mpbuilder.ui.shared.KyoOps.*
 import mpbuilder.artwork.*
 import mpbuilder.identity.SessionToken
 import mpbuilder.shared.*
+import mpbuilder.shared.ByteSize
 import mpbuilder.backoffice.{BackofficeError, BackofficeFacade}
 import mpbuilder.storefront.{StorefrontError, StorefrontFacade}
 
@@ -172,7 +175,7 @@ object UploadTransport:
               val offset = parts.offsetOf(part)
               for
                 bytes    <- slicer.slice(source, offset, size.toBytes.toInt)
-                progress <- receive(token, id, part, Stream.init(Seq(bytes)))
+                progress <- receive(token, id, part, BlobStorage.streamOf(bytes.toArray))
                 _        <- onProgress(TransferProgress(ByteSize.fromBytes(offset + size.toBytes), parts.total))
                 done     <- progress match
                   case UploadProgress.PartStored(_, next) => send(next)
@@ -184,8 +187,9 @@ object UploadTransport:
   def ofStorefront(facade: StorefrontFacade, slicer: FileSlicer): UploadTransport =
     inProcess(
       (token, purpose, name, size) =>
-        facade.beginUpload(token, purpose, name, size).mapAbort(UploadIssue.fromStorefront),
-      (token, id, part, body) => facade.receiveUpload(token, id, part, body).mapAbort(UploadIssue.fromStorefront),
+        Cats.get(facade.beginUpload(token, purpose, name, size).leftMap(UploadIssue.fromStorefront)),
+      (token, id, part, body) =>
+        Cats.get(facade.receiveUpload(token, id, part, body).leftMap(UploadIssue.fromStorefront)),
       slicer
     )
 
@@ -193,7 +197,8 @@ object UploadTransport:
   def ofBackoffice(facade: BackofficeFacade, slicer: FileSlicer): UploadTransport =
     inProcess(
       (token, purpose, name, size) =>
-        facade.beginUpload(token, purpose, name, size).mapAbort(UploadIssue.fromBackoffice),
-      (token, id, part, body) => facade.receiveUpload(token, id, part, body).mapAbort(UploadIssue.fromBackoffice),
+        Cats.get(facade.beginUpload(token, purpose, name, size).leftMap(UploadIssue.fromBackoffice)),
+      (token, id, part, body) =>
+        Cats.get(facade.receiveUpload(token, id, part, body).leftMap(UploadIssue.fromBackoffice)),
       slicer
     )

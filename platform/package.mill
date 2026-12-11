@@ -3,22 +3,22 @@ package build.platform
 import mill.*
 import build.*
 
-/** Shared JVM infrastructure wrapping third-party libraries into Kyo APIs + `*Config`.
+/** Shared JVM infrastructure wrapping third-party libraries into cats-effect APIs + `*Config`.
   * Each submodule owns one external-system concern and pulls only its own third-party SDK.
   */
 object `package` extends Module {
 
-  /** Composable, error-accumulating environment-variable reader (`EnvReader`). */
+  /** Composable, error-accumulating environment-variable reader (`EnvReader`, ciris `ConfigDecoder`s). */
   object config extends BackendJvmModule {
     def moduleDeps = Seq(build.modules.shared.jvm)
     def mvnDeps = backendCoreDeps ++ configDeps
     object test extends CoreTests
   }
 
-  /** PostgreSQL pool (`Database`, `DbConfig`), schema migrations, `PostgresIdSequence`, `SqlColumns`, `SqlWhere`. */
+  /** Doobie/Hikari PostgreSQL pool (`Database`, `DbConfig`), schema migrations, `PostgresIdSequence`, `SqlColumns`, `SqlWhere`. */
   object db extends BackendJvmModule {
     def moduleDeps = Seq(build.modules.shared.jvm)
-    def mvnDeps = backendCoreDeps ++ dbDeps
+    def mvnDeps = backendCoreDeps ++ dbDeps ++ jsonDeps
     object test extends CoreTests {
       def mvnDeps = backendTestDeps ++ dbTestDeps
     }
@@ -40,6 +40,7 @@ object `package` extends Module {
 
   /** Manufacturing PDF engine primitives (PDFBox, Chromium HTML→PDF, Ghostscript CMYK/ICC). */
   object pdf extends BackendJvmModule {
+    def moduleDeps = Seq(build.modules.shared.jvm)
     def mvnDeps = backendCoreDeps ++ pdfDeps
     object test extends CoreTests
   }

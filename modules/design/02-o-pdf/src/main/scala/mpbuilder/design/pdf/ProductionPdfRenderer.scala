@@ -1,6 +1,10 @@
 package mpbuilder.design.pdf
 
-import kyo.*
+import mpbuilder.shared.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
 import mpbuilder.design.*
 import mpbuilder.platform.pdf.*
 import mpbuilder.shared.BlobStorage
@@ -31,7 +35,7 @@ final class ProductionPdfRenderer(
   private val cmykConverter: CmykPdfConverter =
     cmykConverterOverride.getOrElse(new GhostscriptProcessConverter(config))
 
-  override def render(req: RenderProductionPdfRequest): List[RenderedPdfFile] < (Async & Abort[String]) =
+  override def render(req: RenderProductionPdfRequest): EitherT[IO, String, List[RenderedPdfFile]] =
     if config.mode == PdfEngineMode.Stub then StubPdfRenderer.render(req)
     else
       val iccPath  = resolveIccPath(req.profile.colorProfile)
@@ -40,67 +44,57 @@ final class ProductionPdfRenderer(
       req.profile.packaging match
         case OutputPackaging.CutOnly =>
           // Cut-only outputs need zero artwork rendering or CMYK conversion.
-          Abort
-            .run[Throwable](
-              Sync.defer(
-                VectorCutAndSpotStamper.packageProductionFiles(req, artworkPdfBytes = None, iccBytes = iccBytes)
-              )
-            )
-            .flatMap {
-              case Result.Success(files) => Kyo.lift(files)
-              case Result.Failure(ex)    => Abort.fail(s"Cut-only PDF generation failed: ${ex.getMessage}")
-              case Result.Panic(ex)      => Abort.fail(s"Cut-only PDF generation failed: ${ex.getMessage}")
-            }
+          (IO(
+            VectorCutAndSpotStamper.packageProductionFiles(req, artworkPdfBytes = None, iccBytes = iccBytes)
+          )).attempt.liftE.flatMap {
+            case Right(files) => Effects.pure(files)
+            case Left(ex)     => Effects.fail(s"Cut-only PDF generation failed: ${ex.getMessage}")
+          }
 
         case _ =>
           for
             resolvedAssets <- loadReferencedAssets(req)
-            workDir        <- Sync.defer(Files.createTempDirectory("printcraft-pdf-job-"))
-            outcome        <- Abort.run[String] {
+            workDir        <- IO.blocking(Files.createTempDirectory("printcraft-pdf-job-")).liftE
+            outcome        <- {
               for
                 stage1Bytes <- renderStage1Artwork(req, resolvedAssets, workDir)
                 stage2Bytes <- convertStage2Cmyk(req, stage1Bytes, workDir, iccPath)
-                packaged    <- Abort
-                  .run[Throwable](
-                    Sync.defer(
-                      VectorCutAndSpotStamper.packageProductionFiles(
-                        req,
-                        artworkPdfBytes = Some(stage2Bytes),
-                        iccBytes = iccBytes
-                      )
-                    )
+                packaged    <- (IO(
+                  VectorCutAndSpotStamper.packageProductionFiles(
+                    req,
+                    artworkPdfBytes = Some(stage2Bytes),
+                    iccBytes = iccBytes
                   )
-                  .flatMap {
-                    case Result.Success(files) => Kyo.lift(files)
-                    case Result.Failure(ex)    => Abort.fail(s"PDFBox post-processing failed: ${ex.getMessage}")
-                    case Result.Panic(ex)      => Abort.fail(s"PDFBox post-processing failed: ${ex.getMessage}")
-                  }
+                )).attempt.liftE.flatMap {
+                  case Right(files) => Effects.pure(files)
+                  case Left(ex)     => Effects.fail(s"PDFBox post-processing failed: ${ex.getMessage}")
+                }
               yield packaged
-            }
-            _     <- Sync.defer(deleteTempDir(workDir))
+            }.value.attempt.liftE
+            _     <- IO(deleteTempDir(workDir)).liftE
             files <- outcome match
-              case Result.Success(f)   => Kyo.lift(f)
-              case Result.Failure(err) => Abort.fail(err)
-              case Result.Panic(ex)    => Abort.fail(s"PDF rendering panicked: ${ex.getMessage}")
+              case Right(Right(f))  => Effects.pure(f)
+              case Right(Left(err)) => Effects.fail(err)
+              case Left(ex)         => Effects.fail(s"PDF rendering panicked: ${ex.getMessage}")
           yield files
 
   private def loadReferencedAssets(
       req: RenderProductionPdfRequest
-  ): Map[AssetId, ResolvedAsset] < (Async & Abort[String]) =
+  ): EitherT[IO, String, Map[AssetId, ResolvedAsset]] =
     val usedIds = req.snapshot.document.usedAssetIds
     val entries = req.assets.filter { case (id, _) => usedIds.contains(id) }.toList
-    Kyo
-      .foreach(entries) { case (assetId, record) =>
+    entries
+      .traverse { case (assetId, record) =>
         blobs
           .open(record.storageKey)
-          .mapAbort(e => s"Failed to read design asset ${assetId.value} (${record.storageKey.value}): $e")
+          .leftMap(e => s"Failed to read design asset ${assetId.value} (${record.storageKey.value}): $e")
           .flatMap {
             case None =>
-              Abort.fail(s"Design asset ${assetId.value} missing from blob storage (${record.storageKey.value})")
+              Effects.fail(s"Design asset ${assetId.value} missing from blob storage (${record.storageKey.value})")
             case Some(blob) =>
               BlobStorage
                 .collect(blob.body)
-                .mapAbort(e => s"Failed to stream design asset ${assetId.value}: $e")
+                .leftMap(e => s"Failed to stream design asset ${assetId.value}: $e")
                 .map(bytes => assetId -> ResolvedAsset(record.format.mimeType, bytes))
           }
       }
@@ -110,10 +104,10 @@ final class ProductionPdfRenderer(
       req: RenderProductionPdfRequest,
       assets: Map[AssetId, ResolvedAsset],
       workDir: Path
-  ): Array[Byte] < (Async & Abort[String]) =
-    def runChromium: Array[Byte] < (Async & Abort[String]) =
+  ): EitherT[IO, String, Array[Byte]] =
+    def runChromium: EitherT[IO, String, Array[Byte]] =
       for
-        htmlFile <- Sync.defer(
+        htmlFile <- IO(
           DesignHtmlComposer.composeToDirectory(
             snapshot = req.snapshot,
             assets = assets,
@@ -121,26 +115,23 @@ final class ProductionPdfRenderer(
             fontsDir = config.fontsDir,
             allowRemoteFonts = config.allowRemoteFonts
           )
-        )
+        ).liftE
         outPdf = workDir.resolve("stage1-artwork.pdf")
-        _     <- htmlPrinter.renderHtml(htmlFile, outPdf).mapAbort(e => s"[${e.stage}] ${e.message}")
-        bytes <- Sync.defer(Files.readAllBytes(outPdf))
+        _     <- htmlPrinter.renderHtml(htmlFile, outPdf).leftMap(e => s"[${e.stage}] ${e.message}")
+        bytes <- IO.blocking(Files.readAllBytes(outPdf)).liftE
       yield bytes
 
-    def runPureJvm: Array[Byte] < (Async & Abort[String]) =
-      Abort
-        .run[Throwable](Sync.defer(PureJvmArtworkRenderer.renderArtworkPdf(req.snapshot, assets, config.fontsDir)))
-        .flatMap {
-          case Result.Success(bytes) => Kyo.lift(bytes)
-          case Result.Failure(ex)    => Abort.fail(s"Pure-JVM artwork rendering failed: ${ex.getMessage}")
-          case Result.Panic(ex)      => Abort.fail(s"Pure-JVM artwork rendering failed: ${ex.getMessage}")
-        }
+    def runPureJvm: EitherT[IO, String, Array[Byte]] =
+      (IO(PureJvmArtworkRenderer.renderArtworkPdf(req.snapshot, assets, config.fontsDir))).attempt.liftE.flatMap {
+        case Right(bytes) => Effects.pure(bytes)
+        case Left(ex)     => Effects.fail(s"Pure-JVM artwork rendering failed: ${ex.getMessage}")
+      }
 
     config.mode match
       case PdfEngineMode.Chromium => runChromium
       case PdfEngineMode.JvmOnly  => runPureJvm
       case PdfEngineMode.Auto     =>
-        htmlPrinter.isAvailable.flatMap {
+        htmlPrinter.isAvailable.liftE.flatMap {
           case true  => runChromium
           case false => runPureJvm
         }
@@ -151,25 +142,25 @@ final class ProductionPdfRenderer(
       stage1Bytes: Array[Byte],
       workDir: Path,
       iccPath: Option[Path]
-  ): Array[Byte] < (Async & Abort[String]) =
-    if req.profile.colorProfile == ColorProfile.PreserveRgb then Kyo.lift(stage1Bytes)
+  ): EitherT[IO, String, Array[Byte]] =
+    if req.profile.colorProfile == ColorProfile.PreserveRgb then IO.pure(stage1Bytes).liftE
     else
-      cmykConverter.isAvailable.flatMap {
+      cmykConverter.isAvailable.liftE.flatMap {
         case true =>
           val inPdf  = workDir.resolve("stage1-input.pdf")
           val outPdf = workDir.resolve("stage2-cmyk.pdf")
           val pdfX4  = req.profile.pdfStandard == PdfStandard.PdfX4
           for
-            _ <- Sync.defer(Files.write(inPdf, stage1Bytes))
-            _ <- cmykConverter.convertToCmyk(inPdf, outPdf, iccPath, pdfX4).mapAbort(e => s"[${e.stage}] ${e.message}")
-            bytes <- Sync.defer(Files.readAllBytes(outPdf))
+            _ <- IO.blocking(Files.write(inPdf, stage1Bytes)).liftE
+            _ <- cmykConverter.convertToCmyk(inPdf, outPdf, iccPath, pdfX4).leftMap(e => s"[${e.stage}] ${e.message}")
+            bytes <- IO.blocking(Files.readAllBytes(outPdf)).liftE
           yield bytes
         case false if config.requireGhostscript =>
-          Abort.fail(
+          Effects.fail(
             s"Ghostscript is required for ${req.profile.colorProfile} CMYK conversion (PDF_REQUIRE_GHOSTSCRIPT=true) but `gs` was not found"
           )
         case false =>
-          Kyo.lift(stage1Bytes)
+          Effects.pure(stage1Bytes)
       }
 
   private def resolveIccPath(colorProfile: ColorProfile): Option[Path] =

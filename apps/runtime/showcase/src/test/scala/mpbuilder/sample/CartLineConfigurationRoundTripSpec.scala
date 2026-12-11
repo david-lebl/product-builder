@@ -3,24 +3,27 @@ package mpbuilder.sample
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.StorefrontTranslators
-import kyo.*
-import kyo.test.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
+import mpbuilder.testkit.*
 import ShowcaseTestEnv.*
 
 /** A frozen cart-line product must translate back into a configuration that reproduces it exactly, otherwise
   * "Edit" / "Copy as alternative" in the cart would silently change what the customer ordered.
   */
-class CartLineConfigurationRoundTripSpec extends Test[Any]:
+class CartLineConfigurationRoundTripSpec extends CESpec:
 
   "CartLineConfigurationRoundTripSpec" - {
     "every sample preset survives snapshot → configuration → snapshot unchanged" in {
       for
         catalog <- Env.use[CatalogService](_.getCatalog)
-        pairs   <- Effects.traverse(catalog.categories.values.toList.sortBy(_.id.value)) { cat =>
-          Effects.traverse(cat.presets) { preset =>
+        pairs   <- (catalog.categories.values.toList.sortBy(_.id.value)).traverse { cat =>
+          cat.presets.traverse { preset =>
             val cmd = StorefrontTranslators.presetToConfigureCmd(ConfigurationId.unsafe("cfg-a"), cat.id, preset)
             for
-              first <- Env.use[CatalogService](_.configure(cmd))
+              first <- Env.use[CatalogService](_.configure(cmd)).ok
               snapshot = StorefrontTranslators.toProductSnapshot(first.product)
               back     = StorefrontTranslators.toConfigureCmd(
                 ConfigurationId.unsafe("cfg-b"),
@@ -28,7 +31,7 @@ class CartLineConfigurationRoundTripSpec extends Test[Any]:
                 first.product.specs.quantity,
                 first.product.specs.versionCount
               )
-              second <- Env.use[CatalogService](_.configure(back))
+              second <- Env.use[CatalogService](_.configure(back)).ok
             yield (preset.id, snapshot, StorefrontTranslators.toProductSnapshot(second.product))
           }
         }

@@ -13,11 +13,14 @@ import mpbuilder.ordering.demo.SampleDeliveryCatalog
 import mpbuilder.pricing.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
-import kyo.*
-import kyo.test.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
+import mpbuilder.testkit.*
 import ShowcaseTestEnv.*
 
-class BackofficeFacadeSpec extends Test[Any]:
+class BackofficeFacadeSpec extends CESpec:
 
   private val adminEmail    = SampleIdentity.adminEmployeePrincipal.email
   private val managerEmail  = SampleIdentity.managerEmployeePrincipal.email
@@ -33,7 +36,9 @@ class BackofficeFacadeSpec extends Test[Any]:
         sf <- Env.get[StorefrontFacade]
         bo <- Env.get[BackofficeFacade]
         // Customer session must be rejected by Backoffice
-        custAuth  <- sf.startSession.map(g => sf.loginWithPassword(g.token, customerEmail, customerPass)).map(_.session)
+        custAuth <- sf.startSession
+          .flatMap(g => sf.loginWithPassword(g.token, customerEmail, customerPass).ok)
+          .map(_.session)
         custDash  <- bo.getDashboardSummary(custAuth.session.token).either
         custLogin <- bo.loginStaff(customerEmail, customerPass).either
 
@@ -41,17 +46,19 @@ class BackofficeFacadeSpec extends Test[Any]:
         badTok <- bo.getDashboardSummary(SessionToken.unsafe("non-existent-token")).either
 
         // Prepress: can view dashboard/orders and add internal note, CANNOT accept order / mutate catalog / manage staff
-        prepAuth <- bo.loginStaff(prepressEmail, staffPass)
-        prepDash <- bo.getDashboardSummary(prepAuth.session.token)
-        orders   <- bo.listOrders(prepAuth.session.token)
+        prepAuth <- bo.loginStaff(prepressEmail, staffPass).ok
+        prepDash <- bo.getDashboardSummary(prepAuth.session.token).ok
+        orders   <- bo.listOrders(prepAuth.session.token).ok
         firstOrd = orders.head
         prepAcc  <- bo.acceptOrder(prepAuth.session.token, firstOrd.id, None).either
         prepCat  <- bo.deleteMaterial(prepAuth.session.token, MaterialId.unsafe("non-existent")).either
-        prepNote <- bo.addOrderInternalNote(prepAuth.session.token, firstOrd.id, NonEmptyString.unsafe("Checked fonts"))
+        prepNote <- bo
+          .addOrderInternalNote(prepAuth.session.token, firstOrd.id, NonEmptyString.unsafe("Checked fonts"))
+          .ok
 
         // Manager: CAN list staff and edit catalog/customers, CANNOT create staff (Admin-only)
-        mgrAuth <- bo.loginStaff(managerEmail, staffPass)
-        staff   <- bo.listStaffMembers(mgrAuth.session.token)
+        mgrAuth <- bo.loginStaff(managerEmail, staffPass).ok
+        staff   <- bo.listStaffMembers(mgrAuth.session.token).ok
         mgrAdd  <- bo
           .createStaffMember(
             mgrAuth.session.token,
@@ -66,24 +73,28 @@ class BackofficeFacadeSpec extends Test[Any]:
           .either
 
         // Admin: CAN create staff, update roles, deactivate
-        admAuth <- bo.loginStaff(adminEmail, staffPass)
-        created <- bo.createStaffMember(
-          admAuth.session.token,
-          CreateStaffCmd(
-            EmployeeId.unsafe("emp-10"),
-            NonEmptyString.unsafe("Jana Novotná"),
-            EmailAddress.unsafe("jana@printshop.cz"),
-            Set(EmployeeRole.Operator),
-            NonEmptyString.unsafe("newpass123")
+        admAuth <- bo.loginStaff(adminEmail, staffPass).ok
+        created <- bo
+          .createStaffMember(
+            admAuth.session.token,
+            CreateStaffCmd(
+              EmployeeId.unsafe("emp-10"),
+              NonEmptyString.unsafe("Jana Novotná"),
+              EmailAddress.unsafe("jana@printshop.cz"),
+              Set(EmployeeRole.Operator),
+              NonEmptyString.unsafe("newpass123")
+            )
           )
-        )
-        janaAuth <- bo.loginStaff(EmailAddress.unsafe("jana@printshop.cz"), NonEmptyString.unsafe("newpass123"))
-        promoted <- bo.updateStaffRoles(
-          admAuth.session.token,
-          created.employeeId,
-          Set(EmployeeRole.Operator, EmployeeRole.Prepress)
-        )
-        disabled <- bo.setStaffActive(admAuth.session.token, created.employeeId, isActive = false)
+          .ok
+        janaAuth <- bo.loginStaff(EmailAddress.unsafe("jana@printshop.cz"), NonEmptyString.unsafe("newpass123")).ok
+        promoted <- bo
+          .updateStaffRoles(
+            admAuth.session.token,
+            created.employeeId,
+            Set(EmployeeRole.Operator, EmployeeRole.Prepress)
+          )
+          .ok
+        disabled <- bo.setStaffActive(admAuth.session.token, created.employeeId, isActive = false).ok
         blocked  <- bo.loginStaff(EmailAddress.unsafe("jana@printshop.cz"), NonEmptyString.unsafe("newpass123")).either
       yield {
         assert(custDash == Left(BackofficeError.NotAnEmployeeSession))
@@ -106,23 +117,25 @@ class BackofficeFacadeSpec extends Test[Any]:
       for
         sf      <- Env.get[StorefrontFacade]
         bo      <- Env.get[BackofficeFacade]
-        admAuth <- bo.loginStaff(adminEmail, staffPass)
+        admAuth <- bo.loginStaff(adminEmail, staffPass).ok
 
         // 1. Customer configures Business Cards preset and submits checkout via StorefrontFacade
         cat <- sf.getCatalog
         bcCat  = cat.categories(SampleCatalog.businessCardsId)
         preset = bcCat.presets.head
-        quoteRes <- sf.configureAndQuote(
-          cmd = StorefrontTranslators.presetToConfigureCmd(
-            ConfigurationId.unsafe("cfg-e2e-intake"),
-            bcCat.id,
-            preset
-          ),
-          currency = Currency.CZK,
-          speed = ManufacturingSpeed.Standard,
-          sessionToken = None,
-          lang = Language.En
-        )
+        quoteRes <- sf
+          .configureAndQuote(
+            cmd = StorefrontTranslators.presetToConfigureCmd(
+              ConfigurationId.unsafe("cfg-e2e-intake"),
+              bcCat.id,
+              preset
+            ),
+            currency = Currency.CZK,
+            speed = ManufacturingSpeed.Standard,
+            sessionToken = None,
+            lang = Language.En
+          )
+          .ok
         item = QuickOrderItem(
           cmd = StorefrontTranslators.presetToConfigureCmd(
             ConfigurationId.unsafe("cfg-e2e-intake"),
@@ -132,47 +145,53 @@ class BackofficeFacadeSpec extends Test[Any]:
           currency = Currency.CZK
         )
         guest   <- sf.startSession
-        confirm <- sf.submitCheckout(
-          guest.token,
-          SubmitCheckoutCmd(
-            source = CheckoutSource.QuickSingleLine(item),
-            customer = OrderCustomerSnapshot(
-              customerId = None,
-              segment = CustomerSegment.Individual,
-              fullName = NonEmptyString.unsafe("Tereza Horáková"),
-              email = EmailAddress.unsafe("tereza@example.cz")
-            ),
-            billingAddress = Address(
-              NonEmptyString.unsafe("Spálená 12"),
-              NonEmptyString.unsafe("Praha"),
-              NonEmptyString.unsafe("11000"),
-              NonEmptyString.unsafe("CZ")
-            ),
-            deliveryChoice = DeliveryOptionChoice.ShopPickup(SampleDeliveryCatalog.shopPragueId),
-            paymentMethod = PaymentMethod.BankTransferQR,
-            customerNote = Some("Call when ready")
+        confirm <- sf
+          .submitCheckout(
+            guest.token,
+            SubmitCheckoutCmd(
+              source = CheckoutSource.QuickSingleLine(item),
+              customer = OrderCustomerSnapshot(
+                customerId = None,
+                segment = CustomerSegment.Individual,
+                fullName = NonEmptyString.unsafe("Tereza Horáková"),
+                email = EmailAddress.unsafe("tereza@example.cz")
+              ),
+              billingAddress = Address(
+                NonEmptyString.unsafe("Spálená 12"),
+                NonEmptyString.unsafe("Praha"),
+                NonEmptyString.unsafe("11000"),
+                NonEmptyString.unsafe("CZ")
+              ),
+              deliveryChoice = DeliveryOptionChoice.ShopPickup(SampleDeliveryCatalog.shopPragueId),
+              paymentMethod = PaymentMethod.BankTransferQR,
+              customerNote = Some("Call when ready")
+            )
           )
-        )
+          .ok
         orderId = confirm.order.id
 
         // 2. Staff sees it in Order Intake queue immediately
-        intake   <- bo.listOrders(admAuth.session.token, OrderFilter(query = Some("Tereza")))
-        accepted <- bo.acceptOrder(admAuth.session.token, orderId, Some(NonEmptyString.unsafe("Artwork OK")))
-        paid     <- bo.confirmOrderPayment(admAuth.session.token, orderId, Some(NonEmptyString.unsafe("TX-5501")))
-        held     <- bo.putOrderOnHold(admAuth.session.token, orderId, NonEmptyString.unsafe("Confirming paper finish"))
-        resumed  <- bo.resumeOrderFromHold(
-          admAuth.session.token,
-          orderId,
-          Some(NonEmptyString.unsafe("Customer confirmed silk"))
-        )
-        inProd <- bo.advanceOrderStage(admAuth.session.token, orderId, OrderStatus.InProduction, None)
-        ready  <- bo.advanceOrderStage(admAuth.session.token, orderId, OrderStatus.ReadyForDispatch, None)
-        done   <- bo.advanceOrderStage(
-          admAuth.session.token,
-          orderId,
-          OrderStatus.Completed,
-          Some(NonEmptyString.unsafe("Picked up"))
-        )
+        intake   <- bo.listOrders(admAuth.session.token, OrderFilter(query = Some("Tereza"))).ok
+        accepted <- bo.acceptOrder(admAuth.session.token, orderId, Some(NonEmptyString.unsafe("Artwork OK"))).ok
+        paid     <- bo.confirmOrderPayment(admAuth.session.token, orderId, Some(NonEmptyString.unsafe("TX-5501"))).ok
+        held <- bo.putOrderOnHold(admAuth.session.token, orderId, NonEmptyString.unsafe("Confirming paper finish")).ok
+        resumed <- bo
+          .resumeOrderFromHold(
+            admAuth.session.token,
+            orderId,
+            Some(NonEmptyString.unsafe("Customer confirmed silk"))
+          )
+          .ok
+        inProd <- bo.advanceOrderStage(admAuth.session.token, orderId, OrderStatus.InProduction, None).ok
+        ready  <- bo.advanceOrderStage(admAuth.session.token, orderId, OrderStatus.ReadyForDispatch, None).ok
+        done   <- bo
+          .advanceOrderStage(
+            admAuth.session.token,
+            orderId,
+            OrderStatus.Completed,
+            Some(NonEmptyString.unsafe("Picked up"))
+          )
+          .ok
       yield {
         assert(intake.exists(_.id == orderId))
         assert(accepted.status == OrderStatus.Accepted)
@@ -190,8 +209,8 @@ class BackofficeFacadeSpec extends Test[Any]:
       for
         sf      <- Env.get[StorefrontFacade]
         bo      <- Env.get[BackofficeFacade]
-        mgrAuth <- bo.loginStaff(managerEmail, staffPass)
-        initial <- bo.getCatalog(mgrAuth.session.token)
+        mgrAuth <- bo.loginStaff(managerEmail, staffPass).ok
+        initial <- bo.getCatalog(mgrAuth.session.token).ok
         // Deleting an actively used material must fail with EntityInUse
         inUseId = initial.categories.values.head.components.head.allowedMaterialIds.head
         blocked <- bo.deleteMaterial(mgrAuth.session.token, inUseId).either
@@ -200,9 +219,9 @@ class BackofficeFacadeSpec extends Test[Any]:
         newMatId = MaterialId.unsafe("mat-bamboo-300")
         baseMat  = initial.materials.values.head
         newMat   = baseMat.copy(id = newMatId, name = LocalizedString("Bamboo Paper 300g", "Bambusový papír 300g"))
-        afterAdd <- bo.upsertMaterial(mgrAuth.session.token, newMat)
+        afterAdd <- bo.upsertMaterial(mgrAuth.session.token, newMat).ok
         sfCat    <- sf.getCatalog
-        afterDel <- bo.deleteMaterial(mgrAuth.session.token, newMatId)
+        afterDel <- bo.deleteMaterial(mgrAuth.session.token, newMatId).ok
       yield {
         assert(blocked.left.exists {
           case BackofficeError.CatalogFailure(_: CatalogError.EntityInUse) => true
@@ -218,11 +237,11 @@ class BackofficeFacadeSpec extends Test[Any]:
     "Pricing CRUD, Promo Codes, live Margin Simulation, Customer Approval, and Store Settings work end-to-end" in {
       for
         bo      <- Env.get[BackofficeFacade]
-        mgrAuth <- bo.loginStaff(managerEmail, staffPass)
+        mgrAuth <- bo.loginStaff(managerEmail, staffPass).ok
         tok = mgrAuth.session.token
 
         // 1. Promo code CRUD
-        promos0 <- bo.listPromoCodes(tok)
+        promos0 <- bo.listPromoCodes(tok).ok
         newPromo = PromoCode(
           id = DiscountCodeId.unsafe("promo-summer-26"),
           code = NonEmptyString.unsafe("SUMMER26"),
@@ -230,55 +249,61 @@ class BackofficeFacadeSpec extends Test[Any]:
           constraints = PromoConstraints(),
           isActive = true
         )
-        _       <- bo.savePromoCode(tok, newPromo)
-        toggled <- bo.setPromoCodeActive(tok, newPromo.id, active = false)
-        promos1 <- bo.listPromoCodes(tok)
-        _       <- bo.deletePromoCode(tok, newPromo.id)
+        _       <- bo.savePromoCode(tok, newPromo).ok
+        toggled <- bo.setPromoCodeActive(tok, newPromo.id, active = false).ok
+        promos1 <- bo.listPromoCodes(tok).ok
+        _       <- bo.deletePromoCode(tok, newPromo.id).ok
 
         // 2. Margin simulation on Business Cards preset
-        cat <- bo.getCatalog(tok)
+        cat <- bo.getCatalog(tok).ok
         bcCat = cat.categories(SampleCatalog.businessCardsId)
-        sim <- bo.simulateMargin(
-          tok,
-          MarginSimulationCmd(
-            categoryId = bcCat.id,
-            presetId = bcCat.presets.head.id,
-            quantity = Quantity.unsafe(500),
-            currency = Currency.CZK
+        sim <- bo
+          .simulateMargin(
+            tok,
+            MarginSimulationCmd(
+              categoryId = bcCat.id,
+              presetId = bcCat.presets.head.id,
+              quantity = Quantity.unsafe(500),
+              currency = Currency.CZK
+            )
           )
-        )
+          .ok
 
         // 3. Customer approval + tier + NetInvoice terms + note
-        pending <- bo.listCustomers(tok, CustomerFilter(status = Some(CustomerStatus.PendingApproval)))
+        pending <- bo.listCustomers(tok, CustomerFilter(status = Some(CustomerStatus.PendingApproval))).ok
         pendId = SampleCustomers.pendingCoId
-        approved <- bo.approveCustomer(tok, pendId)
-        gold     <- bo.changeCustomerTier(tok, pendId, CustomerTier.Gold)
-        credited <- bo.grantCustomerPaymentTerms(
-          tok,
-          pendId,
-          PaymentTerms.NetInvoice(14, Price(Money("50000"), Currency.CZK))
-        )
-        noted  <- bo.addCustomerNote(tok, pendId, NonEmptyString.unsafe("Verified VAT registration"))
-        detail <- bo.getCustomerDetail(tok, pendId)
+        approved <- bo.approveCustomer(tok, pendId).ok
+        gold     <- bo.changeCustomerTier(tok, pendId, CustomerTier.Gold).ok
+        credited <- bo
+          .grantCustomerPaymentTerms(
+            tok,
+            pendId,
+            PaymentTerms.NetInvoice(14, Price(Money("50000"), Currency.CZK))
+          )
+          .ok
+        noted  <- bo.addCustomerNote(tok, pendId, NonEmptyString.unsafe("Verified VAT registration")).ok
+        detail <- bo.getCustomerDetail(tok, pendId).ok
 
         // 4. Store delivery & bank settings CRUD
-        settings0 <- bo.getStoreDeliverySettings(tok)
+        settings0 <- bo.getStoreDeliverySettings(tok).ok
         newShop = ShopPickupLocation(
           id = DeliveryOptionId.unsafe("shop-plzen"),
           name = LocalizedString("Plzeň — Republic Square 2", "Plzeň — náměstí Republiky 2"),
           address = LocalizedString("Republic Square 2, 301 00 Plzeň", "náměstí Republiky 2, 301 00 Plzeň")
         )
-        shops1 <- bo.upsertPickupLocation(tok, newShop)
-        shops2 <- bo.deletePickupLocation(tok, newShop.id)
-        banks1 <- bo.upsertBankAccount(
-          tok,
-          Currency.EUR,
-          BankAccountConfig(
-            iban = NonEmptyString.unsafe("DE89370400440532013000"),
-            bic = Some(NonEmptyString.unsafe("COBADEFFXXX")),
-            accountHolder = NonEmptyString.unsafe("MP PrintShop s.r.o.")
+        shops1 <- bo.upsertPickupLocation(tok, newShop).ok
+        shops2 <- bo.deletePickupLocation(tok, newShop.id).ok
+        banks1 <- bo
+          .upsertBankAccount(
+            tok,
+            Currency.EUR,
+            BankAccountConfig(
+              iban = NonEmptyString.unsafe("DE89370400440532013000"),
+              bic = Some(NonEmptyString.unsafe("COBADEFFXXX")),
+              accountHolder = NonEmptyString.unsafe("MP PrintShop s.r.o.")
+            )
           )
-        )
+          .ok
       yield {
         assert(promos1.size == promos0.size + 1)
         assert(!toggled.isActive)
@@ -299,11 +324,11 @@ class BackofficeFacadeSpec extends Test[Any]:
     "Customer multi-contacts & audit trail, Promo createdAt/lifecycle, Order priority/deadline/payment/line-edit, and Artwork review" in {
       for
         bo      <- Env.get[BackofficeFacade]
-        mgrAuth <- bo.loginStaff(managerEmail, staffPass)
+        mgrAuth <- bo.loginStaff(managerEmail, staffPass).ok
         tok = mgrAuth.session.token
 
         // 1. Business customer profile edit with multiple contacts records employee audit entry
-        pspBefore <- bo.getCustomerDetail(tok, SampleCustomers.printShopProId)
+        pspBefore <- bo.getCustomerDetail(tok, SampleCustomers.printShopProId).ok
         extraC = ContactPerson(
           NonEmptyString.unsafe("Eva"),
           NonEmptyString.unsafe("Nováková"),
@@ -312,32 +337,36 @@ class BackofficeFacadeSpec extends Test[Any]:
           Some(NonEmptyString.unsafe("Billing Lead"))
         )
         psp = pspBefore.customer
-        edited <- bo.updateCustomerProfile(
-          tok,
-          UpdateCustomerProfileCmd(
-            id = psp.id,
-            company = psp.company,
-            contact = psp.contact,
-            billingAddress = psp.billingAddress,
-            tags = psp.tags,
-            additionalContacts = Some(psp.additionalContacts :+ extraC)
+        edited <- bo
+          .updateCustomerProfile(
+            tok,
+            UpdateCustomerProfileCmd(
+              id = psp.id,
+              company = psp.company,
+              contact = psp.contact,
+              billingAddress = psp.billingAddress,
+              tags = psp.tags,
+              additionalContacts = Some(psp.additionalContacts :+ extraC)
+            )
           )
-        )
+          .ok
         // Individual customer rejects additional contacts
-        indivCust <- bo.registerCustomer(
-          tok,
-          RegisterCustomerCmd(
-            id = CustomerId.unsafe("cust-indiv-test"),
-            segment = CustomerSegment.Individual,
-            company = None,
-            contact = ContactPerson(
-              NonEmptyString.unsafe("Anna"),
-              NonEmptyString.unsafe("Svobodová"),
-              EmailAddress.unsafe("anna.indiv@example.cz")
-            ),
-            billingAddress = psp.billingAddress
+        indivCust <- bo
+          .registerCustomer(
+            tok,
+            RegisterCustomerCmd(
+              id = CustomerId.unsafe("cust-indiv-test"),
+              segment = CustomerSegment.Individual,
+              company = None,
+              contact = ContactPerson(
+                NonEmptyString.unsafe("Anna"),
+                NonEmptyString.unsafe("Svobodová"),
+                EmailAddress.unsafe("anna.indiv@example.cz")
+              ),
+              billingAddress = psp.billingAddress
+            )
           )
-        )
+          .ok
         indivBad <- bo
           .updateCustomerProfile(
             tok,
@@ -361,40 +390,46 @@ class BackofficeFacadeSpec extends Test[Any]:
           constraints = PromoConstraints(validUntil = Some(now.plusSeconds(86400L * 30))),
           isActive = true
         )
-        _      <- bo.savePromoCode(tok, freshPromo)
-        promos <- bo.listPromoCodes(tok)
+        _      <- bo.savePromoCode(tok, freshPromo).ok
+        promos <- bo.listPromoCodes(tok).ok
         statuses = promos.map(_.lifecycleStatus(now)).toSet
 
         // 3. Order priority, deadline, decoupled payment toggle, line editing & artwork reject
-        ord2 <- bo.getOrder(tok, OrderId.unsafe("ord-seed-0902"))
+        ord2 <- bo.getOrder(tok, OrderId.unsafe("ord-seed-0902")).ok
         // Mark payment Confirmed without changing stage, then toggle back to Pending
-        paidOrd <- bo.markOrderPaymentStatus(
-          tok,
-          ord2.id,
-          PaymentStatus.Confirmed,
-          Some(NonEmptyString.unsafe("Manual bank match"))
-        )
-        unpaidOrd <- bo.markOrderPaymentStatus(
-          tok,
-          ord2.id,
-          PaymentStatus.Pending,
-          Some(NonEmptyString.unsafe("Reverted"))
-        )
+        paidOrd <- bo
+          .markOrderPaymentStatus(
+            tok,
+            ord2.id,
+            PaymentStatus.Confirmed,
+            Some(NonEmptyString.unsafe("Manual bank match"))
+          )
+          .ok
+        unpaidOrd <- bo
+          .markOrderPaymentStatus(
+            tok,
+            ord2.id,
+            PaymentStatus.Pending,
+            Some(NonEmptyString.unsafe("Reverted"))
+          )
+          .ok
         // Edit line quantity, speed, and specNote
         line0 = ord2.lines.head
-        editedOrd <- bo.editOrderLine(
-          tok,
-          EditOrderLineCmd(
-            orderId = ord2.id,
-            lineId = line0.lineId,
-            copies = Some(Quantity.unsafe(2)),
-            speed = Some(ManufacturingSpeed.Economy),
-            specNote = Some(Some("Use Pantone 286C match"))
+        editedOrd <- bo
+          .editOrderLine(
+            tok,
+            EditOrderLineCmd(
+              orderId = ord2.id,
+              lineId = line0.lineId,
+              copies = Some(Quantity.unsafe(2)),
+              speed = Some(ManufacturingSpeed.Economy),
+              specNote = Some(Some("Use Pantone 286C match"))
+            )
           )
-        )
+          .ok
         // Artwork list & reject
-        arts     <- bo.listOrderArtwork(tok, OrderId.unsafe("ord-seed-0901"))
-        rejected <- bo.rejectArtwork(tok, arts.head.id, NonEmptyString.unsafe("Corrupted PDF"))
+        arts     <- bo.listOrderArtwork(tok, OrderId.unsafe("ord-seed-0901")).ok
+        rejected <- bo.rejectArtwork(tok, arts.head.id, NonEmptyString.unsafe("Corrupted PDF")).ok
       yield {
         assert(edited.additionalContacts.exists(_.email.value == "eva@printshoppro.cz"))
         assert(edited.auditLog.exists { e =>
@@ -425,7 +460,9 @@ class BackofficeFacadeSpec extends Test[Any]:
     "Customer self-service address editing, payment instructions re-view, and artwork re-upload" in {
       for
         sf   <- Env.get[StorefrontFacade]
-        auth <- sf.startSession.map(g => sf.loginWithPassword(g.token, customerEmail, customerPass)).map(_.session)
+        auth <- sf.startSession
+          .flatMap(g => sf.loginWithPassword(g.token, customerEmail, customerPass).ok)
+          .map(_.session)
         tok   = auth.session.token
         cust0 = auth.customer.get
 
@@ -443,22 +480,22 @@ class BackofficeFacadeSpec extends Test[Any]:
           NonEmptyString.unsafe("60200"),
           NonEmptyString.unsafe("CZ")
         )
-        updated <- sf.updateMyAddresses(tok, newBill, List(deliv1, deliv2), Some(1))
+        updated <- sf.updateMyAddresses(tok, newBill, List(deliv1, deliv2), Some(1)).ok
 
         // 2. View payment instructions for unpaid order ord-seed-0902
-        orders <- sf.listMyOrders(tok)
+        orders <- sf.listMyOrders(tok).ok
         ord2 = orders.find(_.id == OrderId.unsafe("ord-seed-0902")).get
-        instr <- sf.getOrderPaymentInstructions(tok, OrderAccess.Mine(ord2.id))
+        instr <- sf.getOrderPaymentInstructions(tok, OrderAccess.Mine(ord2.id)).ok
         instrOk = instr match
           case PaymentInstructions.InvoiceScheduled(due, ref)            => due > 0 && ref.value.nonEmpty
           case PaymentInstructions.BankTransferQR(_, _, _, _, amt, _, _) => amt == ord2.totals.grandTotalGross
           case PaymentInstructions.CardPending(_, msg)                   => msg.nonEmpty
 
         // 3. List order artworks and re-upload corrected revision for ChangesRequested artwork
-        arts0 <- sf.listOrderArtworks(tok, OrderAccess.Mine(ord2.id))
+        arts0 <- sf.listOrderArtworks(tok, OrderAccess.Mine(ord2.id)).ok
         art0 = arts0.head
-        upload <- UploadFixtures.pdfPayload(sf, tok, "printshoppro-a5-flyers-cmyk-v2.pdf", pageCount = None)
-        art1   <- sf.reuploadOrderArtwork(tok, OrderAccess.Mine(ord2.id), art0.id, upload)
+        upload <- UploadFixtures.pdfPayload(sf, tok, "printshoppro-a5-flyers-cmyk-v2.pdf", pageCount = None).ok
+        art1   <- sf.reuploadOrderArtwork(tok, OrderAccess.Mine(ord2.id), art0.id, upload).ok
       yield {
         assert(updated.billingAddress.street.value == "Na Příkopě 22")
         assert(updated.shippingAddresses.size == 2)
@@ -475,60 +512,67 @@ class BackofficeFacadeSpec extends Test[Any]:
     "Staff artwork management: upload revision, upload missing order-line artwork, rerun preflight, and customer detail artworks tab data" in {
       for
         bo   <- Env.get[BackofficeFacade]
-        auth <- bo.loginStaff(adminEmail, staffPass)
+        auth <- bo.loginStaff(adminEmail, staffPass).ok
         tok = auth.session.token
 
         // 1. Seeded customer Print Shop Pro has aggregated artworks across their seeded orders with URLs & createdAt
-        custDet <- bo.getCustomerDetail(tok, SampleCustomers.printShopProId)
+        custDet <- bo.getCustomerDetail(tok, SampleCustomers.printShopProId).ok
         ord2Id = OrderId.unsafe("ord-seed-0902")
-        arts0 <- bo.listOrderArtwork(tok, ord2Id)
+        arts0 <- bo.listOrderArtwork(tok, ord2Id).ok
         art0 = arts0.head
 
         // 2. Staff uploads a prepress-fixed revision onto existing artwork -> increments revision & passes preflight
-        fixedPdf <- UploadFixtures.stageStaff(bo, tok, fileName = "prepress-fixed-v3.pdf")
-        fixedSvg <- UploadFixtures.stageStaff(bo, tok, UploadFixtures.svgPreview, UploadPurpose.Preview, "preview.svg")
-        fixedRev <- bo.uploadStaffArtworkRevision(
-          token = tok,
-          orderId = ord2Id,
-          artworkId = art0.id,
-          payload = StaffArtworkUploadPayload(
-            file = FileUpload(fixedPdf, Some(fixedSvg)),
-            resolutionDpi = 300,
-            bleedMm = 3,
-            colorSpace = ColorSpace.CMYK,
-            pageCount = Some(art0.latestRevision.extractedSpecs.pageCount),
-            fontsEmbedded = true
+        fixedPdf <- UploadFixtures.stageStaff(bo, tok, fileName = "prepress-fixed-v3.pdf").ok
+        fixedSvg <- UploadFixtures
+          .stageStaff(bo, tok, UploadFixtures.svgPreview, UploadPurpose.Preview, "preview.svg")
+          .ok
+        fixedRev <- bo
+          .uploadStaffArtworkRevision(
+            token = tok,
+            orderId = ord2Id,
+            artworkId = art0.id,
+            payload = StaffArtworkUploadPayload(
+              file = FileUpload(fixedPdf, Some(fixedSvg)),
+              resolutionDpi = 300,
+              bleedMm = 3,
+              colorSpace = ColorSpace.CMYK,
+              pageCount = Some(art0.latestRevision.extractedSpecs.pageCount),
+              fontsEmbedded = true
+            )
           )
-        )
+          .ok
 
         // 3. Re-run preflight creates a fresh re-evaluated revision cleanly
-        rerun <- bo.rerunArtworkPreflight(tok, ord2Id, art0.id)
+        rerun <- bo.rerunArtworkPreflight(tok, ord2Id, art0.id).ok
 
         // 4. Staff uploads a new artwork directly onto an order line component
-        coverPdf <- UploadFixtures.stageStaff(bo, tok, fileName = "cover-spot-uv.pdf")
-        added    <- bo.uploadStaffOrderLineArtwork(
-          token = tok,
-          orderId = ord2Id,
-          lineIndex = 0,
-          componentKey = ComponentKey.Cover,
-          payload = StaffArtworkUploadPayload(FileUpload(coverPdf), pageCount = Some(2))
-        )
+        coverPdf <- UploadFixtures.stageStaff(bo, tok, fileName = "cover-spot-uv.pdf").ok
+        added    <- bo
+          .uploadStaffOrderLineArtwork(
+            token = tok,
+            orderId = ord2Id,
+            lineIndex = 0,
+            componentKey = ComponentKey.Cover,
+            payload = StaffArtworkUploadPayload(FileUpload(coverPdf), pageCount = Some(2))
+          )
+          .ok
 
         // 5. A staff member's uploads are their own: another staff member cannot claim them
-        other   <- bo.loginStaff(SampleIdentity.prepressEmployeePrincipal.email, staffPass)
-        foreign <- UploadFixtures.stageStaff(bo, other.session.token)
+        other   <- bo.loginStaff(SampleIdentity.prepressEmployeePrincipal.email, staffPass).ok
+        foreign <- UploadFixtures.stageStaff(bo, other.session.token).ok
         stolen  <- bo
           .uploadStaffArtworkRevision(tok, ord2Id, art0.id, StaffArtworkUploadPayload(FileUpload(foreign)))
           .either
 
         // 6. The seeded demo files are real bytes in the blob store
         blobs  <- Env.get[BlobStorage]
-        seeded <- Kyo.foreach(custDet.artworks.flatMap(_.artwork.latestRevision.file.storedFiles))(f =>
-          blobs.stat(f.key).map(f -> _)
-        )
+        seeded <- (custDet.artworks
+          .flatMap(_.artwork.latestRevision.file.storedFiles))
+          .traverse(f => blobs.stat(f.key).map(f -> _))
+          .ok
 
         // 7. Customer detail artworks list now includes the newly uploaded cover artwork
-        custDet2 <- bo.getCustomerDetail(tok, SampleCustomers.printShopProId)
+        custDet2 <- bo.getCustomerDetail(tok, SampleCustomers.printShopProId).ok
       yield {
         assert(custDet.artworks.nonEmpty)
         assert(custDet.artworks.forall(_.orderNumber.value.nonEmpty))

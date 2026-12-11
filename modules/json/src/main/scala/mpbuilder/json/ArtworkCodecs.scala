@@ -1,31 +1,35 @@
 package mpbuilder.json
 
-import kyo.*
+import io.circe.*
+import io.circe.derivation.ConfiguredCodec
 import mpbuilder.artwork.*
 import mpbuilder.json.JsonSupport.*
 import mpbuilder.shared.*
 import mpbuilder.json.SharedCodecs.given
 import mpbuilder.json.JsonSupport.given
 
-/** Schemas for the public `artwork` model. */
+/** Codecs for the public `artwork` model. */
 object ArtworkCodecs:
-  given Schema[ArtworkOwner]          = Schema.derived
-  given Schema[ColorSpace]            = Schema.derived
-  given Schema[UploadId]              = stringOpaque("UploadId")(UploadId(_))(_.value)
-  given Schema[UploadOwner]           = Schema.derived
-  given Schema[UploadPurpose]         = Schema.derived
-  given Schema[PartNumber]            = intOpaque("PartNumber")(PartNumber(_))(_.value)
-  given Schema[UploadTarget]          = Schema.derived
-  given Schema[UploadTicket]          = Schema.derived
-  given Schema[ReceivedUpload]        = Schema.derived
-  given Schema[FileUpload]            = Schema.derived
-  given Schema[StoredFile]            = Schema.derived
-  given Schema[AssetFileMetadata]     = Schema.derived
-  given Schema[ExtractedFileSpecs]    = Schema.derived
-  given Schema[PreflightRequirement]  = Schema.derived
-  given Schema[PreflightReport]       = Schema.derived
-  given Schema[ArtworkStatus]         = Schema.derived
-  given Schema[ArtworkSource]         = Schema.derived
-  given Schema[ArtworkRevision]       = Schema.derived
-  given Schema[ArtworkSubmissionView] = Schema.derived
-  given Schema[ArtworkError]          = Schema.derived
+  given Codec[ArtworkOwner]          = ConfiguredCodec.derived
+  given Codec[ColorSpace]            = ConfiguredCodec.derived
+  given Codec[UploadId]              = stringOpaque("UploadId")(UploadId(_))(_.value)
+  given Codec[UploadOwner]           = ConfiguredCodec.derived
+  given Codec[UploadPurpose]         = ConfiguredCodec.derived
+  given Codec[PartNumber]            = intOpaque("PartNumber")(PartNumber(_))(_.value)
+  given Codec[UploadTarget]          = ConfiguredCodec.derived
+  given Codec[UploadTicket]          = ConfiguredCodec.derived
+  given Codec[ReceivedUpload]        = ConfiguredCodec.derived
+  given Codec[FileUpload]            = ConfiguredCodec.derived
+  given Codec[StoredFile]            = ConfiguredCodec.derived
+  given Codec[AssetFileMetadata]     = ConfiguredCodec.derived
+  given Codec[ExtractedFileSpecs]    = ConfiguredCodec.derived
+  given Codec[PreflightRequirement]  = ConfiguredCodec.derived
+  given Codec[PreflightCheckKind]    = ConfiguredCodec.derived
+  given Codec[CheckOutcome]          = ConfiguredCodec.derived
+  given Codec[PreflightCheckResult]  = ConfiguredCodec.derived
+  given Codec[PreflightReport]       = ConfiguredCodec.derived
+  given Codec[ArtworkStatus]         = ConfiguredCodec.derived
+  given Codec[ArtworkSource]         = ConfiguredCodec.derived
+  given Codec[ArtworkRevision]       = ConfiguredCodec.derived
+  given Codec[ArtworkSubmissionView] = ConfiguredCodec.derived
+  given Codec[ArtworkError]          = ConfiguredCodec.derived

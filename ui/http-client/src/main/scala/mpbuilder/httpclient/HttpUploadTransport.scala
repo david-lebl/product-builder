@@ -1,12 +1,13 @@
 package mpbuilder.httpclient
 
-import kyo.*
+import kyo.{ByteSize as _, *}
 import mpbuilder.api.{BeginUploadRequest, UploadInstruction, UploadReceipt}
 import mpbuilder.api.ApiKernelCodecs.given
 import mpbuilder.artwork.*
 import mpbuilder.identity.SessionToken
 import mpbuilder.json.JsonSupport
-import mpbuilder.shared.*
+import mpbuilder.shared.{Log as _, *}
+import mpbuilder.ui.shared.Cats
 import mpbuilder.ui.shared.files.*
 
 /** The [[UploadTransport]] of one BFF over HTTP. Announces the file (`POST {uploadsPath}` with the session token),
@@ -47,7 +48,7 @@ final class HttpUploadTransport[E](
       Frame
   ): UploadInstruction < (Async & Abort[UploadIssue]) =
     val request = BeginUploadRequest(purpose, file.uploadName, file.size)
-    Abort.run[E](api.call[UploadInstruction]("POST", uploadsPath, Some(token), api.json(request))).map {
+    Abort.run[E](Cats.get(api.call[UploadInstruction]("POST", uploadsPath, Some(token), api.json(request)))).map {
       case Result.Success(instruction) => instruction
       case Result.Failure(error)       => Abort.fail(issueOf(error))
       case Result.Panic(e) => Log.warn(s"Announcing an upload failed: $e").andThen(Abort.fail(UploadIssue.Failed))

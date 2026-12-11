@@ -1,46 +1,64 @@
 package mpbuilder.json
 
-import kyo.*
+import io.circe.*
+import io.circe.derivation.ConfiguredCodec
 import mpbuilder.json.JsonSupport.*
 import mpbuilder.shared.*
 import mpbuilder.json.SharedCodecs.given
 import mpbuilder.json.JsonSupport.given
 import mpbuilder.ordering.*
 
-/** Schemas for the public `ordering` model (cart, checkout, orders, delivery settings). */
+/** Codecs for the public `ordering` model (cart, checkout, orders, delivery settings). */
 object OrderingCodecs:
-  given Schema[OrderLineId]      = stringOpaque("OrderLineId")(OrderLineId(_))(_.value)
-  given Schema[OrderNumber]      = stringOpaque("OrderNumber")(OrderNumber(_))(_.value)
-  given Schema[OrderAccessKey]   = stringOpaque("OrderAccessKey")(OrderAccessKey(_))(_.value)
-  given Schema[DeliveryOptionId] = stringOpaque("DeliveryOptionId")(DeliveryOptionId(_))(_.value)
+  given Codec[OrderLineId]      = stringOpaque("OrderLineId")(OrderLineId(_))(_.value)
+  given Codec[OrderNumber]      = stringOpaque("OrderNumber")(OrderNumber(_))(_.value)
+  given Codec[OrderAccessKey]   = stringOpaque("OrderAccessKey")(OrderAccessKey(_))(_.value)
+  given Codec[DeliveryOptionId] = stringOpaque("DeliveryOptionId")(DeliveryOptionId(_))(_.value)
 
-  given Schema[ProductSnapshot]       = Schema.derived
-  given Schema[LinePriceSnapshot]     = Schema.derived
-  given Schema[AppliedPromoSnapshot]  = Schema.derived
-  given Schema[ShopPickupLocation]    = Schema.derived
-  given Schema[CourierServiceOption]  = Schema.derived
-  given Schema[BankAccountConfig]     = Schema.derived
-  given Schema[DeliveryOptionChoice]  = Schema.derived
-  given Schema[DeliveryOptionQuote]   = Schema.derived
-  given Schema[PaymentOption]         = Schema.derived
-  given Schema[PaymentInstructions]   = Schema.derived
-  given Schema[CartLine]              = Schema.derived
-  given Schema[CartView]              = Schema.derived
-  given Schema[OrderCustomerSnapshot] = Schema.derived
-  given Schema[DeliverySelection]     = Schema.derived
-  given Schema[PaymentMethod]         = Schema.derived
-  given Schema[PaymentStatus]         = Schema.derived
-  given Schema[PaymentRecord]         = Schema.derived
-  given Schema[OrderStatus]           = Schema.derived
-  given Schema[OrderStatusKind]       = Schema.derived
-  given Schema[OrderActor]            = Schema.derived
-  given Schema[OrderStatusEvent]      = Schema.derived
-  given Schema[OrderInternalNote]     = Schema.derived
-  given Schema[OrderFilter]           = Schema.derived
-  given Schema[OrderPriority]         = Schema.derived
-  given Schema[OrderLine]             = Schema.derived
-  given Schema[OrderTotals]           = Schema.derived
-  given Schema[OrderView]             = Schema.derived
-  given Schema[PlaceOrderCmd]         = Schema.derived
-  given Schema[EditOrderLineCmd]      = Schema.derived
-  given Schema[OrderError]            = Schema.derived
+  given sideInkProcessCodec: Codec[SideInkSnapshot.Process]       = ConfiguredCodec.derived
+  given sideInkSpecialInkCodec: Codec[SideInkSnapshot.SpecialInk] = ConfiguredCodec.derived
+  given finishSideCodec: Codec[FinishSnapshot.Side]               = ConfiguredCodec.derived
+  given finishFoilColorCodec: Codec[FinishSnapshot.FoilColor]     = ConfiguredCodec.derived
+  given finishParamsCodec: Codec[FinishSnapshot.Params]           = ConfiguredCodec.derived
+  given Codec[SideInkSnapshot]                                    = ConfiguredCodec.derived
+  given Codec[InkSnapshot]                                        = ConfiguredCodec.derived
+  given Codec[FinishSnapshot]                                     = ConfiguredCodec.derived
+  given Codec[ComponentSnapshot]                                  = ConfiguredCodec.derived
+  // Named: these nested types share simple names with catalog types (`Orientation`, `FoldType`, …).
+  given snapshotDimensionsCodec: Codec[ProductSpecSnapshot.Dimensions]         = ConfiguredCodec.derived
+  given snapshotOrientationCodec: Codec[ProductSpecSnapshot.Orientation]       = ConfiguredCodec.derived
+  given snapshotFoldTypeCodec: Codec[ProductSpecSnapshot.FoldType]             = ConfiguredCodec.derived
+  given snapshotBindingMethodCodec: Codec[ProductSpecSnapshot.BindingMethod]   = ConfiguredCodec.derived
+  given snapshotBindingCodec: Codec[ProductSpecSnapshot.Binding]               = ConfiguredCodec.derived
+  given snapshotDeliveryFormatCodec: Codec[ProductSpecSnapshot.DeliveryFormat] = ConfiguredCodec.derived
+  given Codec[ProductSpecSnapshot]                                             = ConfiguredCodec.derived
+  given Codec[ProductSnapshot]                                                 = ConfiguredCodec.derived
+  given Codec[LinePriceSnapshot]                                               = ConfiguredCodec.derived
+  given Codec[AppliedPromoSnapshot]                                            = ConfiguredCodec.derived
+  given Codec[ShopPickupLocation]                                              = ConfiguredCodec.derived
+  given Codec[CourierServiceOption]                                            = ConfiguredCodec.derived
+  given Codec[BankAccountConfig]                                               = ConfiguredCodec.derived
+  given Codec[DeliveryOptionChoice]                                            = ConfiguredCodec.derived
+  given Codec[DeliveryOptionQuote]                                             = ConfiguredCodec.derived
+  given Codec[PaymentOption]                                                   = ConfiguredCodec.derived
+  given Codec[PaymentInstructions]                                             = ConfiguredCodec.derived
+  given Codec[CartLine]                                                        = ConfiguredCodec.derived
+  given Codec[CartView]                                                        = ConfiguredCodec.derived
+  given Codec[OrderCustomerSnapshot]                                           = ConfiguredCodec.derived
+  given Codec[DeliverySelection]                                               = ConfiguredCodec.derived
+  given Codec[PaymentMethod]                                                   = ConfiguredCodec.derived
+  given Codec[PaymentStatus]                                                   = ConfiguredCodec.derived
+  given Codec[PaymentRecord]                                                   = ConfiguredCodec.derived
+  given Codec[OrderStatus]                                                     = ConfiguredCodec.derived
+  given Codec[OrderStatusKind]                                                 = ConfiguredCodec.derived
+  given Codec[OrderActor]                                                      = ConfiguredCodec.derived
+  given Codec[OrderStatusEvent]                                                = ConfiguredCodec.derived
+  given Codec[OrderInternalNote]                                               = ConfiguredCodec.derived
+  given Codec[OrderFilter]                                                     = ConfiguredCodec.derived
+  given Codec[OrderPriority]                                                   = ConfiguredCodec.derived
+  given Codec[OrderLine]                                                       = ConfiguredCodec.derived
+  given Codec[OrderTotals]                                                     = ConfiguredCodec.derived
+  given Codec[OrderView]                                                       = ConfiguredCodec.derived
+  given Codec[PlaceOrderCmd]                                                   = ConfiguredCodec.derived
+  given Codec[EditOrderLineCmd]                                                = ConfiguredCodec.derived
+  given Codec[OrderError]                                                      = ConfiguredCodec.derived

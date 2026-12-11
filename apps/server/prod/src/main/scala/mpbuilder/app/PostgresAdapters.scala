@@ -1,6 +1,9 @@
 package mpbuilder.app
 
-import kyo.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
 import mpbuilder.artwork.{ArtworkService, ArtworkStoragePolicy}
 import mpbuilder.artwork.db.ArtworkDb
 import mpbuilder.catalog.CatalogService
@@ -30,34 +33,34 @@ import mpbuilder.wiring.ContextAdapters
   */
 final class PostgresAdapters(db: Database) extends ContextAdapters:
 
-  override def ids: IdSequence < Async = new PostgresIdSequence(db)
+  override def ids: IO[IdSequence] = IO.pure(new PostgresIdSequence(db))
 
-  override def catalog: CatalogService < Async = CatalogDb.service(db)
+  override def catalog: IO[CatalogService] = CatalogDb.service(db)
 
-  override def pricing(bus: EventBus, capacity: => DynamicPricingContext < Async): PricingService < Async =
+  override def pricing(bus: EventBus, capacity: => IO[DynamicPricingContext]): IO[PricingService] =
     PricingDb.service(db, bus, capacity)
 
-  override def customers(bus: EventBus): CustomerService < Async = CustomersDb.service(db, bus)
+  override def customers(bus: EventBus): IO[CustomerService] = IO.pure(CustomersDb.service(db, bus))
 
   override def identity(
       customers: CustomerService,
       bus: EventBus,
       otpDelivery: NotificationOtpDelivery
-  ): IdentityService < Async =
-    IdentityWiring.postgres(db, customers, bus, otpDelivery)
+  ): IO[IdentityService] =
+    IO.pure(IdentityWiring.postgres(db, customers, bus, otpDelivery))
 
   // Bytes travel through the API (no store-issued presigned uploads yet).
-  override def artwork(bus: EventBus, blobs: BlobStorage, policy: ArtworkStoragePolicy): ArtworkService < Async =
-    ArtworkDb.service(db, bus, blobs, policy, directUploads = None)
+  override def artwork(bus: EventBus, blobs: BlobStorage, policy: ArtworkStoragePolicy): IO[ArtworkService] =
+    IO.pure(ArtworkDb.service(db, bus, blobs, policy, directUploads = None))
 
-  override def ordering(bus: EventBus): OrderingServices < Async = OrderingDb.services(db, bus)
+  override def ordering(bus: EventBus): IO[OrderingServices] = IO.pure(OrderingDb.services(db, bus))
 
-  override def manufacturing(bus: EventBus): ManufacturingService < Async =
+  override def manufacturing(bus: EventBus): IO[ManufacturingService] =
     ManufacturingMemory.service(bus, policies = SampleSpeedPolicies.all)
 
-  override def design(bus: EventBus, blobs: BlobStorage, renderer: PdfRenderer): DesignServices < Async =
-    DesignDb.services(db, blobs, Some(bus), renderer)
+  override def design(bus: EventBus, blobs: BlobStorage, renderer: PdfRenderer): IO[DesignServices] =
+    IO.pure(DesignDb.services(db, blobs, Some(bus), renderer))
 
-  override def notifications(renderer: NotificationRenderer, sender: NotificationSender): NotificationService < Async =
-    NotificationsDb.service(db, renderer, sender)
+  override def notifications(renderer: NotificationRenderer, sender: NotificationSender): IO[NotificationService] =
+    IO.pure(NotificationsDb.service(db, renderer, sender))
 end PostgresAdapters

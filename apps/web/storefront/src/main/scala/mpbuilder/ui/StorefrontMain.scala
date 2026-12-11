@@ -1,6 +1,7 @@
 package mpbuilder.ui
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
 import mpbuilder.httpclient.{ApiBase, HttpClients}
 import mpbuilder.ui.browser.PickedFileRegistry
 import mpbuilder.ui.storefront.{StorefrontBoot, StorefrontPorts}

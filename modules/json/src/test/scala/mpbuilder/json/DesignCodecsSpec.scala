@@ -1,13 +1,16 @@
 package mpbuilder.json
 
-import kyo.*
-import kyo.test.*
+import io.circe.Codec
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
+import mpbuilder.testkit.*
 import mpbuilder.design.*
 import mpbuilder.json.DesignCodecs.given
 import mpbuilder.json.JsonSupport.*
 import mpbuilder.shared.*
 
-class DesignCodecsSpec extends Test[Any]:
+class DesignCodecsSpec extends CESpec:
 
   "DesignCodecs" - {
     "every template document round-trips losslessly" in {
@@ -49,8 +52,8 @@ class DesignCodecsSpec extends Test[Any]:
 
     "production profiles and outputs round-trip losslessly" in {
       ProductionProfiles.all.foreach { profile =>
-        val json = Json.encode(profile)
-        assert(Json.decode[ProductionProfile](json).toEither == Right(profile), profile.id.value)
+        val json = toJson(profile)
+        assert(fromJson[ProductionProfile](json) == Right(profile), profile.id.value)
       }
       val now = java.time.Instant.parse("2026-12-08T12:00:00Z")
       val out = ProductionOutput(
@@ -79,7 +82,7 @@ class DesignCodecsSpec extends Test[Any]:
         createdAt = now,
         completedAt = Some(now)
       )
-      assert(Json.decode[ProductionOutput](Json.encode(out)).toEither == Right(out))
+      assert(fromJson[ProductionOutput](toJson(out)) == Right(out))
     }
 
     "missing defaulted fields decode (forward-compatible documents)" in {

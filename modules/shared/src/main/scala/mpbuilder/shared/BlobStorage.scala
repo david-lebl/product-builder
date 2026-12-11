@@ -1,8 +1,12 @@
 package mpbuilder.shared
 
-import kyo.*
+import cats.data.EitherT
+import cats.effect.{IO, Ref}
+import cats.syntax.all.*
+import fs2.{Chunk, Stream}
 
 import java.time.Instant
+import scala.util.control.NoStackTrace
 
 // ── Blob value types ─────────────────────────────────────────────────────────
 
@@ -55,16 +59,24 @@ object MediaType:
 
   given CanEqual[MediaType, MediaType] = CanEqual.derived
 
-/** What a store knows about one object (`size` is Kyo's non-negative [[ByteSize]]). Checksums are not a storage concern: they are computed while ingesting
+/** What a store knows about one object (`size` is a non-negative [[ByteSize]]). Checksums are not a storage concern: they are computed while ingesting
   * ([[ContentIngest]]) and kept by the owning context.
   */
 final case class BlobInfo(key: BlobKey, contentType: MediaType, size: ByteSize)
 
-/** Bytes as they travel between HTTP, the ingest pipeline and the stores. */
-type ByteStream = Stream[Span[Byte], Async & Abort[BlobError]]
+/** Bytes as they travel between HTTP, the ingest pipeline and the stores.
+  *
+  * fs2 streams fail with `Throwable`s only, so a [[BlobError]] raised inside a stream (e.g. [[ContentIngest]]
+  * rejecting it mid-transfer) travels as a [[BlobStreamError]]; sinks turn it back into a typed failure with
+  * [[BlobStorage.attempt]].
+  */
+type ByteStream = Stream[IO, Byte]
+
+/** A [[BlobError]] carried through a [[ByteStream]]'s error channel. */
+final case class BlobStreamError(error: BlobError) extends RuntimeException(error.message) with NoStackTrace
 
 /** A stored object opened for reading. `body` opens the object lazily when run and releases it when it completes,
-  * fails or is interrupted (no enclosing `Scope` needed, so it can be handed to an HTTP response as is).
+  * fails or is interrupted (no enclosing resource scope needed, so it can be handed to an HTTP response as is).
   */
 final case class BlobContent(info: BlobInfo, body: ByteStream)
 
@@ -106,7 +118,7 @@ enum BlobError derives CanEqual:
   * whole object in memory.
   *
   * Adapters:
-  *   - [[BlobStorage.inMemory]] — cross-platform `AtomicRef`-backed store (static browser demo & tests)
+  *   - [[BlobStorage.inMemory]] — cross-platform `Ref`-backed store (static browser demo & tests)
   *   - `mpbuilder.platform.blob.LocalFileBlobStorage` — JVM local filesystem (default)
   *   - `mpbuilder.platform.blob.GcsBlobStorage` — Google Cloud Storage (`BLOB_STORAGE=gcs`)
   */
@@ -116,22 +128,22 @@ trait BlobStorage:
     * completed; when it fails or is interrupted (e.g. [[ContentIngest]] rejects it mid-stream, or the client
     * disconnects) nothing is left behind and the stream's error is propagated unchanged.
     */
-  def put(key: BlobKey, contentType: MediaType, body: ByteStream)(using Frame): BlobInfo < (Async & Abort[BlobError])
+  def put(key: BlobKey, contentType: MediaType, body: ByteStream): EitherT[IO, BlobError, BlobInfo]
 
-  def stat(key: BlobKey)(using Frame): Option[BlobInfo] < (Async & Abort[BlobError])
+  def stat(key: BlobKey): EitherT[IO, BlobError, Option[BlobInfo]]
 
-  def open(key: BlobKey)(using Frame): Option[BlobContent] < (Async & Abort[BlobError])
+  def open(key: BlobKey): EitherT[IO, BlobError, Option[BlobContent]]
 
   /** Server-side copy (no bytes through the caller), keeping the content type. `NotFound` when `from` is missing. */
-  def copy(from: BlobKey, to: BlobKey)(using Frame): BlobInfo < (Async & Abort[BlobError])
+  def copy(from: BlobKey, to: BlobKey): EitherT[IO, BlobError, BlobInfo]
 
   /** Moves `from` to `to`, (re)typing it as `contentType` — how staged, untyped uploads are promoted once their
     * content was verified. `NotFound` when `from` is missing.
     */
-  def move(from: BlobKey, to: BlobKey, contentType: MediaType)(using Frame): BlobInfo < (Async & Abort[BlobError])
+  def move(from: BlobKey, to: BlobKey, contentType: MediaType): EitherT[IO, BlobError, BlobInfo]
 
   /** Idempotent: deleting a missing object succeeds. */
-  def delete(key: BlobKey)(using Frame): Unit < (Async & Abort[BlobError])
+  def delete(key: BlobKey): EitherT[IO, BlobError, Unit]
 
 /** How a client sends bytes straight to a store, bypassing the API server. */
 enum TransferMethod(val verb: String) derives CanEqual:
@@ -158,65 +170,64 @@ trait DirectUploads:
     * V4-signed URL bound to `x-goog-if-generation-match: 0`; S3: `If-None-Match: *`). Together with the move to a
     * client-unreachable key before verification, that guarantees the verified bytes are the promoted bytes.
     */
-  def presignUpload(key: BlobKey, size: ByteSize, expiresAt: Instant)(using
-      Frame
-  ): PresignedRequest < (Async & Abort[BlobError])
+  def presignUpload(key: BlobKey, size: ByteSize, expiresAt: Instant): EitherT[IO, BlobError, PresignedRequest]
 
 object BlobStorage:
 
   /** Cross-platform in-memory adapter (static demo & tests). */
-  def inMemory(using Frame): InMemoryBlobStorage < Sync =
-    AtomicRef.init(Map.empty[BlobKey, InMemoryBlobStorage.Entry]).map(new InMemoryBlobStorage(_))
+  def inMemory: IO[InMemoryBlobStorage] =
+    IO.ref(Map.empty[BlobKey, InMemoryBlobStorage.Entry]).map(new InMemoryBlobStorage(_))
 
   /** A one-chunk stream over `bytes` (seeders, tests). */
-  def streamOf(bytes: Array[Byte])(using Frame): ByteStream =
-    Stream.init(Seq(Span.from(bytes)))
+  def streamOf(bytes: Array[Byte]): ByteStream =
+    Stream.chunk(Chunk.array(bytes))
+
+  /** A stream failing with `error` (carried as a [[BlobStreamError]]). */
+  def raise(error: BlobError): Stream[IO, Nothing] = Stream.raiseError[IO](BlobStreamError(error))
+
+  /** `io` failing with `error` (carried as a [[BlobStreamError]]), for effects run inside a stream. */
+  def raiseIO[A](error: BlobError): IO[A] = IO.raiseError(BlobStreamError(error))
+
+  /** Runs `io` (typically a stream being drained), turning a [[BlobStreamError]] into a typed failure. */
+  def attempt[A](io: IO[A]): EitherT[IO, BlobError, A] =
+    EitherT(io.map(Right(_): Either[BlobError, A]).recover { case BlobStreamError(e) => Left(e) })
 
   /** Drains `body` into one array — only for small objects (tests, demo adapters). */
-  def collect(body: ByteStream)(using Frame): Array[Byte] < (Async & Abort[BlobError]) =
-    body.run.map { spans =>
-      val out = new Array[Byte](spans.foldLeft(0)(_ + _.size))
-      var pos = 0
-      spans.foreach { s =>
-        val _ = s.copyToArray(out, pos)
-        pos += s.size
-      }
-      out
-    }
+  def collect(body: ByteStream): EitherT[IO, BlobError, Array[Byte]] =
+    attempt(body.chunks.compile.toVector.map(chunks => Chunk.concat(chunks).toArray))
 
-final class InMemoryBlobStorage private[shared] (ref: AtomicRef[Map[BlobKey, InMemoryBlobStorage.Entry]])
+final class InMemoryBlobStorage private[shared] (ref: Ref[IO, Map[BlobKey, InMemoryBlobStorage.Entry]])
     extends BlobStorage:
   import InMemoryBlobStorage.Entry
 
-  override def put(key: BlobKey, contentType: MediaType, body: ByteStream)(using
-      Frame
-  ): BlobInfo < (Async & Abort[BlobError]) =
-    BlobStorage.collect(body).map { bytes =>
+  override def put(key: BlobKey, contentType: MediaType, body: ByteStream): EitherT[IO, BlobError, BlobInfo] =
+    BlobStorage.collect(body).semiflatMap { bytes =>
       val info = BlobInfo(key, contentType, ByteSize.fromBytes(bytes.length.toLong))
       ref.update(_.updated(key, Entry(info, bytes))).as(info)
     }
 
-  override def stat(key: BlobKey)(using Frame): Option[BlobInfo] < (Async & Abort[BlobError]) =
-    ref.get.map(_.get(key).map(_.info))
+  override def stat(key: BlobKey): EitherT[IO, BlobError, Option[BlobInfo]] =
+    ref.get.map(_.get(key).map(_.info)).liftE
 
-  override def open(key: BlobKey)(using Frame): Option[BlobContent] < (Async & Abort[BlobError]) =
-    ref.get.map(_.get(key).map(e => BlobContent(e.info, BlobStorage.streamOf(e.bytes))))
+  override def open(key: BlobKey): EitherT[IO, BlobError, Option[BlobContent]] =
+    ref.get.map(_.get(key).map(e => BlobContent(e.info, BlobStorage.streamOf(e.bytes)))).liftE
 
-  override def copy(from: BlobKey, to: BlobKey)(using Frame): BlobInfo < (Async & Abort[BlobError]) =
+  override def copy(from: BlobKey, to: BlobKey): EitherT[IO, BlobError, BlobInfo] =
     transfer(from, to, keepSource = true, contentType = None)
 
-  override def move(from: BlobKey, to: BlobKey, contentType: MediaType)(using
-      Frame
-  ): BlobInfo < (Async & Abort[BlobError]) =
+  override def move(from: BlobKey, to: BlobKey, contentType: MediaType): EitherT[IO, BlobError, BlobInfo] =
     transfer(from, to, keepSource = false, contentType = Some(contentType))
 
-  override def delete(key: BlobKey)(using Frame): Unit < (Async & Abort[BlobError]) =
-    ref.update(_ - key)
+  override def delete(key: BlobKey): EitherT[IO, BlobError, Unit] =
+    ref.update(_ - key).liftE
 
-  private def transfer(from: BlobKey, to: BlobKey, keepSource: Boolean, contentType: Option[MediaType])(using
-      Frame
-  ): BlobInfo < (Async & Abort[BlobError]) =
-    ref.get.map(_.get(from)).someOrFail(BlobError.NotFound(from)).map { e =>
+  private def transfer(
+      from: BlobKey,
+      to: BlobKey,
+      keepSource: Boolean,
+      contentType: Option[MediaType]
+  ): EitherT[IO, BlobError, BlobInfo] =
+    ref.get.map(_.get(from)).someOrFail(BlobError.NotFound(from)).semiflatMap { e =>
       val info = BlobInfo(to, contentType.getOrElse(e.info.contentType), e.info.size)
       ref.update(m => (if keepSource then m else m - from).updated(to, Entry(info, e.bytes))).as(info)
     }
@@ -232,10 +243,8 @@ object InMemoryBlobStorage:
   * collide across server restarts.
   */
 trait IdSequence:
-  def next(using Frame): Long < Async
+  def next: IO[Long]
 
 object IdSequence:
-  def inMemory(start: Long = 0L)(using Frame): IdSequence < Sync =
-    AtomicLong
-      .init(start)
-      .map(counter => new IdSequence { def next(using Frame): Long < Async = counter.incrementAndGet })
+  def inMemory(start: Long = 0L): IO[IdSequence] =
+    IO.ref(start).map(counter => new IdSequence { def next: IO[Long] = counter.updateAndGet(_ + 1) })

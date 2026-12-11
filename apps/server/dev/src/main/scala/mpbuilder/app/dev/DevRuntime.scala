@@ -1,7 +1,10 @@
 package mpbuilder.app
 package dev
 
-import kyo.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
 import mpbuilder.artwork.ArtworkStoragePolicy
 import mpbuilder.customers.CompanyRegistry
 import mpbuilder.customers.ares.AresCompanyRegistry
@@ -17,10 +20,10 @@ import mpbuilder.shared.*
 /** Local development runtimes (`MemoryMain` & `DevPostgresMain`). */
 object DevRuntime:
 
-  def companyRegistry(mode: CompanyRegistryMode)(using Frame): CompanyRegistry < Sync =
+  def companyRegistry(mode: CompanyRegistryMode): IO[CompanyRegistry] =
     mode match
       case CompanyRegistryMode.Ares   => CompanyRegistry.cached(AresCompanyRegistry())
-      case CompanyRegistryMode.Sample => SampleCompanyRegistry.registry
+      case CompanyRegistryMode.Sample => IO.pure(SampleCompanyRegistry.registry)
 
   def notificationSender(mail: MailConfig[DevMailMode]): NotificationSender =
     mail.notificationSender {
@@ -30,10 +33,10 @@ object DevRuntime:
     }
 
   /** Zero-DB in-memory sample showcase runtime behind HTTP. */
-  def memory(cfg: MemoryConfig)(using Frame): AppRuntime < Async =
+  def memory(cfg: MemoryConfig): IO[AppRuntime] =
     val policy = ArtworkStoragePolicy.default
     companyRegistry(cfg.companyRegistry)
-      .map { registry =>
+      .flatMap { registry =>
         SampleShowcaseRuntime.make(
           blobStorage = BlobStorage.inMemory,
           storagePolicy = policy,
@@ -52,14 +55,14 @@ object DevRuntime:
           blobs = rt.blobs,
           housekeeping = Housekeeping.standard(rt.identity, rt.artwork),
           storageLabel = "memory",
-          readiness = () => ()
+          readiness = () => Effects.unit
         )
       }
 
   /** Local PostgreSQL runtime, seeded with the full demo data set (or only catalog & pricing). */
-  def postgres(cfg: DevPostgresConfig)(using Frame): AppRuntime < (Async & Scope & Abort[DbError | BlobError]) =
+  def postgres(cfg: DevPostgresConfig): Resource[IO, AppRuntime] =
     for
-      registry <- companyRegistry(cfg.companyRegistry)
+      registry <- Resource.eval(companyRegistry(cfg.companyRegistry))
       svc      <- PostgresRuntime.init(
         dbConfig = cfg.db,
         blobs = cfg.blobs,
@@ -68,7 +71,9 @@ object DevRuntime:
         notificationSender = notificationSender(cfg.mail),
         pdfConfig = cfg.pdf
       )
-      _ <-
-        if cfg.seedDemoData then DemoSeeder.seedIfEmpty(svc.db, svc.identity, svc.blobs)
-        else PostgresRuntime.seedCatalogAndPricingIfEmpty(svc.db).unit
+      _ <- Resource.eval(
+        if cfg.seedDemoData then
+          DemoSeeder.seedIfEmpty(svc.db, svc.identity, svc.blobs).leftMap(e => BlobStreamError(e)).rethrowT
+        else PostgresRuntime.seedCatalogAndPricingIfEmpty(svc.db).void
+      )
     yield svc.toAppRuntime

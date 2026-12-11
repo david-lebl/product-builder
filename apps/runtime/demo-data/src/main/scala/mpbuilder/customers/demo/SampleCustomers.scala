@@ -3,7 +3,10 @@ package mpbuilder.customers.demo
 import mpbuilder.customers.*
 import mpbuilder.customers.core.Customer
 import mpbuilder.shared.*
-import kyo.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
 import java.time.Instant
 
 /** The 10 demo customer accounts (strictly clean account entities — commercial pricing agreements live in the

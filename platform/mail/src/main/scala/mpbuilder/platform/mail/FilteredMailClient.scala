@@ -2,7 +2,11 @@ package mpbuilder.platform
 package mail
 
 import mpbuilder.shared.EmailAddress
-import kyo.*
+import cats.data.EitherT
+import mpbuilder.shared.*
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
 
 /** Decorator around [[MailClient]] that only forwards messages whose recipient address ends with one of the configured
   * case-insensitive suffixes (e.g. `@yourcompany.cz` or `tester@gmail.com`). Non-matching messages are logged and
@@ -21,13 +25,15 @@ final class FilteredMailClient(
       suffixes.exists(lower.endsWith)
     }
 
-  override def send(message: MailMessage): Unit < (Async & Abort[MailError]) =
+  override def send(message: MailMessage): EitherT[IO, MailError, Unit] =
     if isAllowed(message.to.email) then delegate.send(message)
     else
-      Log.info(
-        s"Mail suppressed by recipient allowlist (to=${message.to.email.value}, subject=${message.subject}, " +
-          s"allowedSuffixes=${suffixes.mkString(",")})"
-      )
+      Log
+        .info(
+          s"Mail suppressed by recipient allowlist (to=${message.to.email.value}, subject=${message.subject}, " +
+            s"allowedSuffixes=${suffixes.mkString(",")})"
+        )
+        .liftE
 
 object FilteredMailClient:
 

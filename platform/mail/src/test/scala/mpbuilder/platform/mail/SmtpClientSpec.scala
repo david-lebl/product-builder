@@ -2,8 +2,11 @@ package mpbuilder.platform
 package mail
 
 import mpbuilder.shared.*
-import kyo.*
-import kyo.test.Test
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
+import mpbuilder.testkit.*
 
 import java.io.{BufferedReader, InputStreamReader, PrintWriter}
 import java.net.ServerSocket
@@ -11,7 +14,7 @@ import java.nio.charset.StandardCharsets.UTF_8
 import java.util.concurrent.{ConcurrentLinkedQueue, CountDownLatch, TimeUnit}
 import scala.jdk.CollectionConverters.*
 
-class SmtpClientSpec extends Test[Any]:
+class SmtpClientSpec extends CESpec:
 
   /** A one-connection SMTP server speaking just enough of RFC 5321; `rcptReply` answers RCPT TO. */
   private final class FakeSmtp(rcptReply: String):
@@ -74,11 +77,11 @@ class SmtpClientSpec extends Test[Any]:
     "delivers one multipart/alternative message with custom headers to the recipient" in {
       val smtp = new FakeSmtp("250 OK")
       for
-        result <- Abort.run[MailError](client(smtp.port).send(message))
-        _      <- Sync.defer(smtp.await())
+        result <- (client(smtp.port).send(message)).value
+        _      <- IO.blocking(smtp.await())
       yield
         val cmds = smtp.commands.asScala.toList
-        assert(result.isSuccess)
+        assert(result.isRight)
         assert(cmds.exists(_.equalsIgnoreCase("MAIL FROM:<orders@shop.test>")))
         assert(cmds.exists(_.equalsIgnoreCase("RCPT TO:<jana@example.cz>")))
         assert(smtp.data.contains("multipart/alternative"))
@@ -92,17 +95,17 @@ class SmtpClientSpec extends Test[Any]:
       val hard = new FakeSmtp("550 5.1.1 no such user")
       val soft = new FakeSmtp("451 4.3.0 try again later")
       for
-        permanent <- Abort.run[MailError](client(hard.port).send(message))
-        transient <- Abort.run[MailError](client(soft.port).send(message))
+        permanent <- (client(hard.port).send(message)).value
+        transient <- (client(soft.port).send(message)).value
       yield
-        assert(permanent.failure.exists(e => e.permanent && e.message.contains("550")), permanent.toString)
-        assert(transient.failure.exists(e => !e.permanent && e.message.contains("451")), transient.toString)
+        assert(permanent.left.exists(e => e.permanent && e.message.contains("550")), permanent.toString)
+        assert(transient.left.exists(e => !e.permanent && e.message.contains("451")), transient.toString)
     }
 
     "an unreachable server is a transient failure" in {
       val closed = { val s = new ServerSocket(0); val p = s.getLocalPort; s.close(); p }
-      Abort.run[MailError](client(closed).send(message)).map { r =>
-        assert(r.failure.exists(!_.permanent), r.toString)
+      (client(closed).send(message)).value.map { r =>
+        assert(r.left.exists(!_.permanent), r.toString)
       }
     }
   }

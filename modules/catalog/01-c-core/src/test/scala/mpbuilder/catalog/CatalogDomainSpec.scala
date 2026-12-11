@@ -2,10 +2,13 @@ package mpbuilder.catalog
 
 import mpbuilder.catalog.core.*
 import mpbuilder.shared.*
-import kyo.*
-import kyo.test.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
+import mpbuilder.testkit.*
 
-class CatalogDomainSpec extends Test[Any]:
+class CatalogDomainSpec extends CESpec:
 
   // ── Shared Catalog Fixtures ──────────────────────────────────────────────
 
@@ -263,8 +266,8 @@ class CatalogDomainSpec extends Test[Any]:
 
   private val testRepo: CatalogRepository =
     new CatalogRepository:
-      override def loadCatalog: ProductCatalog < Async       = catalog
-      override def loadRuleset: CompatibilityRuleset < Async = ruleset
+      override def loadCatalog: IO[ProductCatalog]       = IO.pure(catalog)
+      override def loadRuleset: IO[CompatibilityRuleset] = IO.pure(ruleset)
 
   private val service: CatalogService = CatalogServiceLive.make(testRepo)
 
@@ -441,7 +444,7 @@ class CatalogDomainSpec extends Test[Any]:
       )
       for
         ok   <- service.configure(validCmd)
-        fail <- service.configure(invalidPrintOnStand).either
+        fail <- service.configure(invalidPrintOnStand).either.liftE
       yield
         val mainComp  = ok.product.components.find(_.key == ComponentKey.Main).get
         val standComp = ok.product.components.find(_.key == ComponentKey.Stand).get
@@ -489,6 +492,7 @@ class CatalogDomainSpec extends Test[Any]:
             )
           )
           .either
+          .liftE
       yield {
         assert(withNone.map(_.id).toSet.contains(glossLam.id))
         assert(!withMatte.map(_.id).toSet.contains(glossLam.id))
@@ -571,10 +575,10 @@ class CatalogDomainSpec extends Test[Any]:
       )
 
       val finDisabledSvc = CatalogServiceLive.make(new CatalogRepository:
-        override def loadCatalog: ProductCatalog < Async                 = disabledFinCatalog
-        override def loadRuleset: CompatibilityRuleset < Async           = ruleset
-        override def saveCatalog(c: ProductCatalog): Unit < Async        = Kyo.unit
-        override def saveRuleset(rs: CompatibilityRuleset): Unit < Async = Kyo.unit)
+        override def loadCatalog: IO[ProductCatalog]                 = IO.pure(disabledFinCatalog)
+        override def loadRuleset: IO[CompatibilityRuleset]           = IO.pure(ruleset)
+        override def saveCatalog(c: ProductCatalog): IO[Unit]        = IO.unit
+        override def saveRuleset(rs: CompatibilityRuleset): IO[Unit] = IO.unit)
 
       val catErr     = ConfigurationEngine.configure(baseCmd, disabledCatCatalog, ruleset).toEither
       val matErr     = ConfigurationEngine.configure(baseCmd, disabledMatCatalog, ruleset).toEither
