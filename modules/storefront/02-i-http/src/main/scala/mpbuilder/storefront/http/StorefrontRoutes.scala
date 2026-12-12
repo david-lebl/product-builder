@@ -2,682 +2,209 @@ package mpbuilder.storefront
 package http
 
 import api.*
-import api.StorefrontApi.Tags
-import api.StorefrontApiCodecs.given
+import api.StorefrontEndpoints as E
 import cats.data.EitherT
 import cats.effect.IO
-import mpbuilder.api.{ApiConventions, BeginUploadRequest, UploadInstruction, UploadReceipt}
-import mpbuilder.api.server.ApiSchemas.given
-import StorefrontApiSchemas.given
+import mpbuilder.api.ApiEndpoints.*
 import mpbuilder.api.server.ApiServer.*
-import mpbuilder.artwork.{ArtworkSubmissionView, PartNumber, UploadId}
-import mpbuilder.catalog.*
-import mpbuilder.customers.{CustomerView, RegisteredCompany}
-import mpbuilder.design.*
+import mpbuilder.api.{UploadInstruction, UploadReceipt}
 import mpbuilder.identity.*
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
 import sttp.capabilities.fs2.Fs2Streams
-import sttp.model.{Header, StatusCode}
-import sttp.tapir.*
-import sttp.tapir.generic.auto.*
-import sttp.tapir.json.circe.*
+import sttp.model.Header
 import sttp.tapir.server.ServerEndpoint
 
-/** Inbound HTTP adapter: Tapir endpoints for `/api/v1/storefront`, bound to `StorefrontFacade` (served by http4s,
-  * documented in the OpenAPI document).
+/** Inbound HTTP adapter: binds the shared [[StorefrontEndpoints]] (`/api/v1/storefront`) to `StorefrontFacade`
+  * (served by http4s, documented in the OpenAPI document).
   */
 final class StorefrontRoutes private[storefront] (
     facade: StorefrontFacade,
     /** Size of upload parts (`ArtworkStoragePolicy.uploadPartSize`): the most of a refused part's body read to drop. */
     uploadPartSize: ByteSize
 ):
-  import StorefrontRoutes.{given, *}
-
   private type Out[A] = IO[Either[Failure[StorefrontError], A]]
 
   private def run[A](v: EitherT[IO, StorefrontError, A]): Out[A] = v.leftMap(e => failure(e, e.message)).value
+  private def ok[A](v: EitherT[IO, StorefrontError, A]): Out[A]  = run(v)
+  private def ok[A](v: IO[A]): Out[A]                            = v.map(Right(_))
 
-  private def ok[A](v: EitherT[IO, StorefrontError, A]): Out[A] = run(v)
-  private def ok[A](v: IO[A]): Out[A]                           = v.map(Right(_))
-
-  private def required(header: Option[String]): EitherT[IO, StorefrontError, SessionToken] =
-    bearerToken(header).orFail(StorefrontError.IdentityFailure(IdentityError.SessionNotFound))
+  private def required(token: Option[SessionToken]): EitherT[IO, StorefrontError, SessionToken] =
+    token.orFail(StorefrontError.IdentityFailure(IdentityError.SessionNotFound))
 
   /** Runs `f` with the caller's session (`Authorization: Bearer …`, 401 when missing). */
-  private def authed[A](header: Option[String])(f: SessionToken => EitherT[IO, StorefrontError, A]): Out[A] =
-    run(required(header).flatMap(f))
+  private def authed[A](token: Option[SessionToken])(f: SessionToken => EitherT[IO, StorefrontError, A]): Out[A] =
+    run(required(token).flatMap(f))
 
-  /** A guest order link's key from its `X-Order-Key` header; a missing or malformed key is an unknown link. */
-  private def parseOrderKey(header: Option[String]): EitherT[IO, StorefrontError, OrderAccessKey] =
-    header.flatMap(OrderAccessKey(_).toOption).orFail(StorefrontError.OrderFailure(OrderError.OrderLinkNotFound))
+  private def requiredKey(key: Option[OrderAccessKey]): EitherT[IO, StorefrontError, OrderAccessKey] =
+    key.orFail(StorefrontError.OrderFailure(OrderError.OrderLinkNotFound))
 
   /** [[authed]] on the guest order a link opens. */
-  private def linked[A](authorization: Option[String], orderKey: Option[String])(
+  private def linked[A](token: Option[SessionToken], orderKey: Option[OrderAccessKey])(
       f: (SessionToken, OrderAccess) => EitherT[IO, StorefrontError, A]
   ): Out[A] =
     run(for
-      key <- parseOrderKey(orderKey)
-      tok <- required(authorization)
+      key <- requiredKey(orderKey)
+      tok <- required(token)
       a   <- f(tok, OrderAccess.Link(key))
     yield a)
 
+  private def mine(orderId: OrderId): OrderAccess = OrderAccess.Mine(orderId)
+
   val endpoints: List[ServerEndpoint[Fs2Streams[IO], IO]] = List(
-    endpoint.get
-      .in(base / "catalog")
-      .out(jsonBody[ProductCatalog])
-      .errorOut(failures)
-      .tag(Tags.Catalog)
-      .summary("Active product catalog")
-      .serverLogic { _ =>
-        ok(facade.getCatalog)
-      },
-    endpoint.get
-      .in(base / "showcases")
-      .out(jsonBody[List[ShowcaseListing]])
-      .errorOut(failures)
-      .tag(Tags.Catalog)
-      .summary("Showcase listings (sorted)")
-      .serverLogic { _ =>
-        ok(facade.listShowcaseListings)
-      },
-    endpoint.get
-      .in(base / "currency" / "rate" / path[Currency]("from") / path[Currency]("to"))
-      .out(jsonBody[ExchangeRateQuote])
-      .errorOut(failures)
-      .tag(Tags.Catalog)
-      .summary("Exchange rate between two currencies")
-      .serverLogic { (from, to) =>
-        ok(facade.getExchangeRate(from, to))
-      },
-    endpoint.post
-      .in(base / "builder" / "compatible-finishes")
-      .in(jsonBody[CompatibleFinishesRequest])
-      .out(jsonBody[List[Finish]])
-      .errorOut(failures)
-      .tag(Tags.Catalog)
-      .summary("Finishes compatible with the selected component material/method")
-      .serverLogic { body =>
-        val r = body
-        ok(
-          facade.compatibleFinishes(
-            r.categoryId,
-            r.componentKey,
-            r.materialId,
-            r.printingMethodId,
-            r.alreadySelectedFinishIds
-          )
+    E.getCatalog.serverLogic(_ => ok(facade.getCatalog)),
+    E.listShowcaseListings.serverLogic(_ => ok(facade.listShowcaseListings)),
+    E.getExchangeRate.serverLogic((from, to) => ok(facade.getExchangeRate(from, to))),
+    E.compatibleFinishes.serverLogic { r =>
+      ok(
+        facade.compatibleFinishes(
+          r.categoryId,
+          r.componentKey,
+          r.materialId,
+          r.printingMethodId,
+          r.alreadySelectedFinishIds
         )
-      },
-    endpoint.post
-      .in(base / "builder" / "finish-limits")
-      .in(jsonBody[FinishLimitsRequest])
-      .out(jsonBody[Map[FinishType, BigDecimal]])
-      .errorOut(failures)
-      .tag(Tags.Catalog)
-      .summary("Rule-derived maxima for finish parameters")
-      .serverLogic { body =>
-        val r = body
-        ok(facade.finishParameterLimits(r.categoryId, r.componentKey, r.materialId, r.printingMethodId))
-      },
-    endpoint.post
-      .in(base / "builder" / "quote")
-      .in(authorization)
-      .in(jsonBody[ConfigureAndQuoteRequest])
-      .out(jsonBody[ProductBuilderQuoteResult])
-      .errorOut(failures)
-      .tag(Tags.Catalog)
-      .summary("Configure a product and price it (B2B dual pricing when signed in)")
-      .serverLogic { (authorization, body) =>
-        val r = body
-        ok(
-          facade
-            .configureAndQuote(r.cmd, r.currency, r.speed, bearerToken(authorization), r.promoCode, r.lang)
-        )
-      },
-    endpoint.post
-      .in(base / "builder" / "preset-quote")
-      .in(authorization)
-      .in(jsonBody[PricePresetRequest])
-      .out(jsonBody[ProductBuilderQuoteResult])
-      .errorOut(failures)
-      .tag(Tags.Catalog)
-      .summary("Price a category preset")
-      .serverLogic { (authorization, body) =>
-        val r = body
-        ok(
-          facade.pricePreset(
-            r.categoryId,
-            r.presetId,
-            r.currency,
-            r.speed,
-            r.specsOverride,
-            bearerToken(authorization),
-            r.lang
-          )
-        )
-      },
-    endpoint.post
-      .in(base / "builder" / "price-matrix")
-      .in(authorization)
-      .in(jsonBody[PriceMatrixRequest])
-      .out(jsonBody[PriceMatrix])
-      .errorOut(failures)
-      .tag(Tags.Catalog)
-      .summary("Quantity × speed price tier matrix for a configuration")
-      .serverLogic { (authorization, body) =>
-        val r = body
-        ok(facade.quotePriceMatrix(r.cmd, r.quantities, r.currency, bearerToken(authorization), r.promoCode))
-      },
-    endpoint.post
-      .in(base / "session")
-      .out(jsonBody[ShopperSession])
-      .errorOut(failures)
-      .tag(Tags.Auth)
-      .summary("Start a guest session (send its token as `Authorization: Bearer` on every shopper call)")
-      .serverLogic { _ =>
-        ok(facade.startSession)
-      },
-    endpoint.get
-      .in(base / "session")
-      .in(authorization)
-      .out(jsonBody[ShopperSession])
-      .errorOut(failures)
-      .tag(Tags.Auth)
-      .summary("The caller's session and, when signed in, customer account (401 once expired)")
-      .serverLogic { authorization =>
-        authed(authorization)(facade.currentSession)
-      },
-    endpoint.post
-      .in(base / "auth" / "login")
-      .in(authorization)
-      .in(jsonBody[PasswordLoginRequest])
-      .out(jsonBody[SignedIn])
-      .errorOut(failures)
-      .tag(Tags.Auth)
-      .summary("Password sign-in; replaces the caller's session (guest drafts and cart move to the customer)")
-      .serverLogic { (authorization, body) =>
-        val r = body
-        authed(authorization)(facade.loginWithPassword(_, r.email, r.password))
-      },
-    endpoint.post
-      .in(base / "auth" / "otp" / "request")
-      .in(jsonBody[OtpRequest])
-      .out(jsonBody[OtpChallengeView])
-      .errorOut(failures)
-      .tag(Tags.Auth)
-      .summary("Request a passwordless one-time code (e-mail, IČO or DIČ)")
-      .serverLogic { body =>
-        ok(facade.requestCustomerOtp(body.identifier, body.language))
-      },
-    endpoint.post
-      .in(base / "auth" / "otp" / "verify")
-      .in(authorization)
-      .in(jsonBody[OtpVerifyRequest])
-      .out(jsonBody[SignedIn])
-      .errorOut(failures)
-      .tag(Tags.Auth)
-      .summary("Verify a one-time code; replaces the caller's session like password sign-in")
-      .serverLogic { (authorization, body) =>
-        val r = body
-        authed(authorization)(facade.verifyOtp(_, r.challengeId, r.code))
-      },
-    endpoint.post
-      .in(base / "auth" / "logout")
-      .in(authorization)
-      .out(jsonBody[ShopperSession])
-      .errorOut(failures)
-      .tag(Tags.Auth)
-      .summary("Revoke the session; returns a fresh guest session")
-      .serverLogic { authorization =>
-        authed(authorization)(facade.logout(_).liftE)
-      },
-    endpoint.get
-      .in(base / "company-registry" / path[String]("query"))
-      .in(authorization)
-      .out(jsonBody[RegisteredCompany])
-      .errorOut(failures)
-      .tag(Tags.Registry)
-      .summary("Look a company up in ARES by IČO or legal-entity DIČ, to pre-fill company details")
-      .serverLogic { (query, authorization) =>
-        authed(authorization)(facade.lookupCompany(_, query))
-      },
-    endpoint.get
-      .in(base / "cart")
-      .in(authorization)
-      .out(jsonBody[CartResponse])
-      .errorOut(failures)
-      .tag(Tags.Cart)
-      .summary("The session's cart (absent until something is added)")
-      .serverLogic { authorization =>
-        authed(authorization)(facade.getCart(_).map(CartResponse(_)))
-      },
-    endpoint.post
-      .in(base / "cart" / "lines")
-      .in(authorization)
-      .in(jsonBody[AddToCartRequest])
-      .out(jsonBody[CartView])
-      .errorOut(failures)
-      .tag(Tags.Cart)
-      .summary("Add a configured product to the cart")
-      .serverLogic { (authorization, body) =>
-        val r = body
-        authed(authorization)(
-          facade.addConfiguredProductToCart(_, r.cmd, r.currency, r.speed, r.copies, r.artworkIds, r.productionNote)
-        )
-      },
-    endpoint.get
-      .in(base / "cart" / "lines" / path[OrderLineId]("lineId") / "configuration")
-      .in(authorization)
-      .out(jsonBody[CartLineConfiguration])
-      .errorOut(failures)
-      .tag(Tags.Cart)
-      .summary("A cart line's configuration, to re-open it in the configurator (edit / copy as alternative)")
-      .serverLogic { (lineId, authorization) =>
-        authed(authorization)(facade.getCartLineConfiguration(_, lineId))
-      },
-    endpoint.put
-      .in(base / "cart" / "lines" / path[OrderLineId]("lineId") / "configuration")
-      .in(authorization)
-      .in(jsonBody[UpdateCartLineRequest])
-      .out(jsonBody[CartView])
-      .errorOut(failures)
-      .tag(Tags.Cart)
-      .summary("Re-configure and re-price a cart line in place (artworks it no longer uses are deleted)")
-      .serverLogic { (lineId, authorization, body) =>
-        val r = body
-        authed(authorization)(
-          facade.updateCartLineConfiguration(
-            _,
-            lineId,
-            r.cmd,
-            r.currency,
-            r.speed,
-            r.artworkIds,
-            r.productionNote
-          )
-        )
-      },
-    endpoint.patch
-      .in(base / "cart" / "lines" / path[OrderLineId]("lineId"))
-      .in(authorization)
-      .in(jsonBody[UpdateCopiesRequest])
-      .out(jsonBody[CartView])
-      .errorOut(failures)
-      .tag(Tags.Cart)
-      .summary("Change the number of copies of a cart line")
-      .serverLogic { (lineId, authorization, body) =>
-        authed(authorization)(facade.updateCartLineCopies(_, lineId, body.copies))
-      },
-    endpoint.delete
-      .in(base / "cart" / "lines" / path[OrderLineId]("lineId"))
-      .in(authorization)
-      .out(jsonBody[CartResponse])
-      .errorOut(failures)
-      .tag(Tags.Cart)
-      .summary("Remove a cart line (the cart is gone once its last line is removed)")
-      .serverLogic { (lineId, authorization) =>
-        authed(authorization)(facade.removeCartLine(_, lineId).map(CartResponse(_)))
-      },
-    endpoint.delete
-      .in(base / "cart" / "lines")
-      .in(authorization)
-      .out(statusCode(StatusCode.NoContent))
-      .errorOut(failures)
-      .tag(Tags.Cart)
-      .summary("Empty the cart")
-      .serverLogic { authorization =>
-        authed(authorization)(tok => facade.clearCart(tok))
-      },
-    endpoint.put
-      .in(base / "cart" / "promo")
-      .in(authorization)
-      .in(jsonBody[ApplyPromoRequest])
-      .out(jsonBody[CartView])
-      .errorOut(failures)
-      .tag(Tags.Cart)
-      .summary("Apply a promo code")
-      .serverLogic { (authorization, body) =>
-        authed(authorization)(facade.applyCartPromo(_, body.code))
-      },
-    endpoint.delete
-      .in(base / "cart" / "promo")
-      .in(authorization)
-      .out(jsonBody[CartResponse])
-      .errorOut(failures)
-      .tag(Tags.Cart)
-      .summary("Remove the applied promo code")
-      .serverLogic { authorization =>
-        authed(authorization)(facade.removeCartPromo(_).map(CartResponse(_)))
-      },
-    endpoint.post
-      .in(base / "checkout" / "options")
-      .in(authorization)
-      .in(jsonBody[CheckoutOptionsRequest])
-      .out(jsonBody[CheckoutOptionsView])
-      .errorOut(failures)
-      .tag(Tags.Checkout)
-      .summary("Delivery & payment options with prefill")
-      .serverLogic { (authorization, body) =>
-        val r = body
-        authed(authorization)(facade.getCheckoutOptions(_, r.source, r.currency, r.promoCode))
-      },
-    endpoint.post
-      .in(base / "checkout" / "preview")
-      .in(authorization)
-      .in(jsonBody[CheckoutPreviewRequest])
-      .out(jsonBody[CheckoutPreview])
-      .errorOut(failures)
-      .tag(Tags.Checkout)
-      .summary("Totals preview for the selected delivery option")
-      .serverLogic { (authorization, body) =>
-        val r = body
-        authed(authorization)(facade.previewCheckout(_, r.source, r.currency, r.deliveryChoice, r.promoCode))
-      },
-    endpoint.post
-      .in(base / "checkout")
-      .in(authorization)
-      .in(jsonBody[SubmitCheckoutCmd])
-      .out(jsonBody[CheckoutConfirmation])
-      .errorOut(failures)
-      .tag(Tags.Checkout)
-      .summary("Place the order")
-      .serverLogic { (authorization, body) =>
-        authed(authorization)(facade.submitCheckout(_, body))
-      },
-    endpoint.get
-      .in(base / "me" / "orders")
-      .in(authorization)
-      .out(jsonBody[List[OrderView]])
-      .errorOut(failures)
-      .tag(Tags.Me)
-      .summary("Order history of the signed-in customer")
-      .serverLogic { authorization =>
-        authed(authorization)(facade.listMyOrders)
-      },
-    endpoint.put
-      .in(base / "me" / "addresses")
-      .in(authorization)
-      .in(jsonBody[UpdateAddressesRequest])
-      .out(jsonBody[CustomerView])
-      .errorOut(failures)
-      .tag(Tags.Me)
-      .summary("Update billing & shipping addresses")
-      .serverLogic { (authorization, body) =>
-        val r = body
-        authed(authorization)(tok =>
-          facade.updateMyAddresses(tok, r.billingAddress, r.shippingAddresses, r.defaultShippingIndex)
-        )
-      },
-    endpoint.get
-      .in(base / "me" / "orders" / path[OrderId]("orderId"))
-      .in(authorization)
-      .out(jsonBody[OrderView])
-      .errorOut(failures)
-      .tag(Tags.Me)
-      .summary("One of my orders")
-      .serverLogic { (orderId, authorization) =>
-        authed(authorization)(facade.getOrder(_, mine(orderId)))
-      },
-    endpoint.get
-      .in(base / "me" / "orders" / path[OrderId]("orderId") / "payment-instructions")
-      .in(authorization)
-      .out(jsonBody[PaymentInstructions])
-      .errorOut(failures)
-      .tag(Tags.Me)
-      .summary("Bank transfer / QR payment instructions")
-      .serverLogic { (orderId, authorization) =>
-        authed(authorization)(facade.getOrderPaymentInstructions(_, mine(orderId)))
-      },
-    endpoint.get
-      .in(base / "me" / "orders" / path[OrderId]("orderId") / "artwork")
-      .in(authorization)
-      .out(jsonBody[List[ArtworkSubmissionView]])
-      .errorOut(failures)
-      .tag(Tags.Me)
-      .summary("Artwork attached to my order")
-      .serverLogic { (orderId, authorization) =>
-        authed(authorization)(facade.listOrderArtworks(_, mine(orderId)))
-      },
-    endpoint.post
-      .in(base / "me" / "orders" / path[OrderId]("orderId") / "artwork")
-      .in(authorization)
-      .in(jsonBody[OrderLineArtworkRequest])
-      .out(jsonBody[ArtworkSubmissionView])
-      .errorOut(failures)
-      .tag(Tags.Me)
-      .summary("Claim staged uploads as an order line's artwork (or its new revision)")
-      .serverLogic { (orderId, authorization, body) =>
-        val r = body
-        authed(authorization)(tok =>
-          facade.uploadOrderLineArtwork(tok, mine(orderId), r.lineIndex, r.componentKey, r.payload)
-        )
-      },
-    endpoint.put
-      .in(base / "me" / "orders" / path[OrderId]("orderId") / "lines" / path[OrderLineId]("lineId") / "production-note")
-      .in(authorization)
-      .in(jsonBody[ProductionNoteRequest])
-      .out(jsonBody[OrderView])
-      .errorOut(failures)
-      .tag(Tags.Me)
-      .summary("Set or clear an order line's production instructions (until the order is accepted)")
-      .serverLogic { (orderId, lineId, authorization, body) =>
-        authed(authorization)(tok => facade.updateOrderLineProductionNote(tok, mine(orderId), lineId, body.note))
-      },
-    endpoint.post
-      .in(base / "me" / "orders" / path[OrderId]("orderId") / "artwork" / path[ArtworkId]("artworkId") / "revisions")
-      .in(authorization)
-      .in(jsonBody[ArtworkUploadPayload])
-      .out(jsonBody[ArtworkSubmissionView])
-      .errorOut(failures)
-      .tag(Tags.Me)
-      .summary("Claim staged uploads as a new revision of an order artwork")
-      .serverLogic { (orderId, artworkId, authorization, body) =>
-        authed(authorization)(tok => facade.reuploadOrderArtwork(tok, mine(orderId), artworkId, body))
-      },
-    endpoint.get
-      .in(base / "order-link")
-      .in(authorization)
-      .in(header[Option[String]](StorefrontApi.OrderKeyHeader))
-      .out(jsonBody[OrderView])
-      .errorOut(failures)
-      .tag(Tags.Link)
-      .summary("The guest order the link opens")
-      .serverLogic { (authorization, orderKey) =>
-        linked(authorization, orderKey)(facade.getOrder)
-      },
-    endpoint.get
-      .in(base / "order-link" / "payment-instructions")
-      .in(authorization)
-      .in(header[Option[String]](StorefrontApi.OrderKeyHeader))
-      .out(jsonBody[PaymentInstructions])
-      .errorOut(failures)
-      .tag(Tags.Link)
-      .summary("Bank transfer / QR payment instructions of the linked order")
-      .serverLogic { (authorization, orderKey) =>
-        linked(authorization, orderKey)(facade.getOrderPaymentInstructions)
-      },
-    endpoint.get
-      .in(base / "order-link" / "artwork")
-      .in(authorization)
-      .in(header[Option[String]](StorefrontApi.OrderKeyHeader))
-      .out(jsonBody[List[ArtworkSubmissionView]])
-      .errorOut(failures)
-      .tag(Tags.Link)
-      .summary("Artwork attached to the linked order")
-      .serverLogic { (authorization, orderKey) =>
-        linked(authorization, orderKey)(facade.listOrderArtworks)
-      },
-    endpoint.post
-      .in(base / "order-link" / "artwork")
-      .in(authorization)
-      .in(header[Option[String]](StorefrontApi.OrderKeyHeader))
-      .in(jsonBody[OrderLineArtworkRequest])
-      .out(jsonBody[ArtworkSubmissionView])
-      .errorOut(failures)
-      .tag(Tags.Link)
-      .summary("Claim staged uploads as a linked order line's artwork (or its new revision)")
-      .serverLogic { (authorization, orderKey, body) =>
-        val r = body
-        linked(authorization, orderKey)(
-          facade.uploadOrderLineArtwork(_, _, r.lineIndex, r.componentKey, r.payload)
-        )
-      },
-    endpoint.put
-      .in(base / "order-link" / "lines" / path[OrderLineId]("lineId") / "production-note")
-      .in(authorization)
-      .in(header[Option[String]](StorefrontApi.OrderKeyHeader))
-      .in(jsonBody[ProductionNoteRequest])
-      .out(jsonBody[OrderView])
-      .errorOut(failures)
-      .tag(Tags.Link)
-      .summary("Set or clear a linked order line's production instructions (until the order is accepted)")
-      .serverLogic { (lineId, authorization, orderKey, body) =>
-        linked(authorization, orderKey)(
-          facade.updateOrderLineProductionNote(_, _, lineId, body.note)
-        )
-      },
-    endpoint.post
-      .in(base / "order-link" / "artwork" / path[ArtworkId]("artworkId") / "revisions")
-      .in(authorization)
-      .in(header[Option[String]](StorefrontApi.OrderKeyHeader))
-      .in(jsonBody[ArtworkUploadPayload])
-      .out(jsonBody[ArtworkSubmissionView])
-      .errorOut(failures)
-      .tag(Tags.Link)
-      .summary("Claim staged uploads as a new revision of a linked order's artwork")
-      .serverLogic { (artworkId, authorization, orderKey, body) =>
-        linked(authorization, orderKey)(
-          facade.reuploadOrderArtwork(_, _, artworkId, body)
-        )
-      },
-    endpoint.post
-      .in(base / "order-link" / "claim")
-      .in(authorization)
-      .in(header[Option[String]](StorefrontApi.OrderKeyHeader))
-      .out(jsonBody[OrderView])
-      .errorOut(failures)
-      .tag(Tags.Link)
-      .summary("Link the guest order to the signed-in customer's account and revoke its private link")
-      .serverLogic { (authorization, orderKey) =>
-        run(
-          parseOrderKey(orderKey)
-            .flatMap(key => required(authorization).flatMap(facade.linkGuestOrderToAccount(_, key)))
-        )
-      },
-    endpoint.post
-      .in(base / "uploads")
-      .in(authorization)
-      .in(jsonBody[BeginUploadRequest])
-      .out(statusCode(StatusCode.Created))
-      .out(jsonBody[UploadInstruction])
-      .errorOut(failures)
-      .tag(Tags.Artwork)
-      .summary("Announce a file (exact size, checked against the caller's limit) and get where to send its bytes")
-      .serverLogic { (authorization, body) =>
-        authed(authorization)(
-          facade
-            .beginUpload(_, body.purpose, body.fileName, body.sizeBytes)
-            .map(ticket => UploadInstruction.of(ticket, StorefrontApi.uploadParts))
-        )
-      },
-    endpoint.put
-      .in(base / "uploads" / path[UploadId]("uploadId") / "parts" / path[PartNumber]("part"))
-      .in(authorization)
+      )
+    },
+    E.finishParameterLimits.serverLogic { r =>
+      ok(facade.finishParameterLimits(r.categoryId, r.componentKey, r.materialId, r.printingMethodId))
+    },
+    E.configureAndQuote.serverLogic { (token, r) =>
+      ok(facade.configureAndQuote(r.cmd, r.currency, r.speed, token, r.promoCode, r.lang))
+    },
+    E.pricePreset.serverLogic { (token, r) =>
+      ok(facade.pricePreset(r.categoryId, r.presetId, r.currency, r.speed, r.specsOverride, token, r.lang))
+    },
+    E.quotePriceMatrix.serverLogic { (token, r) =>
+      ok(facade.quotePriceMatrix(r.cmd, r.quantities, r.currency, token, r.promoCode))
+    },
+    E.startSession.serverLogic(_ => ok(facade.startSession)),
+    E.currentSession.serverLogic(authed(_)(facade.currentSession)),
+    E.loginWithPassword.serverLogic { (token, r) =>
+      authed(token)(facade.loginWithPassword(_, r.email, r.password))
+    },
+    E.requestCustomerOtp.serverLogic(r => ok(facade.requestCustomerOtp(r.identifier, r.language))),
+    E.verifyOtp.serverLogic { (token, r) =>
+      authed(token)(facade.verifyOtp(_, r.challengeId, r.code))
+    },
+    E.logout.serverLogic(authed(_)(facade.logout(_).liftE)),
+    E.lookupCompany.serverLogic { (query, token) =>
+      authed(token)(facade.lookupCompany(_, query))
+    },
+    E.getCart.serverLogic(authed(_)(facade.getCart(_).map(CartResponse(_)))),
+    E.addToCart.serverLogic { (token, r) =>
+      authed(token)(
+        facade.addConfiguredProductToCart(_, r.cmd, r.currency, r.speed, r.copies, r.artworkIds, r.productionNote)
+      )
+    },
+    E.getCartLineConfiguration.serverLogic { (lineId, token) =>
+      authed(token)(facade.getCartLineConfiguration(_, lineId))
+    },
+    E.updateCartLineConfiguration.serverLogic { (lineId, token, r) =>
+      authed(token)(
+        facade.updateCartLineConfiguration(_, lineId, r.cmd, r.currency, r.speed, r.artworkIds, r.productionNote)
+      )
+    },
+    E.updateCartLineCopies.serverLogic { (lineId, token, r) =>
+      authed(token)(facade.updateCartLineCopies(_, lineId, r.copies))
+    },
+    E.removeCartLine.serverLogic { (lineId, token) =>
+      authed(token)(facade.removeCartLine(_, lineId).map(CartResponse(_)))
+    },
+    E.clearCart.serverLogic(authed(_)(facade.clearCart)),
+    E.applyCartPromo.serverLogic { (token, r) =>
+      authed(token)(facade.applyCartPromo(_, r.code))
+    },
+    E.removeCartPromo.serverLogic(authed(_)(facade.removeCartPromo(_).map(CartResponse(_)))),
+    E.getCheckoutOptions.serverLogic { (token, r) =>
+      authed(token)(facade.getCheckoutOptions(_, r.source, r.currency, r.promoCode))
+    },
+    E.previewCheckout.serverLogic { (token, r) =>
+      authed(token)(facade.previewCheckout(_, r.source, r.currency, r.deliveryChoice, r.promoCode))
+    },
+    E.submitCheckout.serverLogic { (token, cmd) =>
+      authed(token)(facade.submitCheckout(_, cmd))
+    },
+    E.listMyOrders.serverLogic(authed(_)(facade.listMyOrders)),
+    E.updateMyAddresses.serverLogic { (token, r) =>
+      authed(token)(facade.updateMyAddresses(_, r.billingAddress, r.shippingAddresses, r.defaultShippingIndex))
+    },
+    E.getMyOrder.serverLogic { (orderId, token) =>
+      authed(token)(facade.getOrder(_, mine(orderId)))
+    },
+    E.getMyOrderPaymentInstructions.serverLogic { (orderId, token) =>
+      authed(token)(facade.getOrderPaymentInstructions(_, mine(orderId)))
+    },
+    E.listMyOrderArtworks.serverLogic { (orderId, token) =>
+      authed(token)(facade.listOrderArtworks(_, mine(orderId)))
+    },
+    E.uploadMyOrderLineArtwork.serverLogic { (orderId, token, r) =>
+      authed(token)(facade.uploadOrderLineArtwork(_, mine(orderId), r.lineIndex, r.componentKey, r.payload))
+    },
+    E.updateMyOrderLineProductionNote.serverLogic { (orderId, lineId, token, r) =>
+      authed(token)(facade.updateOrderLineProductionNote(_, mine(orderId), lineId, r.note))
+    },
+    E.reuploadMyOrderArtwork.serverLogic { (orderId, artworkId, token, payload) =>
+      authed(token)(facade.reuploadOrderArtwork(_, mine(orderId), artworkId, payload))
+    },
+    E.getLinkedOrder.serverLogic { (token, key) =>
+      linked(token, key)(facade.getOrder)
+    },
+    E.getLinkedOrderPaymentInstructions.serverLogic { (token, key) =>
+      linked(token, key)(facade.getOrderPaymentInstructions)
+    },
+    E.listLinkedOrderArtworks.serverLogic { (token, key) =>
+      linked(token, key)(facade.listOrderArtworks)
+    },
+    E.uploadLinkedOrderLineArtwork.serverLogic { (token, key, r) =>
+      linked(token, key)(facade.uploadOrderLineArtwork(_, _, r.lineIndex, r.componentKey, r.payload))
+    },
+    E.updateLinkedOrderLineProductionNote.serverLogic { (lineId, token, key, r) =>
+      linked(token, key)(facade.updateOrderLineProductionNote(_, _, lineId, r.note))
+    },
+    E.reuploadLinkedOrderArtwork.serverLogic { (artworkId, token, key, payload) =>
+      linked(token, key)(facade.reuploadOrderArtwork(_, _, artworkId, payload))
+    },
+    E.claimLinkedOrder.serverLogic { (token, key) =>
+      run(requiredKey(key).flatMap(k => required(token).flatMap(facade.linkGuestOrderToAccount(_, k))))
+    },
+    E.beginUpload.serverLogic { (token, body) =>
+      authed(token)(
+        facade
+          .beginUpload(_, body.purpose, body.fileName, body.sizeBytes)
+          .map(ticket => UploadInstruction.of(ticket, StorefrontApi.uploadParts))
+      )
+    },
+    E.receiveUploadBase
       .in(contentLength)
       .in(octets)
-      .out(jsonBody[UploadReceipt])
-      .errorOut(failures)
-      .tag(Tags.Artwork)
-      .summary(
-        "Send one part (raw application/octet-stream bytes) of a staged upload; the last part completes and verifies it"
-      )
-      .serverLogic { (uploadId, part, authorization, length, body) =>
+      .serverLogic { (uploadId, part, token, length, body) =>
         consumingBody(body, length, uploadPartSize)(b =>
-          authed(authorization)(facade.receiveUpload(_, uploadId, part, b).map(UploadReceipt.of))
+          authed(token)(facade.receiveUpload(_, uploadId, part, b).map(UploadReceipt.of))
         )
       },
-    endpoint.post
-      .in(base / "artwork" / "drafts")
-      .in(authorization)
-      .in(jsonBody[DraftArtworkRequest])
-      .out(jsonBody[ArtworkSubmissionView])
-      .errorOut(failures)
-      .tag(Tags.Artwork)
-      .summary("Claim staged uploads as a draft artwork, with automated preflight")
-      .serverLogic { (authorization, body) =>
-        val r = body
-        authed(authorization)(
-          facade.uploadDraftArtwork(_, r.componentKey, r.expectedTrimSize, r.expectedPageCount, r.payload)
-        )
-      },
-    endpoint.delete
-      .in(base / "artwork" / "drafts" / path[ArtworkId]("artworkId"))
-      .in(authorization)
-      .out(statusCode(StatusCode.NoContent))
-      .errorOut(failures)
-      .tag(Tags.Artwork)
-      .summary("Discard one of the session's draft artworks")
-      .serverLogic { (artworkId, authorization) =>
-        authed(authorization)(tok => facade.deleteDraftArtwork(tok, artworkId))
-      },
-    endpoint.get
-      .in(base / "designs")
-      .in(authorization)
-      .out(jsonBody[List[DesignSummary]])
-      .errorOut(failures)
-      .tag(Tags.Designs)
-      .summary("List the session shopper's saved designs")
-      .serverLogic { authorization =>
-        authed(authorization)(facade.listMyDesigns)
-      },
-    endpoint.post
-      .in(base / "designs")
-      .in(authorization)
-      .in(jsonBody[CreateDesignRequest])
-      .out(jsonBody[DesignProject])
-      .errorOut(failures)
-      .tag(Tags.Designs)
-      .summary("Create a new Design Studio project")
-      .serverLogic { (authorization, body) =>
-        val r = body
-        authed(authorization)(facade.createDesign(_, r.id, r.name, r.document))
-      },
-    endpoint.post
-      .in(base / "designs" / "assets" / "check")
-      .in(authorization)
-      .in(jsonBody[CheckDesignAssetsRequest])
-      .out(jsonBody[CheckDesignAssetsResponse])
-      .errorOut(failures)
-      .tag(Tags.Designs)
-      .summary("Check which SHA-256 photo digests are already uploaded for this shopper")
-      .serverLogic { (authorization, body) =>
-        authed(authorization)(tok =>
-          facade.checkDesignAssets(tok, body.sha256s).map(m => CheckDesignAssetsResponse(m.values.toList))
-        )
-      },
-    endpoint.post
-      .in(base / "designs" / "assets")
-      .in(authorization)
-      .in(jsonBody[RegisterDesignAssetRequest])
-      .out(jsonBody[DesignAssetRecord])
-      .errorOut(failures)
-      .tag(Tags.Designs)
-      .summary("Claim a staged DesignAsset upload into private content-addressed storage")
-      .serverLogic { (authorization, body) =>
-        val r = body
-        authed(authorization)(facade.registerDesignAsset(_, r.uploadId, r.pixelWidth, r.pixelHeight))
-      },
-    endpoint.get
-      .in(base / "designs" / "assets" / path[AssetId]("assetId"))
-      .in(authorization)
-      .out(headers)
+    E.uploadDraftArtwork.serverLogic { (token, r) =>
+      authed(token)(facade.uploadDraftArtwork(_, r.componentKey, r.expectedTrimSize, r.expectedPageCount, r.payload))
+    },
+    E.deleteDraftArtwork.serverLogic { (artworkId, token) =>
+      authed(token)(facade.deleteDraftArtwork(_, artworkId))
+    },
+    E.listMyDesigns.serverLogic(authed(_)(facade.listMyDesigns)),
+    E.createDesign.serverLogic { (token, r) =>
+      authed(token)(facade.createDesign(_, r.id, r.name, r.document))
+    },
+    E.checkDesignAssets.serverLogic { (token, r) =>
+      authed(token)(tok =>
+        facade.checkDesignAssets(tok, r.sha256s).map(m => CheckDesignAssetsResponse(m.values.toList))
+      )
+    },
+    E.registerDesignAsset.serverLogic { (token, r) =>
+      authed(token)(facade.registerDesignAsset(_, r.uploadId, r.pixelWidth, r.pixelHeight))
+    },
+    E.openDesignAssetBase
       .out(octets)
-      .errorOut(failures)
-      .tag(Tags.Designs)
-      .summary("Download an owned Design Studio photo original (authenticated)")
-      .serverLogic { (assetId, authorization) =>
-        authed(authorization)(facade.openDesignAsset(_, assetId).map { case (record, content) =>
+      .serverLogic { (assetId, token) =>
+        authed(token)(facade.openDesignAsset(_, assetId).map { case (record, content) =>
           val fileName = record.fileName.value.replaceAll("[^A-Za-z0-9._-]", "_")
           val inline   = record.format.inlineSafe
           val headers  =
@@ -694,80 +221,24 @@ final class StorefrontRoutes private[storefront] (
           (headers, content.body)
         })
       },
-    endpoint.get
-      .in(base / "designs" / path[DesignId]("designId"))
-      .in(authorization)
-      .out(jsonBody[DesignProject])
-      .errorOut(failures)
-      .tag(Tags.Designs)
-      .summary("Get one owned design project")
-      .serverLogic { (designId, authorization) =>
-        authed(authorization)(facade.getDesign(_, designId))
-      },
-    endpoint.put
-      .in(base / "designs" / path[DesignId]("designId"))
-      .in(authorization)
-      .in(jsonBody[SaveDesignRequest])
-      .out(jsonBody[DesignProject])
-      .errorOut(failures)
-      .tag(Tags.Designs)
-      .summary("Save a design project with optimistic concurrency (409 on revision conflict)")
-      .serverLogic { (designId, authorization, body) =>
-        val r = body
-        authed(authorization)(
-          facade.saveDesign(_, designId, r.expectedRevision, r.name, r.document)
-        )
-      },
-    endpoint.patch
-      .in(base / "designs" / path[DesignId]("designId") / "name")
-      .in(authorization)
-      .in(jsonBody[RenameDesignRequest])
-      .out(jsonBody[DesignProject])
-      .errorOut(failures)
-      .tag(Tags.Designs)
-      .summary("Rename an owned design project")
-      .serverLogic { (designId, authorization, body) =>
-        authed(authorization)(facade.renameDesign(_, designId, body.name))
-      },
-    endpoint.post
-      .in(base / "designs" / path[DesignId]("designId") / "duplicate")
-      .in(authorization)
-      .in(jsonBody[DuplicateDesignRequest])
-      .out(jsonBody[DesignProject])
-      .errorOut(failures)
-      .tag(Tags.Designs)
-      .summary("Duplicate an owned design project into a fresh draft")
-      .serverLogic { (designId, authorization, body) =>
-        authed(authorization)(facade.duplicateDesign(_, designId, body.name))
-      },
-    endpoint.delete
-      .in(base / "designs" / path[DesignId]("designId"))
-      .in(authorization)
-      .out(statusCode(StatusCode.NoContent))
-      .errorOut(failures)
-      .tag(Tags.Designs)
-      .summary("Delete (or archive if submitted) an owned design project")
-      .serverLogic { (designId, authorization) =>
-        authed(authorization)(tok => facade.deleteDesign(tok, designId))
-      }
+    E.getDesign.serverLogic { (designId, token) =>
+      authed(token)(facade.getDesign(_, designId))
+    },
+    E.saveDesign.serverLogic { (designId, token, r) =>
+      authed(token)(facade.saveDesign(_, designId, r.expectedRevision, r.name, r.document))
+    },
+    E.renameDesign.serverLogic { (designId, token, r) =>
+      authed(token)(facade.renameDesign(_, designId, r.name))
+    },
+    E.duplicateDesign.serverLogic { (designId, token, r) =>
+      authed(token)(facade.duplicateDesign(_, designId, r.name))
+    },
+    E.deleteDesign.serverLogic { (designId, token) =>
+      authed(token)(facade.deleteDesign(_, designId))
+    }
   )
 
 object StorefrontRoutes:
-  private[http] val base: EndpointInput[Unit] = api / "storefront"
-
-  private val failures = errorOutput[StorefrontError]
-
-  private def mine(orderId: OrderId): OrderAccess = OrderAccess.Mine(orderId)
-
-  private given Codec[String, OrderId, CodecFormat.TextPlain]     = opaqueCodec(OrderId(_), _.value)
-  private given Codec[String, OrderLineId, CodecFormat.TextPlain] = opaqueCodec(OrderLineId(_), _.value)
-  private given Codec[String, ArtworkId, CodecFormat.TextPlain]   = opaqueCodec(ArtworkId(_), _.value)
-  private given Codec[String, DesignId, CodecFormat.TextPlain]    = opaqueCodec(DesignId(_), _.value)
-  private given Codec[String, AssetId, CodecFormat.TextPlain]     = opaqueCodec(AssetId(_), _.value)
-  private given Codec[String, UploadId, CodecFormat.TextPlain]    = opaqueCodec(UploadId(_), _.value)
-  private given Codec[String, PartNumber, CodecFormat.TextPlain]  = opaqueCodec(PartNumber.parse, _.value.toString)
-  private given Codec[String, Currency, CodecFormat.TextPlain]    = enumCodec(Currency.values)
-
   /** Public constructor for composition roots: endpoints over any `StorefrontFacade`. */
   def apply(facade: StorefrontFacade, uploadPartSize: ByteSize): StorefrontRoutes =
     new StorefrontRoutes(facade, uploadPartSize)

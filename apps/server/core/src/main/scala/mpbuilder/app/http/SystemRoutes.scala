@@ -3,7 +3,7 @@ package mpbuilder.app.http
 import cats.data.EitherT
 import cats.effect.IO
 import mpbuilder.api.ApiKernelCodecs.given
-import mpbuilder.api.server.ApiSchemas.given
+import mpbuilder.api.ApiSchemas.given
 import mpbuilder.api.server.ApiServer.octets
 import mpbuilder.api.{ApiConventions, HealthStatus}
 import mpbuilder.artwork.StagingArea

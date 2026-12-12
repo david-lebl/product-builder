@@ -22,8 +22,8 @@ object PlatformBinaryUpload extends BinaryUpload:
       headers: Seq[(String, String)],
       body: Array[Byte],
       onProgress: Long => IO[Unit]
-  ): EitherT[IO, BinaryUpload.NetworkFailure, HttpTransport.Response] =
-    EitherT(IO.async[Either[BinaryUpload.NetworkFailure, HttpTransport.Response]] { cb =>
+  ): EitherT[IO, BinaryUpload.NetworkFailure, BinaryUpload.Response] =
+    EitherT(IO.async[Either[BinaryUpload.NetworkFailure, BinaryUpload.Response]] { cb =>
       IO {
         val xhr = js.Dynamic.newInstance(js.Dynamic.global.XMLHttpRequest)()
         def failed(reason: String): js.Function1[js.Dynamic, Unit] =
@@ -36,7 +36,7 @@ object PlatformBinaryUpload extends BinaryUpload:
             onProgress(e.loaded.asInstanceOf[Double].toLong).unsafeRunAndForget()(using IORuntime.global)
         }: js.Function1[js.Dynamic, Unit]
         xhr.onload = { (_: js.Dynamic) =>
-          cb(Right(Right(HttpTransport.Response(xhr.status.asInstanceOf[Int], xhr.responseText.asInstanceOf[String]))))
+          cb(Right(Right(BinaryUpload.Response(xhr.status.asInstanceOf[Int], xhr.responseText.asInstanceOf[String]))))
         }: js.Function1[js.Dynamic, Unit]
         xhr.onerror = failed("network error")
         xhr.ontimeout = failed("timed out")

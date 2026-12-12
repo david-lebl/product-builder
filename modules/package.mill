@@ -183,7 +183,8 @@ object `package` extends Module {
   }
 
   /** Cross-compiled transport kernel shared by every BFF API: error envelope, HTTP status mapping, health
-    * payload. The JVM side (`src/main/scala-jvm`) adds the Tapir / http4s server helpers.
+    * payload, and shared Tapir endpoint building blocks. The JVM side (`src/main/scala-jvm`) adds OpenAPI
+    * schemas, fs2 streaming helpers, and the http4s rate limiter; the JS side (`src/main/scala-js`) stubs schemas.
     */
   object `api-kernel` extends Module {
     private def dir = moduleDir
@@ -195,8 +196,9 @@ object `package` extends Module {
     }
     object js extends BackendJsModule {
       def baseDir = dir
-      def moduleDeps = Seq(json.js)
-      def mvnDeps = backendCoreDeps ++ backendJsExtraDeps ++ jsonDeps
+      def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-js")
+      def moduleDeps = Seq(json.js, identity.`01-c-core`.js)
+      def mvnDeps = backendCoreDeps ++ backendJsExtraDeps ++ jsonDeps ++ tapirApiDeps
     }
   }
 }

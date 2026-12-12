@@ -13,6 +13,10 @@ import mpbuilder.storefront.StorefrontError
 import mpbuilder.storefront.http.api.StorefrontApi
 import mpbuilder.storefront.http.api.StorefrontApiCodecs.given
 import mpbuilder.ui.ports.*
+import sttp.client4.Backend
+import sttp.client4.impl.cats.CatsMonadAsyncError
+import sttp.client4.testing.{BackendStub, ResponseStub}
+import sttp.model.StatusCode
 
 import java.time.Instant
 
@@ -32,21 +36,13 @@ class HttpUploadTransportSpec extends CESpec:
   private final case class Sent(method: String, url: String, headers: Map[String, String], body: Seq[Byte])
 
   /** Answers the `POST /uploads` announcement with `instruction`. */
-  private def announcing(instruction: UploadInstruction): HttpTransport =
-    new HttpTransport:
-      def send(
-          method: String,
-          url: String,
-          headers: Seq[(String, String)],
-          body: Option[RequestBody]
-      ): IO[HttpTransport.Response] =
-        IO.pure(HttpTransport.Response(201, JsonSupport.toJson(instruction)))
-
-      def getBytes(url: String, headers: Seq[(String, String)]): IO[HttpTransport.BinaryResponse] =
-        IO.pure(HttpTransport.BinaryResponse(404, None, None, Array.emptyByteArray))
+  private def announcing(instruction: UploadInstruction): Backend[IO] =
+    BackendStub(new CatsMonadAsyncError[IO]).whenAnyRequest.thenRespond(
+      ResponseStub.adjust(JsonSupport.toJson(instruction), StatusCode.Created)
+    )
 
   /** Records every request and answers the n-th with `answer(n)` (reporting the whole body as sent first). */
-  private def scripted(answer: Int => Either[String, HttpTransport.Response]): IO[(BinaryUpload, Ref[IO, List[Sent]])] =
+  private def scripted(answer: Int => Either[String, BinaryUpload.Response]): IO[(BinaryUpload, Ref[IO, List[Sent]])] =
     IO.ref(List.empty[Sent]).map { log =>
       val binary = new BinaryUpload:
         def send(
@@ -55,7 +51,7 @@ class HttpUploadTransportSpec extends CESpec:
             headers: Seq[(String, String)],
             body: Array[Byte],
             onProgress: Long => IO[Unit]
-        ): EitherT[IO, BinaryUpload.NetworkFailure, HttpTransport.Response] =
+        ): EitherT[IO, BinaryUpload.NetworkFailure, BinaryUpload.Response] =
           EitherT(log.updateAndGet(_ :+ Sent(method, url, headers.toMap, body.toSeq)).flatMap { all =>
             answer(all.size - 1) match
               case Right(resp)  => onProgress(body.length.toLong).as(Right(resp))
@@ -64,7 +60,7 @@ class HttpUploadTransportSpec extends CESpec:
       (binary, log)
     }
 
-  private def receipt(r: UploadReceipt): HttpTransport.Response = HttpTransport.Response(200, JsonSupport.toJson(r))
+  private def receipt(r: UploadReceipt): BinaryUpload.Response = BinaryUpload.Response(200, JsonSupport.toJson(r))
 
   private val stored   = (n: Int) => receipt(UploadReceipt.PartStored(id, PartNumber(n).toOption.get))
   private val complete = receipt(
@@ -111,7 +107,7 @@ class HttpUploadTransportSpec extends CESpec:
         expires
       )
       for
-        (single, singleLog) <- scripted(_ => Right(HttpTransport.Response(200, "")))
+        (single, singleLog) <- scripted(_ => Right(BinaryUpload.Response(200, "")))
         singleId            <- transport(direct, single).upload(token, UploadPurpose.Original, file, _ => IO.unit).ok
         (foreign, partsLog) <- scripted(n => Right(if n < 2 then stored(n + 1) else complete))
         _                   <- transport(parts("https://parts.example/u/"), foreign)
@@ -181,13 +177,13 @@ class HttpUploadTransportSpec extends CESpec:
         ArtworkError.FileRejected(ContentRejection.UnsupportedFormat(None, Set(FileFormat.Pdf)))
       )
       val envelope =
-        HttpTransport.Response(415, JsonSupport.toJson(ApiError(rejected.message, rejected: StorefrontError)))
+        BinaryUpload.Response(415, JsonSupport.toJson(ApiError(rejected.message, rejected: StorefrontError)))
       for
         (refusing, _) <- scripted(_ => Right(envelope))
         refused       <- transport(parts(StorefrontApi.uploadParts(id)), refusing)
           .upload(token, UploadPurpose.Original, file, _ => IO.unit)
           .value
-        (throttled, _) <- scripted(_ => Right(HttpTransport.Response(429, "slow down")))
+        (throttled, _) <- scripted(_ => Right(BinaryUpload.Response(429, "slow down")))
         limited        <- transport(parts(StorefrontApi.uploadParts(id)), throttled)
           .upload(token, UploadPurpose.Original, file, _ => IO.unit)
           .value

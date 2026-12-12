@@ -1,5 +1,4 @@
 package mpbuilder.api
-package server
 
 import sttp.tapir.Schema
 import sttp.tapir.generic.auto.*
@@ -313,6 +312,7 @@ object ApiSchemas:
   given Schema[BeginUploadRequest]                                               = Schema.derived
   given Schema[UploadInstruction]                                                = Schema.derived
   given Schema[UploadReceipt]                                                    = Schema.derived
+  given apiErrorSchema[E: Schema]: Schema[ApiError[E]]                           = Schema.derived
   given Schema[UploadId]                                                         = Schema.string.as[UploadId]
   given Schema[PartNumber]                                                       = Schema.schemaForInt.as[PartNumber]
   given Schema[RuleId]                                                           = Schema.string.as[RuleId]

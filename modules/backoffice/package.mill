@@ -58,18 +58,20 @@ object `package` extends Module {
     }
   }
 
-  /** `01-i-http-api`: wire DTOs, schemas & URL paths of the backoffice HTTP API (JVM + JS). */
+  /** `01-i-http-api`: wire DTOs, circe codecs, OpenAPI schemas (JVM) & shared Tapir endpoints (JVM + JS). */
   object `01-i-http-api` extends Module {
     private def apiDir = moduleDir
     object jvm extends BackendJvmModule {
       def baseDir = apiDir
+      def sources = Task.Sources(apiDir / "src" / "main" / "scala", apiDir / "src" / "main" / "scala-jvm")
       def moduleDeps = Seq(modules.`api-kernel`.jvm, `01-c-api`.jvm)
-      def mvnDeps = backendCoreDeps ++ jsonDeps
+      def mvnDeps = backendCoreDeps ++ jsonDeps ++ tapirApiDeps
     }
     object js extends BackendJsModule {
       def baseDir = apiDir
+      def sources = Task.Sources(apiDir / "src" / "main" / "scala", apiDir / "src" / "main" / "scala-js")
       def moduleDeps = Seq(modules.`api-kernel`.js, `01-c-api`.js)
-      def mvnDeps = backendCoreDeps ++ backendJsExtraDeps ++ jsonDeps
+      def mvnDeps = backendCoreDeps ++ backendJsExtraDeps ++ jsonDeps ++ tapirApiDeps
     }
   }
 

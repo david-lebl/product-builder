@@ -14,10 +14,10 @@ enough that people need to see something happening.
 - It appears only in the production (HTTP) bundles, which pass `HttpClients.activity.inFlight` as their ports'
   `networkActivity`. The in-memory demo makes no network calls, so it never shows the bar.
 
-**Wiring.** `NetworkActivity` (`ui/kit/.../kit/components/NetworkActivity.scala`) is a DOM-free
-`Signal[Int]` counter. `HttpTransport.tracked(transport, activity)` wraps every exchange in `activity.track`. The
-counter goes down in a `Sync.ensure` finalizer, so failed, aborted and interrupted requests are released too.
-`HttpClients.activity` is the page-wide tracker used by every client built with the default transport. File
+**Wiring.** `NetworkActivity` (`ui/ports/.../ui/ports/NetworkActivity.scala`) is a DOM-free in-flight counter.
+`HttpBackend.tracked(backend, activity)` wraps every sttp4 exchange in `activity.track`. The
+counter goes down in a `guarantee` finalizer, so failed, aborted and cancelled requests are released too.
+`HttpClients.activity` is the page-wide tracker used by every client built with the default backend. File
 uploads (`HttpClients.storefrontUploads` / `backofficeUploads`) are deliberately not counted: they show their own
 byte-level progress in the drop zone. The production
 entrypoints (`StorefrontMain`, `AdminMain`) put `HttpClients.activity.inFlight` in `StorefrontPorts` / `BackofficePorts`
