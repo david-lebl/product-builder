@@ -23,7 +23,7 @@ object ShowcaseTestEnv:
   type Services =
     EventBus & CatalogService & PricingService & CustomerService & IdentityService & InMemoryOtpInbox & ArtworkService &
       CartService & CheckoutOptionsService & OrderService & ManufacturingService & BlobStorage & IdSequence &
-      StorefrontFacade & BackofficeFacade
+      StorefrontFacade & BackofficeFacade & CallContext
 
   def services(rt: ShowcaseRuntime): TypeMap[Services] =
     TypeMap(rt.eventBus, rt.catalog, rt.pricing, rt.customers)
@@ -38,6 +38,7 @@ object ShowcaseTestEnv:
       .add(rt.idSequence)
       .add(rt.storefront)
       .add(rt.backoffice)
+      .add(CallContext.system("test"))
 
   def catalogAndPricing(
       useSheetCzk: Boolean = true,
@@ -73,10 +74,10 @@ object ShowcaseTestEnv:
         .make(useSheetCzk = useSheetCzk, seedSampleOrders = seedSampleOrders)
         .map(rt => Env.runAll(services(rt))(v))
 
-  extension [A, S](v: A < (Env[CatalogService & PricingService] & S))
+  extension [A, S](v: A < (Env[CatalogService & PricingService & CallContext] & S))
     def provideCatalogAndPricing(env: TypeMap[CatalogService & PricingService] < Sync)(using Frame): A < (S & Sync) =
-      env.map(e => Env.runAll(e)(v))
+      env.map(e => Env.runAll(e.add(CallContext.system("test")))(v))
 
-  extension [A, S](v: A < (Env[CatalogService] & S))
+  extension [A, S](v: A < (Env[CatalogService & CallContext] & S))
     def provideCatalog(using Frame): A < (S & Sync) =
-      sampleCatalog.map(c => Env.run(c)(v))
+      sampleCatalog.map(c => Env.runAll(TypeMap(c, CallContext.system("test")))(v))

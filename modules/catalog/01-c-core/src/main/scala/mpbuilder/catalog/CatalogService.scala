@@ -15,11 +15,11 @@ final case class CatalogPublished(
 // ── Public Inbound Ports (Module API) ────────────────────────────────────────
 
 trait CatalogService:
-  def getCatalog: ProductCatalog < Async
-  def getCategory(id: CategoryId): ProductCategory < (Async & Abort[CatalogError.CategoryNotFound])
-  def getMaterial(id: MaterialId): Material < (Async & Abort[CatalogError.MaterialNotFound])
-  def getFinish(id: FinishId): Finish < (Async & Abort[CatalogError.FinishNotFound])
-  def getPrintingMethod(id: PrintingMethodId): PrintingMethod < (Async & Abort[CatalogError.PrintingMethodNotFound])
+  def getCatalog: AppIO[ProductCatalog]
+  def getCategory(id: CategoryId): ProductCategory < (App & Abort[CatalogError.CategoryNotFound])
+  def getMaterial(id: MaterialId): Material < (App & Abort[CatalogError.MaterialNotFound])
+  def getFinish(id: FinishId): Finish < (App & Abort[CatalogError.FinishNotFound])
+  def getPrintingMethod(id: PrintingMethodId): PrintingMethod < (App & Abort[CatalogError.PrintingMethodNotFound])
 
   /** Returns finishes compatible with the given partial component selection,
     * evaluated through the SAME canonical RuleEngine as full validation (zero drift).
@@ -30,7 +30,7 @@ trait CatalogService:
       materialId: MaterialId,
       printingMethodId: Option[PrintingMethodId],
       alreadySelectedFinishIds: Set[FinishId] = Set.empty
-  ): List[Finish] < (Async & Abort[CatalogError])
+  ): List[Finish] < (App & Abort[CatalogError])
 
   /** Returns effective numeric parameter upper bounds for parameterized finishes (e.g. scoring max creases),
     * derived from the canonical RuleEngine so the UI never duplicates constraint rules.
@@ -40,21 +40,21 @@ trait CatalogService:
       componentKey: ComponentKey,
       materialId: MaterialId,
       printingMethodId: Option[PrintingMethodId]
-  ): Map[FinishType, BigDecimal] < (Async & Abort[CatalogError])
+  ): Map[FinishType, BigDecimal] < (App & Abort[CatalogError])
 
-  def configure(cmd: ConfigureProductCmd): ConfigurationResult < (Async & Abort[CatalogError])
+  def configure(cmd: ConfigureProductCmd): ConfigurationResult < (App & Abort[CatalogError])
 
   // ── Catalog & Ruleset Administration ───────────────────────────────────────
-  def getRuleset: CompatibilityRuleset < Async
-  def upsertCategory(category: ProductCategory): ProductCatalog < (Async & Abort[CatalogError])
-  def deleteCategory(id: CategoryId): ProductCatalog < (Async & Abort[CatalogError])
-  def upsertMaterial(material: Material): ProductCatalog < (Async & Abort[CatalogError])
-  def deleteMaterial(id: MaterialId): ProductCatalog < (Async & Abort[CatalogError])
-  def upsertFinish(finish: Finish): ProductCatalog < (Async & Abort[CatalogError])
-  def deleteFinish(id: FinishId): ProductCatalog < (Async & Abort[CatalogError])
-  def upsertPrintingMethod(method: PrintingMethod): ProductCatalog < (Async & Abort[CatalogError])
-  def deletePrintingMethod(id: PrintingMethodId): ProductCatalog < (Async & Abort[CatalogError])
-  def upsertShowcaseListing(listing: ShowcaseListing): ProductCatalog < (Async & Abort[CatalogError])
-  def deleteShowcaseListing(categoryId: CategoryId): ProductCatalog < (Async & Abort[CatalogError])
-  def upsertRule(rule: CompatibilityRule): CompatibilityRuleset < (Async & Abort[CatalogError])
-  def deleteRule(id: RuleId): CompatibilityRuleset < (Async & Abort[CatalogError])
+  def getRuleset: AppIO[CompatibilityRuleset]
+  def upsertCategory(category: ProductCategory): ProductCatalog < (App & Abort[CatalogError])
+  def deleteCategory(id: CategoryId): ProductCatalog < (App & Abort[CatalogError])
+  def upsertMaterial(material: Material): ProductCatalog < (App & Abort[CatalogError])
+  def deleteMaterial(id: MaterialId): ProductCatalog < (App & Abort[CatalogError])
+  def upsertFinish(finish: Finish): ProductCatalog < (App & Abort[CatalogError])
+  def deleteFinish(id: FinishId): ProductCatalog < (App & Abort[CatalogError])
+  def upsertPrintingMethod(method: PrintingMethod): ProductCatalog < (App & Abort[CatalogError])
+  def deletePrintingMethod(id: PrintingMethodId): ProductCatalog < (App & Abort[CatalogError])
+  def upsertShowcaseListing(listing: ShowcaseListing): ProductCatalog < (App & Abort[CatalogError])
+  def deleteShowcaseListing(categoryId: CategoryId): ProductCatalog < (App & Abort[CatalogError])
+  def upsertRule(rule: CompatibilityRule): CompatibilityRuleset < (App & Abort[CatalogError])
+  def deleteRule(id: RuleId): CompatibilityRuleset < (App & Abort[CatalogError])

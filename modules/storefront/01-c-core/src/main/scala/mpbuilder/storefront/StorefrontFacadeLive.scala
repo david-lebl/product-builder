@@ -31,13 +31,15 @@ final class StorefrontFacadeLive(
 ) extends StorefrontFacade:
 
   override def getCatalog: ProductCatalog < Async =
-    catalogService.getCatalog
+    CallContext.asAnonymous(catalogService.getCatalog)
 
   override def listShowcaseListings: List[ShowcaseListing] < Async =
-    catalogService.getCatalog.map { cat =>
-      cat.showcases.values.toList
-        .filter(sc => sc.enabled && cat.categories.get(sc.categoryId).exists(_.enabled))
-        .sortBy(_.sortOrder)
+    CallContext.asAnonymous {
+      catalogService.getCatalog.map { cat =>
+        cat.showcases.values.toList
+          .filter(sc => sc.enabled && cat.categories.get(sc.categoryId).exists(_.enabled))
+          .sortBy(_.sortOrder)
+      }
     }
 
   override def getExchangeRate(from: Currency, to: Currency): ExchangeRateQuote < (Async & Abort[StorefrontError]) =
@@ -50,9 +52,11 @@ final class StorefrontFacadeLive(
       printingMethodId: Option[PrintingMethodId],
       alreadySelectedFinishIds: Set[FinishId]
   ): List[Finish] < (Async & Abort[StorefrontError]) =
-    catalogService
-      .compatibleFinishes(categoryId, componentKey, materialId, printingMethodId, alreadySelectedFinishIds)
-      .mapAbort(StorefrontError.CatalogFailure.apply)
+    CallContext.asAnonymous {
+      catalogService
+        .compatibleFinishes(categoryId, componentKey, materialId, printingMethodId, alreadySelectedFinishIds)
+        .mapAbort(StorefrontError.CatalogFailure.apply)
+    }
 
   override def finishParameterLimits(
       categoryId: CategoryId,
@@ -60,9 +64,11 @@ final class StorefrontFacadeLive(
       materialId: MaterialId,
       printingMethodId: Option[PrintingMethodId]
   ): Map[FinishType, BigDecimal] < (Async & Abort[StorefrontError]) =
-    catalogService
-      .finishParameterLimits(categoryId, componentKey, materialId, printingMethodId)
-      .mapAbort(StorefrontError.CatalogFailure.apply)
+    CallContext.asAnonymous {
+      catalogService
+        .finishParameterLimits(categoryId, componentKey, materialId, printingMethodId)
+        .mapAbort(StorefrontError.CatalogFailure.apply)
+    }
 
   override def configureAndQuote(
       cmd: ConfigureProductCmd,
@@ -72,7 +78,7 @@ final class StorefrontFacadeLive(
       promoCode: Option[String],
       lang: Language
   ): ProductBuilderQuoteResult < (Async & Abort[StorefrontError]) =
-    resolveOptionalCustomer(sessionToken).map(quoteFor(_, cmd, currency, speed, promoCode, lang))
+    withOptionalSession(sessionToken)(quoteFor(_, cmd, currency, speed, promoCode, lang))
 
   /** Configures and prices `cmd` for `customerOpt` (B2B agreement prices) or a walk-in guest. */
   private def quoteFor(
@@ -82,7 +88,7 @@ final class StorefrontFacadeLive(
       speed: ManufacturingSpeed,
       promoCode: Option[String],
       lang: Language
-  ): ProductBuilderQuoteResult < (Async & Abort[StorefrontError]) =
+  ): ProductBuilderQuoteResult < (App & Abort[StorefrontError]) =
     val pricingCurrency = if currency == Currency.EUR then Currency.CZK else currency
     for
       catalog <- catalogService.getCatalog
@@ -134,18 +140,20 @@ final class StorefrontFacadeLive(
       sessionToken: Option[SessionToken],
       lang: Language
   ): ProductBuilderQuoteResult < (Async & Abort[StorefrontError]) =
-    for
-      cat    <- catalogService.getCategory(categoryId).mapAbort(StorefrontError.CatalogFailure.apply)
-      preset <- (cat.presets.find(_.id == presetId)).orFail(StorefrontError.PresetNotFound(categoryId, presetId))
-      seq    <- idSequence.next
-      cmd = StorefrontTranslators.presetToConfigureCmd(
-        configId = ConfigurationId.unsafe(s"cfg-${presetId.value}-$seq"),
-        categoryId = categoryId,
-        preset = preset,
-        specsOverride = specsOverride
-      )
-      res <- configureAndQuote(cmd, currency, speed, sessionToken, promoCode = None, lang = lang)
-    yield res
+    withOptionalSession(sessionToken) { customerOpt =>
+      for
+        cat    <- catalogService.getCategory(categoryId).mapAbort(StorefrontError.CatalogFailure.apply)
+        preset <- (cat.presets.find(_.id == presetId)).orFail(StorefrontError.PresetNotFound(categoryId, presetId))
+        seq    <- idSequence.next
+        cmd = StorefrontTranslators.presetToConfigureCmd(
+          configId = ConfigurationId.unsafe(s"cfg-${presetId.value}-$seq"),
+          categoryId = categoryId,
+          preset = preset,
+          specsOverride = specsOverride
+        )
+        res <- quoteFor(customerOpt, cmd, currency, speed, promoCode = None, lang = lang)
+      yield res
+    }
 
   override def quotePriceMatrix(
       cmd: ConfigureProductCmd,
@@ -160,90 +168,94 @@ final class StorefrontFacadeLive(
       val raw = if quantities.nonEmpty then quantities else PriceMatrixTiers.forAnchor(cmd.specs.quantity.value)
       raw.distinctBy(_.value).sortBy(_.value).take(12)
 
-    for
-      customerOpt <- resolveOptionalCustomer(sessionToken)
-      // One ID draw per matrix: the cell quotes are throw-away previews, each tagged `q-<n>-<row>.<speed>`.
-      matrixSeq <- idSequence.next
-      rawRows   <- Async.foreach(sortedQtys.zipWithIndex, concurrency = PriceMatrixConcurrency) { case (qty, rowIdx) =>
-        val qtyCmd = cmd.copy(specs = cmd.specs.copy(quantity = qty))
-        catalogService.configure(qtyCmd).either.flatMap {
-          case Left(_)       => Kyo.lift(Option.empty[(PriceMatrixRow, BigDecimal)])
-          case Right(cfgRes) =>
-            val prod         = cfgRes.product
-            val materialIds  = prod.components.toList.map(_.material.id).toSet
-            val finishingOps = prod.components.toList
-              .flatMap(_.finishes)
-              .flatMap(sf => StorefrontTranslators.toFinishingOperation(sf.finishType))
-              .toSet
-            for speedResults <- Effects.traverse(orderedSpeeds.zipWithIndex) { case (speed, speedIdx) =>
-                val subject = StorefrontTranslators.toPricingSubject(prod, speed)
-                for
-                  availRes <- manufacturingService
-                    .checkSpeedAvailability(
-                      categoryId = prod.categoryId,
-                      speed = speed,
-                      quantity = prod.specs.quantity,
-                      componentCount = prod.components.size,
-                      materialIds = materialIds,
-                      finishingOps = finishingOps
+    withOptionalSession(sessionToken) { customerOpt =>
+      for
+        callCtx <- CallContext.current
+        // One ID draw per matrix: the cell quotes are throw-away previews, each tagged `q-<n>-<row>.<speed>`.
+        matrixSeq <- idSequence.next
+        rawRows <- Async.foreach(sortedQtys.zipWithIndex, concurrency = PriceMatrixConcurrency) { case (qty, rowIdx) =>
+          CallContext.run(callCtx) {
+            val qtyCmd = cmd.copy(specs = cmd.specs.copy(quantity = qty))
+            catalogService.configure(qtyCmd).either.flatMap {
+              case Left(_)       => Kyo.lift(Option.empty[(PriceMatrixRow, BigDecimal)])
+              case Right(cfgRes) =>
+                val prod         = cfgRes.product
+                val materialIds  = prod.components.toList.map(_.material.id).toSet
+                val finishingOps = prod.components.toList
+                  .flatMap(_.finishes)
+                  .flatMap(sf => StorefrontTranslators.toFinishingOperation(sf.finishType))
+                  .toSet
+                for speedResults <- Effects.traverse(orderedSpeeds.zipWithIndex) { case (speed, speedIdx) =>
+                    val subject = StorefrontTranslators.toPricingSubject(prod, speed)
+                    for
+                      availRes <- manufacturingService
+                        .checkSpeedAvailability(
+                          categoryId = prod.categoryId,
+                          speed = speed,
+                          quantity = prod.specs.quantity,
+                          componentCount = prod.components.size,
+                          materialIds = materialIds,
+                          finishingOps = finishingOps
+                        )
+                        .either
+                      quote <- pricingService
+                        .quote(
+                          PriceQuoteCmd(
+                            quoteId = QuoteId.unsafe(s"q-$matrixSeq-$rowIdx.$speedIdx"),
+                            subject = subject,
+                            currency = pricingCurrency,
+                            customerId = customerOpt.map(_.id),
+                            customerTier = customerOpt.map(_.tier),
+                            customerSegment = customerOpt.map(_.segment),
+                            promoCode = promoCode
+                          )
+                        )
+                        .mapAbort(StorefrontError.PricingFailure.apply)
+                      (avail, reason) = availRes match
+                        case Right(_)  => (true, None)
+                        case Left(err) => (false, Some(err.reason))
+                      qDiv      = BigDecimal(qty.value.max(1))
+                      unitNet   = Money(quote.netTotal.value / qDiv).rounded
+                      unitGross = Money(quote.grossTotal.value / qDiv).rounded
+                    yield (
+                      PriceMatrixCell(speed, avail, reason, quote.netTotal, quote.grossTotal, unitNet, unitGross),
+                      quote.volumeMultiplier,
+                      quote.netTotal.value / qDiv
                     )
-                    .either
-                  quote <- pricingService
-                    .quote(
-                      PriceQuoteCmd(
-                        quoteId = QuoteId.unsafe(s"q-$matrixSeq-$rowIdx.$speedIdx"),
-                        subject = subject,
-                        currency = pricingCurrency,
-                        customerId = customerOpt.map(_.id),
-                        customerTier = customerOpt.map(_.tier),
-                        customerSegment = customerOpt.map(_.segment),
-                        promoCode = promoCode
-                      )
-                    )
-                    .mapAbort(StorefrontError.PricingFailure.apply)
-                  (avail, reason) = availRes match
-                    case Right(_)  => (true, None)
-                    case Left(err) => (false, Some(err.reason))
-                  qDiv      = BigDecimal(qty.value.max(1))
-                  unitNet   = Money(quote.netTotal.value / qDiv).rounded
-                  unitGross = Money(quote.grossTotal.value / qDiv).rounded
-                yield (
-                  PriceMatrixCell(speed, avail, reason, quote.netTotal, quote.grossTotal, unitNet, unitGross),
-                  quote.volumeMultiplier,
-                  quote.netTotal.value / qDiv
-                )
-              }
-            yield
-              val cells    = speedResults.map(_._1)
-              val stdEntry =
-                speedResults.find(_._1.speed == ManufacturingSpeed.Standard).orElse(speedResults.headOption)
-              val volMult      = stdEntry.map(_._2).getOrElse(BigDecimal(1))
-              val exactUnitNet = stdEntry.map(_._3).getOrElse(BigDecimal(0))
-              Some((PriceMatrixRow(qty, cells, volMult, savingsVsSmallestPercent = None), exactUnitNet))
+                  }
+                yield
+                  val cells    = speedResults.map(_._1)
+                  val stdEntry =
+                    speedResults.find(_._1.speed == ManufacturingSpeed.Standard).orElse(speedResults.headOption)
+                  val volMult      = stdEntry.map(_._2).getOrElse(BigDecimal(1))
+                  val exactUnitNet = stdEntry.map(_._3).getOrElse(BigDecimal(0))
+                  Some((PriceMatrixRow(qty, cells, volMult, savingsVsSmallestPercent = None), exactUnitNet))
+            }
+          }
         }
-      }
-      validRows    = rawRows.toList.flatten
-      baselineUnit = validRows.headOption.map(_._2).getOrElse(BigDecimal(0))
-      rowsWithSav  = validRows.zipWithIndex.map { case ((row, exactUnit), idx) =>
-        val savOpt =
-          if idx > 0 && baselineUnit > BigDecimal(0) && exactUnit < baselineUnit then
-            val pct = ((baselineUnit - exactUnit) / baselineUnit * BigDecimal(100))
-              .setScale(0, BigDecimal.RoundingMode.HALF_UP)
-            Option.when(pct > BigDecimal(0))(pct)
-          else None
-        row.copy(savingsVsSmallestPercent = savOpt)
-      }
-      rawMatrix = PriceMatrix(pricingCurrency, orderedSpeeds, rowsWithSav)
-      converted <- currencyConversion.convertPriceMatrix(rawMatrix, currency)
-    yield converted
+        validRows    = rawRows.toList.flatten
+        baselineUnit = validRows.headOption.map(_._2).getOrElse(BigDecimal(0))
+        rowsWithSav  = validRows.zipWithIndex.map { case ((row, exactUnit), idx) =>
+          val savOpt =
+            if idx > 0 && baselineUnit > BigDecimal(0) && exactUnit < baselineUnit then
+              val pct = ((baselineUnit - exactUnit) / baselineUnit * BigDecimal(100))
+                .setScale(0, BigDecimal.RoundingMode.HALF_UP)
+              Option.when(pct > BigDecimal(0))(pct)
+            else None
+          row.copy(savingsVsSmallestPercent = savOpt)
+        }
+        rawMatrix = PriceMatrix(pricingCurrency, orderedSpeeds, rowsWithSav)
+        converted <- currencyConversion.convertPriceMatrix(rawMatrix, currency)
+      yield converted
+    }
 
   // ── Auth ───────────────────────────────────────────────────────────────────
 
   override def startSession: ShopperSession < Async =
-    identityService.startGuestSession.map(ShopperSession(_, None))
+    CallContext.asAnonymous(identityService.startGuestSession.map(ShopperSession(_, None)))
 
   override def currentSession(sessionToken: SessionToken): ShopperSession < (Async & Abort[StorefrontError]) =
-    resolve(sessionToken).map(_.session)
+    asShopperContext(sessionToken)(_.session)
 
   override def loginWithPassword(
       sessionToken: SessionToken,
@@ -256,7 +268,9 @@ final class StorefrontFacadeLive(
       identifier: LoginIdentifier,
       language: Language = Language.En
   ): OtpChallengeView < (Async & Abort[StorefrontError]) =
-    identityService.requestCustomerOtp(identifier, language).mapAbort(StorefrontError.IdentityFailure.apply)
+    CallContext.asAnonymous(
+      identityService.requestCustomerOtp(identifier, language).mapAbort(StorefrontError.IdentityFailure.apply)
+    )
 
   override def verifyOtp(
       sessionToken: SessionToken,
@@ -266,14 +280,15 @@ final class StorefrontFacadeLive(
     upgradeSession(sessionToken)(identityService.verifyOtp(challengeId, code))
 
   override def logout(sessionToken: SessionToken): ShopperSession < Async =
-    identityService.logout(sessionToken).andThen(startSession)
+    CallContext.asAnonymous(identityService.logout(sessionToken)).andThen(startSession)
 
   override def lookupCompany(
       sessionToken: SessionToken,
       query: String
   ): RegisteredCompany < (Async & Abort[StorefrontError]) =
-    validShopperSession(sessionToken) *>
+    asShopper(sessionToken)((_, _) =>
       CompanyRegistry.lookupQuery(companyRegistry, query).mapAbort(StorefrontError.CompanyLookupFailure.apply)
+    )
 
   /** Replaces the caller's session by the one `signIn` issues. Only customers can sign in here: a staff session is
     * revoked straight away and the caller keeps their session. A guest's cart and drafts move to the customer (the
@@ -282,31 +297,39 @@ final class StorefrontFacadeLive(
     * session is not an error: there is simply nothing to carry over.
     */
   private def upgradeSession(previous: SessionToken)(
-      signIn: AuthSession < (Async & Abort[IdentityError])
+      signIn: AuthSession < (App & Abort[IdentityError])
   ): SignedIn < (Async & Abort[StorefrontError]) =
     for
-      before  <- identityService.validateSession(previous).orNone
-      session <- signIn.mapAbort(StorefrontError.IdentityFailure.apply)
-      to      <- session.shopper match
-        case Some(customer: Shopper.Customer) => Kyo.lift(customer)
-        case _ => identityService.logout(session.token).andThen(Abort.fail(StorefrontError.NotAShopperSession))
-      customer <- loadCustomer(session)
-      dropped  <- before.flatMap(_.shopper) match
-        case Some(from: Shopper.Guest) =>
-          artworkService.transferDrafts(from, to) *>
-            designService.transferDesigns(from, to) *>
-            cartService.transferCart(from, to)
-        case _ => Kyo.lift(Nil)
-      _ <- identityService.logout(previous)
-    yield SignedIn(ShopperSession(session, customer), dropped)
+      (before, session, to) <- CallContext.asAnonymous {
+        for
+          before  <- identityService.validateSession(previous).orNone
+          session <- signIn.mapAbort(StorefrontError.IdentityFailure.apply)
+          to      <- session.shopper match
+            case Some(customer: Shopper.Customer) => Kyo.lift(customer)
+            case _ => identityService.logout(session.token).andThen(Abort.fail(StorefrontError.NotAShopperSession))
+        yield (before, session, to)
+      }
+      res <- CallContext.run(CallContext(actorFor(session))) {
+        for
+          customer <- loadCustomer(session)
+          dropped  <- before.flatMap(_.shopper) match
+            case Some(from: Shopper.Guest) =>
+              artworkService.transferDrafts(from, to) *>
+                designService.transferDesigns(from, to) *>
+                cartService.transferCart(from, to)
+            case _ => Kyo.lift(Nil)
+          _ <- identityService.logout(previous)
+        yield SignedIn(ShopperSession(session, customer), dropped)
+      }
+    yield res
 
   // ── Cart ───────────────────────────────────────────────────────────────────
 
   /** Runs a cart operation on the session shopper's cart. */
   private def onCart[A](sessionToken: SessionToken)(
-      f: Shopper => A < (Async & Abort[OrderError])
+      f: Shopper => A < (App & Abort[OrderError])
   ): A < (Async & Abort[StorefrontError]) =
-    resolveShopper(sessionToken).map(f(_).mapAbort(StorefrontError.OrderFailure.apply))
+    asShopper(sessionToken)((_, shopper) => f(shopper).mapAbort(StorefrontError.OrderFailure.apply))
 
   override def getCart(sessionToken: SessionToken): Option[CartView] < (Async & Abort[StorefrontError]) =
     onCart(sessionToken)(cartService.getCart)
@@ -320,38 +343,40 @@ final class StorefrontFacadeLive(
       artworkIds: Map[ComponentKey, ArtworkId],
       productionNote: Option[String]
   ): CartView < (Async & Abort[StorefrontError]) =
-    for
-      ctx    <- resolve(sessionToken)
-      _      <- verifyDraftOwnership(ctx.shopper, artworkIds)
-      quoted <- quoteFor(ctx.customer, cmd, currency, speed, promoCode = None, Language.En)
-      lineId <- nextLineId
-      owned  <- artworksOfOwn(ctx.shopper, lineId, artworkIds)
-      line = StorefrontTranslators.toCartLine(
-        lineId = lineId,
-        product = quoted.configuration.product,
-        speed = speed,
-        quote = quoted.pricing.effectiveQuote,
-        copies = copies,
-        artworkIds = owned,
-        productionNote = productionNote
-      )
-      cart <- cartService.addLine(ctx.shopper, line).mapAbort(StorefrontError.OrderFailure.apply)
-    yield cart
+    asShopperContext(sessionToken) { ctx =>
+      for
+        _      <- verifyDraftOwnership(ctx.shopper, artworkIds)
+        quoted <- quoteFor(ctx.customer, cmd, currency, speed, promoCode = None, Language.En)
+        lineId <- nextLineId
+        owned  <- artworksOfOwn(ctx.shopper, lineId, artworkIds)
+        line = StorefrontTranslators.toCartLine(
+          lineId = lineId,
+          product = quoted.configuration.product,
+          speed = speed,
+          quote = quoted.pricing.effectiveQuote,
+          copies = copies,
+          artworkIds = owned,
+          productionNote = productionNote
+        )
+        cart <- cartService.addLine(ctx.shopper, line).mapAbort(StorefrontError.OrderFailure.apply)
+      yield cart
+    }
 
   override def getCartLineConfiguration(
       sessionToken: SessionToken,
       lineId: OrderLineId
   ): CartLineConfiguration < (Async & Abort[StorefrontError]) =
-    for
-      shopper  <- resolveShopper(sessionToken)
-      line     <- cartLine(shopper, lineId)
-      configId <- idSequence.next.map(n => ConfigurationId.unsafe(s"cfg-line-$n"))
-      explicit = StorefrontTranslators.toConfigureCmd(configId, line.product, line.runQuantity, line.versionCount)
-      cmd      <- withoutDefaultBleed(explicit, line.product.bleed)
-      artworks <- Kyo.foreach(line.artworkIds.toList) { (key, artId) =>
-        artworkService.getById(artId).orNone.map(_.map(key -> _))
-      }
-    yield CartLineConfiguration(lineId, cmd, line.speed, line.copies, artworks.flatten.toMap, line.productionNote)
+    asShopper(sessionToken) { (_, shopper) =>
+      for
+        line     <- cartLine(shopper, lineId)
+        configId <- idSequence.next.map(n => ConfigurationId.unsafe(s"cfg-line-$n"))
+        explicit = StorefrontTranslators.toConfigureCmd(configId, line.product, line.runQuantity, line.versionCount)
+        cmd      <- withoutDefaultBleed(explicit, line.product.bleed)
+        artworks <- Kyo.foreach(line.artworkIds.toList) { (key, artId) =>
+          artworkService.getById(artId).orNone.map(_.map(key -> _))
+        }
+      yield CartLineConfiguration(lineId, cmd, line.speed, line.copies, artworks.flatten.toMap, line.productionNote)
+    }
 
   override def updateCartLineConfiguration(
       sessionToken: SessionToken,
@@ -362,27 +387,28 @@ final class StorefrontFacadeLive(
       artworkIds: Map[ComponentKey, ArtworkId],
       productionNote: Option[String]
   ): CartView < (Async & Abort[StorefrontError]) =
-    for
-      ctx      <- resolve(sessionToken)
-      existing <- cartLine(ctx.shopper, lineId)
-      _        <- verifyDraftOwnership(ctx.shopper, artworkIds)
-      quoted   <- quoteFor(ctx.customer, cmd, currency, speed, promoCode = None, Language.En)
-      owned    <- artworksOfOwn(ctx.shopper, lineId, artworkIds)
-      line = StorefrontTranslators.toCartLine(
-        lineId = lineId,
-        product = quoted.configuration.product,
-        speed = speed,
-        quote = quoted.pricing.effectiveQuote,
-        copies = existing.copies,
-        artworkIds = owned,
-        productionNote = productionNote
-      )
-      cart <- cartService.replaceLine(ctx.shopper, line).mapAbort(StorefrontError.OrderFailure.apply)
-      // Artworks the edit replaced or removed are referenced by nothing any more.
-      _ <- Kyo.foreachDiscard((existing.artworkIds.values.toSet -- owned.values).toList) { artId =>
-        Abort.run[ArtworkError](artworkService.deleteDraft(artId)).unit
-      }
-    yield cart
+    asShopperContext(sessionToken) { ctx =>
+      for
+        existing <- cartLine(ctx.shopper, lineId)
+        _        <- verifyDraftOwnership(ctx.shopper, artworkIds)
+        quoted   <- quoteFor(ctx.customer, cmd, currency, speed, promoCode = None, Language.En)
+        owned    <- artworksOfOwn(ctx.shopper, lineId, artworkIds)
+        line = StorefrontTranslators.toCartLine(
+          lineId = lineId,
+          product = quoted.configuration.product,
+          speed = speed,
+          quote = quoted.pricing.effectiveQuote,
+          copies = existing.copies,
+          artworkIds = owned,
+          productionNote = productionNote
+        )
+        cart <- cartService.replaceLine(ctx.shopper, line).mapAbort(StorefrontError.OrderFailure.apply)
+        // Artworks the edit replaced or removed are referenced by nothing any more.
+        _ <- Kyo.foreachDiscard((existing.artworkIds.values.toSet -- owned.values).toList) { artId =>
+          Abort.run[ArtworkError](artworkService.deleteDraft(artId)).unit
+        }
+      yield cart
+    }
 
   override def updateCartLineCopies(
       sessionToken: SessionToken,
@@ -404,13 +430,14 @@ final class StorefrontFacadeLive(
       sessionToken: SessionToken,
       promoCode: String
   ): CartView < (Async & Abort[StorefrontError]) =
-    for
-      ctx  <- resolve(sessionToken)
-      cart <- cartService.getCart(ctx.shopper).someOrFail(StorefrontError.OrderFailure(OrderError.EmptyCart))
-      eval <- evaluateCartPromo(promoCode, cart.lines, cart.currency, ctx.customer)
-      snap = AppliedPromoSnapshot(eval.codeId, eval.code, eval.discountNet, eval.freeDelivery)
-      updated <- cartService.applyPromo(ctx.shopper, snap).mapAbort(StorefrontError.OrderFailure.apply)
-    yield updated
+    asShopperContext(sessionToken) { ctx =>
+      for
+        cart <- cartService.getCart(ctx.shopper).someOrFail(StorefrontError.OrderFailure(OrderError.EmptyCart))
+        eval <- evaluateCartPromo(promoCode, cart.lines, cart.currency, ctx.customer)
+        snap = AppliedPromoSnapshot(eval.codeId, eval.code, eval.discountNet, eval.freeDelivery)
+        updated <- cartService.applyPromo(ctx.shopper, snap).mapAbort(StorefrontError.OrderFailure.apply)
+      yield updated
+    }
 
   override def removeCartPromo(sessionToken: SessionToken): Option[CartView] < (Async & Abort[StorefrontError]) =
     onCart(sessionToken)(cartService.removePromo)
@@ -423,32 +450,38 @@ final class StorefrontFacadeLive(
       currency: Currency,
       promoCode: Option[String]
   ): CheckoutOptionsView < (Async & Abort[StorefrontError]) =
-    for
-      ctx <- resolve(sessionToken)
-      customerOpt = ctx.customer
-      loaded <- loadCheckoutLines(source, ctx, Kyo.lift(quickPreviewLineId))
-      (lines, existingPromoOpt) = loaded
-      effectivePromoOpt <- resolveEffectivePromo(promoCode, existingPromoOpt, lines, currency, customerOpt)
-      itemsNet     = lines.map(_.lineNetTotal).foldLeft(Money.zero)(_ + _).rounded
-      totalWeight  = aggregateWeights(lines)
-      freeDelivery = effectivePromoOpt.exists(_.freeDelivery)
-      deliveryOptions <- checkoutOptionsService.availableDeliveryOptions(currency, itemsNet, totalWeight, freeDelivery)
-      (invoiceApproved, invoiceDueOpt) = invoiceEligibility(customerOpt)
-      paymentOptions <- checkoutOptionsService.availablePaymentOptions(invoiceApproved)
-      orderedShippings = customerOpt.fold(Nil) { c =>
-        c.defaultShippingIndex match
-          case Some(idx) if idx >= 0 && idx < c.shippingAddresses.size =>
-            c.shippingAddresses(idx) :: c.shippingAddresses.patch(idx, Nil, 1)
-          case _ => c.shippingAddresses
-      }
-      prefill = CheckoutPrefill(
-        customer = customerOpt,
-        billingAddress = customerOpt.map(_.billingAddress),
-        shippingAddresses = orderedShippings,
-        invoiceApproved = invoiceApproved,
-        invoiceDueDays = invoiceDueOpt
-      )
-    yield CheckoutOptionsView(prefill, deliveryOptions, paymentOptions)
+    asShopperContext(sessionToken) { ctx =>
+      for
+        loaded <- loadCheckoutLines(source, ctx, Kyo.lift(quickPreviewLineId))
+        customerOpt               = ctx.customer
+        (lines, existingPromoOpt) = loaded
+        effectivePromoOpt <- resolveEffectivePromo(promoCode, existingPromoOpt, lines, currency, customerOpt)
+        itemsNet     = lines.map(_.lineNetTotal).foldLeft(Money.zero)(_ + _).rounded
+        totalWeight  = aggregateWeights(lines)
+        freeDelivery = effectivePromoOpt.exists(_.freeDelivery)
+        deliveryOptions <- checkoutOptionsService.availableDeliveryOptions(
+          currency,
+          itemsNet,
+          totalWeight,
+          freeDelivery
+        )
+        (invoiceApproved, invoiceDueOpt) = invoiceEligibility(customerOpt)
+        paymentOptions <- checkoutOptionsService.availablePaymentOptions(invoiceApproved)
+        orderedShippings = customerOpt.fold(Nil) { c =>
+          c.defaultShippingIndex match
+            case Some(idx) if idx >= 0 && idx < c.shippingAddresses.size =>
+              c.shippingAddresses(idx) :: c.shippingAddresses.patch(idx, Nil, 1)
+            case _ => c.shippingAddresses
+        }
+        prefill = CheckoutPrefill(
+          customer = customerOpt,
+          billingAddress = customerOpt.map(_.billingAddress),
+          shippingAddresses = orderedShippings,
+          invoiceApproved = invoiceApproved,
+          invoiceDueDays = invoiceDueOpt
+        )
+      yield CheckoutOptionsView(prefill, deliveryOptions, paymentOptions)
+    }
 
   override def previewCheckout(
       sessionToken: SessionToken,
@@ -457,197 +490,198 @@ final class StorefrontFacadeLive(
       deliveryChoice: Option[DeliveryOptionChoice],
       promoCode: Option[String]
   ): CheckoutPreview < (Async & Abort[StorefrontError]) =
-    for
-      ctx <- resolve(sessionToken)
-      customerOpt = ctx.customer
-      loaded <- loadCheckoutLines(source, ctx, Kyo.lift(quickPreviewLineId))
-      (lines, existingPromoOpt) = loaded
-      effectivePromoOpt <- resolveEffectivePromo(promoCode, existingPromoOpt, lines, currency, customerOpt)
-      itemsNet     = lines.map(_.lineNetTotal).foldLeft(Money.zero)(_ + _).rounded
-      totalWeight  = aggregateWeights(lines)
-      freeDelivery = effectivePromoOpt.exists(_.freeDelivery)
-      deliveryOpt <- Effects.traverse(deliveryChoice) { choice =>
-        checkoutOptionsService
-          .resolveDelivery(choice, currency, itemsNet, totalWeight, freeDelivery)
-          .mapAbort(StorefrontError.OrderFailure.apply)
-      }
-      promoDisc          = effectivePromoOpt.map(_.discountNet).getOrElse(Money.zero).atMost(itemsNet).rounded
-      discountedNet      = (itemsNet - promoDisc).rounded
-      linesTax           = computeLinesTax(lines, itemsNet, discountedNet)
-      (shipNet, shipTax) = deliveryOpt match
-        case Some(DeliverySelection.Courier(_, _, feeNet, taxRate)) =>
-          (feeNet.rounded, taxRate.taxOnNet(feeNet))
-        case _ => (Money.zero, Money.zero)
-      totalTax   = (linesTax + shipTax).rounded
-      grandGross = (discountedNet + shipNet + totalTax).rounded
-    yield CheckoutPreview(
-      lines = lines,
-      currency = currency,
-      itemsNetTotal = itemsNet,
-      promoDiscountNet = promoDisc,
-      appliedPromo = effectivePromoOpt,
-      delivery = deliveryOpt,
-      shippingNet = shipNet,
-      taxTotal = totalTax,
-      grandTotalGross = grandGross,
-      totalWeightGrams = totalWeight
-    )
+    asShopperContext(sessionToken) { ctx =>
+      for
+        loaded <- loadCheckoutLines(source, ctx, Kyo.lift(quickPreviewLineId))
+        customerOpt               = ctx.customer
+        (lines, existingPromoOpt) = loaded
+        effectivePromoOpt <- resolveEffectivePromo(promoCode, existingPromoOpt, lines, currency, customerOpt)
+        itemsNet     = lines.map(_.lineNetTotal).foldLeft(Money.zero)(_ + _).rounded
+        totalWeight  = aggregateWeights(lines)
+        freeDelivery = effectivePromoOpt.exists(_.freeDelivery)
+        deliveryOpt <- Effects.traverse(deliveryChoice) { choice =>
+          checkoutOptionsService
+            .resolveDelivery(choice, currency, itemsNet, totalWeight, freeDelivery)
+            .mapAbort(StorefrontError.OrderFailure.apply)
+        }
+        promoDisc          = effectivePromoOpt.map(_.discountNet).getOrElse(Money.zero).atMost(itemsNet).rounded
+        discountedNet      = (itemsNet - promoDisc).rounded
+        linesTax           = computeLinesTax(lines, itemsNet, discountedNet)
+        (shipNet, shipTax) = deliveryOpt match
+          case Some(DeliverySelection.Courier(_, _, feeNet, taxRate)) =>
+            (feeNet.rounded, taxRate.taxOnNet(feeNet))
+          case _ => (Money.zero, Money.zero)
+        totalTax   = (linesTax + shipTax).rounded
+        grandGross = (discountedNet + shipNet + totalTax).rounded
+      yield CheckoutPreview(
+        lines = lines,
+        currency = currency,
+        itemsNetTotal = itemsNet,
+        promoDiscountNet = promoDisc,
+        appliedPromo = effectivePromoOpt,
+        delivery = deliveryOpt,
+        shippingNet = shipNet,
+        taxTotal = totalTax,
+        grandTotalGross = grandGross,
+        totalWeightGrams = totalWeight
+      )
+    }
 
   override def submitCheckout(
       sessionToken: SessionToken,
       cmd: SubmitCheckoutCmd
   ): CheckoutConfirmation < (Async & Abort[StorefrontError]) =
-    for
-      ctx <- resolve(sessionToken)
-      customerOpt = ctx.customer
-      checkoutCustomer <- normalizeCompanyIds(cmd.customer, cmd.billingAddress)
-      loaded           <- loadCheckoutLines(cmd.source, ctx, nextLineId)
-      (lines, existingPromoOpt) = loaded
-      nonEmptyLines <- NonEmptyChunk
-        .fromIterableOption(lines)
-        .orFail(StorefrontError.OrderFailure(OrderError.EmptyCart))
-      currency = nonEmptyLines.head.price.currency
-      effectivePromoOpt <- resolveEffectivePromo(cmd.promoCode, existingPromoOpt, lines, currency, customerOpt)
-      itemsNet     = lines.map(_.lineNetTotal).foldLeft(Money.zero)(_ + _).rounded
-      totalWeight  = aggregateWeights(lines)
-      freeDelivery = effectivePromoOpt.exists(_.freeDelivery)
-      delivery <- checkoutOptionsService
-        .resolveDelivery(cmd.deliveryChoice, currency, itemsNet, totalWeight, freeDelivery)
-        .mapAbort(StorefrontError.OrderFailure.apply)
-      (invoiceApproved, invoiceDueOpt) = invoiceEligibility(customerOpt)
-      payOpts   <- checkoutOptionsService.availablePaymentOptions(invoiceApproved)
-      chosenPay <- (payOpts
-        .find(_.method == cmd.paymentMethod))
-        .orFail(StorefrontError.PaymentMethodNotAllowed(cmd.paymentMethod, "Unknown payment method"))
-      _ <- Effects.failUnless(chosenPay.available)(
-        StorefrontError.PaymentMethodNotAllowed(
-          cmd.paymentMethod,
-          chosenPay.unavailableReason.getOrElse("Not available")
-        )
-      )
-      // Fail before placing the order: every attached artwork must still be an unclaimed draft of the caller,
-      // and any Design Studio artwork must have its source design on the server with all used photos uploaded.
-      _ <- cmd.source match
-        case CheckoutSource.QuickSingleLine(item) => verifyDraftOwnership(ctx.shopper, item.artworkIds)
-        // Cart lines were ownership-checked when added; they must not have been claimed since.
-        case CheckoutSource.FromCart => verifyDrafts(lines.flatMap(_.artworkIds.values))(_.owner.isDraft)
-      attachedArtworks <- Kyo
-        .foreach(nonEmptyLines.toList.zipWithIndex) { case (line, lineIdx) =>
-          Kyo.foreach(line.artworkIds.toList) { case (compKey, artId) =>
-            artworkService
-              .getById(artId)
-              .mapAbort(StorefrontError.ArtworkFailure.apply)
-              .map(art => (line, lineIdx, compKey, art))
-          }
-        }
-        .map(_.flatten)
-      _ <- Kyo.foreachDiscard(attachedArtworks) { case (_, _, _, art) =>
-        art.source match
-          case ArtworkSource.DesignStudio(designId, _) =>
-            designService
-              .get(designId, ctx.shopper)
-              .mapAbort(StorefrontError.DesignFailure.apply)
-              .map { proj =>
-                val pending = DesignOps.pruneAssets(proj.document).pendingUploads
-                Effects.failWhen(pending.nonEmpty)(
-                  StorefrontError.DesignFailure(DesignError.PendingAssetUploads(designId, pending.map(_.id).toList))
-                )
-              }
-          case ArtworkSource.CustomerUpload => Kyo.unit
-      }
-      orderId     <- nextOrderId
-      orderNumber <- nextOrderNumber
-      orderCustomer = customerOpt.fold(checkoutCustomer)(c =>
-        checkoutCustomer.copy(customerId = Some(c.id), segment = c.segment)
-      )
-      order <- orderService
-        .placeOrder(
-          PlaceOrderCmd(
-            orderId = orderId,
-            orderNumber = orderNumber,
-            customer = orderCustomer,
-            billingAddress = cmd.billingAddress,
-            delivery = delivery,
-            paymentMethod = cmd.paymentMethod,
-            invoiceApproved = invoiceApproved,
-            lines = nonEmptyLines.map(_.toOrderLine),
-            customerNote = cmd.customerNote,
-            appliedPromo = effectivePromoOpt
+    asShopperContext(sessionToken) { ctx =>
+      for
+        checkoutCustomer <- normalizeCompanyIds(cmd.customer, cmd.billingAddress)
+        customerOpt = ctx.customer
+        loaded <- loadCheckoutLines(cmd.source, ctx, nextLineId)
+        (lines, existingPromoOpt) = loaded
+        nonEmptyLines <- NonEmptyChunk
+          .fromIterableOption(lines)
+          .orFail(StorefrontError.OrderFailure(OrderError.EmptyCart))
+        currency = nonEmptyLines.head.price.currency
+        effectivePromoOpt <- resolveEffectivePromo(cmd.promoCode, existingPromoOpt, lines, currency, customerOpt)
+        itemsNet     = lines.map(_.lineNetTotal).foldLeft(Money.zero)(_ + _).rounded
+        totalWeight  = aggregateWeights(lines)
+        freeDelivery = effectivePromoOpt.exists(_.freeDelivery)
+        delivery <- checkoutOptionsService
+          .resolveDelivery(cmd.deliveryChoice, currency, itemsNet, totalWeight, freeDelivery)
+          .mapAbort(StorefrontError.OrderFailure.apply)
+        (invoiceApproved, invoiceDueOpt) = invoiceEligibility(customerOpt)
+        payOpts   <- checkoutOptionsService.availablePaymentOptions(invoiceApproved)
+        chosenPay <- (payOpts
+          .find(_.method == cmd.paymentMethod))
+          .orFail(StorefrontError.PaymentMethodNotAllowed(cmd.paymentMethod, "Unknown payment method"))
+        _ <- Effects.failUnless(chosenPay.available)(
+          StorefrontError.PaymentMethodNotAllowed(
+            cmd.paymentMethod,
+            chosenPay.unavailableReason.getOrElse("Not available")
           )
         )
-        .mapAbort(StorefrontError.OrderFailure.apply)
-      // Transfer any draft artworks attached during configuration to their permanent OrderLineRef owners
-      // and freeze immutable DesignSnapshots + auto-generate default manufacturing PDFs for Design Studio items.
-      _ <- Kyo.foreachDiscard(attachedArtworks) { case (line, lineIdx, compKey, art) =>
-        for
-          _ <- artworkService
-            .reassignOwner(art.id, ArtworkOwner.OrderLineRef(order.id, lineIdx))
-            .mapAbort(StorefrontError.ArtworkFailure.apply)
-          _ <- art.source match
+        // Fail before placing the order: every attached artwork must still be an unclaimed draft of the caller,
+        // and any Design Studio artwork must have its source design on the server with all used photos uploaded.
+        _ <- cmd.source match
+          case CheckoutSource.QuickSingleLine(item) => verifyDraftOwnership(ctx.shopper, item.artworkIds)
+          // Cart lines were ownership-checked when added; they must not have been claimed since.
+          case CheckoutSource.FromCart => verifyDrafts(lines.flatMap(_.artworkIds.values))(_.owner.isDraft)
+        attachedArtworks <- Kyo
+          .foreach(nonEmptyLines.toList.zipWithIndex) { case (line, lineIdx) =>
+            Kyo.foreach(line.artworkIds.toList) { case (compKey, artId) =>
+              artworkService
+                .getById(artId)
+                .mapAbort(StorefrontError.ArtworkFailure.apply)
+                .map(art => (line, lineIdx, compKey, art))
+            }
+          }
+          .map(_.flatten)
+        _ <- Kyo.foreachDiscard(attachedArtworks) { case (_, _, _, art) =>
+          art.source match
             case ArtworkSource.DesignStudio(designId, _) =>
-              for
-                snapId <- nextDesignSnapshotId
-                snap   <- designService
-                  .createSnapshot(
-                    CreateSnapshotCmd(snapId, designId, ctx.shopper, order.id, lineIdx, compKey, art.id)
+              designService
+                .get(designId, ctx.shopper)
+                .mapAbort(StorefrontError.DesignFailure.apply)
+                .map { proj =>
+                  val pending = DesignOps.pruneAssets(proj.document).pendingUploads
+                  Effects.failWhen(pending.nonEmpty)(
+                    StorefrontError.DesignFailure(DesignError.PendingAssetUploads(designId, pending.map(_.id).toList))
                   )
-                  .mapAbort(StorefrontError.DesignFailure.apply)
-                _ <- artworkService
-                  .attachDesignSnapshot(art.id, snap.id)
-                  .mapAbort(StorefrontError.ArtworkFailure.apply)
-                outId <- nextProductionOutputId
-                profile  = ProductionProfiles.recommendFor(snap.document)
-                hasWhite = line.product
-                  .component(compKey)
-                  .ink
-                  .exists(i =>
-                    i.front.specialInks.contains(SideInkSnapshot.SpecialInk.White) ||
-                      i.back.specialInks.contains(SideInkSnapshot.SpecialInk.White)
-                  )
-                // Enqueue default manufacturing PDF in the background (`Queued`); checkout never blocks on rendering.
-                _ <- Abort
-                  .run[DesignError](
-                    productionService.enqueue(
-                      GenerateProductionPdfCmd(
-                        outputId = outId,
-                        snapshotId = snap.id,
-                        profileId = profile.id,
-                        requestedBy = None,
-                        includeWhiteUnderprint = hasWhite
+                }
+            case ArtworkSource.CustomerUpload => Kyo.unit
+        }
+        orderId     <- nextOrderId
+        orderNumber <- nextOrderNumber
+        orderCustomer = customerOpt.fold(checkoutCustomer)(c =>
+          checkoutCustomer.copy(customerId = Some(c.id), segment = c.segment)
+        )
+        order <- CallContext.run(CallContext(actorFor(ctx.session.session, Some(orderCustomer.fullName)))) {
+          orderService
+            .placeOrder(
+              PlaceOrderCmd(
+                orderId = orderId,
+                orderNumber = orderNumber,
+                customer = orderCustomer,
+                billingAddress = cmd.billingAddress,
+                delivery = delivery,
+                paymentMethod = cmd.paymentMethod,
+                invoiceApproved = invoiceApproved,
+                lines = nonEmptyLines.map(_.toOrderLine),
+                customerNote = cmd.customerNote,
+                appliedPromo = effectivePromoOpt
+              )
+            )
+            .mapAbort(StorefrontError.OrderFailure.apply)
+        }
+        // Transfer any draft artworks attached during configuration to their permanent OrderLineRef owners
+        // and freeze immutable DesignSnapshots + auto-generate default manufacturing PDFs for Design Studio items.
+        _ <- Kyo.foreachDiscard(attachedArtworks) { case (line, lineIdx, compKey, art) =>
+          for
+            _ <- artworkService
+              .reassignOwner(art.id, ArtworkOwner.OrderLineRef(order.id, lineIdx))
+              .mapAbort(StorefrontError.ArtworkFailure.apply)
+            _ <- art.source match
+              case ArtworkSource.DesignStudio(designId, _) =>
+                for
+                  snapId <- nextDesignSnapshotId
+                  snap   <- designService
+                    .createSnapshot(
+                      CreateSnapshotCmd(snapId, designId, ctx.shopper, order.id, lineIdx, compKey, art.id)
+                    )
+                    .mapAbort(StorefrontError.DesignFailure.apply)
+                  _ <- artworkService
+                    .attachDesignSnapshot(art.id, snap.id)
+                    .mapAbort(StorefrontError.ArtworkFailure.apply)
+                  outId <- nextProductionOutputId
+                  profile  = ProductionProfiles.recommendFor(snap.document)
+                  hasWhite = line.product
+                    .component(compKey)
+                    .ink
+                    .exists(i =>
+                      i.front.specialInks.contains(SideInkSnapshot.SpecialInk.White) ||
+                        i.back.specialInks.contains(SideInkSnapshot.SpecialInk.White)
+                    )
+                  // Enqueue default manufacturing PDF in the background (`Queued`); checkout never blocks on rendering.
+                  _ <- Abort
+                    .run[DesignError](
+                      productionService.enqueue(
+                        GenerateProductionPdfCmd(
+                          outputId = outId,
+                          snapshotId = snap.id,
+                          profileId = profile.id,
+                          requestedBy = None,
+                          includeWhiteUnderprint = hasWhite
+                        )
                       )
                     )
-                  )
-                  .map {
-                    case Result.Success(_) => Kyo.unit
-                    case other             =>
-                      Log.warn(s"Enqueueing manufacturing PDF for snapshot '${snap.id.value}' failed: $other")
-                  }
-              yield ()
-            case ArtworkSource.CustomerUpload => Kyo.unit
-        yield ()
-      }
-      _ <- Kyo.foreachDiscard(effectivePromoOpt)(p =>
-        pricingService.redeemPromoCode(p.codeId).mapAbort(StorefrontError.PricingFailure.apply)
-      )
-      _ <- cmd.source match
-        case CheckoutSource.FromCart =>
-          cartService.clearCart(ctx.shopper)
-        case CheckoutSource.QuickSingleLine(_) =>
-          Kyo.unit
-      instructions <- checkoutOptionsService.generatePaymentInstructions(
-        orderNumber = order.orderNumber,
-        method = cmd.paymentMethod,
-        grandTotalGross = order.totals.grandTotalGross,
-        currency = order.totals.currency,
-        invoiceDueDays = invoiceDueOpt
-      )
-    yield CheckoutConfirmation(order, instructions)
+                    .map {
+                      case Result.Success(_) => Kyo.unit
+                      case other             =>
+                        Log.warn(s"Enqueueing manufacturing PDF for snapshot '${snap.id.value}' failed: $other")
+                    }
+                yield ()
+              case ArtworkSource.CustomerUpload => Kyo.unit
+          yield ()
+        }
+        _ <- Kyo.foreachDiscard(effectivePromoOpt)(p =>
+          pricingService.redeemPromoCode(p.codeId).mapAbort(StorefrontError.PricingFailure.apply)
+        )
+        _ <- cmd.source match
+          case CheckoutSource.FromCart =>
+            cartService.clearCart(ctx.shopper)
+          case CheckoutSource.QuickSingleLine(_) =>
+            Kyo.unit
+        instructions <- checkoutOptionsService.generatePaymentInstructions(
+          orderNumber = order.orderNumber,
+          method = cmd.paymentMethod,
+          grandTotalGross = order.totals.grandTotalGross,
+          currency = order.totals.currency,
+          invoiceDueDays = invoiceDueOpt
+        )
+      yield CheckoutConfirmation(order, instructions)
+    }
 
   override def listMyOrders(sessionToken: SessionToken): List[OrderView] < (Async & Abort[StorefrontError]) =
-    for
-      customer <- requireCustomer(sessionToken)
-      orders   <- orderService.listOrdersByCustomer(customer.id)
-    yield orders
+    asCustomer(sessionToken)((_, customer) => orderService.listOrdersByCustomer(customer.id))
 
   override def updateMyAddresses(
       sessionToken: SessionToken,
@@ -655,61 +689,50 @@ final class StorefrontFacadeLive(
       shippingAddresses: List[Address],
       defaultShippingIndex: Option[Int]
   ): CustomerView < (Async & Abort[StorefrontError]) =
-    for
-      customer <- requireCustomer(sessionToken)
-      updated  <- customerService
+    asCustomer(sessionToken) { (_, customer) =>
+      customerService
         .updateAddresses(
           UpdateCustomerAddressesCmd(
             id = customer.id,
             billingAddress = billingAddress,
             shippingAddresses = shippingAddresses,
-            defaultShippingIndex = defaultShippingIndex,
-            actor = CustomerActor.CustomerSelf(
-              customer.id,
-              NonEmptyString.unsafe(s"${customer.contact.firstName.value} ${customer.contact.lastName.value}")
-            )
+            defaultShippingIndex = defaultShippingIndex
           )
         )
         .mapAbort(StorefrontError.CustomerFailure.apply)
-    yield updated
+    }
 
   override def getOrder(
       sessionToken: SessionToken,
       access: OrderAccess
   ): OrderView < (Async & Abort[StorefrontError]) =
-    openOrder(sessionToken, access).map(_.order)
+    asOpenedOrder(sessionToken, access)(_.order)
 
   override def linkGuestOrderToAccount(
       sessionToken: SessionToken,
       key: OrderAccessKey
   ): OrderView < (Async & Abort[StorefrontError]) =
-    for
-      customer <- requireCustomer(sessionToken)
-      actor = OrderActor.Customer(
-        Some(customer.id),
-        NonEmptyString.unsafe(s"${customer.contact.firstName.value} ${customer.contact.lastName.value}")
-      )
-      linked <- orderService
-        .linkGuestOrderToCustomer(key, customer.id, actor)
+    asCustomer(sessionToken) { (_, customer) =>
+      orderService
+        .linkGuestOrderToCustomer(key, customer.id)
         .mapAbort(StorefrontError.OrderFailure.apply)
-    yield linked
+    }
 
   override def getOrderPaymentInstructions(
       sessionToken: SessionToken,
       access: OrderAccess
   ): PaymentInstructions < (Async & Abort[StorefrontError]) =
-    for
-      opened <- openOrder(sessionToken, access)
-      order       = opened.order
-      (_, dueOpt) = invoiceEligibility(opened.owner)
-      instr <- checkoutOptionsService.generatePaymentInstructions(
+    asOpenedOrder(sessionToken, access) { opened =>
+      val order       = opened.order
+      val (_, dueOpt) = invoiceEligibility(opened.owner)
+      checkoutOptionsService.generatePaymentInstructions(
         orderNumber = order.orderNumber,
         method = order.payment.method,
         grandTotalGross = order.totals.grandTotalGross,
         currency = order.totals.currency,
         invoiceDueDays = dueOpt
       )
-    yield instr
+    }
 
   override def beginUpload(
       sessionToken: SessionToken,
@@ -717,14 +740,13 @@ final class StorefrontFacadeLive(
       fileName: NonEmptyString,
       size: ByteSize
   ): UploadTicket < (Async & Abort[StorefrontError]) =
-    for
-      ctx    <- resolve(sessionToken)
-      ticket <- artworkService
+    asShopperContext(sessionToken) { ctx =>
+      artworkService
         .beginUpload(
           BeginUploadCmd(UploadOwner.Shopper(ctx.shopper), purpose, fileName, size, uploaderOf(ctx.customer))
         )
         .mapAbort(StorefrontError.ArtworkFailure.apply)
-    yield ticket
+    }
 
   override def receiveUpload(
       sessionToken: SessionToken,
@@ -732,7 +754,7 @@ final class StorefrontFacadeLive(
       part: PartNumber,
       body: ByteStream
   ): UploadProgress < (Async & Abort[StorefrontError]) =
-    resolveShopper(sessionToken).map { shopper =>
+    asShopper(sessionToken) { (_, shopper) =>
       artworkService
         .receiveUpload(uploadId, UploadOwner.Shopper(shopper), part, body)
         .mapAbort(StorefrontError.ArtworkFailure.apply)
@@ -748,58 +770,61 @@ final class StorefrontFacadeLive(
     val trimSize = payload.trimSizeOverride.getOrElse(expectedTrimSize)
     val pageCnt  = payload.pageCount.orElse(expectedPageCount).getOrElse(1)
     val req      = buildPreflightRequirement(expectedTrimSize, expectedPageCount, orderedBleed = None)
-    for
-      ctx    <- resolve(sessionToken)
-      source <- payload.designId match
-        case Some(designId) =>
-          designService
-            .get(designId, ctx.shopper)
-            .mapAbort(StorefrontError.DesignFailure.apply)
-            .as(ArtworkSource.DesignStudio(designId, None))
-        case None => Kyo.lift(ArtworkSource.CustomerUpload)
-      artId <- nextArtworkId
-      view  <- artworkService
-        .upload(
-          UploadArtworkCmd(
-            artworkId = artId,
-            owner = ArtworkOwner.Draft(ctx.shopper),
-            componentKey = componentKey,
-            file = payload.file,
-            extractedSpecs = payload.extractedSpecs(trimSize, pageCnt),
-            requirement = Some(req),
-            uploader = uploaderOf(ctx.customer),
-            uploadedBy = UploadOwner.Shopper(ctx.shopper),
-            source = source
+    asShopperContext(sessionToken) { ctx =>
+      for
+        source <- payload.designId match
+          case Some(designId) =>
+            designService
+              .get(designId, ctx.shopper)
+              .mapAbort(StorefrontError.DesignFailure.apply)
+              .as(ArtworkSource.DesignStudio(designId, None))
+          case None => Kyo.lift(ArtworkSource.CustomerUpload)
+        artId <- nextArtworkId
+        view  <- artworkService
+          .upload(
+            UploadArtworkCmd(
+              artworkId = artId,
+              owner = ArtworkOwner.Draft(ctx.shopper),
+              componentKey = componentKey,
+              file = payload.file,
+              extractedSpecs = payload.extractedSpecs(trimSize, pageCnt),
+              requirement = Some(req),
+              uploader = uploaderOf(ctx.customer),
+              uploadedBy = UploadOwner.Shopper(ctx.shopper),
+              source = source
+            )
           )
-        )
-        .mapAbort(StorefrontError.ArtworkFailure.apply)
-    yield view
+          .mapAbort(StorefrontError.ArtworkFailure.apply)
+      yield view
+    }
 
   override def deleteDraftArtwork(
       sessionToken: SessionToken,
       artworkId: ArtworkId
   ): Unit < (Async & Abort[StorefrontError]) =
-    for
-      shopper <- resolveShopper(sessionToken)
-      _       <- verifyDrafts(List(artworkId))(_.owner == ArtworkOwner.Draft(shopper))
-      onCart  <- cartService.getCart(shopper).map(_.exists(_.lines.exists(_.artworkIds.values.exists(_ == artworkId))))
-      // Still printed by a cart line: the configurator only lets go of it (an edit that replaces it deletes it).
-      _ <-
-        if onCart then Kyo.unit
-        else artworkService.deleteDraft(artworkId).mapAbort(StorefrontError.ArtworkFailure.apply)
-    yield ()
+    asShopper(sessionToken) { (_, shopper) =>
+      for
+        _      <- verifyDrafts(List(artworkId))(_.owner == ArtworkOwner.Draft(shopper))
+        onCart <- cartService.getCart(shopper).map(_.exists(_.lines.exists(_.artworkIds.values.exists(_ == artworkId))))
+        // Still printed by a cart line: the configurator only lets go of it (an edit that replaces it deletes it).
+        _ <-
+          if onCart then Kyo.unit
+          else artworkService.deleteDraft(artworkId).mapAbort(StorefrontError.ArtworkFailure.apply)
+      yield ()
+    }
 
   override def listOrderArtworks(
       sessionToken: SessionToken,
       access: OrderAccess
   ): List[ArtworkSubmissionView] < (Async & Abort[StorefrontError]) =
-    for
-      opened <- openOrder(sessionToken, access)
-      orderId = opened.order.id
-      byIdx <- Effects.traverse(opened.order.lines.toList.indices.toList) { idx =>
-        artworkService.listByOwner(ArtworkOwner.OrderLineRef(orderId, idx))
-      }
-    yield byIdx.flatten
+    asOpenedOrder(sessionToken, access) { opened =>
+      val orderId = opened.order.id
+      Effects
+        .traverse(opened.order.lines.toList.indices.toList) { idx =>
+          artworkService.listByOwner(ArtworkOwner.OrderLineRef(orderId, idx))
+        }
+        .map(_.flatten)
+    }
 
   override def uploadOrderLineArtwork(
       sessionToken: SessionToken,
@@ -808,50 +833,51 @@ final class StorefrontFacadeLive(
       componentKey: ComponentKey,
       payload: ArtworkUploadPayload
   ): ArtworkSubmissionView < (Async & Abort[StorefrontError]) =
-    for
-      opened <- openOrder(sessionToken, access)
-      order   = opened.order
-      orderId = order.id
-      _ <- Effects.failUnless(order.status.allowsCustomerArtworkUpload)(
-        StorefrontError.OrderAlreadyAcceptedForArtwork(orderId, order.status)
-      )
-      line <- order.lines
-        .lift(lineIndex)
-        .orFail(
-          StorefrontError.OrderFailure(OrderError.OrderLineNotFound(orderId, OrderLineId.unsafe(s"index-$lineIndex")))
+    asOpenedOrder(sessionToken, access) { opened =>
+      val order   = opened.order
+      val orderId = order.id
+      for
+        _ <- Effects.failUnless(order.status.allowsCustomerArtworkUpload)(
+          StorefrontError.OrderAlreadyAcceptedForArtwork(orderId, order.status)
         )
-      existingList <- artworkService.listByOwner(ArtworkOwner.OrderLineRef(orderId, lineIndex))
-      existingOpt = existingList.find(_.componentKey == componentKey)
-      res <- existingOpt match
-        case Some(existing) =>
-          reviseOrderArtwork(opened, existing.id, payload)
-        case None =>
-          val comp     = line.product.component(componentKey)
-          val expPages = line.product.expectedArtworkPages(componentKey)
-          val trimSize = payload.trimSizeOverride.getOrElse(comp.finishedSize)
-          val pageCnt  = payload.pageCount.getOrElse(expPages)
-          val req      = buildPreflightRequirement(comp.finishedSize, Some(expPages), Some(line.product.bleed))
-          for
-            artId <- nextArtworkId
-            view  <- artworkService
-              .upload(
-                UploadArtworkCmd(
-                  artworkId = artId,
-                  owner = ArtworkOwner.OrderLineRef(orderId, lineIndex),
-                  componentKey = componentKey,
-                  file = payload.file,
-                  extractedSpecs = payload.extractedSpecs(trimSize, pageCnt),
-                  requirement = Some(req),
-                  uploader = opened.uploader,
-                  uploadedBy = opened.uploadedBy
+        line <- order.lines
+          .lift(lineIndex)
+          .orFail(
+            StorefrontError.OrderFailure(OrderError.OrderLineNotFound(orderId, OrderLineId.unsafe(s"index-$lineIndex")))
+          )
+        existingList <- artworkService.listByOwner(ArtworkOwner.OrderLineRef(orderId, lineIndex))
+        existingOpt = existingList.find(_.componentKey == componentKey)
+        res <- existingOpt match
+          case Some(existing) =>
+            reviseOrderArtwork(opened, existing.id, payload)
+          case None =>
+            val comp     = line.product.component(componentKey)
+            val expPages = line.product.expectedArtworkPages(componentKey)
+            val trimSize = payload.trimSizeOverride.getOrElse(comp.finishedSize)
+            val pageCnt  = payload.pageCount.getOrElse(expPages)
+            val req      = buildPreflightRequirement(comp.finishedSize, Some(expPages), Some(line.product.bleed))
+            for
+              artId <- nextArtworkId
+              view  <- artworkService
+                .upload(
+                  UploadArtworkCmd(
+                    artworkId = artId,
+                    owner = ArtworkOwner.OrderLineRef(orderId, lineIndex),
+                    componentKey = componentKey,
+                    file = payload.file,
+                    extractedSpecs = payload.extractedSpecs(trimSize, pageCnt),
+                    requirement = Some(req),
+                    uploader = opened.uploader,
+                    uploadedBy = opened.uploadedBy
+                  )
                 )
-              )
-              .mapAbort(StorefrontError.ArtworkFailure.apply)
-            _ <- orderService
-              .attachArtwork(orderId, lineIndex, componentKey, artId)
-              .mapAbort(StorefrontError.OrderFailure.apply)
-          yield view
-    yield res
+                .mapAbort(StorefrontError.ArtworkFailure.apply)
+              _ <- orderService
+                .attachArtwork(orderId, lineIndex, componentKey, artId)
+                .mapAbort(StorefrontError.OrderFailure.apply)
+            yield view
+      yield res
+    }
 
   override def updateOrderLineProductionNote(
       sessionToken: SessionToken,
@@ -859,14 +885,14 @@ final class StorefrontFacadeLive(
       lineId: OrderLineId,
       note: Option[String]
   ): OrderView < (Async & Abort[StorefrontError]) =
-    for
-      opened <- openOrder(sessionToken, access)
-      order = opened.order
-      actor = OrderActor.Customer(order.customer.customerId, order.customer.fullName)
-      updated <- orderService
-        .updateLineProductionNote(order.id, lineId, note, actor)
-        .mapAbort(StorefrontError.OrderFailure.apply)
-    yield updated
+    asOpenedOrder(sessionToken, access) { opened =>
+      val order = opened.order
+      CallContext.run(CallContext(actorFor(opened.ctx.session.session, Some(order.customer.fullName)))) {
+        orderService
+          .updateLineProductionNote(order.id, lineId, note)
+          .mapAbort(StorefrontError.OrderFailure.apply)
+      }
+    }
 
   override def reuploadOrderArtwork(
       sessionToken: SessionToken,
@@ -874,14 +900,14 @@ final class StorefrontFacadeLive(
       artworkId: ArtworkId,
       payload: ArtworkUploadPayload
   ): ArtworkSubmissionView < (Async & Abort[StorefrontError]) =
-    openOrder(sessionToken, access).map(reviseOrderArtwork(_, artworkId, payload))
+    asOpenedOrder(sessionToken, access)(reviseOrderArtwork(_, artworkId, payload))
 
   /** A new revision of one of `opened`'s artworks: before acceptance, or later when prepress asked for a new file. */
   private def reviseOrderArtwork(
       opened: OpenedOrder,
       artworkId: ArtworkId,
       payload: ArtworkUploadPayload
-  ): ArtworkSubmissionView < (Async & Abort[StorefrontError]) =
+  ): ArtworkSubmissionView < (App & Abort[StorefrontError]) =
     val order = opened.order
     for
       existing <- artworkService.getById(artworkId).mapAbort(StorefrontError.ArtworkFailure.apply)
@@ -951,23 +977,66 @@ final class StorefrontFacadeLive(
     def uploader: Uploader          = uploaderOf(ctx.customer)
     def uploadedBy: UploadOwner     = UploadOwner.Shopper(ctx.shopper)
 
+  private def actorFor(session: AuthSession, guestName: Option[NonEmptyString] = None): Actor =
+    session.subject match
+      case SessionSubject.Guest(id)                                            => Actor.Guest(id, guestName)
+      case SessionSubject.Authenticated(Principal.Customer(id, name, _), _)    => Actor.Customer(id, name)
+      case SessionSubject.Authenticated(Principal.Employee(id, name, _, _), _) => Actor.Employee(id, name)
+
+  private def asShopper[A](sessionToken: SessionToken)(
+      body: (AuthSession, Shopper) => A < (App & Abort[StorefrontError])
+  ): A < (Async & Abort[StorefrontError]) =
+    for
+      (session, shopper) <- CallContext.asAnonymous(validShopperSession(sessionToken))
+      res                <- CallContext.run(CallContext(actorFor(session)))(body(session, shopper))
+    yield res
+
+  private def asShopperContext[A](sessionToken: SessionToken)(
+      body: ShopperContext => A < (App & Abort[StorefrontError])
+  ): A < (Async & Abort[StorefrontError]) =
+    asShopper(sessionToken) { (session, shopper) =>
+      for
+        customer <- loadCustomer(session)
+        res      <- body(ShopperContext(shopper, ShopperSession(session, customer)))
+      yield res
+    }
+
+  private def asCustomer[A](sessionToken: SessionToken)(
+      body: (AuthSession, CustomerView) => A < (App & Abort[StorefrontError])
+  ): A < (Async & Abort[StorefrontError]) =
+    asShopper(sessionToken) { (session, _) =>
+      for
+        customerOpt <- loadCustomer(session)
+        customer    <- customerOpt.orFail(StorefrontError.NotACustomerSession)
+        res         <- body(session, customer)
+      yield res
+    }
+
+  /** Pricing works without a session (walk-in prices); a session only personalises them. */
+  private def withOptionalSession[A](sessionToken: Option[SessionToken])(
+      body: Option[CustomerView] => A < (App & Abort[StorefrontError])
+  ): A < (Async & Abort[StorefrontError]) =
+    sessionToken match
+      case None      => CallContext.asAnonymous(body(None))
+      case Some(tok) => asShopperContext(tok)(ctx => body(ctx.customer))
+
   /** Opens the order `access` names: one of the signed-in customer's own orders, or the guest order of a link (any
     * storefront session may follow a link; holding it is the authorisation).
     */
-  private def openOrder(
+  private def asOpenedOrder[A](
       sessionToken: SessionToken,
       access: OrderAccess
-  ): OpenedOrder < (Async & Abort[StorefrontError]) =
-    resolve(sessionToken).map { ctx =>
-      val order: OrderView < (Async & Abort[StorefrontError]) = access match
+  )(body: OpenedOrder => A < (App & Abort[StorefrontError])): A < (Async & Abort[StorefrontError]) =
+    asShopperContext(sessionToken) { ctx =>
+      val order: OrderView < (App & Abort[StorefrontError]) = access match
         case OrderAccess.Mine(orderId) =>
           ctx.customer.orFail(StorefrontError.NotACustomerSession).map(c => loadOwnedOrder(c.id, orderId))
         case OrderAccess.Link(key) =>
           orderService.getOrderByAccessKey(key).mapAbort(StorefrontError.OrderFailure.apply)
-      order.map(OpenedOrder(ctx, _))
+      order.map(o => body(OpenedOrder(ctx, o)))
     }
 
-  private def loadOwnedOrder(customerId: CustomerId, orderId: OrderId): OrderView < (Async & Abort[StorefrontError]) =
+  private def loadOwnedOrder(customerId: CustomerId, orderId: OrderId): OrderView < (App & Abort[StorefrontError]) =
     for
       order <- orderService.getOrder(orderId).mapAbort(StorefrontError.OrderFailure.apply)
       _ <- Effects.failUnless(order.customer.customerId.contains(customerId))(StorefrontError.OrderNotOwned(orderId))
@@ -981,34 +1050,13 @@ final class StorefrontFacadeLive(
 
   private def validShopperSession(
       sessionToken: SessionToken
-  ): (AuthSession, Shopper) < (Async & Abort[StorefrontError]) =
+  ): (AuthSession, Shopper) < (App & Abort[StorefrontError]) =
     for
       session <- identityService.validateSession(sessionToken).mapAbort(StorefrontError.IdentityFailure.apply)
       shopper <- session.shopper.orFail(StorefrontError.NotAShopperSession)
     yield (session, shopper)
 
-  /** Just the shopper (no customer lookup): enough for cart and draft calls. */
-  private def resolveShopper(sessionToken: SessionToken): Shopper < (Async & Abort[StorefrontError]) =
-    validShopperSession(sessionToken).map(_._2)
-
-  private def resolve(sessionToken: SessionToken): ShopperContext < (Async & Abort[StorefrontError]) =
-    for
-      (session, shopper) <- validShopperSession(sessionToken)
-      customer           <- loadCustomer(session)
-    yield ShopperContext(shopper, ShopperSession(session, customer))
-
-  private def requireCustomer(sessionToken: SessionToken): CustomerView < (Async & Abort[StorefrontError]) =
-    resolve(sessionToken).map(_.customer.orFail(StorefrontError.NotACustomerSession))
-
-  /** Pricing works without a session (walk-in prices); a session only personalises them. */
-  private def resolveOptionalCustomer(
-      sessionToken: Option[SessionToken]
-  ): Option[CustomerView] < (Async & Abort[StorefrontError]) =
-    sessionToken match
-      case None      => Kyo.lift(None)
-      case Some(tok) => resolve(tok).map(_.customer)
-
-  private def loadCustomer(session: AuthSession): Option[CustomerView] < (Async & Abort[StorefrontError]) =
+  private def loadCustomer(session: AuthSession): Option[CustomerView] < (App & Abort[StorefrontError]) =
     session.customerId match
       case None      => Kyo.lift(None)
       case Some(cid) => customerService.getById(cid).mapAbort(StorefrontError.CustomerFailure.apply).map(Some(_))
@@ -1028,7 +1076,7 @@ final class StorefrontFacadeLive(
   private def evaluateSpeedOptions(
       product: ConfiguredProduct,
       currency: Currency
-  ): List[SpeedTierOption] < (Async & Abort[StorefrontError]) =
+  ): List[SpeedTierOption] < (App & Abort[StorefrontError]) =
     val materialIds  = product.components.toList.map(_.material.id).toSet
     val finishingOps = product.components.toList
       .flatMap(_.finishes)
@@ -1083,7 +1131,7 @@ final class StorefrontFacadeLive(
       source: CheckoutSource,
       ctx: ShopperContext,
       quickLineId: OrderLineId < Async
-  ): ((List[CartLine], Option[AppliedPromoSnapshot])) < (Async & Abort[StorefrontError]) =
+  ): ((List[CartLine], Option[AppliedPromoSnapshot])) < (App & Abort[StorefrontError]) =
     source match
       case CheckoutSource.FromCart =>
         cartService.getCart(ctx.shopper).map(c => (c.fold(Nil)(_.lines), c.flatMap(_.appliedPromo)))
@@ -1112,7 +1160,7 @@ final class StorefrontFacadeLive(
       lines: List[CartLine],
       currency: Currency,
       customerOpt: Option[CustomerView]
-  ): Option[AppliedPromoSnapshot] < (Async & Abort[StorefrontError]) =
+  ): Option[AppliedPromoSnapshot] < (App & Abort[StorefrontError]) =
     val rawCodeOpt = promoCodeOverride.map(_.trim).filter(_.nonEmpty).orElse(existingPromo.map(_.code.value))
     rawCodeOpt match
       case None                         => Kyo.lift(None)
@@ -1127,7 +1175,7 @@ final class StorefrontFacadeLive(
       lines: List[CartLine],
       currency: Currency,
       customerOpt: Option[CustomerView]
-  ): PromoEvaluation < (Async & Abort[StorefrontError]) =
+  ): PromoEvaluation < (App & Abort[StorefrontError]) =
     val orderNet = lines.map(_.lineNetTotal).foldLeft(Money.zero)(_ + _).rounded
     val catIds   = lines.map(_.product.categoryId).toSet
     pricingService
@@ -1202,7 +1250,7 @@ final class StorefrontFacadeLive(
   private def uploaderOf(customer: Option[CustomerView]): Uploader =
     if customer.exists(_.isActiveB2b) then Uploader.B2b else Uploader.Standard
 
-  private def cartLine(shopper: Shopper, lineId: OrderLineId): CartLine < (Async & Abort[StorefrontError]) =
+  private def cartLine(shopper: Shopper, lineId: OrderLineId): CartLine < (App & Abort[StorefrontError]) =
     cartService
       .getCart(shopper)
       .map(_.flatMap(_.lines.find(_.lineId == lineId)))
@@ -1211,7 +1259,7 @@ final class StorefrontFacadeLive(
   /** The snapshot keeps the effective bleed; request it only when it differs from the product's default, so the
     * re-opened configuration behaves like the original (e.g. switching to large format picks its larger default).
     */
-  private def withoutDefaultBleed(cmd: ConfigureProductCmd, bleed: NonNegativeMm): ConfigureProductCmd < Async =
+  private def withoutDefaultBleed(cmd: ConfigureProductCmd, bleed: NonNegativeMm): ConfigureProductCmd < App =
     val auto = cmd.copy(specs = cmd.specs.copy(bleed = None))
     Abort.run[CatalogError](catalogService.configure(auto)).map {
       case Result.Success(res) if StorefrontTranslators.defaultBleed(res.product) == bleed => auto
@@ -1225,7 +1273,7 @@ final class StorefrontFacadeLive(
       shopper: Shopper,
       lineId: OrderLineId,
       artworkIds: Map[ComponentKey, ArtworkId]
-  ): Map[ComponentKey, ArtworkId] < (Async & Abort[StorefrontError]) =
+  ): Map[ComponentKey, ArtworkId] < (App & Abort[StorefrontError]) =
     cartService.getCart(shopper).map { cartOpt =>
       val taken = cartOpt.toList.flatMap(_.lines).filterNot(_.lineId == lineId).flatMap(_.artworkIds.values).toSet
       Kyo
@@ -1247,7 +1295,7 @@ final class StorefrontFacadeLive(
     */
   private def verifyDrafts(artworkIds: Iterable[ArtworkId])(
       allowed: ArtworkSubmissionView => Boolean
-  ): Unit < (Async & Abort[StorefrontError]) =
+  ): Unit < (App & Abort[StorefrontError]) =
     Kyo.foreachDiscard(artworkIds.toList) { artId =>
       artworkService
         .getById(artId)
@@ -1259,7 +1307,7 @@ final class StorefrontFacadeLive(
   private def verifyDraftOwnership(
       shopper: Shopper,
       artworkIds: Map[ComponentKey, ArtworkId]
-  ): Unit < (Async & Abort[StorefrontError]) =
+  ): Unit < (App & Abort[StorefrontError]) =
     Kyo.foreachDiscard(artworkIds.toList) { (componentKey, artId) =>
       verifyDrafts(List(artId))(v => v.componentKey == componentKey && v.owner == ArtworkOwner.Draft(shopper))
     }
@@ -1267,10 +1315,10 @@ final class StorefrontFacadeLive(
   // ── Design Studio ──────────────────────────────────────────────────────────
 
   override def listMyDesigns(sessionToken: SessionToken): List[DesignSummary] < (Async & Abort[StorefrontError]) =
-    resolveShopper(sessionToken).map(designService.listByOwner)
+    asShopper(sessionToken)((_, shopper) => designService.listByOwner(shopper))
 
   override def getDesign(sessionToken: SessionToken, id: DesignId): DesignProject < (Async & Abort[StorefrontError]) =
-    resolveShopper(sessionToken).map(s => designService.get(id, s).mapAbort(StorefrontError.DesignFailure.apply))
+    asShopper(sessionToken)((_, s) => designService.get(id, s).mapAbort(StorefrontError.DesignFailure.apply))
 
   override def createDesign(
       sessionToken: SessionToken,
@@ -1278,7 +1326,7 @@ final class StorefrontFacadeLive(
       name: String,
       document: DesignDocument
   ): DesignProject < (Async & Abort[StorefrontError]) =
-    resolveShopper(sessionToken).map(s =>
+    asShopper(sessionToken)((_, s) =>
       designService.create(CreateDesignCmd(id, s, name, document)).mapAbort(StorefrontError.DesignFailure.apply)
     )
 
@@ -1289,7 +1337,7 @@ final class StorefrontFacadeLive(
       name: String,
       document: DesignDocument
   ): DesignProject < (Async & Abort[StorefrontError]) =
-    resolveShopper(sessionToken).map(s =>
+    asShopper(sessionToken)((_, s) =>
       designService
         .save(SaveDesignCmd(id, s, expectedRevision, name, document))
         .mapAbort(StorefrontError.DesignFailure.apply)
@@ -1300,29 +1348,28 @@ final class StorefrontFacadeLive(
       id: DesignId,
       name: String
   ): DesignProject < (Async & Abort[StorefrontError]) =
-    resolveShopper(sessionToken).map(s =>
-      designService.rename(id, s, name).mapAbort(StorefrontError.DesignFailure.apply)
-    )
+    asShopper(sessionToken)((_, s) => designService.rename(id, s, name).mapAbort(StorefrontError.DesignFailure.apply))
 
   override def duplicateDesign(
       sessionToken: SessionToken,
       id: DesignId,
       name: String
   ): DesignProject < (Async & Abort[StorefrontError]) =
-    for
-      shopper <- resolveShopper(sessionToken)
-      newId   <- nextDesignId
-      copy    <- designService.duplicate(id, newId, shopper, name).mapAbort(StorefrontError.DesignFailure.apply)
-    yield copy
+    asShopper(sessionToken) { (_, shopper) =>
+      for
+        newId <- nextDesignId
+        copy  <- designService.duplicate(id, newId, shopper, name).mapAbort(StorefrontError.DesignFailure.apply)
+      yield copy
+    }
 
   override def deleteDesign(sessionToken: SessionToken, id: DesignId): Unit < (Async & Abort[StorefrontError]) =
-    resolveShopper(sessionToken).map(s => designService.delete(id, s).mapAbort(StorefrontError.DesignFailure.apply))
+    asShopper(sessionToken)((_, s) => designService.delete(id, s).mapAbort(StorefrontError.DesignFailure.apply))
 
   override def checkDesignAssets(
       sessionToken: SessionToken,
       sha256s: List[Sha256Digest]
   ): Map[Sha256Digest, DesignAssetRecord] < (Async & Abort[StorefrontError]) =
-    resolveShopper(sessionToken).map(designService.checkAssets(_, sha256s))
+    asShopper(sessionToken)((_, shopper) => designService.checkAssets(shopper, sha256s))
 
   override def registerDesignAsset(
       sessionToken: SessionToken,
@@ -1330,35 +1377,34 @@ final class StorefrontFacadeLive(
       pixelWidth: Int,
       pixelHeight: Int
   ): DesignAssetRecord < (Async & Abort[StorefrontError]) =
-    for
-      shopper <- resolveShopper(sessionToken)
-      claimed <- artworkService
-        .claimDesignAssetUpload(uploadId, UploadOwner.Shopper(shopper), DesignAssetArea.assetKey)
-        .mapAbort(StorefrontError.ArtworkFailure.apply)
-      (fileName, stored) = claimed
-      record <- designService
-        .registerAsset(
-          RegisterDesignAssetCmd(
-            owner = shopper,
-            fileName = fileName,
-            storageKey = stored.key,
-            format = stored.format,
-            size = stored.size,
-            sha256 = stored.sha256,
-            pixelWidth = pixelWidth,
-            pixelHeight = pixelHeight
+    asShopper(sessionToken) { (_, shopper) =>
+      for
+        claimed <- artworkService
+          .claimDesignAssetUpload(uploadId, UploadOwner.Shopper(shopper), DesignAssetArea.assetKey)
+          .mapAbort(StorefrontError.ArtworkFailure.apply)
+        (fileName, stored) = claimed
+        record <- designService
+          .registerAsset(
+            RegisterDesignAssetCmd(
+              owner = shopper,
+              fileName = fileName,
+              storageKey = stored.key,
+              format = stored.format,
+              size = stored.size,
+              sha256 = stored.sha256,
+              pixelWidth = pixelWidth,
+              pixelHeight = pixelHeight
+            )
           )
-        )
-        .mapAbort(StorefrontError.DesignFailure.apply)
-    yield record
+          .mapAbort(StorefrontError.DesignFailure.apply)
+      yield record
+    }
 
   override def openDesignAsset(
       sessionToken: SessionToken,
       assetId: AssetId
   ): (DesignAssetRecord, BlobContent) < (Async & Abort[StorefrontError]) =
-    resolveShopper(sessionToken).map(s =>
-      designService.openAsset(assetId, s).mapAbort(StorefrontError.DesignFailure.apply)
-    )
+    asShopper(sessionToken)((_, s) => designService.openAsset(assetId, s).mapAbort(StorefrontError.DesignFailure.apply))
 
   private def nextDesignId: DesignId < Async =
     idSequence.next.map(n => DesignId.unsafe(s"dsg-$n"))

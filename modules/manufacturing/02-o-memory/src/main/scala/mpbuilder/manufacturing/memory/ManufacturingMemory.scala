@@ -15,13 +15,13 @@ final class InMemoryProductionJobRepository(
     ref: AtomicRef[Map[JobId, ProductionJob]]
 ) extends ProductionJobRepository:
 
-  override def findById(id: JobId): Option[ProductionJob] < Async =
+  override def findById(id: JobId): AppIO[Option[ProductionJob]] =
     ref.get.map(_.get(id))
 
-  override def listActive: List[ProductionJob] < Async =
+  override def listActive: AppIO[List[ProductionJob]] =
     ref.get.map(_.values.filterNot(_.isAllWorkflowsCompleted).toList)
 
-  override def save(job: ProductionJob): Unit < Async =
+  override def save(job: ProductionJob): AppIO[Unit] =
     ref.update(_ + (job.id -> job))
 
 final class InMemoryShopResourceRepository(
@@ -30,17 +30,19 @@ final class InMemoryShopResourceRepository(
     policiesRef: AtomicRef[Map[(CategoryId, ManufacturingSpeed), SpeedAvailabilityPolicy]]
 ) extends ShopResourceRepository:
 
-  override def findEmployee(id: EmployeeId): Option[Employee] < Async =
+  override def findEmployee(id: EmployeeId): AppIO[Option[Employee]] =
     employeesRef.get.map(_.get(id))
 
-  override def findMachine(id: MachineId): Option[Machine] < Async =
+  override def findMachine(id: MachineId): AppIO[Option[Machine]] =
     machinesRef.get.map(_.get(id))
 
-  override def listMachines: List[Machine] < Async =
+  override def listMachines: AppIO[List[Machine]] =
     machinesRef.get.map(_.values.toList)
 
-  override def findSpeedPolicy(categoryId: CategoryId, speed: ManufacturingSpeed): Option[SpeedAvailabilityPolicy] <
-    Async =
+  override def findSpeedPolicy(
+      categoryId: CategoryId,
+      speed: ManufacturingSpeed
+  ): AppIO[Option[SpeedAvailabilityPolicy]] =
     policiesRef.get.map(_.get((categoryId, speed)))
 
 /** In-memory manufacturing adapter: repositories and the `ManufacturingService` over them. */

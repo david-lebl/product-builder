@@ -398,7 +398,7 @@ class BackofficeFacadeSpec extends Test[Any]:
       yield {
         assert(edited.additionalContacts.exists(_.email.value == "eva@printshoppro.cz"))
         assert(edited.auditLog.exists { e =>
-          e.action == "ProfileUpdated" && e.actor.isInstanceOf[CustomerActor.Employee]
+          e.action == "ProfileUpdated" && e.actor.isInstanceOf[Actor.Employee]
         })
         assert(indivBad.left.exists {
           case BackofficeError.CustomerFailure(_: CustomerError.MultipleContactsNotAllowed) => true
@@ -464,7 +464,7 @@ class BackofficeFacadeSpec extends Test[Any]:
         assert(updated.shippingAddresses.size == 2)
         assert(updated.defaultShippingIndex.contains(1))
         assert(updated.defaultShippingAddress.contains(deliv2))
-        assert(updated.auditLog.exists(_.actor.isInstanceOf[CustomerActor.CustomerSelf]))
+        assert(updated.auditLog.exists(_.actor.isInstanceOf[Actor.Customer]))
         assert(instrOk)
         assert(art0.status.isInstanceOf[ArtworkStatus.ChangesRequested])
         assert(art1.revisionCount == art0.revisionCount + 1)

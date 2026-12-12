@@ -28,30 +28,30 @@ class DesignCoreSpec extends Test[Any]:
       blobs    <- BlobStorage.inMemory
     yield
       val repo = new DesignRepository:
-        def findById(id: DesignId): Option[DesignProject] < Async    = projRef.get.map(_.get(id))
-        def findByOwner(owner: Shopper): List[DesignProject] < Async =
+        def findById(id: DesignId): AppIO[Option[DesignProject]]    = projRef.get.map(_.get(id))
+        def findByOwner(owner: Shopper): AppIO[List[DesignProject]] =
           projRef.get.map(_.values.filter(_.owner == owner).toList)
-        def save(project: DesignProject): Unit < Async = projRef.update(_ + (project.id -> project))
-        def delete(id: DesignId): Unit < Async         = projRef.update(_ - id)
+        def save(project: DesignProject): AppIO[Unit] = projRef.update(_ + (project.id -> project))
+        def delete(id: DesignId): AppIO[Unit]         = projRef.update(_ - id)
 
       val assetRepo = new DesignAssetRepository:
-        def save(asset: DesignAssetRecord, owner: Shopper): Unit < Async =
+        def save(asset: DesignAssetRecord, owner: Shopper): AppIO[Unit] =
           assetRef.update(_ + (asset.id -> asset)) *>
             ownerRef.update(m => m.updated(owner, m.getOrElse(owner, Set.empty) + asset.id))
-        def findOwnedById(owner: Shopper, id: AssetId): Option[DesignAssetRecord] < Async =
+        def findOwnedById(owner: Shopper, id: AssetId): AppIO[Option[DesignAssetRecord]] =
           for
             owned <- ownerRef.get.map(_.getOrElse(owner, Set.empty))
             rec   <- if owned.contains(id) then assetRef.get.map(_.get(id)) else Kyo.lift(None)
           yield rec
-        def findOwnedBySha256s(owner: Shopper, sha256s: List[Sha256Digest]): List[DesignAssetRecord] < Async =
+        def findOwnedBySha256s(owner: Shopper, sha256s: List[Sha256Digest]): AppIO[List[DesignAssetRecord]] =
           val wanted = sha256s.toSet
           for
             owned <- ownerRef.get.map(_.getOrElse(owner, Set.empty))
             all   <- assetRef.get
           yield owned.toList.flatMap(all.get).filter(a => wanted.contains(a.sha256))
-        def findByIds(ids: Set[AssetId]): Map[AssetId, DesignAssetRecord] < Async =
+        def findByIds(ids: Set[AssetId]): AppIO[Map[AssetId, DesignAssetRecord]] =
           assetRef.get.map(_.view.filterKeys(ids.contains).toMap)
-        def transferOwner(from: Shopper, to: Shopper): Int < Async =
+        def transferOwner(from: Shopper, to: Shopper): AppIO[Int] =
           ownerRef.modify { m =>
             val moving = m.getOrElse(from, Set.empty)
             if moving.isEmpty then (0, m)
@@ -59,17 +59,17 @@ class DesignCoreSpec extends Test[Any]:
           }
 
       val snapRepo = new DesignSnapshotRepository:
-        def insert(snapshot: DesignSnapshot): Unit < Async = snapRef.update(_ + (snapshot.id -> snapshot))
-        def findById(id: DesignSnapshotId): Option[DesignSnapshot] < Async = snapRef.get.map(_.get(id))
-        def findByOrder(orderId: OrderId): List[DesignSnapshot] < Async    =
+        def insert(snapshot: DesignSnapshot): AppIO[Unit] = snapRef.update(_ + (snapshot.id -> snapshot))
+        def findById(id: DesignSnapshotId): AppIO[Option[DesignSnapshot]] = snapRef.get.map(_.get(id))
+        def findByOrder(orderId: OrderId): AppIO[List[DesignSnapshot]]    =
           snapRef.get.map(_.values.filter(_.orderId == orderId).toList)
 
       val outRepo = new ProductionOutputRepository:
-        def save(output: ProductionOutput): Unit < Async = outRef.update(_ + (output.id -> output))
-        def findById(id: ProductionOutputId): Option[ProductionOutput] < Async = outRef.get.map(_.get(id))
-        def findByOrder(orderId: OrderId): List[ProductionOutput] < Async      =
+        def save(output: ProductionOutput): AppIO[Unit]                       = outRef.update(_ + (output.id -> output))
+        def findById(id: ProductionOutputId): AppIO[Option[ProductionOutput]] = outRef.get.map(_.get(id))
+        def findByOrder(orderId: OrderId): AppIO[List[ProductionOutput]]      =
           outRef.get.map(_.values.filter(_.orderId == orderId).toList)
-        def claimQueued(limit: Int): List[ProductionOutput] < Async =
+        def claimQueued(limit: Int): AppIO[List[ProductionOutput]] =
           outRef.modify { m =>
             val toClaim = m.values
               .filter(_.status == ProductionOutputStatus.Queued)
@@ -80,7 +80,7 @@ class DesignCoreSpec extends Test[Any]:
             val updated = toClaim.foldLeft(m)((acc, o) => acc + (o.id -> o))
             (toClaim, updated)
           }
-        def requeueStaleGenerating(olderThan: java.time.Instant): Int < Async =
+        def requeueStaleGenerating(olderThan: java.time.Instant): AppIO[Int] =
           outRef.modify { m =>
             var n       = 0
             val updated = m.map { case (id, o) =>
@@ -572,69 +572,75 @@ class DesignCoreSpec extends Test[Any]:
 
     "saves with optimistic revisions, rejects stale writes and foreign owners" in {
       val id = DesignId.unsafe("d-1")
-      for
-        env     <- makeTestEnv()
-        created <- env.design.create(CreateDesignCmd(id, guest, "My card", doc))
-        saved   <- env.design.save(SaveDesignCmd(id, guest, 1, "My card v2", doc))
-        stale   <- env.design.save(SaveDesignCmd(id, guest, 1, "Stale", doc)).either
-        foreign <- env.design.get(id, customer).either
-        dup     <- env.design.create(CreateDesignCmd(id, guest, "x", doc)).either
-        badName <- env.design.save(SaveDesignCmd(id, guest, 2, "  ", doc)).either
-      yield
-        assert(created.revision == 1 && saved.revision == 2 && saved.name == "My card v2")
-        assert(stale == Left(DesignError.RevisionConflict(id, 1, 2)))
-        assert(foreign == Left(DesignError.AccessDenied(id)))
-        assert(dup == Left(DesignError.AlreadyExists(id)))
-        assert(badName.isLeft)
+      CallContext.asSystem("test") {
+        for
+          env     <- makeTestEnv()
+          created <- env.design.create(CreateDesignCmd(id, guest, "My card", doc))
+          saved   <- env.design.save(SaveDesignCmd(id, guest, 1, "My card v2", doc))
+          stale   <- env.design.save(SaveDesignCmd(id, guest, 1, "Stale", doc)).either
+          foreign <- env.design.get(id, customer).either
+          dup     <- env.design.create(CreateDesignCmd(id, guest, "x", doc)).either
+          badName <- env.design.save(SaveDesignCmd(id, guest, 2, "  ", doc)).either
+        yield
+          assert(created.revision == 1 && saved.revision == 2 && saved.name == "My card v2")
+          assert(stale == Left(DesignError.RevisionConflict(id, 1, 2)))
+          assert(foreign == Left(DesignError.AccessDenied(id)))
+          assert(dup == Left(DesignError.AlreadyExists(id)))
+          assert(badName.isLeft)
+      }
     }
 
     "invalid documents are rejected with all errors" in {
       val broken = doc.copy(pages = doc.pages.map(p => p.copy(elements = p.elements.map(_.copy(opacity = 3)))))
-      for
-        env <- makeTestEnv()
-        res <- env.design.create(CreateDesignCmd(DesignId.unsafe("d-x"), guest, "x", broken)).either
-      yield res match
-        case Left(DesignError.InvalidDocument(errs)) => assert(errs.size >= 2)
-        case other                                   => assert(false, other.toString)
+      CallContext.asSystem("test") {
+        for
+          env <- makeTestEnv()
+          res <- env.design.create(CreateDesignCmd(DesignId.unsafe("d-x"), guest, "x", broken)).either
+        yield res match
+          case Left(DesignError.InvalidDocument(errs)) => assert(errs.size >= 2)
+          case other                                   => assert(false, other.toString)
+      }
     }
 
     "guest designs and assets transfer to customer on sign-in, submitted designs are frozen and archived on delete" in {
       val id  = DesignId.unsafe("d-2")
       val sha = Sha256.digest("sample-photo".getBytes("UTF-8"))
       val key = DesignAssetArea.assetKey(sha).toOption.get
-      for
-        env <- makeTestEnv()
-        _   <- env.blobs.put(key, MediaType.Png, Stream.init(Seq(Span.from("sample-photo".getBytes("UTF-8")))))
-        rec <- env.design.registerAsset(
-          RegisterDesignAssetCmd(
-            guest,
-            NonEmptyString.unsafe("photo.png"),
-            key,
-            FileFormat.Png,
-            ByteSize.fromBytes(12),
-            sha,
-            1200,
-            800
+      CallContext.asSystem("test") {
+        for
+          env <- makeTestEnv()
+          _   <- env.blobs.put(key, MediaType.Png, Stream.init(Seq(Span.from("sample-photo".getBytes("UTF-8")))))
+          rec <- env.design.registerAsset(
+            RegisterDesignAssetCmd(
+              guest,
+              NonEmptyString.unsafe("photo.png"),
+              key,
+              FileFormat.Png,
+              ByteSize.fromBytes(12),
+              sha,
+              1200,
+              800
+            )
           )
-        )
-        _          <- env.design.create(CreateDesignCmd(id, guest, "Calendar", doc))
-        otherCheck <- env.design.checkAssets(customer, List(sha))
-        moved      <- env.design.transferDesigns(guest, customer)
-        afterCheck <- env.design.checkAssets(customer, List(sha))
-        mine       <- env.design.listByOwner(customer)
-        left       <- env.design.listByOwner(guest)
-        submitted  <- env.design.markSubmitted(id, customer, ArtworkId.unsafe("art-9"))
-        locked     <- env.design.save(SaveDesignCmd(id, customer, submitted.revision, "edit", doc)).either
-        _          <- env.design.delete(id, customer)
-        afterDel   <- env.design.listByOwner(customer)
-        prod       <- env.design.getForProduction(id)
-      yield
-        assert(otherCheck.isEmpty) // privacy: customer cannot see guest's asset before transfer
-        assert(moved == 1 && mine.map(_.id) == List(id) && left.isEmpty)
-        assert(afterCheck.get(sha).contains(rec))
-        assert(locked == Left(DesignError.NotEditable(id)))
-        assert(afterDel.isEmpty)
-        assert(prod.status == DesignStatus.Archived)
+          _          <- env.design.create(CreateDesignCmd(id, guest, "Calendar", doc))
+          otherCheck <- env.design.checkAssets(customer, List(sha))
+          moved      <- env.design.transferDesigns(guest, customer)
+          afterCheck <- env.design.checkAssets(customer, List(sha))
+          mine       <- env.design.listByOwner(customer)
+          left       <- env.design.listByOwner(guest)
+          submitted  <- env.design.markSubmitted(id, customer, ArtworkId.unsafe("art-9"))
+          locked     <- env.design.save(SaveDesignCmd(id, customer, submitted.revision, "edit", doc)).either
+          _          <- env.design.delete(id, customer)
+          afterDel   <- env.design.listByOwner(customer)
+          prod       <- env.design.getForProduction(id)
+        yield
+          assert(otherCheck.isEmpty) // privacy: customer cannot see guest's asset before transfer
+          assert(moved == 1 && mine.map(_.id) == List(id) && left.isEmpty)
+          assert(afterCheck.get(sha).contains(rec))
+          assert(locked == Left(DesignError.NotEditable(id)))
+          assert(afterDel.isEmpty)
+          assert(prod.status == DesignStatus.Archived)
+      }
     }
 
     "createSnapshot rejects designs with pending DeviceOnly photos and freezes uploaded designs immutably" in {
@@ -658,20 +664,22 @@ class DesignCoreSpec extends Test[Any]:
         ComponentKey.Main,
         ArtworkId.unsafe("art-1")
       )
-      for
-        env     <- makeTestEnv()
-        _       <- env.design.create(CreateDesignCmd(id, customer, "Hero Poster", docLocal))
-        blocked <- env.design.createSnapshot(snapCmd).either
-        _       <- env.design.save(SaveDesignCmd(id, customer, 1, "Hero Poster", docUp))
-        snap    <- env.design.createSnapshot(snapCmd)
-        // Customer can still edit their draft afterwards without changing the frozen snapshot
-        _      <- env.design.save(SaveDesignCmd(id, customer, 2, "Hero Poster v2", docUp))
-        stored <- env.design.getSnapshot(snap.id)
-      yield
-        assert(blocked == Left(DesignError.PendingAssetUploads(id, List(assetId))))
-        assert(
-          snap.sourceRevision == 2L && stored.name == "Hero Poster" && stored.document == DesignOps.pruneAssets(docUp)
-        )
+      CallContext.asSystem("test") {
+        for
+          env     <- makeTestEnv()
+          _       <- env.design.create(CreateDesignCmd(id, customer, "Hero Poster", docLocal))
+          blocked <- env.design.createSnapshot(snapCmd).either
+          _       <- env.design.save(SaveDesignCmd(id, customer, 1, "Hero Poster", docUp))
+          snap    <- env.design.createSnapshot(snapCmd)
+          // Customer can still edit their draft afterwards without changing the frozen snapshot
+          _      <- env.design.save(SaveDesignCmd(id, customer, 2, "Hero Poster v2", docUp))
+          stored <- env.design.getSnapshot(snap.id)
+        yield
+          assert(blocked == Left(DesignError.PendingAssetUploads(id, List(assetId))))
+          assert(
+            snap.sourceRevision == 2L && stored.name == "Hero Poster" && stored.document == DesignOps.pruneAssets(docUp)
+          )
+      }
     }
   }
 
@@ -690,70 +698,78 @@ class DesignCoreSpec extends Test[Any]:
       val designId = DesignId.unsafe("d-sticker")
       val snapId   = DesignSnapshotId.unsafe("snap-sticker")
       val orderId  = OrderId.unsafe("ord-42")
-      for
-        env <- makeTestEnv()
-        _   <- env.design.create(CreateDesignCmd(designId, customer, "Logo Sticker", sticker))
-        _   <- env.design.createSnapshot(
-          CreateSnapshotCmd(snapId, designId, customer, orderId, 0, ComponentKey.Main, ArtworkId.unsafe("art-42"))
-        )
-        rlOut <- env.production.generate(
-          GenerateProductionPdfCmd(
-            ProductionOutputId.unsafe("out-rl"),
-            snapId,
-            ProductionProfiles.MimakiRasterLink.id,
-            requestedBy = Some(EmployeeId.unsafe("emp-1"))
+      CallContext.asSystem("test") {
+        for
+          env <- makeTestEnv()
+          _   <- env.design.create(CreateDesignCmd(designId, customer, "Logo Sticker", sticker))
+          _   <- env.design.createSnapshot(
+            CreateSnapshotCmd(snapId, designId, customer, orderId, 0, ComponentKey.Main, ArtworkId.unsafe("art-42"))
           )
-        )
-        gsOut <- env.production.generate(
-          GenerateProductionPdfCmd(
-            ProductionOutputId.unsafe("out-gs"),
-            snapId,
-            ProductionProfiles.SummaGoSignSplit.id,
-            requestedBy = Some(EmployeeId.unsafe("emp-1"))
+          rlOut <- env.production.generate(
+            GenerateProductionPdfCmd(
+              ProductionOutputId.unsafe("out-rl"),
+              snapId,
+              ProductionProfiles.MimakiRasterLink.id,
+              requestedBy = Some(EmployeeId.unsafe("emp-1"))
+            )
           )
-        )
-        (printFile, printBlob) <- env.production.openFile(gsOut.id, ProductionFileRole.Print)
-        (cutFile, cutBlob)     <- env.production.openFile(gsOut.id, ProductionFileRole.Cut)
-        printBytes             <- BlobStorage.collect(printBlob.body)
-        cutBytes               <- BlobStorage.collect(cutBlob.body)
-        orderOutputs           <- env.production.listByOrder(orderId)
-      yield
-        assert(rlOut.status == ProductionOutputStatus.Ready)
-        assert(rlOut.files.map(_.role) == List(ProductionFileRole.Combined))
-        assert(ProductionArea.contains(rlOut.files.head.blobKey))
-        assert(gsOut.status == ProductionOutputStatus.Ready)
-        assert(gsOut.files.map(_.role) == List(ProductionFileRole.Print, ProductionFileRole.Cut))
-        assert(new String(printBytes, "ISO-8859-1").startsWith("%PDF-1.4"))
-        assert(new String(cutBytes, "ISO-8859-1").startsWith("%PDF-1.4"))
-        assert(printFile.fileName.value.endsWith("-print.pdf") && cutFile.fileName.value.endsWith("-cut.pdf"))
-        assert(orderOutputs.size == 2)
+          gsOut <- env.production.generate(
+            GenerateProductionPdfCmd(
+              ProductionOutputId.unsafe("out-gs"),
+              snapId,
+              ProductionProfiles.SummaGoSignSplit.id,
+              requestedBy = Some(EmployeeId.unsafe("emp-1"))
+            )
+          )
+          (printFile, printBlob) <- env.production.openFile(gsOut.id, ProductionFileRole.Print)
+          (cutFile, cutBlob)     <- env.production.openFile(gsOut.id, ProductionFileRole.Cut)
+          printBytes             <- BlobStorage.collect(printBlob.body)
+          cutBytes               <- BlobStorage.collect(cutBlob.body)
+          orderOutputs           <- env.production.listByOrder(orderId)
+        yield
+          assert(rlOut.status == ProductionOutputStatus.Ready)
+          assert(rlOut.files.map(_.role) == List(ProductionFileRole.Combined))
+          assert(ProductionArea.contains(rlOut.files.head.blobKey))
+          assert(gsOut.status == ProductionOutputStatus.Ready)
+          assert(gsOut.files.map(_.role) == List(ProductionFileRole.Print, ProductionFileRole.Cut))
+          assert(new String(printBytes, "ISO-8859-1").startsWith("%PDF-1.4"))
+          assert(new String(cutBytes, "ISO-8859-1").startsWith("%PDF-1.4"))
+          assert(printFile.fileName.value.endsWith("-print.pdf") && cutFile.fileName.value.endsWith("-cut.pdf"))
+          assert(orderOutputs.size == 2)
+      }
     }
 
     "marks output Failed without losing record when PdfRenderer aborts" in {
       val failingRenderer = new PdfRenderer:
-        def render(req: RenderProductionPdfRequest): List[RenderedPdfFile] < (Async & Abort[String]) =
+        def render(req: RenderProductionPdfRequest): List[RenderedPdfFile] < (App & Abort[String]) =
           Abort.fail("Ghostscript exited with code 1")
       val card     = DesignTemplates.instantiate(DesignTemplates.find("bc-classic").get, ctxEn)
       val designId = DesignId.unsafe("d-fail")
       val snapId   = DesignSnapshotId.unsafe("snap-fail")
-      for
-        env <- makeTestEnv(failingRenderer)
-        _   <- env.design.create(CreateDesignCmd(designId, customer, "Card", card))
-        _   <- env.design.createSnapshot(
-          CreateSnapshotCmd(
-            snapId,
-            designId,
-            customer,
-            OrderId.unsafe("ord-fail"),
-            0,
-            ComponentKey.Main,
-            ArtworkId.unsafe("art-f")
+      CallContext.asSystem("test") {
+        for
+          env <- makeTestEnv(failingRenderer)
+          _   <- env.design.create(CreateDesignCmd(designId, customer, "Card", card))
+          _   <- env.design.createSnapshot(
+            CreateSnapshotCmd(
+              snapId,
+              designId,
+              customer,
+              OrderId.unsafe("ord-fail"),
+              0,
+              ComponentKey.Main,
+              ArtworkId.unsafe("art-f")
+            )
           )
-        )
-        out <- env.production.generate(
-          GenerateProductionPdfCmd(ProductionOutputId.unsafe("out-f"), snapId, ProductionProfiles.GenericPressPdfX4.id)
-        )
-      yield assert(out.status == ProductionOutputStatus.Failed("Ghostscript exited with code 1") && out.files.isEmpty)
+          out <- env.production.generate(
+            GenerateProductionPdfCmd(
+              ProductionOutputId.unsafe("out-f"),
+              snapId,
+              ProductionProfiles.GenericPressPdfX4.id
+            )
+          )
+        yield assert(out.status == ProductionOutputStatus.Failed("Ghostscript exited with code 1") && out.files.isEmpty)
+      }
     }
 
     "CutGeometry.insetPath shrinks contours inward by chokeMm and drops collapsed shapes" in {
@@ -772,53 +788,57 @@ class DesignCoreSpec extends Test[Any]:
     }
 
     "enqueue persists Queued without invoking PdfRenderer, and processQueued drains queued jobs asynchronously" in {
-      for
-        renderCalls <- AtomicRef.init(0)
-        whiteFlags  <- AtomicRef.init(List.empty[Boolean])
-        countingRenderer = new PdfRenderer:
-          def render(req: RenderProductionPdfRequest): List[RenderedPdfFile] < (Async & Abort[String]) =
-            for
-              _     <- renderCalls.update(_ + 1)
-              _     <- whiteFlags.update(req.includeWhiteUnderprint :: _)
-              files <- StubPdfRenderer.render(req)
-            yield files
-        env <- makeTestEnv(countingRenderer)
-        sticker  = DesignTemplates.blank(ctxEn, DesignProductKind.Sticker)
-        designId = DesignId.unsafe("d-bg-q")
-        snapId   = DesignSnapshotId.unsafe("snap-bg-q")
-        outId    = ProductionOutputId.unsafe("out-bg-q")
-        _ <- env.design.create(CreateDesignCmd(designId, customer, "Queued Sticker", sticker))
-        _ <- env.design.createSnapshot(
-          CreateSnapshotCmd(
-            snapId,
-            designId,
-            customer,
-            OrderId.unsafe("ord-bg-q"),
-            0,
-            ComponentKey.Main,
-            ArtworkId.unsafe("art-bg-q")
+      CallContext.asSystem("test") {
+        for
+          renderCalls <- AtomicRef.init(0)
+          whiteFlags  <- AtomicRef.init(List.empty[Boolean])
+          countingRenderer = new PdfRenderer:
+            def render(req: RenderProductionPdfRequest): List[RenderedPdfFile] < (App & Abort[String]) =
+              for
+                _     <- renderCalls.update(_ + 1)
+                _     <- whiteFlags.update(req.includeWhiteUnderprint :: _)
+                files <- StubPdfRenderer.render(req)
+              yield files
+          env <- makeTestEnv(countingRenderer)
+          sticker  = DesignTemplates.blank(ctxEn, DesignProductKind.Sticker)
+          designId = DesignId.unsafe("d-bg-q")
+          snapId   = DesignSnapshotId.unsafe("snap-bg-q")
+          outId    = ProductionOutputId.unsafe("out-bg-q")
+          _ <- env.design.create(CreateDesignCmd(designId, customer, "Queued Sticker", sticker))
+          _ <- env.design.createSnapshot(
+            CreateSnapshotCmd(
+              snapId,
+              designId,
+              customer,
+              OrderId.unsafe("ord-bg-q"),
+              0,
+              ComponentKey.Main,
+              ArtworkId.unsafe("art-bg-q")
+            )
           )
-        )
-        queued <- env.production.enqueue(
-          GenerateProductionPdfCmd(
-            outputId = outId,
-            snapshotId = snapId,
-            profileId = ProductionProfiles.MimakiRasterLink.id,
-            includeWhiteUnderprint = true
+          queued <- env.production.enqueue(
+            GenerateProductionPdfCmd(
+              outputId = outId,
+              snapshotId = snapId,
+              profileId = ProductionProfiles.MimakiRasterLink.id,
+              includeWhiteUnderprint = true
+            )
           )
-        )
-        callsBefore <- renderCalls.get
-        report1     <- env.production.processQueued()
-        callsAfter  <- renderCalls.get
-        report2     <- env.production.processQueued()
-        ready       <- env.production.getOutput(outId)
-        seenWhite   <- whiteFlags.get
-      yield
-        assert(queued.status == ProductionOutputStatus.Queued && queued.files.isEmpty && queued.includeWhiteUnderprint)
-        assert(callsBefore == 0)
-        assert(report1 == ProductionDispatchReport(processed = 1, ready = 1, failed = 0))
-        assert(callsAfter == 1 && seenWhite == List(true))
-        assert(report2 == ProductionDispatchReport(processed = 0, ready = 0, failed = 0))
-        assert(ready.status == ProductionOutputStatus.Ready && ready.files.size == 1 && ready.completedAt.isDefined)
+          callsBefore <- renderCalls.get
+          report1     <- env.production.processQueued()
+          callsAfter  <- renderCalls.get
+          report2     <- env.production.processQueued()
+          ready       <- env.production.getOutput(outId)
+          seenWhite   <- whiteFlags.get
+        yield
+          assert(
+            queued.status == ProductionOutputStatus.Queued && queued.files.isEmpty && queued.includeWhiteUnderprint
+          )
+          assert(callsBefore == 0)
+          assert(report1 == ProductionDispatchReport(processed = 1, ready = 1, failed = 0))
+          assert(callsAfter == 1 && seenWhite == List(true))
+          assert(report2 == ProductionDispatchReport(processed = 0, ready = 0, failed = 0))
+          assert(ready.status == ProductionOutputStatus.Ready && ready.files.size == 1 && ready.completedAt.isDefined)
+      }
     }
   }

@@ -8,38 +8,38 @@ import kyo.*
 
 /** Outbound persistence port for editable design projects (in-memory in `sample`, PostgreSQL in `design/02-o-db`). */
 private[design] trait DesignRepository:
-  def findById(id: DesignId): Option[DesignProject] < Async
-  def findByOwner(owner: Shopper): List[DesignProject] < Async
+  def findById(id: DesignId): AppIO[Option[DesignProject]]
+  def findByOwner(owner: Shopper): AppIO[List[DesignProject]]
 
   /** Inserts or replaces the project (revision checks happen in the service; adapters may add a guard). */
-  def save(project: DesignProject): Unit < Async
-  def delete(id: DesignId): Unit < Async
+  def save(project: DesignProject): AppIO[Unit]
+  def delete(id: DesignId): AppIO[Unit]
 
 /** Outbound persistence port for content-addressed Design Studio photo originals and per-shopper access grants. */
 private[design] trait DesignAssetRepository:
-  def save(asset: DesignAssetRecord, owner: Shopper): Unit < Async
-  def findOwnedById(owner: Shopper, id: AssetId): Option[DesignAssetRecord] < Async
-  def findOwnedBySha256s(owner: Shopper, sha256s: List[Sha256Digest]): List[DesignAssetRecord] < Async
-  def findByIds(ids: Set[AssetId]): Map[AssetId, DesignAssetRecord] < Async
-  def transferOwner(from: Shopper, to: Shopper): Int < Async
+  def save(asset: DesignAssetRecord, owner: Shopper): AppIO[Unit]
+  def findOwnedById(owner: Shopper, id: AssetId): AppIO[Option[DesignAssetRecord]]
+  def findOwnedBySha256s(owner: Shopper, sha256s: List[Sha256Digest]): AppIO[List[DesignAssetRecord]]
+  def findByIds(ids: Set[AssetId]): AppIO[Map[AssetId, DesignAssetRecord]]
+  def transferOwner(from: Shopper, to: Shopper): AppIO[Int]
 
 /** Outbound persistence port for immutable checkout snapshots. */
 private[design] trait DesignSnapshotRepository:
-  def insert(snapshot: DesignSnapshot): Unit < Async
-  def findById(id: DesignSnapshotId): Option[DesignSnapshot] < Async
-  def findByOrder(orderId: OrderId): List[DesignSnapshot] < Async
+  def insert(snapshot: DesignSnapshot): AppIO[Unit]
+  def findById(id: DesignSnapshotId): AppIO[Option[DesignSnapshot]]
+  def findByOrder(orderId: OrderId): AppIO[List[DesignSnapshot]]
 
 /** Outbound persistence port for backoffice-only manufacturing PDF outputs. */
 private[design] trait ProductionOutputRepository:
-  def save(output: ProductionOutput): Unit < Async
-  def findById(id: ProductionOutputId): Option[ProductionOutput] < Async
-  def findByOrder(orderId: OrderId): List[ProductionOutput] < Async
+  def save(output: ProductionOutput): AppIO[Unit]
+  def findById(id: ProductionOutputId): AppIO[Option[ProductionOutput]]
+  def findByOrder(orderId: OrderId): AppIO[List[ProductionOutput]]
 
   /** Atomically claims up to `limit` oldest `Queued` jobs, transitioning them to `Generating`. */
-  def claimQueued(limit: Int): List[ProductionOutput] < Async
+  def claimQueued(limit: Int): AppIO[List[ProductionOutput]]
 
   /** Resets `Generating` jobs started before `olderThan` back to `Queued` (crash recovery). */
-  def requeueStaleGenerating(olderThan: java.time.Instant): Int < Async
+  def requeueStaleGenerating(olderThan: java.time.Instant): AppIO[Int]
 
 // ── Service Implementations ─────────────────────────────────────────────────
 
@@ -63,18 +63,18 @@ final class DesignServiceLive private[design] (
         d => (d: DesignDocument < Abort[DesignError])
       )
 
-  private def load(id: DesignId): DesignProject < (Async & Abort[DesignError]) =
+  private def load(id: DesignId): DesignProject < (App & Abort[DesignError]) =
     repo.findById(id).map {
       case Some(p) => (p: DesignProject < Abort[DesignError])
       case None    => Abort.fail(DesignError.NotFound(id))
     }
 
-  private def owned(id: DesignId, requester: Shopper): DesignProject < (Async & Abort[DesignError]) =
+  private def owned(id: DesignId, requester: Shopper): DesignProject < (App & Abort[DesignError]) =
     load(id).map(p =>
       if p.owner == requester then (p: DesignProject < Abort[DesignError]) else Abort.fail(DesignError.AccessDenied(id))
     )
 
-  override def create(cmd: CreateDesignCmd): DesignProject < (Async & Abort[DesignError]) =
+  override def create(cmd: CreateDesignCmd): DesignProject < (App & Abort[DesignError]) =
     for
       existing <- repo.findById(cmd.id)
       _        <- if existing.isDefined then Abort.fail(DesignError.AlreadyExists(cmd.id)) else Kyo.unit
@@ -85,7 +85,7 @@ final class DesignServiceLive private[design] (
       _ <- repo.save(project)
     yield project
 
-  override def save(cmd: SaveDesignCmd): DesignProject < (Async & Abort[DesignError]) =
+  override def save(cmd: SaveDesignCmd): DesignProject < (App & Abort[DesignError]) =
     for
       current <- owned(cmd.id, cmd.requester)
       _       <- if !current.isEditable then Abort.fail(DesignError.NotEditable(cmd.id)) else Kyo.unit
@@ -100,10 +100,10 @@ final class DesignServiceLive private[design] (
       _ <- repo.save(next)
     yield next
 
-  override def get(id: DesignId, requester: Shopper): DesignProject < (Async & Abort[DesignError]) =
+  override def get(id: DesignId, requester: Shopper): DesignProject < (App & Abort[DesignError]) =
     owned(id, requester)
 
-  override def listByOwner(owner: Shopper): List[DesignSummary] < Async =
+  override def listByOwner(owner: Shopper): AppIO[List[DesignSummary]] =
     repo
       .findByOwner(owner)
       .map(_.filterNot(_.status == DesignStatus.Archived).sortBy(_.updatedAt).reverse.map(_.summary))
@@ -112,7 +112,7 @@ final class DesignServiceLive private[design] (
       id: DesignId,
       requester: Shopper,
       name: String
-  ): DesignProject < (Async & Abort[DesignError]) =
+  ): DesignProject < (App & Abort[DesignError]) =
     for
       current <- owned(id, requester)
       n       <- validName(name)
@@ -126,13 +126,13 @@ final class DesignServiceLive private[design] (
       newId: DesignId,
       requester: Shopper,
       name: String
-  ): DesignProject < (Async & Abort[DesignError]) =
+  ): DesignProject < (App & Abort[DesignError]) =
     for
       source <- owned(id, requester)
       copy   <- create(CreateDesignCmd(newId, requester, name, source.document))
     yield copy
 
-  override def delete(id: DesignId, requester: Shopper): Unit < (Async & Abort[DesignError]) =
+  override def delete(id: DesignId, requester: Shopper): Unit < (App & Abort[DesignError]) =
     for
       current <- owned(id, requester)
       _       <- (current.status match
@@ -140,14 +140,14 @@ final class DesignServiceLive private[design] (
           // Keep submitted designs for production; hide them from the owner instead.
           Effects.now.map(now => repo.save(current.copy(status = DesignStatus.Archived, updatedAt = now)))
         case _ => repo.delete(id)
-      ): Unit < Async
+      ): AppIO[Unit]
     yield ()
 
   override def markSubmitted(
       id: DesignId,
       requester: Shopper,
       artworkId: ArtworkId
-  ): DesignProject < (Async & Abort[DesignError]) =
+  ): DesignProject < (App & Abort[DesignError]) =
     for
       current <- owned(id, requester)
       now     <- Effects.now
@@ -158,7 +158,7 @@ final class DesignServiceLive private[design] (
         case None      => (Kyo.unit: Unit < Sync)
     yield next
 
-  override def transferDesigns(from: Shopper, to: Shopper): Int < Async =
+  override def transferDesigns(from: Shopper, to: Shopper): AppIO[Int] =
     for
       designs <- repo.findByOwner(from)
       now     <- Effects.now
@@ -166,17 +166,17 @@ final class DesignServiceLive private[design] (
       _ <- assets.transferOwner(from, to)
     yield designs.size
 
-  override def getForProduction(id: DesignId): DesignProject < (Async & Abort[DesignError.NotFound]) =
+  override def getForProduction(id: DesignId): DesignProject < (App & Abort[DesignError.NotFound]) =
     repo.findById(id).map {
       case Some(p) => (p: DesignProject < Abort[DesignError.NotFound])
       case None    => Abort.fail(DesignError.NotFound(id))
     }
 
-  override def checkAssets(owner: Shopper, sha256s: List[Sha256Digest]): Map[Sha256Digest, DesignAssetRecord] < Async =
+  override def checkAssets(owner: Shopper, sha256s: List[Sha256Digest]): AppIO[Map[Sha256Digest, DesignAssetRecord]] =
     if sha256s.isEmpty then Map.empty
     else assets.findOwnedBySha256s(owner, sha256s.distinct).map(_.map(a => a.sha256 -> a).toMap)
 
-  override def registerAsset(cmd: RegisterDesignAssetCmd): DesignAssetRecord < (Async & Abort[DesignError]) =
+  override def registerAsset(cmd: RegisterDesignAssetCmd): DesignAssetRecord < (App & Abort[DesignError]) =
     for
       now <- Effects.now
       record = DesignAssetRecord(
@@ -193,13 +193,13 @@ final class DesignServiceLive private[design] (
       _ <- assets.save(record, cmd.owner)
     yield record
 
-  override def getAsset(assetId: AssetId, requester: Shopper): DesignAssetRecord < (Async & Abort[DesignError]) =
+  override def getAsset(assetId: AssetId, requester: Shopper): DesignAssetRecord < (App & Abort[DesignError]) =
     assets.findOwnedById(requester, assetId).someOrFail(DesignError.AssetNotFound(assetId))
 
   override def openAsset(
       assetId: AssetId,
       requester: Shopper
-  ): (DesignAssetRecord, BlobContent) < (Async & Abort[DesignError]) =
+  ): (DesignAssetRecord, BlobContent) < (App & Abort[DesignError]) =
     for
       record  <- getAsset(assetId, requester)
       content <- blobs
@@ -208,7 +208,7 @@ final class DesignServiceLive private[design] (
         .someOrFail[DesignError](DesignError.AssetNotFound(assetId))
     yield (record, content)
 
-  override def createSnapshot(cmd: CreateSnapshotCmd): DesignSnapshot < (Async & Abort[DesignError]) =
+  override def createSnapshot(cmd: CreateSnapshotCmd): DesignSnapshot < (App & Abort[DesignError]) =
     for
       project <- owned(cmd.designId, cmd.requester)
       pruned  = DesignOps.pruneAssets(project.document)
@@ -244,10 +244,10 @@ final class DesignServiceLive private[design] (
         case None => (Kyo.unit: Unit < Sync)
     yield snapshot
 
-  override def getSnapshot(snapshotId: DesignSnapshotId): DesignSnapshot < (Async & Abort[DesignError]) =
+  override def getSnapshot(snapshotId: DesignSnapshotId): DesignSnapshot < (App & Abort[DesignError]) =
     snapshots.findById(snapshotId).someOrFail(DesignError.SnapshotNotFound(snapshotId))
 
-  override def listSnapshotsByOrder(orderId: OrderId): List[DesignSnapshot] < Async =
+  override def listSnapshotsByOrder(orderId: OrderId): AppIO[List[DesignSnapshot]] =
     snapshots.findByOrder(orderId)
 
 object DesignServiceLive:
@@ -271,7 +271,7 @@ final class DesignProductionServiceLive private[design] (
 
   override def listProfiles: List[ProductionProfile] = ProductionProfiles.all
 
-  override def recommendProfile(snapshotId: DesignSnapshotId): ProductionProfile < (Async & Abort[DesignError]) =
+  override def recommendProfile(snapshotId: DesignSnapshotId): ProductionProfile < (App & Abort[DesignError]) =
     snapshots
       .findById(snapshotId)
       .someOrFail[DesignError](DesignError.SnapshotNotFound(snapshotId))
@@ -303,7 +303,7 @@ final class DesignProductionServiceLive private[design] (
       includeWhiteUnderprint = cmd.includeWhiteUnderprint
     )
 
-  override def enqueue(cmd: GenerateProductionPdfCmd): ProductionOutput < (Async & Abort[DesignError]) =
+  override def enqueue(cmd: GenerateProductionPdfCmd): ProductionOutput < (App & Abort[DesignError]) =
     for
       snapshot <- snapshots
         .findById(cmd.snapshotId)
@@ -314,7 +314,7 @@ final class DesignProductionServiceLive private[design] (
       _ <- outputs.save(queued)
     yield queued
 
-  override def generate(cmd: GenerateProductionPdfCmd): ProductionOutput < (Async & Abort[DesignError]) =
+  override def generate(cmd: GenerateProductionPdfCmd): ProductionOutput < (App & Abort[DesignError]) =
     for
       snapshot <- snapshots
         .findById(cmd.snapshotId)
@@ -326,7 +326,7 @@ final class DesignProductionServiceLive private[design] (
       finalOutput <- renderClaimed(initial, snapshot, profile)
     yield finalOutput
 
-  override def processQueued(limit: Int = 8): ProductionDispatchReport < Async =
+  override def processQueued(limit: Int = 8): AppIO[ProductionDispatchReport] =
     val bounded = math.max(1, limit)
     for
       claimed <- outputs.claimQueued(bounded)
@@ -348,14 +348,14 @@ final class DesignProductionServiceLive private[design] (
       val failed = results.count(_.isInstanceOf[ProductionOutputStatus.Failed])
       ProductionDispatchReport(processed = results.size, ready = ready, failed = failed)
 
-  override def recoverStaleGenerating(olderThan: java.time.Instant): Int < Async =
+  override def recoverStaleGenerating(olderThan: java.time.Instant): AppIO[Int] =
     outputs.requeueStaleGenerating(olderThan)
 
   private def renderClaimed(
       initial: ProductionOutput,
       snapshot: DesignSnapshot,
       profile: ProductionProfile
-  ): ProductionOutput < Async =
+  ): AppIO[ProductionOutput] =
     for
       assetMap <- assets.findByIds(snapshot.document.usedAssetIds)
       rendered <- Abort.run[String](
@@ -373,7 +373,7 @@ final class DesignProductionServiceLive private[design] (
   private def storeRenderedFiles(
       initial: ProductionOutput,
       pdfFiles: List[RenderedPdfFile]
-  ): ProductionOutput < Async =
+  ): AppIO[ProductionOutput] =
     val storeAll: List[ProductionFile] < (Async & Abort[BlobError]) =
       Effects.traverse(pdfFiles) { rf =>
         for
@@ -406,7 +406,7 @@ final class DesignProductionServiceLive private[design] (
         markFailed(initial, Option(ex.getMessage).getOrElse(ex.getClass.getSimpleName))
     }
 
-  private def markFailed(initial: ProductionOutput, reason: String): ProductionOutput < Async =
+  private def markFailed(initial: ProductionOutput, reason: String): AppIO[ProductionOutput] =
     for
       doneAt <- Effects.now
       failed = initial.copy(
@@ -416,16 +416,16 @@ final class DesignProductionServiceLive private[design] (
       _ <- outputs.save(failed)
     yield failed
 
-  override def listByOrder(orderId: OrderId): List[ProductionOutput] < Async =
+  override def listByOrder(orderId: OrderId): AppIO[List[ProductionOutput]] =
     outputs.findByOrder(orderId).map(_.sortBy(_.createdAt).reverse)
 
-  override def getOutput(outputId: ProductionOutputId): ProductionOutput < (Async & Abort[DesignError]) =
+  override def getOutput(outputId: ProductionOutputId): ProductionOutput < (App & Abort[DesignError]) =
     outputs.findById(outputId).someOrFail(DesignError.OutputNotFound(outputId))
 
   override def openFile(
       outputId: ProductionOutputId,
       role: ProductionFileRole
-  ): (ProductionFile, BlobContent) < (Async & Abort[DesignError]) =
+  ): (ProductionFile, BlobContent) < (App & Abort[DesignError]) =
     for
       out  <- getOutput(outputId)
       file <- out.files.find(_.role == role).orFail[DesignError](DesignError.OutputFileNotFound(outputId, role))
@@ -461,9 +461,11 @@ object ProductionPdfDispatcher:
     val recoverOnce: Unit < Async =
       Abort
         .run[Throwable](
-          Effects.now.flatMap { now =>
-            val cutoff = now.minusMillis(staleAfter.toMillis)
-            service.recoverStaleGenerating(cutoff)
+          CallContext.asSystem("production-pdf-dispatcher") {
+            Effects.now.flatMap { now =>
+              val cutoff = now.minusMillis(staleAfter.toMillis)
+              service.recoverStaleGenerating(cutoff)
+            }
           }
         )
         .map {
@@ -477,7 +479,7 @@ object ProductionPdfDispatcher:
     recoverOnce.andThen {
       Loop.forever {
         Abort
-          .run[Throwable](service.processQueued())
+          .run[Throwable](CallContext.asSystem("production-pdf-dispatcher")(service.processQueued()))
           .map {
             case Result.Success(r) if r.failed > 0 =>
               Log.warn(s"Production PDF worker: processed=${r.processed} ready=${r.ready} failed=${r.failed}")

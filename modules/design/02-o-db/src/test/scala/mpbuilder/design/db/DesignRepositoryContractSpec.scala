@@ -50,24 +50,26 @@ class DesignRepositoryContractSpec extends Test[Any]:
           status = DesignStatus.Submitted(ArtworkId.unsafe("art-1"), t0.plusSeconds(30)),
           updatedAt = t0.plusSeconds(30)
         )
-        for
-          repos  <- fresh
-          _      <- repos.projects.save(p1)
-          found1 <- repos.projects.findById(p1.id)
-          byG    <- repos.projects.findByOwner(guest)
-          _      <- repos.projects.save(p1Sub)
-          found2 <- repos.projects.findById(p1.id)
-          byG2   <- repos.projects.findByOwner(guest)
-          byC    <- repos.projects.findByOwner(customer)
-          _      <- repos.projects.delete(p1.id)
-          gone   <- repos.projects.findById(p1.id)
-        yield
-          assert(found1.contains(p1))
-          assert(byG == List(p1))
-          assert(found2.contains(p1Sub))
-          assert(byG2.isEmpty)
-          assert(byC == List(p1Sub))
-          assert(gone.isEmpty)
+        CallContext.asSystem("test") {
+          for
+            repos  <- fresh
+            _      <- repos.projects.save(p1)
+            found1 <- repos.projects.findById(p1.id)
+            byG    <- repos.projects.findByOwner(guest)
+            _      <- repos.projects.save(p1Sub)
+            found2 <- repos.projects.findById(p1.id)
+            byG2   <- repos.projects.findByOwner(guest)
+            byC    <- repos.projects.findByOwner(customer)
+            _      <- repos.projects.delete(p1.id)
+            gone   <- repos.projects.findById(p1.id)
+          yield
+            assert(found1.contains(p1))
+            assert(byG == List(p1))
+            assert(found2.contains(p1Sub))
+            assert(byG2.isEmpty)
+            assert(byC == List(p1Sub))
+            assert(gone.isEmpty)
+        }
       }
 
       "assets enforce per-owner visibility and transfer cleanly from guest to customer" in {
@@ -83,24 +85,26 @@ class DesignRepositoryContractSpec extends Test[Any]:
           size = ByteSize.fromBytes(2048),
           createdAt = t0
         )
-        for
-          repos   <- fresh
-          _       <- repos.assets.save(rec, guest)
-          gFound  <- repos.assets.findOwnedById(guest, rec.id)
-          cHidden <- repos.assets.findOwnedById(customer, rec.id)
-          byShaG  <- repos.assets.findOwnedBySha256s(guest, List(sha))
-          moved   <- repos.assets.transferOwner(guest, customer)
-          gAfter  <- repos.assets.findOwnedById(guest, rec.id)
-          cAfter  <- repos.assets.findOwnedById(customer, rec.id)
-          byIds   <- repos.assets.findByIds(Set(rec.id))
-        yield
-          assert(gFound.contains(rec))
-          assert(cHidden.isEmpty)
-          assert(byShaG == List(rec))
-          assert(moved == 1)
-          assert(gAfter.isEmpty)
-          assert(cAfter.contains(rec))
-          assert(byIds == Map(rec.id -> rec))
+        CallContext.asSystem("test") {
+          for
+            repos   <- fresh
+            _       <- repos.assets.save(rec, guest)
+            gFound  <- repos.assets.findOwnedById(guest, rec.id)
+            cHidden <- repos.assets.findOwnedById(customer, rec.id)
+            byShaG  <- repos.assets.findOwnedBySha256s(guest, List(sha))
+            moved   <- repos.assets.transferOwner(guest, customer)
+            gAfter  <- repos.assets.findOwnedById(guest, rec.id)
+            cAfter  <- repos.assets.findOwnedById(customer, rec.id)
+            byIds   <- repos.assets.findByIds(Set(rec.id))
+          yield
+            assert(gFound.contains(rec))
+            assert(cHidden.isEmpty)
+            assert(byShaG == List(rec))
+            assert(moved == 1)
+            assert(gAfter.isEmpty)
+            assert(cAfter.contains(rec))
+            assert(byIds == Map(rec.id -> rec))
+        }
       }
 
       "snapshots and production outputs with multiple files round-trip by id and order" in {
@@ -159,29 +163,31 @@ class DesignRepositoryContractSpec extends Test[Any]:
           requestedBy = None,
           completedAt = None
         )
-        for
-          repos    <- fresh
-          _        <- repos.snapshots.insert(snap)
-          gotSnap  <- repos.snapshots.findById(snap.id)
-          byOrdS   <- repos.snapshots.findByOrder(orderId)
-          _        <- repos.outputs.save(out)
-          gotOut   <- repos.outputs.findById(out.id)
-          byOrdO   <- repos.outputs.findByOrder(orderId)
-          _        <- repos.outputs.save(queuedOut)
-          claim1   <- repos.outputs.claimQueued(10)
-          claim2   <- repos.outputs.claimQueued(10)
-          requeued <- repos.outputs.requeueStaleGenerating(Instant.now().plusSeconds(60))
-          claim3   <- repos.outputs.claimQueued(10)
-        yield
-          assert(gotSnap.contains(snap))
-          assert(byOrdS == List(snap))
-          assert(gotOut.contains(out))
-          assert(byOrdO == List(out))
-          assert(claim1.map(_.id) == List(queuedOut.id))
-          assert(claim1.head.status == ProductionOutputStatus.Generating && claim1.head.includeWhiteUnderprint)
-          assert(claim2.isEmpty)
-          assert(requeued == 1)
-          assert(claim3.map(_.id) == List(queuedOut.id))
+        CallContext.asSystem("test") {
+          for
+            repos    <- fresh
+            _        <- repos.snapshots.insert(snap)
+            gotSnap  <- repos.snapshots.findById(snap.id)
+            byOrdS   <- repos.snapshots.findByOrder(orderId)
+            _        <- repos.outputs.save(out)
+            gotOut   <- repos.outputs.findById(out.id)
+            byOrdO   <- repos.outputs.findByOrder(orderId)
+            _        <- repos.outputs.save(queuedOut)
+            claim1   <- repos.outputs.claimQueued(10)
+            claim2   <- repos.outputs.claimQueued(10)
+            requeued <- repos.outputs.requeueStaleGenerating(Instant.now().plusSeconds(60))
+            claim3   <- repos.outputs.claimQueued(10)
+          yield
+            assert(gotSnap.contains(snap))
+            assert(byOrdS == List(snap))
+            assert(gotOut.contains(out))
+            assert(byOrdO == List(out))
+            assert(claim1.map(_.id) == List(queuedOut.id))
+            assert(claim1.head.status == ProductionOutputStatus.Generating && claim1.head.includeWhiteUnderprint)
+            assert(claim2.isEmpty)
+            assert(requeued == 1)
+            assert(claim3.map(_.id) == List(queuedOut.id))
+        }
       }
     }
 

@@ -303,15 +303,15 @@ private[manufacturing] final case class ProductionJob(
     ProductionJobView(id, orderId, speed, priority, workflows, fulfilment, deadline, createdAt)
 
 private[manufacturing] trait ProductionJobRepository:
-  def findById(id: JobId): Option[ProductionJob] < Async
-  def listActive: List[ProductionJob] < Async
-  def save(job: ProductionJob): Unit < Async
+  def findById(id: JobId): AppIO[Option[ProductionJob]]
+  def listActive: AppIO[List[ProductionJob]]
+  def save(job: ProductionJob): AppIO[Unit]
 
 private[manufacturing] trait ShopResourceRepository:
-  def findEmployee(id: EmployeeId): Option[Employee] < Async
-  def findMachine(id: MachineId): Option[Machine] < Async
-  def listMachines: List[Machine] < Async
-  def findSpeedPolicy(categoryId: CategoryId, speed: ManufacturingSpeed): Option[SpeedAvailabilityPolicy] < Async
+  def findEmployee(id: EmployeeId): AppIO[Option[Employee]]
+  def findMachine(id: MachineId): AppIO[Option[Machine]]
+  def listMachines: AppIO[List[Machine]]
+  def findSpeedPolicy(categoryId: CategoryId, speed: ManufacturingSpeed): AppIO[Option[SpeedAvailabilityPolicy]]
 
 private[manufacturing] final class ManufacturingServiceLive(
     jobRepo: ProductionJobRepository,
@@ -323,7 +323,7 @@ private[manufacturing] final class ManufacturingServiceLive(
       jobId: JobId,
       specs: NonEmptyChunk[ProductionSpec],
       deadline: Option[Instant]
-  ): ProductionJobView < (Async & Abort[ManufacturingError]) =
+  ): ProductionJobView < (App & Abort[ManufacturingError]) =
     for
       now <- Effects.now
       wfs = specs.zipWithIndex.map { case (spec, idx) =>
@@ -350,7 +350,7 @@ private[manufacturing] final class ManufacturingServiceLive(
       stepId: StepId,
       employeeId: EmployeeId,
       machineId: Option[MachineId]
-  ): ProductionJobView < (Async & Abort[ManufacturingError]) =
+  ): ProductionJobView < (App & Abort[ManufacturingError]) =
     for
       now     <- Effects.now
       job     <- jobRepo.findById(jobId).someOrFail(ManufacturingError.JobNotFound(jobId))
@@ -369,7 +369,7 @@ private[manufacturing] final class ManufacturingServiceLive(
       workflowId: WorkflowId,
       stepId: StepId,
       notes: String
-  ): ProductionJobView < (Async & Abort[ManufacturingError]) =
+  ): ProductionJobView < (App & Abort[ManufacturingError]) =
     for
       now   <- Effects.now
       job   <- jobRepo.findById(jobId).someOrFail(ManufacturingError.JobNotFound(jobId))
@@ -387,7 +387,7 @@ private[manufacturing] final class ManufacturingServiceLive(
       workflowId: WorkflowId,
       stepId: StepId,
       reason: NonEmptyString
-  ): ProductionJobView < (Async & Abort[ManufacturingError]) =
+  ): ProductionJobView < (App & Abort[ManufacturingError]) =
     for
       job   <- jobRepo.findById(jobId).someOrFail(ManufacturingError.JobNotFound(jobId))
       wf    <- (job.workflows.find(_.id == workflowId)).orFail(ManufacturingError.WorkflowNotFound(workflowId))
@@ -396,7 +396,7 @@ private[manufacturing] final class ManufacturingServiceLive(
       _ <- jobRepo.save(updJob)
     yield updJob.toView
 
-  override def currentCapacity: CapacitySnapshot < Async =
+  override def currentCapacity: AppIO[CapacitySnapshot] =
     for
       now      <- Effects.now
       jobs     <- jobRepo.listActive
@@ -429,7 +429,7 @@ private[manufacturing] final class ManufacturingServiceLive(
       componentCount: Int,
       materialIds: Set[MaterialId],
       finishingOps: Set[FinishingOperation]
-  ): Unit < (Async & Abort[ManufacturingError.SpeedTierUnavailable]) =
+  ): Unit < (App & Abort[ManufacturingError.SpeedTierUnavailable]) =
     resourceRepo.findSpeedPolicy(categoryId, speed).flatMap {
       case None                  => Kyo.unit
       case Some(p) if !p.enabled =>

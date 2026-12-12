@@ -10,47 +10,47 @@ final class InMemoryPricelistRepository(
     ref: AtomicRef[Map[Currency, Pricelist]]
 ) extends PricelistRepository:
 
-  override def findActive(currency: Currency): Pricelist < (Async & Abort[PricingError.PricelistNotFound]) =
+  override def findActive(currency: Currency): Pricelist < (App & Abort[PricingError.PricelistNotFound]) =
     ref.get.flatMap(m => m.get(currency).orFail(new PricingError.PricelistNotFound(currency)))
 
-  override def listAll: List[Pricelist] < Async =
+  override def listAll: AppIO[List[Pricelist]] =
     ref.get.map(_.values.toList)
 
-  override def save(pricelist: Pricelist): Unit < Async =
+  override def save(pricelist: Pricelist): AppIO[Unit] =
     ref.update(_ + (pricelist.currency -> pricelist))
 
 final class InMemoryCustomerAgreementRepository(
     ref: AtomicRef[List[CustomerPriceAgreement]]
 ) extends CustomerAgreementRepository:
 
-  override def findForCustomer(customerId: CustomerId, currency: Currency): Option[CustomerPriceAgreement] < Async =
+  override def findForCustomer(customerId: CustomerId, currency: Currency): AppIO[Option[CustomerPriceAgreement]] =
     ref.get.map(_.find(a => a.currency == currency && a.target == AgreementTarget.SpecificCustomer(customerId)))
 
-  override def findForTier(tier: CustomerTier, currency: Currency): Option[CustomerPriceAgreement] < Async =
+  override def findForTier(tier: CustomerTier, currency: Currency): AppIO[Option[CustomerPriceAgreement]] =
     ref.get.map(_.find(a => a.currency == currency && a.target == AgreementTarget.TierDefault(tier)))
 
-  override def listAll: List[CustomerPriceAgreement] < Async =
+  override def listAll: AppIO[List[CustomerPriceAgreement]] =
     ref.get
 
-  override def save(agreement: CustomerPriceAgreement): Unit < Async =
+  override def save(agreement: CustomerPriceAgreement): AppIO[Unit] =
     ref.update(list =>
       list.filterNot(a => a.target == agreement.target && a.currency == agreement.currency) :+ agreement
     )
 
-  override def delete(target: AgreementTarget, currency: Currency): Unit < Async =
+  override def delete(target: AgreementTarget, currency: Currency): AppIO[Unit] =
     ref.update(_.filterNot(a => a.target == target && a.currency == currency))
 
 final class InMemoryPromoCodeRepository(
     ref: AtomicRef[Map[String, PromoCode]]
 ) extends PromoCodeRepository:
 
-  override def findByCode(code: String): Option[PromoCode] < Async =
+  override def findByCode(code: String): AppIO[Option[PromoCode]] =
     ref.get.map(_.get(code.trim.toUpperCase))
 
-  override def listAll: List[PromoCode] < Async =
+  override def listAll: AppIO[List[PromoCode]] =
     ref.get.map(_.values.toList)
 
-  override def incrementUsage(codeId: DiscountCodeId): Unit < Async =
+  override def incrementUsage(codeId: DiscountCodeId): AppIO[Unit] =
     ref.update { m =>
       m.map { case (k, promo) =>
         if promo.id == codeId then
@@ -59,26 +59,26 @@ final class InMemoryPromoCodeRepository(
       }
     }
 
-  override def save(promo: PromoCode): Unit < Async =
+  override def save(promo: PromoCode): AppIO[Unit] =
     ref.update { m =>
       val withoutSameId = m.filterNot { case (_, existing) => existing.id == promo.id }
       withoutSameId + (promo.code.value.trim.toUpperCase -> promo)
     }
 
-  override def delete(id: DiscountCodeId): Unit < Async =
+  override def delete(id: DiscountCodeId): AppIO[Unit] =
     ref.update(_.filterNot { case (_, p) => p.id == id })
 
 final class InMemoryCostSheetRepository(
     ref: AtomicRef[Map[Currency, ProductionCostSheet]]
 ) extends CostSheetRepository:
 
-  override def findActive(currency: Currency): Option[ProductionCostSheet] < Async =
+  override def findActive(currency: Currency): AppIO[Option[ProductionCostSheet]] =
     ref.get.map(_.get(currency))
 
-  override def listAll: List[ProductionCostSheet] < Async =
+  override def listAll: AppIO[List[ProductionCostSheet]] =
     ref.get.map(_.values.toList)
 
-  override def save(sheet: ProductionCostSheet): Unit < Async =
+  override def save(sheet: ProductionCostSheet): AppIO[Unit] =
     ref.update(_ + (sheet.currency -> sheet))
 
 /** In-memory pricing adapter: repositories and the `PricingService` over them, starting from the given records. */
@@ -101,7 +101,7 @@ object PricingMemory:
     */
   def service(
       eventBus: EventBus,
-      capacity: => DynamicPricingContext < Async,
+      capacity: => AppIO[DynamicPricingContext],
       pricelists: List[Pricelist] = Nil,
       agreements: List[CustomerPriceAgreement] = Nil,
       promoCodes: List[PromoCode] = Nil,

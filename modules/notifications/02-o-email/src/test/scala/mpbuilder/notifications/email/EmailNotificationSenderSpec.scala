@@ -44,7 +44,7 @@ class EmailNotificationSenderSpec extends Test[Any]:
       )
       val sender = new EmailNotificationSender(client, envelope)
 
-      Abort.run[DeliveryError](sender.send(emailNotification)).map { res =>
+      CallContext.asSystem("test")(Abort.run[DeliveryError](sender.send(emailNotification))).map { res =>
         assert(res.isSuccess)
         assert(client.sent.size == 1)
         val msg = client.sent.head
@@ -63,7 +63,7 @@ class EmailNotificationSenderSpec extends Test[Any]:
       val sender = new EmailNotificationSender(client)
       val blank  = emailNotification.copy(recipient = emailNotification.recipient.copy(name = "   "))
 
-      Abort.run[DeliveryError](sender.send(blank)).map { res =>
+      CallContext.asSystem("test")(Abort.run[DeliveryError](sender.send(blank))).map { res =>
         assert(res.isSuccess)
         assert(client.sent.head.to.name.isEmpty)
       }
@@ -73,12 +73,14 @@ class EmailNotificationSenderSpec extends Test[Any]:
       val permClient  = new RecordingMailClient(Result.fail(MailError("550 no such user", permanent = true)))
       val transClient = new RecordingMailClient(Result.fail(MailError("451 try again", permanent = false)))
 
-      for
-        perm  <- Abort.run[DeliveryError](new EmailNotificationSender(permClient).send(emailNotification))
-        trans <- Abort.run[DeliveryError](new EmailNotificationSender(transClient).send(emailNotification))
-      yield
-        assert(perm.failure.contains(DeliveryError("550 no such user", permanent = true)))
-        assert(trans.failure.contains(DeliveryError("451 try again", permanent = false)))
+      CallContext.asSystem("test") {
+        for
+          perm  <- Abort.run[DeliveryError](new EmailNotificationSender(permClient).send(emailNotification))
+          trans <- Abort.run[DeliveryError](new EmailNotificationSender(transClient).send(emailNotification))
+        yield
+          assert(perm.failure.contains(DeliveryError("550 no such user", permanent = true)))
+          assert(trans.failure.contains(DeliveryError("451 try again", permanent = false)))
+      }
     }
 
     "rejects non-email recipient or payload as a permanent DeliveryError without calling MailClient" in {
@@ -93,12 +95,14 @@ class EmailNotificationSenderSpec extends Test[Any]:
       )
       val mismatchedPayload = emailNotification.copy(message = RenderedMessage.Sms("Objednávka přijata"))
 
-      for
-        r1 <- Abort.run[DeliveryError](sender.send(smsNotification))
-        r2 <- Abort.run[DeliveryError](sender.send(mismatchedPayload))
-      yield
-        assert(r1.failure.exists(_.permanent))
-        assert(r2.failure.exists(_.permanent))
-        assert(client.sent.isEmpty)
+      CallContext.asSystem("test") {
+        for
+          r1 <- Abort.run[DeliveryError](sender.send(smsNotification))
+          r2 <- Abort.run[DeliveryError](sender.send(mismatchedPayload))
+        yield
+          assert(r1.failure.exists(_.permanent))
+          assert(r2.failure.exists(_.permanent))
+          assert(client.sent.isEmpty)
+      }
     }
   }

@@ -485,7 +485,7 @@ class StorefrontFacadeSpec extends Test[Any]:
           case _                                                            => false)
         assert(art.owner == ArtworkOwner.OrderLineRef(opened.id, 0))
         assert(noted.lines.head.productionNote.contains("Matte look please"))
-        assert(noted.statusHistory.last.actor == OrderActor.Customer(None, guestCustomer.fullName))
+        assert(noted.statusHistory.last.actor.isInstanceOf[Actor.Guest])
         assert(arts.map(_.id) == List(art.id))
         assert(unknown == Left(StorefrontError.OrderFailure(OrderError.OrderLinkNotFound)))
         assert(byId == Left(StorefrontError.NotACustomerSession))

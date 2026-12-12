@@ -8,7 +8,8 @@ import java.time.Instant
 
 class CustomerDomainSpec extends Test[Any]:
 
-  private val now = Instant.parse("2026-03-10T10:00:00Z")
+  private val now       = Instant.parse("2026-03-10T10:00:00Z")
+  private val testActor = Actor.System("test")
 
   private val sampleAddress = Address(
     street = NonEmptyString.unsafe("Václavské náměstí 1"),
@@ -33,17 +34,17 @@ class CustomerDomainSpec extends Test[Any]:
   private def inMemoryRepo: CustomerRepository < Sync =
     AtomicRef.init(Map.empty[CustomerId, Customer]).map { ref =>
       new CustomerRepository:
-        override def findById(id: CustomerId): Option[Customer] < Async =
+        override def findById(id: CustomerId): AppIO[Option[Customer]] =
           ref.get.map(_.get(id))
-        override def findByEmail(email: EmailAddress): Option[Customer] < Async =
+        override def findByEmail(email: EmailAddress): AppIO[Option[Customer]] =
           ref.get.map(_.values.find(_.contact.email == email))
-        override def findByRegistrationNumber(regNo: NonEmptyString): Option[Customer] < Async =
+        override def findByRegistrationNumber(regNo: NonEmptyString): AppIO[Option[Customer]] =
           ref.get.map(_.values.find(_.company.exists(_.registrationNumber == regNo)))
-        override def findByVatId(vatId: NonEmptyString): Option[Customer] < Async =
+        override def findByVatId(vatId: NonEmptyString): AppIO[Option[Customer]] =
           ref.get.map(_.values.find(_.company.flatMap(_.vatId).contains(vatId)))
-        override def search(filter: CustomerFilter): List[Customer] < Async =
+        override def search(filter: CustomerFilter): AppIO[List[Customer]] =
           ref.get.map(all => CustomerSearch(filter, all.values))
-        override def save(customer: Customer): Unit < Async =
+        override def save(customer: Customer): AppIO[Unit] =
           ref.update(_ + (customer.id -> customer))
     }
 
@@ -72,10 +73,12 @@ class CustomerDomainSpec extends Test[Any]:
       )
 
       assert(
-        Customer.register(b2bNoCompany, now) == Left(CustomerError.CompanyProfileRequired(CustomerSegment.Business))
+        Customer.register(b2bNoCompany, testActor, now) == Left(
+          CustomerError.CompanyProfileRequired(CustomerSegment.Business)
+        )
       )
-      assert(Customer.register(b2bOk, now).map(_.status) == Right(CustomerStatus.PendingApproval))
-      assert(Customer.register(indiv, now).map(_.status) == Right(CustomerStatus.Active))
+      assert(Customer.register(b2bOk, testActor, now).map(_.status) == Right(CustomerStatus.PendingApproval))
+      assert(Customer.register(indiv, testActor, now).map(_.status) == Right(CustomerStatus.Active))
     }
 
     "Czech company identifiers are normalised and validated on registration and profile edits; foreign ones are kept" in {
@@ -91,6 +94,7 @@ class CustomerDomainSpec extends Test[Any]:
             contact("ids@co.cz"),
             sampleAddress.copy(countryCode = NonEmptyString.unsafe(country))
           ),
+          testActor,
           now
         )
       val ok = reg(" 270 74 358 ", Some("cz 27074358"))
@@ -115,6 +119,7 @@ class CustomerDomainSpec extends Test[Any]:
           billingAddress = sampleAddress,
           tags = Set.empty
         ),
+        testActor,
         now
       )
       assert(badEdit.left.exists(_.isInstanceOf[CustomerError.InvalidCompanyIdentifier]))
@@ -131,6 +136,7 @@ class CustomerDomainSpec extends Test[Any]:
             contact("b2b@co.cz"),
             sampleAddress
           ),
+          testActor,
           now
         )
         .toOption
@@ -144,16 +150,17 @@ class CustomerDomainSpec extends Test[Any]:
             contact("ind@co.cz"),
             sampleAddress
           ),
+          testActor,
           now
         )
         .toOption
         .get
 
-      val pendingFail = b2b.withPaymentTerms(net30, CustomerActor.System, now)
-      val indivFail   = indiv.withPaymentTerms(net30, CustomerActor.System, now)
-      val activeB2b   = b2b.approve(CustomerActor.System, now).toOption.get
-      val granted     = activeB2b.withPaymentTerms(net30, CustomerActor.System, now)
-      val suspended   = granted.toOption.get.suspend(NonEmptyString.unsafe("Overdue invoice"), None, None, now)
+      val pendingFail = b2b.withPaymentTerms(net30, testActor, now)
+      val indivFail   = indiv.withPaymentTerms(net30, testActor, now)
+      val activeB2b   = b2b.approve(testActor, now).toOption.get
+      val granted     = activeB2b.withPaymentTerms(net30, testActor, now)
+      val suspended   = granted.toOption.get.suspend(NonEmptyString.unsafe("Overdue invoice"), testActor, now)
 
       assert(pendingFail.isLeft)
       assert(indivFail.isLeft)
@@ -163,7 +170,7 @@ class CustomerDomainSpec extends Test[Any]:
     }
 
     "CustomerServiceLive enforces duplicate email check, supports Email/IČO/DIČ lookup, and emits domain events" in {
-      locally {
+      CallContext.asSystem("test") {
         for
           (svc, bus) <- services
           queue      <- bus.subscribe

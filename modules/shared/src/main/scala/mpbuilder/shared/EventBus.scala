@@ -13,15 +13,15 @@ trait DomainEvent:
   * reacts to (`OrderPlaced | OrderStatusChanged`). The bus asks [[isApplicable]] before running it, so `handle` only ever
   * receives an `E` — no catch-all `case _` and no casts in handlers.
   */
-final class EventHandler[E <: DomainEvent] private (val name: String, tag: ConcreteTag[E], run: E => Unit < Async):
+final class EventHandler[E <: DomainEvent] private (val name: String, tag: ConcreteTag[E], run: E => AppIO[Unit]):
 
   /** Whether `event` is one of the events this handler declared. */
   def isApplicable(event: DomainEvent): Boolean = tag.accepts(event)
 
-  def handle(event: E)(using Frame): Unit < Async = run(event)
+  def handle(event: E)(using Frame): AppIO[Unit] = run(event)
 
   /** Runs the handler when it declared `event`'s type; otherwise does nothing. */
-  def offer(event: DomainEvent)(using Frame): Unit < Async =
+  def offer(event: DomainEvent)(using Frame): AppIO[Unit] =
     // The one checked cast: `accepts` verified the runtime type (including every member of a union).
     if isApplicable(event) then run(event.asInstanceOf[E]) else ()
 
@@ -30,7 +30,7 @@ final class EventHandler[E <: DomainEvent] private (val name: String, tag: Concr
 object EventHandler:
 
   /** `EventHandler[OrderPlaced | OrderStatusChanged]("customer-notifications")(handle)` */
-  def apply[E <: DomainEvent: ConcreteTag](name: String)(run: E => Unit < Async): EventHandler[E] =
+  def apply[E <: DomainEvent: ConcreteTag](name: String)(run: E => AppIO[Unit]): EventHandler[E] =
     new EventHandler(name, summon[ConcreteTag[E]], run)
 
 /** Minimal in-process domain event bus usable by every bounded context core.
@@ -45,7 +45,7 @@ object EventHandler:
   * external systems.
   */
 trait EventBus:
-  def publish(event: DomainEvent)(using Frame): Unit < Async
+  def publish(event: DomainEvent)(using Frame): AppIO[Unit]
 
   /** Registers `handler` for the lifetime of the bus (composition-root wiring). Handler names identify handlers in
     * logs, so they are unique: registering a second handler under a taken name fails and leaves the bus unchanged.
@@ -74,10 +74,10 @@ object EventBus:
 
   private final class InMemoryEventBus(handlers: AtomicRef[Chunk[EventHandler[?]]]) extends EventBus:
 
-    override def publish(event: DomainEvent)(using Frame): Unit < Async =
+    override def publish(event: DomainEvent)(using Frame): AppIO[Unit] =
       handlers.get.map(hs => Kyo.foreachDiscard(hs.filter(_.isApplicable(event)))(h => isolated(h, event)))
 
-    private def isolated(h: EventHandler[?], event: DomainEvent)(using Frame): Unit < Async =
+    private def isolated(h: EventHandler[?], event: DomainEvent)(using Frame): AppIO[Unit] =
       Abort.run[Throwable](h.offer(event)).map {
         case Result.Success(_) => ()
         case failure => Log.error(s"Event handler '${h.name}' failed on ${event.getClass.getSimpleName}: $failure")

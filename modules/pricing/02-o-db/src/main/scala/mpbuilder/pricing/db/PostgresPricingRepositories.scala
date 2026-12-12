@@ -76,15 +76,15 @@ import PricingDbKeys.{given, *}
 
 private[pricing] final class PostgresPricelistRepository(db: Database) extends PricelistRepository:
 
-  override def findActive(currency: Currency): Pricelist < (Async & Abort[PricingError.PricelistNotFound]) =
+  override def findActive(currency: Currency): Pricelist < (App & Abort[PricingError.PricelistNotFound]) =
     db.run(
       sql"SELECT doc FROM pricing.pricelists WHERE currency = ${currency.toString}".as[Pricelist].run.map(_.headOption)
     ).someOrFail(new PricingError.PricelistNotFound(currency))
 
-  override def listAll: List[Pricelist] < Async =
+  override def listAll: AppIO[List[Pricelist]] =
     db.run(sql"SELECT doc FROM pricing.pricelists ORDER BY currency".as[Pricelist].run.map(_.toList))
 
-  override def save(p: Pricelist): Unit < Async =
+  override def save(p: Pricelist): AppIO[Unit] =
     db.tx(
       sql"""INSERT INTO pricing.pricelists (currency, id, version, doc)
             VALUES (${p.currency.toString}, ${p.id.value}, ${p.version.value}, $p)
@@ -94,7 +94,7 @@ private[pricing] final class PostgresPricelistRepository(db: Database) extends P
 
 private[pricing] final class PostgresCustomerAgreementRepository(db: Database) extends CustomerAgreementRepository:
 
-  private def find(kind: String, ref: String, currency: Currency): Option[CustomerPriceAgreement] < Async =
+  private def find(kind: String, ref: String, currency: Currency): AppIO[Option[CustomerPriceAgreement]] =
     db.run(
       sql"""SELECT doc FROM pricing.customer_agreements
             WHERE target_kind = $kind AND target_ref = $ref AND currency = ${currency.toString}"""
@@ -103,18 +103,18 @@ private[pricing] final class PostgresCustomerAgreementRepository(db: Database) e
         .map(_.headOption)
     )
 
-  override def findForCustomer(customerId: CustomerId, currency: Currency): Option[CustomerPriceAgreement] < Async =
+  override def findForCustomer(customerId: CustomerId, currency: Currency): AppIO[Option[CustomerPriceAgreement]] =
     find("SpecificCustomer", customerId.value, currency)
 
-  override def findForTier(tier: CustomerTier, currency: Currency): Option[CustomerPriceAgreement] < Async =
+  override def findForTier(tier: CustomerTier, currency: Currency): AppIO[Option[CustomerPriceAgreement]] =
     find("TierDefault", tier.toString, currency)
 
-  override def listAll: List[CustomerPriceAgreement] < Async =
+  override def listAll: AppIO[List[CustomerPriceAgreement]] =
     db.run(
       sql"SELECT doc FROM pricing.customer_agreements ORDER BY position".as[CustomerPriceAgreement].run.map(_.toList)
     )
 
-  override def save(a: CustomerPriceAgreement): Unit < Async =
+  override def save(a: CustomerPriceAgreement): AppIO[Unit] =
     val (kind, ref) = target(a.target)
     db.tx(
       sql"""INSERT INTO pricing.customer_agreements (target_kind, target_ref, currency, doc)
@@ -122,7 +122,7 @@ private[pricing] final class PostgresCustomerAgreementRepository(db: Database) e
             ON CONFLICT (target_kind, target_ref, currency) DO UPDATE SET doc = EXCLUDED.doc, updated_at = now()""".execute
     ).unit
 
-  override def delete(t: AgreementTarget, currency: Currency): Unit < Async =
+  override def delete(t: AgreementTarget, currency: Currency): AppIO[Unit] =
     val (kind, ref) = target(t)
     db.tx(
       sql"""DELETE FROM pricing.customer_agreements
@@ -137,20 +137,20 @@ private[pricing] final class PostgresPromoCodeRepository(db: Database) extends P
                  allowed_customer_ids, created_at
           FROM pricing.promo_codes"""
 
-  private def query(where: Sql.Fragment[Any])(using Frame): List[PromoCode] < Async =
+  private def query(where: Sql.Fragment[Any])(using Frame): AppIO[List[PromoCode]] =
     db.run((select ++ where).as[PromoRow].run.map(_.toList.map(_.toDomain)))
 
-  override def findByCode(code: String): Option[PromoCode] < Async =
+  override def findByCode(code: String): AppIO[Option[PromoCode]] =
     query(sql" WHERE upper(btrim(code)) = ${normalizeCode(code)}").map(_.headOption)
 
-  override def findById(id: DiscountCodeId): Option[PromoCode] < Async =
+  override def findById(id: DiscountCodeId): AppIO[Option[PromoCode]] =
     query(sql" WHERE id = $id").map(_.headOption)
 
-  override def listAll: List[PromoCode] < Async =
+  override def listAll: AppIO[List[PromoCode]] =
     query(sql" ORDER BY upper(btrim(code))")
 
   /** Mirrors the in-memory semantics: a promo replaces any existing one with the same id OR code. */
-  override def save(p: PromoCode): Unit < Async =
+  override def save(p: PromoCode): AppIO[Unit] =
     val (kind, percent, amount) = p.benefit match
       case PromoBenefit.PercentageOff(pct)  => ("PercentageOff", Some(pct), None)
       case PromoBenefit.FixedAmountOff(amt) => ("FixedAmountOff", None, Some(amt))
@@ -172,11 +172,11 @@ private[pricing] final class PostgresPromoCodeRepository(db: Database) extends P
       yield ()
     }
 
-  override def delete(id: DiscountCodeId): Unit < Async =
+  override def delete(id: DiscountCodeId): AppIO[Unit] =
     db.tx(sql"DELETE FROM pricing.promo_codes WHERE id = $id".execute).unit
 
   /** Atomic, race-free redemption counter (no read-modify-write in the application). */
-  override def incrementUsage(codeId: DiscountCodeId): Unit < Async =
+  override def incrementUsage(codeId: DiscountCodeId): AppIO[Unit] =
     db.tx(
       sql"""UPDATE pricing.promo_codes SET current_uses = current_uses + 1, updated_at = now()
             WHERE id = $codeId""".execute
@@ -184,7 +184,7 @@ private[pricing] final class PostgresPromoCodeRepository(db: Database) extends P
 
 private[pricing] final class PostgresCostSheetRepository(db: Database) extends CostSheetRepository:
 
-  override def findActive(currency: Currency): Option[ProductionCostSheet] < Async =
+  override def findActive(currency: Currency): AppIO[Option[ProductionCostSheet]] =
     db.run(
       sql"SELECT doc FROM pricing.cost_sheets WHERE currency = ${currency.toString}"
         .as[ProductionCostSheet]
@@ -192,10 +192,10 @@ private[pricing] final class PostgresCostSheetRepository(db: Database) extends C
         .map(_.headOption)
     )
 
-  override def listAll: List[ProductionCostSheet] < Async =
+  override def listAll: AppIO[List[ProductionCostSheet]] =
     db.run(sql"SELECT doc FROM pricing.cost_sheets ORDER BY currency".as[ProductionCostSheet].run.map(_.toList))
 
-  override def save(s: ProductionCostSheet): Unit < Async =
+  override def save(s: ProductionCostSheet): AppIO[Unit] =
     db.tx(
       sql"""INSERT INTO pricing.cost_sheets (currency, doc) VALUES (${s.currency.toString}, $s)
             ON CONFLICT (currency) DO UPDATE SET doc = EXCLUDED.doc, updated_at = now()""".execute
@@ -226,7 +226,7 @@ object PricingDb:
     * writes (one application instance per database — see `CachedPricingRepositories`); promo codes are always read
     * from the database.
     */
-  def service(db: Database, eventBus: EventBus, capacity: => DynamicPricingContext < Async)(using
+  def service(db: Database, eventBus: EventBus, capacity: => AppIO[DynamicPricingContext])(using
       Frame
   ): PricingService < Sync =
     val r = repositories(db)
@@ -252,13 +252,15 @@ object PricingDb:
       costSheets: List[ProductionCostSheet]
   ): Boolean < Async =
     val r = repositories(db)
-    r.pricelists.listAll.map { existing =>
-      if existing.nonEmpty then false
-      else
-        for
-          _ <- Kyo.foreachDiscard(pricelists)(r.pricelists.save)
-          _ <- Kyo.foreachDiscard(agreements)(r.agreements.save)
-          _ <- Kyo.foreachDiscard(promoCodes)(r.promoCodes.save)
-          _ <- Kyo.foreachDiscard(costSheets)(r.costSheets.save)
-        yield true
+    CallContext.asSystem("pricing-seed") {
+      r.pricelists.listAll.map { existing =>
+        if existing.nonEmpty then false
+        else
+          for
+            _ <- Kyo.foreachDiscard(pricelists)(r.pricelists.save)
+            _ <- Kyo.foreachDiscard(agreements)(r.agreements.save)
+            _ <- Kyo.foreachDiscard(promoCodes)(r.promoCodes.save)
+            _ <- Kyo.foreachDiscard(costSheets)(r.costSheets.save)
+          yield true
+      }
     }

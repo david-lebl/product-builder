@@ -20,7 +20,7 @@ final case class ConfiguredAndQuoted(
 /** High-level showcase facade combining `CatalogService` + `PricingService` via `DomainBridges`. */
 object ShowcaseFacade:
 
-  def listShowcaseListings: List[ShowcaseListing] < (Async & Env[CatalogService]) =
+  def listShowcaseListings: List[ShowcaseListing] < (App & Env[CatalogService]) =
     Env.use[CatalogService](_.getCatalog.map(_.showcases.values.toList.sortBy(_.sortOrder)))
 
   def configureAndQuote(
@@ -32,7 +32,7 @@ object ShowcaseFacade:
       customerTier: Option[CustomerTier] = None,
       customerSegment: Option[CustomerSegment] = None,
       promoCode: Option[String] = None
-  ): ConfiguredAndQuoted < (Async & Abort[ShowcaseError] & Env[CatalogService & PricingService]) =
+  ): ConfiguredAndQuoted < (App & Abort[ShowcaseError] & Env[CatalogService & PricingService]) =
     for
       cfgRes <- Env.use[CatalogService](_.configure(cmd)).mapAbort(ShowcaseError.CatalogFailure.apply)
       subject = DomainBridges.toPricingSubject(cfgRes.product, speed)
@@ -63,7 +63,7 @@ object ShowcaseFacade:
       customerTier: Option[CustomerTier] = None,
       customerSegment: Option[CustomerSegment] = None,
       promoCode: Option[String] = None
-  ): ConfiguredAndQuoted < (Async & Abort[ShowcaseError] & Env[CatalogService & PricingService]) =
+  ): ConfiguredAndQuoted < (App & Abort[ShowcaseError] & Env[CatalogService & PricingService]) =
     for
       cat    <- Env.use[CatalogService](_.getCategory(categoryId)).mapAbort(ShowcaseError.CatalogFailure.apply)
       preset <- (cat.presets.find(_.id == presetId)).orFail(ShowcaseError.PresetNotFound(categoryId, presetId))

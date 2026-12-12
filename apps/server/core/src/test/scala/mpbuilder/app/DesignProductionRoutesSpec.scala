@@ -390,7 +390,7 @@ class DesignProductionRoutesSpec extends Test[Any]:
           queuedOut   = initialOuts.head
 
           // Background PDF worker drains the queued checkout job outside the checkout request
-          dispatchReport <- production.processQueued()
+          dispatchReport <- CallContext.asSystem("test")(production.processQueued())
           readyOutsRes   <- send(
             req(
               base,

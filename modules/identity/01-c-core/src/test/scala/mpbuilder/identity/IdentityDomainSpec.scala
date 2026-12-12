@@ -34,9 +34,9 @@ class IdentityDomainSpec extends Test[Any]:
         code: OtpCode,
         language: Language,
         ttl: Duration
-    ): Unit < Async =
+    ): AppIO[Unit] =
       ref.update(_ + (challengeId -> code))
-    def codeFor(challengeId: OtpChallengeId): Option[OtpCode] < Async =
+    def codeFor(challengeId: OtpChallengeId): AppIO[Option[OtpCode]] =
       ref.get.map(_.get(challengeId))
 
   private final case class Fixture(svc: IdentityService, bus: EventBus, delivery: RecordingOtpDelivery)
@@ -47,64 +47,66 @@ class IdentityDomainSpec extends Test[Any]:
   private def withFixture[A, S](
       config: IdentityConfig =
         IdentityConfig(otpTtl = 5.minutes, otpMaxAttempts = 3, sessionTtl = 1.hour, guestSessionTtl = 30.days)
-  )(f: (Fixture, Clock.TimeControl) => A < S): A < (S & Async) =
-    Clock.withTimeControl { clock =>
-      for
-        _        <- clock.set(kyo.Instant.fromJava(t0))
-        bus      <- EventBus.init
-        delivery <- AtomicRef.init(Map.empty[OtpChallengeId, OtpCode]).map(new RecordingOtpDelivery(_))
-        credRef  <- AtomicRef.init(Map.empty[EmailAddress, PasswordCredential])
-        otpRef   <- AtomicRef.init(Map.empty[OtpChallengeId, OtpChallenge])
-        sessRef  <- AtomicRef.init(Map.empty[SessionToken, StoredSession])
-        counter  <- AtomicLong.init(0L)
-        creds = new CredentialRepository:
-          override def findByEmail(email: EmailAddress): Option[PasswordCredential] < Async =
-            credRef.get.map(_.get(email))
-          override def save(credential: PasswordCredential): Unit < Async =
-            credRef.update(_ + (credential.email -> credential))
-        otps = new OtpRepository:
-          override def findById(id: OtpChallengeId): Option[OtpChallenge] < Async = otpRef.get.map(_.get(id))
-          override def save(challenge: OtpChallenge): Unit < Async                =
-            otpRef.update(_ + (challenge.id -> challenge))
-        sessions = new SessionRepository:
-          override def findByToken(token: SessionToken): Option[StoredSession] < Async = sessRef.get.map(_.get(token))
-          override def save(session: StoredSession): Unit < Async                      =
-            sessRef.update(_ + (session.token -> session))
-          override def revoke(token: SessionToken): Unit < Async =
-            sessRef.update(_.updatedWith(token)(_.map(_.copy(revoked = true))))
-          override def deleteEnded(now: Instant): Int < Async =
-            sessRef.modify { all =>
-              val (ended, kept) = all.partition((_, s) => s.revoked || s.expiresAt.isBefore(now))
-              (ended.size, kept)
-            }
-        lookup = new CustomerAccountLookupPort:
-          override def resolveCustomer(identifier: LoginIdentifier): Option[ResolvedAccount] < Async =
-            identifier match
-              case LoginIdentifier.Email(e) if e == customerPrincipal.email =>
-                Some(ResolvedAccount(customerPrincipal, isActive = true))
-              case LoginIdentifier.CompanyRegNo(r) if r.value == "12345601" =>
-                Some(ResolvedAccount(customerPrincipal, isActive = true))
-              case LoginIdentifier.VatId(v) if v.value == "CZ12345601" =>
-                Some(ResolvedAccount(customerPrincipal, isActive = true))
-              case LoginIdentifier.Email(e) if e == suspendedPrincipal.email =>
-                Some(
-                  ResolvedAccount(suspendedPrincipal, isActive = false, inactiveReason = Some("Account is Suspended"))
-                )
-              case _ => None
-        tokens = new TokenGenerator:
-          override def generateSessionToken: SessionToken < Async =
-            counter.incrementAndGet.map(n => SessionToken.unsafe(s"tok-$n"))
-          override def generateGuestId: GuestId < Async =
-            counter.incrementAndGet.map(n => GuestId.unsafe(s"guest-$n"))
-          override def generateOtpChallengeId: OtpChallengeId < Async =
-            counter.incrementAndGet.map(n => OtpChallengeId.unsafe(s"otp-$n"))
-          override def generateOtpCode: OtpCode < Async =
-            counter.incrementAndGet.map(n => OtpCode.unsafe(f"${(100000 + n) % 1000000}%06d"))
-          override def generateSalt: String < Async =
-            counter.incrementAndGet.map(n => s"salt-$n")
-        svc = IdentityCoreLayers.make(creds, otps, sessions, lookup, delivery, tokens, bus, config)
-        out <- f(Fixture(svc, bus, delivery), clock)
-      yield out
+  )(f: (Fixture, Clock.TimeControl) => A < (Env[CallContext] & S)): A < (S & Async) =
+    CallContext.asSystem("test") {
+      Clock.withTimeControl { clock =>
+        for
+          _        <- clock.set(kyo.Instant.fromJava(t0))
+          bus      <- EventBus.init
+          delivery <- AtomicRef.init(Map.empty[OtpChallengeId, OtpCode]).map(new RecordingOtpDelivery(_))
+          credRef  <- AtomicRef.init(Map.empty[EmailAddress, PasswordCredential])
+          otpRef   <- AtomicRef.init(Map.empty[OtpChallengeId, OtpChallenge])
+          sessRef  <- AtomicRef.init(Map.empty[SessionToken, StoredSession])
+          counter  <- AtomicLong.init(0L)
+          creds = new CredentialRepository:
+            override def findByEmail(email: EmailAddress): AppIO[Option[PasswordCredential]] =
+              credRef.get.map(_.get(email))
+            override def save(credential: PasswordCredential): AppIO[Unit] =
+              credRef.update(_ + (credential.email -> credential))
+          otps = new OtpRepository:
+            override def findById(id: OtpChallengeId): AppIO[Option[OtpChallenge]] = otpRef.get.map(_.get(id))
+            override def save(challenge: OtpChallenge): AppIO[Unit]                =
+              otpRef.update(_ + (challenge.id -> challenge))
+          sessions = new SessionRepository:
+            override def findByToken(token: SessionToken): AppIO[Option[StoredSession]] = sessRef.get.map(_.get(token))
+            override def save(session: StoredSession): AppIO[Unit]                      =
+              sessRef.update(_ + (session.token -> session))
+            override def revoke(token: SessionToken): AppIO[Unit] =
+              sessRef.update(_.updatedWith(token)(_.map(_.copy(revoked = true))))
+            override def deleteEnded(now: Instant): AppIO[Int] =
+              sessRef.modify { all =>
+                val (ended, kept) = all.partition((_, s) => s.revoked || s.expiresAt.isBefore(now))
+                (ended.size, kept)
+              }
+          lookup = new CustomerAccountLookupPort:
+            override def resolveCustomer(identifier: LoginIdentifier): AppIO[Option[ResolvedAccount]] =
+              identifier match
+                case LoginIdentifier.Email(e) if e == customerPrincipal.email =>
+                  Some(ResolvedAccount(customerPrincipal, isActive = true))
+                case LoginIdentifier.CompanyRegNo(r) if r.value == "12345601" =>
+                  Some(ResolvedAccount(customerPrincipal, isActive = true))
+                case LoginIdentifier.VatId(v) if v.value == "CZ12345601" =>
+                  Some(ResolvedAccount(customerPrincipal, isActive = true))
+                case LoginIdentifier.Email(e) if e == suspendedPrincipal.email =>
+                  Some(
+                    ResolvedAccount(suspendedPrincipal, isActive = false, inactiveReason = Some("Account is Suspended"))
+                  )
+                case _ => None
+          tokens = new TokenGenerator:
+            override def generateSessionToken: AppIO[SessionToken] =
+              counter.incrementAndGet.map(n => SessionToken.unsafe(s"tok-$n"))
+            override def generateGuestId: AppIO[GuestId] =
+              counter.incrementAndGet.map(n => GuestId.unsafe(s"guest-$n"))
+            override def generateOtpChallengeId: AppIO[OtpChallengeId] =
+              counter.incrementAndGet.map(n => OtpChallengeId.unsafe(s"otp-$n"))
+            override def generateOtpCode: AppIO[OtpCode] =
+              counter.incrementAndGet.map(n => OtpCode.unsafe(f"${(100000 + n) % 1000000}%06d"))
+            override def generateSalt: AppIO[String] =
+              counter.incrementAndGet.map(n => s"salt-$n")
+          svc = IdentityCoreLayers.make(creds, otps, sessions, lookup, delivery, tokens, bus, config)
+          out <- f(Fixture(svc, bus, delivery), clock)
+        yield out
+      }
     }
 
   "IdentityDomainSpec" - {

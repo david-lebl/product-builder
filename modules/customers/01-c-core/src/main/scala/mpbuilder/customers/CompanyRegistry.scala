@@ -100,7 +100,7 @@ enum CompanyLookupError(val message: String):
 
 /** Outbound port: a public business registry, looked up by IČO. */
 trait CompanyRegistry:
-  def lookup(ico: Ico): RegisteredCompany < (Async & Abort[CompanyLookupError])
+  def lookup(ico: Ico): RegisteredCompany < (App & Abort[CompanyLookupError])
 
 object CompanyRegistry:
 
@@ -116,7 +116,7 @@ object CompanyRegistry:
     else Ico(s).left.map(CompanyLookupError.InvalidIdentifier(input, _))
 
   /** Looks up a company by IČO or DIČ typed by a user. */
-  def lookupQuery(registry: CompanyRegistry, input: String): RegisteredCompany < (Async & Abort[CompanyLookupError]) =
+  def lookupQuery(registry: CompanyRegistry, input: String): RegisteredCompany < (App & Abort[CompanyLookupError]) =
     parseQuery(input) match
       case Left(err)  => Abort.fail(err)
       case Right(ico) => registry.lookup(ico)
@@ -125,7 +125,7 @@ object CompanyRegistry:
   def inMemory(companies: List[RegisteredCompany]): CompanyRegistry =
     val byIco = companies.map(c => c.registrationNumber.value -> c).toMap
     new CompanyRegistry:
-      def lookup(ico: Ico): RegisteredCompany < (Async & Abort[CompanyLookupError]) =
+      def lookup(ico: Ico): RegisteredCompany < (App & Abort[CompanyLookupError]) =
         byIco.get(ico.value) match
           case Some(c) => c
           case None    => Abort.fail(CompanyLookupError.NotFound(ico.value))
@@ -135,7 +135,7 @@ object CompanyRegistry:
     */
   def orElse(primary: CompanyRegistry, secondary: CompanyRegistry): CompanyRegistry =
     new CompanyRegistry:
-      def lookup(ico: Ico): RegisteredCompany < (Async & Abort[CompanyLookupError]) =
+      def lookup(ico: Ico): RegisteredCompany < (App & Abort[CompanyLookupError]) =
         Abort.run[CompanyLookupError](primary.lookup(ico)).map {
           case Result.Success(c)                              => c
           case Result.Failure(_: CompanyLookupError.NotFound) => secondary.lookup(ico)
@@ -158,7 +158,7 @@ object CompanyRegistry:
             kept.updated(ico.value, (now, answer))
           }
 
-        def lookup(ico: Ico): RegisteredCompany < (Async & Abort[CompanyLookupError]) =
+        def lookup(ico: Ico): RegisteredCompany < (App & Abort[CompanyLookupError]) =
           for
             now    <- Clock.now
             hit    <- cache.get.map(_.get(ico.value).filter((at, _) => now < (at + ttl)).map(_._2))

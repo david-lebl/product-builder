@@ -398,7 +398,7 @@ final case class RenderedPdfFile(
   * Ghostscript (CMYK/ICC), and Apache PDFBox (boxes, OCG layers, `/Separation` spot cut contours, white choke).
   */
 trait PdfRenderer:
-  def render(req: RenderProductionPdfRequest): List[RenderedPdfFile] < (Async & Abort[String])
+  def render(req: RenderProductionPdfRequest): List[RenderedPdfFile] < (App & Abort[String])
 
 /** Minimal cross-platform PDF 1.4 stub renderer for Part 1 flow verification and tests. */
 object StubPdfRenderer extends PdfRenderer:
@@ -452,7 +452,7 @@ object StubPdfRenderer extends PdfRenderer:
     buf.append(s"trailer\n<< /Size ${offsets.size + 1} /Root 1 0 R >>\nstartxref\n$xrefStart\n%%EOF\n")
     Chunk.from(buf.toString.getBytes("ISO-8859-1"))
 
-  override def render(req: RenderProductionPdfRequest): List[RenderedPdfFile] < (Async & Abort[String]) =
+  override def render(req: RenderProductionPdfRequest): List[RenderedPdfFile] < (App & Abort[String]) =
     val doc     = req.snapshot.document
     val fmt     = doc.format
     val base    = s"${req.snapshot.orderId.value}-${sanitizeSlug(req.snapshot.name)}-${req.profile.id.value}"

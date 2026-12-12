@@ -16,7 +16,7 @@ import kyo.test.*
 class CustomerNotificationsSpec extends Test[Any]:
 
   private final class RecordingSender(ref: AtomicRef[Chunk[OutboundNotification]]) extends NotificationSender:
-    override def send(n: OutboundNotification): Unit < (Async & Abort[DeliveryError]) = ref.update(_.append(n))
+    override def send(n: OutboundNotification): Unit < (App & Abort[DeliveryError]) = ref.update(_.append(n))
 
   private def emailOf(n: OutboundNotification): RenderedMessage.Email = n.message match
     case e: RenderedMessage.Email => e
@@ -81,7 +81,7 @@ class CustomerNotificationsSpec extends Test[Any]:
         _     <- bo.advanceOrderStage(admin, id, OrderStatus.InProduction, None)
         _     <- bo.advanceOrderStage(admin, id, OrderStatus.ReadyForDispatch, None)
         _     <- bo.advanceOrderStage(admin, id, OrderStatus.Completed, None)
-        log   <- rt.notifications.listForOrder(id)
+        log   <- CallContext.asSystem("test")(rt.notifications.listForOrder(id))
         mails <- sent.get
       yield
         // Mails sent in the same millisecond tie in the log, so the order is the sender's.
@@ -123,7 +123,7 @@ class CustomerNotificationsSpec extends Test[Any]:
         _      <- bo.cancelOrder(admin, OrderId.unsafe("ord-seed-0903"), nes("Duplicate of ORD-2026-0902"))
         _      <- bo.requestArtworkChanges(admin, ArtworkId.unsafe("art-seed-0901"), nes("Please add 3 mm bleed."))
         _      <- bo.rejectArtwork(admin, ArtworkId.unsafe("art-seed-0902"), nes("This is a different product."))
-        recent <- rt.notifications.listRecent()
+        recent <- CallContext.asSystem("test")(rt.notifications.listRecent())
         mails  <- sent.get
       yield
         val byId  = recent.map(n => n.id -> n).toMap
@@ -178,7 +178,7 @@ class CustomerNotificationsSpec extends Test[Any]:
         codeCs <- rt.otpInbox.codeFor(chCs.challengeId).map(_.get)
         codeEn <- rt.otpInbox.codeFor(chEn.challengeId).map(_.get)
         mails  <- sent.get
-        outbox <- rt.notifications.listRecent()
+        outbox <- CallContext.asSystem("test")(rt.notifications.listRecent())
       yield
         assert(mails.size == 2)
         val List(csMail, enMail) = mails.toList: @unchecked

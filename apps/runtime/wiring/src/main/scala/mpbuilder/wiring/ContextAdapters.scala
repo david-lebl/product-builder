@@ -28,7 +28,7 @@ trait ContextAdapters:
   def catalog: CatalogService < Async
 
   /** `capacity` is re-evaluated on every quote (live shop-floor load bridged from manufacturing). */
-  def pricing(bus: EventBus, capacity: => DynamicPricingContext < Async): PricingService < Async
+  def pricing(bus: EventBus, capacity: => AppIO[DynamicPricingContext]): PricingService < Async
 
   def customers(bus: EventBus): CustomerService < Async
 

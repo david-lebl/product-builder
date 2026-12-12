@@ -17,9 +17,9 @@ object SampleSeedOrders:
   /** Unused: customers' orders get no link. */
   private val customerAccessKey: OrderAccessKey = OrderAccessKey.unsafe("unused-customer-order-key")
   private val adminId                           = EmployeeId.unsafe("emp-1")
-  private val adminName                         = Some(NonEmptyString.unsafe("Admin Operator"))
+  private val adminName                         = NonEmptyString.unsafe("Admin Operator")
   private val managerId                         = EmployeeId.unsafe("emp-3")
-  private val managerName                       = Some(NonEmptyString.unsafe("Operations Manager"))
+  private val managerName                       = NonEmptyString.unsafe("Operations Manager")
 
   private def mkLine(
       lineId: String,
@@ -271,7 +271,7 @@ object SampleSeedOrders:
       )
       .flatMap(
         _.accept(
-          OrderActor.Employee(managerId, managerName),
+          Actor.Employee(managerId, managerName),
           Some("Specs verified, artwork clean"),
           baseInstant.plusSeconds(4200)
         )
@@ -279,7 +279,7 @@ object SampleSeedOrders:
       .map(
         _.addNote(
           managerId,
-          managerName,
+          Some(managerName),
           NonEmptyString.unsafe("Pack in rigid cardboard tubes for pickup."),
           baseInstant.plusSeconds(4260)
         )
@@ -346,11 +346,11 @@ object SampleSeedOrders:
         customerAccessKey
       )
       .flatMap(
-        _.confirmPayment(Some("BANK-TX-88412"), baseInstant.minusSeconds(5400), OrderActor.Employee(adminId, adminName))
+        _.confirmPayment(Some("BANK-TX-88412"), baseInstant.minusSeconds(5400), Actor.Employee(adminId, adminName))
       )
       .flatMap(
         _.accept(
-          OrderActor.Employee(adminId, adminName),
+          Actor.Employee(adminId, adminName),
           Some("Payment matched, accepted for print"),
           baseInstant.minusSeconds(5000)
         )
@@ -358,7 +358,7 @@ object SampleSeedOrders:
       .flatMap(
         _.transitionTo(
           OrderStatus.InProduction,
-          OrderActor.Employee(managerId, managerName),
+          Actor.Employee(managerId, managerName),
           Some("Started on Heidelberg press"),
           baseInstant.minusSeconds(3600)
         )

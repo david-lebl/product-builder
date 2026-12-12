@@ -90,23 +90,23 @@ class OrderingDomainSpec extends Test[Any]:
     val orderRepo: OrderRepository < Sync =
       AtomicRef.init(Map.empty[OrderId, Order]).map { ref =>
         new OrderRepository:
-          override def findById(id: OrderId): Option[Order] < Async                = ref.get.map(_.get(id))
-          override def findByAccessKey(key: OrderAccessKey): Option[Order] < Async =
+          override def findById(id: OrderId): AppIO[Option[Order]]                = ref.get.map(_.get(id))
+          override def findByAccessKey(key: OrderAccessKey): AppIO[Option[Order]] =
             ref.get.map(_.values.find(_.accessKey.contains(key)))
-          override def search(filter: OrderFilter): List[Order] < Async =
+          override def search(filter: OrderFilter): AppIO[List[Order]] =
             ref.get.map(all => OrderSearch(filter, all.values))
-          override def save(order: Order): Unit < Async = ref.update(_ + (order.id -> order))
+          override def save(order: Order): AppIO[Unit] = ref.update(_ + (order.id -> order))
       }
     val cartRepo: CartRepository < Sync =
       AtomicRef.init(Map.empty[Shopper, Cart]).map { ref =>
         new CartRepository:
-          override def find(owner: Shopper): Option[Cart] < Async = ref.get.map(_.get(owner))
-          override def save(cart: Cart): Unit < Async             = ref.update(_ + (cart.owner -> cart))
-          override def delete(owner: Shopper): Unit < Async       = ref.update(_ - owner)
+          override def find(owner: Shopper): AppIO[Option[Cart]] = ref.get.map(_.get(owner))
+          override def save(cart: Cart): AppIO[Unit]             = ref.update(_ + (cart.owner -> cart))
+          override def delete(owner: Shopper): AppIO[Unit]       = ref.update(_ - owner)
       }
     val deliveryRepo: DeliveryCatalogRepository =
       new DeliveryCatalogRepository:
-        override def pickupLocations: List[ShopPickupLocation] < Async = Kyo.lift(
+        override def pickupLocations: AppIO[List[ShopPickupLocation]] = Kyo.lift(
           List(
             ShopPickupLocation(
               id = DeliveryOptionId.unsafe("shop-prague"),
@@ -115,7 +115,7 @@ class OrderingDomainSpec extends Test[Any]:
             )
           )
         )
-        override def courierOptions(currency: Currency): List[CourierServiceOption] < Async = Kyo.lift(
+        override def courierOptions(currency: Currency): AppIO[List[CourierServiceOption]] = Kyo.lift(
           if currency == Currency.CZK then
             List(
               CourierServiceOption(
@@ -131,7 +131,7 @@ class OrderingDomainSpec extends Test[Any]:
             )
           else Nil
         )
-        override def bankAccount(currency: Currency): Option[BankAccountConfig] < Async = Kyo.lift(
+        override def bankAccount(currency: Currency): AppIO[Option[BankAccountConfig]] = Kyo.lift(
           Some(
             BankAccountConfig(
               NonEmptyString.unsafe("CZ6508000000192000145399"),
@@ -236,13 +236,15 @@ class OrderingDomainSpec extends Test[Any]:
           l.price,
           artworkIds = Map(ComponentKey.Main -> art)
         )
-      for
-        carts  <- services.map(_.carts)
-        first  <- carts.addLine(owner, withArt("a1"))
-        second <- carts.addLine(owner, withArt("a2")).either
-      yield {
-        assert(first.lines.size == 1)
-        assert(second == Left(OrderError.ArtworkAlreadyInCart(art)))
+      CallContext.asSystem("test") {
+        for
+          carts  <- services.map(_.carts)
+          first  <- carts.addLine(owner, withArt("a1"))
+          second <- carts.addLine(owner, withArt("a2")).either
+        yield {
+          assert(first.lines.size == 1)
+          assert(second == Left(OrderError.ArtworkAlreadyInCart(art)))
+        }
       }
     }
 
@@ -259,23 +261,25 @@ class OrderingDomainSpec extends Test[Any]:
           l.price,
           artworkIds = art.map(a => ComponentKey.Main -> ArtworkId.unsafe(a)).toMap
         )
-      for
-        carts    <- services.map(_.carts)
-        _        <- carts.addLine(owner, cartLine("e1"))
-        _        <- carts.addLine(owner, cartLine("e2", art = Some("art-e2")))
-        _        <- carts.addLine(owner, cartLine("e3"))
-        _        <- carts.updateLineCopies(owner, OrderLineId.unsafe("e1"), Quantity.unsafe(3))
-        replaced <- carts.replaceLine(owner, cartLine("e1", net = Money(250)).copy(copies = Quantity.unsafe(3)))
-        missing  <- carts.replaceLine(owner, cartLine("nope")).either
-        clash    <- carts.replaceLine(owner, cartLine("e1", art = Some("art-e2"))).either
-        currency <- carts.replaceLine(owner, cartLine("e1", currency = Currency.EUR)).either
-      yield {
-        assert(replaced.lines.map(_.lineId.value) == List("e1", "e2", "e3"))
-        assert(replaced.lines.head.price.netAmount == Money(250))
-        assert(replaced.lines.head.copies == Quantity.unsafe(3))
-        assert(missing == Left(OrderError.CartLineNotFound(OrderLineId.unsafe("nope"))))
-        assert(clash == Left(OrderError.ArtworkAlreadyInCart(ArtworkId.unsafe("art-e2"))))
-        assert(currency == Left(OrderError.CurrencyMismatch(Currency.CZK, Currency.EUR)))
+      CallContext.asSystem("test") {
+        for
+          carts    <- services.map(_.carts)
+          _        <- carts.addLine(owner, cartLine("e1"))
+          _        <- carts.addLine(owner, cartLine("e2", art = Some("art-e2")))
+          _        <- carts.addLine(owner, cartLine("e3"))
+          _        <- carts.updateLineCopies(owner, OrderLineId.unsafe("e1"), Quantity.unsafe(3))
+          replaced <- carts.replaceLine(owner, cartLine("e1", net = Money(250)).copy(copies = Quantity.unsafe(3)))
+          missing  <- carts.replaceLine(owner, cartLine("nope")).either
+          clash    <- carts.replaceLine(owner, cartLine("e1", art = Some("art-e2"))).either
+          currency <- carts.replaceLine(owner, cartLine("e1", currency = Currency.EUR)).either
+        yield {
+          assert(replaced.lines.map(_.lineId.value) == List("e1", "e2", "e3"))
+          assert(replaced.lines.head.price.netAmount == Money(250))
+          assert(replaced.lines.head.copies == Quantity.unsafe(3))
+          assert(missing == Left(OrderError.CartLineNotFound(OrderLineId.unsafe("nope"))))
+          assert(clash == Left(OrderError.ArtworkAlreadyInCart(ArtworkId.unsafe("art-e2"))))
+          assert(currency == Left(OrderError.CurrencyMismatch(Currency.CZK, Currency.EUR)))
+        }
       }
     }
 
@@ -286,30 +290,32 @@ class OrderingDomainSpec extends Test[Any]:
       val guestA   = Shopper.Guest(GuestId.unsafe("guest-a"))
       val guestB   = Shopper.Guest(GuestId.unsafe("guest-b"))
       val customer = Shopper.Customer(CustomerId.unsafe("cust-1"))
-      for
-        carts    <- services.map(_.carts)
-        none     <- carts.getCart(guestA)
-        _        <- carts.addLine(guestA, cartLine("g1", Currency.CZK))
-        _        <- carts.transferCart(guestA, customer)
-        moved    <- carts.getCart(customer)
-        goneA    <- carts.getCart(guestA)
-        _        <- carts.addLine(guestB, cartLine("g2", Currency.CZK))
-        _        <- carts.addLine(guestB, cartLine("g3", Currency.CZK))
-        noDrops  <- carts.transferCart(guestB, customer)
-        merged   <- carts.getCart(customer)
-        _        <- carts.addLine(guestA, cartLine("e1", Currency.EUR))
-        dropped  <- carts.transferCart(guestA, customer)
-        afterEur <- carts.getCart(customer)
-        noSource <- carts.transferCart(guestA, customer)
-      yield {
-        assert(none.isEmpty)
-        assert(moved.exists(c => c.owner == customer && c.lines.map(_.lineId.value) == List("g1")))
-        assert(goneA.isEmpty)
-        assert(noDrops.isEmpty)
-        assert(merged.map(_.lines.map(_.lineId.value)) == Some(List("g1", "g2", "g3")))
-        assert(dropped.map(_.lineId.value) == List("e1"))
-        assert(afterEur == merged)
-        assert(noSource.isEmpty)
+      CallContext.asSystem("test") {
+        for
+          carts    <- services.map(_.carts)
+          none     <- carts.getCart(guestA)
+          _        <- carts.addLine(guestA, cartLine("g1", Currency.CZK))
+          _        <- carts.transferCart(guestA, customer)
+          moved    <- carts.getCart(customer)
+          goneA    <- carts.getCart(guestA)
+          _        <- carts.addLine(guestB, cartLine("g2", Currency.CZK))
+          _        <- carts.addLine(guestB, cartLine("g3", Currency.CZK))
+          noDrops  <- carts.transferCart(guestB, customer)
+          merged   <- carts.getCart(customer)
+          _        <- carts.addLine(guestA, cartLine("e1", Currency.EUR))
+          dropped  <- carts.transferCart(guestA, customer)
+          afterEur <- carts.getCart(customer)
+          noSource <- carts.transferCart(guestA, customer)
+        yield {
+          assert(none.isEmpty)
+          assert(moved.exists(c => c.owner == customer && c.lines.map(_.lineId.value) == List("g1")))
+          assert(goneA.isEmpty)
+          assert(noDrops.isEmpty)
+          assert(merged.map(_.lines.map(_.lineId.value)) == Some(List("g1", "g2", "g3")))
+          assert(dropped.map(_.lineId.value) == List("e1"))
+          assert(afterEur == merged)
+          assert(noSource.isEmpty)
+        }
       }
     }
 
@@ -358,7 +364,7 @@ class OrderingDomainSpec extends Test[Any]:
         lines = NonEmptyChunk.single(line)
       )
 
-      locally {
+      CallContext.asSystem("test") {
         for
           env <- services
           svc = env.orders
@@ -394,13 +400,14 @@ class OrderingDomainSpec extends Test[Any]:
           )
           assert(events.collect { case e: OrderConfirmed => e.orderId } == Chunk(placed.id))
           // Every transition is announced once, `System` ones included; refused ones are not.
+          val sysActor = Actor.System("test")
           assert(
             events.collect { case e: OrderStatusChanged => (e.from, e.to, e.actor) } == Chunk(
-              (OrderStatus.AwaitingPayment, OrderStatus.Confirmed, OrderActor.System),
-              (OrderStatus.Confirmed, OrderStatus.InProduction, OrderActor.System),
-              (OrderStatus.InProduction, OrderStatus.ReadyForDispatch, OrderActor.System),
-              (OrderStatus.ReadyForDispatch, OrderStatus.Dispatched, OrderActor.System),
-              (OrderStatus.Dispatched, OrderStatus.Completed, OrderActor.System)
+              (OrderStatus.AwaitingPayment, OrderStatus.Confirmed, sysActor),
+              (OrderStatus.Confirmed, OrderStatus.InProduction, sysActor),
+              (OrderStatus.InProduction, OrderStatus.ReadyForDispatch, sysActor),
+              (OrderStatus.ReadyForDispatch, OrderStatus.Dispatched, sysActor),
+              (OrderStatus.Dispatched, OrderStatus.Completed, sysActor)
             )
           )
         }
@@ -423,22 +430,24 @@ class OrderingDomainSpec extends Test[Any]:
         guestCmd
           .copy(orderId = OrderId.unsafe("ord-cust"), orderNumber = OrderNumber.unsafe("ORD-2026-0011"))
           .copy(customer = customerSnap)
-      for
-        env      <- services
-        guest    <- env.orders.placeOrder(guestCmd)
-        customer <- env.orders.placeOrder(customerCmd)
-        key = guest.accessKey.get
-        opened  <- env.orders.getOrderByAccessKey(key)
-        unknown <- env.orders.getOrderByAccessKey(OrderAccessKey.unsafe("no-such-order-link-key")).either
-        other   <- env.orders.placeOrder(guestCmd.copy(orderId = OrderId.unsafe("ord-guest-2")))
-      yield
-        assert(opened.id == guest.id)
-        assert(customer.accessKey.isEmpty)
-        assert(unknown == Left(OrderError.OrderLinkNotFound))
-        // Keys are random and URL-safe: every guest order has its own.
-        assert(other.accessKey.exists(_ != key))
-        assert(OrderAccessKey(key.value).isSuccess)
-        assert(OrderAccessKey("too-short").isFailure && OrderAccessKey("has spaces in it okay?").isFailure)
+      CallContext.asSystem("test") {
+        for
+          env      <- services
+          guest    <- env.orders.placeOrder(guestCmd)
+          customer <- env.orders.placeOrder(customerCmd)
+          key = guest.accessKey.get
+          opened  <- env.orders.getOrderByAccessKey(key)
+          unknown <- env.orders.getOrderByAccessKey(OrderAccessKey.unsafe("no-such-order-link-key")).either
+          other   <- env.orders.placeOrder(guestCmd.copy(orderId = OrderId.unsafe("ord-guest-2")))
+        yield
+          assert(opened.id == guest.id)
+          assert(customer.accessKey.isEmpty)
+          assert(unknown == Left(OrderError.OrderLinkNotFound))
+          // Keys are random and URL-safe: every guest order has its own.
+          assert(other.accessKey.exists(_ != key))
+          assert(OrderAccessKey(key.value).isSuccess)
+          assert(OrderAccessKey("too-short").isFailure && OrderAccessKey("has spaces in it okay?").isFailure)
+      }
     }
 
     "linkGuestOrderToCustomer attaches a guest order to a customer account and revokes its access key" in {
@@ -454,96 +463,100 @@ class OrderingDomainSpec extends Test[Any]:
         lines = NonEmptyChunk.single(line)
       )
       val targetCustomerId = CustomerId.unsafe("cust-target-1")
-      val actor            = OrderActor.Customer(Some(targetCustomerId), NonEmptyString.unsafe("Target Customer"))
-      for
-        env   <- services
-        guest <- env.orders.placeOrder(guestCmd)
-        key = guest.accessKey.get
-        linked  <- env.orders.linkGuestOrderToCustomer(key, targetCustomerId, actor)
-        byCust  <- env.orders.listOrdersByCustomer(targetCustomerId)
-        revoked <- env.orders.getOrderByAccessKey(key).either
-        again   <- env.orders.linkGuestOrderToCustomer(key, targetCustomerId, actor).either
-      yield
-        assert(linked.id == guest.id)
-        assert(linked.customer.customerId.contains(targetCustomerId))
-        // Frozen checkout contact details are preserved.
-        assert(linked.customer.email == guest.customer.email && linked.customer.fullName == guest.customer.fullName)
-        assert(linked.accessKey.isEmpty)
-        assert(linked.statusHistory.lastOption.exists(e => e.actor == actor && e.note.exists(_.contains("linked"))))
-        assert(byCust.map(_.id) == List(guest.id))
-        assert(revoked == Left(OrderError.OrderLinkNotFound))
-        assert(again == Left(OrderError.OrderLinkNotFound))
+      val actor            = Actor.Customer(targetCustomerId, NonEmptyString.unsafe("Target Customer"))
+      CallContext.run(CallContext(actor)) {
+        for
+          env   <- services
+          guest <- env.orders.placeOrder(guestCmd)
+          key = guest.accessKey.get
+          linked  <- env.orders.linkGuestOrderToCustomer(key, targetCustomerId)
+          byCust  <- env.orders.listOrdersByCustomer(targetCustomerId)
+          revoked <- env.orders.getOrderByAccessKey(key).either
+          again   <- env.orders.linkGuestOrderToCustomer(key, targetCustomerId).either
+        yield
+          assert(linked.id == guest.id)
+          assert(linked.customer.customerId.contains(targetCustomerId))
+          // Frozen checkout contact details are preserved.
+          assert(linked.customer.email == guest.customer.email && linked.customer.fullName == guest.customer.fullName)
+          assert(linked.accessKey.isEmpty)
+          assert(linked.statusHistory.lastOption.exists(e => e.actor == actor && e.note.exists(_.contains("linked"))))
+          assert(byCust.map(_.id) == List(guest.id))
+          assert(revoked == Left(OrderError.OrderLinkNotFound))
+          assert(again == Left(OrderError.OrderLinkNotFound))
+      }
     }
 
     "CheckoutOptionsService computes courier fees, honors FREESHIP / threshold / weight caps, and builds SPD QR payload" in {
-      for
-        optsSvc   <- services.map(_.options)
-        stdQuotes <- optsSvc.availableDeliveryOptions(
-          Currency.CZK,
-          Money("1000"),
-          Some(BigDecimal(500)),
-          freeDeliveryPromo = false
-        )
-        freeByPromo <- optsSvc.availableDeliveryOptions(
-          Currency.CZK,
-          Money("1000"),
-          Some(BigDecimal(500)),
-          freeDeliveryPromo = true
-        )
-        freeByThresh <- optsSvc.availableDeliveryOptions(
-          Currency.CZK,
-          Money("6000"),
-          Some(BigDecimal(500)),
-          freeDeliveryPromo = false
-        )
-        overweight <- optsSvc
-          .resolveDelivery(
-            DeliveryOptionChoice.Courier(DeliveryOptionId.unsafe("courier-standard"), address),
+      CallContext.asSystem("test") {
+        for
+          optsSvc   <- services.map(_.options)
+          stdQuotes <- optsSvc.availableDeliveryOptions(
             Currency.CZK,
             Money("1000"),
-            Some(BigDecimal(25000)),
+            Some(BigDecimal(500)),
             freeDeliveryPromo = false
           )
-          .either
-        guestPay <- optsSvc.availablePaymentOptions(invoiceApproved = false)
-        corpPay  <- optsSvc.availablePaymentOptions(invoiceApproved = true)
-        qrInstr  <- optsSvc.generatePaymentInstructions(
-          OrderNumber.unsafe("ORD-2026-0042"),
-          PaymentMethod.BankTransferQR,
-          Money("1331.00"),
-          Currency.CZK
-        )
-      yield {
-        assert(
-          stdQuotes.find(_.id == DeliveryOptionId.unsafe("courier-standard")).map(_.feeNet) == Some(Money("100.00"))
-        )
-        assert(
-          freeByPromo
-            .find(_.id == DeliveryOptionId.unsafe("courier-standard"))
-            .exists(q => q.feeNet == Money.zero && q.freeShippingApplied)
-        )
-        assert(
-          freeByThresh
-            .find(_.id == DeliveryOptionId.unsafe("courier-standard"))
-            .exists(q => q.feeNet == Money.zero && q.freeShippingApplied)
-        )
-        assert(overweight.isLeft)
-        assert(!guestPay.find(_.method == PaymentMethod.InvoiceOnAccount).get.available)
-        assert(corpPay.find(_.method == PaymentMethod.InvoiceOnAccount).get.available)
-        assert(qrInstr match
-          case PaymentInstructions.BankTransferQR(_, _, _, vs, amt, cur, payload) =>
-            vs.value == "20260042" && amt == Money("1331.00") && cur == Currency.CZK && payload.startsWith(
-              "SPD*1.0*ACC:"
+          freeByPromo <- optsSvc.availableDeliveryOptions(
+            Currency.CZK,
+            Money("1000"),
+            Some(BigDecimal(500)),
+            freeDeliveryPromo = true
+          )
+          freeByThresh <- optsSvc.availableDeliveryOptions(
+            Currency.CZK,
+            Money("6000"),
+            Some(BigDecimal(500)),
+            freeDeliveryPromo = false
+          )
+          overweight <- optsSvc
+            .resolveDelivery(
+              DeliveryOptionChoice.Courier(DeliveryOptionId.unsafe("courier-standard"), address),
+              Currency.CZK,
+              Money("1000"),
+              Some(BigDecimal(25000)),
+              freeDeliveryPromo = false
             )
-          case _ => false)
+            .either
+          guestPay <- optsSvc.availablePaymentOptions(invoiceApproved = false)
+          corpPay  <- optsSvc.availablePaymentOptions(invoiceApproved = true)
+          qrInstr  <- optsSvc.generatePaymentInstructions(
+            OrderNumber.unsafe("ORD-2026-0042"),
+            PaymentMethod.BankTransferQR,
+            Money("1331.00"),
+            Currency.CZK
+          )
+        yield {
+          assert(
+            stdQuotes.find(_.id == DeliveryOptionId.unsafe("courier-standard")).map(_.feeNet) == Some(Money("100.00"))
+          )
+          assert(
+            freeByPromo
+              .find(_.id == DeliveryOptionId.unsafe("courier-standard"))
+              .exists(q => q.feeNet == Money.zero && q.freeShippingApplied)
+          )
+          assert(
+            freeByThresh
+              .find(_.id == DeliveryOptionId.unsafe("courier-standard"))
+              .exists(q => q.feeNet == Money.zero && q.freeShippingApplied)
+          )
+          assert(overweight.isLeft)
+          assert(!guestPay.find(_.method == PaymentMethod.InvoiceOnAccount).get.available)
+          assert(corpPay.find(_.method == PaymentMethod.InvoiceOnAccount).get.available)
+          assert(qrInstr match
+            case PaymentInstructions.BankTransferQR(_, _, _, vs, amt, cur, payload) =>
+              vs.value == "20260042" && amt == Money("1331.00") && cur == Currency.CZK && payload.startsWith(
+                "SPD*1.0*ACC:"
+              )
+            case _ => false)
+        }
       }
     }
 
     "Staff Order Intake supports accept, hold/resume restoring prior stage, payment confirmation, manual stage progression, notes, and filters" in {
-      val line      = sampleLine("l-intake", Currency.CZK, Money(1500))
-      val staffId   = EmployeeId.unsafe("emp-intake-1")
-      val staffName = Some(NonEmptyString.unsafe("Operations Lead"))
-      val cmd       = PlaceOrderCmd(
+      val line       = sampleLine("l-intake", Currency.CZK, Money(1500))
+      val staffId    = EmployeeId.unsafe("emp-intake-1")
+      val staffActor = Actor.Employee(staffId, NonEmptyString.unsafe("Operations Lead"))
+      val cmd        = PlaceOrderCmd(
         orderId = OrderId.unsafe("ord-intake-1"),
         orderNumber = OrderNumber.unsafe("ORD-2026-0101"),
         customer = customerSnap,
@@ -554,48 +567,39 @@ class OrderingDomainSpec extends Test[Any]:
         lines = NonEmptyChunk.single(line)
       )
 
-      for
-        svc      <- services.map(_.orders)
-        placed   <- svc.placeOrder(cmd)
-        accepted <- svc.acceptOrder(placed.id, staffId, staffName, Some("Checked artwork and stock"))
-        paid     <- svc.confirmPaymentByStaff(placed.id, staffId, staffName, Some("WIRE-771"))
-        onHold   <- svc.putOnHold(placed.id, staffId, staffName, NonEmptyString.unsafe("Waiting for bleed fix"))
-        resumed  <- svc.resumeFromHold(placed.id, staffId, staffName, Some("Corrected PDF received"))
-        noted    <- svc.addInternalNote(
-          placed.id,
-          staffId,
-          staffName,
-          NonEmptyString.unsafe("Customer picks up after 16:00")
-        )
-        inProd    <- svc.advanceStage(placed.id, OrderStatus.InProduction, staffId, staffName, Some("Press #2"))
-        ready     <- svc.advanceStage(placed.id, OrderStatus.ReadyForDispatch, staffId, staffName, None)
-        completed <- svc.advanceStage(
-          placed.id,
-          OrderStatus.Completed,
-          staffId,
-          staffName,
-          Some("Handed over at reception")
-        )
-        byStatus  <- svc.listOrders(OrderFilter(statuses = Set(OrderStatusKind.Completed)))
-        byQuery   <- svc.listOrders(OrderFilter(query = Some("0101")))
-        byPaid    <- svc.listOrders(OrderFilter(paymentStatus = Some(PaymentStatus.Confirmed)))
-        badResume <- svc.resumeFromHold(placed.id, staffId, staffName, None).either
-      yield {
-        assert(placed.status == OrderStatus.AwaitingPayment)
-        assert(accepted.status == OrderStatus.Accepted)
-        assert(paid.status == OrderStatus.Accepted)
-        assert(paid.payment.status == PaymentStatus.Confirmed)
-        assert(onHold.status == OrderStatus.OnHold(NonEmptyString.unsafe("Waiting for bleed fix")))
-        assert(resumed.status == OrderStatus.Accepted)
-        assert(noted.internalNotes.size == 1)
-        assert(inProd.status == OrderStatus.InProduction)
-        assert(ready.status == OrderStatus.ReadyForDispatch)
-        assert(completed.status == OrderStatus.Completed)
-        assert(completed.statusHistory.size == 8)
-        assert(byStatus.map(_.id) == List(placed.id))
-        assert(byQuery.map(_.id) == List(placed.id))
-        assert(byPaid.map(_.id) == List(placed.id))
-        assert(badResume == Left(OrderError.OrderNotOnHold(placed.id, OrderStatus.Completed)))
+      CallContext.run(CallContext(staffActor)) {
+        for
+          svc       <- services.map(_.orders)
+          placed    <- svc.placeOrder(cmd)
+          accepted  <- svc.acceptOrder(placed.id, Some("Checked artwork and stock"))
+          paid      <- svc.confirmPaymentByStaff(placed.id, Some("WIRE-771"))
+          onHold    <- svc.putOnHold(placed.id, NonEmptyString.unsafe("Waiting for bleed fix"))
+          resumed   <- svc.resumeFromHold(placed.id, Some("Corrected PDF received"))
+          noted     <- svc.addInternalNote(placed.id, NonEmptyString.unsafe("Customer picks up after 16:00"))
+          inProd    <- svc.advanceStage(placed.id, OrderStatus.InProduction, Some("Press #2"))
+          ready     <- svc.advanceStage(placed.id, OrderStatus.ReadyForDispatch, None)
+          completed <- svc.advanceStage(placed.id, OrderStatus.Completed, Some("Handed over at reception"))
+          byStatus  <- svc.listOrders(OrderFilter(statuses = Set(OrderStatusKind.Completed)))
+          byQuery   <- svc.listOrders(OrderFilter(query = Some("0101")))
+          byPaid    <- svc.listOrders(OrderFilter(paymentStatus = Some(PaymentStatus.Confirmed)))
+          badResume <- svc.resumeFromHold(placed.id, None).either
+        yield {
+          assert(placed.status == OrderStatus.AwaitingPayment)
+          assert(accepted.status == OrderStatus.Accepted)
+          assert(paid.status == OrderStatus.Accepted)
+          assert(paid.payment.status == PaymentStatus.Confirmed)
+          assert(onHold.status == OrderStatus.OnHold(NonEmptyString.unsafe("Waiting for bleed fix")))
+          assert(resumed.status == OrderStatus.Accepted)
+          assert(noted.internalNotes.size == 1)
+          assert(inProd.status == OrderStatus.InProduction)
+          assert(ready.status == OrderStatus.ReadyForDispatch)
+          assert(completed.status == OrderStatus.Completed)
+          assert(completed.statusHistory.size == 8)
+          assert(byStatus.map(_.id) == List(placed.id))
+          assert(byQuery.map(_.id) == List(placed.id))
+          assert(byPaid.map(_.id) == List(placed.id))
+          assert(badResume == Left(OrderError.OrderNotOnHold(placed.id, OrderStatus.Completed)))
+        }
       }
     }
   }

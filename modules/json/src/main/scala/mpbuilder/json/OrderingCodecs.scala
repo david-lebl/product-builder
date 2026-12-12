@@ -33,7 +33,6 @@ object OrderingCodecs:
   given Schema[PaymentRecord]         = Schema.derived
   given Schema[OrderStatus]           = Schema.derived
   given Schema[OrderStatusKind]       = Schema.derived
-  given Schema[OrderActor]            = Schema.derived
   given Schema[OrderStatusEvent]      = Schema.derived
   given Schema[OrderInternalNote]     = Schema.derived
   given Schema[OrderFilter]           = Schema.derived

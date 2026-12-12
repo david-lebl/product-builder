@@ -2,7 +2,7 @@ package mpbuilder.notifications
 package email
 
 import mpbuilder.platform.mail.{MailClient, MailMessage, Mailbox}
-import mpbuilder.shared.EmailAddress
+import mpbuilder.shared.{App, EmailAddress}
 import kyo.*
 
 /** Envelope defaults (sender and optional Reply-To) applied to outbound notification e-mails. */
@@ -17,7 +17,7 @@ final class EmailNotificationSender(
     envelope: EmailEnvelopeConfig = EmailEnvelopeConfig()
 ) extends NotificationSender:
 
-  override def send(notification: OutboundNotification): Unit < (Async & Abort[DeliveryError]) =
+  override def send(notification: OutboundNotification): Unit < (App & Abort[DeliveryError]) =
     (notification.recipient.address, notification.message) match
       case (RecipientAddress.Email(email), RenderedMessage.Email(subject, text, html)) =>
         val msg = MailMessage(

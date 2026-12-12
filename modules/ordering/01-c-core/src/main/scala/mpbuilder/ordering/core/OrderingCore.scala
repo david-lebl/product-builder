@@ -154,7 +154,7 @@ private[ordering] final case class Order(
   def confirmPayment(
       reference: Option[String],
       now: Instant,
-      actor: OrderActor = OrderActor.System
+      actor: Actor = Actor.System("ordering")
   ): Either[OrderError, Order] =
     status match
       case OrderStatus.Placed | OrderStatus.AwaitingPayment =>
@@ -194,7 +194,7 @@ private[ordering] final case class Order(
       case other =>
         Left(OrderError.InvalidStatusTransition(id, other, OrderStatus.Confirmed))
 
-  def accept(actor: OrderActor, note: Option[String], now: Instant): Either[OrderError, Order] =
+  def accept(actor: Actor, note: Option[String], now: Instant): Either[OrderError, Order] =
     status match
       case OrderStatus.Placed | OrderStatus.AwaitingPayment | OrderStatus.Confirmed =>
         val ev = OrderStatusEvent(Some(status), OrderStatus.Accepted, actor, note, now)
@@ -202,7 +202,7 @@ private[ordering] final case class Order(
       case other =>
         Left(OrderError.InvalidStatusTransition(id, other, OrderStatus.Accepted))
 
-  def putOnHold(reason: NonEmptyString, actor: OrderActor, now: Instant): Either[OrderError, Order] =
+  def putOnHold(reason: NonEmptyString, actor: Actor, now: Instant): Either[OrderError, Order] =
     status match
       case OrderStatus.Completed | _: OrderStatus.Cancelled | _: OrderStatus.OnHold =>
         Left(OrderError.InvalidStatusTransition(id, status, OrderStatus.OnHold(reason)))
@@ -217,7 +217,7 @@ private[ordering] final case class Order(
           )
         )
 
-  def resumeFromHold(actor: OrderActor, note: Option[String], now: Instant): Either[OrderError, Order] =
+  def resumeFromHold(actor: Actor, note: Option[String], now: Instant): Either[OrderError, Order] =
     status match
       case _: OrderStatus.OnHold =>
         val restored = previousStatusBeforeHold.getOrElse(OrderStatus.Accepted)
@@ -234,7 +234,7 @@ private[ordering] final case class Order(
 
   def transitionTo(
       next: OrderStatus,
-      actor: OrderActor = OrderActor.System,
+      actor: Actor = Actor.System("ordering"),
       note: Option[String] = None,
       now: Instant = placedAt
   ): Either[OrderError, Order] =
@@ -265,7 +265,7 @@ private[ordering] final case class Order(
       nextPaymentStatus: PaymentStatus,
       reference: Option[String],
       now: Instant,
-      actor: OrderActor
+      actor: Actor
   ): Either[OrderError, Order] =
     status match
       case _: OrderStatus.Cancelled if nextPaymentStatus != PaymentStatus.Refunded =>
@@ -300,7 +300,7 @@ private[ordering] final case class Order(
 
   def editLine(
       cmd: EditOrderLineCmd,
-      actor: OrderActor,
+      actor: Actor,
       now: Instant
   ): Either[OrderError, Order] =
     status match
@@ -370,7 +370,7 @@ private[ordering] final case class Order(
   def updateLineProductionNote(
       lineId: OrderLineId,
       note: Option[String],
-      actor: OrderActor,
+      actor: Actor,
       now: Instant
   ): Either[OrderError, Order] =
     if !status.allowsCustomerArtworkUpload then Left(OrderError.ProductionNoteLocked(id, status))
@@ -403,7 +403,7 @@ private[ordering] final case class Order(
     */
   def linkToCustomer(
       customerId: CustomerId,
-      actor: OrderActor,
+      actor: Actor,
       now: Instant
   ): Either[OrderError, Order] =
     if customer.customerId.isDefined then Left(OrderError.OrderAlreadyLinked(id))
@@ -439,7 +439,16 @@ private[ordering] final case class Order(
 private[ordering] object Order:
 
   /** `accessKey` becomes the order's link secret when it is a guest order (customers' orders have none). */
-  def place(cmd: PlaceOrderCmd, now: Instant, accessKey: OrderAccessKey): Either[OrderError, Order] =
+  def place(
+      cmd: PlaceOrderCmd,
+      now: Instant,
+      accessKey: OrderAccessKey,
+      actor: Actor = Actor.Anonymous
+  ): Either[OrderError, Order] =
+    val effectiveActor = actor match
+      case Actor.Anonymous =>
+        cmd.customer.customerId.fold[Actor](Actor.Anonymous)(Actor.Customer(_, cmd.customer.fullName))
+      case other => other
     val baseCurrency = cmd.lines.head.price.currency
     val mismatched   = cmd.lines.toList.find(_.price.currency != baseCurrency)
 
@@ -477,7 +486,7 @@ private[ordering] object Order:
       val initialEvent = OrderStatusEvent(
         from = None,
         to = initialStatus,
-        actor = OrderActor.Customer(cmd.customer.customerId, cmd.customer.fullName),
+        actor = effectiveActor,
         note = cmd.customerNote,
         occurredAt = now
       )
@@ -505,17 +514,17 @@ private[ordering] object Order:
 // ── Outbound Ports ───────────────────────────────────────────────────────────
 
 private[ordering] trait CartRepository:
-  def find(owner: Shopper): Option[Cart] < Async
-  def save(cart: Cart): Unit < Async
-  def delete(owner: Shopper): Unit < Async
+  def find(owner: Shopper): AppIO[Option[Cart]]
+  def save(cart: Cart): AppIO[Unit]
+  def delete(owner: Shopper): AppIO[Unit]
 
 private[ordering] trait OrderRepository:
-  def findById(id: OrderId): Option[Order] < Async
-  def findByAccessKey(key: OrderAccessKey): Option[Order] < Async
+  def findById(id: OrderId): AppIO[Option[Order]]
+  def findByAccessKey(key: OrderAccessKey): AppIO[Option[Order]]
 
   /** Orders matching `filter` (semantics: [[OrderSearch.matches]]), newest first. */
-  def search(filter: OrderFilter): List[Order] < Async
-  def save(order: Order): Unit < Async
+  def search(filter: OrderFilter): AppIO[List[Order]]
+  def save(order: Order): AppIO[Unit]
 
 /** The reference semantics of [[OrderFilter]]. In-memory adapters apply it directly; the Postgres adapter
   * translates it to SQL and must agree with it (checked by the repository contract spec).
@@ -545,18 +554,18 @@ private[ordering] object OrderSearch:
       .sortBy(o => (o.placedAt, o.id.value))(using Ordering[(Instant, String)].reverse)
 
 private[ordering] trait DeliveryCatalogRepository:
-  def pickupLocations: List[ShopPickupLocation] < Async
-  def savePickupLocation(loc: ShopPickupLocation): Unit < Async = Kyo.unit
-  def deletePickupLocation(id: DeliveryOptionId): Unit < Async  = Kyo.unit
-  def courierOptions(currency: Currency): List[CourierServiceOption] < Async
-  def allCourierOptions: List[CourierServiceOption] < Async =
+  def pickupLocations: AppIO[List[ShopPickupLocation]]
+  def savePickupLocation(loc: ShopPickupLocation): AppIO[Unit] = Kyo.unit
+  def deletePickupLocation(id: DeliveryOptionId): AppIO[Unit]  = Kyo.unit
+  def courierOptions(currency: Currency): AppIO[List[CourierServiceOption]]
+  def allCourierOptions: AppIO[List[CourierServiceOption]] =
     Effects.traverse(Currency.values.toList)(courierOptions).map(_.flatten)
-  def saveCourierOption(opt: CourierServiceOption): Unit < Async                  = Kyo.unit
-  def deleteCourierOption(id: DeliveryOptionId, currency: Currency): Unit < Async = Kyo.unit
-  def bankAccount(currency: Currency): Option[BankAccountConfig] < Async
-  def allBankAccounts: Map[Currency, BankAccountConfig] < Async =
+  def saveCourierOption(opt: CourierServiceOption): AppIO[Unit]                  = Kyo.unit
+  def deleteCourierOption(id: DeliveryOptionId, currency: Currency): AppIO[Unit] = Kyo.unit
+  def bankAccount(currency: Currency): AppIO[Option[BankAccountConfig]]
+  def allBankAccounts: AppIO[Map[Currency, BankAccountConfig]] =
     Effects.traverse(Currency.values.toList)(c => bankAccount(c).map(_.map(c -> _))).map(_.flatten.toMap)
-  def saveBankAccount(currency: Currency, config: BankAccountConfig): Unit < Async = Kyo.unit
+  def saveBankAccount(currency: Currency, config: BankAccountConfig): AppIO[Unit] = Kyo.unit
 
 // ── Live Service Implementations ─────────────────────────────────────────────
 
@@ -565,17 +574,17 @@ private[ordering] final class CartServiceLive(repo: CartRepository) extends Cart
   /** Applies `f` to `owner`'s cart; without a cart there is nothing to change and the call fails with `missing`. */
   private def update(owner: Shopper, missing: => OrderError)(
       f: Cart => Either[OrderError, Cart]
-  ): CartView < (Async & Abort[OrderError]) =
+  ): CartView < (App & Abort[OrderError]) =
     for
       cart    <- repo.find(owner).someOrFail(missing)
       updated <- f(cart).orAbort
       _       <- repo.save(updated)
     yield updated.toView
 
-  override def getCart(owner: Shopper): Option[CartView] < Async =
+  override def getCart(owner: Shopper): AppIO[Option[CartView]] =
     repo.find(owner).map(_.map(_.toView))
 
-  override def addLine(owner: Shopper, line: CartLine): CartView < (Async & Abort[OrderError]) =
+  override def addLine(owner: Shopper, line: CartLine): CartView < (App & Abort[OrderError]) =
     for
       existing <- repo.find(owner)
       updated  <- existing.map(_.addLine(line)).getOrElse(Right(Cart.start(owner, line))).orAbort
@@ -586,26 +595,26 @@ private[ordering] final class CartServiceLive(repo: CartRepository) extends Cart
       owner: Shopper,
       lineId: OrderLineId,
       copies: Quantity
-  ): CartView < (Async & Abort[OrderError]) =
+  ): CartView < (App & Abort[OrderError]) =
     update(owner, OrderError.CartLineNotFound(lineId))(_.updateLine(lineId)(_.copy(copies = copies)))
 
-  override def replaceLine(owner: Shopper, line: CartLine): CartView < (Async & Abort[OrderError]) =
+  override def replaceLine(owner: Shopper, line: CartLine): CartView < (App & Abort[OrderError]) =
     update(owner, OrderError.CartLineNotFound(line.lineId))(_.replaceLine(line))
 
-  override def removeLine(owner: Shopper, lineId: OrderLineId): Option[CartView] < (Async & Abort[OrderError]) =
+  override def removeLine(owner: Shopper, lineId: OrderLineId): Option[CartView] < (App & Abort[OrderError]) =
     for
       cart <- repo.find(owner).someOrFail(OrderError.CartLineNotFound(lineId))
       rest <- cart.removeLine(lineId).orAbort
       _    <- rest.fold(repo.delete(owner))(repo.save)
     yield rest.map(_.toView)
 
-  override def clearCart(owner: Shopper): Unit < Async =
+  override def clearCart(owner: Shopper): AppIO[Unit] =
     repo.delete(owner)
 
-  override def applyPromo(owner: Shopper, promo: AppliedPromoSnapshot): CartView < (Async & Abort[OrderError]) =
+  override def applyPromo(owner: Shopper, promo: AppliedPromoSnapshot): CartView < (App & Abort[OrderError]) =
     update(owner, OrderError.EmptyCart)(c => Right(c.withPromo(promo)))
 
-  override def removePromo(owner: Shopper): Option[CartView] < Async =
+  override def removePromo(owner: Shopper): AppIO[Option[CartView]] =
     repo
       .find(owner)
       .map(Effects.traverse(_) { cart =>
@@ -613,7 +622,7 @@ private[ordering] final class CartServiceLive(repo: CartRepository) extends Cart
         repo.save(updated).as(updated.toView)
       })
 
-  override def transferCart(from: Shopper, to: Shopper): List[CartLine] < Async =
+  override def transferCart(from: Shopper, to: Shopper): AppIO[List[CartLine]] =
     repo.find(from).map {
       case None         => Nil
       case Some(source) =>
@@ -634,7 +643,7 @@ private[ordering] final class CheckoutOptionsServiceLive(
       itemsNetSubtotal: Money,
       totalWeightGrams: Option[BigDecimal],
       freeDeliveryPromo: Boolean
-  ): List[DeliveryOptionQuote] < Async =
+  ): AppIO[List[DeliveryOptionQuote]] =
     for
       pickups  <- deliveryRepo.pickupLocations
       couriers <- deliveryRepo.courierOptions(currency)
@@ -688,7 +697,7 @@ private[ordering] final class CheckoutOptionsServiceLive(
       itemsNetSubtotal: Money,
       totalWeightGrams: Option[BigDecimal],
       freeDeliveryPromo: Boolean
-  ): DeliverySelection < (Async & Abort[OrderError]) =
+  ): DeliverySelection < (App & Abort[OrderError]) =
     choice match
       case DeliveryOptionChoice.ShopPickup(locId) =>
         deliveryRepo.pickupLocations.flatMap { locs =>
@@ -718,7 +727,7 @@ private[ordering] final class CheckoutOptionsServiceLive(
   override def availablePaymentOptions(
       invoiceApproved: Boolean,
       cardEnabled: Boolean
-  ): List[PaymentOption] < Async =
+  ): AppIO[List[PaymentOption]] =
     Kyo.lift(
       List(
         PaymentOption(PaymentMethod.BankTransferQR, available = true),
@@ -743,7 +752,7 @@ private[ordering] final class CheckoutOptionsServiceLive(
       grandTotalGross: Money,
       currency: Currency,
       invoiceDueDays: Option[Int]
-  ): PaymentInstructions < Async =
+  ): AppIO[PaymentInstructions] =
     method match
       case PaymentMethod.BankTransferQR =>
         deliveryRepo.bankAccount(currency).map { acctOpt =>
@@ -780,28 +789,28 @@ private[ordering] final class CheckoutOptionsServiceLive(
           )
         )
 
-  override def listAllPickupLocations: List[ShopPickupLocation] < Async =
+  override def listAllPickupLocations: AppIO[List[ShopPickupLocation]] =
     deliveryRepo.pickupLocations
 
-  override def upsertPickupLocation(loc: ShopPickupLocation): ShopPickupLocation < Async =
+  override def upsertPickupLocation(loc: ShopPickupLocation): AppIO[ShopPickupLocation] =
     deliveryRepo.savePickupLocation(loc).as(loc)
 
-  override def deletePickupLocation(id: DeliveryOptionId): Unit < Async =
+  override def deletePickupLocation(id: DeliveryOptionId): AppIO[Unit] =
     deliveryRepo.deletePickupLocation(id)
 
-  override def listAllCourierOptions: List[CourierServiceOption] < Async =
+  override def listAllCourierOptions: AppIO[List[CourierServiceOption]] =
     deliveryRepo.allCourierOptions
 
-  override def upsertCourierOption(opt: CourierServiceOption): CourierServiceOption < Async =
+  override def upsertCourierOption(opt: CourierServiceOption): AppIO[CourierServiceOption] =
     deliveryRepo.saveCourierOption(opt).as(opt)
 
-  override def deleteCourierOption(id: DeliveryOptionId, currency: Currency): Unit < Async =
+  override def deleteCourierOption(id: DeliveryOptionId, currency: Currency): AppIO[Unit] =
     deliveryRepo.deleteCourierOption(id, currency)
 
-  override def listBankAccounts: Map[Currency, BankAccountConfig] < Async =
+  override def listBankAccounts: AppIO[Map[Currency, BankAccountConfig]] =
     deliveryRepo.allBankAccounts
 
-  override def upsertBankAccount(currency: Currency, config: BankAccountConfig): BankAccountConfig < Async =
+  override def upsertBankAccount(currency: Currency, config: BankAccountConfig): AppIO[BankAccountConfig] =
     deliveryRepo.saveBankAccount(currency, config).as(config)
 
 private[ordering] final class OrderServiceLive(
@@ -809,11 +818,12 @@ private[ordering] final class OrderServiceLive(
     eventBus: EventBus
 ) extends OrderService:
 
-  override def placeOrder(cmd: PlaceOrderCmd): OrderView < (Async & Abort[OrderError]) =
+  override def placeOrder(cmd: PlaceOrderCmd): OrderView < (App & Abort[OrderError]) =
     for
+      actor <- CallContext.actor
       now   <- Effects.now
       key   <- OrderAccessKey.generate
-      order <- (Order.place(cmd, now, key)).orAbort
+      order <- Order.place(cmd, now, key, actor).orAbort
       _     <- repo.save(order)
       _     <- eventBus.publish(
         OrderPlaced(
@@ -830,164 +840,148 @@ private[ordering] final class OrderServiceLive(
         .when(order.status == OrderStatus.Confirmed)
     yield order.toView
 
-  override def confirmPayment(orderId: OrderId, reference: Option[String]): OrderView < (Async & Abort[OrderError]) =
-    change(orderId)((order, now) => order.confirmPayment(reference, now, OrderActor.System))
+  override def confirmPayment(orderId: OrderId, reference: Option[String]): OrderView < (App & Abort[OrderError]) =
+    change(orderId)((order, actor, now) => order.confirmPayment(reference, now, actor))
 
-  override def markInProduction(orderId: OrderId): OrderView < (Async & Abort[OrderError]) =
-    transition(orderId, OrderStatus.InProduction, OrderActor.System, None)
+  override def markInProduction(orderId: OrderId): OrderView < (App & Abort[OrderError]) =
+    transition(orderId, OrderStatus.InProduction, None)
 
-  override def markReadyForDispatch(orderId: OrderId): OrderView < (Async & Abort[OrderError]) =
-    transition(orderId, OrderStatus.ReadyForDispatch, OrderActor.System, None)
+  override def markReadyForDispatch(orderId: OrderId): OrderView < (App & Abort[OrderError]) =
+    transition(orderId, OrderStatus.ReadyForDispatch, None)
 
-  override def markDispatched(orderId: OrderId): OrderView < (Async & Abort[OrderError]) =
-    transition(orderId, OrderStatus.Dispatched, OrderActor.System, None)
+  override def markDispatched(orderId: OrderId): OrderView < (App & Abort[OrderError]) =
+    transition(orderId, OrderStatus.Dispatched, None)
 
-  override def complete(orderId: OrderId): OrderView < (Async & Abort[OrderError]) =
-    transition(orderId, OrderStatus.Completed, OrderActor.System, None)
+  override def complete(orderId: OrderId): OrderView < (App & Abort[OrderError]) =
+    transition(orderId, OrderStatus.Completed, None)
 
-  override def cancel(orderId: OrderId, reason: NonEmptyString): OrderView < (Async & Abort[OrderError]) =
-    transition(orderId, OrderStatus.Cancelled(reason), OrderActor.System, Some(reason.value))
+  override def cancel(orderId: OrderId, reason: NonEmptyString): OrderView < (App & Abort[OrderError]) =
+    transition(orderId, OrderStatus.Cancelled(reason), Some(reason.value))
 
-  override def getOrder(orderId: OrderId): OrderView < (Async & Abort[OrderError.OrderNotFound]) =
+  override def getOrder(orderId: OrderId): OrderView < (App & Abort[OrderError.OrderNotFound]) =
     repo.findById(orderId).someOrFail(new OrderError.OrderNotFound(orderId)).map(_.toView)
 
-  override def getOrderByAccessKey(key: OrderAccessKey): OrderView < (Async & Abort[OrderError]) =
+  override def getOrderByAccessKey(key: OrderAccessKey): OrderView < (App & Abort[OrderError]) =
     repo.findByAccessKey(key).someOrFail(OrderError.OrderLinkNotFound).map(_.toView)
 
   override def linkGuestOrderToCustomer(
       key: OrderAccessKey,
-      customerId: CustomerId,
-      actor: OrderActor
-  ): OrderView < (Async & Abort[OrderError]) =
+      customerId: CustomerId
+  ): OrderView < (App & Abort[OrderError]) =
     for
+      actor  <- CallContext.actor
       now    <- Effects.now
       before <- repo.findByAccessKey(key).someOrFail(OrderError.OrderLinkNotFound)
       after  <- before.linkToCustomer(customerId, actor, now).orAbort
       _      <- repo.save(after)
     yield after.toView
 
-  override def listOrdersByCustomer(customerId: CustomerId): List[OrderView] < Async =
+  override def listOrdersByCustomer(customerId: CustomerId): AppIO[List[OrderView]] =
     listOrders(OrderFilter(customerId = Some(customerId)))
 
-  override def listOrders(filter: OrderFilter): List[OrderView] < Async =
+  override def listOrders(filter: OrderFilter): AppIO[List[OrderView]] =
     repo.search(filter).map(_.map(_.toView))
 
   override def acceptOrder(
       orderId: OrderId,
-      by: EmployeeId,
-      byName: Option[NonEmptyString],
       note: Option[String]
-  ): OrderView < (Async & Abort[OrderError]) =
-    change(orderId)((order, now) => order.accept(OrderActor.Employee(by, byName), note, now))
+  ): OrderView < (App & Abort[OrderError]) =
+    change(orderId)((order, actor, now) => order.accept(actor, note, now))
 
   override def putOnHold(
       orderId: OrderId,
-      by: EmployeeId,
-      byName: Option[NonEmptyString],
       reason: NonEmptyString
-  ): OrderView < (Async & Abort[OrderError]) =
-    change(orderId)((order, now) => order.putOnHold(reason, OrderActor.Employee(by, byName), now))
+  ): OrderView < (App & Abort[OrderError]) =
+    change(orderId)((order, actor, now) => order.putOnHold(reason, actor, now))
 
   override def resumeFromHold(
       orderId: OrderId,
-      by: EmployeeId,
-      byName: Option[NonEmptyString],
       note: Option[String]
-  ): OrderView < (Async & Abort[OrderError]) =
-    change(orderId)((order, now) => order.resumeFromHold(OrderActor.Employee(by, byName), note, now))
+  ): OrderView < (App & Abort[OrderError]) =
+    change(orderId)((order, actor, now) => order.resumeFromHold(actor, note, now))
 
   override def advanceStage(
       orderId: OrderId,
       target: OrderStatus,
-      by: EmployeeId,
-      byName: Option[NonEmptyString],
       note: Option[String]
-  ): OrderView < (Async & Abort[OrderError]) =
+  ): OrderView < (App & Abort[OrderError]) =
     target match
-      case OrderStatus.Accepted          => acceptOrder(orderId, by, byName, note)
-      case OrderStatus.OnHold(reason)    => putOnHold(orderId, by, byName, reason)
-      case OrderStatus.Cancelled(reason) => cancelByStaff(orderId, by, byName, reason)
-      case other                         => transition(orderId, other, OrderActor.Employee(by, byName), note)
+      case OrderStatus.Accepted          => acceptOrder(orderId, note)
+      case OrderStatus.OnHold(reason)    => putOnHold(orderId, reason)
+      case OrderStatus.Cancelled(reason) => cancelByStaff(orderId, reason)
+      case other                         => transition(orderId, other, note)
 
   override def confirmPaymentByStaff(
       orderId: OrderId,
-      by: EmployeeId,
-      byName: Option[NonEmptyString],
       reference: Option[String]
-  ): OrderView < (Async & Abort[OrderError]) =
-    change(orderId)((order, now) => order.confirmPayment(reference, now, OrderActor.Employee(by, byName)))
+  ): OrderView < (App & Abort[OrderError]) =
+    change(orderId)((order, actor, now) => order.confirmPayment(reference, now, actor))
 
   override def markPaymentStatus(
       orderId: OrderId,
       status: PaymentStatus,
-      by: EmployeeId,
-      byName: Option[NonEmptyString],
       reference: Option[String]
-  ): OrderView < (Async & Abort[OrderError]) =
-    change(orderId)((order, now) => order.setPaymentStatus(status, reference, now, OrderActor.Employee(by, byName)))
+  ): OrderView < (App & Abort[OrderError]) =
+    change(orderId)((order, actor, now) => order.setPaymentStatus(status, reference, now, actor))
 
   override def editOrderLine(
-      cmd: EditOrderLineCmd,
-      by: EmployeeId,
-      byName: Option[NonEmptyString]
-  ): OrderView < (Async & Abort[OrderError]) =
-    change(cmd.orderId)((order, now) => order.editLine(cmd, OrderActor.Employee(by, byName), now))
+      cmd: EditOrderLineCmd
+  ): OrderView < (App & Abort[OrderError]) =
+    change(cmd.orderId)((order, actor, now) => order.editLine(cmd, actor, now))
 
   override def cancelByStaff(
       orderId: OrderId,
-      by: EmployeeId,
-      byName: Option[NonEmptyString],
       reason: NonEmptyString
-  ): OrderView < (Async & Abort[OrderError]) =
-    transition(orderId, OrderStatus.Cancelled(reason), OrderActor.Employee(by, byName), Some(reason.value))
+  ): OrderView < (App & Abort[OrderError]) =
+    transition(orderId, OrderStatus.Cancelled(reason), Some(reason.value))
 
   override def addInternalNote(
       orderId: OrderId,
-      by: EmployeeId,
-      byName: Option[NonEmptyString],
       text: NonEmptyString
-  ): OrderView < (Async & Abort[OrderError]) =
-    change(orderId)((order, now) => Right(order.addNote(by, byName, text, now)))
+  ): OrderView < (App & Abort[OrderError]) =
+    change(orderId) { (order, actor, now) =>
+      val authorId = actor.employeeIdOpt.getOrElse(EmployeeId.unsafe("system"))
+      Right(order.addNote(authorId, actor.displayNameOpt, text, now))
+    }
 
   override def attachArtwork(
       orderId: OrderId,
       lineIndex: Int,
       componentKey: ComponentKey,
       artworkId: ArtworkId
-  ): OrderView < (Async & Abort[OrderError]) =
-    change(orderId)((order, _) => order.attachArtwork(lineIndex, componentKey, artworkId))
+  ): OrderView < (App & Abort[OrderError]) =
+    change(orderId)((order, _, _) => order.attachArtwork(lineIndex, componentKey, artworkId))
 
   override def updateLineProductionNote(
       orderId: OrderId,
       lineId: OrderLineId,
-      note: Option[String],
-      actor: OrderActor
-  ): OrderView < (Async & Abort[OrderError]) =
-    change(orderId)((order, now) => order.updateLineProductionNote(lineId, note, actor, now))
+      note: Option[String]
+  ): OrderView < (App & Abort[OrderError]) =
+    change(orderId)((order, actor, now) => order.updateLineProductionNote(lineId, note, actor, now))
 
   private def transition(
       orderId: OrderId,
       next: OrderStatus,
-      actor: OrderActor,
       note: Option[String]
-  ): OrderView < (Async & Abort[OrderError]) =
-    change(orderId)((order, now) => order.transitionTo(next, actor, note, now))
+  ): OrderView < (App & Abort[OrderError]) =
+    change(orderId)((order, actor, now) => order.transitionTo(next, actor, note, now))
 
   /** Loads the order, applies `f`, saves the result and announces what changed. Every mutation of a placed order goes
     * through here, so each status or payment change is published exactly once, whichever entry point caused it.
     */
   private def change(
       orderId: OrderId
-  )(f: (Order, Instant) => Either[OrderError, Order]): OrderView < (Async & Abort[OrderError]) =
+  )(f: (Order, Actor, Instant) => Either[OrderError, Order]): OrderView < (App & Abort[OrderError]) =
     for
+      actor  <- CallContext.actor
       now    <- Effects.now
       before <- repo.findById(orderId).someOrFail(OrderError.OrderNotFound(orderId))
-      after  <- f(before, now).orAbort
+      after  <- f(before, actor, now).orAbort
       _      <- repo.save(after)
-      _      <- publishChanges(before, after, now)
+      _      <- publishChanges(before, after, actor, now)
     yield after.toView
 
-  private def publishChanges(before: Order, after: Order, now: Instant): Unit < Async =
+  private def publishChanges(before: Order, after: Order, actor: Actor, now: Instant): AppIO[Unit] =
     val statusChanged = before.status != after.status
     for
       _ <- Effects.when(statusChanged) {
@@ -998,7 +992,7 @@ private[ordering] final class OrderServiceLive(
             after.orderNumber,
             before.status,
             after.status,
-            recorded.fold(OrderActor.System)(_.actor),
+            recorded.fold(actor)(_.actor),
             recorded.flatMap(_.note),
             now
           )

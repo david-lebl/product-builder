@@ -22,7 +22,7 @@ final class NotificationOtpDelivery(
       code: OtpCode,
       language: Language,
       ttl: Duration
-  ): Unit < Async =
+  ): AppIO[Unit] =
     val minutes   = math.max(1, (ttl.toMillis / 60000L).toInt)
     val recipient = Recipient(principal.displayName.value, language, RecipientAddress.Email(principal.email))
     val content   = NotificationContent.LoginOtp(code.value, minutes)

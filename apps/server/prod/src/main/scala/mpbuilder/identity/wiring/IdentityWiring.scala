@@ -21,15 +21,15 @@ private[identity] final class SecureTokenGenerator extends TokenGenerator:
     random.nextBytes(bytes)
     bytes
 
-  override def generateSessionToken: SessionToken < Async =
+  override def generateSessionToken: AppIO[SessionToken] =
     Sync.defer(SessionToken.unsafe(Base64.getUrlEncoder.withoutPadding.encodeToString(randomBytes(32))))
-  override def generateGuestId: GuestId < Async =
+  override def generateGuestId: AppIO[GuestId] =
     Sync.defer(GuestId.unsafe(s"guest-${UUID.randomUUID()}"))
-  override def generateOtpChallengeId: OtpChallengeId < Async =
+  override def generateOtpChallengeId: AppIO[OtpChallengeId] =
     Sync.defer(OtpChallengeId.unsafe(s"otp-${UUID.randomUUID()}"))
-  override def generateOtpCode: OtpCode < Async =
+  override def generateOtpCode: AppIO[OtpCode] =
     Sync.defer(OtpCode.unsafe(f"${random.nextInt(900000) + 100000}%06d"))
-  override def generateSalt: String < Async =
+  override def generateSalt: AppIO[String] =
     Sync.defer(randomBytes(16).map(b => f"${b & 0xff}%02x").mkString)
 
 object IdentityWiring:

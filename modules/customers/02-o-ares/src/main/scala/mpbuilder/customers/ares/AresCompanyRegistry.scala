@@ -28,7 +28,7 @@ final class AresCompanyRegistry(
 
   private val root = baseUrl.stripSuffix("/")
 
-  override def lookup(ico: Ico): RegisteredCompany < (Async & Abort[CompanyLookupError]) =
+  override def lookup(ico: Ico): RegisteredCompany < (App & Abort[CompanyLookupError]) =
     val call = Abort.run[Timeout](Async.timeout(timeout)(http.get(s"$root/ekonomicke-subjekty/${ico.value}")))
     Abort.run[CompanyLookupError](call).map {
       case Result.Success(Result.Success(resp)) => interpret(ico, resp)

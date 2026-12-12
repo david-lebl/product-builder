@@ -30,15 +30,10 @@ enum PaymentTerms:
   /** Net invoice credit terms — allowed only for Active Business/Agency customers. */
   case NetInvoice(dueDays: Int, creditLimit: Price)
 
-enum CustomerActor:
-  case System
-  case CustomerSelf(customerId: CustomerId, name: NonEmptyString)
-  case Employee(employeeId: EmployeeId, name: Option[NonEmptyString] = None)
-
 final case class CustomerAuditEntry(
     action: String,
     summary: String,
-    actor: CustomerActor,
+    actor: Actor,
     occurredAt: Instant
 )
 
@@ -102,16 +97,14 @@ final case class UpdateCustomerProfileCmd(
     tags: Set[String],
     additionalContacts: Option[List[ContactPerson]] = None,
     shippingAddresses: Option[List[Address]] = None,
-    defaultShippingIndex: Option[Int] = None,
-    actor: CustomerActor = CustomerActor.System
+    defaultShippingIndex: Option[Int] = None
 )
 
 final case class UpdateCustomerAddressesCmd(
     id: CustomerId,
     billingAddress: Address,
     shippingAddresses: List[Address],
-    defaultShippingIndex: Option[Int],
-    actor: CustomerActor = CustomerActor.System
+    defaultShippingIndex: Option[Int]
 )
 
 enum CustomerIdentifier:
@@ -163,43 +156,17 @@ final case class CustomerTierChanged(
 // ── Public Inbound Port (Module API) ─────────────────────────────────────────
 
 trait CustomerService:
-  def register(cmd: RegisterCustomerCmd): CustomerView < (Async & Abort[CustomerError])
-  def getById(id: CustomerId): CustomerView < (Async & Abort[CustomerError.NotFound])
+  def register(cmd: RegisterCustomerCmd): CustomerView < (App & Abort[CustomerError])
+  def getById(id: CustomerId): CustomerView < (App & Abort[CustomerError.NotFound])
   def findByIdentifier(
       identifier: CustomerIdentifier
-  ): CustomerView < (Async & Abort[CustomerError.NotFoundByIdentifier])
-  def listCustomers(filter: CustomerFilter = CustomerFilter()): List[CustomerView] < Async
-  def approve(
-      id: CustomerId,
-      actor: CustomerActor = CustomerActor.System
-  ): CustomerView < (Async & Abort[CustomerError])
-  def suspend(
-      id: CustomerId,
-      reason: NonEmptyString,
-      by: Option[EmployeeId],
-      byName: Option[NonEmptyString] = None
-  ): CustomerView < (Async & Abort[CustomerError])
-  def deactivate(
-      id: CustomerId,
-      reason: NonEmptyString,
-      by: Option[EmployeeId],
-      byName: Option[NonEmptyString] = None
-  ): CustomerView < (Async & Abort[CustomerError])
-  def changeTier(
-      id: CustomerId,
-      newTier: CustomerTier,
-      actor: CustomerActor = CustomerActor.System
-  ): CustomerView < (Async & Abort[CustomerError])
-  def grantPaymentTerms(
-      id: CustomerId,
-      terms: PaymentTerms,
-      actor: CustomerActor = CustomerActor.System
-  ): CustomerView < (Async & Abort[CustomerError])
-  def updateProfile(cmd: UpdateCustomerProfileCmd): CustomerView < (Async & Abort[CustomerError])
-  def updateAddresses(cmd: UpdateCustomerAddressesCmd): CustomerView < (Async & Abort[CustomerError])
-  def addNote(
-      id: CustomerId,
-      text: NonEmptyString,
-      by: Option[EmployeeId],
-      byName: Option[NonEmptyString] = None
-  ): CustomerView < (Async & Abort[CustomerError])
+  ): CustomerView < (App & Abort[CustomerError.NotFoundByIdentifier])
+  def listCustomers(filter: CustomerFilter = CustomerFilter()): AppIO[List[CustomerView]]
+  def approve(id: CustomerId): CustomerView < (App & Abort[CustomerError])
+  def suspend(id: CustomerId, reason: NonEmptyString): CustomerView < (App & Abort[CustomerError])
+  def deactivate(id: CustomerId, reason: NonEmptyString): CustomerView < (App & Abort[CustomerError])
+  def changeTier(id: CustomerId, newTier: CustomerTier): CustomerView < (App & Abort[CustomerError])
+  def grantPaymentTerms(id: CustomerId, terms: PaymentTerms): CustomerView < (App & Abort[CustomerError])
+  def updateProfile(cmd: UpdateCustomerProfileCmd): CustomerView < (App & Abort[CustomerError])
+  def updateAddresses(cmd: UpdateCustomerAddressesCmd): CustomerView < (App & Abort[CustomerError])
+  def addNote(id: CustomerId, text: NonEmptyString): CustomerView < (App & Abort[CustomerError])

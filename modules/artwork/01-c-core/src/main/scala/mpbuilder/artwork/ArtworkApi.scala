@@ -457,7 +457,7 @@ trait ArtworkService:
   /** Stages an upload of `cmd.size` bytes (checked against the uploader's limit for its purpose); refused with
     * `TooManyOpenUploads` while the owner has the policy's maximum of open uploads.
     */
-  def beginUpload(cmd: BeginUploadCmd): UploadTicket < (Async & Abort[ArtworkError])
+  def beginUpload(cmd: BeginUploadCmd): UploadTicket < (App & Abort[ArtworkError])
 
   /** Receives `part` of a [[UploadTarget.ThroughApi]] upload owned by `owner` ([[UploadParts]] of the policy's part
     * size). Parts arrive in order — the next one, or again the previous one (a retry) — and must have exactly their
@@ -473,50 +473,50 @@ trait ArtworkService:
       owner: UploadOwner,
       part: PartNumber,
       body: ByteStream
-  ): UploadProgress < (Async & Abort[ArtworkError])
+  ): UploadProgress < (App & Abort[ArtworkError])
 
   /** Deletes expired staged uploads and every key that may hold their bytes (best effort), whatever their state.
     * Returns how many were purged. (Defence in depth for object stores: a lifecycle rule deleting `staging/`
     * objects older than the upload TTL catches whatever a failed delete leaves behind.)
     */
-  def purgeExpiredUploads: Int < Async
+  def purgeExpiredUploads: AppIO[Int]
 
   /** Claims `cmd.file`'s staged uploads and records the submission. A refused upload leaves no files behind. */
-  def upload(cmd: UploadArtworkCmd): ArtworkSubmissionView < (Async & Abort[ArtworkError])
+  def upload(cmd: UploadArtworkCmd): ArtworkSubmissionView < (App & Abort[ArtworkError])
 
   /** Like [[upload]] for a new revision; a revision over the uploader's cap is refused before anything is claimed. */
-  def uploadRevision(cmd: UploadRevisionCmd): ArtworkSubmissionView < (Async & Abort[ArtworkError])
+  def uploadRevision(cmd: UploadRevisionCmd): ArtworkSubmissionView < (App & Abort[ArtworkError])
   def runPreflight(
       artworkId: ArtworkId,
       requirement: PreflightRequirement
-  ): ArtworkSubmissionView < (Async & Abort[ArtworkError])
+  ): ArtworkSubmissionView < (App & Abort[ArtworkError])
   def approve(
       artworkId: ArtworkId,
       operatorId: EmployeeId,
       overrideWarningsOrFailures: Boolean = false
-  ): ArtworkSubmissionView < (Async & Abort[ArtworkError])
-  def requestChanges(artworkId: ArtworkId, notes: NonEmptyString): ArtworkSubmissionView < (Async & Abort[ArtworkError])
+  ): ArtworkSubmissionView < (App & Abort[ArtworkError])
+  def requestChanges(artworkId: ArtworkId, notes: NonEmptyString): ArtworkSubmissionView < (App & Abort[ArtworkError])
   def reject(
       artworkId: ArtworkId,
       operatorId: EmployeeId,
       reason: NonEmptyString
-  ): ArtworkSubmissionView < (Async & Abort[ArtworkError])
+  ): ArtworkSubmissionView < (App & Abort[ArtworkError])
 
   /** Claims a draft for a new owner (checkout). Fails with `NotADraft` when the artwork is no longer a draft. */
-  def reassignOwner(artworkId: ArtworkId, newOwner: ArtworkOwner): ArtworkSubmissionView < (Async & Abort[ArtworkError])
+  def reassignOwner(artworkId: ArtworkId, newOwner: ArtworkOwner): ArtworkSubmissionView < (App & Abort[ArtworkError])
 
   /** Copies a draft's latest revision (stored files included) into a new draft `newId` of the same owner and
     * component, keeping its preflight result. Fails with `NotADraft` once the source belongs to an order.
     */
-  def copyDraft(sourceId: ArtworkId, newId: ArtworkId): ArtworkSubmissionView < (Async & Abort[ArtworkError])
+  def copyDraft(sourceId: ArtworkId, newId: ArtworkId): ArtworkSubmissionView < (App & Abort[ArtworkError])
 
   /** Deletes a draft together with its stored files. */
-  def deleteDraft(artworkId: ArtworkId): Unit < (Async & Abort[ArtworkError])
+  def deleteDraft(artworkId: ArtworkId): Unit < (App & Abort[ArtworkError])
 
   /** Moves every draft and every unclaimed staged upload of `from` to `to` (a guest signing in). Returns how many
     * drafts moved.
     */
-  def transferDrafts(from: Shopper, to: Shopper): Int < Async
+  def transferDrafts(from: Shopper, to: Shopper): AppIO[Int]
 
   /** Claims a staged [[UploadPurpose.DesignAsset]] upload owned by `owner`, moving (or deduplicating) its verified
     * bytes into `destinationKey(sha256)`. Returns the original file name and verified [[StoredFile]].
@@ -525,13 +525,13 @@ trait ArtworkService:
       uploadId: UploadId,
       owner: UploadOwner,
       destinationKey: Sha256Digest => Either[BlobError.InvalidKey, BlobKey]
-  ): (NonEmptyString, StoredFile) < (Async & Abort[ArtworkError])
+  ): (NonEmptyString, StoredFile) < (App & Abort[ArtworkError])
 
   /** Attaches a frozen Design Studio snapshot id to an artwork submission (called at checkout). */
   def attachDesignSnapshot(
       artworkId: ArtworkId,
       snapshotId: DesignSnapshotId
-  ): ArtworkSubmissionView < (Async & Abort[ArtworkError])
+  ): ArtworkSubmissionView < (App & Abort[ArtworkError])
 
-  def getById(artworkId: ArtworkId): ArtworkSubmissionView < (Async & Abort[ArtworkError.NotFound])
-  def listByOwner(owner: ArtworkOwner): List[ArtworkSubmissionView] < Async
+  def getById(artworkId: ArtworkId): ArtworkSubmissionView < (App & Abort[ArtworkError.NotFound])
+  def listByOwner(owner: ArtworkOwner): AppIO[List[ArtworkSubmissionView]]

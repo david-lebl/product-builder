@@ -147,13 +147,13 @@ private[identity] final class PostgresCredentialRepository(db: Database) extends
                  principal_roles, is_active
           FROM identity.password_credentials"""
 
-  override def findByEmail(email: EmailAddress): Option[PasswordCredential] < Async =
+  override def findByEmail(email: EmailAddress): AppIO[Option[PasswordCredential]] =
     db.run((select ++ sql" WHERE email = $email").as[CredentialRow].run.map(_.headOption.map(_.toDomain)))
 
-  override def listAll: List[PasswordCredential] < Async =
+  override def listAll: AppIO[List[PasswordCredential]] =
     db.run((select ++ sql" ORDER BY email").as[CredentialRow].run.map(_.toList.map(_.toDomain)))
 
-  override def save(c: PasswordCredential): Unit < Async =
+  override def save(c: PasswordCredential): AppIO[Unit] =
     val p = PrincipalCols(c.principal)
     db.tx(
       sql"""INSERT INTO identity.password_credentials
@@ -175,14 +175,14 @@ private[identity] final class PostgresCredentialRepository(db: Database) extends
 
 private[identity] final class PostgresOtpRepository(db: Database) extends OtpRepository:
 
-  override def findById(id: OtpChallengeId): Option[OtpChallenge] < Async =
+  override def findById(id: OtpChallengeId): AppIO[Option[OtpChallenge]] =
     db.run(
       sql"""SELECT id, principal_kind, principal_ref, principal_name, principal_email, principal_roles,
                    code_hash, salt, masked_destination, issued_at, expires_at, attempts, max_attempts, consumed
             FROM identity.otp_challenges WHERE id = $id""".as[OtpRow].run.map(_.headOption.map(_.toDomain))
     )
 
-  override def save(ch: OtpChallenge): Unit < Async =
+  override def save(ch: OtpChallenge): AppIO[Unit] =
     val p = PrincipalCols(ch.principal)
     db.tx(
       sql"""INSERT INTO identity.otp_challenges
@@ -199,14 +199,14 @@ private[identity] final class PostgresOtpRepository(db: Database) extends OtpRep
 
 private[identity] final class PostgresSessionRepository(db: Database) extends SessionRepository:
 
-  override def findByToken(token: SessionToken): Option[StoredSession] < Async =
+  override def findByToken(token: SessionToken): AppIO[Option[StoredSession]] =
     db.run(
       sql"""SELECT token, subject_kind, subject_ref, principal_name, principal_email, principal_roles,
                    method, issued_at, expires_at, revoked
             FROM identity.sessions WHERE token = $token""".as[SessionRow].run.map(_.headOption.map(_.toDomain))
     )
 
-  override def save(s: StoredSession): Unit < Async =
+  override def save(s: StoredSession): AppIO[Unit] =
     val r = SessionRow(s)
     db.tx(
       sql"""INSERT INTO identity.sessions
@@ -219,10 +219,10 @@ private[identity] final class PostgresSessionRepository(db: Database) extends Se
               revoked    = EXCLUDED.revoked""".execute
     ).unit
 
-  override def revoke(token: SessionToken): Unit < Async =
+  override def revoke(token: SessionToken): AppIO[Unit] =
     db.tx(sql"UPDATE identity.sessions SET revoked = TRUE WHERE token = $token".execute).unit
 
-  override def deleteEnded(now: Instant): Int < Async =
+  override def deleteEnded(now: Instant): AppIO[Int] =
     db.tx(sql"DELETE FROM identity.sessions WHERE revoked OR expires_at < $now".execute).map(_.toInt)
 
 /** PostgreSQL-backed identity repositories. */

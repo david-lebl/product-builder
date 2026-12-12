@@ -48,7 +48,7 @@ final class MemoryAdapters(
   override def catalog: CatalogService < Async =
     CatalogMemory.service(SampleCatalog.catalog, SampleRules.ruleset)
 
-  override def pricing(bus: EventBus, capacity: => DynamicPricingContext < Async): PricingService < Async =
+  override def pricing(bus: EventBus, capacity: => AppIO[DynamicPricingContext]): PricingService < Async =
     PricingMemory.service(
       bus,
       capacity,

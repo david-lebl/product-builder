@@ -389,7 +389,7 @@ class BackofficeUiSpec extends Test[Any]:
           assert(updatedB2b.exists(_.additionalContacts.exists(_.email.value == "klara@printshoppro.cz")))
           assert(
             updatedB2b.exists(
-              _.auditLog.exists(e => e.action == "ProfileUpdated" && e.actor.isInstanceOf[CustomerActor.Employee])
+              _.auditLog.exists(e => e.action == "ProfileUpdated" && e.actor.isInstanceOf[Actor.Employee])
             )
           )
           assert(focusTab == "agreements")
@@ -732,7 +732,7 @@ class BackofficeUiSpec extends Test[Any]:
           outsQueued  <- state.selectedOrderProductionOutputs.get
           enQueuedUi  <- mpbuilder.admin.views.OrderDetailView.render(state)
           enQueuedHtm <- renderHtml(enQueuedUi, i18n)
-          bgReport    <- rt.production.processQueued()
+          bgReport    <- CallContext.asSystem("test")(rt.production.processQueued())
           _           <- I18n.let(i18n.handle)(state.refreshOrderDetail(conf.order.id))
           outs1       <- state.selectedOrderProductionOutputs.get
           enUi        <- mpbuilder.admin.views.OrderDetailView.render(state)

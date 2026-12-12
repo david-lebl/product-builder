@@ -71,16 +71,18 @@ class NotificationRepositoryContractSpec extends Test[Any]:
         val email = emailNote("n-email", Some(order1), t0, Language.En)
         val sms   = smsNote("n-sms", Some(order1), t0.plusSeconds(1), Language.Cs)
         val wa    = whatsAppNote("n-wa", None, t0.plusSeconds(2), Language.Cs)
-        for
-          repo <- fresh
-          e1   <- repo.insertIfAbsent(email)
-          e2   <- repo.insertIfAbsent(email.copy(attempts = 3))
-          s1   <- repo.insertIfAbsent(sms)
-          w1   <- repo.insertIfAbsent(wa)
-          back <- repo.search(NotificationFilter())
-        yield
-          assert(e1 && !e2 && s1 && w1)
-          assert(back == List(wa, sms, email))
+        CallContext.asSystem("test") {
+          for
+            repo <- fresh
+            e1   <- repo.insertIfAbsent(email)
+            e2   <- repo.insertIfAbsent(email.copy(attempts = 3))
+            s1   <- repo.insertIfAbsent(sms)
+            w1   <- repo.insertIfAbsent(wa)
+            back <- repo.search(NotificationFilter())
+          yield
+            assert(e1 && !e2 && s1 && w1)
+            assert(back == List(wa, sms, email))
+        }
       }
 
       "delivery state transitions round-trip (Pending -> retry -> Sent / Failed)" in {
@@ -96,16 +98,18 @@ class NotificationRepositoryContractSpec extends Test[Any]:
           RetryPolicy.default,
           t0.plusSeconds(10)
         )
-        for
-          repo <- fresh
-          _    <- Kyo.foreachDiscard(List(a, b, c))(repo.insertIfAbsent(_).unit)
-          _    <- repo.update(aRetry)
-          midA <- repo.search(NotificationFilter(orderId = Some(order1)))
-          _    <- Kyo.foreachDiscard(List(aSent, bRetry, cFailed))(repo.update)
-          back <- repo.search(NotificationFilter())
-        yield
-          assert(midA == List(aRetry))
-          assert(back.sortBy(_.id.value) == List(aSent, bRetry, cFailed))
+        CallContext.asSystem("test") {
+          for
+            repo <- fresh
+            _    <- Kyo.foreachDiscard(List(a, b, c))(repo.insertIfAbsent(_).unit)
+            _    <- repo.update(aRetry)
+            midA <- repo.search(NotificationFilter(orderId = Some(order1)))
+            _    <- Kyo.foreachDiscard(List(aSent, bRetry, cFailed))(repo.update)
+            back <- repo.search(NotificationFilter())
+          yield
+            assert(midA == List(aRetry))
+            assert(back.sortBy(_.id.value) == List(aSent, bRetry, cFailed))
+        }
       }
 
       "due and search (orderId, channel, limit) agree with NotificationQueries" in {
@@ -137,27 +141,33 @@ class NotificationRepositoryContractSpec extends Test[Any]:
           NotificationFilter(orderId = Some(order1), channel = Some(NotificationChannel.WhatsApp)),
           NotificationFilter(limit = 2)
         )
-        for
-          repo <- fresh
-          _    <- Kyo.foreachDiscard(all)(n =>
-            repo
-              .insertIfAbsent(n.copy(status = DeliveryStatus.Pending, nextAttemptAt = Some(n.createdAt), sentAt = None))
-              .andThen(repo.update(n))
-          )
-          dues   <- Kyo.foreach(instants)(at => repo.due(at, 10))
-          dueTop <- repo.due(t0.plusSeconds(3600), 1)
-          found  <- Kyo.foreach(filters)(repo.search)
-        yield
-          assert(
-            dues.toList.map(_.map(_.id.value)) == instants.map(at =>
-              NotificationQueries.due(all, at, 10).map(_.id.value)
+        CallContext.asSystem("test") {
+          for
+            repo <- fresh
+            _    <- Kyo.foreachDiscard(all)(n =>
+              repo
+                .insertIfAbsent(
+                  n.copy(status = DeliveryStatus.Pending, nextAttemptAt = Some(n.createdAt), sentAt = None)
+                )
+                .andThen(repo.update(n))
             )
-          )
-          assert(dues(2).map(_.id.value) == List("p-old", "p-new"))
-          assert(dueTop.map(_.id.value) == List("p-old"))
-          assert(
-            found.toList.map(_.map(_.id.value)) == filters.map(f => NotificationQueries.search(all, f).map(_.id.value))
-          )
+            dues   <- Kyo.foreach(instants)(at => repo.due(at, 10))
+            dueTop <- repo.due(t0.plusSeconds(3600), 1)
+            found  <- Kyo.foreach(filters)(repo.search)
+          yield
+            assert(
+              dues.toList.map(_.map(_.id.value)) == instants.map(at =>
+                NotificationQueries.due(all, at, 10).map(_.id.value)
+              )
+            )
+            assert(dues(2).map(_.id.value) == List("p-old", "p-new"))
+            assert(dueTop.map(_.id.value) == List("p-old"))
+            assert(
+              found.toList.map(_.map(_.id.value)) == filters.map(f =>
+                NotificationQueries.search(all, f).map(_.id.value)
+              )
+            )
+        }
       }
     }
 

@@ -34,7 +34,7 @@ final class PostgresAdapters(db: Database) extends ContextAdapters:
 
   override def catalog: CatalogService < Async = CatalogDb.service(db)
 
-  override def pricing(bus: EventBus, capacity: => DynamicPricingContext < Async): PricingService < Async =
+  override def pricing(bus: EventBus, capacity: => AppIO[DynamicPricingContext]): PricingService < Async =
     PricingDb.service(db, bus, capacity)
 
   override def customers(bus: EventBus): CustomerService < Async = CustomersDb.service(db, bus)

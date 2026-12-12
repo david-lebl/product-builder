@@ -27,7 +27,7 @@ final class CustomerNotificationHandler(
     dispatch: DispatchMode
 ):
 
-  def handle(event: CustomerNotificationHandler.Consumed)(using Frame): Unit < Async =
+  def handle(event: CustomerNotificationHandler.Consumed)(using Frame): AppIO[Unit] =
     event match
       case e: OrderPlaced =>
         withOrder(e.orderId)(order =>
@@ -73,7 +73,7 @@ final class CustomerNotificationHandler(
   /** `key` identifies the triggering event within the order (kind of change + time), so the same event is enqueued
     * once while two different changes in the same millisecond (accept, then resume) stay distinct.
     */
-  private def notify(order: OrderView, key: String, content: NotificationContent)(using Frame): Unit < Async =
+  private def notify(order: OrderView, key: String, content: NotificationContent)(using Frame): AppIO[Unit] =
     val c   = order.customer
     val cmd = NotifyCmd(
       id = NotificationId.unsafe(s"order/${order.id.value}/$key/email"),
@@ -88,14 +88,14 @@ final class CustomerNotificationHandler(
         Log.warn(s"Customer notification ${cmd.id.value} failed to enqueue: $other")
     }
 
-  private def withOrder(orderId: OrderId)(f: OrderView => Unit < Async)(using Frame): Unit < Async =
+  private def withOrder(orderId: OrderId)(f: OrderView => AppIO[Unit])(using Frame): AppIO[Unit] =
     Abort.run[OrderError.OrderNotFound](orders.getOrder(orderId)).map {
       case Result.Success(order) => f(order)
       case other => Log.warn(s"Customer notification skipped, order ${orderId.value} unavailable: $other")
     }
 
   /** Artwork events only concern customers once the artwork belongs to an order (drafts have no recipient yet). */
-  private def onOrderLine(owner: ArtworkOwner)(f: (OrderView, OrderLine) => Unit < Async)(using Frame): Unit < Async =
+  private def onOrderLine(owner: ArtworkOwner)(f: (OrderView, OrderLine) => AppIO[Unit])(using Frame): AppIO[Unit] =
     owner match
       case ArtworkOwner.OrderLineRef(orderId, lineIndex) =>
         withOrder(orderId) { order =>
@@ -117,7 +117,7 @@ final class CustomerNotificationHandler(
     if line.product.components.size > 1 then s"$product – ${CustomerNotificationPolicy.componentName(key, lang(order))}"
     else product
 
-  private def orderReceived(order: OrderView)(using Frame): NotificationContent < Async =
+  private def orderReceived(order: OrderView)(using Frame): AppIO[NotificationContent] =
     val l = lang(order)
     for
       delivery <- deliveryInfo(order)
@@ -133,7 +133,7 @@ final class CustomerNotificationHandler(
       payment = payment
     )
 
-  private def paymentInfo(order: OrderView)(using Frame): PaymentInfo < Async =
+  private def paymentInfo(order: OrderView)(using Frame): AppIO[PaymentInfo] =
     order.payment.method match
       case PaymentMethod.Card             => PaymentInfo.Card
       case PaymentMethod.InvoiceOnAccount => PaymentInfo.OnAccount(None)
@@ -152,10 +152,10 @@ final class CustomerNotificationHandler(
           }
 
   private def lookupsFor(order: OrderView)(using Frame): Lookups = new Lookups:
-    def pickupPlace: Option[PickupPlace] < Async = CustomerNotificationHandler.this.pickupPlace(order)
-    def courierName: Option[String] < Async      = CustomerNotificationHandler.this.courierName(order)
+    def pickupPlace: AppIO[Option[PickupPlace]] = CustomerNotificationHandler.this.pickupPlace(order)
+    def courierName: AppIO[Option[String]]      = CustomerNotificationHandler.this.courierName(order)
 
-  private def deliveryInfo(order: OrderView)(using Frame): DeliveryInfo < Async =
+  private def deliveryInfo(order: OrderView)(using Frame): AppIO[DeliveryInfo] =
     order.delivery match
       case DeliverySelection.ShopPickup(locationId) =>
         pickupPlace(order).map(p => DeliveryInfo.Pickup(p.getOrElse(PickupPlace(locationId.value, ""))))
@@ -167,7 +167,7 @@ final class CustomerNotificationHandler(
           )
         )
 
-  private def pickupPlace(order: OrderView)(using Frame): Option[PickupPlace] < Async =
+  private def pickupPlace(order: OrderView)(using Frame): AppIO[Option[PickupPlace]] =
     order.delivery match
       case DeliverySelection.ShopPickup(locationId) =>
         val l = lang(order)
@@ -178,7 +178,7 @@ final class CustomerNotificationHandler(
         )
       case _: DeliverySelection.Courier => None
 
-  private def courierName(order: OrderView)(using Frame): Option[String] < Async =
+  private def courierName(order: OrderView)(using Frame): AppIO[Option[String]] =
     order.delivery match
       case DeliverySelection.Courier(serviceId, _, _, _) =>
         checkout.listAllCourierOptions.map(
@@ -208,14 +208,14 @@ object CustomerNotificationHandler:
 
 /** Order details a status notification may need, read only when that notification is actually sent. */
 trait Lookups:
-  def pickupPlace: Option[PickupPlace] < Async
-  def courierName: Option[String] < Async
+  def pickupPlace: AppIO[Option[PickupPlace]]
+  def courierName: AppIO[Option[String]]
 
 /** Which order status changes the customer hears about (see `docs/analysis/customer-notifications.md`). */
 object CustomerNotificationPolicy:
 
   /** Builds the notification for a status change; `None` when, given the order, it turns out not to need one. */
-  type Build = (OrderView, OrderRef, Lookups) => Option[NotificationContent] < Async
+  type Build = (OrderView, OrderRef, Lookups) => AppIO[Option[NotificationContent]]
 
   def forStatusChange(from: OrderStatus, to: OrderStatus): Option[Build] =
     def always(f: OrderRef => NotificationContent): Option[Build] = Some((_, ref, _) => Some(f(ref)))

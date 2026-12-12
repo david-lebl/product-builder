@@ -57,27 +57,29 @@ class EmailNotificationRendererSpec extends Test[Any]:
         s"Missing kinds: ${NotificationKind.values.toSet -- renderedKinds}"
       )
 
-      for results <- Effects.traverse(List(Language.En, Language.Cs)) { lang =>
-          val recipient = emailRecipient(lang)
-          Effects.traverse(allContents) { content =>
-            renderer.render(content, recipient).orPanic.map(msg => (lang, content.kind, msg))
+      CallContext.asSystem("test") {
+        for results <- Effects.traverse(List(Language.En, Language.Cs)) { lang =>
+            val recipient = emailRecipient(lang)
+            Effects.traverse(allContents) { content =>
+              renderer.render(content, recipient).orPanic.map(msg => (lang, content.kind, msg))
+            }
           }
-        }
-      yield
-        results.flatten.foreach { (lang, kind, msg) =>
-          msg match
-            case RenderedMessage.Email(subject, text, html) =>
-              assert(subject.trim.nonEmpty, s"$lang/$kind subject was empty")
-              val expectedToken = if kind == NotificationKind.LoginOtp then "482910" else "ORD-2026-0042"
-              assert(subject.contains(expectedToken), s"$lang/$kind subject missing $expectedToken: $subject")
-              assert(subject.endsWith("| PrintCraft Studio"), s"$lang/$kind subject missing shop name: $subject")
-              assert(text.trim.nonEmpty, s"$lang/$kind text was empty")
-              assert(html.trim.nonEmpty, s"$lang/$kind html was empty")
-              assert(html.contains(s"""<html lang="${lang.code}">"""), s"$lang/$kind html missing lang attribute")
-            case other =>
-              fail(s"Expected RenderedMessage.Email for $lang/$kind, got $other")
-        }
-        succeed
+        yield
+          results.flatten.foreach { (lang, kind, msg) =>
+            msg match
+              case RenderedMessage.Email(subject, text, html) =>
+                assert(subject.trim.nonEmpty, s"$lang/$kind subject was empty")
+                val expectedToken = if kind == NotificationKind.LoginOtp then "482910" else "ORD-2026-0042"
+                assert(subject.contains(expectedToken), s"$lang/$kind subject missing $expectedToken: $subject")
+                assert(subject.endsWith("| PrintCraft Studio"), s"$lang/$kind subject missing shop name: $subject")
+                assert(text.trim.nonEmpty, s"$lang/$kind text was empty")
+                assert(html.trim.nonEmpty, s"$lang/$kind html was empty")
+                assert(html.contains(s"""<html lang="${lang.code}">"""), s"$lang/$kind html missing lang attribute")
+              case other =>
+                fail(s"Expected RenderedMessage.Email for $lang/$kind, got $other")
+          }
+          succeed
+      }
     }
 
     "escapes HTML special characters in user-supplied strings" in {
@@ -141,8 +143,10 @@ class EmailNotificationRendererSpec extends Test[Any]:
 
     "fails with UnsupportedChannel for non-email recipients" in {
       val smsRecipient = Recipient("Bob", Language.Cs, RecipientAddress.Sms(NonEmptyString.unsafe("+420777123456")))
-      Abort
-        .run[NotificationError](renderer.render(NotificationContent.OrderAccepted(accountOrder), smsRecipient))
+      CallContext
+        .asSystem("test")(
+          Abort.run[NotificationError](renderer.render(NotificationContent.OrderAccepted(accountOrder), smsRecipient))
+        )
         .map { result =>
           assert(result == Result.fail(NotificationError.UnsupportedChannel(NotificationChannel.Sms)))
         }

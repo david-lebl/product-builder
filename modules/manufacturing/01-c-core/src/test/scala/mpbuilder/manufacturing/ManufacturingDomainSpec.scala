@@ -137,13 +137,13 @@ class ManufacturingDomainSpec extends Test[Any]:
       )
 
       val resources = new ShopResourceRepository:
-        override def findEmployee(id: EmployeeId): Option[Employee] < Async =
+        override def findEmployee(id: EmployeeId): AppIO[Option[Employee]] =
           Option.when(id == prepressEmp.id)(prepressEmp)
-        override def findMachine(id: MachineId): Option[Machine] < Async =
+        override def findMachine(id: MachineId): AppIO[Option[Machine]] =
           Option.when(id == onlineLfPrinter.id)(onlineLfPrinter)
-        override def listMachines: List[Machine] < Async =
+        override def listMachines: AppIO[List[Machine]] =
           List(onlineLfPrinter)
-        override def findSpeedPolicy(c: CategoryId, s: ManufacturingSpeed): Option[SpeedAvailabilityPolicy] < Async =
+        override def findSpeedPolicy(c: CategoryId, s: ManufacturingSpeed): AppIO[Option[SpeedAvailabilityPolicy]] =
           Option.when(c == catId && s == ManufacturingSpeed.Express)(expressPolicy)
 
       val makeService: ManufacturingService < Sync =
@@ -151,36 +151,38 @@ class ManufacturingDomainSpec extends Test[Any]:
           bus <- EventBus.init
           ref <- AtomicRef.init(Map.empty[JobId, ProductionJob])
           jobs = new ProductionJobRepository:
-            override def findById(id: JobId): Option[ProductionJob] < Async = ref.get.map(_.get(id))
-            override def listActive: List[ProductionJob] < Async            = ref.get.map(_.values.toList)
-            override def save(job: ProductionJob): Unit < Async             = ref.update(_ + (job.id -> job))
+            override def findById(id: JobId): AppIO[Option[ProductionJob]] = ref.get.map(_.get(id))
+            override def listActive: AppIO[List[ProductionJob]]            = ref.get.map(_.values.toList)
+            override def save(job: ProductionJob): AppIO[Unit]             = ref.update(_ + (job.id -> job))
         yield ManufacturingServiceLive.make(jobs, resources, bus)
 
-      for
-        svc       <- makeService
-        _         <- svc.createJob(JobId.unsafe("job-1"), NonEmptyChunk.single(rollupSpec))
-        cap       <- svc.currentCapacity
-        okExpress <- svc
-          .checkSpeedAvailability(catId, ManufacturingSpeed.Express, Quantity.unsafe(100), 2, Set.empty, Set.empty)
-          .either
-        tooMany <- svc
-          .checkSpeedAvailability(catId, ManufacturingSpeed.Express, Quantity.unsafe(500), 2, Set.empty, Set.empty)
-          .either
-        badFinish <- svc
-          .checkSpeedAvailability(
-            catId,
-            ManufacturingSpeed.Express,
-            Quantity.unsafe(100),
-            2,
-            Set.empty,
-            Set(FinishingOperation.EmbossingOrFoil)
-          )
-          .either
-      yield {
-        assert(cap.byStation.contains(StationType.LargeFormatPrinter))
-        assert(okExpress.isRight)
-        assert(tooMany.isLeft)
-        assert(badFinish.isLeft)
+      CallContext.asSystem("test") {
+        for
+          svc       <- makeService
+          _         <- svc.createJob(JobId.unsafe("job-1"), NonEmptyChunk.single(rollupSpec))
+          cap       <- svc.currentCapacity
+          okExpress <- svc
+            .checkSpeedAvailability(catId, ManufacturingSpeed.Express, Quantity.unsafe(100), 2, Set.empty, Set.empty)
+            .either
+          tooMany <- svc
+            .checkSpeedAvailability(catId, ManufacturingSpeed.Express, Quantity.unsafe(500), 2, Set.empty, Set.empty)
+            .either
+          badFinish <- svc
+            .checkSpeedAvailability(
+              catId,
+              ManufacturingSpeed.Express,
+              Quantity.unsafe(100),
+              2,
+              Set.empty,
+              Set(FinishingOperation.EmbossingOrFoil)
+            )
+            .either
+        yield {
+          assert(cap.byStation.contains(StationType.LargeFormatPrinter))
+          assert(okExpress.isRight)
+          assert(tooMany.isLeft)
+          assert(badFinish.isLeft)
+        }
       }
     }
   }

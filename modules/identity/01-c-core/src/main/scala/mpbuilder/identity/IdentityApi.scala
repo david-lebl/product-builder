@@ -167,26 +167,26 @@ final case class UserLoggedOut(
 
 trait IdentityService:
   /** Starts an anonymous session for a new storefront visitor (fresh [[GuestId]], guest TTL). */
-  def startGuestSession: AuthSession < Async
-  def registerPasswordCredential(cmd: RegisterPasswordCmd): Unit < (Async & Abort[IdentityError])
-  def loginWithPassword(email: EmailAddress, rawPassword: NonEmptyString): AuthSession < (Async & Abort[IdentityError])
+  def startGuestSession: AppIO[AuthSession]
+  def registerPasswordCredential(cmd: RegisterPasswordCmd): Unit < (App & Abort[IdentityError])
+  def loginWithPassword(email: EmailAddress, rawPassword: NonEmptyString): AuthSession < (App & Abort[IdentityError])
   def requestCustomerOtp(
       identifier: LoginIdentifier,
       language: Language = Language.En
-  ): OtpChallengeView < (Async & Abort[IdentityError])
-  def verifyOtp(challengeId: OtpChallengeId, code: OtpCode): AuthSession < (Async & Abort[IdentityError])
-  def validateSession(token: SessionToken): AuthSession < (Async & Abort[IdentityError])
-  def logout(token: SessionToken): Unit < Async
+  ): OtpChallengeView < (App & Abort[IdentityError])
+  def verifyOtp(challengeId: OtpChallengeId, code: OtpCode): AuthSession < (App & Abort[IdentityError])
+  def validateSession(token: SessionToken): AuthSession < (App & Abort[IdentityError])
+  def logout(token: SessionToken): AppIO[Unit]
 
   /** Deletes expired and revoked sessions (every guest visit leaves one); returns how many. Run periodically. */
-  def purgeEndedSessions: Int < Async
+  def purgeEndedSessions: AppIO[Int]
 
   // ── Staff directory management ─────────────────────────────────────────────
-  def listStaffMembers: List[StaffMemberView] < Async
-  def createStaffMember(cmd: CreateStaffCmd): StaffMemberView < (Async & Abort[IdentityError])
+  def listStaffMembers: AppIO[List[StaffMemberView]]
+  def createStaffMember(cmd: CreateStaffCmd): StaffMemberView < (App & Abort[IdentityError])
   def updateStaffRoles(
       employeeId: EmployeeId,
       roles: Set[EmployeeRole]
-  ): StaffMemberView < (Async & Abort[IdentityError])
-  def setStaffActive(employeeId: EmployeeId, isActive: Boolean): StaffMemberView < (Async & Abort[IdentityError])
-  def resetPassword(email: EmailAddress, newRawPassword: NonEmptyString): Unit < (Async & Abort[IdentityError])
+  ): StaffMemberView < (App & Abort[IdentityError])
+  def setStaffActive(employeeId: EmployeeId, isActive: Boolean): StaffMemberView < (App & Abort[IdentityError])
+  def resetPassword(email: EmailAddress, newRawPassword: NonEmptyString): Unit < (App & Abort[IdentityError])
