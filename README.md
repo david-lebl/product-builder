@@ -103,7 +103,9 @@ dedicated branches. Full comparisons, benchmarks and upstream library findings l
 
 A **cross-compiled modular monolith** (hexagonal / DDD): every bounded context compiles to both the
 JVM and Scala.js, so the browser demo runs the exact same domain, pricing, rules and checkout logic as
-the server.
+the server. See **[docs/architecture/overview.md](docs/architecture/overview.md)** for the full C4 & UML architecture overview (system context, hexagonal monolith internals, checkout & PDF sequences, and order lifecycle state machine).
+
+![Product Builder — C4 Container & Dual Deployment Modes](docs/architecture/img/arch-2-containers.png)
 
 ```
 platform/                        JVM infrastructure: kyo-sql pool, migrations, blob storage, mail, PDF engine
@@ -194,6 +196,7 @@ server environment variables, and demo logins.
 - **[docs/README.md](docs/README.md)**: documentation index (features, architecture, guides, archive)
 - **[alternatives/](alternatives/README.md)**: full-stack alternatives (`zio` = ZIO + Laminar, `cats` = cats-effect + Laminar), [benchmarks](alternatives/benchmarks.md) and [library findings](alternatives/findings/README.md)
 - **[PLAN.md](PLAN.md)**: forward-looking roadmap and future ideas
+- **[docs/architecture/overview.md](docs/architecture/overview.md)**: C4 & UML architecture overview (context, dual-mode containers, hexagonal internals, checkout & PDF sequences, order lifecycle)
 - **[docs/architecture/module-layout.md](docs/architecture/module-layout.md)**: `platform / modules / ui / apps` layering and dependency rules
 - **[docs/architecture/persistence-and-http-api.md](docs/architecture/persistence-and-http-api.md)**: persistence, HTTP API and blob storage design
 - **[modules/design/README.md](modules/design/README.md)**: Design Studio architecture, document model and manufacturing PDF pipeline
