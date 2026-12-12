@@ -198,7 +198,7 @@ the source stylesheets; CI fails the build if the committed file has drifted.
 
 ## 7. Deployment & previews
 
-Both `deploy-pages.yml` (on `main`) and `deploy-preview.yml` (per PR) build the **demo** widget
+Both `deploy-pages.yml` (on `main`) and `deploy-preview.yml` (per PR labelled `preview`) build the **demo** widget
 (`./scripts/dev.scala site`) alongside the demo SPA and publish it under a `calculator/` subdirectory — the two
 apps cannot share a directory because both emit `main.js`. The Docker web image carries the **production** widget
 at the same path (`./scripts/dev.scala site-prod`).

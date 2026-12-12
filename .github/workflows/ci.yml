@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read   # dorny/paths-filter lists a PR's changed files through the API
 
 # One run per PR / branch: a new push cancels the outdated run.
 concurrency:
@@ -16,11 +17,41 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Docs-only changes (Markdown, docs/, alternatives/, .claude/) skip the Scala jobs. The filtering happens
+  # here rather than with a workflow-level `paths-ignore`: a skipped job counts as passed for required status
+  # checks, whereas a workflow that never starts leaves a required check pending forever.
+  changes:
+    name: Detect code changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.code == 'true' }}
+    steps:
+      # Push events diff against the previous commit with git; PRs use the API (no checkout needed).
+      - uses: actions/checkout@v7
+        if: github.event_name == 'push'
+
+      - uses: dorny/paths-filter@v3
+        id: filter
+        if: github.event_name != 'workflow_dispatch'
+        with:
+          # `code` = at least one changed file matches none of the docs patterns.
+          predicate-quantifier: every
+          filters: |
+            code:
+              - '**'
+              - '!**/*.md'
+              - '!docs/**'
+              - '!alternatives/**'
+              - '!.claude/**'
+
   # Formatting check (scalafmt, configured in .scalafmt.conf).
   # REPORT-ONLY until the one-shot reformat of the code base lands
   # (see docs/analysis/ci-optimization-plan.md, section 2.1). Afterwards delete `continue-on-error`.
   format:
     name: Format (scalafmt)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     continue-on-error: true
     timeout-minutes: 15
@@ -39,6 +70,8 @@ jobs:
 
   build:
     name: Compile, test & link
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
