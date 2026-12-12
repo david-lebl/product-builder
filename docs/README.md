@@ -26,5 +26,5 @@ Top-level project docs:
 - **[README.md](../README.md)** — Project overview, live demo, screenshots & quickstart
 - **[HOW_TO_RUN.md](../HOW_TO_RUN.md)** — Running locally (`scripts/dev.scala`, manual `./mill` commands, env vars, demo logins)
 - **[PLAN.md](../PLAN.md)** — Forward-looking roadmap & future ideas
-- **[alternatives/](../alternatives/README.md)** — Same platform on alternative stacks (`zio-backend`, `cats-backend`, `laminar-ui`), benchmarks & library findings
+- **[alternatives/](../alternatives/README.md)** — Same platform on full alternative stacks (`zio` = ZIO + Laminar, `cats` = cats-effect + Laminar), benchmarks & library findings
 - **[AGENTS.md](../AGENTS.md)** (`CLAUDE.md`) — Build commands, conventions & key paths for contributors and AI assistants

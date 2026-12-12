@@ -1,16 +1,15 @@
 # Laminar Ecosystem Findings — Bugs, Gaps & Upstream Suggestions
 
-> Gathered while porting the whole frontend (8 UI libraries, about 35 k lines, 6 web bundles, the Design Studio
-> canvas) from Kyo UI to Laminar. The result lives on the `laminar-ui` branch (PR
-> [#310](https://github.com/david-lebl/product-builder/pull/310)); see
-> [ui/laminar-ui.md](../ui/laminar-ui.md). Counterpart of the Kyo UI entries
-> in [kyo-ecosystem-findings.md](kyo-ecosystem-findings.md) (#21, #23–#28). Purpose: material for upstream issues
-> and PRs to [raquo/Laminar](https://github.com/raquo/Laminar) / [raquo/Airstream](https://github.com/raquo/Airstream)
-> and the Scala.js test tooling.
+> Gathered while porting the whole frontend (8 UI libraries, ~35 k lines, 6 web bundles, the Design Studio canvas)
+> from Kyo UI to Laminar — first over the Kyo backend ([`laminar-ui`](../archive/laminar-on-kyo.md), PR #310), and
+> then native on both [**ZIO + Laminar**](../zio.md) (PR #322) and [**cats-effect + Laminar**](../cats.md) (PR #319).
+> Counterpart of the Kyo UI entries in [kyo-ecosystem-findings.md](kyo-ecosystem-findings.md) (#21, #23–#28). Purpose:
+> material for upstream issues and PRs to [raquo/Laminar](https://github.com/raquo/Laminar) /
+> [raquo/Airstream](https://github.com/raquo/Airstream) and the Scala.js test tooling.
 
-**Environment:** Laminar 17.2.1 (Airstream 17.2.1), scala-js-dom 2.8.0, Kyo 1.0.0-RC7 (`kyo-core` for the facade
-effects), Scala 3.9.0, Scala.js 1.22.0 (ES2015 target), Mill 1.1.3, scalajs-env-jsdom-nodejs 1.1.1, jsdom 26.1.0,
-Node 22, macOS arm64.
+**Environment:** Laminar 17.2.1 (Airstream 17.2.1), `scalajs-dom` 2.8.0/2.8.1, Scala 3.9.0, Scala.js 1.22.0/1.23.0
+(ES2015 target), Mill 1.1.3, `scalajs-env-jsdom-nodejs` 1.1.1, jsdom 26.1.0, Node 22/24, macOS arm64 — tested with
+Kyo 1.0.0-RC7 (`laminar-ui`), ZIO 2.1.27 (`zio`), and cats-effect 3.7.1 (`cats`).
 
 Tags as in the other findings documents: **Bug** (wrong behaviour), **Footgun** (correct by the rules but easy to
 get silently wrong), **Gap** (missing capability we worked around), **DX** (friction). "Verified" means reproduced in
@@ -24,8 +23,8 @@ isolation, caught by a failing test, or read in the library sources.
 | 2 | Airstream | **Footgun** | `Subscription.kill()` throws when the owner already killed the subscription | Medium |
 | 3 | Airstream | **Gap / DX** | Derived signals (`map`, `combineWith`) have no public `now()`; imperative code must observe them to read them | Medium |
 | 4 | Airstream | **Footgun** | A `Var.set` inside an observer runs in a later transaction, so `now()` right after it still returns the old value | Low |
-| 5 | Laminar | **DX** | `L.*` exports hundreds of short names that clash with domain identifiers and with `kyo.*` | Low |
-| 6 | Kyo ↔ Laminar | **Footgun** | A Kyo effect forked from a Laminar handler runs after the event, so controlled inputs lag and lose the caret | Medium |
+| 5 | Laminar | **DX** | `L.*` exports hundreds of short names that clash with domain identifiers, `kyo.*`, and `scala.concurrent.duration.span` | Low |
+| 6 | Effect runtimes ↔ Laminar | **Footgun** | Forking an async effect (Kyo / ZIO / cats-effect) from a Laminar handler runs after the event, so controlled inputs lag and lose the caret | Medium |
 | 7 | scalajs-env-jsdom-nodejs | **Gap** | The window is created with `resources: "usable"` and no option; jsdom fetches every `<img>` / `<iframe>` and a failed fetch aborts the run | Medium |
 | 8 | jsdom | **Gap** | No `URL.createObjectURL`: boot code that creates blob URLs crashes under jsdom | Low |
 | 9 | Mill | **DX** | Scala.js tests look up `node` in the Mill daemon's environment, not the invoking shell's | Low |
@@ -101,31 +100,38 @@ the kit's `state.Ref`, before it bit.
 ## 5. Laminar: `L.*` name clashes — **DX**
 
 `import com.raquo.laminar.api.L.*` brings in short names (`border`, `color`, `label`, `title`, `placeholder`,
-`section`, `name`, `min`, `max`, `Span`, `Signal`, …). They shadow or clash with domain parameters
-(`label: String`, `color: String`), with the theme's `Palette.border`, and with `kyo.Signal` / `kyo.Span`.
+`section`, `name`, `min`, `max`, `Span`, `Signal`, `span`, …). They shadow or clash with domain parameters
+(`label: String`, `color: String`), with the theme's `Palette.border`, with `kyo.Signal` / `kyo.Span`, and on `cats`
+with `scala.concurrent.duration.span` ([Typelevel #20](typelevel-ecosystem-findings.md)).
 **Workaround:** `Palette.border` was renamed `borderDefault`; files import Laminar as `L.{*, given}` and qualify the
-rare clashes (`L.label`, `L.title`); state files hide Kyo's `Signal`. Not an upstream issue, but worth knowing
-before a port.
+rare clashes (`L.label`, `L.title`); import `DurationInt` explicitly instead of `scala.concurrent.duration.*`. Not an
+upstream issue, but worth knowing before a port.
 
-## 6. Kyo ↔ Laminar: forking an effect from a handler makes controlled inputs lag — **Footgun** (by design of the bridge)
+## 6. Effect runtimes ↔ Laminar: forking an effect from a handler makes controlled inputs lag — **Footgun** (across all three runtimes)
 
-Laminar handlers run synchronously; a Kyo `Unit < Async` started from one (`Fiber.init`) runs after the handler
-has returned. For a controlled `<input>` (value bound to state, state set by `onInput`) the DOM briefly shows the
-old value, and when two keystrokes arrive before the fiber runs, the re-render drops the second one for a moment and
-moves the caret. Avoided while designing the kit's event bridge rather than fixed afterwards.
-**Workaround:** the kit's `Runner` picks by static type: `onClick.run(eff: A < Sync)` runs the effect inside the
-event (`Sync.Unsafe`), only `A < Async` is forked. Handlers therefore only set state, and loads observe that state
-(`Loaders`), the same rule as with Kyo UI.
-**Suggestion (Kyo):** a documented "run until the first async boundary, then fork" entry point for Scala.js
-callbacks.
+Laminar handlers run synchronously; an effect forked onto a fiber from `onInput` / `onClick` runs *after* the DOM event
+has returned. For a controlled `<input>` (value bound to state, state set by `onInput`), the DOM briefly shows the old
+value, and when two keystrokes arrive before the fiber runs, the re-render drops the second one for a moment and moves
+the caret. Every effect system hit this exact constraint:
+- **Kyo (`laminar-ui`)**: `Runner` picks by static type — `A < Sync` runs inside the event (`Sync.Unsafe`), only
+  `A < Async` is forked.
+- **ZIO (`zio`)**: `UiRuntime` runs synchronous state prefixes immediately inside the event and forks only async work
+  ([ZIO #21](zio-ecosystem-findings.md)).
+- **cats-effect (`cats`)**: `Run.handle` runs `io.syncStep(Int.MaxValue)` inside the event and forks only the remainder
+  from the first async boundary ([Typelevel #17](typelevel-ecosystem-findings.md)).
+
+In all three stacks, handlers only mutate UI state and background loads observe that state via `Loaders`.
+**Suggestion (effect libraries):** document "run synchronously until the first async boundary, then fork" as the
+standard pattern for Scala.js UI callbacks.
 
 ## 7. scalajs-env-jsdom-nodejs: `resources: "usable"` is hard-coded — **Gap** (verified in source)
 
 The env builds its `JSDOM` with `resources: "usable"` (needed to load the test bundle as a `file:` script) and has no
 option to change it. jsdom therefore fetches every http(s) `<img>` / `<iframe>` the views render (demo images, fake
-blob links), and a refused connection (`ECONNREFUSED`) aborts the whole test run.
-**Workaround:** `ui/jsdom-setup.js`, preloaded with `node --require`, patches jsdom's `ResourceLoader` to skip
-`http(s):` URLs.
+blob links, Design Studio iframe), and a refused connection (`ECONNREFUSED`) or failed navigation aborts the test run.
+**Workaround:** on `laminar-ui` and `cats`, `ui/jsdom-setup.js` (preloaded with `node --require`) patches jsdom's
+`ResourceLoader` to skip `http(s):` URLs; on `zio`, `Dom.offlineFrames` intercepts `<iframe src>` → `data-test-src`
+during tests so iframe assertions keep working without network errors.
 **Suggestion:** a `resources` / custom `ResourceLoader` option in `JSDOMNodeJSEnv.Config`.
 
 ## 8. jsdom: no `URL.createObjectURL` — **Gap**
