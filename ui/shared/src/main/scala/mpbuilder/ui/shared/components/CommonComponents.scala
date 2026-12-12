@@ -1,9 +1,9 @@
 package mpbuilder.ui.shared.components
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
-import kyo.UI.*
-import kyo.Style.*
+import com.raquo.laminar.api.L.{*, given}
+import zio.*
+import mpbuilder.ui.kit.reactive.*
+
 import mpbuilder.catalog.*
 import mpbuilder.customers.*
 import mpbuilder.ordering.*
@@ -265,27 +265,27 @@ object CommonComponents:
   def tierLabel(t: CustomerTier): String = t.toString
 
   /** Color-coded customer tier pill (Standard = Slate, Silver = Steel Blue, Gold = Warm Gold, Platinum = Royal Violet). */
-  def tierBadge(t: CustomerTier, compact: Boolean = false): UI =
+  def tierBadge(t: CustomerTier, compact: Boolean = false): Node =
     val (bgColor, fgColor, bdColor, icon) = t match
-      case CustomerTier.Standard => (surfaceAlt, inkSecondary, Palette.border, "")
+      case CustomerTier.Standard => (surfaceAlt, inkSecondary, Palette.edge, "")
       case CustomerTier.Silver   => (silverBg, silverInk, silverBorder, "◆ ")
       case CustomerTier.Gold     => (goldBg, goldInk, goldBorder, "★ ")
       case CustomerTier.Platinum => (platinumBg, platinumInk, platinumBorder, "✦ ")
-    val padV = if compact then 1.px else 3.px
-    val padH = if compact then 7.px else 9.px
-    val fSz  = if compact then 10.px else 12.px
-    span(s"$icon${tierLabel(t)}").style(
-      Style
-        .display(Display.inlineFlex)
-        .align(Alignment.center)
-        .padding(padV, padH)
-        .rounded(999.px)
-        .bg(bgColor)
-        .color(fgColor)
-        .border(1.px, bdColor)
-        .fontSize(fSz)
-        .fontWeight(FontWeight.w700)
-        .lineHeight(1.2)
+    val padV = if compact then "1px" else "3px"
+    val padH = if compact then "7px" else "9px"
+    val fSz  = if compact then "10px" else "12px"
+    span(
+      display         := "inline-flex",
+      alignItems      := "center",
+      padding         := s"${padV} ${padH}",
+      borderRadius    := "999px",
+      backgroundColor := bgColor,
+      color           := fgColor,
+      border          := s"1px solid ${bdColor}",
+      fontSize        := fSz,
+      fontWeight      := "700",
+      lineHeight      := "1.2",
+      s"$icon${tierLabel(t)}"
     )
 
   def priorityLabel(p: OrderPriority, lang: Language): String = (p, lang) match
@@ -296,7 +296,7 @@ object CommonComponents:
     case (OrderPriority.Economy, Language.Cs)  => "Ekonomická"
     case (OrderPriority.Economy, _)            => "Economy"
 
-  def priorityBadge(p: OrderPriority, lang: Language): UI =
+  def priorityBadge(p: OrderPriority, lang: Language): Node =
     val tone = p match
       case OrderPriority.Urgent   => BadgeTone.Rose
       case OrderPriority.Standard => BadgeTone.Brand
@@ -323,7 +323,7 @@ object CommonComponents:
     case (PaymentMethod.InvoiceOnAccount, Language.Cs) => "Faktura na účet"
     case (PaymentMethod.InvoiceOnAccount, _)           => "Invoice on account"
 
-  def paymentStatusBadge(s: PaymentStatus, lang: Language): UI =
+  def paymentStatusBadge(s: PaymentStatus, lang: Language): Node =
     val tone = s match
       case PaymentStatus.Confirmed  => BadgeTone.Emerald
       case PaymentStatus.Pending    => BadgeTone.Amber
@@ -348,7 +348,7 @@ object CommonComponents:
       case (ArtworkStatus.Rejected(_), Language.Cs)            => "Zamítnuto"
       case (ArtworkStatus.Rejected(_), _)                      => "Rejected"
 
-  def artworkStatusBadge(s: mpbuilder.artwork.ArtworkStatus, lang: Language): UI =
+  def artworkStatusBadge(s: mpbuilder.artwork.ArtworkStatus, lang: Language): Node =
     import mpbuilder.artwork.ArtworkStatus
     val tone = s match
       case ArtworkStatus.OperatorApproved(_, _) | ArtworkStatus.PreflightPassed => BadgeTone.Emerald
@@ -360,7 +360,7 @@ object CommonComponents:
   /** Visual 5-step customer-friendly order progress bar:
     *   0: Placed -> 1: Quality Check -> 2: In Production -> 3: Packaged -> 4: Delivery / Completed
     */
-  def orderProgressStepper(status: OrderStatus, lang: Language): UI =
+  def orderProgressStepper(status: OrderStatus, lang: Language): Node =
     val isCs  = lang == Language.Cs
     val steps = List(
       if isCs then "Objednáno" else "Placed",
@@ -381,22 +381,23 @@ object CommonComponents:
 
     val isFullyComplete = status == OrderStatus.Completed
 
-    div.style(stackSm.width(100.pct))(
+    div(
+      stackSm,
+      width := "100%",
       if isCancelled then
-        div.style(
-          Style
-            .padding(8.px, 12.px)
-            .rounded(10.px)
-            .bg(roseSoft)
-            .color(roseInk)
-            .border(1.px, roseBorder)
-            .fontSize(12.px)
-            .fontWeight(FontWeight.w600)
-        )(
+        div(
+          padding         := "8px 12px",
+          borderRadius    := "10px",
+          backgroundColor := roseSoft,
+          color           := roseInk,
+          border          := s"1px solid ${roseBorder}",
+          fontSize        := "12px",
+          fontWeight      := "600",
           s"✕ ${if isCs then "Objednávka zrušena" else "Order cancelled"}${noteOpt.map(r => s": $r").getOrElse("")}"
         )
       else
-        div.cssClass("mp-stepper")(
+        div(
+          cls := "mp-stepper",
           steps.zipWithIndex.map { case (lbl, idx) =>
             val done   = isFullyComplete || idx < activeStep
             val active = !isFullyComplete && idx == activeStep
@@ -409,9 +410,9 @@ object CommonComponents:
               if done then emerald
               else if active && isHold then amber
               else if active then brand
-              else borderStrong
+              else edgeStrong
             val dotColor =
-              if done || active then Color.white else inkMuted
+              if done || active then "white" else inkMuted
             val dotSymbol =
               if done then "✓"
               else if active && isHold then "!"
@@ -422,71 +423,66 @@ object CommonComponents:
               else if active then brand
               else inkMuted
 
-            div.cssClass("mp-stepper-step")(
-              div.style(
-                Style.row.align(Alignment.center).justify(Justification.center).width(100.pct)
-              )(
-                div.style(
-                  Style
-                    .flexGrow(1.0)
-                    .height(2.px)
-                    .bg(if idx == 0 then Color.transparent
-                    else if idx <= activeStep || isFullyComplete then emerald
-                    else Palette.border)
+            div(
+              cls := "mp-stepper-step",
+              div(
+                flexDirection.row,
+                alignItems     := "center",
+                justifyContent := "center",
+                width          := "100%",
+                div(
+                  flexGrow        := 1.0,
+                  height          := "2px",
+                  backgroundColor := (if idx == 0 then "transparent"
+                                      else if idx <= activeStep || isFullyComplete then emerald
+                                      else Palette.edge)
                 ),
-                div.style(
-                  Style.row
-                    .align(Alignment.center)
-                    .justify(Justification.center)
-                    .width(24.px)
-                    .height(24.px)
-                    .rounded(999.px)
-                    .bg(dotBg)
-                    .color(dotColor)
-                    .border(2.px, dotBorder)
-                    .fontSize(11.px)
-                    .fontWeight(FontWeight.w800)
-                    .flexShrink(0.0)
-                )(dotSymbol),
-                div.style(
-                  Style
-                    .flexGrow(1.0)
-                    .height(2.px)
-                    .bg(if idx == steps.size - 1 then Color.transparent
-                    else if idx < activeStep || isFullyComplete then emerald
-                    else Palette.border)
+                div(
+                  flexDirection.row,
+                  alignItems      := "center",
+                  justifyContent  := "center",
+                  width           := "24px",
+                  height          := "24px",
+                  borderRadius    := "999px",
+                  backgroundColor := dotBg,
+                  color           := dotColor,
+                  border          := s"2px solid ${dotBorder}",
+                  fontSize        := "11px",
+                  fontWeight      := "800",
+                  flexShrink      := 0.0,
+                  dotSymbol
+                ),
+                div(
+                  flexGrow        := 1.0,
+                  height          := "2px",
+                  backgroundColor := (if idx == steps.size - 1 then "transparent"
+                                      else if idx < activeStep || isFullyComplete then emerald
+                                      else Palette.edge)
                 )
               ),
-              span(lbl).style(
-                Style
-                  .fontSize(11.px)
-                  .fontWeight(if active || done then FontWeight.w700 else FontWeight.w500)
-                  .color(textColor)
-              )
+              span(fontSize := "11px", fontWeight := (if active || done then "700" else "500"), color := textColor, lbl)
             )
-          }*
+          }
         )
       ,
       if isHold then
-        div.style(
-          Style
-            .padding(6.px, 10.px)
-            .rounded(8.px)
-            .bg(amberSoft)
-            .color(amberInk)
-            .border(1.px, amberBorder)
-            .fontSize(12.px)
-            .fontWeight(FontWeight.w600)
-        )(
+        div(
+          padding         := "6px 10px",
+          borderRadius    := "8px",
+          backgroundColor := amberSoft,
+          color           := amberInk,
+          border          := s"1px solid ${amberBorder}",
+          fontSize        := "12px",
+          fontWeight      := "600",
           s"⏸ ${if isCs then "Pozastaveno" else "On hold"}${noteOpt.map(r => s": $r").getOrElse("")}"
         )
-      else UI.empty
+      else emptyNode
     )
 
   // ── Catalog Group Glyphs ───────────────────────────────────────────────────
 
   /** Accent (foreground) and soft (tint) colors per catalog group; theme-aware via CSS variables. */
-  def groupAccent(group: CatalogGroup): (Color, Color) = group match
+  def groupAccent(group: CatalogGroup): (String, String) = group match
     case CatalogGroup.Sheet       => (brand, brandSoft)
     case CatalogGroup.LargeFormat => (emerald, emeraldSoft)
     case CatalogGroup.Bound       => (violet, violetSoft)
@@ -501,19 +497,20 @@ object CommonComponents:
     case CatalogGroup.Promotional => Icons.Icon.Star
 
   /** Tinted rounded tile holding the group glyph (product lists, detail headers). */
-  def groupIcon(group: CatalogGroup, size: Int = 42): UI =
+  def groupIcon(group: CatalogGroup, size: Int = 42): Node =
     val (accent, soft) = groupAccent(group)
-    div.style(
-      Style.row
-        .align(Alignment.center)
-        .justify(Justification.center)
-        .width(size.px)
-        .height(size.px)
-        .rounded((size * 0.3).toInt.px)
-        .bg(soft)
-        .color(accent)
-        .flexShrink(0.0)
-    )(Icons(groupGlyph(group), (size * 0.5).toInt))
+    div(
+      flexDirection.row,
+      alignItems      := "center",
+      justifyContent  := "center",
+      width           := s"${size}px",
+      height          := s"${size}px",
+      borderRadius    := s"${(size * 0.3).toInt}px",
+      backgroundColor := soft,
+      color           := accent,
+      flexShrink      := 0.0,
+      Icons(groupGlyph(group), (size * 0.5).toInt)
+    )
 
   // ── Pluralization ──────────────────────────────────────────────────────────
 

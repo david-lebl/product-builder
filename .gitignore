@@ -79,3 +79,6 @@ apps/web/*/src/main/resources/main.js
 deploy/**/.env
 !.env.example
 !deploy/**/.env.example
+
+### Node (jsdom for the Scala.js UI tests) ###
+node_modules/

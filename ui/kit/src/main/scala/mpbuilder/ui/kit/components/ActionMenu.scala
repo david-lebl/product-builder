@@ -1,8 +1,9 @@
 package mpbuilder.ui.kit.components
 
-import kyo.*
-import kyo.UI.*
-import kyo.Style.*
+import com.raquo.laminar.api.L.{*, given}
+import zio.*
+import mpbuilder.ui.kit.reactive.*
+
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
 /** Reusable compact dropdown action menu ("Actions ▾") for collapsing secondary
@@ -15,68 +16,71 @@ object ActionMenu:
     case Default, Primary, Amber, Danger
 
   final case class Item(
-      label: UI,
-      onClick: () => Unit < Async,
+      label: Node,
+      onClick: () => UIO[Unit],
       tone: ItemTone = ItemTone.Default,
       dividerBefore: Boolean = false
   )
 
   /** Stateful handle tracking which menu key (if any) is currently open. */
-  final class Handle(val openKey: SignalRef[Option[String]]):
-    def toggle(key: String): Unit < Async =
+  final class Handle(val openKey: VarRef[Option[String]]):
+    def toggle(key: String): UIO[Unit] =
       openKey.updateAndGet(cur => if cur.contains(key) then None else Some(key)).unit
 
-    def close: Unit < Async =
+    def close: UIO[Unit] =
       openKey.set(None)
 
     def render(
         key: String,
-        buttonLabel: UI,
+        buttonLabel: Node,
         items: List[Item],
         buttonClass: String = "mp-btn mp-btn-secondary mp-btn-sm"
-    ): UI =
-      if items.isEmpty then UI.empty
+    ): Node =
+      if items.isEmpty then emptyNode
       else
-        openKey.render { activeKey =>
-          val isOpen = activeKey.contains(key)
-          div.cssClass("mp-action-menu-wrap")(
-            if isOpen then
-              div
-                .cssClass("mp-action-menu-backdrop")
-                .onClick(close)()
-            else UI.empty,
-            button
-              .cssClass(buttonClass)
-              .style(Style.whiteSpace(WhiteSpace.noWrap))
-              .onClick(toggle(key))(
+        div(
+          display.contents,
+          child <-- openKey.map({ activeKey =>
+            val isOpen = activeKey.contains(key)
+            div(
+              cls := "mp-action-menu-wrap",
+              if isOpen then div(cls := "mp-action-menu-backdrop", onClick.run(close))
+              else emptyNode,
+              button(
+                cls        := buttonClass,
+                whiteSpace := "nowrap",
+                onClick.run(toggle(key)),
                 buttonLabel,
-                span.style(Style.row.transition(TransitionProperty.all, 140, Easing.easeOut).opacity(0.75))(
+                span(
+                  flexDirection.row,
+                  transition := "all 140ms ease-out",
+                  opacity    := 0.75,
                   Icons(if isOpen then Icons.Icon.ChevronDown else Icons.Icon.ChevronDown, 14)
                 )
               ),
-            if isOpen then
-              div.cssClass("mp-action-menu-panel")(
-                UI.fragment(
+              if isOpen then
+                div(
+                  cls := "mp-action-menu-panel",
                   items.map { item =>
                     val toneCls = item.tone match
                       case ItemTone.Primary => "mp-action-menu-item mp-action-menu-item-primary"
                       case ItemTone.Amber   => "mp-action-menu-item mp-action-menu-item-amber"
                       case ItemTone.Danger  => "mp-action-menu-item mp-action-menu-item-danger"
                       case ItemTone.Default => "mp-action-menu-item"
-                    UI.fragment(
-                      if item.dividerBefore then div.cssClass("mp-action-menu-divider")()
-                      else UI.empty,
-                      button
-                        .cssClass(toneCls)
-                        .onClick(close.andThen(item.onClick()))(item.label)
+                    div(
+                      display.contents,
+                      if item.dividerBefore then div(cls := "mp-action-menu-divider")
+                      else emptyNode,
+                      button(cls := toneCls, onClick.run(close *> item.onClick()), item.label)
                     )
-                  }*
+                  }
                 )
-              )
-            else UI.empty
-          )
-        }
+              else emptyNode
+            )
+          })
+        )
 
   object Handle:
-    def make: Handle < Sync =
-      Signal.initRef[Option[String]](None).map(new Handle(_))
+    def apply(): Handle = new Handle(VarRef(None))
+
+    def make: UIO[Handle] = ZIO.succeed(apply())

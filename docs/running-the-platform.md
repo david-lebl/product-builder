@@ -76,7 +76,7 @@ any origin by default.
   `out/apps/web/backoffice/fastLinkJS.dest/main.js` and `apps/web/backoffice/src/main/resources/index.html`
   (the storefront's "Admin" link expects it at `admin/`).
 - **First paint:** every SPA `index.html` carries a static, theme-aware EN/CS boot splash inside `#app-root`
-  (Kyo UI's mount replaces it). If boot fails, `BrowserGlue.guardBoot` calls `window.__mpBootFailed()` and the
+  (Laminar's mount replaces it). If boot fails, `BrowserGlue.guardBoot` calls `window.__mpBootFailed()` and the
   splash shows a "could not be loaded — Reload" message; after 15 s it shows a slow-connection hint. Boot
   round-trips run concurrently (catalog ∥ listings ∥ session → cart; storefront ∥ backoffice state), and the
   unified demo SPA defers staff data until the first switch into `#/admin`. `./scripts/dev.scala frontend-api`

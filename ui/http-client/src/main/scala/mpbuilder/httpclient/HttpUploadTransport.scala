@@ -1,7 +1,6 @@
 package mpbuilder.httpclient
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
+import zio.*
 import mpbuilder.api.{BeginUploadRequest, UploadInstruction, UploadReceipt}
 import mpbuilder.api.ApiKernelCodecs.given
 import mpbuilder.artwork.*
@@ -9,7 +8,7 @@ import mpbuilder.identity.SessionToken
 import mpbuilder.json.JsonSupport
 import mpbuilder.shared.*
 import mpbuilder.shared.ByteSize
-import mpbuilder.ui.shared.files.*
+import mpbuilder.ui.files.*
 import com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec
 
 /** The [[UploadTransport]] of one BFF over HTTP. Announces the file (`POST {uploadsPath}` with the session token),
@@ -32,43 +31,40 @@ final class HttpUploadTransport[E](
     binary: BinaryUpload,
     slicer: FileSlicer,
     issueOf: E => UploadIssue
-)(using ConcreteTag[E])
-    extends UploadTransport:
+) extends UploadTransport:
 
   override def upload(
       token: SessionToken,
       purpose: UploadPurpose,
       file: BrowserPickedFile,
-      onProgress: TransferProgress => Unit < Sync
-  )(using Frame): UploadId < (Async & Abort[UploadIssue]) =
-    begin(token, purpose, file).map {
+      onProgress: TransferProgress => UIO[Unit]
+  ): IO[UploadIssue, UploadId] =
+    begin(token, purpose, file).flatMap {
       case parts: UploadInstruction.Parts   => sendParts(token, parts, file, onProgress)
       case single: UploadInstruction.Single => sendSingle(single, file, onProgress)
     }
 
-  private def begin(token: SessionToken, purpose: UploadPurpose, file: BrowserPickedFile)(using
-      Frame
-  ): UploadInstruction < (Async & Abort[UploadIssue]) =
+  private def begin(
+      token: SessionToken,
+      purpose: UploadPurpose,
+      file: BrowserPickedFile
+  ): IO[UploadIssue, UploadInstruction] =
     val request = BeginUploadRequest(purpose, file.uploadName, file.size)
-    Abort.run[E](ZIOs.get(api.call[UploadInstruction]("POST", uploadsPath, Some(token), api.json(request)))).map {
-      case Result.Success(instruction) => instruction
-      case Result.Failure(error)       => Abort.fail(issueOf(error))
-      case Result.Panic(e) => Log.warn(s"Announcing an upload failed: $e").andThen(Abort.fail(UploadIssue.Failed))
-    }
+    api.call[UploadInstruction]("POST", uploadsPath, Some(token), api.json(request)).mapError(issueOf)
 
   private def sendParts(
       token: SessionToken,
       instruction: UploadInstruction.Parts,
       file: BrowserPickedFile,
-      onProgress: TransferProgress => Unit < Sync
-  )(using Frame): UploadId < (Async & Abort[UploadIssue]) =
+      onProgress: TransferProgress => UIO[Unit]
+  ): IO[UploadIssue, UploadId] =
     val parts   = UploadParts(file.size, instruction.partSize)
     val url     = api.resolve(instruction.url)
     val headers = instruction.headers.toSeq ++ Option.when(api.isApiUrl(url))(api.bearer(token))
 
-    def send(remaining: List[(PartNumber, ByteSize)]): UploadId < (Async & Abort[UploadIssue]) =
+    def send(remaining: List[(PartNumber, ByteSize)]): IO[UploadIssue, UploadId] =
       remaining match
-        case Nil                  => Abort.fail(UploadIssue.Failed) // every part sent, yet the server never completed
+        case Nil                  => ZIO.fail(UploadIssue.Failed) // every part sent, yet the server never completed
         case (part, size) :: rest =>
           val offset = parts.offsetOf(part)
           for
@@ -82,7 +78,7 @@ final class HttpUploadTransport[E](
             )
             receipt <- receiptOf(resp)
             id      <- receipt match
-              case done: UploadReceipt.Complete => Kyo.lift(done.uploadId)
+              case done: UploadReceipt.Complete => ZIO.succeed(done.uploadId)
               case _: UploadReceipt.PartStored  => send(rest)
           yield id
 
@@ -91,9 +87,9 @@ final class HttpUploadTransport[E](
   private def sendSingle(
       instruction: UploadInstruction.Single,
       file: BrowserPickedFile,
-      onProgress: TransferProgress => Unit < Sync
-  )(using Frame): UploadId < (Async & Abort[UploadIssue]) =
-    if file.size.toBytes > Int.MaxValue then Abort.fail(UploadIssue.TransferUnsupported)
+      onProgress: TransferProgress => UIO[Unit]
+  ): IO[UploadIssue, UploadId] =
+    if file.size.toBytes > Int.MaxValue then ZIO.fail(UploadIssue.TransferUnsupported)
     else
       for
         bytes <- slicer.slice(file.source, 0L, file.size.toBytes.toInt)
@@ -104,7 +100,7 @@ final class HttpUploadTransport[E](
           bytes,
           sent => onProgress(progress(sent.min(file.size.toBytes), file.size))
         )
-        _ <- if resp.isSuccess then Kyo.unit else Abort.fail(UploadIssue.Failed)
+        _ <- ZIO.unless(resp.isSuccess)(ZIO.fail(UploadIssue.Failed))
       yield instruction.uploadId
 
   private def progress(sent: Long, total: ByteSize): TransferProgress =
@@ -115,24 +111,18 @@ final class HttpUploadTransport[E](
       method: String,
       url: String,
       headers: Seq[(String, String)],
-      body: Span[Byte],
-      onSent: Long => Unit < Sync
-  )(using
-      Frame
-  ): HttpTransport.Response < (Async & Abort[UploadIssue]) =
+      body: Chunk[Byte],
+      onSent: Long => UIO[Unit]
+  ): IO[UploadIssue, HttpTransport.Response] =
     def attempt = binary.send(method, url, headers, body, onSent)
-    Abort.run[BinaryUpload.NetworkFailure](attempt).map {
-      case Result.Success(resp)  => resp
-      case Result.Failure(first) =>
-        Log
-          .warn(s"$method $url failed (${first.detail}); retrying once")
-          .andThen(attempt.mapAbort(_ => UploadIssue.Failed))
-      case panic: Result.Panic => Abort.get(panic)
+    attempt.catchAll { first =>
+      ZIO.logWarning(s"$method $url failed (${first.detail}); retrying once") *>
+        attempt.mapError(_ => UploadIssue.Failed)
     }
 
-  private def receiptOf(resp: HttpTransport.Response)(using Frame): UploadReceipt < Abort[UploadIssue] =
-    if !resp.isSuccess then Abort.fail(api.errorOf(resp).fold(UploadIssue.Failed)(issueOf))
+  private def receiptOf(resp: HttpTransport.Response): IO[UploadIssue, UploadReceipt] =
+    if !resp.isSuccess then ZIO.fail(api.errorOf(resp).fold(UploadIssue.Failed)(issueOf))
     else
       JsonSupport.fromJson[UploadReceipt](resp.body) match
-        case Right(receipt) => receipt
-        case Left(_)        => Abort.fail(UploadIssue.Failed)
+        case Right(receipt) => ZIO.succeed(receipt)
+        case Left(_)        => ZIO.fail(UploadIssue.Failed)

@@ -46,6 +46,7 @@ Brief description of what was accomplished in this session.
 
 | Date | Title | PR | Type |
 |------|-------|----|------|
+| 2026-12-12 | [UI Rewritten to Laminar + ZIO (Kyo Removed Completely)](2026-12-12-ui-laminar-zio.md) | refactor/ui-laminar-zio-1 | refactoring |
 | 2026-12-10 | [JSON Encoded with jsoniter-scala](2026-12-10-json-to-jsoniter.md) | #307 | refactoring |
 | 2026-12-10 | [Backend Rewritten from Kyo to ZIO](2026-12-10-backend-to-zio.md) | #306 | refactoring |
 | 2026-12-10 | [Split BFF Contracts (`01-c-api`) from Implementations + `verifyDeps` Guard](2026-12-10-bff-api-split-dep-guard.md) | refactor/bff-api-split-dep-guard | refactoring |

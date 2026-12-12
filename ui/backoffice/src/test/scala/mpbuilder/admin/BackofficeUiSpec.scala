@@ -1,10 +1,14 @@
 package mpbuilder.admin
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
+import zio.*
+import mpbuilder.testkit.ZSpec
+import mpbuilder.ui.testkit.Dom
+import mpbuilder.ui.kit.reactive.*
+
 import mpbuilder.admin.i18n.AdminTranslations
 import mpbuilder.admin.state.{AdminRoute, BackofficeState, StaffArtworkSlot}
-import mpbuilder.ui.shared.files.{BrowserPickedFile, UploadIssue, UploadState}
+import mpbuilder.ui.files.{BrowserPickedFile, UploadIssue}
+import mpbuilder.ui.shared.files.UploadState
 import mpbuilder.admin.theme.AdminTheme
 import mpbuilder.backoffice.{BackofficeFacade, MarginSimulationCmd}
 import mpbuilder.customers.*
@@ -16,25 +20,19 @@ import mpbuilder.shared.*
 import mpbuilder.shared.ByteSize
 import mpbuilder.storefront.StorefrontFacade
 import mpbuilder.ui.kit.i18n.AppI18n
-import kyo.test.*
 
-class BackofficeUiSpec extends Test[Any]:
+object BackofficeUiSpec extends ZSpec:
 
   private def withSharedClients[A](
-      f: (StorefrontFacade, BackofficeFacade) => A < (Abort[Any] & Async & Scope)
-  ): A < (Abort[Any] & Async & Scope) =
-    ZIOs.get(SampleShowcaseRuntime.make()).map { rt =>
+      f: (StorefrontFacade, BackofficeFacade) => ZIO[Scope, Any, A]
+  ): ZIO[Scope, Any, A] =
+    SampleShowcaseRuntime.make().flatMap { rt =>
       f(rt.storefront, rt.backoffice)
     }
 
-  private def renderHtml(ui: UI, i18n: AppI18n[Language]): String < Async =
-    I18n.let(i18n.handle) {
-      UI.runRender(ui).take(1).run.map(_.headMaybe.getOrElse(""))
-    }
-
-  "Kyo UI Backoffice & Unified Demo Spec" - {
+  "Laminar UI Backoffice & Unified Demo Spec" - {
     "AdminTheme stylesheet emits responsive breakpoints and backoffice layout rules" in {
-      val css = AdminTheme.adminStylesheet.render
+      val css = AdminTheme.pageCss
       assert(css.contains("@media (max-width: 960px)"))
       assert(css.contains("@media (max-width: 640px)"))
       assert(css.contains(".mp-admin-shell"))
@@ -74,11 +72,11 @@ class BackofficeUiSpec extends Test[Any]:
       locally {
         for
           i18n    <- AdminTranslations.init(Language.En)
-          enDash  <- I18n.let(i18n.handle)(i18n.now("adm-dash-title"))
-          enBrand <- I18n.let(i18n.handle)(i18n.now("brand-name"))
+          enDash  <- i18n.now("adm-dash-title")
+          enBrand <- i18n.now("brand-name")
           _       <- i18n.setLanguage(Language.Cs)
-          csDash  <- I18n.let(i18n.handle)(i18n.now("adm-dash-title"))
-          csOrd   <- I18n.let(i18n.handle)(i18n.now("adm-nav-orders"))
+          csDash  <- i18n.now("adm-dash-title")
+          csOrd   <- i18n.now("adm-nav-orders")
         yield {
           assert(enBrand == "PrintCraft Studio")
           assert(enDash == "Operations Dashboard")
@@ -94,15 +92,15 @@ class BackofficeUiSpec extends Test[Any]:
         for
           i18n    <- AdminTranslations.init(Language.En)
           state   <- BackofficeState.init(boClient, i18n)(TestFiles.staff(boClient), TestFiles.links)
-          counter <- Signal.initRef(0)
-          ui      <- I18n.let(i18n.handle)(BackofficeApp.render(state, networkActivity = Some(counter)))
-          idle    <- renderHtml(ui, i18n)
+          counter <- VarRef.make(0)
+          ui      <- ZIO.succeed(BackofficeApp.render(state, networkActivity = Some(counter)))
+          idle    <- Dom.renderHtml(ui)
           _       <- counter.set(1)
-          busyEn  <- renderHtml(ui, i18n)
+          busyEn  <- Dom.renderHtml(ui)
           _       <- i18n.setLanguage(Language.Cs)
-          busyCs  <- renderHtml(ui, i18n)
+          busyCs  <- Dom.renderHtml(ui)
           _       <- counter.set(0)
-          done    <- renderHtml(ui, i18n)
+          done    <- Dom.renderHtml(ui)
         yield
           assert(!idle.contains("mp-net-bar"))
           assert(
@@ -118,21 +116,21 @@ class BackofficeUiSpec extends Test[Any]:
         for
           i18n      <- AdminTranslations.init(Language.En)
           state     <- BackofficeState.init(boClient, i18n)(TestFiles.staff(boClient), TestFiles.links)
-          ui        <- I18n.let(i18n.handle)(BackofficeApp.render(state))
-          loginHtml <- renderHtml(ui, i18n)
+          ui        <- ZIO.succeed(BackofficeApp.render(state))
+          loginHtml <- Dom.renderHtml(ui)
           // Log in as Prepress (read-only intake/management)
-          prepress  <- I18n.let(i18n.handle)(state.login("prepress@printshop.cz", "staff1234"))
-          _         <- I18n.let(i18n.handle)(state.navigate(AdminRoute.Orders))
-          queueHtml <- renderHtml(ui, i18n)
-          _         <- I18n.let(i18n.handle)(state.navigate(AdminRoute.OrderDetail(OrderId.unsafe("ord-seed-0902"))))
-          prepHtml  <- renderHtml(ui, i18n)
-          _         <- I18n.let(i18n.handle)(state.logout)
+          prepress  <- state.login("prepress@printshop.cz", "staff1234")
+          _         <- state.navigate(AdminRoute.Orders)
+          queueHtml <- Dom.renderHtml(ui)
+          _         <- state.navigate(AdminRoute.OrderDetail(OrderId.unsafe("ord-seed-0902")))
+          prepHtml  <- Dom.renderHtml(ui)
+          _         <- state.logout
           // Log in as Admin
-          admin      <- I18n.let(i18n.handle)(state.login("admin@printshop.cz", "staff1234"))
-          _          <- I18n.let(i18n.handle)(state.navigate(AdminRoute.Dashboard))
-          dashEnHtml <- renderHtml(ui, i18n)
-          _          <- I18n.let(i18n.handle)(state.setLanguage(Language.Cs))
-          dashCsHtml <- renderHtml(ui, i18n)
+          admin      <- state.login("admin@printshop.cz", "staff1234")
+          _          <- state.navigate(AdminRoute.Dashboard)
+          dashEnHtml <- Dom.renderHtml(ui)
+          _          <- state.setLanguage(Language.Cs)
+          dashCsHtml <- Dom.renderHtml(ui)
         yield {
           assert(loginHtml.contains("Staff Backoffice Sign In"))
           assert(loginHtml.contains("admin@printshop.cz"))
@@ -162,41 +160,39 @@ class BackofficeUiSpec extends Test[Any]:
         for
           i18n    <- AdminTranslations.init(Language.En)
           boState <- BackofficeState.init(boClient, i18n)(TestFiles.staff(boClient), TestFiles.links)
-          _       <- I18n.let(i18n.handle)(boState.login("admin@printshop.cz", "staff1234"))
-          boUi    <- I18n.let(i18n.handle)(BackofficeApp.render(boState))
+          _       <- boState.login("admin@printshop.cz", "staff1234")
+          boUi    <- ZIO.succeed(BackofficeApp.render(boState))
 
           // Catalog
-          _       <- I18n.let(i18n.handle)(boState.navigate(AdminRoute.Catalog))
-          catHtml <- renderHtml(boUi, i18n)
+          _       <- boState.navigate(AdminRoute.Catalog)
+          catHtml <- Dom.renderHtml(boUi)
 
           // Pricing & live Margin Simulator
-          _       <- I18n.let(i18n.handle)(boState.navigate(AdminRoute.Pricing))
-          priHtml <- renderHtml(boUi, i18n)
+          _       <- boState.navigate(AdminRoute.Pricing)
+          priHtml <- Dom.renderHtml(boUi)
           catOpt  <- boState.catalog.get
-          cat     <- Abort.get(catOpt.toRight("Expected catalog"))
+          cat     <- ZIO.fromEither(catOpt.toRight("Expected catalog"))
           firstCat = cat.categories
             .get(CategoryId.unsafe("cat-business-cards"))
             .getOrElse(cat.categories.values.find(_.presets.nonEmpty).get)
-          simRes <- I18n.let(i18n.handle)(
-            boState.simulateMargin(
-              MarginSimulationCmd(
-                categoryId = firstCat.id,
-                presetId = firstCat.presets.head.id,
-                quantity = Quantity.unsafe(500),
-                currency = Currency.CZK
-              )
+          simRes <- boState.simulateMargin(
+            MarginSimulationCmd(
+              categoryId = firstCat.id,
+              presetId = firstCat.presets.head.id,
+              quantity = Quantity.unsafe(500),
+              currency = Currency.CZK
             )
           )
 
           // Customers
-          _        <- I18n.let(i18n.handle)(boState.navigate(AdminRoute.Customers))
+          _        <- boState.navigate(AdminRoute.Customers)
           custs    <- boState.customers.get
-          _        <- I18n.let(i18n.handle)(boState.selectCustomer(custs.head.id))
-          custHtml <- renderHtml(boUi, i18n)
+          _        <- boState.selectCustomer(custs.head.id)
+          custHtml <- Dom.renderHtml(boUi)
 
           // Staff & Store Settings
-          _       <- I18n.let(i18n.handle)(boState.navigate(AdminRoute.StaffAndSettings))
-          setHtml <- renderHtml(boUi, i18n)
+          _       <- boState.navigate(AdminRoute.StaffAndSettings)
+          setHtml <- Dom.renderHtml(boUi)
         yield {
           assert(catHtml.contains("Catalog &amp; Capabilities Inspector"))
           assert(catHtml.contains("mp-tabs"))
@@ -223,22 +219,22 @@ class BackofficeUiSpec extends Test[Any]:
         for
           i18n    <- AdminTranslations.init(Language.En)
           boState <- BackofficeState.init(boClient, i18n)(TestFiles.staff(boClient), TestFiles.links)
-          _       <- I18n.let(i18n.handle)(boState.login("admin@printshop.cz", "staff1234"))
-          _       <- I18n.let(i18n.handle)(boState.navigate(AdminRoute.Pricing))
+          _       <- boState.login("admin@printshop.cz", "staff1234")
+          _       <- boState.navigate(AdminRoute.Pricing)
           catOpt  <- boState.catalog.get
-          cat     <- Abort.get(catOpt.toRight("Expected catalog"))
+          cat     <- ZIO.fromEither(catOpt.toRight("Expected catalog"))
           withPre = cat.categories.values.toList.filter(_.presets.nonEmpty).sortBy(_.id.value)
           // Pick a non-default category & its last preset, so a fallback to the first option would be visible.
           selCat = withPre.last
           selPre = selCat.presets.last
-          catRef   <- Signal.initRef(selCat.id.value)
-          preRef   <- Signal.initRef(selPre.id.value)
-          qtyRef   <- Signal.initRef("1200")
-          curRef   <- Signal.initRef[Currency](Currency.USD)
-          spdRef   <- Signal.initRef[ManufacturingSpeed](ManufacturingSpeed.Express)
-          tierRef  <- Signal.initRef("Gold")
-          promoRef <- Signal.initRef("")
-          resRef   <- Signal.initRef[Option[mpbuilder.backoffice.MarginSimulationResult]](None)
+          catRef   <- VarRef.make(selCat.id.value)
+          preRef   <- VarRef.make(selPre.id.value)
+          qtyRef   <- VarRef.make("1200")
+          curRef   <- VarRef.make[Currency](Currency.USD)
+          spdRef   <- VarRef.make[ManufacturingSpeed](ManufacturingSpeed.Express)
+          tierRef  <- VarRef.make("Gold")
+          promoRef <- VarRef.make("")
+          resRef   <- VarRef.make[Option[mpbuilder.backoffice.MarginSimulationResult]](None)
           ui = mpbuilder.admin.views.PricingManagerView.renderSimulator(
             boState,
             catOpt,
@@ -252,7 +248,7 @@ class BackofficeUiSpec extends Test[Any]:
             resRef,
             Language.En
           )
-          html <- renderHtml(ui, i18n)
+          html <- Dom.renderHtml(ui)
         yield {
           assert(withPre.size > 1)
           assert(html.contains(s"""value="${selCat.id.value}" selected"""))
@@ -262,7 +258,7 @@ class BackofficeUiSpec extends Test[Any]:
           assert(html.contains("""value="Express" selected"""))
           assert(html.contains("""value="Gold" selected"""))
           assert(!html.contains("""value="None" selected"""))
-          assert(html.contains("data-kyo-filter=\"digits\""))
+          assert(html.contains("inputmode=\"numeric\""))
           assert(!html.contains("type=\"number\""))
         }
       }
@@ -273,40 +269,38 @@ class BackofficeUiSpec extends Test[Any]:
         for
           i18n    <- AdminTranslations.init(Language.En)
           boState <- BackofficeState.init(boClient, i18n)(TestFiles.staff(boClient), TestFiles.links)
-          _       <- I18n.let(i18n.handle)(boState.login("admin@printshop.cz", "staff1234"))
-          boUi    <- I18n.let(i18n.handle)(BackofficeApp.render(boState))
+          _       <- boState.login("admin@printshop.cz", "staff1234")
+          boUi    <- ZIO.succeed(BackofficeApp.render(boState))
 
           // 1. Order Intake queue renders DataTable + split filter sections + Priority & Deadline
-          _          <- I18n.let(i18n.handle)(boState.navigate(AdminRoute.Orders))
-          ordersHtml <- renderHtml(boUi, i18n)
+          _          <- boState.navigate(AdminRoute.Orders)
+          ordersHtml <- Dom.renderHtml(boUi)
 
           // 2. Order Detail: decoupled payment toggle, line edit + plain-text spec note, artwork review
           ordId = OrderId.unsafe("ord-seed-0901")
-          _       <- I18n.let(i18n.handle)(boState.navigate(AdminRoute.OrderDetail(ordId)))
+          _       <- boState.navigate(AdminRoute.OrderDetail(ordId))
           ord1Opt <- boState.selectedOrder.get
-          ord1    <- Abort.get(ord1Opt.toRight("Expected seeded order ord-seed-0901"))
-          _ <- I18n.let(i18n.handle)(boState.markOrderPaymentStatus(ordId, PaymentStatus.Confirmed, "Wire settled"))
-          _ <- I18n.let(i18n.handle)(
-            boState.editOrderLine(
-              EditOrderLineCmd(
-                orderId = ordId,
-                lineId = ord1.lines.head.lineId,
-                speed = Some(ManufacturingSpeed.Express),
-                specNote = Some(Some("Pantone 286 C spot check"))
-              )
+          ord1    <- ZIO.fromEither(ord1Opt.toRight("Expected seeded order ord-seed-0901"))
+          _       <- boState.markOrderPaymentStatus(ordId, PaymentStatus.Confirmed, "Wire settled")
+          _       <- boState.editOrderLine(
+            EditOrderLineCmd(
+              orderId = ordId,
+              lineId = ord1.lines.head.lineId,
+              speed = Some(ManufacturingSpeed.Express),
+              specNote = Some(Some("Pantone 286 C spot check"))
             )
           )
           ord2Opt <- boState.selectedOrder.get
           arts    <- boState.selectedOrderArtwork.get
           _       <- arts.headOption match
-            case Some(a) => I18n.let(i18n.handle)(boState.requestArtworkChanges(ordId, a.id, "Increase to 300 DPI"))
-            case None    => Kyo.unit
-          detEnHtml <- renderHtml(boUi, i18n)
+            case Some(a) => boState.requestArtworkChanges(ordId, a.id, "Increase to 300 DPI")
+            case None    => ZIO.unit
+          detEnHtml <- Dom.renderHtml(boUi)
 
           // 3. Customers: multi-contact profile edit + Employee audit entry + Pricing deep-link
-          _       <- I18n.let(i18n.handle)(boState.navigate(AdminRoute.Customers))
+          _       <- boState.navigate(AdminRoute.Customers)
           custs   <- boState.customers.get
-          b2bCust <- Abort.get(
+          b2bCust <- ZIO.fromEither(
             custs
               .find(_.segment.isB2b)
               .toRight("Expected B2B customer")
@@ -317,37 +311,35 @@ class BackofficeUiSpec extends Test[Any]:
             email = EmailAddress.unsafe("klara@printshoppro.cz"),
             roleTitle = Some(NonEmptyString.unsafe("Production Coordinator"))
           )
-          _ <- I18n.let(i18n.handle)(
-            boState.updateCustomerProfile(
-              UpdateCustomerProfileCmd(
-                id = b2bCust.id,
-                company = b2bCust.company,
-                contact = b2bCust.contact,
-                billingAddress = b2bCust.billingAddress,
-                tags = b2bCust.tags,
-                additionalContacts = Some(b2bCust.additionalContacts :+ extraCp)
-              )
+          _ <- boState.updateCustomerProfile(
+            UpdateCustomerProfileCmd(
+              id = b2bCust.id,
+              company = b2bCust.company,
+              contact = b2bCust.contact,
+              billingAddress = b2bCust.billingAddress,
+              tags = b2bCust.tags,
+              additionalContacts = Some(b2bCust.additionalContacts :+ extraCp)
             )
           )
           custs2 <- boState.customers.get
           updatedB2b = custs2.find(_.id == b2bCust.id)
-          _        <- I18n.let(i18n.handle)(boState.openCustomerPricing(b2bCust.id))
+          _        <- boState.openCustomerPricing(b2bCust.id)
           focusTab <- boState.pricingFocusTab.get
           focusCid <- boState.pricingFocusCustomerId.get
-          agrHtml  <- renderHtml(boUi, i18n)
+          agrHtml  <- Dom.renderHtml(boUi)
 
           // 4. Switch to Promo Codes & Pricelists tabs + CS localization check
           _         <- boState.pricingFocusTab.set("promos")
-          promoHtml <- renderHtml(boUi, i18n)
+          promoHtml <- Dom.renderHtml(boUi)
           _         <- boState.pricingFocusTab.set("pricelists")
-          plHtml    <- renderHtml(boUi, i18n)
-          _         <- I18n.let(i18n.handle)(boState.setLanguage(Language.Cs))
-          plCsHtml  <- renderHtml(boUi, i18n)
+          plHtml    <- Dom.renderHtml(boUi)
+          _         <- boState.setLanguage(Language.Cs)
+          plCsHtml  <- Dom.renderHtml(boUi)
           // 5. Embedded OrderDetailView renders compact inner sub-tabs (mp-tabs-sm)
-          _          <- I18n.let(i18n.handle)(boState.setLanguage(Language.En))
-          _          <- I18n.let(i18n.handle)(boState.navigate(AdminRoute.OrderDetail(ordId)))
-          embOrdUi   <- I18n.let(i18n.handle)(mpbuilder.admin.views.OrderDetailView.render(boState, embedded = true))
-          embOrdHtml <- renderHtml(embOrdUi, i18n)
+          _          <- boState.setLanguage(Language.En)
+          _          <- boState.navigate(AdminRoute.OrderDetail(ordId))
+          embOrdUi   <- ZIO.succeed(mpbuilder.admin.views.OrderDetailView.render(boState, embedded = true))
+          embOrdHtml <- Dom.renderHtml(embOrdUi)
         yield {
           assert(ordersHtml.contains("mp-dt-root"))
           assert(ordersHtml.contains("mp-dt-table"))
@@ -413,13 +405,13 @@ class BackofficeUiSpec extends Test[Any]:
         for
           i18n <- AdminTranslations.init(Language.En)
           bo   <- BackofficeState.init(boClient, i18n, AdminRoute.Dashboard)(TestFiles.staff(boClient), TestFiles.links)
-          boUi <- I18n.let(i18n.handle)(BackofficeApp.render(bo, onBackToStorefront = None))
-          _    <- I18n.let(i18n.handle)(bo.login("admin@printshop.cz", "staff1234"))
+          boUi <- ZIO.succeed(BackofficeApp.render(bo, onBackToStorefront = None))
+          _    <- bo.login("admin@printshop.cz", "staff1234")
 
           // 1. Open seeded order ord-seed-0902 in OrderDetail -> verify thumbnail, preview, download, copy-link, rerun preflight, staff upload dropzone
           ord2Id = OrderId.unsafe("ord-seed-0902")
-          _     <- I18n.let(i18n.handle)(bo.navigate(AdminRoute.OrderDetail(ord2Id)))
-          odEn0 <- renderHtml(boUi, i18n)
+          _     <- bo.navigate(AdminRoute.OrderDetail(ord2Id))
+          odEn0 <- Dom.renderHtml(boUi)
           arts0 <- bo.selectedOrderArtwork.get
           art0 = arts0.head
 
@@ -439,23 +431,23 @@ class BackofficeUiSpec extends Test[Any]:
           arts1 <- bo.selectedOrderArtwork.get
           updated = arts1.find(_.id == art0.id).get
           _        <- bo.artworkPreview.open(updated, contextTitle = Some("Order #0902 · Main"))
-          prevHtml <- renderHtml(boUi, i18n)
+          prevHtml <- Dom.renderHtml(boUi)
           _        <- bo.artworkPreview.close
 
           // 3. Re-run preflight cleanly via state
-          _     <- I18n.let(i18n.handle)(bo.rerunArtworkPreflight(ord2Id, art0.id))
+          _     <- bo.rerunArtworkPreflight(ord2Id, art0.id)
           arts2 <- bo.selectedOrderArtwork.get
           rerun = arts2.find(_.id == art0.id).get
 
           // 4. Open Customers -> select Print Shop Pro -> verify CustomerDetail loads artworks with order link & createdAt
-          _      <- I18n.let(i18n.handle)(bo.navigate(AdminRoute.Customers))
-          _      <- I18n.let(i18n.handle)(bo.selectCustomer(SampleCustomers.printShopProId))
+          _      <- bo.navigate(AdminRoute.Customers)
+          _      <- bo.selectCustomer(SampleCustomers.printShopProId)
           selDet <- bo.selectedCustomer.get
-          custEn <- renderHtml(boUi, i18n)
-          _      <- I18n.let(i18n.handle)(bo.setLanguage(Language.Cs))
-          custCs <- renderHtml(boUi, i18n)
-          _      <- I18n.let(i18n.handle)(bo.navigate(AdminRoute.OrderDetail(ord2Id)))
-          odCs   <- renderHtml(boUi, i18n)
+          custEn <- Dom.renderHtml(boUi)
+          _      <- bo.setLanguage(Language.Cs)
+          custCs <- Dom.renderHtml(boUi)
+          _      <- bo.navigate(AdminRoute.OrderDetail(ord2Id))
+          odCs   <- Dom.renderHtml(boUi)
         yield {
           assert(odEn0.contains("mp-art-thumb"))
           assert(odEn0.contains("data-mp-download-url"))
@@ -490,7 +482,7 @@ class BackofficeUiSpec extends Test[Any]:
       withSharedClients { (_, boClient) =>
         for
           i18n      <- AdminTranslations.init(Language.En)
-          storedRef <- AtomicRef.init(Option.empty[SessionToken])
+          storedRef <- Ref.make(Option.empty[SessionToken])
           persist = (tok: Option[SessionToken]) => storedRef.set(tok)
 
           // 1. Login persists the staff session token
@@ -498,7 +490,7 @@ class BackofficeUiSpec extends Test[Any]:
             TestFiles.staff(boClient),
             TestFiles.links
           )
-          loginRes <- I18n.let(i18n.handle)(first.login("admin@printshop.cz", "staff1234"))
+          loginRes <- first.login("admin@printshop.cz", "staff1234")
           savedTok <- storedRef.get
 
           // 2. Reloading with the saved token resumes auth without logging in again and loads the route
@@ -523,11 +515,11 @@ class BackofficeUiSpec extends Test[Any]:
           )(TestFiles.staff(boClient), TestFiles.links)
           deferredA <- deferred.auth.get
           deferredO <- deferred.orders.get
-          _         <- I18n.let(i18n.handle)(deferred.navigate(AdminRoute.Orders, syncHash = false))
+          _         <- deferred.navigate(AdminRoute.Orders, syncHash = false)
           loadedO   <- deferred.orders.get
 
           // 3. Logout revokes the session and clears persisted token
-          _        <- I18n.let(i18n.handle)(reloaded.logout)
+          _        <- reloaded.logout
           afterOut <- storedRef.get
 
           // 4. Reloading with the revoked (or expired) token stays signed out and clears storage
@@ -542,9 +534,9 @@ class BackofficeUiSpec extends Test[Any]:
           cleared   <- storedRef.get
 
           // 5. Server-side session revocation during an active session signs out and clears storage
-          relogin   <- I18n.let(i18n.handle)(stale.login("admin@printshop.cz", "staff1234"))
+          relogin   <- stale.login("admin@printshop.cz", "staff1234")
           activeTok <- storedRef.get
-          _         <- activeTok.fold(Kyo.unit: Unit < Async)(tok => ZIOs.get(boClient.logoutStaff(tok)))
+          _         <- activeTok.fold(ZIO.unit: UIO[Unit])(tok => boClient.logoutStaff(tok))
           _         <- stale.refreshOrders
           revAuth   <- stale.auth.get
           revStored <- storedRef.get
@@ -565,7 +557,7 @@ class BackofficeUiSpec extends Test[Any]:
     }
 
     "Design Studio orders enqueue manufacturing PDFs in the background and support multi-RIP generation/download in EN & CS" in {
-      ZIOs.get(SampleShowcaseRuntime.make()).flatMap { rt =>
+      SampleShowcaseRuntime.make().flatMap { rt =>
         val sfClient = rt.storefront
         val boClient = rt.backoffice
         import mpbuilder.artwork.{ColorSpace, FileUpload, PartNumber, UploadPurpose}
@@ -647,42 +639,38 @@ class BackofficeUiSpec extends Test[Any]:
         )
 
         for
-          guest  <- ZIOs.get(sfClient.startSession)
-          _      <- ZIOs.get(sfClient.createDesign(guest.token, designId, "Studio Sticker", stickerDoc)).orPanic
-          ticket <- ZIOs.get(
-            sfClient
-              .beginUpload(
-                guest.token,
-                UploadPurpose.Original,
-                NonEmptyString.unsafe("preview.png"),
-                ByteSize.fromBytes(pngBytes.length.toLong)
+          guest <- sfClient.startSession
+          _     <- sfClient
+            .createDesign(guest.token, designId, "Studio Sticker", stickerDoc)
+            .orDieWith(e => new RuntimeException(e.message))
+          ticket <- sfClient
+            .beginUpload(
+              guest.token,
+              UploadPurpose.Original,
+              NonEmptyString.unsafe("preview.png"),
+              ByteSize.fromBytes(pngBytes.length.toLong)
+            )
+            .orDieWith(e => new RuntimeException(e.toString))
+          _ <- sfClient
+            .receiveUpload(guest.token, ticket.id, PartNumber.First, BlobStorage.streamOf(pngBytes))
+            .orDieWith(e => new RuntimeException(e.toString))
+          draftArt <- sfClient
+            .uploadDraftArtwork(
+              guest.token,
+              ComponentKey.Main,
+              Dimension2D(PositiveMm.unsafe(80), PositiveMm.unsafe(80)),
+              None,
+              ArtworkUploadPayload(
+                file = FileUpload(ticket.id, None),
+                resolutionDpi = 300,
+                bleedMm = 2,
+                colorSpace = ColorSpace.RGB,
+                pageCount = Some(1),
+                designId = Some(designId)
               )
-              .orDieWith(e => new RuntimeException(e.toString))
-          )
-          _ <- ZIOs.get(
-            sfClient
-              .receiveUpload(guest.token, ticket.id, PartNumber.First, BlobStorage.streamOf(pngBytes))
-              .orDieWith(e => new RuntimeException(e.toString))
-          )
-          draftArt <- ZIOs.get(
-            sfClient
-              .uploadDraftArtwork(
-                guest.token,
-                ComponentKey.Main,
-                Dimension2D(PositiveMm.unsafe(80), PositiveMm.unsafe(80)),
-                None,
-                ArtworkUploadPayload(
-                  file = FileUpload(ticket.id, None),
-                  resolutionDpi = 300,
-                  bleedMm = 2,
-                  colorSpace = ColorSpace.RGB,
-                  pageCount = Some(1),
-                  designId = Some(designId)
-                )
-              )
-              .orDieWith(e => new RuntimeException(e.toString))
-          )
-          cat <- ZIOs.get(sfClient.getCatalog)
+            )
+            .orDieWith(e => new RuntimeException(e.toString))
+          cat <- sfClient.getCatalog
           stkCat = cat.categories.values.find(_.id.value == "cat-stickers").get
           preset = stkCat.presets.head
           item   = QuickOrderItem(
@@ -700,65 +688,59 @@ class BackofficeUiSpec extends Test[Any]:
             artworkIds = Map(ComponentKey.Main -> draftArt.id),
             productionNote = None
           )
-          opts <- ZIOs
-            .get(sfClient.getCheckoutOptions(guest.token, CheckoutSource.QuickSingleLine(item), Currency.CZK))
-            .orPanic
+          opts <- sfClient.getCheckoutOptions(guest.token, CheckoutSource.QuickSingleLine(item), Currency.CZK)
           pickup = opts.deliveryOptions.find(_.isPickup).get.id
-          conf <- ZIOs.get(
-            sfClient
-              .submitCheckout(
-                guest.token,
-                SubmitCheckoutCmd(
-                  source = CheckoutSource.QuickSingleLine(item),
-                  customer = OrderCustomerSnapshot(
-                    customerId = None,
-                    segment = CustomerSegment.Individual,
-                    fullName = NonEmptyString.unsafe("Guest Designer"),
-                    email = EmailAddress.unsafe("guest@example.com")
-                  ),
-                  billingAddress = Address(
-                    NonEmptyString.unsafe("Main 1"),
-                    NonEmptyString.unsafe("Prague"),
-                    NonEmptyString.unsafe("11000"),
-                    NonEmptyString.unsafe("CZ")
-                  ),
-                  deliveryChoice = DeliveryOptionChoice.ShopPickup(pickup),
-                  paymentMethod = PaymentMethod.BankTransferQR
-                )
+          conf <- sfClient
+            .submitCheckout(
+              guest.token,
+              SubmitCheckoutCmd(
+                source = CheckoutSource.QuickSingleLine(item),
+                customer = OrderCustomerSnapshot(
+                  customerId = None,
+                  segment = CustomerSegment.Individual,
+                  fullName = NonEmptyString.unsafe("Guest Designer"),
+                  email = EmailAddress.unsafe("guest@example.com")
+                ),
+                billingAddress = Address(
+                  NonEmptyString.unsafe("Main 1"),
+                  NonEmptyString.unsafe("Prague"),
+                  NonEmptyString.unsafe("11000"),
+                  NonEmptyString.unsafe("CZ")
+                ),
+                deliveryChoice = DeliveryOptionChoice.ShopPickup(pickup),
+                paymentMethod = PaymentMethod.BankTransferQR
               )
-              .orDieWith(e => new RuntimeException(e.toString))
-          )
+            )
+            .orDieWith(e => new RuntimeException(e.toString))
 
           // Open in Backoffice UI: verify checkout enqueued RasterLink PDF (Queued + Refresh button),
           // run background worker -> Ready, then generate GoSign Split & download!
-          dlRef <- AtomicRef.init(List.empty[(String, String, Int)])
+          dlRef <- Ref.make(List.empty[(String, String, Int)])
           i18n  <- AdminTranslations.init(Language.En)
           state <- BackofficeState.init(
             boClient,
             i18n,
             onDownloadBytes = (name, ct, bytes) => dlRef.update((name, ct, bytes.length) :: _)
           )(TestFiles.staff(boClient), TestFiles.links)
-          _           <- I18n.let(i18n.handle)(state.login("admin@printshop.cz", "staff1234"))
-          _           <- I18n.let(i18n.handle)(state.navigate(AdminRoute.OrderDetail(conf.order.id), syncHash = false))
+          _           <- state.login("admin@printshop.cz", "staff1234")
+          _           <- state.navigate(AdminRoute.OrderDetail(conf.order.id), syncHash = false)
           snaps       <- state.selectedOrderSnapshots.get
           outsQueued  <- state.selectedOrderProductionOutputs.get
-          enQueuedUi  <- mpbuilder.admin.views.OrderDetailView.render(state)
-          enQueuedHtm <- renderHtml(enQueuedUi, i18n)
-          bgReport    <- ZIOs.get(rt.production.processQueued())
-          _           <- I18n.let(i18n.handle)(state.refreshOrderDetail(conf.order.id))
+          enQueuedUi  <- ZIO.succeed(mpbuilder.admin.views.OrderDetailView.render(state))
+          enQueuedHtm <- Dom.renderHtml(enQueuedUi)
+          bgReport    <- rt.production.processQueued()
+          _           <- state.refreshOrderDetail(conf.order.id)
           outs1       <- state.selectedOrderProductionOutputs.get
-          enUi        <- mpbuilder.admin.views.OrderDetailView.render(state)
-          enHtml      <- renderHtml(enUi, i18n)
-          _           <- I18n.let(i18n.handle)(
-            state.generateProductionPdf(conf.order.id, snaps.head.id, ProductionProfiles.SummaGoSignSplit.id)
-          )
+          enUi        <- ZIO.succeed(mpbuilder.admin.views.OrderDetailView.render(state))
+          enHtml      <- Dom.renderHtml(enUi)
+          _     <- state.generateProductionPdf(conf.order.id, snaps.head.id, ProductionProfiles.SummaGoSignSplit.id)
           outs2 <- state.selectedOrderProductionOutputs.get
           gsOut = outs2.find(_.profileId == ProductionProfiles.SummaGoSignSplit.id).get
-          _      <- I18n.let(i18n.handle)(state.downloadProductionPdf(gsOut.id, ProductionFileRole.Cut))
+          _      <- state.downloadProductionPdf(gsOut.id, ProductionFileRole.Cut)
           dls    <- dlRef.get
           _      <- state.setLanguage(Language.Cs)
-          csUi   <- mpbuilder.admin.views.OrderDetailView.render(state)
-          csHtml <- renderHtml(csUi, i18n)
+          csUi   <- ZIO.succeed(mpbuilder.admin.views.OrderDetailView.render(state))
+          csHtml <- Dom.renderHtml(csUi)
         yield {
           assert(snaps.size == 1 && outsQueued.size == 1 && outsQueued.head.status == ProductionOutputStatus.Queued)
           assert(enQueuedHtm.contains("Queued") && enQueuedHtm.contains("Refresh status") && !enQueuedHtm.contains("‹"))

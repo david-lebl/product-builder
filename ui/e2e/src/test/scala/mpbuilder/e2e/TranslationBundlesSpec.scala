@@ -1,19 +1,20 @@
 package mpbuilder.e2e
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
+import zio.*
+import mpbuilder.testkit.ZSpec
+import mpbuilder.ui.kit.i18n.Locale
+
 import mpbuilder.admin.i18n.AdminTranslations
 import mpbuilder.editor.i18n.EditorTranslations
 import mpbuilder.ui.calculator.i18n.CalculatorTranslations
 import mpbuilder.ui.configurator.i18n.ConfiguratorTranslations
 import mpbuilder.ui.shared.i18n.{Languages, SharedTranslations}
 import mpbuilder.ui.storefront.i18n.StorefrontTranslations
-import kyo.test.*
 
 /** Every UI library's Fluent bundle is complete in EN & CS, and every key has exactly one owner. */
-class TranslationBundlesSpec extends Test[Any]:
+object TranslationBundlesSpec extends ZSpec:
 
-  private val bundles: Seq[(String, Dict[Locale, String])] = Seq(
+  private val bundles: Seq[(String, Map[Locale, String])] = Seq(
     "shared"       -> SharedTranslations.bundles,
     "configurator" -> ConfiguratorTranslations.bundles,
     "storefront"   -> StorefrontTranslations.bundles,

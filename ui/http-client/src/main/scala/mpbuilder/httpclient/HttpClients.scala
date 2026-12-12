@@ -1,7 +1,5 @@
 package mpbuilder.httpclient
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
 import mpbuilder.api.BlobPaths
 import mpbuilder.backoffice.{BackofficeError, BackofficeFacade}
 import mpbuilder.backoffice.http.api.BackofficeApi
@@ -9,35 +7,27 @@ import mpbuilder.backoffice.http.api.BackofficeApiCodecs.given
 import mpbuilder.storefront.{StorefrontError, StorefrontFacade}
 import mpbuilder.storefront.http.api.StorefrontApi
 import mpbuilder.storefront.http.api.StorefrontApiCodecs.given
-import mpbuilder.ui.kit.components.NetworkActivity
-import mpbuilder.ui.shared.files.{BlobLinks, FileSlicer, UploadIssue, UploadTransport}
+import mpbuilder.ui.files.{BlobLinks, FileSlicer, UploadIssue, UploadTransport}
 
 /** Boot-time factory for the network-backed BFF facades ("Mode B").
   *
   * {{{
-  *   val sf = HttpClients.storefront("https://api.printcraft.studio")
-  *   StorefrontApp.render(state, networkActivity = Some(HttpClients.activity.inFlight))
+  *   val activity = NetworkActivity.unsafeMake()
+  *   val sf       = HttpClients.storefront("https://api.printcraft.studio",
+  *     HttpTransport.tracked(HttpTransport.default, activity.started, activity.finished))
   * }}}
   */
 object HttpClients:
 
-  /** Page-wide in-flight request counter shared by every client built with the default transport. */
-  val activity: NetworkActivity =
-    import AllowUnsafe.embrace.danger
-    NetworkActivity.unsafeInit()
-
-  /** The platform transport, counted in [[activity]]. */
-  def defaultTransport: HttpTransport = HttpTransport.tracked(HttpTransport.default, activity)
-
   /** Storefront over HTTP (OTP codes are delivered out-of-band, so there is no demo code lookup). */
-  def storefront(baseUrl: String, transport: HttpTransport = defaultTransport): StorefrontFacade =
+  def storefront(baseUrl: String, transport: HttpTransport = HttpTransport.default): StorefrontFacade =
     new HttpStorefrontFacade(transport, baseUrl)
 
   /** Backoffice over HTTP. */
-  def backoffice(baseUrl: String, transport: HttpTransport = defaultTransport): BackofficeFacade =
+  def backoffice(baseUrl: String, transport: HttpTransport = HttpTransport.default): BackofficeFacade =
     new HttpBackofficeFacade(transport, baseUrl)
 
-  /** Shopper uploads to the storefront BFF. Not counted in [[activity]] (uploads report their own progress). */
+  /** Shopper uploads to the storefront BFF. Never counted as network activity (uploads report their own progress). */
   def storefrontUploads(
       baseUrl: String,
       slicer: FileSlicer,
@@ -52,7 +42,7 @@ object HttpClients:
       UploadIssue.fromStorefront
     )
 
-  /** Staff uploads to the backoffice BFF. Not counted in [[activity]] (uploads report their own progress). */
+  /** Staff uploads to the backoffice BFF. Never counted as network activity (uploads report their own progress). */
   def backofficeUploads(
       baseUrl: String,
       slicer: FileSlicer,

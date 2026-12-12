@@ -1,7 +1,7 @@
 package mpbuilder.editor.i18n
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
+import zio.*
+import mpbuilder.ui.kit.i18n.Locale
 import mpbuilder.shared.Language
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.shared.i18n.Languages
@@ -9,10 +9,10 @@ import mpbuilder.ui.shared.i18n.Languages
 /** EN & CS Fluent bundles of the Visual Editor, composed with the shared bundle ([[Languages.init]]). */
 object EditorTranslations:
 
-  def init(initial: Language): AppI18n[Language] < Sync =
+  def init(initial: Language): UIO[AppI18n[Language]] =
     Languages.init(initial, bundles)
 
-  lazy val bundles: Dict[Locale, String] = Dict(Languages.enLocale -> editorEnFtl, Languages.csLocale -> editorCsFtl)
+  lazy val bundles: Map[Locale, String] = Map(Languages.enLocale -> editorEnFtl, Languages.csLocale -> editorCsFtl)
 
   val editorEnFtl: String =
     """# Visual Editor — shell

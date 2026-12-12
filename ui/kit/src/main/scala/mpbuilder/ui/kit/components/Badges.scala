@@ -1,8 +1,9 @@
 package mpbuilder.ui.kit.components
 
-import kyo.*
-import kyo.UI.*
-import kyo.Style.*
+import com.raquo.laminar.api.L.{*, given}
+import zio.*
+import mpbuilder.ui.kit.reactive.*
+
 import mpbuilder.ui.kit.theme.KitTheme.Palette
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
@@ -12,64 +13,63 @@ object Badges:
   enum BadgeTone:
     case Brand, Emerald, Amber, Rose, Neutral
 
-  def badge(text: String, tone: BadgeTone = BadgeTone.Neutral): UI =
+  def badge(text: String, tone: BadgeTone = BadgeTone.Neutral): Node =
     val (bgColor, fgColor, bdColor) = tone match
       case BadgeTone.Brand   => (brandSoft, brand, brandBorder)
       case BadgeTone.Emerald => (emeraldSoft, emeraldInk, emeraldBorder)
       case BadgeTone.Amber   => (amberSoft, amberInk, amberBorder)
       case BadgeTone.Rose    => (roseSoft, roseInk, roseBorder)
-      case BadgeTone.Neutral => (surfaceAlt, inkSecondary, Palette.border)
-    span(text).style(
-      Style
-        .display(Display.inlineFlex)
-        .align(Alignment.center)
-        .padding(3.px, 9.px)
-        .rounded(999.px)
-        .bg(bgColor)
-        .color(fgColor)
-        .border(1.px, bdColor)
-        .fontSize(12.px)
-        .fontWeight(FontWeight.w600)
-        .lineHeight(1.2)
+      case BadgeTone.Neutral => (surfaceAlt, inkSecondary, Palette.edge)
+    span(
+      display         := "inline-flex",
+      alignItems      := "center",
+      padding         := "3px 9px",
+      borderRadius    := "999px",
+      backgroundColor := bgColor,
+      color           := fgColor,
+      border          := s"1px solid ${bdColor}",
+      fontSize        := "12px",
+      fontWeight      := "600",
+      lineHeight      := "1.2",
+      text
     )
 
-  def reactiveBadge(text: Signal[String], tone: BadgeTone = BadgeTone.Neutral): UI =
+  def reactiveBadge(text: Signal[String], tone: BadgeTone = BadgeTone.Neutral): Node =
     val (bgColor, fgColor, bdColor) = tone match
       case BadgeTone.Brand   => (brandSoft, brand, brandBorder)
       case BadgeTone.Emerald => (emeraldSoft, emeraldInk, emeraldBorder)
       case BadgeTone.Amber   => (amberSoft, amberInk, amberBorder)
       case BadgeTone.Rose    => (roseSoft, roseInk, roseBorder)
-      case BadgeTone.Neutral => (surfaceAlt, inkSecondary, Palette.border)
-    span(text).style(
-      Style
-        .display(Display.inlineFlex)
-        .align(Alignment.center)
-        .padding(3.px, 9.px)
-        .rounded(999.px)
-        .bg(bgColor)
-        .color(fgColor)
-        .border(1.px, bdColor)
-        .fontSize(12.px)
-        .fontWeight(FontWeight.w600)
-        .lineHeight(1.2)
+      case BadgeTone.Neutral => (surfaceAlt, inkSecondary, Palette.edge)
+    span(
+      display         := "inline-flex",
+      alignItems      := "center",
+      padding         := "3px 9px",
+      borderRadius    := "999px",
+      backgroundColor := bgColor,
+      color           := fgColor,
+      border          := s"1px solid ${bdColor}",
+      fontSize        := "12px",
+      fontWeight      := "600",
+      lineHeight      := "1.2",
+      child.text <-- text
     )
 
-  def alertBanner(tone: BadgeTone, title: UI, lines: List[String]): UI =
+  def alertBanner(tone: BadgeTone, title: Node, lines: List[String]): Node =
     val (bgColor, fgColor, bdColor) = tone match
       case BadgeTone.Rose    => (roseSoft, roseInk, roseBorder)
       case BadgeTone.Amber   => (amberSoft, amberInk, amberBorder)
       case BadgeTone.Emerald => (emeraldSoft, emeraldInk, emeraldBorder)
       case _                 => (brandSoft, brandDark, brandBorder)
-    div.style(
-      Style.column
-        .gap(6.px)
-        .padding(12.px, 14.px)
-        .rounded(12.px)
-        .bg(bgColor)
-        .color(fgColor)
-        .border(1.px, bdColor)
-        .fontSize(13.px)
-    )(
-      div.style(Style.fontWeight(FontWeight.w700))(title),
-      UI.fragment(lines.map(msg => div.style(Style.lineHeight(1.4))(s"• $msg"))*)
+    div(
+      flexDirection.column,
+      gap             := "6px",
+      padding         := "12px 14px",
+      borderRadius    := "12px",
+      backgroundColor := bgColor,
+      color           := fgColor,
+      border          := s"1px solid ${bdColor}",
+      fontSize        := "13px",
+      div(fontWeight := "700", title),
+      lines.map(msg => div(lineHeight := "1.4", s"• $msg"))
     )

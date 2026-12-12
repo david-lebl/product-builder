@@ -1,9 +1,9 @@
 package mpbuilder.admin.views
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
-import kyo.UI.*
-import kyo.Style.*
+import com.raquo.laminar.api.L.{*, given}
+import zio.*
+import mpbuilder.ui.kit.reactive.*
+
 import mpbuilder.admin.state.BackofficeState
 import mpbuilder.identity.{CreateStaffCmd, EmployeeRole}
 import mpbuilder.ordering.{BankAccountConfig, CourierServiceOption, DeliveryOptionId, ShopPickupLocation}
@@ -20,40 +20,36 @@ object StaffSettingsView:
   private enum Tab:
     case Staff, Delivery, Bank
 
-  def render(state: BackofficeState): UI < Sync =
-    for
-      tabRef <- Signal.initRef[Tab](Tab.Staff)
-      // New staff refs
-      stNameRef  <- Signal.initRef("")
-      stEmailRef <- Signal.initRef("")
-      stPassRef  <- Signal.initRef("staff1234")
-      stRoleRef  <- Signal.initRef[EmployeeRole](EmployeeRole.Operator)
-      // Pickup location refs
-      pkIdRef     <- Signal.initRef("")
-      pkNameEnRef <- Signal.initRef("")
-      pkNameCsRef <- Signal.initRef("")
-      pkAddrRef   <- Signal.initRef("")
-      // Courier refs
-      crIdRef     <- Signal.initRef("")
-      crNameEnRef <- Signal.initRef("")
-      crNameCsRef <- Signal.initRef("")
-      crCurRef    <- Signal.initRef[Currency](Currency.CZK)
-      crFeeRef    <- Signal.initRef("149")
-      crFreeRef   <- Signal.initRef("2500")
-      // Bank account refs
-      bkCurRef    <- Signal.initRef[Currency](Currency.CZK)
-      bkIbanRef   <- Signal.initRef("")
-      bkBicRef    <- Signal.initRef("")
-      bkHolderRef <- Signal.initRef("")
-    yield
-      val combined =
-        tabRef
-          .combineLatest(state.staffMembers)
-          .combineLatest(state.deliverySettings)
-          .combineLatest(state.auth)
-          .combineLatest(state.i18n.language)
+  def render(state: BackofficeState): Node = {
+    val tabRef      = VarRef[Tab](Tab.Staff)
+    val stNameRef   = VarRef("")
+    val stEmailRef  = VarRef("")
+    val stPassRef   = VarRef("staff1234")
+    val stRoleRef   = VarRef[EmployeeRole](EmployeeRole.Operator)
+    val pkIdRef     = VarRef("")
+    val pkNameEnRef = VarRef("")
+    val pkNameCsRef = VarRef("")
+    val pkAddrRef   = VarRef("")
+    val crIdRef     = VarRef("")
+    val crNameEnRef = VarRef("")
+    val crNameCsRef = VarRef("")
+    val crCurRef    = VarRef[Currency](Currency.CZK)
+    val crFeeRef    = VarRef("149")
+    val crFreeRef   = VarRef("2500")
+    val bkCurRef    = VarRef[Currency](Currency.CZK)
+    val bkIbanRef   = VarRef("")
+    val bkBicRef    = VarRef("")
+    val bkHolderRef = VarRef("")
+    val combined    =
+      tabRef
+        .combineLatest(state.staffMembers)
+        .combineLatest(state.deliverySettings)
+        .combineLatest(state.auth)
+        .combineLatest(state.i18n.language)
 
-      combined.render { case ((((activeTab, staffList), delivOpt), authOpt), lang) =>
+    div(
+      display.contents,
+      child <-- combined.map({ case ((((activeTab, staffList), delivOpt), authOpt), lang) =>
         val isCs      = lang == Language.Cs
         val canManage = state.canManage(authOpt)
         val isAdmin   = state.isAdmin(authOpt)
@@ -72,11 +68,19 @@ object StaffSettingsView:
           )
         )
 
-        div.style(stackMd.width(100.pct))(
-          div.style(stackXs)(
-            h1(state.i18n.t("adm-set-title"))
-              .style(Style.margin(0.px).fontSize(24.px).fontWeight(FontWeight.w800).color(ink)),
-            p(state.i18n.t("adm-set-subtitle")).style(mutedText.margin(0.px))
+        div(
+          stackMd,
+          width := "100%",
+          div(
+            stackXs,
+            h1(
+              margin     := "0",
+              fontSize   := "24px",
+              fontWeight := "800",
+              color      := ink,
+              child.text <-- state.i18n.t("adm-set-title")
+            ),
+            p(mutedText, margin := "0", child.text <-- state.i18n.t("adm-set-subtitle"))
           ),
 
           TabBar.render[Tab](
@@ -87,7 +91,8 @@ object StaffSettingsView:
 
           activeTab match
             case Tab.Staff =>
-              div.style(stackMd)(
+              div(
+                stackMd,
                 if !isAdmin then
                   alertBanner(
                     BadgeTone.Amber,
@@ -96,48 +101,65 @@ object StaffSettingsView:
                     else "Staff creation and role management require the Admin role.")
                   )
                 else
-                  div.cssClass("mp-card")(
-                    h2(state.i18n.t("adm-set-staff-add")).style(sectionTitle.margin(0.px)),
-                    div.cssClass("mp-field-row")(
-                      div.cssClass("mp-field")(
-                        label("Display Name").style(labelStyle),
-                        input
-                          .cssClass("mp-input")
-                          .placeholder("Lukáš Novotný")
-                          .value(stNameRef)
-                          .onInput(v => stNameRef.set(v))
+                  div(
+                    cls := "mp-card",
+                    h2(sectionTitle, margin := "0", child.text <-- state.i18n.t("adm-set-staff-add")),
+                    div(
+                      cls := "mp-field-row",
+                      div(
+                        cls := "mp-field",
+                        label(labelStyle, "Display Name"),
+                        input(
+                          cls         := "mp-input",
+                          placeholder := "Lukáš Novotný",
+                          value <-- stNameRef.signal,
+                          onInput.mapToValue --> stNameRef.writer,
+                          onInput.mapToValue.runWith(v => stNameRef.set(v))
+                        )
                       ),
-                      div.cssClass("mp-field")(
-                        label("Work Email").style(labelStyle),
-                        emailInput
-                          .cssClass("mp-input")
-                          .placeholder("lukas@printshop.cz")
-                          .value(stEmailRef)
-                          .onInput(v => stEmailRef.set(v))
+                      div(
+                        cls := "mp-field",
+                        label(labelStyle, "Work Email"),
+                        input(
+                          typ         := "email",
+                          cls         := "mp-input",
+                          placeholder := "lukas@printshop.cz",
+                          value <-- stEmailRef.signal,
+                          onInput.mapToValue --> stEmailRef.writer,
+                          onInput.mapToValue.runWith(v => stEmailRef.set(v))
+                        )
                       ),
-                      div.cssClass("mp-field")(
-                        label("Initial Password").style(labelStyle),
-                        input.cssClass("mp-input").value(stPassRef).onInput(v => stPassRef.set(v))
+                      div(
+                        cls := "mp-field",
+                        label(labelStyle, "Initial Password"),
+                        input(
+                          cls := "mp-input",
+                          value <-- stPassRef.signal,
+                          onInput.mapToValue --> stPassRef.writer,
+                          onInput.mapToValue.runWith(v => stPassRef.set(v))
+                        )
                       ),
-                      div.cssClass("mp-field")(
-                        label("Primary Role").style(labelStyle),
-                        stRoleRef.render { r =>
-                          select
-                            .cssClass("mp-input")
-                            .value(r.toString)
-                            .onChange(v =>
-                              EmployeeRole.values.find(_.toString == v).map(stRoleRef.set).getOrElse(Kyo.unit)
-                            )(
-                              EmployeeRole.values.toList
-                                .map(x => option.value(x.toString).selected(x == r)(x.toString))*
-                            )
-                        }
+                      div(
+                        cls := "mp-field",
+                        label(labelStyle, "Primary Role"),
+                        child <-- stRoleRef.map({ r =>
+                          select(
+                            cls   := "mp-input",
+                            value := r.toString,
+                            onChange.mapToValue.runWith(v =>
+                              EmployeeRole.values.find(_.toString == v).map(stRoleRef.set).getOrElse(ZIO.unit)
+                            ),
+                            EmployeeRole.values.toList
+                              .map(x => option(value := x.toString, selected := (x == r), x.toString))
+                          )
+                        })
                       )
                     ),
-                    div.style(rowSm)(
-                      button
-                        .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-                        .onClick {
+                    div(
+                      rowSm,
+                      button(
+                        cls := "mp-btn mp-btn-primary mp-btn-sm",
+                        onClick.run({
                           for
                             name <- stNameRef.get.map(_.trim)
                             em   <- stEmailRef.get.map(_.trim)
@@ -153,93 +175,112 @@ object StaffSettingsView:
                               case (_, _, Left(e)) => state.errorBanner.set(Some(e.mkString(", ")))
                               case (Right(email), Right(dn), Right(pass)) =>
                                 val empId = EmployeeId.unsafe(s"emp-${em.takeWhile(_ != '@').toLowerCase}")
-                                state
-                                  .createStaffMember(CreateStaffCmd(empId, dn, email, Set(role), pass))
-                                  .andThen(stNameRef.set(""))
-                                  .andThen(stEmailRef.set(""))
+                                (state
+                                  .createStaffMember(CreateStaffCmd(empId, dn, email, Set(role), pass)) *> stNameRef
+                                  .set("")) *> stEmailRef.set("")
                           yield ()
-                        }(state.i18n.t("adm-set-staff-add"))
+                        }),
+                        child.text <-- state.i18n.t("adm-set-staff-add")
+                      )
                     )
                   )
                 ,
 
-                div.cssClass("mp-card")(
+                div(
+                  cls := "mp-card",
                   if staffList.isEmpty then
-                    span(if lang == Language.Cs then "Seznam zaměstnanců je dostupný pro role Manager a Admin."
-                    else "Staff directory is visible to Manager and Admin roles.").style(mutedText)
+                    span(
+                      mutedText,
+                      if lang == Language.Cs then "Seznam zaměstnanců je dostupný pro role Manager a Admin."
+                      else "Staff directory is visible to Manager and Admin roles."
+                    )
                   else
-                    div.style(stackSm)(
+                    div(
+                      stackSm,
                       staffList.sortBy(_.employeeId.value).map { emp =>
-                        div.style(
-                          rowBetween
-                            .flexWrap(FlexWrap.wrap)
-                            .padding(12.px)
-                            .rounded(10.px)
-                            .bg(surfaceAlt)
-                            .border(1.px, Palette.border)
-                        )(
-                          div.style(stackXs)(
-                            div.style(rowSm.flexWrap(FlexWrap.wrap))(
-                              span(emp.displayName.value).style(Style.fontWeight(FontWeight.w700).color(ink)),
+                        div(
+                          rowBetween,
+                          flexWrap        := "wrap",
+                          padding         := "12px",
+                          borderRadius    := "10px",
+                          backgroundColor := surfaceAlt,
+                          border          := s"1px solid ${Palette.edge}",
+                          div(
+                            stackXs,
+                            div(
+                              rowSm,
+                              flexWrap := "wrap",
+                              span(fontWeight := "700", color := ink, emp.displayName.value),
                               badge(emp.employeeId.value, BadgeTone.Neutral),
                               badge(
                                 if emp.isActive then "Active" else "Inactive",
                                 if emp.isActive then BadgeTone.Emerald else BadgeTone.Rose
                               )
                             ),
-                            span(emp.email.value).style(smallText),
-                            div.style(rowWrap)(
+                            span(smallText, emp.email.value),
+                            div(
+                              rowWrap,
                               EmployeeRole.values.toList.map { r =>
                                 val has = emp.roles.contains(r)
                                 if isAdmin then
-                                  button
-                                    .cssClass(if has then "mp-pill-active" else "mp-pill")
-                                    .style(Style.padding(3.px, 10.px).fontSize(11.px))
-                                    .onClick {
+                                  button(
+                                    cls      := (if has then "mp-pill-active" else "mp-pill"),
+                                    padding  := "3px 10px",
+                                    fontSize := "11px",
+                                    onClick.run({
                                       val next = if has then emp.roles - r else emp.roles + r
                                       state.updateStaffRoles(emp.employeeId, next)
-                                    }(r.toString)
+                                    }),
+                                    r.toString
+                                  )
                                 else if has then badge(r.toString, BadgeTone.Brand)
-                                else UI.empty
-                              }*
+                                else emptyNode
+                              }
                             )
                           ),
                           if isAdmin then
-                            button
-                              .cssClass(if emp.isActive then "mp-btn mp-btn-danger mp-btn-sm"
-                              else "mp-btn mp-btn-primary mp-btn-sm")
-                              .onClick(state.setStaffActive(emp.employeeId, !emp.isActive))(
-                                if emp.isActive then state.i18n.t("adm-set-staff-deactivate")
-                                else state.i18n.t("adm-set-staff-activate")
-                              )
-                          else UI.empty
+                            button(
+                              cls := (if emp.isActive then "mp-btn mp-btn-danger mp-btn-sm"
+                                      else "mp-btn mp-btn-primary mp-btn-sm"),
+                              onClick.run(state.setStaffActive(emp.employeeId, !emp.isActive)),
+                              if emp.isActive then child.text <-- state.i18n.t("adm-set-staff-deactivate")
+                              else child.text <-- state.i18n.t("adm-set-staff-activate")
+                            )
+                          else emptyNode
                         )
-                      }*
+                      }
                     )
                 )
               )
 
             case Tab.Delivery =>
               delivOpt match
-                case None     => div.cssClass("mp-card")(span("Loading settings...").style(mutedText))
+                case None     => div(cls := "mp-card", span(mutedText, "Loading settings..."))
                 case Some(ds) =>
-                  div.style(stackMd)(
-                    // Pickup Locations
-                    div.cssClass("mp-card")(
-                      h2(if lang == Language.Cs then "Odběrná místa" else "Shop Pickup Locations")
-                        .style(sectionTitle.margin(0.px)),
+                  div(
+                    stackMd, // Pickup Locations
+                    div(
+                      cls := "mp-card",
+                      h2(
+                        sectionTitle,
+                        margin := "0",
+                        if lang == Language.Cs then "Odběrná místa" else "Shop Pickup Locations"
+                      ),
                       if canManage then
-                        div.style(stackSm)(
-                          div.cssClass("mp-field-row")(
+                        div(
+                          stackSm,
+                          div(
+                            cls := "mp-field-row",
                             textField("Location ID", "shop-ostrava", pkIdRef),
                             textField("Name (EN)", "Ostrava Pick-Up Point", pkNameEnRef),
                             textField("Name (CS)", "Výdejna Ostrava", pkNameCsRef),
                             textField("Address", "Nádražní 15, Ostrava", pkAddrRef)
                           ),
-                          div.style(rowSm)(
-                            button
-                              .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-                              .onClick {
+                          div(
+                            rowSm,
+                            button(
+                              cls := "mp-btn mp-btn-primary mp-btn-sm",
+                              onClick.run({
                                 for
                                   id   <- pkIdRef.get.map(_.trim)
                                   en   <- pkNameEnRef.get.map(_.trim)
@@ -256,75 +297,86 @@ object StaffSettingsView:
                                         openingHours = Some(LocalizedString("Mon–Fri 8:00–17:00", "Po–Pá 8:00–17:00")),
                                         isActive = true
                                       )
-                                      state
-                                        .upsertPickupLocation(loc)
-                                        .andThen(pkIdRef.set(""))
-                                        .andThen(pkNameEnRef.set(""))
-                                        .andThen(pkNameCsRef.set(""))
-                                        .andThen(pkAddrRef.set(""))
+                                      (((state
+                                        .upsertPickupLocation(loc) *> pkIdRef.set("")) *> pkNameEnRef
+                                        .set("")) *> pkNameCsRef.set("")) *> pkAddrRef.set("")
                                 yield ()
-                              }(state.i18n.t("adm-set-pickup-add"))
+                              }),
+                              child.text <-- state.i18n.t("adm-set-pickup-add")
+                            )
                           )
                         )
-                      else UI.empty,
-                      div.style(stackSm)(
+                      else emptyNode,
+                      div(
+                        stackSm,
                         ds.pickupLocations.map { loc =>
-                          div.style(
-                            rowBetween
-                              .flexWrap(FlexWrap.wrap)
-                              .padding(12.px)
-                              .rounded(10.px)
-                              .bg(surfaceAlt)
-                              .border(1.px, Palette.border)
-                          )(
-                            div.style(stackXs)(
-                              div.style(rowSm)(
-                                span(loc.name(lang)).style(Style.fontWeight(FontWeight.w700).color(ink)),
+                          div(
+                            rowBetween,
+                            flexWrap        := "wrap",
+                            padding         := "12px",
+                            borderRadius    := "10px",
+                            backgroundColor := surfaceAlt,
+                            border          := s"1px solid ${Palette.edge}",
+                            div(
+                              stackXs,
+                              div(
+                                rowSm,
+                                span(fontWeight := "700", color := ink, loc.name(lang)),
                                 badge(loc.id.value, BadgeTone.Neutral)
                               ),
-                              span(loc.address(lang)).style(smallText)
+                              span(smallText, loc.address(lang))
                             ),
                             if canManage then
-                              button
-                                .cssClass("mp-btn mp-btn-danger mp-btn-sm")
-                                .onClick(state.deletePickupLocation(loc.id))(state.i18n.t("adm-cat-delete"))
-                            else UI.empty
+                              button(
+                                cls := "mp-btn mp-btn-danger mp-btn-sm",
+                                onClick.run(state.deletePickupLocation(loc.id)),
+                                child.text <-- state.i18n.t("adm-cat-delete")
+                              )
+                            else emptyNode
                           )
-                        }*
+                        }
                       )
                     ),
 
                     // Courier Options
-                    div.cssClass("mp-card")(
-                      h2(if lang == Language.Cs then "Kurýrní dopravci" else "Courier Services")
-                        .style(sectionTitle.margin(0.px)),
+                    div(
+                      cls := "mp-card",
+                      h2(
+                        sectionTitle,
+                        margin := "0",
+                        if lang == Language.Cs then "Kurýrní dopravci" else "Courier Services"
+                      ),
                       if canManage then
-                        div.style(stackSm)(
-                          div.cssClass("mp-field-row")(
+                        div(
+                          stackSm,
+                          div(
+                            cls := "mp-field-row",
                             textField("Courier ID", "courier-ppl-czk", crIdRef),
                             textField("Name (EN)", "PPL Parcel CZ", crNameEnRef),
                             textField("Name (CS)", "PPL Balík ČR", crNameCsRef),
-                            div.cssClass("mp-field")(
-                              label("Currency").style(labelStyle),
-                              crCurRef.render { c =>
-                                select
-                                  .cssClass("mp-input")
-                                  .value(c.toString)
-                                  .onChange(v =>
-                                    Currency.values.find(_.toString == v).map(crCurRef.set).getOrElse(Kyo.unit)
-                                  )(
-                                    List(Currency.CZK, Currency.USD)
-                                      .map(x => option.value(x.toString).selected(x == c)(x.toString))*
-                                  )
-                              }
+                            div(
+                              cls := "mp-field",
+                              label(labelStyle, "Currency"),
+                              child <-- crCurRef.map({ c =>
+                                select(
+                                  cls   := "mp-input",
+                                  value := c.toString,
+                                  onChange.mapToValue.runWith(v =>
+                                    Currency.values.find(_.toString == v).map(crCurRef.set).getOrElse(ZIO.unit)
+                                  ),
+                                  List(Currency.CZK, Currency.USD)
+                                    .map(x => option(value := x.toString, selected := (x == c), x.toString))
+                                )
+                              })
                             ),
                             textField("Fee Net", "149", crFeeRef),
                             textField("Free Over Net", "2500", crFreeRef)
                           ),
-                          div.style(rowSm)(
-                            button
-                              .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-                              .onClick {
+                          div(
+                            rowSm,
+                            button(
+                              cls := "mp-btn mp-btn-primary mp-btn-sm",
+                              onClick.run({
                                 for
                                   id    <- crIdRef.get.map(_.trim)
                                   en    <- crNameEnRef.get.map(_.trim)
@@ -348,81 +400,92 @@ object StaffSettingsView:
                                         taxRate = TaxRate.czStandard,
                                         freeShippingThresholdNet = free
                                       )
-                                      state
-                                        .upsertCourierOption(opt)
-                                        .andThen(crIdRef.set(""))
-                                        .andThen(crNameEnRef.set(""))
-                                        .andThen(crNameCsRef.set(""))
+                                      ((state
+                                        .upsertCourierOption(opt) *> crIdRef.set("")) *> crNameEnRef.set(
+                                        ""
+                                      )) *> crNameCsRef.set("")
                                 yield ()
-                              }(state.i18n.t("adm-set-courier-add"))
+                              }),
+                              child.text <-- state.i18n.t("adm-set-courier-add")
+                            )
                           )
                         )
-                      else UI.empty,
-                      div.style(stackSm)(
+                      else emptyNode,
+                      div(
+                        stackSm,
                         ds.couriersByCurrency.toList.sortBy(_._1.toString).flatMap { case (cur, opts) =>
                           opts.map { o =>
-                            div.style(
-                              rowBetween
-                                .flexWrap(FlexWrap.wrap)
-                                .padding(12.px)
-                                .rounded(10.px)
-                                .bg(surfaceAlt)
-                                .border(1.px, Palette.border)
-                            )(
-                              div.style(stackXs)(
-                                div.style(rowSm.flexWrap(FlexWrap.wrap))(
-                                  span(o.name(lang)).style(Style.fontWeight(FontWeight.w700).color(ink)),
+                            div(
+                              rowBetween,
+                              flexWrap        := "wrap",
+                              padding         := "12px",
+                              borderRadius    := "10px",
+                              backgroundColor := surfaceAlt,
+                              border          := s"1px solid ${Palette.edge}",
+                              div(
+                                stackXs,
+                                div(
+                                  rowSm,
+                                  flexWrap := "wrap",
+                                  span(fontWeight := "700", color := ink, o.name(lang)),
                                   badge(cur.toString, BadgeTone.Brand),
                                   badge(formatMoney(o.feeNet, cur, lang), BadgeTone.Neutral),
                                   o.freeShippingThresholdNet
                                     .map(f => badge(s"Free > ${formatMoney(f, cur, lang)}", BadgeTone.Emerald))
-                                    .getOrElse(UI.empty)
+                                    .getOrElse(emptyNode)
                                 ),
-                                span(s"${o.id.value} · ${o.estimatedDelivery(lang)}").style(smallText)
+                                span(smallText, s"${o.id.value} · ${o.estimatedDelivery(lang)}")
                               ),
                               if canManage then
-                                button
-                                  .cssClass("mp-btn mp-btn-danger mp-btn-sm")
-                                  .onClick(state.deleteCourierOption(cur, o.id))(state.i18n.t("adm-cat-delete"))
-                              else UI.empty
+                                button(
+                                  cls := "mp-btn mp-btn-danger mp-btn-sm",
+                                  onClick.run(state.deleteCourierOption(cur, o.id)),
+                                  child.text <-- state.i18n.t("adm-cat-delete")
+                                )
+                              else emptyNode
                             )
                           }
-                        }*
+                        }
                       )
                     )
                   )
 
             case Tab.Bank =>
               delivOpt match
-                case None     => div.cssClass("mp-card")(span("Loading bank accounts...").style(mutedText))
+                case None     => div(cls := "mp-card", span(mutedText, "Loading bank accounts..."))
                 case Some(ds) =>
-                  div.style(stackMd)(
+                  div(
+                    stackMd,
                     if canManage then
-                      div.cssClass("mp-card")(
-                        h2(state.i18n.t("adm-set-bank-save")).style(sectionTitle.margin(0.px)),
-                        div.cssClass("mp-field-row")(
-                          div.cssClass("mp-field")(
-                            label("Currency").style(labelStyle),
-                            bkCurRef.render { c =>
-                              select
-                                .cssClass("mp-input")
-                                .value(c.toString)
-                                .onChange(v =>
-                                  Currency.values.find(_.toString == v).map(bkCurRef.set).getOrElse(Kyo.unit)
-                                )(
-                                  List(Currency.CZK, Currency.USD, Currency.EUR)
-                                    .map(x => option.value(x.toString).selected(x == c)(x.toString))*
-                                )
-                            }
+                      div(
+                        cls := "mp-card",
+                        h2(sectionTitle, margin := "0", child.text <-- state.i18n.t("adm-set-bank-save")),
+                        div(
+                          cls := "mp-field-row",
+                          div(
+                            cls := "mp-field",
+                            label(labelStyle, "Currency"),
+                            child <-- bkCurRef.map({ c =>
+                              select(
+                                cls   := "mp-input",
+                                value := c.toString,
+                                onChange.mapToValue.runWith(v =>
+                                  Currency.values.find(_.toString == v).map(bkCurRef.set).getOrElse(ZIO.unit)
+                                ),
+                                List(Currency.CZK, Currency.USD, Currency.EUR)
+                                  .map(x => option(value := x.toString, selected := (x == c), x.toString))
+                              )
+                            })
                           ),
                           textField("IBAN", "CZ6508000000192000145399", bkIbanRef),
                           textField("BIC / SWIFT", "GIBACZPX", bkBicRef),
                           textField("Account Holder", "PrintCraft Studio s.r.o.", bkHolderRef)
                         ),
-                        div.style(rowSm)(
-                          button
-                            .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-                            .onClick {
+                        div(
+                          rowSm,
+                          button(
+                            cls := "mp-btn mp-btn-primary mp-btn-sm",
+                            onClick.run({
                               for
                                 cur    <- bkCurRef.get
                                 iban   <- bkIbanRef.get.map(_.trim)
@@ -439,51 +502,62 @@ object StaffSettingsView:
                                     )
                                     state.upsertBankAccount(cur, acc)
                               yield ()
-                            }(state.i18n.t("adm-set-bank-save"))
+                            }),
+                            child.text <-- state.i18n.t("adm-set-bank-save")
+                          )
                         )
                       )
-                    else UI.empty,
+                    else emptyNode,
 
-                    div.cssClass("mp-card")(
-                      div.style(stackSm)(
+                    div(
+                      cls := "mp-card",
+                      div(
+                        stackSm,
                         ds.bankAccounts.toList.sortBy(_._1.toString).map { case (cur, acc) =>
-                          div.style(
-                            rowBetween
-                              .flexWrap(FlexWrap.wrap)
-                              .padding(12.px)
-                              .rounded(10.px)
-                              .bg(surfaceAlt)
-                              .border(1.px, Palette.border)
-                          )(
-                            div.style(stackXs)(
-                              div.style(rowSm)(
+                          div(
+                            rowBetween,
+                            flexWrap        := "wrap",
+                            padding         := "12px",
+                            borderRadius    := "10px",
+                            backgroundColor := surfaceAlt,
+                            border          := s"1px solid ${Palette.edge}",
+                            div(
+                              stackXs,
+                              div(
+                                rowSm,
                                 badge(cur.toString, BadgeTone.Brand),
-                                span(acc.accountHolder.value).style(Style.fontWeight(FontWeight.w700).color(ink))
+                                span(fontWeight := "700", color := ink, acc.accountHolder.value)
                               ),
-                              span(s"IBAN: ${acc.iban.value}${acc.bic.map(b => s" · BIC: ${b.value}").getOrElse("")}")
-                                .style(smallText)
+                              span(
+                                smallText,
+                                s"IBAN: ${acc.iban.value}${acc.bic.map(b => s" · BIC: ${b.value}").getOrElse("")}"
+                              )
                             ),
                             if canManage then
-                              button
-                                .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                                .onClick(
-                                  bkCurRef
-                                    .set(cur)
-                                    .andThen(bkIbanRef.set(acc.iban.value))
-                                    .andThen(bkBicRef.set(acc.bic.map(_.value).getOrElse("")))
-                                    .andThen(bkHolderRef.set(acc.accountHolder.value))
-                                )(state.i18n.t("adm-cat-edit"))
-                            else UI.empty
+                              button(
+                                cls := "mp-btn mp-btn-secondary mp-btn-sm",
+                                onClick.run(
+                                  ((bkCurRef
+                                    .set(cur) *> bkIbanRef.set(acc.iban.value)) *> bkBicRef.set(
+                                    acc.bic.map(_.value).getOrElse("")
+                                  )) *> bkHolderRef.set(acc.accountHolder.value)
+                                ),
+                                child.text <-- state.i18n.t("adm-cat-edit")
+                              )
+                            else emptyNode
                           )
-                        }*
+                        }
                       )
                     )
                   )
         )
-      }
+      })
+    )
+  }
 
-  private def textField(lbl: String, ph: String, ref: SignalRef[String]): UI =
-    div.cssClass("mp-field")(
-      label(lbl).style(labelStyle),
-      input.cssClass("mp-input").placeholder(ph).value(ref).onInput(v => ref.set(v))
+  private def textField(lbl: String, ph: String, ref: VarRef[String]): Node =
+    div(
+      cls := "mp-field",
+      label(labelStyle, lbl),
+      input(cls := "mp-input", placeholder := ph, value <-- ref.signal, onInput.mapToValue.runWith(v => ref.set(v)))
     )

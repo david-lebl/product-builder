@@ -639,20 +639,32 @@ compared case-sensitively. Browsers send `Access-Control-Request-Headers` lowerc
 
 ---
 
-### A ZIO effect silently never runs (nested in `map`, or used as a Kyo value)
+### A ZIO effect silently never runs (nested in `map`)
 
 **Symptom:** A write, notification or check simply doesn't happen; no error, no warning.
 
 **Cause:** `io.map(x => otherIO)` compiles to `ZIO[…, ZIO[…]]`: the inner effect is a returned value and never runs.
-In the Kyo UI, a facade call (a `ZIO`) used where a Kyo computation is expected is lifted as a plain value and
-never runs either.
 
-**Solution:** Use `flatMap` in ZIO code; wrap every facade call in the UI in `ZIOs.get(…)`. To scan a module, write
-`-Vprint:typer` to `out/scalac-extra` (every module's `scalacOptions` reads it through a `Task.Input`), compile, search
-the output for `ZIO[…, ZIO[` (nesting) or `Kyo.lift[zio.ZIO` / `<.lift[zio.ZIO` (lifting), then delete the file.
-(Mill's `Task.env` can't be used for this: it reads the Mill daemon's environment, not the shell's.)
+**Solution:** Use `flatMap` in ZIO code; in Laminar views, `.run` / `.runWith` require `UIO[Unit]`, so returning a
+nested `ZIO` from an event handler fails to compile. To scan a module, write `-Vprint:typer` to `out/scalac-extra`
+(every module's `scalacOptions` reads it through a `Task.Input`), compile, search the output for `ZIO[…, ZIO[`,
+then delete the file. (Mill's `Task.env` can't be used for this: it reads the Mill daemon's environment, not the
+shell's.)
 
-**Files:** `build.mill` (`scalacExtra`)
+**Files:** `build.mill` (`scalacExtra`), `ui/kit/src/main/scala/mpbuilder/ui/kit/reactive/UiRuntime.scala`
+
+---
+
+### Scala.js UI tests fail with `Cannot find module 'jsdom'` or `node: command not found`
+
+**Symptom:** `./mill ui.<lib>.test` fails before running specs with a Node or `jsdom` resolution error.
+
+**Cause:** UI specs run on Scala.js under Mill's `JsEnvConfig.JsDom`, which launches Node.js with
+`NODE_PATH=<repo>/node_modules`.
+
+**Solution:** Ensure Node.js (v24+) is on `PATH` and run `npm ci` at the repository root to populate `node_modules/jsdom`.
+
+**Files:** `package.json`, `build.mill` (`UiJsModule.UiTests`)
 
 ---
 

@@ -64,10 +64,10 @@ All UI copy is available in **English and Czech**.
 |---|---|
 | Language & build | Scala 3.9.0, Scala.js 1.22.0, Mill 1.1.3, JDK 25 |
 | Domain & effects | ZIO 2 (`ZIO`, `Ref`, `Promise`, `zio-streams`), `zio-prelude` error-accumulating `Validation`, opaque types with smart constructors |
-| UI | Kyo UI 1.0.0-RC7 (`kyo-ui`, `kyo-i18n` Fluent bundles), calling the ZIO facades through `kyo-zio`; cross-compiled to JVM (tests) and Scala.js |
+| UI | Laminar 17.2.1 (Airstream signals) + ZIO 2 on Scala.js (`VarRef`, `UiRuntime`, `Loaders`, pure-Scala Fluent i18n) |
 | Persistence | PostgreSQL 17 via Magnum (`magnumzio`) over JDBC + HikariCP (relational tables, JSONB only for catalog/pricing configuration), schema-per-context migrations |
 | HTTP API | `zio-http` Endpoint API + Netty server (generated OpenAPI / Swagger UI), zio-http client (JVM) / `fetch` (browser), `jsoniter-scala` JSON (zio-schema describes it for OpenAPI) |
-| Testing | ZIO Test (backend, via `modules/testkit`), `kyo-test` Kyo UI JVM render tests, Testcontainers throwaway PostgreSQL containers |
+| Testing | ZIO Test (backend JVM via `modules/testkit` + Scala.js Laminar UI suites on `jsdom` via `ui/testkit`), Testcontainers throwaway PostgreSQL containers |
 | CI/CD | GitHub Actions → GitHub Pages (static demo) |
 
 ## Architecture
@@ -92,17 +92,18 @@ modules/                         Bounded contexts — domain + adapters only
 ├── json/                        jsoniter-scala codecs (HTTP wire + JSONB documents) + JVM OpenAPI schemas
 └── testkit/                     ZSpec: ZIO Test with the nested "group" - { "case" in … } layout (tests only)
 
-ui/                              Kyo UI libraries (JVM + JS) — no entrypoints
-├── kit/                         Domain-free components, theme tokens, AppI18n, Loaders (no modules.* dependency)
-├── shared/                      Domain widgets shared by apps, upload ports, Language ↔ locale
+ui/                              Laminar + ZIO UI libraries (Scala.js) & cross-compiled client modules — no entrypoints
+├── kit/                         Domain-free components, reactive bridge (VarRef/UiRuntime), theme CSS, AppI18n, Loaders (no modules.* dep)
+├── testkit/                     Dom: jsdom mount & interaction driver for UI specs (tests only)
+├── files/                       Cross-compiled ZIO upload ports (UploadTransport, FileSlicer, BlobLinks)
+├── shared/                      Domain widgets shared by apps, browser glue (hash routing, localStorage, blob store), Language ↔ locale
 ├── configurator/                Product configurator (storefront & calculator)
-├── storefront/                  Storefront state & views
-├── calculator/                  Calculator widget view
-├── backoffice/                  Backoffice views
-├── studio/                      Design Studio controller & views
-├── browser/                     DOM / localStorage glue (JS)
-├── http-client/                 HTTP implementations of the facades
-└── e2e/                         JVM tests spanning apps (storefront → backoffice, i18n bundles)
+├── storefront/                  Storefront state, views & boot
+├── calculator/                  Calculator widget view & boot
+├── backoffice/                  Backoffice views & boot
+├── studio/                      Design Studio controller, views & browser bridge
+├── http-client/                 Pure ZIO HTTP implementations of the facades & upload transport (JVM + JS)
+└── e2e/                         Scala.js jsdom tests spanning apps (storefront → backoffice, i18n bundles)
 
 apps/                            Composition roots
 ├── runtime/                     wiring (AppAssembly + ACL bridges), seed (bootstrap data), demo-data, showcase (in-memory runtime)
@@ -128,8 +129,8 @@ PostgreSQL schema per context**, each with its own migrations.
 > Quick start: see **[HOW_TO_RUN.md](HOW_TO_RUN.md)** for the one-command [`scripts/dev.scala`](scripts/dev.scala) runner covering all frontend, backend, and PostgreSQL combinations.
 
 **Prerequisites:** Mill 1.1.3 (`./mill` wrapper included; it auto-downloads the JDK 25 pinned in `build.mill`,
-so any installed `java` works), `scala-cli` (for [`scripts/dev.scala`](scripts/dev.scala)), and Docker
-(or Podman) for PostgreSQL and the database tests.
+so any installed `java` works), `scala-cli` (for [`scripts/dev.scala`](scripts/dev.scala)), Node.js + `npm ci`
+(installs `jsdom` for the Scala.js UI tests), and Docker (or Podman) for PostgreSQL and the database tests.
 
 ### Static demo (no backend)
 
@@ -153,12 +154,12 @@ server flags, and demo logins.
 ### Tests
 
 ```bash
-./mill __.test                               # everything (~140 tests; DB suites need Docker)
-./mill apps.runtime.showcase.jvm.test               # cross-context domain & facade tests
-./mill ui.backoffice.jvm.test                # Kyo UI render tests (RBAC, i18n)
+./mill __.test                               # everything (DB suites need Docker; UI suites need `npm ci`)
+./mill apps.runtime.showcase.jvm.test        # cross-context domain & facade tests
+./mill ui.backoffice.test                    # Laminar UI jsdom tests (RBAC, i18n)
 ./mill ui.e2e.test                           # storefront → backoffice intake E2E, EN/CS bundle completeness
 ./mill 'modules.ordering.02-o-db.test'       # same contract against in-memory and PostgreSQL
-./mill apps.server.prod.test                      # live HTTP end-to-end, memory and PostgreSQL modes
+./mill apps.server.prod.test                 # live HTTP end-to-end, memory and PostgreSQL modes
 ```
 
 ## Documentation

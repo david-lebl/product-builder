@@ -1,9 +1,9 @@
 package mpbuilder.admin.views
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
-import kyo.UI.*
-import kyo.Style.*
+import com.raquo.laminar.api.L.{*, given}
+import zio.*
+import mpbuilder.ui.kit.reactive.*
+
 import mpbuilder.admin.state.BackofficeState
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
@@ -24,7 +24,7 @@ object CatalogManagerView:
   private enum Tab:
     case Categories, Materials, Finishes, Methods, Rules, Showcases
 
-  private def availabilityBadge(enabled: Boolean, isCs: Boolean): UI =
+  private def availabilityBadge(enabled: Boolean, isCs: Boolean): Node =
     badge(
       if enabled then (if isCs then "Aktivní" else "Enabled")
       else (if isCs then "Neaktivní"
@@ -54,40 +54,40 @@ object CatalogManagerView:
       state: BackofficeState,
       enabled: Boolean,
       canManage: Boolean,
-      onToggle: () => Unit < Async
-  ): UI =
-    if !canManage then UI.empty
+      onToggle: () => UIO[Unit]
+  ): Node =
+    if !canManage then emptyNode
     else
-      button
-        .cssClass(if enabled then "mp-btn mp-btn-danger mp-btn-sm" else "mp-btn mp-btn-primary mp-btn-sm")
-        .onClick(onToggle())(
-          if enabled then state.i18n.t("adm-cat-disable") else state.i18n.t("adm-cat-enable")
-        )
+      button(
+        cls := (if enabled then "mp-btn mp-btn-danger mp-btn-sm" else "mp-btn mp-btn-primary mp-btn-sm"),
+        onClick.run(onToggle()),
+        child.text <-- (if enabled then state.i18n.t("adm-cat-disable") else state.i18n.t("adm-cat-enable"))
+      )
 
-  def render(state: BackofficeState): UI < Sync =
-    for
-      tabRef   <- Signal.initRef[Tab](Tab.Categories)
-      catTable <- DataTable
-        .makeState[CategoryId](defaultSort = Some(DataTable.SortSpec("name", ascending = true)), pageSize = 10)
-      matTable <- DataTable
-        .makeState[MaterialId](defaultSort = Some(DataTable.SortSpec("name", ascending = true)), pageSize = 10)
-      finTable <- DataTable
-        .makeState[FinishId](defaultSort = Some(DataTable.SortSpec("name", ascending = true)), pageSize = 10)
-      pmTable <- DataTable
-        .makeState[PrintingMethodId](defaultSort = Some(DataTable.SortSpec("name", ascending = true)), pageSize = 10)
-      ruleTable <- DataTable
-        .makeState[RuleId](defaultSort = Some(DataTable.SortSpec("id", ascending = true)), pageSize = 10)
-      scTable <- DataTable
-        .makeState[CategoryId](defaultSort = Some(DataTable.SortSpec("sortOrder", ascending = true)), pageSize = 25)
-    yield
-      val combined =
-        tabRef
-          .combineLatest(state.catalog)
-          .combineLatest(state.ruleset)
-          .combineLatest(state.auth)
-          .combineLatest(state.i18n.language)
+  def render(state: BackofficeState): Node =
+    val tabRef   = VarRef[Tab](Tab.Categories)
+    val catTable = DataTable
+      .makeState[CategoryId](defaultSort = Some(DataTable.SortSpec("name", ascending = true)), pageSize = 10)
+    val matTable = DataTable
+      .makeState[MaterialId](defaultSort = Some(DataTable.SortSpec("name", ascending = true)), pageSize = 10)
+    val finTable = DataTable
+      .makeState[FinishId](defaultSort = Some(DataTable.SortSpec("name", ascending = true)), pageSize = 10)
+    val pmTable = DataTable
+      .makeState[PrintingMethodId](defaultSort = Some(DataTable.SortSpec("name", ascending = true)), pageSize = 10)
+    val ruleTable = DataTable
+      .makeState[RuleId](defaultSort = Some(DataTable.SortSpec("id", ascending = true)), pageSize = 10)
+    val scTable = DataTable
+      .makeState[CategoryId](defaultSort = Some(DataTable.SortSpec("sortOrder", ascending = true)), pageSize = 25)
+    val combined =
+      tabRef
+        .combineLatest(state.catalog)
+        .combineLatest(state.ruleset)
+        .combineLatest(state.auth)
+        .combineLatest(state.i18n.language)
 
-      combined.render { case ((((activeTab, catOpt), rulesOpt), authOpt), lang) =>
+    div(
+      display.contents,
+      child <-- combined.map({ case ((((activeTab, catOpt), rulesOpt), authOpt), lang) =>
         val isCs      = lang == Language.Cs
         val canManage = state.canManage(authOpt)
 
@@ -104,30 +104,38 @@ object CatalogManagerView:
           TabBar.TabItem(Tab.Showcases, if isCs then "Výloha e-shopu" else "Showcase", catOpt.map(_.showcases.size))
         )
 
-        div.style(stackMd.width(100.pct))(
-          // Header
-          div.style(rowBetween.flexWrap(FlexWrap.wrap))(
-            div.style(stackXs)(
-              h1(state.i18n.t("adm-cat-title"))
-                .style(Style.margin(0.px).fontSize(24.px).fontWeight(FontWeight.w800).color(ink)),
-              p(state.i18n.t("adm-cat-subtitle")).style(mutedText.margin(0.px))
+        div(
+          stackMd,
+          width := "100%", // Header
+          div(
+            rowBetween,
+            flexWrap := "wrap",
+            div(
+              stackXs,
+              h1(
+                margin     := "0",
+                fontSize   := "24px",
+                fontWeight := "800",
+                color      := ink,
+                child.text <-- state.i18n.t("adm-cat-title")
+              ),
+              p(mutedText, margin := "0", child.text <-- state.i18n.t("adm-cat-subtitle"))
             ),
-            div.style(rowSm)(
-              catOpt.map(c => badge(s"Catalog v${c.version.value}", BadgeTone.Brand)).getOrElse(UI.empty),
-              rulesOpt.map(r => badge(s"Ruleset v${r.version.value}", BadgeTone.Neutral)).getOrElse(UI.empty)
+            div(
+              rowSm,
+              catOpt.map(c => badge(s"Catalog v${c.version.value}", BadgeTone.Brand)).getOrElse(emptyNode),
+              rulesOpt.map(r => badge(s"Ruleset v${r.version.value}", BadgeTone.Neutral)).getOrElse(emptyNode)
             )
           ),
 
-          div.style(
-            Style
-              .padding(10.px, 14.px)
-              .rounded(10.px)
-              .bg(surfaceAlt)
-              .border(1.px, Palette.border)
-              .fontSize(12.px)
-              .color(inkSecondary)
-          )(
-            state.i18n.t("adm-cat-inspect-note")
+          div(
+            padding         := "10px 14px",
+            borderRadius    := "10px",
+            backgroundColor := surfaceAlt,
+            border          := s"1px solid ${Palette.edge}",
+            fontSize        := "12px",
+            color           := inkSecondary,
+            child.text <-- state.i18n.t("adm-cat-inspect-note")
           ),
 
           // Underline TabBar
@@ -140,8 +148,14 @@ object CatalogManagerView:
           // Tab Content
           (catOpt, activeTab) match
             case (None, _) =>
-              div.cssClass("mp-card")(span(if isCs then "Načítání katalogu..."
-              else "Loading catalog...").style(mutedText))
+              div(
+                cls := "mp-card",
+                span(
+                  mutedText,
+                  if isCs then "Načítání katalogu..."
+                  else "Loading catalog..."
+                )
+              )
 
             case (Some(cat), Tab.Categories) =>
               renderCategoriesTable(state, cat, catTable, canManage, lang)
@@ -161,15 +175,16 @@ object CatalogManagerView:
             case (Some(cat), Tab.Showcases) =>
               renderShowcasesTable(state, cat, scTable, canManage, lang)
         )
-      }
+      })
+    )
 
   private def renderCategoriesTable(
       state: BackofficeState,
       cat: ProductCatalog,
-      tableState: SignalRef[DataTable.State[CategoryId]],
+      tableState: VarRef[DataTable.State[CategoryId]],
       canManage: Boolean,
       lang: Language
-  ): UI =
+  ): Node =
     val isCs = lang == Language.Cs
     val rows = cat.categories.values.toList
 
@@ -179,9 +194,11 @@ object CatalogManagerView:
         header = if isCs then "Kategorie" else "Category",
         sortKey = Some(_.name(lang)),
         cell = pc =>
-          div.style(Style.column.gap(2.px))(
-            span(pc.name(lang)).style(Style.fontWeight(FontWeight.w700).color(ink)),
-            span(pc.id.value).style(smallText)
+          div(
+            flexDirection.column,
+            gap := "2px",
+            span(fontWeight := "700", color := ink, pc.name(lang)),
+            span(smallText, pc.id.value)
           )
       ),
       availabilityColumn[ProductCategory](_.enabled, isCs),
@@ -204,7 +221,7 @@ object CatalogManagerView:
         header = if isCs then "Tiskové metody" else "Print Methods",
         numericSortKey = Some(pc => BigDecimal(pc.allowedPrintingMethodIds.size)),
         alignRight = true,
-        cell = pc => span(pc.allowedPrintingMethodIds.size.toString).style(smallText)
+        cell = pc => span(smallText, pc.allowedPrintingMethodIds.size.toString)
       )
     )
 
@@ -239,10 +256,13 @@ object CatalogManagerView:
       filterGroups = filters,
       detailTitle = Some(pc => pc.name(lang)),
       renderDetail = Some { pc =>
-        div.style(stackMd)(
-          div.cssClass("mp-detail-head")(
-            div.cssClass("mp-detail-head-row")(
-              h3(pc.name(lang)).style(Style.margin(0.px).fontSize(17.px).fontWeight(FontWeight.w800).color(ink)),
+        div(
+          stackMd,
+          div(
+            cls := "mp-detail-head",
+            div(
+              cls := "mp-detail-head-row",
+              h3(margin := "0", fontSize := "17px", fontWeight := "800", color := ink, pc.name(lang)),
               availabilityToggleButton(
                 state = state,
                 enabled = pc.enabled,
@@ -250,53 +270,61 @@ object CatalogManagerView:
                 onToggle = () => state.upsertCategory(pc.copy(enabled = !pc.enabled))
               )
             ),
-            div.cssClass("mp-detail-tags-row")(
+            div(
+              cls := "mp-detail-tags-row",
               availabilityBadge(pc.enabled, isCs),
               badge(pc.id.value, BadgeTone.Neutral),
               badge(s"${pc.components.size} ${if isCs then "komp." else "comp."}", BadgeTone.Brand),
               badge(s"${pc.presets.size} ${if isCs then "šablon" else "presets"}", BadgeTone.Emerald)
             ),
-            span(s"EN: ${pc.name(Language.En)} · CS: ${pc.name(Language.Cs)}").style(smallText)
+            span(smallText, s"EN: ${pc.name(Language.En)} · CS: ${pc.name(Language.Cs)}")
           ),
-          div.style(stackXs)(
-            span(if isCs then "Komponenty" else "Component Templates").style(labelStyle),
-            UI.fragment(
-              pc.components.toList.map { comp =>
-                div.style(Style.column.gap(4.px).padding(10.px).rounded(8.px).bg(surface).border(1.px, Palette.border))(
-                  div.style(rowWrap)(
-                    span(s"${comp.key.value} (${comp.label(lang)})")
-                      .style(Style.fontWeight(FontWeight.w700).color(ink)),
-                    if comp.required then badge(if isCs then "Povinná" else "Required", BadgeTone.Brand)
-                    else badge(if isCs then "Volitelná" else "Optional", BadgeTone.Neutral),
-                    if comp.printable then badge(if isCs then "Tisknutelná" else "Printable", BadgeTone.Emerald)
-                    else UI.empty
-                  ),
-                  span(
-                    s"${if isCs then "Povolené materiály" else "Allowed Materials"} (${comp.allowedMaterialIds.size}): ${comp.allowedMaterialIds.map(_.value).toList.sorted.mkString(", ")}"
-                  ).style(smallText),
-                  span(
-                    s"${if isCs then "Povolená zušlechtění" else "Allowed Finishes"} (${comp.allowedFinishIds.size}): ${comp.allowedFinishIds.map(_.value).toList.sorted.mkString(", ")}"
-                  ).style(smallText)
+          div(
+            stackXs,
+            span(labelStyle, if isCs then "Komponenty" else "Component Templates"),
+            pc.components.toList.map { comp =>
+              div(
+                flexDirection.column,
+                gap             := "4px",
+                padding         := "10px",
+                borderRadius    := "8px",
+                backgroundColor := surface,
+                border          := s"1px solid ${Palette.edge}",
+                div(
+                  rowWrap,
+                  span(fontWeight := "700", color := ink, s"${comp.key.value} (${comp.label(lang)})"),
+                  if comp.required then badge(if isCs then "Povinná" else "Required", BadgeTone.Brand)
+                  else badge(if isCs then "Volitelná" else "Optional", BadgeTone.Neutral),
+                  if comp.printable then badge(if isCs then "Tisknutelná" else "Printable", BadgeTone.Emerald)
+                  else emptyNode
+                ),
+                span(
+                  smallText,
+                  s"${if isCs then "Povolené materiály" else "Allowed Materials"} (${comp.allowedMaterialIds.size}): ${comp.allowedMaterialIds.map(_.value).toList.sorted.mkString(", ")}"
+                ),
+                span(
+                  smallText,
+                  s"${if isCs then "Povolená zušlechtění" else "Allowed Finishes"} (${comp.allowedFinishIds.size}): ${comp.allowedFinishIds.map(_.value).toList.sorted.mkString(", ")}"
                 )
-              }*
-            )
+              )
+            }
           ),
           if pc.presets.nonEmpty then
-            div.style(stackXs)(
-              span(if isCs then "Přednastavené šablony (Presets)" else "Product Presets").style(labelStyle),
-              div.style(rowWrap)(
+            div(
+              stackXs,
+              span(labelStyle, if isCs then "Přednastavené šablony (Presets)" else "Product Presets"),
+              div(
+                rowWrap,
                 pc.presets.map { pr =>
                   badge(s"${pr.name(lang)} (${pr.id.value})", BadgeTone.Brand)
-                }*
+                }
               )
             )
-          else UI.empty,
-          div.style(rowWrap)(
-            span(if isCs then "Povolené tiskové metody:" else "Allowed Print Methods:")
-              .style(smallText.fontWeight(FontWeight.w700)),
-            UI.fragment(
-              pc.allowedPrintingMethodIds.toList.sortBy(_.value).map(id => badge(id.value, BadgeTone.Neutral))*
-            )
+          else emptyNode,
+          div(
+            rowWrap,
+            span(smallText, fontWeight := "700", if isCs then "Povolené tiskové metody:" else "Allowed Print Methods:"),
+            pc.allowedPrintingMethodIds.toList.sortBy(_.value).map(id => badge(id.value, BadgeTone.Neutral))
           )
         )
       },
@@ -307,10 +335,10 @@ object CatalogManagerView:
   private def renderMaterialsTable(
       state: BackofficeState,
       cat: ProductCatalog,
-      tableState: SignalRef[DataTable.State[MaterialId]],
+      tableState: VarRef[DataTable.State[MaterialId]],
       canManage: Boolean,
       lang: Language
-  ): UI =
+  ): Node =
     val isCs = lang == Language.Cs
     val rows = cat.materials.values.toList
 
@@ -320,9 +348,11 @@ object CatalogManagerView:
         header = if isCs then "Materiál" else "Material",
         sortKey = Some(_.name(lang)),
         cell = m =>
-          div.style(Style.column.gap(2.px))(
-            span(m.name(lang)).style(Style.fontWeight(FontWeight.w700).color(ink)),
-            span(m.id.value).style(smallText)
+          div(
+            flexDirection.column,
+            gap := "2px",
+            span(fontWeight := "700", color := ink, m.name(lang)),
+            span(smallText, m.id.value)
           )
       ),
       availabilityColumn[Material](_.enabled, isCs),
@@ -342,14 +372,14 @@ object CatalogManagerView:
         id = "coating",
         header = if isCs then "Povrch" else "Surface Coating",
         sortKey = Some(_.surfaceCoating.toString),
-        cell = m => span(m.surfaceCoating.toString).style(smallText)
+        cell = m => span(smallText, m.surfaceCoating.toString)
       ),
       DataTable.Column[Material](
         id = "formats",
         header = if isCs then "Formáty" else "Stock Formats",
         numericSortKey = Some(m => BigDecimal(m.stockFormats.size)),
         alignRight = true,
-        cell = m => span(m.stockFormats.size.toString).style(smallText)
+        cell = m => span(smallText, m.stockFormats.size.toString)
       )
     )
 
@@ -380,10 +410,13 @@ object CatalogManagerView:
       filterGroups = filters,
       detailTitle = Some(m => m.name(lang)),
       renderDetail = Some { m =>
-        div.style(stackMd)(
-          div.cssClass("mp-detail-head")(
-            div.cssClass("mp-detail-head-row")(
-              h3(m.name(lang)).style(Style.margin(0.px).fontSize(17.px).fontWeight(FontWeight.w800).color(ink)),
+        div(
+          stackMd,
+          div(
+            cls := "mp-detail-head",
+            div(
+              cls := "mp-detail-head-row",
+              h3(margin := "0", fontSize := "17px", fontWeight := "800", color := ink, m.name(lang)),
               availabilityToggleButton(
                 state = state,
                 enabled = m.enabled,
@@ -391,36 +424,35 @@ object CatalogManagerView:
                 onToggle = () => state.upsertMaterial(m.copy(enabled = !m.enabled))
               )
             ),
-            div.cssClass("mp-detail-tags-row")(
+            div(
+              cls := "mp-detail-tags-row",
               availabilityBadge(m.enabled, isCs),
               badge(m.id.value, BadgeTone.Neutral),
               badge(m.family.toString, BadgeTone.Brand),
               badge(formatMaterialWeight(m.weight), BadgeTone.Emerald),
               badge(m.surfaceCoating.toString, BadgeTone.Neutral)
             ),
-            span(s"EN: ${m.name(Language.En)} · CS: ${m.name(Language.Cs)}").style(smallText)
+            span(smallText, s"EN: ${m.name(Language.En)} · CS: ${m.name(Language.Cs)}")
           ),
-          div.style(rowWrap)(
-            span(if isCs then "Vlastnosti:" else "Properties:").style(smallText.fontWeight(FontWeight.w700)),
-            UI.fragment(m.properties.toList.sortBy(_.toString).map(p => badge(p.toString, BadgeTone.Neutral))*)
+          div(
+            rowWrap,
+            span(smallText, fontWeight := "700", if isCs then "Vlastnosti:" else "Properties:"),
+            m.properties.toList.sortBy(_.toString).map(p => badge(p.toString, BadgeTone.Neutral))
           ),
-          div.style(stackXs)(
-            span(if isCs then "Dostupné formáty archů / rolí" else "Available Stock Formats").style(labelStyle),
-            UI.fragment(
-              m.stockFormats.toList.map { sf =>
-                div.style(
-                  Style
-                    .padding(6.px, 10.px)
-                    .rounded(8.px)
-                    .bg(surface)
-                    .border(1.px, Palette.border)
-                    .fontSize(12.px)
-                    .color(inkSecondary)
-                )(
-                  sf.toString
-                )
-              }*
-            )
+          div(
+            stackXs,
+            span(labelStyle, if isCs then "Dostupné formáty archů / rolí" else "Available Stock Formats"),
+            m.stockFormats.toList.map { sf =>
+              div(
+                padding         := "6px 10px",
+                borderRadius    := "8px",
+                backgroundColor := surface,
+                border          := s"1px solid ${Palette.edge}",
+                fontSize        := "12px",
+                color           := inkSecondary,
+                sf.toString
+              )
+            }
           )
         )
       },
@@ -431,10 +463,10 @@ object CatalogManagerView:
   private def renderFinishesTable(
       state: BackofficeState,
       cat: ProductCatalog,
-      tableState: SignalRef[DataTable.State[FinishId]],
+      tableState: VarRef[DataTable.State[FinishId]],
       canManage: Boolean,
       lang: Language
-  ): UI =
+  ): Node =
     val isCs = lang == Language.Cs
     val rows = cat.finishes.values.toList
 
@@ -444,9 +476,11 @@ object CatalogManagerView:
         header = if isCs then "Zušlechtění" else "Finish",
         sortKey = Some(_.name(lang)),
         cell = f =>
-          div.style(Style.column.gap(2.px))(
-            span(f.name(lang)).style(Style.fontWeight(FontWeight.w700).color(ink)),
-            span(f.id.value).style(smallText)
+          div(
+            flexDirection.column,
+            gap := "2px",
+            span(fontWeight := "700", color := ink, f.name(lang)),
+            span(smallText, f.id.value)
           )
       ),
       availabilityColumn[Finish](_.enabled, isCs),
@@ -466,7 +500,7 @@ object CatalogManagerView:
         id = "sidePolicy",
         header = if isCs then "Strany" else "Side Policy",
         sortKey = Some(_.sidePolicy.toString),
-        cell = f => span(f.sidePolicy.toString).style(smallText)
+        cell = f => span(smallText, f.sidePolicy.toString)
       )
     )
 
@@ -497,10 +531,13 @@ object CatalogManagerView:
       filterGroups = filters,
       detailTitle = Some(f => f.name(lang)),
       renderDetail = Some { f =>
-        div.style(stackMd)(
-          div.cssClass("mp-detail-head")(
-            div.cssClass("mp-detail-head-row")(
-              h3(f.name(lang)).style(Style.margin(0.px).fontSize(17.px).fontWeight(FontWeight.w800).color(ink)),
+        div(
+          stackMd,
+          div(
+            cls := "mp-detail-head",
+            div(
+              cls := "mp-detail-head-row",
+              h3(margin := "0", fontSize := "17px", fontWeight := "800", color := ink, f.name(lang)),
               availabilityToggleButton(
                 state = state,
                 enabled = f.enabled,
@@ -508,17 +545,22 @@ object CatalogManagerView:
                 onToggle = () => state.upsertFinish(f.copy(enabled = !f.enabled))
               )
             ),
-            div.cssClass("mp-detail-tags-row")(
+            div(
+              cls := "mp-detail-tags-row",
               availabilityBadge(f.enabled, isCs),
               badge(f.id.value, BadgeTone.Neutral),
               badge(f.finishType.toString, BadgeTone.Brand),
               badge(finishCategoryLabel(f.finishType.category, lang), BadgeTone.Neutral)
             ),
-            span(s"EN: ${f.name(Language.En)} · CS: ${f.name(Language.Cs)}").style(smallText)
+            span(smallText, s"EN: ${f.name(Language.En)} · CS: ${f.name(Language.Cs)}")
           ),
-          div.style(stackXs)(
-            span(s"${if isCs then "Pravidlo stran" else "Side Policy"}: ${f.sidePolicy}")
-              .style(Style.fontSize(13.px).color(ink))
+          div(
+            stackXs,
+            span(
+              fontSize := "13px",
+              color    := ink,
+              s"${if isCs then "Pravidlo stran" else "Side Policy"}: ${f.sidePolicy}"
+            )
           )
         )
       },
@@ -529,10 +571,10 @@ object CatalogManagerView:
   private def renderMethodsTable(
       state: BackofficeState,
       cat: ProductCatalog,
-      tableState: SignalRef[DataTable.State[PrintingMethodId]],
+      tableState: VarRef[DataTable.State[PrintingMethodId]],
       canManage: Boolean,
       lang: Language
-  ): UI =
+  ): Node =
     val isCs = lang == Language.Cs
     val rows = cat.printingMethods.values.toList
 
@@ -542,9 +584,11 @@ object CatalogManagerView:
         header = if isCs then "Tisková metoda" else "Print Method",
         sortKey = Some(_.name(lang)),
         cell = pm =>
-          div.style(Style.column.gap(2.px))(
-            span(pm.name(lang)).style(Style.fontWeight(FontWeight.w700).color(ink)),
-            span(pm.id.value).style(smallText)
+          div(
+            flexDirection.column,
+            gap := "2px",
+            span(fontWeight := "700", color := ink, pm.name(lang)),
+            span(smallText, pm.id.value)
           )
       ),
       availabilityColumn[PrintingMethod](_.enabled, isCs),
@@ -567,7 +611,7 @@ object CatalogManagerView:
         header = if isCs then "Max barev / stranu" else "Max Colors / Side",
         numericSortKey = Some(pm => BigDecimal(pm.maxColorsPerSide.getOrElse(0))),
         alignRight = true,
-        cell = pm => span(pm.maxColorsPerSide.map(_.toString).getOrElse("∞")).style(smallText)
+        cell = pm => span(smallText, pm.maxColorsPerSide.map(_.toString).getOrElse("∞"))
       )
     )
 
@@ -607,10 +651,13 @@ object CatalogManagerView:
       filterGroups = filters,
       detailTitle = Some(pm => pm.name(lang)),
       renderDetail = Some { pm =>
-        div.style(stackMd)(
-          div.cssClass("mp-detail-head")(
-            div.cssClass("mp-detail-head-row")(
-              h3(pm.name(lang)).style(Style.margin(0.px).fontSize(17.px).fontWeight(FontWeight.w800).color(ink)),
+        div(
+          stackMd,
+          div(
+            cls := "mp-detail-head",
+            div(
+              cls := "mp-detail-head-row",
+              h3(margin := "0", fontSize := "17px", fontWeight := "800", color := ink, pm.name(lang)),
               availabilityToggleButton(
                 state = state,
                 enabled = pm.enabled,
@@ -618,15 +665,16 @@ object CatalogManagerView:
                 onToggle = () => state.upsertPrintingMethod(pm.copy(enabled = !pm.enabled))
               )
             ),
-            div.cssClass("mp-detail-tags-row")(
+            div(
+              cls := "mp-detail-tags-row",
               availabilityBadge(pm.enabled, isCs),
               badge(pm.id.value, BadgeTone.Neutral),
               badge(pm.processType.toString, BadgeTone.Brand),
               if pm.supportsDoubleSided then badge("Duplex Supported", BadgeTone.Emerald)
               else badge("Single-Sided Only", BadgeTone.Amber),
-              pm.maxColorsPerSide.map(c => badge(s"Max $c colors/side", BadgeTone.Neutral)).getOrElse(UI.empty)
+              pm.maxColorsPerSide.map(c => badge(s"Max $c colors/side", BadgeTone.Neutral)).getOrElse(emptyNode)
             ),
-            span(s"EN: ${pm.name(Language.En)} · CS: ${pm.name(Language.Cs)}").style(smallText)
+            span(smallText, s"EN: ${pm.name(Language.En)} · CS: ${pm.name(Language.Cs)}")
           )
         )
       },
@@ -638,10 +686,10 @@ object CatalogManagerView:
   private def renderRulesTable(
       state: BackofficeState,
       rules: List[CompatibilityRule],
-      tableState: SignalRef[DataTable.State[RuleId]],
+      tableState: VarRef[DataTable.State[RuleId]],
       canManage: Boolean,
       lang: Language
-  ): UI =
+  ): Node =
     val isCs = lang == Language.Cs
 
     val columns = List(
@@ -649,7 +697,7 @@ object CatalogManagerView:
         id = "id",
         header = if isCs then "ID pravidla" else "Rule ID",
         sortKey = Some(_.id.value),
-        cell = r => span(r.id.value).style(Style.fontWeight(FontWeight.w700).color(ink))
+        cell = r => span(fontWeight := "700", color := ink, r.id.value)
       ),
       availabilityColumn[CompatibilityRule](_.enabled, isCs),
       DataTable.Column[CompatibilityRule](
@@ -669,7 +717,7 @@ object CatalogManagerView:
         id = "reason",
         header = if isCs then "Důvod / Zpráva" else "Reason",
         sortKey = Some(_.reason(lang)),
-        cell = r => span(r.reason(lang)).style(Style.fontSize(12.px).color(inkSecondary))
+        cell = r => span(fontSize := "12px", color := inkSecondary, r.reason(lang))
       )
     )
 
@@ -698,10 +746,13 @@ object CatalogManagerView:
       filterGroups = filters,
       detailTitle = Some(r => r.id.value),
       renderDetail = Some { r =>
-        div.style(stackMd)(
-          div.cssClass("mp-detail-head")(
-            div.cssClass("mp-detail-head-row")(
-              h3(r.id.value).style(Style.margin(0.px).fontSize(17.px).fontWeight(FontWeight.w800).color(ink)),
+        div(
+          stackMd,
+          div(
+            cls := "mp-detail-head",
+            div(
+              cls := "mp-detail-head-row",
+              h3(margin := "0", fontSize := "17px", fontWeight := "800", color := ink, r.id.value),
               availabilityToggleButton(
                 state = state,
                 enabled = r.enabled,
@@ -709,38 +760,36 @@ object CatalogManagerView:
                 onToggle = () => state.upsertRule(r.copy(enabled = !r.enabled))
               )
             ),
-            div.cssClass("mp-detail-tags-row")(
+            div(
+              cls := "mp-detail-tags-row",
               availabilityBadge(r.enabled, isCs),
               badge(r.severity.toString, if r.severity == RuleSeverity.Error then BadgeTone.Rose else BadgeTone.Amber),
               badge(r.scope.toString, BadgeTone.Neutral)
             )
           ),
           if !r.enabled then
-            div.style(
-              Style
-                .padding(8.px, 12.px)
-                .rounded(8.px)
-                .bg(amberSoft)
-                .border(1.px, amberBorder)
-                .fontSize(12.px)
-                .color(amberInk)
-            )(
-              state.i18n.t("adm-cat-rule-disabled-hint")
+            div(
+              padding         := "8px 12px",
+              borderRadius    := "8px",
+              backgroundColor := amberSoft,
+              border          := s"1px solid ${amberBorder}",
+              fontSize        := "12px",
+              color           := amberInk,
+              child.text <-- state.i18n.t("adm-cat-rule-disabled-hint")
             )
-          else UI.empty,
-          div.style(stackXs)(
-            span(s"EN: ${r.reason(Language.En)}").style(Style.fontSize(13.px).color(ink)),
-            span(s"CS: ${r.reason(Language.Cs)}").style(smallText)
+          else emptyNode,
+          div(
+            stackXs,
+            span(fontSize := "13px", color := ink, s"EN: ${r.reason(Language.En)}"),
+            span(smallText, s"CS: ${r.reason(Language.Cs)}")
           ),
-          div.style(
-            Style
-              .padding(10.px, 12.px)
-              .rounded(8.px)
-              .bg(surface)
-              .border(1.px, Palette.border)
-              .fontSize(12.px)
-              .color(inkSecondary)
-          )(
+          div(
+            padding         := "10px 12px",
+            borderRadius    := "8px",
+            backgroundColor := surface,
+            border          := s"1px solid ${Palette.edge}",
+            fontSize        := "12px",
+            color           := inkSecondary,
             s"WHEN: ${r.when}  ⟹  MUST HOLD: ${r.mustHold}"
           )
         )
@@ -753,10 +802,10 @@ object CatalogManagerView:
   private def renderShowcasesTable(
       state: BackofficeState,
       cat: ProductCatalog,
-      tableState: SignalRef[DataTable.State[CategoryId]],
+      tableState: VarRef[DataTable.State[CategoryId]],
       canManage: Boolean,
       lang: Language
-  ): UI =
+  ): Node =
     val isCs = lang == Language.Cs
     val rows = cat.showcases.values.toList
 
@@ -775,9 +824,11 @@ object CatalogManagerView:
         header = if isCs then "Produkt" else "Product",
         sortKey = Some(catName),
         cell = sc =>
-          div.style(Style.column.gap(2.px))(
-            span(catName(sc)).style(Style.fontWeight(FontWeight.w700).color(ink)),
-            span(sc.categoryId.value).style(smallText)
+          div(
+            flexDirection.column,
+            gap := "2px",
+            span(fontWeight := "700", color := ink, catName(sc)),
+            span(smallText, sc.categoryId.value)
           )
       ),
       availabilityColumn[ShowcaseListing](_.enabled, isCs),
@@ -791,7 +842,7 @@ object CatalogManagerView:
         id = "tagline",
         header = if isCs then "Podtitulek" else "Tagline",
         sortKey = Some(_.tagline(lang)),
-        cell = sc => span(sc.tagline(lang)).style(Style.fontSize(12.px).color(inkSecondary))
+        cell = sc => span(fontSize := "12px", color := inkSecondary, sc.tagline(lang))
       )
     )
 
@@ -824,10 +875,13 @@ object CatalogManagerView:
       detailTitle = Some(catName),
       renderDetail = Some { sc =>
         val parentDisabled = cat.categories.get(sc.categoryId).exists(!_.enabled)
-        div.style(stackMd)(
-          div.cssClass("mp-detail-head")(
-            div.cssClass("mp-detail-head-row")(
-              h3(catName(sc)).style(Style.margin(0.px).fontSize(17.px).fontWeight(FontWeight.w800).color(ink)),
+        div(
+          stackMd,
+          div(
+            cls := "mp-detail-head",
+            div(
+              cls := "mp-detail-head-row",
+              h3(margin := "0", fontSize := "17px", fontWeight := "800", color := ink, catName(sc)),
               availabilityToggleButton(
                 state = state,
                 enabled = sc.enabled,
@@ -835,7 +889,8 @@ object CatalogManagerView:
                 onToggle = () => state.upsertShowcaseListing(sc.copy(enabled = !sc.enabled))
               )
             ),
-            div.cssClass("mp-detail-tags-row")(
+            div(
+              cls := "mp-detail-tags-row",
               availabilityBadge(sc.enabled, isCs),
               badge(s"#${sc.sortOrder}", BadgeTone.Neutral),
               badge(catalogGroupLabel(sc.group, lang), BadgeTone.Brand),
@@ -843,24 +898,27 @@ object CatalogManagerView:
             )
           ),
           if parentDisabled then
-            div.style(
-              Style
-                .padding(8.px, 12.px)
-                .rounded(8.px)
-                .bg(amberSoft)
-                .border(1.px, amberBorder)
-                .fontSize(12.px)
-                .color(amberInk)
-            )(
-              state.i18n.t("adm-cat-category-disabled-hint")
+            div(
+              padding         := "8px 12px",
+              borderRadius    := "8px",
+              backgroundColor := amberSoft,
+              border          := s"1px solid ${amberBorder}",
+              fontSize        := "12px",
+              color           := amberInk,
+              child.text <-- state.i18n.t("adm-cat-category-disabled-hint")
             )
-          else UI.empty,
-          div.style(stackXs)(
-            span(s"Tagline EN: ${sc.tagline(Language.En)}")
-              .style(Style.fontSize(13.px).fontWeight(FontWeight.w600).color(ink)),
-            span(s"Tagline CS: ${sc.tagline(Language.Cs)}").style(smallText),
-            p(sc.detailedDescription(lang))
-              .style(Style.margin(4.px, 0.px, 0.px, 0.px).fontSize(13.px).color(inkSecondary).lineHeight(1.5))
+          else emptyNode,
+          div(
+            stackXs,
+            span(fontSize := "13px", fontWeight := "600", color := ink, s"Tagline EN: ${sc.tagline(Language.En)}"),
+            span(smallText, s"Tagline CS: ${sc.tagline(Language.Cs)}"),
+            p(
+              margin     := "4px 0 0 0",
+              fontSize   := "13px",
+              color      := inkSecondary,
+              lineHeight := "1.5",
+              sc.detailedDescription(lang)
+            )
           )
         )
       },

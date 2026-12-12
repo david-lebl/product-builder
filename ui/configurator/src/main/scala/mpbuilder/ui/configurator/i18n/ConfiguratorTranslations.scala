@@ -1,13 +1,13 @@
 package mpbuilder.ui.configurator.i18n
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
+import zio.*
+import mpbuilder.ui.kit.i18n.Locale
 import mpbuilder.ui.shared.i18n.Languages
 
 /** EN & CS Fluent keys of the product configurator (`ui/configurator`), shared by the storefront and the calculator. */
 object ConfiguratorTranslations:
 
-  lazy val bundles: Dict[Locale, String] = Dict(Languages.enLocale -> enFtl, Languages.csLocale -> csFtl)
+  lazy val bundles: Map[Locale, String] = Map(Languages.enLocale -> enFtl, Languages.csLocale -> csFtl)
 
   val enFtl: String =
     """# Configurator
