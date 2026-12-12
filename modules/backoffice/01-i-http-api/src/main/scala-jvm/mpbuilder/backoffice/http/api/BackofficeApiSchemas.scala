@@ -1,8 +1,7 @@
 package mpbuilder.backoffice
-package http
+package http.api
 
-import api.*
-import mpbuilder.api.server.ApiSchemas.given
+import mpbuilder.api.ApiSchemas.given
 import mpbuilder.artwork.*
 import mpbuilder.catalog.*
 import mpbuilder.customers.*

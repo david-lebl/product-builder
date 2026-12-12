@@ -2,6 +2,7 @@ package mpbuilder.httpclient
 
 import cats.data.EitherT
 import cats.effect.IO
+import mpbuilder.api.ApiEndpoints.Failure
 import mpbuilder.api.{BeginUploadRequest, UploadInstruction, UploadReceipt}
 import mpbuilder.api.ApiKernelCodecs.given
 import mpbuilder.artwork.*
@@ -9,8 +10,9 @@ import mpbuilder.identity.SessionToken
 import mpbuilder.json.JsonSupport
 import mpbuilder.shared.*
 import mpbuilder.ui.ports.*
+import sttp.tapir.PublicEndpoint
 
-/** The [[UploadTransport]] of one BFF over HTTP. Announces the file (`POST {uploadsPath}` with the session token),
+/** The [[UploadTransport]] of one BFF over HTTP. Announces the file via the BFF's shared `beginUpload` Tapir endpoint,
   * then runs whichever transfer the server's [[UploadInstruction]] asks for, knowing nothing about the store behind
   * it:
   *   - `Parts`: each [[UploadParts]] part sliced from the file with `slicer` and `PUT` to `url + n` with the given
@@ -25,8 +27,8 @@ import mpbuilder.ui.ports.*
   * Error envelopes become [[UploadIssue]]s through `issueOf`; anything else that fails is [[UploadIssue.Failed]].
   */
 final class HttpUploadTransport[E](
-    api: ApiCaller[E],
-    uploadsPath: String,
+    api: TapirCaller[E],
+    beginEndpoint: PublicEndpoint[(Option[SessionToken], BeginUploadRequest), Failure[E], UploadInstruction, Any],
     binary: BinaryUpload,
     slicer: FileSlicer,
     issueOf: E => UploadIssue
@@ -49,7 +51,7 @@ final class HttpUploadTransport[E](
       file: BrowserPickedFile
   ): EitherT[IO, UploadIssue, UploadInstruction] =
     val request = BeginUploadRequest(purpose, file.uploadName, file.size)
-    EitherT(api.call[UploadInstruction]("POST", uploadsPath, Some(token), api.json(request)).value.attempt.flatMap {
+    EitherT(api.call(beginEndpoint, (Some(token), request)).value.attempt.flatMap {
       case Right(Right(instruction)) => IO.pure(Right(instruction))
       case Right(Left(error))        => IO.pure(Left(issueOf(error)))
       case Left(e)                   => warn(s"Announcing an upload failed: $e").as(Left(UploadIssue.Failed))
@@ -117,7 +119,7 @@ final class HttpUploadTransport[E](
       headers: Seq[(String, String)],
       body: Array[Byte],
       onSent: Long => IO[Unit]
-  ): EitherT[IO, UploadIssue, HttpTransport.Response] =
+  ): EitherT[IO, UploadIssue, BinaryUpload.Response] =
     def attempt = binary.send(method, url, headers, body, onSent)
     EitherT(attempt.value.flatMap {
       case Right(resp) => IO.pure(Right(resp))
@@ -126,7 +128,7 @@ final class HttpUploadTransport[E](
           attempt.leftMap(_ => UploadIssue.Failed).value
     })
 
-  private def receiptOf(resp: HttpTransport.Response): Either[UploadIssue, UploadReceipt] =
+  private def receiptOf(resp: BinaryUpload.Response): Either[UploadIssue, UploadReceipt] =
     if !resp.isSuccess then Left(api.errorOf(resp).fold(UploadIssue.Failed)(issueOf))
     else JsonSupport.fromJson[UploadReceipt](resp.body).left.map(_ => UploadIssue.Failed)
 
