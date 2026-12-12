@@ -3,33 +3,33 @@ name: post-work-docs
 description: >
   Post-work documentation procedure. Use after completing any task
   (feature, bugfix, refactoring, analysis) to update changelog,
-  troubleshooting, specs, and the docs index.
+  troubleshooting, feature specs, module READMEs, and subsection indexes.
 ---
 
 # Post-Work Documentation Steps
 
-After completing any task (feature, bugfix, refactoring, analysis), you **must** perform these documentation steps:
+After completing any task (feature, bugfix, refactoring, analysis), perform the relevant documentation steps:
 
-## 1. Work Changelog Entry
+## 1. Work Changelog Entry (Optional / For Notable Changes)
 
-Create a file `docs/changelog/YYYY-MM-DD-short-description.md` following the template in `docs/changelog/README.md`. Include:
+For notable features, architectural changes, or refactors, add a concise entry at `docs/changelog/YYYY-MM-DD-short-description.md` covering:
 - Summary of what was accomplished
-- List of changes made (files created/modified/deleted)
-- Key decisions and rationale
-- Issues encountered and how they were resolved
+- Key files changed
+- Decisions & rationale
 - Follow-up items
+
+Do **not** list individual changelog files in `docs/README.md`.
 
 ## 2. Troubleshooting Updates
 
-If you encountered and resolved any issues during the session, add them to `docs/troubleshooting.md` using the template at the bottom of that file. This helps future sessions avoid the same problems.
+If you encountered and resolved a non-obvious issue during the session, add it to `docs/guides/troubleshooting.md`.
 
-## 3. Specification & Analysis Updates
+## 3. Feature, Architecture & Module Docs
 
-- If the work involved a **new feature**: create or update the relevant specification document in `docs/` and add it to `docs/INDEX.md`.
-- If the work involved **analysis or research**: create or update the relevant analysis document in `docs/analysis/` and add it to `docs/INDEX.md`.
-- If the work **changed existing behavior**: update the affected specification documents.
-- Keep specifications focused on *what* the system does (not implementation details or plans).
-
-## 4. Index Update
-
-After creating or modifying any documentation file, update `docs/INDEX.md` to include the new or changed entry in the appropriate category.
+Place documentation in the right home:
+- **Business / feature behavior** (*what* the system does for print-shop users): create or update a spec in `docs/features/` and add it to `docs/features/README.md`.
+- **Cross-cutting system architecture** (*how* layers, persistence, HTTP, or UI systems fit together): create or update a doc in `docs/architecture/` and add it to `docs/architecture/README.md`.
+- **Component / module technical details** (capabilities, boundaries, ports, adapters of a specific context or UI library): put it in that component's own `README.md` (e.g. `modules/<ctx>/README.md`, `ui/<lib>/README.md`).
+- **Developer how-tos**: `docs/guides/` (and list in `docs/guides/README.md`) or `HOW_TO_RUN.md`.
+- **Stack alternatives & library findings**: `alternatives/` and `alternatives/findings/`.
+- **Completed plans / superseded analyses**: move to `docs/archive/` (and list in `docs/archive/README.md`) or delete if completely obsolete.

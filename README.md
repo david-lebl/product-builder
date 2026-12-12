@@ -74,16 +74,16 @@ All UI copy is available in **English and Czech**.
 
 `develop` runs Kyo on both sides. The same platform with **one layer rewritten on another stack** lives on long-lived
 `<stack>-<layer>` branches. They are compared, with the library bugs each rewrite found, in
-**[docs/stack-alternatives/](docs/stack-alternatives/README.md)**, so the platform can switch stacks from facts and the
+**[alternatives/](alternatives/README.md)**, so the platform can switch stacks from facts and the
 findings can go back to the open-source libraries.
 
 | Layer | Branch | Stack | Status |
 |---|---|---|---|
 | backend | [`kyo-backend`](https://github.com/david-lebl/product-builder/tree/kyo-backend) | Kyo (kyo-http, kyo-sql, kyo-schema, kyo-test) | on `develop` |
-| backend | [`zio-backend`](https://github.com/david-lebl/product-builder/tree/zio-backend) | ZIO 2 (zio-http, Magnum, jsoniter-scala, ZIO Test); Kyo UI via kyo-zio | alternative ([details & benchmarks](docs/stack-alternatives/backend/zio-backend.md)) |
-| backend | [`cats-backend`](https://github.com/david-lebl/product-builder/tree/cats-backend) | cats-effect 3 (http4s + Tapir, Doobie, circe, fs2, munit); Kyo UI via a `Cats` bridge | alternative ([details & benchmarks](docs/stack-alternatives/backend/cats-backend.md)) |
+| backend | [`zio-backend`](https://github.com/david-lebl/product-builder/tree/zio-backend) | ZIO 2 (zio-http, Magnum, jsoniter-scala, ZIO Test); Kyo UI via kyo-zio | alternative ([details & benchmarks](alternatives/backend/zio-backend.md)) |
+| backend | [`cats-backend`](https://github.com/david-lebl/product-builder/tree/cats-backend) | cats-effect 3 (http4s + Tapir, Doobie, circe, fs2, munit); Kyo UI via a `Cats` bridge | alternative ([details & benchmarks](alternatives/backend/cats-backend.md)) |
 | UI | [`kyo-ui`](https://github.com/david-lebl/product-builder/tree/kyo-ui) | Kyo UI (kyo-ui, kyo-i18n), JVM render tests | on `develop` |
-| UI | [`laminar-ui`](https://github.com/david-lebl/product-builder/tree/laminar-ui) | Laminar (Airstream) over the Kyo facades, Node + jsdom tests | alternative ([details & comparison](docs/stack-alternatives/ui/laminar-ui.md)) |
+| UI | [`laminar-ui`](https://github.com/david-lebl/product-builder/tree/laminar-ui) | Laminar (Airstream) over the Kyo facades, Node + jsdom tests | alternative ([details & comparison](alternatives/ui/laminar-ui.md)) |
 
 ## Architecture
 
@@ -160,9 +160,8 @@ so any installed `java` works), `scala-cli` (for [`scripts/dev.scala`](scripts/d
 
 To run the frontend connected to the API server, use `./scripts/dev.scala frontend-api` (in-memory)
 or `./scripts/dev.scala fullstack` (PostgreSQL). On first boot the database is migrated and seeded
-with the showcase data. See **[HOW_TO_RUN.md](HOW_TO_RUN.md)** for all runner options and
-**[docs/running-the-platform.md](docs/running-the-platform.md)** for manual `./mill` commands,
-server flags, and demo logins.
+with the showcase data. See **[HOW_TO_RUN.md](HOW_TO_RUN.md)** for all runner options, manual `./mill` commands,
+server environment variables, and demo logins.
 
 ### Tests
 
@@ -177,16 +176,15 @@ server flags, and demo logins.
 
 ## Documentation
 
-- **[HOW_TO_RUN.md](HOW_TO_RUN.md)**: one-command local development guide (`scripts/dev.scala`)
-- **[docs/INDEX.md](docs/INDEX.md)**: master index of all documentation (start here)
-- **[PLAN.md](PLAN.md)**: goals and roadmap status; details in [docs_roadmap/platform_roadmap.md](docs_roadmap/platform_roadmap.md)
-- **[docs/backend-persistence-and-http-api.md](docs/backend-persistence-and-http-api.md)**: persistence, HTTP API and blob storage design
-- **[docs/stack-alternatives/](docs/stack-alternatives/README.md)**: the backend and UI on other stacks (`zio-backend`, `cats-backend`, `laminar-ui`, …), benchmarks, comparisons and library findings
-- **[docs/running-the-platform.md](docs/running-the-platform.md)**: running the server and frontends
-- **[docs/analysis/visual-editor-architecture.md](docs/analysis/visual-editor-architecture.md)**: Design Studio architecture, document model and storefront embedding
-- **[guides/scala_3_modulith_boilerplate.md](guides/scala_3_modulith_boilerplate.md)**: the module and layer conventions
-- **[CLAUDE.md](CLAUDE.md)**: build commands and coding conventions for contributors and AI assistants
-- **[docs/troubleshooting.md](docs/troubleshooting.md)** and **[docs/changelog/](docs/changelog/)**: known issues and work history
+- **[HOW_TO_RUN.md](HOW_TO_RUN.md)**: local development guide (`scripts/dev.scala`, manual `./mill` commands, env vars)
+- **[docs/README.md](docs/README.md)**: documentation index (features, architecture, guides, archive)
+- **[alternatives/](alternatives/README.md)**: the backend and UI on other stacks (`zio-backend`, `cats-backend`, `laminar-ui`, …), benchmarks, comparisons and library findings
+- **[PLAN.md](PLAN.md)**: forward-looking roadmap and future ideas
+- **[docs/architecture/module-layout.md](docs/architecture/module-layout.md)**: `platform / modules / ui / apps` layering and dependency rules
+- **[docs/architecture/persistence-and-http-api.md](docs/architecture/persistence-and-http-api.md)**: persistence, HTTP API and blob storage design
+- **[modules/design/README.md](modules/design/README.md)**: Design Studio architecture, document model and manufacturing PDF pipeline
+- **[AGENTS.md](AGENTS.md)** (`CLAUDE.md`): build commands and coding conventions for contributors and AI assistants
+- **[docs/guides/troubleshooting.md](docs/guides/troubleshooting.md)** and **[docs/changelog/](docs/changelog/)**: known issues and work history
 
 ## License
 

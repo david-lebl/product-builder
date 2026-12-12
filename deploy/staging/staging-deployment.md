@@ -225,7 +225,7 @@ Run these commands inside `/srv/printcraft` for manual operations:
 
 ## 5. Moving to Production (`main` Branch) Later
 
-Before exposing a **public** production instance (without Cloudflare Access in front), complete the production-hardening items tracked in [backend-persistence-and-http-api.md](../../docs/backend-persistence-and-http-api.md#7-known-limitations--follow-ups):
+Before exposing a **public** production instance (without Cloudflare Access in front), complete the production-hardening items tracked in [backend-persistence-and-http-api.md](../../docs/architecture/persistence-and-http-api.md#7-known-limitations--follow-ups):
 - Bootstrap real admin credentials (see [Section 3.6](#36-bootstrapping-an-admin-account)).
 - Upgrade password hashing in `../../modules/identity` from salted SHA-256 to Argon2id/bcrypt.
 - Enforce auth/ownership checks on `GET /api/v1/blobs/<key>` and `DELETE /artwork/drafts/{id}`.
