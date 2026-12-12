@@ -1,4 +1,4 @@
-# PrintCraft Studio — Backend API Runtime Image (JDK 25 / Kyo HTTP + PostgreSQL)
+# PrintCraft Studio — Backend API Runtime Image (JDK 25 / ZIO HTTP + PostgreSQL)
 #
 # Prerequisites (built on host or CI runner before `docker build`):
 #   ./mill apps.server.prod.assembly

@@ -1,17 +1,14 @@
 package mpbuilder.ui.kit.components
 
-import kyo.*
-import kyo.UI.*
-import kyo.Style.*
+import com.raquo.laminar.api.L.{*, given}
 import mpbuilder.ui.kit.theme.KitTheme.Palette
-import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
 object QrCodeVisual:
 
-  /** Crisp deterministic QR-style vector visual of `payload` (e.g. an SPD 1.0 bank transfer string), rendered with typed
-    * `kyo.Svg`. Decorative: it is not a scannable QR code.
+  /** Crisp deterministic QR-style vector visual of `payload` (e.g. an SPD 1.0 bank transfer string), rendered as inline
+    * SVG. Decorative: it is not a scannable QR code.
     */
-  def apply(payload: String, sizePx: Int = 152): UI =
+  def apply(payload: String, sizePx: Int = 152): Node =
     val modules = 21
     val cell    = sizePx.toDouble / modules
     val bytes   = payload.getBytes("UTF-8")
@@ -40,25 +37,31 @@ object QrCodeVisual:
           val mix = ((b * 31 + r * 17 + c * 13) ^ (idx * 7)) & 0xff
           (mix % 3) != 0
       if dark
-    yield Svg.rect
-      .x(c * cell)
-      .y(r * cell)
-      .width(cell + 0.3)
-      .height(cell + 0.3)
-      .fill(Svg.Paint.Color(Color.hex("#0F172A").getOrElse(Color.black)))
+    yield svg.rect(
+      svg.x      := (c * cell).toString,
+      svg.y      := (r * cell).toString,
+      svg.width  := (cell + 0.3).toString,
+      svg.height := (cell + 0.3).toString,
+      svg.fill   := "#0F172A"
+    )
 
-    div.style(
-      Style
-        .padding(10.px)
-        .bg(Color.white)
-        .border(1.px, Palette.border)
-        .rounded(12.px)
-        .display(Display.inlineFlex)
-    )(
-      Svg.svg
-        .width(sizePx)
-        .height(sizePx)
-        .viewBox(Svg.ViewBox(0, 0, sizePx, sizePx))(
-          (Svg.rect.x(0).y(0).width(sizePx).height(sizePx).fill(Svg.Paint.Color(Color.white)) +: rects)*
-        )
+    div(
+      padding         := "10px",
+      backgroundColor := "white",
+      border          := s"1px solid ${Palette.edge}",
+      borderRadius    := "12px",
+      display         := "inline-flex",
+      svg.svg(
+        svg.width   := sizePx.toString,
+        svg.height  := sizePx.toString,
+        svg.viewBox := s"0 0 $sizePx $sizePx",
+        svg.rect(
+          svg.x      := "0",
+          svg.y      := "0",
+          svg.width  := sizePx.toString,
+          svg.height := sizePx.toString,
+          svg.fill   := "white"
+        ),
+        rects
+      )
     )

@@ -1,8 +1,11 @@
 package mpbuilder.admin
 
+import zio.*
+import mpbuilder.ui.kit.reactive.*
+
 import mpbuilder.backoffice.BackofficeFacade
 import mpbuilder.storefront.StorefrontFacade
-import mpbuilder.ui.shared.files.{BlobLinks, FileSlicer, UploadTransport}
+import mpbuilder.ui.files.{BlobLinks, FileSlicer, UploadTransport}
 
 /** File plumbing of the JVM backoffice tests: in-process uploads of in-memory files and fake download links. */
 object TestFiles:

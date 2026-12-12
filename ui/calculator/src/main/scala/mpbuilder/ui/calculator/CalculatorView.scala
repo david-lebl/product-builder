@@ -1,9 +1,9 @@
 package mpbuilder.ui.calculator
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
-import kyo.UI.*
-import kyo.Style.*
+import com.raquo.laminar.api.L.{*, given}
+import zio.*
+import mpbuilder.ui.kit.reactive.*
+
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
@@ -20,20 +20,20 @@ final case class CalculatorConfig(
     orderEmail: Option[String] = None
 )
 
-/** Standalone embeddable Price Calculator Widget built on the same Kyo UI `ConfiguratorView`. */
+/** Standalone embeddable Price Calculator Widget built on the same Laminar `ConfiguratorView`. */
 object CalculatorView:
 
   def render(
       client: StorefrontFacade,
       i18n: AppI18n[Language],
       config: CalculatorConfig = CalculatorConfig(),
-      onCopyText: String => Unit < Sync = _ => Kyo.unit,
-      onOpenMailto: (String, String, String) => Unit < Sync = (_, _, _) => Kyo.unit
-  )(using Frame): UI < (Async & Scope) =
+      onCopyText: String => UIO[Unit] = _ => ZIO.unit,
+      onOpenMailto: (String, String, String) => UIO[Unit] = (_, _, _) => ZIO.unit
+  ): ZIO[Scope, StorefrontError, HtmlElement] =
     for
-      catalog     <- ZIOs.get(client.getCatalog)
-      currencyRef <- Signal.initRef[Currency](config.initialCurrency)
-      noSession   <- Signal.initRef[Option[mpbuilder.identity.SessionToken]](None)
+      catalog     <- client.getCatalog
+      currencyRef <- VarRef.make[Currency](config.initialCurrency)
+      noSession   <- VarRef.make[Option[mpbuilder.identity.SessionToken]](None)
       ctrl        <- ConfiguratorController.init(
         client = client,
         catalog = catalog,
@@ -42,67 +42,89 @@ object CalculatorView:
         sessionToken = noSession,
         initialCategoryId = config.initialCategoryId
       )
-      emailModal   <- Signal.initRef[Option[(DraftConfig, ProductBuilderQuoteResult)]](None)
-      recipientRef <- Signal.initRef(config.orderEmail.getOrElse("orders@printcraft.studio"))
-      senderName   <- Signal.initRef("")
-      senderEmail  <- Signal.initRef("")
-      noteRef      <- Signal.initRef("")
-      copiedRef    <- Signal.initRef(false)
+      emailModal   <- VarRef.make[Option[(DraftConfig, ProductBuilderQuoteResult)]](None)
+      recipientRef <- VarRef.make(config.orderEmail.getOrElse("orders@printcraft.studio"))
+      senderName   <- VarRef.make("")
+      senderEmail  <- VarRef.make("")
+      noteRef      <- VarRef.make("")
+      copiedRef    <- VarRef.make(false)
     yield
       val host = ConfiguratorHost.Calculator(
         orderEmail = config.orderEmail,
-        onRequestEmailOrder = (draft, quoteRes) => copiedRef.set(false).andThen(emailModal.set(Some((draft, quoteRes))))
+        onRequestEmailOrder = (draft, quoteRes) => copiedRef.set(false) *> emailModal.set(Some((draft, quoteRes)))
       )
 
-      def switchLanguage(lang: Language): Unit < Async =
+      def switchLanguage(lang: Language): UIO[Unit] =
         i18n.setLanguage(lang)
 
-      div.cssClass("mp-calc-root")(
-        // Top Widget Header
-        div.style(
-          Style.row.flexWrap(FlexWrap.wrap).justify(Justification.spaceBetween).align(Alignment.center).gap(12.px)
-        )(
-          div.style(Style.column.gap(2.px))(
-            h2(i18n.t("calc-title")).style(Style.margin(0.px).fontSize(20.px).fontWeight(FontWeight.w800).color(ink)),
-            span(i18n.t("brand-name")).style(smallText)
+      div(
+        cls := "mp-calc-root", // Top Widget Header
+        div(
+          flexDirection.row,
+          flexWrap       := "wrap",
+          justifyContent := "space-between",
+          alignItems     := "center",
+          gap            := "12px",
+          div(
+            flexDirection.column,
+            gap := "2px",
+            h2(
+              margin     := "0",
+              fontSize   := "20px",
+              fontWeight := "800",
+              color      := ink,
+              child.text <-- i18n.t("calc-title")
+            ),
+            span(smallText, child.text <-- i18n.t("brand-name"))
           ),
-          i18n.language.render { lang =>
-            div.style(Style.row.align(Alignment.center).gap(8.px).flexWrap(FlexWrap.wrap))(
-              div.style(Style.row.gap(2.px).padding(3.px).rounded(10.px).bg(surface).border(1.px, Palette.border))(
+          child <-- i18n.language.map({ lang =>
+            div(
+              flexDirection.row,
+              alignItems := "center",
+              gap        := "8px",
+              flexWrap   := "wrap",
+              div(
+                flexDirection.row,
+                gap             := "2px",
+                padding         := "3px",
+                borderRadius    := "10px",
+                backgroundColor := surface,
+                border          := s"1px solid ${Palette.edge}",
                 List(Language.En -> "EN", Language.Cs -> "CS").map { case (l, code) =>
-                  button
-                    .cssClass(if lang == l then "mp-btn mp-btn-primary mp-btn-sm" else "mp-btn mp-btn-ghost mp-btn-sm")
-                    .style(Style.padding(4.px, 8.px).fontSize(12.px))
-                    .onClick(switchLanguage(l))(code)
-                }*
+                  button(
+                    cls := (if lang == l then "mp-btn mp-btn-primary mp-btn-sm" else "mp-btn mp-btn-ghost mp-btn-sm"),
+                    padding  := "4px 8px",
+                    fontSize := "12px",
+                    onClick.run(switchLanguage(l)),
+                    code
+                  )
+                }
               )
             )
-          }
+          })
         ),
 
         // Indicative turnaround notice
-        div.style(
-          Style
-            .padding(10.px, 14.px)
-            .rounded(10.px)
-            .bg(brandSoft)
-            .border(1.px, brandBorder)
-            .color(brandDark)
-            .fontSize(13.px)
-        )(
-          i18n.t("calc-disclaimer")
+        div(
+          padding         := "10px 14px",
+          borderRadius    := "10px",
+          backgroundColor := brandSoft,
+          border          := s"1px solid ${brandBorder}",
+          color           := brandDark,
+          fontSize        := "13px",
+          child.text <-- i18n.t("calc-disclaimer")
         ),
 
         // Shared Product Configurator
         ConfiguratorView.render(ctrl, host, showHeader = false),
 
         // Email Order Modal
-        emailModal
+        child <-- emailModal
           .combineLatest(i18n.language)
           .combineLatest(copiedRef)
-          .render[UI] { case ((modalOpt, lang), copied) =>
+          .map[Node] { case ((modalOpt, lang), copied) =>
             modalOpt match
-              case None                    => UI.empty
+              case None                    => emptyNode
               case Some((draft, quoteRes)) =>
                 val summaryText =
                   formatEmailSummary(catalog, draft, quoteRes, quoteRes.pricing.effectiveQuote.currency, lang)
@@ -111,51 +133,87 @@ object CalculatorView:
                 val subject = if lang == Language.Cs then s"Poptávka tisku: $catName (${draft.specs.quantity.value} ks)"
                 else s"Print Quote Request: $catName (${draft.specs.quantity.value} pcs)"
 
-                div.cssClass("mp-modal-backdrop")(
-                  div.cssClass("mp-modal")(
-                    div.style(rowBetween)(
-                      h2(i18n.t("calc-email-title")).style(sectionTitle.margin(0.px)),
-                      button
-                        .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
-                        .onClick(emailModal.set(None))(i18n.t("nav-close"))
+                div(
+                  cls := "mp-modal-backdrop",
+                  div(
+                    cls := "mp-modal",
+                    div(
+                      rowBetween,
+                      h2(sectionTitle, margin := "0", child.text <-- i18n.t("calc-email-title")),
+                      button(
+                        cls := "mp-btn mp-btn-ghost mp-btn-sm",
+                        onClick.run(emailModal.set(None)),
+                        child.text <-- i18n.t("nav-close")
+                      )
                     ),
-                    div.cssClass("mp-field-row")(
-                      div.cssClass("mp-field")(
-                        label.style(labelStyle)(i18n.t("calc-email-recipient")),
-                        emailInput.cssClass("mp-input").value(recipientRef)
+                    div(
+                      cls := "mp-field-row",
+                      div(
+                        cls := "mp-field",
+                        label(labelStyle, child.text <-- i18n.t("calc-email-recipient")),
+                        input(
+                          typ := "email",
+                          cls := "mp-input",
+                          value <-- recipientRef.signal,
+                          onInput.mapToValue --> recipientRef.writer
+                        )
                       ),
-                      div.cssClass("mp-field")(
-                        label.style(labelStyle)(i18n.t("calc-email-your-name")),
-                        input.cssClass("mp-input").value(senderName).placeholder("Jan Novák")
+                      div(
+                        cls := "mp-field",
+                        label(labelStyle, child.text <-- i18n.t("calc-email-your-name")),
+                        input(
+                          cls := "mp-input",
+                          value <-- senderName.signal,
+                          onInput.mapToValue --> senderName.writer,
+                          placeholder := "Jan Novák"
+                        )
                       )
                     ),
-                    div.cssClass("mp-field")(
-                      label.style(labelStyle)(i18n.t("calc-email-your-email")),
-                      emailInput.cssClass("mp-input").value(senderEmail).placeholder("jan@example.com")
-                    ),
-                    div.cssClass("mp-field")(
-                      label.style(labelStyle)(i18n.t("calc-email-note")),
-                      textarea.cssClass("mp-input").value(noteRef).style(Style.minHeight(68.px))
-                    ),
-                    div.style(Style.column.gap(6.px))(
-                      label.style(labelStyle)(i18n.t("calc-email-preview")),
-                      pre(summaryText).style(
-                        Style
-                          .margin(0.px)
-                          .padding(12.px)
-                          .rounded(10.px)
-                          .bg(surfaceAlt)
-                          .border(1.px, Palette.border)
-                          .fontSize(12.px)
-                          .fontFamily(FontFamily.Monospace)
-                          .overflowX(Overflow.auto)
+                    div(
+                      cls := "mp-field",
+                      label(labelStyle, child.text <-- i18n.t("calc-email-your-email")),
+                      input(
+                        typ := "email",
+                        cls := "mp-input",
+                        value <-- senderEmail.signal,
+                        onInput.mapToValue --> senderEmail.writer,
+                        placeholder := "jan@example.com"
                       )
                     ),
-                    div.style(Style.row.flexWrap(FlexWrap.wrap).gap(8.px))(
-                      button
-                        .cssClass("mp-btn mp-btn-primary")
-                        .style(Style.flexGrow(1.0))
-                        .onClick {
+                    div(
+                      cls := "mp-field",
+                      label(labelStyle, child.text <-- i18n.t("calc-email-note")),
+                      textArea(
+                        cls := "mp-input",
+                        value <-- noteRef.signal,
+                        onInput.mapToValue --> noteRef.writer,
+                        minHeight := "68px"
+                      )
+                    ),
+                    div(
+                      flexDirection.column,
+                      gap := "6px",
+                      label(labelStyle, child.text <-- i18n.t("calc-email-preview")),
+                      pre(
+                        margin          := "0",
+                        padding         := "12px",
+                        borderRadius    := "10px",
+                        backgroundColor := surfaceAlt,
+                        border          := s"1px solid ${Palette.edge}",
+                        fontSize        := "12px",
+                        fontFamily      := "monospace",
+                        overflowX       := "auto",
+                        summaryText
+                      )
+                    ),
+                    div(
+                      flexDirection.row,
+                      flexWrap := "wrap",
+                      gap      := "8px",
+                      button(
+                        cls      := "mp-btn mp-btn-primary",
+                        flexGrow := 1.0,
+                        onClick.run({
                           for
                             to   <- recipientRef.get
                             name <- senderName.get
@@ -170,12 +228,14 @@ object CalculatorView:
                               if header.isEmpty then summaryText else header.mkString("\n") + "\n\n" + summaryText
                             _ <- onOpenMailto(to.trim, subject, fullBody)
                           yield ()
-                        }(i18n.t("calc-email-open-client")),
-                      button
-                        .cssClass("mp-btn mp-btn-secondary")
-                        .onClick(onCopyText(summaryText).andThen(copiedRef.set(true)))(
-                          if copied then i18n.t("calc-email-copied") else i18n.t("calc-email-copy")
-                        )
+                        }),
+                        child.text <-- i18n.t("calc-email-open-client")
+                      ),
+                      button(
+                        cls := "mp-btn mp-btn-secondary",
+                        onClick.run(onCopyText(summaryText) *> copiedRef.set(true)),
+                        child.text <-- (if copied then i18n.t("calc-email-copied") else i18n.t("calc-email-copy"))
+                      )
                     )
                   )
                 )

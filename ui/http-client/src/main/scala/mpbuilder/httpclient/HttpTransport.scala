@@ -1,11 +1,9 @@
 package mpbuilder.httpclient
 
-import kyo.ZIOs
 import mpbuilder.api.ApiError
 import mpbuilder.api.ApiKernelCodecs.given
 import mpbuilder.identity.SessionToken
 import mpbuilder.json.JsonSupport
-import mpbuilder.ui.kit.components.NetworkActivity
 import zio.*
 import com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec
 
@@ -51,14 +49,16 @@ object HttpTransport:
   /** The platform's default transport (see `scala-jvm` / `scala-js`). */
   def default: HttpTransport = PlatformHttpTransport
 
-  /** Counts every exchange of `underlying` in `activity` (released on success, failure and interruption alike). */
-  def tracked(underlying: HttpTransport, activity: NetworkActivity): HttpTransport =
+  /** Reports every exchange of `underlying`: `started` before it, `finished` after it (on success, failure and
+    * interruption alike) — e.g. the page's network activity bar.
+    */
+  def tracked(underlying: HttpTransport, started: UIO[Unit], finished: UIO[Unit]): HttpTransport =
     new HttpTransport:
       def send(method: String, url: String, headers: Seq[(String, String)], body: Option[RequestBody]): UIO[Response] =
-        ZIOs.run(activity.track(ZIOs.get(underlying.send(method, url, headers, body))))
+        ZIO.acquireReleaseWith(started)(_ => finished)(_ => underlying.send(method, url, headers, body))
 
       def getBytes(url: String, headers: Seq[(String, String)]): UIO[BinaryResponse] =
-        ZIOs.run(activity.track(ZIOs.get(underlying.getBytes(url, headers))))
+        ZIO.acquireReleaseWith(started)(_ => finished)(_ => underlying.getBytes(url, headers))
 
 /** Calls one BFF of the `/api/v1` JSON API: JSON bodies via jsoniter-scala, `Authorization: Bearer` sessions and
   * the typed error envelope (`{"message": …, "error": E}`) decoded back into the facade error `E`.

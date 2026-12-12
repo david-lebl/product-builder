@@ -55,6 +55,17 @@ jobs:
       - name: Set up Scala CLI
         uses: VirtusLab/scala-cli-setup@v1
 
+      - name: Set up Node.js (jsdom for UI tests)
+        if: ${{ inputs.skip_tests != true }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install JS test dependencies (jsdom)
+        if: ${{ inputs.skip_tests != true }}
+        run: npm ci
+
       - name: Compile (JVM + Scala.js)
         run: ./mill __.compile
 

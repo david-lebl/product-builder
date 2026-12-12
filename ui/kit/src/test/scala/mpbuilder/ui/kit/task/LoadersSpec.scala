@@ -1,22 +1,23 @@
 package mpbuilder.ui.kit.task
 
-import kyo.*
-import kyo.test.*
+import mpbuilder.testkit.ZSpec
+import mpbuilder.ui.kit.reactive.VarRef
+import zio.*
 
-class LoadersSpec extends Test[Any]:
+object LoadersSpec extends ZSpec:
 
   "Loaders" - {
     "latest loads the current key and settled waits for the load" in {
       for
-        loaders <- Loaders.init
-        key     <- Signal.initRef(1)
-        out     <- AtomicRef.init(List.empty[Int])
-        _       <- loaders.latest(key)(k => Async.sleep(20.millis).andThen(out.updateAndGet(k :: _).unit))
-        _       <- loaders.settled
-        first   <- out.get
-        _       <- key.set(2)
-        _       <- loaders.settled
-        second  <- out.get
+        loaders <- Loaders.make
+        key = VarRef(1)
+        out    <- Ref.make(List.empty[Int])
+        _      <- loaders.latest(key)(k => ZIO.sleep(20.millis) *> out.update(k :: _))
+        _      <- loaders.settled
+        first  <- out.get
+        _      <- key.set(2)
+        _      <- loaders.settled
+        second <- out.get
       yield
         assert(first == List(1))
         assert(second == List(2, 1))
@@ -24,36 +25,34 @@ class LoadersSpec extends Test[Any]:
 
     "a key change interrupts the load still in flight, so its result is never published" in {
       for
-        loaders <- Loaders.init
-        key     <- Signal.initRef("stale")
-        gate    <- Latch.init(1)
-        started <- Latch.init(1)
-        out     <- AtomicRef.init(List.empty[String])
+        loaders <- Loaders.make
+        key = VarRef("stale")
+        gate    <- Promise.make[Nothing, Unit]
+        started <- Promise.make[Nothing, Unit]
+        out     <- Ref.make(List.empty[String])
         _       <- loaders.latest(key) { k =>
-          if k == "stale" then started.release.andThen(gate.await).andThen(out.updateAndGet(k :: _).unit)
-          else out.updateAndGet(k :: _).unit
+          if k == "stale" then started.succeed(()) *> gate.await *> out.update(k :: _)
+          else out.update(k :: _)
         }
         _      <- started.await
         _      <- key.set("fresh")
         _      <- loaders.settled
-        _      <- gate.release // the superseded load would publish now, had it not been interrupted
-        _      <- Async.sleep(20.millis)
+        _      <- gate.succeed(()) // the superseded load would publish now, had it not been interrupted
+        _      <- ZIO.sleep(20.millis)
         result <- out.get
       yield assert(result == List("fresh"))
     }
 
     "loads die with the Scope that started them" in {
       for
-        loaders <- Loaders.init
-        key     <- Signal.initRef(1)
-        started <- Latch.init(1)
-        out     <- AtomicRef.init(0)
-        _       <- Scope.run {
-          loaders
-            .latest(key)(_ => started.release.andThen(Async.sleep(50.millis)).andThen(out.set(1)))
-            .andThen(started.await)
+        loaders <- Loaders.make
+        key = VarRef(1)
+        started <- Promise.make[Nothing, Unit]
+        out     <- Ref.make(0)
+        _       <- ZIO.scoped {
+          loaders.latest(key)(_ => started.succeed(()) *> ZIO.sleep(50.millis) *> out.set(1)) *> started.await
         }
-        _      <- Async.sleep(100.millis)
+        _      <- ZIO.sleep(100.millis)
         result <- out.get
         _      <- loaders.settled // nothing is left registered
       yield assert(result == 0)
@@ -61,13 +60,11 @@ class LoadersSpec extends Test[Any]:
 
     "work observed inside a value's Scope stops when that value is superseded" in {
       for
-        loaders <- Loaders.init
-        outer   <- Signal.initRef("a")
-        inner   <- Signal.initRef(0)
-        seen    <- AtomicRef.init(List.empty[String])
-        _       <- loaders.observe(outer) { o =>
-          loaders.latest(inner)(i => seen.updateAndGet(s"$o$i" :: _).unit)
-        }
+        loaders <- Loaders.make
+        outer = VarRef("a")
+        inner = VarRef(0)
+        seen   <- Ref.make(List.empty[String])
+        _      <- loaders.observe(outer)(o => loaders.latest(inner)(i => seen.update(s"$o$i" :: _)))
         _      <- loaders.settled
         _      <- outer.set("b")
         _      <- loaders.settled
@@ -81,12 +78,10 @@ class LoadersSpec extends Test[Any]:
 
     "a failing load is logged and the next value still loads" in {
       for
-        loaders <- Loaders.init
-        key     <- Signal.initRef(0)
-        out     <- AtomicRef.init(0)
-        _       <- loaders.latest(key) { k =>
-          if k == 0 then Sync.defer(throw new RuntimeException("boom")) else out.set(k)
-        }
+        loaders <- Loaders.make
+        key = VarRef(0)
+        out    <- Ref.make(0)
+        _      <- loaders.latest(key)(k => if k == 0 then ZIO.die(new RuntimeException("boom")) else out.set(k))
         _      <- loaders.settled
         _      <- key.set(1)
         _      <- loaders.settled

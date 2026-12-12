@@ -1,0 +1,8 @@
+{
+  "name": "mpbuilder-ui-tests",
+  "private": true,
+  "description": "jsdom for the Scala.js UI tests (Mill's JsDom environment resolves it from ./node_modules).",
+  "devDependencies": {
+    "jsdom": "26.1.0"
+  }
+}

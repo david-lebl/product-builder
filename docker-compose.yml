@@ -3,7 +3,7 @@
 #   docker compose up -d postgres
 #   ./mill apps.server.dev.runMain mpbuilder.app.dev.DevPostgresMain
 #
-# Schema migrations (kyo-sql runner) and the sample-data seeder run automatically on first boot.
+# Schema migrations (Magnum/JDBC runner) and the sample-data seeder run automatically on first boot.
 services:
   postgres:
     image: postgres:17-alpine

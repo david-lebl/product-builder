@@ -1,7 +1,7 @@
 package mpbuilder.ui.calculator.i18n
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
+import zio.*
+import mpbuilder.ui.kit.i18n.Locale
 import mpbuilder.shared.Language
 import mpbuilder.ui.configurator.i18n.ConfiguratorTranslations
 import mpbuilder.ui.kit.i18n.AppI18n
@@ -11,10 +11,10 @@ import mpbuilder.ui.shared.i18n.Languages
 object CalculatorTranslations:
 
   /** The calculator widget's runtime: shared + configurator + calculator bundles. */
-  def init(initial: Language): AppI18n[Language] < Sync =
+  def init(initial: Language): UIO[AppI18n[Language]] =
     Languages.init(initial, ConfiguratorTranslations.bundles, bundles)
 
-  lazy val bundles: Dict[Locale, String] = Dict(Languages.enLocale -> enFtl, Languages.csLocale -> csFtl)
+  lazy val bundles: Map[Locale, String] = Map(Languages.enLocale -> enFtl, Languages.csLocale -> csFtl)
 
   val enFtl: String =
     """# Brand & Navigation

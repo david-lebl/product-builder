@@ -1,7 +1,8 @@
 package mpbuilder.ui.kit.components
 
-import kyo.*
-import kyo.UI.*
+import com.raquo.laminar.api.L.{*, given}
+import zio.*
+import mpbuilder.ui.kit.reactive.*
 
 /** Transient notification bar state that automatically dismisses after a timeout.
   *
@@ -9,47 +10,47 @@ import kyo.UI.*
   * can never dismiss a newer notification.
   */
 final class ToastState private (
-    val signal: SignalRef[Option[String]],
-    ticket: AtomicRef[Long],
-    pendingFiber: AtomicRef[Option[Fiber[Unit, Any]]],
+    val signal: VarRef[Option[String]],
+    ticket: Ref[Long],
+    pendingFiber: Ref[Option[Fiber[Nothing, Unit]]],
     defaultTimeout: Duration
 ):
-  def get: Option[String] < Sync =
+  def get: UIO[Option[String]] =
     signal.get
 
-  def show(message: String, timeout: Duration = defaultTimeout): Unit < Sync =
+  def show(message: String, timeout: Duration = defaultTimeout): UIO[Unit] =
     for
       prev <- pendingFiber.getAndSet(None)
-      _    <- prev.fold(Kyo.unit)(_.interrupt.unit)
+      _    <- prev.fold(ZIO.unit)(_.interrupt.unit)
       t    <- ticket.updateAndGet(_ + 1L)
       _    <- signal.set(Some(message))
-      fib  <- Fiber.initUnscoped(Async.sleep(timeout).andThen(dismissIfTicket(t)))
+      fib  <- (ZIO.sleep(timeout) *> dismissIfTicket(t)).forkDaemon
       _    <- pendingFiber.set(Some(fib))
     yield ()
 
-  def dismiss: Unit < Sync =
+  def dismiss: UIO[Unit] =
     for
       prev <- pendingFiber.getAndSet(None)
-      _    <- prev.fold(Kyo.unit)(_.interrupt.unit)
+      _    <- prev.fold(ZIO.unit)(_.interrupt.unit)
       _    <- ticket.updateAndGet(_ + 1L)
       _    <- signal.set(None)
     yield ()
 
-  def render(f: Option[String] => UI): UI =
-    signal.render(f)
+  def render(f: Option[String] => Node): Node =
+    div(display.contents, child <-- signal.map(f))
 
-  private def dismissIfTicket(expected: Long): Unit < Sync =
+  private def dismissIfTicket(expected: Long): UIO[Unit] =
     ticket.get.flatMap { current =>
-      if current == expected then pendingFiber.set(None).andThen(signal.set(None))
-      else Kyo.unit
+      if current == expected then pendingFiber.set(None) *> signal.set(None)
+      else ZIO.unit
     }
 
 object ToastState:
   val DefaultTimeout: Duration = 4.seconds
 
-  def init(timeout: Duration = DefaultTimeout): ToastState < Sync =
+  def init(timeout: Duration = DefaultTimeout): UIO[ToastState] =
     for
-      sig    <- Signal.initRef[Option[String]](None)
-      ticket <- AtomicRef.init(0L)
-      fiber  <- AtomicRef.init[Option[Fiber[Unit, Any]]](None)
+      sig    <- VarRef.make[Option[String]](None)
+      ticket <- Ref.make(0L)
+      fiber  <- Ref.make[Option[Fiber[Nothing, Unit]]](None)
     yield new ToastState(sig, ticket, fiber, timeout)
