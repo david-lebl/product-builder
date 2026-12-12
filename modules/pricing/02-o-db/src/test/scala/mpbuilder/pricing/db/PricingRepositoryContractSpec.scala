@@ -4,7 +4,7 @@ package db
 import core.*
 import kyo.*
 import kyo.test.*
-import mpbuilder.platform.PostgresTestSupport
+import mpbuilder.platform.db.PostgresTestSupport
 import mpbuilder.pricing.memory.PricingMemory
 import mpbuilder.pricing.sample.*
 import mpbuilder.shared.*

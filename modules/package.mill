@@ -117,7 +117,7 @@ object `package` extends Module {
     object `02-o-db` extends ContextDbModule(`01-c-core`.jvm, `02-o-memory`)
     /** JVM-only manufacturing PDF renderer adapter behind `PdfRenderer` (Chromium → Ghostscript → PDFBox). */
     object `02-o-pdf` extends BackendJvmModule {
-      def moduleDeps = Seq(design.`01-c-core`.jvm, build.platform)
+      def moduleDeps = Seq(design.`01-c-core`.jvm, build.platform.pdf)
       object test extends CoreTests
     }
   }

@@ -1,7 +1,7 @@
 package mpbuilder.platform
+package db
 
 import kyo.*
-import mpbuilder.platform.db.*
 
 import java.util.concurrent.atomic.AtomicInteger
 

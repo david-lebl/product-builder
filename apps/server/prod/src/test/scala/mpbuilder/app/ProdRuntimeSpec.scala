@@ -6,7 +6,7 @@ import mpbuilder.app.http.HttpConfig
 import mpbuilder.notifications.templates.BrandingSettings
 import mpbuilder.catalog.*
 import mpbuilder.catalog.sample.SampleCatalog
-import mpbuilder.platform.PostgresTestSupport
+import mpbuilder.platform.db.PostgresTestSupport
 import mpbuilder.shared.*
 import mpbuilder.storefront.StorefrontTranslators
 

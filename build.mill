@@ -51,6 +51,11 @@ val httpDeps = Seq(
   mvn"io.getkyo::kyo-http::${kyoVersion}",
 )
 
+// JVM-only system/env parsing (`kyo.System.Parser`) for `platform.config`.
+val configDeps = Seq(
+  mvn"io.getkyo::kyo-system::${kyoVersion}",
+)
+
 // JVM-only database infrastructure: kyo-sql with its native (non-JDBC) PostgreSQL wire driver & pool.
 val dbDeps = Seq(
   mvn"io.getkyo::kyo-sql-postgres::${kyoVersion}",
@@ -136,7 +141,7 @@ trait BackendJsModule extends SharedJsModule {
   def mvnDeps = backendCoreDeps ++ backendJsExtraDeps
 }
 
-/** JVM-only outbound persistence adapter (`<context>/02-o-db`) built on `platform` (kyo-sql). */
+/** JVM-only outbound persistence adapter (`<context>/02-o-db`) built on `platform.db` (kyo-sql). */
 trait BackendDbModule extends BackendJvmModule {
   def mvnDeps = backendCoreDeps ++ dbDeps ++ jsonDeps
 
@@ -174,16 +179,16 @@ trait ContextMemoryModule(core: DomainCoreModule) extends Module {
   }
 }
 
-/** Outbound PostgreSQL persistence adapter (`<context>/02-o-db`) wired to its context core and `platform`.
+/** Outbound PostgreSQL persistence adapter (`<context>/02-o-db`) wired to its context core and `platform.db`.
   *
   * Its contract spec runs the same behaviour against the context's in-memory adapter (`memory`) and PostgreSQL.
   * `contractFixtures` adds the fixture modules (`apps.runtime.seed` / `demo-data`) whose records a spec round-trips.
   */
 trait ContextDbModule(coreJvm: BackendJvmModule, memory: ContextMemoryModule) extends BackendDbModule {
-  def moduleDeps = Seq(coreJvm, build.platform, build.modules.json.jvm)
+  def moduleDeps = Seq(coreJvm, build.platform.db, build.modules.json.jvm)
   def contractFixtures: Seq[JavaModule] = Nil
   object test extends DbTests {
-    def moduleDeps = super.moduleDeps ++ Seq(memory.jvm, build.platform.test) ++ contractFixtures
+    def moduleDeps = super.moduleDeps ++ Seq(memory.jvm, build.platform.db.test) ++ contractFixtures
   }
 }
 
@@ -279,15 +284,21 @@ def verifyDeps() = Task.Command {
     def forbidDirect(rule: String)(bad: String => Boolean): Seq[Violation] =
       directDeps(m).collect { case d if bad(key(d)) => Violation(rule, List(m, d)) }
 
+    val rulePlatform =
+      if k.startsWith("platform.") then
+        forbid("0: platform.* depends only on modules.shared (and other platform.*)") { d =>
+          d != "modules.shared" && !d.startsWith("platform.")
+        }
+      else Nil
     val rule1 =
       if isContextCore(k) then forbid("1: a context 01-c-core depends only on modules.shared")(_ != "modules.shared")
       else Nil
     val rule2 =
       if isAdapter(k) && ctxOf(k).exists(isContext) then
         val own     = ctxOf(k).get
-        val allowed = Set("modules.shared", "modules.json", "platform") ++ crossContextAdapterDeps.getOrElse(k, Set.empty)
-        forbidDirect("2: a context adapter depends only on its own context, shared, json & platform") { d =>
-          !(ctxOf(d).contains(own) || allowed(d))
+        val allowed = Set("modules.shared", "modules.json") ++ crossContextAdapterDeps.getOrElse(k, Set.empty)
+        forbidDirect("2: a context adapter depends only on its own context, shared, json & platform.*") { d =>
+          !(ctxOf(d).contains(own) || allowed(d) || d.startsWith("platform."))
         } ++ forbid("2: a context adapter never sees another context's adapters, ui.* or apps.*") { d =>
           (isAdapter(d) && !ctxOf(d).contains(own)) || d.startsWith("ui.") || d.startsWith("apps.")
         }
@@ -327,7 +338,7 @@ def verifyDeps() = Task.Command {
           d == "apps.runtime.showcase" || d == "apps.runtime.demo-data"
         }
       else Nil
-    rule1 ++ rule2 ++ rule3 ++ rule3b ++ rule4 ++ ruleKit ++ rule5 ++ rule6 ++ rule7
+    rulePlatform ++ rule1 ++ rule2 ++ rule3 ++ rule3b ++ rule4 ++ ruleKit ++ rule5 ++ rule6 ++ rule7
   }
 
   // A module that breaks a rule only through a dependency that already breaks the same rule adds nothing: keep the root cause.

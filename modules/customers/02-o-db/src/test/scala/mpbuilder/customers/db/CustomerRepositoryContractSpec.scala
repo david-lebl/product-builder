@@ -6,7 +6,7 @@ import kyo.*
 import kyo.test.*
 import mpbuilder.customers.demo.SampleCustomers
 import mpbuilder.customers.memory.CustomerMemory
-import mpbuilder.platform.PostgresTestSupport
+import mpbuilder.platform.db.PostgresTestSupport
 import mpbuilder.shared.*
 
 class CustomerRepositoryContractSpec extends Test[Any]:

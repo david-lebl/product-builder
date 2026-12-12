@@ -17,7 +17,7 @@ The platform is under active development and **has never been deployed to produc
 - **JDK 25** (required by `io.getkyo:kyo-ui:1.0.0-RC7`, which targets JVM class file version 69.0) — **handled automatically**: `build.mill` pins `//| mill-jvm-version: temurin:25.0.1`, so `./mill` downloads (via Coursier, cached) and runs on Temurin 25 whatever `java`/`JAVA_HOME` the shell has. Just run `./mill …`; don't switch JDKs, `sdk use`, or export `JAVA_HOME` first. Never change it back to `system`.
 - **Scala 3.9.0**, **Scala.js 1.22.0**, **Mill 1.1.3**
 - **Kyo 1.0.0-RC7 everywhere**: `kyo-core` + `kyo-combinators` (effects), `kyo-schema-json` (JSON), `kyo-sql-postgres` (PostgreSQL 17, native wire driver), `kyo-http` (routes, server, OpenAPI, JVM client), `kyo-test` (tests), `kyo-pod` (test containers), `kyo-ui` + `kyo-i18n` (UI). No ZIO, Tapir, Magnum, Flyway, JDBC or jsoniter.
-- **Docker or Podman** must be running for the `02-o-db`, `platform` and `apps.server.*` test suites (kyo-pod), or set `TEST_DATABASE_URL` to an existing PostgreSQL (role with `CREATEDB`)
+- **Docker or Podman** must be running for the `02-o-db`, `platform.db` and `apps.server.*` test suites (kyo-pod), or set `TEST_DATABASE_URL` to an existing PostgreSQL (role with `CREATEDB`)
 
 ## Build & Test Commands
 
@@ -84,8 +84,8 @@ The repository has four top-level folders, each with its own `package.mill` (Mil
 
 | Folder | Role | May depend on |
 |---|---|---|
-| `platform/` | JVM infrastructure wrapping third-party libraries into Kyo APIs + `*Config` | `modules/shared` |
-| `modules/` | Bounded contexts (`01-c-core` + `02-*` adapters) and the storefront / backoffice BFFs (`01-c-api` contract · `01-c-core` `*FacadeLive` · `01-i-http-api` · `02-i-http`) | context core: `modules/shared` only; context adapter: own core, `modules/shared`, `modules/json`, `platform` (+ the listed exceptions); BFF `01-c-api`: context cores |
+| `platform/` | JVM infrastructure submodules (`config`, `db`, `blob`, `mail`, `pdf`) wrapping third-party libraries into Kyo APIs + `*Config` | `modules/shared` (and other `platform/*`) |
+| `modules/` | Bounded contexts (`01-c-core` + `02-*` adapters) and the storefront / backoffice BFFs (`01-c-api` contract · `01-c-core` `*FacadeLive` · `01-i-http-api` · `02-i-http`) | context core: `modules/shared` only; context adapter: own core, `modules/shared`, `modules/json`, `platform/*` (+ the listed exceptions); BFF `01-c-api`: context cores |
 | `ui/` | Cross-compiled Kyo UI libraries — no entrypoints, no adapter choice | `ui/*`, BFF `01-c-api` & domain cores (`ui/kit`: nothing in `modules/`; only `ui/http-client` sees `01-i-http-api`) — never a BFF `01-c-core`, `02-o-*`, `02-i-http` or `apps/` |
 | `apps/` | Composition roots — the ONLY place that picks adapters: `runtime/` (`AppAssembly`, seed, demo data, in-memory showcase), `server/` (JVM API servers), `web/` (Scala.js bundles) | anything, except: `apps/web/{storefront,backoffice,calculator,studio}` never `apps/runtime`; `apps/web/demo*` never `ui/http-client`; `apps/server/prod` never `showcase` / `demo-data`. Only `apps/` may depend on a BFF `01-c-core` |
 
@@ -113,7 +113,7 @@ All context modules cross-compile to both `.jvm` and `.js` so the static fronten
 - **`modules/backoffice/01-c-api`** (JVM + JS) — Backoffice BFF contract: the `BackofficeFacade` trait + `BackofficeModels` (`BackofficeError`, `StaffAuthResult`, dashboard / customer-detail / margin-simulation views, …).
 - **`modules/backoffice/01-c-core`** (JVM + JS) — `BackofficeFacadeLive` (+ `BackofficeFacadeLive.make`): role-based staff backoffice & order intake over public context APIs, enforcing `Operator` / `Prepress` / `Manager` / `Admin` RBAC; only `apps/` depends on it.
 - **`modules/json`** (JVM + JS) — kyo-schema `Schema`s for all public domain types (HTTP wire + JSONB configuration documents); opaque types decode through smart constructors (`JsonSupport.validated`).
-- **`platform`** (JVM) — Shared JVM infrastructure wrapping third-party libraries/providers into Kyo APIs + `*Config`: composable env-var reader `EnvReader` (`mpbuilder.platform.config`; Kyo `System.Parser` types, `EnvReader.product[Config]` accumulates all errors), kyo-sql `Database` (pool), `Migrations`, `PostgresIdSequence`, `blob` (`LocalFileBlobStorage`, `GcsBlobStorage` / `GcsBlobConfig`), `SqlColumns`/`SharedColumns`, `SqlWhere`, and `mail` (`MailClient`, `SmtpClient` / `SmtpConfig`, `FileDropMailClient`).
+- **`platform/*`** (JVM) — Shared JVM infrastructure split into focused submodules, each pulling only its own third-party SDK: **`platform/config`** (`EnvReader` over Kyo `System.Parser`, `EnvReader.product[Config]` accumulates all errors), **`platform/db`** (kyo-sql `Database` pool, `Migrations`, `PostgresIdSequence`, `SqlColumns`/`SharedColumns`, `SqlWhere`, `PostgresTestSupport`), **`platform/blob`** (`LocalFileBlobStorage`, `GcsBlobStorage` / `GcsBlobConfig`), **`platform/mail`** (`MailClient`, `SmtpClient` / `SmtpConfig`, `FileDropMailClient`, `FilteredMailClient`), and **`platform/pdf`** (PDFBox primitives, Chromium HTML→PDF, Ghostscript CMYK/ICC).
 - **`modules/customers/02-o-ares`** (JVM + JS) — `AresCompanyRegistry`: the `CompanyRegistry` port (IČO / DIČ company autofill) over the Czech ARES REST API; kyo-http client on the JVM, `window.fetch` in the browser (ARES allows any origin). See `docs/company-registry-autofill.md`.
 - **`modules/<context>/02-o-db`** (JVM) — kyo-sql PostgreSQL repository adapters (relational tables for identity/customers/ordering/artwork/design; JSONB documents for catalog/pricing configuration) + migrations for identity, customers, catalog, pricing, ordering, artwork, design, notifications (manufacturing stays in-memory).
 - **`modules/api-kernel`** (JVM + JS) — Transport kernel shared by both BFF APIs (`mpbuilder.api`): `ApiError` envelope, `ApiConventions.statusOf`, `HealthStatus`; JVM-only `src/main/scala-jvm` adds `ApiServer` kyo-http helpers (bearer extraction, opaque path codecs, `.doc`).
@@ -203,11 +203,11 @@ All context modules cross-compile to both `.jvm` and `.js` so the static fronten
 | Web entrypoints (one per app × mode) | `apps/web/{demo,demo-calculator,storefront,backoffice,calculator,studio}/src/main/scala/`, `apps/web/package.mill` |
 | Browser boot code | `ui/storefront/src/main/scala-js/…/StorefrontBoot.scala` (+ `DesignStudioFrame`), `ui/backoffice/src/main/scala-js/…/BackofficeBoot.scala`, `ui/calculator/src/main/scala-js/…/CalculatorBoot.scala`, `ui/http-client/src/main/scala-js/…/ApiBase.scala` |
 | JSON codecs | `modules/json/src/main/scala/mpbuilder/json/` |
-| DB platform & migrations | `platform/src/main/scala/mpbuilder/platform/`, `modules/*/02-o-db/src/main/resources/db/migration/` |
+| DB platform & migrations | `platform/db/src/main/scala/mpbuilder/platform/db/`, `modules/*/02-o-db/src/main/resources/db/migration/` |
 | HTTP API DTOs / routes / server | `modules/{storefront,backoffice}/01-i-http-api/`, `modules/{storefront,backoffice}/02-i-http/`, `modules/api-kernel/`, `apps/server/core/…/mpbuilder/app/http/` |
 | HTTP clients | `ui/http-client/src/main/scala/mpbuilder/httpclient/` |
-| Customer notifications | `modules/notifications/`, `platform/src/main/scala/mpbuilder/platform/mail/`, `docs/analysis/customer-notifications.md` |
-| Design Studio (editor & PDF pipeline) | `modules/design/01-c-core/`, `modules/design/02-o-db/`, `modules/design/02-o-pdf/`, `platform/src/main/scala/mpbuilder/platform/pdf/`, `ui/studio/`, `apps/web/studio/`, `docs/analysis/visual-editor-architecture.md`, `docs/analysis/sticker-die-cut-and-pdf.md` |
+| Customer notifications | `modules/notifications/`, `platform/mail/src/main/scala/mpbuilder/platform/mail/`, `docs/analysis/customer-notifications.md` |
+| Design Studio (editor & PDF pipeline) | `modules/design/01-c-core/`, `modules/design/02-o-db/`, `modules/design/02-o-pdf/`, `platform/pdf/src/main/scala/mpbuilder/platform/pdf/`, `ui/studio/`, `apps/web/studio/`, `docs/analysis/visual-editor-architecture.md`, `docs/analysis/sticker-die-cut-and-pdf.md` |
 | Calculator JS export | `apps/web/calculator/…/CalculatorWidget.scala` (HTTP), `apps/web/demo-calculator/…/DemoCalculatorWidget.scala` (showcase) |
 
 ## Documentation Knowledge Base

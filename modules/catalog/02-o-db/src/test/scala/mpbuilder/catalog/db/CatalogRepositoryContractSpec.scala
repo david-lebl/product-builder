@@ -6,7 +6,7 @@ import kyo.*
 import kyo.test.*
 import mpbuilder.catalog.memory.CatalogMemory
 import mpbuilder.catalog.sample.{SampleCatalog, SampleRules}
-import mpbuilder.platform.PostgresTestSupport
+import mpbuilder.platform.db.PostgresTestSupport
 import mpbuilder.shared.*
 
 class CatalogRepositoryContractSpec extends Test[Any]:
