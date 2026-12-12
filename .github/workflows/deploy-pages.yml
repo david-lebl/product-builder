@@ -3,6 +3,12 @@ name: Deploy UI to GitHub Pages
 on:
   push:
     branches: [main]
+    # The site is built from code only; docs-only pushes leave it unchanged.
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - 'alternatives/**'
+      - '.claude/**'
   workflow_dispatch:
 
 permissions:

@@ -1,8 +1,12 @@
 name: Deploy PR Preview
 
+# Opt-in: previews are built only for PRs carrying the `preview` label.
+#   - add the label            → build & deploy  (pr-preview/pr-<n>/ on gh-pages)
+#   - push while it is present → rebuild & redeploy
+#   - remove the label / close → remove the preview
 on:
   pull_request:
-    types: [opened, synchronize, reopened, closed]
+    types: [labeled, unlabeled, synchronize, reopened, closed]
 
 permissions:
   contents: write
@@ -16,35 +20,43 @@ concurrency:
 jobs:
   deploy-preview:
     # Fork PRs get a read-only token and cannot push to gh-pages.
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository && (
+        ((github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name == 'preview') ||
+        ((github.event.action == 'synchronize' || github.event.action == 'reopened' || github.event.action == 'closed') &&
+          contains(github.event.pull_request.labels.*.name, 'preview'))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      PREVIEW_ACTION: ${{ (github.event.action == 'closed' || github.event.action == 'unlabeled') && 'remove' || 'deploy' }}
     steps:
-      # Must run for `closed` too: the preview removal commits to gh-pages
+      # Must run for removals too: the preview removal commits to gh-pages
       # from this checkout ("fatal: not in a git directory" otherwise).
       - name: Checkout
         uses: actions/checkout@v7
 
       - name: Set up JDK 25
-        if: github.event.action != 'closed'
+        if: env.PREVIEW_ACTION == 'deploy'
         uses: actions/setup-java@v6
         with:
           java-version: '25'
           distribution: 'temurin'
 
-      - if: github.event.action != 'closed'
+      - if: env.PREVIEW_ACTION == 'deploy'
         uses: coursier/cache-action@v9
 
       - name: Set up Scala CLI
-        if: github.event.action != 'closed'
+        if: env.PREVIEW_ACTION == 'deploy'
         uses: VirtusLab/scala-cli-setup@v1
 
       # Static demo set (in-memory showcase), same as GitHub Pages.
       - name: Build & assemble site
-        if: github.event.action != 'closed'
+        if: env.PREVIEW_ACTION == 'deploy'
         run: ./scripts/dev.scala site out/site
 
-      - name: Deploy PR Preview
+      - name: Deploy / remove PR preview
         uses: rossjrw/pr-preview-action@v1
         with:
           source-dir: ./out/site
+          action: ${{ env.PREVIEW_ACTION }}
