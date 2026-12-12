@@ -146,14 +146,17 @@ trimmed `ui/http-client` by ~320 lines and added `TapirCallerSpec` (+148 lines).
   Temurin 25.0.1 (`-Xmx6g`), Node 22/24. Load generator ran on the same host.
 - **Checkouts:** fresh `git worktree` per stack, built and measured one at a time (never in parallel). For server load
   runs, all three servers ran side by side on separate ports and were loaded one at a time, alternating per endpoint.
-- **Server:** `./mill show apps.server.dev.launcher` → `scripts/backend-bench/start_server.py` with
+- **Server:** `./mill show apps.server.dev.launcher` → `scala-cli run scripts/backend-bench -- start` with
   `COMPANY_REGISTRY=sample`.
-- **Load:** `scripts/backend-bench/Load.java` (closed loop, HTTP/1.1 keep-alive, 32 connections; `ab` speaks HTTP/1.0,
-  which `kyo-http` rejects).
+- **Load:** `scala-cli run scripts/backend-bench -- load` ([Gatling](https://gatling.io) 3.16, closed loop: one virtual
+  user per HTTP/1.1 keep-alive connection, 32 users, warm-up reported separately; `ab` speaks HTTP/1.0, which
+  `kyo-http` rejects). Gatling's own report (`out/backend-bench/`) has millisecond resolution, so the printed
+  `n= rps= p50= p90= p99= p99.9= max= ko= avgBytes=` line comes from a nanosecond HdrHistogram of the measured phase.
+  The tables above were measured with the earlier JDK-`HttpClient` generator (`Load.java`).
 - **Quote body:** `{"categoryId":"cat-tshirts","presetId":"preset-tshirt-dtg-cotton","currency":"CZK"}`, with
-  `"currency":{"CZK":{}}` for Kyo and `cats` (wrapped enum cases). `upload.py` takes `'{"Original":{}}'` for Kyo and
+  `"currency":{"CZK":{}}` for Kyo and `cats` (wrapped enum cases). `upload` takes `'{"Original":{}}'` for Kyo and
   `cats`, and `'"Original"'` for `zio`.
-- **Upload:** `scripts/backend-bench/upload.py` (16 MiB PDF-signed file, 8 MiB parts, local file blob store).
+- **Upload:** `scala-cli run scripts/backend-bench -- upload` (16 MiB PDF-signed file, 8 MiB parts, local file blob store).
 - **Bundles:** `./mill apps.web.<bundle>.fullLinkJS`, one bundle per invocation; `stat -f %z`, `gzip -9 -c | wc -c`,
   `brotli -c -q 11 | wc -c` on `out/apps/web/<bundle>/fullLinkJS.dest/main.js`.
 - **Lines:** `git grep -c '' <rev> -- 'ui/**/src/main/**.scala'` (and `src/test`).
@@ -161,13 +164,13 @@ trimmed `ui/http-client` by ~320 lines and added `TapirCallerSpec` (+148 lines).
 ```bash
 # Server benchmarks (run in each stack's checkout)
 ./mill apps.server.dev.launcher                       # path: ./mill show apps.server.dev.launcher
-python3 scripts/backend-bench/start_server.py <launcher> 18091 /tmp/bench-a /tmp/bench-a.log
+bench() { scala-cli run scripts/backend-bench -- "$@"; }   # no arguments: usage
+bench start <launcher> 18091 /tmp/bench-a /tmp/bench-a.log
 
-java scripts/backend-bench/Load.java http://127.0.0.1:18091/healthz 32 8
-java scripts/backend-bench/Load.java http://127.0.0.1:18091/healthz 32 20
-java scripts/backend-bench/Load.java http://127.0.0.1:18091/api/v1/storefront/catalog 32 20
-java scripts/backend-bench/Load.java http://127.0.0.1:18091/api/v1/storefront/builder/preset-quote 32 20 quote.json
-python3 scripts/backend-bench/upload.py 18091 '"Original"' 16777216 5
+bench load http://127.0.0.1:18091/healthz --warmup 8 --seconds 20
+bench load http://127.0.0.1:18091/api/v1/storefront/catalog --seconds 20
+bench load http://127.0.0.1:18091/api/v1/storefront/builder/preset-quote --seconds 20 --body quote.json
+bench upload 18091 '"Original"' --size 16777216 --runs 5
 ps -o rss= -p <pid>
 
 # UI clean compile, bundle sizes and tests
