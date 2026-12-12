@@ -73,8 +73,8 @@ All UI copy is available in **English and Czech**.
 ### Stack alternatives
 
 `develop` runs Kyo end to end (backend + Kyo UI). The exact same platform — same bounded contexts, BFF contracts,
-URLs, features, copy and look — also exists as **complete, Kyo-free full-stack branches** on ZIO + Laminar and
-cats-effect + Laminar. Full comparisons, methodology and upstream library findings live in
+URLs, features, copy and look — is also implemented end to end on **ZIO + Laminar** and **cats-effect + Laminar** on
+dedicated branches. Full comparisons, benchmarks and upstream library findings live in
 **[alternatives/](alternatives/README.md)**.
 
 | Stack | Branch | Backend & effects | Frontend & tests | Status |

@@ -7,16 +7,16 @@
 Consolidated the stack-alternatives documentation under `alternatives/` from separate backend/UI layers into **three
 full-stack comparisons** (**Kyo** on `develop`, **ZIO + Laminar** on `zio`, **cats-effect + Laminar** on `cats`),
 incorporating all benchmarks and library findings from the completed Laminar + ZIO (#322) and Laminar + cats-effect +
-shared Tapir (#319, #321) rewrites.
+shared Tapir (#319, #321) stacks.
 
 ## Changes Made
 
 - **Reference branches pushed:**
-  - `zio` → `3de71058` (head of PR #322: ZIO 2 + zio-http + Magnum + jsoniter-scala + ZIO Test + Laminar 17, zero Kyo)
-  - `cats` → `c7da609e` (head of PR #321: cats-effect 3 + http4s Ember + shared cross-compiled Tapir endpoints/sttp4 client + Doobie + circe + fs2 + munit + Laminar 17, zero Kyo)
+  - `zio` → `3de71058` (head of PR #322: ZIO 2 + zio-http + Magnum + jsoniter-scala + ZIO Test + Laminar 17)
+  - `cats` → `c7da609e` (head of PR #321: cats-effect 3 + http4s Ember + shared cross-compiled Tapir endpoints/sttp4 client + Doobie + circe + fs2 + munit + Laminar 17)
 - **Flattened `alternatives/`** (deleted `alternatives/backend/` and `alternatives/ui/`):
   - `alternatives/README.md` — three-stack overview, headline benchmark summary table, library findings index, history and workflow rules.
-  - `alternatives/benchmarks.md` — unified full-stack server, memory, build, bundle (`fullLinkJS` / `fastLinkJS`) and qualitative comparison; removed the obsolete pre-jsoniter ZIO Session 1/2 tables; added attribution breakdown separating `kyo-ui` vs Kyo core runtime bundle savings.
+  - `alternatives/benchmarks.md` — unified full-stack server, memory, build, bundle (`fullLinkJS` / `fastLinkJS`) and qualitative comparison; removed the obsolete pre-jsoniter ZIO Session 1/2 tables; added attribution breakdown separating UI-layer vs effect/serialization runtime bundle sizes.
   - `alternatives/kyo.md`, `alternatives/zio.md`, `alternatives/cats.md` — consistent per-stack pages.
   - `alternatives/archive/laminar-on-kyo.md` — archived `laminar-ui` (#310) diagnostic snapshot isolating Kyo UI → Laminar savings for OSS optimization work.
 - **Updated `alternatives/findings/`**:

@@ -1,8 +1,8 @@
 # Stack Alternatives
 
 The same print-shop platform — identical bounded contexts, BFF contracts (`01-c-api`), module layout (`./mill verifyDeps`),
-URLs, error semantics, features, EN/CS copy and look — has been built end to end on **three full Scala 3 stacks** with
-zero cross-effect bridges:
+URLs, error semantics, features, EN/CS copy and look — is implemented end to end on **three full Scala 3 stacks**,
+each native to its own ecosystem from backend to frontend:
 
 | Stack | Branch | Backend & effects | Frontend & tests | Status | Details |
 |---|---|---|---|---|---|
@@ -46,14 +46,13 @@ endpoints + sttp4 client (#321, tip of `cats`) totals **3.73 MB** gzip (~+70 KB 
   (7.29 MB gzip), 2.5× slower `fullLinkJS`, single-fiber UI event queue freeze risk, and a pre-1.0 ecosystem.
 - **ZIO + Laminar (`zio`)**: strongest overall runtime performance — 2× Kyo's catalog throughput (3.6× cats-effect)
   thanks to jsoniter-scala, 2.5× faster uploads, lowest server memory and smallest assembly jar, 50 % smaller browser
-  bundles (3.65 MB gzip), 44 s clean UI compile, mature Laminar 17 DOM updates and real Scala.js jsdom tests, zero Kyo.
+  bundles (3.65 MB gzip), 44 s clean UI compile, mature Laminar 17 DOM updates and real Scala.js jsdom tests.
   Costs: two JSON descriptions on JVM (jsoniter + zio-schema for OpenAPI), Node 24 required for UI tests, untyped CSS.
 - **cats-effect + Laminar (`cats`)**: mainstream stable Typelevel ecosystem, fastest uploads (220 MiB/s), smallest
   OpenAPI spec (0.28 MB, all 137 routes), smallest browser bundles before shared Tapir (3.44 MB gzip), and **shared
-  cross-compiled Tapir endpoints** driving server routes, OpenAPI and JVM/JS clients from a single definition (#321),
-  zero Kyo. Costs: circe makes JSON-heavy endpoints slow (catalog 14.7 k/s — swapping HTTP encoding to jsoniter-scala
-  is the obvious next optimization), largest server jar (145.6 MB), `EitherT` syntax overhead, and Node required for UI
-  tests.
+  cross-compiled Tapir endpoints** driving server routes, OpenAPI and JVM/JS clients from a single definition (#321).
+  Costs: circe makes JSON-heavy endpoints slow (catalog 14.7 k/s — swapping HTTP encoding to jsoniter-scala is the
+  obvious next optimization), largest server jar (145.6 MB), `EitherT` syntax overhead, and Node required for UI tests.
 
 ## Library findings (for upstream OSS)
 
@@ -71,8 +70,8 @@ impact, reproduction/workaround and an upstream suggestion, followed by what wor
 
 - **[archive/laminar-on-kyo.md](archive/laminar-on-kyo.md)** (branch [`laminar-ui`](https://github.com/david-lebl/product-builder/tree/laminar-ui), PR [#310](https://github.com/david-lebl/product-builder/pull/310)):
   Laminar 17 over the **Kyo backend**. Archived rather than maintained as a primary stack, but kept because it isolates
-  the Kyo UI → Laminar delta (~−22 % gzip) from removing the Kyo runtime + `kyo-schema` + `Frame` literals (~−28 % more
-  gzip) — useful diagnostic data for Kyo OSS bundle-size optimizations.
+  the UI-layer bundle difference (`kyo-ui` vs Laminar, ~−22 % gzip) from the effect/serialization runtime difference
+  (~−28 % gzip) — useful diagnostic data for OSS bundle-size optimizations.
 
 ## History
 

@@ -7,8 +7,8 @@ Full-stack comparison across the three complete stacks in [README.md](README.md)
 | Label | Branch / PRs | Stack |
 |---|---|---|
 | **Kyo** | `develop` (`kyo-backend` @ `6024fb4a` / `kyo-ui` @ `964c4376`) | Kyo 1.0.0-RC7 (`kyo-http`, `kyo-sql`, `kyo-schema`, `kyo-ui`, `kyo-i18n`, `kyo-test`) |
-| **ZIO + Laminar** | [`zio`](https://github.com/david-lebl/product-builder/tree/zio) (PRs [#306](https://github.com/david-lebl/product-builder/pull/306) → [#307](https://github.com/david-lebl/product-builder/pull/307) → [#322](https://github.com/david-lebl/product-builder/pull/322)) | ZIO 2, `zio-http`, Magnum, jsoniter-scala, ZIO Test, Laminar 17 (zero Kyo) |
-| **cats-effect + Laminar** | [`cats`](https://github.com/david-lebl/product-builder/tree/cats) (PRs [#314](https://github.com/david-lebl/product-builder/pull/314) → [#319](https://github.com/david-lebl/product-builder/pull/319) → [#321](https://github.com/david-lebl/product-builder/pull/321)) | cats-effect 3, http4s Ember, shared Tapir + sttp4, Doobie, circe, fs2, munit, Laminar 17 (zero Kyo) |
+| **ZIO + Laminar** | [`zio`](https://github.com/david-lebl/product-builder/tree/zio) (PRs [#306](https://github.com/david-lebl/product-builder/pull/306) → [#307](https://github.com/david-lebl/product-builder/pull/307) → [#322](https://github.com/david-lebl/product-builder/pull/322)) | ZIO 2, `zio-http`, Magnum, jsoniter-scala, ZIO Test, Laminar 17 |
+| **cats-effect + Laminar** | [`cats`](https://github.com/david-lebl/product-builder/tree/cats) (PRs [#314](https://github.com/david-lebl/product-builder/pull/314) → [#319](https://github.com/david-lebl/product-builder/pull/319) → [#321](https://github.com/david-lebl/product-builder/pull/321)) | cats-effect 3, http4s Ember, shared Tapir + sttp4, Doobie, circe, fs2, munit, Laminar 17 |
 
 ---
 
@@ -49,8 +49,8 @@ Measured in the same 2026-12-11 session. RSS is measured with default JVM GC fla
 | `apps.server.prod.assembly` fat jar | 124.9 MB (127 jars) | **117.2 MB** (145 jars) | 145.6 MB (177 jars) |
 | `/openapi.json` size & operations | 32.8 MB (inlined, 137 ops) | 0.42 MB (600 schemas, 133 ops) | **0.28 MB** (957 schemas, 137 ops) |
 
-*\*Cold full-project compile was measured on the backend snapshots (still compiling Kyo UI twice); removing Kyo UI
-further cut UI compile time by ~81 % (see section 4).*
+*\*Cold full-project compile was measured on the backend snapshots (still compiling `ui/*` twice for JVM + JS);
+Scala.js-only UI builds on Laminar cut UI compile time by ~81 % (see section 4).*
 
 ## 3. Browser bundles (`fullLinkJS` and `fastLinkJS`)
 
@@ -75,22 +75,22 @@ shared cross-compiled Tapir + sttp4 client ([#321](https://github.com/david-lebl
 - On `cats` #321, the demo bundles shrank slightly (0.81 → 0.77 MB, 0.48 → 0.45 MB) thanks to the Scala.js 1.22 → 1.23
   upgrade, while the four HTTP bundles grew by ~+40…+110 KB gzip each (+0.29 MB total) for `tapir-sttp-client4` + sttp4.
 
-### Attribution: where the −50 % browser bundle reduction comes from
+### Attribution: UI layer vs effect/serialization runtime
 
 Using the archived [`laminar-ui`](archive/laminar-on-kyo.md) snapshot (Laminar 17 over the **Kyo backend**) as a
-midpoint shows how much of the savings comes from replacing `kyo-ui` vs removing Kyo's core runtime, `kyo-schema` and
-`Frame` literals from the browser:
+midpoint shows how much of the browser-bundle difference comes from the UI library (`kyo-ui` vs Laminar) vs the
+effect and serialization runtime linked into Scala.js (`kyo-core` / `kyo-schema` / `Frame` literals vs ZIO / cats-effect):
 
-| Configuration | All 6 `fullLinkJS` (raw / gz / br) | `storefront` HTTP (gz) | `demo` (gz) | What changed |
+| Configuration | All 6 `fullLinkJS` (raw / gz / br) | `storefront` HTTP (gz) | `demo` (gz) | Breakdown |
 |---|---:|---:|---:|---|
 | Kyo backend + Kyo UI (`develop`) | 40.2 / 7.29 / 4.94 MB | 1.36 MB | 1.64 MB | Baseline |
-| Kyo backend + Laminar ([archived](archive/laminar-on-kyo.md)) | 30.6 / 5.70 / 3.88 MB | 1.09 MB | 1.28 MB | **−22 % gz**: replaced `kyo-ui` + `kyo-i18n` |
-| ZIO + Laminar (`zio`) | 14.6 / 3.65 / 2.77 MB | 0.61 MB | 0.84 MB | **−50 % gz total**: removed Kyo runtime, `kyo-schema`, `Frame` literals |
-| cats-effect + Laminar (#319) | **13.5 / 3.44 / 2.61 MB** | **0.58 MB** | **0.81 MB** | **−53 % gz total**: smallest core + circe |
+| Kyo backend + Laminar ([archived](archive/laminar-on-kyo.md)) | 30.6 / 5.70 / 3.88 MB | 1.09 MB | 1.28 MB | **−22 % gz**: Laminar instead of `kyo-ui` + `kyo-i18n` |
+| ZIO + Laminar (`zio`) | 14.6 / 3.65 / 2.77 MB | 0.61 MB | 0.84 MB | **−50 % gz total**: ZIO + jsoniter + Laminar |
+| cats-effect + Laminar (#319) | **13.5 / 3.44 / 2.61 MB** | **0.58 MB** | **0.81 MB** | **−53 % gz total**: cats-effect + circe + Laminar |
 | cats-effect + Laminar + Tapir (`cats`) | — / 3.73 / — MB | 0.65 MB | **0.77 MB** | **−49 % gz total**: +shared Tapir/sttp4 client |
 
-Roughly **22 percentage points** of the gzip reduction comes from switching Kyo UI to Laminar, and another
-**28–31 percentage points** comes from removing Kyo's runtime, `kyo-schema` and `Frame` literals from Scala.js bundles.
+Roughly **22 percentage points** of the gzip difference comes from the UI layer (`kyo-ui` vs Laminar), and another
+**28–31 percentage points** comes from the effect runtime, JSON codecs and `Frame` literals linked into Scala.js.
 
 ## 4. UI build, link, test times and code size
 

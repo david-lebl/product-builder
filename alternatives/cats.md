@@ -3,35 +3,34 @@
 | | |
 |---|---|
 | **Branch** | [`cats`](https://github.com/david-lebl/product-builder/tree/cats) @ `c7da609e`, based on `develop` @ `75d16fd9` |
-| **Status** | Alternative: **complete, zero Kyo, all tests green** |
-| **Stacked PRs** | [#314](https://github.com/david-lebl/product-builder/pull/314) (backend Kyo → cats-effect) → [#319](https://github.com/david-lebl/product-builder/pull/319) (UI → Laminar + cats-effect, removing Kyo) → [#321](https://github.com/david-lebl/product-builder/pull/321) (shared cross-compiled Tapir endpoints for server, OpenAPI & client) |
+| **Status** | Alternative: **complete, all tests green** |
+| **Stacked PRs** | [#314](https://github.com/david-lebl/product-builder/pull/314) (cats-effect backend) → [#319](https://github.com/david-lebl/product-builder/pull/319) (Laminar + cats-effect UI) → [#321](https://github.com/david-lebl/product-builder/pull/321) (shared cross-compiled Tapir endpoints for server, OpenAPI & client) |
 | **Changelogs** (on branch) | `docs/changelog/2026-12-11-backend-to-cats-effect.md`, `2026-12-12-laminar-ui-on-cats-effect.md`, `2026-12-12-shared-tapir-api.md` |
 | **Library findings** | [findings/typelevel-ecosystem-findings.md](findings/typelevel-ecosystem-findings.md) (22 entries) · [findings/laminar-ecosystem-findings.md](findings/laminar-ecosystem-findings.md) (9 entries) |
 
 ## Stack
 
 The entire platform — all 9 bounded contexts, both BFFs, PostgreSQL adapters, HTTP server/clients, 6 web bundles and
-Design Studio — runs on **cats-effect 3 + Tapir + Laminar 17**, with **zero Kyo dependencies or imports** anywhere in
-the repository. Domain logic, BFF contracts (`01-c-api`), `./mill verifyDeps` rules, URLs, CSS look and EN/CS copy
-match `develop`.
+Design Studio — is implemented end to end on **cats-effect 3 + Tapir + Laminar 17**, sharing the same domain logic,
+BFF contracts (`01-c-api`), `./mill verifyDeps` rules, URLs, CSS look and EN/CS copy as the other stacks.
 
-| Concern | Kyo (`develop`) | `cats` (cats-effect + Laminar) |
-|---|---|---|
-| Effects | `A < (Async & Abort[E])`, `AtomicRef`, `Scope` | cats-effect 3.7.1 `IO[A]` / `EitherT[IO, E, A]`, `Ref`, `Deferred`, `Resource`, `fs2` 3.15.0 |
-| Validation | own `Validation` / `NonEmptyChunk` | unchanged (stack-neutral) |
-| JSON | `kyo-schema` | circe 0.14.17 (`ConfiguredCodec`, Kyo-compatible wire format); Tapir `Schema`s on JVM only (erased `Schema.any` stub on JS) |
-| Persistence | `kyo-sql` native driver | Doobie 1.0.0-RC12 over JDBC + HikariCP |
-| HTTP & API contract | `kyo-http` (server + JVM client); hand-written JS `fetch` | **Shared cross-compiled Tapir 1.14.2 endpoints** (`01-i-http-api`) → http4s Ember 0.23.39 server, OpenAPI + Swagger UI, and `tapir-sttp-client4` + sttp4 4.1.3 clients (Ember JVM / `FetchCatsBackend` JS); XHR for upload progress |
-| Config | Kyo `System.Parser` | ciris 3.15.2 `ConfigDecoder`s under the same `EnvReader` |
-| UI rendering & state | `kyo-ui` (`SignalRef`, HTML morph) | **Laminar 17.2.1** (Airstream signals) + `ui/kit` (`Ref`, `Run` with `IO.syncStep`, `Loaders` on `Resource`, `Dsl`) |
-| Styling & i18n | Typed `kyo.Style`, `kyo-i18n` | Plain CSS strings (identical output); pure-Scala Fluent parser (`AppI18n`, 84 lines) |
-| UI module layout | Cross-compiled `ui.<lib>.jvm` / `.js` | Scala.js-only `UiJsModule` + cross-compiled `ui/ports` & `ui/http-client` |
-| Tests | `kyo-test`, `kyo-pod`, JVM UI tests | **munit 1.3.6** (`modules/testkit` `CESpec`, cross-compiled JVM + JS), `cats-effect-testkit` `TestControl`, Testcontainers 2.0.3, Node 22+/24 + jsdom 26 |
-| Mains | `KyoApp` | `IOApp` / `IOApp.Simple` (`bootResource.useForever`) |
+| Concern | Library |
+|---|---|
+| Effects | cats-effect 3.7.1 `IO[A]` / `EitherT[IO, E, A]`, `Ref`, `Deferred`, `Resource`, `fs2` 3.15.0 |
+| Validation | `mpbuilder.shared.Validation` / `NonEmptyChunk` (stack-neutral) |
+| JSON | circe 0.14.17 (`ConfiguredCodec`, Kyo-compatible wire format); Tapir `Schema`s on JVM only (erased `Schema.any` stub on JS) |
+| Persistence | Doobie 1.0.0-RC12 over JDBC + HikariCP |
+| HTTP & API contract | **Shared cross-compiled Tapir 1.14.2 endpoints** (`01-i-http-api`) → http4s Ember 0.23.39 server, OpenAPI + Swagger UI, and `tapir-sttp-client4` + sttp4 4.1.3 clients (Ember JVM / `FetchCatsBackend` JS); XHR for upload progress |
+| Config | ciris 3.15.2 `ConfigDecoder`s under `EnvReader` |
+| UI rendering & state | **Laminar 17.2.1** (Airstream signals) + `ui/kit` (`Ref`, `Run` with `IO.syncStep`, `Loaders` on `Resource`, `Dsl`) |
+| Styling & i18n | Plain CSS strings (identical output); pure-Scala Fluent parser (`AppI18n`, 84 lines) |
+| UI module layout | Scala.js-only `UiJsModule` + cross-compiled `ui/ports` & `ui/http-client` |
+| Tests | **munit 1.3.6** (`modules/testkit` `CESpec`, cross-compiled JVM + JS), `cats-effect-testkit` `TestControl`, Testcontainers 2.0.3, Node 22+/24 + jsdom 26 |
+| Mains | `IOApp` / `IOApp.Simple` (`bootResource.useForever`) |
 
 ## What was achieved
 
-- **Zero Kyo, all green:** `./mill verifyDeps` (105 main modules), `scalafmt`, `./mill __.compile`, and `./mill __.test`
+- **Complete & green:** `./mill verifyDeps` (105 main modules), `scalafmt`, `./mill __.compile`, and `./mill __.test`
   (**497 tests across 66 suites, 0 failures** — Testcontainers PostgreSQL suites, live HTTP E2E, `TapirCallerSpec`, and
   101 Scala.js jsdom UI tests) all pass. Both `storefront` and `backoffice` `fullLinkJS` bundles booted in jsdom against
   a live `MemoryMain` over real HTTP (`FetchCatsBackend` → `SttpClientInterpreter` → http4s Ember) with zero errors and
@@ -71,7 +70,7 @@ match `develop`.
 - **Clean resource management**: `Resource[IO, A]` unifies server lifecycles, page lifetimes (`StorefrontBoot.run`,
   `BackofficeBoot.run`), `Loaders` scopes and test fixtures (`CESpec.scoped`).
 - **Tiny browser bundles & fast uploads**: 3.44–3.73 MB gzip across all six bundles and 220 MiB/s uploads.
-- **JDK 25 is optional** once Kyo is gone.
+- **Standard JDK support**: runs on standard LTS JDKs (does not require JDK 25 bytecode).
 
 ## Costs and risks
 

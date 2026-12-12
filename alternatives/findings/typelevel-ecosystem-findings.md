@@ -1,11 +1,10 @@
 # Typelevel Ecosystem Findings: Bugs, Gaps & Upstream Suggestions
 
-> Gathered while porting the whole platform (9 bounded contexts, 2 BFFs, 137 HTTP operations, PostgreSQL
-> persistence, browser SPAs and Design Studio) from Kyo to **cats-effect 3 + Tapir + Laminar 17** — first the backend
-> (#314), then Laminar UI on cats-effect (#319, removing Kyo completely, entries #17–#20), then shared cross-compiled
-> Tapir endpoint definitions between backend routes and frontend HTTP clients (#321, entries #21–#22). The full-stack
-> result lives on the [`cats`](../cats.md) branch. Counterpart of
-> [kyo-ecosystem-findings.md](kyo-ecosystem-findings.md), [zio-ecosystem-findings.md](zio-ecosystem-findings.md) and
+> Gathered while building the full platform (9 bounded contexts, 2 BFFs, 137 HTTP operations, PostgreSQL
+> persistence, browser SPAs and Design Studio) on **cats-effect 3 + Tapir + Laminar 17** — cats-effect backend (#314),
+> Laminar + cats-effect UI (#319, entries #17–#20), and shared cross-compiled Tapir endpoints between backend routes
+> and frontend HTTP clients (#321, entries #21–#22). The full-stack result lives on the [`cats`](../cats.md) branch.
+> Counterpart of [kyo-ecosystem-findings.md](kyo-ecosystem-findings.md), [zio-ecosystem-findings.md](zio-ecosystem-findings.md) and
 > [laminar-ecosystem-findings.md](laminar-ecosystem-findings.md). Purpose: material for upstream issues and PRs.
 
 **Environment:** cats-effect 3.7.1 (+ cats-effect-testkit), cats-core 2.13.0, fs2 3.15.0, circe 0.14.17
@@ -41,7 +40,7 @@ isolation, caught by a failing or hanging test, or read in the library sources.
 | 15 | munit | **DX** | Flat test names only; the nested `"group" - { "case" in … }` layout of the other stacks needs a wrapper | Low |
 | 16 | circe + Tapir | **Perf** | Responses are encoded through a `Json` tree, a `String` and a UTF-8 copy; absent `Option`s are printed as `null`. The 66 KB catalog runs at 56 % of kyo-schema's and 28 % of jsoniter-scala's throughput | Medium |
 | 17 | cats-effect (Scala.js) | **DX** | `unsafeRunAndForget` from a DOM event starts on the next macrotask; a handler that sets UI state needs `syncStep` to apply it inside the event | Medium |
-| 18 | Scala.js + Kyo removal | **Gap** | `UUID.randomUUID` needs `java.security.SecureRandom`, which only links with `scalajs-java-securerandom` (Kyo had pulled it in transitively) | Low |
+| 18 | Scala.js + `UUID` | **Gap** | `UUID.randomUUID` needs `java.security.SecureRandom`, which requires `scalajs-java-securerandom` explicitly on Scala.js | Low |
 | 19 | cats-effect `Ref` | **Footgun** | `modify` returns `(newState, result)`; Kyo's `AtomicRef`-style code ported as `(result, newState)` still compiles when both have the same type | Medium |
 | 20 | `scala.concurrent.duration` + Laminar | **DX** | `import scala.concurrent.duration.*` brings a `span` value that makes Laminar's `span(…)` ambiguous | Low |
 | 21 | Tapir (Scala.js) | **DX** | `tapir-core_sjs1_3:1.14.2` requires Scala.js 1.23.0; cross-compiled endpoints still require `Schema[A]` in scope on JS even when only the client interpreter runs | Medium |
@@ -230,13 +229,12 @@ the caret jumps. The Kyo UI had the distinction in the types (`Sync` ran inside 
 from its first asynchronous boundary (a facade call over HTTP, a timer), so state changes are applied synchronously
 and nothing waits in the handler. **Suggestion:** document `syncStep` as the way to drive `IO` from UI callbacks.
 
-## 18. `SecureRandom` on Scala.js once Kyo is gone — **Gap** (linking error)
+## 18. `SecureRandom` on Scala.js for `UUID.randomUUID` — **Gap** (linking error)
 
 `UUID.randomUUID()` (order access keys in the cross-compiled ordering core) refers to `java.security.SecureRandom`,
-which Scala.js only links with `org.scala-js::scalajs-java-securerandom`. Kyo's Scala.js artifacts pulled it in, so
-the intermediate backend-only port didn't notice; removing Kyo from the UI (#319) made the in-memory bundles fail to
-link. **Workaround:** the shim is in `backendJsExtraDeps` (published for Scala 2.13 only; Scala 3 uses the `_2.13`
-artifact).
+which Scala.js only links with `org.scala-js::scalajs-java-securerandom`. cats-effect's Scala.js artifacts do not pull
+it in transitively (unlike Kyo), so the standalone cats-effect + Laminar JS bundles (#319) needed it explicitly.
+**Workaround:** the shim is in `backendJsExtraDeps` (published for Scala 2.13 only; Scala 3 uses the `_2.13` artifact).
 
 ## 19. `Ref.modify` tuple order — **Footgun** (caught by a test)
 
@@ -291,6 +289,6 @@ methods, headers, and status codes in `ui/http-client` disappeared completely.
   the wire and JSONB documents did not change.
 - **ciris** — `ConfigDecoder`s slotted under our error-accumulating `EnvReader` unchanged.
 - **cats-effect on Scala.js with Laminar** — Airstream subscriptions drive `IO` fibers cleanly: the kit's `Loaders`
-  (one `Resource` scope per key value, cancelled before the next) is ~150 lines, `Resource` replaces Kyo's `Scope`
-  for page and test lifetimes, `munit` + `CESpec` run the same nested specs on Node/jsdom as on the JVM, and removing
-  Kyo cut all six browser bundles from 7.29 to 3.44 MB gzip (3.73 MB with shared Tapir).
+  (one `Resource` scope per key value, cancelled before the next) is ~150 lines, `Resource` manages page and test
+  lifetimes, `munit` + `CESpec` run the same nested specs on Node/jsdom as on the JVM, and all six browser bundles
+  total 3.44 MB gzip (3.73 MB with shared Tapir, vs 7.29 MB on Kyo).

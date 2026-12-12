@@ -1,9 +1,8 @@
 # ZIO Ecosystem Findings — Bugs, Gaps & Upstream Suggestions
 
-> Gathered while porting the whole platform (9 bounded contexts, 2 BFFs, ~133 HTTP operations, PostgreSQL
-> persistence, browser SPAs and Design Studio) from Kyo to **ZIO 2 + Laminar 17** — first the backend (#306), then
-> JSON from zio-schema to jsoniter-scala (#307), then the frontend from Kyo UI to Laminar + ZIO (#322, removing Kyo
-> completely). The full-stack result lives on the [`zio`](../zio.md) branch. Counterpart of
+> Gathered while building the full platform (9 bounded contexts, 2 BFFs, ~133 HTTP operations, PostgreSQL
+> persistence, browser SPAs and Design Studio) on **ZIO 2 + Laminar 17** — ZIO backend (#306), jsoniter-scala JSON
+> (#307), and Laminar + ZIO UI (#322). The full-stack result lives on the [`zio`](../zio.md) branch. Counterpart of
 > [kyo-ecosystem-findings.md](kyo-ecosystem-findings.md), [typelevel-ecosystem-findings.md](typelevel-ecosystem-findings.md)
 > and [laminar-ecosystem-findings.md](laminar-ecosystem-findings.md). Purpose: material for upstream issues and PRs.
 
@@ -40,7 +39,7 @@ isolation, caught by a failing test, or read in the library sources.
 | 17 | ZIO Test | **Footgun** | The sbt framework discovers only `object`s: a `class` spec silently runs nothing | Low |
 | 18 | Magnum | **Footgun** | `sql"…"` processes escape sequences: `'\s+'` reaches PostgreSQL as `'s+'` | Low |
 | 19 | Testcontainers | **DX** | Doesn't follow the active Docker context (colima): "Could not find a valid Docker environment" | Low |
-| 20 | Scala.js + Kyo removal | **Gap** | `UUID.randomUUID` needs `java.security.SecureRandom`, which only links with `scalajs-java-securerandom` (Kyo had pulled it in transitively) | Low |
+| 20 | Scala.js + `UUID` | **Gap** | `UUID.randomUUID` needs `java.security.SecureRandom`, which requires `scalajs-java-securerandom` explicitly on Scala.js | Low |
 | 21 | ZIO (Scala.js) + Laminar | **DX** | Forking a ZIO fiber from a DOM event runs after the event, so controlled inputs lag and lose the caret; needs a synchronous prefix helper | Medium |
 
 What worked well is listed at the end.
@@ -190,12 +189,12 @@ The interpolator behaves like `s""` for escape sequences, so `regexp_replace(col
 With colima (or any non-default context), Testcontainers fails although `docker ps` works. The build reads
 `docker context inspect` and passes `DOCKER_HOST` + `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE` to the test JVMs.
 
-## 20. `SecureRandom` on Scala.js once Kyo is gone — **Gap** (linking error)
+## 20. `SecureRandom` on Scala.js for `UUID.randomUUID` — **Gap** (linking error)
 
 `UUID.randomUUID()` (order access keys in the cross-compiled ordering core) refers to `java.security.SecureRandom`,
-which Scala.js only links when `org.scala-js::scalajs-java-securerandom` is on the classpath. Kyo's Scala.js artifacts
-pulled it in transitively, so the intermediate ZIO backend + Kyo UI build didn't notice; removing Kyo from the UI (#322)
-broke Scala.js linking. (Hit identically on `cats` in #319.)
+which Scala.js only links when `org.scala-js::scalajs-java-securerandom` is on the classpath. ZIO's Scala.js artifacts
+do not pull it in transitively (unlike Kyo), so the standalone ZIO + Laminar JS bundles (#322) needed it explicitly.
+(Hit identically on `cats` in #319.)
 **Workaround:** add `org.scala-js:scalajs-java-securerandom_sjs1_2.13:1.0.0` to `backendJsExtraDeps`.
 
 ## 21. ZIO on Scala.js: running UI state updates inside the DOM event — **DX**
@@ -219,7 +218,7 @@ bridge in `ui/kit` to 308 lines (`VarRef`, `UiRuntime`, `Loaders`).
 - **zio-prelude `Validation`** and `zio.NonEmptyChunk` replaced two hand-written types.
 - **jsoniter-scala**: twice the catalog throughput of zio-schema-json and smaller browser bundles, with zio-schema kept
   on the JVM to describe the same JSON for OpenAPI.
-- **ZIO + Laminar on Scala.js**: once Kyo was removed completely (#322), `ui/kit`'s reactive bridge shrank to 308 lines
-  (`VarRef`, `UiRuntime`, `Loaders`), all six `fullLinkJS` bundles dropped by 50 % gzip vs Kyo (7.29 → 3.65 MB), clean
-  UI compile dropped to 43.7 s, and cross-compiled `ZSpec` runs the same test DSL on both JVM and Node + jsdom.
+- **ZIO + Laminar on Scala.js**: `ui/kit`'s reactive bridge is just 308 lines (`VarRef`, `UiRuntime`, `Loaders`), all
+  six `fullLinkJS` bundles total 3.65 MB gzip (50 % smaller than Kyo's 7.29 MB), clean UI compile takes 43.7 s, and
+  cross-compiled `ZSpec` runs the same test DSL on both JVM and Node + jsdom.
 - **ZIO Test + Testcontainers**: reliable fresh-database-per-test contract specs.

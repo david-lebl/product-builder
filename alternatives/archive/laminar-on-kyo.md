@@ -3,8 +3,9 @@
 > **Archived diagnostic snapshot.** We no longer maintain separate backend-only / UI-only combinations — the active
 > alternatives are the full stacks [**ZIO + Laminar**](../zio.md) (`zio`) and
 > [**cats-effect + Laminar**](../cats.md) (`cats`). This page is kept because `laminar-ui` changes **only** the UI
-> layer while keeping the Kyo backend intact, isolating how much of the browser-bundle and build-time improvements come
-> from replacing `kyo-ui` vs removing Kyo's core runtime and `kyo-schema` — useful input for Kyo OSS optimization work.
+> layer while keeping the Kyo backend intact, isolating how much of the browser-bundle and build-time difference comes
+> from the UI layer (`kyo-ui` vs Laminar) vs the underlying effect and serialization runtime — useful input for OSS
+> bundle-size optimization work.
 
 | | |
 |---|---|

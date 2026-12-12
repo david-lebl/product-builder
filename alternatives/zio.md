@@ -3,36 +3,36 @@
 | | |
 |---|---|
 | **Branch** | [`zio`](https://github.com/david-lebl/product-builder/tree/zio) @ `3de71058`, based on `develop` @ `6024fb4a` |
-| **Status** | Alternative: **complete, zero Kyo, all tests green** |
-| **Stacked PRs** | [#306](https://github.com/david-lebl/product-builder/pull/306) (backend Kyo → ZIO) → [#307](https://github.com/david-lebl/product-builder/pull/307) (JSON via jsoniter-scala) → [#322](https://github.com/david-lebl/product-builder/pull/322) (UI Kyo UI → Laminar + ZIO, removing Kyo completely) |
+| **Status** | Alternative: **complete, all tests green** |
+| **Stacked PRs** | [#306](https://github.com/david-lebl/product-builder/pull/306) (ZIO backend) → [#307](https://github.com/david-lebl/product-builder/pull/307) (jsoniter-scala JSON) → [#322](https://github.com/david-lebl/product-builder/pull/322) (Laminar + ZIO UI) |
 | **Changelogs** (on branch) | `docs/changelog/2026-12-10-backend-to-zio.md`, `2026-12-10-json-to-jsoniter.md`, `2026-12-12-ui-laminar-zio.md` |
 | **Library findings** | [findings/zio-ecosystem-findings.md](findings/zio-ecosystem-findings.md) (21 entries) · [findings/laminar-ecosystem-findings.md](findings/laminar-ecosystem-findings.md) (9 entries) |
 
 ## Stack
 
 The entire platform — all 9 bounded contexts, both BFFs, PostgreSQL adapters, HTTP server/clients, 6 web bundles and
-Design Studio — runs on **ZIO 2 + Laminar 17**, with **zero Kyo dependencies or imports** anywhere in the repository.
-Domain logic, BFF contracts (`01-c-api`), `./mill verifyDeps` rules, URLs, CSS look and EN/CS copy match `develop`.
+Design Studio — is implemented end to end on **ZIO 2 + Laminar 17**, sharing the same domain logic, BFF contracts
+(`01-c-api`), `./mill verifyDeps` rules, URLs, CSS look and EN/CS copy as the other stacks.
 
-| Concern | Kyo (`develop`) | `zio` (ZIO + Laminar) |
-|---|---|---|
-| Effects | `A < (Async & Abort[E])`, `AtomicRef` | ZIO 2.1.27 `IO[E, A]` / `UIO[A]`, `Ref`, `Promise`, `Scope`, `zio-streams` |
-| Validation | own `Validation` / `NonEmptyChunk` | `zio.prelude.Validation`, `zio.NonEmptyChunk` |
-| JSON | `kyo-schema` | **jsoniter-scala** 2.43.0 (wire, JSONB, browser); `zio-schema` 1.9.2 on JVM only for OpenAPI |
-| Persistence | `kyo-sql` native driver | Magnum 2.0.0 (`magnumzio`, `magnumpg`) over JDBC + HikariCP |
-| HTTP | `kyo-http` | `zio-http` 3.12.0 Endpoint API (Netty), `OpenAPIGen`, JVM `Client`; browser `fetch` + `XMLHttpRequest` (`ZIO.asyncInterrupt`) |
-| UI rendering & state | `kyo-ui` (`SignalRef`, HTML morph) | **Laminar 17.2.1** (Airstream signals) + `ui/kit` (`VarRef`, `UiRuntime`, `Loaders` — 308 lines) |
-| Styling & i18n | Typed `kyo.Style`, `kyo-i18n` | Plain CSS strings (identical output); pure-Scala Fluent parser (`AppI18n`) |
-| UI module layout | Cross-compiled `ui.<lib>.jvm` / `.js` | Scala.js-only `UiJsModule` + cross-compiled `ui/files` for shared upload ports (`ui/browser` folded into `ui/shared`) |
-| Tests | `kyo-test`, `kyo-pod`, JVM UI tests | **ZIO Test** (`modules/testkit` `ZSpec`, cross-compiled JVM + JS), Testcontainers, Scala.js UI tests on **Node 24 + jsdom 26** (`ui/testkit` `Dom`) |
-| Mains | `KyoApp` | `ZIOAppDefault` (server) / `UiRuntime` (browser entrypoints) |
+| Concern | Library |
+|---|---|
+| Effects | ZIO 2.1.27 `IO[E, A]` / `UIO[A]`, `Ref`, `Promise`, `Scope`, `zio-streams` |
+| Validation | `zio.prelude.Validation`, `zio.NonEmptyChunk` |
+| JSON | **jsoniter-scala** 2.43.0 (wire, JSONB, browser); `zio-schema` 1.9.2 on JVM only for OpenAPI |
+| Persistence | Magnum 2.0.0 (`magnumzio`, `magnumpg`) over JDBC + HikariCP |
+| HTTP | `zio-http` 3.12.0 Endpoint API (Netty), `OpenAPIGen`, JVM `Client`; browser `fetch` + `XMLHttpRequest` (`ZIO.asyncInterrupt`) |
+| UI rendering & state | **Laminar 17.2.1** (Airstream signals) + `ui/kit` (`VarRef`, `UiRuntime`, `Loaders` — 308 lines) |
+| Styling & i18n | Plain CSS strings (identical output); pure-Scala Fluent parser (`AppI18n`) |
+| UI module layout | Scala.js-only `UiJsModule` + cross-compiled `ui/files` for shared upload ports (`ui/browser` folded into `ui/shared`) |
+| Tests | **ZIO Test** (`modules/testkit` `ZSpec`, cross-compiled JVM + JS), Testcontainers, Scala.js UI tests on **Node 24 + jsdom 26** (`ui/testkit` `Dom`) |
+| Mains | `ZIOAppDefault` (server) / `UiRuntime` (browser entrypoints) |
 
 ## What was achieved
 
-- **Zero Kyo, all green:** `git grep -in kyo -- ':!*.md' ':!docs/**'` returns 0 matches; `./mill verifyDeps` (105 main
-  modules), `scalafmt`, `./mill __.compile`, and `./mill __.test` (**495 tests, 0 failures**, including Testcontainers
-  PostgreSQL suites, live HTTP E2E and 96 Scala.js jsdom UI tests) all pass. All six `fullLinkJS` bundles link and
-  boot cleanly in jsdom (not yet manually clicked through in a real browser).
+- **Complete & green:** `./mill verifyDeps` (105 main modules), `scalafmt`, `./mill __.compile`, and `./mill __.test`
+  (**495 tests, 0 failures**, including Testcontainers PostgreSQL suites, live HTTP E2E and 96 Scala.js jsdom UI tests)
+  all pass. All six `fullLinkJS` bundles link and boot cleanly in jsdom (not yet manually clicked through in a real
+  browser).
 - **Strongest runtime & bundle numbers** (details in [benchmarks.md](benchmarks.md)):
   - **Catalog (64 KB JSON):** **52.6 k req/s** (p99 1.39 ms) — **2× Kyo** and **3.6× `cats`** (switching from
     `zio-schema-json` to `jsoniter-scala` in #307 doubled catalog throughput).
@@ -60,7 +60,7 @@ Domain logic, BFF contracts (`01-c-api`), `./mill verifyDeps` rules, URLs, CSS l
 - **Single effect system + mature UI**: ZIO 2 end to end with Laminar 17's precise DOM patching (no event-queue freezes,
   no `<select>` snap-back, real Scala.js jsdom testing, full CSS support).
 - **Compact `ui/kit` bridge**: `VarRef`, `UiRuntime` and `Loaders` total just **308 lines**.
-- **JDK 25 is optional**: without Kyo, the codebase no longer requires JVM class-file version 69.0.
+- **Standard JDK support**: runs on standard LTS JDKs (does not require JDK 25 bytecode).
 
 ## Costs and risks
 
