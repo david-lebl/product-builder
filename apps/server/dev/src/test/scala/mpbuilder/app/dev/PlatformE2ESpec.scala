@@ -30,16 +30,7 @@ import mpbuilder.api.{BeginUploadRequest, BlobPaths}
 import mpbuilder.api.ApiKernelCodecs.given
 import mpbuilder.api.server.RateLimit
 import mpbuilder.json.JsonSupport
-import mpbuilder.ui.shared.Cats
-import kyo.{Abort, Async, Kyo, Result, Sync, <}
-import mpbuilder.ui.shared.files.{
-  BlobLinks,
-  BrowserPickedFile,
-  FileSlicer,
-  TransferProgress,
-  UploadIssue,
-  UploadTransport
-}
+import mpbuilder.ui.ports.{BlobLinks, BrowserPickedFile, FileSlicer, TransferProgress, UploadIssue, UploadTransport}
 
 import java.net.URI
 import java.net.http.{HttpClient as JHttpClient, HttpRequest as JHttpRequest, HttpResponse as JHttpResponse}
@@ -47,7 +38,7 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 
 /** End-to-end: Storefront → HTTP → Backoffice intake, exercised ONLY through the HTTP client adapters
-  * against the real composition root (kyo-http server), in both `--storage=memory` and `--storage=postgres` modes.
+  * against the real composition root (Tapir on http4s Ember), in both `--storage=memory` and `--storage=postgres` modes.
   */
 class PlatformE2ESpec extends CESpec:
 
@@ -163,16 +154,14 @@ class PlatformE2ESpec extends CESpec:
       quote <- c.sf.configureAndQuote(cmd, Currency.CZK, ManufacturingSpeed.Standard, None, None, Language.En).ok
       guest <- c.sf.startSession
       progress = new java.util.concurrent.atomic.AtomicReference(List.empty[TransferProgress])
-      upload <- KyoUploads
-        .either(
-          c.sfUploads.upload(
-            guest.token,
-            UploadPurpose.Original,
-            BrowserPickedFile.inMemory("card front.pdf", bigPdf),
-            p => Sync.defer(progress.updateAndGet(p :: _)).unit
-          )
+      upload <- c.sfUploads
+        .upload(
+          guest.token,
+          UploadPurpose.Original,
+          BrowserPickedFile.inMemory("card front.pdf", bigPdf),
+          p => IO(progress.updateAndGet(p :: _)).void
         )
-        .map(_.toOption.get)
+        .ok
       reported = progress.get.reverse
       draft <- c.sf
         .uploadDraftArtwork(
@@ -200,10 +189,9 @@ class PlatformE2ESpec extends CESpec:
           ArtworkUploadPayload(FileUpload(upload))
         )
         .either
-      htmlUp <- KyoUploads.either(
-        c.sfUploads
-          .upload(guest.token, UploadPurpose.Original, BrowserPickedFile.inMemory("page.pdf", html), _ => Kyo.unit)
-      )
+      htmlUp <- c.sfUploads
+        .upload(guest.token, UploadPurpose.Original, BrowserPickedFile.inMemory("page.pdf", html), _ => IO.unit)
+        .value
       // ── The facade's own staged-upload calls over HTTP (begin → binary part → claim)
       svgTicket <- c.sf
         .beginUpload(
@@ -300,23 +288,17 @@ class PlatformE2ESpec extends CESpec:
       prepress    <- c.bo.loginStaff(prepressEmail, staffPass).ok
       denied      <- c.bo.acceptOrder(prepress.session.token, orderId, None).either
       admin       <- c.bo.loginStaff(adminEmail, staffPass).ok
-      custUp      <- KyoUploads.either(
-        c.boUploads
-          .upload(
-            auth.session.token,
-            UploadPurpose.Original,
-            BrowserPickedFile.inMemory("x.pdf", tinyPdf),
-            _ => Kyo.unit
-          )
-      )
-      staffUp <- KyoUploads.either(
-        c.boUploads.upload(
+      custUp      <- c.boUploads
+        .upload(auth.session.token, UploadPurpose.Original, BrowserPickedFile.inMemory("x.pdf", tinyPdf), _ => IO.unit)
+        .value
+      staffUp <- c.boUploads
+        .upload(
           admin.session.token,
           UploadPurpose.Original,
           BrowserPickedFile.inMemory("prepress.pdf", tinyPdf),
-          _ => Kyo.unit
+          _ => IO.unit
         )
-      )
+        .value
       intake   <- c.bo.listOrders(admin.session.token, OrderFilter(query = Some(s"Tereza $tag"))).ok
       accepted <- c.bo.acceptOrder(admin.session.token, orderId, Some(NonEmptyString.unsafe("Artwork OK"))).ok
       inProd   <- c.bo.advanceOrderStage(admin.session.token, orderId, OrderStatus.InProduction, None).ok

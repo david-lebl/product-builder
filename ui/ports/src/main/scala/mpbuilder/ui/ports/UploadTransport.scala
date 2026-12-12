@@ -1,8 +1,7 @@
-package mpbuilder.ui.shared.files
+package mpbuilder.ui.ports
 
-import kyo.*
-import mpbuilder.ui.shared.Cats
-import mpbuilder.ui.shared.KyoOps.*
+import cats.effect.IO
+import cats.data.EitherT
 import mpbuilder.artwork.*
 import mpbuilder.identity.SessionToken
 import mpbuilder.shared.*
@@ -131,16 +130,16 @@ trait UploadTransport:
       token: SessionToken,
       purpose: UploadPurpose,
       file: BrowserPickedFile,
-      onProgress: TransferProgress => Unit < Sync
-  )(using Frame): UploadId < (Async & Abort[UploadIssue])
+      onProgress: TransferProgress => IO[Unit]
+  ): EitherT[IO, UploadIssue, UploadId]
 
 object UploadTransport:
 
   /** Begins an upload of `size` bytes named `fileName` (a BFF's `beginUpload`, errors translated). */
-  type Begin = (SessionToken, UploadPurpose, NonEmptyString, ByteSize) => UploadTicket < (Async & Abort[UploadIssue])
+  type Begin = (SessionToken, UploadPurpose, NonEmptyString, ByteSize) => EitherT[IO, UploadIssue, UploadTicket]
 
   /** Sends one part of an upload (a BFF's `receiveUpload`, errors translated). */
-  type Receive = (SessionToken, UploadId, PartNumber, ByteStream) => UploadProgress < (Async & Abort[UploadIssue])
+  type Receive = (SessionToken, UploadId, PartNumber, ByteStream) => EitherT[IO, UploadIssue, UploadProgress]
 
   /** Calls a facade in the same process: [[UploadTarget.ThroughApi]] parts are sliced from the file with `slicer`
     * and handed over one at a time (progress is reported per part); a [[UploadTarget.Direct]] ticket fails with
@@ -152,13 +151,13 @@ object UploadTransport:
           token: SessionToken,
           purpose: UploadPurpose,
           file: BrowserPickedFile,
-          onProgress: TransferProgress => Unit < Sync
-      )(using Frame): UploadId < (Async & Abort[UploadIssue]) =
-        begin(token, purpose, file.uploadName, file.size).map { ticket =>
+          onProgress: TransferProgress => IO[Unit]
+      ): EitherT[IO, UploadIssue, UploadId] =
+        begin(token, purpose, file.uploadName, file.size).flatMap { ticket =>
           ticket.target match
             case UploadTarget.ThroughApi(partSize) =>
               sendParts(token, ticket.id, UploadParts(ticket.size, partSize), file.source, onProgress)
-            case UploadTarget.Direct(_) => Abort.fail(UploadIssue.TransferUnsupported)
+            case UploadTarget.Direct(_) => EitherT.leftT[IO, UploadId](UploadIssue.TransferUnsupported)
         }
 
       private def sendParts(
@@ -166,30 +165,31 @@ object UploadTransport:
           id: UploadId,
           parts: UploadParts,
           source: UploadSource,
-          onProgress: TransferProgress => Unit < Sync
-      )(using Frame): UploadId < (Async & Abort[UploadIssue]) =
-        def send(part: PartNumber): UploadId < (Async & Abort[UploadIssue]) =
+          onProgress: TransferProgress => IO[Unit]
+      ): EitherT[IO, UploadIssue, UploadId] =
+        def send(part: PartNumber): EitherT[IO, UploadIssue, UploadId] =
           parts.sizeOf(part) match
-            case None       => Abort.fail(UploadIssue.Empty)
+            case None       => EitherT.leftT[IO, UploadId](UploadIssue.Empty)
             case Some(size) =>
               val offset = parts.offsetOf(part)
               for
                 bytes    <- slicer.slice(source, offset, size.toBytes.toInt)
-                progress <- receive(token, id, part, BlobStorage.streamOf(bytes.toArray))
-                _        <- onProgress(TransferProgress(ByteSize.fromBytes(offset + size.toBytes), parts.total))
-                done     <- progress match
+                progress <- receive(token, id, part, BlobStorage.streamOf(bytes))
+                _ <- EitherT.liftF(onProgress(TransferProgress(ByteSize.fromBytes(offset + size.toBytes), parts.total)))
+                done <- progress match
                   case UploadProgress.PartStored(_, next) => send(next)
-                  case UploadProgress.Complete(received)  => Kyo.lift(received.id)
+                  case UploadProgress.Complete(received)  => EitherT.rightT[IO, UploadIssue](received.id)
               yield done
-        onProgress(TransferProgress(ByteSize.fromBytes(0L), parts.total)).andThen(send(PartNumber.First))
+        EitherT
+          .liftF(onProgress(TransferProgress(ByteSize.fromBytes(0L), parts.total)))
+          .flatMap(_ => send(PartNumber.First))
 
   /** The in-process transport of the storefront facade (shopper-owned uploads). */
   def ofStorefront(facade: StorefrontFacade, slicer: FileSlicer): UploadTransport =
     inProcess(
       (token, purpose, name, size) =>
-        Cats.get(facade.beginUpload(token, purpose, name, size).leftMap(UploadIssue.fromStorefront)),
-      (token, id, part, body) =>
-        Cats.get(facade.receiveUpload(token, id, part, body).leftMap(UploadIssue.fromStorefront)),
+        facade.beginUpload(token, purpose, name, size).leftMap(UploadIssue.fromStorefront),
+      (token, id, part, body) => facade.receiveUpload(token, id, part, body).leftMap(UploadIssue.fromStorefront),
       slicer
     )
 
@@ -197,8 +197,7 @@ object UploadTransport:
   def ofBackoffice(facade: BackofficeFacade, slicer: FileSlicer): UploadTransport =
     inProcess(
       (token, purpose, name, size) =>
-        Cats.get(facade.beginUpload(token, purpose, name, size).leftMap(UploadIssue.fromBackoffice)),
-      (token, id, part, body) =>
-        Cats.get(facade.receiveUpload(token, id, part, body).leftMap(UploadIssue.fromBackoffice)),
+        facade.beginUpload(token, purpose, name, size).leftMap(UploadIssue.fromBackoffice),
+      (token, id, part, body) => facade.receiveUpload(token, id, part, body).leftMap(UploadIssue.fromBackoffice),
       slicer
     )

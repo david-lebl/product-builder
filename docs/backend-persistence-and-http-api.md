@@ -8,7 +8,7 @@
 ## 1. Two modes, two sets of bundles, zero UI changes
 
 ```
-              Kyo UI (ui/storefront · ui/backoffice · ui/calculator)
+             Laminar UI (ui/storefront · ui/backoffice · ui/calculator)
                          │  StorefrontFacade / BackofficeFacade
           ┌──────────────┴───────────────┐
  Static demo (GitHub Pages)        Production (Docker image)

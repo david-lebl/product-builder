@@ -1,10 +1,12 @@
 package mpbuilder.editor.browser
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
+import cats.effect.{IO, Resource}
+import cats.data.EitherT
+import cats.syntax.all.*
 import mpbuilder.design.*
 import mpbuilder.editor.*
 import mpbuilder.editor.theme.EditorTheme
+import mpbuilder.ui.kit.task.Run
 import org.scalajs.dom
 
 import scala.concurrent.ExecutionContext.Implicits.global
@@ -20,8 +22,6 @@ import scala.scalajs.js.typedarray.{ArrayBuffer, Uint8Array}
   * panel onto frames, focusing the text box on double-click, and proof downloads.
   */
 object BrowserEditor:
-
-  import kyo.AllowUnsafe.embrace.danger
 
   private var installed = false
 
@@ -58,7 +58,7 @@ object BrowserEditor:
 
   private def controller: Option[EditorController] = EditorBridge.current
 
-  private def evalSync[A](eff: A < Sync): A = Sync.Unsafe.evalOrThrow(eff)
+  private def evalSync[A](eff: IO[A]): A = Run.now(eff)
 
   private def closest(target: dom.EventTarget, selector: String): Option[dom.Element] =
     target match
@@ -222,7 +222,7 @@ object BrowserEditor:
           EditorBridge.runAsync(
             ctrl
               .addPhoto(asset, url, if idx == 0 then drop else None)
-              .andThen(ctrl.retraceAutoContour(forceMask = true))
+              .flatMap(_ => ctrl.retraceAutoContour(forceMask = true))
           )
         }
         fut.failed.foreach { err =>
@@ -250,8 +250,8 @@ object BrowserEditor:
         page: DesignPage,
         assetUrls: Map[AssetId, String],
         maxDimensionPx: Int
-    ): Option[String] < Async =
-      Async.fromFuture(renderPreviewPng(doc, page, assetUrls, maxDimensionPx))
+    ): IO[Option[String]] =
+      IO.fromFuture(IO(renderPreviewPng(doc, page, assetUrls, maxDimensionPx)))
 
   private def renderPreviewPng(
       doc: DesignDocument,
@@ -444,8 +444,8 @@ object BrowserEditor:
         source: ContourSource,
         assetUrls: Map[AssetId, String],
         removeSolidBg: Boolean
-    ): Option[AlphaMask] < Async =
-      Async.fromFuture(rasterizeMask(doc, page, source, assetUrls, removeSolidBg))
+    ): IO[Option[AlphaMask]] =
+      IO.fromFuture(IO(rasterizeMask(doc, page, source, assetUrls, removeSolidBg)))
 
   private def rasterizeMask(
       doc: DesignDocument,

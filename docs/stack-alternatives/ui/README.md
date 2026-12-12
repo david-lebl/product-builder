@@ -7,6 +7,7 @@ process are in [../README.md](../README.md).
 |---|---|---|---|---|---|
 | [`kyo-ui`](https://github.com/david-lebl/product-builder/tree/kyo-ui) | Kyo UI 1.0.0-RC7 (kyo-ui, kyo-i18n), JVM render tests | **On `develop`** | `964c4376` | [kyo-ui.md](kyo-ui.md) | [kyo-ecosystem-findings.md](../../analysis/kyo-ecosystem-findings.md) #21, #23–#28 |
 | [`laminar-ui`](https://github.com/david-lebl/product-builder/tree/laminar-ui) | Laminar 17.2.1 (Airstream), Kyo effects for the facades, Node + jsdom tests | Alternative, complete (PR #310) | `6024fb4a` | [laminar-ui.md](laminar-ui.md) | [laminar-ecosystem-findings.md](../../analysis/laminar-ecosystem-findings.md) |
+| `cats-backend` follow-up (`refactor/laminar-cats-effect`) | `laminar-ui` with its state workflows on cats-effect `IO` (no Kyo anywhere), over the `cats-backend` facades | Combination, complete | `75d16fd9` (+ #314) | [cats-backend.md](../backend/cats-backend.md#follow-up-the-laminar-ui-on-cats-effect-no-kyo-left) | [typelevel-ecosystem-findings.md](../../analysis/typelevel-ecosystem-findings.md) #17–#20 |
 
 Comparison: **[comparison.md](comparison.md)**: bundle sizes, link, compile and test times, code size, measured on
 the same machine in one session.

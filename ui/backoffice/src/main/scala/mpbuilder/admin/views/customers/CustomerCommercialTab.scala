@@ -1,9 +1,12 @@
 package mpbuilder.admin.views.customers
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
-import kyo.UI.*
-import kyo.Style.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import cats.effect.{IO, Resource}
+import cats.data.EitherT
+import cats.syntax.all.*
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.admin.state.BackofficeState
 import mpbuilder.admin.views.customers.CustomerDrafts.*
 import mpbuilder.admin.views.customers.CustomerUi.*
@@ -23,8 +26,8 @@ import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 private[views] object CustomerCommercialTab:
 
   final case class Refs(
-      pendingTier: SignalRef[Option[(CustomerId, CustomerTier)]],
-      terms: SignalRef[Option[TermsDraft]]
+      pendingTier: Ref[Option[(CustomerId, CustomerTier)]],
+      terms: Ref[Option[TermsDraft]]
   )
 
   def render(
@@ -45,7 +48,8 @@ private[views] object CustomerCommercialTab:
 
     def agreementBadges(a: CustomerPriceAgreement): UI =
       val overrideCount = a.categoryDiscounts.size + a.materialDiscounts.size + a.finishDiscounts.size
-      div.style(rowWrap)(
+      div(
+        cls := "mp-row-wrap",
         badge(a.currency.toString, BadgeTone.Neutral),
         a.globalDiscount
           .map(d => badge(s"−${d.value}% ${if isCs then "globálně" else "global"}", BadgeTone.Emerald))
@@ -62,14 +66,17 @@ private[views] object CustomerCommercialTab:
     val tierCard: UI =
       sectionCard(Icon.Star, t("adm-cust-tier-label"))(
         p(
+          cls    := "mp-muted",
+          margin := "0px",
           if isCs then "Hladina určuje, která výchozí cenová smlouva pro hladinu se na zákazníka uplatní."
           else "The tier decides which tier-default price agreement applies to this customer."
-        ).style(mutedText.margin(0.px)),
+        ),
         refs.pendingTier.render { pendingOpt =>
           val pending  = pendingOpt.collect { case (id, tier) if id == c.id => tier }.filter(_ != c.tier)
           val selected = pending.getOrElse(c.tier)
           val preview  = tierAgreements(selected)
-          div.style(stackSm)(
+          div(
+            cls := "mp-stack-sm",
             if canEdit then
               Controls.segmented[CustomerTier](
                 options = CustomerTier.values.toList.map(tier => tier -> tierBadge(tier, compact = true)),
@@ -78,38 +85,49 @@ private[views] object CustomerCommercialTab:
                 ariaLabel = if isCs then "Cenová hladina" else "Pricing tier"
               )
             else tierBadge(c.tier),
-            div.cssClass("mp-cust-inline-note")(
+            div(
+              cls := "mp-cust-inline-note",
               Icons(Icon.Info, 14),
-              span(
-                if preview.isEmpty then
-                  if isCs then s"Hladina $selected nemá výchozí smlouvu — platí veřejný ceník."
-                  else s"$selected has no tier-default agreement — the public pricelist applies."
-                else if isCs then s"Výchozí smlouva hladiny $selected:"
-                else s"$selected tier default:"
-              ),
+              span(if preview.isEmpty then
+                if isCs then s"Hladina $selected nemá výchozí smlouvu — platí veřejný ceník."
+                else s"$selected has no tier-default agreement — the public pricelist applies."
+              else if isCs then s"Výchozí smlouva hladiny $selected:"
+              else s"$selected tier default:"),
               UI.fragment(preview.map(agreementBadges)*)
             ),
-            pending match
+            (pending match
               case Some(next) =>
-                div.cssClass("mp-cust-confirm-row")(
+                div(
+                  cls := "mp-cust-confirm-row",
                   span(
+                    fontSize   := "13px",
+                    fontWeight := ("600"),
+                    color      := ink,
+                    flexGrow   := "1",
                     if isCs then s"Změnit hladinu z ${c.tier} na $next? Změna se zapíše do auditu."
                     else s"Change tier from ${c.tier} to $next? This is recorded in the audit log."
-                  ).style(Style.fontSize(13.px).fontWeight(FontWeight.w600).color(ink).flexGrow(1.0)),
-                  div.style(rowXs)(
-                    button
-                      .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-                      .onClick(
+                  ),
+                  div(
+                    cls := "mp-row-xs",
+                    button(
+                      cls := "mp-btn mp-btn-primary mp-btn-sm",
+                      onClick.run(
                         state
                           .changeCustomerTier(c.id, next)
-                          .map(ok => (if ok then refs.pendingTier.set(None) else Kyo.unit): Unit < Async)
-                      )(Icons(Icon.Check, 14), t("adm-cust-apply-tier")),
-                    button
-                      .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
-                      .onClick(refs.pendingTier.set(None))(t("adm-cat-cancel"))
+                          .flatMap(ok => if ok then refs.pendingTier.set(None) else IO.unit)
+                      ),
+                      Icons(Icon.Check, 14),
+                      t("adm-cust-apply-tier")
+                    ),
+                    button(
+                      cls := "mp-btn mp-btn-ghost mp-btn-sm",
+                      onClick.run(refs.pendingTier.set(None)),
+                      t("adm-cat-cancel")
+                    )
                   )
                 )
               case None => UI.empty
+            )
           )
         }
       )
@@ -134,32 +152,40 @@ private[views] object CustomerCommercialTab:
         val pct  = if lim.amount.value > 0 then (used / lim.amount.value * 100).toDouble else 0.0
         val tone =
           if pct > 100 then "mp-cust-meter-over" else if pct >= 80 then "mp-cust-meter-warn" else "mp-cust-meter-ok"
-        div.style(stackXs)(
-          div.style(rowBetween)(
-            span(t("adm-cust-credit-usage")).style(labelStyle),
-            span(s"${formatMoney(Money(used), lim.currency, lang)} / ${formatMoney(lim.amount, lim.currency, lang)}")
-              .cssClass("mp-num")
-              .style(Style.fontSize(12.px).fontWeight(FontWeight.w700).color(ink))
+        div(
+          cls := "mp-stack-xs",
+          div(
+            cls := "mp-row-between",
+            span(cls := "mp-label", t("adm-cust-credit-usage")),
+            span(
+              cls        := "mp-num",
+              fontSize   := "12px",
+              fontWeight := ("700"),
+              color      := ink,
+              s"${formatMoney(Money(used), lim.currency, lang)} / ${formatMoney(lim.amount, lim.currency, lang)}"
+            )
           ),
-          div
-            .cssClass("mp-cust-meter")
-            .role("meter")
-            .aria("valuenow", f"$pct%.0f")
-            .aria("valuemin", "0")
-            .aria("valuemax", "100")(
-              div.cssClass(s"mp-cust-meter-fill $tone").style(Style.width(pct.min(100.0).max(0.0).pct))()
-            ),
+          div(
+            cls                  := "mp-cust-meter",
+            role                 := "meter",
+            ariaAttr("valuenow") := f"$pct%.0f",
+            ariaAttr("valuemin") := "0",
+            ariaAttr("valuemax") := "100",
+            div(cls := s"mp-cust-meter-fill $tone", width := s"${pct.min(100.0).max(0.0)}%")
+          ),
           span(
+            cls := "mp-small",
             if isCs then f"Neuhrazené objednávky čerpají $pct%.0f %% limitu."
             else f"Unpaid orders use $pct%.0f%% of the credit limit."
-          ).style(smallText)
+          )
         )
       case PaymentTerms.PrepaidOnly => UI.empty
 
     val termsCard: UI =
       sectionCard(Icon.Wallet, t("adm-cust-terms-label"))(
-        div.style(rowWrap)(
-          span(if isCs then "Aktuálně:" else "Current:").style(smallText),
+        div(
+          cls := "mp-row-wrap",
+          span(cls := "mp-small", if isCs then "Aktuálně:" else "Current:"),
           badge(
             termsSummary(c.paymentTerms, lang),
             if c.paymentTerms == PaymentTerms.PrepaidOnly then BadgeTone.Neutral else BadgeTone.Emerald
@@ -168,29 +194,33 @@ private[views] object CustomerCommercialTab:
         creditUsage,
         ineligibleReason match
           case Some(reason) =>
-            div.style(stackSm)(
-              div.cssClass("mp-cust-inline-note")(Icons(Icon.Info, 14), span(reason)),
-              c.paymentTerms match
+            div(
+              cls := "mp-stack-sm",
+              div(cls := "mp-cust-inline-note", Icons(Icon.Info, 14), span(reason)),
+              (c.paymentTerms match
                 case PaymentTerms.NetInvoice(_, _) if canEdit =>
-                  div.style(rowSm)(
-                    button
-                      .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                      .onClick(state.grantCustomerPaymentTerms(c.id, PaymentTerms.PrepaidOnly))(
-                        t("adm-cust-terms-prepaid")
-                      )
+                  div(
+                    cls := "mp-row-sm",
+                    button(
+                      cls := "mp-btn mp-btn-secondary mp-btn-sm",
+                      onClick.run(state.grantCustomerPaymentTerms(c.id, PaymentTerms.PrepaidOnly)),
+                      t("adm-cust-terms-prepaid")
+                    )
                   )
                 case _ => UI.empty
+              )
             )
           case None if !canEdit => UI.empty
           case None             =>
             refs.terms.render { draftOpt =>
-              val original = TermsDraft.from(c)
-              val d        = draftOpt.filter(_.customerId == c.id).getOrElse(original)
-              val errs     = validateTerms(d, isCs)
-              val shown    = if d.showErrors then errs else Map.empty[String, String]
-              val dirty    = !d.sameAs(original)
-              def upd(f: TermsDraft => TermsDraft): Unit < Async = refs.terms.set(Some(f(d)))
-              div.style(stackMd)(
+              val original                                   = TermsDraft.from(c)
+              val d                                          = draftOpt.filter(_.customerId == c.id).getOrElse(original)
+              val errs                                       = validateTerms(d, isCs)
+              val shown                                      = if d.showErrors then errs else Map.empty[String, String]
+              val dirty                                      = !d.sameAs(original)
+              def upd(f: TermsDraft => TermsDraft): IO[Unit] = refs.terms.set(Some(f(d)))
+              div(
+                cls := "mp-stack-md",
                 Controls.segmented[TermsKind](
                   options = List(
                     TermsKind.Prepaid -> t("adm-cust-terms-prepaid"),
@@ -202,8 +232,10 @@ private[views] object CustomerCommercialTab:
                   ariaLabel = if isCs then "Typ platebních podmínek" else "Payment terms type"
                 ),
                 if d.kind == TermsKind.Net then
-                  div.style(stackSm)(
-                    div.cssClass("mp-field-row")(
+                  div(
+                    cls := "mp-stack-sm",
+                    div(
+                      cls := "mp-field-row",
                       field(
                         t("adm-cust-f-due"),
                         d.dueDays,
@@ -220,52 +252,69 @@ private[views] object CustomerCommercialTab:
                         required = true,
                         kind = FieldKind.Number
                       ),
-                      div.cssClass("mp-field")(
-                        label(t("adm-cust-f-currency"))
-                          .style(smallText.fontWeight(FontWeight.w600).color(inkSecondary)),
-                        select
-                          .cssClass("mp-input")
-                          .value(d.currency.toString)
-                          .onChange(v =>
+                      div(
+                        cls := "mp-field",
+                        label(
+                          cls        := "mp-small",
+                          fontWeight := ("600"),
+                          color      := inkSecondary,
+                          t("adm-cust-f-currency")
+                        ),
+                        select(
+                          cls := "mp-input",
+                          bindValue(d.currency.toString),
+                          onChange.mapToValue.runWith(v =>
                             Currency.values
                               .find(_.toString == v)
                               .map(cur => upd(_.copy(currency = cur)))
-                              .getOrElse(Kyo.unit)
-                          )(
-                            Currency.values.toList
-                              .map(cur => option.value(cur.toString).selected(cur == d.currency)(cur.toString))*
-                          )
+                              .getOrElse(IO.unit)
+                          ),
+                          Currency.values.toList
+                            .map(cur =>
+                              option(bindValue(cur.toString), L.selected.bind(cur == d.currency), cur.toString)
+                            )
+                        )
                       )
                     ),
-                    div.style(rowWrap)(
-                      span(if isCs then "Rychlá volba splatnosti:" else "Quick due days:").style(smallText),
+                    div(
+                      cls := "mp-row-wrap",
+                      span(cls := "mp-small", if isCs then "Rychlá volba splatnosti:" else "Quick due days:"),
                       UI.fragment(
                         List(7, 14, 30, 60).map { n =>
-                          button
-                            .cssClass(if d.dueDays.trim == n.toString then "mp-pill-active" else "mp-pill")
-                            .onClick(upd(_.copy(dueDays = n.toString)))(s"$n")
+                          button(
+                            cls := (if d.dueDays.trim == n.toString then "mp-pill-active" else "mp-pill"),
+                            onClick.run(upd(_.copy(dueDays = n.toString))),
+                            s"$n"
+                          )
                         }*
                       )
                     )
                   )
                 else
                   span(
+                    cls := "mp-small",
                     if isCs then "Zákazník platí objednávky předem (karta, převod) — bez úvěru."
                     else "Customer pays every order upfront (card or bank transfer) — no credit."
-                  ).style(smallText)
+                  )
                 ,
                 if dirty then
-                  div.cssClass("mp-cust-form-actions")(
-                    button
-                      .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-                      .onClick(
-                        if errs.nonEmpty then upd(_.copy(showErrors = true))
-                        else
-                          state
-                            .grantCustomerPaymentTerms(c.id, termsValue(d))
-                            .map(ok => (if ok then refs.terms.set(None) else Kyo.unit): Unit < Async)
-                      )(Icons(Icon.Check, 14), t("adm-cust-save-terms")),
-                    button.cssClass("mp-btn mp-btn-ghost mp-btn-sm").onClick(refs.terms.set(None))(t("adm-cust-reset"))
+                  div(
+                    cls := "mp-cust-form-actions",
+                    button(
+                      cls := "mp-btn mp-btn-primary mp-btn-sm",
+                      onClick.run(if errs.nonEmpty then upd(_.copy(showErrors = true))
+                      else
+                        state
+                          .grantCustomerPaymentTerms(c.id, termsValue(d))
+                          .flatMap(ok => if ok then refs.terms.set(None) else IO.unit)),
+                      Icons(Icon.Check, 14),
+                      t("adm-cust-save-terms")
+                    ),
+                    button(
+                      cls := "mp-btn mp-btn-ghost mp-btn-sm",
+                      onClick.run(refs.terms.set(None)),
+                      t("adm-cust-reset")
+                    )
                   )
                 else UI.empty
               )
@@ -279,48 +328,52 @@ private[views] object CustomerCommercialTab:
         Icon.Percent,
         t("adm-cust-agreements-title"),
         if canManage then
-          button
-            .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-            .onClick(state.openCustomerPricing(c.id))(
-              t(if customAgreements.isEmpty then "adm-cust-create-agreement" else "adm-cust-manage-pricing"),
-              Icons(Icon.ArrowRight, 14)
-            )
+          button(
+            cls := "mp-btn mp-btn-secondary mp-btn-sm",
+            onClick.run(state.openCustomerPricing(c.id)),
+            t(if customAgreements.isEmpty then "adm-cust-create-agreement" else "adm-cust-manage-pricing"),
+            Icons(Icon.ArrowRight, 14)
+          )
         else UI.empty
       )(
-        div.style(stackSm)(
-          span(if isCs then "Individuální smlouvy" else "Customer-specific").style(labelStyle),
+        div(
+          cls := "mp-stack-sm",
+          span(cls := "mp-label", if isCs then "Individuální smlouvy" else "Customer-specific"),
           if customAgreements.isEmpty then
             emptyHint(if isCs then "Žádná individuální smlouva." else "No customer-specific agreement.")
           else
-            div.style(stackXs)(
+            div(
+              cls := "mp-stack-xs",
               customAgreements.map(a =>
-                div.cssClass("mp-cust-agreement")(
+                div(
+                  cls := "mp-cust-agreement",
                   badge(if isCs then "Individuální" else "Custom", BadgeTone.Brand),
                   agreementBadges(a)
                 )
-              )*
+              )
             )
         ),
-        div.style(stackSm)(
-          span(if isCs then s"Zděděno z hladiny ${c.tier}" else s"Inherited from ${c.tier} tier").style(labelStyle),
+        div(
+          cls := "mp-stack-sm",
+          span(cls := "mp-label", if isCs then s"Zděděno z hladiny ${c.tier}" else s"Inherited from ${c.tier} tier"),
           if inherited.isEmpty then
             emptyHint(if isCs then "Hladina nemá výchozí smlouvu — platí veřejný ceník."
             else "Tier has no default agreement — public pricelist applies.")
           else
-            div.style(stackXs)(
-              inherited.map(a =>
-                div.cssClass("mp-cust-agreement")(tierBadge(c.tier, compact = true), agreementBadges(a))
-              )*
+            div(
+              cls := "mp-stack-xs",
+              inherited.map(a => div(cls := "mp-cust-agreement", tierBadge(c.tier, compact = true), agreementBadges(a)))
             )
         ),
         if customAgreements.nonEmpty then
           span(
+            cls := "mp-small",
             if isCs then "Individuální smlouva má přednost před výchozí smlouvou hladiny ve stejné měně."
             else "A customer-specific agreement takes precedence over the tier default in the same currency."
-          ).style(smallText)
+          )
         else UI.empty
       )
 
-    div.style(stackMd)(tierCard, termsCard, agreementsCard)
+    div(cls := "mp-stack-md", tierCard, termsCard, agreementsCard)
 
 end CustomerCommercialTab

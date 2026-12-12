@@ -1,8 +1,11 @@
 package mpbuilder.ui.kit.components
 
-import kyo.*
-import kyo.UI.*
-import kyo.Style.*
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import cats.effect.{IO, Resource}
+import cats.data.EitherT
+import cats.syntax.all.*
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.i18n.{AppI18n, KitLabels}
 import mpbuilder.ui.kit.theme.{ThemeController, ThemeMode}
@@ -19,25 +22,27 @@ object Controls:
   def segmented[A](
       options: Seq[(A, UI)],
       current: A,
-      onSelect: A => Any < Async,
+      onSelect: A => IO[Any],
       fullWidth: Boolean = false,
       ariaLabel: String = ""
   )(using CanEqual[A, A]): UI =
-    div
-      .cssClass(if fullWidth then "mp-seg mp-seg-full" else "mp-seg")
-      .role("group")
-      .aria("label", ariaLabel)(
-        options.map { case (value, content) =>
-          val active = value == current
-          button
-            .cssClass(if active then "mp-seg-btn mp-seg-btn-active" else "mp-seg-btn")
-            .aria("pressed", active.toString)
-            .onClick(onSelect(value))(content)
-        }*
-      )
+    div(
+      cls        := (if fullWidth then "mp-seg mp-seg-full" else "mp-seg"),
+      role       := "group",
+      aria.label := ariaLabel,
+      options.map { case (value, content) =>
+        val active = value == current
+        button(
+          cls          := (if active then "mp-seg-btn mp-seg-btn-active" else "mp-seg-btn"),
+          aria.pressed := active.toString,
+          onClick.run(onSelect(value)),
+          content
+        )
+      }
+    )
 
   /** Language switch bound to the i18n language signal; `options` pairs each language with its short label. */
-  def languageSwitch[L](i18n: AppI18n[L], options: Seq[(L, String)], onSelect: L => Any < Async)(using
+  def languageSwitch[L](i18n: AppI18n[L], options: Seq[(L, String)], onSelect: L => IO[Any])(using
       CanEqual[L, L]
   ): UI =
     i18n.language.combineLatest(i18n.locale).render { case (lang, locale) =>
@@ -65,11 +70,13 @@ object Controls:
   def themeToggle(theme: ThemeController, i18n: AppI18n[?], outlined: Boolean = false): UI =
     theme.mode.combineLatest(i18n.locale).render { case (mode, locale) =>
       val label = KitLabels.of(locale).themeLabel(mode)
-      button
-        .cssClass(if outlined then "mp-icon-btn mp-icon-btn-outline" else "mp-icon-btn")
-        .aria("label", label)
-        .data("tooltip", label)
-        .onClick(theme.set(nextMode(mode)))(Icons(themeIcon(mode), 18))
+      button(
+        cls                 := (if outlined then "mp-icon-btn mp-icon-btn-outline" else "mp-icon-btn"),
+        aria.label          := label,
+        dataAttr("tooltip") := label,
+        onClick.run(theme.set(nextMode(mode))),
+        Icons(themeIcon(mode), 18)
+      )
     }
 
   /** Full-width three-way theme selector (used inside mobile menus). */
@@ -95,20 +102,20 @@ object Controls:
   def iconButton(
       icon: Icon,
       ariaLabel: String,
-      onClick: => Any < Async,
+      onPress: => IO[Any],
       count: Int = 0,
       outlined: Boolean = false,
       small: Boolean = false
   ): UI =
-    val cls =
+    val classes =
       List("mp-icon-btn") ++ Option.when(outlined)("mp-icon-btn-outline") ++ Option.when(small)("mp-icon-btn-sm")
-    button
-      .cssClass(cls.mkString(" "))
-      .aria("label", ariaLabel)
-      .onClick(onClick)(
-        Icons(icon, if small then 15 else 18),
-        if count > 0 then span(if count > 99 then "99+" else count.toString).cssClass("mp-count-badge") else UI.empty
-      )
+    button(
+      cls        := classes.mkString(" "),
+      aria.label := ariaLabel,
+      onClick.run(onPress),
+      Icons(icon, if small then 15 else 18),
+      if count > 0 then span(cls := "mp-count-badge", if count > 99 then "99+" else count.toString) else UI.empty
+    )
 
   /** Up-to-two-letter initials from a display name ("Jana Nováková" → "JN"). */
   def initials(name: String): String =
@@ -123,48 +130,51 @@ object Controls:
       case "sm" => " mp-avatar-sm"
       case "lg" => " mp-avatar-lg"
       case _    => ""
-    span(initials(name)).cssClass(s"mp-avatar$sizeCls").aria("hidden", "true")
+    span(cls := s"mp-avatar$sizeCls", aria.hidden := true, initials(name))
 
   /** Count pill rendered inside a primary button (e.g. "Cart 3"). */
   def countPill(count: Int): UI =
-    if count > 0 then span(count.toString).cssClass("mp-count-pill") else UI.empty
+    if count > 0 then span(cls := "mp-count-pill", count.toString) else UI.empty
 
   // ── Toast & Empty State ────────────────────────────────────────────────────
 
   /** Bottom-right toast with a success glyph and dismiss button. */
-  def toast(message: String, onDismiss: => Any < Async, dismissLabel: String = "Dismiss"): UI =
-    div
-      .cssClass("mp-toast")
-      .role("status")
-      .aria("live", "polite")
-      .style(Style.row.align(Alignment.center).gap(10.px))(
-        span.style(Style.color(Color.hex("#34D399").getOrElse(Color.green)).row.align(Alignment.center))(
-          Icons(Icon.CheckCircle, 18)
-        ),
-        span(message).style(Style.flexGrow(1.0).minWidth(0.px)),
-        button
-          .cssClass("mp-icon-btn mp-icon-btn-sm")
-          .style(
-            Style
-              .color(Color.rgba(248, 250, 252, 0.72))
-              .hover(Style.bg(Color.rgba(255, 255, 255, 0.12)).color(Color.white))
-          )
-          .aria("label", dismissLabel)
-          .onClick(onDismiss)(Icons(Icon.Close, 15))
+  def toast(message: String, onDismiss: => IO[Any], dismissLabel: String = "Dismiss"): UI =
+    div(
+      cls       := "mp-toast",
+      role      := "status",
+      aria.live := "polite",
+      flexDirection.row,
+      alignItems := "center",
+      gap        := "10px",
+      span(
+        color := "#34D399",
+        flexDirection.row,
+        alignItems := "center",
+        Icons(Icon.CheckCircle, 18)
+      ),
+      span(flexGrow := "1", minWidth := "0", message),
+      button(
+        cls        := "mp-icon-btn mp-icon-btn-sm mp-toast-dismiss",
+        aria.label := dismissLabel,
+        onClick.run(onDismiss),
+        Icons(Icon.Close, 15)
       )
+    )
 
   /** Centered dashed empty state with a soft brand glyph. */
   def emptyState(icon: Icon, title: UI, description: UI, action: UI = UI.empty): UI =
-    div.cssClass("mp-empty")(
-      div.cssClass("mp-empty-icon")(Icons(icon, 24)),
-      h3(title).style(Style.margin(4.px, 0.px, 0.px, 0.px).fontSize(17.px).fontWeight(FontWeight.w700)),
-      p(description).style(
-        Style
-          .margin(0.px)
-          .fontSize(14.px)
-          .maxWidth(420.px)
-          .lineHeight(1.55)
-          .color(mpbuilder.ui.kit.theme.KitTheme.Palette.inkMuted)
+    div(
+      cls := "mp-empty",
+      div(cls   := "mp-empty-icon", Icons(icon, 24)),
+      h3(margin := "4px 0 0 0", fontSize := "17px", fontWeight := "700", title),
+      p(
+        margin     := "0",
+        fontSize   := "14px",
+        maxWidth   := "420px",
+        lineHeight := "1.55",
+        color      := mpbuilder.ui.kit.theme.KitTheme.Palette.inkMuted,
+        description
       ),
       action
     )

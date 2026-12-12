@@ -1,8 +1,12 @@
 package mpbuilder.admin
 
-import kyo.*
-import mpbuilder.ui.shared.Cats
-import mpbuilder.ui.shared.KyoOps.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import cats.effect.{IO, Resource}
+import cats.data.EitherT
+import cats.syntax.all.*
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.admin.i18n.AdminTranslations
 import mpbuilder.admin.pricing.{AgreementDraft, AgreementJson}
 import mpbuilder.admin.pricing.AgreementDraft.{DiscountRow, FixedRateRow, RateKind, TargetKind}
@@ -12,14 +16,13 @@ import mpbuilder.pricing.*
 import mpbuilder.pricing.sample.SampleAgreements
 import mpbuilder.sample.SampleShowcaseRuntime
 import mpbuilder.shared.*
-import mpbuilder.shared.NonEmptyChunk
 import mpbuilder.ui.kit.i18n.AppI18n
-import kyo.test.*
+import mpbuilder.testkit.CESpec
 
-class AgreementEditorSpec extends Test[Any]:
+class AgreementEditorSpec extends CESpec:
 
-  private def renderHtml(ui: UI, i18n: AppI18n[Language]): String < Async =
-    I18n.let(i18n.handle)(UI.runRender(ui).take(1).run.map(_.headMaybe.getOrElse("")))
+  private def renderHtml(ui: UI, i18n: AppI18n[Language]): IO[String] =
+    (HtmlSnapshot.html(ui))
 
   "B2B agreement editor" - {
     "every sample agreement round-trips through the form draft" in {
@@ -93,12 +96,12 @@ class AgreementEditorSpec extends Test[Any]:
     }
 
     "editor renders form and JSON modes in EN & CS and saves a re-targeted agreement" in {
-      Cats.get(SampleShowcaseRuntime.make()).map { rt =>
+      SampleShowcaseRuntime.make().flatMap { rt =>
         val client = rt.backoffice
         for
-          i18n    <- AdminTranslations.init(Language.En)
-          bo      <- BackofficeState.init(client, i18n, AdminRoute.Pricing)(TestFiles.staff(client), TestFiles.links)
-          _       <- I18n.let(i18n.handle)(bo.login("admin@printshop.cz", "staff1234"))
+          i18n <- AdminTranslations.init(Language.En)
+          bo <- BackofficeState.init(client, i18n, AdminRoute.Pricing)(TestFiles.staff(client), TestFiles.links).scoped
+          _  <- (bo.login("admin@printshop.cz", "staff1234"))
           catalog <- bo.catalog.get
           custs   <- bo.customers.get
           agrs    <- bo.agreements.get
@@ -113,7 +116,7 @@ class AgreementEditorSpec extends Test[Any]:
             Some(original),
             None,
             Language.En,
-            () => Kyo.unit
+            () => IO.unit
           )
           formEn <- renderHtml(ui, i18n)
           uiCs = AgreementEditorView.render(
@@ -125,7 +128,7 @@ class AgreementEditorSpec extends Test[Any]:
             Some(original),
             None,
             Language.Cs,
-            () => Kyo.unit
+            () => IO.unit
           )
           formCs <- renderHtml(uiCs, i18n)
           _      <- session.json.set(AgreementJson.encode(original))

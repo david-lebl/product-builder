@@ -46,9 +46,11 @@ Brief description of what was accomplished in this session.
 
 | Date | Title | PR | Type |
 |------|-------|----|------|
+| 2026-12-12 | [Laminar UI on cats-effect: Kyo Removed from the Whole Project](2026-12-12-laminar-ui-on-cats-effect.md) | refactor/laminar-cats-effect | refactoring |
 | 2026-12-11 | [Backend to cats-effect (`cats-backend`)](2026-12-11-backend-to-cats-effect.md) | #314 | refactoring |
 | 2026-12-10 | [Stack Alternatives: `kyo-ui` & `laminar-ui`, One Structure for Every Layer](2026-12-10-stack-alternatives.md) | #311 | docs |
 | 2026-12-10 | [Backend Alternatives: `kyo-backend` & `zio-backend`](2026-12-10-backend-alternatives.md) | #308 | docs |
+| 2026-12-10 | [Frontend Rewritten from Kyo UI to Laminar](2026-12-10-frontend-to-laminar.md) | refactor/frontend-to-laminar | refactoring |
 | 2026-12-10 | [Split BFF Contracts (`01-c-api`) from Implementations + `verifyDeps` Guard](2026-12-10-bff-api-split-dep-guard.md) | refactor/bff-api-split-dep-guard | refactoring |
 | 2026-12-10 | [One Web Bundle per App × Mode (HTTP-Only Production, In-Memory Demo)](2026-12-10-web-bundles-per-mode.md) | refactor/web-bundles-per-mode | refactoring |
 | 2026-12-09 | [Per-Context `02-o-memory` Adapters, `demo-data` & One `AppAssembly`](2026-12-09-memory-adapters-app-assembly.md) | refactor/memory-adapters-app-assembly | refactoring |

@@ -144,7 +144,7 @@ object UploadId:
   def apply(raw: String): Validation[String, UploadId] =
     if Pattern.matches(raw) then Validation.succeed(raw) else Validation.fail(s"Invalid upload id: '$raw'")
 
-  /** A fresh unguessable id: 122 random bits from `UUID.randomUUID` (`SecureRandom` on the JVM — Kyo's default
+  /** A fresh unguessable id: 122 random bits from `UUID.randomUUID` (`SecureRandom` — a plain
     * `Random` is a predictable PRNG, and upload ids end up in blob keys that must not be enumerable).
     */
   def random: IO[UploadId] =

@@ -17,6 +17,8 @@ silently wrong), **Gap** (missing capability we had to work around) or **DX** (f
 and rated by how much it cost us. "Verified" means we reproduced it in isolation or read the cause in the
 Kyo sources.
 
+
+> **Note (2026-12-10):** the frontend moved from Kyo UI to Laminar (see `docs/changelog/2026-12-10-frontend-to-laminar.md`), so the `kyo-ui` findings (#21) no longer affect this code base. They stay here as upstream input.
 ## Summary
 
 | # | Module | Kind | Finding | Impact |

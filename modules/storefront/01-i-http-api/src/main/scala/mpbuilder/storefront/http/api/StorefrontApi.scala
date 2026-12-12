@@ -5,8 +5,8 @@ import mpbuilder.api.ApiConventions
 import mpbuilder.artwork.{PartNumber, UploadId}
 import mpbuilder.design.AssetId
 
-/** URL layout of the customer-facing Storefront BFF (`/api/v1/storefront`), shared by the kyo-http
-  * routes (`02-i-http`) and the HTTP clients (`ui/http-client`).
+/** URL layout of the customer-facing Storefront BFF (`/api/v1/storefront`), shared by the Tapir
+  * endpoints (`02-i-http`) and the HTTP clients (`ui/http-client`).
   */
 object StorefrontApi:
   val Base: String                    = s"/api/${ApiConventions.apiVersion}/storefront"

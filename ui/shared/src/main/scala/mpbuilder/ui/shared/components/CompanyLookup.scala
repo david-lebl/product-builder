@@ -1,9 +1,12 @@
 package mpbuilder.ui.shared.components
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
-import kyo.UI.*
-import kyo.Style.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import cats.effect.{IO, Resource}
+import cats.data.EitherT
+import cats.syntax.all.*
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.customers.*
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.kit.i18n.AppI18n
@@ -29,14 +32,14 @@ object CompanyLookup:
     case Failed(error: CompanyLookupError)
 
   /** Looks a company up by the user's query (an IČO or a DIČ). */
-  type Lookup = String => RegisteredCompany < (Async & Abort[CompanyLookupError])
+  type Lookup = String => EitherT[IO, CompanyLookupError, RegisteredCompany]
 
   final class Controller private[CompanyLookup] (
       /** The IČO field's text. */
-      val query: SignalRef[String],
-      val status: SignalRef[Status],
+      val query: Ref[String],
+      val status: Ref[Status],
       lookup: Lookup,
-      onFound: RegisteredCompany => Unit < Async
+      onFound: RegisteredCompany => IO[Unit]
   ):
     private def complete(raw: String): Boolean =
       val s = CzechBusinessIds.compact(raw)
@@ -45,14 +48,14 @@ object CompanyLookup:
     /** Keeps what the user typed, clears a result that no longer matches, and looks the company up as soon as a
       * complete IČO / DIČ is typed (an invalid check digit is reported straight away).
       */
-    def input(raw: String): Unit < Async =
+    def input(raw: String): IO[Unit] =
       for
         _      <- query.set(raw)
         status <- status.get
         parsed = CompanyRegistry.parseQuery(raw)
         _ <- status match
-          case Status.Searching                                                                 => Kyo.unit
-          case Status.Found(c) if parsed.toOption.exists(_.value == c.registrationNumber.value) => Kyo.unit
+          case Status.Searching                                                                 => IO.unit
+          case Status.Found(c) if parsed.toOption.exists(_.value == c.registrationNumber.value) => IO.unit
           case _                                                                                =>
             if !complete(raw) then this.status.set(Status.Idle)
             else
@@ -62,15 +65,15 @@ object CompanyLookup:
       yield ()
 
     /** Looks the current query up (the "Load from ARES" button). */
-    def search: Unit < Async =
+    def search: IO[Unit] =
       query.get.flatMap { raw =>
         CompanyRegistry.parseQuery(raw) match
           case Left(err)  => status.set(Status.Failed(err))
           case Right(ico) =>
-            status.set(Status.Searching).andThen(Abort.run[CompanyLookupError](lookup(ico.value))).flatMap {
-              case Result.Success(company) => status.set(Status.Found(company)).andThen(onFound(company))
-              case Result.Failure(err)     => status.set(Status.Failed(err))
-              case Result.Panic(ex)        =>
+            status.set(Status.Searching).flatMap(_ => lookup(ico.value).value.attempt).flatMap {
+              case Right(Right(company)) => status.set(Status.Found(company)).flatMap(_ => onFound(company))
+              case Right(Left(err))      => status.set(Status.Failed(err))
+              case Left(ex)              =>
                 status.set(
                   Status.Failed(CompanyLookupError.RegistryUnavailable(Option(ex.getMessage).getOrElse("error")))
                 )
@@ -78,41 +81,45 @@ object CompanyLookup:
       }
 
     /** Replaces the field's text without a lookup (prefill from an account, form reset). */
-    def reset(value: String = ""): Unit < Sync =
-      query.set(value).andThen(status.set(Status.Idle))
+    def reset(value: String = ""): IO[Unit] =
+      query.set(value).flatMap(_ => status.set(Status.Idle))
   end Controller
 
   object Controller:
-    def init(lookup: Lookup, onFound: RegisteredCompany => Unit < Async, initial: String = ""): Controller < Sync =
+    def init(lookup: Lookup, onFound: RegisteredCompany => IO[Unit], initial: String = ""): IO[Controller] =
       for
-        q <- Signal.initRef(initial)
-        s <- Signal.initRef[Status](Status.Idle)
+        q <- Ref.init(initial)
+        s <- Ref.init[Status](Status.Idle)
       yield new Controller(q, s, lookup, onFound)
 
     /** A controller over an existing query ref. */
-    def over(query: SignalRef[String], lookup: Lookup, onFound: RegisteredCompany => Unit < Async): Controller < Sync =
-      Signal.initRef[Status](Status.Idle).map(s => new Controller(query, s, lookup, onFound))
+    def over(query: Ref[String], lookup: Lookup, onFound: RegisteredCompany => IO[Unit]): IO[Controller] =
+      Ref.init[Status](Status.Idle).map(s => new Controller(query, s, lookup, onFound))
 
   /** The status line under the field (localised). */
   def statusLine(i18n: AppI18n[Language], status: Status): UI =
-    def line(icon: Icon, color: Style.Color, text: Signal[String]): UI =
-      div
-        .cssClass("mp-lookup-status")
-        .style(Style.row.align(Alignment.center).gap(6.px).fontSize(12.5.px).color(color))(
-          Icons(icon, 14),
-          span(text)
-        )
+    def line(icon: Icon, color: String, text: Signal[String]): UI =
+      div(
+        cls := "mp-lookup-status",
+        flexDirection.row,
+        alignItems := "center",
+        gap        := "6px",
+        fontSize   := "12.5px",
+        L.color    := color,
+        Icons(icon, 14),
+        span(text)
+      )
     status match
       case Status.Idle                 => line(Icon.Info, inkMuted, i18n.t("company-lookup-hint"))
       case Status.Searching            => line(Icon.Search, inkSecondary, i18n.t("company-lookup-searching"))
       case Status.Found(c) if c.active =>
-        line(Icon.CheckCircle, emeraldInk, i18n.t("company-lookup-found", Dict("name" -> c.legalName.value)))
+        line(Icon.CheckCircle, emeraldInk, i18n.t("company-lookup-found", Map("name" -> c.legalName.value)))
       case Status.Found(c) =>
-        line(Icon.AlertTriangle, amberInk, i18n.t("company-lookup-found-inactive", Dict("name" -> c.legalName.value)))
+        line(Icon.AlertTriangle, amberInk, i18n.t("company-lookup-found-inactive", Map("name" -> c.legalName.value)))
       case Status.Failed(err) =>
         err match
           case CompanyLookupError.NotFound(ico) =>
-            line(Icon.AlertTriangle, amberInk, i18n.t("company-lookup-not-found", Dict("ico" -> ico)))
+            line(Icon.AlertTriangle, amberInk, i18n.t("company-lookup-not-found", Map("ico" -> ico)))
           case _: CompanyLookupError.InvalidIdentifier => line(Icon.XCircle, roseInk, i18n.t("company-lookup-invalid"))
           case _: CompanyLookupError.NotResolvable     =>
             line(Icon.AlertTriangle, amberInk, i18n.t("company-lookup-person-dic"))
@@ -126,30 +133,39 @@ object CompanyLookup:
       label: UI,
       placeholder: String = "27074358",
       required: Boolean = false,
-      error: Signal[Option[String]] = Signal.initConst(None)
+      error: Signal[Option[String]] = Val(None)
   ): UI =
-    div.cssClass("mp-field mp-lookup-field")(
-      UI.label.style(labelStyle)(
-        span.style(Style.row.gap(2.px))(
+    div(
+      cls := "mp-field mp-lookup-field",
+      L.label(
+        cls := "mp-label",
+        span(
+          flexDirection.row,
+          gap := "2px",
           label,
-          if required then span(" *").cssClass("mp-field-required") else UI.empty
+          if required then span(cls := "mp-field-required", " *") else UI.empty
         )
       ),
-      div.cssClass("mp-lookup-row")(
-        input
-          .cssClass("mp-input")
-          .value(ctl.query)
-          .placeholder(placeholder)
-          .onInput(v => ctl.input(v)),
+      div(
+        cls := "mp-lookup-row",
+        input(
+          cls := "mp-input",
+          bindValue(ctl.query),
+          L.placeholder.bind(placeholder),
+          onInput.mapToValue.runWith(v => ctl.input(v))
+        ),
         ctl.status.render { st =>
-          button
-            .cssClass("mp-btn mp-btn-ghost mp-btn-sm mp-lookup-btn")
-            .disabled(st == Status.Searching)
-            .onClick(ctl.search)(Icons(Icon.Search, 14), span(i18n.t("company-lookup-button")))
+          button(
+            cls := "mp-btn mp-btn-ghost mp-btn-sm mp-lookup-btn",
+            disabled.bind(st == Status.Searching),
+            onClick.run(ctl.search),
+            Icons(Icon.Search, 14),
+            span(i18n.t("company-lookup-button"))
+          )
         }
       ),
       error.combineLatest(ctl.status).render {
-        case (Some(msg), _) => span(msg).cssClass("mp-field-error")
+        case (Some(msg), _) => span(cls := "mp-field-error", msg)
         case (None, st)     => statusLine(i18n, st)
       }
     )

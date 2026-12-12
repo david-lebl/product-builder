@@ -1,0 +1,8 @@
+{
+  "name": "product-builder-ui-tests",
+  "private": true,
+  "description": "Node test environment of the Scala.js Laminar UI libraries (jsdom); `npm ci` before `./mill __.test`.",
+  "devDependencies": {
+    "jsdom": "26.1.0"
+  }
+}

@@ -1,13 +1,19 @@
 package mpbuilder.ui.configurator.i18n
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import cats.effect.{IO, Resource}
+import cats.data.EitherT
+import cats.syntax.all.*
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
+import mpbuilder.ui.kit.i18n.Locale
 import mpbuilder.ui.shared.i18n.Languages
 
 /** EN & CS Fluent keys of the product configurator (`ui/configurator`), shared by the storefront and the calculator. */
 object ConfiguratorTranslations:
 
-  lazy val bundles: Dict[Locale, String] = Dict(Languages.enLocale -> enFtl, Languages.csLocale -> csFtl)
+  lazy val bundles: Map[Locale, String] = Map(Languages.enLocale -> enFtl, Languages.csLocale -> csFtl)
 
   val enFtl: String =
     """# Configurator
@@ -53,7 +59,7 @@ object ConfiguratorTranslations:
       |cfg-finish-side-both = Both Sides
       |cfg-param-corners = Corners
       |cfg-param-radius = Radius (mm)
-      |cfg-param-foil-color = Foil Color
+      |cfg-param-foil-color = Foil String
       |cfg-param-spacing = Spacing (mm)
       |cfg-param-pitch = Pitch (mm)
       |cfg-param-length = Length (m)

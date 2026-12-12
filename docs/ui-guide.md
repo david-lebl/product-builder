@@ -103,7 +103,7 @@ mill 'domain.jvm.test.testOnly *PriceCalculatorSpec'
 ### Tips for Faster Iteration
 
 - Use `mill domain.jvm.test` instead of running all tests when you only changed domain code — it skips Scala.js compilation and is significantly faster.
-- Compile the UI libraries with `./mill __.compile`; JVM render tests live in `ui.{kit,storefront,calculator,backoffice,studio}.jvm.test` and `ui.e2e.test`.
+- Compile the UI libraries with `./mill __.compile`. The UI tests live in `ui.{kit,storefront,calculator,backoffice,studio,e2e}.test`. They are Scala.js tests on Node + jsdom: run `npm ci` once, and have `node` on `PATH` (or set `NODE`).
 
 ## Using the UI
 
@@ -191,12 +191,27 @@ The Visual Editor is a page-based designer for visual products:
 
 ## Architecture
 
-The UI is built with:
-- **Scala.js**: Compiles Scala code to JavaScript
-- **Laminar**: Reactive UI framework with Signal/Var reactive primitives
-- **Domain Model**: Shared pure functional domain logic (cross-compiled from JVM)
-- **Sample Catalog**: Pre-loaded with materials, finishes, rules, and pricing
-- **AppRouter**: Client-side routing between Product Parameters and Visual Editor views
+The UI libraries (`ui/*`, Scala.js only) are written in **Laminar 17** on Airstream, with Kyo effects for
+everything that talks to the facades. The building blocks live in `ui/kit` (`mpbuilder.ui.kit`):
+
+- **`UI`** (`dsl`) — `Modifier[HtmlElement]`: an element, a text, a fragment (`UI.fragment`) or nothing (`UI.empty`).
+- **State: `Ref[A]`** (`state`) — wraps an Airstream `Var`. Views read `ref.signal` (a `Ref` converts to a `Signal`).
+  Kyo code reads and writes with `get` / `set` / `update` (`< Sync`). Views write with `setNow` / `writer`.
+- **Reactive regions** — `signal.render(a => ui)` re-renders a region (wrapped in a `display: contents` box) on
+  every change. It carries the focused control, the caret and scroll offsets over (`Preserve`), and gets a fresh
+  inserter on every mount. Combine sources with `a.combineLatest(b)`. Never use a bare `child <--` over shared elements.
+- **Event handlers** — `onClick.run(effect)` / `onInput.mapToValue.runWith(v => effect)`. A `Sync` effect runs inside
+  the event, so controlled inputs never lag. An `Async` one is forked (`Run.fork`). Handlers only set state; loads
+  observe it via `Loaders` (`latest` / `observe` / `latestEach`, awaited in tests with `settled`).
+- **Translations** — `AppI18n[L]` (kit Fluent parser): `i18n.t(key, args)` is a `Signal[String]` that renders as text.
+  `i18n.now(key)` reads it inside Kyo code.
+- **Styling** — each library owns a theme object with a plain CSS string (`KitTheme.css`, `SharedTheme.css`,
+  `ConfiguratorTheme.css`, `StorefrontTheme.pageCss`, `AdminTheme.pageCss`, `CalculatorTheme.widgetCss`). The boot
+  injects it once as a `<style>` (`BrowserGlue.installPage` / `installCss`). Elements use classes or Laminar style props.
+- **Boot** — `BrowserGlue.mount(ui, selector)` renders into `#app-root`. Each app's `*Boot` (`StorefrontBoot`,
+  `BackofficeBoot`, `CalculatorBoot`) builds the state in a Kyo `Scope` and mounts the view.
+- **Tests** — `HtmlSnapshot(ui)` mounts a view into jsdom and returns its HTML, with live input values reflected.
+  `HtmlSnapshot.mounted(ui)(root => …)` keeps it mounted to dispatch real DOM events.
 
 ## Tips for AI Assistants / MCP Server Integration
 
@@ -213,18 +228,18 @@ When working with this codebase through an MCP server (e.g., GitHub Copilot Codi
 - **Domain model is in `modules/domain/`** — Cross-compiled for JVM and JS. All domain logic is pure (no IO effects).
 - **UI is in `apps/web/demo/`** — Scala.js only. Uses Laminar for reactive rendering.
 - **Visual editor model is in `CalendarModel.scala`** — Contains all types: `VisualProductType`, `ProductFormat`, `CanvasElement` ADT, `CalendarTemplate`, `CalendarPage`, `CalendarState`.
-- **UI tests** — Run the JVM render tests of the library you changed (`./mill ui.storefront.jvm.test`, …) and `./mill ui.e2e.test`.
+- **UI tests** — Run the tests of the library you changed (`./mill ui.storefront.test`, …) and `./mill ui.e2e.test` (Node + jsdom; `npm ci` once).
 
 ### Common Gotchas
 
-- **Laminar's `child <-- signal.map { ... }`** recreates the DOM element on every signal emission. Set `selected` on `<option>` elements explicitly rather than relying on `value :=` on the `<select>`.
+- **`signal.render { ... }`** recreates the region's DOM on every emission. Set `selected` on `<option>` elements explicitly rather than relying on `value :=` on the `<select>`.
 - **Exhaustive matching is mandatory** — All `enum` matches in domain code must cover every case without wildcards. The compiler enforces this.
 - **`Money` is opaque** — Use `Money(bigDecimal)` to create, `.value` to extract. Never use `Double`.
 - **Cross-compilation** — Domain code must work on both JVM and JS. Avoid JVM-only APIs (e.g., `java.io`, `java.sql`).
 
 ### Verifying UI Changes
 
-Since there are no UI tests, verify UI changes by:
+Besides the UI test suites, verify UI changes by:
 1. Running `./mill __.compile` to check for compilation errors
 2. Building the JS with `mill apps.web.demo.fastLinkJS`
 3. Copying `main.js` to `dist/` and opening in a browser

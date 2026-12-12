@@ -2,6 +2,8 @@
 
 Status as of 2026-12-07. Profiled from `out/ui/fullLinkJS.dest/main.js` and `out/ui/fullLinkJS.dest/main.js.map` on `develop` (`a6e97141`).
 
+
+> **Note (2026-12-10):** these measurements predate the Laminar rewrite. `kyo-ui` / `kyo-i18n` are no longer linked; Laminar + Airstream and the kit's own Fluent parser replace them.
 ## 1. Measured Baseline
 
 The storefront SPA (`modules/ui`, `./mill ui.fullLinkJS`) ships a single minified Scala.js bundle:
