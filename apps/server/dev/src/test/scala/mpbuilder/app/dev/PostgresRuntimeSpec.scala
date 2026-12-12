@@ -15,7 +15,7 @@ import mpbuilder.platform.blob.LocalFileBlobStorage
 import mpbuilder.platform.db.{Database, DbConfig, PostgresTestSupport}
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
-import mpbuilder.ui.shared.files.{BrowserPickedFile, FileSlicer, UploadTransport}
+import mpbuilder.ui.ports.{BrowserPickedFile, FileSlicer, UploadTransport}
 import cats.data.EitherT
 import cats.effect.*
 import cats.syntax.all.*
@@ -70,11 +70,10 @@ class PostgresRuntimeSpec extends CESpec:
       cmd   = StorefrontTranslators.presetToConfigureCmd(ConfigurationId.unsafe("cfg-pg"), bcCat.id, bcCat.presets.head)
       quote  <- sf.configureAndQuote(cmd, Currency.CZK, ManufacturingSpeed.Standard, None, None, Language.En).ok
       guest  <- sf.startSession
-      upload <- KyoUploads.run(
-        UploadTransport
-          .ofStorefront(sf, FileSlicer.inMemory)
-          .upload(guest.token, UploadPurpose.Original, BrowserPickedFile.inMemory("front.pdf", pdf), _ => kyo.Kyo.unit)
-      )
+      upload <- UploadTransport
+        .ofStorefront(sf, FileSlicer.inMemory)
+        .upload(guest.token, UploadPurpose.Original, BrowserPickedFile.inMemory("front.pdf", pdf), _ => IO.unit)
+        .ok
       draft <- sf
         .uploadDraftArtwork(
           guest.token,

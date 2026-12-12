@@ -1,9 +1,12 @@
 package mpbuilder.admin.views.customers
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
-import kyo.UI.*
-import kyo.Style.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import cats.effect.{IO, Resource}
+import cats.data.EitherT
+import cats.syntax.all.*
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.admin.state.BackofficeState
 import mpbuilder.admin.views.customers.CustomerDrafts.*
 import mpbuilder.admin.views.customers.CustomerUi.*
@@ -17,7 +20,7 @@ import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
 /** Customer registration form (rendered in the DataTable create pane).
   *
-  * Rendering model: the form tree is static, every input is bound to its own `SignalRef[String]` (`.value(ref)` +
+  * Rendering model: the form tree is static, every input is bound to its own `Ref[String]` (`.value(ref)` +
   * `.onInput(ref.set)`), and only small regions are reactive — the segment-dependent blocks, per-field error
   * messages and the generated-ID preview. Typing therefore never re-renders the form. Validation (required fields,
   * email format, duplicate email / ID) runs on submit against the customers loaded at that moment; errors then show
@@ -26,29 +29,29 @@ import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 private[views] object CustomerCreateForm:
 
   final class Refs(
-      val segment: SignalRef[CustomerSegment],
-      val companyName: SignalRef[String],
-      val regNo: SignalRef[String],
-      val vatId: SignalRef[String],
-      val firstName: SignalRef[String],
-      val lastName: SignalRef[String],
-      val email: SignalRef[String],
-      val phone: SignalRef[String],
-      val role: SignalRef[String],
-      val street: SignalRef[String],
-      val city: SignalRef[String],
-      val postalCode: SignalRef[String],
-      val countryCode: SignalRef[String],
-      val customId: SignalRef[String],
-      val errors: SignalRef[Errors],
-      val busy: SignalRef[Boolean],
+      val segment: Ref[CustomerSegment],
+      val companyName: Ref[String],
+      val regNo: Ref[String],
+      val vatId: Ref[String],
+      val firstName: Ref[String],
+      val lastName: Ref[String],
+      val email: Ref[String],
+      val phone: Ref[String],
+      val role: Ref[String],
+      val street: Ref[String],
+      val city: Ref[String],
+      val postalCode: Ref[String],
+      val countryCode: Ref[String],
+      val customId: Ref[String],
+      val errors: Ref[Errors],
+      val busy: Ref[Boolean],
       /** ARES autofill over `regNo`: fills company name, VAT id and the billing address from the registered seat. */
       val companyLookup: CompanyLookup.Controller
   ):
-    private def texts: List[SignalRef[String]] =
+    private def texts: List[Ref[String]] =
       List(companyName, regNo, vatId, firstName, lastName, email, phone, role, street, city, postalCode, customId)
 
-    def draft: RegisterDraft < Sync =
+    def draft: IO[RegisterDraft] =
       for
         seg <- segment.get
         co  <- companyName.get
@@ -74,9 +77,9 @@ private[views] object CustomerCreateForm:
         customId = id
       )
 
-    def reset: Unit < Sync =
+    def reset: IO[Unit] =
       for
-        _ <- Kyo.foreachDiscard(texts)(_.set(""))
+        _ <- texts.traverse_(_.set(""))
         _ <- companyLookup.reset()
         _ <- segment.set(CustomerSegment.Business)
         _ <- countryCode.set("CZ")
@@ -86,24 +89,24 @@ private[views] object CustomerCreateForm:
   end Refs
 
   object Refs:
-    def make(lookup: CompanyLookup.Lookup): Refs < Sync =
+    def make(lookup: CompanyLookup.Lookup): IO[Refs] =
       for
-        seg <- Signal.initRef[CustomerSegment](CustomerSegment.Business)
-        co  <- Signal.initRef("")
-        reg <- Signal.initRef("")
-        vat <- Signal.initRef("")
-        fn  <- Signal.initRef("")
-        ln  <- Signal.initRef("")
-        em  <- Signal.initRef("")
-        ph  <- Signal.initRef("")
-        rl  <- Signal.initRef("")
-        st  <- Signal.initRef("")
-        ci  <- Signal.initRef("")
-        pc  <- Signal.initRef("")
-        cc  <- Signal.initRef("CZ")
-        id  <- Signal.initRef("")
-        err <- Signal.initRef[Errors](Map.empty)
-        bsy <- Signal.initRef(false)
+        seg <- Ref.init[CustomerSegment](CustomerSegment.Business)
+        co  <- Ref.init("")
+        reg <- Ref.init("")
+        vat <- Ref.init("")
+        fn  <- Ref.init("")
+        ln  <- Ref.init("")
+        em  <- Ref.init("")
+        ph  <- Ref.init("")
+        rl  <- Ref.init("")
+        st  <- Ref.init("")
+        ci  <- Ref.init("")
+        pc  <- Ref.init("")
+        cc  <- Ref.init("CZ")
+        id  <- Ref.init("")
+        err <- Ref.init[Errors](Map.empty)
+        bsy <- Ref.init(false)
         ctl <- CompanyLookup.Controller.over(
           reg,
           lookup,
@@ -111,11 +114,11 @@ private[views] object CustomerCreateForm:
             for
               _ <- co.set(c.legalName.value)
               _ <- vat.set(c.vatId.map(_.value).getOrElse(""))
-              _ <- Kyo.foreachDiscard(c.address.toList) { a =>
+              _ <- c.address.toList.traverse_ { a =>
                 st.set(a.street.value)
-                  .andThen(ci.set(a.city.value))
-                  .andThen(pc.set(a.postalCode.value))
-                  .andThen(cc.set(a.countryCode.value))
+                  .flatMap(_ => ci.set(a.city.value))
+                  .flatMap(_ => pc.set(a.postalCode.value))
+                  .flatMap(_ => cc.set(a.countryCode.value))
               }
             yield ()
         )
@@ -126,8 +129,8 @@ private[views] object CustomerCreateForm:
       state: BackofficeState,
       refs: Refs,
       lang: Language,
-      onCreated: CustomerId => Unit < Async,
-      onCancel: Unit < Async
+      onCreated: CustomerId => IO[Unit],
+      onCancel: IO[Unit]
   ): UI =
     val isCs             = lang == Language.Cs
     def t(k: String): UI = span(state.i18n.t(k))
@@ -135,7 +138,7 @@ private[views] object CustomerCreateForm:
     /** Input bound to `ref`, with required marker and a reactive inline error (or hint). */
     def boundField(
         lbl: UI,
-        ref: SignalRef[String],
+        ref: Ref[String],
         key: String,
         required: Boolean = false,
         placeholder: String = "",
@@ -144,28 +147,56 @@ private[views] object CustomerCreateForm:
     ): UI =
       val control: UI = kind match
         case FieldKind.Email =>
-          emailInput.cssClass("mp-input").value(ref).placeholder(placeholder).onInput(v => ref.set(v))
+          input(
+            tpe := "email",
+            cls := "mp-input",
+            bindValue(ref),
+            L.placeholder.bind(placeholder),
+            onInput.mapToValue.runWith(v => ref.set(v))
+          )
         case FieldKind.Phone =>
-          telInput.cssClass("mp-input").value(ref).placeholder(placeholder).onInput(v => ref.set(v))
+          input(
+            tpe := "tel",
+            cls := "mp-input",
+            bindValue(ref),
+            L.placeholder.bind(placeholder),
+            onInput.mapToValue.runWith(v => ref.set(v))
+          )
         case FieldKind.Number =>
-          numberInput.cssClass("mp-input").value(ref).placeholder(placeholder).onInput(v => ref.set(v))
-        case FieldKind.Text => input.cssClass("mp-input").value(ref).placeholder(placeholder).onInput(v => ref.set(v))
-      div.cssClass("mp-field")(
+          input(
+            tpe := "number",
+            cls := "mp-input",
+            bindValue(ref),
+            L.placeholder.bind(placeholder),
+            onInput.mapToValue.runWith(v => ref.set(v))
+          )
+        case FieldKind.Text =>
+          input(
+            cls := "mp-input",
+            bindValue(ref),
+            L.placeholder.bind(placeholder),
+            onInput.mapToValue.runWith(v => ref.set(v))
+          )
+      div(
+        cls := "mp-field",
         label(
+          cls        := "mp-small",
+          fontWeight := ("600"),
+          color      := inkSecondary,
           lbl,
-          if required then span(" *").cssClass("mp-field-required") else UI.empty
-        ).style(smallText.fontWeight(FontWeight.w600).color(inkSecondary)),
+          if required then span(cls := "mp-field-required", " *") else UI.empty
+        ),
         control,
         refs.errors.render { errs =>
           errs.get(key) match
-            case Some(msg) => span(msg).cssClass("mp-field-error")
-            case None      => hint.map(h => span(h).style(smallText)).getOrElse(UI.empty)
+            case Some(msg) => span(cls := "mp-field-error", msg)
+            case None      => hint.map(h => span(cls := "mp-small", h)).getOrElse(UI.empty)
         }
       )
 
-    val submit: Unit < Async =
+    val submit: IO[Unit] =
       refs.busy.get.flatMap { busy =>
-        if busy then Kyo.unit
+        if busy then IO.unit
         else
           for
             d   <- refs.draft
@@ -175,26 +206,27 @@ private[views] object CustomerCreateForm:
             _ <- refs.errors.set(errs)
             _ <-
               (
-                if errs.nonEmpty then Kyo.unit
+                if errs.nonEmpty then IO.unit
                 else
                   for
                     _   <- refs.busy.set(true)
                     res <- state.registerCustomer(registerCmd(d, ids))
                     _   <- refs.busy.set(false)
                     _   <- (res match
-                      case Some(id) => refs.reset.andThen(onCreated(id))
-                      case None     => Kyo.unit
-                    ): Unit < Async
+                      case Some(id) => refs.reset.flatMap(_ => onCreated(id))
+                      case None     => IO.unit
+                    ): IO[Unit]
                   yield ()
-              ): Unit < Async
+              ): IO[Unit]
           yield ()
       }
 
     val segmentBlock: UI =
       refs.segment.render { seg =>
         val b2b = seg.isB2b
-        div.style(stackSm)(
-          span(t("adm-cust-f-segment")).style(labelStyle),
+        div(
+          cls := "mp-stack-sm",
+          span(cls := "mp-label", t("adm-cust-f-segment")),
           Controls.segmented[CustomerSegment](
             options = List(CustomerSegment.Business, CustomerSegment.Agency, CustomerSegment.Individual).map(s =>
               s -> span(segmentLabel(s, lang))
@@ -204,16 +236,15 @@ private[views] object CustomerCreateForm:
             fullWidth = true,
             ariaLabel = if isCs then "Typ zákazníka" else "Customer type"
           ),
-          div.cssClass("mp-cust-inline-note")(
+          div(
+            cls := "mp-cust-inline-note",
             Icons(Icon.Info, 14),
-            span(
-              if b2b then
-                if isCs then
-                  "Firemní účet začíná ve stavu „Čeká na schválení“. Po schválení lze nastavit fakturu se splatností."
-                else "Business accounts start as Pending approval. Once approved you can grant invoice terms."
-              else if isCs then "Účet jednotlivce je aktivní ihned, platí vždy předem."
-              else "Individual accounts are active immediately and always pay upfront."
-            )
+            span(if b2b then
+              if isCs then
+                "Firemní účet začíná ve stavu „Čeká na schválení“. Po schválení lze nastavit fakturu se splatností."
+              else "Business accounts start as Pending approval. Once approved you can grant invoice terms."
+            else if isCs then "Účet jednotlivce je aktivní ihned, platí vždy předem."
+            else "Individual accounts are active immediately and always pay upfront.")
           )
         )
       }
@@ -222,9 +253,12 @@ private[views] object CustomerCreateForm:
       refs.segment.render { seg =>
         if !seg.isB2b then UI.empty
         else
-          div.cssClass("mp-cust-form-group")(
-            span(t("adm-cust-sec-company")).cssClass("mp-cust-form-legend"),
-            // IČO first: a registry hit fills the name, VAT id and billing address (all still editable).
+          div(
+            cls := "mp-cust-form-group",
+            span(
+              cls := "mp-cust-form-legend",
+              t("adm-cust-sec-company")
+            ), // IČO first: a registry hit fills the name, VAT id and billing address (all still editable).
             CompanyLookup.field(
               state.i18n,
               refs.companyLookup,
@@ -233,7 +267,8 @@ private[views] object CustomerCreateForm:
               required = true,
               error = refs.errors.map(_.get("regNo"))
             ),
-            div.cssClass("mp-field-row")(
+            div(
+              cls := "mp-field-row",
               boundField(
                 t("adm-cust-f-company"),
                 refs.companyName,
@@ -270,23 +305,25 @@ private[views] object CustomerCreateForm:
           val d  = RegisterDraft(segment = seg, companyName = co, contact = ContactDraft(fn, ln, em, "", ""))
           val id = suggestedId(d, all.map(_.id.value).toSet)
           span(
+            cls        := "mp-small",
+            fontFamily := monoStack,
             if isCs then s"Nepovinné — při prázdném poli se použije $id"
             else s"Optional — leave empty to use $id"
-          ).style(smallText.fontFamily(FontFamily.Monospace))
+          )
         }
 
-    div.style(stackMd)(
-      // 1. Customer type
+    div(
+      cls := "mp-stack-md", // 1. Customer type
       segmentBlock,
-      refs.errors.render(errs => if errs.isEmpty then UI.empty else errorSummary(errs.values, lang)),
-
-      // 2. Company (Business / Agency only)
-      companyBlock,
-
-      // 3. Primary contact
-      div.cssClass("mp-cust-form-group")(
-        span(if isCs then "Hlavní kontaktní osoba" else "Primary contact").cssClass("mp-cust-form-legend"),
-        div.cssClass("mp-field-row")(
+      refs.errors.render(errs =>
+        if errs.isEmpty then UI.empty else errorSummary(errs.values, lang)
+      ),            // 2. Company (Business / Agency only)
+      companyBlock, // 3. Primary contact
+      div(
+        cls := "mp-cust-form-group",
+        span(cls := "mp-cust-form-legend", if isCs then "Hlavní kontaktní osoba" else "Primary contact"),
+        div(
+          cls := "mp-field-row",
           boundField(
             t("adm-cust-f-first"),
             refs.firstName,
@@ -296,7 +333,8 @@ private[views] object CustomerCreateForm:
           ),
           boundField(t("adm-cust-f-last"), refs.lastName, "contact.lastName", required = true, placeholder = "Králová")
         ),
-        div.cssClass("mp-field-row")(
+        div(
+          cls := "mp-field-row",
           boundField(
             t("adm-cust-f-email"),
             refs.email,
@@ -314,12 +352,12 @@ private[views] object CustomerCreateForm:
           ),
           roleField
         )
-      ),
-
-      // 4. Billing address
-      div.cssClass("mp-cust-form-group")(
-        span(t("adm-cust-billing")).cssClass("mp-cust-form-legend"),
-        div.cssClass("mp-field-row")(
+      ), // 4. Billing address
+      div(
+        cls := "mp-cust-form-group",
+        span(cls := "mp-cust-form-legend", t("adm-cust-billing")),
+        div(
+          cls := "mp-field-row",
           boundField(
             t("adm-cust-f-street"),
             refs.street,
@@ -329,7 +367,8 @@ private[views] object CustomerCreateForm:
           ),
           boundField(t("adm-cust-f-city"), refs.city, "billing.city", required = true, placeholder = "Praha")
         ),
-        div.cssClass("mp-field-row")(
+        div(
+          cls := "mp-field-row",
           boundField(
             t("adm-cust-f-postal"),
             refs.postalCode,
@@ -345,18 +384,25 @@ private[views] object CustomerCreateForm:
             placeholder = "CZ"
           )
         )
-      ),
-
-      // 5. Customer ID (auto-generated unless overridden)
-      div.style(stackSm)(
+      ), // 5. Customer ID (auto-generated unless overridden)
+      div(
+        cls := "mp-stack-sm",
         boundField(t("adm-cust-f-id"), refs.customId, "customId", placeholder = "cust-…"),
         idPreview
       ),
-      div.cssClass("mp-cust-form-actions")(
-        button
-          .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-          .onClick(submit)(Icons(Icon.Check, 14), t("adm-cust-create-submit")),
-        button.cssClass("mp-btn mp-btn-ghost mp-btn-sm").onClick(refs.reset.andThen(onCancel))(t("adm-cat-cancel"))
+      div(
+        cls := "mp-cust-form-actions",
+        button(
+          cls := "mp-btn mp-btn-primary mp-btn-sm",
+          onClick.run(submit),
+          Icons(Icon.Check, 14),
+          t("adm-cust-create-submit")
+        ),
+        button(
+          cls := "mp-btn mp-btn-ghost mp-btn-sm",
+          onClick.run(refs.reset.flatMap(_ => onCancel)),
+          t("adm-cat-cancel")
+        )
       )
     )
   end render

@@ -1,10 +1,16 @@
 package mpbuilder.ui.storefront
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import cats.effect.{IO, Resource}
+import cats.data.EitherT
+import cats.syntax.all.*
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.shared.{DesignId, Language}
 import mpbuilder.ui.configurator.{DesignArtwork, DesignOnlineRequest}
 import mpbuilder.ui.kit.i18n.AppI18n
+import mpbuilder.ui.kit.task.Run
 import org.scalajs.dom
 import scala.scalajs.js
 
@@ -19,12 +25,11 @@ object DesignStudioFrame:
     */
   def open(state: StorefrontState, appI18n: AppI18n[Language], apiBaseUrl: Option[String])(
       req: DesignOnlineRequest
-  ): Unit < Async =
+  ): IO[Unit] =
     for
       lang     <- appI18n.currentLanguage
       customer <- state.currentCustomer.current
-      _        <- Sync.defer {
-        import kyo.AllowUnsafe.embrace.danger
+      _        <- IO {
         def enc(v: String): String = js.URIUtils.encodeURIComponent(v)
         val theme                  = Option(dom.document.documentElement.getAttribute("data-theme")).getOrElse("system")
         val cutParam: Option[String] =
@@ -89,12 +94,12 @@ object DesignStudioFrame:
                   )
                 }
                 closeFrame()
-                val eff = I18n.let(appI18n.handle) {
+                val eff = {
                   art match
                     case Some(design) => state.attachDesignArtwork(req.componentKey, design)
                     case None         => appI18n.now("cfg-design-attach-failed").flatMap(state.showToast)
                 }
-                val _ = Sync.Unsafe.evalOrThrow(Fiber.initUnscoped(eff))
+                Run.fork(eff)
               case _ => ()
         dom.window.addEventListener("message", listener)
       }

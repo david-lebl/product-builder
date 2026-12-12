@@ -18,14 +18,14 @@ import scala.concurrent.duration.*
   * }
   * }}}
   *
-  * The body runs on `TestControl`'s mocked runtime: `IO.realTimeInstant` starts at `start`, time moves only through
+  * The body runs on `TestControl`'s mocked runtime: `IO.realTime` starts at `start`, time moves only through
   * `advance` / `set` / `IO.sleep`, and the body must not wait for anything outside the runtime (real I/O, `Future`s).
   */
 final class ManualClock private ():
 
   /** Moves the clock forward to `instant` (never backwards). */
   def set(instant: Instant): IO[Unit] =
-    IO.realTimeInstant.flatMap { now =>
+    IO.realTime.map(d => Instant.ofEpochMilli(d.toMillis)).flatMap { now =>
       val gap = java.time.Duration.between(now, instant)
       if gap.isNegative || gap.isZero then IO.unit else IO.sleep(gap.toNanos.nanos)
     }

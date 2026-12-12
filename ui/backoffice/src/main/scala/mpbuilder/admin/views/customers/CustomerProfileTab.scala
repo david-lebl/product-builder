@@ -1,9 +1,12 @@
 package mpbuilder.admin.views.customers
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
-import kyo.UI.*
-import kyo.Style.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import cats.effect.{IO, Resource}
+import cats.data.EitherT
+import cats.syntax.all.*
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.admin.state.BackofficeState
 import mpbuilder.admin.views.customers.CustomerDrafts.*
 import mpbuilder.admin.views.customers.CustomerUi.*
@@ -25,8 +28,8 @@ import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 private[views] object CustomerProfileTab:
 
   final case class Refs(
-      editing: SignalRef[Option[(CustomerId, Section)]],
-      draft: SignalRef[Option[ProfileDraft]]
+      editing: Ref[Option[(CustomerId, Section)]],
+      draft: Ref[Option[ProfileDraft]]
   )
 
   def render(
@@ -45,15 +48,15 @@ private[views] object CustomerProfileTab:
     val canEdit          = canManage && c.status != CustomerStatus.Deactivated
     def t(k: String): UI = span(state.i18n.t(k))
 
-    def startEdit(sec: Section, f: ProfileDraft => ProfileDraft = identity): Unit < Async =
-      refs.draft.set(Some(f(ProfileDraft.from(c, sec)))).andThen(refs.editing.set(Some(c.id -> sec)))
+    def startEdit(sec: Section, f: ProfileDraft => ProfileDraft = identity): IO[Unit] =
+      refs.draft.set(Some(f(ProfileDraft.from(c, sec)))).flatMap(_ => refs.editing.set(Some(c.id -> sec)))
 
-    val closeEdit: Unit < Async = refs.draft.set(None).andThen(refs.editing.set(None))
+    val closeEdit: IO[Unit] = refs.draft.set(None).flatMap(_ => refs.editing.set(None))
 
-    def save(cmd: UpdateCustomerProfileCmd): Unit < Async =
-      state.updateCustomerProfile(cmd).map(ok => (if ok then closeEdit else Kyo.unit): Unit < Async)
+    def save(cmd: UpdateCustomerProfileCmd): IO[Unit] =
+      state.updateCustomerProfile(cmd).flatMap(ok => if ok then closeEdit else IO.unit)
 
-    def confirmSave(title: String, message: String, confirmLabel: String, cmd: UpdateCustomerProfileCmd): Unit < Async =
+    def confirmSave(title: String, message: String, confirmLabel: String, cmd: UpdateCustomerProfileCmd): IO[Unit] =
       dialog.open(
         ConfirmDialog.Config(
           title = title,
@@ -61,16 +64,16 @@ private[views] object CustomerProfileTab:
           confirmLabel = confirmLabel,
           cancelLabel = if isCs then "Zrušit" else "Cancel",
           tone = ConfirmDialog.DialogTone.Danger,
-          onConfirm = _ => state.updateCustomerProfile(cmd).unit
+          onConfirm = _ => state.updateCustomerProfile(cmd).void
         )
       )
 
     /** Re-reads the company from ARES by the typed IČO / DIČ: fills name and VAT id (the address lives in its own
       * section), the outcome is reported as a toast.
       */
-    def fillFromRegistry(regNo: String, upd: (ProfileDraft => ProfileDraft) => Unit < Async): Unit < Async =
-      Abort.run[CompanyLookupError](state.lookupCompany(regNo)).flatMap {
-        case Result.Success(co) =>
+    def fillFromRegistry(regNo: String, upd: (ProfileDraft => ProfileDraft) => IO[Unit]): IO[Unit] =
+      state.lookupCompany(regNo).value.attempt.flatMap {
+        case Right(Right(co)) =>
           for
             _ <- upd(
               _.copy(
@@ -80,17 +83,17 @@ private[views] object CustomerProfileTab:
               )
             )
             key = if co.active then "company-lookup-found" else "company-lookup-found-inactive"
-            msg <- state.i18n.now(key, Dict("name" -> co.legalName.value))
+            msg <- state.i18n.now(key, Map("name" -> co.legalName.value))
             _   <- state.showToast(msg)
           yield ()
-        case Result.Failure(err) =>
+        case Right(Left(err)) =>
           val msg = err match
-            case CompanyLookupError.NotFound(ico) => state.i18n.now("company-lookup-not-found", Dict("ico" -> ico))
+            case CompanyLookupError.NotFound(ico) => state.i18n.now("company-lookup-not-found", Map("ico" -> ico))
             case _: CompanyLookupError.InvalidIdentifier   => state.i18n.now("company-lookup-invalid")
             case _: CompanyLookupError.NotResolvable       => state.i18n.now("company-lookup-person-dic")
             case _: CompanyLookupError.RegistryUnavailable => state.i18n.now("company-lookup-unavailable")
           msg.flatMap(state.showToast)
-        case Result.Panic(ex) => state.showToast(Option(ex.getMessage).getOrElse("ARES lookup failed"))
+        case Left(ex) => state.showToast(Option(ex.getMessage).getOrElse("ARES lookup failed"))
       }
 
     /** Edit button in a card header — hidden while any section is being edited. */
@@ -98,13 +101,14 @@ private[views] object CustomerProfileTab:
       if canEdit && editing.isEmpty then iconAction(Icon.Pencil, t("adm-cust-edit"), startEdit(sec)) else UI.empty
 
     /** Locally-rendered editor for one section (re-renders on each keystroke without touching the rest of the page). */
-    def editor(sec: Section)(body: (ProfileDraft, Errors, (ProfileDraft => ProfileDraft) => Unit < Async) => UI): UI =
+    def editor(sec: Section)(body: (ProfileDraft, Errors, (ProfileDraft => ProfileDraft) => IO[Unit]) => UI): UI =
       refs.draft.render {
         case Some(d) if d.customerId == c.id && d.section == sec =>
-          val errs  = validateProfile(d, c.segment, owners, isCs)
-          val shown = if d.showErrors then errs else Map.empty[String, String]
-          def upd(f: ProfileDraft => ProfileDraft): Unit < Async = refs.draft.set(Some(f(d)))
-          div.style(stackMd)(
+          val errs                                           = validateProfile(d, c.segment, owners, isCs)
+          val shown                                          = if d.showErrors then errs else Map.empty[String, String]
+          def upd(f: ProfileDraft => ProfileDraft): IO[Unit] = refs.draft.set(Some(f(d)))
+          div(
+            cls := "mp-stack-md",
             if d.showErrors then errorSummary(errs.values, lang) else UI.empty,
             body(d, shown, upd),
             formActions(
@@ -117,8 +121,9 @@ private[views] object CustomerProfileTab:
         case _ => UI.empty
       }
 
-    def contactFields(prefix: String, cd: ContactDraft, errs: Errors, set: ContactDraft => Unit < Async): UI =
-      div.cssClass("mp-field-row")(
+    def contactFields(prefix: String, cd: ContactDraft, errs: Errors, set: ContactDraft => IO[Unit]): UI =
+      div(
+        cls := "mp-field-row",
         field(
           t("adm-cust-f-first"),
           cd.firstName,
@@ -156,8 +161,9 @@ private[views] object CustomerProfileTab:
         )
       )
 
-    def addressFields(prefix: String, a: AddressDraft, errs: Errors, set: AddressDraft => Unit < Async): UI =
-      div.cssClass("mp-field-row")(
+    def addressFields(prefix: String, a: AddressDraft, errs: Errors, set: AddressDraft => IO[Unit]): UI =
+      div(
+        cls := "mp-field-row",
         field(
           t("adm-cust-f-street"),
           a.street,
@@ -196,8 +202,10 @@ private[views] object CustomerProfileTab:
         )(
           if isEditing then
             editor(Section.Company) { (d, errs, upd) =>
-              div.style(stackSm)(
-                div.cssClass("mp-field-row")(
+              div(
+                cls := "mp-stack-sm",
+                div(
+                  cls := "mp-field-row",
                   field(
                     t("adm-cust-f-regno"),
                     d.regNo,
@@ -220,18 +228,25 @@ private[views] object CustomerProfileTab:
                     placeholder = "CZ12345601"
                   )
                 ),
-                div.style(Style.row.align(Alignment.center).gap(8.px))(
-                  button
-                    .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
-                    .onClick(fillFromRegistry(d.regNo, upd))(Icons(Icon.Search, 14), t("company-lookup-button")),
-                  span(t("company-lookup-hint")).style(smallText)
+                div(
+                  flexDirection.row,
+                  alignItems := "center",
+                  gap        := "8px",
+                  button(
+                    cls := "mp-btn mp-btn-ghost mp-btn-sm",
+                    onClick.run(fillFromRegistry(d.regNo, upd)),
+                    Icons(Icon.Search, 14),
+                    t("company-lookup-button")
+                  ),
+                  span(cls := "mp-small", t("company-lookup-hint"))
                 )
               )
             }
           else
             c.company match
               case Some(comp) =>
-                div.cssClass("mp-cust-kv")(
+                div(
+                  cls := "mp-cust-kv",
                   kv(t("adm-cust-f-company"), comp.legalName.value),
                   kv(t("adm-cust-f-regno"), comp.registrationNumber.value),
                   kv(t("adm-cust-f-vat"), comp.vatId.map(_.value).getOrElse("—"))
@@ -257,44 +272,58 @@ private[views] object CustomerProfileTab:
           )
 
       def contactRow(cp: ContactPerson, primary: Boolean, actions: UI): UI =
-        div.cssClass(if primary then "mp-cust-contact mp-cust-contact-primary" else "mp-cust-contact")(
+        div(
+          cls := (if primary then "mp-cust-contact mp-cust-contact-primary" else "mp-cust-contact"),
           Controls.avatar(personName(cp), "sm"),
-          div.style(Style.column.gap(2.px).minWidth(0.px).flexGrow(1.0))(
-            div.style(rowXs.flexWrap(FlexWrap.wrap))(
-              span(personName(cp)).style(Style.fontWeight(FontWeight.w700).color(ink)),
+          div(
+            flexDirection.column,
+            gap      := "2px",
+            minWidth := "0px",
+            flexGrow := "1",
+            div(
+              cls      := "mp-row-xs",
+              flexWrap := "wrap",
+              span(fontWeight := ("700"), color := ink, personName(cp)),
               if primary then badge(if isCs then "Hlavní kontakt" else "Primary", BadgeTone.Brand) else UI.empty,
               cp.roleTitle.map(r => badge(r.value, BadgeTone.Neutral)).getOrElse(UI.empty)
             ),
-            div.style(rowXs.flexWrap(FlexWrap.wrap))(
-              span(Icons(Icon.Mail, 12)).style(Style.color(inkMuted)),
-              span(cp.email.value).style(smallText),
+            div(
+              cls      := "mp-row-xs",
+              flexWrap := "wrap",
+              span(color := inkMuted, Icons(Icon.Mail, 12)),
+              span(cls   := "mp-small", cp.email.value),
               cp.phone
                 .map(ph =>
                   UI.fragment(
-                    span(Icons(Icon.Phone, 12)).style(Style.color(inkMuted).margin(0.px, 0.px, 0.px, 6.px)),
-                    span(ph.value).style(smallText)
+                    span(color := inkMuted, margin := "0px 0px 0px 6px", Icons(Icon.Phone, 12)),
+                    span(cls   := "mp-small", ph.value)
                   )
                 )
                 .getOrElse(UI.empty)
             )
           ),
-          div.style(rowXs.flexShrink(0.0).flexWrap(FlexWrap.wrap))(actions)
+          div(cls := "mp-row-xs", flexShrink := "0", flexWrap := "wrap", actions)
         )
 
       sectionCard(Icon.Users, t("adm-cust-contacts-title"), headActions, isEditing)(
         if isEditing then
           editor(Section.Contacts) { (d, errs, upd) =>
-            div.style(stackMd)(
-              div.style(stackSm)(
-                span(if isCs then "Hlavní kontaktní osoba" else "Primary contact").style(labelStyle),
+            div(
+              cls := "mp-stack-md",
+              div(
+                cls := "mp-stack-sm",
+                span(cls := "mp-label", if isCs then "Hlavní kontaktní osoba" else "Primary contact"),
                 contactFields("primary", d.primary, errs, cd => upd(_.copy(primary = cd)))
               ),
               if b2b then
-                div.style(stackSm)(
+                div(
+                  cls := "mp-stack-sm",
                   UI.fragment(d.extras.zipWithIndex.map { case (cd, i) =>
-                    div.cssClass("mp-cust-subform")(
-                      div.style(rowBetween)(
-                        span(s"${if isCs then "Další kontakt" else "Contact"} #${i + 2}").style(labelStyle),
+                    div(
+                      cls := "mp-cust-subform",
+                      div(
+                        cls := "mp-row-between",
+                        span(cls := "mp-label", s"${if isCs then "Další kontakt" else "Contact"} #${i + 2}"),
                         iconAction(
                           Icon.Trash,
                           t("adm-cust-remove"),
@@ -305,7 +334,8 @@ private[views] object CustomerProfileTab:
                       contactFields(s"extras.$i", cd, errs, nc => upd(dd => dd.copy(extras = dd.extras.updated(i, nc))))
                     )
                   }*),
-                  div.style(rowSm)(
+                  div(
+                    cls := "mp-row-sm",
                     iconAction(
                       Icon.Plus,
                       t("adm-cust-add-contact-short"),
@@ -320,7 +350,8 @@ private[views] object CustomerProfileTab:
             )
           }
         else
-          div.style(stackSm)(
+          div(
+            cls := "mp-stack-sm",
             contactRow(c.contact, primary = true, UI.empty),
             UI.fragment(
               c.additionalContacts.zipWithIndex.map { case (cp, i) =>
@@ -329,16 +360,16 @@ private[views] object CustomerProfileTab:
                   primary = false,
                   if canEdit && editing.isEmpty then
                     UI.fragment(
-                      button
-                        .cssClass("mp-btn mp-btn-ghost mp-btn-sm mp-cust-card-btn")
-                        .onClick(promoteContactCmd(c, i).map(save).getOrElse(Kyo.unit))(
-                          Icons(Icon.Star, 13),
-                          t("adm-cust-make-primary")
-                        ),
-                      button
-                        .cssClass("mp-icon-btn mp-icon-btn-sm mp-cust-danger")
-                        .aria("label", if isCs then s"Odebrat ${personName(cp)}" else s"Remove ${personName(cp)}")
-                        .onClick(
+                      button(
+                        cls := "mp-btn mp-btn-ghost mp-btn-sm mp-cust-card-btn",
+                        onClick.run(promoteContactCmd(c, i).map(save).getOrElse(IO.unit)),
+                        Icons(Icon.Star, 13),
+                        t("adm-cust-make-primary")
+                      ),
+                      button(
+                        cls        := "mp-icon-btn mp-icon-btn-sm mp-cust-danger",
+                        aria.label := (if isCs then s"Odebrat ${personName(cp)}" else s"Remove ${personName(cp)}"),
+                        onClick.run(
                           confirmSave(
                             if isCs then "Odebrat kontaktní osobu" else "Remove contact person",
                             if isCs then s"Odebrat „${personName(cp)}“ z kontaktů účtu?"
@@ -346,7 +377,9 @@ private[views] object CustomerProfileTab:
                             if isCs then "Odebrat" else "Remove",
                             removeContactCmd(c, i)
                           )
-                        )(Icons(Icon.Trash, 14))
+                        ),
+                        Icons(Icon.Trash, 14)
+                      )
                     )
                   else UI.empty
                 )
@@ -375,24 +408,33 @@ private[views] object CustomerProfileTab:
       sectionCard(Icon.Truck, t("adm-cust-sec-addresses"), headActions, isEditing)(
         if isEditing then
           editor(Section.Addresses) { (d, errs, upd) =>
-            div.style(stackMd)(
-              div.style(stackSm)(
-                span(t("adm-cust-billing")).style(labelStyle),
+            div(
+              cls := "mp-stack-md",
+              div(
+                cls := "mp-stack-sm",
+                span(cls := "mp-label", t("adm-cust-billing")),
                 addressFields("billing", d.billing, errs, a => upd(_.copy(billing = a)))
               ),
-              div.style(stackSm)(
-                span(t("adm-cust-shipping")).style(labelStyle),
+              div(
+                cls := "mp-stack-sm",
+                span(cls := "mp-label", t("adm-cust-shipping")),
                 UI.fragment(d.shipping.zipWithIndex.map { case (a, i) =>
                   val isDef = d.defaultShipping == i
-                  div.cssClass("mp-cust-subform")(
-                    div.style(rowBetween.flexWrap(FlexWrap.wrap))(
-                      div.style(rowXs)(
-                        span(s"#${i + 1}").style(labelStyle),
+                  div(
+                    cls := "mp-cust-subform",
+                    div(
+                      cls      := "mp-row-between",
+                      flexWrap := "wrap",
+                      div(
+                        cls := "mp-row-xs",
+                        span(cls := "mp-label", s"#${i + 1}"),
                         if isDef then badge(if isCs then "Výchozí" else "Default", BadgeTone.Emerald)
                         else
-                          button
-                            .cssClass("mp-btn mp-btn-ghost mp-btn-sm mp-cust-card-btn")
-                            .onClick(upd(_.copy(defaultShipping = i)))(t("adm-cust-set-default"))
+                          button(
+                            cls := "mp-btn mp-btn-ghost mp-btn-sm mp-cust-card-btn",
+                            onClick.run(upd(_.copy(defaultShipping = i))),
+                            t("adm-cust-set-default")
+                          )
                       ),
                       iconAction(
                         Icon.Trash,
@@ -416,7 +458,8 @@ private[views] object CustomerProfileTab:
                     )
                   )
                 }*),
-                div.style(rowSm)(
+                div(
+                  cls := "mp-row-sm",
                   iconAction(
                     Icon.Plus,
                     t("adm-cust-add-address"),
@@ -424,41 +467,52 @@ private[views] object CustomerProfileTab:
                     "mp-btn-secondary"
                   ),
                   if d.shipping.isEmpty then
-                    span(if isCs then "Bez doručovací adresy se použije fakturační."
-                    else "Without a delivery address, the billing address is used.").style(smallText)
+                    span(
+                      cls := "mp-small",
+                      if isCs then "Bez doručovací adresy se použije fakturační."
+                      else "Without a delivery address, the billing address is used."
+                    )
                   else UI.empty
                 )
               )
             )
           }
         else
-          div.style(stackSm)(
-            div.cssClass("mp-cust-address")(
-              span(t("adm-cust-billing")).style(labelStyle),
-              span(formatAddress(c.billingAddress)).style(Style.fontSize(13.px).color(ink))
+          div(
+            cls := "mp-stack-sm",
+            div(
+              cls := "mp-cust-address",
+              span(cls      := "mp-label", t("adm-cust-billing")),
+              span(fontSize := "13px", color := ink, formatAddress(c.billingAddress))
             ),
-            div.style(stackXs)(
-              span(t("adm-cust-shipping")).style(labelStyle),
+            div(
+              cls := "mp-stack-xs",
+              span(cls := "mp-label", t("adm-cust-shipping")),
               (if c.shippingAddresses.isEmpty then
                  emptyHint(if isCs then "Žádné doručovací adresy — použije se fakturační adresa."
                  else "No delivery addresses — billing address is used.")
                else
                  UI.fragment(c.shippingAddresses.zipWithIndex.map { case (addr, i) =>
                    val isDef = c.defaultShippingIndex.getOrElse(0) == i
-                   div.cssClass("mp-cust-address-row")(
-                     span(formatAddress(addr)).style(Style.fontSize(13.px).color(ink).flexGrow(1.0).minWidth(0.px)),
-                     div.style(rowXs.flexShrink(0.0))(
+                   div(
+                     cls := "mp-cust-address-row",
+                     span(fontSize := "13px", color := ink, flexGrow := "1", minWidth := "0px", formatAddress(addr)),
+                     div(
+                       cls        := "mp-row-xs",
+                       flexShrink := "0",
                        if isDef then badge(if isCs then "Výchozí" else "Default", BadgeTone.Emerald)
                        else if canEdit && editing.isEmpty then
-                         button
-                           .cssClass("mp-btn mp-btn-ghost mp-btn-sm mp-cust-card-btn")
-                           .onClick(save(setDefaultShippingCmd(c, i)))(t("adm-cust-set-default"))
+                         button(
+                           cls := "mp-btn mp-btn-ghost mp-btn-sm mp-cust-card-btn",
+                           onClick.run(save(setDefaultShippingCmd(c, i))),
+                           t("adm-cust-set-default")
+                         )
                        else UI.empty,
                        if canEdit && editing.isEmpty then
-                         button
-                           .cssClass("mp-icon-btn mp-icon-btn-sm mp-cust-danger")
-                           .aria("label", if isCs then "Odebrat adresu" else "Remove address")
-                           .onClick(
+                         button(
+                           cls        := "mp-icon-btn mp-icon-btn-sm mp-cust-danger",
+                           aria.label := (if isCs then "Odebrat adresu" else "Remove address"),
+                           onClick.run(
                              confirmSave(
                                if isCs then "Odebrat doručovací adresu" else "Remove delivery address",
                                if isCs then s"Odebrat adresu „${formatAddress(addr)}“?"
@@ -466,7 +520,9 @@ private[views] object CustomerProfileTab:
                                if isCs then "Odebrat" else "Remove",
                                removeShippingCmd(c, i)
                              )
-                           )(Icons(Icon.Trash, 14))
+                           ),
+                           Icons(Icon.Trash, 14)
+                         )
                        else UI.empty
                      )
                    )
@@ -496,15 +552,16 @@ private[views] object CustomerProfileTab:
             )
           }
         else if c.tags.isEmpty then emptyHint(if isCs then "Bez štítků." else "No tags.")
-        else div.style(rowWrap)(c.tags.toList.sorted.map(tag => badge(tag, BadgeTone.Neutral))*)
+        else div(cls := "mp-row-wrap", c.tags.toList.sorted.map(tag => badge(tag, BadgeTone.Neutral)))
       )
 
-    div.style(stackMd)(companyCard, contactsCard, addressesCard, tagsCard)
+    div(cls := "mp-stack-md", companyCard, contactsCard, addressesCard, tagsCard)
 
   private def kv(k: UI, v: String): UI =
-    div.cssClass("mp-cust-kv-item")(
-      span(k).style(smallText),
-      span(v).style(Style.fontSize(13.px).fontWeight(FontWeight.w600).color(ink))
+    div(
+      cls := "mp-cust-kv-item",
+      span(cls      := "mp-small", k),
+      span(fontSize := "13px", fontWeight := ("600"), color := ink, v)
     )
 
 end CustomerProfileTab

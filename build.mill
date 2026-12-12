@@ -6,7 +6,6 @@ import mill.*, scalalib.*, scalajslib.*
 
 val scala3Version = "3.9.0"
 val scalaJsVersion = "1.22.0"
-val kyoVersion = "1.0.0-RC7"
 val javaTimeJsVer = "2.7.0"
 val localesJsVer = "1.5.4"
 
@@ -44,6 +43,8 @@ val backendCoreDeps = Seq(
 
 val backendJsExtraDeps = Seq(
   mvn"io.github.cquiroz::scala-java-time::${javaTimeJsVer}",
+  // `java.security.SecureRandom` (behind `UUID.randomUUID`, e.g. order access keys) on `crypto.getRandomValues`.
+  mvn"org.scala-js:scalajs-java-securerandom_sjs1_2.13:1.0.0",
 )
 
 // munit behind `modules/testkit` (`CESpec`: `IO` test bodies in the nested `"group" - { "case" in … }` layout),
@@ -133,23 +134,18 @@ val dbTestDeps = Seq(
   mvn"org.testcontainers:testcontainers-postgresql:2.0.3",
 )
 
-// --- Kyo UI (frontend only) -------------------------------------------------------------------------------------
+// Browser UI: Laminar (DOM elements bound to Airstream signals). Every `ui/*` library is Scala.js only.
+val laminarVersion = "17.2.1"
+val scalaJsDomVersion = "2.8.0"
 
-// The UI talks to the cats-effect facades through `mpbuilder.ui.shared.Cats` (kyo-cats is not published for RC7).
-val kyoUiDeps = Seq(
-  mvn"io.getkyo::kyo-ui::${kyoVersion}",
-  mvn"io.getkyo::kyo-i18n::${kyoVersion}",
-  mvn"io.getkyo::kyo-combinators::${kyoVersion}",
+val laminarDeps = Seq(
+  mvn"com.raquo::laminar::${laminarVersion}",
 )
 
-val kyoTestDeps = Seq(
-  mvn"io.getkyo::kyo-test-runner::${kyoVersion}",
+// Browser APIs (`fetch`, `XMLHttpRequest`, `File`) for the Scala.js HTTP client transport.
+val scalaJsDomDeps = Seq(
+  mvn"org.scala-js::scalajs-dom::${scalaJsDomVersion}",
 )
-
-val kyoTestFramework = "kyo.test.runner.SbtFramework"
-
-// kyo-net probes native I/O backends through java.lang.foreign; allow it without JDK warnings.
-val kyoForkArgs = Seq("--enable-native-access=ALL-UNNAMED")
 
 // ---------------------------------------------------------------------------
 // Shared Base Traits (used by the `package.mill` files of `platform/`, `modules/`, `ui/` and `apps/`)
@@ -171,7 +167,7 @@ trait BackendJvmModule extends ScalaModule {
   trait CoreTests extends ScalaTests {
     def sources = Task.Sources(baseDir / "src" / "test" / "scala")
     def resources = Task.Sources(baseDir / "src" / "test" / "resources")
-    def moduleDeps = super.moduleDeps ++ Seq(build.modules.testkit)
+    def moduleDeps = super.moduleDeps ++ Seq(build.modules.testkit.jvm)
     def mvnDeps = backendTestDeps
     def testFramework = munitTestFramework
     def forkEnv = Task { super.forkEnv() ++ dockerTestEnv }
@@ -179,7 +175,7 @@ trait BackendJvmModule extends ScalaModule {
 }
 
 /** Shared Scala.js dependency hygiene: exclude the full CLDR locales/currencies DB (~8.8 MB) and
-  * IANA TZDB (~0.6 MB) pulled transitively by Kyo's Scala.js POMs, and provide the minimal en_US
+  * IANA TZDB (~0.6 MB) pulled transitively by scala-java-time's Scala.js POMs, and provide the minimal en_US
   * locale DB so `Locale.ROOT` / `en_US` resolves at runtime.
   */
 trait SharedJsModule extends ScalaJSModule {
@@ -263,38 +259,53 @@ trait ContextDbModule(coreJvm: BackendJvmModule, memory: ContextMemoryModule) ex
   }
 }
 
-trait UiJvmModule extends ScalaModule {
-  def baseDir: os.Path
-  def scalaVersion = scala3Version
-  def scalacOptions = commonScalacOptions
-  def sources = Task.Sources(baseDir / "src" / "main" / "scala")
-  def resources = Task.Sources(baseDir / "src" / "main" / "resources")
-  def mvnDeps = kyoUiDeps
-
-  trait UiTests extends ScalaTests {
-    def sources = Task.Sources(baseDir / "src" / "test" / "scala")
-    def resources = Task.Sources(baseDir / "src" / "test" / "resources")
-    def mvnDeps = kyoTestDeps
-    def testFramework = kyoTestFramework
-    def forkArgs = kyoForkArgs
-  }
-}
-
+/** A Scala.js Laminar UI library (under `ui/`) or web bundle (under `apps/web/`): cats-effect `IO` for workflows (the
+  * facades are `EitherT[IO, E, A]`), Laminar + Airstream for the DOM. A discarded `IO` is a compile error, as in the
+  * backend. Tests (`CESpec` from `modules/testkit`) run on Node with jsdom (`npm ci` installs it into `node_modules/`,
+  * found through `NODE_PATH`).
+  */
 trait UiJsModule extends SharedJsModule {
   def baseDir: os.Path
   def scalaVersion = scala3Version
   def scalaJSVersion = build.scalaJsVersion
-  def scalacOptions = commonScalacOptions
+  /** Extra compiler flags for local diagnostics (e.g. `-Vprint:typer`), read from `out/scalac-extra` when present. */
+  def scalacExtra = Task.Input {
+    val f = rootDir / "out" / "scalac-extra"
+    if os.exists(f) then os.read(f).trim.split("\\s+").toSeq.filter(_.nonEmpty) else Seq.empty[String]
+  }
+  def scalacOptions = Task { backendScalacOptions ++ scalacExtra() }
   def sources = Task.Sources(baseDir / "src" / "main" / "scala")
   def resources = Task.Sources(baseDir / "src" / "main" / "resources")
-  def mvnDeps = kyoUiDeps
+  def mvnDeps = backendCoreDeps ++ backendJsExtraDeps ++ laminarDeps
+
+  trait UiJsTests extends ScalaJSTests {
+    def sources = Task.Sources(baseDir / "src" / "test" / "scala")
+    def resources = Task.Sources(baseDir / "src" / "test" / "resources")
+    def moduleDeps = super.moduleDeps ++ Seq(build.modules.testkit.js)
+    def mvnDeps = backendTestDeps
+    def testFramework = munitTestFramework
+    // `node` from the invoking shell (`NODE`, else its `PATH`), not the Mill daemon's environment.
+    def jsEnvConfig = Task.Input {
+      val env  = Task.env
+      val node = env.get("NODE").orElse(
+        env.get("PATH").toSeq.flatMap(_.split(java.io.File.pathSeparator)).map(dir => os.Path(dir, os.pwd) / "node")
+          .find(os.isFile(_)).map(_.toString)
+      ).getOrElse("node")
+      // `ui/jsdom-setup.js` stops jsdom from fetching `<img>` / `<iframe>` sources: tests stay hermetic.
+      mill.scalajslib.api.JsEnvConfig.JsDom(
+        executable = node,
+        args = List("--require", (rootDir / "ui" / "jsdom-setup.js").toString),
+        env = Map("NODE_PATH" -> (rootDir / "node_modules").toString)
+      )
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
 // Layout (one `package.mill` per top folder):
 //   platform/  JVM infrastructure wrapping third-party libraries into cats-effect APIs
 //   modules/   bounded contexts (`01-c-core`, `02-*` adapters) + the storefront/backoffice BFFs
-//   ui/        cross-compiled Kyo UI libraries (no entrypoints, no adapter choice)
+//   ui/        Scala.js Laminar UI libraries (no entrypoints, no adapter choice) + the cross-compiled ports & HTTP clients
 //   apps/      composition roots: `runtime/` (AppAssembly, seed, demo-data, showcase), `server/` (JVM), `web/` (Scala.js bundles)
 // ---------------------------------------------------------------------------
 

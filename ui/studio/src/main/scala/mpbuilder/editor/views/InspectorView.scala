@@ -1,8 +1,12 @@
 package mpbuilder.editor.views
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
-import kyo.UI.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import cats.effect.{IO, Resource}
+import cats.data.EitherT
+import cats.syntax.all.*
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.design.*
 import mpbuilder.editor.*
 import mpbuilder.editor.views.EditorWidgets.*
@@ -15,11 +19,13 @@ object InspectorView:
 
   def render(ctrl: EditorController): UI =
     ctrl.selectedElements.combineLatest(ctrl.language).render { case (selected, lang) =>
-      UI.section.cssClass(if selected.isEmpty then "ve-inspector" else "ve-inspector ve-inspector-has-selection")(
-        selected match
+      L.sectionTag(
+        cls := (if selected.isEmpty then "ve-inspector" else "ve-inspector ve-inspector-has-selection"),
+        (selected match
           case Nil       => pageInspector(ctrl, lang)
           case el :: Nil => elementInspector(ctrl, el, lang)
           case many      => multiInspector(ctrl, many)
+        )
       )
     }
 
@@ -28,10 +34,12 @@ object InspectorView:
   // ── Common ───────────────────────────────────────────────────────────────
 
   private def header(ctrl: EditorController, titleKey: String, el: Option[DesignElement]): UI =
-    div.cssClass("ve-inspector-head")(
-      h3(t(ctrl, titleKey)).cssClass("ve-panel-title"),
-      div.cssClass("ve-row ve-row-tight")(
-        el match
+    div(
+      cls := "ve-inspector-head",
+      h3(cls := "ve-panel-title", t(ctrl, titleKey)),
+      div(
+        cls := "ve-row ve-row-tight",
+        (el match
           case Some(e) =>
             iconToggle(
               if e.locked then Icon.Lock else Icon.Shield,
@@ -39,7 +47,8 @@ object InspectorView:
               e.locked,
               ctrl.updateSelected(x => x.copy(locked = !x.locked))
             )
-          case None => UI.empty,
+          case None => UI.empty
+        ),
         toolButton(Icon.Copy, "Duplicate", ctrl.duplicateSelected),
         toolButton(Icon.Trash, "Delete", ctrl.deleteSelected),
         toolButton(Icon.Close, "Deselect", ctrl.clearSelection)
@@ -49,7 +58,8 @@ object InspectorView:
   private def arrange(ctrl: EditorController): UI =
     panelSection(
       t(ctrl, "ve-insp-arrange"),
-      div.cssClass("ve-row ve-row-wrap")(
+      div(
+        cls := "ve-row ve-row-wrap",
         toolButton(Icon.ChevronLeft, "Align left", ctrl.alignSelected(AlignMode.Left)),
         toolButton(Icon.Minus, "Align centre", ctrl.alignSelected(AlignMode.CenterH)),
         toolButton(Icon.ChevronRight, "Align right", ctrl.alignSelected(AlignMode.Right)),
@@ -57,19 +67,28 @@ object InspectorView:
         toolButton(Icon.Grid, "Align middle", ctrl.alignSelected(AlignMode.Middle)),
         toolButton(Icon.ChevronDown, "Align bottom", ctrl.alignSelected(AlignMode.Bottom))
       ),
-      div.cssClass("ve-row ve-row-wrap")(
-        button
-          .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-          .onClick(ctrl.reorderSelected(LayerMove.ToFront))(t(ctrl, "ve-insp-to-front")),
-        button
-          .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-          .onClick(ctrl.reorderSelected(LayerMove.Forward))(t(ctrl, "ve-insp-forward")),
-        button
-          .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-          .onClick(ctrl.reorderSelected(LayerMove.Backward))(t(ctrl, "ve-insp-backward")),
-        button
-          .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-          .onClick(ctrl.reorderSelected(LayerMove.ToBack))(t(ctrl, "ve-insp-to-back"))
+      div(
+        cls := "ve-row ve-row-wrap",
+        button(
+          cls := "mp-btn mp-btn-secondary mp-btn-sm",
+          onClick.run(ctrl.reorderSelected(LayerMove.ToFront)),
+          t(ctrl, "ve-insp-to-front")
+        ),
+        button(
+          cls := "mp-btn mp-btn-secondary mp-btn-sm",
+          onClick.run(ctrl.reorderSelected(LayerMove.Forward)),
+          t(ctrl, "ve-insp-forward")
+        ),
+        button(
+          cls := "mp-btn mp-btn-secondary mp-btn-sm",
+          onClick.run(ctrl.reorderSelected(LayerMove.Backward)),
+          t(ctrl, "ve-insp-backward")
+        ),
+        button(
+          cls := "mp-btn mp-btn-secondary mp-btn-sm",
+          onClick.run(ctrl.reorderSelected(LayerMove.ToBack)),
+          t(ctrl, "ve-insp-to-back")
+        )
       )
     )
 
@@ -77,7 +96,8 @@ object InspectorView:
     val fr = el.frame
     panelSection(
       t(ctrl, "ve-insp-position"),
-      div.cssClass("ve-grid2")(
+      div(
+        cls := "ve-grid2",
         field(t(ctrl, "ve-insp-x"), number(fr.x, v => ctrl.setSelectedPlacement(_.copy(x = v)))),
         field(t(ctrl, "ve-insp-y"), number(fr.y, v => ctrl.setSelectedPlacement(_.copy(y = v)))),
         field(t(ctrl, "ve-insp-w"), number(fr.width, v => ctrl.setSelectedPlacement(_.copy(width = v)), min = 0.5)),
@@ -108,24 +128,26 @@ object InspectorView:
       case c: ElementContent.Shape    => ("ve-insp-shape", shapeInspector(ctrl, c))
       case c: ElementContent.Clipart  => ("ve-insp-clipart", clipartInspector(ctrl, c))
       case c: ElementContent.Calendar => ("ve-insp-calendar", calendarInspector(ctrl, c.spec, lang, document = false))
-    div.cssClass("ve-stack")(
+    div(
+      cls := "ve-stack",
       header(ctrl, titleKey, Some(el)),
-      if el.locked then p(t(ctrl, "ve-insp-locked-hint")).cssClass("ve-hint") else UI.empty,
+      if el.locked then p(cls := "ve-hint", t(ctrl, "ve-insp-locked-hint")) else UI.empty,
       specific,
       geometry(ctrl, el),
       arrange(ctrl)
     )
 
   private def multiInspector(ctrl: EditorController, many: List[DesignElement]): UI =
-    div.cssClass("ve-stack")(
+    div(
+      cls := "ve-stack",
       header(ctrl, "ve-insp-multi", None),
-      p(ctrl.i18n.t("ve-insp-multi-count", Dict("count" -> many.size.toString))).cssClass("ve-hint"),
+      p(cls := "ve-hint", ctrl.i18n.t("ve-insp-multi-count", Map("count" -> many.size.toString))),
       arrange(ctrl)
     )
 
   private def textInspector(ctrl: EditorController, el: DesignElement, c: ElementContent.Text): UI =
-    val st                                                             = c.style
-    def setStyle(f: TextStyle => TextStyle, key: String): Unit < Async =
+    val st                                                         = c.style
+    def setStyle(f: TextStyle => TextStyle, key: String): IO[Unit] =
       ctrl.updateSelectedContent(
         {
           case tx: ElementContent.Text => tx.copy(style = f(tx.style))
@@ -134,12 +156,13 @@ object InspectorView:
         Some(key)
       )
     val face = FontCatalog.get(st.fontKey)
-    div.cssClass("ve-stack")(
-      textarea
-        .cssClass("mp-input ve-textarea")
-        .data(EditorBridge.TextInputAttr, el.id.value)
-        .value(c.text)
-        .onInput(v =>
+    div(
+      cls := "ve-stack",
+      textArea(
+        cls                                  := "mp-input ve-textarea",
+        dataAttr(EditorBridge.TextInputAttr) := el.id.value,
+        bindValue(c.text),
+        onInput.mapToValue.runWith(v =>
           ctrl.updateSelectedContent(
             {
               case tx: ElementContent.Text => tx.copy(text = v)
@@ -147,7 +170,8 @@ object InspectorView:
             },
             Some(s"text-${el.id.value}")
           )
-        ),
+        )
+      ),
       field(
         t(ctrl, "ve-insp-font"),
         selectBox[String](
@@ -156,7 +180,8 @@ object InspectorView:
           k => setStyle(s => s.copy(fontKey = k, weight = FontCatalog.get(k).nearestWeight(s.weight)), "font")
         )
       ),
-      div.cssClass("ve-grid2")(
+      div(
+        cls := "ve-grid2",
         field(
           t(ctrl, "ve-insp-size"),
           number(st.sizePt, v => setStyle(_.copy(sizePt = v), "size"), step = 1, min = 3, max = 400)
@@ -173,7 +198,8 @@ object InspectorView:
           )
         )
       ),
-      div.cssClass("ve-row ve-row-wrap")(
+      div(
+        cls := "ve-row ve-row-wrap",
         textToggle(
           "B",
           "Bold",
@@ -190,7 +216,7 @@ object InspectorView:
           "ve-tool-underline"
         ),
         textToggle("Aa", "Uppercase", st.uppercase, setStyle(s => s.copy(uppercase = !s.uppercase), "upper")),
-        span.cssClass("ve-divider"),
+        span(cls := "ve-divider"),
         textToggle("⇤", "Left", st.align == TextHAlign.Left, setStyle(_.copy(align = TextHAlign.Left), "align")),
         textToggle("↔", "Centre", st.align == TextHAlign.Center, setStyle(_.copy(align = TextHAlign.Center), "align")),
         textToggle("⇥", "Right", st.align == TextHAlign.Right, setStyle(_.copy(align = TextHAlign.Right), "align")),
@@ -217,7 +243,7 @@ object InspectorView:
     )
 
   private def imageInspector(ctrl: EditorController, el: DesignElement, c: ElementContent.Image): UI =
-    def setImage(f: ElementContent.Image => ElementContent.Image, key: String): Unit < Async =
+    def setImage(f: ElementContent.Image => ElementContent.Image, key: String): IO[Unit] =
       ctrl.updateSelectedContent(
         {
           case img: ElementContent.Image => f(img)
@@ -228,27 +254,37 @@ object InspectorView:
     ctrl.doc.render { d =>
       val asset = c.asset.flatMap(d.asset)
       val dpi   = asset.map(a => DesignGeometry.effectiveDpi(el.frame, c.crop, a.pixelWidth, a.pixelHeight))
-      div.cssClass("ve-stack")(
-        asset match
+      div(
+        cls := "ve-stack",
+        (asset match
           case None =>
-            div.cssClass("ve-callout")(
+            div(
+              cls := "ve-callout",
               p(t(ctrl, "ve-insp-image-empty")),
-              button
-                .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-                .data(EditorBridge.UploadAttr, "true")(Icons(Icon.Upload, 14), span(t(ctrl, "ve-photos-upload")))
+              button(
+                cls                               := "mp-btn mp-btn-primary mp-btn-sm",
+                dataAttr(EditorBridge.UploadAttr) := "true",
+                Icons(Icon.Upload, 14),
+                span(t(ctrl, "ve-photos-upload"))
+              )
             )
           case Some(a) =>
-            div.cssClass("ve-row ve-row-between")(
-              span(a.fileName).cssClass("ve-file-name"),
-              dpi match
-                case Some(v) if v < DesignPreflight.MinDpi         => span(s"$v DPI").cssClass("ve-pill ve-pill-bad")
-                case Some(v) if v < DesignPreflight.RecommendedDpi => span(s"$v DPI").cssClass("ve-pill ve-pill-warn")
-                case Some(v)                                       => span(s"$v DPI").cssClass("ve-pill ve-pill-good")
+            div(
+              cls := "ve-row ve-row-between",
+              span(cls := "ve-file-name", a.fileName),
+              (dpi match
+                case Some(v) if v < DesignPreflight.MinDpi         => span(cls := "ve-pill ve-pill-bad", s"$v DPI")
+                case Some(v) if v < DesignPreflight.RecommendedDpi => span(cls := "ve-pill ve-pill-warn", s"$v DPI")
+                case Some(v)                                       => span(cls := "ve-pill ve-pill-good", s"$v DPI")
                 case None                                          => UI.empty
-            ),
+              )
+            )
+        ),
         if asset.isDefined then
-          div.cssClass("ve-stack")(
-            div.cssClass("ve-row")(
+          div(
+            cls := "ve-stack",
+            div(
+              cls := "ve-row",
               textToggle(
                 ctrl_t(ctrl, "Fill"),
                 "Fill",
@@ -261,9 +297,11 @@ object InspectorView:
                 c.crop.fit == ImageFit.Contain,
                 setImage(i => i.copy(crop = i.crop.copy(fit = ImageFit.Contain)), "fit")
               ),
-              button
-                .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
-                .onClick(setImage(i => i.copy(asset = None), "clear"))(t(ctrl, "ve-insp-image-remove"))
+              button(
+                cls := "mp-btn mp-btn-ghost mp-btn-sm",
+                onClick.run(setImage(i => i.copy(asset = None), "clear")),
+                t(ctrl, "ve-insp-image-remove")
+              )
             ),
             field(
               t(ctrl, "ve-insp-zoom"),
@@ -311,7 +349,8 @@ object InspectorView:
         ),
         panelSection(
           t(ctrl, "ve-insp-border"),
-          div.cssClass("ve-row")(
+          div(
+            cls := "ve-row",
             textToggle("—", "No border", c.stroke.isEmpty, setImage(_.copy(stroke = None), "border")),
             textToggle(
               "▢",
@@ -322,7 +361,8 @@ object InspectorView:
           ),
           c.stroke match
             case Some(s) =>
-              div.cssClass("ve-stack")(
+              div(
+                cls := "ve-stack",
                 field(
                   t(ctrl, "ve-insp-border-width"),
                   slider(
@@ -347,7 +387,7 @@ object InspectorView:
   private def ctrl_t(ctrl: EditorController, en: String): String = en
 
   private def shapeInspector(ctrl: EditorController, c: ElementContent.Shape): UI =
-    def setShape(f: ElementContent.Shape => ElementContent.Shape, key: String): Unit < Async =
+    def setShape(f: ElementContent.Shape => ElementContent.Shape, key: String): IO[Unit] =
       ctrl.updateSelectedContent(
         {
           case s: ElementContent.Shape => f(s)
@@ -359,17 +399,20 @@ object InspectorView:
       case Fill.Solid(col)          => Some(col)
       case Fill.Gradient(col, _, _) => Some(col)
       case Fill.NoFill              => None
-    div.cssClass("ve-stack")(
+    div(
+      cls := "ve-stack",
       panelSection(
         t(ctrl, "ve-insp-fill"),
-        div.cssClass("ve-row")(
+        div(
+          cls := "ve-row",
           textToggle("∅", "No fill", c.fill == Fill.NoFill, setShape(_.copy(fill = Fill.NoFill), "fill"))
         ),
         colorPicker(fillColor, col => setShape(_.copy(fill = Fill.Solid(col)), "fill"))
       ),
       panelSection(
         t(ctrl, "ve-insp-border"),
-        div.cssClass("ve-row")(
+        div(
+          cls := "ve-row",
           textToggle("—", "No border", c.stroke.isEmpty, setShape(_.copy(stroke = None), "stroke")),
           textToggle(
             "▢",
@@ -390,7 +433,8 @@ object InspectorView:
         ),
         c.stroke match
           case Some(s) =>
-            div.cssClass("ve-stack")(
+            div(
+              cls := "ve-stack",
               field(
                 t(ctrl, "ve-insp-border-width"),
                 slider(
@@ -431,7 +475,7 @@ object InspectorView:
 
   /** Calendar settings; `document = true` applies to every calendar in the design (page inspector). */
   private def calendarInspector(ctrl: EditorController, spec: CalendarSpec, lang: Language, document: Boolean): UI =
-    def update(f: CalendarSpec => CalendarSpec): Unit < Async =
+    def update(f: CalendarSpec => CalendarSpec): IO[Unit] =
       if document then ctrl.updateCalendars(f)
       else
         ctrl.updateSelectedContent(
@@ -443,8 +487,10 @@ object InspectorView:
         )
     val months = (1 to 12).toList.map(m => m -> CalendarMath.monthName(m, lang))
     val years  = (spec.year - 2 to spec.year + 3).toList.map(y => y -> y.toString)
-    div.cssClass("ve-stack")(
-      div.cssClass("ve-grid2")(
+    div(
+      cls := "ve-stack",
+      div(
+        cls := "ve-grid2",
         field(
           t(ctrl, if document then "ve-cal-start-month" else "ve-cal-month"),
           selectBox[Int](
@@ -462,7 +508,8 @@ object InspectorView:
           )
         )
       ),
-      div.cssClass("ve-grid2")(
+      div(
+        cls := "ve-grid2",
         field(
           t(ctrl, "ve-cal-language"),
           selectBox[Language](
@@ -483,7 +530,8 @@ object InspectorView:
           )
         )
       ),
-      div.cssClass("ve-row ve-row-wrap")(
+      div(
+        cls := "ve-row ve-row-wrap",
         textToggle(
           "CZ",
           "Czech holidays",
@@ -522,43 +570,50 @@ object InspectorView:
       val page     = d.page(pid).getOrElse(d.pages.head)
       val f        = d.format
       val calendar = d.allElements.collectFirst { case DesignElement(_, _, ElementContent.Calendar(s), _, _, _) => s }
-      div.cssClass("ve-stack")(
-        div.cssClass("ve-inspector-head")(h3(DesignSvg.pageLabel(d, page, lang)).cssClass("ve-panel-title")),
-        div.cssClass("ve-facts")(
+      div(
+        cls := "ve-stack",
+        div(cls := "ve-inspector-head", h3(cls := "ve-panel-title", DesignSvg.pageLabel(d, page, lang))),
+        div(
+          cls := "ve-facts",
           fact(t(ctrl, "ve-fact-format"), s"${fmt(f.trimWidthMm)} × ${fmt(f.trimHeightMm)} mm"),
           fact(t(ctrl, "ve-fact-bleed"), s"${fmt(f.bleedMm)} mm"),
           fact(t(ctrl, "ve-fact-safe"), s"${fmt(f.safeMarginMm)} mm"),
-          f.cut match
+          (f.cut match
             case Some(spec) =>
-              button
-                .cssClass("ve-fact ve-fact-btn")
-                .onClick(ctrl.panel.set(Some(LeftPanel.Cut)))(
-                  span(t(ctrl, "ve-fact-cut")).cssClass("ve-fact-label"),
-                  span(cutSummary(spec, lang)).cssClass("ve-fact-value")
-                )
+              button(
+                cls := "ve-fact ve-fact-btn",
+                onClick.run(ctrl.panel.set(Some(LeftPanel.Cut))),
+                span(cls := "ve-fact-label", t(ctrl, "ve-fact-cut")),
+                span(cls := "ve-fact-value", cutSummary(spec, lang))
+              )
             case None => fact(t(ctrl, "ve-fact-pages"), d.pages.size.toString)
+          )
         ),
-        f.cut match
+        (f.cut match
           case Some(spec) =>
-            div.cssClass("ve-legend")(
-              span.cssClass(if spec.kind == CutKind.KissCut then "ve-legend-swatch ve-legend-kiss"
-              else "ve-legend-swatch ve-legend-bleed"),
+            div(
+              cls := "ve-legend",
+              span(cls := (if spec.kind == CutKind.KissCut then "ve-legend-swatch ve-legend-kiss"
+                           else "ve-legend-swatch ve-legend-bleed")),
               span(t(ctrl, if spec.kind == CutKind.KissCut then "ve-legend-kiss" else "ve-legend-cut")),
               if spec.kind == CutKind.KissCut then
-                UI.fragment(span.cssClass("ve-legend-swatch ve-legend-backing"), span(t(ctrl, "ve-legend-backing")))
+                UI.fragment(span(cls := "ve-legend-swatch ve-legend-backing"), span(t(ctrl, "ve-legend-backing")))
               else UI.empty
             )
           case None =>
-            div.cssClass("ve-legend")(
-              span.cssClass("ve-legend-swatch ve-legend-bleed"),
+            div(
+              cls := "ve-legend",
+              span(cls := "ve-legend-swatch ve-legend-bleed"),
               span(t(ctrl, "ve-legend-bleed")),
-              span.cssClass("ve-legend-swatch ve-legend-safe"),
+              span(cls := "ve-legend-swatch ve-legend-safe"),
               span(t(ctrl, "ve-legend-safe"))
-            ),
-        calendar match
+            )
+        ),
+        (calendar match
           case Some(spec) =>
             panelSection(t(ctrl, "ve-cal-settings"), calendarInspector(ctrl, spec, lang, document = true))
-          case None => UI.empty,
+          case None => UI.empty
+        ),
         checksPanel(ctrl, d, lang)
       )
     }
@@ -582,16 +637,17 @@ object InspectorView:
     s"$kind · $shape"
 
   private def fact(label: Signal[String], value: String): UI =
-    div.cssClass("ve-fact")(span(label).cssClass("ve-fact-label"), span(value).cssClass("ve-fact-value"))
+    div(cls := "ve-fact", span(cls := "ve-fact-label", label), span(cls := "ve-fact-value", value))
 
   def checksPanel(ctrl: EditorController, d: DesignDocument, lang: Language): UI =
     val issues = DesignPreflight.check(d)
     panelSection(
       t(ctrl, "ve-checks-title"),
       if issues.isEmpty then
-        div.cssClass("ve-check ve-check-ok")(Icons(Icon.CheckCircle, 16), span(t(ctrl, "ve-checks-ok")))
+        div(cls := "ve-check ve-check-ok", Icons(Icon.CheckCircle, 16), span(t(ctrl, "ve-checks-ok")))
       else
-        div.cssClass("ve-stack ve-stack-tight")(
+        div(
+          cls := "ve-stack ve-stack-tight",
           issues.take(30).map { issue =>
             val page  = d.page(issue.pageId)
             val label = page.map(p => DesignSvg.pageLabel(d, p, lang)).getOrElse("")
@@ -599,36 +655,37 @@ object InspectorView:
               case IssueSeverity.Error   => "ve-check ve-check-error"
               case IssueSeverity.Warning => "ve-check ve-check-warn"
               case IssueSeverity.Info    => "ve-check ve-check-info"
-            val onFix: Unit < Async =
+            val onFix: IO[Unit] =
               if issue.elementId.isDefined then
-                ctrl.selectPage(issue.pageId).andThen(ctrl.select(issue.elementId.toList))
-              else ctrl.selectPage(issue.pageId).andThen(ctrl.panel.set(Some(LeftPanel.Cut)))
-            button
-              .cssClass(tone)
-              .onClick(onFix)(
-                Icons(if issue.severity == IssueSeverity.Error then Icon.XCircle else Icon.AlertTriangle, 15),
-                span.cssClass("ve-check-text")(
-                  span(issueText(ctrl, issue.kind)),
-                  span(s" · $label").cssClass("ve-check-page")
-                )
+                ctrl.selectPage(issue.pageId).flatMap(_ => ctrl.select(issue.elementId.toList))
+              else ctrl.selectPage(issue.pageId).flatMap(_ => ctrl.panel.set(Some(LeftPanel.Cut)))
+            button(
+              cls := tone,
+              onClick.run(onFix),
+              Icons(if issue.severity == IssueSeverity.Error then Icon.XCircle else Icon.AlertTriangle, 15),
+              span(
+                cls := "ve-check-text",
+                span(issueText(ctrl, issue.kind)),
+                span(cls := "ve-check-page", s" · $label")
               )
-          }*
+            )
+          }
         )
     )
 
   def issueText(ctrl: EditorController, kind: IssueKind): Signal[String] = kind match
-    case IssueKind.VeryLowResolution(dpi)    => ctrl.i18n.t("ve-issue-very-low-res", Dict("dpi" -> dpi.toString))
-    case IssueKind.LowResolution(dpi)        => ctrl.i18n.t("ve-issue-low-res", Dict("dpi" -> dpi.toString))
+    case IssueKind.VeryLowResolution(dpi)    => ctrl.i18n.t("ve-issue-very-low-res", Map("dpi" -> dpi.toString))
+    case IssueKind.LowResolution(dpi)        => ctrl.i18n.t("ve-issue-low-res", Map("dpi" -> dpi.toString))
     case IssueKind.EmptyPhotoSlot            => ctrl.i18n.t("ve-issue-empty-slot")
     case IssueKind.OutsideSafeArea           => ctrl.i18n.t("ve-issue-safe-area")
     case IssueKind.ExtendToBleed             => ctrl.i18n.t("ve-issue-bleed")
     case IssueKind.InBindingZone             => ctrl.i18n.t("ve-issue-binding")
-    case IssueKind.TextTooSmall(pt)          => ctrl.i18n.t("ve-issue-text-small", Dict("size" -> fmt(pt)))
+    case IssueKind.TextTooSmall(pt)          => ctrl.i18n.t("ve-issue-text-small", Map("size" -> fmt(pt)))
     case IssueKind.EmptyText                 => ctrl.i18n.t("ve-issue-empty-text")
     case IssueKind.MissingImage              => ctrl.i18n.t("ve-issue-missing-image")
     case IssueKind.NotUploaded               => ctrl.i18n.t("ve-issue-not-uploaded")
     case IssueKind.EmptyCutPath              => ctrl.i18n.t("ve-issue-empty-cut")
     case IssueKind.DisconnectedCutIslands(n) =>
-      ctrl.i18n.t("ve-issue-cut-islands", Dict("count" -> n.toString))
+      ctrl.i18n.t("ve-issue-cut-islands", Map("count" -> n.toString))
     case IssueKind.SharpCutCorners(deg) =>
-      ctrl.i18n.t("ve-issue-cut-sharp", Dict("angle" -> deg.toString))
+      ctrl.i18n.t("ve-issue-cut-sharp", Map("angle" -> deg.toString))

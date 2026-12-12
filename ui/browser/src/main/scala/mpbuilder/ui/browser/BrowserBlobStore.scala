@@ -4,7 +4,7 @@ import cats.data.EitherT
 import cats.effect.IO
 import cats.syntax.all.*
 import mpbuilder.shared.*
-import mpbuilder.ui.shared.files.BlobLinks
+import mpbuilder.ui.ports.BlobLinks
 import org.scalajs.dom
 
 import scala.collection.mutable

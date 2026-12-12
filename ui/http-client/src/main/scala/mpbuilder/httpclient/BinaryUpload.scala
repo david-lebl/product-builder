@@ -1,11 +1,11 @@
 package mpbuilder.httpclient
 
-import kyo.*
+import cats.data.EitherT
+import cats.effect.IO
 
 /** Sends one request with a binary body and reports how many of its bytes went out — the byte-level progress of a
   * file upload. Platform-specific (DOM-free signature): `XMLHttpRequest` in the browser (`xhr.upload.onprogress`;
-  * interrupting the calling fiber aborts the request), Ember (CE) on the JVM (progress reported once, when
-  * the body is out).
+  * cancelling the calling fiber aborts the request), Ember on the JVM (progress reported once, when the body is out).
   *
   * Not counted in `HttpClients.activity`: uploads show their own progress.
   */
@@ -17,9 +17,9 @@ trait BinaryUpload:
       method: String,
       url: String,
       headers: Seq[(String, String)],
-      body: Span[Byte],
-      onProgress: Long => Unit < Sync
-  )(using Frame): HttpTransport.Response < (Async & Abort[BinaryUpload.NetworkFailure])
+      body: Array[Byte],
+      onProgress: Long => IO[Unit]
+  ): EitherT[IO, BinaryUpload.NetworkFailure, HttpTransport.Response]
 
 object BinaryUpload:
   /** The exchange did not complete: no response was received (worth retrying). */

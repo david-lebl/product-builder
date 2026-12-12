@@ -1,7 +1,8 @@
 package mpbuilder.editor.browser
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
+import cats.effect.{IO, Resource}
+import cats.data.EitherT
+import cats.syntax.all.*
 import mpbuilder.design.*
 import mpbuilder.editor.*
 import mpbuilder.json.DesignCodecs
@@ -13,7 +14,7 @@ import scala.scalajs.js
 
 /** Browser persistence of the Visual Editor in IndexedDB (database `mpbuilder-design-studio`):
   *
-  *   - `designs`: `{ id, json, syncedRevision, pendingPush, updatedAt }` — the [[DesignProject]] as kyo-schema JSON.
+  *   - `designs`: `{ id, json, syncedRevision, pendingPush, updatedAt }` — the [[DesignProject]] as circe JSON (`DesignCodecs`).
   *   - `assets`:  `{ id, blob, mime, name, width, height, size, sha256 }` — original photo bytes (never downscaled:
   *     print needs the full resolution). Content-addressed ids make re-uploads of the same photo free.
   *
@@ -69,7 +70,7 @@ object IndexedDbStores:
       }): js.Thenable[A] | A
     )
 
-  private def await[A](p: => js.Promise[A]): A < Async = Async.fromFuture(p.toFuture)
+  private def await[A](p: => js.Promise[A]): IO[A] = IO.fromPromise(IO(p))
 
   // ── Designs ──────────────────────────────────────────────────────────────
 
@@ -87,15 +88,15 @@ object IndexedDbStores:
           None
 
   val designStore: DesignStore = new DesignStore:
-    def list: List[LocalDesign] < Async =
+    def list: IO[List[LocalDesign]] =
       await(request[js.Array[js.Dynamic]](DesignStore, "readonly")(_.getAll())).map(rows =>
         rows.toList.flatMap(decodeRow).sortBy(_.project.updatedAt).reverse
       )
 
-    def load(id: DesignId): Option[LocalDesign] < Async =
+    def load(id: DesignId): IO[Option[LocalDesign]] =
       await(request[js.Dynamic](DesignStore, "readonly")(_.get(id.value))).map(decodeRow)
 
-    def save(design: LocalDesign): Unit < Async =
+    def save(design: LocalDesign): IO[Unit] =
       val row = js.Dynamic.literal(
         id = design.project.id.value,
         json = DesignCodecs.encodeProject(design.project),
@@ -103,10 +104,10 @@ object IndexedDbStores:
         pendingPush = design.pendingPush,
         updatedAt = design.project.updatedAt.toEpochMilli.toDouble
       )
-      await(request[js.Any](DesignStore, "readwrite")(_.put(row))).unit
+      await(request[js.Any](DesignStore, "readwrite")(_.put(row))).void
 
-    def delete(id: DesignId): Unit < Async =
-      await(request[js.Any](DesignStore, "readwrite")(_.delete(id.value))).unit
+    def delete(id: DesignId): IO[Unit] =
+      await(request[js.Any](DesignStore, "readwrite")(_.delete(id.value))).void
 
   // ── Photo blobs ──────────────────────────────────────────────────────────
 
@@ -131,36 +132,36 @@ object IndexedDbStores:
   def objectUrl(id: AssetId, blob: dom.Blob): String =
     urlCache.getOrElseUpdate(id.value, dom.URL.createObjectURL(blob))
 
-  def getAssetBlob(id: AssetId): Option[dom.Blob] < Async =
-    if !available then Kyo.lift(None)
+  def getAssetBlob(id: AssetId): IO[Option[dom.Blob]] =
+    if !available then IO.pure(None)
     else
       await(request[js.Dynamic](AssetStore, "readonly")(_.get(id.value))).map { row =>
         if row == null || js.isUndefined(row) then None
         else Some(row.blob.asInstanceOf[dom.Blob])
       }
 
-  val assetResolver: AssetResolver = assetResolverWithRemote(_ => Kyo.lift(None))
+  val assetResolver: AssetResolver = assetResolverWithRemote(_ => IO.pure(None))
 
   /** Resolves assets from local IndexedDB first, falling back to an authenticated server fetch for cross-device sync. */
-  def assetResolverWithRemote(fetchRemote: ImageAsset => Option[dom.Blob] < Async): AssetResolver = new AssetResolver:
-    def resolve(asset: ImageAsset): Option[String] < Async =
+  def assetResolverWithRemote(fetchRemote: ImageAsset => IO[Option[dom.Blob]]): AssetResolver = new AssetResolver:
+    def resolve(asset: ImageAsset): IO[Option[String]] =
       asset.storage match
-        case AssetStorage.Builtin(url) => Some(url)
+        case AssetStorage.Builtin(url) => IO.some(url)
         case _                         =>
           urlCache.get(asset.id.value) match
-            case Some(url) => Some(url)
+            case Some(url) => IO.some(url)
             case None      =>
-              getAssetBlob(asset.id).map {
-                case Some(blob) => Some(objectUrl(asset.id, blob))
+              getAssetBlob(asset.id).flatMap {
+                case Some(blob) => IO.some(objectUrl(asset.id, blob))
                 case None       =>
                   asset.storage match
                     case AssetStorage.Uploaded(_) =>
-                      fetchRemote(asset).map {
-                        case None       => None
+                      fetchRemote(asset).flatMap {
+                        case None       => IO.none
                         case Some(blob) =>
                           val cache =
-                            if available then await(putAsset(asset, blob)).unit else Kyo.unit
+                            if available then await(putAsset(asset, blob)).void else IO.unit
                           cache.as(Some(objectUrl(asset.id, blob)))
                       }
-                    case _ => None
+                    case _ => IO.none
               }

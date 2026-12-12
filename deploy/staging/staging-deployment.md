@@ -22,7 +22,7 @@ web container (Caddy 2, port 80 internal)
    │                    bundles default to the page origin anyway)
    └── /api/*, /docs, /openapi.json, /healthz, /readyz -> backend:8080
         ▼
-backend container (Temurin 25 JRE + Kyo HTTP API)
+backend container (Temurin 25 JRE + Tapir / http4s API)
    ├── postgres:5432 (PostgreSQL 17, auto-migrates on boot)
    └── /data/blobs   (Docker volume for uploaded artwork files)
 ```

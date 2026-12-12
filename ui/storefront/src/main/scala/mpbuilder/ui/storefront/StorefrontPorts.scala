@@ -1,10 +1,15 @@
 package mpbuilder.ui.storefront
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import cats.effect.{IO, Resource}
+import cats.data.EitherT
+import cats.syntax.all.*
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.identity.{OtpChallengeId, OtpCode}
 import mpbuilder.storefront.StorefrontFacade
-import mpbuilder.ui.shared.files.{BlobLinks, UploadTransport}
+import mpbuilder.ui.ports.{BlobLinks, UploadTransport, NetworkActivity}
 
 /** What a storefront page runs against. The `apps/web` entrypoint builds it — over HTTP (production) or over the
   * in-memory showcase runtime (static demo) — and hands it to `StorefrontBoot`.
@@ -27,6 +32,6 @@ final case class StorefrontPorts(
     uploads: UploadTransport,
     blobLinks: BlobLinks,
     apiBaseUrl: Option[String] = None,
-    networkActivity: Option[Signal[Int]] = None,
-    demoOtpCode: OtpChallengeId => Option[OtpCode] < Async = _ => None
+    networkActivity: Option[NetworkActivity] = None,
+    demoOtpCode: OtpChallengeId => IO[Option[OtpCode]] = _ => IO.none
 )
