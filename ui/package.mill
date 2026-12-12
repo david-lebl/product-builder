@@ -128,12 +128,12 @@ object `package` extends Module {
     }
   }
 
-  /** HTTP adapters implementing `StorefrontFacade` / `BackofficeFacade` over `/api/v1`. */
+  /** HTTP adapters implementing `StorefrontFacade` / `BackofficeFacade` over the shared Tapir endpoints. */
   object `http-client` extends Module {
     private def dir = moduleDir
 
-    /** JVM transport: http4s Ember client (used by the E2E tests against the live server); unit tests of the upload
-      * transport.
+    /** JVM transport: sttp4 over http4s Ember client (used by the E2E tests against the live server); unit tests of
+      * the upload transport.
       */
     object jvm extends BackendJvmModule {
       def baseDir = dir
@@ -143,11 +143,11 @@ object `package` extends Module {
         modules.backoffice.`01-i-http-api`.jvm,
         ports.jvm,
       )
-      def mvnDeps = backendCoreDeps ++ httpClientDeps
+      def mvnDeps = backendCoreDeps ++ httpClientDeps ++ tapirClientDeps ++ sttpClient4JvmDeps
       object test extends CoreTests
     }
 
-    /** Browser transport: `window.fetch` (JSON) and `XMLHttpRequest` (binary uploads with progress). */
+    /** Browser transport: sttp4 `FetchCatsBackend` (Tapir endpoints) and `XMLHttpRequest` (binary uploads with progress). */
     object js extends BackendJsModule {
       def baseDir = dir
       def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-js")
@@ -156,7 +156,7 @@ object `package` extends Module {
         modules.backoffice.`01-i-http-api`.js,
         ports.js,
       )
-      def mvnDeps = super.mvnDeps() ++ scalaJsDomDeps
+      def mvnDeps = super.mvnDeps() ++ scalaJsDomDeps ++ tapirClientDeps ++ sttpClient4JsDeps
     }
   }
 }

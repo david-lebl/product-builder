@@ -16,7 +16,7 @@ import mpbuilder.backoffice.*
 import mpbuilder.catalog.*
 import mpbuilder.catalog.sample.SampleCatalog
 import mpbuilder.customers.CompanyLookupError
-import mpbuilder.httpclient.{HttpBackofficeFacade, HttpClients, HttpStorefrontFacade, HttpTransport}
+import mpbuilder.httpclient.{HttpBackend, HttpBackofficeFacade, HttpClients, HttpStorefrontFacade}
 import mpbuilder.identity.*
 import mpbuilder.identity.demo.SampleIdentity
 import mpbuilder.ordering.*
@@ -115,8 +115,8 @@ class PlatformE2ESpec extends CESpec:
       .map { server =>
         val base = s"http://127.0.0.1:${server.address.getPort}"
         Clients(
-          new HttpStorefrontFacade(HttpTransport.default, base),
-          new HttpBackofficeFacade(HttpTransport.default, base),
+          new HttpStorefrontFacade(HttpBackend.default, base),
+          new HttpBackofficeFacade(HttpBackend.default, base),
           HttpClients.storefrontUploads(base, FileSlicer.inMemory),
           HttpClients.backofficeUploads(base, FileSlicer.inMemory),
           HttpClients.blobLinks(base),

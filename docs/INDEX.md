@@ -107,6 +107,7 @@ Session-by-session work logs documenting what was done, decisions made, and issu
 
 | Document | Description |
 |----------|-------------|
+| [changelog/2026-12-12-shared-tapir-api.md](changelog/2026-12-12-shared-tapir-api.md) | Refactoring — cross-compiled Tapir endpoint definitions (`StorefrontEndpoints`, `BackofficeEndpoints`) shared between http4s server routes, OpenAPI docs, and `ui/http-client` (`tapir-sttp-client4`); platform-split `ApiSchemas` |
 | [changelog/2026-12-12-laminar-ui-on-cats-effect.md](changelog/2026-12-12-laminar-ui-on-cats-effect.md) | Refactoring — `laminar-ui` merged into `cats-backend` and its state workflows ported from Kyo to cats-effect `IO`: no Kyo left in the project, kit bridge on `IO` / `Resource`, UI tests on `CESpec` (Node + jsdom) |
 | [changelog/2026-12-10-stack-alternatives.md](changelog/2026-12-10-stack-alternatives.md) | Docs — `docs/backend-alternatives/` generalised into `docs/stack-alternatives/` (layers backend & UI); `kyo-ui` / `laminar-ui` alternatives with a comparison, Laminar ecosystem findings, Kyo UI findings #23–#28 |
 | [changelog/2026-12-10-backend-alternatives.md](changelog/2026-12-10-backend-alternatives.md) | Docs — backend alternatives (`kyo-backend`, `zio-backend`) documented with benchmarks, ZIO ecosystem findings, benchmark scripts |
