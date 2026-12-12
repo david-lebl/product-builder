@@ -1,8 +1,9 @@
 package mpbuilder.ui.storefront
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
-import kyo.UI.*
+import com.raquo.laminar.api.L.{*, given}
+import zio.*
+import mpbuilder.ui.kit.reactive.*
+
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.Badges.*
@@ -18,23 +19,26 @@ object CartLineArtwork:
   def missing(line: CartLine): List[ComponentKey] =
     line.product.components.toList.filter(c => c.isPrinted && !line.artworkIds.contains(c.key)).map(_.key)
 
-  def render(state: StorefrontState, line: CartLine, onAddArtwork: Option[Unit < Async]): UI =
+  def render(state: StorefrontState, line: CartLine, onAddArtwork: Option[UIO[Unit]]): Node =
     val attached =
       if line.artworkIds.nonEmpty then
         reactiveBadge(
-          state.i18n.t("cfg-artwork-attached-badge", Dict("count" -> line.artworkIds.size.toString)),
+          state.i18n.t("cfg-artwork-attached-badge", Map("count" -> line.artworkIds.size.toString)),
           BadgeTone.Emerald
         )
-      else UI.empty
+      else emptyNode
     val gap =
-      if missing(line).isEmpty then UI.empty
+      if missing(line).isEmpty then emptyNode
       else
         onAddArtwork match
           case Some(open) =>
-            button
-              .cssClass("mp-btn mp-btn-secondary mp-btn-sm mp-cart-add-artwork")
-              .onClick(open)(Icons(Icons.Icon.Upload, 14), span(state.i18n.t("cart-add-artwork")))
+            button(
+              cls := "mp-btn mp-btn-secondary mp-btn-sm mp-cart-add-artwork",
+              onClick.run(open),
+              Icons(Icons.Icon.Upload, 14),
+              span(child.text <-- state.i18n.t("cart-add-artwork"))
+            )
           case None if line.artworkIds.isEmpty =>
             reactiveBadge(state.i18n.t("cfg-artwork-none-badge"), BadgeTone.Neutral)
           case None => reactiveBadge(state.i18n.t("cart-artwork-missing"), BadgeTone.Amber)
-    UI.fragment(attached, gap)
+    div(display.contents, attached, gap)

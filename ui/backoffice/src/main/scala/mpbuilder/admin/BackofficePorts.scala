@@ -1,9 +1,11 @@
 package mpbuilder.admin
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
+import com.raquo.laminar.api.L.Signal
+import zio.*
+import mpbuilder.ui.kit.reactive.*
+
 import mpbuilder.backoffice.BackofficeFacade
-import mpbuilder.ui.shared.files.{BlobLinks, UploadTransport}
+import mpbuilder.ui.files.{BlobLinks, UploadTransport}
 
 /** What a backoffice page runs against. The `apps/web` entrypoint builds it — over HTTP (production) or over the
   * in-memory showcase runtime (static demo) — and hands it to `BackofficeBoot`.

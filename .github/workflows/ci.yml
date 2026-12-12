@@ -53,6 +53,15 @@ jobs:
       # keyed on build.mill / .mill-version.
       - uses: coursier/cache-action@v9
 
+      # Node.js + jsdom for the Scala.js Laminar UI test suites (`ui.*.test`).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install JS test dependencies (jsdom)
+        run: npm ci
+
       # Module-graph layering rules (docs/analysis/module-layout-restructure.md §4): no compilation, fails fast.
       - name: Verify module dependency rules
         run: ./mill verifyDeps

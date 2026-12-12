@@ -1,6 +1,5 @@
 package mpbuilder.ui.kit.i18n
 
-import kyo.Locale
 import mpbuilder.ui.kit.theme.ThemeMode
 
 /** Built-in copy of the kit components (data table chrome, language / theme switches), one pack per locale.

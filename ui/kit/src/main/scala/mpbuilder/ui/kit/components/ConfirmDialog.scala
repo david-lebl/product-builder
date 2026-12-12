@@ -1,8 +1,9 @@
 package mpbuilder.ui.kit.components
 
-import kyo.*
-import kyo.UI.*
-import kyo.Style.*
+import com.raquo.laminar.api.L.{*, given}
+import zio.*
+import mpbuilder.ui.kit.reactive.*
+
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
@@ -22,105 +23,115 @@ object ConfirmDialog:
       reasonPlaceholder: Option[String] = None,
       reasonRequired: Boolean = false,
       reasonErrorText: String = "Please provide a reason",
-      onConfirm: Option[String] => Unit < Async
+      onConfirm: Option[String] => UIO[Unit]
   )
 
   /** Stateful dialog handle that can be opened from any action bar button. */
   final class Handle(
-      val config: SignalRef[Option[Config]],
-      val reason: SignalRef[String],
-      val error: SignalRef[Option[String]]
+      val config: VarRef[Option[Config]],
+      val reason: VarRef[String],
+      val error: VarRef[Option[String]]
   ):
-    def open(cfg: Config): Unit < Async =
+    def open(cfg: Config): UIO[Unit] =
       for
         _ <- reason.set("")
         _ <- error.set(None)
         _ <- config.set(Some(cfg))
       yield ()
 
-    def close: Unit < Async =
+    def close: UIO[Unit] =
       for
         _ <- config.set(None)
         _ <- reason.set("")
         _ <- error.set(None)
       yield ()
 
-    def render: UI =
-      config.render {
-        case None      => UI.empty: UI
-        case Some(cfg) =>
-          val confirmClass = cfg.tone match
-            case DialogTone.Danger  => "mp-btn mp-btn-danger"
-            case DialogTone.Amber   => "mp-btn mp-btn-secondary"
-            case DialogTone.Primary => "mp-btn mp-btn-primary"
+    def render: Node =
+      div(
+        display.contents,
+        child <-- config.map({
+          case None      => emptyNode: Node
+          case Some(cfg) =>
+            val confirmClass = cfg.tone match
+              case DialogTone.Danger  => "mp-btn mp-btn-danger"
+              case DialogTone.Amber   => "mp-btn mp-btn-secondary"
+              case DialogTone.Primary => "mp-btn mp-btn-primary"
 
-          val confirmStyle = cfg.tone match
-            case DialogTone.Amber =>
-              Style.bg(amberSoft).color(amberInk).border(1.px, amberBorder)
-            case _ => Style.empty
+            val confirmStyle = cfg.tone match
+              case DialogTone.Amber =>
+                Seq(backgroundColor := amberSoft, color := amberInk, border := s"1px solid ${amberBorder}")
+              case _ => Seq()
 
-          div.cssClass("mp-modal-backdrop")(
-            div.cssClass("mp-modal")(
-              div.style(rowBetween)(
-                h3(cfg.title).style(Style.margin(0.px).fontSize(18.px).fontWeight(FontWeight.w800).color(ink)),
-                button
-                  .cssClass("mp-icon-btn mp-icon-btn-sm")
-                  .aria("label", "Close")
-                  .onClick(close)(Icons(Icons.Icon.Close, 16))
-              ),
-              p(cfg.message).style(Style.margin(0.px).fontSize(14.px).color(inkSecondary).lineHeight(1.5)),
-              cfg.reasonLabel match
-                case Some(lbl) =>
-                  div.style(stackXs)(
-                    label(lbl).style(labelStyle),
-                    textarea
-                      .cssClass("mp-input")
-                      .style(Style.minHeight(84.px))
-                      .value(reason)
-                      .placeholder(cfg.reasonPlaceholder.getOrElse(""))
-                      .onInput(v =>
-                        reason
-                          .set(v)
-                          .andThen(
-                            error.get.flatMap(e => if e.isDefined then error.set(None) else Kyo.unit)
-                          )
-                      ),
-                    error.render {
-                      case Some(e) =>
-                        span(e).style(Style.fontSize(12.px).fontWeight(FontWeight.w600).color(roseInk))
-                      case None => UI.empty: UI
-                    }
+            div(
+              cls := "mp-modal-backdrop",
+              div(
+                cls := "mp-modal",
+                div(
+                  rowBetween,
+                  h3(margin := "0", fontSize := "18px", fontWeight := "800", color := ink, cfg.title),
+                  button(
+                    cls        := "mp-icon-btn mp-icon-btn-sm",
+                    aria.label := "Close",
+                    onClick.run(close),
+                    Icons(Icons.Icon.Close, 16)
                   )
-                case None => UI.empty,
-              div.style(Style.row.justify(Justification.end).gap(10.px).padding(8.px, 0.px, 0.px, 0.px))(
-                button.cssClass("mp-btn mp-btn-secondary").onClick(close)(cfg.cancelLabel),
-                button
-                  .cssClass(confirmClass)
-                  .style(confirmStyle)
-                  .onClick {
-                    for
-                      raw <- reason.get
-                      trimmed = raw.trim
-                      _ <-
-                        if cfg.reasonLabel.isDefined && cfg.reasonRequired && trimmed.isEmpty then
-                          error.set(Some(cfg.reasonErrorText))
-                        else
-                          val arg = Option.when(trimmed.nonEmpty)(trimmed)
-                          for
-                            _ <- close
-                            _ <- cfg.onConfirm(arg)
-                          yield ()
-                    yield ()
-                  }(cfg.confirmLabel)
+                ),
+                p(margin := "0", fontSize := "14px", color := inkSecondary, lineHeight := "1.5", cfg.message),
+                cfg.reasonLabel match
+                  case Some(lbl) =>
+                    div(
+                      stackXs,
+                      label(labelStyle, lbl),
+                      textArea(
+                        cls       := "mp-input",
+                        minHeight := "84px",
+                        value <-- reason.signal,
+                        placeholder := cfg.reasonPlaceholder.getOrElse(""),
+                        onInput.mapToValue.runWith(v =>
+                          reason
+                            .set(v) *> error.get.flatMap(e => if e.isDefined then error.set(None) else ZIO.unit)
+                        )
+                      ),
+                      child <-- error.map({
+                        case Some(e) =>
+                          span(fontSize := "12px", fontWeight := "600", color := roseInk, e)
+                        case None => emptyNode: Node
+                      })
+                    )
+                  case None => emptyNode,
+                div(
+                  flexDirection.row,
+                  justifyContent := "flex-end",
+                  gap            := "10px",
+                  padding        := "8px 0 0 0",
+                  button(cls := "mp-btn mp-btn-secondary", onClick.run(close), cfg.cancelLabel),
+                  button(
+                    cls := confirmClass,
+                    confirmStyle,
+                    onClick.run({
+                      for
+                        raw <- reason.get
+                        trimmed = raw.trim
+                        _ <-
+                          if cfg.reasonLabel.isDefined && cfg.reasonRequired && trimmed.isEmpty then
+                            error.set(Some(cfg.reasonErrorText))
+                          else
+                            val arg = Option.when(trimmed.nonEmpty)(trimmed)
+                            for
+                              _ <- close
+                              _ <- cfg.onConfirm(arg)
+                            yield ()
+                      yield ()
+                    }),
+                    cfg.confirmLabel
+                  )
+                )
               )
             )
-          )
-      }
+        })
+      )
 
   object Handle:
-    def make: Handle < Sync =
-      for
-        c <- Signal.initRef[Option[Config]](None)
-        r <- Signal.initRef("")
-        e <- Signal.initRef[Option[String]](None)
-      yield new Handle(c, r, e)
+    def apply(): Handle = new Handle(VarRef(None), VarRef(""), VarRef(None))
+
+    def make: UIO[Handle] = ZIO.succeed(apply())

@@ -1,7 +1,10 @@
 package mpbuilder.admin
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
+import zio.*
+import mpbuilder.testkit.ZSpec
+import mpbuilder.ui.testkit.Dom
+import mpbuilder.ui.kit.reactive.*
+
 import mpbuilder.admin.i18n.AdminTranslations
 import mpbuilder.admin.pricing.{AgreementDraft, AgreementJson}
 import mpbuilder.admin.pricing.AgreementDraft.{DiscountRow, FixedRateRow, RateKind, TargetKind}
@@ -13,12 +16,8 @@ import mpbuilder.sample.SampleShowcaseRuntime
 import mpbuilder.shared.*
 import zio.NonEmptyChunk
 import mpbuilder.ui.kit.i18n.AppI18n
-import kyo.test.*
 
-class AgreementEditorSpec extends Test[Any]:
-
-  private def renderHtml(ui: UI, i18n: AppI18n[Language]): String < Async =
-    I18n.let(i18n.handle)(UI.runRender(ui).take(1).run.map(_.headMaybe.getOrElse("")))
+object AgreementEditorSpec extends ZSpec:
 
   "B2B agreement editor" - {
     "every sample agreement round-trips through the form draft" in {
@@ -92,17 +91,17 @@ class AgreementEditorSpec extends Test[Any]:
     }
 
     "editor renders form and JSON modes in EN & CS and saves a re-targeted agreement" in {
-      ZIOs.get(SampleShowcaseRuntime.make()).map { rt =>
+      SampleShowcaseRuntime.make().map { rt =>
         val client = rt.backoffice
         for
           i18n    <- AdminTranslations.init(Language.En)
           bo      <- BackofficeState.init(client, i18n, AdminRoute.Pricing)(TestFiles.staff(client), TestFiles.links)
-          _       <- I18n.let(i18n.handle)(bo.login("admin@printshop.cz", "staff1234"))
+          _       <- bo.login("admin@printshop.cz", "staff1234")
           catalog <- bo.catalog.get
           custs   <- bo.customers.get
           agrs    <- bo.agreements.get
           original = agrs.find(_.customVolumeCurves.isDefined).get
-          session <- AgreementEditorView.Session.make(AgreementDraft.from(original))
+          session <- ZIO.succeed(AgreementEditorView.Session.of(AgreementDraft.from(original)))
           ui = AgreementEditorView.render(
             bo,
             session,
@@ -112,9 +111,9 @@ class AgreementEditorSpec extends Test[Any]:
             Some(original),
             None,
             Language.En,
-            () => Kyo.unit
+            () => ZIO.unit
           )
-          formEn <- renderHtml(ui, i18n)
+          formEn <- Dom.renderHtml(ui)
           uiCs = AgreementEditorView.render(
             bo,
             session,
@@ -124,12 +123,12 @@ class AgreementEditorSpec extends Test[Any]:
             Some(original),
             None,
             Language.Cs,
-            () => Kyo.unit
+            () => ZIO.unit
           )
-          formCs <- renderHtml(uiCs, i18n)
+          formCs <- Dom.renderHtml(uiCs)
           _      <- session.json.set(AgreementJson.encode(original))
           _      <- session.mode.set(AgreementEditorView.Mode.Json)
-          jsonEn <- renderHtml(ui, i18n)
+          jsonEn <- Dom.renderHtml(ui)
           // Re-target to the GBP currency through the form and save: the old agreement is replaced
           _        <- session.mode.set(AgreementEditorView.Mode.Form)
           _        <- session.draft.updateAndGet(_.copy(currency = Currency.GBP, globalDiscount = "22"))

@@ -1,7 +1,10 @@
 package mpbuilder.editor
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
+import com.raquo.laminar.api.L.render
+import zio.*
+import mpbuilder.ui.kit.components.FocusKeeper
+import mpbuilder.ui.kit.reactive.*
+
 import mpbuilder.artwork.{PartNumber, UploadParts, UploadPurpose, UploadTarget}
 import mpbuilder.design.*
 import mpbuilder.editor.browser.{BrowserEditor, IndexedDbStores}
@@ -14,7 +17,6 @@ import mpbuilder.storefront.{ShopperSession, StorefrontError, StorefrontFacade}
 import mpbuilder.ui.kit.theme.KitTheme
 import mpbuilder.ui.shared.theme.SharedTheme
 import org.scalajs.dom
-import scala.concurrent.ExecutionContext.Implicits.global
 import scala.scalajs.js
 import scala.scalajs.js.typedarray.{ArrayBuffer, Int8Array, byteArray2Int8Array}
 
@@ -25,9 +27,7 @@ import scala.scalajs.js.typedarray.{ArrayBuffer, Int8Array, byteArray2Int8Array}
   * private content-addressed storage, and cross-device designs load photos via authenticated asset fetch.
   * Otherwise (static GitHub Pages demo), everything persists locally in browser IndexedDB.
   */
-object EditorMain extends KyoApp:
-
-  import kyo.AllowUnsafe.embrace.danger
+object EditorMain:
 
   private val SessionStorageKey = "mpbuilder.session"
 
@@ -44,8 +44,8 @@ object EditorMain extends KyoApp:
     try Option(dom.window.localStorage.getItem(SessionStorageKey)).flatMap(SessionToken(_).toOption)
     catch case _: Throwable => None
 
-  private def persistSessionToken(token: SessionToken): Unit < Sync =
-    Sync.defer {
+  private def persistSessionToken(token: SessionToken): UIO[Unit] =
+    ZIO.succeed {
       try dom.window.localStorage.setItem(SessionStorageKey, token.value)
       catch case _: Throwable => ()
     }
@@ -65,6 +65,11 @@ object EditorMain extends KyoApp:
           case None    => EditorLaunch()
       case _ => EditorLaunch()
 
+  private def injectCss(css: String): Unit =
+    val style = dom.document.createElement("style")
+    style.textContent = css
+    val _ = dom.document.head.appendChild(style)
+
   private def installPage(themeOverride: Option[String]): Unit =
     val theme = themeOverride.getOrElse(
       try Option(dom.window.localStorage.getItem(KitTheme.ThemeStorageKey)).getOrElse("system")
@@ -76,16 +81,13 @@ object EditorMain extends KyoApp:
     val _ = dom.document.head.appendChild(style)
     BrowserEditor.installStyles()
     BrowserEditor.install()
+    FocusKeeper.install()
 
-  private def guardBoot(boot: Unit < (Async & Scope)): Unit < (Async & Scope) =
-    Abort.run[Throwable](boot).map {
-      case Result.Success(_) => Kyo.unit
-      case Result.Failure(e) => reportBootFailure(e)
-      case Result.Panic(e)   => reportBootFailure(e)
-    }
+  private def guardBoot(boot: ZIO[Scope, Throwable, Unit]): URIO[Scope, Unit] =
+    boot.catchAllCause(cause => if cause.isInterruptedOnly then ZIO.unit else reportBootFailure(cause.squash))
 
-  private def reportBootFailure(error: Throwable): Unit < Sync =
-    Sync.defer {
+  private def reportBootFailure(error: Throwable): UIO[Unit] =
+    ZIO.succeed {
       dom.console.error("Design Studio failed to start:", error.toString)
       try
         val hook = dom.window.asInstanceOf[js.Dynamic].selectDynamic("__mpBootFailed")
@@ -101,20 +103,16 @@ object EditorMain extends KyoApp:
       assets: AssetResolver
   )
 
-  private def bootBackend(baseUrl: String): Option[BackendSyncBundle] < Async =
-    val client                                 = HttpClients.storefront(baseUrl)
-    val resolveSession: ShopperSession < Async =
+  private def bootBackend(baseUrl: String): UIO[Option[BackendSyncBundle]] =
+    val client                              = HttpClients.storefront(baseUrl)
+    val fresh: UIO[ShopperSession]          = client.startSession.tap(s => persistSessionToken(s.token))
+    val resolveSession: UIO[ShopperSession] =
       savedSessionToken match
-        case Some(tok) =>
-          Abort.run[StorefrontError](ZIOs.get(client.currentSession(tok))).map {
-            case Result.Success(s) => s
-            case _                 => ZIOs.get(client.startSession).map(s => persistSessionToken(s.token).as(s))
-          }
-        case None =>
-          ZIOs.get(client.startSession).map(s => persistSessionToken(s.token).as(s))
+        case Some(tok) => client.currentSession(tok).orElse(fresh)
+        case None      => fresh
 
-    Abort.run[Throwable](Abort.catching[Throwable](resolveSession)).map {
-      case Result.Success(shopperSess) =>
+    resolveSession.exit.map {
+      case Exit.Success(shopperSess) =>
         val tok     = shopperSess.token
         val shopper = shopperSess.session.shopper.getOrElse(Shopper.Guest(GuestId.unsafe(BrowserEditor.deviceId)))
         val sync    = makeDesignSync(client, tok)
@@ -129,107 +127,98 @@ object EditorMain extends KyoApp:
     case other                             => DesignError.StorageUnavailable(other.message)
 
   private def makeDesignSync(client: StorefrontFacade, token: SessionToken): DesignSync = new DesignSync:
-    override def push(design: LocalDesign): Either[DesignProject, DesignProject] < (Async & Abort[DesignError]) =
+    override def push(design: LocalDesign): IO[DesignError, Either[DesignProject, DesignProject]] =
       val p = design.project
       design.syncedRevision match
         case None =>
-          Abort.run[StorefrontError](ZIOs.get(client.createDesign(token, p.id, p.name, p.document))).map {
-            case Result.Success(created)                                                     => Right(created)
-            case Result.Failure(StorefrontError.DesignFailure(_: DesignError.AlreadyExists)) =>
-              ZIOs.get(client.getDesign(token, p.id)).mapAbort(mapStorefrontDesignError).map(Left(_))
-            case Result.Failure(other) => Abort.fail(mapStorefrontDesignError(other))
-            case p: Result.Panic       => Abort.get(p)
+          client.createDesign(token, p.id, p.name, p.document).map(Right(_)).catchAll {
+            case StorefrontError.DesignFailure(_: DesignError.AlreadyExists) =>
+              client.getDesign(token, p.id).mapError(mapStorefrontDesignError).map(Left(_))
+            case other => ZIO.fail(mapStorefrontDesignError(other))
           }
         case Some(expectedRev) =>
-          Abort.run[StorefrontError](ZIOs.get(client.saveDesign(token, p.id, expectedRev, p.name, p.document))).map {
-            case Result.Success(saved)                                                          => Right(saved)
-            case Result.Failure(StorefrontError.DesignFailure(_: DesignError.RevisionConflict)) =>
-              ZIOs.get(client.getDesign(token, p.id)).mapAbort(mapStorefrontDesignError).map(Left(_))
-            case Result.Failure(StorefrontError.DesignFailure(_: DesignError.NotFound)) =>
-              ZIOs
-                .get(client.createDesign(token, p.id, p.name, p.document))
-                .mapAbort(mapStorefrontDesignError)
+          client.saveDesign(token, p.id, expectedRev, p.name, p.document).map(Right(_)).catchAll {
+            case StorefrontError.DesignFailure(_: DesignError.RevisionConflict) =>
+              client.getDesign(token, p.id).mapError(mapStorefrontDesignError).map(Left(_))
+            case StorefrontError.DesignFailure(_: DesignError.NotFound) =>
+              client
+                .createDesign(token, p.id, p.name, p.document)
+                .mapError(mapStorefrontDesignError)
                 .map(Right(_))
-            case Result.Failure(other) => Abort.fail(mapStorefrontDesignError(other))
-            case p: Result.Panic       => Abort.get(p)
+            case other => ZIO.fail(mapStorefrontDesignError(other))
           }
 
-    override def list: List[DesignSummary] < (Async & Abort[DesignError]) =
-      ZIOs.get(client.listMyDesigns(token)).mapAbort(mapStorefrontDesignError)
+    override def list: IO[DesignError, List[DesignSummary]] =
+      client.listMyDesigns(token).mapError(mapStorefrontDesignError)
 
-    override def pull(id: DesignId): DesignProject < (Async & Abort[DesignError]) =
-      ZIOs.get(client.getDesign(token, id)).mapAbort(mapStorefrontDesignError)
+    override def pull(id: DesignId): IO[DesignError, DesignProject] =
+      client.getDesign(token, id).mapError(mapStorefrontDesignError)
 
-    override def delete(id: DesignId): Unit < (Async & Abort[DesignError]) =
-      ZIOs.get(client.deleteDesign(token, id)).mapAbort(mapStorefrontDesignError)
+    override def delete(id: DesignId): IO[DesignError, Unit] =
+      client.deleteDesign(token, id).mapError(mapStorefrontDesignError)
 
   private def makeAssetUploader(client: StorefrontFacade, token: SessionToken): AssetUploader = new AssetUploader:
-    override def check(sha256s: List[Sha256Digest]): Map[Sha256Digest, DesignAssetRecord] < (Async & Abort[String]) =
-      ZIOs.get(client.checkDesignAssets(token, sha256s)).mapAbort(_.message)
+    override def check(sha256s: List[Sha256Digest]): IO[String, Map[Sha256Digest, DesignAssetRecord]] =
+      client.checkDesignAssets(token, sha256s).mapError(_.message)
 
-    override def upload(asset: ImageAsset): DesignAssetRecord < (Async & Abort[String]) =
+    override def upload(asset: ImageAsset): IO[String, DesignAssetRecord] =
       for
         blobOpt <- IndexedDbStores.getAssetBlob(asset.id)
-        blob    <- Abort.get(blobOpt.toRight(s"Local bytes for '${asset.fileName}' not found"))
+        blob    <- ZIO.fromEither(blobOpt.toRight(s"Local bytes for '${asset.fileName}' not found"))
         bytes   <- readBlobBytes(blob)
         size = ByteSize.fromBytes(bytes.length.toLong)
         name = NonEmptyString(asset.fileName).toOption.getOrElse(NonEmptyString.unsafe("photo.png"))
-        ticket <- ZIOs.get(client.beginUpload(token, UploadPurpose.DesignAsset, name, size)).mapAbort(_.message)
+        ticket <- client.beginUpload(token, UploadPurpose.DesignAsset, name, size).mapError(_.message)
         _      <- ticket.target match
           case UploadTarget.ThroughApi(partSize) =>
             val parts = UploadParts(size, partSize)
-            Kyo.foreachDiscard(parts.all) { part =>
+            ZIO.foreachDiscard(parts.all) { part =>
               val off   = parts.offsetOf(part).toInt
               val len   = parts.sizeOf(part).map(_.toBytes.toInt).getOrElse(0)
               val slice = java.util.Arrays.copyOfRange(bytes, off, off + len)
-              ZIOs
-                .get(client.receiveUpload(token, ticket.id, part, BlobStorage.streamOf(slice)))
-                .mapAbort(_.message)
+              client
+                .receiveUpload(token, ticket.id, part, BlobStorage.streamOf(slice))
+                .mapError(_.message)
                 .unit
             }
           case UploadTarget.Direct(_) =>
-            Abort.fail("Direct presigned asset upload not yet enabled in editor")
-        record <- ZIOs
-          .get(client.registerDesignAsset(token, ticket.id, asset.pixelWidth, asset.pixelHeight))
-          .mapAbort(_.message)
+            ZIO.fail("Direct presigned asset upload not yet enabled in editor")
+        record <- client
+          .registerDesignAsset(token, ticket.id, asset.pixelWidth, asset.pixelHeight)
+          .mapError(_.message)
       yield record
 
-  private def readBlobBytes(blob: dom.Blob): Array[Byte] < Async =
-    Async.fromFuture {
-      blob
-        .asInstanceOf[js.Dynamic]
-        .arrayBuffer()
-        .asInstanceOf[js.Promise[ArrayBuffer]]
-        .toFuture
-        .map(buf => new Int8Array(buf).toArray)
-    }
+  private def readBlobBytes(blob: dom.Blob): UIO[Array[Byte]] =
+    ZIO
+      .fromPromiseJS(blob.asInstanceOf[js.Dynamic].arrayBuffer().asInstanceOf[js.Promise[ArrayBuffer]])
+      .map(buf => new Int8Array(buf).toArray)
+      .orDie
 
   private def fetchRemoteAsset(client: StorefrontFacade, token: SessionToken)(
       asset: ImageAsset
-  ): Option[dom.Blob] < Async =
-    Abort.run[StorefrontError](ZIOs.get(client.openDesignAsset(token, asset.id))).map {
-      case Result.Success((rec, content)) =>
-        Abort.run[BlobError](ZIOs.get(BlobStorage.collect(content.body))).map {
-          case Result.Success(bytes) =>
-            val typed = byteArray2Int8Array(bytes)
-            val opts  = js.Dynamic.literal(`type` = rec.format.mimeType).asInstanceOf[dom.BlobPropertyBag]
-            Some(new dom.Blob(js.Array(typed.buffer), opts))
-          case _ => None
+  ): UIO[Option[dom.Blob]] =
+    client
+      .openDesignAsset(token, asset.id)
+      .flatMap((rec, content) =>
+        BlobStorage.collect(content.body).map { bytes =>
+          val typed = byteArray2Int8Array(bytes)
+          val opts  = js.Dynamic.literal(`type` = rec.format.mimeType).asInstanceOf[dom.BlobPropertyBag]
+          new dom.Blob(js.Array(typed.buffer), opts)
         }
-      case _ => None
-    }
+      )
+      .option
 
-  run {
-    guardBoot {
+  def main(args: Array[String]): Unit =
+    val boot = guardBoot {
       val embed = EmbedProtocol.parse(launchFromHash)
       val lang  = embed.language.getOrElse(detectLanguage)
       for
-        _       <- Sync.defer(installPage(embed.theme))
-        _       <- UI.runStylesheet(KitTheme.bodyStylesheet ++ KitTheme.stylesheet ++ SharedTheme.stylesheet)
+        _       <- ZIO.succeed(installPage(embed.theme))
+        _       <- ZIO.succeed(injectCss(KitTheme.bodyCss + "\n" + KitTheme.css + "\n" + SharedTheme.css))
         i18n    <- EditorTranslations.init(lang)
         backend <- configuredApiBaseUrl(embed.apiBaseUrl) match
           case Some(url) => bootBackend(url)
-          case None      => Kyo.lift(None)
+          case None      => ZIO.succeed(None)
         store = if IndexedDbStores.available then IndexedDbStores.designStore else null
         mem <- InMemoryDesignStore.make
         host = EditorHost(
@@ -240,25 +229,20 @@ object EditorMain extends KyoApp:
           previewRasterizer = BrowserEditor.previewRasterizer,
           sync = backend.map(_.sync),
           assetUploader = backend.map(_.uploader),
-          onClose = Option.when(embed.embedded)(() => Sync.defer(EmbedProtocol.postClose())),
-          onComplete = Option.when(embed.embedded)((r: EditorResult) => Sync.defer(EmbedProtocol.postComplete(r))),
+          onClose = Option.when(embed.embedded)(() => ZIO.succeed(EmbedProtocol.postClose())),
+          onComplete = Option.when(embed.embedded)((r: EditorResult) => ZIO.succeed(EmbedProtocol.postComplete(r))),
           completeLabelKey = "ve-complete-cart",
           customerId = embed.customerId,
           shopper = backend.map(_.shopper)
         )
-        _ <- I18n.let(i18n.handle) {
-          for
-            ctrl <- EditorController.init(i18n, host, embed.launch)
-            _    <- Sync.defer(
-              EditorBridge.attach(
-                ctrl,
-                eff => { val _ = Sync.Unsafe.evalOrThrow(Fiber.initUnscoped(I18n.let(i18n.handle)(eff))) }
-              )
-            )
-            _ <- UI.runMount(EditorApp.render(ctrl, embedded = true), "#app-root")
-            _ <- Async.never
-          yield ()
+        ctrl <- EditorController.init(i18n, host, embed.launch)
+        _    <- ZIO.succeed(EditorBridge.attach(ctrl, eff => UiRuntime.run(eff)))
+        _    <- ZIO.attempt {
+          val container = dom.document.querySelector("#app-root")
+          container.innerHTML = ""
+          val _ = render(container, EditorApp.render(ctrl, embedded = true))
         }
       yield ()
     }
-  }
+    // The page's loads live in this scope for as long as the page is open.
+    UiRuntime.run(ZIO.scoped(boot *> ZIO.never))

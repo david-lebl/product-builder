@@ -2,7 +2,6 @@ package mpbuilder.app
 package dev
 
 import zio.*
-import kyo.<
 import mpbuilder.testkit.ZSpec
 import mpbuilder.app.http.{ApiHttpServer, HttpConfig, Throttles}
 import mpbuilder.artwork.*
@@ -25,14 +24,7 @@ import mpbuilder.api.{BeginUploadRequest, BlobPaths}
 import mpbuilder.api.ApiKernelCodecs.given
 import mpbuilder.api.server.RateLimit
 import mpbuilder.json.JsonSupport
-import mpbuilder.ui.shared.files.{
-  BlobLinks,
-  BrowserPickedFile,
-  FileSlicer,
-  TransferProgress,
-  UploadIssue,
-  UploadTransport
-}
+import mpbuilder.ui.files.{BlobLinks, BrowserPickedFile, FileSlicer, TransferProgress, UploadIssue, UploadTransport}
 
 import java.net.URI
 import java.net.http.{HttpClient as JHttpClient, HttpRequest as JHttpRequest, HttpResponse as JHttpResponse}
@@ -114,14 +106,14 @@ object PlatformE2ESpec extends ZSpec:
       )
     }
 
-  /** Uploads `file` as an original through a (Kyo) [[UploadTransport]], the way the SPAs do. */
+  /** Uploads `file` as an original through an [[UploadTransport]], the way the SPAs do. */
   private def send(
       transport: UploadTransport,
       token: SessionToken,
       file: BrowserPickedFile,
-      onProgress: TransferProgress => Unit < kyo.Sync = _ => kyo.Kyo.unit
+      onProgress: TransferProgress => UIO[Unit] = _ => ZIO.unit
   ): IO[UploadIssue, UploadId] =
-    kyo.ZIOs.run(transport.upload(token, UploadPurpose.Original, file, onProgress))
+    transport.upload(token, UploadPurpose.Original, file, onProgress)
 
   private val partSize = ArtworkStoragePolicy.default.uploadPartSize.toBytes
 
@@ -157,7 +149,7 @@ object PlatformE2ESpec extends ZSpec:
         c.sfUploads,
         guest.token,
         BrowserPickedFile.inMemory("card front.pdf", bigPdf),
-        p => kyo.Sync.defer(progress.add(p)).unit
+        p => ZIO.succeed(progress.add(p)).unit
       )
       reported = scala.jdk.CollectionConverters.IteratorHasAsScala(progress.iterator).asScala.toList
       draft <- c.sf.uploadDraftArtwork(

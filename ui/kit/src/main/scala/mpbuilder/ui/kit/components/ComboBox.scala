@@ -1,8 +1,10 @@
 package mpbuilder.ui.kit.components
 
-import kyo.*
-import kyo.UI.*
-import kyo.Style.*
+import com.raquo.laminar.api.L.{*, given}
+import zio.*
+import mpbuilder.ui.kit.reactive.*
+import org.scalajs.dom
+
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
 /** Rich, searchable single-select combo box (Vaadin-style).
@@ -21,12 +23,12 @@ object ComboBox:
       key: K,
       label: String,
       group: Option[String] = None,
-      leading: Option[UI] = None,
-      meta: Option[UI] = None,
-      trailing: Option[UI] = None
+      leading: Option[Node] = None,
+      meta: Option[Node] = None,
+      trailing: Option[Node] = None
   )
 
-  /** Localized copy. Plain signals so `kyo-i18n` bundles can drive them reactively. */
+  /** Localized copy. Plain signals so Fluent bundles (`AppI18n.t`) can drive them reactively. */
   final case class Labels(
       searchPlaceholder: Signal[String],
       emptyTrigger: Signal[String],
@@ -38,23 +40,20 @@ object ComboBox:
 
   /** Per-instance open / query / active-index state (lives in the owning controller so it survives re-renders). */
   final class Handle(
-      val open: SignalRef[Boolean],
-      val query: SignalRef[String],
-      val active: SignalRef[Int]
+      val open: VarRef[Boolean],
+      val query: VarRef[String],
+      val active: VarRef[Int]
   ):
-    def openAt(index: Int): Unit < Async =
-      query.set("").andThen(active.set(index.max(0))).andThen(open.set(true))
+    def openAt(index: Int): UIO[Unit] =
+      (query.set("") *> active.set(index.max(0))) *> open.set(true)
 
-    def close: Unit < Async =
-      open.set(false).andThen(query.set(""))
+    def close: UIO[Unit] =
+      open.set(false) *> query.set("")
 
   object Handle:
-    def make: Handle < Sync =
-      for
-        open   <- Signal.initRef(false)
-        query  <- Signal.initRef("")
-        active <- Signal.initRef(0)
-      yield new Handle(open, query, active)
+    def apply(): Handle = new Handle(VarRef(false), VarRef(""), VarRef(0))
+
+    def make: UIO[Handle] = ZIO.succeed(apply())
 
   // ── Text folding & highlighting ────────────────────────────────────────────
 
@@ -107,11 +106,12 @@ object ComboBox:
       }
       out.result()
 
-  def highlight(text: String, terms: List[String]): UI =
-    UI.fragment(
+  def highlight(text: String, terms: List[String]): Node =
+    div(
+      display.contents,
       highlightSegments(text, terms).map { case (seg, hit) =>
-        if hit then span.cssClass("mp-combo-mark")(seg) else span(seg)
-      }*
+        if hit then span(cls := "mp-combo-mark", seg) else span(seg)
+      }
     )
 
   // ── Rendering ──────────────────────────────────────────────────────────────
@@ -125,85 +125,90 @@ object ComboBox:
       selected: Option[Item[K]],
       search: String => List[Item[K]],
       totalCount: Int,
-      onSelect: K => Any < Async,
+      onSelect: K => UIO[Unit],
       labels: Labels,
       highlightTerms: String => List[String] = q => q.trim.split("\\s+").toList.filter(_.nonEmpty),
       ariaLabel: String = "",
       idKey: String = "combo"
-  )(using CanEqual[K, K]): UI =
+  )(using CanEqual[K, K]): Node =
     val listboxId = s"mp-combo-list-$idKey"
 
     def selectedIndexIn(items: List[Item[K]]): Int =
       selected.map(s => items.indexWhere(_.key == s.key)).filter(_ >= 0).getOrElse(0)
 
-    def choose(key: K): Unit < Async =
-      handle.close.andThen(onSelect(key)).unit
+    def choose(key: K): UIO[Unit] =
+      (handle.close *> onSelect(key)).unit
 
-    def move(delta: Int): Unit < Async =
+    def move(delta: Int): UIO[Unit] =
       for
         q <- handle.query.get
         n = search(q).size
         cur <- handle.active.get
-        _   <- if n == 0 then Kyo.unit else handle.active.set(((cur + delta) % n + n) % n)
+        _   <- if n == 0 then ZIO.unit else handle.active.set(((cur + delta) % n + n) % n)
       yield ()
 
-    def chooseActive: Unit < Async =
+    def chooseActive: UIO[Unit] =
       for
         q   <- handle.query.get
         cur <- handle.active.get
         _   <- search(q).lift(cur) match
           case Some(it) => choose(it.key)
-          case None     => Kyo.unit
+          case None     => ZIO.unit
       yield ()
 
-    def onKey(ev: UI.KeyboardEvent): Unit < Async =
+    def onKey(ev: dom.KeyboardEvent): UIO[Unit] =
       ev.key match
-        case UI.Keyboard.ArrowDown => move(1)
-        case UI.Keyboard.ArrowUp   => move(-1)
-        case UI.Keyboard.PageDown  => move(5)
-        case UI.Keyboard.PageUp    => move(-5)
-        case UI.Keyboard.Enter     => chooseActive
-        case UI.Keyboard.Escape    => handle.close
-        case UI.Keyboard.Tab       => handle.close
-        case _                     => Kyo.unit
+        case "ArrowDown" => move(1)
+        case "ArrowUp"   => move(-1)
+        case "PageDown"  => move(5)
+        case "PageUp"    => move(-5)
+        case "Enter"     => ev.preventDefault(); chooseActive
+        case "Escape"    => handle.close
+        case "Tab"       => handle.close
+        case _           => ZIO.unit
 
-    def itemBody(item: Item[K], terms: List[String]): UI =
-      UI.fragment(
-        item.leading.map(l => div.cssClass("mp-combo-leading")(l)).getOrElse(UI.empty),
-        div.cssClass("mp-combo-text")(
-          div.cssClass("mp-combo-label")(highlight(item.label, terms)),
-          item.meta.map(m => div.cssClass("mp-combo-meta")(m)).getOrElse(UI.empty)
+    def itemBody(item: Item[K], terms: List[String]): Node =
+      div(
+        display.contents,
+        item.leading.map(l => div(cls := "mp-combo-leading", l)).getOrElse(emptyNode),
+        div(
+          cls := "mp-combo-text",
+          div(cls := "mp-combo-label", highlight(item.label, terms)),
+          item.meta.map(m => div(cls := "mp-combo-meta", m)).getOrElse(emptyNode)
         ),
-        item.trailing.map(t => div.cssClass("mp-combo-trailing")(t)).getOrElse(UI.empty)
+        item.trailing.map(t => div(cls := "mp-combo-trailing", t)).getOrElse(emptyNode)
       )
 
-    def trigger: UI =
-      button
-        .cssClass("mp-combo-trigger")
-        .aria("haspopup", "listbox")
-        .aria("expanded", "false")
-        .aria("label", ariaLabel)
-        .onKeyDown { ev =>
+    def trigger: Node =
+      button(
+        cls                   := "mp-combo-trigger",
+        attr("aria-haspopup") := "listbox",
+        aria.expanded         := false,
+        aria.label            := ariaLabel,
+        onKeyDown.runWith({ ev =>
           ev.key match
-            case UI.Keyboard.ArrowDown | UI.Keyboard.Enter => handle.openAt(selectedIndexIn(search("")))
-            case _                                         => Kyo.unit
-        }
-        .onClick(handle.openAt(selectedIndexIn(search(""))))(
-          selected match
-            case Some(it) => itemBody(it, Nil)
-            case None     => div.cssClass("mp-combo-text")(span.style(Style.color(inkMuted))(labels.emptyTrigger)),
-          span.cssClass("mp-combo-chevron")(Icons(Icons.Icon.ChevronDown, 16))
-        )
+            case "ArrowDown" | "Enter" => handle.openAt(selectedIndexIn(search("")))
+            case _                     => ZIO.unit
+        }),
+        onClick.run(handle.openAt(selectedIndexIn(search("")))),
+        selected match
+          case Some(it) => itemBody(it, Nil)
+          case None     => div(cls := "mp-combo-text", span(color := inkMuted, child.text <-- labels.emptyTrigger)),
+        span(cls := "mp-combo-chevron", Icons(Icons.Icon.ChevronDown, 16))
+      )
 
-    def results(query: String, active: Int): UI =
+    def results(query: String, active: Int): Node =
       val items = search(query)
       val terms = highlightTerms(query)
       if items.isEmpty then
-        div.cssClass("mp-combo-empty")(
-          span(labels.noResults),
-          button
-            .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-            .onClick(handle.query.set("").andThen(handle.active.set(0)))(labels.clearSearch)
+        div(
+          cls := "mp-combo-empty",
+          span(child.text <-- labels.noResults),
+          button(
+            cls := "mp-btn mp-btn-secondary mp-btn-sm",
+            onClick.run(handle.query.set("") *> handle.active.set(0)),
+            child.text <-- labels.clearSearch
+          )
         )
       else
         val indexed = items.zipWithIndex
@@ -214,78 +219,88 @@ object ComboBox:
               case (g, xs) :: rest if g == it.group => (g, entry :: xs) :: rest
               case _                                => (it.group, List(entry)) :: acc
           }
-        div
-          .cssClass("mp-combo-scroll")
-          .id(listboxId)
-          .role("listbox")(
-            groups.map { case (g, entries) =>
-              div
-                .role("group")
-                .aria("label", g.getOrElse(""))(
-                  g.map(lbl => div.cssClass("mp-combo-group")(lbl)).getOrElse(UI.empty),
-                  UI.fragment(
-                    entries.map { case (it, idx) =>
-                      val isSel    = selected.exists(_.key == it.key)
-                      val isActive = idx == active
-                      val cls      =
-                        List("mp-combo-option") ++
-                          Option.when(isActive)("mp-combo-option-active") ++
-                          Option.when(isSel)("mp-combo-option-selected")
-                      button
-                        .cssClass(cls.mkString(" "))
-                        .role("option")
-                        .aria("selected", isSel.toString)
-                        .tabIndex(-1)
-                        .onClick(choose(it.key))(
-                          itemBody(it, terms),
-                          span.cssClass("mp-combo-check")(if isSel then Icons(Icons.Icon.Check, 16) else UI.empty)
-                        )
-                    }*
-                  )
+        div(
+          cls    := "mp-combo-scroll",
+          idAttr := listboxId,
+          role   := "listbox",
+          groups.map { case (g, entries) =>
+            div(
+              role       := "group",
+              aria.label := g.getOrElse(""),
+              g.map(lbl => div(cls := "mp-combo-group", lbl)).getOrElse(emptyNode),
+              entries.map { case (it, idx) =>
+                val isSel    = selected.exists(_.key == it.key)
+                val isActive = idx == active
+                val classes  =
+                  List("mp-combo-option") ++
+                    Option.when(isActive)("mp-combo-option-active") ++
+                    Option.when(isSel)("mp-combo-option-selected")
+                button(
+                  cls           := classes.mkString(" "),
+                  role          := "option",
+                  aria.selected := isSel,
+                  tabIndex      := -1,
+                  onClick.run(choose(it.key)),
+                  itemBody(it, terms),
+                  span(cls := "mp-combo-check", if isSel then Icons(Icons.Icon.Check, 16) else emptyNode)
                 )
-            }*
-          )
+              }
+            )
+          }
+        )
       end if
     end results
 
-    handle.open.render { isOpen =>
-      div.cssClass("mp-combo")(
-        if !isOpen then trigger
-        else
-          UI.fragment(
-            div.cssClass("mp-action-menu-backdrop").onClick(handle.close)(),
-            div.cssClass("mp-combo-open")(
-              div.cssClass("mp-combo-search")(
-                span.style(Style.row.color(inkMuted).flexShrink(0.0))(Icons(Icons.Icon.Search, 16)),
-                labels.searchPlaceholder.render { ph =>
-                  input
-                    .cssClass("mp-combo-input")
-                    .role("combobox")
-                    .aria("expanded", "true")
-                    .aria("controls", listboxId)
-                    .aria("autocomplete", "list")
-                    .aria("label", ariaLabel)
-                    .value(handle.query)
-                    .placeholder(ph)
-                    .focusAuto(true)
-                    .onInput(_ => handle.active.set(0))
-                    .onKeyDown(onKey)
-                },
-                button
-                  .cssClass("mp-icon-btn mp-icon-btn-sm")
-                  .aria("label", "Close")
-                  .onClick(handle.close)(Icons(Icons.Icon.Close, 14))
-              ),
-              div.cssClass("mp-combo-panel")(
-                handle.query.combineLatest(handle.active).render { case (q, a) => results(q, a) },
-                div.cssClass("mp-combo-footer")(
-                  handle.query.render(q => span(labels.resultCount(search(q).size, totalCount))),
-                  span.cssClass("mp-hide-sm")(labels.keyboardHint)
+    div(
+      display.contents,
+      child <-- handle.open.map({ isOpen =>
+        div(
+          cls := "mp-combo",
+          if !isOpen then trigger
+          else
+            div(
+              display.contents,
+              div(cls := "mp-action-menu-backdrop", onClick.run(handle.close)),
+              div(
+                cls := "mp-combo-open",
+                div(
+                  cls := "mp-combo-search",
+                  span(flexDirection.row, color := inkMuted, flexShrink := 0.0, Icons(Icons.Icon.Search, 16)),
+                  input(
+                    cls               := "mp-combo-input",
+                    role              := "combobox",
+                    aria.expanded     := true,
+                    aria.controls     := listboxId,
+                    aria.autoComplete := "list",
+                    aria.label        := ariaLabel,
+                    value <-- handle.query.signal,
+                    placeholder <-- labels.searchPlaceholder,
+                    onMountCallback(ctx => ctx.thisNode.ref.focus()),
+                    onInput.mapToValue.runWith(q => handle.query.set(q) *> handle.active.set(0)),
+                    onKeyDown.runWith(onKey)
+                  ),
+                  button(
+                    cls        := "mp-icon-btn mp-icon-btn-sm",
+                    aria.label := "Close",
+                    onClick.run(handle.close),
+                    Icons(Icons.Icon.Close, 14)
+                  )
+                ),
+                div(
+                  cls := "mp-combo-panel",
+                  child <-- handle.query.combineLatest(handle.active).map({ case (q, a) => results(q, a) }),
+                  div(
+                    cls := "mp-combo-footer",
+                    child <-- handle.query.map(q =>
+                      span(child.text <-- labels.resultCount(search(q).size, totalCount))
+                    ),
+                    span(cls := "mp-hide-sm", child.text <-- labels.keyboardHint)
+                  )
                 )
               )
             )
-          )
-      )
-    }
+        )
+      })
+    )
   end render
 end ComboBox

@@ -1,7 +1,6 @@
 package mpbuilder.calculator
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
+import zio.*
 import mpbuilder.httpclient.{ApiBase, HttpClients}
 import mpbuilder.ui.calculator.CalculatorBoot
 import scala.scalajs.js
@@ -25,4 +24,4 @@ object CalculatorWidget:
   @JSExport
   def mount(selector: String, options: js.UndefOr[js.Dynamic] = js.undefined): Unit =
     val base = CalculatorBoot.stringOption(options, "apiBaseUrl").getOrElse(ApiBase.fromPage)
-    CalculatorBoot.mount(selector, options, Sync.defer(HttpClients.storefront(base)))
+    CalculatorBoot.mount(selector, options, ZIO.succeed(HttpClients.storefront(base)))

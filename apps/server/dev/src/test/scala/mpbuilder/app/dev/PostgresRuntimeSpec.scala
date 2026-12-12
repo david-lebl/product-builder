@@ -16,7 +16,7 @@ import mpbuilder.platform.blob.LocalFileBlobStorage
 import mpbuilder.platform.db.{Database, DbConfig}
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
-import mpbuilder.ui.shared.files.{BrowserPickedFile, FileSlicer, UploadTransport}
+import mpbuilder.ui.files.{BrowserPickedFile, FileSlicer, UploadTransport}
 import zio.*
 import mpbuilder.testkit.ZSpec
 
@@ -64,11 +64,9 @@ object PostgresRuntimeSpec extends ZSpec:
       cmd   = StorefrontTranslators.presetToConfigureCmd(ConfigurationId.unsafe("cfg-pg"), bcCat.id, bcCat.presets.head)
       quote  <- sf.configureAndQuote(cmd, Currency.CZK, ManufacturingSpeed.Standard, None, None, Language.En)
       guest  <- sf.startSession
-      upload <- kyo.ZIOs.run(
-        UploadTransport
-          .ofStorefront(sf, FileSlicer.inMemory)
-          .upload(guest.token, UploadPurpose.Original, BrowserPickedFile.inMemory("front.pdf", pdf), _ => kyo.Kyo.unit)
-      )
+      upload <- UploadTransport
+        .ofStorefront(sf, FileSlicer.inMemory)
+        .upload(guest.token, UploadPurpose.Original, BrowserPickedFile.inMemory("front.pdf", pdf), _ => ZIO.unit)
       draft <- sf.uploadDraftArtwork(
         guest.token,
         cmd.components.head.key,

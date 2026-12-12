@@ -74,7 +74,7 @@ How-to guides for developers working with the codebase.
 | [ui-design-system.md](ui-design-system.md) | UI design system — theme tokens, light/dark/system mode, icons, shared controls, responsive rules |
 | [running-the-platform.md](running-the-platform.md) | How to run the API server (dev `MemoryMain` / `DevPostgresMain`, prod `ProdMain`), env-var configuration, demo logins, pointing the SPAs/calculator at it, server options, and tests |
 | [staging-deployment.md](../deploy/staging/staging-deployment.md) | Staging deployment guide — Dockerfiles, Caddy reverse proxy, GHCR CI/CD (`develop` → staging, `main` → prod), and Docker Compose behind Cloudflare Tunnel & Access (GCP VM + On-Prem) |
-| [backend-persistence-and-http-api.md](backend-persistence-and-http-api.md) | PostgreSQL persistence (Magnum over JDBC + HikariCP, schema per context, migration runner, in-memory configuration caches), zio-http Endpoint API (OpenAPI & Swagger), prod/dev entrypoints, HTTP client wiring (`window.__API_BASE_URL__`), artwork `BlobStorage`, and ZIO coding conventions (+ the Kyo UI bridge) |
+| [backend-persistence-and-http-api.md](backend-persistence-and-http-api.md) | PostgreSQL persistence (Magnum over JDBC + HikariCP, schema per context, migration runner, in-memory configuration caches), zio-http Endpoint API (OpenAPI & Swagger), prod/dev entrypoints, HTTP client wiring (`window.__API_BASE_URL__`), artwork `BlobStorage`, and ZIO coding conventions |
 | [adding-new-product-guide.md](adding-new-product-guide.md) | Step-by-step guide for adding new products to the catalog |
 | [../CLAUDE.md](../CLAUDE.md) | AI assistant guidance — architecture, build commands, coding conventions |
 
@@ -98,6 +98,7 @@ Session-by-session work logs documenting what was done, decisions made, and issu
 
 | Document | Description |
 |----------|-------------|
+| [changelog/2026-12-12-ui-laminar-zio.md](changelog/2026-12-12-ui-laminar-zio.md) | Refactoring — UI rewritten from Kyo UI to Laminar 17.2.1 + ZIO 2 (Scala.js, jsdom ZIO Test specs, cross-compiled `ui/files`, pure-ZIO HTTP uploads); Kyo removed completely |
 | [changelog/2026-12-10-json-to-jsoniter.md](changelog/2026-12-10-json-to-jsoniter.md) | Refactoring — every JSON (wire, JSONB, browser) encoded by jsoniter-scala; zio-schema kept JVM-only to describe it for OpenAPI (contract + endpoint specs); catalog throughput 2× |
 | [changelog/2026-12-10-backend-to-zio.md](changelog/2026-12-10-backend-to-zio.md) | Refactoring — whole backend rewritten from Kyo to ZIO-native libraries (ZIO 2 + Prelude, zio-schema, Magnum + HikariCP, zio-http Endpoint API, ZIO Test + Testcontainers); Kyo UI kept, bridged through kyo-zio |
 | [changelog/2026-12-10-bff-api-split-dep-guard.md](changelog/2026-12-10-bff-api-split-dep-guard.md) | Refactoring — BFF contracts split into `01-c-api` (facade trait + models) and `01-c-core` (`*FacadeLive`), consumers see only the contract; `./mill verifyDeps` module-graph guard in CI |

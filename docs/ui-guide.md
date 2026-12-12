@@ -103,7 +103,7 @@ mill 'domain.jvm.test.testOnly *PriceCalculatorSpec'
 ### Tips for Faster Iteration
 
 - Use `mill domain.jvm.test` instead of running all tests when you only changed domain code — it skips Scala.js compilation and is significantly faster.
-- Compile the UI libraries with `./mill __.compile`; JVM render tests live in `ui.{kit,storefront,calculator,backoffice,studio}.jvm.test` and `ui.e2e.test`.
+- Compile the UI libraries with `./mill __.compile`; Scala.js jsdom render tests live in `ui.{kit,storefront,calculator,backoffice,studio}.test` and `ui.e2e.test`.
 
 ## Using the UI
 
@@ -213,7 +213,7 @@ When working with this codebase through an MCP server (e.g., GitHub Copilot Codi
 - **Domain model is in `modules/domain/`** — Cross-compiled for JVM and JS. All domain logic is pure (no IO effects).
 - **UI is in `apps/web/demo/`** — Scala.js only. Uses Laminar for reactive rendering.
 - **Visual editor model is in `CalendarModel.scala`** — Contains all types: `VisualProductType`, `ProductFormat`, `CanvasElement` ADT, `CalendarTemplate`, `CalendarPage`, `CalendarState`.
-- **UI tests** — Run the JVM render tests of the library you changed (`./mill ui.storefront.jvm.test`, …) and `./mill ui.e2e.test`.
+- **UI tests** — Run the Scala.js jsdom tests of the library you changed (`./mill ui.storefront.test`, …) and `./mill ui.e2e.test` (requires `npm ci` at the repo root for `jsdom`).
 
 ### Common Gotchas
 

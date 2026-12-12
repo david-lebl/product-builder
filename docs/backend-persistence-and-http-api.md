@@ -2,13 +2,12 @@
 
 > Phases 3, 4 and 5.1 of [docs_roadmap/platform_roadmap.md](../docs_roadmap/platform_roadmap.md):
 > PostgreSQL persistence (**Magnum** over JDBC + HikariCP), the HTTP API (**zio-http** Endpoint API) with frontend
-> network wiring, and the `BlobStorage` port for artwork files. The whole backend runs on **ZIO 2**; the Kyo UI calls
-> the ZIO facades through kyo-zio — see [§8 ZIO conventions](#8-zio-conventions).
+> network wiring, and the `BlobStorage` port for artwork files. The whole platform (backend **and** Laminar UI) runs on **ZIO 2** — see [§8 ZIO conventions](#8-zio-conventions).
 
 ## 1. Two modes, two sets of bundles, zero UI changes
 
 ```
-              Kyo UI (ui/storefront · ui/backoffice · ui/calculator)
+              Laminar + ZIO UI (ui/storefront · ui/backoffice · ui/calculator)
                          │  StorefrontFacade / BackofficeFacade
           ┌──────────────┴───────────────┐
  Static demo (GitHub Pages)        Production (Docker image)
@@ -35,12 +34,7 @@
 Each mode is its own Scala.js bundle (one `apps/web` module per app × mode), so a production bundle cannot link the
 in-memory runtime and the demo cannot link the HTTP client.
 
-The facades return ZIO effects (`IO[E, A]`); the Kyo UI calls them directly through kyo-zio (`ZIOs.get(facade.call(…))`
-turns one into `A < (Async & Abort[E])`), so the storefront UI uses `StorefrontFacade` and the
-backoffice UI uses `BackofficeFacade` directly (the static demo additionally hands `StorefrontState.init` its OTP
-inbox lookup). The HTTP clients **implement the same facade
-traits**, so the JVM test-suite drives the real server through the very same client code the browser
-uses (only the raw transport differs).
+The facades return ZIO effects (`IO[E, A]`); the Laminar + ZIO UI calls them directly (no bridge layer), so the storefront UI uses `StorefrontFacade` and the backoffice UI uses `BackofficeFacade` directly (the static demo additionally hands `StorefrontState.init` its OTP inbox lookup). The HTTP clients **implement the same facade traits**, so the JVM test-suite drives the real server through the very same client code the browser uses (only the raw transport differs).
 
 ## 2. Module map
 
@@ -220,13 +214,13 @@ server instead (CI, or a Docker VM that cannot forward published ports).
   options / preview / submit call.
 * **Browser transport.** The SPAs use a tiny `window.fetch` transport (bridged into ZIO with `ZIO.fromFuture`) (`ui/http-client/src/main/scala-js`); request building, error decoding
   and JSON are shared (`ApiCaller`).
-* **Upload client.** `HttpUploadTransport` (the `UploadTransport` of `ui/shared`) announces the file, then
+* **Upload client.** `HttpUploadTransport` (implementing `UploadTransport` from `ui/files`) announces the file, then
   follows the `UploadInstruction` generically: `parts` → each part sliced with the host's `FileSlicer` and `PUT`
   to `url + n` (root-relative URLs resolved against the API base) until `complete`; `single` → the whole file in one
   request with the given method / URL / headers. The bearer token is sent only to API URLs, never to another host
   (presigned store URLs). Bytes go through the `BinaryUpload` port: in the browser `XMLHttpRequest`
   (`xhr.upload.onprogress` → `TransferProgress` = completed parts + current part's sent bytes; interrupting the
-  uploading fiber interrupts the request's Kyo promise, whose hook calls `xhr.abort()`), on the JVM zio-http's
+  uploading fiber cancels the `ZIO.asyncInterrupt` effect and calls `xhr.abort()`), on the JVM zio-http's
   `Client` (progress once per request). A request that fails in transit is re-sent once (the server accepts the previous
   part again); error envelopes map to `UploadIssue` (`UploadIssue.fromStorefront` / `UploadIssue.fromBackoffice`),
   anything else to `UploadIssue.Failed`. The HTTP facades' own `beginUpload` / `receiveUpload` map the instruction
@@ -352,8 +346,8 @@ HOCON) can come later for the whole app. See
   `ZIO[…, ZIO[` in the output, and delete the file.
 * **Defects vs. failures.** `.either` / `.catchAll` only see typed failures; code that must also survive defects
   (background loops, notification delivery, PDF rendering) uses `.exit`, `catchAllCause` or `foldCauseZIO`.
-* **The UI stays on Kyo.** `ui/*` and `apps/web/*` call facades through kyo-zio (`ZIOs.get`) and run Kyo code
-  from ZIO with `ZIOs.run` (e.g. the Kyo `UploadTransport` in server E2E specs).
+* **The UI also runs on ZIO + Laminar.** `ui/*` and `apps/web/*` call ZIO facades and `UploadTransport` directly,
+  using `VarRef` (Airstream `Var` with ZIO `Ref` operations) and `UiRuntime` for event handlers and `Loaders`.
 * **Tests** extend `mpbuilder.testkit.ZSpec` (modules/testkit), a ZIO Test veneer keeping the
   `"group" - { "case" in { … } }` layout with a throwing `assert(…)` that shows the failing expression and both
   sides of `==`/`!=`. Specs are `object`s (ZIO Test discovers only objects) and run sequentially on the live clock;

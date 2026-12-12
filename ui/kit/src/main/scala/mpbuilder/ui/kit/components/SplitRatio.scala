@@ -1,13 +1,14 @@
 package mpbuilder.ui.kit.components
 
-import kyo.*
-import mpbuilder.ui.kit.components.SignalOps.*
+import com.raquo.laminar.api.L.Signal
+import zio.*
+import mpbuilder.ui.kit.reactive.*
 
 /** The master/detail split ratio of each [[DataTable]], keyed by its `tableId`: the width of the master (table) pane
   * in percent of the split surface, clamped to [[MinPct]]–[[MaxPct]].
   *
   * Page-lifetime state, so a ratio the user picks for one table (drag, keyboard or double-click reset) sticks when
-  * they select another row or come back to that table, without affecting the others. DOM-free: the browser glue
+  * they select another row or come back to that table, without affecting the others. The browser glue
   * restores saved ratios on boot via [[restore]] and installs a [[persistWith]] hook that writes every change to
   * `localStorage`.
   */
@@ -22,27 +23,25 @@ object SplitRatio:
 
   def clamp(pct: Int): Int = pct.max(MinPct).min(MaxPct)
 
-  private val ref: SignalRef[Map[String, Int]] =
-    import AllowUnsafe.embrace.danger
-    Signal.SignalRef.Unsafe.init(Map.empty[String, Int]).safe
+  private val ref: VarRef[Map[String, Int]] = VarRef(Map.empty[String, Int])
 
   @volatile private var persist: (String, Int) => Unit = (_, _) => ()
 
   /** Current master-pane width of table `key` in percent; emits only when that table's ratio changes. */
-  def current(key: String)(using Frame): Signal[Int] = ref.mapDistinct(_.getOrElse(key, DefaultPct))
+  def current(key: String): Signal[Int] = ref.mapDistinct(_.getOrElse(key, DefaultPct))
 
   /** Sets the ratio of table `key` (clamped) and hands it to the persistence hook. */
-  def set(key: String, pct: Int)(using Frame): Unit < Sync =
+  def set(key: String, pct: Int): UIO[Unit] =
     val v = clamp(pct)
-    ref.updateAndGet(_.updated(key, v)).andThen(Sync.defer(persist(key, v)))
+    ref.updateAndGet(_.updated(key, v)) *> ZIO.succeed(persist(key, v))
 
-  def adjust(key: String, deltaPct: Int)(using Frame): Unit < Sync =
-    ref.get.map(m => set(key, m.getOrElse(key, DefaultPct) + deltaPct))
+  def adjust(key: String, deltaPct: Int): UIO[Unit] =
+    ref.get.flatMap(m => set(key, m.getOrElse(key, DefaultPct) + deltaPct))
 
-  def reset(key: String)(using Frame): Unit < Sync = set(key, DefaultPct)
+  def reset(key: String): UIO[Unit] = set(key, DefaultPct)
 
   /** Boot-time restore of saved ratios; does not re-persist them. */
-  def restore(saved: Map[String, Int])(using Frame): Unit < Sync =
+  def restore(saved: Map[String, Int]): UIO[Unit] =
     ref.updateAndGet(_ ++ saved.view.mapValues(clamp)).unit
 
   /** Installs the persistence hook called with every ratio [[set]] afterwards. */

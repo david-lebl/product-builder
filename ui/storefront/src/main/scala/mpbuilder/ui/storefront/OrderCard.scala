@@ -1,9 +1,9 @@
 package mpbuilder.ui.storefront
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
-import kyo.UI.*
-import kyo.Style.*
+import com.raquo.laminar.api.L.{*, given}
+import zio.*
+import mpbuilder.ui.kit.reactive.*
+
 import mpbuilder.artwork.*
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
@@ -28,54 +28,90 @@ object OrderCard:
       access: OrderAccess,
       artworks: List[ArtworkSubmissionView],
       lang: Language
-  ): UI =
+  ): Node =
     val isCs       = lang == Language.Cs
     val statusTone = orderStatusTone(order.status)
 
-    div.style(Style.column.gap(12.px).padding(16.px).rounded(12.px).border(1.px, Palette.border).bg(surfaceAlt))(
-      // Top header row: Order number, Stage badge, Decoupled Payment badge, Total + Payment options button
-      div.style(rowBetween.flexWrap(FlexWrap.wrap))(
-        div.style(Style.row.align(Alignment.center).gap(8.px).flexWrap(FlexWrap.wrap))(
-          span(order.orderNumber.value).style(Style.fontWeight(FontWeight.w800).fontSize(15.px).color(ink)),
+    div(
+      flexDirection.column,
+      gap          := "12px",
+      padding      := "16px",
+      borderRadius := "12px",
+      border       := s"1px solid ${Palette.edge}",
+      backgroundColor := surfaceAlt, // Top header row: Order number, Stage badge, Decoupled Payment badge, Total + Payment options button
+      div(
+        rowBetween,
+        flexWrap := "wrap",
+        div(
+          flexDirection.row,
+          alignItems := "center",
+          gap        := "8px",
+          flexWrap   := "wrap",
+          span(fontWeight := "800", fontSize := "15px", color := ink, order.orderNumber.value),
           badge(orderStatusLabel(order.status, lang), statusTone),
           paymentStatusBadge(order.payment.status, lang),
           badge(paymentMethodLabel(order.payment.method, lang), BadgeTone.Neutral)
         ),
-        div.style(Style.row.align(Alignment.center).gap(10.px).flexWrap(FlexWrap.wrap))(
+        div(
+          flexDirection.row,
+          alignItems := "center",
+          gap        := "10px",
+          flexWrap   := "wrap",
           if !order.isPaid && !order.status.isTerminal then
-            button
-              .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-              .onClick(state.openPaymentInstructions(order, access))(state.i18n.t("account-view-payment"))
-          else UI.empty,
-          span(formatMoney(order.totals.grandTotalGross, order.totals.currency, lang))
-            .style(Style.fontWeight(FontWeight.w800).fontSize(17.px).color(ink))
+            button(
+              cls := "mp-btn mp-btn-secondary mp-btn-sm",
+              onClick.run(state.openPaymentInstructions(order, access)),
+              child.text <-- state.i18n.t("account-view-payment")
+            )
+          else emptyNode,
+          span(
+            fontWeight := "800",
+            fontSize   := "17px",
+            color      := ink,
+            formatMoney(order.totals.grandTotalGross, order.totals.currency, lang)
+          )
         )
       ),
 
-      div.style(rowBetween.flexWrap(FlexWrap.wrap))(
-        span(formatInstant(order.placedAt)).style(smallText),
+      div(
+        rowBetween,
+        flexWrap := "wrap",
+        span(smallText, formatInstant(order.placedAt)),
         span(
+          smallText,
+          fontWeight := "600",
           s"${if isCs then "Odhadovaný termín" else "Estimated target"}: ${formatInstant(order.calculatedDeadline)}"
-        ).style(smallText.fontWeight(FontWeight.w600))
+        )
       ),
 
       // 5-Step Visual Order Progress Bar
-      div.style(Style.padding(8.px, 12.px).rounded(10.px).bg(surface).border(1.px, Palette.border))(
+      div(
+        padding         := "8px 12px",
+        borderRadius    := "10px",
+        backgroundColor := surface,
+        border          := s"1px solid ${Palette.edge}",
         orderProgressStepper(order.status, lang)
       ),
 
       // Order Lines & Per-Line Print Artwork (upload/replace before acceptance or on changes requested)
-      div.style(Style.column.gap(10.px).padding(10.px, 0.px, 0.px, 0.px).borderTop(1.px, Palette.border))(
-        div.style(rowBetween.flexWrap(FlexWrap.wrap))(
-          span(state.i18n.t("account-artwork-title")).style(smallText.fontWeight(FontWeight.w800)),
+      div(
+        flexDirection.column,
+        gap       := "10px",
+        padding   := "10px 0 0 0",
+        borderTop := s"1px solid ${Palette.edge}",
+        div(
+          rowBetween,
+          flexWrap := "wrap",
+          span(smallText, fontWeight := "800", child.text <-- state.i18n.t("account-artwork-title")),
           if !order.status.allowsCustomerArtworkUpload then
             badge(
               s"🔒 ${if isCs then "Objednávka přijata — nahrávání uzamčeno" else "Order accepted — uploads locked"}",
               BadgeTone.Neutral
             )
-          else UI.empty
+          else emptyNode
         ),
-        div.style(stackSm)(
+        div(
+          stackSm,
           order.lines.toList.zipWithIndex.map { case (ln, lineIdx) =>
             val lineArts = artworks.filter { a =>
               a.owner match
@@ -86,21 +122,33 @@ object OrderCard:
             val printableComps = ln.product.components.toList.filter(_.printingMethodId.isDefined)
             val fallbackComps = if printableComps.nonEmpty then printableComps else ln.product.components.toList.take(1)
 
-            div.style(Style.column.gap(8.px).padding(12.px).rounded(10.px).bg(surface).border(1.px, Palette.border))(
-              div.style(rowBetween.flexWrap(FlexWrap.wrap))(
-                div.style(stackXs)(
+            div(
+              flexDirection.column,
+              gap             := "8px",
+              padding         := "12px",
+              borderRadius    := "10px",
+              backgroundColor := surface,
+              border          := s"1px solid ${Palette.edge}",
+              div(
+                rowBetween,
+                flexWrap := "wrap",
+                div(
+                  stackXs,
                   span(
+                    fontSize   := "13px",
+                    fontWeight := "700",
+                    color      := ink,
                     s"${ln.copies.value}× ${ln.product.categoryName(lang)} (${ln.runQuantity.value} pcs, ${speedLabel(ln.speed, lang)})"
-                  ).style(Style.fontSize(13.px).fontWeight(FontWeight.w700).color(ink)),
+                  ),
                   span(
+                    smallText,
                     ln.product.components.toList
                       .map(c => s"${c.materialName(lang)} · ${formatDimension(c.finishedSize)}")
                       .mkString(" / ")
-                  ).style(smallText),
-                  span(LineSpecFormat.lineSummary(ln.product, lang)).cssClass("mp-order-line-spec").style(smallText)
+                  ),
+                  span(cls := "mp-order-line-spec", smallText, LineSpecFormat.lineSummary(ln.product, lang))
                 ),
-                span(formatMoney(ln.lineGrossTotal, ln.price.currency, lang))
-                  .style(Style.fontWeight(FontWeight.w700).fontSize(14.px))
+                span(fontWeight := "700", fontSize := "14px", formatMoney(ln.lineGrossTotal, ln.price.currency, lang))
               ),
 
               // Customer's production instructions for this line (editable until the order is accepted)
@@ -113,7 +161,8 @@ object OrderCard:
               ),
 
               // Component artwork slots for this order line
-              div.style(stackSm)(
+              div(
+                stackSm,
                 fallbackComps.map { comp =>
                   val expectedTrim  = comp.finishedSize
                   val expectedPages = None
@@ -134,39 +183,63 @@ object OrderCard:
                           OrderArtworkSlot.Revision(access, art.id, expectedTrim, expectedPages)
                         )
 
-                      div.style(stackSm.padding(10.px).rounded(10.px).bg(surfaceAlt).border(1.px, Palette.border))(
-                        div.style(rowBetween.flexWrap(FlexWrap.wrap))(
-                          div.style(Style.row.align(Alignment.center).gap(10.px).minWidth(0.px).flexGrow(1.0))(
+                      div(
+                        stackSm,
+                        padding         := "10px",
+                        borderRadius    := "10px",
+                        backgroundColor := surfaceAlt,
+                        border          := s"1px solid ${Palette.edge}",
+                        div(
+                          rowBetween,
+                          flexWrap := "wrap",
+                          div(
+                            flexDirection.row,
+                            alignItems := "center",
+                            gap        := "10px",
+                            minWidth   := "0",
+                            flexGrow   := 1.0,
                             mpbuilder.ui.shared.components.ArtworkComponents.renderThumbnail(
                               rev,
                               state.blobLinks,
                               sizePx = 48,
                               onClick = Some(() => state.artworkPreview.open(art, contextTitle = ctxTitle))
                             ),
-                            div.style(stackXs.minWidth(0.px))(
-                              div.style(rowXs.flexWrap(FlexWrap.wrap))(
-                                span(s"${rev.file.fileName.value} (v${art.revisionCount})")
-                                  .style(Style.fontSize(13.px).fontWeight(FontWeight.w700).color(ink)),
+                            div(
+                              stackXs,
+                              minWidth := "0",
+                              div(
+                                rowXs,
+                                flexWrap := "wrap",
+                                span(
+                                  fontSize   := "13px",
+                                  fontWeight := "700",
+                                  color      := ink,
+                                  s"${rev.file.fileName.value} (v${art.revisionCount})"
+                                ),
                                 artworkStatusBadge(art.status, lang)
                               ),
-                              div.style(rowXs.flexWrap(FlexWrap.wrap))(
+                              div(
+                                rowXs,
+                                flexWrap := "wrap",
                                 span(
+                                  smallText,
                                   mpbuilder.ui.shared.components.ArtworkComponents
                                     .formatFileSize(rev.file.original.size)
-                                )
-                                  .style(smallText),
+                                ),
                                 badge(s"${rev.extractedSpecs.resolutionDpi} DPI", BadgeTone.Neutral),
                                 badge(rev.extractedSpecs.colorSpace.toString, BadgeTone.Brand),
-                                span(formatInstant(rev.uploadedAt)).style(smallText)
+                                span(smallText, formatInstant(rev.uploadedAt))
                               )
                             )
                           ),
-                          div.style(rowXs.flexWrap(FlexWrap.wrap))(
-                            button
-                              .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                              .onClick(state.artworkPreview.open(art, contextTitle = ctxTitle))(
-                                state.i18n.t("cfg-artwork-preview")
-                              ),
+                          div(
+                            rowXs,
+                            flexWrap := "wrap",
+                            button(
+                              cls := "mp-btn mp-btn-secondary mp-btn-sm",
+                              onClick.run(state.artworkPreview.open(art, contextTitle = ctxTitle)),
+                              child.text <-- state.i18n.t("cfg-artwork-preview")
+                            ),
                             mpbuilder.ui.shared.components.ArtworkComponents.downloadButton(rev, state.blobLinks, lang),
                             mpbuilder.ui.shared.components.ArtworkComponents.copyLinkButton(
                               rev,
@@ -176,29 +249,31 @@ object OrderCard:
                             ),
                             // Demo shortcut: re-upload a corrected press-ready sample file as the next revision.
                             if needsReupload then
-                              button
-                                .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-                                .onClick(
+                              button(
+                                cls := "mp-btn mp-btn-primary mp-btn-sm",
+                                onClick.run(
                                   replaceZone.pick(
                                     mpbuilder.ui.shared.components.ArtworkComponents
                                       .demoPrintReadyFile(comp.key, expectedTrim)
                                   )
-                                )(state.i18n.t("account-artwork-reupload"))
-                            else UI.empty
+                                ),
+                                child.text <-- state.i18n.t("account-artwork-reupload")
+                              )
+                            else emptyNode
                           )
                         ),
                         noteOpt match
                           case Some(msg) =>
-                            div.style(
-                              Style
-                                .padding(6.px, 10.px)
-                                .rounded(8.px)
-                                .bg(amberSoft)
-                                .color(amberInk)
-                                .border(1.px, amberBorder)
-                                .fontSize(12.px)
-                            )(s"⚠ $msg")
-                          case None => UI.empty,
+                            div(
+                              padding         := "6px 10px",
+                              borderRadius    := "8px",
+                              backgroundColor := amberSoft,
+                              color           := amberInk,
+                              border          := s"1px solid ${amberBorder}",
+                              fontSize        := "12px",
+                              s"⚠ $msg"
+                            )
+                          case None => emptyNode,
                         if canUploadOrReplace then
                           mpbuilder.ui.shared.components.ArtworkComponents.dropZone(
                             zoneId = s"acct-replace-${order.id.value}-$lineIdx-${comp.key.value}",
@@ -206,6 +281,7 @@ object OrderCard:
                             componentKey = comp.key,
                             lang = lang,
                             upload = replaceZone,
+                            i18n = state.i18n,
                             titleOpt = Some(
                               if isCs then s"Nahradit tisková data (${comp.key.value}) — přetáhněte soubor"
                               else s"Replace artwork (${comp.key.value}) — drag & drop or browse"
@@ -213,7 +289,7 @@ object OrderCard:
                             compact = true,
                             showDemoQuickAttach = true
                           )
-                        else UI.empty
+                        else emptyNode
                       )
 
                     case None =>
@@ -223,6 +299,7 @@ object OrderCard:
                           expectedTrim = expectedTrim,
                           componentKey = comp.key,
                           lang = lang,
+                          i18n = state.i18n,
                           upload = state.orderUploads.zone(
                             OrderArtworkSlot.Line(access, lineIdx, comp.key, expectedTrim, expectedPages)
                           ),
@@ -234,23 +311,22 @@ object OrderCard:
                           showDemoQuickAttach = true
                         )
                       else
-                        div.style(
-                          Style.row
-                            .align(Alignment.center)
-                            .gap(8.px)
-                            .padding(8.px, 10.px)
-                            .rounded(8.px)
-                            .bg(surfaceAlt)
-                            .border(1.px, Palette.border)
-                            .fontSize(12.px)
-                            .color(inkMuted)
-                        )(
-                          span(state.i18n.t("account-artwork-no-files"))
+                        div(
+                          flexDirection.row,
+                          alignItems      := "center",
+                          gap             := "8px",
+                          padding         := "8px 10px",
+                          borderRadius    := "8px",
+                          backgroundColor := surfaceAlt,
+                          border          := s"1px solid ${Palette.edge}",
+                          fontSize        := "12px",
+                          color           := inkMuted,
+                          span(child.text <-- state.i18n.t("account-artwork-no-files"))
                         )
-                }*
+                }
               )
             )
-          }*
+          }
         )
       )
     )
@@ -261,43 +337,67 @@ object OrderCard:
       order: OrderView,
       instr: PaymentInstructions,
       lang: Language
-  ): UI =
-    div.cssClass("mp-modal-backdrop")(
-      div.cssClass("mp-modal")(
-        div.style(rowBetween)(
-          div.style(stackXs)(
-            h3(state.i18n.t("account-payment-modal-title"))
-              .style(Style.margin(0.px).fontSize(18.px).fontWeight(FontWeight.w800).color(ink)),
+  ): Node =
+    div(
+      cls := "mp-modal-backdrop",
+      div(
+        cls := "mp-modal",
+        div(
+          rowBetween,
+          div(
+            stackXs,
+            h3(
+              margin     := "0",
+              fontSize   := "18px",
+              fontWeight := "800",
+              color      := ink,
+              child.text <-- state.i18n.t("account-payment-modal-title")
+            ),
             span(
+              mutedText,
               s"${order.orderNumber.value} · ${formatMoney(order.totals.grandTotalGross, order.totals.currency, lang)}"
-            ).style(mutedText)
+            )
           ),
-          button
-            .cssClass("mp-icon-btn mp-icon-btn-sm")
-            .aria("label", "Close")
-            .onClick(state.closePaymentInstructions)(Icons(Icons.Icon.Close, 16))
+          button(
+            cls        := "mp-icon-btn mp-icon-btn-sm",
+            aria.label := "Close",
+            onClick.run(state.closePaymentInstructions),
+            Icons(Icons.Icon.Close, 16)
+          )
         ),
         instr match
           case PaymentInstructions.BankTransferQR(iban, bicOpt, holder, vs, amount, cur, qrPayload) =>
-            div.style(stackMd)(
-              div.style(Style.row.flexWrap(FlexWrap.wrap).gap(16.px).align(Alignment.center))(
+            div(
+              stackMd,
+              div(
+                flexDirection.row,
+                flexWrap   := "wrap",
+                gap        := "16px",
+                alignItems := "center",
                 QrCodeVisual(qrPayload, 148),
-                div.style(stackXs.flexGrow(1.0))(
+                div(
+                  stackXs,
+                  flexGrow := 1.0,
                   profileField(if lang == Language.Cs then "IBAN" else "IBAN", iban.value),
-                  bicOpt.fold(UI.empty: UI)(b => profileField("BIC / SWIFT", b.value)),
+                  bicOpt.fold(emptyNode: Node)(b => profileField("BIC / SWIFT", b.value)),
                   profileField(if lang == Language.Cs then "Majitel účtu" else "Account Holder", holder.value),
                   profileField(if lang == Language.Cs then "Variabilní symbol" else "Variable Symbol", vs.value),
                   profileField(if lang == Language.Cs then "Částka" else "Amount Due", formatMoney(amount, cur, lang))
                 )
               ),
-              div.style(Style.padding(8.px, 10.px).rounded(8.px).bg(surfaceAlt).fontSize(11.px).color(inkSecondary))(
+              div(
+                padding         := "8px 10px",
+                borderRadius    := "8px",
+                backgroundColor := surfaceAlt,
+                fontSize        := "11px",
+                color           := inkSecondary,
                 qrPayload
               )
             )
           case PaymentInstructions.InvoiceScheduled(dueDays, ref) =>
             alertBanner(
               BadgeTone.Emerald,
-              span(state.i18n.t("confirm-invoice-title")),
+              span(child.text <-- state.i18n.t("confirm-invoice-title")),
               List(
                 if lang == Language.Cs then s"Faktura č. ${ref.value} se splatností $dueDays dní."
                 else s"Invoice ${ref.value} scheduled with $dueDays-day net terms."
@@ -306,13 +406,17 @@ object OrderCard:
           case PaymentInstructions.CardPending(_, message) =>
             alertBanner(
               BadgeTone.Brand,
-              span(state.i18n.t("confirm-card-title")),
+              span(child.text <-- state.i18n.t("confirm-card-title")),
               List(message)
             ),
-        div.style(Style.row.justify(Justification.end))(
-          button
-            .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-            .onClick(state.closePaymentInstructions)(state.i18n.t("account-close"))
+        div(
+          flexDirection.row,
+          justifyContent := "flex-end",
+          button(
+            cls := "mp-btn mp-btn-primary mp-btn-sm",
+            onClick.run(state.closePaymentInstructions),
+            child.text <-- state.i18n.t("account-close")
+          )
         )
       )
     )
@@ -320,8 +424,9 @@ object OrderCard:
   def formatAddress(a: Address): String =
     s"${a.street.value}, ${a.postalCode.value} ${a.city.value}, ${a.countryCode.value}"
 
-  def profileField(title: String, value: String): UI =
-    div.cssClass("mp-field")(
-      span(title).style(smallText.fontWeight(FontWeight.w700)),
-      span(value).style(Style.fontSize(14.px).fontWeight(FontWeight.w600).color(ink))
+  def profileField(title: String, value: String): Node =
+    div(
+      cls := "mp-field",
+      span(smallText, fontWeight := "700", title),
+      span(fontSize              := "14px", fontWeight := "600", color := ink, value)
     )

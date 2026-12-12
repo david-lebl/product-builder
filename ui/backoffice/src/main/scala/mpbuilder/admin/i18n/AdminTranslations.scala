@@ -1,7 +1,7 @@
 package mpbuilder.admin.i18n
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
+import zio.*
+import mpbuilder.ui.kit.i18n.Locale
 import mpbuilder.shared.Language
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.shared.i18n.Languages
@@ -11,10 +11,10 @@ import mpbuilder.ui.shared.i18n.Languages
   */
 object AdminTranslations:
 
-  def init(initial: Language): AppI18n[Language] < Sync =
+  def init(initial: Language): UIO[AppI18n[Language]] =
     Languages.init(initial, bundles)
 
-  lazy val bundles: Dict[Locale, String] = Dict(Languages.enLocale -> adminEnFtl, Languages.csLocale -> adminCsFtl)
+  lazy val bundles: Map[Locale, String] = Map(Languages.enLocale -> adminEnFtl, Languages.csLocale -> adminCsFtl)
 
   val adminEnFtl: String =
     """# Backoffice Shell & Navigation

@@ -7,6 +7,7 @@ This guide covers the local development runner [`scripts/dev.scala`](scripts/dev
 - **JDK 25** — provisioned automatically: `build.mill` pins `//| mill-jvm-version: temurin:25.0.1`, so `./mill` downloads and uses Temurin 25 regardless of the shell's `java` ([`.sdkmanrc`](.sdkmanrc) remains for IDEs/other tools)
 - **Mill 1.1.3** (via the bundled [`./mill`](mill) wrapper)
 - **Scala CLI** (`scala-cli`) — no `python3` or `curl` needed (uses the JDK's built-in HTTP server & client)
+- **Node.js + `npm ci`** — required to run the Scala.js Laminar UI test suites (`jsdom` from root `package.json`)
 - **Docker** (or Podman with Compose) — only required for PostgreSQL/Mailpit modes (`fullstack`, `backend-db`, `db *`, `--mailpit`) and DB test suites
 
 Make sure the script is executable (already set in git):
@@ -74,7 +75,7 @@ To build/link without starting the HTTP server:
 
 ### 2. Frontend + Backend (In-Memory, No Database)
 
-Starts the Kyo HTTP backend with `--storage=memory` on port `8080`, waits for `/healthz`, and serves the **production** bundles (`apps.web.storefront`, `apps.web.backoffice` at `/admin/`, `apps.web.calculator`, `apps.web.studio`) on port `3000`. The API lives on another origin here, so the script injects `window.__API_BASE_URL__ = "http://localhost:8080"` into `index.html` on the fly (deployed same-origin, the bundles default to the page origin). Add `--watch` to auto-relink UI changes while developing:
+Starts the ZIO HTTP backend with `--storage=memory` on port `8080`, waits for `/healthz`, and serves the **production** bundles (`apps.web.storefront`, `apps.web.backoffice` at `/admin/`, `apps.web.calculator`, `apps.web.studio`) on port `3000`. The API lives on another origin here, so the script injects `window.__API_BASE_URL__ = "http://localhost:8080"` into `index.html` on the fly (deployed same-origin, the bundles default to the page origin). Add `--watch` to auto-relink UI changes while developing:
 
 ```bash
 ./scripts/dev.scala frontend-api

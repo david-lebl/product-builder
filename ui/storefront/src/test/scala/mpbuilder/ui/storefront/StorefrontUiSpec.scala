@@ -1,7 +1,11 @@
 package mpbuilder.ui.storefront
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
+import com.raquo.laminar.api.L.{*, given}
+import zio.*
+import mpbuilder.testkit.ZSpec
+import mpbuilder.ui.testkit.Dom
+import mpbuilder.ui.kit.reactive.*
+
 import mpbuilder.catalog.*
 import mpbuilder.identity.*
 import mpbuilder.identity.memory.InMemoryOtpInbox
@@ -15,54 +19,44 @@ import mpbuilder.ui.shared.components.{CompanyLookup, PriceMatrixView}
 import mpbuilder.ui.configurator.*
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.storefront.i18n.StorefrontTranslations
-import kyo.test.*
 
-class StorefrontUiSpec extends Test[Any]:
+object StorefrontUiSpec extends ZSpec:
 
   /** Boots a fresh isolated in-memory SampleShowcaseRuntime for a single test and hands over its storefront. */
-  private def withRuntime[A](f: ShowcaseRuntime => A < (Abort[Any] & Async & Scope)): A < (Abort[Any] & Async & Scope) =
-    ZIOs.get(SampleShowcaseRuntime.make()).map(f)
+  private def withRuntime[A](f: ShowcaseRuntime => ZIO[Scope, Any, A]): ZIO[Scope, Any, A] =
+    SampleShowcaseRuntime.make().flatMap(f)
 
   /** Polls `ref` until it holds a non-empty map (for state a background load is still filling in). */
-  private def awaitNonEmpty[K, V](ref: SignalRef[Map[K, V]]): Map[K, V] < Async =
-    ref.get.map(m => if m.nonEmpty then m else Async.sleep(1.millis).andThen(awaitNonEmpty(ref)))
+  private def awaitNonEmpty[K, V](ref: VarRef[Map[K, V]]): UIO[Map[K, V]] =
+    ref.get.flatMap(m => if m.nonEmpty then ZIO.succeed(m) else ZIO.sleep(1.millis) *> awaitNonEmpty(ref))
 
   /** Picks `file` for the configurator's main component and waits for the background upload & claim. */
   private def uploadDraft(
       state: StorefrontState,
-      file: mpbuilder.ui.shared.files.BrowserPickedFile
-  ): Option[mpbuilder.artwork.ArtworkSubmissionView] < Async =
-    state
-      .draftArtworkZone(ComponentKey.Main)
-      .pick(file)
-      .andThen(state.settled)
-      .andThen(mainUploadState(state))
-      .map {
+      file: mpbuilder.ui.files.BrowserPickedFile
+  ): UIO[Option[mpbuilder.artwork.ArtworkSubmissionView]] =
+    (state.draftArtworkZone(ComponentKey.Main).pick(file) *> state.settled *> mainUploadState(state))
+      .flatMap {
         case mpbuilder.ui.shared.files.UploadState.Done =>
           state.configurator.draft.get.map(_.artworks.get(ComponentKey.Main))
-        case _ => Kyo.lift(Option.empty[mpbuilder.artwork.ArtworkSubmissionView])
+        case _ => ZIO.succeed(Option.empty[mpbuilder.artwork.ArtworkSubmissionView])
       }
 
-  private def mainUploadState(state: StorefrontState): mpbuilder.ui.shared.files.UploadState < Sync =
-    state.draftArtworkZone(ComponentKey.Main).state.current
+  private def mainUploadState(state: StorefrontState): UIO[mpbuilder.ui.shared.files.UploadState] =
+    Dom.current(state.draftArtworkZone(ComponentKey.Main).state)
 
   /** Polls the main component's upload state until `p` holds (a background upload is still running). */
   private def awaitState(state: StorefrontState)(
       p: mpbuilder.ui.shared.files.UploadState => Boolean
-  ): mpbuilder.ui.shared.files.UploadState < Async =
-    mainUploadState(state).map(s => if p(s) then Kyo.lift(s) else Async.sleep(1.millis).andThen(awaitState(state)(p)))
+  ): UIO[mpbuilder.ui.shared.files.UploadState] =
+    mainUploadState(state).flatMap(s => if p(s) then ZIO.succeed(s) else ZIO.sleep(1.millis) *> awaitState(state)(p))
 
-  private def withClient[A](f: StorefrontFacade => A < (Abort[Any] & Async & Scope)): A < (Abort[Any] & Async & Scope) =
+  private def withClient[A](f: StorefrontFacade => ZIO[Scope, Any, A]): ZIO[Scope, Any, A] =
     withRuntime(rt => f(rt.storefront))
 
-  private def renderHtml(ui: UI, i18n: AppI18n[Language]): String < Async =
-    I18n.let(i18n.handle) {
-      UI.runRender(ui).take(1).run.map(_.headMaybe.getOrElse(""))
-    }
-
-  "Kyo UI Storefront Spec" - {
+  "Laminar UI Storefront Spec" - {
     "Theme stylesheets emit responsive tablet (960px) and mobile (640px) media queries" in {
-      val storefrontCss = StorefrontTheme.pageStylesheet.render
+      val storefrontCss = StorefrontTheme.pageCss
       assert(storefrontCss.contains("@media (max-width: 960px)"))
       assert(storefrontCss.contains("@media (max-width: 640px)"))
       assert(storefrontCss.contains(".mp-split-layout"))
@@ -72,7 +66,7 @@ class StorefrontUiSpec extends Test[Any]:
     }
 
     "Tablet/phone breakpoint keeps generic split asides visible, hides docked asides, and pins the bottom dock & cart drawer footer" in {
-      val css = StorefrontTheme.pageStylesheet.render
+      val css = StorefrontTheme.pageCss
       // Every UI library contributes its own tablet block: check all of them together.
       val tablet = css
         .split("@media")
@@ -100,19 +94,15 @@ class StorefrontUiSpec extends Test[Any]:
     "Admin link is a plain href (`admin/` in production, `#/admin` in the demo) and the client-side note is demo-only" in {
       withClient { client =>
         for
-          appI18n <- StorefrontTranslations.init(Language.En)
-          state   <- I18n.let(appI18n.handle)(
-            StorefrontState.init(client, appI18n)(TestFiles.storefront(client), TestFiles.links)
-          )
-          prodUi   <- I18n.let(appI18n.handle)(StorefrontApp.render(state, adminHref = Some("admin/")))
-          prodHtml <- renderHtml(prodUi, appI18n)
-          demoUi   <- I18n.let(appI18n.handle)(
-            StorefrontApp.render(state, adminHref = Some("#/admin"), showDemoNote = true)
-          )
-          demoHtml <- renderHtml(demoUi, appI18n)
-          bareUi   <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
-          bareHtml <- renderHtml(bareUi, appI18n)
-          note     <- I18n.let(appI18n.handle)(appI18n.now("footer-static-note"))
+          appI18n  <- StorefrontTranslations.init(Language.En)
+          state    <- StorefrontState.init(client, appI18n)(TestFiles.storefront(client), TestFiles.links)
+          prodUi   <- ZIO.succeed(StorefrontApp.render(state, adminHref = Some("admin/")))
+          prodHtml <- Dom.renderHtml(prodUi)
+          demoUi   <- ZIO.succeed(StorefrontApp.render(state, adminHref = Some("#/admin"), showDemoNote = true))
+          demoHtml <- Dom.renderHtml(demoUi)
+          bareUi   <- ZIO.succeed(StorefrontApp.render(state))
+          bareHtml <- Dom.renderHtml(bareUi)
+          note     <- appI18n.now("footer-static-note")
         yield
           assert(note.startsWith("Running 100% client-side"))
           assert(prodHtml.contains("href=\"admin/\""))
@@ -128,27 +118,25 @@ class StorefrontUiSpec extends Test[Any]:
       withClient { client =>
         for
           appI18n <- StorefrontTranslations.init(Language.En)
-          state   <- I18n.let(appI18n.handle)(
-            StorefrontState.init(client, appI18n)(TestFiles.storefront(client), TestFiles.links)
-          )
+          state   <- StorefrontState.init(client, appI18n)(TestFiles.storefront(client), TestFiles.links)
           catalog <- state.catalogRef.get
           cat    = catalog.categories.values.find(c => c.enabled && c.presets.nonEmpty).get
           preset = cat.presets.head
-          _        <- I18n.let(appI18n.handle)(state.addPresetToCart(cat.id, preset.id))
-          drawerUi <- I18n.let(appI18n.handle)(CartDrawer.render(state))
-          cartHtml <- renderHtml(drawerUi, appI18n)
+          _        <- state.addPresetToCart(cat.id, preset.id)
+          drawerUi <- ZIO.succeed(CartDrawer.render(state))
+          cartHtml <- Dom.renderHtml(drawerUi)
           _        <- appI18n.setLanguage(Language.Cs)
-          cartCs   <- renderHtml(drawerUi, appI18n)
+          cartCs   <- Dom.renderHtml(drawerUi)
           _        <- appI18n.setLanguage(Language.En)
-          _        <- I18n.let(appI18n.handle)(state.startCartCheckout)
+          _        <- state.startCartCheckout
           sess     <- state.checkoutSession.get.map(_.get)
-          coHtml   <- renderHtml(CheckoutView.render(state, sess), appI18n)
+          coHtml   <- Dom.renderHtml(CheckoutView.render(state, sess))
           _        <- sess.toggleDock
-          coOpen   <- renderHtml(CheckoutView.render(state, sess), appI18n)
-          _        <- I18n.let(appI18n.handle)(sess.submitOrder(state))
-          coErr    <- renderHtml(CheckoutView.render(state, sess), appI18n)
+          coOpen   <- Dom.renderHtml(CheckoutView.render(state, sess))
+          _        <- sess.submitOrder(state)
+          coErr    <- Dom.renderHtml(CheckoutView.render(state, sess))
           _        <- appI18n.setLanguage(Language.Cs)
-          coCs     <- renderHtml(CheckoutView.render(state, sess), appI18n)
+          coCs     <- Dom.renderHtml(CheckoutView.render(state, sess))
         yield {
           // Cart drawer structure: pinned header, scrollable body, pinned footer with Checkout CTA
           assert(cartHtml.contains("mp-drawer-grabber"))
@@ -202,11 +190,11 @@ class StorefrontUiSpec extends Test[Any]:
       locally {
         for
           appI18n <- StorefrontTranslations.init(Language.En)
-          enTitle <- I18n.let(appI18n.handle)(appI18n.now("catalog-hero-title"))
-          enBrand <- I18n.let(appI18n.handle)(appI18n.now("brand-name"))
+          enTitle <- appI18n.now("catalog-hero-title")
+          enBrand <- appI18n.now("brand-name")
           _       <- appI18n.setLanguage(Language.Cs)
-          csTitle <- I18n.let(appI18n.handle)(appI18n.now("catalog-hero-title"))
-          csCart  <- I18n.let(appI18n.handle)(appI18n.now("nav-cart"))
+          csTitle <- appI18n.now("catalog-hero-title")
+          csCart  <- appI18n.now("nav-cart")
           lang    <- appI18n.currentLanguage
         yield {
           assert(enBrand == "PrintCraft Studio")
@@ -222,15 +210,17 @@ class StorefrontUiSpec extends Test[Any]:
     "StorefrontApp renders full catalog in EN and CS with all 15 sample showcase listings" in {
       withClient { client =>
         for
-          appI18n <- StorefrontTranslations.init(Language.En)
-          state   <- I18n.let(appI18n.handle)(
-            StorefrontState.init(client, appI18n)(TestFiles.storefront(client), TestFiles.links)
-          )
-          ui       <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
-          enHtml   <- renderHtml(ui, appI18n)
-          _        <- I18n.let(appI18n.handle)(state.setLanguage(Language.Cs))
-          csHtml   <- renderHtml(ui, appI18n)
+          appI18n  <- StorefrontTranslations.init(Language.En)
+          state    <- StorefrontState.init(client, appI18n)(TestFiles.storefront(client), TestFiles.links)
+          ui       <- ZIO.succeed(StorefrontApp.render(state))
+          enHtml   <- Dom.renderHtml(ui)
+          _        <- state.setLanguage(Language.Cs)
+          csHtml   <- Dom.renderHtml(ui)
           listings <- state.listingsRef.get
+          // The card's own buttons stop propagation: "Configure" opens the builder, not the card's product page.
+          page  <- Dom.mount(ui)
+          _     <- page.click("[data-mp-product-card] .mp-btn-primary")
+          route <- state.route.get
         yield {
           assert(listings.size == 15)
           assert(enHtml.contains("PrintCraft Studio"))
@@ -239,7 +229,7 @@ class StorefrontUiSpec extends Test[Any]:
           assert(enHtml.contains("mp-product-img"))
           // Whole product card is clickable; its inner buttons stop propagation (Details + Configure per card).
           assert(listings.forall(l => enHtml.contains(s"""data-mp-product-card="${l.categoryId.value}"""")))
-          assert("""data-kyo-stop="1"""".r.findAllIn(enHtml).size >= listings.size * 2)
+          assert(route.isInstanceOf[AppRoute.Builder], s"the card swallowed the button click: $route")
           assert(!enHtml.contains("‹") && !enHtml.contains("›"))
           assert(csHtml.contains("Vizitky"))
           assert(csHtml.contains("Košík"))
@@ -251,22 +241,20 @@ class StorefrontUiSpec extends Test[Any]:
     "ProductDetailView fetches live quotes for all presets in a category" in {
       withClient { client =>
         for
-          appI18n <- StorefrontTranslations.init(Language.En)
-          state   <- I18n.let(appI18n.handle)(
-            StorefrontState.init(client, appI18n)(TestFiles.storefront(client), TestFiles.links)
-          )
+          appI18n  <- StorefrontTranslations.init(Language.En)
+          state    <- StorefrontState.init(client, appI18n)(TestFiles.storefront(client), TestFiles.links)
           listings <- state.listingsRef.get
           catalog  <- state.catalogRef.get
           catId = listings.head.categoryId
           cat   = catalog.categories(catId)
-          _      <- I18n.let(appI18n.handle)(state.openProductDetail(catId))
+          _      <- state.openProductDetail(catId)
           _      <- state.settled
           quotes <- state.presetQuotes.get
-          ui     <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
-          html   <- renderHtml(ui, appI18n)
+          ui     <- ZIO.succeed(StorefrontApp.render(state))
+          html   <- Dom.renderHtml(ui)
           _      <- appI18n.setLanguage(Language.Cs)
-          uiCs   <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
-          htmlCs <- renderHtml(uiCs, appI18n)
+          uiCs   <- ZIO.succeed(StorefrontApp.render(state))
+          htmlCs <- Dom.renderHtml(uiCs)
         yield {
           assert(cat.presets.nonEmpty)
           // Custom configuration leads; presets are a secondary quick start with their own order actions.
@@ -291,10 +279,10 @@ class StorefrontUiSpec extends Test[Any]:
     "Navigation never waits for route loads, and a superseded product page's late quotes never overwrite the newer one" in {
       withClient { base =>
         for
-          gate     <- Latch.init(1)
+          gate     <- Promise.make[Nothing, Unit]
           appI18n  <- StorefrontTranslations.init(Language.En)
-          catalog  <- ZIOs.get(base.getCatalog)
-          listings <- ZIOs.get(base.listShowcaseListings)
+          catalog  <- base.getCatalog
+          listings <- base.listShowcaseListings
           withPresets = listings
             .map(_.categoryId)
             .distinct
@@ -311,24 +299,28 @@ class StorefrontUiSpec extends Test[Any]:
             .filter(ConfiguratorController.isPresetAvailable(_, catalog))
             .map(_.id)
             .toSet
-          state <- I18n.let(appI18n.handle)(
-            StorefrontState.init(GatedStorefrontFacade(base, slowId, gate), appI18n)(
-              TestFiles.storefront(base),
-              TestFiles.links
-            )
+          state <- StorefrontState.init(GatedStorefrontFacade(base, slowId, gate), appI18n)(
+            TestFiles.storefront(base),
+            TestFiles.links
           )
           // The slow product's quotes are held by the gate: navigating there must still return at once, and its
           // presets show as loading …
-          _        <- Async.timeout(2.seconds)(I18n.let(appI18n.handle)(state.openProductDetail(slowId)))
-          slowView <- Async.timeout(2.seconds)(awaitNonEmpty(state.presetQuotes))
+          _ <- (state
+            .openProductDetail(slowId))
+            .timeoutFail(new java.util.concurrent.TimeoutException("timed out"))(2.seconds)
+          slowView <- (awaitNonEmpty(state.presetQuotes)).timeoutFail(
+            new java.util.concurrent.TimeoutException("timed out")
+          )(2.seconds)
           // … and so must the next navigation, which supersedes the slow page's load.
-          _        <- Async.timeout(2.seconds)(I18n.let(appI18n.handle)(state.openProductDetail(fastId)))
-          _        <- Async.timeout(10.seconds)(state.settled)
+          _ <- (state
+            .openProductDetail(fastId))
+            .timeoutFail(new java.util.concurrent.TimeoutException("timed out"))(2.seconds)
+          _        <- (state.settled).timeoutFail(new java.util.concurrent.TimeoutException("timed out"))(10.seconds)
           route    <- state.route.get
           fastView <- state.presetQuotes.get
           matrices <- state.presetMatrices.get
           // Releasing the slow product's requests must not bring its quotes back.
-          _     <- gate.release
+          _     <- gate.succeed(())
           _     <- state.settled
           after <- state.presetQuotes.get
         yield
@@ -345,34 +337,32 @@ class StorefrontUiSpec extends Test[Any]:
     "ProductDetailView quick-start quantity re-prices the preset and flows into the cart" in {
       withClient { client =>
         for
-          appI18n <- StorefrontTranslations.init(Language.En)
-          state   <- I18n.let(appI18n.handle)(
-            StorefrontState.init(client, appI18n)(TestFiles.storefront(client), TestFiles.links)
-          )
+          appI18n  <- StorefrontTranslations.init(Language.En)
+          state    <- StorefrontState.init(client, appI18n)(TestFiles.storefront(client), TestFiles.links)
           listings <- state.listingsRef.get
           catalog  <- state.catalogRef.get
           catId  = listings.head.categoryId
           preset = catalog.categories(catId).presets.head
           newQty = Quantity.unsafe(preset.defaultSpecs.quantity.value * 4)
-          _      <- I18n.let(appI18n.handle)(state.openProductDetail(catId))
+          _      <- state.openProductDetail(catId)
           _      <- state.settled
           before <- state.presetQuotes.get
-          _      <- I18n.let(appI18n.handle)(state.setPresetQuantity(catId, preset.id, newQty))
+          _      <- state.setPresetQuantity(catId, preset.id, newQty)
           _      <- state.settled
           after  <- state.presetQuotes.get
-          ui     <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
-          html   <- renderHtml(ui, appI18n)
-          _      <- I18n.let(appI18n.handle)(state.addPresetToCart(catId, preset.id))
+          ui     <- ZIO.succeed(StorefrontApp.render(state))
+          html   <- Dom.renderHtml(ui)
+          _      <- state.addPresetToCart(catId, preset.id)
           cart   <- state.cart.get
           // A same-route hashchange echo must not wipe the loaded quotes/matrices or quick-start selection.
           matricesBefore <- state.presetMatrices.get
-          _              <- I18n.let(appI18n.handle)(state.navigate(AppRoute.ProductDetail(catId), syncHash = false))
+          _              <- state.navigate(AppRoute.ProductDetail(catId), syncHash = false)
           quotesEcho     <- state.presetQuotes.get
           matricesEcho   <- state.presetMatrices.get
           qtysEcho       <- state.presetQuantities.get
           // Leaving and re-entering the product page resets quick-start quantities.
-          _     <- I18n.let(appI18n.handle)(state.openCatalog)
-          _     <- I18n.let(appI18n.handle)(state.openProductDetail(catId))
+          _     <- state.openCatalog
+          _     <- state.openProductDetail(catId)
           reset <- state.presetQuantities.get
         yield
           def gross(m: Map[PresetId, QuoteStatus]) =
@@ -393,22 +383,18 @@ class StorefrontUiSpec extends Test[Any]:
       withClient { client =>
         for
           appI18n <- StorefrontTranslations.init(Language.En)
-          state   <- I18n.let(appI18n.handle)(
-            StorefrontState
-              .init(client, appI18n, initialRoute = AppRoute.Builder())(TestFiles.storefront(client), TestFiles.links)
-          )
+          state   <- StorefrontState
+            .init(client, appI18n, initialRoute = AppRoute.Builder())(TestFiles.storefront(client), TestFiles.links)
           _          <- state.settled
           guestQuote <- state.configurator.quoteStatus.get
-          auth       <- state.sessionToken.map(t =>
-            ZIOs.get(
-              client.loginWithPassword(t, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
-            )
+          auth       <- state.sessionToken.flatMap(t =>
+            client.loginWithPassword(t, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
           )
-          _        <- I18n.let(appI18n.handle)(state.completeAuth(auth))
+          _        <- state.completeAuth(auth)
           _        <- state.settled
           b2bQuote <- state.configurator.quoteStatus.get
-          ui       <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
-          html     <- renderHtml(ui, appI18n)
+          ui       <- ZIO.succeed(StorefrontApp.render(state))
+          html     <- Dom.renderHtml(ui)
         yield
           val guestReady = guestQuote match
             case QuoteStatus.Ready(r) => Some(r)
@@ -435,13 +421,11 @@ class StorefrontUiSpec extends Test[Any]:
       withRuntime { rt =>
         val client = rt.storefront
         for
-          challenge <- ZIOs.get(
-            client.requestCustomerOtp(LoginIdentifier.CompanyRegNo(NonEmptyString.unsafe("12345601")))
-          )
-          codeOpt <- ZIOs.get(rt.otpInbox.codeFor(challenge.challengeId))
-          code    <- Abort.get(codeOpt.toRight("Expected demo OTP code in static inbox"))
-          guest   <- ZIOs.get(client.startSession)
-          auth    <- ZIOs.get(client.verifyOtp(guest.token, challenge.challengeId, code))
+          challenge <- client.requestCustomerOtp(LoginIdentifier.CompanyRegNo(NonEmptyString.unsafe("12345601")))
+          codeOpt   <- rt.otpInbox.codeFor(challenge.challengeId)
+          code      <- ZIO.fromEither(codeOpt.toRight("Expected demo OTP code in static inbox"))
+          guest     <- client.startSession
+          auth      <- client.verifyOtp(guest.token, challenge.challengeId, code)
         yield {
           assert(auth.session.customer.isDefined)
           assert(auth.session.customer.flatMap(_.company).exists(_.legalName.value.contains("Print Shop Pro")))
@@ -453,35 +437,27 @@ class StorefrontUiSpec extends Test[Any]:
       withClient { client =>
         for
           appI18n <- StorefrontTranslations.init(Language.En)
-          first   <- I18n.let(appI18n.handle)(
-            StorefrontState
-              .init(client, appI18n, initialRoute = AppRoute.Builder())(TestFiles.storefront(client), TestFiles.links)
-          )
+          first   <- StorefrontState
+            .init(client, appI18n, initialRoute = AppRoute.Builder())(TestFiles.storefront(client), TestFiles.links)
           draft    <- first.configurator.draft.get
-          added    <- I18n.let(appI18n.handle)(first.addDraftToCart(draft))
+          added    <- first.addDraftToCart(draft)
           token    <- first.sessionToken
-          reloaded <- I18n.let(appI18n.handle)(
-            StorefrontState.init(client, appI18n, savedSession = Some(token))(
-              TestFiles.storefront(client),
-              TestFiles.links
-            )
+          reloaded <- StorefrontState.init(client, appI18n, savedSession = Some(token))(
+            TestFiles.storefront(client),
+            TestFiles.links
           )
           resumed <- reloaded.cart.get
-          stale   <- I18n.let(appI18n.handle)(
-            StorefrontState.init(client, appI18n, savedSession = Some(SessionToken.unsafe("expired")))(
-              TestFiles.storefront(client),
-              TestFiles.links
-            )
+          stale   <- StorefrontState.init(client, appI18n, savedSession = Some(SessionToken.unsafe("expired")))(
+            TestFiles.storefront(client),
+            TestFiles.links
           )
           fresh <- stale.cart.get
-          auth  <- reloaded.sessionToken.map(t =>
-            ZIOs.get(
-              client.loginWithPassword(t, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
-            )
+          auth  <- reloaded.sessionToken.flatMap(t =>
+            client.loginWithPassword(t, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
           )
-          _        <- I18n.let(appI18n.handle)(reloaded.completeAuth(auth))
+          _        <- reloaded.completeAuth(auth)
           signedIn <- reloaded.cart.get
-          _        <- I18n.let(appI18n.handle)(reloaded.signOut)
+          _        <- reloaded.signOut
           out      <- reloaded.cart.get
           outTok   <- reloaded.sessionToken
         yield {
@@ -498,27 +474,23 @@ class StorefrontUiSpec extends Test[Any]:
       withClient { client =>
         for
           appI18n <- StorefrontTranslations.init(Language.En)
-          guest   <- ZIOs.get(client.startSession)
-          auth    <- ZIOs.get(
-            client.loginWithPassword(
-              guest.token,
-              EmailAddress.unsafe("jan@printshoppro.cz"),
-              NonEmptyString.unsafe("demo1234")
-            )
+          guest   <- client.startSession
+          auth    <- client.loginWithPassword(
+            guest.token,
+            EmailAddress.unsafe("jan@printshoppro.cz"),
+            NonEmptyString.unsafe("demo1234")
           )
-          reloaded <- I18n.let(appI18n.handle)(
-            StorefrontState.init(
-              client,
-              appI18n,
-              initialRoute = AppRoute.Account,
-              savedSession = Some(auth.session.token)
-            )(TestFiles.storefront(client), TestFiles.links)
-          )
+          reloaded <- StorefrontState.init(
+            client,
+            appI18n,
+            initialRoute = AppRoute.Account,
+            savedSession = Some(auth.session.token)
+          )(TestFiles.storefront(client), TestFiles.links)
           _        <- reloaded.settled
           orders   <- reloaded.orders.get
           artworks <- reloaded.orderArtworks.get
-          ui       <- I18n.let(appI18n.handle)(StorefrontApp.render(reloaded))
-          html     <- renderHtml(ui, appI18n)
+          ui       <- ZIO.succeed(StorefrontApp.render(reloaded))
+          html     <- Dom.renderHtml(ui)
         yield {
           assert(orders.nonEmpty)
           assert(artworks.keySet == orders.map(_.id).toSet)
@@ -532,33 +504,29 @@ class StorefrontUiSpec extends Test[Any]:
       withClient { client =>
         for
           appI18n <- StorefrontTranslations.init(Language.En)
-          state   <- I18n.let(appI18n.handle)(
-            StorefrontState
-              .init(client, appI18n, initialRoute = AppRoute.Builder())(TestFiles.storefront(client), TestFiles.links)
+          state   <- StorefrontState
+            .init(client, appI18n, initialRoute = AppRoute.Builder())(TestFiles.storefront(client), TestFiles.links)
+          auth <- state.sessionToken.flatMap(t =>
+            client.loginWithPassword(t, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
           )
-          auth <- state.sessionToken.map(t =>
-            ZIOs.get(
-              client.loginWithPassword(t, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
-            )
-          )
-          _        <- I18n.let(appI18n.handle)(state.completeAuth(auth))
+          _        <- state.completeAuth(auth)
           draft    <- state.configurator.draft.get
-          _        <- I18n.let(appI18n.handle)(state.addDraftToCart(draft))
+          _        <- state.addDraftToCart(draft)
           cart1    <- state.cart.get
-          _        <- I18n.let(appI18n.handle)(state.applyCartPromo("SAVE10"))
+          _        <- state.applyCartPromo("SAVE10")
           cart2    <- state.cart.get
-          _        <- I18n.let(appI18n.handle)(state.startCartCheckout)
+          _        <- state.startCartCheckout
           sessOpt  <- state.checkoutSession.get
-          sess     <- Abort.get(sessOpt.toRight("Expected initialized CheckoutSession"))
+          sess     <- ZIO.fromEither(sessOpt.toRight("Expected initialized CheckoutSession"))
           _        <- sess.selectedPay.set(PaymentMethod.BankTransferQR)
-          _        <- I18n.let(appI18n.handle)(sess.submitOrder(state))
+          _        <- sess.submitOrder(state)
           confOpt  <- sess.confirmationRef.get
-          ui       <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
-          confHtml <- renderHtml(ui, appI18n)
-          _        <- I18n.let(appI18n.handle)(state.openAccount)
+          ui       <- ZIO.succeed(StorefrontApp.render(state))
+          confHtml <- Dom.renderHtml(ui)
+          _        <- state.openAccount
           _        <- state.settled
           orders   <- state.orders.get
-          acctHtml <- renderHtml(ui, appI18n)
+          acctHtml <- Dom.renderHtml(ui)
         yield
           val hasQrInstructions = confOpt.exists { c =>
             c.paymentInstructions match
@@ -585,28 +553,24 @@ class StorefrontUiSpec extends Test[Any]:
       withClient { client =>
         for
           appI18n <- StorefrontTranslations.init(Language.En)
-          state   <- I18n.let(appI18n.handle)(
-            StorefrontState
-              .init(client, appI18n, initialRoute = AppRoute.Builder())(TestFiles.storefront(client), TestFiles.links)
-          )
+          state   <- StorefrontState
+            .init(client, appI18n, initialRoute = AppRoute.Builder())(TestFiles.storefront(client), TestFiles.links)
           draft       <- state.configurator.draft.get
-          _           <- I18n.let(appI18n.handle)(state.addDraftToCart(draft))
-          _           <- I18n.let(appI18n.handle)(state.startCartCheckout)
+          _           <- state.addDraftToCart(draft)
+          _           <- state.startCartCheckout
           sessOpt     <- state.checkoutSession.get
-          sess        <- Abort.get(sessOpt.toRight("Expected initialized CheckoutSession"))
+          sess        <- ZIO.fromEither(sessOpt.toRight("Expected initialized CheckoutSession"))
           nameBefore  <- sess.fullNameRef.get
           emailBefore <- sess.emailRef.get
-          ui          <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
-          guestHtml   <- renderHtml(ui, appI18n)
+          ui          <- ZIO.succeed(StorefrontApp.render(state))
+          guestHtml   <- Dom.renderHtml(ui)
           _           <- appI18n.setLanguage(Language.Cs)
-          guestCsHtml <- renderHtml(ui, appI18n)
+          guestCsHtml <- Dom.renderHtml(ui)
           _           <- appI18n.setLanguage(Language.En)
-          auth        <- state.sessionToken.map(t =>
-            ZIOs.get(
-              client.loginWithPassword(t, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
-            )
+          auth        <- state.sessionToken.flatMap(t =>
+            client.loginWithPassword(t, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
           )
-          _          <- I18n.let(appI18n.handle)(state.completeAuth(auth))
+          _          <- state.completeAuth(auth)
           _          <- state.settled
           sameSess   <- state.checkoutSession.get
           name       <- sess.fullNameRef.get
@@ -614,7 +578,7 @@ class StorefrontUiSpec extends Test[Any]:
           ico        <- sess.icoRef.get
           street     <- sess.billStreetRef.get
           city       <- sess.billCityRef.get
-          authedHtml <- renderHtml(ui, appI18n)
+          authedHtml <- Dom.renderHtml(ui)
         yield
           assert(nameBefore.isEmpty && emailBefore.isEmpty)
           assert(guestHtml.contains("Already have an account?"))
@@ -635,21 +599,19 @@ class StorefrontUiSpec extends Test[Any]:
       withClient { client =>
         for
           appI18n <- StorefrontTranslations.init(Language.En)
-          state   <- I18n.let(appI18n.handle)(
-            StorefrontState
-              .init(client, appI18n, initialRoute = AppRoute.Builder())(TestFiles.storefront(client), TestFiles.links)
-          )
+          state   <- StorefrontState
+            .init(client, appI18n, initialRoute = AppRoute.Builder())(TestFiles.storefront(client), TestFiles.links)
           draft      <- state.configurator.draft.get
-          _          <- I18n.let(appI18n.handle)(state.addDraftToCart(draft))
-          _          <- I18n.let(appI18n.handle)(state.startCartCheckout)
+          _          <- state.addDraftToCart(draft)
+          _          <- state.startCartCheckout
           sessOpt    <- state.checkoutSession.get
-          sess       <- Abort.get(sessOpt.toRight("Expected initialized CheckoutSession"))
-          ui         <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
-          personHtml <- renderHtml(ui, appI18n)
+          sess       <- ZIO.fromEither(sessOpt.toRight("Expected initialized CheckoutSession"))
+          ui         <- ZIO.succeed(StorefrontApp.render(state))
+          personHtml <- Dom.renderHtml(ui)
           _          <- sess.companyModeRef.set(true)
-          enHtml     <- renderHtml(ui, appI18n)
+          enHtml     <- Dom.renderHtml(ui)
           _          <- appI18n.setLanguage(Language.Cs)
-          csHtml     <- renderHtml(ui, appI18n)
+          csHtml     <- Dom.renderHtml(ui)
           _          <- appI18n.setLanguage(Language.En)
           // Typing a complete, valid IČO looks the company up by itself
           _         <- sess.companyLookup.input("2899112")
@@ -660,13 +622,13 @@ class StorefrontUiSpec extends Test[Any]:
           dic       <- sess.dicRef.get
           street    <- sess.billStreetRef.get
           city      <- sess.billCityRef.get
-          foundHtml <- renderHtml(ui, appI18n)
+          foundHtml <- Dom.renderHtml(ui)
           // A wrong check digit is reported immediately, and submit is blocked client-side
           _    <- sess.companyLookup.input("28991126")
           bad  <- sess.companyLookup.status.get
           _    <- sess.fullNameRef.set("Tereza Králová")
           _    <- sess.emailRef.set("tereza@ateliernova.cz")
-          _    <- I18n.let(appI18n.handle)(sess.submitOrder(state))
+          _    <- sess.submitOrder(state)
           err  <- sess.errorRef.get
           conf <- sess.confirmationRef.get
         yield
@@ -690,30 +652,28 @@ class StorefrontUiSpec extends Test[Any]:
       withClient { client =>
         for
           appI18n <- StorefrontTranslations.init(Language.En)
-          state   <- I18n.let(appI18n.handle)(
-            StorefrontState
-              .init(client, appI18n, initialRoute = AppRoute.Builder())(TestFiles.storefront(client), TestFiles.links)
-          )
+          state   <- StorefrontState
+            .init(client, appI18n, initialRoute = AppRoute.Builder())(TestFiles.storefront(client), TestFiles.links)
           draft   <- state.configurator.draft.get
-          _       <- I18n.let(appI18n.handle)(state.addDraftToCart(draft))
-          _       <- I18n.let(appI18n.handle)(state.startCartCheckout)
+          _       <- state.addDraftToCart(draft)
+          _       <- state.startCartCheckout
           sessOpt <- state.checkoutSession.get
-          sess    <- Abort.get(sessOpt.toRight("Expected initialized CheckoutSession"))
+          sess    <- ZIO.fromEither(sessOpt.toRight("Expected initialized CheckoutSession"))
           before  <- sess.previewRef.get
-          ui      <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
-          html    <- renderHtml(ui, appI18n)
+          ui      <- ZIO.succeed(StorefrontApp.render(state))
+          html    <- Dom.renderHtml(ui)
           _       <- sess.promoOverride.set("SAVE10")
-          _       <- I18n.let(appI18n.handle)(sess.applyPromo(state))
+          _       <- sess.applyPromo(state)
           after   <- sess.previewRef.get
           cart    <- state.cart.get
           // Re-entering checkout prefills the code already applied to the cart
-          _        <- I18n.let(appI18n.handle)(state.startCartCheckout)
+          _        <- state.startCartCheckout
           sess2Opt <- state.checkoutSession.get
-          sess2    <- Abort.get(sess2Opt.toRight("Expected CheckoutSession"))
+          sess2    <- ZIO.fromEither(sess2Opt.toRight("Expected CheckoutSession"))
           prefill  <- sess2.promoOverride.get
           // Clearing the field removes the promo from the cart
           _       <- sess2.promoOverride.set("")
-          _       <- I18n.let(appI18n.handle)(sess2.applyPromo(state))
+          _       <- sess2.applyPromo(state)
           cleared <- state.cart.get
           after2  <- sess2.previewRef.get
         yield
@@ -731,33 +691,29 @@ class StorefrontUiSpec extends Test[Any]:
       withClient { client =>
         for
           appI18n <- StorefrontTranslations.init(Language.En)
-          state   <- I18n.let(appI18n.handle)(
-            StorefrontState
-              .init(client, appI18n, initialRoute = AppRoute.Builder())(TestFiles.storefront(client), TestFiles.links)
+          state   <- StorefrontState
+            .init(client, appI18n, initialRoute = AppRoute.Builder())(TestFiles.storefront(client), TestFiles.links)
+          auth <- state.sessionToken.flatMap(t =>
+            client.loginWithPassword(t, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
           )
-          auth <- state.sessionToken.map(t =>
-            ZIOs.get(
-              client.loginWithPassword(t, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
-            )
-          )
-          _       <- I18n.let(appI18n.handle)(state.completeAuth(auth))
+          _       <- state.completeAuth(auth)
           draft   <- state.configurator.draft.get
-          _       <- I18n.let(appI18n.handle)(state.addDraftToCart(draft))
-          _       <- I18n.let(appI18n.handle)(state.startCartCheckout)
+          _       <- state.addDraftToCart(draft)
+          _       <- state.startCartCheckout
           sessOpt <- state.checkoutSession.get
-          sess    <- Abort.get(sessOpt.toRight("Expected initialized CheckoutSession"))
+          sess    <- ZIO.fromEither(sessOpt.toRight("Expected initialized CheckoutSession"))
           opts    <- sess.optionsRef.get
-          courier <- Abort.get(
+          courier <- ZIO.fromEither(
             opts.flatMap(_.deliveryOptions.find(o => o.available && !o.isPickup)).toRight("Expected a courier option")
           )
           _          <- sess.selectedDeliv.set(Some(courier))
           saved      <- sess.savedShipRef.get
           sameInit   <- sess.sameShipRef.get
           streetInit <- sess.shipStreetRef.get
-          ui         <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
-          enHtml     <- renderHtml(ui, appI18n)
+          ui         <- ZIO.succeed(StorefrontApp.render(state))
+          enHtml     <- Dom.renderHtml(ui)
           _          <- appI18n.setLanguage(Language.Cs)
-          csHtml     <- renderHtml(ui, appI18n)
+          csHtml     <- Dom.renderHtml(ui)
           _          <- appI18n.setLanguage(Language.En)
           // One click on the other saved address fills the shipping fields
           _        <- sess.selectSavedShipping(saved.find(!_.isDefault).get.address)
@@ -791,7 +747,7 @@ class StorefrontUiSpec extends Test[Any]:
 
     "Material combo box search matches name, surface, CS diacritics & gsm ranges and offers weight variants" in {
       withClient { client =>
-        for catalog <- ZIOs.get(client.getCatalog)
+        for catalog <- client.getCatalog
         yield {
           val mats             = catalog.materials.values.toList.filter(_.enabled)
           def names(q: String) = MaterialSearch.search(mats, q, Language.En).map(_.name(Language.En))
@@ -836,20 +792,20 @@ class StorefrontUiSpec extends Test[Any]:
       withClient { client =>
         for
           appI18n <- StorefrontTranslations.init(Language.En)
-          catalog <- ZIOs.get(client.getCatalog)
-          curRef  <- Signal.initRef(Currency.CZK)
-          noTok   <- Signal.initRef[Option[SessionToken]](None)
-          ctrl <- I18n.let(appI18n.handle)(ConfiguratorController.init(client, catalog, appI18n, curRef, noTok, None))
-          host = ConfiguratorHost.Calculator(None, (_, _) => Kyo.unit)
+          catalog <- client.getCatalog
+          curRef  <- VarRef.make(Currency.CZK)
+          noTok   <- VarRef.make[Option[SessionToken]](None)
+          ctrl    <- ConfiguratorController.init(client, catalog, appI18n, curRef, noTok, None)
+          host = ConfiguratorHost.Calculator(None, (_, _) => ZIO.unit)
           ui   = ConfiguratorView.render(ctrl, host)
-          closed   <- renderHtml(ui, appI18n)
+          closed   <- Dom.renderHtml(ui)
           _        <- ctrl.materialPicker.openAt(0)
           _        <- ctrl.materialPicker.query.set("gloss")
-          openEn   <- renderHtml(ui, appI18n)
+          openEn   <- Dom.renderHtml(ui)
           _        <- appI18n.setLanguage(Language.Cs)
-          openCs   <- renderHtml(ui, appI18n)
+          openCs   <- Dom.renderHtml(ui)
           _        <- ctrl.materialPicker.close
-          reClosed <- renderHtml(ui, appI18n)
+          reClosed <- Dom.renderHtml(ui)
         yield {
           assert(closed.contains("mp-combo-trigger"))
           assert(!closed.contains("mp-combo-panel"))
@@ -867,16 +823,12 @@ class StorefrontUiSpec extends Test[Any]:
       withClient { client =>
         for
           appI18n <- StorefrontTranslations.init(Language.En)
-          state   <- I18n.let(appI18n.handle)(
-            StorefrontState.init(client, appI18n)(TestFiles.storefront(client), TestFiles.links)
+          state   <- StorefrontState.init(client, appI18n)(TestFiles.storefront(client), TestFiles.links)
+          auth    <- state.sessionToken.flatMap(t =>
+            client.loginWithPassword(t, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
           )
-          auth <- state.sessionToken.map(t =>
-            ZIOs.get(
-              client.loginWithPassword(t, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
-            )
-          )
-          _ <- I18n.let(appI18n.handle)(state.completeAuth(auth))
-          _ <- I18n.let(appI18n.handle)(state.openAccount)
+          _ <- state.completeAuth(auth)
+          _ <- state.openAccount
           _ <- state.settled
           // Update billing + 2 delivery addresses with index 1 as default
           newBilling = Address(
@@ -897,18 +849,18 @@ class StorefrontUiSpec extends Test[Any]:
             NonEmptyString.unsafe("702 00"),
             NonEmptyString.unsafe("CZ")
           )
-          _       <- I18n.let(appI18n.handle)(state.updateMyAddresses(newBilling, List(deliv1, deliv2), Some(1)))
+          _       <- state.updateMyAddresses(newBilling, List(deliv1, deliv2), Some(1))
           updated <- state.currentCustomer.current
           // Open payment modal for first order (if any) and test artwork reupload if seeded
           orders <- state.orders.get
           _      <- orders.headOption match
-            case Some(o) => I18n.let(appI18n.handle)(state.openPaymentInstructions(o, OrderAccess.Mine(o.id)))
-            case None    => Kyo.unit
+            case Some(o) => state.openPaymentInstructions(o, OrderAccess.Mine(o.id))
+            case None    => ZIO.unit
           artMap <- state.orderArtworks.get
-          ui     <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
-          enHtml <- renderHtml(ui, appI18n)
-          _      <- I18n.let(appI18n.handle)(state.setLanguage(Language.Cs))
-          csHtml <- renderHtml(ui, appI18n)
+          ui     <- ZIO.succeed(StorefrontApp.render(state))
+          enHtml <- Dom.renderHtml(ui)
+          _      <- state.setLanguage(Language.Cs)
+          csHtml <- Dom.renderHtml(ui)
           _      <- state.closePaymentInstructions
         yield {
           assert(updated.exists(_.billingAddress.street.value == "Revoluční 22"))
@@ -928,7 +880,6 @@ class StorefrontUiSpec extends Test[Any]:
 
     "DataTable renders Vaadin Master-Detail with external header, resizable splitter, Full View action, create-in-detail, checkbox & multi-select filters, and ActionMenu" in {
       import mpbuilder.ui.kit.components.{ActionMenu, DataTable}
-      import kyo.UI.*
       final case class Row(id: String, name: String, smallTag: String, bigTag: String)
       val sampleRows = List(
         Row("r1", "Alpha", "One", "G1"),
@@ -950,13 +901,13 @@ class StorefrontUiSpec extends Test[Any]:
           options = List("G1", "G2", "G3", "G4", "G5", "G6").map(v => DataTable.FilterOption(v, v, _.bigTag == v))
         )
       )
-      val css = StorefrontTheme.pageStylesheet.render
+      val css = StorefrontTheme.pageCss
       locally {
+        val dtState = DataTable.makeState[String]()
         for
           i18n    <- StorefrontTranslations.init(Language.En)
-          dtState <- DataTable.makeState[String]()
           menu    <- ActionMenu.Handle.make
-          fullRef <- Signal.initRef[Option[String]](None)
+          fullRef <- VarRef.make[Option[String]](None)
           ui = DataTable.render[Row, String](
             tableId = "test.demo",
             title = Some(span("Demo Items")),
@@ -978,39 +929,39 @@ class StorefrontUiSpec extends Test[Any]:
             key = "demo-menu",
             buttonLabel = span("Actions"),
             items = List(
-              ActionMenu.Item(span("Edit"), () => Kyo.unit, ActionMenu.ItemTone.Primary),
-              ActionMenu.Item(span("Delete"), () => Kyo.unit, ActionMenu.ItemTone.Danger, dividerBefore = true)
+              ActionMenu.Item(span("Edit"), () => ZIO.unit, ActionMenu.ItemTone.Primary),
+              ActionMenu.Item(span("Delete"), () => ZIO.unit, ActionMenu.ItemTone.Danger, dividerBefore = true)
             )
           )
           // 1. Initial unselected state: external header, full-width table, no detail pane or splitter
-          htmlInit <- renderHtml(ui, i18n)
+          htmlInit <- Dom.renderHtml(ui)
           // 2. Select row r2 -> unified Master-Detail split with draggable splitter, scrollable detail body & Full View button
           _       <- dtState.updateAndGet(_.copy(selectedKey = Some("r2")))
-          htmlSel <- renderHtml(ui, i18n)
+          htmlSel <- Dom.renderHtml(ui)
           // 2b. The table's split ratio is clamped, survives selecting another row, ignores other tables' ratios,
           //     and reset restores the default
           _        <- SplitRatio.set("test.demo", 63)
           _        <- SplitRatio.set("test.other", 30)
           _        <- dtState.updateAndGet(_.copy(selectedKey = Some("r1")))
-          htmlR63  <- renderHtml(ui, i18n)
+          htmlR63  <- Dom.renderHtml(ui)
           _        <- SplitRatio.adjust("test.demo", 50)
-          htmlRMax <- renderHtml(ui, i18n)
+          htmlRMax <- Dom.renderHtml(ui)
           _        <- SplitRatio.reset("test.demo")
-          htmlRDef <- renderHtml(ui, i18n)
+          htmlRDef <- Dom.renderHtml(ui)
           // 3. Create mode -> create form renders in detail pane
           _       <- dtState.updateAndGet(_.copy(selectedKey = None, isCreating = true))
-          htmlNew <- renderHtml(ui, i18n)
+          htmlNew <- Dom.renderHtml(ui)
           // 4. Multi-select checkbox OR filter (One OR Three) + open >5 dropdown
           _ <- dtState.updateAndGet(
             _.copy(isCreating = false, activeFilters = Map("small" -> Set("One", "Three")), openDropdown = Some("big"))
           )
-          htmlFilt <- renderHtml(ui, i18n)
+          htmlFilt <- Dom.renderHtml(ui)
           // 5. ActionMenu closed -> open -> closed
-          menuClosed <- renderHtml(menuUi, i18n)
+          menuClosed <- Dom.renderHtml(menuUi)
           _          <- menu.toggle("demo-menu")
-          menuOpen   <- renderHtml(menuUi, i18n)
+          menuOpen   <- Dom.renderHtml(menuUi)
           _          <- menu.close
-          menuAgain  <- renderHtml(menuUi, i18n)
+          menuAgain  <- Dom.renderHtml(menuUi)
         yield {
           assert(htmlInit.contains("mp-dt-root"))
           assert(htmlInit.contains("mp-dt-header-top"))
@@ -1060,6 +1011,7 @@ class StorefrontUiSpec extends Test[Any]:
 
     "Rejected artwork uploads explain why in the configurator (EN & CS) and clear after a good upload" in {
       import mpbuilder.ui.shared.components.ArtworkComponents
+      import mpbuilder.ui.files.*
       import mpbuilder.ui.shared.files.*
 
       withClient { client =>
@@ -1076,15 +1028,15 @@ class StorefrontUiSpec extends Test[Any]:
             Currency.CZK,
             AppRoute.Builder(Some(CategoryId.unsafe("flyers")), None)
           )(TestFiles.storefront(client), TestFiles.links)
-          appUi  <- I18n.let(i18n.handle)(StorefrontApp.render(state))
+          appUi  <- ZIO.succeed(StorefrontApp.render(state))
           bad    <- uploadDraft(state, htmlFile)
           failed <- mainUploadState(state)
-          enHtml <- renderHtml(appUi, i18n)
-          _      <- I18n.let(i18n.handle)(state.setLanguage(Language.Cs))
-          csHtml <- renderHtml(appUi, i18n)
+          enHtml <- Dom.renderHtml(appUi)
+          _      <- state.setLanguage(Language.Cs)
+          csHtml <- Dom.renderHtml(appUi)
           good   <- uploadDraft(state, ArtworkComponents.demoPrintReadyFile(ComponentKey.Main, Dimension2D.A5))
           done   <- mainUploadState(state)
-          doneCs <- renderHtml(appUi, i18n)
+          doneCs <- Dom.renderHtml(appUi)
         yield {
           assert(bad.isEmpty)
           failed match
@@ -1107,6 +1059,7 @@ class StorefrontUiSpec extends Test[Any]:
       import mpbuilder.artwork.{ArtworkStoragePolicy, UploadId, UploadPurpose}
       import mpbuilder.identity.SessionToken
       import mpbuilder.ui.shared.components.ArtworkComponents
+      import mpbuilder.ui.files.*
       import mpbuilder.ui.shared.files.*
 
       // Small parts (the policy's minimum: one sniff window), so a 10 KB file is sent as three parts.
@@ -1120,38 +1073,37 @@ class StorefrontUiSpec extends Test[Any]:
         new String(svgBytes, "UTF-8").replace("</svg>", "<!--" + ("x" * 6000) + "--></svg>").getBytes("UTF-8"),
         Some("image/svg+xml")
       )
-      ZIOs.get(SampleShowcaseRuntime.make(storagePolicy = policy)).map { rt =>
+      SampleShowcaseRuntime.make(storagePolicy = policy).map { rt =>
         for
           i18n  <- StorefrontTranslations.init(Language.En)
-          seen  <- AtomicRef.init(Chunk.empty[UploadState])
-          gate  <- Latch.init(1)
-          gated <- AtomicRef.init(false)
+          seen  <- Ref.make(Chunk.empty[UploadState])
+          gate  <- Promise.make[Nothing, Unit]
+          gated <- Ref.make(false)
           // When `gated`, reading any part after the first waits for the (never released) gate: the upload hangs
           // mid-way, as on a slow network.
           slicer = new FileSlicer:
-            def slice(source: UploadSource, offset: Long, length: Int)(using
-                Frame
-            ): Span[Byte] < (Async & Abort[UploadIssue]) =
+            def slice(source: UploadSource, offset: Long, length: Int): IO[UploadIssue, Chunk[Byte]] =
               gated.get
-                .map(g => if g && offset > 0 then gate.await else Kyo.unit)
-                .andThen(FileSlicer.inMemory.slice(source, offset, length))
+                .flatMap(g => if g && offset > 0 then gate.await else ZIO.unit) *> FileSlicer.inMemory.slice(
+                source,
+                offset,
+                length
+              )
           inner = UploadTransport.ofStorefront(rt.storefront, slicer)
           // Records the zone's state after every part.
-          stateRef <- AtomicRef.init(Option.empty[StorefrontState])
-          record = stateRef.get.map {
-            case Some(st) => mainUploadState(st).map(s => seen.updateAndGet(_.append(s)).unit)
-            case None     => Kyo.unit
+          stateRef <- Ref.make(Option.empty[StorefrontState])
+          record = stateRef.get.flatMap {
+            case Some(st) => mainUploadState(st).flatMap(s => seen.update(_ :+ s))
+            case None     => ZIO.unit
           }
           recording = new UploadTransport:
             def upload(
                 token: SessionToken,
                 purpose: UploadPurpose,
                 file: BrowserPickedFile,
-                onProgress: TransferProgress => Unit < Sync
-            )(using
-                Frame
-            ): UploadId < (Async & Abort[UploadIssue]) =
-              inner.upload(token, purpose, file, p => onProgress(p).andThen(record))
+                onProgress: TransferProgress => UIO[Unit]
+            ): IO[UploadIssue, UploadId] =
+              inner.upload(token, purpose, file, p => onProgress(p) *> record)
           state <- StorefrontState.init(
             rt.storefront,
             i18n,
@@ -1163,7 +1115,7 @@ class StorefrontUiSpec extends Test[Any]:
           art    <- uploadDraft(state, big)
           states <- seen.get
           // 2. Cancel: the upload is held before it completes; cancelling interrupts it and nothing is claimed.
-          _    <- I18n.let(i18n.handle)(state.configurator.removeDraftArtwork(ComponentKey.Main))
+          _    <- state.configurator.removeDraftArtwork(ComponentKey.Main)
           _    <- gated.set(true)
           _    <- state.draftArtworkZone(ComponentKey.Main).pick(big)
           held <- awaitState(state) {
@@ -1191,6 +1143,7 @@ class StorefrontUiSpec extends Test[Any]:
     "Each component's drop zone uploads on its own: a second zone never cancels the first; the same zone replaces" in {
       import mpbuilder.artwork.ArtworkStoragePolicy
       import mpbuilder.ui.shared.components.ArtworkComponents
+      import mpbuilder.ui.files.*
       import mpbuilder.ui.shared.files.*
 
       val policy = ArtworkStoragePolicy.default.copy(uploadPartSize = ByteSize.fromBytes(4096L))
@@ -1204,17 +1157,15 @@ class StorefrontUiSpec extends Test[Any]:
       val cover  = padded(ComponentKey.Cover, "cover.pdf")
       val cover2 = padded(ComponentKey.Cover, "cover-v2.pdf")
       val body   = padded(ComponentKey.Body, "body.pdf")
-      ZIOs.get(SampleShowcaseRuntime.make(storagePolicy = policy)).map { rt =>
+      SampleShowcaseRuntime.make(storagePolicy = policy).map { rt =>
         for
           i18n <- StorefrontTranslations.init(Language.En)
-          gate <- Latch.init(1)
+          gate <- Promise.make[Nothing, Unit]
           // Every part after the first of the first cover file waits for `gate`: that upload hangs mid-way.
           slicer = new FileSlicer:
-            def slice(source: UploadSource, offset: Long, length: Int)(using
-                Frame
-            ): Span[Byte] < (Async & Abort[UploadIssue]) =
-              (if source == cover.source && offset > 0 then gate.await else Kyo.unit)
-                .andThen(FileSlicer.inMemory.slice(source, offset, length))
+            def slice(source: UploadSource, offset: Long, length: Int): IO[UploadIssue, Chunk[Byte]] =
+              (if source == cover.source && offset > 0 then gate.await else ZIO.unit) *>
+                FileSlicer.inMemory.slice(source, offset, length)
           state <- StorefrontState.init(
             rt.storefront,
             i18n,
@@ -1227,28 +1178,23 @@ class StorefrontUiSpec extends Test[Any]:
           coverZ = state.draftArtworkZone(ComponentKey.Cover)
           bodyZ  = state.draftArtworkZone(ComponentKey.Body)
           _    <- coverZ.pick(cover)
-          held <- Loop(()) { _ =>
-            coverZ.state.current.map {
-              case u @ UploadState.Uploading(p) if p.sent.toBytes > 0 => Loop.done(u)
-              case _ => Async.sleep(1.millis).andThen(Loop.continue(()))
+          held <- coverZ.state.current
+            .repeatUntil {
+              case UploadState.Uploading(p) => p.sent.toBytes > 0
+              case _                        => false
             }
-          }
+            .tap(_ => ZIO.unit)
           // A drop in another zone runs alongside, to completion…
           _      <- bodyZ.pick(body)
-          bodyOk <- Loop(()) { _ =>
-            bodyZ.state.current.map {
-              case UploadState.Done => Loop.done(UploadState.Done)
-              case _                => Async.sleep(1.millis).andThen(Loop.continue(()))
-            }
-          }
-          still <- coverZ.state.current
+          bodyOk <- bodyZ.state.current.repeatUntil(_ == UploadState.Done)
+          still  <- coverZ.state.current
           // …while picking again in the same zone replaces the held upload.
           _      <- coverZ.pick(cover2)
           _      <- state.settled
           coverS <- coverZ.state.current
           coverF <- coverZ.file.current
           drafts <- state.configurator.draft.get.map(_.artworks)
-          _      <- gate.release
+          _      <- gate.succeed(())
         yield {
           assert(held.isInstanceOf[UploadState.Uploading])
           assert(bodyOk == UploadState.Done)
@@ -1267,16 +1213,12 @@ class StorefrontUiSpec extends Test[Any]:
       withClient { client =>
         for
           i18n  <- StorefrontTranslations.init(Language.En)
-          state <- I18n.let(i18n.handle)(
-            StorefrontState.init(client, i18n)(TestFiles.storefront(client), TestFiles.links)
+          state <- StorefrontState.init(client, i18n)(TestFiles.storefront(client), TestFiles.links)
+          auth  <- state.sessionToken.flatMap(t =>
+            client.loginWithPassword(t, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
           )
-          auth <- state.sessionToken.map(t =>
-            ZIOs.get(
-              client.loginWithPassword(t, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
-            )
-          )
-          _      <- I18n.let(i18n.handle)(state.completeAuth(auth))
-          _      <- I18n.let(i18n.handle)(state.openAccount)
+          _      <- state.completeAuth(auth)
+          _      <- state.openAccount
           _      <- state.settled
           orders <- state.orders.get
           arts0  <- state.orderArtworks.get
@@ -1313,21 +1255,19 @@ class StorefrontUiSpec extends Test[Any]:
         val key = OrderAccessKey.unsafe("demo-guest-order-0901")
         for
           i18n  <- StorefrontTranslations.init(Language.En)
-          state <- I18n.let(i18n.handle)(
-            StorefrontState.init(client, i18n, initialRoute = AppRoute.OrderLink(key))(
-              TestFiles.storefront(client),
-              TestFiles.links
-            )
+          state <- StorefrontState.init(client, i18n, initialRoute = AppRoute.OrderLink(key))(
+            TestFiles.storefront(client),
+            TestFiles.links
           )
           _      <- state.settled
           loaded <- state.linkedOrder.get
           (order, art) = loaded match
             case LinkedOrder.Loaded(_, o, arts) => (o, arts.head)
             case other                          => throw new AssertionError(s"linked order not loaded: $other")
-          ui     <- I18n.let(i18n.handle)(StorefrontApp.render(state))
-          enHtml <- renderHtml(ui, i18n)
-          _      <- I18n.let(i18n.handle)(state.setLanguage(Language.Cs))
-          csHtml <- renderHtml(ui, i18n)
+          ui     <- ZIO.succeed(StorefrontApp.render(state))
+          enHtml <- Dom.renderHtml(ui)
+          _      <- state.setLanguage(Language.Cs)
+          csHtml <- Dom.renderHtml(ui)
           slot = OrderArtworkSlot.Revision(
             OrderAccess.Link(key),
             art.id,
@@ -1341,10 +1281,10 @@ class StorefrontUiSpec extends Test[Any]:
           status <- state.orderUploads.stateOf(slot).current
           after  <- state.linkedOrder.get
           // A wrong key shows the invalid-link page, not someone's order.
-          _ <- I18n.let(i18n.handle)(state.navigate(AppRoute.OrderLink(OrderAccessKey.unsafe("not-a-real-order-key"))))
-          _ <- state.settled
+          _        <- state.navigate(AppRoute.OrderLink(OrderAccessKey.unsafe("not-a-real-order-key")))
+          _        <- state.settled
           invalid  <- state.linkedOrder.get
-          badHtml  <- renderHtml(ui, i18n)
+          badHtml  <- Dom.renderHtml(ui)
           signedIn <- state.authSession.current
         yield {
           assert(signedIn.isEmpty, "the link works for a guest session")
@@ -1369,35 +1309,31 @@ class StorefrontUiSpec extends Test[Any]:
         val key = OrderAccessKey.unsafe("demo-guest-order-0901")
         for
           i18n  <- StorefrontTranslations.init(Language.En)
-          state <- I18n.let(i18n.handle)(
-            StorefrontState.init(client, i18n, initialRoute = AppRoute.OrderLink(key))(
-              TestFiles.storefront(client),
-              TestFiles.links
-            )
+          state <- StorefrontState.init(client, i18n, initialRoute = AppRoute.OrderLink(key))(
+            TestFiles.storefront(client),
+            TestFiles.links
           )
           _         <- state.settled
-          ui        <- I18n.let(i18n.handle)(StorefrontApp.render(state))
-          guestHtml <- renderHtml(ui, i18n)
+          ui        <- ZIO.succeed(StorefrontApp.render(state))
+          guestHtml <- Dom.renderHtml(ui)
           // Sign in with an existing customer account while staying on the guest order link page.
           tok    <- state.sessionToken
-          signed <- ZIOs.get(
-            client.loginWithPassword(
-              tok,
-              EmailAddress.unsafe("jan@printshoppro.cz"),
-              NonEmptyString.unsafe("demo1234")
-            )
+          signed <- client.loginWithPassword(
+            tok,
+            EmailAddress.unsafe("jan@printshoppro.cz"),
+            NonEmptyString.unsafe("demo1234")
           )
-          _            <- I18n.let(i18n.handle)(state.completeAuth(signed))
+          _            <- state.completeAuth(signed)
           _            <- state.settled
-          signedInHtml <- renderHtml(ui, i18n)
+          signedInHtml <- Dom.renderHtml(ui)
           // Link the guest order to the signed-in account.
-          _          <- I18n.let(i18n.handle)(state.linkGuestOrderToAccount(key))
+          _          <- state.linkGuestOrderToAccount(key)
           _          <- state.settled
           routeAfter <- state.route.get
           myOrders   <- state.orders.get
           toastAfter <- state.toast.get
           // Re-opening the old private link now shows NotFound.
-          _            <- I18n.let(i18n.handle)(state.navigate(AppRoute.OrderLink(key)))
+          _            <- state.navigate(AppRoute.OrderLink(key))
           _            <- state.settled
           revokedState <- state.linkedOrder.get
         yield {
@@ -1420,11 +1356,14 @@ class StorefrontUiSpec extends Test[Any]:
         val dataUrl = "data:image/svg+xml;base64," + java.util.Base64.getEncoder.encodeToString(svg.getBytes("UTF-8"))
         for
           i18n  <- StorefrontTranslations.init(Language.En)
-          state <- I18n.let(i18n.handle)(
-            StorefrontState.init(client, i18n, Currency.CZK, AppRoute.Builder(Some(CategoryId.unsafe("flyers")), None))(
-              TestFiles.storefront(client),
-              TestFiles.links
-            )
+          state <- StorefrontState.init(
+            client,
+            i18n,
+            Currency.CZK,
+            AppRoute.Builder(Some(CategoryId.unsafe("flyers")), None)
+          )(
+            TestFiles.storefront(client),
+            TestFiles.links
           )
           proof = DesignArtwork.decodeProof(dataUrl)
           tok <- state.sessionToken
@@ -1432,7 +1371,9 @@ class StorefrontUiSpec extends Test[Any]:
             mpbuilder.design.TemplateContext(Language.En, 2027),
             mpbuilder.design.DesignProductKind.Flyer
           )
-          _ <- ZIOs.get(client.createDesign(tok, DesignId.unsafe("dsg-1"), "My <flyer>", doc)).orPanic
+          _ <- client
+            .createDesign(tok, DesignId.unsafe("dsg-1"), "My <flyer>", doc)
+            .orDieWith(e => new RuntimeException(e.message))
           design = DesignArtwork(DesignId.unsafe("dsg-1"), "My <flyer>", proof.get, Some(300), 3.0, 1, Dimension2D.A5)
           _     <- state.attachDesignArtwork(ComponentKey.Main, design)
           _     <- state.settled
@@ -1457,7 +1398,7 @@ class StorefrontUiSpec extends Test[Any]:
     "Artwork preview shows linked blob images, opens linked PDFs in a frame, and falls back to the proof SVG" in {
       import mpbuilder.artwork.*
       import mpbuilder.ui.shared.components.ArtworkComponents
-      import mpbuilder.ui.shared.files.BlobLinks
+      import mpbuilder.ui.files.BlobLinks
       import java.time.Instant
 
       def viewWith(fileName: String, format: FileFormat): ArtworkSubmissionView =
@@ -1494,18 +1435,18 @@ class StorefrontUiSpec extends Test[Any]:
         linked   <- ArtworkComponents.PreviewModal.Handle.make(apiLinks)
         unlinked <- ArtworkComponents.PreviewModal.Handle.make(noLinks)
         _        <- linked.open(viewWith("photo.png", FileFormat.Png))
-        imgHtml  <- renderHtml(linked.render(i18n.language, _ => Kyo.unit), i18n)
+        imgHtml  <- Dom.renderHtml(linked.render(i18n.language, _ => ZIO.unit))
         _        <- linked.open(viewWith("flyer.pdf", FileFormat.Pdf))
-        pdfHtml  <- renderHtml(linked.render(i18n.language, _ => Kyo.unit), i18n)
+        pdfHtml  <- Dom.renderHtml(linked.render(i18n.language, _ => ZIO.unit))
         _        <- linked.open(viewWith("scan.tif", FileFormat.Tiff))
-        tifHtml  <- renderHtml(linked.render(i18n.language, _ => Kyo.unit), i18n)
+        tifHtml  <- Dom.renderHtml(linked.render(i18n.language, _ => ZIO.unit))
         _        <- unlinked.open(viewWith("photo.png", FileFormat.Png))
-        noneHtml <- renderHtml(unlinked.render(i18n.language, _ => Kyo.unit), i18n)
+        noneHtml <- Dom.renderHtml(unlinked.render(i18n.language, _ => ZIO.unit))
       yield {
         assert(
           ArtworkComponents
             .imageSrcFor("/api/v1/blobs/artwork/art-1/r1-photo.png")
-            .contains(UI.ImgSrc.Path("/api/v1/blobs/artwork/art-1/r1-photo.png"))
+            .contains("/api/v1/blobs/artwork/art-1/r1-photo.png")
         )
         assert(ArtworkComponents.imageSrcFor("//evil.example/a.png").isEmpty)
         assert(imgHtml.contains("/api/v1/blobs/artwork/art-1/r1-photo.png") && !imgHtml.contains("data:image/svg+xml"))
@@ -1535,52 +1476,53 @@ class StorefrontUiSpec extends Test[Any]:
             TestFiles.storefront(client),
             TestFiles.links
           )
-          appUi  <- I18n.let(i18n.handle)(StorefrontApp.render(state))
+          appUi  <- ZIO.succeed(StorefrontApp.render(state))
           draft0 <- state.configurator.draft.get
-          _      <- I18n.let(i18n.handle)(state.addDraftToCart(draft0))
+          _      <- state.addDraftToCart(draft0)
           cart0  <- state.cart.get
           line0 = cart0.get.lines.head
           _      <- state.cartDrawerOpen.set(true)
-          drawer <- renderHtml(appUi, i18n)
+          drawer <- Dom.renderHtml(appUi)
           // ── Edit: the drawer's "Add artwork" re-opens the line; the hash echo of the navigation keeps it loaded
-          _        <- I18n.let(i18n.handle)(state.editCartLine(line0.lineId))
+          _        <- state.editCartLine(line0.lineId)
           route    <- state.route.get
-          _        <- I18n.let(i18n.handle)(state.navigate(route, syncHash = false))
+          _        <- state.navigate(route, syncHash = false)
           editMode <- state.configurator.lineMode.get
           drawerUp <- state.cartDrawerOpen.get
-          editHtml <- renderHtml(appUi, i18n)
-          _        <- I18n.let(i18n.handle)(state.setLanguage(Language.Cs))
-          editCs   <- renderHtml(appUi, i18n)
-          _        <- I18n.let(i18n.handle)(state.setLanguage(Language.En))
+          _        <- state.settled // the re-opened line's quote loads in the background
+          editHtml <- Dom.renderHtml(appUi)
+          _        <- state.setLanguage(Language.Cs)
+          editCs   <- Dom.renderHtml(appUi)
+          _        <- state.setLanguage(Language.En)
           art      <- uploadDraft(state, ArtworkComponents.demoPrintReadyFile(ComponentKey.Main, Dimension2D.A5))
           _        <- state.configurator.updateSpecs(_.copy(quantity = Quantity.unsafe(1000)))
           draft1   <- state.configurator.draft.get
-          _        <- I18n.let(i18n.handle)(state.addDraftToCart(draft1))
+          _        <- state.addDraftToCart(draft1)
           cart1    <- state.cart.get
           afterEd  <- state.configurator.lineMode.get
           // ── Copy as alternative: a new line with its own copy of the artwork; the source line is untouched
-          _        <- I18n.let(i18n.handle)(state.copyCartLine(line0.lineId))
+          _        <- state.copyCartLine(line0.lineId)
           copyMode <- state.configurator.lineMode.get
           copyArt  <- state.configurator.draft.get.map(_.artworks.get(ComponentKey.Main).map(_.id))
-          copyHtml <- renderHtml(appUi, i18n)
+          copyHtml <- Dom.renderHtml(appUi)
           _        <- state.configurator.updateSpecs(_.copy(quantity = Quantity.unsafe(250)))
           draft2   <- state.configurator.draft.get
-          _        <- I18n.let(i18n.handle)(state.addDraftToCart(draft2))
+          _        <- state.addDraftToCart(draft2)
           cart2    <- state.cart.get
           // ── Checkout: a line without artwork is edited from the summary and returns to the same checkout session
-          _      <- I18n.let(i18n.handle)(state.openBuilder(Some(flyers)))
+          _      <- state.openBuilder(Some(flyers))
           draft3 <- state.configurator.draft.get
-          _      <- I18n.let(i18n.handle)(state.addDraftToCart(draft3))
+          _      <- state.addDraftToCart(draft3)
           cart3  <- state.cart.get
           bare = cart3.get.lines.last
-          _        <- I18n.let(i18n.handle)(state.startCartCheckout)
+          _        <- state.startCartCheckout
           checkout <- state.checkoutSession.get
           _        <- checkout.get.fullNameRef.set("Anna Nová")
-          chkHtml  <- renderHtml(appUi, i18n)
-          _        <- I18n.let(i18n.handle)(state.editCartLine(bare.lineId, CartLineReturn.Checkout))
+          chkHtml  <- Dom.renderHtml(appUi)
+          _        <- state.editCartLine(bare.lineId, CartLineReturn.Checkout)
           _        <- uploadDraft(state, ArtworkComponents.demoPrintReadyFile(ComponentKey.Main, Dimension2D.A5))
           draft4   <- state.configurator.draft.get
-          _        <- I18n.let(i18n.handle)(state.addDraftToCart(draft4))
+          _        <- state.addDraftToCart(draft4)
           backTo   <- state.route.get
           sameSess <- state.checkoutSession.get
           keptName <- sameSess.get.fullNameRef.get
@@ -1635,38 +1577,36 @@ class StorefrontUiSpec extends Test[Any]:
             Currency.CZK,
             AppRoute.Builder(Some(CategoryId.unsafe("flyers")), None)
           )(TestFiles.storefront(client), TestFiles.links)
-          appUi <- I18n.let(i18n.handle)(StorefrontApp.render(state))
+          appUi <- ZIO.succeed(StorefrontApp.render(state))
           // 1. Configurator renders dropzone for artwork upload
-          cfgHtml0 <- renderHtml(appUi, i18n)
+          cfgHtml0 <- Dom.renderHtml(appUi)
           // 2. Upload press-ready draft artwork in configurator
           demoFile = ArtworkComponents.demoPrintReadyFile(ComponentKey.Main, Dimension2D.A5)
           artOpt <- uploadDraft(state, demoFile)
           artView = artOpt.get
-          cfgHtml1 <- renderHtml(appUi, i18n)
+          cfgHtml1 <- Dom.renderHtml(appUi)
           // 3. Open lightbox artwork preview modal
           _        <- state.artworkPreview.open(artView, contextTitle = Some("Flyers · Main"))
-          prevHtml <- renderHtml(appUi, i18n)
+          prevHtml <- Dom.renderHtml(appUi)
           _        <- state.artworkPreview.close
           // 4. Add configured item with attached artwork to cart -> badge appears in cart drawer & checkout
-          _        <- I18n.let(i18n.handle)(state.addDraftToCart)
+          _        <- state.configurator.draft.get.flatMap(state.addDraftToCart)
           _        <- state.cartDrawerOpen.set(true)
-          cartHtml <- renderHtml(appUi, i18n)
+          cartHtml <- Dom.renderHtml(appUi)
           _        <- state.cartDrawerOpen.set(false)
           // 5. Login as Print Shop Pro -> AccountView shows seeded artworks, Preview/Download/Copy Link, and upload dropzone for non-accepted orders
-          auth <- state.sessionToken.map(t =>
-            ZIOs.get(
-              client.loginWithPassword(t, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
-            )
+          auth <- state.sessionToken.flatMap(t =>
+            client.loginWithPassword(t, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
           )
-          _      <- I18n.let(i18n.handle)(state.completeAuth(auth))
-          _      <- I18n.let(i18n.handle)(state.openAccount)
+          _      <- state.completeAuth(auth)
+          _      <- state.openAccount
           _      <- state.settled
-          acctEn <- renderHtml(appUi, i18n)
-          _      <- I18n.let(i18n.handle)(state.setLanguage(Language.Cs))
+          acctEn <- Dom.renderHtml(appUi)
+          _      <- state.setLanguage(Language.Cs)
           _      <- state.settled
-          acctCs <- renderHtml(appUi, i18n)
+          acctCs <- Dom.renderHtml(appUi)
           // 6. Verify artwork CSS rules emitted
-          css = StorefrontTheme.pageStylesheet.render
+          css = StorefrontTheme.pageCss
         yield {
           assert(cfgHtml0.contains("mp-dropzone"))
           assert(cfgHtml0.contains("data-mp-dropzone"))
@@ -1694,46 +1634,40 @@ class StorefrontUiSpec extends Test[Any]:
       withClient { client =>
         for
           i18n  <- StorefrontTranslations.init(Language.En)
-          state <- I18n.let(i18n.handle)(
-            StorefrontState.init(
-              client,
-              i18n,
-              Currency.CZK,
-              AppRoute.Builder(Some(CategoryId.unsafe("cat-flyers")), None)
-            )(TestFiles.storefront(client), TestFiles.links)
-          )
-          appUi <- I18n.let(i18n.handle)(StorefrontApp.render(state))
+          state <- StorefrontState.init(
+            client,
+            i18n,
+            Currency.CZK,
+            AppRoute.Builder(Some(CategoryId.unsafe("cat-flyers")), None)
+          )(TestFiles.storefront(client), TestFiles.links)
+          appUi <- ZIO.succeed(StorefrontApp.render(state))
           // 1. Standard preset values (A5, 250 or 100 pcs): preset pills active, no Custom pill yet
-          _ <- I18n.let(i18n.handle)(
-            state.configurator.updateSpecs(
-              _.copy(
-                dimensions = ProductDimensions.Flat2D(Dimension2D.A5),
-                quantity = Quantity.unsafe(100)
-              )
+          _ <- state.configurator.updateSpecs(
+            _.copy(
+              dimensions = ProductDimensions.Flat2D(Dimension2D.A5),
+              quantity = Quantity.unsafe(100)
             )
           )
-          stdHtml <- renderHtml(appUi, i18n)
+          stdHtml <- Dom.renderHtml(appUi)
           // 2. Manual custom quantity & dimensions: preset pills unselected, Custom pill highlighted
-          _ <- I18n.let(i18n.handle)(
-            state.configurator.updateSpecs(
-              _.copy(
-                dimensions = ProductDimensions.Flat2D(Dimension2D(PositiveMm.unsafe(120), PositiveMm.unsafe(77))),
-                quantity = Quantity.unsafe(333)
-              )
+          _ <- state.configurator.updateSpecs(
+            _.copy(
+              dimensions = ProductDimensions.Flat2D(Dimension2D(PositiveMm.unsafe(120), PositiveMm.unsafe(77))),
+              quantity = Quantity.unsafe(333)
             )
           )
-          enHtml  <- renderHtml(appUi, i18n)
-          _       <- I18n.let(i18n.handle)(state.setLanguage(Language.Cs))
-          csHtml  <- renderHtml(appUi, i18n)
+          enHtml  <- Dom.renderHtml(appUi)
+          _       <- state.setLanguage(Language.Cs)
+          csHtml  <- Dom.renderHtml(appUi)
           _       <- state.settled // the quote for the custom quantity loads in the background
           qStatus <- state.configurator.quoteStatus.get
         yield {
           // Numeric fields are filtered text inputs, not `type="number"`: the configurator re-renders on every
-          // keystroke and Kyo UI can only restore the caret on inputs exposing `selectionStart` (number inputs
-          // don't, so the refocused field came back fully selected and the next digit overwrote it).
+          // keystroke and the focus keeper can only restore the caret on inputs exposing `selectionStart` (number
+          // inputs don't, so the refocused field came back fully selected and the next digit overwrote it).
           assert(!stdHtml.contains("type=\"number\""))
-          assert(stdHtml.contains("data-kyo-filter=\"digits\""))
-          assert(stdHtml.contains("data-kyo-filter=\"decimal\""))
+          assert(stdHtml.contains("inputmode=\"numeric\""))
+          assert(stdHtml.contains("inputmode=\"decimal\""))
           assert(stdHtml.contains("input"))
           assert(!stdHtml.contains(">Custom</span>"))
           // Custom values render active Custom / Vlastní pill and update input values
@@ -1756,18 +1690,16 @@ class StorefrontUiSpec extends Test[Any]:
       withClient { client =>
         for
           appI18n <- StorefrontTranslations.init(Language.En)
-          state   <- I18n.let(appI18n.handle)(
-            StorefrontState
-              .init(client, appI18n, initialRoute = AppRoute.Builder())(TestFiles.storefront(client), TestFiles.links)
-          )
+          state   <- StorefrontState
+            .init(client, appI18n, initialRoute = AppRoute.Builder())(TestFiles.storefront(client), TestFiles.links)
           _        <- state.settled
-          appUi    <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
-          czkHtml  <- renderHtml(appUi, appI18n)
+          appUi    <- ZIO.succeed(StorefrontApp.render(state))
+          czkHtml  <- Dom.renderHtml(appUi)
           czkQuote <- state.configurator.quoteStatus.get
-          _        <- I18n.let(appI18n.handle)(state.configurator.setDisplayCurrency(Currency.EUR))
+          _        <- state.configurator.setDisplayCurrency(Currency.EUR)
           _        <- state.settled
           eurQuote <- state.configurator.quoteStatus.get
-          eurHtml  <- renderHtml(appUi, appI18n)
+          eurHtml  <- Dom.renderHtml(appUi)
           storeCur <- state.currency.get
         yield {
           val czkReady = czkQuote match
@@ -1796,21 +1728,21 @@ class StorefrontUiSpec extends Test[Any]:
 
     "NetworkActivity counts in-flight work and releases it on success, failure, panic and interruption" in {
       for
-        activity <- NetworkActivity.init
-        started  <- Latch.init(1)
+        activity <- NetworkActivity.make
+        started  <- Promise.make[Nothing, Unit]
         okResult <- activity.track(activity.inFlight.current)
-        failed   <- Abort.run[String](activity.track(Abort.fail("boom"): Int < Abort[String]))
-        panicked <- Abort.run[String](activity.track(Abort.panic(new RuntimeException("io")): Int < Abort[String]))
+        failed   <- activity.track(ZIO.fail("boom"): IO[String, Int]).exit
+        panicked <- activity.track(ZIO.die(new RuntimeException("io")): IO[String, Int]).exit
         afterErr <- activity.inFlight.current
-        fiber    <- Fiber.initUnscoped(activity.track(started.release.andThen(Async.never)))
+        fiber    <- activity.track(started.succeed(()) *> ZIO.never).forkDaemon
         _        <- started.await
         during   <- activity.inFlight.current
         _        <- fiber.interrupt
-        _        <- fiber.getResult
         afterInt <- activity.inFlight.current
       yield
         assert(okResult == 1)
-        assert(failed.isFailure && panicked.isPanic)
+        assert(failed.causeOption.exists(_.failureOption.contains("boom")))
+        assert(panicked.causeOption.exists(_.isDie))
         assert(afterErr == 0)
         assert(during == 1)
         assert(afterInt == 0)
@@ -1820,18 +1752,16 @@ class StorefrontUiSpec extends Test[Any]:
       withClient { client =>
         for
           appI18n <- StorefrontTranslations.init(Language.En)
-          state   <- I18n.let(appI18n.handle)(
-            StorefrontState.init(client, appI18n)(TestFiles.storefront(client), TestFiles.links)
-          )
-          counter <- Signal.initRef(0)
-          ui      <- I18n.let(appI18n.handle)(StorefrontApp.render(state, networkActivity = Some(counter)))
-          idle    <- renderHtml(ui, appI18n)
+          state   <- StorefrontState.init(client, appI18n)(TestFiles.storefront(client), TestFiles.links)
+          counter <- VarRef.make(0)
+          ui      <- ZIO.succeed(StorefrontApp.render(state, networkActivity = Some(counter)))
+          idle    <- Dom.renderHtml(ui)
           _       <- counter.set(2)
-          busyEn  <- renderHtml(ui, appI18n)
+          busyEn  <- Dom.renderHtml(ui)
           _       <- appI18n.setLanguage(Language.Cs)
-          busyCs  <- renderHtml(ui, appI18n)
-          noBarUi <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
-          noBar   <- renderHtml(noBarUi, appI18n)
+          busyCs  <- Dom.renderHtml(ui)
+          noBarUi <- ZIO.succeed(StorefrontApp.render(state))
+          noBar   <- Dom.renderHtml(noBarUi)
         yield
           val css = StorefrontTheme.pageDocumentCss
           assert(!idle.contains("mp-net-bar"))
@@ -1840,7 +1770,7 @@ class StorefrontUiSpec extends Test[Any]:
           assert(busyCs.contains("Načítání…") && !busyCs.contains("‹"))
           assert(!noBar.contains("mp-net-bar"))
           // Delayed fade-in (no flicker on fast calls) + reduced-motion fallbacks
-          val sheet = StorefrontTheme.pageStylesheet.render.replace(" ", "")
+          val sheet = StorefrontTheme.pageCss.replace(" ", "")
           assert(sheet.contains("animation-delay:150ms"))
           assert(css.contains("@keyframes mp-net-sweep") && css.contains("@keyframes mp-skel-shimmer"))
           assert(css.contains("prefers-reduced-motion: reduce){.mp-skel{animation:none"))
@@ -1850,7 +1780,7 @@ class StorefrontUiSpec extends Test[Any]:
     "Loading price matrix renders a grid-shaped skeleton with a polite live label" in {
       for
         appI18n <- StorefrontTranslations.init(Language.En)
-        status  <- Signal.initRef("")
+        status  <- VarRef.make("")
         ui = PriceMatrixView.render(
           mpbuilder.ui.shared.components.PriceMatrixStatus.Loading,
           Quantity.unsafe(100),
@@ -1858,9 +1788,9 @@ class StorefrontUiSpec extends Test[Any]:
           appI18n,
           Language.En,
           status,
-          (_, _) => Kyo.unit
+          (_, _) => ZIO.unit
         )
-        html <- renderHtml(ui, appI18n)
+        html <- Dom.renderHtml(ui)
       yield
         assert(html.contains("mp-skel-matrix"))
         assert(html.contains("aria-live=\"polite\""))
@@ -1877,27 +1807,25 @@ class StorefrontUiSpec extends Test[Any]:
       withClient { client =>
         for
           appI18n <- StorefrontTranslations.init(Language.En)
-          state   <- I18n.let(appI18n.handle)(
-            StorefrontState.init(client, appI18n)(TestFiles.storefront(client), TestFiles.links)
-          )
+          state   <- StorefrontState.init(client, appI18n)(TestFiles.storefront(client), TestFiles.links)
           catalog <- state.catalogRef.get
           cat = catalog.categories.values.find(c => c.enabled && c.presets.size > 1).get
-          _     <- I18n.let(appI18n.handle)(state.openProductDetail(cat.id))
+          _     <- state.openProductDetail(cat.id)
           _     <- state.settled
           ready <- state.presetQuotes.get
-          ui    <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
+          ui    <- ZIO.succeed(StorefrontApp.render(state))
           ids = ready.keys.toList
           _ <- state.presetQuotes.set(ids.map(_ -> QuoteStatus.Loading).toMap)
           _ <- state.presetMatrices.set(ids.map(_ -> mpbuilder.ui.shared.components.PriceMatrixStatus.Loading).toMap)
-          loading <- renderHtml(ui, appI18n)
+          loading <- Dom.renderHtml(ui)
           first = cat.presets.head.id
           _       <- state.presetQuotes.updateAndGet(_.updated(first, ready(first))).unit
-          partial <- renderHtml(ui, appI18n)
+          partial <- Dom.renderHtml(ui)
           // Switching language re-prices the page (prices are localized); hold it on loading again for the CS check
           _      <- appI18n.setLanguage(Language.Cs)
           _      <- state.settled
           _      <- state.presetQuotes.set(ids.map(_ -> QuoteStatus.Loading).toMap)
-          loadCs <- renderHtml(ui, appI18n)
+          loadCs <- Dom.renderHtml(ui)
         yield
           assert(ids.size > 1)
           assert(loading.contains("mp-skel-price"))
@@ -1916,14 +1844,12 @@ class StorefrontUiSpec extends Test[Any]:
       withClient { client =>
         for
           appI18n <- StorefrontTranslations.init(Language.En)
-          state   <- I18n.let(appI18n.handle)(
-            StorefrontState
-              .init(client, appI18n, initialRoute = AppRoute.Builder())(TestFiles.storefront(client), TestFiles.links)
-          )
-          ui   <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
+          state   <- StorefrontState
+            .init(client, appI18n, initialRoute = AppRoute.Builder())(TestFiles.storefront(client), TestFiles.links)
+          ui   <- ZIO.succeed(StorefrontApp.render(state))
           _    <- state.settled
           _    <- state.configurator.quoteStatus.set(QuoteStatus.Loading)
-          html <- renderHtml(ui, appI18n)
+          html <- Dom.renderHtml(ui)
         yield
           assert(html.contains("mp-skel-price"))
           assert(html.contains("mp-skel-btn"))
@@ -1935,23 +1861,19 @@ class StorefrontUiSpec extends Test[Any]:
       withClient { client =>
         for
           appI18n <- StorefrontTranslations.init(Language.En)
-          state   <- I18n.let(appI18n.handle)(
-            StorefrontState
-              .init(client, appI18n, initialRoute = AppRoute.Builder())(TestFiles.storefront(client), TestFiles.links)
-          )
-          ui <- I18n.let(appI18n.handle)(StorefrontApp.render(state))
+          state   <- StorefrontState
+            .init(client, appI18n, initialRoute = AppRoute.Builder())(TestFiles.storefront(client), TestFiles.links)
+          ui <- ZIO.succeed(StorefrontApp.render(state))
           // Hidden by default in configurator; trigger button is visible
-          closedEn <- renderHtml(ui, appI18n)
-          _        <- I18n.let(appI18n.handle)(state.configurator.openPriceMatrix)
+          closedEn <- Dom.renderHtml(ui)
+          _        <- state.configurator.openPriceMatrix
           _        <- state.settled
-          openEn   <- renderHtml(ui, appI18n)
+          openEn   <- Dom.renderHtml(ui)
           mat      <- state.configurator.priceMatrix.get
-          _        <- I18n.let(appI18n.handle)(state.setLanguage(Language.Cs))
-          openCs   <- renderHtml(ui, appI18n)
+          _        <- state.setLanguage(Language.Cs)
+          openCs   <- Dom.renderHtml(ui)
           // Selecting a cell applies quantity + speed and closes the modal
-          _ <- I18n.let(appI18n.handle)(
-            state.configurator.selectQuantityAndSpeed(Quantity.unsafe(1000), ManufacturingSpeed.Economy)
-          )
+          _      <- state.configurator.selectQuantityAndSpeed(Quantity.unsafe(1000), ManufacturingSpeed.Economy)
           _      <- state.settled
           isOpen <- state.configurator.priceMatrixOpen.get
           draft  <- state.configurator.draft.get
@@ -1961,18 +1883,16 @@ class StorefrontUiSpec extends Test[Any]:
           catalog  <- state.catalogRef.get
           catId  = listings.head.categoryId
           preset = catalog.categories(catId).presets.head
-          _    <- I18n.let(appI18n.handle)(state.setLanguage(Language.En))
-          _    <- I18n.let(appI18n.handle)(state.openProductDetail(catId))
+          _    <- state.setLanguage(Language.En)
+          _    <- state.openProductDetail(catId)
           _    <- state.settled
-          pdEn <- renderHtml(ui, appI18n)
-          _    <- I18n.let(appI18n.handle)(
-            state.setPresetQuantityAndSpeed(catId, preset.id, Quantity.unsafe(1000), ManufacturingSpeed.Economy)
-          )
+          pdEn <- Dom.renderHtml(ui)
+          _    <- state.setPresetQuantityAndSpeed(catId, preset.id, Quantity.unsafe(1000), ManufacturingSpeed.Economy)
           _    <- state.settled
-          _    <- I18n.let(appI18n.handle)(state.addPresetToCart(catId, preset.id))
+          _    <- state.addPresetToCart(catId, preset.id)
           cart <- state.cart.get
-          _    <- I18n.let(appI18n.handle)(state.setLanguage(Language.Cs))
-          pdCs <- renderHtml(ui, appI18n)
+          _    <- state.setLanguage(Language.Cs)
+          pdCs <- Dom.renderHtml(ui)
         yield {
           assert(closedEn.contains("mp-matrix-trigger"))
           assert(closedEn.contains("Compare volume prices"))
@@ -2007,34 +1927,32 @@ class StorefrontUiSpec extends Test[Any]:
     "Changing one preset's quantity re-prices only that preset, and catalog updates invalidate the configurator matrix" in {
       withClient { rawClient =>
         for
-          priced   <- AtomicRef.init(List.empty[PresetId])
-          matrices <- AtomicInt.init(0)
+          priced   <- Ref.make(List.empty[PresetId])
+          matrices <- Ref.make(0)
           client = new CountingStorefrontFacade(rawClient, priced, matrices)
           appI18n <- StorefrontTranslations.init(Language.En)
-          state   <- I18n.let(appI18n.handle)(
-            StorefrontState.init(client, appI18n)(TestFiles.storefront(client), TestFiles.links)
-          )
+          state   <- StorefrontState.init(client, appI18n)(TestFiles.storefront(client), TestFiles.links)
           catalog <- state.catalogRef.get
           cat   = catalog.categories.values.find(c => c.enabled && c.presets.size > 1).get
           first = cat.presets.head
-          _ <- I18n.let(appI18n.handle)(state.openProductDetail(cat.id))
+          _ <- state.openProductDetail(cat.id)
           _ <- state.settled
           _ <- priced.set(Nil)
           nextQty = Quantity.unsafe(first.defaultSpecs.quantity.value * 2)
-          _        <- I18n.let(appI18n.handle)(state.setPresetQuantity(cat.id, first.id, nextQty))
+          _        <- state.setPresetQuantity(cat.id, first.id, nextQty)
           _        <- state.settled
           repriced <- priced.get
           // Configurator price matrix: quantity/speed changes reuse it; a catalog update reloads it
-          _         <- I18n.let(appI18n.handle)(state.navigate(AppRoute.Builder()))
+          _         <- state.navigate(AppRoute.Builder())
           _         <- state.settled
           _         <- matrices.set(0)
-          _         <- I18n.let(appI18n.handle)(state.configurator.openPriceMatrix)
+          _         <- state.configurator.openPriceMatrix
           _         <- state.settled
           afterOpen <- matrices.get
-          _         <- I18n.let(appI18n.handle)(state.configurator.updateSpeed(ManufacturingSpeed.Express))
+          _         <- state.configurator.updateSpeed(ManufacturingSpeed.Express)
           _         <- state.settled
           afterSpd  <- matrices.get
-          _         <- I18n.let(appI18n.handle)(state.configurator.updateCatalog(catalog))
+          _         <- state.configurator.updateCatalog(catalog)
           _         <- state.settled
           afterCat  <- matrices.get
         yield
@@ -2047,12 +1965,15 @@ class StorefrontUiSpec extends Test[Any]:
   }
 
 /** Delegates to `underlying`, holding the preset quotes & price matrices of `slowCategory` until `gate` opens. */
-private final class GatedStorefrontFacade(underlying: StorefrontFacade, slowCategory: CategoryId, gate: Latch)
-    extends StorefrontFacade:
+private final class GatedStorefrontFacade(
+    underlying: StorefrontFacade,
+    slowCategory: CategoryId,
+    gate: Promise[Nothing, Unit]
+) extends StorefrontFacade:
   export underlying.{pricePreset as _, quotePriceMatrix as _, *}
 
-  private def hold(categoryId: CategoryId): Unit < Async =
-    if categoryId == slowCategory then gate.await else Kyo.unit
+  private def hold(categoryId: CategoryId): UIO[Unit] =
+    if categoryId == slowCategory then gate.await else ZIO.unit
 
   override def pricePreset(
       categoryId: CategoryId,
@@ -2063,7 +1984,7 @@ private final class GatedStorefrontFacade(underlying: StorefrontFacade, slowCate
       sessionToken: Option[SessionToken],
       lang: Language
   ): zio.IO[StorefrontError, ProductBuilderQuoteResult] =
-    ZIOs.run(hold(categoryId)) *>
+    hold(categoryId) *>
       underlying.pricePreset(categoryId, presetId, currency, speed, specsOverride, sessionToken, lang)
 
   override def quotePriceMatrix(
@@ -2073,13 +1994,13 @@ private final class GatedStorefrontFacade(underlying: StorefrontFacade, slowCate
       sessionToken: Option[SessionToken],
       promoCode: Option[String]
   ): zio.IO[StorefrontError, PriceMatrix] =
-    ZIOs.run(hold(cmd.categoryId)) *> underlying.quotePriceMatrix(cmd, quantities, currency, sessionToken, promoCode)
+    hold(cmd.categoryId) *> underlying.quotePriceMatrix(cmd, quantities, currency, sessionToken, promoCode)
 
 /** Delegates to `underlying`, recording `pricePreset` and `quotePriceMatrix` calls. */
 private final class CountingStorefrontFacade(
     underlying: StorefrontFacade,
-    pricedPresets: AtomicRef[List[PresetId]],
-    matrixCalls: AtomicInt
+    pricedPresets: Ref[List[PresetId]],
+    matrixCalls: Ref[Int]
 ) extends StorefrontFacade:
   export underlying.{pricePreset as _, quotePriceMatrix as _, *}
 
@@ -2092,7 +2013,7 @@ private final class CountingStorefrontFacade(
       sessionToken: Option[SessionToken],
       lang: Language
   ): zio.IO[StorefrontError, ProductBuilderQuoteResult] =
-    ZIOs.run(pricedPresets.update(presetId :: _)) *>
+    pricedPresets.update(presetId :: _) *>
       underlying.pricePreset(categoryId, presetId, currency, speed, specsOverride, sessionToken, lang)
 
   override def quotePriceMatrix(
@@ -2102,5 +2023,5 @@ private final class CountingStorefrontFacade(
       sessionToken: Option[SessionToken],
       promoCode: Option[String]
   ): zio.IO[StorefrontError, PriceMatrix] =
-    ZIOs.run(matrixCalls.incrementAndGet.unit) *>
+    matrixCalls.update(_ + 1) *>
       underlying.quotePriceMatrix(cmd, quantities, currency, sessionToken, promoCode)
