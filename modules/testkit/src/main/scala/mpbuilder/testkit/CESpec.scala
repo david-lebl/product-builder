@@ -40,7 +40,7 @@ abstract class CESpec extends munit.Suite:
   protected def defaultTimeout: FiniteDuration = 2.minutes
 
   private val registered                     = ListBuffer.empty[Test]
-  private val finalizers                     = new java.util.concurrent.ConcurrentLinkedDeque[IO[Unit]]()
+  private val finalizers                     = new CESpec.Finalizers
   private var groups: List[String]           = Nil
   final override def munitTests(): Seq[Test] = registered.toList
 
@@ -110,6 +110,15 @@ abstract class CESpec extends munit.Suite:
     }
 
 object CESpec:
+
+  /** The finalizers of the running test's [[CESpec.scoped]] resources, last acquired first. A synchronized deque
+    * (not `ConcurrentLinkedDeque`, which Scala.js lacks), so the same spec runs on the JVM and on Node.
+    */
+  final private[testkit] class Finalizers:
+    private val deque           = new java.util.ArrayDeque[IO[Unit]]()
+    def push(f: IO[Unit]): Unit = deque.synchronized(deque.push(f))
+    def pollFirst(): IO[Unit]   = deque.synchronized(deque.pollFirst())
+    def size: Int               = deque.synchronized(deque.size)
   def failed(code: String, clue: Any): Nothing =
     val suffix = clue match
       case "" => ""
@@ -122,12 +131,20 @@ object CESpec:
   def asIO(body: => Any): IO[Unit] =
     IO.defer {
       body match
-        case io: IO[?]            => io.void
+        case io: IO[?]            => io.flatMap(neverRan)
         case et: EitherT[?, ?, ?] =>
           et.asInstanceOf[EitherT[IO, Any, Any]].value.flatMap {
             case Left(e)  => IO.raiseError(new AssertionError(s"failed with $e"))
-            case Right(_) => IO.unit
+            case Right(a) => neverRan(a)
           }
-        case r: Resource[?, ?] => r.asInstanceOf[Resource[IO, Any]].use_
+        case r: Resource[?, ?] => r.asInstanceOf[Resource[IO, Any]].use(neverRan)
         case _                 => IO.unit
     }
+
+  /** A body whose result is itself an effect built one `map` too early (`IO[IO[…]]`): that inner effect never ran, so
+    * the test would pass without checking anything.
+    */
+  private def neverRan(result: Any): IO[Unit] = result match
+    case _: IO[?] | _: EitherT[?, ?, ?] | _: Resource[?, ?] =>
+      IO.raiseError(new AssertionError(s"the test body produced an effect that never ran: $result (map → flatMap?)"))
+    case _ => IO.unit

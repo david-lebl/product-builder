@@ -4,7 +4,7 @@
 #   Browser -> Cloudflare Edge (HTTPS + Cloudflare Access login gate)
 #           -> cloudflared (outbound tunnel, zero open inbound ports)
 #           -> web (Caddy: static Scala.js SPAs + /api/* reverse proxy)
-#           -> backend (JDK 25 Kyo HTTP API)
+#           -> backend (JDK 25, Tapir / http4s API)
 #           -> postgres (PostgreSQL 17) + blobs volume
 #   watchtower (polls GHCR every 5 min and redeploys updated containers)
 #

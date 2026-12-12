@@ -1,29 +1,33 @@
 package mpbuilder.editor
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
-import kyo.test.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import cats.effect.{IO, Resource}
+import cats.data.EitherT
+import cats.syntax.all.*
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
+import mpbuilder.testkit.CESpec
 import mpbuilder.design.*
 import mpbuilder.editor.i18n.EditorTranslations
 import mpbuilder.editor.theme.EditorTheme
 import mpbuilder.shared.*
-import mpbuilder.shared.ByteSize
 import mpbuilder.ui.kit.i18n.AppI18n
 
-class EditorUiSpec extends Test[Any]:
+class EditorUiSpec extends CESpec:
 
   private def boot(
       launch: EditorLaunch = EditorLaunch(),
       lang: Language = Language.En
-  ): (EditorController, AppI18n[Language], DesignStore) < Async =
+  ): IO[(EditorController, AppI18n[Language], DesignStore)] =
     for
       i18n  <- EditorTranslations.init(lang)
       store <- InMemoryDesignStore.make
-      ctrl  <- I18n.let(i18n.handle)(EditorController.init(i18n, EditorHost("device-test", store), launch))
+      ctrl  <- (EditorController.init(i18n, EditorHost("device-test", store), launch))
     yield (ctrl, i18n, store)
 
-  private def html(ui: UI, i18n: AppI18n[Language]): String < Async =
-    I18n.let(i18n.handle)(UI.runRender(ui).take(1).run.map(_.headMaybe.getOrElse("")))
+  private def html(ui: UI, i18n: AppI18n[Language]): IO[String] =
+    (HtmlSnapshot.html(ui))
 
   private def noMissingKeys(s: String): Boolean = !s.contains("‹") && !s.contains("›")
 
@@ -51,11 +55,11 @@ class EditorUiSpec extends Test[Any]:
       )
       for
         (ctrl, i18n, store) <- boot(launch)
-        _      <- I18n.let(i18n.handle)(ctrl.createFromTemplate(Some("bc-classic"), DesignProductKind.BusinessCard))
-        doc    <- ctrl.doc.get
-        screen <- ctrl.screen.get
-        saved  <- store.list
-        ui     <- html(EditorApp.render(ctrl), i18n)
+        _                   <- (ctrl.createFromTemplate(Some("bc-classic"), DesignProductKind.BusinessCard))
+        doc                 <- ctrl.doc.get
+        screen              <- ctrl.screen.get
+        saved               <- store.list
+        ui                  <- html(EditorApp.render(ctrl), i18n)
       yield
         assert(screen == EditorScreen.Editing)
         assert(doc.format == fmt && doc.pages.size == 2)
@@ -67,7 +71,7 @@ class EditorUiSpec extends Test[Any]:
     "adding, editing, undo and redo work as single history steps" in {
       for
         (ctrl, i18n, _) <- boot()
-        _               <- I18n.let(i18n.handle)(ctrl.createFromTemplate(None, DesignProductKind.Poster))
+        _               <- (ctrl.createFromTemplate(None, DesignProductKind.Poster))
         _               <- ctrl.addText(TextPreset.Heading)
         sel             <- ctrl.selection.get
         _               <- ctrl.updateSelectedContent(
@@ -98,7 +102,7 @@ class EditorUiSpec extends Test[Any]:
     "pointer gestures move with snapping, resize via handles and commit once" in {
       for
         (ctrl, i18n, _) <- boot()
-        _               <- I18n.let(i18n.handle)(ctrl.createFromTemplate(None, DesignProductKind.Flyer))
+        _               <- (ctrl.createFromTemplate(None, DesignProductKind.Flyer))
         _               <- ctrl.addShape(ShapeKind.Rectangle)
         id              <- ctrl.selection.get.map(_.head)
         start           <- ctrl.selectedElements.map(_.head.frame).current
@@ -129,9 +133,9 @@ class EditorUiSpec extends Test[Any]:
       val asset = ImageAsset(AssetId.unsafe("img-a"), "a.jpg", "image/jpeg", 3000, 2000, 1000)
       for
         (ctrl, i18n, _) <- boot()
-        _  <- I18n.let(i18n.handle)(ctrl.createFromTemplate(Some("photobook-classic"), DesignProductKind.PhotoBook))
-        d0 <- ctrl.doc.get
-        _  <- ctrl.selectPage(d0.pages(3).id) // Grid4 page
+        _               <- (ctrl.createFromTemplate(Some("photobook-classic"), DesignProductKind.PhotoBook))
+        d0              <- ctrl.doc.get
+        _               <- ctrl.selectPage(d0.pages(3).id) // Grid4 page
         slots  = d0.pages(3).elements.filter(_.isImage)
         target = slots(3)
         _      <- ctrl.addPhoto(asset, "blob:a", Some(target.frame.center))
@@ -165,17 +169,17 @@ class EditorUiSpec extends Test[Any]:
       for
         i18n   <- EditorTranslations.init(Language.Cs)
         store  <- InMemoryDesignStore.make
-        result <- AtomicRef.init[Option[EditorResult]](None)
+        result <- IO.ref[Option[EditorResult]](None)
         host = EditorHost("dev", store, onComplete = Some(r => result.set(Some(r))))
-        ctrl <- I18n.let(i18n.handle)(
+        ctrl <- (
           EditorController.init(
             i18n,
             host,
             EditorLaunch(product = Some(ProductBinding(DesignProductKind.WallCalendar)))
           )
         )
-        _ <- I18n.let(i18n.handle)(ctrl.createFromTemplate(Some("wall-calendar-photo"), DesignProductKind.WallCalendar))
-        _ <- ctrl.openReview
+        _      <- (ctrl.createFromTemplate(Some("wall-calendar-photo"), DesignProductKind.WallCalendar))
+        _      <- ctrl.openReview
         review <- html(EditorApp.render(ctrl), i18n)
         _      <- ctrl.complete
         res    <- result.get
@@ -192,18 +196,16 @@ class EditorUiSpec extends Test[Any]:
     "reopening a stored design restores it, inspector renders for every element kind" in {
       for
         (ctrl, i18n, store) <- boot()
-        _       <- I18n.let(i18n.handle)(ctrl.createFromTemplate(Some("desk-calendar"), DesignProductKind.DeskCalendar))
-        _       <- ctrl.addClipart(ClipartKind.Heart)
-        _       <- ctrl.addShape(ShapeKind.Ellipse)
-        _       <- ctrl.saveNow
-        id      <- ctrl.session.get.map(_.get.id)
-        d       <- ctrl.doc.get
-        stored  <- store.load(id)
-        renders <- Kyo.foreach(d.pages(1).elements.toList ++ d.pages.head.elements.toList) { el =>
-          ctrl
-            .selectPage(d.pages.find(_.element(el.id).isDefined).get.id)
-            .andThen(ctrl.select(List(el.id)))
-            .andThen(html(EditorApp.render(ctrl), i18n))
+        _                   <- (ctrl.createFromTemplate(Some("desk-calendar"), DesignProductKind.DeskCalendar))
+        _                   <- ctrl.addClipart(ClipartKind.Heart)
+        _                   <- ctrl.addShape(ShapeKind.Ellipse)
+        _                   <- ctrl.saveNow
+        id                  <- ctrl.session.get.map(_.get.id)
+        d                   <- ctrl.doc.get
+        stored              <- store.load(id)
+        renders             <- (d.pages(1).elements.toList ++ d.pages.head.elements.toList).traverse { el =>
+          ctrl.selectPage(d.pages.find(_.element(el.id).isDefined).get.id) *> ctrl.select(List(el.id)) *>
+            html(EditorApp.render(ctrl), i18n)
         }
       yield
         assert(stored.exists(_.project.document == d))
@@ -233,22 +235,22 @@ class EditorUiSpec extends Test[Any]:
             source: ContourSource,
             assetUrls: Map[AssetId, String],
             removeSolidBg: Boolean
-        ): Option[AlphaMask] < Async = Some(AlphaMask(80, 80, maskBytes, doc.format.trimBox))
+        ): IO[Option[AlphaMask]] = IO.some(AlphaMask(80, 80, maskBytes, doc.format.trimBox))
 
       for
         i18n  <- EditorTranslations.init(Language.En)
         store <- InMemoryDesignStore.make
         host = EditorHost("dev-stk", store, contourExtractor = fakeExtractor)
-        ctrl  <- I18n.let(i18n.handle)(EditorController.init(i18n, host, EditorLaunch()))
-        _     <- I18n.let(i18n.handle)(ctrl.createFromTemplate(Some("sticker-circle-badge"), DesignProductKind.Sticker))
-        p0    <- ctrl.panel.get
-        cutEn <- html(EditorApp.render(ctrl), i18n)
-        _     <- ctrl.enableAutoContour(ContourSource.WholePage)
-        st1   <- ctrl.autoContourStatus.get
-        doc1  <- ctrl.doc.get
-        _     <- ctrl.updateAutoContour(_.copy(offsetMm = 5.0), coalesceKey = Some("ac-offset"))
-        doc2  <- ctrl.doc.get
-        _     <- ctrl.togglePreviewCut
+        ctrl   <- (EditorController.init(i18n, host, EditorLaunch()))
+        _      <- (ctrl.createFromTemplate(Some("sticker-circle-badge"), DesignProductKind.Sticker))
+        p0     <- ctrl.panel.get
+        cutEn  <- html(EditorApp.render(ctrl), i18n)
+        _      <- ctrl.enableAutoContour(ContourSource.WholePage)
+        st1    <- ctrl.autoContourStatus.get
+        doc1   <- ctrl.doc.get
+        _      <- ctrl.updateAutoContour(_.copy(offsetMm = 5.0), coalesceKey = Some("ac-offset"))
+        doc2   <- ctrl.doc.get
+        _      <- ctrl.togglePreviewCut
         prevEn <- html(EditorApp.render(ctrl), i18n)
         _      <- i18n.setLanguage(Language.Cs)
         cutCs  <- html(EditorApp.render(ctrl), i18n)
@@ -287,33 +289,33 @@ class EditorUiSpec extends Test[Any]:
         now
       )
       for
-        serverRef <- AtomicRef.init(Map(remoteId -> remote))
+        serverRef <- IO.ref(Map(remoteId -> remote))
         sync = new DesignSync:
-          def push(design: LocalDesign): Either[DesignProject, DesignProject] < (Async & Abort[DesignError]) =
-            serverRef.modify { m =>
+          def push(design: LocalDesign): EitherT[IO, DesignError, Either[DesignProject, DesignProject]] =
+            EitherT.liftF(serverRef.modify { m =>
               val p = design.project
               m.get(p.id) match
-                case Some(cur) if design.syncedRevision.exists(_ != cur.revision) => (Left(cur), m)
+                case Some(cur) if design.syncedRevision.exists(_ != cur.revision) => (m, Left(cur))
                 case Some(cur)                                                    =>
                   val next = p.copy(revision = cur.revision + 1)
-                  (Right(next), m + (p.id -> next))
+                  (m + (p.id -> next), Right(next))
                 case None =>
                   val created = p.copy(revision = 1L)
-                  (Right(created), m + (p.id -> created))
-            }
-          def list: List[DesignSummary] < (Async & Abort[DesignError]) =
-            serverRef.get.map(_.values.map(_.summary).toList)
-          def pull(id: DesignId): DesignProject < (Async & Abort[DesignError]) =
-            serverRef.get.map(_.get(id)).someOrAbort(DesignError.NotFound(id))
-          def delete(id: DesignId): Unit < (Async & Abort[DesignError]) =
-            serverRef.update(_ - id)
+                  (m + (p.id -> created), Right(created))
+            })
+          def list: EitherT[IO, DesignError, List[DesignSummary]] =
+            EitherT.liftF(serverRef.get.map(_.values.map(_.summary).toList))
+          def pull(id: DesignId): EitherT[IO, DesignError, DesignProject] =
+            EitherT.fromOptionF(serverRef.get.map(_.get(id)), DesignError.NotFound(id))
+          def delete(id: DesignId): EitherT[IO, DesignError, Unit] =
+            EitherT.liftF(serverRef.update(_ - id))
 
         i18n  <- EditorTranslations.init(Language.En)
         store <- InMemoryDesignStore.make
         host = EditorHost("dev-sync", store, sync = Some(sync), customerId = Some(CustomerId.unsafe("c-1")))
-        ctrl   <- I18n.let(i18n.handle)(EditorController.init(i18n, host, EditorLaunch()))
+        ctrl   <- (EditorController.init(i18n, host, EditorLaunch()))
         listed <- ctrl.designs.get
-        _      <- I18n.let(i18n.handle)(ctrl.openDesign(remoteId))
+        _      <- (ctrl.openDesign(remoteId))
         _      <- ctrl.rename("Edited on Tablet")
         _      <- ctrl.saveNow
         saved  <- serverRef.get.map(_.get(remoteId))
@@ -346,29 +348,31 @@ class EditorUiSpec extends Test[Any]:
         AssetStorage.DeviceOnly
       )
       for
-        uploadedRef <- AtomicRef.init(List.empty[AssetId])
-        doneRef     <- AtomicRef.init[Option[EditorResult]](None)
+        uploadedRef <- IO.ref(List.empty[AssetId])
+        doneRef     <- IO.ref[Option[EditorResult]](None)
         uploader = new AssetUploader:
-          def check(sha256s: List[Sha256Digest]): Map[Sha256Digest, DesignAssetRecord] < (Async & Abort[String]) =
-            Map.empty
-          def upload(asset: ImageAsset): DesignAssetRecord < (Async & Abort[String]) =
+          def check(sha256s: List[Sha256Digest]): EitherT[IO, String, Map[Sha256Digest, DesignAssetRecord]] =
+            EitherT.rightT(Map.empty)
+          def upload(asset: ImageAsset): EitherT[IO, String, DesignAssetRecord] =
             val sha = Sha256Digest.unsafe(asset.sha256.get)
             val key = DesignAssetArea.assetKey(sha).toOption.get
-            uploadedRef
-              .update(asset.id :: _)
-              .as(
-                DesignAssetRecord(
-                  asset.id,
-                  sha,
-                  key,
-                  NonEmptyString.unsafe(asset.fileName),
-                  FileFormat.Png,
-                  asset.pixelWidth,
-                  asset.pixelHeight,
-                  ByteSize.fromBytes(asset.sizeBytes),
-                  java.time.Instant.EPOCH
+            EitherT.liftF(
+              uploadedRef
+                .update(asset.id :: _)
+                .as(
+                  DesignAssetRecord(
+                    asset.id,
+                    sha,
+                    key,
+                    NonEmptyString.unsafe(asset.fileName),
+                    FileFormat.Png,
+                    asset.pixelWidth,
+                    asset.pixelHeight,
+                    ByteSize.fromBytes(asset.sizeBytes),
+                    java.time.Instant.EPOCH
+                  )
                 )
-              )
+            )
 
         i18n  <- EditorTranslations.init(Language.En)
         store <- InMemoryDesignStore.make
@@ -378,8 +382,8 @@ class EditorUiSpec extends Test[Any]:
           assetUploader = Some(uploader),
           onComplete = Some(r => doneRef.set(Some(r)))
         )
-        ctrl <- I18n.let(i18n.handle)(EditorController.init(i18n, host, EditorLaunch()))
-        _    <- I18n.let(i18n.handle)(ctrl.createFromTemplate(Some("poster-photo"), DesignProductKind.Poster))
+        ctrl <- (EditorController.init(i18n, host, EditorLaunch()))
+        _    <- (ctrl.createFromTemplate(Some("poster-photo"), DesignProductKind.Poster))
         // Add a1 (lands in empty photo slot -> used) and add a2 to library only (unused)
         _ <- ctrl.addPhoto(a1, "blob:1", None)
         _ <- ctrl.commit(d => DesignOps.addAsset(d, a2))

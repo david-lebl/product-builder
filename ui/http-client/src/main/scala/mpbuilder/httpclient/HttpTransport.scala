@@ -8,8 +8,7 @@ import mpbuilder.api.ApiKernelCodecs.given
 import mpbuilder.identity.SessionToken
 import cats.syntax.all.*
 import mpbuilder.json.JsonSupport
-import mpbuilder.ui.kit.components.NetworkActivity
-import mpbuilder.ui.shared.Cats
+import mpbuilder.ui.ports.NetworkActivity
 
 /** A request body: text (JSON) or raw binary octets (upload parts). */
 enum RequestBody derives CanEqual:
@@ -53,14 +52,14 @@ object HttpTransport:
   /** The platform's default transport (see `scala-jvm` / `scala-js`). */
   def default: HttpTransport = PlatformHttpTransport
 
-  /** Counts every exchange of `underlying` in `activity` (released on success, failure and interruption alike). */
+  /** Counts every exchange of `underlying` in `activity` (released on success, failure and cancellation alike). */
   def tracked(underlying: HttpTransport, activity: NetworkActivity): HttpTransport =
     new HttpTransport:
       def send(method: String, url: String, headers: Seq[(String, String)], body: Option[RequestBody]): IO[Response] =
-        Cats.run(activity.track(Cats.get(underlying.send(method, url, headers, body))))
+        activity.track(underlying.send(method, url, headers, body))
 
       def getBytes(url: String, headers: Seq[(String, String)]): IO[BinaryResponse] =
-        Cats.run(activity.track(Cats.get(underlying.getBytes(url, headers))))
+        activity.track(underlying.getBytes(url, headers))
 
 /** Calls one BFF of the `/api/v1` JSON API: JSON bodies via circe, `Authorization: Bearer` sessions and
   * the typed error envelope (`{"message": …, "error": E}`) decoded back into the facade error `E`.

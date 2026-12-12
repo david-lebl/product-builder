@@ -63,16 +63,17 @@ All UI copy is available in **English and Czech**.
 | Area | Technology |
 |---|---|
 | Language & build | Scala 3.9.0, Scala.js 1.22.0, Mill 1.1.3, JDK 25 |
-| Domain & effects | Kyo 1.0.0-RC7 (`kyo-core`, `kyo-combinators`: `Async`, `Abort`, `AtomicRef`, `Clock`), error-accumulating `Validation`, opaque types with smart constructors |
-| UI | Kyo UI 1.0.0-RC7 (`kyo-ui`, `kyo-i18n` Fluent bundles), cross-compiled to JVM (tests) and Scala.js |
-| Persistence | PostgreSQL 17 via `kyo-sql` (native wire driver + pool; relational tables, JSONB only for catalog/pricing configuration), schema-per-context migrations |
-| HTTP API | `kyo-http` typed routes + server (generated OpenAPI / Swagger UI), kyo-http client (JVM) / `fetch` (browser), `kyo-schema` JSON |
-| Testing | `kyo-test`, Kyo UI JVM render tests, `kyo-pod` throwaway PostgreSQL containers |
+| Domain & effects | cats-effect 3 (`IO`, `EitherT[IO, E, A]` for typed errors, `Ref`, `Resource`), cats, fs2 byte streams, error-accumulating `Validation`, opaque types with smart constructors |
+| UI | Laminar 17.2.1 (Airstream) on Scala.js, workflows on the same cats-effect `IO` as the backend, Fluent (EN/CS) bundles, per-library CSS strings |
+| Persistence | PostgreSQL 17 via Doobie + HikariCP (relational tables, JSONB only for catalog/pricing configuration), schema-per-context migrations |
+| HTTP API | Tapir endpoints on http4s Ember (generated OpenAPI / Swagger UI), Ember client (JVM) / `fetch` (browser), circe JSON |
+| Testing | munit via `CESpec` (JVM and Scala.js), Laminar UI tests on Node + jsdom (`npm ci`), Testcontainers PostgreSQL |
 | CI/CD | GitHub Actions → GitHub Pages (static demo) |
 
 ### Stack alternatives
 
-`develop` runs Kyo on both sides. The same platform with **one layer rewritten on another stack** lives on long-lived
+The table above is this branch: `cats-backend` with the `laminar-ui` frontend on cats-effect, no Kyo left
+([changelog](docs/changelog/2026-12-12-laminar-ui-on-cats-effect.md)). `develop` runs Kyo on both sides. The same platform with **one layer rewritten on another stack** lives on long-lived
 `<stack>-<layer>` branches. They are compared, with the library bugs each rewrite found, in
 **[docs/stack-alternatives/](docs/stack-alternatives/README.md)**, so the platform can switch stacks from facts and the
 findings can go back to the open-source libraries.
@@ -81,7 +82,7 @@ findings can go back to the open-source libraries.
 |---|---|---|---|
 | backend | [`kyo-backend`](https://github.com/david-lebl/product-builder/tree/kyo-backend) | Kyo (kyo-http, kyo-sql, kyo-schema, kyo-test) | on `develop` |
 | backend | [`zio-backend`](https://github.com/david-lebl/product-builder/tree/zio-backend) | ZIO 2 (zio-http, Magnum, jsoniter-scala, ZIO Test); Kyo UI via kyo-zio | alternative ([details & benchmarks](docs/stack-alternatives/backend/zio-backend.md)) |
-| backend | [`cats-backend`](https://github.com/david-lebl/product-builder/tree/cats-backend) | cats-effect 3 (http4s + Tapir, Doobie, circe, fs2, munit); Kyo UI via a `Cats` bridge | alternative ([details & benchmarks](docs/stack-alternatives/backend/cats-backend.md)) |
+| backend | [`cats-backend`](https://github.com/david-lebl/product-builder/tree/cats-backend) | cats-effect 3 (http4s + Tapir, Doobie, circe, fs2, munit); Kyo UI via a `Cats` bridge, then (follow-up) the Laminar UI on `IO`, no Kyo | alternative ([details & benchmarks](docs/stack-alternatives/backend/cats-backend.md)) |
 | UI | [`kyo-ui`](https://github.com/david-lebl/product-builder/tree/kyo-ui) | Kyo UI (kyo-ui, kyo-i18n), JVM render tests | on `develop` |
 | UI | [`laminar-ui`](https://github.com/david-lebl/product-builder/tree/laminar-ui) | Laminar (Airstream) over the Kyo facades, Node + jsdom tests | alternative ([details & comparison](docs/stack-alternatives/ui/laminar-ui.md)) |
 
@@ -92,23 +93,24 @@ JVM and Scala.js, so the browser demo runs the exact same domain, pricing, rules
 the server.
 
 ```
-platform/                        JVM infrastructure: kyo-sql pool, migrations, blob storage, mail, PDF engine
+platform/                        JVM infrastructure: Doobie/Hikari pool, migrations, blob storage, mail, PDF engine
 
 modules/                         Bounded contexts — domain + adapters only
 ├── shared/                      Kernel: opaque IDs, Money, LocalizedString, EventBus, BlobStorage, IdSequence
 ├── catalog|pricing|customers|identity|ordering|artwork|manufacturing|design|notifications/
 │   ├── 01-c-core/               Domain + public API; depends ONLY on shared (JVM + JS)
-│   └── 02-*/                    Adapters: 02-o-db (kyo-sql PostgreSQL + migrations), 02-o-memory (in-memory), 02-o-ares, 02-o-pdf, ...
+│   └── 02-*/                    Adapters: 02-o-db (Doobie PostgreSQL + migrations), 02-o-memory (in-memory), 02-o-ares, 02-o-pdf, ...
 ├── storefront/                  Customer BFF: 01-c-api (StorefrontFacade trait + models), 01-c-core (StorefrontFacadeLive),
 │                                01-i-http-api (/api/v1/storefront, JVM + JS), 02-i-http routes
 ├── backoffice/                  Staff RBAC BFF: 01-c-api (BackofficeFacade trait + models), 01-c-core (BackofficeFacadeLive),
 │                                01-i-http-api (/api/v1/admin), 02-i-http routes
-├── api-kernel/                  Shared transport helpers: error envelope, status mapping, health; kyo-http helpers (JVM)
-└── json/                        kyo-schema codecs (HTTP wire + JSONB documents)
+├── api-kernel/                  Shared transport helpers: error envelope, status mapping, health; Tapir server helpers (JVM)
+└── json/                        circe codecs (HTTP wire + JSONB documents)
 
-ui/                              Kyo UI libraries (JVM + JS) — no entrypoints
+ui/                              Laminar UI libraries (Scala.js) — no entrypoints
 ├── kit/                         Domain-free components, theme tokens, AppI18n, Loaders (no modules.* dependency)
-├── shared/                      Domain widgets shared by apps, upload ports, Language ↔ locale
+├── ports/                       DOM-free upload / blob-link / network-activity ports (shared with http-client)
+├── shared/                      Domain widgets shared by apps, upload state, Language ↔ locale
 ├── configurator/                Product configurator (storefront & calculator)
 ├── storefront/                  Storefront state & views
 ├── calculator/                  Calculator widget view
@@ -116,7 +118,7 @@ ui/                              Kyo UI libraries (JVM + JS) — no entrypoints
 ├── studio/                      Design Studio controller & views
 ├── browser/                     DOM / localStorage glue (JS)
 ├── http-client/                 HTTP implementations of the facades
-└── e2e/                         JVM tests spanning apps (storefront → backoffice, i18n bundles)
+└── e2e/                         Tests spanning apps (storefront → backoffice, i18n bundles)
 
 apps/                            Composition roots
 ├── runtime/                     wiring (AppAssembly + ACL bridges), seed (bootstrap data), demo-data, showcase (in-memory runtime)
@@ -169,7 +171,7 @@ server flags, and demo logins.
 ```bash
 ./mill __.test                               # everything (~140 tests; DB suites need Docker)
 ./mill apps.runtime.showcase.jvm.test               # cross-context domain & facade tests
-./mill ui.backoffice.jvm.test                # Kyo UI render tests (RBAC, i18n)
+./mill ui.backoffice.test                    # Laminar UI tests on Node + jsdom (RBAC, i18n; `npm ci` first)
 ./mill ui.e2e.test                           # storefront → backoffice intake E2E, EN/CS bundle completeness
 ./mill 'modules.ordering.02-o-db.test'       # same contract against in-memory and PostgreSQL
 ./mill apps.server.prod.test                      # live HTTP end-to-end, memory and PostgreSQL modes

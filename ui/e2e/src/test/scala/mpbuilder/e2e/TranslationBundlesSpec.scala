@@ -1,19 +1,25 @@
 package mpbuilder.e2e
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import cats.effect.{IO, Resource}
+import cats.data.EitherT
+import cats.syntax.all.*
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
+import mpbuilder.ui.kit.i18n.Locale
 import mpbuilder.admin.i18n.AdminTranslations
 import mpbuilder.editor.i18n.EditorTranslations
 import mpbuilder.ui.calculator.i18n.CalculatorTranslations
 import mpbuilder.ui.configurator.i18n.ConfiguratorTranslations
 import mpbuilder.ui.shared.i18n.{Languages, SharedTranslations}
 import mpbuilder.ui.storefront.i18n.StorefrontTranslations
-import kyo.test.*
+import mpbuilder.testkit.CESpec
 
 /** Every UI library's Fluent bundle is complete in EN & CS, and every key has exactly one owner. */
-class TranslationBundlesSpec extends Test[Any]:
+class TranslationBundlesSpec extends CESpec:
 
-  private val bundles: Seq[(String, Dict[Locale, String])] = Seq(
+  private val bundles: Seq[(String, Map[Locale, String])] = Seq(
     "shared"       -> SharedTranslations.bundles,
     "configurator" -> ConfiguratorTranslations.bundles,
     "storefront"   -> StorefrontTranslations.bundles,

@@ -19,6 +19,22 @@ Raw / gzip -9 / brotli -q 11, in MB, of `out/apps/web/<bundle>/fullLinkJS.dest/m
 
 `fastLinkJS` (development) bundles shrink by about the same share: demo 50.4 → 33.1 MB raw, 4.68 → 3.02 MB gzip.
 
+**Laminar on cats-effect** (the `cats-backend` follow-up, 2026-12-12, same machine, a later session): the same
+Laminar UI with its workflows on `IO`, over the cats-effect backend instead of Kyo — so the numbers include the
+smaller cats-effect domain code, not only the UI change.
+
+| Bundle | Laminar (Kyo backend) | Laminar on cats-effect | Change (raw / gzip / brotli) |
+|---|---|---|---|
+| demo | 6.03 / 1.28 / 0.90 | 3.14 / **0.81** / **0.61** | −48 % / −37 % / −32 % |
+| demo-calculator | 2.28 / 0.57 / 0.43 | 1.78 / **0.48** / **0.36** | −22 % / −16 % / −15 % |
+| storefront (HTTP) | 6.44 / 1.09 / 0.70 | 2.35 / **0.58** / **0.44** | −63 % / −46 % / −37 % |
+| backoffice (HTTP) | 7.48 / 1.22 / 0.78 | 2.58 / **0.63** / **0.47** | −66 % / −49 % / −40 % |
+| calculator (HTTP) | 4.25 / 0.75 / 0.50 | 1.70 / **0.43** / **0.33** | −60 % / −42 % / −34 % |
+| studio | 4.09 / 0.80 / 0.57 | 1.97 / **0.51** / **0.39** | −52 % / −36 % / −32 % |
+| **all six** | 30.6 / 5.70 / 3.88 | 13.5 / **3.44** / **2.61** | −56 % / −40 % / −33 % |
+
+All six `fullLinkJS` links took 57 s (one per invocation, warm daemon).
+
 ## Build and test times
 
 Wall-clock seconds, `./mill` with a warm daemon; everything outside `ui/` and `apps/web/` cached.

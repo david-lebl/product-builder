@@ -1,6 +1,5 @@
 package mpbuilder.httpclient
 
-import kyo.*
 import mpbuilder.api.BlobPaths
 import mpbuilder.backoffice.{BackofficeError, BackofficeFacade}
 import mpbuilder.backoffice.http.api.BackofficeApi
@@ -8,22 +7,20 @@ import mpbuilder.backoffice.http.api.BackofficeApiCodecs.given
 import mpbuilder.storefront.{StorefrontError, StorefrontFacade}
 import mpbuilder.storefront.http.api.StorefrontApi
 import mpbuilder.storefront.http.api.StorefrontApiCodecs.given
-import mpbuilder.ui.kit.components.NetworkActivity
-import mpbuilder.ui.shared.files.{BlobLinks, FileSlicer, UploadIssue, UploadTransport}
+import mpbuilder.ui.ports.NetworkActivity
+import mpbuilder.ui.ports.{BlobLinks, FileSlicer, UploadIssue, UploadTransport}
 
 /** Boot-time factory for the network-backed BFF facades ("Mode B").
   *
   * {{{
   *   val sf = HttpClients.storefront("https://api.printcraft.studio")
-  *   StorefrontApp.render(state, networkActivity = Some(HttpClients.activity.inFlight))
+  *   StorefrontApp.render(state, networkActivity = Some(HttpClients.activity))
   * }}}
   */
 object HttpClients:
 
   /** Page-wide in-flight request counter shared by every client built with the default transport. */
-  val activity: NetworkActivity =
-    import AllowUnsafe.embrace.danger
-    NetworkActivity.unsafeInit()
+  val activity: NetworkActivity = new NetworkActivity
 
   /** The platform transport, counted in [[activity]]. */
   def defaultTransport: HttpTransport = HttpTransport.tracked(HttpTransport.default, activity)

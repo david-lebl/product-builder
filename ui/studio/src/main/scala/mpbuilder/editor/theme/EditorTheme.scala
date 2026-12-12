@@ -2,8 +2,7 @@ package mpbuilder.editor.theme
 
 /** Visual Editor stylesheet.
   *
-  * Written as plain CSS (injected once by the browser host) because the workspace relies on features typed
-  * `kyo.Style` cannot express: CSS grid areas, `pointer-events`, per-handle resize cursors, `touch-action`,
+  * Plain CSS (injected once by the browser host); the workspace relies on CSS grid areas, `pointer-events`, per-handle resize cursors, `touch-action`,
   * `vector-effect: non-scaling-stroke` for zoom-independent guides, and sizing rules for injected SVG. Every
   * colour comes from the shared `--mp-*` design tokens, so light / dark mode follow the storefront theme.
   */

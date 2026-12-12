@@ -1,22 +1,27 @@
 package mpbuilder.editor
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import cats.effect.{IO, Resource}
+import cats.data.EitherT
+import cats.syntax.all.*
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 
 /** Hand-off point between the pure editor and the thin browser glue (`browser.BrowserEditor`, Scala.js only).
   *
-  * Kyo UI has no pointer-move events, so the canvas gestures (drag / resize / rotate), keyboard shortcuts,
-  * wheel zoom, photo picking and drag-and-drop are captured by plain DOM listeners which call back into the
-  * active [[EditorController]] — the same pattern `apps/web/demo` uses for its file drop zones.
+  * The canvas gestures (drag / resize / rotate), keyboard shortcuts, wheel zoom, photo picking and drag-and-drop
+  * span the whole document, so they are captured by plain DOM listeners which call back into the active
+  * [[EditorController]] — the same pattern `ui/browser` uses for its file drop zones.
   *
-  * `runAsync` executes an effect on the host's runtime (wrapped in the host's `I18n.let`).
+  * `runAsync` executes an effect on the host's runtime (a forked fiber in the browser).
   */
 object EditorBridge:
 
   @volatile private var active: Option[EditorController] = None
-  @volatile private var runner: (Unit < Async) => Unit   = _ => ()
+  @volatile private var runner: (IO[Unit]) => Unit       = _ => ()
 
-  def attach(controller: EditorController, run: (Unit < Async) => Unit): Unit =
+  def attach(controller: EditorController, run: (IO[Unit]) => Unit): Unit =
     active = Some(controller)
     runner = run
 
@@ -25,7 +30,7 @@ object EditorBridge:
 
   def current: Option[EditorController] = active
 
-  def runAsync(effect: Unit < Async): Unit = runner(effect)
+  def runAsync(effect: IO[Unit]): Unit = runner(effect)
 
   // DOM hooks shared by the views and the browser glue.
   val CanvasAttr: String    = "ve-canvas"

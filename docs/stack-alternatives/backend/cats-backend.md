@@ -32,7 +32,7 @@ unchanged. The Kyo UI stays and calls the cats-effect facades through a hand-wri
 | Config | Kyo `System.Parser` | ciris `ConfigDecoder`s under the same `EnvReader` |
 | Tests | kyo-test, kyo-pod | munit via `modules/testkit` `CESpec` (keeps the `"group" - { "case" in … }` layout), cats-effect-testkit `TestControl`, Testcontainers |
 | Mains | `KyoApp` | `IOApp` |
-| UI | Kyo UI | Kyo UI, unchanged apart from `Cats.get` around facade calls |
+| UI | Kyo UI | Kyo UI with `Cats.get` around facade calls (#314); since the follow-up, the `laminar-ui` frontend on `IO` — no Kyo left (see below) |
 
 ## What was achieved
 
@@ -84,6 +84,21 @@ unchanged. The Kyo UI stays and calls the cats-effect facades through a hand-wri
     minute ([findings #3, #4, #10](../../analysis/typelevel-ecosystem-findings.md)).
 - **Guards that are new with this stack:** `discarded non-Unit value` is a compile error in backend modules.
 
+### Follow-up: the Laminar UI on cats-effect (no Kyo left)
+
+A follow-up on branch `refactor/laminar-cats-effect` (stacked on #314) merges the
+[`laminar-ui`](../ui/laminar-ui.md) frontend into this branch and ports its state workflows from Kyo to `IO`
+([changelog](../../changelog/2026-12-12-laminar-ui-on-cats-effect.md)). The `Cats` bridge, kyo-ui, kyo-i18n,
+kyo-test and every other Kyo artifact are gone; the UI calls the `EitherT[IO, E, A]` facades directly, page and loader
+lifetimes are `Resource`s, and the UI suites run on `CESpec` (now cross-compiled) on Node + jsdom.
+- **All green:** 492 cases in 65 suites (`./mill __.test`, Postgres and live HTTP suites included; UI: the 101 cases of
+  `laminar-ui`), `verifyDeps`, all six bundles with `fullLinkJS`.
+- **Smallest bundles so far:** all six 13.5 MB raw / 3.44 MB gzip / 2.61 MB brotli (Laminar on the Kyo backend:
+  30.6 / 5.70 / 3.88; Kyo UI: 40.2 / 7.29 / 4.94) — see [ui/comparison.md](../ui/comparison.md).
+- **Guards:** `discarded non-Unit value` is an error in UI modules too; `onClick.run` / `runWith` / `Run.fork` reject a
+  nested `IO[IO[…]]` at compile time (three such handlers were found and fixed); `CESpec` fails a test body that yields
+  an effect.
+
 ## Benefits
 
 - One mainstream, stable (1.x / 3.x) ecosystem with many maintainers; http4s, Doobie and Tapir are widely deployed.
@@ -102,7 +117,8 @@ unchanged. The Kyo UI stays and calls the cats-effect facades through a hand-wri
 ## Costs and risks
 
 - **Two effect systems in the browser bundles** (Kyo UI + cats-effect facades), bridged by our own `Cats` object
-  instead of a maintained library. An `IO` in a Kyo position compiles and never runs.
+  instead of a maintained library. An `IO` in a Kyo position compiles and never runs. (Resolved by the Laminar
+  follow-up above: one effect system, no bridge.)
 - **`EitherT` everywhere**: more syntax than Kyo's `Abort` (`.liftE`, `EitherT.liftF`, `.value`) and an allocation per
   step; cats-mtl was considered and rejected ([findings #14](../../analysis/typelevel-ecosystem-findings.md)).
 - **JSON throughput**: circe makes the catalog 44 % slower than Kyo and 3.6× slower than ZIO + jsoniter. Moving the
@@ -115,7 +131,7 @@ unchanged. The Kyo UI stays and calls the cats-effect facades through a hand-wri
 ## Keeping this alternative alive
 
 `cats-backend` is a snapshot based on `develop` @ `75d16fd9`. To refresh it, merge `develop` into it and port the new
-backend code, following the branch's `CLAUDE.md` (*cats-effect (backend)*, *Kyo UI over CE facades*). Kyo `map`
+backend code, following the branch's `CLAUDE.md` (*cats-effect (backend)*, *Laminar UI on cats-effect*). Kyo `map`
 flattens effects and cats-effect's does not, so every ported `map` that returns an effect must become `flatMap`;
 and Kyo's `AtomicRef.modify` returns `(result, state)` where cats-effect's `Ref.modify` expects `(state, result)`.
 Re-run [the benchmarks](benchmarks.md) after a refresh that touches hot paths.

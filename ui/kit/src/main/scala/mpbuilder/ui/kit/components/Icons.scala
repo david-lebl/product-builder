@@ -1,9 +1,9 @@
 package mpbuilder.ui.kit.components
 
-import kyo.*
-import kyo.UI.*
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import mpbuilder.ui.kit.dsl.*
 
-/** Crisp 24×24 stroke icon set rendered with typed `kyo.Svg`.
+/** Crisp 24×24 stroke icon set rendered as inline SVG.
   *
   * Every glyph strokes with `currentColor`, so icons inherit the text color of the button, badge or
   * nav item they sit in and re-theme automatically in dark mode. Geometry follows the Lucide icon
@@ -250,42 +250,46 @@ object Icons:
 
   /** Renders an icon at `size` px (square) with the given stroke width, inheriting `color` from its parent. */
   def apply(icon: Icon, size: Int = 18, strokeWidth: Double = 2.0): UI =
-    val stroke                   = Svg.Paint.CurrentColor
-    val nodes: Seq[Svg.SvgChild] = shapes(icon).map {
+    val sw    = strokeWidth.toString
+    val nodes = shapes(icon).map {
       case P(d) =>
-        Svg.path
-          .d(Svg.PathData.raw(d))
-          .fill(Svg.Paint.None)
-          .stroke(stroke)
-          .strokeWidth(strokeWidth)
-          .strokeLinecap(Svg.StrokeLinecap.Round)
-          .strokeLinejoin(Svg.StrokeLinejoin.Round)
+        svg.path(
+          svg.d              := d,
+          svg.fill           := "none",
+          svg.stroke         := "currentColor",
+          svg.strokeWidth    := sw,
+          svg.strokeLineCap  := "round",
+          svg.strokeLineJoin := "round"
+        )
       case C(cx, cy, r, filled) =>
-        Svg.circle
-          .cx(cx)
-          .cy(cy)
-          .r(r)
-          .fill(if filled then stroke else Svg.Paint.None)
-          .stroke(stroke)
-          .strokeWidth(strokeWidth)
+        svg.circle(
+          svg.cx          := cx.toString,
+          svg.cy          := cy.toString,
+          svg.r           := r.toString,
+          svg.fill        := (if filled then "currentColor" else "none"),
+          svg.stroke      := "currentColor",
+          svg.strokeWidth := sw
+        )
       case R(x, y, w, h, rx) =>
-        Svg.rect
-          .x(x)
-          .y(y)
-          .width(w)
-          .height(h)
-          .rx(rx)
-          .fill(Svg.Paint.None)
-          .stroke(stroke)
-          .strokeWidth(strokeWidth)
-          .strokeLinejoin(Svg.StrokeLinejoin.Round)
+        svg.rect(
+          svg.x              := x.toString,
+          svg.y              := y.toString,
+          svg.width          := w.toString,
+          svg.height         := h.toString,
+          svg.rx             := rx.toString,
+          svg.fill           := "none",
+          svg.stroke         := "currentColor",
+          svg.strokeWidth    := sw,
+          svg.strokeLineJoin := "round"
+        )
     }
-    span
-      .cssClass("mp-icon")
-      .aria("hidden", "true")
-      .style(Style.width(size.px).height(size.px))(
-        Svg.svg.width(size).height(size).viewBox(Svg.ViewBox(0, 0, 24, 24))(nodes*)
-      )
+    span(
+      cls         := "mp-icon",
+      aria.hidden := true,
+      width       := s"${size}px",
+      height      := s"${size}px",
+      svg.svg(svg.width := size.toString, svg.height := size.toString, svg.viewBox := "0 0 24 24", nodes)
+    )
 
   /** Icon followed by a text label — the standard content of an icon button. */
   def labeled(icon: Icon, label: UI, size: Int = 16): UI =

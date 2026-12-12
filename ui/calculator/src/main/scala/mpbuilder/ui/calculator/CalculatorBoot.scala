@@ -1,10 +1,17 @@
 package mpbuilder.ui.calculator
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import cats.effect.{IO, Resource}
+import cats.data.EitherT
+import cats.syntax.all.*
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.shared.{CategoryId, Currency, Language}
 import mpbuilder.storefront.StorefrontFacade
 import mpbuilder.ui.calculator.i18n.CalculatorTranslations
+import mpbuilder.ui.browser.BrowserGlue
+import mpbuilder.ui.kit.task.Run
 import org.scalajs.dom
 import scala.scalajs.js
 import scala.scalajs.js.URIUtils
@@ -40,8 +47,8 @@ object CalculatorBoot:
       orderEmail = stringOption(options, "orderEmail")
     )
 
-  private def copyToClipboard(text: String): Unit < Sync =
-    Sync.defer {
+  private def copyToClipboard(text: String): IO[Unit] =
+    IO {
       try
         val nav = dom.window.navigator.asInstanceOf[js.Dynamic]
         if !js.isUndefined(nav.clipboard) then
@@ -49,56 +56,48 @@ object CalculatorBoot:
       catch case _: Throwable => ()
     }
 
-  private def openMailto(to: String, subject: String, body: String): Unit < Sync =
-    Sync.defer {
+  private def openMailto(to: String, subject: String, body: String): IO[Unit] =
+    IO {
       val encSubj = URIUtils.encodeURIComponent(subject)
       val encBody = URIUtils.encodeURIComponent(body)
       dom.window.location.href = s"mailto:$to?subject=$encSubj&body=$encBody"
     }
 
   /** Starts the calculator in the element matching `selector`, pricing against `client`. */
-  def mount(selector: String, options: js.UndefOr[js.Dynamic], client: => StorefrontFacade < Async): Unit =
+  def mount(selector: String, options: js.UndefOr[js.Dynamic], client: => IO[StorefrontFacade]): Unit =
     val parsed = parseConfig(options)
 
-    val program: Unit < Async =
-      Scope.run {
-        for
-          facade  <- client
-          appI18n <- CalculatorTranslations.init(parsed.initialLanguage)
-          _       <- {
-            if !stylesheetInjected then
-              Sync.defer { stylesheetInjected = true }.andThen(UI.runStylesheet(CalculatorTheme.widgetStylesheet))
-            else Kyo.unit
-          }
-          _ <- I18n.let(appI18n.handle) {
-            for
-              ui <- CalculatorView.render(
-                client = facade,
-                i18n = appI18n,
-                config = parsed,
-                onCopyText = copyToClipboard,
-                onOpenMailto = openMailto
-              )
-              _ <- UI.runMount(ui, selector)
-              _ <- Async.never
-            yield ()
-          }
-        yield ()
-      }
+    val program: Resource[IO, Unit] =
+      for
+        facade  <- Resource.eval(client)
+        appI18n <- Resource.eval(CalculatorTranslations.init(parsed.initialLanguage))
+        _       <- Resource.eval(
+          if !stylesheetInjected then
+            IO { stylesheetInjected = true } *> BrowserGlue.installCss(CalculatorTheme.widgetCss)
+          else IO.unit
+        )
+        ui <- CalculatorView.render(
+          client = facade,
+          i18n = appI18n,
+          config = parsed,
+          onCopyText = copyToClipboard,
+          onOpenMailto = openMailto
+        )
+        _ <- Resource.eval(BrowserGlue.mount(ui, selector))
+      yield ()
 
     // A failed boot (e.g. the API is unreachable) replaces the host's placeholder with a plain message instead of
     // leaving a spinner forever; it can't use the i18n bundles, which are part of what failed to load.
-    val guarded: Unit < Async =
-      Abort.run[Throwable](program).map {
-        case Result.Success(_) => Kyo.unit
-        case failed            => Sync.defer(showBootFailure(selector, parsed.initialLanguage, failed))
+    val guarded: IO[Unit] =
+      program.attempt.use {
+        case Right(_)     => IO.never
+        case Left(failed) => IO(showBootFailure(selector, parsed.initialLanguage, failed))
       }
 
-    import kyo.AllowUnsafe.embrace.danger
-    val _ = Sync.Unsafe.evalOrThrow(Fiber.initUnscoped(guarded))
+    Run.fork(guarded)
   end mount
 
-  private def showBootFailure(selector: String, lang: Language, failure: Result[Throwable, Unit]): Unit =
+  private def showBootFailure(selector: String, lang: Language, failure: Throwable): Unit =
     dom.console.error("MPCalculator failed to start:", failure.toString)
     val message = lang match
       case Language.Cs => "Cenovou kalkulačku se nepodařilo načíst. Zkuste prosím stránku načíst znovu."

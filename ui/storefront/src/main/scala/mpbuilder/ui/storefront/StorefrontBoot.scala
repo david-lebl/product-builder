@@ -1,7 +1,12 @@
 package mpbuilder.ui.storefront
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import cats.effect.{IO, Resource}
+import cats.data.EitherT
+import cats.syntax.all.*
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.identity.SessionToken
 import mpbuilder.shared.{Currency, Language}
 import mpbuilder.ui.browser.BrowserGlue.*
@@ -30,8 +35,8 @@ object StorefrontBoot:
     try Option(dom.window.localStorage.getItem(SessionStorageKey)).flatMap(SessionToken(_).toOption)
     catch case _: Throwable => None
 
-  private def persistSession(token: SessionToken): Unit < Sync =
-    Sync.defer {
+  private def persistSession(token: SessionToken): IO[Unit] =
+    IO {
       try dom.window.localStorage.setItem(SessionStorageKey, token.value)
       catch case _: Throwable => ()
     }
@@ -42,7 +47,7 @@ object StorefrontBoot:
       appI18n: AppI18n[Language],
       themeCtl: ThemeController,
       initialRoute: AppRoute
-  ): StorefrontState < (Async & Scope) =
+  ): Resource[IO, StorefrontState] =
     StorefrontState.init(
       client = ports.facade,
       i18n = appI18n,
@@ -57,10 +62,10 @@ object StorefrontBoot:
     )(ports.uploads, ports.blobLinks)
 
   /** Follows a `hashchange` to a storefront route (back/forward, typed URL); other hashes are ignored. */
-  def followHash(state: StorefrontState, hash: String): Unit < Async =
+  def followHash(state: StorefrontState, hash: String): IO[Unit] =
     AppRoute.fromHash(hash) match
-      case Some(route) => state.navigate(route, syncHash = false).andThen(state.refreshOrders)
-      case None        => Kyo.unit
+      case Some(route) => state.navigate(route, syncHash = false) *> state.refreshOrders
+      case None        => IO.unit
 
   /** The storefront page UI, with "Design online" opening the Design Studio in an iframe. */
   def view(
@@ -69,31 +74,28 @@ object StorefrontBoot:
       appI18n: AppI18n[Language],
       adminHref: Option[String],
       showDemoNote: Boolean
-  ): UI < Async =
+  ): IO[UI] =
     StorefrontApp.render(
       state,
       adminHref = adminHref,
       onDesignOnline = Some(DesignStudioFrame.open(state, appI18n, ports.apiBaseUrl)),
       designStudioHref = Some(DesignStudioHref),
-      networkActivity = ports.networkActivity,
+      networkActivity = ports.networkActivity.map(mpbuilder.ui.shared.files.NetworkSignals.inFlight),
       showDemoNote = showDemoNote
     )
 
-  /** The standalone storefront page, mounted at `#app-root`. `adminHref` links the staff backoffice. */
-  def run(ports: StorefrontPorts, adminHref: Option[String]): Unit < (Async & Scope) =
+  /** The standalone storefront page, mounted at `#app-root` for as long as the resource is held (the entrypoint holds
+    * it forever). `adminHref` links the staff backoffice.
+    */
+  def run(ports: StorefrontPorts, adminHref: Option[String]): Resource[IO, Unit] =
     guardBoot {
       for
-        appI18n  <- StorefrontTranslations.init(detectInitialLanguage)
-        themeCtl <- installPage(appI18n, StorefrontTheme.pageStylesheet, StorefrontTheme.pageDocumentCss)
-        _        <- I18n.let(appI18n.handle) {
-          for
-            sfState <- state(ports, appI18n, themeCtl, initialRoute)
-            _       <- onHashChange(hash => I18n.let(appI18n.handle)(followHash(sfState, hash)))
-            ui      <- view(sfState, ports, appI18n, adminHref, showDemoNote = false)
-            _       <- UI.runMount(ui, "#app-root")
-            _       <- Async.never
-          yield ()
-        }
+        appI18n  <- Resource.eval(StorefrontTranslations.init(detectInitialLanguage))
+        themeCtl <- Resource.eval(installPage(appI18n, StorefrontTheme.pageCss, StorefrontTheme.pageDocumentCss))
+        sfState  <- state(ports, appI18n, themeCtl, initialRoute)
+        _        <- Resource.eval(onHashChange(hash => followHash(sfState, hash)))
+        ui       <- Resource.eval(view(sfState, ports, appI18n, adminHref, showDemoNote = false))
+        _        <- Resource.eval(mount(ui, "#app-root"))
       yield ()
     }
 end StorefrontBoot

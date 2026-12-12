@@ -22,7 +22,7 @@ import java.net.URI
 import java.net.http.{HttpClient as JHttpClient, HttpRequest as JHttpRequest, HttpResponse as JHttpResponse}
 import java.nio.charset.StandardCharsets
 
-/** The staged-upload routes and blob downloads over real kyo-http, driven by a plain JDK client. */
+/** The staged-upload routes and blob downloads over the real Tapir / http4s Ember server, driven by a plain JDK client. */
 class UploadRoutesSpec extends CESpec:
 
   /** Small parts, so that the server's body limit (one part + 1 MiB) is far below the files sent. */

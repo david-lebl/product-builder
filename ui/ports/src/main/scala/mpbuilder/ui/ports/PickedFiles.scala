@@ -1,7 +1,7 @@
-package mpbuilder.ui.shared.files
+package mpbuilder.ui.ports
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
+import cats.effect.IO
+import cats.data.EitherT
 import mpbuilder.shared.ByteSize
 import mpbuilder.shared.NonEmptyString
 
@@ -19,7 +19,7 @@ object PickedFileHandle:
 /** Where the bytes of a file to upload come from. */
 enum UploadSource derives CanEqual:
   /** Bytes already in memory (demo files, Design Studio proofs, tests). */
-  case InMemory(bytes: Span[Byte])
+  case InMemory(bytes: Array[Byte])
 
   /** A file the user picked in the browser; its bytes are only read part by part while uploading. */
   case Picked(handle: PickedFileHandle)
@@ -63,29 +63,27 @@ object BrowserPickedFile:
       mediaTypeHint = mediaTypeHint,
       pixels = None,
       localPreviewUrl = None,
-      source = UploadSource.InMemory(Span.from(bytes))
+      source = UploadSource.InMemory(bytes)
     )
 
 /** Reads byte ranges of an [[UploadSource]] — one upload part at a time, never the whole file at once. */
 trait FileSlicer:
   /** The `length` bytes of `source` starting at `offset`; [[UploadIssue.Unreadable]] when they cannot be read. */
-  def slice(source: UploadSource, offset: Long, length: Int)(using Frame): Span[Byte] < (Async & Abort[UploadIssue])
+  def slice(source: UploadSource, offset: Long, length: Int): EitherT[IO, UploadIssue, Array[Byte]]
 
 object FileSlicer:
 
   /** Slices in-memory sources itself and reads picked files with `readPicked` (the browser glue's `File.slice`). */
   def apply(
-      readPicked: (PickedFileHandle, Long, Int) => Span[Byte] < (Async & Abort[UploadIssue])
+      readPicked: (PickedFileHandle, Long, Int) => EitherT[IO, UploadIssue, Array[Byte]]
   ): FileSlicer =
     new FileSlicer:
-      def slice(source: UploadSource, offset: Long, length: Int)(using
-          Frame
-      ): Span[Byte] < (Async & Abort[UploadIssue]) =
+      def slice(source: UploadSource, offset: Long, length: Int): EitherT[IO, UploadIssue, Array[Byte]] =
         source match
           case UploadSource.InMemory(bytes) =>
-            if offset < 0 || length < 0 || offset + length > bytes.size then Abort.fail(UploadIssue.Unreadable)
-            else bytes.slice(offset.toInt, offset.toInt + length)
+            if offset < 0 || length < 0 || offset + length > bytes.length then EitherT.leftT(UploadIssue.Unreadable)
+            else EitherT.rightT(bytes.slice(offset.toInt, offset.toInt + length))
           case UploadSource.Picked(handle) => readPicked(handle, offset, length)
 
   /** For hosts without picked files (JVM, tests): only in-memory sources are readable. */
-  val inMemory: FileSlicer = apply((_, _, _) => Abort.fail(UploadIssue.Unreadable))
+  val inMemory: FileSlicer = apply((_, _, _) => EitherT.leftT(UploadIssue.Unreadable))

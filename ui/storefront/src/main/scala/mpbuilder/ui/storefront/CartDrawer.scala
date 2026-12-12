@@ -1,9 +1,12 @@
 package mpbuilder.ui.storefront
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
-import kyo.UI.*
-import kyo.Style.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import cats.effect.{IO, Resource}
+import cats.data.EitherT
+import cats.syntax.all.*
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.Badges.*
@@ -18,8 +21,8 @@ object CartDrawer:
 
   private val demoPromoCodes: List[String] = List("SAVE10", "FREESHIP", "FLAT100", "VIP25", "ONEUSE")
 
-  def render(state: StorefrontState): UI < Async =
-    for promoInput <- Signal.initRef("")
+  def render(state: StorefrontState): IO[UI] =
+    for promoInput <- Ref.init("")
     yield
       val contentSignal =
         state.cart
@@ -27,216 +30,297 @@ object CartDrawer:
           .combineLatest(state.i18n.language)
 
       UI.when(state.cartDrawerOpen)(
-        div
-          .cssClass("mp-backdrop mp-cart-backdrop")
-          .onClickSelf(state.cartDrawerOpen.set(false))(
-            div
-              .cssClass("mp-drawer")
-              .role("dialog")
-              .aria("modal", "true")(
-                div.cssClass("mp-drawer-grabber").aria("hidden", "true"),
-                // Pinned Drawer Header
-                div.cssClass("mp-drawer-header")(
-                  div.style(rowSm)(
-                    span.style(Style.row.color(brand))(Icons(Icons.Icon.Cart, 20)),
-                    h2(state.i18n.t("cart-title")).style(sectionTitle.margin(0.px))
-                  ),
-                  button
-                    .cssClass("mp-icon-btn mp-icon-btn-sm")
-                    .aria("label", "Close")
-                    .onClick(state.cartDrawerOpen.set(false))(Icons(Icons.Icon.Close, 17))
-                ),
-
-                // Scrollable Body + Pinned Footer
-                contentSignal.render { case ((cartOpt, errOpt), lang) =>
-                  cartOpt match
-                    case Some(cart) if cart.lines.nonEmpty =>
-                      renderNonEmptyCart(state, cart, errOpt, promoInput, lang)
-                    case _ =>
-                      div.cssClass("mp-drawer-body")(
-                        div.style(
-                          Style.column
-                            .align(Alignment.center)
-                            .textAlign(TextAlign.center)
-                            .gap(10.px)
-                            .padding(40.px, 12.px)
-                        )(
-                          h3(state.i18n.t("cart-empty-title")).style(Style.margin(0.px).fontSize(17.px).color(ink)),
-                          p(state.i18n.t("cart-empty-desc")).style(mutedText.margin(0.px)),
-                          button
-                            .cssClass("mp-btn mp-btn-primary")
-                            .onClick(state.cartDrawerOpen.set(false).andThen(state.openCatalog))(
-                              state.i18n.t("cart-browse-cta")
-                            )
-                        )
-                      )
-                }
+        div(
+          cls := "mp-backdrop mp-cart-backdrop",
+          onClickSelf.run(state.cartDrawerOpen.set(false)),
+          div(
+            cls               := "mp-drawer",
+            role              := "dialog",
+            ariaAttr("modal") := "true",
+            div(cls := "mp-drawer-grabber", aria.hidden := true), // Pinned Drawer Header
+            div(
+              cls := "mp-drawer-header",
+              div(
+                cls := "mp-row-sm",
+                span(flexDirection.row, color := brand, Icons(Icons.Icon.Cart, 20)),
+                h2(cls                        := "mp-section-title", margin := "0px", state.i18n.t("cart-title"))
+              ),
+              button(
+                cls        := "mp-icon-btn mp-icon-btn-sm",
+                aria.label := "Close",
+                onClick.run(state.cartDrawerOpen.set(false)),
+                Icons(Icons.Icon.Close, 17)
               )
+            ), // Scrollable Body + Pinned Footer
+            contentSignal.render { case ((cartOpt, errOpt), lang) =>
+              cartOpt match
+                case Some(cart) if cart.lines.nonEmpty =>
+                  renderNonEmptyCart(state, cart, errOpt, promoInput, lang)
+                case _ =>
+                  div(
+                    cls := "mp-drawer-body",
+                    div(
+                      flexDirection.column,
+                      alignItems := "center",
+                      textAlign  := "center",
+                      gap        := "10px",
+                      padding    := "40px 12px",
+                      h3(margin := "0px", fontSize    := "17px", color := ink, state.i18n.t("cart-empty-title")),
+                      p(cls     := "mp-muted", margin := "0px", state.i18n.t("cart-empty-desc")),
+                      button(
+                        cls := "mp-btn mp-btn-primary",
+                        onClick.run(state.cartDrawerOpen.set(false).flatMap(_ => state.openCatalog)),
+                        state.i18n.t("cart-browse-cta")
+                      )
+                    )
+                  )
+            }
           )
+        )
       )
 
   private def renderNonEmptyCart(
       state: StorefrontState,
       cart: CartView,
       errOpt: Option[String],
-      promoInput: SignalRef[String],
+      promoInput: Ref[String],
       lang: Language
   ): UI =
     val cur = cart.currency
 
     UI.fragment(
-      div.cssClass("mp-drawer-body")(
-        // Cart Lines
-        div.style(Style.column.gap(10.px))(
+      div(
+        cls := "mp-drawer-body", // Cart Lines
+        div(
+          flexDirection.column,
+          gap := "10px",
           cart.lines.map { line =>
             val firstComp = line.product.components.head
-            div.style(Style.column.gap(8.px).padding(14.px).rounded(12.px).border(1.px, Palette.border).bg(surfaceAlt))(
-              div.style(rowBetween)(
-                div.style(Style.column.gap(2.px))(
-                  div.style(Style.fontWeight(FontWeight.w700).fontSize(14.px).color(ink))(
-                    line.product.categoryName(lang)
-                  ),
-                  div.style(smallText)(
+            div(
+              flexDirection.column,
+              gap             := "8px",
+              padding         := "14px",
+              borderRadius    := "12px",
+              border          := s"1px solid ${Palette.borderDefault}",
+              backgroundColor := surfaceAlt,
+              div(
+                cls := "mp-row-between",
+                div(
+                  flexDirection.column,
+                  gap := "2px",
+                  div(fontWeight := ("700"), fontSize := "14px", color := ink, line.product.categoryName(lang)),
+                  div(
+                    cls := "mp-small",
                     s"${firstComp.materialName(lang)} · ${formatDimension(firstComp.finishedSize)} · ${line.runQuantity.value} pcs"
                   ),
-                  div.cssClass("mp-cart-line-spec").style(smallText)(LineSpecFormat.lineSummary(line.product, lang))
+                  div(cls := "mp-cart-line-spec", cls := "mp-small", LineSpecFormat.lineSummary(line.product, lang))
                 ),
-                button
-                  .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
-                  .style(Style.color(roseInk).padding(4.px, 8.px))
-                  .onClick(state.removeCartLine(line.lineId))(state.i18n.t("cart-remove"))
+                button(
+                  cls     := "mp-btn mp-btn-ghost mp-btn-sm",
+                  color   := roseInk,
+                  padding := "4px 8px",
+                  onClick.run(state.removeCartLine(line.lineId)),
+                  state.i18n.t("cart-remove")
+                )
               ),
-              div.cssClass("mp-cart-line-actions")(
-                button
-                  .cssClass("mp-btn mp-btn-ghost mp-btn-sm mp-cart-line-edit")
-                  .onClick(state.editCartLine(line.lineId))(
-                    Icons(Icons.Icon.Pencil, 14),
-                    span(state.i18n.t("cart-edit"))
-                  ),
-                button
-                  .cssClass("mp-btn mp-btn-ghost mp-btn-sm mp-cart-line-copy")
-                  .onClick(state.copyCartLine(line.lineId))(Icons(Icons.Icon.Copy, 14), span(state.i18n.t("cart-copy")))
+              div(
+                cls := "mp-cart-line-actions",
+                button(
+                  cls := "mp-btn mp-btn-ghost mp-btn-sm mp-cart-line-edit",
+                  onClick.run(state.editCartLine(line.lineId)),
+                  Icons(Icons.Icon.Pencil, 14),
+                  span(state.i18n.t("cart-edit"))
+                ),
+                button(
+                  cls := "mp-btn mp-btn-ghost mp-btn-sm mp-cart-line-copy",
+                  onClick.run(state.copyCartLine(line.lineId)),
+                  Icons(Icons.Icon.Copy, 14),
+                  span(state.i18n.t("cart-copy"))
+                )
               ),
-              div.style(Style.row.flexWrap(FlexWrap.wrap).gap(6.px))(
+              div(
+                flexDirection.row,
+                flexWrap := "wrap",
+                gap      := "6px",
                 badge(speedLabel(line.speed, lang), BadgeTone.Brand),
                 firstComp.inkNotation.map(ink => badge(ink, BadgeTone.Neutral)).getOrElse(UI.empty),
                 line.totalWeightGrams.map(w => badge(formatWeight(w), BadgeTone.Neutral)).getOrElse(UI.empty),
                 CartLineArtwork.render(state, line, Some(state.editCartLine(line.lineId)))
               ),
-              div.style(rowBetween)(
-                div.style(Style.row.align(Alignment.center).gap(6.px))(
-                  span(state.i18n.t("cart-copies")).style(smallText),
-                  button
-                    .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                    .style(Style.padding(2.px, 9.px))
-                    .onClick(state.updateCartLineCopies(line.lineId, line.copies.value - 1))("−"),
-                  span(line.copies.value.toString).style(
-                    Style.fontWeight(FontWeight.w700).fontSize(14.px).minWidth(20.px).textAlign(TextAlign.center)
+              div(
+                cls := "mp-row-between",
+                div(
+                  flexDirection.row,
+                  alignItems := "center",
+                  gap        := "6px",
+                  span(cls := "mp-small", state.i18n.t("cart-copies")),
+                  button(
+                    cls     := "mp-btn mp-btn-secondary mp-btn-sm",
+                    padding := "2px 9px",
+                    onClick.run(state.updateCartLineCopies(line.lineId, line.copies.value - 1)),
+                    "−"
                   ),
-                  button
-                    .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                    .style(Style.padding(2.px, 9.px))
-                    .onClick(state.updateCartLineCopies(line.lineId, line.copies.value + 1))("+")
+                  span(
+                    fontWeight := ("700"),
+                    fontSize   := "14px",
+                    minWidth   := "20px",
+                    textAlign  := "center",
+                    line.copies.value.toString
+                  ),
+                  button(
+                    cls     := "mp-btn mp-btn-secondary mp-btn-sm",
+                    padding := "2px 9px",
+                    onClick.run(state.updateCartLineCopies(line.lineId, line.copies.value + 1)),
+                    "+"
+                  )
                 ),
-                span(formatMoney(line.lineGrossTotal, cur, lang))
-                  .style(Style.fontWeight(FontWeight.w800).fontSize(15.px).color(ink))
-              ),
-              // Changed only by editing the whole line (Edit above), like every other part of it
+                span(
+                  fontWeight := ("800"),
+                  fontSize   := "15px",
+                  color      := ink,
+                  formatMoney(line.lineGrossTotal, cur, lang)
+                )
+              ), // Changed only by editing the whole line (Edit above), like every other part of it
               line.productionNote.map(ProductionNoteEditor.readOnly(_, state.i18n)).getOrElse(UI.empty)
             )
-          }*
-        ),
-
-        // Promo Code Section
-        div.style(Style.column.gap(8.px).padding(14.px).rounded(12.px).border(1.px, Palette.border))(
-          label.style(labelStyle)(state.i18n.t("cart-promo-label")),
-          cart.appliedPromo match
+          }
+        ), // Promo Code Section
+        div(
+          flexDirection.column,
+          gap          := "8px",
+          padding      := "14px",
+          borderRadius := "12px",
+          border       := s"1px solid ${Palette.borderDefault}",
+          label(cls := "mp-label", state.i18n.t("cart-promo-label")),
+          (cart.appliedPromo match
             case Some(promo) =>
-              div.style(rowBetween.padding(8.px, 10.px).rounded(8.px).bg(emeraldSoft).border(1.px, emeraldBorder))(
-                div.style(Style.row.gap(6.px).align(Alignment.center))(
+              div(
+                cls             := "mp-row-between",
+                padding         := "8px 10px",
+                borderRadius    := "8px",
+                backgroundColor := emeraldSoft,
+                border          := s"1px solid ${emeraldBorder}",
+                div(
+                  flexDirection.row,
+                  gap        := "6px",
+                  alignItems := "center",
                   badge(promo.code.value, BadgeTone.Emerald),
                   span(
+                    fontSize   := "13px",
+                    fontWeight := ("700"),
+                    color      := emeraldInk,
                     if promo.freeDelivery then (if lang == Language.Cs then "Doprava zdarma" else "Free Shipping")
                     else s"−${formatMoney(promo.discountNet, cur, lang)}"
-                  ).style(Style.fontSize(13.px).fontWeight(FontWeight.w700).color(emeraldInk))
+                  )
                 ),
-                button
-                  .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
-                  .onClick(state.removeCartPromo)(state.i18n.t("cart-promo-remove"))
+                button(
+                  cls := "mp-btn mp-btn-ghost mp-btn-sm",
+                  onClick.run(state.removeCartPromo),
+                  state.i18n.t("cart-promo-remove")
+                )
               )
             case None =>
-              div.style(Style.column.gap(8.px))(
-                div.style(Style.row.gap(8.px))(
-                  input
-                    .cssClass("mp-input")
-                    .style(Style.flexGrow(1.0))
-                    .value(promoInput)
-                    .placeholder("SAVE10, FREESHIP..."),
-                  button
-                    .cssClass("mp-btn mp-btn-secondary")
-                    .onClick(promoInput.get.flatMap(state.applyCartPromo))(state.i18n.t("cart-promo-apply"))
+              div(
+                flexDirection.column,
+                gap := "8px",
+                div(
+                  flexDirection.row,
+                  gap := "8px",
+                  input(
+                    cls      := "mp-input",
+                    flexGrow := "1",
+                    bindValue(promoInput),
+                    placeholder.bind("SAVE10, FREESHIP...")
+                  ),
+                  button(
+                    cls := "mp-btn mp-btn-secondary",
+                    onClick.run(promoInput.get.flatMap(state.applyCartPromo)),
+                    state.i18n.t("cart-promo-apply")
+                  )
                 ),
-                div.style(Style.row.flexWrap(FlexWrap.wrap).gap(6.px).align(Alignment.center))(
-                  span(state.i18n.t("cart-promo-try")).style(smallText),
+                div(
+                  flexDirection.row,
+                  flexWrap   := "wrap",
+                  gap        := "6px",
+                  alignItems := "center",
+                  span(cls := "mp-small", state.i18n.t("cart-promo-try")),
                   UI.fragment(
                     demoPromoCodes.map { code =>
-                      button
-                        .cssClass("mp-pill")
-                        .style(Style.padding(3.px, 9.px).fontSize(11.px))
-                        .onClick(promoInput.set(code).andThen(state.applyCartPromo(code)))(code)
+                      button(
+                        cls      := "mp-pill",
+                        padding  := "3px 9px",
+                        fontSize := "11px",
+                        onClick.run(promoInput.set(code).flatMap(_ => state.applyCartPromo(code))),
+                        code
+                      )
                     }*
                   )
                 )
-              ),
-          errOpt
-            .map(msg => div.style(Style.fontSize(12.px).color(roseInk).fontWeight(FontWeight.w600))(msg))
-            .getOrElse(UI.empty)
-        ),
-
-        // Totals Breakdown (itemized details in scrollable body)
-        div
-          .cssClass("mp-num")
-          .style(Style.column.gap(6.px).padding(14.px).rounded(12.px).bg(surfaceAlt).border(1.px, Palette.border))(
-            div.style(rowBetween.fontSize(13.px))(
-              span(state.i18n.t("cart-subtotal-net")).style(Style.color(inkSecondary)),
-              span(formatMoney(cart.linesNetTotal, cur, lang)).style(Style.fontWeight(FontWeight.w600))
-            ),
-            if cart.promoDiscountNet.value > BigDecimal(0) then
-              div.style(rowBetween.fontSize(13.px))(
-                span(state.i18n.t("cart-promo-discount")).style(Style.color(emeraldInk)),
-                span(s"−${formatMoney(cart.promoDiscountNet, cur, lang)}")
-                  .style(Style.fontWeight(FontWeight.w700).color(emeraldInk))
               )
-            else UI.empty,
-            div.style(rowBetween.fontSize(13.px))(
-              span(state.i18n.t("cart-tax")).style(Style.color(inkSecondary)),
-              span(formatMoney(cart.taxTotal, cur, lang))
-            )
           ),
-
-        // Clear Cart (kept at bottom of scrollable body, away from the pinned Checkout CTA)
-        button
-          .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
-          .style(Style.width(100.pct).color(roseInk))
-          .onClick(state.clearCart)(state.i18n.t("cart-clear"))
+          errOpt
+            .map(msg => div(fontSize := "12px", color := roseInk, fontWeight := ("600"), msg))
+            .getOrElse(UI.empty)
+        ), // Totals Breakdown (itemized details in scrollable body)
+        div(
+          cls := "mp-num",
+          flexDirection.column,
+          gap             := "6px",
+          padding         := "14px",
+          borderRadius    := "12px",
+          backgroundColor := surfaceAlt,
+          border          := s"1px solid ${Palette.borderDefault}",
+          div(
+            cls      := "mp-row-between",
+            fontSize := "13px",
+            span(color      := inkSecondary, state.i18n.t("cart-subtotal-net")),
+            span(fontWeight := ("600"), formatMoney(cart.linesNetTotal, cur, lang))
+          ),
+          if cart.promoDiscountNet.value > BigDecimal(0) then
+            div(
+              cls      := "mp-row-between",
+              fontSize := "13px",
+              span(color      := emeraldInk, state.i18n.t("cart-promo-discount")),
+              span(fontWeight := ("700"), color := emeraldInk, s"−${formatMoney(cart.promoDiscountNet, cur, lang)}")
+            )
+          else UI.empty,
+          div(
+            cls      := "mp-row-between",
+            fontSize := "13px",
+            span(color := inkSecondary, state.i18n.t("cart-tax")),
+            span(formatMoney(cart.taxTotal, cur, lang))
+          )
+        ), // Clear Cart (kept at bottom of scrollable body, away from the pinned Checkout CTA)
+        button(
+          cls   := "mp-btn mp-btn-ghost mp-btn-sm",
+          width := "100%",
+          color := roseInk,
+          onClick.run(state.clearCart),
+          state.i18n.t("cart-clear")
+        )
       ),
 
       // Pinned Footer: Live Gross Total + Proceed to Checkout CTA
-      div.cssClass("mp-drawer-footer")(
-        div
-          .cssClass("mp-num")
-          .style(rowBetween)(
-            div.style(Style.column.gap(1.px))(
-              span(state.i18n.t("cart-total-gross"))
-                .style(Style.fontWeight(FontWeight.w700).fontSize(14.px).color(ink)),
-              span(state.i18n.t("cart-excl-vat-summary", Dict("amount" -> formatMoney(cart.netTotal, cur, lang))))
-                .style(smallText)
-            ),
-            span(formatMoney(cart.grossTotal, cur, lang))
-              .style(Style.fontWeight(FontWeight.w800).fontSize(20.px).color(ink))
+      div(
+        cls := "mp-drawer-footer",
+        div(
+          cls := "mp-num",
+          cls := "mp-row-between",
+          div(
+            flexDirection.column,
+            gap := "1px",
+            span(fontWeight := ("700"), fontSize := "14px", color := ink, state.i18n.t("cart-total-gross")),
+            span(
+              cls := "mp-small",
+              state.i18n.t("cart-excl-vat-summary", Map("amount" -> formatMoney(cart.netTotal, cur, lang)))
+            )
           ),
-        button
-          .cssClass("mp-btn mp-btn-primary mp-btn-lg mp-drawer-cta")
-          .onClick(state.startCartCheckout)(state.i18n.t("cart-checkout-cta"))
+          span(fontWeight := ("800"), fontSize := "20px", color := ink, formatMoney(cart.grossTotal, cur, lang))
+        ),
+        button(
+          cls := "mp-btn mp-btn-primary mp-btn-lg mp-drawer-cta",
+          onClick.run(state.startCartCheckout),
+          state.i18n.t("cart-checkout-cta")
+        )
       )
     )

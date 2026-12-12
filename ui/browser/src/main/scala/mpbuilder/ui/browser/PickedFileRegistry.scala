@@ -1,7 +1,9 @@
 package mpbuilder.ui.browser
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
+import cats.effect.{IO, Resource}
+import cats.data.EitherT
+import cats.syntax.all.*
+import mpbuilder.ui.ports.*
 import mpbuilder.ui.shared.files.*
 import org.scalajs.dom
 
@@ -34,17 +36,17 @@ object PickedFileRegistry:
   /** Reads picked files range by range with `File.slice(…).arrayBuffer()` — never the whole file at once. */
   val slicer: FileSlicer = FileSlicer { (handle, offset, length) =>
     lookup(handle) match
-      case None       => Abort.fail(UploadIssue.Unreadable)
+      case None       => EitherT.leftT[IO, Array[Byte]](UploadIssue.Unreadable)
       case Some(file) =>
-        Async
-          .fromFuture {
+        EitherT(
+          IO.fromPromise(IO {
             file
               .slice(offset.toDouble, (offset + length).toDouble)
               .asInstanceOf[js.Dynamic]
               .arrayBuffer()
               .asInstanceOf[js.Promise[ArrayBuffer]]
-              .toFuture
-          }
-          .map(buffer => Span.fromUnsafe(new Int8Array(buffer).toArray))
-          .mapAbort(_ => UploadIssue.Unreadable)
+          }).map(buffer => new Int8Array(buffer).toArray)
+            .attempt
+            .map(_.leftMap(_ => UploadIssue.Unreadable))
+        )
   }

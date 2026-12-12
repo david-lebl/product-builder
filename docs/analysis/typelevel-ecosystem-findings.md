@@ -2,7 +2,8 @@
 
 > Gathered while porting the whole backend (9 bounded contexts, 2 BFFs, 137 HTTP operations, PostgreSQL
 > persistence, browser SPAs) from Kyo to the Typelevel stack. The result lives on the `cats-backend` branch; see
-> [stack-alternatives/backend/cats-backend.md](../stack-alternatives/backend/cats-backend.md). Counterpart of
+> [stack-alternatives/backend/cats-backend.md](../stack-alternatives/backend/cats-backend.md). Entries #17–#20 come
+> from the follow-up that ported the Laminar UI's state workflows from Kyo to cats-effect too (no Kyo left anywhere). Counterpart of
 > [kyo-ecosystem-findings.md](kyo-ecosystem-findings.md) and [zio-ecosystem-findings.md](zio-ecosystem-findings.md).
 > Purpose: material for upstream issues and PRs.
 
@@ -10,7 +11,7 @@
 (`circe-generic` `ConfiguredCodec`), Doobie 1.0.0-RC12 (+ `doobie-hikari`, `doobie-postgres`), http4s 0.23.39
 (Ember server and client), Tapir 1.14.2 (`tapir-http4s-server`, `tapir-json-circe`, `tapir-openapi-docs`,
 `tapir-swagger-ui-bundle`), apispec `openapi-circe` 0.12.1, ciris 3.15.2, log4cats 2.8.0, munit 1.3.6,
-Testcontainers 2.0.3, Kyo 1.0.0-RC7 (UI), Scala 3.9.0, Scala.js 1.22.0, JDK 25, Mill 1.1.3, macOS arm64 with colima,
+Testcontainers 2.0.3, Laminar 17.2.1 (UI, Scala.js on Node 22+ / jsdom 26 for tests), Scala 3.9.0, Scala.js 1.22.0, JDK 25, Mill 1.1.3, macOS arm64 with colima,
 PostgreSQL 17.
 
 Tags as in the other documents: **Bug** (wrong behaviour), **Footgun** (correct by the rules but easy to get silently
@@ -37,6 +38,10 @@ isolation, caught by a failing or hanging test, or read in the library sources.
 | 14 | cats-mtl | **DX** | `Raise`/`Handle` capabilities need context-function receivers, which extension methods can't take | Low |
 | 15 | munit | **DX** | Flat test names only; the nested `"group" - { "case" in … }` layout of the other stacks needs a wrapper | Low |
 | 16 | circe + Tapir | **Perf** | Responses are encoded through a `Json` tree, a `String` and a UTF-8 copy; absent `Option`s are printed as `null`. The 66 KB catalog runs at 56 % of kyo-schema's and 28 % of jsoniter-scala's throughput | Medium |
+| 17 | cats-effect (Scala.js) | **DX** | `unsafeRunAndForget` from a DOM event starts on the next macrotask; a handler that sets UI state needs `syncStep` to apply it inside the event | Medium |
+| 18 | Scala.js + Kyo removal | **Gap** | `UUID.randomUUID` needs `java.security.SecureRandom`, which only links with `scalajs-java-securerandom` (Kyo had pulled it in transitively) | Low |
+| 19 | cats-effect `Ref` | **Footgun** | `modify` returns `(newState, result)`; Kyo's `AtomicRef`-style code ported as `(result, newState)` still compiles when both have the same type | Medium |
+| 20 | `scala.concurrent.duration` + Laminar | **DX** | `import scala.concurrent.duration.*` brings a `span` value that makes Laminar's `span(…)` ambiguous | Low |
 
 What worked well is listed at the end.
 
@@ -109,7 +114,9 @@ used. One case slipped through (`StorefrontFacadeLive.verifyDrafts`: the draft-o
 `StorefrontFacadeSpec`.
 
 **Workaround:** scan the typer output (`-Vprint:typer`) for `.map[IO[` / `.map[EitherT[`, and make `discarded non-Unit
-value` an error in backend modules. **Suggestion:** a cats-effect (or Scala) lint for `F[F[_]]` results of `map`,
+value` an error in backend modules. The UI port hit it again (three `onClick.run(save.map(ok => close))` handlers whose
+`close` never ran): the kit's `run` / `runWith` / `Run.fork` now take `IO[A]` with `NotGiven[A <:< IO[?]]`, so a nested
+effect in a handler doesn't compile, and `CESpec` fails a test whose body yields an effect. **Suggestion:** a cats-effect (or Scala) lint for `F[F[_]]` results of `map`,
 like WartRemover's, shipped as a scalac plugin.
 
 ## 6. Tapir `Schema.derived` through user givens with context bounds — **DX** (verified)
@@ -160,7 +167,8 @@ kyo-zio exists for RC7, kyo-cats does not (last published for an earlier Kyo). T
 (~50 lines): `get` runs the `IO` with `unsafeToFutureCancelable`, completes a Kyo promise and cancels the `IO` when
 the Kyo fiber is interrupted; `run` starts a Kyo fiber inside `IO.async` and interrupts it on cancellation. It has the
 same footgun as kyo-zio ([Kyo findings #22](kyo-ecosystem-findings.md)): an `IO` in a Kyo position compiles as a pure
-value and never runs. **Suggestion (Kyo):** publish kyo-cats with each release.
+value and never runs. **Suggestion (Kyo):** publish kyo-cats with each release. (Obsolete since the UI follow-up: the
+Laminar UI runs its workflows on `IO` directly and the bridge is deleted.)
 
 ## 12. `IO.realTimeInstant` is JVM-only — **Gap**
 
@@ -209,6 +217,35 @@ omit `None` fields, so the catalog carries 259 `null`s (71 KB vs 66 KB) unless t
 `printToByteBuffer` to skip the `String` copy. Upstream: a streaming encoder that writes derived codecs straight to
 bytes, without the tree.
 
+## 17. Running a handler's state change inside the DOM event — **DX**
+
+On Scala.js `io.unsafeRunAndForget()` schedules the fiber on the macrotask executor, so a click or keystroke handler
+that only sets UI state applies it *after* the event: a controlled `<input>` re-renders with the old value first and
+the caret jumps. The Kyo UI had the distinction in the types (`Sync` ran inside the event, `Async` was forked).
+**Workaround:** the kit's `Run.handle` runs `io.syncStep(Int.MaxValue)` inside the event and forks only the remainder
+from its first asynchronous boundary (a facade call over HTTP, a timer), so state changes are applied synchronously
+and nothing waits in the handler. **Suggestion:** document `syncStep` as the way to drive `IO` from UI callbacks.
+
+## 18. `SecureRandom` on Scala.js once Kyo is gone — **Gap** (linking error)
+
+`UUID.randomUUID()` (order access keys in the cross-compiled ordering core) refers to `java.security.SecureRandom`,
+which Scala.js only links with `org.scala-js::scalajs-java-securerandom`. Kyo's Scala.js artifacts pulled it in, so
+the backend port didn't notice; removing Kyo from the UI made the in-memory bundles fail to link. **Workaround:** the
+shim is in `backendJsExtraDeps` (published for Scala 2.13 only; Scala 3 uses the `_2.13` artifact).
+
+## 19. `Ref.modify` tuple order — **Footgun** (caught by a test)
+
+cats-effect `Ref.modify` takes `state => (newState, result)`; Kyo-style code (and some other libraries) return
+`(result, newState)`. When both have the same type — or, as in the Design Studio's fake sync server, `Left(cur)` vs a
+`Map` — the swapped tuple either compiles and corrupts the state or fails far from the cause. The studio spec caught
+it. **Suggestion:** a named-tuple (`(next = …, result = …)`) or two-function variant in the API.
+
+## 20. `span` from `scala.concurrent.duration.*` — **DX**
+
+`scala.concurrent.duration` has a package-level `span` (for `5.seconds span`-style DSLs); a wildcard import of it next
+to `com.raquo.laminar.api.L.*` makes every `span(…)` element ambiguous. **Workaround:** import
+`scala.concurrent.duration.DurationInt` (and `FiniteDuration`) explicitly in UI code.
+
 ---
 
 ## What worked well
@@ -225,3 +262,6 @@ bytes, without the tree.
 - **circe** — enums keep the `{"Case":{}}` wire format of the Kyo build with `Configuration.default.withDefaults`, so
   the wire and JSONB documents did not change.
 - **ciris** — `ConfigDecoder`s slotted under our error-accumulating `EnvReader` unchanged.
+- **cats-effect on Scala.js with Laminar** — Airstream subscriptions drive `IO` fibers cleanly: the kit's `Loaders`
+  (one `Resource` scope per key value, cancelled before the next) is ~170 lines, `Resource` replaces Kyo's `Scope`
+  for page and test lifetimes, and `munit` + `CESpec` run the same nested specs on Node/jsdom as on the JVM.
