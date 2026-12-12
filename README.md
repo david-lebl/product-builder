@@ -72,18 +72,32 @@ All UI copy is available in **English and Czech**.
 
 ### Stack alternatives
 
-`develop` runs Kyo on both sides. The same platform with **one layer rewritten on another stack** lives on long-lived
-`<stack>-<layer>` branches. They are compared, with the library bugs each rewrite found, in
-**[alternatives/](alternatives/README.md)**, so the platform can switch stacks from facts and the
-findings can go back to the open-source libraries.
+`develop` runs Kyo end to end (backend + Kyo UI). The exact same platform — same bounded contexts, BFF contracts,
+URLs, features, copy and look — also exists as **complete, Kyo-free full-stack branches** on ZIO + Laminar and
+cats-effect + Laminar. Full comparisons, methodology and upstream library findings live in
+**[alternatives/](alternatives/README.md)**.
 
-| Layer | Branch | Stack | Status |
-|---|---|---|---|
-| backend | [`kyo-backend`](https://github.com/david-lebl/product-builder/tree/kyo-backend) | Kyo (kyo-http, kyo-sql, kyo-schema, kyo-test) | on `develop` |
-| backend | [`zio-backend`](https://github.com/david-lebl/product-builder/tree/zio-backend) | ZIO 2 (zio-http, Magnum, jsoniter-scala, ZIO Test); Kyo UI via kyo-zio | alternative ([details & benchmarks](alternatives/backend/zio-backend.md)) |
-| backend | [`cats-backend`](https://github.com/david-lebl/product-builder/tree/cats-backend) | cats-effect 3 (http4s + Tapir, Doobie, circe, fs2, munit); Kyo UI via a `Cats` bridge | alternative ([details & benchmarks](alternatives/backend/cats-backend.md)) |
-| UI | [`kyo-ui`](https://github.com/david-lebl/product-builder/tree/kyo-ui) | Kyo UI (kyo-ui, kyo-i18n), JVM render tests | on `develop` |
-| UI | [`laminar-ui`](https://github.com/david-lebl/product-builder/tree/laminar-ui) | Laminar (Airstream) over the Kyo facades, Node + jsdom tests | alternative ([details & comparison](alternatives/ui/laminar-ui.md)) |
+| Stack | Branch | Backend & effects | Frontend & tests | Status |
+|---|---|---|---|---|
+| **Kyo** | [`develop`](https://github.com/david-lebl/product-builder/tree/develop) | Kyo 1.0.0-RC7 (`kyo-http`, `kyo-sql`, `kyo-schema`, `kyo-test`) | Kyo UI (`kyo-ui`, `kyo-i18n`), JVM tests | **on `develop`** ([details](alternatives/kyo.md)) |
+| **ZIO + Laminar** | [`zio`](https://github.com/david-lebl/product-builder/tree/zio) | ZIO 2 (`zio-http`, Magnum, jsoniter-scala, ZIO Test) | Laminar 17 + ZIO, Node + jsdom tests | alternative ([details](alternatives/zio.md)) |
+| **cats-effect + Laminar** | [`cats`](https://github.com/david-lebl/product-builder/tree/cats) | cats-effect 3 (http4s Ember, shared Tapir + sttp4, Doobie, circe, fs2, munit) | Laminar 17 + `IO`, Node + jsdom tests | alternative ([details](alternatives/cats.md)) |
+
+**Headline benchmarks** (12-core Apple Silicon, JDK 25, Mill 1.1.3 — full tables in **[alternatives/benchmarks.md](alternatives/benchmarks.md)**):
+
+| Metric | Kyo (`develop`) | ZIO + Laminar (`zio`) | cats-effect + Laminar (`cats`) |
+|---|---:|---:|---:|
+| `GET /healthz` (req/s, p99) | **121.1 k** (0.50 ms) | 112.0 k (0.62 ms) | 96.8 k (0.87 ms) |
+| `GET /storefront/catalog` ~65 KB JSON | 26.1 k (2.78 ms) | **52.6 k** (1.39 ms) | 14.7 k (5.55 ms) |
+| `POST /builder/preset-quote` | 74.6 k (0.95 ms) | **75.0 k** (0.99 ms) | 52.7 k (1.90 ms) |
+| 16 MiB HTTP upload | 84 MiB/s | 206 MiB/s | **220 MiB/s** |
+| Server RSS (idle / after load) | 1.0 / 1.85 GB | **0.36 / 1.25 GB** | 0.37 / 1.61 GB |
+| Prod jar / `/openapi.json` | 124.9 MB / 32.8 MB | **117.2 MB** / 0.42 MB | 145.6 MB / **0.28 MB** |
+| All 6 browser bundles `fullLinkJS` (gzip) | 7.29 MB | 3.65 MB (−50 %) | **3.44 MB** (−53 %)\* / 3.73 MB (Tapir) |
+| `fullLinkJS` link time (all 6 bundles) | 151 s | 60 s (−60 %) | **57 s**\* (−62 %) |
+
+*\*`cats` hand-rolled HTTP client (#319) is 3.44 MB gzip; `cats` with shared cross-compiled Tapir endpoints + sttp4
+(#321) is 3.73 MB gzip (~+70 KB per HTTP bundle).*
 
 ## Architecture
 
@@ -178,7 +192,7 @@ server environment variables, and demo logins.
 
 - **[HOW_TO_RUN.md](HOW_TO_RUN.md)**: local development guide (`scripts/dev.scala`, manual `./mill` commands, env vars)
 - **[docs/README.md](docs/README.md)**: documentation index (features, architecture, guides, archive)
-- **[alternatives/](alternatives/README.md)**: the backend and UI on other stacks (`zio-backend`, `cats-backend`, `laminar-ui`, …), benchmarks, comparisons and library findings
+- **[alternatives/](alternatives/README.md)**: full-stack alternatives (`zio` = ZIO + Laminar, `cats` = cats-effect + Laminar), [benchmarks](alternatives/benchmarks.md) and [library findings](alternatives/findings/README.md)
 - **[PLAN.md](PLAN.md)**: forward-looking roadmap and future ideas
 - **[docs/architecture/module-layout.md](docs/architecture/module-layout.md)**: `platform / modules / ui / apps` layering and dependency rules
 - **[docs/architecture/persistence-and-http-api.md](docs/architecture/persistence-and-http-api.md)**: persistence, HTTP API and blob storage design

@@ -304,8 +304,8 @@ itself (`BackofficeUiSpec`).
 
 ## 22. kyo-zio: a ZIO effect in a Kyo position is lifted, not run — **Footgun** (verified, found with the ZIO alternative)
 
-Found on the `zio-backend` alternative, where the Kyo UI calls ZIO facades through kyo-zio (see
-[backend/zio-backend.md](../backend/zio-backend.md)). Any Scala value is an
+Found on the intermediate `zio-backend` snapshot (before [#322](https://github.com/david-lebl/product-builder/pull/322)
+moved the UI to Laminar + ZIO and removed Kyo; see [zio.md](../zio.md)), where the Kyo UI called ZIO facades through kyo-zio. Any Scala value is an
 `A < Any`, so a `zio.ZIO` passed where `Unit < Async` is expected type-checks as a *pure value* of type `ZIO[…]` and
 is never executed:
 
@@ -393,8 +393,8 @@ of failure shows up.
 
 ## 29. kyo-cats is not published for 1.0.0-RC7 — **Gap** (found with the cats-effect alternative)
 
-Found on the `cats-backend` alternative, where the Kyo UI calls cats-effect facades
-([backend/cats-backend.md](../backend/cats-backend.md)). kyo-zio ships with
+Found on the intermediate `cats-backend` snapshot (before [#319](https://github.com/david-lebl/product-builder/pull/319)
+moved the UI to Laminar + cats-effect and removed Kyo; see [cats.md](../cats.md)), where the Kyo UI called cats-effect facades. kyo-zio ships with
 every Kyo release; kyo-cats' last release is for RC5 and doesn't link against RC7. The branch carries its own
 `mpbuilder.ui.shared.Cats` (~50 lines): `Cats.get(io)` runs the `IO` on the global cats-effect runtime, completes a
 Kyo promise and cancels the `IO` when the Kyo fiber is interrupted; `Cats.get(eitherT)` turns `Left` into
