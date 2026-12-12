@@ -6,9 +6,8 @@ import mpbuilder.catalog.*
 import mpbuilder.catalog.sample.SampleCatalog
 import mpbuilder.customers.demo.SampleCompanyRegistry
 import mpbuilder.identity.demo.SampleIdentity
-import mpbuilder.platform.PostgresTestSupport
 import mpbuilder.platform.blob.LocalFileBlobStorage
-import mpbuilder.platform.db.Database
+import mpbuilder.platform.db.{Database, PostgresTestSupport}
 import mpbuilder.pricing.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.*

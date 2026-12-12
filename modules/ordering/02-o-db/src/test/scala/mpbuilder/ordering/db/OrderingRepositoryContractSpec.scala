@@ -4,7 +4,7 @@ package db
 import core.*
 import mpbuilder.ordering.demo.{SampleDeliveryCatalog, SampleSeedOrders}
 import mpbuilder.ordering.memory.OrderingMemory
-import mpbuilder.platform.PostgresTestSupport
+import mpbuilder.platform.db.PostgresTestSupport
 import mpbuilder.shared.*
 import kyo.*
 import kyo.test.*

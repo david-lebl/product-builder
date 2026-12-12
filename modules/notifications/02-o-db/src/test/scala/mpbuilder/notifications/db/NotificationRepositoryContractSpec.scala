@@ -5,7 +5,7 @@ import core.*
 import kyo.*
 import kyo.test.*
 import mpbuilder.notifications.memory.NotificationsMemory
-import mpbuilder.platform.PostgresTestSupport
+import mpbuilder.platform.db.PostgresTestSupport
 import mpbuilder.shared.*
 
 import java.time.Instant

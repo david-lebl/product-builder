@@ -30,23 +30,25 @@ Adapters live inside their owning bounded context and implement or drive its por
 
 | Module pattern | Role | Example |
 |---|---|---|
-| `02-o-db` | PostgreSQL repository adapter over `platform` (`Database`, `SqlColumns`, `Migrations`) | `modules/ordering/02-o-db` |
+| `02-o-db` | PostgreSQL repository adapter over `platform.db` (`Database`, `SqlColumns`, `Migrations`) | `modules/ordering/02-o-db` |
 | `02-o-memory` | Cross-compiled in-memory (`AtomicRef`) repositories + `<Ctx>Memory.service(...)`; depends ONLY on its own core, seed data as plain parameters; the reference adapter of the `02-o-db` contract spec | `modules/ordering/02-o-memory` |
 | `02-o-templates` | Outbound copy, localization, and markup rendering implementing `NotificationRenderer` | `modules/notifications/02-o-templates` |
-| `02-o-<channel>` | Thin delivery adapter translating domain outbound types onto a `platform` client | `modules/notifications/02-o-email` (`EmailNotificationSender` → `MailClient`) |
+| `02-o-<channel>` | Thin delivery adapter translating domain outbound types onto a `platform/*` client | `modules/notifications/02-o-email` (`EmailNotificationSender` → `platform.mail`'s `MailClient`) |
 | `02-i-events` | Inbound event ACL translating events from other contexts into commands on this context's inbound port | `modules/notifications/02-i-events` |
 | `02-i-http` | Inbound HTTP routes binding `01-i-http-api` DTOs to a BFF facade | `modules/storefront/02-i-http` |
 
-**Key rule for `02-o-<channel>`:** Do **not** pull vendor SDKs (e.g. `angus-mail`, Twilio SDK) directly into `02-o-<channel>`'s `mvnDeps`. Depend on `platform` and program against its Kyo client trait (e.g. `MailClient`), mapping platform errors (`MailError`) to domain port errors (`DeliveryError`). That keeps `02-o-<channel>` tiny, trivially unit-testable with an in-memory fake client, and insulated from SDK changes.
+**Key rule for `02-o-<channel>`:** Do **not** pull vendor SDKs (e.g. `angus-mail`, Twilio SDK) directly into `02-o-<channel>`'s `mvnDeps`. Depend on the matching `platform.<area>` submodule (e.g. `build.platform.mail`) and program against its Kyo client trait (e.g. `MailClient`), mapping platform errors (`MailError`) to domain port errors (`DeliveryError`). That keeps `02-o-<channel>` tiny, trivially unit-testable with an in-memory fake client, and insulated from SDK changes.
 
-## 3. `platform` — Shared JVM Infrastructure
+## 3. `platform/*` — Shared JVM Infrastructure Submodules
 
-- **Dependencies:** `modules.shared.jvm` plus JVM-only infrastructure libraries (`kyo-sql-postgres`, `angus-mail`, future SMS/WhatsApp/S3/GCS SDKs).
+- **Dependencies:** `modules.shared.jvm` (when needed) plus that submodule's JVM-only infrastructure library (`kyo-sql-postgres`, `angus-mail`, `google-cloud-storage`, `pdfbox`, future SMS/WhatsApp SDKs). Each submodule pulls only its own SDK.
 - **Owns:** Reusable, domain-agnostic Kyo wrappers around external systems:
-  - `mpbuilder.platform.db` — PostgreSQL pool (`Database`, `DbConfig`, `DbError`), schema migrations (`Migrations`), `PostgresIdSequence`, `SqlColumns`, `SqlWhere`.
-  - `mpbuilder.platform.blob` — Filesystem / object storage (`LocalFileBlobStorage`, future S3/GCS).
-  - `mpbuilder.platform.mail` — E-mail transport (`MailClient`, `MailMessage`, `Mailbox`, `MailError`, `SmtpClient`, `SmtpConfig`, `FileDropMailClient`).
-  - Future shared clients (e.g. `mpbuilder.platform.sms`, `mpbuilder.platform.whatsapp`) follow the same pattern.
+  - `platform/config` (`mpbuilder.platform.config`) — Composable env-var reader (`EnvReader`).
+  - `platform/db` (`mpbuilder.platform.db`) — PostgreSQL pool (`Database`, `DbConfig`, `DbError`), schema migrations (`Migrations`), `PostgresIdSequence`, `SqlColumns`, `SqlWhere`, `PostgresTestSupport`.
+  - `platform/blob` (`mpbuilder.platform.blob`) — Filesystem / object storage (`LocalFileBlobStorage`, `GcsBlobStorage` / `GcsBlobConfig`).
+  - `platform/mail` (`mpbuilder.platform.mail`) — E-mail transport (`MailClient`, `MailMessage`, `Mailbox`, `MailError`, `SmtpClient`, `SmtpConfig`, `FileDropMailClient`, `FilteredMailClient`).
+  - `platform/pdf` (`mpbuilder.platform.pdf`) — Manufacturing PDF engine primitives (`PdfBoxPrimitives`, `ChromiumProcessPrinter`, `GhostscriptProcessConverter`, `PdfRendererConfig`).
+  - Future shared clients (e.g. `platform/sms`, `platform/whatsapp`) follow the same pattern.
 - **Conventions for every platform client:**
   1. **Clean Kyo API:** Trait methods return `A < (Async & Abort[PlatformError])` (or `A < Async` when infallible by contract, like `Database.run`), never raw Java exceptions or `Future`s.
   2. **Typed errors:** Classify transport failures into a small domain-agnostic error type (e.g. `MailError(message, permanent)` distinguishing 5xx permanent rejections from 4xx/network/auth transient failures, or `DbError`).

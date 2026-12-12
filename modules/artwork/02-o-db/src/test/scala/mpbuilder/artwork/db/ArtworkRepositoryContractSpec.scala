@@ -6,7 +6,7 @@ import kyo.*
 import kyo.test.*
 import mpbuilder.artwork.demo.SampleArtworks
 import mpbuilder.artwork.memory.ArtworkMemory
-import mpbuilder.platform.PostgresTestSupport
+import mpbuilder.platform.db.PostgresTestSupport
 import mpbuilder.shared.*
 
 class ArtworkRepositoryContractSpec extends Test[Any]:

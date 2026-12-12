@@ -3,13 +3,44 @@ package build.platform
 import mill.*
 import build.*
 
-/** Bottom infrastructure (JVM): kyo-sql PostgreSQL pool, schema migrations, blob storage (local & GCS), SMTP mail
-  * client, PDF engine — third-party libraries wrapped into Kyo APIs + `*Config`.
+/** Shared JVM infrastructure wrapping third-party libraries into Kyo APIs + `*Config`.
+  * Each submodule owns one external-system concern and pulls only its own third-party SDK.
   */
-object `package` extends BackendJvmModule {
-  def moduleDeps = Seq(build.modules.shared.jvm)
-  def mvnDeps = backendCoreDeps ++ dbDeps ++ smtpDeps ++ gcsDeps ++ pdfDeps
-  object test extends CoreTests {
-    def mvnDeps = backendTestDeps ++ dbTestDeps
+object `package` extends Module {
+
+  /** Composable, error-accumulating environment-variable reader (`EnvReader`). */
+  object config extends BackendJvmModule {
+    def moduleDeps = Seq(build.modules.shared.jvm)
+    def mvnDeps = backendCoreDeps ++ configDeps
+    object test extends CoreTests
+  }
+
+  /** PostgreSQL pool (`Database`, `DbConfig`), schema migrations, `PostgresIdSequence`, `SqlColumns`, `SqlWhere`. */
+  object db extends BackendJvmModule {
+    def moduleDeps = Seq(build.modules.shared.jvm)
+    def mvnDeps = backendCoreDeps ++ dbDeps
+    object test extends CoreTests {
+      def mvnDeps = backendTestDeps ++ dbTestDeps
+    }
+  }
+
+  /** Filesystem (`LocalFileBlobStorage`) and Google Cloud Storage (`GcsBlobStorage`) blob storage adapters. */
+  object blob extends BackendJvmModule {
+    def moduleDeps = Seq(build.modules.shared.jvm)
+    def mvnDeps = backendCoreDeps ++ gcsDeps
+    object test extends CoreTests
+  }
+
+  /** E-mail transport (`MailClient`, `SmtpClient`, `FileDropMailClient`, `FilteredMailClient`). */
+  object mail extends BackendJvmModule {
+    def moduleDeps = Seq(build.modules.shared.jvm)
+    def mvnDeps = backendCoreDeps ++ smtpDeps
+    object test extends CoreTests
+  }
+
+  /** Manufacturing PDF engine primitives (PDFBox, Chromium HTML→PDF, Ghostscript CMYK/ICC). */
+  object pdf extends BackendJvmModule {
+    def mvnDeps = backendCoreDeps ++ pdfDeps
+    object test extends CoreTests
   }
 }

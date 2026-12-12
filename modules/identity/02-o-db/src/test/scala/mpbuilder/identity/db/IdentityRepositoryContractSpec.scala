@@ -3,7 +3,7 @@ package db
 
 import core.*
 import mpbuilder.identity.memory.IdentityMemory
-import mpbuilder.platform.PostgresTestSupport
+import mpbuilder.platform.db.PostgresTestSupport
 import mpbuilder.shared.*
 import kyo.*
 import kyo.test.*

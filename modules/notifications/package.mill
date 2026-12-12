@@ -53,9 +53,9 @@ object `package` extends Module {
   /** Outbound PostgreSQL persistence adapter (kyo-sql) for the `notifications` outbox. */
   object `02-o-db` extends ContextDbModule(`01-c-core`.jvm, `02-o-memory`)
 
-  /** Thin outbound email adapter translating `NotificationSender` calls onto `platform`'s `MailClient`. */
+  /** Thin outbound email adapter translating `NotificationSender` calls onto `platform.mail`'s `MailClient`. */
   object `02-o-email` extends BackendJvmModule {
-    def moduleDeps = Seq(`01-c-core`.jvm, build.platform)
+    def moduleDeps = Seq(`01-c-core`.jvm, build.platform.mail)
     object test extends CoreTests
   }
 }

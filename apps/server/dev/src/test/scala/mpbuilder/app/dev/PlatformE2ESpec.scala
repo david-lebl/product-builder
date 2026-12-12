@@ -14,8 +14,7 @@ import mpbuilder.identity.*
 import mpbuilder.identity.demo.SampleIdentity
 import mpbuilder.ordering.*
 import mpbuilder.ordering.demo.SampleDeliveryCatalog
-import mpbuilder.platform.PostgresTestSupport
-import mpbuilder.platform.db.DbConfig
+import mpbuilder.platform.db.{DbConfig, PostgresTestSupport}
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
 import mpbuilder.storefront.http.api.StorefrontApi

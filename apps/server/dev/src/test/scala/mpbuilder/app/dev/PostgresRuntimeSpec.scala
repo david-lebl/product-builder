@@ -11,9 +11,8 @@ import mpbuilder.identity.demo.SampleIdentity
 import mpbuilder.notifications.{DeliveryStatus, NotificationChannel, NotificationKind}
 import mpbuilder.ordering.*
 import mpbuilder.ordering.demo.SampleDeliveryCatalog
-import mpbuilder.platform.PostgresTestSupport
 import mpbuilder.platform.blob.LocalFileBlobStorage
-import mpbuilder.platform.db.{Database, DbConfig}
+import mpbuilder.platform.db.{Database, DbConfig, PostgresTestSupport}
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
 import mpbuilder.ui.shared.files.{BrowserPickedFile, FileSlicer, UploadTransport}

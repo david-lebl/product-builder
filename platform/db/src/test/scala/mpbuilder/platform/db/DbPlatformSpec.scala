@@ -1,10 +1,10 @@
 package mpbuilder.platform
+package db
 
 import kyo.*
 import kyo.test.*
-import mpbuilder.platform.db.*
 
-class PlatformSpec extends Test[Any]:
+class DbPlatformSpec extends Test[Any]:
 
   "platform" - {
     "PostgreSQL (kyo-sql)" - {
