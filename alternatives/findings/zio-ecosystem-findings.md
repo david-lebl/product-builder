@@ -1,15 +1,17 @@
 # ZIO Ecosystem Findings — Bugs, Gaps & Upstream Suggestions
 
-> Gathered while porting the whole backend (7 bounded contexts, 2 BFFs, ~130 HTTP operations, PostgreSQL
-> persistence, browser SPAs) from Kyo to ZIO-native libraries, and then its JSON from zio-schema to jsoniter-scala.
-> The result lives on the `zio-backend` branch (PRs #306, #307); see
-> [backend/zio-backend.md](../backend/zio-backend.md). Counterpart of
-> [kyo-ecosystem-findings.md](kyo-ecosystem-findings.md). Purpose: material for upstream issues and PRs.
+> Gathered while porting the whole platform (9 bounded contexts, 2 BFFs, ~133 HTTP operations, PostgreSQL
+> persistence, browser SPAs and Design Studio) from Kyo to **ZIO 2 + Laminar 17** — first the backend (#306), then
+> JSON from zio-schema to jsoniter-scala (#307), then the frontend from Kyo UI to Laminar + ZIO (#322, removing Kyo
+> completely). The full-stack result lives on the [`zio`](../zio.md) branch. Counterpart of
+> [kyo-ecosystem-findings.md](kyo-ecosystem-findings.md), [typelevel-ecosystem-findings.md](typelevel-ecosystem-findings.md)
+> and [laminar-ecosystem-findings.md](laminar-ecosystem-findings.md). Purpose: material for upstream issues and PRs.
 
 **Environment:** ZIO 2.1.27 (+ `zio-streams`), zio-prelude 1.0.0-RC49, zio-schema 1.9.2 (+ `zio-schema-json`,
 `zio-schema-derivation`), zio-http 3.12.0 (Netty), Magnum 2.0.0 (`magnumzio`, `magnumpg`), HikariCP 7.1.0,
-PostgreSQL JDBC 42.7.15, Testcontainers 1.21.4, jsoniter-scala 2.43.0, kyo-zio 1.0.0-RC7 (UI bridge), Scala 3.9.0,
-Scala.js 1.22.0, JDK 25, Mill 1.1.3, macOS arm64 with colima, PostgreSQL 17.
+PostgreSQL JDBC 42.7.15, Testcontainers 1.21.4, jsoniter-scala 2.43.0, Laminar 17.2.1 (UI, Node 24 + jsdom 26.1.0),
+`scalajs-dom` 2.8.1, `scalajs-java-securerandom` 1.0.0, Scala 3.9.0, Scala.js 1.22.0, JDK 25, Mill 1.1.3, macOS arm64
+with colima, PostgreSQL 17. (`kyo-zio` 1.0.0-RC7 was used only in the intermediate #306/#307 snapshot and removed in #322.)
 
 Tags as in the Kyo document: **Bug** (wrong behaviour), **Footgun** (correct by the rules but easy to get silently
 wrong), **Gap** (missing capability we worked around), **Perf**, **DX** (friction). "Verified" means reproduced in
@@ -38,6 +40,8 @@ isolation, caught by a failing test, or read in the library sources.
 | 17 | ZIO Test | **Footgun** | The sbt framework discovers only `object`s: a `class` spec silently runs nothing | Low |
 | 18 | Magnum | **Footgun** | `sql"…"` processes escape sequences: `'\s+'` reaches PostgreSQL as `'s+'` | Low |
 | 19 | Testcontainers | **DX** | Doesn't follow the active Docker context (colima): "Could not find a valid Docker environment" | Low |
+| 20 | Scala.js + Kyo removal | **Gap** | `UUID.randomUUID` needs `java.security.SecureRandom`, which only links with `scalajs-java-securerandom` (Kyo had pulled it in transitively) | Low |
+| 21 | ZIO (Scala.js) + Laminar | **DX** | Forking a ZIO fiber from a DOM event runs after the event, so controlled inputs lag and lose the caret; needs a synchronous prefix helper | Medium |
 
 What worked well is listed at the end.
 
@@ -132,8 +136,8 @@ field by field.
 ## 11. zio-schema-json throughput — **Perf** (measured, not profiled)
 
 On the same server, `GET /storefront/catalog` (64 KB JSON, encoded per request) served 23–27 k requests/s with
-zio-schema-json vs 32 k with kyo-schema and 53 k with jsoniter-scala (p99 4.0 ms → 1.4 ms). Quotes (5 KB) went from
-64 k to 77 k requests/s. See [benchmarks](../backend/benchmarks.md).
+zio-schema-json vs 26–32 k with kyo-schema and 53 k with jsoniter-scala (p99 4.0 ms → 1.4 ms). Quotes (5 KB) went from
+64 k to 75–77 k requests/s. See [benchmarks](../benchmarks.md).
 
 ## 12. jsoniter-scala: nested types inherit the enclosing config — **Footgun** (verified by a contract test)
 
@@ -162,7 +166,9 @@ the `Mirror` so the config choice constant-folds. Top-level `List[A]` / `Map[K, 
 value and never runs. `-Wvalue-discard` doesn't flag it, because nothing is discarded. It caused two real bugs in
 `StorefrontFacadeLive` during the port (a draft check and the pending-uploads check at checkout).
 
-**Workaround:** a `-Vprint:typer` scan for `ZIO[…, ZIO[` after compiling (see `docs/guides/troubleshooting.md`).
+**Workaround:** a `-Vprint:typer` scan for `ZIO[…, ZIO[` after compiling (see `docs/guides/troubleshooting.md`). In
+the Laminar UI (#322), `.run` / `.runWith` event-handler helpers strictly require `UIO[Unit]`, which caught several
+nested-effect handlers ported from Kyo's auto-flattening `map` and prevents new ones at compile time.
 **Suggestion:** a lint/warning for `map` whose result type is itself a `ZIO`.
 
 ## 16. ZIO: `.orDie` needs a `Throwable` error — **DX**
@@ -184,6 +190,23 @@ The interpolator behaves like `s""` for escape sequences, so `regexp_replace(col
 With colima (or any non-default context), Testcontainers fails although `docker ps` works. The build reads
 `docker context inspect` and passes `DOCKER_HOST` + `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE` to the test JVMs.
 
+## 20. `SecureRandom` on Scala.js once Kyo is gone — **Gap** (linking error)
+
+`UUID.randomUUID()` (order access keys in the cross-compiled ordering core) refers to `java.security.SecureRandom`,
+which Scala.js only links when `org.scala-js::scalajs-java-securerandom` is on the classpath. Kyo's Scala.js artifacts
+pulled it in transitively, so the intermediate ZIO backend + Kyo UI build didn't notice; removing Kyo from the UI (#322)
+broke Scala.js linking. (Hit identically on `cats` in #319.)
+**Workaround:** add `org.scala-js:scalajs-java-securerandom_sjs1_2.13:1.0.0` to `backendJsExtraDeps`.
+
+## 21. ZIO on Scala.js: running UI state updates inside the DOM event — **DX**
+
+Laminar event handlers run synchronously; forking a ZIO fiber from `onInput` / `onClick` runs on a later JS turn,
+causing controlled `<input>` elements to re-render with the old value first and jump the caret (same class of issue as
+[Laminar #6](laminar-ecosystem-findings.md) and [Typelevel #17](typelevel-ecosystem-findings.md)).
+**Workaround:** `UiRuntime` in `ui/kit` runs synchronous state prefixes immediately inside the DOM event and forks only
+asynchronous work onto tracked daemon fibers (exposing `idle` for tests), while keeping the entire reactive + task
+bridge in `ui/kit` to 308 lines (`VarRef`, `UiRuntime`, `Loaders`).
+
 ---
 
 ## What worked well (worth telling upstream)
@@ -194,6 +217,9 @@ With colima (or any non-default context), Testcontainers fails although `docker 
 - **Magnum**: direct-style SQL with `DbCodec` derivation and a first-class ZIO transactor kept the relational
   adapters short.
 - **zio-prelude `Validation`** and `zio.NonEmptyChunk` replaced two hand-written types.
-- **jsoniter-scala**: twice the catalog throughput of zio-schema-json and smaller browser bundles (−6…−12 %
-  gzip), with zio-schema kept on the JVM to describe the same JSON for OpenAPI.
+- **jsoniter-scala**: twice the catalog throughput of zio-schema-json and smaller browser bundles, with zio-schema kept
+  on the JVM to describe the same JSON for OpenAPI.
+- **ZIO + Laminar on Scala.js**: once Kyo was removed completely (#322), `ui/kit`'s reactive bridge shrank to 308 lines
+  (`VarRef`, `UiRuntime`, `Loaders`), all six `fullLinkJS` bundles dropped by 50 % gzip vs Kyo (7.29 → 3.65 MB), clean
+  UI compile dropped to 43.7 s, and cross-compiled `ZSpec` runs the same test DSL on both JVM and Node + jsdom.
 - **ZIO Test + Testcontainers**: reliable fresh-database-per-test contract specs.
