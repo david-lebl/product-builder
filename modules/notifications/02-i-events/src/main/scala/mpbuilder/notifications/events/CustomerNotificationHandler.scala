@@ -4,7 +4,7 @@ package events
 import mpbuilder.artwork.*
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
-import kyo.*
+import zio.*
 
 /** When enqueued notifications are sent. */
 enum DispatchMode:
@@ -27,29 +27,29 @@ final class CustomerNotificationHandler(
     dispatch: DispatchMode
 ):
 
-  def handle(event: CustomerNotificationHandler.Consumed)(using Frame): Unit < Async =
+  def handle(event: CustomerNotificationHandler.Consumed): UIO[Unit] =
     event match
       case e: OrderPlaced =>
         withOrder(e.orderId)(order =>
-          orderReceived(order).map(notify(order, s"placed/${e.occurredAt.toEpochMilli}", _))
+          orderReceived(order).flatMap(enqueueFor(order, s"placed/${e.occurredAt.toEpochMilli}", _))
         )
       case e: OrderStatusChanged =>
         withOrder(e.orderId) { order =>
           CustomerNotificationPolicy.forStatusChange(e.from, e.to) match
             case Some(build) =>
-              build(order, ref(order), lookupsFor(order)).map {
+              build(order, ref(order), lookupsFor(order)).flatMap {
                 case Some(content) =>
-                  notify(order, s"status/${e.from.kind}-${e.to.kind}/${e.occurredAt.toEpochMilli}", content)
-                case None => ()
+                  enqueueFor(order, s"status/${e.from.kind}-${e.to.kind}/${e.occurredAt.toEpochMilli}", content)
+                case None => ZIO.unit
               }
-            case None => ()
+            case None => ZIO.unit
         }
       case e: OrderPaymentStatusChanged =>
         Effects.when(e.to == PaymentStatus.Confirmed) {
           withOrder(e.orderId) { order =>
             val content =
               NotificationContent.PaymentReceived(ref(order), order.totals.grandTotalGross, order.totals.currency)
-            notify(order, s"payment/${e.from}-${e.to}/${e.occurredAt.toEpochMilli}", content)
+            enqueueFor(order, s"payment/${e.from}-${e.to}/${e.occurredAt.toEpochMilli}", content)
           }
         }
       case e: ArtworkChangesRequested =>
@@ -59,13 +59,13 @@ final class CustomerNotificationHandler(
             itemName(order, line, e.componentKey),
             e.notes.value
           )
-          notify(order, s"artwork/${e.artworkId.value}/changes/${e.occurredAt.toEpochMilli}", content)
+          enqueueFor(order, s"artwork/${e.artworkId.value}/changes/${e.occurredAt.toEpochMilli}", content)
         }
       case e: ArtworkRejected =>
         onOrderLine(e.owner) { (order, line) =>
           val content =
             NotificationContent.ArtworkRejected(ref(order), itemName(order, line, e.componentKey), e.reason.value)
-          notify(order, s"artwork/${e.artworkId.value}/rejected/${e.occurredAt.toEpochMilli}", content)
+          enqueueFor(order, s"artwork/${e.artworkId.value}/rejected/${e.occurredAt.toEpochMilli}", content)
         }
 
   // ── Enqueue ────────────────────────────────────────────────────────────────
@@ -73,7 +73,7 @@ final class CustomerNotificationHandler(
   /** `key` identifies the triggering event within the order (kind of change + time), so the same event is enqueued
     * once while two different changes in the same millisecond (accept, then resume) stay distinct.
     */
-  private def notify(order: OrderView, key: String, content: NotificationContent)(using Frame): Unit < Async =
+  private def enqueueFor(order: OrderView, key: String, content: NotificationContent): UIO[Unit] =
     val c   = order.customer
     val cmd = NotifyCmd(
       id = NotificationId.unsafe(s"order/${order.id.value}/$key/email"),
@@ -81,29 +81,29 @@ final class CustomerNotificationHandler(
       orderId = Some(order.id),
       content = content
     )
-    Abort.run[NotificationError](notifications.enqueue(cmd)).map {
-      case Result.Success(true) if dispatch == DispatchMode.Inline => notifications.dispatchDue.unit
-      case Result.Success(_)                                       => ()
-      case other                                                   =>
-        Log.warn(s"Customer notification ${cmd.id.value} failed to enqueue: $other")
+    (notifications.enqueue(cmd)).either.flatMap {
+      case Right(true) if dispatch == DispatchMode.Inline => notifications.dispatchDue.unit
+      case Right(_)                                       => ZIO.unit
+      case other                                          =>
+        ZIO.logWarning(s"Customer notification ${cmd.id.value} failed to enqueue: $other")
     }
 
-  private def withOrder(orderId: OrderId)(f: OrderView => Unit < Async)(using Frame): Unit < Async =
-    Abort.run[OrderError.OrderNotFound](orders.getOrder(orderId)).map {
-      case Result.Success(order) => f(order)
-      case other => Log.warn(s"Customer notification skipped, order ${orderId.value} unavailable: $other")
+  private def withOrder(orderId: OrderId)(f: OrderView => UIO[Unit]): UIO[Unit] =
+    (orders.getOrder(orderId)).either.flatMap {
+      case Right(order) => f(order)
+      case other        => ZIO.logWarning(s"Customer notification skipped, order ${orderId.value} unavailable: $other")
     }
 
   /** Artwork events only concern customers once the artwork belongs to an order (drafts have no recipient yet). */
-  private def onOrderLine(owner: ArtworkOwner)(f: (OrderView, OrderLine) => Unit < Async)(using Frame): Unit < Async =
+  private def onOrderLine(owner: ArtworkOwner)(f: (OrderView, OrderLine) => UIO[Unit]): UIO[Unit] =
     owner match
       case ArtworkOwner.OrderLineRef(orderId, lineIndex) =>
         withOrder(orderId) { order =>
           order.lines.toList.lift(lineIndex) match
             case Some(line) => f(order, line)
-            case None       => Log.warn(s"Customer notification skipped, order ${orderId.value} has no line $lineIndex")
+            case None => ZIO.logWarning(s"Customer notification skipped, order ${orderId.value} has no line $lineIndex")
         }
-      case ArtworkOwner.Draft(_) => ()
+      case ArtworkOwner.Draft(_) => ZIO.unit
 
   // ── Content ────────────────────────────────────────────────────────────────
 
@@ -117,7 +117,7 @@ final class CustomerNotificationHandler(
     if line.product.components.size > 1 then s"$product – ${CustomerNotificationPolicy.componentName(key, lang(order))}"
     else product
 
-  private def orderReceived(order: OrderView)(using Frame): NotificationContent < Async =
+  private def orderReceived(order: OrderView): UIO[NotificationContent] =
     val l = lang(order)
     for
       delivery <- deliveryInfo(order)
@@ -133,10 +133,10 @@ final class CustomerNotificationHandler(
       payment = payment
     )
 
-  private def paymentInfo(order: OrderView)(using Frame): PaymentInfo < Async =
+  private def paymentInfo(order: OrderView): UIO[PaymentInfo] =
     order.payment.method match
-      case PaymentMethod.Card             => PaymentInfo.Card
-      case PaymentMethod.InvoiceOnAccount => PaymentInfo.OnAccount(None)
+      case PaymentMethod.Card             => ZIO.succeed(PaymentInfo.Card)
+      case PaymentMethod.InvoiceOnAccount => ZIO.succeed(PaymentInfo.OnAccount(None))
       case PaymentMethod.BankTransferQR   =>
         checkout
           .generatePaymentInstructions(
@@ -151,11 +151,11 @@ final class CustomerNotificationHandler(
             case _ => PaymentInfo.Card
           }
 
-  private def lookupsFor(order: OrderView)(using Frame): Lookups = new Lookups:
-    def pickupPlace: Option[PickupPlace] < Async = CustomerNotificationHandler.this.pickupPlace(order)
-    def courierName: Option[String] < Async      = CustomerNotificationHandler.this.courierName(order)
+  private def lookupsFor(order: OrderView): Lookups = new Lookups:
+    def pickupPlace: UIO[Option[PickupPlace]] = CustomerNotificationHandler.this.pickupPlace(order)
+    def courierName: UIO[Option[String]]      = CustomerNotificationHandler.this.courierName(order)
 
-  private def deliveryInfo(order: OrderView)(using Frame): DeliveryInfo < Async =
+  private def deliveryInfo(order: OrderView): UIO[DeliveryInfo] =
     order.delivery match
       case DeliverySelection.ShopPickup(locationId) =>
         pickupPlace(order).map(p => DeliveryInfo.Pickup(p.getOrElse(PickupPlace(locationId.value, ""))))
@@ -167,7 +167,7 @@ final class CustomerNotificationHandler(
           )
         )
 
-  private def pickupPlace(order: OrderView)(using Frame): Option[PickupPlace] < Async =
+  private def pickupPlace(order: OrderView): UIO[Option[PickupPlace]] =
     order.delivery match
       case DeliverySelection.ShopPickup(locationId) =>
         val l = lang(order)
@@ -176,15 +176,15 @@ final class CustomerNotificationHandler(
             PickupPlace(p.name(l), p.address(l), p.openingHours.map(_(l)))
           )
         )
-      case _: DeliverySelection.Courier => None
+      case _: DeliverySelection.Courier => ZIO.succeed(None)
 
-  private def courierName(order: OrderView)(using Frame): Option[String] < Async =
+  private def courierName(order: OrderView): UIO[Option[String]] =
     order.delivery match
       case DeliverySelection.Courier(serviceId, _, _, _) =>
         checkout.listAllCourierOptions.map(
           _.find(o => o.id.value == serviceId.value && o.currency == order.totals.currency).map(_.name(lang(order)))
         )
-      case _: DeliverySelection.ShopPickup => None
+      case _: DeliverySelection.ShopPickup => ZIO.succeed(None)
 
 object CustomerNotificationHandler:
 
@@ -202,23 +202,23 @@ object CustomerNotificationHandler:
       orders: OrderService,
       checkout: CheckoutOptionsService,
       dispatch: DispatchMode
-  )(using Frame): Unit < (Sync & Abort[EventBus.HandlerAlreadyRegistered]) =
+  ): IO[EventBus.HandlerAlreadyRegistered, Unit] =
     val handler = new CustomerNotificationHandler(notifications, orders, checkout, dispatch)
     bus.register(EventHandler[Consumed](name)(handler.handle))
 
 /** Order details a status notification may need, read only when that notification is actually sent. */
 trait Lookups:
-  def pickupPlace: Option[PickupPlace] < Async
-  def courierName: Option[String] < Async
+  def pickupPlace: UIO[Option[PickupPlace]]
+  def courierName: UIO[Option[String]]
 
 /** Which order status changes the customer hears about (see `docs/analysis/customer-notifications.md`). */
 object CustomerNotificationPolicy:
 
   /** Builds the notification for a status change; `None` when, given the order, it turns out not to need one. */
-  type Build = (OrderView, OrderRef, Lookups) => Option[NotificationContent] < Async
+  type Build = (OrderView, OrderRef, Lookups) => UIO[Option[NotificationContent]]
 
   def forStatusChange(from: OrderStatus, to: OrderStatus): Option[Build] =
-    def always(f: OrderRef => NotificationContent): Option[Build] = Some((_, ref, _) => Some(f(ref)))
+    def always(f: OrderRef => NotificationContent): Option[Build] = Some((_, ref, _) => ZIO.succeed(Some(f(ref))))
     (from, to) match
       case (_, OrderStatus.Cancelled(reason)) => always(NotificationContent.OrderCancelled(_, reason.value))
       case (_, OrderStatus.OnHold(reason))    => always(NotificationContent.OrderOnHold(_, reason.value))
@@ -230,7 +230,7 @@ object CustomerNotificationPolicy:
           order.delivery match
             case _: DeliverySelection.ShopPickup =>
               lookups.pickupPlace.map(p => Some(NotificationContent.ReadyForPickup(ref, p)))
-            case _: DeliverySelection.Courier => None
+            case _: DeliverySelection.Courier => ZIO.succeed(None)
         )
       case (_, OrderStatus.Dispatched) =>
         Some((_, ref, lookups) => lookups.courierName.map(c => Some(NotificationContent.OrderDispatched(ref, c))))

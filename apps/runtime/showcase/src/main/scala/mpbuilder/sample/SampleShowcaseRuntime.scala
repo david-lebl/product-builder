@@ -17,7 +17,7 @@ import mpbuilder.pricing.{BusyPeriodMultiplier, PricingService}
 import mpbuilder.shared.*
 import mpbuilder.storefront.StorefrontFacade
 import mpbuilder.wiring.AppAssembly
-import kyo.*
+import zio.*
 
 /** Every service of one fully wired, in-memory showcase runtime (all bounded contexts + both BFF facades). */
 final case class ShowcaseRuntime(
@@ -55,7 +55,7 @@ object SampleShowcaseRuntime:
       useSheetCzk: Boolean = true,
       busyPeriods: List[BusyPeriodMultiplier] = Nil,
       seedSampleOrders: Boolean = true,
-      blobStorage: => BlobStorage < Sync = BlobStorage.inMemory,
+      blobStorage: => UIO[BlobStorage] = BlobStorage.inMemory,
       storagePolicy: ArtworkStoragePolicy = ArtworkStoragePolicy.default,
       /** Company registry behind the IČO autofill: offline fixtures by default; the browser demo passes ARES. */
       companyRegistry: CompanyRegistry = SampleCompanyRegistry.registry,
@@ -65,7 +65,7 @@ object SampleShowcaseRuntime:
       notificationSender: NotificationSender = NotificationSender.logging,
       /** Manufacturing PDF renderer factory (defaults to cross-platform StubPdfRenderer for static browser demos). */
       pdfRenderer: BlobStorage => PdfRenderer = _ => StubPdfRenderer
-  ): ShowcaseRuntime < Async =
+  ): UIO[ShowcaseRuntime] =
     for
       blobs <- blobStorage
       inbox <- IdentityMemory.otpInbox

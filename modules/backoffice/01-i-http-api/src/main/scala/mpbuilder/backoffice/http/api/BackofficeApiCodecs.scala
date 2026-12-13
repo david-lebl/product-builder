@@ -1,7 +1,7 @@
 package mpbuilder.backoffice
 package http.api
 
-import kyo.*
+import zio.schema.*
 
 import mpbuilder.artwork.*
 import mpbuilder.catalog.*
@@ -12,29 +12,30 @@ import mpbuilder.ordering.*
 import mpbuilder.pricing.*
 import mpbuilder.shared.*
 
-/** kyo-schema codecs for Backoffice BFF models, request bodies and the error envelope. */
+/** zio-schema codecs for Backoffice BFF models, request bodies and the error envelope. */
 object BackofficeApiCodecs:
   export mpbuilder.api.ApiKernelCodecs.given
+  import mpbuilder.api.ApiKernelCodecs.given
 
-  given Schema[BackofficeError]              = Schema.derived
-  given Schema[StaffArtworkUploadPayload]    = Schema.derived
-  given Schema[StaffAuthResult]              = Schema.derived
-  given Schema[BackofficeDashboardSummary]   = Schema.derived
-  given Schema[CustomerDetailView]           = Schema.derived
-  given Schema[MarginSimulationCmd]          = Schema.derived
-  given Schema[MarginSimulationResult]       = Schema.derived
-  given Schema[StoreDeliverySettingsView]    = Schema.derived
-  given Schema[StaffLoginRequest]            = Schema.derived
-  given Schema[NoteRequest]                  = Schema.derived
-  given Schema[ReasonRequest]                = Schema.derived
-  given Schema[TextRequest]                  = Schema.derived
-  given Schema[AdvanceStageRequest]          = Schema.derived
-  given Schema[PaymentStatusRequest]         = Schema.derived
-  given Schema[ApproveArtworkRequest]        = Schema.derived
-  given Schema[StaffOrderLineArtworkRequest] = Schema.derived
-  given Schema[DeleteAgreementRequest]       = Schema.derived
-  given Schema[ActiveRequest]                = Schema.derived
-  given Schema[TierRequest]                  = Schema.derived
-  given Schema[RolesRequest]                 = Schema.derived
-  given Schema[PasswordResetRequest]         = Schema.derived
-  given Schema[GenerateProductionPdfRequest] = Schema.derived
+  given Schema[BackofficeError]              = DeriveSchema.gen
+  given Schema[StaffArtworkUploadPayload]    = DeriveSchema.gen
+  given Schema[StaffAuthResult]              = DeriveSchema.gen
+  given Schema[BackofficeDashboardSummary]   = DeriveSchema.gen
+  given Schema[CustomerDetailView]           = DeriveSchema.gen
+  given Schema[MarginSimulationCmd]          = DeriveSchema.gen
+  given Schema[MarginSimulationResult]       = DeriveSchema.gen
+  given Schema[StoreDeliverySettingsView]    = DeriveSchema.gen
+  given Schema[StaffLoginRequest]            = DeriveSchema.gen
+  given Schema[NoteRequest]                  = DeriveSchema.gen
+  given Schema[ReasonRequest]                = DeriveSchema.gen
+  given Schema[TextRequest]                  = DeriveSchema.gen
+  given Schema[AdvanceStageRequest]          = DeriveSchema.gen
+  given Schema[PaymentStatusRequest]         = DeriveSchema.gen
+  given Schema[ApproveArtworkRequest]        = DeriveSchema.gen
+  given Schema[StaffOrderLineArtworkRequest] = DeriveSchema.gen
+  given Schema[DeleteAgreementRequest]       = DeriveSchema.gen
+  given Schema[ActiveRequest]                = DeriveSchema.gen
+  given Schema[TierRequest]                  = DeriveSchema.gen
+  given Schema[RolesRequest]                 = DeriveSchema.gen
+  given Schema[PasswordResetRequest]         = DeriveSchema.gen
+  given Schema[GenerateProductionPdfRequest] = DeriveSchema.gen

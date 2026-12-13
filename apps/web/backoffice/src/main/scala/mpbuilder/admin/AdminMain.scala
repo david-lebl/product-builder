@@ -1,6 +1,7 @@
 package mpbuilder.admin
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
 import mpbuilder.httpclient.{ApiBase, HttpClients}
 import mpbuilder.ui.browser.PickedFileRegistry
 

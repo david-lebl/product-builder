@@ -1,6 +1,6 @@
 package mpbuilder.httpclient
 
-import kyo.*
+import zio.*
 import mpbuilder.api.UploadInstruction
 import mpbuilder.artwork.*
 import mpbuilder.shared.*
@@ -19,11 +19,11 @@ private[httpclient] object StagedUploadCalls:
         UploadTicket(id, UploadTarget.Direct(PresignedRequest(method, url, headers, expiresAt)), size, expiresAt)
 
   /** The bytes of one part, collected to be sent as one binary body (a part is bounded by the upload's part size). */
-  def collectPart(body: ByteStream)(using Frame): Span[Byte] < (Async & Abort[ArtworkError]) =
+  def collectPart(body: ByteStream): IO[ArtworkError, Chunk[Byte]] =
     BlobStorage
       .collect(body)
-      .map(Span.fromUnsafe)
-      .mapAbort {
+      .map(Chunk.fromArray)
+      .mapError {
         case BlobError.Rejected(reason) => ArtworkError.FileRejected(reason)
         case other                      => ArtworkError.StorageUnavailable(other.message)
       }

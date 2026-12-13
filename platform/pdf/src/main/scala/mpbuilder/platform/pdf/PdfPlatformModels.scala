@@ -1,6 +1,6 @@
 package mpbuilder.platform.pdf
 
-import kyo.*
+import zio.*
 import java.io.{BufferedReader, InputStreamReader}
 import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Path}
@@ -47,18 +47,18 @@ final case class PdfRendererConfig(
 
 /** Stage 1 outbound port: converts a composed multi-page print HTML document into an RGB vector PDF. */
 trait HtmlToPdfRenderer:
-  def isAvailable: Boolean < Sync
-  def renderHtml(htmlFile: Path, outputPdf: Path): Unit < (Async & Abort[PdfError])
+  def isAvailable: UIO[Boolean]
+  def renderHtml(htmlFile: Path, outputPdf: Path): IO[PdfError, Unit]
 
 /** Stage 2 outbound port: converts an RGB PDF to press DeviceCMYK using an ICC output profile. */
 trait CmykPdfConverter:
-  def isAvailable: Boolean < Sync
+  def isAvailable: UIO[Boolean]
   def convertToCmyk(
       inputPdf: Path,
       outputPdf: Path,
       iccProfilePath: Option[Path],
       pdfX4: Boolean
-  ): Unit < (Async & Abort[PdfError])
+  ): IO[PdfError, Unit]
 
 private[pdf] object ProcessRunner:
 
@@ -118,50 +118,49 @@ private[pdf] object ProcessRunner:
       stage: PdfStage,
       timeoutSeconds: Int,
       workingDir: Option[Path] = None
-  ): String < (Async & Abort[PdfError]) =
-    Abort
-      .run[Throwable] {
-        Sync.defer {
-          val pb = new ProcessBuilder(command*)
-          workingDir.foreach(d => pb.directory(d.toFile))
-          pb.redirectErrorStream(true)
-          val proc = pb.start()
-          try
-            val outBuf          = new StringBuilder
-            val reader          = new BufferedReader(new InputStreamReader(proc.getInputStream, StandardCharsets.UTF_8))
-            val drain: Runnable = () =>
-              try
-                var line = reader.readLine()
-                while line != null do
-                  if outBuf.length < 16384 then
-                    val _ = outBuf.append(line).append('\n')
-                  line = reader.readLine()
-              catch case _: Throwable => ()
-            val readThread = new Thread(drain, "pdf-proc-reader")
-            readThread.setDaemon(true)
-            readThread.start()
+  ): IO[PdfError, String] =
+    ZIO
+      .attemptBlocking {
+        val pb = new ProcessBuilder(command*)
+        workingDir.foreach(d => pb.directory(d.toFile))
+        pb.redirectErrorStream(true)
+        val proc = pb.start()
+        try
+          val outBuf          = new StringBuilder
+          val reader          = new BufferedReader(new InputStreamReader(proc.getInputStream, StandardCharsets.UTF_8))
+          val drain: Runnable = () =>
+            try
+              var line = reader.readLine()
+              while line != null do
+                if outBuf.length < 16384 then
+                  val _ = outBuf.append(line).append('\n')
+                line = reader.readLine()
+            catch case _: Throwable => ()
+          val readThread = new Thread(drain, "pdf-proc-reader")
+          readThread.setDaemon(true)
+          readThread.start()
 
-            val finished = proc.waitFor(math.max(5, timeoutSeconds).toLong, TimeUnit.SECONDS)
-            if !finished then
-              val _ = proc.destroyForcibly()
-              val _ = proc.waitFor(5, TimeUnit.SECONDS)
-              Left(s"Process timed out after ${timeoutSeconds}s: ${command.headOption.getOrElse("")}")
-            else
-              readThread.join(2000)
-              val code = proc.exitValue()
-              if code == 0 then Right(outBuf.toString)
-              else Left(s"Process exited with code $code: ${outBuf.toString.trim.take(1200)}")
-          finally
-            if proc.isAlive then
-              val _ = proc.destroyForcibly()
+          val finished = proc.waitFor(math.max(5, timeoutSeconds).toLong, TimeUnit.SECONDS)
+          if !finished then
+            val _ = proc.destroyForcibly()
+            val _ = proc.waitFor(5, TimeUnit.SECONDS)
+            Left(s"Process timed out after ${timeoutSeconds}s: ${command.headOption.getOrElse("")}")
+          else
+            readThread.join(2000)
+            val code = proc.exitValue()
+            if code == 0 then Right(outBuf.toString)
+            else Left(s"Process exited with code $code: ${outBuf.toString.trim.take(1200)}")
+        finally
+          if proc.isAlive then
+            val _ = proc.destroyForcibly()
+      }
+      .foldZIO(
+        ex => ZIO.fail(PdfError(s"Failed to run process: ${ex.getMessage}", stage)),
+        {
+          case Right(out) => ZIO.succeed(out)
+          case Left(err)  => ZIO.fail(PdfError(err, stage))
         }
-      }
-      .flatMap {
-        case Result.Success(Right(out)) => Kyo.lift(out)
-        case Result.Success(Left(err))  => Abort.fail(PdfError(err, stage))
-        case Result.Failure(ex)         => Abort.fail(PdfError(s"Failed to run process: ${ex.getMessage}", stage))
-        case Result.Panic(ex)           => Abort.fail(PdfError(s"Failed to run process: ${ex.getMessage}", stage))
-      }
+      )
 
   def deleteRecursively(root: Path): Unit =
     if Files.exists(root) then

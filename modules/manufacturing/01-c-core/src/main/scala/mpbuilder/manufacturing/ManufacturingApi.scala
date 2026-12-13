@@ -1,7 +1,9 @@
 package mpbuilder.manufacturing
 
+import zio.prelude.Validation
+
 import mpbuilder.shared.*
-import kyo.*
+import zio.*
 import java.time.{DayOfWeek, Instant, LocalTime}
 
 // ── Context-local IDs ────────────────────────────────────────────────────────
@@ -280,27 +282,27 @@ trait ManufacturingService:
       jobId: JobId,
       specs: NonEmptyChunk[ProductionSpec],
       deadline: Option[Instant] = None
-  ): ProductionJobView < (Async & Abort[ManufacturingError])
+  ): IO[ManufacturingError, ProductionJobView]
   def claimStep(
       jobId: JobId,
       workflowId: WorkflowId,
       stepId: StepId,
       employeeId: EmployeeId,
       machineId: Option[MachineId]
-  ): ProductionJobView < (Async & Abort[ManufacturingError])
+  ): IO[ManufacturingError, ProductionJobView]
   def completeStep(
       jobId: JobId,
       workflowId: WorkflowId,
       stepId: StepId,
       notes: String = ""
-  ): ProductionJobView < (Async & Abort[ManufacturingError])
+  ): IO[ManufacturingError, ProductionJobView]
   def failStepAndScheduleRework(
       jobId: JobId,
       workflowId: WorkflowId,
       stepId: StepId,
       reason: NonEmptyString
-  ): ProductionJobView < (Async & Abort[ManufacturingError])
-  def currentCapacity: CapacitySnapshot < Async
+  ): IO[ManufacturingError, ProductionJobView]
+  def currentCapacity: UIO[CapacitySnapshot]
   def checkSpeedAvailability(
       categoryId: CategoryId,
       speed: ManufacturingSpeed,
@@ -308,4 +310,4 @@ trait ManufacturingService:
       componentCount: Int,
       materialIds: Set[MaterialId],
       finishingOps: Set[FinishingOperation]
-  ): Unit < (Async & Abort[ManufacturingError.SpeedTierUnavailable])
+  ): IO[ManufacturingError.SpeedTierUnavailable, Unit]

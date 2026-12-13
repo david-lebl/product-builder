@@ -10,8 +10,8 @@ import mpbuilder.ordering.*
 import mpbuilder.ordering.demo.SampleDeliveryCatalog
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
-import kyo.*
-import kyo.test.*
+import zio.*
+import mpbuilder.testkit.ZSpec
 import ShowcaseTestEnv.*
 import java.time.Instant
 
@@ -26,7 +26,7 @@ import java.time.Instant
   *      - Quick single-item checkout -> leaves existing shopping cart untouched
   *      - Promo redemption counter enforcement (`ONEUSE` single-use code fails on 2nd checkout!)
   */
-class StorefrontFacadeSpec extends Test[Any]:
+object StorefrontFacadeSpec extends ZSpec:
 
   private val validNow = Instant.parse("2025-06-15T12:00:00Z")
 
@@ -46,12 +46,12 @@ class StorefrontFacadeSpec extends Test[Any]:
   )
 
   private def guestToken =
-    Env.get[StorefrontFacade].map(_.startSession).map(_.token)
+    ZIO.serviceWithZIO[StorefrontFacade](_.startSession).map(_.token)
 
   /** Signs a fresh guest session in: the storefront always upgrades the caller's existing session. */
   private def signIn(email: EmailAddress, password: NonEmptyString) =
     for
-      sf    <- Env.get[StorefrontFacade]
+      sf    <- ZIO.service[StorefrontFacade]
       guest <- sf.startSession
       auth  <- sf.loginWithPassword(guest.token, email, password)
     yield auth.session
@@ -78,8 +78,8 @@ class StorefrontFacadeSpec extends Test[Any]:
   "StorefrontFacadeSpec" - {
     "Agency OTP login via IČO, Customer password login, and Employee password login work seamlessly" in {
       for
-        facade   <- Env.get[StorefrontFacade]
-        otpInbox <- Env.get[InMemoryOtpInbox]
+        facade   <- ZIO.service[StorefrontFacade]
+        otpInbox <- ZIO.service[InMemoryOtpInbox]
         // 1) Agency OTP login via Czech Company Registration Number (IČO = 12345601 -> Print Shop Pro)
         ch      <- facade.requestCustomerOtp(LoginIdentifier.CompanyRegNo(NonEmptyString.unsafe("12345601")))
         codeOpt <- otpInbox.codeFor(ch.challengeId)
@@ -114,7 +114,7 @@ class StorefrontFacadeSpec extends Test[Any]:
 
     "configureAndQuote returns dual base-vs-customer pricing, EN/CS breakdown, speed options, and finish parameter limits" in {
       for
-        facade <- Env.get[StorefrontFacade]
+        facade <- ZIO.service[StorefrontFacade]
         auth   <- signIn(EmailAddress.unsafe("petr@megacorp.cz"), SampleIdentity.demoCustomerPassword)
         // Configure flyers as Platinum customer (MegaCorp) in CZK
         quotedCs <- facade.configureAndQuote(
@@ -163,7 +163,7 @@ class StorefrontFacadeSpec extends Test[Any]:
 
     "Guest checkout with cart lifecycle, FREESHIP promo, QR payment instructions, and cart clearing" in {
       for
-        facade <- Env.get[StorefrontFacade]
+        facade <- ZIO.service[StorefrontFacade]
         guest  <- guestToken
         added  <- facade.addConfiguredProductToCart(guest, flyersCmd(250), Currency.CZK, copies = Quantity.unsafe(1))
         lineId = added.lines.head.lineId
@@ -228,7 +228,7 @@ class StorefrontFacadeSpec extends Test[Any]:
 
     "Corporate InvoiceOnAccount auto-confirms, redeems single-use promo once, quick checkout preserves cart, and listMyOrders shows history" in {
       for
-        facade <- Env.get[StorefrontFacade]
+        facade <- ZIO.service[StorefrontFacade]
         auth   <- signIn(EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
         token    = auth.session.token
         customer = auth.customer.get
@@ -318,8 +318,8 @@ class StorefrontFacadeSpec extends Test[Any]:
       import mpbuilder.backoffice.*
 
       for
-        sf   <- Env.get[StorefrontFacade]
-        bo   <- Env.get[BackofficeFacade]
+        sf   <- ZIO.service[StorefrontFacade]
+        bo   <- ZIO.service[BackofficeFacade]
         auth <- signIn(EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
         tok      = auth.session.token
         customer = auth.customer.get
@@ -435,8 +435,8 @@ class StorefrontFacadeSpec extends Test[Any]:
         )
 
       for
-        sf     <- Env.get[StorefrontFacade]
-        bo     <- Env.get[BackofficeFacade]
+        sf     <- ZIO.service[StorefrontFacade]
+        bo     <- ZIO.service[BackofficeFacade]
         empTok <- bo
           .loginStaff(SampleIdentity.adminEmployeePrincipal.email, SampleIdentity.demoEmployeePassword)
           .map(_.session.token)
@@ -499,7 +499,7 @@ class StorefrontFacadeSpec extends Test[Any]:
 
     "a signed-in customer can link a guest order to their existing account via its private link" in {
       for
-        sf          <- Env.get[StorefrontFacade]
+        sf          <- ZIO.service[StorefrontFacade]
         checkoutTok <- guestToken
         confirm     <- sf.submitCheckout(
           checkoutTok,
@@ -541,8 +541,8 @@ class StorefrontFacadeSpec extends Test[Any]:
       import mpbuilder.backoffice.*
 
       for
-        sf   <- Env.get[StorefrontFacade]
-        bo   <- Env.get[BackofficeFacade]
+        sf   <- ZIO.service[StorefrontFacade]
+        bo   <- ZIO.service[BackofficeFacade]
         auth <- signIn(EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
         tok      = auth.session.token
         customer = auth.customer.get
@@ -620,7 +620,7 @@ class StorefrontFacadeSpec extends Test[Any]:
         Some(preset.defaultSpecs.copy(orientation = Some(Orientation.Landscape), bleed = Some(NonNegativeMm.unsafe(2))))
       )
       for
-        sf        <- Env.get[StorefrontFacade]
+        sf        <- ZIO.service[StorefrontFacade]
         guest     <- guestToken
         other     <- guestToken
         added     <- sf.addConfiguredProductToCart(guest, cmd = cmd, currency = Currency.CZK)
@@ -674,7 +674,7 @@ class StorefrontFacadeSpec extends Test[Any]:
 
     "Storefront currency conversion computes EUR quotes from CZK pricelist via ExchangeRateProvider adapter" in {
       for
-        facade      <- Env.get[StorefrontFacade]
+        facade      <- ZIO.service[StorefrontFacade]
         rateCzkEur  <- facade.getExchangeRate(Currency.CZK, Currency.EUR)
         rateEurCzk  <- facade.getExchangeRate(Currency.EUR, Currency.CZK)
         unsupported <- facade.getExchangeRate(Currency.CZK, Currency.GBP).either
@@ -712,7 +712,7 @@ class StorefrontFacadeSpec extends Test[Any]:
 
     "Quantity & Speed Price Matrix computes volume breaks, savings badges, speed tiers, B2B discounts and EUR conversion" in {
       for
-        facade <- Env.get[StorefrontFacade]
+        facade <- ZIO.service[StorefrontFacade]
         tiers = PriceMatrixTiers.forAnchor(250)
         czkMatrix <- facade.quotePriceMatrix(flyersCmd(250), tiers, Currency.CZK)
         eurMatrix <- facade.quotePriceMatrix(flyersCmd(250), tiers, Currency.EUR)
@@ -764,17 +764,15 @@ class StorefrontFacadeSpec extends Test[Any]:
       import mpbuilder.artwork.*
 
       def upload(tok: SessionToken) =
-        Env
-          .get[StorefrontFacade]
-          .map(sf =>
-            UploadFixtures
-              .pdfPayload(sf, tok)
-              .map(sf.uploadDraftArtwork(tok, ComponentKey.Main, Dimension2D.A5, Some(2), _))
-          )
+        ZIO.serviceWithZIO[StorefrontFacade](sf =>
+          UploadFixtures
+            .pdfPayload(sf, tok)
+            .flatMap(sf.uploadDraftArtwork(tok, ComponentKey.Main, Dimension2D.A5, Some(2), _))
+        )
       def withArt(id: ArtworkId) = Map(ComponentKey.Main -> id)
 
       for
-        sf         <- Env.get[StorefrontFacade]
+        sf         <- ZIO.service[StorefrontFacade]
         owner      <- sf.startSession
         thief      <- guestToken
         art        <- upload(owner.token)
@@ -805,7 +803,7 @@ class StorefrontFacadeSpec extends Test[Any]:
             )
           )
           .either
-        stillDraft <- Env.get[ArtworkService].map(_.getById(art.id))
+        stillDraft <- ZIO.serviceWithZIO[ArtworkService](_.getById(art.id))
         ownAdd <- sf.addConfiguredProductToCart(owner.token, flyersCmd(500), Currency.CZK, artworkIds = withArt(art.id))
         ownDel <- sf.deleteDraftArtwork(owner.token, second.id).either
       yield {
@@ -841,8 +839,8 @@ class StorefrontFacadeSpec extends Test[Any]:
       val name   = NonEmptyString.unsafe("flyer.pdf")
 
       for
-        sf     <- Env.get[StorefrontFacade]
-        blobs  <- Env.get[BlobStorage]
+        sf     <- ZIO.service[StorefrontFacade]
+        blobs  <- ZIO.service[BlobStorage]
         owner  <- sf.startSession
         thief  <- guestToken
         b2b    <- signIn(EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
@@ -859,10 +857,9 @@ class StorefrontFacadeSpec extends Test[Any]:
         foreignUse <- claim(sf, thief, FileUpload(ticket.id)).either
         art        <- claim(sf, owner.token, FileUpload(ticket.id))
         twice      <- claim(sf, owner.token, FileUpload(ticket.id)).either
-        stored <- blobs.open(art.latestRevision.file.original.key).map(_.map(c => BlobStorage.collect(c.body))).map {
-          case Some(bytes) => bytes.map(Some(_))
-          case None        => Kyo.lift(None)
-        }
+        stored     <- blobs
+          .open(art.latestRevision.file.original.key)
+          .flatMap(ZIO.foreach(_)(c => BlobStorage.collect(c.body)))
         // refused bytes: wrong format, fewer bytes than announced; refused announcements: over the tier / preview limit
         htmlUp  <- sf.beginUpload(owner.token, UploadPurpose.Original, name, UploadFixtures.sizeOf(UploadFixtures.html))
         htmlPut <- sf
@@ -946,9 +943,9 @@ class StorefrontFacadeSpec extends Test[Any]:
       import mpbuilder.artwork.*
 
       for
-        sf      <- Env.get[StorefrontFacade]
-        arts    <- Env.get[ArtworkService]
-        catalog <- Env.get[CatalogService]
+        sf      <- ZIO.service[StorefrontFacade]
+        arts    <- ZIO.service[ArtworkService]
+        catalog <- ZIO.service[CatalogService]
         session <- sf.startSession
         tok = session.token
         payload <- UploadFixtures.pdfPayload(sf, tok)
@@ -1011,8 +1008,8 @@ class StorefrontFacadeSpec extends Test[Any]:
       import mpbuilder.artwork.*
 
       for
-        sf      <- Env.get[StorefrontFacade]
-        arts    <- Env.get[ArtworkService]
+        sf      <- ZIO.service[StorefrontFacade]
+        arts    <- ZIO.service[ArtworkService]
         session <- sf.startSession
         tok = session.token
         payload  <- UploadFixtures.pdfPayload(sf, tok)
@@ -1058,7 +1055,7 @@ class StorefrontFacadeSpec extends Test[Any]:
       import mpbuilder.artwork.*
 
       for
-        sf        <- Env.get[StorefrontFacade]
+        sf        <- ZIO.service[StorefrontFacade]
         guest     <- sf.startSession
         payload   <- UploadFixtures.pdfPayload(sf, guest.token)
         art       <- sf.uploadDraftArtwork(guest.token, ComponentKey.Main, Dimension2D.A5, Some(2), payload)
@@ -1074,7 +1071,7 @@ class StorefrontFacadeSpec extends Test[Any]:
           SampleIdentity.demoCustomerPassword
         )
         auth = signedIn.session
-        moved   <- Env.get[ArtworkService].map(_.getById(art.id))
+        moved   <- ZIO.serviceWithZIO[ArtworkService](_.getById(art.id))
         claimed <- sf.uploadDraftArtwork(
           auth.token,
           ComponentKey.Main,
@@ -1113,7 +1110,7 @@ class StorefrontFacadeSpec extends Test[Any]:
     "order-line revisions are capped per customer tier and a capped upload is left staged, unclaimed" in {
       import mpbuilder.artwork.*
       for
-        sf   <- Env.get[StorefrontFacade]
+        sf   <- ZIO.service[StorefrontFacade]
         auth <- signIn(EmailAddress.unsafe("jan@printshoppro.cz"), SampleIdentity.demoCustomerPassword)
         tok   = auth.session.token
         isB2b = auth.customer.exists(_.isActiveB2b)
@@ -1130,13 +1127,13 @@ class StorefrontFacadeSpec extends Test[Any]:
         )
         orderId  = confirm.order.id
         revision = UploadFixtures.pdfPayload(sf, tok, "rev.pdf")
-        first <- revision.map(sf.uploadOrderLineArtwork(tok, OrderAccess.Mine(orderId), 0, ComponentKey.Main, _))
-        _     <- Kyo.foreachDiscard((2 to limit).toList)(_ =>
-          revision.map(sf.reuploadOrderArtwork(tok, OrderAccess.Mine(orderId), first.id, _)).unit
+        first <- revision.flatMap(sf.uploadOrderLineArtwork(tok, OrderAccess.Mine(orderId), 0, ComponentKey.Main, _))
+        _     <- ZIO.foreachDiscard((2 to limit).toList)(_ =>
+          revision.flatMap(sf.reuploadOrderArtwork(tok, OrderAccess.Mine(orderId), first.id, _)).unit
         )
         refused <- revision
         capped  <- sf.reuploadOrderArtwork(tok, OrderAccess.Mine(orderId), first.id, refused).either
-        latest  <- Env.get[ArtworkService].map(_.getById(first.id))
+        latest  <- ZIO.serviceWithZIO[ArtworkService](_.getById(first.id))
         // the refused upload was not consumed: it can still be claimed elsewhere
         reused <- sf.uploadDraftArtwork(tok, ComponentKey.Main, Dimension2D.A5, Some(2), refused)
       yield {
@@ -1149,7 +1146,7 @@ class StorefrontFacadeSpec extends Test[Any]:
 
     "company registry lookup needs a session, resolves IČO / DIČ, and checkout normalises & validates Czech company ids" in {
       for
-        sf        <- Env.get[StorefrontFacade]
+        sf        <- ZIO.service[StorefrontFacade]
         guest     <- guestToken
         byIco     <- sf.lookupCompany(guest, "289 911 25")
         byDic     <- sf.lookupCompany(guest, "cz28991125")

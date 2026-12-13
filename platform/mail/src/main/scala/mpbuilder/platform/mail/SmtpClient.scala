@@ -4,7 +4,7 @@ package mail
 import jakarta.mail.{Address, AuthenticationFailedException, Message, MessagingException, Session}
 import jakarta.mail.internet.{InternetAddress, MimeBodyPart, MimeMessage, MimeMultipart}
 import org.eclipse.angus.mail.smtp.{SMTPAddressFailedException, SMTPSendFailedException}
-import kyo.*
+import zio.*
 
 import java.util.Properties
 
@@ -61,12 +61,8 @@ final class SmtpClient(config: SmtpConfig) extends MailClient:
     if config.security != SmtpSecurity.Plain then set(s"mail.$scheme.ssl.checkserveridentity", "true")
     Session.getInstance(p)
 
-  override def send(message: MailMessage): Unit < (Async & Abort[MailError]) =
-    Abort.run[Throwable](Sync.defer(deliver(message))).map {
-      case Result.Success(_)  => ()
-      case Result.Failure(ex) => Abort.fail(SmtpClient.classify(ex))
-      case Result.Panic(ex)   => Abort.fail(SmtpClient.classify(ex))
-    }
+  override def send(message: MailMessage): IO[MailError, Unit] =
+    ZIO.attemptBlocking(deliver(message)).mapError(SmtpClient.classify)
 
   private def deliver(m: MailMessage): Unit =
     val msg = new MimeMessage(session)

@@ -2,7 +2,7 @@ package mpbuilder.platform
 package mail
 
 import mpbuilder.shared.EmailAddress
-import kyo.*
+import zio.*
 
 /** Decorator around [[MailClient]] that only forwards messages whose recipient address ends with one of the configured
   * case-insensitive suffixes (e.g. `@yourcompany.cz` or `tester@gmail.com`). Non-matching messages are logged and
@@ -21,10 +21,10 @@ final class FilteredMailClient(
       suffixes.exists(lower.endsWith)
     }
 
-  override def send(message: MailMessage): Unit < (Async & Abort[MailError]) =
+  override def send(message: MailMessage): IO[MailError, Unit] =
     if isAllowed(message.to.email) then delegate.send(message)
     else
-      Log.info(
+      ZIO.logInfo(
         s"Mail suppressed by recipient allowlist (to=${message.to.email.value}, subject=${message.subject}, " +
           s"allowedSuffixes=${suffixes.mkString(",")})"
       )

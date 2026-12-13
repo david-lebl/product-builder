@@ -2,7 +2,7 @@ package mpbuilder.manufacturing
 package core
 
 import mpbuilder.shared.*
-import kyo.*
+import zio.*
 import java.time.Instant
 
 /** Pure DAG workflow generator.
@@ -303,15 +303,15 @@ private[manufacturing] final case class ProductionJob(
     ProductionJobView(id, orderId, speed, priority, workflows, fulfilment, deadline, createdAt)
 
 private[manufacturing] trait ProductionJobRepository:
-  def findById(id: JobId): Option[ProductionJob] < Async
-  def listActive: List[ProductionJob] < Async
-  def save(job: ProductionJob): Unit < Async
+  def findById(id: JobId): UIO[Option[ProductionJob]]
+  def listActive: UIO[List[ProductionJob]]
+  def save(job: ProductionJob): UIO[Unit]
 
 private[manufacturing] trait ShopResourceRepository:
-  def findEmployee(id: EmployeeId): Option[Employee] < Async
-  def findMachine(id: MachineId): Option[Machine] < Async
-  def listMachines: List[Machine] < Async
-  def findSpeedPolicy(categoryId: CategoryId, speed: ManufacturingSpeed): Option[SpeedAvailabilityPolicy] < Async
+  def findEmployee(id: EmployeeId): UIO[Option[Employee]]
+  def findMachine(id: MachineId): UIO[Option[Machine]]
+  def listMachines: UIO[List[Machine]]
+  def findSpeedPolicy(categoryId: CategoryId, speed: ManufacturingSpeed): UIO[Option[SpeedAvailabilityPolicy]]
 
 private[manufacturing] final class ManufacturingServiceLive(
     jobRepo: ProductionJobRepository,
@@ -323,7 +323,7 @@ private[manufacturing] final class ManufacturingServiceLive(
       jobId: JobId,
       specs: NonEmptyChunk[ProductionSpec],
       deadline: Option[Instant]
-  ): ProductionJobView < (Async & Abort[ManufacturingError]) =
+  ): IO[ManufacturingError, ProductionJobView] =
     for
       now <- Effects.now
       wfs = specs.zipWithIndex.map { case (spec, idx) =>
@@ -350,7 +350,7 @@ private[manufacturing] final class ManufacturingServiceLive(
       stepId: StepId,
       employeeId: EmployeeId,
       machineId: Option[MachineId]
-  ): ProductionJobView < (Async & Abort[ManufacturingError]) =
+  ): IO[ManufacturingError, ProductionJobView] =
     for
       now     <- Effects.now
       job     <- jobRepo.findById(jobId).someOrFail(ManufacturingError.JobNotFound(jobId))
@@ -369,7 +369,7 @@ private[manufacturing] final class ManufacturingServiceLive(
       workflowId: WorkflowId,
       stepId: StepId,
       notes: String
-  ): ProductionJobView < (Async & Abort[ManufacturingError]) =
+  ): IO[ManufacturingError, ProductionJobView] =
     for
       now   <- Effects.now
       job   <- jobRepo.findById(jobId).someOrFail(ManufacturingError.JobNotFound(jobId))
@@ -387,7 +387,7 @@ private[manufacturing] final class ManufacturingServiceLive(
       workflowId: WorkflowId,
       stepId: StepId,
       reason: NonEmptyString
-  ): ProductionJobView < (Async & Abort[ManufacturingError]) =
+  ): IO[ManufacturingError, ProductionJobView] =
     for
       job   <- jobRepo.findById(jobId).someOrFail(ManufacturingError.JobNotFound(jobId))
       wf    <- (job.workflows.find(_.id == workflowId)).orFail(ManufacturingError.WorkflowNotFound(workflowId))
@@ -396,7 +396,7 @@ private[manufacturing] final class ManufacturingServiceLive(
       _ <- jobRepo.save(updJob)
     yield updJob.toView
 
-  override def currentCapacity: CapacitySnapshot < Async =
+  override def currentCapacity: UIO[CapacitySnapshot] =
     for
       now      <- Effects.now
       jobs     <- jobRepo.listActive
@@ -429,20 +429,20 @@ private[manufacturing] final class ManufacturingServiceLive(
       componentCount: Int,
       materialIds: Set[MaterialId],
       finishingOps: Set[FinishingOperation]
-  ): Unit < (Async & Abort[ManufacturingError.SpeedTierUnavailable]) =
+  ): IO[ManufacturingError.SpeedTierUnavailable, Unit] =
     resourceRepo.findSpeedPolicy(categoryId, speed).flatMap {
-      case None                  => Kyo.unit
+      case None                  => ZIO.unit
       case Some(p) if !p.enabled =>
-        Abort.fail(
+        ZIO.fail(
           ManufacturingError.SpeedTierUnavailable(categoryId, speed, s"$speed tier is disabled for this category")
         )
       case Some(p) if p.maxQuantity.exists(quantity.value > _) =>
-        Abort.fail(
+        ZIO.fail(
           ManufacturingError
             .SpeedTierUnavailable(categoryId, speed, s"Quantity ${quantity.value} exceeds max ${p.maxQuantity.get}")
         )
       case Some(p) if p.maxComponents.exists(componentCount > _) =>
-        Abort.fail(
+        ZIO.fail(
           ManufacturingError.SpeedTierUnavailable(
             categoryId,
             speed,
@@ -450,15 +450,15 @@ private[manufacturing] final class ManufacturingServiceLive(
           )
         )
       case Some(p) if (p.blockedMaterialIds intersect materialIds).nonEmpty =>
-        Abort.fail(
+        ZIO.fail(
           ManufacturingError
             .SpeedTierUnavailable(categoryId, speed, "Selected material is not eligible for this speed tier")
         )
       case Some(p) if (p.blockedFinishOps intersect finishingOps).nonEmpty =>
-        Abort.fail(
+        ZIO.fail(
           ManufacturingError.SpeedTierUnavailable(categoryId, speed, "Selected finishing operation cannot be rushed")
         )
-      case Some(_) => Kyo.unit
+      case Some(_) => ZIO.unit
     }
 
 private[manufacturing] object ManufacturingServiceLive:

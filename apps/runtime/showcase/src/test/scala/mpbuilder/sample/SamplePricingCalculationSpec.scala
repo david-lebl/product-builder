@@ -6,21 +6,21 @@ import mpbuilder.customers.demo.SampleCustomers
 import mpbuilder.pricing.*
 import mpbuilder.pricing.sample.{SamplePricelist}
 import mpbuilder.shared.*
-import kyo.*
-import kyo.test.*
+import zio.*
+import mpbuilder.testkit.ZSpec
 import ShowcaseTestEnv.*
 
-class SamplePricingCalculationSpec extends Test[Any]:
+object SamplePricingCalculationSpec extends ZSpec:
 
   import SampleCatalog.*
 
   private def priceAllPresets(
       currency: Currency,
       useSheetCzk: Boolean
-  ): List[(CategoryId, PresetId, PriceQuote)] < (Async & Abort[ShowcaseError]) =
+  ): ZIO[Scope, ShowcaseError, List[(CategoryId, PresetId, PriceQuote)]] =
     val layer = ShowcaseTestEnv.catalogAndPricing(useSheetCzk = useSheetCzk)
     (for
-      catalog <- Env.use[CatalogService](_.getCatalog)
+      catalog <- ZIO.serviceWithZIO[CatalogService](_.getCatalog)
       quotes  <- Effects.traverse(catalog.categories.values.toList.sortBy(_.id.value)) { cat =>
         Effects.traverse(cat.presets) { preset =>
           ShowcaseFacade
@@ -234,11 +234,11 @@ class SamplePricingCalculationSpec extends Test[Any]:
         )
         flat100Low <- ShowcaseFacade
           .pricePreset(businessCardsId, PresetId.unsafe("preset-bc-basic"), Currency.CZK, promoCode = Some("FLAT100"))
-          .result
+          .either
         withCards <- ShowcaseFacade.pricePreset(businessCardsId, bcPresetId, Currency.CZK, promoCode = Some("CARDS10"))
         cardsOnFlyer <- ShowcaseFacade
           .pricePreset(flyersId, PresetId.unsafe("preset-flyers-standard"), Currency.CZK, promoCode = Some("CARDS10"))
-          .result
+          .either
         vipOk <- ShowcaseFacade.pricePreset(
           businessCardsId,
           bcPresetId,
@@ -254,19 +254,19 @@ class SamplePricingCalculationSpec extends Test[Any]:
             customerId = Some(SampleCustomers.localPrintId),
             promoCode = Some("VIP25")
           )
-          .result
+          .either
         expiredRes <- ShowcaseFacade
           .pricePreset(businessCardsId, bcPresetId, Currency.CZK, promoCode = Some("OLDCODE"))
-          .result
+          .either
         futureRes <- ShowcaseFacade
           .pricePreset(businessCardsId, bcPresetId, Currency.CZK, promoCode = Some("UPCOMING"))
-          .result
+          .either
         usedUpRes <- ShowcaseFacade
           .pricePreset(businessCardsId, bcPresetId, Currency.CZK, promoCode = Some("USED100"))
-          .result
+          .either
         disabledRes <- ShowcaseFacade
           .pricePreset(businessCardsId, bcPresetId, Currency.CZK, promoCode = Some("DISABLED"))
-          .result
+          .either
         expressRes <- ShowcaseFacade.pricePreset(
           businessCardsId,
           bcPresetId,
@@ -275,7 +275,7 @@ class SamplePricingCalculationSpec extends Test[Any]:
         )
         marginRes <- {
           val subj = DomainBridges.toPricingSubject(walkIn.configuration.product, ManufacturingSpeed.Standard)
-          Env.use[PricingService](
+          ZIO.serviceWithZIO[PricingService](
             _.analyzeMargin(PriceQuoteCmd(QuoteId.unsafe("q-margin"), subj, Currency.CZK))
           )
         }
@@ -283,15 +283,15 @@ class SamplePricingCalculationSpec extends Test[Any]:
         assert(megaCorp.quote.netTotal < walkIn.quote.netTotal)
         assert(withSave10.quote.netTotal < walkIn.quote.netTotal)
         assert(withFlat100.quote.promoDiscount.exists(_.total == Money("-100.00")))
-        assert(flat100Low.isFailure)
+        assert(flat100Low.isLeft)
         assert(withCards.quote.promoDiscount.isDefined)
-        assert(cardsOnFlyer.isFailure)
+        assert(cardsOnFlyer.isLeft)
         assert(vipOk.quote.promoDiscount.isDefined)
-        assert(vipDenied.isFailure)
-        assert(expiredRes.isFailure)
-        assert(futureRes.isFailure)
-        assert(usedUpRes.isFailure)
-        assert(disabledRes.isFailure)
+        assert(vipDenied.isLeft)
+        assert(expiredRes.isLeft)
+        assert(futureRes.isLeft)
+        assert(usedUpRes.isLeft)
+        assert(disabledRes.isLeft)
         // Express surge: 1.35 base + 0.10 (>0.50) + 0.15 (>0.70) + 0.10 busy = 1.70
         assert(
           expressRes.quote.speedAdjustment.exists(

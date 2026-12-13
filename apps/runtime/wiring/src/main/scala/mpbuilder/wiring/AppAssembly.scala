@@ -1,6 +1,6 @@
 package mpbuilder.wiring
 
-import kyo.*
+import zio.*
 import mpbuilder.artwork.{ArtworkService, ArtworkStoragePolicy}
 import mpbuilder.backoffice.{BackofficeFacade, BackofficeFacadeLive}
 import mpbuilder.catalog.CatalogService
@@ -61,7 +61,7 @@ object AppAssembly:
       notificationSender: NotificationSender,
       notificationDispatch: DispatchMode,
       busyPeriods: List[BusyPeriodMultiplier] = Nil
-  )(using Frame): AppServices < Async =
+  ): UIO[AppServices] =
     for
       bus           <- EventBus.init
       ids           <- adapters.ids
@@ -85,7 +85,7 @@ object AppAssembly:
       // A second handler on the same bus would be a wiring bug: fail loudly.
       _ <- CustomerNotificationHandler
         .register(bus, notifications, ordering.orders, ordering.checkoutOptions, notificationDispatch)
-        .orPanic
+        .orDieAny
     yield AppServices(
       eventBus = bus,
       catalog = catalog,

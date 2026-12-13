@@ -75,7 +75,7 @@ object `package` extends Module {
     }
   }
 
-  /** `02-i-http`: inbound kyo-http routes binding the API to the facade (JVM). */
+  /** `02-i-http`: inbound zio-http Endpoint routes binding the API to the facade (JVM). */
   object `02-i-http` extends BackendJvmModule {
     def moduleDeps = Seq(`01-i-http-api`.jvm)
     def mvnDeps = backendCoreDeps ++ jsonDeps ++ httpDeps

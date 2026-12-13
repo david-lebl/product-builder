@@ -1,6 +1,7 @@
 package mpbuilder.httpclient
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
 import mpbuilder.api.BlobPaths
 import mpbuilder.backoffice.{BackofficeError, BackofficeFacade}
 import mpbuilder.backoffice.http.api.BackofficeApi

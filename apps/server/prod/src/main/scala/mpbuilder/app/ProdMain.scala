@@ -1,6 +1,6 @@
 package mpbuilder.app
 
-import kyo.*
+import zio.*
 
 /** Production entrypoint (`./mill backend.app.assembly` → `mpbuilder.app.ProdMain`).
   *
@@ -8,13 +8,12 @@ import kyo.*
   * cached `AresCompanyRegistry`, bootstrapping catalog and pricing when empty (never demo users, staff, customers,
   * orders, or artwork).
   */
-object ProdMain extends KyoApp:
+object ProdMain extends ZIOAppDefault:
 
-  run {
+  override def run =
     for
       cfg <- ProdConfig.load
-      _   <- Log.info(s"Starting production server: $cfg")
+      _   <- ZIO.logInfo(s"Starting production server: $cfg")
       rt  <- PostgresRuntime.prod(cfg)
       _   <- AppServer.run(rt, cfg.http)
     yield ()
-  }

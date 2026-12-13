@@ -1,14 +1,14 @@
 package mpbuilder.json
 
-import kyo.*
-import kyo.test.*
+import zio.*
+import mpbuilder.testkit.ZSpec
 import mpbuilder.json.JsonSupport.*
 import mpbuilder.json.OrderingCodecs.given
 import mpbuilder.json.SharedCodecs.given
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
 
-class OrderingCodecsSpec extends Test[Any]:
+object OrderingCodecsSpec extends ZSpec:
 
   private val line = OrderLine(
     lineId = OrderLineId.unsafe("line-1"),

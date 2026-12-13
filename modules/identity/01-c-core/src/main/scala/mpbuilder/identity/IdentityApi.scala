@@ -1,7 +1,9 @@
 package mpbuilder.identity
 
+import zio.prelude.Validation
+
 import mpbuilder.shared.*
-import kyo.*
+import zio.*
 import java.time.Instant
 
 // ── Context-local Opaque Types ───────────────────────────────────────────────
@@ -167,26 +169,26 @@ final case class UserLoggedOut(
 
 trait IdentityService:
   /** Starts an anonymous session for a new storefront visitor (fresh [[GuestId]], guest TTL). */
-  def startGuestSession: AuthSession < Async
-  def registerPasswordCredential(cmd: RegisterPasswordCmd): Unit < (Async & Abort[IdentityError])
-  def loginWithPassword(email: EmailAddress, rawPassword: NonEmptyString): AuthSession < (Async & Abort[IdentityError])
+  def startGuestSession: UIO[AuthSession]
+  def registerPasswordCredential(cmd: RegisterPasswordCmd): IO[IdentityError, Unit]
+  def loginWithPassword(email: EmailAddress, rawPassword: NonEmptyString): IO[IdentityError, AuthSession]
   def requestCustomerOtp(
       identifier: LoginIdentifier,
       language: Language = Language.En
-  ): OtpChallengeView < (Async & Abort[IdentityError])
-  def verifyOtp(challengeId: OtpChallengeId, code: OtpCode): AuthSession < (Async & Abort[IdentityError])
-  def validateSession(token: SessionToken): AuthSession < (Async & Abort[IdentityError])
-  def logout(token: SessionToken): Unit < Async
+  ): IO[IdentityError, OtpChallengeView]
+  def verifyOtp(challengeId: OtpChallengeId, code: OtpCode): IO[IdentityError, AuthSession]
+  def validateSession(token: SessionToken): IO[IdentityError, AuthSession]
+  def logout(token: SessionToken): UIO[Unit]
 
   /** Deletes expired and revoked sessions (every guest visit leaves one); returns how many. Run periodically. */
-  def purgeEndedSessions: Int < Async
+  def purgeEndedSessions: UIO[Int]
 
   // ── Staff directory management ─────────────────────────────────────────────
-  def listStaffMembers: List[StaffMemberView] < Async
-  def createStaffMember(cmd: CreateStaffCmd): StaffMemberView < (Async & Abort[IdentityError])
+  def listStaffMembers: UIO[List[StaffMemberView]]
+  def createStaffMember(cmd: CreateStaffCmd): IO[IdentityError, StaffMemberView]
   def updateStaffRoles(
       employeeId: EmployeeId,
       roles: Set[EmployeeRole]
-  ): StaffMemberView < (Async & Abort[IdentityError])
-  def setStaffActive(employeeId: EmployeeId, isActive: Boolean): StaffMemberView < (Async & Abort[IdentityError])
-  def resetPassword(email: EmailAddress, newRawPassword: NonEmptyString): Unit < (Async & Abort[IdentityError])
+  ): IO[IdentityError, StaffMemberView]
+  def setStaffActive(employeeId: EmployeeId, isActive: Boolean): IO[IdentityError, StaffMemberView]
+  def resetPassword(email: EmailAddress, newRawPassword: NonEmptyString): IO[IdentityError, Unit]

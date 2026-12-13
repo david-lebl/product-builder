@@ -1,5 +1,7 @@
 package mpbuilder.catalog
 
+import zio.NonEmptyChunk
+
 import mpbuilder.shared.*
 
 /** Typed domain errors for the Catalog & Configuration bounded context. */

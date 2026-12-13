@@ -2,15 +2,15 @@ package mpbuilder.platform
 package mail
 
 import mpbuilder.shared.*
-import kyo.*
-import kyo.test.Test
+import zio.*
+import mpbuilder.testkit.ZSpec
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.Files
 import java.util.Base64
 import scala.jdk.CollectionConverters.*
 
-class FileDropMailClientSpec extends Test[Any]:
+object FileDropMailClientSpec extends ZSpec:
 
   private val message = MailMessage(
     from = Mailbox(EmailAddress.unsafe("orders@shop.test"), Some("PrintCraft Studio")),
@@ -25,9 +25,9 @@ class FileDropMailClientSpec extends Test[Any]:
   "FileDropMailClient" - {
     "writes the HTML and a MIME .eml with both alternatives using X-Notification-Id" in {
       for
-        dir   <- Sync.defer(Files.createTempDirectory("mail-drop"))
+        dir   <- ZIO.succeed(Files.createTempDirectory("mail-drop"))
         _     <- new FileDropMailClient(dir.resolve("nested")).send(message)
-        files <- Sync.defer(Files.list(dir.resolve("nested")).iterator.asScala.toList.sortBy(_.toString))
+        files <- ZIO.succeed(Files.list(dir.resolve("nested")).iterator.asScala.toList.sortBy(_.toString))
       yield
         assert(
           files.map(_.getFileName.toString.replaceFirst("^[0-9]{8}-[0-9]{6}-[0-9]{3}-", "")) ==
@@ -58,9 +58,9 @@ class FileDropMailClientSpec extends Test[Any]:
     "falls back to sanitized subject when X-Notification-Id header is absent" in {
       val noIdMessage = message.copy(subject = "Order #42 Ready!", headers = Map.empty)
       for
-        dir   <- Sync.defer(Files.createTempDirectory("mail-drop-subj"))
+        dir   <- ZIO.succeed(Files.createTempDirectory("mail-drop-subj"))
         _     <- new FileDropMailClient(dir).send(noIdMessage)
-        files <- Sync.defer(Files.list(dir).iterator.asScala.toList.sortBy(_.toString))
+        files <- ZIO.succeed(Files.list(dir).iterator.asScala.toList.sortBy(_.toString))
       yield assert(
         files.map(_.getFileName.toString.replaceFirst("^[0-9]{8}-[0-9]{6}-[0-9]{3}-", "")) ==
           List("Order_42_Ready.eml", "Order_42_Ready.html")

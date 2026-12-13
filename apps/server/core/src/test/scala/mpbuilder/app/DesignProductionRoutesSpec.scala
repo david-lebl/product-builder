@@ -1,7 +1,7 @@
 package mpbuilder.app
 
-import kyo.*
-import kyo.test.*
+import zio.*
+import mpbuilder.testkit.ZSpec
 import mpbuilder.api.{BeginUploadRequest, BlobPaths, UploadInstruction}
 import mpbuilder.api.ApiKernelCodecs.given
 import mpbuilder.app.http.{ApiHttpServer, HttpConfig, Throttles}
@@ -28,7 +28,7 @@ import java.nio.charset.StandardCharsets
   * auto-generated default manufacturing PDFs, multi-RIP backoffice generation (RasterLink & Summa GoSign Split),
   * and strict customer vs backoffice download isolation.
   */
-class DesignProductionRoutesSpec extends Test[Any]:
+object DesignProductionRoutesSpec extends ZSpec:
 
   private val policy = ArtworkStoragePolicy.default
   private val client = JHttpClient.newBuilder().version(JHttpClient.Version.HTTP_1_1).build()
@@ -109,8 +109,8 @@ class DesignProductionRoutesSpec extends Test[Any]:
   private final case class Reply(status: Int, body: Array[Byte], headers: Map[String, String]):
     def text: String = new String(body, StandardCharsets.UTF_8)
 
-  private def send(req: JHttpRequest)(using Frame): Reply < Sync =
-    Sync.defer {
+  private def send(req: JHttpRequest): UIO[Reply] =
+    ZIO.succeedBlocking {
       val res     = client.send(req, JHttpResponse.BodyHandlers.ofByteArray())
       val headers = Map.from(
         scala.jdk.CollectionConverters
@@ -125,9 +125,7 @@ class DesignProductionRoutesSpec extends Test[Any]:
     val b = JHttpRequest.newBuilder(URI.create(base + path))
     token.fold(b)(t => b.header("Authorization", s"Bearer $t"))
 
-  private def postJson(base: String, path: String, json: String, token: Option[String] = None)(using
-      Frame
-  ): Reply < Sync =
+  private def postJson(base: String, path: String, json: String, token: Option[String] = None): UIO[Reply] =
     send(
       req(base, path, token)
         .header("Content-Type", "application/json")
@@ -135,7 +133,7 @@ class DesignProductionRoutesSpec extends Test[Any]:
         .build()
     )
 
-  private def putJson(base: String, path: String, json: String, token: String)(using Frame): Reply < Sync =
+  private def putJson(base: String, path: String, json: String, token: String): UIO[Reply] =
     send(
       req(base, path, Some(token))
         .header("Content-Type", "application/json")
@@ -143,20 +141,23 @@ class DesignProductionRoutesSpec extends Test[Any]:
         .build()
     )
 
-  private def serve()(using Frame): (String, DesignProductionService) < (Async & Scope & Abort[Any]) =
+  private def serve(): ZIO[Scope, Any, (String, DesignProductionService)] =
     for
-      rt <- SampleShowcaseRuntime.make(storagePolicy = policy)
-      config = ApiHttpServer.serverConfig(HttpConfig(host = "127.0.0.1", port = 0), policy)
-      server <- HttpServer.init(config)(
-        ApiHttpServer.handlers(rt.storefront, rt.backoffice, rt.blobs, "memory", Kyo.unit, Throttles.off, policy)*
+      rt   <- SampleShowcaseRuntime.make(storagePolicy = policy)
+      port <- ApiHttpServer.start(
+        ApiHttpServer.routes(rt.storefront, rt.backoffice, rt.blobs, "memory", ZIO.unit, Throttles.off, policy),
+        HttpConfig(host = "127.0.0.1", port = 0),
+        policy
       )
-    yield (s"http://127.0.0.1:${server.port}", rt.production)
+    yield (s"http://127.0.0.1:$port", rt.production)
 
-  private def uploadOnePart(base: String, token: String, purpose: UploadPurpose, fileName: String, bytes: Array[Byte])(
-      using
-      Frame,
-      AssertScope
-  ): UploadId < Sync =
+  private def uploadOnePart(
+      base: String,
+      token: String,
+      purpose: UploadPurpose,
+      fileName: String,
+      bytes: Array[Byte]
+  ): UIO[UploadId] =
     for
       beginRes <- postJson(
         base,
@@ -181,7 +182,7 @@ class DesignProductionRoutesSpec extends Test[Any]:
   "Design Studio & Manufacturing PDF HTTP flow" - {
     "full lifecycle: guest design + photo dedup -> login transfer -> checkout auto-PDF -> multi-RIP backoffice download & customer isolation"
       .timeout(2.minutes) in {
-      Scope.run {
+      ZIO.scoped {
         val sha        = Sha256.digest(samplePng)
         val assetId    = DesignAssetRecord.idForSha256(sha)
         val stickerDoc = DesignTemplates.blank(TemplateContext(Language.En, 2027), DesignProductKind.Sticker)

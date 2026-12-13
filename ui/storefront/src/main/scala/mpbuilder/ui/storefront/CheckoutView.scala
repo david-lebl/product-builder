@@ -1,6 +1,7 @@
 package mpbuilder.ui.storefront
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
 import kyo.UI.*
 import kyo.Style.*
 import mpbuilder.ordering.*
@@ -133,7 +134,7 @@ final class CheckoutSession(
     for
       cur <- state.currency.get
       tok <- state.sessionToken
-      res <- Abort.run[StorefrontError](state.client.getCheckoutOptions(tok, source, cur, None))
+      res <- Abort.run[StorefrontError](ZIOs.get(state.client.getCheckoutOptions(tok, source, cur, None)))
       _   <- res match
         case Result.Success(opts) => applyPrefill(opts.prefill)
         case _                    => Kyo.unit
@@ -160,7 +161,7 @@ final class CheckoutSession(
       cNow    <- state.currency.get
       tNow    <- state.sessionToken
       promo   <- promoOverride.get.map(s => Option(s.trim).filter(_.nonEmpty))
-      optsRes <- Abort.run[StorefrontError](state.client.getCheckoutOptions(tNow, source, cNow, promo))
+      optsRes <- Abort.run[StorefrontError](ZIOs.get(state.client.getCheckoutOptions(tNow, source, cNow, promo)))
       _       <- optsRes.toMaybe.toOption match
         case Some(o) => optionsRef.set(Some(o)).andThen(reconcileSelections(o))
         case None    => Kyo.unit
@@ -178,8 +179,10 @@ final class CheckoutSession(
             )
           )
       }
-      prevRes <- Abort.run[StorefrontError](state.client.previewCheckout(tNow, source, cNow, choiceOpt, promo))
-      _       <- prevRes match
+      prevRes <- Abort.run[StorefrontError](
+        ZIOs.get(state.client.previewCheckout(tNow, source, cNow, choiceOpt, promo))
+      )
+      _ <- prevRes match
         case Result.Success(prev) => previewRef.set(Some(prev)).andThen(errorRef.set(None))
         case Result.Failure(err)  => errorRef.set(Some(err.message))
         case _                    => Kyo.unit
@@ -274,7 +277,7 @@ final class CheckoutSession(
             promoCode = pr,
             customerNote = nt
           )
-          Abort.run[StorefrontError](state.client.submitCheckout(tok, cmd)).flatMap {
+          Abort.run[StorefrontError](ZIOs.get(state.client.submitCheckout(tok, cmd))).flatMap {
             case Result.Success(conf) =>
               for
                 _ <- collapseDock
@@ -340,7 +343,7 @@ object CheckoutSession:
   /** The storefront's registry lookup, its errors narrowed to lookup errors. */
   def registryLookup(state: StorefrontState): CompanyLookup.Lookup = query =>
     state.sessionToken.map { tok =>
-      state.client.lookupCompany(tok, query).mapAbort {
+      ZIOs.get(state.client.lookupCompany(tok, query)).mapAbort {
         case StorefrontError.CompanyLookupFailure(err) => err
         case other                                     => CompanyLookupError.RegistryUnavailable(other.message)
       }
@@ -350,7 +353,7 @@ object CheckoutSession:
     for
       cur            <- state.currency.get
       tok            <- state.sessionToken
-      initialOptsRes <- Abort.run[StorefrontError](state.client.getCheckoutOptions(tok, source, cur, None))
+      initialOptsRes <- Abort.run[StorefrontError](ZIOs.get(state.client.getCheckoutOptions(tok, source, cur, None)))
       initOpts     = initialOptsRes.toMaybe.toOption
       initDelivOpt = initOpts.flatMap(_.deliveryOptions.find(_.available))
       initPayOpt   = initOpts

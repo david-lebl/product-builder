@@ -2,11 +2,11 @@ package mpbuilder.pricing
 
 import mpbuilder.pricing.core.*
 import mpbuilder.shared.*
-import kyo.*
-import kyo.test.*
+import zio.*
+import mpbuilder.testkit.ZSpec
 import java.time.Instant
 
-class PricingDomainSpec extends Test[Any]:
+object PricingDomainSpec extends ZSpec:
 
   private val now = Instant.parse("2026-03-10T12:00:00Z")
 

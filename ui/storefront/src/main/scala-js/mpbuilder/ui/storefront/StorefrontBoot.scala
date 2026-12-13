@@ -1,6 +1,7 @@
 package mpbuilder.ui.storefront
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
 import mpbuilder.identity.SessionToken
 import mpbuilder.shared.{Currency, Language}
 import mpbuilder.ui.browser.BrowserGlue.*

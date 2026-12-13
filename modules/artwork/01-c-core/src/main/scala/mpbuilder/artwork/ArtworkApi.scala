@@ -1,7 +1,9 @@
 package mpbuilder.artwork
 
+import zio.prelude.Validation
+
 import mpbuilder.shared.*
-import kyo.*
+import zio.*
 import java.time.Instant
 
 // ── Public Models, Commands, Errors & Events ─────────────────────────────────
@@ -141,11 +143,11 @@ object UploadId:
   def apply(raw: String): Validation[String, UploadId] =
     if Pattern.matches(raw) then Validation.succeed(raw) else Validation.fail(s"Invalid upload id: '$raw'")
 
-  /** A fresh unguessable id: 122 random bits from `UUID.randomUUID` (`SecureRandom` on the JVM — Kyo's default
+  /** A fresh unguessable id: 122 random bits from `UUID.randomUUID` (`SecureRandom` on the JVM — ZIO's default
     * `Random` is a predictable PRNG, and upload ids end up in blob keys that must not be enumerable).
     */
-  def random(using Frame): UploadId < Sync =
-    Sync.defer("upl_" + java.util.UUID.randomUUID().toString.replace("-", ""))
+  def random: UIO[UploadId] =
+    ZIO.succeed("upl_" + java.util.UUID.randomUUID().toString.replace("-", ""))
 
   /** Tests and fixtures only. */
   def unsafe(raw: String): UploadId = raw
@@ -457,7 +459,7 @@ trait ArtworkService:
   /** Stages an upload of `cmd.size` bytes (checked against the uploader's limit for its purpose); refused with
     * `TooManyOpenUploads` while the owner has the policy's maximum of open uploads.
     */
-  def beginUpload(cmd: BeginUploadCmd): UploadTicket < (Async & Abort[ArtworkError])
+  def beginUpload(cmd: BeginUploadCmd): IO[ArtworkError, UploadTicket]
 
   /** Receives `part` of a [[UploadTarget.ThroughApi]] upload owned by `owner` ([[UploadParts]] of the policy's part
     * size). Parts arrive in order — the next one, or again the previous one (a retry) — and must have exactly their
@@ -473,50 +475,50 @@ trait ArtworkService:
       owner: UploadOwner,
       part: PartNumber,
       body: ByteStream
-  ): UploadProgress < (Async & Abort[ArtworkError])
+  ): IO[ArtworkError, UploadProgress]
 
   /** Deletes expired staged uploads and every key that may hold their bytes (best effort), whatever their state.
     * Returns how many were purged. (Defence in depth for object stores: a lifecycle rule deleting `staging/`
     * objects older than the upload TTL catches whatever a failed delete leaves behind.)
     */
-  def purgeExpiredUploads: Int < Async
+  def purgeExpiredUploads: UIO[Int]
 
   /** Claims `cmd.file`'s staged uploads and records the submission. A refused upload leaves no files behind. */
-  def upload(cmd: UploadArtworkCmd): ArtworkSubmissionView < (Async & Abort[ArtworkError])
+  def upload(cmd: UploadArtworkCmd): IO[ArtworkError, ArtworkSubmissionView]
 
   /** Like [[upload]] for a new revision; a revision over the uploader's cap is refused before anything is claimed. */
-  def uploadRevision(cmd: UploadRevisionCmd): ArtworkSubmissionView < (Async & Abort[ArtworkError])
+  def uploadRevision(cmd: UploadRevisionCmd): IO[ArtworkError, ArtworkSubmissionView]
   def runPreflight(
       artworkId: ArtworkId,
       requirement: PreflightRequirement
-  ): ArtworkSubmissionView < (Async & Abort[ArtworkError])
+  ): IO[ArtworkError, ArtworkSubmissionView]
   def approve(
       artworkId: ArtworkId,
       operatorId: EmployeeId,
       overrideWarningsOrFailures: Boolean = false
-  ): ArtworkSubmissionView < (Async & Abort[ArtworkError])
-  def requestChanges(artworkId: ArtworkId, notes: NonEmptyString): ArtworkSubmissionView < (Async & Abort[ArtworkError])
+  ): IO[ArtworkError, ArtworkSubmissionView]
+  def requestChanges(artworkId: ArtworkId, notes: NonEmptyString): IO[ArtworkError, ArtworkSubmissionView]
   def reject(
       artworkId: ArtworkId,
       operatorId: EmployeeId,
       reason: NonEmptyString
-  ): ArtworkSubmissionView < (Async & Abort[ArtworkError])
+  ): IO[ArtworkError, ArtworkSubmissionView]
 
   /** Claims a draft for a new owner (checkout). Fails with `NotADraft` when the artwork is no longer a draft. */
-  def reassignOwner(artworkId: ArtworkId, newOwner: ArtworkOwner): ArtworkSubmissionView < (Async & Abort[ArtworkError])
+  def reassignOwner(artworkId: ArtworkId, newOwner: ArtworkOwner): IO[ArtworkError, ArtworkSubmissionView]
 
   /** Copies a draft's latest revision (stored files included) into a new draft `newId` of the same owner and
     * component, keeping its preflight result. Fails with `NotADraft` once the source belongs to an order.
     */
-  def copyDraft(sourceId: ArtworkId, newId: ArtworkId): ArtworkSubmissionView < (Async & Abort[ArtworkError])
+  def copyDraft(sourceId: ArtworkId, newId: ArtworkId): IO[ArtworkError, ArtworkSubmissionView]
 
   /** Deletes a draft together with its stored files. */
-  def deleteDraft(artworkId: ArtworkId): Unit < (Async & Abort[ArtworkError])
+  def deleteDraft(artworkId: ArtworkId): IO[ArtworkError, Unit]
 
   /** Moves every draft and every unclaimed staged upload of `from` to `to` (a guest signing in). Returns how many
     * drafts moved.
     */
-  def transferDrafts(from: Shopper, to: Shopper): Int < Async
+  def transferDrafts(from: Shopper, to: Shopper): UIO[Int]
 
   /** Claims a staged [[UploadPurpose.DesignAsset]] upload owned by `owner`, moving (or deduplicating) its verified
     * bytes into `destinationKey(sha256)`. Returns the original file name and verified [[StoredFile]].
@@ -525,13 +527,13 @@ trait ArtworkService:
       uploadId: UploadId,
       owner: UploadOwner,
       destinationKey: Sha256Digest => Either[BlobError.InvalidKey, BlobKey]
-  ): (NonEmptyString, StoredFile) < (Async & Abort[ArtworkError])
+  ): IO[ArtworkError, (NonEmptyString, StoredFile)]
 
   /** Attaches a frozen Design Studio snapshot id to an artwork submission (called at checkout). */
   def attachDesignSnapshot(
       artworkId: ArtworkId,
       snapshotId: DesignSnapshotId
-  ): ArtworkSubmissionView < (Async & Abort[ArtworkError])
+  ): IO[ArtworkError, ArtworkSubmissionView]
 
-  def getById(artworkId: ArtworkId): ArtworkSubmissionView < (Async & Abort[ArtworkError.NotFound])
-  def listByOwner(owner: ArtworkOwner): List[ArtworkSubmissionView] < Async
+  def getById(artworkId: ArtworkId): IO[ArtworkError.NotFound, ArtworkSubmissionView]
+  def listByOwner(owner: ArtworkOwner): UIO[List[ArtworkSubmissionView]]

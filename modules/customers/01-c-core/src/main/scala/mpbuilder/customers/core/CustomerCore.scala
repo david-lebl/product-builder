@@ -2,7 +2,7 @@ package mpbuilder.customers
 package core
 
 import mpbuilder.shared.*
-import kyo.*
+import zio.*
 import java.time.Instant
 
 /** Internal Customer aggregate (compile-time isolated via `private[customers]`).
@@ -248,14 +248,14 @@ private[customers] object Customer:
       case Some(c) => CzechBusinessIds.normalizeProfile(c, billing.countryCode.value).map(Some(_))
 
 private[customers] trait CustomerRepository:
-  def findById(id: CustomerId): Option[Customer] < Async
-  def findByEmail(email: EmailAddress): Option[Customer] < Async
-  def findByRegistrationNumber(regNo: NonEmptyString): Option[Customer] < Async
-  def findByVatId(vatId: NonEmptyString): Option[Customer] < Async
+  def findById(id: CustomerId): UIO[Option[Customer]]
+  def findByEmail(email: EmailAddress): UIO[Option[Customer]]
+  def findByRegistrationNumber(regNo: NonEmptyString): UIO[Option[Customer]]
+  def findByVatId(vatId: NonEmptyString): UIO[Option[Customer]]
 
   /** Customers matching `filter` (semantics: [[CustomerSearch.matches]]), newest first. */
-  def search(filter: CustomerFilter): List[Customer] < Async
-  def save(customer: Customer): Unit < Async
+  def search(filter: CustomerFilter): UIO[List[Customer]]
+  def save(customer: Customer): UIO[Unit]
 
 /** The reference semantics of [[CustomerFilter]]. In-memory adapters apply it directly; the Postgres adapter
   * translates it to SQL and must agree with it (checked by the repository contract spec).
@@ -297,7 +297,7 @@ private[customers] final class CustomerServiceLive(
     eventBus: EventBus
 ) extends CustomerService:
 
-  override def register(cmd: RegisterCustomerCmd): CustomerView < (Async & Abort[CustomerError]) =
+  override def register(cmd: RegisterCustomerCmd): IO[CustomerError, CustomerView] =
     for
       now      <- Effects.now
       sameId   <- repo.findById(cmd.id)
@@ -309,25 +309,25 @@ private[customers] final class CustomerServiceLive(
       _        <- eventBus.publish(CustomerRegistered(customer.id, customer.segment, customer.tier, now))
     yield customer.toView
 
-  override def getById(id: CustomerId): CustomerView < (Async & Abort[CustomerError.NotFound]) =
+  override def getById(id: CustomerId): IO[CustomerError.NotFound, CustomerView] =
     repo.findById(id).someOrFail(new CustomerError.NotFound(id)).map(_.toView)
 
   override def findByIdentifier(
       identifier: CustomerIdentifier
-  ): CustomerView < (Async & Abort[CustomerError.NotFoundByIdentifier]) =
+  ): IO[CustomerError.NotFoundByIdentifier, CustomerView] =
     val lookup = identifier match
       case CustomerIdentifier.Email(email)        => repo.findByEmail(email)
       case CustomerIdentifier.CompanyRegNo(regNo) => repo.findByRegistrationNumber(regNo)
       case CustomerIdentifier.VatId(vatId)        => repo.findByVatId(vatId)
     lookup.someOrFail(new CustomerError.NotFoundByIdentifier(identifier)).map(_.toView)
 
-  override def listCustomers(filter: CustomerFilter = CustomerFilter()): List[CustomerView] < Async =
+  override def listCustomers(filter: CustomerFilter = CustomerFilter()): UIO[List[CustomerView]] =
     repo.search(filter).map(_.map(_.toView))
 
   override def approve(
       id: CustomerId,
       actor: CustomerActor = CustomerActor.System
-  ): CustomerView < (Async & Abort[CustomerError]) =
+  ): IO[CustomerError, CustomerView] =
     for
       now      <- Effects.now
       customer <- repo.findById(id).someOrFail(CustomerError.NotFound(id))
@@ -341,7 +341,7 @@ private[customers] final class CustomerServiceLive(
       reason: NonEmptyString,
       by: Option[EmployeeId],
       byName: Option[NonEmptyString] = None
-  ): CustomerView < (Async & Abort[CustomerError]) =
+  ): IO[CustomerError, CustomerView] =
     for
       now      <- Effects.now
       customer <- repo.findById(id).someOrFail(CustomerError.NotFound(id))
@@ -354,7 +354,7 @@ private[customers] final class CustomerServiceLive(
       reason: NonEmptyString,
       by: Option[EmployeeId],
       byName: Option[NonEmptyString] = None
-  ): CustomerView < (Async & Abort[CustomerError]) =
+  ): IO[CustomerError, CustomerView] =
     for
       now      <- Effects.now
       customer <- repo.findById(id).someOrFail(CustomerError.NotFound(id))
@@ -366,7 +366,7 @@ private[customers] final class CustomerServiceLive(
       id: CustomerId,
       newTier: CustomerTier,
       actor: CustomerActor = CustomerActor.System
-  ): CustomerView < (Async & Abort[CustomerError]) =
+  ): IO[CustomerError, CustomerView] =
     for
       now      <- Effects.now
       customer <- repo.findById(id).someOrFail(CustomerError.NotFound(id))
@@ -380,7 +380,7 @@ private[customers] final class CustomerServiceLive(
       id: CustomerId,
       terms: PaymentTerms,
       actor: CustomerActor = CustomerActor.System
-  ): CustomerView < (Async & Abort[CustomerError]) =
+  ): IO[CustomerError, CustomerView] =
     for
       now      <- Effects.now
       customer <- repo.findById(id).someOrFail(CustomerError.NotFound(id))
@@ -388,7 +388,7 @@ private[customers] final class CustomerServiceLive(
       _        <- repo.save(updated)
     yield updated.toView
 
-  override def updateProfile(cmd: UpdateCustomerProfileCmd): CustomerView < (Async & Abort[CustomerError]) =
+  override def updateProfile(cmd: UpdateCustomerProfileCmd): IO[CustomerError, CustomerView] =
     for
       now      <- Effects.now
       customer <- repo.findById(cmd.id).someOrFail(CustomerError.NotFound(cmd.id))
@@ -403,7 +403,7 @@ private[customers] final class CustomerServiceLive(
       _       <- repo.save(updated)
     yield updated.toView
 
-  override def updateAddresses(cmd: UpdateCustomerAddressesCmd): CustomerView < (Async & Abort[CustomerError]) =
+  override def updateAddresses(cmd: UpdateCustomerAddressesCmd): IO[CustomerError, CustomerView] =
     for
       now      <- Effects.now
       customer <- repo.findById(cmd.id).someOrFail(CustomerError.NotFound(cmd.id))
@@ -416,7 +416,7 @@ private[customers] final class CustomerServiceLive(
       text: NonEmptyString,
       by: Option[EmployeeId],
       byName: Option[NonEmptyString] = None
-  ): CustomerView < (Async & Abort[CustomerError]) =
+  ): IO[CustomerError, CustomerView] =
     for
       now      <- Effects.now
       customer <- repo.findById(id).someOrFail(CustomerError.NotFound(id))

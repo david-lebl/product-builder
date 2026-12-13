@@ -1,6 +1,7 @@
 package mpbuilder.editor
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
 import kyo.UI.*
 import mpbuilder.editor.views.{EditorView, HomeView}
 

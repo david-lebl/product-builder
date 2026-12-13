@@ -1,7 +1,8 @@
 package mpbuilder.json
 
-import kyo.*
-import kyo.test.*
+import zio.NonEmptyChunk
+import zio.schema.Schema
+import mpbuilder.testkit.ZSpec
 import mpbuilder.catalog.*
 import mpbuilder.catalog.sample.{SampleCatalog, SampleRules}
 import mpbuilder.json.DomainCodecs.given
@@ -11,7 +12,7 @@ import mpbuilder.pricing.*
 import mpbuilder.pricing.sample.*
 import mpbuilder.shared.*
 
-class DomainCodecsSpec extends Test[Any]:
+object DomainCodecsSpec extends ZSpec:
 
   private def roundTrip[A](value: A)(using Schema[A]): (A, String) =
     val json = toJson(value)
@@ -51,7 +52,7 @@ class DomainCodecsSpec extends Test[Any]:
     "LocalizedString, Money and id-keyed maps encode compactly" in {
       val ls = LocalizedString("Hello", "Ahoj")
       assert(toJson(ls) == """{"En":"Hello","Cs":"Ahoj"}""")
-      // kyo-schema writes BigDecimal as a JSON string, so amounts never lose precision in transit.
+      // BigDecimal travels as a JSON string, so amounts never lose precision in transit.
       assert(toJson(Money("12.50")) == "\"12.50\"")
       assert(fromJsonUnsafe[Money]("\"12.50\"") == Money("12.50"))
       assert(fromJsonUnsafe[LocalizedString](toJson(ls)) == ls)

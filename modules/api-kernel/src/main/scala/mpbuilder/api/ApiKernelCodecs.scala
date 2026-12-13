@@ -1,18 +1,16 @@
 package mpbuilder.api
 
-import kyo.*
+import zio.schema.*
 
 /** Schemas shared by every BFF contract: all domain schemas plus the kernel's own wire types. */
 object ApiKernelCodecs:
   export mpbuilder.json.DomainCodecs.given
+  import mpbuilder.json.DomainCodecs.given
 
-  given Schema[HealthStatus]       = Schema.derived
-  given Schema[BeginUploadRequest] = Schema.derived
-  given Schema[UploadInstruction]  =
-    Schema.derived[UploadInstruction].discriminator("kind").variantNames("Parts" -> "parts", "Single" -> "single")
-  given Schema[UploadReceipt] =
-    Schema
-      .derived[UploadReceipt]
-      .discriminator("kind")
-      .variantNames("PartStored" -> "partStored", "Complete" -> "complete")
-  given apiErrorSchema[E: Schema]: Schema[ApiError[E]] = Schema.derived
+  given Schema[HealthStatus]       = DeriveSchema.gen
+  given Schema[BeginUploadRequest] = DeriveSchema.gen
+  // Flat objects tagged by `kind` (see the `@discriminatorName` / `@caseName` annotations on the types).
+  given Schema[UploadInstruction] = DeriveSchema.gen
+  given Schema[UploadReceipt]     = DeriveSchema.gen
+
+  given apiErrorSchema[E](using Schema[E]): Schema[ApiError[E]] = DeriveSchema.gen[ApiError[E]]

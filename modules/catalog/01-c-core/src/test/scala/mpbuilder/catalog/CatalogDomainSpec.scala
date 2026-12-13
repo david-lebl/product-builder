@@ -2,10 +2,10 @@ package mpbuilder.catalog
 
 import mpbuilder.catalog.core.*
 import mpbuilder.shared.*
-import kyo.*
-import kyo.test.*
+import zio.*
+import mpbuilder.testkit.ZSpec
 
-class CatalogDomainSpec extends Test[Any]:
+object CatalogDomainSpec extends ZSpec:
 
   // ── Shared Catalog Fixtures ──────────────────────────────────────────────
 
@@ -263,8 +263,8 @@ class CatalogDomainSpec extends Test[Any]:
 
   private val testRepo: CatalogRepository =
     new CatalogRepository:
-      override def loadCatalog: ProductCatalog < Async       = catalog
-      override def loadRuleset: CompatibilityRuleset < Async = ruleset
+      override def loadCatalog: UIO[ProductCatalog]       = ZIO.succeed(catalog)
+      override def loadRuleset: UIO[CompatibilityRuleset] = ZIO.succeed(ruleset)
 
   private val service: CatalogService = CatalogServiceLive.make(testRepo)
 
@@ -571,10 +571,10 @@ class CatalogDomainSpec extends Test[Any]:
       )
 
       val finDisabledSvc = CatalogServiceLive.make(new CatalogRepository:
-        override def loadCatalog: ProductCatalog < Async                 = disabledFinCatalog
-        override def loadRuleset: CompatibilityRuleset < Async           = ruleset
-        override def saveCatalog(c: ProductCatalog): Unit < Async        = Kyo.unit
-        override def saveRuleset(rs: CompatibilityRuleset): Unit < Async = Kyo.unit)
+        override def loadCatalog: UIO[ProductCatalog]                 = ZIO.succeed(disabledFinCatalog)
+        override def loadRuleset: UIO[CompatibilityRuleset]           = ZIO.succeed(ruleset)
+        override def saveCatalog(c: ProductCatalog): UIO[Unit]        = ZIO.unit
+        override def saveRuleset(rs: CompatibilityRuleset): UIO[Unit] = ZIO.unit)
 
       val catErr     = ConfigurationEngine.configure(baseCmd, disabledCatCatalog, ruleset).toEither
       val matErr     = ConfigurationEngine.configure(baseCmd, disabledMatCatalog, ruleset).toEither

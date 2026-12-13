@@ -1,10 +1,11 @@
 package mpbuilder.json
 
-import kyo.*
+import zio.NonEmptyChunk
+
+import zio.schema.*
 import mpbuilder.json.JsonSupport.*
 import mpbuilder.shared.*
 import mpbuilder.json.SharedCodecs.given
-import mpbuilder.json.JsonSupport.given
 import mpbuilder.pricing.*
 
 /** Schemas for the public `pricing` model (pricelists, agreements, promos, cost sheets, quotes). */
@@ -12,13 +13,20 @@ object PricingCodecs:
 
   given Schema[PriceEntryId] = stringOpaque("PriceEntryId")(PriceEntryId(_))(_.value)
 
-  given Schema[Pricelist]              = Schema.derived
-  given Schema[AgreementTarget]        = Schema.derived
-  given Schema[CustomerPriceAgreement] = Schema.derived
-  given Schema[PromoCode]              = Schema.derived
-  given Schema[ProductionCostSheet]    = Schema.derived
-  given Schema[DynamicPricingContext]  = Schema.derived
-  given Schema[PricingSubject]         = Schema.derived
-  given Schema[PriceQuote]             = Schema.derived
-  given Schema[MarginAnalysis]         = Schema.derived
-  given Schema[PricingError]           = Schema.derived
+  given Schema[AreaTier]               = DeriveSchema.gen
+  given Schema[VolumeTier]             = DeriveSchema.gen
+  given Schema[ComponentQuote]         = DeriveSchema.gen
+  given Schema[PricingComponent]       = DeriveSchema.gen
+  given Schema[Pricelist]              = DeriveSchema.gen
+  given Schema[AgreementTarget]        = DeriveSchema.gen
+  given Schema[CustomerPriceAgreement] = DeriveSchema.gen
+  given Schema[PromoCode]              = DeriveSchema.gen
+  given Schema[ProductionCostSheet]    = DeriveSchema.gen
+  given Schema[DynamicPricingContext]  = DeriveSchema.gen
+  given Schema[PricingSubject]         = DeriveSchema.gen
+  given Schema[PriceQuote]             = DeriveSchema.gen
+  given Schema[MarginAnalysis]         = DeriveSchema.gen
+  // Recursive through its `NonEmptyChunk[PricingError]` case.
+  given pricingErrorsSchema: Schema[NonEmptyChunk[PricingError]] =
+    Schema.nonEmptyChunk(using Schema.defer(pricingErrorSchema))
+  given pricingErrorSchema: Schema[PricingError] = DeriveSchema.gen[PricingError]

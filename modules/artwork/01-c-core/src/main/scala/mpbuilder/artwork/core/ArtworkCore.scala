@@ -2,7 +2,8 @@ package mpbuilder.artwork
 package core
 
 import mpbuilder.shared.*
-import kyo.*
+import zio.*
+import zio.stream.ZStream
 import java.time.Instant
 
 /** Pure automated prepress preflight evaluator. */
@@ -225,10 +226,10 @@ private[artwork] object ArtworkSubmission:
     case Some(_)                  => ArtworkStatus.PreflightPassed
 
 private[artwork] trait ArtworkRepository:
-  def findById(id: ArtworkId): Option[ArtworkSubmission] < Async
-  def findByOwner(owner: ArtworkOwner): List[ArtworkSubmission] < Async
-  def save(submission: ArtworkSubmission): Unit < Async
-  def delete(id: ArtworkId): Unit < Async = Kyo.unit
+  def findById(id: ArtworkId): UIO[Option[ArtworkSubmission]]
+  def findByOwner(owner: ArtworkOwner): UIO[List[ArtworkSubmission]]
+  def save(submission: ArtworkSubmission): UIO[Unit]
+  def delete(id: ArtworkId): UIO[Unit] = ZIO.unit
 
 /** The artwork service over any [[BlobStorage]]. With `directUploads` the store's own presigned requests carry the
   * bytes ([[UploadTarget.Direct]]) and they are verified by reading them back when claimed; without it they travel
@@ -246,7 +247,7 @@ private[artwork] final class ArtworkServiceLive(
 
   // ── Staged uploads ──────────────────────────────────────────────────────────
 
-  override def beginUpload(cmd: BeginUploadCmd): UploadTicket < (Async & Abort[ArtworkError]) =
+  override def beginUpload(cmd: BeginUploadCmd): IO[ArtworkError, UploadTicket] =
     val max = policy.maxFileBytes(cmd.purpose, cmd.uploader)
     for
       _       <- Effects.failWhen(cmd.size == ByteSize.Zero)(ArtworkError.FileRejected(ContentRejection.Empty))
@@ -260,8 +261,8 @@ private[artwork] final class ArtworkServiceLive(
       transfer  = directUploads.fold(UploadTransfer.ThroughApi(policy.uploadPartSize))(_ => UploadTransfer.Direct)
       target <- (directUploads match
         case Some(direct) => storage(direct.presignUpload(staging, cmd.size, expiresAt)).map(UploadTarget.Direct(_))
-        case None         => UploadTarget.ThroughApi(policy.uploadPartSize)
-      ): UploadTarget < (Async & Abort[ArtworkError])
+        case None         => ZIO.succeed(UploadTarget.ThroughApi(policy.uploadPartSize))
+      ): IO[ArtworkError, UploadTarget]
       _ <- uploads.insert(StagedUpload.begin(id, cmd, transfer, now, expiresAt))
     yield UploadTicket(id, target, cmd.size, expiresAt)
 
@@ -270,17 +271,17 @@ private[artwork] final class ArtworkServiceLive(
       owner: UploadOwner,
       part: PartNumber,
       body: ByteStream
-  ): UploadProgress < (Async & Abort[ArtworkError]) =
+  ): IO[ArtworkError, UploadProgress] =
     for
       now      <- Effects.now
-      staged   <- uploads.find(id).someOrFail[ArtworkError](ArtworkError.UploadNotFound(id))
+      staged   <- uploads.find(id).someOrFail(ArtworkError.UploadNotFound(id): ArtworkError)
       intake   <- staged.acceptPart(owner, part, now).orAbort
       progress <- (intake match
         case PartIntake.Store(parts, size, next) => receivePart(staged, parts, part, size, next, body)
         case PartIntake.Replay(content)          =>
           // The answer to the last part was lost and the client sent it again: same answer, nothing stored.
-          storage(body.discard).andThen(UploadProgress.Complete(ReceivedUpload(id, staged.fileName, content)))
-      ): UploadProgress < (Async & Abort[ArtworkError])
+          storage(body.runDrain).as(UploadProgress.Complete(ReceivedUpload(id, staged.fileName, content)))
+      ): IO[ArtworkError, UploadProgress]
     yield progress
 
   /** Stores `part` (the upload being at `Receiving(next)`) and records it; the last part then completes the upload. */
@@ -291,23 +292,27 @@ private[artwork] final class ArtworkServiceLive(
       size: ByteSize,
       next: PartNumber,
       body: ByteStream
-  ): UploadProgress < (Async & Abort[ArtworkError]) =
+  ): IO[ArtworkError, UploadProgress] =
     val stored = StagedUploadState.Receiving(part.next)
     for
       key      <- blobKey(StagedUpload.partKey(staged.id, part))
       verified <- storage(storePart(staged, part, size, key, body))
       _        <- advance(staged, part, StagedUploadState.Receiving(next), stored, written = key, ownedByUpload = false)
       progress <- (if parts.isLast(part) then complete(staged, parts, stored, verified).map(UploadProgress.Complete(_))
-                   else UploadProgress.PartStored(staged.id, part.next)): UploadProgress < (Async & Abort[ArtworkError])
+                   else ZIO.succeed(UploadProgress.PartStored(staged.id, part.next))): IO[ArtworkError, UploadProgress]
     yield progress
 
   /** Stores one part atomically under `key`, held to its exact `size`. The first part is also verified against the
     * format allowlist (its head is all the sniffing needs), so a wrong file type is refused before the rest is sent;
     * its [[VerifiedContent]] is returned (for a one-part upload, that of the whole file).
     */
-  private def storePart(staged: StagedUpload, part: PartNumber, size: ByteSize, key: BlobKey, body: ByteStream)(using
-      Frame
-  ): Option[VerifiedContent] < (Async & Abort[BlobError]) =
+  private def storePart(
+      staged: StagedUpload,
+      part: PartNumber,
+      size: ByteSize,
+      key: BlobKey,
+      body: ByteStream
+  ): IO[BlobError, Option[VerifiedContent]] =
     if part == PartNumber.First then
       ContentIngest
         .verify(body, policy.contentRules(staged.purpose, size))(blobs.put(key, MediaType.OctetStream, _))
@@ -327,18 +332,18 @@ private[artwork] final class ArtworkServiceLive(
       to: StagedUploadState,
       written: BlobKey,
       ownedByUpload: Boolean
-  ): Unit < (Async & Abort[ArtworkError]) =
-    uploads.transition(staged.id, from, to).map { moved =>
-      if moved then Kyo.unit
+  ): IO[ArtworkError, Unit] =
+    uploads.transition(staged.id, from, to).flatMap { moved =>
+      if moved then ZIO.unit
       else
-        uploads.find(staged.id).map {
-          case Some(current) if current.state == to => Kyo.unit
+        uploads.find(staged.id).flatMap {
+          case Some(current) if current.state == to => ZIO.unit
           case Some(current)                        =>
             val useless = !ownedByUpload && (current.state match
               case StagedUploadState.Receiving(_)                                => false
               case StagedUploadState.Received(_) | StagedUploadState.Claiming(_) => true)
-            Effects.when(useless)(deleteFiles(List(written))).andThen(Abort.fail(current.conflict(part)))
-          case None => deleteFiles(List(written)).andThen(Abort.fail(ArtworkError.UploadNotFound(staged.id)))
+            Effects.when(useless)(deleteFiles(List(written))).zipRight(ZIO.fail(current.conflict(part)))
+          case None => deleteFiles(List(written)).zipRight(ZIO.fail(ArtworkError.UploadNotFound(staged.id)))
         }
     }
 
@@ -352,12 +357,12 @@ private[artwork] final class ArtworkServiceLive(
       parts: UploadParts,
       from: StagedUploadState,
       verified: Option[VerifiedContent]
-  ): ReceivedUpload < (Async & Abort[ArtworkError]) =
+  ): IO[ArtworkError, ReceivedUpload] =
     for
-      partKeys <- Kyo.foreach(parts.all)(part => blobKey(StagedUpload.partKey(staged.id, part))).map(_.toList)
+      partKeys <- ZIO.foreach(parts.all)(part => blobKey(StagedUpload.partKey(staged.id, part))).map(_.toList)
       staging  <- blobKey(StagedUpload.stagingKey(staged.id))
       rules = policy.contentRules(staged.purpose, staged.declaredSize)
-      result <- Abort.run[ArtworkError](
+      result <- (
         storage(
           (partKeys, verified) match
             case (single :: Nil, Some(content)) => blobs.move(single, staging, MediaType.OctetStream).as(content)
@@ -366,9 +371,9 @@ private[artwork] final class ArtworkServiceLive(
                 .verify(concatenated(partKeys), rules)(blobs.put(staging, MediaType.OctetStream, _))
                 .map(_._2)
         )
-      )
+      ).either
       received <- (result match
-        case Result.Success(content) =>
+        case Right(content) =>
           advance(
             staged,
             parts.all.last,
@@ -377,39 +382,38 @@ private[artwork] final class ArtworkServiceLive(
             written = staging,
             ownedByUpload = true
           )
-            .andThen(deleteFiles(partKeys))
-            .andThen(ReceivedUpload(staged.id, staged.fileName, content))
-        case Result.Failure(refused: ArtworkError.FileRejected) =>
+            .zipRight(deleteFiles(partKeys))
+            .as(ReceivedUpload(staged.id, staged.fileName, content))
+        case Left(refused: ArtworkError.FileRejected) =>
           uploads
             .transition(staged.id, from, StagedUploadState.Receiving(PartNumber.First))
             .unit
-            .andThen(deleteFiles(partKeys))
-            .andThen(Abort.fail(refused))
-        case Result.Failure(other) => Abort.fail(other)
-        case Result.Panic(cause)   => Abort.panic(cause)
-      ): ReceivedUpload < (Async & Abort[ArtworkError])
+            .zipRight(deleteFiles(partKeys))
+            .zipRight(ZIO.fail(refused))
+        case Left(other) => ZIO.fail(other)
+      ): IO[ArtworkError, ReceivedUpload]
     yield received
 
   /** The objects under `keys` read back to back, each opened only when the previous one is done. */
   private def concatenated(keys: List[BlobKey]): ByteStream =
-    Stream[Span[Byte], Async & Abort[BlobError]](
-      Kyo.foreachDiscard(keys)(key => blobs.open(key).someOrFail(BlobError.NotFound(key)).map(_.body.emit))
-    )
+    ZStream
+      .fromIterable(keys)
+      .flatMap(key => ZStream.unwrap(blobs.open(key).someOrFail(BlobError.NotFound(key)).map(_.body)))
 
-  override def purgeExpiredUploads: Int < Async =
+  override def purgeExpiredUploads: UIO[Int] =
     for
       now     <- Effects.now
       expired <- uploads.expired(now)
-      purged  <- Kyo.foreach(expired) { staged =>
+      purged  <- ZIO.foreach(expired) { staged =>
         uploads
           .remove(staged.id)
-          .map(removed => Effects.when(removed)(deleteFiles(StagedUpload.allKeys(staged))).as(removed))
+          .flatMap(removed => Effects.when(removed)(deleteFiles(StagedUpload.allKeys(staged))).as(removed))
       }
     yield purged.count(identity)
 
   // ── Claiming uploads ────────────────────────────────────────────────────────
 
-  override def upload(cmd: UploadArtworkCmd): ArtworkSubmissionView < (Async & Abort[ArtworkError]) =
+  override def upload(cmd: UploadArtworkCmd): IO[ArtworkError, ArtworkSubmissionView] =
     for
       now <- Effects.now
       sub <- claiming(cmd.artworkId, 1, cmd.file, cmd.uploadedBy, now) { file =>
@@ -429,11 +433,11 @@ private[artwork] final class ArtworkServiceLive(
       _ <- eventBus.publish(ArtworkUploaded(sub.id, sub.owner, sub.componentKey, sub.latest.revisionNumber, now))
     yield sub.toView
 
-  override def uploadRevision(cmd: UploadRevisionCmd): ArtworkSubmissionView < (Async & Abort[ArtworkError]) =
+  override def uploadRevision(cmd: UploadRevisionCmd): IO[ArtworkError, ArtworkSubmissionView] =
     val cap = policy.revisionCap(cmd.uploader)
     for
       now <- Effects.now
-      sub <- repo.findById(cmd.artworkId).someOrFail[ArtworkError](ArtworkError.NotFound(cmd.artworkId))
+      sub <- repo.findById(cmd.artworkId).someOrFail(ArtworkError.NotFound(cmd.artworkId): ArtworkError)
       // Refused before any upload is inspected or claimed.
       _   <- sub.checkRevisable(cap).orAbort
       upd <- claiming(sub.id, sub.nextRevisionNumber, cmd.file, cmd.uploadedBy, now) { file =>
@@ -454,7 +458,7 @@ private[artwork] final class ArtworkServiceLive(
     */
   private def claiming[A](artworkId: ArtworkId, revision: Int, file: FileUpload, claimant: UploadOwner, now: Instant)(
       build: AssetFileMetadata => Either[ArtworkError, A]
-  )(persist: A => Unit < Async): A < (Async & Abort[ArtworkError]) =
+  )(persist: A => UIO[Unit]): IO[ArtworkError, A] =
     for
       original      <- locate(file.original, UploadPurpose.Original, claimant, now)
       preview       <- Effects.traverse(file.preview)(locate(_, UploadPurpose.Preview, claimant, now))
@@ -464,12 +468,12 @@ private[artwork] final class ArtworkServiceLive(
       claims = originalClaim :: previewClaim.toList
       _ <- reserve(claims)
       _ <- cleaningUp(
-        Kyo
+        ZIO
           .foreachDiscard(claims)(c => storage(blobs.move(c.source, c.target, c.content.format.mediaType)))
-          .andThen(persist(result))
+          .zipRight(persist(result))
       )(release(claims))
-      _ <- Kyo.foreachDiscard(claims)(c =>
-        uploads.remove(c.upload.id).andThen(deleteFiles(StagedUpload.allKeys(c.upload)))
+      _ <- ZIO.foreachDiscard(claims)(c =>
+        uploads.remove(c.upload.id).zipRight(deleteFiles(StagedUpload.allKeys(c.upload)))
       )
     yield result
 
@@ -478,9 +482,9 @@ private[artwork] final class ArtworkServiceLive(
       purpose: UploadPurpose,
       claimant: UploadOwner,
       now: Instant
-  ): StagedUpload < (Async & Abort[ArtworkError]) =
+  ): IO[ArtworkError, StagedUpload] =
     for
-      staged <- uploads.find(id).someOrFail[ArtworkError](ArtworkError.UploadNotFound(id))
+      staged <- uploads.find(id).someOrFail(ArtworkError.UploadNotFound(id): ArtworkError)
       _      <- staged.checkClaim(claimant, purpose, now).orAbort
     yield staged
 
@@ -491,17 +495,17 @@ private[artwork] final class ArtworkServiceLive(
       staged: StagedUpload,
       artworkId: ArtworkId,
       revision: Int
-  ): Claim < (Async & Abort[ArtworkError]) =
+  ): IO[ArtworkError, Claim] =
     for
       target <- blobKey(fileKey(artworkId, revision, staged.id))
       held   <- (staged.state match
         case StagedUploadState.Received(content) => blobKey(StagedUpload.receivedKey(staged)).map(_ -> content)
-        case StagedUploadState.Claiming(_)       => Abort.fail(ArtworkError.UploadNotFound(staged.id))
+        case StagedUploadState.Claiming(_)       => ZIO.fail(ArtworkError.UploadNotFound(staged.id))
         case StagedUploadState.Receiving(_)      =>
           staged.transfer match
             case UploadTransfer.Direct        => verifyDirect(staged)
-            case UploadTransfer.ThroughApi(_) => Abort.fail(ArtworkError.UploadNotReceived(staged.id))
-      ): (BlobKey, VerifiedContent) < (Async & Abort[ArtworkError])
+            case UploadTransfer.ThroughApi(_) => ZIO.fail(ArtworkError.UploadNotReceived(staged.id))
+      ): IO[ArtworkError, (BlobKey, VerifiedContent)]
     yield Claim(staged, held._1, target, held._2)
 
   /** Verifies the bytes a client uploaded straight to `staging/<id>`. They are first moved to the quarantine key,
@@ -509,16 +513,15 @@ private[artwork] final class ArtworkServiceLive(
     * whatever the client sends to its URL afterwards. A refused file is deleted (the client may upload it again
     * until the upload expires); an accepted one is recorded as `Received`.
     */
-  private def verifyDirect(staged: StagedUpload): (BlobKey, VerifiedContent) < (Async & Abort[ArtworkError]) =
+  private def verifyDirect(staged: StagedUpload): IO[ArtworkError, (BlobKey, VerifiedContent)] =
     for
       staging    <- blobKey(StagedUpload.stagingKey(staged.id))
       quarantine <- blobKey(StagedUpload.quarantineKey(staged.id))
       // Nothing to move: never uploaded, or moved by an earlier attempt that did not finish (then verified below).
-      _ <- storage(Abort.run[BlobError](blobs.move(staging, quarantine, MediaType.OctetStream)).map {
-        case Result.Failure(BlobError.NotFound(_)) => Kyo.unit
-        case other                                 => Abort.get(other).unit
+      _ <- storage(blobs.move(staging, quarantine, MediaType.OctetStream).unit.catchSome { case BlobError.NotFound(_) =>
+        ZIO.unit
       })
-      stored  <- storage(blobs.open(quarantine)).someOrFail[ArtworkError](ArtworkError.UploadNotReceived(staged.id))
+      stored  <- storage(blobs.open(quarantine)).someOrFail(ArtworkError.UploadNotReceived(staged.id): ArtworkError)
       content <- storage(ContentIngest.inspect(stored.body, policy.contentRules(staged.purpose, staged.declaredSize)))
         .onAbort(deleteFiles(List(quarantine)))
       recorded <- uploads.transition(staged.id, staged.state, StagedUploadState.Received(content))
@@ -528,33 +531,30 @@ private[artwork] final class ArtworkServiceLive(
   /** Reserves every claimed upload; if another claim got one first, releases the others and fails like a missing
     * upload.
     */
-  private def reserve(claims: List[Claim]): Unit < (Async & Abort[ArtworkError]) =
-    Kyo.foreach(claims)(c => uploads.transition(c.upload.id, c.received, c.claiming).map(c -> _)).map { reserved =>
+  private def reserve(claims: List[Claim]): IO[ArtworkError, Unit] =
+    ZIO.foreach(claims)(c => uploads.transition(c.upload.id, c.received, c.claiming).map(c -> _)).flatMap { reserved =>
       reserved.collectFirst { case (c, false) => c.upload.id } match
-        case None       => Kyo.unit
+        case None       => ZIO.unit
         case Some(lost) =>
-          Kyo
+          ZIO
             .foreachDiscard(reserved.collect { case (c, true) => c })(c =>
               uploads.transition(c.upload.id, c.claiming, c.received)
             )
-            .andThen(Abort.fail(ArtworkError.UploadNotFound(lost)))
+            .zipRight(ZIO.fail(ArtworkError.UploadNotFound(lost)))
     }
 
   /** Undoes a failed claim (best effort): moves bytes already at their target back and releases the uploads. An
     * upload whose bytes cannot be moved back stays `Claiming` until it is purged.
     */
-  private def release(claims: List[Claim]): Unit < Async =
-    Kyo.foreachDiscard(claims) { c =>
-      Abort
-        .run[BlobError](
-          blobs
-            .stat(c.target)
-            .map(at => Effects.when(at.isDefined)(blobs.move(c.target, c.source, MediaType.OctetStream)))
+  private def release(claims: List[Claim]): UIO[Unit] =
+    ZIO.foreachDiscard(claims) { c =>
+      blobs
+        .stat(c.target)
+        .flatMap(at => Effects.when(at.isDefined)(blobs.move(c.target, c.source, MediaType.OctetStream)))
+        .foldCauseZIO(
+          cause => ZIO.logWarning(s"Releasing upload '${c.upload.id.value}' failed: ${cause.prettyPrint}"),
+          _ => uploads.transition(c.upload.id, c.claiming, c.received).unit
         )
-        .map {
-          case Result.Success(_) => uploads.transition(c.upload.id, c.claiming, c.received).unit
-          case other             => Log.warn(s"Releasing upload '${c.upload.id.value}' failed: $other")
-        }
     }
 
   // ── Review workflow ─────────────────────────────────────────────────────────
@@ -562,7 +562,7 @@ private[artwork] final class ArtworkServiceLive(
   override def runPreflight(
       artworkId: ArtworkId,
       requirement: PreflightRequirement
-  ): ArtworkSubmissionView < (Async & Abort[ArtworkError]) =
+  ): IO[ArtworkError, ArtworkSubmissionView] =
     for
       now <- Effects.now
       sub <- repo.findById(artworkId).someOrFail(ArtworkError.NotFound(artworkId))
@@ -574,7 +574,7 @@ private[artwork] final class ArtworkServiceLive(
       artworkId: ArtworkId,
       operatorId: EmployeeId,
       overrideWarningsOrFailures: Boolean
-  ): ArtworkSubmissionView < (Async & Abort[ArtworkError]) =
+  ): IO[ArtworkError, ArtworkSubmissionView] =
     for
       now <- Effects.now
       sub <- repo.findById(artworkId).someOrFail(ArtworkError.NotFound(artworkId))
@@ -586,7 +586,7 @@ private[artwork] final class ArtworkServiceLive(
   override def requestChanges(
       artworkId: ArtworkId,
       notes: NonEmptyString
-  ): ArtworkSubmissionView < (Async & Abort[ArtworkError]) =
+  ): IO[ArtworkError, ArtworkSubmissionView] =
     for
       now <- Effects.now
       sub <- repo.findById(artworkId).someOrFail(ArtworkError.NotFound(artworkId))
@@ -599,7 +599,7 @@ private[artwork] final class ArtworkServiceLive(
       artworkId: ArtworkId,
       operatorId: EmployeeId,
       reason: NonEmptyString
-  ): ArtworkSubmissionView < (Async & Abort[ArtworkError]) =
+  ): IO[ArtworkError, ArtworkSubmissionView] =
     for
       now <- Effects.now
       sub <- repo.findById(artworkId).someOrFail(ArtworkError.NotFound(artworkId))
@@ -613,7 +613,7 @@ private[artwork] final class ArtworkServiceLive(
   override def reassignOwner(
       artworkId: ArtworkId,
       newOwner: ArtworkOwner
-  ): ArtworkSubmissionView < (Async & Abort[ArtworkError]) =
+  ): IO[ArtworkError, ArtworkSubmissionView] =
     for
       sub <- repo.findById(artworkId).someOrFail(ArtworkError.NotFound(artworkId))
       // Only drafts are claimable: an artwork already attached to an order line can never be moved elsewhere.
@@ -622,7 +622,7 @@ private[artwork] final class ArtworkServiceLive(
       _ <- repo.save(upd)
     yield upd.toView
 
-  override def copyDraft(sourceId: ArtworkId, newId: ArtworkId): ArtworkSubmissionView < (Async & Abort[ArtworkError]) =
+  override def copyDraft(sourceId: ArtworkId, newId: ArtworkId): IO[ArtworkError, ArtworkSubmissionView] =
     for
       now    <- Effects.now
       source <- repo.findById(sourceId).someOrFail(ArtworkError.NotFound(sourceId))
@@ -643,8 +643,8 @@ private[artwork] final class ArtworkServiceLive(
     yield copied.toView
 
   /** Server-side copies of `file`'s objects into `newId`'s folder (same file names). */
-  private def copyFiles(file: AssetFileMetadata, newId: ArtworkId): AssetFileMetadata < (Async & Abort[ArtworkError]) =
-    def copyOne(stored: StoredFile): StoredFile < (Async & Abort[ArtworkError]) =
+  private def copyFiles(file: AssetFileMetadata, newId: ArtworkId): IO[ArtworkError, AssetFileMetadata] =
+    def copyOne(stored: StoredFile): IO[ArtworkError, StoredFile] =
       for
         to <- blobKey(BlobKey(s"artwork/${newId.value}").flatMap(_ / stored.key.fileName))
         _  <- storage(blobs.copy(stored.key, to))
@@ -654,7 +654,7 @@ private[artwork] final class ArtworkServiceLive(
       preview  <- cleaningUp(Effects.traverse(file.preview)(copyOne))(deleteFiles(List(original.key)))
     yield file.copy(original = original, preview = preview)
 
-  override def deleteDraft(artworkId: ArtworkId): Unit < (Async & Abort[ArtworkError]) =
+  override def deleteDraft(artworkId: ArtworkId): IO[ArtworkError, Unit] =
     for
       sub <- repo.findById(artworkId).someOrFail(ArtworkError.NotFound(artworkId))
       _   <- Effects.failUnless(sub.owner.isDraft)(ArtworkError.CannotDeleteNonDraft(artworkId, sub.owner))
@@ -662,10 +662,10 @@ private[artwork] final class ArtworkServiceLive(
       _   <- deleteFiles(sub.revisions.toList.flatMap(_.file.storedFiles.map(_.key)))
     yield ()
 
-  override def transferDrafts(from: Shopper, to: Shopper): Int < Async =
+  override def transferDrafts(from: Shopper, to: Shopper): UIO[Int] =
     for
       drafts <- repo.findByOwner(ArtworkOwner.Draft(from))
-      _      <- Kyo.foreachDiscard(drafts)(d => repo.save(d.withOwner(ArtworkOwner.Draft(to))))
+      _      <- ZIO.foreachDiscard(drafts)(d => repo.save(d.withOwner(ArtworkOwner.Draft(to))))
       _      <- uploads.transferOwner(UploadOwner.Shopper(from), UploadOwner.Shopper(to))
     yield drafts.size
 
@@ -673,18 +673,18 @@ private[artwork] final class ArtworkServiceLive(
       uploadId: UploadId,
       owner: UploadOwner,
       destinationKey: Sha256Digest => Either[BlobError.InvalidKey, BlobKey]
-  ): (NonEmptyString, StoredFile) < (Async & Abort[ArtworkError]) =
+  ): IO[ArtworkError, (NonEmptyString, StoredFile)] =
     for
       now    <- Effects.now
       staged <- locate(uploadId, UploadPurpose.DesignAsset, owner, now)
       held   <- (staged.state match
         case StagedUploadState.Received(content) => blobKey(StagedUpload.receivedKey(staged)).map(_ -> content)
-        case StagedUploadState.Claiming(_)       => Abort.fail(ArtworkError.UploadNotFound(staged.id))
+        case StagedUploadState.Claiming(_)       => ZIO.fail(ArtworkError.UploadNotFound(staged.id))
         case StagedUploadState.Receiving(_)      =>
           staged.transfer match
             case UploadTransfer.Direct        => verifyDirect(staged)
-            case UploadTransfer.ThroughApi(_) => Abort.fail(ArtworkError.UploadNotReceived(staged.id))
-      ): (BlobKey, VerifiedContent) < (Async & Abort[ArtworkError])
+            case UploadTransfer.ThroughApi(_) => ZIO.fail(ArtworkError.UploadNotReceived(staged.id))
+      ): IO[ArtworkError, (BlobKey, VerifiedContent)]
       (sourceKey, content) = held
       targetKey <- blobKey(destinationKey(content.sha256))
       claim = Claim(staged, sourceKey, targetKey, content)
@@ -693,35 +693,35 @@ private[artwork] final class ArtworkServiceLive(
         uploads.transition(staged.id, claim.claiming, claim.received).unit
       )
       _ <-
-        if existed.isDefined then Kyo.unit
+        if existed.isDefined then ZIO.unit
         else
           cleaningUp(storage(blobs.move(sourceKey, targetKey, content.format.mediaType)))(
             release(List(claim))
           )
-      _ <- uploads.remove(staged.id).andThen(deleteFiles(StagedUpload.allKeys(staged)))
+      _ <- uploads.remove(staged.id).zipRight(deleteFiles(StagedUpload.allKeys(staged)))
     yield (staged.fileName, claim.stored)
 
   override def attachDesignSnapshot(
       artworkId: ArtworkId,
       snapshotId: DesignSnapshotId
-  ): ArtworkSubmissionView < (Async & Abort[ArtworkError]) =
+  ): IO[ArtworkError, ArtworkSubmissionView] =
     for
       sub <- repo.findById(artworkId).someOrFail(ArtworkError.NotFound(artworkId))
       upd = sub.withDesignSnapshot(snapshotId)
       _ <- repo.save(upd)
     yield upd.toView
 
-  override def getById(artworkId: ArtworkId): ArtworkSubmissionView < (Async & Abort[ArtworkError.NotFound]) =
+  override def getById(artworkId: ArtworkId): IO[ArtworkError.NotFound, ArtworkSubmissionView] =
     repo.findById(artworkId).someOrFail(new ArtworkError.NotFound(artworkId)).map(_.toView)
 
-  override def listByOwner(owner: ArtworkOwner): List[ArtworkSubmissionView] < Async =
+  override def listByOwner(owner: ArtworkOwner): UIO[List[ArtworkSubmissionView]] =
     repo.findByOwner(owner).map(_.map(_.toView))
 
   // ── Storage helpers ─────────────────────────────────────────────────────────
 
   /** Best effort: a missing file is not an error, and a failing delete only leaves an orphan behind. */
-  private def deleteFiles(keys: List[BlobKey]): Unit < Async =
-    Kyo.foreachDiscard(keys)(key => blobs.delete(key).ignore)
+  private def deleteFiles(keys: List[BlobKey]): UIO[Unit] =
+    ZIO.foreachDiscard(keys)(key => blobs.delete(key).ignore)
 
 private[artwork] object ArtworkServiceLive:
   def make(
@@ -746,21 +746,16 @@ private[artwork] object ArtworkServiceLive:
   def fileKey(artworkId: ArtworkId, revision: Int, upload: UploadId): Either[BlobError.InvalidKey, BlobKey] =
     BlobKey(s"artwork/${artworkId.value}/r$revision-${upload.value}")
 
-  private def blobKey(key: Either[BlobError.InvalidKey, BlobKey])(using Frame): BlobKey < Abort[ArtworkError] =
+  private def blobKey(key: Either[BlobError.InvalidKey, BlobKey]): IO[ArtworkError, BlobKey] =
     key.left.map(e => ArtworkError.StorageUnavailable(e.message)).orAbort
 
   /** Rejected bytes are the client's fault; anything else the store's. */
-  private def storage[A](effect: A < (Async & Abort[BlobError]))(using Frame): A < (Async & Abort[ArtworkError]) =
-    effect.mapAbort {
+  private def storage[A](effect: IO[BlobError, A]): IO[ArtworkError, A] =
+    effect.mapError {
       case BlobError.Rejected(reason) => ArtworkError.FileRejected(reason)
       case other                      => ArtworkError.StorageUnavailable(other.message)
     }
 
-  /** Runs `effect`; when it fails (or panics) runs `cleanup` first and then fails the same way. */
-  private def cleaningUp[A](effect: A < (Async & Abort[ArtworkError]))(cleanup: => Unit < Async)(using
-      Frame
-  ): A < (Async & Abort[ArtworkError]) =
-    Abort.run[ArtworkError](effect).map {
-      case Result.Success(a) => a
-      case failure           => cleanup.andThen(Abort.get(failure))
-    }
+  /** Runs `effect`; when it fails (or dies) runs `cleanup` first and then fails the same way. */
+  private def cleaningUp[A](effect: IO[ArtworkError, A])(cleanup: => UIO[Unit]): IO[ArtworkError, A] =
+    effect.onError(_ => cleanup)

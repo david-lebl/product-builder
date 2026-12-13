@@ -1,7 +1,7 @@
 package mpbuilder.design.pdf
 
-import kyo.*
-import kyo.test.*
+import zio.*
+import mpbuilder.testkit.ZSpec
 import mpbuilder.design.*
 import mpbuilder.platform.pdf.*
 import mpbuilder.shared.*
@@ -13,7 +13,7 @@ import java.nio.file.{Files, Path}
 import java.time.Instant
 import scala.jdk.CollectionConverters.*
 
-class ProductionPdfRendererSpec extends Test[Any]:
+object ProductionPdfRendererSpec extends ZSpec:
 
   private val ctxEn = TemplateContext(Language.En, 2027)
 
@@ -315,7 +315,7 @@ class ProductionPdfRendererSpec extends Test[Any]:
       val noMarksPrint = ProductionProfiles.GenericPressPdfX4.copy(marks = ProductionMarks())
       for
         blobs <- BlobStorage.inMemory
-        _     <- blobs.put(key, MediaType.Png, BlobStorage.streamOf(samplePng)).orPanic
+        _     <- blobs.put(key, MediaType.Png, BlobStorage.streamOf(samplePng)).orDieAny
         renderer = new ProductionPdfRenderer(blobs, PdfRendererConfig(mode = PdfEngineMode.JvmOnly))
         files <- renderer.render(
           RenderProductionPdfRequest(
@@ -333,19 +333,19 @@ class ProductionPdfRendererSpec extends Test[Any]:
       val sticker = DesignTemplates.blank(ctxEn, DesignProductKind.Sticker)
       for
         blobs              <- BlobStorage.inMemory
-        callsRef           <- AtomicRef.init(0)
-        sawSpotInStage2Ref <- AtomicRef.init(false)
+        callsRef           <- Ref.make(0)
+        sawSpotInStage2Ref <- Ref.make(false)
         fakeGs = new CmykPdfConverter:
-          override def isAvailable: Boolean < Sync = true
+          override def isAvailable: UIO[Boolean] = ZIO.succeed(true)
           override def convertToCmyk(
               inputPdf: Path,
               outputPdf: Path,
               iccProfilePath: Option[Path],
               pdfX4: Boolean
-          ): Unit < (Async & Abort[PdfError]) =
+          ): IO[PdfError, Unit] =
             for
               _       <- callsRef.update(_ + 1)
-              hasSpot <- Sync.defer {
+              hasSpot <- ZIO.succeed {
                 val bytes = Files.readAllBytes(inputPdf)
                 val _     = Files.write(outputPdf, bytes)
                 inspectPdf(bytes).spotColors.nonEmpty
@@ -381,9 +381,9 @@ class ProductionPdfRendererSpec extends Test[Any]:
 
     "fails cleanly when requireGhostscript = true and Ghostscript is unavailable" in {
       val unavailableGs = new CmykPdfConverter:
-        override def isAvailable: Boolean < Sync = false
-        override def convertToCmyk(i: Path, o: Path, icc: Option[Path], x4: Boolean): Unit < (Async & Abort[PdfError]) =
-          Abort.fail(PdfError("missing", PdfStage.ColorConversion))
+        override def isAvailable: UIO[Boolean] = ZIO.succeed(false)
+        override def convertToCmyk(i: Path, o: Path, icc: Option[Path], x4: Boolean): IO[PdfError, Unit] =
+          ZIO.fail(PdfError("missing", PdfStage.ColorConversion))
 
       val sticker = DesignTemplates.blank(ctxEn, DesignProductKind.Sticker)
       for
@@ -393,14 +393,16 @@ class ProductionPdfRendererSpec extends Test[Any]:
           PdfRendererConfig(mode = PdfEngineMode.JvmOnly, requireGhostscript = true),
           cmykConverterOverride = Some(unavailableGs)
         )
-        res <- Abort.run[String](
-          renderer.render(
-            RenderProductionPdfRequest(makeSnapshot(sticker), ProductionProfiles.MimakiRasterLink, Map.empty)
+        res <- (
+          renderer
+            .render(
+              RenderProductionPdfRequest(makeSnapshot(sticker), ProductionProfiles.MimakiRasterLink, Map.empty)
+            )
           )
-        )
+          .either
       yield res match
-        case Result.Failure(msg) => assert(msg.contains("Ghostscript"))
-        case other               => fail(s"Expected failure when Ghostscript is required, got: $other")
+        case Left(msg) => assert(msg.contains("Ghostscript"))
+        case other     => fail(s"Expected failure when Ghostscript is required, got: $other")
     }
 
     "renders through real headless Chrome + PDFBox Stage 3 when Chrome/Chromium is available on the host" in {
@@ -410,7 +412,7 @@ class ProductionPdfRendererSpec extends Test[Any]:
         blobs     <- BlobStorage.inMemory
         available <- printer.isAvailable
         assertion <-
-          if !available then Kyo.lift(succeed)
+          if !available then ZIO.succeed(succeed)
           else
             val card     = DesignTemplates.instantiate(DesignTemplates.find("bc-classic").get, ctxEn)
             val sticker  = DesignTemplates.blank(ctxEn, DesignProductKind.Sticker)
