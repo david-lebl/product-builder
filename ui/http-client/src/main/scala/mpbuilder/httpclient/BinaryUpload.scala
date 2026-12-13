@@ -19,9 +19,13 @@ trait BinaryUpload:
       headers: Seq[(String, String)],
       body: Array[Byte],
       onProgress: Long => IO[Unit]
-  ): EitherT[IO, BinaryUpload.NetworkFailure, HttpTransport.Response]
+  ): EitherT[IO, BinaryUpload.NetworkFailure, BinaryUpload.Response]
 
 object BinaryUpload:
+  /** A response of any status (non-2xx responses are returned, not raised), its body read as UTF-8 text. */
+  final case class Response(status: Int, body: String) derives CanEqual:
+    def isSuccess: Boolean = status >= 200 && status < 300
+
   /** The exchange did not complete: no response was received (worth retrying). */
   final case class NetworkFailure(detail: String) derives CanEqual
 

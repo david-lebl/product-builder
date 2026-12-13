@@ -5,7 +5,7 @@ package build
 import mill.*, scalalib.*, scalajslib.*
 
 val scala3Version = "3.9.0"
-val scalaJsVersion = "1.22.0"
+val scalaJsVersion = "1.23.0"
 val javaTimeJsVer = "2.7.0"
 val localesJsVer = "1.5.4"
 
@@ -30,6 +30,7 @@ val fs2Version        = "3.15.0"
 val circeVersion      = "0.14.17"
 val http4sVersion     = "0.23.39"
 val tapirVersion      = "1.14.2"
+val sttpClient4Version = "4.1.3"
 val doobieVersion     = "1.0.0-RC12"
 val cirisVersion      = "3.15.2"
 val log4catsVersion   = "2.8.0"
@@ -79,8 +80,26 @@ val jsonDeps = Seq(
   mvn"io.circe::circe-parser::${circeVersion}",
 )
 
+// Cross-compiled Tapir endpoint definitions (JVM server + OpenAPI, JVM/JS client).
+val tapirApiDeps = Seq(
+  mvn"com.softwaremill.sttp.tapir::tapir-core::${tapirVersion}",
+  mvn"com.softwaremill.sttp.tapir::tapir-json-circe::${tapirVersion}",
+)
+
+// Cross-compiled Tapir sttp4 client interpreter (`SttpClientInterpreter`).
+val tapirClientDeps = Seq(
+  mvn"com.softwaremill.sttp.tapir::tapir-sttp-client4::${tapirVersion}",
+)
+
+val sttpClient4JvmDeps = Seq(
+  mvn"com.softwaremill.sttp.client4::http4s-backend::${sttpClient4Version}",
+)
+
+val sttpClient4JsDeps = Seq(
+  mvn"com.softwaremill.sttp.client4::cats::${sttpClient4Version}",
+)
+
 // Tapir: typed endpoints (+ OpenAPI / Swagger UI) interpreted by http4s (Ember server); Ember client on the JVM.
-// JVM only: the browser SPAs use a small `fetch` transport instead.
 val httpDeps = Seq(
   mvn"org.http4s::http4s-ember-server::${http4sVersion}",
   mvn"org.http4s::http4s-ember-client::${http4sVersion}",
