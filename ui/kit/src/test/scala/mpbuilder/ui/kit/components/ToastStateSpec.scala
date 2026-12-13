@@ -1,9 +1,9 @@
 package mpbuilder.ui.kit.components
 
-import kyo.*
-import kyo.test.*
+import mpbuilder.testkit.ZSpec
+import zio.*
 
-class ToastStateSpec extends Test[Any]:
+object ToastStateSpec extends ZSpec:
 
   "ToastState" - {
     "auto-dismisses after the configured timeout" in {
@@ -11,7 +11,7 @@ class ToastStateSpec extends Test[Any]:
         toast  <- ToastState.init(timeout = 80.millis)
         _      <- toast.show("Saved")
         before <- toast.get
-        _      <- Async.sleep(160.millis)
+        _      <- ZIO.sleep(160.millis)
         after  <- toast.get
       yield
         assert(before == Some("Saved"))
@@ -22,11 +22,11 @@ class ToastStateSpec extends Test[Any]:
       for
         toast <- ToastState.init(timeout = 120.millis)
         _     <- toast.show("First")
-        _     <- Async.sleep(70.millis)
+        _     <- ZIO.sleep(70.millis)
         _     <- toast.show("Second")
-        _     <- Async.sleep(80.millis)
+        _     <- ZIO.sleep(80.millis)
         mid   <- toast.get
-        _     <- Async.sleep(100.millis)
+        _     <- ZIO.sleep(100.millis)
         after <- toast.get
       yield
         assert(mid == Some("Second"))
@@ -39,11 +39,11 @@ class ToastStateSpec extends Test[Any]:
         _     <- toast.show("First")
         _     <- toast.dismiss
         gone  <- toast.get
-        _     <- Async.sleep(40.millis)
+        _     <- ZIO.sleep(40.millis)
         _     <- toast.show("Second")
-        _     <- Async.sleep(80.millis)
+        _     <- ZIO.sleep(80.millis)
         still <- toast.get
-        _     <- Async.sleep(80.millis)
+        _     <- ZIO.sleep(80.millis)
         done  <- toast.get
       yield
         assert(gone.isEmpty)

@@ -1,22 +1,22 @@
 package mpbuilder.editor
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
+import zio.*
+import mpbuilder.ui.kit.reactive.*
 
-/** Hand-off point between the pure editor and the thin browser glue (`browser.BrowserEditor`, Scala.js only).
+/** Hand-off point between the editor controller and the browser gesture glue (`browser.BrowserEditor`).
   *
-  * Kyo UI has no pointer-move events, so the canvas gestures (drag / resize / rotate), keyboard shortcuts,
-  * wheel zoom, photo picking and drag-and-drop are captured by plain DOM listeners which call back into the
-  * active [[EditorController]] — the same pattern `apps/web/demo` uses for its file drop zones.
+  * Canvas gestures (drag / resize / rotate), keyboard shortcuts, wheel zoom, photo picking and
+  * drag-and-drop are captured by DOM listeners which call back into the active [[EditorController]] —
+  * the same pattern `apps/web/demo` uses for its file drop zones.
   *
-  * `runAsync` executes an effect on the host's runtime (wrapped in the host's `I18n.let`).
+  * `runAsync` executes an effect on the host's ZIO UI runtime.
   */
 object EditorBridge:
 
   @volatile private var active: Option[EditorController] = None
-  @volatile private var runner: (Unit < Async) => Unit   = _ => ()
+  @volatile private var runner: (UIO[Unit]) => Unit      = _ => ()
 
-  def attach(controller: EditorController, run: (Unit < Async) => Unit): Unit =
+  def attach(controller: EditorController, run: (UIO[Unit]) => Unit): Unit =
     active = Some(controller)
     runner = run
 
@@ -25,7 +25,7 @@ object EditorBridge:
 
   def current: Option[EditorController] = active
 
-  def runAsync(effect: Unit < Async): Unit = runner(effect)
+  def runAsync(effect: UIO[Unit]): Unit = runner(effect)
 
   // DOM hooks shared by the views and the browser glue.
   val CanvasAttr: String    = "ve-canvas"

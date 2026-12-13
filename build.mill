@@ -6,7 +6,7 @@ import mill.*, scalalib.*, scalajslib.*
 
 val scala3Version = "3.9.0"
 val scalaJsVersion = "1.22.0"
-val kyoVersion = "1.0.0-RC7"
+val laminarVersion = "17.2.1"
 val javaTimeJsVer = "2.7.0"
 val localesJsVer = "1.5.4"
 
@@ -37,6 +37,8 @@ val backendCoreDeps = Seq(
 
 val backendJsExtraDeps = Seq(
   mvn"io.github.cquiroz::scala-java-time::${javaTimeJsVer}",
+  // `java.security.SecureRandom` (`UUID.randomUUID`, e.g. order access keys) on `crypto.getRandomValues`.
+  mvn"org.scala-js:scalajs-java-securerandom_sjs1_2.13:1.0.0",
 )
 
 val backendTestDeps = Seq(
@@ -113,21 +115,17 @@ val dbTestDeps = Seq(
   mvn"org.testcontainers:postgresql:1.21.4",
 )
 
-// --- Kyo UI (frontend only) -------------------------------------------------------------------------------------
+// --- Laminar UI (frontend only, Scala.js) ------------------------------------------------------------------------
 
-// The UI talks to the ZIO facades through kyo-zio (`ZIOs.get`).
-val kyoUiDeps = Seq(
-  mvn"io.getkyo::kyo-ui::${kyoVersion}",
-  mvn"io.getkyo::kyo-i18n::${kyoVersion}",
-  mvn"io.getkyo::kyo-zio::${kyoVersion}",
-  mvn"io.getkyo::kyo-combinators::${kyoVersion}",
+// The UI renders with Laminar (Airstream signals) and runs the ZIO facades on a ZIO runtime.
+val laminarDeps = Seq(
+  mvn"com.raquo::laminar::${laminarVersion}",
 )
 
-val kyoTestDeps = Seq(
-  mvn"io.getkyo::kyo-test-runner::${kyoVersion}",
+// Raw DOM facades for the non-Laminar browser code (the HTTP client's `fetch` / `XMLHttpRequest` transport).
+val scalaJsDomDeps = Seq(
+  mvn"org.scala-js::scalajs-dom::2.8.1",
 )
-
-val kyoTestFramework = "kyo.test.runner.SbtFramework"
 
 // ---------------------------------------------------------------------------
 // Shared Base Traits (used by the `package.mill` files of `platform/`, `modules/`, `ui/` and `apps/`)
@@ -149,7 +147,7 @@ trait BackendJvmModule extends ScalaModule {
   trait CoreTests extends ScalaTests {
     def sources = Task.Sources(baseDir / "src" / "test" / "scala")
     def resources = Task.Sources(baseDir / "src" / "test" / "resources")
-    def moduleDeps = super.moduleDeps ++ Seq(build.modules.testkit)
+    def moduleDeps = super.moduleDeps ++ Seq(build.modules.testkit.jvm)
     def mvnDeps = backendTestDeps
     def testFramework = zioTestFramework
     def forkEnv = Task { super.forkEnv() ++ dockerTestEnv }
@@ -157,7 +155,7 @@ trait BackendJvmModule extends ScalaModule {
 }
 
 /** Shared Scala.js dependency hygiene: exclude the full CLDR locales/currencies DB (~8.8 MB) and
-  * IANA TZDB (~0.6 MB) pulled transitively by Kyo's / ZIO's Scala.js POMs, and provide the minimal en_US
+  * IANA TZDB (~0.6 MB) pulled transitively by ZIO's Scala.js POMs, and provide the minimal en_US
   * locale DB so `Locale.ROOT` / `en_US` resolves at runtime.
   */
 trait SharedJsModule extends ScalaJSModule {
@@ -241,45 +239,37 @@ trait ContextDbModule(coreJvm: BackendJvmModule, memory: ContextMemoryModule) ex
   }
 }
 
-trait UiJvmModule extends ScalaModule {
-  def baseDir: os.Path
-  def scalaVersion = scala3Version
+/** Laminar UI library (Scala.js only): Laminar + ZIO on top of the backend's Scala.js dependency set.
+  *
+  * Its tests run on Node.js with jsdom (`npm install` at the repository root provides `node_modules/jsdom`), on ZIO
+  * Test through `modules.testkit`'s `ZSpec`.
+  */
+trait UiJsModule extends BackendJsModule {
   def scalacExtra = Task.Input {
     val f = rootDir / "out" / "scalac-extra"
     if os.exists(f) then os.read(f).trim.split("\\s+").toSeq.filter(_.nonEmpty) else Seq.empty[String]
   }
-  def scalacOptions = Task { commonScalacOptions ++ scalacExtra() }
-  def sources = Task.Sources(baseDir / "src" / "main" / "scala")
-  def resources = Task.Sources(baseDir / "src" / "main" / "resources")
-  def mvnDeps = kyoUiDeps
+  // `VarRef` converts to the Airstream `Signal` it holds wherever a signal is expected.
+  def scalacOptions = Task { commonScalacOptions ++ Seq("-language:implicitConversions") ++ scalacExtra() }
+  def mvnDeps = backendCoreDeps ++ backendJsExtraDeps ++ laminarDeps
 
-  trait UiTests extends ScalaTests {
+  trait UiTests extends ScalaJSTests {
     def sources = Task.Sources(baseDir / "src" / "test" / "scala")
     def resources = Task.Sources(baseDir / "src" / "test" / "resources")
-    def mvnDeps = kyoTestDeps
-    def testFramework = kyoTestFramework
+    def moduleDeps = super.moduleDeps ++ Seq(build.modules.testkit.js, build.ui.testkit)
+    def mvnDeps = backendTestDeps
+    def testFramework = zioTestFramework
+    def jsEnvConfig = Task {
+      mill.scalajslib.api.JsEnvConfig.JsDom(env = Map("NODE_PATH" -> (rootDir / "node_modules").toString))
+    }
   }
-}
-
-trait UiJsModule extends SharedJsModule {
-  def baseDir: os.Path
-  def scalaVersion = scala3Version
-  def scalaJSVersion = build.scalaJsVersion
-  def scalacExtra = Task.Input {
-    val f = rootDir / "out" / "scalac-extra"
-    if os.exists(f) then os.read(f).trim.split("\\s+").toSeq.filter(_.nonEmpty) else Seq.empty[String]
-  }
-  def scalacOptions = Task { commonScalacOptions ++ scalacExtra() }
-  def sources = Task.Sources(baseDir / "src" / "main" / "scala")
-  def resources = Task.Sources(baseDir / "src" / "main" / "resources")
-  def mvnDeps = kyoUiDeps
 }
 
 // ---------------------------------------------------------------------------
 // Layout (one `package.mill` per top folder):
 //   platform/  JVM infrastructure wrapping third-party libraries into ZIO APIs
 //   modules/   bounded contexts (`01-c-core`, `02-*` adapters) + the storefront/backoffice BFFs
-//   ui/        cross-compiled Kyo UI libraries (no entrypoints, no adapter choice)
+//   ui/        Laminar UI libraries (Scala.js) + cross-compiled client modules (no entrypoints, no adapter choice)
 //   apps/      composition roots: `runtime/` (AppAssembly, seed, demo-data, showcase), `server/` (JVM), `web/` (Scala.js bundles)
 // ---------------------------------------------------------------------------
 

@@ -1,9 +1,10 @@
 package mpbuilder.admin.views
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
-import kyo.UI.*
-import kyo.Style.*
+import com.raquo.laminar.api.L.{*, given}
+import zio.*
+import mpbuilder.ui.kit.reactive.*
+import mpbuilder.ui.kit.components.InputFilter
+
 import mpbuilder.admin.pricing.{AgreementDraft, AgreementJson}
 import mpbuilder.admin.state.BackofficeState
 import mpbuilder.catalog.ProductCatalog
@@ -35,7 +36,7 @@ object PricingManagerView:
       entry: PriceEntry
   )
 
-  private def promoStatusBadge(st: PromoLifecycleStatus, isCs: Boolean): UI = st match
+  private def promoStatusBadge(st: PromoLifecycleStatus, isCs: Boolean): Node = st match
     case PromoLifecycleStatus.Active    => badge(if isCs then "Aktivní" else "Active", BadgeTone.Emerald)
     case PromoLifecycleStatus.Expired   => badge(if isCs then "Expirovaný" else "Expired", BadgeTone.Rose)
     case PromoLifecycleStatus.Exhausted => badge(if isCs then "Vyčerpaný" else "Exhausted", BadgeTone.Amber)
@@ -43,163 +44,170 @@ object PricingManagerView:
 
   private def agreementKey(a: CustomerPriceAgreement): String = AgreementDraft.keyOf(a)
 
-  def render(state: BackofficeState): UI < Sync =
-    for
-      dialog          <- ConfirmDialog.Handle.make
-      actionMenu      <- ActionMenu.Handle.make
-      promoTableState <- DataTable.makeState[DiscountCodeId](defaultSort = None, pageSize = 10)
-      agrTableState   <- DataTable.makeState[String](defaultSort = None, pageSize = 10)
-      plTableState    <- DataTable
-        .makeState[String](defaultSort = Some(DataTable.SortSpec("id", ascending = true)), pageSize = 25)
-      // Margin Simulator refs
-      simCatRef    <- Signal.initRef("")
-      simPresetRef <- Signal.initRef("")
-      simQtyRef    <- Signal.initRef("500")
-      simCurRef    <- Signal.initRef[Currency](Currency.CZK)
-      simSpeedRef  <- Signal.initRef[ManufacturingSpeed](ManufacturingSpeed.Standard)
-      simTierRef   <- Signal.initRef("None")
-      simPromoRef  <- Signal.initRef("")
-      simResultRef <- Signal.initRef[Option[MarginSimulationResult]](None)
-      // Promo form refs
-      promoCodeRef    <- Signal.initRef("")
-      promoKindRef    <- Signal.initRef("percent")
-      promoValRef     <- Signal.initRef("15")
-      promoMaxRef     <- Signal.initRef("")
-      promoExpiresRef <- Signal.initRef("")
-      // B2B agreement editor sessions (create panel / detail panel) + key of the agreement being edited
-      agrCreate     <- AgreementEditorView.Session.make(AgreementDraft())
-      agrEdit       <- AgreementEditorView.Session.make(AgreementDraft())
-      agrEditKeyRef <- Signal.initRef[Option[String]](None)
-      // Cost sheet overhead edit ref
-      overheadRef <- Signal.initRef("1.15")
-    yield
-      val combined =
-        state.pricingFocusTab
-          .combineLatest(state.pricingFocusCustomerId)
-          .combineLatest(state.catalog)
-          .combineLatest(state.pricelists)
-          .combineLatest(state.agreements)
-          .combineLatest(state.promoCodes)
-          .combineLatest(state.costSheets)
-          .combineLatest(state.customers)
-          .combineLatest(state.auth)
-          .combineLatest(state.i18n.language)
+  def render(state: BackofficeState): Node =
+    val dialog          = ConfirmDialog.Handle()
+    val actionMenu      = ActionMenu.Handle()
+    val promoTableState = DataTable.makeState[DiscountCodeId](defaultSort = None, pageSize = 10)
+    val agrTableState   = DataTable.makeState[String](defaultSort = None, pageSize = 10)
+    val plTableState    = DataTable
+      .makeState[String](defaultSort = Some(DataTable.SortSpec("id", ascending = true)), pageSize = 25)
+    // Margin Simulator refs
+    val simCatRef    = VarRef("")
+    val simPresetRef = VarRef("")
+    val simQtyRef    = VarRef("500")
+    val simCurRef    = VarRef[Currency](Currency.CZK)
+    val simSpeedRef  = VarRef[ManufacturingSpeed](ManufacturingSpeed.Standard)
+    val simTierRef   = VarRef("None")
+    val simPromoRef  = VarRef("")
+    val simResultRef = VarRef[Option[MarginSimulationResult]](None)
+    // Promo form refs
+    val promoCodeRef    = VarRef("")
+    val promoKindRef    = VarRef("percent")
+    val promoValRef     = VarRef("15")
+    val promoMaxRef     = VarRef("")
+    val promoExpiresRef = VarRef("")
+    // B2B agreement editor sessions (create panel / detail panel) + key of the agreement being edited
+    val agrCreate     = AgreementEditorView.Session.of(AgreementDraft())
+    val agrEdit       = AgreementEditorView.Session.of(AgreementDraft())
+    val agrEditKeyRef = VarRef[Option[String]](None)
+    // Cost sheet overhead edit ref
+    val overheadRef = VarRef("1.15")
+    val combined    =
+      state.pricingFocusTab
+        .combineLatest(state.pricingFocusCustomerId)
+        .combineLatest(state.catalog)
+        .combineLatest(state.pricelists)
+        .combineLatest(state.agreements)
+        .combineLatest(state.promoCodes)
+        .combineLatest(state.costSheets)
+        .combineLatest(state.customers)
+        .combineLatest(state.auth)
+        .combineLatest(state.i18n.language)
 
-      UI.fragment(
-        combined.render {
-          case (((((((((activeTab, focusCustOpt), catOpt), pls), agrs), promos), costs), custs), authOpt), lang) =>
-            val isCs           = lang == Language.Cs
-            val canManage      = state.canManage(authOpt)
-            val totalPlEntries = pls.map(_.entries.size).sum
+    div(
+      display.contents,
+      child <-- combined.map({
+        case (((((((((activeTab, focusCustOpt), catOpt), pls), agrs), promos), costs), custs), authOpt), lang) =>
+          val isCs           = lang == Language.Cs
+          val canManage      = state.canManage(authOpt)
+          val totalPlEntries = pls.map(_.entries.size).sum
 
-            val tabs = List(
-              TabBar.TabItem("simulator", if isCs then "Simulátor marže" else "Margin Simulator", None),
-              TabBar.TabItem("promos", if isCs then "Slevové kódy" else "Promo Codes", Some(promos.size)),
-              TabBar.TabItem("agreements", if isCs then "B2B smlouvy" else "B2B Agreements", Some(agrs.size)),
-              TabBar.TabItem("pricelists", if isCs then "Ceníky" else "Pricelists", Some(totalPlEntries)),
-              TabBar.TabItem("costs", if isCs then "Nákladové listy" else "Cost Sheets", Some(costs.size))
-            )
+          val tabs = List(
+            TabBar.TabItem("simulator", if isCs then "Simulátor marže" else "Margin Simulator", None),
+            TabBar.TabItem("promos", if isCs then "Slevové kódy" else "Promo Codes", Some(promos.size)),
+            TabBar.TabItem("agreements", if isCs then "B2B smlouvy" else "B2B Agreements", Some(agrs.size)),
+            TabBar.TabItem("pricelists", if isCs then "Ceníky" else "Pricelists", Some(totalPlEntries)),
+            TabBar.TabItem("costs", if isCs then "Nákladové listy" else "Cost Sheets", Some(costs.size))
+          )
 
-            div.style(stackMd.width(100.pct))(
-              div.style(stackXs)(
-                h1(state.i18n.t("adm-pri-title"))
-                  .style(Style.margin(0.px).fontSize(24.px).fontWeight(FontWeight.w800).color(ink)),
-                p(state.i18n.t("adm-pri-subtitle")).style(mutedText.margin(0.px))
+          div(
+            stackMd,
+            width := "100%",
+            div(
+              stackXs,
+              h1(
+                margin     := "0",
+                fontSize   := "24px",
+                fontWeight := "800",
+                color      := ink,
+                child.text <-- state.i18n.t("adm-pri-title")
               ),
+              p(mutedText, margin := "0", child.text <-- state.i18n.t("adm-pri-subtitle"))
+            ),
 
-              if !canManage && activeTab != "simulator" then
-                alertBanner(
-                  BadgeTone.Amber,
-                  span(if isCs then "Pouze čtení" else "Read-Only"),
-                  List(if isCs then "Úpravy cen a slev vyžadují roli Manager nebo Admin."
-                  else "Pricing & promo mutations require Manager or Admin role.")
+            if !canManage && activeTab != "simulator" then
+              alertBanner(
+                BadgeTone.Amber,
+                span(if isCs then "Pouze čtení" else "Read-Only"),
+                List(if isCs then "Úpravy cen a slev vyžadují roli Manager nebo Admin."
+                else "Pricing & promo mutations require Manager or Admin role.")
+              )
+            else emptyNode,
+
+            // Underline TabBar (distinct from rounded filter chips)
+            TabBar.render[String](
+              items = tabs,
+              active = activeTab,
+              onSelect = t => state.pricingFocusTab.set(t)
+            ),
+
+            activeTab match
+              case "promos" =>
+                renderPromos(
+                  state,
+                  promos,
+                  promoTableState,
+                  dialog,
+                  actionMenu,
+                  canManage,
+                  promoCodeRef,
+                  promoKindRef,
+                  promoValRef,
+                  promoMaxRef,
+                  promoExpiresRef,
+                  lang
                 )
-              else UI.empty,
 
-              // Underline TabBar (distinct from rounded filter chips)
-              TabBar.render[String](
-                items = tabs,
-                active = activeTab,
-                onSelect = t => state.pricingFocusTab.set(t)
-              ),
+              case "agreements" =>
+                renderAgreements(
+                  state,
+                  agrs,
+                  custs,
+                  catOpt,
+                  focusCustOpt,
+                  agrTableState,
+                  dialog,
+                  actionMenu,
+                  canManage,
+                  agrCreate,
+                  agrEdit,
+                  agrEditKeyRef,
+                  lang
+                )
 
-              activeTab match
-                case "promos" =>
-                  renderPromos(
-                    state,
-                    promos,
-                    promoTableState,
-                    dialog,
-                    actionMenu,
-                    canManage,
-                    promoCodeRef,
-                    promoKindRef,
-                    promoValRef,
-                    promoMaxRef,
-                    promoExpiresRef,
-                    lang
-                  )
+              case "pricelists" =>
+                renderPricelists(state, pls, plTableState, canManage, lang)
 
-                case "agreements" =>
-                  renderAgreements(
-                    state,
-                    agrs,
-                    custs,
-                    catOpt,
-                    focusCustOpt,
-                    agrTableState,
-                    dialog,
-                    actionMenu,
-                    canManage,
-                    agrCreate,
-                    agrEdit,
-                    agrEditKeyRef,
-                    lang
-                  )
+              case "costs" =>
+                renderCostSheets(state, costs, canManage, overheadRef)
 
-                case "pricelists" =>
-                  renderPricelists(state, pls, plTableState, canManage, lang)
+              case _ =>
+                renderSimulator(
+                  state,
+                  catOpt,
+                  simCatRef,
+                  simPresetRef,
+                  simQtyRef,
+                  simCurRef,
+                  simSpeedRef,
+                  simTierRef,
+                  simPromoRef,
+                  simResultRef,
+                  lang
+                )
+          )
+      }),
+      dialog.render
+    )
 
-                case "costs" =>
-                  renderCostSheets(state, costs, canManage, overheadRef)
-
-                case _ =>
-                  renderSimulator(
-                    state,
-                    catOpt,
-                    simCatRef,
-                    simPresetRef,
-                    simQtyRef,
-                    simCurRef,
-                    simSpeedRef,
-                    simTierRef,
-                    simPromoRef,
-                    simResultRef,
-                    lang
-                  )
-            )
-        },
-        dialog.render
-      )
-
-  // Every `<select>` below marks its current `<option>` as `selected`: Kyo UI re-renders regions as HTML
-  // strings and browsers ignore a `value` attribute on `<select>`, so without `selected` the control
-  // snapped back to its first option on each re-render (e.g. right after picking a value).
+  // Every `<select>` below marks its current `<option>` as `selected`: when a reactive region re-renders a
+  // `<select>`, browsers ignore a `value` attribute on `<select>`, so without `selected` the control
+  // snaps back to its first option on each re-render (e.g. right after picking a value).
   private[admin] def renderSimulator(
       state: BackofficeState,
       catOpt: Option[mpbuilder.catalog.ProductCatalog],
-      simCatRef: SignalRef[String],
-      simPresetRef: SignalRef[String],
-      simQtyRef: SignalRef[String],
-      simCurRef: SignalRef[Currency],
-      simSpeedRef: SignalRef[ManufacturingSpeed],
-      simTierRef: SignalRef[String],
-      simPromoRef: SignalRef[String],
-      simResultRef: SignalRef[Option[MarginSimulationResult]],
+      simCatRef: VarRef[String],
+      simPresetRef: VarRef[String],
+      simQtyRef: VarRef[String],
+      simCurRef: VarRef[Currency],
+      simSpeedRef: VarRef[ManufacturingSpeed],
+      simTierRef: VarRef[String],
+      simPromoRef: VarRef[String],
+      simResultRef: VarRef[Option[MarginSimulationResult]],
       lang: Language
-  ): UI =
+  ): Node =
     catOpt match
-      case None      => div.cssClass("mp-card")(span("Loading catalog...").style(mutedText))
+      case None      => div(cls := "mp-card", span(mutedText, "Loading catalog..."))
       case Some(cat) =>
         val catsWithPresets = cat.categories.values.toList.filter(_.presets.nonEmpty).sortBy(_.id.value)
 
@@ -210,7 +218,7 @@ object PricingManagerView:
 
         // Reads every input at run time (not values captured by the last render), so the simulation
         // always reflects what is currently entered.
-        val runSim: Unit < Async =
+        val runSim: UIO[Unit] =
           for
             catRaw    <- simCatRef.get
             presetRaw <- simPresetRef.get
@@ -230,13 +238,13 @@ object PricingManagerView:
                   customerTier = CustomerTier.values.find(_.toString == tierStr),
                   promoCode = if promo.nonEmpty then Some(promo) else None
                 )
-                state.simulateMargin(cmd).map(simResultRef.set)
-              case _ => Kyo.unit: Unit < Async
+                state.simulateMargin(cmd).flatMap(simResultRef.set)
+              case _ => ZIO.unit: UIO[Unit]
           yield ()
 
         // Selection changes re-run the simulation immediately once a result is shown.
-        def rerunIfShown: Unit < Async =
-          simResultRef.get.map(r => if r.isDefined then runSim else Kyo.unit: Unit < Async)
+        def rerunIfShown: UIO[Unit] =
+          simResultRef.get.flatMap(r => if r.isDefined then runSim else ZIO.unit)
 
         val simSignal =
           simCatRef
@@ -246,185 +254,224 @@ object PricingManagerView:
             .combineLatest(simTierRef)
             .combineLatest(simResultRef)
 
-        simSignal.render { case (((((selCatRaw, selPresetRaw), cur), speed), tierStr), resOpt) =>
-          val (activeCat, activePre) = resolve(selCatRaw, selPresetRaw)
-          val presets                = activeCat.map(_.presets).getOrElse(Nil)
-          val activeCatId            = activeCat.map(_.id.value).getOrElse("")
-          val activePreId            = activePre.map(_.id.value).getOrElse("")
+        div(
+          display.contents,
+          child <-- simSignal.map({ case (((((selCatRaw, selPresetRaw), cur), speed), tierStr), resOpt) =>
+            val (activeCat, activePre) = resolve(selCatRaw, selPresetRaw)
+            val presets                = activeCat.map(_.presets).getOrElse(Nil)
+            val activeCatId            = activeCat.map(_.id.value).getOrElse("")
+            val activePreId            = activePre.map(_.id.value).getOrElse("")
 
-          div.style(stackMd)(
-            div.cssClass("mp-card")(
-              h2(state.i18n.t("adm-pri-tab-simulator")).style(sectionTitle.margin(0.px)),
-              div.cssClass("mp-field-row")(
-                div.cssClass("mp-field")(
-                  label(if lang == Language.Cs then "Kategorie" else "Category").style(labelStyle),
-                  select
-                    .cssClass("mp-input")
-                    .value(activeCatId)
-                    .onChange { v =>
-                      val firstPre = catsWithPresets
-                        .find(_.id.value == v)
-                        .flatMap(_.presets.headOption)
-                        .map(_.id.value)
-                        .getOrElse("")
-                      simPresetRef.set(firstPre).andThen(simCatRef.set(v)).andThen(rerunIfShown)
-                    }(
+            div(
+              stackMd,
+              div(
+                cls := "mp-card",
+                h2(sectionTitle, margin := "0", child.text <-- state.i18n.t("adm-pri-tab-simulator")),
+                div(
+                  cls := "mp-field-row",
+                  div(
+                    cls := "mp-field",
+                    label(labelStyle, if lang == Language.Cs then "Kategorie" else "Category"),
+                    select(
+                      cls   := "mp-input",
+                      value := activeCatId,
+                      onChange.mapToValue.runWith({ v =>
+                        val firstPre = catsWithPresets
+                          .find(_.id.value == v)
+                          .flatMap(_.presets.headOption)
+                          .map(_.id.value)
+                          .getOrElse("")
+                        (simPresetRef.set(firstPre) *> simCatRef.set(v)) *> rerunIfShown
+                      }),
                       catsWithPresets
-                        .map(c => option.value(c.id.value).selected(c.id.value == activeCatId)(c.name(lang)))*
+                        .map(c => option(value := c.id.value, selected := (c.id.value == activeCatId), c.name(lang)))
                     )
-                ),
-                div.cssClass("mp-field")(
-                  label(if lang == Language.Cs then "Šablona" else "Preset").style(labelStyle),
-                  select
-                    .cssClass("mp-input")
-                    .value(activePreId)
-                    .onChange(v => simPresetRef.set(v).andThen(rerunIfShown))(
-                      presets.map(p => option.value(p.id.value).selected(p.id.value == activePreId)(p.name(lang)))*
+                  ),
+                  div(
+                    cls := "mp-field",
+                    label(labelStyle, if lang == Language.Cs then "Šablona" else "Preset"),
+                    select(
+                      cls   := "mp-input",
+                      value := activePreId,
+                      onChange.mapToValue.runWith(v => simPresetRef.set(v) *> rerunIfShown),
+                      presets.map(p =>
+                        option(value := p.id.value, selected := (p.id.value == activePreId), p.name(lang))
+                      )
                     )
+                  ),
+                  div(
+                    cls := "mp-field",
+                    label(labelStyle, if lang == Language.Cs then "Množství (ks)" else "Quantity (pcs)"),
+                    // Text input + digit filter (not type="number"): number inputs lose the caret on re-render.
+                    input(
+                      cls := "mp-input",
+                      InputFilter.Digits.modifier,
+                      value <-- simQtyRef.signal,
+                      onInput.mapToValue.runWith(v => simQtyRef.set(v)),
+                      onChange.mapToValue.runWith(v => simQtyRef.set(v) *> rerunIfShown)
+                    )
+                  )
                 ),
-                div.cssClass("mp-field")(
-                  label(if lang == Language.Cs then "Množství (ks)" else "Quantity (pcs)").style(labelStyle),
-                  // Text input + digit filter (not type="number"): number inputs lose the caret on re-render.
-                  input
-                    .cssClass("mp-input")
-                    .inputFilter(InputFilter.Digits)
-                    .value(simQtyRef)
-                    .onInput(v => simQtyRef.set(v))
-                    .onChange(v => simQtyRef.set(v).andThen(rerunIfShown))
-                )
-              ),
-              div.cssClass("mp-field-row")(
-                div.cssClass("mp-field")(
-                  label(if lang == Language.Cs then "Měna" else "Currency").style(labelStyle),
-                  select
-                    .cssClass("mp-input")
-                    .value(cur.toString)
-                    .onChange(v =>
-                      Currency.values
-                        .find(_.toString == v)
-                        .map(c => simCurRef.set(c).andThen(rerunIfShown))
-                        .getOrElse(Kyo.unit)
-                    )(
+                div(
+                  cls := "mp-field-row",
+                  div(
+                    cls := "mp-field",
+                    label(labelStyle, if lang == Language.Cs then "Měna" else "Currency"),
+                    select(
+                      cls   := "mp-input",
+                      value := cur.toString,
+                      onChange.mapToValue.runWith(v =>
+                        Currency.values
+                          .find(_.toString == v)
+                          .map(c => simCurRef.set(c) *> rerunIfShown)
+                          .getOrElse(ZIO.unit)
+                      ),
                       List(Currency.CZK, Currency.USD)
-                        .map(c => option.value(c.toString).selected(c == cur)(c.toString))*
+                        .map(c => option(value := c.toString, selected := (c == cur), c.toString))
                     )
-                ),
-                div.cssClass("mp-field")(
-                  label(if lang == Language.Cs then "Rychlost výroby" else "Speed").style(labelStyle),
-                  select
-                    .cssClass("mp-input")
-                    .value(speed.toString)
-                    .onChange(v =>
-                      ManufacturingSpeed.values
-                        .find(_.toString == v)
-                        .map(sp => simSpeedRef.set(sp).andThen(rerunIfShown))
-                        .getOrElse(Kyo.unit)
-                    )(
+                  ),
+                  div(
+                    cls := "mp-field",
+                    label(labelStyle, if lang == Language.Cs then "Rychlost výroby" else "Speed"),
+                    select(
+                      cls   := "mp-input",
+                      value := speed.toString,
+                      onChange.mapToValue.runWith(v =>
+                        ManufacturingSpeed.values
+                          .find(_.toString == v)
+                          .map(sp => simSpeedRef.set(sp) *> rerunIfShown)
+                          .getOrElse(ZIO.unit)
+                      ),
                       ManufacturingSpeed.values.toList
-                        .map(s => option.value(s.toString).selected(s == speed)(speedLabel(s, lang)))*
+                        .map(s => option(value := s.toString, selected := (s == speed), speedLabel(s, lang)))
                     )
-                ),
-                div.cssClass("mp-field")(
-                  label(if lang == Language.Cs then "Cenová hladina" else "Customer Tier").style(labelStyle),
-                  select
-                    .cssClass("mp-input")
-                    .value(tierStr)
-                    .onChange(v => simTierRef.set(v).andThen(rerunIfShown))(
+                  ),
+                  div(
+                    cls := "mp-field",
+                    label(labelStyle, if lang == Language.Cs then "Cenová hladina" else "Customer Tier"),
+                    select(
+                      cls   := "mp-input",
+                      value := tierStr,
+                      onChange.mapToValue.runWith(v => simTierRef.set(v) *> rerunIfShown),
                       (None :: CustomerTier.values.toList.map(Some(_))).map {
                         case None =>
-                          option
-                            .value("None")
-                            .selected(tierStr == "None")(if lang == Language.Cs then "Veřejná (Walk-in)"
-                            else "Public (Walk-in)")
-                        case Some(t) => option.value(t.toString).selected(tierStr == t.toString)(t.toString)
-                      }*
+                          option(
+                            value    := "None",
+                            selected := (tierStr == "None"),
+                            if lang == Language.Cs then "Veřejná (Walk-in)"
+                            else "Public (Walk-in)"
+                          )
+                        case Some(t) => option(value := t.toString, selected := (tierStr == t.toString), t.toString)
+                      }
                     )
+                  ),
+                  div(
+                    cls := "mp-field",
+                    label(
+                      labelStyle,
+                      if lang == Language.Cs then "Slevový kód (volitelně)" else "Promo Code (optional)"
+                    ),
+                    input(
+                      cls         := "mp-input",
+                      placeholder := "SAVE10",
+                      value <-- simPromoRef.signal,
+                      onInput.mapToValue --> simPromoRef.writer,
+                      onInput.mapToValue.runWith(v => simPromoRef.set(v)),
+                      onChange.mapToValue.runWith(v => simPromoRef.set(v) *> rerunIfShown)
+                    )
+                  )
                 ),
-                div.cssClass("mp-field")(
-                  label(if lang == Language.Cs then "Slevový kód (volitelně)" else "Promo Code (optional)")
-                    .style(labelStyle),
-                  input
-                    .cssClass("mp-input")
-                    .placeholder("SAVE10")
-                    .value(simPromoRef)
-                    .onInput(v => simPromoRef.set(v))
-                    .onChange(v => simPromoRef.set(v).andThen(rerunIfShown))
+                div(
+                  rowSm,
+                  button(
+                    cls := "mp-btn mp-btn-primary",
+                    onClick.run(runSim),
+                    child.text <-- state.i18n.t("adm-pri-sim-run")
+                  )
                 )
               ),
-              div.style(rowSm)(
-                button.cssClass("mp-btn mp-btn-primary").onClick(runSim)(state.i18n.t("adm-pri-sim-run"))
-              )
-            ),
 
-            resOpt match
-              case None      => UI.empty
-              case Some(res) =>
-                val marginTone =
-                  if res.margin.isBelowCost then BadgeTone.Rose
-                  else if res.margin.warnings.nonEmpty then BadgeTone.Amber
-                  else BadgeTone.Emerald
-                val marginPct = res.margin.marginPercent.setScale(1, BigDecimal.RoundingMode.HALF_UP)
+              resOpt match
+                case None      => emptyNode
+                case Some(res) =>
+                  val marginTone =
+                    if res.margin.isBelowCost then BadgeTone.Rose
+                    else if res.margin.warnings.nonEmpty then BadgeTone.Amber
+                    else BadgeTone.Emerald
+                  val marginPct = res.margin.marginPercent.setScale(1, BigDecimal.RoundingMode.HALF_UP)
 
-                div.cssClass("mp-card")(
-                  div.style(rowBetween.flexWrap(FlexWrap.wrap))(
-                    h2(s"${activeCat.map(_.name(lang)).getOrElse("")} — ${res.quote.quantity.value} pcs")
-                      .style(sectionTitle.margin(0.px)),
-                    badge(s"Margin $marginPct%", marginTone)
-                  ),
-                  div.cssClass("mp-kpi-grid")(
-                    statBox(
-                      state.i18n.t("adm-pri-sim-net"),
-                      formatMoney(res.quote.netTotal, res.quote.currency, lang),
-                      ink
+                  div(
+                    cls := "mp-card",
+                    div(
+                      rowBetween,
+                      flexWrap := "wrap",
+                      h2(
+                        sectionTitle,
+                        margin := "0",
+                        s"${activeCat.map(_.name(lang)).getOrElse("")} — ${res.quote.quantity.value} pcs"
+                      ),
+                      badge(s"Margin $marginPct%", marginTone)
                     ),
-                    statBox(
-                      state.i18n.t("adm-pri-sim-gross"),
-                      formatMoney(res.quote.grossTotal, res.quote.currency, lang),
-                      brand
+                    div(
+                      cls := "mp-kpi-grid",
+                      statBox(
+                        span(child.text <-- state.i18n.t("adm-pri-sim-net")),
+                        formatMoney(res.quote.netTotal, res.quote.currency, lang),
+                        ink
+                      ),
+                      statBox(
+                        span(child.text <-- state.i18n.t("adm-pri-sim-gross")),
+                        formatMoney(res.quote.grossTotal, res.quote.currency, lang),
+                        brand
+                      ),
+                      statBox(
+                        span(child.text <-- state.i18n.t("adm-pri-sim-cost")),
+                        formatMoney(res.margin.productionCostNet, res.quote.currency, lang),
+                        inkSecondary
+                      ),
+                      statBox(
+                        span(child.text <-- state.i18n.t("adm-pri-sim-margin")),
+                        s"${formatMoney(res.margin.marginNet, res.quote.currency, lang)} ($marginPct%)",
+                        if res.margin.isBelowCost then rose else emerald
+                      ),
+                      statBox(
+                        span(child.text <-- state.i18n.t("adm-pri-sim-sheets")),
+                        res.sheetsUsedTotal.toString,
+                        ink
+                      )
                     ),
-                    statBox(
-                      state.i18n.t("adm-pri-sim-cost"),
-                      formatMoney(res.margin.productionCostNet, res.quote.currency, lang),
-                      inkSecondary
-                    ),
-                    statBox(
-                      state.i18n.t("adm-pri-sim-margin"),
-                      s"${formatMoney(res.margin.marginNet, res.quote.currency, lang)} ($marginPct%)",
-                      if res.margin.isBelowCost then rose else emerald
-                    ),
-                    statBox(state.i18n.t("adm-pri-sim-sheets"), res.sheetsUsedTotal.toString, ink)
-                  ),
-                  if res.margin.warnings.isEmpty then
-                    alertBanner(
-                      BadgeTone.Emerald,
-                      state.i18n.t("adm-pri-sim-warnings"),
-                      List(if lang == Language.Cs then "Zdravá marže — nad výrobními náklady i prahem."
-                      else "Healthy margin — above production cost and threshold.")
-                    )
-                  else
-                    alertBanner(
-                      if res.margin.isBelowCost then BadgeTone.Rose else BadgeTone.Amber,
-                      state.i18n.t("adm-pri-sim-warnings"),
-                      res.margin.warnings.map(_.toString)
-                    )
-                )
-          )
-        }
+                    if res.margin.warnings.isEmpty then
+                      alertBanner(
+                        BadgeTone.Emerald,
+                        span(child.text <-- state.i18n.t("adm-pri-sim-warnings")),
+                        List(if lang == Language.Cs then "Zdravá marže — nad výrobními náklady i prahem."
+                        else "Healthy margin — above production cost and threshold.")
+                      )
+                    else
+                      alertBanner(
+                        if res.margin.isBelowCost then BadgeTone.Rose else BadgeTone.Amber,
+                        span(child.text <-- state.i18n.t("adm-pri-sim-warnings")),
+                        res.margin.warnings.map(_.toString)
+                      )
+                  )
+            )
+          })
+        )
 
   private def renderPromos(
       state: BackofficeState,
       promos: List[PromoCode],
-      tableState: SignalRef[DataTable.State[DiscountCodeId]],
+      tableState: VarRef[DataTable.State[DiscountCodeId]],
       dialog: ConfirmDialog.Handle,
       actionMenu: ActionMenu.Handle,
       canManage: Boolean,
-      codeRef: SignalRef[String],
-      kindRef: SignalRef[String],
-      valRef: SignalRef[String],
-      maxRef: SignalRef[String],
-      expiresRef: SignalRef[String],
+      codeRef: VarRef[String],
+      kindRef: VarRef[String],
+      valRef: VarRef[String],
+      maxRef: VarRef[String],
+      expiresRef: VarRef[String],
       lang: Language
-  ): UI =
+  ): Node =
     val isCs = lang == Language.Cs
     val now  = Instant.now()
 
@@ -438,7 +485,7 @@ object PricingManagerView:
         id = "code",
         header = if isCs then "Kód" else "Code",
         sortKey = Some(_.code.value),
-        cell = p => span(p.code.value).style(Style.fontWeight(FontWeight.w800).color(ink))
+        cell = p => span(fontWeight := "800", color := ink, p.code.value)
       ),
       DataTable.Column[PromoCode](
         id = "benefit",
@@ -457,22 +504,23 @@ object PricingManagerView:
         header = if isCs then "Využití" else "Uses",
         numericSortKey = Some(p => BigDecimal(p.constraints.currentUses)),
         cell = p =>
-          span(s"${p.constraints.currentUses} / ${p.constraints.maxUses.map(_.toString).getOrElse("∞")}")
-            .style(smallText)
+          span(smallText, s"${p.constraints.currentUses} / ${p.constraints.maxUses.map(_.toString).getOrElse("∞")}")
       ),
       DataTable.Column[PromoCode](
         id = "createdAt",
         header = if isCs then "Vytvořeno" else "Created At",
         numericSortKey = Some(p => BigDecimal(p.createdAt.toEpochMilli)),
-        cell = p => span(formatInstant(p.createdAt)).style(smallText)
+        cell = p => span(smallText, formatInstant(p.createdAt))
       ),
       DataTable.Column[PromoCode](
         id = "expiresAt",
         header = if isCs then "Platnost do" else "Expires At",
         sortKey = Some(p => p.constraints.validUntil.map(formatInstant).getOrElse("9999")),
         cell = p =>
-          span(p.constraints.validUntil.map(formatInstant).getOrElse(if isCs then "Bez omezení" else "No expiry"))
-            .style(smallText)
+          span(
+            smallText,
+            p.constraints.validUntil.map(formatInstant).getOrElse(if isCs then "Bez omezení" else "No expiry")
+          )
       )
     )
 
@@ -522,62 +570,94 @@ object PricingManagerView:
         if canManage then
           Some(
             DataTable.CreateConfig(
-              buttonLabel = UI.fragment(span("+ "), state.i18n.t("adm-pri-promo-create")),
-              title = span(state.i18n.t("adm-pri-promo-create")),
+              buttonLabel = div(display.contents, span("+ "), child.text <-- state.i18n.t("adm-pri-promo-create")),
+              title = span(child.text <-- state.i18n.t("adm-pri-promo-create")),
               renderForm = onClose =>
-                div.style(stackMd)(
-                  div.cssClass("mp-field-row")(
-                    div.cssClass("mp-field")(
-                      label(if isCs then "Kód" else "Code").style(labelStyle),
-                      input.cssClass("mp-input").placeholder("SPRING20").value(codeRef).onInput(v => codeRef.set(v))
+                div(
+                  stackMd,
+                  div(
+                    cls := "mp-field-row",
+                    div(
+                      cls := "mp-field",
+                      label(labelStyle, if isCs then "Kód" else "Code"),
+                      input(
+                        cls         := "mp-input",
+                        placeholder := "SPRING20",
+                        value <-- codeRef.signal,
+                        onInput.mapToValue --> codeRef.writer,
+                        onInput.mapToValue.runWith(v => codeRef.set(v))
+                      )
                     ),
-                    div.cssClass("mp-field")(
-                      label(if isCs then "Typ slevy" else "Benefit").style(labelStyle),
-                      kindRef.render { k =>
-                        select
-                          .cssClass("mp-input")
-                          .value(k)
-                          .onChange(v => kindRef.set(v))(
-                            option
-                              .value("percent")
-                              .selected(k == "percent")(if isCs then "Procentuální sleva (%)"
-                              else "Percentage Off (%)"),
-                            option
-                              .value("fixed")
-                              .selected(k == "fixed")(if isCs then "Pevná částka (CZK)" else "Fixed Amount (CZK)"),
-                            option
-                              .value("freeDelivery")
-                              .selected(k == "freeDelivery")(if isCs then "Doprava zdarma" else "Free Delivery")
+                    div(
+                      cls := "mp-field",
+                      label(labelStyle, if isCs then "Typ slevy" else "Benefit"),
+                      child <-- kindRef.map({ k =>
+                        select(
+                          cls   := "mp-input",
+                          value := k,
+                          onChange.mapToValue.runWith(v => kindRef.set(v)),
+                          option(
+                            value    := "percent",
+                            selected := (k == "percent"),
+                            if isCs then "Procentuální sleva (%)"
+                            else "Percentage Off (%)"
+                          ),
+                          option(
+                            value    := "fixed",
+                            selected := (k == "fixed"),
+                            if isCs then "Pevná částka (CZK)" else "Fixed Amount (CZK)"
+                          ),
+                          option(
+                            value    := "freeDelivery",
+                            selected := (k == "freeDelivery"),
+                            if isCs then "Doprava zdarma" else "Free Delivery"
                           )
-                      }
+                        )
+                      })
                     )
                   ),
-                  div.cssClass("mp-field-row")(
-                    div.cssClass("mp-field")(
-                      label(if isCs then "Hodnota" else "Value").style(labelStyle),
-                      numberInput.cssClass("mp-input").value(valRef).onInput(v => valRef.set(v))
+                  div(
+                    cls := "mp-field-row",
+                    div(
+                      cls := "mp-field",
+                      label(labelStyle, if isCs then "Hodnota" else "Value"),
+                      input(
+                        typ := "number",
+                        cls := "mp-input",
+                        value <-- valRef.signal,
+                        onInput.mapToValue --> valRef.writer,
+                        onInput.mapToValue.runWith(v => valRef.set(v))
+                      )
                     ),
-                    div.cssClass("mp-field")(
-                      label(if isCs then "Max. použití" else "Max Uses").style(labelStyle),
-                      numberInput
-                        .cssClass("mp-input")
-                        .placeholder(if isCs then "Neomezeno" else "Unlimited")
-                        .value(maxRef)
-                        .onInput(v => maxRef.set(v))
+                    div(
+                      cls := "mp-field",
+                      label(labelStyle, if isCs then "Max. použití" else "Max Uses"),
+                      input(
+                        typ         := "number",
+                        cls         := "mp-input",
+                        placeholder := (if isCs then "Neomezeno" else "Unlimited"),
+                        value <-- maxRef.signal,
+                        onInput.mapToValue --> maxRef.writer,
+                        onInput.mapToValue.runWith(v => maxRef.set(v))
+                      )
                     ),
-                    div.cssClass("mp-field")(
-                      label(if isCs then "Platnost do (YYYY-MM-DD)" else "Expires (YYYY-MM-DD)").style(labelStyle),
-                      input
-                        .cssClass("mp-input")
-                        .placeholder("2026-12-31")
-                        .value(expiresRef)
-                        .onInput(v => expiresRef.set(v))
+                    div(
+                      cls := "mp-field",
+                      label(labelStyle, if isCs then "Platnost do (YYYY-MM-DD)" else "Expires (YYYY-MM-DD)"),
+                      input(
+                        cls         := "mp-input",
+                        placeholder := "2026-12-31",
+                        value <-- expiresRef.signal,
+                        onInput.mapToValue --> expiresRef.writer,
+                        onInput.mapToValue.runWith(v => expiresRef.set(v))
+                      )
                     )
                   ),
-                  div.style(rowSm)(
-                    button
-                      .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-                      .onClick {
+                  div(
+                    rowSm,
+                    button(
+                      cls := "mp-btn mp-btn-primary mp-btn-sm",
+                      onClick.run({
                         for
                           rawCode <- codeRef.get.map(_.trim.toUpperCase)
                           kind    <- kindRef.get
@@ -614,14 +694,17 @@ object PricingManagerView:
                                   ),
                                   isActive = true
                                 )
-                                state
-                                  .savePromoCode(promo)
-                                  .andThen(codeRef.set(""))
-                                  .andThen(expiresRef.set(""))
-                                  .andThen(onClose())
+                                ((state
+                                  .savePromoCode(promo) *> codeRef.set("")) *> expiresRef.set("")) *> onClose()
                         yield ()
-                      }(state.i18n.t("adm-pri-promo-create")),
-                    button.cssClass("mp-btn mp-btn-ghost mp-btn-sm").onClick(onClose())(state.i18n.t("adm-cat-cancel"))
+                      }),
+                      child.text <-- state.i18n.t("adm-pri-promo-create")
+                    ),
+                    button(
+                      cls := "mp-btn mp-btn-ghost mp-btn-sm",
+                      onClick.run(onClose()),
+                      child.text <-- state.i18n.t("adm-cat-cancel")
+                    )
                   )
                 )
             )
@@ -631,12 +714,13 @@ object PricingManagerView:
         val promoMenuItems = List(
           ActionMenu.Item(
             label =
-              if p.isActive then state.i18n.t("adm-pri-promo-deactivate") else state.i18n.t("adm-pri-promo-activate"),
+              if p.isActive then span(child.text <-- state.i18n.t("adm-pri-promo-deactivate"))
+              else span(child.text <-- state.i18n.t("adm-pri-promo-activate")),
             onClick = () => state.togglePromoActive(p.id, !p.isActive),
             tone = if p.isActive then ActionMenu.ItemTone.Amber else ActionMenu.ItemTone.Primary
           ),
           ActionMenu.Item(
-            label = state.i18n.t("adm-cat-delete"),
+            label = span(child.text <-- state.i18n.t("adm-cat-delete")),
             onClick = () =>
               dialog.open(
                 ConfirmDialog.Config(
@@ -654,44 +738,51 @@ object PricingManagerView:
           )
         )
 
-        div.style(stackMd)(
-          div.cssClass("mp-detail-head")(
-            div.cssClass("mp-detail-head-row")(
-              h3(p.code.value).style(Style.margin(0.px).fontSize(17.px).fontWeight(FontWeight.w800).color(ink)),
+        div(
+          stackMd,
+          div(
+            cls := "mp-detail-head",
+            div(
+              cls := "mp-detail-head-row",
+              h3(margin := "0", fontSize := "17px", fontWeight := "800", color := ink, p.code.value),
               if canManage then
                 actionMenu.render(
                   key = s"promo-${p.id.value}",
                   buttonLabel = span(if isCs then "Akce" else "Actions"),
                   items = promoMenuItems
                 )
-              else UI.empty
+              else emptyNode
             ),
-            div.cssClass("mp-detail-tags-row")(
+            div(
+              cls := "mp-detail-tags-row",
               badge(benefitLabel(p), BadgeTone.Brand),
               promoStatusBadge(p.lifecycleStatus(now), isCs),
               badge(p.id.value, BadgeTone.Neutral)
             )
           ),
-          div.style(stackXs)(
-            span(s"${if isCs then "Vytvořeno" else "Created"}: ${formatInstant(p.createdAt)}").style(smallText),
+          div(
+            stackXs,
+            span(smallText, s"${if isCs then "Vytvořeno" else "Created"}: ${formatInstant(p.createdAt)}"),
             span(
+              smallText,
               s"${if isCs then "Využití" else "Usage"}: ${p.constraints.currentUses} / ${p.constraints.maxUses.map(_.toString).getOrElse("∞")}"
-            ).style(smallText),
+            ),
             p.constraints.validFrom
-              .map(v => span(s"${if isCs then "Platnost od" else "Valid From"}: ${formatInstant(v)}").style(smallText))
-              .getOrElse(UI.empty),
+              .map(v => span(smallText, s"${if isCs then "Platnost od" else "Valid From"}: ${formatInstant(v)}"))
+              .getOrElse(emptyNode),
             p.constraints.validUntil
-              .map(v => span(s"${if isCs then "Platnost do" else "Valid Until"}: ${formatInstant(v)}").style(smallText))
-              .getOrElse(UI.empty)
+              .map(v => span(smallText, s"${if isCs then "Platnost do" else "Valid Until"}: ${formatInstant(v)}"))
+              .getOrElse(emptyNode)
           ),
-          div.style(rowWrap)(
-            p.constraints.minimumOrderNet.map(m => badge(s"Min net: ${m.value}", BadgeTone.Amber)).getOrElse(UI.empty),
+          div(
+            rowWrap,
+            p.constraints.minimumOrderNet.map(m => badge(s"Min net: ${m.value}", BadgeTone.Amber)).getOrElse(emptyNode),
             if p.constraints.allowedSegments.nonEmpty then
               badge(s"Segments: ${p.constraints.allowedSegments.mkString(", ")}", BadgeTone.Neutral)
-            else UI.empty,
+            else emptyNode,
             if p.constraints.allowedCategories.nonEmpty then
               badge(s"Categories: ${p.constraints.allowedCategories.map(_.value).mkString(", ")}", BadgeTone.Neutral)
-            else UI.empty
+            else emptyNode
           )
         )
       },
@@ -706,15 +797,15 @@ object PricingManagerView:
       customers: List[CustomerView],
       catalog: Option[ProductCatalog],
       focusCustOpt: Option[CustomerId],
-      tableState: SignalRef[DataTable.State[String]],
+      tableState: VarRef[DataTable.State[String]],
       dialog: ConfirmDialog.Handle,
       actionMenu: ActionMenu.Handle,
       canManage: Boolean,
       createSession: AgreementEditorView.Session,
       editSession: AgreementEditorView.Session,
-      editKeyRef: SignalRef[Option[String]],
+      editKeyRef: VarRef[Option[String]],
       lang: Language
-  ): UI =
+  ): Node =
     val isCs         = lang == Language.Cs
     val customerById = customers.map(c => c.id -> c).toMap
     val newDraft     = AgreementDraft(
@@ -755,14 +846,12 @@ object PricingManagerView:
         cell = a =>
           a.target match
             case AgreementTarget.TierDefault(t) =>
-              div.style(rowXs)(
-                tierBadge(t),
-                span(if isCs then "Výchozí pro hladinu" else "Tier Default").style(smallText)
-              )
+              div(rowXs, tierBadge(t), span(smallText, if isCs then "Výchozí pro hladinu" else "Tier Default"))
             case AgreementTarget.SpecificCustomer(cid) =>
-              div.style(rowXs)(
+              div(
+                rowXs,
                 badge(if isCs then "Zákazník" else "Customer", BadgeTone.Brand),
-                span(targetDisplay(a.target)).style(Style.fontWeight(FontWeight.w700).color(ink))
+                span(fontWeight := "700", color := ink, targetDisplay(a.target))
               )
       ),
       DataTable.Column[CustomerPriceAgreement](
@@ -778,7 +867,7 @@ object PricingManagerView:
         cell = a =>
           a.globalDiscount match
             case Some(d) => badge(s"${d.value}%", BadgeTone.Emerald)
-            case None    => span("—").style(smallText)
+            case None    => span(smallText, "—")
       ),
       DataTable.Column[CustomerPriceAgreement](
         id = "minOrder",
@@ -786,8 +875,8 @@ object PricingManagerView:
         numericSortKey = Some(a => a.minimumOrderOverride.map(_.value).getOrElse(BigDecimal(0))),
         cell = a =>
           a.minimumOrderOverride match
-            case Some(m) => span(formatMoney(m, a.currency, lang)).style(Style.fontWeight(FontWeight.w600).color(ink))
-            case None    => span("—").style(smallText)
+            case Some(m) => span(fontWeight := "600", color := ink, formatMoney(m, a.currency, lang))
+            case None    => span(smallText, "—")
       ),
       DataTable.Column[CustomerPriceAgreement](
         id = "scoped",
@@ -796,7 +885,7 @@ object PricingManagerView:
         alignRight = true,
         cell = a =>
           val total = scopedCount(a)
-          if total > 0 then badge(s"$total", BadgeTone.Brand) else span("0").style(smallText)
+          if total > 0 then badge(s"$total", BadgeTone.Brand) else span(smallText, "0")
       )
     )
 
@@ -826,28 +915,32 @@ object PricingManagerView:
       )
     )
 
-    div.style(stackMd)(
-      // Focus customer banner (when deep-linked from CustomerManagerView)
+    div(
+      stackMd, // Focus customer banner (when deep-linked from CustomerManagerView)
       focusCustOpt match {
         case Some(cid) =>
-          div.style(
-            rowBetween
-              .flexWrap(FlexWrap.wrap)
-              .padding(10.px, 14.px)
-              .rounded(12.px)
-              .bg(brandSoft)
-              .border(1.px, brandBorder)
-          )(
+          div(
+            rowBetween,
+            flexWrap        := "wrap",
+            padding         := "10px 14px",
+            borderRadius    := "12px",
+            backgroundColor := brandSoft,
+            border          := s"1px solid ${brandBorder}",
             span(
+              fontSize   := "13px",
+              fontWeight := "700",
+              color      := brandDark,
               if isCs then s"Filtrováno pro zákazníka: ${targetDisplay(AgreementTarget.SpecificCustomer(cid))}"
               else s"Filtered for customer: ${targetDisplay(AgreementTarget.SpecificCustomer(cid))}"
-            ).style(Style.fontSize(13.px).fontWeight(FontWeight.w700).color(brandDark)),
-            button
-              .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-              .onClick(state.pricingFocusCustomerId.set(None))(if isCs then "Zobrazit všechny smlouvy"
-              else "Show All Agreements")
+            ),
+            button(
+              cls := "mp-btn mp-btn-secondary mp-btn-sm",
+              onClick.run(state.pricingFocusCustomerId.set(None)),
+              if isCs then "Zobrazit všechny smlouvy"
+              else "Show All Agreements"
+            )
           )
-        case None => UI.empty
+        case None => emptyNode
       },
 
       // Agreements Universal DataTable (side-split detail & create-in-detail)
@@ -868,8 +961,8 @@ object PricingManagerView:
           if canManage then
             Some(
               DataTable.CreateConfig(
-                buttonLabel = UI.fragment(span("+ "), state.i18n.t("adm-pri-agr-create")),
-                title = span(state.i18n.t("adm-pri-agr-create")),
+                buttonLabel = div(display.contents, span("+ "), child.text <-- state.i18n.t("adm-pri-agr-create")),
+                title = span(child.text <-- state.i18n.t("adm-pri-agr-create")),
                 renderForm = onClose =>
                   AgreementEditorView.render(
                     state = state,
@@ -880,113 +973,119 @@ object PricingManagerView:
                     original = None,
                     defaultCustomerId = focusCustOpt.map(_.value),
                     lang = lang,
-                    onDone = () => createSession.load(newDraft).andThen(onClose())
+                    onDone = () => createSession.load(newDraft) *> onClose()
                   )
               )
             )
           else None,
         renderDetail = Some { a =>
           val key = agreementKey(a)
-          editKeyRef.render { ekOpt =>
-            val isEditing                           = ekOpt.contains(key) && canManage
-            val agrMenuItems: List[ActionMenu.Item] =
-              List(
-                if !isEditing then
+          div(
+            display.contents,
+            child <-- editKeyRef.map({ ekOpt =>
+              val isEditing                           = ekOpt.contains(key) && canManage
+              val agrMenuItems: List[ActionMenu.Item] =
+                List(
+                  if !isEditing then
+                    Some(
+                      ActionMenu.Item(
+                        label = span(child.text <-- state.i18n.t("adm-pri-agr-edit")),
+                        onClick = () => editSession.load(AgreementDraft.from(a)) *> editKeyRef.set(Some(key)),
+                        tone = ActionMenu.ItemTone.Primary
+                      )
+                    )
+                  else None,
                   Some(
                     ActionMenu.Item(
-                      label = state.i18n.t("adm-pri-agr-edit"),
-                      onClick = () => editSession.load(AgreementDraft.from(a)).andThen(editKeyRef.set(Some(key))),
-                      tone = ActionMenu.ItemTone.Primary
+                      label = span(child.text <-- state.i18n.t("adm-pri-agr-edit-json")),
+                      onClick = () =>
+                        ((editSession
+                          .load(AgreementDraft.from(a)) *> editSession.json.set(
+                          AgreementJson.encode(a)
+                        )) *> editSession.mode.set(AgreementEditorView.Mode.Json)) *> editKeyRef.set(Some(key))
+                    )
+                  ),
+                  Some(
+                    ActionMenu.Item(
+                      label = span(child.text <-- state.i18n.t("adm-cat-delete")),
+                      onClick = () =>
+                        dialog.open(
+                          ConfirmDialog.Config(
+                            title = if isCs then "Smazat cenovou smlouvu" else "Delete Price Agreement",
+                            message = if isCs then s"Smazat smlouvu pro ${targetDisplay(a.target)} (${a.currency})?"
+                            else s"Delete agreement for ${targetDisplay(a.target)} (${a.currency})?",
+                            confirmLabel = if isCs then "Smazat" else "Delete",
+                            cancelLabel = if isCs then "Zrušit" else "Cancel",
+                            tone = ConfirmDialog.DialogTone.Danger,
+                            onConfirm = _ => state.deleteAgreement(a.target, a.currency)
+                          )
+                        ),
+                      tone = ActionMenu.ItemTone.Danger,
+                      dividerBefore = true
                     )
                   )
-                else None,
-                Some(
-                  ActionMenu.Item(
-                    label = state.i18n.t("adm-pri-agr-edit-json"),
-                    onClick = () =>
-                      editSession
-                        .load(AgreementDraft.from(a))
-                        .andThen(editSession.json.set(AgreementJson.encode(a)))
-                        .andThen(editSession.mode.set(AgreementEditorView.Mode.Json))
-                        .andThen(editKeyRef.set(Some(key)))
-                  )
-                ),
-                Some(
-                  ActionMenu.Item(
-                    label = state.i18n.t("adm-cat-delete"),
-                    onClick = () =>
-                      dialog.open(
-                        ConfirmDialog.Config(
-                          title = if isCs then "Smazat cenovou smlouvu" else "Delete Price Agreement",
-                          message = if isCs then s"Smazat smlouvu pro ${targetDisplay(a.target)} (${a.currency})?"
-                          else s"Delete agreement for ${targetDisplay(a.target)} (${a.currency})?",
-                          confirmLabel = if isCs then "Smazat" else "Delete",
-                          cancelLabel = if isCs then "Zrušit" else "Cancel",
-                          tone = ConfirmDialog.DialogTone.Danger,
-                          onConfirm = _ => state.deleteAgreement(a.target, a.currency)
-                        )
-                      ),
-                    tone = ActionMenu.ItemTone.Danger,
-                    dividerBefore = true
-                  )
-                )
-              ).flatten
+                ).flatten
 
-            div.style(stackMd)(
-              div.cssClass("mp-detail-head")(
-                div.cssClass("mp-detail-head-row")(
-                  h3(targetDisplay(a.target))
-                    .style(Style.margin(0.px).fontSize(17.px).fontWeight(FontWeight.w800).color(ink)),
-                  if canManage then
-                    actionMenu.render(
-                      key = s"agr-$key",
-                      buttonLabel = span(if isCs then "Akce" else "Actions"),
-                      items = agrMenuItems
-                    )
-                  else UI.empty
+              div(
+                stackMd,
+                div(
+                  cls := "mp-detail-head",
+                  div(
+                    cls := "mp-detail-head-row",
+                    h3(margin := "0", fontSize := "17px", fontWeight := "800", color := ink, targetDisplay(a.target)),
+                    if canManage then
+                      actionMenu.render(
+                        key = s"agr-$key",
+                        buttonLabel = span(if isCs then "Akce" else "Actions"),
+                        items = agrMenuItems
+                      )
+                    else emptyNode
+                  ),
+                  div(
+                    cls := "mp-detail-tags-row",
+                    a.target match
+                      case AgreementTarget.TierDefault(t)      => tierBadge(t)
+                      case AgreementTarget.SpecificCustomer(_) =>
+                        badge(if isCs then "Zákazník" else "Customer", BadgeTone.Brand),
+                    badge(a.currency.toString, BadgeTone.Neutral),
+                    a.globalDiscount
+                      .map(d => badge(s"${if isCs then "Globální" else "Global"} −${d.value}%", BadgeTone.Emerald))
+                      .getOrElse(emptyNode),
+                    a.minimumOrderOverride
+                      .map(m => badge(s"Min: ${formatMoney(m, a.currency, lang)}", BadgeTone.Amber))
+                      .getOrElse(emptyNode)
+                  )
                 ),
-                div.cssClass("mp-detail-tags-row")(
-                  a.target match
-                    case AgreementTarget.TierDefault(t)      => tierBadge(t)
-                    case AgreementTarget.SpecificCustomer(_) =>
-                      badge(if isCs then "Zákazník" else "Customer", BadgeTone.Brand),
-                  badge(a.currency.toString, BadgeTone.Neutral),
-                  a.globalDiscount
-                    .map(d => badge(s"${if isCs then "Globální" else "Global"} −${d.value}%", BadgeTone.Emerald))
-                    .getOrElse(UI.empty),
-                  a.minimumOrderOverride
-                    .map(m => badge(s"Min: ${formatMoney(m, a.currency, lang)}", BadgeTone.Amber))
-                    .getOrElse(UI.empty)
-                )
-              ),
-              if isEditing then
-                AgreementEditorView.render(
-                  state = state,
-                  session = editSession,
-                  catalog = catalog,
-                  customers = customers,
-                  existing = agreements,
-                  original = Some(a),
-                  defaultCustomerId = None,
-                  lang = lang,
-                  onDone = () => editKeyRef.set(None)
-                )
-              else
-                div.style(stackSm)(
-                  span(state.i18n.t("adm-pri-agr-rules")).style(labelStyle),
-                  AgreementEditorView.renderSummary(a, catalog, lang),
-                  if canManage then
-                    div(
-                      button
-                        .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                        .onClick(editSession.load(AgreementDraft.from(a)).andThen(editKeyRef.set(Some(key))))(
-                          state.i18n.t("adm-pri-agr-edit")
+                if isEditing then
+                  AgreementEditorView.render(
+                    state = state,
+                    session = editSession,
+                    catalog = catalog,
+                    customers = customers,
+                    existing = agreements,
+                    original = Some(a),
+                    defaultCustomerId = None,
+                    lang = lang,
+                    onDone = () => editKeyRef.set(None)
+                  )
+                else
+                  div(
+                    stackSm,
+                    span(labelStyle, child.text <-- state.i18n.t("adm-pri-agr-rules")),
+                    AgreementEditorView.renderSummary(a, catalog, lang),
+                    if canManage then
+                      div(
+                        button(
+                          cls := "mp-btn mp-btn-secondary mp-btn-sm",
+                          onClick.run(editSession.load(AgreementDraft.from(a)) *> editKeyRef.set(Some(key))),
+                          child.text <-- state.i18n.t("adm-pri-agr-edit")
                         )
-                    )
-                  else UI.empty
-                )
-            )
-          }
+                      )
+                    else emptyNode
+                  )
+              )
+            })
+          )
         },
         emptyMessage =
           if isCs then "Žádné B2B smlouvy neodpovídají filtru." else "No B2B agreements match the current filter.",
@@ -997,10 +1096,10 @@ object PricingManagerView:
   private def renderPricelists(
       state: BackofficeState,
       pricelists: List[Pricelist],
-      tableState: SignalRef[DataTable.State[String]],
+      tableState: VarRef[DataTable.State[String]],
       canManage: Boolean,
       lang: Language
-  ): UI =
+  ): Node =
     val isCs                             = lang == Language.Cs
     val allRows: List[PricelistEntryRow] = pricelists.sortBy(_.currency.toString).flatMap { pl =>
       pl.entries.map(e => PricelistEntryRow(s"${pl.id.value}:${e.id.value}", pl.id, pl.currency, pl.version, e))
@@ -1012,8 +1111,9 @@ object PricingManagerView:
         header = if isCs then "Ceník" else "Pricelist",
         sortKey = Some(r => s"${r.pricelistId.value} ${r.currency}"),
         cell = r =>
-          div.style(rowXs)(
-            span(r.pricelistId.value).style(Style.fontWeight(FontWeight.w700).color(ink)),
+          div(
+            rowXs,
+            span(fontWeight := "700", color := ink, r.pricelistId.value),
             badge(r.currency.toString, BadgeTone.Brand)
           )
       ),
@@ -1021,13 +1121,13 @@ object PricingManagerView:
         id = "id",
         header = if isCs then "ID sazby" else "Rate ID",
         sortKey = Some(_.entry.id.value),
-        cell = r => span(r.entry.id.value).style(Style.fontWeight(FontWeight.w600).color(inkSecondary))
+        cell = r => span(fontWeight := "600", color := inkSecondary, r.entry.id.value)
       ),
       DataTable.Column[PricelistEntryRow](
         id = "target",
         header = if isCs then "Cíl" else "Target",
         sortKey = Some(_.entry.target.toString),
-        cell = r => span(r.entry.target.toString).style(Style.fontSize(12.px).color(ink))
+        cell = r => span(fontSize := "12px", color := ink, r.entry.target.toString)
       ),
       DataTable.Column[PricelistEntryRow](
         id = "phase",
@@ -1041,7 +1141,7 @@ object PricingManagerView:
         id = "rate",
         header = if isCs then "Model sazby" else "Rate Model",
         sortKey = Some(_.entry.rate.toString),
-        cell = r => span(r.entry.rate.toString).style(Style.fontSize(12.px).fontWeight(FontWeight.w700).color(ink))
+        cell = r => span(fontSize := "12px", fontWeight := "700", color := ink, r.entry.rate.toString)
       )
     )
 
@@ -1062,36 +1162,43 @@ object PricingManagerView:
       )
     )
 
-    div.style(stackMd)(
-      // Pricelist metadata header cards
-      div.style(rowWrap)(
+    div(
+      stackMd, // Pricelist metadata header cards
+      div(
+        rowWrap,
         pricelists.sortBy(_.currency.toString).map { pl =>
-          div
-            .cssClass("mp-card")
-            .style(Style.flexGrow(1.0).minWidth(280.px).gap(8.px))(
-              div.style(rowBetween.flexWrap(FlexWrap.wrap))(
-                div.style(rowXs)(
-                  span(s"${pl.id.value} (${pl.currency})").style(Style.fontWeight(FontWeight.w800).color(ink)),
-                  badge(s"v${pl.version.value}", BadgeTone.Brand)
-                ),
-                if canManage then
-                  button
-                    .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                    .onClick(state.savePricelist(pl.copy(version = bumpVersion(pl.version))))(
-                      if isCs then "Navýšit verzi" else "Bump Version"
-                    )
-                else UI.empty
+          div(
+            cls      := "mp-card",
+            flexGrow := 1.0,
+            minWidth := "280px",
+            gap      := "8px",
+            div(
+              rowBetween,
+              flexWrap := "wrap",
+              div(
+                rowXs,
+                span(fontWeight := "800", color := ink, s"${pl.id.value} (${pl.currency})"),
+                badge(s"v${pl.version.value}", BadgeTone.Brand)
               ),
-              div.style(rowWrap)(
-                badge(s"${pl.entries.size} ${if isCs then "sazeb" else "rates"}", BadgeTone.Neutral),
-                badge(s"VAT ${pl.taxPolicy.defaultRate.value}%", BadgeTone.Neutral),
-                badge(s"${pl.volumeCurves.size} ${if isCs then "obj. křivek" else "vol. curves"}", BadgeTone.Neutral),
-                pl.minimumOrderNet
-                  .map(m => badge(s"Min: ${formatMoney(m, pl.currency, lang)}", BadgeTone.Amber))
-                  .getOrElse(UI.empty)
-              )
+              if canManage then
+                button(
+                  cls := "mp-btn mp-btn-secondary mp-btn-sm",
+                  onClick.run(state.savePricelist(pl.copy(version = bumpVersion(pl.version)))),
+                  if isCs then "Navýšit verzi" else "Bump Version"
+                )
+              else emptyNode
+            ),
+            div(
+              rowWrap,
+              badge(s"${pl.entries.size} ${if isCs then "sazeb" else "rates"}", BadgeTone.Neutral),
+              badge(s"VAT ${pl.taxPolicy.defaultRate.value}%", BadgeTone.Neutral),
+              badge(s"${pl.volumeCurves.size} ${if isCs then "obj. křivek" else "vol. curves"}", BadgeTone.Neutral),
+              pl.minimumOrderNet
+                .map(m => badge(s"Min: ${formatMoney(m, pl.currency, lang)}", BadgeTone.Amber))
+                .getOrElse(emptyNode)
             )
-        }*
+          )
+        }
       ),
 
       // Full Pricelist Rate Entries DataTable
@@ -1112,12 +1219,16 @@ object PricingManagerView:
         filterGroups = filterGroups,
         detailTitle = Some(r => s"${r.pricelistId.value} · ${r.entry.id.value}"),
         renderDetail = Some { r =>
-          div.style(stackMd)(
-            div.cssClass("mp-detail-head")(
-              div.cssClass("mp-detail-head-row")(
-                h3(r.entry.id.value).style(Style.margin(0.px).fontSize(17.px).fontWeight(FontWeight.w800).color(ink))
+          div(
+            stackMd,
+            div(
+              cls := "mp-detail-head",
+              div(
+                cls := "mp-detail-head-row",
+                h3(margin := "0", fontSize := "17px", fontWeight := "800", color := ink, r.entry.id.value)
               ),
-              div.cssClass("mp-detail-tags-row")(
+              div(
+                cls := "mp-detail-tags-row",
                 badge(s"${r.pricelistId.value} v${r.version.value}", BadgeTone.Brand),
                 badge(r.currency.toString, BadgeTone.Neutral),
                 badge(
@@ -1126,11 +1237,16 @@ object PricingManagerView:
                 )
               )
             ),
-            div.style(stackXs)(
-              span(s"${if isCs then "Cíl" else "Target"}: ${r.entry.target}").style(Style.fontSize(13.px).color(ink)),
-              span(s"${if isCs then "Rozsah (Scope)" else "Scope"}: ${r.entry.scope}").style(smallText),
-              span(s"${if isCs then "Cenový model" else "Rate Model"}: ${r.entry.rate}")
-                .style(Style.fontSize(13.px).fontWeight(FontWeight.w700).color(brand))
+            div(
+              stackXs,
+              span(fontSize := "13px", color := ink, s"${if isCs then "Cíl" else "Target"}: ${r.entry.target}"),
+              span(smallText, s"${if isCs then "Rozsah (Scope)" else "Scope"}: ${r.entry.scope}"),
+              span(
+                fontSize   := "13px",
+                fontWeight := "700",
+                color      := brand,
+                s"${if isCs then "Cenový model" else "Rate Model"}: ${r.entry.rate}"
+              )
             )
           )
         },
@@ -1144,52 +1260,69 @@ object PricingManagerView:
       state: BackofficeState,
       sheets: List[ProductionCostSheet],
       canManage: Boolean,
-      overheadRef: SignalRef[String]
-  ): UI =
-    div.style(stackMd)(
+      overheadRef: VarRef[String]
+  ): Node =
+    div(
+      stackMd,
       sheets.sortBy(_.currency.toString).map { cs =>
-        div.cssClass("mp-card")(
-          div.style(rowBetween.flexWrap(FlexWrap.wrap))(
-            div.style(rowSm)(
-              h2(s"Production Cost Sheet (${cs.currency})").style(sectionTitle.margin(0.px)),
+        div(
+          cls := "mp-card",
+          div(
+            rowBetween,
+            flexWrap := "wrap",
+            div(
+              rowSm,
+              h2(sectionTitle, margin := "0", s"Production Cost Sheet (${cs.currency})"),
               badge(s"${cs.entries.size} cost rules", BadgeTone.Neutral),
               badge(s"Overhead ×${cs.overheadFactor}", BadgeTone.Brand)
             ),
             if canManage then
-              div.style(rowXs)(
-                input
-                  .cssClass("mp-input")
-                  .style(Style.width(100.px))
-                  .value(overheadRef)
-                  .onInput(v => overheadRef.set(v)),
-                button
-                  .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-                  .onClick {
+              div(
+                rowXs,
+                input(
+                  cls   := "mp-input",
+                  width := "100px",
+                  value <-- overheadRef.signal,
+                  onInput.mapToValue --> overheadRef.writer,
+                  onInput.mapToValue.runWith(v => overheadRef.set(v))
+                ),
+                button(
+                  cls := "mp-btn mp-btn-primary mp-btn-sm",
+                  onClick.run({
                     overheadRef.get.flatMap { s =>
                       val factor =
                         scala.util.Try(BigDecimal(s.trim)).getOrElse(cs.overheadFactor).max(BigDecimal("1.0"))
                       state.saveCostSheet(cs.copy(overheadFactor = factor))
                     }
-                  }(state.i18n.t("adm-pri-cost-save"))
+                  }),
+                  child.text <-- state.i18n.t("adm-pri-cost-save")
+                )
               )
-            else UI.empty
+            else emptyNode
           ),
-          div.style(stackXs)(
+          div(
+            stackXs,
             cs.entries.map { e =>
-              div.style(rowBetween.fontSize(12.px).padding(6.px, 10.px).rounded(8.px).bg(surfaceAlt))(
-                span(e.target.toString).style(Style.color(inkSecondary)),
-                span(e.rate.toString).style(Style.fontWeight(FontWeight.w600).color(ink))
+              div(
+                rowBetween,
+                fontSize        := "12px",
+                padding         := "6px 10px",
+                borderRadius    := "8px",
+                backgroundColor := surfaceAlt,
+                span(color      := inkSecondary, e.target.toString),
+                span(fontWeight := "600", color := ink, e.rate.toString)
               )
-            }*
+            }
           )
         )
-      }*
+      }
     )
 
-  private def statBox(lbl: UI, valueText: String, accent: Color): UI =
-    div.cssClass("mp-kpi-card")(
-      span(lbl).style(smallText.fontWeight(FontWeight.w600)),
-      span(valueText).style(Style.fontSize(20.px).fontWeight(FontWeight.w800).color(accent))
+  private def statBox(lbl: Node, valueText: String, accent: String): Node =
+    div(
+      cls := "mp-kpi-card",
+      span(smallText, fontWeight := "600", lbl),
+      span(fontSize              := "20px", fontWeight := "800", color := accent, valueText)
     )
 
   private def bumpVersion(v: Version): Version =

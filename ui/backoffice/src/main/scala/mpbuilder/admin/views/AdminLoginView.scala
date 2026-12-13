@@ -1,9 +1,9 @@
 package mpbuilder.admin.views
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
-import kyo.UI.*
-import kyo.Style.*
+import com.raquo.laminar.api.L.{*, given}
+import zio.*
+import mpbuilder.ui.kit.reactive.*
+
 import mpbuilder.admin.state.BackofficeState
 import mpbuilder.shared.Language
 import mpbuilder.ui.kit.components.Badges.*
@@ -51,138 +51,186 @@ object AdminLoginView:
 
   def render(
       state: BackofficeState,
-      onBackToStorefront: Option[() => Unit < Async] = None
-  ): UI < Sync =
-    for
-      emailRef    <- Signal.initRef("admin@printshop.cz")
-      passwordRef <- Signal.initRef("staff1234")
-      errorRef    <- Signal.initRef[Option[String]](None)
-    yield
-      def submitLogin: Unit < Async =
-        for
-          _   <- errorRef.set(None)
-          em  <- emailRef.get
-          pw  <- passwordRef.get
-          res <- state.login(em, pw)
-          _   <- res match
-            case Left(msg) => errorRef.set(Some(msg))
-            case Right(_)  => errorRef.set(None)
-        yield ()
+      onBackToStorefront: Option[() => UIO[Unit]] = None
+  ): Node = {
+    val emailRef               = VarRef("admin@printshop.cz")
+    val passwordRef            = VarRef("staff1234")
+    val errorRef               = VarRef[Option[String]](None)
+    def submitLogin: UIO[Unit] =
+      for
+        _   <- errorRef.set(None)
+        em  <- emailRef.get
+        pw  <- passwordRef.get
+        res <- state.login(em, pw)
+        _   <- res match
+          case Left(msg) => errorRef.set(Some(msg))
+          case Right(_)  => errorRef.set(None)
+      yield ()
 
-      div.cssClass("mp-admin-login-shell")(
-        // Top utility bar (Storefront link + EN/CS)
-        div.style(
-          Style.row
-            .width(500.px)
-            .maxWidth(100.pct)
-            .justify(Justification.spaceBetween)
-            .align(Alignment.center)
-            .margin(0.px, 0.px, 14.px, 0.px)
-        )(
-          onBackToStorefront match
-            case Some(goBack) =>
-              button
-                .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                .onClick(goBack())(Icons(Icon.ArrowLeft, 15), span(state.i18n.t("adm-back-to-storefront")))
-            case None => div(),
-          div.style(rowSm)(
-            Controls.languageSwitch(state.i18n, Languages.switchOptions, l => state.setLanguage(l)),
-            Controls.themeToggle(state.theme, state.i18n, outlined = true)
+    div(
+      cls := "mp-admin-login-shell", // Top utility bar (Storefront link + EN/CS)
+      div(
+        flexDirection.row,
+        width          := "500px",
+        maxWidth       := "100%",
+        justifyContent := "space-between",
+        alignItems     := "center",
+        margin         := "0 0 14px 0",
+        onBackToStorefront match
+          case Some(goBack) =>
+            button(
+              cls := "mp-btn mp-btn-secondary mp-btn-sm",
+              onClick.run(goBack()),
+              Icons(Icon.ArrowLeft, 15),
+              span(child.text <-- state.i18n.t("adm-back-to-storefront"))
+            )
+          case None => div(),
+        div(
+          rowSm,
+          Controls.languageSwitch(state.i18n, Languages.switchOptions, l => state.setLanguage(l)),
+          Controls.themeToggle(state.theme, state.i18n, outlined = true)
+        )
+      ),
+
+      div(
+        cls := "mp-admin-login-card", // Header
+        div(
+          flexDirection.row,
+          alignItems := "center",
+          gap        := "14px",
+          div(
+            cls          := "mp-logo-mark",
+            width        := "46px",
+            height       := "46px",
+            borderRadius := "14px",
+            Icons(Icon.Printer, 24)
+          ),
+          div(
+            flexDirection.column,
+            gap := "2px",
+            h1(
+              margin        := "0",
+              fontSize      := "21px",
+              fontWeight    := "800",
+              letterSpacing := "-0.3px",
+              color         := ink,
+              child.text <-- state.i18n.t("adm-login-title")
+            ),
+            span(smallText, child.text <-- state.i18n.t("brand-name"))
           )
         ),
 
-        div.cssClass("mp-admin-login-card")(
-          // Header
-          div.style(Style.row.align(Alignment.center).gap(14.px))(
-            div
-              .cssClass("mp-logo-mark")
-              .style(Style.width(46.px).height(46.px).rounded(14.px))(Icons(Icon.Printer, 24)),
-            div.style(Style.column.gap(2.px))(
-              h1(state.i18n.t("adm-login-title")).style(
-                Style.margin(0.px).fontSize(21.px).fontWeight(FontWeight.w800).letterSpacing((-0.3).px).color(ink)
-              ),
-              span(state.i18n.t("brand-name")).style(smallText)
-            )
-          ),
+        p(mutedText, margin := "0", child.text <-- state.i18n.t("adm-login-subtitle")),
 
-          p(state.i18n.t("adm-login-subtitle")).style(mutedText.margin(0.px)),
-
-          // Error Banner
-          errorRef.render {
-            case Some(err) =>
-              state.i18n.language.render { lang =>
+        // Error Banner
+        child <-- errorRef.map({
+          case Some(err) =>
+            div(
+              display.contents,
+              child <-- state.i18n.language.map({ lang =>
                 alertBanner(
                   BadgeTone.Rose,
                   span(if lang == Language.Cs then "Přihlášení se nezdařilo" else "Sign-in failed"),
                   List(err)
                 )
-              }: UI
-            case None => UI.empty: UI
-          },
+              })
+            ): Node
+          case None => emptyNode: Node
+        }),
 
-          // Credentials Form
-          div.style(stackSm)(
-            div.cssClass("mp-field")(
-              label(state.i18n.t("adm-login-email")).style(labelStyle),
-              emailInput
-                .cssClass("mp-input")
-                .value(emailRef)
-                .onInput(v => emailRef.set(v))
-            ),
-            div.cssClass("mp-field")(
-              label(state.i18n.t("adm-login-password")).style(labelStyle),
-              passwordInput
-                .cssClass("mp-input")
-                .value(passwordRef)
-                .onInput(v => passwordRef.set(v))
+        // Credentials Form
+        div(
+          stackSm,
+          div(
+            cls := "mp-field",
+            label(labelStyle, child.text <-- state.i18n.t("adm-login-email")),
+            input(
+              typ := "email",
+              cls := "mp-input",
+              value <-- emailRef.signal,
+              onInput.mapToValue --> emailRef.writer,
+              onInput.mapToValue.runWith(v => emailRef.set(v))
             )
           ),
-
-          state.busy.render { isBusy =>
-            button
-              .cssClass("mp-btn mp-btn-primary mp-btn-lg")
-              .disabled(isBusy)
-              .onClick(submitLogin)(
-                if isBusy then span(state.i18n.t("adm-login-signing-in"))
-                else UI.fragment(Icons(Icon.Lock, 16), span(state.i18n.t("adm-login-submit")))
-              )
-          },
-
-          hr.style(dividerStyle),
-
-          // Quick-fill Demo Staff
-          div.style(stackSm)(
-            div.style(Style.fontSize(13.px).fontWeight(FontWeight.w700).color(ink))(
-              state.i18n.t("adm-login-demo-title")
-            ),
-            div.style(smallText)(state.i18n.t("adm-login-demo-hint")),
-            div.style(stackSm)(
-              demoStaff.map { staff =>
-                button
-                  .cssClass("mp-option-card")
-                  .style(Style.flexBasis(Length.Auto).width(100.pct).padding(10.px, 12.px))
-                  .onClick(
-                    emailRef
-                      .set(staff.email)
-                      .andThen(passwordRef.set("staff1234"))
-                      .andThen(errorRef.set(None))
-                  )(
-                    div.style(Style.row.align(Alignment.start).gap(12.px).width(100.pct))(
-                      Controls.avatar(staff.label),
-                      div.style(Style.column.gap(3.px).flexGrow(1.0).minWidth(0.px))(
-                        div.style(rowBetween.width(100.pct).flexWrap(FlexWrap.wrap).gap(6.px))(
-                          span(staff.label).style(Style.fontWeight(FontWeight.w700).fontSize(13.px).color(ink)),
-                          div.style(Style.row.gap(4.px).flexWrap(FlexWrap.wrap))(
-                            staff.roles.map(r => badge(r, staff.tone))*
-                          )
-                        ),
-                        span(staff.email).style(smallText),
-                        span(state.i18n.t(staff.roleKey)).style(Style.fontSize(12.px).color(inkSecondary))
-                      )
-                    )
-                  )
-              }*
+          div(
+            cls := "mp-field",
+            label(labelStyle, child.text <-- state.i18n.t("adm-login-password")),
+            input(
+              typ := "password",
+              cls := "mp-input",
+              value <-- passwordRef.signal,
+              onInput.mapToValue --> passwordRef.writer,
+              onInput.mapToValue.runWith(v => passwordRef.set(v))
             )
+          )
+        ),
+
+        child <-- state.busy.map({ isBusy =>
+          button(
+            cls      := "mp-btn mp-btn-primary mp-btn-lg",
+            disabled := isBusy,
+            onClick.run(submitLogin),
+            if isBusy then span(child.text <-- state.i18n.t("adm-login-signing-in"))
+            else div(display.contents, Icons(Icon.Lock, 16), span(child.text <-- state.i18n.t("adm-login-submit")))
+          )
+        }),
+
+        hr(dividerStyle),
+
+        // Quick-fill Demo Staff
+        div(
+          stackSm,
+          div(
+            fontSize   := "13px",
+            fontWeight := "700",
+            color      := ink,
+            child.text <-- state.i18n.t("adm-login-demo-title")
+          ),
+          div(smallText, child.text <-- state.i18n.t("adm-login-demo-hint")),
+          div(
+            stackSm,
+            demoStaff.map { staff =>
+              button(
+                cls       := "mp-option-card",
+                flexBasis := "auto",
+                width     := "100%",
+                padding   := "10px 12px",
+                onClick.run(
+                  (emailRef
+                    .set(staff.email) *> passwordRef.set("staff1234")) *> errorRef.set(None)
+                ),
+                div(
+                  flexDirection.row,
+                  alignItems := "flex-start",
+                  gap        := "12px",
+                  width      := "100%",
+                  Controls.avatar(staff.label),
+                  div(
+                    flexDirection.column,
+                    gap      := "3px",
+                    flexGrow := 1.0,
+                    minWidth := "0",
+                    div(
+                      rowBetween,
+                      width    := "100%",
+                      flexWrap := "wrap",
+                      gap      := "6px",
+                      span(fontWeight := "700", fontSize := "13px", color := ink, staff.label),
+                      div(
+                        flexDirection.row,
+                        gap      := "4px",
+                        flexWrap := "wrap",
+                        staff.roles.map(r => badge(r, staff.tone))
+                      )
+                    ),
+                    span(smallText, staff.email),
+                    span(fontSize := "12px", color := inkSecondary, child.text <-- state.i18n.t(staff.roleKey))
+                  )
+                )
+              )
+            }
           )
         )
       )
+    )
+  }

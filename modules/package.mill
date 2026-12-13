@@ -17,9 +17,19 @@ import build.*
 
 object `package` extends Module {
 
-  /** Test support shared by every backend spec: `ZSpec` (ZIO Test with a nested-block layout). JVM only. */
-  object testkit extends BackendJvmModule {
-    def mvnDeps = backendCoreDeps ++ backendTestDeps.take(1)
+  /** Test support shared by every spec: `ZSpec` (ZIO Test with a nested-block layout), `ManualClock`. JVM (backend
+    * specs) and Scala.js (the Laminar UI specs, run under jsdom).
+    */
+  object testkit extends Module {
+    private def dir = moduleDir
+    object jvm extends BackendJvmModule {
+      def baseDir = dir
+      def mvnDeps = backendCoreDeps ++ backendTestDeps.take(1)
+    }
+    object js extends BackendJsModule {
+      def baseDir = dir
+      def mvnDeps = backendCoreDeps ++ backendJsExtraDeps ++ backendTestDeps.take(1)
+    }
   }
 
   /** Top kernel: pure primitives, cross-context IDs, measurements, Money, EventBus. */

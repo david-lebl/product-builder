@@ -1,14 +1,13 @@
 package mpbuilder.httpclient
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
+import zio.*
 
 /** Sends one request with a binary body and reports how many of its bytes went out — the byte-level progress of a
   * file upload. Platform-specific (DOM-free signature): `XMLHttpRequest` in the browser (`xhr.upload.onprogress`;
-  * interrupting the calling fiber aborts the request), kyo-http's client on the JVM (progress reported once, when
+  * interrupting the calling fiber aborts the request), zio-http's client on the JVM (progress reported once, when
   * the body is out).
   *
-  * Not counted in `HttpClients.activity`: uploads show their own progress.
+  * Not counted by the page's network activity: uploads show their own progress.
   */
 trait BinaryUpload:
   /** `method url` with `headers` and `body`; `onProgress(sent)` is called as the body goes out. Any HTTP status is
@@ -18,9 +17,9 @@ trait BinaryUpload:
       method: String,
       url: String,
       headers: Seq[(String, String)],
-      body: Span[Byte],
-      onProgress: Long => Unit < Sync
-  )(using Frame): HttpTransport.Response < (Async & Abort[BinaryUpload.NetworkFailure])
+      body: Chunk[Byte],
+      onProgress: Long => UIO[Unit]
+  ): IO[BinaryUpload.NetworkFailure, HttpTransport.Response]
 
 object BinaryUpload:
   /** The exchange did not complete: no response was received (worth retrying). */
