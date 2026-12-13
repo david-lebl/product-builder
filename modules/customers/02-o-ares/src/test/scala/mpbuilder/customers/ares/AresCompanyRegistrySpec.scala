@@ -1,11 +1,14 @@
 package mpbuilder.customers.ares
 
-import kyo.*
-import kyo.test.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
+import mpbuilder.testkit.*
 import mpbuilder.customers.*
 import mpbuilder.shared.*
 
-class AresCompanyRegistrySpec extends Test[Any]:
+class AresCompanyRegistrySpec extends CESpec:
 
   // Trimmed real ARES answer (GET /ekonomicke-subjekty/27074358), unknown fields kept on purpose.
   private val assecoJson =
@@ -22,15 +25,17 @@ class AresCompanyRegistrySpec extends Test[Any]:
       |"sidlo":{"kodStatu":"CZ","nazevObce":"Dolní Lhota","nazevCastiObce":"Horní Lhota","cisloDomovni":12,"psc":7901}}""".stripMargin
 
   private def fakeHttp(answers: Map[String, AresHttp.Response]): AresHttp = new AresHttp:
-    def get(url: String)(using Frame): AresHttp.Response < Async =
-      answers.collectFirst { case (suffix, r) if url.endsWith(suffix) => r }.getOrElse(AresHttp.Response(404, "{}"))
+    def get(url: String): IO[AresHttp.Response] =
+      IO.pure(
+        answers.collectFirst { case (suffix, r) if url.endsWith(suffix) => r }.getOrElse(AresHttp.Response(404, "{}"))
+      )
 
   private val failingHttp: AresHttp = new AresHttp:
-    def get(url: String)(using Frame): AresHttp.Response < Async =
-      Abort.panic(new RuntimeException("connection refused"))
+    def get(url: String): IO[AresHttp.Response] =
+      IO.raiseError(new RuntimeException("connection refused"))
 
-  private def lookup(registry: CompanyRegistry, input: String): Result[CompanyLookupError, RegisteredCompany] < Async =
-    Abort.run[CompanyLookupError](CompanyRegistry.lookupQuery(registry, input))
+  private def lookup(registry: CompanyRegistry, input: String): IO[Either[CompanyLookupError, RegisteredCompany]] =
+    (CompanyRegistry.lookupQuery(registry, input)).value
 
   "AresMapping" - {
     "maps a Prague company with house / orientation numbers and VAT id" in {
@@ -72,7 +77,7 @@ class AresCompanyRegistrySpec extends Test[Any]:
         byIco <- lookup(registry, " 270 74 358 ")
         byDic <- lookup(registry, "cz27074358")
       yield
-        assert(byIco.toEither.map(_.legalName.value) == Right("Asseco Central Europe, a.s."))
+        assert(byIco.map(_.legalName.value) == Right("Asseco Central Europe, a.s."))
         assert(byDic == byIco)
     }
 
@@ -85,22 +90,22 @@ class AresCompanyRegistrySpec extends Test[Any]:
         outage   <- lookup(registry, "12345601")
         down     <- lookup(AresCompanyRegistry(failingHttp), "27074358")
       yield
-        assert(missing == Result.fail(CompanyLookupError.NotFound("87654326")))
-        assert(badSum.failure.exists(_.isInstanceOf[CompanyLookupError.InvalidIdentifier]))
-        assert(tooShort.failure.exists(_.isInstanceOf[CompanyLookupError.InvalidIdentifier]))
-        assert(person == Result.fail(CompanyLookupError.NotResolvable("CZ8001011234")))
-        assert(outage.failure.exists(_.isInstanceOf[CompanyLookupError.RegistryUnavailable]))
-        assert(down.failure.exists(_.isInstanceOf[CompanyLookupError.RegistryUnavailable]))
+        assert(missing == Left(CompanyLookupError.NotFound("87654326")))
+        assert(badSum.left.exists(_.isInstanceOf[CompanyLookupError.InvalidIdentifier]))
+        assert(tooShort.left.exists(_.isInstanceOf[CompanyLookupError.InvalidIdentifier]))
+        assert(person == Left(CompanyLookupError.NotResolvable("CZ8001011234")))
+        assert(outage.left.exists(_.isInstanceOf[CompanyLookupError.RegistryUnavailable]))
+        assert(down.left.exists(_.isInstanceOf[CompanyLookupError.RegistryUnavailable]))
     }
   }
 
   "CompanyRegistry combinators" - {
     "cached answers repeat lookups without calling the registry again (outages are not cached)" in {
       for
-        calls <- AtomicInt.init(0)
+        calls <- IO.ref[Int](0)
         counting = new CompanyRegistry:
-          def lookup(ico: Ico): RegisteredCompany < (Async & Abort[CompanyLookupError]) =
-            calls.incrementAndGet.map(_ => Abort.fail(CompanyLookupError.NotFound(ico.value)))
+          def lookup(ico: Ico): EitherT[IO, CompanyLookupError, RegisteredCompany] =
+            calls.updateAndGet(_ + 1).liftE.flatMap(_ => Effects.fail(CompanyLookupError.NotFound(ico.value)))
         cached <- CompanyRegistry.cached(counting)
         _      <- lookup(cached, "87654326")
         _      <- lookup(cached, "87654326")
@@ -115,8 +120,8 @@ class AresCompanyRegistrySpec extends Test[Any]:
         found  <- lookup(registry, "11009900")
         outage <- lookup(registry, "87654326")
       yield
-        assert(found.isSuccess)
-        assert(outage.failure.exists(_.isInstanceOf[CompanyLookupError.RegistryUnavailable]))
+        assert(found.isRight)
+        assert(outage.left.exists(_.isInstanceOf[CompanyLookupError.RegistryUnavailable]))
     }
   }
 

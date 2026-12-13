@@ -1,17 +1,20 @@
 package mpbuilder.shared
 
-import kyo.*
-import kyo.test.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
+import mpbuilder.testkit.*
 
-class BlobStorageSpec extends Test[Any]:
+class BlobStorageSpec extends CESpec:
 
   private def utf8(s: String): Array[Byte] = s.getBytes("UTF-8")
   private def key(raw: String): BlobKey    = BlobKey.unsafe(raw)
 
-  /** `bytes` split into spans of `size` bytes, emitted `perChunk` spans at a time. */
+  /** `bytes` in chunks of `size` bytes (`perChunk` is kept for the Kyo original's layout: fs2 chunks are flat). */
   private def chunked(bytes: Array[Byte], size: Int, perChunk: Int = 1): ByteStream =
-    val spans = bytes.grouped(size).map(Span.from(_)).toSeq
-    Stream.init(spans, chunkSize = perChunk)
+    val _ = perChunk
+    fs2.Stream.emits(bytes.grouped(size).toSeq).flatMap(a => fs2.Stream.chunk(fs2.Chunk.array(a)))
 
   private val pdf: Array[Byte] = utf8("%PDF-1.7\n" + "x" * 10_000)
   private val pdfOnly          = ContentRules(Set(FileFormat.Pdf, FileFormat.Svg), maxSize = 64.kib)
@@ -57,16 +60,16 @@ class BlobStorageSpec extends Test[Any]:
     "in-memory adapter: put, stat, open, copy, move (retyping) and idempotent delete" in {
       for
         store  <- BlobStorage.inMemory
-        info   <- store.put(key("staging/u1"), MediaType.OctetStream, chunked(pdf, 100))
-        stat   <- store.stat(key("staging/u1"))
-        back   <- store.open(key("staging/u1")).map(_.get).map(c => BlobStorage.collect(c.body))
-        copied <- store.copy(key("staging/u1"), key("copy/u1"))
-        moved  <- store.move(key("staging/u1"), key("final/u1.pdf"), FileFormat.Pdf.mediaType)
-        gone   <- store.stat(key("staging/u1"))
+        info   <- store.put(key("staging/u1"), MediaType.OctetStream, chunked(pdf, 100)).ok
+        stat   <- store.stat(key("staging/u1")).ok
+        back   <- store.open(key("staging/u1")).map(_.get).flatMap(c => BlobStorage.collect(c.body)).ok
+        copied <- store.copy(key("staging/u1"), key("copy/u1")).ok
+        moved  <- store.move(key("staging/u1"), key("final/u1.pdf"), FileFormat.Pdf.mediaType).ok
+        gone   <- store.stat(key("staging/u1")).ok
         miss   <- store.move(key("staging/u1"), key("x"), MediaType.OctetStream).either
-        _      <- store.delete(key("final/u1.pdf"))
-        _      <- store.delete(key("final/u1.pdf"))
-        after  <- store.stat(key("final/u1.pdf"))
+        _      <- store.delete(key("final/u1.pdf")).ok
+        _      <- store.delete(key("final/u1.pdf")).ok
+        after  <- store.stat(key("final/u1.pdf")).ok
       yield
         assert(info == BlobInfo(key("staging/u1"), MediaType.OctetStream, ByteSize.fromBytes(pdf.length.toLong)))
         assert(stat.contains(info))
@@ -81,12 +84,14 @@ class BlobStorageSpec extends Test[Any]:
     "ingest verifies format, size and checksum while streaming into the sink" in {
       for
         store  <- BlobStorage.inMemory
-        result <- ContentIngest.verify(
-          chunked(pdf, 7, perChunk = 3),
-          pdfOnly.copy(declaredSize = Some(ByteSize.fromBytes(pdf.length.toLong)))
-        ) { body =>
-          store.put(key("u/a"), MediaType.OctetStream, body)
-        }
+        result <- ContentIngest
+          .verify(
+            chunked(pdf, 7, perChunk = 3),
+            pdfOnly.copy(declaredSize = Some(ByteSize.fromBytes(pdf.length.toLong)))
+          ) { body =>
+            store.put(key("u/a"), MediaType.OctetStream, body)
+          }
+          .ok
         (info, content) = result
       yield
         assert(content == VerifiedContent(FileFormat.Pdf, ByteSize.fromBytes(pdf.length.toLong), Sha256.digest(pdf)))
@@ -96,8 +101,8 @@ class BlobStorageSpec extends Test[Any]:
     "ingest detects small files at the end of the stream and rejects empty ones" in {
       val tinyPng = Array(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a).map(_.toByte) ++ Array.fill[Byte](8)(0)
       for
-        png   <- ContentIngest.inspect(chunked(tinyPng, 3), ContentRules(Set(FileFormat.Png), 1.kib))
-        empty <- ContentIngest.inspect(Stream.empty[Span[Byte]], ContentRules(Set(FileFormat.Png), 1.kib)).either
+        png   <- ContentIngest.inspect(chunked(tinyPng, 3), ContentRules(Set(FileFormat.Png), 1.kib)).ok
+        empty <- ContentIngest.inspect(fs2.Stream.empty, ContentRules(Set(FileFormat.Png), 1.kib)).either
       yield
         assert(png.format == FileFormat.Png)
         assert(empty == Left(BlobError.Rejected(ContentRejection.Empty)))
@@ -113,7 +118,7 @@ class BlobStorageSpec extends Test[Any]:
           res   <- ContentIngest
             .verify(chunked(bytes, 512), rules)(body => store.put(key(k), MediaType.OctetStream, body))
             .either
-          left <- store.stat(key(k))
+          left <- store.stat(key(k)).ok
         yield (res.map(_._2), left)
       for
         wrong    <- attempt(html, pdfOnly, "u/html")
@@ -163,7 +168,7 @@ class BlobStorageSpec extends Test[Any]:
               ContentIngest.exactly(chunked(bytes, 512), ByteSize.fromBytes(size.toLong))
             )
             .either
-          left <- store.stat(key(k))
+          left <- store.stat(key(k)).ok
         yield (res.map(_.size), left.map(_.size))
       for
         exact <- attempt(3000, "p/exact")

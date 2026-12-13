@@ -1,10 +1,11 @@
 package mpbuilder.platform
 package db
 
-import kyo.*
+import cats.effect.IO
+import doobie.implicits.*
 import mpbuilder.shared.IdSequence
 
 /** `IdSequence` backed by the `platform.id_sequence` PostgreSQL sequence (restart-safe IDs). */
 final class PostgresIdSequence(db: Database) extends IdSequence:
-  override def next(using Frame): Long < Async =
-    db.run(sql"SELECT nextval('platform.id_sequence')".as[Long].run.map(_.head))
+  override def next: IO[Long] =
+    db.run(sql"SELECT nextval('platform.id_sequence')".query[Long].unique)

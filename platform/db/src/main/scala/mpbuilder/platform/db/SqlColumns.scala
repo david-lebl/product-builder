@@ -1,10 +1,15 @@
 package mpbuilder.platform
 package db
 
-import kyo.*
+import doobie.*
+import doobie.postgres.implicits.*
+import io.circe.{Decoder, Encoder}
+import io.circe.parser.decode
+import io.circe.syntax.*
 import mpbuilder.shared.*
+import org.postgresql.util.PGobject
 
-/** Single-column kyo-sql codecs for domain value types, so row case classes can use them as fields.
+/** Single-column Doobie `Meta`s for domain value types, so row case classes can use them as fields.
   *
   * Reads go through the same validating smart constructors as the JSON codecs: a value that violates
   * a domain invariant can only come from a corrupt row, so it fails loudly (a defect) rather than
@@ -19,65 +24,74 @@ object SqlColumns:
   def decoded[A](typeName: String, v: Validation[String, A]): A =
     v.fold(errs => corrupt(typeName, "", errs.toList), identity)
 
-  private def via[R, A](base: SqlSchema.Column[R], read: SqlCodec.Reader => R, typeName: String)(
-      decode: R => Validation[String, A]
-  )(encode: A => R): SqlSchema.Column[A] =
-    SqlSchema.of[A](
-      (a, w) => base.write(encode(a), w),
-      r =>
-        val raw = read(r)
-        decode(raw).fold(errs => corrupt(typeName, raw, errs.toList), identity)
-    )
+  private def via[R, A](base: Meta[R], typeName: String)(decode: R => Validation[String, A])(encode: A => R): Meta[A] =
+    base.imap(raw => decode(raw).fold(errs => corrupt(typeName, raw, errs.toList), identity))(encode)
 
   /** A `TEXT` column decoded through a validating constructor. */
-  def text[A](typeName: String)(decode: String => Validation[String, A])(encode: A => String): SqlSchema.Column[A] =
-    via(SqlSchema.string, _.string(), typeName)(decode)(encode)
+  def text[A](typeName: String)(decode: String => Validation[String, A])(encode: A => String): Meta[A] =
+    via(Meta[String], typeName)(decode)(encode)
 
   /** A `NUMERIC` column decoded through a validating constructor. */
-  def numeric[A](typeName: String)(decode: BigDecimal => Validation[String, A])(
-      encode: A => BigDecimal
-  ): SqlSchema.Column[A] =
-    via(SqlSchema.bigDecimal, _.bigDecimal(), typeName)(decode)(encode)
+  def numeric[A](typeName: String)(decode: BigDecimal => Validation[String, A])(encode: A => BigDecimal): Meta[A] =
+    via(Meta[BigDecimal], typeName)(decode)(encode)
 
   /** An `INT` column decoded through a validating constructor. */
-  def int[A](typeName: String)(decode: Int => Validation[String, A])(encode: A => Int): SqlSchema.Column[A] =
-    via(SqlSchema.int, _.int(), typeName)(decode)(encode)
+  def int[A](typeName: String)(decode: Int => Validation[String, A])(encode: A => Int): Meta[A] =
+    via(Meta[Int], typeName)(decode)(encode)
 
   /** A singleton-case Scala 3 enum stored as its case name (`TEXT`). */
-  def enumName[E <: scala.reflect.Enum](typeName: String, values: Array[E]): SqlSchema.Column[E] =
+  def enumName[E <: scala.reflect.Enum](typeName: String, values: Array[E]): Meta[E] =
     val byName = values.map(v => v.toString -> v).toMap
     text(typeName)(raw => Validation.fromOptionWith(s"unknown $typeName '$raw'")(byName.get(raw)))(_.toString)
 
-/** Column codecs for the `modules/shared` kernel types: `import mpbuilder.platform.db.SharedColumns.given`. */
+  /** A `JSONB` column holding `A` as JSON (circe codecs from `modules/json`); a document that no longer decodes is
+    * a defect.
+    */
+  def json[A](typeName: String)(using enc: Encoder[A], dec: Decoder[A]): Meta[A] =
+    Meta.Advanced
+      .other[PGobject]("jsonb")
+      .imap[A] { pg =>
+        decode[A](pg.getValue)(using dec)
+          .fold(e => corrupt(typeName, pg.getValue.take(200), List(e.getMessage)), identity)
+      } { a =>
+        val pg = new PGobject()
+        pg.setType("jsonb")
+        pg.setValue(a.asJson(using enc).noSpaces)
+        pg
+      }
+
+  /** A `TEXT[]` column. */
+  val textList: Meta[List[String]] = doobie.postgres.implicits.unliftedStringArrayType.imap(_.toList)(_.toArray)
+
+/** Column `Meta`s for the `modules/shared` kernel types: `import mpbuilder.platform.db.SharedColumns.given`. */
 object SharedColumns:
   import SqlColumns.*
 
-  given SqlSchema.Column[CustomerId]       = text("CustomerId")(CustomerId(_))(_.value)
-  given SqlSchema.Column[OrderId]          = text("OrderId")(OrderId(_))(_.value)
-  given SqlSchema.Column[ArtworkId]        = text("ArtworkId")(ArtworkId(_))(_.value)
-  given SqlSchema.Column[DesignId]         = text("DesignId")(DesignId(_))(_.value)
-  given SqlSchema.Column[DesignSnapshotId] = text("DesignSnapshotId")(DesignSnapshotId(_))(_.value)
-  given SqlSchema.Column[EmployeeId]       = text("EmployeeId")(EmployeeId(_))(_.value)
-  given SqlSchema.Column[ComponentKey]     = text("ComponentKey")(ComponentKey(_))(_.value)
-  given SqlSchema.Column[QuoteId]          = text("QuoteId")(QuoteId(_))(_.value)
-  given SqlSchema.Column[PricelistId]      = text("PricelistId")(PricelistId(_))(_.value)
-  given SqlSchema.Column[DiscountCodeId]   = text("DiscountCodeId")(DiscountCodeId(_))(_.value)
+  given Meta[CustomerId]       = text("CustomerId")(CustomerId(_))(_.value)
+  given Meta[OrderId]          = text("OrderId")(OrderId(_))(_.value)
+  given Meta[ArtworkId]        = text("ArtworkId")(ArtworkId(_))(_.value)
+  given Meta[DesignId]         = text("DesignId")(DesignId(_))(_.value)
+  given Meta[DesignSnapshotId] = text("DesignSnapshotId")(DesignSnapshotId(_))(_.value)
+  given Meta[EmployeeId]       = text("EmployeeId")(EmployeeId(_))(_.value)
+  given Meta[ComponentKey]     = text("ComponentKey")(ComponentKey(_))(_.value)
+  given Meta[QuoteId]          = text("QuoteId")(QuoteId(_))(_.value)
+  given Meta[PricelistId]      = text("PricelistId")(PricelistId(_))(_.value)
+  given Meta[DiscountCodeId]   = text("DiscountCodeId")(DiscountCodeId(_))(_.value)
 
-  given SqlSchema.Column[NonEmptyString] = text("NonEmptyString")(NonEmptyString(_))(_.value)
-  given SqlSchema.Column[EmailAddress]   = text("EmailAddress")(EmailAddress(_))(_.value)
-  given SqlSchema.Column[Version]        = text("Version")(Version(_))(_.value)
+  given Meta[NonEmptyString] = text("NonEmptyString")(NonEmptyString(_))(_.value)
+  given Meta[EmailAddress]   = text("EmailAddress")(EmailAddress(_))(_.value)
+  given Meta[Version]        = text("Version")(Version(_))(_.value)
 
-  given SqlSchema.Column[Money] =
-    SqlSchema.of[Money]((m, w) => SqlSchema.bigDecimal.write(m.value, w), r => Money(r.bigDecimal()))
-  given SqlSchema.Column[TaxRate]       = numeric("TaxRate")(TaxRate(_))(_.value)
-  given SqlSchema.Column[Percentage]    = numeric("Percentage")(Percentage(_))(_.value)
-  given SqlSchema.Column[PositiveMm]    = numeric("PositiveMm")(PositiveMm(_))(_.value)
-  given SqlSchema.Column[NonNegativeMm] = numeric("NonNegativeMm")(NonNegativeMm(_))(_.value)
-  given SqlSchema.Column[Quantity]      = int("Quantity")(Quantity(_))(_.value)
-  given SqlSchema.Column[VersionCount]  = int("VersionCount")(VersionCount(_))(_.value)
+  given Meta[Money]         = Meta[BigDecimal].imap(Money(_))(_.value)
+  given Meta[TaxRate]       = numeric("TaxRate")(TaxRate(_))(_.value)
+  given Meta[Percentage]    = numeric("Percentage")(Percentage(_))(_.value)
+  given Meta[PositiveMm]    = numeric("PositiveMm")(PositiveMm(_))(_.value)
+  given Meta[NonNegativeMm] = numeric("NonNegativeMm")(NonNegativeMm(_))(_.value)
+  given Meta[Quantity]      = int("Quantity")(Quantity(_))(_.value)
+  given Meta[VersionCount]  = int("VersionCount")(VersionCount(_))(_.value)
 
-  given SqlSchema.Column[Currency]           = enumName("Currency", Currency.values)
-  given SqlSchema.Column[ManufacturingSpeed] = enumName("ManufacturingSpeed", ManufacturingSpeed.values)
-  given SqlSchema.Column[CustomerTier]       = enumName("CustomerTier", CustomerTier.values)
-  given SqlSchema.Column[CustomerSegment]    = enumName("CustomerSegment", CustomerSegment.values)
-  given SqlSchema.Column[Language]           = enumName("Language", Language.values)
+  given Meta[Currency]           = enumName("Currency", Currency.values)
+  given Meta[ManufacturingSpeed] = enumName("ManufacturingSpeed", ManufacturingSpeed.values)
+  given Meta[CustomerTier]       = enumName("CustomerTier", CustomerTier.values)
+  given Meta[CustomerSegment]    = enumName("CustomerSegment", CustomerSegment.values)
+  given Meta[Language]           = enumName("Language", Language.values)

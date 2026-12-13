@@ -9,21 +9,24 @@ import mpbuilder.ordering.*
 import mpbuilder.ordering.demo.SampleDeliveryCatalog
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
-import kyo.*
-import kyo.test.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
+import mpbuilder.testkit.*
 
 /** Customer notifications end to end: storefront checkout and backoffice actions → domain events → outbox → sender. */
-class CustomerNotificationsSpec extends Test[Any]:
+class CustomerNotificationsSpec extends CESpec:
 
-  private final class RecordingSender(ref: AtomicRef[Chunk[OutboundNotification]]) extends NotificationSender:
-    override def send(n: OutboundNotification): Unit < (Async & Abort[DeliveryError]) = ref.update(_.append(n))
+  private final class RecordingSender(ref: Ref[IO, Vector[OutboundNotification]]) extends NotificationSender:
+    override def send(n: OutboundNotification): EitherT[IO, DeliveryError, Unit] = ref.update(_.appended(n)).liftE
 
   private def emailOf(n: OutboundNotification): RenderedMessage.Email = n.message match
     case e: RenderedMessage.Email => e
     case other                    => throw AssertionError(s"Expected RenderedMessage.Email, got $other")
 
-  private def runtime: (ShowcaseRuntime, AtomicRef[Chunk[OutboundNotification]]) < Async =
-    AtomicRef.init(Chunk.empty[OutboundNotification]).map { sent =>
+  private def runtime: IO[(ShowcaseRuntime, Ref[IO, Vector[OutboundNotification]])] =
+    IO.ref(Vector.empty[OutboundNotification]).flatMap { sent =>
       SampleShowcaseRuntime
         .make(
           notificationRenderer = new EmailNotificationRenderer(
@@ -44,7 +47,7 @@ class CustomerNotificationsSpec extends Test[Any]:
         (rt, sent) <- runtime
         sf = rt.storefront
         bo = rt.backoffice
-        admin <- bo.loginStaff(SampleIdentity.adminEmployeePrincipal.email, staffPass).map(_.session.token)
+        admin <- bo.loginStaff(SampleIdentity.adminEmployeePrincipal.email, staffPass).map(_.session.token).ok
         cat   <- sf.getCatalog
         bcCat = cat.categories(SampleCatalog.businessCardsId)
         item  = QuickOrderItem(
@@ -56,31 +59,33 @@ class CustomerNotificationsSpec extends Test[Any]:
           currency = Currency.CZK
         )
         guest   <- sf.startSession
-        confirm <- sf.submitCheckout(
-          guest.token,
-          SubmitCheckoutCmd(
-            source = CheckoutSource.QuickSingleLine(item),
-            customer = OrderCustomerSnapshot(
-              customerId = None,
-              segment = CustomerSegment.Individual,
-              fullName = nes("Emma Brown"),
-              email = EmailAddress.unsafe("emma@example.com"),
-              language = Language.En
-            ),
-            billingAddress = Address(nes("Spálená 12"), nes("Praha"), nes("11000"), nes("CZ")),
-            deliveryChoice = DeliveryOptionChoice.ShopPickup(SampleDeliveryCatalog.shopPragueId),
-            paymentMethod = PaymentMethod.BankTransferQR
+        confirm <- sf
+          .submitCheckout(
+            guest.token,
+            SubmitCheckoutCmd(
+              source = CheckoutSource.QuickSingleLine(item),
+              customer = OrderCustomerSnapshot(
+                customerId = None,
+                segment = CustomerSegment.Individual,
+                fullName = nes("Emma Brown"),
+                email = EmailAddress.unsafe("emma@example.com"),
+                language = Language.En
+              ),
+              billingAddress = Address(nes("Spálená 12"), nes("Praha"), nes("11000"), nes("CZ")),
+              deliveryChoice = DeliveryOptionChoice.ShopPickup(SampleDeliveryCatalog.shopPragueId),
+              paymentMethod = PaymentMethod.BankTransferQR
+            )
           )
-        )
+          .ok
         id     = confirm.order.id
         number = confirm.order.orderNumber.value
-        _     <- bo.acceptOrder(admin, id, None)
-        _     <- bo.confirmOrderPayment(admin, id, None)
-        _     <- bo.putOrderOnHold(admin, id, nes("Which paper finish do you prefer?"))
-        _     <- bo.resumeOrderFromHold(admin, id, None)
-        _     <- bo.advanceOrderStage(admin, id, OrderStatus.InProduction, None)
-        _     <- bo.advanceOrderStage(admin, id, OrderStatus.ReadyForDispatch, None)
-        _     <- bo.advanceOrderStage(admin, id, OrderStatus.Completed, None)
+        _     <- bo.acceptOrder(admin, id, None).ok
+        _     <- bo.confirmOrderPayment(admin, id, None).ok
+        _     <- bo.putOrderOnHold(admin, id, nes("Which paper finish do you prefer?")).ok
+        _     <- bo.resumeOrderFromHold(admin, id, None).ok
+        _     <- bo.advanceOrderStage(admin, id, OrderStatus.InProduction, None).ok
+        _     <- bo.advanceOrderStage(admin, id, OrderStatus.ReadyForDispatch, None).ok
+        _     <- bo.advanceOrderStage(admin, id, OrderStatus.Completed, None).ok
         log   <- rt.notifications.listForOrder(id)
         mails <- sent.get
       yield
@@ -116,13 +121,13 @@ class CustomerNotificationsSpec extends Test[Any]:
       for
         (rt, sent) <- runtime
         bo = rt.backoffice
-        admin <- bo.loginStaff(SampleIdentity.adminEmployeePrincipal.email, staffPass).map(_.session.token)
+        admin <- bo.loginStaff(SampleIdentity.adminEmployeePrincipal.email, staffPass).map(_.session.token).ok
         courier = OrderId.unsafe("ord-seed-0904") // English customer, courier, in production
-        _      <- bo.advanceOrderStage(admin, courier, OrderStatus.ReadyForDispatch, None)
-        _      <- bo.advanceOrderStage(admin, courier, OrderStatus.Dispatched, None)
-        _      <- bo.cancelOrder(admin, OrderId.unsafe("ord-seed-0903"), nes("Duplicate of ORD-2026-0902"))
-        _      <- bo.requestArtworkChanges(admin, ArtworkId.unsafe("art-seed-0901"), nes("Please add 3 mm bleed."))
-        _      <- bo.rejectArtwork(admin, ArtworkId.unsafe("art-seed-0902"), nes("This is a different product."))
+        _      <- bo.advanceOrderStage(admin, courier, OrderStatus.ReadyForDispatch, None).ok
+        _      <- bo.advanceOrderStage(admin, courier, OrderStatus.Dispatched, None).ok
+        _      <- bo.cancelOrder(admin, OrderId.unsafe("ord-seed-0903"), nes("Duplicate of ORD-2026-0902")).ok
+        _      <- bo.requestArtworkChanges(admin, ArtworkId.unsafe("art-seed-0901"), nes("Please add 3 mm bleed.")).ok
+        _      <- bo.rejectArtwork(admin, ArtworkId.unsafe("art-seed-0902"), nes("This is a different product.")).ok
         recent <- rt.notifications.listRecent()
         mails  <- sent.get
       yield
@@ -162,9 +167,9 @@ class CustomerNotificationsSpec extends Test[Any]:
       for
         (rt, sent) <- runtime
         bo = rt.backoffice
-        admin <- bo.loginStaff(SampleIdentity.adminEmployeePrincipal.email, staffPass).map(_.session.token)
-        _     <- bo.addOrderInternalNote(admin, OrderId.unsafe("ord-seed-0901"), nes("Check the paper stock"))
-        _     <- bo.advanceOrderStage(admin, OrderId.unsafe("ord-seed-0904"), OrderStatus.ReadyForDispatch, None)
+        admin <- bo.loginStaff(SampleIdentity.adminEmployeePrincipal.email, staffPass).map(_.session.token).ok
+        _     <- bo.addOrderInternalNote(admin, OrderId.unsafe("ord-seed-0901"), nes("Check the paper stock")).ok
+        _     <- bo.advanceOrderStage(admin, OrderId.unsafe("ord-seed-0904"), OrderStatus.ReadyForDispatch, None).ok
         mails <- sent.get
       yield assert(mails.isEmpty)
     }
@@ -173,8 +178,8 @@ class CustomerNotificationsSpec extends Test[Any]:
       for
         (rt, sent) <- runtime
         ident = mpbuilder.identity.LoginIdentifier.Email(EmailAddress.unsafe("jan@printshoppro.cz"))
-        chCs   <- rt.storefront.requestCustomerOtp(ident, Language.Cs)
-        chEn   <- rt.storefront.requestCustomerOtp(ident, Language.En)
+        chCs   <- rt.storefront.requestCustomerOtp(ident, Language.Cs).ok
+        chEn   <- rt.storefront.requestCustomerOtp(ident, Language.En).ok
         codeCs <- rt.otpInbox.codeFor(chCs.challengeId).map(_.get)
         codeEn <- rt.otpInbox.codeFor(chEn.challengeId).map(_.get)
         mails  <- sent.get

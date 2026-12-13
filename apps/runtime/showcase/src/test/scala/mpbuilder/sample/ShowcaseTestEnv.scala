@@ -1,6 +1,8 @@
 package mpbuilder.sample
 
-import kyo.*
+import cats.data.EitherT
+import cats.effect.{IO, IOLocal}
+import cats.effect.unsafe.implicits.global
 import mpbuilder.artwork.ArtworkService
 import mpbuilder.backoffice.BackofficeFacade
 import mpbuilder.catalog.CatalogService
@@ -16,67 +18,105 @@ import mpbuilder.pricing.memory.PricingMemory
 import mpbuilder.pricing.sample.{SampleAgreements, SampleCostSheets, SamplePricelist, SamplePromoCodes}
 import mpbuilder.shared.*
 import mpbuilder.storefront.StorefrontFacade
+import mpbuilder.testkit.{CESpec, ManualClock}
 
-/** Provides showcase services to specs through Kyo's `Env` effect (`Env.get[StorefrontFacade]`, …). */
+import scala.reflect.ClassTag
+
+/** Provides showcase services to specs the way Kyo's `Env` did (`Env.get[StorefrontFacade]`, …): the services live in
+  * a fiber-local registry ([[IOLocal]]) that `provideRuntime` / `provideCatalogAndPricing` fill for the body they
+  * wrap.
+  */
 object ShowcaseTestEnv:
 
-  type Services =
-    EventBus & CatalogService & PricingService & CustomerService & IdentityService & InMemoryOtpInbox & ArtworkService &
-      CartService & CheckoutOptionsService & OrderService & ManufacturingService & BlobStorage & IdSequence &
-      StorefrontFacade & BackofficeFacade
+  /** Services keyed by the type they are requested as (like Kyo's `TypeMap`). */
+  final class Services private (byType: Map[Class[?], Any]):
+    def add[A](a: A)(using tag: ClassTag[A]): Services = new Services(byType.updated(tag.runtimeClass, a))
+    def get[A](using tag: ClassTag[A]): Option[A]      = byType.get(tag.runtimeClass).map(_.asInstanceOf[A])
 
-  def services(rt: ShowcaseRuntime): TypeMap[Services] =
-    TypeMap(rt.eventBus, rt.catalog, rt.pricing, rt.customers)
-      .add(rt.identity)
-      .add(rt.otpInbox)
-      .add(rt.artwork)
-      .add(rt.carts)
-      .add(rt.checkoutOptions)
-      .add(rt.orders)
-      .add(rt.manufacturing)
-      .add(rt.blobs)
-      .add(rt.idSequence)
-      .add(rt.storefront)
-      .add(rt.backoffice)
+  object Services:
+    val empty: Services = new Services(Map.empty)
+
+  private val current: IOLocal[Services] = IOLocal(Services.empty).unsafeRunSync()
+
+  object Env:
+    /** The service of type `A` provided to the running body. */
+    def get[A](using tag: ClassTag[A]): IO[A] =
+      current.get.flatMap(s =>
+        IO.fromOption(s.get[A])(new IllegalStateException(s"${tag.runtimeClass.getSimpleName} is not provided"))
+      )
+
+    /** Runs `f` with the service of type `A` (`f` returns an `IO` or an `EitherT`; so does `use`). */
+    def use[A](using ClassTag[A])[R](f: A => R)(using lift: Lift[R]): lift.Out = lift(get[A].map(f))
+
+  /** Flattens a service call made inside [[Env.use]] into the call's own effect type. */
+  trait Lift[R]:
+    type Out
+    def apply(effect: IO[R]): Out
+
+  object Lift:
+    given io[B]: Lift[IO[B]] with
+      type Out = IO[B]
+      def apply(effect: IO[IO[B]]): IO[B] = effect.flatten
+
+    given eitherT[E, B]: Lift[EitherT[IO, E, B]] with
+      type Out = EitherT[IO, E, B]
+      def apply(effect: IO[EitherT[IO, E, B]]): EitherT[IO, E, B] = EitherT(effect.flatMap(_.value))
+
+  def services(rt: ShowcaseRuntime): Services =
+    Services.empty
+      .add[EventBus](rt.eventBus)
+      .add[CatalogService](rt.catalog)
+      .add[PricingService](rt.pricing)
+      .add[CustomerService](rt.customers)
+      .add[IdentityService](rt.identity)
+      .add[InMemoryOtpInbox](rt.otpInbox)
+      .add[ArtworkService](rt.artwork)
+      .add[CartService](rt.carts)
+      .add[CheckoutOptionsService](rt.checkoutOptions)
+      .add[OrderService](rt.orders)
+      .add[ManufacturingService](rt.manufacturing)
+      .add[BlobStorage](rt.blobs)
+      .add[IdSequence](rt.idSequence)
+      .add[StorefrontFacade](rt.storefront)
+      .add[BackofficeFacade](rt.backoffice)
 
   def catalogAndPricing(
       useSheetCzk: Boolean = true,
       capacityContext: DynamicPricingContext = DynamicPricingContext.default
-  ): TypeMap[CatalogService & PricingService] < Sync =
+  ): IO[Services] =
     for
       bus     <- EventBus.init
       pricing <- PricingMemory.service(
         bus,
-        capacityContext,
+        IO.pure(capacityContext),
         pricelists = SamplePricelist.defaultPricelists(useSheetCzk).values.toList,
         agreements = SampleAgreements.all,
         promoCodes = SamplePromoCodes.all,
         costSheets = List(SampleCostSheets.costSheetUsd, SampleCostSheets.costSheetCzk)
       )
       catalog <- sampleCatalog
-    yield TypeMap(catalog, pricing)
+    yield Services.empty.add[CatalogService](catalog).add[PricingService](pricing)
 
-  private def sampleCatalog: CatalogService < Sync = CatalogMemory.service(SampleCatalog.catalog, SampleRules.ruleset)
+  private def sampleCatalog: IO[CatalogService] = CatalogMemory.service(SampleCatalog.catalog, SampleRules.ruleset)
 
-  extension [A, S](v: A < S)
-    /** Runs `v` under a controlled clock pinned to `instant` (replaces ZIO's `TestClock.setTime`). */
-    def atTime(instant: java.time.Instant)(using Frame): A < (S & Async) =
-      Clock.withTimeControl(tc => tc.set(kyo.Instant.fromJava(instant)).andThen(v))
+  private def provided[A](services: IO[Services])(body: IO[A]): IO[A] =
+    services.flatMap(s => current.set(s) *> body.guarantee(current.set(Services.empty)))
 
-  extension [A, S](v: A < (Env[Services] & S))
+  extension (v: IO[Any] | EitherT[IO, ?, ?])
     /** Runs the spec body against a fresh in-memory [[SampleShowcaseRuntime]]. */
-    def provideRuntime(
-        useSheetCzk: Boolean = true,
-        seedSampleOrders: Boolean = true
-    )(using Frame): A < (S & Async) =
-      SampleShowcaseRuntime
-        .make(useSheetCzk = useSheetCzk, seedSampleOrders = seedSampleOrders)
-        .map(rt => Env.runAll(services(rt))(v))
+    def provideRuntime(useSheetCzk: Boolean = true, seedSampleOrders: Boolean = true): IO[Unit] =
+      provided(
+        SampleShowcaseRuntime.make(useSheetCzk = useSheetCzk, seedSampleOrders = seedSampleOrders).map(services)
+      )(CESpec.asIO(v))
 
-  extension [A, S](v: A < (Env[CatalogService & PricingService] & S))
-    def provideCatalogAndPricing(env: TypeMap[CatalogService & PricingService] < Sync)(using Frame): A < (S & Sync) =
-      env.map(e => Env.runAll(e)(v))
+    /** Runs `v` with the wall clock pinned to `instant` (virtual time). */
+    def atTime(instant: java.time.Instant): IO[Unit] = ManualClock.runBody(instant)(_ => v)
 
-  extension [A, S](v: A < (Env[CatalogService] & S))
-    def provideCatalog(using Frame): A < (S & Sync) =
-      sampleCatalog.map(c => Env.run(c)(v))
+  extension [A](v: IO[A])
+    def provideCatalogAndPricing(env: IO[Services]): IO[A] = provided(env)(v)
+    def provideCatalog: IO[A] = provided(sampleCatalog.map(Services.empty.add[CatalogService](_)))(v)
+
+  extension [E, A](v: EitherT[IO, E, A])
+    def provideCatalogAndPricing(env: IO[Services]): EitherT[IO, E, A] = EitherT(provided(env)(v.value))
+    def provideCatalog: EitherT[IO, E, A]                              =
+      EitherT(provided(sampleCatalog.map(Services.empty.add[CatalogService](_)))(v.value))

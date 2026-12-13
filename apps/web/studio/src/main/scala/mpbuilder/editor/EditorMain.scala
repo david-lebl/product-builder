@@ -1,6 +1,8 @@
 package mpbuilder.editor
 
 import kyo.*
+import mpbuilder.ui.shared.Cats
+import mpbuilder.ui.shared.KyoOps.*
 import mpbuilder.artwork.{PartNumber, UploadParts, UploadPurpose, UploadTarget}
 import mpbuilder.design.*
 import mpbuilder.editor.browser.{BrowserEditor, IndexedDbStores}
@@ -8,6 +10,7 @@ import mpbuilder.editor.i18n.EditorTranslations
 import mpbuilder.httpclient.HttpClients
 import mpbuilder.identity.SessionToken
 import mpbuilder.shared.*
+import mpbuilder.shared.ByteSize
 import mpbuilder.storefront.{ShopperSession, StorefrontError, StorefrontFacade}
 import mpbuilder.ui.kit.theme.KitTheme
 import mpbuilder.ui.shared.theme.SharedTheme
@@ -104,12 +107,12 @@ object EditorMain extends KyoApp:
     val resolveSession: ShopperSession < Async =
       savedSessionToken match
         case Some(tok) =>
-          Abort.run[StorefrontError](client.currentSession(tok)).map {
+          Abort.run[StorefrontError](Cats.get(client.currentSession(tok))).map {
             case Result.Success(s) => s
-            case _                 => client.startSession.map(s => persistSessionToken(s.token).as(s))
+            case _                 => Cats.get(client.startSession).map(s => persistSessionToken(s.token).as(s))
           }
         case None =>
-          client.startSession.map(s => persistSessionToken(s.token).as(s))
+          Cats.get(client.startSession).map(s => persistSessionToken(s.token).as(s))
 
     Abort.run[Throwable](Abort.catching[Throwable](resolveSession)).map {
       case Result.Success(shopperSess) =>
@@ -131,45 +134,48 @@ object EditorMain extends KyoApp:
       val p = design.project
       design.syncedRevision match
         case None =>
-          Abort.run[StorefrontError](client.createDesign(token, p.id, p.name, p.document)).map {
+          Abort.run[StorefrontError](Cats.get(client.createDesign(token, p.id, p.name, p.document))).map {
             case Result.Success(created)                                                     => Right(created)
             case Result.Failure(StorefrontError.DesignFailure(_: DesignError.AlreadyExists)) =>
-              client.getDesign(token, p.id).mapAbort(mapStorefrontDesignError).map(Left(_))
+              Cats.get(client.getDesign(token, p.id)).mapAbort(mapStorefrontDesignError).map(Left(_))
             case Result.Failure(other) => Abort.fail(mapStorefrontDesignError(other))
             case p: Result.Panic       => Abort.get(p)
           }
         case Some(expectedRev) =>
-          Abort.run[StorefrontError](client.saveDesign(token, p.id, expectedRev, p.name, p.document)).map {
+          Abort.run[StorefrontError](Cats.get(client.saveDesign(token, p.id, expectedRev, p.name, p.document))).map {
             case Result.Success(saved)                                                          => Right(saved)
             case Result.Failure(StorefrontError.DesignFailure(_: DesignError.RevisionConflict)) =>
-              client.getDesign(token, p.id).mapAbort(mapStorefrontDesignError).map(Left(_))
+              Cats.get(client.getDesign(token, p.id)).mapAbort(mapStorefrontDesignError).map(Left(_))
             case Result.Failure(StorefrontError.DesignFailure(_: DesignError.NotFound)) =>
-              client.createDesign(token, p.id, p.name, p.document).mapAbort(mapStorefrontDesignError).map(Right(_))
+              Cats
+                .get(client.createDesign(token, p.id, p.name, p.document))
+                .mapAbort(mapStorefrontDesignError)
+                .map(Right(_))
             case Result.Failure(other) => Abort.fail(mapStorefrontDesignError(other))
             case p: Result.Panic       => Abort.get(p)
           }
 
     override def list: List[DesignSummary] < (Async & Abort[DesignError]) =
-      client.listMyDesigns(token).mapAbort(mapStorefrontDesignError)
+      Cats.get(client.listMyDesigns(token)).mapAbort(mapStorefrontDesignError)
 
     override def pull(id: DesignId): DesignProject < (Async & Abort[DesignError]) =
-      client.getDesign(token, id).mapAbort(mapStorefrontDesignError)
+      Cats.get(client.getDesign(token, id)).mapAbort(mapStorefrontDesignError)
 
     override def delete(id: DesignId): Unit < (Async & Abort[DesignError]) =
-      client.deleteDesign(token, id).mapAbort(mapStorefrontDesignError)
+      Cats.get(client.deleteDesign(token, id)).mapAbort(mapStorefrontDesignError)
 
   private def makeAssetUploader(client: StorefrontFacade, token: SessionToken): AssetUploader = new AssetUploader:
     override def check(sha256s: List[Sha256Digest]): Map[Sha256Digest, DesignAssetRecord] < (Async & Abort[String]) =
-      client.checkDesignAssets(token, sha256s).mapAbort(_.message)
+      Cats.get(client.checkDesignAssets(token, sha256s)).mapAbort(_.message)
 
     override def upload(asset: ImageAsset): DesignAssetRecord < (Async & Abort[String]) =
       for
         blobOpt <- IndexedDbStores.getAssetBlob(asset.id)
-        blob    <- blobOpt.orFail[String](s"Local bytes for '${asset.fileName}' not found")
+        blob    <- Abort.get(blobOpt.toRight(s"Local bytes for '${asset.fileName}' not found"))
         bytes   <- readBlobBytes(blob)
         size = ByteSize.fromBytes(bytes.length.toLong)
         name = NonEmptyString(asset.fileName).toOption.getOrElse(NonEmptyString.unsafe("photo.png"))
-        ticket <- client.beginUpload(token, UploadPurpose.DesignAsset, name, size).mapAbort(_.message)
+        ticket <- Cats.get(client.beginUpload(token, UploadPurpose.DesignAsset, name, size)).mapAbort(_.message)
         _      <- ticket.target match
           case UploadTarget.ThroughApi(partSize) =>
             val parts = UploadParts(size, partSize)
@@ -177,11 +183,16 @@ object EditorMain extends KyoApp:
               val off   = parts.offsetOf(part).toInt
               val len   = parts.sizeOf(part).map(_.toBytes.toInt).getOrElse(0)
               val slice = java.util.Arrays.copyOfRange(bytes, off, off + len)
-              client.receiveUpload(token, ticket.id, part, BlobStorage.streamOf(slice)).mapAbort(_.message).unit
+              Cats
+                .get(client.receiveUpload(token, ticket.id, part, BlobStorage.streamOf(slice)))
+                .mapAbort(_.message)
+                .unit
             }
           case UploadTarget.Direct(_) =>
             Abort.fail("Direct presigned asset upload not yet enabled in editor")
-        record <- client.registerDesignAsset(token, ticket.id, asset.pixelWidth, asset.pixelHeight).mapAbort(_.message)
+        record <- Cats
+          .get(client.registerDesignAsset(token, ticket.id, asset.pixelWidth, asset.pixelHeight))
+          .mapAbort(_.message)
       yield record
 
   private def readBlobBytes(blob: dom.Blob): Array[Byte] < Async =
@@ -197,9 +208,9 @@ object EditorMain extends KyoApp:
   private def fetchRemoteAsset(client: StorefrontFacade, token: SessionToken)(
       asset: ImageAsset
   ): Option[dom.Blob] < Async =
-    Abort.run[StorefrontError](client.openDesignAsset(token, asset.id)).map {
+    Abort.run[StorefrontError](Cats.get(client.openDesignAsset(token, asset.id))).map {
       case Result.Success((rec, content)) =>
-        Abort.run[BlobError](BlobStorage.collect(content.body)).map {
+        Abort.run[BlobError](Cats.get(BlobStorage.collect(content.body))).map {
           case Result.Success(bytes) =>
             val typed = byteArray2Int8Array(bytes)
             val opts  = js.Dynamic.literal(`type` = rec.format.mimeType).asInstanceOf[dom.BlobPropertyBag]

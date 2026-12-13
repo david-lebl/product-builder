@@ -1,7 +1,10 @@
 package mpbuilder.customers
 
 import mpbuilder.shared.*
-import kyo.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
 import java.time.Instant
 
 // ── Public Models, Commands, Errors & Events ─────────────────────────────────
@@ -163,43 +166,43 @@ final case class CustomerTierChanged(
 // ── Public Inbound Port (Module API) ─────────────────────────────────────────
 
 trait CustomerService:
-  def register(cmd: RegisterCustomerCmd): CustomerView < (Async & Abort[CustomerError])
-  def getById(id: CustomerId): CustomerView < (Async & Abort[CustomerError.NotFound])
+  def register(cmd: RegisterCustomerCmd): EitherT[IO, CustomerError, CustomerView]
+  def getById(id: CustomerId): EitherT[IO, CustomerError.NotFound, CustomerView]
   def findByIdentifier(
       identifier: CustomerIdentifier
-  ): CustomerView < (Async & Abort[CustomerError.NotFoundByIdentifier])
-  def listCustomers(filter: CustomerFilter = CustomerFilter()): List[CustomerView] < Async
+  ): EitherT[IO, CustomerError.NotFoundByIdentifier, CustomerView]
+  def listCustomers(filter: CustomerFilter = CustomerFilter()): IO[List[CustomerView]]
   def approve(
       id: CustomerId,
       actor: CustomerActor = CustomerActor.System
-  ): CustomerView < (Async & Abort[CustomerError])
+  ): EitherT[IO, CustomerError, CustomerView]
   def suspend(
       id: CustomerId,
       reason: NonEmptyString,
       by: Option[EmployeeId],
       byName: Option[NonEmptyString] = None
-  ): CustomerView < (Async & Abort[CustomerError])
+  ): EitherT[IO, CustomerError, CustomerView]
   def deactivate(
       id: CustomerId,
       reason: NonEmptyString,
       by: Option[EmployeeId],
       byName: Option[NonEmptyString] = None
-  ): CustomerView < (Async & Abort[CustomerError])
+  ): EitherT[IO, CustomerError, CustomerView]
   def changeTier(
       id: CustomerId,
       newTier: CustomerTier,
       actor: CustomerActor = CustomerActor.System
-  ): CustomerView < (Async & Abort[CustomerError])
+  ): EitherT[IO, CustomerError, CustomerView]
   def grantPaymentTerms(
       id: CustomerId,
       terms: PaymentTerms,
       actor: CustomerActor = CustomerActor.System
-  ): CustomerView < (Async & Abort[CustomerError])
-  def updateProfile(cmd: UpdateCustomerProfileCmd): CustomerView < (Async & Abort[CustomerError])
-  def updateAddresses(cmd: UpdateCustomerAddressesCmd): CustomerView < (Async & Abort[CustomerError])
+  ): EitherT[IO, CustomerError, CustomerView]
+  def updateProfile(cmd: UpdateCustomerProfileCmd): EitherT[IO, CustomerError, CustomerView]
+  def updateAddresses(cmd: UpdateCustomerAddressesCmd): EitherT[IO, CustomerError, CustomerView]
   def addNote(
       id: CustomerId,
       text: NonEmptyString,
       by: Option[EmployeeId],
       byName: Option[NonEmptyString] = None
-  ): CustomerView < (Async & Abort[CustomerError])
+  ): EitherT[IO, CustomerError, CustomerView]

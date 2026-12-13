@@ -1,23 +1,18 @@
 package mpbuilder.app
 package dev
 
-import kyo.*
-import mpbuilder.platform.db.DbError
-import mpbuilder.shared.BlobError
+import cats.effect.{ExitCode, IO, IOApp}
+import mpbuilder.shared.*
 
 /** Local PostgreSQL development entrypoint with full demo seeding:
-  * `./mill backend.app-dev.runMain mpbuilder.app.dev.DevPostgresMain`.
+  * `./mill apps.server.dev.runMain mpbuilder.app.dev.DevPostgresMain`.
   */
-object DevPostgresMain extends KyoApp:
+object DevPostgresMain extends IOApp:
 
-  run {
-    for
-      cfg <- DevPostgresConfig.load
-      _   <- Log.info(s"Starting dev PostgreSQL server: $cfg")
-      rt  <- DevRuntime.postgres(cfg).mapAbort {
-        case e: DbError   => e.message
-        case e: BlobError => e.message
-      }
-      _ <- AppServer.run(rt, cfg.http)
-    yield ()
-  }
+  def run(args: List[String]): IO[ExitCode] =
+    DevPostgresConfig.load.value.flatMap {
+      case Left(error) => Log.error(s"Invalid configuration: $error").as(ExitCode.Error)
+      case Right(cfg)  =>
+        Log.info(s"Starting dev PostgreSQL server: $cfg") *>
+          DevRuntime.postgres(cfg).flatMap(AppServer.run(_, cfg.http)).useForever
+    }

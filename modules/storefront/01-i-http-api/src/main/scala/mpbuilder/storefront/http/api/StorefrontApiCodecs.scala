@@ -1,7 +1,9 @@
 package mpbuilder.storefront
 package http.api
 
-import kyo.*
+import io.circe.*
+import io.circe.derivation.ConfiguredCodec
+import mpbuilder.json.JsonSupport.given
 
 import mpbuilder.artwork.*
 import mpbuilder.catalog.*
@@ -12,46 +14,53 @@ import mpbuilder.ordering.*
 import mpbuilder.pricing.*
 import mpbuilder.shared.*
 
-/** kyo-schema codecs for Storefront BFF models, request bodies and the error envelope. */
+/** circe codecs for Storefront BFF models, request bodies and the error envelope. */
 object StorefrontApiCodecs:
   export mpbuilder.api.ApiKernelCodecs.given
 
-  given Schema[StorefrontError]            = Schema.derived
-  given Schema[ExchangeRateQuote]          = Schema.derived
-  given Schema[ArtworkUploadPayload]       = Schema.derived
-  given Schema[ProductBuilderQuoteResult]  = Schema.derived
-  given Schema[PriceMatrix]                = Schema.derived
-  given Schema[PriceMatrixRequest]         = Schema.derived
-  given Schema[ShopperSession]             = Schema.derived
-  given Schema[SignedIn]                   = Schema.derived
-  given Schema[CheckoutSource]             = Schema.derived
-  given Schema[CheckoutOptionsView]        = Schema.derived
-  given Schema[CheckoutPreview]            = Schema.derived
-  given Schema[SubmitCheckoutCmd]          = Schema.derived
-  given Schema[CheckoutConfirmation]       = Schema.derived
-  given Schema[CompatibleFinishesRequest]  = Schema.derived
-  given Schema[FinishLimitsRequest]        = Schema.derived
-  given Schema[ConfigureAndQuoteRequest]   = Schema.derived
-  given Schema[PricePresetRequest]         = Schema.derived
-  given Schema[PasswordLoginRequest]       = Schema.derived
-  given Schema[OtpRequest]                 = Schema.derived
-  given Schema[OtpVerifyRequest]           = Schema.derived
-  given Schema[AddToCartRequest]           = Schema.derived
-  given Schema[UpdateCartLineRequest]      = Schema.derived
-  given Schema[CartLineConfiguration]      = Schema.derived
-  given Schema[UpdateCopiesRequest]        = Schema.derived
-  given Schema[ProductionNoteRequest]      = Schema.derived
-  given Schema[ApplyPromoRequest]          = Schema.derived
-  given Schema[CartResponse]               = Schema.derived
-  given Schema[CheckoutOptionsRequest]     = Schema.derived
-  given Schema[CheckoutPreviewRequest]     = Schema.derived
-  given Schema[UpdateAddressesRequest]     = Schema.derived
-  given Schema[DraftArtworkRequest]        = Schema.derived
-  given Schema[OrderLineArtworkRequest]    = Schema.derived
-  given Schema[CreateDesignRequest]        = Schema.derived
-  given Schema[SaveDesignRequest]          = Schema.derived
-  given Schema[RenameDesignRequest]        = Schema.derived
-  given Schema[DuplicateDesignRequest]     = Schema.derived
-  given Schema[CheckDesignAssetsRequest]   = Schema.derived
-  given Schema[CheckDesignAssetsResponse]  = Schema.derived
-  given Schema[RegisterDesignAssetRequest] = Schema.derived
+  given Codec[StorefrontError]            = ConfiguredCodec.derived
+  given Codec[ExchangeRateQuote]          = ConfiguredCodec.derived
+  given Codec[ArtworkUploadPayload]       = ConfiguredCodec.derived
+  given Codec[DualPriceQuote]             = ConfiguredCodec.derived
+  given Codec[SpeedTierOption]            = ConfiguredCodec.derived
+  given Codec[LocalizedChargeLine]        = ConfiguredCodec.derived
+  given Codec[ProductBuilderQuoteResult]  = ConfiguredCodec.derived
+  given Codec[PriceMatrixCell]            = ConfiguredCodec.derived
+  given Codec[PriceMatrixRow]             = ConfiguredCodec.derived
+  given Codec[PriceMatrix]                = ConfiguredCodec.derived
+  given Codec[PriceMatrixRequest]         = ConfiguredCodec.derived
+  given Codec[ShopperSession]             = ConfiguredCodec.derived
+  given Codec[SignedIn]                   = ConfiguredCodec.derived
+  given Codec[QuickOrderItem]             = ConfiguredCodec.derived
+  given Codec[CheckoutSource]             = ConfiguredCodec.derived
+  given Codec[CheckoutPrefill]            = ConfiguredCodec.derived
+  given Codec[CheckoutOptionsView]        = ConfiguredCodec.derived
+  given Codec[CheckoutPreview]            = ConfiguredCodec.derived
+  given Codec[SubmitCheckoutCmd]          = ConfiguredCodec.derived
+  given Codec[CheckoutConfirmation]       = ConfiguredCodec.derived
+  given Codec[CompatibleFinishesRequest]  = ConfiguredCodec.derived
+  given Codec[FinishLimitsRequest]        = ConfiguredCodec.derived
+  given Codec[ConfigureAndQuoteRequest]   = ConfiguredCodec.derived
+  given Codec[PricePresetRequest]         = ConfiguredCodec.derived
+  given Codec[PasswordLoginRequest]       = ConfiguredCodec.derived
+  given Codec[OtpRequest]                 = ConfiguredCodec.derived
+  given Codec[OtpVerifyRequest]           = ConfiguredCodec.derived
+  given Codec[AddToCartRequest]           = ConfiguredCodec.derived
+  given Codec[UpdateCartLineRequest]      = ConfiguredCodec.derived
+  given Codec[CartLineConfiguration]      = ConfiguredCodec.derived
+  given Codec[UpdateCopiesRequest]        = ConfiguredCodec.derived
+  given Codec[ProductionNoteRequest]      = ConfiguredCodec.derived
+  given Codec[ApplyPromoRequest]          = ConfiguredCodec.derived
+  given Codec[CartResponse]               = ConfiguredCodec.derived
+  given Codec[CheckoutOptionsRequest]     = ConfiguredCodec.derived
+  given Codec[CheckoutPreviewRequest]     = ConfiguredCodec.derived
+  given Codec[UpdateAddressesRequest]     = ConfiguredCodec.derived
+  given Codec[DraftArtworkRequest]        = ConfiguredCodec.derived
+  given Codec[OrderLineArtworkRequest]    = ConfiguredCodec.derived
+  given Codec[CreateDesignRequest]        = ConfiguredCodec.derived
+  given Codec[SaveDesignRequest]          = ConfiguredCodec.derived
+  given Codec[RenameDesignRequest]        = ConfiguredCodec.derived
+  given Codec[DuplicateDesignRequest]     = ConfiguredCodec.derived
+  given Codec[CheckDesignAssetsRequest]   = ConfiguredCodec.derived
+  given Codec[CheckDesignAssetsResponse]  = ConfiguredCodec.derived
+  given Codec[RegisterDesignAssetRequest] = ConfiguredCodec.derived

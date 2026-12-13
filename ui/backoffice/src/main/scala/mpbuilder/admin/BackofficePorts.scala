@@ -1,6 +1,7 @@
 package mpbuilder.admin
 
 import kyo.*
+import mpbuilder.ui.shared.KyoOps.*
 import mpbuilder.backoffice.BackofficeFacade
 import mpbuilder.ui.shared.files.{BlobLinks, UploadTransport}
 

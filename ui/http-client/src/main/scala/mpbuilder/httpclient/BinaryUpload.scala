@@ -4,7 +4,7 @@ import kyo.*
 
 /** Sends one request with a binary body and reports how many of its bytes went out — the byte-level progress of a
   * file upload. Platform-specific (DOM-free signature): `XMLHttpRequest` in the browser (`xhr.upload.onprogress`;
-  * interrupting the calling fiber aborts the request), kyo-http's client on the JVM (progress reported once, when
+  * interrupting the calling fiber aborts the request), Ember (CE) on the JVM (progress reported once, when
   * the body is out).
   *
   * Not counted in `HttpClients.activity`: uploads show their own progress.

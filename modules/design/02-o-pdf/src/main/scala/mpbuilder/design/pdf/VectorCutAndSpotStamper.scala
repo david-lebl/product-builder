@@ -1,6 +1,6 @@
 package mpbuilder.design.pdf
 
-import kyo.Chunk
+import fs2.Chunk
 import mpbuilder.design.*
 import mpbuilder.platform.pdf.PdfBoxPrimitives
 import mpbuilder.platform.pdf.PdfBoxPrimitives.*
@@ -82,7 +82,7 @@ object VectorCutAndSpotStamper:
           RenderedPdfFile(
             ProductionFileRole.Combined,
             makeName(ProductionFileRole.Combined, singleFile = true),
-            Chunk.from(bytes)
+            Chunk.array(bytes)
           )
         )
 
@@ -93,7 +93,7 @@ object VectorCutAndSpotStamper:
           RenderedPdfFile(
             ProductionFileRole.Print,
             makeName(ProductionFileRole.Print, singleFile = true),
-            Chunk.from(bytes)
+            Chunk.array(bytes)
           )
         )
 
@@ -103,7 +103,7 @@ object VectorCutAndSpotStamper:
           RenderedPdfFile(
             ProductionFileRole.Cut,
             makeName(ProductionFileRole.Cut, singleFile = true),
-            Chunk.from(bytes)
+            Chunk.array(bytes)
           )
         )
 
@@ -116,12 +116,12 @@ object VectorCutAndSpotStamper:
           RenderedPdfFile(
             ProductionFileRole.Print,
             makeName(ProductionFileRole.Print, singleFile = false),
-            Chunk.from(printBytes)
+            Chunk.array(printBytes)
           ),
           RenderedPdfFile(
             ProductionFileRole.Cut,
             makeName(ProductionFileRole.Cut, singleFile = false),
-            Chunk.from(cutBytes)
+            Chunk.array(cutBytes)
           )
         )
 

@@ -1,7 +1,11 @@
 package mpbuilder.platform
 package mail
 
-import kyo.*
+import cats.data.EitherT
+import mpbuilder.shared.*
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Path}
@@ -18,14 +22,12 @@ import java.util.Base64
   */
 final class FileDropMailClient(dir: Path) extends MailClient:
 
-  override def send(message: MailMessage): Unit < (Async & Abort[MailError]) =
-    Abort
-      .run[Throwable](Sync.defer(write(message)))
-      .map {
-        case Result.Success(html) =>
-          Log.warn(s"[DEV E-MAIL] to=${message.to.email.value} \"${message.subject}\" → ${html.toUri}")
-        case other => Abort.fail(MailError(s"Cannot write mail to $dir: $other"))
-      }
+  override def send(message: MailMessage): EitherT[IO, MailError, Unit] =
+    IO.blocking(write(message)).attempt.liftE.flatMap {
+      case Right(html) =>
+        Log.warn(s"[DEV E-MAIL] to=${message.to.email.value} \"${message.subject}\" → ${html.toUri}").liftE
+      case Left(other) => Effects.fail(MailError(s"Cannot write mail to $dir: $other"))
+    }
 
   private def write(message: MailMessage): Path =
     Files.createDirectories(dir)

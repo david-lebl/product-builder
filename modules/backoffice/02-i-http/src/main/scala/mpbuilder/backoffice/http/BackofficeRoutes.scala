@@ -4,10 +4,11 @@ package http
 import api.*
 import api.BackofficeApi.Tags
 import api.BackofficeApiCodecs.given
-import kyo.*
-import mpbuilder.api.ApiConventions
+import cats.data.EitherT
+import cats.effect.IO
+import mpbuilder.api.{ApiConventions, BeginUploadRequest, UploadInstruction, UploadReceipt}
+import mpbuilder.api.server.ApiSchemas.given
 import mpbuilder.api.server.ApiServer.*
-import mpbuilder.api.{BeginUploadRequest, UploadInstruction, UploadReceipt}
 import mpbuilder.artwork.{ArtworkSubmissionView, PartNumber, UploadId}
 import mpbuilder.catalog.*
 import mpbuilder.customers.*
@@ -16,863 +17,918 @@ import mpbuilder.identity.*
 import mpbuilder.ordering.*
 import mpbuilder.pricing.*
 import mpbuilder.shared.*
+import BackofficeApiSchemas.given
+import sttp.capabilities.fs2.Fs2Streams
+import sttp.model.{Header, StatusCode}
+import sttp.tapir.*
+import sttp.tapir.generic.auto.*
+import sttp.tapir.json.circe.*
+import sttp.tapir.server.ServerEndpoint
 
-/** Inbound HTTP adapter: kyo-http routes for `/api/v1/admin`, bound to `BackofficeFacade`.
-  * Every route except login requires `Authorization: Bearer <staff SessionToken>`; role checks
+/** Inbound HTTP adapter: Tapir endpoints for `/api/v1/admin`, bound to `BackofficeFacade`.
+  * Every endpoint except login requires `Authorization: Bearer <staff SessionToken>`; role checks
   * (Operator / Prepress / Manager / Admin) are enforced by the facade.
   */
 final class BackofficeRoutes private[backoffice] (
     f: BackofficeFacade,
-    /** Applied to the upload routes — announcing a file and receiving its parts (rate limiting). */
-    uploadFilter: HttpFilter.Passthrough[Nothing],
     /** Size of upload parts (`ArtworkStoragePolicy.uploadPartSize`): the most of a refused part's body read to drop. */
     uploadPartSize: ByteSize
 ):
   import BackofficeRoutes.{given, *}
 
-  private def run[A](v: => A < (Async & Abort[BackofficeError]))(using Frame): A < (Async & Abort[Failure]) =
-    Abort.runPartial[BackofficeError](v).map {
-      case Result.Success(a) => a
-      case Result.Failure(e) => Abort.fail(Failure(e))
-    }
+  private type Out[A] = IO[Either[Failure[BackofficeError], A]]
 
-  private def ok[A: Schema](v: => A < (Async & Abort[BackofficeError]))(using Frame) =
-    run(v).map(HttpResponse.ok(_))
+  private def run[A](v: EitherT[IO, BackofficeError, A]): Out[A] = v.leftMap(e => failure(e, e.message)).value
+
+  private def ok[A](v: EitherT[IO, BackofficeError, A]): Out[A] = run(v)
+  private def ok[A](v: IO[A]): Out[A]                           = v.map(Right(_))
 
   /** Resolves the bearer token (401 `Unauthenticated` when absent) before running `f`. */
-  private def authed[A, S](header: Maybe[String])(f: SessionToken => A < (S & Abort[Failure]))(using
-      Frame
-  ): A < (S & Abort[Failure]) =
+  private def authed[A](header: Option[String])(f: SessionToken => Out[A]): Out[A] =
     bearerToken(header) match
       case Some(token) => f(token)
-      case None        => Abort.fail(Failure(BackofficeError.Unauthenticated()))
+      case None        =>
+        val e = BackofficeError.Unauthenticated()
+        IO.pure(Left(failure(e, e.message)))
 
-  val handlers: Seq[HttpHandler[?, ?, ?]] =
-    authRoutes ++ dashboardRoutes ++ ordersRoutes ++ uploadRoutes ++ artworkRoutes ++ productionRoutes ++
-      catalogRoutes ++ pricingRoutes ++ customersRoutes ++ staffRoutes ++ settingsRoutes
-
-  private def authRoutes: Seq[HttpHandler[?, ?, ?]] = Seq(
-    HttpRoute
-      .postRaw(base / "auth" / "login")
-      .request(_.bodyJson[StaffLoginRequest])
-      .response(_.bodyJson[StaffAuthResult])
-      .apiErrors
-      .doc(Tags.Auth, "Staff password login")
-      .handler(req => ok(f.loginStaff(req.fields.body.email, req.fields.body.password))),
-    HttpRoute
-      .getRaw(base / "auth" / "session")
-      .authorization
-      .response(_.bodyJson[StaffAuthResult])
-      .apiErrors
-      .doc(Tags.Auth, "Validate the staff session")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.validateStaffSession(t)))),
-    HttpRoute
-      .postRaw(base / "auth" / "logout")
-      .authorization
-      .response(_.status(HttpStatus.NoContent))
-      .apiErrors
-      .doc(Tags.Auth, "Revoke the staff session")
-      .handler(req => authed(req.fields.authorization)(t => run(f.logoutStaff(t)).andThen(HttpResponse.noContent)))
-  )
-
-  private def dashboardRoutes: Seq[HttpHandler[?, ?, ?]] = Seq(
-    HttpRoute
-      .getRaw(base / "dashboard")
-      .authorization
-      .response(_.bodyJson[BackofficeDashboardSummary])
-      .apiErrors
-      .doc(Tags.Dashboard, "Operations KPIs")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.getDashboardSummary(t))))
-  )
-
-  private def ordersRoutes: Seq[HttpHandler[?, ?, ?]] = Seq(
-    HttpRoute
-      .postRaw(base / "orders" / "search")
-      .authorization
-      .request(_.bodyJson[OrderFilter])
-      .response(_.bodyJson[List[OrderView]])
-      .apiErrors
-      .doc(Tags.Orders, "Order intake queue (filtered)")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.listOrders(t, req.fields.body)))),
-    HttpRoute
-      .getRaw(base / "orders" / Capture[OrderId]("orderId"))
-      .authorization
-      .response(_.bodyJson[OrderView])
-      .apiErrors
-      .doc(Tags.Orders, "Order detail")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.getOrder(t, req.fields.orderId)))),
-    HttpRoute
-      .postRaw(base / "orders" / Capture[OrderId]("orderId") / "accept")
-      .authorization
-      .request(_.bodyJson[NoteRequest])
-      .response(_.bodyJson[OrderView])
-      .apiErrors
-      .doc(Tags.Orders, "Accept an order for production")
-      .handler(req =>
-        authed(req.fields.authorization)(t => ok(f.acceptOrder(t, req.fields.orderId, req.fields.body.note)))
-      ),
-    HttpRoute
-      .postRaw(base / "orders" / Capture[OrderId]("orderId") / "hold")
-      .authorization
-      .request(_.bodyJson[ReasonRequest])
-      .response(_.bodyJson[OrderView])
-      .apiErrors
-      .doc(Tags.Orders, "Put an order on hold")
-      .handler(req =>
-        authed(req.fields.authorization)(t => ok(f.putOrderOnHold(t, req.fields.orderId, req.fields.body.reason)))
-      ),
-    HttpRoute
-      .postRaw(base / "orders" / Capture[OrderId]("orderId") / "resume")
-      .authorization
-      .request(_.bodyJson[NoteRequest])
-      .response(_.bodyJson[OrderView])
-      .apiErrors
-      .doc(Tags.Orders, "Resume an order from hold")
-      .handler(req =>
-        authed(req.fields.authorization)(t => ok(f.resumeOrderFromHold(t, req.fields.orderId, req.fields.body.note)))
-      ),
-    HttpRoute
-      .postRaw(base / "orders" / Capture[OrderId]("orderId") / "advance")
-      .authorization
-      .request(_.bodyJson[AdvanceStageRequest])
-      .response(_.bodyJson[OrderView])
-      .apiErrors
-      .doc(Tags.Orders, "Advance the manual stage")
-      .handler(req =>
-        authed(req.fields.authorization)(t =>
-          ok(f.advanceOrderStage(t, req.fields.orderId, req.fields.body.target, req.fields.body.note))
-        )
-      ),
-    HttpRoute
-      .postRaw(base / "orders" / Capture[OrderId]("orderId") / "payment" / "confirm")
-      .authorization
-      .request(_.bodyJson[NoteRequest])
-      .response(_.bodyJson[OrderView])
-      .apiErrors
-      .doc(Tags.Orders, "Confirm bank transfer")
-      .handler(req =>
-        authed(req.fields.authorization)(t => ok(f.confirmOrderPayment(t, req.fields.orderId, req.fields.body.note)))
-      ),
-    HttpRoute
-      .postRaw(base / "orders" / Capture[OrderId]("orderId") / "payment" / "status")
-      .authorization
-      .request(_.bodyJson[PaymentStatusRequest])
-      .response(_.bodyJson[OrderView])
-      .apiErrors
-      .doc(Tags.Orders, "Set payment status")
-      .handler(req =>
-        authed(req.fields.authorization)(t =>
-          ok(f.markOrderPaymentStatus(t, req.fields.orderId, req.fields.body.status, req.fields.body.note))
-        )
-      ),
-    HttpRoute
-      .postRaw(base / "orders" / "line-edits")
-      .authorization
-      .request(_.bodyJson[EditOrderLineCmd])
-      .response(_.bodyJson[OrderView])
-      .apiErrors
-      .doc(Tags.Orders, "Edit an order line")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.editOrderLine(t, req.fields.body)))),
-    HttpRoute
-      .postRaw(base / "orders" / Capture[OrderId]("orderId") / "cancel")
-      .authorization
-      .request(_.bodyJson[ReasonRequest])
-      .response(_.bodyJson[OrderView])
-      .apiErrors
-      .doc(Tags.Orders, "Cancel an order")
-      .handler(req =>
-        authed(req.fields.authorization)(t => ok(f.cancelOrder(t, req.fields.orderId, req.fields.body.reason)))
-      ),
-    HttpRoute
-      .postRaw(base / "orders" / Capture[OrderId]("orderId") / "notes")
-      .authorization
-      .request(_.bodyJson[TextRequest])
-      .response(_.bodyJson[OrderView])
-      .apiErrors
-      .doc(Tags.Orders, "Add an internal staff note")
-      .handler(req =>
-        authed(req.fields.authorization)(t => ok(f.addOrderInternalNote(t, req.fields.orderId, req.fields.body.text)))
-      )
-  )
-
-  private def uploadRoutes: Seq[HttpHandler[?, ?, ?]] = Seq(
-    HttpRoute
-      .postRaw(base / "uploads")
-      .authorization
-      .request(_.bodyJson[BeginUploadRequest])
-      .filter(uploadFilter)
-      .response(_.bodyJson[UploadInstruction].status(HttpStatus.Created))
-      .apiErrors
-      .doc(
-        Tags.Artwork,
-        "Announce a file (exact size, checked against the staff limit) and get where to send its bytes"
-      )
-      .handler { req =>
-        val r = req.fields.body
-        authed(req.fields.authorization) { t =>
-          run(f.beginUpload(t, r.purpose, r.fileName, r.sizeBytes))
-            .map(ticket => HttpResponse.created(UploadInstruction.of(ticket, BackofficeApi.uploadParts)))
-        }
+  val endpoints: List[ServerEndpoint[Fs2Streams[IO], IO]] = List(
+    endpoint.post
+      .in(base / "auth" / "login")
+      .in(jsonBody[StaffLoginRequest])
+      .out(jsonBody[StaffAuthResult])
+      .errorOut(failures)
+      .tag(Tags.Auth)
+      .summary("Staff password login")
+      .serverLogic { body =>
+        ok(f.loginStaff(body.email, body.password))
       },
-    HttpRoute
-      .putRaw(base / "uploads" / Capture[UploadId]("uploadId") / "parts" / Capture[PartNumber]("part"))
-      .authorization
-      .request(_.bodyStream)
-      .filter(uploadFilter)
-      .response(_.bodyJson[UploadReceipt])
-      .apiErrors
-      .doc(
-        Tags.Artwork,
+    endpoint.get
+      .in(base / "auth" / "session")
+      .in(authorization)
+      .out(jsonBody[StaffAuthResult])
+      .errorOut(failures)
+      .tag(Tags.Auth)
+      .summary("Validate the staff session")
+      .serverLogic { authorization =>
+        authed(authorization)(t => ok(f.validateStaffSession(t)))
+      },
+    endpoint.post
+      .in(base / "auth" / "logout")
+      .in(authorization)
+      .out(statusCode(StatusCode.NoContent))
+      .errorOut(failures)
+      .tag(Tags.Auth)
+      .summary("Revoke the staff session")
+      .serverLogic { authorization =>
+        authed(authorization)(t => ok(f.logoutStaff(t)))
+      },
+    endpoint.get
+      .in(base / "dashboard")
+      .in(authorization)
+      .out(jsonBody[BackofficeDashboardSummary])
+      .errorOut(failures)
+      .tag(Tags.Dashboard)
+      .summary("Operations KPIs")
+      .serverLogic { authorization =>
+        authed(authorization)(t => ok(f.getDashboardSummary(t)))
+      },
+    endpoint.post
+      .in(base / "orders" / "search")
+      .in(authorization)
+      .in(jsonBody[OrderFilter])
+      .out(jsonBody[List[OrderView]])
+      .errorOut(failures)
+      .tag(Tags.Orders)
+      .summary("Order intake queue (filtered)")
+      .serverLogic { (authorization, body) =>
+        authed(authorization)(t => ok(f.listOrders(t, body)))
+      },
+    endpoint.get
+      .in(base / "orders" / path[OrderId]("orderId"))
+      .in(authorization)
+      .out(jsonBody[OrderView])
+      .errorOut(failures)
+      .tag(Tags.Orders)
+      .summary("Order detail")
+      .serverLogic { (orderId, authorization) =>
+        authed(authorization)(t => ok(f.getOrder(t, orderId)))
+      },
+    endpoint.post
+      .in(base / "orders" / path[OrderId]("orderId") / "accept")
+      .in(authorization)
+      .in(jsonBody[NoteRequest])
+      .out(jsonBody[OrderView])
+      .errorOut(failures)
+      .tag(Tags.Orders)
+      .summary("Accept an order for production")
+      .serverLogic { (orderId, authorization, body) =>
+        authed(authorization)(t => ok(f.acceptOrder(t, orderId, body.note)))
+      },
+    endpoint.post
+      .in(base / "orders" / path[OrderId]("orderId") / "hold")
+      .in(authorization)
+      .in(jsonBody[ReasonRequest])
+      .out(jsonBody[OrderView])
+      .errorOut(failures)
+      .tag(Tags.Orders)
+      .summary("Put an order on hold")
+      .serverLogic { (orderId, authorization, body) =>
+        authed(authorization)(t => ok(f.putOrderOnHold(t, orderId, body.reason)))
+      },
+    endpoint.post
+      .in(base / "orders" / path[OrderId]("orderId") / "resume")
+      .in(authorization)
+      .in(jsonBody[NoteRequest])
+      .out(jsonBody[OrderView])
+      .errorOut(failures)
+      .tag(Tags.Orders)
+      .summary("Resume an order from hold")
+      .serverLogic { (orderId, authorization, body) =>
+        authed(authorization)(t => ok(f.resumeOrderFromHold(t, orderId, body.note)))
+      },
+    endpoint.post
+      .in(base / "orders" / path[OrderId]("orderId") / "advance")
+      .in(authorization)
+      .in(jsonBody[AdvanceStageRequest])
+      .out(jsonBody[OrderView])
+      .errorOut(failures)
+      .tag(Tags.Orders)
+      .summary("Advance the manual stage")
+      .serverLogic { (orderId, authorization, body) =>
+        authed(authorization)(t => ok(f.advanceOrderStage(t, orderId, body.target, body.note)))
+      },
+    endpoint.post
+      .in(base / "orders" / path[OrderId]("orderId") / "payment" / "confirm")
+      .in(authorization)
+      .in(jsonBody[NoteRequest])
+      .out(jsonBody[OrderView])
+      .errorOut(failures)
+      .tag(Tags.Orders)
+      .summary("Confirm bank transfer")
+      .serverLogic { (orderId, authorization, body) =>
+        authed(authorization)(t => ok(f.confirmOrderPayment(t, orderId, body.note)))
+      },
+    endpoint.post
+      .in(base / "orders" / path[OrderId]("orderId") / "payment" / "status")
+      .in(authorization)
+      .in(jsonBody[PaymentStatusRequest])
+      .out(jsonBody[OrderView])
+      .errorOut(failures)
+      .tag(Tags.Orders)
+      .summary("Set payment status")
+      .serverLogic { (orderId, authorization, body) =>
+        authed(authorization)(t => ok(f.markOrderPaymentStatus(t, orderId, body.status, body.note)))
+      },
+    endpoint.post
+      .in(base / "orders" / "line-edits")
+      .in(authorization)
+      .in(jsonBody[EditOrderLineCmd])
+      .out(jsonBody[OrderView])
+      .errorOut(failures)
+      .tag(Tags.Orders)
+      .summary("Edit an order line")
+      .serverLogic { (authorization, body) =>
+        authed(authorization)(t => ok(f.editOrderLine(t, body)))
+      },
+    endpoint.post
+      .in(base / "orders" / path[OrderId]("orderId") / "cancel")
+      .in(authorization)
+      .in(jsonBody[ReasonRequest])
+      .out(jsonBody[OrderView])
+      .errorOut(failures)
+      .tag(Tags.Orders)
+      .summary("Cancel an order")
+      .serverLogic { (orderId, authorization, body) =>
+        authed(authorization)(t => ok(f.cancelOrder(t, orderId, body.reason)))
+      },
+    endpoint.post
+      .in(base / "orders" / path[OrderId]("orderId") / "notes")
+      .in(authorization)
+      .in(jsonBody[TextRequest])
+      .out(jsonBody[OrderView])
+      .errorOut(failures)
+      .tag(Tags.Orders)
+      .summary("Add an internal staff note")
+      .serverLogic { (orderId, authorization, body) =>
+        authed(authorization)(t => ok(f.addOrderInternalNote(t, orderId, body.text)))
+      },
+    endpoint.post
+      .in(base / "uploads")
+      .in(authorization)
+      .in(jsonBody[BeginUploadRequest])
+      .out(statusCode(StatusCode.Created))
+      .out(jsonBody[UploadInstruction])
+      .errorOut(failures)
+      .tag(Tags.Artwork)
+      .summary("Announce a file (exact size, checked against the staff limit) and get where to send its bytes")
+      .serverLogic { (authorization, body) =>
+        authed(authorization)(t =>
+          run(
+            f.beginUpload(t, body.purpose, body.fileName, body.sizeBytes)
+              .map(UploadInstruction.of(_, BackofficeApi.uploadParts))
+          )
+        )
+      },
+    endpoint.put
+      .in(base / "uploads" / path[UploadId]("uploadId") / "parts" / path[PartNumber]("part"))
+      .in(authorization)
+      .in(contentLength)
+      .in(octets)
+      .out(jsonBody[UploadReceipt])
+      .errorOut(failures)
+      .tag(Tags.Artwork)
+      .summary(
         "Send one part (raw application/octet-stream bytes) of a staged upload; the last part completes and verifies it"
       )
-      .handler(req =>
-        consumingBody(req.fields.body, uploadPartSize) { body =>
-          authed(req.fields.authorization)(t =>
-            ok(f.receiveUpload(t, req.fields.uploadId, req.fields.part, body).map(UploadReceipt.of))
-          )
-        }
-      )
-  )
-
-  private def artworkRoutes: Seq[HttpHandler[?, ?, ?]] = Seq(
-    HttpRoute
-      .getRaw(base / "orders" / Capture[OrderId]("orderId") / "artwork")
-      .authorization
-      .response(_.bodyJson[List[ArtworkSubmissionView]])
-      .apiErrors
-      .doc(Tags.Artwork, "Artwork of an order")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.listOrderArtwork(t, req.fields.orderId)))),
-    HttpRoute
-      .postRaw(base / "artwork" / Capture[ArtworkId]("artworkId") / "approve")
-      .authorization
-      .request(_.bodyJson[ApproveArtworkRequest])
-      .response(_.bodyJson[ArtworkSubmissionView])
-      .apiErrors
-      .doc(Tags.Artwork, "Approve artwork (optionally overriding preflight failures)")
-      .handler(req =>
-        authed(req.fields.authorization)(t =>
-          ok(f.approveArtwork(t, req.fields.artworkId, req.fields.body.overrideFailures))
+      .serverLogic { (uploadId, part, authorization, length, body) =>
+        consumingBody(body, length, uploadPartSize)(b =>
+          authed(authorization)(t => ok(f.receiveUpload(t, uploadId, part, b).map(UploadReceipt.of)))
         )
-      ),
-    HttpRoute
-      .postRaw(base / "artwork" / Capture[ArtworkId]("artworkId") / "request-changes")
-      .authorization
-      .request(_.bodyJson[TextRequest])
-      .response(_.bodyJson[ArtworkSubmissionView])
-      .apiErrors
-      .doc(Tags.Artwork, "Request changes from the customer")
-      .handler(req =>
-        authed(req.fields.authorization)(t =>
-          ok(f.requestArtworkChanges(t, req.fields.artworkId, req.fields.body.text))
-        )
-      ),
-    HttpRoute
-      .postRaw(base / "artwork" / Capture[ArtworkId]("artworkId") / "reject")
-      .authorization
-      .request(_.bodyJson[ReasonRequest])
-      .response(_.bodyJson[ArtworkSubmissionView])
-      .apiErrors
-      .doc(Tags.Artwork, "Reject artwork")
-      .handler(req =>
-        authed(req.fields.authorization)(t => ok(f.rejectArtwork(t, req.fields.artworkId, req.fields.body.reason)))
-      ),
-    HttpRoute
-      .postRaw(
-        base / "orders" / Capture[OrderId]("orderId") / "artwork" / Capture[ArtworkId]("artworkId") / "revisions"
-      )
-      .authorization
-      .request(_.bodyJson[StaffArtworkUploadPayload])
-      .response(_.bodyJson[ArtworkSubmissionView])
-      .apiErrors
-      .doc(Tags.Artwork, "Claim staged uploads as a corrected revision on behalf of the customer")
-      .handler(req =>
-        authed(req.fields.authorization)(t =>
-          ok(f.uploadStaffArtworkRevision(t, req.fields.orderId, req.fields.artworkId, req.fields.body))
-        )
-      ),
-    HttpRoute
-      .postRaw(base / "orders" / Capture[OrderId]("orderId") / "artwork")
-      .authorization
-      .request(_.bodyJson[StaffOrderLineArtworkRequest])
-      .response(_.bodyJson[ArtworkSubmissionView])
-      .apiErrors
-      .doc(Tags.Artwork, "Claim staged uploads as an order line's artwork (or its new revision)")
-      .handler(req =>
-        authed(req.fields.authorization)(t =>
+      },
+    endpoint.get
+      .in(base / "orders" / path[OrderId]("orderId") / "artwork")
+      .in(authorization)
+      .out(jsonBody[List[ArtworkSubmissionView]])
+      .errorOut(failures)
+      .tag(Tags.Artwork)
+      .summary("Artwork of an order")
+      .serverLogic { (orderId, authorization) =>
+        authed(authorization)(t => ok(f.listOrderArtwork(t, orderId)))
+      },
+    endpoint.post
+      .in(base / "artwork" / path[ArtworkId]("artworkId") / "approve")
+      .in(authorization)
+      .in(jsonBody[ApproveArtworkRequest])
+      .out(jsonBody[ArtworkSubmissionView])
+      .errorOut(failures)
+      .tag(Tags.Artwork)
+      .summary("Approve artwork (optionally overriding preflight failures)")
+      .serverLogic { (artworkId, authorization, body) =>
+        authed(authorization)(t => ok(f.approveArtwork(t, artworkId, body.overrideFailures)))
+      },
+    endpoint.post
+      .in(base / "artwork" / path[ArtworkId]("artworkId") / "request-changes")
+      .in(authorization)
+      .in(jsonBody[TextRequest])
+      .out(jsonBody[ArtworkSubmissionView])
+      .errorOut(failures)
+      .tag(Tags.Artwork)
+      .summary("Request changes from the customer")
+      .serverLogic { (artworkId, authorization, body) =>
+        authed(authorization)(t => ok(f.requestArtworkChanges(t, artworkId, body.text)))
+      },
+    endpoint.post
+      .in(base / "artwork" / path[ArtworkId]("artworkId") / "reject")
+      .in(authorization)
+      .in(jsonBody[ReasonRequest])
+      .out(jsonBody[ArtworkSubmissionView])
+      .errorOut(failures)
+      .tag(Tags.Artwork)
+      .summary("Reject artwork")
+      .serverLogic { (artworkId, authorization, body) =>
+        authed(authorization)(t => ok(f.rejectArtwork(t, artworkId, body.reason)))
+      },
+    endpoint.post
+      .in(base / "orders" / path[OrderId]("orderId") / "artwork" / path[ArtworkId]("artworkId") / "revisions")
+      .in(authorization)
+      .in(jsonBody[StaffArtworkUploadPayload])
+      .out(jsonBody[ArtworkSubmissionView])
+      .errorOut(failures)
+      .tag(Tags.Artwork)
+      .summary("Claim staged uploads as a corrected revision on behalf of the customer")
+      .serverLogic { (orderId, artworkId, authorization, body) =>
+        authed(authorization)(t => ok(f.uploadStaffArtworkRevision(t, orderId, artworkId, body)))
+      },
+    endpoint.post
+      .in(base / "orders" / path[OrderId]("orderId") / "artwork")
+      .in(authorization)
+      .in(jsonBody[StaffOrderLineArtworkRequest])
+      .out(jsonBody[ArtworkSubmissionView])
+      .errorOut(failures)
+      .tag(Tags.Artwork)
+      .summary("Claim staged uploads as an order line's artwork (or its new revision)")
+      .serverLogic { (orderId, authorization, body) =>
+        authed(authorization)(t =>
           ok(
             f.uploadStaffOrderLineArtwork(
               t,
-              req.fields.orderId,
-              req.fields.body.lineIndex,
-              req.fields.body.componentKey,
-              req.fields.body.payload
+              orderId,
+              body.lineIndex,
+              body.componentKey,
+              body.payload
             )
           )
         )
-      ),
-    HttpRoute
-      .postRaw(
-        base / "orders" / Capture[OrderId]("orderId") / "artwork" / Capture[ArtworkId]("artworkId") / "preflight"
-      )
-      .authorization
-      .response(_.bodyJson[ArtworkSubmissionView])
-      .apiErrors
-      .doc(Tags.Artwork, "Re-run automated preflight")
-      .handler(req =>
-        authed(req.fields.authorization)(t => ok(f.rerunArtworkPreflight(t, req.fields.orderId, req.fields.artworkId)))
-      )
-  )
-
-  private def catalogRoutes: Seq[HttpHandler[?, ?, ?]] = Seq(
-    HttpRoute
-      .getRaw(base / "catalog")
-      .authorization
-      .response(_.bodyJson[ProductCatalog])
-      .apiErrors
-      .doc(Tags.Catalog, "Catalog (staff view)")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.getCatalog(t)))),
-    HttpRoute
-      .getRaw(base / "catalog" / "ruleset")
-      .authorization
-      .response(_.bodyJson[CompatibilityRuleset])
-      .apiErrors
-      .doc(Tags.Catalog, "Compatibility ruleset")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.getRuleset(t)))),
-    HttpRoute
-      .putRaw(base / "catalog" / "categories")
-      .authorization
-      .request(_.bodyJson[ProductCategory])
-      .response(_.bodyJson[ProductCatalog])
-      .apiErrors
-      .doc(Tags.Catalog, "Create/update a category")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.upsertCategory(t, req.fields.body)))),
-    HttpRoute
-      .deleteRaw(base / "catalog" / "categories" / Capture[CategoryId]("id"))
-      .authorization
-      .response(_.bodyJson[ProductCatalog])
-      .apiErrors
-      .doc(Tags.Catalog, "Delete a category")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.deleteCategory(t, req.fields.id)))),
-    HttpRoute
-      .putRaw(base / "catalog" / "materials")
-      .authorization
-      .request(_.bodyJson[Material])
-      .response(_.bodyJson[ProductCatalog])
-      .apiErrors
-      .doc(Tags.Catalog, "Create/update a material")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.upsertMaterial(t, req.fields.body)))),
-    HttpRoute
-      .deleteRaw(base / "catalog" / "materials" / Capture[MaterialId]("id"))
-      .authorization
-      .response(_.bodyJson[ProductCatalog])
-      .apiErrors
-      .doc(Tags.Catalog, "Delete a material")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.deleteMaterial(t, req.fields.id)))),
-    HttpRoute
-      .putRaw(base / "catalog" / "finishes")
-      .authorization
-      .request(_.bodyJson[Finish])
-      .response(_.bodyJson[ProductCatalog])
-      .apiErrors
-      .doc(Tags.Catalog, "Create/update a finish")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.upsertFinish(t, req.fields.body)))),
-    HttpRoute
-      .deleteRaw(base / "catalog" / "finishes" / Capture[FinishId]("id"))
-      .authorization
-      .response(_.bodyJson[ProductCatalog])
-      .apiErrors
-      .doc(Tags.Catalog, "Delete a finish")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.deleteFinish(t, req.fields.id)))),
-    HttpRoute
-      .putRaw(base / "catalog" / "printing-methods")
-      .authorization
-      .request(_.bodyJson[PrintingMethod])
-      .response(_.bodyJson[ProductCatalog])
-      .apiErrors
-      .doc(Tags.Catalog, "Create/update a printing method")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.upsertPrintingMethod(t, req.fields.body)))),
-    HttpRoute
-      .deleteRaw(base / "catalog" / "printing-methods" / Capture[PrintingMethodId]("id"))
-      .authorization
-      .response(_.bodyJson[ProductCatalog])
-      .apiErrors
-      .doc(Tags.Catalog, "Delete a printing method")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.deletePrintingMethod(t, req.fields.id)))),
-    HttpRoute
-      .putRaw(base / "catalog" / "showcases")
-      .authorization
-      .request(_.bodyJson[ShowcaseListing])
-      .response(_.bodyJson[ProductCatalog])
-      .apiErrors
-      .doc(Tags.Catalog, "Create/update a showcase listing")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.upsertShowcaseListing(t, req.fields.body)))),
-    HttpRoute
-      .deleteRaw(base / "catalog" / "showcases" / Capture[CategoryId]("categoryId"))
-      .authorization
-      .response(_.bodyJson[ProductCatalog])
-      .apiErrors
-      .doc(Tags.Catalog, "Delete a showcase listing")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.deleteShowcaseListing(t, req.fields.categoryId)))),
-    HttpRoute
-      .putRaw(base / "catalog" / "rules")
-      .authorization
-      .request(_.bodyJson[CompatibilityRule])
-      .response(_.bodyJson[CompatibilityRuleset])
-      .apiErrors
-      .doc(Tags.Catalog, "Create/update a rule")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.upsertRule(t, req.fields.body)))),
-    HttpRoute
-      .deleteRaw(base / "catalog" / "rules" / Capture[RuleId]("id"))
-      .authorization
-      .response(_.bodyJson[CompatibilityRuleset])
-      .apiErrors
-      .doc(Tags.Catalog, "Delete a rule")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.deleteRule(t, req.fields.id))))
-  )
-
-  private def pricingRoutes: Seq[HttpHandler[?, ?, ?]] = Seq(
-    HttpRoute
-      .getRaw(base / "pricing" / "pricelists")
-      .authorization
-      .response(_.bodyJson[List[Pricelist]])
-      .apiErrors
-      .doc(Tags.Pricing, "Pricelists")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.listPricelists(t)))),
-    HttpRoute
-      .putRaw(base / "pricing" / "pricelists")
-      .authorization
-      .request(_.bodyJson[Pricelist])
-      .response(_.bodyJson[Pricelist])
-      .apiErrors
-      .doc(Tags.Pricing, "Save a pricelist")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.savePricelist(t, req.fields.body)))),
-    HttpRoute
-      .getRaw(base / "pricing" / "agreements")
-      .authorization
-      .response(_.bodyJson[List[CustomerPriceAgreement]])
-      .apiErrors
-      .doc(Tags.Pricing, "B2B agreements")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.listAgreements(t)))),
-    HttpRoute
-      .putRaw(base / "pricing" / "agreements")
-      .authorization
-      .request(_.bodyJson[CustomerPriceAgreement])
-      .response(_.bodyJson[CustomerPriceAgreement])
-      .apiErrors
-      .doc(Tags.Pricing, "Save an agreement")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.saveAgreement(t, req.fields.body)))),
-    HttpRoute
-      .postRaw(base / "pricing" / "agreements" / "delete")
-      .authorization
-      .request(_.bodyJson[DeleteAgreementRequest])
-      .response(_.status(HttpStatus.NoContent))
-      .apiErrors
-      .doc(Tags.Pricing, "Delete an agreement")
-      .handler(req =>
-        authed(req.fields.authorization)(t =>
-          run(f.deleteAgreement(t, req.fields.body.target, req.fields.body.currency)).andThen(HttpResponse.noContent)
-        )
-      ),
-    HttpRoute
-      .getRaw(base / "pricing" / "promo-codes")
-      .authorization
-      .response(_.bodyJson[List[PromoCode]])
-      .apiErrors
-      .doc(Tags.Pricing, "Promo codes")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.listPromoCodes(t)))),
-    HttpRoute
-      .putRaw(base / "pricing" / "promo-codes")
-      .authorization
-      .request(_.bodyJson[PromoCode])
-      .response(_.bodyJson[PromoCode])
-      .apiErrors
-      .doc(Tags.Pricing, "Save a promo code")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.savePromoCode(t, req.fields.body)))),
-    HttpRoute
-      .postRaw(base / "pricing" / "promo-codes" / Capture[DiscountCodeId]("id") / "active")
-      .authorization
-      .request(_.bodyJson[ActiveRequest])
-      .response(_.bodyJson[PromoCode])
-      .apiErrors
-      .doc(Tags.Pricing, "Activate/deactivate a promo code")
-      .handler(req =>
-        authed(req.fields.authorization)(t => ok(f.setPromoCodeActive(t, req.fields.id, req.fields.body.active)))
-      ),
-    HttpRoute
-      .deleteRaw(base / "pricing" / "promo-codes" / Capture[DiscountCodeId]("id"))
-      .authorization
-      .response(_.status(HttpStatus.NoContent))
-      .apiErrors
-      .doc(Tags.Pricing, "Delete a promo code")
-      .handler(req =>
-        authed(req.fields.authorization)(t => run(f.deletePromoCode(t, req.fields.id)).andThen(HttpResponse.noContent))
-      ),
-    HttpRoute
-      .getRaw(base / "pricing" / "cost-sheets")
-      .authorization
-      .response(_.bodyJson[List[ProductionCostSheet]])
-      .apiErrors
-      .doc(Tags.Pricing, "Production cost sheets")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.listCostSheets(t)))),
-    HttpRoute
-      .putRaw(base / "pricing" / "cost-sheets")
-      .authorization
-      .request(_.bodyJson[ProductionCostSheet])
-      .response(_.bodyJson[ProductionCostSheet])
-      .apiErrors
-      .doc(Tags.Pricing, "Save a cost sheet")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.saveCostSheet(t, req.fields.body)))),
-    HttpRoute
-      .postRaw(base / "pricing" / "margin-simulation")
-      .authorization
-      .request(_.bodyJson[MarginSimulationCmd])
-      .response(_.bodyJson[MarginSimulationResult])
-      .apiErrors
-      .doc(Tags.Pricing, "Live margin simulation")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.simulateMargin(t, req.fields.body))))
-  )
-
-  private def customersRoutes: Seq[HttpHandler[?, ?, ?]] = Seq(
-    HttpRoute
-      .postRaw(base / "customers" / "search")
-      .authorization
-      .request(_.bodyJson[CustomerFilter])
-      .response(_.bodyJson[List[CustomerView]])
-      .apiErrors
-      .doc(Tags.Customers, "Customer directory (filtered)")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.listCustomers(t, req.fields.body)))),
-    HttpRoute
-      .getRaw(base / "customers" / Capture[CustomerId]("customerId"))
-      .authorization
-      .response(_.bodyJson[CustomerDetailView])
-      .apiErrors
-      .doc(Tags.Customers, "Customer detail with orders & artwork")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.getCustomerDetail(t, req.fields.customerId)))),
-    HttpRoute
-      .getRaw(base / "company-registry" / Capture[String]("query"))
-      .authorization
-      .response(_.bodyJson[RegisteredCompany])
-      .apiErrors
-      .doc(Tags.Customers, "Look a company up in ARES by IČO or legal-entity DIČ (any staff role)")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.lookupCompany(t, req.fields.query)))),
-    HttpRoute
-      .postRaw(base / "customers")
-      .authorization
-      .request(_.bodyJson[RegisterCustomerCmd])
-      .response(_.bodyJson[CustomerView])
-      .apiErrors
-      .doc(Tags.Customers, "Register a customer")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.registerCustomer(t, req.fields.body)))),
-    HttpRoute
-      .postRaw(base / "customers" / Capture[CustomerId]("customerId") / "approve")
-      .authorization
-      .response(_.bodyJson[CustomerView])
-      .apiErrors
-      .doc(Tags.Customers, "Approve a pending B2B account")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.approveCustomer(t, req.fields.customerId)))),
-    HttpRoute
-      .postRaw(base / "customers" / Capture[CustomerId]("customerId") / "suspend")
-      .authorization
-      .request(_.bodyJson[ReasonRequest])
-      .response(_.bodyJson[CustomerView])
-      .apiErrors
-      .doc(Tags.Customers, "Suspend an account")
-      .handler(req =>
-        authed(req.fields.authorization)(t => ok(f.suspendCustomer(t, req.fields.customerId, req.fields.body.reason)))
-      ),
-    HttpRoute
-      .postRaw(base / "customers" / Capture[CustomerId]("customerId") / "deactivate")
-      .authorization
-      .request(_.bodyJson[ReasonRequest])
-      .response(_.bodyJson[CustomerView])
-      .apiErrors
-      .doc(Tags.Customers, "Deactivate an account")
-      .handler(req =>
-        authed(req.fields.authorization)(t =>
-          ok(f.deactivateCustomer(t, req.fields.customerId, req.fields.body.reason))
-        )
-      ),
-    HttpRoute
-      .postRaw(base / "customers" / Capture[CustomerId]("customerId") / "tier")
-      .authorization
-      .request(_.bodyJson[TierRequest])
-      .response(_.bodyJson[CustomerView])
-      .apiErrors
-      .doc(Tags.Customers, "Change the commercial tier")
-      .handler(req =>
-        authed(req.fields.authorization)(t => ok(f.changeCustomerTier(t, req.fields.customerId, req.fields.body.tier)))
-      ),
-    HttpRoute
-      .postRaw(base / "customers" / Capture[CustomerId]("customerId") / "payment-terms")
-      .authorization
-      .request(_.bodyJson[PaymentTerms])
-      .response(_.bodyJson[CustomerView])
-      .apiErrors
-      .doc(Tags.Customers, "Grant net-invoice credit terms")
-      .handler(req =>
-        authed(req.fields.authorization)(t =>
-          ok(f.grantCustomerPaymentTerms(t, req.fields.customerId, req.fields.body))
-        )
-      ),
-    HttpRoute
-      .putRaw(base / "customers" / "profile")
-      .authorization
-      .request(_.bodyJson[UpdateCustomerProfileCmd])
-      .response(_.bodyJson[CustomerView])
-      .apiErrors
-      .doc(Tags.Customers, "Update a customer profile")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.updateCustomerProfile(t, req.fields.body)))),
-    HttpRoute
-      .postRaw(base / "customers" / Capture[CustomerId]("customerId") / "notes")
-      .authorization
-      .request(_.bodyJson[TextRequest])
-      .response(_.bodyJson[CustomerView])
-      .apiErrors
-      .doc(Tags.Customers, "Add an account note")
-      .handler(req =>
-        authed(req.fields.authorization)(t => ok(f.addCustomerNote(t, req.fields.customerId, req.fields.body.text)))
-      )
-  )
-
-  private def staffRoutes: Seq[HttpHandler[?, ?, ?]] = Seq(
-    HttpRoute
-      .getRaw(base / "staff")
-      .authorization
-      .response(_.bodyJson[List[StaffMemberView]])
-      .apiErrors
-      .doc(Tags.Staff, "Staff directory")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.listStaffMembers(t)))),
-    HttpRoute
-      .postRaw(base / "staff")
-      .authorization
-      .request(_.bodyJson[CreateStaffCmd])
-      .response(_.bodyJson[StaffMemberView])
-      .apiErrors
-      .doc(Tags.Staff, "Create a staff account")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.createStaffMember(t, req.fields.body)))),
-    HttpRoute
-      .putRaw(base / "staff" / Capture[EmployeeId]("employeeId") / "roles")
-      .authorization
-      .request(_.bodyJson[RolesRequest])
-      .response(_.bodyJson[StaffMemberView])
-      .apiErrors
-      .doc(Tags.Staff, "Change staff roles")
-      .handler(req =>
-        authed(req.fields.authorization)(t => ok(f.updateStaffRoles(t, req.fields.employeeId, req.fields.body.roles)))
-      ),
-    HttpRoute
-      .postRaw(base / "staff" / Capture[EmployeeId]("employeeId") / "active")
-      .authorization
-      .request(_.bodyJson[ActiveRequest])
-      .response(_.bodyJson[StaffMemberView])
-      .apiErrors
-      .doc(Tags.Staff, "Activate/deactivate staff")
-      .handler(req =>
-        authed(req.fields.authorization)(t => ok(f.setStaffActive(t, req.fields.employeeId, req.fields.body.active)))
-      ),
-    HttpRoute
-      .postRaw(base / "staff" / "password-reset")
-      .authorization
-      .request(_.bodyJson[PasswordResetRequest])
-      .response(_.status(HttpStatus.NoContent))
-      .apiErrors
-      .doc(Tags.Staff, "Reset a staff password")
-      .handler(req =>
-        authed(req.fields.authorization)(t =>
-          run(f.resetStaffPassword(t, req.fields.body.email, req.fields.body.newPassword))
-            .andThen(HttpResponse.noContent)
-        )
-      )
-  )
-
-  private def settingsRoutes: Seq[HttpHandler[?, ?, ?]] = Seq(
-    HttpRoute
-      .getRaw(base / "settings" / "delivery")
-      .authorization
-      .response(_.bodyJson[StoreDeliverySettingsView])
-      .apiErrors
-      .doc(Tags.Settings, "Delivery & bank settings")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.getStoreDeliverySettings(t)))),
-    HttpRoute
-      .putRaw(base / "settings" / "pickup-locations")
-      .authorization
-      .request(_.bodyJson[ShopPickupLocation])
-      .response(_.bodyJson[List[ShopPickupLocation]])
-      .apiErrors
-      .doc(Tags.Settings, "Save a pickup location")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.upsertPickupLocation(t, req.fields.body)))),
-    HttpRoute
-      .deleteRaw(base / "settings" / "pickup-locations" / Capture[DeliveryOptionId]("id"))
-      .authorization
-      .response(_.bodyJson[List[ShopPickupLocation]])
-      .apiErrors
-      .doc(Tags.Settings, "Delete a pickup location")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.deletePickupLocation(t, req.fields.id)))),
-    HttpRoute
-      .putRaw(base / "settings" / "couriers")
-      .authorization
-      .request(_.bodyJson[CourierServiceOption])
-      .response(_.bodyJson[List[CourierServiceOption]])
-      .apiErrors
-      .doc(Tags.Settings, "Save a courier option")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.upsertCourierOption(t, req.fields.body)))),
-    HttpRoute
-      .deleteRaw(base / "settings" / "couriers" / Capture[Currency]("currency") / Capture[DeliveryOptionId]("id"))
-      .authorization
-      .response(_.bodyJson[List[CourierServiceOption]])
-      .apiErrors
-      .doc(Tags.Settings, "Delete a courier option")
-      .handler(req =>
-        authed(req.fields.authorization)(t => ok(f.deleteCourierOption(t, req.fields.currency, req.fields.id)))
-      ),
-    HttpRoute
-      .putRaw(base / "settings" / "bank-accounts" / Capture[Currency]("currency"))
-      .authorization
-      .request(_.bodyJson[BankAccountConfig])
-      .response(_.bodyJson[Map[Currency, BankAccountConfig]])
-      .apiErrors
-      .doc(Tags.Settings, "Save the bank account for a currency")
-      .handler(req =>
-        authed(req.fields.authorization)(t => ok(f.upsertBankAccount(t, req.fields.currency, req.fields.body)))
-      )
-  )
-
-  private def productionRoutes: Seq[HttpHandler[?, ?, ?]] = Seq(
-    HttpRoute
-      .getRaw(base / "production-profiles")
-      .authorization
-      .response(_.bodyJson[List[ProductionProfile]])
-      .apiErrors
-      .doc(Tags.Production, "List available multi-RIP manufacturing output profiles")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.listProductionProfiles(t)))),
-    HttpRoute
-      .getRaw(base / "orders" / Capture[OrderId]("orderId") / "design-snapshots")
-      .authorization
-      .response(_.bodyJson[List[DesignSnapshot]])
-      .apiErrors
-      .doc(Tags.Production, "List frozen Design Studio snapshots attached to an order")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.listOrderDesignSnapshots(t, req.fields.orderId)))),
-    HttpRoute
-      .getRaw(base / "orders" / Capture[OrderId]("orderId") / "production-outputs")
-      .authorization
-      .response(_.bodyJson[List[ProductionOutput]])
-      .apiErrors
-      .doc(Tags.Production, "List generated manufacturing PDF outputs for an order")
-      .handler(req => authed(req.fields.authorization)(t => ok(f.listOrderProductionOutputs(t, req.fields.orderId)))),
-    HttpRoute
-      .postRaw(base / "orders" / Capture[OrderId]("orderId") / "production-outputs")
-      .authorization
-      .request(_.bodyJson[GenerateProductionPdfRequest])
-      .response(_.bodyJson[ProductionOutput])
-      .apiErrors
-      .doc(
-        Tags.Production,
-        "Generate manufacturing PDF(s) for a frozen order design snapshot using a target RIP profile"
-      )
-      .handler { req =>
-        val r = req.fields.body
-        authed(req.fields.authorization)(t =>
-          ok(f.generateProductionPdf(t, req.fields.orderId, r.snapshotId, r.profileId))
-        )
       },
-    HttpRoute
-      .getRaw(
-        base / "production-outputs" / Capture[ProductionOutputId]("outputId") / "files" / Capture[ProductionFileRole](
-          "role"
-        )
+    endpoint.post
+      .in(base / "orders" / path[OrderId]("orderId") / "artwork" / path[ArtworkId]("artworkId") / "preflight")
+      .in(authorization)
+      .out(jsonBody[ArtworkSubmissionView])
+      .errorOut(failures)
+      .tag(Tags.Artwork)
+      .summary("Re-run automated preflight")
+      .serverLogic { (orderId, artworkId, authorization) =>
+        authed(authorization)(t => ok(f.rerunArtworkPreflight(t, orderId, artworkId)))
+      },
+    endpoint.get
+      .in(base / "catalog")
+      .in(authorization)
+      .out(jsonBody[ProductCatalog])
+      .errorOut(failures)
+      .tag(Tags.Catalog)
+      .summary("Catalog (staff view)")
+      .serverLogic { authorization =>
+        authed(authorization)(t => ok(f.getCatalog(t)))
+      },
+    endpoint.get
+      .in(base / "catalog" / "ruleset")
+      .in(authorization)
+      .out(jsonBody[CompatibilityRuleset])
+      .errorOut(failures)
+      .tag(Tags.Catalog)
+      .summary("Compatibility ruleset")
+      .serverLogic { authorization =>
+        authed(authorization)(t => ok(f.getRuleset(t)))
+      },
+    endpoint.put
+      .in(base / "catalog" / "categories")
+      .in(authorization)
+      .in(jsonBody[ProductCategory])
+      .out(jsonBody[ProductCatalog])
+      .errorOut(failures)
+      .tag(Tags.Catalog)
+      .summary("Create/update a category")
+      .serverLogic { (authorization, body) =>
+        authed(authorization)(t => ok(f.upsertCategory(t, body)))
+      },
+    endpoint.delete
+      .in(base / "catalog" / "categories" / path[CategoryId]("id"))
+      .in(authorization)
+      .out(jsonBody[ProductCatalog])
+      .errorOut(failures)
+      .tag(Tags.Catalog)
+      .summary("Delete a category")
+      .serverLogic { (id, authorization) =>
+        authed(authorization)(t => ok(f.deleteCategory(t, id)))
+      },
+    endpoint.put
+      .in(base / "catalog" / "materials")
+      .in(authorization)
+      .in(jsonBody[Material])
+      .out(jsonBody[ProductCatalog])
+      .errorOut(failures)
+      .tag(Tags.Catalog)
+      .summary("Create/update a material")
+      .serverLogic { (authorization, body) =>
+        authed(authorization)(t => ok(f.upsertMaterial(t, body)))
+      },
+    endpoint.delete
+      .in(base / "catalog" / "materials" / path[MaterialId]("id"))
+      .in(authorization)
+      .out(jsonBody[ProductCatalog])
+      .errorOut(failures)
+      .tag(Tags.Catalog)
+      .summary("Delete a material")
+      .serverLogic { (id, authorization) =>
+        authed(authorization)(t => ok(f.deleteMaterial(t, id)))
+      },
+    endpoint.put
+      .in(base / "catalog" / "finishes")
+      .in(authorization)
+      .in(jsonBody[Finish])
+      .out(jsonBody[ProductCatalog])
+      .errorOut(failures)
+      .tag(Tags.Catalog)
+      .summary("Create/update a finish")
+      .serverLogic { (authorization, body) =>
+        authed(authorization)(t => ok(f.upsertFinish(t, body)))
+      },
+    endpoint.delete
+      .in(base / "catalog" / "finishes" / path[FinishId]("id"))
+      .in(authorization)
+      .out(jsonBody[ProductCatalog])
+      .errorOut(failures)
+      .tag(Tags.Catalog)
+      .summary("Delete a finish")
+      .serverLogic { (id, authorization) =>
+        authed(authorization)(t => ok(f.deleteFinish(t, id)))
+      },
+    endpoint.put
+      .in(base / "catalog" / "printing-methods")
+      .in(authorization)
+      .in(jsonBody[PrintingMethod])
+      .out(jsonBody[ProductCatalog])
+      .errorOut(failures)
+      .tag(Tags.Catalog)
+      .summary("Create/update a printing method")
+      .serverLogic { (authorization, body) =>
+        authed(authorization)(t => ok(f.upsertPrintingMethod(t, body)))
+      },
+    endpoint.delete
+      .in(base / "catalog" / "printing-methods" / path[PrintingMethodId]("id"))
+      .in(authorization)
+      .out(jsonBody[ProductCatalog])
+      .errorOut(failures)
+      .tag(Tags.Catalog)
+      .summary("Delete a printing method")
+      .serverLogic { (id, authorization) =>
+        authed(authorization)(t => ok(f.deletePrintingMethod(t, id)))
+      },
+    endpoint.put
+      .in(base / "catalog" / "showcases")
+      .in(authorization)
+      .in(jsonBody[ShowcaseListing])
+      .out(jsonBody[ProductCatalog])
+      .errorOut(failures)
+      .tag(Tags.Catalog)
+      .summary("Create/update a showcase listing")
+      .serverLogic { (authorization, body) =>
+        authed(authorization)(t => ok(f.upsertShowcaseListing(t, body)))
+      },
+    endpoint.delete
+      .in(base / "catalog" / "showcases" / path[CategoryId]("categoryId"))
+      .in(authorization)
+      .out(jsonBody[ProductCatalog])
+      .errorOut(failures)
+      .tag(Tags.Catalog)
+      .summary("Delete a showcase listing")
+      .serverLogic { (categoryId, authorization) =>
+        authed(authorization)(t => ok(f.deleteShowcaseListing(t, categoryId)))
+      },
+    endpoint.put
+      .in(base / "catalog" / "rules")
+      .in(authorization)
+      .in(jsonBody[CompatibilityRule])
+      .out(jsonBody[CompatibilityRuleset])
+      .errorOut(failures)
+      .tag(Tags.Catalog)
+      .summary("Create/update a rule")
+      .serverLogic { (authorization, body) =>
+        authed(authorization)(t => ok(f.upsertRule(t, body)))
+      },
+    endpoint.delete
+      .in(base / "catalog" / "rules" / path[RuleId]("id"))
+      .in(authorization)
+      .out(jsonBody[CompatibilityRuleset])
+      .errorOut(failures)
+      .tag(Tags.Catalog)
+      .summary("Delete a rule")
+      .serverLogic { (id, authorization) =>
+        authed(authorization)(t => ok(f.deleteRule(t, id)))
+      },
+    endpoint.get
+      .in(base / "pricing" / "pricelists")
+      .in(authorization)
+      .out(jsonBody[List[Pricelist]])
+      .errorOut(failures)
+      .tag(Tags.Pricing)
+      .summary("Pricelists")
+      .serverLogic { authorization =>
+        authed(authorization)(t => ok(f.listPricelists(t)))
+      },
+    endpoint.put
+      .in(base / "pricing" / "pricelists")
+      .in(authorization)
+      .in(jsonBody[Pricelist])
+      .out(jsonBody[Pricelist])
+      .errorOut(failures)
+      .tag(Tags.Pricing)
+      .summary("Save a pricelist")
+      .serverLogic { (authorization, body) =>
+        authed(authorization)(t => ok(f.savePricelist(t, body)))
+      },
+    endpoint.get
+      .in(base / "pricing" / "agreements")
+      .in(authorization)
+      .out(jsonBody[List[CustomerPriceAgreement]])
+      .errorOut(failures)
+      .tag(Tags.Pricing)
+      .summary("B2B agreements")
+      .serverLogic { authorization =>
+        authed(authorization)(t => ok(f.listAgreements(t)))
+      },
+    endpoint.put
+      .in(base / "pricing" / "agreements")
+      .in(authorization)
+      .in(jsonBody[CustomerPriceAgreement])
+      .out(jsonBody[CustomerPriceAgreement])
+      .errorOut(failures)
+      .tag(Tags.Pricing)
+      .summary("Save an agreement")
+      .serverLogic { (authorization, body) =>
+        authed(authorization)(t => ok(f.saveAgreement(t, body)))
+      },
+    endpoint.post
+      .in(base / "pricing" / "agreements" / "delete")
+      .in(authorization)
+      .in(jsonBody[DeleteAgreementRequest])
+      .out(statusCode(StatusCode.NoContent))
+      .errorOut(failures)
+      .tag(Tags.Pricing)
+      .summary("Delete an agreement")
+      .serverLogic { (authorization, body) =>
+        authed(authorization)(t => run(f.deleteAgreement(t, body.target, body.currency)))
+      },
+    endpoint.get
+      .in(base / "pricing" / "promo-codes")
+      .in(authorization)
+      .out(jsonBody[List[PromoCode]])
+      .errorOut(failures)
+      .tag(Tags.Pricing)
+      .summary("Promo codes")
+      .serverLogic { authorization =>
+        authed(authorization)(t => ok(f.listPromoCodes(t)))
+      },
+    endpoint.put
+      .in(base / "pricing" / "promo-codes")
+      .in(authorization)
+      .in(jsonBody[PromoCode])
+      .out(jsonBody[PromoCode])
+      .errorOut(failures)
+      .tag(Tags.Pricing)
+      .summary("Save a promo code")
+      .serverLogic { (authorization, body) =>
+        authed(authorization)(t => ok(f.savePromoCode(t, body)))
+      },
+    endpoint.post
+      .in(base / "pricing" / "promo-codes" / path[DiscountCodeId]("id") / "active")
+      .in(authorization)
+      .in(jsonBody[ActiveRequest])
+      .out(jsonBody[PromoCode])
+      .errorOut(failures)
+      .tag(Tags.Pricing)
+      .summary("Activate/deactivate a promo code")
+      .serverLogic { (id, authorization, body) =>
+        authed(authorization)(t => ok(f.setPromoCodeActive(t, id, body.active)))
+      },
+    endpoint.delete
+      .in(base / "pricing" / "promo-codes" / path[DiscountCodeId]("id"))
+      .in(authorization)
+      .out(statusCode(StatusCode.NoContent))
+      .errorOut(failures)
+      .tag(Tags.Pricing)
+      .summary("Delete a promo code")
+      .serverLogic { (id, authorization) =>
+        authed(authorization)(t => run(f.deletePromoCode(t, id)))
+      },
+    endpoint.get
+      .in(base / "pricing" / "cost-sheets")
+      .in(authorization)
+      .out(jsonBody[List[ProductionCostSheet]])
+      .errorOut(failures)
+      .tag(Tags.Pricing)
+      .summary("Production cost sheets")
+      .serverLogic { authorization =>
+        authed(authorization)(t => ok(f.listCostSheets(t)))
+      },
+    endpoint.put
+      .in(base / "pricing" / "cost-sheets")
+      .in(authorization)
+      .in(jsonBody[ProductionCostSheet])
+      .out(jsonBody[ProductionCostSheet])
+      .errorOut(failures)
+      .tag(Tags.Pricing)
+      .summary("Save a cost sheet")
+      .serverLogic { (authorization, body) =>
+        authed(authorization)(t => ok(f.saveCostSheet(t, body)))
+      },
+    endpoint.post
+      .in(base / "pricing" / "margin-simulation")
+      .in(authorization)
+      .in(jsonBody[MarginSimulationCmd])
+      .out(jsonBody[MarginSimulationResult])
+      .errorOut(failures)
+      .tag(Tags.Pricing)
+      .summary("Live margin simulation")
+      .serverLogic { (authorization, body) =>
+        authed(authorization)(t => ok(f.simulateMargin(t, body)))
+      },
+    endpoint.post
+      .in(base / "customers" / "search")
+      .in(authorization)
+      .in(jsonBody[CustomerFilter])
+      .out(jsonBody[List[CustomerView]])
+      .errorOut(failures)
+      .tag(Tags.Customers)
+      .summary("Customer directory (filtered)")
+      .serverLogic { (authorization, body) =>
+        authed(authorization)(t => ok(f.listCustomers(t, body)))
+      },
+    endpoint.get
+      .in(base / "customers" / path[CustomerId]("customerId"))
+      .in(authorization)
+      .out(jsonBody[CustomerDetailView])
+      .errorOut(failures)
+      .tag(Tags.Customers)
+      .summary("Customer detail with orders & artwork")
+      .serverLogic { (customerId, authorization) =>
+        authed(authorization)(t => ok(f.getCustomerDetail(t, customerId)))
+      },
+    endpoint.get
+      .in(base / "company-registry" / path[String]("query"))
+      .in(authorization)
+      .out(jsonBody[RegisteredCompany])
+      .errorOut(failures)
+      .tag(Tags.Customers)
+      .summary("Look a company up in ARES by IČO or legal-entity DIČ (any staff role)")
+      .serverLogic { (query, authorization) =>
+        authed(authorization)(t => ok(f.lookupCompany(t, query)))
+      },
+    endpoint.post
+      .in(base / "customers")
+      .in(authorization)
+      .in(jsonBody[RegisterCustomerCmd])
+      .out(jsonBody[CustomerView])
+      .errorOut(failures)
+      .tag(Tags.Customers)
+      .summary("Register a customer")
+      .serverLogic { (authorization, body) =>
+        authed(authorization)(t => ok(f.registerCustomer(t, body)))
+      },
+    endpoint.post
+      .in(base / "customers" / path[CustomerId]("customerId") / "approve")
+      .in(authorization)
+      .out(jsonBody[CustomerView])
+      .errorOut(failures)
+      .tag(Tags.Customers)
+      .summary("Approve a pending B2B account")
+      .serverLogic { (customerId, authorization) =>
+        authed(authorization)(t => ok(f.approveCustomer(t, customerId)))
+      },
+    endpoint.post
+      .in(base / "customers" / path[CustomerId]("customerId") / "suspend")
+      .in(authorization)
+      .in(jsonBody[ReasonRequest])
+      .out(jsonBody[CustomerView])
+      .errorOut(failures)
+      .tag(Tags.Customers)
+      .summary("Suspend an account")
+      .serverLogic { (customerId, authorization, body) =>
+        authed(authorization)(t => ok(f.suspendCustomer(t, customerId, body.reason)))
+      },
+    endpoint.post
+      .in(base / "customers" / path[CustomerId]("customerId") / "deactivate")
+      .in(authorization)
+      .in(jsonBody[ReasonRequest])
+      .out(jsonBody[CustomerView])
+      .errorOut(failures)
+      .tag(Tags.Customers)
+      .summary("Deactivate an account")
+      .serverLogic { (customerId, authorization, body) =>
+        authed(authorization)(t => ok(f.deactivateCustomer(t, customerId, body.reason)))
+      },
+    endpoint.post
+      .in(base / "customers" / path[CustomerId]("customerId") / "tier")
+      .in(authorization)
+      .in(jsonBody[TierRequest])
+      .out(jsonBody[CustomerView])
+      .errorOut(failures)
+      .tag(Tags.Customers)
+      .summary("Change the commercial tier")
+      .serverLogic { (customerId, authorization, body) =>
+        authed(authorization)(t => ok(f.changeCustomerTier(t, customerId, body.tier)))
+      },
+    endpoint.post
+      .in(base / "customers" / path[CustomerId]("customerId") / "payment-terms")
+      .in(authorization)
+      .in(jsonBody[PaymentTerms])
+      .out(jsonBody[CustomerView])
+      .errorOut(failures)
+      .tag(Tags.Customers)
+      .summary("Grant net-invoice credit terms")
+      .serverLogic { (customerId, authorization, body) =>
+        authed(authorization)(t => ok(f.grantCustomerPaymentTerms(t, customerId, body)))
+      },
+    endpoint.put
+      .in(base / "customers" / "profile")
+      .in(authorization)
+      .in(jsonBody[UpdateCustomerProfileCmd])
+      .out(jsonBody[CustomerView])
+      .errorOut(failures)
+      .tag(Tags.Customers)
+      .summary("Update a customer profile")
+      .serverLogic { (authorization, body) =>
+        authed(authorization)(t => ok(f.updateCustomerProfile(t, body)))
+      },
+    endpoint.post
+      .in(base / "customers" / path[CustomerId]("customerId") / "notes")
+      .in(authorization)
+      .in(jsonBody[TextRequest])
+      .out(jsonBody[CustomerView])
+      .errorOut(failures)
+      .tag(Tags.Customers)
+      .summary("Add an account note")
+      .serverLogic { (customerId, authorization, body) =>
+        authed(authorization)(t => ok(f.addCustomerNote(t, customerId, body.text)))
+      },
+    endpoint.get
+      .in(base / "staff")
+      .in(authorization)
+      .out(jsonBody[List[StaffMemberView]])
+      .errorOut(failures)
+      .tag(Tags.Staff)
+      .summary("Staff directory")
+      .serverLogic { authorization =>
+        authed(authorization)(t => ok(f.listStaffMembers(t)))
+      },
+    endpoint.post
+      .in(base / "staff")
+      .in(authorization)
+      .in(jsonBody[CreateStaffCmd])
+      .out(jsonBody[StaffMemberView])
+      .errorOut(failures)
+      .tag(Tags.Staff)
+      .summary("Create a staff account")
+      .serverLogic { (authorization, body) =>
+        authed(authorization)(t => ok(f.createStaffMember(t, body)))
+      },
+    endpoint.put
+      .in(base / "staff" / path[EmployeeId]("employeeId") / "roles")
+      .in(authorization)
+      .in(jsonBody[RolesRequest])
+      .out(jsonBody[StaffMemberView])
+      .errorOut(failures)
+      .tag(Tags.Staff)
+      .summary("Change staff roles")
+      .serverLogic { (employeeId, authorization, body) =>
+        authed(authorization)(t => ok(f.updateStaffRoles(t, employeeId, body.roles)))
+      },
+    endpoint.post
+      .in(base / "staff" / path[EmployeeId]("employeeId") / "active")
+      .in(authorization)
+      .in(jsonBody[ActiveRequest])
+      .out(jsonBody[StaffMemberView])
+      .errorOut(failures)
+      .tag(Tags.Staff)
+      .summary("Activate/deactivate staff")
+      .serverLogic { (employeeId, authorization, body) =>
+        authed(authorization)(t => ok(f.setStaffActive(t, employeeId, body.active)))
+      },
+    endpoint.post
+      .in(base / "staff" / "password-reset")
+      .in(authorization)
+      .in(jsonBody[PasswordResetRequest])
+      .out(statusCode(StatusCode.NoContent))
+      .errorOut(failures)
+      .tag(Tags.Staff)
+      .summary("Reset a staff password")
+      .serverLogic { (authorization, body) =>
+        authed(authorization)(t => run(f.resetStaffPassword(t, body.email, body.newPassword)))
+      },
+    endpoint.get
+      .in(base / "settings" / "delivery")
+      .in(authorization)
+      .out(jsonBody[StoreDeliverySettingsView])
+      .errorOut(failures)
+      .tag(Tags.Settings)
+      .summary("Delivery & bank settings")
+      .serverLogic { authorization =>
+        authed(authorization)(t => ok(f.getStoreDeliverySettings(t)))
+      },
+    endpoint.put
+      .in(base / "settings" / "pickup-locations")
+      .in(authorization)
+      .in(jsonBody[ShopPickupLocation])
+      .out(jsonBody[List[ShopPickupLocation]])
+      .errorOut(failures)
+      .tag(Tags.Settings)
+      .summary("Save a pickup location")
+      .serverLogic { (authorization, body) =>
+        authed(authorization)(t => ok(f.upsertPickupLocation(t, body)))
+      },
+    endpoint.delete
+      .in(base / "settings" / "pickup-locations" / path[DeliveryOptionId]("id"))
+      .in(authorization)
+      .out(jsonBody[List[ShopPickupLocation]])
+      .errorOut(failures)
+      .tag(Tags.Settings)
+      .summary("Delete a pickup location")
+      .serverLogic { (id, authorization) =>
+        authed(authorization)(t => ok(f.deletePickupLocation(t, id)))
+      },
+    endpoint.put
+      .in(base / "settings" / "couriers")
+      .in(authorization)
+      .in(jsonBody[CourierServiceOption])
+      .out(jsonBody[List[CourierServiceOption]])
+      .errorOut(failures)
+      .tag(Tags.Settings)
+      .summary("Save a courier option")
+      .serverLogic { (authorization, body) =>
+        authed(authorization)(t => ok(f.upsertCourierOption(t, body)))
+      },
+    endpoint.delete
+      .in(base / "settings" / "couriers" / path[Currency]("currency") / path[DeliveryOptionId]("id"))
+      .in(authorization)
+      .out(jsonBody[List[CourierServiceOption]])
+      .errorOut(failures)
+      .tag(Tags.Settings)
+      .summary("Delete a courier option")
+      .serverLogic { (currency, id, authorization) =>
+        authed(authorization)(t => ok(f.deleteCourierOption(t, currency, id)))
+      },
+    endpoint.put
+      .in(base / "settings" / "bank-accounts" / path[Currency]("currency"))
+      .in(authorization)
+      .in(jsonBody[BankAccountConfig])
+      .out(jsonBody[Map[Currency, BankAccountConfig]])
+      .errorOut(failures)
+      .tag(Tags.Settings)
+      .summary("Save the bank account for a currency")
+      .serverLogic { (currency, authorization, body) =>
+        authed(authorization)(t => ok(f.upsertBankAccount(t, currency, body)))
+      },
+    endpoint.get
+      .in(base / "production-profiles")
+      .in(authorization)
+      .out(jsonBody[List[ProductionProfile]])
+      .errorOut(failures)
+      .tag(Tags.Production)
+      .summary("List available multi-RIP manufacturing output profiles")
+      .serverLogic { authorization =>
+        authed(authorization)(t => ok(f.listProductionProfiles(t)))
+      },
+    endpoint.get
+      .in(base / "orders" / path[OrderId]("orderId") / "design-snapshots")
+      .in(authorization)
+      .out(jsonBody[List[DesignSnapshot]])
+      .errorOut(failures)
+      .tag(Tags.Production)
+      .summary("List frozen Design Studio snapshots attached to an order")
+      .serverLogic { (orderId, authorization) =>
+        authed(authorization)(t => ok(f.listOrderDesignSnapshots(t, orderId)))
+      },
+    endpoint.get
+      .in(base / "orders" / path[OrderId]("orderId") / "production-outputs")
+      .in(authorization)
+      .out(jsonBody[List[ProductionOutput]])
+      .errorOut(failures)
+      .tag(Tags.Production)
+      .summary("List generated manufacturing PDF outputs for an order")
+      .serverLogic { (orderId, authorization) =>
+        authed(authorization)(t => ok(f.listOrderProductionOutputs(t, orderId)))
+      },
+    endpoint.post
+      .in(base / "orders" / path[OrderId]("orderId") / "production-outputs")
+      .in(authorization)
+      .in(jsonBody[GenerateProductionPdfRequest])
+      .out(jsonBody[ProductionOutput])
+      .errorOut(failures)
+      .tag(Tags.Production)
+      .summary("Generate manufacturing PDF(s) for a frozen order design snapshot using a target RIP profile")
+      .serverLogic { (orderId, authorization, body) =>
+        val r = body
+        authed(authorization)(t => ok(f.generateProductionPdf(t, orderId, r.snapshotId, r.profileId)))
+      },
+    endpoint.get
+      .in(
+        base / "production-outputs" / path[ProductionOutputId]("outputId") / "files" / path[ProductionFileRole]("role")
       )
-      .authorization
-      .response(_.bodyStream)
-      .apiErrors
-      .doc(Tags.Production, "Download a generated manufacturing PDF file (staff-only, authenticated)")
-      .handler { req =>
-        authed(req.fields.authorization) { t =>
-          run(f.downloadProductionFile(t, req.fields.outputId, req.fields.role)).map { case (file, content) =>
+      .in(authorization)
+      .out(headers)
+      .out(octets)
+      .errorOut(failures)
+      .tag(Tags.Production)
+      .summary("Download a generated manufacturing PDF file (staff-only, authenticated)")
+      .serverLogic { (outputId, role, authorization) =>
+        authed(authorization)(t =>
+          run(f.downloadProductionFile(t, outputId, role).map { case (file, content) =>
             val fileName = file.fileName.value.replaceAll("[^A-Za-z0-9._-]", "_")
-            val body     = Stream(
-              Abort.recoverOrThrow[Unit, BlobError, Nothing, Emit[Chunk[Span[Byte]]] & Async](e =>
-                throw new java.io.IOException(s"Reading production file '${file.blobKey.value}' failed: ${e.message}")
-              )(content.body.emit)
+            val headers  = List(
+              Header("Content-Type", content.info.contentType.value),
+              Header("Content-Disposition", s"""attachment; filename="$fileName""""),
+              Header("X-Content-Type-Options", "nosniff"),
+              Header("Cache-Control", "private, no-store")
             )
-            HttpResponse.ok
-              .addField("body", body)
-              .setHeader("Content-Type", content.info.contentType.value)
-              .setHeader("Content-Disposition", s"""attachment; filename="$fileName"""")
-              .setHeader("X-Content-Type-Options", "nosniff")
-              .cacheControl("private, no-store")
-          }
-        }
+            (headers, content.body)
+          })
+        )
       }
   )
 
 object BackofficeRoutes:
-  private[http] val base: HttpPath[Any] = api / "admin"
+  private[http] val base: EndpointInput[Unit] = api / "admin"
 
-  private given HttpCodec[OrderId]            = opaqueCodec(OrderId(_), _.value)
-  private given HttpCodec[ArtworkId]          = opaqueCodec(ArtworkId(_), _.value)
-  private given HttpCodec[UploadId]           = opaqueCodec(UploadId(_), _.value)
-  private given HttpCodec[PartNumber]         = opaqueCodec(PartNumber.parse, _.value.toString)
-  private given HttpCodec[CategoryId]         = opaqueCodec(CategoryId(_), _.value)
-  private given HttpCodec[MaterialId]         = opaqueCodec(MaterialId(_), _.value)
-  private given HttpCodec[FinishId]           = opaqueCodec(FinishId(_), _.value)
-  private given HttpCodec[PrintingMethodId]   = opaqueCodec(PrintingMethodId(_), _.value)
-  private given HttpCodec[RuleId]             = opaqueCodec(RuleId(_), _.value)
-  private given HttpCodec[DiscountCodeId]     = opaqueCodec(DiscountCodeId(_), _.value)
-  private given HttpCodec[CustomerId]         = opaqueCodec(CustomerId(_), _.value)
-  private given HttpCodec[EmployeeId]         = opaqueCodec(EmployeeId(_), _.value)
-  private given HttpCodec[DeliveryOptionId]   = opaqueCodec(DeliveryOptionId(_), _.value)
-  private given HttpCodec[ProductionOutputId] = opaqueCodec(ProductionOutputId(_), _.value)
-  private given HttpCodec[ProductionFileRole] = enumCodec(ProductionFileRole.values)
-  private given HttpCodec[Currency]           = enumCodec(Currency.values)
+  private val failures = errorOutput[BackofficeError]
 
-  /** Error envelopes — one concrete type per HTTP status (kyo-http maps error types to statuses). */
-  sealed trait Failure
-  final case class BadRequest(message: String, error: BackofficeError)           extends Failure derives Schema
-  final case class Unauthorized(message: String, error: BackofficeError)         extends Failure derives Schema
-  final case class Forbidden(message: String, error: BackofficeError)            extends Failure derives Schema
-  final case class NotFound(message: String, error: BackofficeError)             extends Failure derives Schema
-  final case class Conflict(message: String, error: BackofficeError)             extends Failure derives Schema
-  final case class Gone(message: String, error: BackofficeError)                 extends Failure derives Schema
-  final case class PayloadTooLarge(message: String, error: BackofficeError)      extends Failure derives Schema
-  final case class UnsupportedMediaType(message: String, error: BackofficeError) extends Failure derives Schema
-  final case class UnprocessableEntity(message: String, error: BackofficeError)  extends Failure derives Schema
-  final case class TooManyRequests(message: String, error: BackofficeError)      extends Failure derives Schema
-  final case class ServiceUnavailable(message: String, error: BackofficeError)   extends Failure derives Schema
+  private type PathCodec[A] = Codec[String, A, CodecFormat.TextPlain]
+  private given PathCodec[OrderId]            = opaqueCodec(OrderId(_), _.value)
+  private given PathCodec[ArtworkId]          = opaqueCodec(ArtworkId(_), _.value)
+  private given PathCodec[UploadId]           = opaqueCodec(UploadId(_), _.value)
+  private given PathCodec[PartNumber]         = opaqueCodec(PartNumber.parse, _.value.toString)
+  private given PathCodec[CategoryId]         = opaqueCodec(CategoryId(_), _.value)
+  private given PathCodec[MaterialId]         = opaqueCodec(MaterialId(_), _.value)
+  private given PathCodec[FinishId]           = opaqueCodec(FinishId(_), _.value)
+  private given PathCodec[PrintingMethodId]   = opaqueCodec(PrintingMethodId(_), _.value)
+  private given PathCodec[RuleId]             = opaqueCodec(RuleId(_), _.value)
+  private given PathCodec[DiscountCodeId]     = opaqueCodec(DiscountCodeId(_), _.value)
+  private given PathCodec[CustomerId]         = opaqueCodec(CustomerId(_), _.value)
+  private given PathCodec[EmployeeId]         = opaqueCodec(EmployeeId(_), _.value)
+  private given PathCodec[DeliveryOptionId]   = opaqueCodec(DeliveryOptionId(_), _.value)
+  private given PathCodec[ProductionOutputId] = opaqueCodec(ProductionOutputId(_), _.value)
+  private given PathCodec[ProductionFileRole] = enumCodec(ProductionFileRole.values)
+  private given PathCodec[Currency]           = enumCodec(Currency.values)
 
-  object Failure:
-    def apply(e: BackofficeError): Failure =
-      ApiConventions.statusOf(e) match
-        case 401 => Unauthorized(e.message, e)
-        case 403 => Forbidden(e.message, e)
-        case 404 => NotFound(e.message, e)
-        case 409 => Conflict(e.message, e)
-        case 410 => Gone(e.message, e)
-        case 413 => PayloadTooLarge(e.message, e)
-        case 415 => UnsupportedMediaType(e.message, e)
-        case 422 => UnprocessableEntity(e.message, e)
-        case 429 => TooManyRequests(e.message, e)
-        case 503 => ServiceUnavailable(e.message, e)
-        case _   => BadRequest(e.message, e)
-
-  extension [In, Out, E](route: HttpRoute[In, Out, E])
-    private inline def apiErrors: HttpRoute[In, Out, E | Failure] =
-      route
-        .error[BadRequest](HttpStatus.BadRequest)
-        .error[Unauthorized](HttpStatus.Unauthorized)
-        .error[Forbidden](HttpStatus.Forbidden)
-        .error[NotFound](HttpStatus.NotFound)
-        .error[Conflict](HttpStatus.Conflict)
-        .error[Gone](HttpStatus.Gone)
-        .error[PayloadTooLarge](HttpStatus.PayloadTooLarge)
-        .error[UnsupportedMediaType](HttpStatus.UnsupportedMediaType)
-        .error[UnprocessableEntity](HttpStatus.UnprocessableEntity)
-        .error[TooManyRequests](HttpStatus.TooManyRequests)
-        .error[ServiceUnavailable](HttpStatus.ServiceUnavailable)
-
-  /** Public constructor for composition roots: routes over any `BackofficeFacade`. */
-  def apply(
-      facade: BackofficeFacade,
-      uploadFilter: HttpFilter.Passthrough[Nothing],
-      uploadPartSize: ByteSize
-  ): BackofficeRoutes =
-    new BackofficeRoutes(facade, uploadFilter, uploadPartSize)
+  /** Public constructor for composition roots: endpoints over any `BackofficeFacade`. */
+  def apply(facade: BackofficeFacade, uploadPartSize: ByteSize): BackofficeRoutes =
+    new BackofficeRoutes(facade, uploadPartSize)

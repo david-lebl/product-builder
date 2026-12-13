@@ -1,66 +1,95 @@
 package mpbuilder.api
 package server
 
-import kyo.*
+import cats.effect.IO
+import io.circe.{Decoder, Encoder}
 import mpbuilder.identity.SessionToken
 import mpbuilder.shared.Validation
+import sttp.capabilities.fs2.Fs2Streams
+import sttp.model.StatusCode
+import mpbuilder.api.ApiKernelCodecs.given
+import sttp.tapir.*
+import sttp.tapir.generic.auto.*
+import sttp.tapir.json.circe.*
 
-/** kyo-http building blocks shared by the BFF route modules (`02-i-http`).
+/** Tapir building blocks shared by the BFF route modules (`02-i-http`).
   *
-  * Facade errors travel as the [[ApiError]] envelope (`{"message": …, "error": <typed error>}`) with a status
-  * derived from the error case ([[ApiConventions.statusOf]]). kyo-http maps one concrete error *type* to one
-  * status, so each BFF route module declares one envelope case class per status (same wire shape).
+  * Facade errors travel as the [[ApiError]] envelope (`{"message": …, "error": <typed error>}`) with the status
+  * derived from the error case ([[ApiConventions.statusOf]]): one error output per BFF, whose status code is part of
+  * the value.
   */
 object ApiServer:
 
   /** Base path of every versioned API: `/api/v1`. */
-  val api: HttpPath[Any] = "api" / ApiConventions.apiVersion
+  val api: EndpointInput[Unit] = "api" / ApiConventions.apiVersion
+
+  /** A facade failure as it goes on the wire: status + envelope. */
+  type Failure[E] = (StatusCode, ApiError[E])
+
+  /** The error output of a BFF's endpoints. */
+  def errorOutput[E: Encoder: Decoder: Schema]: EndpointOutput[Failure[E]] =
+    statusCode.and(jsonBody[ApiError[E]].description("The typed facade error and a human-readable message"))
+
+  def failure[E <: Product](e: E, message: String): Failure[E] =
+    (StatusCode(ApiConventions.statusOf(e)), ApiError(message, e))
 
   /** Path / query codec for validated opaque types. */
-  inline def opaqueCodec[A](inline decode: String => Validation[String, A], inline encode: A => String): HttpCodec[A] =
-    HttpCodec[A](
-      encode,
-      raw => decode(raw).fold(errs => throw new IllegalArgumentException(errs.mkString("; ")), identity)
-    )
+  def opaqueCodec[A](
+      decode: String => Validation[String, A],
+      encode: A => String
+  ): Codec[String, A, CodecFormat.TextPlain] =
+    Codec.string.mapDecode(raw =>
+      decode(raw).fold(
+        errs => DecodeResult.Error(raw, new IllegalArgumentException(errs.toList.mkString("; "))),
+        DecodeResult.Value(_)
+      )
+    )(encode)
 
   /** Path codec for singleton-case enums (by case name). */
-  def enumCodec[E <: scala.reflect.Enum](values: Array[E]): HttpCodec[E] =
-    HttpCodec[E](
-      _.toString,
-      raw => values.find(_.toString == raw).getOrElse(throw new IllegalArgumentException(s"unknown value '$raw'"))
-    )
+  def enumCodec[E <: scala.reflect.Enum](values: Array[E]): Codec[String, E, CodecFormat.TextPlain] =
+    Codec.string.mapDecode(raw =>
+      values
+        .find(_.toString == raw)
+        .fold[DecodeResult[E]](DecodeResult.Error(raw, new IllegalArgumentException(s"unknown value '$raw'")))(
+          DecodeResult.Value(_)
+        )
+    )(_.toString)
+
+  /** The optional `Authorization` header (bearer session token). */
+  val authorization: EndpointInput[Option[String]] =
+    header[Option[String]]("Authorization").description("`Bearer <session token>`")
 
   /** `Authorization: Bearer <token>` → session token (absent or malformed → `None`). */
-  def bearerToken(header: Maybe[String]): Option[SessionToken] =
-    header.toOption
+  def bearerToken(header: Option[String]): Option[SessionToken] =
+    header
       .map(_.trim)
       .filter(_.regionMatches(true, 0, "Bearer ", 0, 7))
       .flatMap(h => SessionToken(h.substring(7).trim).toOption)
 
-  /** Runs `f` over a streamed request `body` and, when it fails, reads and drops what is left of the body (up to
-    * `maxDiscarded` bytes — the most a well-behaved client sends, e.g. one upload part) before the failure is answered.
-    *
-    * kyo-http 1.0.0-RC7 leaves an unread chunked request body on the connection when a handler answers early (e.g. a
-    * part refused after its first KiB, or an expired upload): a client still sending it then never reads the answer.
+  /** Runs `f` over a streamed request `body` and, when it is refused, reads and drops what is left of the body (at
+    * most `maxDiscarded` bytes — the most a well-behaved client sends, e.g. one upload part) before the refusal is
+    * answered. Ember closes a connection whose request body was not read, so a client still sending the part would
+    * otherwise never read the answer. Ember's body stream counts from zero again when it is run a second time, so
+    * what is left is `Content-Length` minus what `f` consumed (without a length: up to `maxDiscarded`).
     */
-  def consumingBody[A, E](body: Stream[Span[Byte], Async], maxDiscarded: ByteSize)(
-      f: Stream[Span[Byte], Async] => A < (Async & Abort[E])
-  )(using Frame, ConcreteTag[E]): A < (Async & Abort[E]) =
-    Abort.run[E](f(body)).map {
-      case Result.Success(a) => a
-      case failure           => discard(body, maxDiscarded).andThen(Abort.get(failure))
+  def consumingBody[E, A](
+      body: mpbuilder.shared.ByteStream,
+      contentLength: Option[Long],
+      maxDiscarded: mpbuilder.shared.ByteSize
+  )(f: mpbuilder.shared.ByteStream => IO[Either[E, A]]): IO[Either[E, A]] =
+    IO.ref(0L).flatMap { consumed =>
+      f(body.chunks.evalTap(c => consumed.update(_ + c.size)).unchunks).flatTap {
+        case Right(_) => IO.unit
+        case Left(_)  =>
+          consumed.get.flatMap { n =>
+            val left = contentLength.fold(maxDiscarded.toBytes)(_ - n).min(maxDiscarded.toBytes)
+            if left > 0 then body.take(left).compile.drain.attempt.void else IO.unit
+          }
+      }
     }
 
-  private def discard(body: Stream[Span[Byte], Async], max: ByteSize)(using Frame): Unit < Async =
-    AtomicLong.init(0L).map { read =>
-      body.takeWhile(span => read.addAndGet(span.size.toLong).map(_ <= max.toBytes)).discard
-    }
+  /** The request's `Content-Length`, when it has one (see [[consumingBody]]). */
+  val contentLength: EndpointInput[Option[Long]] = header[Option[Long]]("Content-Length")
 
-  extension [In, Out, E](route: HttpRoute[In, Out, E])
-
-    /** Declares the optional `Authorization` header (bearer session token) as request field `authorization`. */
-    transparent inline def authorization = route.request(_.headerOpt[String]("authorization", "Authorization"))
-
-    /** OpenAPI tag + summary. */
-    def doc(tag: String, summary: String): HttpRoute[In, Out, E] =
-      route.metadata(_.tag(tag).summary(summary))
+  /** A raw octet-stream body: upload parts in, stored files out. */
+  def octets = streamBinaryBody(Fs2Streams[IO])(CodecFormat.OctetStream())

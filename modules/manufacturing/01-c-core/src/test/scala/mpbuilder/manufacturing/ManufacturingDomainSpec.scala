@@ -2,11 +2,14 @@ package mpbuilder.manufacturing
 
 import mpbuilder.manufacturing.core.*
 import mpbuilder.shared.*
-import kyo.*
-import kyo.test.*
+import cats.data.EitherT
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
+import mpbuilder.testkit.*
 import java.time.Instant
 
-class ManufacturingDomainSpec extends Test[Any]:
+class ManufacturingDomainSpec extends CESpec:
 
   private val now = Instant.parse("2026-03-10T10:00:00Z")
 
@@ -137,35 +140,37 @@ class ManufacturingDomainSpec extends Test[Any]:
       )
 
       val resources = new ShopResourceRepository:
-        override def findEmployee(id: EmployeeId): Option[Employee] < Async =
-          Option.when(id == prepressEmp.id)(prepressEmp)
-        override def findMachine(id: MachineId): Option[Machine] < Async =
-          Option.when(id == onlineLfPrinter.id)(onlineLfPrinter)
-        override def listMachines: List[Machine] < Async =
-          List(onlineLfPrinter)
-        override def findSpeedPolicy(c: CategoryId, s: ManufacturingSpeed): Option[SpeedAvailabilityPolicy] < Async =
-          Option.when(c == catId && s == ManufacturingSpeed.Express)(expressPolicy)
+        override def findEmployee(id: EmployeeId): IO[Option[Employee]] =
+          IO.pure(Option.when(id == prepressEmp.id)(prepressEmp))
+        override def findMachine(id: MachineId): IO[Option[Machine]] =
+          IO.pure(Option.when(id == onlineLfPrinter.id)(onlineLfPrinter))
+        override def listMachines: IO[List[Machine]] =
+          IO.pure(List(onlineLfPrinter))
+        override def findSpeedPolicy(c: CategoryId, s: ManufacturingSpeed): IO[Option[SpeedAvailabilityPolicy]] =
+          IO.pure(Option.when(c == catId && s == ManufacturingSpeed.Express)(expressPolicy))
 
-      val makeService: ManufacturingService < Sync =
+      val makeService: IO[ManufacturingService] =
         for
           bus <- EventBus.init
-          ref <- AtomicRef.init(Map.empty[JobId, ProductionJob])
+          ref <- IO.ref(Map.empty[JobId, ProductionJob])
           jobs = new ProductionJobRepository:
-            override def findById(id: JobId): Option[ProductionJob] < Async = ref.get.map(_.get(id))
-            override def listActive: List[ProductionJob] < Async            = ref.get.map(_.values.toList)
-            override def save(job: ProductionJob): Unit < Async             = ref.update(_ + (job.id -> job))
+            override def findById(id: JobId): IO[Option[ProductionJob]] = ref.get.map(_.get(id))
+            override def listActive: IO[List[ProductionJob]]            = ref.get.map(_.values.toList)
+            override def save(job: ProductionJob): IO[Unit]             = ref.update(_ + (job.id -> job))
         yield ManufacturingServiceLive.make(jobs, resources, bus)
 
       for
-        svc       <- makeService
+        svc       <- makeService.liftE
         _         <- svc.createJob(JobId.unsafe("job-1"), NonEmptyChunk.single(rollupSpec))
-        cap       <- svc.currentCapacity
+        cap       <- svc.currentCapacity.liftE
         okExpress <- svc
           .checkSpeedAvailability(catId, ManufacturingSpeed.Express, Quantity.unsafe(100), 2, Set.empty, Set.empty)
           .either
+          .liftE
         tooMany <- svc
           .checkSpeedAvailability(catId, ManufacturingSpeed.Express, Quantity.unsafe(500), 2, Set.empty, Set.empty)
           .either
+          .liftE
         badFinish <- svc
           .checkSpeedAvailability(
             catId,
@@ -176,6 +181,7 @@ class ManufacturingDomainSpec extends Test[Any]:
             Set(FinishingOperation.EmbossingOrFoil)
           )
           .either
+          .liftE
       yield {
         assert(cap.byStation.contains(StationType.LargeFormatPrinter))
         assert(okExpress.isRight)

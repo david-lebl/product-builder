@@ -1,16 +1,16 @@
 package mpbuilder.app
 package dev
 
-import kyo.*
+import cats.effect.{ExitCode, IO, IOApp}
+import mpbuilder.shared.*
 
-/** Local zero-DB development entrypoint (`./mill backend.app-dev.run`). */
-object MemoryMain extends KyoApp:
+/** Local zero-DB development entrypoint (`./mill apps.server.dev.run`). */
+object MemoryMain extends IOApp:
 
-  run {
-    for
-      cfg <- MemoryConfig.load
-      _   <- Log.info(s"Starting in-memory dev server: $cfg")
-      rt  <- DevRuntime.memory(cfg)
-      _   <- AppServer.run(rt, cfg.http)
-    yield ()
-  }
+  def run(args: List[String]): IO[ExitCode] =
+    MemoryConfig.load.value.flatMap {
+      case Left(error) => Log.error(s"Invalid configuration: $error").as(ExitCode.Error)
+      case Right(cfg)  =>
+        Log.info(s"Starting in-memory dev server: $cfg") *>
+          cats.effect.Resource.eval(DevRuntime.memory(cfg)).flatMap(AppServer.run(_, cfg.http)).useForever
+    }

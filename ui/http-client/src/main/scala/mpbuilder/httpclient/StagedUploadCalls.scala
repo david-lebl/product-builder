@@ -1,6 +1,7 @@
 package mpbuilder.httpclient
 
-import kyo.*
+import cats.data.EitherT
+import cats.effect.IO
 import mpbuilder.api.UploadInstruction
 import mpbuilder.artwork.*
 import mpbuilder.shared.*
@@ -19,11 +20,10 @@ private[httpclient] object StagedUploadCalls:
         UploadTicket(id, UploadTarget.Direct(PresignedRequest(method, url, headers, expiresAt)), size, expiresAt)
 
   /** The bytes of one part, collected to be sent as one binary body (a part is bounded by the upload's part size). */
-  def collectPart(body: ByteStream)(using Frame): Span[Byte] < (Async & Abort[ArtworkError]) =
+  def collectPart(body: ByteStream): EitherT[IO, ArtworkError, Array[Byte]] =
     BlobStorage
       .collect(body)
-      .map(Span.fromUnsafe)
-      .mapAbort {
+      .leftMap {
         case BlobError.Rejected(reason) => ArtworkError.FileRejected(reason)
         case other                      => ArtworkError.StorageUnavailable(other.message)
       }

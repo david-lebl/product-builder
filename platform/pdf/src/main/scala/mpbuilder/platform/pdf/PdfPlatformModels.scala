@@ -1,6 +1,10 @@
 package mpbuilder.platform.pdf
 
-import kyo.*
+import cats.data.EitherT
+import mpbuilder.shared.*
+import cats.effect.*
+import cats.syntax.all.*
+import scala.concurrent.duration.*
 import java.io.{BufferedReader, InputStreamReader}
 import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Path}
@@ -47,18 +51,18 @@ final case class PdfRendererConfig(
 
 /** Stage 1 outbound port: converts a composed multi-page print HTML document into an RGB vector PDF. */
 trait HtmlToPdfRenderer:
-  def isAvailable: Boolean < Sync
-  def renderHtml(htmlFile: Path, outputPdf: Path): Unit < (Async & Abort[PdfError])
+  def isAvailable: IO[Boolean]
+  def renderHtml(htmlFile: Path, outputPdf: Path): EitherT[IO, PdfError, Unit]
 
 /** Stage 2 outbound port: converts an RGB PDF to press DeviceCMYK using an ICC output profile. */
 trait CmykPdfConverter:
-  def isAvailable: Boolean < Sync
+  def isAvailable: IO[Boolean]
   def convertToCmyk(
       inputPdf: Path,
       outputPdf: Path,
       iccProfilePath: Option[Path],
       pdfX4: Boolean
-  ): Unit < (Async & Abort[PdfError])
+  ): EitherT[IO, PdfError, Unit]
 
 private[pdf] object ProcessRunner:
 
@@ -118,10 +122,10 @@ private[pdf] object ProcessRunner:
       stage: PdfStage,
       timeoutSeconds: Int,
       workingDir: Option[Path] = None
-  ): String < (Async & Abort[PdfError]) =
-    Abort
-      .run[Throwable] {
-        Sync.defer {
+  ): EitherT[IO, PdfError, String] =
+    IO
+      .blocking {
+        {
           val pb = new ProcessBuilder(command*)
           workingDir.foreach(d => pb.directory(d.toFile))
           pb.redirectErrorStream(true)
@@ -156,11 +160,12 @@ private[pdf] object ProcessRunner:
               val _ = proc.destroyForcibly()
         }
       }
+      .attempt
+      .liftE
       .flatMap {
-        case Result.Success(Right(out)) => Kyo.lift(out)
-        case Result.Success(Left(err))  => Abort.fail(PdfError(err, stage))
-        case Result.Failure(ex)         => Abort.fail(PdfError(s"Failed to run process: ${ex.getMessage}", stage))
-        case Result.Panic(ex)           => Abort.fail(PdfError(s"Failed to run process: ${ex.getMessage}", stage))
+        case Right(Right(out)) => Effects.pure(out)
+        case Right(Left(err))  => Effects.fail(PdfError(err, stage))
+        case Left(ex)          => Effects.fail(PdfError(s"Failed to run process: ${ex.getMessage}", stage))
       }
 
   def deleteRecursively(root: Path): Unit =

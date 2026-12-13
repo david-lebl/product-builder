@@ -1,6 +1,8 @@
 package mpbuilder.ui.storefront
 
 import kyo.*
+import mpbuilder.ui.shared.Cats
+import mpbuilder.ui.shared.KyoOps.*
 import kyo.UI.*
 import kyo.Style.*
 import mpbuilder.identity.*
@@ -75,7 +77,7 @@ object AuthModal:
           _ <- idEither match
             case Left(msg)    => errorRef.set(Some(msg))
             case Right(ident) =>
-              Abort.run[StorefrontError](state.client.requestCustomerOtp(ident, lang)).flatMap {
+              Abort.run[StorefrontError](Cats.get(state.client.requestCustomerOtp(ident, lang))).flatMap {
                 case Result.Success(ch) =>
                   for
                     _       <- challengeRef.set(Some(ch))
@@ -99,7 +101,9 @@ object AuthModal:
             case (_, Left(errs))         => errorRef.set(Some(errs.mkString(", ")))
             case (Some(ch), Right(code)) =>
               Abort
-                .run[StorefrontError](state.sessionToken.map(state.client.verifyOtp(_, ch.challengeId, code)))
+                .run[StorefrontError](
+                  state.sessionToken.map(t => Cats.get(state.client.verifyOtp(t, ch.challengeId, code)))
+                )
                 .flatMap {
                   case Result.Success(res) =>
                     for
@@ -125,7 +129,9 @@ object AuthModal:
             case (_, Left(e))                => errorRef.set(Some(e.mkString(", ")))
             case (Right(email), Right(pass)) =>
               Abort
-                .run[StorefrontError](state.sessionToken.map(state.client.loginWithPassword(_, email, pass)))
+                .run[StorefrontError](
+                  state.sessionToken.map(t => Cats.get(state.client.loginWithPassword(t, email, pass)))
+                )
                 .flatMap {
                   case Result.Success(res) => state.completeAuth(res)
                   case Result.Failure(err) => errorRef.set(Some(err.message))
