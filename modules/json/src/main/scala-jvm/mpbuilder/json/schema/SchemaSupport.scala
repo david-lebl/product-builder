@@ -1,72 +1,51 @@
 package mpbuilder.json.schema
 
-import zio.prelude.Validation
-import zio.schema.*
+import sttp.tapir.Schema
+import zio.{Chunk, NonEmptyChunk}
 
-/** Building blocks for the zio-schema `Schema`s (JVM only).
+/** Building blocks for Tapir OpenAPI `Schema`s (JVM only).
   *
-  * The Schemas only *describe* the JSON format for zio-http's OpenAPI document; jsoniter-scala codecs
-  * ([[mpbuilder.json.JsonSupport]]) encode and decode it. Each `Schema` mirrors one codec — `JsonSchemaContractSpec`
-  * checks that both read and write the same JSON for the fixture data.
+  * Jsoniter-scala codecs ([[mpbuilder.json.JsonSupport]]) encode and decode all JSON on the wire;
+  * these Tapir `Schema`s describe the wire shape for the generated OpenAPI 3.1 document.
   */
 object SchemaSupport:
 
-  /** A schema for `A` stored as `R` on the wire, decoded through a validating smart constructor. */
-  def validated[R, A](typeName: String, base: Schema[R])(
-      decode: R => Validation[String, A]
-  )(encode: A => R): Schema[A] =
-    base.transformOrFail[A](
-      raw => decode(raw).toEither.left.map(errs => s"Invalid $typeName: ${errs.mkString("; ")}"),
-      a => Right(encode(a))
-    )
+  /** `zio.Chunk[A]` as a JSON array of `A`. */
+  given chunkSchema[A](using elem: Schema[A]): Schema[Chunk[A]] =
+    elem.asIterable[Chunk]
+
+  /** `zio.NonEmptyChunk[A]` as a non-empty JSON array of `A`. */
+  given nonEmptyChunkSchema[A](using elem: Schema[A]): Schema[NonEmptyChunk[A]] =
+    Schema.schemaForIterable[A, List](using elem).as[NonEmptyChunk[A]]
 
   /** Decimals travel as JSON strings (`"12.50"`): exact, scale-preserving, and safe for JavaScript consumers. */
   val decimalString: Schema[BigDecimal] =
-    Schema[String].transformOrFail(
-      raw => scala.util.Try(BigDecimal(raw)).toEither.left.map(_ => s"Invalid decimal: '$raw'"),
-      d => Right(d.bigDecimal.toPlainString)
-    )
+    Schema.string[BigDecimal].description("Decimal number serialized as string")
 
-  // ── Opaque value schemas ───────────────────────────────────────────────────
+  def stringOpaque[A](typeName: String): Schema[A] =
+    Schema.string[A].name(Schema.SName(typeName))
 
-  def stringOpaque[A](typeName: String)(decode: String => Validation[String, A])(encode: A => String): Schema[A] =
-    validated(typeName, Schema[String])(decode)(encode)
+  def bigDecimalOpaque[A](typeName: String): Schema[A] =
+    Schema.string[A].name(Schema.SName(typeName))
 
-  def bigDecimalOpaque[A](typeName: String)(decode: BigDecimal => Validation[String, A])(
-      encode: A => BigDecimal
-  ): Schema[A] =
-    validated(typeName, decimalString)(decode)(encode)
+  def intOpaque[A](typeName: String): Schema[A] =
+    Schema.schemaForInt.as[A].name(Schema.SName(typeName))
 
-  def intOpaque[A](typeName: String)(decode: Int => Validation[String, A])(encode: A => Int): Schema[A] =
-    validated(typeName, Schema[Int])(decode)(encode)
-
-  // ── Collections ────────────────────────────────────────────────────────────
+  /** `Map[Int, V]` encoded as a JSON object with stringified integer keys. */
+  given intMapSchema[V: Schema]: Schema[Map[Int, V]] =
+    Schema.schemaForMap[Int, V](_.toString)
 
   /** A `Map` whose keys have a string form, encoded as a JSON object (`{"<key>": value}`). */
-  def keyedMap[K, V](typeName: String)(decodeKey: String => Validation[String, K])(encodeKey: K => String)(using
-      values: Schema[V]
-  ): Schema[Map[K, V]] =
-    Schema
-      .map(using Schema[String], values)
-      .transformOrFail[Map[K, V]](
-        raw =>
-          raw.foldLeft[Either[String, Map[K, V]]](Right(Map.empty)) { case (acc, (k, v)) =>
-            acc.flatMap(m =>
-              decodeKey(k).toEither.left
-                .map(errs => s"Invalid $typeName key: ${errs.mkString("; ")}")
-                .map(m.updated(_, v))
-            )
-          },
-        m => Right(m.map((k, v) => encodeKey(k) -> v))
-      )
+  def keyedMap[K, V](encodeKey: K => String)(using values: Schema[V]): Schema[Map[K, V]] =
+    Schema.schemaForMap[K, V](encodeKey)
 
-  /** A singleton-case Scala 3 enum by case name (`"Print"`). Needed when the enum takes constructor parameters
-    * (`enum OrderPriority(val rank: Int)`): zio-schema-json would encode those as objects but decode them as strings.
-    */
+  /** Recursive `$ref` schema placeholder to break cycles during `Schema.derived`. */
+  def ref[A](fullName: String): Schema[A] =
+    Schema(sttp.tapir.SchemaType.SRef(Schema.SName(fullName)))
+
+  /** A singleton-case Scala 3 enum by case name (`"Print"`). */
   def enumByName[E <: scala.reflect.Enum](typeName: String, values: Array[E]): Schema[E] =
-    stringOpaque(typeName)(enumKey(typeName, values))(_.toString)
-
-  /** Key decoding for singleton-case Scala 3 enums used as `Map` keys. */
-  def enumKey[E <: scala.reflect.Enum](typeName: String, values: Array[E]): String => Validation[String, E] =
-    val byName = values.map(v => v.toString -> v).toMap
-    raw => Validation.fromOptionWith(s"Unknown $typeName key '$raw'")(byName.get(raw))
+    Schema
+      .string[E]
+      .name(Schema.SName(typeName))
+      .validate(sttp.tapir.Validator.enumeration(values.toList, v => Some(v.toString)))

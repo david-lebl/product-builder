@@ -1,5 +1,6 @@
 package mpbuilder.app.http
 
+import io.circe.syntax.*
 import mpbuilder.api.server.{RateLimit, RateLimiter}
 import mpbuilder.artwork.ArtworkStoragePolicy
 import mpbuilder.backoffice.BackofficeFacade
@@ -8,9 +9,12 @@ import mpbuilder.shared.*
 import mpbuilder.storefront.StorefrontFacade
 import mpbuilder.storefront.http.StorefrontRoutes
 import mpbuilder.storefront.http.api.StorefrontApi
+import sttp.apispec.openapi.{Info, OpenAPI}
+import sttp.apispec.openapi.circe.*
+import sttp.tapir.AnyEndpoint
+import sttp.tapir.docs.openapi.OpenAPIDocsInterpreter
 import zio.*
 import zio.http.*
-import zio.http.endpoint.openapi.{OpenAPI, OpenAPIGen}
 import zio.http.netty.NettyConfig
 
 final case class HttpConfig(
@@ -49,23 +53,17 @@ object ApiHttpServer:
     val bo      = BackofficeRoutes(backoffice, throttles.uploads, policy.uploadPartSize)
     val system  = new SystemRoutes(blobs, storageLabel, ApiVersion, readiness)
     val openApi = openApiDocument(sf.endpoints ++ bo.endpoints ++ system.endpoints)
-    sf.routes ++ bo.routes ++ system.routes ++ SystemRoutes.docs(openApi.toJson)
+    sf.routes ++ bo.routes ++ system.routes ++ SystemRoutes.docs(openApi.asJson.noSpaces)
 
-  private def openApiDocument(endpoints: List[zio.http.endpoint.Endpoint[?, ?, ?, ?, ?]]): OpenAPI =
-    OpenAPIGen
-      .fromEndpoints(ApiTitle, ApiVersion, endpoints)
-      .copy(info =
-        OpenAPI.Info(
-          ApiTitle,
-          Some(
-            zio.http.codec.Doc.p("Storefront (`/api/v1/storefront`) and Staff Backoffice (`/api/v1/admin`) BFF APIs.")
-          ),
-          None,
-          None,
-          None,
-          ApiVersion
-        )
+  def openApiDocument(endpoints: List[AnyEndpoint]): OpenAPI =
+    OpenAPIDocsInterpreter().toOpenAPI(
+      endpoints,
+      Info(
+        title = ApiTitle,
+        version = ApiVersion,
+        description = Some("Storefront (`/api/v1/storefront`) and Staff Backoffice (`/api/v1/admin`) BFF APIs.")
       )
+    )
 
   /** Headroom above one upload part for every other body (JSON requests are a few KiB). */
   val RequestHeadroom: ByteSize = 1.mib
@@ -87,13 +85,40 @@ object ApiHttpServer:
   /** CORS covers browser preflights (`OPTIONS` before JSON POSTs, `Authorization`- and `X-Order-Key`-bearing requests)
     * for every route. Credentials are not used (bearer tokens travel in headers), which keeps `*` valid.
     *
-    * zio-http answers a preflight with the requested headers it finds in this list, compared case-sensitively;
-    * browsers send them lowercased, other clients usually canonical, so both spellings are listed.
+    * Preflight `OPTIONS` requests are answered directly before Tapir's `Method.ANY` routes can reject them with 405,
+    * while normal requests receive `Access-Control-Allow-Origin` via zio-http's `Middleware.cors`.
     */
   def cors(cfg: HttpConfig): Middleware[Any] =
-    val names   = List("Content-Type", "Authorization", StorefrontApi.OrderKeyHeader)
-    val allowed = Header.AccessControlAllowHeaders((names ++ names.map(_.toLowerCase))*)
-    Middleware.cors(
+    val names        = List("Content-Type", "Authorization", StorefrontApi.OrderKeyHeader)
+    val allowed      = Header.AccessControlAllowHeaders((names ++ names.map(_.toLowerCase))*)
+    val allowHeaders = names.mkString(", ")
+    val allowMethods = "GET, POST, PUT, PATCH, DELETE, OPTIONS, HEAD"
+
+    val preflight = HandlerAspect.interceptIncomingHandler(Handler.fromFunctionZIO[Request] { req =>
+      if req.method == Method.OPTIONS && req.headers.get("Origin").isDefined &&
+        req.headers.get("Access-Control-Request-Method").isDefined
+      then
+        val origin      = req.headers.get("Origin").get
+        val allowOrigin =
+          if cfg.corsOrigin == "*" then Some("*")
+          else Option.when(origin == cfg.corsOrigin)(origin)
+        allowOrigin match
+          case Some(ao) =>
+            ZIO.fail(
+              Response(
+                status = Status.NoContent,
+                headers = Headers(
+                  "Access-Control-Allow-Origin"  -> ao,
+                  "Access-Control-Allow-Methods" -> allowMethods,
+                  "Access-Control-Allow-Headers" -> allowHeaders
+                )
+              )
+            )
+          case None => ZIO.succeed((req, ()))
+      else ZIO.succeed((req, ()))
+    })
+
+    val corsResponses = Middleware.cors(
       Middleware.CorsConfig(
         allowedOrigin = origin =>
           if cfg.corsOrigin == "*" then Some(Header.AccessControlAllowOrigin.All)
@@ -105,6 +130,8 @@ object ApiHttpServer:
         allowCredentials = Header.AccessControlAllowCredentials.DoNotAllow
       )
     )
+
+    preflight ++ corsResponses
 
   /** Binds the server to the enclosing `Scope` (closed when the scope ends); returns the bound port. */
   def start(routes: Routes[Any, Response], cfg: HttpConfig, policy: ArtworkStoragePolicy): RIO[Scope, Int] =

@@ -1,19 +1,19 @@
 package mpbuilder.httpclient
 
-import zio.*
 import mpbuilder.api.{BeginUploadRequest, UploadInstruction, UploadReceipt}
 import mpbuilder.api.ApiKernelCodecs.given
+import mpbuilder.api.ApiTapir.{ApiFailure, bearerValue}
 import mpbuilder.artwork.*
 import mpbuilder.identity.SessionToken
 import mpbuilder.json.JsonSupport
 import mpbuilder.shared.*
-import mpbuilder.shared.ByteSize
 import mpbuilder.ui.files.*
-import com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec
+import sttp.tapir.PublicEndpoint
+import zio.*
 
-/** The [[UploadTransport]] of one BFF over HTTP. Announces the file (`POST {uploadsPath}` with the session token),
-  * then runs whichever transfer the server's [[UploadInstruction]] asks for, knowing nothing about the store behind
-  * it:
+/** The [[UploadTransport]] of one BFF over HTTP. Announces the file using the shared Tapir `beginUpload`
+  * endpoint, then runs whichever transfer the server's [[UploadInstruction]] asks for, knowing nothing about the
+  * store behind it:
   *   - `Parts`: each [[UploadParts]] part sliced from the file with `slicer` and `PUT` to `url + n` with the given
   *     headers, until the server answers `complete`;
   *   - `Single`: the whole file in one request with the instruction's method, URL and headers (e.g. a presigned
@@ -21,13 +21,11 @@ import com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec
   *
   * Root-relative URLs are resolved against the API; the session token is only sent to API URLs, never to another
   * host. Bytes travel through [[BinaryUpload]] (byte-level progress, aborted when the calling fiber is
-  * interrupted); a request that fails in transit is sent once more — the protocol accepts the previous part again,
-  * and answers the last part sent again after completion (its answer lost) with the same `complete` receipt.
-  * Error envelopes become [[UploadIssue]]s through `issueOf`; anything else that fails is [[UploadIssue.Failed]].
+  * interrupted); a request that fails in transit is sent once more.
   */
 final class HttpUploadTransport[E](
-    api: ApiCaller[E],
-    uploadsPath: String,
+    api: TapirCaller[E],
+    beginEndpoint: PublicEndpoint[(Option[String], BeginUploadRequest), ApiFailure[E], UploadInstruction, Any],
     binary: BinaryUpload,
     slicer: FileSlicer,
     issueOf: E => UploadIssue
@@ -50,7 +48,7 @@ final class HttpUploadTransport[E](
       file: BrowserPickedFile
   ): IO[UploadIssue, UploadInstruction] =
     val request = BeginUploadRequest(purpose, file.uploadName, file.size)
-    api.call[UploadInstruction]("POST", uploadsPath, Some(token), api.json(request)).mapError(issueOf)
+    api.call(beginEndpoint, (bearerValue(token), request)).mapError(issueOf)
 
   private def sendParts(
       token: SessionToken,
@@ -64,7 +62,7 @@ final class HttpUploadTransport[E](
 
     def send(remaining: List[(PartNumber, ByteSize)]): IO[UploadIssue, UploadId] =
       remaining match
-        case Nil                  => ZIO.fail(UploadIssue.Failed) // every part sent, yet the server never completed
+        case Nil                  => ZIO.fail(UploadIssue.Failed)
         case (part, size) :: rest =>
           val offset = parts.offsetOf(part)
           for

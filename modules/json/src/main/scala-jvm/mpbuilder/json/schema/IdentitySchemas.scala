@@ -1,23 +1,23 @@
 package mpbuilder.json.schema
 
-import zio.schema.*
+import sttp.tapir.Schema
+import sttp.tapir.generic.auto.*
 import mpbuilder.identity.*
 import mpbuilder.json.schema.SchemaSupport.*
-import mpbuilder.shared.*
 import mpbuilder.json.schema.SharedSchemas.given
 
 /** OpenAPI schemas for the public `identity` model. */
 object IdentitySchemas:
-  given Schema[SessionToken]   = stringOpaque("SessionToken")(SessionToken(_))(_.value)
-  given Schema[OtpChallengeId] = stringOpaque("OtpChallengeId")(OtpChallengeId(_))(_.value)
-  given Schema[OtpCode]        = stringOpaque("OtpCode")(OtpCode(_))(_.value)
+  given Schema[SessionToken]   = stringOpaque("SessionToken")
+  given Schema[OtpChallengeId] = stringOpaque("OtpChallengeId")
+  given Schema[OtpCode]        = stringOpaque("OtpCode")
 
-  given Schema[EmployeeRole]     = DeriveSchema.gen
-  given Schema[Principal]        = DeriveSchema.gen
-  given Schema[LoginIdentifier]  = DeriveSchema.gen
-  given Schema[AuthMethod]       = DeriveSchema.gen
-  given Schema[AuthSession]      = DeriveSchema.gen
-  given Schema[OtpChallengeView] = DeriveSchema.gen
-  given Schema[StaffMemberView]  = DeriveSchema.gen
-  given Schema[CreateStaffCmd]   = DeriveSchema.gen
-  given Schema[IdentityError]    = DeriveSchema.gen
+  given Schema[EmployeeRole]     = Schema.derived
+  given Schema[Principal]        = Schema.derived
+  given Schema[LoginIdentifier]  = Schema.derived
+  given Schema[AuthMethod]       = Schema.derived
+  given Schema[AuthSession]      = Schema.derived
+  given Schema[OtpChallengeView] = Schema.derived
+  given Schema[StaffMemberView]  = Schema.derived
+  given Schema[CreateStaffCmd]   = Schema.derived
+  given Schema[IdentityError]    = Schema.derived

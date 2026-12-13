@@ -1,25 +1,24 @@
 package mpbuilder.json.schema
 
-import zio.schema.*
+import sttp.tapir.Schema
+import sttp.tapir.generic.auto.*
 import mpbuilder.customers.*
-import mpbuilder.json.schema.SchemaSupport.*
-import mpbuilder.shared.*
 import mpbuilder.json.schema.SharedSchemas.given
 
 /** OpenAPI schemas for the public `customers` model. */
 object CustomerSchemas:
-  given Schema[CustomerStatus]             = DeriveSchema.gen
-  given Schema[CompanyProfile]             = DeriveSchema.gen
-  given Schema[ContactPerson]              = DeriveSchema.gen
-  given Schema[PaymentTerms]               = DeriveSchema.gen
-  given Schema[CustomerAuditEntry]         = DeriveSchema.gen
-  given Schema[AccountNote]                = DeriveSchema.gen
-  given Schema[CustomerView]               = DeriveSchema.gen
-  given Schema[CustomerFilter]             = DeriveSchema.gen
-  given Schema[RegisterCustomerCmd]        = DeriveSchema.gen
-  given Schema[UpdateCustomerProfileCmd]   = DeriveSchema.gen
-  given Schema[UpdateCustomerAddressesCmd] = DeriveSchema.gen
-  given Schema[CustomerIdentifier]         = DeriveSchema.gen
-  given Schema[CustomerError]              = DeriveSchema.gen
-  given Schema[RegisteredCompany]          = DeriveSchema.gen
-  given Schema[CompanyLookupError]         = DeriveSchema.gen
+  given Schema[CustomerStatus]             = Schema.derived
+  given Schema[CompanyProfile]             = Schema.derived
+  given Schema[ContactPerson]              = Schema.derived
+  given Schema[PaymentTerms]               = Schema.derived
+  given Schema[CustomerAuditEntry]         = Schema.derived
+  given Schema[AccountNote]                = Schema.derived
+  given Schema[CustomerView]               = Schema.derived
+  given Schema[CustomerFilter]             = Schema.derived
+  given Schema[RegisterCustomerCmd]        = Schema.derived
+  given Schema[UpdateCustomerProfileCmd]   = Schema.derived
+  given Schema[UpdateCustomerAddressesCmd] = Schema.derived
+  given Schema[CustomerIdentifier]         = Schema.derived
+  given Schema[CustomerError]              = Schema.derived
+  given Schema[RegisteredCompany]          = Schema.derived
+  given Schema[CompanyLookupError]         = Schema.derived

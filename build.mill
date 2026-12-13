@@ -5,7 +5,7 @@ package build
 import mill.*, scalalib.*, scalajslib.*
 
 val scala3Version = "3.9.0"
-val scalaJsVersion = "1.22.0"
+val scalaJsVersion = "1.23.0"
 val laminarVersion = "17.2.1"
 val javaTimeJsVer = "2.7.0"
 val localesJsVer = "1.5.4"
@@ -23,9 +23,10 @@ val rootDir = moduleDir
 
 val zioVersion        = "2.1.27"
 val zioPreludeVersion = "1.0.0-RC49"
-val zioSchemaVersion  = "1.9.2"
 val jsoniterVersion   = "2.43.0"
 val zioHttpVersion    = "3.12.0"
+val tapirVersion      = "1.14.3"
+val apispecVersion    = "0.12.1"
 val magnumVersion     = "2.0.0"
 
 // Every backend module is written against ZIO (effects, Ref, Clock, Chunk) + ZIO Prelude (`Validation`).
@@ -71,17 +72,28 @@ val jsonDeps = Seq(
   mvn"com.github.plokhotnyuk.jsoniter-scala::jsoniter-scala-macros::${jsoniterVersion}",
 )
 
-// zio-schema — JVM-only type descriptions for the OpenAPI document (zio-http's Endpoint API); it never encodes the
-// JSON itself. `zio-schema-json` is for the tests checking that both describe the same format.
-val schemaDeps = Seq(
-  mvn"dev.zio::zio-schema::${zioSchemaVersion}",
-  mvn"dev.zio::zio-schema-derivation::${zioSchemaVersion}",
-)
-val schemaJsonDeps = Seq(
-  mvn"dev.zio::zio-schema-json::${zioSchemaVersion}",
+// Tapir — cross-compiled endpoint definitions (JVM + JS), shared between server routes, HTTP clients, and OpenAPI.
+val tapirCoreDeps = Seq(
+  mvn"com.softwaremill.sttp.tapir::tapir-core::${tapirVersion}",
 )
 
-// zio-http: Endpoint API (typed routes + OpenAPI), server and client (JVM; the Scala.js client uses `fetch`).
+// Tapir sttp client4 interpreter — cross-compiled (JVM + JS), turns shared endpoints into typed HTTP calls.
+val tapirClientDeps = Seq(
+  mvn"com.softwaremill.sttp.tapir::tapir-sttp-client4::${tapirVersion}",
+)
+
+// Tapir zio-http server interpreter (JVM).
+val tapirServerDeps = Seq(
+  mvn"com.softwaremill.sttp.tapir::tapir-zio-http-server::${tapirVersion}",
+)
+
+// Tapir OpenAPI 3.1 generator + JSON serialization (JVM).
+val tapirOpenApiDeps = Seq(
+  mvn"com.softwaremill.sttp.tapir::tapir-openapi-docs::${tapirVersion}",
+  mvn"com.softwaremill.sttp.apispec::openapi-circe::${apispecVersion}",
+)
+
+// zio-http: server runtime and JVM HTTP client (the Scala.js client uses `fetch`).
 val httpDeps = Seq(
   mvn"dev.zio::zio-http::${zioHttpVersion}",
 )

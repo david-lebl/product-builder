@@ -13,7 +13,7 @@ object `package` extends Module {
       modules.backoffice.`02-i-http`,
       modules.notifications.`01-c-core`.jvm,
     )
-    def mvnDeps = backendCoreDeps ++ httpDeps
+    def mvnDeps = backendCoreDeps ++ httpDeps ++ tapirServerDeps ++ tapirOpenApiDeps
     /** Route-level tests run the real handlers over the in-memory showcase runtime. */
     object test extends CoreTests {
       def moduleDeps = super.moduleDeps ++ Seq(apps.runtime.showcase.jvm)
