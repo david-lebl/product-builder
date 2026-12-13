@@ -7,7 +7,7 @@ import mpbuilder.identity.SessionToken
 import mpbuilder.json.JsonSupport
 import mpbuilder.ui.kit.components.NetworkActivity
 import zio.*
-import zio.schema.Schema
+import com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec
 
 /** A request body: text (JSON) or raw binary octets (upload parts). */
 enum RequestBody derives CanEqual:
@@ -60,15 +60,15 @@ object HttpTransport:
       def getBytes(url: String, headers: Seq[(String, String)]): UIO[BinaryResponse] =
         ZIOs.run(activity.track(ZIOs.get(underlying.getBytes(url, headers))))
 
-/** Calls one BFF of the `/api/v1` JSON API: JSON bodies via zio-schema, `Authorization: Bearer` sessions and
+/** Calls one BFF of the `/api/v1` JSON API: JSON bodies via jsoniter-scala, `Authorization: Bearer` sessions and
   * the typed error envelope (`{"message": …, "error": E}`) decoded back into the facade error `E`.
   */
-final class ApiCaller[E](transport: HttpTransport, baseUrl: String)(using errorSchema: Schema[E]):
+final class ApiCaller[E](transport: HttpTransport, baseUrl: String)(using errorCodec: JsonValueCodec[E]):
 
   /** The API origin (and path prefix) every root-relative URL is resolved against; empty = the page's origin. */
   val root: String = baseUrl.stripSuffix("/")
 
-  def json[B](body: B)(using Schema[B]): Option[RequestBody] = Some(RequestBody.Text(JsonSupport.toJson(body)))
+  def json[B](body: B)(using JsonValueCodec[B]): Option[RequestBody] = Some(RequestBody.Text(JsonSupport.toJson(body)))
 
   /** `url` resolved against the API: root-relative URLs (`/api/v1/...`) get the API origin, others are kept. */
   def resolve(url: String): String =
@@ -113,7 +113,7 @@ final class ApiCaller[E](transport: HttpTransport, baseUrl: String)(using errorS
       token: Option[SessionToken] = None,
       body: Option[RequestBody] = None,
       headers: Seq[(String, String)] = Nil
-  )(using Schema[A]): IO[E, A] =
+  )(using JsonValueCodec[A]): IO[E, A] =
     exchange(method, path, token, body, headers).flatMap { resp =>
       JsonSupport.fromJson[A](resp.body) match
         case Right(a)  => ZIO.succeed(a)

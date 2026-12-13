@@ -1,7 +1,7 @@
 package mpbuilder.httpclient
 
 import zio.*
-import zio.schema.Schema
+import com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec
 import mpbuilder.api.{BeginUploadRequest, UploadInstruction, UploadReceipt}
 import mpbuilder.api.ApiKernelCodecs.given
 import mpbuilder.artwork.*

@@ -1,7 +1,8 @@
 package mpbuilder.backoffice
 package http.api
 
-import zio.schema.*
+import com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec
+import mpbuilder.json.JsonSupport.derived
 
 import mpbuilder.artwork.*
 import mpbuilder.catalog.*
@@ -12,30 +13,46 @@ import mpbuilder.ordering.*
 import mpbuilder.pricing.*
 import mpbuilder.shared.*
 
-/** zio-schema codecs for Backoffice BFF models, request bodies and the error envelope. */
+/** JSON codecs for Backoffice BFF models, request bodies and the error envelope. */
 object BackofficeApiCodecs:
   export mpbuilder.api.ApiKernelCodecs.given
   import mpbuilder.api.ApiKernelCodecs.given
 
-  given Schema[BackofficeError]              = DeriveSchema.gen
-  given Schema[StaffArtworkUploadPayload]    = DeriveSchema.gen
-  given Schema[StaffAuthResult]              = DeriveSchema.gen
-  given Schema[BackofficeDashboardSummary]   = DeriveSchema.gen
-  given Schema[CustomerDetailView]           = DeriveSchema.gen
-  given Schema[MarginSimulationCmd]          = DeriveSchema.gen
-  given Schema[MarginSimulationResult]       = DeriveSchema.gen
-  given Schema[StoreDeliverySettingsView]    = DeriveSchema.gen
-  given Schema[StaffLoginRequest]            = DeriveSchema.gen
-  given Schema[NoteRequest]                  = DeriveSchema.gen
-  given Schema[ReasonRequest]                = DeriveSchema.gen
-  given Schema[TextRequest]                  = DeriveSchema.gen
-  given Schema[AdvanceStageRequest]          = DeriveSchema.gen
-  given Schema[PaymentStatusRequest]         = DeriveSchema.gen
-  given Schema[ApproveArtworkRequest]        = DeriveSchema.gen
-  given Schema[StaffOrderLineArtworkRequest] = DeriveSchema.gen
-  given Schema[DeleteAgreementRequest]       = DeriveSchema.gen
-  given Schema[ActiveRequest]                = DeriveSchema.gen
-  given Schema[TierRequest]                  = DeriveSchema.gen
-  given Schema[RolesRequest]                 = DeriveSchema.gen
-  given Schema[PasswordResetRequest]         = DeriveSchema.gen
-  given Schema[GenerateProductionPdfRequest] = DeriveSchema.gen
+  given JsonValueCodec[BackofficeError]              = derived
+  given JsonValueCodec[StaffArtworkUploadPayload]    = derived
+  given JsonValueCodec[StaffAuthResult]              = derived
+  given JsonValueCodec[BackofficeDashboardSummary]   = derived
+  given JsonValueCodec[CustomerDetailView]           = derived
+  given JsonValueCodec[MarginSimulationCmd]          = derived
+  given JsonValueCodec[MarginSimulationResult]       = derived
+  given JsonValueCodec[StoreDeliverySettingsView]    = derived
+  given JsonValueCodec[StaffLoginRequest]            = derived
+  given JsonValueCodec[NoteRequest]                  = derived
+  given JsonValueCodec[ReasonRequest]                = derived
+  given JsonValueCodec[TextRequest]                  = derived
+  given JsonValueCodec[AdvanceStageRequest]          = derived
+  given JsonValueCodec[PaymentStatusRequest]         = derived
+  given JsonValueCodec[ApproveArtworkRequest]        = derived
+  given JsonValueCodec[StaffOrderLineArtworkRequest] = derived
+  given JsonValueCodec[DeleteAgreementRequest]       = derived
+  given JsonValueCodec[ActiveRequest]                = derived
+  given JsonValueCodec[TierRequest]                  = derived
+  given JsonValueCodec[RolesRequest]                 = derived
+  given JsonValueCodec[PasswordResetRequest]         = derived
+  given JsonValueCodec[GenerateProductionPdfRequest] = derived
+
+  // Collection bodies (zio-schema derives these from the element Schemas; jsoniter needs one codec each).
+  given artworkSubmissionViewList: JsonValueCodec[List[ArtworkSubmissionView]]           = derived
+  given courierServiceOptionList: JsonValueCodec[List[CourierServiceOption]]             = derived
+  given customerPriceAgreementList: JsonValueCodec[List[CustomerPriceAgreement]]         = derived
+  given customerViewList: JsonValueCodec[List[CustomerView]]                             = derived
+  given designSnapshotList: JsonValueCodec[List[DesignSnapshot]]                         = derived
+  given orderViewList: JsonValueCodec[List[OrderView]]                                   = derived
+  given pricelistList: JsonValueCodec[List[Pricelist]]                                   = derived
+  given productionCostSheetList: JsonValueCodec[List[ProductionCostSheet]]               = derived
+  given productionOutputList: JsonValueCodec[List[ProductionOutput]]                     = derived
+  given productionProfileList: JsonValueCodec[List[ProductionProfile]]                   = derived
+  given promoCodeList: JsonValueCodec[List[PromoCode]]                                   = derived
+  given shopPickupLocationList: JsonValueCodec[List[ShopPickupLocation]]                 = derived
+  given staffMemberViewList: JsonValueCodec[List[StaffMemberView]]                       = derived
+  given currencyToBankAccountConfigMap: JsonValueCodec[Map[Currency, BankAccountConfig]] = derived
