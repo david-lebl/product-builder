@@ -1,10 +1,12 @@
 package mpbuilder.ui.storefront
 
-import kyo.*
-import mpbuilder.ui.shared.Cats
-import mpbuilder.ui.shared.KyoOps.*
-import kyo.UI.*
-import kyo.Style.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import cats.effect.{IO, Resource}
+import cats.data.EitherT
+import cats.syntax.all.*
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
@@ -21,39 +23,39 @@ import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 /** Effectfully initialized reactive state for a single Checkout session (FromCart or QuickSingleLine). */
 final class CheckoutSession(
     val source: CheckoutSource,
-    val fullNameRef: SignalRef[String],
-    val emailRef: SignalRef[String],
-    val phoneRef: SignalRef[String],
+    val fullNameRef: Ref[String],
+    val emailRef: Ref[String],
+    val phoneRef: Ref[String],
     /** "Buying as a company": shows the company block (IČO first, ARES autofill) and sends its fields. */
-    val companyModeRef: SignalRef[Boolean],
+    val companyModeRef: Ref[Boolean],
     val companyLookup: CompanyLookup.Controller,
-    val companyRef: SignalRef[String],
-    val icoRef: SignalRef[String],
-    val dicRef: SignalRef[String],
-    val billStreetRef: SignalRef[String],
-    val billCityRef: SignalRef[String],
-    val billPostalRef: SignalRef[String],
-    val billCountryRef: SignalRef[String],
-    val sameShipRef: SignalRef[Boolean],
-    val shipStreetRef: SignalRef[String],
-    val shipCityRef: SignalRef[String],
-    val shipPostalRef: SignalRef[String],
-    val shipCountryRef: SignalRef[String],
-    val savedShipRef: SignalRef[List[SavedShippingAddress]],
-    val optionsRef: SignalRef[Option[CheckoutOptionsView]],
-    val selectedDeliv: SignalRef[Option[DeliveryOptionQuote]],
-    val selectedPay: SignalRef[PaymentMethod],
-    val promoOverride: SignalRef[String],
-    val noteRef: SignalRef[String],
-    val previewRef: SignalRef[Option[CheckoutPreview]],
-    val errorRef: SignalRef[Option[String]],
-    val submittingRef: SignalRef[Boolean],
-    val confirmationRef: SignalRef[Option[CheckoutConfirmation]],
-    val dockExpanded: SignalRef[Boolean]
+    val companyRef: Ref[String],
+    val icoRef: Ref[String],
+    val dicRef: Ref[String],
+    val billStreetRef: Ref[String],
+    val billCityRef: Ref[String],
+    val billPostalRef: Ref[String],
+    val billCountryRef: Ref[String],
+    val sameShipRef: Ref[Boolean],
+    val shipStreetRef: Ref[String],
+    val shipCityRef: Ref[String],
+    val shipPostalRef: Ref[String],
+    val shipCountryRef: Ref[String],
+    val savedShipRef: Ref[List[SavedShippingAddress]],
+    val optionsRef: Ref[Option[CheckoutOptionsView]],
+    val selectedDeliv: Ref[Option[DeliveryOptionQuote]],
+    val selectedPay: Ref[PaymentMethod],
+    val promoOverride: Ref[String],
+    val noteRef: Ref[String],
+    val previewRef: Ref[Option[CheckoutPreview]],
+    val errorRef: Ref[Option[String]],
+    val submittingRef: Ref[Boolean],
+    val confirmationRef: Ref[Option[CheckoutConfirmation]],
+    val dockExpanded: Ref[Boolean]
 ):
 
-  def toggleDock: Unit < Sync   = dockExpanded.updateAndGet(!_).unit
-  def collapseDock: Unit < Sync = dockExpanded.set(false)
+  def toggleDock: IO[Unit]   = dockExpanded.updateAndGet(!_).void
+  def collapseDock: IO[Unit] = dockExpanded.set(false)
 
   private def buildAddress(st: String, ci: String, po: String, co: String): Either[String, Address] =
     for
@@ -63,8 +65,8 @@ final class CheckoutSession(
       k <- NonEmptyString(co.trim.toUpperCase).toEither.left.map(_.mkString(", "))
     yield Address(s, c, p, k)
 
-  private def buildDeliveryChoice(opt: DeliveryOptionQuote): Either[String, DeliveryOptionChoice] < Sync =
-    if opt.isPickup then Kyo.lift(Right(DeliveryOptionChoice.ShopPickup(opt.id)))
+  private def buildDeliveryChoice(opt: DeliveryOptionQuote): IO[Either[String, DeliveryOptionChoice]] =
+    if opt.isPickup then IO.pure(Right(DeliveryOptionChoice.ShopPickup(opt.id)))
     else
       for
         same       <- sameShipRef.get
@@ -86,9 +88,9 @@ final class CheckoutSession(
       yield addrEither.map(addr => DeliveryOptionChoice.Courier(opt.id, addr))
 
   /** Overwrites contact, billing and shipping fields with the values the account provides (blank fields stay untouched). */
-  def applyPrefill(prefill: CheckoutPrefill): Unit < Sync =
-    def put(ref: SignalRef[String], v: Option[String]): Unit < Sync =
-      v.filter(_.trim.nonEmpty).map(ref.set).getOrElse(Kyo.unit)
+  def applyPrefill(prefill: CheckoutPrefill): IO[Unit] =
+    def put(ref: Ref[String], v: Option[String]): IO[Unit] =
+      v.filter(_.trim.nonEmpty).map(ref.set).getOrElse(IO.unit)
     val cust    = prefill.customer
     val bill    = prefill.billingAddress
     val ship    = prefill.shippingAddresses.headOption.filterNot(a => bill.contains(a))
@@ -98,7 +100,7 @@ final class CheckoutSession(
       _ <- put(fullNameRef, cust.map(c => s"${c.contact.firstName.value} ${c.contact.lastName.value}"))
       _ <- put(emailRef, cust.map(_.contact.email.value))
       _ <- put(phoneRef, cust.flatMap(_.contact.phone).map(_.value))
-      _ <- Kyo.foreachDiscard(cust.flatMap(_.company).toList)(_ => companyModeRef.set(true))
+      _ <- cust.flatMap(_.company).toList.traverse_(_ => companyModeRef.set(true))
       _ <- put(companyRef, cust.flatMap(_.company).map(_.legalName.value))
       _ <- put(icoRef, cust.flatMap(_.company).map(_.registrationNumber.value))
       _ <- put(dicRef, cust.flatMap(_.company).flatMap(_.vatId).map(_.value))
@@ -108,11 +110,11 @@ final class CheckoutSession(
       _ <- put(billCountryRef, bill.map(_.countryCode.value))
       _ <- ship match
         case Some(a) => selectSavedShipping(a)
-        case None    => Kyo.unit
+        case None    => IO.unit
     yield ()
 
   /** One-click pick of a saved delivery address: ships separately from billing and fills the shipping fields. */
-  def selectSavedShipping(a: Address): Unit < Sync =
+  def selectSavedShipping(a: Address): IO[Unit] =
     for
       _ <- sameShipRef.set(false)
       _ <- shipStreetRef.set(a.street.value)
@@ -122,7 +124,7 @@ final class CheckoutSession(
     yield ()
 
   /** Switches to a one-off shipping address typed by hand (blank fields, country kept). */
-  def selectNewShipping: Unit < Sync =
+  def selectNewShipping: IO[Unit] =
     for
       _ <- sameShipRef.set(false)
       _ <- shipStreetRef.set("")
@@ -131,19 +133,19 @@ final class CheckoutSession(
     yield ()
 
   /** Called after the customer signs in on the checkout page: pulls the account prefill and re-prices for the account. */
-  def applyAccountPrefill(state: StorefrontState): Unit < Async =
+  def applyAccountPrefill(state: StorefrontState): IO[Unit] =
     for
       cur <- state.currency.get
       tok <- state.sessionToken
-      res <- Abort.run[StorefrontError](Cats.get(state.client.getCheckoutOptions(tok, source, cur, None)))
+      res <- state.client.getCheckoutOptions(tok, source, cur, None).value.attempt
       _   <- res match
-        case Result.Success(opts) => applyPrefill(opts.prefill)
-        case _                    => Kyo.unit
+        case Right(Right(opts)) => applyPrefill(opts.prefill)
+        case _                  => IO.unit
       _ <- refreshPreview(state)
     yield ()
 
   /** Keeps the delivery / payment selections valid after the available options change (e.g. sign-in / sign-out). */
-  private def reconcileSelections(opts: CheckoutOptionsView): Unit < Sync =
+  private def reconcileSelections(opts: CheckoutOptionsView): IO[Unit] =
     for
       del <- selectedDeliv.get
       _   <- selectedDeliv.set(
@@ -153,19 +155,19 @@ final class CheckoutSession(
       )
       pay <- selectedPay.get
       _   <-
-        if opts.paymentOptions.exists(o => o.method == pay && o.available) then Kyo.unit
-        else opts.paymentOptions.find(_.available).map(o => selectedPay.set(o.method)).getOrElse(Kyo.unit)
+        if opts.paymentOptions.exists(o => o.method == pay && o.available) then IO.unit
+        else opts.paymentOptions.find(_.available).map(o => selectedPay.set(o.method)).getOrElse(IO.unit)
     yield ()
 
-  def refreshPreview(state: StorefrontState): Unit < Async =
+  def refreshPreview(state: StorefrontState): IO[Unit] =
     for
       cNow    <- state.currency.get
       tNow    <- state.sessionToken
       promo   <- promoOverride.get.map(s => Option(s.trim).filter(_.nonEmpty))
-      optsRes <- Abort.run[StorefrontError](Cats.get(state.client.getCheckoutOptions(tNow, source, cNow, promo)))
-      _       <- optsRes.toMaybe.toOption match
-        case Some(o) => optionsRef.set(Some(o)).andThen(reconcileSelections(o))
-        case None    => Kyo.unit
+      optsRes <- state.client.getCheckoutOptions(tNow, source, cNow, promo).value.attempt
+      _       <- optsRes.toOption.flatMap(_.toOption) match
+        case Some(o) => optionsRef.set(Some(o)).flatMap(_ => reconcileSelections(o))
+        case None    => IO.unit
       delOpt <- selectedDeliv.get
       choiceOpt = delOpt.map { opt =>
         if opt.isPickup then DeliveryOptionChoice.ShopPickup(opt.id)
@@ -180,19 +182,17 @@ final class CheckoutSession(
             )
           )
       }
-      prevRes <- Abort.run[StorefrontError](
-        Cats.get(state.client.previewCheckout(tNow, source, cNow, choiceOpt, promo))
-      )
-      _ <- prevRes match
-        case Result.Success(prev) => previewRef.set(Some(prev)).andThen(errorRef.set(None))
-        case Result.Failure(err)  => errorRef.set(Some(err.message))
-        case _                    => Kyo.unit
+      prevRes <- state.client.previewCheckout(tNow, source, cNow, choiceOpt, promo).value.attempt
+      _       <- prevRes match
+        case Right(Right(prev)) => previewRef.set(Some(prev)) *> errorRef.set(None)
+        case Right(Left(err))   => errorRef.set(Some(err.message))
+        case Left(_)            => IO.unit
     yield ()
 
   /** Applies the typed promo code. Cart checkouts also persist it on the cart (or remove it when the field is
     * cleared) so the cart drawer stays in sync; quick checkouts only use it as a per-order override.
     */
-  def applyPromo(state: StorefrontState): Unit < Async =
+  def applyPromo(state: StorefrontState): IO[Unit] =
     source match
       case CheckoutSource.FromCart =>
         for
@@ -202,7 +202,7 @@ final class CheckoutSession(
         yield ()
       case _ => refreshPreview(state)
 
-  def submitOrder(state: StorefrontState): Unit < Async =
+  def submitOrder(state: StorefrontState): IO[Unit] =
     for
       _    <- errorRef.set(None)
       _    <- submittingRef.set(true)
@@ -243,7 +243,7 @@ final class CheckoutSession(
           delOpt   <- delO.toRight(valErrMsg)
           _        <- companyErr.toLeft(())
         yield (fullName, email, billAddr, delOpt)) match
-          case Left(msg)                                  => Kyo.lift(Left(msg))
+          case Left(msg)                                  => IO.pure(Left(msg))
           case Right((fullName, email, billAddr, delOpt)) =>
             buildDeliveryChoice(delOpt).map {
               case Left(_)       => Left(valErrMsg)
@@ -267,7 +267,7 @@ final class CheckoutSession(
             }
 
       _ <- validated match
-        case Left(msg)                       => errorRef.set(Some(msg)).andThen(collapseDock)
+        case Left(msg)                       => errorRef.set(Some(msg)).flatMap(_ => collapseDock)
         case Right((snap, billAddr, choice)) =>
           val cmd = SubmitCheckoutCmd(
             source = source,
@@ -278,16 +278,16 @@ final class CheckoutSession(
             promoCode = pr,
             customerNote = nt
           )
-          Abort.run[StorefrontError](Cats.get(state.client.submitCheckout(tok, cmd))).flatMap {
-            case Result.Success(conf) =>
+          state.client.submitCheckout(tok, cmd).value.attempt.flatMap {
+            case Right(Right(conf)) =>
               for
                 _ <- collapseDock
                 _ <- confirmationRef.set(Some(conf))
                 _ <- state.onOrderPlaced(source)
               yield ()
-            case Result.Failure(err) => errorRef.set(Some(err.message)).andThen(collapseDock)
-            case Result.Panic(ex)    =>
-              errorRef.set(Some(Option(ex.getMessage).getOrElse("Checkout failed"))).andThen(collapseDock)
+            case Right(Left(err)) => errorRef.set(Some(err.message)).flatMap(_ => collapseDock)
+            case Left(ex)         =>
+              errorRef.set(Some(Option(ex.getMessage).getOrElse("Checkout failed"))).flatMap(_ => collapseDock)
           }
       _ <- submittingRef.set(false)
     yield ()
@@ -343,36 +343,36 @@ object CheckoutSession:
 
   /** The storefront's registry lookup, its errors narrowed to lookup errors. */
   def registryLookup(state: StorefrontState): CompanyLookup.Lookup = query =>
-    state.sessionToken.map { tok =>
-      Cats.get(state.client.lookupCompany(tok, query)).mapAbort {
+    EitherT.liftF(state.sessionToken).flatMap { tok =>
+      state.client.lookupCompany(tok, query).leftMap {
         case StorefrontError.CompanyLookupFailure(err) => err
         case other                                     => CompanyLookupError.RegistryUnavailable(other.message)
       }
     }
 
-  def init(state: StorefrontState, source: CheckoutSource): CheckoutSession < Async =
+  def init(state: StorefrontState, source: CheckoutSource): IO[CheckoutSession] =
     for
       cur            <- state.currency.get
       tok            <- state.sessionToken
-      initialOptsRes <- Abort.run[StorefrontError](Cats.get(state.client.getCheckoutOptions(tok, source, cur, None)))
-      initOpts     = initialOptsRes.toMaybe.toOption
+      initialOptsRes <- state.client.getCheckoutOptions(tok, source, cur, None).value.attempt
+      initOpts     = initialOptsRes.toOption.flatMap(_.toOption)
       initDelivOpt = initOpts.flatMap(_.deliveryOptions.find(_.available))
       initPayOpt   = initOpts
         .flatMap(_.paymentOptions.find(_.available))
         .map(_.method)
         .getOrElse(PaymentMethod.BankTransferQR)
 
-      fullNameRef    <- Signal.initRef("")
-      emailRef       <- Signal.initRef("")
-      phoneRef       <- Signal.initRef("")
-      companyModeRef <- Signal.initRef(false)
-      companyRef     <- Signal.initRef("")
-      icoRef         <- Signal.initRef("")
-      dicRef         <- Signal.initRef("")
-      billStreetRef  <- Signal.initRef("")
-      billCityRef    <- Signal.initRef("")
-      billPostalRef  <- Signal.initRef("")
-      billCountryRef <- Signal.initRef("CZ")
+      fullNameRef    <- Ref.init("")
+      emailRef       <- Ref.init("")
+      phoneRef       <- Ref.init("")
+      companyModeRef <- Ref.init(false)
+      companyRef     <- Ref.init("")
+      icoRef         <- Ref.init("")
+      dicRef         <- Ref.init("")
+      billStreetRef  <- Ref.init("")
+      billCityRef    <- Ref.init("")
+      billPostalRef  <- Ref.init("")
+      billCountryRef <- Ref.init("CZ")
       // A registry hit fills the company and its registered seat as the billing address (all still editable).
       companyLookup <- CompanyLookup.Controller.over(
         icoRef,
@@ -381,36 +381,36 @@ object CheckoutSession:
           for
             _ <- companyRef.set(c.legalName.value)
             _ <- dicRef.set(c.vatId.map(_.value).getOrElse(""))
-            _ <- Kyo.foreachDiscard(c.address.toList) { a =>
+            _ <- c.address.toList.traverse_ { a =>
               billStreetRef
                 .set(a.street.value)
-                .andThen(billCityRef.set(a.city.value))
-                .andThen(billPostalRef.set(a.postalCode.value))
-                .andThen(billCountryRef.set(a.countryCode.value))
+                .flatMap(_ => billCityRef.set(a.city.value))
+                .flatMap(_ => billPostalRef.set(a.postalCode.value))
+                .flatMap(_ => billCountryRef.set(a.countryCode.value))
             }
           yield ()
       )
 
-      sameShipRef    <- Signal.initRef(true)
-      shipStreetRef  <- Signal.initRef("")
-      shipCityRef    <- Signal.initRef("")
-      shipPostalRef  <- Signal.initRef("")
-      shipCountryRef <- Signal.initRef("CZ")
-      savedShipRef   <- Signal.initRef[List[SavedShippingAddress]](Nil)
+      sameShipRef    <- Ref.init(true)
+      shipStreetRef  <- Ref.init("")
+      shipCityRef    <- Ref.init("")
+      shipPostalRef  <- Ref.init("")
+      shipCountryRef <- Ref.init("CZ")
+      savedShipRef   <- Ref.init[List[SavedShippingAddress]](Nil)
 
-      optionsRef    <- Signal.initRef[Option[CheckoutOptionsView]](initOpts)
-      selectedDeliv <- Signal.initRef[Option[DeliveryOptionQuote]](initDelivOpt)
-      selectedPay   <- Signal.initRef[PaymentMethod](initPayOpt)
+      optionsRef    <- Ref.init[Option[CheckoutOptionsView]](initOpts)
+      selectedDeliv <- Ref.init[Option[DeliveryOptionQuote]](initDelivOpt)
+      selectedPay   <- Ref.init[PaymentMethod](initPayOpt)
       cartPromo     <- source match
         case CheckoutSource.FromCart => state.cart.get.map(_.flatMap(_.appliedPromoCode).getOrElse(""))
-        case _                       => Kyo.lift("")
-      promoOverride   <- Signal.initRef(cartPromo)
-      noteRef         <- Signal.initRef("")
-      previewRef      <- Signal.initRef[Option[CheckoutPreview]](None)
-      errorRef        <- Signal.initRef[Option[String]](None)
-      submittingRef   <- Signal.initRef(false)
-      confirmationRef <- Signal.initRef[Option[CheckoutConfirmation]](None)
-      dockExpanded    <- Signal.initRef(false)
+        case _                       => IO.pure("")
+      promoOverride   <- Ref.init(cartPromo)
+      noteRef         <- Ref.init("")
+      previewRef      <- Ref.init[Option[CheckoutPreview]](None)
+      errorRef        <- Ref.init[Option[String]](None)
+      submittingRef   <- Ref.init(false)
+      confirmationRef <- Ref.init[Option[CheckoutConfirmation]](None)
+      dockExpanded    <- Ref.init(false)
 
       session = new CheckoutSession(
         source,
@@ -443,7 +443,7 @@ object CheckoutSession:
         confirmationRef,
         dockExpanded
       )
-      _ <- initOpts.map(o => session.applyPrefill(o.prefill)).getOrElse(Kyo.unit)
+      _ <- initOpts.map(o => session.applyPrefill(o.prefill)).getOrElse(IO.unit)
       _ <- session.refreshPreview(state)
     yield session
 
@@ -462,30 +462,37 @@ object CheckoutView:
         .combineLatest(session.shipCityRef)
         .combineLatest(session.shipPostalRef)
         .combineLatest(session.shipCountryRef)
-    div.style(Style.column.gap(8.px))(
-      span(state.i18n.t("checkout-ship-to")).style(labelStyle),
+    div(
+      flexDirection.column,
+      gap := "8px",
+      span(cls := "mp-label", state.i18n.t("checkout-ship-to")),
       fields.render { case (((street, city), postal), country) =>
         val choice     = ShippingChoice.of(sameShip, saved, street, city, postal, country)
-        val titleStyle = Style.fontWeight(FontWeight.w700).fontSize(14.px).color(ink)
-        def card(active: Boolean, onPick: Unit < Async, title: UI, desc: UI) =
-          button
-            .cssClass(if active then "mp-option-card-active mp-ship-choice" else "mp-option-card mp-ship-choice")
-            .onClick(onPick.andThen(session.refreshPreview(state)))(title, desc)
+        val titleStyle = UI.fragment(fontWeight := ("700"), fontSize := "14px", color := ink)
+        def card(active: Boolean, onPick: IO[Unit], title: UI, desc: UI) =
+          button(
+            cls := (if active then "mp-option-card-active mp-ship-choice" else "mp-option-card mp-ship-choice"),
+            onClick.run(onPick.flatMap(_ => session.refreshPreview(state))),
+            title,
+            desc
+          )
         val billingCard = card(
           choice == ShippingChoice.SameAsBilling,
           session.sameShipRef.set(true),
-          span(state.i18n.t("checkout-ship-same-billing")).style(titleStyle),
-          div.style(smallText)(state.i18n.t("checkout-ship-same-billing-desc"))
+          span(titleStyle, state.i18n.t("checkout-ship-same-billing")),
+          div(cls := "mp-small", state.i18n.t("checkout-ship-same-billing-desc"))
         )
         val savedCards = saved.zipWithIndex.map { case (s, idx) =>
           card(
             choice == ShippingChoice.Saved(idx),
             session.selectSavedShipping(s.address),
-            div.style(rowBetween)(
-              span(s.address.street.value).style(titleStyle),
+            div(
+              cls := "mp-row-between",
+              span(titleStyle, s.address.street.value),
               if s.isDefault then reactiveBadge(state.i18n.t("account-default-badge"), BadgeTone.Emerald) else UI.empty
             ),
-            div.style(smallText)(
+            div(
+              cls := "mp-small",
               s"${s.address.postalCode.value} ${s.address.city.value}, ${s.address.countryCode.value}"
             )
           )
@@ -493,12 +500,12 @@ object CheckoutView:
         val newCard = card(
           choice == ShippingChoice.Other,
           session.selectNewShipping,
-          span(state.i18n.t("checkout-ship-new")).style(titleStyle),
-          div.style(smallText)(state.i18n.t("checkout-ship-new-desc"))
+          span(titleStyle, state.i18n.t("checkout-ship-new")),
+          div(cls := "mp-small", state.i18n.t("checkout-ship-new-desc"))
         )
-        val cards: Seq[UI.Ast.HtmlChildVal] =
-          (billingCard :: savedCards ::: List(newCard)).map(c => c: UI.Ast.HtmlChildVal)
-        div.cssClass("mp-option-grid")(cards*)
+        val cards: Seq[UI] =
+          (billingCard :: savedCards ::: List(newCard)).map(c => c: UI)
+        div(cls := "mp-option-grid", cards)
       }
     )
 
@@ -524,101 +531,135 @@ object CheckoutView:
               case _: CheckoutSource.QuickSingleLine => true
               case _                                 => false
 
-            div.style(Style.column.gap(20.px).width(100.pct))(
-              div.style(rowBetween)(
-                h1(state.i18n.t("checkout-title"))
-                  .style(Style.margin(0.px).fontSize(26.px).fontWeight(FontWeight.w800).color(ink)),
-                button
-                  .cssClass("mp-btn mp-btn-ghost mp-btn-sm")
-                  .onClick(state.openCatalog)("← ", state.i18n.t("checkout-back-catalog"))
+            div(
+              flexDirection.column,
+              gap   := "20px",
+              width := "100%",
+              div(
+                cls := "mp-row-between",
+                h1(
+                  margin     := "0px",
+                  fontSize   := "26px",
+                  fontWeight := ("800"),
+                  color      := ink,
+                  state.i18n.t("checkout-title")
+                ),
+                button(
+                  cls := "mp-btn mp-btn-ghost mp-btn-sm",
+                  onClick.run(state.openCatalog),
+                  "← ",
+                  state.i18n.t("checkout-back-catalog")
+                )
               ),
               if isQuick then
-                div.style(
-                  Style
-                    .padding(12.px, 14.px)
-                    .rounded(12.px)
-                    .bg(brandSoft)
-                    .border(1.px, brandBorder)
-                    .color(brandDark)
-                    .fontSize(13.px)
-                    .fontWeight(FontWeight.w600)
-                )(
+                div(
+                  padding         := "12px 14px",
+                  borderRadius    := "12px",
+                  backgroundColor := brandSoft,
+                  border          := s"1px solid ${brandBorder}",
+                  color           := brandDark,
+                  fontSize        := "13px",
+                  fontWeight      := ("600"),
                   state.i18n.t("checkout-quick-banner")
                 )
               else UI.empty,
               errOpt.map(msg => alertBanner(BadgeTone.Rose, span("Error"), List(msg))).getOrElse(UI.empty),
-
-              div.cssClass("mp-split-layout")(
-                // Left form steps
-                div.cssClass("mp-split-main")(
-                  // Step 1: Contact & Billing
-                  div.cssClass("mp-card")(
-                    h2(state.i18n.t("checkout-step-contact")).style(sectionTitle.margin(0.px)),
+              div(
+                cls := "mp-split-layout", // Left form steps
+                div(
+                  cls := "mp-split-main", // Step 1: Contact & Billing
+                  div(
+                    cls := "mp-card",
+                    h2(cls := "mp-section-title", margin := "0px", state.i18n.t("checkout-step-contact")),
                     accountPrompt(state),
                     buyerBlock(state, session),
-                    div.cssClass("mp-field-row")(
+                    div(
+                      cls := "mp-field-row",
                       textField(state.i18n.t("checkout-full-name"), session.fullNameRef, "Jan Novák"),
-                      div.cssClass("mp-field")(
-                        label.style(labelStyle)(state.i18n.t("checkout-email")),
-                        emailInput.cssClass("mp-input").value(session.emailRef).placeholder("jan@example.com")
+                      div(
+                        cls := "mp-field",
+                        label(cls := "mp-label", state.i18n.t("checkout-email")),
+                        input(
+                          tpe := "email",
+                          cls := "mp-input",
+                          bindValue(session.emailRef),
+                          placeholder.bind("jan@example.com")
+                        )
                       ),
-                      div.cssClass("mp-field")(
-                        label.style(labelStyle)(state.i18n.t("checkout-phone")),
-                        telInput.cssClass("mp-input").value(session.phoneRef).placeholder("+420 601 234 567")
+                      div(
+                        cls := "mp-field",
+                        label(cls := "mp-label", state.i18n.t("checkout-phone")),
+                        input(
+                          tpe := "tel",
+                          cls := "mp-input",
+                          bindValue(session.phoneRef),
+                          placeholder.bind("+420 601 234 567")
+                        )
                       )
                     ),
-                    div.cssClass("mp-field-row")(
+                    div(
+                      cls := "mp-field-row",
                       textField(state.i18n.t("checkout-street"), session.billStreetRef, "Vodičkova 12"),
                       textField(state.i18n.t("checkout-city"), session.billCityRef, "Praha"),
                       textField(state.i18n.t("checkout-postal"), session.billPostalRef, "11000"),
                       textField(state.i18n.t("checkout-country"), session.billCountryRef, "CZ")
                     )
-                  ),
-
-                  // Step 2: Delivery Method
-                  div.cssClass("mp-card")(
-                    h2(state.i18n.t("checkout-step-delivery")).style(sectionTitle.margin(0.px)),
-                    optsOpt match
-                      case None       => span("Loading delivery options...").style(mutedText)
+                  ), // Step 2: Delivery Method
+                  div(
+                    cls := "mp-card",
+                    h2(cls := "mp-section-title", margin := "0px", state.i18n.t("checkout-step-delivery")),
+                    (optsOpt match
+                      case None       => span(cls := "mp-muted", "Loading delivery options...")
                       case Some(opts) =>
-                        div.cssClass("mp-option-grid")(
+                        div(
+                          cls := "mp-option-grid",
                           opts.deliveryOptions.map { dOpt =>
                             val isSel = delOpt.exists(_.id == dOpt.id)
-                            button
-                              .cssClass(if isSel then "mp-option-card-active" else "mp-option-card")
-                              .disabled(!dOpt.available)
-                              .onClick(session.selectedDeliv.set(Some(dOpt)).andThen(session.refreshPreview(state)))(
-                                div.style(rowBetween)(
-                                  span(dOpt.name(lang))
-                                    .style(Style.fontWeight(FontWeight.w700).fontSize(14.px).color(ink)),
-                                  if dOpt.freeShippingApplied || dOpt.feeGross.value == BigDecimal(0) then
-                                    reactiveBadge(state.i18n.t("checkout-free-badge"), BadgeTone.Emerald)
-                                  else badge(formatMoney(dOpt.feeGross, dOpt.currency, lang), BadgeTone.Neutral)
-                                ),
-                                div.style(smallText)(dOpt.description(lang)),
-                                dOpt.unavailableReason
-                                  .map(r => div.style(Style.fontSize(12.px).color(roseInk))(r))
-                                  .getOrElse(UI.empty)
-                              )
-                          }*
-                        ),
+                            button(
+                              cls := (if isSel then "mp-option-card-active" else "mp-option-card"),
+                              disabled.bind(!dOpt.available),
+                              onClick.run(
+                                session.selectedDeliv.set(Some(dOpt)).flatMap(_ => session.refreshPreview(state))
+                              ),
+                              div(
+                                cls := "mp-row-between",
+                                span(fontWeight := ("700"), fontSize := "14px", color := ink, dOpt.name(lang)),
+                                if dOpt.freeShippingApplied || dOpt.feeGross.value == BigDecimal(0) then
+                                  reactiveBadge(state.i18n.t("checkout-free-badge"), BadgeTone.Emerald)
+                                else badge(formatMoney(dOpt.feeGross, dOpt.currency, lang), BadgeTone.Neutral)
+                              ),
+                              div(cls := "mp-small", dOpt.description(lang)),
+                              dOpt.unavailableReason
+                                .map(r => div(fontSize := "12px", color := roseInk, r))
+                                .getOrElse(UI.empty)
+                            )
+                          }
+                        )
+                    ),
                     if delOpt.exists(!_.isPickup) then
-                      div.style(
-                        Style.column.gap(10.px).padding(10.px, 0.px, 0.px, 0.px).borderTop(1.px, Palette.border)
-                      )(
+                      div(
+                        flexDirection.column,
+                        gap       := "10px",
+                        padding   := "10px 0px 0px 0px",
+                        borderTop := s"1px solid ${Palette.borderDefault}",
                         session.savedShipRef.render { saved =>
                           if saved.isEmpty then
-                            div.style(Style.row.align(Alignment.center).gap(8.px))(
-                              checkbox.checked(session.sameShipRef),
-                              span(state.i18n.t("checkout-same-shipping"))
-                                .style(Style.fontSize(13.px).color(inkSecondary))
+                            div(
+                              flexDirection.row,
+                              alignItems := "center",
+                              gap        := "8px",
+                              input(tpe     := "checkbox", bindChecked(session.sameShipRef)),
+                              span(fontSize := "13px", color := inkSecondary, state.i18n.t("checkout-same-shipping"))
                             )
                           else savedShippingPicker(state, session, saved, sameShip)
                         },
                         if !sameShip then
-                          div.style(Style.column.gap(8.px))(
-                            span(state.i18n.t("checkout-shipping-title")).style(labelStyle),
-                            div.cssClass("mp-field-row")(
+                          div(
+                            flexDirection.column,
+                            gap := "8px",
+                            span(cls := "mp-label", state.i18n.t("checkout-shipping-title")),
+                            div(
+                              cls := "mp-field-row",
                               textField(state.i18n.t("checkout-street"), session.shipStreetRef, "Doručovací 5"),
                               textField(state.i18n.t("checkout-city"), session.shipCityRef, "Brno"),
                               textField(state.i18n.t("checkout-postal"), session.shipPostalRef, "60200"),
@@ -628,15 +669,15 @@ object CheckoutView:
                         else UI.empty
                       )
                     else UI.empty
-                  ),
-
-                  // Step 3: Payment Method
-                  div.cssClass("mp-card")(
-                    h2(state.i18n.t("checkout-step-payment")).style(sectionTitle.margin(0.px)),
-                    optsOpt match
-                      case None       => span("Loading payment options...").style(mutedText)
+                  ), // Step 3: Payment Method
+                  div(
+                    cls := "mp-card",
+                    h2(cls := "mp-section-title", margin := "0px", state.i18n.t("checkout-step-payment")),
+                    (optsOpt match
+                      case None       => span(cls := "mp-muted", "Loading payment options...")
                       case Some(opts) =>
-                        div.cssClass("mp-option-grid")(
+                        div(
+                          cls := "mp-option-grid",
                           opts.paymentOptions.map { pOpt =>
                             val isSel               = payMethod == pOpt.method
                             val (titleKey, descKey) = pOpt.method match
@@ -644,70 +685,81 @@ object CheckoutView:
                               case PaymentMethod.Card             => ("checkout-pay-card", "checkout-pay-card-desc")
                               case PaymentMethod.InvoiceOnAccount =>
                                 ("checkout-pay-invoice", "checkout-pay-invoice-desc")
-                            button
-                              .cssClass(if isSel then "mp-option-card-active" else "mp-option-card")
-                              .disabled(!pOpt.available)
-                              .onClick(session.selectedPay.set(pOpt.method))(
-                                div.style(rowBetween)(
-                                  span(state.i18n.t(titleKey))
-                                    .style(Style.fontWeight(FontWeight.w700).fontSize(14.px).color(ink)),
-                                  if pOpt.method == PaymentMethod.InvoiceOnAccount && pOpt.available then
-                                    opts.prefill.invoiceDueDays
-                                      .map(d => badge(s"Net $d", BadgeTone.Emerald))
-                                      .getOrElse(UI.empty)
-                                  else UI.empty
-                                ),
-                                div.style(smallText)(state.i18n.t(descKey)),
-                                pOpt.unavailableReason
-                                  .map(r => div.style(Style.fontSize(12.px).color(roseInk))(r))
-                                  .getOrElse(UI.empty)
-                              )
-                          }*
+                            button(
+                              cls := (if isSel then "mp-option-card-active" else "mp-option-card"),
+                              disabled.bind(!pOpt.available),
+                              onClick.run(session.selectedPay.set(pOpt.method)),
+                              div(
+                                cls := "mp-row-between",
+                                span(fontWeight := ("700"), fontSize := "14px", color := ink, state.i18n.t(titleKey)),
+                                if pOpt.method == PaymentMethod.InvoiceOnAccount && pOpt.available then
+                                  opts.prefill.invoiceDueDays
+                                    .map(d => badge(s"Net $d", BadgeTone.Emerald))
+                                    .getOrElse(UI.empty)
+                                else UI.empty
+                              ),
+                              div(cls := "mp-small", state.i18n.t(descKey)),
+                              pOpt.unavailableReason
+                                .map(r => div(fontSize := "12px", color := roseInk, r))
+                                .getOrElse(UI.empty)
+                            )
+                          }
                         )
-                  ),
-
-                  // Step 4: Promo Override & Order Note
-                  div.cssClass("mp-card")(
-                    h2(state.i18n.t("checkout-step-note")).style(sectionTitle.margin(0.px)),
-                    div.style(Style.row.gap(8.px).align(Alignment.end))(
-                      div.cssClass("mp-field")(
-                        label.style(labelStyle)(state.i18n.t("cart-promo-label")),
-                        input.cssClass("mp-input").value(session.promoOverride).placeholder("SAVE10, FREESHIP...")
+                    )
+                  ), // Step 4: Promo Override & Order Note
+                  div(
+                    cls := "mp-card",
+                    h2(cls := "mp-section-title", margin := "0px", state.i18n.t("checkout-step-note")),
+                    div(
+                      flexDirection.row,
+                      gap        := "8px",
+                      alignItems := "flex-end",
+                      div(
+                        cls := "mp-field",
+                        label(cls := "mp-label", state.i18n.t("cart-promo-label")),
+                        input(
+                          cls := "mp-input",
+                          bindValue(session.promoOverride),
+                          placeholder.bind("SAVE10, FREESHIP...")
+                        )
                       ),
-                      button
-                        .cssClass("mp-btn mp-btn-secondary")
-                        .onClick(session.applyPromo(state))(state.i18n.t("cart-promo-apply"))
+                      button(
+                        cls := "mp-btn mp-btn-secondary",
+                        onClick.run(session.applyPromo(state)),
+                        state.i18n.t("cart-promo-apply")
+                      )
                     ),
-                    div.cssClass("mp-field")(
-                      textarea
-                        .cssClass("mp-input")
-                        .value(session.noteRef)
-                        .placeholder("Delivery instructions or PO reference...")
-                        .style(Style.minHeight(76.px))
+                    div(
+                      cls := "mp-field",
+                      textArea(
+                        cls := "mp-input",
+                        bindValue(session.noteRef),
+                        placeholder.bind("Delivery instructions or PO reference..."),
+                        minHeight := "76px"
+                      )
                     )
                   )
-                ),
-
-                // Right Summary Sidebar (desktop; hidden <= 960px where the sticky bottom dock takes over)
-                div.cssClass("mp-split-aside mp-dock-aside")(
-                  div.cssClass("mp-card")(
-                    h2(state.i18n.t("checkout-summary-title")).style(sectionTitle.margin(0.px)),
+                ), // Right Summary Sidebar (desktop; hidden <= 960px where the sticky bottom dock takes over)
+                div(
+                  cls := "mp-split-aside mp-dock-aside",
+                  div(
+                    cls := "mp-card",
+                    h2(cls := "mp-section-title", margin := "0px", state.i18n.t("checkout-summary-title")),
                     renderOrderSummary(state, session, prevOpt, lang),
-                    prevOpt match
+                    (prevOpt match
                       case Some(_) =>
-                        button
-                          .cssClass("mp-btn mp-btn-primary mp-btn-lg")
-                          .disabled(submitting)
-                          .onClick(session.submitOrder(state))(
-                            if submitting then state.i18n.t("checkout-placing")
-                            else state.i18n.t("checkout-place-order")
-                          )
+                        button(
+                          cls := "mp-btn mp-btn-primary mp-btn-lg",
+                          disabled.bind(submitting),
+                          onClick.run(session.submitOrder(state)),
+                          if submitting then state.i18n.t("checkout-placing")
+                          else state.i18n.t("checkout-place-order")
+                        )
                       case None => UI.empty
+                    )
                   )
                 )
-              ),
-
-              // Mobile / tablet: sticky bottom checkout dock (hidden on desktop)
+              ), // Mobile / tablet: sticky bottom checkout dock (hidden on desktop)
               renderCheckoutDock(state, session, prevOpt, errOpt, submitting, lang)
             )
     }
@@ -720,20 +772,33 @@ object CheckoutView:
   ): UI =
     prevOpt match
       case None =>
-        span(state.i18n.t("cfg-quote-calculating")).style(mutedText)
+        span(cls := "mp-muted", state.i18n.t("cfg-quote-calculating"))
       case Some(prev) =>
         val pCur = prev.currency
-        div.style(Style.column.gap(12.px))(
-          div.style(Style.column.gap(8.px))(
+        div(
+          flexDirection.column,
+          gap := "12px",
+          div(
+            flexDirection.column,
+            gap := "8px",
             prev.lines.map { ln =>
-              div.style(Style.column.gap(4.px))(
-                div.style(rowBetween.fontSize(13.px))(
-                  span(s"${ln.copies.value}× ${ln.product.categoryName(lang)} (${ln.runQuantity.value} pcs)")
-                    .style(Style.color(inkSecondary)),
-                  span(formatMoney(ln.lineNetTotal, pCur, lang)).style(Style.fontWeight(FontWeight.w600))
+              div(
+                flexDirection.column,
+                gap := "4px",
+                div(
+                  cls      := "mp-row-between",
+                  fontSize := "13px",
+                  span(
+                    color := inkSecondary,
+                    s"${ln.copies.value}× ${ln.product.categoryName(lang)} (${ln.runQuantity.value} pcs)"
+                  ),
+                  span(fontWeight := ("600"), formatMoney(ln.lineNetTotal, pCur, lang))
                 ),
-                div.style(Style.row.flexWrap(FlexWrap.wrap).align(Alignment.center).gap(4.px))(
-                  // Cart lines re-open for editing; a quick order is still in the configurator's hands.
+                div(
+                  flexDirection.row,
+                  flexWrap   := "wrap",
+                  alignItems := "center",
+                  gap := "4px", // Cart lines re-open for editing; a quick order is still in the configurator's hands.
                   CartLineArtwork.render(
                     state,
                     ln,
@@ -746,36 +811,55 @@ object CheckoutView:
                   else UI.empty
                 )
               )
-            }*
+            }
           ),
-          div
-            .cssClass("mp-num")
-            .style(Style.column.gap(6.px).padding(12.px).rounded(12.px).bg(surfaceAlt).border(1.px, Palette.border))(
-              div.style(rowBetween.fontSize(13.px))(
-                span(state.i18n.t("cart-subtotal-net")).style(Style.color(inkSecondary)),
-                span(formatMoney(prev.itemsNetTotal, pCur, lang))
-              ),
-              if prev.promoDiscountNet.value > BigDecimal(0) then
-                div.style(rowBetween.fontSize(13.px))(
-                  span(state.i18n.t("cart-promo-discount")).style(Style.color(emeraldInk)),
-                  span(s"−${formatMoney(prev.promoDiscountNet, pCur, lang)}")
-                    .style(Style.color(emeraldInk).fontWeight(FontWeight.w700))
-                )
-              else UI.empty,
-              div.style(rowBetween.fontSize(13.px))(
-                span(state.i18n.t("checkout-shipping")).style(Style.color(inkSecondary)),
-                span(formatMoney(prev.shippingNet, pCur, lang))
-              ),
-              div.style(rowBetween.fontSize(13.px))(
-                span(state.i18n.t("cart-tax")).style(Style.color(inkSecondary)),
-                span(formatMoney(prev.taxTotal, pCur, lang))
-              ),
-              div.style(rowBetween.padding(8.px, 0.px, 0.px, 0.px).borderTop(1.px, Palette.border))(
-                span(state.i18n.t("cart-total-gross")).style(Style.fontWeight(FontWeight.w700)),
-                span(formatMoney(prev.grandTotalGross, pCur, lang))
-                  .style(Style.fontSize(22.px).fontWeight(FontWeight.w800).color(ink))
+          div(
+            cls := "mp-num",
+            flexDirection.column,
+            gap             := "6px",
+            padding         := "12px",
+            borderRadius    := "12px",
+            backgroundColor := surfaceAlt,
+            border          := s"1px solid ${Palette.borderDefault}",
+            div(
+              cls      := "mp-row-between",
+              fontSize := "13px",
+              span(color := inkSecondary, state.i18n.t("cart-subtotal-net")),
+              span(formatMoney(prev.itemsNetTotal, pCur, lang))
+            ),
+            if prev.promoDiscountNet.value > BigDecimal(0) then
+              div(
+                cls      := "mp-row-between",
+                fontSize := "13px",
+                span(color := emeraldInk, state.i18n.t("cart-promo-discount")),
+                span(color := emeraldInk, fontWeight := ("700"), s"−${formatMoney(prev.promoDiscountNet, pCur, lang)}")
+              )
+            else UI.empty,
+            div(
+              cls      := "mp-row-between",
+              fontSize := "13px",
+              span(color := inkSecondary, state.i18n.t("checkout-shipping")),
+              span(formatMoney(prev.shippingNet, pCur, lang))
+            ),
+            div(
+              cls      := "mp-row-between",
+              fontSize := "13px",
+              span(color := inkSecondary, state.i18n.t("cart-tax")),
+              span(formatMoney(prev.taxTotal, pCur, lang))
+            ),
+            div(
+              cls       := "mp-row-between",
+              padding   := "8px 0px 0px 0px",
+              borderTop := s"1px solid ${Palette.borderDefault}",
+              span(fontWeight := ("700"), state.i18n.t("cart-total-gross")),
+              span(
+                fontSize   := "22px",
+                fontWeight := ("800"),
+                color      := ink,
+                formatMoney(prev.grandTotalGross, pCur, lang)
               )
             )
+          )
         )
 
   // ── Mobile / Tablet Sticky Checkout Dock ─────────────────────────────────
@@ -795,88 +879,100 @@ object CheckoutView:
   ): UI =
     session.dockExpanded.render { expanded =>
       UI.fragment(
-        if expanded then div.cssClass("mp-dock-backdrop").aria("hidden", "true").onClick(session.collapseDock)
+        if expanded then div(cls := "mp-dock-backdrop", aria.hidden := true, onClick.run(session.collapseDock))
         else UI.empty,
-        div
-          .cssClass(if expanded then "mp-dock mp-dock-open" else "mp-dock")
-          .role("region")
-          .aria("label", if lang == Language.Cs then "Shrnutí objednávky" else "Order Summary")(
-            if expanded then
-              div.cssClass("mp-dock-sheet")(
-                div.cssClass("mp-dock-grabber"),
-                div.style(rowBetween.gap(10.px))(
-                  h2(state.i18n.t("checkout-summary-title")).style(sectionTitle.margin(0.px).fontSize(16.px)),
-                  button
-                    .cssClass("mp-icon-btn mp-icon-btn-sm")
-                    .aria("label", if lang == Language.Cs then "Zavřít" else "Close")
-                    .onClick(session.collapseDock)(Icons(Icons.Icon.Close, 16))
+        div(
+          cls        := (if expanded then "mp-dock mp-dock-open" else "mp-dock"),
+          role       := "region",
+          aria.label := (if lang == Language.Cs then "Shrnutí objednávky" else "Order Summary"),
+          if expanded then
+            div(
+              cls := "mp-dock-sheet",
+              div(cls := "mp-dock-grabber"),
+              div(
+                cls := "mp-row-between",
+                gap := "10px",
+                h2(
+                  cls      := "mp-section-title",
+                  margin   := "0px",
+                  fontSize := "16px",
+                  state.i18n.t("checkout-summary-title")
                 ),
-                renderOrderSummary(state, session, prevOpt, lang)
-              )
-            else UI.empty,
-            errOpt
-              .map { msg =>
-                div
-                  .cssClass("mp-dock-error")
-                  .role("alert")(
-                    Icons(Icons.Icon.AlertTriangle, 15),
-                    span(msg)
-                  )
-              }
-              .getOrElse(UI.empty),
-            div.cssClass("mp-dock-bar")(
-              button
-                .cssClass("mp-dock-toggle")
-                .aria("expanded", expanded.toString)
-                .aria("label", if lang == Language.Cs then "Zobrazit shrnutí objednávky" else "Show order summary")
-                .onClick(session.toggleDock)(
-                  renderDockTotal(state, prevOpt, lang),
-                  span.cssClass("mp-dock-chevron")(
-                    Icons(if expanded then Icons.Icon.ChevronDown else Icons.Icon.ChevronUp, 18)
-                  )
-                ),
-              button
-                .cssClass("mp-btn mp-btn-primary mp-dock-cta")
-                .disabled(submitting || prevOpt.isEmpty)
-                .onClick(session.submitOrder(state))(
-                  if submitting then state.i18n.t("checkout-placing") else state.i18n.t("checkout-place-order")
+                button(
+                  cls        := "mp-icon-btn mp-icon-btn-sm",
+                  aria.label := (if lang == Language.Cs then "Zavřít" else "Close"),
+                  onClick.run(session.collapseDock),
+                  Icons(Icons.Icon.Close, 16)
                 )
+              ),
+              renderOrderSummary(state, session, prevOpt, lang)
+            )
+          else UI.empty,
+          errOpt
+            .map { msg =>
+              div(cls := "mp-dock-error", role := "alert", Icons(Icons.Icon.AlertTriangle, 15), span(msg))
+            }
+            .getOrElse(UI.empty),
+          div(
+            cls := "mp-dock-bar",
+            button(
+              cls                  := "mp-dock-toggle",
+              ariaAttr("expanded") := expanded.toString,
+              aria.label := (if lang == Language.Cs then "Zobrazit shrnutí objednávky" else "Show order summary"),
+              onClick.run(session.toggleDock),
+              renderDockTotal(state, prevOpt, lang),
+              span(
+                cls := "mp-dock-chevron",
+                Icons(if expanded then Icons.Icon.ChevronDown else Icons.Icon.ChevronUp, 18)
+              )
+            ),
+            button(
+              cls := "mp-btn mp-btn-primary mp-dock-cta",
+              disabled.bind(submitting || prevOpt.isEmpty),
+              onClick.run(session.submitOrder(state)),
+              if submitting then state.i18n.t("checkout-placing") else state.i18n.t("checkout-place-order")
             )
           )
+        )
       )
     }
 
   private def renderDockTotal(state: StorefrontState, prevOpt: Option[CheckoutPreview], lang: Language): UI =
-    div
-      .cssClass("mp-num")
-      .style(Style.column.gap(1.px).minWidth(0.px).flexGrow(1.0).align(Alignment.start))(
-        prevOpt match
-          case None =>
-            UI.fragment(
-              span(state.i18n.t("cart-total-gross")).cssClass("mp-dock-label"),
-              span(state.i18n.t("cfg-quote-calculating"))
-                .cssClass("mp-dock-price")
-                .style(Style.color(inkMuted).fontSize(15.px))
-            )
-          case Some(prev) =>
-            val itemCount = prev.lines.map(_.copies.value).sum
-            val itemsKey  = pluralKey("checkout-dock-items", itemCount, lang)
-            UI.fragment(
-              span(state.i18n.t("cart-total-gross")).cssClass("mp-dock-label"),
-              span(formatMoney(prev.grandTotalGross, prev.currency, lang)).cssClass("mp-dock-price"),
-              div
-                .cssClass("mp-dock-sub")
-                .style(Style.row.align(Alignment.center).gap(5.px))(
-                  span(state.i18n.t(itemsKey, Dict("count" -> itemCount.toString))),
-                  if prev.shippingNet.value == BigDecimal(0) then
-                    UI.fragment(
-                      span("·"),
-                      span(state.i18n.t("checkout-dock-free-shipping")).style(Style.color(emeraldInk))
-                    )
-                  else UI.empty
+    div(
+      cls := "mp-num",
+      flexDirection.column,
+      gap        := "1px",
+      minWidth   := "0px",
+      flexGrow   := "1",
+      alignItems := "flex-start",
+      (prevOpt match
+        case None =>
+          UI.fragment(
+            span(cls := "mp-dock-label", state.i18n.t("cart-total-gross")),
+            span(cls := "mp-dock-price", color := inkMuted, fontSize := "15px", state.i18n.t("cfg-quote-calculating"))
+          )
+        case Some(prev) =>
+          val itemCount = prev.lines.map(_.copies.value).sum
+          val itemsKey  = pluralKey("checkout-dock-items", itemCount, lang)
+          UI.fragment(
+            span(cls := "mp-dock-label", state.i18n.t("cart-total-gross")),
+            span(cls := "mp-dock-price", formatMoney(prev.grandTotalGross, prev.currency, lang)),
+            div(
+              cls := "mp-dock-sub",
+              flexDirection.row,
+              alignItems := "center",
+              gap        := "5px",
+              span(state.i18n.t(itemsKey, Map("count" -> itemCount.toString))),
+              if prev.shippingNet.value == BigDecimal(0) then
+                UI.fragment(
+                  span("·"),
+                  span(color := emeraldInk, state.i18n.t("checkout-dock-free-shipping"))
                 )
+              else UI.empty
             )
+          )
       )
+    )
 
   private def renderConfirmation(
       state: StorefrontState,
@@ -884,156 +980,220 @@ object CheckoutView:
       lang: Language
   ): UI =
     val order = conf.order
-    div.style(Style.column.gap(20.px).maxWidth(820.px).margin(0.px, Length.Auto).width(100.pct))(
-      div
-        .cssClass("mp-card")
-        .style(Style.gap(16.px))(
-          div.style(Style.row.align(Alignment.center).gap(10.px))(
-            reactiveBadge(state.i18n.t("confirm-badge"), BadgeTone.Emerald),
-            span(order.orderNumber.value).style(Style.fontWeight(FontWeight.w800).fontSize(15.px).color(ink))
+    div(
+      flexDirection.column,
+      gap      := "20px",
+      maxWidth := "820px",
+      margin   := "0px auto",
+      width    := "100%",
+      div(
+        cls := "mp-card",
+        gap := "16px",
+        div(
+          flexDirection.row,
+          alignItems := "center",
+          gap        := "10px",
+          reactiveBadge(state.i18n.t("confirm-badge"), BadgeTone.Emerald),
+          span(fontWeight := ("800"), fontSize := "15px", color := ink, order.orderNumber.value)
+        ),
+        h1(margin := "0px", fontSize := "26px", fontWeight := ("800"), color := ink, state.i18n.t("confirm-title")),
+        div(
+          cls := "mp-field-row",
+          div(
+            cls := "mp-field",
+            span(cls        := "mp-small", fontWeight := ("700"), state.i18n.t("confirm-order-number")),
+            span(fontWeight := ("700"), fontSize      := "15px", order.orderNumber.value)
           ),
-          h1(state.i18n.t("confirm-title"))
-            .style(Style.margin(0.px).fontSize(26.px).fontWeight(FontWeight.w800).color(ink)),
-          div.cssClass("mp-field-row")(
-            div.cssClass("mp-field")(
-              span(state.i18n.t("confirm-order-number")).style(smallText.fontWeight(FontWeight.w700)),
-              span(order.orderNumber.value).style(Style.fontWeight(FontWeight.w700).fontSize(15.px))
-            ),
-            div.cssClass("mp-field")(
-              span(state.i18n.t("confirm-status")).style(smallText.fontWeight(FontWeight.w700)),
-              span(orderStatusLabel(order.status, lang)).style(Style.fontWeight(FontWeight.w700).fontSize(15.px))
-            ),
-            div.cssClass("mp-field")(
-              span(state.i18n.t("confirm-amount")).style(smallText.fontWeight(FontWeight.w700)),
-              span(formatMoney(order.totals.grandTotalGross, order.totals.currency, lang))
-                .style(Style.fontWeight(FontWeight.w800).fontSize(18.px).color(brand))
+          div(
+            cls := "mp-field",
+            span(cls        := "mp-small", fontWeight := ("700"), state.i18n.t("confirm-status")),
+            span(fontWeight := ("700"), fontSize      := "15px", orderStatusLabel(order.status, lang))
+          ),
+          div(
+            cls := "mp-field",
+            span(cls := "mp-small", fontWeight := ("700"), state.i18n.t("confirm-amount")),
+            span(
+              fontWeight := ("800"),
+              fontSize   := "18px",
+              color      := brand,
+              formatMoney(order.totals.grandTotalGross, order.totals.currency, lang)
             )
           )
-        ),
-
-      // Payment Instructions Card
-      div.cssClass("mp-card")(
-        h2(state.i18n.t("confirm-payment-title")).style(sectionTitle.margin(0.px)),
-        conf.paymentInstructions match
+        )
+      ), // Payment Instructions Card
+      div(
+        cls := "mp-card",
+        h2(cls := "mp-section-title", margin := "0px", state.i18n.t("confirm-payment-title")),
+        (conf.paymentInstructions match
           case PaymentInstructions.BankTransferQR(iban, bic, holder, vs, amount, cur, qrPayload) =>
-            div.style(Style.row.flexWrap(FlexWrap.wrap).gap(24.px).align(Alignment.start))(
-              div.style(Style.column.align(Alignment.center).gap(8.px))(
+            div(
+              flexDirection.row,
+              flexWrap   := "wrap",
+              gap        := "24px",
+              alignItems := "flex-start",
+              div(
+                flexDirection.column,
+                alignItems := "center",
+                gap        := "8px",
                 QrCodeVisual(qrPayload, 168),
-                span(state.i18n.t("confirm-qr-title")).style(smallText.fontWeight(FontWeight.w700))
+                span(cls := "mp-small", fontWeight := ("700"), state.i18n.t("confirm-qr-title"))
               ),
-              div.style(Style.column.gap(8.px).flexGrow(1.0).minWidth(240.px))(
+              div(
+                flexDirection.column,
+                gap      := "8px",
+                flexGrow := "1",
+                minWidth := "240px",
                 kvRow(state.i18n.t("confirm-iban"), iban.value),
                 bic.map(b => kvRow(state.i18n.t("confirm-bic"), b.value)).getOrElse(UI.empty),
                 kvRow(state.i18n.t("confirm-holder"), holder.value),
                 kvRow(state.i18n.t("confirm-vs"), vs.value),
                 kvRow(state.i18n.t("confirm-amount"), formatMoney(amount, cur, lang)),
-                div.style(
-                  Style.column.gap(4.px).padding(8.px).rounded(8.px).bg(surfaceAlt).border(1.px, Palette.border)
-                )(
-                  span(state.i18n.t("confirm-qr-payload")).style(smallText.fontWeight(FontWeight.w700)),
-                  code(qrPayload).style(Style.fontSize(11.px).color(inkSecondary).fontFamily(FontFamily.Monospace))
+                div(
+                  flexDirection.column,
+                  gap             := "4px",
+                  padding         := "8px",
+                  borderRadius    := "8px",
+                  backgroundColor := surfaceAlt,
+                  border          := s"1px solid ${Palette.borderDefault}",
+                  span(cls      := "mp-small", fontWeight := ("700"), state.i18n.t("confirm-qr-payload")),
+                  code(fontSize := "11px", color          := inkSecondary, fontFamily := monoStack, qrPayload)
                 )
               )
             )
 
           case PaymentInstructions.InvoiceScheduled(dueDays, invoiceRef) =>
-            div.style(
-              Style.padding(14.px).rounded(12.px).bg(emeraldSoft).border(1.px, emeraldBorder).color(emeraldInk)
-            )(
-              div.style(Style.fontWeight(FontWeight.w700))(state.i18n.t("confirm-invoice-title")),
-              p(state.i18n.t("confirm-invoice-desc", Dict("ref" -> invoiceRef.value, "days" -> dueDays.toString)))
-                .style(Style.margin(4.px, 0.px, 0.px, 0.px).fontSize(14.px))
+            div(
+              padding         := "14px",
+              borderRadius    := "12px",
+              backgroundColor := emeraldSoft,
+              border          := s"1px solid ${emeraldBorder}",
+              color           := emeraldInk,
+              div(fontWeight := ("700"), state.i18n.t("confirm-invoice-title")),
+              p(
+                margin   := "4px 0px 0px 0px",
+                fontSize := "14px",
+                state.i18n.t("confirm-invoice-desc", Map("ref" -> invoiceRef.value, "days" -> dueDays.toString))
+              )
             )
 
           case PaymentInstructions.CardPending(_, message) =>
-            div.style(Style.padding(14.px).rounded(12.px).bg(brandSoft).border(1.px, brandBorder).color(brandDark))(
-              div.style(Style.fontWeight(FontWeight.w700))(state.i18n.t("confirm-card-title")),
-              p(message).style(Style.margin(4.px, 0.px, 0.px, 0.px).fontSize(14.px))
+            div(
+              padding         := "14px",
+              borderRadius    := "12px",
+              backgroundColor := brandSoft,
+              border          := s"1px solid ${brandBorder}",
+              color           := brandDark,
+              div(fontWeight := ("700"), state.i18n.t("confirm-card-title")),
+              p(margin       := "4px 0px 0px 0px", fontSize := "14px", message)
             )
-      ),
-
-      // Ordered Items & Actions
-      div.cssClass("mp-card")(
-        h2(state.i18n.t("confirm-items-title")).style(sectionTitle.margin(0.px)),
-        div.style(Style.column.gap(8.px))(
+        )
+      ), // Ordered Items & Actions
+      div(
+        cls := "mp-card",
+        h2(cls := "mp-section-title", margin := "0px", state.i18n.t("confirm-items-title")),
+        div(
+          flexDirection.column,
+          gap := "8px",
           order.lines.toList.map { ln =>
-            div.style(rowBetween.fontSize(14.px))(
+            div(
+              cls      := "mp-row-between",
+              fontSize := "14px",
               span(
                 s"${ln.copies.value}× ${ln.product.categoryName(lang)} · ${ln.runQuantity.value} pcs (${speedLabel(ln.speed, lang)})"
               ),
-              span(formatMoney(ln.lineGrossTotal, ln.price.currency, lang)).style(Style.fontWeight(FontWeight.w700))
+              span(fontWeight := ("700"), formatMoney(ln.lineGrossTotal, ln.price.currency, lang))
             )
-          }*
+          }
         ),
-        div.style(
-          Style.row.flexWrap(FlexWrap.wrap).gap(10.px).padding(12.px, 0.px, 0.px, 0.px).borderTop(1.px, Palette.border)
-        )(
-          button.cssClass("mp-btn mp-btn-primary").onClick(state.openBuilder())(state.i18n.t("confirm-btn-new")),
-          // A guest follows the order through its own page (the link e-mailed with it), customers in their account.
-          conf.order.accessKey match
-            case Some(key) =>
-              button
-                .cssClass("mp-btn mp-btn-secondary")
-                .onClick(state.navigate(AppRoute.OrderLink(key)))(state.i18n.t("confirm-btn-order-link"))
-            case None =>
-              button.cssClass("mp-btn mp-btn-secondary").onClick(state.openAccount)(state.i18n.t("confirm-btn-orders"))
+        div(
+          flexDirection.row,
+          flexWrap  := "wrap",
+          gap       := "10px",
+          padding   := "12px 0px 0px 0px",
+          borderTop := s"1px solid ${Palette.borderDefault}",
+          button(cls := "mp-btn mp-btn-primary", onClick.run(state.openBuilder()), state.i18n.t("confirm-btn-new")),
+          ( // A guest follows the order through its own page (the link e-mailed with it), customers in their account.
+            conf.order.accessKey match
+              case Some(key) =>
+                button(
+                  cls := "mp-btn mp-btn-secondary",
+                  onClick.run(state.navigate(AppRoute.OrderLink(key))),
+                  state.i18n.t("confirm-btn-order-link")
+                )
+              case None =>
+                button(
+                  cls := "mp-btn mp-btn-secondary",
+                  onClick.run(state.openAccount),
+                  state.i18n.t("confirm-btn-orders")
+                )
+          )
         ),
-        if conf.order.accessKey.isDefined then p(state.i18n.t("confirm-order-link-note")).style(mutedText.margin(0.px))
+        if conf.order.accessKey.isDefined then
+          p(cls := "mp-muted", margin := "0px", state.i18n.t("confirm-order-link-note"))
         else UI.empty
       ),
-      conf.order.accessKey match
+      (conf.order.accessKey match
         case Some(key) => OrderLinkView.linkToAccountCard(state, key)
         case None      => UI.empty
+      )
     )
 
   /** Sign-in call-to-action for guests; a "signed in as" note once the customer is logged in. */
   private def accountPrompt(state: StorefrontState): UI =
     state.authSession.render {
       case None =>
-        div
-          .cssClass("mp-checkout-login")
-          .style(
-            rowBetween
-              .flexWrap(FlexWrap.wrap)
-              .gap(10.px)
-              .padding(12.px, 14.px)
-              .rounded(12.px)
-              .bg(brandSoft)
-              .border(1.px, brandBorder)
-          )(
-            div.style(Style.column.gap(2.px).flexGrow(1.0).minWidth(200.px))(
-              span(state.i18n.t("checkout-login-title"))
-                .style(Style.fontWeight(FontWeight.w700).fontSize(14.px).color(brandDark)),
-              span(state.i18n.t("checkout-login-hint")).style(Style.fontSize(13.px).color(brandDark))
-            ),
-            button
-              .cssClass("mp-btn mp-btn-primary mp-btn-sm")
-              .onClick(state.authModalOpen.set(true))(
-                Icons(Icons.Icon.LogIn, 15),
-                span(state.i18n.t("checkout-login-cta"))
-              )
+        div(
+          cls             := "mp-checkout-login",
+          cls             := "mp-row-between",
+          flexWrap        := "wrap",
+          gap             := "10px",
+          padding         := "12px 14px",
+          borderRadius    := "12px",
+          backgroundColor := brandSoft,
+          border          := s"1px solid ${brandBorder}",
+          div(
+            flexDirection.column,
+            gap      := "2px",
+            flexGrow := "1",
+            minWidth := "200px",
+            span(fontWeight := ("700"), fontSize := "14px", color := brandDark, state.i18n.t("checkout-login-title")),
+            span(fontSize   := "13px", color     := brandDark, state.i18n.t("checkout-login-hint"))
+          ),
+          button(
+            cls := "mp-btn mp-btn-primary mp-btn-sm",
+            onClick.run(state.authModalOpen.set(true)),
+            Icons(Icons.Icon.LogIn, 15),
+            span(state.i18n.t("checkout-login-cta"))
           )
+        )
       case Some(sess) =>
-        div.style(
-          Style.row
-            .align(Alignment.center)
-            .gap(8.px)
-            .padding(10.px, 14.px)
-            .rounded(12.px)
-            .bg(emeraldSoft)
-            .border(1.px, emeraldBorder)
-        )(
-          span(state.i18n.t("checkout-logged-in-as", Dict("name" -> sess.displayName)))
-            .style(Style.fontSize(13.px).fontWeight(FontWeight.w600).color(emeraldInk))
+        div(
+          flexDirection.row,
+          alignItems      := "center",
+          gap             := "8px",
+          padding         := "10px 14px",
+          borderRadius    := "12px",
+          backgroundColor := emeraldSoft,
+          border          := s"1px solid ${emeraldBorder}",
+          span(
+            fontSize   := "13px",
+            fontWeight := ("600"),
+            color      := emeraldInk,
+            state.i18n.t("checkout-logged-in-as", Map("name" -> sess.displayName))
+          )
         )
     }
 
   /** "Buying as" switch; in company mode the IČO comes first and fills the rest from ARES. */
   private def buyerBlock(state: StorefrontState, session: CheckoutSession): UI =
     session.companyModeRef.render { biz =>
-      div.style(Style.column.gap(12.px))(
-        div.style(Style.column.gap(6.px))(
-          label.style(labelStyle)(state.i18n.t("checkout-buyer-type")),
+      div(
+        flexDirection.column,
+        gap := "12px",
+        div(
+          flexDirection.column,
+          gap := "6px",
+          label(cls := "mp-label", state.i18n.t("checkout-buyer-type")),
           Controls.segmented[Boolean](
             options = List(
               false -> span(state.i18n.t("checkout-buyer-person")),
@@ -1046,33 +1206,38 @@ object CheckoutView:
         ),
         if !biz then UI.empty
         else
-          div
-            .cssClass("mp-checkout-company")
-            .style(Style.column.gap(10.px))(
-              span(state.i18n.t("checkout-buyer-company-hint")).style(smallText),
-              CompanyLookup.field(
-                state.i18n,
-                session.companyLookup,
-                span(state.i18n.t("checkout-ico")),
-                placeholder = "27074358",
-                required = true
-              ),
-              div.cssClass("mp-field-row")(
-                textField(state.i18n.t("checkout-company"), session.companyRef, "Print Shop Pro s.r.o."),
-                textField(state.i18n.t("checkout-dic"), session.dicRef, "CZ27074358")
-              )
+          div(
+            cls := "mp-checkout-company",
+            flexDirection.column,
+            gap := "10px",
+            span(cls := "mp-small", state.i18n.t("checkout-buyer-company-hint")),
+            CompanyLookup.field(
+              state.i18n,
+              session.companyLookup,
+              span(state.i18n.t("checkout-ico")),
+              placeholder = "27074358",
+              required = true
+            ),
+            div(
+              cls := "mp-field-row",
+              textField(state.i18n.t("checkout-company"), session.companyRef, "Print Shop Pro s.r.o."),
+              textField(state.i18n.t("checkout-dic"), session.dicRef, "CZ27074358")
             )
+          )
       )
     }
 
-  private def textField(lbl: Signal[String], ref: SignalRef[String], ph: String): UI =
-    div.cssClass("mp-field")(
-      label.style(labelStyle)(lbl),
-      input.cssClass("mp-input").value(ref).placeholder(ph)
+  private def textField(lbl: Signal[String], ref: Ref[String], ph: String): UI =
+    div(
+      cls := "mp-field",
+      label(cls := "mp-label", lbl),
+      input(cls := "mp-input", bindValue(ref), placeholder.bind(ph))
     )
 
   private def kvRow(lbl: Signal[String], value: String): UI =
-    div.style(rowBetween.fontSize(13.px))(
-      span(lbl).style(Style.color(inkSecondary)),
-      span(value).style(Style.fontWeight(FontWeight.w700).color(ink))
+    div(
+      cls      := "mp-row-between",
+      fontSize := "13px",
+      span(color      := inkSecondary, lbl),
+      span(fontWeight := ("700"), color := ink, value)
     )

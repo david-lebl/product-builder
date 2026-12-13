@@ -1,14 +1,19 @@
 package mpbuilder.admin.pricing
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import cats.effect.{IO, Resource}
+import cats.data.EitherT
+import cats.syntax.all.*
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.json.JsonSupport
 import mpbuilder.json.PricingCodecs.given
 import mpbuilder.pricing.CustomerPriceAgreement
 
 /** JSON mode of the agreement editor: the exact wire / JSONB shape of `CustomerPriceAgreement`.
   *
-  * Decoding goes through the shared kyo-schema codecs, so opaque values (percentages, IDs, non-empty
+  * Decoding goes through the shared circe codecs, so opaque values (percentages, IDs, non-empty
   * tier lists) are validated by the same smart constructors as the HTTP API and the database.
   */
 object AgreementJson:

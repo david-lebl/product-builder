@@ -8,7 +8,7 @@ import cats.syntax.all.*
 import scala.concurrent.duration.*
 import java.time.Instant
 
-/** Live Kyo implementation of `PricingService` (compile-time isolated inside `pricing`). */
+/** Live implementation of `PricingService` (compile-time isolated inside `pricing`). */
 private[pricing] final class PricingServiceLive(
     pricelistRepo: PricelistRepository,
     agreementRepo: CustomerAgreementRepository,

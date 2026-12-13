@@ -1,7 +1,12 @@
 package mpbuilder.admin
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import cats.effect.{IO, Resource}
+import cats.data.EitherT
+import cats.syntax.all.*
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.admin.i18n.AdminTranslations
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
 import mpbuilder.admin.theme.AdminTheme
@@ -26,9 +31,9 @@ object BackofficeBoot:
       themeCtl: ThemeController,
       initialRoute: AdminRoute,
       hashPrefix: String,
-      onDataMutated: () => Unit < Async = () => Kyo.unit,
+      onDataMutated: () => IO[Unit] = () => IO.unit,
       loadRouteData: Boolean = true
-  ): BackofficeState < (Async & Scope) =
+  ): Resource[IO, BackofficeState] =
     BackofficeState.init(
       client = ports.facade,
       i18n = appI18n,
@@ -44,35 +49,32 @@ object BackofficeBoot:
     )(ports.uploads, ports.blobLinks)
 
   /** The standalone backoffice page, mounted at `#app-root`. `storefrontHref` adds a "back to the shop" link. */
-  def run(ports: BackofficePorts, storefrontHref: Option[String]): Unit < (Async & Scope) =
+  def run(ports: BackofficePorts, storefrontHref: Option[String]): Resource[IO, Unit] =
     def routeOf(hash: String) = AdminRoute.fromHash(hash, requireAdminPrefix = false)
     guardBoot {
       for
-        appI18n  <- AdminTranslations.init(detectInitialLanguage)
-        themeCtl <- installPage(appI18n, AdminTheme.adminStylesheet, AdminTheme.pageDocumentCss)
-        _        <- I18n.let(appI18n.handle) {
-          for
-            boState <- state(
-              ports,
-              appI18n,
-              themeCtl,
-              routeOf(dom.window.location.hash).getOrElse(AdminRoute.Dashboard),
-              hashPrefix = "#"
-            )
-            _ <- onHashChange { hash =>
-              routeOf(hash) match
-                case Some(route) => I18n.let(appI18n.handle)(boState.navigate(route, syncHash = false))
-                case None        => Kyo.unit
-            }
-            ui <- BackofficeApp.render(
-              boState,
-              onBackToStorefront = storefrontHref.map(href => () => Sync.defer(dom.window.location.assign(href))),
-              networkActivity = ports.networkActivity
-            )
-            _ <- UI.runMount(ui, "#app-root")
-            _ <- Async.never
-          yield ()
-        }
+        appI18n  <- Resource.eval(AdminTranslations.init(detectInitialLanguage))
+        themeCtl <- Resource.eval(installPage(appI18n, AdminTheme.pageCss, AdminTheme.pageDocumentCss))
+        boState  <- state(
+          ports,
+          appI18n,
+          themeCtl,
+          routeOf(dom.window.location.hash).getOrElse(AdminRoute.Dashboard),
+          hashPrefix = "#"
+        )
+        _ <- Resource.eval(onHashChange { hash =>
+          routeOf(hash) match
+            case Some(route) => boState.navigate(route, syncHash = false)
+            case None        => IO.unit
+        })
+        ui <- Resource.eval(
+          BackofficeApp.render(
+            boState,
+            onBackToStorefront = storefrontHref.map(href => () => IO(dom.window.location.assign(href))),
+            networkActivity = ports.networkActivity.map(mpbuilder.ui.shared.files.NetworkSignals.inFlight)
+          )
+        )
+        _ <- Resource.eval(mount(ui, "#app-root"))
       yield ()
     }
 end BackofficeBoot

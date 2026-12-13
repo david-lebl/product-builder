@@ -17,14 +17,22 @@ import build.*
 
 object `package` extends Module {
 
-  /** Test support of every backend spec (JVM): `CESpec` (munit running `IO` bodies in the nested
+  /** Test support of every backend and UI spec: `CESpec` (munit running `IO` bodies in the nested
     * `"group" - { "case" in … }` layout, `assert` showing both sides) and `ManualClock` (virtual time via `TestControl`).
+    * Cross-compiled: the Laminar UI suites run it on Scala.js (Node + jsdom).
     */
-  object testkit extends mill.scalalib.ScalaModule {
-    def scalaVersion = scala3Version
-    def sources = Task.Sources(moduleDir / "src" / "main" / "scala")
-    def scalacOptions = backendScalacOptions
-    def mvnDeps = backendCoreDeps ++ backendTestDeps
+  object testkit extends Module {
+    private def dir = moduleDir
+    object jvm extends mill.scalalib.ScalaModule {
+      def scalaVersion = scala3Version
+      def sources = Task.Sources(dir / "src" / "main" / "scala")
+      def scalacOptions = backendScalacOptions
+      def mvnDeps = backendCoreDeps ++ backendTestDeps
+    }
+    object js extends BackendJsModule {
+      def baseDir = dir
+      def mvnDeps = backendCoreDeps ++ backendJsExtraDeps ++ backendTestDeps
+    }
   }
 
   /** Top kernel: pure primitives, cross-context IDs, measurements, Money, EventBus. */

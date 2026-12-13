@@ -1,8 +1,11 @@
 package mpbuilder.ui.kit.components
 
-import kyo.*
-import kyo.UI.*
-import kyo.Style.*
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import cats.effect.{IO, Resource}
+import cats.data.EitherT
+import cats.syntax.all.*
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
@@ -22,23 +25,23 @@ object ConfirmDialog:
       reasonPlaceholder: Option[String] = None,
       reasonRequired: Boolean = false,
       reasonErrorText: String = "Please provide a reason",
-      onConfirm: Option[String] => Unit < Async
+      onConfirm: Option[String] => IO[Unit]
   )
 
   /** Stateful dialog handle that can be opened from any action bar button. */
   final class Handle(
-      val config: SignalRef[Option[Config]],
-      val reason: SignalRef[String],
-      val error: SignalRef[Option[String]]
+      val config: Ref[Option[Config]],
+      val reason: Ref[String],
+      val error: Ref[Option[String]]
   ):
-    def open(cfg: Config): Unit < Async =
+    def open(cfg: Config): IO[Unit] =
       for
         _ <- reason.set("")
         _ <- error.set(None)
         _ <- config.set(Some(cfg))
       yield ()
 
-    def close: Unit < Async =
+    def close: IO[Unit] =
       for
         _ <- config.set(None)
         _ <- reason.set("")
@@ -56,48 +59,58 @@ object ConfirmDialog:
 
           val confirmStyle = cfg.tone match
             case DialogTone.Amber =>
-              Style.bg(amberSoft).color(amberInk).border(1.px, amberBorder)
-            case _ => Style.empty
+              UI.fragment(backgroundColor := amberSoft, color := amberInk, border := s"1px solid ${amberBorder}")
+            case _ => UI.fragment()
 
-          div.cssClass("mp-modal-backdrop")(
-            div.cssClass("mp-modal")(
-              div.style(rowBetween)(
-                h3(cfg.title).style(Style.margin(0.px).fontSize(18.px).fontWeight(FontWeight.w800).color(ink)),
-                button
-                  .cssClass("mp-icon-btn mp-icon-btn-sm")
-                  .aria("label", "Close")
-                  .onClick(close)(Icons(Icons.Icon.Close, 16))
+          div(
+            cls := "mp-modal-backdrop",
+            div(
+              cls := "mp-modal",
+              div(
+                cls := "mp-row-between",
+                h3(margin := "0", fontSize := "18px", fontWeight := "800", color := ink, cfg.title),
+                button(
+                  cls        := "mp-icon-btn mp-icon-btn-sm",
+                  aria.label := "Close",
+                  onClick.run(close),
+                  Icons(Icons.Icon.Close, 16)
+                )
               ),
-              p(cfg.message).style(Style.margin(0.px).fontSize(14.px).color(inkSecondary).lineHeight(1.5)),
-              cfg.reasonLabel match
+              p(margin := "0", fontSize := "14px", color := inkSecondary, lineHeight := "1.5", cfg.message),
+              (cfg.reasonLabel match
                 case Some(lbl) =>
-                  div.style(stackXs)(
-                    label(lbl).style(labelStyle),
-                    textarea
-                      .cssClass("mp-input")
-                      .style(Style.minHeight(84.px))
-                      .value(reason)
-                      .placeholder(cfg.reasonPlaceholder.getOrElse(""))
-                      .onInput(v =>
+                  div(
+                    cls := "mp-stack-xs",
+                    label(cls := "mp-label", lbl),
+                    textArea(
+                      cls       := "mp-input",
+                      minHeight := "84px",
+                      bindValue(reason),
+                      placeholder.bind(cfg.reasonPlaceholder.getOrElse("")),
+                      onInput.mapToValue.runWith(v =>
                         reason
                           .set(v)
-                          .andThen(
-                            error.get.flatMap(e => if e.isDefined then error.set(None) else Kyo.unit)
-                          )
-                      ),
+                          .flatMap(_ => error.get.flatMap(e => if e.isDefined then error.set(None) else IO.unit))
+                      )
+                    ),
                     error.render {
                       case Some(e) =>
-                        span(e).style(Style.fontSize(12.px).fontWeight(FontWeight.w600).color(roseInk))
+                        span(fontSize := "12px", fontWeight := "600", color := roseInk, e)
                       case None => UI.empty: UI
                     }
                   )
-                case None => UI.empty,
-              div.style(Style.row.justify(Justification.end).gap(10.px).padding(8.px, 0.px, 0.px, 0.px))(
-                button.cssClass("mp-btn mp-btn-secondary").onClick(close)(cfg.cancelLabel),
-                button
-                  .cssClass(confirmClass)
-                  .style(confirmStyle)
-                  .onClick {
+                case None => UI.empty
+              ),
+              div(
+                flexDirection.row,
+                justifyContent := "flex-end",
+                gap            := "10px",
+                padding        := "8px 0 0 0",
+                button(cls := "mp-btn mp-btn-secondary", onClick.run(close), cfg.cancelLabel),
+                button(
+                  cls := confirmClass,
+                  confirmStyle,
+                  onClick.run({
                     for
                       raw <- reason.get
                       trimmed = raw.trim
@@ -111,16 +124,18 @@ object ConfirmDialog:
                             _ <- cfg.onConfirm(arg)
                           yield ()
                     yield ()
-                  }(cfg.confirmLabel)
+                  }),
+                  cfg.confirmLabel
+                )
               )
             )
           )
       }
 
   object Handle:
-    def make: Handle < Sync =
+    def make: IO[Handle] =
       for
-        c <- Signal.initRef[Option[Config]](None)
-        r <- Signal.initRef("")
-        e <- Signal.initRef[Option[String]](None)
+        c <- Ref.init[Option[Config]](None)
+        r <- Ref.init("")
+        e <- Ref.init[Option[String]](None)
       yield new Handle(c, r, e)

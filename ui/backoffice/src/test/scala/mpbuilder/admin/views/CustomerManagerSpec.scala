@@ -1,9 +1,13 @@
 package mpbuilder.admin.views
 
-import kyo.*
-import mpbuilder.ui.shared.Cats
-import mpbuilder.ui.shared.KyoOps.*
-import kyo.test.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import cats.effect.{IO, Resource}
+import cats.data.EitherT
+import cats.syntax.all.*
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
+import mpbuilder.testkit.CESpec
 import mpbuilder.admin.TestFiles
 import mpbuilder.admin.i18n.AdminTranslations
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
@@ -17,23 +21,23 @@ import mpbuilder.ui.kit.components.ConfirmDialog
 import mpbuilder.ui.shared.components.CompanyLookup
 import mpbuilder.ui.kit.i18n.AppI18n
 
-class CustomerManagerSpec extends Test[Any]:
+class CustomerManagerSpec extends CESpec:
 
   private def withState[A](
-      f: (BackofficeState, AppI18n[Language]) => A < (Abort[Any] & Async & Scope)
-  ): A < (Abort[Any] & Async & Scope) =
+      f: (BackofficeState, AppI18n[Language]) => IO[A]
+  ): IO[A] =
     for
-      rt   <- Cats.get(SampleShowcaseRuntime.make())
+      rt   <- SampleShowcaseRuntime.make()
       i18n <- AdminTranslations.init(Language.En)
       client = rt.backoffice
-      state <- BackofficeState.init(client, i18n)(TestFiles.staff(client), TestFiles.links)
-      _     <- I18n.let(i18n.handle)(state.login("admin@printshop.cz", "staff1234"))
-      _     <- I18n.let(i18n.handle)(state.navigate(AdminRoute.Customers))
+      state <- BackofficeState.init(client, i18n)(TestFiles.staff(client), TestFiles.links).scoped
+      _     <- (state.login("admin@printshop.cz", "staff1234"))
+      _     <- (state.navigate(AdminRoute.Customers))
       res   <- f(state, i18n)
     yield res
 
-  private def renderHtml(ui: UI, i18n: AppI18n[Language]): String < Async =
-    I18n.let(i18n.handle)(UI.runRender(ui).take(1).run.map(_.headMaybe.getOrElse("")))
+  private def renderHtml(ui: UI, i18n: AppI18n[Language]): IO[String] =
+    (HtmlSnapshot.html(ui))
 
   private def noMissingKeys(html: String): Boolean = !html.contains("‹") && !html.contains("›")
 
@@ -86,7 +90,9 @@ class CustomerManagerSpec extends Test[Any]:
       withState { (state, _) =>
         for
           custs <- state.customers.get
-          c     <- Abort.get(custs.find(_.id == SampleCustomers.printShopProId).toRight("sample customer missing"))
+          c     <- IO.fromOption(custs.find(_.id == SampleCustomers.printShopProId))(
+            new AssertionError("sample customer missing")
+          )
         yield
           val promoted = promoteContactCmd(c, 0).get
           assert(promoted.contact == c.additionalContacts.head)
@@ -108,7 +114,9 @@ class CustomerManagerSpec extends Test[Any]:
       withState { (state, _) =>
         for
           custs <- state.customers.get
-          c     <- Abort.get(custs.find(_.id == SampleCustomers.printShopProId).toRight("sample customer missing"))
+          c     <- IO.fromOption(custs.find(_.id == SampleCustomers.printShopProId))(
+            new AssertionError("sample customer missing")
+          )
         yield
           val d = TermsDraft.from(c)
           assert(d.kind == TermsKind.Net)
@@ -132,9 +140,9 @@ class CustomerManagerSpec extends Test[Any]:
         for
           before <- state.customers.get
           ids = before.map(_.id.value).toSet
-          created <- I18n.let(i18n.handle)(state.registerCustomer(registerCmd(draft, ids)))
+          created <- (state.registerCustomer(registerCmd(draft, ids)))
           after   <- state.customers.get
-          dup     <- I18n.let(i18n.handle)(
+          dup     <- (
             state.registerCustomer(
               registerCmd(
                 draft.copy(contact = draft.contact.copy(email = "other@ateliernova.cz"), customId = created.get.value),
@@ -154,14 +162,14 @@ class CustomerManagerSpec extends Test[Any]:
     "opens the selected customer with KPI tiles, status-aware actions and per-section edit buttons (EN & CS)" in {
       withState { (state, i18n) =>
         for
-          _      <- I18n.let(i18n.handle)(state.selectCustomer(SampleCustomers.printShopProId))
-          ui     <- I18n.let(i18n.handle)(CustomerManagerView.render(state))
+          _      <- (state.selectCustomer(SampleCustomers.printShopProId))
+          ui     <- (CustomerManagerView.render(state))
           en     <- renderHtml(ui, i18n)
-          _      <- I18n.let(i18n.handle)(state.setLanguage(Language.Cs))
+          _      <- (state.setLanguage(Language.Cs))
           cs     <- renderHtml(ui, i18n)
-          _      <- I18n.let(i18n.handle)(state.setLanguage(Language.En))
-          _      <- I18n.let(i18n.handle)(state.selectCustomer(SampleCustomers.pendingCoId))
-          pendUi <- I18n.let(i18n.handle)(CustomerManagerView.render(state))
+          _      <- (state.setLanguage(Language.En))
+          _      <- (state.selectCustomer(SampleCustomers.pendingCoId))
+          pendUi <- (CustomerManagerView.render(state))
           pend   <- renderHtml(pendUi, i18n)
         yield
           assert(en.contains("mp-cust-stats"))
@@ -185,13 +193,13 @@ class CustomerManagerSpec extends Test[Any]:
         for
           refs <- CustomerCreateForm.Refs.make(state.lookupCompany)
           _    <- refs.companyName.set("Ateliér Nová")
-          form = CustomerCreateForm.render(state, refs, Language.En, _ => Kyo.unit, Kyo.unit)
+          form = CustomerCreateForm.render(state, refs, Language.En, _ => IO.unit, IO.unit)
           en  <- renderHtml(form, i18n)
-          _   <- I18n.let(i18n.handle)(state.setLanguage(Language.Cs))
-          cs  <- renderHtml(CustomerCreateForm.render(state, refs, Language.Cs, _ => Kyo.unit, Kyo.unit), i18n)
-          _   <- I18n.let(i18n.handle)(state.setLanguage(Language.En))
+          _   <- (state.setLanguage(Language.Cs))
+          cs  <- renderHtml(CustomerCreateForm.render(state, refs, Language.Cs, _ => IO.unit, IO.unit), i18n)
+          _   <- (state.setLanguage(Language.En))
           _   <- refs.segment.set(CustomerSegment.Individual)
-          ind <- renderHtml(CustomerCreateForm.render(state, refs, Language.En, _ => Kyo.unit, Kyo.unit), i18n)
+          ind <- renderHtml(CustomerCreateForm.render(state, refs, Language.En, _ => IO.unit, IO.unit), i18n)
           d   <- refs.draft
           _   <- refs.reset
           d0  <- refs.draft
@@ -209,7 +217,7 @@ class CustomerManagerSpec extends Test[Any]:
       withState { (state, i18n) =>
         for
           refs <- CustomerCreateForm.Refs.make(state.lookupCompany)
-          html <- renderHtml(CustomerCreateForm.render(state, refs, Language.En, _ => Kyo.unit, Kyo.unit), i18n)
+          html <- renderHtml(CustomerCreateForm.render(state, refs, Language.En, _ => IO.unit, IO.unit), i18n)
           _    <- refs.companyLookup.input("CZ 28991125")
           d    <- refs.draft
           _    <- refs.companyLookup.input("87654334")
@@ -237,27 +245,29 @@ class CustomerManagerSpec extends Test[Any]:
           custs  <- state.customers.get
           agrs   <- state.agreements.get
           orders <- state.orders.get
-          c      <- Abort.get(custs.find(_.id == SampleCustomers.printShopProId).toRight("sample customer missing"))
+          c      <- IO.fromOption(custs.find(_.id == SampleCustomers.printShopProId))(
+            new AssertionError("sample customer missing")
+          )
           stats = CustomerUi.orderStats(orders.filter(_.customer.customerId.contains(c.id)))
-          tierRef <- Signal.initRef[Option[(CustomerId, CustomerTier)]](
+          tierRef <- Ref.init[Option[(CustomerId, CustomerTier)]](
             CustomerTier.values.find(_ != c.tier).map(c.id -> _)
           )
-          termRef <- Signal.initRef[Option[TermsDraft]](Some(TermsDraft.from(c).copy(dueDays = "30")))
+          termRef <- Ref.init[Option[TermsDraft]](Some(TermsDraft.from(c).copy(dueDays = "30")))
           refs = CustomerCommercialTab.Refs(tierRef, termRef)
           en <- renderHtml(
             CustomerCommercialTab.render(state, c, agrs, stats, refs, canManage = true, Language.En),
             i18n
           )
-          _  <- I18n.let(i18n.handle)(state.setLanguage(Language.Cs))
+          _  <- (state.setLanguage(Language.Cs))
           cs <- renderHtml(
             CustomerCommercialTab.render(state, c, agrs, stats, refs, canManage = true, Language.Cs),
             i18n
           )
-          _ <- I18n.let(i18n.handle)(state.setLanguage(Language.En))
+          _ <- (state.setLanguage(Language.En))
           // Profile tab in edit mode renders the form; saving a tag through the state records an audit entry
           dialog  <- ConfirmDialog.Handle.make
-          editRef <- Signal.initRef[Option[(CustomerId, Section)]](Some(c.id -> Section.Contacts))
-          dRef    <- Signal.initRef[Option[ProfileDraft]](Some(ProfileDraft.from(c, Section.Contacts)))
+          editRef <- Ref.init[Option[(CustomerId, Section)]](Some(c.id -> Section.Contacts))
+          dRef    <- Ref.init[Option[ProfileDraft]](Some(ProfileDraft.from(c, Section.Contacts)))
           editEn  <- renderHtml(
             CustomerProfileTab.render(
               state,
@@ -271,7 +281,7 @@ class CustomerManagerSpec extends Test[Any]:
             ),
             i18n
           )
-          ok    <- I18n.let(i18n.handle)(state.updateCustomerProfile(currentCmd(c).copy(tags = c.tags + "vip")))
+          ok    <- (state.updateCustomerProfile(currentCmd(c).copy(tags = c.tags + "vip")))
           after <- state.customers.get
         yield
           assert(en.contains("Credit usage"))

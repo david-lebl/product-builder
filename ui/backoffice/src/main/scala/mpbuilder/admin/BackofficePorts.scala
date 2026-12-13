@@ -1,9 +1,14 @@
 package mpbuilder.admin
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
+import com.raquo.laminar.api.L
+import com.raquo.laminar.api.L.{Span as _, *, given}
+import cats.effect.{IO, Resource}
+import cats.data.EitherT
+import cats.syntax.all.*
+import mpbuilder.ui.kit.dsl.*
+import mpbuilder.ui.kit.state.Ref
 import mpbuilder.backoffice.BackofficeFacade
-import mpbuilder.ui.shared.files.{BlobLinks, UploadTransport}
+import mpbuilder.ui.ports.{BlobLinks, UploadTransport, NetworkActivity}
 
 /** What a backoffice page runs against. The `apps/web` entrypoint builds it — over HTTP (production) or over the
   * in-memory showcase runtime (static demo) — and hands it to `BackofficeBoot`.
@@ -21,5 +26,5 @@ final case class BackofficePorts(
     facade: BackofficeFacade,
     uploads: UploadTransport,
     blobLinks: BlobLinks,
-    networkActivity: Option[Signal[Int]] = None
+    networkActivity: Option[NetworkActivity] = None
 )

@@ -1,11 +1,9 @@
 package mpbuilder.ui.kit.theme
 
-import kyo.*
-import kyo.Style.*
-
-/** Domain-free design system of the kit, built entirely with typed `kyo.Stylesheet` & `kyo.Style`: themable color
-  * tokens ([[Palette]]), inline style helpers, typography and the stylesheet of the kit components. The UI libraries
-  * above the kit (`ui/shared`, `ui/configurator`, `ui/storefront`, ...) contribute their own stylesheet sections.
+/** Domain-free design system of the kit: themable color tokens ([[Palette]], CSS custom properties with a light and a
+  * dark value), typography, utility classes and the CSS of the kit components. The UI libraries above the kit
+  * (`ui/shared`, `ui/configurator`, `ui/storefront`, ...) contribute their own CSS sections; a host page installs the
+  * sections of everything it renders, once, in a `<style>` element (`BrowserGlue.installPage`).
   *
   * Mobile-first breakpoints:
   *   - Desktop: > 960px (2-column configurator/checkout with sticky side summary, 3-col catalog cards)
@@ -18,1255 +16,364 @@ object KitTheme:
 
   /** One themable color token, emitted as `--mp-<name>` with a light and a dark value. */
   final case class Token(name: String, light: String, dark: String):
-    val cssVar: String = s"mp-$name"
-    val color: Color   = Color.variable(cssVar)
+    val cssVar: String = s"--mp-$name"
+    val ref: String    = s"var($cssVar)"
 
-  /** Typed palette. Every member resolves to `var(--mp-…)`, so the whole UI re-themes (light / dark /
-    * system) by swapping the variable block — no call site needs to know which theme is active.
+  /** The palette. Every member is a `var(--mp-…)` reference, so the whole UI re-themes (light / dark / system) by
+    * swapping the variable block — no call site needs to know which theme is active.
     */
   object Palette:
-    private[theme] def hexColor(raw: String, fallback: Color = Color.slate): Color =
-      Color.hex(raw).getOrElse(fallback)
-
     private val registry = scala.collection.mutable.ListBuffer.empty[Token]
-    private def token(name: String, light: String, dark: String): Color =
+    private def token(name: String, light: String, dark: String): String =
       val t = Token(name, light, dark)
       registry += t
-      t.color
+      t.ref
 
     // Surfaces
-    val canvas: Color       = token("canvas", "#F6F7FB", "#0B0F19")
-    val surface: Color      = token("surface", "#FFFFFF", "#111827")
-    val surfaceAlt: Color   = token("surface-alt", "#F3F5F9", "#161F31")
-    val surfaceHover: Color = token("surface-hover", "#ECEFF5", "#1E293B")
-    val border: Color       = token("border", "#E3E7EE", "#232E42")
-    val borderStrong: Color = token("border-strong", "#CBD2DD", "#334155")
+    val canvas: String        = token("canvas", "#F6F7FB", "#0B0F19")
+    val surface: String       = token("surface", "#FFFFFF", "#111827")
+    val surfaceAlt: String    = token("surface-alt", "#F3F5F9", "#161F31")
+    val surfaceHover: String  = token("surface-hover", "#ECEFF5", "#1E293B")
+    val borderDefault: String = token("border", "#E3E7EE", "#232E42")
+    val borderStrong: String  = token("border-strong", "#CBD2DD", "#334155")
     // Text
-    val ink: Color          = token("ink", "#0F172A", "#E6EAF1")
-    val inkSecondary: Color = token("ink-secondary", "#475569", "#B3BECD")
-    val inkMuted: Color     = token("ink-muted", "#64748B", "#8592A6")
+    val ink: String          = token("ink", "#0F172A", "#E6EAF1")
+    val inkSecondary: String = token("ink-secondary", "#475569", "#B3BECD")
+    val inkMuted: String     = token("ink-muted", "#64748B", "#8592A6")
     // Brand (indigo)
-    val brand: Color       = token("brand", "#4F46E5", "#6366F1")
-    val brandHover: Color  = token("brand-hover", "#4338CA", "#7C83F7")
-    val brandSoft: Color   = token("brand-soft", "#EEF2FF", "rgba(99, 102, 241, 0.16)")
-    val brandBorder: Color = token("brand-border", "#C7D2FE", "rgba(129, 140, 248, 0.40)")
-    val brandDark: Color   = token("brand-ink", "#3730A3", "#C7D2FE")
+    val brand: String       = token("brand", "#4F46E5", "#6366F1")
+    val brandHover: String  = token("brand-hover", "#4338CA", "#7C83F7")
+    val brandSoft: String   = token("brand-soft", "#EEF2FF", "rgba(99, 102, 241, 0.16)")
+    val brandBorder: String = token("brand-border", "#C7D2FE", "rgba(129, 140, 248, 0.40)")
+    val brandDark: String   = token("brand-ink", "#3730A3", "#C7D2FE")
     // Semantic
-    val emerald: Color       = token("emerald", "#059669", "#10B981")
-    val emeraldSoft: Color   = token("emerald-soft", "#ECFDF5", "rgba(16, 185, 129, 0.14)")
-    val emeraldBorder: Color = token("emerald-border", "#A7F3D0", "rgba(16, 185, 129, 0.36)")
-    val emeraldInk: Color    = token("emerald-ink", "#065F46", "#6EE7B7")
-    val amber: Color         = token("amber", "#D97706", "#F59E0B")
-    val amberSoft: Color     = token("amber-soft", "#FFFBEB", "rgba(245, 158, 11, 0.14)")
-    val amberBorder: Color   = token("amber-border", "#FDE68A", "rgba(245, 158, 11, 0.36)")
-    val amberInk: Color      = token("amber-ink", "#92400E", "#FCD34D")
-    val rose: Color          = token("rose", "#DC2626", "#EF4444")
-    val roseSoft: Color      = token("rose-soft", "#FEF2F2", "rgba(239, 68, 68, 0.14)")
-    val roseBorder: Color    = token("rose-border", "#FECACA", "rgba(239, 68, 68, 0.38)")
-    val roseInk: Color       = token("rose-ink", "#991B1B", "#FCA5A5")
-    val violet: Color        = token("violet", "#7C3AED", "#A78BFA")
-    val violetSoft: Color    = token("violet-soft", "#F5F3FF", "rgba(139, 92, 246, 0.16)")
-    val sky: Color           = token("sky", "#0284C7", "#38BDF8")
-    val skySoft: Color       = token("sky-soft", "#F0F9FF", "rgba(14, 165, 233, 0.14)")
+    val emerald: String       = token("emerald", "#059669", "#10B981")
+    val emeraldSoft: String   = token("emerald-soft", "#ECFDF5", "rgba(16, 185, 129, 0.14)")
+    val emeraldBorder: String = token("emerald-border", "#A7F3D0", "rgba(16, 185, 129, 0.36)")
+    val emeraldInk: String    = token("emerald-ink", "#065F46", "#6EE7B7")
+    val amber: String         = token("amber", "#D97706", "#F59E0B")
+    val amberSoft: String     = token("amber-soft", "#FFFBEB", "rgba(245, 158, 11, 0.14)")
+    val amberBorder: String   = token("amber-border", "#FDE68A", "rgba(245, 158, 11, 0.36)")
+    val amberInk: String      = token("amber-ink", "#92400E", "#FCD34D")
+    val rose: String          = token("rose", "#DC2626", "#EF4444")
+    val roseSoft: String      = token("rose-soft", "#FEF2F2", "rgba(239, 68, 68, 0.14)")
+    val roseBorder: String    = token("rose-border", "#FECACA", "rgba(239, 68, 68, 0.38)")
+    val roseInk: String       = token("rose-ink", "#991B1B", "#FCA5A5")
+    val violet: String        = token("violet", "#7C3AED", "#A78BFA")
+    val violetSoft: String    = token("violet-soft", "#F5F3FF", "rgba(139, 92, 246, 0.16)")
+    val sky: String           = token("sky", "#0284C7", "#38BDF8")
+    val skySoft: String       = token("sky-soft", "#F0F9FF", "rgba(14, 165, 233, 0.14)")
     // Customer tiers
-    val silverBg: Color       = token("silver-bg", "#E0F2FE", "rgba(14, 165, 233, 0.16)")
-    val silverBorder: Color   = token("silver-border", "#7DD3FC", "rgba(56, 189, 248, 0.42)")
-    val silverInk: Color      = token("silver-ink", "#0369A1", "#7DD3FC")
-    val goldBg: Color         = token("gold-bg", "#FEF3C7", "rgba(234, 179, 8, 0.16)")
-    val goldBorder: Color     = token("gold-border", "#FCD34D", "rgba(250, 204, 21, 0.42)")
-    val goldInk: Color        = token("gold-ink", "#B45309", "#FDE047")
-    val platinumBg: Color     = token("platinum-bg", "#F3E8FF", "rgba(168, 85, 247, 0.16)")
-    val platinumBorder: Color = token("platinum-border", "#C4B5FD", "rgba(192, 132, 252, 0.42)")
-    val platinumInk: Color    = token("platinum-ink", "#6D28D9", "#D8B4FE")
+    val silverBg: String       = token("silver-bg", "#E0F2FE", "rgba(14, 165, 233, 0.16)")
+    val silverBorder: String   = token("silver-border", "#7DD3FC", "rgba(56, 189, 248, 0.42)")
+    val silverInk: String      = token("silver-ink", "#0369A1", "#7DD3FC")
+    val goldBg: String         = token("gold-bg", "#FEF3C7", "rgba(234, 179, 8, 0.16)")
+    val goldBorder: String     = token("gold-border", "#FCD34D", "rgba(250, 204, 21, 0.42)")
+    val goldInk: String        = token("gold-ink", "#B45309", "#FDE047")
+    val platinumBg: String     = token("platinum-bg", "#F3E8FF", "rgba(168, 85, 247, 0.16)")
+    val platinumBorder: String = token("platinum-border", "#C4B5FD", "rgba(192, 132, 252, 0.42)")
+    val platinumInk: String    = token("platinum-ink", "#6D28D9", "#D8B4FE")
     // Overlays, glass & elevation
-    val backdrop: Color     = token("backdrop", "rgba(15, 23, 42, 0.42)", "rgba(2, 6, 23, 0.66)")
-    val glassHeader: Color  = token("glass", "rgba(255, 255, 255, 0.82)", "rgba(11, 15, 25, 0.78)")
-    val shadowSubtle: Color = token("shadow-sm", "rgba(15, 23, 42, 0.06)", "rgba(0, 0, 0, 0.30)")
-    val shadowMedium: Color = token("shadow-md", "rgba(15, 23, 42, 0.10)", "rgba(0, 0, 0, 0.42)")
-    val shadowStrong: Color = token("shadow-lg", "rgba(15, 23, 42, 0.18)", "rgba(0, 0, 0, 0.60)")
-    val focusRing: Color    = token("focus-ring", "rgba(79, 70, 229, 0.28)", "rgba(129, 140, 248, 0.45)")
+    val backdrop: String     = token("backdrop", "rgba(15, 23, 42, 0.42)", "rgba(2, 6, 23, 0.66)")
+    val glassHeader: String  = token("glass", "rgba(255, 255, 255, 0.82)", "rgba(11, 15, 25, 0.78)")
+    val shadowSubtle: String = token("shadow-sm", "rgba(15, 23, 42, 0.06)", "rgba(0, 0, 0, 0.30)")
+    val shadowMedium: String = token("shadow-md", "rgba(15, 23, 42, 0.10)", "rgba(0, 0, 0, 0.42)")
+    val shadowStrong: String = token("shadow-lg", "rgba(15, 23, 42, 0.18)", "rgba(0, 0, 0, 0.60)")
+    val focusRing: String    = token("focus-ring", "rgba(79, 70, 229, 0.28)", "rgba(129, 140, 248, 0.45)")
     // Inverse surfaces (toasts, tooltips) stay dark-on-light in both themes
-    val inverseBg: Color  = token("inverse-bg", "#0F172A", "#1E293B")
-    val inverseInk: Color = token("inverse-ink", "#F8FAFC", "#F8FAFC")
+    val inverseBg: String  = token("inverse-bg", "#0F172A", "#1E293B")
+    val inverseInk: String = token("inverse-ink", "#F8FAFC", "#F8FAFC")
 
     /** All themable tokens, in declaration order. */
     lazy val tokens: List[Token] = registry.toList
 
     // Static (non-themed) brand literals for gradients & illustrations that look right on both themes.
-    val brandStatic: Color  = hexColor("#4F46E5", Color.indigo)
-    val brandDeep: Color    = hexColor("#312E81", Color.indigo)
-    val violetStatic: Color = hexColor("#7C3AED", Color.purple)
-    val skyStatic: Color    = hexColor("#0284C7", Color.blue)
-    val onBrand: Color      = Color.white
+    val brandStatic: String  = "#4F46E5"
+    val brandDeep: String    = "#312E81"
+    val violetStatic: String = "#7C3AED"
+    val skyStatic: String    = "#0284C7"
+    val onBrand: String      = "#FFFFFF"
 
   import Palette.*
-
-  // ── Shared Inline Style Helpers ────────────────────────────────────────────
-
-  val stackXs: Style    = Style.column.gap(4.px)
-  val stackSm: Style    = Style.column.gap(8.px)
-  val stackMd: Style    = Style.column.gap(16.px)
-  val stackLg: Style    = Style.column.gap(24.px)
-  val rowXs: Style      = Style.row.gap(6.px).align(Alignment.center)
-  val rowSm: Style      = Style.row.gap(8.px).align(Alignment.center)
-  val rowMd: Style      = Style.row.gap(12.px).align(Alignment.center)
-  val rowWrap: Style    = Style.row.gap(8.px).flexWrap(FlexWrap.wrap).align(Alignment.center)
-  val rowBetween: Style = Style.row.justify(Justification.spaceBetween).align(Alignment.center).gap(12.px)
-
-  val labelStyle: Style =
-    Style.fontSize(13.px).fontWeight(FontWeight.w600).color(inkSecondary)
-
-  val mutedText: Style =
-    Style.fontSize(13.px).color(inkMuted).lineHeight(1.5)
-
-  val smallText: Style =
-    Style.fontSize(12.px).color(inkMuted).lineHeight(1.4)
-
-  val sectionTitle: Style =
-    Style.fontSize(18.px).fontWeight(FontWeight.w700).color(ink).letterSpacing((-0.2).px)
-
-  /** Accessible keyboard focus ring (applied via `:focus-visible`, so mouse clicks stay clean). */
-  val focusVisibleRing: Style =
-    Style.shadow(0.px, 0.px, 0.px, 3.px, focusRing).borderColor(brand)
-
-  /** Hides content visually while keeping it in the accessibility tree (screen-reader label). */
-  val visuallyHidden: Style =
-    Style
-      .position(Position.absolute)
-      .width(1.px)
-      .height(1.px)
-      .padding(0.px)
-      .margin((-1).px)
-      .overflow(Overflow.hidden)
-      .whiteSpace(WhiteSpace.noWrap)
-      .border(0.px, BorderStyle.none, Color.transparent)
-      .opacity(0.0)
-
-  val dividerStyle: Style =
-    Style.height(1.px).width(100.pct).bg(border).border(0.px, BorderStyle.none, Color.transparent)
-
-  // ── Core Responsive Stylesheet (Shared by Storefront SPA + Calculator) ─────
 
   // ── Typography ─────────────────────────────────────────────────────────────
 
   /** Inter (loaded by the host page) with a native system-UI fallback, so embeds without the web font still look crisp. */
-  val fontStack: FontFamily =
-    FontFamily.Custom(
-      "\"Inter\", \"InterVariable\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
-    )
+  val fontStack: String =
+    "\"Inter\", \"InterVariable\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
 
-  val monoStack: FontFamily =
-    FontFamily.Custom("ui-monospace, \"SF Mono\", SFMono-Regular, Menlo, Consolas, monospace")
+  val monoStack: String = "ui-monospace, \"SF Mono\", SFMono-Regular, Menlo, Consolas, monospace"
 
-  // ── Theme Variables (light default, `[data-theme=dark]`, and `[data-theme=system]` + OS dark) ──
+  // ── CSS ────────────────────────────────────────────────────────────────────
 
-  private def darkPairs: Seq[(String, String)] = Palette.tokens.map(t => t.cssVar -> t.dark)
+  /** Element reset every kit layout relies on: block containers are flex columns, inline boxes flex rows, lists and
+    * headings unstyled. `.mp-contents` boxes (reactive regions) take no part in layout.
+    */
+  val baseCss: String =
+    """*, *::before, *::after { box-sizing: border-box; }
+      |body { font-family: system-ui, -apple-system, sans-serif; margin: 0; padding: 0; }
+      |div, section, main, header, footer, form, article, aside, p, ul, ol, pre, code, h1, h2, h3, h4, h5, h6, label { display: flex; flex-direction: column; }
+      |nav, li, span, button, a { display: flex; flex-direction: row; align-items: center; }
+      |.mp-contents { display: contents; }
+      |ul, ol { list-style: none; padding: 0; margin: 0; }
+      |h1, h2, h3, h4, h5, h6, p { margin: 0; }
+      |a { color: inherit; text-decoration: none; }
+      |table { border-collapse: collapse; width: 100%; }
+      |[hidden] { display: none !important; }
+      |""".stripMargin
 
-  val themeStylesheet: Stylesheet =
-    Stylesheet
-      .vars(Palette.tokens.map(t => t.cssVar -> t.light)*)
-      .scopedVars(Selector.data("theme", "dark"), darkPairs*)
-      .media(Stylesheet.MediaQuery.prefersDark)(
-        Stylesheet.scopedVars(Selector.data("theme", "system"), darkPairs*)
-      )
+  /** The token variable blocks: light by default, `[data-theme="dark"]`, and `[data-theme="system"]` + OS dark. */
+  val themeCss: String =
+    def block(sel: String, value: Token => String) =
+      Palette.tokens.map(t => s"${t.cssVar}: ${value(t)};").mkString(s"$sel { ", " ", " }")
+    List(
+      block(":root", _.light),
+      block("[data-theme=\"dark\"]", _.dark),
+      "@media (prefers-color-scheme: dark) {",
+      block("[data-theme=\"system\"]", _.dark),
+      "}"
+    ).mkString("", "\n", "\n")
 
-  // ── Motion ─────────────────────────────────────────────────────────────────
+  /** Entrance animations. */
+  val motionCss: String =
+    """@keyframes mp-fade-in {
+      |  0% { opacity: 0; }
+      |  100% { opacity: 1; }
+      |}
+      |@keyframes mp-rise-in {
+      |  0% { opacity: 0; transform: translate(0, 10px); }
+      |  100% { opacity: 1; transform: translate(0, 0); }
+      |}
+      |@keyframes mp-slide-in-right {
+      |  0% { opacity: 0.6; transform: translate(32px, 0); }
+      |  100% { opacity: 1; transform: translate(0, 0); }
+      |}
+      |@keyframes mp-slide-up {
+      |  0% { opacity: 0.4; transform: translate(0, 48px); }
+      |  100% { opacity: 1; transform: translate(0, 0); }
+      |}
+      |@keyframes mp-drop-in {
+      |  0% { opacity: 0; transform: translate(0, -6px); }
+      |  100% { opacity: 1; transform: translate(0, 0); }
+      |}
+      |""".stripMargin
 
-  val motionStylesheet: Stylesheet =
-    Stylesheet
-      .keyframes(
-        "mp-fade-in",
-        Stylesheet.Keyframe.from -> Style.opacity(0.0),
-        Stylesheet.Keyframe.to   -> Style.opacity(1.0)
-      )
-      .keyframes(
-        "mp-rise-in",
-        Stylesheet.Keyframe.from -> Style.opacity(0.0).translate(0.px, 10.px),
-        Stylesheet.Keyframe.to   -> Style.opacity(1.0).translate(0.px, 0.px)
-      )
-      .keyframes(
-        "mp-slide-in-right",
-        Stylesheet.Keyframe.from -> Style.opacity(0.6).translate(32.px, 0.px),
-        Stylesheet.Keyframe.to   -> Style.opacity(1.0).translate(0.px, 0.px)
-      )
-      .keyframes(
-        "mp-slide-up",
-        Stylesheet.Keyframe.from -> Style.opacity(0.4).translate(0.px, 48.px),
-        Stylesheet.Keyframe.to   -> Style.opacity(1.0).translate(0.px, 0.px)
-      )
-      .keyframes(
-        "mp-drop-in",
-        Stylesheet.Keyframe.from -> Style.opacity(0.0).translate(0.px, (-6).px),
-        Stylesheet.Keyframe.to   -> Style.opacity(1.0).translate(0.px, 0.px)
-      )
+  /** Layout & text utility classes (`mp-stack-*`, `mp-row-*`, `mp-label`, `mp-muted`, `mp-small`, ...). */
+  val utilityCss: String =
+    """.mp-stack-xs { flex-direction: column; gap: 4px; }
+      |.mp-stack-sm { flex-direction: column; gap: 8px; }
+      |.mp-stack-md { flex-direction: column; gap: 16px; }
+      |.mp-stack-lg { flex-direction: column; gap: 24px; }
+      |.mp-row-xs { flex-direction: row; gap: 6px; align-items: center; }
+      |.mp-row-sm { flex-direction: row; gap: 8px; align-items: center; }
+      |.mp-row-md { flex-direction: row; gap: 12px; align-items: center; }
+      |.mp-row-wrap { flex-direction: row; gap: 8px; flex-wrap: wrap; align-items: center; }
+      |.mp-row-between { flex-direction: row; justify-content: space-between; align-items: center; gap: 12px; }
+      |.mp-label { font-size: 13px; font-weight: 600; color: var(--mp-ink-secondary); }
+      |.mp-muted { font-size: 13px; color: var(--mp-ink-muted); line-height: 1.5; }
+      |.mp-small { font-size: 12px; color: var(--mp-ink-muted); line-height: 1.4; }
+      |.mp-section-title { font-size: 18px; font-weight: 700; color: var(--mp-ink); letter-spacing: -0.2px; }
+      |.mp-visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; white-space: nowrap; border-width: 0; border-style: none; border-color: transparent; opacity: 0; }
+      |.mp-divider { height: 1px; width: 100%; background-color: var(--mp-border); border-width: 0; border-style: none; border-color: transparent; }
+      |""".stripMargin
 
-  // ── Kit Stylesheet ─────────────────────────────────────────────────────────
-  // Theme variables, motion, loading placeholders (static shapes are typed, so the embeddable calculator, which gets
-  // no `documentCss`, still shows grey placeholders) and the rules of every kit component: buttons, inputs, cards,
-  // pills, modals, toasts, tabs, action menus, combo box, data table, segmented controls, icon buttons, avatars.
+  /** The kit components: skeletons, network bar, cards, buttons, inputs, combo box, data table, modals, toasts, ... */
+  val componentCss: String =
+    """.mp-skel { display: block; background-color: var(--mp-surface-hover); border-radius: 6px; flex-shrink: 0; max-width: 100%; }
+      |.mp-skel-strong { border-radius: 8px; }
+      |.mp-skel-region { flex-direction: column; gap: 8px; width: 100%; position: relative; }
+      |.mp-skel-stack { flex-direction: column; gap: 8px; width: 100%; }
+      |.mp-skel-inline { display: inline-flex; align-items: center; position: relative; }
+      |.mp-net-bar { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 1000; overflow: hidden; background-color: var(--mp-brand-soft); animation: mp-fade-in 200ms ease-out both; animation-delay: 150ms; }
+      |.mp-net-bar-fill { height: 100%; width: 40%; background-color: var(--mp-brand); border-radius: 0 3px 3px 0; }
+      |.mp-mobile-only { display: none; }
+      |.mp-card { flex-direction: column; background-color: var(--mp-surface); border-width: 1px; border-style: solid; border-color: var(--mp-border); border-radius: 16px; padding: 20px; gap: 14px; box-shadow: 0 1px 2px 0 var(--mp-shadow-sm); }
+      |.mp-combo { position: relative; width: 100%; }
+      |.mp-combo-trigger { flex-direction: row; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border-radius: 12px; border-width: 1px; border-style: solid; border-color: var(--mp-border-strong); background-color: var(--mp-surface); color: var(--mp-ink); cursor: pointer; text-align: left; transition: all 120ms ease-out; }
+      |.mp-combo-trigger:hover { border-color: var(--mp-brand-border); background-color: var(--mp-surface-alt); }
+      |.mp-combo-open { position: relative; z-index: 60; flex-direction: column; width: 100%; border-radius: 12px; border-width: 1px; border-style: solid; border-color: var(--mp-brand); background-color: var(--mp-surface); box-shadow: 0 0 0 3px var(--mp-focus-ring); }
+      |.mp-combo-search { flex-direction: row; align-items: center; gap: 8px; padding: 4px 6px 4px 12px; }
+      |.mp-combo-input { flex-grow: 1; min-width: 0; padding: 8px 0; border-width: 0; border-style: none; border-color: transparent; background-color: transparent; color: var(--mp-ink); font-size: 14px; }
+      |.mp-combo-panel { position: absolute; top: 100%; left: 0; right: 0; z-index: 60; margin: 6px 0 0 0; flex-direction: column; background-color: var(--mp-surface); border-width: 1px; border-style: solid; border-color: var(--mp-border); border-radius: 12px; overflow: hidden; animation: mp-drop-in 140ms ease-out both; box-shadow: 0 18px 40px -8px var(--mp-shadow-lg); }
+      |.mp-combo-scroll { flex-direction: column; max-height: 360px; overflow-y: auto; padding: 4px; }
+      |.mp-combo-group { padding: 10px 10px 4px 10px; font-size: 11px; font-weight: 800; letter-spacing: 0.5px; text-transform: uppercase; color: var(--mp-ink-muted); }
+      |.mp-combo-option { flex-direction: row; align-items: center; gap: 12px; width: 100%; padding: 8px 10px; border-radius: 8px; background-color: transparent; border-width: 0; border-style: none; border-color: transparent; color: var(--mp-ink); cursor: pointer; text-align: left; }
+      |.mp-combo-option:hover { background-color: var(--mp-surface-alt); }
+      |.mp-combo-option-active { background-color: var(--mp-surface-hover); }
+      |.mp-combo-option-active:hover { background-color: var(--mp-surface-hover); }
+      |.mp-combo-option-selected .mp-combo-label { color: var(--mp-brand-ink); }
+      |.mp-combo-leading { flex-direction: row; flex-shrink: 0; }
+      |.mp-combo-text { flex-direction: column; gap: 2px; flex-grow: 1; min-width: 0; }
+      |.mp-combo-label { font-size: 14px; font-weight: 700; color: var(--mp-ink); line-height: 1.3; }
+      |.mp-combo-meta { font-size: 12px; color: var(--mp-ink-muted); line-height: 1.35; }
+      |.mp-combo-trailing { flex-direction: row; flex-shrink: 0; }
+      |.mp-combo-check { flex-direction: row; width: 16px; flex-shrink: 0; color: var(--mp-brand); }
+      |.mp-combo-chevron { flex-direction: row; flex-shrink: 0; color: var(--mp-ink-muted); }
+      |.mp-combo-mark { background-color: var(--mp-amber-soft); color: var(--mp-amber-ink); border-radius: 3px; }
+      |.mp-combo-empty { flex-direction: column; align-items: center; gap: 10px; padding: 22px 16px; color: var(--mp-ink-muted); font-size: 13px; }
+      |.mp-combo-footer { flex-direction: row; justify-content: space-between; gap: 10px; padding: 7px 12px; border-width: 1px 0 0 0; border-color: var(--mp-border) transparent transparent transparent; background-color: var(--mp-surface-alt); font-size: 11px; color: var(--mp-ink-muted); }
+      |.mp-btn { flex-direction: row; align-items: center; justify-content: center; gap: 7px; padding: 9px 16px; border-radius: 10px; font-size: 14px; font-weight: 600; line-height: 1.25; white-space: nowrap; cursor: pointer; text-decoration: none; border-width: 1px; border-style: solid; border-color: transparent; transition: all 140ms ease-out; }
+      |.mp-btn:active { transform: translate(0, 1px); }
+      |.mp-btn-primary { background-color: var(--mp-brand); color: #ffffff; box-shadow: 0 1px 2px 0 var(--mp-shadow-md); }
+      |.mp-btn-primary:hover { background-color: var(--mp-brand-hover); box-shadow: 0 6px 16px -6px rgba(79, 70, 229, 0.55); }
+      |.mp-btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+      |.mp-btn-secondary { background-color: var(--mp-surface); color: var(--mp-ink); border-width: 1px; border-style: solid; border-color: var(--mp-border-strong); box-shadow: 0 1px 2px 0 var(--mp-shadow-sm); }
+      |.mp-btn-secondary:hover { background-color: var(--mp-surface-alt); border-color: var(--mp-brand-border); }
+      |.mp-btn-secondary:disabled { opacity: 0.5; cursor: not-allowed; }
+      |.mp-btn-ghost { background-color: transparent; color: var(--mp-ink-secondary); }
+      |.mp-btn-ghost:hover { background-color: var(--mp-surface-hover); color: var(--mp-ink); }
+      |.mp-btn-ghost:disabled { opacity: 0.5; cursor: not-allowed; }
+      |.mp-btn-nav-active { background-color: var(--mp-brand-soft); color: var(--mp-brand-ink); }
+      |.mp-btn-nav-active:hover { background-color: var(--mp-brand-soft); color: var(--mp-brand-ink); }
+      |.mp-btn-danger { background-color: var(--mp-rose-soft); color: var(--mp-rose-ink); border-width: 1px; border-style: solid; border-color: var(--mp-rose-border); }
+      |.mp-btn-danger:hover { background-color: var(--mp-rose); color: #ffffff; border-color: var(--mp-rose); }
+      |.mp-btn-danger:disabled { opacity: 0.5; cursor: not-allowed; }
+      |.mp-btn-sm { padding: 6px 12px; font-size: 13px; border-radius: 8px; }
+      |.mp-btn-success { background-color: var(--mp-emerald); color: #ffffff; box-shadow: 0 6px 16px -6px rgba(5, 150, 105, 0.55); animation: mp-fade-in 160ms ease-out both; }
+      |.mp-btn-lg { padding: 12px 20px; font-size: 15px; border-radius: 12px; width: 100%; }
+      |.mp-pill { flex-direction: row; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; background-color: var(--mp-surface); color: var(--mp-ink-secondary); border-width: 1px; border-style: solid; border-color: var(--mp-border); cursor: pointer; transition: all 140ms ease-out; }
+      |.mp-pill:hover { border-color: var(--mp-brand-border); color: var(--mp-brand); background-color: var(--mp-brand-soft); }
+      |.mp-pill-active { flex-direction: row; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; background-color: var(--mp-brand); color: #ffffff; border-width: 1px; border-style: solid; border-color: var(--mp-brand); cursor: pointer; }
+      |.mp-input { width: 100%; padding: 10px 12px; border-radius: 10px; border-width: 1px; border-style: solid; border-color: var(--mp-border-strong); background-color: var(--mp-surface); color: var(--mp-ink); font-size: 14px; line-height: 1.4; transition: all 120ms ease-out; }
+      |.mp-input:hover { border-color: var(--mp-ink-muted); }
+      |.mp-input:focus { border-color: var(--mp-brand); box-shadow: 0 0 0 3px var(--mp-focus-ring); }
+      |.mp-field-row { flex-direction: row; flex-wrap: wrap; gap: 12px; width: 100%; }
+      |.mp-field { flex-direction: column; gap: 6px; flex-grow: 1; min-width: 0; }
+      |.mp-lookup-row > .mp-input { flex-grow: 1; min-width: 0; }
+      |.mp-modal-backdrop { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 90; background-color: var(--mp-backdrop); animation: mp-fade-in 160ms ease-out both; flex-direction: row; align-items: center; justify-content: center; padding: 16px; }
+      |.mp-modal { flex-direction: column; width: 520px; max-width: 100%; max-height: 92%; background-color: var(--mp-surface); color: var(--mp-ink); border-width: 1px; border-style: solid; border-color: var(--mp-border); border-radius: 20px; padding: 24px; gap: 16px; overflow-y: auto; animation: mp-rise-in 200ms ease-out both; box-shadow: 0 24px 56px -12px var(--mp-shadow-lg); }
+      |.mp-toast { position: fixed; bottom: 20px; right: 20px; z-index: 100; max-width: 420px; padding: 10px 10px 10px 14px; border-radius: 14px; background-color: var(--mp-inverse-bg); color: var(--mp-inverse-ink); font-size: 14px; font-weight: 600; animation: mp-rise-in 220ms ease-out both; box-shadow: 0 12px 32px -6px var(--mp-shadow-lg); }
+      |.mp-tabs { flex-direction: row; flex-wrap: wrap; align-items: flex-end; gap: 4px; width: 100%; border-width: 0 0 1px 0; border-color: transparent transparent var(--mp-border-strong) transparent; }
+      |.mp-tabs-sm { gap: 2px; border-width: 0 0 1px 0; border-color: transparent transparent var(--mp-border) transparent; }
+      |.mp-tab { flex-direction: row; align-items: center; gap: 7px; padding: 9px 15px; border-radius: 8px 8px 0 0; background-color: transparent; color: var(--mp-ink-secondary); font-size: 13px; font-weight: 600; border-style: none; border-width: 0 0 2px 0; border-color: transparent; margin: 0 0 -1px 0; cursor: pointer; transition: all 140ms ease-out; }
+      |.mp-tab:hover { background-color: var(--mp-surface-hover); color: var(--mp-ink); }
+      |.mp-tab-sm { padding: 7px 12px; font-size: 12px; gap: 5px; }
+      |.mp-tab-active { background-color: var(--mp-brand-soft); color: var(--mp-brand-ink); font-weight: 700; border-width: 0 0 2px 0; border-color: transparent transparent var(--mp-brand) transparent; }
+      |.mp-tab-active:hover { background-color: var(--mp-brand-soft); color: var(--mp-brand-ink); }
+      |.mp-action-menu-wrap { position: relative; flex-shrink: 0; }
+      |.mp-action-menu-backdrop { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 55; background-color: transparent; }
+      |.mp-action-menu-panel { position: absolute; top: 100%; right: 0; z-index: 60; min-width: 200px; margin: 6px 0 0 0; background-color: var(--mp-surface); border-width: 1px; border-style: solid; border-color: var(--mp-border); border-radius: 12px; padding: 5px; animation: mp-drop-in 140ms ease-out both; box-shadow: 0 14px 34px -6px var(--mp-shadow-md); flex-direction: column; gap: 2px; }
+      |.mp-action-menu-item { flex-direction: row; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border-radius: 7px; background-color: transparent; border-width: 0; border-style: none; border-color: transparent; color: var(--mp-ink); font-size: 13px; font-weight: 600; cursor: pointer; text-align: left; white-space: nowrap; transition: all 110ms ease-out; }
+      |.mp-action-menu-item:hover { background-color: var(--mp-surface-alt); }
+      |.mp-action-menu-item-primary { color: var(--mp-brand-ink); }
+      |.mp-action-menu-item-primary:hover { background-color: var(--mp-brand-soft); }
+      |.mp-action-menu-item-amber { color: var(--mp-amber-ink); }
+      |.mp-action-menu-item-amber:hover { background-color: var(--mp-amber-soft); }
+      |.mp-action-menu-item-danger { color: var(--mp-rose-ink); }
+      |.mp-action-menu-item-danger:hover { background-color: var(--mp-rose-soft); }
+      |.mp-action-menu-divider { width: 100%; height: 1px; background-color: var(--mp-border); margin: 3px 0; }
+      |.mp-dt-root { flex-direction: column; width: 100%; gap: 12px; }
+      |.mp-dt-header-top { flex-direction: row; align-items: center; justify-content: space-between; gap: 14px; width: 100%; }
+      |.mp-dt-title-block { flex-direction: column; gap: 2px; flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; }
+      |.mp-dt-controls { flex-direction: row; align-items: center; justify-content: flex-end; gap: 8px; flex-shrink: 0; }
+      |.mp-dt-split { flex-direction: row; width: 100%; background-color: var(--mp-surface); border-width: 1px; border-style: solid; border-color: var(--mp-border); border-radius: 14px; box-shadow: 0 1px 4px 0 var(--mp-shadow-sm); align-items: stretch; min-height: 440px; }
+      |.mp-dt-list-pane { flex-direction: column; flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; width: 100%; }
+      |.mp-dt-list-pane-split { flex-grow: 0; flex-shrink: 0; }
+      |.mp-dt-splitter { flex-direction: row; align-items: center; justify-content: center; width: 10px; flex-shrink: 0; background-color: var(--mp-surface-alt); border-width: 0 1px; border-color: transparent var(--mp-border); cursor: grab; transition: all 120ms ease-out; }
+      |.mp-dt-splitter:hover { background-color: var(--mp-brand-soft); border-color: var(--mp-brand-border); }
+      |.mp-dt-splitter-grip { width: 3px; height: 34px; border-radius: 999px; background-color: var(--mp-border-strong); }
+      |.mp-dt-detail-pane { flex-direction: column; flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; background-color: var(--mp-surface); max-height: 78vh; }
+      |.mp-dt-detail-header { flex-direction: row; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 16px; background-color: var(--mp-surface-alt); border-width: 0 0 1px 0; border-color: transparent transparent var(--mp-border) transparent; flex-shrink: 0; }
+      |.mp-dt-detail-body { flex-direction: column; flex-grow: 1; min-height: 0; overflow-y: auto; padding: 18px 20px; gap: 14px; }
+      |.mp-dt-mobile-back { display: none; }
+      |.mp-dt-header-filters { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 14px; background-color: var(--mp-surface-alt); border-width: 0 0 1px 0; border-color: transparent transparent var(--mp-border) transparent; width: 100%; }
+      |.mp-dt-filter-group { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; }
+      |.mp-dt-filter-label { font-size: 11px; font-weight: 800; color: var(--mp-ink-muted); text-transform: uppercase; letter-spacing: 0.4px; margin: 0 2px 0 0; }
+      |.mp-dt-check { flex-direction: row; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 7px; background-color: var(--mp-surface); border-width: 1px; border-style: solid; border-color: var(--mp-border-strong); color: var(--mp-ink-secondary); font-size: 12px; font-weight: 600; cursor: pointer; transition: all 120ms ease-out; }
+      |.mp-dt-check:hover { border-color: var(--mp-brand-border); color: var(--mp-ink); }
+      |.mp-dt-check-active { background-color: var(--mp-brand-soft); border-color: var(--mp-brand); color: var(--mp-brand-ink); font-weight: 700; }
+      |.mp-dt-check-active:hover { background-color: var(--mp-brand-soft); border-color: var(--mp-brand); }
+      |.mp-dt-check-box { flex-direction: row; align-items: center; justify-content: center; width: 14px; height: 14px; border-radius: 4px; border-width: 1px; border-style: solid; border-color: var(--mp-border-strong); background-color: var(--mp-surface); font-size: 10px; font-weight: 800; line-height: 1; flex-shrink: 0; }
+      |.mp-dt-check-box-checked { background-color: var(--mp-brand); border-color: var(--mp-brand); color: #ffffff; }
+      |.mp-dt-ms-wrap { position: relative; min-width: 210px; max-width: 340px; flex-grow: 1; }
+      |.mp-dt-ms-box { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 8px; background-color: var(--mp-surface); border-width: 1px; border-style: solid; border-color: var(--mp-border-strong); min-height: 34px; }
+      |.mp-dt-ms-tag { flex-direction: row; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 6px; background-color: var(--mp-brand-soft); color: var(--mp-brand-ink); border-width: 1px; border-style: solid; border-color: var(--mp-brand-border); font-size: 11px; font-weight: 700; }
+      |.mp-dt-ms-input { border-width: 0; border-style: none; border-color: transparent; background-color: transparent; color: var(--mp-ink); font-size: 12px; flex-grow: 1; min-width: 85px; padding: 3px 4px; }
+      |.mp-dt-ms-menu { position: absolute; top: 100%; left: 0; right: 0; z-index: 45; margin: 4px 0 0 0; background-color: var(--mp-surface); border-width: 1px; border-style: solid; border-color: var(--mp-border-strong); border-radius: 10px; padding: 6px; box-shadow: 0 10px 28px 0 var(--mp-shadow-md); flex-direction: column; gap: 2px; max-height: 240px; overflow-y: auto; }
+      |.mp-dt-ms-option { flex-direction: row; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border-radius: 7px; background-color: transparent; border-width: 0; border-style: none; border-color: transparent; color: var(--mp-ink); font-size: 12px; font-weight: 600; cursor: pointer; text-align: left; }
+      |.mp-dt-ms-option:hover { background-color: var(--mp-surface-alt); }
+      |.mp-dt-table-scroll { width: 100%; overflow-x: auto; }
+      |.mp-dt-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+      |.mp-dt-th { padding: 10px 12px; background-color: var(--mp-surface-alt); color: var(--mp-ink-secondary); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px; border-width: 0 0 1px 0; border-color: transparent transparent var(--mp-border) transparent; }
+      |.mp-dt-td { padding: 11px 12px; border-width: 0 0 1px 0; border-color: transparent transparent var(--mp-border) transparent; color: var(--mp-ink); }
+      |.mp-dt-th-btn { flex-direction: row; align-items: center; gap: 4px; width: 100%; background-color: transparent; border-width: 0; border-style: none; border-color: transparent; padding: 0; color: var(--mp-ink-secondary); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px; cursor: pointer; }
+      |.mp-dt-th-btn:hover { color: var(--mp-brand); }
+      |.mp-dt-row { cursor: pointer; transition: all 120ms ease-out; }
+      |.mp-dt-row:hover { background-color: var(--mp-surface-alt); }
+      |.mp-dt-row-selected { background-color: var(--mp-brand-soft); }
+      |.mp-dt-row-selected:hover { background-color: var(--mp-brand-soft); }
+      |.mp-dt-pager { flex-direction: row; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 16px; border-width: 1px 0 0 0; border-color: var(--mp-border) transparent transparent transparent; }
+      |.mp-icon { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; line-height: 1; }
+      |.mp-seg { flex-direction: row; align-items: center; gap: 2px; padding: 3px; border-radius: 11px; background-color: var(--mp-surface-alt); border-width: 1px; border-style: solid; border-color: var(--mp-border); flex-shrink: 0; }
+      |.mp-seg-btn { flex-direction: row; align-items: center; justify-content: center; gap: 6px; padding: 5px 10px; border-radius: 8px; background-color: transparent; border-width: 0; border-style: none; border-color: transparent; color: var(--mp-ink-muted); font-size: 12px; font-weight: 700; letter-spacing: 0.2px; line-height: 1.2; white-space: nowrap; cursor: pointer; transition: all 140ms ease-out; }
+      |.mp-seg-btn:hover { color: var(--mp-ink); }
+      |.mp-seg-btn-active { background-color: var(--mp-surface); color: var(--mp-ink); box-shadow: 0 1px 3px 0 var(--mp-shadow-md); }
+      |.mp-seg-btn-active:hover { color: var(--mp-ink); }
+      |.mp-seg-full { width: 100%; }
+      |.mp-seg-full > .mp-seg-btn { flex-grow: 1; flex-basis: 0; }
+      |.mp-btn-group { flex-direction: row; align-items: stretch; flex-shrink: 0; }
+      |.mp-btn-group > .mp-btn { border-radius: 0; margin: 0 0 0 -1px; }
+      |.mp-btn-group > .mp-btn:first-child { border-radius: 10px 0 0 10px; margin: 0; }
+      |.mp-btn-group > .mp-btn:last-child { border-radius: 0 10px 10px 0; }
+      |.mp-icon-btn { flex-direction: row; position: relative; align-items: center; justify-content: center; width: 38px; height: 38px; flex-shrink: 0; padding: 0; border-radius: 10px; background-color: transparent; border-width: 1px; border-style: solid; border-color: transparent; color: var(--mp-ink-secondary); cursor: pointer; transition: all 140ms ease-out; }
+      |.mp-icon-btn:hover { background-color: var(--mp-surface-hover); color: var(--mp-ink); }
+      |.mp-icon-btn:active { transform: translate(0, 1px); }
+      |.mp-icon-btn-outline { background-color: var(--mp-surface); border-width: 1px; border-style: solid; border-color: var(--mp-border); }
+      |.mp-icon-btn-outline:hover { background-color: var(--mp-surface-alt); border-color: var(--mp-border-strong); color: var(--mp-ink); }
+      |.mp-icon-btn-sm { width: 30px; height: 30px; border-radius: 8px; }
+      |.mp-count-badge { flex-direction: row; position: absolute; top: -5px; right: -5px; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background-color: var(--mp-rose); color: #ffffff; border-width: 2px; border-style: solid; border-color: var(--mp-surface); font-size: 10px; font-weight: 800; line-height: 1; animation: mp-rise-in 180ms ease-out both; }
+      |.mp-count-pill { flex-direction: row; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background-color: rgba(255, 255, 255, 0.24); color: #ffffff; font-size: 11px; font-weight: 800; line-height: 1; }
+      |.mp-avatar { flex-direction: row; align-items: center; justify-content: center; width: 32px; height: 32px; flex-shrink: 0; border-radius: 999px; background: linear-gradient(to bottom right, #4F46E5 0%, #7C3AED 100%); color: #ffffff; font-size: 12px; font-weight: 800; letter-spacing: 0.3px; line-height: 1; }
+      |.mp-avatar-sm { width: 24px; height: 24px; font-size: 10px; }
+      |.mp-avatar-lg { width: 40px; height: 40px; font-size: 14px; }
+      |.mp-page-title { margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -0.5px; line-height: 1.2; color: var(--mp-ink); }
+      |.mp-empty { flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 10px; padding: 48px 24px; border-radius: 18px; background-color: var(--mp-surface); border-width: 1px; border-style: dashed; border-color: var(--mp-border-strong); }
+      |.mp-empty-icon { flex-direction: row; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 16px; background-color: var(--mp-brand-soft); color: var(--mp-brand); }
+      |.mp-theme-menu { position: absolute; top: 100%; right: 0; z-index: 60; min-width: 170px; margin: 8px 0 0 0; padding: 5px; background-color: var(--mp-surface); border-width: 1px; border-style: solid; border-color: var(--mp-border); border-radius: 12px; animation: mp-drop-in 140ms ease-out both; box-shadow: 0 14px 34px -6px var(--mp-shadow-md); flex-direction: column; gap: 2px; }
+      |.mp-show-sm { display: none; }
+      |.mp-btn:focus-visible { box-shadow: 0 0 0 3px var(--mp-focus-ring); border-color: var(--mp-brand); }
+      |.mp-icon-btn:focus-visible { box-shadow: 0 0 0 3px var(--mp-focus-ring); border-color: var(--mp-brand); }
+      |.mp-seg-btn:focus-visible { box-shadow: 0 0 0 3px var(--mp-focus-ring); border-color: var(--mp-brand); }
+      |.mp-pill:focus-visible { box-shadow: 0 0 0 3px var(--mp-focus-ring); border-color: var(--mp-brand); }
+      |.mp-pill-active:focus-visible { box-shadow: 0 0 0 3px var(--mp-focus-ring); border-color: var(--mp-brand); }
+      |.mp-tab:focus-visible { box-shadow: 0 0 0 3px var(--mp-focus-ring); border-color: var(--mp-brand); }
+      |.mp-combo-trigger:focus-visible { box-shadow: 0 0 0 3px var(--mp-focus-ring); border-color: var(--mp-brand); }
+      |.mp-action-menu-item:focus-visible { box-shadow: 0 0 0 3px var(--mp-focus-ring); border-color: var(--mp-brand); }
+      |.mp-field-row > .mp-field { flex-grow: 1; flex-basis: 180px; }
+      |@media (max-width: 960px) {
+      |  .mp-hide-md { display: none; }
+      |  .mp-mobile-only { display: flex; flex-direction: row; align-items: center; gap: 6px; }
+      |  .mp-dt-split { flex-direction: column; min-height: 0; }
+      |  .mp-dt-list-pane-split { display: none; }
+      |  .mp-dt-splitter { display: none; }
+      |  .mp-dt-detail-pane { width: 100%; flex-basis: auto; max-height: auto; }
+      |  .mp-dt-mobile-back { display: flex; flex-direction: row; align-items: center; gap: 6px; }
+      |}
+      |@media (max-width: 640px) {
+      |  .mp-hide-sm { display: none; }
+      |  .mp-show-sm { display: inline-flex; }
+      |  .mp-page-title { font-size: 22px; }
+      |  .mp-toast { left: 12px; right: 12px; bottom: 12px; max-width: auto; }
+      |  .mp-card { padding: 14px; }
+      |  .mp-modal { padding: 18px; border-radius: 14px; }
+      |  .mp-dt-header-top { flex-direction: column; align-items: stretch; gap: 10px; }
+      |  .mp-dt-controls { flex-wrap: wrap; justify-content: flex-start; width: 100%; }
+      |}
+      |""".stripMargin
 
-  val stylesheet: Stylesheet =
-    themeStylesheet ++ motionStylesheet ++ Stylesheet
-      .rule("mp-skel", Style.display(Display.block).bg(surfaceHover).rounded(6.px).flexShrink(0.0).maxWidth(100.pct))
-      .rule("mp-skel-strong", Style.rounded(8.px))
-      .rule("mp-skel-region", Style.column.gap(8.px).width(100.pct).position(Position.relative))
-      .rule("mp-skel-stack", Style.column.gap(8.px).width(100.pct))
-      .rule("mp-skel-inline", Style.display(Display.inlineFlex).align(Alignment.center).position(Position.relative))
-      .rule(
-        "mp-net-bar",
-        Style
-          .position(Position.fixed)
-          .top(0.px)
-          .left(0.px)
-          .right(0.px)
-          .height(3.px)
-          .zIndex(1000)
-          .overflow(Overflow.hidden)
-          .bg(brandSoft)
-          .animation("mp-fade-in", 200, Easing.easeOut)
-          .animationDelay(150)
-      )
-      .rule("mp-net-bar-fill", Style.height(100.pct).width(40.pct).bg(brand).rounded(0.px, 3.px, 3.px, 0.px))
-      .rule(
-        "mp-mobile-only",
-        Style.displayNone
-      )
-      // Cards & Grids (responsive flex grids)
-      .rule(
-        "mp-card",
-        Style.column
-          .bg(surface)
-          .border(1.px, border)
-          .rounded(16.px)
-          .padding(20.px)
-          .gap(14.px)
-          .shadow(0.px, 1.px, 2.px, 0.px, shadowSubtle)
-      )
-      // Rich searchable Combo Box (material picker)
-      .rule("mp-combo", Style.position(Position.relative).width(100.pct))
-      .rule(
-        "mp-combo-trigger",
-        Style.row
-          .align(Alignment.center)
-          .gap(12.px)
-          .width(100.pct)
-          .padding(10.px, 12.px)
-          .rounded(12.px)
-          .border(1.px, borderStrong)
-          .bg(surface)
-          .color(ink)
-          .cursor(Cursor.pointer)
-          .textAlign(TextAlign.left)
-          .transition(TransitionProperty.all, 120, Easing.easeOut)
-          .hover(Style.borderColor(brandBorder).bg(surfaceAlt))
-      )
-      .rule(
-        "mp-combo-open",
-        Style
-          .position(Position.relative)
-          .zIndex(60)
-          .column
-          .width(100.pct)
-          .rounded(12.px)
-          .border(1.px, brand)
-          .bg(surface)
-          .shadow(0.px, 0.px, 0.px, 3.px, focusRing)
-      )
-      .rule(
-        "mp-combo-search",
-        Style.row.align(Alignment.center).gap(8.px).padding(4.px, 6.px, 4.px, 12.px)
-      )
-      .rule(
-        "mp-combo-input",
-        Style
-          .flexGrow(1.0)
-          .minWidth(0.px)
-          .padding(8.px, 0.px)
-          .border(0.px, BorderStyle.none, Color.transparent)
-          .bg(Color.transparent)
-          .color(ink)
-          .fontSize(14.px)
-      )
-      .rule(
-        "mp-combo-panel",
-        Style
-          .position(Position.absolute)
-          .top(100.pct)
-          .left(0.px)
-          .right(0.px)
-          .zIndex(60)
-          .margin(6.px, 0.px, 0.px, 0.px)
-          .column
-          .bg(surface)
-          .border(1.px, border)
-          .rounded(12.px)
-          .overflow(Overflow.hidden)
-          .animation("mp-drop-in", 140, Easing.easeOut)
-          .shadow(0.px, 18.px, 40.px, (-8).px, shadowStrong)
-      )
-      .rule("mp-combo-scroll", Style.column.maxHeight(360.px).overflowY(Overflow.auto).padding(4.px))
-      .rule(
-        "mp-combo-group",
-        Style
-          .padding(10.px, 10.px, 4.px, 10.px)
-          .fontSize(11.px)
-          .fontWeight(FontWeight.w800)
-          .letterSpacing(0.5.px)
-          .textTransform(TextTransform.uppercase)
-          .color(inkMuted)
-      )
-      .rule(
-        "mp-combo-option",
-        Style.row
-          .align(Alignment.center)
-          .gap(12.px)
-          .width(100.pct)
-          .padding(8.px, 10.px)
-          .rounded(8.px)
-          .bg(Color.transparent)
-          .border(0.px, BorderStyle.none, Color.transparent)
-          .color(ink)
-          .cursor(Cursor.pointer)
-          .textAlign(TextAlign.left)
-          .hover(Style.bg(surfaceAlt))
-      )
-      .rule("mp-combo-option-active", Style.bg(surfaceHover).hover(Style.bg(surfaceHover)))
-      .rule(Selector.cls("mp-combo-option-selected").descendant(Selector.cls("mp-combo-label")), Style.color(brandDark))
-      .rule("mp-combo-leading", Style.row.flexShrink(0.0))
-      .rule("mp-combo-text", Style.column.gap(2.px).flexGrow(1.0).minWidth(0.px))
-      .rule("mp-combo-label", Style.fontSize(14.px).fontWeight(FontWeight.w700).color(ink).lineHeight(1.3))
-      .rule("mp-combo-meta", Style.fontSize(12.px).color(inkMuted).lineHeight(1.35))
-      .rule("mp-combo-trailing", Style.row.flexShrink(0.0))
-      .rule("mp-combo-check", Style.row.width(16.px).flexShrink(0.0).color(brand))
-      .rule("mp-combo-chevron", Style.row.flexShrink(0.0).color(inkMuted))
-      .rule("mp-combo-mark", Style.bg(amberSoft).color(amberInk).rounded(3.px))
-      .rule(
-        "mp-combo-empty",
-        Style.column.align(Alignment.center).gap(10.px).padding(22.px, 16.px).color(inkMuted).fontSize(13.px)
-      )
-      .rule(
-        "mp-combo-footer",
-        Style.row
-          .justify(Justification.spaceBetween)
-          .gap(10.px)
-          .padding(7.px, 12.px)
-          .borderTop(1.px, border)
-          .bg(surfaceAlt)
-          .fontSize(11.px)
-          .color(inkMuted)
-      )
-      // Buttons
-      .rule(
-        "mp-btn",
-        Style.row
-          .align(Alignment.center)
-          .justify(Justification.center)
-          .gap(7.px)
-          .padding(9.px, 16.px)
-          .rounded(10.px)
-          .fontSize(14.px)
-          .fontWeight(FontWeight.w600)
-          .lineHeight(1.25)
-          .whiteSpace(WhiteSpace.noWrap)
-          .cursor(Cursor.pointer)
-          .textDecoration(TextDecoration.none)
-          .border(1.px, Color.transparent)
-          .transition(TransitionProperty.all, 140, Easing.easeOut)
-          .active(Style.translate(0.px, 1.px))
-      )
-      .rule(
-        "mp-btn-primary",
-        Style
-          .bg(brand)
-          .color(onBrand)
-          .shadow(0.px, 1.px, 2.px, 0.px, shadowMedium)
-          .hover(Style.bg(brandHover).shadow(0.px, 6.px, 16.px, (-6).px, Color.rgba(79, 70, 229, 0.55)))
-          .disabled(Style.opacity(0.5).cursor(Cursor.notAllowed))
-      )
-      .rule(
-        "mp-btn-secondary",
-        Style
-          .bg(surface)
-          .color(ink)
-          .border(1.px, borderStrong)
-          .shadow(0.px, 1.px, 2.px, 0.px, shadowSubtle)
-          .hover(Style.bg(surfaceAlt).borderColor(brandBorder))
-          .disabled(Style.opacity(0.5).cursor(Cursor.notAllowed))
-      )
-      .rule(
-        "mp-btn-ghost",
-        Style
-          .bg(Color.transparent)
-          .color(inkSecondary)
-          .hover(Style.bg(surfaceHover).color(ink))
-          .disabled(Style.opacity(0.5).cursor(Cursor.notAllowed))
-      )
-      .rule(
-        "mp-btn-nav-active",
-        Style.bg(brandSoft).color(brandDark).hover(Style.bg(brandSoft).color(brandDark))
-      )
-      .rule(
-        "mp-btn-danger",
-        Style
-          .bg(roseSoft)
-          .color(roseInk)
-          .border(1.px, roseBorder)
-          .hover(Style.bg(rose).color(Color.white).borderColor(rose))
-          .disabled(Style.opacity(0.5).cursor(Cursor.notAllowed))
-      )
-      .rule(
-        "mp-btn-sm",
-        Style.padding(6.px, 12.px).fontSize(13.px).rounded(8.px)
-      )
-      .rule(
-        "mp-btn-success",
-        Style
-          .bg(emerald)
-          .color(onBrand)
-          .shadow(0.px, 6.px, 16.px, (-6).px, Color.rgba(5, 150, 105, 0.55))
-          .animation("mp-fade-in", 160, Easing.easeOut)
-      )
-      .rule(
-        "mp-btn-lg",
-        Style.padding(12.px, 20.px).fontSize(15.px).rounded(12.px).width(100.pct)
-      )
-      // Pills / Chips
-      .rule(
-        "mp-pill",
-        Style.row
-          .align(Alignment.center)
-          .gap(6.px)
-          .padding(7.px, 14.px)
-          .rounded(999.px)
-          .fontSize(13.px)
-          .fontWeight(FontWeight.w600)
-          .bg(surface)
-          .color(inkSecondary)
-          .border(1.px, border)
-          .cursor(Cursor.pointer)
-          .transition(TransitionProperty.all, 140, Easing.easeOut)
-          .hover(Style.borderColor(brandBorder).color(brand).bg(brandSoft))
-      )
-      .rule(
-        "mp-pill-active",
-        Style.row
-          .align(Alignment.center)
-          .gap(6.px)
-          .padding(7.px, 14.px)
-          .rounded(999.px)
-          .fontSize(13.px)
-          .fontWeight(FontWeight.w600)
-          .bg(brand)
-          .color(Color.white)
-          .border(1.px, brand)
-          .cursor(Cursor.pointer)
-      )
-      // Form Inputs
-      .rule(
-        "mp-input",
-        Style
-          .width(100.pct)
-          .padding(10.px, 12.px)
-          .rounded(10.px)
-          .border(1.px, borderStrong)
-          .bg(surface)
-          .color(ink)
-          .fontSize(14.px)
-          .lineHeight(1.4)
-          .transition(TransitionProperty.all, 120, Easing.easeOut)
-          .hover(Style.borderColor(inkMuted))
-          .focus(Style.borderColor(brand).shadow(0.px, 0.px, 0.px, 3.px, focusRing))
-      )
-      .rule(
-        "mp-field-row",
-        Style.row.flexWrap(FlexWrap.wrap).gap(12.px).width(100.pct)
-      )
-      .rule(
-        "mp-field",
-        Style.column.gap(6.px).flexGrow(1.0).minWidth(0.px)
-      )
-      .rule(Selector.cls("mp-lookup-row").child(Selector.cls("mp-input")), Style.flexGrow(1.0).minWidth(0.px))
-      .rule(
-        "mp-modal-backdrop",
-        Style
-          .position(Position.fixed)
-          .top(0.px)
-          .left(0.px)
-          .right(0.px)
-          .bottom(0.px)
-          .zIndex(90)
-          .bg(backdrop)
-          .animation("mp-fade-in", 160, Easing.easeOut)
-          .row
-          .align(Alignment.center)
-          .justify(Justification.center)
-          .padding(16.px)
-      )
-      .rule(
-        "mp-modal",
-        Style.column
-          .width(520.px)
-          .maxWidth(100.pct)
-          .maxHeight(92.pct)
-          .bg(surface)
-          .color(ink)
-          .border(1.px, border)
-          .rounded(20.px)
-          .padding(24.px)
-          .gap(16.px)
-          .overflowY(Overflow.auto)
-          .animation("mp-rise-in", 200, Easing.easeOut)
-          .shadow(0.px, 24.px, 56.px, (-12).px, shadowStrong)
-      )
-      // Toast
-      .rule(
-        "mp-toast",
-        Style
-          .position(Position.fixed)
-          .bottom(20.px)
-          .right(20.px)
-          .zIndex(100)
-          .maxWidth(420.px)
-          .padding(10.px, 10.px, 10.px, 14.px)
-          .rounded(14.px)
-          .bg(inverseBg)
-          .color(inverseInk)
-          .fontSize(14.px)
-          .fontWeight(FontWeight.w600)
-          .animation("mp-rise-in", 220, Easing.easeOut)
-          .shadow(0.px, 12.px, 32.px, (-6).px, shadowStrong)
-      )
-      // Refined Balanced Tab Bar (full-width bottom divider line clearly scoping content below)
-      .rule(
-        "mp-tabs",
-        Style.row
-          .flexWrap(FlexWrap.wrap)
-          .align(Alignment.end)
-          .gap(4.px)
-          .width(100.pct)
-          .borderBottom(1.px, borderStrong)
-      )
-      .rule(
-        "mp-tabs-sm",
-        Style
-          .gap(2.px)
-          .borderBottom(1.px, border)
-      )
-      .rule(
-        "mp-tab",
-        Style.row
-          .align(Alignment.center)
-          .gap(7.px)
-          .padding(9.px, 15.px)
-          .rounded(8.px, 8.px, 0.px, 0.px)
-          .bg(Color.transparent)
-          .color(inkSecondary)
-          .fontSize(13.px)
-          .fontWeight(FontWeight.w600)
-          .border(0.px, BorderStyle.none, Color.transparent)
-          .borderBottom(2.px, Color.transparent)
-          .margin(0.px, 0.px, (-1).px, 0.px)
-          .cursor(Cursor.pointer)
-          .transition(TransitionProperty.all, 140, Easing.easeOut)
-          .hover(Style.bg(surfaceHover).color(ink))
-      )
-      .rule(
-        "mp-tab-sm",
-        Style
-          .padding(7.px, 12.px)
-          .fontSize(12.px)
-          .gap(5.px)
-      )
-      .rule(
-        "mp-tab-active",
-        Style
-          .bg(brandSoft)
-          .color(brandDark)
-          .fontWeight(FontWeight.w700)
-          .borderBottom(2.px, brand)
-          .hover(Style.bg(brandSoft).color(brandDark))
-      )
-      .rule(
-        "mp-action-menu-wrap",
-        Style
-          .position(Position.relative)
-          .flexShrink(0.0)
-      )
-      .rule(
-        "mp-action-menu-backdrop",
-        Style
-          .position(Position.fixed)
-          .top(0.px)
-          .left(0.px)
-          .right(0.px)
-          .bottom(0.px)
-          .zIndex(55)
-          .bg(Color.transparent)
-      )
-      .rule(
-        "mp-action-menu-panel",
-        Style
-          .position(Position.absolute)
-          .top(100.pct)
-          .right(0.px)
-          .zIndex(60)
-          .minWidth(200.px)
-          .margin(6.px, 0.px, 0.px, 0.px)
-          .bg(surface)
-          .border(1.px, border)
-          .rounded(12.px)
-          .padding(5.px)
-          .animation("mp-drop-in", 140, Easing.easeOut)
-          .shadow(0.px, 14.px, 34.px, (-6).px, shadowMedium)
-          .column
-          .gap(2.px)
-      )
-      .rule(
-        "mp-action-menu-item",
-        Style.row
-          .align(Alignment.center)
-          .gap(8.px)
-          .width(100.pct)
-          .padding(8.px, 10.px)
-          .rounded(7.px)
-          .bg(Color.transparent)
-          .border(0.px, BorderStyle.none, Color.transparent)
-          .color(ink)
-          .fontSize(13.px)
-          .fontWeight(FontWeight.w600)
-          .cursor(Cursor.pointer)
-          .textAlign(TextAlign.left)
-          .whiteSpace(WhiteSpace.noWrap)
-          .transition(TransitionProperty.all, 110, Easing.easeOut)
-          .hover(Style.bg(surfaceAlt))
-      )
-      .rule(
-        "mp-action-menu-item-primary",
-        Style.color(brandDark).hover(Style.bg(brandSoft))
-      )
-      .rule(
-        "mp-action-menu-item-amber",
-        Style.color(amberInk).hover(Style.bg(amberSoft))
-      )
-      .rule(
-        "mp-action-menu-item-danger",
-        Style.color(roseInk).hover(Style.bg(roseSoft))
-      )
-      .rule(
-        "mp-action-menu-divider",
-        Style
-          .width(100.pct)
-          .height(1.px)
-          .bg(border)
-          .margin(3.px, 0.px)
-      )
-      // Universal DataTable — Vaadin-Style Master-Detail Layout with External Header & Resizable Splitter
-      .rule(
-        "mp-dt-root",
-        Style.column
-          .width(100.pct)
-          .gap(12.px)
-      )
-      .rule(
-        "mp-dt-header-top",
-        Style.row
-          .align(Alignment.center)
-          .justify(Justification.spaceBetween)
-          .gap(14.px)
-          .width(100.pct)
-      )
-      .rule(
-        "mp-dt-title-block",
-        Style.column
-          .gap(2.px)
-          .flexGrow(1.0)
-          .flexShrink(1.0)
-          .flexBasis(0.px)
-          .minWidth(0.px)
-      )
-      .rule(
-        "mp-dt-controls",
-        Style.row
-          .align(Alignment.center)
-          .justify(Justification.end)
-          .gap(8.px)
-          .flexShrink(0.0)
-      )
-      .rule(
-        "mp-dt-split",
-        Style.row
-          .width(100.pct)
-          .bg(surface)
-          .border(1.px, border)
-          .rounded(14.px)
-          .shadow(0.px, 1.px, 4.px, 0.px, shadowSubtle)
-          .align(Alignment.stretch)
-          .minHeight(440.px)
-      )
-      .rule(
-        "mp-dt-list-pane",
-        Style.column
-          .flexGrow(1.0)
-          .flexShrink(1.0)
-          .flexBasis(0.px)
-          .minWidth(0.px)
-          .width(100.pct)
-      )
-      .rule(
-        "mp-dt-list-pane-split",
-        Style
-          .flexGrow(0.0)
-          .flexShrink(0.0)
-      )
-      .rule(
-        "mp-dt-splitter",
-        Style.row
-          .align(Alignment.center)
-          .justify(Justification.center)
-          .width(10.px)
-          .flexShrink(0.0)
-          .bg(surfaceAlt)
-          .borderLeft(1.px, border)
-          .borderRight(1.px, border)
-          .cursor(Cursor.grab)
-          .transition(TransitionProperty.all, 120, Easing.easeOut)
-          .hover(Style.bg(brandSoft).borderColor(brandBorder))
-      )
-      .rule(
-        "mp-dt-splitter-grip",
-        Style
-          .width(3.px)
-          .height(34.px)
-          .rounded(999.px)
-          .bg(borderStrong)
-      )
-      .rule(
-        "mp-dt-detail-pane",
-        Style.column
-          .flexGrow(1.0)
-          .flexShrink(1.0)
-          .flexBasis(0.px)
-          .minWidth(0.px)
-          .bg(surface)
-          .maxHeight(78.vh)
-      )
-      .rule(
-        "mp-dt-detail-header",
-        Style.row
-          .justify(Justification.spaceBetween)
-          .align(Alignment.center)
-          .gap(10.px)
-          .padding(9.px, 16.px)
-          .bg(surfaceAlt)
-          .borderBottom(1.px, border)
-          .flexShrink(0.0)
-      )
-      .rule(
-        "mp-dt-detail-body",
-        Style.column
-          .flexGrow(1.0)
-          .minHeight(0.px)
-          .overflowY(Overflow.auto)
-          .padding(18.px, 20.px)
-          .gap(14.px)
-      )
-      .rule(
-        "mp-dt-mobile-back",
-        Style.displayNone
-      )
-      .rule(
-        "mp-dt-header-filters",
-        Style.row
-          .flexWrap(FlexWrap.wrap)
-          .align(Alignment.center)
-          .gap(10.px)
-          .padding(10.px, 14.px)
-          .bg(surfaceAlt)
-          .borderBottom(1.px, border)
-          .width(100.pct)
-      )
-      .rule(
-        "mp-dt-filter-group",
-        Style.row
-          .flexWrap(FlexWrap.wrap)
-          .align(Alignment.center)
-          .gap(6.px)
-      )
-      .rule(
-        "mp-dt-filter-label",
-        Style
-          .fontSize(11.px)
-          .fontWeight(FontWeight.w800)
-          .color(inkMuted)
-          .textTransform(TextTransform.uppercase)
-          .letterSpacing(0.4.px)
-          .margin(0.px, 2.px, 0.px, 0.px)
-      )
-      .rule(
-        "mp-dt-check",
-        Style.row
-          .align(Alignment.center)
-          .gap(6.px)
-          .padding(4.px, 9.px)
-          .rounded(7.px)
-          .bg(surface)
-          .border(1.px, borderStrong)
-          .color(inkSecondary)
-          .fontSize(12.px)
-          .fontWeight(FontWeight.w600)
-          .cursor(Cursor.pointer)
-          .transition(TransitionProperty.all, 120, Easing.easeOut)
-          .hover(Style.borderColor(brandBorder).color(ink))
-      )
-      .rule(
-        "mp-dt-check-active",
-        Style
-          .bg(brandSoft)
-          .borderColor(brand)
-          .color(brandDark)
-          .fontWeight(FontWeight.w700)
-          .hover(Style.bg(brandSoft).borderColor(brand))
-      )
-      .rule(
-        "mp-dt-check-box",
-        Style.row
-          .align(Alignment.center)
-          .justify(Justification.center)
-          .width(14.px)
-          .height(14.px)
-          .rounded(4.px)
-          .border(1.px, borderStrong)
-          .bg(surface)
-          .fontSize(10.px)
-          .fontWeight(FontWeight.w800)
-          .lineHeight(1.0)
-          .flexShrink(0.0)
-      )
-      .rule(
-        "mp-dt-check-box-checked",
-        Style.bg(brand).borderColor(brand).color(Color.white)
-      )
-      .rule(
-        "mp-dt-ms-wrap",
-        Style
-          .position(Position.relative)
-          .minWidth(210.px)
-          .maxWidth(340.px)
-          .flexGrow(1.0)
-      )
-      .rule(
-        "mp-dt-ms-box",
-        Style.row
-          .flexWrap(FlexWrap.wrap)
-          .align(Alignment.center)
-          .gap(4.px)
-          .padding(4.px, 8.px)
-          .rounded(8.px)
-          .bg(surface)
-          .border(1.px, borderStrong)
-          .minHeight(34.px)
-      )
-      .rule(
-        "mp-dt-ms-tag",
-        Style.row
-          .align(Alignment.center)
-          .gap(4.px)
-          .padding(2.px, 7.px)
-          .rounded(6.px)
-          .bg(brandSoft)
-          .color(brandDark)
-          .border(1.px, brandBorder)
-          .fontSize(11.px)
-          .fontWeight(FontWeight.w700)
-      )
-      .rule(
-        "mp-dt-ms-input",
-        Style
-          .border(0.px, BorderStyle.none, Color.transparent)
-          .bg(Color.transparent)
-          .color(ink)
-          .fontSize(12.px)
-          .flexGrow(1.0)
-          .minWidth(85.px)
-          .padding(3.px, 4.px)
-      )
-      .rule(
-        "mp-dt-ms-menu",
-        Style
-          .position(Position.absolute)
-          .top(100.pct)
-          .left(0.px)
-          .right(0.px)
-          .zIndex(45)
-          .margin(4.px, 0.px, 0.px, 0.px)
-          .bg(surface)
-          .border(1.px, borderStrong)
-          .rounded(10.px)
-          .padding(6.px)
-          .shadow(0.px, 10.px, 28.px, 0.px, shadowMedium)
-          .column
-          .gap(2.px)
-          .maxHeight(240.px)
-          .overflowY(Overflow.auto)
-      )
-      .rule(
-        "mp-dt-ms-option",
-        Style.row
-          .align(Alignment.center)
-          .gap(8.px)
-          .width(100.pct)
-          .padding(6.px, 8.px)
-          .rounded(7.px)
-          .bg(Color.transparent)
-          .border(0.px, BorderStyle.none, Color.transparent)
-          .color(ink)
-          .fontSize(12.px)
-          .fontWeight(FontWeight.w600)
-          .cursor(Cursor.pointer)
-          .textAlign(TextAlign.left)
-          .hover(Style.bg(surfaceAlt))
-      )
-      .rule(
-        "mp-dt-table-scroll",
-        Style
-          .width(100.pct)
-          .overflowX(Overflow.auto)
-      )
-      .rule(
-        "mp-dt-table",
-        Style
-          .width(100.pct)
-          .borderCollapse(BorderCollapse.collapse)
-          .fontSize(13.px)
-      )
-      .rule(
-        "mp-dt-th",
-        Style
-          .padding(10.px, 12.px)
-          .bg(surfaceAlt)
-          .color(inkSecondary)
-          .fontSize(11.px)
-          .fontWeight(FontWeight.w700)
-          .textTransform(TextTransform.uppercase)
-          .letterSpacing(0.3.px)
-          .borderBottom(1.px, border)
-      )
-      .rule(
-        "mp-dt-td",
-        Style
-          .padding(11.px, 12.px)
-          .borderBottom(1.px, border)
-          .color(ink)
-      )
-      .rule(
-        "mp-dt-th-btn",
-        Style.row
-          .align(Alignment.center)
-          .gap(4.px)
-          .width(100.pct)
-          .bg(Color.transparent)
-          .border(0.px, BorderStyle.none, Color.transparent)
-          .padding(0.px)
-          .color(inkSecondary)
-          .fontSize(11.px)
-          .fontWeight(FontWeight.w700)
-          .textTransform(TextTransform.uppercase)
-          .letterSpacing(0.3.px)
-          .cursor(Cursor.pointer)
-          .hover(Style.color(brand))
-      )
-      .rule(
-        "mp-dt-row",
-        Style
-          .cursor(Cursor.pointer)
-          .transition(TransitionProperty.all, 120, Easing.easeOut)
-          .hover(Style.bg(surfaceAlt))
-      )
-      .rule(
-        "mp-dt-row-selected",
-        Style.bg(brandSoft).hover(Style.bg(brandSoft))
-      )
-      .rule(
-        "mp-dt-pager",
-        Style.row
-          .flexWrap(FlexWrap.wrap)
-          .justify(Justification.spaceBetween)
-          .align(Alignment.center)
-          .gap(10.px)
-          .padding(10.px, 16.px)
-          .borderTop(1.px, border)
-      )
-      // ── Icons ──────────────────────────────────────────────────────────────
-      .rule(
-        "mp-icon",
-        Style
-          .display(Display.inlineFlex)
-          .align(Alignment.center)
-          .justify(Justification.center)
-          .flexShrink(0.0)
-          .lineHeight(1.0)
-      )
-      // ── Segmented Control (single-select multi-button) ─────────────────────
-      .rule(
-        "mp-seg",
-        Style.row
-          .align(Alignment.center)
-          .gap(2.px)
-          .padding(3.px)
-          .rounded(11.px)
-          .bg(surfaceAlt)
-          .border(1.px, border)
-          .flexShrink(0.0)
-      )
-      .rule(
-        "mp-seg-btn",
-        Style.row
-          .align(Alignment.center)
-          .justify(Justification.center)
-          .gap(6.px)
-          .padding(5.px, 10.px)
-          .rounded(8.px)
-          .bg(Color.transparent)
-          .border(0.px, BorderStyle.none, Color.transparent)
-          .color(inkMuted)
-          .fontSize(12.px)
-          .fontWeight(FontWeight.w700)
-          .letterSpacing(0.2.px)
-          .lineHeight(1.2)
-          .whiteSpace(WhiteSpace.noWrap)
-          .cursor(Cursor.pointer)
-          .transition(TransitionProperty.all, 140, Easing.easeOut)
-          .hover(Style.color(ink))
-      )
-      .rule(
-        "mp-seg-btn-active",
-        Style
-          .bg(surface)
-          .color(ink)
-          .shadow(0.px, 1.px, 3.px, 0.px, shadowMedium)
-          .hover(Style.color(ink))
-      )
-      .rule(
-        "mp-seg-full",
-        Style.width(100.pct)
-      )
-      .rule(
-        Selector.cls("mp-seg-full").child(Selector.cls("mp-seg-btn")),
-        Style.flexGrow(1.0).flexBasis(0.px)
-      )
-      // ── Joined Button Group ────────────────────────────────────────────────
-      .rule(
-        "mp-btn-group",
-        Style.row
-          .align(Alignment.stretch)
-          .flexShrink(0.0)
-      )
-      .rule(
-        Selector.cls("mp-btn-group").child(Selector.cls("mp-btn")),
-        Style.rounded(0.px).margin(0.px, 0.px, 0.px, (-1).px)
-      )
-      .rule(
-        Selector.cls("mp-btn-group").child(Selector.cls("mp-btn")).pseudo("first-child"),
-        Style.rounded(10.px, 0.px, 0.px, 10.px).margin(0.px)
-      )
-      .rule(
-        Selector.cls("mp-btn-group").child(Selector.cls("mp-btn")).pseudo("last-child"),
-        Style.rounded(0.px, 10.px, 10.px, 0.px)
-      )
-      // ── Icon Buttons with Count Badge ──────────────────────────────────────
-      .rule(
-        "mp-icon-btn",
-        Style.row
-          .position(Position.relative)
-          .align(Alignment.center)
-          .justify(Justification.center)
-          .width(38.px)
-          .height(38.px)
-          .flexShrink(0.0)
-          .padding(0.px)
-          .rounded(10.px)
-          .bg(Color.transparent)
-          .border(1.px, Color.transparent)
-          .color(inkSecondary)
-          .cursor(Cursor.pointer)
-          .transition(TransitionProperty.all, 140, Easing.easeOut)
-          .hover(Style.bg(surfaceHover).color(ink))
-          .active(Style.translate(0.px, 1.px))
-      )
-      .rule(
-        "mp-icon-btn-outline",
-        Style.bg(surface).border(1.px, border).hover(Style.bg(surfaceAlt).borderColor(borderStrong).color(ink))
-      )
-      .rule(
-        "mp-icon-btn-sm",
-        Style.width(30.px).height(30.px).rounded(8.px)
-      )
-      .rule(
-        "mp-count-badge",
-        Style.row
-          .position(Position.absolute)
-          .top((-5).px)
-          .right((-5).px)
-          .align(Alignment.center)
-          .justify(Justification.center)
-          .minWidth(18.px)
-          .height(18.px)
-          .padding(0.px, 5.px)
-          .rounded(999.px)
-          .bg(rose)
-          .color(Color.white)
-          .border(2.px, surface)
-          .fontSize(10.px)
-          .fontWeight(FontWeight.w800)
-          .lineHeight(1.0)
-          .animation("mp-rise-in", 180, Easing.easeOut)
-      )
-      .rule(
-        "mp-count-pill",
-        Style.row
-          .align(Alignment.center)
-          .justify(Justification.center)
-          .minWidth(20.px)
-          .height(20.px)
-          .padding(0.px, 6.px)
-          .rounded(999.px)
-          .bg(Color.rgba(255, 255, 255, 0.24))
-          .color(Color.white)
-          .fontSize(11.px)
-          .fontWeight(FontWeight.w800)
-          .lineHeight(1.0)
-      )
-      // ── Avatar ─────────────────────────────────────────────────────────────
-      .rule(
-        "mp-avatar",
-        Style.row
-          .align(Alignment.center)
-          .justify(Justification.center)
-          .width(32.px)
-          .height(32.px)
-          .flexShrink(0.0)
-          .rounded(999.px)
-          .bgGradient(GradientDirection.toBottomRight, (brandStatic, 0.pct), (violetStatic, 100.pct))
-          .color(Color.white)
-          .fontSize(12.px)
-          .fontWeight(FontWeight.w800)
-          .letterSpacing(0.3.px)
-          .lineHeight(1.0)
-      )
-      .rule(
-        "mp-avatar-sm",
-        Style.width(24.px).height(24.px).fontSize(10.px)
-      )
-      .rule(
-        "mp-avatar-lg",
-        Style.width(40.px).height(40.px).fontSize(14.px)
-      )
-      .rule(
-        "mp-page-title",
-        Style
-          .margin(0.px)
-          .fontSize(28.px)
-          .fontWeight(FontWeight.w800)
-          .letterSpacing((-0.5).px)
-          .lineHeight(1.2)
-          .color(ink)
-      )
-      .rule(
-        "mp-empty",
-        Style.column
-          .align(Alignment.center)
-          .justify(Justification.center)
-          .textAlign(TextAlign.center)
-          .gap(10.px)
-          .padding(48.px, 24.px)
-          .rounded(18.px)
-          .bg(surface)
-          .border(1.px, BorderStyle.dashed, borderStrong)
-      )
-      .rule(
-        "mp-empty-icon",
-        Style.row
-          .align(Alignment.center)
-          .justify(Justification.center)
-          .width(52.px)
-          .height(52.px)
-          .rounded(16.px)
-          .bg(brandSoft)
-          .color(brand)
-      )
-      // ── Theme Toggle Menu ──────────────────────────────────────────────────
-      .rule(
-        "mp-theme-menu",
-        Style
-          .position(Position.absolute)
-          .top(100.pct)
-          .right(0.px)
-          .zIndex(60)
-          .minWidth(170.px)
-          .margin(8.px, 0.px, 0.px, 0.px)
-          .padding(5.px)
-          .bg(surface)
-          .border(1.px, border)
-          .rounded(12.px)
-          .animation("mp-drop-in", 140, Easing.easeOut)
-          .shadow(0.px, 14.px, 34.px, (-6).px, shadowMedium)
-          .column
-          .gap(2.px)
-      )
-      // ── Responsive Visibility Helpers ──────────────────────────────────────
-      .rule("mp-show-sm", Style.displayNone)
-      // ── Keyboard Focus Rings (only for keyboard navigation) ────────────────
-      .rule(Selector.cls("mp-btn").pseudo("focus-visible"), focusVisibleRing)
-      .rule(Selector.cls("mp-icon-btn").pseudo("focus-visible"), focusVisibleRing)
-      .rule(Selector.cls("mp-seg-btn").pseudo("focus-visible"), focusVisibleRing)
-      .rule(Selector.cls("mp-pill").pseudo("focus-visible"), focusVisibleRing)
-      .rule(Selector.cls("mp-pill-active").pseudo("focus-visible"), focusVisibleRing)
-      .rule(Selector.cls("mp-tab").pseudo("focus-visible"), focusVisibleRing)
-      .rule(Selector.cls("mp-combo-trigger").pseudo("focus-visible"), focusVisibleRing)
-      .rule(Selector.cls("mp-action-menu-item").pseudo("focus-visible"), focusVisibleRing)
-      // Field rows: fields share a row and wrap at 180px
-      .rule(
-        Selector.cls("mp-field-row").child(Selector.cls("mp-field")),
-        Style.flexGrow(1.0).flexBasis(180.px)
-      )
-      // Tablet breakpoint (<= 960px)
-      .media(Stylesheet.MediaQuery.maxWidth(960.px))(
-        Stylesheet
-          .rule("mp-hide-md", Style.displayNone)
-          .rule("mp-mobile-only", Style.display(Display.flex).row.align(Alignment.center).gap(6.px))
-          .rule("mp-dt-split", Style.column.minHeight(0.px))
-          .rule("mp-dt-list-pane-split", Style.displayNone)
-          .rule("mp-dt-splitter", Style.displayNone)
-          .rule("mp-dt-detail-pane", Style.width(100.pct).flexBasis(Length.Auto).maxHeight(Length.Auto))
-          .rule("mp-dt-mobile-back", Style.display(Display.flex).row.align(Alignment.center).gap(6.px))
-      )
-      // Mobile breakpoint (<= 640px)
-      .media(Stylesheet.MediaQuery.maxWidth(640.px))(
-        Stylesheet
-          .rule("mp-hide-sm", Style.displayNone)
-          .rule("mp-show-sm", Style.display(Display.inlineFlex))
-          .rule("mp-page-title", Style.fontSize(22.px))
-          .rule("mp-toast", Style.left(12.px).right(12.px).bottom(12.px).maxWidth(Length.Auto))
-          .rule("mp-card", Style.padding(14.px))
-          .rule("mp-modal", Style.padding(18.px).rounded(14.px))
-          .rule("mp-dt-header-top", Style.column.align(Alignment.stretch).gap(10.px))
-          .rule("mp-dt-controls", Style.flexWrap(FlexWrap.wrap).justify(Justification.start).width(100.pct))
-      )
+  /** Everything the kit components need: reset, tokens, motion, utilities and components. */
+  val css: String = baseCss + themeCss + motionCss + utilityCss + componentCss
 
   /** `<body>` reset of full-page hosts (never applied by embeds such as the calculator widget). */
-  val bodyStylesheet: Stylesheet =
-    Stylesheet.rule(
-      Selector.tag("body"),
-      Style.margin(0.px).padding(0.px).bg(canvas).color(ink).fontFamily(fontStack)
-    )
+  val bodyCss: String =
+    s"body { margin: 0; padding: 0; background-color: $canvas; color: $ink; font-family: $fontStack; }\n"
 
   /** Storage key + `<html data-theme>` attribute name shared by every browser host. */
   val ThemeStorageKey: String = "mpbuilder.theme"
 
-  /** Document-level CSS that typed `kyo.Style` cannot express (native control color-scheme, selection, scrollbars,
-    * tabular numerals, reduced motion, custom select chevron, tooltips, skeleton shimmer, network bar sweep).
-    * Injected verbatim by full-page browser hosts, followed by the `documentCss` of the other UI libraries they
-    * render; never by the embeddable calculator.
+  /** Document-level CSS (native control color-scheme, selection, scrollbars, tabular numerals, reduced motion, custom
+    * select chevron, tooltips, skeleton shimmer, network bar sweep). Installed by full-page browser hosts, followed by
+    * the `documentCss` of the other UI libraries they render; never by the embeddable calculator.
     */
   val documentCss: String =
     """html{-webkit-text-size-adjust:100%;color-scheme:light}

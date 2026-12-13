@@ -79,3 +79,6 @@ apps/web/*/src/main/resources/main.js
 deploy/**/.env
 !.env.example
 !deploy/**/.env.example
+
+# Node test environment of the Scala.js UI tests (`npm ci`)
+node_modules/

@@ -1,49 +1,74 @@
 package mpbuilder.ui.kit.i18n
 
-import kyo.*
+import com.raquo.airstream.core.Signal
+import cats.effect.{IO, Resource}
+import cats.data.EitherT
+import cats.syntax.all.*
+import mpbuilder.ui.kit.state.Ref
 
-/** Reactive multi-language runtime backed by `kyo-i18n` Fluent bundles.
+/** Reactive multi-language runtime over Fluent bundles ([[Fluent]]).
   *
-  * Generic in the host's language type `L` (the app maps it to a kyo [[Locale]] with `localeOf`), so the kit never
-  * depends on a domain language enum: the app keeps its own `language` signal in lockstep with the Fluent locale.
+  * Generic in the host's language type `L` (mapped to a [[Locale]] with `localeOf`), so the kit never depends on a
+  * domain language enum. Switching [[language]] re-renders every [[t]] leaf.
   */
-final case class AppI18n[L](
-    handle: I18n,
-    language: SignalRef[L],
-    localeOf: L => Locale
+final class AppI18n[L] private (
+    bundles: Map[Locale, Fluent.Bundle],
+    val language: Ref[L],
+    val localeOf: L => Locale
 ):
-  def setLanguage(lang: L): Unit < Sync =
-    for
-      _ <- language.set(lang)
-      _ <- handle.setLocale(localeOf(lang))
-    yield ()
+  def setLanguage(lang: L): IO[Unit] = language.set(lang)
 
-  def currentLanguage: L < Sync = language.get
+  def currentLanguage: IO[L] = language.get
 
   /** The current Fluent locale, derived from [[language]] (drives the kit components' built-in labels). */
-  def locale: Signal[Locale] = language.map(localeOf)
+  def locale: Signal[Locale] = language.signal.map(localeOf)
 
-  def t(key: String, args: I18n.Args = Dict.empty): Signal[String] =
-    I18n.t(key, args)
+  /** The message `key` in the current language, re-rendered when the language changes. */
+  def t(key: String, args: Map[String, Any] = Map.empty): Signal[String] =
+    language.signal.map(lang => format(localeOf(lang), key, args))
 
-  def now(key: String, args: I18n.Args = Dict.empty): String < Sync =
-    I18n.now(key, args)
+  /** The message `key` in the current language, read once (inside an `IO` workflow). */
+  def now(key: String, args: Map[String, Any] = Map.empty): IO[String] =
+    language.get.map(lang => format(localeOf(lang), key, args))
+
+  /** The message `key` in the current language, read once (inside a view or boot code). */
+  def string(key: String, args: Map[String, Any] = Map.empty): String =
+    format(localeOf(language.now()), key, args)
+
+  /** The message `key` in `locale`. */
+  def format(locale: Locale, key: String, args: Map[String, Any] = Map.empty): String =
+    bundles.get(locale) match
+      case Some(bundle) => bundle.format(key, args.view.mapValues(_.toString).toMap)
+      case None         => s"${Fluent.MissOpen}$key${Fluent.MissClose}"
+
+  /** Every key of `locale`'s bundle (bundle completeness checks). */
+  def keys(locale: Locale): Set[String] = bundles.get(locale).fold(Set.empty)(_.messages.keySet)
 
 object AppI18n:
 
-  /** In-memory runtime over `bundles` (FTL source per locale, see [[I18nBundles.compose]]). */
-  def init[L](bundles: Dict[Locale, String], initial: L, localeOf: L => Locale): AppI18n[L] < Sync =
-    for
-      handle <- I18n.initInMemory(bundles, localeOf(initial))
-      ref    <- Signal.initRef(initial)
-    yield AppI18n(handle, ref, localeOf)
+  /** A runtime over `bundles` (FTL source per locale, see [[I18nBundles.compose]]). Lines outside the Fluent subset
+    * are reported on the console.
+    */
+  def make[L](bundles: Map[Locale, String], initial: L, localeOf: L => Locale): AppI18n[L] =
+    val parsed = bundles.map { (locale, ftl) =>
+      val (bundle, ignored) = Fluent.parse(ftl)
+      if ignored.nonEmpty then
+        System.err.println(
+          s"i18n (${locale.code}): ignored ${ignored.size} line(s) outside the Fluent subset: ${ignored.take(5).mkString("; ")}"
+        )
+      locale -> bundle
+    }
+    new AppI18n(parsed, Ref.make(initial), localeOf)
+
+  def init[L](bundles: Map[Locale, String], initial: L, localeOf: L => Locale): IO[AppI18n[L]] =
+    IO(make(bundles, initial, localeOf))
 
 /** Composition of Fluent bundles contributed by several UI libraries (each owns the keys its components use). */
 object I18nBundles:
 
   /** Concatenates the FTL sources of every locale, in argument order. A locale missing from one bundle simply gets
-    * no keys from it (Fluent then shows a missing-key marker), so callers keep each bundle complete per locale.
+    * no keys from it (a missing-key marker then shows), so callers keep each bundle complete per locale.
     */
-  def compose(bundles: Dict[Locale, String]*): Dict[Locale, String] =
-    val locales = bundles.flatMap(_.toMap.keys).distinct
-    Dict.from(locales.map(l => l -> bundles.flatMap(_.toMap.get(l)).mkString("\n")).toMap)
+  def compose(bundles: Map[Locale, String]*): Map[Locale, String] =
+    val locales = bundles.flatMap(_.keys).distinct
+    locales.map(l => l -> bundles.flatMap(_.get(l)).mkString("\n")).toMap

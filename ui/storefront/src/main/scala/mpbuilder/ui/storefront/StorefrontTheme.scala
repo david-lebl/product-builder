@@ -1,10 +1,6 @@
 package mpbuilder.ui.storefront
 
-import kyo.*
-import mpbuilder.ui.shared.KyoOps.*
-import kyo.Style.*
 import mpbuilder.ui.kit.theme.KitTheme
-import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.configurator.ConfiguratorTheme
 import mpbuilder.ui.shared.theme.SharedTheme
 
@@ -18,736 +14,145 @@ import mpbuilder.ui.shared.theme.SharedTheme
   */
 object StorefrontTheme:
 
-  import KitTheme.Palette.*
-
-  val stylesheet: Stylesheet =
-    Stylesheet
-      // Root containers
-      .rule(
-        "mp-app",
-        Style.column
-          .minHeight(100.vh)
-          .bg(canvas)
-          .color(ink)
-          .fontFamily(fontStack)
-          .fontSize(15.px)
-          .lineHeight(1.55)
-      )
-      .rule(
-        "mp-container",
-        Style.column
-          .width(100.pct)
-          .maxWidth(1240.px)
-          .margin(0.px, Length.Auto)
-          .padding(0.px, 24.px)
-      )
-      .rule(
-        "mp-main",
-        Style.padding(28.px, 24.px, 56.px, 24.px).flexGrow(1.0)
-      )
-      // Sticky Header
-      .rule(
-        "mp-header",
-        Style
-          .position(Position.sticky)
-          .top(0.px)
-          .zIndex(40)
-          .width(100.pct)
-          .bg(glassHeader)
-          .borderBottom(1.px, border)
-      )
-      .rule(
-        "mp-header-inner",
-        Style.row
-          .width(100.pct)
-          .maxWidth(1240.px)
-          .margin(0.px, Length.Auto)
-          .padding(10.px, 24.px)
-          .minHeight(64.px)
-          .align(Alignment.center)
-          .justify(Justification.spaceBetween)
-          .gap(16.px)
-      )
-      .rule(
-        "mp-desktop-nav",
-        Style.row.gap(4.px).align(Alignment.center)
-      )
-      .rule(
-        "mp-mobile-menu",
-        Style.column
-          .width(100.pct)
-          .bg(surface)
-          .borderTop(1.px, border)
-          .padding(12.px, 20.px)
-          .gap(8.px)
-          .maxHeight(80.vh)
-          .overflowY(Overflow.auto)
-      )
-      // Hero Banner
-      .rule(
-        "mp-hero",
-        Style.column
-          .width(100.pct)
-          .padding(44.px, 40.px)
-          .rounded(24.px)
-          .bgGradient(
-            GradientDirection.toBottomRight,
-            (brandDeep, 0.pct),
-            (brandStatic, 55.pct),
-            (violetStatic, 100.pct)
-          )
-          .color(Color.white)
-          .gap(16.px)
-          .overflow(Overflow.hidden)
-          .shadow(0.px, 18.px, 40.px, (-12).px, Color.rgba(79, 70, 229, 0.45))
-      )
-      .rule(
-        "mp-hero-title",
-        Style.fontSize(36.px).fontWeight(FontWeight.w800).lineHeight(1.15).letterSpacing((-0.6).px).color(Color.white)
-      )
-      .rule(
-        "mp-card-product",
-        Style.column
-          .bg(surface)
-          .border(1.px, border)
-          .rounded(18.px)
-          .padding(0.px)
-          .gap(0.px)
-          .flexGrow(1.0)
-          .flexShrink(1.0)
-          .flexBasis(300.px)
-          .maxWidth(420.px)
-          .overflow(Overflow.hidden)
-          .shadow(0.px, 1.px, 2.px, 0.px, shadowSubtle)
-          .cursor(Cursor.pointer)
-          .transition(TransitionProperty.all, 180, Easing.easeOut)
-          .hover(
-            Style.borderColor(brandBorder).translate(0.px, (-3).px).shadow(0.px, 14.px, 30.px, (-8).px, shadowMedium)
-          )
-      )
-      .rule(
-        "mp-card-grid",
-        Style.row
-          .flexWrap(FlexWrap.wrap)
-          .gap(18.px)
-          .align(Alignment.stretch)
-      )
-      .rule(
-        "mp-dock-error",
-        Style.row
-          .align(Alignment.center)
-          .gap(8.px)
-          .padding(8.px, 14.px)
-          .bg(roseSoft)
-          .color(roseInk)
-          .borderBottom(1.px, roseBorder)
-          .fontSize(12.px)
-          .fontWeight(FontWeight.w600)
-          .lineHeight(1.35)
-      )
-      // Cart line actions (edit / copy as alternative / remove)
-      .rule("mp-cart-line-actions", Style.row.flexWrap(FlexWrap.wrap).align(Alignment.center).gap(4.px))
-      .rule(
-        "mp-drawer",
-        Style.column
-          .width(460.px)
-          .maxWidth(100.pct)
-          .height(100.pct)
-          .bg(surface)
-          .borderLeft(1.px, border)
-          .shadow((-12).px, 0.px, 40.px, 0.px, shadowStrong)
-          .animation("mp-slide-in-right", 220, Easing.easeOut)
-          .overflow(Overflow.hidden)
-      )
-      .rule("mp-drawer-grabber", Style.displayNone)
-      .rule(
-        "mp-drawer-header",
-        rowBetween
-          .padding(18.px, 20.px)
-          .borderBottom(1.px, border)
-          .bg(surface)
-          .flexShrink(0.0)
-      )
-      .rule(
-        "mp-drawer-body",
-        Style.column
-          .gap(16.px)
-          .padding(18.px, 20.px)
-          .flexGrow(1.0)
-          .minHeight(0.px)
-          .overflowY(Overflow.auto)
-      )
-      .rule(
-        "mp-drawer-footer",
-        Style.column
-          .gap(10.px)
-          .padding(14.px, 20.px, 16.px, 20.px)
-          .borderTop(1.px, border)
-          .bg(surface)
-          .flexShrink(0.0)
-          .shadow(0.px, (-8).px, 24.px, (-12).px, shadowMedium)
-      )
-      .rule("mp-drawer-cta", Style.minHeight(48.px))
-      // ── Search Field with Leading Icon ─────────────────────────────────────
-      .rule(
-        "mp-search",
-        Style
-          .position(Position.relative)
-          .row
-          .align(Alignment.center)
-          .width(100.pct)
-          .minWidth(0.px)
-      )
-      .rule(
-        "mp-search-icon",
-        Style
-          .position(Position.absolute)
-          .left(12.px)
-          .top(0.px)
-          .bottom(0.px)
-          .row
-          .align(Alignment.center)
-          .color(inkMuted)
-      )
-      .rule(
-        "mp-search-input",
-        Style.padding(10.px, 12.px, 10.px, 38.px)
-      )
-      // ── Product Card Anatomy ───────────────────────────────────────────────
-      .rule(
-        "mp-product-visual",
-        Style.row
-          .position(Position.relative)
-          .align(Alignment.center)
-          .justify(Justification.spaceBetween)
-          .gap(12.px)
-          .height(104.px)
-          .padding(18.px, 20.px)
-          .overflow(Overflow.hidden)
-          .borderBottom(1.px, border)
-      )
-      .rule(
-        "mp-product-visual-img",
-        Style
-          .height(176.px)
-          .padding(0.px)
-          .bg(surfaceAlt)
-      )
-      .rule(
-        "mp-product-glyph",
-        Style.row
-          .align(Alignment.center)
-          .justify(Justification.center)
-          .width(56.px)
-          .height(56.px)
-          .rounded(16.px)
-          .bg(surface)
-          .border(1.px, border)
-          .shadow(0.px, 6.px, 16.px, (-6).px, shadowMedium)
-      )
-      .rule(
-        "mp-product-body",
-        Style.column
-          .gap(10.px)
-          .padding(16.px, 20.px, 20.px, 20.px)
-          .flexGrow(1.0)
-      )
-      .rule(
-        "mp-chip",
-        Style
-          .display(Display.inlineFlex)
-          .align(Alignment.center)
-          .gap(5.px)
-          .padding(3.px, 9.px)
-          .rounded(999.px)
-          .bg(surfaceAlt)
-          .color(inkSecondary)
-          .border(1.px, border)
-          .fontSize(12.px)
-          .fontWeight(FontWeight.w600)
-          .lineHeight(1.2)
-          .whiteSpace(WhiteSpace.noWrap)
-      )
-      // ── Product Detail (e-shop layout) ─────────────────────────────────────
-      .rule(
-        "mp-pd-breadcrumb",
-        Style.row.flexWrap(FlexWrap.wrap).align(Alignment.center).gap(8.px).fontSize(13.px)
-      )
-      .rule(
-        "mp-pd-crumb",
-        Style.row
-          .align(Alignment.center)
-          .gap(6.px)
-          .padding(4.px, 8.px)
-          .rounded(8.px)
-          .bg(Color.transparent)
-          .border(1.px, Color.transparent)
-          .color(inkSecondary)
-          .fontSize(13.px)
-          .fontWeight(FontWeight.w600)
-          .cursor(Cursor.pointer)
-          .hover(Style.bg(surfaceHover).color(ink))
-      )
-      .rule(
-        "mp-pd-top",
-        Style.row.align(Alignment.start).gap(36.px).width(100.pct)
-      )
-      .rule(
-        "mp-pd-gallery",
-        Style.column
-          .gap(12.px)
-          .flexGrow(1.0)
-          .flexShrink(1.0)
-          .flexBasis(0.px)
-          .minWidth(0.px)
-          .position(Position.sticky)
-          .top(82.px)
-      )
-      .rule(
-        "mp-pd-media",
-        Style.row
-          .position(Position.relative)
-          .align(Alignment.center)
-          .justify(Justification.center)
-          .width(100.pct)
-          .height(460.px)
-          .rounded(22.px)
-          .overflow(Overflow.hidden)
-          .bg(surfaceAlt)
-          .border(1.px, border)
-          .shadow(0.px, 18.px, 40.px, (-24).px, shadowMedium)
-      )
-      .rule(
-        "mp-pd-buy",
-        Style.column
-          .gap(22.px)
-          .flexGrow(1.0)
-          .flexShrink(1.0)
-          .flexBasis(0.px)
-          .minWidth(0.px)
-          .maxWidth(560.px)
-      )
-      .rule(
-        "mp-pd-title",
-        Style
-          .margin(0.px)
-          .fontSize(34.px)
-          .fontWeight(FontWeight.w800)
-          .letterSpacing((-0.6).px)
-          .lineHeight(1.15)
-          .color(ink)
-      )
-      .rule("mp-pd-preset-list", Style.column.gap(8.px))
-      .rule(
-        "mp-pd-preset",
-        Style.row
-          .align(Alignment.center)
-          .gap(12.px)
-          .width(100.pct)
-          .padding(12.px, 14.px)
-          .rounded(14.px)
-          .bg(surface)
-          .border(1.px, border)
-          .color(ink)
-          .textAlign(TextAlign.left)
-          .cursor(Cursor.pointer)
-          .transition(TransitionProperty.all, 140, Easing.easeOut)
-          .hover(Style.borderColor(brandBorder).bg(surfaceAlt))
-      )
-      .rule(
-        "mp-pd-preset-active",
-        Style
-          .bg(brandSoft)
-          .borderColor(brand)
-          .shadow(0.px, 0.px, 0.px, 3.px, focusRing)
-          .hover(Style.bg(brandSoft).borderColor(brand))
-      )
-      .rule(
-        "mp-pd-radio",
-        Style.row
-          .align(Alignment.center)
-          .justify(Justification.center)
-          .width(18.px)
-          .height(18.px)
-          .flexShrink(0.0)
-          .rounded(999.px)
-          .border(2.px, borderStrong)
-          .bg(surface)
-      )
-      .rule(Selector.cls("mp-pd-preset-active").descendant(Selector.cls("mp-pd-radio")), Style.borderColor(brand))
-      .rule("mp-pd-radio-dot", Style.width(8.px).height(8.px).rounded(999.px).bg(brand))
-      .rule(
-        "mp-pd-price-box",
-        Style.column
-          .gap(10.px)
-          .padding(18.px, 20.px)
-          .rounded(16.px)
-          .bg(surface)
-          .border(1.px, border)
-          .shadow(0.px, 1.px, 2.px, 0.px, shadowSubtle)
-      )
-      .rule(
-        "mp-pd-price",
-        Style.fontSize(26.px).fontWeight(FontWeight.w800).letterSpacing((-0.6).px).lineHeight(1.1).color(ink)
-      )
-      .rule("mp-pd-paths", Style.column.gap(10.px))
-      .rule(
-        "mp-pd-path",
-        Style.row
-          .align(Alignment.center)
-          .gap(14.px)
-          .width(100.pct)
-          .padding(16.px, 18.px)
-          .rounded(16.px)
-          .border(1.px, Color.transparent)
-          .color(Color.white)
-          .textAlign(TextAlign.left)
-          .textDecoration(TextDecoration.none)
-          .cursor(Cursor.pointer)
-          .transition(TransitionProperty.all, 160, Easing.easeOut)
-          .active(Style.translate(0.px, 1.px))
-      )
-      .rule(
-        "mp-pd-path-primary",
-        Style
-          .bg(brand)
-          .shadow(0.px, 10.px, 24.px, (-10).px, Color.rgba(79, 70, 229, 0.55))
-          .hover(
-            Style
-              .bg(brandHover)
-              .shadow(0.px, 14.px, 30.px, (-10).px, Color.rgba(79, 70, 229, 0.7))
-              .translate(0.px, (-1).px)
-          )
-      )
-      .rule(
-        "mp-pd-path-studio",
-        Style
-          .bgGradient(GradientDirection.toRight, (brandDeep, 0.pct), (violetStatic, 100.pct))
-          .shadow(0.px, 10.px, 24.px, (-10).px, Color.rgba(124, 58, 237, 0.55))
-          .hover(Style.shadow(0.px, 14.px, 30.px, (-10).px, Color.rgba(124, 58, 237, 0.75)).translate(0.px, (-1).px))
-      )
-      .rule(
-        "mp-pd-path-icon",
-        Style.row
-          .align(Alignment.center)
-          .justify(Justification.center)
-          .width(44.px)
-          .height(44.px)
-          .flexShrink(0.0)
-          .rounded(12.px)
-          .bg(Color.rgba(255, 255, 255, 0.18))
-      )
-      .rule("mp-pd-path-copy", Style.column.gap(3.px).flexGrow(1.0).minWidth(0.px))
-      .rule("mp-pd-path-title", Style.fontSize(16.px).fontWeight(FontWeight.w700).lineHeight(1.25))
-      .rule(
-        "mp-pd-path-desc",
-        Style.fontSize(13.px).fontWeight(FontWeight.w400).lineHeight(1.45).color(Color.rgba(255, 255, 255, 0.86))
-      )
-      .rule("mp-pd-path-arrow", Style.row.align(Alignment.center).flexShrink(0.0).opacity(0.85))
-      .rule(
-        "mp-pd-link",
-        Style
-          .bg(Color.transparent)
-          .border(0.px, BorderStyle.none, Color.transparent)
-          .padding(0.px)
-          .fontSize(13.px)
-          .fontWeight(FontWeight.w600)
-          .color(brand)
-          .cursor(Cursor.pointer)
-          .textDecoration(TextDecoration.underline)
-          .hover(Style.color(brandHover))
-      )
-      .rule("mp-pd-qty", Style.column.gap(8.px).padding(0.px, 0.px, 12.px, 0.px).borderBottom(1.px, border))
-      .rule("mp-pd-qty-row", Style.row.flexWrap(FlexWrap.wrap).align(Alignment.center).gap(6.px))
-      .rule("mp-pd-qty-input", Style.width(96.px).padding(6.px, 10.px).fontSize(13.px))
-      .rule(
-        "mp-pd-quick",
-        Style.column
-          .gap(14.px)
-          .padding(18.px)
-          .rounded(18.px)
-          .bg(surfaceAlt)
-          .border(1.px, border)
-      )
-      .rule(
-        "mp-pd-trust",
-        Style.row
-          .flexWrap(FlexWrap.wrap)
-          .gap(1.px)
-          .rounded(16.px)
-          .overflow(Overflow.hidden)
-          .bg(border)
-          .border(1.px, border)
-      )
-      .rule(
-        "mp-pd-trust-item",
-        Style.row
-          .align(Alignment.center)
-          .gap(12.px)
-          .padding(16.px, 18.px)
-          .bg(surface)
-          .flexGrow(1.0)
-          .flexBasis(220.px)
-      )
-      .rule(
-        "mp-pd-trust-icon",
-        Style.row
-          .align(Alignment.center)
-          .justify(Justification.center)
-          .width(38.px)
-          .height(38.px)
-          .flexShrink(0.0)
-          .rounded(12.px)
-          .bg(brandSoft)
-          .color(brand)
-      )
-      .rule("mp-pd-details", Style.row.align(Alignment.start).gap(24.px).width(100.pct))
-      .rule(
-        "mp-pd-details-main",
-        Style.column.gap(24.px).flexGrow(1.0).flexShrink(1.0).flexBasis(0.px).minWidth(0.px)
-      )
-      .rule("mp-pd-details-aside", Style.column.gap(24.px).width(360.px).flexShrink(0.0))
-      .rule("mp-pd-compare", Style.row.flexWrap(FlexWrap.wrap).gap(14.px).align(Alignment.stretch))
-      .rule(
-        "mp-pd-compare-card",
-        Style.column
-          .gap(12.px)
-          .padding(16.px, 18.px)
-          .rounded(16.px)
-          .bg(surface)
-          .border(1.px, border)
-          .flexGrow(1.0)
-          .flexShrink(1.0)
-          .flexBasis(240.px)
-          .minWidth(0.px)
-          .transition(TransitionProperty.all, 140, Easing.easeOut)
-          .hover(Style.borderColor(brandBorder))
-      )
-      .rule("mp-pd-compare-card-active", Style.borderColor(brand).shadow(0.px, 0.px, 0.px, 3.px, focusRing))
-      .rule(
-        "mp-pd-spec-row",
-        Style.row
-          .justify(Justification.spaceBetween)
-          .align(Alignment.start)
-          .gap(16.px)
-          .padding(10.px, 0.px)
-          .borderBottom(1.px, border)
-      )
-      .rule(
-        "mp-pd-step-num",
-        Style.row
-          .align(Alignment.center)
-          .justify(Justification.center)
-          .width(24.px)
-          .height(24.px)
-          .flexShrink(0.0)
-          .rounded(999.px)
-          .bg(brandSoft)
-          .color(brand)
-          .fontSize(12.px)
-          .fontWeight(FontWeight.w800)
-      )
-      // ── Design Studio promo band ───────────────────────────────────────────
-      .rule(
-        "mp-studio-promo",
-        Style.row
-          .align(Alignment.center)
-          .gap(32.px)
-          .width(100.pct)
-          .padding(36.px, 40.px)
-          .rounded(24.px)
-          .overflow(Overflow.hidden)
-          .color(Color.white)
-          .bgGradient(
-            GradientDirection.toBottomRight,
-            (violetStatic, 0.pct),
-            (brandStatic, 60.pct),
-            (brandDeep, 100.pct)
-          )
-          .shadow(0.px, 18.px, 40.px, (-14).px, Color.rgba(124, 58, 237, 0.45))
-      )
-      .rule("mp-studio-copy", Style.column.gap(14.px).flexGrow(1.0).flexShrink(1.0).flexBasis(0.px).minWidth(0.px))
-      .rule(
-        "mp-studio-eyebrow",
-        Style.row
-          .align(Alignment.center)
-          .alignSelf(Alignment.start)
-          .gap(6.px)
-          .padding(5.px, 12.px)
-          .rounded(999.px)
-          .bg(Color.rgba(255, 255, 255, 0.16))
-          .border(1.px, Color.rgba(255, 255, 255, 0.24))
-          .fontSize(12.px)
-          .fontWeight(FontWeight.w700)
-          .letterSpacing(0.4.px)
-      )
-      .rule(
-        "mp-studio-title",
-        Style
-          .margin(0.px)
-          .fontSize(28.px)
-          .fontWeight(FontWeight.w800)
-          .letterSpacing((-0.5).px)
-          .lineHeight(1.2)
-          .color(Color.white)
-      )
-      .rule(
-        "mp-studio-feat-icon",
-        Style.row
-          .align(Alignment.center)
-          .justify(Justification.center)
-          .width(26.px)
-          .height(26.px)
-          .flexShrink(0.0)
-          .rounded(8.px)
-          .bg(Color.rgba(255, 255, 255, 0.16))
-      )
-      .rule(
-        "mp-studio-cta",
-        Style
-          .bg(Color.white)
-          .color(brandDeep)
-          .padding(12.px, 20.px)
-          .rounded(12.px)
-          .fontWeight(FontWeight.w700)
-          .shadow(0.px, 8.px, 20.px, (-6).px, Color.rgba(15, 23, 42, 0.35))
-          .hover(Style.bg(Color.hex("#EEF2FF").getOrElse(Color.white)))
-      )
-      .rule("mp-studio-visual", Style.row.justify(Justification.center).flexShrink(0.0).width(380.px))
-      .rule(
-        "mp-studio-window",
-        Style.column
-          .width(100.pct)
-          .rounded(16.px)
-          .overflow(Overflow.hidden)
-          .bg(Color.rgba(255, 255, 255, 0.10))
-          .border(1.px, Color.rgba(255, 255, 255, 0.28))
-          .shadow(0.px, 24.px, 48.px, (-16).px, Color.rgba(15, 23, 42, 0.55))
-      )
-      .rule(
-        "mp-studio-window-bar",
-        Style.row
-          .gap(6.px)
-          .padding(10.px, 12.px)
-          .bg(Color.rgba(255, 255, 255, 0.12))
-          .borderBottom(1.px, Color.rgba(255, 255, 255, 0.18))
-      )
-      .rule("mp-studio-window-body", Style.row.align(Alignment.stretch).height(210.px))
-      .rule(
-        "mp-studio-tools",
-        Style.column
-          .gap(10.px)
-          .padding(12.px, 10.px)
-          .borderRight(1.px, Color.rgba(255, 255, 255, 0.18))
-          .color(Color.rgba(255, 255, 255, 0.9))
-      )
-      .rule(
-        "mp-studio-canvas",
-        Style.row.align(Alignment.center).justify(Justification.center).flexGrow(1.0).padding(18.px)
-      )
-      .rule(
-        "mp-studio-card",
-        Style.row
-          .gap(12.px)
-          .align(Alignment.center)
-          .width(230.px)
-          .height(132.px)
-          .padding(14.px)
-          .rounded(8.px)
-          .bg(Color.white)
-          .shadow(0.px, 14.px, 28.px, (-10).px, Color.rgba(15, 23, 42, 0.5))
-      )
-      .rule(
-        "mp-studio-card-photo",
-        Style
-          .width(80.px)
-          .height(100.px)
-          .flexShrink(0.0)
-          .rounded(6.px)
-          .bgGradient(
-            GradientDirection.toBottomRight,
-            (Color.hex("#F472B6").getOrElse(Color.white), 0.pct),
-            (Color.hex("#6366F1").getOrElse(Color.white), 100.pct)
-          )
-      )
-      .rule("mp-studio-card-lines", Style.column.gap(8.px).flexGrow(1.0))
-      // ── Section Header & Empty State ───────────────────────────────────────
-      .rule(
-        "mp-eyebrow",
-        Style
-          .fontSize(11.px)
-          .fontWeight(FontWeight.w800)
-          .letterSpacing(0.8.px)
-          .textTransform(TextTransform.uppercase)
-          .color(brand)
-      )
-      // Compact desktop (<= 1200px): header nav collapses to icon-only buttons
-      .media(Stylesheet.MediaQuery.maxWidth(1200.px))(
-        Stylesheet.rule("mp-nav-label", visuallyHidden)
-      )
-      // Tablet breakpoint (<= 960px)
-      .media(Stylesheet.MediaQuery.maxWidth(960.px))(
-        Stylesheet
-          .rule("mp-desktop-nav", Style.displayNone)
-          .rule("mp-hero-title", Style.fontSize(28.px))
-          .rule("mp-pd-top", Style.column.gap(24.px))
-          .rule("mp-pd-gallery", Style.width(100.pct).flexBasis(Length.Auto).position(Position.relative).top(0.px))
-          .rule("mp-pd-buy", Style.width(100.pct).flexBasis(Length.Auto).maxWidth(100.pct))
-          .rule("mp-pd-media", Style.height(360.px))
-          .rule("mp-pd-details", Style.column)
-          .rule("mp-pd-details-main", Style.width(100.pct).flexBasis(Length.Auto))
-          .rule("mp-pd-details-aside", Style.width(100.pct))
-          .rule("mp-studio-promo", Style.column.align(Alignment.stretch).padding(28.px, 24.px))
-          .rule("mp-studio-visual", Style.width(100.pct))
-      )
-      // Mobile breakpoint (<= 640px)
-      .media(Stylesheet.MediaQuery.maxWidth(640.px))(
-        Stylesheet
-          .rule("mp-container", Style.padding(0.px, 14.px))
-          .rule("mp-main", Style.padding(18.px, 14.px, 40.px, 14.px))
-          .rule("mp-product-visual", Style.height(88.px))
-          .rule("mp-product-visual-img", Style.height(148.px))
-          // Phones: the cart rises from the bottom edge as a sheet (continuing the configurator's price dock)
-          .rule("mp-cart-backdrop", Style.column.justify(Justification.end))
-          .rule(
-            "mp-drawer",
-            Style
-              .width(100.pct)
-              .height(Length.Auto)
-              .maxHeight(92.pct)
-              .borderLeft(1.px, Color.transparent)
-              .borderTop(1.px, border)
-              .rounded(20.px, 20.px, 0.px, 0.px)
-              .shadow(0.px, (-12).px, 40.px, 0.px, shadowStrong)
-              .animation("mp-slide-up", 240, Easing.easeOut)
-          )
-          .rule(
-            "mp-drawer-grabber",
-            Style
-              .display(Display.block)
-              .width(40.px)
-              .height(4.px)
-              .rounded(999.px)
-              .bg(borderStrong)
-              .margin(10.px, Length.Auto, 2.px, Length.Auto)
-              .flexShrink(0.0)
-          )
-          .rule("mp-drawer-header", Style.padding(10.px, 16.px, 12.px, 16.px))
-          .rule("mp-drawer-body", Style.padding(14.px, 16.px))
-          .rule("mp-drawer-footer", Style.padding(12.px, 16.px, 14.px, 16.px))
-          .rule("mp-header-inner", Style.padding(10.px, 14.px).gap(8.px))
-          .rule("mp-hero", Style.padding(28.px, 20.px).rounded(18.px))
-          .rule("mp-hero-title", Style.fontSize(24.px))
-          .rule("mp-pd-media", Style.height(260.px).rounded(16.px))
-          .rule("mp-pd-title", Style.fontSize(26.px))
-          .rule("mp-pd-price", Style.fontSize(24.px))
-          .rule("mp-pd-path", Style.padding(14.px).gap(12.px))
-          .rule("mp-pd-quick", Style.padding(14.px))
-          .rule("mp-studio-promo", Style.padding(24.px, 18.px).rounded(18.px))
-          .rule("mp-studio-title", Style.fontSize(22.px))
-          .rule("mp-studio-visual", Style.displayNone)
-          .rule("mp-card-product", Style.flexBasis(100.pct).maxWidth(100.pct))
-      )
+  /** CSS of the storefront views. */
+  val css: String =
+    """.mp-brand-home:hover { background-color: transparent; }
+      |.mp-hero-cta:hover { background-color: #EEF2FF; }
+      |.mp-hero-studio-cta:hover { background-color: rgba(255, 255, 255, 0.2); }
+      |.mp-app { flex-direction: column; min-height: 100vh; background-color: var(--mp-canvas); color: var(--mp-ink); font-family: "Inter", "InterVariable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; font-size: 15px; line-height: 1.55; }
+      |.mp-container { flex-direction: column; width: 100%; max-width: 1240px; margin: 0 auto; padding: 0 24px; }
+      |.mp-main { padding: 28px 24px 56px 24px; flex-grow: 1; }
+      |.mp-header { position: sticky; top: 0; z-index: 40; width: 100%; background-color: var(--mp-glass); border-width: 0 0 1px 0; border-color: transparent transparent var(--mp-border) transparent; }
+      |.mp-header-inner { flex-direction: row; width: 100%; max-width: 1240px; margin: 0 auto; padding: 10px 24px; min-height: 64px; align-items: center; justify-content: space-between; gap: 16px; }
+      |.mp-desktop-nav { flex-direction: row; gap: 4px; align-items: center; }
+      |.mp-mobile-menu { flex-direction: column; width: 100%; background-color: var(--mp-surface); border-width: 1px 0 0 0; border-color: var(--mp-border) transparent transparent transparent; padding: 12px 20px; gap: 8px; max-height: 80vh; overflow-y: auto; }
+      |.mp-hero { flex-direction: column; width: 100%; padding: 44px 40px; border-radius: 24px; background: linear-gradient(to bottom right, #312E81 0%, #4F46E5 55%, #7C3AED 100%); color: #ffffff; gap: 16px; overflow: hidden; box-shadow: 0 18px 40px -12px rgba(79, 70, 229, 0.45); }
+      |.mp-hero-title { font-size: 36px; font-weight: 800; line-height: 1.15; letter-spacing: -0.6px; color: #ffffff; }
+      |.mp-card-product { flex-direction: column; background-color: var(--mp-surface); border-width: 1px; border-style: solid; border-color: var(--mp-border); border-radius: 18px; padding: 0; gap: 0; flex-grow: 1; flex-shrink: 1; flex-basis: 300px; max-width: 420px; overflow: hidden; box-shadow: 0 1px 2px 0 var(--mp-shadow-sm); cursor: pointer; transition: all 180ms ease-out; }
+      |.mp-card-product:hover { border-color: var(--mp-brand-border); transform: translate(0, -3px); box-shadow: 0 14px 30px -8px var(--mp-shadow-md); }
+      |.mp-card-grid { flex-direction: row; flex-wrap: wrap; gap: 18px; align-items: stretch; }
+      |.mp-dock-error { flex-direction: row; align-items: center; gap: 8px; padding: 8px 14px; background-color: var(--mp-rose-soft); color: var(--mp-rose-ink); border-width: 0 0 1px 0; border-color: transparent transparent var(--mp-rose-border) transparent; font-size: 12px; font-weight: 600; line-height: 1.35; }
+      |.mp-cart-line-actions { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px; }
+      |.mp-drawer { flex-direction: column; width: 460px; max-width: 100%; height: 100%; background-color: var(--mp-surface); border-width: 0 0 0 1px; border-color: transparent transparent transparent var(--mp-border); box-shadow: -12px 0 40px 0 var(--mp-shadow-lg); animation: mp-slide-in-right 220ms ease-out both; overflow: hidden; }
+      |.mp-drawer-grabber { display: none; }
+      |.mp-drawer-header { flex-direction: row; justify-content: space-between; align-items: center; gap: 12px; padding: 18px 20px; border-width: 0 0 1px 0; border-color: transparent transparent var(--mp-border) transparent; background-color: var(--mp-surface); flex-shrink: 0; }
+      |.mp-drawer-body { flex-direction: column; gap: 16px; padding: 18px 20px; flex-grow: 1; min-height: 0; overflow-y: auto; }
+      |.mp-drawer-footer { flex-direction: column; gap: 10px; padding: 14px 20px 16px 20px; border-width: 1px 0 0 0; border-color: var(--mp-border) transparent transparent transparent; background-color: var(--mp-surface); flex-shrink: 0; box-shadow: 0 -8px 24px -12px var(--mp-shadow-md); }
+      |.mp-drawer-cta { min-height: 48px; }
+      |.mp-search { position: relative; flex-direction: row; align-items: center; width: 100%; min-width: 0; }
+      |.mp-search-icon { position: absolute; left: 12px; top: 0; bottom: 0; flex-direction: row; align-items: center; color: var(--mp-ink-muted); }
+      |.mp-search-input { padding: 10px 12px 10px 38px; }
+      |.mp-product-visual { flex-direction: row; position: relative; align-items: center; justify-content: space-between; gap: 12px; height: 104px; padding: 18px 20px; overflow: hidden; border-width: 0 0 1px 0; border-color: transparent transparent var(--mp-border) transparent; }
+      |.mp-product-visual-img { height: 176px; padding: 0; background-color: var(--mp-surface-alt); }
+      |.mp-product-glyph { flex-direction: row; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 16px; background-color: var(--mp-surface); border-width: 1px; border-style: solid; border-color: var(--mp-border); box-shadow: 0 6px 16px -6px var(--mp-shadow-md); }
+      |.mp-product-body { flex-direction: column; gap: 10px; padding: 16px 20px 20px 20px; flex-grow: 1; }
+      |.mp-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; background-color: var(--mp-surface-alt); color: var(--mp-ink-secondary); border-width: 1px; border-style: solid; border-color: var(--mp-border); font-size: 12px; font-weight: 600; line-height: 1.2; white-space: nowrap; }
+      |.mp-pd-breadcrumb { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
+      |.mp-pd-crumb { flex-direction: row; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 8px; background-color: transparent; border-width: 1px; border-style: solid; border-color: transparent; color: var(--mp-ink-secondary); font-size: 13px; font-weight: 600; cursor: pointer; }
+      |.mp-pd-crumb:hover { background-color: var(--mp-surface-hover); color: var(--mp-ink); }
+      |.mp-pd-top { flex-direction: row; align-items: flex-start; gap: 36px; width: 100%; }
+      |.mp-pd-gallery { flex-direction: column; gap: 12px; flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; position: sticky; top: 82px; }
+      |.mp-pd-media { flex-direction: row; position: relative; align-items: center; justify-content: center; width: 100%; height: 460px; border-radius: 22px; overflow: hidden; background-color: var(--mp-surface-alt); border-width: 1px; border-style: solid; border-color: var(--mp-border); box-shadow: 0 18px 40px -24px var(--mp-shadow-md); }
+      |.mp-pd-buy { flex-direction: column; gap: 22px; flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; max-width: 560px; }
+      |.mp-pd-title { margin: 0; font-size: 34px; font-weight: 800; letter-spacing: -0.6px; line-height: 1.15; color: var(--mp-ink); }
+      |.mp-pd-preset-list { flex-direction: column; gap: 8px; }
+      |.mp-pd-preset { flex-direction: row; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border-radius: 14px; background-color: var(--mp-surface); border-width: 1px; border-style: solid; border-color: var(--mp-border); color: var(--mp-ink); text-align: left; cursor: pointer; transition: all 140ms ease-out; }
+      |.mp-pd-preset:hover { border-color: var(--mp-brand-border); background-color: var(--mp-surface-alt); }
+      |.mp-pd-preset-active { background-color: var(--mp-brand-soft); border-color: var(--mp-brand); box-shadow: 0 0 0 3px var(--mp-focus-ring); }
+      |.mp-pd-preset-active:hover { background-color: var(--mp-brand-soft); border-color: var(--mp-brand); }
+      |.mp-pd-radio { flex-direction: row; align-items: center; justify-content: center; width: 18px; height: 18px; flex-shrink: 0; border-radius: 999px; border-width: 2px; border-style: solid; border-color: var(--mp-border-strong); background-color: var(--mp-surface); }
+      |.mp-pd-preset-active .mp-pd-radio { border-color: var(--mp-brand); }
+      |.mp-pd-radio-dot { width: 8px; height: 8px; border-radius: 999px; background-color: var(--mp-brand); }
+      |.mp-pd-price-box { flex-direction: column; gap: 10px; padding: 18px 20px; border-radius: 16px; background-color: var(--mp-surface); border-width: 1px; border-style: solid; border-color: var(--mp-border); box-shadow: 0 1px 2px 0 var(--mp-shadow-sm); }
+      |.mp-pd-price { font-size: 26px; font-weight: 800; letter-spacing: -0.6px; line-height: 1.1; color: var(--mp-ink); }
+      |.mp-pd-paths { flex-direction: column; gap: 10px; }
+      |.mp-pd-path { flex-direction: row; align-items: center; gap: 14px; width: 100%; padding: 16px 18px; border-radius: 16px; border-width: 1px; border-style: solid; border-color: transparent; color: #ffffff; text-align: left; text-decoration: none; cursor: pointer; transition: all 160ms ease-out; }
+      |.mp-pd-path:active { transform: translate(0, 1px); }
+      |.mp-pd-path-primary { background-color: var(--mp-brand); box-shadow: 0 10px 24px -10px rgba(79, 70, 229, 0.55); }
+      |.mp-pd-path-primary:hover { background-color: var(--mp-brand-hover); box-shadow: 0 14px 30px -10px rgba(79, 70, 229, 0.7); transform: translate(0, -1px); }
+      |.mp-pd-path-studio { background: linear-gradient(to right, #312E81 0%, #7C3AED 100%); box-shadow: 0 10px 24px -10px rgba(124, 58, 237, 0.55); }
+      |.mp-pd-path-studio:hover { box-shadow: 0 14px 30px -10px rgba(124, 58, 237, 0.75); transform: translate(0, -1px); }
+      |.mp-pd-path-icon { flex-direction: row; align-items: center; justify-content: center; width: 44px; height: 44px; flex-shrink: 0; border-radius: 12px; background-color: rgba(255, 255, 255, 0.18); }
+      |.mp-pd-path-copy { flex-direction: column; gap: 3px; flex-grow: 1; min-width: 0; }
+      |.mp-pd-path-title { font-size: 16px; font-weight: 700; line-height: 1.25; }
+      |.mp-pd-path-desc { font-size: 13px; font-weight: 400; line-height: 1.45; color: rgba(255, 255, 255, 0.86); }
+      |.mp-pd-path-arrow { flex-direction: row; align-items: center; flex-shrink: 0; opacity: 0.85; }
+      |.mp-pd-link { background-color: transparent; border-width: 0; border-style: none; border-color: transparent; padding: 0; font-size: 13px; font-weight: 600; color: var(--mp-brand); cursor: pointer; text-decoration: underline; }
+      |.mp-pd-link:hover { color: var(--mp-brand-hover); }
+      |.mp-pd-qty { flex-direction: column; gap: 8px; padding: 0 0 12px 0; border-width: 0 0 1px 0; border-color: transparent transparent var(--mp-border) transparent; }
+      |.mp-pd-qty-row { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; }
+      |.mp-pd-qty-input { width: 96px; padding: 6px 10px; font-size: 13px; }
+      |.mp-pd-quick { flex-direction: column; gap: 14px; padding: 18px; border-radius: 18px; background-color: var(--mp-surface-alt); border-width: 1px; border-style: solid; border-color: var(--mp-border); }
+      |.mp-pd-trust { flex-direction: row; flex-wrap: wrap; gap: 1px; border-radius: 16px; overflow: hidden; background-color: var(--mp-border); border-width: 1px; border-style: solid; border-color: var(--mp-border); }
+      |.mp-pd-trust-item { flex-direction: row; align-items: center; gap: 12px; padding: 16px 18px; background-color: var(--mp-surface); flex-grow: 1; flex-basis: 220px; }
+      |.mp-pd-trust-icon { flex-direction: row; align-items: center; justify-content: center; width: 38px; height: 38px; flex-shrink: 0; border-radius: 12px; background-color: var(--mp-brand-soft); color: var(--mp-brand); }
+      |.mp-pd-details { flex-direction: row; align-items: flex-start; gap: 24px; width: 100%; }
+      |.mp-pd-details-main { flex-direction: column; gap: 24px; flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; }
+      |.mp-pd-details-aside { flex-direction: column; gap: 24px; width: 360px; flex-shrink: 0; }
+      |.mp-pd-compare { flex-direction: row; flex-wrap: wrap; gap: 14px; align-items: stretch; }
+      |.mp-pd-compare-card { flex-direction: column; gap: 12px; padding: 16px 18px; border-radius: 16px; background-color: var(--mp-surface); border-width: 1px; border-style: solid; border-color: var(--mp-border); flex-grow: 1; flex-shrink: 1; flex-basis: 240px; min-width: 0; transition: all 140ms ease-out; }
+      |.mp-pd-compare-card:hover { border-color: var(--mp-brand-border); }
+      |.mp-pd-compare-card-active { border-color: var(--mp-brand); box-shadow: 0 0 0 3px var(--mp-focus-ring); }
+      |.mp-pd-spec-row { flex-direction: row; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 10px 0; border-width: 0 0 1px 0; border-color: transparent transparent var(--mp-border) transparent; }
+      |.mp-pd-step-num { flex-direction: row; align-items: center; justify-content: center; width: 24px; height: 24px; flex-shrink: 0; border-radius: 999px; background-color: var(--mp-brand-soft); color: var(--mp-brand); font-size: 12px; font-weight: 800; }
+      |.mp-studio-promo { flex-direction: row; align-items: center; gap: 32px; width: 100%; padding: 36px 40px; border-radius: 24px; overflow: hidden; color: #ffffff; background: linear-gradient(to bottom right, #7C3AED 0%, #4F46E5 60%, #312E81 100%); box-shadow: 0 18px 40px -14px rgba(124, 58, 237, 0.45); }
+      |.mp-studio-copy { flex-direction: column; gap: 14px; flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; }
+      |.mp-studio-eyebrow { flex-direction: row; align-items: center; align-self: flex-start; gap: 6px; padding: 5px 12px; border-radius: 999px; background-color: rgba(255, 255, 255, 0.16); border-width: 1px; border-style: solid; border-color: rgba(255, 255, 255, 0.24) rgba(255, 255, 255, 0.24) rgba(255, 255, 255, 0.24) rgba(255, 255, 255, 0.24); font-size: 12px; font-weight: 700; letter-spacing: 0.4px; }
+      |.mp-studio-title { margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -0.5px; line-height: 1.2; color: #ffffff; }
+      |.mp-studio-feat-icon { flex-direction: row; align-items: center; justify-content: center; width: 26px; height: 26px; flex-shrink: 0; border-radius: 8px; background-color: rgba(255, 255, 255, 0.16); }
+      |.mp-studio-cta { background-color: #ffffff; color: #312E81; padding: 12px 20px; border-radius: 12px; font-weight: 700; box-shadow: 0 8px 20px -6px rgba(15, 23, 42, 0.35); }
+      |.mp-studio-cta:hover { background-color: #EEF2FF; }
+      |.mp-studio-visual { flex-direction: row; justify-content: center; flex-shrink: 0; width: 380px; }
+      |.mp-studio-window { flex-direction: column; width: 100%; border-radius: 16px; overflow: hidden; background-color: rgba(255, 255, 255, 0.1); border-width: 1px; border-style: solid; border-color: rgba(255, 255, 255, 0.28) rgba(255, 255, 255, 0.28) rgba(255, 255, 255, 0.28) rgba(255, 255, 255, 0.28); box-shadow: 0 24px 48px -16px rgba(15, 23, 42, 0.55); }
+      |.mp-studio-window-bar { flex-direction: row; gap: 6px; padding: 10px 12px; background-color: rgba(255, 255, 255, 0.12); border-width: 0 0 1px 0; border-color: transparent transparent rgba(255, 255, 255, 0.18) transparent; }
+      |.mp-studio-window-body { flex-direction: row; align-items: stretch; height: 210px; }
+      |.mp-studio-tools { flex-direction: column; gap: 10px; padding: 12px 10px; border-width: 0 1px 0 0; border-color: transparent rgba(255, 255, 255, 0.18) transparent transparent; color: rgba(255, 255, 255, 0.9); }
+      |.mp-studio-canvas { flex-direction: row; align-items: center; justify-content: center; flex-grow: 1; padding: 18px; }
+      |.mp-studio-card { flex-direction: row; gap: 12px; align-items: center; width: 230px; height: 132px; padding: 14px; border-radius: 8px; background-color: #ffffff; box-shadow: 0 14px 28px -10px rgba(15, 23, 42, 0.5); }
+      |.mp-studio-card-photo { width: 80px; height: 100px; flex-shrink: 0; border-radius: 6px; background: linear-gradient(to bottom right, #F472B6 0%, #6366F1 100%); }
+      |.mp-studio-card-lines { flex-direction: column; gap: 8px; flex-grow: 1; }
+      |.mp-eyebrow { font-size: 11px; font-weight: 800; letter-spacing: 0.8px; text-transform: uppercase; color: var(--mp-brand); }
+      |@media (max-width: 1200px) {
+      |  .mp-nav-label { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; white-space: nowrap; border-width: 0; border-style: none; border-color: transparent; opacity: 0; }
+      |}
+      |@media (max-width: 960px) {
+      |  .mp-desktop-nav { display: none; }
+      |  .mp-hero-title { font-size: 28px; }
+      |  .mp-pd-top { flex-direction: column; gap: 24px; }
+      |  .mp-pd-gallery { width: 100%; flex-basis: auto; position: relative; top: 0; }
+      |  .mp-pd-buy { width: 100%; flex-basis: auto; max-width: 100%; }
+      |  .mp-pd-media { height: 360px; }
+      |  .mp-pd-details { flex-direction: column; }
+      |  .mp-pd-details-main { width: 100%; flex-basis: auto; }
+      |  .mp-pd-details-aside { width: 100%; }
+      |  .mp-studio-promo { flex-direction: column; align-items: stretch; padding: 28px 24px; }
+      |  .mp-studio-visual { width: 100%; }
+      |}
+      |@media (max-width: 640px) {
+      |  .mp-container { padding: 0 14px; }
+      |  .mp-main { padding: 18px 14px 40px 14px; }
+      |  .mp-product-visual { height: 88px; }
+      |  .mp-product-visual-img { height: 148px; }
+      |  .mp-cart-backdrop { flex-direction: column; justify-content: flex-end; }
+      |  .mp-drawer { width: 100%; height: auto; max-height: 92%; border-width: 1px 0 0 1px; border-color: var(--mp-border) transparent transparent transparent; border-radius: 20px 20px 0 0; box-shadow: 0 -12px 40px 0 var(--mp-shadow-lg); animation: mp-slide-up 240ms ease-out both; }
+      |  .mp-drawer-grabber { display: block; width: 40px; height: 4px; border-radius: 999px; background-color: var(--mp-border-strong); margin: 10px auto 2px auto; flex-shrink: 0; }
+      |  .mp-drawer-header { padding: 10px 16px 12px 16px; }
+      |  .mp-drawer-body { padding: 14px 16px; }
+      |  .mp-drawer-footer { padding: 12px 16px 14px 16px; }
+      |  .mp-header-inner { padding: 10px 14px; gap: 8px; }
+      |  .mp-hero { padding: 28px 20px; border-radius: 18px; }
+      |  .mp-hero-title { font-size: 24px; }
+      |  .mp-pd-media { height: 260px; border-radius: 16px; }
+      |  .mp-pd-title { font-size: 26px; }
+      |  .mp-pd-price { font-size: 24px; }
+      |  .mp-pd-path { padding: 14px; gap: 12px; }
+      |  .mp-pd-quick { padding: 14px; }
+      |  .mp-studio-promo { padding: 24px 18px; border-radius: 18px; }
+      |  .mp-studio-title { font-size: 22px; }
+      |  .mp-studio-visual { display: none; }
+      |  .mp-card-product { flex-basis: 100%; max-width: 100%; }
+      |}
+      |""".stripMargin
 
   /** Document-level CSS of these components (see `KitTheme.documentCss`). */
   val documentCss: String =
@@ -772,8 +177,8 @@ object StorefrontTheme:
       |""".stripMargin
 
   /** Everything the storefront page renders: `<body>` reset, kit, shared widgets, configurator and storefront. */
-  val pageStylesheet: Stylesheet =
-    KitTheme.bodyStylesheet ++ KitTheme.stylesheet ++ SharedTheme.stylesheet ++ ConfiguratorTheme.stylesheet ++ stylesheet
+  val pageCss: String =
+    KitTheme.bodyCss + KitTheme.css + SharedTheme.css + ConfiguratorTheme.css + css
 
   /** Document-level CSS of the storefront page (kit + shared + configurator + storefront). */
   val pageDocumentCss: String =

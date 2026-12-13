@@ -7,7 +7,7 @@ import cats.effect.*
 import cats.syntax.all.*
 import scala.concurrent.duration.*
 
-/** Mutable in-memory `CatalogRepository` backed by Kyo `AtomicRef` (supports live admin edits). */
+/** Mutable in-memory `CatalogRepository` backed by a cats-effect `Ref` (supports live admin edits). */
 final class InMemoryCatalogRepository(
     catalogRef: Ref[IO, ProductCatalog],
     rulesetRef: Ref[IO, CompatibilityRuleset]
