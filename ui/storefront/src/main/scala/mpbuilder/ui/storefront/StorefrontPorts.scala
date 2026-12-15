@@ -4,6 +4,7 @@ import kyo.*
 import mpbuilder.identity.{OtpChallengeId, OtpCode}
 import mpbuilder.storefront.StorefrontFacade
 import mpbuilder.ui.shared.files.{BlobLinks, UploadTransport}
+import mpbuilder.ui.storefront.assistant.AssistantPort
 
 /** What a storefront page runs against. The `apps/web` entrypoint builds it — over HTTP (production) or over the
   * in-memory showcase runtime (static demo) — and hands it to `StorefrontBoot`.
@@ -20,6 +21,9 @@ import mpbuilder.ui.shared.files.{BlobLinks, UploadTransport}
   *   in-flight request count, shown as a top progress bar (HTTP)
   * @param demoOtpCode
   *   static demo only: the one-time code the in-memory backend "sent", so passwordless sign-in works without an inbox
+  * @param assistant
+  *   the assistant chat on the catalog and builder pages; `None` (production, until Phase 2) shows no chat. The static
+  *   demo passes the in-browser `ScriptedAssistant`.
   */
 final case class StorefrontPorts(
     facade: StorefrontFacade,
@@ -27,5 +31,6 @@ final case class StorefrontPorts(
     blobLinks: BlobLinks,
     apiBaseUrl: Option[String] = None,
     networkActivity: Option[Signal[Int]] = None,
-    demoOtpCode: OtpChallengeId => Option[OtpCode] < Async = _ => None
+    demoOtpCode: OtpChallengeId => Option[OtpCode] < Async = _ => None,
+    assistant: Option[AssistantPort] = None
 )

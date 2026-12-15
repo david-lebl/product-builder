@@ -52,7 +52,8 @@ object StorefrontBoot:
       savedSession = savedSession,
       onSessionPersist = persistSession,
       theme = Some(themeCtl),
-      demoOtpCode = ports.demoOtpCode
+      demoOtpCode = ports.demoOtpCode,
+      assistantPort = ports.assistant
     )(ports.uploads, ports.blobLinks)
 
   /** Follows a `hashchange` to a storefront route (back/forward, typed URL); other hashes are ignored. */
