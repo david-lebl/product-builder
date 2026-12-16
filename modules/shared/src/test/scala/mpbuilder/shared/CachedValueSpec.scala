@@ -74,7 +74,7 @@ class CachedValueSpec extends Test[Any]:
         _     <- started.await // the first load is in flight
         _     <- cache.invalidate
         v2    <- cache.get
-        _     <- gate.release // now let the overtaken load fail
+        _     <- gate.release  // now let the overtaken load fail
         r1    <- f1.get
         again <- cache.get
       yield
