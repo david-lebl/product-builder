@@ -2140,7 +2140,7 @@ class StorefrontUiSpec extends Test[Any]:
               assert(q.pricing.effectiveQuote.grossTotal == proposal.quote.pricing.effectiveQuote.grossTotal)
             case other => throw new AssertionError(s"configurator quote: $other")
           assert(confirm.isEmpty, "an unedited draft is replaced without asking")
-          assert(!open, "the drawer closes so the shopper sees the configurator")
+          assert(!open, "the chat window closes so the shopper sees the configurator")
           assert(!edited)
           assert(builder.contains("mp-assistant-launcher"))
         end for

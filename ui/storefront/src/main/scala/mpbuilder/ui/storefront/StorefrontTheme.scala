@@ -187,7 +187,7 @@ object StorefrontTheme:
           .shadow(0.px, (-8).px, 24.px, (-12).px, shadowMedium)
       )
       .rule("mp-drawer-cta", Style.minHeight(48.px))
-      // ── Assistant chat (launcher, drawer, messages, proposal card) ────────
+      // ── Assistant chat (launcher bubble, chat window, messages, proposal card) ──
       .rule(
         "mp-assistant-launcher",
         Style.row
@@ -208,7 +208,37 @@ object StorefrontTheme:
           .shadow(0.px, 12.px, 28.px, (-8).px, shadowStrong)
           .hover(Style.bg(brandHover))
       )
-      .rule("mp-assistant-drawer", Style.width(440.px))
+      .rule(
+        "mp-assistant-launcher-open",
+        Style.justify(Justification.center).width(56.px).height(56.px).padding(0.px)
+      )
+      // The chat window floats above the launcher; the page behind it stays usable.
+      .rule(
+        "mp-assistant-window",
+        Style.column
+          .position(Position.fixed)
+          .right(24.px)
+          .bottom(92.px)
+          .zIndex(61)
+          .width(380.px)
+          .height(600.px)
+          .maxHeight(78.vh)
+          .bg(surface)
+          .border(1.px, border)
+          .rounded(18.px)
+          .shadow(0.px, 24.px, 60.px, (-12).px, shadowStrong)
+          .overflow(Overflow.hidden)
+          .animation("mp-rise-in", 180, Easing.easeOut)
+      )
+      .rule(
+        "mp-assistant-header",
+        rowBetween
+          .gap(10.px)
+          .padding(12.px, 12.px, 12.px, 16.px)
+          .borderBottom(1.px, border)
+          .flexShrink(0.0)
+      )
+      .rule("mp-assistant-title", Style.margin(0.px).fontSize(15.px).fontWeight(FontWeight.w800).color(ink))
       .rule(
         "mp-assistant-avatar",
         Style.row
@@ -233,7 +263,7 @@ object StorefrontTheme:
       .rule(
         "mp-assistant-disclosure",
         Style
-          .padding(8.px, 20.px)
+          .padding(6.px, 16.px)
           .fontSize(12.px)
           .lineHeight(1.45)
           .color(inkMuted)
@@ -243,7 +273,13 @@ object StorefrontTheme:
       )
       .rule(
         "mp-assistant-gate",
-        Style.column.align(Alignment.center).justify(Justification.center).textAlign(TextAlign.center).gap(12.px)
+        Style.column
+          .flexGrow(1.0)
+          .align(Alignment.center)
+          .justify(Justification.center)
+          .textAlign(TextAlign.center)
+          .gap(12.px)
+          .padding(20.px)
       )
       .rule(
         "mp-assistant-gate-icon",
@@ -257,7 +293,14 @@ object StorefrontTheme:
           .color(brand)
       )
       // Newest message at the bottom, kept in view as the thread grows (no scripted scrolling).
-      .rule("mp-assistant-body", Style.columnReverse)
+      .rule(
+        "mp-assistant-body",
+        Style.columnReverse.flexGrow(1.0).minHeight(0.px).overflowY(Overflow.auto).padding(14.px, 14.px)
+      )
+      .rule(
+        "mp-assistant-footer",
+        Style.column.padding(10.px, 12.px).borderTop(1.px, border).bg(surface).flexShrink(0.0)
+      )
       .rule("mp-assistant-thread", Style.column.gap(10.px))
       .rule(
         "mp-assistant-msg",
@@ -842,6 +885,7 @@ object StorefrontTheme:
           .rule("mp-studio-visual", Style.width(100.pct))
           // Above the configurator's sticky price dock
           .rule("mp-assistant-launcher", Style.bottom(128.px).right(16.px))
+          .rule("mp-assistant-window", Style.bottom(196.px).right(16.px).maxHeight(62.vh))
       )
       // Mobile breakpoint (<= 640px)
       .media(Stylesheet.MediaQuery.maxWidth(640.px))(
@@ -890,10 +934,21 @@ object StorefrontTheme:
           .rule("mp-studio-title", Style.fontSize(22.px))
           .rule("mp-studio-visual", Style.displayNone)
           .rule("mp-card-product", Style.flexBasis(100.pct).maxWidth(100.pct))
-          // Phones: the assistant is a full-screen sheet and its launcher a round button
+          // Phones: the chat window becomes a full-screen sheet (over its launcher), the launcher a round button
           .rule(
-            "mp-assistant-drawer",
-            Style.width(100.pct).height(100.pct).maxHeight(100.pct).rounded(0.px).borderTop(0.px, Color.transparent)
+            "mp-assistant-window",
+            Style
+              .top(0.px)
+              .right(0.px)
+              .bottom(0.px)
+              .left(0.px)
+              .width(100.pct)
+              .maxWidth(100.pct)
+              .height(100.pct)
+              .maxHeight(100.pct)
+              .rounded(0.px)
+              .border(0.px, Color.transparent)
+              .animation("mp-slide-up", 240, Easing.easeOut)
           )
           .rule("mp-assistant-launcher", Style.padding(14.px))
           .rule("mp-assistant-launcher-label", visuallyHidden)
@@ -919,6 +974,7 @@ object StorefrontTheme:
       |.mp-studio-card{outline:1px dashed rgba(236,72,153,.7);outline-offset:6px}
       |.mp-studio-card-lines span{display:block;height:8px;border-radius:4px;background:#E2E8F0}.mp-studio-card-lines span:first-child{height:12px;width:85%;background:#312E81}.mp-studio-card-lines span:nth-child(2){width:65%}.mp-studio-card-lines span:nth-child(3){width:45%;background:#C4B5FD}
       |.mp-drawer-footer{padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+      |@media (max-width:640px){.mp-assistant-footer{padding-bottom:calc(10px + env(safe-area-inset-bottom))}}
       |.mp-assistant-proposal-specs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px;font-size:13px;line-height:1.4;color:var(--mp-ink-secondary)}
       |.mp-assistant-typing span{width:7px;height:7px;border-radius:50%;background:var(--mp-ink-muted);animation:mp-assistant-dot 1.2s ease-in-out infinite}
       |.mp-assistant-typing span:nth-child(2){animation-delay:.15s}.mp-assistant-typing span:nth-child(3){animation-delay:.3s}

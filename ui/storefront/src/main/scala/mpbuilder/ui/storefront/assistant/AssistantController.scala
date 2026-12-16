@@ -25,7 +25,7 @@ final class AssistantController private (
     i18n: AppI18n[Language],
     route: Signal[AppRoute],
     configurator: ConfiguratorController,
-    /** Whether the chat drawer is open. */
+    /** Whether the chat window is open. */
     val open: SignalRef[Boolean],
     val transcript: SignalRef[List[AssistantMessage]],
     val status: SignalRef[AssistantStatus],

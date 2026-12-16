@@ -13,9 +13,10 @@ import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.storefront.{AppRoute, StorefrontState}
 
-/** The assistant chat: a floating launcher and a drawer (a full-screen sheet on phones) on the catalog and builder
-  * pages. Guests get a sign-in prompt instead of the chat. A proposal card's "Apply to configurator" fills the builder;
-  * adding to the basket stays the configurator's own button.
+/** The assistant chat: a floating launcher bubble that opens a chat window above it (a full-screen sheet on phones) on
+  * the catalog and builder pages. The window is not modal: the page behind it stays usable. Guests get a sign-in prompt
+  * instead of the chat. A proposal card's "Apply to configurator" fills the builder; adding to the basket stays the
+  * configurator's own button.
   */
 object AssistantPanel:
 
@@ -28,52 +29,58 @@ object AssistantPanel:
     UI.fragment(
       state.route.map(showsOn).combineLatest(chat.open).render { case (shown, open) =>
         if !shown then UI.empty
-        else if open then drawer(state, chat)
-        else launcher(state, chat)
+        else UI.fragment(if open then window(state, chat) else UI.empty, launcher(state, chat, open))
       },
       chat.confirm.render
     )
 
-  private def launcher(state: StorefrontState, chat: AssistantController): UI =
-    button
-      .cssClass("mp-assistant-launcher")
-      .aria("haspopup", "dialog")
-      .onClick(chat.toggle)(
-        Icons(Icon.Sparkles, 20),
-        span(state.i18n.t("assistant-launcher")).cssClass("mp-assistant-launcher-label")
-      )
+  /** The bubble: labelled while the chat is closed, a round close button while it is open. */
+  private def launcher(state: StorefrontState, chat: AssistantController, open: Boolean): UI =
+    if open then
+      state.i18n.t("assistant-close").render { label =>
+        button
+          .cssClass("mp-assistant-launcher mp-assistant-launcher-open")
+          .aria("expanded", "true")
+          .aria("label", label)
+          .onClick(chat.close)(Icons(Icon.ChevronDown, 22))
+      }
+    else
+      button
+        .cssClass("mp-assistant-launcher")
+        .aria("haspopup", "dialog")
+        .aria("expanded", "false")
+        .onClick(chat.toggle)(
+          Icons(Icon.Sparkles, 20),
+          span(state.i18n.t("assistant-launcher")).cssClass("mp-assistant-launcher-label")
+        )
 
-  private def drawer(state: StorefrontState, chat: AssistantController): UI =
+  private def window(state: StorefrontState, chat: AssistantController): UI =
     div
-      .cssClass("mp-backdrop mp-assistant-backdrop")
-      .onClickSelf(chat.close)(
-        div
-          .cssClass("mp-drawer mp-assistant-drawer")
-          .role("dialog")
-          .aria("modal", "true")(
-            div.cssClass("mp-drawer-grabber").aria("hidden", "true"),
-            div.cssClass("mp-drawer-header")(
-              div.style(rowSm.minWidth(0.px))(
-                span.cssClass("mp-assistant-avatar")(Icons(Icon.Sparkles, 18)),
-                div.style(stackXs.minWidth(0.px))(
-                  h2(state.i18n.t("assistant-title")).style(sectionTitle.margin(0.px)),
-                  span(state.i18n.t("assistant-badge")).cssClass("mp-assistant-badge")
-                )
-              ),
-              button
-                .cssClass("mp-icon-btn mp-icon-btn-sm mp-assistant-close")
-                .aria("label", "Close")
-                .onClick(chat.close)(Icons(Icon.Close, 17))
-            ),
-            div.cssClass("mp-assistant-disclosure")(state.i18n.t("assistant-disclosure")),
-            state.authSession.map(_.isDefined).render { signedIn =>
-              if signedIn then conversation(state, chat) else signInGate(state)
-            }
-          )
+      .cssClass("mp-assistant-window")
+      .role("dialog")(
+        div.cssClass("mp-assistant-header")(
+          div.style(rowSm.minWidth(0.px))(
+            span.cssClass("mp-assistant-avatar")(Icons(Icon.Sparkles, 18)),
+            div.style(stackXs.minWidth(0.px))(
+              h2(state.i18n.t("assistant-title")).cssClass("mp-assistant-title"),
+              span(state.i18n.t("assistant-badge")).cssClass("mp-assistant-badge")
+            )
+          ),
+          state.i18n.t("assistant-close").render { label =>
+            button
+              .cssClass("mp-icon-btn mp-icon-btn-sm mp-assistant-close")
+              .aria("label", label)
+              .onClick(chat.close)(Icons(Icon.Close, 17))
+          }
+        ),
+        div.cssClass("mp-assistant-disclosure")(state.i18n.t("assistant-disclosure")),
+        state.authSession.map(_.isDefined).render { signedIn =>
+          if signedIn then conversation(state, chat) else signInGate(state)
+        }
       )
 
   private def signInGate(state: StorefrontState): UI =
-    div.cssClass("mp-drawer-body mp-assistant-gate")(
+    div.cssClass("mp-assistant-gate")(
       span.cssClass("mp-assistant-gate-icon")(Icons(Icon.Lock, 22)),
       h3(state.i18n.t("assistant-gate-title")).style(Style.margin(0.px).fontSize(17.px).color(ink)),
       p(state.i18n.t("assistant-gate-text")).style(mutedText.margin(0.px)),
@@ -85,12 +92,12 @@ object AssistantPanel:
   private def conversation(state: StorefrontState, chat: AssistantController): UI =
     UI.fragment(
       // `column-reverse` keeps the newest message in view as the thread grows.
-      div.cssClass("mp-drawer-body mp-assistant-body")(
+      div.cssClass("mp-assistant-body")(
         chat.transcript.combineLatest(chat.status).combineLatest(state.i18n.language).render {
           case ((messages, status), lang) => thread(state, chat, messages, status, lang)
         }
       ),
-      div.cssClass("mp-drawer-footer")(
+      div.cssClass("mp-assistant-footer")(
         // Enter submits the form natively: no per-keystroke handler competing with the input's two-way binding, and
         // the input is not re-rendered while a reply is on its way (only the send button follows the status).
         state.i18n.t("assistant-input-placeholder").render { placeholder =>

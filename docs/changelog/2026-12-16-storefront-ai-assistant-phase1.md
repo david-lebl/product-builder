@@ -19,7 +19,7 @@ cleared on sign-out. The production storefront bundle passes no assistant and sh
   - `AssistantModels` (`AssistantPort`, `AssistantRequest`, `AssistantMessage`, `AssistantText`, `QuickReply`, `AssistantProposal`)
   - `ScriptedAssistant`, a slot-filling, EN/CS keyword state machine over `StorefrontFacade.configureAndQuote`
   - `AssistantController`, with signals and a `Loaders.latest` reply load
-  - `AssistantPanel`, with the launcher, drawer, sign-in gate, chips and proposal card
+  - `AssistantPanel`, with the launcher bubble, the floating chat window (a full-screen sheet on phones), sign-in gate, chips and proposal card
 - `ui/storefront`:
   - `StorefrontPorts.assistant: Option[AssistantPort] = None`
   - `StorefrontState.assistant`, `applyAssistantProposal`, and clearing the chat on `signOut`

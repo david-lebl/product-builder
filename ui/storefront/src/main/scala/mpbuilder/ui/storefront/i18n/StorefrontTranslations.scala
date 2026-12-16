@@ -322,6 +322,7 @@ object StorefrontTranslations:
       |# Assistant (scripted demo in Phase 1)
       |assistant-launcher = Ask the assistant
       |assistant-title = Print assistant
+      |assistant-close = Close chat
       |assistant-badge = AI assistant · demo
       |assistant-disclosure = Answers can be imperfect. Prices and availability always come from our catalog and price list.
       |assistant-gate-title = Sign in to chat with the assistant
@@ -683,6 +684,7 @@ object StorefrontTranslations:
       |# Asistent (ve fázi 1 skriptované demo)
       |assistant-launcher = Zeptat se asistenta
       |assistant-title = Tiskový asistent
+      |assistant-close = Zavřít chat
       |assistant-badge = AI asistent · demo
       |assistant-disclosure = Odpovědi nemusí být dokonalé. Ceny a dostupnost vždy pocházejí z našeho katalogu a ceníku.
       |assistant-gate-title = Pro chat s asistentem se přihlaste
