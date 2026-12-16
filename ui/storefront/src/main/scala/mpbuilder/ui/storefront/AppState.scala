@@ -8,13 +8,14 @@ import mpbuilder.identity.*
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
-import mpbuilder.ui.kit.components.ToastState
+import mpbuilder.ui.kit.components.{ConfirmDialog, ToastState}
 import mpbuilder.ui.shared.components.{ArtworkComponents, PriceMatrixStatus, ProductionNoteEditor}
 import mpbuilder.ui.shared.files.*
 import mpbuilder.ui.kit.components.SignalOps.*
 import mpbuilder.ui.configurator.*
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.task.Loaders
+import mpbuilder.ui.storefront.assistant.{AssistantSetup, AssistantController, AssistantProposal}
 
 enum AppRoute:
   case Catalog
@@ -127,7 +128,9 @@ final class StorefrontState(
     /** The configurator's artwork uploads (one component at a time). */
     val draftUploads: FileUploads[ComponentKey, DraftArtworkSlot],
     /** The order history's artwork uploads (one slot at a time). */
-    val orderUploads: FileUploads[OrderArtworkSlot, OrderArtworkSlot]
+    val orderUploads: FileUploads[OrderArtworkSlot, OrderArtworkSlot],
+    /** The assistant chat (catalog, product & builder pages); `None` when the page has no assistant (production in Phase 1). */
+    val assistant: Option[AssistantController]
 ):
 
   /** Waits until every load (route data, catalog, orders, configurator quotes) has caught up with the state. */
@@ -474,6 +477,7 @@ final class StorefrontState(
       _     <- orders.set(Nil)
       _     <- orderArtworks.set(Map.empty)
       _     <- paymentModal.set(None)
+      _     <- assistant.fold(Kyo.unit)(_.clear) // the conversation is in memory only and ends with the sign-in
       _     <- refreshCheckout(_.refreshPreview(this))
       msg   <- i18n.now("auth-signed-out-toast")
       _     <- showToast(msg)
@@ -599,6 +603,45 @@ final class StorefrontState(
 
   def notifyLinkCopied(url: String): Unit < Async =
     i18n.now("cfg-artwork-link-copied").flatMap(showToast)
+
+  // ── Assistant ──────────────────────────────────────────────────────────────
+
+  /** "Apply to configurator" on an assistant proposal: loads it into the builder, after a confirmation when that would
+    * replace the shopper's own changes. Adding it to the basket stays the configurator's button.
+    */
+  def applyAssistantProposal(proposal: AssistantProposal): Unit < Async =
+    assistant match
+      case None       => Kyo.unit
+      case Some(chat) =>
+        configurator.hasUserEdits.map { edited =>
+          if !edited then loadAssistantProposal(proposal)
+          else
+            for
+              title   <- i18n.now("assistant-replace-title")
+              message <- i18n.now("assistant-replace-message")
+              confirm <- i18n.now("assistant-replace-confirm")
+              cancel  <- i18n.now("assistant-replace-cancel")
+              _       <- chat.confirm.open(
+                ConfirmDialog.Config(
+                  title = title,
+                  message = message,
+                  confirmLabel = confirm,
+                  cancelLabel = cancel,
+                  tone = ConfirmDialog.DialogTone.Amber,
+                  onConfirm = _ => loadAssistantProposal(proposal)
+                )
+              )
+            yield ()
+        }
+
+  private def loadAssistantProposal(proposal: AssistantProposal): Unit < Async =
+    for
+      _   <- navigate(AppRoute.Builder(Some(proposal.cmd.categoryId)))
+      _   <- configurator.applyProposal(proposal.cmd, proposal.speed)
+      _   <- assistant.fold(Kyo.unit)(_.close)
+      msg <- i18n.now("assistant-applied-toast")
+      _   <- showToast(msg)
+    yield ()
 
   // ── Shopping Cart ──────────────────────────────────────────────────────────
 
@@ -827,7 +870,9 @@ object StorefrontState:
       /** Token saved by a previous visit; resumed when still valid, otherwise a new guest session starts. */
       savedSession: Option[SessionToken] = None,
       onSessionPersist: SessionToken => Unit < Sync = _ => Kyo.unit,
-      demoOtpCode: OtpChallengeId => Option[OtpCode] < Async = _ => None
+      demoOtpCode: OtpChallengeId => Option[OtpCode] < Async = _ => None,
+      /** The assistant behind the chat; `None` shows no chat. */
+      assistant: Option[AssistantSetup] = None
   )(
       /** Sends picked files to `client` (in-process for the static demo, HTTP against the API server). */
       uploads: UploadTransport,
@@ -885,6 +930,10 @@ object StorefrontState:
         initialPresetId = initPreset,
         loaders = Present(loaders)
       )
+      chat <- assistant match
+        case Some(config) =>
+          AssistantController.init(config, loaders, sessionRef, curRef, i18n, routeRef, ctrl).map(Some(_))
+        case None => Kyo.lift(Option.empty[AssistantController])
       state = new StorefrontState(
         client,
         demoOtpCode,
@@ -923,7 +972,8 @@ object StorefrontState:
         uploads,
         blobLinks,
         draftUps,
-        orderUps
+        orderUps,
+        chat
       )
       _ <- initialRoute match
         case AppRoute.Checkout(source) => CheckoutSession.init(state, source).flatMap(s => checkoutRef.set(Some(s)))

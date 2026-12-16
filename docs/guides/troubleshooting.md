@@ -421,3 +421,15 @@ branches return different element types (e.g. `button` vs `UI.empty`).
 **Solution:** Wrap varargs as `UI.fragment(children*)`, and ascribe the branches as `: UI`.
 
 **Files:** `ui/kit/src/main/scala/mpbuilder/ui/kit/components/LoadingIndicators.scala`, `ui/storefront/src/main/scala/mpbuilder/ui/storefront/ProductDetailView.scala`
+
+---
+
+### Kyo UI: a `value(SignalRef)` input drops characters under fast (automated) typing
+
+**Symptom:** Typing quickly into a text input bound with `.value(ref)` loses characters in the middle. For example, browser automation typing "0123456789" into the catalog search leaves "019", and "I want nice shiny business cards" becomes "I want nice shinycards". Typing at human speed and pasting both work.
+
+**Cause:** Kyo UI 1.0.0-RC7's two-way binding writes the ref's value back into the DOM. When the drain fiber lags behind the keystrokes, it writes back an older value over text typed since then (a `MutationObserver` shows `value="abcd"` written while the field already held `abcdefghijklmn`). The same thing happens to the existing catalog search, so this is not specific to one component.
+
+**Solution / workarounds:** Type in short bursts in browser automation. In components, keep extra per-keystroke work off the input: submit with a `form.onSubmit` (Enter) rather than `onKeyDown`, and don't re-render the input on unrelated signals (bind `disabled(signal)` on the button instead). Report upstream if it shows up with human typing.
+
+**Files:** `ui/storefront/src/main/scala/mpbuilder/ui/storefront/assistant/AssistantPanel.scala`, `ui/storefront/src/main/scala/mpbuilder/ui/storefront/CatalogView.scala`
