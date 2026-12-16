@@ -29,6 +29,8 @@ final class AssistantController private (
     i18n: AppI18n[Language],
     route: Signal[AppRoute],
     configurator: ConfiguratorController,
+    /** Whether guests get a sign-in prompt instead of the chat. */
+    val requiresSignIn: Boolean,
     /** Whether the chat window is open. */
     val open: Ref[Boolean],
     val transcript: Ref[List[AssistantMessage]],
@@ -46,8 +48,8 @@ final class AssistantController private (
 
   def close: IO[Unit] = open.set(false)
 
-  /** Sends `text` as the signed-in shopper's next message. Ignored while a reply is on its way, for guests (the panel
-    * shows them a sign-in prompt instead) and for blank text.
+  /** Sends `text` as the shopper's next message. Ignored while a reply is on its way, for blank text, and for guests
+    * when the assistant [[requiresSignIn]] (the panel shows them a sign-in prompt instead).
     */
   def send(text: String): IO[Unit] =
     val trimmed = text.trim.take(MaxMessageLength)
@@ -62,7 +64,7 @@ final class AssistantController private (
           _       <- input.set("")
           _       <- dispatch(req)
         yield ()
-      ).unlessA(busy || !signedIn || trimmed.isEmpty)
+      ).unlessA(busy || (requiresSignIn && !signedIn) || trimmed.isEmpty)
     yield ()
 
   /** Sends the message whose reply failed again. */
@@ -128,9 +130,9 @@ object AssistantController:
 
   private final case class Outgoing(seq: Long, request: AssistantRequest)
 
-  /** The chat over `port`; its reply loads live as long as the enclosing `Scope` (the page). */
+  /** The chat over `config`'s port; its reply loads live as long as the enclosing `Scope` (the page). */
   def init(
-      port: AssistantPort,
+      config: AssistantSetup,
       loaders: Loaders,
       session: Signal[ShopperSession],
       currency: Signal[Currency],
@@ -141,12 +143,13 @@ object AssistantController:
     for
       confirmH <- Resource.eval(ConfirmDialog.Handle.make)
       ctrl = new AssistantController(
-        port,
+        config.port,
         session,
         currency,
         i18n,
         route,
         configurator,
+        config.requiresSignIn,
         Ref.make(false),
         Ref.make(List.empty[AssistantMessage]),
         Ref.make[AssistantStatus](AssistantStatus.Idle),

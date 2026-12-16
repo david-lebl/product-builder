@@ -7,10 +7,10 @@
 ## Summary
 
 Phase 1 of [storefront-ai-assistant.md](../features/storefront-ai-assistant.md) is implemented. The static demo
-(`apps.web.demo`) has an assistant chat on the catalog and builder pages. A signed-in customer types "I want nice shiny
+(`apps.web.demo`) has an assistant chat on the catalog, product and builder pages. A shopper (guest or signed in) types "I want nice shiny
 business cards" (or "chci lesklé vizitky") and answers two or three quick-reply questions. The assistant then shows a
 proposal that the in-memory pricing engine validated and priced, and **Apply to configurator** fills the builder. Adding
-to the basket stays the configurator's own button. Guests see a sign-in prompt. The conversation is kept in memory and
+to the basket stays the configurator's own button. Sign-in is optional (`AssistantSetup.requiresSignIn`, off in the demo; when on, guests see a sign-in prompt). The conversation is kept in memory and
 cleared on sign-out. The production storefront bundle passes no assistant and shows no chat.
 
 ## Changes Made

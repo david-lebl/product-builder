@@ -71,3 +71,11 @@ final case class AssistantReply(message: AssistantMessage)
   */
 trait AssistantPort:
   def send(request: AssistantRequest): IO[AssistantReply]
+
+/** An assistant for the storefront page: who answers, and whether only signed-in customers may chat.
+  *
+  * @param requiresSignIn
+  *   `true` shows guests a sign-in prompt instead of the chat (to limit model spend once a real model answers); the
+  *   static demo leaves it `false`, so anyone can try the scripted assistant.
+  */
+final case class AssistantSetup(port: AssistantPort, requiresSignIn: Boolean = false)

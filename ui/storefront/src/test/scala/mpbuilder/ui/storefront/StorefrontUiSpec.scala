@@ -21,7 +21,7 @@ import mpbuilder.ui.ports.NetworkActivity
 import mpbuilder.ui.shared.components.{CompanyLookup, PriceMatrixView}
 import mpbuilder.ui.configurator.*
 import mpbuilder.ui.kit.i18n.AppI18n
-import mpbuilder.ui.storefront.assistant.{AssistantRole, AssistantStatus, ScriptedAssistant}
+import mpbuilder.ui.storefront.assistant.{AssistantRole, AssistantSetup, AssistantStatus, ScriptedAssistant}
 import mpbuilder.ui.storefront.i18n.StorefrontTranslations
 import mpbuilder.testkit.CESpec
 
@@ -62,14 +62,15 @@ class StorefrontUiSpec extends CESpec:
   private def withAssistant(
       client: StorefrontFacade,
       i18n: AppI18n[Language],
-      route: AppRoute = AppRoute.Catalog
+      route: AppRoute = AppRoute.Catalog,
+      requiresSignIn: Boolean = false
   ): IO[StorefrontState] =
     StorefrontState
       .init(
         client,
         i18n,
         initialRoute = route,
-        assistantPort = Some(ScriptedAssistant(client, typingDelay = Duration.Zero))
+        assistant = Some(AssistantSetup(ScriptedAssistant(client, typingDelay = Duration.Zero), requiresSignIn))
       )(TestFiles.storefront(client), TestFiles.links)
       .scoped
 
@@ -2102,7 +2103,7 @@ class StorefrontUiSpec extends CESpec:
 
     // ── Assistant chat (Phase 1: scripted demo) ──────────────────────────────
 
-    "Assistant launcher shows only on the catalog and builder pages, and only when the page has an assistant" in {
+    "Assistant launcher shows only on the catalog, product and builder pages, and only when the page has an assistant" in {
       withClient { client =>
         for
           appI18n <- StorefrontTranslations.init(Language.En)
@@ -2124,18 +2125,42 @@ class StorefrontUiSpec extends CESpec:
           assert(catalogHtml.contains("mp-assistant-launcher") && catalogHtml.contains("Ask the assistant"))
           assert(builderHtml.contains("mp-assistant-launcher"))
           assert(!accountHtml.contains("mp-assistant-launcher"))
-          assert(!detailHtml.contains("mp-assistant-launcher"))
+          assert(detailHtml.contains("mp-assistant-launcher"))
           assert(plain.assistant.isEmpty, "no assistant port (the production bundle) means no chat")
           assert(!plainHtml.contains("mp-assistant"))
         end for
       }
     }
 
-    "Assistant shows guests a sign-in prompt and sends nothing for them; signing in opens the chat" in {
+    "Assistant is open to guests by default: a guest chats and gets an engine-priced proposal" in {
       withClient { client =>
         for
           appI18n <- StorefrontTranslations.init(Language.En)
           state   <- withAssistant(client, appI18n)
+          chat = state.assistant.get
+          _         <- chat.toggle
+          ui        <- StorefrontApp.render(state)
+          _         <- chat.send("Shiny business cards, 250 pcs, double-sided, gloss lamination")
+          _         <- state.settled
+          html      <- renderHtml(ui, appI18n)
+          signedIn  <- state.authSession.current.map(_.isDefined)
+          proposals <- chat.transcript.get.map(_.flatMap(_.proposal))
+        yield
+          assert(!chat.requiresSignIn && !signedIn)
+          assert(!html.contains("mp-assistant-gate"))
+          assert(html.contains("mp-assistant-compose"))
+          assert(proposals.nonEmpty, "the guest's request is answered with a proposal")
+          assert(html.contains("mp-assistant-proposal") && html.contains("Apply to configurator"))
+          assert(!html.contains("‹"))
+        end for
+      }
+    }
+
+    "Assistant that requires sign-in shows guests a sign-in prompt and sends nothing for them; signing in opens the chat" in {
+      withClient { client =>
+        for
+          appI18n <- StorefrontTranslations.init(Language.En)
+          state   <- withAssistant(client, appI18n, requiresSignIn = true)
           chat = state.assistant.get
           _        <- chat.toggle
           ui       <- StorefrontApp.render(state)
@@ -2264,7 +2289,9 @@ class StorefrontUiSpec extends CESpec:
         yield
           assert(before.size == 2)
           assert(after.isEmpty && status == AssistantStatus.Idle)
-          assert(guest.isEmpty)
+          // The (now guest) shopper may keep chatting, but starts from scratch: "250" no longer answers the
+          // signed-in customer's business-card question, so no proposal comes back.
+          assert(guest.size == 2 && guest.head.role == AssistantRole.Shopper && guest.forall(_.proposal.isEmpty))
         end for
       }
     }
