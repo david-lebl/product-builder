@@ -34,6 +34,9 @@ object PlatformHttpTransport extends HttpTransport:
       )
     yield res
 
+  private def extractHeaders(h: Headers): Seq[(String, String)] =
+    h.toSeq.map(hdr => hdr.headerName -> hdr.renderedValue)
+
   override def send(
       method: String,
       url: String,
@@ -45,7 +48,7 @@ object PlatformHttpTransport extends HttpTransport:
       case Some(RequestBody.Text(text))   => Body.fromString(text)
       case None                           => Body.empty
     exchange(method, url, headers, payload)
-      .flatMap(r => r.body.asString.map(HttpTransport.Response(r.status.code, _)))
+      .flatMap(r => r.body.asString.map(HttpTransport.Response(r.status.code, _, extractHeaders(r.headers))))
       .orDie
 
   override def getBytes(url: String, headers: Seq[(String, String)]): UIO[HttpTransport.BinaryResponse] =
@@ -55,7 +58,8 @@ object PlatformHttpTransport extends HttpTransport:
           r.status.code,
           r.headers.get("Content-Type"),
           r.headers.get("Content-Disposition"),
-          bytes
+          bytes,
+          extractHeaders(r.headers)
         )
       )
     }.orDie

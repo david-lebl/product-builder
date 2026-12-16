@@ -1,16 +1,14 @@
 package mpbuilder.app.http
 
-import mpbuilder.api.ApiKernelCodecs.given
-import mpbuilder.api.ApiKernelSchemas.given
-import mpbuilder.api.server.ApiServer.given
-import mpbuilder.api.{ApiConventions, HealthStatus}
-import mpbuilder.api.server.ApiServer.doc
+import mpbuilder.api.{ApiConventions, ApiTapir, HealthStatus}
+import mpbuilder.api.server.ApiServer
 import mpbuilder.artwork.StagingArea
 import mpbuilder.design.{DesignAssetArea, ProductionArea}
 import mpbuilder.shared.*
+import sttp.tapir.AnyEndpoint
+import sttp.tapir.ztapir.*
 import zio.*
 import zio.http.*
-import zio.http.endpoint.Endpoint
 
 /** Health/readiness probes, artwork blob downloads and the Swagger UI page. */
 final class SystemRoutes(
@@ -21,20 +19,18 @@ final class SystemRoutes(
 ):
   private def status(s: String) = HealthStatus(s, storageLabel, version)
 
-  private val healthz =
-    Endpoint(Method.GET / "healthz").out[HealthStatus].doc("System", "Liveness probe")
+  private val probeRoutes: Routes[Any, Response] = ApiServer.toRoutes(
+    List(
+      ApiTapir.SystemEndpoints.healthz.zServerLogic(_ => ZIO.succeed(status("ok"))),
+      ApiTapir.SystemEndpoints.readyz.zServerLogic(_ =>
+        readiness.mapBoth(_ => status("unavailable"), _ => status("ready"))
+      )
+    )
+  )
 
-  private val readyz =
-    Endpoint(Method.GET / "readyz")
-      .out[HealthStatus]
-      .outError[HealthStatus](Status.ServiceUnavailable)
-      .doc("System", "Readiness probe (database reachable)")
+  def endpoints: List[AnyEndpoint] = ApiTapir.SystemEndpoints.all
 
-  def endpoints: List[Endpoint[?, ?, ?, ?, ?]] = List(healthz, readyz)
-
-  val routes: Routes[Any, Response] = Routes(
-    healthz.implement(_ => ZIO.succeed(status("ok"))),
-    readyz.implement(_ => readiness.mapBoth(_ => status("unavailable"), _ => status("ready"))),
+  private val blobRoutes: Routes[Any, Response] = Routes(
     // `GET /api/v1/blobs/<storage key…>` (`BlobPaths.download`) streams a stored file straight from the store —
     // never staged uploads (`staging/`), private Design Studio photo originals (`designs/`), or backoffice-only
     // manufacturing PDFs (`production/`), which require authenticated BFF download endpoints.
@@ -58,6 +54,8 @@ final class SystemRoutes(
             )
     }
   )
+
+  val routes: Routes[Any, Response] = probeRoutes ++ blobRoutes
 
 object SystemRoutes:
 

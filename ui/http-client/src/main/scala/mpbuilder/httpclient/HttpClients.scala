@@ -2,11 +2,11 @@ package mpbuilder.httpclient
 
 import mpbuilder.api.BlobPaths
 import mpbuilder.backoffice.{BackofficeError, BackofficeFacade}
-import mpbuilder.backoffice.http.api.BackofficeApi
 import mpbuilder.backoffice.http.api.BackofficeApiCodecs.given
+import mpbuilder.backoffice.http.api.BackofficeEndpoints
 import mpbuilder.storefront.{StorefrontError, StorefrontFacade}
-import mpbuilder.storefront.http.api.StorefrontApi
 import mpbuilder.storefront.http.api.StorefrontApiCodecs.given
+import mpbuilder.storefront.http.api.StorefrontEndpoints
 import mpbuilder.ui.files.{BlobLinks, FileSlicer, UploadIssue, UploadTransport}
 
 /** Boot-time factory for the network-backed BFF facades ("Mode B").
@@ -35,8 +35,8 @@ object HttpClients:
       binary: BinaryUpload = BinaryUpload.default
   ): UploadTransport =
     new HttpUploadTransport[StorefrontError](
-      new ApiCaller(transport, baseUrl),
-      StorefrontApi.path("uploads"),
+      new TapirCaller(transport, baseUrl),
+      StorefrontEndpoints.beginUpload,
       binary,
       slicer,
       UploadIssue.fromStorefront
@@ -50,8 +50,8 @@ object HttpClients:
       binary: BinaryUpload = BinaryUpload.default
   ): UploadTransport =
     new HttpUploadTransport[BackofficeError](
-      new ApiCaller(transport, baseUrl),
-      BackofficeApi.path("uploads"),
+      new TapirCaller(transport, baseUrl),
+      BackofficeEndpoints.beginUpload,
       binary,
       slicer,
       UploadIssue.fromBackoffice

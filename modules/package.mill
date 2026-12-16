@@ -138,7 +138,8 @@ object `package` extends Module {
   }
 
   /** Cross-compiled jsoniter-scala codecs for every public domain model (JSONB persistence + HTTP wire + browser);
-    * the JVM side (`src/main/scala-jvm`) adds the zio-schema `Schema`s describing the same format for OpenAPI.
+    * the JVM side (`src/main/scala-jvm`) adds Tapir `Schema`s for OpenAPI, and the JS side (`src/main/scala-js`)
+    * provides lightweight schemas so browser bundles don't carry OpenAPI metadata.
     */
   object json extends Module {
     private def dir = moduleDir
@@ -158,15 +159,15 @@ object `package` extends Module {
       def baseDir = dir
       def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-jvm")
       def moduleDeps = coreJvm
-      def mvnDeps = backendCoreDeps ++ jsonDeps ++ schemaDeps
-      /** Round-trips the bootstrap documents through the codecs and checks the codecs agree with the Schemas. */
+      def mvnDeps = backendCoreDeps ++ jsonDeps ++ tapirCoreDeps
+      /** Round-trips the bootstrap documents through the jsoniter codecs. */
       object test extends CoreTests {
         def moduleDeps = super.moduleDeps ++ Seq(build.apps.runtime.seed.jvm, build.apps.runtime.`demo-data`.jvm)
-        def mvnDeps = Task { super.mvnDeps() ++ schemaJsonDeps }
       }
     }
     object js extends BackendJsModule {
       def baseDir = dir
+      def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-js")
       def moduleDeps = Seq(
         shared.js,
         catalog.`01-c-core`.js,
@@ -179,12 +180,12 @@ object `package` extends Module {
         design.`01-c-core`.js,
         modules.notifications.`01-c-core`.js,
       )
-      def mvnDeps = backendCoreDeps ++ backendJsExtraDeps ++ jsonDeps
+      def mvnDeps = backendCoreDeps ++ backendJsExtraDeps ++ jsonDeps ++ tapirCoreDeps
     }
   }
 
   /** Cross-compiled transport kernel shared by every BFF API: error envelope, HTTP status mapping, health
-    * payload. The JVM side (`src/main/scala-jvm`) adds the zio-http server helpers.
+    * endpoints, and Tapir building blocks. The JVM side (`src/main/scala-jvm`) adds zio-http server helpers.
     */
   object `api-kernel` extends Module {
     private def dir = moduleDir
@@ -192,12 +193,13 @@ object `package` extends Module {
       def baseDir = dir
       def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-jvm")
       def moduleDeps = Seq(json.jvm, identity.`01-c-core`.jvm)
-      def mvnDeps = backendCoreDeps ++ jsonDeps ++ schemaDeps ++ httpDeps
+      def mvnDeps = backendCoreDeps ++ jsonDeps ++ tapirCoreDeps ++ tapirServerDeps ++ httpDeps
     }
     object js extends BackendJsModule {
       def baseDir = dir
-      def moduleDeps = Seq(json.js)
-      def mvnDeps = backendCoreDeps ++ backendJsExtraDeps ++ jsonDeps
+      def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-js")
+      def moduleDeps = Seq(json.js, identity.`01-c-core`.js)
+      def mvnDeps = backendCoreDeps ++ backendJsExtraDeps ++ jsonDeps ++ tapirCoreDeps
     }
   }
 }

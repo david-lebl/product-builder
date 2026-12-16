@@ -134,7 +134,7 @@ object `package` extends Module {
         modules.backoffice.`01-i-http-api`.jvm,
         files.jvm,
       )
-      def mvnDeps = backendCoreDeps ++ httpDeps ++ jsonDeps
+      def mvnDeps = backendCoreDeps ++ httpDeps ++ jsonDeps ++ tapirClientDeps
       object test extends CoreTests
     }
 
@@ -147,7 +147,7 @@ object `package` extends Module {
         modules.backoffice.`01-i-http-api`.js,
         files.js,
       )
-      def mvnDeps = backendCoreDeps ++ backendJsExtraDeps ++ jsonDeps ++ scalaJsDomDeps
+      def mvnDeps = backendCoreDeps ++ backendJsExtraDeps ++ jsonDeps ++ scalaJsDomDeps ++ tapirClientDeps
     }
   }
 }

@@ -1,17 +1,18 @@
 package mpbuilder.json.schema
 
-import zio.schema.*
+import sttp.tapir.Schema
+import sttp.tapir.generic.auto.*
 import mpbuilder.json.schema.SchemaSupport.*
 import mpbuilder.json.schema.SharedSchemas.given
 import mpbuilder.notifications.*
 
 /** OpenAPI schemas for the public `notifications` model (channels, recipient addresses, rendered payloads). */
 object NotificationSchemas:
-  given Schema[NotificationId] = stringOpaque("NotificationId")(NotificationId(_))(_.value)
+  given Schema[NotificationId] = stringOpaque("NotificationId")
 
-  given Schema[NotificationChannel] = DeriveSchema.gen
-  given Schema[NotificationKind]    = DeriveSchema.gen
-  given Schema[DeliveryStatus]      = DeriveSchema.gen
-  given Schema[RecipientAddress]    = DeriveSchema.gen
-  given Schema[Recipient]           = DeriveSchema.gen
-  given Schema[RenderedMessage]     = DeriveSchema.gen
+  given Schema[NotificationChannel] = Schema.derived
+  given Schema[NotificationKind]    = Schema.derived
+  given Schema[DeliveryStatus]      = Schema.derived
+  given Schema[RecipientAddress]    = Schema.derived
+  given Schema[Recipient]           = Schema.derived
+  given Schema[RenderedMessage]     = Schema.derived
