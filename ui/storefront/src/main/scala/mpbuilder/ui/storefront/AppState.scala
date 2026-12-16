@@ -16,13 +16,14 @@ import mpbuilder.identity.*
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
-import mpbuilder.ui.kit.components.ToastState
+import mpbuilder.ui.kit.components.{ConfirmDialog, ToastState}
 import mpbuilder.ui.shared.components.{ArtworkComponents, PriceMatrixStatus, ProductionNoteEditor}
 import mpbuilder.ui.ports.*
 import mpbuilder.ui.shared.files.*
 import mpbuilder.ui.configurator.*
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.task.Loaders
+import mpbuilder.ui.storefront.assistant.{AssistantController, AssistantProposal, AssistantSetup}
 
 enum AppRoute:
   case Catalog
@@ -135,7 +136,9 @@ final class StorefrontState(
     /** The configurator's artwork uploads (one component at a time). */
     val draftUploads: FileUploads[ComponentKey, DraftArtworkSlot],
     /** The order history's artwork uploads (one slot at a time). */
-    val orderUploads: FileUploads[OrderArtworkSlot, OrderArtworkSlot]
+    val orderUploads: FileUploads[OrderArtworkSlot, OrderArtworkSlot],
+    /** The assistant chat (catalog, product & builder pages); `None` when the page has no assistant (production in Phase 1). */
+    val assistant: Option[AssistantController]
 ):
 
   /** Waits until every load (route data, catalog, orders, configurator quotes) has caught up with the state. */
@@ -470,6 +473,7 @@ final class StorefrontState(
       _     <- orders.set(Nil)
       _     <- orderArtworks.set(Map.empty)
       _     <- paymentModal.set(None)
+      _     <- assistant.traverse_(_.clear) // the conversation is in memory only and ends with the sign-in
       _     <- refreshCheckout(_.refreshPreview(this))
       msg   <- i18n.now("auth-signed-out-toast")
       _     <- showToast(msg)
@@ -593,6 +597,44 @@ final class StorefrontState(
 
   def notifyLinkCopied(url: String): IO[Unit] =
     i18n.now("cfg-artwork-link-copied").flatMap(showToast)
+
+  // ── Assistant ──────────────────────────────────────────────────────────────
+
+  /** "Apply to configurator" on an assistant proposal: loads it into the builder, after a confirmation when that would
+    * replace the shopper's own changes. Adding it to the basket stays the configurator's button.
+    */
+  def applyAssistantProposal(proposal: AssistantProposal): IO[Unit] =
+    assistant.traverse_ { chat =>
+      configurator.hasUserEdits.flatMap { edited =>
+        if !edited then loadAssistantProposal(proposal)
+        else
+          for
+            title   <- i18n.now("assistant-replace-title")
+            message <- i18n.now("assistant-replace-message")
+            confirm <- i18n.now("assistant-replace-confirm")
+            cancel  <- i18n.now("assistant-replace-cancel")
+            _       <- chat.confirm.open(
+              ConfirmDialog.Config(
+                title = title,
+                message = message,
+                confirmLabel = confirm,
+                cancelLabel = cancel,
+                tone = ConfirmDialog.DialogTone.Amber,
+                onConfirm = _ => loadAssistantProposal(proposal)
+              )
+            )
+          yield ()
+      }
+    }
+
+  private def loadAssistantProposal(proposal: AssistantProposal): IO[Unit] =
+    for
+      _   <- navigate(AppRoute.Builder(Some(proposal.cmd.categoryId)))
+      _   <- configurator.applyProposal(proposal.cmd, proposal.speed)
+      _   <- assistant.traverse_(_.close)
+      msg <- i18n.now("assistant-applied-toast")
+      _   <- showToast(msg)
+    yield ()
 
   // ── Shopping Cart ──────────────────────────────────────────────────────────
 
@@ -818,7 +860,9 @@ object StorefrontState:
       /** Token saved by a previous visit; resumed when still valid, otherwise a new guest session starts. */
       savedSession: Option[SessionToken] = None,
       onSessionPersist: SessionToken => IO[Unit] = _ => IO.unit,
-      demoOtpCode: OtpChallengeId => IO[Option[OtpCode]] = _ => IO.none
+      demoOtpCode: OtpChallengeId => IO[Option[OtpCode]] = _ => IO.none,
+      /** The assistant behind the chat; `None` shows no chat. */
+      assistant: Option[AssistantSetup] = None
   )(
       /** Sends picked files to `client` (in-process for the static demo, HTTP against the API server). */
       uploads: UploadTransport,
@@ -848,6 +892,7 @@ object StorefrontState:
       (themeCtl, (catalog, listings, (resumed, savedCart)), toastRef, artPrevH, draftUps, orderUps, noteEdH) = boot
       curRef     = Ref.make[Currency](initialCurrency)
       sessionRef = Ref.make(resumed)
+      routeRef   = Ref.make[AppRoute](initialRoute)
       initCatOpt = initialRoute match
         case AppRoute.Builder(c, _)    => c
         case AppRoute.ProductDetail(c) => Some(c)
@@ -865,6 +910,9 @@ object StorefrontState:
         initialPresetId = initPreset,
         loaders = Some(loaders)
       )
+      chat <- assistant.traverse(config =>
+        AssistantController.init(config, loaders, sessionRef, curRef, i18n, routeRef, ctrl)
+      )
       checkoutRef = Ref.make[Option[CheckoutSession]](None)
       state       = new StorefrontState(
         client,
@@ -872,7 +920,7 @@ object StorefrontState:
         Ref.make(catalog),
         Ref.make(listings.sortBy(_.sortOrder)),
         i18n,
-        Ref.make[AppRoute](initialRoute),
+        routeRef,
         curRef,
         sessionRef,
         Ref.make[Option[CartView]](savedCart),
@@ -904,7 +952,8 @@ object StorefrontState:
         uploads,
         blobLinks,
         draftUps,
-        orderUps
+        orderUps,
+        chat
       )
       _ <- Resource.eval(initialRoute match
         case AppRoute.Checkout(source) => CheckoutSession.init(state, source).flatMap(s => checkoutRef.set(Some(s)))

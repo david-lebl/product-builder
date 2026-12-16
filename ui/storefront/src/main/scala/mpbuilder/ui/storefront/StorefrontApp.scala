@@ -13,6 +13,7 @@ import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.shared.i18n.Languages
 import mpbuilder.ui.kit.components.{Controls, Icons, LoadingIndicators}
 import mpbuilder.ui.kit.components.Icons.Icon
+import mpbuilder.ui.storefront.assistant.AssistantPanel
 import mpbuilder.ui.configurator.{ConfiguratorHost, ConfiguratorView, DesignOnlineRequest}
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -137,6 +138,7 @@ object StorefrontApp:
             )
           )
         ), // Overlays
+        state.assistant.fold(UI.empty)(AssistantPanel.render(state, _)),
         cartDrawerUI,
         authModalUI,
         state.artworkPreview.render(state.i18n.language, url => state.notifyLinkCopied(url)),
