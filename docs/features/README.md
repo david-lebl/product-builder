@@ -31,6 +31,7 @@ Living specifications describing **what** the platform does from a print-shop an
 | [email-order-option.md](email-order-option.md) | Pre-filled e-mail order modal for custom or incomplete configurations |
 | [help-information.md](help-information.md) | Contextual field-level help system (`?` and `i` buttons) |
 | [standalone-calculator.md](standalone-calculator.md) | Embeddable price calculator widget (`MPCalculator.mount`) and embedding modes |
+| [storefront-ai-assistant.md](storefront-ai-assistant.md) | **Planned:** AI chat (catalog & builder pages, signed-in customers) that turns "I want shiny business cards" into a validated, priced configurator draft; decisions, architecture, costs, and the Phase 1 UI-only scripted demo plan |
 
 ## Staff Backoffice
 

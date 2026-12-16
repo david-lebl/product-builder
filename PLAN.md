@@ -23,6 +23,7 @@ One platform for a print shop: customers configure, price and order print produc
 - **Codec / bundle footprint**: further trim Scala.js bundle size (e.g., splitting or streamlining JSON codecs).
 
 ### Product & Print-Shop Features
+- **Storefront AI assistant** (next up): a chat on the catalog & builder pages that turns "I want shiny business cards" into a validated, priced configurator draft for signed-in customers. **Phase 1** is a UI-only scripted demo in `apps.web.demo`. Phase 2 adds the backend, Claude, server-side gating and spend limits (see [docs/features/storefront-ai-assistant.md](docs/features/storefront-ai-assistant.md) §11).
 - **Manufacturing UI**: shop-floor production queue and job tracking views in the backoffice.
 - **Design Studio enhancements**: bundled OFL fonts & ECI ICC profiles in the container image, material & 3D sticker preview, veraPDF CI validation.
 - **Order-level customer ↔ backoffice conversation thread**: unified message thread per order alongside per-line production notes.
