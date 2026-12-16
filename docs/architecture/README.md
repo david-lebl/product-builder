@@ -4,6 +4,7 @@ Cross-cutting technical architecture of the platform — how modules, persistenc
 
 | Document | Description |
 |---|---|
+| [overview.md](overview.md) | System architecture overview in C4 & UML notation (system context, dual-mode containers, hexagonal monolith, checkout, upload/PDF pipeline, order lifecycle) + [interactive SVG sheet](architecture-diagrams.html) |
 | [module-layout.md](module-layout.md) | `platform/ · modules/ · ui/ · apps/` modular monolith layout, BFF contract split, per-mode web bundles, and `./mill verifyDeps` rules |
 | [persistence-and-http-api.md](persistence-and-http-api.md) | PostgreSQL persistence (`kyo-sql`, schema per context, migrations), `kyo-http` API & OpenAPI, `BlobStorage`, HTTP clients, and Kyo conventions |
 | [ui-design-system.md](ui-design-system.md) | Shared Kyo UI design system (`ui/kit` theme tokens, light/dark/system mode, icons, responsive rules, loading bar & skeletons) |

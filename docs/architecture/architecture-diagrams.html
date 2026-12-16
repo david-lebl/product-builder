@@ -1,0 +1,639 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Product Builder — Architecture Diagrams</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap">
+<style>
+
+:root {
+  --bg: #f3f4f6; --surface: #ffffff; --fg: #1f2933; --muted: #5b6672; --line: #dde1e6; --accent: #2f6fed;
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --bg: #0e1116; --surface: #171c23; --fg: #e6e9ee; --muted: #9aa5b3; --line: #2b333d; --accent: #6d9cff; color-scheme: dark; }
+}
+:root[data-theme="dark"] { --bg: #0e1116; --surface: #171c23; --fg: #e6e9ee; --muted: #9aa5b3; --line: #2b333d; --accent: #6d9cff; color-scheme: dark; }
+:root{--d-ink:#1f2933;--d-muted:#5b6672;--d-line:#7d8896;--d-surface:#ffffff;--d-pay:#d9480f;--d-tbd:#c92a4b;--n-person-f:#e2f4ea;--n-person-s:#1f8a5b;--n-focus-f:#e8efff;--n-focus-s:#2f6fed;--n-int-f:#f6f7f9;--n-int-s:#98a2ae;--n-ext-f:#e9ecef;--n-ext-s:#adb5bd;--n-later-f:none;--n-later-s:#98a2ae;--n-adapter-f:#e8efff;--n-adapter-s:#2f6fed;--n-app-f:#f1eafe;--n-app-s:#7048e8;--n-dom-f:#e4f6eb;--n-dom-s:#2b8a57;--n-core-f:#fbf9ff;--n-core-s:#7048e8;--n-domgrp-f:#f5fbf7;--n-domgrp-s:#2b8a57;--n-boundary-f:none;--n-boundary-s:#7d8896;--n-state-f:#f6f7f9;--n-state-s:#5b6672;--n-head-f:#f6f7f9;--n-head-s:#5b6672;--n-frame-f:none;--n-frame-s:#7d8896;--n-ink-f:#1f2933;--n-ink-s:#1f2933;--n-plainbg-f:#ffffff;--n-plainbg-s:#1f2933;--b-new:#1f8a5b;--bt-new:#ffffff;--b-chg:#b7791f;--bt-chg:#ffffff;--b-later:#7d8896;--bt-later:#ffffff;--b-tbd:#c92a4b;--bt-tbd:#ffffff;--b-blue:#2f6fed;--bt-blue:#ffffff}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--d-ink:#e6e9ee;--d-muted:#9aa5b3;--d-line:#7f8b99;--d-surface:#171c23;--d-pay:#ff8a4c;--d-tbd:#ff7a93;--n-person-f:#11291d;--n-person-s:#4cc38a;--n-focus-f:#14223d;--n-focus-s:#6d9cff;--n-int-f:#1c2229;--n-int-s:#566270;--n-ext-f:#252b33;--n-ext-s:#5e6873;--n-later-f:none;--n-later-s:#6b7785;--n-adapter-f:#14223d;--n-adapter-s:#6d9cff;--n-app-f:#241b3a;--n-app-s:#a88bff;--n-dom-f:#132c1e;--n-dom-s:#5cc48a;--n-core-f:#1a1626;--n-core-s:#a88bff;--n-domgrp-f:#15201a;--n-domgrp-s:#5cc48a;--n-boundary-f:none;--n-boundary-s:#7f8b99;--n-state-f:#1c2229;--n-state-s:#9aa5b3;--n-head-f:#1c2229;--n-head-s:#9aa5b3;--n-frame-f:none;--n-frame-s:#7f8b99;--n-ink-f:#e6e9ee;--n-ink-s:#e6e9ee;--n-plainbg-f:#171c23;--n-plainbg-s:#e6e9ee;--b-new:#3fb57a;--bt-new:#0d1410;--b-chg:#e0a33a;--bt-chg:#17110a;--b-later:#6b7785;--bt-later:#0f1318;--b-tbd:#ff7a93;--bt-tbd:#1a0b0f;--b-blue:#6d9cff;--bt-blue:#0b1324}}
+:root[data-theme="dark"]{--d-ink:#e6e9ee;--d-muted:#9aa5b3;--d-line:#7f8b99;--d-surface:#171c23;--d-pay:#ff8a4c;--d-tbd:#ff7a93;--n-person-f:#11291d;--n-person-s:#4cc38a;--n-focus-f:#14223d;--n-focus-s:#6d9cff;--n-int-f:#1c2229;--n-int-s:#566270;--n-ext-f:#252b33;--n-ext-s:#5e6873;--n-later-f:none;--n-later-s:#6b7785;--n-adapter-f:#14223d;--n-adapter-s:#6d9cff;--n-app-f:#241b3a;--n-app-s:#a88bff;--n-dom-f:#132c1e;--n-dom-s:#5cc48a;--n-core-f:#1a1626;--n-core-s:#a88bff;--n-domgrp-f:#15201a;--n-domgrp-s:#5cc48a;--n-boundary-f:none;--n-boundary-s:#7f8b99;--n-state-f:#1c2229;--n-state-s:#9aa5b3;--n-head-f:#1c2229;--n-head-s:#9aa5b3;--n-frame-f:none;--n-frame-s:#7f8b99;--n-ink-f:#e6e9ee;--n-ink-s:#e6e9ee;--n-plainbg-f:#171c23;--n-plainbg-s:#e6e9ee;--b-new:#3fb57a;--bt-new:#0d1410;--b-chg:#e0a33a;--bt-chg:#17110a;--b-later:#6b7785;--bt-later:#0f1318;--b-tbd:#ff7a93;--bt-tbd:#1a0b0f;--b-blue:#6d9cff;--bt-blue:#0b1324}
+.dg .n-person{fill:var(--n-person-f);stroke:var(--n-person-s)}
+.dg .n-focus{fill:var(--n-focus-f);stroke:var(--n-focus-s)}
+.dg .n-int{fill:var(--n-int-f);stroke:var(--n-int-s)}
+.dg .n-ext{fill:var(--n-ext-f);stroke:var(--n-ext-s)}
+.dg .n-later{fill:var(--n-later-f);stroke:var(--n-later-s)}
+.dg .n-adapter{fill:var(--n-adapter-f);stroke:var(--n-adapter-s)}
+.dg .n-app{fill:var(--n-app-f);stroke:var(--n-app-s)}
+.dg .n-dom{fill:var(--n-dom-f);stroke:var(--n-dom-s)}
+.dg .n-core{fill:var(--n-core-f);stroke:var(--n-core-s)}
+.dg .n-domgrp{fill:var(--n-domgrp-f);stroke:var(--n-domgrp-s)}
+.dg .n-boundary{fill:var(--n-boundary-f);stroke:var(--n-boundary-s)}
+.dg .n-state{fill:var(--n-state-f);stroke:var(--n-state-s)}
+.dg .n-head{fill:var(--n-head-f);stroke:var(--n-head-s)}
+.dg .n-frame{fill:var(--n-frame-f);stroke:var(--n-frame-s)}
+.dg .n-ink{fill:var(--n-ink-f);stroke:var(--n-ink-s)}
+.dg .n-plainbg{fill:var(--n-plainbg-f);stroke:var(--n-plainbg-s)}
+.dg .b-new{fill:var(--b-new)} .dg .bt-new{fill:var(--bt-new)}
+.dg .b-chg{fill:var(--b-chg)} .dg .bt-chg{fill:var(--bt-chg)}
+.dg .b-later{fill:var(--b-later)} .dg .bt-later{fill:var(--bt-later)}
+.dg .b-tbd{fill:var(--b-tbd)} .dg .bt-tbd{fill:var(--bt-tbd)}
+.dg .b-blue{fill:var(--b-blue)} .dg .bt-blue{fill:var(--bt-blue)}
+
+.dg{font-family:var(--font-sans);}
+.dg text{stroke:none}
+.dg .bg{fill:var(--d-surface)}
+.dg .t-name{fill:var(--d-ink);font-weight:600}
+.dg .t-tech{fill:var(--d-muted);font-family:var(--font-mono)}
+.dg .t-desc{fill:var(--d-muted)}
+.dg .t-ink{fill:var(--d-ink)}
+.dg .t-muted{fill:var(--d-muted)}
+.dg .t-head{fill:var(--d-muted);font-family:var(--font-mono);letter-spacing:.08em}
+.dg .t-port{fill:var(--d-ink);font-family:var(--font-mono)}
+.dg .t-tbd{fill:var(--d-tbd);font-weight:600}
+.dg .t-lbl,.dg .t-lbl-pay,.dg .t-msg{paint-order:stroke;stroke:var(--d-surface);stroke-width:4px;stroke-linejoin:round}
+.dg .t-lbl{fill:var(--d-muted)}
+.dg .t-lbl-pay{fill:var(--d-pay);font-weight:600}
+.dg .t-msg{fill:var(--d-ink)}
+.dg .t-op{fill:var(--d-ink);font-weight:700;font-family:var(--font-mono)}
+.dg .t-badge{font-weight:700;letter-spacing:.06em;font-family:var(--font-mono)}
+.dg .e{fill:none;stroke:var(--d-line);stroke-width:1.4}
+.dg .e-pay{fill:none;stroke:var(--d-pay);stroke-width:2.2}
+.dg .e-later{fill:none;stroke:var(--d-line);stroke-width:1.4;stroke-dasharray:6 5}
+.dg .e-use{fill:none;stroke:var(--d-line);stroke-width:1.3;stroke-dasharray:5 4}
+.dg .e-msg{fill:none;stroke:var(--d-ink);stroke-width:1.3}
+.dg .e-ret{fill:none;stroke:var(--d-ink);stroke-width:1.2;stroke-dasharray:5 4}
+.dg .e-async{fill:none;stroke:var(--d-ink);stroke-width:1.3}
+.dg .e-life{fill:none;stroke:var(--d-line);stroke-width:1.1;stroke-dasharray:4 4}
+.dg .e-plain{fill:none;stroke:var(--d-ink);stroke-width:1.3}
+.dg .mk{fill:var(--d-line)} .dg .mk-pay{fill:var(--d-pay)} .dg .mk-ink{fill:var(--d-ink)}
+.dg .mk-open{fill:none;stroke:var(--d-ink);stroke-width:1.4}
+.dg .mk-open-line{fill:none;stroke:var(--d-line);stroke-width:1.4}
+.dg .ball{fill:var(--d-surface);stroke:var(--d-ink);stroke-width:1.4}
+.dg .socket{fill:none;stroke:var(--d-ink);stroke-width:1.4}
+.dg .divider{stroke:var(--n-state-s);stroke-width:1}
+.dg .icon{fill:var(--d-surface);stroke:var(--d-muted);stroke-width:1}
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-sans); font-size: 15px; line-height: 1.55; padding: 36px 24px 80px; }
+.wrap { max-width: 1360px; margin: 0 auto; display: grid; gap: 56px; }
+header { display: grid; gap: 12px; }
+.eyebrow { font: 500 12px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+h1 { font-size: clamp(28px, 4vw, 40px); line-height: 1.1; margin: 0; font-weight: 700; letter-spacing: -.02em; }
+h2 { font-size: 22px; margin: 0; letter-spacing: -.01em; }
+p { margin: 0; max-width: 82ch; }
+.lead { color: var(--muted); font-size: 16px; }
+code, .mono { font-family: var(--font-mono); font-size: .86em; }
+section { display: grid; gap: 16px; scroll-margin-top: 16px; }
+.sheet-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 24px; }
+.fig-no { font: 600 11.5px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.sheet { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px; }
+.sheet svg.dg { display: block; width: 100%; height: auto; }
+.sheet.w1 svg { min-width: 980px; } .sheet.w2 svg { min-width: 1200px; } .sheet.w3 svg { min-width: 1440px; }
+.sheet.w4 svg { min-width: 1040px; } .sheet.w5 svg { min-width: 960px; }
+figure { margin: 0; display: grid; gap: 12px; }
+figcaption { font-size: 13.5px; color: var(--muted); max-width: 105ch; }
+.notation { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+.notation a { display: grid; gap: 4px; padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; color: inherit; text-decoration: none; }
+.notation a:hover { border-color: var(--accent); }
+.notation b { font-size: 14px; }
+.notation span { font-size: 13px; color: var(--muted); }
+.notation .std { font: 600 10.5px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.src { font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Product Builder · PrintCraft Studio · Scala 3 + Kyo · Cross-Compiled Modular Monolith</div>
+    <h1>Product Builder Architecture</h1>
+    <p class="lead">Standard-notation architecture diagrams for the cross-compiled print-shop platform. The C4 model zooms from system context to dual-mode containers to the hexagonal modular monolith; UML shows checkout orchestration, staged artwork upload + 3-stage PDF rendering, and the order intake state machine.</p>
+  </header>
+
+  <nav class="notation" aria-label="Views">
+    <a href="#f1"><span class="std">C4 · Level 1</span><b>System context</b><span>Customers, staff, partner sites &amp; external systems</span></a>
+    <a href="#f2"><span class="std">C4 · Level 2</span><b>Containers &amp; modes</b><span>Production Docker/Postgres vs Static Browser Demo</span></a>
+    <a href="#f3"><span class="std">C4 · Level 3 + UML</span><b>Inside the monolith</b><span>Hexagonal BFFs, 9 domain cores, ports &amp; adapters</span></a>
+    <a href="#f4"><span class="std">UML · Sequence</span><b>Configure &amp; checkout</b><span>Server pricing, snapshots, outbox &amp; PDF enqueue</span></a>
+    <a href="#f5"><span class="std">UML · Sequence</span><b>Upload &amp; 3-stage PDF</b><span>Staged streaming upload &amp; Chromium → GS → PDFBox</span></a>
+    <a href="#f6"><span class="std">UML · State machine</span><b>Order intake lifecycle</b><span>Every state an order reaches in OrderingCore</span></a>
+  </nav>
+
+  <section id="f1">
+    <div class="sheet-head">
+      <h2>System context</h2>
+      <span class="fig-no">Figure 1 · C4 system context</span>
+    </div>
+    <figure>
+      <div class="sheet w1"><svg class="dg" viewBox="0 0 1260 700" role="img" aria-label="C4 System Context diagram for Product Builder showing customers, print-shop staff, partner websites, ARES registry, browser storage, object storage, SMTP mail, print RIP shop-floor, and planned payment and messaging gateways." xmlns="http://www.w3.org/2000/svg">
+<defs>
+<marker id="ctx-a" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk" d="M0,0.5 L10,5 L0,9.5 z"/></marker>
+<marker id="ctx-ap" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="mk-pay" d="M0,0.5 L10,5 L0,9.5 z"/></marker>
+<marker id="ctx-ai" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk-ink" d="M0,0.5 L10,5 L0,9.5 z"/></marker>
+<marker id="ctx-ao" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path class="mk-open" d="M1,1 L11,6 L1,11"/></marker>
+<marker id="ctx-aol" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path class="mk-open-line" d="M1,1 L11,6 L1,11"/></marker>
+</defs>
+<rect class="bg" x="0" y="0" width="1260" height="700"/>
+<path class="e" d="M515,142 L515,198" marker-end="url(#ctx-a)"/>
+<path class="e" d="M745,142 L745,198" marker-end="url(#ctx-a)"/>
+<path class="e" d="M290,240 L438,240" marker-end="url(#ctx-a)"/>
+<path class="e" d="M440,340 L292,340" marker-end="url(#ctx-a)"/>
+<path class="e" d="M440,440 L292,440" marker-start="url(#ctx-a)" marker-end="url(#ctx-a)"/>
+<path class="e" d="M820,240 L968,240" marker-end="url(#ctx-a)"/>
+<path class="e" d="M820,340 L968,340" marker-end="url(#ctx-a)"/>
+<path class="e-pay" d="M820,440 L968,440" marker-end="url(#ctx-ap)"/>
+<path class="e-later" d="M540,460 L540,568" marker-end="url(#ctx-a)"/>
+<path class="e-later" d="M720,460 L720,568" marker-end="url(#ctx-a)"/>
+<rect class="n-person" x="410" y="48" width="210" height="94" rx="22" stroke-width="1.5"/><circle class="n-person" cx="515.0" cy="37" r="18" stroke-width="1.5"/><text class="t-name" x="515.0" y="81.2" font-size="13.0" text-anchor="middle">Customer / B2B Buyer</text><text class="t-tech" x="515.0" y="95.8" font-size="10.5" text-anchor="middle">[Person]</text><text class="t-desc" x="515.0" y="110.2" font-size="11.0" text-anchor="middle">Configures, designs,</text><text class="t-desc" x="515.0" y="124.8" font-size="11.0" text-anchor="middle">uploads &amp; orders</text>
+<rect class="n-person" x="640" y="48" width="210" height="94" rx="22" stroke-width="1.5"/><circle class="n-person" cx="745.0" cy="37" r="18" stroke-width="1.5"/><text class="t-name" x="745.0" y="81.2" font-size="13.0" text-anchor="middle">Print-Shop Staff</text><text class="t-tech" x="745.0" y="95.8" font-size="10.5" text-anchor="middle">[Person]</text><text class="t-desc" x="745.0" y="110.2" font-size="11.0" text-anchor="middle">Operator · Prepress</text><text class="t-desc" x="745.0" y="124.8" font-size="11.0" text-anchor="middle">Manager · Admin</text>
+<rect class="n-focus" x="440" y="200" width="380" height="260" rx="10.0" stroke-width="2.0"/><text class="t-name" x="630.0" y="297.8" font-size="13.0" text-anchor="middle">Product Builder</text><text class="t-tech" x="630.0" y="312.2" font-size="10.5" text-anchor="middle">[Software system · Scala 3 · Kyo]</text><text class="t-desc" x="630.0" y="326.8" font-size="11.0" text-anchor="middle">Cross-compiled print-shop platform:</text><text class="t-desc" x="630.0" y="341.2" font-size="11.0" text-anchor="middle">configurator, live pricing, Design Studio,</text><text class="t-desc" x="630.0" y="355.8" font-size="11.0" text-anchor="middle">artwork preflight, ordering, backoffice</text><text class="t-desc" x="630.0" y="370.2" font-size="11.0" text-anchor="middle">&amp; multi-RIP manufacturing PDF pipeline</text><rect class="b-blue" x="744.0" y="191.0" width="66.0" height="18" rx="9"/><text class="t-badge bt-blue" x="777.0" y="203.5" font-size="9.5" text-anchor="middle">JVM + JS</text>
+<rect class="n-ext" x="30" y="200" width="260" height="80" rx="10.0" stroke-width="1.5"/><text class="t-name" x="160.0" y="229.5" font-size="13.0" text-anchor="middle">Partner Websites</text><text class="t-tech" x="160.0" y="244.0" font-size="10.5" text-anchor="middle">[External system]</text><text class="t-desc" x="160.0" y="258.5" font-size="11.0" text-anchor="middle">Embed MPCalculator widget</text>
+<rect class="n-ext" x="30" y="300" width="260" height="80" rx="10.0" stroke-width="1.5"/><text class="t-name" x="160.0" y="329.5" font-size="13.0" text-anchor="middle">Czech ARES Registry</text><text class="t-tech" x="160.0" y="344.0" font-size="10.5" text-anchor="middle">[External system]</text><text class="t-desc" x="160.0" y="358.5" font-size="11.0" text-anchor="middle">Public REST API · IČO / DIČ lookup</text>
+<rect class="n-int" x="30" y="400" width="260" height="80" rx="10.0" stroke-width="1.5"/><text class="t-name" x="160.0" y="429.5" font-size="13.0" text-anchor="middle">Browser Storage</text><text class="t-tech" x="160.0" y="444.0" font-size="10.5" text-anchor="middle">[Client environment]</text><text class="t-desc" x="160.0" y="458.5" font-size="11.0" text-anchor="middle">IndexedDB drafts · localStorage session</text>
+<rect class="n-ext" x="970" y="200" width="260" height="80" rx="10.0" stroke-width="1.5"/><text class="t-name" x="1100.0" y="229.5" font-size="13.0" text-anchor="middle">Object Storage</text><text class="t-tech" x="1100.0" y="244.0" font-size="10.5" text-anchor="middle">[Local FS / GCS]</text><text class="t-desc" x="1100.0" y="258.5" font-size="11.0" text-anchor="middle">Artwork originals, previews &amp; PDFs</text>
+<rect class="n-ext" x="970" y="300" width="260" height="80" rx="10.0" stroke-width="1.5"/><text class="t-name" x="1100.0" y="329.5" font-size="13.0" text-anchor="middle">SMTP / Mail Server</text><text class="t-tech" x="1100.0" y="344.0" font-size="10.5" text-anchor="middle">[External system]</text><text class="t-desc" x="1100.0" y="358.5" font-size="11.0" text-anchor="middle">Order emails, artwork notices &amp; OTP</text>
+<rect class="n-ext" x="970" y="400" width="260" height="80" rx="10.0" stroke-width="1.5"/><text class="t-name" x="1100.0" y="429.5" font-size="13.0" text-anchor="middle">Print RIP &amp; Press Floor</text><text class="t-tech" x="1100.0" y="444.0" font-size="10.5" text-anchor="middle">[External system]</text><text class="t-desc" x="1100.0" y="458.5" font-size="11.0" text-anchor="middle">Mimaki · Summa · Roland · Onyx · Press</text>
+<rect class="n-later" x="340" y="570" width="270" height="84" rx="10.0" stroke-width="1.5" stroke-dasharray="6 5"/><text class="t-name" x="475.0" y="601.5" font-size="13.0" text-anchor="middle">Payment Gateway</text><text class="t-tech" x="475.0" y="616.0" font-size="10.5" text-anchor="middle">[External system]</text><text class="t-desc" x="475.0" y="630.5" font-size="11.0" text-anchor="middle">Online card settlement (now QR / invoice)</text><rect class="b-later" x="553.5" y="561.0" width="46.5" height="18" rx="9"/><text class="t-badge bt-later" x="576.8" y="573.5" font-size="9.5" text-anchor="middle">LATER</text>
+<rect class="n-later" x="650" y="570" width="270" height="84" rx="10.0" stroke-width="1.5" stroke-dasharray="6 5"/><text class="t-name" x="785.0" y="601.5" font-size="13.0" text-anchor="middle">SMS / WhatsApp Provider</text><text class="t-tech" x="785.0" y="616.0" font-size="10.5" text-anchor="middle">[External system]</text><text class="t-desc" x="785.0" y="630.5" font-size="11.0" text-anchor="middle">Channel ports ready in notifications core</text><rect class="b-later" x="863.5" y="561.0" width="46.5" height="18" rx="9"/><text class="t-badge bt-later" x="886.8" y="573.5" font-size="9.5" text-anchor="middle">LATER</text>
+<text class="t-lbl" x="505.0" y="164.0" font-size="10.5" text-anchor="end">Shop, design, track</text><text class="t-tech t-lbl" x="505.0" y="177.5" font-size="9.5" text-anchor="end">[HTTPS · or in-browser demo]</text>
+<text class="t-lbl" x="755.0" y="164.0" font-size="10.5" text-anchor="start">Intake, review, catalog</text><text class="t-tech t-lbl" x="755.0" y="177.5" font-size="9.5" text-anchor="start">[HTTPS · /admin/ · RBAC]</text>
+<text class="t-lbl" x="365.0" y="218.0" font-size="10.5" text-anchor="middle">Embeds calculator</text><text class="t-tech t-lbl" x="365.0" y="231.5" font-size="9.5" text-anchor="middle">[JS widget · HTTPS]</text>
+<text class="t-lbl" x="365.0" y="318.0" font-size="10.5" text-anchor="middle">Company autofill</text><text class="t-tech t-lbl" x="365.0" y="331.5" font-size="9.5" text-anchor="middle">[HTTPS · REST JSON]</text>
+<text class="t-lbl" x="365.0" y="418.0" font-size="10.5" text-anchor="middle">Autosaves designs</text><text class="t-tech t-lbl" x="365.0" y="431.5" font-size="9.5" text-anchor="middle">[IndexedDB]</text>
+<text class="t-lbl" x="895.0" y="218.0" font-size="10.5" text-anchor="middle">Streams binaries</text><text class="t-tech t-lbl" x="895.0" y="231.5" font-size="9.5" text-anchor="middle">[File I/O · GCS]</text>
+<text class="t-lbl" x="895.0" y="318.0" font-size="10.5" text-anchor="middle">Emails &amp; OTP</text><text class="t-tech t-lbl" x="895.0" y="331.5" font-size="9.5" text-anchor="middle">[SMTP · FileDrop]</text>
+<text class="t-lbl-pay" x="895.0" y="418.0" font-size="10.5" text-anchor="middle">Press-ready PDFs</text><text class="t-lbl-pay" x="895.0" y="431.5" font-size="9.5" text-anchor="middle">[CMYK · Spot Cut · OCG]</text>
+<text class="t-lbl" x="528.0" y="508.0" font-size="10.5" text-anchor="end">Card settlement</text><text class="t-tech t-lbl" x="528.0" y="521.5" font-size="9.5" text-anchor="end">[HTTPS · later]</text>
+<text class="t-lbl" x="732.0" y="508.0" font-size="10.5" text-anchor="start">SMS / WhatsApp</text><text class="t-tech t-lbl" x="732.0" y="521.5" font-size="9.5" text-anchor="start">[HTTPS · later]</text>
+</svg></div>
+      <figcaption>Product Builder serves customers, B2B buyers, print-shop staff and partner websites. External integrations cover Czech ARES company lookup, object storage, SMTP mail and press-ready CMYK/spot-cut PDF output (orange).</figcaption>
+    </figure>
+  </section>
+  <section id="f2">
+    <div class="sheet-head">
+      <h2>Containers &amp; dual deployment modes</h2>
+      <span class="fig-no">Figure 2 · C4 container</span>
+    </div>
+    <figure>
+      <div class="sheet w2"><svg class="dg" viewBox="0 0 1580 950" role="img" aria-label="C4 Container diagram showing Product Builder in both Production/Staging mode (Caddy SPAs, Kyo HTTP API server with background workers, PostgreSQL 17, BlobStorage, 3-stage PDF engine, ARES, SMTP) and Static Browser Demo mode (unified Scala.js bundle running SampleShowcaseRuntime in memory)." xmlns="http://www.w3.org/2000/svg">
+<defs>
+<marker id="con-a" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk" d="M0,0.5 L10,5 L0,9.5 z"/></marker>
+<marker id="con-ap" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="mk-pay" d="M0,0.5 L10,5 L0,9.5 z"/></marker>
+<marker id="con-ai" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk-ink" d="M0,0.5 L10,5 L0,9.5 z"/></marker>
+<marker id="con-ao" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path class="mk-open" d="M1,1 L11,6 L1,11"/></marker>
+<marker id="con-aol" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path class="mk-open-line" d="M1,1 L11,6 L1,11"/></marker>
+</defs>
+<rect class="bg" x="0" y="0" width="1580" height="950"/>
+<rect class="n-boundary" x="260" y="28" width="940" height="652" rx="12" stroke-width="1.3" stroke-dasharray="6 5"/><text class="t-name" x="276" y="656" font-size="12.5">Product Builder — Production / Staging</text><text class="t-tech" x="276" y="670" font-size="10.5">[Docker Compose · Caddy + JVM API + PostgreSQL]</text>
+<rect class="n-boundary" x="260" y="716" width="940" height="204" rx="12" stroke-width="1.3" stroke-dasharray="6 5"/><text class="t-name" x="276" y="896" font-size="12.5">Product Builder — Static Browser Demo</text><text class="t-tech" x="276" y="910" font-size="10.5">[GitHub Pages · zero backend · same Kyo UI + cross-compiled domain]</text>
+<path class="e" d="M210,148 L288,148" marker-end="url(#con-a)"/>
+<path class="e" d="M410,194 L410,250" marker-start="url(#con-a)" marker-end="url(#con-a)"/>
+<path class="e" d="M210,464 L288,464" marker-end="url(#con-a)"/>
+<path class="e" d="M530,148 L628,148" marker-end="url(#con-a)"/>
+<path class="e" d="M530,300 L628,300" marker-end="url(#con-a)"/>
+<path class="e" d="M530,464 L628,464" marker-end="url(#con-a)"/>
+<path class="e" d="M795,506 L795,550" marker-start="url(#con-a)" marker-end="url(#con-a)"/>
+<path class="e" d="M960,168 L1033,168" marker-end="url(#con-a)"/>
+<path class="e" d="M960,348 L1033,348" marker-end="url(#con-a)"/>
+<path class="e" d="M960,568 L976.0,568.0 Q984,568 984.0,560.0 L984.0,222.0 Q984,214 992.0,214.0 L1033,214" marker-end="url(#con-a)"/>
+<path class="e" d="M960,584 L990.0,584.0 Q998,584 998.0,576.0 L998.0,400.0 Q998,392 1006.0,392.0 L1033,392" marker-end="url(#con-a)"/>
+<path class="e-pay" d="M960,608 L1033,608" marker-end="url(#con-ap)"/>
+<path class="e" d="M900,96 L900.0,70.0 Q900,62 908.0,62.0 L1242.0,62.0 Q1250,62 1250.0,70.0 L1250.0,134.0 Q1250,142 1258.0,142.0 L1308,142" marker-end="url(#con-a)"/>
+<path class="e" d="M960,554 L1004.0,554.0 Q1012,554 1012.0,546.0 L1012.0,496.0 Q1012,488 1020.0,488.0 L1242.0,488.0 Q1250,488 1250.0,480.0 L1250.0,312.0 Q1250,304 1258.0,304.0 L1308,304" marker-end="url(#con-a)"/>
+<path class="e-pay" d="M1180,608 L1308,608" marker-end="url(#con-ap)"/>
+<path class="e-later" d="M1108,646 L1108.0,688.0 Q1108,696 1116.0,696.0 L1254.0,696.0 Q1262,696 1262.0,704.0 L1262.0,768.0 Q1262,776 1270.0,776.0 L1308,776" marker-end="url(#con-a)"/>
+<path class="e" d="M115,194 L115.0,780.0 Q115,788 123.0,788.0 L288,788" marker-end="url(#con-a)"/>
+<path class="e" d="M115,508 L115,788"/>
+<path class="e" d="M530,788 L628,788" marker-end="url(#con-a)"/>
+<path class="e" d="M960,788 L1033,788" marker-end="url(#con-a)"/>
+<path class="e-use" d="M795,836 L795.0,854.0 Q795,862 803.0,862.0 L1272.0,862.0 Q1280,862 1280.0,854.0 L1280.0,176.0 Q1280,168 1288.0,168.0 L1308,168" marker-end="url(#con-a)"/>
+<rect class="n-person" x="25" y="104" width="185" height="90" rx="22" stroke-width="1.5"/><circle class="n-person" cx="117.5" cy="93" r="18" stroke-width="1.5"/><text class="t-name" x="117.5" y="135.2" font-size="13.0" text-anchor="middle">Customer / B2B</text><text class="t-tech" x="117.5" y="149.8" font-size="10.5" text-anchor="middle">[Person]</text><text class="t-desc" x="117.5" y="164.2" font-size="11.0" text-anchor="middle">Storefront · Calculator</text><text class="t-desc" x="117.5" y="178.8" font-size="11.0" text-anchor="middle">Design Studio</text>
+<rect class="n-person" x="25" y="420" width="185" height="88" rx="22" stroke-width="1.5"/><circle class="n-person" cx="117.5" cy="409" r="18" stroke-width="1.5"/><text class="t-name" x="117.5" y="457.5" font-size="13.0" text-anchor="middle">Print-Shop Staff</text><text class="t-tech" x="117.5" y="472.0" font-size="10.5" text-anchor="middle">[Person]</text><text class="t-desc" x="117.5" y="486.5" font-size="11.0" text-anchor="middle">Backoffice · RBAC</text>
+<rect class="n-int" x="290" y="102" width="240" height="92" rx="10.0" stroke-width="1.5"/><text class="t-name" x="410.0" y="130.2" font-size="13.0" text-anchor="middle">Storefront &amp; Calculator</text><text class="t-tech" x="410.0" y="144.8" font-size="10.5" text-anchor="middle">[Scala.js · Kyo UI · Caddy]</text><text class="t-desc" x="410.0" y="159.2" font-size="11.0" text-anchor="middle">/ storefront · /calculator/ widget</text><text class="t-desc" x="410.0" y="173.8" font-size="11.0" text-anchor="middle">HttpStorefrontFacade</text><rect class="b-blue" x="480.0" y="93.0" width="40.0" height="18" rx="9"/><text class="t-badge bt-blue" x="500.0" y="105.5" font-size="9.5" text-anchor="middle">HTTP</text>
+<rect class="n-int" x="290" y="252" width="240" height="96" rx="10.0" stroke-width="1.5"/><text class="t-name" x="410.0" y="282.2" font-size="13.0" text-anchor="middle">Design Studio</text><text class="t-tech" x="410.0" y="296.8" font-size="10.5" text-anchor="middle">[Scala.js · Kyo UI · /editor/]</text><text class="t-desc" x="410.0" y="311.2" font-size="11.0" text-anchor="middle">Print-true mm/pt canvas</text><text class="t-desc" x="410.0" y="325.8" font-size="11.0" text-anchor="middle">IndexedDB + optional HTTP sync</text>
+<rect class="n-int" x="290" y="416" width="240" height="96" rx="10.0" stroke-width="1.5"/><text class="t-name" x="410.0" y="446.2" font-size="13.0" text-anchor="middle">Staff Backoffice</text><text class="t-tech" x="410.0" y="460.8" font-size="10.5" text-anchor="middle">[Scala.js · Kyo UI · /admin/]</text><text class="t-desc" x="410.0" y="475.2" font-size="11.0" text-anchor="middle">Order intake · artwork · catalog</text><text class="t-desc" x="410.0" y="489.8" font-size="11.0" text-anchor="middle">HttpBackofficeFacade</text><rect class="b-chg" x="480.0" y="407.0" width="40.0" height="18" rx="9"/><text class="t-badge bt-chg" x="500.0" y="419.5" font-size="9.5" text-anchor="middle">RBAC</text>
+<rect class="n-focus" x="630" y="96" width="330" height="410" rx="10.0" stroke-width="2.0"/><text class="t-name" x="795.0" y="225.2" font-size="13.0" text-anchor="middle">API Server</text><text class="t-tech" x="795.0" y="239.8" font-size="10.5" text-anchor="middle">[Container: Scala 3 · Kyo · kyo-http]</text><text class="t-desc" x="795.0" y="254.2" font-size="11.0" text-anchor="middle">apps/server/prod (ProdMain)</text><text class="t-desc" x="795.0" y="283.2" font-size="11.0" text-anchor="middle">Storefront BFF (/api/v1/storefront · 32)</text><text class="t-desc" x="795.0" y="297.8" font-size="11.0" text-anchor="middle">Backoffice BFF (/api/v1/admin · 70)</text><text class="t-desc" x="795.0" y="312.2" font-size="11.0" text-anchor="middle">Blob &amp; System routes (/blobs · /docs · /readyz)</text><text class="t-desc" x="795.0" y="341.2" font-size="11.0" text-anchor="middle">AppAssembly: 9 bounded contexts + EventBus</text><text class="t-desc" x="795.0" y="355.8" font-size="11.0" text-anchor="middle">Rate limits · CORS · OpenAPI generation</text><text class="t-desc" x="795.0" y="384.8" font-size="11.0" text-anchor="middle">components: Figure 3</text><rect class="b-blue" x="910.0" y="87.0" width="40.0" height="18" rx="9"/><text class="t-badge bt-blue" x="930.0" y="99.5" font-size="9.5" text-anchor="middle">CORE</text>
+<rect class="n-focus" x="630" y="552" width="330" height="88" rx="10.0" stroke-width="1.5"/><text class="t-name" x="795.0" y="578.2" font-size="13.0" text-anchor="middle">Background Workers</text><text class="t-tech" x="795.0" y="592.8" font-size="10.5" text-anchor="middle">[Kyo Fibers · AppServer.run]</text><text class="t-desc" x="795.0" y="607.2" font-size="11.0" text-anchor="middle">NotificationDispatcher (2 s) · PDF Worker (1 s)</text><text class="t-desc" x="795.0" y="621.8" font-size="11.0" text-anchor="middle">Housekeeping (1 h: sessions &amp; staged uploads)</text>
+<path class="n-focus" d="M1035,104.0 V246.0 A72.5,8.0 0 0 0 1180,246.0 V104.0" stroke-width="1.5"/><ellipse class="n-focus" cx="1107.5" cy="104.0" rx="72.5" ry="8.0" stroke-width="1.5"/><text class="t-name" x="1107.5" y="163.2" font-size="13.0" text-anchor="middle">PostgreSQL 17</text><text class="t-tech" x="1107.5" y="177.8" font-size="10.5" text-anchor="middle">[kyo-sql · 9 schemas]</text><text class="t-desc" x="1107.5" y="192.2" font-size="11.0" text-anchor="middle">relational + JSONB</text><text class="t-desc" x="1107.5" y="206.8" font-size="11.0" text-anchor="middle">per-ctx migrations</text>
+<path class="n-focus" d="M1035,298.0 V416.0 A72.5,8.0 0 0 0 1180,416.0 V298.0" stroke-width="1.5"/><ellipse class="n-focus" cx="1107.5" cy="298.0" rx="72.5" ry="8.0" stroke-width="1.5"/><text class="t-name" x="1107.5" y="345.2" font-size="13.0" text-anchor="middle">BlobStorage</text><text class="t-tech" x="1107.5" y="359.8" font-size="10.5" text-anchor="middle">[Local FS / GCS]</text><text class="t-desc" x="1107.5" y="374.2" font-size="11.0" text-anchor="middle">staged · originals</text><text class="t-desc" x="1107.5" y="388.8" font-size="11.0" text-anchor="middle">design · prod PDFs</text>
+<rect class="n-adapter" x="1035" y="560" width="145" height="86" rx="10.0" stroke-width="1.5"/><text class="t-name" x="1107.5" y="585.2" font-size="13.0" text-anchor="middle">3-Stage PDF</text><text class="t-tech" x="1107.5" y="599.8" font-size="10.5" text-anchor="middle">[platform/pdf]</text><text class="t-desc" x="1107.5" y="614.2" font-size="11.0" text-anchor="middle">Chromium · GS</text><text class="t-desc" x="1107.5" y="628.8" font-size="11.0" text-anchor="middle">PDFBox Spot/OCG</text>
+<rect class="n-ext" x="1310" y="108" width="240" height="86" rx="10.0" stroke-width="1.5"/><text class="t-name" x="1430.0" y="133.2" font-size="13.0" text-anchor="middle">Czech ARES API</text><text class="t-tech" x="1430.0" y="147.8" font-size="10.5" text-anchor="middle">[External · REST JSON]</text><text class="t-desc" x="1430.0" y="162.2" font-size="11.0" text-anchor="middle">IČO / DIČ company autofill</text><text class="t-desc" x="1430.0" y="176.8" font-size="11.0" text-anchor="middle">(also direct from browser demo)</text>
+<rect class="n-ext" x="1310" y="264" width="240" height="82" rx="10.0" stroke-width="1.5"/><text class="t-name" x="1430.0" y="287.2" font-size="13.0" text-anchor="middle">SMTP / Mail Server</text><text class="t-tech" x="1430.0" y="301.8" font-size="10.5" text-anchor="middle">[External · SMTP / FileDrop]</text><text class="t-desc" x="1430.0" y="316.2" font-size="11.0" text-anchor="middle">Order emails, artwork</text><text class="t-desc" x="1430.0" y="330.8" font-size="11.0" text-anchor="middle">notices &amp; login OTP</text>
+<rect class="n-ext" x="1310" y="564" width="240" height="86" rx="10.0" stroke-width="1.5"/><text class="t-name" x="1430.0" y="589.2" font-size="13.0" text-anchor="middle">Print RIP &amp; Press</text><text class="t-tech" x="1430.0" y="603.8" font-size="10.5" text-anchor="middle">[External · Shop-Floor]</text><text class="t-desc" x="1430.0" y="618.2" font-size="11.0" text-anchor="middle">Mimaki · Summa · Roland</text><text class="t-desc" x="1430.0" y="632.8" font-size="11.0" text-anchor="middle">CMYK + Spot Cut PDF/X-4</text>
+<rect class="n-later" x="1310" y="738" width="240" height="78" rx="10.0" stroke-width="1.5" stroke-dasharray="6 5"/><text class="t-name" x="1430.0" y="766.5" font-size="13.0" text-anchor="middle">Payment / SMS</text><text class="t-tech" x="1430.0" y="781.0" font-size="10.5" text-anchor="middle">[External · planned]</text><text class="t-desc" x="1430.0" y="795.5" font-size="11.0" text-anchor="middle">Card gateway · SMS / WhatsApp</text><rect class="b-later" x="1493.5" y="729.0" width="46.5" height="18" rx="9"/><text class="t-badge bt-later" x="1516.8" y="741.5" font-size="9.5" text-anchor="middle">LATER</text>
+<rect class="n-int" x="290" y="742" width="240" height="94" rx="10.0" stroke-width="1.5"/><text class="t-name" x="410.0" y="771.2" font-size="13.0" text-anchor="middle">Demo Unified Bundle</text><text class="t-tech" x="410.0" y="785.8" font-size="10.5" text-anchor="middle">[Scala.js · apps/web/demo*]</text><text class="t-desc" x="410.0" y="800.2" font-size="11.0" text-anchor="middle">Storefront + #/admin + Calculator</text><text class="t-desc" x="410.0" y="814.8" font-size="11.0" text-anchor="middle">zero HTTP client linked</text><rect class="b-new" x="480.0" y="733.0" width="40.0" height="18" rx="9"/><text class="t-badge bt-new" x="500.0" y="745.5" font-size="9.5" text-anchor="middle">DEMO</text>
+<rect class="n-dom" x="630" y="742" width="330" height="94" rx="10.0" stroke-width="1.5"/><text class="t-name" x="795.0" y="771.2" font-size="13.0" text-anchor="middle">SampleShowcaseRuntime</text><text class="t-tech" x="795.0" y="785.8" font-size="10.5" text-anchor="middle">[In-Browser · apps/runtime/showcase]</text><text class="t-desc" x="795.0" y="800.2" font-size="11.0" text-anchor="middle">Same AppAssembly + 9 domain 01-c-cores</text><text class="t-desc" x="795.0" y="814.8" font-size="11.0" text-anchor="middle">02-o-memory (AtomicRef) · inline notifications</text>
+<path class="n-dom" d="M1035,746.0 V832.0 A72.5,8.0 0 0 0 1180,832.0 V746.0" stroke-width="1.5"/><ellipse class="n-dom" cx="1107.5" cy="746.0" rx="72.5" ry="8.0" stroke-width="1.5"/><text class="t-name" x="1107.5" y="784.5" font-size="13.0" text-anchor="middle">Browser Store</text><text class="t-tech" x="1107.5" y="799.0" font-size="10.5" text-anchor="middle">[IndexedDB · RAM]</text><text class="t-desc" x="1107.5" y="813.5" font-size="11.0" text-anchor="middle">designs · demo blobs</text>
+<text class="t-lbl" x="248.0" y="138.0" font-size="10" text-anchor="middle">1 · HTTPS</text>
+<text class="t-lbl" x="420.0" y="218.0" font-size="10" text-anchor="start">2 · iframe</text><text class="t-tech t-lbl" x="420.0" y="231.5" font-size="9.5" text-anchor="start">[postMessage]</text>
+<text class="t-lbl" x="248.0" y="454.0" font-size="10" text-anchor="middle">3 · HTTPS</text>
+<text class="t-lbl" x="579.0" y="126.0" font-size="10" text-anchor="middle">4 · /storefront/*</text><text class="t-tech t-lbl" x="579.0" y="139.5" font-size="9.5" text-anchor="middle">[JSON · fetch]</text>
+<text class="t-lbl" x="579.0" y="278.0" font-size="10" text-anchor="middle">5 · designs/assets</text><text class="t-tech t-lbl" x="579.0" y="291.5" font-size="9.5" text-anchor="middle">[JSON · PUT parts]</text>
+<text class="t-lbl" x="579.0" y="442.0" font-size="10" text-anchor="middle">6 · /admin/*</text><text class="t-tech t-lbl" x="579.0" y="455.5" font-size="9.5" text-anchor="middle">[Bearer · JSON]</text>
+<text class="t-lbl" x="805.0" y="532.0" font-size="10" text-anchor="start">7 · outbox &amp; PDF queue</text>
+<text class="t-lbl" x="996.0" y="146.0" font-size="10" text-anchor="middle">8 · SQL</text><text class="t-tech t-lbl" x="996.0" y="159.5" font-size="9.5" text-anchor="middle">[wire]</text>
+<text class="t-lbl" x="996.0" y="326.0" font-size="10" text-anchor="middle">9 · stream</text><text class="t-tech t-lbl" x="996.0" y="339.5" font-size="9.5" text-anchor="middle">[bytes]</text>
+<text class="t-lbl" x="1008.0" y="240.0" font-size="10" text-anchor="start">10</text>
+<text class="t-lbl" x="1008.0" y="414.0" font-size="10" text-anchor="start">11</text>
+<text class="t-lbl-pay" x="997.0" y="628.0" font-size="10" text-anchor="middle">12 · render</text>
+<text class="t-lbl" x="1095.0" y="52.0" font-size="10" text-anchor="middle">13 · IČO lookup [HTTPS]</text>
+<text class="t-lbl" x="1135.0" y="478.0" font-size="10" text-anchor="middle">14 · SMTP [emails · OTP]</text>
+<text class="t-lbl-pay" x="1244.0" y="588.0" font-size="10" text-anchor="middle">15 · PDF/X-4</text><text class="t-lbl-pay" x="1244.0" y="601.5" font-size="9.5" text-anchor="middle">[download]</text>
+<text class="t-lbl" x="1152.0" y="688.0" font-size="10" text-anchor="middle">16 · later</text>
+<text class="t-lbl" x="124.0" y="668.0" font-size="10" text-anchor="start">17 · static SPA</text><text class="t-tech t-lbl" x="124.0" y="681.5" font-size="9.5" text-anchor="start">[GitHub Pages]</text>
+<text class="t-lbl" x="579.0" y="766.0" font-size="10" text-anchor="middle">18 · direct call</text><text class="t-tech t-lbl" x="579.0" y="779.5" font-size="9.5" text-anchor="middle">[same facade trait]</text>
+<text class="t-lbl" x="997.0" y="766.0" font-size="10" text-anchor="middle">19 · local</text>
+<text class="t-lbl" x="1186.0" y="878.0" font-size="9.5" text-anchor="end">20 · direct ARES fetch (CORS open)</text>
+</svg></div>
+      <figcaption>The exact same Kyo UI libraries and cross-compiled domain run either against the JVM Kyo HTTP API + PostgreSQL (top) or entirely inside the browser over in-memory AtomicRef adapters on GitHub Pages (bottom).</figcaption>
+    </figure>
+  </section>
+  <section id="f3">
+    <div class="sheet-head">
+      <h2>Inside the modular monolith</h2>
+      <span class="fig-no">Figure 3 · C4 component · hexagonal</span>
+    </div>
+    <figure>
+      <div class="sheet w3"><svg class="dg" viewBox="0 0 1960 1060" role="img" aria-label="C4 Component hexagonal diagram of the Product Builder modular monolith showing driving adapters on the left, BFF use cases and 9 isolated bounded context cores inside the application core hexagon, UML ball-and-socket ports on the boundary, and driven adapters for PostgreSQL, in-memory, BlobStorage, ARES, 3-stage PDF, and SMTP on the right." xmlns="http://www.w3.org/2000/svg">
+<defs>
+<marker id="cmp-a" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk" d="M0,0.5 L10,5 L0,9.5 z"/></marker>
+<marker id="cmp-ap" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="mk-pay" d="M0,0.5 L10,5 L0,9.5 z"/></marker>
+<marker id="cmp-ai" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk-ink" d="M0,0.5 L10,5 L0,9.5 z"/></marker>
+<marker id="cmp-ao" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path class="mk-open" d="M1,1 L11,6 L1,11"/></marker>
+<marker id="cmp-aol" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path class="mk-open-line" d="M1,1 L11,6 L1,11"/></marker>
+</defs>
+<rect class="bg" x="0" y="0" width="1960" height="1060"/>
+<polygon class="n-core" points="490,110 967.5,38 1445,110 1445,950 967.5,1022 490,950" stroke-width="1.6" stroke-linejoin="round"/>
+<text class="t-name" x="967.5" y="75" font-size="13.5" text-anchor="middle">Application core (modular monolith)</text>
+<text class="t-tech" x="967.5" y="90" font-size="10.5" text-anchor="middle">[modules/*/01-c-core + bff/01-c-api + apps/runtime/wiring · JVM + JS]</text>
+<rect class="n-domgrp" x="900" y="138" width="366" height="802" rx="12" stroke-width="1.3" stroke-dasharray="6 5"/>
+<text class="t-name" x="914" y="158" font-size="12.5">Bounded Context Cores</text>
+<text class="t-tech" x="914" y="172" font-size="10">[01-c-core · pure Kyo · depends ONLY on shared]</text>
+<path class="e" d="M190,195 L233,195" marker-end="url(#cmp-a)"/>
+<path class="e" d="M190,295 L233,295" marker-end="url(#cmp-a)"/>
+<path class="e" d="M190,465 L233,465" marker-end="url(#cmp-a)"/>
+<path class="e" d="M190,625 L233,625" marker-end="url(#cmp-a)"/>
+<path class="e-plain" d="M440,195 L452.0,195.0 Q460,195 460.0,203.0 L460.0,242.0 Q460,250 468.0,250.0 L479,250"/>
+<path class="e-plain" d="M440,295 L452.0,295.0 Q460,295 460.0,287.0 L460.0,258.0 Q460,250 468.0,250.0 L479,250"/>
+<path class="e-plain" d="M440,465 L479,465"/>
+<path class="e-plain" d="M440,625 L452.0,625.0 Q460,625 460.0,633.0 L460.0,647.0 Q460,655 468.0,655.0 L479,655"/>
+<path class="e-plain" d="M440,695 L452.0,695.0 Q460,695 460.0,687.0 L460.0,663.0 Q460,655 468.0,655.0 L479,655"/>
+<path class="e-plain" d="M440,775 L479,775"/>
+<path class="e-plain" d="M440,885 L479,885"/>
+<path class="e-plain" d="M496.5,250 L668,250"/>
+<path class="e-plain" d="M496.5,465 L668,465"/>
+<path class="e-plain" d="M496.5,655 L668,655"/>
+<path class="e-plain" d="M496.5,775 L668,775"/>
+<path class="e-plain" d="M496.5,885 L668,885"/>
+<path class="e-use" d="M862,250 L900,250" marker-end="url(#cmp-aol)"/>
+<path class="e-use" d="M862,465 L900,465" marker-end="url(#cmp-aol)"/>
+<path class="e-use" d="M862,655 L900,655" marker-end="url(#cmp-aol)"/>
+<path class="e-use" d="M862,775 L900,775" marker-end="url(#cmp-aol)"/>
+<path class="e-use" d="M862,885 L900,885" marker-end="url(#cmp-aol)"/>
+<path class="e-plain" d="M1266,170 L1434,170"/>
+<path class="e-plain" d="M1451.5,170 L1495,170"/>
+<path class="e" d="M1695,170 L1758,170" marker-end="url(#cmp-a)"/>
+<path class="e-plain" d="M1266,232 L1434,232"/>
+<path class="e-plain" d="M1451.5,232 L1495,232"/>
+<path class="e" d="M1695,232 L1758,232" marker-end="url(#cmp-a)"/>
+<path class="e-plain" d="M1266,294 L1434,294"/>
+<path class="e-plain" d="M1451.5,294 L1495,294"/>
+<path class="e" d="M1695,294 L1758,294" marker-end="url(#cmp-a)"/>
+<path class="e-plain" d="M1266,356 L1434,356"/>
+<path class="e-plain" d="M1451.5,356 L1495,356"/>
+<path class="e" d="M1695,356 L1758,356" marker-end="url(#cmp-a)"/>
+<path class="e-plain" d="M1266,418 L1434,418"/>
+<path class="e-plain" d="M1451.5,418 L1495,418"/>
+<path class="e" d="M1695,418 L1758,418" marker-end="url(#cmp-a)"/>
+<path class="e-plain" d="M1266,510 L1434,510"/>
+<path class="e-plain" d="M1451.5,510 L1495,510"/>
+<path class="e" d="M1695,510 L1758,510" marker-end="url(#cmp-a)"/>
+<path class="e-plain" d="M1266,602 L1434,602"/>
+<path class="e-plain" d="M1451.5,602 L1495,602"/>
+<path class="e" d="M1695,602 L1758,602" marker-end="url(#cmp-a)"/>
+<path class="e-plain" d="M1266,694 L1434,694"/>
+<path class="e-plain" d="M1451.5,694 L1495,694"/>
+<path class="e" d="M1695,694 L1758,694" marker-end="url(#cmp-a)"/>
+<path class="e-plain" d="M1266,786 L1434,786"/>
+<path class="e-plain" d="M1451.5,786 L1495,786"/>
+<path class="e" d="M1695,786 L1758,786" marker-end="url(#cmp-a)"/>
+<path class="e-plain" d="M1266,878 L1434,878"/>
+<path class="e-plain" d="M1451.5,878 L1495,878"/>
+<path class="e" d="M1695,878 L1758,878" marker-end="url(#cmp-a)"/>
+<rect class="n-int" x="15" y="165" width="175" height="60" rx="10.0" stroke-width="1.5"/><text class="t-name" x="102.5" y="184.5" font-size="12.5" text-anchor="middle">ui/storefront + calc</text><text class="t-tech" x="102.5" y="199.0" font-size="10.5" text-anchor="middle">[Kyo UI · JVM + JS]</text><text class="t-desc" x="102.5" y="213.5" font-size="11.0" text-anchor="middle">StorefrontFacade</text>
+<rect class="n-int" x="15" y="265" width="175" height="60" rx="10.0" stroke-width="1.5"/><text class="t-name" x="102.5" y="284.5" font-size="12.5" text-anchor="middle">ui/studio</text><text class="t-tech" x="102.5" y="299.0" font-size="10.5" text-anchor="middle">[Kyo UI · /editor/]</text><text class="t-desc" x="102.5" y="313.5" font-size="11.0" text-anchor="middle">iframe · IndexedDB</text>
+<rect class="n-int" x="15" y="435" width="175" height="60" rx="10.0" stroke-width="1.5"/><text class="t-name" x="102.5" y="454.5" font-size="12.5" text-anchor="middle">ui/backoffice</text><text class="t-tech" x="102.5" y="469.0" font-size="10.5" text-anchor="middle">[Kyo UI · RBAC]</text><text class="t-desc" x="102.5" y="483.5" font-size="11.0" text-anchor="middle">BackofficeFacade</text>
+<path class="n-dom" d="M24.0,600 H181.0 A9.0,25.0 0 0 1 181.0,650 H24.0 A9.0,25.0 0 0 1 24.0,600 Z" stroke-width="1.5"/><path class="n-dom" d="M181.0,600 A9.0,25.0 0 0 0 181.0,650" stroke-width="1.5" fill="none"/><text class="t-name" x="98.0" y="621.8" font-size="12.5" text-anchor="middle">EventBus</text><text class="t-tech" x="98.0" y="636.2" font-size="10.5" text-anchor="middle">[shared · in-process]</text>
+<rect class="n-adapter" x="235" y="165" width="205" height="60" rx="10.0" stroke-width="1.5"/><text class="t-name" x="337.5" y="191.8" font-size="12.5" text-anchor="middle">StorefrontRoutes</text><text class="t-tech" x="337.5" y="206.2" font-size="10.5" text-anchor="middle">[storefront/02-i-http · 32]</text><rect class="icon" x="422" y="173" width="12" height="14" rx="1.5"/><rect class="icon" x="419" y="176" width="6" height="3"/><rect class="icon" x="419" y="181" width="6" height="3"/>
+<rect class="n-adapter" x="235" y="265" width="205" height="60" rx="10.0" stroke-width="1.5"/><text class="t-name" x="337.5" y="291.8" font-size="12.5" text-anchor="middle">Direct / HTTP Client</text><text class="t-tech" x="337.5" y="306.2" font-size="10.5" text-anchor="middle">[demo showcase · fetch]</text><rect class="icon" x="422" y="273" width="12" height="14" rx="1.5"/><rect class="icon" x="419" y="276" width="6" height="3"/><rect class="icon" x="419" y="281" width="6" height="3"/>
+<rect class="n-adapter" x="235" y="435" width="205" height="60" rx="10.0" stroke-width="1.5"/><text class="t-name" x="337.5" y="461.8" font-size="12.5" text-anchor="middle">BackofficeRoutes</text><text class="t-tech" x="337.5" y="476.2" font-size="10.5" text-anchor="middle">[backoffice/02-i-http · 70]</text><rect class="icon" x="422" y="443" width="12" height="14" rx="1.5"/><rect class="icon" x="419" y="446" width="6" height="3"/><rect class="icon" x="419" y="451" width="6" height="3"/>
+<rect class="n-adapter" x="235" y="598" width="205" height="52" rx="10.0" stroke-width="1.5"/><text class="t-name" x="337.5" y="620.8" font-size="12.0" text-anchor="middle">NotificationHandler</text><text class="t-tech" x="337.5" y="635.2" font-size="10.5" text-anchor="middle">[notifications/02-i-events]</text><rect class="icon" x="422" y="606" width="12" height="14" rx="1.5"/><rect class="icon" x="419" y="609" width="6" height="3"/><rect class="icon" x="419" y="614" width="6" height="3"/>
+<rect class="n-adapter" x="235" y="668" width="205" height="52" rx="10.0" stroke-width="1.5"/><text class="t-name" x="337.5" y="690.8" font-size="12.0" text-anchor="middle">NotificationDispatcher</text><text class="t-tech" x="337.5" y="705.2" font-size="10.5" text-anchor="middle">[AppServer fiber · 2 s]</text><rect class="icon" x="422" y="676" width="12" height="14" rx="1.5"/><rect class="icon" x="419" y="679" width="6" height="3"/><rect class="icon" x="419" y="684" width="6" height="3"/>
+<rect class="n-adapter" x="235" y="748" width="205" height="54" rx="10.0" stroke-width="1.5"/><text class="t-name" x="337.5" y="771.8" font-size="12.0" text-anchor="middle">ProductionPdfDispatcher</text><text class="t-tech" x="337.5" y="786.2" font-size="10.5" text-anchor="middle">[AppServer fiber · 1 s]</text><rect class="icon" x="422" y="756" width="12" height="14" rx="1.5"/><rect class="icon" x="419" y="759" width="6" height="3"/><rect class="icon" x="419" y="764" width="6" height="3"/>
+<rect class="n-adapter" x="235" y="858" width="205" height="54" rx="10.0" stroke-width="1.5"/><text class="t-name" x="337.5" y="881.8" font-size="12.0" text-anchor="middle">Housekeeping</text><text class="t-tech" x="337.5" y="896.2" font-size="10.5" text-anchor="middle">[AppServer fiber · 1 h]</text><rect class="icon" x="422" y="866" width="12" height="14" rx="1.5"/><rect class="icon" x="419" y="869" width="6" height="3"/><rect class="icon" x="419" y="874" width="6" height="3"/>
+<rect class="n-app" x="668" y="180" width="194" height="140" rx="10.0" stroke-width="1.5"/><text class="t-name" x="765.0" y="225.0" font-size="12.5" text-anchor="middle">StorefrontFacadeLive</text><text class="t-tech" x="765.0" y="239.5" font-size="10.5" text-anchor="middle">[storefront/01-c-core]</text><text class="t-desc" x="765.0" y="254.0" font-size="11.0" text-anchor="middle">catalog · pricing · matrix</text><text class="t-desc" x="765.0" y="268.5" font-size="11.0" text-anchor="middle">auth · cart · checkout</text><text class="t-desc" x="765.0" y="283.0" font-size="11.0" text-anchor="middle">artwork · designs</text><rect class="icon" x="844" y="188" width="12" height="14" rx="1.5"/><rect class="icon" x="841" y="191" width="6" height="3"/><rect class="icon" x="841" y="196" width="6" height="3"/>
+<rect class="n-app" x="668" y="395" width="194" height="140" rx="10.0" stroke-width="1.5"/><text class="t-name" x="765.0" y="440.0" font-size="12.5" text-anchor="middle">BackofficeFacadeLive</text><text class="t-tech" x="765.0" y="454.5" font-size="10.5" text-anchor="middle">[backoffice/01-c-core]</text><text class="t-desc" x="765.0" y="469.0" font-size="11.0" text-anchor="middle">RBAC (4 roles)</text><text class="t-desc" x="765.0" y="483.5" font-size="11.0" text-anchor="middle">order intake · review</text><text class="t-desc" x="765.0" y="498.0" font-size="11.0" text-anchor="middle">catalog · pricing · margins</text><rect class="icon" x="844" y="403" width="12" height="14" rx="1.5"/><rect class="icon" x="841" y="406" width="6" height="3"/><rect class="icon" x="841" y="411" width="6" height="3"/>
+<rect class="n-app" x="668" y="610" width="194" height="90" rx="10.0" stroke-width="1.5"/><text class="t-name" x="765.0" y="637.2" font-size="12.5" text-anchor="middle">AppAssembly</text><text class="t-tech" x="765.0" y="651.8" font-size="10.5" text-anchor="middle">[apps/runtime/wiring]</text><text class="t-desc" x="765.0" y="666.2" font-size="11.0" text-anchor="middle">wires EventBus, ACLs</text><text class="t-desc" x="765.0" y="680.8" font-size="11.0" text-anchor="middle">&amp; capacity bridge</text><rect class="icon" x="844" y="618" width="12" height="14" rx="1.5"/><rect class="icon" x="841" y="621" width="6" height="3"/><rect class="icon" x="841" y="626" width="6" height="3"/>
+<rect class="n-app" x="668" y="740" width="194" height="70" rx="10.0" stroke-width="1.5"/><text class="t-name" x="765.0" y="764.5" font-size="12.5" text-anchor="middle">DesignProduction</text><text class="t-tech" x="765.0" y="779.0" font-size="10.5" text-anchor="middle">[design/01-c-core]</text><text class="t-desc" x="765.0" y="793.5" font-size="11.0" text-anchor="middle">queue · RIP profiles</text><rect class="icon" x="844" y="748" width="12" height="14" rx="1.5"/><rect class="icon" x="841" y="751" width="6" height="3"/><rect class="icon" x="841" y="756" width="6" height="3"/>
+<rect class="n-app" x="668" y="850" width="194" height="70" rx="10.0" stroke-width="1.5"/><text class="t-name" x="765.0" y="874.5" font-size="12.0" text-anchor="middle">Session &amp; Upload Purge</text><text class="t-tech" x="765.0" y="889.0" font-size="10.5" text-anchor="middle">[identity · artwork]</text><text class="t-desc" x="765.0" y="903.5" font-size="11.0" text-anchor="middle">expired TTL cleanup</text><rect class="icon" x="844" y="858" width="12" height="14" rx="1.5"/><rect class="icon" x="841" y="861" width="6" height="3"/><rect class="icon" x="841" y="866" width="6" height="3"/>
+<rect class="n-dom" x="915" y="190" width="162" height="58" rx="10.0" stroke-width="1.5"/><text class="t-name" x="996.0" y="215.8" font-size="12.5" text-anchor="middle">catalog</text><text class="t-desc" x="996.0" y="230.2" font-size="11.0" text-anchor="middle">rules · imposition</text>
+<rect class="n-dom" x="1089" y="190" width="162" height="58" rx="10.0" stroke-width="1.5"/><text class="t-name" x="1170.0" y="215.8" font-size="12.5" text-anchor="middle">pricing</text><text class="t-desc" x="1170.0" y="230.2" font-size="11.0" text-anchor="middle">B2B · promos · margins</text>
+<rect class="n-dom" x="915" y="262" width="162" height="58" rx="10.0" stroke-width="1.5"/><text class="t-name" x="996.0" y="287.8" font-size="12.5" text-anchor="middle">customers</text><text class="t-desc" x="996.0" y="302.2" font-size="11.0" text-anchor="middle">orgs · tiers · credit</text>
+<rect class="n-dom" x="1089" y="262" width="162" height="58" rx="10.0" stroke-width="1.5"/><text class="t-name" x="1170.0" y="287.8" font-size="12.5" text-anchor="middle">identity</text><text class="t-desc" x="1170.0" y="302.2" font-size="11.0" text-anchor="middle">sessions · OTP · RBAC</text>
+<rect class="n-dom" x="915" y="334" width="162" height="58" rx="10.0" stroke-width="1.5"/><text class="t-name" x="996.0" y="359.8" font-size="12.5" text-anchor="middle">artwork</text><text class="t-desc" x="996.0" y="374.2" font-size="11.0" text-anchor="middle">preflight · staged upload</text>
+<rect class="n-dom" x="1089" y="334" width="162" height="58" rx="10.0" stroke-width="1.5"/><text class="t-name" x="1170.0" y="359.8" font-size="12.5" text-anchor="middle">ordering</text><text class="t-desc" x="1170.0" y="374.2" font-size="11.0" text-anchor="middle">carts · intake lifecycle</text>
+<rect class="n-dom" x="915" y="406" width="162" height="58" rx="10.0" stroke-width="1.5"/><text class="t-name" x="996.0" y="431.8" font-size="12.5" text-anchor="middle">manufacturing</text><text class="t-desc" x="996.0" y="446.2" font-size="11.0" text-anchor="middle">capacity · speed tiers</text>
+<rect class="n-dom" x="1089" y="406" width="162" height="58" rx="10.0" stroke-width="1.5"/><text class="t-name" x="1170.0" y="431.8" font-size="12.5" text-anchor="middle">design</text><text class="t-desc" x="1170.0" y="446.2" font-size="11.0" text-anchor="middle">mm/pt · DesignSvg · cut</text>
+<rect class="n-dom" x="915" y="478" width="162" height="58" rx="10.0" stroke-width="1.5"/><text class="t-name" x="996.0" y="503.8" font-size="12.5" text-anchor="middle">notifications</text><text class="t-desc" x="996.0" y="518.2" font-size="11.0" text-anchor="middle">outbox · retry policy</text>
+<rect class="n-dom" x="1089" y="478" width="162" height="58" rx="10.0" stroke-width="1.5"/><text class="t-name" x="1170.0" y="503.8" font-size="12.5" text-anchor="middle">shared (kernel)</text><text class="t-desc" x="1170.0" y="518.2" font-size="11.0" text-anchor="middle">IDs · Money · EventBus</text>
+<rect class="n-dom" x="918" y="602" width="160" height="32" rx="16" stroke-width="1.2"/><text class="t-desc" x="998.0" y="622" font-size="10.5" text-anchor="middle">Money (BigDecimal)</text>
+<rect class="n-dom" x="1088" y="602" width="160" height="32" rx="16" stroke-width="1.2"/><text class="t-desc" x="1168.0" y="622" font-size="10.5" text-anchor="middle">Validation[E, A]</text>
+<rect class="n-dom" x="918" y="646" width="160" height="32" rx="16" stroke-width="1.2"/><text class="t-desc" x="998.0" y="666" font-size="10.5" text-anchor="middle">Shopper (Guest|Cust)</text>
+<rect class="n-dom" x="1088" y="646" width="160" height="32" rx="16" stroke-width="1.2"/><text class="t-desc" x="1168.0" y="666" font-size="10.5" text-anchor="middle">LocalizedString</text>
+<rect class="n-dom" x="918" y="690" width="160" height="32" rx="16" stroke-width="1.2"/><text class="t-desc" x="998.0" y="710" font-size="10.5" text-anchor="middle">StoredFile (BlobKey)</text>
+<rect class="n-dom" x="1088" y="690" width="160" height="32" rx="16" stroke-width="1.2"/><text class="t-desc" x="1168.0" y="710" font-size="10.5" text-anchor="middle">OrderStatus ADT</text>
+<path class="socket" d="M490.0,239.0 A11,11 0 0 0 490.0,261.0"/><circle class="ball" cx="490.0" cy="250.0" r="6.5"/>
+<path class="socket" d="M490.0,454.0 A11,11 0 0 0 490.0,476.0"/><circle class="ball" cx="490.0" cy="465.0" r="6.5"/>
+<path class="socket" d="M490.0,644.0 A11,11 0 0 0 490.0,666.0"/><circle class="ball" cx="490.0" cy="655.0" r="6.5"/>
+<path class="socket" d="M490.0,764.0 A11,11 0 0 0 490.0,786.0"/><circle class="ball" cx="490.0" cy="775.0" r="6.5"/>
+<path class="socket" d="M490.0,874.0 A11,11 0 0 0 490.0,896.0"/><circle class="ball" cx="490.0" cy="885.0" r="6.5"/>
+<path class="socket" d="M1445.0,159.0 A11,11 0 0 0 1445.0,181.0"/><circle class="ball" cx="1445.0" cy="170.0" r="6.5"/>
+<rect class="n-adapter" x="1495" y="148" width="200" height="44" rx="10.0" stroke-width="1.5"/><text class="t-name" x="1595.0" y="166.8" font-size="12.0" text-anchor="middle">CatalogDb · PricingDb</text><text class="t-tech" x="1595.0" y="181.2" font-size="10.5" text-anchor="middle">[JSONB + cache]</text>
+<path class="socket" d="M1445.0,221.0 A11,11 0 0 0 1445.0,243.0"/><circle class="ball" cx="1445.0" cy="232.0" r="6.5"/>
+<rect class="n-adapter" x="1495" y="210" width="200" height="44" rx="10.0" stroke-width="1.5"/><text class="t-name" x="1595.0" y="228.8" font-size="12.0" text-anchor="middle">CustomersDb · IdentityDb</text><text class="t-tech" x="1595.0" y="243.2" font-size="10.5" text-anchor="middle">[relational]</text>
+<path class="socket" d="M1445.0,283.0 A11,11 0 0 0 1445.0,305.0"/><circle class="ball" cx="1445.0" cy="294.0" r="6.5"/>
+<rect class="n-adapter" x="1495" y="272" width="200" height="44" rx="10.0" stroke-width="1.5"/><text class="t-name" x="1595.0" y="290.8" font-size="12.0" text-anchor="middle">OrderingDb · ArtworkDb</text><text class="t-tech" x="1595.0" y="305.2" font-size="10.5" text-anchor="middle">[relational · SQL search]</text>
+<path class="socket" d="M1445.0,345.0 A11,11 0 0 0 1445.0,367.0"/><circle class="ball" cx="1445.0" cy="356.0" r="6.5"/>
+<rect class="n-adapter" x="1495" y="334" width="200" height="44" rx="10.0" stroke-width="1.5"/><text class="t-name" x="1595.0" y="352.8" font-size="12.0" text-anchor="middle">DesignDb · NotificationsDb</text><text class="t-tech" x="1595.0" y="367.2" font-size="10.5" text-anchor="middle">[relational + JSONB]</text>
+<path class="socket" d="M1445.0,407.0 A11,11 0 0 0 1445.0,429.0"/><circle class="ball" cx="1445.0" cy="418.0" r="6.5"/>
+<rect class="n-adapter" x="1495" y="396" width="200" height="44" rx="10.0" stroke-width="1.5"/><text class="t-name" x="1595.0" y="414.8" font-size="12.0" text-anchor="middle">PostgresIdSequence</text><text class="t-tech" x="1595.0" y="429.2" font-size="10.5" text-anchor="middle">[platform.id_sequence]</text>
+<path class="socket" d="M1445.0,499.0 A11,11 0 0 0 1445.0,521.0"/><circle class="ball" cx="1445.0" cy="510.0" r="6.5"/>
+<rect class="n-adapter" x="1495" y="488" width="200" height="44" rx="10.0" stroke-width="1.5"/><text class="t-name" x="1595.0" y="506.8" font-size="12.0" text-anchor="middle">*Memory (02-o-memory)</text><text class="t-tech" x="1595.0" y="521.2" font-size="10.5" text-anchor="middle">[AtomicRef · JVM + JS]</text>
+<path class="socket" d="M1445.0,591.0 A11,11 0 0 0 1445.0,613.0"/><circle class="ball" cx="1445.0" cy="602.0" r="6.5"/>
+<rect class="n-adapter" x="1495" y="580" width="200" height="44" rx="10.0" stroke-width="1.5"/><text class="t-name" x="1595.0" y="598.8" font-size="12.0" text-anchor="middle">LocalFile / GcsBlobStorage</text><text class="t-tech" x="1595.0" y="613.2" font-size="10.5" text-anchor="middle">[platform/blob]</text>
+<path class="socket" d="M1445.0,683.0 A11,11 0 0 0 1445.0,705.0"/><circle class="ball" cx="1445.0" cy="694.0" r="6.5"/>
+<rect class="n-adapter" x="1495" y="672" width="200" height="44" rx="10.0" stroke-width="1.5"/><text class="t-name" x="1595.0" y="690.8" font-size="12.0" text-anchor="middle">AresCompanyRegistry</text><text class="t-tech" x="1595.0" y="705.2" font-size="10.5" text-anchor="middle">[customers/02-o-ares]</text>
+<path class="socket" d="M1445.0,775.0 A11,11 0 0 0 1445.0,797.0"/><circle class="ball" cx="1445.0" cy="786.0" r="6.5"/>
+<rect class="n-adapter" x="1495" y="764" width="200" height="44" rx="10.0" stroke-width="1.5"/><text class="t-name" x="1595.0" y="782.8" font-size="12.0" text-anchor="middle">ProductionPdfRenderer</text><text class="t-tech" x="1595.0" y="797.2" font-size="10.5" text-anchor="middle">[design/02-o-pdf]</text>
+<path class="socket" d="M1445.0,867.0 A11,11 0 0 0 1445.0,889.0"/><circle class="ball" cx="1445.0" cy="878.0" r="6.5"/>
+<rect class="n-adapter" x="1495" y="856" width="200" height="44" rx="10.0" stroke-width="1.5"/><text class="t-name" x="1595.0" y="874.8" font-size="12.0" text-anchor="middle">EmailSender + Templates</text><text class="t-tech" x="1595.0" y="889.2" font-size="10.5" text-anchor="middle">[02-o-email · platform/mail]</text>
+<path class="n-int" d="M1760,153.0 V437.0 A90.0,8.0 0 0 0 1940,437.0 V153.0" stroke-width="1.5"/><ellipse class="n-int" cx="1850.0" cy="153.0" rx="90.0" ry="8.0" stroke-width="1.5"/><text class="t-name" x="1850.0" y="261.5" font-size="13.0" text-anchor="middle">PostgreSQL 17</text><text class="t-tech" x="1850.0" y="276.0" font-size="10.5" text-anchor="middle">[9 schemas · kyo-sql]</text><text class="t-desc" x="1850.0" y="290.5" font-size="11.0" text-anchor="middle">identity · customers</text><text class="t-desc" x="1850.0" y="305.0" font-size="11.0" text-anchor="middle">catalog · pricing</text><text class="t-desc" x="1850.0" y="319.5" font-size="11.0" text-anchor="middle">ordering · artwork</text><text class="t-desc" x="1850.0" y="334.0" font-size="11.0" text-anchor="middle">design · notifications</text><text class="t-desc" x="1850.0" y="348.5" font-size="11.0" text-anchor="middle">platform (id_sequence)</text>
+<rect class="n-dom" x="1760" y="486" width="180" height="48" rx="10.0" stroke-width="1.5"/><text class="t-name" x="1850.0" y="506.8" font-size="12.0" text-anchor="middle">In-Memory Store</text><text class="t-tech" x="1850.0" y="521.2" font-size="10.5" text-anchor="middle">[AtomicRef · Demo]</text>
+<path class="n-int" d="M1760,574.0 V630.0 A90.0,8.0 0 0 0 1940,630.0 V574.0" stroke-width="1.5"/><ellipse class="n-int" cx="1850.0" cy="574.0" rx="90.0" ry="8.0" stroke-width="1.5"/><text class="t-name" x="1850.0" y="604.8" font-size="13.0" text-anchor="middle">Local FS / GCS</text><text class="t-tech" x="1850.0" y="619.2" font-size="10.5" text-anchor="middle">[BlobStorage]</text>
+<rect class="n-ext" x="1760" y="672" width="180" height="44" rx="10.0" stroke-width="1.5"/><text class="t-name" x="1850.0" y="690.8" font-size="12.0" text-anchor="middle">ARES REST API</text><text class="t-tech" x="1850.0" y="705.2" font-size="10.5" text-anchor="middle">[Czech IČO]</text>
+<rect class="n-ext" x="1760" y="764" width="180" height="44" rx="10.0" stroke-width="1.5"/><text class="t-name" x="1850.0" y="782.8" font-size="11.5" text-anchor="middle">Chromium·GS·PDFBox</text><text class="t-tech" x="1850.0" y="797.2" font-size="10.5" text-anchor="middle">[platform/pdf]</text>
+<rect class="n-ext" x="1760" y="856" width="180" height="44" rx="10.0" stroke-width="1.5"/><text class="t-name" x="1850.0" y="874.8" font-size="12.0" text-anchor="middle">SMTP / FileDrop</text><text class="t-tech" x="1850.0" y="889.2" font-size="10.5" text-anchor="middle">[platform/mail]</text>
+<text class="t-head" x="102" y="26" font-size="10.5" text-anchor="middle">UI &amp; CALLERS</text>
+<text class="t-head" x="337" y="26" font-size="10.5" text-anchor="middle">DRIVING ADAPTERS</text>
+<text class="t-tech" x="337" y="40" font-size="10" text-anchor="middle">02-i-http · 02-i-events · fibers</text>
+<text class="t-head" x="765.0" y="122" font-size="10.5" text-anchor="middle">BFF USE CASES</text>
+<text class="t-tech" x="765.0" y="135" font-size="10" text-anchor="middle">bff/01-c-core · wiring</text>
+<text class="t-head" x="1352" y="122" font-size="10.5" text-anchor="middle">OUTPUT PORTS</text>
+<text class="t-tech" x="1352" y="135" font-size="10" text-anchor="middle">private[ctx] · shared</text>
+<text class="t-head" x="1595.0" y="26" font-size="10.5" text-anchor="middle">DRIVEN ADAPTERS</text>
+<text class="t-tech" x="1595.0" y="40" font-size="10" text-anchor="middle">02-o-* · platform/*</text>
+<text class="t-head" x="1850.0" y="26" font-size="10.5" text-anchor="middle">INFRA &amp; EXTERNAL</text>
+<text class="t-lbl" x="212.0" y="189.0" font-size="10" text-anchor="middle">HTTPS</text>
+<text class="t-lbl" x="212.0" y="289.0" font-size="10" text-anchor="middle">call</text>
+<text class="t-lbl" x="212.0" y="459.0" font-size="10" text-anchor="middle">HTTPS</text>
+<text class="t-lbl" x="212.0" y="619.0" font-size="10" text-anchor="middle">pub/sub</text>
+<text class="t-muted" x="102" y="775" font-size="10.5" text-anchor="middle" font-style="italic">background fibers</text><text class="t-muted" x="102" y="789" font-size="10.5" text-anchor="middle" font-style="italic">started by AppServer</text>
+<text class="t-head" x="1083" y="586" font-size="10" text-anchor="middle">SHARED VALUE OBJECTS</text>
+<text class="t-muted" x="1083" y="768" font-size="10.5" text-anchor="middle" font-style="italic">zero cross-core imports — enforced by ./mill verifyDeps</text>
+<text class="t-muted" x="1083" y="784" font-size="10.5" text-anchor="middle" font-style="italic">every 02-o-db adapter passes the same contract spec</text>
+<text class="t-muted" x="1083" y="800" font-size="10.5" text-anchor="middle" font-style="italic">against both 02-o-memory and PostgreSQL (kyo-pod)</text>
+<text class="t-muted" x="1083" y="846" font-size="10.5" text-anchor="middle" font-style="italic">manufacturing stays in-memory in both modes</text>
+<text class="t-muted" x="1083" y="862" font-size="10.5" text-anchor="middle" font-style="italic">(bridges live shop-floor load → pricing speed tiers)</text>
+<text class="t-port" x="505" y="241" font-size="10" text-anchor="start">StorefrontFacade</text>
+<text class="t-port" x="505" y="456" font-size="10" text-anchor="start">BackofficeFacade</text>
+<text class="t-port" x="505" y="646" font-size="10" text-anchor="start">NotificationService</text>
+<text class="t-port" x="505" y="766" font-size="10" text-anchor="start">DesignProduction</text>
+<text class="t-port" x="505" y="876" font-size="10" text-anchor="start">HousekeepingPort</text>
+<text class="t-port" x="1430" y="162" font-size="10" text-anchor="end">Catalog/PricingRepos</text>
+<text class="t-lbl" x="1727.5" y="163.0" font-size="9.5" text-anchor="middle">kyo-sql</text>
+<text class="t-port" x="1430" y="224" font-size="10" text-anchor="end">Customer/IdentityRepos</text>
+<text class="t-port" x="1430" y="286" font-size="10" text-anchor="end">Ordering/ArtworkRepos</text>
+<text class="t-port" x="1430" y="348" font-size="10" text-anchor="end">Design/OutboxRepos</text>
+<text class="t-port" x="1430" y="410" font-size="10" text-anchor="end">IdSequence</text>
+<text class="t-port" x="1430" y="502" font-size="10" text-anchor="end">MemoryRepos (demo)</text>
+<text class="t-lbl" x="1727.5" y="503.0" font-size="9.5" text-anchor="middle">RAM</text>
+<text class="t-port" x="1430" y="594" font-size="10" text-anchor="end">BlobStorage</text>
+<text class="t-lbl" x="1727.5" y="595.0" font-size="9.5" text-anchor="middle">File/GCS</text>
+<text class="t-port" x="1430" y="686" font-size="10" text-anchor="end">CompanyRegistry</text>
+<text class="t-lbl" x="1727.5" y="687.0" font-size="9.5" text-anchor="middle">HTTPS</text>
+<text class="t-port" x="1430" y="778" font-size="10" text-anchor="end">PdfRenderer</text>
+<text class="t-lbl" x="1727.5" y="779.0" font-size="9.5" text-anchor="middle">CLI/JVM</text>
+<text class="t-port" x="1430" y="870" font-size="10" text-anchor="end">NotificationSender</text>
+<text class="t-lbl" x="1727.5" y="871.0" font-size="9.5" text-anchor="middle">SMTP</text>
+</svg></div>
+      <figcaption>Hexagonal ports & adapters layout in UML component notation. Driving adapters on the left call the BFF facade contracts; nine isolated 01-c-core bounded contexts depend only on modules/shared (enforced by ./mill verifyDeps); driven adapters on the right swap cleanly between PostgreSQL and in-memory.</figcaption>
+    </figure>
+  </section>
+  <section id="f4">
+    <div class="sheet-head">
+      <h2>Configure, price &amp; checkout</h2>
+      <span class="fig-no">Figure 4 · UML sequence</span>
+    </div>
+    <figure>
+      <div class="sheet w4"><svg class="dg" viewBox="0 0 1360 880" role="img" aria-label="UML sequence diagram for product configuration, live pricing, and checkout orchestration in StorefrontFacadeLive, including draft artwork transfer, immutable design snapshots, atomic promo redemption, and asynchronous notification and PDF generation." xmlns="http://www.w3.org/2000/svg">
+<defs>
+<marker id="sqo-a" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk" d="M0,0.5 L10,5 L0,9.5 z"/></marker>
+<marker id="sqo-ap" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="mk-pay" d="M0,0.5 L10,5 L0,9.5 z"/></marker>
+<marker id="sqo-ai" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk-ink" d="M0,0.5 L10,5 L0,9.5 z"/></marker>
+<marker id="sqo-ao" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path class="mk-open" d="M1,1 L11,6 L1,11"/></marker>
+<marker id="sqo-aol" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path class="mk-open-line" d="M1,1 L11,6 L1,11"/></marker>
+</defs>
+<rect class="bg" x="0" y="0" width="1360" height="880"/>
+<rect class="n-frame" x="30" y="80" width="625" height="168" stroke-width="1.2"/><path class="n-plainbg" d="M30,80 H74.0 V92 L66.0,100 H30 Z" stroke-width="1.2" style="stroke:var(--n-frame-s)"/><text class="t-op" x="37" y="94" font-size="11">opt</text><text class="t-msg" x="82.0" y="94" font-size="11">[configure &amp; live quote — never trusts client prices]</text>
+<rect class="n-frame" x="250" y="466" width="1080" height="152" stroke-width="1.2"/><path class="n-plainbg" d="M250,466 H300.0 V478 L292.0,486 H250 Z" stroke-width="1.2" style="stroke:var(--n-frame-s)"/><text class="t-op" x="257" y="480" font-size="11">loop</text><text class="t-msg" x="308.0" y="480" font-size="11">[for each attached artwork on order lines]</text>
+<rect class="n-frame" x="262" y="534" width="1054" height="76" stroke-width="1.2"/><path class="n-plainbg" d="M262,534 H306.0 V546 L298.0,554 H262 Z" stroke-width="1.2" style="stroke:var(--n-frame-s)"/><text class="t-op" x="269" y="548" font-size="11">opt</text><text class="t-msg" x="314.0" y="548" font-size="11">[ArtworkSource.DesignStudio]</text>
+<rect class="n-frame" x="250" y="630" width="420" height="60" stroke-width="1.2"/><path class="n-plainbg" d="M250,630 H294.0 V642 L286.0,650 H250 Z" stroke-width="1.2" style="stroke:var(--n-frame-s)"/><text class="t-op" x="257" y="644" font-size="11">opt</text><text class="t-msg" x="302.0" y="644" font-size="11">[promo code applied]</text>
+<rect class="n-frame" x="860" y="770" width="470" height="88" stroke-width="1.2"/><path class="n-plainbg" d="M860,770 H904.0 V782 L896.0,790 H860 Z" stroke-width="1.2" style="stroke:var(--n-frame-s)"/><text class="t-op" x="867" y="784" font-size="11">par</text><text class="t-msg" x="912.0" y="784" font-size="11">[background fibers · async]</text>
+<path class="e-life" d="M110,64 L110,866"/>
+<path class="e-life" d="M340,64 L340,866"/>
+<path class="e-life" d="M570,64 L570,866"/>
+<path class="e-life" d="M800,64 L800,866"/>
+<path class="e-life" d="M1030,64 L1030,866"/>
+<path class="e-life" d="M1250,64 L1250,866"/>
+<path class="e-msg" d="M110,122 L340,122" marker-end="url(#sqo-ai)"/>
+<path class="e-msg" d="M340,158 L570,158" marker-end="url(#sqo-ai)"/>
+<path class="e-ret" d="M570,196 L340,196" marker-end="url(#sqo-ao)"/>
+<path class="e-ret" d="M340,230 L110,230" marker-end="url(#sqo-ao)"/>
+<path class="e-msg" d="M110,278 L340,278" marker-end="url(#sqo-ai)"/>
+<path class="e-msg" d="M340,304 L374,304 L374,322 L342,322" marker-end="url(#sqo-ai)"/>
+<path class="e-msg" d="M340,358 L800,358" marker-end="url(#sqo-ai)"/>
+<path class="e-msg" d="M340,402 L1030,402" marker-end="url(#sqo-ai)"/>
+<path class="e-async" d="M1030,440 L1250,440" marker-end="url(#sqo-ao)"/>
+<path class="e-msg" d="M340,510 L800,510" marker-end="url(#sqo-ai)"/>
+<path class="e-msg" d="M340,574 L800,574" marker-end="url(#sqo-ai)"/>
+<path class="e-async" d="M340,600 L1250,600" marker-end="url(#sqo-ao)"/>
+<path class="e-msg" d="M340,674 L570,674" marker-end="url(#sqo-ai)"/>
+<path class="e-msg" d="M340,714 L1030,714" marker-end="url(#sqo-ai)"/>
+<path class="e-ret" d="M340,748 L110,748" marker-end="url(#sqo-ao)"/>
+<path class="e-msg" d="M1250,804 L1218,804 L1218,824 L1248,824" marker-end="url(#sqo-ai)"/>
+<rect class="n-person" x="36.0" y="16" width="148" height="48" rx="8" stroke-width="1.4"/><text class="t-name" x="110.0" y="36.8" font-size="12.5" text-anchor="middle">Customer</text><text class="t-tech" x="110.0" y="51.2" font-size="10.5" text-anchor="middle">[Storefront UI]</text>
+<rect class="n-focus" x="262.0" y="16" width="156" height="48" rx="8" stroke-width="1.4"/><text class="t-name" x="340.0" y="36.8" font-size="12.5" text-anchor="middle">StorefrontFacade</text><text class="t-tech" x="340.0" y="51.2" font-size="10.5" text-anchor="middle">[01-c-core]</text>
+<rect class="n-dom" x="490.0" y="16" width="160" height="48" rx="8" stroke-width="1.4"/><text class="t-name" x="570.0" y="36.8" font-size="12.5" text-anchor="middle">Catalog &amp; Pricing</text><text class="t-tech" x="570.0" y="51.2" font-size="10.5" text-anchor="middle">[+ Manufacturing]</text>
+<rect class="n-int" x="722.0" y="16" width="156" height="48" rx="8" stroke-width="1.4"/><text class="t-name" x="800.0" y="36.8" font-size="12.5" text-anchor="middle">Artwork &amp; Design</text><text class="t-tech" x="800.0" y="51.2" font-size="10.5" text-anchor="middle">[01-c-core]</text>
+<rect class="n-focus" x="956.0" y="16" width="148" height="48" rx="8" stroke-width="1.4"/><text class="t-name" x="1030.0" y="36.8" font-size="12.5" text-anchor="middle">Ordering</text><text class="t-tech" x="1030.0" y="51.2" font-size="10.5" text-anchor="middle">[ordering core]</text>
+<rect class="n-int" x="1170.0" y="16" width="160" height="48" rx="8" stroke-width="1.4"/><text class="t-name" x="1250.0" y="36.8" font-size="12.5" text-anchor="middle">EventBus &amp; Workers</text><text class="t-tech" x="1250.0" y="51.2" font-size="10.5" text-anchor="middle">[Notif · PDF]</text>
+<text class="t-msg" x="225.0" y="115.0" font-size="10.5" text-anchor="middle">configureAndQuote(spec, qty, speed)</text>
+<text class="t-msg" x="455.0" y="151.0" font-size="10.5" text-anchor="middle">validate rules · imposition · capacity load · B2B agreement</text>
+<text class="t-msg" x="455.0" y="189.0" font-size="10.5" text-anchor="middle">ValidatedConfiguration + PriceBreakdown</text>
+<text class="t-msg" x="225.0" y="223.0" font-size="10.5" text-anchor="middle">quote + price matrix</text>
+<text class="t-msg" x="225.0" y="271.0" font-size="10.5" text-anchor="middle">submitCheckout(sessionToken, cmd)</text>
+<text class="t-msg" x="382.0" y="316.0" font-size="10.5" text-anchor="start">resolve Shopper · check delivery &amp; payment eligibility</text>
+<text class="t-msg" x="570.0" y="351.0" font-size="10.5" text-anchor="middle">verify draft ownership &amp; no pending DeviceOnly assets</text>
+<text class="t-msg" x="685.0" y="395.0" font-size="10.5" text-anchor="middle">placeOrder(PlaceOrderCmd) · status: Confirmed or AwaitingPayment</text>
+<text class="t-msg" x="1140.0" y="433.0" font-size="10.5" text-anchor="middle">OrderPlaced</text>
+<text class="t-msg" x="570.0" y="503.0" font-size="10.5" text-anchor="middle">reassignOwner(Draft → OrderLineRef)</text>
+<text class="t-msg" x="570.0" y="567.0" font-size="10.5" text-anchor="middle">createSnapshot(designId) · attachDesignSnapshot</text>
+<text class="t-msg" x="795.0" y="593.0" font-size="10.5" text-anchor="middle">production.enqueue(Queued)</text>
+<text class="t-msg" x="455.0" y="667.0" font-size="10.5" text-anchor="middle">redeemPromoCode (atomic UPDATE)</text>
+<text class="t-msg" x="685.0" y="707.0" font-size="10.5" text-anchor="middle">clearCart(shopper) [if FromCart]</text>
+<text class="t-msg" x="225.0" y="741.0" font-size="10.5" text-anchor="middle">CheckoutConfirmation(order, paymentInstructions)</text>
+<text class="t-msg" x="1210.0" y="812.0" font-size="10.5" text-anchor="end">CustomerNotificationHandler → outbox → SMTP</text><text class="t-msg" x="1210.0" y="825.5" font-size="10.5" text-anchor="end">ProductionPdfDispatcher → 3-stage PDF</text>
+</svg></div>
+      <figcaption>Prices are always computed server-side from catalog rules, imposition, live shop-floor capacity and B2B agreements. Checkout transfers draft artwork ownership, freezes immutable DesignSnapshots, redeems promos atomically and dispatches email and PDF rendering asynchronously.</figcaption>
+    </figure>
+  </section>
+  <section id="f5">
+    <div class="sheet-head">
+      <h2>Staged artwork upload &amp; 3-stage PDF pipeline</h2>
+      <span class="fig-no">Figure 5 · UML sequence</span>
+    </div>
+    <figure>
+      <div class="sheet w4"><svg class="dg" viewBox="0 0 1420 910" role="img" aria-label="UML sequence diagram for staged part-based streaming artwork uploads and the 3-stage manufacturing PDF rendering pipeline (Chromium/PDFBox, Ghostscript CMYK/ICC, PDFBox spot cut and overprint stamping)." xmlns="http://www.w3.org/2000/svg">
+<defs>
+<marker id="sqp-a" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk" d="M0,0.5 L10,5 L0,9.5 z"/></marker>
+<marker id="sqp-ap" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="mk-pay" d="M0,0.5 L10,5 L0,9.5 z"/></marker>
+<marker id="sqp-ai" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk-ink" d="M0,0.5 L10,5 L0,9.5 z"/></marker>
+<marker id="sqp-ao" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path class="mk-open" d="M1,1 L11,6 L1,11"/></marker>
+<marker id="sqp-aol" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path class="mk-open-line" d="M1,1 L11,6 L1,11"/></marker>
+</defs>
+<rect class="bg" x="0" y="0" width="1420" height="910"/>
+<rect class="n-frame" x="28" y="80" width="882" height="336" stroke-width="1.2"/><path class="n-plainbg" d="M28,80 H86.0 V92 L78.0,100 H28 Z" stroke-width="1.2" style="stroke:var(--n-frame-s)"/><text class="t-op" x="35" y="94" font-size="11">group</text><text class="t-msg" x="94.0" y="94" font-size="11">[Phase A · Staged streaming upload (never base64 in JSON)]</text>
+<rect class="n-frame" x="44" y="178" width="850" height="114" stroke-width="1.2"/><path class="n-plainbg" d="M44,178 H94.0 V190 L86.0,198 H44 Z" stroke-width="1.2" style="stroke:var(--n-frame-s)"/><text class="t-op" x="51" y="192" font-size="11">loop</text><text class="t-msg" x="102.0" y="192" font-size="11">[part n = 0 .. count−1 · ≤ 8 MiB raw octet-stream]</text>
+<rect class="n-frame" x="28" y="438" width="1364" height="444" stroke-width="1.2"/><path class="n-plainbg" d="M28,438 H86.0 V450 L78.0,458 H28 Z" stroke-width="1.2" style="stroke:var(--n-frame-s)"/><text class="t-op" x="35" y="452" font-size="11">group</text><text class="t-msg" x="94.0" y="452" font-size="11">[Phase B · Backoffice 3-stage manufacturing PDF (ProductionPdfDispatcher · 1 s poll)]</text>
+<rect class="n-frame" x="970" y="636" width="404" height="72" stroke-width="1.2"/><path class="n-plainbg" d="M970,636 H1014.0 V648 L1006.0,656 H970 Z" stroke-width="1.2" style="stroke:var(--n-frame-s)"/><text class="t-op" x="977" y="650" font-size="11">opt</text><text class="t-msg" x="1022.0" y="650" font-size="11">[profile.colorProfile != PreserveRgb]</text>
+<path class="e-life" d="M110,64 L110,896"/>
+<path class="e-life" d="M345,64 L345,896"/>
+<path class="e-life" d="M580,64 L580,896"/>
+<path class="e-life" d="M815,64 L815,896"/>
+<path class="e-life" d="M1055,64 L1055,896"/>
+<path class="e-life" d="M1300,64 L1300,896"/>
+<path class="e-msg" d="M110,124 L345,124" marker-end="url(#sqp-ai)"/>
+<path class="e-msg" d="M345,158 L580,158" marker-end="url(#sqp-ai)"/>
+<path class="e-msg" d="M110,228 L345,228" marker-end="url(#sqp-ai)"/>
+<path class="e-msg" d="M345,228 L580,228" marker-end="url(#sqp-ai)"/>
+<path class="e-msg" d="M580,270 L815,270" marker-end="url(#sqp-ai)"/>
+<path class="e-msg" d="M110,332 L345,332" marker-end="url(#sqp-ai)"/>
+<path class="e-msg" d="M345,332 L580,332" marker-end="url(#sqp-ai)"/>
+<path class="e-msg" d="M580,368 L815,368" marker-end="url(#sqp-ai)"/>
+<path class="e-ret" d="M580,400 L110,400" marker-end="url(#sqp-ao)"/>
+<path class="e-msg" d="M110,486 L580,486" marker-end="url(#sqp-ai)"/>
+<path class="e-msg" d="M580,522 L1055,522" marker-end="url(#sqp-ai)"/>
+<path class="e-msg" d="M1055,558 L815,558" marker-end="url(#sqp-ai)"/>
+<path class="e-msg" d="M1055,610 L1300,610" marker-end="url(#sqp-ai)"/>
+<path class="e-msg" d="M1055,692 L1300,692" marker-end="url(#sqp-ai)"/>
+<path class="e-msg" d="M1055,756 L1300,756" marker-end="url(#sqp-ai)"/>
+<path class="e-pay" d="M1055,808 L815,808" marker-end="url(#sqp-ap)"/>
+<path class="e-ret" d="M580,854 L110,854" marker-end="url(#sqp-ao)"/>
+<rect class="n-person" x="35.0" y="16" width="150" height="48" rx="8" stroke-width="1.4"/><text class="t-name" x="110.0" y="36.8" font-size="12.5" text-anchor="middle">Client / Staff</text><text class="t-tech" x="110.0" y="51.2" font-size="10.5" text-anchor="middle">[Browser UI]</text>
+<rect class="n-focus" x="266.0" y="16" width="158" height="48" rx="8" stroke-width="1.4"/><text class="t-name" x="345.0" y="36.8" font-size="12.5" text-anchor="middle">BFF Facade</text><text class="t-tech" x="345.0" y="51.2" font-size="10.5" text-anchor="middle">[Storefront / Admin]</text>
+<rect class="n-focus" x="501.0" y="16" width="158" height="48" rx="8" stroke-width="1.4"/><text class="t-name" x="580.0" y="36.8" font-size="12.5" text-anchor="middle">Artwork / Design</text><text class="t-tech" x="580.0" y="51.2" font-size="10.5" text-anchor="middle">[01-c-core]</text>
+<rect class="n-int" x="740.0" y="16" width="150" height="48" rx="8" stroke-width="1.4"/><text class="t-name" x="815.0" y="36.8" font-size="12.5" text-anchor="middle">BlobStorage</text><text class="t-tech" x="815.0" y="51.2" font-size="10.5" text-anchor="middle">[Local FS / GCS]</text>
+<rect class="n-focus" x="976.0" y="16" width="158" height="48" rx="8" stroke-width="1.4"/><text class="t-name" x="1055.0" y="36.8" font-size="12.5" text-anchor="middle">ProductionPdf</text><text class="t-tech" x="1055.0" y="51.2" font-size="10.5" text-anchor="middle">[design/02-o-pdf]</text>
+<rect class="n-int" x="1216.0" y="16" width="168" height="48" rx="8" stroke-width="1.4"/><text class="t-name" x="1300.0" y="36.8" font-size="12.5" text-anchor="middle">Chromium·GS·PDFBox</text><text class="t-tech" x="1300.0" y="51.2" font-size="10.5" text-anchor="middle">[platform/pdf]</text>
+<text class="t-msg" x="227.5" y="117.0" font-size="10.5" text-anchor="middle">beginUpload(purpose, fileName, size)</text>
+<text class="t-msg" x="462.5" y="151.0" font-size="10.5" text-anchor="middle">check ArtworkStoragePolicy · issue UploadTicket(upl_…)</text>
+<text class="t-msg" x="227.5" y="207.5" font-size="10.5" text-anchor="middle">PUT /uploads/{id}/parts/{n}</text><text class="t-msg" x="227.5" y="221.0" font-size="10.5" text-anchor="middle">[application/octet-stream]</text>
+<text class="t-msg" x="462.5" y="221.0" font-size="10.5" text-anchor="middle">receiveUpload</text>
+<text class="t-msg" x="697.5" y="249.5" font-size="10.5" text-anchor="middle">ContentIngest (sniff magic bytes,</text><text class="t-msg" x="697.5" y="263.0" font-size="10.5" text-anchor="middle">SHA-256) → staging/{id}.part{n}</text>
+<text class="t-msg" x="227.5" y="311.5" font-size="10.5" text-anchor="middle">uploadDraftArtwork</text><text class="t-msg" x="227.5" y="325.0" font-size="10.5" text-anchor="middle">(FileUpload(original, preview))</text>
+<text class="t-msg" x="462.5" y="325.0" font-size="10.5" text-anchor="middle">claim &amp; preflight</text>
+<text class="t-msg" x="697.5" y="361.0" font-size="10.5" text-anchor="middle">CAS Claiming → move staging/{id} to final key</text>
+<text class="t-msg" x="345.0" y="393.0" font-size="10.5" text-anchor="middle">ArtworkSubmissionView(StoredFile, PreflightReport)</text>
+<text class="t-msg" x="345.0" y="479.0" font-size="10.5" text-anchor="middle">enqueue / generate(snapshotId, ProductionProfile)</text>
+<text class="t-msg" x="817.5" y="515.0" font-size="10.5" text-anchor="middle">render(DesignSnapshot, profile)</text>
+<text class="t-msg" x="935.0" y="551.0" font-size="10.5" text-anchor="middle">load full-res originals (designs/assets/&lt;sha256&gt;)</text>
+<text class="t-msg" x="1177.5" y="589.5" font-size="10.5" text-anchor="middle">Stage 1: DesignSvg (Print) →</text><text class="t-msg" x="1177.5" y="603.0" font-size="10.5" text-anchor="middle">Chromium / PDFBox → RGB vector PDF</text>
+<text class="t-msg" x="1177.5" y="671.5" font-size="10.5" text-anchor="middle">Stage 2: Ghostscript →</text><text class="t-msg" x="1177.5" y="685.0" font-size="10.5" text-anchor="middle">CMYK + ICC (FOGRA51 / FOGRA39)</text>
+<text class="t-msg" x="1177.5" y="735.5" font-size="10.5" text-anchor="middle">Stage 3: PDFBox → Trim/BleedBox,</text><text class="t-msg" x="1177.5" y="749.0" font-size="10.5" text-anchor="middle">/Separation Spot Cut &amp; White, OCGs, OP=true</text>
+<text class="t-lbl-pay" x="935.0" y="801.0" font-size="10.5" text-anchor="middle">write private production/{orderId}/{outputId}/{role}.pdf</text>
+<text class="t-msg" x="345.0" y="847.0" font-size="10.5" text-anchor="middle">ProductionOutput(Ready · Combined or Split Print+Cut)</text>
+</svg></div>
+      <figcaption>Binaries stream as ≤8 MiB raw parts verified by ContentIngest (magic-byte sniffing + SHA-256) and promoted via compare-and-set. Backoffice PDF generation runs Chromium/PDFBox → Ghostscript CMYK/ICC → PDFBox spot-cut/white-ink/OCG stamping strictly after CMYK conversion.</figcaption>
+    </figure>
+  </section>
+  <section id="f6">
+    <div class="sheet-head">
+      <h2>Order intake lifecycle</h2>
+      <span class="fig-no">Figure 6 · UML state machine</span>
+    </div>
+    <figure>
+      <div class="sheet w5"><svg class="dg" viewBox="0 0 1240 610" role="img" aria-label="UML state machine diagram for Product Builder order intake lifecycle showing AwaitingPayment, Confirmed, Accepted, InProduction, ReadyForDispatch, Dispatched, OnHold, Cancelled, and Completed states." xmlns="http://www.w3.org/2000/svg">
+<defs>
+<marker id="stm-a" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk" d="M0,0.5 L10,5 L0,9.5 z"/></marker>
+<marker id="stm-ap" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="mk-pay" d="M0,0.5 L10,5 L0,9.5 z"/></marker>
+<marker id="stm-ai" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk-ink" d="M0,0.5 L10,5 L0,9.5 z"/></marker>
+<marker id="stm-ao" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path class="mk-open" d="M1,1 L11,6 L1,11"/></marker>
+<marker id="stm-aol" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path class="mk-open-line" d="M1,1 L11,6 L1,11"/></marker>
+</defs>
+<rect class="bg" x="0" y="0" width="1240" height="610"/>
+<path class="e-msg" d="M58,128 L138,128" marker-end="url(#stm-ai)"/>
+<path class="e-msg" d="M58,119 L58.0,50.0 Q58,42 66.0,42.0 L487.0,42.0 Q495,42 495.0,50.0 L495,82" marker-end="url(#stm-ai)"/>
+<path class="e-msg" d="M320,128 L408,128" marker-end="url(#stm-ai)"/>
+<path class="e-msg" d="M260,172 L260.0,206.0 Q260,214 268.0,214.0 L717.0,214.0 Q725,214 725.0,206.0 L725,174" marker-end="url(#stm-ai)"/>
+<path class="e-msg" d="M580,128 L668,128" marker-end="url(#stm-ai)"/>
+<path class="e-msg" d="M530,84 L530.0,42.0 Q530,34 538.0,34.0 L1022.0,34.0 Q1030,34 1030.0,42.0 L1030,82" marker-end="url(#stm-ai)"/>
+<path class="e-msg" d="M840,128 L938,128" marker-end="url(#stm-ai)"/>
+<path class="e-msg" d="M1030,172 L1030,290" marker-end="url(#stm-ai)"/>
+<path class="e-msg" d="M785,172 L785.0,228.0 Q785,236 793.0,236.0 L967.0,236.0 Q975,236 975.0,244.0 L975,290" marker-end="url(#stm-ai)"/>
+<path class="e-msg" d="M940,336 L842,336" marker-end="url(#stm-ai)"/>
+<path class="e-msg" d="M1030,378 L1030.0,496.0 Q1030,504 1022.0,504.0 L842,504" marker-end="url(#stm-ai)"/>
+<path class="e-msg" d="M755,374 L755,460" marker-end="url(#stm-ai)"/>
+<path class="e-msg" d="M840,522 L918,522" marker-end="url(#stm-ai)"/>
+<path class="e-msg" d="M460,172 L460,290" marker-end="url(#stm-ai)"/>
+<path class="e-msg" d="M535,292 L535,174" marker-end="url(#stm-ai)"/>
+<path class="e-msg" d="M200,172 L200,460" marker-end="url(#stm-ai)"/>
+<path class="e-msg" d="M500,388 L500.0,496.0 Q500,504 492.0,504.0 L322,504" marker-end="url(#stm-ai)"/>
+<path class="e-msg" d="M140,504 L74,504" marker-end="url(#stm-ai)"/>
+<circle class="n-ink" cx="58" cy="128" r="9"/>
+<rect class="n-state" x="140" y="84" width="180" height="88" rx="16" stroke-width="1.5"/><text class="t-name" x="230.0" y="106" font-size="13" text-anchor="middle">AwaitingPayment</text><line class="divider" x1="140" y1="116" x2="320" y2="116"/><text class="t-desc" x="154" y="134.0" font-size="11">PaymentStatus.Pending</text><text class="t-desc" x="154" y="149.5" font-size="11">QR bank / card</text>
+<rect class="n-state" x="410" y="84" width="170" height="88" rx="16" stroke-width="1.5"/><text class="t-name" x="495.0" y="106" font-size="13" text-anchor="middle">Confirmed</text><line class="divider" x1="410" y1="116" x2="580" y2="116"/><text class="t-desc" x="424" y="134.0" font-size="11">Payment confirmed</text><text class="t-desc" x="424" y="149.5" font-size="11">or B2B Authorized</text>
+<rect class="n-state" x="670" y="84" width="170" height="88" rx="16" stroke-width="1.5"/><text class="t-name" x="755.0" y="106" font-size="13" text-anchor="middle">Accepted</text><line class="divider" x1="670" y1="116" x2="840" y2="116"/><text class="t-desc" x="684" y="134.0" font-size="11">Staff accepted;</text><text class="t-desc" x="684" y="149.5" font-size="11">artwork reviewable</text>
+<rect class="n-state" x="940" y="84" width="180" height="88" rx="16" stroke-width="1.5"/><text class="t-name" x="1030.0" y="106" font-size="13" text-anchor="middle">InProduction</text><line class="divider" x1="940" y1="116" x2="1120" y2="116"/><text class="t-desc" x="954" y="134.0" font-size="11">On press / RIP</text><text class="t-desc" x="954" y="149.5" font-size="11">(non-cancellable)</text>
+<rect class="n-state" x="410" y="292" width="180" height="96" rx="16" stroke-width="1.5"/><text class="t-name" x="500.0" y="314" font-size="13" text-anchor="middle">OnHold(reason)</text><line class="divider" x1="410" y1="324" x2="590" y2="324"/><text class="t-desc" x="424" y="342.0" font-size="11">Saves previousStatus</text><text class="t-desc" x="424" y="357.5" font-size="11">BeforeHold; blocks</text><text class="t-desc" x="424" y="373.0" font-size="11">further stages</text>
+<rect class="n-state" x="670" y="298" width="170" height="76" rx="16" stroke-width="1.5"/><text class="t-name" x="755.0" y="320" font-size="13" text-anchor="middle">Dispatched</text><line class="divider" x1="670" y1="330" x2="840" y2="330"/><text class="t-desc" x="684" y="348.0" font-size="11">Handed to courier</text>
+<rect class="n-state" x="940" y="292" width="180" height="86" rx="16" stroke-width="1.5"/><text class="t-name" x="1030.0" y="314" font-size="13" text-anchor="middle">ReadyForDispatch</text><line class="divider" x1="940" y1="324" x2="1120" y2="324"/><text class="t-desc" x="954" y="342.0" font-size="11">Packed for courier</text><text class="t-desc" x="954" y="357.5" font-size="11">or shop pickup</text>
+<rect class="n-state" x="140" y="462" width="180" height="82" rx="16" stroke-width="1.5"/><text class="t-name" x="230.0" y="484" font-size="13" text-anchor="middle">Cancelled(reason)</text><line class="divider" x1="140" y1="494" x2="320" y2="494"/><text class="t-desc" x="154" y="512.0" font-size="11">Terminal; only refund</text><text class="t-desc" x="154" y="527.5" font-size="11">payment change allowed</text>
+<rect class="n-dom" x="670" y="462" width="170" height="82" rx="16" stroke-width="1.5"/><text class="t-name" x="755.0" y="484" font-size="13" text-anchor="middle">Completed</text><line class="divider" x1="670" y1="494" x2="840" y2="494"/><text class="t-desc" x="684" y="512.0" font-size="11">Terminal; order</text><text class="t-desc" x="684" y="527.5" font-size="11">fulfilled &amp; closed</text>
+<circle class="n-plainbg" cx="930" cy="522" r="11" stroke-width="1.5"/><circle class="n-ink" cx="930" cy="522" r="6.5"/>
+<circle class="n-plainbg" cx="62" cy="504" r="11" stroke-width="1.5"/><circle class="n-ink" cx="62" cy="504" r="6.5"/>
+<text class="t-msg" x="98.0" y="102.0" font-size="10" text-anchor="middle">placeOrder</text><text class="t-tech t-lbl" x="98.0" y="115.5" font-size="9" text-anchor="middle">[QR / card]</text>
+<text class="t-msg" x="276.0" y="32.0" font-size="10" text-anchor="middle">placeOrder [InvoiceOnAccount · B2B net terms]</text>
+<text class="t-msg" x="365.0" y="102.0" font-size="10" text-anchor="middle">confirm</text><text class="t-msg" x="365.0" y="115.5" font-size="10" text-anchor="middle">payment</text>
+<text class="t-msg" x="270.0" y="204.0" font-size="10" text-anchor="start">acceptOrder (payment may confirm later)</text>
+<text class="t-msg" x="625.0" y="118.0" font-size="10" text-anchor="middle">acceptOrder</text>
+<text class="t-msg" x="780.0" y="24.0" font-size="10" text-anchor="middle">advanceStage [direct to press]</text>
+<text class="t-msg" x="890.0" y="118.0" font-size="10" text-anchor="middle">start press</text>
+<text class="t-msg" x="1040.0" y="224.0" font-size="10" text-anchor="start">finish print</text>
+<text class="t-msg" x="882.0" y="228.0" font-size="10" text-anchor="middle">quick ready</text>
+<text class="t-msg" x="890.0" y="312.0" font-size="10" text-anchor="middle">hand to</text><text class="t-msg" x="890.0" y="325.5" font-size="10" text-anchor="middle">courier</text>
+<text class="t-msg" x="1040.0" y="434.0" font-size="10" text-anchor="start">shop pickup</text><text class="t-tech t-lbl" x="1040.0" y="447.5" font-size="9.5" text-anchor="start">(direct)</text>
+<text class="t-msg" x="745.0" y="422.0" font-size="10" text-anchor="end">delivered</text>
+<text class="t-msg" x="450.0" y="252.0" font-size="10" text-anchor="end">putOnHold</text><text class="t-tech t-lbl" x="450.0" y="265.5" font-size="9.5" text-anchor="end">[any active]</text>
+<text class="t-msg" x="545.0" y="252.0" font-size="10" text-anchor="start">resumeFromHold</text><text class="t-tech t-lbl" x="545.0" y="265.5" font-size="9.5" text-anchor="start">/ restore prior</text>
+<text class="t-msg" x="190.0" y="320.0" font-size="10" text-anchor="end">cancel / cancelByStaff</text><text class="t-tech t-lbl" x="190.0" y="333.5" font-size="9" text-anchor="end">[AwaitingPayment ·</text><text class="t-tech t-lbl" x="190.0" y="347.0" font-size="9" text-anchor="end">Confirmed · Accepted]</text>
+<text class="t-msg" x="414.0" y="494.0" font-size="10" text-anchor="middle">cancelByStaff</text>
+<text class="t-muted" x="620" y="586" font-size="10.5" text-anchor="middle" font-style="italic">Every transition appends an immutable OrderStatusEvent (actor, note, timestamp) and publishes OrderStatusChanged on EventBus → customer e-mail outbox.</text>
+</svg></div>
+      <figcaption>OrderStatus transitions enforced by OrderingCore. B2B invoice orders start Confirmed; prepaid orders start AwaitingPayment. OnHold captures previousStatusBeforeHold for lossless resume; Completed and Cancelled are terminal.</figcaption>
+    </figure>
+  </section>
+
+  <p class="src">Companion prose, relationship tables, dependency rules and module map live in <span class="mono">docs/architecture/overview.md</span>.</p>
+</div>
+</body>
+</html>
