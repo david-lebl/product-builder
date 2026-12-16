@@ -25,6 +25,8 @@ final class AssistantController private (
     i18n: AppI18n[Language],
     route: Signal[AppRoute],
     configurator: ConfiguratorController,
+    /** Whether guests get a sign-in prompt instead of the chat. */
+    val requiresSignIn: Boolean,
     /** Whether the chat window is open. */
     val open: SignalRef[Boolean],
     val transcript: SignalRef[List[AssistantMessage]],
@@ -42,8 +44,8 @@ final class AssistantController private (
 
   def close: Unit < Sync = open.set(false)
 
-  /** Sends `text` as the signed-in shopper's next message. Ignored while a reply is on its way, for guests (the panel
-    * shows them a sign-in prompt instead) and for blank text.
+  /** Sends `text` as the shopper's next message. Ignored while a reply is on its way, for blank text, and for guests
+    * when the assistant [[requiresSignIn]] (the panel shows them a sign-in prompt instead).
     */
   def send(text: String): Unit < Sync =
     val trimmed = text.trim.take(MaxMessageLength)
@@ -51,7 +53,7 @@ final class AssistantController private (
       busy     <- status.get.map(_ == AssistantStatus.Thinking)
       signedIn <- session.current.map(_.isSignedIn)
       _        <-
-        if busy || !signedIn || trimmed.isEmpty then Kyo.unit
+        if busy || (requiresSignIn && !signedIn) || trimmed.isEmpty then Kyo.unit
         else
           for
             history <- transcript.get
@@ -125,9 +127,9 @@ object AssistantController:
 
   private final case class Outgoing(seq: Long, request: AssistantRequest)
 
-  /** The chat over `port`; its reply loads live as long as the enclosing `Scope` (the page). */
+  /** The chat over `config`'s port; its reply loads live as long as the enclosing `Scope` (the page). */
   def init(
-      port: AssistantPort,
+      config: AssistantSetup,
       loaders: Loaders,
       session: Signal[ShopperSession],
       currency: Signal[Currency],
@@ -143,12 +145,13 @@ object AssistantController:
       outgoingRef <- Signal.initRef(Option.empty[Outgoing])
       confirmH    <- ConfirmDialog.Handle.make
       ctrl = new AssistantController(
-        port,
+        config.port,
         session,
         currency,
         i18n,
         route,
         configurator,
+        config.requiresSignIn,
         openRef,
         transcript,
         statusRef,

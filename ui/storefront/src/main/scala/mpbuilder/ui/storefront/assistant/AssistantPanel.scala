@@ -14,16 +14,16 @@ import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.storefront.{AppRoute, StorefrontState}
 
 /** The assistant chat: a floating launcher bubble that opens a chat window above it (a full-screen sheet on phones) on
-  * the catalog and builder pages. The window is not modal: the page behind it stays usable. Guests get a sign-in prompt
-  * instead of the chat. A proposal card's "Apply to configurator" fills the builder; adding to the basket stays the
+  * the catalog, product and builder pages. The window is not modal: the page behind it stays usable. When the assistant
+  * requires sign-in, guests get a sign-in prompt instead of the chat. A proposal card's "Apply to configurator" fills the builder; adding to the basket stays the
   * configurator's own button.
   */
 object AssistantPanel:
 
   /** The pages that offer the assistant. */
   def showsOn(route: AppRoute): Boolean = route match
-    case AppRoute.Catalog | AppRoute.Builder(_, _) => true
-    case _                                         => false
+    case AppRoute.Catalog | AppRoute.ProductDetail(_) | AppRoute.Builder(_, _) => true
+    case _                                                                     => false
 
   def render(state: StorefrontState, chat: AssistantController): UI =
     UI.fragment(
@@ -74,9 +74,11 @@ object AssistantPanel:
           }
         ),
         div.cssClass("mp-assistant-disclosure")(state.i18n.t("assistant-disclosure")),
-        state.authSession.map(_.isDefined).render { signedIn =>
-          if signedIn then conversation(state, chat) else signInGate(state)
-        }
+        if !chat.requiresSignIn then conversation(state, chat)
+        else
+          state.authSession.map(_.isDefined).render { signedIn =>
+            if signedIn then conversation(state, chat) else signInGate(state)
+          }
       )
 
   private def signInGate(state: StorefrontState): UI =

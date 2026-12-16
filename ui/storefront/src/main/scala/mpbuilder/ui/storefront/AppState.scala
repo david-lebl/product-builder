@@ -15,7 +15,7 @@ import mpbuilder.ui.kit.components.SignalOps.*
 import mpbuilder.ui.configurator.*
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.task.Loaders
-import mpbuilder.ui.storefront.assistant.{AssistantController, AssistantPort, AssistantProposal}
+import mpbuilder.ui.storefront.assistant.{AssistantSetup, AssistantController, AssistantProposal}
 
 enum AppRoute:
   case Catalog
@@ -129,7 +129,7 @@ final class StorefrontState(
     val draftUploads: FileUploads[ComponentKey, DraftArtworkSlot],
     /** The order history's artwork uploads (one slot at a time). */
     val orderUploads: FileUploads[OrderArtworkSlot, OrderArtworkSlot],
-    /** The assistant chat (catalog & builder pages); `None` when the page has no assistant (production in Phase 1). */
+    /** The assistant chat (catalog, product & builder pages); `None` when the page has no assistant (production in Phase 1). */
     val assistant: Option[AssistantController]
 ):
 
@@ -872,7 +872,7 @@ object StorefrontState:
       onSessionPersist: SessionToken => Unit < Sync = _ => Kyo.unit,
       demoOtpCode: OtpChallengeId => Option[OtpCode] < Async = _ => None,
       /** The assistant behind the chat; `None` shows no chat. */
-      assistantPort: Option[AssistantPort] = None
+      assistant: Option[AssistantSetup] = None
   )(
       /** Sends picked files to `client` (in-process for the static demo, HTTP against the API server). */
       uploads: UploadTransport,
@@ -930,9 +930,9 @@ object StorefrontState:
         initialPresetId = initPreset,
         loaders = Present(loaders)
       )
-      assistant <- assistantPort match
-        case Some(port) =>
-          AssistantController.init(port, loaders, sessionRef, curRef, i18n, routeRef, ctrl).map(Some(_))
+      chat <- assistant match
+        case Some(config) =>
+          AssistantController.init(config, loaders, sessionRef, curRef, i18n, routeRef, ctrl).map(Some(_))
         case None => Kyo.lift(Option.empty[AssistantController])
       state = new StorefrontState(
         client,
@@ -973,7 +973,7 @@ object StorefrontState:
         blobLinks,
         draftUps,
         orderUps,
-        assistant
+        chat
       )
       _ <- initialRoute match
         case AppRoute.Checkout(source) => CheckoutSession.init(state, source).flatMap(s => checkoutRef.set(Some(s)))

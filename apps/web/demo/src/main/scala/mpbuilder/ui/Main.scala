@@ -18,7 +18,7 @@ import mpbuilder.ui.configurator.i18n.ConfiguratorTranslations
 import mpbuilder.ui.shared.files.UploadTransport
 import mpbuilder.ui.shared.i18n.Languages
 import mpbuilder.ui.storefront.{AppRoute, StorefrontBoot, StorefrontPorts, StorefrontState, StorefrontTheme}
-import mpbuilder.ui.storefront.assistant.ScriptedAssistant
+import mpbuilder.ui.storefront.assistant.{AssistantSetup, ScriptedAssistant}
 import mpbuilder.ui.storefront.i18n.StorefrontTranslations
 import org.scalajs.dom
 
@@ -59,8 +59,9 @@ object Main extends KyoApp:
         UploadTransport.ofStorefront(rt.storefront, PickedFileRegistry.slicer),
         blobs,
         demoOtpCode = rt.otpInbox.codeFor,
-        // Phase 1 of the storefront assistant: a scripted demo over the in-memory facade (real validation & prices).
-        assistant = Some(ScriptedAssistant(rt.storefront))
+        // Phase 1 of the storefront assistant: a scripted demo over the in-memory facade (real validation & prices),
+        // open to guests (no sign-in required).
+        assistant = Some(AssistantSetup(ScriptedAssistant(rt.storefront)))
       ),
       BackofficePorts(rt.backoffice, UploadTransport.ofBackoffice(rt.backoffice, PickedFileRegistry.slicer), blobs)
     )
