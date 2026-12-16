@@ -55,7 +55,7 @@ class LoadersSpec extends Test[Any]:
             .latest(key)(_ => started.release.andThen(Sync.ensure(stopped.release)(gate.await.andThen(out.set(1)))))
             .andThen(started.await)
         }
-        _      <- stopped.await // the gate is still closed, so only the Scope's interruption ends the load
+        _      <- stopped.await   // the gate is still closed, so only the Scope's interruption ends the load
         _      <- gate.release
         _      <- Async.sleep(20.millis)
         result <- out.get
