@@ -143,6 +143,10 @@ final class ConfiguratorController(
     val lineMode: VarRef[Option[CartLineMode]],
     /** Bumped on every catalog update, so the live quote re-prices against the new catalog. */
     private val catalogRevision: VarRef[Int],
+    /** The draft as last loaded (category, preset, cart line, assistant proposal); the shopper's changes since make
+      * it edited (see [[hasUserEdits]]).
+      */
+    private val baseline: VarRef[DraftConfig],
     /** Background loads observing the draft (event handlers never await them). */
     val loaders: Loaders
 ):
@@ -152,25 +156,39 @@ final class ConfiguratorController(
 
   /** Loads a cart line's configuration — artworks and production note included — into the draft. */
   def loadCartLine(cfg: CartLineConfiguration, mode: CartLineMode): UIO[Unit] =
-    val comps = cfg.cmd.components.toList.map(c =>
-      DraftComponent(c.key, c.materialId, c.printingMethodId, c.inkConfiguration, c.finishes)
-    )
     for
-      _ <- draft.set(
-        DraftConfig(
-          categoryId = cfg.cmd.categoryId,
-          activePresetId = None,
-          activeComponentKey = comps.headOption.map(_.key).getOrElse(ComponentKey.Main),
-          components = comps,
-          specs = cfg.cmd.specs,
-          speed = cfg.speed,
-          artworks = cfg.artworks
-        )
-      )
+      _ <- load(ConfiguratorController.draftFromCmd(cfg.cmd, cfg.speed).copy(artworks = cfg.artworks))
       _ <- productionNote.set(cfg.productionNote.getOrElse(""))
       _ <- cartFeedback.set(CartFeedback.Idle)
       _ <- lineMode.set(Some(mode))
     yield ()
+
+  /** Loads a configuration the storefront assistant proposed (validated and priced by the engine) as a new product:
+    * no preset, no artworks, no production note, no cart line. The live quote re-prices it as usual.
+    */
+  def applyProposal(cmd: ConfigureProductCmd, speed: ManufacturingSpeed): UIO[Unit] =
+    for
+      _ <- load(ConfiguratorController.draftFromCmd(cmd, speed))
+      _ <- productionNote.set("")
+      _ <- cartFeedback.set(CartFeedback.Idle)
+      _ <- lineMode.set(None)
+    yield ()
+
+  /** Whether the shopper changed anything since the draft was last loaded (options, quantity or speed), attached an
+    * artwork or a production note, or is editing a cart line — work that replacing the draft would lose.
+    */
+  def hasUserEdits: UIO[Boolean] =
+    for
+      d    <- draft.get
+      base <- baseline.get
+      note <- productionNote.get
+      mode <- lineMode.get
+    yield mode.isDefined || d.artworks.nonEmpty || d.designs.nonEmpty || note.trim.nonEmpty ||
+      !ConfiguratorController.samePricing(d, base)
+
+  /** Replaces the draft with a freshly loaded one, which becomes the baseline of [[hasUserEdits]]. */
+  private def load(next: DraftConfig): UIO[Unit] =
+    draft.set(next) *> baseline.set(next)
 
   /** Stops editing / copying a cart line. The draft keeps its configuration but lets go of the line's artworks and
     * note, which stay with the line.
@@ -261,7 +279,7 @@ final class ConfiguratorController(
             val nextPreset = d.activePresetId
               .filter(pid => cat.presets.find(_.id == pid).exists(ConfiguratorController.isPresetAvailable(_, next)))
             d.copy(activePresetId = nextPreset, components = updatedComps)
-      _ <- if adjusted != d then draft.set(adjusted) else ZIO.unit
+      _ <- if adjusted != d then draft.set(adjusted) *> rebase(d, adjusted) else ZIO.unit
       _ <- catalogRevision.updateAndGet(_ + 1).unit
     yield ()
 
@@ -288,10 +306,16 @@ final class ConfiguratorController(
     * are the customer's files, and an edited cart line must not lose its artwork to a preset switch).
     */
   private def startOver(next: DraftConfig): UIO[Unit] =
-    draft.updateAndGet { cur =>
+    draft.update { cur =>
       val keys = next.components.map(_.key).toSet
       next.copy(artworks = cur.artworks.filter((k, _) => keys(k)), designs = cur.designs.filter((k, _) => keys(k)))
-    }.unit
+    } *> baseline.set(next)
+
+  /** A change the shopper did not make (catalog update, pruned finishes) keeps an unedited draft unedited. */
+  private def rebase(before: DraftConfig, after: DraftConfig): UIO[Unit] =
+    baseline.get.flatMap(base =>
+      if ConfiguratorController.samePricing(before, base) then baseline.set(after) else ZIO.unit
+    )
 
   def selectComponentTab(key: ComponentKey): UIO[Unit] =
     draft.updateAndGet(_.copy(activeComponentKey = key)).unit
@@ -510,7 +534,9 @@ final class ConfiguratorController(
       // Pruning changes the draft, which supersedes this load: the pruned draft is priced by the next one.
       _ <-
         if pruned != d.components then
-          draft.updateAndGet(now => if now.components == d.components then now.copy(components = pruned) else now).unit
+          draft
+            .updateAndGet(now => if now.components == d.components then now.copy(components = pruned) else now)
+            .flatMap(now => if now.components == pruned then rebase(d, now) else ZIO.unit)
         else
           for
             cmd <- buildConfigureCmd(d)
@@ -712,6 +738,7 @@ object ConfiguratorController:
       noteRef     <- VarRef.make("")
       lineModeRef <- VarRef.make[Option[CartLineMode]](None)
       catRevRef   <- VarRef.make(0)
+      baseRef     <- VarRef.make(initDraft)
       lds         <- loaders.fold(Loaders.make)(l => ZIO.succeed(l))
       ctrl = new ConfiguratorController(
         client,
@@ -734,10 +761,29 @@ object ConfiguratorController:
         noteRef,
         lineModeRef,
         catRevRef,
+        baseRef,
         lds
       )
       _ <- ctrl.startLoaders
     yield ctrl
+
+  /** Whether two drafts configure the same priced product (category, components, specs, speed). */
+  def samePricing(a: DraftConfig, b: DraftConfig): Boolean =
+    a.categoryId == b.categoryId && a.components == b.components && a.specs == b.specs && a.speed == b.speed
+
+  /** A draft of a validated configuration (cart line, assistant proposal): no preset, no artworks. */
+  def draftFromCmd(cmd: ConfigureProductCmd, speed: ManufacturingSpeed): DraftConfig =
+    val comps = cmd.components.toList.map(c =>
+      DraftComponent(c.key, c.materialId, c.printingMethodId, c.inkConfiguration, c.finishes)
+    )
+    DraftConfig(
+      categoryId = cmd.categoryId,
+      activePresetId = None,
+      activeComponentKey = comps.headOption.map(_.key).getOrElse(ComponentKey.Main),
+      components = comps,
+      specs = cmd.specs,
+      speed = speed
+    )
 
   def draftFromPreset(cat: ProductCategory, preset: CategoryPreset): DraftConfig =
     val comps = preset.components.toList.map { cp =>

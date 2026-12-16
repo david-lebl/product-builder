@@ -14,6 +14,7 @@ import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.configurator.{ConfiguratorHost, ConfiguratorView, DesignOnlineRequest}
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
+import mpbuilder.ui.storefront.assistant.AssistantPanel
 
 /** Complete responsive Storefront SPA shell (Header, Mobile Drawer, Routed Views, Cart Drawer, Auth Modal, Toast & Footer). */
 object StorefrontApp:
@@ -137,6 +138,7 @@ object StorefrontApp:
         )
       ),
       // Overlays
+      state.assistant.fold(emptyNode)(AssistantPanel.render(state, _)),
       cartDrawerUI,
       authModalUI,
       state.artworkPreview.render(state.i18n.language, url => state.notifyLinkCopied(url)),

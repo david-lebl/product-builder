@@ -18,6 +18,7 @@ import mpbuilder.ui.kit.components.{LoadingIndicators, NetworkActivity, SplitRat
 import mpbuilder.ui.shared.components.{CompanyLookup, PriceMatrixView}
 import mpbuilder.ui.configurator.*
 import mpbuilder.ui.kit.i18n.AppI18n
+import mpbuilder.ui.storefront.assistant.{AssistantRole, AssistantSetup, AssistantStatus, ScriptedAssistant}
 import mpbuilder.ui.storefront.i18n.StorefrontTranslations
 
 object StorefrontUiSpec extends ZSpec:
@@ -53,6 +54,27 @@ object StorefrontUiSpec extends ZSpec:
 
   private def withClient[A](f: StorefrontFacade => ZIO[Scope, Any, A]): ZIO[Scope, Any, A] =
     withRuntime(rt => f(rt.storefront))
+
+  /** A storefront with the scripted demo assistant (no typing delay), as the static demo boots it. */
+  private def withAssistant(
+      client: StorefrontFacade,
+      i18n: AppI18n[Language],
+      route: AppRoute = AppRoute.Catalog,
+      requiresSignIn: Boolean = false
+  ): URIO[Scope, StorefrontState] =
+    StorefrontState.init(
+      client,
+      i18n,
+      initialRoute = route,
+      assistant = Some(AssistantSetup(ScriptedAssistant(client, typingDelay = Duration.Zero), requiresSignIn))
+    )(TestFiles.storefront(client), TestFiles.links)
+
+  private def signInJan(state: StorefrontState, client: StorefrontFacade): IO[StorefrontError, Unit] =
+    state.sessionToken
+      .flatMap(
+        client.loginWithPassword(_, EmailAddress.unsafe("jan@printshoppro.cz"), NonEmptyString.unsafe("demo1234"))
+      )
+      .flatMap(state.completeAuth)
 
   "Laminar UI Storefront Spec" - {
     "Theme stylesheets emit responsive tablet (960px) and mobile (640px) media queries" in {
@@ -1960,6 +1982,201 @@ object StorefrontUiSpec extends ZSpec:
           assert(afterOpen == 1)
           assert(afterSpd == 1)
           assert(afterCat == 2)
+      }
+    }
+
+    // ── Assistant chat (Phase 1: scripted demo) ──────────────────────────────
+
+    "Assistant launcher shows only on the catalog, product and builder pages, and only when the page has an assistant" in {
+      withClient { client =>
+        for
+          appI18n <- StorefrontTranslations.init(Language.En)
+          state   <- withAssistant(client, appI18n)
+          plain   <-
+            StorefrontState.init(client, appI18n)(TestFiles.storefront(client), TestFiles.links)
+
+          ui          <- ZIO.succeed(StorefrontApp.render(state))
+          catalogHtml <- Dom.renderHtml(ui)
+          _           <- state.openBuilder()
+          builderHtml <- Dom.renderHtml(ui)
+          _           <- state.openAccount
+          accountHtml <- Dom.renderHtml(ui)
+          _           <- state.openProductDetail(CategoryId.unsafe("cat-business-cards"))
+          detailHtml  <- Dom.renderHtml(ui)
+          plainUi     <- ZIO.succeed(StorefrontApp.render(plain))
+          plainHtml   <- Dom.renderHtml(plainUi)
+        yield {
+          assert(catalogHtml.contains("mp-assistant-launcher") && catalogHtml.contains("Ask the assistant"))
+          assert(builderHtml.contains("mp-assistant-launcher"))
+          assert(!accountHtml.contains("mp-assistant-launcher"))
+          assert(detailHtml.contains("mp-assistant-launcher"))
+          assert(plain.assistant.isEmpty, "no assistant port (the production bundle) means no chat")
+          assert(!plainHtml.contains("mp-assistant"))
+        }
+      }
+    }
+
+    "Assistant is open to guests by default: a guest chats and gets an engine-priced proposal" in {
+      withClient { client =>
+        for
+          appI18n <- StorefrontTranslations.init(Language.En)
+          state   <- withAssistant(client, appI18n)
+          chat = state.assistant.get
+          _         <- chat.toggle
+          ui        <- ZIO.succeed(StorefrontApp.render(state))
+          _         <- chat.send("Shiny business cards, 250 pcs, double-sided, gloss lamination")
+          _         <- state.settled
+          html      <- Dom.renderHtml(ui)
+          signedIn  <- state.authSession.current.map(_.isDefined)
+          proposals <- chat.transcript.get.map(_.flatMap(_.proposal))
+        yield {
+          assert(!chat.requiresSignIn && !signedIn)
+          assert(!html.contains("mp-assistant-gate"))
+          assert(html.contains("mp-assistant-compose"))
+          assert(proposals.nonEmpty, "the guest's request is answered with a proposal")
+          assert(html.contains("mp-assistant-proposal") && html.contains("Apply to configurator"))
+          assert(!html.contains("‹"))
+        }
+      }
+    }
+
+    "Assistant that requires sign-in shows guests a sign-in prompt and sends nothing for them; signing in opens the chat" in {
+      withClient { client =>
+        for
+          appI18n <- StorefrontTranslations.init(Language.En)
+          state   <- withAssistant(client, appI18n, requiresSignIn = true)
+          chat = state.assistant.get
+          _        <- chat.toggle
+          ui       <- ZIO.succeed(StorefrontApp.render(state))
+          guestEn  <- Dom.renderHtml(ui)
+          _        <- appI18n.setLanguage(Language.Cs)
+          guestCs  <- Dom.renderHtml(ui)
+          _        <- appI18n.setLanguage(Language.En)
+          _        <- chat.send("I want nice shiny business cards")
+          _        <- state.settled
+          sent     <- chat.transcript.get
+          status   <- chat.status.get
+          _        <- signInJan(state, client)
+          signedIn <- Dom.renderHtml(ui)
+        yield {
+          assert(guestEn.contains("mp-assistant-gate") && guestEn.contains("Sign in to chat with the assistant"))
+          assert(guestEn.contains("AI assistant · demo"), "the panel always discloses that it is an AI demo")
+          assert(!guestEn.contains("mp-assistant-compose"))
+          assert(guestCs.contains("Pro chat s asistentem se přihlaste"))
+          assert(sent.isEmpty && status == AssistantStatus.Idle)
+          assert(!signedIn.contains("mp-assistant-gate"))
+          assert(signedIn.contains("mp-assistant-compose") && signedIn.contains("I want nice shiny business cards"))
+          assert(!guestEn.contains("‹") && !guestCs.contains("‹") && !signedIn.contains("‹"))
+        }
+      }
+    }
+
+    "Assistant proposal applies to the configurator: the builder opens with exactly the proposed, engine-priced configuration" in {
+      withClient { client =>
+        for
+          appI18n <- StorefrontTranslations.init(Language.En)
+          state   <- withAssistant(client, appI18n)
+          chat = state.assistant.get
+          _        <- signInJan(state, client)
+          _        <- chat.toggle
+          _        <- chat.send("shiny business cards, 250, both sides, gold foil")
+          _        <- state.settled
+          messages <- chat.transcript.get
+          proposal = messages.last.proposal.get
+          ui       <- ZIO.succeed(StorefrontApp.render(state))
+          cardHtml <- Dom.renderHtml(ui)
+          _        <- state.applyAssistantProposal(proposal)
+          _        <- state.settled
+          route    <- state.route.get
+          draft    <- state.configurator.draft.get
+          cmd      <- state.configurator.buildConfigureCmd(draft)
+          quote    <- state.configurator.quoteStatus.get
+          confirm  <- chat.confirm.config.get
+          open     <- chat.open.get
+          edited   <- state.configurator.hasUserEdits
+          builder  <- Dom.renderHtml(ui)
+        yield {
+          assert(messages.map(_.role) == List(AssistantRole.Shopper, AssistantRole.Assistant))
+          assert(cardHtml.contains("mp-assistant-proposal") && cardHtml.contains("Apply to configurator"))
+          assert(cardHtml.contains("Hot Foil Stamping: Gold"))
+          assert(route == AppRoute.Builder(Some(proposal.cmd.categoryId), None))
+          assert(cmd.categoryId == proposal.cmd.categoryId)
+          assert(cmd.components == proposal.cmd.components)
+          assert(cmd.specs == proposal.cmd.specs)
+          assert(draft.speed == proposal.speed && draft.activePresetId.isEmpty && draft.artworks.isEmpty)
+          quote match
+            case QuoteStatus.Ready(q) =>
+              assert(q.pricing.effectiveQuote.grossTotal == proposal.quote.pricing.effectiveQuote.grossTotal)
+            case other => throw new AssertionError(s"configurator quote: $other")
+          assert(confirm.isEmpty, "an unedited draft is replaced without asking")
+          assert(!open, "the chat window closes so the shopper sees the configurator")
+          assert(!edited)
+          assert(builder.contains("mp-assistant-launcher"))
+        }
+      }
+    }
+
+    "Assistant asks before a proposal replaces a draft the shopper edited, and \"make it 500\" edits the draft on screen" in {
+      withClient { client =>
+        for
+          appI18n <- StorefrontTranslations.init(Language.En)
+          state   <- withAssistant(client, appI18n, AppRoute.Builder())
+          chat = state.assistant.get
+          _          <- signInJan(state, client)
+          _          <- state.settled
+          pristine   <- state.configurator.hasUserEdits
+          _          <- state.configurator.updateSpecs(_.copy(quantity = Quantity.unsafe(1000)))
+          edited     <- state.configurator.hasUserEdits
+          _          <- chat.toggle
+          _          <- chat.send("make it 500")
+          _          <- state.settled
+          proposal   <- chat.transcript.get.map(_.last.proposal.get)
+          _          <- state.applyAssistantProposal(proposal)
+          _          <- state.settled
+          asked      <- chat.confirm.config.get
+          kept       <- state.configurator.draft.get.map(_.specs.quantity.value)
+          ui         <- ZIO.succeed(StorefrontApp.render(state))
+          dialogHtml <- Dom.renderHtml(ui)
+          _          <- asked.get.onConfirm(None)
+          _          <- state.settled
+          replaced   <- state.configurator.draft.get
+          after      <- state.configurator.hasUserEdits
+        yield {
+          assert(!pristine && edited)
+          assert(proposal.cmd.specs.quantity.value == 500, "the edit started from the 1000 pieces on screen")
+          assert(asked.isDefined && kept == 1000, "nothing is replaced before the shopper confirms")
+          assert(dialogHtml.contains("Replace your configuration?") && dialogHtml.contains("Keep mine"))
+          assert(replaced.specs.quantity.value == 500)
+          assert(replaced.components.map(_.materialId) == proposal.cmd.components.toList.map(_.materialId))
+          assert(!after)
+        }
+      }
+    }
+
+    "The assistant conversation lives in memory only and is cleared on sign-out" in {
+      withClient { client =>
+        for
+          appI18n <- StorefrontTranslations.init(Language.En)
+          state   <- withAssistant(client, appI18n)
+          chat = state.assistant.get
+          _      <- signInJan(state, client)
+          _      <- chat.send("I want nice shiny business cards")
+          _      <- state.settled
+          before <- chat.transcript.get
+          _      <- state.signOut
+          _      <- state.settled
+          after  <- chat.transcript.get
+          status <- chat.status.get
+          _      <- chat.send("250")
+          _      <- state.settled
+          guest  <- chat.transcript.get
+        yield {
+          assert(before.size == 2)
+          assert(after.isEmpty && status == AssistantStatus.Idle)
+          // The (now guest) shopper may keep chatting, but starts from scratch: "250" no longer answers the
+          // signed-in customer's business-card question, so no proposal comes back.
+          assert(guest.size == 2 && guest.head.role == AssistantRole.Shopper && guest.forall(_.proposal.isEmpty))
+        }
       }
     }
   }
