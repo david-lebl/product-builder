@@ -18,7 +18,7 @@ import mpbuilder.ui.shared.files.*
 import mpbuilder.ui.configurator.*
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.task.Loaders
-import mpbuilder.ui.storefront.assistant.{AssistantController, AssistantPort, AssistantProposal}
+import mpbuilder.ui.storefront.assistant.{AssistantController, AssistantProposal, AssistantSetup}
 
 enum AppRoute:
   case Catalog
@@ -132,7 +132,7 @@ final class StorefrontState(
     val draftUploads: FileUploads[ComponentKey, DraftArtworkSlot],
     /** The order history's artwork uploads (one slot at a time). */
     val orderUploads: FileUploads[OrderArtworkSlot, OrderArtworkSlot],
-    /** The assistant chat (catalog & builder pages); `None` when the page has no assistant (production in Phase 1). */
+    /** The assistant chat (catalog, product & builder pages); `None` when the page has no assistant (production in Phase 1). */
     val assistant: Option[AssistantController]
 ):
 
@@ -864,7 +864,7 @@ object StorefrontState:
       onSessionPersist: SessionToken => UIO[Unit] = _ => ZIO.unit,
       demoOtpCode: OtpChallengeId => UIO[Option[OtpCode]] = _ => ZIO.none,
       /** The assistant behind the chat; `None` shows no chat. */
-      assistantPort: Option[AssistantPort] = None
+      assistant: Option[AssistantSetup] = None
   )(
       /** Sends picked files to `client` (in-process for the static demo, HTTP against the API server). */
       uploads: UploadTransport,
@@ -922,8 +922,8 @@ object StorefrontState:
         initialPresetId = initPreset,
         loaders = Some(loaders)
       )
-      assistant <- ZIO.foreach(assistantPort)(port =>
-        AssistantController.init(port, loaders, sessionRef, curRef, i18n, routeRef, ctrl)
+      chat <- ZIO.foreach(assistant)(config =>
+        AssistantController.init(config, loaders, sessionRef, curRef, i18n, routeRef, ctrl)
       )
       state = new StorefrontState(
         client,
@@ -964,7 +964,7 @@ object StorefrontState:
         blobLinks,
         draftUps,
         orderUps,
-        assistant
+        chat
       )
       _ <- initialRoute match
         case AppRoute.Checkout(source) => CheckoutSession.init(state, source).flatMap(s => checkoutRef.set(Some(s)))
