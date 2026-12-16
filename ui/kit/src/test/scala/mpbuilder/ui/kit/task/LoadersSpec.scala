@@ -47,13 +47,17 @@ class LoadersSpec extends Test[Any]:
         loaders <- Loaders.init
         key     <- Signal.initRef(1)
         started <- Latch.init(1)
+        stopped <- Latch.init(1)
+        gate    <- Latch.init(1)
         out     <- AtomicRef.init(0)
         _       <- Scope.run {
           loaders
-            .latest(key)(_ => started.release.andThen(Async.sleep(50.millis)).andThen(out.set(1)))
+            .latest(key)(_ => started.release.andThen(Sync.ensure(stopped.release)(gate.await.andThen(out.set(1)))))
             .andThen(started.await)
         }
-        _      <- Async.sleep(100.millis)
+        _      <- stopped.await // the gate is still closed, so only the Scope's interruption ends the load
+        _      <- gate.release
+        _      <- Async.sleep(20.millis)
         result <- out.get
         _      <- loaders.settled // nothing is left registered
       yield assert(result == 0)

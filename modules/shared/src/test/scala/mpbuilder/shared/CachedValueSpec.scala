@@ -62,15 +62,19 @@ class CachedValueSpec extends Test[Any]:
     "a failing load overtaken by invalidate does not evict the newer entry" in {
       val attempts = new AtomicInteger(0)
       for
-        cache <- CachedValue.init {
+        started <- Latch.init(1)
+        gate    <- Latch.init(1)
+        cache   <- CachedValue.init {
           val n = attempts.incrementAndGet()
-          if n == 1 then Async.sleep(50.millis).andThen(Sync.defer(throw new IllegalStateException("boom")))
+          if n == 1 then
+            started.release.andThen(gate.await).andThen(Sync.defer(throw new IllegalStateException("boom")))
           else Sync.defer(s"v$n")
         }
         f1    <- Fiber.initUnscoped(Abort.run[Throwable](cache.get))
-        _     <- Async.sleep(10.millis)
+        _     <- started.await // the first load is in flight
         _     <- cache.invalidate
         v2    <- cache.get
+        _     <- gate.release // now let the overtaken load fail
         r1    <- f1.get
         again <- cache.get
       yield
