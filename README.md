@@ -73,8 +73,8 @@ All UI copy is available in **English and Czech**.
 ### Stack alternatives
 
 `develop` runs Kyo end to end (backend + Kyo UI). The exact same platform — same bounded contexts, BFF contracts,
-URLs, features, copy and look — is also implemented end to end on **ZIO + Laminar** and **cats-effect + Laminar** on
-dedicated branches. Full comparisons, benchmarks and upstream library findings live in
+URLs, features, copy and look — is also implemented end to end on **ZIO + Laminar**, **cats-effect + Laminar**, and
+**Ox + Tapir + Laminar** on dedicated branches. Full comparisons, benchmarks and upstream library findings live in
 **[alternatives/](alternatives/README.md)**.
 
 | Stack | Branch | Backend & effects | Frontend & tests | Status |
@@ -82,19 +82,21 @@ dedicated branches. Full comparisons, benchmarks and upstream library findings l
 | **Kyo** | [`develop`](https://github.com/david-lebl/product-builder/tree/develop) | Kyo 1.0.0-RC7 (`kyo-http`, `kyo-sql`, `kyo-schema`, `kyo-test`) | Kyo UI (`kyo-ui`, `kyo-i18n`), JVM tests | **on `develop`** ([details](alternatives/kyo.md)) |
 | **ZIO + Laminar** | [`zio`](https://github.com/david-lebl/product-builder/tree/zio) | ZIO 2 (`zio-http`, Magnum, jsoniter-scala, ZIO Test) | Laminar 17 + ZIO, Node + jsdom tests | alternative ([details](alternatives/zio.md)) |
 | **cats-effect + Laminar** | [`cats`](https://github.com/david-lebl/product-builder/tree/cats) | cats-effect 3 (http4s Ember, shared Tapir + sttp4, Doobie, circe, fs2, munit) | Laminar 17 + `IO`, Node + jsdom tests | alternative ([details](alternatives/cats.md)) |
+| **Ox + Tapir + Laminar** | [`ox`](https://github.com/david-lebl/product-builder/tree/ox) | Ox 1.1.3 (JDK 25 Loom, Tapir Netty Sync + shared sttp4, direct Magnum, jsoniter-scala, munit) | Laminar 17 + `Future` (zero effect runtime in JS), Node + jsdom tests | alternative ([details](alternatives/ox.md)) |
 
 **Headline benchmarks** (12-core Apple Silicon, JDK 25, Mill 1.1.3 — full tables in **[alternatives/benchmarks.md](alternatives/benchmarks.md)**):
 
-| Metric | Kyo (`develop`) | ZIO + Laminar (`zio`) | cats-effect + Laminar (`cats`) |
-|---|---:|---:|---:|
-| `GET /healthz` (req/s, p99) | **121.1 k** (0.50 ms) | 112.0 k (0.62 ms) | 96.8 k (0.87 ms) |
-| `GET /storefront/catalog` ~65 KB JSON | 26.1 k (2.78 ms) | **52.6 k** (1.39 ms) | 14.7 k (5.55 ms) |
-| `POST /builder/preset-quote` | 74.6 k (0.95 ms) | **75.0 k** (0.99 ms) | 52.7 k (1.90 ms) |
-| 16 MiB HTTP upload | 84 MiB/s | 206 MiB/s | **220 MiB/s** |
-| Server RSS (idle / after load) | 1.0 / 1.85 GB | **0.36 / 1.25 GB** | 0.37 / 1.61 GB |
-| Prod jar / `/openapi.json` | 124.9 MB / 32.8 MB | **117.2 MB** / 0.42 MB | 145.6 MB / **0.28 MB** |
-| All 6 browser bundles `fullLinkJS` (gzip) | 7.29 MB | 3.65 MB (−50 %) | **3.44 MB** (−53 %)\* / 3.73 MB (Tapir) |
-| `fullLinkJS` link time (all 6 bundles) | 151 s | 60 s (−60 %) | **57 s**\* (−62 %) |
+| Metric | Kyo (`develop`) | ZIO + Laminar (`zio`) | cats-effect + Laminar (`cats`) | Ox + Tapir + Laminar (`ox`) |
+|---|---:|---:|---:|---:|
+| `GET /healthz` (req/s, p99) | **121.1 k** (0.50 ms) | 112.0 k (0.62 ms) | 96.8 k (0.87 ms) | 96.4 k (0.61 ms) |
+| `GET /storefront/catalog` ~65 KB JSON | 26.1 k (2.78 ms) | **52.6 k** (1.39 ms) | 14.7 k (5.55 ms) | 48.3 k (2.25 ms) |
+| `POST /builder/preset-quote` | 74.6 k (0.95 ms) | 75.0 k (0.99 ms) | 52.7 k (1.90 ms) | **86.0 k** (1.23 ms) |
+| 16 MiB HTTP upload | 84 MiB/s | 206 MiB/s | **220 MiB/s** | 206 MiB/s |
+| Server RSS (idle / after load) | 1.0 / 1.85 GB | **0.36 / 1.25 GB** | 0.37 / 1.61 GB | 0.55 / 1.78 GB |
+| Prod jar / `/openapi.json` | 124.9 MB / 32.8 MB | **117.2 MB** / 0.42 MB | 145.6 MB / **0.28 MB** | 151.2 MB / 0.29 MB |
+| All 6 browser bundles `fullLinkJS` (gzip) | 7.29 MB | 3.65 MB (−50 %) | **3.44 MB** (−53 %)\* / 3.73 MB (Tapir) | **3.51 MB** (−52 %, Tapir) |
+| `fullLinkJS` link time (all 6 bundles) | 151 s | 60 s (−60 %) | **57 s**\* (−62 %) | 62 s (−59 %) |
+| Clean UI compile (`ui/` + `apps/web/`) | 231 s median | 43.7 s (−81 %) | — | **13.2 s** (−94 %) |
 
 *\*`cats` hand-rolled HTTP client (#319) is 3.44 MB gzip; `cats` with shared cross-compiled Tapir endpoints + sttp4
 (#321) is 3.73 MB gzip (~+70 KB per HTTP bundle).*

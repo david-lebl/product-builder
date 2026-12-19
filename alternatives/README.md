@@ -1,7 +1,7 @@
 # Stack Alternatives
 
 The same print-shop platform — identical bounded contexts, BFF contracts (`01-c-api`), module layout (`./mill verifyDeps`),
-URLs, error semantics, features, EN/CS copy and look — is implemented end to end on **three full Scala 3 stacks**,
+URLs, error semantics, features, EN/CS copy and look — is implemented end to end on **four full Scala 3 stacks**,
 each native to its own ecosystem from backend to frontend:
 
 | Stack | Branch | Backend & effects | Frontend & tests | Status | Details |
@@ -9,6 +9,7 @@ each native to its own ecosystem from backend to frontend:
 | **Kyo** | [`develop`](https://github.com/david-lebl/product-builder/tree/develop) | Kyo 1.0.0-RC7 (`kyo-http`, `kyo-sql`, `kyo-schema`, `kyo-test`, `kyo-pod`) | Kyo UI (`kyo-ui`, `kyo-i18n`), JVM render tests | **Current `develop`** | [kyo.md](kyo.md) |
 | **ZIO + Laminar** | [`zio`](https://github.com/david-lebl/product-builder/tree/zio) | ZIO 2 (`zio-http`, Magnum, jsoniter-scala, ZIO Test, Testcontainers) | Laminar 17 (Airstream + ZIO), Node + jsdom `ZSpec` | Complete, all green (PRs [#306](https://github.com/david-lebl/product-builder/pull/306) → [#307](https://github.com/david-lebl/product-builder/pull/307) → [#322](https://github.com/david-lebl/product-builder/pull/322)) | [zio.md](zio.md) |
 | **cats-effect + Laminar** | [`cats`](https://github.com/david-lebl/product-builder/tree/cats) | cats-effect 3 (http4s Ember, shared Tapir + sttp4, Doobie, circe, fs2, munit, Testcontainers) | Laminar 17 (Airstream + `IO`), Node + jsdom `CESpec` | Complete, all green (PRs [#314](https://github.com/david-lebl/product-builder/pull/314) → [#319](https://github.com/david-lebl/product-builder/pull/319) → [#321](https://github.com/david-lebl/product-builder/pull/321)) | [cats.md](cats.md) |
+| **Ox + Tapir + Laminar** | [`ox`](https://github.com/david-lebl/product-builder/tree/ox) | Ox 1.1.3 (JDK 25 Loom, Tapir Netty Sync + shared sttp4, direct Magnum, jsoniter-scala, munit, Testcontainers) | Laminar 17 (Airstream + `Future`, zero effect runtime in JS), Node + jsdom `OxSpec` | Complete, PR [#333](https://github.com/david-lebl/product-builder/pull/333) | [ox.md](ox.md) |
 
 This folder documents, benchmarks and compares the stacks so that:
 - `develop` can switch stacks from measured facts rather than memory;
@@ -20,20 +21,20 @@ This folder documents, benchmarks and compares the stacks so that:
 Measured on one machine (12-core Apple Silicon, 32 GB RAM, macOS, JDK 25, Mill 1.1.3). Full tables, per-bundle
 breakdowns, methodology and reproduction scripts live in **[benchmarks.md](benchmarks.md)**.
 
-| Metric | Kyo (`develop`) | ZIO + Laminar (`zio`) | cats-effect + Laminar (`cats`) |
-|---|---:|---:|---:|
-| `GET /healthz` (req/s, p99) | **121.1 k** (0.50 ms) | 112.0 k (0.62 ms) | 96.8 k (0.87 ms) |
-| `GET /storefront/catalog` ~65 KB JSON (req/s, p99) | 26.1 k (2.78 ms) | **52.6 k** (1.39 ms) | 14.7 k (5.55 ms) |
-| `POST /builder/preset-quote` (req/s, p99) | 74.6 k (0.95 ms) | **75.0 k** (0.99 ms) | 52.7 k (1.90 ms) |
-| 16 MiB HTTP upload | 84 MiB/s | 206 MiB/s | **220 MiB/s** |
-| Server start → first `/healthz` 200 | **1.6–1.9 s** | 2.3 s | 1.9–2.6 s |
-| Server RSS (idle / after load) | 1.0 / 1.85 GB | **0.36 / 1.25 GB** | 0.37 / 1.61 GB |
-| Prod assembly jar / `/openapi.json` | 124.9 MB / 32.8 MB | **117.2 MB** / 0.42 MB | 145.6 MB / **0.28 MB** |
-| All 6 browser bundles `fullLinkJS` (gzip) | 7.29 MB | 3.65 MB (−50 %) | **3.44 MB** (−53 %)\* / 3.73 MB (Tapir) |
-| `storefront` HTTP bundle `fullLinkJS` (gzip) | 1.36 MB | 0.61 MB (−55 %) | **0.58 MB**\* / 0.65 MB (Tapir) |
-| `fullLinkJS` link time (all 6 bundles) | 151 s | 60 s (−60 %) | **57 s**\* (−62 %) |
-| Clean UI compile (`ui/` + `apps/web/`) | 231 s median (2× JVM+JS) | **43.7 s** (−81 %) | — |
-| Test suite (`./mill __.test`) | **22 s** (487 cases, JVM UI) | 30 s (495 cases, jsdom UI) | 30 s (497 cases, jsdom UI) |
+| Metric | Kyo (`develop`) | ZIO + Laminar (`zio`) | cats-effect + Laminar (`cats`) | Ox + Tapir + Laminar (`ox`) |
+|---|---:|---:|---:|---:|
+| `GET /healthz` (req/s, p99) | **121.1 k** (0.50 ms) | 112.0 k (0.62 ms) | 96.8 k (0.87 ms) | 96.4 k (0.61 ms) |
+| `GET /storefront/catalog` ~65 KB JSON (req/s, p99) | 26.1 k (2.78 ms) | **52.6 k** (1.39 ms) | 14.7 k (5.55 ms) | 48.3 k (2.25 ms) |
+| `POST /builder/preset-quote` (req/s, p99) | 74.6 k (0.95 ms) | 75.0 k (0.99 ms) | 52.7 k (1.90 ms) | **86.0 k** (1.23 ms) |
+| 16 MiB HTTP upload | 84 MiB/s | 206 MiB/s | **220 MiB/s** | 206 MiB/s |
+| Server start → first `/healthz` 200 | **1.6–1.9 s** | 2.3 s | 1.9–2.6 s | 2.3 s (warm) |
+| Server RSS (idle / after load) | 1.0 / 1.85 GB | **0.36 / 1.25 GB** | 0.37 / 1.61 GB | 0.55 / 1.78 GB |
+| Prod assembly jar / `/openapi.json` | 124.9 MB / 32.8 MB | **117.2 MB** / 0.42 MB | 145.6 MB / **0.28 MB** | 151.2 MB / 0.29 MB |
+| All 6 browser bundles `fullLinkJS` (gzip) | 7.29 MB | 3.65 MB (−50 %) | **3.44 MB** (−53 %)\* / 3.73 MB (Tapir) | **3.51 MB** (−52 %, Tapir) |
+| `storefront` HTTP bundle `fullLinkJS` (gzip) | 1.36 MB | 0.61 MB (−55 %) | **0.58 MB**\* / 0.65 MB (Tapir) | 0.62 MB (−54 %, Tapir) |
+| `fullLinkJS` link time (all 6 bundles) | 151 s | 60 s (−60 %) | **57 s**\* (−62 %) | 62 s (−59 %) |
+| Clean UI compile (`ui/` + `apps/web/`) | 231 s median (2× JVM+JS) | 43.7 s (−81 %) | — | **13.2 s** (−94 %) |
+| Test suite (`./mill __.test`) | **22 s** (487 cases, JVM UI) | 30 s (495 cases, jsdom UI) | 30 s (497 cases, jsdom UI) | — |
 
 *\*`cats` hand-rolled HTTP client (#319) totals **3.44 MB** gzip (57 s link); adding shared cross-compiled Tapir
 endpoints + sttp4 client (#321, tip of `cats`) totals **3.73 MB** gzip (~+70 KB per HTTP bundle) while eliminating
@@ -53,6 +54,11 @@ endpoints + sttp4 client (#321, tip of `cats`) totals **3.73 MB** gzip (~+70 KB 
   cross-compiled Tapir endpoints** driving server routes, OpenAPI and JVM/JS clients from a single definition (#321).
   Costs: circe makes JSON-heavy endpoints slow (catalog 14.7 k/s — swapping HTTP encoding to jsoniter-scala is the
   obvious next optimization), largest server jar (145.6 MB), `EitherT` syntax overhead, and Node required for UI tests.
+- **Ox + Tapir + Laminar (`ox`)**: direct-style Scala 3 with zero monadic effect runtime — fastest quote throughput
+  (**86.0 k req/s**), fastest clean UI compile (**13.2 s**, 3.3× faster than ZIO), smallest `demo` (**0.72 MB gz**) and
+  Tapir-enabled all-six bundles (**3.51 MB gz**), shared cross-compiled Tapir endpoints + 0.29 MB OpenAPI, and
+  jsoniter-scala catalog/upload speed (48.3 k/s, 206 MiB/s). Costs: higher server RSS (0.55 / 1.78 GB), largest fat jar
+  (151.2 MB), JVM-only Ox requires a `Future` facade adapter on Scala.js, and JDK 21+ is required.
 
 ## Library findings (for upstream OSS)
 
@@ -64,7 +70,8 @@ impact, reproduction/workaround and an upstream suggestion, followed by what wor
 | **Kyo** (`kyo-core`, `kyo-http`, `kyo-sql`, `kyo-schema`, `kyo-test`, `kyo-ui`, `kyo-i18n`, `kyo-zio`) | 30 | [findings/kyo-ecosystem-findings.md](findings/kyo-ecosystem-findings.md) | `develop`, archived snapshots |
 | **ZIO** (`zio-http`, `zio-schema`, `jsoniter-scala`, `Magnum`, ZIO on Scala.js, Testcontainers) | 21 | [findings/zio-ecosystem-findings.md](findings/zio-ecosystem-findings.md) | [`zio`](zio.md) |
 | **Typelevel** (`cats-effect`, `fs2`, `circe`, `Doobie`, `http4s Ember`, `Tapir`, `sttp4`, `munit`) | 22 | [findings/typelevel-ecosystem-findings.md](findings/typelevel-ecosystem-findings.md) | [`cats`](cats.md) |
-| **Laminar** (`Laminar`, `Airstream`, `scalajs-env-jsdom-nodejs`, `jsdom`) | 9 | [findings/laminar-ecosystem-findings.md](findings/laminar-ecosystem-findings.md) | [`zio`](zio.md), [`cats`](cats.md), [`laminar-ui`](archive/laminar-on-kyo.md) |
+| **Ox** (`ox-core`, `tapir-netty-server-sync`, `sttp4`, direct Magnum, `scala.util.boundary`, `munit`) | 6 | [findings/ox-ecosystem-findings.md](findings/ox-ecosystem-findings.md) | [`ox`](ox.md) |
+| **Laminar** (`Laminar`, `Airstream`, `scalajs-env-jsdom-nodejs`, `jsdom`) | 9 | [findings/laminar-ecosystem-findings.md](findings/laminar-ecosystem-findings.md) | [`zio`](zio.md), [`cats`](cats.md), [`ox`](ox.md), [`laminar-ui`](archive/laminar-on-kyo.md) |
 
 ## Archived diagnostic snapshot
 
@@ -82,6 +89,7 @@ impact, reproduction/workaround and an upstream suggestion, followed by what wor
 | 2026-12-10 – 12 | ZIO 2 + jsoniter-scala + Laminar 17 ([#306](https://github.com/david-lebl/product-builder/pull/306) → [#307](https://github.com/david-lebl/product-builder/pull/307) → [#322](https://github.com/david-lebl/product-builder/pull/322)) | [`zio`](https://github.com/david-lebl/product-builder/tree/zio) |
 | 2026-12-11 – 12 | cats-effect 3 + shared Tapir + Laminar 17 ([#314](https://github.com/david-lebl/product-builder/pull/314) → [#319](https://github.com/david-lebl/product-builder/pull/319) → [#321](https://github.com/david-lebl/product-builder/pull/321)) | [`cats`](https://github.com/david-lebl/product-builder/tree/cats) |
 | 2026-12-10 | Laminar 17 over Kyo backend ([#310](https://github.com/david-lebl/product-builder/pull/310)) | [`laminar-ui`](https://github.com/david-lebl/product-builder/tree/laminar-ui) (archived) |
+| 2026-12-19 | Ox 1.1.3 + Tapir Netty Sync + direct Magnum + jsoniter-scala + Laminar 17 ([#333](https://github.com/david-lebl/product-builder/pull/333)) | [`ox`](https://github.com/david-lebl/product-builder/tree/ox) |
 
 ## Rules & workflow
 
