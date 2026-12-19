@@ -16,8 +16,8 @@ The platform is under active development and **has never been deployed to produc
 
 - **JDK 25** — **handled automatically**: `build.mill` pins `//| mill-jvm-version: temurin:25.0.1`, so `./mill` downloads (via Coursier, cached) and runs on Temurin 25 whatever `java`/`JAVA_HOME` the shell has. Just run `./mill …`; don't switch JDKs, `sdk use`, or export `JAVA_HOME` first. Never change it back to `system`.
 - **Scala 3.9.0**, **Scala.js 1.23.0**, **Mill 1.1.3**
-- **Backend: ZIO + Tapir** — ZIO 2 + `zio-streams` (effects), `zio-prelude` (`Validation`), `jsoniter-scala` (JSON: wire, JSONB, browser), **Tapir 1.14.3** (cross-compiled endpoint definitions shared by backend server, frontend/JVM clients via `tapir-sttp-client4`, and generated OpenAPI 3.1 via `tapir-openapi-docs` + `openapi-circe`), Magnum (`magnumzio`, `magnumpg`) over the PostgreSQL JDBC driver + HikariCP (PostgreSQL 17), `zio-http` (Netty server via `tapir-zio-http-server`, JVM HTTP client), ZIO Test (via `modules/testkit`'s `ZSpec`), Testcontainers (test databases). Zero Kyo anywhere in the project.
-- **UI: Laminar 17.2.1 + ZIO (Scala.js)** — Airstream signals + `VarRef` (ZIO `Ref`-like API over Laminar `Var`), `UiRuntime` (runs ZIO programs from Laminar event handlers and tracks fibers), `Loaders` (Airstream observation + scoped ZIO fibers), pure-Scala Fluent i18n (`AppI18n`), plain CSS stylesheets, ZIO Test + `jsdom` (via `ui/testkit`'s `Dom` and root `package.json`).
+- **Backend: Ox + Tapir** — **Ox 1.1.3** (direct-style structured concurrency, `supervised`, `forkDiscard`, `OxApp`, `ForkLocal` on JDK 25 virtual threads), pure cross-compiled direct-style domain cores (`Either[E, A]` + `scala.util.boundary` `either`, local `Validation` & `NonEmptyChunk`), `jsoniter-scala` 2.43.0 (JSON: wire, JSONB, browser), **Tapir 1.14.3** (cross-compiled endpoint definitions shared by backend `tapir-netty-server-sync`, frontend/JVM clients via `tapir-sttp-client4` + `sttp-client4` `DefaultSyncBackend`, and generated OpenAPI 3.1 via `tapir-openapi-docs` + `openapi-circe`), direct-style **Magnum 2.0.0** (`magnum`, `magnumpg`) over PostgreSQL JDBC + HikariCP (PostgreSQL 17), MUnit 1.3.6 (via `modules/testkit`'s `OxSpec`), Testcontainers (test databases). Zero ZIO, Kyo, or Cats Effect anywhere in the project.
+- **UI: Laminar 17.2.1 + `Future` (Scala.js)** — Airstream signals + synchronous `VarRef` (over Laminar `Var`), `UiScope` + `UiRuntime` (runs handlers and tracks in-flight `Future`s), `Loaders` (Airstream observation + scoped loads), `StorefrontClient`/`BackofficeClient` (`Future`-based async facade in `ui/files` with `fromSync` for the static demo), pure-Scala Fluent i18n (`AppI18n`), plain CSS stylesheets, MUnit + `jsdom` (via `ui/testkit`'s `Dom` and root `package.json`).
 - **Node.js + `npm ci`** (for `node_modules/jsdom`) must be installed at the repository root to run the Scala.js UI test suites (`ui.*.test`).
 - **Docker or Podman** must be running for the `02-o-db`, `platform.db` and `apps.server.*` test suites (Testcontainers; the build points it at the active Docker context's socket, so colima works), or set `TEST_DATABASE_URL` to an existing PostgreSQL (role with `CREATEDB`)
 
@@ -29,7 +29,7 @@ This project uses **Mill** (`build.mill`).
 # Compile everything (JVM + Scala.js)
 ./mill __.compile
 
-# Run all tests (all backend bounded contexts + Scala.js Laminar UI suites on jsdom, all ZIO Test)
+# Run all tests (all backend bounded contexts + Scala.js Laminar UI suites on jsdom, all MUnit / OxSpec)
 ./mill __.test
 
 # Module-graph layering rules (no compilation, CI runs it first); prints the offending dependency path on failure
@@ -61,7 +61,7 @@ This project uses **Mill** (`build.mill`).
 ./scripts/dev.scala frontend --watch       # demo bundles, in-memory showcase
 ./scripts/dev.scala frontend-api --watch   # production bundles against a local in-memory API
 
-# Run the API server (zio-http; Swagger UI at http://localhost:8080/docs, OpenAPI at /openapi.json)
+# Run the API server (Tapir Netty Sync; Swagger UI at http://localhost:8080/docs, OpenAPI at /openapi.json)
 ./mill apps.server.dev.run                                                     # zero-DB in-memory (MemoryMain)
 docker compose up -d postgres && ./mill apps.server.dev.runMain mpbuilder.app.dev.DevPostgresMain  # local Postgres + demo seeds
 DATABASE_URL=postgresql://localhost:5432/printcraft ./mill apps.server.prod.run     # production binary (ProdMain, catalog/pricing bootstrap only)
@@ -86,7 +86,7 @@ The repository has four top-level folders, each with its own `package.mill` (Mil
 
 | Folder | Role | May depend on |
 |---|---|---|
-| `platform/` | JVM infrastructure submodules (`config`, `db`, `blob`, `mail`, `pdf`) wrapping third-party libraries into ZIO APIs + `*Config` | `modules/shared` (and other `platform/*`) |
+| `platform/` | JVM infrastructure submodules (`config`, `db`, `blob`, `mail`, `pdf`) wrapping third-party libraries into direct-style Ox APIs + `*Config` | `modules/shared` (and other `platform/*`) |
 | `modules/` | Bounded contexts (`01-c-core` + `02-*` adapters) and the storefront / backoffice BFFs (`01-c-api` contract · `01-c-core` `*FacadeLive` · `01-i-http-api` · `02-i-http`) | context core: `modules/shared` only; context adapter: own core, `modules/shared`, `modules/json`, `platform/*` (+ the listed exceptions); BFF `01-c-api`: context cores |
 | `ui/` | Laminar UI libraries (Scala.js only) + cross-compiled client modules (`ui/files`, `ui/http-client`) — no entrypoints, no adapter choice | `ui/*`, BFF `01-c-api` & domain cores (`ui/kit`: nothing in `modules/`; only `ui/http-client` sees `01-i-http-api`) — never a BFF `01-c-core`, `02-o-*`, `02-i-http` or `apps/` |
 | `apps/` | Composition roots — the ONLY place that picks adapters: `runtime/` (`AppAssembly`, seed, demo data, in-memory showcase), `server/` (JVM API servers), `web/` (Scala.js bundles) | anything, except: `apps/web/{storefront,backoffice,calculator,studio}` never `apps/runtime`; `apps/web/demo*` never `ui/http-client`; `apps/server/prod` never `showcase` / `demo-data`. Only `apps/` may depend on a BFF `01-c-core` |
