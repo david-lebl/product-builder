@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PrintCraft Studio — Staff Backoffice</title>
+  <meta name="robots" content="noindex" />
+  <!-- The static demo's backoffice lives in the unified page at `#/admin`; keep old `/admin/` (and `/admin/#/orders`) links working. -->
+  <noscript><meta http-equiv="refresh" content="0; url=../#/admin" /></noscript>
+  <script>
+    var route = location.hash.replace(/^#\/?/, "");
+    location.replace("../#/admin" + (route ? "/" + route : ""));
+  </script>
+</head>
+<body>
+  <p><a href="../#/admin">Staff backoffice · Administrace</a></p>
+</body>
+</html>
