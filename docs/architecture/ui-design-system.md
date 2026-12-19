@@ -22,15 +22,15 @@ The Storefront, Backoffice, Calculator and Design Studio share one typed design 
 |---|---|---|
 | Icons | `Icons(Icon.X, size)` | Stroke icons inheriting text color (Lucide set) |
 | Form Fields | `FieldChrome`, `TextField`, `EmailField`, `PhoneField`, `PasswordField`, `SearchField`, `TextArea`, `NumberField`, `SelectField` (`mp-input-box*`) | Unified Vaadin-style form controls with label, required marker, `(?)` label tooltip, leading/trailing icons & units, clear button, password reveal, `+/−` numeric steppers, read-only & disabled states, compact density (`FieldSize.Sm`), helper text, character counter, and inline validation |
+| Choice Controls | `Checkbox`, `CheckboxGroup`, `RadioGroup`, `OptionCardGroup`, `Switch`, `MultiSelectComboBox` (`mp-check*`, `mp-switch*`, `mp-option-card*`, `mp-ms*`) | Accessible boolean, radio, selectable card, toggle switch, and searchable tag-chip multi-select controls with inline validation |
 | Form Validation & Layout | `Validator`, `FieldModel`, `FormModel`, `FormLayout` (`mp-form-grid*`, `mp-error-summary`) | Reactive EN/CS inline validation (`OnBlurThenLive` default), dirty/touched tracking, responsive multi-column form grids, form sections, and error summaries |
+| Buttons | `Button`, `ButtonGroup`, `Controls.iconButton`, `Controls.segmented` (`mp-btn*`, `mp-seg*`) | Typed variants (`Primary`/`Secondary`/`Ghost`/`Danger`/`Success`), sizes (`Sm`/`Md`/`Lg`), icons, loading spinner state, count badges, tooltips, and segmented multi-buttons |
+| Overlays | `Dialog`, `ConfirmDialog`, `Drawer` (`mp-modal*`, `mp-drawer*`) | Unified modal dialogs (`Sm`/`Md`/`Lg`/`Fullscreen`) and slide-over drawers (`Right`/`Left`/`Bottom`) with Escape/backdrop dismissal, ARIA modal attributes, and pinned header/body/footer slots |
 | Tooltip | `Tooltip.wrap`, `Tooltip.help`, `data-tooltip="…"` | Accessible hover/focus tooltips with top/bottom/left/right placement and label `(?)` help triggers |
-| Segmented control | `Controls.segmented` (`mp-seg`) | Single-select multi-button (currency, language, theme) |
-| Button group | `mp-btn-group` | Joined `mp-btn` buttons |
-| Icon button | `Controls.iconButton` (`mp-icon-btn`) | Icon-only actions with optional count badge |
 | Avatar | `Controls.avatar` | Initials avatar for staff/customers |
-| Toast | `Controls.toast` | Status messages with dismiss |
+| Toast | `ToastState`, `Controls.toast`, `Controls.toastStack` (`mp-toast-stack`) | Multi-tone (`Success`/`Info`/`Warning`/`Error`) stacked notifications with optional action button (e.g. Undo) and auto-dismiss |
 | Empty state | `Controls.emptyState` | No-results / empty lists |
-| Combo box | `ComboBox.render` + `ComboBox.Handle` (`mp-combo-*`) | Searchable rich single-select: grouped options, match highlighting, keyboard nav, result count (configurator material picker) |
+| Combo box | `ComboBox.render`, `ComboBox.field`, `ComboBox.Handle` (`mp-combo-*`) | Searchable rich single-select with grouped options, match highlighting, keyboard nav, result count, and optional `FieldChrome` wrapper |
 | Data table | `DataTable.render` (`mp-dt-*`) | Responsive Master-Detail data table with search, multi-select filters, sorting, pagination, and persisted resizable splitter |
 
 ### Interactive Component Catalog

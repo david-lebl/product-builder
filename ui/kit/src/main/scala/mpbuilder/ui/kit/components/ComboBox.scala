@@ -5,6 +5,7 @@ import zio.*
 import mpbuilder.ui.kit.reactive.*
 import org.scalajs.dom
 
+import mpbuilder.ui.kit.i18n.{KitLabels, Locale}
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
 /** Rich, searchable single-select combo box (Vaadin-style).
@@ -303,4 +304,87 @@ object ComboBox:
       })
     )
   end render
+
+  /** Renders [[ComboBox.render]] wrapped in consistent field chrome: label, required indicator, tooltip, optional
+    * clear button, helper text, inline validation error, and read-only / disabled guards.
+    */
+  def field[K](
+      handle: Handle,
+      selected: Option[Item[K]],
+      search: String => List[Item[K]],
+      totalCount: Int,
+      onSelect: K => UIO[Unit],
+      labels: Labels,
+      label: Option[Node] = None,
+      required: Boolean = false,
+      tooltip: Option[Signal[String]] = None,
+      helperText: Option[Node] = None,
+      error: Signal[Option[String]] = Val(None),
+      onClear: Option[UIO[Unit]] = None,
+      readOnly: Boolean = false,
+      disabled: Boolean = false,
+      highlightTerms: String => List[String] = q => q.trim.split("\\s+").toList.filter(_.nonEmpty),
+      ariaLabel: String = "",
+      idKey: String = "combo",
+      locale: Signal[Locale] = Val(Locale("en"))
+  )(using CanEqual[K, K]): Node =
+    val descId = s"mp-combo-desc-$idKey"
+    val core   =
+      if readOnly || disabled then
+        div(
+          cls := (if disabled then "mp-input-box mp-input-box-disabled" else "mp-input-box mp-input-box-readonly"),
+          selected match
+            case Some(it) => span(flexGrow := 1.0, fontSize := "14px", fontWeight := "600", it.label)
+            case None     => span(flexGrow := 1.0, color := inkMuted, child.text <-- labels.emptyTrigger)
+        )
+      else
+        div(
+          flexDirection.row,
+          alignItems := "center",
+          gap        := "6px",
+          width      := "100%",
+          div(
+            flexGrow := 1.0,
+            minWidth := "0",
+            render(handle, selected, search, totalCount, onSelect, labels, highlightTerms, ariaLabel, idKey)
+          ),
+          (onClear, selected) match
+            case (Some(clearEff), Some(_)) =>
+              button(
+                typ        := "button",
+                cls        := "mp-icon-btn mp-icon-btn-sm mp-field-clear",
+                aria.label <-- locale.map(l => KitLabels.of(l).clearField),
+                onClick.run(handle.close *> clearEff),
+                Icons(Icons.Icon.Close, 14)
+              )
+            case _ => emptyNode
+        )
+
+    div(
+      cls := "mp-field",
+      label.map { lbl =>
+        div(
+          cls := "mp-field-head",
+          div(
+            cls := "mp-field-label",
+            span(lbl),
+            if required then span(cls := "mp-field-required", aria.hidden := true, "*") else emptyNode,
+            tooltip.map(tip => Tooltip.help(tip, Tooltip.Placement.Top, locale)).getOrElse(emptyNode)
+          )
+        )
+      }.getOrElse(emptyNode),
+      core,
+      child <-- error.map {
+        case Some(msg) =>
+          div(
+            cls    := "mp-field-error",
+            idAttr := descId,
+            role   := "alert",
+            span(marginTop := "1px", flexShrink := 0.0, Icons(Icons.Icon.AlertTriangle, 13)),
+            span(msg)
+          )
+        case None =>
+          helperText.map(h => div(cls := "mp-field-helper", idAttr := descId, h)).getOrElse(emptyNode)
+      }
+    )
 end ComboBox

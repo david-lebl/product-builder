@@ -49,7 +49,7 @@ object ConfirmDialog:
     def render: Node =
       div(
         display.contents,
-        child <-- config.map({
+        child <-- config.map {
           case None      => emptyNode: Node
           case Some(cfg) =>
             val confirmClass = cfg.tone match
@@ -62,41 +62,15 @@ object ConfirmDialog:
                 Seq(backgroundColor := amberSoft, color := amberInk, border := s"1px solid ${amberBorder}")
               case _ => Seq()
 
-            div(
-              cls := "mp-modal-backdrop",
-              div(
-                cls := "mp-modal",
+            Dialog.render(
+              open = Val(true),
+              onClose = close,
+              title = span(cfg.title),
+              size = Dialog.Size.Md,
+              closeOnBackdrop = false,
+              footer = Some(
                 div(
-                  rowBetween,
-                  h3(margin := "0", fontSize := "18px", fontWeight := "800", color := ink, cfg.title),
-                  button(
-                    cls        := "mp-icon-btn mp-icon-btn-sm",
-                    aria.label := "Close",
-                    onClick.run(close),
-                    Icons(Icons.Icon.Close, 16)
-                  )
-                ),
-                p(margin := "0", fontSize := "14px", color := inkSecondary, lineHeight := "1.5", cfg.message),
-                cfg.reasonLabel match
-                  case Some(lbl) =>
-                    TextArea.of(
-                      ref = reason,
-                      label = Some(span(lbl)),
-                      required = cfg.reasonRequired,
-                      placeholder = Val(cfg.reasonPlaceholder.getOrElse("")),
-                      error = error.signal,
-                      minHeight = Some("84px"),
-                      onChange = Some(v =>
-                        reason
-                          .set(v) *> error.get.flatMap(e => if e.isDefined then error.set(None) else ZIO.unit)
-                      )
-                    )
-                  case None => emptyNode,
-                div(
-                  flexDirection.row,
-                  justifyContent := "flex-end",
-                  gap            := "10px",
-                  padding        := "8px 0 0 0",
+                  display.contents,
                   button(cls := "mp-btn mp-btn-secondary", onClick.run(close), cfg.cancelLabel),
                   button(
                     cls := confirmClass,
@@ -120,8 +94,25 @@ object ConfirmDialog:
                   )
                 )
               )
+            )(
+              p(margin := "0", fontSize := "14px", color := inkSecondary, lineHeight := "1.5", cfg.message),
+              cfg.reasonLabel match
+                case Some(lbl) =>
+                  TextArea.of(
+                    ref = reason,
+                    label = Some(span(lbl)),
+                    required = cfg.reasonRequired,
+                    placeholder = Val(cfg.reasonPlaceholder.getOrElse("")),
+                    error = error.signal,
+                    minHeight = Some("84px"),
+                    onChange = Some(v =>
+                      reason
+                        .set(v) *> error.get.flatMap(e => if e.isDefined then error.set(None) else ZIO.unit)
+                    )
+                  )
+                case None => emptyNode
             )
-        })
+        }
       )
 
   object Handle:

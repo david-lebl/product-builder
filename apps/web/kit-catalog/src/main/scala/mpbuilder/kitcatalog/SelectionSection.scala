@@ -39,12 +39,16 @@ object SelectionSection:
     case Grid, List, Kanban
 
   def render(env: CatalogEnv): Node =
-    val comboHandle   = ComboBox.Handle()
-    val selectedStock = VarRef[String]("silk-300")
-    val primaryTab    = VarRef[DemoTab](DemoTab.Overview)
-    val compactTab    = VarRef[DemoTab](DemoTab.Specs)
-    val viewMode      = VarRef[ViewMode](ViewMode.Grid)
-    val bellCount     = VarRef(3)
+    val comboHandle      = ComboBox.Handle()
+    val fieldComboHandle = ComboBox.Handle()
+    val selectedStock    = VarRef[String]("silk-300")
+    val fieldStock       = VarRef[Option[String]](Some("matt-350"))
+    val primaryTab       = VarRef[DemoTab](DemoTab.Overview)
+    val compactTab       = VarRef[DemoTab](DemoTab.Specs)
+    val viewMode         = VarRef[ViewMode](ViewMode.Grid)
+    val bellCount        = VarRef(3)
+    val btnLoading       = VarRef(false)
+    val activePeriod     = VarRef("week")
 
     val comboLabels = ComboBox.Labels(
       searchPlaceholder = env.trSig("Search paper stocks (e.g. silk, 300, kraft)…", "Hledat papír (např. křída, 300, kraft)…"),
@@ -57,61 +61,271 @@ object SelectionSection:
 
     div(
       stackLg,
-      // 1. ComboBox
+      // 1. ComboBox & ComboBox.field
       CatalogUi.demoCard(
-        title = env.trNode("ComboBox (Grouped Searchable Select)", "ComboBox (Skupinový výběr s vyhledáváním)"),
+        title = env.trNode("ComboBox & ComboBox.field (Grouped Searchable Select)", "ComboBox a ComboBox.field (Skupinový výběr)"),
         description = Some(
           env.trNode(
-            "Supports diacritic-insensitive search, match highlighting, grouped options, and full keyboard navigation.",
-            "Podporuje vyhledávání bez diakritiky, zvýraznění shody, skupiny možností a ovládání klávesnicí."
+            "Standalone ComboBox.render alongside ComboBox.field with FieldChrome label, required indicator, tooltip, clear button, and helper text.",
+            "Samostatný ComboBox.render vedle ComboBox.field s popiskem, indikátorem povinnosti, tooltipem, tlačítkem pro vymazání a nápovědou."
+          )
+        )
+      )(
+        FormLayout.grid(columns = 2)(
+          div(
+            stackXs,
+            span(labelStyle, env.trNode("ComboBox.render (Standalone)", "ComboBox.render (Samostatný)")),
+            div(
+              display.contents,
+              child <-- selectedStock.signal.combineWithFn(env.locale) { (selId, loc) =>
+                def toItem(s: PaperStock): ComboBox.Item[String] =
+                  ComboBox.Item(
+                    key = s.id,
+                    label = s.name,
+                    group = Some(env.tr(s.groupEn, s.groupCs)(loc)),
+                    leading = Some(
+                      span(
+                        width           := "24px",
+                        height          := "24px",
+                        borderRadius    := "6px",
+                        backgroundColor := s.swatchColor,
+                        border          := s"1px solid $edgeStrong"
+                      )
+                    ),
+                    meta = Some(span(env.tr(s.finishEn, s.finishCs)(loc))),
+                    trailing = Some(Badges.badge(s"${s.weightGsm}g", BadgeTone.Neutral))
+                  )
+
+                val allItems = sampleStocks.map(toItem)
+                ComboBox.render[String](
+                  handle = comboHandle,
+                  selected = allItems.find(_.key == selId),
+                  search = q =>
+                    val terms = ComboBox.fold(q).trim.split("\\s+").toList.filter(_.nonEmpty)
+                    if terms.isEmpty then allItems
+                    else
+                      sampleStocks
+                        .filter { s =>
+                          val hay = ComboBox.fold(s"${s.name} ${s.groupEn} ${s.groupCs} ${s.finishEn} ${s.finishCs} ${s.weightGsm}")
+                          terms.forall(hay.contains)
+                        }
+                        .map(toItem),
+                  totalCount = allItems.size,
+                  onSelect = id =>
+                    selectedStock.set(id) *> env.toast.push(
+                      env.tr(s"Selected substrate: $id", s"Vybraný materiál: $id")(loc),
+                      ToastTone.Info
+                    ).unit,
+                  labels = comboLabels,
+                  ariaLabel = env.tr("Paper stock", "Papír")(loc),
+                  idKey = "catalog-stocks"
+                )
+              }
+            )
+          ),
+          div(
+            display.contents,
+            child <-- fieldStock.signal.combineWithFn(env.locale) { (selOpt, loc) =>
+              def toItem(s: PaperStock): ComboBox.Item[String] =
+                ComboBox.Item(
+                  key = s.id,
+                  label = s.name,
+                  group = Some(env.tr(s.groupEn, s.groupCs)(loc)),
+                  leading = Some(
+                    span(
+                      width           := "24px",
+                      height          := "24px",
+                      borderRadius    := "6px",
+                      backgroundColor := s.swatchColor,
+                      border          := s"1px solid $edgeStrong"
+                    )
+                  ),
+                  meta = Some(span(env.tr(s.finishEn, s.finishCs)(loc))),
+                  trailing = Some(Badges.badge(s"${s.weightGsm}g", BadgeTone.Neutral))
+                )
+
+              val allItems = sampleStocks.map(toItem)
+              ComboBox.field[String](
+                handle = fieldComboHandle,
+                selected = selOpt.flatMap(id => allItems.find(_.key == id)),
+                search = q =>
+                  val terms = ComboBox.fold(q).trim.split("\\s+").toList.filter(_.nonEmpty)
+                  if terms.isEmpty then allItems
+                  else
+                    sampleStocks
+                      .filter { s =>
+                        val hay = ComboBox.fold(s"${s.name} ${s.groupEn} ${s.groupCs} ${s.finishEn} ${s.finishCs} ${s.weightGsm}")
+                        terms.forall(hay.contains)
+                      }
+                      .map(toItem),
+                totalCount = allItems.size,
+                onSelect = id => fieldStock.set(Some(id)),
+                labels = comboLabels,
+                label = Some(span(env.tr("Cover stock (ComboBox.field)", "Materiál obálky (ComboBox.field)")(loc))),
+                required = true,
+                tooltip = Some(
+                  env.trSig(
+                    "Clearable field wrapper with label, tooltip, helper text, and inline error slot.",
+                    "Formulářový obal s popiskem, tooltipem, nápovědou a tlačítkem pro vymazání."
+                  )
+                ),
+                helperText = Some(
+                  span(
+                    env.tr(
+                      "Click × to clear the selection and test the empty trigger state.",
+                      "Kliknutím na × vymažete výběr a otestujete prázdný stav."
+                    )(loc)
+                  )
+                ),
+                onClear = Some(fieldStock.set(None)),
+                ariaLabel = env.tr("Cover stock", "Materiál obálky")(loc),
+                idKey = "catalog-stocks-field",
+                locale = env.locale
+              )
+            }
+          )
+        )
+      ),
+
+      // 2. Button & ButtonGroup
+      CatalogUi.demoCard(
+        title = env.trNode("Button & ButtonGroup", "Button a ButtonGroup"),
+        description = Some(
+          env.trNode(
+            "Typed Button variants (Primary, Secondary, Ghost, Danger, Success), sizes (Sm, Md, Lg), leading/trailing icons, count pills, tooltips, live loading state, and joined ButtonGroup.",
+            "Typované varianty tlačítka Button (Primary, Secondary, Ghost, Danger, Success), velikosti (Sm, Md, Lg), ikony, počítadla, tooltipy, stav načítání a seskupený ButtonGroup."
           )
         )
       )(
         div(
-          maxWidth := "480px",
-          child <-- selectedStock.signal.combineWithFn(env.locale) { (selId, loc) =>
-            def toItem(s: PaperStock): ComboBox.Item[String] =
-              ComboBox.Item(
-                key = s.id,
-                label = s.name,
-                group = Some(env.tr(s.groupEn, s.groupCs)(loc)),
-                leading = Some(
-                  span(
-                    width           := "24px",
-                    height          := "24px",
-                    borderRadius    := "6px",
-                    backgroundColor := s.swatchColor,
-                    border          := s"1px solid $edgeStrong"
+          stackMd,
+          // Variants
+          div(
+            stackXs,
+            span(labelStyle, env.trNode("Variants", "Varianty")),
+            div(
+              display.contents,
+              child <-- env.locale.map { loc =>
+                div(
+                  rowWrap,
+                  Button.render(
+                    label = span(env.tr("Primary", "Primární")(loc)),
+                    onClick = env.toast.push(env.tr("Primary action triggered.", "Spuštěna primární akce.")(loc), ToastTone.Success).unit,
+                    variant = Button.Variant.Primary,
+                    icon = Some(Icon.Check)
+                  ),
+                  Button.render(
+                    label = span(env.tr("Secondary", "Sekundární")(loc)),
+                    onClick = env.toast.push(env.tr("Secondary action triggered.", "Spuštěna sekundární akce.")(loc), ToastTone.Info).unit,
+                    variant = Button.Variant.Secondary,
+                    icon = Some(Icon.Copy)
+                  ),
+                  Button.render(
+                    label = span(env.tr("Ghost", "Ghost")(loc)),
+                    onClick = env.toast.push(env.tr("Ghost action triggered.", "Spuštěna ghost akce.")(loc), ToastTone.Info).unit,
+                    variant = Button.Variant.Ghost,
+                    icon = Some(Icon.Eye)
+                  ),
+                  Button.render(
+                    label = span(env.tr("Danger", "Nebezpečná")(loc)),
+                    onClick = env.toast.push(env.tr("Danger action triggered.", "Spuštěna nebezpečná akce.")(loc), ToastTone.Error).unit,
+                    variant = Button.Variant.Danger,
+                    icon = Some(Icon.Trash)
+                  ),
+                  Button.render(
+                    label = span(env.tr("Success", "Úspěch")(loc)),
+                    onClick = env.toast.push(env.tr("Approved for production!", "Schváleno do výroby!")(loc), ToastTone.Success).unit,
+                    variant = Button.Variant.Success,
+                    icon = Some(Icon.CheckCircle)
+                  )
+                )
+              }
+            )
+          ),
+          // Sizes, icons, count pill, tooltip & live loading toggle
+          FormLayout.grid(columns = 2)(
+            div(
+              stackXs,
+              span(labelStyle, env.trNode("Sizes (Sm, Md, Lg) & Accessories", "Velikosti (Sm, Md, Lg) a doplňky")),
+              div(
+                display.contents,
+                child <-- env.locale.map { loc =>
+                  div(
+                    rowWrap,
+                    alignItems := "center",
+                    Button.render(
+                      label = span(env.tr("Small", "Malé")(loc)),
+                      onClick = ZIO.unit,
+                      variant = Button.Variant.Secondary,
+                      size = Button.Size.Sm
+                    ),
+                    Button.render(
+                      label = span(env.tr("Medium", "Střední")(loc)),
+                      onClick = ZIO.unit,
+                      variant = Button.Variant.Secondary,
+                      size = Button.Size.Md
+                    ),
+                    Button.render(
+                      label = span(env.tr("Large", "Velké")(loc)),
+                      onClick = ZIO.unit,
+                      variant = Button.Variant.Primary,
+                      size = Button.Size.Lg,
+                      iconEnd = Some(Icon.ArrowRight)
+                    ),
+                    Button.render(
+                      label = span(env.tr("Cart", "Košík")(loc)),
+                      onClick = env.toast.push(env.tr("Opened cart with 3 items.", "Otevřen košík se 3 položkami.")(loc), ToastTone.Info).unit,
+                      variant = Button.Variant.Primary,
+                      icon = Some(Icon.Cart),
+                      count = 3,
+                      tooltip = Some(env.tr("3 print jobs ready for checkout", "3 tiskové zakázky připravené k objednání")(loc))
+                    )
+                  )
+                }
+              )
+            ),
+            div(
+              stackXs,
+              span(labelStyle, env.trNode("Live loading state & ButtonGroup", "Stav načítání a ButtonGroup")),
+              div(
+                stackSm,
+                div(
+                  rowWrap,
+                  alignItems := "center",
+                  Button.render(
+                    label = env.trNode("Generate PDF", "Vygenerovat PDF"),
+                    onClick = btnLoading.set(true),
+                    variant = Button.Variant.Primary,
+                    icon = Some(Icon.Printer),
+                    loading = btnLoading.signal
+                  ),
+                  Switch.of(
+                    ref = btnLoading,
+                    label = env.trNode("Toggle loading", "Přepnout načítání"),
+                    size = FieldSize.Sm
                   )
                 ),
-                meta = Some(span(env.tr(s.finishEn, s.finishCs)(loc))),
-                trailing = Some(Badges.badge(s"${s.weightGsm}g", BadgeTone.Neutral))
-              )
+                div(
+                  display.contents,
+                  child <-- activePeriod.signal.combineWithFn(env.locale) { (cur, loc) =>
+                    def periodBtn(key: String, en: String, cs: String): Node =
+                      Button.render(
+                        label = span(env.tr(en, cs)(loc)),
+                        onClick = activePeriod.set(key),
+                        variant = if cur == key then Button.Variant.Primary else Button.Variant.Secondary,
+                        size = Button.Size.Sm
+                      )
 
-            val allItems = sampleStocks.map(toItem)
-            ComboBox.render[String](
-              handle = comboHandle,
-              selected = allItems.find(_.key == selId),
-              search = q =>
-                val terms = ComboBox.fold(q).trim.split("\\s+").toList.filter(_.nonEmpty)
-                if terms.isEmpty then allItems
-                else
-                  sampleStocks
-                    .filter { s =>
-                      val hay = ComboBox.fold(s"${s.name} ${s.groupEn} ${s.groupCs} ${s.finishEn} ${s.finishCs} ${s.weightGsm}")
-                      terms.forall(hay.contains)
-                    }
-                    .map(toItem),
-              totalCount = allItems.size,
-              onSelect = id =>
-                selectedStock.set(id) *> env.toast.show(
-                  env.tr(s"Selected substrate: $id", s"Vybraný materiál: $id")(loc)
-                ),
-              labels = comboLabels,
-              ariaLabel = env.tr("Paper stock", "Papír")(loc),
-              idKey = "catalog-stocks"
+                    ButtonGroup.render(
+                      periodBtn("day", "Today", "Dnes"),
+                      periodBtn("week", "This week", "Tento týden"),
+                      periodBtn("month", "This month", "Tento měsíc")
+                    )
+                  }
+                )
+              )
             )
-          }
+          )
         )
       ),
 

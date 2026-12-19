@@ -152,24 +152,66 @@ object Controls:
 
   // ── Toast & Empty State ────────────────────────────────────────────────────
 
-  /** Bottom-right toast with a success glyph and dismiss button. */
-  def toast(message: String, onDismiss: => UIO[Unit], dismissLabel: String = "Dismiss"): Node =
+  /** Bottom-right toast with a tone glyph, optional action button, and dismiss button. */
+  def toast(
+      message: String,
+      onDismiss: => UIO[Unit],
+      dismissLabel: String = "Dismiss",
+      tone: ToastTone = ToastTone.Success,
+      actionLabel: Option[String] = None,
+      onAction: Option[UIO[Unit]] = None
+  ): Node =
+    val (glyph, glyphColor) = tone match
+      case ToastTone.Success => (Icon.CheckCircle, "#34D399")
+      case ToastTone.Info    => (Icon.Info, "#60A5FA")
+      case ToastTone.Warning => (Icon.AlertTriangle, "#FBBF24")
+      case ToastTone.Error   => (Icon.XCircle, "#F87171")
     div(
       cls       := "mp-toast",
-      role      := "status",
-      aria.live := "polite",
+      role      := (if tone == ToastTone.Error then "alert" else "status"),
+      aria.live := (if tone == ToastTone.Error then "assertive" else "polite"),
       flexDirection.row,
       alignItems := "center",
       gap        := "10px",
-      span(color    := "#34D399", flexDirection.row, alignItems := "center", Icons(Icon.CheckCircle, 18)),
-      span(flexGrow := 1.0, minWidth                            := "0", message),
+      span(color    := glyphColor, flexDirection.row, alignItems := "center", Icons(glyph, 18)),
+      span(flexGrow := 1.0, minWidth                             := "0", message),
+      (actionLabel, onAction) match
+        case (Some(lbl), Some(eff)) =>
+          button(
+            typ := "button",
+            cls := "mp-toast-action",
+            onClick.run(eff *> onDismiss),
+            lbl
+          )
+        case _ => emptyNode,
       button(
+        typ        := "button",
         cls        := "mp-icon-btn mp-icon-btn-sm mp-toast-close",
         aria.label := dismissLabel,
         onClick.run(onDismiss),
         Icons(Icon.Close, 15)
       )
     )
+
+  /** Stacked bottom-right toast container driven by [[ToastState.items]]. */
+  def toastStack(state: ToastState, dismissLabel: String = "Dismiss"): Node =
+    state.renderStack { items =>
+      if items.isEmpty then emptyNode
+      else
+        div(
+          cls := "mp-toast-stack",
+          items.map { item =>
+            toast(
+              message = item.message,
+              onDismiss = state.dismissById(item.id),
+              dismissLabel = dismissLabel,
+              tone = item.tone,
+              actionLabel = item.actionLabel,
+              onAction = item.onAction
+            )
+          }
+        )
+    }
 
   /** Centered dashed empty state with a soft brand glyph. */
   def emptyState(icon: Icon, title: Node, description: Node, action: Node = emptyNode): Node =

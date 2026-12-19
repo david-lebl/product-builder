@@ -8,7 +8,7 @@ import mpbuilder.identity.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
 import mpbuilder.ui.kit.components.Badges.*
-import mpbuilder.ui.kit.components.{EmailField, Icons, PasswordField, TextField}
+import mpbuilder.ui.kit.components.{Dialog, EmailField, Icons, PasswordField, TextField}
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -144,30 +144,14 @@ object AuthModal:
         .combineLatest(errorRef)
         .combineLatest(busyRef)
 
-    div(
-      display.contents,
-      child <-- state.authModalOpen.map(if _ then
-        div(
-          cls := "mp-modal-backdrop",
-          div(
-            cls := "mp-modal", // Modal header
-            div(
-              rowBetween,
-              div(
-                flexDirection.column,
-                gap := "2px",
-                h2(sectionTitle, margin := "0", child.text <-- state.i18n.t("auth-title")),
-                p(smallText, margin     := "0", child.text <-- state.i18n.t("auth-subtitle"))
-              ),
-              button(
-                cls        := "mp-icon-btn mp-icon-btn-sm",
-                aria.label := "Close",
-                onClick.run(resetAndClose),
-                Icons(Icons.Icon.Close, 16)
-              )
-            ),
-
-            child <-- viewState.map({ case (((((tab, idKind), chOpt), demoCodeOpt), errOpt), busy) =>
+    Dialog.render(
+      open = state.authModalOpen.signal,
+      onClose = resetAndClose,
+      title = span(child.text <-- state.i18n.t("auth-title")),
+      locale = state.i18n.locale
+    )(
+      p(smallText, margin := "0", child.text <-- state.i18n.t("auth-subtitle")),
+      child <-- viewState.map({ case (((((tab, idKind), chOpt), demoCodeOpt), errOpt), busy) =>
               div(
                 flexDirection.column,
                 gap := "16px", // Mode Tabs
@@ -390,8 +374,5 @@ object AuthModal:
                 )
               )
             })
-          )
-        )
-      else emptyNode)
     )
   }
