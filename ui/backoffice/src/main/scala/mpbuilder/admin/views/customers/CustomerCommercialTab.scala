@@ -11,7 +11,7 @@ import mpbuilder.customers.*
 import mpbuilder.pricing.{AgreementTarget, CustomerPriceAgreement}
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.Badges.*
-import mpbuilder.ui.kit.components.{Controls, Icons}
+import mpbuilder.ui.kit.components.{Controls, Icons, Meter}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.kit.theme.KitTheme.*
@@ -149,8 +149,6 @@ private[views] object CustomerCommercialTab:
         val used =
           stats.unpaid.collectFirst { case (cur, m) if cur == lim.currency => m.value }.getOrElse(BigDecimal(0))
         val pct  = if lim.amount.value > 0 then (used / lim.amount.value * 100).toDouble else 0.0
-        val tone =
-          if pct > 100 then "mp-cust-meter-over" else if pct >= 80 then "mp-cust-meter-warn" else "mp-cust-meter-ok"
         div(
           stackXs,
           div(
@@ -164,13 +162,11 @@ private[views] object CustomerCommercialTab:
               s"${formatMoney(Money(used), lim.currency, lang)} / ${formatMoney(lim.amount, lim.currency, lang)}"
             )
           ),
-          div(
-            cls           := "mp-cust-meter",
-            role          := "meter",
-            aria.valueNow := f"$pct%.0f".toDouble,
-            aria.valueMin := 0,
-            aria.valueMax := 100,
-            div(cls := s"mp-cust-meter-fill $tone", width := s"${pct.min(100.0).max(0.0)}%")
+          Meter.render(
+            value = used.toDouble,
+            max = lim.amount.value.toDouble,
+            warnAt = 75.0,
+            dangerAt = 95.0
           ),
           span(
             smallText,

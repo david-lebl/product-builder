@@ -9,7 +9,7 @@ import mpbuilder.customers.*
 import mpbuilder.ordering.{OrderStatus, OrderView, PaymentStatus}
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.Badges.*
-import mpbuilder.ui.kit.components.{FormLayout, Icons, InputFilter, TextField}
+import mpbuilder.ui.kit.components.{FormLayout, Icons, InputFilter, SectionCard, TextField}
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.kit.theme.KitTheme.*
@@ -147,20 +147,13 @@ private[views] object CustomerUi:
   def sectionCard(icon: Icon, title: Node, actions: Node = emptyNode, editing: Boolean = false)(
       body: Mod[HtmlElement]*
   ): Node =
-    div(
-      cls := (if editing then "mp-cust-card mp-cust-card-editing" else "mp-cust-card"),
-      div(
-        cls := "mp-cust-card-head",
-        div(
-          rowSm,
-          minWidth := "0",
-          span(cls  := "mp-cust-card-icon", Icons(icon, 15)),
-          h3(margin := "0", fontSize := "14px", fontWeight := "800", color := ink, title)
-        ),
-        div(rowXs, flexShrink := 0.0, flexWrap := "wrap", actions)
-      ),
-      body
-    )
+    SectionCard.render(
+      icon = icon,
+      title = title,
+      actions = actions,
+      editing = editing,
+      extraClass = if editing then "mp-cust-card mp-cust-card-editing" else "mp-cust-card"
+    )(body*)
 
   /** Small ghost button with a leading icon, used for in-card actions (Edit, Add, Remove...). */
   def iconAction(icon: Icon, text: Node, onClick: => UIO[Unit], tone: String = "mp-btn-ghost"): Node =

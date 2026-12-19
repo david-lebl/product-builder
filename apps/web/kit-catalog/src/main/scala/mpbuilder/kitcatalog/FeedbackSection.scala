@@ -17,6 +17,12 @@ object FeedbackSection:
     val activeDialog = VarRef[Option[Dialog.Size]](None)
     val activeDrawer = VarRef[Option[Drawer.Placement]](None)
 
+    val popStartHandle = Popover.Handle()
+    val popEndHandle   = Popover.Handle()
+    val alertDismissed = VarRef(false)
+    val progressPct    = VarRef(45.0)
+    val meterUsage     = VarRef(62.0)
+
     div(
       stackLg,
       // 1. Tooltips
@@ -74,7 +80,336 @@ object FeedbackSection:
         )
       ),
 
-      // 2. Badges & Alert Banners
+      // 2. Popover
+      CatalogUi.demoCard(
+        title = env.trNode("Popover (BottomStart & BottomEnd)", "Popover (Plovoucí panely BottomStart a BottomEnd)"),
+        description = Some(
+          env.trNode(
+            "Anchored floating panels with click-outside and Escape-key dismissal for rich filters, previews, and quick actions.",
+            "Ukotvené plovoucí panely se zavíráním kliknutím mimo oblast nebo klávesou Escape pro filtry, náhledy a rychlé akce."
+          )
+        )
+      )(
+        div(
+          rowBetween,
+          flexWrap := "wrap",
+          gap      := "12px",
+          Popover.render(
+            handle = popStartHandle,
+            placement = Popover.Placement.BottomStart,
+            trigger = h =>
+              Button.render(
+                label = env.trNode("BottomStart Popover", "Popover vlevo dole (BottomStart)"),
+                onClick = h.toggle,
+                variant = Button.Variant.Secondary,
+                size = Button.Size.Sm,
+                icon = Some(Icon.Filter)
+              )
+          ) { h =>
+            div(
+              stackSm,
+              minWidth := "260px",
+              div(
+                rowBetween,
+                span(fontWeight := "700", fontSize := "13.5px", color := ink, env.trNode("Quick filter presets", "Rychlé předvolby filtrů")),
+                button(
+                  typ := "button",
+                  cls := "mp-icon-btn mp-icon-btn-sm",
+                  aria.label <-- env.trSig("Close popover", "Zavřít popover"),
+                  onClick.run(h.close),
+                  Icons(Icon.Close, 14)
+                )
+              ),
+              p(
+                smallText,
+                env.trNode(
+                  "Apply a saved production queue filter or press Escape to close.",
+                  "Použijte uložený filtr výrobní fronty nebo zavřete klávesou Escape."
+                )
+              ),
+              div(
+                rowWrap,
+                Button.render(
+                  label = env.trNode("Rush orders", "Expresní zakázky"),
+                  onClick = h.close *> env.locale.current.flatMap(loc =>
+                    env.toast.push(env.tr("Applied filter: Rush orders", "Použit filtr: Expresní zakázky")(loc), ToastTone.Info).unit
+                  ),
+                  variant = Button.Variant.Primary,
+                  size = Button.Size.Sm
+                ),
+                Button.render(
+                  label = env.trNode("Close", "Zavřít"),
+                  onClick = h.close,
+                  variant = Button.Variant.Ghost,
+                  size = Button.Size.Sm
+                )
+              )
+            )
+          },
+          Popover.render(
+            handle = popEndHandle,
+            placement = Popover.Placement.BottomEnd,
+            trigger = h =>
+              Button.render(
+                label = env.trNode("BottomEnd Popover", "Popover vpravo dole (BottomEnd)"),
+                onClick = h.toggle,
+                variant = Button.Variant.Primary,
+                size = Button.Size.Sm,
+                icon = Some(Icon.Info)
+              )
+          ) { h =>
+            div(
+              stackSm,
+              minWidth := "270px",
+              div(
+                rowBetween,
+                span(fontWeight := "700", fontSize := "13.5px", color := ink, env.trNode("Job #PC-2048 Summary", "Souhrn zakázky #PC-2048")),
+                Badges.badge("300 DPI", BadgeTone.Emerald)
+              ),
+              div(
+                stackXs,
+                div(rowBetween, span(smallText, env.trNode("Substrate", "Materiál")), span(fontSize := "12.5px", fontWeight := "600", "Silk 300 g/m²")),
+                div(rowBetween, span(smallText, env.trNode("Quantity", "Náklad")), span(fontSize := "12.5px", fontWeight := "600", "2,500 pcs")),
+                div(rowBetween, span(smallText, env.trNode("Press", "Tiskový stroj")), span(fontSize := "12.5px", fontWeight := "600", "Indigo 15K"))
+              ),
+              div(
+                rowBetween,
+                Button.render(
+                  label = env.trNode("Approve proof", "Schválit náhled"),
+                  onClick = h.close *> env.locale.current.flatMap(loc =>
+                    env.toast.push(env.tr("Proof approved for #PC-2048.", "Náhled pro #PC-2048 schválen.")(loc), ToastTone.Success).unit
+                  ),
+                  variant = Button.Variant.Success,
+                  size = Button.Size.Sm,
+                  icon = Some(Icon.Check)
+                ),
+                Button.render(
+                  label = env.trNode("Close", "Zavřít"),
+                  onClick = h.close,
+                  variant = Button.Variant.Secondary,
+                  size = Button.Size.Sm
+                )
+              )
+            )
+          }
+        )
+      ),
+
+      // 3. Alert (4 Tones, Dismissible, Action & Compact)
+      CatalogUi.demoCard(
+        title = env.trNode("Alert (Info, Success, Warning, Danger & Compact)", "Alert (Info, Success, Warning, Danger a kompaktní)"),
+        description = Some(
+          env.trNode(
+            "Structured feedback banners with semantic icons, optional action slot, dismiss button, and compact inline density.",
+            "Strukturovaná upozornění se sémantickými ikonami, volitelnou akcí, tlačítkem pro zavření a kompaktní variantou."
+          )
+        )
+      )(
+        div(
+          stackSm,
+          Alert.render(
+            tone = Alert.Tone.Info,
+            title = Some(env.trNode("ICC profile conversion enabled", "Automatická konverze ICC profilu")),
+            body = p(
+              smallText,
+              env.trNode(
+                "RGB assets are converted to Coated FOGRA39 before plate generation.",
+                "Podklady v RGB budou před osvitem automaticky převedeny do profilu Coated FOGRA39."
+              )
+            ),
+            action = Some(
+              Button.render(
+                label = env.trNode("Color guide", "Průvodce barvami"),
+                onClick = env.locale.current.flatMap(loc =>
+                  env.toast.push(env.tr("Opened color profile guide.", "Otevřen průvodce barevnými profily.")(loc), ToastTone.Info).unit
+                ),
+                variant = Button.Variant.Secondary,
+                size = Button.Size.Sm
+              )
+            ),
+            locale = env.locale
+          ),
+          Alert.render(
+            tone = Alert.Tone.Success,
+            title = Some(env.trNode("Preflight checks passed", "Kontrola předtisku proběhla úspěšně")),
+            body = p(
+              smallText,
+              env.trNode(
+                "All fonts are embedded, trim boxes match 90 × 50 mm, and bleed is 3 mm on all edges.",
+                "Všechna písma jsou vložena, čistý formát odpovídá 90 × 50 mm a spadávka je 3 mm na všech stranách."
+              )
+            ),
+            locale = env.locale
+          ),
+          div(
+            display.contents,
+            child <-- alertDismissed.signal.combineWithFn(env.locale) { (dismissed, loc) =>
+              if dismissed then
+                div(
+                  rowSm,
+                  span(smallText, env.tr("Warning alert dismissed.", "Varovný alert byl zavřen.")(loc)),
+                  Button.render(
+                    label = span(env.tr("Restore alert", "Obnovit alert")(loc)),
+                    onClick = alertDismissed.set(false),
+                    variant = Button.Variant.Secondary,
+                    size = Button.Size.Sm,
+                    icon = Some(Icon.Refresh)
+                  )
+                )
+              else
+                Alert.render(
+                  tone = Alert.Tone.Warning,
+                  title = Some(span(env.tr("Dismissible warning: Low image DPI", "Zavíratelné varování: Nízké DPI obrázku")(loc))),
+                  body = p(
+                    smallText,
+                    env.tr(
+                      "Hero banner on page 2 is 150 DPI. Click × to dismiss, then restore it.",
+                      "Hlavní obrázek na straně 2 má 150 DPI. Kliknutím na × jej zavřete a poté můžete obnovit."
+                    )(loc)
+                  ),
+                  onDismiss = Some(alertDismissed.set(true)),
+                  locale = env.locale
+                )
+            }
+          ),
+          Alert.render(
+            tone = Alert.Tone.Danger,
+            title = Some(env.trNode("Upload rejected: Corrupt PDF xref table", "Nahrávání zamítnuto: Poškozený soubor PDF")),
+            body = p(
+              smallText,
+              env.trNode(
+                "Re-export the artwork as PDF/X-4 and retry the upload.",
+                "Exportujte tisková data znovu jako PDF/X-4 a opakujte nahrání."
+              )
+            ),
+            action = Some(
+              Button.render(
+                label = env.trNode("Retry", "Zkusit znovu"),
+                onClick = env.locale.current.flatMap(loc =>
+                  env.toast.push(env.tr("Retrying artwork upload…", "Opakuji nahrávání podkladů…")(loc), ToastTone.Warning).unit
+                ),
+                variant = Button.Variant.Danger,
+                size = Button.Size.Sm,
+                icon = Some(Icon.Refresh)
+              )
+            ),
+            locale = env.locale
+          ),
+          Alert.render(
+            tone = Alert.Tone.Info,
+            body = span(
+              smallText,
+              env.trNode(
+                "Compact inline alert variant (`compact = true`) for tight sidebars, cards, and inspector drawers.",
+                "Kompaktní varianta alertu (`compact = true`) pro úzké panely, karty a inspektory."
+              )
+            ),
+            compact = true,
+            locale = env.locale
+          )
+        )
+      ),
+
+      // 4. ProgressBar & Meter
+      CatalogUi.demoCard(
+        title = env.trNode("ProgressBar & Meter", "ProgressBar a Meter (Průběh a využití)"),
+        description = Some(
+          env.trNode(
+            "Determinate & indeterminate ProgressBar plus threshold-colored Meter (Emerald < 75%, Amber >= 75%, Rose >= 95%).",
+            "Určitý a neurčitý ProgressBar a prahově barevný Meter (Emerald < 75 %, Amber >= 75 %, Rose >= 95 %)."
+          )
+        )
+      )(
+        div(
+          stackMd,
+          FormLayout.grid(columns = 2)(
+            div(
+              stackSm,
+              div(
+                display.contents,
+                child <-- progressPct.signal.combineWithFn(env.locale) { (pct, loc) =>
+                  val tone = if pct >= 100.0 then ProgressBar.Tone.Emerald else ProgressBar.Tone.Brand
+                  ProgressBar.render(
+                    value = Some(pct),
+                    label = Some(span(env.tr("Preflight & RIP rendering", "Preflight a RIP zpracování")(loc))),
+                    valueText = Some(s"${pct.toInt}%"),
+                    tone = tone
+                  )
+                }
+              ),
+              div(
+                rowWrap,
+                Button.render(
+                  label = span("−15%"),
+                  onClick = progressPct.update(v => math.max(0.0, v - 15.0)),
+                  variant = Button.Variant.Secondary,
+                  size = Button.Size.Sm
+                ),
+                Button.render(
+                  label = span("+15%"),
+                  onClick = progressPct.update(v => math.min(100.0, v + 15.0)),
+                  variant = Button.Variant.Primary,
+                  size = Button.Size.Sm
+                )
+              ),
+              ProgressBar.render(
+                value = None,
+                label = Some(env.trNode("Indeterminate background sync", "Neurčitá synchronizace na pozadí")),
+                tone = ProgressBar.Tone.Brand,
+                compact = true
+              )
+            ),
+            div(
+              stackSm,
+              div(
+                display.contents,
+                child <-- meterUsage.signal.combineWithFn(env.locale) { (used, loc) =>
+                  val statusText =
+                    if used >= 95.0 then env.tr("Over limit", "Překročen limit")(loc)
+                    else if used >= 75.0 then env.tr("Approaching limit", "Blíží se limitu")(loc)
+                    else env.tr("Healthy", "V pořádku")(loc)
+                  Meter.render(
+                    value = used,
+                    max = 100.0,
+                    warnAt = 75.0,
+                    dangerAt = 95.0,
+                    label = Some(span(env.tr(s"B2B credit limit ($statusText)", s"B2B kreditní limit ($statusText)")(loc))),
+                    valueText = Some(s"${used.toInt}% / 100%")
+                  )
+                }
+              ),
+              div(
+                display.contents,
+                child <-- env.locale.map { loc =>
+                  div(
+                    rowWrap,
+                    Button.render(
+                      label = span(env.tr("Healthy (48%)", "V pořádku (48 %)")(loc)),
+                      onClick = meterUsage.set(48.0),
+                      variant = Button.Variant.Secondary,
+                      size = Button.Size.Sm
+                    ),
+                    Button.render(
+                      label = span(env.tr("Warning (82%)", "Varování (82 %)")(loc)),
+                      onClick = meterUsage.set(82.0),
+                      variant = Button.Variant.Secondary,
+                      size = Button.Size.Sm
+                    ),
+                    Button.render(
+                      label = span(env.tr("Over-limit (98%)", "Překročeno (98 %)")(loc)),
+                      onClick = meterUsage.set(98.0),
+                      variant = Button.Variant.Danger,
+                      size = Button.Size.Sm
+                    )
+                  )
+                }
+              )
+            )
+          )
+        )
+      ),
+
+      // 5. Badges & Alert Banners
       CatalogUi.demoCard(
         title = env.trNode("Badges & Alert Banners", "Štítky (Badges) a upozornění (Alert Banners)"),
         description = Some(

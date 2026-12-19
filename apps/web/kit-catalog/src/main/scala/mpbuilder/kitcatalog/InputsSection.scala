@@ -10,6 +10,8 @@ import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 import mpbuilder.ui.kit.validation.{FieldMessage, FieldTone}
 import zio.*
 
+import java.time.LocalDate
+
 object InputsSection:
 
   private final case class PlaygroundFlags(
@@ -54,6 +56,11 @@ object InputsSection:
     val selectErrRef     = VarRef(ShippingSpeed.Standard)
     val selectReadOnly   = VarRef(ShippingSpeed.Overnight)
     val selectDisabled   = VarRef(ShippingSpeed.Standard)
+
+    val today           = LocalDate.now()
+    val deliveryDateRef = VarRef[Option[LocalDate]](Some(today.plusDays(3)))
+    val rangeStartRef   = VarRef[Option[LocalDate]](Some(today))
+    val rangeEndRef     = VarRef[Option[LocalDate]](Some(today.plusDays(7)))
 
     div(
       stackLg,
@@ -418,6 +425,119 @@ object InputsSection:
               )
             )
           }
+        )
+      ),
+
+      // 7. DatePicker & DateRangePicker
+      CatalogUi.demoCard(
+        title = env.trNode("DatePicker & DateRangePicker", "Výběr data (DatePicker a DateRangePicker)"),
+        description = Some(
+          env.trNode(
+            "Single date picker with min/max bounds, ISO & Czech date parsing, calendar popup, and paired DateRangePicker with automatic cross-field end >= start validation.",
+            "Výběr data s omezením min/max, podporou ISO i českého formátu, kalendářem a párovým DateRangePickerem s křížovou validací konec >= začátek."
+          )
+        )
+      )(
+        div(
+          stackMd,
+          div(
+            display.contents,
+            child <-- env.density.signal.combineWithFn(env.locale) { (size, loc) =>
+              val minSingle = today
+              val maxSingle = today.plusMonths(3)
+              div(
+                stackMd,
+                div(
+                  maxWidth := "420px",
+                  DatePicker.of(
+                    ref = deliveryDateRef,
+                    label = Some(span(env.tr("Target delivery date", "Požadovaný termín dodání")(loc))),
+                    min = Some(minSingle),
+                    max = Some(maxSingle),
+                    required = true,
+                    clearable = true,
+                    tooltip = Some(
+                      Val(
+                        env.tr(
+                          "Type YYYY-MM-DD or Czech D.M.YYYY, or pick from the Monday-first calendar.",
+                          "Zadejte YYYY-MM-DD nebo české D.M.YYYY, případně vyberte v kalendáři."
+                        )(loc)
+                      )
+                    ),
+                    helperText = Some(
+                      span(
+                        env.tr(
+                          s"Allowed window: ${DatePicker.formatIso(minSingle)} to ${DatePicker.formatIso(maxSingle)}.",
+                          s"Povolený rozsah: ${DatePicker.formatIso(minSingle)} až ${DatePicker.formatIso(maxSingle)}."
+                        )(loc)
+                      )
+                    ),
+                    size = size,
+                    locale = env.locale
+                  )
+                ),
+                DateRangePicker.of(
+                  startRef = rangeStartRef,
+                  endRef = rangeEndRef,
+                  label = Some(span(env.tr("Production window (DateRangePicker)", "Výrobní okno (DateRangePicker)")(loc))),
+                  min = Some(today.minusMonths(1)),
+                  max = Some(today.plusMonths(6)),
+                  size = size,
+                  locale = env.locale
+                ),
+                div(
+                  rowWrap,
+                  Button.render(
+                    label = span(env.tr("Test invalid range (end < start)", "Otestovat neplatný rozsah (konec < začátek)")(loc)),
+                    onClick = rangeStartRef.set(Some(today.plusDays(10))) *> rangeEndRef.set(Some(today.plusDays(2))),
+                    variant = Button.Variant.Secondary,
+                    size = Button.Size.Sm,
+                    icon = Some(Icon.AlertTriangle)
+                  ),
+                  Button.render(
+                    label = span(env.tr("Reset valid range", "Obnovit platný rozsah")(loc)),
+                    onClick = rangeStartRef.set(Some(today)) *> rangeEndRef.set(Some(today.plusDays(7))),
+                    variant = Button.Variant.Ghost,
+                    size = Button.Size.Sm,
+                    icon = Some(Icon.Refresh)
+                  )
+                )
+              )
+            }
+          ),
+          div(
+            rowWrap,
+            span(smallText, env.trNode("Selected delivery:", "Zvolený termín:")),
+            code(
+              display         := "inline-flex",
+              flexDirection.row,
+              alignItems      := "center",
+              padding         := "2px 8px",
+              borderRadius    := "6px",
+              backgroundColor := surfaceAlt,
+              border          := s"1px solid $edge",
+              fontFamily      := monoStack,
+              fontSize        := "12px",
+              color           := ink,
+              child.text <-- deliveryDateRef.signal.map(_.map(DatePicker.formatIso).getOrElse("—"))
+            ),
+            span(smallText, env.trNode("Range:", "Rozsah:")),
+            code(
+              display         := "inline-flex",
+              flexDirection.row,
+              alignItems      := "center",
+              padding         := "2px 8px",
+              borderRadius    := "6px",
+              backgroundColor := surfaceAlt,
+              border          := s"1px solid $edge",
+              fontFamily      := monoStack,
+              fontSize        := "12px",
+              color           := ink,
+              child.text <-- rangeStartRef.signal.combineWithFn(rangeEndRef.signal) { (s, e) =>
+                s"${s.map(DatePicker.formatIso).getOrElse("—")} → ${e.map(DatePicker.formatIso).getOrElse("—")}"
+              }
+            )
+          )
         )
       )
     )

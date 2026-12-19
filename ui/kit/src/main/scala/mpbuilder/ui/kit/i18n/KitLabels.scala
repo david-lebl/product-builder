@@ -49,7 +49,19 @@ final case class KitLabels(
     helpInfo: String,
     selectPlaceholder: String,
     removeItem: String,
-    loading: String
+    loading: String,
+    dismiss: String,
+    today: String,
+    prevMonth: String,
+    nextMonth: String,
+    invalidDate: String,
+    dateBeforeMin: String => String,
+    dateAfterMax: String => String,
+    endBeforeStart: String,
+    fromDate: String,
+    toDate: String,
+    months: Vector[String],
+    weekdaysShort: Vector[String]
 ):
   def themeLabel(mode: ThemeMode): String = mode match
     case ThemeMode.System => themeSystemLong
@@ -99,7 +111,22 @@ object KitLabels:
     helpInfo = "More information",
     selectPlaceholder = "Select...",
     removeItem = "Remove",
-    loading = "Loading..."
+    loading = "Loading...",
+    dismiss = "Dismiss",
+    today = "Today",
+    prevMonth = "Previous month",
+    nextMonth = "Next month",
+    invalidDate = "Enter a valid date (YYYY-MM-DD)",
+    dateBeforeMin = d => s"Date must be on or after $d",
+    dateAfterMax = d => s"Date must be on or before $d",
+    endBeforeStart = "End date must be on or after start date",
+    fromDate = "From",
+    toDate = "To",
+    months = Vector(
+      "January", "February", "March", "April", "May", "June",
+      "July", "August", "September", "October", "November", "December"
+    ),
+    weekdaysShort = Vector("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su")
   )
 
   val cs: KitLabels = KitLabels(
@@ -143,7 +170,22 @@ object KitLabels:
     helpInfo = "Více informací",
     selectPlaceholder = "Vyberte...",
     removeItem = "Odebrat",
-    loading = "Načítání..."
+    loading = "Načítání...",
+    dismiss = "Zavřít",
+    today = "Dnes",
+    prevMonth = "Předchozí měsíc",
+    nextMonth = "Další měsíc",
+    invalidDate = "Zadejte platné datum (RRRR-MM-DD)",
+    dateBeforeMin = d => s"Datum musí být nejdříve $d",
+    dateAfterMax = d => s"Datum smí být nejpozději $d",
+    endBeforeStart = "Koncové datum nesmí být před počátečním",
+    fromDate = "Od",
+    toDate = "Do",
+    months = Vector(
+      "Leden", "Únor", "Březen", "Duben", "Květen", "Červen",
+      "Červenec", "Srpen", "Září", "Říjen", "Listopad", "Prosinec"
+    ),
+    weekdaysShort = Vector("Po", "Út", "St", "Čt", "Pá", "So", "Ne")
   )
 
   def of(locale: Locale): KitLabels = if locale.code == "cs" then cs else en
