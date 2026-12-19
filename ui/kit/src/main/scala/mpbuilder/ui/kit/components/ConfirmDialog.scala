@@ -1,7 +1,6 @@
 package mpbuilder.ui.kit.components
 
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.ui.kit.theme.KitTheme.*
@@ -23,7 +22,7 @@ object ConfirmDialog:
       reasonPlaceholder: Option[String] = None,
       reasonRequired: Boolean = false,
       reasonErrorText: String = "Please provide a reason",
-      onConfirm: Option[String] => UIO[Unit]
+      onConfirm: Option[String] => Unit
   )
 
   /** Stateful dialog handle that can be opened from any action bar button. */
@@ -32,19 +31,15 @@ object ConfirmDialog:
       val reason: VarRef[String],
       val error: VarRef[Option[String]]
   ):
-    def open(cfg: Config): UIO[Unit] =
-      for
-        _ <- reason.set("")
-        _ <- error.set(None)
-        _ <- config.set(Some(cfg))
-      yield ()
+    def open(cfg: Config): Unit =
+      reason.set("")
+      error.set(None)
+      config.set(Some(cfg))
 
-    def close: UIO[Unit] =
-      for
-        _ <- config.set(None)
-        _ <- reason.set("")
-        _ <- error.set(None)
-      yield ()
+    def close: Unit =
+      config.set(None)
+      reason.set("")
+      error.set(None)
 
     def render: Node =
       div(
@@ -87,10 +82,10 @@ object ConfirmDialog:
                         minHeight := "84px",
                         value <-- reason.signal,
                         placeholder := cfg.reasonPlaceholder.getOrElse(""),
-                        onInput.mapToValue.runWith(v =>
-                          reason
-                            .set(v) *> error.get.flatMap(e => if e.isDefined then error.set(None) else ZIO.unit)
-                        )
+                        onInput.mapToValue.runWith { v =>
+                          reason.set(v)
+                          if error.get.isDefined then error.set(None)
+                        }
                       ),
                       child <-- error.map({
                         case Some(e) =>
@@ -108,21 +103,15 @@ object ConfirmDialog:
                   button(
                     cls := confirmClass,
                     confirmStyle,
-                    onClick.run({
-                      for
-                        raw <- reason.get
-                        trimmed = raw.trim
-                        _ <-
-                          if cfg.reasonLabel.isDefined && cfg.reasonRequired && trimmed.isEmpty then
-                            error.set(Some(cfg.reasonErrorText))
-                          else
-                            val arg = Option.when(trimmed.nonEmpty)(trimmed)
-                            for
-                              _ <- close
-                              _ <- cfg.onConfirm(arg)
-                            yield ()
-                      yield ()
-                    }),
+                    onClick.run {
+                      val trimmed = reason.get.trim
+                      if cfg.reasonLabel.isDefined && cfg.reasonRequired && trimmed.isEmpty then
+                        error.set(Some(cfg.reasonErrorText))
+                      else
+                        val arg = Option.when(trimmed.nonEmpty)(trimmed)
+                        close
+                        cfg.onConfirm(arg)
+                    },
                     cfg.confirmLabel
                   )
                 )
@@ -131,7 +120,9 @@ object ConfirmDialog:
         })
       )
 
+  def make(): Handle = Handle()
+
   object Handle:
     def apply(): Handle = new Handle(VarRef(None), VarRef(""), VarRef(None))
 
-    def make: UIO[Handle] = ZIO.succeed(apply())
+    def make: Handle = apply()

@@ -1,7 +1,6 @@
 package mpbuilder.admin.views
 
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
@@ -236,10 +235,13 @@ object OrderIntakeView:
               ord.customer.companyName.exists(_.value.toLowerCase.contains(q)) ||
               ord.lines.exists(_.productionNote.exists(_.toLowerCase.contains(q))),
           filterGroups = filterGroups,
-          onRowSelect = Some(ord => state.selectedOrder.set(Some(ord)) *> state.refreshOrderDetail(ord.id)),
+          onRowSelect = Some(ord => {
+            state.selectedOrder.set(Some(ord))
+            UiRuntime.run(state.refreshOrderDetail(ord.id))
+          }),
           renderDetail = Some(_ => embeddedDetailUI),
           detailTitle = Some(ord => s"${if isCs then "Objednávka" else "Order"} · ${ord.orderNumber.value}"),
-          onOpenFullScreen = Some(ord => state.navigate(AdminRoute.OrderDetail(ord.id))),
+          onOpenFullScreen = Some(ord => UiRuntime.run(state.navigate(AdminRoute.OrderDetail(ord.id)))),
           headerExtra = button(
             cls := "mp-btn mp-btn-secondary mp-btn-sm",
             onClick.run(state.refreshOrders),

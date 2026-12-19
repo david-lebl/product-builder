@@ -3,7 +3,6 @@ package db
 
 import core.*
 import com.augustnagro.magnum.*
-import zio.*
 import mpbuilder.platform.db.{Database, MigrationSet, SqlColumns, SqlWhere}
 import mpbuilder.platform.db.Frags
 import mpbuilder.platform.db.Frags.++
@@ -39,7 +38,7 @@ private[customers] object CustomerRows:
       creditDueDays: Option[Int],
       creditLimit: Option[Money],
       creditCurrency: Option[Currency],
-      tags: Chunk[String],
+      tags: Vector[String],
       defaultShippingIndex: Option[Int],
       createdAt: Instant
   ) derives DbCodec
@@ -111,7 +110,7 @@ private[customers] final class PostgresCustomerRepository(db: Database) extends 
 
   /** Loads the given customer rows together with all their child rows (one query per child table). */
   private def hydrate(rows: Vector[CustomerRow])(using DbCon): List[Customer] =
-    val ids       = Chunk.fromIterable(rows.map(_.id.value))
+    val ids       = rows.map(_.id.value)
     val addresses = sql"""SELECT customer_id, street, city, postal_code, country_code FROM customers.shipping_addresses
                        WHERE customer_id = ANY($ids) ORDER BY customer_id, position""".query[AddressRow].run()
     val contacts =
@@ -153,28 +152,26 @@ private[customers] final class PostgresCustomerRepository(db: Database) extends 
       )
     }
 
-  private def query(where: Frag): UIO[List[Customer]] =
+  private def query(where: Frag): List[Customer] =
     db.run(hydrate((selectCustomer ++ where).query[CustomerRow].run()))
 
-  override def findById(id: CustomerId): UIO[Option[Customer]] =
-    query(sql" WHERE id = $id").map(_.headOption)
+  override def findById(id: CustomerId): Option[Customer] =
+    query(sql" WHERE id = $id").headOption
 
-  override def findByEmail(email: EmailAddress): UIO[Option[Customer]] =
-    query(sql" WHERE email = $email").map(_.headOption)
+  override def findByEmail(email: EmailAddress): Option[Customer] =
+    query(sql" WHERE email = $email").headOption
 
-  override def findByRegistrationNumber(regNo: NonEmptyString): UIO[Option[Customer]] =
+  override def findByRegistrationNumber(regNo: NonEmptyString): Option[Customer] =
     query(
       sql" WHERE regexp_replace(company_reg_no, '\\s+', '', 'g') = ${normalizeRegNo(regNo.value)} ORDER BY id LIMIT 1"
-    )
-      .map(_.headOption)
+    ).headOption
 
-  override def findByVatId(vatId: NonEmptyString): UIO[Option[Customer]] =
+  override def findByVatId(vatId: NonEmptyString): Option[Customer] =
     query(
       sql" WHERE upper(regexp_replace(company_vat_id, '\\s+', '', 'g')) = ${normalizeVatId(vatId.value)} ORDER BY id LIMIT 1"
-    )
-      .map(_.headOption)
+    ).headOption
 
-  override def search(filter: CustomerFilter): UIO[List[Customer]] =
+  override def search(filter: CustomerFilter): List[Customer] =
     val conditions = List(
       filter.status.map(s => sql"status = $s"),
       filter.segment.map(s => sql"segment = $s"),
@@ -202,13 +199,13 @@ private[customers] final class PostgresCustomerRepository(db: Database) extends 
     ).flatten
     query(SqlWhere(conditions) ++ sql""" ORDER BY created_at DESC, id COLLATE "C" DESC""")
 
-  override def save(c: Customer): UIO[Unit] =
+  override def save(c: Customer): Unit =
     val co                                     = c.company
     val (terms, dueDays, limit, limitCurrency) = c.paymentTerms match
       case PaymentTerms.PrepaidOnly              => ("PrepaidOnly", None, None, None)
       case PaymentTerms.NetInvoice(days, credit) =>
         ("NetInvoice", Some(days), Some(credit.amount), Some(credit.currency))
-    val tags = Chunk.fromIterable(c.tags.toList.sorted)
+    val tags = c.tags.toVector.sorted
     db.tx {
       val _ = sql"""INSERT INTO customers.customers
                    (id, segment, status, tier, email, first_name, last_name, phone, role_title,
@@ -240,23 +237,24 @@ private[customers] final class PostgresCustomerRepository(db: Database) extends 
       val _ = sql"DELETE FROM customers.additional_contacts WHERE customer_id = ${c.id}".update.run()
       val _ = sql"DELETE FROM customers.account_notes WHERE customer_id = ${c.id}".update.run()
       c.shippingAddresses.zipWithIndex.foreach { (a, i) =>
-        sql"""INSERT INTO customers.shipping_addresses (customer_id, position, street, city, postal_code, country_code)
+        val _ = sql"""INSERT INTO customers.shipping_addresses (customer_id, position, street, city, postal_code, country_code)
                    VALUES (${c.id}, $i, ${a.street}, ${a.city}, ${a.postalCode}, ${a.countryCode})""".update.run()
       }
       c.additionalContacts.zipWithIndex.foreach { (p, i) =>
-        sql"""INSERT INTO customers.additional_contacts (customer_id, position, first_name, last_name, email, phone, role_title)
+        val _ =
+          sql"""INSERT INTO customers.additional_contacts (customer_id, position, first_name, last_name, email, phone, role_title)
                    VALUES (${c.id}, $i, ${p.firstName}, ${p.lastName}, ${p.email}, ${p.phone}, ${p.roleTitle})""".update
-          .run()
+            .run()
       }
       c.notes.zipWithIndex.foreach { (n, i) =>
-        sql"""INSERT INTO customers.account_notes (customer_id, position, text, author_id, created_at)
+        val _ = sql"""INSERT INTO customers.account_notes (customer_id, position, text, author_id, created_at)
                    VALUES (${c.id}, $i, ${n.text}, ${n.authorId}, ${n.createdAt})""".update.run()
       }
       // The audit log is append-only: insert just the entries not yet persisted.
       val persisted = sql"SELECT count(*) FROM customers.audit_log WHERE customer_id = ${c.id}".query[Long].run()
       c.auditLog.zipWithIndex.drop(persisted.head.toInt).foreach { (e, seq) =>
         val (kind, ref, name) = actorColumns(e.actor)
-        sql"""INSERT INTO customers.audit_log (customer_id, seq, action, summary, actor_kind, actor_ref, actor_name, occurred_at)
+        val _ = sql"""INSERT INTO customers.audit_log (customer_id, seq, action, summary, actor_kind, actor_ref, actor_name, occurred_at)
                    VALUES (${c.id}, $seq, ${e.action}, ${e.summary}, $kind, $ref, $name, ${e.occurredAt})
                    ON CONFLICT (customer_id, seq) DO NOTHING""".update.run()
       }

@@ -2,40 +2,39 @@ package mpbuilder.artwork
 package db
 
 import core.*
-import com.augustnagro.magnum.*
-import zio.*
-import mpbuilder.testkit.ZSpec
+import mpbuilder.testkit.OxSpec
 import mpbuilder.artwork.demo.SampleArtworks
 import mpbuilder.artwork.memory.ArtworkMemory
 import mpbuilder.platform.db.PostgresTestSupport
 import mpbuilder.shared.*
+import ox.{Ox, supervised}
 
-object ArtworkRepositoryContractSpec extends ZSpec:
+class ArtworkRepositoryContractSpec extends OxSpec:
 
-  private type Fresh = ZIO[Scope, Throwable, ArtworkRepository]
+  private type Fresh = Ox ?=> ArtworkRepository
 
   private def inMemory: Fresh = ArtworkMemory.repository()
-  private def postgres: Fresh = PostgresTestSupport.database(List(ArtworkDb.migrations)).map(ArtworkDb.repository)
+  private def postgres: Fresh = ArtworkDb.repository(PostgresTestSupport.database(List(ArtworkDb.migrations)))
 
-  private type FreshUploads = ZIO[Scope, Throwable, StagedUploadRepository]
+  private type FreshUploads = Ox ?=> StagedUploadRepository
 
   private def inMemoryUploads: FreshUploads = StagedUploadRepository.inMemory
   private def postgresUploads: FreshUploads =
-    PostgresTestSupport.database(List(ArtworkDb.migrations)).map(ArtworkDb.stagedUploads)
+    ArtworkDb.stagedUploads(PostgresTestSupport.database(List(ArtworkDb.migrations)))
 
   private val seeds = SampleArtworks.submissions
 
-  private def contract(label: String, fresh: => Fresh): Unit =
+  private def contract(label: String, make: Fresh): Unit =
+    def fresh(using Ox): ArtworkRepository = make
     label - {
-      "sample submissions (with revisions & preflight reports) round-trip" in {
-        for
-          repo <- fresh
-          _    <- ZIO.foreachDiscard(seeds)(repo.save)
-          back <- ZIO.foreach(seeds)(s => repo.findById(s.id))
-        yield assert(back == seeds.map(Some(_)))
+      "sample submissions (with revisions & preflight reports) round-trip" in supervised {
+        val repo = fresh
+        seeds.foreach(repo.save)
+        val back = seeds.map(s => repo.findById(s.id))
+        assert(back == seeds.map(Some(_)))
       }
 
-      "status changes, new revisions and re-evaluated preflight round-trip" in {
+      "status changes, new revisions and re-evaluated preflight round-trip" in supervised {
         val base = seeds.head
         val t0   = java.time.Instant.parse("2026-04-01T08:00:00Z")
         val req  = PreflightRequirement(
@@ -48,24 +47,22 @@ object ArtworkRepositoryContractSpec extends ZSpec:
           .withPreflight(req, t0.plusSeconds(5))
         val approved = ok(revised.approve(EmployeeId.unsafe("emp-3"), overrideFailures = true, t0.plusSeconds(10)))
         val rejected = ok(base.copy(id = ArtworkId.unsafe("art-rej")).reject(NonEmptyString.unsafe("Wrong product")))
-        for
-          repo  <- fresh
-          _     <- repo.save(changes)
-          back1 <- repo.findById(base.id)
-          _     <- repo.save(revised)
-          back2 <- repo.findById(base.id)
-          _     <- repo.save(approved)
-          back3 <- repo.findById(base.id)
-          _     <- repo.save(rejected)
-          back4 <- repo.findById(rejected.id)
-        yield
-          assert(back1.contains(changes))
-          assert(back2.contains(revised))
-          assert(back3.contains(approved))
-          assert(back4.contains(rejected))
+        val repo     = fresh
+        repo.save(changes)
+        val back1 = repo.findById(base.id)
+        repo.save(revised)
+        val back2 = repo.findById(base.id)
+        repo.save(approved)
+        val back3 = repo.findById(base.id)
+        repo.save(rejected)
+        val back4 = repo.findById(rejected.id)
+        assert(back1.contains(changes))
+        assert(back2.contains(revised))
+        assert(back3.contains(approved))
+        assert(back4.contains(rejected))
       }
 
-      "find by owner distinguishes guest drafts, customer drafts and order lines" in {
+      "find by owner distinguishes guest drafts, customer drafts and order lines" in supervised {
         val guest    = ArtworkOwner.Draft(Shopper.Guest(GuestId.unsafe("guest-42")))
         val customer = ArtworkOwner.Draft(Shopper.Customer(CustomerId.unsafe("guest-42")))
         val draft    = seeds.head.copy(id = ArtworkId.unsafe("art-draft-x"), owner = guest)
@@ -78,23 +75,22 @@ object ArtworkRepositoryContractSpec extends ZSpec:
           id = ArtworkId.unsafe("art-l1"),
           owner = ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-x"), 1)
         )
-        for
-          repo  <- fresh
-          _     <- ZIO.foreachDiscard(List(draft, custDft, line0, line1))(repo.save)
-          d     <- repo.findByOwner(guest)
-          c     <- repo.findByOwner(customer)
-          l1    <- repo.findByOwner(ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-x"), 1))
-          _     <- repo.delete(draft.id)
-          dGone <- repo.findByOwner(guest)
-        yield
-          assert(d.map(_.id) == List(draft.id))
-          assert(c.map(_.id) == List(custDft.id))
-          assert(l1.map(_.id) == List(line1.id))
-          assert(dGone.isEmpty)
+        val repo = fresh
+        List(draft, custDft, line0, line1).foreach(repo.save)
+        val d  = repo.findByOwner(guest)
+        val c  = repo.findByOwner(customer)
+        val l1 = repo.findByOwner(ArtworkOwner.OrderLineRef(OrderId.unsafe("ord-x"), 1))
+        repo.delete(draft.id)
+        val dGone = repo.findByOwner(guest)
+        assert(d.map(_.id) == List(draft.id))
+        assert(c.map(_.id) == List(custDft.id))
+        assert(l1.map(_.id) == List(line1.id))
+        assert(dGone.isEmpty)
       }
     }
 
-  private def uploadsContract(label: String, fresh: => FreshUploads): Unit =
+  private def uploadsContract(label: String, make: FreshUploads): Unit =
+    def fresh(using Ox): StagedUploadRepository = make
     label - {
       val t0 = java.time.Instant.parse("2026-04-01T08:00:00Z")
       def staged(
@@ -121,104 +117,94 @@ object ArtworkRepositoryContractSpec extends ZSpec:
       val other   = VerifiedContent(FileFormat.Png, ByteSize.fromBytes(1002L), Sha256.digest("y".getBytes("UTF-8")))
       def receiving(n: Int) = StagedUploadState.Receiving(PartNumber(n).toOption.get)
 
-      "staged uploads round-trip in every state and transfer mode, for every owner kind" in {
-        for
-          repo  <- fresh
-          _     <- ZIO.foreachDiscard(List(guest, customer, staff))(repo.insert)
-          back0 <- ZIO.foreach(List(guest, customer, staff))(u => repo.find(u.id))
-          _     <- repo.transition(guest.id, receiving(0), receiving(2))
-          _     <- repo.transition(customer.id, receiving(0), StagedUploadState.Received(content))
-          _     <- repo.transition(staff.id, receiving(0), StagedUploadState.Claiming(content))
-          back1 <- ZIO.foreach(List(guest, customer, staff))(u => repo.find(u.id).map(_.map(_.state)))
-          none  <- repo.find(UploadId.unsafe("upl_" + "f" * 32))
-        yield
-          assert(back0 == List(Some(guest), Some(customer), Some(staff)))
-          assert(
-            back1 == List(
-              Some(receiving(2)),
-              Some(StagedUploadState.Received(content)),
-              Some(StagedUploadState.Claiming(content))
-            )
+      "staged uploads round-trip in every state and transfer mode, for every owner kind" in supervised {
+        val repo  = fresh
+        List(guest, customer, staff).foreach(repo.insert)
+        val back0 = List(guest, customer, staff).map(u => repo.find(u.id))
+        val _     = repo.transition(guest.id, receiving(0), receiving(2))
+        val _     = repo.transition(customer.id, receiving(0), StagedUploadState.Received(content))
+        val _     = repo.transition(staff.id, receiving(0), StagedUploadState.Claiming(content))
+        val back1 = List(guest, customer, staff).map(u => repo.find(u.id).map(_.state))
+        val none  = repo.find(UploadId.unsafe("upl_" + "f" * 32))
+        assert(back0 == List(Some(guest), Some(customer), Some(staff)))
+        assert(
+          back1 == List(
+            Some(receiving(2)),
+            Some(StagedUploadState.Received(content)),
+            Some(StagedUploadState.Claiming(content))
           )
-          assert(none.isEmpty)
+        )
+        assert(none.isEmpty)
       }
 
-      "transition is a compare-and-set on the whole state that never rewrites anything else" in {
-        for
-          repo     <- fresh
-          _        <- repo.insert(guest)
-          advanced <- repo.transition(guest.id, receiving(0), receiving(1))
-          stale    <- repo.transition(guest.id, receiving(0), receiving(5))
-          same     <- repo.transition(guest.id, receiving(1), receiving(1))
-          received <- repo.transition(guest.id, receiving(1), StagedUploadState.Received(content))
-          wrongC   <- repo.transition(guest.id, StagedUploadState.Received(other), StagedUploadState.Claiming(other))
-          claiming <- repo.transition(
-            guest.id,
-            StagedUploadState.Received(content),
-            StagedUploadState.Claiming(content)
-          )
-          twice <- repo.transition(guest.id, StagedUploadState.Received(content), StagedUploadState.Claiming(content))
-          released <- repo.transition(
-            guest.id,
-            StagedUploadState.Claiming(content),
-            StagedUploadState.Received(content)
-          )
-          restart <- repo.transition(guest.id, StagedUploadState.Received(content), receiving(0))
-          back    <- repo.find(guest.id)
-        yield
-          assert(advanced && !stale && same && received && !wrongC && claiming && !twice && released && restart)
-          assert(back.contains(guest))
+      "transition is a compare-and-set on the whole state that never rewrites anything else" in supervised {
+        val repo = fresh
+        repo.insert(guest)
+        val advanced = repo.transition(guest.id, receiving(0), receiving(1))
+        val stale    = repo.transition(guest.id, receiving(0), receiving(5))
+        val same     = repo.transition(guest.id, receiving(1), receiving(1))
+        val received = repo.transition(guest.id, receiving(1), StagedUploadState.Received(content))
+        val wrongC   = repo.transition(guest.id, StagedUploadState.Received(other), StagedUploadState.Claiming(other))
+        val claiming = repo.transition(
+          guest.id,
+          StagedUploadState.Received(content),
+          StagedUploadState.Claiming(content)
+        )
+        val twice    = repo.transition(guest.id, StagedUploadState.Received(content), StagedUploadState.Claiming(content))
+        val released = repo.transition(
+          guest.id,
+          StagedUploadState.Claiming(content),
+          StagedUploadState.Received(content)
+        )
+        val restart = repo.transition(guest.id, StagedUploadState.Received(content), receiving(0))
+        val back    = repo.find(guest.id)
+        assert(advanced && !stale && same && received && !wrongC && claiming && !twice && released && restart)
+        assert(back.contains(guest))
       }
 
-      "a removed upload is never resurrected by a transition" in {
-        for
-          repo    <- fresh
-          _       <- repo.insert(guest)
-          removed <- repo.remove(guest.id)
-          moved   <- repo.transition(guest.id, receiving(0), receiving(1))
-          back    <- repo.find(guest.id)
-          unknown <- repo.transition(UploadId.unsafe("upl_" + "e" * 32), receiving(0), receiving(1))
-        yield assert(removed && !moved && back.isEmpty && !unknown)
+      "a removed upload is never resurrected by a transition" in supervised {
+        val repo = fresh
+        repo.insert(guest)
+        val removed = repo.remove(guest.id)
+        val moved   = repo.transition(guest.id, receiving(0), receiving(1))
+        val back    = repo.find(guest.id)
+        val unknown = repo.transition(UploadId.unsafe("upl_" + "e" * 32), receiving(0), receiving(1))
+        assert(removed && !moved && back.isEmpty && !unknown)
       }
 
-      "countOpen counts an owner's unexpired uploads" in {
+      "countOpen counts an owner's unexpired uploads" in supervised {
         val guest2 = staged(4, guest.owner, t0.plusSeconds(30))
-        for
-          repo   <- fresh
-          _      <- ZIO.foreachDiscard(List(guest, guest2, customer, staff))(repo.insert)
-          early  <- repo.countOpen(guest.owner, t0)
-          later  <- repo.countOpen(guest.owner, t0.plusSeconds(30))
-          gone   <- repo.countOpen(guest.owner, t0.plusSeconds(60))
-          staffN <- repo.countOpen(staff.owner, t0)
-          nobody <- repo.countOpen(UploadOwner.Staff(EmployeeId.unsafe("emp-9")), t0)
-        yield assert(early == 2 && later == 1 && gone == 0 && staffN == 1 && nobody == 0)
+        val repo   = fresh
+        List(guest, guest2, customer, staff).foreach(repo.insert)
+        val early  = repo.countOpen(guest.owner, t0)
+        val later  = repo.countOpen(guest.owner, t0.plusSeconds(30))
+        val gone   = repo.countOpen(guest.owner, t0.plusSeconds(60))
+        val staffN = repo.countOpen(staff.owner, t0)
+        val nobody = repo.countOpen(UploadOwner.Staff(EmployeeId.unsafe("emp-9")), t0)
+        assert(early == 2 && later == 1 && gone == 0 && staffN == 1 && nobody == 0)
       }
 
-      "transferOwner moves only the given owner's uploads" in {
+      "transferOwner moves only the given owner's uploads" in supervised {
         val guest2 = staged(4, guest.owner, t0.plusSeconds(60))
         val other  = staged(5, UploadOwner.Shopper(Shopper.Guest(GuestId.unsafe("guest-9"))), t0.plusSeconds(60))
         val to     = UploadOwner.Shopper(Shopper.Customer(CustomerId.unsafe("cust-7")))
-        for
-          repo  <- fresh
-          _     <- ZIO.foreachDiscard(List(guest, guest2, other, staff))(repo.insert)
-          moved <- repo.transferOwner(guest.owner, to)
-          back  <- ZIO.foreach(List(guest, guest2, other, staff))(u => repo.find(u.id))
-        yield
-          assert(moved == 2)
-          assert(back.flatten.map(_.owner) == List(to, to, other.owner, staff.owner))
+        val repo   = fresh
+        List(guest, guest2, other, staff).foreach(repo.insert)
+        val moved = repo.transferOwner(guest.owner, to)
+        val back  = List(guest, guest2, other, staff).map(u => repo.find(u.id))
+        assert(moved == 2)
+        assert(back.flatten.map(_.owner) == List(to, to, other.owner, staff.owner))
       }
 
-      "remove succeeds once; expired lists uploads at or past their expiry" in {
-        for
-          repo    <- fresh
-          _       <- ZIO.foreachDiscard(List(guest, customer, staff))(repo.insert)
-          first   <- repo.remove(guest.id)
-          second  <- repo.remove(guest.id)
-          gone    <- repo.find(guest.id)
-          expired <- repo.expired(t0.plusSeconds(120))
-        yield
-          assert(first && !second && gone.isEmpty)
-          assert(expired.map(_.id) == List(customer.id))
+      "remove succeeds once; expired lists uploads at or past their expiry" in supervised {
+        val repo = fresh
+        List(guest, customer, staff).foreach(repo.insert)
+        val first   = repo.remove(guest.id)
+        val second  = repo.remove(guest.id)
+        val gone    = repo.find(guest.id)
+        val expired = repo.expired(t0.plusSeconds(120))
+        assert(first && !second && gone.isEmpty)
+        assert(expired.map(_.id) == List(customer.id))
       }
     }
 

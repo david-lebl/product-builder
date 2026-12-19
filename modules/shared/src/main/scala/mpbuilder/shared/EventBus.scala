@@ -1,8 +1,9 @@
 package mpbuilder.shared
 
-import zio.*
 import java.time.Instant
+import java.util.concurrent.atomic.AtomicReference
 import scala.reflect.TypeTest
+import scala.util.control.NonFatal
 
 /** Marker trait for all cross-context domain events published over the in-process EventBus. */
 trait DomainEvent:
@@ -11,93 +12,77 @@ trait DomainEvent:
 /** A named consumer of the domain events of type `E`.
   *
   * `E` is what the handler declares it can handle: one event class, a common parent, or a union of the events it
-  * reacts to (`OrderPlaced | OrderStatusChanged`). The bus asks [[isApplicable]] before running it, so `handle` only ever
-  * receives an `E` — no catch-all `case _` and no casts in handlers.
+  * reacts to (`OrderPlaced | OrderStatusChanged`).
   */
 final class EventHandler[E <: DomainEvent] private (
     val name: String,
     tag: TypeTest[DomainEvent, E],
-    run: E => UIO[Unit]
+    run: E => Unit
 ):
-
-  /** Whether `event` is one of the events this handler declared. */
   def isApplicable(event: DomainEvent): Boolean = tag.unapply(event).isDefined
 
-  def handle(event: E): UIO[Unit] = run(event)
+  def handle(event: E): Unit = run(event)
 
-  /** Runs the handler when it declared `event`'s type; otherwise does nothing. */
-  def offer(event: DomainEvent): UIO[Unit] =
-    tag.unapply(event) match
-      case Some(e) => run(e)
-      case None    => ZIO.unit
+  def offer(event: DomainEvent): Unit =
+    tag.unapply(event).foreach(run)
 
   override def toString: String = s"EventHandler($name)"
 
 object EventHandler:
-
   /** `EventHandler[OrderPlaced | OrderStatusChanged]("customer-notifications")(handle)` */
-  def apply[E <: DomainEvent](name: String)(run: E => UIO[Unit])(using tag: TypeTest[DomainEvent, E]): EventHandler[E] =
+  def apply[E <: DomainEvent](name: String)(run: E => Unit)(using tag: TypeTest[DomainEvent, E]): EventHandler[E] =
     new EventHandler(name, tag, run)
 
 /** Minimal in-process domain event bus usable by every bounded context core.
   *
-  * Inbound event adapters (`02-i-events`) register handlers for events from other contexts without introducing
-  * compile-time dependencies between `01-c-core` modules.
-  *
-  * Cross-platform (JVM + Scala.js). Delivery is synchronous and ordered: `publish` runs every handler that is
-  * [[EventHandler.isApplicable]] to the event, in registration order, before it returns. A handler that fails (or
-  * dies) is logged and skipped — it can never fail the publisher, so a broken consumer cannot roll back the business
-  * operation that published the event. Handlers should therefore be quick (e.g. enqueue work) rather than call slow
-  * external systems.
+  * Cross-platform (JVM + Scala.js). Delivery is synchronous and ordered: `publish` runs every applicable handler in
+  * registration order before returning. A handler that throws is logged and skipped — it never fails the publisher.
   */
 trait EventBus:
-  def publish(event: DomainEvent): UIO[Unit]
+  def publish(event: DomainEvent): Unit
 
-  /** Registers `handler` for the lifetime of the bus (composition-root wiring). Handler names identify handlers in
-    * logs, so they are unique: registering a second handler under a taken name fails and leaves the bus unchanged.
-    */
-  def register[E <: DomainEvent](handler: EventHandler[E]): IO[EventBus.HandlerAlreadyRegistered, Unit]
+  /** Registers `handler` for the lifetime of the bus. Handler names are unique. */
+  def register[E <: DomainEvent](handler: EventHandler[E]): Either[EventBus.HandlerAlreadyRegistered, Unit]
 
-  /** Test support: buffers every event published while the enclosing `Scope` is open. */
-  private[mpbuilder] def subscribe: URIO[Scope, EventBus.Subscription]
+  /** Test support: buffers every event published until the returned subscription is closed. */
+  private[mpbuilder] def subscribe(): EventBus.Subscription
 
 object EventBus:
 
-  /** `register` was called with a name another registered handler already uses. */
   final case class HandlerAlreadyRegistered(name: String)
 
   /** A live subscription buffering every event published after it was opened. */
-  final class Subscription private[EventBus] (buffer: Ref[Chunk[DomainEvent]]):
-    private[EventBus] def offer(event: DomainEvent): UIO[Unit] = buffer.update(_ :+ event)
+  final class Subscription private[EventBus] (
+      buffer: AtomicReference[Vector[DomainEvent]],
+      unregister: () => Unit
+  ) extends AutoCloseable:
+    private[EventBus] def offer(event: DomainEvent): Unit = buffer.update(_ :+ event)
 
     /** Returns (and removes) every event received so far, oldest first. */
-    def drain: UIO[Chunk[DomainEvent]] = buffer.getAndSet(Chunk.empty)
+    def drain(): Vector[DomainEvent] = buffer.getAndSet(Vector.empty)
 
-  def init: UIO[EventBus] =
-    Ref.make(Chunk.empty[EventHandler[?]]).map(new InMemoryEventBus(_))
+    override def close(): Unit = unregister()
 
-  private final class InMemoryEventBus(handlers: Ref[Chunk[EventHandler[?]]]) extends EventBus:
+  def init(): EventBus = new InMemoryEventBus(new AtomicReference(Vector.empty))
 
-    override def publish(event: DomainEvent): UIO[Unit] =
-      handlers.get.flatMap(hs => ZIO.foreachDiscard(hs.filter(_.isApplicable(event)))(h => isolated(h, event)))
+  private final class InMemoryEventBus(handlers: AtomicReference[Vector[EventHandler[?]]]) extends EventBus:
 
-    private def isolated(h: EventHandler[?], event: DomainEvent): UIO[Unit] =
-      h.offer(event).catchAllCause { cause =>
-        ZIO.logErrorCause(s"Event handler '${h.name}' failed on ${event.getClass.getSimpleName}", cause)
+    override def publish(event: DomainEvent): Unit =
+      handlers.get().foreach { h =>
+        if h.isApplicable(event) then
+          try h.offer(event)
+          catch
+            case NonFatal(e) =>
+              PlatformLog.error(s"Event handler '${h.name}' failed on ${event.getClass.getSimpleName}", e)
       }
 
-    override def register[E <: DomainEvent](handler: EventHandler[E]): IO[HandlerAlreadyRegistered, Unit] =
-      def taken(hs: Chunk[EventHandler[?]]) = hs.exists(_.name == handler.name)
-      handlers.getAndUpdate(hs => if taken(hs) then hs else hs :+ handler).flatMap { before =>
-        ZIO.fail(HandlerAlreadyRegistered(handler.name)).when(taken(before)).unit
-      }
+    override def register[E <: DomainEvent](handler: EventHandler[E]): Either[HandlerAlreadyRegistered, Unit] =
+      def taken(hs: Vector[EventHandler[?]]) = hs.exists(_.name == handler.name)
+      val before                             = handlers.getAndUpdate(hs => if taken(hs) then hs else hs :+ handler)
+      if taken(before) then Left(HandlerAlreadyRegistered(handler.name)) else Right(())
 
-    // Subscriptions bypass the name check: several may be open at once and they never appear in logs as failures.
-    override private[mpbuilder] def subscribe: URIO[Scope, Subscription] =
-      for
-        buffer <- Ref.make(Chunk.empty[DomainEvent])
-        sub     = new Subscription(buffer)
-        handler = EventHandler[DomainEvent]("subscription")(sub.offer(_))
-        _ <- handlers.update(_ :+ handler)
-        _ <- ZIO.addFinalizer(handlers.update(_.filterNot(_ eq handler)))
-      yield sub
+    override private[mpbuilder] def subscribe(): Subscription =
+      val buffer = new AtomicReference(Vector.empty[DomainEvent])
+      lazy val handler: EventHandler[DomainEvent] = EventHandler[DomainEvent]("subscription")(e => buffer.update(_ :+ e))
+      handlers.update(_ :+ handler)
+      new Subscription(buffer, () => handlers.update(_.filterNot(_ eq handler)))

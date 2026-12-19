@@ -1,42 +1,39 @@
 package mpbuilder.editor
 
 import com.raquo.laminar.api.L.Node
-import zio.*
-import mpbuilder.testkit.ZSpec
-import mpbuilder.ui.testkit.Dom
-import mpbuilder.ui.kit.reactive.*
-
 import mpbuilder.design.*
 import mpbuilder.editor.i18n.EditorTranslations
 import mpbuilder.editor.theme.EditorTheme
 import mpbuilder.shared.*
-import mpbuilder.shared.ByteSize
+import mpbuilder.testkit.OxSpec
 import mpbuilder.ui.kit.i18n.AppI18n
+import mpbuilder.ui.kit.reactive.*
+import mpbuilder.ui.testkit.Dom
 
-object EditorUiSpec extends ZSpec:
+import scala.concurrent.ExecutionContext.Implicits.global
+import scala.concurrent.Future
+
+class EditorUiSpec extends OxSpec:
 
   private def boot(
       launch: EditorLaunch = EditorLaunch(),
       lang: Language = Language.En
-  ): UIO[(EditorController, AppI18n[Language], DesignStore)] =
-    for
-      i18n  <- EditorTranslations.init(lang)
-      store <- InMemoryDesignStore.make
-      ctrl  <- EditorController.init(i18n, EditorHost("device-test", store), launch)
-    yield (ctrl, i18n, store)
+  ): Future[(EditorController, AppI18n[Language], DesignStore)] =
+    val i18n  = EditorTranslations.init(lang)
+    val store = InMemoryDesignStore.make()
+    EditorController.init(i18n, EditorHost("device-test", store), launch).map(ctrl => (ctrl, i18n, store))
 
-  private def html(ui: Node, i18n: AppI18n[Language]): UIO[String] = Dom.renderHtml(ui)
+  private def html(ui: Node): String = Dom.renderHtml(ui)
 
   private def noMissingKeys(s: String): Boolean = !s.contains("‹") && !s.contains("›")
 
   "Visual Editor" - {
     "home screen lists templates and renders cleanly in EN and CS" in {
-      for
-        (ctrl, i18n, _) <- boot()
-        en              <- html(EditorApp.render(ctrl), i18n)
-        _               <- i18n.setLanguage(Language.Cs)
-        cs              <- html(EditorApp.render(ctrl), i18n)
+      for (ctrl, i18n, _) <- boot()
       yield
+        val en = html(EditorApp.render(ctrl))
+        i18n.setLanguage(Language.Cs)
+        val cs = html(EditorApp.render(ctrl))
         assert(en.contains("Design Studio") && en.contains("Start a new design"))
         assert(cs.contains("Návrhové studio") && cs.contains("Nový návrh"))
         assert(en.contains("<svg")) // live template previews
@@ -52,13 +49,13 @@ object EditorUiSpec extends ZSpec:
         title = Some("Business Cards")
       )
       for
-        (ctrl, i18n, store) <- boot(launch)
-        _                   <- ctrl.createFromTemplate(Some("bc-classic"), DesignProductKind.BusinessCard)
-        doc                 <- ctrl.doc.get
-        screen              <- ctrl.screen.get
-        saved               <- store.list
-        ui                  <- html(EditorApp.render(ctrl), i18n)
+        (ctrl, _, store) <- boot(launch)
+        _                <- ctrl.createFromTemplate(Some("bc-classic"), DesignProductKind.BusinessCard)
+        saved            <- store.list
       yield
+        val doc    = ctrl.doc.get
+        val screen = ctrl.screen.get
+        val ui     = html(EditorApp.render(ctrl))
         assert(screen == EditorScreen.Editing)
         assert(doc.format == fmt && doc.pages.size == 2)
         assert(saved.size == 1 && saved.head.project.name == "Business Cards")
@@ -68,26 +65,26 @@ object EditorUiSpec extends ZSpec:
 
     "adding, editing, undo and redo work as single history steps" in {
       for
-        (ctrl, i18n, _) <- boot()
-        _               <- ctrl.createFromTemplate(None, DesignProductKind.Poster)
-        _               <- ctrl.addText(TextPreset.Heading)
-        sel             <- ctrl.selection.get
-        _               <- ctrl.updateSelectedContent(
+        (ctrl, _, _) <- boot()
+        _            <- ctrl.createFromTemplate(None, DesignProductKind.Poster)
+      yield
+        ctrl.addText(TextPreset.Heading)
+        val sel = ctrl.selection.get
+        ctrl.updateSelectedContent(
           { case t: ElementContent.Text => t.copy(text = "Hello"); case o => o },
           Some("text")
         )
-        _ <- ctrl.updateSelectedContent(
+        ctrl.updateSelectedContent(
           { case t: ElementContent.Text => t.copy(text = "Hello world"); case o => o },
           Some("text")
         )
-        after  <- ctrl.doc.get
-        _      <- ctrl.undo
-        undone <- ctrl.doc.get
-        _      <- ctrl.undo
-        empty  <- ctrl.doc.get
-        _      <- ctrl.redo
-        redone <- ctrl.doc.get
-      yield
+        val after = ctrl.doc.get
+        ctrl.undo
+        val undone = ctrl.doc.get
+        ctrl.undo
+        val empty = ctrl.doc.get
+        ctrl.redo
+        val redone = ctrl.doc.get
         assert(sel.size == 1)
         val texts = (d: DesignDocument) =>
           d.allElements.collect { case DesignElement(_, _, ElementContent.Text(t, _), _, _, _) => t }
@@ -99,27 +96,27 @@ object EditorUiSpec extends ZSpec:
 
     "pointer gestures move with snapping, resize via handles and commit once" in {
       for
-        (ctrl, i18n, _) <- boot()
-        _               <- ctrl.createFromTemplate(None, DesignProductKind.Flyer)
-        _               <- ctrl.addShape(ShapeKind.Rectangle)
-        id              <- ctrl.selection.get.map(_.head)
-        start           <- ctrl.selectedElements.map(_.head.frame).current
-        _     <- ctrl.pointerDown(CanvasTarget.Element(id), Point(start.centerX, start.centerY), shift = false)
-        prev  <- ctrl.pointerMove(Point(start.centerX + 10.3, start.centerY), shift = false, alt = true)
-        hist0 <- ctrl.history.get
-        _     <- ctrl.pointerUp(Point(start.centerX + 10.3, start.centerY), shift = false, alt = true)
-        moved <- ctrl.selectedElements.map(_.head.frame).current
-        hist1 <- ctrl.history.get
-        _     <- ctrl.pointerDown(
+        (ctrl, _, _) <- boot()
+        _            <- ctrl.createFromTemplate(None, DesignProductKind.Flyer)
+      yield
+        ctrl.addShape(ShapeKind.Rectangle)
+        val id    = ctrl.selection.get.head
+        val start = ctrl.selectedElements.map(_.head.frame).current
+        ctrl.pointerDown(CanvasTarget.Element(id), Point(start.centerX, start.centerY), shift = false)
+        val prev  = ctrl.pointerMove(Point(start.centerX + 10.3, start.centerY), shift = false, alt = true)
+        val hist0 = ctrl.history.get
+        ctrl.pointerUp(Point(start.centerX + 10.3, start.centerY), shift = false, alt = true)
+        val moved = ctrl.selectedElements.map(_.head.frame).current
+        val hist1 = ctrl.history.get
+        ctrl.pointerDown(
           CanvasTarget.ResizeHandle(Handle.SE),
           Point(moved.x + moved.width, moved.y + moved.height),
           shift = false
         )
-        _ <- ctrl.pointerUp(Point(moved.x + moved.width + 5, moved.y + moved.height + 7), shift = false, alt = false)
-        sized <- ctrl.selectedElements.map(_.head.frame).current
-        _     <- ctrl.pointerDown(CanvasTarget.Background, Point(1, 1), shift = false)
-        sel   <- ctrl.selection.get
-      yield
+        ctrl.pointerUp(Point(moved.x + moved.width + 5, moved.y + moved.height + 7), shift = false, alt = false)
+        val sized = ctrl.selectedElements.map(_.head.frame).current
+        ctrl.pointerDown(CanvasTarget.Background, Point(1, 1), shift = false)
+        val sel = ctrl.selection.get
         assert(prev.size == 1 && math.abs(prev.head.current.x - (start.x + 10.3)) < 0.011)
         assert(hist0.past.size == hist1.past.size - 1) // nothing committed until pointer up
         assert(math.abs(moved.x - (start.x + 10.3)) < 0.011)
@@ -130,17 +127,17 @@ object EditorUiSpec extends ZSpec:
     "photos land in empty slots, drop points pick the slot under the pointer" in {
       val asset = ImageAsset(AssetId.unsafe("img-a"), "a.jpg", "image/jpeg", 3000, 2000, 1000)
       for
-        (ctrl, i18n, _) <- boot()
-        _               <- ctrl.createFromTemplate(Some("photobook-classic"), DesignProductKind.PhotoBook)
-        d0              <- ctrl.doc.get
-        _               <- ctrl.selectPage(d0.pages(3).id) // Grid4 page
-        slots  = d0.pages(3).elements.filter(_.isImage)
-        target = slots(3)
-        _      <- ctrl.addPhoto(asset, "blob:a", Some(target.frame.center))
-        d1     <- ctrl.doc.get
-        urls   <- ctrl.assetUrls.get
-        canvas <- html(EditorApp.render(ctrl), i18n)
+        (ctrl, _, _) <- boot()
+        _            <- ctrl.createFromTemplate(Some("photobook-classic"), DesignProductKind.PhotoBook)
       yield
+        val d0 = ctrl.doc.get
+        ctrl.selectPage(d0.pages(3).id) // Grid4 page
+        val slots  = d0.pages(3).elements.filter(_.isImage)
+        val target = slots(3)
+        ctrl.addPhoto(asset, "blob:a", Some(target.frame.center))
+        val d1     = ctrl.doc.get
+        val urls   = ctrl.assetUrls.get
+        val canvas = html(EditorApp.render(ctrl))
         assert(d1.page(d0.pages(3).id).get.element(target.id).exists {
           case DesignElement(_, _, ElementContent.Image(Some(a), _, _, _, _), _, _, _) => a == asset.id
           case _                                                                       => false
@@ -164,49 +161,46 @@ object EditorUiSpec extends ZSpec:
     }
 
     "completing hands the host a proof and preflight summary" in {
+      val i18n   = EditorTranslations.init(Language.Cs)
+      val store  = InMemoryDesignStore.make()
+      var result = Option.empty[EditorResult]
+      val host   = EditorHost("dev", store, onComplete = Some(r => result = Some(r)))
       for
-        i18n   <- EditorTranslations.init(Language.Cs)
-        store  <- InMemoryDesignStore.make
-        result <- Ref.make[Option[EditorResult]](None)
-        host = EditorHost("dev", store, onComplete = Some(r => result.set(Some(r))))
         ctrl <- EditorController.init(
           i18n,
           host,
           EditorLaunch(product = Some(ProductBinding(DesignProductKind.WallCalendar)))
         )
-        _      <- ctrl.createFromTemplate(Some("wall-calendar-photo"), DesignProductKind.WallCalendar)
-        _      <- ctrl.openReview
-        review <- html(EditorApp.render(ctrl), i18n)
-        _      <- ctrl.complete
-        res    <- result.get
+        _ <- ctrl.createFromTemplate(Some("wall-calendar-photo"), DesignProductKind.WallCalendar)
+        _ <- ctrl.openReview
+        review = html(EditorApp.render(ctrl))
+        _ <- ctrl.complete
       yield
         assert(review.contains("Zkontrolujte svůj návrh") && noMissingKeys(review))
         assert(
-          res.exists(r =>
+          result.exists(r =>
             r.proofDataUrl.startsWith("data:image/svg+xml;base64,") && r.project.document.pages.size == 13
           )
         )
-        assert(res.exists(_.issues.exists(_.kind == IssueKind.EmptyPhotoSlot)))
+        assert(result.exists(_.issues.exists(_.kind == IssueKind.EmptyPhotoSlot)))
     }
 
     "reopening a stored design restores it, inspector renders for every element kind" in {
       for
-        (ctrl, i18n, store) <- boot()
-        _                   <- ctrl.createFromTemplate(Some("desk-calendar"), DesignProductKind.DeskCalendar)
-        _                   <- ctrl.addClipart(ClipartKind.Heart)
-        _                   <- ctrl.addShape(ShapeKind.Ellipse)
-        _                   <- ctrl.saveNow
-        id                  <- ctrl.session.get.map(_.get.id)
-        d                   <- ctrl.doc.get
-        stored              <- store.load(id)
-        renders             <- ZIO.foreach(d.pages(1).elements.toList ++ d.pages.head.elements.toList) { el =>
-          (ctrl
-            .selectPage(d.pages.find(_.element(el.id).isDefined).get.id) *> ctrl.select(List(el.id))) *> html(
-            EditorApp.render(ctrl),
-            i18n
-          )
-        }
+        (ctrl, _, store) <- boot()
+        _                <- ctrl.createFromTemplate(Some("desk-calendar"), DesignProductKind.DeskCalendar)
+        _ = ctrl.addClipart(ClipartKind.Heart)
+        _ = ctrl.addShape(ShapeKind.Ellipse)
+        _ <- ctrl.saveNow
+        id = ctrl.session.get.get.id
+        d  = ctrl.doc.get
+        stored <- store.load(id)
       yield
+        val renders = (d.pages(1).elements.toList ++ d.pages.head.elements.toList).map { el =>
+          ctrl.selectPage(d.pages.find(_.element(el.id).isDefined).get.id)
+          ctrl.select(List(el.id))
+          html(EditorApp.render(ctrl))
+        }
         assert(stored.exists(_.project.document == d))
         assert(renders.forall(noMissingKeys))
         assert(renders.exists(_.contains("ve-textarea")) || renders.exists(_.contains("Month grid")))
@@ -234,27 +228,27 @@ object EditorUiSpec extends ZSpec:
             source: ContourSource,
             assetUrls: Map[AssetId, String],
             removeSolidBg: Boolean
-        ): UIO[Option[AlphaMask]] = ZIO.some(AlphaMask(80, 80, maskBytes, doc.format.trimBox))
+        ): Future[Option[AlphaMask]] = Future.successful(Some(AlphaMask(80, 80, maskBytes, doc.format.trimBox)))
 
+      val i18n  = EditorTranslations.init(Language.En)
+      val store = InMemoryDesignStore.make()
+      val host  = EditorHost("dev-stk", store, contourExtractor = fakeExtractor)
       for
-        i18n  <- EditorTranslations.init(Language.En)
-        store <- InMemoryDesignStore.make
-        host = EditorHost("dev-stk", store, contourExtractor = fakeExtractor)
-        ctrl   <- EditorController.init(i18n, host, EditorLaunch())
-        _      <- ctrl.createFromTemplate(Some("sticker-circle-badge"), DesignProductKind.Sticker)
-        p0     <- ctrl.panel.get
-        cutEn  <- html(EditorApp.render(ctrl), i18n)
-        _      <- ctrl.enableAutoContour(ContourSource.WholePage)
-        st1    <- ctrl.autoContourStatus.get
-        doc1   <- ctrl.doc.get
-        _      <- ctrl.updateAutoContour(_.copy(offsetMm = 5.0), coalesceKey = Some("ac-offset"))
-        doc2   <- ctrl.doc.get
-        _      <- ctrl.togglePreviewCut
-        prevEn <- html(EditorApp.render(ctrl), i18n)
-        _      <- i18n.setLanguage(Language.Cs)
-        cutCs  <- html(EditorApp.render(ctrl), i18n)
-        _      <- ctrl.openReview
-        revCs  <- html(EditorApp.render(ctrl), i18n)
+        ctrl <- EditorController.init(i18n, host, EditorLaunch())
+        _    <- ctrl.createFromTemplate(Some("sticker-circle-badge"), DesignProductKind.Sticker)
+        p0    = ctrl.panel.get
+        cutEn = html(EditorApp.render(ctrl))
+        _ <- ctrl.enableAutoContour(ContourSource.WholePage)
+        st1  = ctrl.autoContourStatus.get
+        doc1 = ctrl.doc.get
+        _ <- ctrl.updateAutoContour(_.copy(offsetMm = 5.0), coalesceKey = Some("ac-offset"))
+        doc2 = ctrl.doc.get
+        _    = ctrl.togglePreviewCut
+        prevEn = html(EditorApp.render(ctrl))
+        _      = i18n.setLanguage(Language.Cs)
+        cutCs  = html(EditorApp.render(ctrl))
+        _ <- ctrl.openReview
+        revCs = html(EditorApp.render(ctrl))
       yield
         assert(p0.contains(LeftPanel.Cut))
         assert(cutEn.contains("Auto-contour from artwork") && cutEn.contains("Standard shape") && noMissingKeys(cutEn))
@@ -287,38 +281,40 @@ object EditorUiSpec extends ZSpec:
         now,
         now
       )
-      for
-        serverRef <- Ref.make(Map(remoteId -> remote))
-        sync = new DesignSync:
-          def push(design: LocalDesign): IO[DesignError, Either[DesignProject, DesignProject]] =
-            serverRef.modify { m =>
-              val p = design.project
-              m.get(p.id) match
-                case Some(cur) if design.syncedRevision.exists(_ != cur.revision) => (Left(cur), m)
-                case Some(cur)                                                    =>
-                  val next = p.copy(revision = cur.revision + 1)
-                  (Right(next), m + (p.id -> next))
-                case None =>
-                  val created = p.copy(revision = 1L)
-                  (Right(created), m + (p.id -> created))
-            }
-          def list: IO[DesignError, List[DesignSummary]] =
-            serverRef.get.map(_.values.map(_.summary).toList)
-          def pull(id: DesignId): IO[DesignError, DesignProject] =
-            serverRef.get.map(_.get(id)).someOrFail(DesignError.NotFound(id))
-          def delete(id: DesignId): IO[DesignError, Unit] =
-            serverRef.update(_ - id)
+      var serverMap = Map(remoteId -> remote)
+      val sync      = new DesignSync:
+        def push(design: LocalDesign): Future[Either[DesignError, Either[DesignProject, DesignProject]]] =
+          val p = design.project
+          serverMap.get(p.id) match
+            case Some(cur) if design.syncedRevision.exists(_ != cur.revision) =>
+              Future.successful(Right(Left(cur)))
+            case Some(cur) =>
+              val next = p.copy(revision = cur.revision + 1)
+              serverMap = serverMap + (p.id -> next)
+              Future.successful(Right(Right(next)))
+            case None =>
+              val created = p.copy(revision = 1L)
+              serverMap = serverMap + (p.id -> created)
+              Future.successful(Right(Right(created)))
+        def list: Future[Either[DesignError, List[DesignSummary]]] =
+          Future.successful(Right(serverMap.values.map(_.summary).toList))
+        def pull(id: DesignId): Future[Either[DesignError, DesignProject]] =
+          Future.successful(serverMap.get(id).toRight(DesignError.NotFound(id)))
+        def delete(id: DesignId): Future[Either[DesignError, Unit]] =
+          serverMap = serverMap - id
+          Future.successful(Right(()))
 
-        i18n  <- EditorTranslations.init(Language.En)
-        store <- InMemoryDesignStore.make
-        host = EditorHost("dev-sync", store, sync = Some(sync), customerId = Some(CustomerId.unsafe("c-1")))
-        ctrl   <- EditorController.init(i18n, host, EditorLaunch())
-        listed <- ctrl.designs.get
-        _      <- ctrl.openDesign(remoteId)
-        _      <- ctrl.rename("Edited on Tablet")
-        _      <- ctrl.saveNow
-        saved  <- serverRef.get.map(_.get(remoteId))
+      val i18n  = EditorTranslations.init(Language.En)
+      val store = InMemoryDesignStore.make()
+      val host  = EditorHost("dev-sync", store, sync = Some(sync), customerId = Some(CustomerId.unsafe("c-1")))
+      for
+        ctrl <- EditorController.init(i18n, host, EditorLaunch())
+        listed = ctrl.designs.get
+        _ <- ctrl.openDesign(remoteId)
+        _ = ctrl.rename("Edited on Tablet")
+        _ <- ctrl.saveNow
       yield
+        val saved = serverMap.get(remoteId)
         assert(listed.exists(_.project.id == remoteId))
         assert(saved.exists(p => p.name == "Edited on Tablet" && p.revision == 4L))
     }
@@ -346,53 +342,53 @@ object EditorUiSpec extends ZSpec:
         Some(sha2.value),
         AssetStorage.DeviceOnly
       )
-      for
-        uploadedRef <- Ref.make(List.empty[AssetId])
-        doneRef     <- Ref.make[Option[EditorResult]](None)
-        uploader = new AssetUploader:
-          def check(sha256s: List[Sha256Digest]): IO[String, Map[Sha256Digest, DesignAssetRecord]] =
-            ZIO.succeed(Map.empty)
-          def upload(asset: ImageAsset): IO[String, DesignAssetRecord] =
-            val sha = Sha256Digest.unsafe(asset.sha256.get)
-            val key = DesignAssetArea.assetKey(sha).toOption.get
-            uploadedRef
-              .update(asset.id :: _)
-              .as(
-                DesignAssetRecord(
-                  asset.id,
-                  sha,
-                  key,
-                  NonEmptyString.unsafe(asset.fileName),
-                  FileFormat.Png,
-                  asset.pixelWidth,
-                  asset.pixelHeight,
-                  ByteSize.fromBytes(asset.sizeBytes),
-                  java.time.Instant.EPOCH
-                )
+      var uploaded = List.empty[AssetId]
+      var done     = Option.empty[EditorResult]
+      val uploader = new AssetUploader:
+        def check(sha256s: List[Sha256Digest]): Future[Either[String, Map[Sha256Digest, DesignAssetRecord]]] =
+          Future.successful(Right(Map.empty))
+        def upload(asset: ImageAsset): Future[Either[String, DesignAssetRecord]] =
+          val sha = Sha256Digest.unsafe(asset.sha256.get)
+          val key = DesignAssetArea.assetKey(sha).toOption.get
+          uploaded = asset.id :: uploaded
+          Future.successful(
+            Right(
+              DesignAssetRecord(
+                asset.id,
+                sha,
+                key,
+                NonEmptyString.unsafe(asset.fileName),
+                FileFormat.Png,
+                asset.pixelWidth,
+                asset.pixelHeight,
+                ByteSize.fromBytes(asset.sizeBytes),
+                java.time.Instant.EPOCH
               )
+            )
+          )
 
-        i18n  <- EditorTranslations.init(Language.En)
-        store <- InMemoryDesignStore.make
-        host = EditorHost(
-          "dev-up",
-          store,
-          assetUploader = Some(uploader),
-          onComplete = Some(r => doneRef.set(Some(r)))
-        )
+      val i18n  = EditorTranslations.init(Language.En)
+      val store = InMemoryDesignStore.make()
+      val host  = EditorHost(
+        "dev-up",
+        store,
+        assetUploader = Some(uploader),
+        onComplete = Some(r => done = Some(r))
+      )
+      for
         ctrl <- EditorController.init(i18n, host, EditorLaunch())
         _    <- ctrl.createFromTemplate(Some("poster-photo"), DesignProductKind.Poster)
         // Add a1 (lands in empty photo slot -> used) and add a2 to library only (unused)
-        _ <- ctrl.addPhoto(a1, "blob:1", None)
-        _ <- ctrl.commit(d => DesignOps.addAsset(d, a2))
+        _ = ctrl.addPhoto(a1, "blob:1", None)
+        _ = ctrl.commit(d => DesignOps.addAsset(d, a2))
         _ <- ctrl.uploadPendingUsedAssets(retryFailed = true)
-        d <- ctrl.doc.get
-        u <- uploadedRef.get
+        d = ctrl.doc.get
+        u = uploaded
         _ <- ctrl.complete
-        r <- doneRef.get
       yield
         assert(u == List(a1.id)) // only the used photo uploaded; unused tray photo skipped
         assert(d.asset(a1.id).exists(_.storage.isInstanceOf[AssetStorage.Uploaded]))
         assert(d.asset(a2.id).exists(_.storage == AssetStorage.DeviceOnly))
-        assert(r.isDefined)
+        assert(done.isDefined)
     }
   }

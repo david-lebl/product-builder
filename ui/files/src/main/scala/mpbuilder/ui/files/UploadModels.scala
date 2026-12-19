@@ -1,12 +1,9 @@
 package mpbuilder.ui.files
 
-import zio.*
 import mpbuilder.artwork.*
-import mpbuilder.identity.SessionToken
+import mpbuilder.backoffice.BackofficeError
 import mpbuilder.shared.*
-import mpbuilder.shared.ByteSize
-import mpbuilder.backoffice.{BackofficeError, BackofficeFacade}
-import mpbuilder.storefront.{StorefrontError, StorefrontFacade}
+import mpbuilder.storefront.StorefrontError
 
 /** Why an upload (or claiming its file) failed, as the UI explains it: every case has its own translated message,
   * so no server text (English, with internal ids) ever reaches the user.
@@ -113,88 +110,3 @@ final case class TransferProgress(sent: ByteSize, total: ByteSize) derives CanEq
 
   /** Every byte is out (the server is now verifying). */
   def isComplete: Boolean = total.toBytes > 0 && sent.toBytes >= total.toBytes
-
-/** Sends one picked file to a BFF as a staged upload and returns its [[UploadId]] once the server has received and
-  * verified the whole file (to be claimed with an artwork command).
-  *
-  * The transport decides how bytes travel, following the server's [[UploadTicket]]: through the API in
-  * [[UploadParts]], or (a transport able to) straight to the store with a presigned request. Interrupting the
-  * calling fiber stops sending.
-  *
-  * Implementations: [[UploadTransport.inProcess]] (static demo, tests — calls the facade in the same process);
-  * the HTTP transport (`ui/http-client`) with byte-level progress.
-  */
-trait UploadTransport:
-  def upload(
-      token: SessionToken,
-      purpose: UploadPurpose,
-      file: BrowserPickedFile,
-      onProgress: TransferProgress => UIO[Unit]
-  ): IO[UploadIssue, UploadId]
-
-object UploadTransport:
-
-  /** Begins an upload of `size` bytes named `fileName` (a BFF's `beginUpload`, errors translated). */
-  type Begin = (SessionToken, UploadPurpose, NonEmptyString, ByteSize) => IO[UploadIssue, UploadTicket]
-
-  /** Sends one part of an upload (a BFF's `receiveUpload`, errors translated). */
-  type Receive = (SessionToken, UploadId, PartNumber, ByteStream) => IO[UploadIssue, UploadProgress]
-
-  /** Calls a facade in the same process: [[UploadTarget.ThroughApi]] parts are sliced from the file with `slicer`
-    * and handed over one at a time (progress is reported per part); a [[UploadTarget.Direct]] ticket fails with
-    * [[UploadIssue.TransferUnsupported]] — only a networked transport can send to a presigned URL.
-    */
-  def inProcess(begin: Begin, receive: Receive, slicer: FileSlicer): UploadTransport =
-    new UploadTransport:
-      def upload(
-          token: SessionToken,
-          purpose: UploadPurpose,
-          file: BrowserPickedFile,
-          onProgress: TransferProgress => UIO[Unit]
-      ): IO[UploadIssue, UploadId] =
-        begin(token, purpose, file.uploadName, file.size).flatMap { ticket =>
-          ticket.target match
-            case UploadTarget.ThroughApi(partSize) =>
-              sendParts(token, ticket.id, UploadParts(ticket.size, partSize), file.source, onProgress)
-            case UploadTarget.Direct(_) => ZIO.fail(UploadIssue.TransferUnsupported)
-        }
-
-      private def sendParts(
-          token: SessionToken,
-          id: UploadId,
-          parts: UploadParts,
-          source: UploadSource,
-          onProgress: TransferProgress => UIO[Unit]
-      ): IO[UploadIssue, UploadId] =
-        def send(part: PartNumber): IO[UploadIssue, UploadId] =
-          parts.sizeOf(part) match
-            case None       => ZIO.fail(UploadIssue.Empty)
-            case Some(size) =>
-              val offset = parts.offsetOf(part)
-              for
-                bytes    <- slicer.slice(source, offset, size.toBytes.toInt)
-                progress <- receive(token, id, part, BlobStorage.streamOf(bytes.toArray))
-                _        <- onProgress(TransferProgress(ByteSize.fromBytes(offset + size.toBytes), parts.total))
-                done     <- progress match
-                  case UploadProgress.PartStored(_, next) => send(next)
-                  case UploadProgress.Complete(received)  => ZIO.succeed(received.id)
-              yield done
-        onProgress(TransferProgress(ByteSize.fromBytes(0L), parts.total)) *> send(PartNumber.First)
-
-  /** The in-process transport of the storefront facade (shopper-owned uploads). */
-  def ofStorefront(facade: StorefrontFacade, slicer: FileSlicer): UploadTransport =
-    inProcess(
-      (token, purpose, name, size) =>
-        facade.beginUpload(token, purpose, name, size).mapError(UploadIssue.fromStorefront),
-      (token, id, part, body) => facade.receiveUpload(token, id, part, body).mapError(UploadIssue.fromStorefront),
-      slicer
-    )
-
-  /** The in-process transport of the backoffice facade (staff-owned uploads with staff file limits). */
-  def ofBackoffice(facade: BackofficeFacade, slicer: FileSlicer): UploadTransport =
-    inProcess(
-      (token, purpose, name, size) =>
-        facade.beginUpload(token, purpose, name, size).mapError(UploadIssue.fromBackoffice),
-      (token, id, part, body) => facade.receiveUpload(token, id, part, body).mapError(UploadIssue.fromBackoffice),
-      slicer
-    )

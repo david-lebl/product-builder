@@ -14,12 +14,15 @@ import mpbuilder.identity.*
 import mpbuilder.ordering.*
 import mpbuilder.pricing.*
 import mpbuilder.shared.*
-import zio.*
+import mpbuilder.ui.files.BackofficeClient
 
-/** `BackofficeFacade` implemented over HTTP (`/api/v1/admin`) by interpreting the shared Tapir
+import scala.concurrent.ExecutionContext.Implicits.global
+import scala.concurrent.Future
+
+/** `BackofficeClient` implemented over HTTP (`/api/v1/admin`) by interpreting the shared Tapir
   * [[BackofficeEndpoints]]. RBAC is enforced server-side.
   */
-final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) extends BackofficeFacade:
+final class HttpBackofficeClient(transport: HttpTransport, baseUrl: String) extends BackofficeClient:
 
   private val http = new TapirCaller[BackofficeError](transport, baseUrl)
 
@@ -28,18 +31,18 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
   override def loginStaff(
       email: EmailAddress,
       rawPassword: NonEmptyString
-  ): IO[BackofficeError, StaffAuthResult] =
+  ): Future[Either[BackofficeError, StaffAuthResult]] =
     http.call(E.loginStaff, StaffLoginRequest(email = email, password = rawPassword))
 
-  override def validateStaffSession(token: SessionToken): IO[BackofficeError, StaffAuthResult] =
+  override def validateStaffSession(token: SessionToken): Future[Either[BackofficeError, StaffAuthResult]] =
     http.call(E.validateStaffSession, bearerValue(token))
 
-  override def logoutStaff(token: SessionToken): UIO[Unit] =
-    http.call(E.logoutStaff, bearerValue(token)).ignore
+  override def logoutStaff(token: SessionToken): Future[Unit] =
+    http.call(E.logoutStaff, bearerValue(token)).map(_ => ())
 
   // ── Dashboard ──────────────────────────────────────────────────────────────
 
-  override def getDashboardSummary(token: SessionToken): IO[BackofficeError, BackofficeDashboardSummary] =
+  override def getDashboardSummary(token: SessionToken): Future[Either[BackofficeError, BackofficeDashboardSummary]] =
     http.call(E.getDashboardSummary, bearerValue(token))
 
   // ── Orders ─────────────────────────────────────────────────────────────────
@@ -47,31 +50,31 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
   override def listOrders(
       token: SessionToken,
       filter: OrderFilter
-  ): IO[BackofficeError, List[OrderView]] =
+  ): Future[Either[BackofficeError, List[OrderView]]] =
     http.call(E.listOrders, (bearerValue(token), filter))
 
-  override def getOrder(token: SessionToken, orderId: OrderId): IO[BackofficeError, OrderView] =
+  override def getOrder(token: SessionToken, orderId: OrderId): Future[Either[BackofficeError, OrderView]] =
     http.call(E.getOrder, (orderId, bearerValue(token)))
 
   override def acceptOrder(
       token: SessionToken,
       orderId: OrderId,
       note: Option[NonEmptyString]
-  ): IO[BackofficeError, OrderView] =
+  ): Future[Either[BackofficeError, OrderView]] =
     http.call(E.acceptOrder, (orderId, bearerValue(token), NoteRequest(note = note)))
 
   override def putOrderOnHold(
       token: SessionToken,
       orderId: OrderId,
       reason: NonEmptyString
-  ): IO[BackofficeError, OrderView] =
+  ): Future[Either[BackofficeError, OrderView]] =
     http.call(E.putOrderOnHold, (orderId, bearerValue(token), ReasonRequest(reason = reason)))
 
   override def resumeOrderFromHold(
       token: SessionToken,
       orderId: OrderId,
       note: Option[NonEmptyString]
-  ): IO[BackofficeError, OrderView] =
+  ): Future[Either[BackofficeError, OrderView]] =
     http.call(E.resumeOrderFromHold, (orderId, bearerValue(token), NoteRequest(note = note)))
 
   override def advanceOrderStage(
@@ -79,14 +82,14 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
       orderId: OrderId,
       target: OrderStatus,
       note: Option[NonEmptyString]
-  ): IO[BackofficeError, OrderView] =
+  ): Future[Either[BackofficeError, OrderView]] =
     http.call(E.advanceOrderStage, (orderId, bearerValue(token), AdvanceStageRequest(target = target, note = note)))
 
   override def confirmOrderPayment(
       token: SessionToken,
       orderId: OrderId,
       note: Option[NonEmptyString]
-  ): IO[BackofficeError, OrderView] =
+  ): Future[Either[BackofficeError, OrderView]] =
     http.call(E.confirmOrderPayment, (orderId, bearerValue(token), NoteRequest(note = note)))
 
   override def markOrderPaymentStatus(
@@ -94,27 +97,27 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
       orderId: OrderId,
       status: PaymentStatus,
       note: Option[NonEmptyString]
-  ): IO[BackofficeError, OrderView] =
+  ): Future[Either[BackofficeError, OrderView]] =
     http.call(
       E.markOrderPaymentStatus,
       (orderId, bearerValue(token), PaymentStatusRequest(status = status, note = note))
     )
 
-  override def editOrderLine(token: SessionToken, cmd: EditOrderLineCmd): IO[BackofficeError, OrderView] =
+  override def editOrderLine(token: SessionToken, cmd: EditOrderLineCmd): Future[Either[BackofficeError, OrderView]] =
     http.call(E.editOrderLine, (bearerValue(token), cmd))
 
   override def cancelOrder(
       token: SessionToken,
       orderId: OrderId,
       reason: NonEmptyString
-  ): IO[BackofficeError, OrderView] =
+  ): Future[Either[BackofficeError, OrderView]] =
     http.call(E.cancelOrder, (orderId, bearerValue(token), ReasonRequest(reason = reason)))
 
   override def addOrderInternalNote(
       token: SessionToken,
       orderId: OrderId,
       text: NonEmptyString
-  ): IO[BackofficeError, OrderView] =
+  ): Future[Either[BackofficeError, OrderView]] =
     http.call(E.addOrderInternalNote, (orderId, bearerValue(token), TextRequest(text = text)))
 
   // ── Artwork & Staged Uploads ───────────────────────────────────────────────
@@ -122,14 +125,14 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
   override def listOrderArtwork(
       token: SessionToken,
       orderId: OrderId
-  ): IO[BackofficeError, List[ArtworkSubmissionView]] =
+  ): Future[Either[BackofficeError, List[ArtworkSubmissionView]]] =
     http.call(E.listOrderArtwork, (orderId, bearerValue(token)))
 
   override def approveArtwork(
       token: SessionToken,
       artworkId: ArtworkId,
       overrideFailures: Boolean
-  ): IO[BackofficeError, ArtworkSubmissionView] =
+  ): Future[Either[BackofficeError, ArtworkSubmissionView]] =
     http.call(
       E.approveArtwork,
       (artworkId, bearerValue(token), ApproveArtworkRequest(overrideFailures = overrideFailures))
@@ -139,14 +142,14 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
       token: SessionToken,
       artworkId: ArtworkId,
       notes: NonEmptyString
-  ): IO[BackofficeError, ArtworkSubmissionView] =
+  ): Future[Either[BackofficeError, ArtworkSubmissionView]] =
     http.call(E.requestArtworkChanges, (artworkId, bearerValue(token), TextRequest(text = notes)))
 
   override def rejectArtwork(
       token: SessionToken,
       artworkId: ArtworkId,
       reason: NonEmptyString
-  ): IO[BackofficeError, ArtworkSubmissionView] =
+  ): Future[Either[BackofficeError, ArtworkSubmissionView]] =
     http.call(E.rejectArtwork, (artworkId, bearerValue(token), ReasonRequest(reason = reason)))
 
   override def beginUpload(
@@ -154,10 +157,10 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
       purpose: UploadPurpose,
       fileName: NonEmptyString,
       size: ByteSize
-  ): IO[BackofficeError, UploadTicket] =
+  ): Future[Either[BackofficeError, UploadTicket]] =
     http
       .call(E.beginUpload, (bearerValue(token), BeginUploadRequest(purpose, fileName, size)))
-      .map(StagedUploadCalls.ticketOf(_, size))
+      .map(_.map(StagedUploadCalls.ticketOf(_, size)))
 
   /** Collects the part (one part's bytes at most) and `PUT`s it as a binary body. */
   override def receiveUpload(
@@ -165,19 +168,20 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
       uploadId: UploadId,
       part: PartNumber,
       body: ByteStream
-  ): IO[BackofficeError, UploadProgress] =
-    StagedUploadCalls.collectPart(body).mapError(BackofficeError.ArtworkFailure(_)).flatMap { bytes =>
-      http
-        .call(E.receiveUpload, (uploadId, part, bearerValue(token), bytes.toArray))
-        .map(_.progress)
-    }
+  ): Future[Either[BackofficeError, UploadProgress]] =
+    StagedUploadCalls.collectPart(body).left.map(BackofficeError.ArtworkFailure(_)) match
+      case Left(err)    => Future.successful(Left(err))
+      case Right(bytes) =>
+        http
+          .call(E.receiveUpload, (uploadId, part, bearerValue(token), bytes))
+          .map(_.map(_.progress))
 
   override def uploadStaffArtworkRevision(
       token: SessionToken,
       orderId: OrderId,
       artworkId: ArtworkId,
       payload: StaffArtworkUploadPayload
-  ): IO[BackofficeError, ArtworkSubmissionView] =
+  ): Future[Either[BackofficeError, ArtworkSubmissionView]] =
     http.call(E.uploadStaffArtworkRevision, (orderId, artworkId, bearerValue(token), payload))
 
   override def uploadStaffOrderLineArtwork(
@@ -186,7 +190,7 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
       lineIndex: Int,
       componentKey: ComponentKey,
       payload: StaffArtworkUploadPayload
-  ): IO[BackofficeError, ArtworkSubmissionView] =
+  ): Future[Either[BackofficeError, ArtworkSubmissionView]] =
     http.call(
       E.uploadStaffOrderLineArtwork,
       (
@@ -200,127 +204,127 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
       token: SessionToken,
       orderId: OrderId,
       artworkId: ArtworkId
-  ): IO[BackofficeError, ArtworkSubmissionView] =
+  ): Future[Either[BackofficeError, ArtworkSubmissionView]] =
     http.call(E.rerunArtworkPreflight, (orderId, artworkId, bearerValue(token)))
 
   // ── Catalog ────────────────────────────────────────────────────────────────
 
-  override def getCatalog(token: SessionToken): IO[BackofficeError, ProductCatalog] =
+  override def getCatalog(token: SessionToken): Future[Either[BackofficeError, ProductCatalog]] =
     http.call(E.getCatalog, bearerValue(token))
 
-  override def getRuleset(token: SessionToken): IO[BackofficeError, CompatibilityRuleset] =
+  override def getRuleset(token: SessionToken): Future[Either[BackofficeError, CompatibilityRuleset]] =
     http.call(E.getRuleset, bearerValue(token))
 
   override def upsertCategory(
       token: SessionToken,
       category: ProductCategory
-  ): IO[BackofficeError, ProductCatalog] =
+  ): Future[Either[BackofficeError, ProductCatalog]] =
     http.call(E.upsertCategory, (bearerValue(token), category))
 
-  override def deleteCategory(token: SessionToken, id: CategoryId): IO[BackofficeError, ProductCatalog] =
+  override def deleteCategory(token: SessionToken, id: CategoryId): Future[Either[BackofficeError, ProductCatalog]] =
     http.call(E.deleteCategory, (id, bearerValue(token)))
 
   override def upsertMaterial(
       token: SessionToken,
       material: Material
-  ): IO[BackofficeError, ProductCatalog] =
+  ): Future[Either[BackofficeError, ProductCatalog]] =
     http.call(E.upsertMaterial, (bearerValue(token), material))
 
-  override def deleteMaterial(token: SessionToken, id: MaterialId): IO[BackofficeError, ProductCatalog] =
+  override def deleteMaterial(token: SessionToken, id: MaterialId): Future[Either[BackofficeError, ProductCatalog]] =
     http.call(E.deleteMaterial, (id, bearerValue(token)))
 
-  override def upsertFinish(token: SessionToken, finish: Finish): IO[BackofficeError, ProductCatalog] =
+  override def upsertFinish(token: SessionToken, finish: Finish): Future[Either[BackofficeError, ProductCatalog]] =
     http.call(E.upsertFinish, (bearerValue(token), finish))
 
-  override def deleteFinish(token: SessionToken, id: FinishId): IO[BackofficeError, ProductCatalog] =
+  override def deleteFinish(token: SessionToken, id: FinishId): Future[Either[BackofficeError, ProductCatalog]] =
     http.call(E.deleteFinish, (id, bearerValue(token)))
 
   override def upsertPrintingMethod(
       token: SessionToken,
       method: PrintingMethod
-  ): IO[BackofficeError, ProductCatalog] =
+  ): Future[Either[BackofficeError, ProductCatalog]] =
     http.call(E.upsertPrintingMethod, (bearerValue(token), method))
 
   override def deletePrintingMethod(
       token: SessionToken,
       id: PrintingMethodId
-  ): IO[BackofficeError, ProductCatalog] =
+  ): Future[Either[BackofficeError, ProductCatalog]] =
     http.call(E.deletePrintingMethod, (id, bearerValue(token)))
 
   override def upsertShowcaseListing(
       token: SessionToken,
       listing: ShowcaseListing
-  ): IO[BackofficeError, ProductCatalog] =
+  ): Future[Either[BackofficeError, ProductCatalog]] =
     http.call(E.upsertShowcaseListing, (bearerValue(token), listing))
 
   override def deleteShowcaseListing(
       token: SessionToken,
       categoryId: CategoryId
-  ): IO[BackofficeError, ProductCatalog] =
+  ): Future[Either[BackofficeError, ProductCatalog]] =
     http.call(E.deleteShowcaseListing, (categoryId, bearerValue(token)))
 
   override def upsertRule(
       token: SessionToken,
       rule: CompatibilityRule
-  ): IO[BackofficeError, CompatibilityRuleset] =
+  ): Future[Either[BackofficeError, CompatibilityRuleset]] =
     http.call(E.upsertRule, (bearerValue(token), rule))
 
-  override def deleteRule(token: SessionToken, id: RuleId): IO[BackofficeError, CompatibilityRuleset] =
+  override def deleteRule(token: SessionToken, id: RuleId): Future[Either[BackofficeError, CompatibilityRuleset]] =
     http.call(E.deleteRule, (id, bearerValue(token)))
 
   // ── Pricing ────────────────────────────────────────────────────────────────
 
-  override def listPricelists(token: SessionToken): IO[BackofficeError, List[Pricelist]] =
+  override def listPricelists(token: SessionToken): Future[Either[BackofficeError, List[Pricelist]]] =
     http.call(E.listPricelists, bearerValue(token))
 
-  override def savePricelist(token: SessionToken, pricelist: Pricelist): IO[BackofficeError, Pricelist] =
+  override def savePricelist(token: SessionToken, pricelist: Pricelist): Future[Either[BackofficeError, Pricelist]] =
     http.call(E.savePricelist, (bearerValue(token), pricelist))
 
-  override def listAgreements(token: SessionToken): IO[BackofficeError, List[CustomerPriceAgreement]] =
+  override def listAgreements(token: SessionToken): Future[Either[BackofficeError, List[CustomerPriceAgreement]]] =
     http.call(E.listAgreements, bearerValue(token))
 
   override def saveAgreement(
       token: SessionToken,
       agreement: CustomerPriceAgreement
-  ): IO[BackofficeError, CustomerPriceAgreement] =
+  ): Future[Either[BackofficeError, CustomerPriceAgreement]] =
     http.call(E.saveAgreement, (bearerValue(token), agreement))
 
   override def deleteAgreement(
       token: SessionToken,
       target: AgreementTarget,
       currency: Currency
-  ): IO[BackofficeError, Unit] =
+  ): Future[Either[BackofficeError, Unit]] =
     http.call(E.deleteAgreement, (bearerValue(token), DeleteAgreementRequest(target = target, currency = currency)))
 
-  override def listPromoCodes(token: SessionToken): IO[BackofficeError, List[PromoCode]] =
+  override def listPromoCodes(token: SessionToken): Future[Either[BackofficeError, List[PromoCode]]] =
     http.call(E.listPromoCodes, bearerValue(token))
 
-  override def savePromoCode(token: SessionToken, promo: PromoCode): IO[BackofficeError, PromoCode] =
+  override def savePromoCode(token: SessionToken, promo: PromoCode): Future[Either[BackofficeError, PromoCode]] =
     http.call(E.savePromoCode, (bearerValue(token), promo))
 
   override def setPromoCodeActive(
       token: SessionToken,
       id: DiscountCodeId,
       active: Boolean
-  ): IO[BackofficeError, PromoCode] =
+  ): Future[Either[BackofficeError, PromoCode]] =
     http.call(E.setPromoCodeActive, (id, bearerValue(token), ActiveRequest(active = active)))
 
-  override def deletePromoCode(token: SessionToken, id: DiscountCodeId): IO[BackofficeError, Unit] =
+  override def deletePromoCode(token: SessionToken, id: DiscountCodeId): Future[Either[BackofficeError, Unit]] =
     http.call(E.deletePromoCode, (id, bearerValue(token)))
 
-  override def listCostSheets(token: SessionToken): IO[BackofficeError, List[ProductionCostSheet]] =
+  override def listCostSheets(token: SessionToken): Future[Either[BackofficeError, List[ProductionCostSheet]]] =
     http.call(E.listCostSheets, bearerValue(token))
 
   override def saveCostSheet(
       token: SessionToken,
       sheet: ProductionCostSheet
-  ): IO[BackofficeError, ProductionCostSheet] =
+  ): Future[Either[BackofficeError, ProductionCostSheet]] =
     http.call(E.saveCostSheet, (bearerValue(token), sheet))
 
   override def simulateMargin(
       token: SessionToken,
       cmd: MarginSimulationCmd
-  ): IO[BackofficeError, MarginSimulationResult] =
+  ): Future[Either[BackofficeError, MarginSimulationResult]] =
     http.call(E.simulateMargin, (bearerValue(token), cmd))
 
   // ── Customers ──────────────────────────────────────────────────────────────
@@ -328,98 +332,98 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
   override def listCustomers(
       token: SessionToken,
       filter: CustomerFilter
-  ): IO[BackofficeError, List[CustomerView]] =
+  ): Future[Either[BackofficeError, List[CustomerView]]] =
     http.call(E.listCustomers, (bearerValue(token), filter))
 
   override def getCustomerDetail(
       token: SessionToken,
       id: CustomerId
-  ): IO[BackofficeError, CustomerDetailView] =
+  ): Future[Either[BackofficeError, CustomerDetailView]] =
     http.call(E.getCustomerDetail, (id, bearerValue(token)))
 
   override def registerCustomer(
       token: SessionToken,
       cmd: RegisterCustomerCmd
-  ): IO[BackofficeError, CustomerView] =
+  ): Future[Either[BackofficeError, CustomerView]] =
     http.call(E.registerCustomer, (bearerValue(token), cmd))
 
-  override def approveCustomer(token: SessionToken, id: CustomerId): IO[BackofficeError, CustomerView] =
+  override def approveCustomer(token: SessionToken, id: CustomerId): Future[Either[BackofficeError, CustomerView]] =
     http.call(E.approveCustomer, (id, bearerValue(token)))
 
   override def suspendCustomer(
       token: SessionToken,
       id: CustomerId,
       reason: NonEmptyString
-  ): IO[BackofficeError, CustomerView] =
+  ): Future[Either[BackofficeError, CustomerView]] =
     http.call(E.suspendCustomer, (id, bearerValue(token), ReasonRequest(reason = reason)))
 
   override def deactivateCustomer(
       token: SessionToken,
       id: CustomerId,
       reason: NonEmptyString
-  ): IO[BackofficeError, CustomerView] =
+  ): Future[Either[BackofficeError, CustomerView]] =
     http.call(E.deactivateCustomer, (id, bearerValue(token), ReasonRequest(reason = reason)))
 
   override def changeCustomerTier(
       token: SessionToken,
       id: CustomerId,
       tier: CustomerTier
-  ): IO[BackofficeError, CustomerView] =
+  ): Future[Either[BackofficeError, CustomerView]] =
     http.call(E.changeCustomerTier, (id, bearerValue(token), TierRequest(tier = tier)))
 
   override def grantCustomerPaymentTerms(
       token: SessionToken,
       id: CustomerId,
       terms: PaymentTerms
-  ): IO[BackofficeError, CustomerView] =
+  ): Future[Either[BackofficeError, CustomerView]] =
     http.call(E.grantCustomerPaymentTerms, (id, bearerValue(token), terms))
 
   override def updateCustomerProfile(
       token: SessionToken,
       cmd: UpdateCustomerProfileCmd
-  ): IO[BackofficeError, CustomerView] =
+  ): Future[Either[BackofficeError, CustomerView]] =
     http.call(E.updateCustomerProfile, (bearerValue(token), cmd))
 
   override def addCustomerNote(
       token: SessionToken,
       id: CustomerId,
       text: NonEmptyString
-  ): IO[BackofficeError, CustomerView] =
+  ): Future[Either[BackofficeError, CustomerView]] =
     http.call(E.addCustomerNote, (id, bearerValue(token), TextRequest(text = text)))
 
-  override def lookupCompany(token: SessionToken, query: String): IO[BackofficeError, RegisteredCompany] =
+  override def lookupCompany(token: SessionToken, query: String): Future[Either[BackofficeError, RegisteredCompany]] =
     http.call(E.lookupCompany, (query, bearerValue(token)))
 
   // ── Staff ──────────────────────────────────────────────────────────────────
 
-  override def listStaffMembers(token: SessionToken): IO[BackofficeError, List[StaffMemberView]] =
+  override def listStaffMembers(token: SessionToken): Future[Either[BackofficeError, List[StaffMemberView]]] =
     http.call(E.listStaffMembers, bearerValue(token))
 
   override def createStaffMember(
       token: SessionToken,
       cmd: CreateStaffCmd
-  ): IO[BackofficeError, StaffMemberView] =
+  ): Future[Either[BackofficeError, StaffMemberView]] =
     http.call(E.createStaffMember, (bearerValue(token), cmd))
 
   override def updateStaffRoles(
       token: SessionToken,
       employeeId: EmployeeId,
       roles: Set[EmployeeRole]
-  ): IO[BackofficeError, StaffMemberView] =
+  ): Future[Either[BackofficeError, StaffMemberView]] =
     http.call(E.updateStaffRoles, (employeeId, bearerValue(token), RolesRequest(roles = roles)))
 
   override def setStaffActive(
       token: SessionToken,
       employeeId: EmployeeId,
       isActive: Boolean
-  ): IO[BackofficeError, StaffMemberView] =
+  ): Future[Either[BackofficeError, StaffMemberView]] =
     http.call(E.setStaffActive, (employeeId, bearerValue(token), ActiveRequest(active = isActive)))
 
   override def resetStaffPassword(
       token: SessionToken,
       email: EmailAddress,
       newRawPassword: NonEmptyString
-  ): IO[BackofficeError, Unit] =
+  ): Future[Either[BackofficeError, Unit]] =
     http.call(
       E.resetStaffPassword,
       (bearerValue(token), PasswordResetRequest(email = email, newPassword = newRawPassword))
@@ -429,58 +433,58 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
 
   override def getStoreDeliverySettings(
       token: SessionToken
-  ): IO[BackofficeError, StoreDeliverySettingsView] =
+  ): Future[Either[BackofficeError, StoreDeliverySettingsView]] =
     http.call(E.getStoreDeliverySettings, bearerValue(token))
 
   override def upsertPickupLocation(
       token: SessionToken,
       loc: ShopPickupLocation
-  ): IO[BackofficeError, List[ShopPickupLocation]] =
+  ): Future[Either[BackofficeError, List[ShopPickupLocation]]] =
     http.call(E.upsertPickupLocation, (bearerValue(token), loc))
 
   override def deletePickupLocation(
       token: SessionToken,
       id: DeliveryOptionId
-  ): IO[BackofficeError, List[ShopPickupLocation]] =
+  ): Future[Either[BackofficeError, List[ShopPickupLocation]]] =
     http.call(E.deletePickupLocation, (id, bearerValue(token)))
 
   override def upsertCourierOption(
       token: SessionToken,
       opt: CourierServiceOption
-  ): IO[BackofficeError, List[CourierServiceOption]] =
+  ): Future[Either[BackofficeError, List[CourierServiceOption]]] =
     http.call(E.upsertCourierOption, (bearerValue(token), opt))
 
   override def deleteCourierOption(
       token: SessionToken,
       currency: Currency,
       id: DeliveryOptionId
-  ): IO[BackofficeError, List[CourierServiceOption]] =
+  ): Future[Either[BackofficeError, List[CourierServiceOption]]] =
     http.call(E.deleteCourierOption, (currency, id, bearerValue(token)))
 
   override def upsertBankAccount(
       token: SessionToken,
       currency: Currency,
       account: BankAccountConfig
-  ): IO[BackofficeError, Map[Currency, BankAccountConfig]] =
+  ): Future[Either[BackofficeError, Map[Currency, BankAccountConfig]]] =
     http.call(E.upsertBankAccount, (currency, bearerValue(token), account))
 
   // ── Manufacturing PDFs (Backoffice-Only) ───────────────────────────────────
 
   override def listProductionProfiles(
       token: SessionToken
-  ): IO[BackofficeError, List[ProductionProfile]] =
+  ): Future[Either[BackofficeError, List[ProductionProfile]]] =
     http.call(E.listProductionProfiles, bearerValue(token))
 
   override def listOrderDesignSnapshots(
       token: SessionToken,
       orderId: OrderId
-  ): IO[BackofficeError, List[DesignSnapshot]] =
+  ): Future[Either[BackofficeError, List[DesignSnapshot]]] =
     http.call(E.listOrderDesignSnapshots, (orderId, bearerValue(token)))
 
   override def listOrderProductionOutputs(
       token: SessionToken,
       orderId: OrderId
-  ): IO[BackofficeError, List[ProductionOutput]] =
+  ): Future[Either[BackofficeError, List[ProductionOutput]]] =
     http.call(E.listOrderProductionOutputs, (orderId, bearerValue(token)))
 
   override def generateProductionPdf(
@@ -488,7 +492,7 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
       orderId: OrderId,
       snapshotId: DesignSnapshotId,
       profileId: ProductionProfileId
-  ): IO[BackofficeError, ProductionOutput] =
+  ): Future[Either[BackofficeError, ProductionOutput]] =
     http.call(
       E.generateProductionPdf,
       (orderId, bearerValue(token), GenerateProductionPdfRequest(snapshotId, profileId))
@@ -498,8 +502,8 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
       token: SessionToken,
       outputId: ProductionOutputId,
       role: ProductionFileRole
-  ): IO[BackofficeError, (ProductionFile, BlobContent)] =
-    http.callBinary(E.downloadProductionFile, (outputId, role, bearerValue(token))).map {
+  ): Future[Either[BackofficeError, (ProductionFile, BlobContent)]] =
+    http.callBinary(E.downloadProductionFile, (outputId, role, bearerValue(token))).map(_.map {
       case (bytes, contentType, contentDisposition, _, _) =>
         val ct   = contentType.flatMap(MediaType(_).toOption).getOrElse(MediaType.Pdf)
         val name = NonEmptyString.unsafe(
@@ -511,4 +515,4 @@ final class HttpBackofficeFacade(transport: HttpTransport, baseUrl: String) exte
         val file = ProductionFile(role, name, key, FileFormat.Pdf, size, sha)
         val blob = BlobContent(BlobInfo(key, ct, size), BlobStorage.streamOf(bytes))
         (file, blob)
-    }
+    })

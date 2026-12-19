@@ -1,13 +1,12 @@
 package mpbuilder.json
 
-import zio.*
-import mpbuilder.testkit.ZSpec
+import mpbuilder.testkit.OxSpec
 import mpbuilder.design.*
 import mpbuilder.json.DesignCodecs.given
 import mpbuilder.json.JsonSupport.*
 import mpbuilder.shared.*
 
-object DesignCodecsSpec extends ZSpec:
+class DesignCodecsSpec extends OxSpec:
 
   "DesignCodecs" - {
     "every template document round-trips losslessly" in {

@@ -1,8 +1,9 @@
 package mpbuilder.ui.shared.components
 
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
 import mpbuilder.ui.kit.reactive.*
+
+import scala.concurrent.{ExecutionContext, Future}
 
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.theme.KitTheme.*
@@ -34,10 +35,11 @@ object ProductionNoteEditor:
 
   final class Handle(val editingKey: VarRef[Option[String]], val text: VarRef[String]):
 
-    def start(key: String, current: Option[String]): UIO[Unit] =
-      text.set(current.getOrElse("")) *> editingKey.set(Some(key))
+    def start(key: String, current: Option[String]): Unit =
+      text.set(current.getOrElse(""))
+      editingKey.set(Some(key))
 
-    def cancel: UIO[Unit] = editingKey.set(None)
+    def cancel: Unit = editingKey.set(None)
 
     /** @param onSave receives the trimmed note (`None` when blank) and returns whether it was saved. */
     def render(
@@ -45,8 +47,8 @@ object ProductionNoteEditor:
         current: Option[String],
         editable: Boolean,
         i18n: AppI18n[Language],
-        onSave: Option[String] => UIO[Boolean]
-    ): Node =
+        onSave: Option[String] => Future[Boolean]
+    )(using ExecutionContext): Node =
       div(
         display.contents,
         child <-- editingKey.map({ editing =>
@@ -55,7 +57,9 @@ object ProductionNoteEditor:
         })
       )
 
-    private def editor(i18n: AppI18n[Language], onSave: Option[String] => UIO[Boolean]): Node =
+    private def editor(i18n: AppI18n[Language], onSave: Option[String] => Future[Boolean])(using
+        ExecutionContext
+    ): Node =
       div(
         cls := "mp-production-note-editor",
         stackXs,
@@ -73,13 +77,12 @@ object ProductionNoteEditor:
           flexWrap := "wrap",
           button(
             cls := "mp-btn mp-btn-primary mp-btn-sm",
-            onClick.run({
-              for
-                raw <- text.get
-                ok  <- onSave(Option(raw.trim).filter(_.nonEmpty))
-                _   <- if ok then cancel else ZIO.unit
-              yield ()
-            }),
+            onClick.run {
+              val raw = text.get
+              onSave(Option(raw.trim).filter(_.nonEmpty)).map { ok =>
+                if ok then cancel
+              }
+            },
             child.text <-- i18n.t("note-production-save")
           ),
           button(
@@ -117,4 +120,4 @@ object ProductionNoteEditor:
   object Handle:
     def apply(): Handle = new Handle(VarRef(None), VarRef(""))
 
-    def make: UIO[Handle] = ZIO.succeed(apply())
+    def make: Handle = apply()

@@ -1,7 +1,5 @@
 package mpbuilder.catalog.sample
 
-import zio.NonEmptyChunk
-
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
 

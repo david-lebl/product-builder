@@ -21,20 +21,24 @@ val commonScalacOptions = Seq(
 
 val rootDir = moduleDir
 
-val zioVersion        = "2.1.27"
-val zioPreludeVersion = "1.0.0-RC49"
+val oxVersion         = "1.1.3"
 val jsoniterVersion   = "2.43.0"
-val zioHttpVersion    = "3.12.0"
 val tapirVersion      = "1.14.3"
+val sttpClient4Ver    = "4.1.3"
 val apispecVersion    = "0.12.1"
 val magnumVersion     = "2.0.0"
+val munitVersion      = "1.3.6"
+val slf4jVersion      = "2.0.17"
+val logbackVersion    = "1.5.18"
 
-// Every backend module is written against ZIO (effects, Ref, Clock, Chunk) + ZIO Prelude (`Validation`).
-val backendCoreDeps = Seq(
-  mvn"dev.zio::zio::${zioVersion}",
-  mvn"dev.zio::zio-streams::${zioVersion}",
-  mvn"dev.zio::zio-prelude::${zioPreludeVersion}",
+// JVM backend modules use Ox (direct-style structured concurrency on JDK 25 virtual threads) + SLF4J.
+val backendJvmCoreDeps = Seq(
+  mvn"com.softwaremill.ox::core::${oxVersion}",
+  mvn"org.slf4j:slf4j-api:${slf4jVersion}",
 )
+
+// Cross-compiled Scala.js backend modules are pure direct-style Scala 3 (no Ox, no ZIO, no Cats).
+val backendCoreDeps = Seq.empty[mill.scalalib.Dep]
 
 val backendJsExtraDeps = Seq(
   mvn"io.github.cquiroz::scala-java-time::${javaTimeJsVer}",
@@ -43,11 +47,10 @@ val backendJsExtraDeps = Seq(
 )
 
 val backendTestDeps = Seq(
-  mvn"dev.zio::zio-test::${zioVersion}",
-  mvn"dev.zio::zio-test-sbt::${zioVersion}",
+  mvn"org.scalameta::munit::${munitVersion}",
 )
 
-val zioTestFramework = "zio.test.sbt.ZTestFramework"
+val munitTestFramework = "munit.Framework"
 
 /** Testcontainers reads `DOCKER_HOST` but not Docker CLI contexts (colima, OrbStack, …): when `DOCKER_HOST` is unset,
   * hand the test JVMs the active context's endpoint, with the in-VM socket path for Ryuk.
@@ -82,9 +85,10 @@ val tapirClientDeps = Seq(
   mvn"com.softwaremill.sttp.tapir::tapir-sttp-client4::${tapirVersion}",
 )
 
-// Tapir zio-http server interpreter (JVM).
+// Tapir Netty sync server interpreter (JVM, virtual-thread direct style via Ox).
 val tapirServerDeps = Seq(
-  mvn"com.softwaremill.sttp.tapir::tapir-zio-http-server::${tapirVersion}",
+  mvn"com.softwaremill.sttp.tapir::tapir-netty-server-sync::${tapirVersion}",
+  mvn"ch.qos.logback:logback-classic:${logbackVersion}",
 )
 
 // Tapir OpenAPI 3.1 generator + JSON serialization (JVM).
@@ -93,15 +97,14 @@ val tapirOpenApiDeps = Seq(
   mvn"com.softwaremill.sttp.apispec::openapi-circe::${apispecVersion}",
 )
 
-// zio-http: server runtime and JVM HTTP client (the Scala.js client uses `fetch`).
+// sttp client4 sync backend for JVM HTTP calls (the Scala.js client uses `window.fetch`).
 val httpDeps = Seq(
-  mvn"dev.zio::zio-http::${zioHttpVersion}",
+  mvn"com.softwaremill.sttp.client4::core::${sttpClient4Ver}",
 )
 
-// JVM-only database infrastructure: Magnum (JDBC) + its ZIO transactor, HikariCP pool, PostgreSQL JDBC driver.
+// JVM-only database infrastructure: direct-style Magnum (JDBC), HikariCP pool, PostgreSQL JDBC driver.
 val dbDeps = Seq(
   mvn"com.augustnagro::magnum::${magnumVersion}",
-  mvn"com.augustnagro::magnumzio::${magnumVersion}",
   mvn"com.augustnagro::magnumpg::${magnumVersion}",
   mvn"com.zaxxer:HikariCP:7.1.0",
   mvn"org.postgresql:postgresql:42.7.15",
@@ -154,14 +157,14 @@ trait BackendJvmModule extends ScalaModule {
   def scalacOptions = Task { commonScalacOptions ++ scalacExtra() }
   def sources = Task.Sources(baseDir / "src" / "main" / "scala")
   def resources = Task.Sources(baseDir / "src" / "main" / "resources")
-  def mvnDeps = backendCoreDeps
+  def mvnDeps = backendJvmCoreDeps
 
   trait CoreTests extends ScalaTests {
     def sources = Task.Sources(baseDir / "src" / "test" / "scala")
     def resources = Task.Sources(baseDir / "src" / "test" / "resources")
     def moduleDeps = super.moduleDeps ++ Seq(build.modules.testkit.jvm)
     def mvnDeps = backendTestDeps
-    def testFramework = zioTestFramework
+    def testFramework = munitTestFramework
     def forkEnv = Task { super.forkEnv() ++ dockerTestEnv }
   }
 }
@@ -202,7 +205,7 @@ trait BackendJsModule extends SharedJsModule {
 
 /** JVM-only outbound persistence adapter (`<context>/02-o-db`) built on `platform.db` (Magnum/JDBC). */
 trait BackendDbModule extends BackendJvmModule {
-  def mvnDeps = backendCoreDeps ++ dbDeps ++ jsonDeps
+  def mvnDeps = backendJvmCoreDeps ++ dbDeps ++ jsonDeps
 
   trait DbTests extends CoreTests {
     def mvnDeps = backendTestDeps ++ dbTestDeps
@@ -251,10 +254,10 @@ trait ContextDbModule(coreJvm: BackendJvmModule, memory: ContextMemoryModule) ex
   }
 }
 
-/** Laminar UI library (Scala.js only): Laminar + ZIO on top of the backend's Scala.js dependency set.
+/** Laminar UI library (Scala.js only): Laminar + stdlib `Future` on top of the pure-Scala backend JS set.
   *
-  * Its tests run on Node.js with jsdom (`npm install` at the repository root provides `node_modules/jsdom`), on ZIO
-  * Test through `modules.testkit`'s `ZSpec`.
+  * Its tests run on Node.js with jsdom (`npm install` at the repository root provides `node_modules/jsdom`), on MUnit
+  * through `modules.testkit`'s `OxSpec`.
   */
 trait UiJsModule extends BackendJsModule {
   def scalacExtra = Task.Input {
@@ -270,7 +273,7 @@ trait UiJsModule extends BackendJsModule {
     def resources = Task.Sources(baseDir / "src" / "test" / "resources")
     def moduleDeps = super.moduleDeps ++ Seq(build.modules.testkit.js, build.ui.testkit)
     def mvnDeps = backendTestDeps
-    def testFramework = zioTestFramework
+    def testFramework = munitTestFramework
     def jsEnvConfig = Task {
       mill.scalajslib.api.JsEnvConfig.JsDom(env = Map("NODE_PATH" -> (rootDir / "node_modules").toString))
     }

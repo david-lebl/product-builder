@@ -1,7 +1,6 @@
 package mpbuilder.design.pdf
 
-import zio.*
-import mpbuilder.testkit.ZSpec
+import mpbuilder.testkit.*
 import mpbuilder.design.*
 import mpbuilder.platform.pdf.*
 import mpbuilder.shared.*
@@ -11,9 +10,10 @@ import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject
 import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Path}
 import java.time.Instant
+import java.util.concurrent.atomic.AtomicReference
 import scala.jdk.CollectionConverters.*
 
-object ProductionPdfRendererSpec extends ZSpec:
+class ProductionPdfRendererSpec extends OxSpec:
 
   private val ctxEn = TemplateContext(Language.En, 2027)
 
@@ -173,17 +173,18 @@ object ProductionPdfRendererSpec extends ZSpec:
   "ProductionPdfRenderer (Phase 2)" - {
     "Mimaki RasterLink CombinedPdf stamps exact TrimBox/BleedBox, CutContourThru /Separation spot, OCG & overprint" in {
       val sticker = DesignTemplates.blank(ctxEn, DesignProductKind.Sticker)
-      for
-        blobs <- BlobStorage.inMemory
-        renderer = new ProductionPdfRenderer(blobs, PdfRendererConfig(mode = PdfEngineMode.JvmOnly))
-        files <- renderer.render(
-          RenderProductionPdfRequest(
-            snapshot = makeSnapshot(sticker, "Round Die-Cut Sticker"),
-            profile = ProductionProfiles.MimakiRasterLink,
-            assets = Map.empty
+      either[String, Unit] {
+        val blobs    = BlobStorage.inMemory()
+        val renderer = new ProductionPdfRenderer(blobs, PdfRendererConfig(mode = PdfEngineMode.JvmOnly))
+        val files    = renderer
+          .render(
+            RenderProductionPdfRequest(
+              snapshot = makeSnapshot(sticker, "Round Die-Cut Sticker"),
+              profile = ProductionProfiles.MimakiRasterLink,
+              assets = Map.empty
+            )
           )
-        )
-      yield
+          .ok
         assert(files.size == 1 && files.head.role == ProductionFileRole.Combined)
         val info = inspectPdf(files.head.bytes.toArray)
         assert(info.pageCount == 1 && info.version == 1.6f)
@@ -194,6 +195,7 @@ object ProductionPdfRendererSpec extends ZSpec:
         assert(info.ocgLayers.contains("CutContourThru"))
         assert(info.hasOverprint)
         assert(info.xmp.contains("PDF/X-4") && info.trapped == "False")
+      }
     }
 
     "Summa GoSign Split produces box-matched Print PDF (zero cut spots) and Cut PDF (Kiss-cut + Thru-cut backing OCGs)" in {
@@ -203,17 +205,18 @@ object ProductionPdfRendererSpec extends ZSpec:
           cut = Some(CutSpec(CutKind.KissCut, CutShape.Star(5, 0.45), BorderFill.Material, backingPaddingMm = 6.0))
         )
       )
-      for
-        blobs <- BlobStorage.inMemory
-        renderer = new ProductionPdfRenderer(blobs, PdfRendererConfig(mode = PdfEngineMode.JvmOnly))
-        files <- renderer.render(
-          RenderProductionPdfRequest(
-            snapshot = makeSnapshot(kissCut, "Kiss-Cut Star"),
-            profile = ProductionProfiles.SummaGoSignSplit,
-            assets = Map.empty
+      either[String, Unit] {
+        val blobs    = BlobStorage.inMemory()
+        val renderer = new ProductionPdfRenderer(blobs, PdfRendererConfig(mode = PdfEngineMode.JvmOnly))
+        val files    = renderer
+          .render(
+            RenderProductionPdfRequest(
+              snapshot = makeSnapshot(kissCut, "Kiss-Cut Star"),
+              profile = ProductionProfiles.SummaGoSignSplit,
+              assets = Map.empty
+            )
           )
-        )
-      yield
+          .ok
         assert(files.map(_.role) == List(ProductionFileRole.Print, ProductionFileRole.Cut))
         val printInfo = inspectPdf(files(0).bytes.toArray)
         val cutInfo   = inspectPdf(files(1).bytes.toArray)
@@ -229,41 +232,45 @@ object ProductionPdfRendererSpec extends ZSpec:
         assert(cutInfo.spotColors == Set("Kiss-cut", "Thru-cut"))
         assert(cutInfo.ocgLayers == Set("Kiss-cut", "Thru-cut"))
         assert(cutInfo.hasOverprint)
+      }
     }
 
     "Roland VersaWorks stamps PerfCutContour and choked RDG_WHITE overprint layer when includeWhiteUnderprint = true" in {
       val sticker = DesignTemplates.blank(ctxEn, DesignProductKind.Sticker)
-      for
-        blobs <- BlobStorage.inMemory
-        renderer = new ProductionPdfRenderer(blobs, PdfRendererConfig(mode = PdfEngineMode.JvmOnly))
-        files <- renderer.render(
-          RenderProductionPdfRequest(
-            snapshot = makeSnapshot(sticker, "Clear Vinyl Sticker"),
-            profile = ProductionProfiles.RolandVersaWorks,
-            assets = Map.empty,
-            includeWhiteUnderprint = true
+      either[String, Unit] {
+        val blobs    = BlobStorage.inMemory()
+        val renderer = new ProductionPdfRenderer(blobs, PdfRendererConfig(mode = PdfEngineMode.JvmOnly))
+        val files    = renderer
+          .render(
+            RenderProductionPdfRequest(
+              snapshot = makeSnapshot(sticker, "Clear Vinyl Sticker"),
+              profile = ProductionProfiles.RolandVersaWorks,
+              assets = Map.empty,
+              includeWhiteUnderprint = true
+            )
           )
-        )
-      yield
+          .ok
         val info = inspectPdf(files.head.bytes.toArray)
         assert(info.spotColors == Set("PerfCutContour", "RDG_WHITE"))
         assert(info.ocgLayers == Set("PerfCutContour", "RDG_WHITE"))
         assert(info.hasOverprint)
+      }
     }
 
     "GenericPressPdfX4 renders multi-page Business Card with expanded MediaBox, centered Trim/Bleed & /Separation /All crop marks" in {
       val card = DesignTemplates.instantiate(DesignTemplates.find("bc-classic").get, ctxEn)
-      for
-        blobs <- BlobStorage.inMemory
-        renderer = new ProductionPdfRenderer(blobs, PdfRendererConfig(mode = PdfEngineMode.JvmOnly))
-        files <- renderer.render(
-          RenderProductionPdfRequest(
-            snapshot = makeSnapshot(card, "Business Card"),
-            profile = ProductionProfiles.GenericPressPdfX4,
-            assets = Map.empty
+      either[String, Unit] {
+        val blobs    = BlobStorage.inMemory()
+        val renderer = new ProductionPdfRenderer(blobs, PdfRendererConfig(mode = PdfEngineMode.JvmOnly))
+        val files    = renderer
+          .render(
+            RenderProductionPdfRequest(
+              snapshot = makeSnapshot(card, "Business Card"),
+              profile = ProductionProfiles.GenericPressPdfX4,
+              assets = Map.empty
+            )
           )
-        )
-      yield
+          .ok
         assert(files.size == 1 && files.head.role == ProductionFileRole.Print)
         val info = inspectPdf(files.head.bytes.toArray)
         assert(info.pageCount == card.pages.size)
@@ -274,6 +281,7 @@ object ProductionPdfRendererSpec extends ZSpec:
         assert(info.ocgLayers.contains("Marks") && info.spotColors.contains("All"))
         // PrintOnly press profile must never emit cut spots
         assert(!info.spotColors.contains("CutContour"))
+      }
     }
 
     "embeds uploaded BlobStorage photo originals into the rendered PDF" in {
@@ -313,94 +321,89 @@ object ProductionPdfRendererSpec extends ZSpec:
       )
       // Use a zero-marks PrintOnly profile so the embedded PDImageXObject sits directly on page 0 resources.
       val noMarksPrint = ProductionProfiles.GenericPressPdfX4.copy(marks = ProductionMarks())
-      for
-        blobs <- BlobStorage.inMemory
-        _     <- blobs.put(key, MediaType.Png, BlobStorage.streamOf(samplePng)).orDieAny
-        renderer = new ProductionPdfRenderer(blobs, PdfRendererConfig(mode = PdfEngineMode.JvmOnly))
-        files <- renderer.render(
-          RenderProductionPdfRequest(
-            snapshot = makeSnapshot(doc, "Photo Flyer"),
-            profile = noMarksPrint,
-            assets = Map(aid -> record)
+      either[String, Unit] {
+        val blobs    = BlobStorage.inMemory()
+        val _        = blobs.put(key, MediaType.Png, BlobStorage.streamOf(samplePng)).orDieAny
+        val renderer = new ProductionPdfRenderer(blobs, PdfRendererConfig(mode = PdfEngineMode.JvmOnly))
+        val files    = renderer
+          .render(
+            RenderProductionPdfRequest(
+              snapshot = makeSnapshot(doc, "Photo Flyer"),
+              profile = noMarksPrint,
+              assets = Map(aid -> record)
+            )
           )
-        )
-      yield
+          .ok
         val info = inspectPdf(files.head.bytes.toArray)
         assert(info.imageCount == 1)
+      }
     }
 
     "invokes Stage 2 CMYK converter strictly BEFORE Stage 3 spot stamping and skips it for PreserveRgb & CutOnly" in {
       val sticker = DesignTemplates.blank(ctxEn, DesignProductKind.Sticker)
-      for
-        blobs              <- BlobStorage.inMemory
-        callsRef           <- Ref.make(0)
-        sawSpotInStage2Ref <- Ref.make(false)
-        fakeGs = new CmykPdfConverter:
-          override def isAvailable: UIO[Boolean] = ZIO.succeed(true)
+      either[String, Unit] {
+        val blobs              = BlobStorage.inMemory()
+        val callsRef           = new AtomicReference(0)
+        val sawSpotInStage2Ref = new AtomicReference(false)
+        val fakeGs             = new CmykPdfConverter:
+          override def isAvailable: Boolean = true
           override def convertToCmyk(
               inputPdf: Path,
               outputPdf: Path,
               iccProfilePath: Option[Path],
               pdfX4: Boolean
-          ): IO[PdfError, Unit] =
-            for
-              _       <- callsRef.update(_ + 1)
-              hasSpot <- ZIO.succeed {
-                val bytes = Files.readAllBytes(inputPdf)
-                val _     = Files.write(outputPdf, bytes)
-                inspectPdf(bytes).spotColors.nonEmpty
-              }
-              _ <- sawSpotInStage2Ref.set(hasSpot)
-            yield ()
+          ): Either[PdfError, Unit] =
+            callsRef.update(_ + 1)
+            val bytes = Files.readAllBytes(inputPdf)
+            val _     = Files.write(outputPdf, bytes)
+            sawSpotInStage2Ref.set(inspectPdf(bytes).spotColors.nonEmpty)
+            Right(())
 
-        renderer = new ProductionPdfRenderer(
+        val renderer = new ProductionPdfRenderer(
           blobs,
           PdfRendererConfig(mode = PdfEngineMode.JvmOnly),
           cmykConverterOverride = Some(fakeGs)
         )
         // 1) RasterLink (Fogra51) -> invokes Stage 2 BEFORE Stage 3 stamps CutContourThru
-        rlFiles <- renderer.render(
-          RenderProductionPdfRequest(makeSnapshot(sticker), ProductionProfiles.MimakiRasterLink, Map.empty)
-        )
-        calls1  <- callsRef.get
-        sawSpot <- sawSpotInStage2Ref.get
+        val rlFiles = renderer
+          .render(
+            RenderProductionPdfRequest(makeSnapshot(sticker), ProductionProfiles.MimakiRasterLink, Map.empty)
+          )
+          .ok
+        val calls1  = callsRef.get()
+        val sawSpot = sawSpotInStage2Ref.get()
         // 2) CutOnly profile -> skips Stage 2 completely
-        cutOnlyProfile = ProductionProfiles.SummaGoSignSplit.copy(packaging = OutputPackaging.CutOnly)
-        cutFiles <- renderer.render(RenderProductionPdfRequest(makeSnapshot(sticker), cutOnlyProfile, Map.empty))
-        calls2   <- callsRef.get
+        val cutOnlyProfile = ProductionProfiles.SummaGoSignSplit.copy(packaging = OutputPackaging.CutOnly)
+        val cutFiles       =
+          renderer.render(RenderProductionPdfRequest(makeSnapshot(sticker), cutOnlyProfile, Map.empty)).ok
+        val calls2 = callsRef.get()
         // 3) PreserveRgb -> skips Stage 2 completely
-        rgbProfile = ProductionProfiles.GenericPressPdfX4.copy(colorProfile = ColorProfile.PreserveRgb)
-        _      <- renderer.render(RenderProductionPdfRequest(makeSnapshot(sticker), rgbProfile, Map.empty))
-        calls3 <- callsRef.get
-      yield
+        val rgbProfile = ProductionProfiles.GenericPressPdfX4.copy(colorProfile = ColorProfile.PreserveRgb)
+        val _          = renderer.render(RenderProductionPdfRequest(makeSnapshot(sticker), rgbProfile, Map.empty)).ok
+        val calls3     = callsRef.get()
         assert(calls1 == 1 && !sawSpot)
         assert(inspectPdf(rlFiles.head.bytes.toArray).spotColors.contains("CutContourThru"))
         assert(cutFiles.map(_.role) == List(ProductionFileRole.Cut) && calls2 == 1)
         assert(calls3 == 1)
+      }
     }
 
     "fails cleanly when requireGhostscript = true and Ghostscript is unavailable" in {
       val unavailableGs = new CmykPdfConverter:
-        override def isAvailable: UIO[Boolean] = ZIO.succeed(false)
-        override def convertToCmyk(i: Path, o: Path, icc: Option[Path], x4: Boolean): IO[PdfError, Unit] =
-          ZIO.fail(PdfError("missing", PdfStage.ColorConversion))
+        override def isAvailable: Boolean = false
+        override def convertToCmyk(i: Path, o: Path, icc: Option[Path], x4: Boolean): Either[PdfError, Unit] =
+          Left(PdfError("missing", PdfStage.ColorConversion))
 
-      val sticker = DesignTemplates.blank(ctxEn, DesignProductKind.Sticker)
-      for
-        blobs <- BlobStorage.inMemory
-        renderer = new ProductionPdfRenderer(
-          blobs,
-          PdfRendererConfig(mode = PdfEngineMode.JvmOnly, requireGhostscript = true),
-          cmykConverterOverride = Some(unavailableGs)
-        )
-        res <- (
-          renderer
-            .render(
-              RenderProductionPdfRequest(makeSnapshot(sticker), ProductionProfiles.MimakiRasterLink, Map.empty)
-            )
-          )
-          .either
-      yield res match
+      val sticker  = DesignTemplates.blank(ctxEn, DesignProductKind.Sticker)
+      val blobs    = BlobStorage.inMemory()
+      val renderer = new ProductionPdfRenderer(
+        blobs,
+        PdfRendererConfig(mode = PdfEngineMode.JvmOnly, requireGhostscript = true),
+        cmykConverterOverride = Some(unavailableGs)
+      )
+      renderer.render(
+        RenderProductionPdfRequest(makeSnapshot(sticker), ProductionProfiles.MimakiRasterLink, Map.empty)
+      ) match
         case Left(msg) => assert(msg.contains("Ghostscript"))
         case other     => fail(s"Expected failure when Ghostscript is required, got: $other")
     }
@@ -408,41 +411,41 @@ object ProductionPdfRendererSpec extends ZSpec:
     "renders through real headless Chrome + PDFBox Stage 3 when Chrome/Chromium is available on the host" in {
       val cfg     = PdfRendererConfig(mode = PdfEngineMode.Chromium)
       val printer = new ChromiumProcessPrinter(cfg)
-      for
-        blobs     <- BlobStorage.inMemory
-        available <- printer.isAvailable
-        assertion <-
-          if !available then ZIO.succeed(succeed)
-          else
-            val card     = DesignTemplates.instantiate(DesignTemplates.find("bc-classic").get, ctxEn)
-            val sticker  = DesignTemplates.blank(ctxEn, DesignProductKind.Sticker)
-            val renderer = new ProductionPdfRenderer(blobs, cfg)
-            for
-              cardFiles <- renderer.render(
-                RenderProductionPdfRequest(
-                  snapshot = makeSnapshot(card, "Chrome Card"),
-                  profile = ProductionProfiles.GenericPressPdfX4,
-                  assets = Map.empty
-                )
+      val blobs   = BlobStorage.inMemory()
+      if !printer.isAvailable then succeed
+      else
+        either[String, Unit] {
+          val card      = DesignTemplates.instantiate(DesignTemplates.find("bc-classic").get, ctxEn)
+          val sticker   = DesignTemplates.blank(ctxEn, DesignProductKind.Sticker)
+          val renderer  = new ProductionPdfRenderer(blobs, cfg)
+          val cardFiles = renderer
+            .render(
+              RenderProductionPdfRequest(
+                snapshot = makeSnapshot(card, "Chrome Card"),
+                profile = ProductionProfiles.GenericPressPdfX4,
+                assets = Map.empty
               )
-              stickerFiles <- renderer.render(
-                RenderProductionPdfRequest(
-                  snapshot = makeSnapshot(sticker, "Chrome Sticker"),
-                  profile = ProductionProfiles.MimakiRasterLink,
-                  assets = Map.empty,
-                  includeWhiteUnderprint = true
-                )
+            )
+            .ok
+          val stickerFiles = renderer
+            .render(
+              RenderProductionPdfRequest(
+                snapshot = makeSnapshot(sticker, "Chrome Sticker"),
+                profile = ProductionProfiles.MimakiRasterLink,
+                assets = Map.empty,
+                includeWhiteUnderprint = true
               )
-            yield
-              val cardInfo    = inspectPdf(cardFiles.head.bytes.toArray)
-              val stickerInfo = inspectPdf(stickerFiles.head.bytes.toArray)
-              assert(cardFiles.size == 1 && cardInfo.pageCount == card.pages.size)
-              assert(math.abs(cardInfo.trimBoxMm._1 - 85.0) < 0.05 && math.abs(cardInfo.trimBoxMm._2 - 55.0) < 0.05)
-              assert(math.abs(cardInfo.mediaBoxMm._1 - 111.0) < 0.05 && math.abs(cardInfo.mediaBoxMm._2 - 81.0) < 0.05)
-              assert(cardInfo.ocgLayers.contains("Marks") && cardInfo.spotColors.contains("All"))
-              assert(cardInfo.xmp.contains("PDF/X-4"))
-              assert(stickerFiles.size == 1 && stickerInfo.spotColors == Set("CutContourThru", "White"))
-              assert(stickerInfo.ocgLayers == Set("CutContourThru", "White") && stickerInfo.hasOverprint)
-      yield assertion
+            )
+            .ok
+          val cardInfo    = inspectPdf(cardFiles.head.bytes.toArray)
+          val stickerInfo = inspectPdf(stickerFiles.head.bytes.toArray)
+          assert(cardFiles.size == 1 && cardInfo.pageCount == card.pages.size)
+          assert(math.abs(cardInfo.trimBoxMm._1 - 85.0) < 0.05 && math.abs(cardInfo.trimBoxMm._2 - 55.0) < 0.05)
+          assert(math.abs(cardInfo.mediaBoxMm._1 - 111.0) < 0.05 && math.abs(cardInfo.mediaBoxMm._2 - 81.0) < 0.05)
+          assert(cardInfo.ocgLayers.contains("Marks") && cardInfo.spotColors.contains("All"))
+          assert(cardInfo.xmp.contains("PDF/X-4"))
+          assert(stickerFiles.size == 1 && stickerInfo.spotColors == Set("CutContourThru", "White"))
+          assert(stickerInfo.ocgLayers == Set("CutContourThru", "White") && stickerInfo.hasOverprint)
+        }
     }
   }

@@ -1,7 +1,7 @@
 package mpbuilder.json.schema
 
+import mpbuilder.shared.NonEmptyChunk
 import sttp.tapir.Schema
-import zio.{Chunk, NonEmptyChunk}
 
 /** Building blocks for Tapir OpenAPI `Schema`s (JVM only).
   *
@@ -10,11 +10,7 @@ import zio.{Chunk, NonEmptyChunk}
   */
 object SchemaSupport:
 
-  /** `zio.Chunk[A]` as a JSON array of `A`. */
-  given chunkSchema[A](using elem: Schema[A]): Schema[Chunk[A]] =
-    elem.asIterable[Chunk]
-
-  /** `zio.NonEmptyChunk[A]` as a non-empty JSON array of `A`. */
+  /** `NonEmptyChunk[A]` as a non-empty JSON array of `A`. */
   given nonEmptyChunkSchema[A](using elem: Schema[A]): Schema[NonEmptyChunk[A]] =
     Schema.schemaForIterable[A, List](using elem).as[NonEmptyChunk[A]]
 

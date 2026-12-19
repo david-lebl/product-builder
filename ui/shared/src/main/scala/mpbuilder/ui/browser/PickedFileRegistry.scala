@@ -1,14 +1,14 @@
 package mpbuilder.ui.browser
 
-import zio.*
-
 import mpbuilder.ui.files.*
 import org.scalajs.dom
 
 import java.util.concurrent.atomic.AtomicLong
 import scala.collection.mutable
+import scala.concurrent.{ExecutionContext, Future}
 import scala.scalajs.js
 import scala.scalajs.js.typedarray.{ArrayBuffer, Int8Array}
+import scala.util.control.NonFatal
 
 /** The `dom.File`s the user picked, behind the [[PickedFileHandle]]s the UI carries, plus their local
   * preview object URLs. Each drop zone keeps only its latest file: picking another one in the same zone releases the
@@ -34,16 +34,14 @@ object PickedFileRegistry:
   /** Reads picked files range by range with `File.slice(…).arrayBuffer()` — never the whole file at once. */
   val slicer: FileSlicer = FileSlicer { (handle, offset, length) =>
     lookup(handle) match
-      case None       => ZIO.fail(UploadIssue.Unreadable)
+      case None       => Future.successful(Left(UploadIssue.Unreadable))
       case Some(file) =>
-        ZIO
-          .fromPromiseJS(
-            file
-              .slice(offset.toDouble, (offset + length).toDouble)
-              .asInstanceOf[js.Dynamic]
-              .arrayBuffer()
-              .asInstanceOf[js.Promise[ArrayBuffer]]
-          )
-          .map(buffer => Chunk.fromArray(new Int8Array(buffer).toArray))
-          .mapError(_ => UploadIssue.Unreadable)
+        file
+          .slice(offset.toDouble, (offset + length).toDouble)
+          .asInstanceOf[js.Dynamic]
+          .arrayBuffer()
+          .asInstanceOf[js.Promise[ArrayBuffer]]
+          .toFuture
+          .map(buffer => Right(new Int8Array(buffer).toArray))(using ExecutionContext.parasitic)
+          .recover { case NonFatal(_) => Left(UploadIssue.Unreadable) }(using ExecutionContext.parasitic)
   }

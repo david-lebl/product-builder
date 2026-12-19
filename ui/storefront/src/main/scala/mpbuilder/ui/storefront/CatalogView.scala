@@ -2,7 +2,6 @@ package mpbuilder.ui.storefront
 
 import com.raquo.laminar.api.L
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.catalog.*
@@ -226,7 +225,7 @@ object CatalogView:
             span(child.text <-- state.i18n.t("catalog-empty-desc")),
             button(
               cls := "mp-btn mp-btn-secondary",
-              onClick.run(searchRef.set("") *> groupRef.set(None)),
+              onClick.run { searchRef.set(""); groupRef.set(None) },
               Icons(Icon.Refresh, 15),
               span(child.text <-- state.i18n.t("catalog-clear-filters"))
             )

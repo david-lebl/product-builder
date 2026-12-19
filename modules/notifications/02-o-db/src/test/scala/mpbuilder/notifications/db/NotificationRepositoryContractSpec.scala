@@ -2,23 +2,22 @@ package mpbuilder.notifications
 package db
 
 import core.*
-import com.augustnagro.magnum.*
-import zio.*
-import mpbuilder.testkit.ZSpec
+import mpbuilder.testkit.OxSpec
 import mpbuilder.notifications.memory.NotificationsMemory
 import mpbuilder.platform.db.PostgresTestSupport
 import mpbuilder.shared.*
+import ox.{Ox, supervised}
 
 import java.time.Instant
 
-object NotificationRepositoryContractSpec extends ZSpec:
+class NotificationRepositoryContractSpec extends OxSpec:
 
-  private type Fresh = ZIO[Scope, Throwable, NotificationRepository]
+  private type Fresh = Ox ?=> NotificationRepository
 
   private def inMemory: Fresh = NotificationsMemory.repository
 
   private def postgres: Fresh =
-    PostgresTestSupport.database(List(NotificationsDb.migrations)).map(NotificationsDb.repository)
+    NotificationsDb.repository(PostgresTestSupport.database(List(NotificationsDb.migrations)))
 
   private val t0     = Instant.parse("2026-12-01T10:00:00Z")
   private val order1 = OrderId.unsafe("ord-1")
@@ -66,25 +65,24 @@ object NotificationRepositoryContractSpec extends ZSpec:
       at
     )
 
-  private def contract(label: String, fresh: => Fresh): Unit =
+  private def contract(label: String, make: Fresh): Unit =
+    def fresh(using Ox): NotificationRepository = make
     label - {
-      "insertIfAbsent is idempotent per id and round-trips Email, Sms and WhatsApp payloads" in {
+      "insertIfAbsent is idempotent per id and round-trips Email, Sms and WhatsApp payloads" in supervised {
         val email = emailNote("n-email", Some(order1), t0, Language.En)
         val sms   = smsNote("n-sms", Some(order1), t0.plusSeconds(1), Language.Cs)
         val wa    = whatsAppNote("n-wa", None, t0.plusSeconds(2), Language.Cs)
-        for
-          repo <- fresh
-          e1   <- repo.insertIfAbsent(email)
-          e2   <- repo.insertIfAbsent(email.copy(attempts = 3))
-          s1   <- repo.insertIfAbsent(sms)
-          w1   <- repo.insertIfAbsent(wa)
-          back <- repo.search(NotificationFilter())
-        yield
-          assert(e1 && !e2 && s1 && w1)
-          assert(back == List(wa, sms, email))
+        val repo  = fresh
+        val e1    = repo.insertIfAbsent(email)
+        val e2    = repo.insertIfAbsent(email.copy(attempts = 3))
+        val s1    = repo.insertIfAbsent(sms)
+        val w1    = repo.insertIfAbsent(wa)
+        val back  = repo.search(NotificationFilter())
+        assert(e1 && !e2 && s1 && w1)
+        assert(back == List(wa, sms, email))
       }
 
-      "delivery state transitions round-trip (Pending -> retry -> Sent / Failed)" in {
+      "delivery state transitions round-trip (Pending -> retry -> Sent / Failed)" in supervised {
         val a       = emailNote("a", Some(order1), t0)
         val b       = smsNote("b", Some(order2), t0.plusSeconds(1))
         val c       = whatsAppNote("c", None, t0.plusSeconds(2))
@@ -97,19 +95,19 @@ object NotificationRepositoryContractSpec extends ZSpec:
           RetryPolicy.default,
           t0.plusSeconds(10)
         )
-        for
-          repo <- fresh
-          _    <- ZIO.foreachDiscard(List(a, b, c))(repo.insertIfAbsent(_).unit)
-          _    <- repo.update(aRetry)
-          midA <- repo.search(NotificationFilter(orderId = Some(order1)))
-          _    <- ZIO.foreachDiscard(List(aSent, bRetry, cFailed))(repo.update)
-          back <- repo.search(NotificationFilter())
-        yield
-          assert(midA == List(aRetry))
-          assert(back.sortBy(_.id.value) == List(aSent, bRetry, cFailed))
+        val repo = fresh
+        List(a, b, c).foreach { n =>
+          val _ = repo.insertIfAbsent(n)
+        }
+        repo.update(aRetry)
+        val midA = repo.search(NotificationFilter(orderId = Some(order1)))
+        List(aSent, bRetry, cFailed).foreach(repo.update)
+        val back = repo.search(NotificationFilter())
+        assert(midA == List(aRetry))
+        assert(back.sortBy(_.id.value) == List(aSent, bRetry, cFailed))
       }
 
-      "due and search (orderId, channel, limit) agree with NotificationQueries" in {
+      "due and search (orderId, channel, limit) agree with NotificationQueries" in supervised {
         val all = List(
           emailNote("p-old", Some(order1), t0),
           smsNote("p-new", Some(order2), t0.plusSeconds(30)),
@@ -138,27 +136,23 @@ object NotificationRepositoryContractSpec extends ZSpec:
           NotificationFilter(orderId = Some(order1), channel = Some(NotificationChannel.WhatsApp)),
           NotificationFilter(limit = 2)
         )
-        for
-          repo <- fresh
-          _    <- ZIO.foreachDiscard(all)(n =>
-            repo
-              .insertIfAbsent(n.copy(status = DeliveryStatus.Pending, nextAttemptAt = Some(n.createdAt), sentAt = None))
-              .zipRight(repo.update(n))
-          )
-          dues   <- ZIO.foreach(instants)(at => repo.due(at, 10))
-          dueTop <- repo.due(t0.plusSeconds(3600), 1)
-          found  <- ZIO.foreach(filters)(repo.search)
-        yield
-          assert(
-            dues.toList.map(_.map(_.id.value)) == instants.map(at =>
-              NotificationQueries.due(all, at, 10).map(_.id.value)
-            )
-          )
-          assert(dues(2).map(_.id.value) == List("p-old", "p-new"))
-          assert(dueTop.map(_.id.value) == List("p-old"))
-          assert(
-            found.toList.map(_.map(_.id.value)) == filters.map(f => NotificationQueries.search(all, f).map(_.id.value))
-          )
+        val repo = fresh
+        all.foreach { n =>
+          val _ =
+            repo.insertIfAbsent(n.copy(status = DeliveryStatus.Pending, nextAttemptAt = Some(n.createdAt), sentAt = None))
+          repo.update(n)
+        }
+        val dues   = instants.map(at => repo.due(at, 10))
+        val dueTop = repo.due(t0.plusSeconds(3600), 1)
+        val found  = filters.map(repo.search)
+        assert(
+          dues.map(_.map(_.id.value)) == instants.map(at => NotificationQueries.due(all, at, 10).map(_.id.value))
+        )
+        assert(dues(2).map(_.id.value) == List("p-old", "p-new"))
+        assert(dueTop.map(_.id.value) == List("p-old"))
+        assert(
+          found.map(_.map(_.id.value)) == filters.map(f => NotificationQueries.search(all, f).map(_.id.value))
+        )
       }
     }
 

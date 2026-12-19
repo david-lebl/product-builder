@@ -3,8 +3,6 @@ package mpbuilder.ui.browser
 import mpbuilder.shared.*
 import mpbuilder.ui.files.BlobLinks
 import org.scalajs.dom
-import zio.{Chunk, IO, UIO, ZIO}
-import zio.stream.ZStream
 
 import scala.collection.mutable
 import scala.scalajs.js
@@ -21,64 +19,57 @@ final class BrowserBlobStore private () extends BlobStorage with BlobLinks:
 
   override def url(key: BlobKey): Option[String] = entries.get(key).map(_.url)
 
-  override def put(key: BlobKey, contentType: MediaType, body: ByteStream): IO[BlobError, BlobInfo] =
-    body.runCollect.map { bytes =>
-      val part = bytes.toArray.toTypedArray.asInstanceOf[dom.BlobPart]
-      val info = BlobInfo(key, contentType, ByteSize.fromBytes(bytes.size.toLong))
-      store(info, new dom.Blob(js.Array(part), blobOptions(contentType)))
+  override def put(key: BlobKey, contentType: MediaType, body: ByteStream): Either[BlobError, BlobInfo] =
+    body.collect.map { bytes =>
+      val part = bytes.toTypedArray.asInstanceOf[dom.BlobPart]
+      val info = BlobInfo(key, contentType, ByteSize.fromBytes(bytes.length.toLong))
+      store(info, bytes, new dom.Blob(js.Array(part), blobOptions(contentType)))
       info
     }
 
-  override def stat(key: BlobKey): IO[BlobError, Option[BlobInfo]] =
-    ZIO.succeed(entries.get(key).map(_.info))
+  override def stat(key: BlobKey): Either[BlobError, Option[BlobInfo]] =
+    Right(entries.get(key).map(_.info))
 
-  override def open(key: BlobKey): IO[BlobError, Option[BlobContent]] =
-    ZIO.succeed(entries.get(key).map(e => BlobContent(e.info, read(e.blob))))
+  override def open(key: BlobKey): Either[BlobError, Option[BlobContent]] =
+    Right(entries.get(key).map(e => BlobContent(e.info, ByteStream.fromBytes(e.bytes))))
 
-  override def copy(from: BlobKey, to: BlobKey): IO[BlobError, BlobInfo] =
+  override def copy(from: BlobKey, to: BlobKey): Either[BlobError, BlobInfo] =
     transfer(from, to, keepSource = true, contentType = None)
 
-  override def move(from: BlobKey, to: BlobKey, contentType: MediaType): IO[BlobError, BlobInfo] =
+  override def move(from: BlobKey, to: BlobKey, contentType: MediaType): Either[BlobError, BlobInfo] =
     transfer(from, to, keepSource = false, contentType = Some(contentType))
 
-  override def delete(key: BlobKey): IO[BlobError, Unit] =
-    ZIO.succeed(entries.remove(key).foreach(e => dom.URL.revokeObjectURL(e.url)))
+  override def delete(key: BlobKey): Either[BlobError, Unit] =
+    entries.remove(key).foreach(e => dom.URL.revokeObjectURL(e.url))
+    Right(())
 
   private def transfer(
       from: BlobKey,
       to: BlobKey,
       keepSource: Boolean,
       contentType: Option[MediaType]
-  ): IO[BlobError, BlobInfo] =
-    ZIO.succeed(entries.get(from)).someOrFail(BlobError.NotFound(from)).map { e =>
-      val ct   = contentType.getOrElse(e.info.contentType)
-      val info = BlobInfo(to, ct, e.info.size)
-      // `slice` re-types the same bytes without copying them.
-      store(info, e.blob.slice(0, e.blob.size, ct.value))
-      if !keepSource then entries.remove(from).foreach(old => dom.URL.revokeObjectURL(old.url))
-      info
-    }
+  ): Either[BlobError, BlobInfo] =
+    entries.get(from) match
+      case None    => Left(BlobError.NotFound(from))
+      case Some(e) =>
+        val ct   = contentType.getOrElse(e.info.contentType)
+        val info = BlobInfo(to, ct, e.info.size)
+        // `slice` re-types the same bytes without copying them.
+        store(info, e.bytes, e.blob.slice(0, e.blob.size, ct.value))
+        if !keepSource then entries.remove(from).foreach(old => dom.URL.revokeObjectURL(old.url))
+        Right(info)
 
-  private def store(info: BlobInfo, blob: dom.Blob): Unit =
+  private def store(info: BlobInfo, bytes: Array[Byte], blob: dom.Blob): Unit =
     entries
-      .put(info.key, Entry(info, blob, dom.URL.createObjectURL(blob)))
+      .put(info.key, Entry(info, bytes, blob, dom.URL.createObjectURL(blob)))
       .foreach(old => dom.URL.revokeObjectURL(old.url))
 
   private def blobOptions(contentType: MediaType): dom.BlobPropertyBag =
     js.Dynamic.literal(`type` = contentType.value).asInstanceOf[dom.BlobPropertyBag]
 
-  /** The blob's bytes as a one-chunk stream, read when the stream runs. */
-  private def read(blob: dom.Blob): ByteStream =
-    ZStream
-      .fromZIO(
-        ZIO
-          .fromPromiseJS(blob.asInstanceOf[js.Dynamic].arrayBuffer().asInstanceOf[js.Promise[ArrayBuffer]])
-          .mapError(e => BlobError.StorageFailure(s"could not read a stored blob: $e"))
-          .map(buffer => Chunk.fromArray(new Int8Array(buffer).toArray))
-      )
-      .flattenChunks
-
 object BrowserBlobStore:
-  private final case class Entry(info: BlobInfo, blob: dom.Blob, url: String)
+  private final case class Entry(info: BlobInfo, bytes: Array[Byte], blob: dom.Blob, url: String)
 
-  def make: UIO[BrowserBlobStore] = ZIO.succeed(new BrowserBlobStore())
+  def init(): BrowserBlobStore = new BrowserBlobStore()
+
+  def make(): BrowserBlobStore = init()

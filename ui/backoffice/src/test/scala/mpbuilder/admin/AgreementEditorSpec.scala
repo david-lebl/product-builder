@@ -1,7 +1,7 @@
 package mpbuilder.admin
 
-import zio.*
-import mpbuilder.testkit.ZSpec
+import mpbuilder.testkit.OxSpec
+import mpbuilder.ui.files.BackofficeClient
 import mpbuilder.ui.testkit.Dom
 import mpbuilder.ui.kit.reactive.*
 
@@ -14,10 +14,10 @@ import mpbuilder.pricing.*
 import mpbuilder.pricing.sample.SampleAgreements
 import mpbuilder.sample.SampleShowcaseRuntime
 import mpbuilder.shared.*
-import zio.NonEmptyChunk
-import mpbuilder.ui.kit.i18n.AppI18n
 
-object AgreementEditorSpec extends ZSpec:
+import scala.concurrent.ExecutionContext.Implicits.global
+
+class AgreementEditorSpec extends OxSpec:
 
   "B2B agreement editor" - {
     "every sample agreement round-trips through the form draft" in {
@@ -91,72 +91,76 @@ object AgreementEditorSpec extends ZSpec:
     }
 
     "editor renders form and JSON modes in EN & CS and saves a re-targeted agreement" in {
-      SampleShowcaseRuntime.make().map { rt =>
-        val client = rt.backoffice
-        for
-          i18n    <- AdminTranslations.init(Language.En)
-          bo      <- BackofficeState.init(client, i18n, AdminRoute.Pricing)(TestFiles.staff(client), TestFiles.links)
-          _       <- bo.login("admin@printshop.cz", "staff1234")
-          catalog <- bo.catalog.get
-          custs   <- bo.customers.get
-          agrs    <- bo.agreements.get
-          original = agrs.find(_.customVolumeCurves.isDefined).get
-          session <- ZIO.succeed(AgreementEditorView.Session.of(AgreementDraft.from(original)))
-          ui = AgreementEditorView.render(
-            bo,
-            session,
-            catalog,
-            custs,
-            agrs,
-            Some(original),
-            None,
-            Language.En,
-            () => ZIO.unit
+      given UiScope = autoClose(new UiScope)
+      val rt        = SampleShowcaseRuntime.make()
+      val client    = BackofficeClient.fromSync(rt.backoffice)
+      val i18n      = AdminTranslations.init(Language.En)
+      for
+        bo <- BackofficeState.init(client, i18n, AdminRoute.Pricing)(TestFiles.staff(client), TestFiles.links)
+        _  <- bo.login("admin@printshop.cz", "staff1234")
+        catalog  = bo.catalog.get
+        custs    = bo.customers.get
+        agrs     = bo.agreements.get
+        original = agrs.find(_.customVolumeCurves.isDefined).get
+        session  = AgreementEditorView.Session.of(AgreementDraft.from(original))
+        ui       = AgreementEditorView.render(
+          bo,
+          session,
+          catalog,
+          custs,
+          agrs,
+          Some(original),
+          None,
+          Language.En,
+          () => ()
+        )
+        formEn = Dom.renderHtml(ui)
+        uiCs   = AgreementEditorView.render(
+          bo,
+          session,
+          catalog,
+          custs,
+          agrs,
+          Some(original),
+          None,
+          Language.Cs,
+          () => ()
+        )
+        formCs = Dom.renderHtml(uiCs)
+        _      = {
+          session.json.set(AgreementJson.encode(original))
+          session.mode.set(AgreementEditorView.Mode.Json)
+        }
+        jsonEn = Dom.renderHtml(ui)
+        // Re-target to the GBP currency through the form and save: the old agreement is replaced
+        _ = {
+          session.mode.set(AgreementEditorView.Mode.Form)
+          session.draft.update(_.copy(currency = Currency.GBP, globalDiscount = "22"))
+        }
+        resolved = AgreementEditorView.resolve(session, None)
+        ok    <- bo.replaceAgreement(Some((original.target, original.currency)), resolved.toOption.get)
+        after  = bo.agreements.get
+      yield
+        assert(formEn.contains("Product category discounts"))
+        assert(formEn.contains("Fixed material rates"))
+        assert(formEn.contains("Custom volume curves"))
+        // Every select re-renders with the draft's value marked `selected` (no snap-back to option 1)
+        val sel = (v: String) => s"""value="$v" selected"""
+        assert(formEn.contains(sel("Customer")) && !formEn.contains(sel("Tier")))
+        assert(formEn.contains(sel(original.target.asInstanceOf[AgreementTarget.SpecificCustomer].customerId.value)))
+        assert(formEn.contains(sel(original.currency.toString)))
+        original.categoryDiscounts.keys.foreach(k => assert(formEn.contains(sel(k.value))))
+        original.fixedMaterialRates.keys.foreach(k => assert(formEn.contains(sel(k.value))))
+        assert(formCs.contains("Slevy na kategorie produktů"))
+        assert(jsonEn.contains("<textarea"))
+        assert(!formEn.contains("‹") && !formCs.contains("‹") && !jsonEn.contains("‹"))
+        assert(ok)
+        assert(!after.exists(a => a.target == original.target && a.currency == original.currency))
+        assert(
+          after.exists(a =>
+            a.target == original.target && a.currency == Currency.GBP && a.globalDiscount.exists(_.value == 22)
           )
-          formEn <- Dom.renderHtml(ui)
-          uiCs = AgreementEditorView.render(
-            bo,
-            session,
-            catalog,
-            custs,
-            agrs,
-            Some(original),
-            None,
-            Language.Cs,
-            () => ZIO.unit
-          )
-          formCs <- Dom.renderHtml(uiCs)
-          _      <- session.json.set(AgreementJson.encode(original))
-          _      <- session.mode.set(AgreementEditorView.Mode.Json)
-          jsonEn <- Dom.renderHtml(ui)
-          // Re-target to the GBP currency through the form and save: the old agreement is replaced
-          _        <- session.mode.set(AgreementEditorView.Mode.Form)
-          _        <- session.draft.updateAndGet(_.copy(currency = Currency.GBP, globalDiscount = "22"))
-          resolved <- AgreementEditorView.resolve(session, None)
-          ok       <- bo.replaceAgreement(Some((original.target, original.currency)), resolved.toOption.get)
-          after    <- bo.agreements.get
-        yield
-          assert(formEn.contains("Product category discounts"))
-          assert(formEn.contains("Fixed material rates"))
-          assert(formEn.contains("Custom volume curves"))
-          // Every select re-renders with the draft's value marked `selected` (no snap-back to option 1)
-          val sel = (v: String) => s"""value="$v" selected"""
-          assert(formEn.contains(sel("Customer")) && !formEn.contains(sel("Tier")))
-          assert(formEn.contains(sel(original.target.asInstanceOf[AgreementTarget.SpecificCustomer].customerId.value)))
-          assert(formEn.contains(sel(original.currency.toString)))
-          original.categoryDiscounts.keys.foreach(k => assert(formEn.contains(sel(k.value))))
-          original.fixedMaterialRates.keys.foreach(k => assert(formEn.contains(sel(k.value))))
-          assert(formCs.contains("Slevy na kategorie produktů"))
-          assert(jsonEn.contains("<textarea"))
-          assert(!formEn.contains("‹") && !formCs.contains("‹") && !jsonEn.contains("‹"))
-          assert(ok)
-          assert(!after.exists(a => a.target == original.target && a.currency == original.currency))
-          assert(
-            after.exists(a =>
-              a.target == original.target && a.currency == Currency.GBP && a.globalDiscount.exists(_.value == 22)
-            )
-          )
-        end for
-      }
+        )
+      end for
     }
   }

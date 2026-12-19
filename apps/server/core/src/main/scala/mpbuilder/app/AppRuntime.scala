@@ -1,13 +1,16 @@
 package mpbuilder.app
 
-import zio.*
 import mpbuilder.artwork.ArtworkService
 import mpbuilder.backoffice.BackofficeFacade
 import mpbuilder.design.DesignProductionService
 import mpbuilder.identity.IdentityService
 import mpbuilder.notifications.NotificationService
-import mpbuilder.shared.BlobStorage
+import mpbuilder.shared.{BlobStorage, PlatformLog}
 import mpbuilder.storefront.StorefrontFacade
+import ox.sleep
+
+import scala.concurrent.duration.*
+import scala.util.control.NonFatal
 
 /** What the HTTP server and background lifecycle loops need from any runtime (prod Postgres, dev Postgres, or memory). */
 final case class AppRuntime(
@@ -21,13 +24,13 @@ final case class AppRuntime(
     /** Periodic clean-ups [[AppServer.run]] runs in the background. */
     housekeeping: List[Housekeeping],
     storageLabel: String,
-    readiness: () => IO[String, Unit]
+    readiness: () => Either[String, Unit]
 )
 
 /** A periodic clean-up job: run once at start-up and then every `every`; `run` returns how many items it removed.
   * A failed run is logged and retried on the next cycle.
   */
-final case class Housekeeping(name: String, every: Duration, run: () => UIO[Int])
+final case class Housekeeping(name: String, every: FiniteDuration, run: () => Int)
 
 object Housekeeping:
   /** Every guest visit leaves a session row: purge ended ones hourly. */
@@ -43,10 +46,12 @@ object Housekeeping:
     List(endedSessions(identity), expiredUploads(artwork))
 
   /** Runs `job` forever (start-up first, then every `job.every`), logging each outcome. */
-  def loop(job: Housekeeping): UIO[Nothing] =
-    (job
-      .run()
-      .foldCauseZIO(
-        cause => ZIO.logWarningCause(s"Housekeeping: purging ${job.name} failed", cause),
-        n => ZIO.logInfo(s"Housekeeping: purged $n ${job.name}")
-      ) *> ZIO.sleep(job.every)).forever
+  def loop(job: Housekeeping): Unit =
+    while true do
+      try
+        val n = job.run()
+        PlatformLog.info(s"Housekeeping: purged $n ${job.name}")
+      catch
+        case NonFatal(cause) =>
+          PlatformLog.warn(s"Housekeeping: purging ${job.name} failed: ${cause.getMessage}")
+      sleep(job.every)

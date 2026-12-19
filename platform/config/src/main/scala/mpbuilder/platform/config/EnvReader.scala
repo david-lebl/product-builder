@@ -1,49 +1,71 @@
 package mpbuilder.platform
 package config
 
-import zio.prelude.Validation
+import mpbuilder.shared.Validation
 
-import zio.*
-import zio.prelude.Validation
-
-import java.net.URI
+import java.net.{URI, URISyntaxException}
 import java.nio.file.{InvalidPathException, Path, Paths}
+import java.time.Duration as JDuration
+import java.time.format.DateTimeParseException
+import java.util.concurrent.TimeUnit
+import scala.concurrent.duration.{Duration as SDuration, FiniteDuration}
 import scala.deriving.Mirror
 
-/** Parses one environment value. Instances for the primitives reuse ZIO's own `Config` parsers (`Int`, `Long`,
-  * `Boolean`, `BigDecimal`, `Duration`, `URI`, …); add a `given EnvParser[A]` for domain types.
-  */
+/** Parses one environment value. Add a `given EnvParser[A]` for domain types. */
 trait EnvParser[A]:
   def parse(raw: String): Either[String, A]
 
 object EnvParser:
   def instance[A](f: String => Either[String, A]): EnvParser[A] = raw => f(raw)
 
-  private def fromConfig[A](primitive: Config.Primitive[A]): EnvParser[A] =
-    raw => primitive.parse(raw).left.map(_.getMessage)
+  given EnvParser[String] = Right(_)
+  given EnvParser[Int]    = raw => raw.toIntOption.toRight(s"Invalid integer: '$raw'")
+  given EnvParser[Long]   = raw => raw.toLongOption.toRight(s"Invalid long: '$raw'")
 
-  private def integer[A](range: (BigInt, BigInt), to: BigInt => A): EnvParser[A] =
-    fromConfig(Config.Integer)
-      .parse(_)
-      .flatMap(n => Either.cond(n >= range._1 && n <= range._2, to(n), s"$n is out of range"))
+  given EnvParser[Boolean] = raw =>
+    raw.toLowerCase match
+      case "true" | "yes" | "on" | "1" | "y"  => Right(true)
+      case "false" | "no" | "off" | "0" | "n" => Right(false)
+      case _                                  => Left(s"Invalid boolean: '$raw'")
 
-  given EnvParser[String]     = Right(_)
-  given EnvParser[Int]        = integer((BigInt(Int.MinValue), BigInt(Int.MaxValue)), _.toInt)
-  given EnvParser[Long]       = integer((BigInt(Long.MinValue), BigInt(Long.MaxValue)), _.toLong)
-  given EnvParser[Boolean]    = fromConfig(Config.Bool)
-  given EnvParser[BigDecimal] = fromConfig(Config.Decimal)
-  given EnvParser[Duration]   = fromConfig(Config.Duration)
-  given EnvParser[URI]        = raw =>
+  given EnvParser[Double] = raw => raw.toDoubleOption.toRight(s"Invalid double: '$raw'")
+
+  given EnvParser[BigDecimal] = raw =>
+    try Right(BigDecimal(raw))
+    catch case _: NumberFormatException => Left(s"Invalid decimal: '$raw'")
+
+  given EnvParser[URI] = raw =>
     try Right(new URI(raw))
-    catch case e: java.net.URISyntaxException => Left(e.getMessage)
+    catch case e: URISyntaxException => Left(Option(e.getMessage).getOrElse(s"Invalid URI: '$raw'"))
+
   given EnvParser[Path] = raw =>
     try Right(Paths.get(raw))
-    catch case e: InvalidPathException => Left(e.getMessage)
+    catch case e: InvalidPathException => Left(Option(e.getMessage).getOrElse(s"Invalid path: '$raw'"))
+
+  private def parseJavaDuration(raw: String): Either[String, JDuration] =
+    try Right(JDuration.parse(raw))
+    catch case _: DateTimeParseException => Left(s"Invalid duration: '$raw'")
+
+  private def parseFiniteDuration(raw: String): Either[String, FiniteDuration] =
+    try
+      SDuration(raw) match
+        case fd: FiniteDuration => Right(fd)
+        case _                  => Left(s"Invalid duration: '$raw'")
+    catch
+      case _: NumberFormatException | _: IllegalArgumentException =>
+        parseJavaDuration(raw).flatMap { d =>
+          try Right(FiniteDuration(d.toNanos, TimeUnit.NANOSECONDS))
+          catch case _: ArithmeticException => Left(s"Duration out of range: '$raw'")
+        }
+
+  given EnvParser[FiniteDuration] = parseFiniteDuration
+  given EnvParser[JDuration]      = raw =>
+    parseJavaDuration(raw).orElse(parseFiniteDuration(raw).map(fd => JDuration.ofNanos(fd.toNanos)))
 
 /** Composable, error-accumulating reader of environment variables (12-factor configuration).
   *
-  * Typed values are parsed with an [[EnvParser]] (ZIO `Config` primitives for `Int`, `Long`, `Boolean`, `Duration`,
-  * `URI`, …). Readers combined with [[EnvReader.product]] report every invalid variable in one pass.
+  * Typed values are parsed with an [[EnvParser]]. Readers combined with [[EnvReader.product]] report every invalid
+  * variable in one pass.
   *
   * Blank / whitespace-only values are treated as unset, matching docker-compose's `VAR: ${VAR:-}` convention.
   */
@@ -64,8 +86,8 @@ final case class EnvReader[+A](run: Map[String, String] => Validation[String, A]
     run(env).toEither.left.map(_.toList.mkString("; "))
 
   /** Reads the process environment and parses it. */
-  def load: IO[String, A] =
-    System.envs.orDie.flatMap(env => ZIO.fromEither(parse(env)))
+  def load(): Either[String, A] =
+    parse(sys.env)
 
 object EnvReader:
 

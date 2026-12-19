@@ -5,16 +5,15 @@ import core.*
 import mpbuilder.identity.memory.IdentityMemory
 import mpbuilder.platform.db.PostgresTestSupport
 import mpbuilder.shared.*
-import com.augustnagro.magnum.*
-import zio.*
-import mpbuilder.testkit.ZSpec
+import mpbuilder.testkit.OxSpec
+import ox.{Ox, supervised}
 
 import java.time.Instant
 
 /** The SAME behavioural contract runs against the in-memory and the PostgreSQL adapters. */
-object IdentityRepositoryContractSpec extends ZSpec:
+class IdentityRepositoryContractSpec extends OxSpec:
 
-  private type Fresh = ZIO[Scope, Throwable, IdentityRepositories]
+  private type Fresh = Ox ?=> IdentityRepositories
 
   private val now      = Instant.parse("2026-01-10T10:00:00Z")
   private val employee = Principal.Employee(
@@ -27,77 +26,74 @@ object IdentityRepositoryContractSpec extends ZSpec:
     Principal.Customer(CustomerId.unsafe("cust-1"), NonEmptyString.unsafe("Jan"), EmailAddress.unsafe("jan@example.cz"))
 
   private def inMemory: Fresh =
-    IdentityMemory.repositories.map(r => IdentityRepositories(r.credentials, r.otps, r.sessions))
+    val r = IdentityMemory.repositories
+    IdentityRepositories(r.credentials, r.otps, r.sessions)
 
-  private def postgres: Fresh = PostgresTestSupport.database(List(IdentityDb.migrations)).map(IdentityDb.repositories)
+  private def postgres: Fresh = IdentityDb.repositories(PostgresTestSupport.database(List(IdentityDb.migrations)))
 
-  private def contract(label: String, fresh: => Fresh): Unit =
+  private def contract(label: String, make: Fresh): Unit =
+    def fresh(using Ox): IdentityRepositories = make
     label - {
-      "credentials: save, find by email, update in place, list" in {
-        for
-          repo <- fresh.map(_.credentials)
-          cred = PasswordCredential(employee.email, "hash", "salt", employee)
-          _     <- repo.save(cred)
-          _     <- repo.save(PasswordCredential(customer.email, "h2", "s2", customer))
-          found <- repo.findByEmail(employee.email)
-          _     <- repo.save(cred.copy(isActive = false, passwordHash = "hash-2"))
-          upd   <- repo.findByEmail(employee.email)
-          all   <- repo.listAll
-          none  <- repo.findByEmail(EmailAddress.unsafe("nobody@example.cz"))
-        yield
-          assert(found.contains(cred))
-          assert(upd.exists(c => !c.isActive && c.passwordHash == "hash-2"))
-          assert(all.map(_.email.value) == List("jan@example.cz", "tester@printshop.cz"))
-          assert(none.isEmpty)
+      "credentials: save, find by email, update in place, list" in supervised {
+        val repo  = fresh.credentials
+        val cred  = PasswordCredential(employee.email, "hash", "salt", employee)
+        repo.save(cred)
+        repo.save(PasswordCredential(customer.email, "h2", "s2", customer))
+        val found = repo.findByEmail(employee.email)
+        repo.save(cred.copy(isActive = false, passwordHash = "hash-2"))
+        val upd   = repo.findByEmail(employee.email)
+        val all   = repo.listAll
+        val none  = repo.findByEmail(EmailAddress.unsafe("nobody@example.cz"))
+        assert(found.contains(cred))
+        assert(upd.exists(c => !c.isActive && c.passwordHash == "hash-2"))
+        assert(all.map(_.email.value) == List("jan@example.cz", "tester@printshop.cz"))
+        assert(none.isEmpty)
       }
 
-      "otp challenges: save, find, update attempts" in {
-        for
-          repo <- fresh.map(_.otps)
-          ch = OtpChallenge(
-            OtpChallengeId.unsafe("otp-1"),
-            customer,
-            "codehash",
-            "salt",
-            "ja***@example.cz",
-            now,
-            now.plusSeconds(300)
-          )
-          _    <- repo.save(ch)
-          _    <- repo.save(ch.copy(attempts = 2))
-          back <- repo.findById(ch.id)
-        yield assert(back.contains(ch.copy(attempts = 2)))
+      "otp challenges: save, find, update attempts" in supervised {
+        val repo = fresh.otps
+        val ch   = OtpChallenge(
+          OtpChallengeId.unsafe("otp-1"),
+          customer,
+          "codehash",
+          "salt",
+          "ja***@example.cz",
+          now,
+          now.plusSeconds(300)
+        )
+        repo.save(ch)
+        repo.save(ch.copy(attempts = 2))
+        val back = repo.findById(ch.id)
+        assert(back.contains(ch.copy(attempts = 2)))
       }
 
-      "sessions: save, find, revoke (authenticated and guest subjects)" in {
-        for
-          repo <- fresh.map(_.sessions)
-          sess = StoredSession(
-            SessionToken.unsafe("tok-1"),
-            SessionSubject.Authenticated(employee, AuthMethod.Password),
-            now,
-            now.plusSeconds(3600)
-          )
-          guest = StoredSession(
-            SessionToken.unsafe("tok-2"),
-            SessionSubject.Guest(GuestId.unsafe("guest-1")),
-            now,
-            now.plusSeconds(3600)
-          )
-          _ <- repo.save(sess)
-          _ <- repo.save(guest)
-          a <- repo.findByToken(sess.token)
-          g <- repo.findByToken(guest.token)
-          _ <- repo.revoke(sess.token)
-          b <- repo.findByToken(sess.token)
-          _ <- repo.revoke(SessionToken.unsafe("missing"))
-        yield
-          assert(a.contains(sess))
-          assert(g.contains(guest))
-          assert(b.exists(_.revoked))
+      "sessions: save, find, revoke (authenticated and guest subjects)" in supervised {
+        val repo = fresh.sessions
+        val sess = StoredSession(
+          SessionToken.unsafe("tok-1"),
+          SessionSubject.Authenticated(employee, AuthMethod.Password),
+          now,
+          now.plusSeconds(3600)
+        )
+        val guest = StoredSession(
+          SessionToken.unsafe("tok-2"),
+          SessionSubject.Guest(GuestId.unsafe("guest-1")),
+          now,
+          now.plusSeconds(3600)
+        )
+        repo.save(sess)
+        repo.save(guest)
+        val a = repo.findByToken(sess.token)
+        val g = repo.findByToken(guest.token)
+        repo.revoke(sess.token)
+        val b = repo.findByToken(sess.token)
+        repo.revoke(SessionToken.unsafe("missing"))
+        assert(a.contains(sess))
+        assert(g.contains(guest))
+        assert(b.exists(_.revoked))
       }
 
-      "sessions: deleteEnded removes revoked and expired sessions only" in {
+      "sessions: deleteEnded removes revoked and expired sessions only" in supervised {
         def guest(tok: String, expires: Instant) =
           StoredSession(
             SessionToken.unsafe(tok),
@@ -105,19 +101,17 @@ object IdentityRepositoryContractSpec extends ZSpec:
             now.minusSeconds(7200),
             expires
           )
-        for
-          repo    <- fresh.map(_.sessions)
-          _       <- repo.save(guest("live", now.plusSeconds(3600)))
-          _       <- repo.save(guest("expired", now.minusSeconds(1)))
-          _       <- repo.save(guest("revoked", now.plusSeconds(3600)))
-          _       <- repo.revoke(SessionToken.unsafe("revoked"))
-          deleted <- repo.deleteEnded(now)
-          live    <- repo.findByToken(SessionToken.unsafe("live"))
-          expired <- repo.findByToken(SessionToken.unsafe("expired"))
-          revoked <- repo.findByToken(SessionToken.unsafe("revoked"))
-        yield
-          assert(deleted == 2)
-          assert(live.isDefined && expired.isEmpty && revoked.isEmpty)
+        val repo = fresh.sessions
+        repo.save(guest("live", now.plusSeconds(3600)))
+        repo.save(guest("expired", now.minusSeconds(1)))
+        repo.save(guest("revoked", now.plusSeconds(3600)))
+        repo.revoke(SessionToken.unsafe("revoked"))
+        val deleted = repo.deleteEnded(now)
+        val live    = repo.findByToken(SessionToken.unsafe("live"))
+        val expired = repo.findByToken(SessionToken.unsafe("expired"))
+        val revoked = repo.findByToken(SessionToken.unsafe("revoked"))
+        assert(deleted == 2)
+        assert(live.isDefined && expired.isEmpty && revoked.isEmpty)
       }
     }
 

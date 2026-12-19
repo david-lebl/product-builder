@@ -1,7 +1,6 @@
 package mpbuilder.ui.shared.components
 
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.shared.*
@@ -33,7 +32,7 @@ object PriceMatrixView:
       i18n: AppI18n[Language],
       lang: Language,
       subtitle: Signal[String],
-      onSelect: (Quantity, ManufacturingSpeed) => UIO[Unit],
+      onSelect: (Quantity, ManufacturingSpeed) => Unit,
       speedOptions: List[SpeedTierOption] = Nil
   ): Node =
     status match
@@ -74,8 +73,8 @@ object PriceMatrixView:
       i18n: AppI18n[Language],
       lang: Language,
       subtitle: Signal[String],
-      onSelect: (Quantity, ManufacturingSpeed) => UIO[Unit],
-      onClose: => UIO[Unit],
+      onSelect: (Quantity, ManufacturingSpeed) => Unit,
+      onClose: => Unit,
       speedOptions: List[SpeedTierOption] = Nil
   ): Node =
     div(
@@ -162,7 +161,7 @@ object PriceMatrixView:
       selectedSpeed: ManufacturingSpeed,
       i18n: AppI18n[Language],
       lang: Language,
-      onSelect: (Quantity, ManufacturingSpeed) => UIO[Unit],
+      onSelect: (Quantity, ManufacturingSpeed) => Unit,
       speedOptions: List[SpeedTierOption]
   ): Node =
     val isCs       = lang == Language.Cs

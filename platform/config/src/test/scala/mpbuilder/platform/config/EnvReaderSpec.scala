@@ -1,16 +1,17 @@
 package mpbuilder.platform
 package config
 
-import zio.*
-import mpbuilder.testkit.ZSpec
+import mpbuilder.testkit.*
 
-object EnvReaderSpec extends ZSpec:
+import scala.concurrent.duration.*
+
+class EnvReaderSpec extends OxSpec:
 
   private final case class Sample(
       name: String,
       port: Int,
       flag: Boolean,
-      timeout: Duration,
+      timeout: FiniteDuration,
       list: List[String],
       level: String
   )

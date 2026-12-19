@@ -1,8 +1,6 @@
 package mpbuilder.json
 
-import zio.NonEmptyChunk
-
-import mpbuilder.testkit.ZSpec
+import mpbuilder.testkit.OxSpec
 import mpbuilder.catalog.*
 import mpbuilder.catalog.sample.{SampleCatalog, SampleRules}
 import mpbuilder.json.DomainCodecs.given
@@ -13,7 +11,7 @@ import mpbuilder.pricing.*
 import mpbuilder.pricing.sample.*
 import mpbuilder.shared.*
 
-object DomainCodecsSpec extends ZSpec:
+class DomainCodecsSpec extends OxSpec:
 
   private given JsonValueCodec[Int]                  = derived
   private given JsonValueCodec[Map[CategoryId, Int]] = derived

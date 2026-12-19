@@ -1,11 +1,7 @@
 package mpbuilder.httpclient
 
-import zio.*
-
 /** Sends one request with a binary body and reports how many of its bytes went out — the byte-level progress of a
-  * file upload. Platform-specific (DOM-free signature): `XMLHttpRequest` in the browser (`xhr.upload.onprogress`;
-  * interrupting the calling fiber aborts the request), zio-http's client on the JVM (progress reported once, when
-  * the body is out).
+  * file upload.
   *
   * Not counted by the page's network activity: uploads show their own progress.
   */
@@ -17,13 +13,13 @@ trait BinaryUpload:
       method: String,
       url: String,
       headers: Seq[(String, String)],
-      body: Chunk[Byte],
-      onProgress: Long => UIO[Unit]
-  ): IO[BinaryUpload.NetworkFailure, HttpTransport.Response]
+      body: Array[Byte],
+      onProgress: Long => Unit
+  ): Either[BinaryUpload.NetworkFailure, HttpTransport.Response]
 
 object BinaryUpload:
-  /** The exchange did not complete: no response was received (worth retrying). */
-  final case class NetworkFailure(detail: String) derives CanEqual
+  type NetworkFailure = HttpModels.NetworkFailure
+  val NetworkFailure: HttpModels.NetworkFailure.type = HttpModels.NetworkFailure
 
-  /** The platform's implementation (see `scala-jvm` / `scala-js`). */
+  /** The platform's default implementation. */
   def default: BinaryUpload = PlatformBinaryUpload

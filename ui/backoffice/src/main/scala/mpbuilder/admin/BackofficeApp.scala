@@ -1,7 +1,6 @@
 package mpbuilder.admin
 
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
@@ -20,7 +19,7 @@ object BackofficeApp:
 
   def render(
       state: BackofficeState,
-      onBackToStorefront: Option[() => UIO[Unit]] = None,
+      onBackToStorefront: Option[() => Any] = None,
       networkActivity: Option[Signal[Int]] = None
   ): HtmlElement =
     val loginUI       = AdminLoginView.render(state, onBackToStorefront)
@@ -120,7 +119,7 @@ object BackofficeApp:
   private def renderSidebar(
       state: BackofficeState,
       staffAuth: mpbuilder.backoffice.StaffAuthResult,
-      onBackToStorefront: Option[() => UIO[Unit]]
+      onBackToStorefront: Option[() => Any]
   ): Node =
     val navSignal = state.route.combineLatest(state.dashboard)
 
@@ -241,7 +240,7 @@ object BackofficeApp:
   private def renderTopbar(
       state: BackofficeState,
       staffAuth: mpbuilder.backoffice.StaffAuthResult,
-      onBackToStorefront: Option[() => UIO[Unit]]
+      onBackToStorefront: Option[() => Any]
   ): Node =
     headerTag(
       cls := "mp-admin-topbar",
@@ -254,7 +253,7 @@ object BackofficeApp:
             Controls.iconButton(
               if open then Icon.Close else Icon.Menu,
               "Menu",
-              state.mobileNavOpen.updateAndGet(!_).unit,
+              state.mobileNavOpen.update(!_),
               outlined = true
             )
           })
@@ -303,7 +302,11 @@ object BackofficeApp:
         Controls.themeToggle(state.theme, state.i18n),
         child <-- state.i18n.language.map({ lang =>
           Controls
-            .iconButton(Icon.Refresh, if lang == Language.Cs then "Obnovit" else "Refresh", state.refreshCurrentRoute)
+            .iconButton(
+              Icon.Refresh,
+              if lang == Language.Cs then "Obnovit" else "Refresh",
+              UiRuntime.run(state.refreshCurrentRoute)
+            )
         }),
         div(width := "1px", height := "24px", backgroundColor := Palette.edge, margin := "0 4px", cls := "mp-hide-sm"),
         button(
@@ -320,7 +323,7 @@ object BackofficeApp:
 
   private def renderMobileNav(
       state: BackofficeState,
-      onBackToStorefront: Option[() => UIO[Unit]]
+      onBackToStorefront: Option[() => Any]
   ): Node =
     div(
       display.contents,
@@ -337,7 +340,10 @@ object BackofficeApp:
                   justifyContent := "flex-start",
                   width          := "100%",
                   padding        := "10px 12px",
-                  onClick.run(state.mobileNavOpen.set(false) *> state.navigate(item.route)),
+                  onClick.run {
+                    state.mobileNavOpen.set(false)
+                    state.navigate(item.route)
+                  },
                   Icons(item.icon, 18),
                   span(child.text <-- state.i18n.t(item.labelKey))
                 )
@@ -354,7 +360,10 @@ object BackofficeApp:
                     button(
                       cls      := "mp-btn mp-btn-secondary mp-btn-sm",
                       flexGrow := 1.0,
-                      onClick.run(state.mobileNavOpen.set(false) *> goBack()),
+                      onClick.run {
+                        state.mobileNavOpen.set(false)
+                        goBack()
+                      },
                       Icons(Icon.Store, 15),
                       span(child.text <-- state.i18n.t("adm-back-to-storefront"))
                     )

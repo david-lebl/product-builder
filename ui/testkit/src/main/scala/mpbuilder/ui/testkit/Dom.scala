@@ -2,25 +2,32 @@ package mpbuilder.ui.testkit
 
 import com.raquo.airstream.ownership.ManualOwner
 import com.raquo.laminar.api.L.{Node, Signal, div, render}
-import com.raquo.laminar.nodes.ReactiveElement
-import mpbuilder.ui.kit.reactive.UiRuntime
+import mpbuilder.ui.kit.reactive.{UiRuntime, UiScope}
 import org.scalajs.dom
-import zio.*
+
+import scala.concurrent.{ExecutionContext, Future}
 
 /** Laminar views under test, rendered into the jsdom document of the Scala.js test environment.
   *
   * {{{
+  * val page = autoClose(Dom.mount(StorefrontApp.render(state)))
   * for
-  *   page <- Dom.mount(StorefrontApp.render(state))   // unmounted when the test's Scope closes
-  *   _    <- page.click("button.mp-cart-btn")
-  *   _    <- state.settled
+  *   _ <- page.click("button.mp-cart-btn")
+  *   _ <- state.settled
   * yield assert(page.html.contains("mp-drawer"))
   * }}}
   */
 object Dom:
 
   /** A mounted view: its container element and helpers to read and drive it. */
-  final class Page private[Dom] (val container: dom.HTMLElement):
+  final class Page private[Dom] (val container: dom.HTMLElement, unmount: () => Unit) extends AutoCloseable:
+    private var closed = false
+
+    /** Unmounts the Laminar root and removes the container from the document (idempotent). */
+    def close(): Unit =
+      if !closed then
+        closed = true
+        unmount()
 
     /** The rendered markup, with the current values of form fields written into it (`value` / `checked` /
       * `selected` attributes, `<textarea>` text), so assertions see what the user sees.
@@ -39,25 +46,25 @@ object Dom:
       find(selector).getOrElse(throw new AssertionError(s"no element matches $selector in:\n$html"))
 
     /** Clicks the first element matching `selector`, then waits until the program its handler started is done. */
-    def click(selector: String): UIO[Unit] = ZIO.succeed(get(selector).click()) *> idle
+    def click(selector: String)(using ExecutionContext): Future[Unit] =
+      get(selector).click()
+      idle
 
     /** Clicks the element whose text contains `label`, among those matching `selector`. */
-    def clickText(selector: String, label: String): UIO[Unit] =
-      ZIO.succeed {
-        all(selector)
-          .find(_.textContent.contains(label))
-          .getOrElse(throw new AssertionError(s"no $selector with text '$label' in:\n$html"))
-          .click()
-      } *> idle
+    def clickText(selector: String, label: String)(using ExecutionContext): Future[Unit] =
+      all(selector)
+        .find(_.textContent.contains(label))
+        .getOrElse(throw new AssertionError(s"no $selector with text '$label' in:\n$html"))
+        .click()
+      idle
 
     /** Types `value` into the field matching `selector` (an `input` event, then `change`). */
-    def fill(selector: String, value: String): UIO[Unit] =
-      ZIO.succeed {
-        val el = get(selector)
-        el.asInstanceOf[scalajs.js.Dynamic].value = value
-        el.dispatchEvent(new dom.Event("input", new dom.EventInit { bubbles = true }))
-        el.dispatchEvent(new dom.Event("change", new dom.EventInit { bubbles = true }))
-      } *> idle
+    def fill(selector: String, value: String)(using ExecutionContext): Future[Unit] =
+      val el = get(selector)
+      el.asInstanceOf[scalajs.js.Dynamic].value = value
+      val _ = el.dispatchEvent(new dom.Event("input", new dom.EventInit { bubbles = true }))
+      val _ = el.dispatchEvent(new dom.Event("change", new dom.EventInit { bubbles = true }))
+      idle
 
   /** jsdom navigates an `<iframe>` to its `src` (there is no server behind the test page, so the failed connection
     * would crash the run): frames keep their URL in `data-test-src` instead, where assertions still find it.
@@ -71,25 +78,29 @@ object Dom:
         original.call(self, target, value)
     }
 
-  /** Mounts `node` into a fresh container attached to the document; it is unmounted when the `Scope` closes. */
-  def mount(node: Node): URIO[Scope, Page] =
-    ZIO
-      .acquireRelease(ZIO.succeed {
-        offlineFrames
-        val container = dom.document.createElement("div").asInstanceOf[dom.HTMLElement]
-        val _         = dom.document.body.appendChild(container)
-        val root      = render(container, div(node))
-        (Page(container), root)
-      })((page, root) =>
-        ZIO.succeed {
-          root.unmount()
-          val _ = dom.document.body.removeChild(page.container)
-        }
-      )
-      .map(_._1)
+  /** Mounts `node` into a fresh container attached to the document. When a [[UiScope]] is provided (explicitly or as a
+    * `given`), the returned [[Page]] is closed automatically when that scope closes; otherwise the caller closes it.
+    */
+  def mount(node: Node)(using scope: UiScope = null): Page =
+    offlineFrames
+    val container = dom.document.createElement("div").asInstanceOf[dom.HTMLElement]
+    val _         = dom.document.body.appendChild(container)
+    val root      = render(container, div(node))
+    val page      = new Page(
+      container,
+      () =>
+        val _ = root.unmount()
+        if container.parentNode != null then
+          val _ = container.parentNode.removeChild(container)
+    )
+    if scope != null then scope.onClose(page.close())
+    page
 
   /** The markup of `node`, rendered once (mounted, read, unmounted). */
-  def renderHtml(node: Node): UIO[String] = ZIO.scoped(mount(node).map(_.html))
+  def renderHtml(node: Node): String =
+    val page = mount(node)(using null)
+    try page.html
+    finally page.close()
 
   /** The current value of any signal (a derived one too), read through a short-lived observer. */
   def now[A](signal: Signal[A]): A =
@@ -97,12 +108,12 @@ object Dom:
     try signal.observe(owner).now()
     finally owner.killSubscriptions()
 
-  /** [[now]], as a ZIO program. */
-  def current[A](signal: Signal[A]): UIO[A] = ZIO.succeed(now(signal))
+  /** Alias of [[now]]. */
+  def current[A](signal: Signal[A]): A = now(signal)
 
   /** Waits until no event-handler program is running any more. */
-  def idle: UIO[Unit] =
-    ZIO.yieldNow *> UiRuntime.idle.flatMap(done => if done then ZIO.unit else ZIO.sleep(1.millis) *> idle)
+  def idle(using ExecutionContext): Future[Unit] =
+    UiRuntime.nextTick().flatMap(_ => if UiRuntime.idle then Future.unit else UiRuntime.delay(1).flatMap(_ => idle))
 
   private def html(container: dom.HTMLElement): String =
     val copy     = container.cloneNode(deep = true).asInstanceOf[dom.HTMLElement]

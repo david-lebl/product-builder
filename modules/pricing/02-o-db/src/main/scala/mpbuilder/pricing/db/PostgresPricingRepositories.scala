@@ -1,11 +1,8 @@
 package mpbuilder.pricing
 package db
 
-import zio.prelude.Validation
-
 import core.*
 import com.augustnagro.magnum.*
-import zio.*
 import mpbuilder.json.DomainCodecs.given
 import mpbuilder.platform.db.{Database, MigrationSet, SqlColumns}
 import mpbuilder.platform.db.Frags
@@ -37,9 +34,9 @@ private[pricing] object PricingDbKeys:
       maxUses: Option[Int],
       currentUses: Int,
       minimumOrderNet: Option[Money],
-      allowedCategories: Chunk[String],
-      allowedSegments: Chunk[String],
-      allowedCustomerIds: Chunk[String],
+      allowedCategories: Vector[String],
+      allowedSegments: Vector[String],
+      allowedCustomerIds: Vector[String],
       createdAt: Instant
   ) derives DbCodec:
     def toDomain: PromoCode =
@@ -68,7 +65,7 @@ private[pricing] object PricingDbKeys:
         createdAt
       )
 
-  def sortedStrings(values: Set[String]): Chunk[String] = Chunk.fromIterable(values.toList.sorted)
+  def sortedStrings(values: Set[String]): Vector[String] = values.toVector.sorted
 
   def target(t: AgreementTarget): (String, String) = t match
     case AgreementTarget.SpecificCustomer(id) => ("SpecificCustomer", id.value)
@@ -80,25 +77,25 @@ import PricingDbKeys.{given, *}
 
 private[pricing] final class PostgresPricelistRepository(db: Database) extends PricelistRepository:
 
-  override def findActive(currency: Currency): IO[PricingError.PricelistNotFound, Pricelist] =
+  override def findActive(currency: Currency): Either[PricingError.PricelistNotFound, Pricelist] =
     db.run(
       sql"SELECT doc FROM pricing.pricelists WHERE currency = ${currency.toString}".query[Pricelist].run().headOption
-    ).someOrFail(new PricingError.PricelistNotFound(currency))
+    ).toRight(new PricingError.PricelistNotFound(currency))
 
-  override def listAll: UIO[List[Pricelist]] =
+  override def listAll: List[Pricelist] =
     db.run(sql"SELECT doc FROM pricing.pricelists ORDER BY currency".query[Pricelist].run().toList)
 
-  override def save(p: Pricelist): UIO[Unit] =
-    db.tx(
-      sql"""INSERT INTO pricing.pricelists (currency, id, version, doc)
+  override def save(p: Pricelist): Unit =
+    db.tx {
+      val _ = sql"""INSERT INTO pricing.pricelists (currency, id, version, doc)
             VALUES (${p.currency.toString}, ${p.id.value}, ${p.version.value}, $p)
             ON CONFLICT (currency) DO UPDATE SET
               id = EXCLUDED.id, version = EXCLUDED.version, doc = EXCLUDED.doc, updated_at = now()""".update.run()
-    ).unit
+    }
 
 private[pricing] final class PostgresCustomerAgreementRepository(db: Database) extends CustomerAgreementRepository:
 
-  private def find(kind: String, ref: String, currency: Currency): UIO[Option[CustomerPriceAgreement]] =
+  private def find(kind: String, ref: String, currency: Currency): Option[CustomerPriceAgreement] =
     db.run(
       sql"""SELECT doc FROM pricing.customer_agreements
             WHERE target_kind = $kind AND target_ref = $ref AND currency = ${currency.toString}"""
@@ -107,32 +104,32 @@ private[pricing] final class PostgresCustomerAgreementRepository(db: Database) e
         .headOption
     )
 
-  override def findForCustomer(customerId: CustomerId, currency: Currency): UIO[Option[CustomerPriceAgreement]] =
+  override def findForCustomer(customerId: CustomerId, currency: Currency): Option[CustomerPriceAgreement] =
     find("SpecificCustomer", customerId.value, currency)
 
-  override def findForTier(tier: CustomerTier, currency: Currency): UIO[Option[CustomerPriceAgreement]] =
+  override def findForTier(tier: CustomerTier, currency: Currency): Option[CustomerPriceAgreement] =
     find("TierDefault", tier.toString, currency)
 
-  override def listAll: UIO[List[CustomerPriceAgreement]] =
+  override def listAll: List[CustomerPriceAgreement] =
     db.run(
       sql"SELECT doc FROM pricing.customer_agreements ORDER BY position".query[CustomerPriceAgreement].run().toList
     )
 
-  override def save(a: CustomerPriceAgreement): UIO[Unit] =
+  override def save(a: CustomerPriceAgreement): Unit =
     val (kind, ref) = target(a.target)
-    db.tx(
-      sql"""INSERT INTO pricing.customer_agreements (target_kind, target_ref, currency, doc)
+    db.tx {
+      val _ = sql"""INSERT INTO pricing.customer_agreements (target_kind, target_ref, currency, doc)
             VALUES ($kind, $ref, ${a.currency.toString}, $a)
             ON CONFLICT (target_kind, target_ref, currency) DO UPDATE SET doc = EXCLUDED.doc, updated_at = now()""".update
         .run()
-    ).unit
+    }
 
-  override def delete(t: AgreementTarget, currency: Currency): UIO[Unit] =
+  override def delete(t: AgreementTarget, currency: Currency): Unit =
     val (kind, ref) = target(t)
-    db.tx(
-      sql"""DELETE FROM pricing.customer_agreements
+    db.tx {
+      val _ = sql"""DELETE FROM pricing.customer_agreements
             WHERE target_kind = $kind AND target_ref = $ref AND currency = ${currency.toString}""".update.run()
-    ).unit
+    }
 
 private[pricing] final class PostgresPromoCodeRepository(db: Database) extends PromoCodeRepository:
 
@@ -142,20 +139,20 @@ private[pricing] final class PostgresPromoCodeRepository(db: Database) extends P
                  allowed_customer_ids, created_at
           FROM pricing.promo_codes"""
 
-  private def query(where: Frag): UIO[List[PromoCode]] =
+  private def query(where: Frag): List[PromoCode] =
     db.run((select ++ where).query[PromoRow].run().toList.map(_.toDomain))
 
-  override def findByCode(code: String): UIO[Option[PromoCode]] =
-    query(sql" WHERE upper(btrim(code)) = ${normalizeCode(code)}").map(_.headOption)
+  override def findByCode(code: String): Option[PromoCode] =
+    query(sql" WHERE upper(btrim(code)) = ${normalizeCode(code)}").headOption
 
-  override def findById(id: DiscountCodeId): UIO[Option[PromoCode]] =
-    query(sql" WHERE id = $id").map(_.headOption)
+  override def findById(id: DiscountCodeId): Option[PromoCode] =
+    query(sql" WHERE id = $id").headOption
 
-  override def listAll: UIO[List[PromoCode]] =
+  override def listAll: List[PromoCode] =
     query(sql" ORDER BY upper(btrim(code))")
 
   /** Mirrors the in-memory semantics: a promo replaces any existing one with the same id OR code. */
-  override def save(p: PromoCode): UIO[Unit] =
+  override def save(p: PromoCode): Unit =
     val (kind, percent, amount) = p.benefit match
       case PromoBenefit.PercentageOff(pct)  => ("PercentageOff", Some(pct), None)
       case PromoBenefit.FixedAmountOff(amt) => ("FixedAmountOff", None, Some(amt))
@@ -177,19 +174,21 @@ private[pricing] final class PostgresPromoCodeRepository(db: Database) extends P
       ()
     }
 
-  override def delete(id: DiscountCodeId): UIO[Unit] =
-    db.tx(sql"DELETE FROM pricing.promo_codes WHERE id = $id".update.run()).unit
+  override def delete(id: DiscountCodeId): Unit =
+    db.tx {
+      val _ = sql"DELETE FROM pricing.promo_codes WHERE id = $id".update.run()
+    }
 
   /** Atomic, race-free redemption counter (no read-modify-write in the application). */
-  override def incrementUsage(codeId: DiscountCodeId): UIO[Unit] =
-    db.tx(
-      sql"""UPDATE pricing.promo_codes SET current_uses = current_uses + 1, updated_at = now()
+  override def incrementUsage(codeId: DiscountCodeId): Unit =
+    db.tx {
+      val _ = sql"""UPDATE pricing.promo_codes SET current_uses = current_uses + 1, updated_at = now()
             WHERE id = $codeId""".update.run()
-    ).unit
+    }
 
 private[pricing] final class PostgresCostSheetRepository(db: Database) extends CostSheetRepository:
 
-  override def findActive(currency: Currency): UIO[Option[ProductionCostSheet]] =
+  override def findActive(currency: Currency): Option[ProductionCostSheet] =
     db.run(
       sql"SELECT doc FROM pricing.cost_sheets WHERE currency = ${currency.toString}"
         .query[ProductionCostSheet]
@@ -197,14 +196,14 @@ private[pricing] final class PostgresCostSheetRepository(db: Database) extends C
         .headOption
     )
 
-  override def listAll: UIO[List[ProductionCostSheet]] =
+  override def listAll: List[ProductionCostSheet] =
     db.run(sql"SELECT doc FROM pricing.cost_sheets ORDER BY currency".query[ProductionCostSheet].run().toList)
 
-  override def save(s: ProductionCostSheet): UIO[Unit] =
-    db.tx(
-      sql"""INSERT INTO pricing.cost_sheets (currency, doc) VALUES (${s.currency.toString}, $s)
+  override def save(s: ProductionCostSheet): Unit =
+    db.tx {
+      val _ = sql"""INSERT INTO pricing.cost_sheets (currency, doc) VALUES (${s.currency.toString}, $s)
             ON CONFLICT (currency) DO UPDATE SET doc = EXCLUDED.doc, updated_at = now()""".update.run()
-    ).unit
+    }
 
 /** PostgreSQL-backed pricing repositories. */
 private[pricing] final case class PricingRepositories(
@@ -231,17 +230,13 @@ object PricingDb:
     * writes (one application instance per database — see `CachedPricingRepositories`); promo codes are always read
     * from the database.
     */
-  def service(db: Database, eventBus: EventBus, capacity: => UIO[DynamicPricingContext]): UIO[PricingService] =
+  def service(db: Database, eventBus: EventBus, capacity: => DynamicPricingContext): PricingService =
     val r = repositories(db)
-    for
-      pricelists <- CachedPricingRepositories.pricelists(r.pricelists)
-      agreements <- CachedPricingRepositories.agreements(r.agreements)
-      costSheets <- CachedPricingRepositories.costSheets(r.costSheets)
-    yield PricingServiceLive.make(
-      pricelists,
-      agreements,
+    PricingServiceLive.make(
+      CachedPricingRepositories.pricelists(r.pricelists),
+      CachedPricingRepositories.agreements(r.agreements),
       r.promoCodes,
-      costSheets,
+      CachedPricingRepositories.costSheets(r.costSheets),
       ShopCapacityPort.fetching(capacity),
       eventBus
     )
@@ -253,15 +248,12 @@ object PricingDb:
       agreements: List[CustomerPriceAgreement],
       promoCodes: List[PromoCode],
       costSheets: List[ProductionCostSheet]
-  ): UIO[Boolean] =
+  ): Boolean =
     val r = repositories(db)
-    r.pricelists.listAll.flatMap { existing =>
-      if existing.nonEmpty then ZIO.succeed(false)
-      else
-        for
-          _ <- ZIO.foreachDiscard(pricelists)(r.pricelists.save)
-          _ <- ZIO.foreachDiscard(agreements)(r.agreements.save)
-          _ <- ZIO.foreachDiscard(promoCodes)(r.promoCodes.save)
-          _ <- ZIO.foreachDiscard(costSheets)(r.costSheets.save)
-        yield true
-    }
+    if r.pricelists.listAll.nonEmpty then false
+    else
+      pricelists.foreach(r.pricelists.save)
+      agreements.foreach(r.agreements.save)
+      promoCodes.foreach(r.promoCodes.save)
+      costSheets.foreach(r.costSheets.save)
+      true

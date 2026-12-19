@@ -1,8 +1,8 @@
 package mpbuilder.ui.files
 
-import zio.*
-import mpbuilder.shared.ByteSize
-import mpbuilder.shared.NonEmptyString
+import mpbuilder.shared.{ByteSize, NonEmptyString}
+
+import scala.collection.immutable.ArraySeq
 
 /** Opaque reference to a file the browser glue holds on to (a `dom.File` registered when the user picked it), so
   * the UI can carry it around and the [[FileSlicer]] can later read its bytes range by range.
@@ -18,7 +18,7 @@ object PickedFileHandle:
 /** Where the bytes of a file to upload come from. */
 enum UploadSource derives CanEqual:
   /** Bytes already in memory (demo files, Design Studio proofs, tests). */
-  case InMemory(bytes: Chunk[Byte])
+  case InMemory(bytes: ArraySeq[Byte])
 
   /** A file the user picked in the browser; its bytes are only read part by part while uploading. */
   case Picked(handle: PickedFileHandle)
@@ -26,7 +26,7 @@ enum UploadSource derives CanEqual:
 /** Pixel dimensions of a picked raster image (used to infer its print resolution). */
 final case class PixelSize(width: Int, height: Int) derives CanEqual
 
-/** A file the user picked (drag & drop, file picker, demo preset) — a description plus a [[UploadSource]], never its
+/** A file the user picked (drag & drop, file picker, demo preset) — a description plus an [[UploadSource]], never its
   * bytes as a whole or a `data:` URL.
   *
   * @param size
@@ -62,27 +62,5 @@ object BrowserPickedFile:
       mediaTypeHint = mediaTypeHint,
       pixels = None,
       localPreviewUrl = None,
-      source = UploadSource.InMemory(Chunk.fromArray(bytes))
+      source = UploadSource.InMemory(ArraySeq.unsafeWrapArray(bytes.clone()))
     )
-
-/** Reads byte ranges of an [[UploadSource]] — one upload part at a time, never the whole file at once. */
-trait FileSlicer:
-  /** The `length` bytes of `source` starting at `offset`; [[UploadIssue.Unreadable]] when they cannot be read. */
-  def slice(source: UploadSource, offset: Long, length: Int): IO[UploadIssue, Chunk[Byte]]
-
-object FileSlicer:
-
-  /** Slices in-memory sources itself and reads picked files with `readPicked` (the browser glue's `File.slice`). */
-  def apply(
-      readPicked: (PickedFileHandle, Long, Int) => IO[UploadIssue, Chunk[Byte]]
-  ): FileSlicer =
-    new FileSlicer:
-      def slice(source: UploadSource, offset: Long, length: Int): IO[UploadIssue, Chunk[Byte]] =
-        source match
-          case UploadSource.InMemory(bytes) =>
-            if offset < 0 || length < 0 || offset + length > bytes.size then ZIO.fail(UploadIssue.Unreadable)
-            else ZIO.succeed(bytes.slice(offset.toInt, offset.toInt + length))
-          case UploadSource.Picked(handle) => readPicked(handle, offset, length)
-
-  /** For hosts without picked files (JVM, tests): only in-memory sources are readable. */
-  val inMemory: FileSlicer = apply((_, _, _) => ZIO.fail(UploadIssue.Unreadable))

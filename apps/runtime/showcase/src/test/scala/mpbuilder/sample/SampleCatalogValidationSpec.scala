@@ -1,24 +1,22 @@
 package mpbuilder.sample
 
 import mpbuilder.catalog.*
-import mpbuilder.catalog.sample.{SampleCatalog, SampleRules}
+import mpbuilder.catalog.sample.SampleCatalog
 import mpbuilder.shared.*
-import zio.*
-import mpbuilder.testkit.ZSpec
+import mpbuilder.testkit.OxSpec
 import ShowcaseTestEnv.*
 
-object SampleCatalogValidationSpec extends ZSpec:
+class SampleCatalogValidationSpec extends OxSpec:
 
   import SampleCatalog.*
 
   private def cfg(
+      catalogSvc: CatalogService,
       catId: CategoryId,
       comps: NonEmptyChunk[ComponentSelection],
       specs: ProductSpecs
-  ): ZIO[CatalogService, CatalogError, ConfigurationResult] =
-    ZIO.serviceWithZIO[CatalogService](
-      _.configure(ConfigureProductCmd(ConfigurationId.unsafe("cfg-test"), catId, comps, specs))
-    )
+  ): Either[CatalogError, ConfigurationResult] =
+    catalogSvc.configure(ConfigureProductCmd(ConfigurationId.unsafe("cfg-test"), catId, comps, specs))
 
   private def singleComp(
       matId: MaterialId,
@@ -36,21 +34,19 @@ object SampleCatalogValidationSpec extends ZSpec:
       case _ => false
 
   "SampleCatalogValidationSpec" - {
-    "all presets across all 15 categories configure cleanly with valid imposition and weight" in {
-      for
-        catalog <- ZIO.serviceWithZIO[CatalogService](_.getCatalog)
-        results <- Effects.traverse(catalog.categories.values.toList.sortBy(_.id.value)) { cat =>
-          Effects.traverse(cat.presets) { preset =>
+    "all presets across all 15 categories configure cleanly with valid imposition and weight" in withCatalog {
+      catalogSvc =>
+        val catalog = catalogSvc.getCatalog
+        val flat    = catalog.categories.values.toList.sortBy(_.id.value).flatMap { cat =>
+          cat.presets.map { preset =>
             val cmd = DomainBridges.presetToConfigureCmd(
               ConfigurationId.unsafe(s"cfg-${preset.id.value}"),
               cat.id,
               preset
             )
-            ZIO.serviceWithZIO[CatalogService](_.configure(cmd)).map(res => (cat.id, preset.id, res))
+            (cat.id, preset.id, catalogSvc.configure(cmd).orDieAny)
           }
         }
-        flat = results.flatten
-      yield {
         assert(catalog.materials.size == 50)
         assert(catalog.printingMethods.size == 9)
         assert(catalog.finishes.size == 29)
@@ -58,101 +54,109 @@ object SampleCatalogValidationSpec extends ZSpec:
         assert(catalog.showcases.size == 15)
         assert(flat.size >= 20)
         assert(flat.forall { case (_, _, r) => r.product.weight.exists(_.totalWeight.value > BigDecimal(0)) })
-      }
-    }.provideCatalog
+    }
 
-    "material and finish compatibility rules block invalid combinations" in {
+    "material and finish compatibility rules block invalid combinations" in withCatalog { cat =>
       val bcSpecs    = ProductSpecs(ProductDimensions.Flat2D(Dimension2D.unsafeMm(85, 55)), Quantity.unsafe(100))
       val flyerSpecs = ProductSpecs(
         ProductDimensions.Flat2D(Dimension2D.A5),
         Quantity.unsafe(250),
         orientation = Some(Orientation.Portrait)
       )
-      for
-        texturedUv <- cfg(
-          businessCardsId,
-          singleComp(kraftId, digitalId, finishes = List(FinishSelection(uvCoatingId))),
-          bcSpecs
-        ).either
-        lightLam <- cfg(
-          flyersId,
-          singleComp(coatedGlossy130gsmId, digitalId, finishes = List(FinishSelection(matteLaminationId))),
-          flyerSpecs
-        ).either
-        heavyLam <- cfg(
-          flyersId,
-          singleComp(coatedMatte250gsmId, digitalId, finishes = List(FinishSelection(matteLaminationId))),
-          flyerSpecs
-        )
-        matteGloss <- cfg(
-          businessCardsId,
-          singleComp(
-            coated300gsmId,
-            digitalId,
-            finishes = List(FinishSelection(matteLaminationId), FinishSelection(glossLaminationId))
-          ),
-          bcSpecs
-        ).either
-        varnishNoLam <- cfg(
-          businessCardsId,
-          singleComp(coated300gsmId, digitalId, finishes = List(FinishSelection(varnishId))),
-          bcSpecs
-        ).either
-        varnishWithLam <- cfg(
-          businessCardsId,
-          singleComp(
-            coated300gsmId,
-            digitalId,
-            finishes = List(FinishSelection(matteLaminationId), FinishSelection(varnishId))
-          ),
-          bcSpecs
-        )
-        aqDigital <- cfg(
-          flyersId,
-          singleComp(coatedGlossy130gsmId, digitalId, finishes = List(FinishSelection(aqueousCoatingId))),
-          flyerSpecs
-        ).either
-        aqOffset <- cfg(
-          flyersId,
-          singleComp(coatedGlossy130gsmId, offsetId, finishes = List(FinishSelection(aqueousCoatingId))),
-          flyerSpecs
-        )
-        foilKraft <- cfg(
-          businessCardsId,
-          singleComp(
-            kraftId,
-            digitalId,
-            finishes = List(FinishSelection(foilStampingId, params = Some(FinishParams.FoilStamping(FoilColor.Gold))))
-          ),
-          bcSpecs
-        ).either
-      yield {
-        assert(texturedUv.isLeft && texturedUv.left.toOption.exists(hasRuleViolation(_, "rule-textured-no-uv")))
-        assert(lightLam.isLeft && lightLam.left.toOption.exists(hasRuleViolation(_, "rule-lamination-min-weight")))
-        assert(heavyLam.product.components.head.finishes.size == 1)
-        assert(
-          matteGloss.isLeft && matteGloss.left.toOption.exists(hasRuleViolation(_, "rule-matte-gloss-lam-exclusive"))
-        )
-        assert(
-          varnishNoLam.isLeft && varnishNoLam.left.toOption.exists(
-            hasRuleViolation(_, "rule-spot-varnish-requires-lamination")
-          )
-        )
-        assert(varnishWithLam.product.components.head.finishes.size == 2)
-        assert(aqDigital.isLeft && aqDigital.left.toOption.exists(hasRuleViolation(_, "rule-aqueous-requires-offset")))
-        assert(aqOffset.product.components.head.finishes.size == 1)
-        assert(foilKraft.isLeft && foilKraft.left.toOption.exists(hasRuleViolation(_, "rule-foil-requires-smooth")))
-      }
-    }.provideCatalog
-
-    "brochure Folded2D unfolds to A4, nests 2-up on SRA3, and emits non-blocking scoring warning for >=170gsm" in {
-      val specs = ProductSpecs(
-        dimensions = ProductDimensions.Folded2D(Dimension2D.DL, FoldType.Tri),
-        quantity = Quantity.unsafe(200)
+      val texturedUv = cfg(
+        cat,
+        businessCardsId,
+        singleComp(kraftId, digitalId, finishes = List(FinishSelection(uvCoatingId))),
+        bcSpecs
       )
-      for
-        resNoScore <- cfg(brochuresId, singleComp(coatedMatte200gsmId, digitalId, InkConfiguration.cmyk4_4), specs)
-        resScored  <- cfg(
+      val lightLam = cfg(
+        cat,
+        flyersId,
+        singleComp(coatedGlossy130gsmId, digitalId, finishes = List(FinishSelection(matteLaminationId))),
+        flyerSpecs
+      )
+      val heavyLam = cfg(
+        cat,
+        flyersId,
+        singleComp(coatedMatte250gsmId, digitalId, finishes = List(FinishSelection(matteLaminationId))),
+        flyerSpecs
+      ).orDieAny
+      val matteGloss = cfg(
+        cat,
+        businessCardsId,
+        singleComp(
+          coated300gsmId,
+          digitalId,
+          finishes = List(FinishSelection(matteLaminationId), FinishSelection(glossLaminationId))
+        ),
+        bcSpecs
+      )
+      val varnishNoLam = cfg(
+        cat,
+        businessCardsId,
+        singleComp(coated300gsmId, digitalId, finishes = List(FinishSelection(varnishId))),
+        bcSpecs
+      )
+      val varnishWithLam = cfg(
+        cat,
+        businessCardsId,
+        singleComp(
+          coated300gsmId,
+          digitalId,
+          finishes = List(FinishSelection(matteLaminationId), FinishSelection(varnishId))
+        ),
+        bcSpecs
+      ).orDieAny
+      val aqDigital = cfg(
+        cat,
+        flyersId,
+        singleComp(coatedGlossy130gsmId, digitalId, finishes = List(FinishSelection(aqueousCoatingId))),
+        flyerSpecs
+      )
+      val aqOffset = cfg(
+        cat,
+        flyersId,
+        singleComp(coatedGlossy130gsmId, offsetId, finishes = List(FinishSelection(aqueousCoatingId))),
+        flyerSpecs
+      ).orDieAny
+      val foilKraft = cfg(
+        cat,
+        businessCardsId,
+        singleComp(
+          kraftId,
+          digitalId,
+          finishes = List(FinishSelection(foilStampingId, params = Some(FinishParams.FoilStamping(FoilColor.Gold))))
+        ),
+        bcSpecs
+      )
+
+      assert(texturedUv.isLeft && texturedUv.left.toOption.exists(hasRuleViolation(_, "rule-textured-no-uv")))
+      assert(lightLam.isLeft && lightLam.left.toOption.exists(hasRuleViolation(_, "rule-lamination-min-weight")))
+      assert(heavyLam.product.components.head.finishes.size == 1)
+      assert(
+        matteGloss.isLeft && matteGloss.left.toOption.exists(hasRuleViolation(_, "rule-matte-gloss-lam-exclusive"))
+      )
+      assert(
+        varnishNoLam.isLeft && varnishNoLam.left.toOption.exists(
+          hasRuleViolation(_, "rule-spot-varnish-requires-lamination")
+        )
+      )
+      assert(varnishWithLam.product.components.head.finishes.size == 2)
+      assert(aqDigital.isLeft && aqDigital.left.toOption.exists(hasRuleViolation(_, "rule-aqueous-requires-offset")))
+      assert(aqOffset.product.components.head.finishes.size == 1)
+      assert(foilKraft.isLeft && foilKraft.left.toOption.exists(hasRuleViolation(_, "rule-foil-requires-smooth")))
+    }
+
+    "brochure Folded2D unfolds to A4, nests 2-up on SRA3, and emits non-blocking scoring warning for >=170gsm" in withCatalog {
+      cat =>
+        val specs = ProductSpecs(
+          dimensions = ProductDimensions.Folded2D(Dimension2D.DL, FoldType.Tri),
+          quantity = Quantity.unsafe(200)
+        )
+        val resNoScore =
+          cfg(cat, brochuresId, singleComp(coatedMatte200gsmId, digitalId, InkConfiguration.cmyk4_4), specs).orDieAny
+        val resScored = cfg(
+          cat,
           brochuresId,
           singleComp(
             coatedMatte200gsmId,
@@ -161,8 +165,9 @@ object SampleCatalogValidationSpec extends ZSpec:
             finishes = List(FinishSelection(scoringId, params = Some(FinishParams.Scoring(2))))
           ),
           specs
-        )
-        tooManyCreases <- cfg(
+        ).orDieAny
+        val tooManyCreases = cfg(
+          cat,
           brochuresId,
           singleComp(
             coatedMatte200gsmId,
@@ -171,8 +176,7 @@ object SampleCatalogValidationSpec extends ZSpec:
             finishes = List(FinishSelection(scoringId, params = Some(FinishParams.Scoring(6))))
           ),
           specs
-        ).either
-      yield
+        )
         val geom = resNoScore.product.components.head.geometry
         val imp  = geom.imposition.asInstanceOf[ImpositionResult.SheetImposition]
         assert(geom.flatSize == Dimension2D.unsafeMm(297, 210))
@@ -185,26 +189,25 @@ object SampleCatalogValidationSpec extends ZSpec:
             hasRuleViolation(_, "rule-brochures-max-creases")
           )
         )
-    }.provideCatalog
+    }
 
-    "booklet saddle-stitch weight rule is scoped to Body component (300g Cover + 130g Body passes; 170g Body 80pp fails)" in {
-      val specs80 = ProductSpecs(
-        dimensions = ProductDimensions.Flat2D(Dimension2D.A4),
-        quantity = Quantity.unsafe(100),
-        binding = Some(BindingSpec(BindingMethod.SaddleStitch, totalPages = 80))
-      )
-      val okComps = NonEmptyChunk(
-        ComponentSelection(ComponentKey.Cover, coated300gsmId, Some(digitalId), Some(InkConfiguration.cmyk4_4)),
-        ComponentSelection(ComponentKey.Body, coatedGlossy130gsmId, Some(digitalId), Some(InkConfiguration.cmyk4_4))
-      )
-      val heavyBodyComps = NonEmptyChunk(
-        ComponentSelection(ComponentKey.Cover, coated300gsmId, Some(digitalId), Some(InkConfiguration.cmyk4_4)),
-        ComponentSelection(ComponentKey.Body, coatedGlossy170gsmId, Some(digitalId), Some(InkConfiguration.cmyk4_4))
-      )
-      for
-        okRes   <- cfg(bookletsId, okComps, specs80)
-        failRes <- cfg(bookletsId, heavyBodyComps, specs80).either
-      yield
+    "booklet saddle-stitch weight rule is scoped to Body component (300g Cover + 130g Body passes; 170g Body 80pp fails)" in withCatalog {
+      cat =>
+        val specs80 = ProductSpecs(
+          dimensions = ProductDimensions.Flat2D(Dimension2D.A4),
+          quantity = Quantity.unsafe(100),
+          binding = Some(BindingSpec(BindingMethod.SaddleStitch, totalPages = 80))
+        )
+        val okComps = NonEmptyChunk(
+          ComponentSelection(ComponentKey.Cover, coated300gsmId, Some(digitalId), Some(InkConfiguration.cmyk4_4)),
+          ComponentSelection(ComponentKey.Body, coatedGlossy130gsmId, Some(digitalId), Some(InkConfiguration.cmyk4_4))
+        )
+        val heavyBodyComps = NonEmptyChunk(
+          ComponentSelection(ComponentKey.Cover, coated300gsmId, Some(digitalId), Some(InkConfiguration.cmyk4_4)),
+          ComponentSelection(ComponentKey.Body, coatedGlossy170gsmId, Some(digitalId), Some(InkConfiguration.cmyk4_4))
+        )
+        val okRes    = cfg(cat, bookletsId, okComps, specs80).orDieAny
+        val failRes  = cfg(cat, bookletsId, heavyBodyComps, specs80)
         val bodyGeom = okRes.product.components.find(_.key == ComponentKey.Body).get.geometry
         // 80pp total - 4pp cover = 76 body pages / 4 per spread = 19 spreads per booklet
         assert(bodyGeom.unitsPerProduct == 19)
@@ -212,16 +215,17 @@ object SampleCatalogValidationSpec extends ZSpec:
         assert(
           failRes.isLeft && failRes.left.toOption.exists(hasRuleViolation(_, "rule-booklets-saddle-heavy-body-170"))
         )
-    }.provideCatalog
+    }
 
-    "large-format banners, roll-ups, and stickers enforce roll constraints, hardware rules, and white ink" in {
-      val bannerSpecs    = ProductSpecs(ProductDimensions.Flat2D(Dimension2D.unsafeMm(2000, 1000)), Quantity.unsafe(2))
-      val rollupSpecs    = ProductSpecs(ProductDimensions.Flat2D(Dimension2D.unsafeMm(850, 2000)), Quantity.unsafe(1))
-      val badRollupSpecs = ProductSpecs(ProductDimensions.Flat2D(Dimension2D.unsafeMm(900, 2000)), Quantity.unsafe(1))
-      val stickerSpecs   = ProductSpecs(ProductDimensions.Flat2D(Dimension2D.unsafeMm(100, 100)), Quantity.unsafe(100))
+    "large-format banners, roll-ups, and stickers enforce roll constraints, hardware rules, and white ink" in withCatalog {
+      cat =>
+        val bannerSpecs    = ProductSpecs(ProductDimensions.Flat2D(Dimension2D.unsafeMm(2000, 1000)), Quantity.unsafe(2))
+        val rollupSpecs    = ProductSpecs(ProductDimensions.Flat2D(Dimension2D.unsafeMm(850, 2000)), Quantity.unsafe(1))
+        val badRollupSpecs = ProductSpecs(ProductDimensions.Flat2D(Dimension2D.unsafeMm(900, 2000)), Quantity.unsafe(1))
+        val stickerSpecs   = ProductSpecs(ProductDimensions.Flat2D(Dimension2D.unsafeMm(100, 100)), Quantity.unsafe(100))
 
-      for
-        ropeNoGrommet <- cfg(
+        val ropeNoGrommet = cfg(
+          cat,
           bannersId,
           singleComp(
             pvc510gId,
@@ -229,14 +233,16 @@ object SampleCatalogValidationSpec extends ZSpec:
             finishes = List(FinishSelection(gumRopeId, params = Some(FinishParams.LinearLength(BigDecimal(4)))))
           ),
           bannerSpecs
-        ).either
-        bannerDuplex <- cfg(
+        )
+        val bannerDuplex = cfg(
+          cat,
           bannersId,
           singleComp(pvc510gId, solventInkjetId, InkConfiguration.cmyk4_4),
           bannerSpecs
-        ).either
-        rollupNoStand        <- cfg(rollUpsId, singleComp(rollUpBannerFilmId, solventInkjetId), rollupSpecs)
-        rollupStandWithPrint <- cfg(
+        )
+        val rollupNoStand        = cfg(cat, rollUpsId, singleComp(rollUpBannerFilmId, solventInkjetId), rollupSpecs).orDieAny
+        val rollupStandWithPrint = cfg(
+          cat,
           rollUpsId,
           NonEmptyChunk(
             ComponentSelection(
@@ -253,15 +259,17 @@ object SampleCatalogValidationSpec extends ZSpec:
             )
           ),
           rollupSpecs
-        ).either
-        rollupBadSize <- cfg(rollUpsId, singleComp(rollUpBannerFilmId, solventInkjetId), badRollupSpecs).either
-        vinylDigital  <- cfg(stickersId, singleComp(vinylId, digitalId), stickerSpecs).either
-        clearWhiteUv  <- cfg(
+        )
+        val rollupBadSize = cfg(cat, rollUpsId, singleComp(rollUpBannerFilmId, solventInkjetId), badRollupSpecs)
+        val vinylDigital  = cfg(cat, stickersId, singleComp(vinylId, digitalId), stickerSpecs)
+        val clearWhiteUv  = cfg(
+          cat,
           stickersId,
           singleComp(clearVinylId, uvInkjetId, InkConfiguration.cmyk4W_0, List(FinishSelection(kissCutId))),
           stickerSpecs
-        )
-        kissAndDie <- cfg(
+        ).orDieAny
+        val kissAndDie = cfg(
+          cat,
           stickersId,
           singleComp(
             adhesiveStockId,
@@ -269,8 +277,8 @@ object SampleCatalogValidationSpec extends ZSpec:
             finishes = List(FinishSelection(kissCutId), FinishSelection(dieCutId))
           ),
           stickerSpecs
-        ).either
-      yield {
+        )
+
         assert(
           ropeNoGrommet.isLeft && ropeNoGrommet.left.toOption.exists(
             hasRuleViolation(_, "rule-gum-rope-requires-grommets")
@@ -291,20 +299,20 @@ object SampleCatalogValidationSpec extends ZSpec:
         assert(
           kissAndDie.isLeft && kissAndDie.left.toOption.exists(hasRuleViolation(_, "rule-kisscut-diecut-exclusive"))
         )
-      }
-    }.provideCatalog
+    }
 
-    "promotional categories enforce fabric/sublimation, pin-badge back mutual exclusion, and min quantities" in {
-      val shirtSpecs  = ProductSpecs(ProductDimensions.PrintArea(Dimension2D.unsafeMm(280, 350)), Quantity.unsafe(10))
-      val badgeSpecs  = ProductSpecs(ProductDimensions.Circular(PositiveMm.unsafe(58)), Quantity.unsafe(50))
-      val cupSpecsLow = ProductSpecs(ProductDimensions.PrintArea(Dimension2D.unsafeMm(200, 85)), Quantity.unsafe(3))
-      val cupSpecsOk  = ProductSpecs(ProductDimensions.PrintArea(Dimension2D.unsafeMm(200, 85)), Quantity.unsafe(12))
+    "promotional categories enforce fabric/sublimation, pin-badge back mutual exclusion, and min quantities" in withCatalog {
+      cat =>
+        val shirtSpecs  = ProductSpecs(ProductDimensions.PrintArea(Dimension2D.unsafeMm(280, 350)), Quantity.unsafe(10))
+        val badgeSpecs  = ProductSpecs(ProductDimensions.Circular(PositiveMm.unsafe(58)), Quantity.unsafe(50))
+        val cupSpecsLow = ProductSpecs(ProductDimensions.PrintArea(Dimension2D.unsafeMm(200, 85)), Quantity.unsafe(3))
+        val cupSpecsOk  = ProductSpecs(ProductDimensions.PrintArea(Dimension2D.unsafeMm(200, 85)), Quantity.unsafe(12))
 
-      for
-        subOnCotton  <- cfg(tshirtsId, singleComp(cottonTshirt180Id, sublimationId), shirtSpecs).either
-        subOnPoly    <- cfg(tshirtsId, singleComp(polyesterTshirtId, sublimationId), shirtSpecs)
-        screenLowQty <- cfg(tshirtsId, singleComp(cottonTshirt180Id, screenPrintId), shirtSpecs).either
-        doubleBack   <- cfg(
+        val subOnCotton  = cfg(cat, tshirtsId, singleComp(cottonTshirt180Id, sublimationId), shirtSpecs)
+        val subOnPoly    = cfg(cat, tshirtsId, singleComp(polyesterTshirtId, sublimationId), shirtSpecs).orDieAny
+        val screenLowQty = cfg(cat, tshirtsId, singleComp(cottonTshirt180Id, screenPrintId), shirtSpecs)
+        val doubleBack   = cfg(
+          cat,
           pinBadgesId,
           singleComp(
             tinplateBadgeId,
@@ -312,11 +320,12 @@ object SampleCatalogValidationSpec extends ZSpec:
             finishes = List(FinishSelection(safetyPinId), FinishSelection(magnetBackId))
           ),
           badgeSpecs
-        ).either
-        cupsTooFew   <- cfg(cupsId, singleComp(ceramicMugWhiteId, sublimationId), cupSpecsLow).either
-        subStainless <- cfg(cupsId, singleComp(stainlessTravelMugId, sublimationId), cupSpecsOk).either
-        uvStainless  <- cfg(cupsId, singleComp(stainlessTravelMugId, uvInkjetId, InkConfiguration.cmyk4W_0), cupSpecsOk)
-      yield {
+        )
+        val cupsTooFew   = cfg(cat, cupsId, singleComp(ceramicMugWhiteId, sublimationId), cupSpecsLow)
+        val subStainless = cfg(cat, cupsId, singleComp(stainlessTravelMugId, sublimationId), cupSpecsOk)
+        val uvStainless  =
+          cfg(cat, cupsId, singleComp(stainlessTravelMugId, uvInkjetId, InkConfiguration.cmyk4W_0), cupSpecsOk).orDieAny
+
         assert(
           subOnCotton.isLeft && subOnCotton.left.toOption.exists(
             hasRuleViolation(_, "rule-tshirts-sublimation-polyester-only")
@@ -340,40 +349,33 @@ object SampleCatalogValidationSpec extends ZSpec:
           )
         )
         assert(uvStainless.product.categoryId == cupsId)
-      }
-    }.provideCatalog
+    }
 
-    "compatibleFinishes uses the exact same RuleEngine as full validation (zero drift)" in {
-      for
-        kraftFins <- ZIO.serviceWithZIO[CatalogService](
-          _.compatibleFinishes(businessCardsId, ComponentKey.Main, kraftId, Some(digitalId))
+    "compatibleFinishes uses the exact same RuleEngine as full validation (zero drift)" in withCatalog { cat =>
+      val kraftFins      = cat.compatibleFinishes(businessCardsId, ComponentKey.Main, kraftId, Some(digitalId)).orDieAny
+      val lightPaperFins =
+        cat.compatibleFinishes(flyersId, ComponentKey.Main, coatedGlossy130gsmId, Some(digitalId)).orDieAny
+      val beforeLam = cat.compatibleFinishes(businessCardsId, ComponentKey.Main, coated300gsmId, Some(digitalId)).orDieAny
+      val afterLam  = cat
+        .compatibleFinishes(
+          businessCardsId,
+          ComponentKey.Main,
+          coated300gsmId,
+          Some(digitalId),
+          Set(matteLaminationId)
         )
-        lightPaperFins <- ZIO.serviceWithZIO[CatalogService](
-          _.compatibleFinishes(flyersId, ComponentKey.Main, coatedGlossy130gsmId, Some(digitalId))
-        )
-        beforeLam <- ZIO.serviceWithZIO[CatalogService](
-          _.compatibleFinishes(businessCardsId, ComponentKey.Main, coated300gsmId, Some(digitalId))
-        )
-        afterLam <- ZIO.serviceWithZIO[CatalogService](
-          _.compatibleFinishes(
-            businessCardsId,
-            ComponentKey.Main,
-            coated300gsmId,
-            Some(digitalId),
-            Set(matteLaminationId)
-          )
-        )
-      yield
-        val kraftIds     = kraftFins.map(_.id).toSet
-        val lightIds     = lightPaperFins.map(_.id).toSet
-        val beforeLamIds = beforeLam.map(_.id).toSet
-        val afterLamIds  = afterLam.map(_.id).toSet
-        assert(!kraftIds.contains(uvCoatingId))
-        assert(!kraftIds.contains(foilStampingId))
-        assert(!lightIds.contains(matteLaminationId))
-        assert(!lightIds.contains(aqueousCoatingId))
-        assert(!beforeLamIds.contains(varnishId))
-        assert(afterLamIds.contains(varnishId))
-        assert(!afterLamIds.contains(glossLaminationId))
-    }.provideCatalog
+        .orDieAny
+
+      val kraftIds     = kraftFins.map(_.id).toSet
+      val lightIds     = lightPaperFins.map(_.id).toSet
+      val beforeLamIds = beforeLam.map(_.id).toSet
+      val afterLamIds  = afterLam.map(_.id).toSet
+      assert(!kraftIds.contains(uvCoatingId))
+      assert(!kraftIds.contains(foilStampingId))
+      assert(!lightIds.contains(matteLaminationId))
+      assert(!lightIds.contains(aqueousCoatingId))
+      assert(!beforeLamIds.contains(varnishId))
+      assert(afterLamIds.contains(varnishId))
+      assert(!afterLamIds.contains(glossLaminationId))
+    }
   }

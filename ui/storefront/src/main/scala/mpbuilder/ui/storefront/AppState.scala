@@ -1,9 +1,6 @@
 package mpbuilder.ui.storefront
 
 import com.raquo.laminar.api.L.{Signal, StrictSignal}
-import zio.*
-import mpbuilder.ui.kit.reactive.*
-
 import mpbuilder.artwork.*
 import mpbuilder.catalog.*
 import mpbuilder.customers.*
@@ -11,13 +8,17 @@ import mpbuilder.identity.*
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
-import mpbuilder.ui.kit.components.ToastState
-import mpbuilder.ui.shared.components.{ArtworkComponents, PriceMatrixStatus, ProductionNoteEditor}
-import mpbuilder.ui.files.*
-import mpbuilder.ui.shared.files.*
 import mpbuilder.ui.configurator.*
+import mpbuilder.ui.files.*
+import mpbuilder.ui.kit.components.ToastState
 import mpbuilder.ui.kit.i18n.AppI18n
+import mpbuilder.ui.kit.reactive.*
 import mpbuilder.ui.kit.task.Loaders
+import mpbuilder.ui.shared.components.{ArtworkComponents, PriceMatrixStatus, ProductionNoteEditor}
+import mpbuilder.ui.shared.files.*
+
+import scala.concurrent.{ExecutionContext, Future, Promise}
+import scala.util.control.NonFatal
 
 enum AppRoute:
   case Catalog
@@ -77,9 +78,9 @@ enum LinkedOrder:
 
 /** Reactive storefront coordinator holding navigation, currency, auth, cart, configurator & account state. */
 final class StorefrontState(
-    val client: StorefrontFacade,
+    val client: StorefrontClient,
     /** Demo only: the generated OTP code, so the static showcase can display it (`None` against a real server). */
-    val demoOtpCode: OtpChallengeId => UIO[Option[OtpCode]],
+    val demoOtpCode: OtpChallengeId => Option[OtpCode],
     val catalogRef: VarRef[ProductCatalog],
     val listingsRef: VarRef[List[ShowcaseListing]],
     val i18n: AppI18n[Language],
@@ -110,10 +111,10 @@ final class StorefrontState(
     val checkoutSession: VarRef[Option[CheckoutSession]],
     /** Inline editor for cart / order line production instructions (one line edited at a time). */
     val noteEditor: ProductionNoteEditor.Handle,
-    val onRouteChange: AppRoute => UIO[Unit],
-    val onLanguagePersist: Language => UIO[Unit],
+    val onRouteChange: AppRoute => Unit,
+    val onLanguagePersist: Language => Unit,
     /** Persists the session token (browser glue: `localStorage`) so a reload resumes the same session. */
-    val onSessionPersist: SessionToken => UIO[Unit],
+    val onSessionPersist: SessionToken => Unit,
     val theme: mpbuilder.ui.kit.theme.ThemeController,
     /** Bumped to reload the catalog & listings (e.g. after a backoffice edit). */
     private val catalogReload: VarRef[Int],
@@ -131,102 +132,107 @@ final class StorefrontState(
     val draftUploads: FileUploads[ComponentKey, DraftArtworkSlot],
     /** The order history's artwork uploads (one slot at a time). */
     val orderUploads: FileUploads[OrderArtworkSlot, OrderArtworkSlot]
-):
+)(using val ec: ExecutionContext):
 
   /** Waits until every load (route data, catalog, orders, configurator quotes) has caught up with the state. */
-  def settled: UIO[Unit] = loaders.settled
+  def settled: Future[Unit] = loaders.settled
 
   /** The signed-in customer's session; `None` while browsing as a guest. */
   def authSession: StrictSignal[Option[ShopperSession]] = session.mapStrict(s => Option.when(s.isSignedIn)(s))
 
   def currentCustomer: StrictSignal[Option[CustomerView]] = session.mapStrict(_.customer)
 
-  def sessionToken: UIO[SessionToken] = session.get.map(_.token)
+  def sessionToken: SessionToken = session.get.token
 
-  private def adoptSession(next: ShopperSession): UIO[Unit] =
-    session.set(next) *> onSessionPersist(next.token)
+  private def adoptSession(next: ShopperSession): Unit =
+    session.set(next)
+    onSessionPersist(next.token)
 
   def cartItemCountSignal: Signal[Int] =
     cart.map(_.map(_.lines.map(_.copies.value).sum).getOrElse(0))
 
   // ── Navigation ─────────────────────────────────────────────────────────────
 
-  def navigate(next: AppRoute, syncHash: Boolean = true): UIO[Unit] =
-    for
-      prev <- route.get
-      _    <- mobileMenuOpen.set(false)
-      // Leaving a page interrupts its running upload (nothing is claimed).
-      _ <- if prev != next then draftUploads.cancelAll *> orderUploads.cancelAll else ZIO.unit
-      _ <- next match
-        case AppRoute.Checkout(source) =>
-          CheckoutSession.init(this, source).flatMap(s => checkoutSession.set(Some(s)))
-        // A product page opens on every preset's default quantity & speed, with no prices of the previous one.
-        // Re-entering the route already shown (e.g. the browser's `hashchange` echo) keeps the current prices
-        // because `route` does not change and `showProductDetail` will not re-run.
-        case AppRoute.ProductDetail(_) if prev != next =>
-          ((presetQuantities
-            .set(Map.empty) *> presetSpeeds.set(Map.empty)) *> presetQuotes.set(Map.empty)) *> presetMatrices.set(
-            Map.empty
-          )
-        case _ => ZIO.unit
-      // The route's data follows `route` in the background (see `startLoaders`): navigating never waits for it.
-      _ <- route.set(next)
-      _ <- if syncHash then onRouteChange(next) else ZIO.unit
-      _ <- next match
-        // Entering the builder starts a fresh product; re-entering the route already shown (the hash echo of
-        // a navigation, or a cart line just loaded into it) keeps the draft.
-        case AppRoute.Builder(Some(catId), presetOpt) if prev != next =>
-          configurator.clearDraftArtworks *> presetOpt.fold(configurator.selectCategory(catId))(
-            configurator.applyPreset(catId, _)
-          )
-        case AppRoute.Account => refreshOrders
-        case _                => ZIO.unit
-    yield ()
+  def navigate(next: AppRoute, syncHash: Boolean = true): Future[Unit] =
+    next match
+      case AppRoute.Checkout(source) =>
+        val prev = route.get
+        mobileMenuOpen.set(false)
+        if prev != next then
+          draftUploads.cancelAll
+          orderUploads.cancelAll
+        CheckoutSession.init(this, source).map { s =>
+          checkoutSession.set(Some(s))
+          route.set(next)
+          if syncHash then onRouteChange(next)
+        }
+      case _ =>
+        navigateSync(next, syncHash)
+        Future.unit
 
-  def openCatalog: UIO[Unit] = navigate(AppRoute.Catalog)
+  private def navigateSync(next: AppRoute, syncHash: Boolean = true): Unit =
+    val prev = route.get
+    mobileMenuOpen.set(false)
+    // Leaving a page interrupts its running upload (nothing is claimed).
+    if prev != next then
+      draftUploads.cancelAll
+      orderUploads.cancelAll
+    next match
+      // A product page opens on every preset's default quantity & speed, with no prices of the previous one.
+      // Re-entering the route already shown (e.g. the browser's `hashchange` echo) keeps the current prices
+      // because `route` does not change and `showProductDetail` will not re-run.
+      case AppRoute.ProductDetail(_) if prev != next =>
+        presetQuantities.set(Map.empty)
+        presetSpeeds.set(Map.empty)
+        presetQuotes.set(Map.empty)
+        presetMatrices.set(Map.empty)
+      case _ => ()
+    // The route's data follows `route` in the background (see `startLoaders`): navigating never waits for it.
+    route.set(next)
+    if syncHash then onRouteChange(next)
+    next match
+      // Entering the builder starts a fresh product; re-entering the route already shown (the hash echo of
+      // a navigation, or a cart line just loaded into it) keeps the draft.
+      case AppRoute.Builder(Some(catId), presetOpt) if prev != next =>
+        configurator.clearDraftArtworks
+        presetOpt.fold(configurator.selectCategory(catId))(configurator.applyPreset(catId, _))
+      case AppRoute.Account => refreshOrders
+      case _                => ()
 
-  def openProductDetail(categoryId: CategoryId): UIO[Unit] =
-    navigate(AppRoute.ProductDetail(categoryId))
+  def openCatalog: Unit = navigateSync(AppRoute.Catalog)
 
-  def openBuilder(categoryId: Option[CategoryId] = None, presetId: Option[PresetId] = None): UIO[Unit] =
-    navigate(AppRoute.Builder(categoryId, presetId))
+  def openProductDetail(categoryId: CategoryId): Unit =
+    navigateSync(AppRoute.ProductDetail(categoryId))
 
-  def openAccount: UIO[Unit] =
-    navigate(AppRoute.Account)
+  def openBuilder(categoryId: Option[CategoryId] = None, presetId: Option[PresetId] = None): Unit =
+    navigateSync(AppRoute.Builder(categoryId, presetId))
+
+  def openAccount: Unit =
+    navigateSync(AppRoute.Account)
 
   // ── Language & Currency ────────────────────────────────────────────────────
 
-  def setLanguage(lang: Language): UIO[Unit] =
-    for
-      _ <- i18n.setLanguage(lang)
-      _ <- onLanguagePersist(lang)
-    yield ()
+  def setLanguage(lang: Language): Unit =
+    i18n.setLanguage(lang)
+    onLanguagePersist(lang)
 
-  def setCurrency(cur: Currency): UIO[Unit] =
-    for
-      prev <- currency.get
-      _    <-
-        if prev == cur then ZIO.unit
-        else
-          for
-            // The cart keeps its currency (carts are single-currency); new lines in another one are rejected
-            _ <- currency.set(cur)
-          yield ()
-    yield ()
+  def setCurrency(cur: Currency): Unit =
+    // The cart keeps its currency (carts are single-currency); new lines in another one are rejected
+    if currency.get != cur then currency.set(cur)
 
   // ── Live Catalog & Preset Quotes (Product Detail View) ─────────────────────
 
   /** Reloads the catalog & listings in the background; the current route's data then re-prices. */
-  def refreshCatalog: UIO[Unit] =
-    catalogReload.updateAndGet(_ + 1).unit
+  def refreshCatalog: Unit =
+    catalogReload.update(_ + 1)
 
-  /** Starts the loads that follow this state for as long as the enclosing `Scope` lives (the page, a test):
+  /** Starts the loads that follow this state for as long as the enclosing [[UiScope]] lives (the page, a test):
     *   - the catalog, whenever a reload is asked for;
     *   - the shown route's data, re-loaded when the route, currency, session, language or catalog changes — a change
-    *     closes the previous value's `Scope`, interrupting everything it still had in flight;
+    *     closes the previous value's [[UiScope]], superseding everything it still had in flight;
     *   - the signed-in customer's orders, on each `refreshOrders` and session change.
     */
-  private def startLoaders: URIO[Scope, Unit] =
+  private def startLoaders(using UiScope): Unit =
     val routeKey =
       route
         .combineLatest(currency)
@@ -242,117 +248,144 @@ final class StorefrontState(
       }
       .combineLatest(session.map(_.token))
       .combineLatest(ordersReload)
-    for
-      _ <- loaders.latest(catalogReload)(rev => if rev == 0 then ZIO.unit else loadCatalog)
-      _ <- loaders.observe(routeKey)(showRouteData)
-      _ <- loaders.latest(ordersKey)(loadOrders)
-      _ <- loaders.latest(linkKey) { case ((key, token), _) => loadLinkedOrder(key, token) }
-      // Claims run in the background: they carry the translations themselves (for their toasts).
-      _ <- draftUploads.run(loaders, uploadTransport)(sessionToken)((job, id) => claimDraftUpload(job, id))
-      _ <- orderUploads.run(loaders, uploadTransport)(sessionToken)((job, id) => claimOrderUpload(job, id))
-    yield ()
+    loaders.latest(catalogReload)(rev => (s: UiScope) ?=> if rev == 0 then Future.unit else loadCatalog(using s))
+    loaders.observe(routeKey)(k => (s: UiScope) ?=> showRouteData(k)(using s))
+    loaders.latest(ordersKey)(k => (s: UiScope) ?=> loadOrders(k)(using s))
+    loaders.latest(linkKey) { pair => (s: UiScope) ?=>
+      val ((key, token), _) = pair
+      loadLinkedOrder(key, token)(using s)
+    }
+    // Claims run in the background: they carry the translations themselves (for their toasts).
+    draftUploads.run(loaders, uploadTransport)(Future.successful(Right(sessionToken)))((job, id) =>
+      claimDraftUpload(job, id)
+    )
+    orderUploads.run(loaders, uploadTransport)(Future.successful(Right(sessionToken)))((job, id) =>
+      claimOrderUpload(job, id)
+    )
 
   /** The configurator drop zone of component `key`. */
   def draftArtworkZone(key: ComponentKey): UploadZone =
     draftUploads.zone(DraftArtworkSlot(key, None))
 
   /** Uploads a Visual Editor design's proof as component `key`'s artwork (in the background, like a dropped file). */
-  def attachDesignArtwork(key: ComponentKey, design: DesignArtwork): UIO[Unit] =
+  def attachDesignArtwork(key: ComponentKey, design: DesignArtwork): Unit =
     draftUploads.pick(DraftArtworkSlot(key, Some(design)), design.proofFile)
 
   private def claimDraftUpload(
       job: UploadJob[DraftArtworkSlot],
       upload: mpbuilder.artwork.UploadId
-  ): IO[UploadIssue, Unit] =
+  ): Future[Either[UploadIssue, Unit]] =
     configurator
-      .claimDraftArtwork(job.target, job.file, upload) *> i18n
-      .now(if job.target.design.isDefined then "cfg-design-attached-toast" else "cfg-artwork-uploaded-toast")
-      .flatMap(showToast)
+      .claimDraftArtwork(job.target, job.file, upload)
+      .map { res =>
+        res.foreach { _ =>
+          val msg = i18n.now(
+            if job.target.design.isDefined then "cfg-design-attached-toast" else "cfg-artwork-uploaded-toast"
+          )
+          showToast(msg)
+        }
+        res
+      }
 
   /** Claims an order upload — for a guest order link from any session, for an own order once signed in. */
   private def claimOrderUpload(
       job: UploadJob[OrderArtworkSlot],
       upload: mpbuilder.artwork.UploadId
-  ): IO[UploadIssue, Unit] =
-    for
-      token <- sessionToken
-      toast <- job.target match
-        case OrderArtworkSlot.Revision(order, artworkId, trim, pages) =>
-          val payload = ArtworkComponents.toUploadPayload(job.file, upload, trim, pages)
-          client
-            .reuploadOrderArtwork(token, order, artworkId, payload)
-            .mapError(UploadIssue.fromStorefront)
-            .as("account-artwork-reuploaded")
-        case OrderArtworkSlot.Line(order, lineIndex, key, trim, pages) =>
-          val payload = ArtworkComponents.toUploadPayload(job.file, upload, trim, pages)
-          client
-            .uploadOrderLineArtwork(token, order, lineIndex, key, payload)
-            .mapError(UploadIssue.fromStorefront)
-            .as("account-artwork-uploaded")
-      _   <- refreshOrders
-      msg <- i18n.now(toast)
-      _   <- showToast(msg)
-    yield ()
+  ): Future[Either[UploadIssue, Unit]] =
+    val token = sessionToken
+    val resF: Future[Either[UploadIssue, String]] = job.target match
+      case OrderArtworkSlot.Revision(order, artworkId, trim, pages) =>
+        val payload = ArtworkComponents.toUploadPayload(job.file, upload, trim, pages)
+        client
+          .reuploadOrderArtwork(token, order, artworkId, payload)
+          .map(_.left.map(UploadIssue.fromStorefront).map(_ => "account-artwork-reuploaded"))
+          .recover { case NonFatal(_) => Left(UploadIssue.Failed) }
+      case OrderArtworkSlot.Line(order, lineIndex, key, trim, pages) =>
+        val payload = ArtworkComponents.toUploadPayload(job.file, upload, trim, pages)
+        client
+          .uploadOrderLineArtwork(token, order, lineIndex, key, payload)
+          .map(_.left.map(UploadIssue.fromStorefront).map(_ => "account-artwork-uploaded"))
+          .recover { case NonFatal(_) => Left(UploadIssue.Failed) }
+    resF.map {
+      case Left(err)       => Left(err)
+      case Right(toastKey) =>
+        refreshOrders
+        showToast(i18n.now(toastKey))
+        Right(())
+    }
 
-  private def loadCatalog: UIO[Unit] =
+  private def loadCatalog(using scope: UiScope): Future[Unit] =
+    val catF  = client.getCatalog
+    val listF = client.listShowcaseListings
     for
-      fetched <- client.getCatalog.zipPar(client.listShowcaseListings)
-      (cat, list) = fetched
-      _ <- catalogRef.set(cat)
-      _ <- listingsRef.set(list.sortBy(_.sortOrder))
-      _ <- configurator.updateCatalog(cat)
-      _ <- catalogRevision.updateAndGet(_ + 1).unit
-    yield ()
+      cat  <- catF
+      list <- listF
+    yield
+      if !scope.isClosed then
+        catalogRef.set(cat)
+        listingsRef.set(list.sortBy(_.sortOrder))
+        configurator.updateCatalog(cat)
+        catalogRevision.update(_ + 1)
 
-  private def showRouteData(key: StorefrontState.RouteDataKey): URIO[Scope, Unit] =
+  private def showRouteData(key: StorefrontState.RouteDataKey)(using UiScope): Unit =
     key.route match
       case AppRoute.ProductDetail(catId) => showProductDetail(catId, key)
-      case _                             => ZIO.unit
+      case _                             => ()
 
   /** Prices the product's presets — each one again whenever its quick-start quantity / speed changes — and, once
     * every preset has a first quote, their (heavier, below-the-fold) price matrices. All of it lives in the route
-    * value's `Scope`, so leaving the page or changing the currency stops it.
+    * value's [[UiScope]], so leaving the page or changing the currency stops it.
     */
-  private def showProductDetail(categoryId: CategoryId, key: StorefrontState.RouteDataKey): URIO[Scope, Unit] =
-    catalogRef.get.flatMap { catalog =>
-      catalog.categories.get(categoryId).filter(_.enabled) match
-        case None =>
-          presetQuotes.set(Map.empty) *> presetMatrices.set(Map.empty)
-        case Some(cat) =>
-          val available = cat.presets.filter(ConfiguratorController.isPresetAvailable(_, catalog))
-          for
-            _     <- presetQuotes.set(available.map(p => p.id -> QuoteStatus.Loading).toMap)
-            _     <- presetMatrices.set(available.map(p => p.id -> PriceMatrixStatus.Loading).toMap)
-            meter <- Semaphore.make(StorefrontState.PresetLoadConcurrency.toLong)
-            // Completed once every preset has its first quote: then the price matrices load.
-            pending <- Ref.make(available.size)
-            quoted  <- Promise.make[Nothing, Unit]
-            _       <- ZIO.when(available.isEmpty)(quoted.succeed(()))
-            _       <- ZIO.foreachDiscard(available) { preset =>
-              Ref.make(false).flatMap { counted =>
-                loaders.latest(presetSelection(preset.id)) { (qty, speed) =>
-                  for
-                    _      <- presetQuotes.updateAndGet(_.updated(preset.id, QuoteStatus.Loading)).unit
-                    status <- meter.withPermit(quotePreset(cat.id, preset, qty, speed, key))
-                    _      <- presetQuotes.updateAndGet(_.updated(preset.id, status)).unit
-                    first  <- counted.getAndSet(true)
-                    _      <- ZIO.unless(first)(
-                      pending.updateAndGet(_ - 1).flatMap(n => ZIO.when(n == 0)(quoted.succeed(())))
-                    )
-                  yield ()
-                }
-              }
+  private def showProductDetail(categoryId: CategoryId, key: StorefrontState.RouteDataKey)(using
+      routeScope: UiScope
+  ): Unit =
+    val catalog = catalogRef.get
+    catalog.categories.get(categoryId).filter(_.enabled) match
+      case None =>
+        presetQuotes.set(Map.empty)
+        presetMatrices.set(Map.empty)
+      case Some(cat) =>
+        val available = cat.presets.filter(ConfiguratorController.isPresetAvailable(_, catalog))
+        presetQuotes.set(available.map(p => p.id -> QuoteStatus.Loading).toMap)
+        presetMatrices.set(available.map(p => p.id -> PriceMatrixStatus.Loading).toMap)
+        val meter = new StorefrontState.AsyncSemaphore(StorefrontState.PresetLoadConcurrency)
+        // Completed once every preset has its first quote: then the price matrices load.
+        var pending = available.size
+        val quoted  = Promise[Unit]()
+        if available.isEmpty then { val _ = quoted.trySuccess(()) }
+        routeScope.onClose { val _ = quoted.trySuccess(()) }
+        available.foreach { preset =>
+          var counted = false
+          loaders.latest(presetSelection(preset.id)) { sel => (presetScope: UiScope) ?=>
+            val (qty, speed) = sel
+            presetQuotes.update(_.updated(preset.id, QuoteStatus.Loading))
+            meter.withPermit(presetScope)(quotePreset(cat.id, preset, qty, speed, key)).map {
+              case Some(status) if !presetScope.isClosed =>
+                presetQuotes.update(_.updated(preset.id, status))
+                if !counted then
+                  counted = true
+                  pending -= 1
+                  if pending == 0 then { val _ = quoted.trySuccess(()) }
+              case _ => ()
             }
-            _ <- loaders.fork(
-              quoted.await *> ZIO
-                .foreachParDiscard(available) { preset =>
-                  quotePresetMatrix(cat, preset, key)
-                    .flatMap(status => presetMatrices.updateAndGet(_.updated(preset.id, status)).unit)
+          }
+        }
+        loaders.fork {
+          quoted.future.flatMap { _ =>
+            if routeScope.isClosed then Future.unit
+            else
+              val matrixMeter = new StorefrontState.AsyncSemaphore(StorefrontState.PresetLoadConcurrency)
+              Future
+                .traverse(available) { preset =>
+                  matrixMeter.withPermit(routeScope)(quotePresetMatrix(cat, preset, key)).map {
+                    case Some(status) if !routeScope.isClosed =>
+                      presetMatrices.update(_.updated(preset.id, status))
+                    case _ => ()
+                  }
                 }
-                .withParallelism(StorefrontState.PresetLoadConcurrency)
-            )
-          yield ()
-    }
+                .map(_ => ())
+          }
+        }
 
   /** A preset's quick-start (quantity, speed): absent quantity = the preset's default, absent speed = Standard. */
   private def presetSelection(presetId: PresetId): Signal[(Option[Quantity], ManufacturingSpeed)] =
@@ -361,10 +394,9 @@ final class StorefrontState(
       .mapDistinct((qtys, speeds) => (qtys.get(presetId), speeds.getOrElse(presetId, ManufacturingSpeed.Standard)))
 
   /** Sets the quick-start quantity of one preset and re-prices only that preset. */
-  def setPresetQuantity(categoryId: CategoryId, presetId: PresetId, qty: Quantity): UIO[Unit] =
-    presetSpeeds.get.flatMap { speeds =>
-      setPresetQuantityAndSpeed(categoryId, presetId, qty, speeds.getOrElse(presetId, ManufacturingSpeed.Standard))
-    }
+  def setPresetQuantity(categoryId: CategoryId, presetId: PresetId, qty: Quantity): Unit =
+    val speed = presetSpeeds.get.getOrElse(presetId, ManufacturingSpeed.Standard)
+    setPresetQuantityAndSpeed(categoryId, presetId, qty, speed)
 
   /** Sets both quantity and production speed for a preset and re-prices only that preset. */
   def setPresetQuantityAndSpeed(
@@ -372,29 +404,24 @@ final class StorefrontState(
       presetId: PresetId,
       qty: Quantity,
       speed: ManufacturingSpeed
-  ): UIO[Unit] =
+  ): Unit =
     // Only the selection changes here: that preset's loader re-prices it (superseding a quote still in flight).
-    findAvailablePreset(categoryId, presetId).flatMap {
-      case None    => ZIO.unit
-      case Some(_) =>
-        for
-          _ <- presetQuantities.updateAndGet(_.updated(presetId, qty)).unit
-          _ <- presetSpeeds.updateAndGet(_.updated(presetId, speed)).unit
-        yield ()
+    findAvailablePreset(categoryId, presetId).foreach { _ =>
+      presetQuantities.update(_.updated(presetId, qty))
+      presetSpeeds.update(_.updated(presetId, speed))
     }
 
   private def quotePresetMatrix(
       cat: ProductCategory,
       preset: CategoryPreset,
       key: StorefrontState.RouteDataKey
-  ): UIO[PriceMatrixStatus] =
-    for
-      cmd <- configurator.buildConfigureCmd(ConfiguratorController.draftFromPreset(cat, preset))
-      tiers = PriceMatrixTiers.forAnchor(preset.defaultSpecs.quantity.value)
-      res <- (
-        client.quotePriceMatrix(cmd, tiers, key.currency, Some(key.sessionToken), promoCode = None)
-      ).either
-    yield ConfiguratorController.matrixStatusOf(res, "preset-matrix")
+  ): Future[PriceMatrixStatus] =
+    val cmd   = configurator.buildConfigureCmd(ConfiguratorController.draftFromPreset(cat, preset))
+    val tiers = PriceMatrixTiers.forAnchor(preset.defaultSpecs.quantity.value)
+    client
+      .quotePriceMatrix(cmd, tiers, key.currency, Some(key.sessionToken), promoCode = None)
+      .recover { case NonFatal(ex) => Left(StorefrontState.runtimeFailure("preset-matrix", ex)) }
+      .map(res => ConfiguratorController.matrixStatusOf(res, "preset-matrix"))
 
   private def quotePreset(
       categoryId: CategoryId,
@@ -402,43 +429,38 @@ final class StorefrontState(
       qty: Option[Quantity],
       speed: ManufacturingSpeed,
       key: StorefrontState.RouteDataKey
-  ): UIO[QuoteStatus] =
-    for status <- (
-        client
-          .pricePreset(
-            categoryId = categoryId,
-            presetId = preset.id,
-            currency = key.currency,
-            speed = speed,
-            specsOverride =
-              qty.filter(_ != preset.defaultSpecs.quantity).map(q => preset.defaultSpecs.copy(quantity = q)),
-            sessionToken = Some(key.sessionToken),
-            lang = key.language
-          )
-        )
-        .either
-    yield ConfiguratorController.quoteStatusOf(status, "preset-quote")
+  ): Future[QuoteStatus] =
+    client
+      .pricePreset(
+        categoryId = categoryId,
+        presetId = preset.id,
+        currency = key.currency,
+        speed = speed,
+        specsOverride =
+          qty.filter(_ != preset.defaultSpecs.quantity).map(q => preset.defaultSpecs.copy(quantity = q)),
+        sessionToken = Some(key.sessionToken),
+        lang = key.language
+      )
+      .recover { case NonFatal(ex) => Left(StorefrontState.runtimeFailure("preset-quote", ex)) }
+      .map(status => ConfiguratorController.quoteStatusOf(status, "preset-quote"))
 
   private def findAvailablePreset(
       categoryId: CategoryId,
       presetId: PresetId
-  ): UIO[Option[(ProductCategory, CategoryPreset)]] =
-    catalogRef.get.map { catalog =>
-      catalog.categories
-        .get(categoryId)
-        .filter(_.enabled)
-        .flatMap(cat =>
-          cat.presets.find(p => p.id == presetId && ConfiguratorController.isPresetAvailable(p, catalog)).map(cat -> _)
-        )
-    }
+  ): Option[(ProductCategory, CategoryPreset)] =
+    val catalog = catalogRef.get
+    catalog.categories
+      .get(categoryId)
+      .filter(_.enabled)
+      .flatMap(cat =>
+        cat.presets.find(p => p.id == presetId && ConfiguratorController.isPresetAvailable(p, catalog)).map(cat -> _)
+      )
 
   /** Preset draft with the quick-start quantity and speed applied (the backend re-prices it on add / checkout). */
-  private def presetDraft(categoryId: CategoryId, presetId: PresetId): UIO[Option[DraftConfig]] =
-    for
-      found  <- findAvailablePreset(categoryId, presetId)
-      qtys   <- presetQuantities.get
-      speeds <- presetSpeeds.get
-    yield found.map { (cat, preset) =>
+  private def presetDraft(categoryId: CategoryId, presetId: PresetId): Option[DraftConfig] =
+    val qtys   = presetQuantities.get
+    val speeds = presetSpeeds.get
+    findAvailablePreset(categoryId, presetId).map { (cat, preset) =>
       val d0 = ConfiguratorController.draftFromPreset(cat, preset)
       val d1 = qtys.get(presetId).fold(d0)(q => d0.copy(specs = d0.specs.copy(quantity = q)))
       speeds.get(presetId).fold(d1)(s => d1.copy(speed = s))
@@ -446,353 +468,349 @@ final class StorefrontState(
 
   // ── Auth & Account ─────────────────────────────────────────────────────────
 
-  def completeAuth(result: SignedIn): UIO[Unit] =
-    for
-      _ <- adoptSession(result.session)
-      _ <- refreshCart // a guest cart merges into the customer's on sign-in
-      _ <- authModalOpen.set(false)
+  def completeAuth(result: SignedIn): Future[Unit] =
+    adoptSession(result.session)
+    refreshCart.map { _ => // a guest cart merges into the customer's on sign-in
+      authModalOpen.set(false)
       // The configurator, the route's data and the orders follow the new session by themselves.
-      _ <- refreshCheckout(_.applyAccountPrefill(this))
-      name = result.session.displayName
-      msg <- result.droppedCartLines match
+      refreshCheckout(_.applyAccountPrefill(this))
+      val name = result.session.displayName
+      val msg  = result.droppedCartLines match
         case Nil     => i18n.now("auth-welcome-toast", Map("name" -> name))
         case dropped => i18n.now("auth-welcome-dropped-toast", Map("name" -> name, "count" -> dropped.size.toString))
-      _ <- showToast(msg)
-    yield ()
+      showToast(msg)
+    }
 
-  def signOut: UIO[Unit] =
-    for
-      tok   <- sessionToken
-      guest <- client.logout(tok)
-      _     <- adoptSession(guest)
-      _     <- cart.set(None)
-      _     <- orders.set(Nil)
-      _     <- orderArtworks.set(Map.empty)
-      _     <- paymentModal.set(None)
-      _     <- refreshCheckout(_.refreshPreview(this))
-      msg   <- i18n.now("auth-signed-out-toast")
-      _     <- showToast(msg)
-    yield ()
+  def signOut: Future[Unit] =
+    client.logout(sessionToken).map { guest =>
+      adoptSession(guest)
+      cart.set(None)
+      orders.set(Nil)
+      orderArtworks.set(Map.empty)
+      paymentModal.set(None)
+      refreshCheckout(_.refreshPreview(this))
+      showToast(i18n.now("auth-signed-out-toast"))
+    }
 
   /** Refreshes the open checkout (after the session changed) without awaiting it. A late result only touches that
     * checkout session, which a new checkout replaces.
     */
-  private def refreshCheckout(f: CheckoutSession => UIO[Unit]): UIO[Unit] =
-    route.get.flatMap {
-      case AppRoute.Checkout(_) => checkoutSession.get.flatMap(_.fold(ZIO.unit)(open => loaders.spawn(f(open))))
-      case _                    => ZIO.unit
-    }
+  private def refreshCheckout(f: CheckoutSession => Future[Unit]): Unit =
+    route.get match
+      case AppRoute.Checkout(_) => checkoutSession.get.foreach(open => loaders.spawn(f(open)))
+      case _                    => ()
 
   /** Reloads the signed-in customer's orders (and their artworks) in the background. */
-  def refreshOrders: UIO[Unit] =
-    ordersReload.updateAndGet(_ + 1).unit
+  def refreshOrders: Unit =
+    ordersReload.update(_ + 1)
 
-  private def loadOrders(key: (Option[SessionToken], Int)): UIO[Unit] =
+  private def loadOrders(key: (Option[SessionToken], Int))(using scope: UiScope): Future[Unit] =
     key match
-      case (None, _)        => orders.set(Nil) *> orderArtworks.set(Map.empty)
-      case (_, 0)           => ZIO.unit // not asked for yet
+      case (None, _) =>
+        orders.set(Nil)
+        orderArtworks.set(Map.empty)
+        Future.unit
+      case (_, 0) => Future.unit // not asked for yet
       case (Some(token), _) =>
-        client.listMyOrders(token).either.flatMap {
-          case Right(list) =>
-            for
-              _        <- orders.set(list)
-              artPairs <- ZIO
-                .foreachPar(list)(ord =>
-                  client.listOrderArtworks(token, OrderAccess.Mine(ord.id)).orElseSucceed(Nil).map(ord.id -> _)
-                )
-                .withParallelism(StorefrontState.PresetLoadConcurrency)
-              _ <- orderArtworks.set(artPairs.toMap)
-            yield ()
-          case _ =>
-            orders.set(Nil) *> orderArtworks.set(Map.empty)
-        }
+        client
+          .listMyOrders(token)
+          .flatMap {
+            case Right(list) if !scope.isClosed =>
+              orders.set(list)
+              val meter = new StorefrontState.AsyncSemaphore(StorefrontState.PresetLoadConcurrency)
+              Future
+                .traverse(list) { ord =>
+                  meter
+                    .withPermit(scope)(
+                      client
+                        .listOrderArtworks(token, OrderAccess.Mine(ord.id))
+                        .map(_.getOrElse(Nil))
+                        .recover { case NonFatal(_) => Nil }
+                    )
+                    .map(artsOpt => ord.id -> artsOpt.getOrElse(Nil))
+                }
+                .map { artPairs =>
+                  if !scope.isClosed then orderArtworks.set(artPairs.toMap)
+                }
+            case Left(_) if !scope.isClosed =>
+              orders.set(Nil)
+              orderArtworks.set(Map.empty)
+              Future.unit
+            case _ => Future.unit
+          }
+          .recover { case NonFatal(_) =>
+            if !scope.isClosed then
+              orders.set(Nil)
+              orderArtworks.set(Map.empty)
+          }
 
   /** Loads the guest order a link opens (with its artworks). A reload keeps the shown order until it is replaced. */
-  private def loadLinkedOrder(key: Option[OrderAccessKey], token: SessionToken): UIO[Unit] =
+  private def loadLinkedOrder(key: Option[OrderAccessKey], token: SessionToken)(using scope: UiScope): Future[Unit] =
     key match
-      case None    => linkedOrder.set(LinkedOrder.Loading)
+      case None =>
+        linkedOrder.set(LinkedOrder.Loading)
+        Future.unit
       case Some(k) =>
         val access = OrderAccess.Link(k)
-        val loaded = client.getOrder(token, access).flatMap { order =>
-          client.listOrderArtworks(token, access).map(LinkedOrder.Loaded(k, order, _))
-        }
-        loaded.either.flatMap {
-          case Right(view)                                                      => linkedOrder.set(view)
-          case Left(StorefrontError.OrderFailure(OrderError.OrderLinkNotFound)) =>
-            linkedOrder.set(LinkedOrder.NotFound)
-          case Left(err) => linkedOrder.set(LinkedOrder.Failed(err.message))
-        }
+        client
+          .getOrder(token, access)
+          .flatMap {
+            case Left(err)    => Future.successful(Left(err))
+            case Right(order) =>
+              if scope.isClosed then Future.successful(Right(None))
+              else
+                client
+                  .listOrderArtworks(token, access)
+                  .map(_.map(arts => Some(LinkedOrder.Loaded(k, order, arts))))
+          }
+          .map {
+            case _ if scope.isClosed                                              => ()
+            case Right(Some(view))                                                => linkedOrder.set(view)
+            case Right(None)                                                      => ()
+            case Left(StorefrontError.OrderFailure(OrderError.OrderLinkNotFound)) =>
+              linkedOrder.set(LinkedOrder.NotFound)
+            case Left(err) => linkedOrder.set(LinkedOrder.Failed(err.message))
+          }
+          .recover { case NonFatal(e) =>
+            if !scope.isClosed then linkedOrder.set(LinkedOrder.Failed(Option(e.getMessage).getOrElse(e.toString)))
+          }
 
   /** Replaces `updated` wherever it is shown (order history, the linked guest order). */
-  private def showUpdatedOrder(updated: OrderView): UIO[Unit] =
-    (orders
-      .updateAndGet(_.map(o => if o.id == updated.id then updated else o)) *> linkedOrder.updateAndGet {
+  private def showUpdatedOrder(updated: OrderView): Unit =
+    orders.update(_.map(o => if o.id == updated.id then updated else o))
+    linkedOrder.update {
       case LinkedOrder.Loaded(k, o, arts) if o.id == updated.id => LinkedOrder.Loaded(k, updated, arts)
       case other                                                => other
-    }).unit
+    }
 
   /** Links the guest order of `key` to the signed-in customer's account, opens their account (with the order
     * now in their history) and announces the link.
     */
-  def linkGuestOrderToAccount(key: OrderAccessKey): UIO[Unit] =
-    for
-      tok <- sessionToken
-      _   <- (client.linkGuestOrderToAccount(tok, key)).either.flatMap {
-        case Right(linked) =>
-          for
-            _   <- paymentModal.set(None)
-            _   <- openAccount
-            msg <- i18n.now("order-link-linked-toast", Map("number" -> linked.orderNumber.value))
-            _   <- showToast(msg)
-          yield ()
-        case Left(err) => showToast(err.message)
-      }
-    yield ()
+  def linkGuestOrderToAccount(key: OrderAccessKey): Future[Unit] =
+    client.linkGuestOrderToAccount(sessionToken, key).map {
+      case Right(linked) =>
+        paymentModal.set(None)
+        openAccount
+        showToast(i18n.now("order-link-linked-toast", Map("number" -> linked.orderNumber.value)))
+      case Left(err) => showToast(err.message)
+    }
 
   def updateMyAddresses(
       billingAddress: Address,
       shippingAddresses: List[Address],
       defaultShippingIndex: Option[Int]
-  ): UIO[Unit] =
-    for
-      sessOpt <- authSession.current
-      _       <- sessOpt match
-        case None       => ZIO.unit
-        case Some(sess) =>
-          (
-            client
-              .updateMyAddresses(sess.token, billingAddress, shippingAddresses, defaultShippingIndex)
-            )
-            .either
-            .flatMap {
-              case Right(updated) =>
-                for
-                  _   <- session.updateAndGet(_.copy(customer = Some(updated))).unit
-                  msg <- i18n.now("account-addresses-saved")
-                  _   <- showToast(msg)
-                yield ()
-              case Left(err) => showToast(err.message)
-            }
-    yield ()
+  ): Future[Unit] =
+    authSession.current match
+      case None       => Future.unit
+      case Some(sess) =>
+        client
+          .updateMyAddresses(sess.token, billingAddress, shippingAddresses, defaultShippingIndex)
+          .map {
+            case Right(updated) =>
+              session.update(_.copy(customer = Some(updated)))
+              showToast(i18n.now("account-addresses-saved"))
+            case Left(err) => showToast(err.message)
+          }
 
-  def openPaymentInstructions(order: OrderView, access: OrderAccess): UIO[Unit] =
-    sessionToken.flatMap { token =>
-      (client.getOrderPaymentInstructions(token, access)).either.flatMap {
-        case Right(instr) => paymentModal.set(Some((order, instr)))
-        case Left(err)    => showToast(err.message)
-      }
+  def openPaymentInstructions(order: OrderView, access: OrderAccess): Future[Unit] =
+    client.getOrderPaymentInstructions(sessionToken, access).map {
+      case Right(instr) => paymentModal.set(Some((order, instr)))
+      case Left(err)    => showToast(err.message)
     }
 
-  def closePaymentInstructions: UIO[Unit] =
+  def closePaymentInstructions: Unit =
     paymentModal.set(None)
 
-  def notifyLinkCopied(url: String): UIO[Unit] =
-    i18n.now("cfg-artwork-link-copied").flatMap(showToast)
+  def notifyLinkCopied(url: String): Unit =
+    showToast(i18n.now("cfg-artwork-link-copied"))
 
   // ── Shopping Cart ──────────────────────────────────────────────────────────
 
   /** Loads the session's cart (`None` until something is added). A failed load keeps the cart shown and reports. */
-  def refreshCart: UIO[Unit] =
-    cartOp(t => client.getCart(t)).unit
+  def refreshCart: Future[Unit] =
+    cartOp(t => client.getCart(t)).map(_ => ())
 
   /** Runs a cart operation for the session; stores the resulting cart (`None` = no cart) or the error. Returns whether
     * it succeeded.
     */
-  private def cartOp(op: SessionToken => IO[StorefrontError, Option[CartView]]): UIO[Boolean] =
-    sessionToken.flatMap(tok => op(tok).either).flatMap {
-      case Right(updated) => (cart.set(updated) *> cartError.set(None)).as(true)
-      case Left(err)      => cartError.set(Some(err.message)).as(false)
+  private def cartOp(op: SessionToken => Future[Either[StorefrontError, Option[CartView]]]): Future[Boolean] =
+    op(sessionToken).map {
+      case Right(updated) =>
+        cart.set(updated)
+        cartError.set(None)
+        true
+      case Left(err) =>
+        cartError.set(Some(err.message))
+        false
     }
 
   /** The configurator's main action: saves an edited cart line, otherwise adds the draft as a new line. */
-  def addDraftToCart(d: DraftConfig): UIO[Boolean] =
-    configurator.lineMode.get.flatMap {
+  def addDraftToCart(d: DraftConfig): Future[Boolean] =
+    configurator.lineMode.get match
       case Some(CartLineMode.Edit(lineId, returnTo)) => saveEditedCartLine(d, lineId, returnTo)
       case _                                         => addNewCartLine(d)
-    }
 
   /** Re-opens a cart line in the configurator to change it (`returnTo`: where saving leads). */
-  def editCartLine(lineId: OrderLineId, returnTo: CartLineReturn = CartLineReturn.CartDrawer): UIO[Unit] =
+  def editCartLine(lineId: OrderLineId, returnTo: CartLineReturn = CartLineReturn.CartDrawer): Future[Unit] =
     openCartLine(lineId, CartLineMode.Edit(lineId, returnTo))
 
   /** Opens a copy of a cart line in the configurator, to add a slight alternative of it as a new line. */
-  def copyCartLine(lineId: OrderLineId): UIO[Unit] =
+  def copyCartLine(lineId: OrderLineId): Future[Unit] =
     openCartLine(lineId, CartLineMode.Copy(lineId))
 
-  private def openCartLine(lineId: OrderLineId, mode: CartLineMode): UIO[Unit] =
-    for
-      tok <- sessionToken
-      res <- (client.getCartLineConfiguration(tok, lineId)).either
-      _   <- res match
-        case Right(cfg) =>
-          for
-            _ <- cartDrawerOpen.set(false)
-            _ <- navigate(AppRoute.Builder(Some(cfg.cmd.categoryId)))
-            _ <- configurator.loadCartLine(cfg, mode)
-          yield ()
-        case Left(err) => showToast(err.message)
-    yield ()
+  private def openCartLine(lineId: OrderLineId, mode: CartLineMode): Future[Unit] =
+    client.getCartLineConfiguration(sessionToken, lineId).map {
+      case Right(cfg) =>
+        cartDrawerOpen.set(false)
+        navigateSync(AppRoute.Builder(Some(cfg.cmd.categoryId)))
+        configurator.loadCartLine(cfg, mode)
+      case Left(err) => showToast(err.message)
+    }
 
-  private def saveEditedCartLine(d: DraftConfig, lineId: OrderLineId, returnTo: CartLineReturn): UIO[Boolean] =
-    for
-      _    <- cartError.set(None)
-      cmd  <- configurator.buildConfigureCmd(d)
-      cur  <- currency.get
-      tok  <- sessionToken
-      note <- configurator.currentProductionNote
-      res  <- (
-        client
-          .updateCartLineConfiguration(
-            tok,
-            lineId,
-            cmd,
-            cur,
-            d.speed,
-            d.artworks.view.mapValues(_.id).toMap,
-            note
-          )
-        )
-        .either
-      ok <- res match
+  private def saveEditedCartLine(d: DraftConfig, lineId: OrderLineId, returnTo: CartLineReturn): Future[Boolean] =
+    cartError.set(None)
+    val cmd  = configurator.buildConfigureCmd(d)
+    val cur  = currency.get
+    val tok  = sessionToken
+    val note = configurator.currentProductionNote
+    client
+      .updateCartLineConfiguration(
+        tok,
+        lineId,
+        cmd,
+        cur,
+        d.speed,
+        d.artworks.view.mapValues(_.id).toMap,
+        note
+      )
+      .flatMap {
         case Right(updated) =>
-          for
-            _   <- cart.set(Some(updated))
-            _   <- configurator.clearDraftArtworks
-            msg <- i18n.now("cart-line-updated-toast")
-            _   <- showToast(msg)
-            _   <- returnTo match
-              case CartLineReturn.CartDrawer => cartDrawerOpen.set(true)
-              case CartLineReturn.Checkout   => returnToCartCheckout
-          yield true
-        case Left(err) => showToast(err.message).as(false)
-    yield ok
+          cart.set(Some(updated))
+          configurator.clearDraftArtworks
+          showToast(i18n.now("cart-line-updated-toast"))
+          returnTo match
+            case CartLineReturn.CartDrawer =>
+              cartDrawerOpen.set(true)
+              Future.successful(true)
+            case CartLineReturn.Checkout =>
+              returnToCartCheckout.map(_ => true)
+        case Left(err) =>
+          showToast(err.message)
+          Future.successful(false)
+      }
 
   /** Back to the cart checkout the shopper left to edit a line, keeping what they already filled in. */
-  private def returnToCartCheckout: UIO[Unit] =
+  private def returnToCartCheckout: Future[Unit] =
     val target = AppRoute.Checkout(CheckoutSource.FromCart)
-    checkoutSession.get.flatMap {
+    checkoutSession.get match
       case Some(open) if open.source == CheckoutSource.FromCart =>
-        (route.set(target) *> onRouteChange(target)) *> open.refreshPreview(this)
+        route.set(target)
+        onRouteChange(target)
+        open.refreshPreview(this)
       case _ => navigate(target)
-    }
 
   /** Adds `d` as a new cart line (opening the cart drawer); returns whether it succeeded. `fromConfigurator` is false
     * for a preset added straight from a product page, which must leave the configurator's draft alone.
     */
-  private def addNewCartLine(d: DraftConfig, fromConfigurator: Boolean = true): UIO[Boolean] =
-    for
-      _   <- cartError.set(None)
-      cmd <- configurator.buildConfigureCmd(d)
-      cur <- currency.get
-      tok <- sessionToken
-      artIds = d.artworks.view.mapValues(_.id).toMap
-      note <- if fromConfigurator then configurator.currentProductionNote else ZIO.succeed(None)
-      res  <- (
-        client.addConfiguredProductToCart(tok, cmd, cur, d.speed, Quantity.one, artIds, note)
-      ).either
-      ok <- res match
+  private def addNewCartLine(d: DraftConfig, fromConfigurator: Boolean = true): Future[Boolean] =
+    cartError.set(None)
+    val cmd    = configurator.buildConfigureCmd(d)
+    val cur    = currency.get
+    val tok    = sessionToken
+    val artIds = d.artworks.view.mapValues(_.id).toMap
+    val note   = if fromConfigurator then configurator.currentProductionNote else None
+    client
+      .addConfiguredProductToCart(tok, cmd, cur, d.speed, Quantity.one, artIds, note)
+      .map {
         case Right(updated) =>
-          for
-            _   <- cart.set(Some(updated))
-            _   <- if fromConfigurator then configurator.clearDraftArtworks else ZIO.unit
-            _   <- cartDrawerOpen.set(true)
-            msg <- i18n.now("cfg-added-toast")
-            _   <- showToast(msg)
-          yield true
+          cart.set(Some(updated))
+          if fromConfigurator then configurator.clearDraftArtworks
+          cartDrawerOpen.set(true)
+          showToast(i18n.now("cfg-added-toast"))
+          true
         case Left(err) =>
-          showToast(err.message).as(false)
-    yield ok
+          showToast(err.message)
+          false
+      }
 
-  def addPresetToCart(categoryId: CategoryId, presetId: PresetId): UIO[Unit] =
-    presetDraft(categoryId, presetId).flatMap {
-      case None        => ZIO.unit
-      case Some(draft) => addNewCartLine(draft, fromConfigurator = false).unit
-    }
+  def addPresetToCart(categoryId: CategoryId, presetId: PresetId): Future[Unit] =
+    presetDraft(categoryId, presetId) match
+      case None        => Future.unit
+      case Some(draft) => addNewCartLine(draft, fromConfigurator = false).map(_ => ())
 
   /** Starts a "buy now" checkout. Sends only the configuration; the backend re-prices it on every checkout call. */
-  def startQuickOrder(d: DraftConfig): UIO[Unit] =
-    for
-      cmd  <- configurator.buildConfigureCmd(d)
-      cur  <- currency.get
-      note <- configurator.currentProductionNote
-      item = QuickOrderItem(
-        cmd = cmd,
-        currency = cur,
-        speed = d.speed,
-        copies = Quantity.one,
-        artworkIds = d.artworks.view.mapValues(_.id).toMap,
-        productionNote = note
-      )
-      _ <- configurator.clearDraftArtworks
-      _ <- navigate(AppRoute.Checkout(CheckoutSource.QuickSingleLine(item)))
-    yield ()
+  def startQuickOrder(d: DraftConfig): Future[Unit] =
+    val cmd  = configurator.buildConfigureCmd(d)
+    val cur  = currency.get
+    val note = configurator.currentProductionNote
+    val item = QuickOrderItem(
+      cmd = cmd,
+      currency = cur,
+      speed = d.speed,
+      copies = Quantity.one,
+      artworkIds = d.artworks.view.mapValues(_.id).toMap,
+      productionNote = note
+    )
+    configurator.clearDraftArtworks
+    navigate(AppRoute.Checkout(CheckoutSource.QuickSingleLine(item)))
 
-  def startPresetQuickOrder(categoryId: CategoryId, presetId: PresetId): UIO[Unit] =
-    presetDraft(categoryId, presetId).flatMap {
-      case None        => ZIO.unit
+  def startPresetQuickOrder(categoryId: CategoryId, presetId: PresetId): Future[Unit] =
+    presetDraft(categoryId, presetId) match
+      case None        => Future.unit
       case Some(draft) => startQuickOrder(draft)
-    }
 
-  def startCartCheckout: UIO[Unit] =
-    cart.get.flatMap {
+  def startCartCheckout: Future[Unit] =
+    cart.get match
       case Some(c) if c.lines.nonEmpty =>
-        for
-          _ <- cartDrawerOpen.set(false)
-          _ <- navigate(AppRoute.Checkout(CheckoutSource.FromCart))
-        yield ()
-      case _ => ZIO.unit
-    }
+        cartDrawerOpen.set(false)
+        navigate(AppRoute.Checkout(CheckoutSource.FromCart))
+      case _ => Future.unit
 
-  def updateCartLineCopies(lineId: OrderLineId, copies: Int): UIO[Unit] =
+  def updateCartLineCopies(lineId: OrderLineId, copies: Int): Future[Unit] =
     if copies < 1 then removeCartLine(lineId)
-    else cartOp(t => client.updateCartLineCopies(t, lineId, Quantity.unsafe(copies)).map(Some(_))).unit
+    else cartOp(t => client.updateCartLineCopies(t, lineId, Quantity.unsafe(copies)).map(_.map(Some(_)))).map(_ => ())
 
   /** Saves an order line's production instructions (allowed until the order is accepted). */
-  def updateOrderLineProductionNote(access: OrderAccess, lineId: OrderLineId, note: Option[String]): UIO[Boolean] =
-    sessionToken.flatMap { token =>
-      (client.updateOrderLineProductionNote(token, access, lineId, note)).either.flatMap {
-        case Right(updated) =>
-          for
-            _   <- showUpdatedOrder(updated)
-            msg <- i18n.now("note-production-saved")
-            _   <- showToast(msg)
-          yield true
-        case Left(err) => showToast(err.message).as(false)
-      }
+  def updateOrderLineProductionNote(access: OrderAccess, lineId: OrderLineId, note: Option[String]): Future[Boolean] =
+    client.updateOrderLineProductionNote(sessionToken, access, lineId, note).map {
+      case Right(updated) =>
+        showUpdatedOrder(updated)
+        showToast(i18n.now("note-production-saved"))
+        true
+      case Left(err) =>
+        showToast(err.message)
+        false
     }
 
-  def removeCartLine(lineId: OrderLineId): UIO[Unit] =
-    cartOp(t => client.removeCartLine(t, lineId)).flatMap(ok =>
-      if ok then configurator.onCartLineRemoved(lineId) else ZIO.unit
-    )
+  def removeCartLine(lineId: OrderLineId): Future[Unit] =
+    cartOp(t => client.removeCartLine(t, lineId)).map { ok =>
+      if ok then configurator.onCartLineRemoved(lineId)
+    }
 
-  def clearCart: UIO[Unit] =
-    for
-      lines <- cart.get.map(_.toList.flatMap(_.lines.map(_.lineId)))
-      ok    <- cartOp(t => client.clearCart(t).as(None))
-      _     <- if ok then ZIO.foreachDiscard(lines)(configurator.onCartLineRemoved) else ZIO.unit
-    yield ()
+  def clearCart: Future[Unit] =
+    val lines = cart.get.toList.flatMap(_.lines.map(_.lineId))
+    cartOp(t => client.clearCart(t).map(_.map(_ => None))).map { ok =>
+      if ok then lines.foreach(configurator.onCartLineRemoved)
+    }
 
-  def applyCartPromo(code: String): UIO[Unit] =
+  def applyCartPromo(code: String): Future[Unit] =
     val trimmed = code.trim
-    if trimmed.isEmpty then ZIO.unit
-    else cartOp(t => client.applyCartPromo(t, trimmed).map(Some(_))).unit
+    if trimmed.isEmpty then Future.unit
+    else cartOp(t => client.applyCartPromo(t, trimmed).map(_.map(Some(_)))).map(_ => ())
 
-  def removeCartPromo: UIO[Unit] =
-    cartOp(t => client.removeCartPromo(t)).unit
+  def removeCartPromo: Future[Unit] =
+    cartOp(t => client.removeCartPromo(t)).map(_ => ())
 
-  def onOrderPlaced(source: CheckoutSource): UIO[Unit] =
-    for
-      _ <- source match
-        case CheckoutSource.FromCart => cart.set(None)
-        case _                       => ZIO.unit
-      _ <- refreshOrders
-    yield ()
+  def onOrderPlaced(source: CheckoutSource): Unit =
+    source match
+      case CheckoutSource.FromCart => cart.set(None)
+      case _                       => ()
+    refreshOrders
 
-  def showToast(msg: String): UIO[Unit] =
+  def showToast(msg: String): Unit =
     toast.show(msg)
 
-  def dismissToast: UIO[Unit] =
+  def dismissToast: Unit =
     toast.dismiss
 
 object StorefrontState:
@@ -809,58 +827,100 @@ object StorefrontState:
       catalogRevision: Int
   )
 
+  private def runtimeFailure(ruleId: String, ex: Throwable): StorefrontError =
+    StorefrontError.CatalogFailure(
+      CatalogError.RuleViolation(
+        RuleId.unsafe(ruleId),
+        LocalizedString(Option(ex.getMessage).getOrElse("Unexpected error"))
+      )
+    )
+
+  /** Single-threaded async permit pool for bounding concurrent browser requests. */
+  private final class AsyncSemaphore(maxPermits: Int):
+    private var available = maxPermits
+    private val waiters   = scala.collection.mutable.Queue.empty[Promise[Unit]]
+
+    private def acquire(): Future[Unit] =
+      if available > 0 then
+        available -= 1
+        Future.unit
+      else
+        val p = Promise[Unit]()
+        waiters.enqueue(p)
+        p.future
+
+    private def release(): Unit =
+      if waiters.nonEmpty then
+        val next = waiters.dequeue()
+        val _    = next.trySuccess(())
+      else available += 1
+
+    def withPermit[A](scope: UiScope)(f: => Future[A])(using ExecutionContext): Future[Option[A]] =
+      if scope.isClosed then Future.successful(None)
+      else
+        acquire().flatMap { _ =>
+          if scope.isClosed then
+            release()
+            Future.successful(None)
+          else f.map(Some(_)).andThen { case _ => release() }
+        }
+
   def init(
-      client: StorefrontFacade,
+      client: StorefrontClient,
       i18n: AppI18n[Language],
       initialCurrency: Currency = Currency.CZK,
       initialRoute: AppRoute = AppRoute.Catalog,
-      onRouteChange: AppRoute => UIO[Unit] = _ => ZIO.unit,
-      onLanguagePersist: Language => UIO[Unit] = _ => ZIO.unit,
+      onRouteChange: AppRoute => Unit = _ => (),
+      onLanguagePersist: Language => Unit = _ => (),
       theme: Option[mpbuilder.ui.kit.theme.ThemeController] = None,
       /** Token saved by a previous visit; resumed when still valid, otherwise a new guest session starts. */
       savedSession: Option[SessionToken] = None,
-      onSessionPersist: SessionToken => UIO[Unit] = _ => ZIO.unit,
-      demoOtpCode: OtpChallengeId => UIO[Option[OtpCode]] = _ => ZIO.none
+      onSessionPersist: SessionToken => Unit = _ => (),
+      demoOtpCode: OtpChallengeId => Option[OtpCode] = _ => None
   )(
       /** Sends picked files to `client` (in-process for the static demo, HTTP against the API server). */
       uploads: UploadTransport,
       blobLinks: BlobLinks
-  ): URIO[Scope, StorefrontState] =
+  )(using UiScope, ExecutionContext): Future[StorefrontState] =
+    val themeCtl = theme.getOrElse(mpbuilder.ui.kit.theme.ThemeController.make())
+    // Independent boot round-trips run concurrently (catalog ∥ listings ∥ session → cart), so the first paint
+    // waits for the slowest one rather than their sum.
+    val catalogF  = client.getCatalog
+    val listingsF = client.listShowcaseListings
+    val sessionF  = resumeSessionWithCart(client, savedSession)
     for
-      themeCtl <- theme.fold(mpbuilder.ui.kit.theme.ThemeController.make())(t => ZIO.succeed(t))
-      // Independent boot round-trips run concurrently (catalog ∥ listings ∥ session → cart), so the first paint
-      // waits for the slowest one rather than their sum.
-      boot <- client.getCatalog.zipPar(client.listShowcaseListings).zipPar(resumeSessionWithCart(client, savedSession))
-      (catalog, listings, (resumed, savedCart)) = boot
-      catalogRef   <- VarRef.make(catalog)
-      listingsRef  <- VarRef.make(listings.sortBy(_.sortOrder))
-      routeRef     <- VarRef.make[AppRoute](initialRoute)
-      curRef       <- VarRef.make[Currency](initialCurrency)
-      _            <- onSessionPersist(resumed.token)
-      sessionRef   <- VarRef.make(resumed)
-      cartRef      <- VarRef.make[Option[CartView]](savedCart)
-      drawerRef    <- VarRef.make(false)
-      authModal    <- VarRef.make(false)
-      mobileMenu   <- VarRef.make(false)
-      toastRef     <- ToastState.init()
-      presetsRef   <- VarRef.make(Map.empty[PresetId, QuoteStatus])
-      presetQtyRef <- VarRef.make(Map.empty[PresetId, Quantity])
-      presetSpdRef <- VarRef.make(Map.empty[PresetId, ManufacturingSpeed])
-      presetMatRef <- VarRef.make(Map.empty[PresetId, PriceMatrixStatus])
-      ordersRef    <- VarRef.make(List.empty[OrderView])
-      artRef       <- VarRef.make(Map.empty[OrderId, List[mpbuilder.artwork.ArtworkSubmissionView]])
-      linkedRef    <- VarRef.make[LinkedOrder](LinkedOrder.Loading)
-      payModalRef  <- VarRef.make[Option[(OrderView, PaymentInstructions)]](None)
-      artPrevH     <- ArtworkComponents.PreviewModal.Handle.make(blobLinks)
-      draftUps     <- FileUploads.make[ComponentKey, DraftArtworkSlot](_.key)
-      orderUps     <- FileUploads.make[OrderArtworkSlot, OrderArtworkSlot](identity)
-      cartErrRef   <- VarRef.make[Option[String]](None)
-      checkoutRef  <- VarRef.make[Option[CheckoutSession]](None)
-      noteEdH      <- ProductionNoteEditor.Handle.make
-      loaders      <- Loaders.make
-      catReload    <- VarRef.make(0)
-      catRev       <- VarRef.make(0)
-      ordReload    <- VarRef.make(if initialRoute == AppRoute.Account then 1 else 0)
+      catalog              <- catalogF
+      listings             <- listingsF
+      (resumed, savedCart) <- sessionF
+      catalogRef   = VarRef(catalog)
+      listingsRef  = VarRef(listings.sortBy(_.sortOrder))
+      routeRef     = VarRef[AppRoute](initialRoute)
+      curRef       = VarRef[Currency](initialCurrency)
+      _            = onSessionPersist(resumed.token)
+      sessionRef   = VarRef(resumed)
+      cartRef      = VarRef[Option[CartView]](savedCart)
+      drawerRef    = VarRef(false)
+      authModal    = VarRef(false)
+      mobileMenu   = VarRef(false)
+      toastRef     = ToastState.init()
+      presetsRef   = VarRef(Map.empty[PresetId, QuoteStatus])
+      presetQtyRef = VarRef(Map.empty[PresetId, Quantity])
+      presetSpdRef = VarRef(Map.empty[PresetId, ManufacturingSpeed])
+      presetMatRef = VarRef(Map.empty[PresetId, PriceMatrixStatus])
+      ordersRef    = VarRef(List.empty[OrderView])
+      artRef       = VarRef(Map.empty[OrderId, List[mpbuilder.artwork.ArtworkSubmissionView]])
+      linkedRef    = VarRef[LinkedOrder](LinkedOrder.Loading)
+      payModalRef  = VarRef[Option[(OrderView, PaymentInstructions)]](None)
+      artPrevH     = ArtworkComponents.PreviewModal.Handle.make(blobLinks)
+      draftUps     = FileUploads.make[ComponentKey, DraftArtworkSlot](_.key)
+      orderUps     = FileUploads.make[OrderArtworkSlot, OrderArtworkSlot](identity)
+      cartErrRef   = VarRef[Option[String]](None)
+      checkoutRef  = VarRef[Option[CheckoutSession]](None)
+      noteEdH      = ProductionNoteEditor.Handle.make
+      loaders      = Loaders.make()
+      catReload    = VarRef(0)
+      catRev       = VarRef(0)
+      ordReload    = VarRef(if initialRoute == AppRoute.Account then 1 else 0)
       initCatOpt = initialRoute match
         case AppRoute.Builder(c, _)    => c
         case AppRoute.ProductDetail(c) => Some(c)
@@ -868,7 +928,7 @@ object StorefrontState:
       initPreset = initialRoute match
         case AppRoute.Builder(_, p) => p
         case _                      => None
-      ctrl <- ConfiguratorController.init(
+      ctrl = ConfiguratorController.init(
         client = client,
         catalog = catalog,
         i18n = i18n,
@@ -919,26 +979,39 @@ object StorefrontState:
         orderUps
       )
       _ <- initialRoute match
-        case AppRoute.Checkout(source) => CheckoutSession.init(state, source).flatMap(s => checkoutRef.set(Some(s)))
-        case _                         => ZIO.unit
+        case AppRoute.Checkout(source) => CheckoutSession.init(state, source).map(s => checkoutRef.set(Some(s)))
+        case _                         => Future.unit
+    yield
       // Route data, orders & quotes load in the background: the UI mounts (showing loading states) without them.
-      _ <- state.startLoaders
-    yield state
+      state.startLoaders
+      state
 
   /** Resumes (or starts) the shopper session and loads its cart. A freshly started session has an empty cart, so
     * the cart round-trip only happens when a saved session was actually resumed.
     */
   private def resumeSessionWithCart(
-      client: StorefrontFacade,
+      client: StorefrontClient,
       saved: Option[SessionToken]
-  ): UIO[(ShopperSession, Option[CartView])] =
+  )(using ExecutionContext): Future[(ShopperSession, Option[CartView])] =
     resumeOrStartSession(client, saved).flatMap { session =>
-      if saved.contains(session.token) then client.getCart(session.token).option.map(r => (session, r.flatten))
-      else ZIO.succeed((session, None))
+      if saved.contains(session.token) then
+        client
+          .getCart(session.token)
+          .map(r => (session, r.toOption.flatten))
+          .recover { case NonFatal(_) => (session, None) }
+      else Future.successful((session, None))
     }
 
-  private def resumeOrStartSession(client: StorefrontFacade, saved: Option[SessionToken]): UIO[ShopperSession] =
+  private def resumeOrStartSession(client: StorefrontClient, saved: Option[SessionToken])(using
+      ExecutionContext
+  ): Future[ShopperSession] =
     saved match
       case None        => client.startSession
       case Some(token) =>
-        client.currentSession(token).orElse(client.startSession)
+        client
+          .currentSession(token)
+          .flatMap {
+            case Right(session) => Future.successful(session)
+            case Left(_)        => client.startSession
+          }
+          .recoverWith { case NonFatal(_) => client.startSession }

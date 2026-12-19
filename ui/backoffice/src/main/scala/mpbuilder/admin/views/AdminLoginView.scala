@@ -1,8 +1,8 @@
 package mpbuilder.admin.views
 
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
 import mpbuilder.ui.kit.reactive.*
+import scala.concurrent.{ExecutionContext, Future}
 
 import mpbuilder.admin.state.BackofficeState
 import mpbuilder.shared.Language
@@ -51,21 +51,18 @@ object AdminLoginView:
 
   def render(
       state: BackofficeState,
-      onBackToStorefront: Option[() => UIO[Unit]] = None
+      onBackToStorefront: Option[() => Any] = None
   ): Node = {
+    given ExecutionContext     = state.ec
     val emailRef               = VarRef("admin@printshop.cz")
     val passwordRef            = VarRef("staff1234")
     val errorRef               = VarRef[Option[String]](None)
-    def submitLogin: UIO[Unit] =
-      for
-        _   <- errorRef.set(None)
-        em  <- emailRef.get
-        pw  <- passwordRef.get
-        res <- state.login(em, pw)
-        _   <- res match
-          case Left(msg) => errorRef.set(Some(msg))
-          case Right(_)  => errorRef.set(None)
-      yield ()
+    def submitLogin: Future[Unit] =
+      errorRef.set(None)
+      state.login(emailRef.get, passwordRef.get).map {
+        case Left(msg) => errorRef.set(Some(msg))
+        case Right(_)  => errorRef.set(None)
+      }
 
     div(
       cls := "mp-admin-login-shell", // Top utility bar (Storefront link + EN/CS)
@@ -148,8 +145,7 @@ object AdminLoginView:
               typ := "email",
               cls := "mp-input",
               value <-- emailRef.signal,
-              onInput.mapToValue --> emailRef.writer,
-              onInput.mapToValue.runWith(v => emailRef.set(v))
+              onInput.mapToValue --> emailRef.writer
             )
           ),
           div(
@@ -159,8 +155,7 @@ object AdminLoginView:
               typ := "password",
               cls := "mp-input",
               value <-- passwordRef.signal,
-              onInput.mapToValue --> passwordRef.writer,
-              onInput.mapToValue.runWith(v => passwordRef.set(v))
+              onInput.mapToValue --> passwordRef.writer
             )
           )
         ),
@@ -195,10 +190,11 @@ object AdminLoginView:
                 flexBasis := "auto",
                 width     := "100%",
                 padding   := "10px 12px",
-                onClick.run(
-                  (emailRef
-                    .set(staff.email) *> passwordRef.set("staff1234")) *> errorRef.set(None)
-                ),
+                onClick.run {
+                  emailRef.set(staff.email)
+                  passwordRef.set("staff1234")
+                  errorRef.set(None)
+                },
                 div(
                   flexDirection.row,
                   alignItems := "flex-start",

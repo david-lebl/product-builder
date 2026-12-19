@@ -1,9 +1,9 @@
 package mpbuilder.admin.views
 
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
 import mpbuilder.ui.kit.reactive.*
 import mpbuilder.ui.kit.components.InputFilter
+import scala.concurrent.{ExecutionContext, Future}
 
 import mpbuilder.admin.pricing.{AgreementDraft, AgreementJson}
 import mpbuilder.admin.state.BackofficeState
@@ -206,6 +206,7 @@ object PricingManagerView:
       simResultRef: VarRef[Option[MarginSimulationResult]],
       lang: Language
   ): Node =
+    given ExecutionContext = state.ec
     catOpt match
       case None      => div(cls := "mp-card", span(mutedText, "Loading catalog..."))
       case Some(cat) =>
@@ -218,33 +219,31 @@ object PricingManagerView:
 
         // Reads every input at run time (not values captured by the last render), so the simulation
         // always reflects what is currently entered.
-        val runSim: UIO[Unit] =
-          for
-            catRaw    <- simCatRef.get
-            presetRaw <- simPresetRef.get
-            qtyS      <- simQtyRef.get.map(_.trim)
-            cur       <- simCurRef.get
-            speed     <- simSpeedRef.get
-            tierStr   <- simTierRef.get
-            promo     <- simPromoRef.get.map(_.trim)
-            _         <- resolve(catRaw, presetRaw) match
-              case (Some(c), Some(p)) =>
-                val cmd = MarginSimulationCmd(
-                  categoryId = c.id,
-                  presetId = p.id,
-                  quantity = Quantity.unsafe(qtyS.toIntOption.filter(_ > 0).getOrElse(500)),
-                  currency = cur,
-                  speed = speed,
-                  customerTier = CustomerTier.values.find(_.toString == tierStr),
-                  promoCode = if promo.nonEmpty then Some(promo) else None
-                )
-                state.simulateMargin(cmd).flatMap(simResultRef.set)
-              case _ => ZIO.unit: UIO[Unit]
-          yield ()
+        def runSim(): Future[Unit] =
+          val catRaw    = simCatRef.get
+          val presetRaw = simPresetRef.get
+          val qtyS      = simQtyRef.get.trim
+          val cur       = simCurRef.get
+          val speed     = simSpeedRef.get
+          val tierStr   = simTierRef.get
+          val promo     = simPromoRef.get.trim
+          resolve(catRaw, presetRaw) match
+            case (Some(c), Some(p)) =>
+              val cmd = MarginSimulationCmd(
+                categoryId = c.id,
+                presetId = p.id,
+                quantity = Quantity.unsafe(qtyS.toIntOption.filter(_ > 0).getOrElse(500)),
+                currency = cur,
+                speed = speed,
+                customerTier = CustomerTier.values.find(_.toString == tierStr),
+                promoCode = if promo.nonEmpty then Some(promo) else None
+              )
+              state.simulateMargin(cmd).map(simResultRef.set)
+            case _ => Future.unit
 
         // Selection changes re-run the simulation immediately once a result is shown.
-        def rerunIfShown: UIO[Unit] =
-          simResultRef.get.flatMap(r => if r.isDefined then runSim else ZIO.unit)
+        def rerunIfShown(): Future[Unit] =
+          if simResultRef.get.isDefined then runSim() else Future.unit
 
         val simSignal =
           simCatRef
@@ -275,14 +274,16 @@ object PricingManagerView:
                     select(
                       cls   := "mp-input",
                       value := activeCatId,
-                      onChange.mapToValue.runWith({ v =>
+                      onChange.mapToValue.runWith { v =>
                         val firstPre = catsWithPresets
                           .find(_.id.value == v)
                           .flatMap(_.presets.headOption)
                           .map(_.id.value)
                           .getOrElse("")
-                        (simPresetRef.set(firstPre) *> simCatRef.set(v)) *> rerunIfShown
-                      }),
+                        simPresetRef.set(firstPre)
+                        simCatRef.set(v)
+                        rerunIfShown()
+                      },
                       catsWithPresets
                         .map(c => option(value := c.id.value, selected := (c.id.value == activeCatId), c.name(lang)))
                     )
@@ -293,7 +294,10 @@ object PricingManagerView:
                     select(
                       cls   := "mp-input",
                       value := activePreId,
-                      onChange.mapToValue.runWith(v => simPresetRef.set(v) *> rerunIfShown),
+                      onChange.mapToValue.runWith { v =>
+                        simPresetRef.set(v)
+                        rerunIfShown()
+                      },
                       presets.map(p =>
                         option(value := p.id.value, selected := (p.id.value == activePreId), p.name(lang))
                       )
@@ -307,8 +311,11 @@ object PricingManagerView:
                       cls := "mp-input",
                       InputFilter.Digits.modifier,
                       value <-- simQtyRef.signal,
-                      onInput.mapToValue.runWith(v => simQtyRef.set(v)),
-                      onChange.mapToValue.runWith(v => simQtyRef.set(v) *> rerunIfShown)
+                      onInput.mapToValue --> simQtyRef.writer,
+                      onChange.mapToValue.runWith { v =>
+                        simQtyRef.set(v)
+                        rerunIfShown()
+                      }
                     )
                   )
                 ),
@@ -320,12 +327,13 @@ object PricingManagerView:
                     select(
                       cls   := "mp-input",
                       value := cur.toString,
-                      onChange.mapToValue.runWith(v =>
-                        Currency.values
-                          .find(_.toString == v)
-                          .map(c => simCurRef.set(c) *> rerunIfShown)
-                          .getOrElse(ZIO.unit)
-                      ),
+                      onChange.mapToValue.runWith { v =>
+                        Currency.values.find(_.toString == v) match
+                          case Some(c) =>
+                            simCurRef.set(c)
+                            rerunIfShown()
+                          case None => Future.unit
+                      },
                       List(Currency.CZK, Currency.USD)
                         .map(c => option(value := c.toString, selected := (c == cur), c.toString))
                     )
@@ -336,12 +344,13 @@ object PricingManagerView:
                     select(
                       cls   := "mp-input",
                       value := speed.toString,
-                      onChange.mapToValue.runWith(v =>
-                        ManufacturingSpeed.values
-                          .find(_.toString == v)
-                          .map(sp => simSpeedRef.set(sp) *> rerunIfShown)
-                          .getOrElse(ZIO.unit)
-                      ),
+                      onChange.mapToValue.runWith { v =>
+                        ManufacturingSpeed.values.find(_.toString == v) match
+                          case Some(sp) =>
+                            simSpeedRef.set(sp)
+                            rerunIfShown()
+                          case None => Future.unit
+                      },
                       ManufacturingSpeed.values.toList
                         .map(s => option(value := s.toString, selected := (s == speed), speedLabel(s, lang)))
                     )
@@ -352,7 +361,10 @@ object PricingManagerView:
                     select(
                       cls   := "mp-input",
                       value := tierStr,
-                      onChange.mapToValue.runWith(v => simTierRef.set(v) *> rerunIfShown),
+                      onChange.mapToValue.runWith { v =>
+                        simTierRef.set(v)
+                        rerunIfShown()
+                      },
                       (None :: CustomerTier.values.toList.map(Some(_))).map {
                         case None =>
                           option(
@@ -376,8 +388,10 @@ object PricingManagerView:
                       placeholder := "SAVE10",
                       value <-- simPromoRef.signal,
                       onInput.mapToValue --> simPromoRef.writer,
-                      onInput.mapToValue.runWith(v => simPromoRef.set(v)),
-                      onChange.mapToValue.runWith(v => simPromoRef.set(v) *> rerunIfShown)
+                      onChange.mapToValue.runWith { v =>
+                        simPromoRef.set(v)
+                        rerunIfShown()
+                      }
                     )
                   )
                 ),
@@ -385,7 +399,7 @@ object PricingManagerView:
                   rowSm,
                   button(
                     cls := "mp-btn mp-btn-primary",
-                    onClick.run(runSim),
+                    onClick.run(runSim()),
                     child.text <-- state.i18n.t("adm-pri-sim-run")
                   )
                 )
@@ -472,8 +486,9 @@ object PricingManagerView:
       expiresRef: VarRef[String],
       lang: Language
   ): Node =
-    val isCs = lang == Language.Cs
-    val now  = Instant.now()
+    given ExecutionContext = state.ec
+    val isCs               = lang == Language.Cs
+    val now                = Instant.now()
 
     def benefitLabel(p: PromoCode): String = p.benefit match
       case PromoBenefit.PercentageOff(pct) => s"${pct.value}% OFF"
@@ -584,8 +599,7 @@ object PricingManagerView:
                         cls         := "mp-input",
                         placeholder := "SPRING20",
                         value <-- codeRef.signal,
-                        onInput.mapToValue --> codeRef.writer,
-                        onInput.mapToValue.runWith(v => codeRef.set(v))
+                        onInput.mapToValue --> codeRef.writer
                       )
                     ),
                     div(
@@ -625,8 +639,7 @@ object PricingManagerView:
                         typ := "number",
                         cls := "mp-input",
                         value <-- valRef.signal,
-                        onInput.mapToValue --> valRef.writer,
-                        onInput.mapToValue.runWith(v => valRef.set(v))
+                        onInput.mapToValue --> valRef.writer
                       )
                     ),
                     div(
@@ -637,8 +650,7 @@ object PricingManagerView:
                         cls         := "mp-input",
                         placeholder := (if isCs then "Neomezeno" else "Unlimited"),
                         value <-- maxRef.signal,
-                        onInput.mapToValue --> maxRef.writer,
-                        onInput.mapToValue.runWith(v => maxRef.set(v))
+                        onInput.mapToValue --> maxRef.writer
                       )
                     ),
                     div(
@@ -648,8 +660,7 @@ object PricingManagerView:
                         cls         := "mp-input",
                         placeholder := "2026-12-31",
                         value <-- expiresRef.signal,
-                        onInput.mapToValue --> expiresRef.writer,
-                        onInput.mapToValue.runWith(v => expiresRef.set(v))
+                        onInput.mapToValue --> expiresRef.writer
                       )
                     )
                   ),
@@ -657,47 +668,47 @@ object PricingManagerView:
                     rowSm,
                     button(
                       cls := "mp-btn mp-btn-primary mp-btn-sm",
-                      onClick.run({
-                        for
-                          rawCode <- codeRef.get.map(_.trim.toUpperCase)
-                          kind    <- kindRef.get
-                          vStr    <- valRef.get.map(_.trim)
-                          mStr    <- maxRef.get.map(_.trim)
-                          expStr  <- expiresRef.get.map(_.trim)
-                          _       <-
-                            if rawCode.isEmpty then state.errorBanner.set(Some("Promo code must not be empty."))
+                      onClick.run {
+                        val rawCode = codeRef.get.trim.toUpperCase
+                        val kind    = kindRef.get
+                        val vStr    = valRef.get.trim
+                        val mStr    = maxRef.get.trim
+                        val expStr  = expiresRef.get.trim
+                        if rawCode.isEmpty then state.errorBanner.set(Some("Promo code must not be empty."))
+                        else
+                          val validUntilOpt: Option[Instant] =
+                            if expStr.isEmpty then None
                             else
-                              val validUntilOpt: Option[Instant] =
-                                if expStr.isEmpty then None
-                                else
-                                  scala.util
-                                    .Try(LocalDate.parse(expStr).atTime(23, 59, 59).toInstant(ZoneOffset.UTC))
-                                    .toOption
-                              if expStr.nonEmpty && validUntilOpt.isEmpty then
-                                state.errorBanner
-                                  .set(Some("Expiration date must use YYYY-MM-DD format (e.g. 2026-12-31)."))
-                              else
-                                val num     = scala.util.Try(BigDecimal(vStr)).getOrElse(BigDecimal(10))
-                                val benefit = kind match
-                                  case "fixed"        => PromoBenefit.FixedAmountOff(Price(Money(num), Currency.CZK))
-                                  case "freeDelivery" => PromoBenefit.FreeDelivery
-                                  case _              =>
-                                    PromoBenefit
-                                      .PercentageOff(Percentage.unsafe(num.min(BigDecimal(90)).max(BigDecimal(1))))
-                                val promo = PromoCode(
-                                  id = DiscountCodeId.unsafe(s"promo-${rawCode.toLowerCase}"),
-                                  code = NonEmptyString.unsafe(rawCode),
-                                  benefit = benefit,
-                                  constraints = PromoConstraints(
-                                    validUntil = validUntilOpt,
-                                    maxUses = mStr.toIntOption.filter(_ > 0)
-                                  ),
-                                  isActive = true
-                                )
-                                ((state
-                                  .savePromoCode(promo) *> codeRef.set("")) *> expiresRef.set("")) *> onClose()
-                        yield ()
-                      }),
+                              scala.util
+                                .Try(LocalDate.parse(expStr).atTime(23, 59, 59).toInstant(ZoneOffset.UTC))
+                                .toOption
+                          if expStr.nonEmpty && validUntilOpt.isEmpty then
+                            state.errorBanner
+                              .set(Some("Expiration date must use YYYY-MM-DD format (e.g. 2026-12-31)."))
+                          else
+                            val num     = scala.util.Try(BigDecimal(vStr)).getOrElse(BigDecimal(10))
+                            val benefit = kind match
+                              case "fixed"        => PromoBenefit.FixedAmountOff(Price(Money(num), Currency.CZK))
+                              case "freeDelivery" => PromoBenefit.FreeDelivery
+                              case _              =>
+                                PromoBenefit
+                                  .PercentageOff(Percentage.unsafe(num.min(BigDecimal(90)).max(BigDecimal(1))))
+                            val promo = PromoCode(
+                              id = DiscountCodeId.unsafe(s"promo-${rawCode.toLowerCase}"),
+                              code = NonEmptyString.unsafe(rawCode),
+                              benefit = benefit,
+                              constraints = PromoConstraints(
+                                validUntil = validUntilOpt,
+                                maxUses = mStr.toIntOption.filter(_ > 0)
+                              ),
+                              isActive = true
+                            )
+                            state.savePromoCode(promo).map { _ =>
+                              codeRef.set("")
+                              expiresRef.set("")
+                              onClose()
+                            }
+                      },
                       child.text <-- state.i18n.t("adm-pri-promo-create")
                     ),
                     button(
@@ -716,7 +727,7 @@ object PricingManagerView:
             label =
               if p.isActive then span(child.text <-- state.i18n.t("adm-pri-promo-deactivate"))
               else span(child.text <-- state.i18n.t("adm-pri-promo-activate")),
-            onClick = () => state.togglePromoActive(p.id, !p.isActive),
+            onClick = () => UiRuntime.run(state.togglePromoActive(p.id, !p.isActive)),
             tone = if p.isActive then ActionMenu.ItemTone.Amber else ActionMenu.ItemTone.Primary
           ),
           ActionMenu.Item(
@@ -730,7 +741,7 @@ object PricingManagerView:
                   confirmLabel = if isCs then "Smazat" else "Delete",
                   cancelLabel = if isCs then "Zrušit" else "Cancel",
                   tone = ConfirmDialog.DialogTone.Danger,
-                  onConfirm = _ => state.deletePromoCode(p.id)
+                  onConfirm = _ => UiRuntime.run(state.deletePromoCode(p.id))
                 )
               ),
             tone = ActionMenu.ItemTone.Danger,
@@ -973,7 +984,10 @@ object PricingManagerView:
                     original = None,
                     defaultCustomerId = focusCustOpt.map(_.value),
                     lang = lang,
-                    onDone = () => createSession.load(newDraft) *> onClose()
+                    onDone = () => {
+                      createSession.load(newDraft)
+                      onClose()
+                    }
                   )
               )
             )
@@ -990,7 +1004,10 @@ object PricingManagerView:
                     Some(
                       ActionMenu.Item(
                         label = span(child.text <-- state.i18n.t("adm-pri-agr-edit")),
-                        onClick = () => editSession.load(AgreementDraft.from(a)) *> editKeyRef.set(Some(key)),
+                        onClick = () => {
+                          editSession.load(AgreementDraft.from(a))
+                          editKeyRef.set(Some(key))
+                        },
                         tone = ActionMenu.ItemTone.Primary
                       )
                     )
@@ -998,11 +1015,12 @@ object PricingManagerView:
                   Some(
                     ActionMenu.Item(
                       label = span(child.text <-- state.i18n.t("adm-pri-agr-edit-json")),
-                      onClick = () =>
-                        ((editSession
-                          .load(AgreementDraft.from(a)) *> editSession.json.set(
-                          AgreementJson.encode(a)
-                        )) *> editSession.mode.set(AgreementEditorView.Mode.Json)) *> editKeyRef.set(Some(key))
+                      onClick = () => {
+                        editSession.load(AgreementDraft.from(a))
+                        editSession.json.set(AgreementJson.encode(a))
+                        editSession.mode.set(AgreementEditorView.Mode.Json)
+                        editKeyRef.set(Some(key))
+                      }
                     )
                   ),
                   Some(
@@ -1017,7 +1035,7 @@ object PricingManagerView:
                             confirmLabel = if isCs then "Smazat" else "Delete",
                             cancelLabel = if isCs then "Zrušit" else "Cancel",
                             tone = ConfirmDialog.DialogTone.Danger,
-                            onConfirm = _ => state.deleteAgreement(a.target, a.currency)
+                            onConfirm = _ => UiRuntime.run(state.deleteAgreement(a.target, a.currency))
                           )
                         ),
                       tone = ActionMenu.ItemTone.Danger,
@@ -1077,7 +1095,10 @@ object PricingManagerView:
                       div(
                         button(
                           cls := "mp-btn mp-btn-secondary mp-btn-sm",
-                          onClick.run(editSession.load(AgreementDraft.from(a)) *> editKeyRef.set(Some(key))),
+                          onClick.run {
+                            editSession.load(AgreementDraft.from(a))
+                            editKeyRef.set(Some(key))
+                          },
                           child.text <-- state.i18n.t("adm-pri-agr-edit")
                         )
                       )
@@ -1283,18 +1304,15 @@ object PricingManagerView:
                   cls   := "mp-input",
                   width := "100px",
                   value <-- overheadRef.signal,
-                  onInput.mapToValue --> overheadRef.writer,
-                  onInput.mapToValue.runWith(v => overheadRef.set(v))
+                  onInput.mapToValue --> overheadRef.writer
                 ),
                 button(
                   cls := "mp-btn mp-btn-primary mp-btn-sm",
-                  onClick.run({
-                    overheadRef.get.flatMap { s =>
-                      val factor =
-                        scala.util.Try(BigDecimal(s.trim)).getOrElse(cs.overheadFactor).max(BigDecimal("1.0"))
-                      state.saveCostSheet(cs.copy(overheadFactor = factor))
-                    }
-                  }),
+                  onClick.run {
+                    val factor =
+                      scala.util.Try(BigDecimal(overheadRef.get.trim)).getOrElse(cs.overheadFactor).max(BigDecimal("1.0"))
+                    state.saveCostSheet(cs.copy(overheadFactor = factor))
+                  },
                   child.text <-- state.i18n.t("adm-pri-cost-save")
                 )
               )

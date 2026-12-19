@@ -1,8 +1,8 @@
 package mpbuilder.admin.views
 
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
 import mpbuilder.ui.kit.reactive.*
+import scala.concurrent.ExecutionContext
 
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
 import mpbuilder.admin.views.customers.*
@@ -35,6 +35,7 @@ object CustomerManagerView:
     case Profile, Commercial, Orders, Artworks, Activity
 
   def render(state: BackofficeState): Node =
+    given ExecutionContext = state.ec
     // Open the already-selected customer (e.g. arriving from the dashboard approval queue).
     val initialSel = state.selectedCustomer.now()
     val tableState = VarRef(
@@ -56,15 +57,13 @@ object CustomerManagerView:
     val profileRefs    = CustomerProfileTab.Refs(editingRef, profileDraft)
     val commercialRefs = CustomerCommercialTab.Refs(pendingTierRef, termsRef)
 
-    val resetDetailState: UIO[Unit] =
-      for
-        _ <- actionMenu.close
-        _ <- editingRef.set(None)
-        _ <- profileDraft.set(None)
-        _ <- pendingTierRef.set(None)
-        _ <- termsRef.set(None)
-        _ <- noteRef.set("")
-      yield ()
+    def resetDetailState(): Unit =
+      actionMenu.close
+      editingRef.set(None)
+      profileDraft.set(None)
+      pendingTierRef.set(None)
+      termsRef.set(None)
+      noteRef.set("")
 
     val combined =
       state.customers
@@ -177,14 +176,16 @@ object CustomerManagerView:
               .map(_.artworks)
               .getOrElse(List.empty[CustomerArtworkEntry])
 
-            def goTab(tab: DetailTab): UIO[Unit] = actionMenu.close *> detailTabRef.set(tab)
+            def goTab(tab: DetailTab): Unit =
+              actionMenu.close
+              detailTabRef.set(tab)
 
-            def openEdit(sec: Section): UIO[Unit] =
-              (goTab(DetailTab.Profile) *> profileDraft.set(Some(ProfileDraft.from(c, sec)))) *> editingRef.set(
-                Some(c.id -> sec)
-              )
+            def openEdit(sec: Section): Unit =
+              goTab(DetailTab.Profile)
+              profileDraft.set(Some(ProfileDraft.from(c, sec)))
+              editingRef.set(Some(c.id -> sec))
 
-            val approveDialog: UIO[Unit] =
+            def approveDialog(): Unit =
               dialog.open(
                 ConfirmDialog.Config(
                   title =
@@ -201,11 +202,11 @@ object CustomerManagerView:
                           else "Approve"),
                   cancelLabel = if isCs then "Zrušit" else "Cancel",
                   tone = ConfirmDialog.DialogTone.Primary,
-                  onConfirm = _ => state.approveCustomer(c.id).unit
+                  onConfirm = _ => UiRuntime.run(state.approveCustomer(c.id))
                 )
               )
 
-            val suspendDialog: UIO[Unit] =
+            def suspendDialog(): Unit =
               dialog.open(
                 ConfirmDialog.Config(
                   title = if isCs then "Pozastavit zákaznický účet" else "Suspend customer account",
@@ -221,11 +222,11 @@ object CustomerManagerView:
                   reasonRequired = true,
                   reasonErrorText =
                     if isCs then "Zadejte důvod pozastavení." else "Please enter a suspension reason.",
-                  onConfirm = reasonOpt => state.suspendCustomer(c.id, reasonOpt.getOrElse("")).unit
+                  onConfirm = reasonOpt => UiRuntime.run(state.suspendCustomer(c.id, reasonOpt.getOrElse("")))
                 )
               )
 
-            val deactivateDialog: UIO[Unit] =
+            def deactivateDialog(): Unit =
               dialog.open(
                 ConfirmDialog.Config(
                   title = if isCs then "Deaktivovat zákaznický účet" else "Deactivate customer account",
@@ -244,7 +245,7 @@ object CustomerManagerView:
                   reasonRequired = true,
                   reasonErrorText =
                     if isCs then "Zadejte důvod deaktivace." else "Please enter a deactivation reason.",
-                  onConfirm = reasonOpt => state.deactivateCustomer(c.id, reasonOpt.getOrElse("")).unit
+                  onConfirm = reasonOpt => UiRuntime.run(state.deactivateCustomer(c.id, reasonOpt.getOrElse("")))
                 )
               )
 
@@ -260,14 +261,14 @@ object CustomerManagerView:
                     case CustomerStatus.PendingApproval =>
                       button(
                         cls := "mp-btn mp-btn-primary mp-btn-sm",
-                        onClick.run(approveDialog),
+                        onClick.run(approveDialog()),
                         Icons(Icon.Check, 14),
                         t("adm-cust-approve")
                       )
                     case CustomerStatus.Suspended =>
                       button(
                         cls := "mp-btn mp-btn-primary mp-btn-sm",
-                        onClick.run(approveDialog),
+                        onClick.run(approveDialog()),
                         Icons(Icon.Play, 14),
                         t("adm-cust-reactivate")
                       )
@@ -297,7 +298,7 @@ object CustomerManagerView:
                 val pricingItem = List(
                   ActionMenu.Item(
                     t("adm-cust-manage-pricing"),
-                    () => state.openCustomerPricing(c.id),
+                    () => UiRuntime.run(state.openCustomerPricing(c.id)),
                     dividerBefore = editItems.nonEmpty
                   )
                 )
@@ -306,7 +307,7 @@ object CustomerManagerView:
                     List(
                       ActionMenu.Item(
                         t("adm-cust-suspend"),
-                        () => suspendDialog,
+                        () => suspendDialog(),
                         ActionMenu.ItemTone.Amber,
                         dividerBefore = true
                       )
@@ -317,7 +318,7 @@ object CustomerManagerView:
                     List(
                       ActionMenu.Item(
                         t("adm-cust-deactivate"),
-                        () => deactivateDialog,
+                        () => deactivateDialog(),
                         ActionMenu.ItemTone.Danger,
                         dividerBefore = suspendItem.isEmpty
                       )
@@ -527,7 +528,10 @@ object CustomerManagerView:
                 ) ||
                 c.tags.exists(_.toLowerCase.contains(q)),
             filterGroups = filterGroups,
-            onRowSelect = Some(c => resetDetailState *> state.selectCustomer(c.id)),
+            onRowSelect = Some(c => {
+              resetDetailState()
+              UiRuntime.run(state.selectCustomer(c.id))
+            }),
             renderDetail = Some(renderCustomerDetail),
             detailTitle = Some(c => s"${if isCs then "Zákazník" else "Customer"} · ${c.id.value}"),
             createConfig =
@@ -541,12 +545,11 @@ object CustomerManagerView:
                         state,
                         createRefs,
                         lang,
-                        onCreated = id =>
-                          for
-                            _ <- resetDetailState
-                            _ <- detailTabRef.set(DetailTab.Profile)
-                            _ <- tableState.updateAndGet(_.copy(isCreating = false, selectedKey = Some(id)))
-                          yield (),
+                        onCreated = id => {
+                          resetDetailState()
+                          detailTabRef.set(DetailTab.Profile)
+                          tableState.update(_.copy(isCreating = false, selectedKey = Some(id)))
+                        },
                         onCancel = closeCreate()
                       )
                   )
@@ -568,7 +571,8 @@ object CustomerManagerView:
       stats: OrderStats,
       lang: Language
   ): Node =
-    val isCs = lang == Language.Cs
+    given ExecutionContext = state.ec
+    val isCs               = lang == Language.Cs
     if orders.isEmpty then
       Controls.emptyState(
         Icon.Inbox,
@@ -624,7 +628,8 @@ object CustomerManagerView:
   // ── Artworks tab ───────────────────────────────────────────────────────────
 
   private def renderArtworks(state: BackofficeState, artworks: List[CustomerArtworkEntry], lang: Language): Node =
-    val isCs = lang == Language.Cs
+    given ExecutionContext = state.ec
+    val isCs               = lang == Language.Cs
     if artworks.isEmpty then p(mutedText, margin := "0", child.text <-- state.i18n.t("adm-cust-artworks-empty"))
     else
       div(
@@ -711,7 +716,8 @@ object CustomerManagerView:
       canManage: Boolean,
       lang: Language
   ): Node =
-    val isCs = lang == Language.Cs
+    given ExecutionContext = state.ec
+    val isCs               = lang == Language.Cs
     div(
       stackMd,
       sectionCard(Icon.Message, span(child.text <-- state.i18n.t("adm-cust-notes-title")))(
@@ -725,19 +731,16 @@ object CustomerManagerView:
                                 "Interní poznámka (zákazník ji neuvidí) — např. preferuje doručení kurýrem..."
                               else "Internal note (never shown to the customer) — e.g. prefers courier delivery..."),
               value <-- noteRef.signal,
-              onInput.mapToValue --> noteRef.writer,
-              onInput.mapToValue.runWith(v => noteRef.set(v))
+              onInput.mapToValue --> noteRef.writer
             ),
             div(
               rowSm,
               button(
                 cls := "mp-btn mp-btn-primary mp-btn-sm",
                 onClick.run(
-                  noteRef.get.flatMap(text =>
-                    state
-                      .addCustomerNote(c.id, text)
-                      .flatMap(ok => if ok then noteRef.set("") else ZIO.unit)
-                  )
+                  state
+                    .addCustomerNote(c.id, noteRef.get)
+                    .map(ok => if ok then noteRef.set(""))
                 ),
                 Icons(Icon.Plus, 14),
                 child.text <-- state.i18n.t("adm-od-notes-add")

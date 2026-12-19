@@ -4,8 +4,6 @@ package db
 import com.augustnagro.magnum.DbCodec
 import com.augustnagro.magnum.pg.json.JsonBDbCodec
 import mpbuilder.shared.*
-import zio.Chunk
-import zio.prelude.Validation
 import com.github.plokhotnyuk.jsoniter_scala.core.{JsonReaderException, JsonValueCodec, readFromString, writeToString}
 
 /** Single-column Magnum codecs for domain value types, so row case classes can use them as fields and queries can
@@ -89,6 +87,6 @@ object SharedColumns:
   given DbCodec[CustomerSegment]    = enumName("CustomerSegment", CustomerSegment.values)
   given DbCodec[Language]           = enumName("Language", Language.values)
 
-  /** `TEXT[]` columns read as `Chunk[String]`. */
-  given textArray: DbCodec[Chunk[String]] =
-    com.augustnagro.magnum.pg.PgCodec.ListCodec[String].biMap(Chunk.fromIterable, _.toList)
+  /** `TEXT[]` columns read as `Vector[String]`. */
+  given textArray: DbCodec[Vector[String]] =
+    com.augustnagro.magnum.pg.PgCodec.ListCodec[String].biMap(_.toVector, _.toList)

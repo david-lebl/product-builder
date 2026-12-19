@@ -1,7 +1,5 @@
 package mpbuilder.json
 
-import zio.NonEmptyChunk
-
 import com.github.plokhotnyuk.jsoniter_scala.core.*
 import mpbuilder.json.JsonSupport.{*, given}
 import mpbuilder.shared.*

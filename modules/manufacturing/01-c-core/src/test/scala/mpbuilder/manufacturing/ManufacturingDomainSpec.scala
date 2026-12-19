@@ -2,11 +2,12 @@ package mpbuilder.manufacturing
 
 import mpbuilder.manufacturing.core.*
 import mpbuilder.shared.*
-import zio.*
-import mpbuilder.testkit.ZSpec
-import java.time.Instant
+import mpbuilder.testkit.*
 
-object ManufacturingDomainSpec extends ZSpec:
+import java.time.Instant
+import java.util.concurrent.atomic.AtomicReference
+
+class ManufacturingDomainSpec extends OxSpec:
 
   private val now = Instant.parse("2026-03-10T10:00:00Z")
 
@@ -137,50 +138,42 @@ object ManufacturingDomainSpec extends ZSpec:
       )
 
       val resources = new ShopResourceRepository:
-        override def findEmployee(id: EmployeeId): UIO[Option[Employee]] =
-          ZIO.succeed(Option.when(id == prepressEmp.id)(prepressEmp))
-        override def findMachine(id: MachineId): UIO[Option[Machine]] =
-          ZIO.succeed(Option.when(id == onlineLfPrinter.id)(onlineLfPrinter))
-        override def listMachines: UIO[List[Machine]] =
-          ZIO.succeed(List(onlineLfPrinter))
-        override def findSpeedPolicy(c: CategoryId, s: ManufacturingSpeed): UIO[Option[SpeedAvailabilityPolicy]] =
-          ZIO.succeed(Option.when(c == catId && s == ManufacturingSpeed.Express)(expressPolicy))
+        override def findEmployee(id: EmployeeId): Option[Employee] =
+          Option.when(id == prepressEmp.id)(prepressEmp)
+        override def findMachine(id: MachineId): Option[Machine] =
+          Option.when(id == onlineLfPrinter.id)(onlineLfPrinter)
+        override def listMachines: List[Machine] =
+          List(onlineLfPrinter)
+        override def findSpeedPolicy(c: CategoryId, s: ManufacturingSpeed): Option[SpeedAvailabilityPolicy] =
+          Option.when(c == catId && s == ManufacturingSpeed.Express)(expressPolicy)
 
-      val makeService: UIO[ManufacturingService] =
-        for
-          bus <- EventBus.init
-          ref <- Ref.make(Map.empty[JobId, ProductionJob])
-          jobs = new ProductionJobRepository:
-            override def findById(id: JobId): UIO[Option[ProductionJob]] = ref.get.map(_.get(id))
-            override def listActive: UIO[List[ProductionJob]]            = ref.get.map(_.values.toList)
-            override def save(job: ProductionJob): UIO[Unit]             = ref.update(_ + (job.id -> job))
-        yield ManufacturingServiceLive.make(jobs, resources, bus)
+      val bus  = EventBus.init()
+      val ref  = new AtomicReference(Map.empty[JobId, ProductionJob])
+      val jobs = new ProductionJobRepository:
+        override def findById(id: JobId): Option[ProductionJob] = ref.get().get(id)
+        override def listActive: List[ProductionJob]            = ref.get().values.toList
+        override def save(job: ProductionJob): Unit             = ref.update(_ + (job.id -> job))
+      val svc = ManufacturingServiceLive.make(jobs, resources, bus)
 
-      for
-        svc       <- makeService
-        _         <- svc.createJob(JobId.unsafe("job-1"), NonEmptyChunk.single(rollupSpec))
-        cap       <- svc.currentCapacity
-        okExpress <- svc
-          .checkSpeedAvailability(catId, ManufacturingSpeed.Express, Quantity.unsafe(100), 2, Set.empty, Set.empty)
-          .either
-        tooMany <- svc
-          .checkSpeedAvailability(catId, ManufacturingSpeed.Express, Quantity.unsafe(500), 2, Set.empty, Set.empty)
-          .either
-        badFinish <- svc
-          .checkSpeedAvailability(
-            catId,
-            ManufacturingSpeed.Express,
-            Quantity.unsafe(100),
-            2,
-            Set.empty,
-            Set(FinishingOperation.EmbossingOrFoil)
-          )
-          .either
-      yield {
-        assert(cap.byStation.contains(StationType.LargeFormatPrinter))
-        assert(okExpress.isRight)
-        assert(tooMany.isLeft)
-        assert(badFinish.isLeft)
-      }
+      val _         = svc.createJob(JobId.unsafe("job-1"), NonEmptyChunk.single(rollupSpec)).orDieAny
+      val cap       = svc.currentCapacity
+      val okExpress = svc
+        .checkSpeedAvailability(catId, ManufacturingSpeed.Express, Quantity.unsafe(100), 2, Set.empty, Set.empty)
+      val tooMany = svc
+        .checkSpeedAvailability(catId, ManufacturingSpeed.Express, Quantity.unsafe(500), 2, Set.empty, Set.empty)
+      val badFinish = svc
+        .checkSpeedAvailability(
+          catId,
+          ManufacturingSpeed.Express,
+          Quantity.unsafe(100),
+          2,
+          Set.empty,
+          Set(FinishingOperation.EmbossingOrFoil)
+        )
+
+      assert(cap.byStation.contains(StationType.LargeFormatPrinter))
+      assert(okExpress.isRight)
+      assert(tooMany.isLeft)
+      assert(badFinish.isLeft)
     }
   }

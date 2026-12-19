@@ -1,7 +1,6 @@
 package mpbuilder.ui.kit.components
 
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.ui.kit.i18n.{KitLabels, Locale}
@@ -62,7 +61,7 @@ object DataTable:
   final case class CreateConfig(
       buttonLabel: Node,
       title: Node,
-      renderForm: (() => UIO[Unit]) => Node
+      renderForm: (() => Unit) => Node
   )
 
   final case class State[K](
@@ -100,8 +99,8 @@ object DataTable:
       filterGroups: List[FilterGroup[T]] = Nil,
       renderDetail: Option[T => Node] = None,
       detailTitle: Option[T => String] = None,
-      onRowSelect: Option[T => UIO[Unit]] = None,
-      onOpenFullScreen: Option[T => UIO[Unit]] = None,
+      onRowSelect: Option[T => Unit] = None,
+      onOpenFullScreen: Option[T => Unit] = None,
       createConfig: Option[CreateConfig] = None,
       headerExtra: Node = emptyNode,
       emptyMessage: String = "No items found",
@@ -161,17 +160,17 @@ object DataTable:
         val showDetailPane = showCreatePane || (selectedRow.isDefined && renderDetail.isDefined)
         val isRowClickable = renderDetail.isDefined || onRowSelect.isDefined
 
-        def toggleFilterOption(groupId: String, optId: String): UIO[Unit] =
-          state.updateAndGet { cur =>
+        def toggleFilterOption(groupId: String, optId: String): Unit =
+          state.update { cur =>
             val curSet  = cur.activeFilters.getOrElse(groupId, Set.empty)
             val nextSet = if curSet.contains(optId) then curSet - optId else curSet + optId
             val nextMap =
               if nextSet.isEmpty then cur.activeFilters - groupId else cur.activeFilters + (groupId -> nextSet)
             cur.copy(activeFilters = nextMap, page = 0)
-          }.unit
+          }
 
-        def closeSidePane: UIO[Unit] =
-          state.updateAndGet(_.copy(selectedKey = None, isCreating = false)).unit
+        def closeSidePane: Unit =
+          state.update(_.copy(selectedKey = None, isCreating = false))
 
         def renderFilterGroup(group: FilterGroup[T]): Node =
           val selectedIds = st.activeFilters.getOrElse(group.id, Set.empty)
@@ -233,14 +232,14 @@ object DataTable:
                     value       := searchTxt,
                     placeholder := (if selectedOpts.isEmpty then labels.filterGroup(group.label)
                                     else labels.filterAdd),
-                    onInput.mapToValue.runWith({ v =>
-                      state.updateAndGet { cur =>
+                    onInput.mapToValue.runWith { v =>
+                      state.update { cur =>
                         cur.copy(
                           filterSearch = cur.filterSearch + (group.id -> v),
                           openDropdown = Some(group.id)
                         )
-                      }.unit
-                    })
+                      }
+                    }
                   ),
                   button(
                     backgroundColor := "transparent",
@@ -250,10 +249,10 @@ object DataTable:
                     cursor          := "pointer",
                     fontSize        := "11px",
                     fontWeight      := "700",
-                    onClick.run(state.updateAndGet { cur =>
+                    onClick.run(state.update { cur =>
                       val nextOpen = if cur.openDropdown.contains(group.id) then None else Some(group.id)
                       cur.copy(openDropdown = nextOpen)
-                    }.unit),
+                    }),
                     if isOpen then "▴" else "▾"
                   )
                 ),
@@ -289,9 +288,7 @@ object DataTable:
                           padding  := "2px 8px",
                           fontSize := "11px",
                           onClick.run(
-                            state
-                              .updateAndGet(cur => cur.copy(activeFilters = cur.activeFilters - group.id, page = 0))
-                              .unit
+                            state.update(cur => cur.copy(activeFilters = cur.activeFilters - group.id, page = 0))
                           ),
                           labels.clear
                         )
@@ -301,11 +298,9 @@ object DataTable:
                         padding  := "2px 10px",
                         fontSize := "11px",
                         onClick.run(
-                          state
-                            .updateAndGet(cur =>
-                              cur.copy(openDropdown = None, filterSearch = cur.filterSearch - group.id)
-                            )
-                            .unit
+                          state.update(cur =>
+                            cur.copy(openDropdown = None, filterSearch = cur.filterSearch - group.id)
+                          )
                         ),
                         labels.done
                       )
@@ -335,13 +330,13 @@ object DataTable:
                   cls := "mp-dt-th-btn",
                   if col.alignRight then Seq(justifyContent := "flex-end")
                   else Seq(justifyContent                   := "flex-start"),
-                  onClick.run(state.updateAndGet { cur =>
+                  onClick.run(state.update { cur =>
                     val nextSort = cur.sort match
                       case Some(SortSpec(id, true)) if id == col.id  => Some(SortSpec(col.id, ascending = false))
                       case Some(SortSpec(id, false)) if id == col.id => None
                       case _                                         => Some(SortSpec(col.id, ascending = true))
                     cur.copy(sort = nextSort, page = 0)
-                  }.unit),
+                  }),
                   s"${col.header}$indicator"
                 )
               else span(col.header)
@@ -373,21 +368,16 @@ object DataTable:
                 else if isRowClickable then "mp-dt-row"
                 else ""
 
-              val handleClick: UIO[Unit] =
+              def handleClick(): Unit =
                 if renderDetail.isDefined then
-                  for
-                    nextSt <- state.updateAndGet { cur =>
-                      if !cur.isCreating && cur.selectedKey.contains(key) then cur.copy(selectedKey = None)
-                      else cur.copy(selectedKey = Some(key), isCreating = false)
-                    }
-                    _ <- (onRowSelect, nextSt.selectedKey) match
-                      case (Some(cb), Some(_)) => cb(row)
-                      case _                   => ZIO.unit
-                  yield ()
-                else
-                  onRowSelect match
-                    case Some(cb) => cb(row)
-                    case None     => ZIO.unit
+                  val nextSt = state.updateAndGet { cur =>
+                    if !cur.isCreating && cur.selectedKey.contains(key) then cur.copy(selectedKey = None)
+                    else cur.copy(selectedKey = Some(key), isCreating = false)
+                  }
+                  (onRowSelect, nextSt.selectedKey) match
+                    case (Some(cb), Some(_)) => cb(row)
+                    case _                   => ()
+                else onRowSelect.foreach(_(row))
 
               val rowCells: List[Node] =
                 columns.map { col =>
@@ -397,7 +387,7 @@ object DataTable:
                   td(cls := "mp-dt-td", alignStyle, col.cell(row))
                 }
 
-              tr(cls := rowClass, onClick.run(handleClick), rowCells)
+              tr(cls := rowClass, onClick.run(handleClick()), rowCells)
             }
 
         val anyFilterActive = st.activeFilters.values.exists(_.nonEmpty)
@@ -427,7 +417,7 @@ object DataTable:
               fontSize    := "13px",
               value       := st.search,
               placeholder := searchPlaceholder,
-              onInput.mapToValue.runWith(v => state.updateAndGet(_.copy(search = v, page = 0)).unit)
+              onInput.mapToValue.runWith(v => state.update(_.copy(search = v, page = 0)))
             ),
             headerExtra,
             createConfig match
@@ -436,10 +426,10 @@ object DataTable:
                   cls := (if showCreatePane then "mp-btn mp-btn-secondary mp-btn-sm"
                           else "mp-btn mp-btn-primary mp-btn-sm"),
                   whiteSpace := "nowrap",
-                  onClick.run(state.updateAndGet { cur =>
+                  onClick.run(state.update { cur =>
                     if cur.isCreating then cur.copy(isCreating = false)
                     else cur.copy(isCreating = true, selectedKey = None)
-                  }.unit),
+                  }),
                   cfg.buttonLabel
                 )
               case None => emptyNode
@@ -459,11 +449,9 @@ object DataTable:
                   fontSize := "12px",
                   color    := brand,
                   onClick.run(
-                    state
-                      .updateAndGet(
-                        _.copy(activeFilters = Map.empty, filterSearch = Map.empty, openDropdown = None, page = 0)
-                      )
-                      .unit
+                    state.update(
+                      _.copy(activeFilters = Map.empty, filterSearch = Map.empty, openDropdown = None, page = 0)
+                    )
                   ),
                   labels.clearFilters
                 )
@@ -493,7 +481,7 @@ object DataTable:
                               else "mp-btn mp-btn-ghost mp-btn-sm"),
                       padding  := "3px 8px",
                       fontSize := "12px",
-                      onClick.run(state.updateAndGet(_.copy(pageSize = ps, page = 0)).unit),
+                      onClick.run(state.update(_.copy(pageSize = ps, page = 0))),
                       ps.toString
                     )
                   }
@@ -506,14 +494,14 @@ object DataTable:
                     button(
                       cls      := "mp-btn mp-btn-secondary mp-btn-sm",
                       disabled := (safePage <= 0),
-                      onClick.run(state.updateAndGet(cur => cur.copy(page = (cur.page - 1).max(0))).unit),
+                      onClick.run(state.update(cur => cur.copy(page = (cur.page - 1).max(0)))),
                       labels.prev
                     ),
                     span(smallText, fontWeight := "700", s"${safePage + 1} / $totalPages"),
                     button(
                       cls      := "mp-btn mp-btn-secondary mp-btn-sm",
                       disabled := (safePage >= totalPages - 1),
-                      onClick.run(state.updateAndGet(cur => cur.copy(page = (cur.page + 1).min(totalPages - 1))).unit),
+                      onClick.run(state.update(cur => cur.copy(page = (cur.page + 1).min(totalPages - 1)))),
                       labels.next
                     )
                   )
@@ -546,7 +534,7 @@ object DataTable:
                         case "ArrowLeft"      => SplitRatio.adjust(tableId, -SplitRatio.StepPct)
                         case "ArrowRight"     => SplitRatio.adjust(tableId, SplitRatio.StepPct)
                         case "Home" | "Enter" => SplitRatio.reset(tableId)
-                        case _                => ZIO.unit
+                        case _                => ()
                     }),
                     div(cls := "mp-dt-splitter-grip")
                   )

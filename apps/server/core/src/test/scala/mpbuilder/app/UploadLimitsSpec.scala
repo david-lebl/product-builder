@@ -1,19 +1,17 @@
 package mpbuilder.app
 
-import zio.*
-import mpbuilder.testkit.ZSpec
 import mpbuilder.api.server.{RateLimit, RateLimiter}
-import mpbuilder.app.http.{ApiHttpServer, HttpConfig}
+import mpbuilder.app.http.ApiHttpServer
 import mpbuilder.artwork.ArtworkStoragePolicy
+import mpbuilder.testkit.OxSpec
+import sttp.model.Header
 
-object UploadLimitsSpec extends ZSpec:
+class UploadLimitsSpec extends OxSpec:
 
   "Upload limits" - {
-    "the HTTP body limit is one upload part plus headroom, far below the largest file (bodies are aggregated)" in {
+    "the HTTP body limit is one upload part plus headroom, far below the largest file" in {
       val policy = ArtworkStoragePolicy.default
-      val limit  = ApiHttpServer.serverConfig(HttpConfig(), policy).requestStreaming match
-        case zio.http.Server.RequestStreaming.Disabled(max) => max.toLong
-        case other                                          => fail(s"request streaming must be off, got $other")
+      val limit  = ApiHttpServer.maxRequestBytes(policy).toLong
       assert(limit == (policy.uploadPartSize + ApiHttpServer.RequestHeadroom).toBytes)
       assert(limit < policy.b2b.maxFileBytes.toBytes / 5)
     }
@@ -24,8 +22,8 @@ object UploadLimitsSpec extends ZSpec:
         RateLimit(perClientMaxRequests = 1, globalMaxRequests = 3, windowSeconds = 10, trustProxyHeaders = true),
         () => now
       )
-      val a      = zio.http.Headers("X-Forwarded-For" -> "1.1.1.1, 10.0.0.1")
-      val b      = zio.http.Headers("X-Real-IP" -> "2.2.2.2")
+      val a      = List(Header("X-Forwarded-For", "1.1.1.1, 10.0.0.1"))
+      val b      = List(Header("X-Real-IP", "2.2.2.2"))
       val first  = limiter.allow(a)
       val second = limiter.allow(a)
       val other  = limiter.allow(b)

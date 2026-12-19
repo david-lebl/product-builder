@@ -1,65 +1,46 @@
 package mpbuilder.httpclient
 
-import zio.*
-import zio.http.{Body, Client, Headers, Method, Request, URL}
+import sttp.client4.*
+import sttp.model.{Header, Method, Uri}
 
-/** JVM transport on zio-http's client (non-2xx responses are returned, not raised). One process-wide client, opened
-  * on first use in the global scope.
+/** JVM transport on sttp client4's synchronous backend (non-2xx responses are returned, not raised). One process-wide
+  * backend, opened lazily on first use.
   */
 object PlatformHttpTransport extends HttpTransport:
 
-  private lazy val client: Client =
-    Unsafe.unsafe { implicit u =>
-      Runtime.default.unsafe
-        .run(Client.default.build.provideEnvironment(ZEnvironment(Scope.global)).map(_.get[Client]))
-        .getOrThrowFiberFailure()
-    }
+  private lazy val backend: SyncBackend = DefaultSyncBackend()
 
-  /** `method url` with `body`; any status is returned, a failed exchange is a defect. */
-  private[httpclient] def exchange(
+  private def extractHeaders(h: Seq[Header]): Seq[(String, String)] =
+    h.map(hdr => hdr.name -> hdr.value)
+
+  private def buildRequest(
       method: String,
       url: String,
       headers: Seq[(String, String)],
-      body: Body
-  ): Task[zio.http.Response] =
-    for
-      target <- ZIO.fromEither(URL.decode(url))
-      res    <- client.batched(
-        Request(
-          method = Method.fromString(method),
-          url = target,
-          headers = Headers(headers.map((k, v) => zio.http.Header.Custom(k, v))),
-          body = body
-        )
-      )
-    yield res
-
-  private def extractHeaders(h: Headers): Seq[(String, String)] =
-    h.toSeq.map(hdr => hdr.headerName -> hdr.renderedValue)
+      body: Option[RequestBody]
+  ): Request[Either[String, String]] =
+    val base     = basicRequest.method(Method.unsafeApply(method), Uri.unsafeParse(url))
+    val withBody = body match
+      case Some(RequestBody.Bytes(bytes)) => base.body(bytes)
+      case Some(RequestBody.Text(text))   => base.body(text)
+      case None                           => base
+    headers.foldLeft(withBody) { case (req, (k, v)) => req.header(k, v) }
 
   override def send(
       method: String,
       url: String,
       headers: Seq[(String, String)],
       body: Option[RequestBody]
-  ): UIO[HttpTransport.Response] =
-    val payload = body match
-      case Some(RequestBody.Bytes(bytes)) => Body.fromChunk(bytes)
-      case Some(RequestBody.Text(text))   => Body.fromString(text)
-      case None                           => Body.empty
-    exchange(method, url, headers, payload)
-      .flatMap(r => r.body.asString.map(HttpTransport.Response(r.status.code, _, extractHeaders(r.headers))))
-      .orDie
+  ): HttpTransport.Response =
+    val r = buildRequest(method, url, headers, body).response(asStringAlways).send(backend)
+    HttpTransport.Response(r.code.code, r.body, extractHeaders(r.headers))
 
-  override def getBytes(url: String, headers: Seq[(String, String)]): UIO[HttpTransport.BinaryResponse] =
-    exchange("GET", url, headers, Body.empty).flatMap { r =>
-      r.body.asArray.map(bytes =>
-        HttpTransport.BinaryResponse(
-          r.status.code,
-          r.headers.get("Content-Type"),
-          r.headers.get("Content-Disposition"),
-          bytes,
-          extractHeaders(r.headers)
-        )
-      )
-    }.orDie
+  override def getBytes(url: String, headers: Seq[(String, String)]): HttpTransport.BinaryResponse =
+    val r = buildRequest("GET", url, headers, None).response(asByteArrayAlways).send(backend)
+    HttpTransport.BinaryResponse(
+      r.code.code,
+      r.header("Content-Type"),
+      r.header("Content-Disposition"),
+      r.body,
+      extractHeaders(r.headers)
+    )

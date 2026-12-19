@@ -1,6 +1,6 @@
 package mpbuilder.design.pdf
 
-import zio.Chunk
+import scala.collection.immutable.ArraySeq
 import mpbuilder.design.*
 import mpbuilder.platform.pdf.PdfBoxPrimitives
 import mpbuilder.platform.pdf.PdfBoxPrimitives.*
@@ -82,7 +82,7 @@ object VectorCutAndSpotStamper:
           RenderedPdfFile(
             ProductionFileRole.Combined,
             makeName(ProductionFileRole.Combined, singleFile = true),
-            Chunk.fromIterable(bytes)
+            ArraySeq.unsafeWrapArray(bytes)
           )
         )
 
@@ -93,7 +93,7 @@ object VectorCutAndSpotStamper:
           RenderedPdfFile(
             ProductionFileRole.Print,
             makeName(ProductionFileRole.Print, singleFile = true),
-            Chunk.fromIterable(bytes)
+            ArraySeq.unsafeWrapArray(bytes)
           )
         )
 
@@ -103,7 +103,7 @@ object VectorCutAndSpotStamper:
           RenderedPdfFile(
             ProductionFileRole.Cut,
             makeName(ProductionFileRole.Cut, singleFile = true),
-            Chunk.fromIterable(bytes)
+            ArraySeq.unsafeWrapArray(bytes)
           )
         )
 
@@ -116,12 +116,12 @@ object VectorCutAndSpotStamper:
           RenderedPdfFile(
             ProductionFileRole.Print,
             makeName(ProductionFileRole.Print, singleFile = false),
-            Chunk.fromIterable(printBytes)
+            ArraySeq.unsafeWrapArray(printBytes)
           ),
           RenderedPdfFile(
             ProductionFileRole.Cut,
             makeName(ProductionFileRole.Cut, singleFile = false),
-            Chunk.fromIterable(cutBytes)
+            ArraySeq.unsafeWrapArray(cutBytes)
           )
         )
 

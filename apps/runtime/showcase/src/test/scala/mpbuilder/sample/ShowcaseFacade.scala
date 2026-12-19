@@ -3,7 +3,6 @@ package mpbuilder.sample
 import mpbuilder.catalog.*
 import mpbuilder.pricing.*
 import mpbuilder.shared.*
-import zio.*
 
 /** Error union returned by high-level showcase orchestration operations. */
 enum ShowcaseError(val message: String):
@@ -18,10 +17,10 @@ final case class ConfiguredAndQuoted(
 )
 
 /** High-level showcase facade combining `CatalogService` + `PricingService` via `DomainBridges`. */
-object ShowcaseFacade:
+final class ShowcaseFacade(catalog: CatalogService, pricing: PricingService):
 
-  def listShowcaseListings: ZIO[CatalogService, Nothing, List[ShowcaseListing]] =
-    ZIO.serviceWithZIO[CatalogService](_.getCatalog.map(_.showcases.values.toList.sortBy(_.sortOrder)))
+  def listShowcaseListings: List[ShowcaseListing] =
+    catalog.getCatalog.showcases.values.toList.sortBy(_.sortOrder)
 
   def configureAndQuote(
       cmd: ConfigureProductCmd,
@@ -32,26 +31,26 @@ object ShowcaseFacade:
       customerTier: Option[CustomerTier] = None,
       customerSegment: Option[CustomerSegment] = None,
       promoCode: Option[String] = None
-  ): ZIO[CatalogService & PricingService, ShowcaseError, ConfiguredAndQuoted] =
-    for
-      cfgRes <- ZIO.serviceWithZIO[CatalogService](_.configure(cmd)).mapError(ShowcaseError.CatalogFailure.apply)
-      subject = DomainBridges.toPricingSubject(cfgRes.product, speed)
-      quote <- ZIO
-        .serviceWithZIO[PricingService](
-          _.quote(
-            PriceQuoteCmd(
-              quoteId = quoteId,
-              subject = subject,
-              currency = currency,
-              customerId = customerId,
-              customerTier = customerTier,
-              customerSegment = customerSegment,
-              promoCode = promoCode
-            )
+  ): Either[ShowcaseError, ConfiguredAndQuoted] =
+    either {
+      val cfgRes  = catalog.configure(cmd).mapError(ShowcaseError.CatalogFailure.apply).ok
+      val subject = DomainBridges.toPricingSubject(cfgRes.product, speed)
+      val quote   = pricing
+        .quote(
+          PriceQuoteCmd(
+            quoteId = quoteId,
+            subject = subject,
+            currency = currency,
+            customerId = customerId,
+            customerTier = customerTier,
+            customerSegment = customerSegment,
+            promoCode = promoCode
           )
         )
         .mapError(ShowcaseError.PricingFailure.apply)
-    yield ConfiguredAndQuoted(cfgRes, quote)
+        .ok
+      ConfiguredAndQuoted(cfgRes, quote)
+    }
 
   def pricePreset(
       categoryId: CategoryId,
@@ -63,17 +62,17 @@ object ShowcaseFacade:
       customerTier: Option[CustomerTier] = None,
       customerSegment: Option[CustomerSegment] = None,
       promoCode: Option[String] = None
-  ): ZIO[CatalogService & PricingService, ShowcaseError, ConfiguredAndQuoted] =
-    for
-      cat <- ZIO.serviceWithZIO[CatalogService](_.getCategory(categoryId)).mapError(ShowcaseError.CatalogFailure.apply)
-      preset <- (cat.presets.find(_.id == presetId)).orFail(ShowcaseError.PresetNotFound(categoryId, presetId))
-      cmd = DomainBridges.presetToConfigureCmd(
+  ): Either[ShowcaseError, ConfiguredAndQuoted] =
+    either {
+      val cat    = catalog.getCategory(categoryId).mapError(ShowcaseError.CatalogFailure.apply).ok
+      val preset = cat.presets.find(_.id == presetId).orFail(ShowcaseError.PresetNotFound(categoryId, presetId))
+      val cmd    = DomainBridges.presetToConfigureCmd(
         configId = ConfigurationId.unsafe(s"cfg-${presetId.value}"),
         categoryId = categoryId,
         preset = preset,
         specsOverride = specsOverride
       )
-      res <- configureAndQuote(
+      configureAndQuote(
         cmd = cmd,
         quoteId = QuoteId.unsafe(s"q-${presetId.value}"),
         currency = currency,
@@ -82,5 +81,5 @@ object ShowcaseFacade:
         customerTier = customerTier,
         customerSegment = customerSegment,
         promoCode = promoCode
-      )
-    yield res
+      ).ok
+    }

@@ -13,7 +13,7 @@ object `package` extends Module {
       modules.backoffice.`02-i-http`,
       modules.notifications.`01-c-core`.jvm,
     )
-    def mvnDeps = backendCoreDeps ++ httpDeps ++ tapirServerDeps ++ tapirOpenApiDeps
+    def mvnDeps = backendJvmCoreDeps ++ httpDeps ++ tapirServerDeps ++ tapirOpenApiDeps
     /** Route-level tests run the real handlers over the in-memory showcase runtime. */
     object test extends CoreTests {
       def moduleDeps = super.moduleDeps ++ Seq(apps.runtime.showcase.jvm)
@@ -50,7 +50,7 @@ object `package` extends Module {
       modules.notifications.`02-o-templates`.jvm,
       modules.notifications.`02-i-events`.jvm,
     )
-    def mvnDeps = backendCoreDeps ++ dbDeps ++ httpDeps
+    def mvnDeps = backendJvmCoreDeps ++ dbDeps ++ httpDeps
     def mainClass = Some("mpbuilder.app.ProdMain")
     object test extends CoreTests {
       def mvnDeps = backendTestDeps ++ dbTestDeps
@@ -65,7 +65,7 @@ object `package` extends Module {
       apps.runtime.`demo-data`.jvm,
       apps.runtime.showcase.jvm,
     )
-    def mvnDeps = backendCoreDeps ++ dbDeps ++ httpDeps
+    def mvnDeps = backendJvmCoreDeps ++ dbDeps ++ httpDeps
     def mainClass = Some("mpbuilder.app.dev.MemoryMain")
     object test extends CoreTests {
       def mvnDeps = backendTestDeps ++ dbTestDeps

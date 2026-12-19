@@ -1,13 +1,9 @@
 package mpbuilder.ui.shared.components
 
-import zio.*
-import mpbuilder.ui.kit.reactive.*
-
 import mpbuilder.catalog.{BindingMethod, DeliveryFormat, FinishSide, FoilColor, FoldType}
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.*
 
 /** Localized, human-readable rendering of the product configuration frozen on a cart / order line
   * (`ProductSpecSnapshot`, `FinishSnapshot`). Reuses the catalog enum labels so the cart, My orders and

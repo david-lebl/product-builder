@@ -16,7 +16,7 @@ private[testkit] object AssertMacro:
           val lv = $l
           val rv = $r
           val ok = ${ if op == "==" then '{ lv == rv } else '{ lv != rv } }
-          if !ok then ZSpec.failed(s"${$text}\n  left:  $lv\n  right: $rv", $clue)
+          if !ok then OxSpec.failed(s"${$text}\n  left:  $lv\n  right: $rv", $clue)
         }
       case Apply(Select(lhs, op @ ("==" | "!=")), List(rhs)) if lhs.isExpr && rhs.isExpr =>
         val l = lhs.asExprOf[Any]
@@ -25,6 +25,6 @@ private[testkit] object AssertMacro:
           val lv = $l
           val rv = $r
           val ok = ${ if op == "==" then '{ lv == rv } else '{ lv != rv } }
-          if !ok then ZSpec.failed(s"${$text}\n  left:  $lv\n  right: $rv", $clue)
+          if !ok then OxSpec.failed(s"${$text}\n  left:  $lv\n  right: $rv", $clue)
         }
-      case _ => '{ if ! $cond then ZSpec.failed($text, $clue) }
+      case _ => '{ if ! $cond then OxSpec.failed($text, $clue) }

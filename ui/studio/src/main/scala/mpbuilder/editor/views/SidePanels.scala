@@ -1,7 +1,6 @@
 package mpbuilder.editor.views
 
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.design.*
@@ -244,8 +243,8 @@ object SidePanels:
                     StandardShapeOption.Badge   -> (if cs then "Vroubkovaný odznak" else "Scalloped badge")
                   )
 
-              def applyStandardShape(opt: StandardShapeOption): UIO[Unit] = opt match
-                case StandardShapeOption.CustomAuto => ZIO.unit
+              def applyStandardShape(opt: StandardShapeOption): Unit = opt match
+                case StandardShapeOption.CustomAuto => ()
                 case StandardShapeOption.Square     => ctrl.setCutShape(CutShape.Rectangle(0.0))
                 case StandardShapeOption.Rounded    => ctrl.setCutShape(CutShape.Rectangle(8.0))
                 case StandardShapeOption.Circle     => ctrl.setCutShape(CutShape.Ellipse)
@@ -460,7 +459,7 @@ object SidePanels:
                     else "ve-seg-btn"),
             disabled := (selectedImageId.isEmpty && !ac.source.isInstanceOf[ContourSource.Element]),
             onClick.run(
-              selectedImageId.fold(ZIO.unit: UIO[Unit])(id =>
+              selectedImageId.fold[Any](())(id =>
                 ctrl.updateAutoContour(_.copy(source = ContourSource.Element(id)), forceMask = true)
               )
             ),
@@ -754,7 +753,7 @@ object SidePanels:
             ),
             button(
               cls := "mp-btn mp-btn-secondary mp-btn-sm",
-              onClick.run(pageOpt.fold(ZIO.unit: UIO[Unit])(p => ctrl.setBackground(p.background, allPages = true))),
+              onClick.run(pageOpt.foreach(p => ctrl.setBackground(p.background, allPages = true))),
               child.text <-- ctrl.i18n.t("ve-bg-apply-all")
             )
           )

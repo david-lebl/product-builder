@@ -7,7 +7,6 @@ import mpbuilder.customers.CustomerService
 import mpbuilder.identity.adapters.{CustomerServiceLookupAdapter, NotificationOtpDelivery}
 import mpbuilder.platform.db.Database
 import mpbuilder.shared.*
-import zio.*
 
 import java.security.SecureRandom
 import java.util.{Base64, UUID}
@@ -21,16 +20,16 @@ private[identity] final class SecureTokenGenerator extends TokenGenerator:
     random.nextBytes(bytes)
     bytes
 
-  override def generateSessionToken: UIO[SessionToken] =
-    ZIO.succeed(SessionToken.unsafe(Base64.getUrlEncoder.withoutPadding.encodeToString(randomBytes(32))))
-  override def generateGuestId: UIO[GuestId] =
-    ZIO.succeed(GuestId.unsafe(s"guest-${UUID.randomUUID()}"))
-  override def generateOtpChallengeId: UIO[OtpChallengeId] =
-    ZIO.succeed(OtpChallengeId.unsafe(s"otp-${UUID.randomUUID()}"))
-  override def generateOtpCode: UIO[OtpCode] =
-    ZIO.succeed(OtpCode.unsafe(f"${random.nextInt(900000) + 100000}%06d"))
-  override def generateSalt: UIO[String] =
-    ZIO.succeed(randomBytes(16).map(b => f"${b & 0xff}%02x").mkString)
+  override def generateSessionToken: SessionToken =
+    SessionToken.unsafe(Base64.getUrlEncoder.withoutPadding.encodeToString(randomBytes(32)))
+  override def generateGuestId: GuestId =
+    GuestId.unsafe(s"guest-${UUID.randomUUID()}")
+  override def generateOtpChallengeId: OtpChallengeId =
+    OtpChallengeId.unsafe(s"otp-${UUID.randomUUID()}")
+  override def generateOtpCode: OtpCode =
+    OtpCode.unsafe(f"${random.nextInt(900000) + 100000}%06d")
+  override def generateSalt: String =
+    randomBytes(16).map(b => f"${b & 0xff}%02x").mkString
 
 object IdentityWiring:
 

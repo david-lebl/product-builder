@@ -1,31 +1,33 @@
 package mpbuilder.platform
 package db
 
-import zio.*
-import mpbuilder.testkit.ZSpec
 import com.augustnagro.magnum.*
+import mpbuilder.shared.*
+import mpbuilder.testkit.*
+import ox.*
 
-object DbPlatformSpec extends ZSpec:
+class DbPlatformSpec extends OxSpec:
 
   "platform" - {
     "PostgreSQL (Magnum / JDBC)" - {
       "platform migrations create a restart-safe id sequence starting at 10000" in {
-        for
-          db <- PostgresTestSupport.database(Nil)
-          seq = new PostgresIdSequence(db)
-          a <- seq.next
-          b <- seq.next
-        yield
+        supervised {
+          val db  = PostgresTestSupport.database(Nil)
+          val seq = new PostgresIdSequence(db)
+          val a   = seq.next()
+          val b   = seq.next()
           assert(a == 10000L)
           assert(b == 10001L)
+        }
       }
 
       "migrations are recorded once and are idempotent on re-run" in {
-        for
-          db      <- PostgresTestSupport.database(Nil)
-          _       <- Migrations.run(db, List(Migrations.platform))
-          applied <- db.run(sql"SELECT count(*) FROM platform.schema_migrations".query[Long].run().head)
-        yield assert(applied == 1L)
+        supervised {
+          val db      = PostgresTestSupport.database(Nil)
+          Migrations.run(db, List(Migrations.platform)).orDieAny
+          val applied = db.run(sql"SELECT count(*) FROM platform.schema_migrations".query[Long].run().head)
+          assert(applied == 1L)
+        }
       }
 
       "DbConfig accepts postgresql:// and jdbc: URLs, taking credentials from the URL when present" in {

@@ -1,9 +1,6 @@
 package mpbuilder.catalog
 package core
 
-import zio.prelude.Validation
-import zio.NonEmptyChunk
-
 import mpbuilder.shared.*
 
 /** Pure error-accumulating product configurator.
@@ -102,7 +99,7 @@ private[catalog] object ConfigurationEngine:
         Validation.succeed(List.empty[ConfiguredComponent]): Validation[CatalogError, List[ConfiguredComponent]]
       ) { (accV, sel) =>
         val compV = resolveSingleComponent(category, sel, specs, catalog)
-        accV.zipWithPar(compV)(_ :+ _)
+        accV.zipWith(compV)(_ :+ _)
       }
     resolvedListV.flatMap { list =>
       NonEmptyChunk.fromIterableOption(list) match
@@ -214,7 +211,7 @@ private[catalog] object ConfigurationEngine:
           val paramsV = validateFinishParams(finish, fs.params)
 
           Validation.validateWith(allowedV, sideV, paramsV)((_, side, params) => SelectedFinish(finish, side, params))
-      accV.zipWithPar(finV)(_ :+ _)
+      accV.zipWith(finV)(_ :+ _)
     }
 
   private def resolveFinishSide(
@@ -259,7 +256,7 @@ private[catalog] object ConfigurationEngine:
         else Validation.fail(CatalogError.InvalidFinishParameters(finish.id, s"cornerCount $cnt not in $allowedCounts"))
         val rOk = if r >= minR && r <= maxR then Validation.unit
         else Validation.fail(CatalogError.InvalidFinishParameters(finish.id, s"radiusMm $r not in [$minR, $maxR]"))
-        cOk.zipParRight(rOk).as(Some(p))
+        cOk.zipRight(rOk).as(Some(p))
       case (FinishParamSchema.FoilColorSchema(allowedColors), Some(p @ FinishParams.FoilStamping(color))) =>
         if allowedColors.contains(color) then Validation.succeed(Some(p))
         else
@@ -289,4 +286,4 @@ private[catalog] object ConfigurationEngine:
         )
 
   private def combineUnit(checks: List[Validation[CatalogError, Unit]]): Validation[CatalogError, Unit] =
-    checks.foldLeft(Validation.unit: Validation[CatalogError, Unit])(_.zipParRight(_))
+    checks.foldLeft(Validation.unit: Validation[CatalogError, Unit])(_.zipRight(_))

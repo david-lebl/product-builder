@@ -1,6 +1,5 @@
 package mpbuilder.platform.pdf
 
-import zio.*
 import java.nio.file.{Files, Path}
 
 /** Stage 2 RGB→CMYK PDF color converter backed by Ghostscript (`gs`).
@@ -22,28 +21,25 @@ final class GhostscriptProcessConverter(config: PdfRendererConfig) extends CmykP
       )
     )
 
-  override def isAvailable: UIO[Boolean] =
-    ZIO.succeedBlocking(resolveBinary.isDefined)
+  override def isAvailable: Boolean =
+    resolveBinary.isDefined
 
   override def convertToCmyk(
       inputPdf: Path,
       outputPdf: Path,
       iccProfilePath: Option[Path],
       pdfX4: Boolean
-  ): IO[PdfError, Unit] =
-    for
-      bin <- ZIO.succeedBlocking(resolveBinary).flatMap {
-        case Some(p) => ZIO.succeed(p)
-        case None    =>
-          ZIO.fail(
-            PdfError(
-              "Ghostscript (`gs`) binary not found (set GS_BIN or install ghostscript)",
-              PdfStage.ColorConversion,
-              permanent = true
-            )
+  ): Either[PdfError, Unit] =
+    resolveBinary match
+      case None =>
+        Left(
+          PdfError(
+            "Ghostscript (`gs`) binary not found (set GS_BIN or install ghostscript)",
+            PdfStage.ColorConversion,
+            permanent = true
           )
-      }
-      _ <- {
+        )
+      case Some(bin) =>
         val compat  = if pdfX4 then "1.6" else "1.4"
         val iccArgs = iccProfilePath.filter(Files.isRegularFile(_)).toList.flatMap { icc =>
           val dir = Option(icc.toAbsolutePath.getParent).map(_.toString).getOrElse("")
@@ -74,14 +70,10 @@ final class GhostscriptProcessConverter(config: PdfRendererConfig) extends CmykP
           s"-sOutputFile=${outputPdf.toAbsolutePath}",
           inputPdf.toAbsolutePath.toString
         )
-        ProcessRunner.run(cmd, PdfStage.ColorConversion, config.timeoutSeconds)
-      }
-      _ <- ZIO.succeedBlocking(Files.exists(outputPdf) && Files.size(outputPdf) > 0L).flatMap {
-        case true  => ZIO.unit
-        case false =>
-          ZIO.fail(PdfError("Ghostscript finished without producing a non-empty PDF", PdfStage.ColorConversion))
-      }
-    yield ()
+        ProcessRunner.run(cmd, PdfStage.ColorConversion, config.timeoutSeconds).flatMap { _ =>
+          if Files.exists(outputPdf) && Files.size(outputPdf) > 0L then Right(())
+          else Left(PdfError("Ghostscript finished without producing a non-empty PDF", PdfStage.ColorConversion))
+        }
 
 object GhostscriptProcessConverter:
   /** Standard ICC profile filenames looked up inside `iccDir` per color profile key. */

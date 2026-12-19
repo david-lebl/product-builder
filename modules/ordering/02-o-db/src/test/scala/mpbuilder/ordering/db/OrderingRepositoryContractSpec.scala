@@ -6,30 +6,28 @@ import mpbuilder.ordering.demo.{SampleDeliveryCatalog, SampleSeedOrders}
 import mpbuilder.ordering.memory.OrderingMemory
 import mpbuilder.platform.db.PostgresTestSupport
 import mpbuilder.shared.*
-import com.augustnagro.magnum.*
-import zio.*
-import mpbuilder.testkit.ZSpec
+import mpbuilder.testkit.OxSpec
+import ox.{Ox, supervised}
 
 import java.time.Instant
 
-object OrderingRepositoryContractSpec extends ZSpec:
+class OrderingRepositoryContractSpec extends OxSpec:
 
   private final case class Repos(carts: CartRepository, orders: OrderRepository, delivery: DeliveryCatalogRepository)
 
-  private type Fresh = ZIO[Scope, Throwable, Repos]
+  private type Fresh = Ox ?=> Repos
 
   private def inMemory: Fresh =
-    for
-      carts    <- OrderingMemory.cartRepository
-      orders   <- OrderingMemory.orderRepository()
-      delivery <- OrderingMemory.deliveryCatalog()
-    yield Repos(carts, orders, delivery)
+    Repos(
+      OrderingMemory.cartRepository,
+      OrderingMemory.orderRepository(),
+      OrderingMemory.deliveryCatalog()
+    )
 
   private def postgres: Fresh =
-    PostgresTestSupport.database(List(OrderingDb.migrations)).map { db =>
-      val r = OrderingDb.repositories(db)
-      Repos(r.carts, r.orders, r.delivery)
-    }
+    val db = PostgresTestSupport.database(List(OrderingDb.migrations))
+    val r  = OrderingDb.repositories(db)
+    Repos(r.carts, r.orders, r.delivery)
 
   private val orders = SampleSeedOrders.initialOrders
 
@@ -46,32 +44,30 @@ object OrderingRepositoryContractSpec extends ZSpec:
     )
   private val staff = OrderActor.Employee(EmployeeId.unsafe("emp-1"), Some(NonEmptyString.unsafe("Admin")))
 
-  private def contract(label: String, fresh: => Fresh): Unit =
+  private def contract(label: String, make: Fresh): Unit =
+    def fresh(using Ox): Repos = make
     label - {
-      "carts: one per shopper — save, find, overwrite, delete" in {
+      "carts: one per shopper — save, find, overwrite, delete" in supervised {
         val customer = Shopper.Customer(CustomerId.unsafe("same-ref"))
         val guest    = Shopper.Guest(GuestId.unsafe("same-ref"))
         val cart     = Cart.start(customer, cartLine("c1", Currency.CZK))
-        for
-          repo  <- fresh.map(_.carts)
-          _     <- repo.save(cart)
-          _     <- repo.save(Cart.start(guest, cartLine("g1", Currency.EUR)))
-          back  <- repo.find(customer)
-          other <- repo.find(guest)
-          more = cart.addLine(cartLine("c2", Currency.CZK)).toOption.get
-          _       <- repo.save(more)
-          updated <- repo.find(customer)
-          _       <- repo.delete(customer)
-          gone    <- repo.find(customer)
-        yield {
-          assert(back.contains(cart))
-          assert(other.map(_.currency).contains(Currency.EUR))
-          assert(updated.contains(more))
-          assert(gone.isEmpty)
-        }
+        val repo     = fresh.carts
+        repo.save(cart)
+        repo.save(Cart.start(guest, cartLine("g1", Currency.EUR)))
+        val back    = repo.find(customer)
+        val other   = repo.find(guest)
+        val more    = cart.addLine(cartLine("c2", Currency.CZK)).toOption.get
+        repo.save(more)
+        val updated = repo.find(customer)
+        repo.delete(customer)
+        val gone    = repo.find(customer)
+        assert(back.contains(cart))
+        assert(other.map(_.currency).contains(Currency.EUR))
+        assert(updated.contains(more))
+        assert(gone.isEmpty)
       }
 
-      "carts: lines (with artworks), promo, edits and removals round-trip" in {
+      "carts: lines (with artworks), promo, edits and removals round-trip" in supervised {
         val src   = orders.head.lines.head
         val promo = AppliedPromoSnapshot(
           DiscountCodeId.unsafe("promo-1"),
@@ -97,22 +93,19 @@ object OrderingRepositoryContractSpec extends ZSpec:
           weightGrams = None,
           productionNote = None
         )
-        val owner = Shopper.Guest(GuestId.unsafe("guest-2"))
-        val cart  = Cart(owner, NonEmptyChunk(line1, line2), Some(promo))
-        for
-          repo <- fresh.map(_.carts)
-          _    <- repo.save(cart)
-          back <- repo.find(owner)
-          edited = cart.removeLine(line1.lineId).toOption.flatten.get.withoutPromo
-          _     <- repo.save(edited)
-          back2 <- repo.find(owner)
-        yield {
-          assert(back.contains(cart))
-          assert(back2.contains(edited))
-        }
+        val owner  = Shopper.Guest(GuestId.unsafe("guest-2"))
+        val cart   = Cart(owner, NonEmptyChunk(line1, line2), Some(promo))
+        val repo   = fresh.carts
+        repo.save(cart)
+        val back   = repo.find(owner)
+        val edited = cart.removeLine(line1.lineId).toOption.flatten.get.withoutPromo
+        repo.save(edited)
+        val back2  = repo.find(owner)
+        assert(back.contains(cart))
+        assert(back2.contains(edited))
       }
 
-      "orders: promo, staff notes, line edits and cancellation round-trip" in {
+      "orders: promo, staff notes, line edits and cancellation round-trip" in supervised {
         val base  = orders.find(o => !o.status.isTerminal && !o.status.isInstanceOf[OrderStatus.OnHold]).get
         val promo = AppliedPromoSnapshot(DiscountCodeId.unsafe("promo-2"), NonEmptyString.unsafe("VIP"), Money("10"))
         val t0    = Instant.parse("2026-03-02T10:00:00Z")
@@ -125,44 +118,36 @@ object OrderingRepositoryContractSpec extends ZSpec:
             NonEmptyString.unsafe("Rush it"),
             t0.plusSeconds(60)
           )
-        for
-          repo      <- fresh.map(_.orders)
-          _         <- repo.save(order)
-          back      <- repo.findById(order.id)
-          cancelled <- ZIO.succeed(
-            order
-              .putOnHold(NonEmptyString.unsafe("Check stock"), staff, t0.plusSeconds(90))
-              .flatMap(
-                _.transitionTo(
-                  OrderStatus.Cancelled(NonEmptyString.unsafe("Duplicate")),
-                  staff,
-                  None,
-                  t0.plusSeconds(120)
-                )
-              )
-              .fold(e => throw new RuntimeException(e.message), identity)
+        val repo = fresh.orders
+        repo.save(order)
+        val back      = repo.findById(order.id)
+        val cancelled = order
+          .putOnHold(NonEmptyString.unsafe("Check stock"), staff, t0.plusSeconds(90))
+          .flatMap(
+            _.transitionTo(
+              OrderStatus.Cancelled(NonEmptyString.unsafe("Duplicate")),
+              staff,
+              None,
+              t0.plusSeconds(120)
+            )
           )
-          _     <- repo.save(cancelled)
-          back2 <- repo.findById(order.id)
-        yield {
-          assert(back.contains(order))
-          assert(back2.contains(cancelled))
-        }
+          .fold(e => throw new RuntimeException(e.message), identity)
+        repo.save(cancelled)
+        val back2 = repo.findById(order.id)
+        assert(back.contains(order))
+        assert(back2.contains(cancelled))
       }
 
-      "sample orders round-trip with full status history, newest first" in {
-        for
-          repo <- fresh.map(_.orders)
-          _    <- ZIO.foreachDiscard(orders)(repo.save)
-          all  <- repo.search(OrderFilter())
-          one  <- repo.findById(orders.last.id)
-        yield {
-          assert(all == orders.sortBy(_.placedAt).reverse)
-          assert(one.contains(orders.last))
-        }
+      "sample orders round-trip with full status history, newest first" in supervised {
+        val repo = fresh.orders
+        orders.foreach(repo.save)
+        val all  = repo.search(OrderFilter())
+        val one  = repo.findById(orders.last.id)
+        assert(all == orders.sortBy(_.placedAt).reverse)
+        assert(one.contains(orders.last))
       }
 
-      "search agrees with the reference OrderFilter semantics" in {
+      "search agrees with the reference OrderFilter semantics" in supervised {
         val o       = orders.find(_.customer.companyName.isDefined).getOrElse(orders.head)
         val c       = o.customer
         val filters = List(
@@ -185,92 +170,75 @@ object OrderingRepositoryContractSpec extends ZSpec:
             query = Some(c.fullName.value.take(4))
           )
         )
-        for
-          repo    <- fresh.map(_.orders)
-          _       <- ZIO.foreachDiscard(orders)(repo.save)
-          results <- ZIO.foreach(filters)(repo.search)
-        yield {
-          assert(results.toList.map(_.map(_.id)) == filters.map(f => OrderSearch(f, orders).map(_.id)))
-          assert(results(7).exists(_.id == o.id))
-          assert(results(13).exists(_.id == o.id))
-          assert(results(5).isEmpty && results(11).isEmpty)
-        }
+        val repo = fresh.orders
+        orders.foreach(repo.save)
+        val results = filters.map(repo.search)
+        assert(results.map(_.map(_.id)) == filters.map(f => OrderSearch(f, orders).map(_.id)))
+        assert(results(7).exists(_.id == o.id))
+        assert(results(13).exists(_.id == o.id))
+        assert(results(5).isEmpty && results(11).isEmpty)
       }
 
-      "status transitions append to the immutable audit trail" in {
+      "status transitions append to the immutable audit trail" in supervised {
         val placed = orders
           .find(o =>
             o.status == OrderStatus.Placed || o.status == OrderStatus.AwaitingPayment || o.status == OrderStatus.Confirmed
           )
           .getOrElse(orders.head)
-        val t0 = Instant.parse("2026-03-01T09:00:00Z")
-        for
-          repo <- fresh.map(_.orders)
-          _    <- repo.save(placed)
-          held <- ZIO.succeed(
-            placed
-              .putOnHold(NonEmptyString.unsafe("Waiting for customer"), staff, t0)
-              .fold(e => throw new RuntimeException(e.message), identity)
-          )
-          _    <- repo.save(held)
-          back <- repo.findById(placed.id).map(_.get)
-        yield {
-          assert(back == held)
-          assert(back.statusHistory.size == placed.statusHistory.size + 1)
-          assert(back.statusHistory.last.occurredAt == t0)
-        }
+        val t0   = Instant.parse("2026-03-01T09:00:00Z")
+        val repo = fresh.orders
+        repo.save(placed)
+        val held = placed
+          .putOnHold(NonEmptyString.unsafe("Waiting for customer"), staff, t0)
+          .fold(e => throw new RuntimeException(e.message), identity)
+        repo.save(held)
+        val back = repo.findById(placed.id).get
+        assert(back == held)
+        assert(back.statusHistory.size == placed.statusHistory.size + 1)
+        assert(back.statusHistory.last.occurredAt == t0)
       }
 
-      "orders by customer" in {
+      "orders by customer" in supervised {
         val withCustomer = orders.filter(_.customer.customerId.isDefined)
         val cid          = withCustomer.head.customer.customerId.get
-        for
-          repo <- fresh.map(_.orders)
-          _    <- ZIO.foreachDiscard(orders)(repo.save)
-          mine <- repo.search(OrderFilter(customerId = Some(cid)))
-        yield {
-          assert(mine.map(_.id).toSet == orders.filter(_.customer.customerId.contains(cid)).map(_.id).toSet)
-          assert(mine.nonEmpty)
-        }
+        val repo         = fresh.orders
+        orders.foreach(repo.save)
+        val mine         = repo.search(OrderFilter(customerId = Some(cid)))
+        assert(mine.map(_.id).toSet == orders.filter(_.customer.customerId.contains(cid)).map(_.id).toSet)
+        assert(mine.nonEmpty)
       }
 
-      "guest orders are found by their link key, and only by it" in {
+      "guest orders are found by their link key, and only by it" in supervised {
         val guest = orders.find(_.accessKey.isDefined).get
-        for
-          repo    <- fresh.map(_.orders)
-          _       <- ZIO.foreachDiscard(orders)(repo.save)
-          found   <- repo.findByAccessKey(guest.accessKey.get)
-          unknown <- repo.findByAccessKey(OrderAccessKey.unsafe("no-such-order-link-key"))
-        yield {
-          assert(found.contains(guest))
-          assert(unknown.isEmpty)
-          assert(orders.filter(_.customer.customerId.isDefined).forall(_.accessKey.isEmpty))
-        }
+        val repo  = fresh.orders
+        orders.foreach(repo.save)
+        val found   = repo.findByAccessKey(guest.accessKey.get)
+        val unknown = repo.findByAccessKey(OrderAccessKey.unsafe("no-such-order-link-key"))
+        assert(found.contains(guest))
+        assert(unknown.isEmpty)
+        assert(orders.filter(_.customer.customerId.isDefined).forall(_.accessKey.isEmpty))
       }
 
-      "delivery settings: pickup locations, couriers per currency, bank accounts" in {
-        val loc = SampleDeliveryCatalog.pickupLocations.head
-        for
-          repo <- fresh.map(_.delivery)
-          _    <- ZIO.foreachDiscard(SampleDeliveryCatalog.pickupLocations)(repo.savePickupLocation)
-          _ <- ZIO.foreachDiscard(SampleDeliveryCatalog.courierOptionsByCurrency.values.flatten)(repo.saveCourierOption)
-          _ <- ZIO.foreachDiscard(SampleDeliveryCatalog.bankAccounts.toList)((c, a) => repo.saveBankAccount(c, a))
-          locs  <- repo.pickupLocations
-          czk   <- repo.courierOptions(Currency.CZK)
-          banks <- repo.allBankAccounts
-          _     <- repo.deletePickupLocation(loc.id)
-          _     <- repo.deleteCourierOption(czk.head.id, Currency.CZK)
-          locs2 <- repo.pickupLocations
-          czk2  <- repo.courierOptions(Currency.CZK)
-          usd   <- repo.courierOptions(Currency.USD)
-        yield {
-          assert(locs == SampleDeliveryCatalog.pickupLocations)
-          assert(czk == SampleDeliveryCatalog.courierOptionsByCurrency(Currency.CZK))
-          assert(banks == SampleDeliveryCatalog.bankAccounts)
-          assert(locs2.size == locs.size - 1)
-          assert(czk2.size == czk.size - 1)
-          assert(usd.size == SampleDeliveryCatalog.courierOptionsByCurrency.getOrElse(Currency.USD, Nil).size)
-        }
+      "delivery settings: pickup locations, couriers per currency, bank accounts" in supervised {
+        val loc  = SampleDeliveryCatalog.pickupLocations.head
+        val repo = fresh.delivery
+        SampleDeliveryCatalog.pickupLocations.foreach(repo.savePickupLocation)
+        SampleDeliveryCatalog.courierOptionsByCurrency.values.flatten.foreach(repo.saveCourierOption)
+        SampleDeliveryCatalog.bankAccounts.foreach((c, a) => repo.saveBankAccount(c, a))
+        val locs  = repo.pickupLocations
+        val czk   = repo.courierOptions(Currency.CZK)
+        val banks = repo.allBankAccounts
+        repo.deletePickupLocation(loc.id)
+        repo.deleteCourierOption(czk.head.id, Currency.CZK)
+        val locs2 = repo.pickupLocations
+        val czk2  = repo.courierOptions(Currency.CZK)
+        val usd   = repo.courierOptions(Currency.USD)
+        assert(locs == SampleDeliveryCatalog.pickupLocations)
+        assert(czk == SampleDeliveryCatalog.courierOptionsByCurrency(Currency.CZK))
+        assert(banks == SampleDeliveryCatalog.bankAccounts)
+        assert(locs2.size == locs.size - 1)
+        assert(czk2.size == czk.size - 1)
+        assert(usd.size == SampleDeliveryCatalog.courierOptionsByCurrency.getOrElse(Currency.USD, Nil).size)
       }
     }
 

@@ -5,57 +5,56 @@ import mpbuilder.api.server.ApiServer
 import mpbuilder.artwork.StagingArea
 import mpbuilder.design.{DesignAssetArea, ProductionArea}
 import mpbuilder.shared.*
-import sttp.tapir.AnyEndpoint
-import sttp.tapir.ztapir.*
-import zio.*
-import zio.http.*
+import sttp.model.StatusCode
+import sttp.shared.Identity
+import sttp.tapir.*
+import sttp.tapir.server.ServerEndpoint
 
 /** Health/readiness probes, artwork blob downloads and the Swagger UI page. */
 final class SystemRoutes(
     blobs: BlobStorage,
     storageLabel: String,
     version: String,
-    readiness: => IO[String, Unit]
+    readiness: => Either[String, Unit]
 ):
   private def status(s: String) = HealthStatus(s, storageLabel, version)
 
-  private val probeRoutes: Routes[Any, Response] = ApiServer.toRoutes(
-    List(
-      ApiTapir.SystemEndpoints.healthz.zServerLogic(_ => ZIO.succeed(status("ok"))),
-      ApiTapir.SystemEndpoints.readyz.zServerLogic(_ =>
-        readiness.mapBoth(_ => status("unavailable"), _ => status("ready"))
-      )
+  private val probeEndpoints: List[ServerEndpoint[Any, Identity]] = List(
+    ApiTapir.SystemEndpoints.healthz.serverLogic[Identity](_ => Right(status("ok"))),
+    ApiTapir.SystemEndpoints.readyz.serverLogic[Identity](_ =>
+      readiness.left.map(_ => status("unavailable")).map(_ => status("ready"))
     )
   )
 
   def endpoints: List[AnyEndpoint] = ApiTapir.SystemEndpoints.all
 
-  private val blobRoutes: Routes[Any, Response] = Routes(
-    // `GET /api/v1/blobs/<storage key…>` (`BlobPaths.download`) streams a stored file straight from the store —
-    // never staged uploads (`staging/`), private Design Studio photo originals (`designs/`), or backoffice-only
-    // manufacturing PDFs (`production/`), which require authenticated BFF download endpoints.
-    Method.GET / "api" / ApiConventions.apiVersion / "blobs" / trailing -> handler { (path: Path, _: Request) =>
-      BlobKey(path.segments.mkString("/")).filterOrElse(
-        k => !StagingArea.contains(k) && !DesignAssetArea.contains(k) && !ProductionArea.contains(k),
-        ()
-      ) match
-        case Left(_)    => ZIO.succeed(Response.notFound)
-        case Right(key) =>
-          blobs
-            .open(key)
-            .map {
-              case Some(content) => SystemRoutes.serve(content)
-              case None          => Response.notFound
-            }
-            .catchAll(e =>
-              ZIO
-                .logWarning(s"Blob download of '${key.value}' failed: ${e.message}")
-                .as(Response.status(Status.ServiceUnavailable))
-            )
-    }
-  )
+  // `GET /api/v1/blobs/<storage key…>` (`BlobPaths.download`) streams a stored file straight from the store —
+  // never staged uploads (`staging/`), private Design Studio photo originals (`designs/`), or backoffice-only
+  // manufacturing PDFs (`production/`), which require authenticated BFF download endpoints.
+  private val blobEndpoint: ServerEndpoint[Any, Identity] =
+    endpoint.get
+      .in("api" / ApiConventions.apiVersion / "blobs" / paths)
+      .errorOut(statusCode)
+      .out(inputStreamBody.and(headers))
+      .serverLogic[Identity] { segments =>
+        BlobKey(segments.mkString("/")).filterOrElse(
+          k => !StagingArea.contains(k) && !DesignAssetArea.contains(k) && !ProductionArea.contains(k),
+          ()
+        ) match
+          case Left(_)    => Left(StatusCode.NotFound)
+          case Right(key) =>
+            blobs.open(key) match
+              case Right(Some(content)) =>
+                val dl = SystemRoutes.serve(content)
+                Right((dl.body, dl.headers))
+              case Right(None) =>
+                Left(StatusCode.NotFound)
+              case Left(e) =>
+                PlatformLog.warn(s"Blob download of '${key.value}' failed: ${e.message}")
+                Left(StatusCode.ServiceUnavailable)
+      }
 
-  val routes: Routes[Any, Response] = probeRoutes ++ blobRoutes
+  val serverEndpoints: List[ServerEndpoint[Any, Identity]] = probeEndpoints :+ blobEndpoint
 
 object SystemRoutes:
 
@@ -65,9 +64,9 @@ object SystemRoutes:
   /** The streaming response for a stored object: its stored type (verified when it was ingested), inline only for
     * [[FileFormat.inlineSafe]] types and as an attachment otherwise (SVG included), never sniffable, sandboxed.
     */
-  def serve(content: BlobContent): Response =
+  def serve(content: BlobContent): ApiServer.Download =
     val (contentType, disposition) = servingHeaders(content.info)
-    val base                       = mpbuilder.api.server.ApiServer.download(
+    val base                       = ApiServer.download(
       content,
       "Content-Disposition"          -> disposition,
       "X-Content-Type-Options"       -> "nosniff",
@@ -84,16 +83,9 @@ object SystemRoutes:
     (info.contentType.value, s"""${if inline then "inline" else "attachment"}; filename="$fileName"""")
 
   /** `/openapi.json` (the document generated from the endpoints) and the Swagger UI page at `/docs`. */
-  def docs(openApiJson: String): Routes[Any, Response] = Routes(
-    Method.GET / "openapi.json" -> handler(Response.json(openApiJson)),
-    Method.GET / "docs"         -> handler(
-      Response(
-        headers = Headers(
-          Header.ContentType(zio.http.MediaType.text.html, charset = Some(java.nio.charset.StandardCharsets.UTF_8))
-        ),
-        body = Body.fromString(swaggerUi)
-      )
-    )
+  def docs(openApiJson: String): List[ServerEndpoint[Any, Identity]] = List(
+    endpoint.get.in("openapi.json").out(stringJsonBody).serverLogicSuccess[Identity](_ => openApiJson),
+    endpoint.get.in("docs").out(htmlBodyUtf8).serverLogicSuccess[Identity](_ => swaggerUi)
   )
 
   /** Swagger UI (from a CDN) rendering the OpenAPI document generated from the endpoints. */

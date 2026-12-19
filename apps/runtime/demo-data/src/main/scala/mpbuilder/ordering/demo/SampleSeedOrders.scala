@@ -3,7 +3,6 @@ package mpbuilder.ordering.demo
 import mpbuilder.ordering.*
 import mpbuilder.ordering.core.Order
 import mpbuilder.shared.*
-import zio.*
 
 /** The 4 demo orders seeded into every demo runtime (their artworks: `artwork.demo.SampleArtworks`). */
 object SampleSeedOrders:

@@ -2,8 +2,8 @@ package mpbuilder.admin.views.customers
 
 import com.raquo.laminar.api.L
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
 import mpbuilder.ui.kit.reactive.*
+import scala.concurrent.{ExecutionContext, Future}
 
 import mpbuilder.admin.state.BackofficeState
 import mpbuilder.admin.views.customers.CustomerDrafts.*
@@ -49,45 +49,28 @@ private[views] object CustomerCreateForm:
     private def texts: List[VarRef[String]] =
       List(companyName, regNo, vatId, firstName, lastName, email, phone, role, street, city, postalCode, customId)
 
-    def draft: UIO[RegisterDraft] =
-      for
-        seg <- segment.get
-        co  <- companyName.get
-        reg <- regNo.get
-        vat <- vatId.get
-        fn  <- firstName.get
-        ln  <- lastName.get
-        em  <- email.get
-        ph  <- phone.get
-        rl  <- role.get
-        st  <- street.get
-        ci  <- city.get
-        pc  <- postalCode.get
-        cc  <- countryCode.get
-        id  <- customId.get
-      yield RegisterDraft(
-        segment = seg,
-        companyName = co,
-        regNo = reg,
-        vatId = vat,
-        contact = ContactDraft(fn, ln, em, ph, rl),
-        billing = AddressDraft(st, ci, pc, cc),
-        customId = id
+    def draft: RegisterDraft =
+      RegisterDraft(
+        segment = segment.get,
+        companyName = companyName.get,
+        regNo = regNo.get,
+        vatId = vatId.get,
+        contact = ContactDraft(firstName.get, lastName.get, email.get, phone.get, role.get),
+        billing = AddressDraft(street.get, city.get, postalCode.get, countryCode.get),
+        customId = customId.get
       )
 
-    def reset: UIO[Unit] =
-      for
-        _ <- ZIO.foreachDiscard(texts)(_.set(""))
-        _ <- companyLookup.reset()
-        _ <- segment.set(CustomerSegment.Business)
-        _ <- countryCode.set("CZ")
-        _ <- errors.set(Map.empty)
-        _ <- busy.set(false)
-      yield ()
+    def reset(): Unit =
+      texts.foreach(_.set(""))
+      companyLookup.reset()
+      segment.set(CustomerSegment.Business)
+      countryCode.set("CZ")
+      errors.set(Map.empty)
+      busy.set(false)
   end Refs
 
   object Refs:
-    def apply(lookup: CompanyLookup.Lookup): Refs =
+    def apply(lookup: CompanyLookup.Lookup)(using ExecutionContext): Refs =
       val seg = VarRef[CustomerSegment](CustomerSegment.Business)
       val co  = VarRef("")
       val reg = VarRef("")
@@ -107,16 +90,16 @@ private[views] object CustomerCreateForm:
       val ctl = CompanyLookup.Controller.over(
         reg,
         lookup,
-        (c: RegisteredCompany) =>
-          for
-            _ <- co.set(c.legalName.value)
-            _ <- vat.set(c.vatId.map(_.value).getOrElse(""))
-            _ <- ZIO.foreachDiscard(c.address.toList) { a =>
-              ((st.set(a.street.value) *> ci.set(a.city.value)) *> pc.set(a.postalCode.value)) *> cc.set(
-                a.countryCode.value
-              )
-            }
-          yield ()
+        (c: RegisteredCompany) => {
+          co.set(c.legalName.value)
+          vat.set(c.vatId.map(_.value).getOrElse(""))
+          c.address.foreach { a =>
+            st.set(a.street.value)
+            ci.set(a.city.value)
+            pc.set(a.postalCode.value)
+            cc.set(a.countryCode.value)
+          }
+        }
       )
       new Refs(seg, co, reg, vat, fn, ln, em, ph, rl, st, ci, pc, cc, id, err, bsy, ctl)
   end Refs
@@ -125,9 +108,10 @@ private[views] object CustomerCreateForm:
       state: BackofficeState,
       refs: Refs,
       lang: Language,
-      onCreated: CustomerId => UIO[Unit],
-      onCancel: UIO[Unit]
+      onCreated: CustomerId => Any,
+      onCancel: => Any
   ): Node =
+    given ExecutionContext = state.ec
     val isCs               = lang == Language.Cs
     def t(k: String): Node = span(child.text <-- state.i18n.t(k))
 
@@ -190,32 +174,24 @@ private[views] object CustomerCreateForm:
         })
       )
 
-    val submit: UIO[Unit] =
-      refs.busy.get.flatMap { busy =>
-        if busy then ZIO.unit
+    def submit(): Future[Unit] =
+      if refs.busy.get then Future.unit
+      else
+        val d    = refs.draft
+        val all  = state.customers.get
+        val ids  = all.map(_.id.value).toSet
+        val errs = validateRegister(d, ids, emailOwners(all, except = None), isCs)
+        refs.errors.set(errs)
+        if errs.nonEmpty then Future.unit
         else
-          for
-            d   <- refs.draft
-            all <- state.customers.get
-            ids  = all.map(_.id.value).toSet
-            errs = validateRegister(d, ids, emailOwners(all, except = None), isCs)
-            _ <- refs.errors.set(errs)
-            _ <-
-              (
-                if errs.nonEmpty then ZIO.unit
-                else
-                  for
-                    _   <- refs.busy.set(true)
-                    res <- state.registerCustomer(registerCmd(d, ids))
-                    _   <- refs.busy.set(false)
-                    _   <- (res match
-                      case Some(id) => refs.reset *> onCreated(id)
-                      case None     => ZIO.unit
-                    ): UIO[Unit]
-                  yield ()
-              ): UIO[Unit]
-          yield ()
-      }
+          refs.busy.set(true)
+          state.registerCustomer(registerCmd(d, ids)).map { res =>
+            refs.busy.set(false)
+            res.foreach { id =>
+              refs.reset()
+              UiRuntime.run(onCreated(id))
+            }
+          }
 
     val segmentBlock: Node =
       div(
@@ -402,11 +378,18 @@ private[views] object CustomerCreateForm:
         cls := "mp-cust-form-actions",
         button(
           cls := "mp-btn mp-btn-primary mp-btn-sm",
-          onClick.run(submit),
+          onClick.run(submit()),
           Icons(Icon.Check, 14),
           t("adm-cust-create-submit")
         ),
-        button(cls := "mp-btn mp-btn-ghost mp-btn-sm", onClick.run(refs.reset *> onCancel), t("adm-cat-cancel"))
+        button(
+          cls := "mp-btn mp-btn-ghost mp-btn-sm",
+          onClick.run {
+            refs.reset()
+            onCancel
+          },
+          t("adm-cat-cancel")
+        )
       )
     )
   end render

@@ -1,8 +1,5 @@
 package mpbuilder.catalog
 
-import zio.prelude.Validation
-import zio.NonEmptyChunk
-
 import mpbuilder.shared.*
 
 // ── Context-local IDs ────────────────────────────────────────────────────────

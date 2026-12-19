@@ -1,6 +1,6 @@
 package mpbuilder.platform.pdf
 
-import mpbuilder.testkit.ZSpec
+import mpbuilder.testkit.*
 import mpbuilder.platform.pdf.PdfBoxPrimitives.*
 import org.apache.pdfbox.Loader
 import org.apache.pdfbox.cos.COSName
@@ -11,7 +11,7 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import scala.jdk.CollectionConverters.*
 
-object PdfPlatformSpec extends ZSpec:
+class PdfPlatformSpec extends OxSpec:
 
   "PdfBoxPrimitives & platform PDF helpers" - {
     "creates /Separation spot color, overprint ExtGState, OCG layer, press marks and PDF/X-4 XMP metadata" in {
@@ -103,7 +103,7 @@ object PdfPlatformSpec extends ZSpec:
       def script(name: String, body: String) =
         val p = dir.resolve(name)
         val _ = Files.writeString(p, s"#!/bin/sh\n$body\n")
-        p.toFile.setExecutable(true)
+        val _ = p.toFile.setExecutable(true)
         p
       try
         val stub = script(

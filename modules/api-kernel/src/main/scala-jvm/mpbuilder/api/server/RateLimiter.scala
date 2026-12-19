@@ -1,8 +1,19 @@
 package mpbuilder.api
 package server
 
-import zio.*
-import zio.http.*
+import sttp.model.{Header, StatusCode}
+import sttp.shared.Identity
+import sttp.tapir.{header, statusCode}
+import sttp.tapir.model.ServerRequest
+import sttp.tapir.server.interceptor.{
+  EndpointInterceptor,
+  RequestHandler,
+  RequestInterceptor,
+  RequestResult,
+  Responder,
+  ResponseSource
+}
+import sttp.tapir.server.model.ValuedEndpointOutput
 
 import java.util.concurrent.ConcurrentHashMap
 
@@ -56,23 +67,69 @@ final class RateLimiter(cfg: RateLimit, clock: () => Long = () => java.lang.Syst
   private val global       = FixedWindowCounter(cfg.globalMaxRequests, windowMillis)
 
   /** Client key from proxy headers, when trusted. */
-  def clientKey(headers: Headers): Option[String] =
+  def clientKey(headers: Seq[Header]): Option[String] =
     if !cfg.trustProxyHeaders then None
     else
       headers
-        .get("X-Real-IP")
-        .map(_.trim)
+        .find(_.is("X-Real-IP"))
+        .map(_.value.trim)
         .filter(_.nonEmpty)
-        .orElse(headers.get("X-Forwarded-For").flatMap(_.split(',').headOption).map(_.trim).filter(_.nonEmpty))
+        .orElse(
+          headers
+            .find(_.is("X-Forwarded-For"))
+            .map(_.value)
+            .flatMap(_.split(',').headOption)
+            .map(_.trim)
+            .filter(_.nonEmpty)
+        )
 
   /** Counts one request; `false` = reject. The per-client budget is checked first so one client cannot drain the global one. */
-  def allow(headers: Headers): Boolean =
+  def allow(headers: Seq[Header]): Boolean =
     val now = clock()
     clientKey(headers).forall(k => perClient.tryAcquire(k, now)) && global.tryAcquire("*", now)
 
+  /** Counts one request; returns `Right(())` if allowed or `Left(retryAfterSeconds)` when the budget is spent. */
+  def check(headers: Seq[Header]): Either[Int, Unit] =
+    if allow(headers) then Right(()) else Left(cfg.windowSeconds)
+
   /** Answers `429 Too Many Requests` (with `Retry-After`) once a client's or the global budget is spent. */
-  val aspect: HandlerAspect[Any, Unit] =
-    val tooMany = Response.status(Status.TooManyRequests).addHeader("Retry-After", cfg.windowSeconds.toString)
-    HandlerAspect.interceptIncomingHandler(Handler.fromFunctionZIO[Request] { request =>
-      ZIO.succeed(allow(request.headers)).flatMap(ok => if ok then ZIO.succeed((request, ())) else ZIO.fail(tooMany))
-    })
+  val interceptor: RequestInterceptor[Identity] =
+    interceptorWhen(_ => true)
+
+  /** Applies this limiter only to requests matching `predicate`, leaving other requests untouched. */
+  def interceptorWhen(predicate: ServerRequest => Boolean): RequestInterceptor[Identity] =
+    new RequestInterceptor[Identity]:
+      override def apply[R, B](
+          responder: Responder[Identity, B],
+          endpointHandler: EndpointInterceptor[Identity] => RequestHandler[Identity, R, B]
+      ): RequestHandler[Identity, R, B] =
+        val next = endpointHandler(EndpointInterceptor.noop[Identity])
+        RequestHandler.from[Identity, R, B] { (request, endpoints, monad) =>
+          if !predicate(request) then next(request, endpoints)(using monad)
+          else
+            check(request.headers) match
+              case Right(())        => next(request, endpoints)(using monad)
+              case Left(retryAfter) =>
+                RequestResult.Response(
+                  responder(request, RateLimiter.tooManyRequests(retryAfter)),
+                  ResponseSource.RequestHandler
+                )
+        }
+
+object RateLimiter:
+
+  /** `429 Too Many Requests` output carrying a `Retry-After` header (in seconds). */
+  def tooManyRequests(retryAfterSeconds: Int): ValuedEndpointOutput[String] =
+    ValuedEndpointOutput(
+      statusCode(StatusCode.TooManyRequests).and(header[String]("Retry-After")),
+      retryAfterSeconds.toString
+    )
+
+  /** No-op interceptor (for tests or routes with throttling disabled). */
+  val noopInterceptor: RequestInterceptor[Identity] =
+    new RequestInterceptor[Identity]:
+      override def apply[R, B](
+          responder: Responder[Identity, B],
+          endpointHandler: EndpointInterceptor[Identity] => RequestHandler[Identity, R, B]
+      ): RequestHandler[Identity, R, B] =
+        endpointHandler(EndpointInterceptor.noop[Identity])

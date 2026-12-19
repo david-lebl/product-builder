@@ -2,7 +2,6 @@ package mpbuilder.editor.views
 
 import com.raquo.laminar.api.L
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.design.*
@@ -26,7 +25,7 @@ object EditorWidgets:
   /** Numeric input that commits on change (blur / Enter). */
   def number(
       current: Double,
-      onCommit: Double => UIO[Unit],
+      onCommit: Double => Any,
       step: Double = 0.5,
       min: Double = -10000,
       max: Double = 10000,
@@ -42,11 +41,11 @@ object EditorWidgets:
       onChange.mapToValue.runWith(raw =>
         raw.replace(',', '.').toDoubleOption.filter(v => v >= min && v <= max) match
           case Some(v) => onCommit(v)
-          case None    => ZIO.unit
+          case None    => ()
       )
     )
 
-  def slider(current: Double, min: Double, max: Double, step: Double, onSlide: Double => UIO[Unit]): Node =
+  def slider(current: Double, min: Double, max: Double, step: Double, onSlide: Double => Any): Node =
     input(
       typ      := "range",
       cls      := "ve-range",
@@ -57,7 +56,7 @@ object EditorWidgets:
       onChange.mapToValue.map(_.toDoubleOption).collect { case Some(v) => v }.runWith(onSlide)
     )
 
-  def iconToggle(icon: Icon, label: String, active: Boolean, onClick: => UIO[Unit]): Node =
+  def iconToggle(icon: Icon, label: String, active: Boolean, onClick: => Any): Node =
     button(
       cls                 := (if active then "ve-tool ve-tool-active" else "ve-tool"),
       aria.label          := label,
@@ -67,7 +66,7 @@ object EditorWidgets:
       Icons(icon, 16)
     )
 
-  def textToggle(text: String, label: String, active: Boolean, onClick: => UIO[Unit], extraClass: String = ""): Node =
+  def textToggle(text: String, label: String, active: Boolean, onClick: => Any, extraClass: String = ""): Node =
     button(
       cls := ((if active then "ve-tool ve-tool-active" else "ve-tool") + (if extraClass.nonEmpty then s" $extraClass"
                                                                           else "")),
@@ -78,7 +77,7 @@ object EditorWidgets:
       text
     )
 
-  def toolButton(icon: Icon, label: String, onClick: => UIO[Unit], disabled: Boolean = false): Node =
+  def toolButton(icon: Icon, label: String, onClick: => Any, disabled: Boolean = false): Node =
     button(
       cls                 := "ve-tool",
       aria.label          := label,
@@ -110,7 +109,7 @@ object EditorWidgets:
   )
 
   /** Colour picker: swatch grid + native colour input. */
-  def colorPicker(current: Option[DesignColor], onPick: DesignColor => UIO[Unit]): Node =
+  def colorPicker(current: Option[DesignColor], onPick: DesignColor => Any): Node =
     div(
       cls := "ve-colors",
       div(
@@ -129,17 +128,17 @@ object EditorWidgets:
         typ   := "color",
         cls   := "ve-color-input",
         value := current.map(_.hex).getOrElse("#000000"),
-        onChange.mapToValue.runWith(raw => DesignColor.parse(raw).toOption.fold(ZIO.unit: UIO[Unit])(onPick))
+        onChange.mapToValue.runWith(raw => DesignColor.parse(raw).toOption.fold[Any](())(onPick))
       )
     )
 
-  def selectBox[A](options: Seq[(A, String)], current: A, onSelect: A => UIO[Unit])(using CanEqual[A, A]): Node =
+  def selectBox[A](options: Seq[(A, String)], current: A, onSelect: A => Any)(using CanEqual[A, A]): Node =
     val indexed = options.zipWithIndex
     select(
       cls   := "mp-input ve-select",
       value := indexed.find(_._1._1 == current).map(_._2.toString).getOrElse("0"),
       onChange.mapToValue.runWith(raw =>
-        raw.toIntOption.flatMap(i => options.lift(i)).fold(ZIO.unit: UIO[Unit])(o => onSelect(o._1))
+        raw.toIntOption.flatMap(i => options.lift(i)).fold[Any](())(o => onSelect(o._1))
       ),
       indexed.map { case ((a, label), i) => option(value := i.toString, selected := (a == current), label) }
     )

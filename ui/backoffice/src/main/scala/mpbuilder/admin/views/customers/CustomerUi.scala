@@ -2,7 +2,6 @@ package mpbuilder.admin.views.customers
 
 import com.raquo.laminar.api.L
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.customers.*
@@ -106,7 +105,7 @@ private[views] object CustomerUi:
   def field(
       lbl: Node,
       value: String,
-      onChange: String => UIO[Unit],
+      onChange: String => Any,
       error: Option[String] = None,
       required: Boolean = false,
       placeholder: String = "",
@@ -207,10 +206,10 @@ private[views] object CustomerUi:
     )
 
   /** Small ghost button with a leading icon, used for in-card actions (Edit, Add, Remove...). */
-  def iconAction(icon: Icon, text: Node, onClick: => UIO[Unit], tone: String = "mp-btn-ghost"): Node =
+  def iconAction(icon: Icon, text: Node, onClick: => Any, tone: String = "mp-btn-ghost"): Node =
     button(cls := s"mp-btn $tone mp-btn-sm mp-cust-card-btn", L.onClick.run(onClick), Icons(icon, 14), text)
 
-  def formActions(saveLabel: Node, cancelLabel: Node, onSave: => UIO[Unit], onCancel: => UIO[Unit]): Node =
+  def formActions(saveLabel: Node, cancelLabel: Node, onSave: => Any, onCancel: => Any): Node =
     div(
       cls := "mp-cust-form-actions",
       button(cls := "mp-btn mp-btn-primary mp-btn-sm", L.onClick.run(onSave), Icons(Icon.Check, 14), saveLabel),

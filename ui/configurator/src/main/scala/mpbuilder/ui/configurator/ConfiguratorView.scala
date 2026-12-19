@@ -1,41 +1,40 @@
 package mpbuilder.ui.configurator
 
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
-import mpbuilder.ui.kit.reactive.*
-
 import mpbuilder.artwork.*
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
-import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.files.BlobLinks
-import mpbuilder.ui.shared.files.UploadZone
-import mpbuilder.ui.kit.components.{ComboBox, Controls, InputFilter, LoadingIndicators}
-import mpbuilder.ui.shared.components.{ArtworkComponents, CommonComponents, PriceMatrixView}
-import mpbuilder.ui.kit.components.Icons
-import mpbuilder.ui.shared.components.CommonComponents.*
+import mpbuilder.ui.kit.components.{ComboBox, Controls, Icons, InputFilter, LoadingIndicators}
+import mpbuilder.ui.kit.components.Badges.*
+import mpbuilder.ui.kit.reactive.*
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
+import mpbuilder.ui.shared.components.{ArtworkComponents, PriceMatrixView}
+import mpbuilder.ui.shared.components.CommonComponents.*
+import mpbuilder.ui.shared.files.UploadZone
+
+import scala.concurrent.{ExecutionContext, Future}
 
 enum ConfiguratorHost:
   case Storefront(
       /** Adds the configured product to the cart; returns whether it succeeded (drives the "Added ✓" feedback). */
-      onAddToCart: (DraftConfig, ProductBuilderQuoteResult) => UIO[Boolean],
-      onQuickOrder: (DraftConfig, ProductBuilderQuoteResult) => UIO[Unit],
+      onAddToCart: (DraftConfig, ProductBuilderQuoteResult) => Future[Boolean],
+      onQuickOrder: (DraftConfig, ProductBuilderQuoteResult) => Unit,
       /** The drop zone of a component's draft artwork (uploads run in the host's background). */
       artworkUpload: ComponentKey => UploadZone,
       /** Download links of uploaded artwork files. */
       blobLinks: BlobLinks,
-      onPreviewArtwork: (ArtworkSubmissionView, Option[String]) => UIO[Unit] = (_, _) => ZIO.unit,
-      onLinkCopied: String => UIO[Unit] = _ => ZIO.unit,
-      onArtworkRemoved: () => UIO[Unit] = () => ZIO.unit,
+      onPreviewArtwork: (ArtworkSubmissionView, Option[String]) => Unit = (_, _) => (),
+      onLinkCopied: String => Unit = _ => (),
+      onArtworkRemoved: () => Unit = () => (),
       /** Opens the Visual Editor (only hosts that bundle it provide this). */
-      onDesignOnline: Option[DesignOnlineRequest => UIO[Unit]] = None
+      onDesignOnline: Option[DesignOnlineRequest => Unit] = None
   )
   case Calculator(
       orderEmail: Option[String],
-      onRequestEmailOrder: (DraftConfig, ProductBuilderQuoteResult) => UIO[Unit]
+      onRequestEmailOrder: (DraftConfig, ProductBuilderQuoteResult) => Unit
   )
 
 /** Shared, fully responsive Laminar Product Configurator used by both the Storefront SPA and Standalone Calculator Widget. */
@@ -1052,11 +1051,11 @@ object ConfiguratorView:
       current: Int,
       minVal: Int,
       maxVal: Int
-  )(onValid: Int => UIO[Unit]): Input =
-    def applyInt(raw: String): UIO[Unit] =
+  )(onValid: Int => Unit): Input =
+    def applyInt(raw: String): Unit =
       raw.trim.toIntOption match
         case Some(n) if n >= minVal && n <= maxVal && n != current => onValid(n)
-        case _                                                     => ZIO.unit
+        case _                                                     => ()
     inp.amend(
       value := current.toString,
       InputFilter.Digits.modifier,
@@ -1068,11 +1067,11 @@ object ConfiguratorView:
       inp: Input,
       current: BigDecimal,
       accept: BigDecimal => Boolean
-  )(onValid: BigDecimal => UIO[Unit]): Input =
-    def applyBd(raw: String): UIO[Unit] =
+  )(onValid: BigDecimal => Unit): Input =
+    def applyBd(raw: String): Unit =
       scala.util.Try(BigDecimal(raw.trim.replace(',', '.'))).toOption match
         case Some(bd) if accept(bd) && bd != current => onValid(bd)
-        case _                                       => ZIO.unit
+        case _                                       => ()
     inp.amend(
       value := current.bigDecimal.stripTrailingZeros.toPlainString,
       InputFilter.Decimal.modifier,
@@ -1080,7 +1079,7 @@ object ConfiguratorView:
       onChange.mapToValue.runWith(applyBd)
     )
 
-  private def mmInputField(lbl: Signal[String], current: BigDecimal)(onValid: PositiveMm => UIO[Unit]): Node =
+  private def mmInputField(lbl: Signal[String], current: BigDecimal)(onValid: PositiveMm => Unit): Node =
     div(
       cls := "mp-field",
       label(smallText, fontWeight := "600", child.text <-- lbl),
@@ -1089,9 +1088,7 @@ object ConfiguratorView:
         current = current,
         accept = _ > BigDecimal(0)
       ) { bd =>
-        PositiveMm(bd).toOption match
-          case Some(mm) => onValid(mm)
-          case None     => ZIO.unit
+        PositiveMm(bd).toOption.foreach(onValid)
       }
     )
 
@@ -1331,7 +1328,11 @@ object ConfiguratorView:
                         ArtworkComponents.copyLinkButton(rev, sf.blobLinks, lang, onCopied = sf.onLinkCopied),
                         button(
                           cls := "mp-btn mp-btn-danger mp-btn-sm",
-                          onClick.run(ctrl.removeDraftArtwork(comp.key) *> sf.onArtworkRemoved()),
+                          onClick.run(
+                            ctrl.removeDraftArtwork(comp.key).map(_ => sf.onArtworkRemoved())(using
+                              ExecutionContext.parasitic
+                            )
+                          ),
                           child.text <-- ctrl.i18n.t("cfg-artwork-remove")
                         )
                       )
@@ -1767,7 +1768,7 @@ object ConfiguratorView:
       feedback: CartFeedback,
       size: String,
       compactLabel: Boolean,
-      action: => UIO[Boolean]
+      action: => Future[Boolean]
   ): Node =
     div(
       display.contents,
@@ -1798,7 +1799,7 @@ object ConfiguratorView:
       ctrl: ConfiguratorController,
       extraClass: String,
       iconSize: Int,
-      action: => UIO[Unit]
+      action: => Unit
   ): Node =
     div(
       display.contents,
@@ -1808,7 +1809,7 @@ object ConfiguratorView:
           button(
             cls   := s"mp-btn mp-btn-secondary $extraClass",
             width := "100%",
-            onClick.run(ctrl.collapseDock *> action),
+            onClick.run { ctrl.collapseDock; action },
             Icons(Icons.Icon.Zap, iconSize),
             span(child.text <-- ctrl.i18n.t("cfg-btn-quick-order"))
           )

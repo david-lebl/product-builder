@@ -5,8 +5,8 @@ import com.google.auth.oauth2.GoogleCredentials
 import com.google.cloud.NoCredentials
 import com.google.cloud.storage.{Blob, BlobId, Storage, StorageException, StorageOptions}
 import com.google.cloud.storage.BlobInfo as GcsBlobInfo
-import zio.*
 import mpbuilder.shared.*
+import ox.{Ox, releaseAfterScope}
 
 import java.io.ByteArrayInputStream
 import java.nio.charset.StandardCharsets.UTF_8
@@ -58,36 +58,37 @@ final class GcsBlobStorage(
   private def blobId(key: BlobKey): BlobId =
     BlobId.of(bucket, normalizedPrefix.fold(key.value)(p => s"$p/${key.value}"))
 
-  private def io[A](thunk: => A): IO[BlobError, A] =
+  private def io[A](thunk: => A): Either[BlobError, A] =
     blocking(GcsBlobStorage.toBlobError)(thunk)
 
   private def gcsInfo(key: BlobKey, contentType: MediaType): GcsBlobInfo =
     GcsBlobInfo.newBuilder(blobId(key)).setContentType(contentType.value).build()
 
   /** The live object, `None` when missing. */
-  private def lookup(key: BlobKey): IO[BlobError, Option[Blob]] =
+  private def lookup(key: BlobKey): Either[BlobError, Option[Blob]] =
     io(Option(storage.get(blobId(key))).filter(_.exists()))
 
   private def toInfo(key: BlobKey, blob: Blob): BlobInfo =
     val contentType = Option(blob.getContentType).flatMap(MediaType(_).toOption).getOrElse(MediaType.OctetStream)
     BlobInfo(key, contentType, ByteSize.fromBytes(Option(blob.getSize).fold(0L)(_.longValue)))
 
-  override def put(key: BlobKey, contentType: MediaType, body: ByteStream): IO[BlobError, BlobInfo] =
-    for
-      writer <- io {
+  override def put(key: BlobKey, contentType: MediaType, body: ByteStream): Either[BlobError, BlobInfo] =
+    either {
+      val writer = io {
         val w = storage.writer(gcsInfo(key, contentType))
         w.setChunkSize(GcsBlobStorage.UploadChunkSize)
         w
-      }
+      }.ok
       // Deliberately no finaliser: closing the writer is what commits the object.
-      size <- ByteChannels.drainInto(body, writer, GcsBlobStorage.toBlobError)
-      _    <- io(writer.close())
-    yield BlobInfo(key, contentType, ByteSize.fromBytes(size))
+      val size = ByteChannels.drainInto(body, writer, GcsBlobStorage.toBlobError).ok
+      io(writer.close()).ok
+      BlobInfo(key, contentType, ByteSize.fromBytes(size))
+    }
 
-  override def stat(key: BlobKey): IO[BlobError, Option[BlobInfo]] =
+  override def stat(key: BlobKey): Either[BlobError, Option[BlobInfo]] =
     lookup(key).map(_.map(toInfo(key, _)))
 
-  override def open(key: BlobKey): IO[BlobError, Option[BlobContent]] =
+  override def open(key: BlobKey): Either[BlobError, Option[BlobContent]] =
     lookup(key).map(_.map { blob =>
       val pinned = BlobId.of(blob.getBucket, blob.getName, blob.getGeneration)
       BlobContent(
@@ -103,37 +104,40 @@ final class GcsBlobStorage(
       )
     })
 
-  override def copy(from: BlobKey, to: BlobKey): IO[BlobError, BlobInfo] =
+  override def copy(from: BlobKey, to: BlobKey): Either[BlobError, BlobInfo] =
     rewrite(from, Storage.CopyRequest.of(blobId(from), blobId(to))).map(toInfo(to, _))
 
-  override def move(from: BlobKey, to: BlobKey, contentType: MediaType): IO[BlobError, BlobInfo] =
+  override def move(from: BlobKey, to: BlobKey, contentType: MediaType): Either[BlobError, BlobInfo] =
     val request = Storage.CopyRequest.newBuilder().setSource(blobId(from)).setTarget(gcsInfo(to, contentType)).build()
-    for
-      moved <- rewrite(from, request)
-      _     <- delete(from).unless(from == to)
-    yield toInfo(to, moved)
+    either {
+      val moved = rewrite(from, request).ok
+      if from != to then delete(from).ok
+      toInfo(to, moved)
+    }
 
-  override def delete(key: BlobKey): IO[BlobError, Unit] =
-    io(storage.delete(blobId(key))).unit
+  override def delete(key: BlobKey): Either[BlobError, Unit] =
+    io { val _ = storage.delete(blobId(key)) }
 
   /** Server-side rewrite (run to completion); `NotFound(from)` when the source is missing. */
-  private def rewrite(from: BlobKey, request: Storage.CopyRequest): IO[BlobError, Blob] =
-    io {
-      try Some(storage.copy(request).getResult)
-      catch case e: StorageException if e.getCode == 404 => None
-    }.someOrFail(BlobError.NotFound(from))
+  private def rewrite(from: BlobKey, request: Storage.CopyRequest): Either[BlobError, Blob] =
+    either {
+      io {
+        try Some(storage.copy(request).getResult)
+        catch case e: StorageException if e.getCode == 404 => None
+      }.ok.orFail(BlobError.NotFound(from))
+    }
 
 object GcsBlobStorage:
 
   /** Resumable upload chunk: bytes buffered in memory before each upload request. */
   val UploadChunkSize: Int = 8 * 1024 * 1024
 
-  /** Initializes a GCS [[Storage]] client from `config` and registers cleanup with the enclosing [[Scope]]. */
-  def make(config: GcsBlobConfig): ZIO[Scope, BlobError, GcsBlobStorage] =
-    for
-      storage <- ZIO.attemptBlocking(buildStorage(config)).refineOrDie { case e: Exception => toBlobError(e) }
-      _       <- ZIO.addFinalizer(ZIO.attemptBlocking(storage.close()).ignore)
-    yield new GcsBlobStorage(storage, config.bucket, config.keyPrefix)
+  /** Initializes a GCS [[Storage]] client from `config` and registers cleanup with the enclosing [[Ox]] scope. */
+  def make(config: GcsBlobConfig)(using Ox): Either[BlobError, GcsBlobStorage] =
+    ByteChannels.blocking(toBlobError)(buildStorage(config)).map { storage =>
+      releaseAfterScope(ByteChannels.quietly(storage.close()))
+      new GcsBlobStorage(storage, config.bucket, config.keyPrefix)
+    }
 
   private def buildStorage(config: GcsBlobConfig): Storage =
     val builder = StorageOptions.newBuilder()

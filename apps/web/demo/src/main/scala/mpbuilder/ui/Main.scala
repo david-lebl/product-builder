@@ -1,27 +1,28 @@
 package mpbuilder.ui
 
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
-import mpbuilder.ui.kit.reactive.*
-
 import mpbuilder.admin.{BackofficeApp, BackofficeBoot, BackofficePorts}
 import mpbuilder.admin.i18n.AdminTranslations
 import mpbuilder.admin.state.AdminRoute
 import mpbuilder.admin.theme.AdminTheme
-import mpbuilder.customers.CompanyRegistry
-import mpbuilder.customers.ares.AresCompanyRegistry
+import mpbuilder.customers.{CompanyLookupError, CompanyRegistry, RegisteredCompany}
+import mpbuilder.customers.ares.{AresCompanyRegistry, PlatformAresHttp}
 import mpbuilder.customers.demo.SampleCompanyRegistry
 import mpbuilder.design.core.ProductionPdfDispatcher
 import mpbuilder.notifications.templates.{BrandingSettings, EmailNotificationRenderer}
 import mpbuilder.sample.SampleShowcaseRuntime
+import mpbuilder.storefront.StorefrontError
 import mpbuilder.ui.browser.{BrowserBlobStore, PickedFileRegistry}
 import mpbuilder.ui.browser.BrowserGlue.*
 import mpbuilder.ui.configurator.i18n.ConfiguratorTranslations
-import mpbuilder.ui.files.UploadTransport
+import mpbuilder.ui.files.{BackofficeClient, StorefrontClient, UploadTransport}
+import mpbuilder.ui.kit.reactive.*
 import mpbuilder.ui.shared.i18n.Languages
 import mpbuilder.ui.storefront.{AppRoute, StorefrontBoot, StorefrontPorts, StorefrontState, StorefrontTheme}
 import mpbuilder.ui.storefront.i18n.StorefrontTranslations
 import org.scalajs.dom
+
+import scala.concurrent.{ExecutionContext, Future}
 
 /** Static GitHub Pages demo: Storefront (`#/catalog`, …) AND Staff Backoffice (`#/admin/…`) on one page over ONE
   * in-memory `SampleShowcaseRuntime`, so storefront orders land immediately in staff order intake and backoffice
@@ -29,101 +30,108 @@ import org.scalajs.dom
   */
 object Main:
 
+  private given ExecutionContext = scala.concurrent.ExecutionContext.Implicits.global
+
   private enum AppMode:
     case Storefront, Admin
 
-  /** Company autofill: demo companies first, then the real ARES straight from the browser (ARES answers with
-    * `Access-Control-Allow-Origin: *`), cached for the page's lifetime.
-    */
-  private def demoCompanyRegistry: UIO[CompanyRegistry] =
-    CompanyRegistry.cached(CompanyRegistry.orElse(SampleCompanyRegistry.registry, AresCompanyRegistry()))
+  /** Async company autofill for the browser demo: demo companies first, then live ARES via `window.fetch`. */
+  private def demoLookupCompany(query: String): Future[Either[StorefrontError, RegisteredCompany]] =
+    CompanyRegistry.lookupQuery(SampleCompanyRegistry.registry, query) match
+      case Right(found) => Future.successful(Right(found))
+      case Left(_)      =>
+        val digits = query.filter(_.isDigit)
+        if digits.length == 8 then
+          PlatformAresHttp.lookupAsync(digits).map {
+            case Some(company) => Right(company)
+            case None          => Left(StorefrontError.CompanyLookupFailure(CompanyLookupError.NotFound(query)))
+          }
+        else Future.successful(Left(StorefrontError.CompanyLookupFailure(CompanyLookupError.NotFound(query))))
 
   /** One in-memory runtime whose files live in the page as JS `Blob`s (linked by object URLs), with the
     * manufacturing-PDF queue drained in the background.
     */
-  private def bootShowcase: UIO[(StorefrontPorts, BackofficePorts)] =
-    for
-      registry <- demoCompanyRegistry
-      blobs    <- BrowserBlobStore.make
-      rt       <- SampleShowcaseRuntime.make(
-        companyRegistry = registry,
-        blobStorage = ZIO.succeed(blobs),
-        // The demo's e-mails (logged to the console) link back to this page: guest orders to `#/order/<key>`.
-        notificationRenderer = new EmailNotificationRenderer(
-          BrandingSettings(storefrontUrl = Some(dom.window.location.href.takeWhile(_ != '#')))
-        )
+  private def bootShowcase: (StorefrontPorts, BackofficePorts) =
+    val registry = CompanyRegistry.cached(SampleCompanyRegistry.registry)
+    val blobs    = BrowserBlobStore.init()
+    val rt       = SampleShowcaseRuntime.make(
+      companyRegistry = registry,
+      blobStorage = blobs,
+      // The demo's e-mails (logged to the console) link back to this page: guest orders to `#/order/<key>`.
+      notificationRenderer = new EmailNotificationRenderer(
+        BrandingSettings(storefrontUrl = Some(dom.window.location.href.takeWhile(_ != '#')))
       )
-      _ <- ProductionPdfDispatcher.loop(rt.production, 2.seconds).forkDaemon
-    yield (
+    )
+    val _ = dom.window.setInterval(() => ProductionPdfDispatcher.tick(rt.production), 2000.0)
+    val sfClient = StorefrontClient.fromSync(rt.storefront, Some(demoLookupCompany))
+    val boClient = BackofficeClient.fromSync(rt.backoffice)
+    (
       StorefrontPorts(
-        rt.storefront,
-        UploadTransport.ofStorefront(rt.storefront, PickedFileRegistry.slicer),
+        sfClient,
+        UploadTransport.ofStorefront(sfClient, PickedFileRegistry.slicer),
         blobs,
         demoOtpCode = id => rt.otpInbox.codeFor(id)
       ),
-      BackofficePorts(rt.backoffice, UploadTransport.ofBackoffice(rt.backoffice, PickedFileRegistry.slicer), blobs)
+      BackofficePorts(boClient, UploadTransport.ofBackoffice(boClient, PickedFileRegistry.slicer), blobs)
     )
 
   def main(args: Array[String]): Unit =
+    given UiScope         = new UiScope
     val initialHash       = dom.window.location.hash
     val initialAdminRoute = AdminRoute.fromHash(initialHash, requireAdminPrefix = true)
     val initialMode       = if initialAdminRoute.isDefined then AppMode.Admin else AppMode.Storefront
 
-    val boot: URIO[Scope, Unit] = guardBoot {
+    guardBoot {
+      val (sfPorts, boPorts) = bootShowcase
+      val appI18n            = Languages.init(
+        detectInitialLanguage,
+        ConfiguratorTranslations.bundles,
+        StorefrontTranslations.bundles,
+        AdminTranslations.bundles
+      )
+      val themeCtl = installPage(
+        appI18n,
+        StorefrontTheme.pageCss + "\n" + AdminTheme.css,
+        StorefrontTheme.pageDocumentCss + AdminTheme.documentCss
+      )
+      val modeRef                          = VarRef[AppMode](initialMode)
+      var sfHolder: Option[StorefrontState] = None
+
+      val sfFuture = StorefrontBoot.state(sfPorts, appI18n, themeCtl, StorefrontBoot.initialRoute)
+      val boFuture = BackofficeBoot.state(
+        boPorts,
+        appI18n,
+        themeCtl,
+        initialAdminRoute.getOrElse(AdminRoute.Dashboard),
+        hashPrefix = "#/admin",
+        onDataMutated = () => sfHolder.foreach(_.refreshCatalog),
+        // Staff data loads on the first switch into #/admin, never ahead of the storefront.
+        loadRouteData = initialMode == AppMode.Admin
+      )
+
       for
-        ports <- bootShowcase
-        (sfPorts, boPorts) = ports
-        appI18n <- Languages.init(
-          detectInitialLanguage,
-          ConfiguratorTranslations.bundles,
-          StorefrontTranslations.bundles,
-          AdminTranslations.bundles
-        )
-        themeCtl <- installPage(
-          appI18n,
-          StorefrontTheme.pageCss + "\n" + AdminTheme.css,
-          StorefrontTheme.pageDocumentCss + AdminTheme.documentCss
-        )
-        modeRef = VarRef[AppMode](initialMode)
-        // Backoffice → storefront catalog refresh; set once both states exist (they boot concurrently).
-        sfHolder <- Ref.make[Option[StorefrontState]](None)
-        states   <- StorefrontBoot
-          .state(sfPorts, appI18n, themeCtl, StorefrontBoot.initialRoute)
-          .zipPar(
-            BackofficeBoot.state(
-              boPorts,
-              appI18n,
-              themeCtl,
-              initialAdminRoute.getOrElse(AdminRoute.Dashboard),
-              hashPrefix = "#/admin",
-              onDataMutated = () => sfHolder.get.flatMap(_.fold(ZIO.unit)(_.refreshCatalog)),
-              // Staff data loads on the first switch into #/admin, never ahead of the storefront.
-              loadRouteData = initialMode == AppMode.Admin
-            )
-          )
-        (sfState, boState) = states
-        _ <- sfHolder.set(Some(sfState))
-        backToStorefront: (() => UIO[Unit]) = () =>
-          for
-            _ <- modeRef.set(AppMode.Storefront)
-            _ <- sfState.refreshCatalog
-            r <- sfState.route.get
-            _ <- sfState.navigate(r, syncHash = true)
-            _ <- sfState.refreshOrders
-          yield ()
-        // `#/admin/…` switches to the backoffice (the storefront's "Admin" link is `#/admin`), anything else back to
-        // the storefront.
-        _ <- onHashChange { hash =>
+        sfState <- sfFuture
+        boState <- boFuture
+      yield
+        sfHolder = Some(sfState)
+        val backToStorefront: () => Any = () =>
+          modeRef.set(AppMode.Storefront)
+          sfState.refreshCatalog
+          val r = sfState.route.get
+          sfState.navigate(r, syncHash = true).map(_ => sfState.refreshOrders)
+        onHashChange { hash =>
           AdminRoute.fromHash(hash, requireAdminPrefix = true) match
             case Some(adminRoute) =>
-              modeRef.set(AppMode.Admin) *> boState.navigate(adminRoute, syncHash = false)
+              modeRef.set(AppMode.Admin)
+              boState.navigate(adminRoute, syncHash = false)
             case None if AppRoute.fromHash(hash).isDefined =>
-              modeRef.set(AppMode.Storefront) *> StorefrontBoot.followHash(sfState, hash)
-            case None => ZIO.unit
+              modeRef.set(AppMode.Storefront)
+              StorefrontBoot.followHash(sfState, hash)
+            case None => ()
         }
-        sfUi = StorefrontBoot.view(sfState, sfPorts, appI18n, adminHref = Some("#/admin"), showDemoNote = true)
-        boUi = BackofficeApp.render(boState, onBackToStorefront = Some(backToStorefront))
-        _ <- mount(
+        val sfUi = StorefrontBoot.view(sfState, sfPorts, appI18n, adminHref = Some("#/admin"), showDemoNote = true)
+        val boUi = BackofficeApp.render(boState, onBackToStorefront = Some(backToStorefront))
+        mount(
           "#app-root",
           div(
             display.contents,
@@ -133,7 +141,4 @@ object Main:
             }
           )
         )
-      yield ()
     }
-    // The page's loads live in this scope for as long as the page is open.
-    UiRuntime.run(ZIO.scoped(boot *> ZIO.never))

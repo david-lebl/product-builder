@@ -1,16 +1,16 @@
 package mpbuilder.ui.storefront
 
 import com.raquo.laminar.api.L.HtmlElement
-import zio.*
-import mpbuilder.ui.kit.reactive.*
-
 import mpbuilder.identity.SessionToken
 import mpbuilder.shared.{Currency, Language}
 import mpbuilder.ui.browser.BrowserGlue.*
 import mpbuilder.ui.kit.i18n.AppI18n
+import mpbuilder.ui.kit.reactive.*
 import mpbuilder.ui.kit.theme.ThemeController
 import mpbuilder.ui.storefront.i18n.StorefrontTranslations
 import org.scalajs.dom
+
+import scala.concurrent.{ExecutionContext, Future}
 
 /** Boots the storefront in the browser: `#/…` hash routing, language / session persistence, the Design Studio
   * iframe. [[run]] is the whole production page; the unified static demo composes [[state]] and [[view]] with the
@@ -32,11 +32,9 @@ object StorefrontBoot:
     try Option(dom.window.localStorage.getItem(SessionStorageKey)).flatMap(SessionToken(_).toOption)
     catch case _: Throwable => None
 
-  private def persistSession(token: SessionToken): UIO[Unit] =
-    ZIO.succeed {
-      try dom.window.localStorage.setItem(SessionStorageKey, token.value)
-      catch case _: Throwable => ()
-    }
+  private def persistSession(token: SessionToken): Unit =
+    try dom.window.localStorage.setItem(SessionStorageKey, token.value)
+    catch case _: Throwable => ()
 
   /** The storefront state, mirroring its route into `location.hash` and persisting language and session. */
   def state(
@@ -44,9 +42,9 @@ object StorefrontBoot:
       appI18n: AppI18n[Language],
       themeCtl: ThemeController,
       initialRoute: AppRoute
-  ): URIO[Scope, StorefrontState] =
+  )(using UiScope, ExecutionContext): Future[StorefrontState] =
     StorefrontState.init(
-      client = ports.facade,
+      client = ports.client,
       i18n = appI18n,
       initialCurrency = Currency.CZK,
       initialRoute = initialRoute,
@@ -59,10 +57,10 @@ object StorefrontBoot:
     )(ports.uploads, ports.blobLinks)
 
   /** Follows a `hashchange` to a storefront route (back/forward, typed URL); other hashes are ignored. */
-  def followHash(state: StorefrontState, hash: String): UIO[Unit] =
+  def followHash(state: StorefrontState, hash: String)(using ExecutionContext): Future[Unit] =
     AppRoute.fromHash(hash) match
-      case Some(route) => state.navigate(route, syncHash = false) *> state.refreshOrders
-      case None        => ZIO.unit
+      case Some(route) => state.navigate(route, syncHash = false).map(_ => state.refreshOrders)
+      case None        => Future.unit
 
   /** The storefront page UI, with "Design online" opening the Design Studio in an iframe. */
   def view(
@@ -82,14 +80,16 @@ object StorefrontBoot:
     )
 
   /** The standalone storefront page, mounted at `#app-root`. `adminHref` links the staff backoffice. */
-  def run(ports: StorefrontPorts, adminHref: Option[String]): URIO[Scope, Unit] =
+  def run(ports: StorefrontPorts, adminHref: Option[String]): Unit =
+    import scala.concurrent.ExecutionContext.Implicits.global
+    // The page's loads live in this scope for as long as the page is open.
+    given UiScope = new UiScope
     guardBoot {
-      for
-        appI18n  <- StorefrontTranslations.init(detectInitialLanguage)
-        themeCtl <- installPage(appI18n, StorefrontTheme.pageCss, StorefrontTheme.pageDocumentCss)
-        sfState  <- state(ports, appI18n, themeCtl, initialRoute)
-        _        <- onHashChange(hash => followHash(sfState, hash))
-        _        <- mount("#app-root", view(sfState, ports, appI18n, adminHref, showDemoNote = false))
-      yield ()
+      val appI18n  = StorefrontTranslations.init(detectInitialLanguage)
+      val themeCtl = installPage(appI18n, StorefrontTheme.pageCss, StorefrontTheme.pageDocumentCss)
+      state(ports, appI18n, themeCtl, initialRoute).map { sfState =>
+        onHashChange(hash => followHash(sfState, hash))
+        mount("#app-root", view(sfState, ports, appI18n, adminHref, showDemoNote = false))
+      }
     }
 end StorefrontBoot

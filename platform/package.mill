@@ -11,14 +11,14 @@ object `package` extends Module {
   /** Composable, error-accumulating environment-variable reader (`EnvReader`, ZIO `Config` parsers). */
   object config extends BackendJvmModule {
     def moduleDeps = Seq(build.modules.shared.jvm)
-    def mvnDeps = backendCoreDeps
+    def mvnDeps = backendJvmCoreDeps
     object test extends CoreTests
   }
 
   /** Magnum/HikariCP PostgreSQL pool (`Database`, `DbConfig`), schema migrations, `PostgresIdSequence`, `SqlColumns`, `SqlWhere`. */
   object db extends BackendJvmModule {
     def moduleDeps = Seq(build.modules.shared.jvm)
-    def mvnDeps = backendCoreDeps ++ dbDeps ++ jsonDeps
+    def mvnDeps = backendJvmCoreDeps ++ dbDeps ++ jsonDeps
     object test extends CoreTests {
       def mvnDeps = backendTestDeps ++ dbTestDeps
     }
@@ -27,20 +27,20 @@ object `package` extends Module {
   /** Filesystem (`LocalFileBlobStorage`) and Google Cloud Storage (`GcsBlobStorage`) blob storage adapters. */
   object blob extends BackendJvmModule {
     def moduleDeps = Seq(build.modules.shared.jvm)
-    def mvnDeps = backendCoreDeps ++ gcsDeps
+    def mvnDeps = backendJvmCoreDeps ++ gcsDeps
     object test extends CoreTests
   }
 
   /** E-mail transport (`MailClient`, `SmtpClient`, `FileDropMailClient`, `FilteredMailClient`). */
   object mail extends BackendJvmModule {
     def moduleDeps = Seq(build.modules.shared.jvm)
-    def mvnDeps = backendCoreDeps ++ smtpDeps
+    def mvnDeps = backendJvmCoreDeps ++ smtpDeps
     object test extends CoreTests
   }
 
   /** Manufacturing PDF engine primitives (PDFBox, Chromium HTML→PDF, Ghostscript CMYK/ICC). */
   object pdf extends BackendJvmModule {
-    def mvnDeps = backendCoreDeps ++ pdfDeps
+    def mvnDeps = backendJvmCoreDeps ++ pdfDeps
     object test extends CoreTests
   }
 }

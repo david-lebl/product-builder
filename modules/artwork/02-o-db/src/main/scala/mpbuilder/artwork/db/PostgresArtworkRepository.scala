@@ -1,11 +1,8 @@
 package mpbuilder.artwork
 package db
 
-import zio.prelude.Validation
-
 import core.*
 import com.augustnagro.magnum.*
-import zio.*
 import mpbuilder.platform.db.{Database, MigrationSet, SqlColumns}
 import mpbuilder.platform.db.Frags
 import mpbuilder.platform.db.Frags.++
@@ -200,10 +197,10 @@ private[artwork] final class PostgresArtworkRepository(db: Database) extends Art
                  approved_by, approved_at, source_kind, design_id, design_snapshot_id
           FROM artwork.submissions"""
 
-  private def load(where: Frag): UIO[List[ArtworkSubmission]] =
+  private def load(where: Frag): List[ArtworkSubmission] =
     db.run {
       val subs = (select ++ where).query[SubmissionRow].run()
-      val ids  = Chunk.fromIterable(subs.map(_.id.value))
+      val ids  = subs.map(_.id.value)
       val revs = sql"""SELECT artwork_id, revision_number, file_name, original_key, original_format, original_size,
                            original_sha256, preview_key, preview_format, preview_size, preview_sha256, resolution_dpi, trim_width_mm, trim_height_mm, bleed_mm,
                            color_space, page_count, fonts_embedded, has_unflattened_transparency,
@@ -249,10 +246,10 @@ private[artwork] final class PostgresArtworkRepository(db: Database) extends Art
       }
     }
 
-  override def findById(id: ArtworkId): UIO[Option[ArtworkSubmission]] =
-    load(sql" WHERE id = $id").map(_.headOption)
+  override def findById(id: ArtworkId): Option[ArtworkSubmission] =
+    load(sql" WHERE id = $id").headOption
 
-  override def findByOwner(owner: ArtworkOwner): UIO[List[ArtworkSubmission]] =
+  override def findByOwner(owner: ArtworkOwner): List[ArtworkSubmission] =
     val (kind, ref, line) = ownerColumns(owner)
     load(
       sql""" WHERE owner_kind = $kind AND owner_ref = $ref
@@ -260,7 +257,7 @@ private[artwork] final class PostgresArtworkRepository(db: Database) extends Art
              ORDER BY id"""
     )
 
-  override def save(s: ArtworkSubmission): UIO[Unit] =
+  override def save(s: ArtworkSubmission): Unit =
     val (kind, ref, line)           = ownerColumns(s.owner)
     val (status, note, by, at)      = statusColumns(s.status)
     val (srcKind, designId, snapId) = sourceColumns(s.source)
@@ -283,7 +280,7 @@ private[artwork] final class PostgresArtworkRepository(db: Database) extends Art
         val o  = r.file.original
         val p  = r.file.preview
         val sp = r.extractedSpecs
-        sql"""INSERT INTO artwork.revisions
+        val _  = sql"""INSERT INTO artwork.revisions
                      (artwork_id, revision_number, file_name, original_key, original_format, original_size,
                       original_sha256, preview_key, preview_format, preview_size, preview_sha256, resolution_dpi,
                       trim_width_mm, trim_height_mm, bleed_mm, color_space, page_count, fonts_embedded,
@@ -301,17 +298,18 @@ private[artwork] final class PostgresArtworkRepository(db: Database) extends Art
       s.revisions.toList.foreach { r =>
         r.preflight.toList.flatMap(_.checks).zipWithIndex.foreach { (c, i) =>
           val (outcome, detail) = outcomeColumns(c.outcome)
-          sql"""INSERT INTO artwork.preflight_checks (artwork_id, revision_number, position, kind, outcome, detail)
+          val _ = sql"""INSERT INTO artwork.preflight_checks (artwork_id, revision_number, position, kind, outcome, detail)
                      VALUES (${s.id}, ${r.revisionNumber}, $i, ${c.kind}, $outcome, $detail)""".update.run()
         }
       }
-      ()
     }
 
-  override def delete(id: ArtworkId): UIO[Unit] =
-    db.tx(sql"DELETE FROM artwork.submissions WHERE id = $id".update.run()).unit
+  override def delete(id: ArtworkId): Unit =
+    db.tx {
+      val _ = sql"DELETE FROM artwork.submissions WHERE id = $id".update.run()
+    }
 
-  def isEmpty: UIO[Boolean] =
+  def isEmpty: Boolean =
     db.run(sql"SELECT count(*) FROM artwork.submissions".query[Long].run().head == 0L)
 
 /** Staged uploads, relational. Rows are inserted once; state changes are single compare-and-set `UPDATE`s that
@@ -325,20 +323,20 @@ private[artwork] final class PostgresStagedUploadRepository(db: Database) extend
                  verified_format, verified_size, verified_sha256, created_at, expires_at
           FROM artwork.staged_uploads"""
 
-  override def insert(u: StagedUpload): UIO[Unit] =
+  override def insert(u: StagedUpload): Unit =
     val (ownerKind, ownerRef) = uploadOwnerColumns(u.owner)
     val (transfer, partSize)  = transferColumns(u.transfer)
     val st                    = stateColumns(u.state)
     db.tx {
-      sql"""INSERT INTO artwork.staged_uploads
+      val _ = sql"""INSERT INTO artwork.staged_uploads
               (id, owner_kind, owner_ref, purpose, file_name, declared_size, transfer, part_size, state, next_part,
                verified_format, verified_size, verified_sha256, created_at, expires_at)
             VALUES (${u.id}, $ownerKind, $ownerRef, ${u.purpose}, ${u.fileName}, ${u.declaredSize}, $transfer, $partSize,
                     ${st.state}, ${st.nextPart}, ${st.format}, ${st.size}, ${st.sha256}, ${u.createdAt}, ${u.expiresAt})""".update
         .run()
-    }.unit
+    }
 
-  override def transition(id: UploadId, from: StagedUploadState, to: StagedUploadState): UIO[Boolean] =
+  override def transition(id: UploadId, from: StagedUploadState, to: StagedUploadState): Boolean =
     val (f, t) = (stateColumns(from), stateColumns(to))
     db.tx(
       sql"""UPDATE artwork.staged_uploads
@@ -350,33 +348,34 @@ private[artwork] final class PostgresStagedUploadRepository(db: Database) extend
               AND verified_size IS NOT DISTINCT FROM ${f.size}
               AND verified_sha256 IS NOT DISTINCT FROM ${f.sha256}
             RETURNING id""".query[UploadId].run()
-    ).map(_.nonEmpty)
+    ).nonEmpty
 
-  override def find(id: UploadId): UIO[Option[StagedUpload]] =
-    db.run((select ++ sql" WHERE id = $id").query[StagedUploadRow].run()).map(_.headOption.map(_.toDomain))
+  override def find(id: UploadId): Option[StagedUpload] =
+    db.run((select ++ sql" WHERE id = $id").query[StagedUploadRow].run()).headOption.map(_.toDomain)
 
-  override def remove(id: UploadId): UIO[Boolean] =
-    db.tx(sql"DELETE FROM artwork.staged_uploads WHERE id = $id RETURNING id".query[UploadId].run()).map(_.nonEmpty)
+  override def remove(id: UploadId): Boolean =
+    db.tx(sql"DELETE FROM artwork.staged_uploads WHERE id = $id RETURNING id".query[UploadId].run()).nonEmpty
 
-  override def expired(now: Instant): UIO[List[StagedUpload]] =
+  override def expired(now: Instant): List[StagedUpload] =
     db.run((select ++ sql" WHERE expires_at <= $now ORDER BY expires_at").query[StagedUploadRow].run())
-      .map(_.toList.map(_.toDomain))
+      .toList
+      .map(_.toDomain)
 
-  override def countOpen(owner: UploadOwner, now: Instant): UIO[Int] =
+  override def countOpen(owner: UploadOwner, now: Instant): Int =
     val (kind, ref) = uploadOwnerColumns(owner)
     db.run(
       sql"""SELECT count(*) FROM artwork.staged_uploads
             WHERE owner_kind = $kind AND owner_ref = $ref AND expires_at > $now""".query[Long].run()
-    ).map(_.headOption.fold(0)(_.toInt))
+    ).headOption.fold(0)(_.toInt)
 
-  override def transferOwner(from: UploadOwner, to: UploadOwner): UIO[Int] =
+  override def transferOwner(from: UploadOwner, to: UploadOwner): Int =
     val (fromKind, fromRef) = uploadOwnerColumns(from)
     val (toKind, toRef)     = uploadOwnerColumns(to)
     db.tx(
       sql"""UPDATE artwork.staged_uploads SET owner_kind = $toKind, owner_ref = $toRef
             WHERE owner_kind = $fromKind AND owner_ref = $fromRef
             RETURNING id""".query[UploadId].run()
-    ).map(_.size)
+    ).size
 
 object ArtworkDb:
   val migrations: MigrationSet = MigrationSet("artwork", "V1__artwork.sql")
@@ -395,8 +394,9 @@ object ArtworkDb:
   ): ArtworkService =
     ArtworkServiceLive.make(repository(db), stagedUploads(db), eventBus, blobs, policy, directUploads)
 
-  private[artwork] def seedIfEmpty(db: Database, submissions: List[ArtworkSubmission]): UIO[Boolean] =
+  private[artwork] def seedIfEmpty(db: Database, submissions: List[ArtworkSubmission]): Boolean =
     val repo = new PostgresArtworkRepository(db)
-    repo.isEmpty.flatMap(empty =>
-      if empty then ZIO.foreachDiscard(submissions)(repo.save).as(true) else ZIO.succeed(false)
-    )
+    if repo.isEmpty then
+      submissions.foreach(repo.save)
+      true
+    else false

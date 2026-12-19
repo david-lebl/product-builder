@@ -24,11 +24,15 @@ object `package` extends Module {
     private def dir = moduleDir
     object jvm extends BackendJvmModule {
       def baseDir = dir
-      def mvnDeps = backendCoreDeps ++ backendTestDeps.take(1)
+      def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-jvm")
+      def moduleDeps = Seq(shared.jvm)
+      def mvnDeps = backendJvmCoreDeps ++ backendTestDeps
     }
     object js extends BackendJsModule {
       def baseDir = dir
-      def mvnDeps = backendCoreDeps ++ backendJsExtraDeps ++ backendTestDeps.take(1)
+      def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-js")
+      def moduleDeps = Seq(shared.js)
+      def mvnDeps = backendCoreDeps ++ backendJsExtraDeps ++ backendTestDeps
     }
   }
 
@@ -37,10 +41,12 @@ object `package` extends Module {
     private def dir = moduleDir
     object jvm extends BackendJvmModule {
       def baseDir = dir
+      def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-jvm")
       object test extends CoreTests
     }
     object js extends BackendJsModule {
       def baseDir = dir
+      def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-js")
     }
   }
 
@@ -79,7 +85,7 @@ object `package` extends Module {
         def baseDir = dir
         def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-jvm")
         def moduleDeps = Seq(customers.`01-c-core`.jvm)
-        def mvnDeps = backendCoreDeps ++ jsonDeps ++ httpDeps
+        def mvnDeps = backendJvmCoreDeps ++ jsonDeps ++ httpDeps
         object test extends CoreTests
       }
       object js extends BackendJsModule {
@@ -159,7 +165,7 @@ object `package` extends Module {
       def baseDir = dir
       def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-jvm")
       def moduleDeps = coreJvm
-      def mvnDeps = backendCoreDeps ++ jsonDeps ++ tapirCoreDeps
+      def mvnDeps = backendJvmCoreDeps ++ jsonDeps ++ tapirCoreDeps
       /** Round-trips the bootstrap documents through the jsoniter codecs. */
       object test extends CoreTests {
         def moduleDeps = super.moduleDeps ++ Seq(build.apps.runtime.seed.jvm, build.apps.runtime.`demo-data`.jvm)
@@ -193,7 +199,7 @@ object `package` extends Module {
       def baseDir = dir
       def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-jvm")
       def moduleDeps = Seq(json.jvm, identity.`01-c-core`.jvm)
-      def mvnDeps = backendCoreDeps ++ jsonDeps ++ tapirCoreDeps ++ tapirServerDeps ++ httpDeps
+      def mvnDeps = backendJvmCoreDeps ++ jsonDeps ++ tapirCoreDeps ++ tapirServerDeps ++ httpDeps
     }
     object js extends BackendJsModule {
       def baseDir = dir

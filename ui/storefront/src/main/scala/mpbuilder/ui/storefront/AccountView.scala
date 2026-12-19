@@ -1,7 +1,6 @@
 package mpbuilder.ui.storefront
 
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.artwork.*
@@ -239,22 +238,21 @@ object AccountView:
             ),
             button(
               cls := "mp-btn mp-btn-primary mp-btn-sm",
-              onClick.run({
+              onClick.run {
                 (editor.billing.toAddress, editor.deliveries.map(_.toAddress)) match
                   case (Some(bill), delivOpts) if delivOpts.forall(_.isDefined) =>
                     val delivs = delivOpts.flatten
                     val defIdx =
                       editor.defaultIndex.filter(i => i >= 0 && i < delivs.size).orElse(Option.when(delivs.nonEmpty)(0))
-                    for
-                      _ <- state.updateMyAddresses(bill, delivs, defIdx)
-                      _ <- editorRef.set(AddressEditorState())
-                    yield ()
+                    state.updateMyAddresses(bill, delivs, defIdx).map { _ =>
+                      editorRef.set(AddressEditorState())
+                    }(using state.ec)
                   case _ =>
-                    editorRef
-                      .updateAndGet(_.copy(error = Some(if isCs then "Vyplňte všechna pole adresy."
-                      else "Please fill in all address fields.")))
-                      .unit
-              }),
+                    editorRef.update(
+                      _.copy(error = Some(if isCs then "Vyplňte všechna pole adresy."
+                      else "Please fill in all address fields."))
+                    )
+              },
               child.text <-- state.i18n.t("account-save-addresses")
             )
           )
@@ -309,7 +307,7 @@ object AccountView:
             addressInputs(
               editor.billing,
               isCs,
-              next => editorRef.updateAndGet(_.copy(billing = next, error = None)).unit
+              next => editorRef.update(_.copy(billing = next, error = None))
             )
           ),
           // Multiple delivery addresses editor
@@ -321,14 +319,12 @@ object AccountView:
               button(
                 cls := "mp-btn mp-btn-secondary mp-btn-sm",
                 onClick.run(
-                  editorRef
-                    .updateAndGet(cur =>
-                      cur.copy(
-                        deliveries = cur.deliveries :+ AddrDraft.empty,
-                        defaultIndex = cur.defaultIndex.orElse(Some(0))
-                      )
+                  editorRef.update(cur =>
+                    cur.copy(
+                      deliveries = cur.deliveries :+ AddrDraft.empty,
+                      defaultIndex = cur.defaultIndex.orElse(Some(0))
                     )
-                    .unit
+                  )
                 ),
                 child.text <-- state.i18n.t("account-add-delivery")
               )
@@ -356,20 +352,20 @@ object AccountView:
                         else
                           button(
                             cls := "mp-btn mp-btn-ghost mp-btn-sm",
-                            onClick.run(editorRef.updateAndGet(_.copy(defaultIndex = Some(idx))).unit),
+                            onClick.run(editorRef.update(_.copy(defaultIndex = Some(idx)))),
                             child.text <-- state.i18n.t("account-set-default")
                           )
                       ),
                       button(
                         cls := "mp-btn mp-btn-danger mp-btn-sm",
-                        onClick.run(editorRef.updateAndGet { cur =>
+                        onClick.run(editorRef.update { cur =>
                           val remaining = cur.deliveries.patch(idx, Nil, 1)
                           val nextDef   = cur.defaultIndex match
                             case Some(d) if d == idx => Option.when(remaining.nonEmpty)(0)
                             case Some(d) if d > idx  => Some(d - 1)
                             case other               => other
                           cur.copy(deliveries = remaining, defaultIndex = nextDef)
-                        }.unit),
+                        }),
                         child.text <-- state.i18n.t("account-remove-address")
                       )
                     ),
@@ -377,9 +373,7 @@ object AccountView:
                       draft,
                       isCs,
                       next =>
-                        editorRef
-                          .updateAndGet(cur => cur.copy(deliveries = cur.deliveries.updated(idx, next), error = None))
-                          .unit
+                        editorRef.update(cur => cur.copy(deliveries = cur.deliveries.updated(idx, next), error = None))
                     )
                   )
                 }
@@ -388,7 +382,7 @@ object AccountView:
         )
     )
 
-  private def addressInputs(draft: AddrDraft, isCs: Boolean, onChange: AddrDraft => UIO[Unit]): Node =
+  private def addressInputs(draft: AddrDraft, isCs: Boolean, onChange: AddrDraft => Unit): Node =
     div(
       cls := "mp-field-row",
       div(

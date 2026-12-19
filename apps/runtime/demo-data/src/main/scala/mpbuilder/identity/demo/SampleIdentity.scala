@@ -2,7 +2,6 @@ package mpbuilder.identity.demo
 
 import mpbuilder.identity.*
 import mpbuilder.shared.*
-import zio.*
 
 /** Demo staff & customer logins (seeded into every demo runtime: browser showcase, `MemoryMain`, dev Postgres). */
 object SampleIdentity:
@@ -44,11 +43,9 @@ object SampleIdentity:
   )
 
   /** Registers the demo customer & staff password credentials (idempotent). Returns how many were new. */
-  def registerDemoCredentials(identity: IdentityService): UIO[Int] =
+  def registerDemoCredentials(identity: IdentityService): Int =
     val customers = demoCustomerLogins.map { case (cid, name, email) =>
       RegisterPasswordCmd(Principal.Customer(cid, NonEmptyString.unsafe(name), email), email, demoCustomerPassword)
     }
     val staff = demoStaff.map(emp => RegisterPasswordCmd(emp, emp.email, demoEmployeePassword))
-    ZIO.foldLeft(customers ++ staff)(0)((n, cmd) =>
-      identity.registerPasswordCredential(cmd).either.map(r => if r.isRight then n + 1 else n)
-    )
+    (customers ++ staff).count(cmd => identity.registerPasswordCredential(cmd).isRight)

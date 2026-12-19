@@ -1,9 +1,6 @@
 package mpbuilder.identity
 
-import zio.prelude.Validation
-
 import mpbuilder.shared.*
-import zio.*
 import java.time.Instant
 
 // ── Context-local Opaque Types ───────────────────────────────────────────────
@@ -169,26 +166,26 @@ final case class UserLoggedOut(
 
 trait IdentityService:
   /** Starts an anonymous session for a new storefront visitor (fresh [[GuestId]], guest TTL). */
-  def startGuestSession: UIO[AuthSession]
-  def registerPasswordCredential(cmd: RegisterPasswordCmd): IO[IdentityError, Unit]
-  def loginWithPassword(email: EmailAddress, rawPassword: NonEmptyString): IO[IdentityError, AuthSession]
+  def startGuestSession: AuthSession
+  def registerPasswordCredential(cmd: RegisterPasswordCmd): Either[IdentityError, Unit]
+  def loginWithPassword(email: EmailAddress, rawPassword: NonEmptyString): Either[IdentityError, AuthSession]
   def requestCustomerOtp(
       identifier: LoginIdentifier,
       language: Language = Language.En
-  ): IO[IdentityError, OtpChallengeView]
-  def verifyOtp(challengeId: OtpChallengeId, code: OtpCode): IO[IdentityError, AuthSession]
-  def validateSession(token: SessionToken): IO[IdentityError, AuthSession]
-  def logout(token: SessionToken): UIO[Unit]
+  ): Either[IdentityError, OtpChallengeView]
+  def verifyOtp(challengeId: OtpChallengeId, code: OtpCode): Either[IdentityError, AuthSession]
+  def validateSession(token: SessionToken): Either[IdentityError, AuthSession]
+  def logout(token: SessionToken): Unit
 
   /** Deletes expired and revoked sessions (every guest visit leaves one); returns how many. Run periodically. */
-  def purgeEndedSessions: UIO[Int]
+  def purgeEndedSessions: Int
 
   // ── Staff directory management ─────────────────────────────────────────────
-  def listStaffMembers: UIO[List[StaffMemberView]]
-  def createStaffMember(cmd: CreateStaffCmd): IO[IdentityError, StaffMemberView]
+  def listStaffMembers: List[StaffMemberView]
+  def createStaffMember(cmd: CreateStaffCmd): Either[IdentityError, StaffMemberView]
   def updateStaffRoles(
       employeeId: EmployeeId,
       roles: Set[EmployeeRole]
-  ): IO[IdentityError, StaffMemberView]
-  def setStaffActive(employeeId: EmployeeId, isActive: Boolean): IO[IdentityError, StaffMemberView]
-  def resetPassword(email: EmailAddress, newRawPassword: NonEmptyString): IO[IdentityError, Unit]
+  ): Either[IdentityError, StaffMemberView]
+  def setStaffActive(employeeId: EmployeeId, isActive: Boolean): Either[IdentityError, StaffMemberView]
+  def resetPassword(email: EmailAddress, newRawPassword: NonEmptyString): Either[IdentityError, Unit]

@@ -1,17 +1,15 @@
 package mpbuilder.ui.calculator.i18n
 
-import zio.*
-import mpbuilder.ui.kit.i18n.Locale
 import mpbuilder.shared.Language
 import mpbuilder.ui.configurator.i18n.ConfiguratorTranslations
-import mpbuilder.ui.kit.i18n.AppI18n
+import mpbuilder.ui.kit.i18n.{AppI18n, Locale}
 import mpbuilder.ui.shared.i18n.Languages
 
 /** EN & CS Fluent keys of the embeddable price calculator (`ui/calculator`). */
 object CalculatorTranslations:
 
   /** The calculator widget's runtime: shared + configurator + calculator bundles. */
-  def init(initial: Language): UIO[AppI18n[Language]] =
+  def init(initial: Language): AppI18n[Language] =
     Languages.init(initial, ConfiguratorTranslations.bundles, bundles)
 
   lazy val bundles: Map[Locale, String] = Map(Languages.enLocale -> enFtl, Languages.csLocale -> csFtl)

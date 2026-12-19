@@ -58,7 +58,7 @@ object StorefrontApiCodecs:
   given JsonValueCodec[CheckDesignAssetsResponse]  = derived
   given JsonValueCodec[RegisterDesignAssetRequest] = derived
 
-  // Collection bodies (zio-schema derives these from the element Schemas; jsoniter needs one codec each).
+  // Collection bodies (Tapir derives these from the element Schemas; jsoniter needs one codec each).
   given artworkSubmissionViewList: JsonValueCodec[List[ArtworkSubmissionView]] = derived
   given designSummaryList: JsonValueCodec[List[DesignSummary]]                 = derived
   given finishList: JsonValueCodec[List[Finish]]                               = derived

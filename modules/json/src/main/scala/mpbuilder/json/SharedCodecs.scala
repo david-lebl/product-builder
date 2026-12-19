@@ -1,7 +1,5 @@
 package mpbuilder.json
 
-import zio.prelude.Validation
-
 import com.github.plokhotnyuk.jsoniter_scala.core.*
 import mpbuilder.json.JsonSupport.{*, given}
 import mpbuilder.shared.*

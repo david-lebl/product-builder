@@ -1,7 +1,5 @@
 package mpbuilder.design
 
-import zio.prelude.Validation
-
 import mpbuilder.shared.*
 
 /** The Visual Editor design document: a serializable, print-oriented scene graph.

@@ -2,7 +2,6 @@ package mpbuilder.ui.storefront
 
 import com.raquo.laminar.api.L
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.catalog.*
@@ -34,7 +33,7 @@ object ProductDetailView:
       state: StorefrontState,
       categoryId: CategoryId,
       selectedPreset: VarRef[Option[PresetId]],
-      onDesignInStudio: Option[(ProductCategory, PresetId) => UIO[Unit]] = None,
+      onDesignInStudio: Option[(ProductCategory, PresetId) => Unit] = None,
       designStudioHref: Option[String] = None
   ): Node =
     // Quotes and matrices are deliberately NOT part of the page signal: they arrive preset by preset, and each
@@ -125,7 +124,7 @@ object ProductDetailView:
       speeds: Map[PresetId, ManufacturingSpeed],
       currency: Currency,
       lang: Language,
-      onDesignInStudio: Option[(ProductCategory, PresetId) => UIO[Unit]],
+      onDesignInStudio: Option[(ProductCategory, PresetId) => Unit],
       designStudioHref: Option[String]
   ):
     def t(key: String): Signal[String] = state.i18n.t(key)
@@ -422,14 +421,14 @@ object ProductDetailView:
   private val MaxPresetQuantity = 1000000
 
   private def renderQuantityPicker(c: Ctx, preset: CategoryPreset): Node =
-    val current                   = c.qtyOf(preset)
-    def setQty(q: Int): UIO[Unit] =
-      if q == current then ZIO.unit else c.state.setPresetQuantity(c.cat.id, preset.id, Quantity.unsafe(q))
+    val current              = c.qtyOf(preset)
+    def setQty(q: Int): Unit =
+      if q != current then c.state.setPresetQuantity(c.cat.id, preset.id, Quantity.unsafe(q))
     // Commit on change (blur / Enter) only: re-pricing re-renders the box, which would fight the caret while typing.
-    def applyRaw(raw: String): UIO[Unit] =
+    def applyRaw(raw: String): Unit =
       raw.trim.toIntOption match
         case Some(n) if n >= 1 && n <= MaxPresetQuantity => setQty(n)
-        case _                                           => ZIO.unit
+        case _                                           => ()
     val choices = quantityChoices(preset.defaultSpecs.quantity.value)
 
     div(

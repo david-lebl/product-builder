@@ -1,7 +1,6 @@
 package mpbuilder.ui.storefront
 
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.ordering.*
@@ -19,7 +18,7 @@ object CartLineArtwork:
   def missing(line: CartLine): List[ComponentKey] =
     line.product.components.toList.filter(c => c.isPrinted && !line.artworkIds.contains(c.key)).map(_.key)
 
-  def render(state: StorefrontState, line: CartLine, onAddArtwork: Option[UIO[Unit]]): Node =
+  def render(state: StorefrontState, line: CartLine, onAddArtwork: Option[() => Any]): Node =
     val attached =
       if line.artworkIds.nonEmpty then
         reactiveBadge(
@@ -34,7 +33,7 @@ object CartLineArtwork:
           case Some(open) =>
             button(
               cls := "mp-btn mp-btn-secondary mp-btn-sm mp-cart-add-artwork",
-              onClick.run(open),
+              onClick.run(open()),
               Icons(Icons.Icon.Upload, 14),
               span(child.text <-- state.i18n.t("cart-add-artwork"))
             )

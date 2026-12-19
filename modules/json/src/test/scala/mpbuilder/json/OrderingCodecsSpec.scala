@@ -1,14 +1,13 @@
 package mpbuilder.json
 
-import zio.*
-import mpbuilder.testkit.ZSpec
+import mpbuilder.testkit.OxSpec
 import mpbuilder.json.JsonSupport.*
 import mpbuilder.json.OrderingCodecs.given
 import mpbuilder.json.SharedCodecs.given
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
 
-object OrderingCodecsSpec extends ZSpec:
+class OrderingCodecsSpec extends OxSpec:
 
   private val line = OrderLine(
     lineId = OrderLineId.unsafe("line-1"),

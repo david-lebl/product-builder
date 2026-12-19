@@ -4,9 +4,10 @@ package mail
 import jakarta.mail.{Address, AuthenticationFailedException, Message, MessagingException, Session}
 import jakarta.mail.internet.{InternetAddress, MimeBodyPart, MimeMessage, MimeMultipart}
 import org.eclipse.angus.mail.smtp.{SMTPAddressFailedException, SMTPSendFailedException}
-import zio.*
 
 import java.util.Properties
+import scala.concurrent.duration.*
+import scala.util.control.NonFatal
 
 /** How the connection to the SMTP server is secured. */
 enum SmtpSecurity:
@@ -32,7 +33,7 @@ final case class SmtpConfig(
     username: Option[String] = None,
     password: Option[String] = None,
     /** Connect / read / write timeout. */
-    timeout: Duration = 20.seconds
+    timeout: FiniteDuration = 20.seconds
 ):
   override def toString: String =
     s"SmtpConfig($host:$port, $security, user=${username.getOrElse("-")}, password=${password.fold("-")(_ => "***")})"
@@ -45,7 +46,7 @@ final class SmtpClient(config: SmtpConfig) extends MailClient:
 
   private val session: Session =
     val p                                     = new Properties()
-    def set(key: String, value: String): Unit = { p.setProperty(key, value); () }
+    def set(key: String, value: String): Unit = { val _ = p.setProperty(key, value) }
     val ms                                    = config.timeout.toMillis.toString
     val scheme                                = if config.security == SmtpSecurity.Tls then "smtps" else "smtp"
     set("mail.transport.protocol", scheme)
@@ -61,8 +62,9 @@ final class SmtpClient(config: SmtpConfig) extends MailClient:
     if config.security != SmtpSecurity.Plain then set(s"mail.$scheme.ssl.checkserveridentity", "true")
     Session.getInstance(p)
 
-  override def send(message: MailMessage): IO[MailError, Unit] =
-    ZIO.attemptBlocking(deliver(message)).mapError(SmtpClient.classify)
+  override def send(message: MailMessage): Either[MailError, Unit] =
+    try Right(deliver(message))
+    catch case NonFatal(ex) => Left(SmtpClient.classify(ex))
 
   private def deliver(m: MailMessage): Unit =
     val msg = new MimeMessage(session)

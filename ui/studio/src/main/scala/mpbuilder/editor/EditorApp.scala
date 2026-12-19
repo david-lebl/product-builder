@@ -1,7 +1,6 @@
 package mpbuilder.editor
 
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.editor.views.{EditorView, HomeView}

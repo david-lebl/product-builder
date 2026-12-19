@@ -1,7 +1,6 @@
 package mpbuilder.app
 package dev
 
-import zio.*
 import mpbuilder.artwork.dev.ArtworkDevSeeder
 import mpbuilder.customers.dev.CustomerDevSeeder
 import mpbuilder.identity.IdentityService
@@ -16,15 +15,15 @@ import mpbuilder.shared.*
 object DemoSeeder:
 
   /** Seeds an empty database; the demo artworks' files go into `blobs`. */
-  def seedIfEmpty(db: Database, identity: IdentityService, blobs: BlobStorage): IO[BlobError, Unit] =
-    for
-      (catalog, pricing) <- PostgresRuntime.seedCatalogAndPricingIfEmpty(db)
-      customers          <- CustomerDevSeeder.seedIfEmpty(db)
-      ordering           <- OrderingDevSeeder.seedIfEmpty(db)
-      artwork            <- ArtworkDevSeeder.seedIfEmpty(db, blobs)
-      logins             <- SampleIdentity.registerDemoCredentials(identity)
-      _                  <- ZIO.logInfo(
+  def seedIfEmpty(db: Database, identity: IdentityService, blobs: BlobStorage): Either[BlobError, Unit] =
+    either {
+      val (catalog, pricing) = PostgresRuntime.seedCatalogAndPricingIfEmpty(db)
+      val customers          = CustomerDevSeeder.seedIfEmpty(db)
+      val ordering           = OrderingDevSeeder.seedIfEmpty(db)
+      val artwork            = ArtworkDevSeeder.seedIfEmpty(db, blobs).ok
+      val logins             = SampleIdentity.registerDemoCredentials(identity)
+      PlatformLog.info(
         s"Dev DB seeder: catalog=$catalog pricing=$pricing customers=$customers ordering=$ordering " +
           s"artwork=$artwork newCredentials=$logins"
       )
-    yield ()
+    }

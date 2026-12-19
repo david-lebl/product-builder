@@ -1,7 +1,6 @@
 package mpbuilder.pricing
 
 import mpbuilder.shared.*
-import zio.*
 import java.time.Instant
 
 // ── Domain Events ────────────────────────────────────────────────────────────
@@ -37,26 +36,26 @@ final case class EvaluatePromoCmd(
 )
 
 trait PricingService:
-  def quote(cmd: PriceQuoteCmd): IO[PricingError, PriceQuote]
+  def quote(cmd: PriceQuoteCmd): Either[PricingError, PriceQuote]
   def analyzeMargin(
       cmd: PriceQuoteCmd,
       lowMarginThreshold: Percentage = Percentage.unsafe(BigDecimal(15))
-  ): IO[PricingError, MarginAnalysis]
-  def evaluatePromoCode(cmd: EvaluatePromoCmd): IO[PricingError, PromoEvaluation]
-  def redeemPromoCode(codeId: DiscountCodeId): IO[PricingError, Unit]
+  ): Either[PricingError, MarginAnalysis]
+  def evaluatePromoCode(cmd: EvaluatePromoCmd): Either[PricingError, PromoEvaluation]
+  def redeemPromoCode(codeId: DiscountCodeId): Either[PricingError, Unit]
   def speedMultipliers(
       currency: Currency
-  ): IO[PricingError.PricelistNotFound, List[SpeedMultiplierSummary]]
+  ): Either[PricingError.PricelistNotFound, List[SpeedMultiplierSummary]]
 
   // ── Pricing Administration ─────────────────────────────────────────────────
-  def listPricelists: UIO[List[Pricelist]]
-  def savePricelist(pricelist: Pricelist): IO[PricingError, Pricelist]
-  def listAgreements: UIO[List[CustomerPriceAgreement]]
-  def saveAgreement(agreement: CustomerPriceAgreement): IO[PricingError, CustomerPriceAgreement]
-  def deleteAgreement(target: AgreementTarget, currency: Currency): UIO[Unit]
-  def listPromoCodes: UIO[List[PromoCode]]
-  def savePromoCode(promo: PromoCode): IO[PricingError, PromoCode]
-  def setPromoCodeActive(id: DiscountCodeId, active: Boolean): IO[PricingError, PromoCode]
-  def deletePromoCode(id: DiscountCodeId): UIO[Unit]
-  def listCostSheets: UIO[List[ProductionCostSheet]]
-  def saveCostSheet(sheet: ProductionCostSheet): IO[PricingError, ProductionCostSheet]
+  def listPricelists: List[Pricelist]
+  def savePricelist(pricelist: Pricelist): Either[PricingError, Pricelist]
+  def listAgreements: List[CustomerPriceAgreement]
+  def saveAgreement(agreement: CustomerPriceAgreement): Either[PricingError, CustomerPriceAgreement]
+  def deleteAgreement(target: AgreementTarget, currency: Currency): Unit
+  def listPromoCodes: List[PromoCode]
+  def savePromoCode(promo: PromoCode): Either[PricingError, PromoCode]
+  def setPromoCodeActive(id: DiscountCodeId, active: Boolean): Either[PricingError, PromoCode]
+  def deletePromoCode(id: DiscountCodeId): Unit
+  def listCostSheets: List[ProductionCostSheet]
+  def saveCostSheet(sheet: ProductionCostSheet): Either[PricingError, ProductionCostSheet]

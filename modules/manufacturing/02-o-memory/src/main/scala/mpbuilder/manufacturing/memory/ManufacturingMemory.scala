@@ -1,7 +1,6 @@
 package mpbuilder.manufacturing
 package memory
 
-import zio.*
 import mpbuilder.manufacturing.core.{
   ManufacturingServiceLive,
   ProductionJob,
@@ -10,65 +9,64 @@ import mpbuilder.manufacturing.core.{
 }
 import mpbuilder.shared.*
 
+import java.util.concurrent.atomic.AtomicReference
+
 /** In-memory manufacturing repositories (every runtime uses them until manufacturing gets its own `02-o-db`). */
 final class InMemoryProductionJobRepository(
-    ref: Ref[Map[JobId, ProductionJob]]
+    ref: AtomicReference[Map[JobId, ProductionJob]]
 ) extends ProductionJobRepository:
 
-  override def findById(id: JobId): UIO[Option[ProductionJob]] =
-    ref.get.map(_.get(id))
+  override def findById(id: JobId): Option[ProductionJob] =
+    ref.get().get(id)
 
-  override def listActive: UIO[List[ProductionJob]] =
-    ref.get.map(_.values.filterNot(_.isAllWorkflowsCompleted).toList)
+  override def listActive: List[ProductionJob] =
+    ref.get().values.filterNot(_.isAllWorkflowsCompleted).toList
 
-  override def save(job: ProductionJob): UIO[Unit] =
+  override def save(job: ProductionJob): Unit =
     ref.update(_ + (job.id -> job))
 
 final class InMemoryShopResourceRepository(
-    employeesRef: Ref[Map[EmployeeId, Employee]],
-    machinesRef: Ref[Map[MachineId, Machine]],
-    policiesRef: Ref[Map[(CategoryId, ManufacturingSpeed), SpeedAvailabilityPolicy]]
+    employeesRef: AtomicReference[Map[EmployeeId, Employee]],
+    machinesRef: AtomicReference[Map[MachineId, Machine]],
+    policiesRef: AtomicReference[Map[(CategoryId, ManufacturingSpeed), SpeedAvailabilityPolicy]]
 ) extends ShopResourceRepository:
 
-  override def findEmployee(id: EmployeeId): UIO[Option[Employee]] =
-    employeesRef.get.map(_.get(id))
+  override def findEmployee(id: EmployeeId): Option[Employee] =
+    employeesRef.get().get(id)
 
-  override def findMachine(id: MachineId): UIO[Option[Machine]] =
-    machinesRef.get.map(_.get(id))
+  override def findMachine(id: MachineId): Option[Machine] =
+    machinesRef.get().get(id)
 
-  override def listMachines: UIO[List[Machine]] =
-    machinesRef.get.map(_.values.toList)
+  override def listMachines: List[Machine] =
+    machinesRef.get().values.toList
 
   override def findSpeedPolicy(
       categoryId: CategoryId,
       speed: ManufacturingSpeed
-  ): UIO[Option[SpeedAvailabilityPolicy]] =
-    policiesRef.get.map(_.get((categoryId, speed)))
+  ): Option[SpeedAvailabilityPolicy] =
+    policiesRef.get().get((categoryId, speed))
 
 /** In-memory manufacturing adapter: repositories and the `ManufacturingService` over them. */
 object ManufacturingMemory:
 
-  def jobRepository: UIO[InMemoryProductionJobRepository] =
-    Ref.make(Map.empty[JobId, ProductionJob]).map(new InMemoryProductionJobRepository(_))
+  def jobRepository: InMemoryProductionJobRepository =
+    new InMemoryProductionJobRepository(new AtomicReference(Map.empty[JobId, ProductionJob]))
 
   def resourceRepository(
       employees: List[Employee] = Nil,
       machines: List[Machine] = Nil,
       policies: List[SpeedAvailabilityPolicy] = Nil
-  ): UIO[InMemoryShopResourceRepository] =
-    for
-      eRef <- Ref.make(employees.map(e => e.id -> e).toMap)
-      mRef <- Ref.make(machines.map(m => m.id -> m).toMap)
-      pRef <- Ref.make(policies.map(p => (p.categoryId, p.speed) -> p).toMap)
-    yield new InMemoryShopResourceRepository(eRef, mRef, pRef)
+  ): InMemoryShopResourceRepository =
+    new InMemoryShopResourceRepository(
+      new AtomicReference(employees.map(e => e.id -> e).toMap),
+      new AtomicReference(machines.map(m => m.id -> m).toMap),
+      new AtomicReference(policies.map(p => (p.categoryId, p.speed) -> p).toMap)
+    )
 
   def service(
       eventBus: EventBus,
       employees: List[Employee] = Nil,
       machines: List[Machine] = Nil,
       policies: List[SpeedAvailabilityPolicy] = Nil
-  ): UIO[ManufacturingService] =
-    for
-      jobs      <- jobRepository
-      resources <- resourceRepository(employees, machines, policies)
-    yield ManufacturingServiceLive.make(jobs, resources, eventBus)
+  ): ManufacturingService =
+    ManufacturingServiceLive.make(jobRepository, resourceRepository(employees, machines, policies), eventBus)

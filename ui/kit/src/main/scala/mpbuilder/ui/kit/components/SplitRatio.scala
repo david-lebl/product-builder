@@ -1,7 +1,6 @@
 package mpbuilder.ui.kit.components
 
 import com.raquo.laminar.api.L.Signal
-import zio.*
 import mpbuilder.ui.kit.reactive.*
 
 /** The master/detail split ratio of each [[DataTable]], keyed by its `tableId`: the width of the master (table) pane
@@ -31,18 +30,19 @@ object SplitRatio:
   def current(key: String): Signal[Int] = ref.mapDistinct(_.getOrElse(key, DefaultPct))
 
   /** Sets the ratio of table `key` (clamped) and hands it to the persistence hook. */
-  def set(key: String, pct: Int): UIO[Unit] =
+  def set(key: String, pct: Int): Unit =
     val v = clamp(pct)
-    ref.updateAndGet(_.updated(key, v)) *> ZIO.succeed(persist(key, v))
+    ref.update(_.updated(key, v))
+    persist(key, v)
 
-  def adjust(key: String, deltaPct: Int): UIO[Unit] =
-    ref.get.flatMap(m => set(key, m.getOrElse(key, DefaultPct) + deltaPct))
+  def adjust(key: String, deltaPct: Int): Unit =
+    set(key, ref.get.getOrElse(key, DefaultPct) + deltaPct)
 
-  def reset(key: String): UIO[Unit] = set(key, DefaultPct)
+  def reset(key: String): Unit = set(key, DefaultPct)
 
   /** Boot-time restore of saved ratios; does not re-persist them. */
-  def restore(saved: Map[String, Int]): UIO[Unit] =
-    ref.updateAndGet(_ ++ saved.view.mapValues(clamp)).unit
+  def restore(saved: Map[String, Int]): Unit =
+    ref.update(_ ++ saved.view.mapValues(clamp))
 
   /** Installs the persistence hook called with every ratio [[set]] afterwards. */
   def persistWith(hook: (String, Int) => Unit): Unit = persist = hook

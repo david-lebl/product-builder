@@ -3,43 +3,37 @@ package mpbuilder.sample
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.StorefrontTranslators
-import zio.*
-import mpbuilder.testkit.ZSpec
+import mpbuilder.testkit.OxSpec
 import ShowcaseTestEnv.*
 
 /** A frozen cart-line product must translate back into a configuration that reproduces it exactly, otherwise
   * "Edit" / "Copy as alternative" in the cart would silently change what the customer ordered.
   */
-object CartLineConfigurationRoundTripSpec extends ZSpec:
+class CartLineConfigurationRoundTripSpec extends OxSpec:
 
   "CartLineConfigurationRoundTripSpec" - {
-    "every sample preset survives snapshot → configuration → snapshot unchanged" in {
-      for
-        catalog <- ZIO.serviceWithZIO[CatalogService](_.getCatalog)
-        pairs   <- Effects.traverse(catalog.categories.values.toList.sortBy(_.id.value)) { cat =>
-          Effects.traverse(cat.presets) { preset =>
-            val cmd = StorefrontTranslators.presetToConfigureCmd(ConfigurationId.unsafe("cfg-a"), cat.id, preset)
-            for
-              first <- ZIO.serviceWithZIO[CatalogService](_.configure(cmd))
-              snapshot = StorefrontTranslators.toProductSnapshot(first.product)
-              back     = StorefrontTranslators.toConfigureCmd(
-                ConfigurationId.unsafe("cfg-b"),
-                snapshot,
-                first.product.specs.quantity,
-                first.product.specs.versionCount
-              )
-              second <- ZIO.serviceWithZIO[CatalogService](_.configure(back))
-            yield (preset.id, snapshot, StorefrontTranslators.toProductSnapshot(second.product))
-          }
+    "every sample preset survives snapshot → configuration → snapshot unchanged" in withCatalog { catalogSvc =>
+      val catalog = catalogSvc.getCatalog
+      val flat    = catalog.categories.values.toList.sortBy(_.id.value).flatMap { cat =>
+        cat.presets.map { preset =>
+          val cmd      = StorefrontTranslators.presetToConfigureCmd(ConfigurationId.unsafe("cfg-a"), cat.id, preset)
+          val first    = catalogSvc.configure(cmd).orDieAny
+          val snapshot = StorefrontTranslators.toProductSnapshot(first.product)
+          val back     = StorefrontTranslators.toConfigureCmd(
+            ConfigurationId.unsafe("cfg-b"),
+            snapshot,
+            first.product.specs.quantity,
+            first.product.specs.versionCount
+          )
+          val second = catalogSvc.configure(back).orDieAny
+          (preset.id, snapshot, StorefrontTranslators.toProductSnapshot(second.product))
         }
-        flat = pairs.flatten
-      yield
-        assert(flat.size >= 20)
-        flat.foreach { case (presetId, original, reopened) =>
-          assert(original == reopened, s"preset ${presetId.value} changed when re-opened")
-        }
-        succeed
-    }.provideCatalog
+      }
+      assert(flat.size >= 20)
+      flat.foreach { case (presetId, original, reopened) =>
+        assert(original == reopened, s"preset ${presetId.value} changed when re-opened")
+      }
+    }
 
     "ink keeps CMYK and spot colours apart even though both notate as 4" in {
       val pms4     = InkConfiguration(SideInk.pms(4), SideInk.blank)

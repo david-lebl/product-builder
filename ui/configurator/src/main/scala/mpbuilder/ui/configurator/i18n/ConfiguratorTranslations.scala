@@ -1,6 +1,5 @@
 package mpbuilder.ui.configurator.i18n
 
-import zio.*
 import mpbuilder.ui.kit.i18n.Locale
 import mpbuilder.ui.shared.i18n.Languages
 

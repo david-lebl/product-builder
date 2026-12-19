@@ -1,7 +1,6 @@
 package mpbuilder.e2e
 
-import zio.*
-import mpbuilder.testkit.ZSpec
+import mpbuilder.testkit.OxSpec
 import mpbuilder.ui.kit.i18n.Locale
 
 import mpbuilder.admin.i18n.AdminTranslations
@@ -12,7 +11,7 @@ import mpbuilder.ui.shared.i18n.{Languages, SharedTranslations}
 import mpbuilder.ui.storefront.i18n.StorefrontTranslations
 
 /** Every UI library's Fluent bundle is complete in EN & CS, and every key has exactly one owner. */
-object TranslationBundlesSpec extends ZSpec:
+class TranslationBundlesSpec extends OxSpec:
 
   private val bundles: Seq[(String, Map[Locale, String])] = Seq(
     "shared"       -> SharedTranslations.bundles,

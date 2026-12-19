@@ -1,10 +1,8 @@
 package mpbuilder.design
 
-import zio.prelude.Validation
-
-import zio.*
 import mpbuilder.shared.*
 import java.time.Instant
+import scala.collection.immutable.ArraySeq
 
 // ── Private Blob Storage Namespaces ─────────────────────────────────────────
 
@@ -390,7 +388,7 @@ final case class RenderProductionPdfRequest(
 final case class RenderedPdfFile(
     role: ProductionFileRole,
     fileName: NonEmptyString,
-    bytes: Chunk[Byte]
+    bytes: ArraySeq[Byte]
 )
 
 /** Outbound port for generating manufacturing PDFs from a frozen [[DesignSnapshot]] and [[ProductionProfile]].
@@ -400,7 +398,7 @@ final case class RenderedPdfFile(
   * Ghostscript (CMYK/ICC), and Apache PDFBox (boxes, OCG layers, `/Separation` spot cut contours, white choke).
   */
 trait PdfRenderer:
-  def render(req: RenderProductionPdfRequest): IO[String, List[RenderedPdfFile]]
+  def render(req: RenderProductionPdfRequest): Either[String, List[RenderedPdfFile]]
 
 /** Minimal cross-platform PDF 1.4 stub renderer for Part 1 flow verification and tests. */
 object StubPdfRenderer extends PdfRenderer:
@@ -417,7 +415,7 @@ object StubPdfRenderer extends PdfRenderer:
       trimWidthMm: Double,
       trimHeightMm: Double,
       bleedMm: Double
-  ): Chunk[Byte] =
+  ): ArraySeq[Byte] =
     val wPt    = math.max(72.0, Units.mmToPt(trimWidthMm + 2 * bleedMm))
     val hPt    = math.max(72.0, Units.mmToPt(trimHeightMm + 2 * bleedMm))
     val stream =
@@ -452,9 +450,9 @@ object StubPdfRenderer extends PdfRenderer:
     buf.append("0000000000 65535 f \n")
     offsets.foreach(off => buf.append(f"$off%010d 00000 n \n"))
     buf.append(s"trailer\n<< /Size ${offsets.size + 1} /Root 1 0 R >>\nstartxref\n$xrefStart\n%%EOF\n")
-    Chunk.fromIterable(buf.toString.getBytes("ISO-8859-1"))
+    ArraySeq.unsafeWrapArray(buf.toString.getBytes("ISO-8859-1"))
 
-  override def render(req: RenderProductionPdfRequest): IO[String, List[RenderedPdfFile]] =
+  override def render(req: RenderProductionPdfRequest): Either[String, List[RenderedPdfFile]] =
     val doc     = req.snapshot.document
     val fmt     = doc.format
     val base    = s"${req.snapshot.orderId.value}-${sanitizeSlug(req.snapshot.name)}-${req.profile.id.value}"
@@ -480,7 +478,7 @@ object StubPdfRenderer extends PdfRenderer:
       case OutputPackaging.PrintOnly           => List(ProductionFileRole.Print)
       case OutputPackaging.CutOnly             => List(ProductionFileRole.Cut)
 
-    ZIO.succeed {
+    Right {
       roles.map { role =>
         val suffix = if roles.size == 1 then "" else s"-${role.fileSlug}"
         val name   = NonEmptyString.unsafe(s"$base$suffix.pdf")

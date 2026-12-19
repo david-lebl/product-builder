@@ -1,6 +1,5 @@
 package mpbuilder.admin.i18n
 
-import zio.*
 import mpbuilder.ui.kit.i18n.Locale
 import mpbuilder.shared.Language
 import mpbuilder.ui.kit.i18n.AppI18n
@@ -11,7 +10,7 @@ import mpbuilder.ui.shared.i18n.Languages
   */
 object AdminTranslations:
 
-  def init(initial: Language): UIO[AppI18n[Language]] =
+  def init(initial: Language): AppI18n[Language] =
     Languages.init(initial, bundles)
 
   lazy val bundles: Map[Locale, String] = Map(Languages.enLocale -> adminEnFtl, Languages.csLocale -> adminCsFtl)

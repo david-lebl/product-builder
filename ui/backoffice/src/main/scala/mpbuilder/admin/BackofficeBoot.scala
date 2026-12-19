@@ -1,16 +1,16 @@
 package mpbuilder.admin
 
-import zio.*
-import mpbuilder.ui.kit.reactive.*
-
 import mpbuilder.admin.i18n.AdminTranslations
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
 import mpbuilder.admin.theme.AdminTheme
 import mpbuilder.shared.Language
 import mpbuilder.ui.browser.BrowserGlue.*
 import mpbuilder.ui.kit.i18n.AppI18n
+import mpbuilder.ui.kit.reactive.UiScope
 import mpbuilder.ui.kit.theme.ThemeController
 import org.scalajs.dom
+
+import scala.concurrent.{ExecutionContext, Future}
 
 /** Boots the staff backoffice in the browser: hash routing, language / staff-session persistence and file downloads.
   * [[run]] is the whole production page (`/admin/`, routes `#/orders`, …); the unified static demo composes
@@ -27,11 +27,11 @@ object BackofficeBoot:
       themeCtl: ThemeController,
       initialRoute: AdminRoute,
       hashPrefix: String,
-      onDataMutated: () => UIO[Unit] = () => ZIO.unit,
+      onDataMutated: () => Any = () => (),
       loadRouteData: Boolean = true
-  ): URIO[Scope, BackofficeState] =
+  )(using UiScope, ExecutionContext): Future[BackofficeState] =
     BackofficeState.init(
-      client = ports.facade,
+      client = ports.client,
       i18n = appI18n,
       initialRoute = initialRoute,
       onRouteChange = r => syncHash(AdminRoute.toHash(r, prefix = hashPrefix)),
@@ -42,35 +42,34 @@ object BackofficeBoot:
       onSessionPersist = persistAdminSession,
       onDownloadBytes = triggerBinaryDownload,
       loadRouteData = loadRouteData
-    )(ports.uploads, ports.blobLinks)
+    )(ports.uploads, ports.blobs)
 
   /** The standalone backoffice page, mounted at `#app-root`. `storefrontHref` adds a "back to the shop" link. */
-  def run(ports: BackofficePorts, storefrontHref: Option[String]): URIO[Scope, Unit] =
+  def run(ports: BackofficePorts, storefrontHref: Option[String])(using UiScope, ExecutionContext): Unit =
     def routeOf(hash: String) = AdminRoute.fromHash(hash, requireAdminPrefix = false)
     guardBoot {
-      for
-        appI18n  <- AdminTranslations.init(detectInitialLanguage)
-        themeCtl <- installPage(appI18n, AdminTheme.pageCss, AdminTheme.pageDocumentCss)
-        boState  <- state(
-          ports,
-          appI18n,
-          themeCtl,
-          routeOf(dom.window.location.hash).getOrElse(AdminRoute.Dashboard),
-          hashPrefix = "#"
-        )
-        _ <- onHashChange { hash =>
+      val appI18n  = AdminTranslations.init(detectInitialLanguage)
+      val themeCtl = installPage(appI18n, AdminTheme.pageCss, AdminTheme.pageDocumentCss)
+      state(
+        ports,
+        appI18n,
+        themeCtl,
+        routeOf(dom.window.location.hash).getOrElse(AdminRoute.Dashboard),
+        hashPrefix = "#"
+      ).map { boState =>
+        onHashChange { hash =>
           routeOf(hash) match
             case Some(route) => boState.navigate(route, syncHash = false)
-            case None        => ZIO.unit
+            case None        => ()
         }
-        _ <- mount(
+        mount(
           "#app-root",
           BackofficeApp.render(
             boState,
-            onBackToStorefront = storefrontHref.map(href => () => ZIO.succeed(dom.window.location.assign(href))),
+            onBackToStorefront = storefrontHref.map(href => () => dom.window.location.assign(href)),
             networkActivity = ports.networkActivity
           )
         )
-      yield ()
+      }
     }
 end BackofficeBoot

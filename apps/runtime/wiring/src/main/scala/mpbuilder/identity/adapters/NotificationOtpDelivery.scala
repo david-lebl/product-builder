@@ -1,7 +1,7 @@
 package mpbuilder.identity
 package adapters
 
-import zio.*
+import scala.concurrent.duration.FiniteDuration
 import mpbuilder.identity.core.OtpDeliveryPort
 import mpbuilder.notifications.*
 import mpbuilder.shared.*
@@ -21,23 +21,16 @@ final class NotificationOtpDelivery(
       principal: Principal,
       code: OtpCode,
       language: Language,
-      ttl: Duration
-  ): UIO[Unit] =
+      ttl: FiniteDuration
+  ): Unit =
     val minutes   = math.max(1, (ttl.toMillis / 60000L).toInt)
     val recipient = Recipient(principal.displayName.value, language, RecipientAddress.Email(principal.email))
     val content   = NotificationContent.LoginOtp(code.value, minutes)
     val notifId   = NotificationId.unsafe(s"otp/${challengeId.value}/email")
-    (renderer.render(content, recipient)).either.flatMap {
+    renderer.render(content, recipient) match
       case Right(rendered) =>
-        (
-          sender
-            .send(OutboundNotification(notifId, NotificationKind.LoginOtp, recipient, rendered))
-          )
-          .either
-          .flatMap {
-            case Right(_) => ZIO.unit
-            case other    => ZIO.logError(s"OTP e-mail delivery failed for ${principal.email.value}: $other")
-          }
+        sender.send(OutboundNotification(notifId, NotificationKind.LoginOtp, recipient, rendered)) match
+          case Right(_) => ()
+          case other    => PlatformLog.error(s"OTP e-mail delivery failed for ${principal.email.value}: $other")
       case other =>
-        ZIO.logError(s"OTP e-mail rendering failed for ${principal.email.value}: $other")
-    }
+        PlatformLog.error(s"OTP e-mail rendering failed for ${principal.email.value}: $other")

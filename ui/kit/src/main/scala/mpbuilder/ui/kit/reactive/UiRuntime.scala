@@ -5,74 +5,92 @@ import com.raquo.laminar.codecs.StringAsIsCodec
 import com.raquo.laminar.keys.{EventProcessor, EventProp, HtmlAttr, HtmlProp}
 import com.raquo.laminar.modifiers.EventListener
 import org.scalajs.dom
-import zio.*
 
-/** Runs the UI's ZIO programs: event handlers (`run` / `runWith` on Laminar event props) and background loads
-  * ([[mpbuilder.ui.kit.task.Loaders]]).
-  *
-  * A program runs synchronously up to its first asynchronous step (so a click that only updates [[VarRef]]s is
-  * rendered before the browser paints), then continues on a background fiber. Every such fiber is tracked until it
-  * ends — [[idle]] tells tests and `Loaders.settled` whether anything is still running — and a program that dies is
-  * logged, never lost silently.
+import scala.concurrent.{ExecutionContext, Future, Promise}
+import scala.util.Failure
+import scala.util.control.NonFatal
+
+/** Runs UI event handlers (`run` / `runWith` on Laminar event props) and background loads
+  * ([[mpbuilder.ui.kit.task.Loaders]]), tracking any returned `Future`s until they finish and logging failures.
   *
   * The browser runs one thread, so the bookkeeping here is plain mutable state.
   */
 object UiRuntime:
 
-  private val runtime: Runtime[Any] = Runtime.default
+  private var inFlight = 0
 
-  private val running = scala.collection.mutable.Set.empty[Fiber.Runtime[Any, Any]]
-
-  /** Starts `program`; returns at once (after its synchronous prefix). */
-  def run(program: UIO[Any]): Unit =
-    Unsafe.unsafe { implicit u =>
-      runtime.unsafe.runOrFork(program) match
-        case Right(exit) => report(exit)
-        case Left(fiber) =>
-          running += fiber
-          fiber.unsafe.addObserver { exit =>
-            running -= fiber
-            report(exit)
-          }
-    }
-
-  /** Runs a program that never waits (reads and writes of [[VarRef]]s) to completion right now, for browser glue that
-    * needs its result inside a DOM callback. Fails loudly if `program` does suspend.
+  /** Executes `program`; if it returns a `Future`, tracks it until completion and logs any failure. Synchronous
+    * `NonFatal` exceptions are caught and logged to the console.
     */
-  def runNow[A](program: UIO[A]): A =
-    Unsafe.unsafe(implicit u => runtime.unsafe.run(program).getOrThrowFiberFailure())
+  def run(program: => Any): Unit =
+    try
+      program match
+        case f: Future[?] =>
+          f.onComplete {
+            case Failure(e) => report(e)
+            case _          => ()
+          }(using ExecutionContext.parasitic)
+          val _ = track(f)
+        case _ => ()
+    catch case NonFatal(e) => report(e)
 
-  /** Forks `program` as a tracked daemon fiber (not interrupted with its caller) and hands back the fiber. */
-  def fork[A](program: UIO[A]): UIO[Fiber.Runtime[Nothing, A]] =
-    program.forkDaemon.tap(fiber => ZIO.succeed(track(fiber)))
+  /** Like [[run]], but stops tracking (and suppresses failure logging of) a returned `Future` if `scope` closes first,
+    * so [[idle]] and `Loaders.settled` do not wait on superseded or abandoned loads.
+    */
+  private[kit] def runScoped(scope: UiScope)(program: => Any): Unit =
+    if scope.isClosed then return
+    try
+      program match
+        case f: Future[?] =>
+          if !scope.isClosed then
+            var done = false
+            def finish(): Unit =
+              if !done then
+                done = true
+                inFlight = math.max(0, inFlight - 1)
+            inFlight += 1
+            scope.onClose(finish())
+            f.onComplete {
+              case Failure(e) =>
+                if !scope.isClosed then report(e)
+                finish()
+              case _ => finish()
+            }(using ExecutionContext.parasitic)
+        case _ => ()
+    catch case NonFatal(e) => if !scope.isClosed then report(e)
 
-  /** Tracks a fiber started elsewhere until it ends. */
-  def track(fiber: Fiber.Runtime[Any, Any]): Unit =
-    running += fiber
-    Unsafe.unsafe(implicit u => fiber.unsafe.addObserver(_ => running -= fiber))
+  /** Tracks a `Future` started elsewhere until it completes. */
+  def track[A](f: Future[A]): Future[A] =
+    inFlight += 1
+    f.onComplete(_ => inFlight = math.max(0, inFlight - 1))(using ExecutionContext.parasitic)
+    f
 
-  /** No tracked fiber is running. */
-  def idle: UIO[Boolean] = ZIO.succeed(running.isEmpty)
+  /** No tracked `Future` is currently running. */
+  def idle: Boolean = inFlight == 0
 
-  private def report(exit: Exit[Any, Any]): Unit =
-    exit match
-      case Exit.Failure(cause) if !cause.isInterruptedOnly =>
-        dom.console.error(s"UI program failed: ${cause.prettyPrint}")
-      case _ => ()
+  /** Completes after `ms` milliseconds via `window.setTimeout` (not tracked in [[inFlight]]). */
+  def delay(ms: Int): Future[Unit] =
+    val p = Promise[Unit]()
+    val _ = dom.window.setTimeout(() => { val _ = p.trySuccess(()) }, ms.toDouble)
+    p.future
 
-/** Runs `program` when the event fires (`onClick.run(state.openCatalog)`). Programs return `Unit`, so a program
-  * that would merely build another one (a `map` that should be a `flatMap`) does not compile.
-  */
+  /** Completes on the next macrotask turn via `setTimeout(0)` (draining pending microtasks first). */
+  def nextTick(): Future[Unit] = delay(0)
+
+  private def report(e: Throwable): Unit =
+    dom.console.error(s"UI program failed: $e")
+
+/** Runs `program` when the event fires (`onClick.run(state.openCatalog())`), tracking any returned `Future`. */
 extension [Ev <: dom.Event, V](processor: EventProcessor[Ev, V])
-  def run(program: => UIO[Unit]): EventListener[Ev, V] = processor --> (_ => UiRuntime.run(program))
+  def run(program: => Any): EventListener[Ev, V] = processor --> (_ => UiRuntime.run(program))
 
   /** Runs `f` with the event's (processed) value (`onInput.mapToValue.runWith(state.setQuery)`). */
-  def runWith(f: V => UIO[Unit]): EventListener[Ev, V] = processor --> (v => UiRuntime.run(f(v)))
+  def runWith(f: V => Any): EventListener[Ev, V] = processor --> (v => UiRuntime.run(f(v)))
 
 extension [Ev <: dom.Event](prop: EventProp[Ev])
-  def run(program: => UIO[Unit]): EventListener[Ev, Ev] = prop --> (_ => UiRuntime.run(program))
+  def run(program: => Any): EventListener[Ev, Ev] = prop --> (_ => UiRuntime.run(program))
 
-  def runWith(f: Ev => UIO[Unit]): EventListener[Ev, Ev] = prop --> (ev => UiRuntime.run(f(ev)))
+  def runWith(f: Ev => Any): EventListener[Ev, Ev] = prop --> (ev => UiRuntime.run(f(ev)))
 
 /** Trusted markup rendered as the element's content (`div(innerHtml := svgMarkup)`); never user input. */
 val innerHtml: HtmlProp[String, String] = htmlProp("innerHTML", StringAsIsCodec)

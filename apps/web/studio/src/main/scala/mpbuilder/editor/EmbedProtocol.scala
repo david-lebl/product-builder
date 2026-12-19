@@ -1,8 +1,5 @@
 package mpbuilder.editor
 
-import zio.*
-import mpbuilder.ui.kit.reactive.*
-
 import mpbuilder.design.*
 import mpbuilder.shared.*
 import org.scalajs.dom

@@ -1,23 +1,34 @@
 package mpbuilder.customers.ares
 
-import zio.*
-import zio.http.{Client, Request, URL}
+import mpbuilder.customers.CompanyLookupError
+import sttp.client4.*
+import sttp.model.Uri
 
-/** JVM transport on zio-http's client (non-2xx responses are returned, not raised). One process-wide client, opened
-  * on first use in the global scope.
+import scala.concurrent.duration.FiniteDuration
+import scala.util.control.NonFatal
+
+/** JVM transport on sttp client4's synchronous backend (non-2xx responses are returned, not raised). One process-wide
+  * backend, opened lazily on first use.
   */
 private[ares] object PlatformAresHttp extends AresHttp:
 
-  private lazy val client: Client =
-    Unsafe.unsafe { implicit u =>
-      Runtime.default.unsafe
-        .run(Client.default.build.provideEnvironment(ZEnvironment(Scope.global)).map(_.get[Client]))
-        .getOrThrowFiberFailure()
-    }
+  private lazy val backend: SyncBackend = DefaultSyncBackend()
 
-  override def get(url: String): UIO[AresHttp.Response] =
-    (for
-      target   <- ZIO.fromEither(URL.decode(url))
-      response <- client.batched(Request.get(target).addHeader("Accept", "application/json"))
-      body     <- response.body.asString
-    yield AresHttp.Response(response.status.code, body)).orDie
+  override def get(url: String, timeout: FiniteDuration): Either[CompanyLookupError, AresHttp.Response] =
+    Uri.parse(url) match
+      case Left(reason) =>
+        Left(CompanyLookupError.RegistryUnavailable(s"invalid ARES URL '$url': $reason"))
+      case Right(target) =>
+        try
+          val response = basicRequest
+            .get(target)
+            .header("Accept", "application/json")
+            .readTimeout(timeout)
+            .response(asStringAlways)
+            .send(backend)
+          Right(AresHttp.Response(response.code.code, response.body))
+        catch
+          case _: SttpClientException.TimeoutException =>
+            Left(CompanyLookupError.RegistryUnavailable("ARES did not answer in time"))
+          case NonFatal(e) =>
+            Left(CompanyLookupError.RegistryUnavailable(Option(e.getMessage).filter(_.nonEmpty).getOrElse(e.toString)))

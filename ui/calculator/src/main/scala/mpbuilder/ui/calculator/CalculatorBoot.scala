@@ -1,16 +1,19 @@
 package mpbuilder.ui.calculator
 
 import com.raquo.laminar.api.L.render
-import zio.*
+import mpbuilder.shared.{CategoryId, Currency, Language}
+import mpbuilder.ui.calculator.i18n.CalculatorTranslations
+import mpbuilder.ui.files.StorefrontClient
 import mpbuilder.ui.kit.components.FocusKeeper
 import mpbuilder.ui.kit.reactive.*
-
-import mpbuilder.shared.{CategoryId, Currency, Language}
-import mpbuilder.storefront.StorefrontFacade
-import mpbuilder.ui.calculator.i18n.CalculatorTranslations
 import org.scalajs.dom
+
+import scala.concurrent.ExecutionContext.Implicits.global
+import scala.concurrent.Future
 import scala.scalajs.js
 import scala.scalajs.js.URIUtils
+import scala.util.Failure
+import scala.util.control.NonFatal
 
 /** Mounts the embeddable price calculator into a host page — the body of `MPCalculator.mount(selector, options)`.
   * The `apps/web` widget decides what the calculator prices against (HTTP or the in-memory showcase).
@@ -43,60 +46,58 @@ object CalculatorBoot:
       orderEmail = stringOption(options, "orderEmail")
     )
 
-  private def copyToClipboard(text: String): UIO[Unit] =
-    ZIO.succeed {
-      try
-        val nav = dom.window.navigator.asInstanceOf[js.Dynamic]
-        if !js.isUndefined(nav.clipboard) then
-          val _ = nav.clipboard.writeText(text)
-      catch case _: Throwable => ()
-    }
+  private def copyToClipboard(text: String): Unit =
+    try
+      val nav = dom.window.navigator.asInstanceOf[js.Dynamic]
+      if !js.isUndefined(nav.clipboard) then
+        val _ = nav.clipboard.writeText(text)
+    catch case _: Throwable => ()
 
-  private def openMailto(to: String, subject: String, body: String): UIO[Unit] =
-    ZIO.succeed {
-      val encSubj = URIUtils.encodeURIComponent(subject)
-      val encBody = URIUtils.encodeURIComponent(body)
-      dom.window.location.href = s"mailto:$to?subject=$encSubj&body=$encBody"
-    }
+  private def openMailto(to: String, subject: String, body: String): Unit =
+    val encSubj = URIUtils.encodeURIComponent(subject)
+    val encBody = URIUtils.encodeURIComponent(body)
+    dom.window.location.href = s"mailto:$to?subject=$encSubj&body=$encBody"
 
   /** Starts the calculator in the element matching `selector`, pricing against `client`. */
-  def mount(selector: String, options: js.UndefOr[js.Dynamic], client: => UIO[StorefrontFacade]): Unit =
+  def mount(selector: String, options: js.UndefOr[js.Dynamic], client: => Future[StorefrontClient]): Unit =
     val parsed = parseConfig(options)
-
     // The widget's loads live as long as the page: its scope is never closed.
-    val program: ZIO[Scope, Any, Unit] =
-      for
-        facade  <- client
-        appI18n <- CalculatorTranslations.init(parsed.initialLanguage)
-        _       <- ZIO.succeed {
-          if !stylesheetInjected then
-            stylesheetInjected = true
-            val style = dom.document.createElement("style")
-            style.textContent = CalculatorTheme.widgetCss
-            val _ = dom.document.head.appendChild(style)
-            FocusKeeper.install()
-        }
-        ui <- CalculatorView.render(
-          client = facade,
-          i18n = appI18n,
-          config = parsed,
-          onCopyText = copyToClipboard,
-          onOpenMailto = openMailto
-        )
-        target <- ZIO.attempt(Option(dom.document.querySelector(selector)).get)
-        _      <- ZIO.succeed {
-          target.innerHTML = ""
-          val _ = render(target, ui)
-        }
-      yield ()
+    given UiScope = new UiScope
 
     // A failed boot (e.g. the API is unreachable) replaces the host's placeholder with a plain message instead of
     // leaving a spinner forever; it can't use the i18n bundles, which are part of what failed to load.
-    UiRuntime.run(
-      ZIO
-        .scoped(program *> ZIO.never)
-        .catchAllCause(cause => ZIO.succeed(showBootFailure(selector, parsed.initialLanguage, cause.prettyPrint)))
-    )
+    try
+      val program: Future[Unit] =
+        for
+          facade <- client
+          appI18n = CalculatorTranslations.init(parsed.initialLanguage)
+          _ = {
+            if !stylesheetInjected then
+              stylesheetInjected = true
+              val style = dom.document.createElement("style")
+              style.textContent = CalculatorTheme.widgetCss
+              val _ = dom.document.head.appendChild(style)
+              FocusKeeper.install()
+          }
+          ui <- CalculatorView.render(
+            client = facade,
+            i18n = appI18n,
+            config = parsed,
+            onCopyText = copyToClipboard,
+            onOpenMailto = openMailto
+          )
+        yield
+          val target = Option(dom.document.querySelector(selector)).getOrElse(
+            throw new IllegalStateException(s"No element matches $selector")
+          )
+          target.innerHTML = ""
+          val _ = render(target, ui)
+
+      program.onComplete {
+        case Failure(e) => showBootFailure(selector, parsed.initialLanguage, e.toString)
+        case _          => ()
+      }
+    catch case NonFatal(e) => showBootFailure(selector, parsed.initialLanguage, e.toString)
   end mount
 
   private def showBootFailure(selector: String, lang: Language, failure: String): Unit =

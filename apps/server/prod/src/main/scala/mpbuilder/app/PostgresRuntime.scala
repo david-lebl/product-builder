@@ -1,7 +1,6 @@
 package mpbuilder.app
 
 import com.augustnagro.magnum.sql
-import zio.*
 import mpbuilder.artwork.ArtworkStoragePolicy
 import mpbuilder.artwork.db.ArtworkDb
 import mpbuilder.catalog.db.CatalogDb
@@ -24,6 +23,9 @@ import mpbuilder.pricing.db.PricingDb
 import mpbuilder.pricing.sample.{SampleAgreements, SampleCostSheets, SamplePricelist, SamplePromoCodes}
 import mpbuilder.shared.*
 import mpbuilder.wiring.{AppAssembly, AppServices}
+import ox.Ox
+
+import scala.util.control.NonFatal
 
 /** PostgreSQL runtime (`AppAssembly` over `PostgresAdapters`) and catalog/pricing bootstrap seeder (shared by prod and
   * dev-postgres).
@@ -74,9 +76,10 @@ object PostgresRuntime:
         housekeeping = Housekeeping.standard(identity, artwork),
         storageLabel = "postgres",
         readiness = () =>
-          db.run(sql"SELECT 1".query[Int].run())
-            .unit
-            .catchAllDefect(e => ZIO.fail(s"database unavailable: ${e.getMessage}"))
+          try
+            val _ = db.run(sql"SELECT 1".query[Int].run())
+            Right(())
+          catch case NonFatal(e) => Left(s"database unavailable: ${e.getMessage}")
       )
 
   /** [[AppAssembly]] over the [[PostgresAdapters]]: customer notifications are only enqueued by the event handlers;
@@ -90,35 +93,33 @@ object PostgresRuntime:
       notificationRenderer: NotificationRenderer = new EmailNotificationRenderer(BrandingSettings()),
       notificationSender: NotificationSender = NotificationSender.logging,
       pdfConfig: PdfRendererConfig = PdfRendererConfig()
-  ): UIO[PostgresServices] =
-    AppAssembly
-      .assemble(
-        adapters = new PostgresAdapters(db),
-        blobs = blobs,
-        storagePolicy = storagePolicy,
-        pdfRenderer = new ProductionPdfRenderer(blobs, pdfConfig),
-        companyRegistry = companyRegistry,
-        notificationRenderer = notificationRenderer,
-        notificationSender = notificationSender,
-        notificationDispatch = DispatchMode.Background
-      )
-      .map(PostgresServices(db, _))
+  ): PostgresServices =
+    val app = AppAssembly.assemble(
+      adapters = new PostgresAdapters(db),
+      blobs = blobs,
+      storagePolicy = storagePolicy,
+      pdfRenderer = new ProductionPdfRenderer(blobs, pdfConfig),
+      companyRegistry = companyRegistry,
+      notificationRenderer = notificationRenderer,
+      notificationSender = notificationSender,
+      notificationDispatch = DispatchMode.Background
+    )
+    PostgresServices(db, app)
 
   /** Production bootstrap seeder: populates ONLY product catalog and pricing when empty (idempotent).
     * Never seeds demo users, staff accounts, customers, orders, or artwork.
     */
-  def seedCatalogAndPricingIfEmpty(db: Database): UIO[(Boolean, Boolean)] =
-    for
-      catalog <- CatalogDb.seedIfEmpty(db, SampleCatalog.catalog, SampleRules.ruleset)
-      pricing <- PricingDb.seedIfEmpty(
-        db,
-        pricelists = SamplePricelist.defaultPricelists(useSheetCzk = true).values.toList,
-        agreements = SampleAgreements.all,
-        promoCodes = SamplePromoCodes.all,
-        costSheets = List(SampleCostSheets.costSheetUsd, SampleCostSheets.costSheetCzk)
-      )
-      _ <- ZIO.logInfo(s"Catalog/pricing bootstrap seeder: catalog=$catalog pricing=$pricing")
-    yield (catalog, pricing)
+  def seedCatalogAndPricingIfEmpty(db: Database): (Boolean, Boolean) =
+    val catalog = CatalogDb.seedIfEmpty(db, SampleCatalog.catalog, SampleRules.ruleset)
+    val pricing = PricingDb.seedIfEmpty(
+      db,
+      pricelists = SamplePricelist.defaultPricelists(useSheetCzk = true).values.toList,
+      agreements = SampleAgreements.all,
+      promoCodes = SamplePromoCodes.all,
+      costSheets = List(SampleCostSheets.costSheetUsd, SampleCostSheets.costSheetCzk)
+    )
+    PlatformLog.info(s"Catalog/pricing bootstrap seeder: catalog=$catalog pricing=$pricing")
+    (catalog, pricing)
 
   /** Opens the Postgres pool, runs migrations and wires all services (seeding is up to the caller). */
   def init(
@@ -129,11 +130,11 @@ object PostgresRuntime:
       notificationSender: NotificationSender,
       artworkPolicy: ArtworkStoragePolicy = ArtworkStoragePolicy.default,
       pdfConfig: PdfRendererConfig = PdfRendererConfig()
-  ): ZIO[Scope, DbError | BlobError, PostgresServices] =
-    for
-      db          <- Database.make(dbConfig, migrationSets)
-      blobStorage <- blobs.makeStorage
-      svc         <- services(
+  )(using Ox): Either[DbError | BlobError, PostgresServices] =
+    either {
+      val db          = Database.make(dbConfig, migrationSets).ok
+      val blobStorage = blobs.makeStorage.ok
+      services(
         db,
         blobStorage,
         artworkPolicy,
@@ -142,25 +143,27 @@ object PostgresRuntime:
         notificationSender,
         pdfConfig
       )
-    yield svc
+    }
 
   /** Full production runtime from [[ProdConfig]]: Postgres + configured blobs + cached ARES + catalog/pricing bootstrap. */
-  def prod(cfg: ProdConfig): ZIO[Scope, String, AppRuntime] =
-    for
-      registry <- CompanyRegistry.cached(AresCompanyRegistry())
-      svc      <- init(
-        dbConfig = cfg.db,
-        blobs = cfg.blobs,
-        companyRegistry = registry,
-        notificationRenderer = new EmailNotificationRenderer(cfg.branding),
-        notificationSender = cfg.mail.notificationSender {
-          case ProdMailMode.Log        => None
-          case ProdMailMode.Smtp(smtp) => Some(new SmtpClient(smtp))
-        },
-        pdfConfig = cfg.pdf
-      ).mapError {
+  def prod(cfg: ProdConfig)(using Ox): Either[String, AppRuntime] =
+    val registry = CompanyRegistry.cached(AresCompanyRegistry())
+    init(
+      dbConfig = cfg.db,
+      blobs = cfg.blobs,
+      companyRegistry = registry,
+      notificationRenderer = new EmailNotificationRenderer(cfg.branding),
+      notificationSender = cfg.mail.notificationSender {
+        case ProdMailMode.Log        => None
+        case ProdMailMode.Smtp(smtp) => Some(new SmtpClient(smtp))
+      },
+      pdfConfig = cfg.pdf
+    ).left
+      .map {
         case e: DbError   => e.message
         case e: BlobError => e.message
       }
-      _ <- seedCatalogAndPricingIfEmpty(svc.db)
-    yield svc.toAppRuntime
+      .map { svc =>
+        val _ = seedCatalogAndPricingIfEmpty(svc.db)
+        svc.toAppRuntime
+      }

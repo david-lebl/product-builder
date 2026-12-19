@@ -2,16 +2,16 @@ package mpbuilder.platform
 package mail
 
 import mpbuilder.shared.*
-import zio.*
-import mpbuilder.testkit.ZSpec
+import mpbuilder.testkit.*
 
 import java.io.{BufferedReader, InputStreamReader, PrintWriter}
 import java.net.ServerSocket
 import java.nio.charset.StandardCharsets.UTF_8
 import java.util.concurrent.{ConcurrentLinkedQueue, CountDownLatch, TimeUnit}
+import scala.concurrent.duration.*
 import scala.jdk.CollectionConverters.*
 
-object SmtpClientSpec extends ZSpec:
+class SmtpClientSpec extends OxSpec:
 
   /** A one-connection SMTP server speaking just enough of RFC 5321; `rcptReply` answers RCPT TO. */
   private final class FakeSmtp(rcptReply: String):
@@ -33,7 +33,7 @@ object SmtpClientSpec extends ZSpec:
           val line = in.readLine()
           if line == null then open = false
           else
-            commands.add(line)
+            val _ = commands.add(line)
             line.takeWhile(_ != ' ').toUpperCase match
               case "EHLO" | "HELO" => reply("250-fake.smtp\r\n250 8BITMIME")
               case "MAIL"          => reply("250 OK")
@@ -53,7 +53,7 @@ object SmtpClientSpec extends ZSpec:
     thread.setDaemon(true)
     thread.start()
 
-    def await(): Unit = { done.await(10, TimeUnit.SECONDS); () }
+    def await(): Unit = { val _ = done.await(10, TimeUnit.SECONDS) }
 
   private val message = MailMessage(
     from = Mailbox(EmailAddress.unsafe("orders@shop.test"), Some("PrintCraft Studio")),
@@ -72,37 +72,32 @@ object SmtpClientSpec extends ZSpec:
 
   "SmtpClient" - {
     "delivers one multipart/alternative message with custom headers to the recipient" in {
-      val smtp = new FakeSmtp("250 OK")
-      for
-        result <- (client(smtp.port).send(message)).either
-        _      <- ZIO.succeed(smtp.await())
-      yield
-        val cmds = smtp.commands.asScala.toList
-        assert(result.isRight)
-        assert(cmds.exists(_.equalsIgnoreCase("MAIL FROM:<orders@shop.test>")))
-        assert(cmds.exists(_.equalsIgnoreCase("RCPT TO:<jana@example.cz>")))
-        assert(smtp.data.contains("multipart/alternative"))
-        assert(smtp.data.contains("Reply-To: help@shop.test"))
-        assert(smtp.data.contains("X-Notification-Id: order/ord-7/status/Accepted/1"))
-        assert(smtp.data.contains("X-Custom-Trace: trace-42"))
-        assert(smtp.data.contains("Subject: =?UTF-8?"))
+      val smtp   = new FakeSmtp("250 OK")
+      val result = client(smtp.port).send(message)
+      smtp.await()
+      val cmds = smtp.commands.asScala.toList
+      assert(result.isRight)
+      assert(cmds.exists(_.equalsIgnoreCase("MAIL FROM:<orders@shop.test>")))
+      assert(cmds.exists(_.equalsIgnoreCase("RCPT TO:<jana@example.cz>")))
+      assert(smtp.data.contains("multipart/alternative"))
+      assert(smtp.data.contains("Reply-To: help@shop.test"))
+      assert(smtp.data.contains("X-Notification-Id: order/ord-7/status/Accepted/1"))
+      assert(smtp.data.contains("X-Custom-Trace: trace-42"))
+      assert(smtp.data.contains("Subject: =?UTF-8?"))
     }
 
     "a 5xx recipient rejection is permanent, a 4xx one is transient" in {
-      val hard = new FakeSmtp("550 5.1.1 no such user")
-      val soft = new FakeSmtp("451 4.3.0 try again later")
-      for
-        permanent <- (client(hard.port).send(message)).either
-        transient <- (client(soft.port).send(message)).either
-      yield
-        assert(permanent.left.toOption.exists(e => e.permanent && e.message.contains("550")), permanent.toString)
-        assert(transient.left.toOption.exists(e => !e.permanent && e.message.contains("451")), transient.toString)
+      val hard      = new FakeSmtp("550 5.1.1 no such user")
+      val soft      = new FakeSmtp("451 4.3.0 try again later")
+      val permanent = client(hard.port).send(message)
+      val transient = client(soft.port).send(message)
+      assert(permanent.left.toOption.exists(e => e.permanent && e.message.contains("550")), permanent.toString)
+      assert(transient.left.toOption.exists(e => !e.permanent && e.message.contains("451")), transient.toString)
     }
 
     "an unreachable server is a transient failure" in {
       val closed = { val s = new ServerSocket(0); val p = s.getLocalPort; s.close(); p }
-      (client(closed).send(message)).either.map { r =>
-        assert(r.left.toOption.exists(!_.permanent), r.toString)
-      }
+      val r      = client(closed).send(message)
+      assert(r.left.toOption.exists(!_.permanent), r.toString)
     }
   }

@@ -2,7 +2,6 @@ package mpbuilder.ui.kit.i18n
 
 import com.raquo.laminar.api.L.Signal
 import mpbuilder.ui.kit.reactive.VarRef
-import zio.*
 
 /** A language of the UI, by its code (`en`, `cs`). Picks a Fluent bundle and the kit's built-in [[KitLabels]]. */
 final case class Locale(code: String) derives CanEqual
@@ -15,9 +14,9 @@ final case class Locale(code: String) derives CanEqual
   */
 final class AppI18n[L] private (bundles: Map[Locale, Ftl.Bundle], val language: VarRef[L], localeOf: L => Locale):
 
-  def setLanguage(lang: L): UIO[Unit] = language.set(lang)
+  def setLanguage(lang: L): Unit = language.set(lang)
 
-  def currentLanguage: UIO[L] = language.get
+  def currentLanguage: L = language.get
 
   /** The current locale, derived from [[language]] (drives the kit components' built-in labels). */
   def locale: Signal[Locale] = language.map(localeOf)
@@ -34,12 +33,8 @@ final class AppI18n[L] private (bundles: Map[Locale, Ftl.Bundle], val language: 
         .combineWithFn(locale)((values, loc) => lookup(loc, key, args ++ signals.map(_._1).zip(values)))
 
   /** The translation of `key` in the current language, read once (for values that must not re-translate later). */
-  def now(key: String, args: Map[String, Any] = Map.empty): UIO[String] =
-    language.get.map(lang => lookup(localeOf(lang), key, args))
-
-  /** [[now]], synchronously (render code, event handlers). */
-  def nowSync(key: String, args: Map[String, Any] = Map.empty): String =
-    lookup(localeOf(language.now()), key, args)
+  def now(key: String, args: Map[String, Any] = Map.empty): String =
+    lookup(localeOf(language.get), key, args)
 
   /** The translation of `key` in `locale`. */
   def lookup(locale: Locale, key: String, args: Map[String, Any] = Map.empty): String =
@@ -53,12 +48,12 @@ object AppI18n:
   val MissClose: Char = '›'
 
   /** A runtime over `bundles` (FTL source per locale, see [[I18nBundles.compose]]). */
-  def make[L](bundles: Map[Locale, String], initial: L, localeOf: L => Locale): UIO[AppI18n[L]] =
-    ZIO.succeed(unsafeMake(bundles, initial, localeOf))
-
-  /** [[make]], synchronously (boot code). */
-  def unsafeMake[L](bundles: Map[Locale, String], initial: L, localeOf: L => Locale): AppI18n[L] =
+  def init[L](bundles: Map[Locale, String], initial: L, localeOf: L => Locale): AppI18n[L] =
     new AppI18n(bundles.map((loc, ftl) => loc -> Ftl.parse(ftl)), VarRef(initial), localeOf)
+
+  /** Alias of [[init]]. */
+  def make[L](bundles: Map[Locale, String], initial: L, localeOf: L => Locale): AppI18n[L] =
+    init(bundles, initial, localeOf)
 
 /** Composition of Fluent bundles contributed by several UI libraries (each owns the keys its components use). */
 object I18nBundles:

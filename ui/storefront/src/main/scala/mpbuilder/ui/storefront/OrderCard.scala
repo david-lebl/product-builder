@@ -1,7 +1,6 @@
 package mpbuilder.ui.storefront
 
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.artwork.*
@@ -158,7 +157,7 @@ object OrderCard:
                 editable = order.status.allowsCustomerArtworkUpload,
                 i18n = state.i18n,
                 onSave = note => state.updateOrderLineProductionNote(access, ln.lineId, note)
-              ),
+              )(using state.ec),
 
               // Component artwork slots for this order line
               div(
