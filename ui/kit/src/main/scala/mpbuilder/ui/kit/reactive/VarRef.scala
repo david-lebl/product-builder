@@ -1,15 +1,13 @@
 package mpbuilder.ui.kit.reactive
 
 import com.raquo.laminar.api.L.*
-import zio.*
 
 import scala.language.implicitConversions
 
-/** Reactive state for ZIO code and Laminar views: an Airstream [[Var]] with an effectful, `Ref`-like API.
+/** Reactive state for Laminar views and UI controllers: a synchronous wrapper around an Airstream [[Var]].
   *
-  * State classes read and write it inside ZIO programs ([[get]], [[set]], [[update]], [[modify]] — each a lazy
-  * effect, so a `for` comprehension stays referentially transparent); views bind its [[signal]] (`child <-- …`,
-  * `value <-- …`) and write through [[writer]].
+  * State classes read and write it directly ([[get]], [[set]], [[update]], [[modify]]); views bind its [[signal]]
+  * (`child <-- …`, `value <-- …`) and write through [[writer]].
   *
   * Writing the value it already holds notifies nobody (as for any change-based state), so re-setting a form field or
   * a route to its current value re-renders nothing and restarts no [[mpbuilder.ui.kit.task.Loaders]] load.
@@ -19,16 +17,16 @@ final class VarRef[A] private (underlying: Var[A]):
   /** The current value and every later change. */
   def signal: StrictSignal[A] = underlying.signal
 
-  /** The current value, read synchronously (event handlers, render code). Prefer [[get]] in ZIO programs. */
+  /** The current value, read synchronously. */
   def now(): A = underlying.now()
 
-  def get: UIO[A]                       = ZIO.succeed(underlying.now())
-  def set(a: A): UIO[Unit]              = ZIO.succeed(unsafeSet(a))
-  def update(f: A => A): UIO[Unit]      = ZIO.succeed(unsafeSet(f(underlying.now())))
-  def updateAndGet(f: A => A): UIO[A]   = ZIO.succeed { val next = f(underlying.now()); unsafeSet(next); next }
-  def getAndSet(a: A): UIO[A]           = ZIO.succeed { val prev = underlying.now(); unsafeSet(a); prev }
-  def getAndUpdate(f: A => A): UIO[A]   = ZIO.succeed { val prev = underlying.now(); unsafeSet(f(prev)); prev }
-  def modify[B](f: A => (B, A)): UIO[B] = ZIO.succeed { val (b, next) = f(underlying.now()); unsafeSet(next); b }
+  def get: A                       = underlying.now()
+  def set(a: A): Unit              = unsafeSet(a)
+  def update(f: A => A): Unit      = unsafeSet(f(underlying.now()))
+  def updateAndGet(f: A => A): A   = { val next = f(underlying.now()); unsafeSet(next); next }
+  def getAndSet(a: A): A           = { val prev = underlying.now(); unsafeSet(a); prev }
+  def getAndUpdate(f: A => A): A   = { val prev = underlying.now(); unsafeSet(f(prev)); prev }
+  def modify[B](f: A => (B, A)): B = { val (b, next) = f(underlying.now()); unsafeSet(next); b }
 
   /** Writes from views (`onInput.mapToValue --> ref.writer`). */
   val writer: Observer[A] = Observer[A](unsafeSet)
@@ -39,7 +37,7 @@ final class VarRef[A] private (underlying: Var[A]):
 
   def map[B](f: A => B): Signal[B] = underlying.signal.map(f)
 
-  /** [[map]] as a signal whose current value can be read at any time (`current`), without an owner. */
+  /** [[map]] as a signal whose current value can be read at any time ([[current]]), without an owner. */
   def mapStrict[B](f: A => B): StrictSignal[B] = underlying.signal.mapLazy(f)
 
   /** [[map]] that emits only when the projected value changes. */
@@ -55,20 +53,20 @@ object VarRef:
 
   def apply[A](initial: A): VarRef[A] = new VarRef(Var(initial))
 
-  def make[A](initial: A): UIO[VarRef[A]] = ZIO.succeed(VarRef(initial))
+  def make[A](initial: A): VarRef[A] = VarRef(initial)
 
   /** A [[VarRef]] wherever a [[Signal]] is expected (`hidden <-- ref`, `a.combineLatest(ref)`). */
   given toSignal[A]: Conversion[VarRef[A], StrictSignal[A]] = _.signal
 
-/** The current value of a signal, read inside a ZIO program (a derived signal through a short-lived observer). */
+/** The current value of a signal (a derived signal is read through a short-lived observer). */
 extension [A](source: Signal[A])
-  def current: UIO[A] =
-    ZIO.succeed(source match
+  def current: A =
+    source match
       case strict: StrictSignal[A @unchecked] => strict.now()
       case derived                            =>
         val owner = new com.raquo.airstream.ownership.ManualOwner
         try derived.observe(using owner).now()
-        finally owner.killSubscriptions())
+        finally owner.killSubscriptions()
 
 /** Signal combinators shared by the UI libraries. */
 extension [A](source: Signal[A])

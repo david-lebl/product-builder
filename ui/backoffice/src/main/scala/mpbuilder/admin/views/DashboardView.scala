@@ -1,7 +1,6 @@
 package mpbuilder.admin.views
 
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.admin.state.{AdminRoute, BackofficeState}
@@ -255,7 +254,7 @@ object DashboardView:
                               if canManage then
                                 button(
                                   cls := "mp-btn mp-btn-primary mp-btn-sm",
-                                  onClick.run(state.approveCustomer(cust.id).unit),
+                                  onClick.run(state.approveCustomer(cust.id)),
                                   Icons(Icon.Check, 15),
                                   span(child.text <-- state.i18n.t("adm-cust-approve"))
                                 )
@@ -282,7 +281,7 @@ object DashboardView:
       value: String,
       icon: Icon,
       tone: BadgeTone,
-      onClickAction: () => UIO[Unit]
+      onClickAction: () => Any
   ): Node =
     val (accent, soft) = tone match
       case BadgeTone.Brand   => (brand, brandSoft)

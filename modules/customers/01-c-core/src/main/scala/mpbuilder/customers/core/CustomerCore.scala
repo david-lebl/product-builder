@@ -2,7 +2,6 @@ package mpbuilder.customers
 package core
 
 import mpbuilder.shared.*
-import zio.*
 import java.time.Instant
 
 /** Internal Customer aggregate (compile-time isolated via `private[customers]`).
@@ -248,14 +247,14 @@ private[customers] object Customer:
       case Some(c) => CzechBusinessIds.normalizeProfile(c, billing.countryCode.value).map(Some(_))
 
 private[customers] trait CustomerRepository:
-  def findById(id: CustomerId): UIO[Option[Customer]]
-  def findByEmail(email: EmailAddress): UIO[Option[Customer]]
-  def findByRegistrationNumber(regNo: NonEmptyString): UIO[Option[Customer]]
-  def findByVatId(vatId: NonEmptyString): UIO[Option[Customer]]
+  def findById(id: CustomerId): Option[Customer]
+  def findByEmail(email: EmailAddress): Option[Customer]
+  def findByRegistrationNumber(regNo: NonEmptyString): Option[Customer]
+  def findByVatId(vatId: NonEmptyString): Option[Customer]
 
   /** Customers matching `filter` (semantics: [[CustomerSearch.matches]]), newest first. */
-  def search(filter: CustomerFilter): UIO[List[Customer]]
-  def save(customer: Customer): UIO[Unit]
+  def search(filter: CustomerFilter): List[Customer]
+  def save(customer: Customer): Unit
 
 /** The reference semantics of [[CustomerFilter]]. In-memory adapters apply it directly; the Postgres adapter
   * translates it to SQL and must agree with it (checked by the repository contract spec).
@@ -297,132 +296,138 @@ private[customers] final class CustomerServiceLive(
     eventBus: EventBus
 ) extends CustomerService:
 
-  override def register(cmd: RegisterCustomerCmd): IO[CustomerError, CustomerView] =
-    for
-      now      <- Effects.now
-      sameId   <- repo.findById(cmd.id)
-      _        <- Effects.failWhen(sameId.isDefined)(CustomerError.CustomerIdAlreadyExists(cmd.id))
-      existing <- repo.findByEmail(cmd.contact.email)
-      _        <- Effects.failWhen(existing.isDefined)(CustomerError.EmailAlreadyRegistered(cmd.contact.email))
-      customer <- (Customer.register(cmd, now)).orAbort
-      _        <- repo.save(customer)
-      _        <- eventBus.publish(CustomerRegistered(customer.id, customer.segment, customer.tier, now))
-    yield customer.toView
+  override def register(cmd: RegisterCustomerCmd): Either[CustomerError, CustomerView] =
+    either {
+      val now = Effects.now
+      Effects.failWhen(repo.findById(cmd.id).isDefined)(CustomerError.CustomerIdAlreadyExists(cmd.id))
+      Effects.failWhen(repo.findByEmail(cmd.contact.email).isDefined)(
+        CustomerError.EmailAlreadyRegistered(cmd.contact.email)
+      )
+      val customer = Customer.register(cmd, now).ok
+      repo.save(customer)
+      eventBus.publish(CustomerRegistered(customer.id, customer.segment, customer.tier, now))
+      customer.toView
+    }
 
-  override def getById(id: CustomerId): IO[CustomerError.NotFound, CustomerView] =
-    repo.findById(id).someOrFail(new CustomerError.NotFound(id)).map(_.toView)
+  override def getById(id: CustomerId): Either[CustomerError.NotFound, CustomerView] =
+    repo.findById(id).map(_.toView).toRight(new CustomerError.NotFound(id))
 
   override def findByIdentifier(
       identifier: CustomerIdentifier
-  ): IO[CustomerError.NotFoundByIdentifier, CustomerView] =
+  ): Either[CustomerError.NotFoundByIdentifier, CustomerView] =
     val lookup = identifier match
       case CustomerIdentifier.Email(email)        => repo.findByEmail(email)
       case CustomerIdentifier.CompanyRegNo(regNo) => repo.findByRegistrationNumber(regNo)
       case CustomerIdentifier.VatId(vatId)        => repo.findByVatId(vatId)
-    lookup.someOrFail(new CustomerError.NotFoundByIdentifier(identifier)).map(_.toView)
+    lookup.map(_.toView).toRight(new CustomerError.NotFoundByIdentifier(identifier))
 
-  override def listCustomers(filter: CustomerFilter = CustomerFilter()): UIO[List[CustomerView]] =
-    repo.search(filter).map(_.map(_.toView))
+  override def listCustomers(filter: CustomerFilter = CustomerFilter()): List[CustomerView] =
+    repo.search(filter).map(_.toView)
 
   override def approve(
       id: CustomerId,
       actor: CustomerActor = CustomerActor.System
-  ): IO[CustomerError, CustomerView] =
-    for
-      now      <- Effects.now
-      customer <- repo.findById(id).someOrFail(CustomerError.NotFound(id))
-      updated  <- (customer.approve(actor, now)).orAbort
-      _        <- repo.save(updated)
-      _        <- eventBus.publish(CustomerApproved(updated.id, now))
-    yield updated.toView
+  ): Either[CustomerError, CustomerView] =
+    either {
+      val now      = Effects.now
+      val customer = repo.findById(id).orFail(CustomerError.NotFound(id))
+      val updated  = customer.approve(actor, now).ok
+      repo.save(updated)
+      eventBus.publish(CustomerApproved(updated.id, now))
+      updated.toView
+    }
 
   override def suspend(
       id: CustomerId,
       reason: NonEmptyString,
       by: Option[EmployeeId],
       byName: Option[NonEmptyString] = None
-  ): IO[CustomerError, CustomerView] =
-    for
-      now      <- Effects.now
-      customer <- repo.findById(id).someOrFail(CustomerError.NotFound(id))
-      updated  <- (customer.suspend(reason, by, byName, now)).orAbort
-      _        <- repo.save(updated)
-    yield updated.toView
+  ): Either[CustomerError, CustomerView] =
+    either {
+      val now      = Effects.now
+      val customer = repo.findById(id).orFail(CustomerError.NotFound(id))
+      val updated  = customer.suspend(reason, by, byName, now).ok
+      repo.save(updated)
+      updated.toView
+    }
 
   override def deactivate(
       id: CustomerId,
       reason: NonEmptyString,
       by: Option[EmployeeId],
       byName: Option[NonEmptyString] = None
-  ): IO[CustomerError, CustomerView] =
-    for
-      now      <- Effects.now
-      customer <- repo.findById(id).someOrFail(CustomerError.NotFound(id))
-      updated  <- (customer.deactivate(reason, by, byName, now)).orAbort
-      _        <- repo.save(updated)
-    yield updated.toView
+  ): Either[CustomerError, CustomerView] =
+    either {
+      val now      = Effects.now
+      val customer = repo.findById(id).orFail(CustomerError.NotFound(id))
+      val updated  = customer.deactivate(reason, by, byName, now).ok
+      repo.save(updated)
+      updated.toView
+    }
 
   override def changeTier(
       id: CustomerId,
       newTier: CustomerTier,
       actor: CustomerActor = CustomerActor.System
-  ): IO[CustomerError, CustomerView] =
-    for
-      now      <- Effects.now
-      customer <- repo.findById(id).someOrFail(CustomerError.NotFound(id))
-      prev    = customer.tier
-      updated = customer.withTier(newTier, actor, now)
-      _ <- repo.save(updated)
-      _ <- eventBus.publish(CustomerTierChanged(updated.id, prev, newTier, now)).when(prev != newTier)
-    yield updated.toView
+  ): Either[CustomerError, CustomerView] =
+    either {
+      val now      = Effects.now
+      val customer = repo.findById(id).orFail(CustomerError.NotFound(id))
+      val prev     = customer.tier
+      val updated  = customer.withTier(newTier, actor, now)
+      repo.save(updated)
+      if prev != newTier then eventBus.publish(CustomerTierChanged(updated.id, prev, newTier, now))
+      updated.toView
+    }
 
   override def grantPaymentTerms(
       id: CustomerId,
       terms: PaymentTerms,
       actor: CustomerActor = CustomerActor.System
-  ): IO[CustomerError, CustomerView] =
-    for
-      now      <- Effects.now
-      customer <- repo.findById(id).someOrFail(CustomerError.NotFound(id))
-      updated  <- (customer.withPaymentTerms(terms, actor, now)).orAbort
-      _        <- repo.save(updated)
-    yield updated.toView
+  ): Either[CustomerError, CustomerView] =
+    either {
+      val now      = Effects.now
+      val customer = repo.findById(id).orFail(CustomerError.NotFound(id))
+      val updated  = customer.withPaymentTerms(terms, actor, now).ok
+      repo.save(updated)
+      updated.toView
+    }
 
-  override def updateProfile(cmd: UpdateCustomerProfileCmd): IO[CustomerError, CustomerView] =
-    for
-      now      <- Effects.now
-      customer <- repo.findById(cmd.id).someOrFail(CustomerError.NotFound(cmd.id))
-      _        <- Effects.when(cmd.contact.email != customer.contact.email) {
-        repo
-          .findByEmail(cmd.contact.email)
-          .flatMap(existing =>
-            Effects.failWhen(existing.exists(_.id != cmd.id))(CustomerError.EmailAlreadyRegistered(cmd.contact.email))
-          )
-      }
-      updated <- (customer.updateProfile(cmd, now)).orAbort
-      _       <- repo.save(updated)
-    yield updated.toView
+  override def updateProfile(cmd: UpdateCustomerProfileCmd): Either[CustomerError, CustomerView] =
+    either {
+      val now      = Effects.now
+      val customer = repo.findById(cmd.id).orFail(CustomerError.NotFound(cmd.id))
+      if cmd.contact.email != customer.contact.email then
+        Effects.failWhen(repo.findByEmail(cmd.contact.email).exists(_.id != cmd.id))(
+          CustomerError.EmailAlreadyRegistered(cmd.contact.email)
+        )
+      val updated = customer.updateProfile(cmd, now).ok
+      repo.save(updated)
+      updated.toView
+    }
 
-  override def updateAddresses(cmd: UpdateCustomerAddressesCmd): IO[CustomerError, CustomerView] =
-    for
-      now      <- Effects.now
-      customer <- repo.findById(cmd.id).someOrFail(CustomerError.NotFound(cmd.id))
-      updated = customer.updateAddresses(cmd, now)
-      _ <- repo.save(updated)
-    yield updated.toView
+  override def updateAddresses(cmd: UpdateCustomerAddressesCmd): Either[CustomerError, CustomerView] =
+    either {
+      val now      = Effects.now
+      val customer = repo.findById(cmd.id).orFail(CustomerError.NotFound(cmd.id))
+      val updated  = customer.updateAddresses(cmd, now)
+      repo.save(updated)
+      updated.toView
+    }
 
   override def addNote(
       id: CustomerId,
       text: NonEmptyString,
       by: Option[EmployeeId],
       byName: Option[NonEmptyString] = None
-  ): IO[CustomerError, CustomerView] =
-    for
-      now      <- Effects.now
-      customer <- repo.findById(id).someOrFail(CustomerError.NotFound(id))
-      updated = customer.addNote(text, by, byName, now)
-      _ <- repo.save(updated)
-    yield updated.toView
+  ): Either[CustomerError, CustomerView] =
+    either {
+      val now      = Effects.now
+      val customer = repo.findById(id).orFail(CustomerError.NotFound(id))
+      val updated  = customer.addNote(text, by, byName, now)
+      repo.save(updated)
+      updated.toView
+    }
 
 private[customers] object CustomerServiceLive:
   def make(repo: CustomerRepository, eventBus: EventBus): CustomerService = CustomerServiceLive(repo, eventBus)

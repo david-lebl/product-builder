@@ -1,6 +1,5 @@
 package mpbuilder.app
 
-import zio.*
 import mpbuilder.app.http.HttpConfig
 import mpbuilder.notifications.templates.BrandingSettings
 import mpbuilder.platform.config.EnvReader
@@ -47,6 +46,6 @@ object ProdConfig:
       )
     )
 
-  def fromEnv(env: Map[String, String]): IO[String, ProdConfig] = ZIO.fromEither(reader.parse(env))
+  def fromEnv(env: Map[String, String]): Either[String, ProdConfig] = reader.parse(env)
 
-  def load: IO[String, ProdConfig] = reader.load
+  def load: Either[String, ProdConfig] = reader.load()

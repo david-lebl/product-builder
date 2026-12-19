@@ -1,9 +1,6 @@
 package mpbuilder.notifications
 
-import zio.prelude.Validation
-
 import mpbuilder.shared.*
-import zio.*
 import java.time.Instant
 
 // ── Identity ─────────────────────────────────────────────────────────────────
@@ -213,7 +210,7 @@ final case class DeliveryError(message: String, permanent: Boolean = false)
   * Template copy, localisation and markup live in outbound adapters (e.g. `02-o-templates`), never in `01-c-core`.
   */
 trait NotificationRenderer:
-  def render(content: NotificationContent, recipient: Recipient): IO[NotificationError, RenderedMessage]
+  def render(content: NotificationContent, recipient: Recipient): Either[NotificationError, RenderedMessage]
 
 object NotificationRenderer:
   /** Routes rendering to the adapter registered for the recipient's channel. */
@@ -221,7 +218,7 @@ object NotificationRenderer:
     (content, recipient) =>
       renderers.get(recipient.channel) match
         case Some(renderer) => renderer.render(content, recipient)
-        case None           => ZIO.fail(NotificationError.UnsupportedChannel(recipient.channel))
+        case None           => Left(NotificationError.UnsupportedChannel(recipient.channel))
 
 // ── Outbound port: channel delivery ──────────────────────────────────────────
 
@@ -235,7 +232,7 @@ final case class OutboundNotification(
   def channel: NotificationChannel = message.channel
 
 trait NotificationSender:
-  def send(notification: OutboundNotification): IO[DeliveryError, Unit]
+  def send(notification: OutboundNotification): Either[DeliveryError, Unit]
 
 object NotificationSender:
   /** Routes each outbound notification to the sender registered for its channel. */
@@ -244,14 +241,14 @@ object NotificationSender:
       senders.get(notification.channel) match
         case Some(sender) => sender.send(notification)
         case None         =>
-          ZIO.fail(DeliveryError(s"No sender configured for channel ${notification.channel}", permanent = true))
+          Left(DeliveryError(s"No sender configured for channel ${notification.channel}", permanent = true))
 
   /** Logs each notification instead of sending it — the default for local development and the static browser demo. */
   val logging: NotificationSender = new LoggingNotificationSender
 
-/** Logs each notification at WARN (like dev OTP delivery) so it shows with the server's default log level. */
+/** Logs each notification at INFO instead of delivering it. */
 final class LoggingNotificationSender extends NotificationSender:
-  override def send(notification: OutboundNotification): IO[DeliveryError, Unit] =
+  override def send(notification: OutboundNotification): Either[DeliveryError, Unit] =
     val header =
       s"[DEV ${notification.channel.toString.toUpperCase}] to=${notification.recipient.address.raw} id=${notification.id.value}"
     val detail = notification.message match
@@ -259,7 +256,8 @@ final class LoggingNotificationSender extends NotificationSender:
       case RenderedMessage.Sms(text)                   => text
       case RenderedMessage.WhatsApp(tpl, lang, params) =>
         s"template=$tpl lang=$lang params=${params.mkString("[", ", ", "]")}"
-    ZIO.logWarning(s"$header $detail")
+    PlatformLog.info(s"$header $detail")
+    Right(())
 
 // ── Inbound port (Module API) ────────────────────────────────────────────────
 
@@ -267,12 +265,12 @@ trait NotificationService:
   /** Renders the notification and stores it as `Pending`. Returns `false` (and stores nothing) when a notification
     * with the same id already exists.
     */
-  def enqueue(cmd: NotifyCmd): IO[NotificationError, Boolean]
+  def enqueue(cmd: NotifyCmd): Either[NotificationError, Boolean]
 
   /** Attempts every notification that is due: marks it `Sent`, schedules a retry, or gives up. */
-  def dispatchDue: UIO[DispatchReport]
+  def dispatchDue: DispatchReport
 
   /** The delivery log of one order, newest first. */
-  def listForOrder(orderId: OrderId): UIO[List[Notification]]
+  def listForOrder(orderId: OrderId): List[Notification]
 
-  def listRecent(limit: Int = 50): UIO[List[Notification]]
+  def listRecent(limit: Int = 50): List[Notification]

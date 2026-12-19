@@ -1,7 +1,6 @@
 package mpbuilder.admin.views
 
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.admin.state.BackofficeState
@@ -54,7 +53,7 @@ object CatalogManagerView:
       state: BackofficeState,
       enabled: Boolean,
       canManage: Boolean,
-      onToggle: () => UIO[Unit]
+      onToggle: () => Any
   ): Node =
     if !canManage then emptyNode
     else

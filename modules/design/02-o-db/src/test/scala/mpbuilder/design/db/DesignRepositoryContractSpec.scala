@@ -2,39 +2,38 @@ package mpbuilder.design
 package db
 
 import core.*
-import com.augustnagro.magnum.*
-import zio.*
-import mpbuilder.testkit.ZSpec
+import mpbuilder.testkit.OxSpec
 import mpbuilder.design.memory.DesignMemory
 import mpbuilder.platform.db.PostgresTestSupport
 import mpbuilder.shared.*
+import ox.{Ox, supervised}
 
 import java.time.Instant
 
-object DesignRepositoryContractSpec extends ZSpec:
+class DesignRepositoryContractSpec extends OxSpec:
 
-  private type FreshRepos = ZIO[Scope, Throwable, DesignMemory.Repositories]
+  private type FreshRepos = Ox ?=> DesignMemory.Repositories
 
   private def inMemory: FreshRepos = DesignMemory.repositories
 
   private def postgres: FreshRepos =
-    PostgresTestSupport.database(List(DesignDb.migrations)).map { db =>
-      DesignMemory.Repositories(
-        projects = DesignDb.projectRepository(db),
-        assets = DesignDb.assetRepository(db),
-        snapshots = DesignDb.snapshotRepository(db),
-        outputs = DesignDb.outputRepository(db)
-      )
-    }
+    val db = PostgresTestSupport.database(List(DesignDb.migrations))
+    DesignMemory.Repositories(
+      projects = DesignDb.projectRepository(db),
+      assets = DesignDb.assetRepository(db),
+      snapshots = DesignDb.snapshotRepository(db),
+      outputs = DesignDb.outputRepository(db)
+    )
 
   private val t0       = Instant.parse("2026-12-08T10:00:00Z")
   private val guest    = Shopper.Guest(GuestId.unsafe("guest-1"))
   private val customer = Shopper.Customer(CustomerId.unsafe("cust-1"))
   private val sticker  = DesignTemplates.blank(TemplateContext(Language.En, 2027), DesignProductKind.Sticker)
 
-  private def contract(label: String, fresh: => FreshRepos): Unit =
+  private def contract(label: String, make: FreshRepos): Unit =
+    def fresh(using Ox): DesignMemory.Repositories = make
     label - {
-      "projects round-trip across Draft, Submitted, Archived and owner queries" in {
+      "projects round-trip across Draft, Submitted, Archived and owner queries" in supervised {
         val p1 = DesignProject(
           DesignId.unsafe("d-1"),
           "Sticker 1",
@@ -51,27 +50,25 @@ object DesignRepositoryContractSpec extends ZSpec:
           status = DesignStatus.Submitted(ArtworkId.unsafe("art-1"), t0.plusSeconds(30)),
           updatedAt = t0.plusSeconds(30)
         )
-        for
-          repos  <- fresh
-          _      <- repos.projects.save(p1)
-          found1 <- repos.projects.findById(p1.id)
-          byG    <- repos.projects.findByOwner(guest)
-          _      <- repos.projects.save(p1Sub)
-          found2 <- repos.projects.findById(p1.id)
-          byG2   <- repos.projects.findByOwner(guest)
-          byC    <- repos.projects.findByOwner(customer)
-          _      <- repos.projects.delete(p1.id)
-          gone   <- repos.projects.findById(p1.id)
-        yield
-          assert(found1.contains(p1))
-          assert(byG == List(p1))
-          assert(found2.contains(p1Sub))
-          assert(byG2.isEmpty)
-          assert(byC == List(p1Sub))
-          assert(gone.isEmpty)
+        val repos  = fresh
+        repos.projects.save(p1)
+        val found1 = repos.projects.findById(p1.id)
+        val byG    = repos.projects.findByOwner(guest)
+        repos.projects.save(p1Sub)
+        val found2 = repos.projects.findById(p1.id)
+        val byG2   = repos.projects.findByOwner(guest)
+        val byC    = repos.projects.findByOwner(customer)
+        repos.projects.delete(p1.id)
+        val gone   = repos.projects.findById(p1.id)
+        assert(found1.contains(p1))
+        assert(byG == List(p1))
+        assert(found2.contains(p1Sub))
+        assert(byG2.isEmpty)
+        assert(byC == List(p1Sub))
+        assert(gone.isEmpty)
       }
 
-      "assets enforce per-owner visibility and transfer cleanly from guest to customer" in {
+      "assets enforce per-owner visibility and transfer cleanly from guest to customer" in supervised {
         val sha = Sha256.digest("photo-bytes".getBytes("UTF-8"))
         val rec = DesignAssetRecord(
           id = DesignAssetRecord.idForSha256(sha),
@@ -84,27 +81,25 @@ object DesignRepositoryContractSpec extends ZSpec:
           size = ByteSize.fromBytes(2048),
           createdAt = t0
         )
-        for
-          repos   <- fresh
-          _       <- repos.assets.save(rec, guest)
-          gFound  <- repos.assets.findOwnedById(guest, rec.id)
-          cHidden <- repos.assets.findOwnedById(customer, rec.id)
-          byShaG  <- repos.assets.findOwnedBySha256s(guest, List(sha))
-          moved   <- repos.assets.transferOwner(guest, customer)
-          gAfter  <- repos.assets.findOwnedById(guest, rec.id)
-          cAfter  <- repos.assets.findOwnedById(customer, rec.id)
-          byIds   <- repos.assets.findByIds(Set(rec.id))
-        yield
-          assert(gFound.contains(rec))
-          assert(cHidden.isEmpty)
-          assert(byShaG == List(rec))
-          assert(moved == 1)
-          assert(gAfter.isEmpty)
-          assert(cAfter.contains(rec))
-          assert(byIds == Map(rec.id -> rec))
+        val repos   = fresh
+        repos.assets.save(rec, guest)
+        val gFound  = repos.assets.findOwnedById(guest, rec.id)
+        val cHidden = repos.assets.findOwnedById(customer, rec.id)
+        val byShaG  = repos.assets.findOwnedBySha256s(guest, List(sha))
+        val moved   = repos.assets.transferOwner(guest, customer)
+        val gAfter  = repos.assets.findOwnedById(guest, rec.id)
+        val cAfter  = repos.assets.findOwnedById(customer, rec.id)
+        val byIds   = repos.assets.findByIds(Set(rec.id))
+        assert(gFound.contains(rec))
+        assert(cHidden.isEmpty)
+        assert(byShaG == List(rec))
+        assert(moved == 1)
+        assert(gAfter.isEmpty)
+        assert(cAfter.contains(rec))
+        assert(byIds == Map(rec.id -> rec))
       }
 
-      "snapshots and production outputs with multiple files round-trip by id and order" in {
+      "snapshots and production outputs with multiple files round-trip by id and order" in supervised {
         val orderId = OrderId.unsafe("ord-99")
         val snap    = DesignSnapshot(
           id = DesignSnapshotId.unsafe("snap-99"),
@@ -160,29 +155,27 @@ object DesignRepositoryContractSpec extends ZSpec:
           requestedBy = None,
           completedAt = None
         )
-        for
-          repos    <- fresh
-          _        <- repos.snapshots.insert(snap)
-          gotSnap  <- repos.snapshots.findById(snap.id)
-          byOrdS   <- repos.snapshots.findByOrder(orderId)
-          _        <- repos.outputs.save(out)
-          gotOut   <- repos.outputs.findById(out.id)
-          byOrdO   <- repos.outputs.findByOrder(orderId)
-          _        <- repos.outputs.save(queuedOut)
-          claim1   <- repos.outputs.claimQueued(10)
-          claim2   <- repos.outputs.claimQueued(10)
-          requeued <- repos.outputs.requeueStaleGenerating(Instant.now().plusSeconds(60))
-          claim3   <- repos.outputs.claimQueued(10)
-        yield
-          assert(gotSnap.contains(snap))
-          assert(byOrdS == List(snap))
-          assert(gotOut.contains(out))
-          assert(byOrdO == List(out))
-          assert(claim1.map(_.id) == List(queuedOut.id))
-          assert(claim1.head.status == ProductionOutputStatus.Generating && claim1.head.includeWhiteUnderprint)
-          assert(claim2.isEmpty)
-          assert(requeued == 1)
-          assert(claim3.map(_.id) == List(queuedOut.id))
+        val repos    = fresh
+        repos.snapshots.insert(snap)
+        val gotSnap  = repos.snapshots.findById(snap.id)
+        val byOrdS   = repos.snapshots.findByOrder(orderId)
+        repos.outputs.save(out)
+        val gotOut   = repos.outputs.findById(out.id)
+        val byOrdO   = repos.outputs.findByOrder(orderId)
+        repos.outputs.save(queuedOut)
+        val claim1   = repos.outputs.claimQueued(10)
+        val claim2   = repos.outputs.claimQueued(10)
+        val requeued = repos.outputs.requeueStaleGenerating(Instant.now().plusSeconds(60))
+        val claim3   = repos.outputs.claimQueued(10)
+        assert(gotSnap.contains(snap))
+        assert(byOrdS == List(snap))
+        assert(gotOut.contains(out))
+        assert(byOrdO == List(out))
+        assert(claim1.map(_.id) == List(queuedOut.id))
+        assert(claim1.head.status == ProductionOutputStatus.Generating && claim1.head.includeWhiteUnderprint)
+        assert(claim2.isEmpty)
+        assert(requeued == 1)
+        assert(claim3.map(_.id) == List(queuedOut.id))
       }
     }
 

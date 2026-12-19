@@ -11,39 +11,38 @@ import mpbuilder.platform.db.{Database, PostgresTestSupport}
 import mpbuilder.pricing.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
-import zio.*
-import mpbuilder.testkit.ZSpec
+import mpbuilder.testkit.OxSpec
+import ox.{Ox, supervised}
 
 import java.nio.file.Files
+import scala.concurrent.duration.{Duration, FiniteDuration}
 
 /** Product-page pricing on PostgreSQL: the price matrix stays within a tiny query budget, matches the
   * one-quote-at-a-time reference, and sees admin catalog / pricelist edits immediately (cache invalidation).
   */
-object PriceMatrixPerformanceSpec extends ZSpec:
+class PriceMatrixPerformanceSpec extends OxSpec:
 
   private val quantities = List(1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000).map(Quantity.unsafe)
 
   /** Runs `f` and returns its result, the DB blocks (≈ round trips) it started and its wall-clock time. */
-  private def measured[R, E, A](db: Database)(f: => ZIO[R, E, A]): ZIO[R, E, (A, Long, Duration)] =
-    for
-      before <- ZIO.succeed(db.blockCount)
-      start  <- ZIO.succeed(java.lang.System.nanoTime())
-      a      <- f
-      end    <- ZIO.succeed(java.lang.System.nanoTime())
-      after  <- ZIO.succeed(db.blockCount)
-    yield (a, after - before, Duration.fromNanos(end - start))
+  private def measured[A](db: Database)(f: => A): (A, Long, FiniteDuration) =
+    val before = db.blockCount
+    val start  = java.lang.System.nanoTime()
+    val a      = f
+    val end    = java.lang.System.nanoTime()
+    val after  = db.blockCount
+    (a, after - before, Duration.fromNanos(end - start))
 
-  private def seeded =
-    for
-      db  <- PostgresTestSupport.database(PostgresRuntime.migrationSets)
-      svc <- PostgresRuntime.services(
-        db,
-        new LocalFileBlobStorage(Files.createTempDirectory("matrix-perf")),
-        ArtworkStoragePolicy.default,
-        SampleCompanyRegistry.registry
-      )
-      _ <- DemoSeeder.seedIfEmpty(db, svc.identity, svc.blobs)
-    yield svc
+  private def seeded(using Ox): PostgresRuntime.PostgresServices =
+    val db  = PostgresTestSupport.database(PostgresRuntime.migrationSets)
+    val svc = PostgresRuntime.services(
+      db,
+      new LocalFileBlobStorage(Files.createTempDirectory("matrix-perf")),
+      ArtworkStoragePolicy.default,
+      SampleCompanyRegistry.registry
+    )
+    val _ = DemoSeeder.seedIfEmpty(db, svc.identity, svc.blobs).orDieAny
+    svc
 
   private def flyersCmd(cat: ProductCatalog): (ProductCategory, ConfigureProductCmd) =
     val flyers = cat.categories(SampleCatalog.flyersId)
@@ -54,41 +53,39 @@ object PriceMatrixPerformanceSpec extends ZSpec:
 
   /** The reference: every cell priced on its own through `configureAndQuote` (sequential, uncached semantics). */
   private def reference(sf: StorefrontFacade, cmd: ConfigureProductCmd, rows: List[Quantity]) =
-    ZIO
-      .foreach(rows) { qty =>
-        ZIO.foreach(List(ManufacturingSpeed.Economy, ManufacturingSpeed.Standard, ManufacturingSpeed.Express)) {
-          speed =>
-            sf.configureAndQuote(
-              cmd.copy(specs = cmd.specs.copy(quantity = qty)),
-              Currency.CZK,
-              speed,
-              None,
-              None,
-              Language.En
-            ).map { r =>
-              val q = r.pricing.effectiveQuote
-              (qty, speed, q.netTotal, q.grossTotal, r.speedOptions.find(_.speed == speed).exists(_.available))
-            }
-        }
+    rows.flatMap { qty =>
+      List(ManufacturingSpeed.Economy, ManufacturingSpeed.Standard, ManufacturingSpeed.Express).map { speed =>
+        val r = sf
+          .configureAndQuote(
+            cmd.copy(specs = cmd.specs.copy(quantity = qty)),
+            Currency.CZK,
+            speed,
+            None,
+            None,
+            Language.En
+          )
+          .orDieAny
+        val q = r.pricing.effectiveQuote
+        (qty, speed, q.netTotal, q.grossTotal, r.speedOptions.find(_.speed == speed).exists(_.available))
       }
-      .map(_.flatten)
+    }
 
   private def cellsOf(m: PriceMatrix) =
     m.rows.flatMap(r => r.cells.map(c => (r.quantity, c.speed, c.netTotal, c.grossTotal, c.available)))
 
   "price matrix on PostgreSQL" - {
     "costs a handful of DB round trips, stays fast once warm and matches the per-cell reference" in {
-      for
-        svc <- seeded
-        sf = svc.storefront
-        cat <- sf.getCatalog
-        (flyers, cmd) = flyersCmd(cat)
-        cold <- measured(svc.db)(sf.quotePriceMatrix(cmd, quantities, Currency.CZK, None, None))
-        warm <- measured(svc.db)(
-          ZIO.foreach(1 to 10)(_ => sf.quotePriceMatrix(cmd, quantities, Currency.CZK, None, None))
+      supervised {
+        val svc           = seeded
+        val sf            = svc.storefront
+        val cat           = sf.getCatalog
+        val (flyers, cmd) = flyersCmd(cat)
+        val cold          = measured(svc.db)(sf.quotePriceMatrix(cmd, quantities, Currency.CZK, None, None).orDieAny)
+        val warm          = measured(svc.db)(
+          (1 to 10).map(_ => sf.quotePriceMatrix(cmd, quantities, Currency.CZK, None, None).orDieAny)
         )
-        tiers   <- measured(svc.db)(sf.quotePriceMatrix(cmd, Nil, Currency.CZK, None, None))
-        presetQ <- measured(svc.db)(
+        val tiers   = measured(svc.db)(sf.quotePriceMatrix(cmd, Nil, Currency.CZK, None, None).orDieAny)
+        val presetQ = measured(svc.db)(
           sf.pricePreset(
             flyers.id,
             flyers.presets.head.id,
@@ -97,11 +94,10 @@ object PriceMatrixPerformanceSpec extends ZSpec:
             None,
             None,
             Language.En
-          )
+          ).orDieAny
         )
-        matrix = cold._1
-        ref <- reference(sf, cmd, matrix.rows.map(_.quantity))
-      yield
+        val matrix                           = cold._1
+        val ref                              = reference(sf, cmd, matrix.rows.map(_.quantity))
         val (_, coldBlocks, coldTime)        = cold
         val (warmRuns, warmBlocks, warmTime) = warm
         println(
@@ -117,33 +113,35 @@ object PriceMatrixPerformanceSpec extends ZSpec:
         // Warm: only the (single) quote-ID draw touches the database.
         assert(warmBlocks <= 10L)
         assert(tiers._2 <= 1L)
+      }
     }
 
     "admin catalog and pricelist edits are visible to the next storefront request" in {
-      for
-        svc <- seeded
-        sf = svc.storefront
-        bo = svc.backoffice
-        cat <- sf.getCatalog
-        (flyers, cmd) = flyersCmd(cat)
-        before <- sf.quotePriceMatrix(cmd, Nil, Currency.CZK, None, None)
-        admin  <- bo.loginStaff(SampleIdentity.adminEmployeePrincipal.email, SampleIdentity.demoEmployeePassword)
-        token = admin.session.token
-        czk <- bo.listPricelists(token).map(_.find(_.currency == Currency.CZK).get)
-        doubled = czk.copy(entries = czk.entries.map(e => e.copy(rate = e.rate.mapMoney(_ * BigDecimal(2)))))
-        _     <- bo.savePricelist(token, doubled)
-        after <- sf.quotePriceMatrix(cmd, Nil, Currency.CZK, None, None)
-        ref   <- reference(sf, cmd, after.rows.map(_.quantity))
-        renamed = flyers.copy(presets = flyers.presets.reverse)
-        _    <- bo.upsertCategory(token, renamed)
-        cat2 <- sf.getCatalog
-      yield
+      supervised {
+        val svc           = seeded
+        val sf            = svc.storefront
+        val bo            = svc.backoffice
+        val cat           = sf.getCatalog
+        val (flyers, cmd) = flyersCmd(cat)
+        val before        = sf.quotePriceMatrix(cmd, Nil, Currency.CZK, None, None).orDieAny
+        val admin         =
+          bo.loginStaff(SampleIdentity.adminEmployeePrincipal.email, SampleIdentity.demoEmployeePassword).orDieAny
+        val token   = admin.session.token
+        val czk     = bo.listPricelists(token).orDieAny.find(_.currency == Currency.CZK).get
+        val doubled = czk.copy(entries = czk.entries.map(e => e.copy(rate = e.rate.mapMoney(_ * BigDecimal(2)))))
+        val _       = bo.savePricelist(token, doubled).orDieAny
+        val after   = sf.quotePriceMatrix(cmd, Nil, Currency.CZK, None, None).orDieAny
+        val ref     = reference(sf, cmd, after.rows.map(_.quantity))
+        val renamed = flyers.copy(presets = flyers.presets.reverse)
+        val _       = bo.upsertCategory(token, renamed).orDieAny
+        val cat2    = sf.getCatalog
         assert(cellsOf(after) != cellsOf(before))
         assert(cellsOf(after) == ref)
         assert(
           after.rows.flatMap(_.cells).map(_.netTotal.value).sum > before.rows.flatMap(_.cells).map(_.netTotal.value).sum
         )
         assert(cat2.categories(SampleCatalog.flyersId).presets == renamed.presets)
+      }
     }
   }
 end PriceMatrixPerformanceSpec

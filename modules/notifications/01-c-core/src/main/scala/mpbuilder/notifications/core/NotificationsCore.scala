@@ -2,23 +2,24 @@ package mpbuilder.notifications
 package core
 
 import mpbuilder.shared.*
-import zio.*
+
 import java.time.{Duration as JDuration, Instant}
+import scala.util.control.NonFatal
 
 // ── Outbound port: outbox persistence ────────────────────────────────────────
 
 private[notifications] trait NotificationRepository:
   /** Stores `n` unless a notification with its id exists; `true` when stored. */
-  def insertIfAbsent(n: Notification): UIO[Boolean]
+  def insertIfAbsent(n: Notification): Boolean
 
   /** Replaces the stored notification with the same id. */
-  def update(n: Notification): UIO[Unit]
+  def update(n: Notification): Unit
 
   /** `Pending` notifications whose next attempt is at or before `now`, oldest first. */
-  def due(now: Instant, limit: Int): UIO[List[Notification]]
+  def due(now: Instant, limit: Int): List[Notification]
 
   /** Newest first. */
-  def search(filter: NotificationFilter): UIO[List[Notification]]
+  def search(filter: NotificationFilter): List[Notification]
 
 // ── Retry policy ─────────────────────────────────────────────────────────────
 
@@ -94,58 +95,54 @@ private[notifications] final class NotificationServiceLive(
     batchSize: Int
 ) extends NotificationService:
 
-  override def enqueue(cmd: NotifyCmd): IO[NotificationError, Boolean] =
-    for
-      rendered <- renderer.render(cmd.content, cmd.recipient)
-      _        <- Effects.failWhen(rendered.channel != cmd.recipient.channel)(
+  override def enqueue(cmd: NotifyCmd): Either[NotificationError, Boolean] =
+    either {
+      val rendered = renderer.render(cmd.content, cmd.recipient).ok
+      Effects.failWhen(rendered.channel != cmd.recipient.channel)(
         NotificationError.ChannelMismatch(cmd.recipient.channel, rendered.channel)
       )
-      now    <- Effects.now
-      stored <- repo.insertIfAbsent(Delivery.create(cmd, rendered, now))
-    yield stored
-
-  override def dispatchDue: UIO[DispatchReport] =
-    Effects.now.flatMap(dispatchDueAt)
-
-  def dispatchDueAt(now: Instant): UIO[DispatchReport] =
-    repo.due(now, batchSize).flatMap { due =>
-      ZIO.foldLeft(due)(DispatchReport.empty)((report, n) => attempt(n, now).map(add(report, _)))
+      val now = Effects.now
+      repo.insertIfAbsent(Delivery.create(cmd, rendered, now))
     }
 
-  private def attempt(n: Notification, now: Instant): UIO[Notification] =
-    for
-      result <- sender.send(Delivery.outbound(n)).exit
-      next = result match
-        case Exit.Success(_)     => Delivery.sent(n, now)
-        case Exit.Failure(cause) =>
-          cause.failureOrCause match
-            case Left(error)  => Delivery.failed(n, error, policy, now)
-            case Right(other) =>
-              val ex = other.squash
-              Delivery.failed(n, DeliveryError(s"${ex.getClass.getSimpleName}: ${ex.getMessage}"), policy, now)
-      _ <- logFailure(next)
-      _ <- repo.update(next)
-    yield next
+  override def dispatchDue: DispatchReport =
+    dispatchDueAt(Effects.now)
 
-  private def logFailure(n: Notification): UIO[Unit] =
+  def dispatchDueAt(now: Instant): DispatchReport =
+    repo.due(now, batchSize).foldLeft(DispatchReport.empty)((report, n) => add(report, attempt(n, now)))
+
+  private def attempt(n: Notification, now: Instant): Notification =
+    val next =
+      try
+        sender.send(Delivery.outbound(n)) match
+          case Right(())   => Delivery.sent(n, now)
+          case Left(error) => Delivery.failed(n, error, policy, now)
+      catch
+        case NonFatal(ex) =>
+          Delivery.failed(n, DeliveryError(s"${ex.getClass.getSimpleName}: ${ex.getMessage}"), policy, now)
+    logFailure(next)
+    repo.update(next)
+    next
+
+  private def logFailure(n: Notification): Unit =
     n.lastError match
-      case None      => ZIO.unit
+      case None      => ()
       case Some(err) =>
         val label =
           s"Notification ${n.id.value} (${n.channel} to ${n.recipient.address.raw}, attempt ${n.attempts}/${policy.maxAttempts})"
         n.nextAttemptAt match
-          case Some(at) => ZIO.logWarning(s"$label failed, retrying at $at: $err")
-          case None     => ZIO.logError(s"$label failed permanently: $err")
+          case Some(at) => PlatformLog.warn(s"$label failed, retrying at $at: $err")
+          case None     => PlatformLog.error(s"$label failed permanently: $err")
 
   private def add(report: DispatchReport, n: Notification): DispatchReport = n.status match
     case DeliveryStatus.Sent    => report.copy(sent = report.sent + 1)
     case DeliveryStatus.Failed  => report.copy(failed = report.failed + 1)
     case DeliveryStatus.Pending => report.copy(retrying = report.retrying + 1)
 
-  override def listForOrder(orderId: OrderId): UIO[List[Notification]] =
+  override def listForOrder(orderId: OrderId): List[Notification] =
     repo.search(NotificationFilter(orderId = Some(orderId)))
 
-  override def listRecent(limit: Int): UIO[List[Notification]] =
+  override def listRecent(limit: Int): List[Notification] =
     repo.search(NotificationFilter(limit = limit))
 
 /** Reference semantics of [[NotificationRepository]] queries, shared by the in-memory adapter and the contract spec. */
@@ -178,19 +175,15 @@ private[notifications] object NotificationsCoreLayers:
   ): NotificationService =
     NotificationServiceLive(repo, renderer, sender, policy, batchSize)
 
-/** Background delivery: attempts due notifications every `interval`, forever. A failed round is logged and the next
-  * one runs as usual (each notification's own retry schedule lives in the outbox).
+/** Single round of background delivery. A failed round is logged so callers (e.g. `AppServer`) can loop with sleep
+  * (each notification's own retry schedule lives in the outbox).
   */
 object NotificationDispatcher:
-  def loop(service: NotificationService, interval: Duration): UIO[Nothing] =
-    service.dispatchDue
-      .foldCauseZIO(
-        cause => ZIO.logErrorCause("Customer notification dispatch failed", cause),
-        r =>
-          ZIO
-            .logWarning(s"Customer notifications: sent=${r.sent} retrying=${r.retrying} failed=${r.failed}")
-            .when(r.retrying + r.failed > 0)
-            .unit
-      )
-      .zipRight(ZIO.sleep(interval))
-      .forever
+  def tick(service: NotificationService): Unit =
+    try
+      val r = service.dispatchDue
+      if r.retrying + r.failed > 0 then
+        PlatformLog.warn(s"Customer notifications: sent=${r.sent} retrying=${r.retrying} failed=${r.failed}")
+    catch
+      case NonFatal(cause) =>
+        PlatformLog.error("Customer notification dispatch failed", cause)

@@ -1,6 +1,5 @@
 package mpbuilder.wiring
 
-import zio.*
 import mpbuilder.artwork.{ArtworkService, ArtworkStoragePolicy}
 import mpbuilder.backoffice.{BackofficeFacade, BackofficeFacadeLive}
 import mpbuilder.catalog.CatalogService
@@ -61,32 +60,31 @@ object AppAssembly:
       notificationSender: NotificationSender,
       notificationDispatch: DispatchMode,
       busyPeriods: List[BusyPeriodMultiplier] = Nil
-  ): UIO[AppServices] =
-    for
-      bus           <- EventBus.init
-      ids           <- adapters.ids
-      manufacturing <- adapters.manufacturing(bus)
-      catalog       <- adapters.catalog
-      pricing       <- adapters.pricing(
-        bus,
-        manufacturing.currentCapacity.map(ManufacturingCapacityBridge.toDynamicPricingContext(_, busyPeriods))
-      )
-      customers <- adapters.customers(bus)
-      // Sign-in codes bypass the persistent outbox: plaintext codes are never stored, expired ones never retried.
-      identity <- adapters.identity(
-        customers,
-        bus,
-        new NotificationOtpDelivery(notificationRenderer, notificationSender)
-      )
-      artwork       <- adapters.artwork(bus, blobs, storagePolicy)
-      design        <- adapters.design(bus, blobs, pdfRenderer)
-      ordering      <- adapters.ordering(bus)
-      notifications <- adapters.notifications(notificationRenderer, notificationSender)
-      // A second handler on the same bus would be a wiring bug: fail loudly.
-      _ <- CustomerNotificationHandler
-        .register(bus, notifications, ordering.orders, ordering.checkoutOptions, notificationDispatch)
-        .orDieAny
-    yield AppServices(
+  ): AppServices =
+    val bus           = EventBus.init()
+    val ids           = adapters.ids
+    val manufacturing = adapters.manufacturing(bus)
+    val catalog       = adapters.catalog
+    val pricing       = adapters.pricing(
+      bus,
+      ManufacturingCapacityBridge.toDynamicPricingContext(manufacturing.currentCapacity, busyPeriods)
+    )
+    val customers = adapters.customers(bus)
+    // Sign-in codes bypass the persistent outbox: plaintext codes are never stored, expired ones never retried.
+    val identity = adapters.identity(
+      customers,
+      bus,
+      new NotificationOtpDelivery(notificationRenderer, notificationSender)
+    )
+    val artwork       = adapters.artwork(bus, blobs, storagePolicy)
+    val design        = adapters.design(bus, blobs, pdfRenderer)
+    val ordering      = adapters.ordering(bus)
+    val notifications = adapters.notifications(notificationRenderer, notificationSender)
+    // A second handler on the same bus would be a wiring bug: fail loudly.
+    val _ = CustomerNotificationHandler
+      .register(bus, notifications, ordering.orders, ordering.checkoutOptions, notificationDispatch)
+      .orDieAny
+    AppServices(
       eventBus = bus,
       catalog = catalog,
       pricing = pricing,

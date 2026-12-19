@@ -1,19 +1,21 @@
 package mpbuilder.platform
 package blob
 
-import zio.*
-import zio.stream.ZStream
-import mpbuilder.testkit.ZSpec
 import mpbuilder.shared.*
+import mpbuilder.testkit.*
+import ox.{forkCancellable, unsupervised}
+
+import java.util.concurrent.CountDownLatch
+import scala.util.Try
 
 /** A store under test plus, for adapters with a physical footprint, every file it currently holds (relative paths),
   * so the contract can prove failed writes leave neither objects nor temp files behind.
   */
-final case class BlobFixture(store: BlobStorage, files: UIO[Chunk[String]])
+final case class BlobFixture(store: BlobStorage, files: () => Vector[String])
 
 /** The [[BlobStorage]] port semantics every adapter must satisfy (reference: `BlobStorage.inMemory`). */
 trait BlobStorageContract:
-  self: ZSpec =>
+  self: OxSpec =>
 
   protected def key(raw: String): BlobKey = BlobKey.unsafe(raw)
 
@@ -24,156 +26,152 @@ trait BlobStorageContract:
 
   /** `bytes` as a stream of `size`-byte spans. */
   protected def chunked(bytes: Array[Byte], size: Int): ByteStream =
-    ZStream.fromChunks(bytes.grouped(size).map(Chunk.fromArray(_)).toSeq*)
+    ByteStream.fromChunks(bytes.grouped(size).toSeq)
 
   private val Pdf = MediaType.Pdf
 
-  protected def blobStorageContract(label: String, fresh: => IO[Throwable, BlobFixture]): Unit =
+  protected def blobStorageContract(label: String, fresh: => BlobFixture): Unit =
     label - {
       "put, stat and open round-trip a multi-span body larger than one read chunk" in {
         val data = pdfBytes(200_000)
-        for
-          fx     <- fresh
-          info   <- fx.store.put(key("orders/ord-1/art.pdf"), Pdf, chunked(data, 10_000))
-          stat   <- fx.store.stat(key("orders/ord-1/art.pdf"))
-          opened <- fx.store.open(key("orders/ord-1/art.pdf")).someOrFail(new AssertionError("missing"))
-          back   <- BlobStorage.collect(opened.body)
-          again  <- BlobStorage.collect(opened.body)
-        yield
+        either[BlobError, Unit] {
+          val fx     = fresh
+          val info   = fx.store.put(key("orders/ord-1/art.pdf"), Pdf, chunked(data, 10_000)).ok
+          val stat   = fx.store.stat(key("orders/ord-1/art.pdf")).ok
+          val opened = fx.store.open(key("orders/ord-1/art.pdf")).ok.getOrElse(throw new AssertionError("missing"))
+          val back   = BlobStorage.collect(opened.body).ok
+          val again  = BlobStorage.collect(opened.body).ok
           assert(info == BlobInfo(key("orders/ord-1/art.pdf"), Pdf, ByteSize.fromBytes(data.length.toLong)))
           assert(stat.contains(info))
           assert(opened.info == info)
           assert(back.sameElements(data))
           assert(again.sameElements(data), "the body can be run again")
+        }
       }
 
       "put replaces an existing object; missing objects stat and open as None" in {
-        for
-          fx   <- fresh
-          _    <- fx.store.put(key("a/b"), Pdf, chunked(pdfBytes(5_000), 1_000))
-          info <- fx.store.put(key("a/b"), MediaType.OctetStream, BlobStorage.streamOf(Array[Byte](1, 2, 3)))
-          back <- fx.store
-            .open(key("a/b"))
-            .someOrFail(new AssertionError("missing"))
-            .flatMap(c => BlobStorage.collect(c.body))
-          stat <- fx.store.stat(key("a/missing"))
-          open <- fx.store.open(key("a/missing"))
-        yield
+        either[BlobError, Unit] {
+          val fx     = fresh
+          val _      = fx.store.put(key("a/b"), Pdf, chunked(pdfBytes(5_000), 1_000)).ok
+          val info   = fx.store.put(key("a/b"), MediaType.OctetStream, BlobStorage.streamOf(Array[Byte](1, 2, 3))).ok
+          val opened = fx.store.open(key("a/b")).ok.getOrElse(throw new AssertionError("missing"))
+          val back   = BlobStorage.collect(opened.body).ok
+          val stat   = fx.store.stat(key("a/missing")).ok
+          val open   = fx.store.open(key("a/missing")).ok
           assert(info == BlobInfo(key("a/b"), MediaType.OctetStream, ByteSize.fromBytes(3)))
           assert(back.sameElements(Array[Byte](1, 2, 3)))
           assert(stat.isEmpty)
           assert(open.isEmpty)
+        }
       }
 
       "a body failing mid-stream propagates its own error and leaves nothing behind" in {
         val rejection = BlobError.Rejected(ContentRejection.TooLarge(1.kib))
-        val failing   =
-          chunked(pdfBytes(150_000), 10_000) ++ ZStream.fail(rejection)
-        for
-          fx       <- fresh
-          _        <- fx.store.put(key("keep/x"), Pdf, chunked(pdfBytes(2_000), 500))
-          before   <- fx.files
-          fresh1   <- (fx.store.put(key("new/y"), Pdf, failing)).either
-          replace  <- (fx.store.put(key("keep/x"), MediaType.OctetStream, failing)).either
-          newStat  <- fx.store.stat(key("new/y"))
-          keepStat <- fx.store.stat(key("keep/x"))
-          after    <- fx.files
-        yield
+        val failing   = chunked(pdfBytes(150_000), 10_000) ++ ByteStream.fail(rejection)
+        either[BlobError, Unit] {
+          val fx       = fresh
+          val _        = fx.store.put(key("keep/x"), Pdf, chunked(pdfBytes(2_000), 500)).ok
+          val before   = fx.files()
+          val fresh1   = fx.store.put(key("new/y"), Pdf, failing)
+          val replace  = fx.store.put(key("keep/x"), MediaType.OctetStream, failing)
+          val newStat  = fx.store.stat(key("new/y")).ok
+          val keepStat = fx.store.stat(key("keep/x")).ok
+          val after    = fx.files()
           assert(fresh1 == Left(rejection))
           assert(replace == Left(rejection))
           assert(newStat.isEmpty)
           assert(keepStat.map(_.contentType).contains(Pdf), "a failed replace keeps the previous object")
           assert(after == before)
+        }
       }
 
       "a body that panics leaves nothing behind" in {
         val boom     = new RuntimeException("boom")
-        val panicing = chunked(pdfBytes(100_000), 10_000) ++ ZStream.die(boom)
-        for
-          fx    <- fresh
-          res   <- fx.store.put(key("p/z"), Pdf, panicing).exit
-          stat  <- fx.store.stat(key("p/z"))
-          files <- fx.files
-        yield
-          assert(res.causeOption.flatMap(_.dieOption).contains(boom))
-          assert(stat.isEmpty)
-          assert(files.isEmpty)
+        val panicing = chunked(pdfBytes(100_000), 10_000) ++ new ByteStream(() => throw boom)
+        val fx       = fresh
+        val res      = Try(fx.store.put(key("p/z"), Pdf, panicing))
+        val stat     = fx.store.stat(key("p/z")).orDieAny
+        val files    = fx.files()
+        assert(res.failed.toOption.contains(boom))
+        assert(stat.isEmpty)
+        assert(files.isEmpty)
       }
 
       "an interrupted upload leaves nothing behind" in {
-        for
-          fx      <- fresh
-          started <- Promise.make[Nothing, Unit]
-          body = chunked(pdfBytes(100_000), 10_000) ++ ZStream.execute(started.succeed(()) *> ZIO.never)
-          fiber <- fx.store.put(key("i/u"), Pdf, body).forkDaemon
-          _     <- started.await
-          _     <- fiber.interrupt
-          stat  <- fx.store.stat(key("i/u"))
-          files <- fx.files
-        yield
-          assert(stat.isEmpty)
-          assert(files.isEmpty)
+        val fx      = fresh
+        val started = new CountDownLatch(1)
+        val body    = chunked(pdfBytes(100_000), 10_000) ++ new ByteStream(() =>
+          started.countDown()
+          new CountDownLatch(1).await()
+          Right(new ByteStream.Reader { def next(): Either[BlobError, Option[Array[Byte]]] = Right(None) })
+        )
+        unsupervised {
+          val fiber = forkCancellable(fx.store.put(key("i/u"), Pdf, body))
+          started.await()
+          val _ = fiber.cancel()
+        }
+        val stat  = fx.store.stat(key("i/u")).orDieAny
+        val files = fx.files()
+        assert(stat.isEmpty)
+        assert(files.isEmpty)
       }
 
       "copy keeps the type; move retypes and removes the source" in {
         val data = pdfBytes(70_000)
-        for
-          fx     <- fresh
-          staged <- fx.store.put(key("staging/u1"), MediaType.OctetStream, chunked(data, 7_000))
-          copied <- fx.store.copy(key("staging/u1"), key("copies/u1"))
-          moved  <- fx.store.move(key("staging/u1"), key("final/u1.pdf"), Pdf)
-          gone   <- fx.store.stat(key("staging/u1"))
-          copyS  <- fx.store.stat(key("copies/u1"))
-          finalS <- fx.store.stat(key("final/u1.pdf"))
-          back   <- fx.store
-            .open(key("final/u1.pdf"))
-            .someOrFail(new AssertionError("missing"))
-            .flatMap(c => BlobStorage.collect(c.body))
-        yield
+        either[BlobError, Unit] {
+          val fx     = fresh
+          val staged = fx.store.put(key("staging/u1"), MediaType.OctetStream, chunked(data, 7_000)).ok
+          val copied = fx.store.copy(key("staging/u1"), key("copies/u1")).ok
+          val moved  = fx.store.move(key("staging/u1"), key("final/u1.pdf"), Pdf).ok
+          val gone   = fx.store.stat(key("staging/u1")).ok
+          val copyS  = fx.store.stat(key("copies/u1")).ok
+          val finalS = fx.store.stat(key("final/u1.pdf")).ok
+          val opened = fx.store.open(key("final/u1.pdf")).ok.getOrElse(throw new AssertionError("missing"))
+          val back   = BlobStorage.collect(opened.body).ok
           assert(copied == staged.copy(key = key("copies/u1")))
           assert(copyS.contains(copied))
           assert(moved == BlobInfo(key("final/u1.pdf"), Pdf, staged.size))
           assert(finalS.contains(moved))
           assert(gone.isEmpty)
           assert(back.sameElements(data))
+        }
       }
 
       "copy and move of a missing source fail with NotFound; delete is idempotent" in {
-        for
-          fx    <- fresh
-          copy  <- (fx.store.copy(key("nope"), key("x"))).either
-          move  <- (fx.store.move(key("nope"), key("x"), Pdf)).either
-          _     <- fx.store.put(key("d/1"), Pdf, chunked(pdfBytes(1_000), 100))
-          _     <- fx.store.delete(key("d/1"))
-          _     <- fx.store.delete(key("d/1"))
-          _     <- fx.store.delete(key("never/existed"))
-          stat  <- fx.store.stat(key("d/1"))
-          files <- fx.files
-        yield
+        either[BlobError, Unit] {
+          val fx   = fresh
+          val copy = fx.store.copy(key("nope"), key("x"))
+          val move = fx.store.move(key("nope"), key("x"), Pdf)
+          val _    = fx.store.put(key("d/1"), Pdf, chunked(pdfBytes(1_000), 100)).ok
+          fx.store.delete(key("d/1")).ok
+          fx.store.delete(key("d/1")).ok
+          fx.store.delete(key("never/existed")).ok
+          val stat  = fx.store.stat(key("d/1")).ok
+          val files = fx.files()
           assert(copy == Left(BlobError.NotFound(key("nope"))))
           assert(move == Left(BlobError.NotFound(key("nope"))))
           assert(stat.isEmpty)
           assert(files.isEmpty)
+        }
       }
 
       "ContentIngest piped into put stores verified bytes and commits nothing it rejects mid-stream" in {
         val rules = ContentRules(Set(FileFormat.Pdf), maxSize = 64.kib)
         val ok    = pdfBytes(40_000)
-        for
-          fx       <- fresh
-          accepted <- ContentIngest.verify(chunked(ok, 4_096), rules)(fx.store.put(key("in/ok"), Pdf, _))
-          rejected <- (
+        either[BlobError, Unit] {
+          val fx               = fresh
+          val (info, verified) =
+            ContentIngest.verify(chunked(ok, 4_096), rules)(fx.store.put(key("in/ok"), Pdf, _)).ok
+          val rejected =
             ContentIngest.verify(chunked(pdfBytes(200_000), 4_096), rules)(fx.store.put(key("in/big"), Pdf, _))
-          ).either
-          stat  <- fx.store.stat(key("in/big"))
-          files <- fx.files
-        yield
-          val (info, verified) = accepted
+          val stat  = fx.store.stat(key("in/big")).ok
+          val files = fx.files()
           assert(verified == VerifiedContent(FileFormat.Pdf, ByteSize.fromBytes(ok.length.toLong), Sha256.digest(ok)))
           assert(info.size == verified.size)
           assert(rejected == Left(BlobError.Rejected(ContentRejection.TooLarge(64.kib))))
           assert(stat.isEmpty)
           assert(!files.exists(_.startsWith("in/big")))
           assert(!files.exists(_.contains(".upload-")))
+        }
       }
     }

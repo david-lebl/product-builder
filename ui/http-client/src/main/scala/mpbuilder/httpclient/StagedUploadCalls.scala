@@ -1,11 +1,10 @@
 package mpbuilder.httpclient
 
-import zio.*
 import mpbuilder.api.UploadInstruction
 import mpbuilder.artwork.*
 import mpbuilder.shared.*
 
-/** The staged-upload wire mapping shared by the HTTP facades (`beginUpload` / `receiveUpload`). */
+/** The staged-upload wire mapping shared by the HTTP facades/clients (`beginUpload` / `receiveUpload`). */
 private[httpclient] object StagedUploadCalls:
 
   /** The ticket an [[UploadInstruction]] stands for (the inverse of `UploadInstruction.of`): `Parts` travel through
@@ -19,11 +18,8 @@ private[httpclient] object StagedUploadCalls:
         UploadTicket(id, UploadTarget.Direct(PresignedRequest(method, url, headers, expiresAt)), size, expiresAt)
 
   /** The bytes of one part, collected to be sent as one binary body (a part is bounded by the upload's part size). */
-  def collectPart(body: ByteStream): IO[ArtworkError, Chunk[Byte]] =
-    BlobStorage
-      .collect(body)
-      .map(Chunk.fromArray)
-      .mapError {
-        case BlobError.Rejected(reason) => ArtworkError.FileRejected(reason)
-        case other                      => ArtworkError.StorageUnavailable(other.message)
-      }
+  def collectPart(body: ByteStream): Either[ArtworkError, Array[Byte]] =
+    BlobStorage.collect(body).left.map {
+      case BlobError.Rejected(reason) => ArtworkError.FileRejected(reason)
+      case other                      => ArtworkError.StorageUnavailable(other.message)
+    }

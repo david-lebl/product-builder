@@ -1,9 +1,7 @@
 package mpbuilder.ui.shared.i18n
 
-import zio.*
-import mpbuilder.ui.kit.i18n.Locale
 import mpbuilder.shared.Language
-import mpbuilder.ui.kit.i18n.{AppI18n, I18nBundles}
+import mpbuilder.ui.kit.i18n.{AppI18n, I18nBundles, Locale}
 
 /** Maps the domain [[Language]] onto Fluent locales and builds the app runtimes: every app's `AppI18n` is the
   * shared bundle ([[SharedTranslations]]) plus the bundles of the UI libraries it renders.
@@ -21,7 +19,7 @@ object Languages:
   val switchOptions: Seq[(Language, String)] = Seq(Language.En -> "EN", Language.Cs -> "CS")
 
   /** `AppI18n` over the shared bundle followed by `bundles` (configurator, storefront, backoffice, …). */
-  def init(initial: Language, bundles: Map[Locale, String]*): UIO[AppI18n[Language]] =
+  def init(initial: Language, bundles: Map[Locale, String]*): AppI18n[Language] =
     AppI18n.make(I18nBundles.compose((SharedTranslations.bundles +: bundles)*), initial, toLocale)
 
 /** EN & CS Fluent keys of the domain widgets shared by several apps (`ui/shared`): brand, network activity,

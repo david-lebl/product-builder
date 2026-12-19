@@ -2,8 +2,9 @@ package mpbuilder.artwork
 package core
 
 import mpbuilder.shared.*
-import zio.*
+
 import java.time.Instant
+import java.util.concurrent.atomic.AtomicReference
 
 /** How the bytes of a staged upload travel, fixed when it begins. */
 private[artwork] enum UploadTransfer derives CanEqual:
@@ -167,53 +168,53 @@ private[artwork] object StagedUpload:
   */
 private[artwork] trait StagedUploadRepository:
   /** Records a new upload (its id is fresh and random, so it never replaces another). */
-  def insert(upload: StagedUpload): UIO[Unit]
-  def find(id: UploadId): UIO[Option[StagedUpload]]
+  def insert(upload: StagedUpload): Unit
+  def find(id: UploadId): Option[StagedUpload]
 
   /** Atomically replaces upload `id`'s state with `to` if it is still exactly `from`. `false` (and nothing changed)
     * when the upload is gone or in another state — a deleted record is never resurrected.
     */
-  def transition(id: UploadId, from: StagedUploadState, to: StagedUploadState): UIO[Boolean]
+  def transition(id: UploadId, from: StagedUploadState, to: StagedUploadState): Boolean
 
   /** Atomically deletes the record; `false` when it was already gone. */
-  def remove(id: UploadId): UIO[Boolean]
+  def remove(id: UploadId): Boolean
 
   /** Uploads whose expiry is at or before `now`. */
-  def expired(now: Instant): UIO[List[StagedUpload]]
+  def expired(now: Instant): List[StagedUpload]
 
   /** How many uploads of `owner` are still open, i.e. not expired at `now`. */
-  def countOpen(owner: UploadOwner, now: Instant): UIO[Int]
+  def countOpen(owner: UploadOwner, now: Instant): Int
 
   /** Gives every upload of `from` to `to`. Returns how many changed owner. */
-  def transferOwner(from: UploadOwner, to: UploadOwner): UIO[Int]
+  def transferOwner(from: UploadOwner, to: UploadOwner): Int
 
 private[artwork] object StagedUploadRepository:
 
-  /** Cross-platform in-memory adapter (static demo & tests): every write is one atomic `modify` of an `AtomicRef`. */
-  def inMemory: UIO[StagedUploadRepository] =
-    Ref.make(Map.empty[UploadId, StagedUpload]).map(new InMemory(_))
+  /** Cross-platform in-memory adapter (static demo & tests): every write is one atomic `modify` of an `AtomicReference`. */
+  def inMemory: StagedUploadRepository =
+    new InMemory(new AtomicReference(Map.empty[UploadId, StagedUpload]))
 
-  private final class InMemory(ref: Ref[Map[UploadId, StagedUpload]]) extends StagedUploadRepository:
-    override def insert(upload: StagedUpload): UIO[Unit] = ref.update(_.updated(upload.id, upload))
+  private final class InMemory(ref: AtomicReference[Map[UploadId, StagedUpload]]) extends StagedUploadRepository:
+    override def insert(upload: StagedUpload): Unit = ref.update(_.updated(upload.id, upload))
 
-    override def find(id: UploadId): UIO[Option[StagedUpload]] = ref.get.map(_.get(id))
+    override def find(id: UploadId): Option[StagedUpload] = ref.get().get(id)
 
-    override def transition(id: UploadId, from: StagedUploadState, to: StagedUploadState): UIO[Boolean] =
+    override def transition(id: UploadId, from: StagedUploadState, to: StagedUploadState): Boolean =
       ref.modify { m =>
         m.get(id) match
           case Some(u) if u.state == from => (true, m.updated(id, u.copy(state = to)))
           case _                          => (false, m)
       }
 
-    override def remove(id: UploadId): UIO[Boolean] = ref.modify(m => (m.contains(id), m - id))
+    override def remove(id: UploadId): Boolean = ref.modify(m => (m.contains(id), m - id))
 
-    override def expired(now: Instant): UIO[List[StagedUpload]] =
-      ref.get.map(_.values.filter(_.isExpired(now)).toList.sortBy(_.expiresAt))
+    override def expired(now: Instant): List[StagedUpload] =
+      ref.get().values.filter(_.isExpired(now)).toList.sortBy(_.expiresAt)
 
-    override def countOpen(owner: UploadOwner, now: Instant): UIO[Int] =
-      ref.get.map(_.values.count(u => u.owner == owner && !u.isExpired(now)))
+    override def countOpen(owner: UploadOwner, now: Instant): Int =
+      ref.get().values.count(u => u.owner == owner && !u.isExpired(now))
 
-    override def transferOwner(from: UploadOwner, to: UploadOwner): UIO[Int] =
+    override def transferOwner(from: UploadOwner, to: UploadOwner): Int =
       ref.modify { m =>
         val moved = m.collect { case (id, u) if u.owner == from => id -> u.copy(owner = to) }
         (moved.size, m ++ moved)

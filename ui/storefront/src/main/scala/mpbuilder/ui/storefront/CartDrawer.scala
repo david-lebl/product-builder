@@ -1,7 +1,6 @@
 package mpbuilder.ui.storefront
 
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.ordering.*
@@ -75,7 +74,7 @@ object CartDrawer:
                       p(mutedText, margin := "0", child.text <-- state.i18n.t("cart-empty-desc")),
                       button(
                         cls := "mp-btn mp-btn-primary",
-                        onClick.run(state.cartDrawerOpen.set(false) *> state.openCatalog),
+                        onClick.run { state.cartDrawerOpen.set(false); state.openCatalog },
                         child.text <-- state.i18n.t("cart-browse-cta")
                       )
                     )
@@ -154,7 +153,7 @@ object CartDrawer:
                 badge(speedLabel(line.speed, lang), BadgeTone.Brand),
                 firstComp.inkNotation.map(ink => badge(ink, BadgeTone.Neutral)).getOrElse(emptyNode),
                 line.totalWeightGrams.map(w => badge(formatWeight(w), BadgeTone.Neutral)).getOrElse(emptyNode),
-                CartLineArtwork.render(state, line, Some(state.editCartLine(line.lineId)))
+                CartLineArtwork.render(state, line, Some(() => state.editCartLine(line.lineId)))
               ),
               div(
                 rowBetween,
@@ -242,7 +241,7 @@ object CartDrawer:
                   ),
                   button(
                     cls := "mp-btn mp-btn-secondary",
-                    onClick.run(promoInput.get.flatMap(state.applyCartPromo)),
+                    onClick.run(state.applyCartPromo(promoInput.get)),
                     child.text <-- state.i18n.t("cart-promo-apply")
                   )
                 ),
@@ -257,7 +256,7 @@ object CartDrawer:
                       cls      := "mp-pill",
                       padding  := "3px 9px",
                       fontSize := "11px",
-                      onClick.run(promoInput.set(code) *> state.applyCartPromo(code)),
+                      onClick.run { promoInput.set(code); state.applyCartPromo(code) },
                       code
                     )
                   }

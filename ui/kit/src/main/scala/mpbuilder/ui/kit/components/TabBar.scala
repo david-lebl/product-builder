@@ -1,7 +1,6 @@
 package mpbuilder.ui.kit.components
 
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -22,7 +21,7 @@ object TabBar:
   def render[T](
       items: List[TabItem[T]],
       active: T,
-      onSelect: T => UIO[Unit],
+      onSelect: T => Unit,
       compact: Boolean = false
   ): Node =
     val stripCls = if compact then "mp-tabs mp-tabs-sm" else "mp-tabs"

@@ -1,13 +1,14 @@
 package mpbuilder.platform
 package db
 
-import com.augustnagro.magnum.{DbCon, DbTx}
-import com.augustnagro.magnum.magzio.TransactorZIO
+import com.augustnagro.magnum.{DbCon, DbTx, connect, transact}
 import com.zaxxer.hikari.{HikariConfig, HikariDataSource}
-import zio.*
+import mpbuilder.shared.*
+import ox.*
 
 import java.sql.SQLException
 import javax.sql.DataSource
+import scala.util.control.NonFatal
 
 /** Connection settings for the HikariCP pool.
   *
@@ -51,13 +52,13 @@ object DbError:
       case Some(s) if s.getSQLState == "23505" => UniqueViolation(s.getMessage)
       case _                                   => Unexpected(t)
 
-/** Thin, infallible-by-contract wrapper around a pooled Magnum transactor.
+/** Thin, direct-style wrapper around a pooled Magnum `DataSource`.
   *
-  * Repository ports in the domain cores are `UIO` (persistence is not a business failure), so unexpected SQL errors
-  * become defects here; adapters that need to translate expected errors (unique violations) use [[Database.attempt]].
-  * A block is direct-style JDBC code (`sql"…".query[Row].run()`), run on the blocking pool.
+  * Repository ports in the domain cores are direct-style (persistence is not a business failure), so unexpected SQL
+  * errors are thrown here; adapters that need to translate expected errors (unique violations) use
+  * [[Database.attempt]]. A block is direct-style JDBC code (`sql"…".query[Row].run()`), run on a virtual thread.
   */
-final class Database private (val dataSource: DataSource, transactor: TransactorZIO):
+final class Database private (val dataSource: DataSource):
 
   private val blocks = new java.util.concurrent.atomic.AtomicLong(0L)
 
@@ -66,30 +67,36 @@ final class Database private (val dataSource: DataSource, transactor: Transactor
     */
   def blockCount: Long = blocks.get
 
-  private def counted[E, A](v: IO[E, A]): IO[E, A] = ZIO.succeed(blocks.incrementAndGet()) *> v
-
   /** Runs statements on one pooled connection (auto-commit). */
-  def run[A](f: DbCon ?=> A): UIO[A] = counted(transactor.connect(f).orDie)
+  def run[A](f: DbCon ?=> A): A =
+    val _ = blocks.incrementAndGet()
+    connect(dataSource)(f)
 
   /** Runs statements inside one transaction (commit on success, rollback on failure). */
-  def tx[A](f: DbTx ?=> A): UIO[A] = counted(transactor.transact(f).orDie)
+  def tx[A](f: DbTx ?=> A): A =
+    val _ = blocks.incrementAndGet()
+    transact(dataSource)(f)
 
   /** Like [[tx]], but surfaces SQL failures as typed [[DbError]]s. */
-  def attempt[A](f: DbTx ?=> A): IO[DbError, A] = counted(transactor.transact(f).mapError(DbError.fromThrowable))
+  def attempt[A](f: DbTx ?=> A): Either[DbError, A] =
+    val _ = blocks.incrementAndGet()
+    try Right(transact(dataSource)(f))
+    catch case NonFatal(t) => Left(DbError.fromThrowable(t))
 
 object Database:
 
-  /** Opens a connection pool bound to the enclosing `Scope`, then runs every migration set. */
-  def make(config: DbConfig, sets: List[MigrationSet]): ZIO[Scope, DbError, Database] =
-    for
-      ds <- ZIO
-        .acquireRelease(ZIO.attemptBlocking(pool(config)))(ds => ZIO.attemptBlocking(ds.close()).orDie)
-        .mapError(DbError.Unexpected(_))
-      transactor <- ZIO.service[TransactorZIO].provide(ZLayer.succeed[DataSource](ds) >>> TransactorZIO.layer)
-      db = new Database(ds, transactor)
-      _ <- ZIO.logInfo(s"Opened connection pool to ${ds.getJdbcUrl}")
-      _ <- Migrations.run(db, Migrations.platform :: sets)
-    yield db
+  /** Opens a connection pool bound to the enclosing Ox scope, then runs every migration set. */
+  def make(config: DbConfig, sets: List[MigrationSet])(using Ox): Either[DbError, Database] =
+    mpbuilder.shared.either {
+      val ds =
+        try pool(config)
+        catch case NonFatal(t) => Effects.fail(DbError.Unexpected(t))
+      ox.releaseAfterScope(ds.close())
+      val db = new Database(ds)
+      PlatformLog.info(s"Opened connection pool to ${ds.getJdbcUrl}")
+      Migrations.run(db, Migrations.platform :: sets).ok
+      db
+    }
 
   private def pool(config: DbConfig): HikariDataSource =
     val (url, user, password) = config.jdbc

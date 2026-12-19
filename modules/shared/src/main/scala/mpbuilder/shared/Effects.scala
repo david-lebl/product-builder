@@ -1,70 +1,95 @@
 package mpbuilder.shared
 
-import zio.*
-import zio.prelude.Validation
+import java.time.Instant
+import java.util.concurrent.atomic.AtomicReference
+import scala.util.boundary
+import scala.util.boundary.{Label, break}
 
-/** Small ZIO combinators shared by every bounded context (kept deliberately tiny). */
+/** Capability for direct-style short-circuiting with a typed error `E` inside [[either]]. */
+type Fail[E] = Label[Left[E, Nothing]]
+
+/** Runs `body` in direct style, capturing any `.ok` / `fail` / `failWhen` / `orFail` as `Left(e)`. */
+inline def either[E, A](inline body: Fail[E] ?=> A): Either[E, A] =
+  boundary[Either[E, A]](Right(body))
+
+/** Cross-platform direct-style `Either` & atomic-reference helpers shared by every bounded context. */
+extension [E, A](e: Either[E, A])
+  /** Unwraps `Right(a)` or short-circuits the enclosing [[either]] with `Left(err)`. */
+  inline def ok(using Fail[E]): A = e match
+    case Right(a)  => a
+    case Left(err) => break(Left(err))
+
+  /** Turns a failure into `None`. */
+  def orNone: Option[A] = e.toOption
+
+  /** Treats a failure as a thrown exception (wiring, seeding, and tests). */
+  def orDieAny: A = e match
+    case Right(a)           => a
+    case Left(t: Throwable) => throw t
+    case Left(other)        => throw new RuntimeException(String.valueOf(other))
+
+  /** Runs `cleanup` when `Left`, then returns the same `Either`. */
+  def onAbort(cleanup: => Any): Either[E, A] = e match
+    case Left(err) =>
+      val _ = cleanup
+      Left(err)
+    case right => right
+
+  /** Maps the error type (alias for `.left.map`). */
+  inline def mapError[E2](inline f: E => E2): Either[E2, A] = e.left.map(f)
+
 extension [A](opt: Option[A])
-  /** Lifts an `Option` into `IO`, failing with `error` when empty. */
-  def orFail[E](error: => E): IO[E, A] = ZIO.fromOption(opt).orElseFail(error)
-
-extension [E, A](either: Either[E, A])
-  /** Lifts an `Either` into `IO`. */
-  def orAbort: IO[E, A] = ZIO.fromEither(either)
+  /** Unwraps `Some(a)` or short-circuits the enclosing [[either]] with `Left(error)`. */
+  inline def orFail[E](inline error: => E)(using Fail[E]): A = opt match
+    case Some(a) => a
+    case None    => break(Left(error))
 
 extension [E, A](validation: Validation[E, A])
-  /** Fails with ALL accumulated errors. */
-  def toIO: IO[NonEmptyChunk[E], A] = validation.toZIOParallelErrors
+  /** Unwraps `Success(a)` or short-circuits the enclosing [[either]] with all accumulated errors. */
+  inline def ok(using Fail[NonEmptyChunk[E]]): A = validation.toEither.ok
 
-extension [R, E, A](effect: ZIO[R, E, A])
-  /** Turns a failure into `None` (defects keep propagating). */
-  def orNone: URIO[R, Option[A]] = effect.option
+extension [A](ref: AtomicReference[A])
+  /** Atomically replaces the value using `f`, discarding the result. */
+  def update(f: A => A): Unit =
+    val _ = ref.updateAndGet(a => f(a))
 
-  /** Treats a failure as a defect whatever its type (wiring, seeding and tests: `orDie` needs a `Throwable`). */
-  def orDieAny: URIO[R, A] =
-    effect.orDieWith {
-      case t: Throwable => t
-      case other        => new RuntimeException(String.valueOf(other))
-    }
-
-  /** Runs `cleanup` when `effect` fails, then fails with the same error. */
-  def onAbort[R1 <: R](cleanup: => URIO[R1, Any]): ZIO[R1, E, A] = effect.tapError(_ => cleanup)
+  /** Atomically computes a result and the next value in one CAS loop. */
+  @scala.annotation.tailrec
+  def modify[B](f: A => (B, A)): B =
+    val current     = ref.get()
+    val (out, next) = f(current)
+    if ref.compareAndSet(current, next) then out else ref.modify(f)
 
 object Effects:
 
-  /** Fails with `error` when `cond` holds. */
-  def failWhen[E](cond: Boolean)(error: => E): IO[E, Unit] =
-    if cond then ZIO.fail(error) else ZIO.unit
+  /** Short-circuits the enclosing [[either]] with `error`. */
+  inline def fail[E](inline error: => E)(using Fail[E]): Nothing = break(Left(error))
 
-  /** Fails with `error` unless `cond` holds. */
-  def failUnless[E](cond: Boolean)(error: => E): IO[E, Unit] =
-    if cond then ZIO.unit else ZIO.fail(error)
+  /** Short-circuits the enclosing [[either]] with `error` when `cond` holds. */
+  inline def failWhen[E](cond: Boolean)(inline error: => E)(using Fail[E]): Unit =
+    if cond then break(Left(error))
 
-  /** Sequentially traverses an `Option`. */
-  def traverse[R, E, A, B](opt: Option[A])(f: A => ZIO[R, E, B]): ZIO[R, E, Option[B]] =
-    ZIO.foreach(opt)(f)
+  /** Short-circuits the enclosing [[either]] with `error` unless `cond` holds. */
+  inline def failUnless[E](cond: Boolean)(inline error: => E)(using Fail[E]): Unit =
+    if !cond then break(Left(error))
 
-  /** Sequentially traverses any collection, preserving its type and order. */
-  def traverse[R, E, A, B, CC[+X] <: Iterable[X]](source: CC[A])(f: A => ZIO[R, E, B])(using
-      bf: scala.collection.BuildFrom[CC[A], B, CC[B]]
-  ): ZIO[R, E, CC[B]] =
-    ZIO.foreach(source)(f)
+  /** Current wall-clock time (overrideable in tests via `ManualClock`). */
+  def now: Instant = PlatformClock.now()
 
-  /** Runs `f` for every element, discarding results. */
-  def foreachDiscard[R, E, A](items: Iterable[A])(f: A => ZIO[R, E, Any]): ZIO[R, E, Unit] =
-    ZIO.foreachDiscard(items)(f)
+  /** Sequentially traverses an `Iterable`, preserving order and short-circuiting on the first `Left`. */
+  def traverse[E, A, B](items: Iterable[A])(f: A => Either[E, B]): Either[E, List[B]] =
+    either {
+      val buf = List.newBuilder[B]
+      items.foreach(a => buf += f(a).ok)
+      buf.result()
+    }
 
-  /** Runs an effect only when `cond` holds. */
-  def when[R, E](cond: Boolean)(f: => ZIO[R, E, Any]): ZIO[R, E, Unit] =
-    if cond then f.unit else ZIO.unit
+  /** Sequentially traverses an `Option`, short-circuiting on `Left`. */
+  def traverseOption[E, A, B](opt: Option[A])(f: A => Either[E, B]): Either[E, Option[B]] =
+    opt match
+      case Some(a) => f(a).map(Some(_))
+      case None    => Right(None)
 
-  /** A failure as text: the typed error through `show`, or a defect's message. */
-  def describe[E](cause: Cause[E])(show: E => String): String =
-    cause.failureOrCause match
-      case Left(e)       => show(e)
-      case Right(defect) =>
-        val ex = defect.squash
-        Option(ex.getMessage).getOrElse(ex.getClass.getSimpleName)
-
-  /** Current wall-clock time (domain models use `java.time`). */
-  val now: UIO[java.time.Instant] = Clock.instant
+  /** Runs a side-effect only when `cond` holds. */
+  inline def when(cond: Boolean)(inline f: => Any): Unit =
+    if cond then { val _ = f }

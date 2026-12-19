@@ -2,7 +2,7 @@ package mpbuilder.platform
 package mail
 
 import mpbuilder.shared.EmailAddress
-import zio.*
+import org.slf4j.LoggerFactory
 
 /** Decorator around [[MailClient]] that only forwards messages whose recipient address ends with one of the configured
   * case-insensitive suffixes (e.g. `@yourcompany.cz` or `tester@gmail.com`). Non-matching messages are logged and
@@ -13,6 +13,8 @@ final class FilteredMailClient(
     allowedSuffixes: List[String]
 ) extends MailClient:
 
+  private val log = LoggerFactory.getLogger(getClass)
+
   private val suffixes: List[String] = FilteredMailClient.normalize(allowedSuffixes)
 
   def isAllowed(email: EmailAddress): Boolean =
@@ -21,13 +23,14 @@ final class FilteredMailClient(
       suffixes.exists(lower.endsWith)
     }
 
-  override def send(message: MailMessage): IO[MailError, Unit] =
+  override def send(message: MailMessage): Either[MailError, Unit] =
     if isAllowed(message.to.email) then delegate.send(message)
     else
-      ZIO.logInfo(
+      log.info(
         s"Mail suppressed by recipient allowlist (to=${message.to.email.value}, subject=${message.subject}, " +
           s"allowedSuffixes=${suffixes.mkString(",")})"
       )
+      Right(())
 
 object FilteredMailClient:
 

@@ -1,103 +1,107 @@
 package mpbuilder.shared
 
-import zio.*
-import zio.stream.ZStream
+import java.io.ByteArrayOutputStream
 
 /** What an uploaded byte stream must satisfy to be accepted. */
 final case class ContentRules(
     allowedFormats: Set[FileFormat],
     maxSize: ByteSize,
-    /** Exact size the client announced before sending; the stream must match it byte for byte. */
     declaredSize: Option[ByteSize] = None,
-    /** SVG is checked for script as a whole document, so SVG uploads are buffered — up to this size. */
     maxSvgSize: ByteSize = ContentRules.DefaultMaxSvgSize
 ):
-  /** Bytes after which the stream is cut off. */
   def limit: ByteSize = declaredSize.fold(maxSize)(_.min(maxSize))
 
 object ContentRules:
   val DefaultMaxSvgSize: ByteSize = 5.mib
 
-/** What [[ContentIngest]] established about accepted bytes: the format detected from the content (never the
-  * client's claim), the exact size and the SHA-256 of everything that passed through.
-  */
 final case class VerifiedContent(format: FileFormat, size: ByteSize, sha256: Sha256Digest)
 
-/** Adapter-independent upload verification, applied once around any byte stream on its way into any sink
-  * ([[BlobStorage.put]], or a draining sink when re-checking an object a client uploaded directly to the store).
+/** Adapter-independent upload verification, applied once around any byte stream on its way into any sink.
   *
-  * While the bytes flow it counts them (cut off at [[ContentRules.limit]]), folds them into an incremental SHA-256,
-  * sniffs the format from the first [[FileFormat.SniffBytes]] against the allowlist, and buffers SVG documents for
-  * the script check. Every rejection aborts the stream itself (`BlobError.Rejected`) — mid-transfer for size and
-  * format, before the end of the stream for size mismatch and unsafe SVG — so an atomic sink never commits refused
-  * bytes. Constant memory except for SVG (bounded by `maxSvgSize`).
+  * Rejections abort the stream itself (`BlobError.Rejected`) before the end of the stream so an atomic sink never
+  * commits refused bytes.
   */
 object ContentIngest:
 
-  /** Runs `sink` over the verified view of `body`; `sink` must drain the stream it is given exactly once. */
-  def verify[R, A](body: ByteStream, rules: ContentRules)(
-      sink: ByteStream => ZIO[R, BlobError, A]
-  ): ZIO[R, BlobError, (A, VerifiedContent)] =
-    for
-      _ <- Effects.failWhen(rules.declaredSize.exists(_.toBytes > rules.maxSize.toBytes))(
+  def verify[A](body: ByteStream, rules: ContentRules)(
+      sink: ByteStream => Either[BlobError, A]
+  ): Either[BlobError, (A, VerifiedContent)] =
+    either {
+      Effects.failWhen(rules.declaredSize.exists(_.toBytes > rules.maxSize.toBytes))(
         BlobError.Rejected(ContentRejection.TooLarge(rules.maxSize))
       )
-      progress <- Ref.make(Scan.initial)
-      verdict  <- Ref.make(Option.empty[VerifiedContent])
-      checked = body.mapChunksZIO { (chunk: Chunk[Byte]) =>
-        progress.get.map(s => Scan.feed(s, chunk, rules)).flatMap {
-          case Right(next)  => progress.set(next).as(chunk)
-          case Left(reason) => ZIO.fail(BlobError.Rejected(reason))
-        }
-      }
-      // Runs after the last byte but still inside the stream, i.e. before the sink can commit.
-      closing = ZStream.execute(
-        progress.get.map(Scan.finish(_, rules)).flatMap {
-          case Right(content) => verdict.set(Some(content))
-          case Left(reason)   => ZIO.fail(BlobError.Rejected(reason))
+      var progress = Scan.initial
+      var verdict  = Option.empty[VerifiedContent]
+      val checked  = new ByteStream(() =>
+        body.open().map { inner =>
+          new ByteStream.Reader:
+            private var finished = false
+            override def next(): Either[BlobError, Option[Array[Byte]]] =
+              if finished then Right(None)
+              else
+                inner.next() match
+                  case Left(err)        => Left(err)
+                  case Right(Some(buf)) =>
+                    Scan.feed(progress, buf, rules) match
+                      case Right(nextState) =>
+                        progress = nextState
+                        Right(Some(buf))
+                      case Left(reason) => Left(BlobError.Rejected(reason))
+                  case Right(None) =>
+                    finished = true
+                    Scan.finish(progress, rules) match
+                      case Right(content) =>
+                        verdict = Some(content)
+                        Right(None)
+                      case Left(reason) => Left(BlobError.Rejected(reason))
+
+            override def close(): Unit = inner.close()
         }
       )
-      result  <- sink(checked ++ closing)
-      content <- verdict.get.someOrFail(BlobError.StorageFailure("the storage sink did not consume the whole upload"))
-    yield (result, content)
+      val result  = sink(checked).ok
+      val content = verdict.orFail(BlobError.StorageFailure("the storage sink did not consume the whole upload"))
+      (result, content)
+    }
 
-  /** Verifies `body` without storing it (e.g. an object a client uploaded straight to the store). */
-  def inspect(body: ByteStream, rules: ContentRules): IO[BlobError, VerifiedContent] =
-    verify(body, rules)(_.runDrain).map(_._2)
+  def inspect(body: ByteStream, rules: ContentRules): Either[BlobError, VerifiedContent] =
+    verify(body, rules)(_.drain).map(_._2)
 
-  /** `body` held to exactly `size` bytes, without looking at its content (e.g. a middle part of a multi-part upload,
-    * whose content is [[verify]]ed once the parts are assembled). Fails with `SizeMismatch` as soon as the stream runs
-    * over, or after its last byte when it falls short — in both cases inside the stream, so an atomic sink never
-    * commits it.
-    */
   def exactly(body: ByteStream, size: ByteSize): ByteStream =
     def mismatch(received: Long) = BlobError.Rejected(ContentRejection.SizeMismatch(size, ByteSize.fromBytes(received)))
-    ZStream.unwrap(
-      Ref.make(0L).map { received =>
-        body.mapChunksZIO { (chunk: Chunk[Byte]) =>
-          received
-            .updateAndGet(_ + chunk.size)
-            .flatMap(n => Effects.failWhen(n > size.toBytes)(mismatch(n)))
-            .as(chunk)
-        } ++ ZStream.execute(received.get.flatMap(n => Effects.failWhen(n != size.toBytes)(mismatch(n))))
+    new ByteStream(() =>
+      body.open().map { inner =>
+        new ByteStream.Reader:
+          private var received = 0L
+          private var finished = false
+          override def next(): Either[BlobError, Option[Array[Byte]]] =
+            if finished then Right(None)
+            else
+              inner.next() match
+                case Left(err)        => Left(err)
+                case Right(Some(buf)) =>
+                  received += buf.length
+                  if received > size.toBytes then Left(mismatch(received))
+                  else Right(Some(buf))
+                case Right(None) =>
+                  finished = true
+                  if received != size.toBytes then Left(mismatch(received))
+                  else Right(None)
+
+          override def close(): Unit = inner.close()
       }
     )
 
-  /** Immutable scan state; `buffer` holds the head until the format is known, then (SVG only) the whole document. */
-  private final case class Scan(size: Long, sha: Sha256.State, buffer: Chunk[Byte], format: Option[FileFormat])
+  private final case class Scan(size: Long, sha: Sha256.State, buffer: ByteArrayOutputStream, format: Option[FileFormat])
 
   private object Scan:
-    val initial: Scan = Scan(0L, Sha256.empty, Chunk.empty, None)
+    def initial: Scan = Scan(0L, Sha256.empty, new ByteArrayOutputStream(), None)
 
-    def feed(s: Scan, chunk: Chunk[Byte], rules: ContentRules): Either[ContentRejection, Scan] =
-      if chunk.isEmpty then Right(s)
+    def feed(s: Scan, bytes: Array[Byte], rules: ContentRules): Either[ContentRejection, Scan] =
+      if bytes.isEmpty then Right(s)
       else
-        val bytes = chunk.toArray // a fresh copy: hashed here, buffered below
-        val size  = s.size + bytes.length
-        // The declared size first: a stream running past what the client announced is a mismatch, even when the
-        // announced size is also the limit.
+        val size = s.size + bytes.length
         rules.declaredSize.filter(d => size > d.toBytes) match
-          case Some(declared) => Left(ContentRejection.SizeMismatch(declared, ByteSize.fromBytes(size)))
+          case Some(declared)                       => Left(ContentRejection.SizeMismatch(declared, ByteSize.fromBytes(size)))
           case None if size > rules.maxSize.toBytes => Left(ContentRejection.TooLarge(rules.maxSize))
           case None                                 =>
             val next = s.copy(size = size, sha = s.sha.update(bytes))
@@ -105,26 +109,28 @@ object ContentIngest:
               case Some(FileFormat.Svg) => bufferSvg(next, bytes, rules)
               case Some(_)              => Right(next)
               case None                 =>
-                val buffer = s.buffer ++ Chunk.fromArray(bytes)
-                if buffer.size < FileFormat.SniffBytes then Right(next.copy(buffer = buffer))
+                s.buffer.write(bytes)
+                if s.buffer.size() < FileFormat.SniffBytes then Right(next)
                 else
-                  detect(buffer, rules).flatMap {
+                  detect(s.buffer.toByteArray, rules).flatMap {
                     case FileFormat.Svg =>
                       Either
                         .cond(
-                          buffer.size.toLong <= rules.maxSvgSize.toBytes,
+                          s.buffer.size().toLong <= rules.maxSvgSize.toBytes,
                           (),
                           ContentRejection.TooLarge(rules.maxSvgSize)
                         )
-                        .map(_ => next.copy(buffer = buffer, format = Some(FileFormat.Svg)))
-                    case other => Right(next.copy(buffer = Chunk.empty, format = Some(other)))
+                        .map(_ => next.copy(format = Some(FileFormat.Svg)))
+                    case other =>
+                      s.buffer.reset()
+                      Right(next.copy(format = Some(other)))
                   }
 
     private def bufferSvg(s: Scan, bytes: Array[Byte], rules: ContentRules): Either[ContentRejection, Scan] =
-      val buffer = s.buffer ++ Chunk.fromArray(bytes)
+      s.buffer.write(bytes)
       Either.cond(
-        buffer.size.toLong <= rules.maxSvgSize.toBytes,
-        s.copy(buffer = buffer),
+        s.buffer.size().toLong <= rules.maxSvgSize.toBytes,
+        s,
         ContentRejection.TooLarge(rules.maxSvgSize)
       )
 
@@ -132,17 +138,18 @@ object ContentIngest:
       val size = ByteSize.fromBytes(s.size)
       for
         _      <- Either.cond(s.size > 0, (), ContentRejection.Empty)
-        format <- s.format.fold(detect(s.buffer, rules))(Right(_))
+        format <- s.format.fold(detect(s.buffer.toByteArray, rules))(Right(_))
         _      <- rules.declaredSize.filter(_ != size).map(d => ContentRejection.SizeMismatch(d, size)).toLeft(())
         _      <-
-          (if format == FileFormat.Svg then
-             Either
-               .cond(s.buffer.size.toLong <= rules.maxSvgSize.toBytes, (), ContentRejection.TooLarge(rules.maxSvgSize))
-               .flatMap(_ => FileFormat.checkSvgSafety(s.buffer).left.map(ContentRejection.UnsafeContent(_)))
-           else Right(()))
+          if format == FileFormat.Svg then
+            val svgBytes = s.buffer.toByteArray
+            Either
+              .cond(svgBytes.length.toLong <= rules.maxSvgSize.toBytes, (), ContentRejection.TooLarge(rules.maxSvgSize))
+              .flatMap(_ => FileFormat.checkSvgSafety(svgBytes).left.map(ContentRejection.UnsafeContent(_)))
+          else Right(())
       yield VerifiedContent(format, size, s.sha.digest)
 
-    private def detect(head: Chunk[Byte], rules: ContentRules): Either[ContentRejection, FileFormat] =
+    private def detect(head: Array[Byte], rules: ContentRules): Either[ContentRejection, FileFormat] =
       FileFormat.sniff(head) match
         case Some(f) if rules.allowedFormats.contains(f) => Right(f)
         case other => Left(ContentRejection.UnsupportedFormat(other, rules.allowedFormats))

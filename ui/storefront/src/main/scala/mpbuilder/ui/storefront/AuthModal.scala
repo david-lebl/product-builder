@@ -1,7 +1,6 @@
 package mpbuilder.ui.storefront
 
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.identity.*
@@ -12,6 +11,9 @@ import mpbuilder.ui.kit.components.Icons
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
+
+import scala.concurrent.{ExecutionContext, Future}
+import scala.util.control.NonFatal
 
 /** Responsive Authentication Modal supporting Passwordless OTP (Email / IČO / DIČ + Demo Inbox) and Password login. */
 object AuthModal:
@@ -38,103 +40,104 @@ object AuthModal:
   )
 
   def render(state: StorefrontState): Node = {
-    val tabRef                   = VarRef[AuthTab](AuthTab.Otp)
-    val idKindRef                = VarRef[IdKind](IdKind.Email)
-    val idInputRef               = VarRef("jan@printshoppro.cz")
-    val otpCodeRef               = VarRef("")
-    val challengeRef             = VarRef[Option[OtpChallengeView]](None)
-    val demoOtpRef               = VarRef[Option[OtpCode]](None)
-    val emailRef                 = VarRef("jan@printshoppro.cz")
-    val passwordRef              = VarRef("demo1234")
-    val errorRef                 = VarRef[Option[String]](None)
-    val busyRef                  = VarRef(false)
-    def resetAndClose: UIO[Unit] =
-      for
-        _ <- errorRef.set(None)
-        _ <- challengeRef.set(None)
-        _ <- demoOtpRef.set(None)
-        _ <- otpCodeRef.set("")
-        _ <- state.authModalOpen.set(false)
-      yield ()
+    given ExecutionContext = state.ec
+    val tabRef             = VarRef[AuthTab](AuthTab.Otp)
+    val idKindRef          = VarRef[IdKind](IdKind.Email)
+    val idInputRef         = VarRef("jan@printshoppro.cz")
+    val otpCodeRef         = VarRef("")
+    val challengeRef       = VarRef[Option[OtpChallengeView]](None)
+    val demoOtpRef         = VarRef[Option[OtpCode]](None)
+    val emailRef           = VarRef("jan@printshoppro.cz")
+    val passwordRef        = VarRef("demo1234")
+    val errorRef           = VarRef[Option[String]](None)
+    val busyRef            = VarRef(false)
+    def resetAndClose: Unit =
+      errorRef.set(None)
+      challengeRef.set(None)
+      demoOtpRef.set(None)
+      otpCodeRef.set("")
+      state.authModalOpen.set(false)
 
-    def requestOtp: UIO[Unit] =
-      for
-        _    <- errorRef.set(None)
-        _    <- busyRef.set(true)
-        kind <- idKindRef.get
-        raw  <- idInputRef.get.map(_.trim)
-        lang <- state.i18n.currentLanguage
-        idEither: Either[String, LoginIdentifier] = kind match
-          case IdKind.Email =>
-            EmailAddress(raw).toEither.left.map(_.mkString(", ")).map(LoginIdentifier.Email.apply)
-          case IdKind.Ico =>
-            NonEmptyString(raw).toEither.left.map(_.mkString(", ")).map(LoginIdentifier.CompanyRegNo.apply)
-          case IdKind.Dic =>
-            NonEmptyString(raw).toEither.left.map(_.mkString(", ")).map(LoginIdentifier.VatId.apply)
-        _ <- idEither match
-          case Left(msg)    => errorRef.set(Some(msg))
-          case Right(ident) =>
-            (state.client.requestCustomerOtp(ident, lang)).either.flatMap {
+    def requestOtp: Future[Unit] =
+      errorRef.set(None)
+      busyRef.set(true)
+      val kind = idKindRef.get
+      val raw  = idInputRef.get.trim
+      val lang = state.i18n.currentLanguage
+      val idEither: Either[String, LoginIdentifier] = kind match
+        case IdKind.Email =>
+          EmailAddress(raw).toEither.left.map(_.mkString(", ")).map(LoginIdentifier.Email.apply)
+        case IdKind.Ico =>
+          NonEmptyString(raw).toEither.left.map(_.mkString(", ")).map(LoginIdentifier.CompanyRegNo.apply)
+        case IdKind.Dic =>
+          NonEmptyString(raw).toEither.left.map(_.mkString(", ")).map(LoginIdentifier.VatId.apply)
+      val work: Future[Unit] = idEither match
+        case Left(msg) =>
+          errorRef.set(Some(msg))
+          Future.unit
+        case Right(ident) =>
+          state.client
+            .requestCustomerOtp(ident, lang)
+            .map {
               case Right(ch) =>
-                for
-                  _       <- challengeRef.set(Some(ch))
-                  codeOpt <- state.demoOtpCode(ch.challengeId)
-                  _       <- demoOtpRef.set(codeOpt)
-                yield ()
+                challengeRef.set(Some(ch))
+                demoOtpRef.set(state.demoOtpCode(ch.challengeId))
               case Left(err) => errorRef.set(Some(err.message))
             }
-        _ <- busyRef.set(false)
-      yield ()
+            .recover { case NonFatal(e) => errorRef.set(Some(Option(e.getMessage).getOrElse(e.toString))) }
+      work.andThen { case _ => busyRef.set(false) }
 
-    def verifyOtp: UIO[Unit] =
-      for
-        _     <- errorRef.set(None)
-        _     <- busyRef.set(true)
-        chOpt <- challengeRef.get
-        raw   <- otpCodeRef.get.map(_.trim)
-        _     <- (chOpt, OtpCode(raw).toEither) match
-          case (None, _)               => errorRef.set(Some("No active OTP challenge"))
-          case (_, Left(errs))         => errorRef.set(Some(errs.mkString(", ")))
-          case (Some(ch), Right(code)) =>
-            (
-              state.sessionToken
-                .flatMap(t => state.client.verifyOtp(t, ch.challengeId, code))
-              )
-              .either
-              .flatMap {
-                case Right(res) =>
-                  for
-                    _ <- challengeRef.set(None)
-                    _ <- demoOtpRef.set(None)
-                    _ <- otpCodeRef.set("")
-                    _ <- state.completeAuth(res)
-                  yield ()
-                case Left(err) => errorRef.set(Some(err.message))
-              }
-        _ <- busyRef.set(false)
-      yield ()
+    def verifyOtp: Future[Unit] =
+      errorRef.set(None)
+      busyRef.set(true)
+      val chOpt = challengeRef.get
+      val raw   = otpCodeRef.get.trim
+      val work: Future[Unit] = (chOpt, OtpCode(raw).toEither) match
+        case (None, _) =>
+          errorRef.set(Some("No active OTP challenge"))
+          Future.unit
+        case (_, Left(errs)) =>
+          errorRef.set(Some(errs.mkString(", ")))
+          Future.unit
+        case (Some(ch), Right(code)) =>
+          state.client
+            .verifyOtp(state.sessionToken, ch.challengeId, code)
+            .flatMap {
+              case Right(res) =>
+                challengeRef.set(None)
+                demoOtpRef.set(None)
+                otpCodeRef.set("")
+                state.completeAuth(res)
+              case Left(err) =>
+                errorRef.set(Some(err.message))
+                Future.unit
+            }
+            .recover { case NonFatal(e) => errorRef.set(Some(Option(e.getMessage).getOrElse(e.toString))) }
+      work.andThen { case _ => busyRef.set(false) }
 
-    def loginPassword: UIO[Unit] =
-      for
-        _  <- errorRef.set(None)
-        _  <- busyRef.set(true)
-        em <- emailRef.get.map(_.trim)
-        pw <- passwordRef.get
-        _  <- (EmailAddress(em).toEither, NonEmptyString(pw).toEither) match
-          case (Left(e), _)                => errorRef.set(Some(e.mkString(", ")))
-          case (_, Left(e))                => errorRef.set(Some(e.mkString(", ")))
-          case (Right(email), Right(pass)) =>
-            (
-              state.sessionToken
-                .flatMap(t => state.client.loginWithPassword(t, email, pass))
-              )
-              .either
-              .flatMap {
-                case Right(res) => state.completeAuth(res)
-                case Left(err)  => errorRef.set(Some(err.message))
-              }
-        _ <- busyRef.set(false)
-      yield ()
+    def loginPassword: Future[Unit] =
+      errorRef.set(None)
+      busyRef.set(true)
+      val em = emailRef.get.trim
+      val pw = passwordRef.get
+      val work: Future[Unit] = (EmailAddress(em).toEither, NonEmptyString(pw).toEither) match
+        case (Left(e), _) =>
+          errorRef.set(Some(e.mkString(", ")))
+          Future.unit
+        case (_, Left(e)) =>
+          errorRef.set(Some(e.mkString(", ")))
+          Future.unit
+        case (Right(email), Right(pass)) =>
+          state.client
+            .loginWithPassword(state.sessionToken, email, pass)
+            .flatMap {
+              case Right(res) => state.completeAuth(res)
+              case Left(err)  =>
+                errorRef.set(Some(err.message))
+                Future.unit
+            }
+            .recover { case NonFatal(e) => errorRef.set(Some(Option(e.getMessage).getOrElse(e.toString))) }
+      work.andThen { case _ => busyRef.set(false) }
 
     val viewState =
       tabRef
@@ -178,14 +181,14 @@ object AuthModal:
                     cls            := (if tab == AuthTab.Otp then "mp-pill-active" else "mp-pill"),
                     flexGrow       := 1.0,
                     justifyContent := "center",
-                    onClick.run(tabRef.set(AuthTab.Otp) *> errorRef.set(None)),
+                    onClick.run { tabRef.set(AuthTab.Otp); errorRef.set(None) },
                     child.text <-- state.i18n.t("auth-tab-otp")
                   ),
                   button(
                     cls            := (if tab == AuthTab.Password then "mp-pill-active" else "mp-pill"),
                     flexGrow       := 1.0,
                     justifyContent := "center",
-                    onClick.run(tabRef.set(AuthTab.Password) *> errorRef.set(None)),
+                    onClick.run { tabRef.set(AuthTab.Password); errorRef.set(None) },
                     child.text <-- state.i18n.t("auth-tab-password")
                   )
                 ),
@@ -212,17 +215,17 @@ object AuthModal:
                               gap      := "6px",
                               button(
                                 cls := (if idKind == IdKind.Email then "mp-pill-active" else "mp-pill"),
-                                onClick.run(idKindRef.set(IdKind.Email) *> idInputRef.set("jan@printshoppro.cz")),
+                                onClick.run { idKindRef.set(IdKind.Email); idInputRef.set("jan@printshoppro.cz") },
                                 child.text <-- state.i18n.t("auth-id-email")
                               ),
                               button(
                                 cls := (if idKind == IdKind.Ico then "mp-pill-active" else "mp-pill"),
-                                onClick.run(idKindRef.set(IdKind.Ico) *> idInputRef.set("12345601")),
+                                onClick.run { idKindRef.set(IdKind.Ico); idInputRef.set("12345601") },
                                 child.text <-- state.i18n.t("auth-id-ico")
                               ),
                               button(
                                 cls := (if idKind == IdKind.Dic then "mp-pill-active" else "mp-pill"),
-                                onClick.run(idKindRef.set(IdKind.Dic) *> idInputRef.set("CZ12345601")),
+                                onClick.run { idKindRef.set(IdKind.Dic); idInputRef.set("CZ12345601") },
                                 child.text <-- state.i18n.t("auth-id-dic")
                               )
                             )
@@ -307,7 +310,11 @@ object AuthModal:
                             gap := "8px",
                             button(
                               cls := "mp-btn mp-btn-secondary",
-                              onClick.run((challengeRef.set(None) *> demoOtpRef.set(None)) *> errorRef.set(None)),
+                              onClick.run {
+                                challengeRef.set(None)
+                                demoOtpRef.set(None)
+                                errorRef.set(None)
+                              },
                               child.text <-- state.i18n.t("auth-otp-back")
                             ),
                             button(
@@ -369,16 +376,14 @@ object AuthModal:
                         cls       := "mp-option-card",
                         padding   := "8px 10px",
                         flexBasis := "200px",
-                        onClick.run({
-                          for
-                            _ <- emailRef.set(acc.email)
-                            _ <- passwordRef.set("demo1234")
-                            _ <- idKindRef.set(IdKind.Email)
-                            _ <- idInputRef.set(acc.email)
-                            _ <- challengeRef.set(None)
-                            _ <- errorRef.set(None)
-                          yield ()
-                        }),
+                        onClick.run {
+                          emailRef.set(acc.email)
+                          passwordRef.set("demo1234")
+                          idKindRef.set(IdKind.Email)
+                          idInputRef.set(acc.email)
+                          challengeRef.set(None)
+                          errorRef.set(None)
+                        },
                         div(
                           rowBetween,
                           span(fontWeight := "700", fontSize := "12px", color := ink, acc.label),

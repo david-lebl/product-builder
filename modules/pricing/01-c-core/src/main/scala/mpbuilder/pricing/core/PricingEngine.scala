@@ -1,9 +1,6 @@
 package mpbuilder.pricing
 package core
 
-import zio.prelude.Validation
-import zio.NonEmptyChunk
-
 import mpbuilder.shared.*
 import java.time.Instant
 
@@ -39,7 +36,7 @@ private[pricing] object PricingEngine:
       val listV = subject.components.toList.foldLeft(
         Validation.succeed(List.empty[ComponentQuote]): Validation[PricingError, List[ComponentQuote]]
       ) { (accV, comp) =>
-        accV.zipWithPar(calculateComponent(comp, subject.categoryId, subject.quantity, pricelist))(_ :+ _)
+        accV.zipWith(calculateComponent(comp, subject.categoryId, subject.quantity, pricelist))(_ :+ _)
       }
       listV.flatMap { list =>
         NonEmptyChunk.fromIterableOption(list) match
@@ -266,7 +263,7 @@ private[pricing] object PricingEngine:
               linearMeters = fin.linearMeters
             ).map(Some(_))
 
-        accV.zipWithPar(finLineV)((acc, opt) => acc ++ opt.toList)
+        accV.zipWith(finLineV)((acc, opt) => acc ++ opt.toList)
       }
 
     Validation.validateWith(materialLineV, inkLineV, finishLinesV) { (matLine, inkLine, finLines) =>
@@ -669,7 +666,7 @@ private[pricing] object PricingEngine:
       else Validation.fail(PricingError.PromoCodeNotEligible(codeStr, "Customer not eligible"))
 
     val allChecks = List(activeV, windowV, usageV, minOrderV, catV, segV, custV)
-      .foldLeft(Validation.unit: Validation[PricingError, Unit])(_.zipParRight(_))
+      .foldLeft(Validation.unit: Validation[PricingError, Unit])(_.zipRight(_))
 
     allChecks.flatMap { _ =>
       promo.benefit match

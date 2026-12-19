@@ -67,7 +67,7 @@ object `package` extends Module {
       def baseDir = apiDir
       def sources = Task.Sources(apiDir / "src" / "main" / "scala", apiDir / "src" / "main" / "scala-jvm")
       def moduleDeps = Seq(modules.`api-kernel`.jvm, `01-c-api`.jvm)
-      def mvnDeps = backendCoreDeps ++ jsonDeps ++ tapirCoreDeps
+      def mvnDeps = backendJvmCoreDeps ++ jsonDeps ++ tapirCoreDeps
     }
     object js extends BackendJsModule {
       def baseDir = apiDir
@@ -80,6 +80,6 @@ object `package` extends Module {
   /** `02-i-http`: inbound Tapir → zio-http server routes binding the API to the facade (JVM). */
   object `02-i-http` extends BackendJvmModule {
     def moduleDeps = Seq(`01-i-http-api`.jvm)
-    def mvnDeps = backendCoreDeps ++ jsonDeps ++ tapirServerDeps ++ httpDeps
+    def mvnDeps = backendJvmCoreDeps ++ jsonDeps ++ tapirServerDeps ++ httpDeps
   }
 }

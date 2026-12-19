@@ -1,83 +1,69 @@
 package mpbuilder.sample
 
-import zio.*
-import mpbuilder.artwork.ArtworkService
-import mpbuilder.backoffice.BackofficeFacade
 import mpbuilder.catalog.CatalogService
 import mpbuilder.catalog.memory.CatalogMemory
 import mpbuilder.catalog.sample.{SampleCatalog, SampleRules}
-import mpbuilder.customers.CustomerService
-import mpbuilder.identity.IdentityService
-import mpbuilder.identity.memory.InMemoryOtpInbox
-import mpbuilder.manufacturing.ManufacturingService
-import mpbuilder.ordering.{CartService, CheckoutOptionsService, OrderService}
 import mpbuilder.pricing.{DynamicPricingContext, PricingService}
 import mpbuilder.pricing.memory.PricingMemory
 import mpbuilder.pricing.sample.{SampleAgreements, SampleCostSheets, SamplePricelist, SamplePromoCodes}
 import mpbuilder.shared.*
-import mpbuilder.storefront.StorefrontFacade
 import mpbuilder.testkit.ManualClock
 
-/** Provides showcase services to specs through the ZIO environment (`ZIO.service[StorefrontFacade]`, …). */
+import java.time.Instant
+
+/** Fixture helpers providing fresh, isolated in-memory showcase services to specs. */
 object ShowcaseTestEnv:
 
-  type Services =
-    EventBus & CatalogService & PricingService & CustomerService & IdentityService & InMemoryOtpInbox & ArtworkService &
-      CartService & CheckoutOptionsService & OrderService & ManufacturingService & BlobStorage & IdSequence &
-      StorefrontFacade & BackofficeFacade
-
-  def services(rt: ShowcaseRuntime): ZEnvironment[Services] =
-    ZEnvironment(rt.eventBus, rt.catalog, rt.pricing, rt.customers)
-      .add(rt.identity)
-      .add(rt.otpInbox)
-      .add(rt.artwork)
-      .add(rt.carts)
-      .add(rt.checkoutOptions)
-      .add(rt.orders)
-      .add(rt.manufacturing)
-      .add(rt.blobs)
-      .add(rt.idSequence)
-      .add(rt.storefront)
-      .add(rt.backoffice)
+  def sampleCatalog(): CatalogService =
+    CatalogMemory.service(SampleCatalog.catalog, SampleRules.ruleset)
 
   def catalogAndPricing(
       useSheetCzk: Boolean = true,
       capacityContext: DynamicPricingContext = DynamicPricingContext.default
-  ): UIO[ZEnvironment[CatalogService & PricingService]] =
-    for
-      bus     <- EventBus.init
-      pricing <- PricingMemory.service(
-        bus,
-        ZIO.succeed(capacityContext),
-        pricelists = SamplePricelist.defaultPricelists(useSheetCzk).values.toList,
-        agreements = SampleAgreements.all,
-        promoCodes = SamplePromoCodes.all,
-        costSheets = List(SampleCostSheets.costSheetUsd, SampleCostSheets.costSheetCzk)
-      )
-      catalog <- sampleCatalog
-    yield ZEnvironment[CatalogService, PricingService](catalog, pricing)
+  ): (CatalogService, PricingService) =
+    val bus     = EventBus.init()
+    val pricing = PricingMemory.service(
+      bus,
+      capacityContext,
+      pricelists = SamplePricelist.defaultPricelists(useSheetCzk).values.toList,
+      agreements = SampleAgreements.all,
+      promoCodes = SamplePromoCodes.all,
+      costSheets = List(SampleCostSheets.costSheetUsd, SampleCostSheets.costSheetCzk)
+    )
+    (sampleCatalog(), pricing)
 
-  private def sampleCatalog: UIO[CatalogService] = CatalogMemory.service(SampleCatalog.catalog, SampleRules.ruleset)
+  /** Runs `body` against a fresh in-memory [[ShowcaseRuntime]] with default settings. */
+  def withShowcase[A](body: ShowcaseRuntime => A): A =
+    body(SampleShowcaseRuntime.make())
 
-  extension [R, E, A](v: ZIO[R, E, A])
-    /** Runs `v` with the wall clock pinned to `instant`. */
-    def atTime(instant: java.time.Instant): ZIO[R, E, A] =
-      ManualClock.run(instant)(_ => v)
+  /** Runs `body` against a fresh in-memory [[ShowcaseRuntime]], optionally pinning the wall clock. */
+  def withShowcase[A](
+      useSheetCzk: Boolean = true,
+      seedSampleOrders: Boolean = true,
+      at: Option[Instant] = None
+  )(body: ShowcaseRuntime => A): A =
+    def run: A = body(SampleShowcaseRuntime.make(useSheetCzk = useSheetCzk, seedSampleOrders = seedSampleOrders))
+    at match
+      case Some(instant) => ManualClock.run(instant)(_ => run)
+      case None          => run
 
-  extension [E, A](v: ZIO[Services & Scope, E, A])
-    /** Runs the spec body against a fresh in-memory [[SampleShowcaseRuntime]]. */
-    def provideRuntime(
-        useSheetCzk: Boolean = true,
-        seedSampleOrders: Boolean = true
-    ): ZIO[Scope, E, A] =
-      SampleShowcaseRuntime
-        .make(useSheetCzk = useSheetCzk, seedSampleOrders = seedSampleOrders)
-        .flatMap(rt => v.provideSomeEnvironment[Scope](_ ++ services(rt)))
+  /** Runs `body` against a fresh [[CatalogService]] + [[PricingService]], optionally pinning the wall clock. */
+  def withCatalogAndPricing[A](
+      useSheetCzk: Boolean = true,
+      capacityContext: DynamicPricingContext = DynamicPricingContext.default,
+      at: Option[Instant] = None
+  )(body: (CatalogService, PricingService) => A): A =
+    def run: A =
+      val (catalog, pricing) = catalogAndPricing(useSheetCzk = useSheetCzk, capacityContext = capacityContext)
+      body(catalog, pricing)
+    at match
+      case Some(instant) => ManualClock.run(instant)(_ => run)
+      case None          => run
 
-  extension [E, A](v: ZIO[CatalogService & PricingService & Scope, E, A])
-    def provideCatalogAndPricing(env: UIO[ZEnvironment[CatalogService & PricingService]]): ZIO[Scope, E, A] =
-      env.flatMap(e => v.provideSomeEnvironment[Scope](_ ++ e))
+  /** Runs `body` against a fresh sample [[CatalogService]]. */
+  def withCatalog[A](body: CatalogService => A): A =
+    body(sampleCatalog())
 
-  extension [E, A](v: ZIO[CatalogService & Scope, E, A])
-    def provideCatalog: ZIO[Scope, E, A] =
-      sampleCatalog.flatMap(c => v.provideSomeEnvironment[Scope](_.add(c)))
+  /** Runs `body` with the wall clock pinned to `instant`. */
+  def atTime[A](instant: Instant)(body: => A): A =
+    ManualClock.run(instant)(_ => body)

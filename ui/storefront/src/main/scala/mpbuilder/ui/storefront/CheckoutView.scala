@@ -1,7 +1,6 @@
 package mpbuilder.ui.storefront
 
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.ordering.*
@@ -16,6 +15,9 @@ import mpbuilder.ui.kit.components.QrCodeVisual
 import mpbuilder.ui.configurator.CartLineReturn
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
+
+import scala.concurrent.{ExecutionContext, Future}
+import scala.util.control.NonFatal
 
 /** Effectfully initialized reactive state for a single Checkout session (FromCart or QuickSingleLine). */
 final class CheckoutSession(
@@ -51,8 +53,8 @@ final class CheckoutSession(
     val dockExpanded: VarRef[Boolean]
 ):
 
-  def toggleDock: UIO[Unit]   = dockExpanded.updateAndGet(!_).unit
-  def collapseDock: UIO[Unit] = dockExpanded.set(false)
+  def toggleDock: Unit   = dockExpanded.update(!_)
+  def collapseDock: Unit = dockExpanded.set(false)
 
   private def buildAddress(st: String, ci: String, po: String, co: String): Either[String, Address] =
     for
@@ -62,231 +64,210 @@ final class CheckoutSession(
       k <- NonEmptyString(co.trim.toUpperCase).toEither.left.map(_.mkString(", "))
     yield Address(s, c, p, k)
 
-  private def buildDeliveryChoice(opt: DeliveryOptionQuote): UIO[Either[String, DeliveryOptionChoice]] =
-    if opt.isPickup then ZIO.succeed(Right(DeliveryOptionChoice.ShopPickup(opt.id)))
+  private def buildDeliveryChoice(opt: DeliveryOptionQuote): Either[String, DeliveryOptionChoice] =
+    if opt.isPickup then Right(DeliveryOptionChoice.ShopPickup(opt.id))
     else
-      for
-        same       <- sameShipRef.get
-        addrEither <-
-          if same then
-            for
-              s <- billStreetRef.get
-              c <- billCityRef.get
-              p <- billPostalRef.get
-              k <- billCountryRef.get
-            yield buildAddress(s, c, p, k)
-          else
-            for
-              s <- shipStreetRef.get
-              c <- shipCityRef.get
-              p <- shipPostalRef.get
-              k <- shipCountryRef.get
-            yield buildAddress(s, c, p, k)
-      yield addrEither.map(addr => DeliveryOptionChoice.Courier(opt.id, addr))
+      val addrEither =
+        if sameShipRef.get then buildAddress(billStreetRef.get, billCityRef.get, billPostalRef.get, billCountryRef.get)
+        else buildAddress(shipStreetRef.get, shipCityRef.get, shipPostalRef.get, shipCountryRef.get)
+      addrEither.map(addr => DeliveryOptionChoice.Courier(opt.id, addr))
 
   /** Overwrites contact, billing and shipping fields with the values the account provides (blank fields stay untouched). */
-  def applyPrefill(prefill: CheckoutPrefill): UIO[Unit] =
-    def put(ref: VarRef[String], v: Option[String]): UIO[Unit] =
-      v.filter(_.trim.nonEmpty).map(ref.set).getOrElse(ZIO.unit)
+  def applyPrefill(prefill: CheckoutPrefill): Unit =
+    def put(ref: VarRef[String], v: Option[String]): Unit =
+      v.filter(_.trim.nonEmpty).foreach(ref.set)
     val cust    = prefill.customer
     val bill    = prefill.billingAddress
     val ship    = prefill.shippingAddresses.headOption.filterNot(a => bill.contains(a))
     val default = cust.flatMap(_.defaultShippingAddress)
-    for
-      _ <- savedShipRef.set(prefill.shippingAddresses.map(a => SavedShippingAddress(a, default.contains(a))))
-      _ <- put(fullNameRef, cust.map(c => s"${c.contact.firstName.value} ${c.contact.lastName.value}"))
-      _ <- put(emailRef, cust.map(_.contact.email.value))
-      _ <- put(phoneRef, cust.flatMap(_.contact.phone).map(_.value))
-      _ <- ZIO.foreachDiscard(cust.flatMap(_.company).toList)(_ => companyModeRef.set(true))
-      _ <- put(companyRef, cust.flatMap(_.company).map(_.legalName.value))
-      _ <- put(icoRef, cust.flatMap(_.company).map(_.registrationNumber.value))
-      _ <- put(dicRef, cust.flatMap(_.company).flatMap(_.vatId).map(_.value))
-      _ <- put(billStreetRef, bill.map(_.street.value))
-      _ <- put(billCityRef, bill.map(_.city.value))
-      _ <- put(billPostalRef, bill.map(_.postalCode.value))
-      _ <- put(billCountryRef, bill.map(_.countryCode.value))
-      _ <- ship match
-        case Some(a) => selectSavedShipping(a)
-        case None    => ZIO.unit
-    yield ()
+    savedShipRef.set(prefill.shippingAddresses.map(a => SavedShippingAddress(a, default.contains(a))))
+    put(fullNameRef, cust.map(c => s"${c.contact.firstName.value} ${c.contact.lastName.value}"))
+    put(emailRef, cust.map(_.contact.email.value))
+    put(phoneRef, cust.flatMap(_.contact.phone).map(_.value))
+    cust.flatMap(_.company).foreach(_ => companyModeRef.set(true))
+    put(companyRef, cust.flatMap(_.company).map(_.legalName.value))
+    put(icoRef, cust.flatMap(_.company).map(_.registrationNumber.value))
+    put(dicRef, cust.flatMap(_.company).flatMap(_.vatId).map(_.value))
+    put(billStreetRef, bill.map(_.street.value))
+    put(billCityRef, bill.map(_.city.value))
+    put(billPostalRef, bill.map(_.postalCode.value))
+    put(billCountryRef, bill.map(_.countryCode.value))
+    ship.foreach(selectSavedShipping)
 
   /** One-click pick of a saved delivery address: ships separately from billing and fills the shipping fields. */
-  def selectSavedShipping(a: Address): UIO[Unit] =
-    for
-      _ <- sameShipRef.set(false)
-      _ <- shipStreetRef.set(a.street.value)
-      _ <- shipCityRef.set(a.city.value)
-      _ <- shipPostalRef.set(a.postalCode.value)
-      _ <- shipCountryRef.set(a.countryCode.value)
-    yield ()
+  def selectSavedShipping(a: Address): Unit =
+    sameShipRef.set(false)
+    shipStreetRef.set(a.street.value)
+    shipCityRef.set(a.city.value)
+    shipPostalRef.set(a.postalCode.value)
+    shipCountryRef.set(a.countryCode.value)
 
   /** Switches to a one-off shipping address typed by hand (blank fields, country kept). */
-  def selectNewShipping: UIO[Unit] =
-    for
-      _ <- sameShipRef.set(false)
-      _ <- shipStreetRef.set("")
-      _ <- shipCityRef.set("")
-      _ <- shipPostalRef.set("")
-    yield ()
+  def selectNewShipping: Unit =
+    sameShipRef.set(false)
+    shipStreetRef.set("")
+    shipCityRef.set("")
+    shipPostalRef.set("")
 
   /** Called after the customer signs in on the checkout page: pulls the account prefill and re-prices for the account. */
-  def applyAccountPrefill(state: StorefrontState): UIO[Unit] =
-    for
-      cur <- state.currency.get
-      tok <- state.sessionToken
-      res <- (state.client.getCheckoutOptions(tok, source, cur, None)).either
-      _   <- res match
-        case Right(opts) => applyPrefill(opts.prefill)
-        case _           => ZIO.unit
-      _ <- refreshPreview(state)
-    yield ()
+  def applyAccountPrefill(state: StorefrontState): Future[Unit] =
+    given ExecutionContext = state.ec
+    val cur                = state.currency.get
+    val tok                = state.sessionToken
+    state.client
+      .getCheckoutOptions(tok, source, cur, None)
+      .flatMap { res =>
+        res.foreach(opts => applyPrefill(opts.prefill))
+        refreshPreview(state)
+      }
 
   /** Keeps the delivery / payment selections valid after the available options change (e.g. sign-in / sign-out). */
-  private def reconcileSelections(opts: CheckoutOptionsView): UIO[Unit] =
-    for
-      del <- selectedDeliv.get
-      _   <- selectedDeliv.set(
-        del
-          .flatMap(d => opts.deliveryOptions.find(o => o.id == d.id && o.available))
-          .orElse(opts.deliveryOptions.find(_.available))
-      )
-      pay <- selectedPay.get
-      _   <-
-        if opts.paymentOptions.exists(o => o.method == pay && o.available) then ZIO.unit
-        else opts.paymentOptions.find(_.available).map(o => selectedPay.set(o.method)).getOrElse(ZIO.unit)
-    yield ()
+  private def reconcileSelections(opts: CheckoutOptionsView): Unit =
+    val del = selectedDeliv.get
+    selectedDeliv.set(
+      del
+        .flatMap(d => opts.deliveryOptions.find(o => o.id == d.id && o.available))
+        .orElse(opts.deliveryOptions.find(_.available))
+    )
+    val pay = selectedPay.get
+    if !opts.paymentOptions.exists(o => o.method == pay && o.available) then
+      opts.paymentOptions.find(_.available).foreach(o => selectedPay.set(o.method))
 
-  def refreshPreview(state: StorefrontState): UIO[Unit] =
-    for
-      cNow    <- state.currency.get
-      tNow    <- state.sessionToken
-      promo   <- promoOverride.get.map(s => Option(s.trim).filter(_.nonEmpty))
-      optsRes <- (state.client.getCheckoutOptions(tNow, source, cNow, promo)).either
-      _       <- optsRes.toOption match
-        case Some(o) => optionsRef.set(Some(o)) *> reconcileSelections(o)
-        case None    => ZIO.unit
-      delOpt <- selectedDeliv.get
-      choiceOpt = delOpt.map { opt =>
-        if opt.isPickup then DeliveryOptionChoice.ShopPickup(opt.id)
-        else
-          DeliveryOptionChoice.Courier(
-            opt.id,
-            Address(
-              NonEmptyString.unsafe("Preview Street 1"),
-              NonEmptyString.unsafe("Prague"),
-              NonEmptyString.unsafe("11000"),
-              NonEmptyString.unsafe("CZ")
+  def refreshPreview(state: StorefrontState): Future[Unit] =
+    given ExecutionContext = state.ec
+    val cNow               = state.currency.get
+    val tNow               = state.sessionToken
+    val promo              = Option(promoOverride.get.trim).filter(_.nonEmpty)
+    state.client
+      .getCheckoutOptions(tNow, source, cNow, promo)
+      .flatMap { optsRes =>
+        optsRes.toOption.foreach { o =>
+          optionsRef.set(Some(o))
+          reconcileSelections(o)
+        }
+        val choiceOpt = selectedDeliv.get.map { opt =>
+          if opt.isPickup then DeliveryOptionChoice.ShopPickup(opt.id)
+          else
+            DeliveryOptionChoice.Courier(
+              opt.id,
+              Address(
+                NonEmptyString.unsafe("Preview Street 1"),
+                NonEmptyString.unsafe("Prague"),
+                NonEmptyString.unsafe("11000"),
+                NonEmptyString.unsafe("CZ")
+              )
             )
-          )
+        }
+        state.client.previewCheckout(tNow, source, cNow, choiceOpt, promo).map {
+          case Right(prev) =>
+            previewRef.set(Some(prev))
+            errorRef.set(None)
+          case Left(err) => errorRef.set(Some(err.message))
+        }
       }
-      prevRes <- (
-        state.client.previewCheckout(tNow, source, cNow, choiceOpt, promo)
-      ).either
-      _ <- prevRes match
-        case Right(prev) => previewRef.set(Some(prev)) *> errorRef.set(None)
-        case Left(err)   => errorRef.set(Some(err.message))
-    yield ()
 
   /** Applies the typed promo code. Cart checkouts also persist it on the cart (or remove it when the field is
     * cleared) so the cart drawer stays in sync; quick checkouts only use it as a per-order override.
     */
-  def applyPromo(state: StorefrontState): UIO[Unit] =
+  def applyPromo(state: StorefrontState): Future[Unit] =
+    given ExecutionContext = state.ec
     source match
       case CheckoutSource.FromCart =>
-        for
-          code <- promoOverride.get.map(_.trim)
-          _    <- if code.isEmpty then state.removeCartPromo else state.applyCartPromo(code)
-          _    <- refreshPreview(state)
-        yield ()
+        val code   = promoOverride.get.trim
+        val promoF = if code.isEmpty then state.removeCartPromo else state.applyCartPromo(code)
+        promoF.flatMap(_ => refreshPreview(state))
       case _ => refreshPreview(state)
 
-  def submitOrder(state: StorefrontState): UIO[Unit] =
-    for
-      _    <- errorRef.set(None)
-      _    <- submittingRef.set(true)
-      fn   <- fullNameRef.get
-      em   <- emailRef.get
-      ph   <- phoneRef.get
-      biz  <- companyModeRef.get
-      co   <- companyRef.get.map(v => if biz then v else "")
-      ico  <- icoRef.get.map(v => if biz then v else "")
-      dic  <- dicRef.get.map(v => if biz then v else "")
-      bs   <- billStreetRef.get
-      bc   <- billCityRef.get
-      bp   <- billPostalRef.get
-      bk   <- billCountryRef.get
-      delO <- selectedDeliv.get
-      payM <- selectedPay.get
-      pr   <- promoOverride.get.map(s => Option(s.trim).filter(_.nonEmpty))
-      nt   <- noteRef.get.map(s => Option(s.trim).filter(_.nonEmpty))
-      cust <- state.currentCustomer.current
-      tok  <- state.sessionToken
-      lang <- state.i18n.currentLanguage
+  def submitOrder(state: StorefrontState): Future[Unit] =
+    given ExecutionContext = state.ec
+    errorRef.set(None)
+    submittingRef.set(true)
+    val fn   = fullNameRef.get
+    val em   = emailRef.get
+    val ph   = phoneRef.get
+    val biz  = companyModeRef.get
+    val co   = if biz then companyRef.get else ""
+    val ico  = if biz then icoRef.get else ""
+    val dic  = if biz then dicRef.get else ""
+    val bs   = billStreetRef.get
+    val bc   = billCityRef.get
+    val bp   = billPostalRef.get
+    val bk   = billCountryRef.get
+    val delO = selectedDeliv.get
+    val payM = selectedPay.get
+    val pr   = Option(promoOverride.get.trim).filter(_.nonEmpty)
+    val nt   = Option(noteRef.get.trim).filter(_.nonEmpty)
+    val cust = state.currentCustomer.current
+    val tok  = state.sessionToken
+    val lang = state.i18n.currentLanguage
 
-      valErrMsg <- state.i18n.now("checkout-validation-error")
-      icoErrMsg <- state.i18n.now("company-id-invalid-ico")
-      dicErrMsg <- state.i18n.now("company-id-invalid-dic")
-      czech      = CzechBusinessIds.isCzech(bk)
-      companyErr = CheckoutSession.companyError(biz, co, ico, dic, czech).map {
-        case CheckoutSession.CompanyFieldError.Missing    => valErrMsg
-        case CheckoutSession.CompanyFieldError.InvalidIco => icoErrMsg
-        case CheckoutSession.CompanyFieldError.InvalidDic => dicErrMsg
-      }
+    val valErrMsg  = state.i18n.now("checkout-validation-error")
+    val icoErrMsg  = state.i18n.now("company-id-invalid-ico")
+    val dicErrMsg  = state.i18n.now("company-id-invalid-dic")
+    val czech      = CzechBusinessIds.isCzech(bk)
+    val companyErr = CheckoutSession.companyError(biz, co, ico, dic, czech).map {
+      case CheckoutSession.CompanyFieldError.Missing    => valErrMsg
+      case CheckoutSession.CompanyFieldError.InvalidIco => icoErrMsg
+      case CheckoutSession.CompanyFieldError.InvalidDic => dicErrMsg
+    }
 
-      validated: Either[String, (OrderCustomerSnapshot, Address, DeliveryOptionChoice)] <-
-        (for
-          fullName <- NonEmptyString(fn.trim).toEither.left.map(_ => valErrMsg)
-          email    <- EmailAddress(em.trim).toEither.left.map(_ => valErrMsg)
-          billAddr <- buildAddress(bs, bc, bp, bk).left.map(_ => valErrMsg)
-          delOpt   <- delO.toRight(valErrMsg)
-          _        <- companyErr.toLeft(())
-        yield (fullName, email, billAddr, delOpt)) match
-          case Left(msg)                                  => ZIO.succeed(Left(msg))
-          case Right((fullName, email, billAddr, delOpt)) =>
-            buildDeliveryChoice(delOpt).map {
-              case Left(_)       => Left(valErrMsg)
-              case Right(choice) =>
-                val snap = OrderCustomerSnapshot(
-                  customerId = cust.map(_.id),
-                  segment = cust
-                    .map(_.segment)
-                    .getOrElse(
-                      if biz then CustomerSegment.Business else CustomerSegment.Individual
-                    ),
-                  fullName = fullName,
-                  email = email,
-                  phone = NonEmptyString(ph.trim).toOption,
-                  companyName = NonEmptyString(co.trim).toOption,
-                  companyRegNo = NonEmptyString(ico.trim).toOption,
-                  vatId = NonEmptyString(dic.trim).toOption,
-                  language = lang
-                )
-                Right((snap, billAddr, choice))
-            }
+    val validated: Either[String, (OrderCustomerSnapshot, Address, DeliveryOptionChoice)] =
+      for
+        fullName <- NonEmptyString(fn.trim).toEither.left.map(_ => valErrMsg)
+        email    <- EmailAddress(em.trim).toEither.left.map(_ => valErrMsg)
+        billAddr <- buildAddress(bs, bc, bp, bk).left.map(_ => valErrMsg)
+        delOpt   <- delO.toRight(valErrMsg)
+        _        <- companyErr.toLeft(())
+        choice   <- buildDeliveryChoice(delOpt).left.map(_ => valErrMsg)
+      yield
+        val snap = OrderCustomerSnapshot(
+          customerId = cust.map(_.id),
+          segment = cust
+            .map(_.segment)
+            .getOrElse(
+              if biz then CustomerSegment.Business else CustomerSegment.Individual
+            ),
+          fullName = fullName,
+          email = email,
+          phone = NonEmptyString(ph.trim).toOption,
+          companyName = NonEmptyString(co.trim).toOption,
+          companyRegNo = NonEmptyString(ico.trim).toOption,
+          vatId = NonEmptyString(dic.trim).toOption,
+          language = lang
+        )
+        (snap, billAddr, choice)
 
-      _ <- validated match
-        case Left(msg)                       => errorRef.set(Some(msg)) *> collapseDock
-        case Right((snap, billAddr, choice)) =>
-          val cmd = SubmitCheckoutCmd(
-            source = source,
-            customer = snap,
-            billingAddress = billAddr,
-            deliveryChoice = choice,
-            paymentMethod = payM,
-            promoCode = pr,
-            customerNote = nt
-          )
-          (state.client.submitCheckout(tok, cmd)).either.flatMap {
+    val work: Future[Unit] = validated match
+      case Left(msg) =>
+        errorRef.set(Some(msg))
+        collapseDock
+        Future.unit
+      case Right((snap, billAddr, choice)) =>
+        val cmd = SubmitCheckoutCmd(
+          source = source,
+          customer = snap,
+          billingAddress = billAddr,
+          deliveryChoice = choice,
+          paymentMethod = payM,
+          promoCode = pr,
+          customerNote = nt
+        )
+        state.client
+          .submitCheckout(tok, cmd)
+          .map {
             case Right(conf) =>
-              for
-                _ <- collapseDock
-                _ <- confirmationRef.set(Some(conf))
-                _ <- state.onOrderPlaced(source)
-              yield ()
-            case Left(err) => errorRef.set(Some(err.message)) *> collapseDock
+              collapseDock
+              confirmationRef.set(Some(conf))
+              state.onOrderPlaced(source)
+            case Left(err) =>
+              errorRef.set(Some(err.message))
+              collapseDock
           }
-      _ <- submittingRef.set(false)
-    yield ()
+          .recover { case NonFatal(e) =>
+            errorRef.set(Some(Option(e.getMessage).getOrElse(e.toString)))
+            collapseDock
+          }
+    work.andThen { case _ => submittingRef.set(false) }
 
 /** A delivery address saved on the signed-in account, offered as a one-click choice at checkout. */
 final case class SavedShippingAddress(address: Address, isDefault: Boolean)
@@ -339,75 +320,75 @@ object CheckoutSession:
 
   /** The storefront's registry lookup, its errors narrowed to lookup errors. */
   def registryLookup(state: StorefrontState): CompanyLookup.Lookup = query =>
-    state.sessionToken.flatMap { tok =>
-      state.client.lookupCompany(tok, query).mapError {
+    given ExecutionContext = state.ec
+    state.client
+      .lookupCompany(state.sessionToken, query)
+      .map(_.left.map {
         case StorefrontError.CompanyLookupFailure(err) => err
         case other                                     => CompanyLookupError.RegistryUnavailable(other.message)
-      }
-    }
+      })
 
-  def init(state: StorefrontState, source: CheckoutSource): UIO[CheckoutSession] =
-    for
-      cur            <- state.currency.get
-      tok            <- state.sessionToken
-      initialOptsRes <- (state.client.getCheckoutOptions(tok, source, cur, None)).either
-      initOpts     = initialOptsRes.toOption
-      initDelivOpt = initOpts.flatMap(_.deliveryOptions.find(_.available))
-      initPayOpt   = initOpts
+  def init(state: StorefrontState, source: CheckoutSource): Future[CheckoutSession] =
+    given ExecutionContext = state.ec
+    val cur                = state.currency.get
+    val tok                = state.sessionToken
+    state.client.getCheckoutOptions(tok, source, cur, None).flatMap { initialOptsRes =>
+      val initOpts     = initialOptsRes.toOption
+      val initDelivOpt = initOpts.flatMap(_.deliveryOptions.find(_.available))
+      val initPayOpt   = initOpts
         .flatMap(_.paymentOptions.find(_.available))
         .map(_.method)
         .getOrElse(PaymentMethod.BankTransferQR)
 
-      fullNameRef    <- VarRef.make("")
-      emailRef       <- VarRef.make("")
-      phoneRef       <- VarRef.make("")
-      companyModeRef <- VarRef.make(false)
-      companyRef     <- VarRef.make("")
-      icoRef         <- VarRef.make("")
-      dicRef         <- VarRef.make("")
-      billStreetRef  <- VarRef.make("")
-      billCityRef    <- VarRef.make("")
-      billPostalRef  <- VarRef.make("")
-      billCountryRef <- VarRef.make("CZ")
+      val fullNameRef    = VarRef("")
+      val emailRef       = VarRef("")
+      val phoneRef       = VarRef("")
+      val companyModeRef = VarRef(false)
+      val companyRef     = VarRef("")
+      val icoRef         = VarRef("")
+      val dicRef         = VarRef("")
+      val billStreetRef  = VarRef("")
+      val billCityRef    = VarRef("")
+      val billPostalRef  = VarRef("")
+      val billCountryRef = VarRef("CZ")
       // A registry hit fills the company and its registered seat as the billing address (all still editable).
-      companyLookup = CompanyLookup.Controller.over(
+      val companyLookup = CompanyLookup.Controller.over(
         icoRef,
         registryLookup(state),
-        (c: RegisteredCompany) =>
-          for
-            _ <- companyRef.set(c.legalName.value)
-            _ <- dicRef.set(c.vatId.map(_.value).getOrElse(""))
-            _ <- ZIO.foreachDiscard(c.address.toList) { a =>
-              ((billStreetRef
-                .set(a.street.value) *> billCityRef.set(a.city.value)) *> billPostalRef.set(
-                a.postalCode.value
-              )) *> billCountryRef.set(a.countryCode.value)
-            }
-          yield ()
+        (c: RegisteredCompany) => {
+          companyRef.set(c.legalName.value)
+          dicRef.set(c.vatId.map(_.value).getOrElse(""))
+          c.address.foreach { a =>
+            billStreetRef.set(a.street.value)
+            billCityRef.set(a.city.value)
+            billPostalRef.set(a.postalCode.value)
+            billCountryRef.set(a.countryCode.value)
+          }
+        }
       )
 
-      sameShipRef    <- VarRef.make(true)
-      shipStreetRef  <- VarRef.make("")
-      shipCityRef    <- VarRef.make("")
-      shipPostalRef  <- VarRef.make("")
-      shipCountryRef <- VarRef.make("CZ")
-      savedShipRef   <- VarRef.make[List[SavedShippingAddress]](Nil)
+      val sameShipRef    = VarRef(true)
+      val shipStreetRef  = VarRef("")
+      val shipCityRef    = VarRef("")
+      val shipPostalRef  = VarRef("")
+      val shipCountryRef = VarRef("CZ")
+      val savedShipRef   = VarRef[List[SavedShippingAddress]](Nil)
 
-      optionsRef    <- VarRef.make[Option[CheckoutOptionsView]](initOpts)
-      selectedDeliv <- VarRef.make[Option[DeliveryOptionQuote]](initDelivOpt)
-      selectedPay   <- VarRef.make[PaymentMethod](initPayOpt)
-      cartPromo     <- source match
-        case CheckoutSource.FromCart => state.cart.get.map(_.flatMap(_.appliedPromoCode).getOrElse(""))
-        case _                       => ZIO.succeed("")
-      promoOverride   <- VarRef.make(cartPromo)
-      noteRef         <- VarRef.make("")
-      previewRef      <- VarRef.make[Option[CheckoutPreview]](None)
-      errorRef        <- VarRef.make[Option[String]](None)
-      submittingRef   <- VarRef.make(false)
-      confirmationRef <- VarRef.make[Option[CheckoutConfirmation]](None)
-      dockExpanded    <- VarRef.make(false)
+      val optionsRef    = VarRef[Option[CheckoutOptionsView]](initOpts)
+      val selectedDeliv = VarRef[Option[DeliveryOptionQuote]](initDelivOpt)
+      val selectedPay   = VarRef[PaymentMethod](initPayOpt)
+      val cartPromo     = source match
+        case CheckoutSource.FromCart => state.cart.get.flatMap(_.appliedPromoCode).getOrElse("")
+        case _                       => ""
+      val promoOverride   = VarRef(cartPromo)
+      val noteRef         = VarRef("")
+      val previewRef      = VarRef[Option[CheckoutPreview]](None)
+      val errorRef        = VarRef[Option[String]](None)
+      val submittingRef   = VarRef(false)
+      val confirmationRef = VarRef[Option[CheckoutConfirmation]](None)
+      val dockExpanded    = VarRef(false)
 
-      session = new CheckoutSession(
+      val session = new CheckoutSession(
         source,
         fullNameRef,
         emailRef,
@@ -438,9 +419,9 @@ object CheckoutSession:
         confirmationRef,
         dockExpanded
       )
-      _ <- initOpts.map(o => session.applyPrefill(o.prefill)).getOrElse(ZIO.unit)
-      _ <- session.refreshPreview(state)
-    yield session
+      initOpts.foreach(o => session.applyPrefill(o.prefill))
+      session.refreshPreview(state).map(_ => session)
+    }
 
 /** Pure Checkout & Order Confirmation UI rendering a `CheckoutSession`. */
 object CheckoutView:
@@ -464,10 +445,10 @@ object CheckoutView:
       child <-- fields.map({ case (((street, city), postal), country) =>
         val choice     = ShippingChoice.of(sameShip, saved, street, city, postal, country)
         val titleStyle = Seq(fontWeight := "700", fontSize := "14px", color := ink)
-        def card(active: Boolean, onPick: UIO[Unit], title: Node, desc: Node) =
+        def card(active: Boolean, onPick: => Unit, title: Node, desc: Node) =
           button(
             cls := (if active then "mp-option-card-active mp-ship-choice" else "mp-option-card mp-ship-choice"),
-            onClick.run(onPick *> session.refreshPreview(state)),
+            onClick.run { onPick; session.refreshPreview(state) },
             title,
             desc
           )
@@ -617,7 +598,7 @@ object CheckoutView:
                               button(
                                 cls      := (if isSel then "mp-option-card-active" else "mp-option-card"),
                                 disabled := !dOpt.available,
-                                onClick.run(session.selectedDeliv.set(Some(dOpt)) *> session.refreshPreview(state)),
+                                onClick.run { session.selectedDeliv.set(Some(dOpt)); session.refreshPreview(state) },
                                 div(
                                   rowBetween,
                                   span(fontWeight := "700", fontSize := "14px", color := ink, dOpt.name(lang)),
@@ -820,7 +801,7 @@ object CheckoutView:
                   CartLineArtwork.render(
                     state,
                     ln,
-                    Option.when(session.source == CheckoutSource.FromCart)(
+                    Option.when(session.source == CheckoutSource.FromCart)(() =>
                       state.editCartLine(ln.lineId, CartLineReturn.Checkout)
                     )
                   ),

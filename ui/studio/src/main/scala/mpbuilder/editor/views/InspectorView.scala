@@ -1,7 +1,6 @@
 package mpbuilder.editor.views
 
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.design.*
@@ -147,7 +146,7 @@ object InspectorView:
 
   private def textInspector(ctrl: EditorController, el: DesignElement, c: ElementContent.Text): Node =
     val st                                                          = c.style
-    def setStyle(f: TextStyle => TextStyle, key: String): UIO[Unit] =
+    def setStyle(f: TextStyle => TextStyle, key: String): Unit =
       ctrl.updateSelectedContent(
         {
           case tx: ElementContent.Text => tx.copy(style = f(tx.style))
@@ -243,7 +242,7 @@ object InspectorView:
     )
 
   private def imageInspector(ctrl: EditorController, el: DesignElement, c: ElementContent.Image): Node =
-    def setImage(f: ElementContent.Image => ElementContent.Image, key: String): UIO[Unit] =
+    def setImage(f: ElementContent.Image => ElementContent.Image, key: String): Unit =
       ctrl.updateSelectedContent(
         {
           case img: ElementContent.Image => f(img)
@@ -392,7 +391,7 @@ object InspectorView:
   private def ctrl_t(ctrl: EditorController, en: String): String = en
 
   private def shapeInspector(ctrl: EditorController, c: ElementContent.Shape): Node =
-    def setShape(f: ElementContent.Shape => ElementContent.Shape, key: String): UIO[Unit] =
+    def setShape(f: ElementContent.Shape => ElementContent.Shape, key: String): Unit =
       ctrl.updateSelectedContent(
         {
           case s: ElementContent.Shape => f(s)
@@ -480,7 +479,7 @@ object InspectorView:
 
   /** Calendar settings; `document = true` applies to every calendar in the design (page inspector). */
   private def calendarInspector(ctrl: EditorController, spec: CalendarSpec, lang: Language, document: Boolean): Node =
-    def update(f: CalendarSpec => CalendarSpec): UIO[Unit] =
+    def update(f: CalendarSpec => CalendarSpec): Unit =
       if document then ctrl.updateCalendars(f)
       else
         ctrl.updateSelectedContent(
@@ -669,12 +668,13 @@ object InspectorView:
               case IssueSeverity.Error   => "ve-check ve-check-error"
               case IssueSeverity.Warning => "ve-check ve-check-warn"
               case IssueSeverity.Info    => "ve-check ve-check-info"
-            val onFix: UIO[Unit] =
-              if issue.elementId.isDefined then ctrl.selectPage(issue.pageId) *> ctrl.select(issue.elementId.toList)
-              else ctrl.selectPage(issue.pageId) *> ctrl.panel.set(Some(LeftPanel.Cut))
+            def onFix(): Unit =
+              ctrl.selectPage(issue.pageId)
+              if issue.elementId.isDefined then ctrl.select(issue.elementId.toList)
+              else ctrl.panel.set(Some(LeftPanel.Cut))
             button(
               cls := tone,
-              onClick.run(onFix),
+              onClick.run(onFix()),
               Icons(if issue.severity == IssueSeverity.Error then Icon.XCircle else Icon.AlertTriangle, 15),
               span(
                 cls := "ve-check-text",

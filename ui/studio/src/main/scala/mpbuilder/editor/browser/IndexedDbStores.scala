@@ -1,8 +1,5 @@
 package mpbuilder.editor.browser
 
-import zio.*
-import mpbuilder.ui.kit.reactive.*
-
 import mpbuilder.design.*
 import mpbuilder.editor.*
 import mpbuilder.json.DesignCodecs
@@ -10,6 +7,7 @@ import mpbuilder.shared.*
 import org.scalajs.dom
 
 import scala.concurrent.ExecutionContext.Implicits.global
+import scala.concurrent.Future
 import scala.scalajs.js
 
 /** Browser persistence of the Visual Editor in IndexedDB (database `mpbuilder-design-studio`):
@@ -70,7 +68,7 @@ object IndexedDbStores:
       }): js.Thenable[A] | A
     )
 
-  private def await[A](p: => js.Promise[A]): UIO[A] = ZIO.fromFuture(_ => p.toFuture).orDie
+  private def await[A](p: => js.Promise[A]): Future[A] = p.toFuture
 
   // ── Designs ──────────────────────────────────────────────────────────────
 
@@ -88,15 +86,15 @@ object IndexedDbStores:
           None
 
   val designStore: DesignStore = new DesignStore:
-    def list: UIO[List[LocalDesign]] =
+    def list: Future[List[LocalDesign]] =
       await(request[js.Array[js.Dynamic]](DesignStore, "readonly")(_.getAll())).map(rows =>
         rows.toList.flatMap(decodeRow).sortBy(_.project.updatedAt).reverse
       )
 
-    def load(id: DesignId): UIO[Option[LocalDesign]] =
+    def load(id: DesignId): Future[Option[LocalDesign]] =
       await(request[js.Dynamic](DesignStore, "readonly")(_.get(id.value))).map(decodeRow)
 
-    def save(design: LocalDesign): UIO[Unit] =
+    def save(design: LocalDesign): Future[Unit] =
       val row = js.Dynamic.literal(
         id = design.project.id.value,
         json = DesignCodecs.encodeProject(design.project),
@@ -104,10 +102,10 @@ object IndexedDbStores:
         pendingPush = design.pendingPush,
         updatedAt = design.project.updatedAt.toEpochMilli.toDouble
       )
-      await(request[js.Any](DesignStore, "readwrite")(_.put(row))).unit
+      await(request[js.Any](DesignStore, "readwrite")(_.put(row))).map(_ => ())
 
-    def delete(id: DesignId): UIO[Unit] =
-      await(request[js.Any](DesignStore, "readwrite")(_.delete(id.value))).unit
+    def delete(id: DesignId): Future[Unit] =
+      await(request[js.Any](DesignStore, "readwrite")(_.delete(id.value))).map(_ => ())
 
   // ── Photo blobs ──────────────────────────────────────────────────────────
 
@@ -132,36 +130,36 @@ object IndexedDbStores:
   def objectUrl(id: AssetId, blob: dom.Blob): String =
     urlCache.getOrElseUpdate(id.value, dom.URL.createObjectURL(blob))
 
-  def getAssetBlob(id: AssetId): UIO[Option[dom.Blob]] =
-    if !available then ZIO.succeed(None)
+  def getAssetBlob(id: AssetId): Future[Option[dom.Blob]] =
+    if !available then Future.successful(None)
     else
       await(request[js.Dynamic](AssetStore, "readonly")(_.get(id.value))).map { row =>
         if row == null || js.isUndefined(row) then None
         else Some(row.blob.asInstanceOf[dom.Blob])
       }
 
-  val assetResolver: AssetResolver = assetResolverWithRemote(_ => ZIO.succeed(None))
+  val assetResolver: AssetResolver = assetResolverWithRemote(_ => Future.successful(None))
 
   /** Resolves assets from local IndexedDB first, falling back to an authenticated server fetch for cross-device sync. */
-  def assetResolverWithRemote(fetchRemote: ImageAsset => UIO[Option[dom.Blob]]): AssetResolver = new AssetResolver:
-    def resolve(asset: ImageAsset): UIO[Option[String]] =
+  def assetResolverWithRemote(fetchRemote: ImageAsset => Future[Option[dom.Blob]]): AssetResolver = new AssetResolver:
+    def resolve(asset: ImageAsset): Future[Option[String]] =
       asset.storage match
-        case AssetStorage.Builtin(url) => ZIO.some(url)
+        case AssetStorage.Builtin(url) => Future.successful(Some(url))
         case _                         =>
           urlCache.get(asset.id.value) match
-            case Some(url) => ZIO.some(url)
+            case Some(url) => Future.successful(Some(url))
             case None      =>
               getAssetBlob(asset.id).flatMap {
-                case Some(blob) => ZIO.some(objectUrl(asset.id, blob))
+                case Some(blob) => Future.successful(Some(objectUrl(asset.id, blob)))
                 case None       =>
                   asset.storage match
                     case AssetStorage.Uploaded(_) =>
                       fetchRemote(asset).flatMap {
-                        case None       => ZIO.none
+                        case None       => Future.successful(None)
                         case Some(blob) =>
                           val cache =
-                            if available then await(putAsset(asset, blob)).unit else ZIO.unit
-                          cache.as(Some(objectUrl(asset.id, blob)))
+                            if available then await(putAsset(asset, blob)).map(_ => ()) else Future.unit
+                          cache.map(_ => Some(objectUrl(asset.id, blob)))
                       }
-                    case _ => ZIO.none
+                    case _ => Future.successful(None)
               }

@@ -3,7 +3,6 @@ package db
 
 import core.*
 import com.augustnagro.magnum.*
-import zio.*
 import mpbuilder.json.NotificationCodecs.given
 import mpbuilder.platform.db.{Database, MigrationSet, SqlColumns, SqlWhere}
 import mpbuilder.platform.db.Frags
@@ -74,7 +73,7 @@ private[notifications] final class PostgresNotificationRepository(db: Database) 
                  status, attempts, last_error, created_at, next_attempt_at, sent_at
           FROM notifications.notifications"""
 
-  override def insertIfAbsent(n: Notification): UIO[Boolean] =
+  override def insertIfAbsent(n: Notification): Boolean =
     val r = n.recipient
     db.tx(
       sql"""INSERT INTO notifications.notifications
@@ -84,24 +83,24 @@ private[notifications] final class PostgresNotificationRepository(db: Database) 
                     ${n.message}, ${n.status}, ${n.attempts}, ${n.lastError}, ${n.createdAt},
                     ${n.nextAttemptAt}, ${n.sentAt})
             ON CONFLICT (id) DO NOTHING""".update.run()
-    ).map(_ > 0)
+    ) > 0
 
   /** Only the delivery state changes after a notification is enqueued. */
-  override def update(n: Notification): UIO[Unit] =
-    db.tx(
-      sql"""UPDATE notifications.notifications
+  override def update(n: Notification): Unit =
+    db.tx {
+      val _ = sql"""UPDATE notifications.notifications
             SET status = ${n.status}, attempts = ${n.attempts}, last_error = ${n.lastError},
                 next_attempt_at = ${n.nextAttemptAt}, sent_at = ${n.sentAt}
             WHERE id = ${n.id}""".update.run()
-    ).unit
+    }
 
-  override def due(now: Instant, limit: Int): UIO[List[Notification]] =
+  override def due(now: Instant, limit: Int): List[Notification] =
     db.run(
       (select ++ sql""" WHERE status = 'Pending' AND next_attempt_at <= $now
                         ORDER BY next_attempt_at, created_at, id LIMIT $limit""").query[NotificationRow].run()
-    ).map(_.toList.map(_.toNotification))
+    ).toList.map(_.toNotification)
 
-  override def search(filter: NotificationFilter): UIO[List[Notification]] =
+  override def search(filter: NotificationFilter): List[Notification] =
     val conditions = Seq(
       filter.orderId.map(id => sql"order_id = $id"),
       filter.channel.map(ch => sql"channel = $ch")
@@ -110,7 +109,7 @@ private[notifications] final class PostgresNotificationRepository(db: Database) 
       (select ++ SqlWhere(conditions) ++ sql" ORDER BY created_at DESC, id DESC LIMIT ${filter.limit}")
         .query[NotificationRow]
         .run()
-    ).map(_.toList.map(_.toNotification))
+    ).toList.map(_.toNotification)
 
 object NotificationsDb:
   val migrations: MigrationSet = MigrationSet("notifications", "V1__notifications.sql")

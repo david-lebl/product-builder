@@ -9,7 +9,6 @@ import mpbuilder.manufacturing.ManufacturingService
 import mpbuilder.ordering.*
 import mpbuilder.pricing.*
 import mpbuilder.shared.*
-import zio.*
 
 /** Storefront BFF / Application Orchestration Facade for the Product Builder frontend.
   *
@@ -26,9 +25,9 @@ trait StorefrontFacade:
 
   // ── Catalog & Product Builder ──────────────────────────────────────────────
 
-  def getCatalog: UIO[ProductCatalog]
-  def listShowcaseListings: UIO[List[ShowcaseListing]]
-  def getExchangeRate(from: Currency, to: Currency): IO[StorefrontError, ExchangeRateQuote]
+  def getCatalog: ProductCatalog
+  def listShowcaseListings: List[ShowcaseListing]
+  def getExchangeRate(from: Currency, to: Currency): Either[StorefrontError, ExchangeRateQuote]
 
   def compatibleFinishes(
       categoryId: CategoryId,
@@ -36,14 +35,14 @@ trait StorefrontFacade:
       materialId: MaterialId,
       printingMethodId: Option[PrintingMethodId],
       alreadySelectedFinishIds: Set[FinishId] = Set.empty
-  ): IO[StorefrontError, List[Finish]]
+  ): Either[StorefrontError, List[Finish]]
 
   def finishParameterLimits(
       categoryId: CategoryId,
       componentKey: ComponentKey,
       materialId: MaterialId,
       printingMethodId: Option[PrintingMethodId]
-  ): IO[StorefrontError, Map[FinishType, BigDecimal]]
+  ): Either[StorefrontError, Map[FinishType, BigDecimal]]
 
   def configureAndQuote(
       cmd: ConfigureProductCmd,
@@ -52,7 +51,7 @@ trait StorefrontFacade:
       sessionToken: Option[SessionToken] = None,
       promoCode: Option[String] = None,
       lang: Language = Language.En
-  ): IO[StorefrontError, ProductBuilderQuoteResult]
+  ): Either[StorefrontError, ProductBuilderQuoteResult]
 
   def pricePreset(
       categoryId: CategoryId,
@@ -62,7 +61,7 @@ trait StorefrontFacade:
       specsOverride: Option[ProductSpecs] = None,
       sessionToken: Option[SessionToken] = None,
       lang: Language = Language.En
-  ): IO[StorefrontError, ProductBuilderQuoteResult]
+  ): Either[StorefrontError, ProductBuilderQuoteResult]
 
   def quotePriceMatrix(
       cmd: ConfigureProductCmd,
@@ -70,15 +69,15 @@ trait StorefrontFacade:
       currency: Currency,
       sessionToken: Option[SessionToken] = None,
       promoCode: Option[String] = None
-  ): IO[StorefrontError, PriceMatrix]
+  ): Either[StorefrontError, PriceMatrix]
 
   // ── Authentication & Session ───────────────────────────────────────────────
 
   /** Starts a guest session. Every storefront client holds exactly one session; signing in upgrades it. */
-  def startSession: UIO[ShopperSession]
+  def startSession: ShopperSession
 
   /** The caller's session and account. Fails when the session expired or was revoked (the client starts a new one). */
-  def currentSession(sessionToken: SessionToken): IO[StorefrontError, ShopperSession]
+  def currentSession(sessionToken: SessionToken): Either[StorefrontError, ShopperSession]
 
   /** Signs the session in: issues a customer session, moves the guest's cart and drafts to the customer and
     * revokes the previous session (so a token captured before sign-in stops working).
@@ -87,34 +86,34 @@ trait StorefrontFacade:
       sessionToken: SessionToken,
       email: EmailAddress,
       rawPassword: NonEmptyString
-  ): IO[StorefrontError, SignedIn]
+  ): Either[StorefrontError, SignedIn]
 
   def requestCustomerOtp(
       identifier: LoginIdentifier,
       language: Language = Language.En
-  ): IO[StorefrontError, OtpChallengeView]
+  ): Either[StorefrontError, OtpChallengeView]
 
   /** OTP variant of [[loginWithPassword]]. */
   def verifyOtp(
       sessionToken: SessionToken,
       challengeId: OtpChallengeId,
       code: OtpCode
-  ): IO[StorefrontError, SignedIn]
+  ): Either[StorefrontError, SignedIn]
 
   /** Ends the session and returns a fresh guest session. */
-  def logout(sessionToken: SessionToken): UIO[ShopperSession]
+  def logout(sessionToken: SessionToken): ShopperSession
 
   // ── Company Registry (ARES) ────────────────────────────────────────────────
 
   /** Looks a company up in the public business registry by IČO or legal-entity DIČ, to pre-fill company details.
     * Needs a valid storefront session (guest or customer) so the registry proxy is not an open relay.
     */
-  def lookupCompany(sessionToken: SessionToken, query: String): IO[StorefrontError, RegisteredCompany]
+  def lookupCompany(sessionToken: SessionToken, query: String): Either[StorefrontError, RegisteredCompany]
 
   // ── Shopping Cart (one per shopper, created by the first add) ──────────────
 
   /** The session shopper's cart; `None` while they have none (a cart exists only while it has lines). */
-  def getCart(sessionToken: SessionToken): IO[StorefrontError, Option[CartView]]
+  def getCart(sessionToken: SessionToken): Either[StorefrontError, Option[CartView]]
 
   /** `artworkIds` must be drafts of the session's shopper, uploaded for the component they are attached to. An
     * artwork that already backs another line of the cart (a line copied as an alternative) is copied for the new line.
@@ -127,13 +126,13 @@ trait StorefrontFacade:
       copies: Quantity = Quantity.one,
       artworkIds: Map[ComponentKey, ArtworkId] = Map.empty,
       productionNote: Option[String] = None
-  ): IO[StorefrontError, CartView]
+  ): Either[StorefrontError, CartView]
 
   /** The configuration of a cart line, to re-open it in the configurator ("Edit" / "Copy as alternative"). */
   def getCartLineConfiguration(
       sessionToken: SessionToken,
       lineId: OrderLineId
-  ): IO[StorefrontError, CartLineConfiguration]
+  ): Either[StorefrontError, CartLineConfiguration]
 
   /** Re-configures and re-prices a cart line in place (same line id, position and copies). Artworks follow the rules
     * of [[addConfiguredProductToCart]]; the line's previous artworks it no longer uses are deleted.
@@ -146,22 +145,22 @@ trait StorefrontFacade:
       speed: ManufacturingSpeed = ManufacturingSpeed.Standard,
       artworkIds: Map[ComponentKey, ArtworkId] = Map.empty,
       productionNote: Option[String] = None
-  ): IO[StorefrontError, CartView]
+  ): Either[StorefrontError, CartView]
 
   def updateCartLineCopies(
       sessionToken: SessionToken,
       lineId: OrderLineId,
       copies: Quantity
-  ): IO[StorefrontError, CartView]
+  ): Either[StorefrontError, CartView]
 
   /** `None` when the removed line was the last one. */
   def removeCartLine(
       sessionToken: SessionToken,
       lineId: OrderLineId
-  ): IO[StorefrontError, Option[CartView]]
-  def clearCart(sessionToken: SessionToken): IO[StorefrontError, Unit]
-  def applyCartPromo(sessionToken: SessionToken, promoCode: String): IO[StorefrontError, CartView]
-  def removeCartPromo(sessionToken: SessionToken): IO[StorefrontError, Option[CartView]]
+  ): Either[StorefrontError, Option[CartView]]
+  def clearCart(sessionToken: SessionToken): Either[StorefrontError, Unit]
+  def applyCartPromo(sessionToken: SessionToken, promoCode: String): Either[StorefrontError, CartView]
+  def removeCartPromo(sessionToken: SessionToken): Either[StorefrontError, Option[CartView]]
 
   // ── Checkout & Order History ───────────────────────────────────────────────
 
@@ -170,7 +169,7 @@ trait StorefrontFacade:
       source: CheckoutSource,
       currency: Currency,
       promoCode: Option[String] = None
-  ): IO[StorefrontError, CheckoutOptionsView]
+  ): Either[StorefrontError, CheckoutOptionsView]
 
   def previewCheckout(
       sessionToken: SessionToken,
@@ -178,14 +177,14 @@ trait StorefrontFacade:
       currency: Currency,
       deliveryChoice: Option[DeliveryOptionChoice],
       promoCode: Option[String] = None
-  ): IO[StorefrontError, CheckoutPreview]
+  ): Either[StorefrontError, CheckoutPreview]
 
   def submitCheckout(
       sessionToken: SessionToken,
       cmd: SubmitCheckoutCmd
-  ): IO[StorefrontError, CheckoutConfirmation]
+  ): Either[StorefrontError, CheckoutConfirmation]
 
-  def listMyOrders(sessionToken: SessionToken): IO[StorefrontError, List[OrderView]]
+  def listMyOrders(sessionToken: SessionToken): Either[StorefrontError, List[OrderView]]
 
   // ── Customer Self-Service (Addresses) ──────────────────────────────────────
 
@@ -194,12 +193,12 @@ trait StorefrontFacade:
       billingAddress: Address,
       shippingAddresses: List[Address],
       defaultShippingIndex: Option[Int]
-  ): IO[StorefrontError, CustomerView]
+  ): Either[StorefrontError, CustomerView]
 
   // ── Order Self-Service (own orders when signed in; guest orders by their e-mailed link) ──
 
   /** One order the caller can open (see [[OrderAccess]]); an unknown link fails with `OrderLinkNotFound`. */
-  def getOrder(sessionToken: SessionToken, access: OrderAccess): IO[StorefrontError, OrderView]
+  def getOrder(sessionToken: SessionToken, access: OrderAccess): Either[StorefrontError, OrderView]
 
   /** Links the guest order opened by `key` to the signed-in customer's account, revoking its bearer link.
     * Fails with `NotACustomerSession` for a guest session, or `OrderLinkNotFound` for an unknown / already-linked key.
@@ -207,12 +206,12 @@ trait StorefrontFacade:
   def linkGuestOrderToAccount(
       sessionToken: SessionToken,
       key: OrderAccessKey
-  ): IO[StorefrontError, OrderView]
+  ): Either[StorefrontError, OrderView]
 
   def getOrderPaymentInstructions(
       sessionToken: SessionToken,
       access: OrderAccess
-  ): IO[StorefrontError, PaymentInstructions]
+  ): Either[StorefrontError, PaymentInstructions]
 
   /** Stages an upload of exactly `size` bytes owned by the session's shopper and says where to send them; the size
     * is checked against the shopper's limit (B2B limits for signed-in active B2B customers) before any byte is sent.
@@ -222,7 +221,7 @@ trait StorefrontFacade:
       purpose: UploadPurpose,
       fileName: NonEmptyString,
       size: ByteSize
-  ): IO[StorefrontError, UploadTicket]
+  ): Either[StorefrontError, UploadTicket]
 
   /** Receives `part` of one of the session shopper's staged uploads (see `ArtworkService.receiveUpload`: parts in
     * order, each of its exact size; the last one assembles and verifies the whole file).
@@ -232,7 +231,7 @@ trait StorefrontFacade:
       uploadId: UploadId,
       part: PartNumber,
       body: ByteStream
-  ): IO[StorefrontError, UploadProgress]
+  ): Either[StorefrontError, UploadProgress]
 
   /** Claims `payload.file`'s staged uploads as a draft artwork of the session's shopper. */
   def uploadDraftArtwork(
@@ -241,17 +240,17 @@ trait StorefrontFacade:
       expectedTrimSize: Dimension2D,
       expectedPageCount: Option[Int] = None,
       payload: ArtworkUploadPayload
-  ): IO[StorefrontError, ArtworkSubmissionView]
+  ): Either[StorefrontError, ArtworkSubmissionView]
 
   /** Discards one of the session shopper's drafts. A draft still attached to a cart line is kept (the configurator
     * re-opening that line only lets go of it); editing the line deletes it once it is replaced.
     */
-  def deleteDraftArtwork(sessionToken: SessionToken, artworkId: ArtworkId): IO[StorefrontError, Unit]
+  def deleteDraftArtwork(sessionToken: SessionToken, artworkId: ArtworkId): Either[StorefrontError, Unit]
 
   def listOrderArtworks(
       sessionToken: SessionToken,
       access: OrderAccess
-  ): IO[StorefrontError, List[ArtworkSubmissionView]]
+  ): Either[StorefrontError, List[ArtworkSubmissionView]]
 
   /** Claims `payload.file`'s staged uploads (the session's own) as an order line's artwork — a new revision when the
     * component already has one. Until the order is accepted, or later when prepress asked for a corrected file.
@@ -262,7 +261,7 @@ trait StorefrontFacade:
       lineIndex: Int,
       componentKey: ComponentKey,
       payload: ArtworkUploadPayload
-  ): IO[StorefrontError, ArtworkSubmissionView]
+  ): Either[StorefrontError, ArtworkSubmissionView]
 
   /** Sets or clears the production instructions of one of the order's lines (until the order is accepted). */
   def updateOrderLineProductionNote(
@@ -270,7 +269,7 @@ trait StorefrontFacade:
       access: OrderAccess,
       lineId: OrderLineId,
       note: Option[String]
-  ): IO[StorefrontError, OrderView]
+  ): Either[StorefrontError, OrderView]
 
   /** Claims `payload.file`'s staged uploads (the session's own) as a new revision of one of the order's artworks. */
   def reuploadOrderArtwork(
@@ -278,20 +277,20 @@ trait StorefrontFacade:
       access: OrderAccess,
       artworkId: ArtworkId,
       payload: ArtworkUploadPayload
-  ): IO[StorefrontError, ArtworkSubmissionView]
+  ): Either[StorefrontError, ArtworkSubmissionView]
 
   // ── Design Studio (session-owned persistence & private asset sync; no manufacturing PDF access) ──
 
-  def listMyDesigns(sessionToken: SessionToken): IO[StorefrontError, List[DesignSummary]]
+  def listMyDesigns(sessionToken: SessionToken): Either[StorefrontError, List[DesignSummary]]
 
-  def getDesign(sessionToken: SessionToken, id: DesignId): IO[StorefrontError, DesignProject]
+  def getDesign(sessionToken: SessionToken, id: DesignId): Either[StorefrontError, DesignProject]
 
   def createDesign(
       sessionToken: SessionToken,
       id: DesignId,
       name: String,
       document: DesignDocument
-  ): IO[StorefrontError, DesignProject]
+  ): Either[StorefrontError, DesignProject]
 
   def saveDesign(
       sessionToken: SessionToken,
@@ -299,27 +298,27 @@ trait StorefrontFacade:
       expectedRevision: Long,
       name: String,
       document: DesignDocument
-  ): IO[StorefrontError, DesignProject]
+  ): Either[StorefrontError, DesignProject]
 
   def renameDesign(
       sessionToken: SessionToken,
       id: DesignId,
       name: String
-  ): IO[StorefrontError, DesignProject]
+  ): Either[StorefrontError, DesignProject]
 
   def duplicateDesign(
       sessionToken: SessionToken,
       id: DesignId,
       name: String
-  ): IO[StorefrontError, DesignProject]
+  ): Either[StorefrontError, DesignProject]
 
-  def deleteDesign(sessionToken: SessionToken, id: DesignId): IO[StorefrontError, Unit]
+  def deleteDesign(sessionToken: SessionToken, id: DesignId): Either[StorefrontError, Unit]
 
   /** Returns which SHA-256 digests are already uploaded for this shopper (content-addressed dedup). */
   def checkDesignAssets(
       sessionToken: SessionToken,
       sha256s: List[Sha256Digest]
-  ): IO[StorefrontError, Map[Sha256Digest, DesignAssetRecord]]
+  ): Either[StorefrontError, Map[Sha256Digest, DesignAssetRecord]]
 
   /** Claims a staged [[UploadPurpose.DesignAsset]] upload into `designs/assets/<sha256>` and records its metadata. */
   def registerDesignAsset(
@@ -327,10 +326,10 @@ trait StorefrontFacade:
       uploadId: UploadId,
       pixelWidth: Int,
       pixelHeight: Int
-  ): IO[StorefrontError, DesignAssetRecord]
+  ): Either[StorefrontError, DesignAssetRecord]
 
   /** Opens an owned Design Studio photo original for cross-device editing (never exposed via public `/api/v1/blobs/`). */
   def openDesignAsset(
       sessionToken: SessionToken,
       assetId: AssetId
-  ): IO[StorefrontError, (DesignAssetRecord, BlobContent)]
+  ): Either[StorefrontError, (DesignAssetRecord, BlobContent)]

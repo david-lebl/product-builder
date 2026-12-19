@@ -1,8 +1,10 @@
 package mpbuilder.ui.kit.components
 
-import com.raquo.laminar.api.L.{*, given}
-import zio.*
-import mpbuilder.ui.kit.reactive.*
+import com.raquo.laminar.api.L.*
+import mpbuilder.ui.kit.reactive.VarRef
+import org.scalajs.dom
+
+import scala.concurrent.duration.{DurationInt, FiniteDuration}
 
 /** Transient notification bar state that automatically dismisses after a timeout.
   *
@@ -11,46 +13,43 @@ import mpbuilder.ui.kit.reactive.*
   */
 final class ToastState private (
     val signal: VarRef[Option[String]],
-    ticket: Ref[Long],
-    pendingFiber: Ref[Option[Fiber[Nothing, Unit]]],
-    defaultTimeout: Duration
+    defaultTimeout: FiniteDuration
 ):
-  def get: UIO[Option[String]] =
-    signal.get
+  private var ticket: Long              = 0L
+  private var pendingTimer: Option[Int] = None
 
-  def show(message: String, timeout: Duration = defaultTimeout): UIO[Unit] =
-    for
-      prev <- pendingFiber.getAndSet(None)
-      _    <- prev.fold(ZIO.unit)(_.interrupt.unit)
-      t    <- ticket.updateAndGet(_ + 1L)
-      _    <- signal.set(Some(message))
-      fib  <- (ZIO.sleep(timeout) *> dismissIfTicket(t)).forkDaemon
-      _    <- pendingFiber.set(Some(fib))
-    yield ()
+  def get: Option[String] = signal.get
 
-  def dismiss: UIO[Unit] =
-    for
-      prev <- pendingFiber.getAndSet(None)
-      _    <- prev.fold(ZIO.unit)(_.interrupt.unit)
-      _    <- ticket.updateAndGet(_ + 1L)
-      _    <- signal.set(None)
-    yield ()
+  def show(message: String, timeout: FiniteDuration = defaultTimeout): Unit =
+    clearTimer()
+    ticket += 1L
+    val expected = ticket
+    signal.set(Some(message))
+    val handle = dom.window.setTimeout(() => dismissIfTicket(expected), timeout.toMillis.toDouble)
+    pendingTimer = Some(handle)
+
+  def dismiss: Unit =
+    clearTimer()
+    ticket += 1L
+    signal.set(None)
 
   def render(f: Option[String] => Node): Node =
     div(display.contents, child <-- signal.map(f))
 
-  private def dismissIfTicket(expected: Long): UIO[Unit] =
-    ticket.get.flatMap { current =>
-      if current == expected then pendingFiber.set(None) *> signal.set(None)
-      else ZIO.unit
-    }
+  private def clearTimer(): Unit =
+    pendingTimer.foreach(dom.window.clearTimeout)
+    pendingTimer = None
+
+  private def dismissIfTicket(expected: Long): Unit =
+    if ticket == expected then
+      pendingTimer = None
+      signal.set(None)
 
 object ToastState:
-  val DefaultTimeout: Duration = 4.seconds
+  val DefaultTimeout: FiniteDuration = 4.seconds
 
-  def init(timeout: Duration = DefaultTimeout): UIO[ToastState] =
-    for
-      sig    <- VarRef.make[Option[String]](None)
-      ticket <- Ref.make(0L)
-      fiber  <- Ref.make[Option[Fiber[Nothing, Unit]]](None)
-    yield new ToastState(sig, ticket, fiber, timeout)
+  def make(timeout: FiniteDuration = DefaultTimeout): ToastState =
+    new ToastState(VarRef(None), timeout)
+
+  def init(timeout: FiniteDuration = DefaultTimeout): ToastState =
+    make(timeout)

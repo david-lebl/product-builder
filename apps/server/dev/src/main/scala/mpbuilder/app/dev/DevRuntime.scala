@@ -1,7 +1,6 @@
 package mpbuilder.app
 package dev
 
-import zio.*
 import mpbuilder.artwork.ArtworkStoragePolicy
 import mpbuilder.customers.CompanyRegistry
 import mpbuilder.customers.ares.AresCompanyRegistry
@@ -13,14 +12,15 @@ import mpbuilder.platform.db.DbError
 import mpbuilder.platform.mail.{FileDropMailClient, SmtpClient}
 import mpbuilder.sample.SampleShowcaseRuntime
 import mpbuilder.shared.*
+import ox.Ox
 
 /** Local development runtimes (`MemoryMain` & `DevPostgresMain`). */
 object DevRuntime:
 
-  def companyRegistry(mode: CompanyRegistryMode): UIO[CompanyRegistry] =
+  def companyRegistry(mode: CompanyRegistryMode): CompanyRegistry =
     mode match
       case CompanyRegistryMode.Ares   => CompanyRegistry.cached(AresCompanyRegistry())
-      case CompanyRegistryMode.Sample => ZIO.succeed(SampleCompanyRegistry.registry)
+      case CompanyRegistryMode.Sample => SampleCompanyRegistry.registry
 
   def notificationSender(mail: MailConfig[DevMailMode]): NotificationSender =
     mail.notificationSender {
@@ -30,45 +30,43 @@ object DevRuntime:
     }
 
   /** Zero-DB in-memory sample showcase runtime behind HTTP. */
-  def memory(cfg: MemoryConfig): UIO[AppRuntime] =
-    val policy = ArtworkStoragePolicy.default
-    companyRegistry(cfg.companyRegistry)
-      .flatMap { registry =>
-        SampleShowcaseRuntime.make(
-          blobStorage = BlobStorage.inMemory,
-          storagePolicy = policy,
+  def memory(cfg: MemoryConfig): AppRuntime =
+    val policy   = ArtworkStoragePolicy.default
+    val registry = companyRegistry(cfg.companyRegistry)
+    val rt       = SampleShowcaseRuntime.make(
+      blobStorage = BlobStorage.inMemory(),
+      storagePolicy = policy,
+      companyRegistry = registry,
+      notificationRenderer = new EmailNotificationRenderer(cfg.branding),
+      notificationSender = notificationSender(cfg.mail),
+      pdfRenderer = blobs => new ProductionPdfRenderer(blobs, cfg.pdf)
+    )
+    AppRuntime(
+      storefront = rt.storefront,
+      backoffice = rt.backoffice,
+      notifications = rt.notifications,
+      production = rt.production,
+      blobs = rt.blobs,
+      housekeeping = Housekeeping.standard(rt.identity, rt.artwork),
+      storageLabel = "memory",
+      readiness = () => Right(())
+    )
+
+  /** Local PostgreSQL runtime, seeded with the full demo data set (or only catalog & pricing). */
+  def postgres(cfg: DevPostgresConfig)(using Ox): Either[DbError | BlobError, AppRuntime] =
+    either {
+      val registry = companyRegistry(cfg.companyRegistry)
+      val svc      = PostgresRuntime
+        .init(
+          dbConfig = cfg.db,
+          blobs = cfg.blobs,
           companyRegistry = registry,
           notificationRenderer = new EmailNotificationRenderer(cfg.branding),
           notificationSender = notificationSender(cfg.mail),
-          pdfRenderer = blobs => new ProductionPdfRenderer(blobs, cfg.pdf)
+          pdfConfig = cfg.pdf
         )
-      }
-      .map { rt =>
-        AppRuntime(
-          storefront = rt.storefront,
-          backoffice = rt.backoffice,
-          notifications = rt.notifications,
-          production = rt.production,
-          blobs = rt.blobs,
-          housekeeping = Housekeeping.standard(rt.identity, rt.artwork),
-          storageLabel = "memory",
-          readiness = () => ZIO.unit
-        )
-      }
-
-  /** Local PostgreSQL runtime, seeded with the full demo data set (or only catalog & pricing). */
-  def postgres(cfg: DevPostgresConfig): ZIO[Scope, DbError | BlobError, AppRuntime] =
-    for
-      registry <- companyRegistry(cfg.companyRegistry)
-      svc      <- PostgresRuntime.init(
-        dbConfig = cfg.db,
-        blobs = cfg.blobs,
-        companyRegistry = registry,
-        notificationRenderer = new EmailNotificationRenderer(cfg.branding),
-        notificationSender = notificationSender(cfg.mail),
-        pdfConfig = cfg.pdf
-      )
-      _ <-
-        if cfg.seedDemoData then DemoSeeder.seedIfEmpty(svc.db, svc.identity, svc.blobs)
-        else PostgresRuntime.seedCatalogAndPricingIfEmpty(svc.db).unit
-    yield svc.toAppRuntime
+        .ok
+      if cfg.seedDemoData then DemoSeeder.seedIfEmpty(svc.db, svc.identity, svc.blobs).ok
+      else { val _ = PostgresRuntime.seedCatalogAndPricingIfEmpty(svc.db) }
+      svc.toAppRuntime
+    }

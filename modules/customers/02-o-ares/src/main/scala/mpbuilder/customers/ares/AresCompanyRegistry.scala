@@ -1,15 +1,18 @@
 package mpbuilder.customers.ares
 
-import zio.*
 import mpbuilder.customers.*
 import mpbuilder.shared.*
 
-/** A plain HTTP GET (platform-specific: zio-http's client on the JVM, `window.fetch` in the browser — ARES
-  * answers with `Access-Control-Allow-Origin: *`, so the static demo can call it directly).
-  * Transport failures surface as defects; the registry maps them to `RegistryUnavailable`.
+import scala.concurrent.duration.*
+import scala.util.control.NonFatal
+
+/** A plain synchronous HTTP GET (platform-specific: sttp client4 sync backend on the JVM; stubbed as unavailable in
+  * Scala.js, where browser callers use `PlatformAresHttp.lookupAsync` over `window.fetch`).
+  * Transport failures return `Left(CompanyLookupError.RegistryUnavailable(_))`; unexpected non-fatal exceptions thrown
+  * by custom test transports are also mapped to `RegistryUnavailable` by [[AresCompanyRegistry]].
   */
 trait AresHttp:
-  def get(url: String): UIO[AresHttp.Response]
+  def get(url: String, timeout: FiniteDuration): Either[CompanyLookupError, AresHttp.Response]
 
 object AresHttp:
   final case class Response(status: Int, body: String)
@@ -23,33 +26,29 @@ object AresHttp:
 final class AresCompanyRegistry(
     http: AresHttp = AresHttp.default,
     baseUrl: String = AresCompanyRegistry.DefaultBaseUrl,
-    timeout: Duration = 5.seconds
+    timeout: FiniteDuration = 5.seconds
 ) extends CompanyRegistry:
 
   private val root = baseUrl.stripSuffix("/")
 
-  override def lookup(ico: Ico): IO[CompanyLookupError, RegisteredCompany] =
-    http
-      .get(s"$root/ekonomicke-subjekty/${ico.value}")
-      .timeout(timeout)
-      .exit
-      .flatMap {
-        case Exit.Success(Some(resp)) => interpret(ico, resp)
-        case Exit.Success(None)       => ZIO.fail(CompanyLookupError.RegistryUnavailable("ARES did not answer in time"))
-        case Exit.Failure(cause)      =>
-          ZIO.fail(CompanyLookupError.RegistryUnavailable(Effects.describe(cause)(_.toString)))
-      }
+  override def lookup(ico: Ico): Either[CompanyLookupError, RegisteredCompany] =
+    val fetched =
+      try http.get(s"$root/ekonomicke-subjekty/${ico.value}", timeout)
+      catch
+        case NonFatal(e) =>
+          Left(CompanyLookupError.RegistryUnavailable(Option(e.getMessage).filter(_.nonEmpty).getOrElse(e.toString)))
+    fetched.flatMap(interpret(ico, _))
 
-  private def interpret(ico: Ico, resp: AresHttp.Response): IO[CompanyLookupError, RegisteredCompany] =
+  private def interpret(ico: Ico, resp: AresHttp.Response): Either[CompanyLookupError, RegisteredCompany] =
     resp.status match
       case 200 =>
         AresMapping.decode(resp.body) match
-          case Right(company) => ZIO.succeed(company)
-          case Left(reason)   => ZIO.fail(CompanyLookupError.RegistryUnavailable(s"unexpected ARES response: $reason"))
-      case 404   => ZIO.fail(CompanyLookupError.NotFound(ico.value))
-      case 400   => ZIO.fail(CompanyLookupError.InvalidIdentifier(ico.value, "rejected by ARES"))
+          case Right(company) => Right(company)
+          case Left(reason)   => Left(CompanyLookupError.RegistryUnavailable(s"unexpected ARES response: $reason"))
+      case 404   => Left(CompanyLookupError.NotFound(ico.value))
+      case 400   => Left(CompanyLookupError.InvalidIdentifier(ico.value, "rejected by ARES"))
       case other =>
-        ZIO.fail(CompanyLookupError.RegistryUnavailable(s"ARES answered HTTP $other"))
+        Left(CompanyLookupError.RegistryUnavailable(s"ARES answered HTTP $other"))
 
 object AresCompanyRegistry:
   val DefaultBaseUrl = "https://ares.gov.cz/ekonomicke-subjekty-v-be/rest"

@@ -1,6 +1,5 @@
 package mpbuilder.sample
 
-import zio.*
 import mpbuilder.artwork.{ArtworkService, ArtworkStoragePolicy}
 import mpbuilder.artwork.demo.SampleArtworks
 import mpbuilder.artwork.memory.ArtworkMemory
@@ -43,12 +42,12 @@ final class MemoryAdapters(
     seedSampleOrders: Boolean = true
 ) extends ContextAdapters:
 
-  override def ids: UIO[IdSequence] = IdSequence.inMemory()
+  override def ids: IdSequence = IdSequence.inMemory()
 
-  override def catalog: UIO[CatalogService] =
+  override def catalog: CatalogService =
     CatalogMemory.service(SampleCatalog.catalog, SampleRules.ruleset)
 
-  override def pricing(bus: EventBus, capacity: => UIO[DynamicPricingContext]): UIO[PricingService] =
+  override def pricing(bus: EventBus, capacity: => DynamicPricingContext): PricingService =
     PricingMemory.service(
       bus,
       capacity,
@@ -58,28 +57,30 @@ final class MemoryAdapters(
       costSheets = List(SampleCostSheets.costSheetUsd, SampleCostSheets.costSheetCzk)
     )
 
-  override def customers(bus: EventBus): UIO[CustomerService] =
+  override def customers(bus: EventBus): CustomerService =
     CustomerMemory.service(bus, SampleCustomers.all)
 
   override def identity(
       customers: CustomerService,
       bus: EventBus,
       otpDelivery: NotificationOtpDelivery
-  ): UIO[IdentityService] =
-    IdentityMemory
-      .service(new CustomerServiceLookupAdapter(customers), otpInbox.recording(otpDelivery), bus)
-      .flatMap(identity => SampleIdentity.registerDemoCredentials(identity).as(identity))
+  ): IdentityService =
+    val identity = IdentityMemory.service(
+      new CustomerServiceLookupAdapter(customers),
+      otpInbox.recording(otpDelivery),
+      bus
+    )
+    val _ = SampleIdentity.registerDemoCredentials(identity)
+    identity
 
-  override def artwork(bus: EventBus, blobs: BlobStorage, policy: ArtworkStoragePolicy): UIO[ArtworkService] =
+  override def artwork(bus: EventBus, blobs: BlobStorage, policy: ArtworkStoragePolicy): ArtworkService =
     if seedSampleOrders then
       // The demo artworks' files go into the configured store; a store failing at start-up is a defect.
-      SampleArtworks
-        .seedFiles(blobs)
-        .orDieAny
-        .zipRight(ArtworkMemory.service(bus, blobs, policy, SampleArtworks.submissions))
+      val _ = SampleArtworks.seedFiles(blobs).orDieAny
+      ArtworkMemory.service(bus, blobs, policy, SampleArtworks.submissions)
     else ArtworkMemory.service(bus, blobs, policy)
 
-  override def ordering(bus: EventBus): UIO[OrderingServices] =
+  override def ordering(bus: EventBus): OrderingServices =
     OrderingMemory.services(
       bus,
       orders = if seedSampleOrders then SampleSeedOrders.initialOrders else Nil,
@@ -88,7 +89,7 @@ final class MemoryAdapters(
       bankAccounts = SampleDeliveryCatalog.bankAccounts
     )
 
-  override def manufacturing(bus: EventBus): UIO[ManufacturingService] =
+  override def manufacturing(bus: EventBus): ManufacturingService =
     ManufacturingMemory.service(
       bus,
       SampleManufacturing.employees,
@@ -96,9 +97,9 @@ final class MemoryAdapters(
       SampleSpeedPolicies.all
     )
 
-  override def design(bus: EventBus, blobs: BlobStorage, renderer: PdfRenderer): UIO[DesignServices] =
+  override def design(bus: EventBus, blobs: BlobStorage, renderer: PdfRenderer): DesignServices =
     DesignMemory.services(blobs, Some(bus), renderer)
 
-  override def notifications(renderer: NotificationRenderer, sender: NotificationSender): UIO[NotificationService] =
+  override def notifications(renderer: NotificationRenderer, sender: NotificationSender): NotificationService =
     NotificationsMemory.service(renderer, sender)
 end MemoryAdapters

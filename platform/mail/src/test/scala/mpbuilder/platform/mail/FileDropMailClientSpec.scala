@@ -2,15 +2,19 @@ package mpbuilder.platform
 package mail
 
 import mpbuilder.shared.*
-import zio.*
-import mpbuilder.testkit.ZSpec
+import mpbuilder.testkit.*
 
 import java.nio.charset.StandardCharsets.UTF_8
-import java.nio.file.Files
+import java.nio.file.{Files, Path}
 import java.util.Base64
 import scala.jdk.CollectionConverters.*
 
-object FileDropMailClientSpec extends ZSpec:
+class FileDropMailClientSpec extends OxSpec:
+
+  private def listSorted(dir: Path): List[Path] =
+    val stream = Files.list(dir)
+    try stream.iterator.asScala.toList.sortBy(_.toString)
+    finally stream.close()
 
   private val message = MailMessage(
     from = Mailbox(EmailAddress.unsafe("orders@shop.test"), Some("PrintCraft Studio")),
@@ -24,44 +28,41 @@ object FileDropMailClientSpec extends ZSpec:
 
   "FileDropMailClient" - {
     "writes the HTML and a MIME .eml with both alternatives using X-Notification-Id" in {
-      for
-        dir   <- ZIO.succeed(Files.createTempDirectory("mail-drop"))
-        _     <- new FileDropMailClient(dir.resolve("nested")).send(message)
-        files <- ZIO.succeed(Files.list(dir.resolve("nested")).iterator.asScala.toList.sortBy(_.toString))
-      yield
-        assert(
-          files.map(_.getFileName.toString.replaceFirst("^[0-9]{8}-[0-9]{6}-[0-9]{3}-", "")) ==
-            List("order_ord-7_status_OnHold_1.eml", "order_ord-7_status_OnHold_1.html")
+      val dir = Files.createTempDirectory("mail-drop")
+      new FileDropMailClient(dir.resolve("nested")).send(message).orDieAny
+      val files = listSorted(dir.resolve("nested"))
+      assert(
+        files.map(_.getFileName.toString.replaceFirst("^[0-9]{8}-[0-9]{6}-[0-9]{3}-", "")) ==
+          List("order_ord-7_status_OnHold_1.eml", "order_ord-7_status_OnHold_1.html")
+      )
+      val eml  = Files.readString(files.head, UTF_8)
+      val html = Files.readString(files(1), UTF_8)
+      assert(html == message.html)
+      assert(eml.contains("To: =?UTF-8?B?"), "non-ASCII display names are RFC 2047 encoded")
+      assert(eml.contains("Reply-To: help@shop.test"))
+      assert(eml.contains("X-Notification-Id: order/ord-7/status/OnHold/1"))
+      assert(
+        eml.contains("Subject: =?UTF-8?B?" + Base64.getEncoder.encodeToString(message.subject.getBytes(UTF_8)) + "?=")
+      )
+      assert(
+        eml.contains("Content-Type: text/plain; charset=UTF-8") && eml.contains(
+          "Content-Type: text/html; charset=UTF-8"
         )
-        val eml  = Files.readString(files.head, UTF_8)
-        val html = Files.readString(files(1), UTF_8)
-        assert(html == message.html)
-        assert(eml.contains("To: =?UTF-8?B?"), "non-ASCII display names are RFC 2047 encoded")
-        assert(eml.contains("Reply-To: help@shop.test"))
-        assert(eml.contains("X-Notification-Id: order/ord-7/status/OnHold/1"))
-        assert(
-          eml.contains("Subject: =?UTF-8?B?" + Base64.getEncoder.encodeToString(message.subject.getBytes(UTF_8)) + "?=")
-        )
-        assert(
-          eml.contains("Content-Type: text/plain; charset=UTF-8") && eml.contains(
-            "Content-Type: text/html; charset=UTF-8"
-          )
-        )
-        val parts = eml
-          .split("Content-Transfer-Encoding: base64\r\n\r\n")
-          .toList
-          .drop(1)
-          .map(_.takeWhile(_ != '-').replace("\r\n", ""))
-        assert(parts.map(p => new String(Base64.getDecoder.decode(p), UTF_8)) == List(message.text, message.html))
+      )
+      val parts = eml
+        .split("Content-Transfer-Encoding: base64\r\n\r\n")
+        .toList
+        .drop(1)
+        .map(_.takeWhile(_ != '-').replace("\r\n", ""))
+      assert(parts.map(p => new String(Base64.getDecoder.decode(p), UTF_8)) == List(message.text, message.html))
     }
 
     "falls back to sanitized subject when X-Notification-Id header is absent" in {
       val noIdMessage = message.copy(subject = "Order #42 Ready!", headers = Map.empty)
-      for
-        dir   <- ZIO.succeed(Files.createTempDirectory("mail-drop-subj"))
-        _     <- new FileDropMailClient(dir).send(noIdMessage)
-        files <- ZIO.succeed(Files.list(dir).iterator.asScala.toList.sortBy(_.toString))
-      yield assert(
+      val dir         = Files.createTempDirectory("mail-drop-subj")
+      new FileDropMailClient(dir).send(noIdMessage).orDieAny
+      val files = listSorted(dir)
+      assert(
         files.map(_.getFileName.toString.replaceFirst("^[0-9]{8}-[0-9]{6}-[0-9]{3}-", "")) ==
           List("Order_42_Ready.eml", "Order_42_Ready.html")
       )

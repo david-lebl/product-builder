@@ -1,10 +1,9 @@
 package mpbuilder.editor
 
-import zio.*
-import mpbuilder.ui.kit.reactive.*
-
 import mpbuilder.design.*
 import mpbuilder.shared.*
+
+import scala.concurrent.Future
 
 /** What the host asks the editor to open.
   *
@@ -44,14 +43,14 @@ final case class LocalDesign(
 
 /** Local design persistence (IndexedDB in the browser, in-memory on the JVM / in tests). */
 trait DesignStore:
-  def list: UIO[List[LocalDesign]]
-  def load(id: DesignId): UIO[Option[LocalDesign]]
-  def save(design: LocalDesign): UIO[Unit]
-  def delete(id: DesignId): UIO[Unit]
+  def list: Future[List[LocalDesign]]
+  def load(id: DesignId): Future[Option[LocalDesign]]
+  def save(design: LocalDesign): Future[Unit]
+  def delete(id: DesignId): Future[Unit]
 
 /** Resolves an image asset to a displayable URL (object URL of the local blob, built-in or server URL). */
 trait AssetResolver:
-  def resolve(asset: ImageAsset): UIO[Option[String]]
+  def resolve(asset: ImageAsset): Future[Option[String]]
 
 /** Platform bridge that rasterizes a page or single element into an [[AlphaMask]] for automatic die-cut
   * contour tracing (implemented with Canvas2D in the browser; stubbed in JVM tests).
@@ -63,7 +62,7 @@ trait ContourExtractor:
       source: ContourSource,
       assetUrls: Map[AssetId, String],
       removeSolidBg: Boolean
-  ): UIO[Option[AlphaMask]]
+  ): Future[Option[AlphaMask]]
 
 object ContourExtractor:
   val none: ContourExtractor = new ContourExtractor:
@@ -73,23 +72,23 @@ object ContourExtractor:
         source: ContourSource,
         assetUrls: Map[AssetId, String],
         removeSolidBg: Boolean
-    ): UIO[Option[AlphaMask]] = ZIO.none
+    ): Future[Option[AlphaMask]] = Future.successful(None)
 
 /** Optional server sync for session-owned designs (guest & signed-in customer cross-device sync). */
 trait DesignSync:
-  /** Pushes a local design; `Left(remote)` on a revision conflict with the server copy. */
-  def push(design: LocalDesign): IO[DesignError, Either[DesignProject, DesignProject]]
-  def list: IO[DesignError, List[DesignSummary]]
-  def pull(id: DesignId): IO[DesignError, DesignProject]
-  def delete(id: DesignId): IO[DesignError, Unit]
+  /** Pushes a local design; `Right(Left(remote))` on a revision conflict with the server copy. */
+  def push(design: LocalDesign): Future[Either[DesignError, Either[DesignProject, DesignProject]]]
+  def list: Future[Either[DesignError, List[DesignSummary]]]
+  def pull(id: DesignId): Future[Either[DesignError, DesignProject]]
+  def delete(id: DesignId): Future[Either[DesignError, Unit]]
 
 /** Uploads local (`DeviceOnly`) photo originals to the backend's private content-addressed design asset store. */
 trait AssetUploader:
   /** Checks which SHA-256 digests are already uploaded for this shopper (instant dedup). */
-  def check(sha256s: List[Sha256Digest]): IO[String, Map[Sha256Digest, DesignAssetRecord]]
+  def check(sha256s: List[Sha256Digest]): Future[Either[String, Map[Sha256Digest, DesignAssetRecord]]]
 
   /** Uploads one local asset (reads bytes from IndexedDB, runs chunked staged upload + registerDesignAsset). */
-  def upload(asset: ImageAsset): IO[String, DesignAssetRecord]
+  def upload(asset: ImageAsset): Future[Either[String, DesignAssetRecord]]
 
 /** Renders a low-resolution, trim-only raster PNG preview (`data:image/png;base64,...`) for customer sample
   * downloads and order proofs. Never emits print/cut vectors.
@@ -100,7 +99,7 @@ trait PreviewRasterizer:
       page: DesignPage,
       assetUrls: Map[AssetId, String],
       maxDimensionPx: Int = 960
-  ): UIO[Option[String]]
+  ): Future[Option[String]]
 
 object PreviewRasterizer:
   val none: PreviewRasterizer = new PreviewRasterizer:
@@ -109,24 +108,29 @@ object PreviewRasterizer:
         page: DesignPage,
         assetUrls: Map[AssetId, String],
         maxDimensionPx: Int
-    ): UIO[Option[String]] = ZIO.none
+    ): Future[Option[String]] = Future.successful(None)
 
 object InMemoryDesignStore:
-  def make: UIO[DesignStore] =
-    Ref.make(Map.empty[DesignId, LocalDesign]).map { ref =>
-      new DesignStore:
-        def list: UIO[List[LocalDesign]] = ref.get.map(_.values.toList.sortBy(_.project.updatedAt).reverse)
-        def load(id: DesignId): UIO[Option[LocalDesign]] = ref.get.map(_.get(id))
-        def save(design: LocalDesign): UIO[Unit]         = ref.updateAndGet(_ + (design.project.id -> design)).unit
-        def delete(id: DesignId): UIO[Unit]              = ref.updateAndGet(_ - id).unit
-    }
+  def make(): DesignStore =
+    var data = Map.empty[DesignId, LocalDesign]
+    new DesignStore:
+      def list: Future[List[LocalDesign]] =
+        Future.successful(data.values.toList.sortBy(_.project.updatedAt).reverse)
+      def load(id: DesignId): Future[Option[LocalDesign]] =
+        Future.successful(data.get(id))
+      def save(design: LocalDesign): Future[Unit] =
+        data = data + (design.project.id -> design)
+        Future.unit
+      def delete(id: DesignId): Future[Unit] =
+        data = data - id
+        Future.unit
 
 object AssetResolver:
   /** Built-in assets resolve to their URL; device/uploaded assets need a platform resolver. */
   val builtinOnly: AssetResolver = new AssetResolver:
-    def resolve(asset: ImageAsset): UIO[Option[String]] = asset.storage match
-      case AssetStorage.Builtin(url) => ZIO.some(url)
-      case _                         => ZIO.none
+    def resolve(asset: ImageAsset): Future[Option[String]] = asset.storage match
+      case AssetStorage.Builtin(url) => Future.successful(Some(url))
+      case _                         => Future.successful(None)
 
 /** Host integration: identity, callbacks, optional server sync, and background asset uploader. */
 final case class EditorHost(
@@ -137,8 +141,8 @@ final case class EditorHost(
     previewRasterizer: PreviewRasterizer = PreviewRasterizer.none,
     sync: Option[DesignSync] = None,
     assetUploader: Option[AssetUploader] = None,
-    onClose: Option[() => UIO[Unit]] = None,
-    onComplete: Option[EditorResult => UIO[Unit]] = None,
+    onClose: Option[() => Unit] = None,
+    onComplete: Option[EditorResult => Unit] = None,
     /** i18n key of the confirm button ("Use this design", "Add to order" …). */
     completeLabelKey: String = "ve-complete-default",
     /** Signed-in customer (or None for a guest session). */

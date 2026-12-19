@@ -1,7 +1,6 @@
 package mpbuilder.customers
 
 import mpbuilder.shared.*
-import zio.*
 import java.time.Instant
 
 // ── Public Models, Commands, Errors & Events ─────────────────────────────────
@@ -163,43 +162,43 @@ final case class CustomerTierChanged(
 // ── Public Inbound Port (Module API) ─────────────────────────────────────────
 
 trait CustomerService:
-  def register(cmd: RegisterCustomerCmd): IO[CustomerError, CustomerView]
-  def getById(id: CustomerId): IO[CustomerError.NotFound, CustomerView]
+  def register(cmd: RegisterCustomerCmd): Either[CustomerError, CustomerView]
+  def getById(id: CustomerId): Either[CustomerError.NotFound, CustomerView]
   def findByIdentifier(
       identifier: CustomerIdentifier
-  ): IO[CustomerError.NotFoundByIdentifier, CustomerView]
-  def listCustomers(filter: CustomerFilter = CustomerFilter()): UIO[List[CustomerView]]
+  ): Either[CustomerError.NotFoundByIdentifier, CustomerView]
+  def listCustomers(filter: CustomerFilter = CustomerFilter()): List[CustomerView]
   def approve(
       id: CustomerId,
       actor: CustomerActor = CustomerActor.System
-  ): IO[CustomerError, CustomerView]
+  ): Either[CustomerError, CustomerView]
   def suspend(
       id: CustomerId,
       reason: NonEmptyString,
       by: Option[EmployeeId],
       byName: Option[NonEmptyString] = None
-  ): IO[CustomerError, CustomerView]
+  ): Either[CustomerError, CustomerView]
   def deactivate(
       id: CustomerId,
       reason: NonEmptyString,
       by: Option[EmployeeId],
       byName: Option[NonEmptyString] = None
-  ): IO[CustomerError, CustomerView]
+  ): Either[CustomerError, CustomerView]
   def changeTier(
       id: CustomerId,
       newTier: CustomerTier,
       actor: CustomerActor = CustomerActor.System
-  ): IO[CustomerError, CustomerView]
+  ): Either[CustomerError, CustomerView]
   def grantPaymentTerms(
       id: CustomerId,
       terms: PaymentTerms,
       actor: CustomerActor = CustomerActor.System
-  ): IO[CustomerError, CustomerView]
-  def updateProfile(cmd: UpdateCustomerProfileCmd): IO[CustomerError, CustomerView]
-  def updateAddresses(cmd: UpdateCustomerAddressesCmd): IO[CustomerError, CustomerView]
+  ): Either[CustomerError, CustomerView]
+  def updateProfile(cmd: UpdateCustomerProfileCmd): Either[CustomerError, CustomerView]
+  def updateAddresses(cmd: UpdateCustomerAddressesCmd): Either[CustomerError, CustomerView]
   def addNote(
       id: CustomerId,
       text: NonEmptyString,
       by: Option[EmployeeId],
       byName: Option[NonEmptyString] = None
-  ): IO[CustomerError, CustomerView]
+  ): Either[CustomerError, CustomerView]

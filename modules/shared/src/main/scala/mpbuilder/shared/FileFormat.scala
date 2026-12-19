@@ -1,7 +1,5 @@
 package mpbuilder.shared
 
-import zio.Chunk
-
 import java.nio.charset.StandardCharsets
 
 // ── Uploaded file formats (detected from content, never from the client's MIME claim) ──
@@ -44,9 +42,9 @@ object FileFormat:
   val SniffBytes: Int = 4096
 
   /** Detects the format from magic bytes. `None` = unknown / not a supported format. */
-  def sniff(bytes: Chunk[Byte]): Option[FileFormat] =
+  def sniff(bytes: Array[Byte]): Option[FileFormat] =
     def at(offset: Int, sig: Int*): Boolean =
-      bytes.size >= offset + sig.size && sig.indices.forall(i => (bytes(offset + i) & 0xff) == sig(i))
+      bytes.length >= offset + sig.size && sig.indices.forall(i => (bytes(offset + i) & 0xff) == sig(i))
     def ascii(offset: Int, s: String): Boolean = at(offset, s.map(_.toInt)*)
 
     if at(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a) then Some(Png)
@@ -60,11 +58,11 @@ object FileFormat:
     else if looksLikeSvg(bytes) then Some(Svg)
     else None
 
-  private def headText(bytes: Chunk[Byte], max: Int): String =
-    new String(bytes.take(max).toArray, StandardCharsets.ISO_8859_1)
+  private def headText(bytes: Array[Byte], max: Int): String =
+    new String(bytes, 0, math.min(bytes.length, max), StandardCharsets.ISO_8859_1)
 
-  private def looksLikeSvg(bytes: Chunk[Byte]): Boolean =
-    val head = new String(bytes.take(4096).toArray, StandardCharsets.UTF_8).stripPrefix("\uFEFF").trim.toLowerCase
+  private def looksLikeSvg(bytes: Array[Byte]): Boolean =
+    val head = new String(bytes, 0, math.min(bytes.length, 4096), StandardCharsets.UTF_8).stripPrefix("\uFEFF").trim.toLowerCase
     (head.startsWith("<svg") || head.startsWith("<?xml") || head.startsWith("<!--") || head.startsWith(
       "<!doctype svg"
     )) &&
@@ -83,6 +81,6 @@ object FileFormat:
   /** Rejects SVG documents that could execute script when opened directly. Defence in depth: blobs are also
     * served as attachments with a sandboxing CSP.
     */
-  def checkSvgSafety(bytes: Chunk[Byte]): Either[String, Unit] =
-    val text = new String(bytes.toArray, StandardCharsets.UTF_8).toLowerCase
+  def checkSvgSafety(bytes: Array[Byte]): Either[String, Unit] =
+    val text = new String(bytes, StandardCharsets.UTF_8).toLowerCase
     ScriptPatterns.collectFirst { case (re, why) if re.findFirstIn(text).isDefined => why }.toLeft(())

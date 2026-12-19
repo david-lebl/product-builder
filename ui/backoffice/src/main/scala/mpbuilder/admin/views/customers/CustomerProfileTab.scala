@@ -1,8 +1,8 @@
 package mpbuilder.admin.views.customers
 
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
 import mpbuilder.ui.kit.reactive.*
+import scala.concurrent.{ExecutionContext, Future}
 
 import mpbuilder.admin.state.BackofficeState
 import mpbuilder.admin.views.customers.CustomerDrafts.*
@@ -39,21 +39,25 @@ private[views] object CustomerProfileTab:
       canManage: Boolean,
       lang: Language
   ): Node =
+    given ExecutionContext = state.ec
     val isCs               = lang == Language.Cs
     val b2b                = c.segment.isB2b
     val owners             = emailOwners(allCustomers, except = Some(c.id))
     val canEdit            = canManage && c.status != CustomerStatus.Deactivated
     def t(k: String): Node = span(child.text <-- state.i18n.t(k))
 
-    def startEdit(sec: Section, f: ProfileDraft => ProfileDraft = identity): UIO[Unit] =
-      refs.draft.set(Some(f(ProfileDraft.from(c, sec)))) *> refs.editing.set(Some(c.id -> sec))
+    def startEdit(sec: Section, f: ProfileDraft => ProfileDraft = identity): Unit =
+      refs.draft.set(Some(f(ProfileDraft.from(c, sec))))
+      refs.editing.set(Some(c.id -> sec))
 
-    val closeEdit: UIO[Unit] = refs.draft.set(None) *> refs.editing.set(None)
+    def closeEdit(): Unit =
+      refs.draft.set(None)
+      refs.editing.set(None)
 
-    def save(cmd: UpdateCustomerProfileCmd): UIO[Unit] =
-      state.updateCustomerProfile(cmd).flatMap(ok => if ok then closeEdit else ZIO.unit)
+    def save(cmd: UpdateCustomerProfileCmd): Future[Unit] =
+      state.updateCustomerProfile(cmd).map(ok => if ok then closeEdit())
 
-    def confirmSave(title: String, message: String, confirmLabel: String, cmd: UpdateCustomerProfileCmd): UIO[Unit] =
+    def confirmSave(title: String, message: String, confirmLabel: String, cmd: UpdateCustomerProfileCmd): Unit =
       dialog.open(
         ConfirmDialog.Config(
           title = title,
@@ -61,35 +65,32 @@ private[views] object CustomerProfileTab:
           confirmLabel = confirmLabel,
           cancelLabel = if isCs then "Zrušit" else "Cancel",
           tone = ConfirmDialog.DialogTone.Danger,
-          onConfirm = _ => state.updateCustomerProfile(cmd).unit
+          onConfirm = _ => UiRuntime.run(state.updateCustomerProfile(cmd))
         )
       )
 
     /** Re-reads the company from ARES by the typed IČO / DIČ: fills name and VAT id (the address lives in its own
       * section), the outcome is reported as a toast.
       */
-    def fillFromRegistry(regNo: String, upd: (ProfileDraft => ProfileDraft) => UIO[Unit]): UIO[Unit] =
-      (state.lookupCompany(regNo)).either.flatMap {
+    def fillFromRegistry(regNo: String, upd: (ProfileDraft => ProfileDraft) => Unit): Future[Unit] =
+      state.lookupCompany(regNo).map {
         case Right(co) =>
-          for
-            _ <- upd(
-              _.copy(
-                companyName = co.legalName.value,
-                regNo = co.registrationNumber.value,
-                vatId = co.vatId.map(_.value).getOrElse("")
-              )
+          upd(
+            _.copy(
+              companyName = co.legalName.value,
+              regNo = co.registrationNumber.value,
+              vatId = co.vatId.map(_.value).getOrElse("")
             )
-            key = if co.active then "company-lookup-found" else "company-lookup-found-inactive"
-            msg <- state.i18n.now(key, Map("name" -> co.legalName.value))
-            _   <- state.showToast(msg)
-          yield ()
+          )
+          val key = if co.active then "company-lookup-found" else "company-lookup-found-inactive"
+          state.showToast(state.i18n.now(key, Map("name" -> co.legalName.value)))
         case Left(err) =>
           val msg = err match
             case CompanyLookupError.NotFound(ico) => state.i18n.now("company-lookup-not-found", Map("ico" -> ico))
             case _: CompanyLookupError.InvalidIdentifier   => state.i18n.now("company-lookup-invalid")
             case _: CompanyLookupError.NotResolvable       => state.i18n.now("company-lookup-person-dic")
             case _: CompanyLookupError.RegistryUnavailable => state.i18n.now("company-lookup-unavailable")
-          msg.flatMap(state.showToast)
+          state.showToast(msg)
       }
 
     /** Edit button in a card header — hidden while any section is being edited. */
@@ -97,14 +98,14 @@ private[views] object CustomerProfileTab:
       if canEdit && editing.isEmpty then iconAction(Icon.Pencil, t("adm-cust-edit"), startEdit(sec)) else emptyNode
 
     /** Locally-rendered editor for one section (re-renders on each keystroke without touching the rest of the page). */
-    def editor(sec: Section)(body: (ProfileDraft, Errors, (ProfileDraft => ProfileDraft) => UIO[Unit]) => Node): Node =
+    def editor(sec: Section)(body: (ProfileDraft, Errors, (ProfileDraft => ProfileDraft) => Unit) => Node): Node =
       div(
         display.contents,
         child <-- refs.draft.map({
           case Some(d) if d.customerId == c.id && d.section == sec =>
             val errs  = validateProfile(d, c.segment, owners, isCs)
             val shown = if d.showErrors then errs else Map.empty[String, String]
-            def upd(f: ProfileDraft => ProfileDraft): UIO[Unit] = refs.draft.set(Some(f(d)))
+            def upd(f: ProfileDraft => ProfileDraft): Unit = refs.draft.set(Some(f(d)))
             div(
               stackMd,
               if d.showErrors then errorSummary(errs.values, lang) else emptyNode,
@@ -113,14 +114,14 @@ private[views] object CustomerProfileTab:
                 t("adm-cust-save"),
                 t("adm-cat-cancel"),
                 if errs.nonEmpty then upd(_.copy(showErrors = true)) else save(profileCmd(d, c)),
-                closeEdit
+                closeEdit()
               )
             )
           case _ => emptyNode
         })
       )
 
-    def contactFields(prefix: String, cd: ContactDraft, errs: Errors, set: ContactDraft => UIO[Unit]): Node =
+    def contactFields(prefix: String, cd: ContactDraft, errs: Errors, set: ContactDraft => Unit): Node =
       div(
         cls := "mp-field-row",
         field(
@@ -160,7 +161,7 @@ private[views] object CustomerProfileTab:
         )
       )
 
-    def addressFields(prefix: String, a: AddressDraft, errs: Errors, set: AddressDraft => UIO[Unit]): Node =
+    def addressFields(prefix: String, a: AddressDraft, errs: Errors, set: AddressDraft => Unit): Node =
       div(
         cls := "mp-field-row",
         field(
@@ -363,7 +364,7 @@ private[views] object CustomerProfileTab:
                     display.contents,
                     button(
                       cls := "mp-btn mp-btn-ghost mp-btn-sm mp-cust-card-btn",
-                      onClick.run(promoteContactCmd(c, i).map(save).getOrElse(ZIO.unit)),
+                      onClick.run(promoteContactCmd(c, i).map(save).getOrElse(())),
                       Icons(Icon.Star, 13),
                       t("adm-cust-make-primary")
                     ),

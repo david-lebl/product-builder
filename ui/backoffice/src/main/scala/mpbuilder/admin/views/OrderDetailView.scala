@@ -1,9 +1,9 @@
 package mpbuilder.admin.views
 
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
 import mpbuilder.ui.kit.reactive.*
 import mpbuilder.ui.kit.components.InputFilter
+import scala.concurrent.ExecutionContext
 
 import mpbuilder.admin.state.{AdminRoute, BackofficeState, StaffArtworkSlot}
 import mpbuilder.artwork.{ArtworkOwner, ArtworkSource, ArtworkStatus, CheckOutcome}
@@ -41,6 +41,7 @@ object OrderDetailView:
   )
 
   def render(state: BackofficeState, embedded: Boolean = false): Node =
+    given ExecutionContext   = state.ec
     val dialog               = ConfirmDialog.Handle()
     val actionMenu           = ActionMenu.Handle()
     val detailTabRef         = VarRef[DetailTab](DetailTab.Items)
@@ -149,7 +150,7 @@ object OrderDetailView:
                           reasonPlaceholder = Some(if isCs then "Např. data zkontrolována, předáno tisku..."
                           else "e.g. Verified and queued for press..."),
                           reasonRequired = false,
-                          onConfirm = noteOpt => state.acceptOrder(ord.id, noteOpt.getOrElse(""))
+                          onConfirm = noteOpt => UiRuntime.run(state.acceptOrder(ord.id, noteOpt.getOrElse("")))
                         )
                       )
                     ),
@@ -170,7 +171,7 @@ object OrderDetailView:
                           tone = ConfirmDialog.DialogTone.Primary,
                           reasonLabel = Some(if isCs then "Volitelná poznámka" else "Optional staff note"),
                           reasonRequired = false,
-                          onConfirm = noteOpt => state.resumeOrderFromHold(ord.id, noteOpt.getOrElse(""))
+                          onConfirm = noteOpt => UiRuntime.run(state.resumeOrderFromHold(ord.id, noteOpt.getOrElse("")))
                         )
                       )
                     ),
@@ -232,7 +233,7 @@ object OrderDetailView:
                               tone = ConfirmDialog.DialogTone.Primary,
                               reasonLabel = Some(if isCs then "Volitelná poznámka" else "Optional note"),
                               reasonRequired = false,
-                              onConfirm = noteOpt => state.advanceOrderStage(ord.id, target, noteOpt.getOrElse(""))
+                              onConfirm = noteOpt => UiRuntime.run(state.advanceOrderStage(ord.id, target, noteOpt.getOrElse("")))
                             )
                           )
                         ),
@@ -261,7 +262,7 @@ object OrderDetailView:
                             else "Optional note (e.g. bank ref)"),
                             reasonRequired = false,
                             onConfirm = noteOpt =>
-                              state.markOrderPaymentStatus(ord.id, PaymentStatus.Confirmed, noteOpt.getOrElse(""))
+                              UiRuntime.run(state.markOrderPaymentStatus(ord.id, PaymentStatus.Confirmed, noteOpt.getOrElse("")))
                           )
                         )
                     )
@@ -284,7 +285,7 @@ object OrderDetailView:
                             reasonLabel = Some(if isCs then "Důvod změny" else "Reason"),
                             reasonRequired = false,
                             onConfirm = noteOpt =>
-                              state.markOrderPaymentStatus(ord.id, PaymentStatus.Pending, noteOpt.getOrElse(""))
+                              UiRuntime.run(state.markOrderPaymentStatus(ord.id, PaymentStatus.Pending, noteOpt.getOrElse("")))
                           )
                         )
                     )
@@ -312,7 +313,7 @@ object OrderDetailView:
                             reasonRequired = true,
                             reasonErrorText =
                               if isCs then "Zadejte důvod pozastavení." else "Please enter a hold reason.",
-                            onConfirm = reasonOpt => state.putOrderOnHold(ord.id, reasonOpt.getOrElse(""))
+                            onConfirm = reasonOpt => UiRuntime.run(state.putOrderOnHold(ord.id, reasonOpt.getOrElse("")))
                           )
                         )
                     )
@@ -342,7 +343,7 @@ object OrderDetailView:
                             reasonRequired = true,
                             reasonErrorText =
                               if isCs then "Zadejte důvod zrušení." else "Please enter a cancellation reason.",
-                            onConfirm = reasonOpt => state.cancelOrder(ord.id, reasonOpt.getOrElse(""))
+                            onConfirm = reasonOpt => UiRuntime.run(state.cancelOrder(ord.id, reasonOpt.getOrElse("")))
                           )
                         )
                     )
@@ -475,9 +476,9 @@ object OrderDetailView:
                             ),
                             button(
                               cls := "mp-btn mp-btn-ghost mp-btn-sm",
-                              onClick.run(expandedBreakdownRef.updateAndGet { cur =>
+                              onClick.run(expandedBreakdownRef.update { cur =>
                                 if cur.contains(ln.lineId) then cur - ln.lineId else cur + ln.lineId
-                              }.unit),
+                              }),
                               Icons(if showBreakdown then Icon.ChevronDown else Icon.ChevronRight, 15),
                               span(if isCs then "Rozpis ceny" else "Price Breakdown")
                             ),
@@ -683,8 +684,7 @@ object OrderDetailView:
                                       onChange.mapToValue.runWith(v =>
                                         ManufacturingSpeed.values
                                           .find(_.toString == v)
-                                          .map(sp => lineEditRef.set(Some(draft.copy(speed = sp))))
-                                          .getOrElse(ZIO.unit)
+                                          .foreach(sp => lineEditRef.set(Some(draft.copy(speed = sp))))
                                       ),
                                       ManufacturingSpeed.values.toList.map(s =>
                                         option(value := s.toString, selected := (s == draft.speed), speedLabel(s, lang))
@@ -723,7 +723,7 @@ object OrderDetailView:
                                         speed = Some(draft.speed),
                                         specNote = Some(noteOpt)
                                       )
-                                      state.editOrderLine(cmd) *> lineEditRef.set(None)
+                                      state.editOrderLine(cmd).map(_ => lineEditRef.set(None))
                                     }),
                                     child.text <-- state.i18n.t("adm-cat-save")
                                   ),
@@ -935,7 +935,8 @@ object OrderDetailView:
                                       confirmLabel = if isCs then "Schválit" else "Approve",
                                       cancelLabel = if isCs then "Zrušit" else "Cancel",
                                       tone = ConfirmDialog.DialogTone.Primary,
-                                      onConfirm = _ => state.approveArtwork(ord.id, art.id, overrideFailures = false)
+                                      onConfirm =
+                                        _ => UiRuntime.run(state.approveArtwork(ord.id, art.id, overrideFailures = false))
                                     )
                                   )
                                 ),
@@ -965,7 +966,8 @@ object OrderDetailView:
                                     confirmLabel = if isCs then "Potvrdit a schválit" else "Confirm & Approve",
                                     cancelLabel = if isCs then "Zrušit" else "Cancel",
                                     tone = ConfirmDialog.DialogTone.Amber,
-                                    onConfirm = _ => state.approveArtwork(ord.id, art.id, overrideFailures = true)
+                                    onConfirm =
+                                      _ => UiRuntime.run(state.approveArtwork(ord.id, art.id, overrideFailures = true))
                                   )
                                 )
                               ),
@@ -994,7 +996,7 @@ object OrderDetailView:
                                     reasonErrorText = if isCs then "Popište prosím požadované úpravy."
                                     else "Please describe the required fixes.",
                                     onConfirm =
-                                      msgOpt => state.requestArtworkChanges(ord.id, art.id, msgOpt.getOrElse(""))
+                                      msgOpt => UiRuntime.run(state.requestArtworkChanges(ord.id, art.id, msgOpt.getOrElse("")))
                                   )
                                 )
                               ),
@@ -1019,7 +1021,7 @@ object OrderDetailView:
                                     reasonRequired = true,
                                     reasonErrorText =
                                       if isCs then "Zadejte důvod zamítnutí." else "Please enter a rejection reason.",
-                                    onConfirm = rOpt => state.rejectArtwork(ord.id, art.id, rOpt.getOrElse(""))
+                                    onConfirm = rOpt => UiRuntime.run(state.rejectArtwork(ord.id, art.id, rOpt.getOrElse("")))
                                   )
                                 )
                               ),
@@ -1044,8 +1046,7 @@ object OrderDetailView:
                               cls := "mp-btn mp-btn-ghost mp-btn-sm",
                               onClick.run(
                                 expandedRevisionsRef
-                                  .updateAndGet(cur => if cur.contains(art.id) then cur - art.id else cur + art.id)
-                                  .unit
+                                  .update(cur => if cur.contains(art.id) then cur - art.id else cur + art.id)
                               ),
                               Icons(if showRevs then Icon.ChevronDown else Icon.ChevronRight, 15),
                               span(
@@ -1219,7 +1220,7 @@ object OrderDetailView:
                                 else "Optional note (e.g. bank ref)"),
                                 reasonRequired = false,
                                 onConfirm = noteOpt =>
-                                  state.markOrderPaymentStatus(ord.id, PaymentStatus.Confirmed, noteOpt.getOrElse(""))
+                                  UiRuntime.run(state.markOrderPaymentStatus(ord.id, PaymentStatus.Confirmed, noteOpt.getOrElse("")))
                               )
                             )
                           ),
@@ -1241,7 +1242,7 @@ object OrderDetailView:
                                 reasonLabel = Some(if isCs then "Důvod změny" else "Reason"),
                                 reasonRequired = false,
                                 onConfirm = noteOpt =>
-                                  state.markOrderPaymentStatus(ord.id, PaymentStatus.Pending, noteOpt.getOrElse(""))
+                                  UiRuntime.run(state.markOrderPaymentStatus(ord.id, PaymentStatus.Pending, noteOpt.getOrElse("")))
                               )
                             )
                           ),
@@ -1370,15 +1371,13 @@ object OrderDetailView:
                       placeholder := (if isCs then "Interní poznámka pro tým..."
                                       else "Write an internal staff note..."),
                       value <-- internalNoteRef.signal,
-                      onInput.mapToValue --> internalNoteRef.writer,
-                      onInput.mapToValue.runWith(v => internalNoteRef.set(v))
+                      onInput.mapToValue --> internalNoteRef.writer
                     ),
                     button(
                       cls        := "mp-btn mp-btn-secondary mp-btn-sm",
                       flexShrink := 0.0,
                       onClick.run(
-                        internalNoteRef.get
-                          .flatMap(t => state.addOrderNote(ord.id, t) *> internalNoteRef.set(""))
+                        state.addOrderNote(ord.id, internalNoteRef.get).map(_ => internalNoteRef.set(""))
                       ),
                       child.text <-- state.i18n.t("adm-od-notes-add")
                     )
@@ -1635,9 +1634,7 @@ object OrderDetailView:
                                    else "Target RIP / Press Format"),
                     value := chosenId.value,
                     onChange.mapToValue.runWith(raw =>
-                      ProductionProfileId(raw).toOption match
-                        case Some(pid) => profileChoiceRef.getAndUpdate(_.updated(snap.id, pid)).unit
-                        case None      => ZIO.unit
+                      ProductionProfileId(raw).toOption.foreach(pid => profileChoiceRef.update(_.updated(snap.id, pid)))
                     ),
                     availableProfiles.map { p =>
                       option(value := p.id.value, selected := (p.id == chosenId), p.name)

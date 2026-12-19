@@ -2,8 +2,7 @@ package mpbuilder.json
 
 import com.github.plokhotnyuk.jsoniter_scala.core.*
 import com.github.plokhotnyuk.jsoniter_scala.macros.*
-import zio.{Chunk, ChunkBuilder, NonEmptyChunk}
-import zio.prelude.Validation
+import mpbuilder.shared.{NonEmptyChunk, Validation}
 
 import scala.compiletime.{erasedValue, summonFrom}
 import scala.deriving.Mirror
@@ -15,7 +14,7 @@ import scala.deriving.Mirror
   * constructors, so neither HTTP requests nor database rows can bypass domain invariants — a rejected value is a
   * decoding failure naming the type and the reason.
   *
-  * The wire format (mirrored by the JVM-only zio-schema `Schema`s in `mpbuilder.json.schema`, which describe it in
+  * The wire format (mirrored by the JVM-only Tapir `Schema`s in `mpbuilder.json.schema`, which describe it in
   * the OpenAPI document):
   *   - case classes are JSON objects with every field (empty collections included); `None` fields are left out;
   *   - an enum / sealed trait whose cases are all objects is a string (`"CZK"`);
@@ -160,38 +159,15 @@ object JsonSupport:
       def decodeValue(in: JsonReader, default: NonEmptyChunk[A]): NonEmptyChunk[A] =
         if in.isNextToken('[') then
           val codec   = element
-          val builder = ChunkBuilder.make[A]()
+          val builder = Vector.newBuilder[A]
           if !in.isNextToken(']') then
             in.rollbackToken()
             while
-              builder += codec.decodeValue(in, codec.nullValue)
+              val _ = builder += codec.decodeValue(in, codec.nullValue)
               in.isNextToken(',')
             do ()
             if !in.isCurrentToken(']') then in.arrayEndOrCommaError()
-          NonEmptyChunk.fromChunk(builder.result()).getOrElse(in.decodeError("expected a non-empty array"))
-        else in.readNullOrTokenError(default, '[')
-
-  /** `zio.Chunk` as a JSON array. */
-  given chunkCodec[A](using element: => JsonValueCodec[A]): JsonValueCodec[Chunk[A]] =
-    new JsonValueCodec[Chunk[A]]:
-      def nullValue: Chunk[A]                             = Chunk.empty
-      def encodeValue(x: Chunk[A], out: JsonWriter): Unit =
-        val codec = element
-        out.writeArrayStart()
-        x.foreach(codec.encodeValue(_, out))
-        out.writeArrayEnd()
-      def decodeValue(in: JsonReader, default: Chunk[A]): Chunk[A] =
-        if in.isNextToken('[') then
-          val codec   = element
-          val builder = ChunkBuilder.make[A]()
-          if !in.isNextToken(']') then
-            in.rollbackToken()
-            while
-              builder += codec.decodeValue(in, codec.nullValue)
-              in.isNextToken(',')
-            do ()
-            if !in.isCurrentToken(']') then in.arrayEndOrCommaError()
-          builder.result()
+          NonEmptyChunk.fromIterableOption(builder.result()).getOrElse(in.decodeError("expected a non-empty array"))
         else in.readNullOrTokenError(default, '[')
 
   // ── Convenience ────────────────────────────────────────────────────────────

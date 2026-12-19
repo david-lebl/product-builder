@@ -1,8 +1,6 @@
 package mpbuilder.ui.shared.components
 
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
-import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.catalog.*
 import mpbuilder.customers.*

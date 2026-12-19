@@ -1,8 +1,5 @@
 package mpbuilder.ui.configurator
 
-import zio.*
-import mpbuilder.ui.kit.reactive.*
-
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.ComboBox

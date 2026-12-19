@@ -2,9 +2,9 @@ package mpbuilder.admin.views
 
 import com.raquo.laminar.api.L
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
 import mpbuilder.ui.kit.reactive.*
 import mpbuilder.ui.kit.components.InputFilter
+import scala.concurrent.{ExecutionContext, Future}
 
 import mpbuilder.admin.pricing.{AgreementDraft, AgreementJson}
 import mpbuilder.admin.pricing.AgreementDraft.{DiscountRow, FixedRateRow, Issue, RateKind, Section, TargetKind}
@@ -35,8 +35,11 @@ object AgreementEditorView:
       val json: VarRef[String],
       val issues: VarRef[List[Issue]]
   ):
-    def load(d: AgreementDraft): UIO[Unit] =
-      ((draft.set(d) *> mode.set(Mode.Form)) *> json.set("")) *> issues.set(Nil)
+    def load(d: AgreementDraft): Unit =
+      draft.set(d)
+      mode.set(Mode.Form)
+      json.set("")
+      issues.set(Nil)
 
   object Session:
     def of(initial: AgreementDraft): Session =
@@ -52,12 +55,11 @@ object AgreementEditorView:
     c.company.map(_.legalName.value).getOrElse(s"${c.contact.firstName.value} ${c.contact.lastName.value}")
 
   /** Resolves the draft (form or JSON mode) into an agreement, or the issues preventing it. */
-  def resolve(session: Session, defaultCustomerId: Option[String]): UIO[Either[List[Issue], CustomerPriceAgreement]] =
-    for
-      mode  <- session.mode.get
-      draft <- session.draft.get
-      json  <- session.json.get
-    yield mode match
+  def resolve(session: Session, defaultCustomerId: Option[String]): Either[List[Issue], CustomerPriceAgreement] =
+    val mode  = session.mode.get
+    val draft = session.draft.get
+    val json  = session.json.get
+    mode match
       case Mode.Form =>
         val d =
           if draft.targetKind == TargetKind.Customer && draft.customerId.trim.isEmpty then
@@ -76,9 +78,10 @@ object AgreementEditorView:
       original: Option[CustomerPriceAgreement],
       defaultCustomerId: Option[String],
       lang: Language,
-      onDone: () => UIO[Unit]
+      onDone: () => Any
   ): Node =
-    val isCs = lang == Language.Cs
+    given ExecutionContext = state.ec
+    val isCs               = lang == Language.Cs
 
     val categoryChoices =
       catalog.toList.flatMap(_.categories.values).map(c => Choice(c.id.value, c.name(lang))).sortBy(_.label)
@@ -93,23 +96,22 @@ object AgreementEditorView:
 
     val customerDefault = defaultCustomerId.orElse(customers.headOption.map(_.id.value))
 
-    def switchMode(target: Mode): UIO[Unit] =
-      session.mode.get.flatMap { current =>
-        if current == target then ZIO.unit
-        else
-          resolve(session, customerDefault).flatMap {
-            case Left(is)   => session.issues.set(is)
-            case Right(agr) =>
-              val sync: UIO[Unit] = target match
-                case Mode.Json => session.json.set(AgreementJson.encode(agr))
-                case Mode.Form => session.draft.set(AgreementDraft.from(agr))
-              (sync *> session.issues.set(Nil)) *> session.mode.set(target)
-          }
-      }
+    def switchMode(target: Mode): Unit =
+      if session.mode.get != target then
+        resolve(session, customerDefault) match
+          case Left(is)   => session.issues.set(is)
+          case Right(agr) =>
+            target match
+              case Mode.Json => session.json.set(AgreementJson.encode(agr))
+              case Mode.Form => session.draft.set(AgreementDraft.from(agr))
+            session.issues.set(Nil)
+            session.mode.set(target)
 
-    def save: UIO[Unit] =
-      resolve(session, customerDefault).flatMap {
-        case Left(is)   => session.issues.set(is)
+    def save(): Future[Unit] =
+      resolve(session, customerDefault) match
+        case Left(is) =>
+          session.issues.set(is)
+          Future.unit
         case Right(agr) =>
           val newKey          = AgreementDraft.keyOf(agr)
           val origKey         = original.map(AgreementDraft.keyOf)
@@ -125,19 +127,22 @@ object AgreementEditorView:
                 )
               )
             )
+            Future.unit
           else if unknownCustomer then
             session.issues.set(
               List(Issue("The agreement targets an unknown customer.", "Smlouva odkazuje na neznámého zákazníka."))
             )
+            Future.unit
           else
-            state.replaceAgreement(original.map(o => (o.target, o.currency)), agr).flatMap { ok =>
-              if ok then session.issues.set(Nil) *> onDone() else ZIO.unit
+            state.replaceAgreement(original.map(o => (o.target, o.currency)), agr).map { ok =>
+              if ok then
+                session.issues.set(Nil)
+                UiRuntime.run(onDone())
             }
-      }
 
     // ── Small building blocks ────────────────────────────────────────────────
 
-    def decimalInput(current: String, hint: String)(onEdit: String => UIO[Unit]): Node =
+    def decimalInput(current: String, hint: String)(onEdit: String => Unit): Node =
       input(
         cls := "mp-input",
         InputFilter.Decimal.modifier,
@@ -148,7 +153,7 @@ object AgreementEditorView:
       )
 
     def choiceSelect(current: String, choices: List[Choice], placeholder: String)(
-        onChange: String => UIO[Unit]
+        onChange: String => Unit
     ): Node =
       val known = choices.exists(_.id == current)
       val extra = if current.nonEmpty && !known then
@@ -162,7 +167,7 @@ object AgreementEditorView:
         (extra ++ choices).map(c => option(value := c.id, selected := (c.id == current), s"${c.label} · ${c.id}"))
       )
 
-    def removeButton(onClick: UIO[Unit]): Node =
+    def removeButton(onClick: => Unit): Node =
       button(
         cls        := "mp-btn mp-btn-ghost mp-btn-sm",
         aria.label := (if isCs then "Odebrat" else "Remove"),
@@ -188,7 +193,7 @@ object AgreementEditorView:
 
     val rowStyle = Seq(flexDirection.row, gap := "8px", alignItems := "center", flexWrap := "wrap")
 
-    def update(f: AgreementDraft => AgreementDraft): UIO[Unit] = session.draft.updateAndGet(f).unit
+    def update(f: AgreementDraft => AgreementDraft): Unit = session.draft.update(f)
 
     // ── Form sections ────────────────────────────────────────────────────────
 
@@ -526,12 +531,15 @@ object AgreementEditorView:
               rowSm,
               button(
                 cls := "mp-btn mp-btn-primary mp-btn-sm",
-                L.onClick.run(save),
+                L.onClick.run(save()),
                 child.text <-- state.i18n.t("adm-pri-agr-create")
               ),
               button(
                 cls := "mp-btn mp-btn-ghost mp-btn-sm",
-                L.onClick.run(session.issues.set(Nil) *> onDone()),
+                L.onClick.run {
+                  session.issues.set(Nil)
+                  onDone()
+                },
                 child.text <-- state.i18n.t("adm-cat-cancel")
               )
             )

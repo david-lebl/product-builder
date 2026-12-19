@@ -1,10 +1,9 @@
 package mpbuilder.artwork
 
-import zio.prelude.Validation
-
 import mpbuilder.shared.*
-import zio.*
+
 import java.time.Instant
+import scala.concurrent.duration.*
 
 // ── Public Models, Commands, Errors & Events ─────────────────────────────────
 
@@ -143,11 +142,11 @@ object UploadId:
   def apply(raw: String): Validation[String, UploadId] =
     if Pattern.matches(raw) then Validation.succeed(raw) else Validation.fail(s"Invalid upload id: '$raw'")
 
-  /** A fresh unguessable id: 122 random bits from `UUID.randomUUID` (`SecureRandom` on the JVM — ZIO's default
-    * `Random` is a predictable PRNG, and upload ids end up in blob keys that must not be enumerable).
+  /** A fresh unguessable id: 122 random bits from `UUID.randomUUID` (`SecureRandom` on the JVM; upload ids end up in
+    * blob keys that must not be enumerable).
     */
-  def random: UIO[UploadId] =
-    ZIO.succeed("upl_" + java.util.UUID.randomUUID().toString.replace("-", ""))
+  def random: UploadId =
+    "upl_" + java.util.UUID.randomUUID().toString.replace("-", "")
 
   /** Tests and fixtures only. */
   def unsafe(raw: String): UploadId = raw
@@ -360,7 +359,7 @@ final case class ArtworkStoragePolicy(
     /** SVG is checked as a whole document, so it is buffered while verified — up to this size. */
     maxSvgBytes: ByteSize,
     /** How long a staged upload may wait for its bytes and its claim before it is purged. */
-    uploadTtl: Duration,
+    uploadTtl: FiniteDuration,
     /** How many open (unexpired) staged uploads one owner may have at a time. */
     maxOpenUploads: Int,
     /** Size of the parts uploads are sent through the API in ([[UploadParts]]); bounds every HTTP request body.
@@ -459,7 +458,7 @@ trait ArtworkService:
   /** Stages an upload of `cmd.size` bytes (checked against the uploader's limit for its purpose); refused with
     * `TooManyOpenUploads` while the owner has the policy's maximum of open uploads.
     */
-  def beginUpload(cmd: BeginUploadCmd): IO[ArtworkError, UploadTicket]
+  def beginUpload(cmd: BeginUploadCmd): Either[ArtworkError, UploadTicket]
 
   /** Receives `part` of a [[UploadTarget.ThroughApi]] upload owned by `owner` ([[UploadParts]] of the policy's part
     * size). Parts arrive in order — the next one, or again the previous one (a retry) — and must have exactly their
@@ -475,50 +474,50 @@ trait ArtworkService:
       owner: UploadOwner,
       part: PartNumber,
       body: ByteStream
-  ): IO[ArtworkError, UploadProgress]
+  ): Either[ArtworkError, UploadProgress]
 
   /** Deletes expired staged uploads and every key that may hold their bytes (best effort), whatever their state.
     * Returns how many were purged. (Defence in depth for object stores: a lifecycle rule deleting `staging/`
     * objects older than the upload TTL catches whatever a failed delete leaves behind.)
     */
-  def purgeExpiredUploads: UIO[Int]
+  def purgeExpiredUploads: Int
 
   /** Claims `cmd.file`'s staged uploads and records the submission. A refused upload leaves no files behind. */
-  def upload(cmd: UploadArtworkCmd): IO[ArtworkError, ArtworkSubmissionView]
+  def upload(cmd: UploadArtworkCmd): Either[ArtworkError, ArtworkSubmissionView]
 
   /** Like [[upload]] for a new revision; a revision over the uploader's cap is refused before anything is claimed. */
-  def uploadRevision(cmd: UploadRevisionCmd): IO[ArtworkError, ArtworkSubmissionView]
+  def uploadRevision(cmd: UploadRevisionCmd): Either[ArtworkError, ArtworkSubmissionView]
   def runPreflight(
       artworkId: ArtworkId,
       requirement: PreflightRequirement
-  ): IO[ArtworkError, ArtworkSubmissionView]
+  ): Either[ArtworkError, ArtworkSubmissionView]
   def approve(
       artworkId: ArtworkId,
       operatorId: EmployeeId,
       overrideWarningsOrFailures: Boolean = false
-  ): IO[ArtworkError, ArtworkSubmissionView]
-  def requestChanges(artworkId: ArtworkId, notes: NonEmptyString): IO[ArtworkError, ArtworkSubmissionView]
+  ): Either[ArtworkError, ArtworkSubmissionView]
+  def requestChanges(artworkId: ArtworkId, notes: NonEmptyString): Either[ArtworkError, ArtworkSubmissionView]
   def reject(
       artworkId: ArtworkId,
       operatorId: EmployeeId,
       reason: NonEmptyString
-  ): IO[ArtworkError, ArtworkSubmissionView]
+  ): Either[ArtworkError, ArtworkSubmissionView]
 
   /** Claims a draft for a new owner (checkout). Fails with `NotADraft` when the artwork is no longer a draft. */
-  def reassignOwner(artworkId: ArtworkId, newOwner: ArtworkOwner): IO[ArtworkError, ArtworkSubmissionView]
+  def reassignOwner(artworkId: ArtworkId, newOwner: ArtworkOwner): Either[ArtworkError, ArtworkSubmissionView]
 
   /** Copies a draft's latest revision (stored files included) into a new draft `newId` of the same owner and
     * component, keeping its preflight result. Fails with `NotADraft` once the source belongs to an order.
     */
-  def copyDraft(sourceId: ArtworkId, newId: ArtworkId): IO[ArtworkError, ArtworkSubmissionView]
+  def copyDraft(sourceId: ArtworkId, newId: ArtworkId): Either[ArtworkError, ArtworkSubmissionView]
 
   /** Deletes a draft together with its stored files. */
-  def deleteDraft(artworkId: ArtworkId): IO[ArtworkError, Unit]
+  def deleteDraft(artworkId: ArtworkId): Either[ArtworkError, Unit]
 
   /** Moves every draft and every unclaimed staged upload of `from` to `to` (a guest signing in). Returns how many
     * drafts moved.
     */
-  def transferDrafts(from: Shopper, to: Shopper): UIO[Int]
+  def transferDrafts(from: Shopper, to: Shopper): Int
 
   /** Claims a staged [[UploadPurpose.DesignAsset]] upload owned by `owner`, moving (or deduplicating) its verified
     * bytes into `destinationKey(sha256)`. Returns the original file name and verified [[StoredFile]].
@@ -527,13 +526,13 @@ trait ArtworkService:
       uploadId: UploadId,
       owner: UploadOwner,
       destinationKey: Sha256Digest => Either[BlobError.InvalidKey, BlobKey]
-  ): IO[ArtworkError, (NonEmptyString, StoredFile)]
+  ): Either[ArtworkError, (NonEmptyString, StoredFile)]
 
   /** Attaches a frozen Design Studio snapshot id to an artwork submission (called at checkout). */
   def attachDesignSnapshot(
       artworkId: ArtworkId,
       snapshotId: DesignSnapshotId
-  ): IO[ArtworkError, ArtworkSubmissionView]
+  ): Either[ArtworkError, ArtworkSubmissionView]
 
-  def getById(artworkId: ArtworkId): IO[ArtworkError.NotFound, ArtworkSubmissionView]
-  def listByOwner(owner: ArtworkOwner): UIO[List[ArtworkSubmissionView]]
+  def getById(artworkId: ArtworkId): Either[ArtworkError.NotFound, ArtworkSubmissionView]
+  def listByOwner(owner: ArtworkOwner): List[ArtworkSubmissionView]

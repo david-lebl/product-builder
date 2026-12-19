@@ -1,7 +1,5 @@
 package mpbuilder.json
 
-import zio.NonEmptyChunk
-
 import com.github.plokhotnyuk.jsoniter_scala.core.*
 import mpbuilder.catalog.*
 import mpbuilder.json.JsonSupport.{*, given}
@@ -42,7 +40,7 @@ object CatalogCodecs:
   given JsonValueCodec[FinishType] = derived
   given JsonKeyCodec[FinishType]   = enumKey("FinishType", FinishType.values)
 
-  // Element types of `NonEmptyChunk` fields need their own givens (zio-schema derives the chunk from them).
+  // Element types of `NonEmptyChunk` fields need their own givens (`nonEmptyChunkCodec` resolves them by name).
   given JsonValueCodec[MediaFormat]         = derived
   given JsonValueCodec[ComponentPreset]     = derived
   given JsonValueCodec[ComponentWeight]     = derived

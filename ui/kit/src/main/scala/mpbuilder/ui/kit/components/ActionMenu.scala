@@ -1,7 +1,6 @@
 package mpbuilder.ui.kit.components
 
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -17,17 +16,17 @@ object ActionMenu:
 
   final case class Item(
       label: Node,
-      onClick: () => UIO[Unit],
+      onClick: () => Unit,
       tone: ItemTone = ItemTone.Default,
       dividerBefore: Boolean = false
   )
 
   /** Stateful handle tracking which menu key (if any) is currently open. */
   final class Handle(val openKey: VarRef[Option[String]]):
-    def toggle(key: String): UIO[Unit] =
-      openKey.updateAndGet(cur => if cur.contains(key) then None else Some(key)).unit
+    def toggle(key: String): Unit =
+      openKey.update(cur => if cur.contains(key) then None else Some(key))
 
-    def close: UIO[Unit] =
+    def close: Unit =
       openKey.set(None)
 
     def render(
@@ -71,7 +70,7 @@ object ActionMenu:
                       display.contents,
                       if item.dividerBefore then div(cls := "mp-action-menu-divider")
                       else emptyNode,
-                      button(cls := toneCls, onClick.run(close *> item.onClick()), item.label)
+                      button(cls := toneCls, onClick.run { close; item.onClick() }, item.label)
                     )
                   }
                 )
@@ -83,4 +82,4 @@ object ActionMenu:
   object Handle:
     def apply(): Handle = new Handle(VarRef(None))
 
-    def make: UIO[Handle] = ZIO.succeed(apply())
+    def make: Handle = apply()

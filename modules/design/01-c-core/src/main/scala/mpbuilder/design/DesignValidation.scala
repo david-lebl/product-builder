@@ -1,7 +1,6 @@
 package mpbuilder.design
 
-import zio.prelude.Validation
-import zio.NonEmptyChunk
+import mpbuilder.shared.{NonEmptyChunk, Validation}
 
 /** Structural invariants of a [[DesignDocument]], enforced when a design is persisted (locally or on the server). */
 object DesignValidation:
@@ -110,4 +109,4 @@ object DesignValidation:
 
     errors.result() match
       case Nil          => Validation.succeed(doc)
-      case head :: tail => Validation.failNonEmptyChunk(NonEmptyChunk(head, tail*))
+      case head :: tail => Validation.Failure(NonEmptyChunk(head, tail*))

@@ -2,7 +2,6 @@ package mpbuilder.manufacturing
 package core
 
 import mpbuilder.shared.*
-import zio.*
 import java.time.Instant
 
 /** Pure DAG workflow generator.
@@ -303,15 +302,15 @@ private[manufacturing] final case class ProductionJob(
     ProductionJobView(id, orderId, speed, priority, workflows, fulfilment, deadline, createdAt)
 
 private[manufacturing] trait ProductionJobRepository:
-  def findById(id: JobId): UIO[Option[ProductionJob]]
-  def listActive: UIO[List[ProductionJob]]
-  def save(job: ProductionJob): UIO[Unit]
+  def findById(id: JobId): Option[ProductionJob]
+  def listActive: List[ProductionJob]
+  def save(job: ProductionJob): Unit
 
 private[manufacturing] trait ShopResourceRepository:
-  def findEmployee(id: EmployeeId): UIO[Option[Employee]]
-  def findMachine(id: MachineId): UIO[Option[Machine]]
-  def listMachines: UIO[List[Machine]]
-  def findSpeedPolicy(categoryId: CategoryId, speed: ManufacturingSpeed): UIO[Option[SpeedAvailabilityPolicy]]
+  def findEmployee(id: EmployeeId): Option[Employee]
+  def findMachine(id: MachineId): Option[Machine]
+  def listMachines: List[Machine]
+  def findSpeedPolicy(categoryId: CategoryId, speed: ManufacturingSpeed): Option[SpeedAvailabilityPolicy]
 
 private[manufacturing] final class ManufacturingServiceLive(
     jobRepo: ProductionJobRepository,
@@ -323,26 +322,25 @@ private[manufacturing] final class ManufacturingServiceLive(
       jobId: JobId,
       specs: NonEmptyChunk[ProductionSpec],
       deadline: Option[Instant]
-  ): IO[ManufacturingError, ProductionJobView] =
-    for
-      now <- Effects.now
-      wfs = specs.zipWithIndex.map { case (spec, idx) =>
-        WorkflowGenerator.generate(spec, WorkflowId.unsafe(s"${jobId.value}-wf-$idx"), deadline, now)
-      }
-      head = specs.head
-      job  = ProductionJob(
-        id = jobId,
-        orderId = head.orderId,
-        speed = head.speed,
-        priority = Priority.fromSpeed(head.speed),
-        workflows = wfs,
-        fulfilment = FulfilmentChecklist(Set.empty, specs.size),
-        deadline = deadline,
-        createdAt = now
-      )
-      _ <- jobRepo.save(job)
-      _ <- eventBus.publish(ProductionJobCreated(job.id, job.orderId, wfs.size, now))
-    yield job.toView
+  ): Either[ManufacturingError, ProductionJobView] =
+    val now = Effects.now
+    val wfs = specs.zipWithIndex.map { case (spec, idx) =>
+      WorkflowGenerator.generate(spec, WorkflowId.unsafe(s"${jobId.value}-wf-$idx"), deadline, now)
+    }
+    val head = specs.head
+    val job  = ProductionJob(
+      id = jobId,
+      orderId = head.orderId,
+      speed = head.speed,
+      priority = Priority.fromSpeed(head.speed),
+      workflows = wfs,
+      fulfilment = FulfilmentChecklist(Set.empty, specs.size),
+      deadline = deadline,
+      createdAt = now
+    )
+    jobRepo.save(job)
+    eventBus.publish(ProductionJobCreated(job.id, job.orderId, wfs.size, now))
+    Right(job.toView)
 
   override def claimStep(
       jobId: JobId,
@@ -350,77 +348,83 @@ private[manufacturing] final class ManufacturingServiceLive(
       stepId: StepId,
       employeeId: EmployeeId,
       machineId: Option[MachineId]
-  ): IO[ManufacturingError, ProductionJobView] =
-    for
-      now     <- Effects.now
-      job     <- jobRepo.findById(jobId).someOrFail(ManufacturingError.JobNotFound(jobId))
-      wf      <- (job.workflows.find(_.id == workflowId)).orFail(ManufacturingError.WorkflowNotFound(workflowId))
-      emp     <- resourceRepo.findEmployee(employeeId).someOrFail(ManufacturingError.EmployeeInactive(employeeId))
-      machOpt <- Effects.traverse(machineId)(mid =>
-        resourceRepo.findMachine(mid).someOrFail(ManufacturingError.MachineUnavailable(mid, MachineStatus.Offline))
-      )
-      updWf <- (WorkflowEngine.claimStep(wf, stepId, emp, machOpt, now)).orAbort
-      updJob = job.copy(workflows = job.workflows.map(w => if w.id == workflowId then updWf else w))
-      _ <- jobRepo.save(updJob)
-    yield updJob.toView
+  ): Either[ManufacturingError, ProductionJobView] =
+    either {
+      val now     = Effects.now
+      val job     = jobRepo.findById(jobId).orFail(ManufacturingError.JobNotFound(jobId))
+      val wf      = job.workflows.find(_.id == workflowId).orFail(ManufacturingError.WorkflowNotFound(workflowId))
+      val emp     = resourceRepo.findEmployee(employeeId).orFail(ManufacturingError.EmployeeInactive(employeeId))
+      val machOpt = Effects
+        .traverseOption(machineId)(mid =>
+          resourceRepo.findMachine(mid).toRight(ManufacturingError.MachineUnavailable(mid, MachineStatus.Offline))
+        )
+        .ok
+      val updWf  = WorkflowEngine.claimStep(wf, stepId, emp, machOpt, now).ok
+      val updJob = job.copy(workflows = job.workflows.map(w => if w.id == workflowId then updWf else w))
+      jobRepo.save(updJob)
+      updJob.toView
+    }
 
   override def completeStep(
       jobId: JobId,
       workflowId: WorkflowId,
       stepId: StepId,
       notes: String
-  ): IO[ManufacturingError, ProductionJobView] =
-    for
-      now   <- Effects.now
-      job   <- jobRepo.findById(jobId).someOrFail(ManufacturingError.JobNotFound(jobId))
-      wf    <- (job.workflows.find(_.id == workflowId)).orFail(ManufacturingError.WorkflowNotFound(workflowId))
-      step  <- (wf.steps.find(_.id == stepId)).orFail(ManufacturingError.StepNotFound(stepId))
-      updWf <- (WorkflowEngine.completeStep(wf, stepId, notes, now)).orAbort
-      updJob = job.copy(workflows = job.workflows.map(w => if w.id == workflowId then updWf else w))
-      _ <- jobRepo.save(updJob)
-      _ <- eventBus.publish(WorkflowStepCompleted(job.id, workflowId, stepId, step.stationType, now))
-      _ <- eventBus.publish(ProductionJobCompleted(job.id, job.orderId, now)).when(updJob.isAllWorkflowsCompleted)
-    yield updJob.toView
+  ): Either[ManufacturingError, ProductionJobView] =
+    either {
+      val now    = Effects.now
+      val job    = jobRepo.findById(jobId).orFail(ManufacturingError.JobNotFound(jobId))
+      val wf     = job.workflows.find(_.id == workflowId).orFail(ManufacturingError.WorkflowNotFound(workflowId))
+      val step   = wf.steps.find(_.id == stepId).orFail(ManufacturingError.StepNotFound(stepId))
+      val updWf  = WorkflowEngine.completeStep(wf, stepId, notes, now).ok
+      val updJob = job.copy(workflows = job.workflows.map(w => if w.id == workflowId then updWf else w))
+      jobRepo.save(updJob)
+      eventBus.publish(WorkflowStepCompleted(job.id, workflowId, stepId, step.stationType, now))
+      Effects.when(updJob.isAllWorkflowsCompleted)(
+        eventBus.publish(ProductionJobCompleted(job.id, job.orderId, now))
+      )
+      updJob.toView
+    }
 
   override def failStepAndScheduleRework(
       jobId: JobId,
       workflowId: WorkflowId,
       stepId: StepId,
       reason: NonEmptyString
-  ): IO[ManufacturingError, ProductionJobView] =
-    for
-      job   <- jobRepo.findById(jobId).someOrFail(ManufacturingError.JobNotFound(jobId))
-      wf    <- (job.workflows.find(_.id == workflowId)).orFail(ManufacturingError.WorkflowNotFound(workflowId))
-      updWf <- (WorkflowEngine.failAndScheduleRework(wf, stepId, reason)).orAbort
-      updJob = job.copy(workflows = job.workflows.map(w => if w.id == workflowId then updWf else w))
-      _ <- jobRepo.save(updJob)
-    yield updJob.toView
+  ): Either[ManufacturingError, ProductionJobView] =
+    either {
+      val job    = jobRepo.findById(jobId).orFail(ManufacturingError.JobNotFound(jobId))
+      val wf     = job.workflows.find(_.id == workflowId).orFail(ManufacturingError.WorkflowNotFound(workflowId))
+      val updWf  = WorkflowEngine.failAndScheduleRework(wf, stepId, reason).ok
+      val updJob = job.copy(workflows = job.workflows.map(w => if w.id == workflowId then updWf else w))
+      jobRepo.save(updJob)
+      updJob.toView
+    }
 
-  override def currentCapacity: UIO[CapacitySnapshot] =
-    for
-      now      <- Effects.now
-      jobs     <- jobRepo.listActive
-      machines <- resourceRepo.listMachines
-      allSteps  = jobs.flatMap(_.workflows.toList).flatMap(_.steps.toList)
-      byStation = StationType.values.map { st =>
-        val active = allSteps.count(s => s.stationType == st && s.status == StepStatus.InProgress)
-        val queued = allSteps.count(s => s.stationType == st && s.status == StepStatus.Ready)
-        val online = machines.count(m => m.stationType == st && m.status == MachineStatus.Online)
-        val ratio  =
-          if online == 0 then BigDecimal(0)
-          else
-            (BigDecimal(active + queued) / BigDecimal(online * 4))
-              .min(BigDecimal(1))
-              .setScale(2, BigDecimal.RoundingMode.HALF_UP)
-        st -> StationUtilisation(st, active, queued, online, ratio)
-      }.toMap
-      onlineStations = byStation.values.filter(_.onlineMachines > 0).toList
-      globalRatio    =
-        if onlineStations.isEmpty then BigDecimal(0)
+  override def currentCapacity: CapacitySnapshot =
+    val now       = Effects.now
+    val jobs      = jobRepo.listActive
+    val machines  = resourceRepo.listMachines
+    val allSteps  = jobs.flatMap(_.workflows.toList).flatMap(_.steps.toList)
+    val byStation = StationType.values.map { st =>
+      val active = allSteps.count(s => s.stationType == st && s.status == StepStatus.InProgress)
+      val queued = allSteps.count(s => s.stationType == st && s.status == StepStatus.Ready)
+      val online = machines.count(m => m.stationType == st && m.status == MachineStatus.Online)
+      val ratio  =
+        if online == 0 then BigDecimal(0)
         else
-          (onlineStations.map(_.utilisationRatio).sum / BigDecimal(onlineStations.size))
+          (BigDecimal(active + queued) / BigDecimal(online * 4))
+            .min(BigDecimal(1))
             .setScale(2, BigDecimal.RoundingMode.HALF_UP)
-    yield CapacitySnapshot(globalRatio, byStation, now)
+      st -> StationUtilisation(st, active, queued, online, ratio)
+    }.toMap
+    val onlineStations = byStation.values.filter(_.onlineMachines > 0).toList
+    val globalRatio    =
+      if onlineStations.isEmpty then BigDecimal(0)
+      else
+        (onlineStations.map(_.utilisationRatio).sum / BigDecimal(onlineStations.size))
+          .setScale(2, BigDecimal.RoundingMode.HALF_UP)
+    CapacitySnapshot(globalRatio, byStation, now)
 
   override def checkSpeedAvailability(
       categoryId: CategoryId,
@@ -429,20 +433,20 @@ private[manufacturing] final class ManufacturingServiceLive(
       componentCount: Int,
       materialIds: Set[MaterialId],
       finishingOps: Set[FinishingOperation]
-  ): IO[ManufacturingError.SpeedTierUnavailable, Unit] =
-    resourceRepo.findSpeedPolicy(categoryId, speed).flatMap {
-      case None                  => ZIO.unit
+  ): Either[ManufacturingError.SpeedTierUnavailable, Unit] =
+    resourceRepo.findSpeedPolicy(categoryId, speed) match
+      case None                  => Right(())
       case Some(p) if !p.enabled =>
-        ZIO.fail(
+        Left(
           ManufacturingError.SpeedTierUnavailable(categoryId, speed, s"$speed tier is disabled for this category")
         )
       case Some(p) if p.maxQuantity.exists(quantity.value > _) =>
-        ZIO.fail(
+        Left(
           ManufacturingError
             .SpeedTierUnavailable(categoryId, speed, s"Quantity ${quantity.value} exceeds max ${p.maxQuantity.get}")
         )
       case Some(p) if p.maxComponents.exists(componentCount > _) =>
-        ZIO.fail(
+        Left(
           ManufacturingError.SpeedTierUnavailable(
             categoryId,
             speed,
@@ -450,16 +454,16 @@ private[manufacturing] final class ManufacturingServiceLive(
           )
         )
       case Some(p) if (p.blockedMaterialIds intersect materialIds).nonEmpty =>
-        ZIO.fail(
+        Left(
           ManufacturingError
             .SpeedTierUnavailable(categoryId, speed, "Selected material is not eligible for this speed tier")
         )
       case Some(p) if (p.blockedFinishOps intersect finishingOps).nonEmpty =>
-        ZIO.fail(
-          ManufacturingError.SpeedTierUnavailable(categoryId, speed, "Selected finishing operation cannot be rushed")
+        Left(
+          ManufacturingError
+            .SpeedTierUnavailable(categoryId, speed, "Selected finishing operation cannot be rushed")
         )
-      case Some(_) => ZIO.unit
-    }
+      case Some(_) => Right(())
 
 private[manufacturing] object ManufacturingServiceLive:
   def make(jobs: ProductionJobRepository, resources: ShopResourceRepository, eventBus: EventBus): ManufacturingService =

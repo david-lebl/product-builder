@@ -1,11 +1,13 @@
 package mpbuilder.customers.ares
 
-import zio.*
-import mpbuilder.testkit.ZSpec
+import mpbuilder.testkit.OxSpec
 import mpbuilder.customers.*
 import mpbuilder.shared.*
 
-object AresCompanyRegistrySpec extends ZSpec:
+import java.util.concurrent.atomic.AtomicReference
+import scala.concurrent.duration.FiniteDuration
+
+class AresCompanyRegistrySpec extends OxSpec:
 
   // Trimmed real ARES answer (GET /ekonomicke-subjekty/27074358), unknown fields kept on purpose.
   private val assecoJson =
@@ -22,17 +24,17 @@ object AresCompanyRegistrySpec extends ZSpec:
       |"sidlo":{"kodStatu":"CZ","nazevObce":"Dolní Lhota","nazevCastiObce":"Horní Lhota","cisloDomovni":12,"psc":7901}}""".stripMargin
 
   private def fakeHttp(answers: Map[String, AresHttp.Response]): AresHttp = new AresHttp:
-    def get(url: String): UIO[AresHttp.Response] =
-      ZIO.succeed(
+    def get(url: String, timeout: FiniteDuration): Either[CompanyLookupError, AresHttp.Response] =
+      Right(
         answers.collectFirst { case (suffix, r) if url.endsWith(suffix) => r }.getOrElse(AresHttp.Response(404, "{}"))
       )
 
   private val failingHttp: AresHttp = new AresHttp:
-    def get(url: String): UIO[AresHttp.Response] =
-      ZIO.die(new RuntimeException("connection refused"))
+    def get(url: String, timeout: FiniteDuration): Either[CompanyLookupError, AresHttp.Response] =
+      throw new RuntimeException("connection refused")
 
-  private def lookup(registry: CompanyRegistry, input: String): UIO[Either[CompanyLookupError, RegisteredCompany]] =
-    (CompanyRegistry.lookupQuery(registry, input)).either
+  private def lookup(registry: CompanyRegistry, input: String): Either[CompanyLookupError, RegisteredCompany] =
+    CompanyRegistry.lookupQuery(registry, input)
 
   "AresMapping" - {
     "maps a Prague company with house / orientation numbers and VAT id" in {
@@ -70,55 +72,48 @@ object AresCompanyRegistrySpec extends ZSpec:
     val registry = AresCompanyRegistry(http)
 
     "finds a company by IČO and by legal-entity DIČ" in {
-      for
-        byIco <- lookup(registry, " 270 74 358 ")
-        byDic <- lookup(registry, "cz27074358")
-      yield
-        assert(byIco.map(_.legalName.value) == Right("Asseco Central Europe, a.s."))
-        assert(byDic == byIco)
+      val byIco = lookup(registry, " 270 74 358 ")
+      val byDic = lookup(registry, "cz27074358")
+      assert(byIco.map(_.legalName.value) == Right("Asseco Central Europe, a.s."))
+      assert(byDic == byIco)
     }
 
     "reports not-found, invalid input, natural-person DIČs and outages" in {
-      for
-        missing  <- lookup(registry, "87654326")
-        badSum   <- lookup(registry, "27074359")
-        tooShort <- lookup(registry, "1234")
-        person   <- lookup(registry, "CZ8001011234")
-        outage   <- lookup(registry, "12345601")
-        down     <- lookup(AresCompanyRegistry(failingHttp), "27074358")
-      yield
-        assert(missing == Left(CompanyLookupError.NotFound("87654326")))
-        assert(badSum.left.toOption.exists(_.isInstanceOf[CompanyLookupError.InvalidIdentifier]))
-        assert(tooShort.left.toOption.exists(_.isInstanceOf[CompanyLookupError.InvalidIdentifier]))
-        assert(person == Left(CompanyLookupError.NotResolvable("CZ8001011234")))
-        assert(outage.left.toOption.exists(_.isInstanceOf[CompanyLookupError.RegistryUnavailable]))
-        assert(down.left.toOption.exists(_.isInstanceOf[CompanyLookupError.RegistryUnavailable]))
+      val missing  = lookup(registry, "87654326")
+      val badSum   = lookup(registry, "27074359")
+      val tooShort = lookup(registry, "1234")
+      val person   = lookup(registry, "CZ8001011234")
+      val outage   = lookup(registry, "12345601")
+      val down     = lookup(AresCompanyRegistry(failingHttp), "27074358")
+      assert(missing == Left(CompanyLookupError.NotFound("87654326")))
+      assert(badSum.left.toOption.exists(_.isInstanceOf[CompanyLookupError.InvalidIdentifier]))
+      assert(tooShort.left.toOption.exists(_.isInstanceOf[CompanyLookupError.InvalidIdentifier]))
+      assert(person == Left(CompanyLookupError.NotResolvable("CZ8001011234")))
+      assert(outage.left.toOption.exists(_.isInstanceOf[CompanyLookupError.RegistryUnavailable]))
+      assert(down.left.toOption.exists(_.isInstanceOf[CompanyLookupError.RegistryUnavailable]))
     }
   }
 
   "CompanyRegistry combinators" - {
     "cached answers repeat lookups without calling the registry again (outages are not cached)" in {
-      for
-        calls <- Ref.make(0)
-        counting = new CompanyRegistry:
-          def lookup(ico: Ico): IO[CompanyLookupError, RegisteredCompany] =
-            calls.updateAndGet(_ + 1).flatMap(_ => ZIO.fail(CompanyLookupError.NotFound(ico.value)))
-        cached <- CompanyRegistry.cached(counting)
-        _      <- lookup(cached, "87654326")
-        _      <- lookup(cached, "87654326")
-        n      <- calls.get
-      yield assert(n == 1)
+      val calls    = new AtomicReference(0)
+      val counting = new CompanyRegistry:
+        def lookup(ico: Ico): Either[CompanyLookupError, RegisteredCompany] =
+          calls.update(_ + 1)
+          Left(CompanyLookupError.NotFound(ico.value))
+      val cached = CompanyRegistry.cached(counting)
+      val _      = lookup(cached, "87654326")
+      val _      = lookup(cached, "87654326")
+      assert(calls.get() == 1)
     }
 
     "orElse asks the secondary registry only for companies the primary does not know" in {
       val sample   = CompanyRegistry.inMemory(List(AresMapping.decode(villageJson).toOption.get))
       val registry = CompanyRegistry.orElse(sample, AresCompanyRegistry(failingHttp))
-      for
-        found  <- lookup(registry, "11009900")
-        outage <- lookup(registry, "87654326")
-      yield
-        assert(found.isRight)
-        assert(outage.left.toOption.exists(_.isInstanceOf[CompanyLookupError.RegistryUnavailable]))
+      val found    = lookup(registry, "11009900")
+      val outage   = lookup(registry, "87654326")
+      assert(found.isRight)
+      assert(outage.left.toOption.exists(_.isInstanceOf[CompanyLookupError.RegistryUnavailable]))
     }
   }
 

@@ -1,7 +1,6 @@
 package mpbuilder.ui.storefront
 
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.ordering.*

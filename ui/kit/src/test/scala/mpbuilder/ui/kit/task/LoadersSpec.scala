@@ -1,91 +1,106 @@
 package mpbuilder.ui.kit.task
 
-import mpbuilder.testkit.ZSpec
-import mpbuilder.ui.kit.reactive.VarRef
-import zio.*
+import mpbuilder.testkit.OxSpec
+import mpbuilder.ui.kit.reactive.{UiRuntime, UiScope, VarRef}
 
-object LoadersSpec extends ZSpec:
+import scala.concurrent.ExecutionContext.Implicits.global
+import scala.concurrent.Promise
+
+class LoadersSpec extends OxSpec:
+
+  private def newScope(): UiScope = autoClose(new UiScope)
 
   "Loaders" - {
     "latest loads the current key and settled waits for the load" in {
+      given UiScope = newScope()
+      val loaders   = Loaders.make()
+      val key       = VarRef(1)
+      var out       = List.empty[Int]
+      loaders.latest(key)(k => UiRuntime.delay(20).map(_ => out = k :: out))
       for
-        loaders <- Loaders.make
-        key = VarRef(1)
-        out    <- Ref.make(List.empty[Int])
-        _      <- loaders.latest(key)(k => ZIO.sleep(20.millis) *> out.update(k :: _))
-        _      <- loaders.settled
-        first  <- out.get
-        _      <- key.set(2)
-        _      <- loaders.settled
-        second <- out.get
+        _ <- loaders.settled
+        first = out
+        _ = key.set(2)
+        _ <- loaders.settled
+        second = out
       yield
         assert(first == List(1))
         assert(second == List(2, 1))
     }
 
-    "a key change interrupts the load still in flight, so its result is never published" in {
+    "a key change closes the superseded load's scope, so its result is never published" in {
+      given UiScope = newScope()
+      val loaders   = Loaders.make()
+      val key       = VarRef("stale")
+      val gate      = Promise[Unit]()
+      val started   = Promise[Unit]()
+      var out       = List.empty[String]
+      loaders.latest(key) { k =>
+        val s = summon[UiScope]
+        if k == "stale" then
+          val _ = started.trySuccess(())
+          gate.future.map { _ =>
+            if !s.isClosed then out = k :: out
+          }
+        else out = k :: out
+      }
       for
-        loaders <- Loaders.make
-        key = VarRef("stale")
-        gate    <- Promise.make[Nothing, Unit]
-        started <- Promise.make[Nothing, Unit]
-        out     <- Ref.make(List.empty[String])
-        _       <- loaders.latest(key) { k =>
-          if k == "stale" then started.succeed(()) *> gate.await *> out.update(k :: _)
-          else out.update(k :: _)
-        }
-        _      <- started.await
-        _      <- key.set("fresh")
-        _      <- loaders.settled
-        _      <- gate.succeed(()) // the superseded load would publish now, had it not been interrupted
-        _      <- ZIO.sleep(20.millis)
-        result <- out.get
-      yield assert(result == List("fresh"))
+        _ <- started.future
+        _ = key.set("fresh")
+        _ <- loaders.settled
+        _ = { val _ = gate.trySuccess(()) }
+        _ <- UiRuntime.delay(20)
+      yield assert(out == List("fresh"))
     }
 
-    "loads die with the Scope that started them" in {
-      for
-        loaders <- Loaders.make
-        key = VarRef(1)
-        started <- Promise.make[Nothing, Unit]
-        out     <- Ref.make(0)
-        _       <- ZIO.scoped {
-          loaders.latest(key)(_ => started.succeed(()) *> ZIO.sleep(50.millis) *> out.set(1)) *> started.await
+    "loads stop observing and their scope closes when the parent scope closes" in {
+      val loaders = Loaders.make()
+      val key     = VarRef(1)
+      val started = Promise[Unit]()
+      var out     = 0
+      val child   = new UiScope
+      loaders.latest(key) { _ =>
+        val s = summon[UiScope]
+        val _ = started.trySuccess(())
+        UiRuntime.delay(50).map { _ =>
+          if !s.isClosed then out = 1
         }
-        _      <- ZIO.sleep(100.millis)
-        result <- out.get
-        _      <- loaders.settled // nothing is left registered
+      }(using child)
+      for
+        _ <- started.future
+        _ = child.close()
+        _ <- UiRuntime.delay(100)
+        result = out
+        _ <- loaders.settled
       yield assert(result == 0)
     }
 
-    "work observed inside a value's Scope stops when that value is superseded" in {
+    "work observed inside a value's scope stops when that value is superseded" in {
+      given UiScope = newScope()
+      val loaders   = Loaders.make()
+      val outer     = VarRef("a")
+      val inner     = VarRef(0)
+      var seen      = List.empty[String]
+      loaders.observe(outer)(o => loaders.latest(inner)(i => seen = s"$o$i" :: seen))
       for
-        loaders <- Loaders.make
-        outer = VarRef("a")
-        inner = VarRef(0)
-        seen   <- Ref.make(List.empty[String])
-        _      <- loaders.observe(outer)(o => loaders.latest(inner)(i => seen.update(s"$o$i" :: _)))
-        _      <- loaders.settled
-        _      <- outer.set("b")
-        _      <- loaders.settled
-        _      <- inner.set(1)
-        _      <- loaders.settled
-        result <- seen.get
-      yield
-        // "a" stopped observing `inner` once "b" took over: only "b" reacts to the inner change
-        assert(result.reverse == List("a0", "b0", "b1"))
+        _ <- loaders.settled
+        _ = outer.set("b")
+        _ <- loaders.settled
+        _ = inner.set(1)
+        _ <- loaders.settled
+      yield assert(seen.reverse == List("a0", "b0", "b1"))
     }
 
     "a failing load is logged and the next value still loads" in {
+      given UiScope = newScope()
+      val loaders   = Loaders.make()
+      val key       = VarRef(0)
+      var out       = 0
+      loaders.latest(key)(k => if k == 0 then throw new RuntimeException("boom") else out = k)
       for
-        loaders <- Loaders.make
-        key = VarRef(0)
-        out    <- Ref.make(0)
-        _      <- loaders.latest(key)(k => if k == 0 then ZIO.die(new RuntimeException("boom")) else out.set(k))
-        _      <- loaders.settled
-        _      <- key.set(1)
-        _      <- loaders.settled
-        result <- out.get
-      yield assert(result == 1)
+        _ <- loaders.settled
+        _ = key.set(1)
+        _ <- loaders.settled
+      yield assert(out == 1)
     }
   }

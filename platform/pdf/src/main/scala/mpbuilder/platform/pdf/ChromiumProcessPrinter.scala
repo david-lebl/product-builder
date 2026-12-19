@@ -1,6 +1,5 @@
 package mpbuilder.platform.pdf
 
-import zio.*
 import java.nio.file.{Files, Path}
 
 /** Stage 1 HTML→PDF printer backed by a local headless Chrome / Chromium binary (`--headless --print-to-pdf`).
@@ -29,52 +28,45 @@ final class ChromiumProcessPrinter(config: PdfRendererConfig) extends HtmlToPdfR
       accept = out => ChromiumProcessPrinter.VersionLine.findFirstIn(out).isDefined
     )
 
-  override def isAvailable: UIO[Boolean] =
-    ZIO.succeedBlocking(resolvedBinary.isDefined)
+  override def isAvailable: Boolean =
+    resolvedBinary.isDefined
 
-  override def renderHtml(htmlFile: Path, outputPdf: Path): IO[PdfError, Unit] =
-    for
-      bin <- ZIO.succeedBlocking(resolvedBinary).flatMap {
-        case Some(p) => ZIO.succeed(p)
-        case None    =>
-          ZIO.fail(
-            PdfError(
-              "No working headless Chrome/Chromium binary found (set CHROME_BIN or install chromium/google-chrome; Ubuntu's snap-only `chromium-browser` stub does not count)",
-              PdfStage.HtmlRender,
-              permanent = true
-            )
+  override def renderHtml(htmlFile: Path, outputPdf: Path): Either[PdfError, Unit] =
+    resolvedBinary match
+      case None =>
+        Left(
+          PdfError(
+            "No working headless Chrome/Chromium binary found (set CHROME_BIN or install chromium/google-chrome; Ubuntu's snap-only `chromium-browser` stub does not count)",
+            PdfStage.HtmlRender,
+            permanent = true
           )
-      }
-      profileDir <- ZIO.succeedBlocking(Files.createTempDirectory("printcraft-chrome-profile-"))
-      result     <- {
-        val cmd = List(
-          bin.toAbsolutePath.toString,
-          "--headless=new",
-          "--disable-gpu",
-          "--disable-dev-shm-usage",
-          "--no-sandbox",
-          "--no-first-run",
-          "--no-default-browser-check",
-          "--disable-extensions",
-          "--disable-background-networking",
-          "--allow-file-access-from-files",
-          "--no-pdf-header-footer",
-          s"--user-data-dir=${profileDir.toAbsolutePath}",
-          s"--print-to-pdf=${outputPdf.toAbsolutePath}",
-          htmlFile.toAbsolutePath.toUri.toString
         )
-        ProcessRunner.run(cmd, PdfStage.HtmlRender, config.timeoutSeconds).either
-      }
-      _ <- ZIO.succeedBlocking(ProcessRunner.deleteRecursively(profileDir))
-      _ <- result match
-        case Right(_) =>
-          ZIO.succeedBlocking(Files.exists(outputPdf) && Files.size(outputPdf) > 0L).flatMap {
-            case true  => ZIO.unit
-            case false =>
-              ZIO.fail(PdfError("Chromium finished without producing a non-empty PDF", PdfStage.HtmlRender))
-          }
-        case Left(err) => ZIO.fail(err)
-    yield ()
+      case Some(bin) =>
+        val profileDir = Files.createTempDirectory("printcraft-chrome-profile-")
+        val result     =
+          try
+            val cmd = List(
+              bin.toAbsolutePath.toString,
+              "--headless=new",
+              "--disable-gpu",
+              "--disable-dev-shm-usage",
+              "--no-sandbox",
+              "--no-first-run",
+              "--no-default-browser-check",
+              "--disable-extensions",
+              "--disable-background-networking",
+              "--allow-file-access-from-files",
+              "--no-pdf-header-footer",
+              s"--user-data-dir=${profileDir.toAbsolutePath}",
+              s"--print-to-pdf=${outputPdf.toAbsolutePath}",
+              htmlFile.toAbsolutePath.toUri.toString
+            )
+            ProcessRunner.run(cmd, PdfStage.HtmlRender, config.timeoutSeconds)
+          finally ProcessRunner.deleteRecursively(profileDir)
+        result.flatMap { _ =>
+          if Files.exists(outputPdf) && Files.size(outputPdf) > 0L then Right(())
+          else Left(PdfError("Chromium finished without producing a non-empty PDF", PdfStage.HtmlRender))
+        }
 
 object ChromiumProcessPrinter:
   /** `Chromium 131.0.6778.85 …` / `Google Chrome 131.0.6778.85` — what a real build prints for `--version`. */

@@ -1,9 +1,9 @@
 package mpbuilder.httpclient
 
-import zio.*
+import scala.util.control.NonFatal
 
-/** JVM binary uploads on zio-http's client: the body goes out in one buffered request (no partial progress, so
-  * `onProgress` is called once with the whole size after the response arrived). Interruption cancels the request.
+/** JVM binary uploads on sttp client4's synchronous backend: the body goes out in one buffered request (no partial
+  * progress, so `onProgress` is called once with the whole size after the response arrived).
   */
 object PlatformBinaryUpload extends BinaryUpload:
 
@@ -11,11 +11,13 @@ object PlatformBinaryUpload extends BinaryUpload:
       method: String,
       url: String,
       headers: Seq[(String, String)],
-      body: Chunk[Byte],
-      onProgress: Long => UIO[Unit]
-  ): IO[BinaryUpload.NetworkFailure, HttpTransport.Response] =
-    PlatformHttpTransport
-      .exchange(method, url, headers, zio.http.Body.fromChunk(body))
-      .flatMap(r => r.body.asString.map(HttpTransport.Response(r.status.code, _)))
-      .mapError(e => BinaryUpload.NetworkFailure(String.valueOf(e.getMessage)))
-      .tap(_ => onProgress(body.size.toLong))
+      body: Array[Byte],
+      onProgress: Long => Unit
+  ): Either[BinaryUpload.NetworkFailure, HttpTransport.Response] =
+    try
+      val resp = PlatformHttpTransport.send(method, url, headers, Some(RequestBody.Bytes(body)))
+      onProgress(body.length.toLong)
+      Right(resp)
+    catch
+      case NonFatal(e) =>
+        Left(BinaryUpload.NetworkFailure(Option(e.getMessage).filter(_.nonEmpty).getOrElse(e.toString)))

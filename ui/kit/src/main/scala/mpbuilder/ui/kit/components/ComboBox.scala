@@ -1,7 +1,6 @@
 package mpbuilder.ui.kit.components
 
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
 import mpbuilder.ui.kit.reactive.*
 import org.scalajs.dom
 
@@ -44,16 +43,19 @@ object ComboBox:
       val query: VarRef[String],
       val active: VarRef[Int]
   ):
-    def openAt(index: Int): UIO[Unit] =
-      (query.set("") *> active.set(index.max(0))) *> open.set(true)
+    def openAt(index: Int): Unit =
+      query.set("")
+      active.set(index.max(0))
+      open.set(true)
 
-    def close: UIO[Unit] =
-      open.set(false) *> query.set("")
+    def close: Unit =
+      open.set(false)
+      query.set("")
 
   object Handle:
     def apply(): Handle = new Handle(VarRef(false), VarRef(""), VarRef(0))
 
-    def make: UIO[Handle] = ZIO.succeed(apply())
+    def make: Handle = apply()
 
   // ── Text folding & highlighting ────────────────────────────────────────────
 
@@ -125,7 +127,7 @@ object ComboBox:
       selected: Option[Item[K]],
       search: String => List[Item[K]],
       totalCount: Int,
-      onSelect: K => UIO[Unit],
+      onSelect: K => Unit,
       labels: Labels,
       highlightTerms: String => List[String] = q => q.trim.split("\\s+").toList.filter(_.nonEmpty),
       ariaLabel: String = "",
@@ -136,36 +138,31 @@ object ComboBox:
     def selectedIndexIn(items: List[Item[K]]): Int =
       selected.map(s => items.indexWhere(_.key == s.key)).filter(_ >= 0).getOrElse(0)
 
-    def choose(key: K): UIO[Unit] =
-      (handle.close *> onSelect(key)).unit
+    def choose(key: K): Unit =
+      handle.close
+      onSelect(key)
 
-    def move(delta: Int): UIO[Unit] =
-      for
-        q <- handle.query.get
-        n = search(q).size
-        cur <- handle.active.get
-        _   <- if n == 0 then ZIO.unit else handle.active.set(((cur + delta) % n + n) % n)
-      yield ()
+    def move(delta: Int): Unit =
+      val n = search(handle.query.get).size
+      if n != 0 then
+        val cur = handle.active.get
+        handle.active.set(((cur + delta) % n + n) % n)
 
-    def chooseActive: UIO[Unit] =
-      for
-        q   <- handle.query.get
-        cur <- handle.active.get
-        _   <- search(q).lift(cur) match
-          case Some(it) => choose(it.key)
-          case None     => ZIO.unit
-      yield ()
+    def chooseActive(): Unit =
+      val q   = handle.query.get
+      val cur = handle.active.get
+      search(q).lift(cur).foreach(it => choose(it.key))
 
-    def onKey(ev: dom.KeyboardEvent): UIO[Unit] =
+    def onKey(ev: dom.KeyboardEvent): Unit =
       ev.key match
         case "ArrowDown" => move(1)
         case "ArrowUp"   => move(-1)
         case "PageDown"  => move(5)
         case "PageUp"    => move(-5)
-        case "Enter"     => ev.preventDefault(); chooseActive
+        case "Enter"     => ev.preventDefault(); chooseActive()
         case "Escape"    => handle.close
         case "Tab"       => handle.close
-        case _           => ZIO.unit
+        case _           => ()
 
     def itemBody(item: Item[K], terms: List[String]): Node =
       div(
@@ -188,7 +185,7 @@ object ComboBox:
         onKeyDown.runWith({ ev =>
           ev.key match
             case "ArrowDown" | "Enter" => handle.openAt(selectedIndexIn(search("")))
-            case _                     => ZIO.unit
+            case _                     => ()
         }),
         onClick.run(handle.openAt(selectedIndexIn(search("")))),
         selected match
@@ -206,7 +203,7 @@ object ComboBox:
           span(child.text <-- labels.noResults),
           button(
             cls := "mp-btn mp-btn-secondary mp-btn-sm",
-            onClick.run(handle.query.set("") *> handle.active.set(0)),
+            onClick.run { handle.query.set(""); handle.active.set(0) },
             child.text <-- labels.clearSearch
           )
         )
@@ -276,7 +273,7 @@ object ComboBox:
                     value <-- handle.query.signal,
                     placeholder <-- labels.searchPlaceholder,
                     onMountCallback(ctx => ctx.thisNode.ref.focus()),
-                    onInput.mapToValue.runWith(q => handle.query.set(q) *> handle.active.set(0)),
+                    onInput.mapToValue.runWith { q => handle.query.set(q); handle.active.set(0) },
                     onKeyDown.runWith(onKey)
                   ),
                   button(

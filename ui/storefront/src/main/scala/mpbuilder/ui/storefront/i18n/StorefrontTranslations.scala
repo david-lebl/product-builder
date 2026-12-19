@@ -1,6 +1,5 @@
 package mpbuilder.ui.storefront.i18n
 
-import zio.*
 import mpbuilder.ui.kit.i18n.Locale
 import mpbuilder.shared.Language
 import mpbuilder.ui.configurator.i18n.ConfiguratorTranslations
@@ -11,7 +10,7 @@ import mpbuilder.ui.shared.i18n.Languages
 object StorefrontTranslations:
 
   /** The storefront's runtime: shared + configurator + storefront bundles. */
-  def init(initial: Language): UIO[AppI18n[Language]] =
+  def init(initial: Language): AppI18n[Language] =
     Languages.init(initial, ConfiguratorTranslations.bundles, bundles)
 
   lazy val bundles: Map[Locale, String] = Map(Languages.enLocale -> enFtl, Languages.csLocale -> csFtl)
@@ -321,7 +320,7 @@ object StorefrontTranslations:
       |order-link-linked-toast = Order { $number } linked to your account.
       |
       |# Footer
-      |footer-static-note = Running 100% client-side with Laminar + ZIO modular Scala 3 sample runtime (no server required).
+      |footer-static-note = Running 100% client-side with Laminar + direct-style Ox modular Scala 3 sample runtime (no server required).
       |""".stripMargin
 
   val csFtl: String =
@@ -629,5 +628,5 @@ object StorefrontTranslations:
       |order-link-linked-toast = Objednávka { $number } byla propojena s vaším účtem.
       |
       |# Patička
-      |footer-static-note = Běží 100 % na klientu v Laminaru + modulární Scala 3 ZIO sample runtime (bez backendu).
+      |footer-static-note = Běží 100 % na klientu v Laminaru + modulární direct-style Scala 3 / Ox sample runtime (bez backendu).
       |""".stripMargin

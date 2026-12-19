@@ -2,44 +2,43 @@ package mpbuilder.pricing
 package core
 
 import mpbuilder.shared.*
-import zio.*
 
 /** Outbound ports owned by `pricing` — implemented by `02-o-db` and `02-o-acl-*` adapters. */
 
 private[pricing] trait PricelistRepository:
-  def findActive(currency: Currency): IO[PricingError.PricelistNotFound, Pricelist]
-  def listAll: UIO[List[Pricelist]] =
-    Effects.traverse(Currency.values.toList)(c => findActive(c).orNone).map(_.flatten)
-  def save(pricelist: Pricelist): UIO[Unit] = ZIO.unit
+  def findActive(currency: Currency): Either[PricingError.PricelistNotFound, Pricelist]
+  def listAll: List[Pricelist] =
+    Currency.values.toList.flatMap(c => findActive(c).orNone)
+  def save(pricelist: Pricelist): Unit = ()
 
 private[pricing] trait CustomerAgreementRepository:
-  def findForCustomer(customerId: CustomerId, currency: Currency): UIO[Option[CustomerPriceAgreement]]
-  def findForTier(tier: CustomerTier, currency: Currency): UIO[Option[CustomerPriceAgreement]]
-  def listAll: UIO[List[CustomerPriceAgreement]]                     = ZIO.succeed(Nil)
-  def save(agreement: CustomerPriceAgreement): UIO[Unit]             = ZIO.unit
-  def delete(target: AgreementTarget, currency: Currency): UIO[Unit] = ZIO.unit
+  def findForCustomer(customerId: CustomerId, currency: Currency): Option[CustomerPriceAgreement]
+  def findForTier(tier: CustomerTier, currency: Currency): Option[CustomerPriceAgreement]
+  def listAll: List[CustomerPriceAgreement]                     = Nil
+  def save(agreement: CustomerPriceAgreement): Unit             = ()
+  def delete(target: AgreementTarget, currency: Currency): Unit = ()
 
 private[pricing] trait PromoCodeRepository:
-  def findByCode(code: String): UIO[Option[PromoCode]]
-  def findById(id: DiscountCodeId): UIO[Option[PromoCode]] =
-    listAll.map(_.find(_.id == id))
-  def listAll: UIO[List[PromoCode]]         = ZIO.succeed(Nil)
-  def save(promo: PromoCode): UIO[Unit]     = ZIO.unit
-  def delete(id: DiscountCodeId): UIO[Unit] = ZIO.unit
-  def incrementUsage(codeId: DiscountCodeId): UIO[Unit]
+  def findByCode(code: String): Option[PromoCode]
+  def findById(id: DiscountCodeId): Option[PromoCode] =
+    listAll.find(_.id == id)
+  def listAll: List[PromoCode]         = Nil
+  def save(promo: PromoCode): Unit     = ()
+  def delete(id: DiscountCodeId): Unit = ()
+  def incrementUsage(codeId: DiscountCodeId): Unit
 
 private[pricing] trait CostSheetRepository:
-  def findActive(currency: Currency): UIO[Option[ProductionCostSheet]]
-  def listAll: UIO[List[ProductionCostSheet]] =
-    Effects.traverse(Currency.values.toList)(findActive).map(_.flatten)
-  def save(sheet: ProductionCostSheet): UIO[Unit] = ZIO.unit
+  def findActive(currency: Currency): Option[ProductionCostSheet]
+  def listAll: List[ProductionCostSheet] =
+    Currency.values.toList.flatMap(findActive)
+  def save(sheet: ProductionCostSheet): Unit = ()
 
 /** Outbound ACL port for shop-floor load (fed by the composition root, e.g. from `ManufacturingService`). */
 private[pricing] trait ShopCapacityPort:
-  def currentPricingContext: UIO[DynamicPricingContext]
+  def currentPricingContext: DynamicPricingContext
 
 private[pricing] object ShopCapacityPort:
   /** Capacity port re-evaluating `fetch` (any cross-context `DynamicPricingContext` supplier) on every quote. */
-  def fetching(fetch: => UIO[DynamicPricingContext]): ShopCapacityPort =
+  def fetching(fetch: => DynamicPricingContext): ShopCapacityPort =
     new ShopCapacityPort:
-      override def currentPricingContext: UIO[DynamicPricingContext] = fetch
+      override def currentPricingContext: DynamicPricingContext = fetch

@@ -1,7 +1,6 @@
 package mpbuilder.design
 
 import mpbuilder.shared.*
-import zio.*
 import java.time.Instant
 
 // ── Design projects (persistence & sync envelope) ───────────────────────────
@@ -186,53 +185,53 @@ final case class ProductionPdfGenerated(
 // ── Inbound ports ───────────────────────────────────────────────────────────
 
 trait DesignService:
-  def create(cmd: CreateDesignCmd): IO[DesignError, DesignProject]
-  def save(cmd: SaveDesignCmd): IO[DesignError, DesignProject]
-  def get(id: DesignId, requester: Shopper): IO[DesignError, DesignProject]
-  def listByOwner(owner: Shopper): UIO[List[DesignSummary]]
-  def rename(id: DesignId, requester: Shopper, name: String): IO[DesignError, DesignProject]
+  def create(cmd: CreateDesignCmd): Either[DesignError, DesignProject]
+  def save(cmd: SaveDesignCmd): Either[DesignError, DesignProject]
+  def get(id: DesignId, requester: Shopper): Either[DesignError, DesignProject]
+  def listByOwner(owner: Shopper): List[DesignSummary]
+  def rename(id: DesignId, requester: Shopper, name: String): Either[DesignError, DesignProject]
   def duplicate(
       id: DesignId,
       newId: DesignId,
       requester: Shopper,
       name: String
-  ): IO[DesignError, DesignProject]
-  def delete(id: DesignId, requester: Shopper): IO[DesignError, Unit]
+  ): Either[DesignError, DesignProject]
+  def delete(id: DesignId, requester: Shopper): Either[DesignError, Unit]
 
   /** Freezes the design as the artwork of a cart/order line. */
   def markSubmitted(
       id: DesignId,
       requester: Shopper,
       artworkId: ArtworkId
-  ): IO[DesignError, DesignProject]
+  ): Either[DesignError, DesignProject]
 
   /** Moves every design and owned design asset from `from` (guest) to `to` (signed-in customer). Returns designs moved. */
-  def transferDesigns(from: Shopper, to: Shopper): UIO[Int]
+  def transferDesigns(from: Shopper, to: Shopper): Int
 
   /** Staff / production read access (no owner check). */
-  def getForProduction(id: DesignId): IO[DesignError.NotFound, DesignProject]
+  def getForProduction(id: DesignId): Either[DesignError.NotFound, DesignProject]
 
   // ── Content-addressed Design Studio photo assets ──────────────────────────
 
   /** Returns which of `sha256s` are already owned by `owner`, allowing instant deduplication without re-uploading. */
-  def checkAssets(owner: Shopper, sha256s: List[Sha256Digest]): UIO[Map[Sha256Digest, DesignAssetRecord]]
+  def checkAssets(owner: Shopper, sha256s: List[Sha256Digest]): Map[Sha256Digest, DesignAssetRecord]
 
   /** Records an uploaded photo asset (bytes already verified & moved to `designs/assets/<sha256>`) and links it to `owner`. */
-  def registerAsset(cmd: RegisterDesignAssetCmd): IO[DesignError, DesignAssetRecord]
+  def registerAsset(cmd: RegisterDesignAssetCmd): Either[DesignError, DesignAssetRecord]
 
   /** Looks up an asset owned by `requester` (for cross-device editor loading). */
-  def getAsset(assetId: AssetId, requester: Shopper): IO[DesignError, DesignAssetRecord]
+  def getAsset(assetId: AssetId, requester: Shopper): Either[DesignError, DesignAssetRecord]
 
   /** Opens an asset's binary stream for `requester` (owner-checked; never served via public `/api/v1/blobs/`). */
-  def openAsset(assetId: AssetId, requester: Shopper): IO[DesignError, (DesignAssetRecord, BlobContent)]
+  def openAsset(assetId: AssetId, requester: Shopper): Either[DesignError, (DesignAssetRecord, BlobContent)]
 
   // ── Immutable production snapshots (frozen at checkout) ───────────────────
 
   /** Freezes an immutable snapshot of `cmd.designId` for an order line. Rejects if any used photo is still `DeviceOnly`. */
-  def createSnapshot(cmd: CreateSnapshotCmd): IO[DesignError, DesignSnapshot]
+  def createSnapshot(cmd: CreateSnapshotCmd): Either[DesignError, DesignSnapshot]
 
-  def getSnapshot(snapshotId: DesignSnapshotId): IO[DesignError, DesignSnapshot]
-  def listSnapshotsByOrder(orderId: OrderId): UIO[List[DesignSnapshot]]
+  def getSnapshot(snapshotId: DesignSnapshotId): Either[DesignError, DesignSnapshot]
+  def listSnapshotsByOrder(orderId: OrderId): List[DesignSnapshot]
 
 /** Backoffice-only manufacturing PDF orchestration service.
   *
@@ -241,28 +240,28 @@ trait DesignService:
   */
 trait DesignProductionService:
   def listProfiles: List[ProductionProfile]
-  def recommendProfile(snapshotId: DesignSnapshotId): IO[DesignError, ProductionProfile]
+  def recommendProfile(snapshotId: DesignSnapshotId): Either[DesignError, ProductionProfile]
 
   /** Enqueues a manufacturing PDF generation job (`Queued`) without blocking on rendering.
     * Picked up asynchronously by [[mpbuilder.design.core.ProductionPdfDispatcher]].
     */
-  def enqueue(cmd: GenerateProductionPdfCmd): IO[DesignError, ProductionOutput]
+  def enqueue(cmd: GenerateProductionPdfCmd): Either[DesignError, ProductionOutput]
 
   /** Generates a manufacturing PDF synchronously (used for on-demand Backoffice RIP generation). */
-  def generate(cmd: GenerateProductionPdfCmd): IO[DesignError, ProductionOutput]
+  def generate(cmd: GenerateProductionPdfCmd): Either[DesignError, ProductionOutput]
 
   /** Claims up to `limit` `Queued` jobs and renders them (transitioning each to `Ready` or `Failed`). */
-  def processQueued(limit: Int = 8): UIO[ProductionDispatchReport]
+  def processQueued(limit: Int = 8): ProductionDispatchReport
 
   /** Resets `Generating` jobs started before `olderThan` back to `Queued` (crash recovery on restart). */
-  def recoverStaleGenerating(olderThan: Instant): UIO[Int]
+  def recoverStaleGenerating(olderThan: Instant): Int
 
-  def listByOrder(orderId: OrderId): UIO[List[ProductionOutput]]
-  def getOutput(outputId: ProductionOutputId): IO[DesignError, ProductionOutput]
+  def listByOrder(orderId: OrderId): List[ProductionOutput]
+  def getOutput(outputId: ProductionOutputId): Either[DesignError, ProductionOutput]
   def openFile(
       outputId: ProductionOutputId,
       role: ProductionFileRole
-  ): IO[DesignError, (ProductionFile, BlobContent)]
+  ): Either[DesignError, (ProductionFile, BlobContent)]
 
 /** The design services built over one adapter family (in-memory or PostgreSQL). */
 final case class DesignServices(designs: DesignService, production: DesignProductionService)

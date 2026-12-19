@@ -1,7 +1,6 @@
 package mpbuilder.app
 package dev
 
-import zio.*
 import mpbuilder.app.ConfigReaders.given
 import mpbuilder.app.http.HttpConfig
 import mpbuilder.notifications.templates.BrandingSettings
@@ -73,9 +72,9 @@ object MemoryConfig:
       )
     )
 
-  def fromEnv(env: Map[String, String]): IO[String, MemoryConfig] = ZIO.fromEither(reader.parse(env))
+  def fromEnv(env: Map[String, String]): Either[String, MemoryConfig] = reader.parse(env)
 
-  def load: IO[String, MemoryConfig] = reader.load
+  def load: Either[String, MemoryConfig] = reader.load()
 
 /** Local PostgreSQL development (`DevPostgresMain`) with demo seeding; defaults match the root `docker-compose.yml`. */
 final case class DevPostgresConfig(
@@ -106,6 +105,6 @@ object DevPostgresConfig:
       )
     )
 
-  def fromEnv(env: Map[String, String]): IO[String, DevPostgresConfig] = ZIO.fromEither(reader.parse(env))
+  def fromEnv(env: Map[String, String]): Either[String, DevPostgresConfig] = reader.parse(env)
 
-  def load: IO[String, DevPostgresConfig] = reader.load
+  def load: Either[String, DevPostgresConfig] = reader.load()

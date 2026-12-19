@@ -1,6 +1,5 @@
 package mpbuilder.app
 
-import zio.*
 import mpbuilder.app.http.HttpConfig
 import mpbuilder.notifications.{NotificationChannel, NotificationSender}
 import mpbuilder.notifications.email.{EmailEnvelopeConfig, EmailNotificationSender}
@@ -11,6 +10,7 @@ import mpbuilder.platform.db.DbConfig
 import mpbuilder.platform.mail.{FilteredMailClient, MailClient, Mailbox, SmtpConfig, SmtpSecurity}
 import mpbuilder.platform.pdf.{PdfEngineMode, PdfRendererConfig}
 import mpbuilder.shared.{BlobError, BlobStorage, EmailAddress}
+import ox.Ox
 
 import java.nio.file.{Path, Paths}
 
@@ -24,9 +24,9 @@ enum BlobStorageMode:
 
 /** Where uploaded artwork bytes are stored (download URLs are derived from keys by the HTTP layer). */
 final case class BlobConfig(mode: BlobStorageMode = BlobStorageMode.File()):
-  def makeStorage: ZIO[Scope, BlobError, BlobStorage] =
+  def makeStorage(using Ox): Either[BlobError, BlobStorage] =
     mode match
-      case BlobStorageMode.File(dir) => ZIO.succeed(new LocalFileBlobStorage(dir))
+      case BlobStorageMode.File(dir) => Right(new LocalFileBlobStorage(dir))
       case BlobStorageMode.Gcs(gcs)  => GcsBlobStorage.make(gcs)
 
 /** Outbound customer e-mail: a delivery `mode` (each entrypoint defines which modes it supports), the envelope, and an

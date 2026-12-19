@@ -1,13 +1,14 @@
 package mpbuilder.platform
 package mail
 
-import zio.*
+import org.slf4j.LoggerFactory
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Path}
 import java.time.{Instant, ZoneOffset}
 import java.time.format.DateTimeFormatter
 import java.util.Base64
+import scala.util.control.NonFatal
 
 /** Local-development [[MailClient]]: writes every mail into `dir` instead of sending it —
   *
@@ -18,21 +19,22 @@ import java.util.Base64
   */
 final class FileDropMailClient(dir: Path) extends MailClient:
 
-  override def send(message: MailMessage): IO[MailError, Unit] =
-    ZIO
-      .attemptBlocking(write(message))
-      .foldZIO(
-        e => ZIO.fail(MailError(s"Cannot write mail to $dir: $e")),
-        html => ZIO.logWarning(s"[DEV E-MAIL] to=${message.to.email.value} \"${message.subject}\" → ${html.toUri}")
-      )
+  private val log = LoggerFactory.getLogger(getClass)
+
+  override def send(message: MailMessage): Either[MailError, Unit] =
+    try
+      val html = write(message)
+      log.warn(s"[DEV E-MAIL] to=${message.to.email.value} \"${message.subject}\" → ${html.toUri}")
+      Right(())
+    catch case NonFatal(e) => Left(MailError(s"Cannot write mail to $dir: $e"))
 
   private def write(message: MailMessage): Path =
-    Files.createDirectories(dir)
+    val _    = Files.createDirectories(dir)
     val id   = FileDropMailClient.fileId(message)
     val base = s"${FileDropMailClient.stamp.format(Instant.now())}-$id"
     val html = dir.resolve(s"$base.html")
-    Files.write(html, message.html.getBytes(UTF_8))
-    Files.write(dir.resolve(s"$base.eml"), Mime.render(message, id).getBytes(UTF_8))
+    val _    = Files.write(html, message.html.getBytes(UTF_8))
+    val _    = Files.write(dir.resolve(s"$base.eml"), Mime.render(message, id).getBytes(UTF_8))
     html
 
 private[mail] object FileDropMailClient:

@@ -1,18 +1,20 @@
 package mpbuilder.ui.browser
 
 import com.raquo.laminar.api.L.{HtmlElement, render}
-import zio.*
-import mpbuilder.ui.kit.reactive.*
-
 import mpbuilder.identity.SessionToken
 import mpbuilder.shared.{ByteSize, Language}
-import mpbuilder.ui.kit.components.{FocusKeeper, SplitRatio}
-import mpbuilder.ui.shared.components.FileDropRegistry
 import mpbuilder.ui.files.{BrowserPickedFile, PixelSize, UploadSource}
+import mpbuilder.ui.kit.components.{FocusKeeper, SplitRatio}
 import mpbuilder.ui.kit.i18n.AppI18n
+import mpbuilder.ui.kit.reactive.*
 import mpbuilder.ui.kit.theme.{KitTheme, ThemeController, ThemeMode}
+import mpbuilder.ui.shared.components.FileDropRegistry
 import org.scalajs.dom
+
+import scala.concurrent.{ExecutionContext, Future}
 import scala.scalajs.js
+import scala.util.Failure
+import scala.util.control.NonFatal
 
 /** Browser glue shared by the Scala.js SPAs (storefront + backoffice, standalone backoffice): language and theme
   * detection, the master-detail splitter, the artwork file bridge (drag & drop, picker, download, clipboard) and
@@ -28,72 +30,60 @@ object BrowserGlue:
     try Option(dom.window.localStorage.getItem(AdminSessionStorageKey)).flatMap(SessionToken(_).toOption)
     catch case _: Throwable => None
 
-  def persistAdminSession(token: Option[SessionToken]): UIO[Unit] =
-    ZIO.succeed {
-      try
-        token match
-          case Some(t) => dom.window.localStorage.setItem(AdminSessionStorageKey, t.value)
-          case None    => dom.window.localStorage.removeItem(AdminSessionStorageKey)
-      catch case _: Throwable => ()
-    }
+  def persistAdminSession(token: Option[SessionToken]): Unit =
+    try
+      token match
+        case Some(t) => dom.window.localStorage.setItem(AdminSessionStorageKey, t.value)
+        case None    => dom.window.localStorage.removeItem(AdminSessionStorageKey)
+    catch case _: Throwable => ()
 
-  def persistLanguage(lang: Language): UIO[Unit] =
-    ZIO.succeed {
-      try dom.window.localStorage.setItem(LangStorageKey, lang.code)
-      catch case _: Throwable => ()
-    }
+  def persistLanguage(lang: Language): Unit =
+    try dom.window.localStorage.setItem(LangStorageKey, lang.code)
+    catch case _: Throwable => ()
 
   /** Page-level setup every full-page SPA does before rendering: its CSS and document CSS, manual scroll restoration,
     * the persisted colour theme, the master-detail splitter and the artwork file bridge.
     */
-  def installPage(appI18n: AppI18n[?], css: String, documentCss: String): UIO[ThemeController] =
-    for
-      _        <- injectCss(css)
-      _        <- injectCss(documentCss)
-      _        <- ZIO.succeed(disableScrollRestoration())
-      _        <- ZIO.succeed(FocusKeeper.install())
-      themeCtl <- ThemeController.make(detectThemeMode, applyTheme)
-      _        <- ZIO.succeed(installMasterDetailSplitter())
-      _        <- ZIO.succeed(installArtworkFileBridge(appI18n))
-    yield themeCtl
+  def installPage(appI18n: AppI18n[?], css: String, documentCss: String): ThemeController =
+    injectCss(css)
+    injectCss(documentCss)
+    disableScrollRestoration()
+    FocusKeeper.install()
+    val themeCtl = ThemeController.make(detectThemeMode, applyTheme)
+    installMasterDetailSplitter()
+    installArtworkFileBridge(appI18n)
+    themeCtl
 
   /** Renders `app` into the element matching `selector` (replacing the boot splash it holds); the app stays mounted for
     * the life of the page.
     */
-  def mount(selector: String, app: HtmlElement): Task[Unit] =
-    ZIO.attempt {
-      val container = Option(dom.document.querySelector(selector)).getOrElse(
-        throw new IllegalStateException(s"No element matches $selector")
-      )
-      container.innerHTML = ""
-      val _ = render(container, app)
-    }
+  def mount(selector: String, app: HtmlElement): Unit =
+    val container = Option(dom.document.querySelector(selector)).getOrElse(
+      throw new IllegalStateException(s"No element matches $selector")
+    )
+    container.innerHTML = ""
+    val _ = render(container, app)
 
   /** Appends `css` to the document head in its own `<style>` element. */
-  def injectCss(css: String): UIO[Unit] =
-    ZIO.succeed {
-      val styleEl = dom.document.createElement("style")
-      styleEl.textContent = css
-      val _ = dom.document.head.appendChild(styleEl)
-    }
+  def injectCss(css: String): Unit =
+    val styleEl = dom.document.createElement("style")
+    styleEl.textContent = css
+    val _ = dom.document.head.appendChild(styleEl)
 
   /** Writes `target` to `location.hash` (when it differs) and scrolls to the top: a route change made by the app. */
-  def syncHash(target: String): UIO[Unit] =
-    ZIO.succeed {
-      if dom.window.location.hash != target then dom.window.location.hash = target
-      scrollToTop()
-    }
+  def syncHash(target: String): Unit =
+    if dom.window.location.hash != target then dom.window.location.hash = target
+    scrollToTop()
 
   /** Runs `onHash(location.hash)` after every `hashchange` (back/forward, typed URL, `<a href="#/…">`), each in its own
     * program so a slow navigation never blocks the next event.
     */
-  def onHashChange(onHash: String => UIO[Unit]): UIO[Unit] =
-    ZIO.succeed {
-      val listener: js.Function1[dom.HashChangeEvent, Unit] = _ =>
-        scrollToTop()
-        UiRuntime.run(onHash(dom.window.location.hash))
-      dom.window.addEventListener("hashchange", listener)
-    }
+  def onHashChange(onHash: String => Any)(using scope: UiScope = null): Unit =
+    val listener: js.Function1[dom.HashChangeEvent, Unit] = _ =>
+      scrollToTop()
+      UiRuntime.run(onHash(dom.window.location.hash))
+    dom.window.addEventListener("hashchange", listener)
+    if scope != null then scope.onClose(dom.window.removeEventListener("hashchange", listener))
 
   def detectInitialLanguage: Language =
     val saved =
@@ -110,12 +100,10 @@ object BrowserGlue:
     catch case _: Throwable => ThemeMode.System
 
   /** Applies the theme to `<html data-theme>` (matching `KitTheme.themeCss`) and persists the choice. */
-  def applyTheme(mode: ThemeMode): UIO[Unit] =
-    ZIO.succeed {
-      dom.document.documentElement.setAttribute("data-theme", mode.code)
-      try dom.window.localStorage.setItem(KitTheme.ThemeStorageKey, mode.code)
-      catch case _: Throwable => ()
-    }
+  def applyTheme(mode: ThemeMode): Unit =
+    dom.document.documentElement.setAttribute("data-theme", mode.code)
+    try dom.window.localStorage.setItem(KitTheme.ThemeStorageKey, mode.code)
+    catch case _: Throwable => ()
 
   /** Drag / double-click handling for every `DataTable` `[data-mp-dt-splitter]` divider inside a
     * `[data-mp-dt-split-root]` container. While dragging, the master pane's `flex-basis` is moved directly in the DOM;
@@ -124,11 +112,9 @@ object BrowserGlue:
     * the split the user last chose for it.
     */
   def installMasterDetailSplitter(): Unit =
-    def run(eff: UIO[Unit]): Unit = UiRuntime.run(eff)
-
     val styleEl = dom.document.createElement("style")
     styleEl.textContent = "[data-mp-dt-splitter]{cursor:col-resize;user-select:none;touch-action:none;}"
-    dom.document.head.appendChild(styleEl)
+    val _ = dom.document.head.appendChild(styleEl)
 
     val saved =
       try
@@ -141,7 +127,7 @@ object BrowserGlue:
           )
           .toMap
       catch case _: Throwable => Map.empty[String, Int]
-    if saved.nonEmpty then run(SplitRatio.restore(saved))
+    if saved.nonEmpty then SplitRatio.restore(saved)
     SplitRatio.persistWith { (key, pct) =>
       try dom.window.localStorage.setItem(SplitRatioStoragePrefix + key, pct.toString)
       catch case _: Throwable => ()
@@ -182,7 +168,7 @@ object BrowserGlue:
         dom.document.body.style.asInstanceOf[js.Dynamic].userSelect = ""
         val key = activeKey
         activeKey = null
-        draggedPct.foreach(pct => run(SplitRatio.set(key, math.round(pct).toInt)))
+        draggedPct.foreach(pct => SplitRatio.set(key, math.round(pct).toInt))
         draggedPct = None
 
     val onPointerDown: js.Function1[dom.PointerEvent, Unit] = ev =>
@@ -197,7 +183,7 @@ object BrowserGlue:
       }
 
     val onDblClick: js.Function1[dom.MouseEvent, Unit] = ev =>
-      splitOf(ev.target).foreach((_, _, key) => run(SplitRatio.reset(key)))
+      splitOf(ev.target).foreach((_, _, key) => SplitRatio.reset(key))
 
     dom.document.addEventListener("pointerdown", onPointerDown)
     dom.window.addEventListener("pointermove", onPointerMove)
@@ -289,7 +275,7 @@ object BrowserGlue:
               a.href = url
               a.setAttribute("download", name)
               a.style.display = "none"
-              dom.document.body.appendChild(a)
+              val _ = dom.document.body.appendChild(a)
               a.click()
               val _ = dom.document.body.removeChild(a)
 
@@ -305,9 +291,9 @@ object BrowserGlue:
                 else
                   val ta = dom.document.createElement("textarea").asInstanceOf[dom.HTMLTextAreaElement]
                   ta.value = url
-                  dom.document.body.appendChild(ta)
+                  val _ = dom.document.body.appendChild(ta)
                   ta.select()
-                  dom.document.execCommand("copy")
+                  val _ = dom.document.execCommand("copy")
                   val _ = dom.document.body.removeChild(ta)
               catch case _: Throwable => ()
 
@@ -331,23 +317,20 @@ object BrowserGlue:
   /** Triggers a browser file download from raw bytes already fetched over an authenticated endpoint
     * (e.g., staff-only manufacturing PDFs that are never served via public blob URLs).
     */
-  def triggerBinaryDownload(fileName: String, contentType: String, bytes: Array[Byte]): UIO[Unit] =
-    ZIO.succeed {
-      import scala.scalajs.js.typedarray.byteArray2Int8Array
-      val typed = byteArray2Int8Array(bytes)
-      val opts  = js.Dynamic.literal(`type` = contentType).asInstanceOf[dom.BlobPropertyBag]
-      val blob  = new dom.Blob(js.Array(typed.buffer), opts)
-      val url   = dom.URL.createObjectURL(blob)
-      val a     = dom.document.createElement("a").asInstanceOf[dom.HTMLAnchorElement]
-      a.href = url
-      a.setAttribute("download", fileName)
-      a.style.display = "none"
-      dom.document.body.appendChild(a)
-      a.click()
-      val _ = dom.document.body.removeChild(a)
-      val _ = dom.window.setTimeout(() => dom.URL.revokeObjectURL(url), 1000)
-      ()
-    }
+  def triggerBinaryDownload(fileName: String, contentType: String, bytes: Array[Byte]): Unit =
+    import scala.scalajs.js.typedarray.byteArray2Int8Array
+    val typed = byteArray2Int8Array(bytes)
+    val opts  = js.Dynamic.literal(`type` = contentType).asInstanceOf[dom.BlobPropertyBag]
+    val blob  = new dom.Blob(js.Array(typed.buffer), opts)
+    val url   = dom.URL.createObjectURL(blob)
+    val a     = dom.document.createElement("a").asInstanceOf[dom.HTMLAnchorElement]
+    a.href = url
+    a.setAttribute("download", fileName)
+    a.style.display = "none"
+    val _ = dom.document.body.appendChild(a)
+    a.click()
+    val _ = dom.document.body.removeChild(a)
+    val _ = dom.window.setTimeout(() => dom.URL.revokeObjectURL(url), 1000)
 
   /** Every route change opens the new page at the top (SPA navigation would otherwise keep the old scroll offset). */
   def scrollToTop(): Unit =
@@ -362,15 +345,18 @@ object BrowserGlue:
     * splash in `index.html` (`window.__mpBootFailed`) to show its localized "couldn't load — retry" message.
     * Once the app has mounted, the splash markup is gone and the hook is a no-op.
     */
-  def guardBoot[R](boot: ZIO[R, Throwable, Unit]): URIO[R, Unit] =
-    boot.catchAllCause(cause => if cause.isInterruptedOnly then ZIO.unit else reportBootFailure(cause.squash))
+  def guardBoot(boot: => Future[Unit])(using ExecutionContext): Unit =
+    try
+      boot.onComplete {
+        case Failure(e) => reportBootFailure(e)
+        case _          => ()
+      }
+    catch case NonFatal(e) => reportBootFailure(e)
 
-  private def reportBootFailure(error: Throwable): UIO[Unit] =
-    ZIO.succeed {
-      dom.console.error("Application failed to start:", error.toString)
-      try
-        val hook = dom.window.asInstanceOf[js.Dynamic].selectDynamic("__mpBootFailed")
-        if js.typeOf(hook) == "function" then
-          val _ = hook.asInstanceOf[js.Function0[Any]]()
-      catch case _: Throwable => ()
-    }
+  private def reportBootFailure(error: Throwable): Unit =
+    dom.console.error("Application failed to start:", error.toString)
+    try
+      val hook = dom.window.asInstanceOf[js.Dynamic].selectDynamic("__mpBootFailed")
+      if js.typeOf(hook) == "function" then
+        val _ = hook.asInstanceOf[js.Function0[Any]]()
+    catch case _: Throwable => ()

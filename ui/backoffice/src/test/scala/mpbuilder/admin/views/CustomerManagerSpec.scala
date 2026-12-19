@@ -1,7 +1,7 @@
 package mpbuilder.admin.views
 
-import zio.*
-import mpbuilder.testkit.ZSpec
+import mpbuilder.testkit.OxSpec
+import mpbuilder.ui.files.BackofficeClient
 import mpbuilder.ui.testkit.Dom
 import mpbuilder.ui.kit.reactive.*
 
@@ -18,15 +18,19 @@ import mpbuilder.ui.kit.components.ConfirmDialog
 import mpbuilder.ui.shared.components.CompanyLookup
 import mpbuilder.ui.kit.i18n.AppI18n
 
-object CustomerManagerSpec extends ZSpec:
+import scala.concurrent.ExecutionContext.Implicits.global
+import scala.concurrent.Future
+
+class CustomerManagerSpec extends OxSpec:
 
   private def withState[A](
-      f: (BackofficeState, AppI18n[Language]) => ZIO[Scope, Any, A]
-  ): ZIO[Scope, Any, A] =
+      f: (BackofficeState, AppI18n[Language]) => Future[A]
+  ): Future[A] =
+    given UiScope = autoClose(new UiScope)
+    val rt        = SampleShowcaseRuntime.make()
+    val i18n      = AdminTranslations.init(Language.En)
+    val client    = BackofficeClient.fromSync(rt.backoffice)
     for
-      rt   <- SampleShowcaseRuntime.make()
-      i18n <- AdminTranslations.init(Language.En)
-      client = rt.backoffice
       state <- BackofficeState.init(client, i18n)(TestFiles.staff(client), TestFiles.links)
       _     <- state.login("admin@printshop.cz", "staff1234")
       _     <- state.navigate(AdminRoute.Customers)
@@ -82,63 +86,61 @@ object CustomerManagerSpec extends ZSpec:
 
     "profile quick actions promote contacts and keep the default delivery address consistent" in {
       withState { (state, _) =>
-        for
-          custs <- state.customers.get
-          c     <- ZIO.fromEither(custs.find(_.id == SampleCustomers.printShopProId).toRight("sample customer missing"))
-        yield
-          val promoted = promoteContactCmd(c, 0).get
-          assert(promoted.contact == c.additionalContacts.head)
-          assert(promoted.additionalContacts.exists(_.head == c.contact))
-          assert(promoted.company.exists(_.contactPerson.value == CustomerUi.personName(c.additionalContacts.head)))
+        val custs    = state.customers.get
+        val c        = custs.find(_.id == SampleCustomers.printShopProId).getOrElse(fail("sample customer missing"))
+        val promoted = promoteContactCmd(c, 0).get
+        assert(promoted.contact == c.additionalContacts.head)
+        assert(promoted.additionalContacts.exists(_.head == c.contact))
+        assert(promoted.company.exists(_.contactPerson.value == CustomerUi.personName(c.additionalContacts.head)))
 
-          val removed = removeShippingCmd(c.copy(defaultShippingIndex = Some(1)), 0)
-          assert(removed.defaultShippingIndex.contains(0))
+        val removed = removeShippingCmd(c.copy(defaultShippingIndex = Some(1)), 0)
+        assert(removed.defaultShippingIndex.contains(0))
 
-          val draft = ProfileDraft.from(c, Section.Contacts)
-          assert(validateProfile(draft, c.segment, Map.empty, isCs = false).isEmpty)
-          val dupe = draft.copy(extras = draft.extras :+ draft.primary)
-          assert(validateProfile(dupe, c.segment, Map.empty, isCs = false).keySet.exists(_.endsWith(".email")))
-          assert(profileCmd(draft, c) == currentCmd(c).copy(company = profileCmd(draft, c).company))
+        val draft = ProfileDraft.from(c, Section.Contacts)
+        assert(validateProfile(draft, c.segment, Map.empty, isCs = false).isEmpty)
+        val dupe = draft.copy(extras = draft.extras :+ draft.primary)
+        assert(validateProfile(dupe, c.segment, Map.empty, isCs = false).keySet.exists(_.endsWith(".email")))
+        assert(profileCmd(draft, c) == currentCmd(c).copy(company = profileCmd(draft, c).company))
+        Future.unit
       }
     }
 
     "payment terms draft round-trips current terms and validates the 1–90 day window" in {
       withState { (state, _) =>
-        for
-          custs <- state.customers.get
-          c     <- ZIO.fromEither(custs.find(_.id == SampleCustomers.printShopProId).toRight("sample customer missing"))
-        yield
-          val d = TermsDraft.from(c)
-          assert(d.kind == TermsKind.Net)
-          assert(termsValue(d) == c.paymentTerms)
-          assert(d.sameAs(d.copy(limit = s"${d.limit}.00")))
-          assert(validateTerms(d.copy(dueDays = "120"), isCs = false).contains("dueDays"))
-          assert(validateTerms(d.copy(limit = "0"), isCs = false).contains("limit"))
+        val custs = state.customers.get
+        val c     = custs.find(_.id == SampleCustomers.printShopProId).getOrElse(fail("sample customer missing"))
+        val d     = TermsDraft.from(c)
+        assert(d.kind == TermsKind.Net)
+        assert(termsValue(d) == c.paymentTerms)
+        assert(d.sameAs(d.copy(limit = s"${d.limit}.00")))
+        assert(validateTerms(d.copy(dueDays = "120"), isCs = false).contains("dueDays"))
+        assert(validateTerms(d.copy(limit = "0"), isCs = false).contains("limit"))
+        Future.unit
       }
     }
   }
 
   "Customer Manager screen" - {
     "registers a customer, returns its id, and rejects a duplicate id" in {
-      withState { (state, i18n) =>
+      withState { (state, _) =>
         val draft = RegisterDraft(
           companyName = "Atelier Nova s.r.o.",
           regNo = "28991125",
           contact = ContactDraft("Tereza", "Králová", "tereza@ateliernova.cz", "", ""),
           billing = AddressDraft("Vinohradská 12", "Praha", "120 00", "CZ")
         )
+        val before = state.customers.get
+        val ids    = before.map(_.id.value).toSet
         for
-          before <- state.customers.get
-          ids = before.map(_.id.value).toSet
           created <- state.registerCustomer(registerCmd(draft, ids))
-          after   <- state.customers.get
+          after    = state.customers.get
           dup     <- state.registerCustomer(
             registerCmd(
               draft.copy(contact = draft.contact.copy(email = "other@ateliernova.cz"), customId = created.get.value),
               ids
             )
           )
-          banner <- state.errorBanner.get
+          banner = state.errorBanner.get
         yield
           assert(created.exists(_.value == "cust-atelier-nova-s-r-o"))
           assert(after.exists(c => created.contains(c.id) && c.status == CustomerStatus.PendingApproval))
@@ -148,17 +150,17 @@ object CustomerManagerSpec extends ZSpec:
     }
 
     "opens the selected customer with KPI tiles, status-aware actions and per-section edit buttons (EN & CS)" in {
-      withState { (state, i18n) =>
+      withState { (state, _) =>
         for
-          _      <- state.selectCustomer(SampleCustomers.printShopProId)
-          ui     <- ZIO.succeed(CustomerManagerView.render(state))
-          en     <- Dom.renderHtml(ui)
-          _      <- state.setLanguage(Language.Cs)
-          cs     <- Dom.renderHtml(ui)
-          _      <- state.setLanguage(Language.En)
-          _      <- state.selectCustomer(SampleCustomers.pendingCoId)
-          pendUi <- ZIO.succeed(CustomerManagerView.render(state))
-          pend   <- Dom.renderHtml(pendUi)
+          _    <- state.selectCustomer(SampleCustomers.printShopProId)
+          ui    = CustomerManagerView.render(state)
+          en    = Dom.renderHtml(ui)
+          _     = state.setLanguage(Language.Cs)
+          cs    = Dom.renderHtml(ui)
+          _     = state.setLanguage(Language.En)
+          _    <- state.selectCustomer(SampleCustomers.pendingCoId)
+          pendUi = CustomerManagerView.render(state)
+          pend   = Dom.renderHtml(pendUi)
         yield
           assert(en.contains("mp-cust-stats"))
           assert(en.contains("Lifetime value"))
@@ -177,39 +179,38 @@ object CustomerManagerSpec extends ZSpec:
     }
 
     "create form renders with bound inputs, a generated-ID preview and segment-aware company block (EN & CS)" in {
-      withState { (state, i18n) =>
-        for
-          refs <- ZIO.succeed(CustomerCreateForm.Refs(state.lookupCompany))
-          _    <- refs.companyName.set("Ateliér Nová")
-          form = CustomerCreateForm.render(state, refs, Language.En, _ => ZIO.unit, ZIO.unit)
-          en  <- Dom.renderHtml(form)
-          _   <- state.setLanguage(Language.Cs)
-          cs  <- Dom.renderHtml(CustomerCreateForm.render(state, refs, Language.Cs, _ => ZIO.unit, ZIO.unit))
-          _   <- state.setLanguage(Language.En)
-          _   <- refs.segment.set(CustomerSegment.Individual)
-          ind <- Dom.renderHtml(CustomerCreateForm.render(state, refs, Language.En, _ => ZIO.unit, ZIO.unit))
-          d   <- refs.draft
-          _   <- refs.reset
-          d0  <- refs.draft
-        yield
-          assert(en.contains("cust-atelier-nova"))
-          assert(en.contains("Atelier Nova s.r.o.")) // company placeholder → company block shown for Business
-          assert(!ind.contains("Atelier Nova s.r.o."))
-          assert(noMissingKeys(en) && noMissingKeys(cs) && noMissingKeys(ind))
-          assert(d.companyName == "Ateliér Nová" && d.segment == CustomerSegment.Individual)
-          assert(d0 == RegisterDraft())
+      withState { (state, _) =>
+        val refs = CustomerCreateForm.Refs(state.lookupCompany)
+        refs.companyName.set("Ateliér Nová")
+        val form = CustomerCreateForm.render(state, refs, Language.En, _ => (), ())
+        val en   = Dom.renderHtml(form)
+        state.setLanguage(Language.Cs)
+        val cs = Dom.renderHtml(CustomerCreateForm.render(state, refs, Language.Cs, _ => (), ()))
+        state.setLanguage(Language.En)
+        refs.segment.set(CustomerSegment.Individual)
+        val ind = Dom.renderHtml(CustomerCreateForm.render(state, refs, Language.En, _ => (), ()))
+        val d   = refs.draft
+        refs.reset()
+        val d0 = refs.draft
+        assert(en.contains("cust-atelier-nova"))
+        assert(en.contains("Atelier Nova s.r.o.")) // company placeholder → company block shown for Business
+        assert(!ind.contains("Atelier Nova s.r.o."))
+        assert(noMissingKeys(en) && noMissingKeys(cs) && noMissingKeys(ind))
+        assert(d.companyName == "Ateliér Nová" && d.segment == CustomerSegment.Individual)
+        assert(d0 == RegisterDraft())
+        Future.unit
       }
     }
 
     "create form: the IČO comes first and ARES autofill fills company, VAT id and billing; bad Czech ids fail validation" in {
-      withState { (state, i18n) =>
+      withState { (state, _) =>
+        val refs = CustomerCreateForm.Refs(state.lookupCompany)
+        val html = Dom.renderHtml(CustomerCreateForm.render(state, refs, Language.En, _ => (), ()))
         for
-          refs <- ZIO.succeed(CustomerCreateForm.Refs(state.lookupCompany))
-          html <- Dom.renderHtml(CustomerCreateForm.render(state, refs, Language.En, _ => ZIO.unit, ZIO.unit))
           _    <- refs.companyLookup.input("CZ 28991125")
-          d    <- refs.draft
+          d     = refs.draft
           _    <- refs.companyLookup.input("87654334")
-          miss <- refs.companyLookup.status.get
+          miss  = refs.companyLookup.status.get
           bad     = validateRegister(d.copy(regNo = "28991126", vatId = "DE1"), Set.empty, Map.empty, isCs = false)
           foreign = validateRegister(
             d.copy(regNo = "HRB 1", vatId = "DE1", billing = d.billing.copy(countryCode = "DE")),
@@ -228,44 +229,44 @@ object CustomerManagerSpec extends ZSpec:
     }
 
     "Pricing & Terms tab shows credit usage, tier preview and agreements; editing profile saves through the state (EN & CS)" in {
-      withState { (state, i18n) =>
+      withState { (state, _) =>
+        val custs   = state.customers.get
+        val agrs    = state.agreements.get
+        val orders  = state.orders.get
+        val c       = custs.find(_.id == SampleCustomers.printShopProId).getOrElse(fail("sample customer missing"))
+        val stats   = CustomerUi.orderStats(orders.filter(_.customer.customerId.contains(c.id)))
+        val tierRef = VarRef[Option[(CustomerId, CustomerTier)]](
+          CustomerTier.values.find(_ != c.tier).map(c.id -> _)
+        )
+        val termRef = VarRef[Option[TermsDraft]](Some(TermsDraft.from(c).copy(dueDays = "30")))
+        val refs    = CustomerCommercialTab.Refs(tierRef, termRef)
+        val en      = Dom.renderHtml(
+          CustomerCommercialTab.render(state, c, agrs, stats, refs, canManage = true, Language.En)
+        )
+        state.setLanguage(Language.Cs)
+        val cs = Dom.renderHtml(
+          CustomerCommercialTab.render(state, c, agrs, stats, refs, canManage = true, Language.Cs)
+        )
+        state.setLanguage(Language.En)
+        // Profile tab in edit mode renders the form; saving a tag through the state records an audit entry
+        val dialog  = ConfirmDialog.Handle.make
+        val editRef = VarRef[Option[(CustomerId, Section)]](Some(c.id -> Section.Contacts))
+        val dRef    = VarRef[Option[ProfileDraft]](Some(ProfileDraft.from(c, Section.Contacts)))
+        val editEn  = Dom.renderHtml(
+          CustomerProfileTab.render(
+            state,
+            c,
+            custs,
+            Some(Section.Contacts),
+            CustomerProfileTab.Refs(editRef, dRef),
+            dialog,
+            canManage = true,
+            Language.En
+          )
+        )
         for
-          custs  <- state.customers.get
-          agrs   <- state.agreements.get
-          orders <- state.orders.get
-          c <- ZIO.fromEither(custs.find(_.id == SampleCustomers.printShopProId).toRight("sample customer missing"))
-          stats = CustomerUi.orderStats(orders.filter(_.customer.customerId.contains(c.id)))
-          tierRef <- VarRef.make[Option[(CustomerId, CustomerTier)]](
-            CustomerTier.values.find(_ != c.tier).map(c.id -> _)
-          )
-          termRef <- VarRef.make[Option[TermsDraft]](Some(TermsDraft.from(c).copy(dueDays = "30")))
-          refs = CustomerCommercialTab.Refs(tierRef, termRef)
-          en <- Dom.renderHtml(
-            CustomerCommercialTab.render(state, c, agrs, stats, refs, canManage = true, Language.En)
-          )
-          _  <- state.setLanguage(Language.Cs)
-          cs <- Dom.renderHtml(
-            CustomerCommercialTab.render(state, c, agrs, stats, refs, canManage = true, Language.Cs)
-          )
-          _ <- state.setLanguage(Language.En)
-          // Profile tab in edit mode renders the form; saving a tag through the state records an audit entry
-          dialog  <- ConfirmDialog.Handle.make
-          editRef <- VarRef.make[Option[(CustomerId, Section)]](Some(c.id -> Section.Contacts))
-          dRef    <- VarRef.make[Option[ProfileDraft]](Some(ProfileDraft.from(c, Section.Contacts)))
-          editEn  <- Dom.renderHtml(
-            CustomerProfileTab.render(
-              state,
-              c,
-              custs,
-              Some(Section.Contacts),
-              CustomerProfileTab.Refs(editRef, dRef),
-              dialog,
-              canManage = true,
-              Language.En
-            )
-          )
-          ok    <- state.updateCustomerProfile(currentCmd(c).copy(tags = c.tags + "vip"))
-          after <- state.customers.get
+          ok   <- state.updateCustomerProfile(currentCmd(c).copy(tags = c.tags + "vip"))
+          after = state.customers.get
         yield
           assert(en.contains("Credit usage"))
           assert(en.contains("Apply tier change"))

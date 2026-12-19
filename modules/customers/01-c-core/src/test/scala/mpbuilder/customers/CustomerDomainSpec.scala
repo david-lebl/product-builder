@@ -2,11 +2,11 @@ package mpbuilder.customers
 
 import mpbuilder.customers.core.*
 import mpbuilder.shared.*
-import zio.*
-import mpbuilder.testkit.ZSpec
+import mpbuilder.testkit.OxSpec
 import java.time.Instant
+import java.util.concurrent.atomic.AtomicReference
 
-object CustomerDomainSpec extends ZSpec:
+class CustomerDomainSpec extends OxSpec:
 
   private val now = Instant.parse("2026-03-10T10:00:00Z")
 
@@ -30,28 +30,26 @@ object CustomerDomainSpec extends ZSpec:
     email = EmailAddress.unsafe(email)
   )
 
-  private def inMemoryRepo: UIO[CustomerRepository] =
-    Ref.make(Map.empty[CustomerId, Customer]).map { ref =>
-      new CustomerRepository:
-        override def findById(id: CustomerId): UIO[Option[Customer]] =
-          ref.get.map(_.get(id))
-        override def findByEmail(email: EmailAddress): UIO[Option[Customer]] =
-          ref.get.map(_.values.find(_.contact.email == email))
-        override def findByRegistrationNumber(regNo: NonEmptyString): UIO[Option[Customer]] =
-          ref.get.map(_.values.find(_.company.exists(_.registrationNumber == regNo)))
-        override def findByVatId(vatId: NonEmptyString): UIO[Option[Customer]] =
-          ref.get.map(_.values.find(_.company.flatMap(_.vatId).contains(vatId)))
-        override def search(filter: CustomerFilter): UIO[List[Customer]] =
-          ref.get.map(all => CustomerSearch(filter, all.values))
-        override def save(customer: Customer): UIO[Unit] =
-          ref.update(_ + (customer.id -> customer))
-    }
+  private def inMemoryRepo(): CustomerRepository =
+    val ref = new AtomicReference(Map.empty[CustomerId, Customer])
+    new CustomerRepository:
+      override def findById(id: CustomerId): Option[Customer] =
+        ref.get().get(id)
+      override def findByEmail(email: EmailAddress): Option[Customer] =
+        ref.get().values.find(_.contact.email == email)
+      override def findByRegistrationNumber(regNo: NonEmptyString): Option[Customer] =
+        ref.get().values.find(_.company.exists(_.registrationNumber == regNo))
+      override def findByVatId(vatId: NonEmptyString): Option[Customer] =
+        ref.get().values.find(_.company.flatMap(_.vatId).contains(vatId))
+      override def search(filter: CustomerFilter): List[Customer] =
+        CustomerSearch(filter, ref.get().values)
+      override def save(customer: Customer): Unit =
+        ref.update(_ + (customer.id -> customer))
 
-  private def services: UIO[(CustomerService, EventBus)] =
-    for
-      bus  <- EventBus.init
-      repo <- inMemoryRepo
-    yield (CustomerServiceLive.make(repo, bus), bus)
+  private def services(): (CustomerService, EventBus) =
+    val bus  = EventBus.init()
+    val repo = inMemoryRepo()
+    (CustomerServiceLive.make(repo, bus), bus)
 
   "CustomerDomainSpec" - {
     "B2B registration requires CompanyProfile and starts in PendingApproval; Individual starts Active" in {
@@ -163,40 +161,35 @@ object CustomerDomainSpec extends ZSpec:
     }
 
     "CustomerServiceLive enforces duplicate email check, supports Email/IČO/DIČ lookup, and emits domain events" in {
-      locally {
-        for
-          (svc, bus) <- services
-          queue      <- bus.subscribe
-          cmd = RegisterCustomerCmd(
-            CustomerId.unsafe("c-1"),
-            CustomerSegment.Agency,
-            Some(sampleCompany),
-            contact("agency@studio.cz"),
-            sampleAddress
-          )
-          v1      <- svc.register(cmd)
-          dup     <- svc.register(cmd.copy(id = CustomerId.unsafe("c-2"))).either
-          dupId   <- svc.register(cmd.copy(contact = contact("other@studio.cz"))).either
-          byEmail <- svc.findByIdentifier(CustomerIdentifier.Email(cmd.contact.email))
-          byIco   <- svc.findByIdentifier(CustomerIdentifier.CompanyRegNo(sampleCompany.registrationNumber))
-          byDic   <- svc.findByIdentifier(CustomerIdentifier.VatId(sampleCompany.vatId.get))
-          missing <- svc.findByIdentifier(CustomerIdentifier.CompanyRegNo(NonEmptyString.unsafe("99999999"))).either
-          v2      <- svc.approve(v1.id)
-          events  <- queue.drain
-          ev1 = events(0)
-          ev2 = events(1)
-        yield {
-          assert(v1.status == CustomerStatus.PendingApproval)
-          assert(dup == Left(CustomerError.EmailAlreadyRegistered(cmd.contact.email)))
-          assert(dupId == Left(CustomerError.CustomerIdAlreadyExists(cmd.id)))
-          assert(byEmail.id == v1.id)
-          assert(byIco.id == v1.id)
-          assert(byDic.id == v1.id)
-          assert(missing.isLeft)
-          assert(v2.status == CustomerStatus.Active)
-          assert(ev1.isInstanceOf[CustomerRegistered])
-          assert(ev2.isInstanceOf[CustomerApproved])
-        }
-      }
+      val (svc, bus) = services()
+      val queue      = autoClose(bus.subscribe())
+      val cmd        = RegisterCustomerCmd(
+        CustomerId.unsafe("c-1"),
+        CustomerSegment.Agency,
+        Some(sampleCompany),
+        contact("agency@studio.cz"),
+        sampleAddress
+      )
+      val v1      = svc.register(cmd).orDieAny
+      val dup     = svc.register(cmd.copy(id = CustomerId.unsafe("c-2")))
+      val dupId   = svc.register(cmd.copy(contact = contact("other@studio.cz")))
+      val byEmail = svc.findByIdentifier(CustomerIdentifier.Email(cmd.contact.email)).orDieAny
+      val byIco   = svc.findByIdentifier(CustomerIdentifier.CompanyRegNo(sampleCompany.registrationNumber)).orDieAny
+      val byDic   = svc.findByIdentifier(CustomerIdentifier.VatId(sampleCompany.vatId.get)).orDieAny
+      val missing = svc.findByIdentifier(CustomerIdentifier.CompanyRegNo(NonEmptyString.unsafe("99999999")))
+      val v2      = svc.approve(v1.id).orDieAny
+      val events  = queue.drain()
+      val ev1     = events(0)
+      val ev2     = events(1)
+      assert(v1.status == CustomerStatus.PendingApproval)
+      assert(dup == Left(CustomerError.EmailAlreadyRegistered(cmd.contact.email)))
+      assert(dupId == Left(CustomerError.CustomerIdAlreadyExists(cmd.id)))
+      assert(byEmail.id == v1.id)
+      assert(byIco.id == v1.id)
+      assert(byDic.id == v1.id)
+      assert(missing.isLeft)
+      assert(v2.status == CustomerStatus.Active)
+      assert(ev1.isInstanceOf[CustomerRegistered])
+      assert(ev2.isInstanceOf[CustomerApproved])
     }
   }

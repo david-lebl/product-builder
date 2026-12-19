@@ -1,14 +1,12 @@
 package mpbuilder.editor.browser
 
-import zio.*
-import mpbuilder.ui.kit.reactive.*
-
 import mpbuilder.design.*
 import mpbuilder.editor.*
 import mpbuilder.editor.theme.EditorTheme
 import org.scalajs.dom
 
 import scala.concurrent.ExecutionContext.Implicits.global
+import scala.concurrent.Future
 import scala.scalajs.js
 import scala.scalajs.js.typedarray.{ArrayBuffer, Uint8Array}
 
@@ -57,8 +55,6 @@ object BrowserEditor:
 
   private def controller: Option[EditorController] = EditorBridge.current
 
-  private def evalSync[A](eff: UIO[A]): A = UiRuntime.runNow(eff)
-
   private def closest(target: dom.EventTarget, selector: String): Option[dom.Element] =
     target match
       case el: dom.Element => Option(el.closest(selector))
@@ -85,7 +81,7 @@ object BrowserEditor:
       case _ => false
 
   private def editing(ctrl: EditorController): Boolean =
-    dom.document.querySelector(".ve-workspace") != null && evalSync(ctrl.screen.get) == EditorScreen.Editing
+    dom.document.querySelector(".ve-workspace") != null && ctrl.screen.get == EditorScreen.Editing
 
   // ── Gesture state ────────────────────────────────────────────────────────
 
@@ -141,7 +137,7 @@ object BrowserEditor:
       page <- pageElement
     do
       pendingMove = None
-      val previews = evalSync(ctrl.pointerMove(toMm(page, ev.clientX, ev.clientY), ev.shiftKey, ev.altKey))
+      val previews = ctrl.pointerMove(toMm(page, ev.clientX, ev.clientY), ev.shiftKey, ev.altKey)
       applyPreviews(previews)
 
   // ── Photo import ─────────────────────────────────────────────────────────
@@ -218,14 +214,14 @@ object BrowserEditor:
                else scala.concurrent.Future.unit)
           yield (asset, url)
         fut.foreach { (asset, url) =>
-          EditorBridge.runAsync(
-            ctrl
-              .addPhoto(asset, url, if idx == 0 then drop else None) *> ctrl.retraceAutoContour(forceMask = true)
-          )
+          EditorBridge.runAsync {
+            ctrl.addPhoto(asset, url, if idx == 0 then drop else None)
+            ctrl.retraceAutoContour(forceMask = true)
+          }
         }
         fut.failed.foreach { err =>
           dom.console.error(s"Photo import failed: $err")
-          EditorBridge.runAsync(ctrl.toastMessage("ve-toast-upload-failed"))
+          ctrl.toastMessage("ve-toast-upload-failed")
         }
       }
     }
@@ -248,8 +244,8 @@ object BrowserEditor:
         page: DesignPage,
         assetUrls: Map[AssetId, String],
         maxDimensionPx: Int
-    ): UIO[Option[String]] =
-      ZIO.fromFuture(_ => renderPreviewPng(doc, page, assetUrls, maxDimensionPx)).orDie
+    ): Future[Option[String]] =
+      renderPreviewPng(doc, page, assetUrls, maxDimensionPx)
 
   private def renderPreviewPng(
       doc: DesignDocument,
@@ -442,8 +438,8 @@ object BrowserEditor:
         source: ContourSource,
         assetUrls: Map[AssetId, String],
         removeSolidBg: Boolean
-    ): UIO[Option[AlphaMask]] =
-      ZIO.fromFuture(_ => rasterizeMask(doc, page, source, assetUrls, removeSolidBg)).orDie
+    ): Future[Option[AlphaMask]] =
+      rasterizeMask(doc, page, source, assetUrls, removeSolidBg)
 
   private def rasterizeMask(
       doc: DesignDocument,
@@ -703,8 +699,8 @@ object BrowserEditor:
                           case Some(el) => Some(CanvasTarget.Element(ElementId.unsafe(el.getAttribute("data-ve-el"))))
                           case None     => Some(CanvasTarget.Background)
                     target.foreach { t =>
-                      evalSync(ctrl.pointerDown(t, point, ev.shiftKey))
-                      if evalSync(ctrl.gestureActive) then
+                      ctrl.pointerDown(t, point, ev.shiftKey)
+                      if ctrl.gestureActive then
                         drag = Some(Drag(ev.pointerId, Map.empty))
                         ev.preventDefault()
                     }
@@ -734,8 +730,8 @@ object BrowserEditor:
             ctrl <- controller
             page <- pageElement
           do
-            if ev.`type` == "pointercancel" then evalSync(ctrl.pointerCancel)
-            else evalSync(ctrl.pointerUp(toMm(page, ev.clientX, ev.clientY), ev.shiftKey, ev.altKey))
+            if ev.`type` == "pointercancel" then ctrl.pointerCancel
+            else ctrl.pointerUp(toMm(page, ev.clientX, ev.clientY), ev.shiftKey, ev.altKey)
           scheduleRestore(d.saved)
         }
         photoDrag.foreach { pd =>
@@ -748,9 +744,7 @@ object BrowserEditor:
               page <- pageElement
               if over != null && over.closest("[data-ve-canvas]") != null
             do
-              EditorBridge.runAsync(
-                ctrl.placePhoto(AssetId.unsafe(pd.assetId), Some(toMm(page, ev.clientX, ev.clientY)))
-              )
+              ctrl.placePhoto(AssetId.unsafe(pd.assetId), Some(toMm(page, ev.clientX, ev.clientY)))
         }
       dom.window.addEventListener("pointerup", finish)
       dom.window.addEventListener("pointercancel", finish)
@@ -772,7 +766,7 @@ object BrowserEditor:
               if (ev.ctrlKey || ev.metaKey) && closest(ev.target, "[data-ve-canvas]").isDefined then
                 controller.foreach { ctrl =>
                   ev.preventDefault()
-                  evalSync(ctrl.zoomBy(if ev.deltaY < 0 then 1.1 else 1 / 1.1))
+                  ctrl.zoomBy(if ev.deltaY < 0 then 1.1 else 1 / 1.1)
                 }
         ): js.Function1[dom.WheelEvent, Unit],
         js.Dynamic.literal(passive = false).asInstanceOf[dom.EventListenerOptions]
@@ -800,9 +794,9 @@ object BrowserEditor:
             if closest(ev.target, "[data-ve-upload]").isDefined then pickFiles()
             if closest(ev.target, "[data-ve-download-preview]").isDefined then
               controller.foreach { ctrl =>
-                val d    = evalSync(ctrl.doc.get)
-                val urls = evalSync(ctrl.assetUrls.get)
-                val name = evalSync(ctrl.session.get).map(_.name).getOrElse("design")
+                val d    = ctrl.doc.get
+                val urls = ctrl.assetUrls.get
+                val name = ctrl.session.get.map(_.name).getOrElse("design")
                 val safe = name.trim.replaceAll("[^A-Za-z0-9._-]+", "-").stripPrefix("-").stripSuffix("-").take(48)
                 val file = s"${if safe.isEmpty then "design" else safe}-preview.png"
                 renderPreviewPng(d, d.pages.head, urls, maxDimensionPx = 960).foreach {
@@ -810,9 +804,9 @@ object BrowserEditor:
                     val a = dom.document.createElement("a").asInstanceOf[dom.HTMLAnchorElement]
                     a.href = dataUrl
                     a.setAttribute("download", file)
-                    dom.document.body.appendChild(a)
+                    val _ = dom.document.body.appendChild(a)
                     a.click()
-                    dom.document.body.removeChild(a)
+                    val _ = dom.document.body.removeChild(a)
                   case None => ()
                 }
               }
@@ -820,9 +814,9 @@ object BrowserEditor:
               val a = dom.document.createElement("a").asInstanceOf[dom.HTMLAnchorElement]
               a.href = btn.getAttribute("data-ve-download")
               a.setAttribute("download", Option(btn.getAttribute("data-ve-download-name")).getOrElse("design.svg"))
-              dom.document.body.appendChild(a)
+              val _ = dom.document.body.appendChild(a)
               a.click()
-              dom.document.body.removeChild(a)
+              val _ = dom.document.body.removeChild(a)
             }
       )
 
@@ -855,7 +849,7 @@ object BrowserEditor:
             val size = (canvas.clientWidth.toDouble, canvas.clientHeight.toDouble)
             if size != lastSize && size._1 > 0 && size._2 > 0 then
               lastSize = size
-              evalSync(ctrl.setViewport(size._1, size._2))
+              ctrl.setViewport(size._1, size._2)
         ,
         300
       )

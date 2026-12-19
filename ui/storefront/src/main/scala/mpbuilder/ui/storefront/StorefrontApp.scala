@@ -2,7 +2,6 @@ package mpbuilder.ui.storefront
 
 import com.raquo.laminar.api.L
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.catalog.{PresetId, ProductCategory}
@@ -27,7 +26,7 @@ object StorefrontApp:
   def render(
       state: StorefrontState,
       adminHref: Option[String] = None,
-      onDesignOnline: Option[DesignOnlineRequest => UIO[Unit]] = None,
+      onDesignOnline: Option[DesignOnlineRequest => Unit] = None,
       designStudioHref: Option[String] = None,
       networkActivity: Option[Signal[Int]] = None,
       showDemoNote: Boolean = false
@@ -40,12 +39,12 @@ object StorefrontApp:
     val authModalUI  = AuthModal.render(state)
     val builderHost  = ConfiguratorHost.Storefront(
       onAddToCart = (draft, _) => state.addDraftToCart(draft),
-      onQuickOrder = (draft, _) => state.startQuickOrder(draft),
+      onQuickOrder = (draft, _) => UiRuntime.run(state.startQuickOrder(draft)),
       artworkUpload = state.draftArtworkZone,
       blobLinks = state.blobLinks,
       onPreviewArtwork = (art, ctx) => state.artworkPreview.open(art, contextTitle = ctx),
       onLinkCopied = url => state.notifyLinkCopied(url),
-      onArtworkRemoved = () => state.i18n.now("cfg-artwork-removed-toast").flatMap(state.showToast),
+      onArtworkRemoved = () => state.showToast(state.i18n.now("cfg-artwork-removed-toast")),
       onDesignOnline = onDesignOnline
     )
 
@@ -53,27 +52,25 @@ object StorefrontApp:
 
     // "Design in Design Studio" from the product detail page: load the preset into the configurator, then open
     // the editor for its first printable part so the finished design attaches to that configuration.
-    val designFromDetail: Option[(ProductCategory, PresetId) => UIO[Unit]] =
+    val designFromDetail: Option[(ProductCategory, PresetId) => Unit] =
       onDesignOnline.map { open => (cat: ProductCategory, presetId: PresetId) =>
-        for
-          _    <- state.openBuilder(Some(cat.id), Some(presetId))
-          d    <- state.configurator.draft.get
-          lang <- state.i18n.currentLanguage
-          _    <- d.components.find(c => cat.templateFor(c.key).forall(_.printable)) match
-            case Some(comp) if d.categoryId == cat.id =>
-              open(
-                DesignOnlineRequest(
-                  categoryId = cat.id,
-                  categoryName = cat.name(Language.En),
-                  componentKey = comp.key,
-                  componentLabel = cat.templateFor(comp.key).map(_.label(lang)).getOrElse(comp.key.value),
-                  trimSize = d.specs.dimensions.finishedBoundingBox,
-                  pageCount = d.specs.binding.map(_.totalPages),
-                  designId = d.designs.get(comp.key)
-                )
+        state.openBuilder(Some(cat.id), Some(presetId))
+        val d    = state.configurator.draft.get
+        val lang = state.i18n.currentLanguage
+        d.components.find(c => cat.templateFor(c.key).forall(_.printable)) match
+          case Some(comp) if d.categoryId == cat.id =>
+            open(
+              DesignOnlineRequest(
+                categoryId = cat.id,
+                categoryName = cat.name(Language.En),
+                componentKey = comp.key,
+                componentLabel = cat.templateFor(comp.key).map(_.label(lang)).getOrElse(comp.key.value),
+                trimSize = d.specs.dimensions.finishedBoundingBox,
+                pageCount = d.specs.binding.map(_.totalPages),
+                designId = d.designs.get(comp.key)
               )
-            case _ => ZIO.unit
-        yield ()
+            )
+          case _ => ()
       }
 
     div(
@@ -163,7 +160,7 @@ object StorefrontApp:
         .combineLatest(state.currentCustomer)
         .combineLatest(state.cartItemCountSignal)
 
-    def navBtn(icon: Icon, labelKey: String, active: Boolean, action: => UIO[Unit]): Node =
+    def navBtn(icon: Icon, labelKey: String, active: Boolean, action: => Unit): Node =
       button(
         cls          := (if active then "mp-btn mp-btn-nav-active mp-btn-sm" else "mp-btn mp-btn-ghost mp-btn-sm"),
         aria.current := (if active then "page" else "false"),
@@ -294,7 +291,7 @@ object StorefrontApp:
                 Controls.iconButton(
                   if open then Icon.Close else Icon.Menu,
                   if isCs then "Menu" else "Menu",
-                  state.mobileMenuOpen.updateAndGet(!_).unit,
+                  state.mobileMenuOpen.update(!_),
                   outlined = true
                 )
               })
@@ -310,14 +307,14 @@ object StorefrontApp:
       adminHref: Option[String],
       designStudioHref: Option[String]
   ): Node =
-    def item(icon: Icon, labelNode: Node, action: => UIO[Unit]): Node =
+    def item(icon: Icon, labelNode: Node, action: => Unit): Node =
       button(
         cls            := "mp-btn mp-btn-ghost",
         justifyContent := "flex-start",
         width          := "100%",
         padding        := "11px 12px",
         fontSize       := "15px",
-        onClick.run(state.mobileMenuOpen.set(false) *> action),
+        onClick.run { state.mobileMenuOpen.set(false); action },
         Icons(icon, 18),
         labelNode
       )
@@ -350,7 +347,7 @@ object StorefrontApp:
                     button(
                       cls   := "mp-btn mp-btn-primary",
                       width := "100%",
-                      onClick.run(state.mobileMenuOpen.set(false) *> state.authModalOpen.set(true)),
+                      onClick.run { state.mobileMenuOpen.set(false); state.authModalOpen.set(true) },
                       Icons(Icon.LogIn, 16),
                       span(child.text <-- state.i18n.t("nav-sign-in"))
                     ),

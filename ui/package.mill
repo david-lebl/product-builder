@@ -32,6 +32,7 @@ object `package` extends Module {
     private def dir = moduleDir
     object jvm extends BackendJvmModule {
       def baseDir = dir
+      def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-jvm")
       def moduleDeps = Seq(
         modules.shared.jvm,
         modules.artwork.`01-c-core`.jvm,
@@ -43,6 +44,7 @@ object `package` extends Module {
 
     object js extends BackendJsModule {
       def baseDir = dir
+      def sources = Task.Sources(dir / "src" / "main" / "scala", dir / "src" / "main" / "scala-js")
       def moduleDeps = Seq(
         modules.shared.js,
         modules.artwork.`01-c-core`.js,
@@ -134,7 +136,7 @@ object `package` extends Module {
         modules.backoffice.`01-i-http-api`.jvm,
         files.jvm,
       )
-      def mvnDeps = backendCoreDeps ++ httpDeps ++ jsonDeps ++ tapirClientDeps
+      def mvnDeps = backendJvmCoreDeps ++ httpDeps ++ jsonDeps ++ tapirClientDeps
       object test extends CoreTests
     }
 

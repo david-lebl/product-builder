@@ -3,7 +3,6 @@ package db
 
 import core.*
 import com.augustnagro.magnum.*
-import zio.*
 import mpbuilder.json.DomainCodecs.given
 import mpbuilder.platform.db.{Database, MigrationSet, SqlColumns, SqlWhere}
 import mpbuilder.platform.db.Frags
@@ -83,7 +82,7 @@ private[ordering] object OrderingRows:
   ) derives DbCodec
 
   /** Selects the lines (and their artwork links) of the given parents, in line order. */
-  def loadLines(table: String, parentCol: String, specNote: Boolean, parentIds: Chunk[String])(using
+  def loadLines(table: String, parentCol: String, specNote: Boolean, parentIds: Vector[String])(using
       DbCon
   ): (List[LineRow], Map[(String, OrderLineId), Map[ComponentKey, ArtworkId]]) =
     val specCol = if specNote then "spec_note" else "NULL::text AS spec_note"
@@ -116,7 +115,7 @@ private[ordering] object OrderingRows:
   )(using DbCon): Unit =
     val _ = (Frags.lit(s"DELETE FROM ordering.$table WHERE $parentCol = ") ++ sql"$parentId").update.run()
     lines.zipWithIndex.foreach { (l, position) =>
-      (Frags.lit(
+      val _ = (Frags.lit(
         s"""INSERT INTO ordering.$table
                      ($parentCol, line_id, position, product, run_quantity, version_count, speed, copies, weight_grams,
                       ${if table == "order_lines" then "spec_note, " else ""}production_note, quote_id, pricelist_id,
@@ -128,7 +127,7 @@ private[ordering] object OrderingRows:
                        ${l.unitNet}, ${l.taxRate}, ${l.unitTax}, ${l.unitGross})""").update.run()
     }
     artworks.foreach { a =>
-      (Frags.lit(
+      val _ = (Frags.lit(
         s"INSERT INTO ordering.${table.stripSuffix("s")}_artworks ($parentCol, line_id, component_key, artwork_id) "
       ) ++ sql"VALUES (${a.parentId}, ${a.lineId}, ${a.componentKey}, ${a.artworkId})").update.run()
     }
@@ -332,12 +331,12 @@ import OrderingRows.{given, *}
 
 private[ordering] final class PostgresCartRepository(db: Database) extends CartRepository:
 
-  override def find(owner: Shopper): UIO[Option[Cart]] =
+  override def find(owner: Shopper): Option[Cart] =
     val key = cartKey(owner)
     db.run {
       val rows = sql"""SELECT owner_kind, owner_ref, promo_code_id, promo_code, promo_discount_net, promo_free_delivery
                                  FROM ordering.carts WHERE cart_key = $key""".query[CartRow].run()
-      val (lines, artworks) = loadLines("cart_lines", "cart_key", specNote = false, Chunk(key))
+      val (lines, artworks) = loadLines("cart_lines", "cart_key", specNote = false, Vector(key))
       val cartLines         = lines.map { l =>
         CartLine(
           l.lineId,
@@ -358,7 +357,7 @@ private[ordering] final class PostgresCartRepository(db: Database) extends CartR
       yield Cart(owner, nonEmpty, promoOf(r.promoCodeId, r.promoCode, r.promoDiscountNet, r.promoFreeDelivery))
     }
 
-  override def save(cart: Cart): UIO[Unit] =
+  override def save(cart: Cart): Unit =
     val promo = cart.appliedPromo
     val key   = cartKey(cart.owner)
     db.tx {
@@ -394,8 +393,10 @@ private[ordering] final class PostgresCartRepository(db: Database) extends CartR
       ()
     }
 
-  override def delete(owner: Shopper): UIO[Unit] =
-    db.tx(sql"DELETE FROM ordering.carts WHERE cart_key = ${cartKey(owner)}".update.run()).unit
+  override def delete(owner: Shopper): Unit =
+    db.tx {
+      val _ = sql"DELETE FROM ordering.carts WHERE cart_key = ${cartKey(owner)}".update.run()
+    }
 
 /** Orders are stored relationally: the order row, its lines (+ artwork links), staff notes and an insert-only
   * `order_status_events` table that is the source of truth for the audit timeline.
@@ -415,10 +416,10 @@ private[ordering] final class PostgresOrderRepository(db: Database) extends Orde
                  promo_code_id, promo_code, promo_discount_snapshot, promo_free_delivery, access_key
           FROM ordering.orders"""
 
-  private def load(where: Frag): UIO[List[Order]] =
+  private def load(where: Frag): List[Order] =
     db.run {
       val rows              = (selectOrders ++ where).query[OrderRow].run()
-      val ids               = Chunk.fromIterable(rows.map(_.id.value))
+      val ids               = rows.map(_.id.value)
       val (lines, artworks) = loadLines("order_lines", "order_id", specNote = true, ids)
       val events            = sql"""SELECT order_id, from_status, from_reason, to_status, to_reason, actor_kind, actor_ref,
                                         actor_name, note, occurred_at
@@ -485,14 +486,14 @@ private[ordering] final class PostgresOrderRepository(db: Database) extends Orde
       }
     }
 
-  override def findById(id: OrderId): UIO[Option[Order]] =
-    load(sql" WHERE id = $id").map(_.headOption)
+  override def findById(id: OrderId): Option[Order] =
+    load(sql" WHERE id = $id").headOption
 
-  override def findByAccessKey(key: OrderAccessKey): UIO[Option[Order]] =
-    load(sql" WHERE access_key = $key").map(_.headOption)
+  override def findByAccessKey(key: OrderAccessKey): Option[Order] =
+    load(sql" WHERE access_key = $key").headOption
 
-  override def search(filter: OrderFilter): UIO[List[Order]] =
-    val statuses   = Chunk.fromIterable(filter.statuses.toList.map(_.toString).sorted)
+  override def search(filter: OrderFilter): List[Order] =
+    val statuses   = filter.statuses.toVector.map(_.toString).sorted
     val conditions = List(
       Option.when(filter.statuses.nonEmpty)(sql"status = ANY($statuses)"),
       filter.paymentStatus.map(ps => sql"payment_status = $ps"),
@@ -505,7 +506,7 @@ private[ordering] final class PostgresOrderRepository(db: Database) extends Orde
     ).flatten
     load(SqlWhere(conditions) ++ sql""" ORDER BY placed_at DESC, id COLLATE "C" DESC""")
 
-  override def save(order: Order): UIO[Unit] =
+  override def save(order: Order): Unit =
     val c                   = order.customer
     val b                   = order.billingAddress
     val t                   = order.totals
@@ -596,7 +597,7 @@ private[ordering] final class PostgresOrderRepository(db: Database) extends Orde
       )
       val _ = sql"DELETE FROM ordering.order_internal_notes WHERE order_id = ${order.id}".update.run()
       order.internalNotes.zipWithIndex.foreach { (n, i) =>
-        sql"""INSERT INTO ordering.order_internal_notes (order_id, position, author_id, author_name, text, created_at)
+        val _ = sql"""INSERT INTO ordering.order_internal_notes (order_id, position, author_id, author_name, text, created_at)
                    VALUES (${order.id}, $i, ${n.authorId}, ${n.authorName}, ${n.text}, ${n.createdAt})""".update.run()
       }
       // Append only the status events not yet persisted (history is immutable).
@@ -606,7 +607,7 @@ private[ordering] final class PostgresOrderRepository(db: Database) extends Orde
         val from              = ev.from.map(statusColumns)
         val (to, toReason)    = statusColumns(ev.to)
         val (kind, ref, name) = actorColumns(ev.actor)
-        sql"""INSERT INTO ordering.order_status_events
+        val _ = sql"""INSERT INTO ordering.order_status_events
                      (order_id, seq, from_status, from_reason, to_status, to_reason, actor_kind, actor_ref, actor_name,
                       note, occurred_at)
                    VALUES (${order.id}, $seq, ${from.map(_._1)}, ${from.flatMap(
@@ -615,7 +616,6 @@ private[ordering] final class PostgresOrderRepository(db: Database) extends Orde
                            ${ev.note}, ${ev.occurredAt})
                    ON CONFLICT (order_id, seq) DO NOTHING""".update.run()
       }
-      ()
     }
 
 private[ordering] final class PostgresDeliveryCatalogRepository(db: Database) extends DeliveryCatalogRepository:
@@ -625,7 +625,7 @@ private[ordering] final class PostgresDeliveryCatalogRepository(db: Database) ex
                  max_weight_grams, is_active
           FROM ordering.courier_options"""
 
-  override def pickupLocations: UIO[List[ShopPickupLocation]] =
+  override def pickupLocations: List[ShopPickupLocation] =
     db.run(
       sql"SELECT id, name, address, opening_hours, is_active FROM ordering.pickup_locations ORDER BY position"
         .query[PickupRow]
@@ -634,19 +634,21 @@ private[ordering] final class PostgresDeliveryCatalogRepository(db: Database) ex
         .map(_.toDomain)
     )
 
-  override def savePickupLocation(loc: ShopPickupLocation): UIO[Unit] =
-    db.tx(
-      sql"""INSERT INTO ordering.pickup_locations (id, name, address, opening_hours, is_active)
+  override def savePickupLocation(loc: ShopPickupLocation): Unit =
+    db.tx {
+      val _ = sql"""INSERT INTO ordering.pickup_locations (id, name, address, opening_hours, is_active)
             VALUES (${loc.id}, ${loc.name}, ${loc.address}, ${loc.openingHours}, ${loc.isActive})
             ON CONFLICT (id) DO UPDATE SET
               name = EXCLUDED.name, address = EXCLUDED.address, opening_hours = EXCLUDED.opening_hours,
               is_active = EXCLUDED.is_active, updated_at = now()""".update.run()
-    ).unit
+    }
 
-  override def deletePickupLocation(id: DeliveryOptionId): UIO[Unit] =
-    db.tx(sql"DELETE FROM ordering.pickup_locations WHERE id = $id".update.run()).unit
+  override def deletePickupLocation(id: DeliveryOptionId): Unit =
+    db.tx {
+      val _ = sql"DELETE FROM ordering.pickup_locations WHERE id = $id".update.run()
+    }
 
-  override def courierOptions(currency: Currency): UIO[List[CourierServiceOption]] =
+  override def courierOptions(currency: Currency): List[CourierServiceOption] =
     db.run(
       (selectCouriers ++ sql" WHERE currency = $currency ORDER BY position")
         .query[CourierRow]
@@ -655,12 +657,12 @@ private[ordering] final class PostgresDeliveryCatalogRepository(db: Database) ex
         .map(_.toDomain)
     )
 
-  override def allCourierOptions: UIO[List[CourierServiceOption]] =
+  override def allCourierOptions: List[CourierServiceOption] =
     db.run((selectCouriers ++ sql" ORDER BY currency, position").query[CourierRow].run().toList.map(_.toDomain))
 
-  override def saveCourierOption(o: CourierServiceOption): UIO[Unit] =
-    db.tx(
-      sql"""INSERT INTO ordering.courier_options
+  override def saveCourierOption(o: CourierServiceOption): Unit =
+    db.tx {
+      val _ = sql"""INSERT INTO ordering.courier_options
               (currency, id, name, estimated_delivery, fee_net, tax_rate, free_shipping_threshold_net, max_weight_grams,
                is_active)
             VALUES (${o.currency}, ${o.id}, ${o.name}, ${o.estimatedDelivery}, ${o.feeNet}, ${o.taxRate},
@@ -670,28 +672,30 @@ private[ordering] final class PostgresDeliveryCatalogRepository(db: Database) ex
               tax_rate = EXCLUDED.tax_rate, free_shipping_threshold_net = EXCLUDED.free_shipping_threshold_net,
               max_weight_grams = EXCLUDED.max_weight_grams, is_active = EXCLUDED.is_active,
               updated_at = now()""".update.run()
-    ).unit
+    }
 
-  override def deleteCourierOption(id: DeliveryOptionId, currency: Currency): UIO[Unit] =
-    db.tx(sql"DELETE FROM ordering.courier_options WHERE currency = $currency AND id = $id".update.run()).unit
+  override def deleteCourierOption(id: DeliveryOptionId, currency: Currency): Unit =
+    db.tx {
+      val _ = sql"DELETE FROM ordering.courier_options WHERE currency = $currency AND id = $id".update.run()
+    }
 
   private def selectBanks =
     sql"SELECT currency, iban, bic, account_holder FROM ordering.bank_accounts"
 
-  override def bankAccount(currency: Currency): UIO[Option[BankAccountConfig]] =
+  override def bankAccount(currency: Currency): Option[BankAccountConfig] =
     db.run((selectBanks ++ sql" WHERE currency = $currency").query[BankAccountRow].run().headOption.map(_.toDomain))
 
-  override def allBankAccounts: UIO[Map[Currency, BankAccountConfig]] =
+  override def allBankAccounts: Map[Currency, BankAccountConfig] =
     db.run(selectBanks.query[BankAccountRow].run().toList.map(r => r.currency -> r.toDomain).toMap)
 
-  override def saveBankAccount(currency: Currency, config: BankAccountConfig): UIO[Unit] =
-    db.tx(
-      sql"""INSERT INTO ordering.bank_accounts (currency, iban, bic, account_holder)
+  override def saveBankAccount(currency: Currency, config: BankAccountConfig): Unit =
+    db.tx {
+      val _ = sql"""INSERT INTO ordering.bank_accounts (currency, iban, bic, account_holder)
             VALUES ($currency, ${config.iban}, ${config.bic}, ${config.accountHolder})
             ON CONFLICT (currency) DO UPDATE SET
               iban = EXCLUDED.iban, bic = EXCLUDED.bic, account_holder = EXCLUDED.account_holder,
               updated_at = now()""".update.run()
-    ).unit
+    }
 
 /** PostgreSQL-backed ordering repositories. */
 private[ordering] final case class OrderingRepositories(
@@ -725,15 +729,12 @@ object OrderingDb:
       couriers: List[CourierServiceOption],
       bankAccounts: Map[Currency, BankAccountConfig],
       orders: List[Order]
-  ): UIO[Boolean] =
+  ): Boolean =
     val r = repositories(db)
-    r.delivery.pickupLocations.flatMap { existing =>
-      if existing.nonEmpty then ZIO.succeed(false)
-      else
-        for
-          _ <- ZIO.foreachDiscard(pickups)(r.delivery.savePickupLocation)
-          _ <- ZIO.foreachDiscard(couriers)(r.delivery.saveCourierOption)
-          _ <- ZIO.foreachDiscard(bankAccounts.toList)((c, a) => r.delivery.saveBankAccount(c, a))
-          _ <- ZIO.foreachDiscard(orders)(r.orders.save)
-        yield true
-    }
+    if r.delivery.pickupLocations.nonEmpty then false
+    else
+      pickups.foreach(r.delivery.savePickupLocation)
+      couriers.foreach(r.delivery.saveCourierOption)
+      bankAccounts.foreach((c, a) => r.delivery.saveBankAccount(c, a))
+      orders.foreach(r.orders.save)
+      true

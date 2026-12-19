@@ -13,7 +13,6 @@ import mpbuilder.storefront.*
 import mpbuilder.storefront.http.api.*
 import mpbuilder.storefront.http.api.StorefrontApiCodecs.given
 import mpbuilder.storefront.http.api.StorefrontEndpoints as E
-import zio.*
 
 /** `StorefrontFacade` implemented over HTTP (`/api/v1/storefront`) by interpreting the shared Tapir
   * [[StorefrontEndpoints]]. Drop-in replacement for the in-memory facade.
@@ -22,18 +21,18 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
 
   private val http = new TapirCaller[StorefrontError](transport, baseUrl)
 
-  private def orPanic[A](v: IO[StorefrontError, A]): UIO[A] =
-    v.orDieWith(e => new RuntimeException(e.message))
+  private def orPanic[A](v: Either[StorefrontError, A]): A =
+    v.fold(e => throw new RuntimeException(e.message), identity)
 
   // ── Catalog & Product Builder ──────────────────────────────────────────────
 
-  override def getCatalog: UIO[ProductCatalog] =
+  override def getCatalog: ProductCatalog =
     orPanic(http.call(E.getCatalog, ()))
 
-  override def listShowcaseListings: UIO[List[ShowcaseListing]] =
+  override def listShowcaseListings: List[ShowcaseListing] =
     orPanic(http.call(E.listShowcaseListings, ()))
 
-  override def getExchangeRate(from: Currency, to: Currency): IO[StorefrontError, ExchangeRateQuote] =
+  override def getExchangeRate(from: Currency, to: Currency): Either[StorefrontError, ExchangeRateQuote] =
     http.call(E.getExchangeRate, (from, to))
 
   override def compatibleFinishes(
@@ -42,7 +41,7 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
       materialId: MaterialId,
       printingMethodId: Option[PrintingMethodId],
       alreadySelectedFinishIds: Set[FinishId]
-  ): IO[StorefrontError, List[Finish]] =
+  ): Either[StorefrontError, List[Finish]] =
     http.call(
       E.compatibleFinishes,
       CompatibleFinishesRequest(categoryId, componentKey, materialId, printingMethodId, alreadySelectedFinishIds)
@@ -53,7 +52,7 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
       componentKey: ComponentKey,
       materialId: MaterialId,
       printingMethodId: Option[PrintingMethodId]
-  ): IO[StorefrontError, Map[FinishType, BigDecimal]] =
+  ): Either[StorefrontError, Map[FinishType, BigDecimal]] =
     http.call(
       E.finishParameterLimits,
       FinishLimitsRequest(categoryId, componentKey, materialId, printingMethodId)
@@ -66,7 +65,7 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
       sessionToken: Option[SessionToken],
       promoCode: Option[String],
       lang: Language
-  ): IO[StorefrontError, ProductBuilderQuoteResult] =
+  ): Either[StorefrontError, ProductBuilderQuoteResult] =
     http.call(
       E.configureAndQuote,
       (bearerValue(sessionToken), ConfigureAndQuoteRequest(cmd, currency, speed, promoCode, lang))
@@ -80,7 +79,7 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
       specsOverride: Option[ProductSpecs],
       sessionToken: Option[SessionToken],
       lang: Language
-  ): IO[StorefrontError, ProductBuilderQuoteResult] =
+  ): Either[StorefrontError, ProductBuilderQuoteResult] =
     http.call(
       E.pricePreset,
       (bearerValue(sessionToken), PricePresetRequest(categoryId, presetId, currency, speed, specsOverride, lang))
@@ -92,7 +91,7 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
       currency: Currency,
       sessionToken: Option[SessionToken],
       promoCode: Option[String]
-  ): IO[StorefrontError, PriceMatrix] =
+  ): Either[StorefrontError, PriceMatrix] =
     http.call(
       E.quotePriceMatrix,
       (bearerValue(sessionToken), PriceMatrixRequest(cmd, quantities, currency, promoCode))
@@ -100,48 +99,45 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
 
   // ── Session & Authentication ───────────────────────────────────────────────
 
-  override def startSession: UIO[ShopperSession] =
+  override def startSession: ShopperSession =
     orPanic(http.call(E.startSession, ()))
 
-  override def currentSession(sessionToken: SessionToken): IO[StorefrontError, ShopperSession] =
+  override def currentSession(sessionToken: SessionToken): Either[StorefrontError, ShopperSession] =
     http.call(E.currentSession, bearerValue(sessionToken))
 
   override def loginWithPassword(
       sessionToken: SessionToken,
       email: EmailAddress,
       rawPassword: NonEmptyString
-  ): IO[StorefrontError, SignedIn] =
+  ): Either[StorefrontError, SignedIn] =
     http.call(E.loginWithPassword, (bearerValue(sessionToken), PasswordLoginRequest(email, rawPassword)))
 
   override def requestCustomerOtp(
       identifier: LoginIdentifier,
       language: Language = Language.En
-  ): IO[StorefrontError, OtpChallengeView] =
+  ): Either[StorefrontError, OtpChallengeView] =
     http.call(E.requestCustomerOtp, OtpRequest(identifier, language))
 
   override def verifyOtp(
       sessionToken: SessionToken,
       challengeId: OtpChallengeId,
       code: OtpCode
-  ): IO[StorefrontError, SignedIn] =
+  ): Either[StorefrontError, SignedIn] =
     http.call(E.verifyOtp, (bearerValue(sessionToken), OtpVerifyRequest(challengeId, code)))
 
   override def lookupCompany(
       sessionToken: SessionToken,
       query: String
-  ): IO[StorefrontError, RegisteredCompany] =
+  ): Either[StorefrontError, RegisteredCompany] =
     http.call(E.lookupCompany, (query, bearerValue(sessionToken)))
 
-  /** Never fails: when the server cannot be reached the client still needs a fresh guest session afterwards. */
-  override def logout(sessionToken: SessionToken): UIO[ShopperSession] =
-    http.call(E.logout, bearerValue(sessionToken)).either.flatMap {
-      case Right(guest) => ZIO.succeed(guest)
-      case _            => startSession
-    }
+  /** Never fails with a domain error: when logout returns an error the client still starts a fresh guest session. */
+  override def logout(sessionToken: SessionToken): ShopperSession =
+    http.call(E.logout, bearerValue(sessionToken)).getOrElse(startSession)
 
   // ── Cart ───────────────────────────────────────────────────────────────────
 
-  override def getCart(sessionToken: SessionToken): IO[StorefrontError, Option[CartView]] =
+  override def getCart(sessionToken: SessionToken): Either[StorefrontError, Option[CartView]] =
     http.call(E.getCart, bearerValue(sessionToken)).map(_.cart)
 
   override def addConfiguredProductToCart(
@@ -152,7 +148,7 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
       copies: Quantity,
       artworkIds: Map[ComponentKey, ArtworkId],
       productionNote: Option[String]
-  ): IO[StorefrontError, CartView] =
+  ): Either[StorefrontError, CartView] =
     http.call(
       E.addCartLine,
       (bearerValue(sessionToken), AddToCartRequest(cmd, currency, speed, copies, artworkIds, productionNote))
@@ -161,7 +157,7 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
   override def getCartLineConfiguration(
       sessionToken: SessionToken,
       lineId: OrderLineId
-  ): IO[StorefrontError, CartLineConfiguration] =
+  ): Either[StorefrontError, CartLineConfiguration] =
     http.call(E.getCartLineConfiguration, (lineId, bearerValue(sessionToken)))
 
   override def updateCartLineConfiguration(
@@ -172,7 +168,7 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
       speed: ManufacturingSpeed,
       artworkIds: Map[ComponentKey, ArtworkId],
       productionNote: Option[String]
-  ): IO[StorefrontError, CartView] =
+  ): Either[StorefrontError, CartView] =
     http.call(
       E.updateCartLineConfiguration,
       (lineId, bearerValue(sessionToken), UpdateCartLineRequest(cmd, currency, speed, artworkIds, productionNote))
@@ -182,25 +178,25 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
       sessionToken: SessionToken,
       lineId: OrderLineId,
       copies: Quantity
-  ): IO[StorefrontError, CartView] =
+  ): Either[StorefrontError, CartView] =
     http.call(E.updateCartLineCopies, (lineId, bearerValue(sessionToken), UpdateCopiesRequest(copies)))
 
   override def removeCartLine(
       sessionToken: SessionToken,
       lineId: OrderLineId
-  ): IO[StorefrontError, Option[CartView]] =
+  ): Either[StorefrontError, Option[CartView]] =
     http.call(E.removeCartLine, (lineId, bearerValue(sessionToken))).map(_.cart)
 
-  override def clearCart(sessionToken: SessionToken): IO[StorefrontError, Unit] =
+  override def clearCart(sessionToken: SessionToken): Either[StorefrontError, Unit] =
     http.call(E.clearCart, bearerValue(sessionToken))
 
   override def applyCartPromo(
       sessionToken: SessionToken,
       promoCode: String
-  ): IO[StorefrontError, CartView] =
+  ): Either[StorefrontError, CartView] =
     http.call(E.applyCartPromo, (bearerValue(sessionToken), ApplyPromoRequest(promoCode)))
 
-  override def removeCartPromo(sessionToken: SessionToken): IO[StorefrontError, Option[CartView]] =
+  override def removeCartPromo(sessionToken: SessionToken): Either[StorefrontError, Option[CartView]] =
     http.call(E.removeCartPromo, bearerValue(sessionToken)).map(_.cart)
 
   // ── Checkout ───────────────────────────────────────────────────────────────
@@ -210,7 +206,7 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
       source: CheckoutSource,
       currency: Currency,
       promoCode: Option[String]
-  ): IO[StorefrontError, CheckoutOptionsView] =
+  ): Either[StorefrontError, CheckoutOptionsView] =
     http.call(E.getCheckoutOptions, (bearerValue(sessionToken), CheckoutOptionsRequest(source, currency, promoCode)))
 
   override def previewCheckout(
@@ -219,7 +215,7 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
       currency: Currency,
       deliveryChoice: Option[DeliveryOptionChoice],
       promoCode: Option[String]
-  ): IO[StorefrontError, CheckoutPreview] =
+  ): Either[StorefrontError, CheckoutPreview] =
     http.call(
       E.previewCheckout,
       (bearerValue(sessionToken), CheckoutPreviewRequest(source, currency, deliveryChoice, promoCode))
@@ -228,15 +224,15 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
   override def submitCheckout(
       sessionToken: SessionToken,
       cmd: SubmitCheckoutCmd
-  ): IO[StorefrontError, CheckoutConfirmation] =
+  ): Either[StorefrontError, CheckoutConfirmation] =
     http.call(E.submitCheckout, (bearerValue(sessionToken), cmd))
 
-  override def listMyOrders(sessionToken: SessionToken): IO[StorefrontError, List[OrderView]] =
+  override def listMyOrders(sessionToken: SessionToken): Either[StorefrontError, List[OrderView]] =
     http.call(E.listMyOrders, bearerValue(sessionToken))
 
   // ── Self-service & Artwork ─────────────────────────────────────────────────
 
-  override def getOrder(sessionToken: SessionToken, access: OrderAccess): IO[StorefrontError, OrderView] =
+  override def getOrder(sessionToken: SessionToken, access: OrderAccess): Either[StorefrontError, OrderView] =
     access match
       case OrderAccess.Mine(orderId) => http.call(E.getMyOrder, (orderId, bearerValue(sessionToken)))
       case OrderAccess.Link(key)     => http.call(E.getLinkedOrder, (bearerValue(sessionToken), Some(key.value)))
@@ -244,7 +240,7 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
   override def linkGuestOrderToAccount(
       sessionToken: SessionToken,
       key: OrderAccessKey
-  ): IO[StorefrontError, OrderView] =
+  ): Either[StorefrontError, OrderView] =
     http.call(E.claimLinkedOrder, (bearerValue(sessionToken), Some(key.value)))
 
   override def updateMyAddresses(
@@ -252,7 +248,7 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
       billingAddress: Address,
       shippingAddresses: List[Address],
       defaultShippingIndex: Option[Int]
-  ): IO[StorefrontError, CustomerView] =
+  ): Either[StorefrontError, CustomerView] =
     http.call(
       E.updateMyAddresses,
       (bearerValue(sessionToken), UpdateAddressesRequest(billingAddress, shippingAddresses, defaultShippingIndex))
@@ -261,7 +257,7 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
   override def getOrderPaymentInstructions(
       sessionToken: SessionToken,
       access: OrderAccess
-  ): IO[StorefrontError, PaymentInstructions] =
+  ): Either[StorefrontError, PaymentInstructions] =
     access match
       case OrderAccess.Mine(orderId) =>
         http.call(E.getMyOrderPaymentInstructions, (orderId, bearerValue(sessionToken)))
@@ -274,7 +270,7 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
       expectedTrimSize: Dimension2D,
       expectedPageCount: Option[Int],
       payload: ArtworkUploadPayload
-  ): IO[StorefrontError, ArtworkSubmissionView] =
+  ): Either[StorefrontError, ArtworkSubmissionView] =
     http.call(
       E.uploadDraftArtwork,
       (bearerValue(sessionToken), DraftArtworkRequest(componentKey, expectedTrimSize, expectedPageCount, payload))
@@ -283,13 +279,13 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
   override def deleteDraftArtwork(
       sessionToken: SessionToken,
       artworkId: ArtworkId
-  ): IO[StorefrontError, Unit] =
+  ): Either[StorefrontError, Unit] =
     http.call(E.deleteDraftArtwork, (artworkId, bearerValue(sessionToken)))
 
   override def listOrderArtworks(
       sessionToken: SessionToken,
       access: OrderAccess
-  ): IO[StorefrontError, List[ArtworkSubmissionView]] =
+  ): Either[StorefrontError, List[ArtworkSubmissionView]] =
     access match
       case OrderAccess.Mine(orderId) => http.call(E.listMyOrderArtworks, (orderId, bearerValue(sessionToken)))
       case OrderAccess.Link(key) => http.call(E.listLinkedOrderArtworks, (bearerValue(sessionToken), Some(key.value)))
@@ -300,7 +296,7 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
       lineIndex: Int,
       componentKey: ComponentKey,
       payload: ArtworkUploadPayload
-  ): IO[StorefrontError, ArtworkSubmissionView] =
+  ): Either[StorefrontError, ArtworkSubmissionView] =
     val req = OrderLineArtworkRequest(lineIndex, componentKey, payload)
     access match
       case OrderAccess.Mine(orderId) =>
@@ -313,7 +309,7 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
       access: OrderAccess,
       lineId: OrderLineId,
       note: Option[String]
-  ): IO[StorefrontError, OrderView] =
+  ): Either[StorefrontError, OrderView] =
     val req = ProductionNoteRequest(note)
     access match
       case OrderAccess.Mine(orderId) =>
@@ -326,7 +322,7 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
       access: OrderAccess,
       artworkId: ArtworkId,
       payload: ArtworkUploadPayload
-  ): IO[StorefrontError, ArtworkSubmissionView] =
+  ): Either[StorefrontError, ArtworkSubmissionView] =
     access match
       case OrderAccess.Mine(orderId) =>
         http.call(E.reuploadMyOrderArtwork, (orderId, artworkId, bearerValue(sessionToken), payload))
@@ -340,7 +336,7 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
       purpose: UploadPurpose,
       fileName: NonEmptyString,
       size: ByteSize
-  ): IO[StorefrontError, UploadTicket] =
+  ): Either[StorefrontError, UploadTicket] =
     http
       .call(E.beginUpload, (bearerValue(sessionToken), BeginUploadRequest(purpose, fileName, size)))
       .map(StagedUploadCalls.ticketOf(_, size))
@@ -351,19 +347,19 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
       uploadId: UploadId,
       part: PartNumber,
       body: ByteStream
-  ): IO[StorefrontError, UploadProgress] =
-    StagedUploadCalls.collectPart(body).mapError(StorefrontError.ArtworkFailure(_)).flatMap { bytes =>
+  ): Either[StorefrontError, UploadProgress] =
+    StagedUploadCalls.collectPart(body).left.map(StorefrontError.ArtworkFailure(_)).flatMap { bytes =>
       http
-        .call(E.receiveUpload, (uploadId, part, bearerValue(sessionToken), bytes.toArray))
+        .call(E.receiveUpload, (uploadId, part, bearerValue(sessionToken), bytes))
         .map(_.progress)
     }
 
   // ── Design Studio ──────────────────────────────────────────────────────────
 
-  override def listMyDesigns(sessionToken: SessionToken): IO[StorefrontError, List[DesignSummary]] =
+  override def listMyDesigns(sessionToken: SessionToken): Either[StorefrontError, List[DesignSummary]] =
     http.call(E.listMyDesigns, bearerValue(sessionToken))
 
-  override def getDesign(sessionToken: SessionToken, id: DesignId): IO[StorefrontError, DesignProject] =
+  override def getDesign(sessionToken: SessionToken, id: DesignId): Either[StorefrontError, DesignProject] =
     http.call(E.getDesign, (id, bearerValue(sessionToken)))
 
   override def createDesign(
@@ -371,7 +367,7 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
       id: DesignId,
       name: String,
       document: DesignDocument
-  ): IO[StorefrontError, DesignProject] =
+  ): Either[StorefrontError, DesignProject] =
     http.call(E.createDesign, (bearerValue(sessionToken), CreateDesignRequest(id, name, document)))
 
   override def saveDesign(
@@ -380,31 +376,31 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
       expectedRevision: Long,
       name: String,
       document: DesignDocument
-  ): IO[StorefrontError, DesignProject] =
+  ): Either[StorefrontError, DesignProject] =
     http.call(E.saveDesign, (id, bearerValue(sessionToken), SaveDesignRequest(expectedRevision, name, document)))
 
   override def renameDesign(
       sessionToken: SessionToken,
       id: DesignId,
       name: String
-  ): IO[StorefrontError, DesignProject] =
+  ): Either[StorefrontError, DesignProject] =
     http.call(E.renameDesign, (id, bearerValue(sessionToken), RenameDesignRequest(name)))
 
   override def duplicateDesign(
       sessionToken: SessionToken,
       id: DesignId,
       name: String
-  ): IO[StorefrontError, DesignProject] =
+  ): Either[StorefrontError, DesignProject] =
     http.call(E.duplicateDesign, (id, bearerValue(sessionToken), DuplicateDesignRequest(name)))
 
-  override def deleteDesign(sessionToken: SessionToken, id: DesignId): IO[StorefrontError, Unit] =
+  override def deleteDesign(sessionToken: SessionToken, id: DesignId): Either[StorefrontError, Unit] =
     http.call(E.deleteDesign, (id, bearerValue(sessionToken)))
 
   override def checkDesignAssets(
       sessionToken: SessionToken,
       sha256s: List[Sha256Digest]
-  ): IO[StorefrontError, Map[Sha256Digest, DesignAssetRecord]] =
-    if sha256s.isEmpty then ZIO.succeed(Map.empty)
+  ): Either[StorefrontError, Map[Sha256Digest, DesignAssetRecord]] =
+    if sha256s.isEmpty then Right(Map.empty)
     else
       http
         .call(E.checkDesignAssets, (bearerValue(sessionToken), CheckDesignAssetsRequest(sha256s)))
@@ -415,7 +411,7 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
       uploadId: UploadId,
       pixelWidth: Int,
       pixelHeight: Int
-  ): IO[StorefrontError, DesignAssetRecord] =
+  ): Either[StorefrontError, DesignAssetRecord] =
     http.call(
       E.registerDesignAsset,
       (bearerValue(sessionToken), RegisterDesignAssetRequest(uploadId, pixelWidth, pixelHeight))
@@ -424,7 +420,7 @@ final class HttpStorefrontFacade(transport: HttpTransport, baseUrl: String) exte
   override def openDesignAsset(
       sessionToken: SessionToken,
       assetId: AssetId
-  ): IO[StorefrontError, (DesignAssetRecord, BlobContent)] =
+  ): Either[StorefrontError, (DesignAssetRecord, BlobContent)] =
     http.callBinary(E.downloadDesignAsset, (assetId, bearerValue(sessionToken))).map {
       case (bytes, contentType, contentDisposition, _, _, _) =>
         val ct   = contentType.flatMap(MediaType(_).toOption).getOrElse(MediaType.OctetStream)

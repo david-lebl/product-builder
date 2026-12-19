@@ -41,7 +41,7 @@ object BackofficeApiCodecs:
   given JsonValueCodec[PasswordResetRequest]         = derived
   given JsonValueCodec[GenerateProductionPdfRequest] = derived
 
-  // Collection bodies (zio-schema derives these from the element Schemas; jsoniter needs one codec each).
+  // Collection bodies (Tapir derives these from the element Schemas; jsoniter needs one codec each).
   given artworkSubmissionViewList: JsonValueCodec[List[ArtworkSubmissionView]]           = derived
   given courierServiceOptionList: JsonValueCodec[List[CourierServiceOption]]             = derived
   given customerPriceAgreementList: JsonValueCodec[List[CustomerPriceAgreement]]         = derived

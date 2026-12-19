@@ -1,34 +1,35 @@
 package mpbuilder.admin
 
-import zio.*
-import mpbuilder.testkit.ZSpec
-import mpbuilder.ui.testkit.Dom
-import mpbuilder.ui.kit.reactive.*
-
 import mpbuilder.admin.i18n.AdminTranslations
 import mpbuilder.admin.state.{AdminRoute, BackofficeState, StaffArtworkSlot}
-import mpbuilder.ui.files.{BrowserPickedFile, UploadIssue}
-import mpbuilder.ui.shared.files.UploadState
 import mpbuilder.admin.theme.AdminTheme
-import mpbuilder.backoffice.{BackofficeFacade, MarginSimulationCmd}
+import mpbuilder.backoffice.MarginSimulationCmd
 import mpbuilder.customers.*
 import mpbuilder.identity.SessionToken
-import mpbuilder.identity.memory.InMemoryOtpInbox
 import mpbuilder.ordering.*
 import mpbuilder.sample.SampleShowcaseRuntime
 import mpbuilder.shared.*
-import mpbuilder.shared.ByteSize
 import mpbuilder.storefront.StorefrontFacade
-import mpbuilder.ui.kit.i18n.AppI18n
+import mpbuilder.testkit.OxSpec
+import mpbuilder.ui.files.{BackofficeClient, BrowserPickedFile, UploadIssue}
+import mpbuilder.ui.kit.reactive.*
+import mpbuilder.ui.shared.files.UploadState
+import mpbuilder.ui.testkit.Dom
 
-object BackofficeUiSpec extends ZSpec:
+import scala.concurrent.ExecutionContext.Implicits.global
+import scala.concurrent.Future
+
+class BackofficeUiSpec extends OxSpec:
 
   private def withSharedClients[A](
-      f: (StorefrontFacade, BackofficeFacade) => ZIO[Scope, Any, A]
-  ): ZIO[Scope, Any, A] =
-    SampleShowcaseRuntime.make().flatMap { rt =>
-      f(rt.storefront, rt.backoffice)
-    }
+      f: (StorefrontFacade, BackofficeClient) => UiScope ?=> Future[A]
+  ): Future[A] =
+    given UiScope = autoClose(new UiScope)
+    val rt        = SampleShowcaseRuntime.make()
+    f(rt.storefront, BackofficeClient.fromSync(rt.backoffice))
+
+  private def unwrap[A](e: Either[Any, A]): A =
+    e.fold(err => throw new RuntimeException(err.toString), identity)
 
   "Laminar UI Backoffice & Unified Demo Spec" - {
     "AdminTheme stylesheet emits responsive breakpoints and backoffice layout rules" in {
@@ -69,39 +70,33 @@ object BackofficeUiSpec extends ZSpec:
     }
 
     "AdminTranslations renders EN & CS cleanly with zero missing-key markers" in {
-      locally {
-        for
-          i18n    <- AdminTranslations.init(Language.En)
-          enDash  <- i18n.now("adm-dash-title")
-          enBrand <- i18n.now("brand-name")
-          _       <- i18n.setLanguage(Language.Cs)
-          csDash  <- i18n.now("adm-dash-title")
-          csOrd   <- i18n.now("adm-nav-orders")
-        yield {
-          assert(enBrand == "PrintCraft Studio")
-          assert(enDash == "Operations Dashboard")
-          assert(csDash == "Provozní přehled")
-          assert(csOrd == "Příjem objednávek")
-          assert(!enDash.contains("‹") && !csDash.contains("‹"))
-        }
-      }
+      val i18n    = AdminTranslations.init(Language.En)
+      val enDash  = i18n.now("adm-dash-title")
+      val enBrand = i18n.now("brand-name")
+      i18n.setLanguage(Language.Cs)
+      val csDash = i18n.now("adm-dash-title")
+      val csOrd  = i18n.now("adm-nav-orders")
+      assert(enBrand == "PrintCraft Studio")
+      assert(enDash == "Operations Dashboard")
+      assert(csDash == "Provozní přehled")
+      assert(csOrd == "Příjem objednávek")
+      assert(!enDash.contains("‹") && !csDash.contains("‹"))
     }
 
     "Backoffice shell shows the network progress bar only while requests are in flight (EN/CS)" in {
       withSharedClients { (_, boClient) =>
-        for
-          i18n    <- AdminTranslations.init(Language.En)
-          state   <- BackofficeState.init(boClient, i18n)(TestFiles.staff(boClient), TestFiles.links)
-          counter <- VarRef.make(0)
-          ui      <- ZIO.succeed(BackofficeApp.render(state, networkActivity = Some(counter)))
-          idle    <- Dom.renderHtml(ui)
-          _       <- counter.set(1)
-          busyEn  <- Dom.renderHtml(ui)
-          _       <- i18n.setLanguage(Language.Cs)
-          busyCs  <- Dom.renderHtml(ui)
-          _       <- counter.set(0)
-          done    <- Dom.renderHtml(ui)
+        val i18n = AdminTranslations.init(Language.En)
+        for state <- BackofficeState.init(boClient, i18n)(TestFiles.staff(boClient), TestFiles.links)
         yield
+          val counter = VarRef(0)
+          val ui      = BackofficeApp.render(state, networkActivity = Some(counter.signal))
+          val idle    = Dom.renderHtml(ui)
+          counter.set(1)
+          val busyEn = Dom.renderHtml(ui)
+          i18n.setLanguage(Language.Cs)
+          val busyCs = Dom.renderHtml(ui)
+          counter.set(0)
+          val done = Dom.renderHtml(ui)
           assert(!idle.contains("mp-net-bar"))
           assert(
             busyEn.contains("mp-net-bar") && busyEn.contains("role=\"progressbar\"") && busyEn.contains("Loading…")
@@ -113,25 +108,25 @@ object BackofficeUiSpec extends ZSpec:
 
     "Staff login gate, RBAC read-only Prepress view, and full Admin EN/CS views render cleanly" in {
       withSharedClients { (_, boClient) =>
+        val i18n = AdminTranslations.init(Language.En)
         for
-          i18n      <- AdminTranslations.init(Language.En)
           state     <- BackofficeState.init(boClient, i18n)(TestFiles.staff(boClient), TestFiles.links)
-          ui        <- ZIO.succeed(BackofficeApp.render(state))
-          loginHtml <- Dom.renderHtml(ui)
+          ui         = BackofficeApp.render(state)
+          loginHtml  = Dom.renderHtml(ui)
           // Log in as Prepress (read-only intake/management)
           prepress  <- state.login("prepress@printshop.cz", "staff1234")
           _         <- state.navigate(AdminRoute.Orders)
-          queueHtml <- Dom.renderHtml(ui)
+          queueHtml  = Dom.renderHtml(ui)
           _         <- state.navigate(AdminRoute.OrderDetail(OrderId.unsafe("ord-seed-0902")))
-          prepHtml  <- Dom.renderHtml(ui)
+          prepHtml   = Dom.renderHtml(ui)
           _         <- state.logout
           // Log in as Admin
-          admin      <- state.login("admin@printshop.cz", "staff1234")
-          _          <- state.navigate(AdminRoute.Dashboard)
-          dashEnHtml <- Dom.renderHtml(ui)
-          _          <- state.setLanguage(Language.Cs)
-          dashCsHtml <- Dom.renderHtml(ui)
-        yield {
+          admin     <- state.login("admin@printshop.cz", "staff1234")
+          _         <- state.navigate(AdminRoute.Dashboard)
+          dashEnHtml = Dom.renderHtml(ui)
+          _          = state.setLanguage(Language.Cs)
+          dashCsHtml = Dom.renderHtml(ui)
+        yield
           assert(loginHtml.contains("Staff Backoffice Sign In"))
           assert(loginHtml.contains("admin@printshop.cz"))
           assert(!loginHtml.contains("‹") && !loginHtml.contains("›"))
@@ -151,27 +146,25 @@ object BackofficeUiSpec extends ZSpec:
           assert(dashCsHtml.contains("Provozní přehled"))
           assert(dashCsHtml.contains("Příjem objednávek"))
           assert(!dashCsHtml.contains("‹") && !dashCsHtml.contains("›"))
-        }
       }
     }
 
     "Catalog, Pricing + Margin Simulator, Customers, and Staff/Settings screens render cleanly and mutate live" in {
       withSharedClients { (_, boClient) =>
+        val i18n = AdminTranslations.init(Language.En)
         for
-          i18n    <- AdminTranslations.init(Language.En)
           boState <- BackofficeState.init(boClient, i18n)(TestFiles.staff(boClient), TestFiles.links)
           _       <- boState.login("admin@printshop.cz", "staff1234")
-          boUi    <- ZIO.succeed(BackofficeApp.render(boState))
+          boUi     = BackofficeApp.render(boState)
 
           // Catalog
           _       <- boState.navigate(AdminRoute.Catalog)
-          catHtml <- Dom.renderHtml(boUi)
+          catHtml  = Dom.renderHtml(boUi)
 
           // Pricing & live Margin Simulator
           _       <- boState.navigate(AdminRoute.Pricing)
-          priHtml <- Dom.renderHtml(boUi)
-          catOpt  <- boState.catalog.get
-          cat     <- ZIO.fromEither(catOpt.toRight("Expected catalog"))
+          priHtml  = Dom.renderHtml(boUi)
+          cat      = boState.catalog.get.getOrElse(fail("Expected catalog"))
           firstCat = cat.categories
             .get(CategoryId.unsafe("cat-business-cards"))
             .getOrElse(cat.categories.values.find(_.presets.nonEmpty).get)
@@ -185,15 +178,15 @@ object BackofficeUiSpec extends ZSpec:
           )
 
           // Customers
-          _        <- boState.navigate(AdminRoute.Customers)
-          custs    <- boState.customers.get
-          _        <- boState.selectCustomer(custs.head.id)
-          custHtml <- Dom.renderHtml(boUi)
+          _       <- boState.navigate(AdminRoute.Customers)
+          custs    = boState.customers.get
+          _       <- boState.selectCustomer(custs.head.id)
+          custHtml = Dom.renderHtml(boUi)
 
           // Staff & Store Settings
-          _       <- boState.navigate(AdminRoute.StaffAndSettings)
-          setHtml <- Dom.renderHtml(boUi)
-        yield {
+          _      <- boState.navigate(AdminRoute.StaffAndSettings)
+          setHtml = Dom.renderHtml(boUi)
+        yield
           assert(catHtml.contains("Catalog &amp; Capabilities Inspector"))
           assert(catHtml.contains("mp-tabs"))
           assert(catHtml.contains("mp-dt-table"))
@@ -210,32 +203,32 @@ object BackofficeUiSpec extends ZSpec:
           assert(setHtml.contains("mp-tabs"))
           assert(setHtml.contains("admin@printshop.cz"))
           assert(!setHtml.contains("‹") && !setHtml.contains("›"))
-        }
       }
     }
 
     "Margin Simulator re-renders with the chosen selections (option selected) and a digit-filtered quantity" in {
       withSharedClients { (_, boClient) =>
+        val i18n = AdminTranslations.init(Language.En)
         for
-          i18n    <- AdminTranslations.init(Language.En)
           boState <- BackofficeState.init(boClient, i18n)(TestFiles.staff(boClient), TestFiles.links)
           _       <- boState.login("admin@printshop.cz", "staff1234")
           _       <- boState.navigate(AdminRoute.Pricing)
-          catOpt  <- boState.catalog.get
-          cat     <- ZIO.fromEither(catOpt.toRight("Expected catalog"))
-          withPre = cat.categories.values.toList.filter(_.presets.nonEmpty).sortBy(_.id.value)
+        yield
+          val catOpt  = boState.catalog.get
+          val cat     = catOpt.getOrElse(fail("Expected catalog"))
+          val withPre = cat.categories.values.toList.filter(_.presets.nonEmpty).sortBy(_.id.value)
           // Pick a non-default category & its last preset, so a fallback to the first option would be visible.
-          selCat = withPre.last
-          selPre = selCat.presets.last
-          catRef   <- VarRef.make(selCat.id.value)
-          preRef   <- VarRef.make(selPre.id.value)
-          qtyRef   <- VarRef.make("1200")
-          curRef   <- VarRef.make[Currency](Currency.USD)
-          spdRef   <- VarRef.make[ManufacturingSpeed](ManufacturingSpeed.Express)
-          tierRef  <- VarRef.make("Gold")
-          promoRef <- VarRef.make("")
-          resRef   <- VarRef.make[Option[mpbuilder.backoffice.MarginSimulationResult]](None)
-          ui = mpbuilder.admin.views.PricingManagerView.renderSimulator(
+          val selCat   = withPre.last
+          val selPre   = selCat.presets.last
+          val catRef   = VarRef(selCat.id.value)
+          val preRef   = VarRef(selPre.id.value)
+          val qtyRef   = VarRef("1200")
+          val curRef   = VarRef[Currency](Currency.USD)
+          val spdRef   = VarRef[ManufacturingSpeed](ManufacturingSpeed.Express)
+          val tierRef  = VarRef("Gold")
+          val promoRef = VarRef("")
+          val resRef   = VarRef[Option[mpbuilder.backoffice.MarginSimulationResult]](None)
+          val ui       = mpbuilder.admin.views.PricingManagerView.renderSimulator(
             boState,
             catOpt,
             catRef,
@@ -248,8 +241,7 @@ object BackofficeUiSpec extends ZSpec:
             resRef,
             Language.En
           )
-          html <- Dom.renderHtml(ui)
-        yield {
+          val html = Dom.renderHtml(ui)
           assert(withPre.size > 1)
           assert(html.contains(s"""value="${selCat.id.value}" selected"""))
           assert(html.contains(s"""value="${selPre.id.value}" selected"""))
@@ -260,29 +252,27 @@ object BackofficeUiSpec extends ZSpec:
           assert(!html.contains("""value="None" selected"""))
           assert(html.contains("inputmode=\"numeric\""))
           assert(!html.contains("type=\"number\""))
-        }
       }
     }
 
     "Phase 2B refinements: Order Intake DataTable split filters, priority/deadline, payment toggle, line edit, artwork review, customer contacts/audit & pricing deep-link" in {
       withSharedClients { (_, boClient) =>
+        val i18n = AdminTranslations.init(Language.En)
         for
-          i18n    <- AdminTranslations.init(Language.En)
           boState <- BackofficeState.init(boClient, i18n)(TestFiles.staff(boClient), TestFiles.links)
           _       <- boState.login("admin@printshop.cz", "staff1234")
-          boUi    <- ZIO.succeed(BackofficeApp.render(boState))
+          boUi     = BackofficeApp.render(boState)
 
           // 1. Order Intake queue renders DataTable + split filter sections + Priority & Deadline
-          _          <- boState.navigate(AdminRoute.Orders)
-          ordersHtml <- Dom.renderHtml(boUi)
+          _         <- boState.navigate(AdminRoute.Orders)
+          ordersHtml = Dom.renderHtml(boUi)
 
           // 2. Order Detail: decoupled payment toggle, line edit + plain-text spec note, artwork review
           ordId = OrderId.unsafe("ord-seed-0901")
-          _       <- boState.navigate(AdminRoute.OrderDetail(ordId))
-          ord1Opt <- boState.selectedOrder.get
-          ord1    <- ZIO.fromEither(ord1Opt.toRight("Expected seeded order ord-seed-0901"))
-          _       <- boState.markOrderPaymentStatus(ordId, PaymentStatus.Confirmed, "Wire settled")
-          _       <- boState.editOrderLine(
+          _    <- boState.navigate(AdminRoute.OrderDetail(ordId))
+          ord1  = boState.selectedOrder.get.getOrElse(fail("Expected seeded order ord-seed-0901"))
+          _    <- boState.markOrderPaymentStatus(ordId, PaymentStatus.Confirmed, "Wire settled")
+          _    <- boState.editOrderLine(
             EditOrderLineCmd(
               orderId = ordId,
               lineId = ord1.lines.head.lineId,
@@ -290,21 +280,17 @@ object BackofficeUiSpec extends ZSpec:
               specNote = Some(Some("Pantone 286 C spot check"))
             )
           )
-          ord2Opt <- boState.selectedOrder.get
-          arts    <- boState.selectedOrderArtwork.get
-          _       <- arts.headOption match
+          ord2Opt = boState.selectedOrder.get
+          arts    = boState.selectedOrderArtwork.get
+          _      <- arts.headOption match
             case Some(a) => boState.requestArtworkChanges(ordId, a.id, "Increase to 300 DPI")
-            case None    => ZIO.unit
-          detEnHtml <- Dom.renderHtml(boUi)
+            case None    => Future.unit
+          detEnHtml = Dom.renderHtml(boUi)
 
           // 3. Customers: multi-contact profile edit + Employee audit entry + Pricing deep-link
-          _       <- boState.navigate(AdminRoute.Customers)
-          custs   <- boState.customers.get
-          b2bCust <- ZIO.fromEither(
-            custs
-              .find(_.segment.isB2b)
-              .toRight("Expected B2B customer")
-          )
+          _      <- boState.navigate(AdminRoute.Customers)
+          custs   = boState.customers.get
+          b2bCust = custs.find(_.segment.isB2b).getOrElse(fail("Expected B2B customer"))
           extraCp = ContactPerson(
             firstName = NonEmptyString.unsafe("Klára"),
             lastName = NonEmptyString.unsafe("Benešová"),
@@ -321,26 +307,26 @@ object BackofficeUiSpec extends ZSpec:
               additionalContacts = Some(b2bCust.additionalContacts :+ extraCp)
             )
           )
-          custs2 <- boState.customers.get
+          custs2     = boState.customers.get
           updatedB2b = custs2.find(_.id == b2bCust.id)
-          _        <- boState.openCustomerPricing(b2bCust.id)
-          focusTab <- boState.pricingFocusTab.get
-          focusCid <- boState.pricingFocusCustomerId.get
-          agrHtml  <- Dom.renderHtml(boUi)
+          _         <- boState.openCustomerPricing(b2bCust.id)
+          focusTab   = boState.pricingFocusTab.get
+          focusCid   = boState.pricingFocusCustomerId.get
+          agrHtml    = Dom.renderHtml(boUi)
 
           // 4. Switch to Promo Codes & Pricelists tabs + CS localization check
-          _         <- boState.pricingFocusTab.set("promos")
-          promoHtml <- Dom.renderHtml(boUi)
-          _         <- boState.pricingFocusTab.set("pricelists")
-          plHtml    <- Dom.renderHtml(boUi)
-          _         <- boState.setLanguage(Language.Cs)
-          plCsHtml  <- Dom.renderHtml(boUi)
+          _         = boState.pricingFocusTab.set("promos")
+          promoHtml = Dom.renderHtml(boUi)
+          _         = boState.pricingFocusTab.set("pricelists")
+          plHtml    = Dom.renderHtml(boUi)
+          _         = boState.setLanguage(Language.Cs)
+          plCsHtml  = Dom.renderHtml(boUi)
           // 5. Embedded OrderDetailView renders compact inner sub-tabs (mp-tabs-sm)
-          _          <- boState.setLanguage(Language.En)
-          _          <- boState.navigate(AdminRoute.OrderDetail(ordId))
-          embOrdUi   <- ZIO.succeed(mpbuilder.admin.views.OrderDetailView.render(boState, embedded = true))
-          embOrdHtml <- Dom.renderHtml(embOrdUi)
-        yield {
+          _          = boState.setLanguage(Language.En)
+          _         <- boState.navigate(AdminRoute.OrderDetail(ordId))
+          embOrdUi   = mpbuilder.admin.views.OrderDetailView.render(boState, embedded = true)
+          embOrdHtml = Dom.renderHtml(embOrdUi)
+        yield
           assert(ordersHtml.contains("mp-dt-root"))
           assert(ordersHtml.contains("mp-dt-table"))
           assert(ordersHtml.contains("Order # ↓"))
@@ -393,7 +379,6 @@ object BackofficeUiSpec extends ZSpec:
           assert(plHtml.contains("mp-dt-table"))
           assert(!plHtml.contains("‹") && !plHtml.contains("›"))
           assert(!plCsHtml.contains("‹") && !plCsHtml.contains("›"))
-        }
       }
     }
 
@@ -402,53 +387,53 @@ object BackofficeUiSpec extends ZSpec:
       import mpbuilder.ui.shared.components.ArtworkComponents
 
       withSharedClients { (_, boClient) =>
+        val i18n = AdminTranslations.init(Language.En)
         for
-          i18n <- AdminTranslations.init(Language.En)
-          bo   <- BackofficeState.init(boClient, i18n, AdminRoute.Dashboard)(TestFiles.staff(boClient), TestFiles.links)
-          boUi <- ZIO.succeed(BackofficeApp.render(bo, onBackToStorefront = None))
-          _    <- bo.login("admin@printshop.cz", "staff1234")
+          bo  <- BackofficeState.init(boClient, i18n, AdminRoute.Dashboard)(TestFiles.staff(boClient), TestFiles.links)
+          boUi = BackofficeApp.render(bo, onBackToStorefront = None)
+          _   <- bo.login("admin@printshop.cz", "staff1234")
 
           // 1. Open seeded order ord-seed-0902 in OrderDetail -> verify thumbnail, preview, download, copy-link, rerun preflight, staff upload dropzone
           ord2Id = OrderId.unsafe("ord-seed-0902")
           _     <- bo.navigate(AdminRoute.OrderDetail(ord2Id))
-          odEn0 <- Dom.renderHtml(boUi)
-          arts0 <- bo.selectedOrderArtwork.get
-          art0 = arts0.head
+          odEn0  = Dom.renderHtml(boUi)
+          arts0  = bo.selectedOrderArtwork.get
+          art0   = arts0.head
 
           // 2. Staff uploads a prepress-fixed revision and opens the artwork preview lightbox modal
           fixFile = ArtworkComponents.demoPrintReadyFile(art0.componentKey, art0.latestRevision.extractedSpecs.trimSize)
           fixSlot = StaffArtworkSlot.Revision(ord2Id, art0.id, art0.latestRevision.extractedSpecs.trimSize)
-          _ <- bo.staffUploads.zone(fixSlot).pick(fixFile)
+          _       = bo.staffUploads.zone(fixSlot).pick(fixFile)
           // Meanwhile, in another drop zone (picked before the first finished: the zones upload in parallel), a
           // rejected file (HTML bytes) fails with its reason.
           badSlot = StaffArtworkSlot.Line(ord2Id, 0, art0.componentKey, art0.latestRevision.extractedSpecs.trimSize)
-          _ <- bo.staffUploads
+          _       = bo.staffUploads
             .zone(badSlot)
             .pick(BrowserPickedFile.inMemory("fix.pdf", "<html><script>x</script></html>".getBytes("UTF-8")))
-          _     <- bo.settled
-          fixed <- bo.staffUploads.stateOf(fixSlot).current
-          badSt <- bo.staffUploads.stateOf(badSlot).current
-          arts1 <- bo.selectedOrderArtwork.get
-          updated = arts1.find(_.id == art0.id).get
-          _        <- bo.artworkPreview.open(updated, contextTitle = Some("Order #0902 · Main"))
-          prevHtml <- Dom.renderHtml(boUi)
-          _        <- bo.artworkPreview.close
+          _       <- bo.settled
+          fixed    = Dom.current(bo.staffUploads.stateOf(fixSlot))
+          badSt    = Dom.current(bo.staffUploads.stateOf(badSlot))
+          arts1    = bo.selectedOrderArtwork.get
+          updated  = arts1.find(_.id == art0.id).get
+          _        = bo.artworkPreview.open(updated, contextTitle = Some("Order #0902 · Main"))
+          prevHtml = Dom.renderHtml(boUi)
+          _        = bo.artworkPreview.close
 
           // 3. Re-run preflight cleanly via state
-          _     <- bo.rerunArtworkPreflight(ord2Id, art0.id)
-          arts2 <- bo.selectedOrderArtwork.get
+          _    <- bo.rerunArtworkPreflight(ord2Id, art0.id)
+          arts2 = bo.selectedOrderArtwork.get
           rerun = arts2.find(_.id == art0.id).get
 
           // 4. Open Customers -> select Print Shop Pro -> verify CustomerDetail loads artworks with order link & createdAt
-          _      <- bo.navigate(AdminRoute.Customers)
-          _      <- bo.selectCustomer(SampleCustomers.printShopProId)
-          selDet <- bo.selectedCustomer.get
-          custEn <- Dom.renderHtml(boUi)
-          _      <- bo.setLanguage(Language.Cs)
-          custCs <- Dom.renderHtml(boUi)
-          _      <- bo.navigate(AdminRoute.OrderDetail(ord2Id))
-          odCs   <- Dom.renderHtml(boUi)
-        yield {
+          _     <- bo.navigate(AdminRoute.Customers)
+          _     <- bo.selectCustomer(SampleCustomers.printShopProId)
+          selDet = bo.selectedCustomer.get
+          custEn = Dom.renderHtml(boUi)
+          _      = bo.setLanguage(Language.Cs)
+          custCs = Dom.renderHtml(boUi)
+          _     <- bo.navigate(AdminRoute.OrderDetail(ord2Id))
+          odCs   = Dom.renderHtml(boUi)
+        yield
           assert(odEn0.contains("mp-art-thumb"))
           assert(odEn0.contains("data-mp-download-url"))
           assert(odEn0.contains("data-mp-copy-url"))
@@ -474,24 +459,22 @@ object BackofficeUiSpec extends ZSpec:
           assert(!odCs.contains("‹") && !odCs.contains("›"))
           assert(!custEn.contains("‹") && !custEn.contains("›"))
           assert(!custCs.contains("‹") && !custCs.contains("›"))
-        }
       }
     }
 
     "A reload resumes a saved staff session and loads its route; logout and expired tokens clear persistence" in {
       withSharedClients { (_, boClient) =>
+        val i18n                                 = AdminTranslations.init(Language.En)
+        var storedTok: Option[SessionToken]      = None
+        val persist: Option[SessionToken] => Unit = tok => storedTok = tok
         for
-          i18n      <- AdminTranslations.init(Language.En)
-          storedRef <- Ref.make(Option.empty[SessionToken])
-          persist = (tok: Option[SessionToken]) => storedRef.set(tok)
-
           // 1. Login persists the staff session token
           first <- BackofficeState.init(boClient, i18n, onSessionPersist = persist)(
             TestFiles.staff(boClient),
             TestFiles.links
           )
           loginRes <- first.login("admin@printshop.cz", "staff1234")
-          savedTok <- storedRef.get
+          savedTok  = storedTok
 
           // 2. Reloading with the saved token resumes auth without logging in again and loads the route
           reloaded <- BackofficeState.init(
@@ -501,8 +484,8 @@ object BackofficeUiSpec extends ZSpec:
             savedSession = savedTok,
             onSessionPersist = persist
           )(TestFiles.staff(boClient), TestFiles.links)
-          resumedA <- reloaded.auth.get
-          resumedO <- reloaded.orders.get
+          resumedA = reloaded.auth.get
+          resumedO = reloaded.orders.get
 
           // 2b. The unified SPA booting into the storefront resumes auth but defers staff data to the first navigate
           deferred <- BackofficeState.init(
@@ -513,34 +496,34 @@ object BackofficeUiSpec extends ZSpec:
             onSessionPersist = persist,
             loadRouteData = false
           )(TestFiles.staff(boClient), TestFiles.links)
-          deferredA <- deferred.auth.get
-          deferredO <- deferred.orders.get
-          _         <- deferred.navigate(AdminRoute.Orders, syncHash = false)
-          loadedO   <- deferred.orders.get
+          deferredA = deferred.auth.get
+          deferredO = deferred.orders.get
+          _        <- deferred.navigate(AdminRoute.Orders, syncHash = false)
+          loadedO   = deferred.orders.get
 
           // 3. Logout revokes the session and clears persisted token
-          _        <- reloaded.logout
-          afterOut <- storedRef.get
+          _       <- reloaded.logout
+          afterOut = storedTok
 
           // 4. Reloading with the revoked (or expired) token stays signed out and clears storage
-          _     <- storedRef.set(savedTok)
+          _     = { storedTok = savedTok }
           stale <- BackofficeState.init(
             boClient,
             i18n,
             savedSession = savedTok,
             onSessionPersist = persist
           )(TestFiles.staff(boClient), TestFiles.links)
-          staleAuth <- stale.auth.get
-          cleared   <- storedRef.get
+          staleAuth = stale.auth.get
+          cleared   = storedTok
 
           // 5. Server-side session revocation during an active session signs out and clears storage
-          relogin   <- stale.login("admin@printshop.cz", "staff1234")
-          activeTok <- storedRef.get
-          _         <- activeTok.fold(ZIO.unit: UIO[Unit])(tok => boClient.logoutStaff(tok))
-          _         <- stale.refreshOrders
-          revAuth   <- stale.auth.get
-          revStored <- storedRef.get
-        yield {
+          relogin  <- stale.login("admin@printshop.cz", "staff1234")
+          activeTok = storedTok
+          _        <- activeTok.fold(Future.unit)(tok => boClient.logoutStaff(tok))
+          _        <- stale.refreshOrders
+          revAuth   = stale.auth.get
+          revStored = storedTok
+        yield
           assert(loginRes.isRight)
           assert(savedTok.isDefined)
           assert(resumedA.map(_.employee.email.value).contains("admin@printshop.cz"))
@@ -552,213 +535,206 @@ object BackofficeUiSpec extends ZSpec:
           assert(relogin.isRight)
           assert(revAuth.isEmpty)
           assert(revStored.isEmpty)
-        }
       }
     }
 
     "Design Studio orders enqueue manufacturing PDFs in the background and support multi-RIP generation/download in EN & CS" in {
-      SampleShowcaseRuntime.make().flatMap { rt =>
-        val sfClient = rt.storefront
-        val boClient = rt.backoffice
-        import mpbuilder.artwork.{ColorSpace, FileUpload, PartNumber, UploadPurpose}
-        import mpbuilder.catalog.{ComponentSelection, ConfigurationId, ConfigureProductCmd}
-        import mpbuilder.design.*
-        import mpbuilder.storefront.{ArtworkUploadPayload, CheckoutSource, QuickOrderItem, SubmitCheckoutCmd}
-        val stickerDoc = DesignTemplates.blank(TemplateContext(Language.En, 2027), DesignProductKind.Sticker)
-        val designId   = DesignId.unsafe("design-ui-stk")
-        val pngBytes   = Array[Byte](
-          0x89.toByte,
-          0x50,
-          0x4e,
-          0x47,
-          0x0d,
-          0x0a,
-          0x1a,
-          0x0a,
-          0x00,
-          0x00,
-          0x00,
-          0x0d,
-          0x49,
-          0x48,
-          0x44,
-          0x52,
-          0x00,
-          0x00,
-          0x00,
-          0x01,
-          0x00,
-          0x00,
-          0x00,
-          0x01,
-          0x08,
-          0x02,
-          0x00,
-          0x00,
-          0x00,
-          0x90.toByte,
-          0x77,
-          0x53,
-          0xde.toByte,
-          0x00,
-          0x00,
-          0x00,
-          0x0c,
-          0x49,
-          0x44,
-          0x41,
-          0x54,
-          0x08,
-          0xd7.toByte,
-          0x63,
-          0xf8.toByte,
-          0xcf.toByte,
-          0xc0.toByte,
-          0x00,
-          0x00,
-          0x03,
-          0x01,
-          0x01,
-          0x00,
-          0x18,
-          0xdd.toByte,
-          0x8d.toByte,
-          0xb0.toByte,
-          0x00,
-          0x00,
-          0x00,
-          0x00,
-          0x49,
-          0x45,
-          0x4e,
-          0x44,
-          0xae.toByte,
-          0x42,
-          0x60,
-          0x82.toByte
+      given UiScope = autoClose(new UiScope)
+      val rt        = SampleShowcaseRuntime.make()
+      val sfClient  = rt.storefront
+      val boClient  = BackofficeClient.fromSync(rt.backoffice)
+      import mpbuilder.artwork.{ColorSpace, FileUpload, PartNumber, UploadPurpose}
+      import mpbuilder.catalog.{ComponentSelection, ConfigurationId, ConfigureProductCmd}
+      import mpbuilder.design.*
+      import mpbuilder.storefront.{ArtworkUploadPayload, CheckoutSource, QuickOrderItem, SubmitCheckoutCmd}
+      val stickerDoc = DesignTemplates.blank(TemplateContext(Language.En, 2027), DesignProductKind.Sticker)
+      val designId   = DesignId.unsafe("design-ui-stk")
+      val pngBytes   = Array[Byte](
+        0x89.toByte,
+        0x50,
+        0x4e,
+        0x47,
+        0x0d,
+        0x0a,
+        0x1a,
+        0x0a,
+        0x00,
+        0x00,
+        0x00,
+        0x0d,
+        0x49,
+        0x48,
+        0x44,
+        0x52,
+        0x00,
+        0x00,
+        0x00,
+        0x01,
+        0x00,
+        0x00,
+        0x00,
+        0x01,
+        0x08,
+        0x02,
+        0x00,
+        0x00,
+        0x00,
+        0x90.toByte,
+        0x77,
+        0x53,
+        0xde.toByte,
+        0x00,
+        0x00,
+        0x00,
+        0x0c,
+        0x49,
+        0x44,
+        0x41,
+        0x54,
+        0x08,
+        0xd7.toByte,
+        0x63,
+        0xf8.toByte,
+        0xcf.toByte,
+        0xc0.toByte,
+        0x00,
+        0x00,
+        0x03,
+        0x01,
+        0x01,
+        0x00,
+        0x18,
+        0xdd.toByte,
+        0x8d.toByte,
+        0xb0.toByte,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x49,
+        0x45,
+        0x4e,
+        0x44,
+        0xae.toByte,
+        0x42,
+        0x60,
+        0x82.toByte
+      )
+
+      val guest = sfClient.startSession
+      val _     = unwrap(sfClient.createDesign(guest.token, designId, "Studio Sticker", stickerDoc))
+      val ticket = unwrap(
+        sfClient.beginUpload(
+          guest.token,
+          UploadPurpose.Original,
+          NonEmptyString.unsafe("preview.png"),
+          ByteSize.fromBytes(pngBytes.length.toLong)
         )
-
-        for
-          guest <- sfClient.startSession
-          _     <- sfClient
-            .createDesign(guest.token, designId, "Studio Sticker", stickerDoc)
-            .orDieWith(e => new RuntimeException(e.message))
-          ticket <- sfClient
-            .beginUpload(
-              guest.token,
-              UploadPurpose.Original,
-              NonEmptyString.unsafe("preview.png"),
-              ByteSize.fromBytes(pngBytes.length.toLong)
-            )
-            .orDieWith(e => new RuntimeException(e.toString))
-          _ <- sfClient
-            .receiveUpload(guest.token, ticket.id, PartNumber.First, BlobStorage.streamOf(pngBytes))
-            .orDieWith(e => new RuntimeException(e.toString))
-          draftArt <- sfClient
-            .uploadDraftArtwork(
-              guest.token,
-              ComponentKey.Main,
-              Dimension2D(PositiveMm.unsafe(80), PositiveMm.unsafe(80)),
-              None,
-              ArtworkUploadPayload(
-                file = FileUpload(ticket.id, None),
-                resolutionDpi = 300,
-                bleedMm = 2,
-                colorSpace = ColorSpace.RGB,
-                pageCount = Some(1),
-                designId = Some(designId)
-              )
-            )
-            .orDieWith(e => new RuntimeException(e.toString))
-          cat <- sfClient.getCatalog
-          stkCat = cat.categories.values.find(_.id.value == "cat-stickers").get
-          preset = stkCat.presets.head
-          item   = QuickOrderItem(
-            cmd = ConfigureProductCmd(
-              configurationId = ConfigurationId.unsafe("cfg-ui-stk"),
-              categoryId = stkCat.id,
-              components = preset.components.map { cp =>
-                ComponentSelection(cp.key, cp.materialId, cp.printingMethodId, cp.inkConfiguration, cp.finishes)
-              },
-              specs = preset.defaultSpecs
+      )
+      val _        = unwrap(sfClient.receiveUpload(guest.token, ticket.id, PartNumber.First, BlobStorage.streamOf(pngBytes)))
+      val draftArt = unwrap(
+        sfClient.uploadDraftArtwork(
+          guest.token,
+          ComponentKey.Main,
+          Dimension2D(PositiveMm.unsafe(80), PositiveMm.unsafe(80)),
+          None,
+          ArtworkUploadPayload(
+            file = FileUpload(ticket.id, None),
+            resolutionDpi = 300,
+            bleedMm = 2,
+            colorSpace = ColorSpace.RGB,
+            pageCount = Some(1),
+            designId = Some(designId)
+          )
+        )
+      )
+      val cat    = sfClient.getCatalog
+      val stkCat = cat.categories.values.find(_.id.value == "cat-stickers").get
+      val preset = stkCat.presets.head
+      val item   = QuickOrderItem(
+        cmd = ConfigureProductCmd(
+          configurationId = ConfigurationId.unsafe("cfg-ui-stk"),
+          categoryId = stkCat.id,
+          components = preset.components.map { cp =>
+            ComponentSelection(cp.key, cp.materialId, cp.printingMethodId, cp.inkConfiguration, cp.finishes)
+          },
+          specs = preset.defaultSpecs
+        ),
+        currency = Currency.CZK,
+        speed = ManufacturingSpeed.Standard,
+        copies = Quantity.one,
+        artworkIds = Map(ComponentKey.Main -> draftArt.id),
+        productionNote = None
+      )
+      val opts   = unwrap(sfClient.getCheckoutOptions(guest.token, CheckoutSource.QuickSingleLine(item), Currency.CZK))
+      val pickup = opts.deliveryOptions.find(_.isPickup).get.id
+      val conf   = unwrap(
+        sfClient.submitCheckout(
+          guest.token,
+          SubmitCheckoutCmd(
+            source = CheckoutSource.QuickSingleLine(item),
+            customer = OrderCustomerSnapshot(
+              customerId = None,
+              segment = CustomerSegment.Individual,
+              fullName = NonEmptyString.unsafe("Guest Designer"),
+              email = EmailAddress.unsafe("guest@example.com")
             ),
-            currency = Currency.CZK,
-            speed = ManufacturingSpeed.Standard,
-            copies = Quantity.one,
-            artworkIds = Map(ComponentKey.Main -> draftArt.id),
-            productionNote = None
+            billingAddress = Address(
+              NonEmptyString.unsafe("Main 1"),
+              NonEmptyString.unsafe("Prague"),
+              NonEmptyString.unsafe("11000"),
+              NonEmptyString.unsafe("CZ")
+            ),
+            deliveryChoice = DeliveryOptionChoice.ShopPickup(pickup),
+            paymentMethod = PaymentMethod.BankTransferQR
           )
-          opts <- sfClient.getCheckoutOptions(guest.token, CheckoutSource.QuickSingleLine(item), Currency.CZK)
-          pickup = opts.deliveryOptions.find(_.isPickup).get.id
-          conf <- sfClient
-            .submitCheckout(
-              guest.token,
-              SubmitCheckoutCmd(
-                source = CheckoutSource.QuickSingleLine(item),
-                customer = OrderCustomerSnapshot(
-                  customerId = None,
-                  segment = CustomerSegment.Individual,
-                  fullName = NonEmptyString.unsafe("Guest Designer"),
-                  email = EmailAddress.unsafe("guest@example.com")
-                ),
-                billingAddress = Address(
-                  NonEmptyString.unsafe("Main 1"),
-                  NonEmptyString.unsafe("Prague"),
-                  NonEmptyString.unsafe("11000"),
-                  NonEmptyString.unsafe("CZ")
-                ),
-                deliveryChoice = DeliveryOptionChoice.ShopPickup(pickup),
-                paymentMethod = PaymentMethod.BankTransferQR
-              )
-            )
-            .orDieWith(e => new RuntimeException(e.toString))
+        )
+      )
 
-          // Open in Backoffice UI: verify checkout enqueued RasterLink PDF (Queued + Refresh button),
-          // run background worker -> Ready, then generate GoSign Split & download!
-          dlRef <- Ref.make(List.empty[(String, String, Int)])
-          i18n  <- AdminTranslations.init(Language.En)
-          state <- BackofficeState.init(
-            boClient,
-            i18n,
-            onDownloadBytes = (name, ct, bytes) => dlRef.update((name, ct, bytes.length) :: _)
-          )(TestFiles.staff(boClient), TestFiles.links)
-          _           <- state.login("admin@printshop.cz", "staff1234")
-          _           <- state.navigate(AdminRoute.OrderDetail(conf.order.id), syncHash = false)
-          snaps       <- state.selectedOrderSnapshots.get
-          outsQueued  <- state.selectedOrderProductionOutputs.get
-          enQueuedUi  <- ZIO.succeed(mpbuilder.admin.views.OrderDetailView.render(state))
-          enQueuedHtm <- Dom.renderHtml(enQueuedUi)
-          bgReport    <- rt.production.processQueued()
-          _           <- state.refreshOrderDetail(conf.order.id)
-          outs1       <- state.selectedOrderProductionOutputs.get
-          enUi        <- ZIO.succeed(mpbuilder.admin.views.OrderDetailView.render(state))
-          enHtml      <- Dom.renderHtml(enUi)
-          _     <- state.generateProductionPdf(conf.order.id, snaps.head.id, ProductionProfiles.SummaGoSignSplit.id)
-          outs2 <- state.selectedOrderProductionOutputs.get
-          gsOut = outs2.find(_.profileId == ProductionProfiles.SummaGoSignSplit.id).get
-          _      <- state.downloadProductionPdf(gsOut.id, ProductionFileRole.Cut)
-          dls    <- dlRef.get
-          _      <- state.setLanguage(Language.Cs)
-          csUi   <- ZIO.succeed(mpbuilder.admin.views.OrderDetailView.render(state))
-          csHtml <- Dom.renderHtml(csUi)
-        yield {
-          assert(snaps.size == 1 && outsQueued.size == 1 && outsQueued.head.status == ProductionOutputStatus.Queued)
-          assert(enQueuedHtm.contains("Queued") && enQueuedHtm.contains("Refresh status") && !enQueuedHtm.contains("‹"))
-          assert(bgReport == ProductionDispatchReport(processed = 1, ready = 1, failed = 0))
-          assert(
-            outs1.size == 1 && outs1.head.ripProvider == RipProvider.RasterLink && outs1.head.status == ProductionOutputStatus.Ready
-          )
-          assert(
-            enHtml.contains("Manufacturing PDF (RIP)") && enHtml.contains("Mimaki RasterLink") && !enHtml.contains("‹")
-          )
-          assert(outs2.size == 2 && gsOut.files.map(_.role) == List(ProductionFileRole.Print, ProductionFileRole.Cut))
-          assert(
-            dls.size == 1 && dls.head._1.endsWith("-cut.pdf") && dls.head._2 == "application/pdf" && dls.head._3 > 100
-          )
-          assert(
-            csHtml.contains("Výrobní PDF (RIP)") && csHtml.contains("Stáhnout ořezové PDF") && !csHtml.contains("‹")
-          )
-        }
-      }
+      // Open in Backoffice UI: verify checkout enqueued RasterLink PDF (Queued + Refresh button),
+      // run background worker -> Ready, then generate GoSign Split & download!
+      var dls  = List.empty[(String, String, Int)]
+      val i18n = AdminTranslations.init(Language.En)
+      for
+        state <- BackofficeState.init(
+          boClient,
+          i18n,
+          onDownloadBytes = (name, ct, bytes) => dls = (name, ct, bytes.length) :: dls
+        )(TestFiles.staff(boClient), TestFiles.links)
+        _          <- state.login("admin@printshop.cz", "staff1234")
+        _          <- state.navigate(AdminRoute.OrderDetail(conf.order.id), syncHash = false)
+        snaps       = state.selectedOrderSnapshots.get
+        outsQueued  = state.selectedOrderProductionOutputs.get
+        enQueuedUi  = mpbuilder.admin.views.OrderDetailView.render(state)
+        enQueuedHtm = Dom.renderHtml(enQueuedUi)
+        bgReport    = rt.production.processQueued()
+        _          <- state.refreshOrderDetail(conf.order.id)
+        outs1       = state.selectedOrderProductionOutputs.get
+        enUi        = mpbuilder.admin.views.OrderDetailView.render(state)
+        enHtml      = Dom.renderHtml(enUi)
+        _          <- state.generateProductionPdf(conf.order.id, snaps.head.id, ProductionProfiles.SummaGoSignSplit.id)
+        outs2       = state.selectedOrderProductionOutputs.get
+        gsOut       = outs2.find(_.profileId == ProductionProfiles.SummaGoSignSplit.id).get
+        _          <- state.downloadProductionPdf(gsOut.id, ProductionFileRole.Cut)
+        _           = state.setLanguage(Language.Cs)
+        csUi        = mpbuilder.admin.views.OrderDetailView.render(state)
+        csHtml      = Dom.renderHtml(csUi)
+      yield
+        assert(snaps.size == 1 && outsQueued.size == 1 && outsQueued.head.status == ProductionOutputStatus.Queued)
+        assert(enQueuedHtm.contains("Queued") && enQueuedHtm.contains("Refresh status") && !enQueuedHtm.contains("‹"))
+        assert(bgReport == ProductionDispatchReport(processed = 1, ready = 1, failed = 0))
+        assert(
+          outs1.size == 1 && outs1.head.ripProvider == RipProvider.RasterLink && outs1.head.status == ProductionOutputStatus.Ready
+        )
+        assert(
+          enHtml.contains("Manufacturing PDF (RIP)") && enHtml.contains("Mimaki RasterLink") && !enHtml.contains("‹")
+        )
+        assert(outs2.size == 2 && gsOut.files.map(_.role) == List(ProductionFileRole.Print, ProductionFileRole.Cut))
+        assert(
+          dls.size == 1 && dls.head._1.endsWith("-cut.pdf") && dls.head._2 == "application/pdf" && dls.head._3 > 100
+        )
+        assert(
+          csHtml.contains("Výrobní PDF (RIP)") && csHtml.contains("Stáhnout ořezové PDF") && !csHtml.contains("‹")
+        )
     }
   }

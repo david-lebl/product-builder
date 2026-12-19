@@ -1,17 +1,18 @@
 package mpbuilder.ui.calculator
 
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
-import mpbuilder.ui.kit.reactive.*
-
 import mpbuilder.catalog.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
-import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.configurator.*
+import mpbuilder.ui.files.StorefrontClient
 import mpbuilder.ui.kit.i18n.AppI18n
+import mpbuilder.ui.kit.reactive.*
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
+import mpbuilder.ui.shared.components.CommonComponents.*
+
+import scala.concurrent.{ExecutionContext, Future}
 
 final case class CalculatorConfig(
     initialLanguage: Language = Language.En,
@@ -24,17 +25,16 @@ final case class CalculatorConfig(
 object CalculatorView:
 
   def render(
-      client: StorefrontFacade,
+      client: StorefrontClient,
       i18n: AppI18n[Language],
       config: CalculatorConfig = CalculatorConfig(),
-      onCopyText: String => UIO[Unit] = _ => ZIO.unit,
-      onOpenMailto: (String, String, String) => UIO[Unit] = (_, _, _) => ZIO.unit
-  ): ZIO[Scope, StorefrontError, HtmlElement] =
-    for
-      catalog     <- client.getCatalog
-      currencyRef <- VarRef.make[Currency](config.initialCurrency)
-      noSession   <- VarRef.make[Option[mpbuilder.identity.SessionToken]](None)
-      ctrl        <- ConfiguratorController.init(
+      onCopyText: String => Unit = _ => (),
+      onOpenMailto: (String, String, String) => Unit = (_, _, _) => ()
+  )(using UiScope, ExecutionContext): Future[HtmlElement] =
+    client.getCatalog.map { catalog =>
+      val currencyRef = VarRef[Currency](config.initialCurrency)
+      val noSession   = VarRef[Option[mpbuilder.identity.SessionToken]](None)
+      val ctrl        = ConfiguratorController.init(
         client = client,
         catalog = catalog,
         i18n = i18n,
@@ -42,19 +42,22 @@ object CalculatorView:
         sessionToken = noSession,
         initialCategoryId = config.initialCategoryId
       )
-      emailModal   <- VarRef.make[Option[(DraftConfig, ProductBuilderQuoteResult)]](None)
-      recipientRef <- VarRef.make(config.orderEmail.getOrElse("orders@printcraft.studio"))
-      senderName   <- VarRef.make("")
-      senderEmail  <- VarRef.make("")
-      noteRef      <- VarRef.make("")
-      copiedRef    <- VarRef.make(false)
-    yield
+      val emailModal   = VarRef[Option[(DraftConfig, ProductBuilderQuoteResult)]](None)
+      val recipientRef = VarRef(config.orderEmail.getOrElse("orders@printcraft.studio"))
+      val senderName   = VarRef("")
+      val senderEmail  = VarRef("")
+      val noteRef      = VarRef("")
+      val copiedRef    = VarRef(false)
+
       val host = ConfiguratorHost.Calculator(
         orderEmail = config.orderEmail,
-        onRequestEmailOrder = (draft, quoteRes) => copiedRef.set(false) *> emailModal.set(Some((draft, quoteRes)))
+        onRequestEmailOrder = (draft, quoteRes) => {
+          copiedRef.set(false)
+          emailModal.set(Some((draft, quoteRes)))
+        }
       )
 
-      def switchLanguage(lang: Language): UIO[Unit] =
+      def switchLanguage(lang: Language): Unit =
         i18n.setLanguage(lang)
 
       div(
@@ -213,27 +216,28 @@ object CalculatorView:
                       button(
                         cls      := "mp-btn mp-btn-primary",
                         flexGrow := 1.0,
-                        onClick.run({
-                          for
-                            to   <- recipientRef.get
-                            name <- senderName.get
-                            from <- senderEmail.get
-                            note <- noteRef.get
-                            fullBody =
-                              val header = List(
-                                Option(name.trim).filter(_.nonEmpty).map(n => s"From: $n"),
-                                Option(from.trim).filter(_.nonEmpty).map(e => s"Reply-To: $e"),
-                                Option(note.trim).filter(_.nonEmpty).map(n => s"Note: $n")
-                              ).flatten
-                              if header.isEmpty then summaryText else header.mkString("\n") + "\n\n" + summaryText
-                            _ <- onOpenMailto(to.trim, subject, fullBody)
-                          yield ()
-                        }),
+                        onClick.run {
+                          val to     = recipientRef.get
+                          val name   = senderName.get
+                          val from   = senderEmail.get
+                          val note   = noteRef.get
+                          val header = List(
+                            Option(name.trim).filter(_.nonEmpty).map(n => s"From: $n"),
+                            Option(from.trim).filter(_.nonEmpty).map(e => s"Reply-To: $e"),
+                            Option(note.trim).filter(_.nonEmpty).map(n => s"Note: $n")
+                          ).flatten
+                          val fullBody =
+                            if header.isEmpty then summaryText else header.mkString("\n") + "\n\n" + summaryText
+                          onOpenMailto(to.trim, subject, fullBody)
+                        },
                         child.text <-- i18n.t("calc-email-open-client")
                       ),
                       button(
                         cls := "mp-btn mp-btn-secondary",
-                        onClick.run(onCopyText(summaryText) *> copiedRef.set(true)),
+                        onClick.run {
+                          onCopyText(summaryText)
+                          copiedRef.set(true)
+                        },
                         child.text <-- (if copied then i18n.t("calc-email-copied") else i18n.t("calc-email-copy"))
                       )
                     )
@@ -241,6 +245,7 @@ object CalculatorView:
                 )
           }
       )
+    }
 
   def formatEmailSummary(
       catalog: ProductCatalog,

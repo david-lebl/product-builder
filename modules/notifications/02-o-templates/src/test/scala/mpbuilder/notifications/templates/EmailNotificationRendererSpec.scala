@@ -2,10 +2,9 @@ package mpbuilder.notifications.templates
 
 import mpbuilder.notifications.*
 import mpbuilder.shared.*
-import zio.*
-import mpbuilder.testkit.ZSpec
+import mpbuilder.testkit.*
 
-object EmailNotificationRendererSpec extends ZSpec:
+class EmailNotificationRendererSpec extends OxSpec:
 
   private val branding =
     BrandingSettings(shopName = "PrintCraft Studio", storefrontUrl = Some("https://shop.test"))
@@ -57,27 +56,23 @@ object EmailNotificationRendererSpec extends ZSpec:
         s"Missing kinds: ${NotificationKind.values.toSet -- renderedKinds}"
       )
 
-      for results <- Effects.traverse(List(Language.En, Language.Cs)) { lang =>
-          val recipient = emailRecipient(lang)
-          Effects.traverse(allContents) { content =>
-            renderer.render(content, recipient).orDieAny.map(msg => (lang, content.kind, msg))
-          }
-        }
-      yield
-        results.flatten.foreach { (lang, kind, msg) =>
-          msg match
-            case RenderedMessage.Email(subject, text, html) =>
-              assert(subject.trim.nonEmpty, s"$lang/$kind subject was empty")
-              val expectedToken = if kind == NotificationKind.LoginOtp then "482910" else "ORD-2026-0042"
-              assert(subject.contains(expectedToken), s"$lang/$kind subject missing $expectedToken: $subject")
-              assert(subject.endsWith("| PrintCraft Studio"), s"$lang/$kind subject missing shop name: $subject")
-              assert(text.trim.nonEmpty, s"$lang/$kind text was empty")
-              assert(html.trim.nonEmpty, s"$lang/$kind html was empty")
-              assert(html.contains(s"""<html lang="${lang.code}">"""), s"$lang/$kind html missing lang attribute")
-            case other =>
-              fail(s"Expected RenderedMessage.Email for $lang/$kind, got $other")
-        }
-        succeed
+      for
+        lang    <- List(Language.En, Language.Cs)
+        content <- allContents
+      do
+        val msg = renderer.render(content, emailRecipient(lang)).orDieAny
+        val kind = content.kind
+        msg match
+          case RenderedMessage.Email(subject, text, html) =>
+            assert(subject.trim.nonEmpty, s"$lang/$kind subject was empty")
+            val expectedToken = if kind == NotificationKind.LoginOtp then "482910" else "ORD-2026-0042"
+            assert(subject.contains(expectedToken), s"$lang/$kind subject missing $expectedToken: $subject")
+            assert(subject.endsWith("| PrintCraft Studio"), s"$lang/$kind subject missing shop name: $subject")
+            assert(text.trim.nonEmpty, s"$lang/$kind text was empty")
+            assert(html.trim.nonEmpty, s"$lang/$kind html was empty")
+            assert(html.contains(s"""<html lang="${lang.code}">"""), s"$lang/$kind html missing lang attribute")
+          case other =>
+            fail(s"Expected RenderedMessage.Email for $lang/$kind, got $other")
     }
 
     "escapes HTML special characters in user-supplied strings" in {
@@ -141,12 +136,8 @@ object EmailNotificationRendererSpec extends ZSpec:
 
     "fails with UnsupportedChannel for non-email recipients" in {
       val smsRecipient = Recipient("Bob", Language.Cs, RecipientAddress.Sms(NonEmptyString.unsafe("+420777123456")))
-      (renderer
-        .render(NotificationContent.OrderAccepted(accountOrder), smsRecipient))
-        .either
-        .map { result =>
-          assert(result == Left(NotificationError.UnsupportedChannel(NotificationChannel.Sms)))
-        }
+      val result = renderer.render(NotificationContent.OrderAccepted(accountOrder), smsRecipient)
+      assert(result == Left(NotificationError.UnsupportedChannel(NotificationChannel.Sms)))
     }
 
     "formats Money in EN and CS" in {

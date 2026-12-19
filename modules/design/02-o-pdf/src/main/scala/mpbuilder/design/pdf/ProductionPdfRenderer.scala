@@ -1,10 +1,10 @@
 package mpbuilder.design.pdf
 
-import zio.*
 import mpbuilder.design.*
 import mpbuilder.platform.pdf.*
-import mpbuilder.shared.BlobStorage
+import mpbuilder.shared.*
 import java.nio.file.{Files, Path}
+import scala.util.control.NonFatal
 
 /** JVM manufacturing PDF renderer implementing [[mpbuilder.design.PdfRenderer]].
   *
@@ -31,7 +31,7 @@ final class ProductionPdfRenderer(
   private val cmykConverter: CmykPdfConverter =
     cmykConverterOverride.getOrElse(new GhostscriptProcessConverter(config))
 
-  override def render(req: RenderProductionPdfRequest): IO[String, List[RenderedPdfFile]] =
+  override def render(req: RenderProductionPdfRequest): Either[String, List[RenderedPdfFile]] =
     if config.mode == PdfEngineMode.Stub then StubPdfRenderer.render(req)
     else
       val iccPath  = resolveIccPath(req.profile.colorProfile)
@@ -40,53 +40,48 @@ final class ProductionPdfRenderer(
       req.profile.packaging match
         case OutputPackaging.CutOnly =>
           // Cut-only outputs need zero artwork rendering or CMYK conversion.
-          ZIO
-            .attemptBlocking(
-              VectorCutAndSpotStamper.packageProductionFiles(req, artworkPdfBytes = None, iccBytes = iccBytes)
-            )
-            .mapError(ex => s"Cut-only PDF generation failed: ${ex.getMessage}")
+          try Right(VectorCutAndSpotStamper.packageProductionFiles(req, artworkPdfBytes = None, iccBytes = iccBytes))
+          catch case NonFatal(ex) => Left(s"Cut-only PDF generation failed: ${ex.getMessage}")
 
         case _ =>
-          for
-            resolvedAssets <- loadReferencedAssets(req)
-            files          <- ZIO.acquireReleaseWith(
-              ZIO.attemptBlocking(Files.createTempDirectory("printcraft-pdf-job-")).orDie
-            )(workDir => ZIO.succeedBlocking(deleteTempDir(workDir))) { workDir =>
-              (for
-                stage1Bytes <- renderStage1Artwork(req, resolvedAssets, workDir)
-                stage2Bytes <- convertStage2Cmyk(req, stage1Bytes, workDir, iccPath)
-                packaged    <- ZIO
-                  .attemptBlocking(
-                    VectorCutAndSpotStamper.packageProductionFiles(
-                      req,
-                      artworkPdfBytes = Some(stage2Bytes),
-                      iccBytes = iccBytes
-                    )
-                  )
-                  .mapError(ex => s"PDFBox post-processing failed: ${ex.getMessage}")
-              yield packaged).catchAllDefect(ex => ZIO.fail(s"PDF rendering panicked: ${ex.getMessage}"))
-            }
-          yield files
+          either {
+            val resolvedAssets = loadReferencedAssets(req).ok
+            val workDir        = Files.createTempDirectory("printcraft-pdf-job-")
+            try
+              val stage1Bytes = renderStage1Artwork(req, resolvedAssets, workDir).ok
+              val stage2Bytes = convertStage2Cmyk(req, stage1Bytes, workDir, iccPath).ok
+              try
+                VectorCutAndSpotStamper.packageProductionFiles(
+                  req,
+                  artworkPdfBytes = Some(stage2Bytes),
+                  iccBytes = iccBytes
+                )
+              catch case NonFatal(ex) => Effects.fail(s"PDFBox post-processing failed: ${ex.getMessage}")
+            catch
+              case b: scala.util.boundary.Break[?] => throw b
+              case NonFatal(ex)                    => Effects.fail(s"PDF rendering panicked: ${ex.getMessage}")
+            finally deleteTempDir(workDir)
+          }
 
   private def loadReferencedAssets(
       req: RenderProductionPdfRequest
-  ): IO[String, Map[AssetId, ResolvedAsset]] =
+  ): Either[String, Map[AssetId, ResolvedAsset]] =
     val usedIds = req.snapshot.document.usedAssetIds
     val entries = req.assets.filter { case (id, _) => usedIds.contains(id) }.toList
-    ZIO
-      .foreach(entries) { case (assetId, record) =>
-        blobs
-          .open(record.storageKey)
-          .mapError(e => s"Failed to read design asset ${assetId.value} (${record.storageKey.value}): $e")
-          .flatMap {
-            case None =>
-              ZIO.fail(s"Design asset ${assetId.value} missing from blob storage (${record.storageKey.value})")
-            case Some(blob) =>
-              BlobStorage
-                .collect(blob.body)
-                .mapError(e => s"Failed to stream design asset ${assetId.value}: $e")
-                .map(bytes => assetId -> ResolvedAsset(record.format.mimeType, bytes))
-          }
+    Effects
+      .traverse(entries) { case (assetId, record) =>
+        either[String, (AssetId, ResolvedAsset)] {
+          val blob = blobs
+            .open(record.storageKey)
+            .mapError(e => s"Failed to read design asset ${assetId.value} (${record.storageKey.value}): $e")
+            .ok
+            .orFail(s"Design asset ${assetId.value} missing from blob storage (${record.storageKey.value})")
+          val bytes = BlobStorage
+            .collect(blob.body)
+            .mapError(e => s"Failed to stream design asset ${assetId.value}: $e")
+            .ok
+          assetId -> ResolvedAsset(record.format.mimeType, bytes)
+        }
       }
       .map(_.toMap)
 
@@ -94,63 +89,52 @@ final class ProductionPdfRenderer(
       req: RenderProductionPdfRequest,
       assets: Map[AssetId, ResolvedAsset],
       workDir: Path
-  ): IO[String, Array[Byte]] =
-    def runChromium: IO[String, Array[Byte]] =
-      for
-        htmlFile <- ZIO.succeedBlocking(
-          DesignHtmlComposer.composeToDirectory(
-            snapshot = req.snapshot,
-            assets = assets,
-            workDir = workDir,
-            fontsDir = config.fontsDir,
-            allowRemoteFonts = config.allowRemoteFonts
-          )
+  ): Either[String, Array[Byte]] =
+    def runChromium: Either[String, Array[Byte]] =
+      either {
+        val htmlFile = DesignHtmlComposer.composeToDirectory(
+          snapshot = req.snapshot,
+          assets = assets,
+          workDir = workDir,
+          fontsDir = config.fontsDir,
+          allowRemoteFonts = config.allowRemoteFonts
         )
-        outPdf = workDir.resolve("stage1-artwork.pdf")
-        _     <- htmlPrinter.renderHtml(htmlFile, outPdf).mapError(e => s"[${e.stage}] ${e.message}")
-        bytes <- ZIO.succeedBlocking(Files.readAllBytes(outPdf))
-      yield bytes
+        val outPdf = workDir.resolve("stage1-artwork.pdf")
+        htmlPrinter.renderHtml(htmlFile, outPdf).mapError(e => s"[${e.stage}] ${e.message}").ok
+        Files.readAllBytes(outPdf)
+      }
 
-    def runPureJvm: IO[String, Array[Byte]] =
-      ZIO
-        .attemptBlocking(PureJvmArtworkRenderer.renderArtworkPdf(req.snapshot, assets, config.fontsDir))
-        .mapError(ex => s"Pure-JVM artwork rendering failed: ${ex.getMessage}")
+    def runPureJvm: Either[String, Array[Byte]] =
+      try Right(PureJvmArtworkRenderer.renderArtworkPdf(req.snapshot, assets, config.fontsDir))
+      catch case NonFatal(ex) => Left(s"Pure-JVM artwork rendering failed: ${ex.getMessage}")
 
     config.mode match
       case PdfEngineMode.Chromium => runChromium
       case PdfEngineMode.JvmOnly  => runPureJvm
-      case PdfEngineMode.Auto     =>
-        htmlPrinter.isAvailable.flatMap {
-          case true  => runChromium
-          case false => runPureJvm
-        }
-      case PdfEngineMode.Stub => runPureJvm
+      case PdfEngineMode.Auto     => if htmlPrinter.isAvailable then runChromium else runPureJvm
+      case PdfEngineMode.Stub     => runPureJvm
 
   private def convertStage2Cmyk(
       req: RenderProductionPdfRequest,
       stage1Bytes: Array[Byte],
       workDir: Path,
       iccPath: Option[Path]
-  ): IO[String, Array[Byte]] =
-    if req.profile.colorProfile == ColorProfile.PreserveRgb then ZIO.succeed(stage1Bytes)
-    else
-      cmykConverter.isAvailable.flatMap {
-        case true =>
-          val inPdf  = workDir.resolve("stage1-input.pdf")
-          val outPdf = workDir.resolve("stage2-cmyk.pdf")
-          val pdfX4  = req.profile.pdfStandard == PdfStandard.PdfX4
-          for
-            _ <- ZIO.succeedBlocking(Files.write(inPdf, stage1Bytes))
-            _ <- cmykConverter.convertToCmyk(inPdf, outPdf, iccPath, pdfX4).mapError(e => s"[${e.stage}] ${e.message}")
-            bytes <- ZIO.succeedBlocking(Files.readAllBytes(outPdf))
-          yield bytes
-        case false if config.requireGhostscript =>
-          ZIO.fail(
-            s"Ghostscript is required for ${req.profile.colorProfile} CMYK conversion (PDF_REQUIRE_GHOSTSCRIPT=true) but `gs` was not found"
-          )
-        case false =>
-          ZIO.succeed(stage1Bytes)
+  ): Either[String, Array[Byte]] =
+    if req.profile.colorProfile == ColorProfile.PreserveRgb then Right(stage1Bytes)
+    else if cmykConverter.isAvailable then
+      either {
+        val inPdf  = workDir.resolve("stage1-input.pdf")
+        val outPdf = workDir.resolve("stage2-cmyk.pdf")
+        val pdfX4  = req.profile.pdfStandard == PdfStandard.PdfX4
+        val _      = Files.write(inPdf, stage1Bytes)
+        cmykConverter.convertToCmyk(inPdf, outPdf, iccPath, pdfX4).mapError(e => s"[${e.stage}] ${e.message}").ok
+        Files.readAllBytes(outPdf)
       }
+    else if config.requireGhostscript then
+      Left(
+        s"Ghostscript is required for ${req.profile.colorProfile} CMYK conversion (PDF_REQUIRE_GHOSTSCRIPT=true) but `gs` was not found"
+      )
+    else Right(stage1Bytes)
 
   private def resolveIccPath(colorProfile: ColorProfile): Option[Path] =
     colorProfile match

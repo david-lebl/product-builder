@@ -2,7 +2,6 @@ package mpbuilder.ui.kit.components
 
 import com.raquo.laminar.api.L
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.ui.kit.components.Icons.Icon
@@ -21,7 +20,7 @@ object Controls:
   def segmented[A](
       options: Seq[(A, Node)],
       current: A,
-      onSelect: A => UIO[Unit],
+      onSelect: A => Unit,
       fullWidth: Boolean = false,
       ariaLabel: String = ""
   )(using CanEqual[A, A]): Node =
@@ -41,7 +40,7 @@ object Controls:
     )
 
   /** Language switch bound to the i18n language signal; `options` pairs each language with its short label. */
-  def languageSwitch[L](i18n: AppI18n[L], options: Seq[(L, String)], onSelect: L => UIO[Unit])(using
+  def languageSwitch[L](i18n: AppI18n[L], options: Seq[(L, String)], onSelect: L => Unit)(using
       CanEqual[L, L]
   ): Node =
     div(
@@ -116,7 +115,7 @@ object Controls:
   def iconButton(
       icon: Icon,
       ariaLabel: String,
-      onClick: => UIO[Unit],
+      onClick: => Unit,
       count: Int = 0,
       outlined: Boolean = false,
       small: Boolean = false
@@ -153,7 +152,7 @@ object Controls:
   // ── Toast & Empty State ────────────────────────────────────────────────────
 
   /** Bottom-right toast with a success glyph and dismiss button. */
-  def toast(message: String, onDismiss: => UIO[Unit], dismissLabel: String = "Dismiss"): Node =
+  def toast(message: String, onDismiss: => Unit, dismissLabel: String = "Dismiss"): Node =
     div(
       cls       := "mp-toast",
       role      := "status",

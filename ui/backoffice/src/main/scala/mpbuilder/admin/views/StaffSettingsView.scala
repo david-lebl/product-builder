@@ -1,8 +1,8 @@
 package mpbuilder.admin.views
 
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
 import mpbuilder.ui.kit.reactive.*
+import scala.concurrent.ExecutionContext
 
 import mpbuilder.admin.state.BackofficeState
 import mpbuilder.identity.{CreateStaffCmd, EmployeeRole}
@@ -21,7 +21,8 @@ object StaffSettingsView:
     case Staff, Delivery, Bank
 
   def render(state: BackofficeState): Node = {
-    val tabRef      = VarRef[Tab](Tab.Staff)
+    given ExecutionContext = state.ec
+    val tabRef             = VarRef[Tab](Tab.Staff)
     val stNameRef   = VarRef("")
     val stEmailRef  = VarRef("")
     val stPassRef   = VarRef("staff1234")
@@ -113,8 +114,7 @@ object StaffSettingsView:
                           cls         := "mp-input",
                           placeholder := "Lukáš Novotný",
                           value <-- stNameRef.signal,
-                          onInput.mapToValue --> stNameRef.writer,
-                          onInput.mapToValue.runWith(v => stNameRef.set(v))
+                          onInput.mapToValue --> stNameRef.writer
                         )
                       ),
                       div(
@@ -125,8 +125,7 @@ object StaffSettingsView:
                           cls         := "mp-input",
                           placeholder := "lukas@printshop.cz",
                           value <-- stEmailRef.signal,
-                          onInput.mapToValue --> stEmailRef.writer,
-                          onInput.mapToValue.runWith(v => stEmailRef.set(v))
+                          onInput.mapToValue --> stEmailRef.writer
                         )
                       ),
                       div(
@@ -135,8 +134,7 @@ object StaffSettingsView:
                         input(
                           cls := "mp-input",
                           value <-- stPassRef.signal,
-                          onInput.mapToValue --> stPassRef.writer,
-                          onInput.mapToValue.runWith(v => stPassRef.set(v))
+                          onInput.mapToValue --> stPassRef.writer
                         )
                       ),
                       div(
@@ -147,7 +145,7 @@ object StaffSettingsView:
                             cls   := "mp-input",
                             value := r.toString,
                             onChange.mapToValue.runWith(v =>
-                              EmployeeRole.values.find(_.toString == v).map(stRoleRef.set).getOrElse(ZIO.unit)
+                              EmployeeRole.values.find(_.toString == v).foreach(stRoleRef.set)
                             ),
                             EmployeeRole.values.toList
                               .map(x => option(value := x.toString, selected := (x == r), x.toString))
@@ -159,27 +157,26 @@ object StaffSettingsView:
                       rowSm,
                       button(
                         cls := "mp-btn mp-btn-primary mp-btn-sm",
-                        onClick.run({
-                          for
-                            name <- stNameRef.get.map(_.trim)
-                            em   <- stEmailRef.get.map(_.trim)
-                            pw   <- stPassRef.get
-                            role <- stRoleRef.get
-                            _    <- (
-                              EmailAddress(em).toEither,
-                              NonEmptyString(name).toEither,
-                              NonEmptyString(pw).toEither
-                            ) match
-                              case (Left(e), _, _) => state.errorBanner.set(Some(e.mkString(", ")))
-                              case (_, Left(e), _) => state.errorBanner.set(Some(e.mkString(", ")))
-                              case (_, _, Left(e)) => state.errorBanner.set(Some(e.mkString(", ")))
-                              case (Right(email), Right(dn), Right(pass)) =>
-                                val empId = EmployeeId.unsafe(s"emp-${em.takeWhile(_ != '@').toLowerCase}")
-                                (state
-                                  .createStaffMember(CreateStaffCmd(empId, dn, email, Set(role), pass)) *> stNameRef
-                                  .set("")) *> stEmailRef.set("")
-                          yield ()
-                        }),
+                        onClick.run {
+                          val name = stNameRef.get.trim
+                          val em   = stEmailRef.get.trim
+                          val pw   = stPassRef.get
+                          val role = stRoleRef.get
+                          (
+                            EmailAddress(em).toEither,
+                            NonEmptyString(name).toEither,
+                            NonEmptyString(pw).toEither
+                          ) match
+                            case (Left(e), _, _) => state.errorBanner.set(Some(e.mkString(", ")))
+                            case (_, Left(e), _) => state.errorBanner.set(Some(e.mkString(", ")))
+                            case (_, _, Left(e)) => state.errorBanner.set(Some(e.mkString(", ")))
+                            case (Right(email), Right(dn), Right(pass)) =>
+                              val empId = EmployeeId.unsafe(s"emp-${em.takeWhile(_ != '@').toLowerCase}")
+                              state.createStaffMember(CreateStaffCmd(empId, dn, email, Set(role), pass)).map { _ =>
+                                stNameRef.set("")
+                                stEmailRef.set("")
+                              }
+                        },
                         child.text <-- state.i18n.t("adm-set-staff-add")
                       )
                     )
@@ -280,28 +277,28 @@ object StaffSettingsView:
                             rowSm,
                             button(
                               cls := "mp-btn mp-btn-primary mp-btn-sm",
-                              onClick.run({
-                                for
-                                  id   <- pkIdRef.get.map(_.trim)
-                                  en   <- pkNameEnRef.get.map(_.trim)
-                                  cs   <- pkNameCsRef.get.map(_.trim)
-                                  addr <- pkAddrRef.get.map(_.trim)
-                                  _    <-
-                                    if id.isEmpty || en.isEmpty || addr.isEmpty then
-                                      state.errorBanner.set(Some("Location ID, Name, and Address are required."))
-                                    else
-                                      val loc = ShopPickupLocation(
-                                        id = DeliveryOptionId.unsafe(id),
-                                        name = LocalizedString(en, if cs.nonEmpty then cs else en),
-                                        address = LocalizedString(addr, addr),
-                                        openingHours = Some(LocalizedString("Mon–Fri 8:00–17:00", "Po–Pá 8:00–17:00")),
-                                        isActive = true
-                                      )
-                                      (((state
-                                        .upsertPickupLocation(loc) *> pkIdRef.set("")) *> pkNameEnRef
-                                        .set("")) *> pkNameCsRef.set("")) *> pkAddrRef.set("")
-                                yield ()
-                              }),
+                              onClick.run {
+                                val id   = pkIdRef.get.trim
+                                val en   = pkNameEnRef.get.trim
+                                val cs   = pkNameCsRef.get.trim
+                                val addr = pkAddrRef.get.trim
+                                if id.isEmpty || en.isEmpty || addr.isEmpty then
+                                  state.errorBanner.set(Some("Location ID, Name, and Address are required."))
+                                else
+                                  val loc = ShopPickupLocation(
+                                    id = DeliveryOptionId.unsafe(id),
+                                    name = LocalizedString(en, if cs.nonEmpty then cs else en),
+                                    address = LocalizedString(addr, addr),
+                                    openingHours = Some(LocalizedString("Mon–Fri 8:00–17:00", "Po–Pá 8:00–17:00")),
+                                    isActive = true
+                                  )
+                                  state.upsertPickupLocation(loc).map { _ =>
+                                    pkIdRef.set("")
+                                    pkNameEnRef.set("")
+                                    pkNameCsRef.set("")
+                                    pkAddrRef.set("")
+                                  }
+                              },
                               child.text <-- state.i18n.t("adm-set-pickup-add")
                             )
                           )
@@ -362,7 +359,7 @@ object StaffSettingsView:
                                   cls   := "mp-input",
                                   value := c.toString,
                                   onChange.mapToValue.runWith(v =>
-                                    Currency.values.find(_.toString == v).map(crCurRef.set).getOrElse(ZIO.unit)
+                                    Currency.values.find(_.toString == v).foreach(crCurRef.set)
                                   ),
                                   List(Currency.CZK, Currency.USD)
                                     .map(x => option(value := x.toString, selected := (x == c), x.toString))
@@ -376,36 +373,34 @@ object StaffSettingsView:
                             rowSm,
                             button(
                               cls := "mp-btn mp-btn-primary mp-btn-sm",
-                              onClick.run({
-                                for
-                                  id    <- crIdRef.get.map(_.trim)
-                                  en    <- crNameEnRef.get.map(_.trim)
-                                  cs    <- crNameCsRef.get.map(_.trim)
-                                  cur   <- crCurRef.get
-                                  feeS  <- crFeeRef.get.map(_.trim)
-                                  freeS <- crFreeRef.get.map(_.trim)
-                                  _     <-
-                                    if id.isEmpty || en.isEmpty then
-                                      state.errorBanner.set(Some("Courier ID and Name are required."))
-                                    else
-                                      val fee  = scala.util.Try(BigDecimal(feeS)).getOrElse(BigDecimal(149))
-                                      val free =
-                                        scala.util.Try(BigDecimal(freeS)).toOption.filter(_ > 0).map(Money.apply)
-                                      val opt = CourierServiceOption(
-                                        id = DeliveryOptionId.unsafe(id),
-                                        name = LocalizedString(en, if cs.nonEmpty then cs else en),
-                                        estimatedDelivery = LocalizedString("1–2 business days", "1–2 pracovní dny"),
-                                        feeNet = Money(fee),
-                                        currency = cur,
-                                        taxRate = TaxRate.czStandard,
-                                        freeShippingThresholdNet = free
-                                      )
-                                      ((state
-                                        .upsertCourierOption(opt) *> crIdRef.set("")) *> crNameEnRef.set(
-                                        ""
-                                      )) *> crNameCsRef.set("")
-                                yield ()
-                              }),
+                              onClick.run {
+                                val id    = crIdRef.get.trim
+                                val en    = crNameEnRef.get.trim
+                                val cs    = crNameCsRef.get.trim
+                                val cur   = crCurRef.get
+                                val feeS  = crFeeRef.get.trim
+                                val freeS = crFreeRef.get.trim
+                                if id.isEmpty || en.isEmpty then
+                                  state.errorBanner.set(Some("Courier ID and Name are required."))
+                                else
+                                  val fee  = scala.util.Try(BigDecimal(feeS)).getOrElse(BigDecimal(149))
+                                  val free =
+                                    scala.util.Try(BigDecimal(freeS)).toOption.filter(_ > 0).map(Money.apply)
+                                  val opt = CourierServiceOption(
+                                    id = DeliveryOptionId.unsafe(id),
+                                    name = LocalizedString(en, if cs.nonEmpty then cs else en),
+                                    estimatedDelivery = LocalizedString("1–2 business days", "1–2 pracovní dny"),
+                                    feeNet = Money(fee),
+                                    currency = cur,
+                                    taxRate = TaxRate.czStandard,
+                                    freeShippingThresholdNet = free
+                                  )
+                                  state.upsertCourierOption(opt).map { _ =>
+                                    crIdRef.set("")
+                                    crNameEnRef.set("")
+                                    crNameCsRef.set("")
+                                  }
+                              },
                               child.text <-- state.i18n.t("adm-set-courier-add")
                             )
                           )
@@ -470,7 +465,7 @@ object StaffSettingsView:
                                 cls   := "mp-input",
                                 value := c.toString,
                                 onChange.mapToValue.runWith(v =>
-                                  Currency.values.find(_.toString == v).map(bkCurRef.set).getOrElse(ZIO.unit)
+                                  Currency.values.find(_.toString == v).foreach(bkCurRef.set)
                                 ),
                                 List(Currency.CZK, Currency.USD, Currency.EUR)
                                   .map(x => option(value := x.toString, selected := (x == c), x.toString))
@@ -485,24 +480,21 @@ object StaffSettingsView:
                           rowSm,
                           button(
                             cls := "mp-btn mp-btn-primary mp-btn-sm",
-                            onClick.run({
-                              for
-                                cur    <- bkCurRef.get
-                                iban   <- bkIbanRef.get.map(_.trim)
-                                bic    <- bkBicRef.get.map(_.trim)
-                                holder <- bkHolderRef.get.map(_.trim)
-                                _      <-
-                                  if iban.isEmpty || holder.isEmpty then
-                                    state.errorBanner.set(Some("IBAN and Account Holder are required."))
-                                  else
-                                    val acc = BankAccountConfig(
-                                      iban = NonEmptyString.unsafe(iban),
-                                      bic = NonEmptyString(bic).toOption,
-                                      accountHolder = NonEmptyString.unsafe(holder)
-                                    )
-                                    state.upsertBankAccount(cur, acc)
-                              yield ()
-                            }),
+                            onClick.run {
+                              val cur    = bkCurRef.get
+                              val iban   = bkIbanRef.get.trim
+                              val bic    = bkBicRef.get.trim
+                              val holder = bkHolderRef.get.trim
+                              if iban.isEmpty || holder.isEmpty then
+                                state.errorBanner.set(Some("IBAN and Account Holder are required."))
+                              else
+                                val acc = BankAccountConfig(
+                                  iban = NonEmptyString.unsafe(iban),
+                                  bic = NonEmptyString(bic).toOption,
+                                  accountHolder = NonEmptyString.unsafe(holder)
+                                )
+                                state.upsertBankAccount(cur, acc)
+                            },
                             child.text <-- state.i18n.t("adm-set-bank-save")
                           )
                         )
@@ -536,12 +528,12 @@ object StaffSettingsView:
                             if canManage then
                               button(
                                 cls := "mp-btn mp-btn-secondary mp-btn-sm",
-                                onClick.run(
-                                  ((bkCurRef
-                                    .set(cur) *> bkIbanRef.set(acc.iban.value)) *> bkBicRef.set(
-                                    acc.bic.map(_.value).getOrElse("")
-                                  )) *> bkHolderRef.set(acc.accountHolder.value)
-                                ),
+                                onClick.run {
+                                  bkCurRef.set(cur)
+                                  bkIbanRef.set(acc.iban.value)
+                                  bkBicRef.set(acc.bic.map(_.value).getOrElse(""))
+                                  bkHolderRef.set(acc.accountHolder.value)
+                                },
                                 child.text <-- state.i18n.t("adm-cat-edit")
                               )
                             else emptyNode

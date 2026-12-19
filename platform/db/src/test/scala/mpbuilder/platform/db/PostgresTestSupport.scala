@@ -3,7 +3,7 @@ package db
 
 import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.utility.DockerImageName
-import zio.*
+import ox.Ox
 
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -74,15 +74,13 @@ object PostgresTestSupport:
     srv
 
   /** Creates a brand-new empty database and returns its connection settings. */
-  def freshDatabaseConfig: Task[DbConfig] =
-    ZIO.attemptBlocking {
-      val srv  = server
-      val name = s"printcraft_test_${runId}_${dbCounter.incrementAndGet()}"
-      admin(srv, s"CREATE DATABASE $name")
-      created.add(name)
-      srv.config(name)
-    }
+  def freshDatabaseConfig(): DbConfig =
+    val srv  = server
+    val name = s"printcraft_test_${runId}_${dbCounter.incrementAndGet()}"
+    admin(srv, s"CREATE DATABASE $name")
+    val _ = created.add(name)
+    srv.config(name)
 
-  /** A fresh database with `sets` migrated, closed with the enclosing `Scope`. */
-  def database(sets: List[MigrationSet]): RIO[Scope, Database] =
-    freshDatabaseConfig.flatMap(cfg => Database.make(cfg, sets).mapError(e => new RuntimeException(e.message)))
+  /** A fresh database with `sets` migrated, closed when the enclosing Ox scope ends. */
+  def database(sets: List[MigrationSet])(using Ox): Database =
+    Database.make(freshDatabaseConfig(), sets).fold(e => throw new RuntimeException(e.message), identity)

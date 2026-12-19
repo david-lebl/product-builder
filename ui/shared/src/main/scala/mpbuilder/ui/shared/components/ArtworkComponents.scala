@@ -2,7 +2,6 @@ package mpbuilder.ui.shared.components
 
 import com.raquo.laminar.api.L
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
 import mpbuilder.ui.kit.reactive.*
 
 import mpbuilder.artwork.*
@@ -187,7 +186,7 @@ object ArtworkComponents:
       rev: ArtworkRevision,
       links: BlobLinks,
       sizePx: Int = 56,
-      onClick: Option[() => UIO[Unit]] = None
+      onClick: Option[() => Unit] = None
   ): Node =
     div(
       cls             := "mp-art-thumb",
@@ -232,7 +231,7 @@ object ArtworkComponents:
       rev: ArtworkRevision,
       links: BlobLinks,
       lang: Language,
-      onCopied: String => UIO[Unit],
+      onCopied: String => Unit,
       compact: Boolean = true
   ): Node =
     links.url(rev.file.original.key) match
@@ -330,7 +329,7 @@ object ArtworkComponents:
                   ),
                   button(
                     cls := "mp-btn mp-btn-ghost mp-btn-sm mp-upload-cancel",
-                    onClick.run(zone.cancel),
+                    onClick.run(zone.cancel()),
                     child.text <-- i18n.t("upload-cancel")
                   )
                 )
@@ -385,7 +384,7 @@ object ArtworkComponents:
                 span(child.text <-- issueMessage(issue, i18n)),
                 button(
                   cls := "mp-btn mp-btn-ghost mp-btn-sm",
-                  onClick.run(zone.cancel),
+                  onClick.run(zone.cancel()),
                   child.text <-- i18n.t("upload-dismiss")
                 )
               )
@@ -495,20 +494,20 @@ object ArtworkComponents:
           artwork: ArtworkSubmissionView,
           revisionNumber: Option[Int] = None,
           contextTitle: Option[String] = None
-      ): UIO[Unit] =
+      ): Unit =
         stateRef.set(
           Some(ModalState(artwork, revisionNumber.getOrElse(artwork.latestRevision.revisionNumber), contextTitle))
         )
 
-      def selectRevision(revNum: Int): UIO[Unit] =
-        stateRef.updateAndGet(_.map(_.copy(selectedRevisionNumber = revNum))).unit
+      def selectRevision(revNum: Int): Unit =
+        stateRef.update(_.map(_.copy(selectedRevisionNumber = revNum)))
 
-      def close: UIO[Unit] =
+      def close: Unit =
         stateRef.set(None)
 
       def render(
           langSignal: Signal[Language],
-          onCopiedLink: String => UIO[Unit]
+          onCopiedLink: String => Unit
       ): Node =
         div(
           display.contents,
@@ -677,4 +676,4 @@ object ArtworkComponents:
     object Handle:
       def apply(links: BlobLinks): Handle = new Handle(VarRef(None), links)
 
-      def make(links: BlobLinks): UIO[Handle] = ZIO.succeed(apply(links))
+      def make(links: BlobLinks): Handle = apply(links)

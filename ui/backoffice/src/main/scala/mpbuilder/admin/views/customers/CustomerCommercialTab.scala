@@ -1,8 +1,8 @@
 package mpbuilder.admin.views.customers
 
 import com.raquo.laminar.api.L.{*, given}
-import zio.*
 import mpbuilder.ui.kit.reactive.*
+import scala.concurrent.ExecutionContext
 
 import mpbuilder.admin.state.BackofficeState
 import mpbuilder.admin.views.customers.CustomerDrafts.*
@@ -36,6 +36,7 @@ private[views] object CustomerCommercialTab:
       canManage: Boolean,
       lang: Language
   ): Node =
+    given ExecutionContext = state.ec
     val isCs               = lang == Language.Cs
     val canEdit            = canManage && c.status != CustomerStatus.Deactivated
     def t(k: String): Node = span(child.text <-- state.i18n.t(k))
@@ -113,7 +114,7 @@ private[views] object CustomerCommercialTab:
                         onClick.run(
                           state
                             .changeCustomerTier(c.id, next)
-                            .flatMap(ok => if ok then refs.pendingTier.set(None) else ZIO.unit)
+                            .map(ok => if ok then refs.pendingTier.set(None))
                         ),
                         Icons(Icon.Check, 14),
                         t("adm-cust-apply-tier")
@@ -202,7 +203,7 @@ private[views] object CustomerCommercialTab:
                     rowSm,
                     button(
                       cls := "mp-btn mp-btn-secondary mp-btn-sm",
-                      onClick.run(state.grantCustomerPaymentTerms(c.id, PaymentTerms.PrepaidOnly).unit),
+                      onClick.run(state.grantCustomerPaymentTerms(c.id, PaymentTerms.PrepaidOnly)),
                       t("adm-cust-terms-prepaid")
                     )
                   )
@@ -218,7 +219,7 @@ private[views] object CustomerCommercialTab:
                 val errs     = validateTerms(d, isCs)
                 val shown    = if d.showErrors then errs else Map.empty[String, String]
                 val dirty    = !d.sameAs(original)
-                def upd(f: TermsDraft => TermsDraft): UIO[Unit] = refs.terms.set(Some(f(d)))
+                def upd(f: TermsDraft => TermsDraft): Unit = refs.terms.set(Some(f(d)))
                 div(
                   stackMd,
                   Controls.segmented[TermsKind](
@@ -261,8 +262,7 @@ private[views] object CustomerCommercialTab:
                             onChange.mapToValue.runWith(v =>
                               Currency.values
                                 .find(_.toString == v)
-                                .map(cur => upd(_.copy(currency = cur)))
-                                .getOrElse(ZIO.unit)
+                                .foreach(cur => upd(_.copy(currency = cur)))
                             ),
                             Currency.values.toList
                               .map(cur => option(value := cur.toString, selected := (cur == d.currency), cur.toString))
@@ -297,7 +297,7 @@ private[views] object CustomerCommercialTab:
                         else
                           state
                             .grantCustomerPaymentTerms(c.id, termsValue(d))
-                            .flatMap(ok => if ok then refs.terms.set(None) else ZIO.unit)),
+                            .map(ok => if ok then refs.terms.set(None))),
                         Icons(Icon.Check, 14),
                         t("adm-cust-save-terms")
                       ),

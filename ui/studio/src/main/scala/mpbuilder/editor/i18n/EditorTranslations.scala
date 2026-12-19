@@ -1,15 +1,13 @@
 package mpbuilder.editor.i18n
 
-import zio.*
-import mpbuilder.ui.kit.i18n.Locale
 import mpbuilder.shared.Language
-import mpbuilder.ui.kit.i18n.AppI18n
+import mpbuilder.ui.kit.i18n.{AppI18n, Locale}
 import mpbuilder.ui.shared.i18n.Languages
 
 /** EN & CS Fluent bundles of the Visual Editor, composed with the shared bundle ([[Languages.init]]). */
 object EditorTranslations:
 
-  def init(initial: Language): UIO[AppI18n[Language]] =
+  def init(initial: Language): AppI18n[Language] =
     Languages.init(initial, bundles)
 
   lazy val bundles: Map[Locale, String] = Map(Languages.enLocale -> editorEnFtl, Languages.csLocale -> editorCsFtl)

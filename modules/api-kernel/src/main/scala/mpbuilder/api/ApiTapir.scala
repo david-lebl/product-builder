@@ -2,9 +2,9 @@ package mpbuilder.api
 
 import com.github.plokhotnyuk.jsoniter_scala.core.{JsonReaderException, JsonValueCodec, readFromString, writeToString}
 import mpbuilder.identity.SessionToken
+import mpbuilder.shared.Validation
 import sttp.model.StatusCode
 import sttp.tapir.*
-import zio.prelude.Validation
 
 /** Shared Tapir endpoint building blocks (JVM + Scala.js): base path, jsoniter JSON bodies,
   * typed path segment codecs, bearer header, and the typed `ApiError` failure envelope.

@@ -3,7 +3,6 @@ package mpbuilder.customers.demo
 import mpbuilder.customers.*
 import mpbuilder.customers.core.Customer
 import mpbuilder.shared.*
-import zio.*
 import java.time.Instant
 
 /** The 10 demo customer accounts (strictly clean account entities — commercial pricing agreements live in the

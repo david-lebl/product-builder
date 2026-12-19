@@ -11,98 +11,98 @@ import mpbuilder.ordering.core.{
   OrderingCoreLayers
 }
 import mpbuilder.shared.*
-import zio.*
+import java.util.concurrent.atomic.AtomicReference
 
 /** In-memory `CartRepository` (one cart per shopper). */
 final class InMemoryCartRepository(
-    ref: Ref[Map[Shopper, Cart]]
+    ref: AtomicReference[Map[Shopper, Cart]]
 ) extends CartRepository:
 
-  override def find(owner: Shopper): UIO[Option[Cart]] =
-    ref.get.map(_.get(owner))
+  override def find(owner: Shopper): Option[Cart] =
+    ref.get().get(owner)
 
-  override def save(cart: Cart): UIO[Unit] =
+  override def save(cart: Cart): Unit =
     ref.update(_ + (cart.owner -> cart))
 
-  override def delete(owner: Shopper): UIO[Unit] =
+  override def delete(owner: Shopper): Unit =
     ref.update(_ - owner)
 
 final class InMemoryOrderRepository(
-    ref: Ref[Map[OrderId, Order]]
+    ref: AtomicReference[Map[OrderId, Order]]
 ) extends OrderRepository:
 
-  override def findById(id: OrderId): UIO[Option[Order]] =
-    ref.get.map(_.get(id))
+  override def findById(id: OrderId): Option[Order] =
+    ref.get().get(id)
 
-  override def findByAccessKey(key: OrderAccessKey): UIO[Option[Order]] =
-    ref.get.map(_.values.find(_.accessKey.contains(key)))
+  override def findByAccessKey(key: OrderAccessKey): Option[Order] =
+    ref.get().values.find(_.accessKey.contains(key))
 
-  override def search(filter: OrderFilter): UIO[List[Order]] =
-    ref.get.map(all => OrderSearch(filter, all.values))
+  override def search(filter: OrderFilter): List[Order] =
+    OrderSearch(filter, ref.get().values)
 
-  override def save(order: Order): UIO[Unit] =
+  override def save(order: Order): Unit =
     ref.update(_ + (order.id -> order))
 
 final class InMemoryDeliveryCatalogRepository(
-    pickupsRef: Ref[List[ShopPickupLocation]],
-    couriersRef: Ref[Map[Currency, List[CourierServiceOption]]],
-    accountsRef: Ref[Map[Currency, BankAccountConfig]]
+    pickupsRef: AtomicReference[List[ShopPickupLocation]],
+    couriersRef: AtomicReference[Map[Currency, List[CourierServiceOption]]],
+    accountsRef: AtomicReference[Map[Currency, BankAccountConfig]]
 ) extends DeliveryCatalogRepository:
 
-  override def pickupLocations: UIO[List[ShopPickupLocation]] =
-    pickupsRef.get
+  override def pickupLocations: List[ShopPickupLocation] =
+    pickupsRef.get()
 
-  override def savePickupLocation(loc: ShopPickupLocation): UIO[Unit] =
+  override def savePickupLocation(loc: ShopPickupLocation): Unit =
     pickupsRef.update(list => list.filterNot(_.id == loc.id) :+ loc)
 
-  override def deletePickupLocation(id: DeliveryOptionId): UIO[Unit] =
+  override def deletePickupLocation(id: DeliveryOptionId): Unit =
     pickupsRef.update(_.filterNot(_.id == id))
 
-  override def courierOptions(currency: Currency): UIO[List[CourierServiceOption]] =
-    couriersRef.get.map(_.getOrElse(currency, Nil))
+  override def courierOptions(currency: Currency): List[CourierServiceOption] =
+    couriersRef.get().getOrElse(currency, Nil)
 
-  override def allCourierOptions: UIO[List[CourierServiceOption]] =
-    couriersRef.get.map(_.values.flatten.toList)
+  override def allCourierOptions: List[CourierServiceOption] =
+    couriersRef.get().values.flatten.toList
 
-  override def saveCourierOption(opt: CourierServiceOption): UIO[Unit] =
+  override def saveCourierOption(opt: CourierServiceOption): Unit =
     couriersRef.update { m =>
       val current = m.getOrElse(opt.currency, Nil).filterNot(_.id == opt.id)
       m + (opt.currency -> (current :+ opt))
     }
 
-  override def deleteCourierOption(id: DeliveryOptionId, currency: Currency): UIO[Unit] =
+  override def deleteCourierOption(id: DeliveryOptionId, currency: Currency): Unit =
     couriersRef.update { m =>
       m.updatedWith(currency)(_.map(_.filterNot(_.id == id)))
     }
 
-  override def bankAccount(currency: Currency): UIO[Option[BankAccountConfig]] =
-    accountsRef.get.map(_.get(currency))
+  override def bankAccount(currency: Currency): Option[BankAccountConfig] =
+    accountsRef.get().get(currency)
 
-  override def allBankAccounts: UIO[Map[Currency, BankAccountConfig]] =
-    accountsRef.get
+  override def allBankAccounts: Map[Currency, BankAccountConfig] =
+    accountsRef.get()
 
-  override def saveBankAccount(currency: Currency, config: BankAccountConfig): UIO[Unit] =
+  override def saveBankAccount(currency: Currency, config: BankAccountConfig): Unit =
     accountsRef.update(_ + (currency -> config))
 
 /** In-memory ordering adapter: repositories and the ordering services over them, starting from the given records. */
 object OrderingMemory:
 
-  def cartRepository: UIO[InMemoryCartRepository] =
-    Ref.make(Map.empty[Shopper, Cart]).map(new InMemoryCartRepository(_))
+  def cartRepository: InMemoryCartRepository =
+    new InMemoryCartRepository(new AtomicReference(Map.empty))
 
-  def orderRepository(initial: List[Order] = Nil): UIO[InMemoryOrderRepository] =
-    Ref.make(initial.map(o => o.id -> o).toMap).map(new InMemoryOrderRepository(_))
+  def orderRepository(initial: List[Order] = Nil): InMemoryOrderRepository =
+    new InMemoryOrderRepository(new AtomicReference(initial.map(o => o.id -> o).toMap))
 
   def deliveryCatalog(
       pickups: List[ShopPickupLocation] = Nil,
       couriers: Map[Currency, List[CourierServiceOption]] = Map.empty,
       bankAccounts: Map[Currency, BankAccountConfig] = Map.empty
-  ): UIO[InMemoryDeliveryCatalogRepository] =
-    for
-      p <- Ref.make(pickups)
-      c <- Ref.make(couriers)
-      a <- Ref.make(bankAccounts)
-    yield new InMemoryDeliveryCatalogRepository(p, c, a)
+  ): InMemoryDeliveryCatalogRepository =
+    new InMemoryDeliveryCatalogRepository(
+      new AtomicReference(pickups),
+      new AtomicReference(couriers),
+      new AtomicReference(bankAccounts)
+    )
 
   def services(
       eventBus: EventBus,
@@ -110,12 +110,11 @@ object OrderingMemory:
       pickups: List[ShopPickupLocation] = Nil,
       couriers: Map[Currency, List[CourierServiceOption]] = Map.empty,
       bankAccounts: Map[Currency, BankAccountConfig] = Map.empty
-  ): UIO[OrderingServices] =
-    for
-      carts    <- cartRepository
-      delivery <- deliveryCatalog(pickups, couriers, bankAccounts)
-      orderRep <- orderRepository(orders)
-    yield OrderingServices(
+  ): OrderingServices =
+    val carts    = cartRepository
+    val delivery = deliveryCatalog(pickups, couriers, bankAccounts)
+    val orderRep = orderRepository(orders)
+    OrderingServices(
       OrderingCoreLayers.cartService(carts),
       OrderingCoreLayers.checkoutOptionsService(delivery),
       OrderingCoreLayers.orderService(orderRep, eventBus)

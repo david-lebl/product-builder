@@ -1,8 +1,6 @@
 package mpbuilder.catalog
 package core
 
-import zio.prelude.Validation
-
 import mpbuilder.shared.*
 
 /** Single canonical compatibility rule evaluator.
@@ -22,7 +20,7 @@ private[catalog] object RuleEngine:
         case Nil          => Validation.succeed(warnings)
         case head :: tail =>
           tail.foldLeft(Validation.fail(head): Validation[CatalogError, List[ConfigurationWarning]]) { (acc, err) =>
-            acc.zipParRight(Validation.fail(err))
+            acc.zipRight(Validation.fail(err))
           }
 
   def evaluateAll(
