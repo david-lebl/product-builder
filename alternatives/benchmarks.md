@@ -1,14 +1,16 @@
 # Stack Benchmarks & Comparison
 
-Full-stack comparison across the three complete stacks in [README.md](README.md): **Kyo** (`develop`),
-**ZIO + Laminar** (`zio`), and **cats-effect + Laminar** (`cats`), plus an attribution breakdown using the archived
-`laminar-ui` (Laminar + Kyo) snapshot to separate UI-library savings from effect-runtime savings.
+Full-stack comparison across the four complete stacks in [README.md](README.md): **Kyo** (`develop`),
+**ZIO + Laminar** (`zio`), **cats-effect + Laminar** (`cats`), and **Ox + Tapir + Laminar** (`ox`), plus an attribution
+breakdown using the archived `laminar-ui` (Laminar + Kyo) snapshot to separate UI-library savings from effect-runtime
+savings.
 
 | Label | Branch / PRs | Stack |
 |---|---|---|
 | **Kyo** | `develop` (`kyo-backend` @ `6024fb4a` / `kyo-ui` @ `964c4376`) | Kyo 1.0.0-RC7 (`kyo-http`, `kyo-sql`, `kyo-schema`, `kyo-ui`, `kyo-i18n`, `kyo-test`) |
 | **ZIO + Laminar** | [`zio`](https://github.com/david-lebl/product-builder/tree/zio) (PRs [#306](https://github.com/david-lebl/product-builder/pull/306) → [#307](https://github.com/david-lebl/product-builder/pull/307) → [#322](https://github.com/david-lebl/product-builder/pull/322)) | ZIO 2, `zio-http`, Magnum, jsoniter-scala, ZIO Test, Laminar 17 |
 | **cats-effect + Laminar** | [`cats`](https://github.com/david-lebl/product-builder/tree/cats) (PRs [#314](https://github.com/david-lebl/product-builder/pull/314) → [#319](https://github.com/david-lebl/product-builder/pull/319) → [#321](https://github.com/david-lebl/product-builder/pull/321)) | cats-effect 3, http4s Ember, shared Tapir + sttp4, Doobie, circe, fs2, munit, Laminar 17 |
+| **Ox + Tapir + Laminar** | [`ox`](https://github.com/david-lebl/product-builder/tree/ox) (PR [#333](https://github.com/david-lebl/product-builder/pull/333)) | Ox 1.1.3 (JDK 25 Loom), Tapir Netty Sync + shared sttp4, direct Magnum, jsoniter-scala, munit, Laminar 17 + `Future` |
 
 ---
 
@@ -22,12 +24,15 @@ measured. Values are **requests/s (p99 latency)**; higher throughput and lower l
 server numbers apply directly to `zio` and `cats`. Pre-jsoniter ZIO from PR #306 was omitted — jsoniter-scala doubled
 its catalog throughput and is what `zio` ships; see [zio.md](zio.md) and [ZIO findings #11](findings/zio-ecosystem-findings.md).)*
 
-| Endpoint | Kyo (`develop`) | ZIO + Laminar (`zio`) | cats-effect + Laminar (`cats`) |
-|---|---|---|---|
-| `GET /healthz` | **121.1 k (0.50 ms)** | 112.0 k (0.62 ms) | 96.8 k (0.87 ms) |
-| `GET /api/v1/storefront/catalog` (~65 KB JSON) | 26.1 k (2.78 ms), 66 KB | **52.6 k (1.39 ms)**, 64 KB | 14.7 k (5.55 ms), 71 KB |
-| `POST /api/v1/storefront/builder/preset-quote` | 74.6 k (0.95 ms) | **75.0 k (0.99 ms)** | 52.7 k (1.90 ms) |
-| 16 MiB upload over HTTP (best of 5) | 0.191 s (84 MiB/s) | 0.078 s (206 MiB/s) | **0.073 s (220 MiB/s)** |
+| Endpoint | Kyo (`develop`) | ZIO + Laminar (`zio`) | cats-effect + Laminar (`cats`) | Ox + Tapir + Laminar (`ox`) |
+|---|---|---|---|---|
+| `GET /healthz` | **121.1 k (0.50 ms)** | 112.0 k (0.62 ms) | 96.8 k (0.87 ms) | 96.4 k (0.61 ms) |
+| `GET /api/v1/storefront/catalog` (~65 KB JSON) | 26.1 k (2.78 ms), 66 KB | **52.6 k (1.39 ms)**, 64 KB | 14.7 k (5.55 ms), 71 KB | 48.3 k (2.25 ms), 64 KB |
+| `POST /api/v1/storefront/builder/preset-quote` | 74.6 k (0.95 ms) | 75.0 k (0.99 ms) | 52.7 k (1.90 ms) | **86.0 k (1.23 ms)** |
+| 16 MiB upload over HTTP (best of 5) | 0.191 s (84 MiB/s) | 0.078 s (206 MiB/s) | **0.073 s (220 MiB/s)** | 0.078 s (206 MiB/s) |
+
+*(Note: `ox` was measured 2026-12-19 on the same host with the Gatling 3.16 `scripts/backend-bench` runner — 32
+users, 8 s warm-up + 20 s measured, 0 KO on all endpoints.)*
 
 Where `cats`'s catalog time goes (JFR, 15 s of catalog load): ~70 % of CPU samples are in **circe** building the `Json`
 tree (`ConfiguredEncoder`, `JsonObject`) and printing it to a `String`, which http4s then UTF-8 encodes again (8 %).
@@ -38,16 +43,16 @@ absent `Option`s ([Typelevel findings #16](findings/typelevel-ecosystem-findings
 
 Measured in the same 2026-12-11 session. RSS is measured with default JVM GC flags (heap sizing, not a leak test).
 
-| Metric | Kyo (`develop`) | ZIO + Laminar (`zio`) | cats-effect + Laminar (`cats`) |
-|---|---|---|---|
-| Dev server start → first `/healthz` 200 (3 runs, alternating) | **1.63–1.87 s** | 2.27–2.34 s | 1.86–2.64 s (first run cold) |
-| RSS 3 s after start | 975–1 040 MB | **345–375 MB** | 365–375 MB |
-| RSS right after load runs | 1 850 MB | **1 250 MB** | 1 610 MB (1 990 MB a few min later) |
-| Cold full compile (`./mill -k __.compile`)\* | 111 s | **99 s** | 104 s |
-| Full test run (`./mill -k __.test`, after compile) | **22 s** | 30 s | 30 s |
-| Total test cases (UI subset) | 487 (96 UI) | 495 (96 UI) | 497 (101 UI + 5 `TapirCallerSpec`) |
-| `apps.server.prod.assembly` fat jar | 124.9 MB (127 jars) | **117.2 MB** (145 jars) | 145.6 MB (177 jars) |
-| `/openapi.json` size & operations | 32.8 MB (inlined, 137 ops) | 0.42 MB (600 schemas, 133 ops) | **0.28 MB** (957 schemas, 137 ops) |
+| Metric | Kyo (`develop`) | ZIO + Laminar (`zio`) | cats-effect + Laminar (`cats`) | Ox + Tapir + Laminar (`ox`) |
+|---|---|---|---|---|
+| Dev server start → first `/healthz` 200 (3 runs, alternating) | **1.63–1.87 s** | 2.27–2.34 s | 1.86–2.64 s (first run cold) | 2.28–2.29 s (3.62 s cold) |
+| RSS 3 s after start | 975–1 040 MB | **345–375 MB** | 365–375 MB | 544–560 MB |
+| RSS right after load runs | 1 850 MB | **1 250 MB** | 1 610 MB (1 990 MB a few min later) | 1 778 MB |
+| Cold full compile (`./mill -k __.compile`)\* | 111 s | **99 s** | 104 s | — |
+| Full test run (`./mill -k __.test`, after compile) | **22 s** | 30 s | 30 s | — (Node absent locally) |
+| Total test cases (UI subset) | 487 (96 UI) | 495 (96 UI) | 497 (101 UI + 5 `TapirCallerSpec`) | ~495 (96 UI) |
+| `apps.server.prod.assembly` fat jar | 124.9 MB (127 jars) | **117.2 MB** (145 jars) | 145.6 MB (177 jars) | 151.2 MB (191 jars) |
+| `/openapi.json` size & operations | 32.8 MB (inlined, 137 ops) | 0.42 MB (600 schemas, 133 ops) | **0.28 MB** (957 schemas, 137 ops) | 0.29 MB (1 016 schemas, 135 ops) |
 
 *\*Cold full-project compile was measured on the backend snapshots (still compiling `ui/*` twice for JVM + JS);
 Scala.js-only UI builds on Laminar cut UI compile time by ~81 % (see section 4).*
@@ -61,17 +66,17 @@ For `cats`, both the hand-rolled HTTP client ([#319](https://github.com/david-le
 shared cross-compiled Tapir + sttp4 client ([#321](https://github.com/david-lebl/product-builder/pull/321), tip of
 `cats`) are shown so the ~+70 KB/bundle cost of sharing Tapir endpoints is explicit.
 
-| Bundle | Kyo (`develop`) | ZIO + Laminar (`zio`) | cats + Laminar (#319) | cats + Tapir (`cats`, #321 gz) | `zio` vs Kyo (raw / gz / br) |
-|---|---|---|---|---|---|
-| `demo` (in-memory) | 8.52 / 1.64 / 1.13 | 3.35 / 0.84 / 0.63 | 3.14 / 0.81 / **0.61** | **0.77** | −61 % / −49 % / −44 % |
-| `demo-calculator` | 3.67 / 0.84 / 0.62 | 1.94 / 0.51 / 0.39 | 1.78 / 0.48 / **0.36** | **0.45** | −47 % / −40 % / −38 % |
-| `storefront` (HTTP) | 8.19 / 1.36 / 0.88 | 2.53 / 0.61 / 0.46 | 2.35 / **0.58** / **0.44** | 0.65 | −69 % / −55 % / −48 % |
-| `backoffice` (HTTP) | 9.23 / 1.49 / 0.96 | 2.86 / 0.70 / 0.53 | 2.58 / **0.63** / **0.47** | 0.67 | −69 % / −53 % / −45 % |
-| `calculator` (HTTP) | 5.36 / 0.95 / 0.63 | 1.82 / 0.46 / 0.35 | 1.70 / **0.43** / **0.33** | 0.54 | −66 % / −52 % / −45 % |
-| `studio` | 5.25 / 1.01 / 0.71 | 2.10 / 0.54 / 0.42 | 1.97 / **0.51** / **0.39** | 0.61 | −60 % / −46 % / −41 % |
-| **All six** | **40.2 / 7.29 / 4.94** | **14.60 / 3.65 / 2.77** | **13.5 / 3.44 / 2.61** | **3.73** | **−64 % / −50 % / −44 %** |
+| Bundle | Kyo (`develop`) | ZIO + Laminar (`zio`) | cats + Laminar (#319) | cats + Tapir (`cats`, #321 gz) | Ox + Tapir (`ox`) | `ox` vs Kyo (raw / gz / br) |
+|---|---|---|---|---|---|---|
+| `demo` (in-memory) | 8.52 / 1.64 / 1.13 | 3.35 / 0.84 / 0.63 | 3.14 / 0.81 / 0.61 | 0.77 | **2.78 / 0.72 / 0.54** | −67 % / −56 % / −52 % |
+| `demo-calculator` | 3.67 / 0.84 / 0.62 | 1.94 / 0.51 / 0.39 | 1.78 / 0.48 / 0.36 | 0.45 | **1.52 / 0.41 / 0.31** | −59 % / −51 % / −50 % |
+| `storefront` (HTTP) | 8.19 / 1.36 / 0.88 | 2.53 / 0.61 / 0.46 | 2.35 / **0.58** / **0.44** | 0.65 | 2.54 / 0.62 / 0.46 | −69 % / −54 % / −48 % |
+| `backoffice` (HTTP) | 9.23 / 1.49 / 0.96 | 2.86 / 0.70 / 0.53 | 2.58 / **0.63** / **0.47** | 0.67 | 2.72 / 0.66 / 0.50 | −71 % / −56 % / −48 % |
+| `calculator` (HTTP) | 5.36 / 0.95 / 0.63 | 1.82 / 0.46 / 0.35 | 1.70 / **0.43** / **0.33** | 0.54 | 2.17 / 0.53 / 0.39 | −60 % / −44 % / −38 % |
+| `studio` | 5.25 / 1.01 / 0.71 | 2.10 / 0.54 / 0.42 | 1.97 / **0.51** / **0.39** | 0.61 | 2.37 / 0.58 / 0.44 | −55 % / −43 % / −38 % |
+| **All six** | **40.2 / 7.29 / 4.94** | **14.60 / 3.65 / 2.77** | **13.5 / 3.44 / 2.61** | **3.73** | **14.09 / 3.51 / 2.65** | **−65 % / −52 % / −46 %** |
 
-- `fastLinkJS` (dev) `demo`: Kyo **50.4 / 4.68 MB** (raw / gzip) → ZIO + Laminar **20.8 / 2.20 MB** (−59 % / −53 %).
+- `fastLinkJS` (dev) `demo`: Kyo **50.4 / 4.68 MB** (raw / gzip) → ZIO + Laminar **20.8 / 2.20 MB** → Ox + Laminar **18.22 / 1.91 MB** (−64 % / −59 %).
 - On `cats` #321, the demo bundles shrank slightly (0.81 → 0.77 MB, 0.48 → 0.45 MB) thanks to the Scala.js 1.22 → 1.23
   upgrade, while the four HTTP bundles grew by ~+40…+110 KB gzip each (+0.29 MB total) for `tapir-sttp-client4` + sttp4.
 
@@ -87,7 +92,8 @@ effect and serialization runtime linked into Scala.js (`kyo-core` / `kyo-schema`
 | Kyo backend + Laminar ([archived](archive/laminar-on-kyo.md)) | 30.6 / 5.70 / 3.88 MB | 1.09 MB | 1.28 MB | **−22 % gz**: Laminar instead of `kyo-ui` + `kyo-i18n` |
 | ZIO + Laminar (`zio`) | 14.6 / 3.65 / 2.77 MB | 0.61 MB | 0.84 MB | **−50 % gz total**: ZIO + jsoniter + Laminar |
 | cats-effect + Laminar (#319) | **13.5 / 3.44 / 2.61 MB** | **0.58 MB** | **0.81 MB** | **−53 % gz total**: cats-effect + circe + Laminar |
-| cats-effect + Laminar + Tapir (`cats`) | — / 3.73 / — MB | 0.65 MB | **0.77 MB** | **−49 % gz total**: +shared Tapir/sttp4 client |
+| cats-effect + Laminar + Tapir (`cats`) | — / 3.73 / — MB | 0.65 MB | 0.77 MB | **−49 % gz total**: +shared Tapir/sttp4 client |
+| Ox + Laminar + Tapir (`ox`) | 14.09 / 3.51 / 2.65 MB | 0.62 MB | **0.72 MB** | **−52 % gz total**: zero effect runtime in JS + shared Tapir/sttp4 |
 
 Roughly **22 percentage points** of the gzip difference comes from the UI layer (`kyo-ui` vs Laminar), and another
 **28–31 percentage points** comes from the effect runtime, JSON codecs and `Frame` literals linked into Scala.js.
@@ -96,20 +102,22 @@ Roughly **22 percentage points** of the gzip difference comes from the UI layer 
 
 Wall-clock seconds with a warm Mill daemon (everything outside `ui/` and `apps/web/` cached).
 
-| Metric | Kyo (`develop`) | ZIO + Laminar (`zio`) | cats + Laminar (`cats`) | Archived: Laminar + Kyo |
-|---|---|---|---|---|
-| Clean UI compile (`clean ui; clean apps.web; __.compile`) | 104–278 s (median 231 s; compiles JVM + JS) | **43.7 s** (−81 %) | — | 60–64 s |
-| `fullLinkJS` (all 6 bundles, one per invocation) | 150.7 s | 60.4 s (−60 %) | **57 s** (#319, −62 %) | 114.9 s |
-| UI tests cold (6 suites after clean compile) | 87.5 / 119.6 s | 51.0 s (`storefront` 30.4 s; others 20.6 s) | — | **22.3 / 20.7 s** |
-| UI tests warm (6 suites, one per invocation) | **8.3 s** | 8.9 s | — | 9.5 s |
-| UI test cases | 96 (JVM) | 96 (Node + jsdom) | 101 (Node + jsdom) | 101 (Node + jsdom) |
-| `ui/**/src/main` Scala lines (files) | 34,588 (108) | 35,593 (112) | 35,109 (114)\* | 35,356 (114) |
-| `ui/**/src/test` Scala lines (files) | 4,433 (14) | 4,375 (14) | 4,781 (16)\* | 4,552 (15) |
-| Reactive + task bridge in `ui/kit` | not needed | 308 lines (`VarRef`, `UiRuntime`, `Loaders`) | 277 lines (`Ref`, `Run`, `Loaders`) + 271 (`Dsl`) | 585 lines |
-| Extra test toolchain | none | Node 24+, `npm ci` (jsdom 26) | Node 22+, `npm ci` (jsdom 26) | Node 22+, `npm ci` |
+| Metric | Kyo (`develop`) | ZIO + Laminar (`zio`) | cats + Laminar (`cats`) | Ox + Tapir + Laminar (`ox`) | Archived: Laminar + Kyo |
+|---|---|---|---|---|---|
+| Clean UI compile (`clean ui; clean apps.web; __.compile`) | 104–278 s (median 231 s; compiles JVM + JS) | 43.7 s (−81 %) | — | **13.2 s** (−94 %) | 60–64 s |
+| `fullLinkJS` (all 6 bundles, one per invocation) | 150.7 s | 60.4 s (−60 %) | **57 s** (#319, −62 %) | 62.1 s (−59 %) | 114.9 s |
+| UI tests cold (6 suites after clean compile) | 87.5 / 119.6 s | 51.0 s (`storefront` 30.4 s; others 20.6 s) | — | — | **22.3 / 20.7 s** |
+| UI tests warm (6 suites, one per invocation) | **8.3 s** | 8.9 s | — | — | 9.5 s |
+| UI test cases | 96 (JVM) | 96 (Node + jsdom) | 101 (Node + jsdom) | 96 (Node + jsdom) | 101 (Node + jsdom) |
+| `ui/**/src/main` Scala lines (files) | 34,588 (108) | 35,593 (112) | 35,109 (114)\* | 37,943 (129)\*\* | 35,356 (114) |
+| `ui/**/src/test` Scala lines (files) | 4,433 (14) | 4,375 (14) | 4,781 (16)\* | 4,333 (14) | 4,552 (15) |
+| Reactive + task bridge in `ui/kit` | not needed | 308 lines (`VarRef`, `UiRuntime`, `Loaders`) | 277 lines (`Ref`, `Run`, `Loaders`) + 271 (`Dsl`) | 323 lines (`UiScope`, `VarRef`, `UiRuntime`, `Loaders`) | 585 lines |
+| Extra test toolchain | none | Node 24+, `npm ci` (jsdom 26) | Node 22+, `npm ci` (jsdom 26) | Node 22+, `npm ci` (jsdom 26) | Node 22+, `npm ci` |
 
 *\*`cats` #319 (before shared Tapir client) was 35,433 main lines (114 files) and 4,637 test lines (15 files); #321
-trimmed `ui/http-client` by ~320 lines and added `TapirCallerSpec` (+148 lines).*
+trimmed `ui/http-client` by ~320 lines and added `TapirCallerSpec` (+148 lines). \*\*`ox` includes `StorefrontClient`
+and `BackofficeClient` async `Future` facades + `fromSync` adapters in `ui/files/src/main/scala-js` and split JVM/JS
+`ui/http-client` files.*
 
 ## 5. Qualitative comparison
 
@@ -127,9 +135,15 @@ trimmed `ui/http-client` by ~320 lines and added `TapirCallerSpec` (+148 lines).
 
 ## 6. Key takeaways
 
-- **ZIO + Laminar (`zio`)** wins on raw server performance, memory, assembly jar size and clean build speed: 2× Kyo's
-  catalog throughput (3.6× `cats`), 2.5× Kyo's upload speed, 30 % less memory under load, 50 % smaller browser bundles
-  and 60 % faster `fullLinkJS`.
+- **Ox + Tapir + Laminar (`ox`)** wins on **quote throughput** (**86.0 k req/s**, +15 % over ZIO/Kyo, +63 % over `cats`),
+  **clean UI compile time** (**13.2 s**, 3.3× faster than ZIO, 17.5× faster than Kyo), **smallest `demo` / `demo-calculator`
+  bundles** (**0.72 / 0.41 MB gz**), and **smallest all-six bundle total with shared Tapir** (**3.51 MB gz** vs 3.73 MB on
+  `cats` + Tapir and 3.65 MB on ZIO without Tapir) — combining `cats`'s shared Tapir/OpenAPI (0.29 MB) with ZIO's
+  jsoniter-scala speed (48.3 k/s catalog, 206 MiB/s upload) in plain direct-style Scala 3. Tradeoffs: higher idle RSS
+  (544–560 MB), largest fat jar (151.2 MB), JVM-only Ox requires a `Future` facade adapter on Scala.js, and JDK 21+ is
+  required.
+- **ZIO + Laminar (`zio`)** wins on catalog throughput (52.6 k/s), lowest server RSS (345–375 MB idle / 1 250 MB after load),
+  and smallest assembly jar (117.2 MB).
 - **cats-effect + Laminar (`cats`)** wins on upload speed (220 MiB/s), OpenAPI completeness/size (0.28 MB, all 137
   operations), raw bundle size before Tapir (3.44 MB gzip), and **API contract ergonomics** via cross-compiled Tapir
   endpoints sharing server, OpenAPI and client from one source of truth. Its main weakness — circe JSON throughput on
