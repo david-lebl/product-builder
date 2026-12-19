@@ -79,24 +79,17 @@ object ConfirmDialog:
                 p(margin := "0", fontSize := "14px", color := inkSecondary, lineHeight := "1.5", cfg.message),
                 cfg.reasonLabel match
                   case Some(lbl) =>
-                    div(
-                      stackXs,
-                      label(labelStyle, lbl),
-                      textArea(
-                        cls       := "mp-input",
-                        minHeight := "84px",
-                        value <-- reason.signal,
-                        placeholder := cfg.reasonPlaceholder.getOrElse(""),
-                        onInput.mapToValue.runWith(v =>
-                          reason
-                            .set(v) *> error.get.flatMap(e => if e.isDefined then error.set(None) else ZIO.unit)
-                        )
-                      ),
-                      child <-- error.map({
-                        case Some(e) =>
-                          span(fontSize := "12px", fontWeight := "600", color := roseInk, e)
-                        case None => emptyNode: Node
-                      })
+                    TextArea.of(
+                      ref = reason,
+                      label = Some(span(lbl)),
+                      required = cfg.reasonRequired,
+                      placeholder = Val(cfg.reasonPlaceholder.getOrElse("")),
+                      error = error.signal,
+                      minHeight = Some("84px"),
+                      onChange = Some(v =>
+                        reason
+                          .set(v) *> error.get.flatMap(e => if e.isDefined then error.set(None) else ZIO.unit)
+                      )
                     )
                   case None => emptyNode,
                 div(

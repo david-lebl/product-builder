@@ -8,7 +8,7 @@ import mpbuilder.identity.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.*
 import mpbuilder.ui.kit.components.Badges.*
-import mpbuilder.ui.kit.components.Icons
+import mpbuilder.ui.kit.components.{EmailField, Icons, PasswordField, TextField}
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -227,14 +227,17 @@ object AuthModal:
                               )
                             )
                           ),
-                          div(
-                            cls := "mp-field",
-                            input(
-                              cls := "mp-input",
-                              value <-- idInputRef.signal,
-                              onInput.mapToValue --> idInputRef.writer,
-                              placeholder := "jan@printshoppro.cz / 12345601 / CZ12345601"
-                            )
+                          TextField.of(
+                            ref = idInputRef,
+                            placeholder = Val("jan@printshoppro.cz / 12345601 / CZ12345601"),
+                            leadingIcon = Some(idKind match
+                              case IdKind.Email            => Icons.Icon.Mail
+                              case IdKind.Ico | IdKind.Dic => Icons.Icon.User
+                            ),
+                            clearable = true,
+                            onEnter = Some(requestOtp),
+                            ariaLabel = Some(state.i18n.t("auth-id-type")),
+                            locale = state.i18n.locale
                           ),
                           button(
                             cls      := "mp-btn mp-btn-primary mp-btn-lg",
@@ -292,15 +295,16 @@ object AuthModal:
                               )
                             case None => emptyNode
                           },
-                          div(
-                            cls := "mp-field",
-                            label(labelStyle, child.text <-- state.i18n.t("auth-otp-code")),
-                            input(
-                              cls := "mp-input",
-                              value <-- otpCodeRef.signal,
-                              onInput.mapToValue --> otpCodeRef.writer,
-                              placeholder := "123456"
-                            )
+                          TextField.of(
+                            ref = otpCodeRef,
+                            label = Some(span(child.text <-- state.i18n.t("auth-otp-code"))),
+                            placeholder = Val("123456"),
+                            required = true,
+                            clearable = true,
+                            autoComplete = Some("one-time-code"),
+                            onEnter = Some(verifyOtp),
+                            locale = state.i18n.locale,
+                            inputMods = Seq(attr("inputmode") := "numeric")
                           ),
                           div(
                             flexDirection.row,
@@ -324,27 +328,22 @@ object AuthModal:
                     div(
                       flexDirection.column,
                       gap := "12px",
-                      div(
-                        cls := "mp-field",
-                        label(labelStyle, child.text <-- state.i18n.t("auth-email-label")),
-                        input(
-                          typ := "email",
-                          cls := "mp-input",
-                          value <-- emailRef.signal,
-                          onInput.mapToValue --> emailRef.writer,
-                          placeholder := "jan@printshoppro.cz"
-                        )
+                      EmailField.of(
+                        ref = emailRef,
+                        label = Some(span(child.text <-- state.i18n.t("auth-email-label"))),
+                        placeholder = Val("jan@printshoppro.cz"),
+                        required = true,
+                        clearable = true,
+                        onEnter = Some(loginPassword),
+                        locale = state.i18n.locale
                       ),
-                      div(
-                        cls := "mp-field",
-                        label(labelStyle, child.text <-- state.i18n.t("auth-password-label")),
-                        input(
-                          typ := "password",
-                          cls := "mp-input",
-                          value <-- passwordRef.signal,
-                          onInput.mapToValue --> passwordRef.writer,
-                          placeholder := "••••••••"
-                        )
+                      PasswordField.of(
+                        ref = passwordRef,
+                        label = Some(span(child.text <-- state.i18n.t("auth-password-label"))),
+                        placeholder = Val("••••••••"),
+                        required = true,
+                        onEnter = Some(loginPassword),
+                        locale = state.i18n.locale
                       ),
                       button(
                         cls      := "mp-btn mp-btn-primary mp-btn-lg",

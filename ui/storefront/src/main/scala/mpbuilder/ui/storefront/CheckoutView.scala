@@ -9,10 +9,11 @@ import mpbuilder.shared.*
 import mpbuilder.storefront.*
 import mpbuilder.customers.{CompanyLookupError, CzechBusinessIds, Ico, RegisteredCompany}
 import mpbuilder.ui.kit.components.Badges.*
-import mpbuilder.ui.kit.components.{Controls, Icons}
+import mpbuilder.ui.kit.components.{Controls, EmailField, FormLayout, Icons, PhoneField, QrCodeVisual, TextArea, TextField}
+import mpbuilder.ui.kit.i18n.KitLabels
+import mpbuilder.ui.kit.validation.{FieldModel, Validator}
 import mpbuilder.ui.shared.components.CompanyLookup
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.QrCodeVisual
 import mpbuilder.ui.configurator.CartLineReturn
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -48,8 +49,24 @@ final class CheckoutSession(
     val errorRef: VarRef[Option[String]],
     val submittingRef: VarRef[Boolean],
     val confirmationRef: VarRef[Option[CheckoutConfirmation]],
-    val dockExpanded: VarRef[Boolean]
+    val dockExpanded: VarRef[Boolean],
+    labelsSig: Signal[KitLabels]
 ):
+
+  private val reqValidator   = labelsSig.map(Validator.required)
+  private val emailValidator = labelsSig.map(l => Validator.required(l) & Validator.email(l))
+
+  val fullNameField: FieldModel[String]    = FieldModel.over(fullNameRef, reqValidator)
+  val emailField: FieldModel[String]       = FieldModel.over(emailRef, emailValidator)
+  val companyField: FieldModel[String]     = FieldModel.over(companyRef, reqValidator)
+  val billStreetField: FieldModel[String]  = FieldModel.over(billStreetRef, reqValidator)
+  val billCityField: FieldModel[String]    = FieldModel.over(billCityRef, reqValidator)
+  val billPostalField: FieldModel[String]  = FieldModel.over(billPostalRef, reqValidator)
+  val billCountryField: FieldModel[String] = FieldModel.over(billCountryRef, reqValidator)
+  val shipStreetField: FieldModel[String]  = FieldModel.over(shipStreetRef, reqValidator)
+  val shipCityField: FieldModel[String]    = FieldModel.over(shipCityRef, reqValidator)
+  val shipPostalField: FieldModel[String]  = FieldModel.over(shipPostalRef, reqValidator)
+  val shipCountryField: FieldModel[String] = FieldModel.over(shipCountryRef, reqValidator)
 
   def toggleDock: UIO[Unit]   = dockExpanded.updateAndGet(!_).unit
   def collapseDock: UIO[Unit] = dockExpanded.set(false)
@@ -222,6 +239,16 @@ final class CheckoutSession(
       cust <- state.currentCustomer.current
       tok  <- state.sessionToken
       lang <- state.i18n.currentLanguage
+      same <- sameShipRef.get
+
+      _ <- ZIO.foreachDiscard(
+        List(fullNameField, emailField, billStreetField, billCityField, billPostalField, billCountryField)
+      )(_.validate)
+      _ <- if biz then companyField.validate else ZIO.unit
+      _ <-
+        if delO.exists(!_.isPickup) && !same then
+          ZIO.foreachDiscard(List(shipStreetField, shipCityField, shipPostalField, shipCountryField))(_.validate)
+        else ZIO.unit
 
       valErrMsg <- state.i18n.now("checkout-validation-error")
       icoErrMsg <- state.i18n.now("company-id-invalid-ico")
@@ -436,7 +463,8 @@ object CheckoutSession:
         errorRef,
         submittingRef,
         confirmationRef,
-        dockExpanded
+        dockExpanded,
+        state.i18n.locale.map(KitLabels.of)
       )
       _ <- initOpts.map(o => session.applyPrefill(o.prefill)).getOrElse(ZIO.unit)
       _ <- session.refreshPreview(state)
@@ -568,38 +596,62 @@ object CheckoutView:
                       h2(sectionTitle, margin := "0", child.text <-- state.i18n.t("checkout-step-contact")),
                       accountPrompt(state),
                       buyerBlock(state, session),
-                      div(
-                        cls := "mp-field-row",
-                        textField(state.i18n.t("checkout-full-name"), session.fullNameRef, "Jan Novák"),
-                        div(
-                          cls := "mp-field",
-                          label(labelStyle, child.text <-- state.i18n.t("checkout-email")),
-                          input(
-                            typ := "email",
-                            cls := "mp-input",
-                            value <-- session.emailRef.signal,
-                            onInput.mapToValue --> session.emailRef.writer,
-                            placeholder := "jan@example.com"
-                          )
+                      FormLayout.row(
+                        TextField.bound(
+                          session.fullNameField,
+                          label = Some(span(child.text <-- state.i18n.t("checkout-full-name"))),
+                          placeholder = Val("Jan Novák"),
+                          required = true,
+                          autoComplete = Some("name"),
+                          locale = state.i18n.locale
                         ),
-                        div(
-                          cls := "mp-field",
-                          label(labelStyle, child.text <-- state.i18n.t("checkout-phone")),
-                          input(
-                            typ := "tel",
-                            cls := "mp-input",
-                            value <-- session.phoneRef.signal,
-                            onInput.mapToValue --> session.phoneRef.writer,
-                            placeholder := "+420 601 234 567"
-                          )
+                        EmailField.bound(
+                          session.emailField,
+                          label = Some(span(child.text <-- state.i18n.t("checkout-email"))),
+                          placeholder = Val("jan@example.com"),
+                          required = true,
+                          locale = state.i18n.locale
+                        ),
+                        PhoneField.of(
+                          session.phoneRef,
+                          label = Some(span(child.text <-- state.i18n.t("checkout-phone"))),
+                          placeholder = Val("+420 601 234 567"),
+                          locale = state.i18n.locale
                         )
                       ),
-                      div(
-                        cls := "mp-field-row",
-                        textField(state.i18n.t("checkout-street"), session.billStreetRef, "Vodičkova 12"),
-                        textField(state.i18n.t("checkout-city"), session.billCityRef, "Praha"),
-                        textField(state.i18n.t("checkout-postal"), session.billPostalRef, "11000"),
-                        textField(state.i18n.t("checkout-country"), session.billCountryRef, "CZ")
+                      FormLayout.row(
+                        TextField.bound(
+                          session.billStreetField,
+                          label = Some(span(child.text <-- state.i18n.t("checkout-street"))),
+                          placeholder = Val("Vodičkova 12"),
+                          required = true,
+                          autoComplete = Some("street-address"),
+                          locale = state.i18n.locale
+                        ),
+                        TextField.bound(
+                          session.billCityField,
+                          label = Some(span(child.text <-- state.i18n.t("checkout-city"))),
+                          placeholder = Val("Praha"),
+                          required = true,
+                          autoComplete = Some("address-level2"),
+                          locale = state.i18n.locale
+                        ),
+                        TextField.bound(
+                          session.billPostalField,
+                          label = Some(span(child.text <-- state.i18n.t("checkout-postal"))),
+                          placeholder = Val("11000"),
+                          required = true,
+                          autoComplete = Some("postal-code"),
+                          locale = state.i18n.locale
+                        ),
+                        TextField.bound(
+                          session.billCountryField,
+                          label = Some(span(child.text <-- state.i18n.t("checkout-country"))),
+                          placeholder = Val("CZ"),
+                          required = true,
+                          autoComplete = Some("country"),
+                          locale = state.i18n.locale
+                        )
                       )
                     ),
 
@@ -662,12 +714,39 @@ object CheckoutView:
                               flexDirection.column,
                               gap := "8px",
                               span(labelStyle, child.text <-- state.i18n.t("checkout-shipping-title")),
-                              div(
-                                cls := "mp-field-row",
-                                textField(state.i18n.t("checkout-street"), session.shipStreetRef, "Doručovací 5"),
-                                textField(state.i18n.t("checkout-city"), session.shipCityRef, "Brno"),
-                                textField(state.i18n.t("checkout-postal"), session.shipPostalRef, "60200"),
-                                textField(state.i18n.t("checkout-country"), session.shipCountryRef, "CZ")
+                              FormLayout.row(
+                                TextField.bound(
+                                  session.shipStreetField,
+                                  label = Some(span(child.text <-- state.i18n.t("checkout-street"))),
+                                  placeholder = Val("Doručovací 5"),
+                                  required = true,
+                                  autoComplete = Some("shipping street-address"),
+                                  locale = state.i18n.locale
+                                ),
+                                TextField.bound(
+                                  session.shipCityField,
+                                  label = Some(span(child.text <-- state.i18n.t("checkout-city"))),
+                                  placeholder = Val("Brno"),
+                                  required = true,
+                                  autoComplete = Some("shipping address-level2"),
+                                  locale = state.i18n.locale
+                                ),
+                                TextField.bound(
+                                  session.shipPostalField,
+                                  label = Some(span(child.text <-- state.i18n.t("checkout-postal"))),
+                                  placeholder = Val("60200"),
+                                  required = true,
+                                  autoComplete = Some("shipping postal-code"),
+                                  locale = state.i18n.locale
+                                ),
+                                TextField.bound(
+                                  session.shipCountryField,
+                                  label = Some(span(child.text <-- state.i18n.t("checkout-country"))),
+                                  placeholder = Val("CZ"),
+                                  required = true,
+                                  autoComplete = Some("shipping country"),
+                                  locale = state.i18n.locale
+                                )
                               )
                             )
                           else emptyNode
@@ -727,13 +806,15 @@ object CheckoutView:
                         gap        := "8px",
                         alignItems := "flex-end",
                         div(
-                          cls := "mp-field",
-                          label(labelStyle, child.text <-- state.i18n.t("cart-promo-label")),
-                          input(
-                            cls := "mp-input",
-                            value <-- session.promoOverride.signal,
-                            onInput.mapToValue --> session.promoOverride.writer,
-                            placeholder := "SAVE10, FREESHIP..."
+                          flexGrow := 1.0,
+                          minWidth := "0",
+                          TextField.of(
+                            ref = session.promoOverride,
+                            label = Some(span(child.text <-- state.i18n.t("cart-promo-label"))),
+                            placeholder = Val("SAVE10, FREESHIP..."),
+                            clearable = true,
+                            onEnter = Some(session.applyPromo(state)),
+                            locale = state.i18n.locale
                           )
                         ),
                         button(
@@ -742,15 +823,11 @@ object CheckoutView:
                           child.text <-- state.i18n.t("cart-promo-apply")
                         )
                       ),
-                      div(
-                        cls := "mp-field",
-                        textArea(
-                          cls := "mp-input",
-                          value <-- session.noteRef.signal,
-                          onInput.mapToValue --> session.noteRef.writer,
-                          placeholder := "Delivery instructions or PO reference...",
-                          minHeight   := "76px"
-                        )
+                      TextArea.of(
+                        ref = session.noteRef,
+                        placeholder = Val("Delivery instructions or PO reference..."),
+                        minHeight = Some("76px"),
+                        locale = state.i18n.locale
                       )
                     )
                   ),
@@ -1265,21 +1342,25 @@ object CheckoutView:
                 placeholder = "27074358",
                 required = true
               ),
-              div(
-                cls := "mp-field-row",
-                textField(state.i18n.t("checkout-company"), session.companyRef, "Print Shop Pro s.r.o."),
-                textField(state.i18n.t("checkout-dic"), session.dicRef, "CZ27074358")
+              FormLayout.row(
+                TextField.bound(
+                  session.companyField,
+                  label = Some(span(child.text <-- state.i18n.t("checkout-company"))),
+                  placeholder = Val("Print Shop Pro s.r.o."),
+                  required = true,
+                  locale = state.i18n.locale
+                ),
+                TextField.of(
+                  ref = session.dicRef,
+                  label = Some(span(child.text <-- state.i18n.t("checkout-dic"))),
+                  placeholder = Val("CZ27074358"),
+                  clearable = true,
+                  locale = state.i18n.locale
+                )
               )
             )
         )
       })
-    )
-
-  private def textField(lbl: Signal[String], ref: VarRef[String], ph: String): Node =
-    div(
-      cls := "mp-field",
-      label(labelStyle, child.text <-- lbl),
-      input(cls := "mp-input", value <-- ref.signal, onInput.mapToValue --> ref.writer, placeholder := ph)
     )
 
   private def kvRow(lbl: Signal[String], valueText: String): Node =

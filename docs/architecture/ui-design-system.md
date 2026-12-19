@@ -20,15 +20,22 @@ The Storefront, Backoffice, Calculator and Design Studio share one typed design 
 
 | Component | API / class | Use |
 |---|---|---|
-| Icons | `Icons(Icon.X, size)` | Stroke icons inheriting text color |
+| Icons | `Icons(Icon.X, size)` | Stroke icons inheriting text color (Lucide set) |
+| Form Fields | `FieldChrome`, `TextField`, `EmailField`, `PhoneField`, `PasswordField`, `SearchField`, `TextArea`, `NumberField`, `SelectField` (`mp-input-box*`) | Unified Vaadin-style form controls with label, required marker, `(?)` label tooltip, leading/trailing icons & units, clear button, password reveal, `+/−` numeric steppers, read-only & disabled states, compact density (`FieldSize.Sm`), helper text, character counter, and inline validation |
+| Form Validation & Layout | `Validator`, `FieldModel`, `FormModel`, `FormLayout` (`mp-form-grid*`, `mp-error-summary`) | Reactive EN/CS inline validation (`OnBlurThenLive` default), dirty/touched tracking, responsive multi-column form grids, form sections, and error summaries |
+| Tooltip | `Tooltip.wrap`, `Tooltip.help`, `data-tooltip="…"` | Accessible hover/focus tooltips with top/bottom/left/right placement and label `(?)` help triggers |
 | Segmented control | `Controls.segmented` (`mp-seg`) | Single-select multi-button (currency, language, theme) |
 | Button group | `mp-btn-group` | Joined `mp-btn` buttons |
 | Icon button | `Controls.iconButton` (`mp-icon-btn`) | Icon-only actions with optional count badge |
 | Avatar | `Controls.avatar` | Initials avatar for staff/customers |
 | Toast | `Controls.toast` | Status messages with dismiss |
 | Empty state | `Controls.emptyState` | No-results / empty lists |
-| Tooltip | `data-tooltip="…"` | Hover/focus hint |
 | Combo box | `ComboBox.render` + `ComboBox.Handle` (`mp-combo-*`) | Searchable rich single-select: grouped options, match highlighting, keyboard nav, result count (configurator material picker) |
+| Data table | `DataTable.render` (`mp-dt-*`) | Responsive Master-Detail data table with search, multi-select filters, sorting, pagination, and persisted resizable splitter |
+
+### Interactive Component Catalog
+
+`apps/web/kit-catalog` is a standalone, domain-free interactive component showcase (served at `/kit/` via `./scripts/dev.scala frontend --app kit --watch` and assembled with the demo site via `./scripts/dev.scala site`). It demonstrates every `ui/kit` component with live Light/Dark theme, EN/CS locale, and Normal/Compact density toggles.
 
 ## Responsive Behavior
 

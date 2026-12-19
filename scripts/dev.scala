@@ -95,16 +95,22 @@ object AppSpec:
     subPath = "editor",
     urls = port => Seq("Design Studio" -> s"http://localhost:$port/editor/"),
   )
+  val kitCatalog = AppSpec(
+    id = "kit-catalog",
+    module = "apps.web.kit-catalog",
+    subPath = "kit",
+    urls = port => Seq("UI Kit Catalog" -> s"http://localhost:$port/kit/"),
+  )
 
 /** Which set of bundles: the GitHub Pages demo (in-memory showcase) or the production Docker image (HTTP). */
 enum Site:
   case Demo, Prod
 
 enum AppTarget:
-  case All, Storefront, Admin, Calculator, Editor
+  case All, Storefront, Admin, Calculator, Editor, Kit
 
   def apps(site: Site): Seq[AppSpec] = (this, site) match
-    case (All, Site.Demo)        => Seq(AppSpec.demo, AppSpec.demoCalculator, AppSpec.studio)
+    case (All, Site.Demo)        => Seq(AppSpec.demo, AppSpec.demoCalculator, AppSpec.studio, AppSpec.kitCatalog)
     case (All, Site.Prod)        => Seq(AppSpec.storefront, AppSpec.backoffice, AppSpec.calculator, AppSpec.studio)
     case (Storefront, Site.Demo) => Seq(AppSpec.demo, AppSpec.studio) // storefront embeds the studio in an iframe
     case (Storefront, Site.Prod) => Seq(AppSpec.storefront, AppSpec.studio)
@@ -113,6 +119,7 @@ enum AppTarget:
     case (Calculator, Site.Demo) => Seq(AppSpec.demoCalculator)
     case (Calculator, Site.Prod) => Seq(AppSpec.calculator)
     case (Editor, _)             => Seq(AppSpec.studio)
+    case (Kit, _)                => Seq(AppSpec.kitCatalog)
 
 object AppTarget:
   def parse(raw: String): Either[String, AppTarget] = raw match
@@ -121,7 +128,8 @@ object AppTarget:
     case "admin"      => Right(Admin)
     case "calculator" => Right(Calculator)
     case "editor"     => Right(Editor)
-    case other        => Left(s"Unknown --app '$other'. Expected: all | storefront | admin | calculator | editor")
+    case "kit"        => Right(Kit)
+    case other        => Left(s"Unknown --app '$other'. Expected: all | storefront | admin | calculator | editor | kit")
 
 final case class Config(
     app: AppTarget = AppTarget.All,
@@ -171,7 +179,7 @@ object DevRunner:
       |  db <up|down|reset>     Manage PostgreSQL container via Docker Compose
       |  site [dir]             Link (fullLinkJS) & assemble the GitHub Pages demo site (default: out/site):
       |                         / demo (+ #/admin), /calculator/ demo calculator, /editor/ studio,
-      |                         /admin/ redirect to /#/admin
+      |                         /kit/ UI kit catalog, /admin/ redirect to /#/admin
       |  site-prod [dir]        Link (fullLinkJS) & assemble the Docker image site (default: out/site-prod):
       |                         / storefront, /admin/ backoffice, /calculator/ calculator, /editor/ studio
       |  build [mill-args...]   Compile/link targets without starting servers
@@ -180,7 +188,7 @@ object DevRunner:
       |  help                   Show this help message
       |
       |Options:
-      |  --app <target>         Frontend(s) to build/serve: all | storefront | admin | calculator | editor
+      |  --app <target>         Frontend(s) to build/serve: all | storefront | admin | calculator | editor | kit
       |                         (default: all; 'storefront' also builds 'editor' for the embedded studio;
       |                         'admin' is the unified demo page in 'frontend', apps.web.backoffice otherwise)
       |  --port <port>          Frontend HTTP server port (default: 3000, env: FRONTEND_PORT)

@@ -4,7 +4,7 @@ import com.raquo.laminar.api.L
 import com.raquo.laminar.api.L.{*, given}
 import zio.*
 import mpbuilder.ui.kit.reactive.*
-import mpbuilder.ui.kit.components.InputFilter
+import mpbuilder.ui.kit.components.{Controls, FieldSize, InputFilter, SelectField, TextField}
 
 import mpbuilder.admin.pricing.{AgreementDraft, AgreementJson}
 import mpbuilder.admin.pricing.AgreementDraft.{DiscountRow, FixedRateRow, Issue, RateKind, Section, TargetKind}
@@ -15,7 +15,6 @@ import mpbuilder.pricing.*
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.Controls
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
@@ -137,14 +136,19 @@ object AgreementEditorView:
 
     // ── Small building blocks ────────────────────────────────────────────────
 
-    def decimalInput(current: String, hint: String)(onEdit: String => UIO[Unit]): Node =
-      input(
-        cls := "mp-input",
-        InputFilter.Decimal.modifier,
-        placeholder := hint,
-        value       := current,
-        onInput.mapToValue.runWith(onEdit),
-        onChange.mapToValue.runWith(onEdit)
+    def decimalInput(
+        current: String,
+        hint: String,
+        label: Option[Node] = None,
+        size: FieldSize = FieldSize.Sm
+    )(onEdit: String => UIO[Unit]): Node =
+      TextField.controlled(
+        value = current,
+        onInput = onEdit,
+        label = label,
+        placeholder = hint,
+        inputFilter = Some(InputFilter.Decimal),
+        size = size
       )
 
     def choiceSelect(current: String, choices: List[Choice], placeholder: String)(
@@ -154,12 +158,14 @@ object AgreementEditorView:
       val extra = if current.nonEmpty && !known then
         List(Choice(current, s"$current (${if isCs then "není v katalogu" else "not in catalog"})"))
       else Nil
-      select(
-        cls   := "mp-input",
-        value := current,
-        L.onChange.mapToValue.runWith(onChange),
-        option(value := "", selected := current.isEmpty, placeholder),
-        (extra ++ choices).map(c => option(value := c.id, selected := (c.id == current), s"${c.label} · ${c.id}"))
+      val options =
+        SelectField.OptionItem("", placeholder, key = Some("")) +:
+          (extra ++ choices).map(c => SelectField.OptionItem(c.id, s"${c.label} · ${c.id}", key = Some(c.id)))
+      SelectField.controlled[String](
+        current = current,
+        options = options,
+        onSelect = onChange,
+        size = FieldSize.Sm
       )
 
     def removeButton(onClick: UIO[Unit]): Node =
@@ -278,21 +284,22 @@ object AgreementEditorView:
       )(
         div(
           cls := "mp-field-row",
-          div(
-            cls := "mp-field",
-            label(labelStyle, if isCs then "Globální sleva (%)" else "Global discount (%)"),
-            decimalInput(d.globalDiscount, "—")(v => update(_.copy(globalDiscount = v)))
-          ),
-          div(
-            cls := "mp-field",
-            label(
-              labelStyle,
-              if isCs then s"Min. objednávka bez DPH (${d.currency})" else s"Minimum order net (${d.currency})"
+          decimalInput(
+            d.globalDiscount,
+            "—",
+            label = Some(span(if isCs then "Globální sleva (%)" else "Global discount (%)")),
+            size = FieldSize.Md
+          )(v => update(_.copy(globalDiscount = v))),
+          decimalInput(
+            d.minimumOrder,
+            if isCs then "dle ceníku" else "pricelist default",
+            label = Some(
+              span(
+                if isCs then s"Min. objednávka bez DPH (${d.currency})" else s"Minimum order net (${d.currency})"
+              )
             ),
-            decimalInput(d.minimumOrder, if isCs then "dle ceníku" else "pricelist default")(v =>
-              update(_.copy(minimumOrder = v))
-            )
-          )
+            size = FieldSize.Md
+          )(v => update(_.copy(minimumOrder = v)))
         )
       )
 

@@ -10,7 +10,8 @@ import mpbuilder.ordering.{BankAccountConfig, CourierServiceOption, DeliveryOpti
 import mpbuilder.shared.*
 import mpbuilder.ui.kit.components.Badges.*
 import mpbuilder.ui.shared.components.CommonComponents.*
-import mpbuilder.ui.kit.components.TabBar
+import mpbuilder.ui.kit.components.{EmailField, InputFilter, PasswordField, SelectField, TabBar, TextField}
+import mpbuilder.ui.kit.i18n.Locale
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 
@@ -106,53 +107,32 @@ object StaffSettingsView:
                     h2(sectionTitle, margin := "0", child.text <-- state.i18n.t("adm-set-staff-add")),
                     div(
                       cls := "mp-field-row",
-                      div(
-                        cls := "mp-field",
-                        label(labelStyle, "Display Name"),
-                        input(
-                          cls         := "mp-input",
-                          placeholder := "Lukáš Novotný",
-                          value <-- stNameRef.signal,
-                          onInput.mapToValue --> stNameRef.writer,
-                          onInput.mapToValue.runWith(v => stNameRef.set(v))
-                        )
+                      TextField.of(
+                        ref = stNameRef,
+                        label = Some(span("Display Name")),
+                        placeholder = Val("Lukáš Novotný"),
+                        required = true,
+                        locale = state.i18n.locale
                       ),
-                      div(
-                        cls := "mp-field",
-                        label(labelStyle, "Work Email"),
-                        input(
-                          typ         := "email",
-                          cls         := "mp-input",
-                          placeholder := "lukas@printshop.cz",
-                          value <-- stEmailRef.signal,
-                          onInput.mapToValue --> stEmailRef.writer,
-                          onInput.mapToValue.runWith(v => stEmailRef.set(v))
-                        )
+                      EmailField.of(
+                        ref = stEmailRef,
+                        label = Some(span("Work Email")),
+                        placeholder = Val("lukas@printshop.cz"),
+                        required = true,
+                        locale = state.i18n.locale
                       ),
-                      div(
-                        cls := "mp-field",
-                        label(labelStyle, "Initial Password"),
-                        input(
-                          cls := "mp-input",
-                          value <-- stPassRef.signal,
-                          onInput.mapToValue --> stPassRef.writer,
-                          onInput.mapToValue.runWith(v => stPassRef.set(v))
-                        )
+                      PasswordField.of(
+                        ref = stPassRef,
+                        label = Some(span("Initial Password")),
+                        required = true,
+                        autoComplete = Some("new-password"),
+                        locale = state.i18n.locale
                       ),
-                      div(
-                        cls := "mp-field",
-                        label(labelStyle, "Primary Role"),
-                        child <-- stRoleRef.map({ r =>
-                          select(
-                            cls   := "mp-input",
-                            value := r.toString,
-                            onChange.mapToValue.runWith(v =>
-                              EmployeeRole.values.find(_.toString == v).map(stRoleRef.set).getOrElse(ZIO.unit)
-                            ),
-                            EmployeeRole.values.toList
-                              .map(x => option(value := x.toString, selected := (x == r), x.toString))
-                          )
-                        })
+                      SelectField.of[EmployeeRole](
+                        ref = stRoleRef,
+                        options = EmployeeRole.values.toList.map(r => SelectField.OptionItem(r, r.toString)),
+                        label = Some(span("Primary Role")),
+                        locale = state.i18n.locale
                       )
                     ),
                     div(
@@ -271,10 +251,10 @@ object StaffSettingsView:
                           stackSm,
                           div(
                             cls := "mp-field-row",
-                            textField("Location ID", "shop-ostrava", pkIdRef),
-                            textField("Name (EN)", "Ostrava Pick-Up Point", pkNameEnRef),
-                            textField("Name (CS)", "Výdejna Ostrava", pkNameCsRef),
-                            textField("Address", "Nádražní 15, Ostrava", pkAddrRef)
+                            textField("Location ID", "shop-ostrava", pkIdRef, state.i18n.locale),
+                            textField("Name (EN)", "Ostrava Pick-Up Point", pkNameEnRef, state.i18n.locale),
+                            textField("Name (CS)", "Výdejna Ostrava", pkNameCsRef, state.i18n.locale),
+                            textField("Address", "Nádražní 15, Ostrava", pkAddrRef, state.i18n.locale)
                           ),
                           div(
                             rowSm,
@@ -351,26 +331,17 @@ object StaffSettingsView:
                           stackSm,
                           div(
                             cls := "mp-field-row",
-                            textField("Courier ID", "courier-ppl-czk", crIdRef),
-                            textField("Name (EN)", "PPL Parcel CZ", crNameEnRef),
-                            textField("Name (CS)", "PPL Balík ČR", crNameCsRef),
-                            div(
-                              cls := "mp-field",
-                              label(labelStyle, "Currency"),
-                              child <-- crCurRef.map({ c =>
-                                select(
-                                  cls   := "mp-input",
-                                  value := c.toString,
-                                  onChange.mapToValue.runWith(v =>
-                                    Currency.values.find(_.toString == v).map(crCurRef.set).getOrElse(ZIO.unit)
-                                  ),
-                                  List(Currency.CZK, Currency.USD)
-                                    .map(x => option(value := x.toString, selected := (x == c), x.toString))
-                                )
-                              })
+                            textField("Courier ID", "courier-ppl-czk", crIdRef, state.i18n.locale),
+                            textField("Name (EN)", "PPL Parcel CZ", crNameEnRef, state.i18n.locale),
+                            textField("Name (CS)", "PPL Balík ČR", crNameCsRef, state.i18n.locale),
+                            SelectField.of[Currency](
+                              ref = crCurRef,
+                              options = List(Currency.CZK, Currency.USD).map(c => SelectField.OptionItem(c, c.toString)),
+                              label = Some(span("Currency")),
+                              locale = state.i18n.locale
                             ),
-                            textField("Fee Net", "149", crFeeRef),
-                            textField("Free Over Net", "2500", crFreeRef)
+                            textField("Fee Net", "149", crFeeRef, state.i18n.locale, Some(InputFilter.Decimal)),
+                            textField("Free Over Net", "2500", crFreeRef, state.i18n.locale, Some(InputFilter.Decimal))
                           ),
                           div(
                             rowSm,
@@ -462,24 +433,18 @@ object StaffSettingsView:
                         h2(sectionTitle, margin := "0", child.text <-- state.i18n.t("adm-set-bank-save")),
                         div(
                           cls := "mp-field-row",
-                          div(
-                            cls := "mp-field",
-                            label(labelStyle, "Currency"),
-                            child <-- bkCurRef.map({ c =>
-                              select(
-                                cls   := "mp-input",
-                                value := c.toString,
-                                onChange.mapToValue.runWith(v =>
-                                  Currency.values.find(_.toString == v).map(bkCurRef.set).getOrElse(ZIO.unit)
-                                ),
-                                List(Currency.CZK, Currency.USD, Currency.EUR)
-                                  .map(x => option(value := x.toString, selected := (x == c), x.toString))
-                              )
-                            })
+                          SelectField.of[Currency](
+                            ref = bkCurRef,
+                            options =
+                              List(Currency.CZK, Currency.USD, Currency.EUR).map(c =>
+                                SelectField.OptionItem(c, c.toString)
+                              ),
+                            label = Some(span("Currency")),
+                            locale = state.i18n.locale
                           ),
-                          textField("IBAN", "CZ6508000000192000145399", bkIbanRef),
-                          textField("BIC / SWIFT", "GIBACZPX", bkBicRef),
-                          textField("Account Holder", "PrintCraft Studio s.r.o.", bkHolderRef)
+                          textField("IBAN", "CZ6508000000192000145399", bkIbanRef, state.i18n.locale),
+                          textField("BIC / SWIFT", "GIBACZPX", bkBicRef, state.i18n.locale),
+                          textField("Account Holder", "PrintCraft Studio s.r.o.", bkHolderRef, state.i18n.locale)
                         ),
                         div(
                           rowSm,
@@ -555,9 +520,17 @@ object StaffSettingsView:
     )
   }
 
-  private def textField(lbl: String, ph: String, ref: VarRef[String]): Node =
-    div(
-      cls := "mp-field",
-      label(labelStyle, lbl),
-      input(cls := "mp-input", placeholder := ph, value <-- ref.signal, onInput.mapToValue.runWith(v => ref.set(v)))
+  private def textField(
+      lbl: String,
+      ph: String,
+      ref: VarRef[String],
+      locale: Signal[Locale],
+      inputFilter: Option[InputFilter] = None
+  ): Node =
+    TextField.of(
+      ref = ref,
+      label = Some(span(lbl)),
+      placeholder = Val(ph),
+      inputFilter = inputFilter,
+      locale = locale
     )

@@ -18,7 +18,7 @@ object Icons:
       Inbox, Package, Tag, Sliders, Globe, Sun, Moon, Monitor, Sparkles, Info, AlertTriangle, CheckCircle,
       XCircle, Clock, Truck, Zap, More, Filter, Layers, Wand, Store, Shield, Printer, FileText, CreditCard,
       Mail, Lock, ExternalLink, Link, Pause, Play, Image, Star, Message, Building, TrendingUp, Percent,
-      Calendar, Box, Settings, Grid, Phone, Palette, Ruler, Wallet, Book, Scissors
+      Calendar, Box, Settings, Grid, Phone, Palette, Ruler, Wallet, Book, Scissors, EyeOff, HelpCircle
 
   private sealed trait Shape
   private final case class P(d: String)                                                  extends Shape
@@ -248,6 +248,15 @@ object Icons:
       )
     case Icon.Scissors =>
       Seq(C(6, 6, 3), C(6, 18, 3), P("M8.12 8.12 12 12"), P("M20 4 8.12 15.88"), P("M14.8 14.8 20 20"))
+    case Icon.EyeOff =>
+      Seq(
+        P("M9.88 9.88a3 3 0 1 0 4.24 4.24"),
+        P("M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"),
+        P("M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"),
+        P("M2 2l20 20")
+      )
+    case Icon.HelpCircle =>
+      Seq(C(12, 12, 10), P("M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"), P("M12 17h.01"))
 
   /** Renders an icon at `size` px (square) with the given stroke width, inheriting `color` from its parent. */
   def apply(icon: Icon, size: Int = 18, strokeWidth: Double = 2.0): HtmlElement =
