@@ -8,17 +8,21 @@
   },
   "dependencies": {
     "@mpb/artwork-core": "workspace:*",
+    "@mpb/artwork-db": "workspace:*",
     "@mpb/backoffice-api": "workspace:*",
     "@mpb/catalog-core": "workspace:*",
     "@mpb/customers-ares": "workspace:*",
     "@mpb/customers-core": "workspace:*",
+    "@mpb/customers-db": "workspace:*",
     "@mpb/demo-data": "workspace:*",
     "@mpb/design-core": "workspace:*",
     "@mpb/design-pdf": "workspace:*",
     "@mpb/identity-core": "workspace:*",
     "@mpb/manufacturing-core": "workspace:*",
     "@mpb/notifications-core": "workspace:*",
+    "@mpb/notifications-templates": "workspace:*",
     "@mpb/ordering-core": "workspace:*",
+    "@mpb/ordering-db": "workspace:*",
     "@mpb/platform-blob": "workspace:*",
     "@mpb/platform-config": "workspace:*",
     "@mpb/platform-db": "workspace:*",
@@ -33,7 +37,11 @@
     "@mpb/wiring": "workspace:*"
   },
   "devDependencies": {
+    "@mpb/api-kernel": "workspace:*",
+    "@mpb/backoffice-http-api": "workspace:*",
     "@mpb/golden": "workspace:*",
+    "@mpb/storefront-core": "workspace:*",
+    "@mpb/storefront-http-api": "workspace:*",
     "@mpb/ui-files": "workspace:*",
     "@mpb/ui-http-client": "workspace:*"
   }

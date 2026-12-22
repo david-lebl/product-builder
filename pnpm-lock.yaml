@@ -455,15 +455,30 @@ importers:
       '@mpb/backoffice-http-api':
         specifier: workspace:*
         version: link:../../../modules/backoffice/01-i-http-api
+      '@mpb/catalog-core':
+        specifier: workspace:*
+        version: link:../../../modules/catalog/01-c-core
+      '@mpb/customers-core':
+        specifier: workspace:*
+        version: link:../../../modules/customers/01-c-core
       '@mpb/design-core':
         specifier: workspace:*
         version: link:../../../modules/design/01-c-core
       '@mpb/identity-core':
         specifier: workspace:*
         version: link:../../../modules/identity/01-c-core
+      '@mpb/manufacturing-core':
+        specifier: workspace:*
+        version: link:../../../modules/manufacturing/01-c-core
       '@mpb/notifications-core':
         specifier: workspace:*
         version: link:../../../modules/notifications/01-c-core
+      '@mpb/ordering-core':
+        specifier: workspace:*
+        version: link:../../../modules/ordering/01-c-core
+      '@mpb/pricing-core':
+        specifier: workspace:*
+        version: link:../../../modules/pricing/01-c-core
       '@mpb/shared':
         specifier: workspace:*
         version: link:../../../modules/shared
@@ -480,18 +495,30 @@ importers:
         specifier: 'catalog:'
         version: 5.12.10
     devDependencies:
+      '@mpb/demo-data':
+        specifier: workspace:*
+        version: link:../../runtime/demo-data
       '@mpb/golden':
         specifier: workspace:*
         version: link:../../../fixtures
+      '@mpb/seed':
+        specifier: workspace:*
+        version: link:../../runtime/seed
       '@mpb/showcase':
         specifier: workspace:*
         version: link:../../runtime/showcase
+      '@mpb/storefront-core':
+        specifier: workspace:*
+        version: link:../../../modules/storefront/01-c-core
 
   apps/server/dev:
     dependencies:
       '@mpb/artwork-core':
         specifier: workspace:*
         version: link:../../../modules/artwork/01-c-core
+      '@mpb/artwork-db':
+        specifier: workspace:*
+        version: link:../../../modules/artwork/02-o-db
       '@mpb/backoffice-api':
         specifier: workspace:*
         version: link:../../../modules/backoffice/01-c-api
@@ -504,6 +531,9 @@ importers:
       '@mpb/customers-core':
         specifier: workspace:*
         version: link:../../../modules/customers/01-c-core
+      '@mpb/customers-db':
+        specifier: workspace:*
+        version: link:../../../modules/customers/02-o-db
       '@mpb/demo-data':
         specifier: workspace:*
         version: link:../../runtime/demo-data
@@ -522,9 +552,15 @@ importers:
       '@mpb/notifications-core':
         specifier: workspace:*
         version: link:../../../modules/notifications/01-c-core
+      '@mpb/notifications-templates':
+        specifier: workspace:*
+        version: link:../../../modules/notifications/02-o-templates
       '@mpb/ordering-core':
         specifier: workspace:*
         version: link:../../../modules/ordering/01-c-core
+      '@mpb/ordering-db':
+        specifier: workspace:*
+        version: link:../../../modules/ordering/02-o-db
       '@mpb/platform-blob':
         specifier: workspace:*
         version: link:../../../platform/blob
@@ -562,9 +598,21 @@ importers:
         specifier: workspace:*
         version: link:../../runtime/wiring
     devDependencies:
+      '@mpb/api-kernel':
+        specifier: workspace:*
+        version: link:../../../modules/api-kernel
+      '@mpb/backoffice-http-api':
+        specifier: workspace:*
+        version: link:../../../modules/backoffice/01-i-http-api
       '@mpb/golden':
         specifier: workspace:*
         version: link:../../../fixtures
+      '@mpb/storefront-core':
+        specifier: workspace:*
+        version: link:../../../modules/storefront/01-c-core
+      '@mpb/storefront-http-api':
+        specifier: workspace:*
+        version: link:../../../modules/storefront/01-i-http-api
       '@mpb/ui-files':
         specifier: workspace:*
         version: link:../../../ui/files
@@ -691,6 +739,10 @@ importers:
       '@mpb/wiring':
         specifier: workspace:*
         version: link:../../runtime/wiring
+    devDependencies:
+      '@mpb/storefront-core':
+        specifier: workspace:*
+        version: link:../../../modules/storefront/01-c-core
 
   apps/web/backoffice:
     dependencies:
@@ -1752,6 +1804,12 @@ importers:
         specifier: 'catalog:'
         version: 1.9.21
     devDependencies:
+      '@mpb/demo-data':
+        specifier: workspace:*
+        version: link:../../apps/runtime/demo-data
+      '@mpb/seed':
+        specifier: workspace:*
+        version: link:../../apps/runtime/seed
       '@mpb/showcase':
         specifier: workspace:*
         version: link:../../apps/runtime/showcase
@@ -2004,6 +2062,19 @@ importers:
       '@mpb/ui-files':
         specifier: workspace:*
         version: link:../files
+    devDependencies:
+      '@mpb/backoffice-http':
+        specifier: workspace:*
+        version: link:../../modules/backoffice/02-i-http
+      '@mpb/golden':
+        specifier: workspace:*
+        version: link:../../fixtures
+      '@mpb/storefront-http':
+        specifier: workspace:*
+        version: link:../../modules/storefront/02-i-http
+      fastify:
+        specifier: 'catalog:'
+        version: 5.12.10
 
   ui/kit:
     dependencies:

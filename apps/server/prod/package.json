@@ -46,5 +46,8 @@
     "@mpb/storefront-http": "workspace:*",
     "@mpb/storefront-http-api": "workspace:*",
     "@mpb/wiring": "workspace:*"
+  },
+  "devDependencies": {
+    "@mpb/storefront-core": "workspace:*"
   }
 }

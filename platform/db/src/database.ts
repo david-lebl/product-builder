@@ -9,6 +9,12 @@ export type DbConfig = {
   readonly password?: string | undefined
   readonly maxPoolSize?: number | undefined
 }
+export const DbConfig = {
+  /** For logs: hides the password, also one inside the URL. */
+  show: (c: DbConfig): string =>
+    `DbConfig(${c.url.replace(/:\/\/([^:/@]+):([^@]+)@/, '://$1:***@')}, user=${c.user ?? '-'}, ` +
+    `password=${c.password === undefined ? '-' : '***'}, maxPoolSize=${c.maxPoolSize ?? 10})`,
+}
 
 export type DbError =
   { _tag: 'UniqueViolation'; constraint: string; detail: string } | { _tag: 'MigrationFailed'; detail: string }
@@ -32,11 +38,13 @@ export class Database {
 
   /** Opens the pool and runs every migration set. */
   static async open(config: DbConfig, sets: readonly MigrationSet[]): Promise<Database> {
+    // postgres.js would prefer its options to the credentials in the URL.
+    const [, urlUser, urlPassword] = /^[^:]+:\/\/([^:/@]+)(:[^/]*)?@/.exec(config.url) ?? []
     const db = new Database(
       postgres(config.url, {
         max: config.maxPoolSize ?? 10,
-        ...(config.user !== undefined && { username: config.user }),
-        ...(config.password !== undefined && { password: config.password }),
+        ...(!urlUser && config.user !== undefined && { username: config.user }),
+        ...(!urlPassword && config.password !== undefined && { password: config.password }),
         onnotice: () => {},
         types: {
           // Ids and byte counts stay below 2^53.
