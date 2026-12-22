@@ -185,11 +185,7 @@ export type AutoContourStatus =
   | { _tag: 'Unavailable' }
 
 export type SaveStatus =
-  | { _tag: 'Idle' }
-  | { _tag: 'Dirty' }
-  | { _tag: 'Saving' }
-  | { _tag: 'Saved' }
-  | { _tag: 'Failed'; message: string }
+  { _tag: 'Idle' } | { _tag: 'Dirty' } | { _tag: 'Saving' } | { _tag: 'Saved' } | { _tag: 'Failed'; message: string }
 
 export type ZoomMode = 'Fit' | 'Manual'
 

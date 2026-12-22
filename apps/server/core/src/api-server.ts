@@ -40,6 +40,12 @@ export function createApiServer(rt: Served, options: ApiServerOptions = {}): Fas
   const failed = (error: { statusCode?: number }, req: FastifyRequest, reply: FastifyReply): FastifyReply => {
     const status = error.statusCode ?? 500
     if (status >= 500) console.error(`${req.method} ${req.url} failed`, error)
+    if (status === 413) {
+      // Closing the connection on a client still sending would lose the answer: read and drop the rest instead (for at
+      // most `requestTimeout`).
+      reply.removeHeader('connection')
+      reply.raw.once('finish', () => req.raw.resume())
+    }
     return reply.code(status).send()
   }
   const app = Fastify({

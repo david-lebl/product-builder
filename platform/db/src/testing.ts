@@ -22,8 +22,10 @@ const serverUrl = (): Promise<string> =>
     return (await new PostgreSqlContainer('postgres:17-alpine').start()).getConnectionUri()
   })())
 
-/** A migrated, empty database of its own for one spec; `close` drops it. */
-export async function testDatabase(sets: readonly MigrationSet[]): Promise<{ db: Database; close(): Promise<void> }> {
+/** A migrated, empty database of its own for one spec, at `url` for whoever opens a pool itself; `close` drops it. */
+export async function testDatabase(
+  sets: readonly MigrationSet[],
+): Promise<{ db: Database; url: string; close(): Promise<void> }> {
   const base = await serverUrl()
   const name = `test_${randomUUID().replaceAll('-', '')}`
   const admin = postgres(base, { max: 1, onnotice: () => {} })
@@ -33,6 +35,7 @@ export async function testDatabase(sets: readonly MigrationSet[]): Promise<{ db:
   const db = await Database.open({ url: url.toString(), maxPoolSize: 4 }, sets)
   return {
     db,
+    url: url.toString(),
     close: async () => {
       await db.close()
       await admin.unsafe(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`)

@@ -129,10 +129,7 @@ function SignInGate(props: { state: StorefrontState }): JSX.Element {
       </span>
       <h3 style={{ margin: '0', 'font-size': '17px', color: Palette.ink }}>{t('assistant-gate-title')}</h3>
       <p style={{ ...mutedText, margin: '0' }}>{t('assistant-gate-text')}</p>
-      <button
-        class="mp-btn mp-btn-primary mp-assistant-sign-in"
-        onClick={() => props.state.authModalOpen.set(true)}
-      >
+      <button class="mp-btn mp-btn-primary mp-assistant-sign-in" onClick={() => props.state.authModalOpen.set(true)}>
         <Icon name="LogIn" size={16} />
         <span>{t('assistant-gate-sign-in')}</span>
       </button>

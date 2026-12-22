@@ -22,7 +22,7 @@ export async function serveShowcase(options: ApiServerOptions = {}): Promise<Tes
 }
 
 export const guestSession = async ({ call }: TestServer): Promise<string> =>
-  (await call(storefront('/session'), { method: 'POST' })).json<{ session: ShopperSession }>().session.token
+  (await call(storefront('/session'), { method: 'POST' })).json<ShopperSession>().session.token
 
 export const begin = (
   { call }: TestServer,

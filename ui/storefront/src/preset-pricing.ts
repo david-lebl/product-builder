@@ -106,10 +106,7 @@ export class PresetPricing {
     return { ...draft, specs: { ...draft.specs, quantity }, speed: this.speeds.peek()[presetId] ?? draft.speed }
   }
 
-  find(
-    categoryId: CategoryId,
-    presetId: PresetId,
-  ): { category: ProductCategory; preset: CategoryPreset } | undefined {
+  find(categoryId: CategoryId, presetId: PresetId): { category: ProductCategory; preset: CategoryPreset } | undefined {
     const catalog = this.#catalog.peek()
     const category = enabledCategory(catalog, categoryId)
     const preset = category && availablePresets(catalog, category).find(p => p.id === presetId)

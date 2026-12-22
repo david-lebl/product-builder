@@ -3,16 +3,10 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "exports": {
-    ".": "./src/index.ts"
-  },
   "dependencies": {
-    "@mpb/shared": "workspace:*",
     "@mpb/ui-backoffice": "workspace:*",
-    "@mpb/ui-files": "workspace:*",
     "@mpb/ui-http-client": "workspace:*",
     "@mpb/ui-kit": "workspace:*",
-    "@mpb/ui-shared": "workspace:*",
-    "solid-js": "catalog:"
+    "@mpb/ui-shared": "workspace:*"
   }
 }

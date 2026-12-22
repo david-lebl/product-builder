@@ -1,4 +1,5 @@
 import type { OrderView } from '@mpb/ordering-core'
+import type { ArtworkId } from '@mpb/shared'
 import {
   ConfirmDialog,
   ConfirmDialogHandle,
@@ -97,6 +98,8 @@ function OrderDetail(props: {
     tr,
     dialog,
     dialogs: orderDialogs(state, dialog, tr),
+    fixTarget: ref<ArtworkId | undefined>(undefined),
+    expandedRevisions: ref<readonly ArtworkId[]>([]),
   }
 
   const tabbed = () => (

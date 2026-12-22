@@ -43,8 +43,7 @@ const diacritics: Readonly<Record<string, string>> = Object.fromEntries(
 )
 
 /** Lower case without Czech diacritics, so "Lesklé" and "lesklé" and "leskle" all match "lesk". */
-export const fold = (text: string): string =>
-  [...text.trim().toLowerCase()].map(c => diacritics[c] ?? c).join('')
+export const fold = (text: string): string => [...text.trim().toLowerCase()].map(c => diacritics[c] ?? c).join('')
 
 const containsAny = (t: string, ...words: string[]): boolean => words.some(w => t.includes(w))
 const wordsOf = (t: string): string[] => t.split(/[^a-z0-9-]+/)
@@ -79,14 +78,28 @@ function productIn(t: string): DemoProduct | undefined {
 }
 
 function sidesIn(t: string): Sides | undefined {
-  if (containsAny(t, 'both', 'double', 'two-sided', 'two sides', '2 sides', '4/4', 'oboustran', 'obe strany', 'obou stran'))
+  if (
+    containsAny(
+      t,
+      'both',
+      'double',
+      'two-sided',
+      'two sides',
+      '2 sides',
+      '4/4',
+      'oboustran',
+      'obe strany',
+      'obou stran',
+    )
+  )
     return 'Both'
   const one = ['one side', 'one-sided', 'single', 'front only', 'only front', '4/0']
   return containsAny(t, ...one, 'jednostran', 'jen predni', 'pouze predni', 'jen z predni') ? 'One' : undefined
 }
 
 function styleIn(t: string): Look | undefined {
-  if (wordStarting(t, 'eco', 'eko', 'recycl', 'recykl', 'sustainab', 'green', 'kraft', 'prirodn', 'udrzitel')) return 'Eco'
+  if (wordStarting(t, 'eco', 'eko', 'recycl', 'recykl', 'sustainab', 'green', 'kraft', 'prirodn', 'udrzitel'))
+    return 'Eco'
   if (isMatte(t)) return 'Matte'
   return wordStarting(t, 'shin', 'gloss', 'lesk', 'glanc') ? 'Shiny' : undefined
 }

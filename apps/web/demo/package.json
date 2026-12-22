@@ -3,17 +3,15 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "exports": {
-    ".": "./src/index.ts"
-  },
   "dependencies": {
-    "@mpb/backoffice-api": "workspace:*",
     "@mpb/customers-ares": "workspace:*",
-    "@mpb/shared": "workspace:*",
+    "@mpb/customers-core": "workspace:*",
+    "@mpb/demo-data": "workspace:*",
+    "@mpb/design-core": "workspace:*",
+    "@mpb/notifications-templates": "workspace:*",
     "@mpb/showcase": "workspace:*",
-    "@mpb/storefront-api": "workspace:*",
     "@mpb/ui-backoffice": "workspace:*",
-    "@mpb/ui-calculator": "workspace:*",
+    "@mpb/ui-configurator": "workspace:*",
     "@mpb/ui-files": "workspace:*",
     "@mpb/ui-kit": "workspace:*",
     "@mpb/ui-shared": "workspace:*",

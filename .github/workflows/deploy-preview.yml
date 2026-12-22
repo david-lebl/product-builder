@@ -36,24 +36,25 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Set up JDK 25
+      - name: Set up pnpm
         if: env.PREVIEW_ACTION == 'deploy'
-        uses: actions/setup-java@v6
+        uses: pnpm/action-setup@v4
+
+      - name: Set up Node.js
+        if: env.PREVIEW_ACTION == 'deploy'
+        uses: actions/setup-node@v4
         with:
-          java-version: '25'
-          distribution: 'temurin'
+          node-version: '24'
+          cache: 'pnpm'
 
-      - if: env.PREVIEW_ACTION == 'deploy'
-        uses: coursier/cache-action@v9
-
-      - name: Set up Scala CLI
+      - name: Install dependencies
         if: env.PREVIEW_ACTION == 'deploy'
-        uses: VirtusLab/scala-cli-setup@v1
+        run: pnpm install --frozen-lockfile
 
       # Static demo set (in-memory showcase), same as GitHub Pages.
       - name: Build & assemble site
         if: env.PREVIEW_ACTION == 'deploy'
-        run: ./scripts/dev.scala site out/site
+        run: pnpm build:web demo
 
       - name: Deploy / remove PR preview
         uses: rossjrw/pr-preview-action@v1

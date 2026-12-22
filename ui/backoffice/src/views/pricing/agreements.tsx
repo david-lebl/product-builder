@@ -1,5 +1,5 @@
 import type { AgreementTarget, CustomerPriceAgreement } from '@mpb/pricing-core'
-import type { Currency } from '@mpb/shared'
+import { type Currency, type CustomerId, deepEqual } from '@mpb/shared'
 import {
   ActionMenu,
   type ActionMenuHandle,
@@ -21,7 +21,7 @@ import {
   stackSm,
 } from '@mpb/ui-kit'
 import { formatMoney, Languages, TierBadge } from '@mpb/ui-shared'
-import { type Accessor, createMemo, type JSX, Show } from 'solid-js'
+import { type Accessor, createEffect, createMemo, type JSX, Show } from 'solid-js'
 import { AgreementDraft } from '../../pricing/agreement-draft.ts'
 import type { BackofficeState } from '../../state/index.ts'
 import { AgreementSession } from '../agreement/agreement-session.ts'
@@ -31,19 +31,28 @@ import { displayName } from '../customers/customer-format.ts'
 import { DetailHead, type Texts, textsOf } from '../manager-parts.tsx'
 
 /** Editor state of the agreements tab; owned by the manager, so unsaved edits survive switching tabs. */
-export const makeAgreementEditors = (state: BackofficeState) => ({
-  create: new AgreementSession(newDraft(state)),
-  edit: new AgreementSession(),
-  /** Key of the agreement being edited in the detail pane. */
-  editingKey: ref<string | undefined>(undefined),
-})
+export const makeAgreementEditors = (state: BackofficeState) => {
+  let blank = newDraft(state.pricingFocusCustomerId.peek())
+  const create = new AgreementSession(blank)
+  // An untouched new agreement follows the customer the screen is focused on.
+  createEffect(() => {
+    const next = newDraft(state.pricingFocusCustomerId())
+    if (deepEqual(create.draft.peek(), blank) && create.mode.peek() === 'Form') create.load(next)
+    blank = next
+  })
+  return {
+    create,
+    clearCreate: () => create.load(blank),
+    edit: new AgreementSession(),
+    /** Key of the agreement being edited in the detail pane. */
+    editingKey: ref<string | undefined>(undefined),
+  }
+}
 export type AgreementEditors = ReturnType<typeof makeAgreementEditors>
 
-/** A new agreement: for the customer the screen is focused on, otherwise for a tier. */
-const newDraft = (state: BackofficeState): AgreementDraft => {
-  const customerId = state.pricingFocusCustomerId.peek()
-  return AgreementDraft.make(customerId ? { targetKind: 'Customer', customerId } : {})
-}
+/** A new agreement: for the given customer, otherwise for a tier. */
+const newDraft = (customerId: CustomerId | undefined): AgreementDraft =>
+  AgreementDraft.make(customerId ? { targetKind: 'Customer', customerId } : {})
 
 const isEditing = (editors: AgreementEditors, a: CustomerPriceAgreement) =>
   editors.editingKey() === AgreementDraft.keyOf(a)
@@ -207,7 +216,7 @@ export function Agreements(props: AgreementsProps): JSX.Element {
                     session={editors.create}
                     defaultCustomerId={focused()}
                     onDone={() => {
-                      editors.create.load(newDraft(state))
+                      editors.clearCreate()
                       close()
                     }}
                   />

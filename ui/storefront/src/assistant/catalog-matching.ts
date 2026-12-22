@@ -1,6 +1,8 @@
 import {
   type CategoryPreset,
   type ComponentSelection,
+  type ComponentTemplate,
+  ConfigurationId,
   type Finish,
   type FinishSelection,
   type FinishSide,
@@ -11,13 +13,19 @@ import {
   type ProductCatalog,
   ProductCategory,
   SideInk,
-  type ComponentTemplate,
-  ConfigurationId,
 } from '@mpb/catalog-core'
 import { absurd, type ComponentKey, LocalizedString, Quantity } from '@mpb/shared'
 import { ConfiguratorController } from '@mpb/ui-configurator'
 import type { AssistantDraft } from './models.ts'
-import { type DemoProduct, demoProducts, type FinishChoice, fold, type Look, type Parsed, type Sides } from './parsed-message.ts'
+import {
+  type DemoProduct,
+  demoProducts,
+  type FinishChoice,
+  fold,
+  type Look,
+  type Parsed,
+  type Sides,
+} from './parsed-message.ts'
 
 /** Catalog lookups of the scripted assistant: by attributes, not by hard-coded ids. */
 
@@ -49,11 +57,7 @@ export const cornersFinish = (catalog: ProductCatalog, cat: ProductCategory, key
 /** The finish for a choice among the finishes the category's main component allows. Gloss and matte lamination share a
  * finish type, so they are told apart by the catalog's English name.
  */
-export function resolveFinish(
-  catalog: ProductCatalog,
-  cat: ProductCategory,
-  choice: FinishChoice,
-): Finish | undefined {
+export function resolveFinish(catalog: ProductCatalog, cat: ProductCategory, choice: FinishChoice): Finish | undefined {
   const finishes = allowedFinishes(catalog, cat.components[0])
   const lamination = (word: string) =>
     finishes.find(f => f.finishType === 'Lamination' && fold(LocalizedString.text(f.name, 'En')).includes(word))
@@ -206,8 +210,7 @@ export function buildFromPreset(
   const { style, sides, look } = wanted
   const main = preset.components[0]!
   const material =
-    style &&
-    materialFor(catalog, ProductCategory.templateFor(cat, main.key), catalog.materials[main.materialId], style)
+    style && materialFor(catalog, ProductCategory.templateFor(cat, main.key), catalog.materials[main.materialId], style)
   const printed = main.inkConfiguration
   const ink =
     printed &&

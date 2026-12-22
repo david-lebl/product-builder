@@ -12,9 +12,10 @@ import {
   deepEqual,
   type Language,
   type ManufacturingSpeed,
-  ok,
   type OrderId,
+  ok,
   Quantity,
+  Result,
 } from '@mpb/shared'
 import {
   CheckoutSource,
@@ -29,16 +30,16 @@ import {
   type CartLineMode,
   type CartLineReturn,
   ConfiguratorController,
-  type DesignArtwork,
+  DesignArtwork,
   type DraftArtworkSlot,
   type DraftConfig,
 } from '@mpb/ui-configurator'
 import { type BlobLinks, UploadIssue, type UploadTransport } from '@mpb/ui-files'
 import { type AppI18n, type LoadContext, Loaders, type Ref, ref, ThemeController, ToastState } from '@mpb/ui-kit'
 import {
-  ArtworkPreviewModalHandle,
   FileUploads,
-  ProductionNoteEditorHandle,
+  PreviewModalHandle,
+  ProductionNoteHandle,
   toUploadPayload,
   type UploadJob,
   type UploadZone,
@@ -121,9 +122,9 @@ export class StorefrontState {
   /** The guest order of the shown order link page. */
   readonly linkedOrder = ref<LinkedOrder>({ _tag: 'Loading' })
   readonly paymentModal = ref<{ order: OrderView; instructions: PaymentInstructions } | undefined>(undefined)
-  readonly artworkPreview: ArtworkPreviewModalHandle
+  readonly artworkPreview: PreviewModalHandle
   /** Inline editor for cart / order line production instructions (one line edited at a time). */
-  readonly noteEditor = new ProductionNoteEditorHandle()
+  readonly noteEditor = new ProductionNoteHandle()
 
   /** The configurator's artwork uploads (one component at a time). */
   readonly draftUploads = new FileUploads<ComponentKey, DraftArtworkSlot>(slot => slot.key)
@@ -157,7 +158,7 @@ export class StorefrontState {
     this.currency = ref(options.initialCurrency ?? 'CZK')
     this.session = ref(boot.session)
     this.cart = ref(boot.cart)
-    this.artworkPreview = new ArtworkPreviewModalHandle(options.blobLinks)
+    this.artworkPreview = new PreviewModalHandle(options.blobLinks)
     this.#ordersReload = ref(initialRoute._tag === 'Account' ? 1 : 0)
     this.configurator = new ConfiguratorController({
       client,
@@ -327,7 +328,7 @@ export class StorefrontState {
 
   /** Uploads a Visual Editor design's proof as component `key`'s artwork (in the background, like a dropped file). */
   attachDesignArtwork(key: ComponentKey, design: DesignArtwork): void {
-    this.draftUploads.pick({ key, design }, design.proofFile())
+    this.draftUploads.pick({ key, design }, DesignArtwork.proofFile(design))
   }
 
   async #claimDraftUpload(job: UploadJob<DraftArtworkSlot>, upload: UploadId): AsyncResult<void, UploadIssue> {
@@ -533,10 +534,10 @@ export class StorefrontState {
   /** Runs a cart operation for the session; stores the resulting cart (`undefined` = no cart) or the error. Returns
    * whether it succeeded.
    */
-  async #cartOp(op: (token: SessionToken) => AsyncResult<CartView | undefined | void, StorefrontError>): Promise<boolean> {
+  async #cartOp(op: (token: SessionToken) => AsyncResult<CartView | undefined, StorefrontError>): Promise<boolean> {
     const updated = await op(this.sessionToken())
     batch(() => {
-      if (updated.ok) this.cart.set(updated.value ?? undefined)
+      if (updated.ok) this.cart.set(updated.value)
       this.cartError.set(updated.ok ? undefined : StorefrontError.message(updated.error))
     })
     return updated.ok
@@ -545,17 +546,19 @@ export class StorefrontState {
   /** The configurator's main action: saves an edited cart line, otherwise adds the draft as a new line. */
   addDraftToCart(d: DraftConfig): Promise<boolean> {
     const mode = this.configurator.lineMode.peek()
-    return mode?._tag === 'Edit' ? this.#saveEditedCartLine(d, mode.lineId, mode.returnTo) : this.#addNewCartLine(d)
+    return mode?._tag === 'Edit'
+      ? this.#saveEditedCartLine(d, mode.editedLineId, mode.returnTo)
+      : this.#addNewCartLine(d)
   }
 
   /** Re-opens a cart line in the configurator to change it (`returnTo`: where saving leads). */
   editCartLine(lineId: OrderLineId, returnTo: CartLineReturn = 'CartDrawer'): Promise<void> {
-    return this.#openCartLine(lineId, { _tag: 'Edit', lineId, returnTo })
+    return this.#openCartLine(lineId, { _tag: 'Edit', editedLineId: lineId, returnTo })
   }
 
   /** Opens a copy of a cart line in the configurator, to add a slight alternative of it as a new line. */
   copyCartLine(lineId: OrderLineId): Promise<void> {
-    return this.#openCartLine(lineId, { _tag: 'Copy', lineId })
+    return this.#openCartLine(lineId, { _tag: 'Copy', sourceLineId: lineId })
   }
 
   async #openCartLine(lineId: OrderLineId, mode: CartLineMode): Promise<void> {
@@ -683,7 +686,8 @@ export class StorefrontState {
 
   async clearCart(): Promise<void> {
     const lines = this.cart.peek()?.lines ?? []
-    if (!(await this.#cartOp(token => this.client.clearCart(token)))) return
+    const cleared = await this.#cartOp(async token => Result.map(await this.client.clearCart(token), () => undefined))
+    if (!cleared) return
     for (const line of lines) this.configurator.onCartLineRemoved(line.lineId)
   }
 

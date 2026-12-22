@@ -71,6 +71,7 @@ describe('agreement draft', () => {
   })
 
   it('preserves advanced rate models', () => {
+    const material = 'mat-coated'
     const tiered: RateModel = {
       _tag: 'TieredArea',
       tiers: [{ minArea: SquareMeters.unsafe(0), ratePerSqM: Money.unsafe(10) }],
@@ -84,7 +85,7 @@ describe('agreement draft', () => {
     expect(deepEqual(Result.orThrow(AgreementDraft.toAgreement(draft)), agreement)).toBe(true)
     // A minimum billable area has no form field either
     const withMinimum = { _tag: 'PerSqMeter', rate: Money.unsafe(3), minBillableArea: SquareMeters.unsafe(1) } as const
-    expect(FixedRateRow.from('m', withMinimum).kind).toBe('Advanced')
+    expect(FixedRateRow.from(material, withMinimum).kind).toBe('Advanced')
   })
 
   it('accepts both decimal separators', () => {

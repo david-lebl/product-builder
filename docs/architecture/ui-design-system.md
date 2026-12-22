@@ -1,10 +1,10 @@
 # UI Design System
 
-The Storefront, Backoffice, Calculator and Design Studio share one typed design system in the domain-free `ui/kit` (`KitTheme`, `Icons`, `Controls`). Each UI library above it adds its own stylesheet section: `SharedTheme` (`ui/shared`), `ConfiguratorTheme`, `StorefrontTheme`, `CalculatorTheme`, `AdminTheme`. A rule lives in the lowest library whose components use its class; apps render `StorefrontTheme.pageStylesheet`, `AdminTheme.adminStylesheet` or `CalculatorTheme.widgetStylesheet` (plus the matching `pageDocumentCss` on full pages).
+The Storefront, Backoffice, Calculator and Design Studio share one design system in the domain-free `ui/kit` (API: [ui/kit/README.md](../../ui/kit/README.md)). Stylesheets are plain CSS strings; each library above the kit adds its own section: `SharedTheme`, `ConfiguratorTheme`, `StorefrontTheme`, `CalculatorTheme`, `AdminTheme`, `EditorTheme`. A rule lives in the lowest library whose components use its class. Pages inject the composed sheet of their app: `StorefrontTheme.pageCss` / `AdminTheme.pageCss` (plus the matching `pageDocumentCss`) or `CalculatorTheme.widgetCss`.
 
 ## Theming
 
-- Colors are design tokens: `KitTheme.Palette.*` resolve to CSS variables `--mp-<name>`, each with a light and dark value.
+- Colors are design tokens: `Palette.*` resolve to CSS variables `--mp-<name>`, each with a light and dark value.
 - Modes: **System** (follows OS `prefers-color-scheme`), **Light**, **Dark**. The active mode is `data-theme="system|light|dark"` on `<html>`.
 - `ThemeController` (shared by Storefront and Backoffice) holds the preference; browser hosts persist it in `localStorage["mpbuilder.theme"]` and apply it before first paint.
 - Users switch via the header theme button (cycles System → Light → Dark) or the three-way selector in the mobile menu.
@@ -20,15 +20,15 @@ The Storefront, Backoffice, Calculator and Design Studio share one typed design 
 
 | Component | API / class | Use |
 |---|---|---|
-| Icons | `Icons(Icon.X, size)` | Stroke icons inheriting text color |
-| Segmented control | `Controls.segmented` (`mp-seg`) | Single-select multi-button (currency, language, theme) |
+| Icons | `<Icon name="Cart" size={18} />` | Stroke icons inheriting text color |
+| Segmented control | `<Segmented>` (`mp-seg`) | Single-select multi-button (currency, language, theme) |
 | Button group | `mp-btn-group` | Joined `mp-btn` buttons |
-| Icon button | `Controls.iconButton` (`mp-icon-btn`) | Icon-only actions with optional count badge |
-| Avatar | `Controls.avatar` | Initials avatar for staff/customers |
-| Toast | `Controls.toast` | Status messages with dismiss |
-| Empty state | `Controls.emptyState` | No-results / empty lists |
+| Icon button | `<IconButton>` (`mp-icon-btn`) | Icon-only actions with optional count badge |
+| Avatar | `<Avatar>` | Initials avatar for staff/customers |
+| Toast | `<Toasts>` + `ToastState` | Status messages with dismiss |
+| Empty state | `<EmptyState>` | No-results / empty lists |
 | Tooltip | `data-tooltip="…"` | Hover/focus hint |
-| Combo box | `ComboBox.render` + `ComboBox.Handle` (`mp-combo-*`) | Searchable rich single-select: grouped options, match highlighting, keyboard nav, result count (configurator material picker) |
+| Combo box | `<ComboBox>` + `ComboBoxHandle` (`mp-combo-*`) | Searchable rich single-select: grouped options, match highlighting, keyboard nav, result count (configurator material picker) |
 
 ## Responsive Behavior
 
@@ -46,24 +46,24 @@ How the storefront and backoffice show in-flight network activity and pending da
 - Fades in only after **150 ms**, so fast calls never flash it.
 - Accessibility: `role="progressbar"`, `aria-busy="true"`, and a translated `aria-label` (`net-loading`: "Loading…" / "Načítání…").
 - Under `prefers-reduced-motion`, the sweep animation stops and the bar renders as a static, semi-transparent strip.
-- Shown only in the production (HTTP) bundles, which pass `HttpClients.activity.inFlight` as their ports' `networkActivity`. The in-memory demo makes no network calls and omits the bar.
+- Shown only in the production (HTTP) bundles, whose entrypoints pass `networkActivity` in their ports. The in-memory demo makes no network calls and omits the bar.
 
-**Wiring:** `NetworkActivity` (`ui/kit/.../kit/components/NetworkActivity.scala`) is a DOM-free `Signal[Int]` counter. `HttpTransport.tracked(transport, activity)` wraps every exchange in `activity.track` with a `Sync.ensure` finalizer so failed, aborted, and interrupted requests always decrement the counter. `HttpClients.activity` is the page-wide tracker for the default transport. File uploads (`HttpClients.storefrontUploads` / `backofficeUploads`) are deliberately excluded because they display byte-level progress in the drop zone. Production entrypoints (`StorefrontMain`, `AdminMain`) pass `HttpClients.activity.inFlight` via `StorefrontPorts` / `BackofficePorts`, which `StorefrontBoot` / `BackofficeBoot` forward to `StorefrontApp.render` / `BackofficeApp.render`.
+**Wiring:** `NetworkActivity` (`ui/kit/src/components/network-activity.ts`) counts requests in flight. The production entrypoints create one, wrap `fetch` with `trackedFetch(work => activity.track(work))` (`ui/http-client`), which counts every exchange until its answer is read or fails, and pass `activity.inFlight` as `networkActivity` in `StorefrontPorts` / `BackofficePorts`. File uploads are deliberately not counted: they show byte-level progress in the drop zone.
 
 ### Skeleton Placeholders
 
-`LoadingIndicators` (`ui/kit/.../kit/components/LoadingIndicators.scala`) and `PriceMatrixView` (`ui/shared`) render placeholder blocks shaped like the content they replace:
+The skeletons of `ui/kit/src/components/loading-indicators.tsx` and `PriceMatrixSkeleton` (`ui/shared`) render placeholder blocks shaped like the content they replace:
 
 | Where | Loading state | Skeleton |
 |---|---|---|
-| Product detail buy box | preset `QuoteStatus.Loading` | Price headline + two sublines (`LoadingIndicators.priceBlock`) |
-| Product detail preset picker / comparison cards | preset `QuoteStatus.Loading` | Inline price block (`LoadingIndicators.inlinePrice`) |
-| Price matrix (product detail, configurator modal) | `PriceMatrixStatus.Loading` | Matrix grid with skeleton cells: 5 rows × one column per known speed tier (`PriceMatrixView`) |
+| Product detail buy box | preset `QuoteStatus.Loading` | Price headline + two sublines (`<PriceSkeleton>`) |
+| Product detail preset picker / comparison cards | preset `QuoteStatus.Loading` | Inline price block (`<InlinePriceSkeleton>`) |
+| Price matrix (product detail, configurator modal) | `PriceMatrixStatus.Loading` | Matrix grid with skeleton cells: 5 rows × one column per known speed tier (`<PriceMatrixSkeleton>`) |
 | Configurator quote sidebar / mobile dock / dock sheet | `QuoteStatus.Loading` | Price block (+ CTA footprints in the sidebar) |
 
 - Each skeleton is a polite live region (`role="status"`, `aria-live="polite"`, `aria-busy="true"`) with a visually hidden label ("Loading prices…", "Calculating volume tiers…", "Calculating quote..."). The visual shapes themselves are `aria-hidden`.
-- The shimmer uses a theme-token gradient (`--mp-surface-hover` / `--mp-surface-alt`) so it adapts to dark mode and stops under `prefers-reduced-motion`. Static shapes are typed stylesheet rules, so the embeddable calculator (which does not inject `documentCss`) still displays grey placeholders.
+- The shimmer uses a theme-token gradient (`--mp-surface-hover` / `--mp-surface-alt`) so it adapts to dark mode and stops under `prefers-reduced-motion`. Static shapes are part of the base stylesheet, so the embeddable calculator (which does not inject `documentCss`) still displays grey placeholders.
 
 ### Per-Preset Rendering on Product Detail
 
-Preset quotes and matrices arrive independently. Each price or matrix region on the product detail page subscribes only to its own preset slice via `SignalOps.mapDistinct`, which emits only when the projected value changes, avoiding full-page re-renders as individual preset quotes arrive.
+Preset quotes and matrices arrive independently. Each price or matrix region reads only its own preset's status; Solid re-renders just the region whose value changed.

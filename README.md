@@ -62,144 +62,115 @@ All UI copy is available in **English and Czech**.
 
 | Area | Technology |
 |---|---|
-| Language & build | Scala 3.9.0, Scala.js 1.22.0, Mill 1.1.3, JDK 25 |
-| Domain & effects | ZIO 2 (`ZIO`, `Ref`, `Promise`, `zio-streams`), `zio-prelude` error-accumulating `Validation`, opaque types with smart constructors |
-| UI | Laminar 17.2.1 (Airstream signals) + ZIO 2 on Scala.js (`VarRef`, `UiRuntime`, `Loaders`, pure-Scala Fluent i18n) |
-| Persistence | PostgreSQL 17 via Magnum (`magnumzio`) over JDBC + HikariCP (relational tables, JSONB only for catalog/pricing configuration), schema-per-context migrations |
-| HTTP API | `zio-http` Endpoint API + Netty server (generated OpenAPI / Swagger UI), zio-http client (JVM) / `fetch` (browser), `jsoniter-scala` JSON (zio-schema describes it for OpenAPI) |
-| Testing | ZIO Test (backend JVM via `modules/testkit` + Scala.js Laminar UI suites on `jsdom` via `ui/testkit`), Testcontainers throwaway PostgreSQL containers |
-| CI/CD | GitHub Actions → GitHub Pages (static demo) |
+| Runtime & build | Node 24 (runs the `.ts` sources directly), pnpm workspaces, TypeScript 7 (typecheck only), Vite 8, Biome 2 |
+| Domain | Plain TypeScript: `Result<A, E>` + `async`/`await`, branded types, `_tag` unions, immutable data; no effect library |
+| Schemas | Zod 4: one definition gives the type, the wire / JSONB decoder and the OpenAPI schema |
+| Persistence | PostgreSQL 17 via postgres.js tagged templates (relational tables, JSONB only for catalog/pricing configuration and documents), plain SQL migrations, one schema per context |
+| HTTP API | Fastify 5; one endpoint contract drives the routes, the typed `fetch` client and OpenAPI / Swagger UI |
+| UI | SolidJS 1.9 (fine-grained signals), CSS strings, Fluent i18n (`@fluent/bundle`) |
+| Testing | Vitest 5: Node suites, jsdom UI suites, throwaway PostgreSQL containers via Testcontainers |
+| CI/CD | GitHub Actions → GitHub Pages (static demo), GHCR images |
 
-### Stack alternatives
-
-`develop` runs Kyo end to end (backend + Kyo UI). The exact same platform — same bounded contexts, BFF contracts,
-URLs, features, copy and look — is also implemented end to end on **ZIO + Laminar** and **cats-effect + Laminar** on
-dedicated branches. Full comparisons, benchmarks and upstream library findings live in
-**[alternatives/](alternatives/README.md)**.
-
-| Stack | Branch | Backend & effects | Frontend & tests | Status |
-|---|---|---|---|---|
-| **Kyo** | [`develop`](https://github.com/david-lebl/product-builder/tree/develop) | Kyo 1.0.0-RC7 (`kyo-http`, `kyo-sql`, `kyo-schema`, `kyo-test`) | Kyo UI (`kyo-ui`, `kyo-i18n`), JVM tests | **on `develop`** ([details](alternatives/kyo.md)) |
-| **ZIO + Laminar** | [`zio`](https://github.com/david-lebl/product-builder/tree/zio) | ZIO 2 (`zio-http`, Magnum, jsoniter-scala, ZIO Test) | Laminar 17 + ZIO, Node + jsdom tests | alternative ([details](alternatives/zio.md)) |
-| **cats-effect + Laminar** | [`cats`](https://github.com/david-lebl/product-builder/tree/cats) | cats-effect 3 (http4s Ember, shared Tapir + sttp4, Doobie, circe, fs2, munit) | Laminar 17 + `IO`, Node + jsdom tests | alternative ([details](alternatives/cats.md)) |
-
-**Headline benchmarks** (12-core Apple Silicon, JDK 25, Mill 1.1.3 — full tables in **[alternatives/benchmarks.md](alternatives/benchmarks.md)**):
-
-| Metric | Kyo (`develop`) | ZIO + Laminar (`zio`) | cats-effect + Laminar (`cats`) |
-|---|---:|---:|---:|
-| `GET /healthz` (req/s, p99) | **121.1 k** (0.50 ms) | 112.0 k (0.62 ms) | 96.8 k (0.87 ms) |
-| `GET /storefront/catalog` ~65 KB JSON | 26.1 k (2.78 ms) | **52.6 k** (1.39 ms) | 14.7 k (5.55 ms) |
-| `POST /builder/preset-quote` | 74.6 k (0.95 ms) | **75.0 k** (0.99 ms) | 52.7 k (1.90 ms) |
-| 16 MiB HTTP upload | 84 MiB/s | 206 MiB/s | **220 MiB/s** |
-| Server RSS (idle / after load) | 1.0 / 1.85 GB | **0.36 / 1.25 GB** | 0.37 / 1.61 GB |
-| Prod jar / `/openapi.json` | 124.9 MB / 32.8 MB | **117.2 MB** / 0.42 MB | 145.6 MB / **0.28 MB** |
-| All 6 browser bundles `fullLinkJS` (gzip) | 7.29 MB | 3.65 MB (−50 %) | **3.44 MB** (−53 %)\* / 3.73 MB (Tapir) |
-| `fullLinkJS` link time (all 6 bundles) | 151 s | 60 s (−60 %) | **57 s**\* (−62 %) |
-
-*\*`cats` hand-rolled HTTP client (#319) is 3.44 MB gzip; `cats` with shared cross-compiled Tapir endpoints + sttp4
-(#321) is 3.73 MB gzip (~+70 KB per HTTP bundle).*
+This branch is the **TypeScript** implementation of the platform. The same bounded contexts, BFF contracts, URLs,
+features, copy and look also exist on other stacks in dedicated branches; the comparison and benchmarks are maintained
+on `develop`: [alternatives/README.md](https://github.com/david-lebl/product-builder/blob/develop/alternatives/README.md).
+One difference: manufacturing PDFs come from a **stub renderer** here, so this branch produces no print-ready PDFs yet
+(see [modules/design/README.md](modules/design/README.md)).
 
 ## Architecture
 
-A **cross-compiled modular monolith** (hexagonal / DDD): every bounded context compiles to both the
-JVM and Scala.js, so the browser demo runs the exact same domain, pricing, rules and checkout logic as
-the server.
+An **isomorphic modular monolith** (hexagonal / DDD): the domain, pricing, rules and checkout logic use no Node API, so
+the browser demo runs exactly the same code as the server.
 
 ```
-platform/                        JVM infrastructure: Magnum/Hikari pool, migrations, blob storage, mail, PDF engine
+platform/                        Node infrastructure: config, db (postgres.js pool, migrations), blob storage, mail
 
 modules/                         Bounded contexts — domain + adapters only
-├── shared/                      Kernel: opaque IDs, Money, LocalizedString, EventBus, BlobStorage, IdSequence
+├── shared/                      Kernel: Result, branded ids, Money, LocalizedString, EventBus, BlobStorage, IdSequence
 ├── catalog|pricing|customers|identity|ordering|artwork|manufacturing|design|notifications/
-│   ├── 01-c-core/               Domain + public API; depends ONLY on shared (JVM + JS)
-│   └── 02-*/                    Adapters: 02-o-db (Magnum PostgreSQL + migrations), 02-o-memory (in-memory), 02-o-ares, 02-o-pdf, ...
-├── storefront/                  Customer BFF: 01-c-api (StorefrontFacade trait + models), 01-c-core (StorefrontFacadeLive),
-│                                01-i-http-api (/api/v1/storefront, JVM + JS), 02-i-http routes
-├── backoffice/                  Staff RBAC BFF: 01-c-api (BackofficeFacade trait + models), 01-c-core (BackofficeFacadeLive),
-│                                01-i-http-api (/api/v1/admin), 02-i-http routes
-├── api-kernel/                  Shared transport helpers: error envelope, status mapping, health; zio-http helpers (JVM)
-├── json/                        jsoniter-scala codecs (HTTP wire + JSONB documents) + JVM OpenAPI schemas
-└── testkit/                     ZSpec: ZIO Test with the nested "group" - { "case" in … } layout (tests only)
+│   ├── 01-c-core/               Domain + public API; depends ONLY on shared
+│   └── 02-*/                    Adapters: 02-o-db (PostgreSQL + migrations), 02-o-memory (in-memory), 02-o-ares, 02-o-pdf, ...
+├── storefront/                  Customer BFF: 01-c-api (StorefrontFacade + models), 01-c-core (its implementation),
+│                                01-i-http-api (/api/v1/storefront contract), 02-i-http (routes)
+├── backoffice/                  Staff RBAC BFF: the same four parts, /api/v1/admin
+└── api-kernel/                  Endpoint contracts, typed client; server side: routes, OpenAPI, rate limiter
 
-ui/                              Laminar + ZIO UI libraries (Scala.js) & cross-compiled client modules — no entrypoints
-├── kit/                         Domain-free components, reactive bridge (VarRef/UiRuntime), theme CSS, AppI18n, Loaders (no modules.* dep)
-├── testkit/                     Dom: jsdom mount & interaction driver for UI specs (tests only)
-├── files/                       Cross-compiled ZIO upload ports (UploadTransport, FileSlicer, BlobLinks)
-├── shared/                      Domain widgets shared by apps, browser glue (hash routing, localStorage, blob store), Language ↔ locale
+ui/                              Solid UI libraries — no entrypoints
+├── kit/                         Domain-free components, reactive helpers (ref, derived, run, Loaders), theme CSS, i18n
+├── testkit/                     jsdom mount & interaction helpers (tests only)
+├── files/                       Upload ports (UploadTransport, PickedFiles, BlobLinks)
+├── shared/                      Domain widgets shared by apps, browser glue (hash routing, localStorage, blob store)
 ├── configurator/                Product configurator (storefront & calculator)
 ├── storefront/                  Storefront state, views & boot
 ├── calculator/                  Calculator widget view & boot
-├── backoffice/                  Backoffice views & boot
+├── backoffice/                  Backoffice state, views & boot
 ├── studio/                      Design Studio controller, views & browser bridge
-├── http-client/                 Pure ZIO HTTP implementations of the facades & upload transport (JVM + JS)
-└── e2e/                         Scala.js jsdom tests spanning apps (storefront → backoffice, i18n bundles)
+├── http-client/                 HTTP implementations of the facades & upload transport
+└── e2e/                         jsdom tests spanning apps (storefront → backoffice, i18n bundles)
 
 apps/                            Composition roots
-├── runtime/                     wiring (AppAssembly + ACL bridges), seed (bootstrap data), demo-data, showcase (in-memory runtime)
-├── server/                      core (HTTP server assembly), prod (ProdMain), dev (MemoryMain, DevPostgresMain)
+├── runtime/                     wiring (assembleApp + context bridges), seed (bootstrap data), demo-data, showcase (in-memory runtime)
+├── server/                      core (HTTP server assembly), prod (main.ts), dev (memory-main.ts, postgres-main.ts)
 └── web/                         one main.js per app × mode: demo, demo-calculator (Pages, in-memory) ·
                                  storefront, backoffice, calculator (Docker, HTTP) · studio (both)
+
+fixtures/                        Golden values & HTTP exchanges recorded from the original implementation (tests only)
 ```
 
 The UI talks to transport-agnostic BFF facades (`StorefrontFacade`, `BackofficeFacade`) and runs in one of
-two modes **with no view changes** — each its own Scala.js bundle, so neither links the other half:
+two modes **with no view changes** — each its own bundle, so neither ships the other half:
 
-- **Static demo** (GitHub Pages, `apps/web/demo*`): the backend runs inside the browser on the in-memory sample runtime.
+- **Static demo** (GitHub Pages, `apps/web/demo*`): the backend runs inside the browser on the in-memory showcase.
 - **Production** (Docker image, `apps/web/{storefront,backoffice,calculator}`): the same facades over the HTTP API
   backed by PostgreSQL, on the page's origin (or `window.__API_BASE_URL__` for an API elsewhere).
 
-Key principles: **rules and pricing as data** (inspectable ADTs interpreted by engines), **error
-accumulation** with `Validation`, **bounded-context isolation** enforced by the build (`./mill verifyDeps`
-checks the module-graph layering rules in CI), and **one
-PostgreSQL schema per context**, each with its own migrations.
+Key principles: **rules and pricing as data** (inspectable unions interpreted by engines), **expected failures as
+values** (`Result`, configuration errors accumulated), **bounded-context isolation** enforced by `pnpm verify-deps`
+in CI, and **one PostgreSQL schema per context**, each with its own migrations.
 
 ## Getting Started
 
-> Quick start: see **[HOW_TO_RUN.md](HOW_TO_RUN.md)** for the one-command [`scripts/dev.scala`](scripts/dev.scala) runner covering all frontend, backend, and PostgreSQL combinations.
-
-**Prerequisites:** Mill 1.1.3 (`./mill` wrapper included; it auto-downloads the JDK 25 pinned in `build.mill`,
-so any installed `java` works), `scala-cli` (for [`scripts/dev.scala`](scripts/dev.scala)), Node.js + `npm ci`
-(installs `jsdom` for the Scala.js UI tests), and Docker (or Podman) for PostgreSQL and the database tests.
-
-### Static demo (no backend)
+**Prerequisites:** Node.js 24, pnpm (the version pinned in `package.json`, e.g. through `corepack enable`), and Docker
+(or Podman) for PostgreSQL and the database tests.
 
 ```bash
-./scripts/dev.scala frontend                # http://localhost:3000/ (storefront), /#/admin (backoffice), /calculator/, /editor/
+pnpm install
+
+pnpm dev:web --mode demo      # static demo, no backend: http://localhost:3000/ (/#/admin, /calculator/, /editor/)
+
+pnpm dev:server               # in-memory API: http://localhost:8080/docs (Swagger UI), /openapi.json
+pnpm dev:web                  # production apps on :3000 with the API proxied (/, /admin/, /calculator/, /editor/)
 ```
 
-### API server
+With PostgreSQL instead of the in-memory server:
 
 ```bash
-./scripts/dev.scala backend                 # in-memory storage; http://localhost:8080/docs (Swagger UI), /openapi.json
-./scripts/dev.scala backend-db              # starts PostgreSQL via Docker Compose and runs with --storage=postgres
+docker compose up -d postgres
+node --watch apps/server/dev/src/postgres-main.ts   # migrates and seeds the demo data on first boot
 ```
 
-To run the frontend connected to the API server, use `./scripts/dev.scala frontend-api` (in-memory)
-or `./scripts/dev.scala fullstack` (PostgreSQL). On first boot the database is migrated and seeded
-with the showcase data. See **[HOW_TO_RUN.md](HOW_TO_RUN.md)** for all runner options, manual `./mill` commands,
-server environment variables, and demo logins.
+See **[HOW_TO_RUN.md](HOW_TO_RUN.md)** for every combination, server environment variables and demo logins.
 
-### Tests
+### Checks and tests
 
 ```bash
-./mill __.test                               # everything (DB suites need Docker; UI suites need `npm ci`)
-./mill apps.runtime.showcase.jvm.test        # cross-context domain & facade tests
-./mill ui.backoffice.test                    # Laminar UI jsdom tests (RBAC, i18n)
-./mill ui.e2e.test                           # storefront → backoffice intake E2E, EN/CS bundle completeness
-./mill 'modules.ordering.02-o-db.test'       # same contract against in-memory and PostgreSQL
-./mill apps.server.prod.test                 # live HTTP end-to-end, memory and PostgreSQL modes
+pnpm verify-deps                          # layering rules + undeclared imports
+pnpm typecheck
+pnpm test                                 # everything (the database suites need Docker)
+pnpm vitest run --project ui              # jsdom UI suites only (--project node: the rest)
+pnpm vitest run modules/ordering/02-o-db  # one folder: the same contract against in-memory and PostgreSQL
+pnpm lint
 ```
 
 ## Documentation
 
-- **[HOW_TO_RUN.md](HOW_TO_RUN.md)**: local development guide (`scripts/dev.scala`, manual `./mill` commands, env vars)
+- **[HOW_TO_RUN.md](HOW_TO_RUN.md)**: local development guide (commands, builds, environment variables)
 - **[docs/README.md](docs/README.md)**: documentation index (features, architecture, guides, archive)
-- **[alternatives/](alternatives/README.md)**: full-stack alternatives (`zio` = ZIO + Laminar, `cats` = cats-effect + Laminar), [benchmarks](alternatives/benchmarks.md) and [library findings](alternatives/findings/README.md)
 - **[PLAN.md](PLAN.md)**: forward-looking roadmap and future ideas
 - **[docs/architecture/module-layout.md](docs/architecture/module-layout.md)**: `platform / modules / ui / apps` layering and dependency rules
 - **[docs/architecture/persistence-and-http-api.md](docs/architecture/persistence-and-http-api.md)**: persistence, HTTP API and blob storage design
 - **[modules/design/README.md](modules/design/README.md)**: Design Studio architecture, document model and manufacturing PDF pipeline
-- **[AGENTS.md](AGENTS.md)** (`CLAUDE.md`): build commands and coding conventions for contributors and AI assistants
+- **[AGENTS.md](AGENTS.md)** (`CLAUDE.md`): commands and coding conventions for contributors and AI assistants
 - **[docs/guides/troubleshooting.md](docs/guides/troubleshooting.md)** and **[docs/changelog/](docs/changelog/)**: known issues and work history
 
 ## License

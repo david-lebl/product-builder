@@ -44,8 +44,10 @@ function fromHash(hash: string): AppRoute | undefined {
   const [page, id, second, ...rest] = hash.replace(/^#/, '').split('/').filter(Boolean)
   if (rest.length > 0) return undefined
   if (page === undefined) return Catalog
-  if (id === undefined) return page === 'catalog' ? Catalog : page === 'builder' ? Builder() : page === 'account' ? Account : undefined
-  if (page === 'builder') return Builder(CategoryId.unsafe(id), second === undefined ? undefined : PresetId.unsafe(second))
+  if (id === undefined)
+    return page === 'catalog' ? Catalog : page === 'builder' ? Builder() : page === 'account' ? Account : undefined
+  if (page === 'builder')
+    return Builder(CategoryId.unsafe(id), second === undefined ? undefined : PresetId.unsafe(second))
   if (second !== undefined) return undefined
   if (page === 'product') return ProductDetail(CategoryId.unsafe(id))
   if (page === 'order') {

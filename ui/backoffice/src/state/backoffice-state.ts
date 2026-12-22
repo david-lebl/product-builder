@@ -86,7 +86,7 @@ import {
 } from '@mpb/shared'
 import { type BlobLinks, UploadIssue, type UploadTransport } from '@mpb/ui-files'
 import { type AppI18n, type I18nArgs, Loaders, ref, ThemeController, ToastState } from '@mpb/ui-kit'
-import { ArtworkPreviewHandle, FileUploads, toUploadPayload, type UploadJob } from '@mpb/ui-shared'
+import { FileUploads, PreviewModalHandle, toUploadPayload, type UploadJob } from '@mpb/ui-shared'
 import { batch } from 'solid-js'
 import { AdminRoute } from './admin-route.ts'
 import { StaffArtworkSlot } from './staff-artwork-slot.ts'
@@ -141,7 +141,7 @@ export class BackofficeState {
   readonly selectedOrderSnapshots = ref<readonly DesignSnapshot[]>([])
   readonly selectedOrderProductionOutputs = ref<readonly ProductionOutput[]>([])
   readonly generatingProductionFor = ref<DesignSnapshotId | undefined>(undefined)
-  readonly artworkPreview: ArtworkPreviewHandle
+  readonly artworkPreview: PreviewModalHandle
 
   readonly catalog = ref<ProductCatalog | undefined>(undefined)
   readonly ruleset = ref<CompatibilityRuleset | undefined>(undefined)
@@ -157,6 +157,8 @@ export class BackofficeState {
   readonly customerStatusFilter = ref<CustomerStatus | undefined>(undefined)
   readonly customerSearch = ref('')
   readonly selectedCustomer = ref<CustomerDetailView | undefined>(undefined)
+  /** The customer the Customers screen is asked to open next (see `openCustomer`); the screen clears it. */
+  readonly customerToOpen = ref<CustomerId | undefined>(undefined)
 
   readonly staffMembers = ref<readonly StaffMemberView[]>([])
   readonly deliverySettings = ref<StoreDeliverySettingsView | undefined>(undefined)
@@ -172,7 +174,6 @@ export class BackofficeState {
   readonly staffUploads = new FileUploads<string, StaffArtworkSlot>(StaffArtworkSlot.key)
 
   readonly #options: BackofficeStateOptions
-  readonly #viewState = new Map<string, unknown>()
   #detailLoads = 0
 
   private constructor(options: BackofficeStateOptions, resumed: StaffAuthResult | undefined) {
@@ -181,7 +182,7 @@ export class BackofficeState {
     this.i18n = options.i18n
     this.theme = options.theme ?? new ThemeController()
     this.blobLinks = options.blobLinks
-    this.artworkPreview = new ArtworkPreviewHandle(options.blobLinks)
+    this.artworkPreview = new PreviewModalHandle(options.blobLinks)
     this.route.set(options.initialRoute ?? AdminRoute.Dashboard)
     this.auth.set(resumed)
     this.staffUploads.run(
@@ -207,14 +208,6 @@ export class BackofficeState {
   /** Waits until background loads (uploads) and event handlers have finished (tests). */
   settled(): Promise<void> {
     return this.loaders.settled()
-  }
-
-  /** View state (table search & page, active tab, form drafts) that outlives its view: routed views are re-created on
-   * every visit, and find it again under `key` until the staff member signs out.
-   */
-  remember<T>(key: string, create: () => T): T {
-    if (!this.#viewState.has(key)) this.#viewState.set(key, create())
-    return this.#viewState.get(key) as T
   }
 
   // ── Roles ──────────────────────────────────────────────────────────────────
@@ -255,7 +248,6 @@ export class BackofficeState {
     if (res.ok) return res
     if (res.error._tag === 'Unauthenticated' || res.error._tag === 'NotAnEmployeeSession') {
       this.auth.set(undefined)
-      this.#viewState.clear()
       this.#options.onSessionPersist?.(undefined)
     }
     this.errorBanner.set(BackofficeError.message(res.error))
@@ -302,9 +294,7 @@ export class BackofficeState {
     const token = this.#token()
     if (token === undefined) return err({ _tag: 'RegistryUnavailable', detail: 'not signed in' })
     return Result.mapError(await this.client.lookupCompany(token, query), e =>
-      e._tag === 'CompanyLookupFailure'
-        ? e.error
-        : { _tag: 'RegistryUnavailable', detail: BackofficeError.message(e) },
+      e._tag === 'CompanyLookupFailure' ? e.error : { _tag: 'RegistryUnavailable', detail: BackofficeError.message(e) },
     )
   }
 
@@ -351,7 +341,6 @@ export class BackofficeState {
       this.staffMembers.set([])
       this.errorBanner.set(undefined)
     })
-    this.#viewState.clear()
     this.#options.onSessionPersist?.(undefined)
     this.#toast('adm-toast-signed-out')
   }
@@ -414,9 +403,7 @@ export class BackofficeState {
       this.#call(t => this.client.listOrderArtwork(t, orderId)),
       this.#call(t => this.client.listOrderDesignSnapshots(t, orderId)),
       this.#call(t => this.client.listOrderProductionOutputs(t, orderId)),
-      this.productionProfiles.peek().length > 0
-        ? undefined
-        : this.#call(t => this.client.listProductionProfiles(t)),
+      this.productionProfiles.peek().length > 0 ? undefined : this.#call(t => this.client.listProductionProfiles(t)),
     ])
     if (load !== this.#detailLoads) return
     batch(() => {
@@ -823,6 +810,7 @@ export class BackofficeState {
 
   /** Opens a customer's detail in the Customers screen (e.g. from the dashboard approvals queue). */
   async openCustomer(id: CustomerId): Promise<void> {
+    this.customerToOpen.set(id)
     await this.selectCustomer(id)
     await this.navigate(AdminRoute.Customers)
   }

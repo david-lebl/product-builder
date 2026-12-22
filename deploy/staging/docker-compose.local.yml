@@ -1,6 +1,6 @@
 # Local override for testing the staging Docker stack without Cloudflare Tunnel.
 #
-# Usage (after building local images with `./scripts/build-docker.sh --fast`):
+# Usage (after building local images with `./scripts/build-docker.sh`):
 #   POSTGRES_PASSWORD=local docker compose -f deploy/staging/docker-compose.yml -f deploy/staging/docker-compose.local.yml up
 #
 # Then open:

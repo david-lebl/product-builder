@@ -16,13 +16,13 @@ Cloudflare Edge
 cloudflared container
    ▼
 web container (Caddy 2, port 80 internal)
-   ├── /*            -> Static HTTP-only Scala.js bundles (`site-prod`): / storefront, /admin/ backoffice,
+   ├── /*            -> Static HTTP-only bundles (`pnpm build:web prod`): / storefront, /admin/ backoffice,
    │                    /calculator/ calculator, /editor/ Design Studio
    ├── /env-config.js -> Runtime `window.__API_BASE_URL__ = "/";` (the studio's server-sync switch; the other
    │                    bundles default to the page origin anyway)
    └── /api/*, /docs, /openapi.json, /healthz, /readyz -> backend:8080
         ▼
-backend container (Temurin 25 JRE + Kyo HTTP API)
+backend container (Node 24 + Fastify HTTP API)
    ├── postgres:5432 (PostgreSQL 17, auto-migrates on boot)
    └── /data/blobs   (Docker volume for uploaded artwork files)
 ```
@@ -42,7 +42,7 @@ To save GitHub Actions compute minutes and container registry storage, Docker im
 How to publish a new build:
 1. Open **GitHub → Actions → Publish Docker Images (GHCR) → Run workflow**.
 2. Select the branch (`develop` for staging, `main` for production) and leave `target` on `auto` (or override it).
-3. Click **Run workflow** to confirm — CI runs tests, builds multi-arch (`linux/amd64` + `linux/arm64`) images, and pushes them to **GitHub Container Registry (`ghcr.io`)**:
+3. Click **Run workflow** to confirm — the workflow runs the tests, builds multi-arch (`linux/amd64` + `linux/arm64`) images, and pushes them to **GitHub Container Registry (`ghcr.io`)**:
 
 | Branch / Target | Environment | Published Image Tags |
 |---|---|---|
@@ -58,10 +58,10 @@ Images:
 
 ## 1. Local Smoke Test (Before Touching Any Server)
 
-Build both images locally (use `--fast` for quick iteration, or omit `--fast` for full production JS bundles):
+Build both images locally:
 
 ```bash
-./scripts/build-docker.sh --fast
+./scripts/build-docker.sh
 ```
 
 Run the staging Compose stack locally on `http://localhost:8088` (Cloudflare Tunnel is disabled by `docker-compose.local.yml`):
@@ -179,7 +179,7 @@ By default (`MAIL=log`), order notifications and passwordless OTP codes are only
    SMTP_PASSWORD=<your-smtp-password-or-api-key>
    ```
    - `SMTP_SECURITY` accepts `starttls` (default, port `587`), `tls` / `smtps` (port `465`), or `plain` (local catcher like Mailpit).
-   - Both customer notification emails (order confirmation, status updates, artwork review) and passwordless login OTP emails go through `SmtpClient` and obey `MAIL_ALLOW_SUFFIXES`.
+   - Both customer notification emails (order confirmation, status updates, artwork review) and passwordless login OTP emails go through the SMTP client and obey `MAIL_ALLOW_SUFFIXES`.
    - `STOREFRONT_URL` populates the account link inside emails (`https://staging.yourdomain.com/#/account`).
 3. **Recreate the backend container** so it picks up the new `.env`:
    ```bash
@@ -192,7 +192,7 @@ By default (`MAIL=log`), order notifications and passwordless OTP codes are only
 
 ## 3.6 Bootstrapping an Admin Account
 
-The production/staging backend (`ProdMain`) only bootstraps the product catalog and pricing on an empty database — it never seeds demo staff, customer accounts, or demo orders. After starting the stack once (`docker compose up -d`) so the backend creates the database tables, run [`bootstrap-admin.sh`](bootstrap-admin.sh) to create an Admin user with a generated random password:
+The production/staging backend (`apps/server/prod`) only bootstraps the product catalog and pricing on an empty database — it never seeds demo staff, customer accounts, or demo orders. After starting the stack once (`docker compose up -d`) so the backend creates the database tables, run [`bootstrap-admin.sh`](bootstrap-admin.sh) to create an Admin user:
 
 ```bash
 cd /srv/printcraft
@@ -200,7 +200,7 @@ chmod +x bootstrap-admin.sh
 ./bootstrap-admin.sh admin@yourdomain.com
 ```
 
-The script prints the email and generated password (pass no argument to default to `admin@printcraft.local`). Sign in at `/admin/` and add the rest of your staff under **Staff Directory**.
+The script prints the email (`admin@printshop.cz` when called without an argument) and the password. The script currently sets the fixed password `staff1234`: change `PASSWORD` in it before running it on a reachable server. Sign in at `/admin/` and add the rest of your staff under **Staff Directory**.
 
 ---
 
@@ -219,13 +219,13 @@ Run these commands inside `/srv/printcraft` for manual operations:
 | **Manual PostgreSQL backup** | `docker compose exec -T postgres pg_dump -Fc -U printcraft printcraft > backup-$(date +%F).dump` |
 | **Wipe & reset staging database** | `docker compose down -v && docker compose up -d` (re-run `./bootstrap-admin.sh` afterwards) |
 
-*(For local development with seeded demo staff/customer logins and demo orders, run `DevPostgresMain` or `MemoryMain` via `./scripts/dev.scala fullstack` / `./scripts/dev.scala frontend-api`.)*
+*(For local development with seeded demo staff/customer logins and demo orders, run `node apps/server/dev/src/postgres-main.ts` or `pnpm dev:server` next to `pnpm dev:web`.)*
 
 ---
 
 ## 5. Moving to Production (`main` Branch) Later
 
-Before exposing a **public** production instance (without Cloudflare Access in front), complete the production-hardening items tracked in [backend-persistence-and-http-api.md](../../docs/architecture/persistence-and-http-api.md#7-known-limitations--follow-ups):
+Before exposing a **public** production instance (without Cloudflare Access in front), complete the production-hardening items tracked in [persistence-and-http-api.md](../../docs/architecture/persistence-and-http-api.md#7-known-limitations--follow-ups):
 - Bootstrap real admin credentials (see [Section 3.6](#36-bootstrapping-an-admin-account)).
 - Upgrade password hashing in `../../modules/identity` from salted SHA-256 to Argon2id/bcrypt.
 - Enforce auth/ownership checks on `GET /api/v1/blobs/<key>` and `DELETE /artwork/drafts/{id}`.

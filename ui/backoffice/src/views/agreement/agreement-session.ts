@@ -58,7 +58,10 @@ export class AgreementSession {
   switchMode(target: EditorMode, defaultCustomerId?: string): void {
     if (this.mode.peek() === target) return
     const resolved = this.resolve(defaultCustomerId)
-    if (!resolved.ok) return this.issues.set(resolved.error)
+    if (!resolved.ok) {
+      this.issues.set(resolved.error)
+      return
+    }
     batch(() => {
       if (target === 'Json') this.json.set(AgreementJson.encode(resolved.value))
       else this.draft.set(AgreementDraft.from(resolved.value))

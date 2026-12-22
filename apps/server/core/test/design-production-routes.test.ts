@@ -24,10 +24,8 @@ import { guestSession, serveShowcase, storefront, upload } from './support.ts'
 
 const admin = (path: string) => `/api/v1/admin${path}`
 /** The smallest valid PNG: one pixel. */
-const png = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVQI12P4z8AAAAMBAQAY3Y2wAAAAAElFTkSuQmCC',
-  'base64',
-)
+const onePixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVQI12P4z8AAAAMBAQAY3Y2wAAAAAElFTkSuQmCC'
+const png = Buffer.from(onePixel, 'base64')
 const answered = (reply: HttpAnswer, status = 200): HttpAnswer => {
   expect(reply.status, reply.text).toBe(status)
   return reply
@@ -96,7 +94,7 @@ it('design sync, private photos, checkout with automatic print PDF, multi-RIP do
         token: customer,
         body: {
           componentKey: 'main',
-          expectedTrimSize: { widthMm: '80', heightMm: '80' },
+          expectedTrimSize: { width: '80', height: '80' },
           payload: {
             file: { original: proof },
             resolutionDpi: 300,

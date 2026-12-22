@@ -1,4 +1,10 @@
-import { type CompanyLookupError, CustomerView, CzechBusinessIds, Ico, type RegisteredCompany } from '@mpb/customers-core'
+import {
+  type CompanyLookupError,
+  CustomerView,
+  CzechBusinessIds,
+  Ico,
+  type RegisteredCompany,
+} from '@mpb/customers-core'
 import {
   CartView,
   type DeliveryOptionChoice,
@@ -6,16 +12,7 @@ import {
   type OrderCustomerSnapshot,
   type PaymentMethod,
 } from '@mpb/ordering-core'
-import {
-  type Address,
-  type AsyncResult,
-  deepEqual,
-  EmailAddress,
-  err,
-  NonEmptyString,
-  ok,
-  Result,
-} from '@mpb/shared'
+import { type Address, type AsyncResult, deepEqual, EmailAddress, err, NonEmptyString, ok, Result } from '@mpb/shared'
 import {
   type CheckoutConfirmation,
   type CheckoutOptionsView,
@@ -26,7 +23,7 @@ import {
   type SubmitCheckoutCmd,
 } from '@mpb/storefront-api'
 import { type Ref, ref } from '@mpb/ui-kit'
-import { CompanyLookup } from '@mpb/ui-shared'
+import { CompanyLookupController } from '@mpb/ui-shared'
 import { batch } from 'solid-js'
 import type { StorefrontState } from '../storefront-state.ts'
 import type { SavedShippingAddress } from './shipping-choice.ts'
@@ -72,7 +69,7 @@ export class CheckoutSession {
   readonly companyRef = ref('')
   readonly icoRef = ref('')
   readonly dicRef = ref('')
-  readonly companyLookup: CompanyLookup.Controller
+  readonly companyLookup: CompanyLookupController
   readonly billStreetRef = ref('')
   readonly billCityRef = ref('')
   readonly billPostalRef = ref('')
@@ -100,8 +97,7 @@ export class CheckoutSession {
     this.#state = state
     this.source = source
     // A registry hit fills the company and its registered seat as the billing address (all still editable).
-    this.companyLookup = CompanyLookup.Controller.over(
-      this.icoRef,
+    this.companyLookup = new CompanyLookupController(
       query => CheckoutSession.registryLookup(state, query),
       (company: RegisteredCompany) =>
         batch(() => {
@@ -109,6 +105,7 @@ export class CheckoutSession {
           this.dicRef.set(company.vatId ?? '')
           if (company.address) this.#setBilling(company.address)
         }),
+      this.icoRef,
     )
   }
 
@@ -136,9 +133,7 @@ export class CheckoutSession {
     query: string,
   ): AsyncResult<RegisteredCompany, CompanyLookupError> {
     return Result.mapError(await state.client.lookupCompany(state.sessionToken(), query), e =>
-      e._tag === 'CompanyLookupFailure'
-        ? e.error
-        : { _tag: 'RegistryUnavailable', detail: StorefrontError.message(e) },
+      e._tag === 'CompanyLookupFailure' ? e.error : { _tag: 'RegistryUnavailable', detail: StorefrontError.message(e) },
     )
   }
 

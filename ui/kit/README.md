@@ -1,7 +1,7 @@
 # @mpb/ui-kit
 
 Domain-free SolidJS state primitives, components, theme and i18n runtime. All props are reactive: pass
-`current={state.tab()}`, not the ref. Handlers may be async (they go through `run`). Markup and `mp-*` classes equal the Scala kit's.
+`current={state.tab()}`, not the ref. Handlers may be async (they go through `run`).
 
 ## State
 

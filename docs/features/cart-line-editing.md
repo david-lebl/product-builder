@@ -7,7 +7,7 @@ artwork it is missing.
 
 A cart line keeps its product as a frozen `ProductSnapshot` (see
 [order-line-configuration.md](order-line-configuration.md)). The storefront BFF translates it back
-into the `ConfigureProductCmd` that reproduces it exactly (`StorefrontTranslators.toConfigureCmd`):
+into the `ConfigureProductCmd` that reproduces it exactly (`toConfigureCmd` in `modules/storefront/01-c-core/src/translators.ts`):
 
 - components: material, printing method, ink (kept structured as `InkSnapshot`, because a notation such as `4/0`
   can mean CMYK or four spot colours), finishes with their applied side and settings;

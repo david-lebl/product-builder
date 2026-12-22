@@ -1,7 +1,7 @@
 import type { ArtworkSubmissionView } from '@mpb/artwork-core'
 import type { ComponentSnapshot, OrderLine, OrderStatus, OrderView } from '@mpb/ordering-core'
-import { type Language, LocalizedString } from '@mpb/shared'
-import type { ConfirmDialogHandle } from '@mpb/ui-kit'
+import { type ArtworkId, type Language, LocalizedString } from '@mpb/shared'
+import type { ConfirmDialogHandle, Ref } from '@mpb/ui-kit'
 import type { BackofficeState } from '../../state/index.ts'
 import type { Tr } from '../view-helpers.tsx'
 import type { OrderDialogs } from './order-dialogs.ts'
@@ -15,6 +15,9 @@ export type OrderDetailContext = {
   tr: Tr
   dialog: ConfirmDialogHandle
   dialogs: OrderDialogs
+  /** The artwork whose "upload fix" drop zone is open, and those showing their revision history. */
+  fixTarget: Ref<ArtworkId | undefined>
+  expandedRevisions: Ref<readonly ArtworkId[]>
 }
 
 const editable: readonly OrderStatus['_tag'][] = ['Placed', 'AwaitingPayment', 'Confirmed', 'Accepted', 'OnHold']

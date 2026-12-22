@@ -3,8 +3,8 @@
 # Architecture:
 #   Browser -> Cloudflare Edge (HTTPS + Cloudflare Access login gate)
 #           -> cloudflared (outbound tunnel, zero open inbound ports)
-#           -> web (Caddy: static Scala.js SPAs + /api/* reverse proxy)
-#           -> backend (JDK 25 ZIO HTTP API)
+#           -> web (Caddy: static SPAs + /api/* reverse proxy)
+#           -> backend (Node 24 HTTP API)
 #           -> postgres (PostgreSQL 17) + blobs volume
 #   watchtower (polls GHCR every 5 min and redeploys updated containers)
 #
@@ -59,7 +59,13 @@ services:
       SMTP_SECURITY: ${SMTP_SECURITY:-starttls}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
-      JAVA_OPTS: ${JAVA_OPTS:--XX:MaxRAMPercentage=75.0 --enable-native-access=ALL-UNNAMED}
+      BLOB_STORAGE: ${BLOB_STORAGE:-file}
+      GCS_BUCKET: ${GCS_BUCKET:-}
+      GCS_PROJECT_ID: ${GCS_PROJECT_ID:-}
+      GCS_KEY_PREFIX: ${GCS_KEY_PREFIX:-}
+      GCS_CREDENTIALS_FILE: ${GCS_CREDENTIALS_FILE:-}
+      GCS_CREDENTIALS_JSON: ${GCS_CREDENTIALS_JSON:-}
+      NODE_OPTIONS: ${NODE_OPTIONS:-}
     volumes:
       - printcraft-blobs:/data/blobs
     networks:

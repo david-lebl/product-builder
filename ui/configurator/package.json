@@ -24,6 +24,8 @@
     "solid-js": "catalog:"
   },
   "devDependencies": {
+    "@mpb/seed": "workspace:*",
+    "@mpb/showcase": "workspace:*",
     "@mpb/ui-testkit": "workspace:*"
   }
 }

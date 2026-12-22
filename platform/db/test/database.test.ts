@@ -2,11 +2,11 @@ import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { type Database, migrate, migrationSet, postgresIdSequence } from '../src/index.ts'
+import { Database, DbConfig, migrate, migrationSet, postgresIdSequence } from '../src/index.ts'
 import { testDatabase } from '../src/testing.ts'
 
 describe('database', () => {
-  let t: { db: Database; close(): Promise<void> }
+  let t: Awaited<ReturnType<typeof testDatabase>>
   beforeAll(async () => {
     t = await testDatabase([])
   })
@@ -36,5 +36,20 @@ describe('database', () => {
     expect((await t.db.run(sql => sql`SELECT id FROM demo.t`)).length).toBe(1)
     await writeFile(join(dir, 'V1__a.sql'), 'SELECT 1;')
     await expect(migrate(t.db.sql, [set])).rejects.toThrow('was modified after it ran')
+  })
+
+  it('prefers the credentials in the URL', async () => {
+    const db = await Database.open({ url: t.url, user: 'nobody', password: 'wrong' }, [])
+    await db.ping()
+    await db.close()
+  })
+})
+
+describe('DbConfig.show', () => {
+  it('hides passwords, also one inside the URL', () => {
+    const inline = DbConfig.show({ url: 'postgresql://admin:topsecret@db:5432/app', password: 'topsecret' })
+    expect(inline).not.toContain('topsecret')
+    expect(inline).toContain('postgresql://admin:***@db:5432/app')
+    expect(inline).toContain('password=***')
   })
 })

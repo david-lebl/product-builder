@@ -12,18 +12,18 @@ One platform for a print shop: customers configure, price and order print produc
 - **Blob & draft authorization**: enforce ownership and role checks on blob downloads and draft-artwork deletion.
 - **Direct-to-object-storage uploads**: `DirectUploads` adapter (GCS create-only signed URLs) so large print files bypass the API server (currently streamed in 8 MiB parts through the API).
 - **Artwork storage quotas & retention sweeper**: blob ledger, per-shopper quotas, and automated retention cleanup (see [modules/artwork/README.md](modules/artwork/README.md)).
-- **Typed HTTP transport errors**: surface structured transport failures cleanly in `ui/http-client`.
+- **Typed HTTP transport errors**: surface transport failures as typed errors in `ui/http-client` (currently a thrown `ApiTransportError`).
 - **Manufacturing persistence**: persist shop-floor manufacturing state in PostgreSQL (currently in-memory).
 
 ## Future Ideas & Medium-Term Roadmap
 
 ### Platform & Architecture
-- **`Env[CallContext]` & ambient transactions**: unified `Actor` / `TenantId` context for RBAC, DB audit columns, tracing, and cross-context transactions (see [docs/architecture/saas-multitenancy.md](docs/architecture/saas-multitenancy.md)).
+- **Print-ready manufacturing PDFs**: a real engine behind the `PdfRenderer` port (this branch only has the stub renderer; see [modules/design/README.md](modules/design/README.md)).
+- **`CallContext` & ambient transactions**: unified `Actor` / `TenantId` context for RBAC, DB audit columns, tracing, and cross-context transactions (see [docs/architecture/saas-multitenancy.md](docs/architecture/saas-multitenancy.md)).
 - **SaaS multi-tenancy**: `tenants` bounded context, PostgreSQL Row-Level Security (RLS), white-labeling, and billing.
-- **Codec / bundle footprint**: further trim Scala.js bundle size (e.g., splitting or streamlining JSON codecs).
 
 ### Product & Print-Shop Features
-- **Storefront AI assistant** (next up): a chat on the catalog & builder pages that turns "I want shiny business cards" into a validated, priced configurator draft for signed-in customers. **Phase 1** is a UI-only scripted demo in `apps.web.demo`. Phase 2 adds the backend, Claude, server-side gating and spend limits (see [docs/features/storefront-ai-assistant.md](docs/features/storefront-ai-assistant.md) §11).
+- **Storefront AI assistant** (next up): a chat on the catalog & builder pages that turns "I want shiny business cards" into a validated, priced configurator draft for signed-in customers. **Phase 1** is a UI-only scripted demo in `apps/web/demo`. Phase 2 adds the backend, Claude, server-side gating and spend limits (see [docs/features/storefront-ai-assistant.md](docs/features/storefront-ai-assistant.md) §11).
 - **Manufacturing UI**: shop-floor production queue and job tracking views in the backoffice.
 - **Design Studio enhancements**: bundled OFL fonts & ECI ICC profiles in the container image, material & 3D sticker preview, veraPDF CI validation.
 - **Order-level customer ↔ backoffice conversation thread**: unified message thread per order alongside per-line production notes.
@@ -31,5 +31,4 @@ One platform for a print shop: customers configure, price and order print produc
 - **Additional notification channels**: SMS & WhatsApp adapters over the existing channel-agnostic `modules/notifications` outbox.
 
 ### CI & Developer Experience
-- **Formatting & linting**: make `scalafmt` blocking (after a dedicated reformat commit in `.git-blame-ignore-revs`), evaluate Scalafix (`OrganizeImports`, `RemoveUnused`) and `-Werror`.
-- **CI speed & automation**: staged/parallel test jobs, incremental `out/` caching, Scala Steward / Dependabot for GitHub Actions, JUnit PR annotations, and bundle-size reporting in job summaries.
+- **CI speed & automation**: parallel test jobs, Dependabot / Renovate for npm packages and GitHub Actions, JUnit PR annotations, and bundle-size reporting in job summaries.

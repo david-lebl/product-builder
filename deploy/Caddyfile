@@ -13,7 +13,7 @@
 }
 
 :{$PORT:80} {
-	# Backend accepts up to 80 MiB artwork uploads (base64-in-JSON); leave headroom for framing.
+	# Files travel in parts; the backend itself refuses any body larger than one part plus 1 MiB.
 	request_body {
 		max_size 85MB
 	}
@@ -35,11 +35,11 @@
 		reverse_proxy {$BACKEND_UPSTREAM:backend:8080}
 	}
 
-	# Static Scala.js bundles (`./scripts/dev.scala site-prod`, HTTP only):
-	#   /            -> Storefront (apps.web.storefront; "Admin" links /admin/)
-	#   /admin/      -> Staff Backoffice (apps.web.backoffice)
-	#   /calculator/ -> Embeddable Price Calculator (apps.web.calculator)
-	#   /editor/     -> Design Studio (apps.web.studio, opened by the Storefront in an iframe)
+	# Static bundles (`pnpm build:web prod`, HTTP only):
+	#   /            -> Storefront (apps/web/storefront; "Admin" links /admin/)
+	#   /admin/      -> Staff Backoffice (apps/web/backoffice)
+	#   /calculator/ -> Embeddable Price Calculator (apps/web/calculator)
+	#   /editor/     -> Design Studio (apps/web/studio, opened by the Storefront in an iframe)
 	handle {
 		root * /srv/www
 		# main.js filenames are unhashed; force ETag revalidation so staging updates appear immediately.

@@ -48,7 +48,11 @@ export const AssistantMessage = {
     text: AssistantText.Literal(text),
     quickReplies: [],
   }),
-  assistant: (text: AssistantText, chips: readonly AssistantText[] = [], proposal?: AssistantProposal): AssistantMessage => ({
+  assistant: (
+    text: AssistantText,
+    chips: readonly AssistantText[] = [],
+    proposal?: AssistantProposal,
+  ): AssistantMessage => ({
     role: 'Assistant',
     text,
     quickReplies: chips.map(label => ({ label })),

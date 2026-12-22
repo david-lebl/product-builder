@@ -62,10 +62,11 @@ export function OrderIntakeView(props: { state: BackofficeState }): JSX.Element 
   const { i18n } = state
   const tr = inlineCopy(i18n)
   const lang = i18n.language
-  const tableState = state.remember('orders.table', () =>
-    makeTableState<OrderId>({ defaultSort: { columnId: 'number', ascending: false }, pageSize: 10 }),
-  )
-  const detailTab = state.remember('orders.detail-tab', () => ref<OrderDetailTab>('Items'))
+  const tableState = makeTableState<OrderId>({
+    defaultSort: { columnId: 'number', ascending: false },
+    pageSize: 10,
+  })
+  const detailTab = ref<OrderDetailTab>('Items')
 
   const columns = (): Column<OrderView>[] => [
     {

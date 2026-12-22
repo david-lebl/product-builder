@@ -1,76 +1,42 @@
 # Local Development & Running Guide
 
-This guide covers both the one-command local runner [`scripts/dev.scala`](scripts/dev.scala) (`scala-cli`) and manual `./mill` commands for running every combination of the PrintCraft Studio frontend, backend API, PostgreSQL database, and static sites.
+How to run every combination of the PrintCraft Studio frontend, API server, PostgreSQL database and static sites.
 
 ## Prerequisites
 
-- **JDK 25** — provisioned automatically: `build.mill` pins `//| mill-jvm-version: temurin:25.0.1`, so `./mill` downloads and uses Temurin 25 regardless of the shell's `java` ([`.sdkmanrc`](.sdkmanrc) remains for IDEs/other tools)
-- **Mill 1.1.3** (via the bundled [`./mill`](mill) wrapper)
-- **Scala CLI** (`scala-cli`) — for `scripts/dev.scala` (no `python3` or `curl` needed)
-- **Node.js + `npm ci`** — required to run the Scala.js Laminar UI test suites (`jsdom` from root `package.json`)
-- **Docker** (or Podman with Compose) — required for PostgreSQL/Mailpit modes (`fullstack`, `backend-db`, `db *`, `--mailpit`) and DB test suites
-
-## Quick Start (`scripts/dev.scala`)
-
-| Command | Frontend | Backend API | PostgreSQL | Use Case |
-|---|---|---|---|---|
-| `./scripts/dev.scala frontend` | Yes (demo bundles) | No | No | Fastest UI work; GitHub Pages bundles on in-memory `SampleShowcaseRuntime` |
-| `./scripts/dev.scala frontend-api` | Yes (production bundles) | Yes (`memory`) | No | Test HTTP client/server integration without Docker |
-| `./scripts/dev.scala fullstack` | Yes (production bundles) | Yes (`postgres`) | Yes | Full production-like local stack with persistent DB |
-| `./scripts/dev.scala backend` | No | Yes (`memory`) | No | API / Swagger UI development without DB |
-| `./scripts/dev.scala backend-db` | No | Yes (`postgres`) | Yes | API / Swagger UI development with persistent DB |
-| `./scripts/dev.scala db up` | No | No | Yes | Start PostgreSQL container only (for tests or IDE) |
-| `./scripts/dev.scala db down` | No | No | Stopped | Stop PostgreSQL container (preserves volume) |
-| `./scripts/dev.scala db reset` | No | No | Fresh | Wipe PostgreSQL volume and start a clean database |
-| `./scripts/dev.scala site [dir]` | Yes (demo, `fullLinkJS`) | No | No | Assemble GitHub Pages site (default: `out/site`) |
-| `./scripts/dev.scala site-prod [dir]` | Yes (production, `fullLinkJS`) | No | No | Assemble Docker image site (default: `out/site-prod`); add `--fast` for `fastLinkJS` |
-| `./scripts/dev.scala build` | Optional | Optional | No | Build frontend bundles and compile backend without starting servers |
-| `./scripts/dev.scala test` | — | — | — | Run `./mill __.test` or a specific Mill test target |
-| `./scripts/dev.scala format [--check]` | — | — | — | Run scalafmt (`reformatAll` / `checkFormatAll`) |
-
-### Web Bundles per Mode
-
-Every web app has one Scala.js bundle per mode (no runtime switch): **demo** bundles run on the in-memory showcase (GitHub Pages), **production** bundles talk to the API over HTTP (Docker image, defaulting to the page origin or `window.__API_BASE_URL__`).
-
-| App | Demo module (`frontend`, `site`) | Production module (`frontend-api`, `fullstack`, `site-prod`) | Path |
-|---|---|---|---|
-| Storefront | `apps.web.demo` (+ backoffice at `#/admin`) | `apps.web.storefront` | `/` |
-| Staff backoffice | — (`/admin/` redirects to `/#/admin`) | `apps.web.backoffice` | `/admin/` |
-| Price calculator | `apps.web.demo-calculator` | `apps.web.calculator` | `/calculator/` |
-| Design Studio | `apps.web.studio` | `apps.web.studio` | `/editor/` |
-
-### Common Examples
+- **Node.js 24** — runs the TypeScript sources directly, there is no compile step for development
+- **pnpm** — the version pinned as `packageManager` in `package.json` (`corepack enable` picks it up)
+- **Docker** (or Podman with Compose) — for PostgreSQL, Mailpit and the database test suites
 
 ```bash
-# Static in-memory demo on http://localhost:3000/ (+ /#/admin, /calculator/, /editor/)
-./scripts/dev.scala frontend
-./scripts/dev.scala frontend --app storefront --watch   # incremental auto-relink
-
-# Production bundles on :3000 talking to in-memory API on :8080
-./scripts/dev.scala frontend-api --watch
-
-# Full stack with PostgreSQL (Docker) + Mailpit SMTP catcher (http://localhost:8025)
-./scripts/dev.scala fullstack --mailpit
-
-# Backend API only (Swagger UI at http://localhost:8080/docs, /healthz, /readyz)
-./scripts/dev.scala backend
-./scripts/dev.scala backend-db
+pnpm install
 ```
 
-### Runner Options
+## Quick Start
 
-| Flag | Environment Variable | Default | Description |
+| Command(s) | Frontend | API | PostgreSQL | Use case |
+|---|---|---|---|---|
+| `pnpm dev:web --mode demo` | demo apps | — | — | Fastest UI work; the in-memory showcase runs in the browser |
+| `pnpm dev:server` + `pnpm dev:web` | production apps | in-memory | — | Client/server integration without Docker |
+| `docker compose up -d postgres`, `node --watch apps/server/dev/src/postgres-main.ts` + `pnpm dev:web` | production apps | PostgreSQL | yes | Full local stack with a persistent database |
+| `pnpm dev:server` | — | in-memory | — | API / Swagger UI only |
+
+The web server listens on `http://localhost:3000` (`FRONTEND_PORT`) and reloads on change. It proxies `/api`,
+`/healthz`, `/readyz`, `/docs` and `/openapi.json` to `http://localhost:8080` (`API_PORT`), so the apps see one origin.
+The API serves Swagger UI at `http://localhost:8080/docs`. When you move the API, set `PORT` for the server and
+`API_PORT` for the web server.
+
+### Web apps per mode
+
+Every web app has one bundle per mode (no runtime switch): **demo** bundles run on the in-memory showcase (GitHub
+Pages), **production** bundles talk to the API over HTTP (page origin by default, or `window.__API_BASE_URL__`).
+
+| App | Demo (`--mode demo`, `build:web demo`) | Production (`dev:web`, `build:web prod`) | Path |
 |---|---|---|---|
-| `--app=<target>` | `APP` | `all` | Frontend target(s): `all`, `storefront`, `admin`, `calculator`, `editor` |
-| `--port=<port>` | `FRONTEND_PORT` | `3000` | Port for the static frontend HTTP server |
-| `--api-port=<port>` | `API_PORT` | `8080` | Port for the backend API server |
-| `--prod`, `--full` | `LINK_MODE=full` | `fast` | Use Scala.js `fullLinkJS` instead of `fastLinkJS` |
-| `--fast` | — | `false` | `site` / `site-prod` only: link with `fastLinkJS` instead of `fullLinkJS` |
-| `--build-only` | — | `false` | Build/link targets without starting servers |
-| `--watch` | — | `false` | Watch Scala UI sources via `./mill -w` and re-link automatically |
-| `--no-seed` | — | `false` | Skip automatic sample-data seeding on backend boot |
-| `--mailpit` | — | `false` | Start Mailpit via Docker Compose and route backend SMTP to `localhost:1025` |
-| `--db-url=<url>` | `DATABASE_URL` | `postgresql://localhost:5432/printcraft` | PostgreSQL connection URL |
+| Storefront | `apps/web/demo` (+ backoffice at `#/admin`) | `apps/web/storefront` | `/` |
+| Staff backoffice | — (`/admin/` redirects to `/#/admin`) | `apps/web/backoffice` | `/admin/` |
+| Price calculator | `apps/web/demo-calculator` | `apps/web/calculator` | `/calculator/` |
+| Design Studio | `apps/web/studio` | `apps/web/studio` | `/editor/` |
 
 ## Demo Logins
 
@@ -83,36 +49,46 @@ Every web app has one Scala.js bundle per mode (no runtime switch): **demo** bun
 
 To call admin endpoints in Swagger UI (`http://localhost:8080/docs`), call `POST /api/v1/admin/auth/login` with `{"email":"admin@printshop.cz","password":"staff1234"}`, then click **Authorize** and paste `session.token`.
 
-## Manual `./mill` Commands
+## Builds
 
-### API Server Entrypoints
+| Command | Result |
+|---|---|
+| `pnpm build:web demo` | GitHub Pages site → `out/site` |
+| `pnpm build:web prod` | Docker image site → `out/site-prod` |
+| `pnpm build:web` | both sites |
+| `pnpm build:server` | production server in one file → `out/server/main.js` (dependencies and SQL migrations included) |
+| `./scripts/build-docker.sh` | local `backend` + `web` Docker images (see [staging guide](deploy/staging/staging-deployment.md)) |
+
+Run the production server (requires `DATABASE_URL`; always PostgreSQL and ARES; bootstraps only catalog & pricing):
 
 ```bash
-# In-memory sample runtime (no DB, data lost on restart)
-./mill apps.server.dev.run
-
-# Local PostgreSQL + demo seeds (Docker must be running)
-docker compose up -d postgres
-./mill apps.server.dev.runMain mpbuilder.app.dev.DevPostgresMain
-
-# Production binary (requires DATABASE_URL; always Postgres + ARES; catalog/pricing bootstrap only)
-DATABASE_URL=postgresql://localhost:5432/printcraft ./mill apps.server.prod.run
+pnpm build:server
+DATABASE_URL=postgresql://localhost:5432/printcraft node --enable-source-maps out/server/main.js
 ```
 
-On first boot, the migration runner creates one schema per bounded context and seeds data once (`SEED_DEMO_DATA=false` skips demo users/orders in dev). Uploaded blobs live in `./data/blobs`. Wipe local DB with `docker compose down -v`.
+## Database
 
-### Local E-mail Inbox (File Drop or Mailpit)
+On first boot every bounded context migrates its own schema and data is seeded once (`SEED_DEMO_DATA=false` limits the
+dev server to catalog & pricing). Uploaded files live in `./data/blobs`.
 
-- **File drop (no Docker):** `MAIL=file ./mill apps.server.dev.run` writes `.html` / `.eml` files to `./data/mail`.
-- **Mailpit (local SMTP catcher + web UI at `http://localhost:8025`):**
+```bash
+docker compose up -d postgres   # start
+docker compose stop postgres    # stop, data kept
+docker compose down -v          # wipe
+```
+
+## E-mail inbox
+
+- **File drop (no Docker):** `MAIL=file pnpm dev:server` writes `.html` / `.eml` files to `./data/mail`.
+- **Mailpit** (SMTP catcher with a web UI at `http://localhost:8025`):
   ```bash
   docker compose up -d mailpit
-  MAIL=smtp SMTP_HOST=localhost SMTP_PORT=1025 SMTP_SECURITY=plain ./mill apps.server.dev.run
+  MAIL=smtp SMTP_HOST=localhost SMTP_PORT=1025 SMTP_SECURITY=plain pnpm dev:server
   ```
 
-### Calculator Widget Embedding
+## Calculator widget embedding
 
-Pass `apiBaseUrl` as a mount option or set `window.__API_BASE_URL__` (defaults to page origin):
+Pass `apiBaseUrl` as a mount option or set `window.__API_BASE_URL__` (defaults to the page origin):
 
 ```js
 MPCalculator.mount("#calculator-root", { lang: "cs", apiBaseUrl: "http://localhost:8080" })
@@ -120,7 +96,7 @@ MPCalculator.mount("#calculator-root", { lang: "cs", apiBaseUrl: "http://localho
 
 ## Server Environment Variables
 
-Configuration comes from **environment variables only** (`mpbuilder.app.ConfigReaders`). Every invalid variable is reported together at startup.
+Configuration comes from **environment variables only** (`ConfigReaders` in `apps/server/prod/src/config-readers.ts`). Every invalid variable is reported together at startup.
 
 | Setting | Environment variable | Default | Entrypoints |
 |---|---|---|---|
@@ -136,24 +112,31 @@ Configuration comes from **environment variables only** (`mpbuilder.app.ConfigRe
 | Sender & reply-to | `MAIL_FROM`, `MAIL_FROM_NAME`, `MAIL_REPLY_TO` | `orders@printcraft.demo` | all |
 | Recipient allow-list (staging) | `MAIL_ALLOW_SUFFIXES` (comma-separated) | none (deliver to all) | all |
 | Storefront URL (order links in e-mails) | `STOREFRONT_URL` | prod: none; dev: `http://localhost:3000/` | all |
-| SMTP server (`MAIL=smtp`) | `SMTP_HOST` (required), `SMTP_PORT`, `SMTP_SECURITY` (`starttls`/`tls`/`plain`), `SMTP_USER`, `SMTP_PASSWORD` | port by security: `587` / `465` / `25` | all |
+| SMTP server (`MAIL=smtp`) | `SMTP_HOST` (required), `SMTP_PORT`, `SMTP_SECURITY` (`starttls`/`tls` = `smtps`/`plain`), `SMTP_USER`, `SMTP_PASSWORD` | port by security: `587` / `465` / `25` | all |
+| Manufacturing PDF engine | `PDF_RENDERER` (`auto`/`stub`) | `auto`; both mean the stub renderer, any other value fails at startup | all |
 
-## Running Tests
+`prod` = `apps/server/prod`, `dev-postgres` = `apps/server/dev/src/postgres-main.ts`, `dev` = both dev entrypoints.
+
+## Checks and tests
 
 ```bash
-./mill verifyDeps                        # module-graph layering rules (no compilation)
-./mill __.test                           # everything (DB suites need Docker/Podman)
-./mill apps.runtime.showcase.jvm.test    # full-graph facade specs
-./mill ui.e2e.test                       # storefront → backoffice E2E + EN/CS i18n parity
-./mill 'modules.ordering.02-o-db.test'   # in-memory vs PostgreSQL contract test
-./mill apps.server.dev.test              # live HTTP E2E (memory & PostgreSQL)
-./mill apps.server.prod.test             # config parsing + prod runtime on PostgreSQL
+pnpm verify-deps                          # layering rules + undeclared imports (no compilation)
+pnpm typecheck                            # browser/isomorphic code, then Node code and tests
+pnpm lint                                 # Biome; `pnpm format` fixes
+pnpm test                                 # everything (database suites need Docker/Podman)
+pnpm vitest run --project ui              # jsdom UI suites; --project node for the rest
+pnpm vitest run apps/runtime/showcase     # one folder: whole-platform facade specs in memory
+pnpm vitest run modules/ordering/02-o-db  # in-memory vs PostgreSQL contract
+pnpm vitest run apps/server               # live HTTP end-to-end, configuration, PostgreSQL runtime
+pnpm vitest modules/pricing               # watch mode
 ```
 
-Database test suites (`02-o-db`, `platform.db`, `apps.server.*`) start a throwaway PostgreSQL 17 container per test JVM via Testcontainers (with colima the build passes the active Docker context's socket to the test JVM). To use an existing PostgreSQL instance instead (e.g. CI), set `TEST_DATABASE_URL=postgresql://postgres:secret@127.0.0.1:5432/postgres` (role needs `CREATEDB`).
+Database suites (`modules/*/02-o-db`, `platform/db`, `apps/server/*`) share a throwaway PostgreSQL 17 container through
+Testcontainers. To use an existing server instead, set
+`TEST_DATABASE_URL=postgresql://postgres:secret@127.0.0.1:5432/postgres` (the role needs `CREATEDB`).
 
-## See Also
+## See also
 
-- [docs/architecture/persistence-and-http-api.md](docs/architecture/persistence-and-http-api.md) — Persistence, migrations, and HTTP API design
-- [deploy/staging/staging-deployment.md](deploy/staging/staging-deployment.md) — Staging deployment (Docker Compose + Cloudflare Tunnel)
-- [docs/guides/troubleshooting.md](docs/guides/troubleshooting.md) — Known issues and solutions
+- [docs/architecture/persistence-and-http-api.md](docs/architecture/persistence-and-http-api.md) — persistence, migrations and HTTP API design
+- [deploy/staging/staging-deployment.md](deploy/staging/staging-deployment.md) — staging deployment (Docker Compose + Cloudflare Tunnel)
+- [docs/guides/troubleshooting.md](docs/guides/troubleshooting.md) — known issues and solutions

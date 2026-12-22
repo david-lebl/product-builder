@@ -78,9 +78,7 @@ export function previewOf(
       const dx = point.x - origin.x
       const dy = point.y - origin.y
       const bounds = starts.map(s => Placement.bounds(s.frame)).reduce(Rect.union)
-      const snap = alt
-        ? { dx, dy, guides: [] }
-        : DesignGeometry.snapMove(bounds, dx, dy, kind.snapLines, SnapTolerance)
+      const snap = alt ? { dx, dy, guides: [] } : DesignGeometry.snapMove(bounds, dx, dy, kind.snapLines, SnapTolerance)
       const horizontal = Math.abs(snap.dx) >= Math.abs(snap.dy)
       const x = shift && !horizontal ? 0 : DesignGeometry.round2(snap.dx)
       const y = shift && horizontal ? 0 : DesignGeometry.round2(snap.dy)

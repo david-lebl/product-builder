@@ -746,15 +746,9 @@ importers:
 
   apps/web/backoffice:
     dependencies:
-      '@mpb/shared':
-        specifier: workspace:*
-        version: link:../../../modules/shared
       '@mpb/ui-backoffice':
         specifier: workspace:*
         version: link:../../../ui/backoffice
-      '@mpb/ui-files':
-        specifier: workspace:*
-        version: link:../../../ui/files
       '@mpb/ui-http-client':
         specifier: workspace:*
         version: link:../../../ui/http-client
@@ -764,57 +758,42 @@ importers:
       '@mpb/ui-shared':
         specifier: workspace:*
         version: link:../../../ui/shared
-      solid-js:
-        specifier: 'catalog:'
-        version: 1.9.21
 
   apps/web/calculator:
     dependencies:
-      '@mpb/shared':
-        specifier: workspace:*
-        version: link:../../../modules/shared
       '@mpb/ui-calculator':
         specifier: workspace:*
         version: link:../../../ui/calculator
-      '@mpb/ui-files':
-        specifier: workspace:*
-        version: link:../../../ui/files
       '@mpb/ui-http-client':
         specifier: workspace:*
         version: link:../../../ui/http-client
-      '@mpb/ui-kit':
-        specifier: workspace:*
-        version: link:../../../ui/kit
-      '@mpb/ui-shared':
-        specifier: workspace:*
-        version: link:../../../ui/shared
-      solid-js:
-        specifier: 'catalog:'
-        version: 1.9.21
 
   apps/web/demo:
     dependencies:
-      '@mpb/backoffice-api':
-        specifier: workspace:*
-        version: link:../../../modules/backoffice/01-c-api
       '@mpb/customers-ares':
         specifier: workspace:*
         version: link:../../../modules/customers/02-o-ares
-      '@mpb/shared':
+      '@mpb/customers-core':
         specifier: workspace:*
-        version: link:../../../modules/shared
+        version: link:../../../modules/customers/01-c-core
+      '@mpb/demo-data':
+        specifier: workspace:*
+        version: link:../../runtime/demo-data
+      '@mpb/design-core':
+        specifier: workspace:*
+        version: link:../../../modules/design/01-c-core
+      '@mpb/notifications-templates':
+        specifier: workspace:*
+        version: link:../../../modules/notifications/02-o-templates
       '@mpb/showcase':
         specifier: workspace:*
         version: link:../../runtime/showcase
-      '@mpb/storefront-api':
-        specifier: workspace:*
-        version: link:../../../modules/storefront/01-c-api
       '@mpb/ui-backoffice':
         specifier: workspace:*
         version: link:../../../ui/backoffice
-      '@mpb/ui-calculator':
+      '@mpb/ui-configurator':
         specifier: workspace:*
-        version: link:../../../ui/calculator
+        version: link:../../../ui/configurator
       '@mpb/ui-files':
         specifier: workspace:*
         version: link:../../../ui/files
@@ -833,36 +812,15 @@ importers:
 
   apps/web/demo-calculator:
     dependencies:
-      '@mpb/shared':
-        specifier: workspace:*
-        version: link:../../../modules/shared
       '@mpb/showcase':
         specifier: workspace:*
         version: link:../../runtime/showcase
       '@mpb/ui-calculator':
         specifier: workspace:*
         version: link:../../../ui/calculator
-      '@mpb/ui-files':
-        specifier: workspace:*
-        version: link:../../../ui/files
-      '@mpb/ui-kit':
-        specifier: workspace:*
-        version: link:../../../ui/kit
-      '@mpb/ui-shared':
-        specifier: workspace:*
-        version: link:../../../ui/shared
-      solid-js:
-        specifier: 'catalog:'
-        version: 1.9.21
 
   apps/web/storefront:
     dependencies:
-      '@mpb/shared':
-        specifier: workspace:*
-        version: link:../../../modules/shared
-      '@mpb/ui-files':
-        specifier: workspace:*
-        version: link:../../../ui/files
       '@mpb/ui-http-client':
         specifier: workspace:*
         version: link:../../../ui/http-client
@@ -875,9 +833,6 @@ importers:
       '@mpb/ui-storefront':
         specifier: workspace:*
         version: link:../../../ui/storefront
-      solid-js:
-        specifier: 'catalog:'
-        version: 1.9.21
 
   apps/web/studio:
     dependencies:
@@ -1923,6 +1878,12 @@ importers:
         specifier: 'catalog:'
         version: 1.9.21
     devDependencies:
+      '@mpb/seed':
+        specifier: workspace:*
+        version: link:../../apps/runtime/seed
+      '@mpb/showcase':
+        specifier: workspace:*
+        version: link:../../apps/runtime/showcase
       '@mpb/ui-testkit':
         specifier: workspace:*
         version: link:../testkit
@@ -2143,9 +2104,6 @@ importers:
       '@mpb/artwork-core':
         specifier: workspace:*
         version: link:../../modules/artwork/01-c-core
-      '@mpb/backoffice-api':
-        specifier: workspace:*
-        version: link:../../modules/backoffice/01-c-api
       '@mpb/catalog-core':
         specifier: workspace:*
         version: link:../../modules/catalog/01-c-core
@@ -2158,15 +2116,9 @@ importers:
       '@mpb/identity-core':
         specifier: workspace:*
         version: link:../../modules/identity/01-c-core
-      '@mpb/manufacturing-core':
-        specifier: workspace:*
-        version: link:../../modules/manufacturing/01-c-core
       '@mpb/ordering-core':
         specifier: workspace:*
         version: link:../../modules/ordering/01-c-core
-      '@mpb/pricing-core':
-        specifier: workspace:*
-        version: link:../../modules/pricing/01-c-core
       '@mpb/shared':
         specifier: workspace:*
         version: link:../../modules/shared

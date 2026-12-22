@@ -1,9 +1,9 @@
 import {
   CalendarSpec,
   type ClipartKind,
+  ElementContent as Content,
   DesignColor,
   DesignFormat,
-  ElementContent as Content,
   type ElementContent,
   Fill,
   type ShapeKind,

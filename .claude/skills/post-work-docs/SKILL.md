@@ -30,6 +30,7 @@ Place documentation in the right home:
 - **Business / feature behavior** (*what* the system does for print-shop users): create or update a spec in `docs/features/` and add it to `docs/features/README.md`.
 - **Cross-cutting system architecture** (*how* layers, persistence, HTTP, or UI systems fit together): create or update a doc in `docs/architecture/` and add it to `docs/architecture/README.md`.
 - **Component / module technical details** (capabilities, boundaries, ports, adapters of a specific context or UI library): put it in that component's own `README.md` (e.g. `modules/<ctx>/README.md`, `ui/<lib>/README.md`).
+- **Commands, stack & coding conventions**: `AGENTS.md`.
 - **Developer how-tos**: `docs/guides/` (and list in `docs/guides/README.md`) or `HOW_TO_RUN.md`.
-- **Stack alternatives & library findings**: `alternatives/` and `alternatives/findings/`.
+- **Stack comparison & library findings**: maintained on the `develop` branch (`alternatives/`), not here.
 - **Completed plans / superseded analyses**: move to `docs/archive/` (and list in `docs/archive/README.md`) or delete if completely obsolete.

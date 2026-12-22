@@ -51,6 +51,9 @@ export function registerApi<Token, E extends { readonly _tag: string }, Eps exte
         },
       }),
       handler: async (req, reply) => {
+        // Read what is left of a refused upload once it is answered: a client still sending reads the answer instead of
+        // stalling, and the connection can carry the next request.
+        if (ep.body === 'octets') reply.raw.once('finish', () => req.raw.resume())
         let input: Record<string, unknown>
         try {
           input = readInput(api, ep, req)
@@ -61,11 +64,7 @@ export function registerApi<Token, E extends { readonly _tag: string }, Eps exte
         if (ep.auth === 'session' && input.token === undefined)
           return sendError(reply, options.unauthenticated, options.message)
         const result = await handler(input)
-        if (!result.ok) {
-          // Read what is left of a refused upload, so a client still sending reads the answer instead of stalling.
-          if (ep.body === 'octets') req.raw.resume()
-          return sendError(reply, result.error as E, options.message)
-        }
+        if (!result.ok) return sendError(reply, result.error as E, options.message)
         if (!ep.response) return reply.code(204).send()
         if (ep.response === 'download') return sendDownload(reply, result.value as Download)
         return reply
@@ -107,8 +106,11 @@ function readStrings(
 ): Record<string, unknown> {
   const out: Record<string, unknown> = {}
   for (const [name, schema] of Object.entries(inputs)) {
-    const r = schema.safeParse(raw[kind === 'MalformedHeader' ? name.toLowerCase() : name])
-    if (!r.success) throw new Malformed(kind, `'${name}': ${issues(r.error)}`)
+    const value = raw[kind === 'MalformedHeader' ? name.toLowerCase() : name]
+    const r = schema.safeParse(value)
+    // Header values may be secrets, path segments never are.
+    const given = kind === 'MalformedPath' ? ` '${value}'` : ''
+    if (!r.success) throw new Malformed(kind, `'${name}'${given}: ${issues(r.error)}`)
     out[name] = r.data
   }
   return out
@@ -124,10 +126,15 @@ function readInput(api: ApiContract<unknown, unknown>, ep: Endpoint, req: Fastif
     const token = raw === undefined ? undefined : api.token.of(raw)
     if (token?.ok) input.token = token.value
   }
-  if (ep.body === 'octets') input.body = (req.body ?? Readable.from([])) as ByteStream
+  if (ep.body === 'octets') input.body = lent((req.body as Readable | undefined) ?? Readable.from([]))
   else if (ep.body) input.body = readJson(ep.body, req.body)
   return input
 }
+
+/** The bytes of `stream`, which stays usable when a reader stops early (a request is otherwise destroyed by that). */
+const lent = (stream: Readable): ByteStream => ({
+  [Symbol.asyncIterator]: () => stream.iterator({ destroyOnReturn: false }),
+})
 
 function readJson(schema: z.ZodType, body: unknown): unknown {
   if (typeof body !== 'string') throw new Malformed('MalformedBody', 'expected an application/json body')

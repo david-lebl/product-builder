@@ -25,7 +25,7 @@ For the complete business event catalog (which order/artwork transitions send me
 - **Outbox**: `enqueue(cmd)` renders and inserts the message as `Pending` under a deterministic `NotificationId` (`order/<orderId>/<eventKey>/email`), so handling an event twice is harmless. `dispatchDue()` sends what is due and records `Sent`, schedules a retry (`RetryPolicy.default`: 6 attempts, after 1m, 5m, 15m, 1h, 4h) or marks `Failed` on a permanent `DeliveryError` or exhausted attempts. A sender that throws counts as a transient failure.
 - **Background delivery**: `NotificationDispatcher.loop(service, intervalMs, signal)` runs rounds until the signal aborts and resolves once the running round is done.
 - The table doubles as the per-order delivery log (`listForOrder`, `listRecent`).
-- `LoginOtp` is delivered directly (`NotificationOtpDelivery` in `apps/runtime/wiring`) and never stored in the outbox.
+- `LoginOtp` is delivered directly (`createNotificationOtpDelivery` in `apps/runtime/wiring`) and never stored in the outbox.
 
 ---
 
@@ -40,13 +40,13 @@ For the complete business event catalog (which order/artwork transitions send me
 
 ## Local Dev Mail Setup
 
-Mail transport lives in `platform/mail` and is selected via `MAIL` (read by `apps/server/prod`):
+Mail transport lives in `platform/mail` and is selected via `MAIL` (see `ConfigReaders` in `apps/server/prod`):
 
 | `MAIL` value | Adapter / Client | Behavior |
 |---|---|---|
 | `log` (default) | `NotificationSender.logging` | Logs every rendered notification as a warning. |
-| `file` | E-mail sender → `FileDropMailClient` | Writes each e-mail as `.eml` + `.html` files into a local directory (default `tmp/mail/`) to inspect in a browser or mail client. |
-| `smtp` | E-mail sender → `SmtpClient` | Sends over SMTP (STARTTLS/TLS, optional auth). |
+| `file` (dev servers only) | E-mail sender → `createFileDropMailClient` | Writes each e-mail as `.eml` + `.html` files into a local directory (`MAIL_DIR`, default `./data/mail`) to inspect in a browser or mail client. |
+| `smtp` | E-mail sender → `createSmtpClient` | Sends over SMTP (STARTTLS/TLS, optional auth). |
 
 To test real SMTP delivery locally with **Mailpit**:
 

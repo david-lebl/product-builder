@@ -18,7 +18,7 @@ The snapshot is frozen when the product is added to the cart (or re-priced for a
 unchanged onto the order line at checkout. Later catalog changes never change a placed order.
 
 `ordering` defines these types itself (no dependency on `catalog`); the storefront ACL
-(`StorefrontTranslators.toProductSnapshot`) translates the catalog's `ConfiguredProduct`.
+(`toProductSnapshot` in `modules/storefront/01-c-core/src/translators.ts`) translates the catalog's `ConfiguredProduct`.
 
 ## Uses
 
@@ -67,12 +67,12 @@ live on a dedicated `productionNote` field:
   acceptance). Turning it into a thread would mix workflow state with chat. When the conversation arrives, a
   status change can additionally post a system message into it.
 - **Low cost and forward-compatible.** One optional field with a default requires no migration (JSONB documents
-  decode the missing field as `None`) and remains valid once order conversations are introduced.
+  simply lack the field) and remains valid once order conversations are introduced.
 
 ### Implemented model
 
-- `CartLine.productionNote` / `OrderLine.productionNote: Option[String]` — customer-owned, normalised by
-  `ProductionNote.normalize` (trimmed, blank → `None`, max 1000 chars). Separate from the staff-owned `specNote`.
+- `CartLine.productionNote` / `OrderLine.productionNote` (optional string) — customer-owned, normalised by
+  `ProductionNote.normalize` (trimmed, blank → absent, max 1000 chars). Separate from the staff-owned `specNote`.
 - Entered in the configurator's artwork step, changed in the cart by editing the whole line (see
   [cart-line-editing.md](cart-line-editing.md); the cart drawer only displays them), and editable in *My orders*
   while `OrderStatus.allowsCustomerArtworkUpload` (before acceptance) — the same window as free artwork uploads.

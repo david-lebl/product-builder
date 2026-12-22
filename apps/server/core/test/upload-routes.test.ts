@@ -18,7 +18,7 @@ const noUpload = UploadId.unsafe(`upl_${'0'.repeat(32)}`)
 const blob = (key: string) => BlobPaths.download(key as BlobKey)
 const draft = (original: string) => ({
   componentKey: 'main',
-  expectedTrimSize: { widthMm: '148', heightMm: '210' },
+  expectedTrimSize: { width: '148', height: '210' },
   expectedPageCount: 2,
   payload: { file: { original }, resolutionDpi: 300, bleedMm: 3, colorSpace: 'CMYK', fontsEmbedded: true },
 })
@@ -102,7 +102,7 @@ describe('staged upload routes', () => {
       expect((await server.call(blob(key))).status, key).toBe(404)
   })
 
-  it('typed refusals: over-limit 413, unknown upload 404, wrong format 415 with the first part, out of order 409', async () => {
+  it('typed refusals, all on one connection: over-limit 413, unknown upload 404, wrong format 415 with the first part, out of order 409', async () => {
     const server = await serveShowcase({ artworkPolicy })
     const token = await guestSession(server)
     const put = (path: string, body: Uint8Array) => server.call(path, { method: 'PUT', token, body })

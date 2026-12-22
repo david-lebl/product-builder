@@ -80,5 +80,5 @@ The renderer itself is a **stub**: `StubPdfRenderer` writes small valid PDFs wit
 ## Testing
 
 ```bash
-pnpm exec vitest run --project node modules/design   # contract tests need Docker or TEST_DATABASE_URL
+pnpm vitest run --project node modules/design   # contract tests need Docker or TEST_DATABASE_URL
 ```

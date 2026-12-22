@@ -1,5 +1,12 @@
-import { CatalogError, type CategoryPreset, InkConfiguration, type ProductCatalog, type ProductCategory, RuleId } from '@mpb/catalog-core'
-import { absurd, type AsyncResult, err, LocalizedString, Quantity } from '@mpb/shared'
+import {
+  CatalogError,
+  type CategoryPreset,
+  InkConfiguration,
+  type ProductCatalog,
+  type ProductCategory,
+  RuleId,
+} from '@mpb/catalog-core'
+import { type AsyncResult, absurd, err, LocalizedString, Quantity } from '@mpb/shared'
 import { type ProductBuilderQuoteResult, StorefrontError, type StorefrontFacade } from '@mpb/storefront-api'
 import { ConfiguratorController } from '@mpb/ui-configurator'
 import { sleep } from '@mpb/ui-kit'
@@ -211,8 +218,7 @@ export class ScriptedAssistant implements AssistantPort {
     })
     const quoted = await this.#quote(req, draft)
     if (quoted.ok) {
-      const key =
-        choice !== 'NoFinish' && !finish ? 'assistant-proposal-finish-unavailable' : 'assistant-proposal'
+      const key = choice !== 'NoFinish' && !finish ? 'assistant-proposal-finish-unavailable' : 'assistant-proposal'
       return proposalMessage(catalog, cat, AssistantText.Localized(key, { product: cat.name }), draft, quoted.value)
     }
     const plain = buildFromPreset(catalog, cat, preset, { quantity, sides: presetSides(preset) })
@@ -238,7 +244,10 @@ export class ScriptedAssistant implements AssistantPort {
     const cat = catalog.categories[base.cmd.categoryId]
     if (!cat?.enabled) return fallback(catalog, 'assistant-fallback')
 
-    const [main, ...others] = base.cmd.components as [(typeof base.cmd.components)[number], ...typeof base.cmd.components]
+    const [main, ...others] = base.cmd.components as [
+      (typeof base.cmd.components)[number],
+      ...typeof base.cmd.components,
+    ]
     const twoSided = main.inkConfiguration !== undefined && InkConfiguration.isDoubleSided(main.inkConfiguration)
     let finishes = main.finishes
     const choice = change.finish ?? finishOfStyle(change.style)
@@ -278,12 +287,16 @@ export class ScriptedAssistant implements AssistantPort {
   }
 
   /** A crash of the engine reads like a rejected configuration: the chat answers with its reason. */
-  async #quote(
-    req: AssistantRequest,
-    draft: AssistantDraft,
-  ): AsyncResult<ProductBuilderQuoteResult, StorefrontError> {
+  async #quote(req: AssistantRequest, draft: AssistantDraft): AsyncResult<ProductBuilderQuoteResult, StorefrontError> {
     try {
-      return await this.#facade.configureAndQuote(draft.cmd, req.currency, draft.speed, req.session, undefined, req.lang)
+      return await this.#facade.configureAndQuote(
+        draft.cmd,
+        req.currency,
+        draft.speed,
+        req.session,
+        undefined,
+        req.lang,
+      )
     } catch (e) {
       const reason = LocalizedString.make((e instanceof Error && e.message) || 'Error')
       return err({

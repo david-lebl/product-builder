@@ -10,7 +10,7 @@ export const catalogMigrations = migrationSet('catalog', join(import.meta.dirnam
 export function createPostgresCatalogRepository(db: Database): CatalogRepository {
   const load = async <A>(name: string, schema: z.ZodType<A>): Promise<A> => {
     const [row] = await db.run(sql => sql<{ doc: unknown }[]>`SELECT doc FROM catalog.documents WHERE name = ${name}`)
-    if (!row) throw new Error(`catalog.documents['${name}'] is missing — run the DB seeder (--seed) first`)
+    if (!row) throw new Error(`catalog.documents['${name}'] is missing — the server seeds it at startup`)
     return schema.parse(row.doc)
   }
   const store = (name: string, version: string, value: ProductCatalog | CompatibilityRuleset): Promise<void> =>

@@ -31,9 +31,10 @@ Links: with `STOREFRONT_URL` set, every mail links to where the customer follows
 account orders, the order's own private page (`#/order/<key>`) for guest orders (`OrderRef.page`); a guest's
 *new artwork needed* mail links straight to that page to upload. See [guest-order-link.md](guest-order-link.md).
 
-Not covered yet, natural next steps on the same component: the passwordless sign-in code (`OtpDeliveryPort`
-currently logs it), B2B account approval (`CustomerApproved`), a *new order* alert to the shop's inbox, and
-per-customer opt-out of non-transactional messages.
+The passwordless sign-in code (`LoginOtp`) uses the same renderer and sender, but is sent directly and never stored in the outbox.
+
+Not covered yet: B2B account approval (`CustomerApproved`), a *new order* alert to the shop's inbox, and per-customer opt-out of
+non-transactional messages.
 
 ## Decision 1 — a `notifications` bounded context
 
@@ -45,11 +46,14 @@ So notifications become their own context with the usual layout:
 
 | Module | Role |
 |---|---|
-| `modules/notifications/01-c-core` (JVM + JS) | notification model, typed message content, EN/CS templates (subject, text, HTML), the outbox service, ports `EmailSender` and `NotificationRepository` |
-| `modules/notifications/02-i-events` (JVM + JS) | **inbound** adapter: subscribes to ordering & artwork events and turns them into notifications (the ACL — the only place that knows both sides) |
-| `modules/notifications/02-o-db` (JVM) | PostgreSQL outbox (`notifications.notifications`) |
-| `modules/notifications/02-o-smtp` (JVM) | real delivery over SMTP (Jakarta Mail / Angus) |
-| `modules/notifications/02-o-memory` (JVM + JS) | in-memory outbox (`NotificationsMemory`); the handler is registered once, by `AppAssembly` (`apps/runtime/wiring`): inline dispatch in memory runtimes, background in Postgres |
+| `modules/notifications/01-c-core` | notification model, typed message content, the outbox service, dispatcher and retry policy, ports `NotificationRenderer`, `NotificationSender` and `NotificationRepository` |
+| `modules/notifications/02-o-templates` | EN/CS e-mail templates (subject, text, HTML) |
+| `modules/notifications/02-i-events` | **inbound** adapter: subscribes to ordering & artwork events and turns them into notifications (the ACL — the only place that knows both sides) |
+| `modules/notifications/02-o-db` | PostgreSQL outbox (`notifications.notifications`) |
+| `modules/notifications/02-o-email` | sends a rendered message through the `MailClient` of `platform/mail` (SMTP or files) |
+| `modules/notifications/02-o-memory` | in-memory outbox |
+
+The handler is registered once, by `assembleApp` (`apps/runtime/wiring`): inline dispatch in memory runtimes, background with PostgreSQL.
 
 The core depends only on `shared` — like every other core it does not know orders or artwork exist.
 
@@ -68,25 +72,20 @@ We use **events**:
   entry point has to remember to notify; with events the context that *changes* the state announces it once.
 - **Business operations never fail or slow down because of e-mail.** The handler only *enqueues* (see 3); an
   SMTP outage cannot roll back an accepted order.
-- **The bus was built for this** (`shared.EventBus`: "inbound event adapters (`02-i-events`) subscribe to events
-  from other contexts without introducing compile-time dependencies between `01-c-core` modules") but nothing
-  consumed it yet.
+- **The bus was built for this** (`EventBus` in `modules/shared`): inbound adapters (`02-i-events`) react to other contexts without
+  dependencies between `01-c-core` modules.
 
-What that required in the existing contexts (PR 1):
+What that required in the existing contexts:
 
-- **Push handlers on the `EventBus`.** It only had pull-style buffered subscriptions (used by tests). It now has
-  `register(EventHandler[E](name)(handle))`, where `E` is the event type the handler declares — one class, a
-  parent, or a union such as `OrderPlaced | OrderStatusChanged` (Kyo `ConcreteTag`, works on JVM and Scala.js).
-  `publish` asks each handler `isApplicable(event)` and runs only the ones that match, in registration order, so a
-  handler receives exactly its own events (no catch-all `case _`, no casts). Handler names are unique (a second
+- **Push handlers on the `EventBus`.** `register(eventHandler(name, tags, handle))` lists the event `_tag`s the handler wants;
+  `publish` runs only the matching handlers, in registration order. Handler names are unique (a second
   `register` under a taken name fails with `HandlerAlreadyRegistered`), so a log line always points at one handler.
-  A failing handler is logged and isolated so it can never fail the publisher. Buffered subscriptions remain as
-  package-private test support, built on the same mechanism.
+  A failing handler is logged and isolated so it can never fail the publisher. `subscribe()` buffers events for tests.
 - **Complete, uniform ordering events.** Status changes were announced unevenly (`OrderAccepted`,
   `OrderPutOnHold`, `OrderStageChanged`, `OrderCancelled`; nothing for `System` transitions, resume published as
   a stage change, payment changes only when they flipped the status). They are replaced by one
   `OrderStatusChanged(from, to, actor, note)` published for **every** transition, plus
-  `OrderPaymentStatusChanged`, both emitted by a single commit helper in `OrderServiceLive`.
+  `OrderPaymentStatusChanged`, both emitted by the order service.
 - **`ArtworkRejected`.** `reject` used to publish `ArtworkChangesRequested`.
 
 Events stay *thin* (ids + what changed). The handler reads the details it needs (customer e-mail, lines,
@@ -111,17 +110,17 @@ event log, not for this first version.
 
 Dispatch runs:
 
-- **API server:** a background fiber drains the outbox every few seconds (and right after enqueue).
+- **API server:** a background loop (`NotificationDispatcher.loop`) drains the outbox every few seconds (and right after enqueue).
 - **In-memory runtimes (static demo, tests):** inline, right after enqueue — deterministic and no scheduler.
 
-## Decision 4 — templates as typed Scala, EN + CS
+## Decision 4 — templates as typed code, EN + CS
 
-Each mail kind is a case of `NotificationContent` (the data the mail needs, typed). `EmailTemplates.render(content,
-language)` produces `RenderedEmail(subject, text, html)`. No template engine:
+Each mail kind is a case of `NotificationContent` (the data the mail needs, typed). `EmailTemplates` turns it into
+subject, text and HTML (a `RenderedMessage`). No template engine:
 
 - compile-checked placeholders, exhaustive over kinds;
-- cross-compiled — the browser demo renders the same mails;
-- both languages side by side, like `Translations.scala`; a test asserts every kind renders in both.
+- isomorphic — the browser demo renders the same mails;
+- both languages side by side; a test asserts every kind renders in both.
 
 HTML is deliberately simple (inline styles, one column, works in mail clients), always sent together with the
 plain-text alternative.
@@ -131,23 +130,12 @@ at checkout), so mails come in the language the customer shopped in.
 
 ## Decision 5 — delivery adapters
 
-`EmailSender` is the outbound port. Adapters:
+`NotificationSender` is the outbound port. Choices:
 
 | Adapter | Where | Use |
 |---|---|---|
-| `LoggingEmailSender` | core (cross-platform) | default for local dev & the static demo: one log line per mail |
-| `FileDropEmailSender` | `02-o-smtp` (JVM) | writes each mail as `.eml` + `.html` into a folder (default `tmp/mail/`) to open in a browser / mail client |
-| `RecordingEmailSender` | `sample` | tests and the in-memory runtime: keeps sent mails in memory |
-| `SmtpEmailSender` | `02-o-smtp` (JVM) | production SMTP (STARTTLS/TLS, auth). Locally against **Mailpit** (`docker compose up -d mailpit`, UI on <http://localhost:8025>) |
+| `NotificationSender.logging` | core | default for local dev & the static demo: logs each mail |
+| e-mail sender + `createFileDropMailClient` | `02-o-email`, `platform/mail` | writes each mail as `.eml` + `.html` into `MAIL_DIR` (default `./data/mail`) to open in a browser / mail client |
+| e-mail sender + `createSmtpClient` | `02-o-email`, `platform/mail` | production SMTP (STARTTLS/TLS, auth). Locally against **Mailpit** (`docker compose up -d mailpit`, UI on <http://localhost:8025>) |
 
-Selected on the server with `MAIL=log|file|smtp` (prod: `log|smtp`) (see `docs/running-the-platform.md`).
-
-## Delivery stack (PRs)
-
-1. Event foundation: `EventBus` push handlers, `OrderStatusChanged` / `OrderPaymentStatusChanged`,
-   `ArtworkRejected`, this document.
-2. Customer language recorded on orders.
-3. `notifications` core: model, templates, outbox service, ports.
-4. Event handler (ACL) + in-memory wiring (sample runtime, `--storage=memory`, static demo) + log/file adapters.
-5. PostgreSQL outbox + background dispatcher in the API server.
-6. SMTP adapter, `--mail` configuration, Mailpit.
+Selected on the server with `MAIL=log|file|smtp` (prod: `log|smtp`) (see [HOW_TO_RUN.md](../../HOW_TO_RUN.md)).

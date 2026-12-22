@@ -26,15 +26,15 @@ describe('the API server', () => {
 
   it('allows only the configured origin when there is one', async () => {
     const { call } = await serveShowcase({ corsOrigin: 'https://shop.example.com' })
-    const from = (Origin: string, more = {}) => ({ headers: { Origin, ...more } })
-    const own = await call(catalog, from('https://shop.example.com'))
+    const origin = (Origin: string, more = {}) => ({ headers: { Origin, ...more } })
+    const own = await call(catalog, origin('https://shop.example.com'))
     expect(own.headers).toMatchObject({ 'access-control-allow-origin': 'https://shop.example.com', vary: 'Origin' })
-    const other = await call(catalog, from('https://evil.example.com'))
+    const other = await call(catalog, origin('https://evil.example.com'))
     expect([other.status, other.headers['access-control-allow-origin']]).toEqual([200, undefined])
     const asked = { 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'x-other, Content-Type' }
-    const preflight = await call(catalog, { method: 'OPTIONS', ...from('https://shop.example.com', asked) })
+    const preflight = await call(catalog, { method: 'OPTIONS', ...origin('https://shop.example.com', asked) })
     expect([preflight.status, preflight.headers['access-control-allow-headers']]).toEqual([204, 'Content-Type'])
-    expect((await call(catalog, { method: 'OPTIONS', ...from('https://evil.example.com', asked) })).status).toBe(404)
+    expect((await call(catalog, { method: 'OPTIONS', ...origin('https://evil.example.com', asked) })).status).toBe(404)
   })
 
   it('answers defects, unknown routes and malformed URLs with a bare status', async () => {
