@@ -1,6 +1,6 @@
 # Ecosystem Findings
 
-Bugs, gaps, and footguns encountered while building and maintaining the platform across different Scala stacks — recorded with minimal reproductions as input for upstream issues and PRs.
+Bugs, gaps, and footguns encountered while building and maintaining the platform across different stacks — recorded with minimal reproductions as input for upstream issues and PRs.
 
 | Document | Ecosystem | Found in |
 |---|---|---|
@@ -9,5 +9,6 @@ Bugs, gaps, and footguns encountered while building and maintaining the platform
 | [typelevel-ecosystem-findings.md](typelevel-ecosystem-findings.md) | Typelevel (`cats-effect`, `fs2`, `circe`, `Doobie`, `http4s Ember`, `Tapir`, `sttp4`, `munit`) | [`cats`](../cats.md) |
 | [ox-ecosystem-findings.md](ox-ecosystem-findings.md) | Ox 1.1.3 (`ox-core`, `tapir-netty-server-sync`, `sttp4`, direct Magnum, `scala.util.boundary`, `munit`) | [`ox`](../ox.md) |
 | [laminar-ecosystem-findings.md](laminar-ecosystem-findings.md) | Laminar (`Airstream`, `scalajs-env-jsdom-nodejs`, `jsdom`) | [`zio`](../zio.md), [`cats`](../cats.md), [`ox`](../ox.md), [`laminar-ui`](../archive/laminar-on-kyo.md) |
+| [typescript-ecosystem-findings.md](typescript-ecosystem-findings.md) | Node 24, TypeScript 7, Zod 4, Fastify 5, SolidJS, Vite, pnpm | [`typescript`](../typescript.md) |
 
 See [../README.md](../README.md) for the full stack-alternatives overview.
