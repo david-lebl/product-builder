@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@mpb/ui-kit": "workspace:*",
-    "solid-js": "catalog:"
+    "solid-js": "catalog:",
+    "vitest": "^5.1.2"
   }
 }

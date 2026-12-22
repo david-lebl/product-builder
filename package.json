@@ -23,6 +23,7 @@
     "@types/node": "^24.0.0",
     "@types/nodemailer": "*",
     "jsdom": "^31.3.0",
+    "solid-js": "catalog:",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
     "vite-plugin-solid": "^2.11.17",

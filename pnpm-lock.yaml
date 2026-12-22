@@ -227,6 +227,9 @@ importers:
       jsdom:
         specifier: ^31.3.0
         version: 31.3.0
+      solid-js:
+        specifier: 'catalog:'
+        version: 1.9.21
       typescript:
         specifier: ^7.1.2
         version: 7.1.2
@@ -1148,6 +1151,9 @@ importers:
       '@mpb/customers-memory':
         specifier: workspace:*
         version: link:../02-o-memory
+      '@mpb/golden':
+        specifier: workspace:*
+        version: link:../../../fixtures
 
   modules/customers/02-o-memory:
     dependencies:
@@ -1299,6 +1305,9 @@ importers:
         specifier: workspace:*
         version: link:../../shared
     devDependencies:
+      '@mpb/golden':
+        specifier: workspace:*
+        version: link:../../../fixtures
       '@mpb/notifications-memory':
         specifier: workspace:*
         version: link:../02-o-memory
@@ -1314,9 +1323,6 @@ importers:
       '@mpb/shared':
         specifier: workspace:*
         version: link:../../shared
-      zod:
-        specifier: 'catalog:'
-        version: 4.6.7
     devDependencies:
       '@mpb/notifications-memory':
         specifier: workspace:*
@@ -1351,9 +1357,10 @@ importers:
       '@mpb/shared':
         specifier: workspace:*
         version: link:../../shared
-      zod:
-        specifier: 'catalog:'
-        version: 4.6.7
+    devDependencies:
+      '@mpb/golden':
+        specifier: workspace:*
+        version: link:../../../fixtures
 
   modules/ordering/01-c-core:
     dependencies:
@@ -2122,6 +2129,9 @@ importers:
       solid-js:
         specifier: 'catalog:'
         version: 1.9.21
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@24.19.5)(jsdom@31.3.0)(vite@8.4.5(@types/node@24.19.5)(yaml@2.9.1))
 
 packages:
 

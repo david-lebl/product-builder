@@ -9,8 +9,7 @@
   "dependencies": {
     "@mpb/notifications-core": "workspace:*",
     "@mpb/platform-db": "workspace:*",
-    "@mpb/shared": "workspace:*",
-    "zod": "catalog:"
+    "@mpb/shared": "workspace:*"
   },
   "devDependencies": {
     "@mpb/notifications-memory": "workspace:*"

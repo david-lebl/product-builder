@@ -13,6 +13,7 @@
     "@mpb/shared": "workspace:*"
   },
   "devDependencies": {
+    "@mpb/golden": "workspace:*",
     "@mpb/notifications-memory": "workspace:*"
   }
 }

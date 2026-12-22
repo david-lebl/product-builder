@@ -6,11 +6,20 @@ import type { Sql } from 'postgres'
 /** A versioned migration set owned by one bounded context: its own PostgreSQL schema with its own history table
  * (`<schema>.schema_migrations`). Scripts are listed explicitly, in order; never edit an applied one, add `V<n+1>__*.sql`.
  */
-export type MigrationSet = { readonly schema: string; readonly dir: string; readonly scripts: readonly string[] }
+export type MigrationSet = {
+  readonly schema: string
+  readonly source: MigrationSource
+  readonly scripts: readonly string[]
+}
 
-export const migrationSet = (schema: string, dir: string, ...scripts: string[]): MigrationSet => ({
+/** Where the script texts are: a directory or, in the bundled server, the texts themselves by file name.
+ * `scripts/build-server.ts` inlines directories spelled exactly like [[platformMigrations]]' one.
+ */
+export type MigrationSource = string | Readonly<Record<string, string>>
+
+export const migrationSet = (schema: string, source: MigrationSource, ...scripts: string[]): MigrationSet => ({
   schema,
-  dir,
+  source,
   scripts,
 })
 
@@ -23,12 +32,19 @@ export const platformMigrations = migrationSet(
 
 export class MigrationFailed extends Error {}
 
+async function read({ schema, source }: MigrationSet, name: string): Promise<string> {
+  if (typeof source === 'string') return readFile(join(source, name), 'utf8')
+  const text = source[name]
+  if (text === undefined) throw new MigrationFailed(`[${schema}] '${name}' was not bundled`)
+  return text
+}
+
 const load = (set: MigrationSet) =>
   Promise.all(
     set.scripts.map(async name => {
       const version = /^V(\d+)__.+\.sql$/.exec(name)?.[1]
       if (!version) throw new MigrationFailed(`[${set.schema}] '${name}' is not named V<n>__<description>.sql`)
-      const text = await readFile(join(set.dir, name), 'utf8')
+      const text = await read(set, name)
       return { version: Number(version), name, text, checksum: Sha256.ofText(text) as string }
     }),
   )
