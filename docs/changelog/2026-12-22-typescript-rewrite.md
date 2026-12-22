@@ -40,4 +40,5 @@ texts, EN/CS copy and look stay the same. Golden files recorded from the Scala s
 ## Follow-ups
 
 - A real engine behind `PdfRenderer`.
-- Performance measurements and the entry in the comparison on `develop`.
+
+Benchmarks and the comparison with the other stacks are maintained in `alternatives/` on `develop`.
