@@ -76,7 +76,7 @@ export function openApiDocument(options: {
                     content: { '*/*': { schema: { type: 'string', format: 'binary' } } },
                   },
                 }
-              : { 200: { description: 'OK', ...json(ep.response, 'Response') } }),
+              : { [ep.status ?? 200]: { description: 'OK', ...json(ep.response, 'Response') } }),
           default: {
             description: 'A typed error; the status follows from its case',
             content: {
@@ -91,8 +91,8 @@ export function openApiDocument(options: {
           },
         },
       }
-      const path = (paths[api.base + ep.path] ??= {})
-      path[ep.method.toLowerCase()] = operation
+      const path = api.base + ep.path
+      paths[path] = { ...paths[path], [ep.method.toLowerCase()]: operation }
     }
   }
 

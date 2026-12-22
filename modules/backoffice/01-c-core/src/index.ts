@@ -1,1 +1,1 @@
-export {}
+export * from './backoffice-facade.ts'

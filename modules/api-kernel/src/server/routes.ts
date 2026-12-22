@@ -68,7 +68,10 @@ export function registerApi<Token, E extends { readonly _tag: string }, Eps exte
         }
         if (!ep.response) return reply.code(204).send()
         if (ep.response === 'download') return sendDownload(reply, result.value as Download)
-        return reply.type('application/json').send(JSON.stringify(result.value))
+        return reply
+          .code(ep.status ?? 200)
+          .type('application/json')
+          .send(JSON.stringify(result.value))
       },
     })
   }

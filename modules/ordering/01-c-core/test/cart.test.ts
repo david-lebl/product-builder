@@ -128,7 +128,7 @@ describe('cart', () => {
     expect(Result.orThrow(await carts.applyPromo(owner, promo)).appliedPromo).toEqual(promo)
     const plain = await carts.removePromo(owner)
     expect(plain?.appliedPromo).toBeUndefined()
-    expect(plain?.lines[0]!.productionNote).toBe('Logo first')
+    expect(plain?.lines[0]?.productionNote).toBe('Logo first')
     expect(await carts.removeLine(owner, OrderLineId.unsafe('l1'))).toEqual({ ok: true, value: undefined })
     expect(await carts.getCart(owner)).toBeUndefined()
     expect(await carts.removeLine(owner, OrderLineId.unsafe('l1'))).toMatchObject({

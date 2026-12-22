@@ -304,10 +304,7 @@ export const containsPoint = (path: VectorPath, p: Point): boolean =>
 
 /** Minimum distance from `p` to any edge of the closed polygon `pts`. */
 export const distanceToPolygon = (pts: readonly Point[], p: Point): number =>
-  pts.reduce(
-    (best, a, i) => Math.min(best, distToSegment(p, a, pts[(i + 1) % pts.length]!)),
-    Number.POSITIVE_INFINITY,
-  )
+  pts.reduce((best, a, i) => Math.min(best, distToSegment(p, a, pts[(i + 1) % pts.length]!)), Number.POSITIVE_INFINITY)
 
 const samplePolygons = (path: VectorPath, samplesPerCubic: number): Point[][] =>
   path.contours.map(c => sampleContour(c, samplesPerCubic)).filter(pts => pts.length >= 3)

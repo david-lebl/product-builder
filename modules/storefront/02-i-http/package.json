@@ -20,5 +20,8 @@
     "@mpb/storefront-api": "workspace:*",
     "@mpb/storefront-http-api": "workspace:*",
     "fastify": "catalog:"
+  },
+  "devDependencies": {
+    "@mpb/golden": "workspace:*"
   }
 }

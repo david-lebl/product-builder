@@ -263,6 +263,13 @@ importers:
       '@mpb/shared':
         specifier: workspace:*
         version: link:../../../modules/shared
+    devDependencies:
+      '@mpb/golden':
+        specifier: workspace:*
+        version: link:../../../fixtures
+      '@mpb/identity-memory':
+        specifier: workspace:*
+        version: link:../../../modules/identity/02-o-memory
 
   apps/runtime/seed:
     dependencies:
@@ -278,6 +285,10 @@ importers:
       '@mpb/shared':
         specifier: workspace:*
         version: link:../../../modules/shared
+    devDependencies:
+      '@mpb/golden':
+        specifier: workspace:*
+        version: link:../../../fixtures
 
   apps/runtime/showcase:
     dependencies:
@@ -363,9 +374,21 @@ importers:
         specifier: workspace:*
         version: link:../wiring
     devDependencies:
+      '@mpb/api-kernel':
+        specifier: workspace:*
+        version: link:../../../modules/api-kernel
+      '@mpb/backoffice-http':
+        specifier: workspace:*
+        version: link:../../../modules/backoffice/02-i-http
       '@mpb/golden':
         specifier: workspace:*
         version: link:../../../fixtures
+      '@mpb/storefront-http':
+        specifier: workspace:*
+        version: link:../../../modules/storefront/02-i-http
+      fastify:
+        specifier: 'catalog:'
+        version: 5.12.10
 
   apps/runtime/wiring:
     dependencies:
@@ -1066,6 +1089,10 @@ importers:
       fastify:
         specifier: 'catalog:'
         version: 5.12.10
+    devDependencies:
+      '@mpb/golden':
+        specifier: workspace:*
+        version: link:../../../fixtures
 
   modules/catalog/01-c-core:
     dependencies:
@@ -1526,6 +1553,22 @@ importers:
       '@mpb/storefront-api':
         specifier: workspace:*
         version: link:../01-c-api
+    devDependencies:
+      '@mpb/catalog-memory':
+        specifier: workspace:*
+        version: link:../../catalog/02-o-memory
+      '@mpb/golden':
+        specifier: workspace:*
+        version: link:../../../fixtures
+      '@mpb/manufacturing-memory':
+        specifier: workspace:*
+        version: link:../../manufacturing/02-o-memory
+      '@mpb/pricing-memory':
+        specifier: workspace:*
+        version: link:../../pricing/02-o-memory
+      '@mpb/seed':
+        specifier: workspace:*
+        version: link:../../../apps/runtime/seed
 
   modules/storefront/01-i-http-api:
     dependencies:
@@ -1611,6 +1654,10 @@ importers:
       fastify:
         specifier: 'catalog:'
         version: 5.12.10
+    devDependencies:
+      '@mpb/golden':
+        specifier: workspace:*
+        version: link:../../../fixtures
 
   platform/blob:
     dependencies:
@@ -1620,12 +1667,18 @@ importers:
       '@mpb/shared':
         specifier: workspace:*
         version: link:../../modules/shared
+      google-auth-library:
+        specifier: ^11.4.1
+        version: 11.4.1
 
   platform/config:
     dependencies:
       '@mpb/shared':
         specifier: workspace:*
         version: link:../../modules/shared
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
 
   platform/db:
     dependencies:
@@ -1857,6 +1910,9 @@ importers:
       '@mpb/ui-calculator':
         specifier: workspace:*
         version: link:../calculator
+      '@mpb/ui-configurator':
+        specifier: workspace:*
+        version: link:../configurator
       '@mpb/ui-files':
         specifier: workspace:*
         version: link:../files

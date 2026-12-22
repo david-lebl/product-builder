@@ -258,7 +258,9 @@ export function createPostgresOrderRepository(db: Database): OrderRepository {
       load(sql => {
         // `strpos`, unlike `LIKE`, needs no escaping of `%` and `_`.
         const q = OrderSearch.needle(filter)
+        // Never empty: the driver would bind an empty list as a parameter.
         const conditions = [
+          sql`TRUE`,
           filter.statuses.length > 0 && sql`AND status = ANY(${filter.statuses})`,
           filter.paymentStatus && sql`AND payment_status = ${filter.paymentStatus}`,
           filter.customerId && sql`AND customer_id = ${filter.customerId}`,
@@ -267,7 +269,7 @@ export function createPostgresOrderRepository(db: Database): OrderRepository {
               OR strpos(lower(customer_email), ${q}) > 0 OR strpos(lower(company_name), ${q}) > 0
               OR strpos(lower(company_reg_no), ${q}) > 0)`,
         ].filter(c => typeof c === 'object')
-        return sql`TRUE ${conditions}`
+        return sql`${conditions}`
       }),
 
     save: order =>

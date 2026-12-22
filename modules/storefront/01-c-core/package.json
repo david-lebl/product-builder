@@ -17,5 +17,12 @@
     "@mpb/pricing-core": "workspace:*",
     "@mpb/shared": "workspace:*",
     "@mpb/storefront-api": "workspace:*"
+  },
+  "devDependencies": {
+    "@mpb/catalog-memory": "workspace:*",
+    "@mpb/golden": "workspace:*",
+    "@mpb/manufacturing-memory": "workspace:*",
+    "@mpb/pricing-memory": "workspace:*",
+    "@mpb/seed": "workspace:*"
   }
 }

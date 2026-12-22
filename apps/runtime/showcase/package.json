@@ -36,6 +36,10 @@
     "@mpb/wiring": "workspace:*"
   },
   "devDependencies": {
-    "@mpb/golden": "workspace:*"
+    "@mpb/api-kernel": "workspace:*",
+    "@mpb/backoffice-http": "workspace:*",
+    "@mpb/golden": "workspace:*",
+    "@mpb/storefront-http": "workspace:*",
+    "fastify": "catalog:"
   }
 }

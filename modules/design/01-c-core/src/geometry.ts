@@ -66,12 +66,7 @@ const rect = (p: Placement): Rect => ({ x: p.x, y: p.y, width: p.width, height: 
 const corners = (p: Placement): [Point, Point, Point, Point] => {
   const c = center(p)
   const at = (x: number, y: number) => rotateAround({ x, y }, c, p.rotation)
-  return [
-    at(p.x, p.y),
-    at(p.x + p.width, p.y),
-    at(p.x + p.width, p.y + p.height),
-    at(p.x, p.y + p.height),
-  ]
+  return [at(p.x, p.y), at(p.x + p.width, p.y), at(p.x + p.width, p.y + p.height), at(p.x, p.y + p.height)]
 }
 export const Placement = Object.assign(placement, {
   make: (x: number, y: number, width: number, height: number, rotation = 0): Placement => ({

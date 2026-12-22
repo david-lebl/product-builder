@@ -29,7 +29,9 @@ export type BlobInfo = { key: BlobKey; contentType: MediaType; size: ByteSize }
 /** Bytes as they travel between HTTP, the ingest pipeline and the stores. A failing stream throws [[BlobFailure]]. */
 export type ByteStream = AsyncIterable<Uint8Array>
 
-/** A stored object opened for reading; `body` reads lazily and releases the object when iteration ends. */
+/** A stored object opened for reading; `body` reads lazily, releases the object when iteration ends and may be iterated
+ * again.
+ */
 export type BlobContent = { info: BlobInfo; body: ByteStream }
 
 /** Why ingested bytes were refused. */
@@ -178,7 +180,7 @@ export function inMemoryBlobStorage(): BlobStorage {
     stat: async key => ok(entries.get(key)?.info),
     open: async key => {
       const e = entries.get(key)
-      return ok(e && { info: e.info, body: Bytes.streamOf(e.bytes) })
+      return ok(e && { info: e.info, body: { [Symbol.asyncIterator]: () => Bytes.streamOf(e.bytes) } })
     },
     copy: async (from, to) => transfer(from, to, true),
     move: async (from, to, type) => transfer(from, to, false, type),

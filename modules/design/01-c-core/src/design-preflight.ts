@@ -30,14 +30,15 @@ export function check(doc: DesignDocument, includeUploadState = false): DesignIs
 }
 
 function checkCut(format: DesignFormat, path: VectorPath, report: Report): void {
-  if (VectorPath.isEmpty(path)) return report('Error', { _tag: 'EmptyCutPath' })
+  if (VectorPath.isEmpty(path)) {
+    report('Error', { _tag: 'EmptyCutPath' })
+    return
+  }
   if (format.cut?.kind === 'ThruCut') {
     const count = CutGeometry.outerLoopCount(path)
     if (count > 1) report('Warning', { _tag: 'DisconnectedCutIslands', count })
   }
-  const minAngle = Math.min(
-    ...path.contours.filter(c => !VectorContour.isEmpty(c)).map(CutGeometry.minCornerAngleDeg),
-  )
+  const minAngle = Math.min(...path.contours.filter(c => !VectorContour.isEmpty(c)).map(CutGeometry.minCornerAngleDeg))
   if (minAngle < MinCutAngleDeg) report('Warning', { _tag: 'SharpCutCorners', minAngleDeg: Math.round(minAngle) })
 }
 

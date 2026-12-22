@@ -20,7 +20,13 @@ export const DesignColor = Object.assign(color, {
   /** Trusted input: normalised when it parses, kept as is otherwise. */
   unsafe: colorOf,
   fromRgb: (r: number, g: number, b: number): DesignColor =>
-    `#${[r, g, b].map(v => Math.max(0, Math.min(255, Math.trunc(v))).toString(16).padStart(2, '0')).join('')}` as DesignColor,
+    `#${[r, g, b]
+      .map(v =>
+        Math.max(0, Math.min(255, Math.trunc(v)))
+          .toString(16)
+          .padStart(2, '0'),
+      )
+      .join('')}` as DesignColor,
   Black: colorOf('#000000'),
   White: colorOf('#ffffff'),
   Ink: colorOf('#1f2937'),

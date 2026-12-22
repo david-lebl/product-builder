@@ -13,5 +13,9 @@
     "@mpb/manufacturing-core": "workspace:*",
     "@mpb/ordering-core": "workspace:*",
     "@mpb/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@mpb/golden": "workspace:*",
+    "@mpb/identity-memory": "workspace:*"
   }
 }

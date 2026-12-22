@@ -1,8 +1,8 @@
 import { err, ok, type Result } from '@mpb/shared'
 import { z } from 'zod'
+import { validate } from './design-validation.ts'
 import { DesignDocument } from './document.ts'
 import { DesignProject } from './project.ts'
-import { validate } from './design-validation.ts'
 
 /** Parsing of stored or foreign JSON (encoding is `JSON.stringify`).
  *

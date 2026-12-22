@@ -2,7 +2,15 @@ import { absurd, err, ok, type Result } from '@mpb/shared'
 import { round2 } from './design-geometry.ts'
 import { type AssetStorage, DesignDocument, DesignPage, type ImageAsset, PageRole } from './document.ts'
 import { type CalendarSpec, type DesignElement, ElementContent } from './elements.ts'
-import { type BorderFill, type CutKind, type CutShape, CutSpec, DesignFormat, PagePolicy, type VectorPath } from './format.ts'
+import {
+  type BorderFill,
+  type CutKind,
+  type CutShape,
+  CutSpec,
+  DesignFormat,
+  PagePolicy,
+  type VectorPath,
+} from './format.ts'
 import { Placement, Rect } from './geometry.ts'
 import { type AssetId, ElementId, PageId } from './ids.ts'
 import type { Fill } from './paint.ts'

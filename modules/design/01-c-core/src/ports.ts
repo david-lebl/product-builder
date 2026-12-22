@@ -3,6 +3,9 @@ import type { AssetId, ProductionOutputId } from './ids.ts'
 import type { ProductionOutput } from './production.ts'
 import type { DesignAssetRecord, DesignProject, DesignSnapshot } from './project.ts'
 
+export { createDesignProductionService } from './design-production-service.ts'
+export { createDesignService } from './design-service.ts'
+
 /** Editable design projects. */
 export type DesignRepository = {
   findById(id: DesignId): Promise<DesignProject | undefined>

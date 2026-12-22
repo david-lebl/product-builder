@@ -105,7 +105,7 @@ describe.each(Object.entries(adapters))('ordering repository contract: %s', (_, 
     await repo.save(cart)
     await repo.save(Cart.start(guest, cartLine('g1', 'EUR')))
     expect(plain(await repo.find(customer))).toEqual(plain(cart))
-    expect((await repo.find(guest))?.lines[0]!.price.currency).toBe('EUR')
+    expect((await repo.find(guest))?.lines[0]?.price.currency).toBe('EUR')
     const more = Result.orThrow(Cart.addLine(cart, cartLine('c2', 'CZK')))
     await repo.save(more)
     expect(plain(await repo.find(customer))).toEqual(plain(more))

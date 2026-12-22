@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@mpb/shared": "workspace:*",
-    "@google-cloud/storage": "catalog:"
+    "@google-cloud/storage": "catalog:",
+    "google-auth-library": "^11.4.1"
   }
 }

@@ -25,6 +25,8 @@ export type Endpoint = {
   readonly body?: z.ZodType | 'octets'
   /** A JSON answer, `download`: a streamed file; absent: `204 No Content`. */
   readonly response?: z.ZodType | 'download'
+  /** Success status of a JSON answer; default 200. */
+  readonly status?: 200 | 201
   /** Name of the rate limit guarding this endpoint (see the server's `throttles`). */
   readonly throttle?: string
 }
@@ -51,6 +53,15 @@ export type ApiContract<
 
 /** Declares an endpoint, keeping its literal types. */
 export const endpoint = <const Ep extends Endpoint>(ep: Ep): Ep => ep
+
+/** Declares endpoints sharing a tag and an authentication mode. */
+export const endpointGroup =
+  <const A extends Auth>(tag: string, auth: A) =>
+  <const Ep extends Omit<Endpoint, 'tag' | 'auth'>>(ep: Ep): Ep & { readonly tag: string; readonly auth: A } => ({
+    ...ep,
+    tag,
+    auth,
+  })
 
 export const defineApi = <Token, E, const Eps extends Record<string, Endpoint>>(
   api: ApiContract<Token, E, Eps>,

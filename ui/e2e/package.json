@@ -20,6 +20,7 @@
     "@mpb/storefront-api": "workspace:*",
     "@mpb/ui-backoffice": "workspace:*",
     "@mpb/ui-calculator": "workspace:*",
+    "@mpb/ui-configurator": "workspace:*",
     "@mpb/ui-files": "workspace:*",
     "@mpb/ui-kit": "workspace:*",
     "@mpb/ui-shared": "workspace:*",

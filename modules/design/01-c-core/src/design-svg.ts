@@ -44,7 +44,13 @@ export type RenderOptions = {
 }
 
 /** The options of one rendering plus its collected `<defs>`. */
-type Context = { mode: RenderMode; idPrefix: string; placeholderLabel: string; assetUrl: RenderOptions['assetUrl']; defs: string[] }
+type Context = {
+  mode: RenderMode
+  idPrefix: string
+  placeholderLabel: string
+  assetUrl: RenderOptions['assetUrl']
+  defs: string[]
+}
 
 const u = (mm: number): string => num(mm * U)
 const box = (r: Rect): string => `x="${u(r.x)}" y="${u(r.y)}" width="${u(r.width)}" height="${u(r.height)}"`
@@ -312,7 +318,13 @@ function renderCalendar(frame: Placement, spec: CalendarSpec): string {
   const gridTop = frame.y + headerH + weekdayH
   const textSize = Math.min(rowH * 0.42, colW * 0.42)
 
-  type Label = { size: number; fill: string; weight?: number; anchor?: 'start' | 'middle'; baseline?: 'central' | 'hanging' }
+  type Label = {
+    size: number
+    fill: string
+    weight?: number
+    anchor?: 'start' | 'middle'
+    baseline?: 'central' | 'hanging'
+  }
   const label = (x: number, y: number, text: string, l: Label) => {
     const anchor = l.anchor ? ` text-anchor="${l.anchor}"` : ''
     const weight = l.weight === undefined ? '' : ` font-weight="${FontFace.nearestWeight(face, l.weight)}"`

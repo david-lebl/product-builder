@@ -118,7 +118,9 @@ export function buildDistanceField(mask: AlphaMask, maxExpandMm = 12, alphaThres
     pxPerMmY,
     boundsMm,
     distToForeground:
-      opaque > 0 ? distanceTransform(foreground, paddedWidth, paddedHeight) : new Float64Array(foreground.length).fill(FAR),
+      opaque > 0
+        ? distanceTransform(foreground, paddedWidth, paddedHeight)
+        : new Float64Array(foreground.length).fill(FAR),
     hasOpaque: opaque > 0,
     hasTransparency: opaque < w * h,
   }

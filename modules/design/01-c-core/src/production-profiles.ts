@@ -1,6 +1,12 @@
 import type { DesignDocument } from './document.ts'
 import { ProductionProfileId } from './ids.ts'
-import { type CmykPreview, type CutRole, ProductionMarks, type ProductionProfile, type SpotLayerSpec } from './production.ts'
+import {
+  type CmykPreview,
+  type CutRole,
+  ProductionMarks,
+  type ProductionProfile,
+  type SpotLayerSpec,
+} from './production.ts'
 
 const cmyk = (c: number, m: number, y: number, k: number): CmykPreview => ({ c, m, y, k })
 const Magenta = cmyk(0, 1, 0, 0)

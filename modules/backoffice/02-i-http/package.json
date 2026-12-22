@@ -20,5 +20,8 @@
     "@mpb/pricing-core": "workspace:*",
     "@mpb/shared": "workspace:*",
     "fastify": "catalog:"
+  },
+  "devDependencies": {
+    "@mpb/golden": "workspace:*"
   }
 }

@@ -7,6 +7,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@mpb/shared": "workspace:*"
+    "@mpb/shared": "workspace:*",
+    "zod": "catalog:"
   }
 }

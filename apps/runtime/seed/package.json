@@ -11,5 +11,8 @@
     "@mpb/manufacturing-core": "workspace:*",
     "@mpb/pricing-core": "workspace:*",
     "@mpb/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@mpb/golden": "workspace:*"
   }
 }

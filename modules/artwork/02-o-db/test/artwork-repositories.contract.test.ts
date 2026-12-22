@@ -167,7 +167,12 @@ describe.each<[string, () => Promise<StagedUploadRepository>]>([
   const shopper = (s: Shopper) => UploadOwner.Shopper(s)
   const receiving = (n: number) => StagedUploadState.Receiving(PartNumber.unsafe(n))
   const { Received, Claiming } = StagedUploadState
-  const staged = (n: number, owner: UploadOwner, expiresAt: Instant, transfer: UploadTransfer = through): StagedUpload => ({
+  const staged = (
+    n: number,
+    owner: UploadOwner,
+    expiresAt: Instant,
+    transfer: UploadTransfer = through,
+  ): StagedUpload => ({
     id: UploadId.unsafe(`upl_${n.toString(16).padStart(32, '0')}`),
     owner,
     purpose: n % 2 === 0 ? 'Original' : 'Preview',
