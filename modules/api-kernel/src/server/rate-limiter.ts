@@ -21,9 +21,15 @@ export const RateLimits = {
  */
 const MaxClients = 20_000
 
+type Window = { readonly key: string; readonly start: number; seen: number }
+
 class FixedWindowCounter {
-  /** In the order the windows started: a restarted window is put at the end. */
-  readonly #windows = new Map<string, { readonly start: number; seen: number }>()
+  readonly #windows = new Map<string, Window>()
+  /** The same windows in the order they started, from `#oldest` on. Not read off the map: finding its first key walks
+   * over all recently deleted ones, which made every request of a flood expensive.
+   */
+  #started: Window[] = []
+  #oldest = 0
   readonly #max: number
   readonly #windowMs: number
   constructor(max: number, windowMs: number) {
@@ -32,12 +38,13 @@ class FixedWindowCounter {
   }
 
   tryAcquire(key: string, now: number): boolean {
-    this.#forgetEnded(now)
+    while (this.#windows.size > 0 && now - this.#started[this.#oldest]!.start >= this.#windowMs) this.#forgetOldest()
     let window = this.#windows.get(key)
     if (!window) {
-      if (this.#windows.size >= MaxClients) this.#windows.delete(this.#windows.keys().next().value!)
-      window = { start: now, seen: 0 }
+      if (this.#windows.size >= MaxClients) this.#forgetOldest()
+      window = { key, start: now, seen: 0 }
       this.#windows.set(key, window)
+      this.#started.push(window)
     }
     window.seen++
     return window.seen <= this.#max
@@ -47,10 +54,11 @@ class FixedWindowCounter {
     return this.#windows.size
   }
 
-  #forgetEnded(now: number): void {
-    for (const [key, { start }] of this.#windows) {
-      if (now - start < this.#windowMs) return
-      this.#windows.delete(key)
+  #forgetOldest(): void {
+    this.#windows.delete(this.#started[this.#oldest++]!.key)
+    if (this.#oldest >= MaxClients || this.#windows.size === 0) {
+      this.#started = this.#started.slice(this.#oldest)
+      this.#oldest = 0
     }
   }
 }
