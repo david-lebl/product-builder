@@ -1,0 +1,13 @@
+{
+  "name": "@mpb/platform-mail",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@mpb/shared": "workspace:*",
+    "nodemailer": "catalog:"
+  }
+}

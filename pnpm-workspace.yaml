@@ -1,0 +1,25 @@
+packages:
+  - platform/*
+  - modules/shared
+  - modules/api-kernel
+  - modules/*/0*
+  - ui/*
+  - apps/runtime/*
+  - apps/server/*
+  - apps/web/*
+  - fixtures
+
+catalog:
+  "@fluent/bundle": ^0.19.1
+  "@google-cloud/storage": ^9.1.0
+  "@testcontainers/postgresql": ^12.2.3
+  decimal.js-light: ^2.5.1
+  fastify: ^5.12.10
+  nodemailer: ^10.6.10
+  postgres: ^4.3.0
+  solid-js: ^1.9.21
+  zod: ^4.6.7
+
+# Native add-ons of testcontainers' SSH support and protobufjs' postinstall are optional: never run them.
+ignoredBuiltDependencies: [cpu-features, protobufjs, ssh2]
+strictDepBuilds: false

@@ -1,0 +1,10 @@
+[
+{"_tag":"MinQuantity","min":50},
+{"_tag":"MaxQuantity","max":50000},
+{"_tag":"MinQuantity","min":20},
+{"_tag":"MinQuantity","min":6},
+{"_tag":"MinQuantity","min":2},
+{"_tag":"MinQuantity","min":1},
+{"_tag":"MaxQuantity","max":2},
+{"_tag":"MaxQuantity","max":1}
+]

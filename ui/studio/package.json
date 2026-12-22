@@ -1,0 +1,29 @@
+{
+  "name": "@mpb/ui-studio",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@mpb/artwork-core": "workspace:*",
+    "@mpb/backoffice-api": "workspace:*",
+    "@mpb/catalog-core": "workspace:*",
+    "@mpb/customers-core": "workspace:*",
+    "@mpb/design-core": "workspace:*",
+    "@mpb/identity-core": "workspace:*",
+    "@mpb/manufacturing-core": "workspace:*",
+    "@mpb/ordering-core": "workspace:*",
+    "@mpb/pricing-core": "workspace:*",
+    "@mpb/shared": "workspace:*",
+    "@mpb/storefront-api": "workspace:*",
+    "@mpb/ui-files": "workspace:*",
+    "@mpb/ui-kit": "workspace:*",
+    "@mpb/ui-shared": "workspace:*",
+    "solid-js": "catalog:"
+  },
+  "devDependencies": {
+    "@mpb/ui-testkit": "workspace:*"
+  }
+}

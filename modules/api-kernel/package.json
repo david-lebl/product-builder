@@ -1,0 +1,19 @@
+{
+  "name": "@mpb/api-kernel",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./server": "./src/server/index.ts"
+  },
+  "dependencies": {
+    "@mpb/artwork-core": "workspace:*",
+    "@mpb/shared": "workspace:*",
+    "fastify": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@mpb/golden": "workspace:*"
+  }
+}

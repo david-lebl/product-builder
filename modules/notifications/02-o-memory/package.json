@@ -1,0 +1,13 @@
+{
+  "name": "@mpb/notifications-memory",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@mpb/notifications-core": "workspace:*",
+    "@mpb/shared": "workspace:*"
+  }
+}

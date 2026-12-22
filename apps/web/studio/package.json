@@ -1,0 +1,22 @@
+{
+  "name": "@mpb/web-studio",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@mpb/artwork-core": "workspace:*",
+    "@mpb/design-core": "workspace:*",
+    "@mpb/identity-core": "workspace:*",
+    "@mpb/shared": "workspace:*",
+    "@mpb/storefront-api": "workspace:*",
+    "@mpb/ui-files": "workspace:*",
+    "@mpb/ui-http-client": "workspace:*",
+    "@mpb/ui-kit": "workspace:*",
+    "@mpb/ui-shared": "workspace:*",
+    "@mpb/ui-studio": "workspace:*",
+    "solid-js": "catalog:"
+  }
+}

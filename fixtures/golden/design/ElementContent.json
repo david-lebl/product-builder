@@ -1,0 +1,22 @@
+[
+{"_tag":"Image","asset":"img-3220fc7838ccdab0a3a21b5d","crop":{"fit":"Cover","zoom":1,"focusX":0.5,"focusY":0.5},"cornerRadiusMm":0,"filter":"Original"},
+{"_tag":"Shape","kind":"Rectangle","fill":{"_tag":"Solid","color":"#4f46e5"},"cornerRadiusMm":0},
+{"_tag":"Text","text":"Jana Nováková","style":{"fontKey":"montserrat","sizePt":20.5,"weight":700,"italic":false,"color":"#1f2937","align":"Left","verticalAlign":"Top","lineHeight":1.25,"letterSpacingEm":0,"uppercase":false,"underline":false}},
+{"_tag":"Text","text":"Kreativní ředitelka","style":{"fontKey":"montserrat","sizePt":11.5,"weight":500,"italic":false,"color":"#4f46e5","align":"Left","verticalAlign":"Top","lineHeight":1.25,"letterSpacingEm":0.04,"uppercase":true,"underline":false}},
+{"_tag":"Text","text":"+420 777 123 456\nhello@studio.example\nwww.studio.example","style":{"fontKey":"inter","sizePt":11,"weight":400,"italic":false,"color":"#1f2937","align":"Left","verticalAlign":"Middle","lineHeight":1.6,"letterSpacingEm":0,"uppercase":false,"underline":false}},
+{"_tag":"Clipart","art":"Sparkle","color":"#4f46e5"},
+{"_tag":"Image","crop":{"fit":"Cover","zoom":1,"focusX":0.5,"focusY":0.5},"cornerRadiusMm":0,"filter":"Original"},
+{"_tag":"Shape","kind":"Rectangle","fill":{"_tag":"Gradient","from":"#111827","to":"#000000","angleDeg":90},"cornerRadiusMm":0},
+{"_tag":"Shape","kind":"Rectangle","fill":{"_tag":"NoFill"},"stroke":{"color":"#9ca3af","widthMm":0.35,"dash":"Dashed"},"cornerRadiusMm":0},
+{"_tag":"Calendar","spec":{"year":2027,"month":1,"language":"Cs","weekStart":"Monday","holidays":"Czech","showHeader":true,"showWeekdays":true,"showWeekNumbers":false,"showGrid":false,"fontKey":"montserrat","textColor":"#1f2937","weekendColor":"#dc2626","headerColor":"#4f46e5","mutedColor":"#9ca3af"}},
+{"_tag":"Text","text":"Příliš žluťoučký kůň \"úpěl\"","style":{"fontKey":"Příliš žluťoučký kůň \"úpěl\"","sizePt":12.5,"weight":2,"italic":true,"color":"#1a2b3c","align":"Left","verticalAlign":"Top","lineHeight":12.5,"letterSpacingEm":12.5,"uppercase":true,"underline":true}},
+{"_tag":"Text","text":"plain text","style":{"fontKey":"plain text","sizePt":0.25,"weight":1,"italic":false,"color":"#ffffff","align":"Center","verticalAlign":"Middle","lineHeight":0.25,"letterSpacingEm":0.25,"uppercase":false,"underline":false}},
+{"_tag":"Image","asset":"asset-1","crop":{"fit":"Cover","zoom":12.5,"focusX":12.5,"focusY":12.5},"cornerRadiusMm":12.5,"stroke":{"color":"#1a2b3c","widthMm":12.5,"dash":"Solid"},"filter":"Original"},
+{"_tag":"Image","crop":{"fit":"Contain","zoom":0.25,"focusX":0.25,"focusY":0.25},"cornerRadiusMm":0.25,"filter":"Grayscale"},
+{"_tag":"Shape","kind":"Rectangle","fill":{"_tag":"NoFill"},"stroke":{"color":"#1a2b3c","widthMm":12.5,"dash":"Solid"},"cornerRadiusMm":12.5},
+{"_tag":"Shape","kind":"Ellipse","fill":{"_tag":"Solid","color":"#1a2b3c"},"cornerRadiusMm":0.25},
+{"_tag":"Clipart","art":"Heart","color":"#1a2b3c"},
+{"_tag":"Clipart","art":"Star","color":"#ffffff"},
+{"_tag":"Calendar","spec":{"year":2,"month":2,"language":"En","weekStart":"Monday","holidays":"NoHolidays","showHeader":true,"showWeekdays":true,"showWeekNumbers":true,"showGrid":true,"fontKey":"Příliš žluťoučký kůň \"úpěl\"","textColor":"#1a2b3c","weekendColor":"#1a2b3c","headerColor":"#1a2b3c","mutedColor":"#1a2b3c"}},
+{"_tag":"Calendar","spec":{"year":1,"month":1,"language":"Cs","weekStart":"Sunday","holidays":"Czech","showHeader":false,"showWeekdays":false,"showWeekNumbers":false,"showGrid":false,"fontKey":"plain text","textColor":"#ffffff","weekendColor":"#ffffff","headerColor":"#ffffff","mutedColor":"#ffffff"}}
+]

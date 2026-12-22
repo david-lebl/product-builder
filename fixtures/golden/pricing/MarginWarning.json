@@ -1,0 +1,6 @@
+[
+{"_tag":"BelowProductionCost","shortfall":"1234.50"},
+{"_tag":"BelowProductionCost","shortfall":"0"},
+{"_tag":"LowMargin","actualPercent":"15","thresholdPercent":"15"},
+{"_tag":"LowMargin","actualPercent":"12.5","thresholdPercent":"12.5"}
+]

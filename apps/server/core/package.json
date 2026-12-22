@@ -1,0 +1,28 @@
+{
+  "name": "@mpb/server-core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@mpb/api-kernel": "workspace:*",
+    "@mpb/artwork-core": "workspace:*",
+    "@mpb/backoffice-api": "workspace:*",
+    "@mpb/backoffice-http": "workspace:*",
+    "@mpb/backoffice-http-api": "workspace:*",
+    "@mpb/design-core": "workspace:*",
+    "@mpb/identity-core": "workspace:*",
+    "@mpb/notifications-core": "workspace:*",
+    "@mpb/shared": "workspace:*",
+    "@mpb/storefront-api": "workspace:*",
+    "@mpb/storefront-http": "workspace:*",
+    "@mpb/storefront-http-api": "workspace:*",
+    "fastify": "catalog:"
+  },
+  "devDependencies": {
+    "@mpb/golden": "workspace:*",
+    "@mpb/showcase": "workspace:*"
+  }
+}

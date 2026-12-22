@@ -1,0 +1,6 @@
+[
+{"_tag":"Shopper","shopper":{"_tag":"Guest","guestId":"guest-7"}},
+{"_tag":"Shopper","shopper":{"_tag":"Customer","customerId":"cust-print-shop-pro"}},
+{"_tag":"Staff","employee":"emp-1"},
+{"_tag":"Staff","employee":"emp-3"}
+]

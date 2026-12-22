@@ -1,0 +1,3 @@
+[
+{"id":"promo-summer-26","code":"SUMMER26","benefit":{"_tag":"PercentageOff","percent":"15"},"constraints":{"maxUses":100,"currentUses":0,"allowedCategories":[],"allowedSegments":["Business"],"allowedCustomerIds":[]},"isActive":false,"createdAt":"2025-06-15T12:04:39Z"}
+]

@@ -1,0 +1,11 @@
+[
+{"_tag":"FreeDelivery"},
+{"_tag":"PercentageOff","percent":"25"},
+{"_tag":"FixedAmountOff","amount":{"amount":"100","currency":"CZK"}},
+{"_tag":"PercentageOff","percent":"10"},
+{"_tag":"PercentageOff","percent":"20"},
+{"_tag":"PercentageOff","percent":"15"},
+{"_tag":"PercentageOff","percent":"12.5"},
+{"_tag":"FixedAmountOff","amount":{"amount":"1234.50","currency":"CZK"}},
+{"_tag":"FixedAmountOff","amount":{"amount":"0","currency":"EUR"}}
+]

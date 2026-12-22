@@ -1,0 +1,17 @@
+{
+  "name": "@mpb/demo-data",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@mpb/artwork-core": "workspace:*",
+    "@mpb/customers-core": "workspace:*",
+    "@mpb/identity-core": "workspace:*",
+    "@mpb/manufacturing-core": "workspace:*",
+    "@mpb/ordering-core": "workspace:*",
+    "@mpb/shared": "workspace:*"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "@mpb/ordering-core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./ports": "./src/ports.ts"
+  },
+  "dependencies": {
+    "@mpb/shared": "workspace:*",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@mpb/golden": "workspace:*"
+  }
+}

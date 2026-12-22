@@ -1,0 +1,8 @@
+[
+{},
+{"status":"PendingApproval"},
+{"segment":"Agency","query":"design"},
+{"tier":"Gold"},
+{"status":"PendingApproval","segment":"Individual","tier":"Standard","query":"Příliš žluťoučký kůň \"úpěl\""},
+{"status":"Active","segment":"Business","tier":"Silver","query":"plain text"}
+]

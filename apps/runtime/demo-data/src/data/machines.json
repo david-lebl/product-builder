@@ -1,0 +1,79 @@
+[
+  {
+    "id": "mach-xerox-iridesse",
+    "name": "Xerox Iridesse Production Press",
+    "stationType": "DigitalPrinter",
+    "status": "Online",
+    "notes": ""
+  },
+  {
+    "id": "mach-heidelberg-sm52",
+    "name": "Heidelberg Speedmaster 52",
+    "stationType": "OffsetPress",
+    "status": "Online",
+    "notes": ""
+  },
+  {
+    "id": "mach-mimaki-jv300",
+    "name": "Mimaki JV300-160 Solvent",
+    "stationType": "LargeFormatPrinter",
+    "status": "Online",
+    "notes": ""
+  },
+  {
+    "id": "mach-swissqprint-nyala",
+    "name": "swissQprint Nyala UV",
+    "stationType": "LargeFormatPrinter",
+    "status": "Online",
+    "notes": ""
+  },
+  {
+    "id": "mach-komfi-delta",
+    "name": "Komfi Delta 52 Laminator",
+    "stationType": "Laminator",
+    "status": "Online",
+    "notes": ""
+  },
+  {
+    "id": "mach-polar-78",
+    "name": "Polar 78 Guillotine Cutter",
+    "stationType": "Cutter",
+    "status": "Online",
+    "notes": ""
+  },
+  {
+    "id": "mach-mbo-t530",
+    "name": "MBO T530 Folding Machine",
+    "stationType": "Folder",
+    "status": "Online",
+    "notes": ""
+  },
+  {
+    "id": "mach-horizon-bq270",
+    "name": "Horizon BQ-270 Perfect Binder",
+    "stationType": "Binder",
+    "status": "Online",
+    "notes": ""
+  },
+  {
+    "id": "mach-brother-gtx",
+    "name": "Brother GTX Pro DTG",
+    "stationType": "GarmentPrinter",
+    "status": "Online",
+    "notes": ""
+  },
+  {
+    "id": "mach-mhm-synchro",
+    "name": "MHM Synchroprint Screen Press",
+    "stationType": "ScreenPrinter",
+    "status": "Online",
+    "notes": ""
+  },
+  {
+    "id": "mach-heidelberg-offline",
+    "name": "Heidelberg Windmill (Maintenance)",
+    "stationType": "Letterpress",
+    "status": "Maintenance",
+    "notes": "Scheduled roller service"
+  }
+]

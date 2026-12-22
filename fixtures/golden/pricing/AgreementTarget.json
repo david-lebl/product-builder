@@ -1,0 +1,10 @@
+[
+{"_tag":"SpecificCustomer","customerId":"cust-print-shop-pro"},
+{"_tag":"SpecificCustomer","customerId":"cust-graphic-design-co"},
+{"_tag":"SpecificCustomer","customerId":"cust-mega-corp"},
+{"_tag":"SpecificCustomer","customerId":"cust-event-agency"},
+{"_tag":"SpecificCustomer","customerId":"cust-ad-studio"},
+{"_tag":"SpecificCustomer","customerId":"cust-startup-hub"},
+{"_tag":"TierDefault","tier":"Silver"},
+{"_tag":"TierDefault","tier":"Standard"}
+]

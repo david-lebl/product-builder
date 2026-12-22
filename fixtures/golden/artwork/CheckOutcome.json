@@ -1,0 +1,12 @@
+[
+{"_tag":"Failed","detail":"Resolution 180 DPI is below minimum 300 DPI"},
+{"_tag":"Failed","detail":"Bleed 1mm is less than required 3mm"},
+{"_tag":"Passed"},
+{"_tag":"Warning","detail":"RGB artwork will be auto-converted to CMYK; minor color shift possible"},
+{"_tag":"Warning","detail":"Unflattened transparency detected — verify overprint preview"},
+{"_tag":"Failed","detail":"Expected 2 page(s), found 1"},
+{"_tag":"Warning","detail":"Příliš žluťoučký kůň \"úpěl\""},
+{"_tag":"Warning","detail":"plain text"},
+{"_tag":"Failed","detail":"Příliš žluťoučký kůň \"úpěl\""},
+{"_tag":"Failed","detail":"plain text"}
+]

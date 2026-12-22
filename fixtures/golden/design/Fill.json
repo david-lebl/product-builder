@@ -1,0 +1,12 @@
+[
+{"_tag":"Solid","color":"#ffffff"},
+{"_tag":"Solid","color":"#4f46e5"},
+{"_tag":"Solid","color":"#f5efe6"},
+{"_tag":"Gradient","from":"#1e1b4b","to":"#4f46e5","angleDeg":35},
+{"_tag":"Solid","color":"#1f2937"},
+{"_tag":"Solid","color":"#f97316"},
+{"_tag":"NoFill"},
+{"_tag":"Solid","color":"#1a2b3c"},
+{"_tag":"Gradient","from":"#1a2b3c","to":"#1a2b3c","angleDeg":12.5},
+{"_tag":"Gradient","from":"#ffffff","to":"#ffffff","angleDeg":0.25}
+]

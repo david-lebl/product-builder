@@ -1,0 +1,166 @@
+[
+  {
+    "registrationNumber": "12345601",
+    "legalName": "Print Shop Pro s.r.o.",
+    "vatId": "CZ12345601",
+    "address": {
+      "street": "Vinohradská 10",
+      "city": "Praha",
+      "postalCode": "12000",
+      "countryCode": "CZ"
+    },
+    "active": true
+  },
+  {
+    "registrationNumber": "87654326",
+    "legalName": "Graphic Design Co.",
+    "vatId": "CZ87654326",
+    "address": {
+      "street": "Národní 5",
+      "city": "Praha",
+      "postalCode": "11000",
+      "countryCode": "CZ"
+    },
+    "active": true
+  },
+  {
+    "registrationNumber": "11223341",
+    "legalName": "MegaCorp a.s.",
+    "vatId": "CZ11223341",
+    "address": {
+      "street": "Wenceslas Square 1",
+      "city": "Praha",
+      "postalCode": "11000",
+      "countryCode": "CZ"
+    },
+    "active": true
+  },
+  {
+    "registrationNumber": "55667783",
+    "legalName": "Local Print",
+    "address": {
+      "street": "Masarykova 22",
+      "city": "Brno",
+      "postalCode": "60200",
+      "countryCode": "CZ"
+    },
+    "active": true
+  },
+  {
+    "registrationNumber": "99887762",
+    "legalName": "Event Agency s.r.o.",
+    "vatId": "CZ99887762",
+    "address": {
+      "street": "Dlouhá 15",
+      "city": "Praha",
+      "postalCode": "11000",
+      "countryCode": "CZ"
+    },
+    "active": true
+  },
+  {
+    "registrationNumber": "33445567",
+    "legalName": "Ad Studio s.r.o.",
+    "vatId": "CZ33445567",
+    "address": {
+      "street": "Karlova 8",
+      "city": "Praha",
+      "postalCode": "11000",
+      "countryCode": "CZ"
+    },
+    "active": true
+  },
+  {
+    "registrationNumber": "77889908",
+    "legalName": "StartupHub z.s.",
+    "address": {
+      "street": "Technická 2",
+      "city": "Praha",
+      "postalCode": "16000",
+      "countryCode": "CZ"
+    },
+    "active": true
+  },
+  {
+    "registrationNumber": "44556675",
+    "legalName": "Packaging Ltd.",
+    "vatId": "CZ44556675",
+    "address": {
+      "street": "Průmyslová 30",
+      "city": "Ostrava",
+      "postalCode": "70200",
+      "countryCode": "CZ"
+    },
+    "active": true
+  },
+  {
+    "registrationNumber": "66778808",
+    "legalName": "Suspended Co.",
+    "address": {
+      "street": "Hlavní 1",
+      "city": "Plzeň",
+      "postalCode": "30100",
+      "countryCode": "CZ"
+    },
+    "active": true
+  },
+  {
+    "registrationNumber": "11009900",
+    "legalName": "Pending Co.",
+    "vatId": "CZ11009900",
+    "address": {
+      "street": "Nová 42",
+      "city": "Liberec",
+      "postalCode": "46001",
+      "countryCode": "CZ"
+    },
+    "active": true
+  },
+  {
+    "registrationNumber": "28991125",
+    "legalName": "Atelier Nova s.r.o.",
+    "vatId": "CZ28991125",
+    "address": {
+      "street": "Korunní 2569/108",
+      "city": "Praha 10",
+      "postalCode": "10100",
+      "countryCode": "CZ"
+    },
+    "active": true
+  },
+  {
+    "registrationNumber": "12345628",
+    "legalName": "Tiskárna U Mostu s.r.o.",
+    "vatId": "CZ12345628",
+    "address": {
+      "street": "Mostecká 21",
+      "city": "Brno",
+      "postalCode": "60200",
+      "countryCode": "CZ"
+    },
+    "active": true
+  },
+  {
+    "registrationNumber": "12345610",
+    "legalName": "Kavárna Pod Lípou",
+    "address": {
+      "street": "Lipová 3",
+      "city": "Olomouc",
+      "postalCode": "77900",
+      "countryCode": "CZ"
+    },
+    "active": true
+  },
+  {
+    "registrationNumber": "11009918",
+    "legalName": "Zaniklá Reklama s.r.o.",
+    "vatId": "CZ11009918",
+    "address": {
+      "street": "Krátká 1",
+      "city": "Plzeň",
+      "postalCode": "30100",
+      "countryCode": "CZ"
+    },
+    "active": false
+  }
+]

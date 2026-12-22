@@ -1,0 +1,4 @@
+[
+{"challengeId":"otp-ch-1010","principal":{"_tag":"Customer","customerId":"cust-print-shop-pro","displayName":"Print Shop Pro s.r.o.","email":"jan@printshoppro.cz"},"maskedDestination":"ja***@printshoppro.cz","expiresAt":"2025-06-15T12:05:17Z"},
+{"challengeId":"otp-ch-1016","principal":{"_tag":"Customer","customerId":"cust-graphic-design-co","displayName":"Graphic Design Co.","email":"marie@graphicdesign.cz"},"maskedDestination":"ma***@graphicdesign.cz","expiresAt":"2025-06-15T12:05:22Z"}
+]

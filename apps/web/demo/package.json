@@ -1,0 +1,23 @@
+{
+  "name": "@mpb/web-demo",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@mpb/backoffice-api": "workspace:*",
+    "@mpb/customers-ares": "workspace:*",
+    "@mpb/shared": "workspace:*",
+    "@mpb/showcase": "workspace:*",
+    "@mpb/storefront-api": "workspace:*",
+    "@mpb/ui-backoffice": "workspace:*",
+    "@mpb/ui-calculator": "workspace:*",
+    "@mpb/ui-files": "workspace:*",
+    "@mpb/ui-kit": "workspace:*",
+    "@mpb/ui-shared": "workspace:*",
+    "@mpb/ui-storefront": "workspace:*",
+    "solid-js": "catalog:"
+  }
+}

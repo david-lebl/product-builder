@@ -1,0 +1,8 @@
+[
+{"statuses":[]},
+{"statuses":[],"query":"Tereza"},
+{"statuses":["AwaitingPayment","Confirmed"],"paymentStatus":"Pending"},
+{"statuses":[],"customerId":"cust-print-shop-pro"},
+{"statuses":["Placed","AwaitingPayment"],"paymentStatus":"Pending","customerId":"cust-print-shop-pro","query":"Příliš žluťoučký kůň \"úpěl\""},
+{"statuses":["Placed","AwaitingPayment"],"paymentStatus":"Authorized","customerId":"cust-mega-corp","query":"plain text"}
+]

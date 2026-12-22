@@ -1,0 +1,16 @@
+{
+  "name": "@mpb/ui-kit",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@fluent/bundle": "catalog:",
+    "solid-js": "catalog:"
+  },
+  "devDependencies": {
+    "@mpb/ui-testkit": "workspace:*"
+  }
+}

@@ -1,0 +1,11 @@
+[
+{"minThreshold":"1","maxThreshold":"49","multiplier":"1.00"},
+{"minThreshold":"50","maxThreshold":"249","multiplier":"0.90"},
+{"minThreshold":"250","maxThreshold":"999","multiplier":"0.80"},
+{"minThreshold":"1000","multiplier":"0.70"},
+{"minThreshold":"1","maxThreshold":"249","multiplier":"1.00"},
+{"minThreshold":"250","maxThreshold":"999","multiplier":"0.90"},
+{"minThreshold":"12.50","maxThreshold":"12.50","multiplier":"12.50"},
+{"minThreshold":"0.0425","multiplier":"0.0425"},
+{"minThreshold":"100","maxThreshold":"0.0425","multiplier":"100"}
+]

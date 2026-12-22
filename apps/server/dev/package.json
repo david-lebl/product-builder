@@ -1,0 +1,40 @@
+{
+  "name": "@mpb/server-dev",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@mpb/artwork-core": "workspace:*",
+    "@mpb/backoffice-api": "workspace:*",
+    "@mpb/catalog-core": "workspace:*",
+    "@mpb/customers-ares": "workspace:*",
+    "@mpb/customers-core": "workspace:*",
+    "@mpb/demo-data": "workspace:*",
+    "@mpb/design-core": "workspace:*",
+    "@mpb/design-pdf": "workspace:*",
+    "@mpb/identity-core": "workspace:*",
+    "@mpb/manufacturing-core": "workspace:*",
+    "@mpb/notifications-core": "workspace:*",
+    "@mpb/ordering-core": "workspace:*",
+    "@mpb/platform-blob": "workspace:*",
+    "@mpb/platform-config": "workspace:*",
+    "@mpb/platform-db": "workspace:*",
+    "@mpb/platform-mail": "workspace:*",
+    "@mpb/pricing-core": "workspace:*",
+    "@mpb/seed": "workspace:*",
+    "@mpb/server-core": "workspace:*",
+    "@mpb/server-prod": "workspace:*",
+    "@mpb/shared": "workspace:*",
+    "@mpb/showcase": "workspace:*",
+    "@mpb/storefront-api": "workspace:*",
+    "@mpb/wiring": "workspace:*"
+  },
+  "devDependencies": {
+    "@mpb/golden": "workspace:*",
+    "@mpb/ui-files": "workspace:*",
+    "@mpb/ui-http-client": "workspace:*"
+  }
+}

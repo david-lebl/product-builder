@@ -1,0 +1,13 @@
+[
+{"_tag":"Customer","name":"Anna Nová"},
+{"_tag":"Customer","customerId":"cust-print-shop-pro","name":"Jan Novák"},
+{"_tag":"Employee","employeeId":"emp-1","name":"Admin Operator"},
+{"_tag":"Customer","customerId":"cust-mega-corp","name":"Petr Dvořák"},
+{"_tag":"Employee","employeeId":"emp-3","name":"Operations Manager"},
+{"_tag":"Customer","name":"Lukáš Dvořák"},
+{"_tag":"System"},
+{"_tag":"Customer","customerId":"cust-print-shop-pro","name":"Příliš žluťoučký kůň"},
+{"_tag":"Customer","name":"Line 1\nLine \"2\""},
+{"_tag":"Employee","employeeId":"emp-1","name":"Příliš žluťoučký kůň"},
+{"_tag":"Employee","employeeId":"emp-3"}
+]

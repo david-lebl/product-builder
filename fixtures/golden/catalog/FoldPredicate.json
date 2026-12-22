@@ -1,0 +1,7 @@
+[
+{"_tag":"AllowedFolds","folds":["ZFold","Gate","RollFold","Tri","Accordion","Half"]},
+{"_tag":"AllowedFolds","folds":["Half","Tri"]},
+{"_tag":"AllowedFolds","folds":[]},
+{"_tag":"FoldIs","fold":"Half"},
+{"_tag":"FoldIs","fold":"Tri"}
+]

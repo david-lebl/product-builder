@@ -1,0 +1,11 @@
+[
+{"registrationNumber":"28991125","legalName":"Atelier Nova s.r.o.","vatId":"CZ28991125","address":{"street":"Korunní 2569/108","city":"Praha 10","postalCode":"10100","countryCode":"CZ"},"active":true},
+{"registrationNumber":"12345601","legalName":"Print Shop Pro s.r.o.","vatId":"CZ12345601","address":{"street":"Vinohradská 10","city":"Praha","postalCode":"12000","countryCode":"CZ"},"active":true},
+{"registrationNumber":"87654326","legalName":"Graphic Design Co.","vatId":"CZ87654326","address":{"street":"Národní 5","city":"Praha","postalCode":"11000","countryCode":"CZ"},"active":true},
+{"registrationNumber":"11223341","legalName":"MegaCorp a.s.","vatId":"CZ11223341","address":{"street":"Wenceslas Square 1","city":"Praha","postalCode":"11000","countryCode":"CZ"},"active":true},
+{"registrationNumber":"55667783","legalName":"Local Print","address":{"street":"Masarykova 22","city":"Brno","postalCode":"60200","countryCode":"CZ"},"active":true},
+{"registrationNumber":"99887762","legalName":"Event Agency s.r.o.","vatId":"CZ99887762","address":{"street":"Dlouhá 15","city":"Praha","postalCode":"11000","countryCode":"CZ"},"active":true},
+{"registrationNumber":"Příliš žluťoučký kůň","legalName":"Příliš žluťoučký kůň","vatId":"Příliš žluťoučký kůň","address":{"street":"Příliš žluťoučký kůň","city":"Příliš žluťoučký kůň","postalCode":"Příliš žluťoučký kůň","countryCode":"Příliš žluťoučký kůň"},"active":true},
+{"registrationNumber":"Line 1\nLine \"2\"","legalName":"Line 1\nLine \"2\"","active":false},
+{"registrationNumber":"Příliš žluťoučký kůň","legalName":"Příliš žluťoučký kůň","vatId":"Line 1\nLine \"2\"","address":{"street":"Line 1\nLine \"2\"","city":"Line 1\nLine \"2\"","postalCode":"Line 1\nLine \"2\"","countryCode":"Line 1\nLine \"2\""},"active":true}
+]

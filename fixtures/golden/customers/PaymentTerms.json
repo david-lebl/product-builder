@@ -1,0 +1,8 @@
+[
+{"_tag":"NetInvoice","dueDays":14,"creditLimit":{"amount":"100000","currency":"CZK"}},
+{"_tag":"PrepaidOnly"},
+{"_tag":"NetInvoice","dueDays":30,"creditLimit":{"amount":"500000","currency":"CZK"}},
+{"_tag":"NetInvoice","dueDays":14,"creditLimit":{"amount":"50000","currency":"CZK"}},
+{"_tag":"NetInvoice","dueDays":2,"creditLimit":{"amount":"1234.50","currency":"CZK"}},
+{"_tag":"NetInvoice","dueDays":1,"creditLimit":{"amount":"0","currency":"EUR"}}
+]

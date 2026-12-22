@@ -1,0 +1,16 @@
+{
+  "name": "@mpb/ui-files",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@mpb/artwork-core": "workspace:*",
+    "@mpb/backoffice-api": "workspace:*",
+    "@mpb/identity-core": "workspace:*",
+    "@mpb/shared": "workspace:*",
+    "@mpb/storefront-api": "workspace:*"
+  }
+}

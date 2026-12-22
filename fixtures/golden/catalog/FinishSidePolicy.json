@@ -1,0 +1,8 @@
+[
+{"_tag":"Selectable","allowed":["Front","Both"],"default":"Front"},
+{"_tag":"NotApplicable"},
+{"_tag":"Fixed","side":"Front"},
+{"_tag":"Fixed","side":"Back"},
+{"_tag":"Selectable","allowed":["Front","Back"],"default":"Front"},
+{"_tag":"Selectable","allowed":[],"default":"Back"}
+]

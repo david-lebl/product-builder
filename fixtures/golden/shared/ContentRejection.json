@@ -1,0 +1,13 @@
+[
+{"_tag":"UnsupportedFormat","allowed":["tiff","png","pdf","jpeg","svg"]},
+{"_tag":"SizeMismatch","declared":54,"received":44},
+{"_tag":"Empty"},
+{"_tag":"TooLarge","max":2048},
+{"_tag":"TooLarge","max":8388608},
+{"_tag":"SizeMismatch","declared":2048,"received":2048},
+{"_tag":"SizeMismatch","declared":8388608,"received":8388608},
+{"_tag":"UnsupportedFormat","detected":"pdf","allowed":["pdf","tiff"]},
+{"_tag":"UnsupportedFormat","allowed":[]},
+{"_tag":"UnsafeContent","reason":"Příliš žluťoučký kůň \"úpěl\""},
+{"_tag":"UnsafeContent","reason":"plain text"}
+]

@@ -1,0 +1,12 @@
+[
+{"value":{"_tag":"NotFound","registrationNumber":"87654334"},"message":"No company with IČO '87654334' is registered","status":404},
+{"value":{"_tag":"InvalidIdentifier","input":"28991126","reason":"IČO '28991126' has an invalid check digit"},"message":"'28991126' is not a valid IČO or DIČ: IČO '28991126' has an invalid check digit","status":400},
+{"value":{"_tag":"InvalidIdentifier","input":"Příliš žluťoučký kůň \"úpěl\"","reason":"Příliš žluťoučký kůň \"úpěl\""},"message":"'Příliš žluťoučký kůň \"úpěl\"' is not a valid IČO or DIČ: Příliš žluťoučký kůň \"úpěl\"","status":400},
+{"value":{"_tag":"InvalidIdentifier","input":"plain text","reason":"plain text"},"message":"'plain text' is not a valid IČO or DIČ: plain text","status":400},
+{"value":{"_tag":"NotResolvable","input":"Příliš žluťoučký kůň \"úpěl\""},"message":"DIČ 'Příliš žluťoučký kůň \"úpěl\"' belongs to a natural person; search by IČO instead","status":400},
+{"value":{"_tag":"NotResolvable","input":"plain text"},"message":"DIČ 'plain text' belongs to a natural person; search by IČO instead","status":400},
+{"value":{"_tag":"NotFound","registrationNumber":"Příliš žluťoučký kůň \"úpěl\""},"message":"No company with IČO 'Příliš žluťoučký kůň \"úpěl\"' is registered","status":404},
+{"value":{"_tag":"NotFound","registrationNumber":"plain text"},"message":"No company with IČO 'plain text' is registered","status":404},
+{"value":{"_tag":"RegistryUnavailable","detail":"Příliš žluťoučký kůň \"úpěl\""},"message":"The company registry is unavailable: Příliš žluťoučký kůň \"úpěl\"","status":503},
+{"value":{"_tag":"RegistryUnavailable","detail":"plain text"},"message":"The company registry is unavailable: plain text","status":503}
+]

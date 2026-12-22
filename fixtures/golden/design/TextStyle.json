@@ -1,0 +1,11 @@
+[
+{"fontKey":"montserrat","sizePt":20.5,"weight":700,"italic":false,"color":"#1f2937","align":"Left","verticalAlign":"Top","lineHeight":1.25,"letterSpacingEm":0,"uppercase":false,"underline":false},
+{"fontKey":"montserrat","sizePt":11.5,"weight":500,"italic":false,"color":"#4f46e5","align":"Left","verticalAlign":"Top","lineHeight":1.25,"letterSpacingEm":0.04,"uppercase":true,"underline":false},
+{"fontKey":"inter","sizePt":11,"weight":400,"italic":false,"color":"#1f2937","align":"Left","verticalAlign":"Middle","lineHeight":1.6,"letterSpacingEm":0,"uppercase":false,"underline":false},
+{"fontKey":"bebas","sizePt":31,"weight":400,"italic":false,"color":"#ffffff","align":"Left","verticalAlign":"Top","lineHeight":1.25,"letterSpacingEm":0.08,"uppercase":false,"underline":false},
+{"fontKey":"inter","sizePt":11,"weight":400,"italic":false,"color":"#c7d2fe","align":"Left","verticalAlign":"Top","lineHeight":1.25,"letterSpacingEm":0,"uppercase":false,"underline":false},
+{"fontKey":"montserrat","sizePt":15.5,"weight":700,"italic":false,"color":"#1e1b4b","align":"Left","verticalAlign":"Top","lineHeight":1.25,"letterSpacingEm":0,"uppercase":false,"underline":false},
+{"fontKey":"Příliš žluťoučký kůň \"úpěl\"","sizePt":12.5,"weight":2,"italic":true,"color":"#1a2b3c","align":"Left","verticalAlign":"Top","lineHeight":12.5,"letterSpacingEm":12.5,"uppercase":true,"underline":true},
+{"fontKey":"plain text","sizePt":0.25,"weight":1,"italic":false,"color":"#ffffff","align":"Center","verticalAlign":"Middle","lineHeight":0.25,"letterSpacingEm":0.25,"uppercase":false,"underline":false},
+{"fontKey":"Příliš žluťoučký kůň \"úpěl\"","sizePt":12.5,"weight":2,"italic":true,"color":"#1a2b3c","align":"Right","verticalAlign":"Bottom","lineHeight":12.5,"letterSpacingEm":12.5,"uppercase":true,"underline":true}
+]

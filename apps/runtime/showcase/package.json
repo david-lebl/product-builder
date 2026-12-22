@@ -1,0 +1,41 @@
+{
+  "name": "@mpb/showcase",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@mpb/artwork-core": "workspace:*",
+    "@mpb/artwork-memory": "workspace:*",
+    "@mpb/backoffice-api": "workspace:*",
+    "@mpb/backoffice-core": "workspace:*",
+    "@mpb/catalog-core": "workspace:*",
+    "@mpb/catalog-memory": "workspace:*",
+    "@mpb/customers-core": "workspace:*",
+    "@mpb/customers-memory": "workspace:*",
+    "@mpb/demo-data": "workspace:*",
+    "@mpb/design-core": "workspace:*",
+    "@mpb/design-memory": "workspace:*",
+    "@mpb/identity-core": "workspace:*",
+    "@mpb/identity-memory": "workspace:*",
+    "@mpb/manufacturing-core": "workspace:*",
+    "@mpb/manufacturing-memory": "workspace:*",
+    "@mpb/notifications-core": "workspace:*",
+    "@mpb/notifications-memory": "workspace:*",
+    "@mpb/notifications-templates": "workspace:*",
+    "@mpb/ordering-core": "workspace:*",
+    "@mpb/ordering-memory": "workspace:*",
+    "@mpb/pricing-core": "workspace:*",
+    "@mpb/pricing-memory": "workspace:*",
+    "@mpb/seed": "workspace:*",
+    "@mpb/shared": "workspace:*",
+    "@mpb/storefront-api": "workspace:*",
+    "@mpb/storefront-core": "workspace:*",
+    "@mpb/wiring": "workspace:*"
+  },
+  "devDependencies": {
+    "@mpb/golden": "workspace:*"
+  }
+}
