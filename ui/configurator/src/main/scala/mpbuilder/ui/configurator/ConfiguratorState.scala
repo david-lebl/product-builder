@@ -10,6 +10,7 @@ import mpbuilder.storefront.*
 import mpbuilder.ui.shared.components.{ArtworkComponents, PriceMatrixStatus}
 import mpbuilder.ui.shared.files.{BrowserPickedFile, UploadIssue}
 import mpbuilder.ui.kit.components.SignalOps.*
+import mpbuilder.ui.kit.form.NumberBindings
 import mpbuilder.ui.kit.i18n.AppI18n
 import mpbuilder.ui.kit.task.Loaders
 
@@ -33,7 +34,11 @@ final case class DraftConfig(
     artworks: Map[ComponentKey, ArtworkSubmissionView] = Map.empty,
     /** Artworks that were designed in the Visual Editor (re-openable with "Edit design"). */
     designs: Map[ComponentKey, DesignId] = Map.empty
-)
+):
+  def component(key: ComponentKey): Option[DraftComponent] = components.find(_.key == key)
+
+  def finish(key: ComponentKey, id: FinishId): Option[FinishSelection] =
+    component(key).flatMap(_.finishes.find(_.finishId == id))
 
 /** Request from the configurator to open the (lazily loaded) Visual Editor for one printable component. */
 final case class DesignOnlineRequest(
@@ -143,6 +148,8 @@ final class ConfiguratorController(
       * it edited (see [[hasUserEdits]]).
       */
     private val baseline: SignalRef[DraftConfig],
+    /** The number fields. Loading another draft drops the texts they did not accept. */
+    val numbers: NumberBindings,
     /** Background loads observing the draft (event handlers never await them). */
     val loaders: Loaders
 ):
@@ -184,7 +191,7 @@ final class ConfiguratorController(
 
   /** Replaces the draft with a freshly loaded one, which becomes the baseline of [[hasUserEdits]]. */
   private def load(next: DraftConfig): Unit < Sync =
-    draft.set(next).andThen(baseline.set(next))
+    draft.set(next).andThen(baseline.set(next)).andThen(numbers.reset)
 
   /** Stops editing / copying a cart line. The draft keeps its configuration but lets go of the line's artworks and
     * note, which stay with the line.
@@ -308,6 +315,7 @@ final class ConfiguratorController(
         next.copy(artworks = cur.artworks.filter((k, _) => keys(k)), designs = cur.designs.filter((k, _) => keys(k)))
       }
       .andThen(baseline.set(next))
+      .andThen(numbers.reset)
 
   /** A change the shopper did not make (catalog update, pruned finishes) keeps an unedited draft unedited. */
   private def rebase(before: DraftConfig, after: DraftConfig): Unit < Sync =
@@ -754,6 +762,7 @@ object ConfiguratorController:
         lineModeRef,
         catRevRef,
         baseRef,
+        NumberBindings(),
         lds
       )
       _ <- ctrl.startLoaders
