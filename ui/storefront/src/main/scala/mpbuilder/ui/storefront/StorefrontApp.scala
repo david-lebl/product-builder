@@ -2,13 +2,13 @@ package mpbuilder.ui.storefront
 
 import kyo.*
 import kyo.UI.*
-import kyo.Style.*
-import mpbuilder.ui.kit.components.{Button, IconButton}
+import kyo.Style.{Prop as _, *}
 import mpbuilder.catalog.{PresetId, ProductCategory}
 import mpbuilder.shared.*
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.shared.i18n.Languages
-import mpbuilder.ui.kit.components.{Controls, Icons, LoadingIndicators}
+import mpbuilder.ui.kit.components.{Button, Controls, IconButton, Icons, LoadingIndicators}
+import mpbuilder.ui.kit.components.SignalOps.prompt
 import mpbuilder.ui.kit.components.Icons.Icon
 import mpbuilder.ui.configurator.{ConfiguratorHost, ConfiguratorView, DesignOnlineRequest}
 import mpbuilder.ui.kit.theme.KitTheme.*
@@ -35,10 +35,11 @@ object StorefrontApp:
     for
       catalogUI    <- CatalogView.render(state, designStudioHref)
       detailPreset <- Signal.initRef[Option[PresetId]](None)
+      detailQty    <- Signal.initRef[Option[String]](None)
       accountUI    <- AccountView.render(state)
       orderLinkUI = OrderLinkView.render(state)
       cartDrawerUI <- CartDrawer.render(state)
-      authModalUI  <- AuthModal.render(state)
+      signIn       <- SignInSession.init(state)
     yield
       val builderHost = ConfiguratorHost.Storefront(
         onAddToCart = (draft, _) => state.addDraftToCart(draft),
@@ -87,7 +88,7 @@ object StorefrontApp:
             currentRoute match
               case AppRoute.Catalog              => catalogUI
               case AppRoute.ProductDetail(catId) =>
-                ProductDetailView.render(state, catId, detailPreset, designFromDetail, designStudioHref)
+                ProductDetailView.render(state, catId, detailPreset, detailQty, designFromDetail, designStudioHref)
               case AppRoute.Builder(_, _) => builderUI
               case AppRoute.Checkout(_)   =>
                 checkoutOpt match
@@ -119,8 +120,7 @@ object StorefrontApp:
                 if showDemoNote then span(state.i18n.t("footer-static-note")).style(smallText) else UI.empty,
                 adminHref match
                   case Some(href) =>
-                    a.cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                      .href(UI.Href.Path(href))(Icons(Icon.Shield, 14), span(state.i18n.t("nav-admin")))
+                    Button(state.i18n.t("nav-admin")).small.icon(Icon.Shield).href(href).ui
                   case None => UI.empty
               )
             )
@@ -128,7 +128,7 @@ object StorefrontApp:
         // Overlays
         state.assistant.fold(UI.empty: UI)(AssistantPanel.render(state, _)),
         cartDrawerUI,
-        authModalUI,
+        AuthModal.render(state, signIn),
         state.artworkPreview.render(state.i18n.language, url => state.notifyLinkCopied(url)),
         renderToast(state)
       )
@@ -150,11 +150,8 @@ object StorefrontApp:
         .combineLatest(state.currentCustomer)
         .combineLatest(state.cartItemCountSignal)
 
-    def navBtn(icon: Icon, labelKey: String, active: Boolean, action: => Unit < Async): UI =
-      button
-        .cssClass(if active then "mp-btn mp-btn-on mp-btn-sm" else "mp-btn mp-btn-ghost mp-btn-sm")
-        .aria("current", if active then "page" else "false")
-        .onClick(action)(Icons(icon, 16), span(state.i18n.t(labelKey)).cssClass("mp-nav-label"))
+    def navItem(icon: Icon, labelKey: String): Button =
+      Button(state.i18n.t(labelKey)).ghost.small.icon(icon).iconOnCompact
 
     // The mobile menu lives inside the sticky header so it opens under the header
     // at the current scroll position instead of at the top of the document.
@@ -162,8 +159,7 @@ object StorefrontApp:
       div.cssClass("mp-header-inner")(
         // Brand
         button
-          .cssClass("mp-btn mp-btn-ghost")
-          .style(Style.padding(4.px, 8.px, 4.px, 4.px).gap(10.px).hover(Style.bg(Color.transparent)))
+          .cssClass("mp-brand")
           .aria("label", "PrintCraft Studio")
           .onClick(state.openCatalog)(
             logoMark(),
@@ -184,25 +180,17 @@ object StorefrontApp:
             nav
               .cssClass("mp-desktop-nav")
               .aria("label", if isCs then "Hlavní navigace" else "Main navigation")(
-                navBtn(Icon.Grid, "nav-catalog", isCatalog, state.openCatalog),
-                navBtn(Icon.Wand, "nav-builder", isBuilder, state.openBuilder()),
+                navItem(Icon.Grid, "nav-catalog").current(isCatalog).onClick(state.openCatalog).ui,
+                navItem(Icon.Wand, "nav-builder").current(isBuilder).onClick(state.openBuilder()).ui,
                 designStudioHref match
-                  case Some(href) =>
-                    a.cssClass("mp-btn mp-btn-ghost mp-btn-sm")
-                      .href(UI.Href.Path(href))(
-                        Icons(Icon.Pencil, 16),
-                        span(state.i18n.t("nav-design-studio")).cssClass("mp-nav-label")
-                      )
-                  case None => UI.empty,
-                if sessOpt.isDefined then navBtn(Icon.User, "nav-account", isAccount, state.openAccount) else UI.empty,
+                  case Some(href) => navItem(Icon.Pencil, "nav-design-studio").href(href).ui
+                  case None       => UI.empty,
+                if sessOpt.isDefined then
+                  navItem(Icon.User, "nav-account").current(isAccount).onClick(state.openAccount).ui
+                else UI.empty,
                 adminHref match
-                  case Some(href) =>
-                    a.cssClass("mp-btn mp-btn-ghost mp-btn-sm")
-                      .href(UI.Href.Path(href))(
-                        Icons(Icon.Shield, 16),
-                        span(state.i18n.t("nav-admin")).cssClass("mp-nav-label")
-                      )
-                  case None => UI.empty
+                  case Some(href) => navItem(Icon.Shield, "nav-admin").href(href).ui
+                  case None       => UI.empty
               ),
 
             div
@@ -217,25 +205,18 @@ object StorefrontApp:
             div.cssClass("mp-desktop-nav")(
               sessOpt match
                 case Some(sess) =>
-                  button
-                    .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                    .style(Style.padding(3.px, 10.px, 3.px, 3.px).gap(8.px).rounded(999.px))
-                    .onClick(state.openAccount)(
-                      Controls.avatar(sess.displayName, "sm"),
-                      span(sess.displayName)
-                        .cssClass("mp-nav-label")
-                        .style(Style.fontSize(13.px).fontWeight(FontWeight.w700).color(ink)),
-                      custOpt match
-                        case Some(c) => tierBadge(c.tier, compact = true)
-                        case None    => UI.empty
-                    )
+                  Button(sess.displayName).extraSmall
+                    .leading(Controls.avatar(sess.displayName, "sm"))
+                    .trailing(custOpt.fold(UI.empty)(c => tierBadge(c.tier, compact = true)))
+                    .iconOnCompact
+                    .onClick(state.openAccount)
+                    .ui
                 case None =>
-                  button
-                    .cssClass("mp-btn mp-btn-secondary mp-btn-sm")
-                    .onClick(state.authModalOpen.set(true))(
-                      Icons(Icon.LogIn, 15),
-                      span(state.i18n.t("nav-sign-in")).cssClass("mp-nav-label")
-                    )
+                  Button(state.i18n.t("nav-sign-in")).small
+                    .icon(Icon.LogIn)
+                    .iconOnCompact
+                    .onClick(state.authModalOpen.set(true))
+                    .ui
             ),
 
             // Cart
@@ -250,7 +231,7 @@ object StorefrontApp:
             // Mobile menu toggle
             div.cssClass("mp-mobile-only")(
               state.mobileMenuOpen.render { open =>
-                IconButton(if open then Icon.Close else Icon.Menu, "Menu").outlined
+                IconButton(if open then Icon.Close else Icon.Menu, state.i18n.t("nav-menu")).outlined
                   .expanded(open)
                   .onClick(state.mobileMenuOpen.updateAndGet(!_))
                   .ui: UI
@@ -267,11 +248,9 @@ object StorefrontApp:
       adminHref: Option[String],
       designStudioHref: Option[String]
   ): UI =
-    def item(icon: Icon, labelNode: UI, action: => Unit < Async): UI =
-      button
-        .cssClass("mp-btn mp-btn-ghost")
-        .style(Style.justify(Justification.start).width(100.pct).padding(11.px, 12.px).fontSize(15.px))
-        .onClick(state.mobileMenuOpen.set(false).andThen(action))(Icons(icon, 18), labelNode)
+    def item(icon: Icon, labelKey: String): Button =
+      Button(state.i18n.t(labelKey)).ghost.large.fullWidth.alignStart.icon(icon)
+    def goTo(page: => Unit < Async): Unit < Async = state.mobileMenuOpen.set(false).andThen(page)
 
     UI.when(state.mobileMenuOpen)(
       state.authSession.combineLatest(state.currentCustomer).render { case (sessOpt, custOpt) =>
@@ -288,31 +267,22 @@ object StorefrontApp:
                   )
                 )
               case None =>
-                button
-                  .cssClass("mp-btn mp-btn-primary")
-                  .style(Style.width(100.pct))
-                  .onClick(state.mobileMenuOpen.set(false).andThen(state.authModalOpen.set(true)))(
-                    Icons(Icon.LogIn, 16),
-                    span(state.i18n.t("nav-sign-in"))
-                  ),
+                Button(state.i18n.t("nav-sign-in")).primary.fullWidth
+                  .icon(Icon.LogIn)
+                  .onClick(goTo(state.authModalOpen.set(true)))
+                  .ui,
             nav.style(Style.column.gap(2.px))(
-              item(Icon.Grid, span(state.i18n.t("nav-catalog")), state.openCatalog),
-              item(Icon.Wand, span(state.i18n.t("nav-builder")), state.openBuilder()),
+              item(Icon.Grid, "nav-catalog").onClick(goTo(state.openCatalog)).ui,
+              item(Icon.Wand, "nav-builder").onClick(goTo(state.openBuilder())).ui,
               designStudioHref match
-                case Some(href) =>
-                  a.cssClass("mp-btn mp-btn-ghost")
-                    .style(Style.justify(Justification.start).width(100.pct).padding(11.px, 12.px).fontSize(15.px))
-                    .href(UI.Href.Path(href))(Icons(Icon.Pencil, 18), span(state.i18n.t("nav-design-studio")))
-                case None => UI.empty,
-              if sessOpt.isDefined then item(Icon.User, span(state.i18n.t("nav-account")), state.openAccount)
+                case Some(href) => item(Icon.Pencil, "nav-design-studio").href(href).ui
+                case None       => UI.empty,
+              if sessOpt.isDefined then item(Icon.User, "nav-account").onClick(goTo(state.openAccount)).ui
               else UI.empty,
               adminHref match
-                case Some(href) =>
-                  a.cssClass("mp-btn mp-btn-ghost")
-                    .style(Style.justify(Justification.start).width(100.pct).padding(11.px, 12.px).fontSize(15.px))
-                    // No onClick: Kyo UI prevents the default navigation of an anchor that has a click handler.
-                    .href(UI.Href.Path(href))(Icons(Icon.Shield, 18), span(state.i18n.t("nav-admin")))
-                case None => UI.empty
+                // No onClick: Kyo UI prevents the default navigation of an anchor that has a click handler.
+                case Some(href) => item(Icon.Shield, "nav-admin").href(href).ui
+                case None       => UI.empty
             ),
             div.style(
               Style.row

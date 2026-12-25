@@ -2,11 +2,12 @@ package mpbuilder.ui.storefront
 
 import kyo.*
 import kyo.UI.*
-import kyo.Style.*
+import kyo.Style.{Prop as _, *}
 import mpbuilder.ordering.*
 import mpbuilder.shared.*
 import mpbuilder.storefront.OrderAccess
 import mpbuilder.ui.kit.components.Badges.*
+import mpbuilder.ui.kit.components.Button
 import mpbuilder.ui.shared.components.CommonComponents.*
 import mpbuilder.ui.kit.theme.KitTheme.*
 import mpbuilder.ui.kit.theme.KitTheme.Palette.*
@@ -34,9 +35,7 @@ object OrderLinkView:
               .style(Style.align(Alignment.center).textAlign(TextAlign.center).gap(12.px).padding(48.px, 24.px))(
                 h1(state.i18n.t("order-link-invalid-title")).style(sectionTitle.margin(0.px)),
                 p(state.i18n.t("order-link-invalid-text")).style(mutedText.margin(0.px)),
-                button
-                  .cssClass("mp-btn mp-btn-primary")
-                  .onClick(state.openCatalog)(state.i18n.t("order-link-back"))
+                Button(state.i18n.t("order-link-back")).primary.onClick(state.openCatalog).ui
               )
 
           case LinkedOrder.Failed(message) =>
@@ -82,9 +81,7 @@ object OrderLinkView:
               h2(state.i18n.t("order-link-claim-guest-title")).style(sectionTitle.margin(0.px)),
               p(state.i18n.t("order-link-claim-guest-text")).style(mutedText.margin(0.px))
             ),
-            button
-              .cssClass("mp-btn mp-btn-secondary mp-order-link-claim-btn")
-              .onClick(state.authModalOpen.set(true))(state.i18n.t("order-link-claim-sign-in"))
+            Button(state.i18n.t("order-link-claim-sign-in")).onClick(state.authModalOpen.set(true)).ui
           )
       case Some(cust) =>
         val name = s"${cust.contact.firstName.value} ${cust.contact.lastName.value}"
@@ -100,9 +97,9 @@ object OrderLinkView:
                 )
               ).style(mutedText.margin(0.px))
             ),
-            button
-              .cssClass("mp-btn mp-btn-primary mp-order-link-claim-btn")
-              .onClick(state.linkGuestOrderToAccount(key))(state.i18n.t("order-link-claim-btn"))
+            Button(state.i18n.t("order-link-claim-btn")).primary
+              .onClick(state.loaders.spawn(state.linkGuestOrderToAccount(key)))
+              .ui
           )
     }
 

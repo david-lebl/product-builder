@@ -181,7 +181,7 @@ class CustomerManagerSpec extends Test[Any]:
     "create form renders with bound inputs, a generated-ID preview and segment-aware company block (EN & CS)" in {
       withState { (state, i18n) =>
         for
-          refs <- CustomerCreateForm.Refs.make(state.lookupCompany)
+          refs <- CustomerCreateForm.Refs.make(state.lookupCompany, state.loaders)
           _    <- refs.companyName.set("Ateliér Nová")
           form = CustomerCreateForm.render(state, refs, Language.En, _ => Kyo.unit, Kyo.unit)
           en  <- renderHtml(form, i18n)
@@ -206,11 +206,11 @@ class CustomerManagerSpec extends Test[Any]:
     "create form: the IČO comes first and ARES autofill fills company, VAT id and billing; bad Czech ids fail validation" in {
       withState { (state, i18n) =>
         for
-          refs <- CustomerCreateForm.Refs.make(state.lookupCompany)
+          refs <- CustomerCreateForm.Refs.make(state.lookupCompany, state.loaders)
           html <- renderHtml(CustomerCreateForm.render(state, refs, Language.En, _ => Kyo.unit, Kyo.unit), i18n)
-          _    <- refs.companyLookup.input("CZ 28991125")
+          _    <- refs.companyLookup.input("CZ 28991125").andThen(state.settled)
           d    <- refs.draft
-          _    <- refs.companyLookup.input("87654334")
+          _    <- refs.companyLookup.input("87654334").andThen(state.settled)
           miss <- refs.companyLookup.status.get
           bad     = validateRegister(d.copy(regNo = "28991126", vatId = "DE1"), Set.empty, Map.empty, isCs = false)
           foreign = validateRegister(

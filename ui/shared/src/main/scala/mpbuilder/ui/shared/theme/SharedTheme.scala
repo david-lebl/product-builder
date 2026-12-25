@@ -59,9 +59,6 @@ object SharedTheme:
           .transition(TransitionProperty.all, 140, Easing.easeOut)
           .hover(Style.borderColor(brandBorder).bg(surfaceAlt))
       )
-      // IČO field with its "Load from ARES" button (CompanyLookup)
-      .rule("mp-lookup-row", Style.row.align(Alignment.center).gap(8.px).width(100.pct))
-      .rule("mp-lookup-btn", Style.flexShrink(0.0).whiteSpace(WhiteSpace.noWrap))
       // Drawer & Modal Overlays
       .rule(
         "mp-backdrop",

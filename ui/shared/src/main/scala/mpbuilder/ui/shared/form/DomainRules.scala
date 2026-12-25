@@ -1,7 +1,7 @@
 package mpbuilder.ui.shared.form
 
 import kyo.*
-import mpbuilder.shared.{EmailAddress, Money, Validation}
+import mpbuilder.shared.{EmailAddress, Money, NonEmptyString, Validation}
 import mpbuilder.ui.kit.form.{FieldIssue, Rule, to}
 
 /** Rules that end in the domain's own types, so a form submits what a facade command needs. `ui/kit` cannot know them. */
@@ -13,6 +13,9 @@ object DomainRules:
 
   /** Required e-mail address. */
   val email: Rule[String, EmailAddress] = Rule.email.to(of(EmailAddress(_), FieldIssue.InvalidEmail))
+
+  /** Required text, trimmed. */
+  val nonEmpty: Rule[String, NonEmptyString] = Rule.required.to(of(NonEmptyString(_), FieldIssue.Required))
 
   /** Required amount of money, zero or more. */
   val money: Rule[String, Money] = Rule.decimal(min = Some(0)).to(n => Result.succeed(Money(n)))

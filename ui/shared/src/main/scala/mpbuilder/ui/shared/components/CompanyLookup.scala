@@ -1,14 +1,13 @@
 package mpbuilder.ui.shared.components
 
 import kyo.*
-import kyo.UI.*
-import kyo.Style.*
 import mpbuilder.customers.*
-import mpbuilder.ui.kit.components.Icons.Icon
-import mpbuilder.ui.kit.i18n.AppI18n
-import mpbuilder.ui.kit.theme.KitTheme.*
-import mpbuilder.ui.kit.theme.KitTheme.Palette.*
 import mpbuilder.ui.kit.components.*
+import mpbuilder.ui.kit.components.Icons.Icon
+import mpbuilder.ui.kit.components.SignalOps.mapDistinct
+import mpbuilder.ui.kit.form.{FieldIssue, FieldPort}
+import mpbuilder.ui.kit.i18n.AppI18n
+import mpbuilder.ui.kit.task.Loaders
 import mpbuilder.shared.Language
 
 /** IČO / DIČ field with company registry (ARES) autofill, shared by the storefront checkout and the backoffice
@@ -21,7 +20,7 @@ import mpbuilder.shared.Language
   */
 object CompanyLookup:
 
-  enum Status:
+  enum Status derives CanEqual:
     case Idle
     case Searching
     case Found(company: RegisteredCompany)
@@ -30,10 +29,11 @@ object CompanyLookup:
   /** Looks a company up by the user's query (an IČO or a DIČ). */
   type Lookup = String => RegisteredCompany < (Async & Abort[CompanyLookupError])
 
+  /** Lookup over the IČO field `source`, which the form owns. Bind the form's input to [[port]]. */
   final class Controller private[CompanyLookup] (
-      /** The IČO field's text. */
-      val query: SignalRef[String],
+      source: FieldPort[String],
       val status: SignalRef[Status],
+      loaders: Loaders,
       lookup: Lookup,
       onFound: RegisteredCompany => Unit < Async
   ):
@@ -46,110 +46,104 @@ object CompanyLookup:
       */
     def input(raw: String): Unit < Async =
       for
-        _      <- query.set(raw)
-        status <- status.get
+        _    <- source.edit(raw)
+        last <- status.get
         parsed = CompanyRegistry.parseQuery(raw)
-        _ <- status match
-          case Status.Searching                                                                 => Kyo.unit
+        _ <- last match
           case Status.Found(c) if parsed.toOption.exists(_.value == c.registrationNumber.value) => Kyo.unit
           case _                                                                                =>
-            if !complete(raw) then this.status.set(Status.Idle)
-            else
-              parsed match
-                case Right(_)  => search
-                case Left(err) => this.status.set(Status.Failed(err))
+            if !complete(raw) then status.set(Status.Idle) else start(raw)
       yield ()
 
-    /** Looks the current query up (the "Load from ARES" button). */
-    def search: Unit < Async =
-      query.get.flatMap { raw =>
-        CompanyRegistry.parseQuery(raw) match
-          case Left(err)  => status.set(Status.Failed(err))
-          case Right(ico) =>
-            status.set(Status.Searching).andThen(Abort.run[CompanyLookupError](lookup(ico.value))).flatMap {
-              case Result.Success(company) => status.set(Status.Found(company)).andThen(onFound(company))
-              case Result.Failure(err)     => status.set(Status.Failed(err))
-              case Result.Panic(ex)        =>
-                status.set(
-                  Status.Failed(CompanyLookupError.RegistryUnavailable(Option(ex.getMessage).getOrElse("error")))
-                )
-            }
-      }
+    /** Looks the current text up (the "Load from ARES" button). */
+    def search: Unit < Async = source.raw.current.map(start)
 
-    /** Replaces the field's text without a lookup (prefill from an account, form reset). */
-    def reset(value: String = ""): Unit < Sync =
-      query.set(value).andThen(status.set(Status.Idle))
+    /** Starts the lookup in the background. */
+    private def start(raw: String): Unit < Sync =
+      CompanyRegistry.parseQuery(raw) match
+        case Left(err)  => status.set(Status.Failed(err))
+        case Right(ico) =>
+          status
+            .set(Status.Searching)
+            .andThen(loaders.spawn {
+              Abort.run[CompanyLookupError](lookup(ico.value)).map { result =>
+                // The answer to a text the user has changed meanwhile must not fill the form.
+                source.raw.current.map { now =>
+                  if !CompanyRegistry.parseQuery(now).toOption.exists(_.value == ico.value) then Kyo.unit
+                  else
+                    result match
+                      case Result.Success(company) => status.set(Status.Found(company)).andThen(onFound(company))
+                      case Result.Failure(err)     => status.set(Status.Failed(err))
+                      case Result.Panic(ex)        =>
+                        status.set(Status.Failed(CompanyLookupError.RegistryUnavailable(ex.toString)))
+                }
+              }
+            })
+
+    /** Forgets the last result, after the form replaced the text itself (prefill from an account, form reset). */
+    def reset: Unit < Sync = status.set(Status.Idle)
+
+    /** The IČO field whose edits also start the lookup. */
+    val port: FieldPort[String] =
+      FieldPort.of(
+        source.id,
+        source.raw,
+        input,
+        issue = source.issue.combineLatest(status).map {
+          case (None, Status.Failed(_: CompanyLookupError.InvalidIdentifier)) =>
+            Some(FieldIssue.App("company-lookup-invalid"))
+          case (own, _) => own
+        },
+        onBlur = source.blur
+      )
   end Controller
 
   object Controller:
-    def init(lookup: Lookup, onFound: RegisteredCompany => Unit < Async, initial: String = ""): Controller < Sync =
-      for
-        q <- Signal.initRef(initial)
-        s <- Signal.initRef[Status](Status.Idle)
-      yield new Controller(q, s, lookup, onFound)
+    def over(source: FieldPort[String], loaders: Loaders)(
+        lookup: Lookup,
+        onFound: RegisteredCompany => Unit < Async
+    ): Controller < Sync =
+      Signal.initRef[Status](Status.Idle).map(new Controller(source, _, loaders, lookup, onFound))
 
-    /** A controller over an existing query ref. */
-    def over(query: SignalRef[String], lookup: Lookup, onFound: RegisteredCompany => Unit < Async): Controller < Sync =
-      Signal.initRef[Status](Status.Idle).map(s => new Controller(query, s, lookup, onFound))
-
-  /** The status line under the field (localised). */
-  def statusLine(i18n: AppI18n[Language], status: Status): UI =
-    def line(icon: Icon, color: Style.Color, text: Signal[String]): UI =
-      div
-        .cssClass("mp-lookup-status")
-        .style(Style.row.align(Alignment.center).gap(6.px).fontSize(12.5.px).color(color))(
-          Icons(icon, 14),
-          span(text)
-        )
+  /** What the lookup found, under the field; `None` leaves the hint. An invalid IČO is the field's issue. */
+  private def message(i18n: AppI18n[Language], status: Status): Option[FieldMessage] =
+    def says(tone: MessageTone, key: String, args: I18n.Args = Dict.empty) = Some(FieldMessage(tone, i18n.t(key, args)))
     status match
-      case Status.Idle                 => line(Icon.Info, inkMuted, i18n.t("company-lookup-hint"))
-      case Status.Searching            => line(Icon.Search, inkSecondary, i18n.t("company-lookup-searching"))
+      case Status.Idle                 => None
+      case Status.Searching            => says(MessageTone.Info, "company-lookup-searching")
       case Status.Found(c) if c.active =>
-        line(Icon.CheckCircle, emeraldInk, i18n.t("company-lookup-found", Dict("name" -> c.legalName.value)))
+        says(MessageTone.Success, "company-lookup-found", Dict("name" -> c.legalName.value))
       case Status.Found(c) =>
-        line(Icon.AlertTriangle, amberInk, i18n.t("company-lookup-found-inactive", Dict("name" -> c.legalName.value)))
+        says(MessageTone.Warning, "company-lookup-found-inactive", Dict("name" -> c.legalName.value))
       case Status.Failed(err) =>
         err match
           case CompanyLookupError.NotFound(ico) =>
-            line(Icon.AlertTriangle, amberInk, i18n.t("company-lookup-not-found", Dict("ico" -> ico)))
-          case _: CompanyLookupError.InvalidIdentifier => line(Icon.XCircle, roseInk, i18n.t("company-lookup-invalid"))
-          case _: CompanyLookupError.NotResolvable     =>
-            line(Icon.AlertTriangle, amberInk, i18n.t("company-lookup-person-dic"))
-          case _: CompanyLookupError.RegistryUnavailable =>
-            line(Icon.AlertTriangle, amberInk, i18n.t("company-lookup-unavailable"))
+            says(MessageTone.Warning, "company-lookup-not-found", Dict("ico" -> ico))
+          case _: CompanyLookupError.InvalidIdentifier   => None
+          case _: CompanyLookupError.NotResolvable       => says(MessageTone.Warning, "company-lookup-person-dic")
+          case _: CompanyLookupError.RegistryUnavailable => says(MessageTone.Warning, "company-lookup-unavailable")
 
-  /** The IČO input with its "Load from ARES" button and status line. */
+  /** The IČO input with its "Load from ARES" button; the result of the lookup shows under it. */
   def field(
       i18n: AppI18n[Language],
       ctl: Controller,
-      label: UI,
+      label: Prop[String],
       placeholder: String = "27074358",
-      required: Boolean = false,
-      error: Signal[Option[String]] = Signal.initConst(None)
+      required: Boolean = false
   ): UI =
-    div.cssClass("mp-field mp-lookup-field")(
-      UI.label.style(labelStyle)(
-        span.style(Style.row.gap(2.px))(
-          label,
-          if required then span(" *").cssClass("mp-field-required") else UI.empty
-        )
-      ),
-      div.cssClass("mp-lookup-row")(
-        input
-          .cssClass("mp-input")
-          .value(ctl.query)
-          .placeholder(placeholder)
-          .onInput(v => ctl.input(v)),
-        ctl.status.render { st =>
-          button
-            .cssClass("mp-btn mp-btn-ghost mp-btn-sm mp-lookup-btn")
-            .disabled(st == Status.Searching)
-            .onClick(ctl.search)(Icons(Icon.Search, 14), span(i18n.t("company-lookup-button")))
-        }
-      ),
-      error.combineLatest(ctl.status).render {
-        case (Some(msg), _) => span(msg).cssClass("mp-field-error")
-        case (None, st)     => statusLine(i18n, st)
-      }
-    )
+    given AppI18n[Language] = i18n
+    val searching           = ctl.status.mapDistinct(_ == Status.Searching)
+    val base                = TextField(ctl.port, label)
+      .placeholder(placeholder)
+      .help(i18n.t("company-lookup-hint"))
+      .message(ctl.status.map(message(i18n, _)))
+      .action(
+        Button(i18n.t("company-lookup-button")).ghost.extraSmall
+          .icon(Icon.Search)
+          .iconOnPhone
+          .busy(searching)
+          .onClick(ctl.search)
+          .ui
+      )
+    (if required then base.required else base).ui
 end CompanyLookup

@@ -78,6 +78,7 @@ class StorefrontBackofficeE2ESpec extends Test[Any]:
           sess        <- Abort.get(sessOpt.toRight("Expected checkout session"))
           _           <- sess.selectedPay.set(PaymentMethod.InvoiceOnAccount)
           _           <- I18n.let(i18n.handle)(sess.submitOrder(sfState))
+          _           <- sfState.settled
           conf        <- sess.confirmationRef.get.flatMap(opt => Abort.get(opt.toRight("Expected confirmation")))
           newOrdId = conf.order.id
 
