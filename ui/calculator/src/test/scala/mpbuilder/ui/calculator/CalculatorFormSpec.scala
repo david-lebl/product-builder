@@ -23,7 +23,7 @@ object CalculatorFormSpec extends ZSpec:
         case _                      => None
       }
 
-  private def mountForm(category: String): ZIO[Scope, Any, Mounted] =
+  private def mountForm(category: String, onOrder: UIO[Unit] = ZIO.unit): ZIO[Scope, Any, Mounted] =
     for
       runtime <- SampleShowcaseRuntime.make()
       i18n    <- CalculatorTranslations.init(Language.En)
@@ -39,7 +39,7 @@ object CalculatorFormSpec extends ZSpec:
         Some(CategoryId.unsafe(category))
       )
       _    <- ctrl.settled
-      page <- Dom.mount(ConfiguratorView.render(ctrl, ConfiguratorHost.Calculator(None, (_, _) => ZIO.unit), "t"))
+      page <- Dom.mount(ConfiguratorView.render(ctrl, ConfiguratorHost.Calculator(None, (_, _) => onOrder), "t"))
     yield Mounted(page, ctrl, i18n)
 
   private def blur(element: dom.Element): UIO[Unit] =
@@ -73,6 +73,25 @@ object CalculatorFormSpec extends ZSpec:
         assert(m.input("quantity") eq native)
         assert(m.input("width") eq width)
         assert(m.page.get("#t-category") eq select)
+    }
+
+    "ordering waits for a valid number instead of taking the last one" in {
+      for
+        orders <- Ref.make(0)
+        m      <- mountForm("cat-flyers", orders.update(_ + 1))
+        _      <- m.page.fill("#t-quantity", "")
+        _      <- m.quoted
+        _      <- m.page.clickText("button", "Order by Email")
+        held   <- orders.get
+        focused = dom.document.activeElement eq m.input("quantity")
+        _    <- m.page.fill("#t-quantity", "300")
+        _    <- m.quoted
+        _    <- m.page.clickText("button", "Order by Email")
+        sent <- orders.get
+      yield
+        assert(held == 0)
+        assert(focused)
+        assert(sent == 1)
     }
 
     "a pill replaces what is typed, also when it confirms the current value" in {

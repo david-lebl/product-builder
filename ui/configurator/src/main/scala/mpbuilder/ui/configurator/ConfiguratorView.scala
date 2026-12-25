@@ -451,7 +451,9 @@ object ConfiguratorView:
       child.maybe <-- ctrl.lineMode.map(mode =>
         Option.when(mode.isEmpty)(
           look(
-            Button(ctrl.i18n.t("cfg-btn-quick-order"), ctrl.collapseDock *> action).icon(Icons.Icon.Zap).fullWidth
+            Button(ctrl.i18n.t("cfg-btn-quick-order"), ctrl.inputs.whenValid(ctrl.collapseDock *> action))
+              .icon(Icons.Icon.Zap)
+              .fullWidth
           ).ui
         )
       )
@@ -474,7 +476,10 @@ object ConfiguratorView:
           quickOrderButton(ctrl, sf.onQuickOrder(d, res))(_.large)
         )
       case ConfiguratorHost.Calculator(_, onRequestEmailOrder) =>
-        Button(ctrl.i18n.t("cfg-btn-email-order"), onRequestEmailOrder(d, res)).primary.large.fullWidth
+        Button(
+          ctrl.i18n.t("cfg-btn-email-order"),
+          ctrl.inputs.whenValid(onRequestEmailOrder(d, res))
+        ).primary.large.fullWidth
           .icon(Icons.Icon.Mail)
           .ui
 
@@ -532,7 +537,7 @@ object ConfiguratorView:
                     case sf: ConfiguratorHost.Storefront =>
                       addToCartButton(ctrl, feedback, compactLabel = true, sf.onAddToCart(d, res))(_.mods(DockCta))
                     case ConfiguratorHost.Calculator(_, onRequestEmailOrder) =>
-                      Button(ctrl.i18n.t("cfg-dock-email"), onRequestEmailOrder(d, res)).primary
+                      Button(ctrl.i18n.t("cfg-dock-email"), ctrl.inputs.whenValid(onRequestEmailOrder(d, res))).primary
                         .icon(Icons.Icon.Mail)
                         .mods(DockCta)
                         .ui

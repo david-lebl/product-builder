@@ -149,6 +149,7 @@ private[configurator] final class ConfiguratorForm(
       LinkedField.live(s"$idPrefix-$id", value, upper.map(m => Rule.int.andThen(Rule.between(min, m))))(write)
     val field = NumberField
       .linked(link)
+      .mods(ctrl.inputs.track(link.field))
       .label(i18n.t(labelKey))
       .min(BigDecimal(min))
       .max(upper.map(BigDecimal(_)))
@@ -612,7 +613,17 @@ private[configurator] final class ConfiguratorForm(
           upper.map(max => Rule.decimal.andThen(Rule.between(minM, max))),
           plain
         )(m => update(FinishParams.LinearLength(m)))
-        narrow(NumberField.linked(link).decimal.min(minM).max(upper).label(i18n.t("cfg-param-length")).small.ui)
+        narrow(
+          NumberField
+            .linked(link)
+            .mods(ctrl.inputs.track(link.field))
+            .decimal
+            .min(minM)
+            .max(upper)
+            .label(i18n.t("cfg-param-length"))
+            .small
+            .ui
+        )
 
       case FinishParamSchema.CreaseCountSchema(minC, maxC) =>
         val creases    = current(minC) { case FinishParams.Scoring(c) => c }
@@ -752,7 +763,10 @@ private[configurator] final class ConfiguratorForm(
         DomainRules.positiveMm,
         size => plain(size.value)
       )(size => ctrl.updateSpecs(s => s.copy(dimensions = write(size).applyOrElse(s.dimensions, identity))))
-      (link, NumberField.linked(link).decimal.min(BigDecimal(1)).label(i18n.t(labelKey)))
+      (
+        link,
+        NumberField.linked(link).mods(ctrl.inputs.track(link.field)).decimal.min(BigDecimal(1)).label(i18n.t(labelKey))
+      )
 
     lazy val (widthLink, width) = mm("width", "cfg-width-mm")(flat.andThen(_.width))(w => {
       case d if flat.isDefinedAt(d) => withFlat(d, _.copy(width = w))
